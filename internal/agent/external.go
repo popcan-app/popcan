@@ -80,9 +80,10 @@ func (p Target) agentName() string {
 // runTools is what an external agent's MCP endpoint serves during one run: the same tools, checks and order
 // of calls as the built-in loop.
 type runTools struct {
-	ctx context.Context
-	j   *job
-	mu  sync.Mutex
+	ctx   context.Context
+	j     *job
+	mu    sync.Mutex
+	cards cardLog
 }
 
 func (r *runTools) Tools() []toolbox.Tool {
@@ -103,6 +104,9 @@ func (r *runTools) Call(ctx context.Context, name string, args json.RawMessage) 
 	res, failed, err := r.j.perform(run, name, args)
 	if err != nil {
 		return toolbox.Result{Text: "the run has ended"}, true
+	}
+	if c := cardOf(res); c != nil && !failed {
+		r.cards.add(name, args, c)
 	}
 	return res, failed
 }
@@ -131,7 +135,7 @@ func (j *job) external(ctx context.Context) error {
 	}
 	tctx, endTools := context.WithCancel(ctx)
 	tools := &runTools{ctx: tctx, j: j}
-	rec := &recorder{j: j, ctx: context.WithoutCancel(ctx), open: map[string]string{}, bytes: row.Bytes}
+	rec := &recorder{j: j, ctx: context.WithoutCancel(ctx), open: map[string]string{}, uses: map[string]Block{}, cards: &tools.cards, bytes: row.Bytes}
 	session := ""
 	if row.SessionConnection == j.p.Connection {
 		session = row.Session
@@ -161,6 +165,8 @@ type recorder struct {
 	j       *job
 	ctx     context.Context
 	open    map[string]string
+	uses    map[string]Block
+	cards   *cardLog
 	order   []string
 	n       int
 	events  int
@@ -198,7 +204,9 @@ func (r *recorder) event(ev agentcli.Event) error {
 		if len(in) == 0 || len(in) > maxAgentInput || !json.Valid(in) || in[0] != '{' {
 			in = json.RawMessage("{}")
 		}
-		return r.add("assistant", Block{Type: BlockToolUse, ID: own, Name: textcap.Line(e.Name, 64), Input: in})
+		use := Block{Type: BlockToolUse, ID: own, Name: textcap.Line(e.Name, 64), Input: in}
+		r.uses[own] = use
+		return r.add("assistant", use)
 	case agentcli.ToolResult:
 		return r.result(e.ID, e.Text, e.Failed)
 	case agentcli.Usage:
@@ -228,7 +236,13 @@ func (r *recorder) result(id, text string, failed bool) error {
 		return nil
 	}
 	delete(r.open, id)
-	return r.add("user", Block{Type: BlockToolResult, ToolUseID: own, IsError: failed, Content: []Block{{Type: BlockText, Text: textcap.Clean(text, toolbox.MaxTextBytes)}}})
+	use := r.uses[own]
+	delete(r.uses, own)
+	b := Block{Type: BlockToolResult, ToolUseID: own, IsError: failed, Content: []Block{{Type: BlockText, Text: textcap.Clean(text, toolbox.MaxTextBytes)}}}
+	if !failed {
+		b.Card = r.cards.take(use.Name, use.Input)
+	}
+	return r.add("user", b)
 }
 
 func (r *recorder) add(role string, b Block) error {
@@ -238,6 +252,9 @@ func (r *recorder) add(role string, b Block) error {
 	r.bytes += int64(len(b.Text) + len(b.Input) + 128)
 	for _, c := range b.Content {
 		r.bytes += int64(len(c.Text))
+	}
+	if b.Card != nil {
+		r.bytes += int64(len(b.Card.Data))
 	}
 	return r.j.s.append(r.ctx, r.j.l.chat.ID, Message{Role: role, Content: []Block{b}})
 }

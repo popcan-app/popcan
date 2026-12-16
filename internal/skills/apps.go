@@ -145,7 +145,7 @@ func switchModule(sw agenttools.Switcher, a appScope) scripthost.Module {
 	open := func(ctx context.Context, pkg string) error {
 		return sw.Open(ctx, a.display, agenttools.Open{Package: pkg, Profile: a.profile})
 	}
-	return scripthost.Module{
+	return acceptDeviceID("devices", scripthost.Module{
 		"withApp": {Need: "devices.control", Mutates: true, JS: withAppJS},
 		"atomic":  {Need: "devices.control", JS: atomicJS},
 		"__enter": act(func(ctx context.Context, args []any) (any, error) {
@@ -219,5 +219,5 @@ func switchModule(sw agenttools.Switcher, a appScope) scripthost.Module {
 			}
 			return nil, toolErr(sw.Atomic(ctx, on))
 		}},
-	}
+	})
 }

@@ -13,7 +13,7 @@ export interface Row {
   status: string
 }
 
-export const STATUSES = ["done", "partial", "planned", "todo-external"] as const
+export const STATUSES = ["done", "partial", "planned", "todo-external", "dropped"] as const
 
 export function expectedItems(pages: readonly PageManifest[]): { page: string; item: string }[] {
   const out: { page: string; item: string }[] = []

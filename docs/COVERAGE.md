@@ -1,6 +1,6 @@
 # Coverage
 
-Every story and control of label's `Pages/*` stories, mapped to the panel route that renders it, the API operations (`operationId`, comma-separated; `client` for what needs no server call) behind it, and a status: `done` (works against the real backend), `partial` (works, with limits noted in docs/PLAN.md), `planned` (not built yet) or `todo-external` (needs an external integration, PLAN §14). `web/src/coverage.test.ts` fails when a story or control has no row, a status is unknown, or a `done`/`partial` row names a route or operation that does not exist. Run `bun scripts/coverage.ts` after vendoring label to add rows for new stories and controls. Rows whose item starts with `panel:` cover panel features the design has no story for; the script keeps them.
+Every story and control of label's `Pages/*` stories, mapped to the panel route that renders it, the API operations (`operationId`, comma-separated; `client` for what needs no server call) behind it, and a status: `done` (works against the real backend), `partial` (works, with limits noted in docs/PLAN.md), `planned` (not built yet) `todo-external` (needs an external integration, PLAN §14) or `dropped` (the design still shows it, the product decided against it: DECISIONS 135). `web/src/coverage.test.ts` fails when a story or control has no row, a status is unknown, or a `done`/`partial` row names a route or operation that does not exist. Run `bun scripts/coverage.ts` after vendoring label to add rows for new stories and controls. Rows whose item starts with `panel:` cover panel features the design has no story for; the script keeps them.
 
 ## Pages/Achievements
 
@@ -40,6 +40,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: TokenList.onRevoke: MCP clients | /agent | tokens-list, tokens-revoke | done |
 | panel: Approvals, questions and skill change cards of a chat under its thread (not in the design) | /agent/:id | agent-chat-get, inbox-decide, inbox-answer | done |
 | panel: Live, read-only screen of the phone beside the chat; a click opens the phone (not in the design) | /agent/:id | agent-chat-get, device-get | done |
+| panel: Cards of tools under their call, a widget draft with Save (not in the design, DECISIONS 137) | /agent/:id | agent-chat-get, agent-chat-card | done |
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |
 | panel: Agent tools keep device work for the whole turn, display-pixel screenshots and crops, scroll by swipe, ordered UI tree (not in the design, DECISIONS 103) | /agent/:id | agent-chat-get | done |
 | panel: External agents: set up, sign in, model, remove (not in the design) | /agent | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
@@ -194,39 +195,39 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /devices | device-get, devices-displays-list, devices-prefs-get, slots-get, devices-storage, devices-profiles-list | done |
 | story: Asleep | /devices | device-get, device-start | done |
-| control: Button.onClick: Take over | /devices/:id | slots-action | done |
-| control: CameraInputCard.onCameraChange | /devices/:id | devices-prefs-update | done |
-| control: CameraInputCard.onChooseFile | /devices/:id | client | done |
-| control: CameraInputCard.onModeChange | /devices/:id | devices-prefs-update | done |
-| control: CameraInputCard.onStart | /devices/:id | devices-camera-set | done |
-| control: CameraInputCard.onStop | /devices/:id | devices-camera-set | done |
-| control: DeviceDetails.onKeyboardModeChange | /devices/:id | devices-prefs-update | done |
-| control: DeviceInspector.onControlChange | /devices/:id | slots-action | done |
-| control: DeviceInspector.onKeyboardModeChange | /devices/:id | devices-prefs-update | done |
-| control: DeviceInspector.onModeChange | /devices/:id | devices-prefs-update | done |
+| control: Button.onClick: Take over | /devices | slots-action | done |
+| control: CameraInputCard.onCameraChange | /devices | devices-prefs-update | done |
+| control: CameraInputCard.onChooseFile | /devices | client | done |
+| control: CameraInputCard.onModeChange | /devices | devices-prefs-update | done |
+| control: CameraInputCard.onStart | /devices | devices-camera-set | done |
+| control: CameraInputCard.onStop | /devices | devices-camera-set | done |
+| control: DeviceDetails.onKeyboardModeChange | /devices | devices-prefs-update | done |
+| control: DeviceInspector.onControlChange | /devices | slots-action | done |
+| control: DeviceInspector.onKeyboardModeChange | /devices | devices-prefs-update | done |
+| control: DeviceInspector.onModeChange | /devices | devices-prefs-update | done |
 | control: DropdownMenuItem.onSelect | /devices | devices-settings, devices-state, devices-screenshot, device-restart, devices-displays-create | done |
 | control: IconButton.onClick: Power | /devices | device-start, device-stop | done |
-| control: IconButton.onClick: Take snapshot | /devices/:id | devices-snapshots-create | done |
-| control: LauncherGrid.onOpen | /devices/:id | devices-apps-launch | done |
-| control: LauncherGrid.onStop | /devices/:id | devices-apps-stop | done |
-| control: LauncherGrid.onUninstall | /devices/:id | devices-packages-uninstall | done |
+| control: IconButton.onClick: Take snapshot | /devices | devices-snapshots-create | done |
+| control: LauncherGrid.onOpen | /devices | devices-apps-launch | done |
+| control: LauncherGrid.onStop | /devices | devices-apps-stop | done |
+| control: LauncherGrid.onUninstall | /devices | devices-packages-uninstall | done |
 | control: SegmentedControl.onValueChange: Device | /devices | device-get | done |
-| control: StageControls.onBack | /devices/:id | client | done |
-| control: StageControls.onHome | /devices/:id | client | done |
-| control: StageControls.onKeyboardModeChange | /devices/:id | devices-prefs-update | done |
-| control: StageControls.onPower | /devices/:id | client | done |
-| control: StageControls.onRecents | /devices/:id | client | done |
-| control: StageControls.onRotate | /devices/:id | devices-state, devices-settings | done |
-| control: StageControls.onScreenshot | /devices/:id | devices-screenshot | done |
-| control: StageControls.onSoundChange | /devices/:id | client | done |
+| control: StageControls.onBack | /devices | client | done |
+| control: StageControls.onHome | /devices | client | done |
+| control: StageControls.onKeyboardModeChange | /devices | devices-prefs-update | done |
+| control: StageControls.onPower | /devices | client | done |
+| control: StageControls.onRecents | /devices | client | done |
+| control: StageControls.onRotate | /devices | devices-state, devices-settings | done |
+| control: StageControls.onScreenshot | /devices | devices-screenshot | done |
+| control: StageControls.onSoundChange | /devices | client | done |
 | control: StageOverlay.onWake | /devices | device-start | done |
-| control: SwitchRow.onCheckedChange: Forward notifications | /devices/:id | devices-prefs-update | done |
-| control: SwitchRow.onCheckedChange: Location | /devices/:id | devices-state, devices-settings | done |
-| panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /devices/:id | devices-logs | done |
-| panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /devices/:id | devices-browser-open, devices-browser-close | done |
+| control: SwitchRow.onCheckedChange: Forward notifications | /devices | devices-prefs-update | done |
+| control: SwitchRow.onCheckedChange: Location | /devices | devices-state, devices-settings | done |
+| panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /devices | devices-logs | done |
+| panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /devices | devices-browser-open, devices-browser-close | done |
 | panel: Single phone management: power, snapshots, image updates, camera, profiles, apps, packages (not in the design) | /devices | device-get, devices-snapshots-list, devices-image-update, devices-camera-set, devices-profiles-list, devices-profiles-create, devices-profiles-remove, devices-packages-uninstall | done |
-| panel: Grant apps their permissions: as the server, always or never, owner only (not in the design) | /devices/:id | devices-prefs-get, devices-prefs-update | done |
-| panel: Notifications while asleep: wake interval, window length, next and last check (not in the design) | /devices/:id | devices-prefs-get, devices-prefs-update | done |
+| panel: Grant apps their permissions: as the server, always or never, owner only (not in the design) | /devices | devices-prefs-get, devices-prefs-update | done |
+| panel: Notifications while asleep: wake interval, window length, next and last check (not in the design) | /devices | devices-prefs-get, devices-prefs-update | done |
 
 ## Pages/Files
 
@@ -503,7 +504,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SettingsSelect.onValueChange: Failed tasks and backups | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Language | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Logcat | /settings/:tab | settings-put | done |
-| control: SettingsSelect.onValueChange: New devices go to | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: New devices go to | - | - | dropped |
 | control: SettingsSelect.onValueChange: Open on start | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Session recordings | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Skill artifacts | /settings/:tab | settings-put | done |
@@ -530,7 +531,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: popcan.app ID merge from the other ID's 12 words (not in the design) | /settings/:tab | link-id-merge | done |
 | panel: popcan.app ID delete with a typed word (not in the design) | /settings/:tab | link-id-delete | done |
 | panel: popcan.app ID export request, pending since and download (not in the design) | /settings/:tab | link-id-export-request, link-id-export-download, link-status | done |
-| panel: Apps on devices: grant permissions, special accesses, groups never granted, owner only (not in the design) | /settings/:tab | settings-list, settings-put | done |
+| panel: Apps on the phone: grant permissions, special accesses, groups never granted, owner only (not in the design) | /settings/:tab | settings-list, settings-put | done |
 
 ## Pages/Numbers
 
@@ -606,7 +607,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Review: approve although a gate fails (not in the design) | /skills | skills-approve-anyway | done |
 | panel: Git mirror settings | /skills | skills-remote, skills-remote-put, skills-remote-rotate-key, skills-remote-reset-host-key, skills-remote-delete | done |
 | panel: Delete an integration after a confirmation that lists what goes with it (tasks, Wallet items, widgets, data) | /skills | skills-delete | done |
-| panel: A paused or held skill says why, with its app and the devices without it; Resume trusts the app's new signing key (not in the design) | /skills | skills-list, skills-resume | done |
+| panel: A paused or held skill says why, with its app; Resume trusts the app's new signing key (not in the design) | /skills | skills-list, skills-resume | done |
 | panel: Run trace: steps, checkpoints, flows as sketches, signals and leases (not in the design) | /skills | runs-list, traces-get | done |
 | panel: Health: functions whose last run failed and the latest repair (not in the design) | /skills | runs-list, repairs-list | done |
 
@@ -732,7 +733,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SubscriptionView.onKeepTrial | /wallet | wallet-act | done |
 | panel: Parcel card in the Mail reader | /mail | wallet-parcel | done |
 | panel: An item says which actions failed on their last run (not in the design) | /wallet | wallet-get | done |
-| panel: Items whose skill is paused or whose app is installed on no device are listed under Paused with their actions off (not in the design) | /wallet | wallet-list | done |
+| panel: Items whose skill is paused or whose app is not installed are listed under Paused with their actions off (not in the design) | /wallet | wallet-list | done |
 | panel: Offers of every card in one view, with their images (not in the design) | /wallet | wallet-list, wallet-act, wallet-open | done |
 | panel: Find new offers runs the selected card's refresh action | /wallet | wallet-act | done |
 | panel: Card logos, and card and offer codes in every format drawn from the server's encoding | /wallet | wallet-get, wallet-list | done |

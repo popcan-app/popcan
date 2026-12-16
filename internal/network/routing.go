@@ -218,7 +218,37 @@ func (s *Service) versionedRules(ctx context.Context) (routing.Rules, int64, err
 }
 
 func (s *Service) storedRules(ctx context.Context) (routing.Rules, error) {
-	return getJSON(ctx, s.q, "rules", routing.Rules{Default: routing.ExitDirect, Rules: []routing.Rule{}})
+	r, err := getJSON(ctx, s.q, "rules", routing.Rules{Default: routing.ExitDirect, Rules: []routing.Rule{}})
+	if err != nil {
+		return r, err
+	}
+	return withoutDevices(r), nil
+}
+
+// withoutDevices drops the "device" conditions rules had while a server ran several devices:
+// one left in fails routing.Check, and with it the whole plan. Which device a rule named is no
+// longer known, so a rule may only get stricter: it applies to the phone, a whole-device rule
+// as the default exit, unless it sends traffic direct.
+func withoutDevices(r routing.Rules) routing.Rules {
+	isDevice := func(c routing.Condition) bool { return c.Kind == "device" }
+	out := make([]routing.Rule, 0, len(r.Rules))
+	moved := false
+	for _, rule := range r.Rules {
+		if !slices.ContainsFunc(rule.Conditions, isDevice) {
+			out = append(out, rule)
+			continue
+		}
+		rule.Conditions = slices.DeleteFunc(slices.Clone(rule.Conditions), isDevice)
+		direct := rule.Exit == routing.ExitDirect
+		if len(rule.Conditions) > 0 {
+			rule.Enabled = rule.Enabled && !direct
+			out = append(out, rule)
+		} else if rule.Enabled && !direct && !moved {
+			r.Default, moved = rule.Exit, true
+		}
+	}
+	r.Rules = out
+	return r
 }
 
 func (s *Service) SetRules(ctx context.Context, r routing.Rules, version int64) (RulesView, error) {

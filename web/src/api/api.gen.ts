@@ -53,6 +53,11 @@ export type AdminToken = {
   scopes: string[]
 }
 
+export type AgentChatCardRequest = {
+  arguments: Record<string, unknown>
+  tool: string
+}
+
 export type AgentChatCreateRequest = {
   connection?: string
   text?: string
@@ -394,6 +399,10 @@ export type Capture = {
   state: "on" | "window" | "owner-off" | "default-off" | "no-consent" | "restart" | "unsupported"
 }
 
+export type CardResult = {
+  text: string
+}
+
 export type CeremonyOutBody = {
   ceremony: string
   options: unknown
@@ -415,6 +424,12 @@ export type Chat = {
   updatedAt: number
 }
 
+export type ChatCard = {
+  /** The card's data, as MCP clients get it in structuredContent; untrusted */
+  data: unknown
+  name: string
+}
+
 export type ChatItem = {
   at: number
   id: string
@@ -425,6 +440,8 @@ export type ChatItem = {
 
 export type ChatToolCall = {
   args?: unknown
+  /** The card the panel draws for this call; only the latest ones carry it */
+  card?: ChatCard
   /** The output was longer and was cut */
   cut?: boolean
   /** How many images the tool returned; they are not part of the view */
@@ -3621,7 +3638,7 @@ export type UsageRow = {
   cost: number
   failed: number
   input: number
-  kind: "model" | "task" | "chat" | "skill" | "client" | "device"
+  kind: "model" | "task" | "chat" | "skill" | "client"
   label?: string
   model?: string
   output: number
@@ -3809,7 +3826,7 @@ export type WalletItem = {
   number?: string
   package?: string
   parentId?: string
-  /** The skill that keeps the item is paused, or its app is installed on no device: the item is shown apart and its actions are off */
+  /** The skill that keeps the item is paused, or its app is not installed: the item is shown apart and its actions are off */
   paused?: boolean
   profile?: number
   /** Which of data.image and data.logo the server has since replaced with a sharper copy of the picture */
@@ -3953,6 +3970,11 @@ export type Zone = {
 /** Stop a running chat */
 export function agentChatCancel(params: { id: string }, options?: RequestOptions): Promise<Chat> {
   return request<Chat>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/cancel`, undefined, undefined, options)
+}
+
+/** Call a tool a card in the chat may call, with the agent's rights */
+export function agentChatCard(params: { id: string; item: string }, body: AgentChatCardRequest, options?: RequestOptions): Promise<CardResult> {
+  return request<CardResult>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/items/${encodeURIComponent(String(params.item))}/card`, undefined, body, options)
 }
 
 /** Start a chat, optionally with a first message */
@@ -4755,7 +4777,7 @@ export function devicesUiTree(params: { display?: number; compact?: boolean } = 
   return request<DeviceTree>("GET", `/api/v1/device/ui`, { "display": params.display, "compact": params.compact }, undefined, options)
 }
 
-/** The services a device can get from outside Popcan */
+/** The services the phone can get from outside Popcan */
 export function extrasCatalog(options?: RequestOptions): Promise<ExtraCatalogEntry[]> {
   return request<ExtraCatalogEntry[]>("GET", `/api/v1/extras`, undefined, undefined, options)
 }
@@ -5905,7 +5927,7 @@ export function trafficWindows(options?: RequestOptions): Promise<Window[]> {
   return request<Window[]>("GET", `/api/v1/traffic/windows`, undefined, undefined, options)
 }
 
-/** Token, run, client and device usage per day */
+/** Token, run and client usage per day */
 export function usageGet(params: { days?: number } = {}, options?: RequestOptions): Promise<UsageReport> {
   return request<UsageReport>("GET", `/api/v1/usage`, { "days": params.days }, undefined, options)
 }

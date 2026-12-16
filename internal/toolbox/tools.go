@@ -177,7 +177,7 @@ func Default(d Deps) (*Box, error) {
 	if d.Sandbox != nil {
 		tools = append(tools, Tool{
 			Name: "sandbox_exec", Scope: "sandbox.exec", Mutates: true,
-			Description: "Run a command in an isolated container with no access to the server or devices. Refused while the owner keeps the sandbox off.",
+			Description: "Run a command in an isolated container with no access to the server or the phone. Refused while the owner keeps the sandbox off.",
 			Schema: obj(map[string]prop{
 				"argv":      array("Program and arguments", str("", 4096), 64),
 				"timeoutMs": integer("Timeout in milliseconds", 0, 120000),
@@ -847,8 +847,29 @@ func widgetID() prop {
 	return str("Widget id: lowercase letters, digits and dashes", 48)
 }
 
+func widgetDefinition() prop {
+	return object("The widget", map[string]prop{
+		"version":    integer("1 when given", 1, 1),
+		"title":      str("Title", widgets.MaxTitle),
+		"icon":       enum("Icon", widgetdef.Icons...),
+		"accent":     enum("Accent colour", widgetdef.Accents...),
+		"tone":       enum("First tone; the owner's layout decides afterwards", widgetdef.Tones...),
+		"size":       enum("First size; the owner's layout decides afterwards", widgetdef.Sizes...),
+		"hideHeader": {"type": "boolean", "description": "Hide the title row"},
+		"flush":      {"type": "boolean", "description": "No inner padding"},
+		"mono":       {"type": "boolean", "description": "Monospaced list titles"},
+		"blocks":     widgetBlocks(),
+	}, "title", "blocks")
+}
+
+type widgetDraft struct {
+	ID         string             `json:"id"`
+	Definition widgets.Definition `json:"definition"`
+}
+
 func widgetTools(d Deps) []Tool {
 	return []Tool{
+		widgetPreviewTool(d),
 		{
 			Name: "widgets_list", Scope: "widgets.read", Description: "The owner's widgets that you made, with their blocks as you wrote them.", Schema: obj(nil),
 			Call: func(ctx context.Context, c Caller, _ json.RawMessage) (Result, error) {
@@ -869,25 +890,11 @@ func widgetTools(d Deps) []Tool {
 			Name: "widget_define", Scope: "widgets.write", Mutates: true,
 			Description: "Create or replace one of the owner's widgets: a card with a title, card options and blocks that shows numbers, counters, lists, charts, QR codes and barcodes, images and buttons that run skill functions. " + widgetHelp,
 			Schema: obj(map[string]prop{
-				"id": widgetID(),
-				"definition": object("The widget", map[string]prop{
-					"version":    integer("1 when given", 1, 1),
-					"title":      str("Title", widgets.MaxTitle),
-					"icon":       enum("Icon", widgetdef.Icons...),
-					"accent":     enum("Accent colour", widgetdef.Accents...),
-					"tone":       enum("First tone; the owner's layout decides afterwards", widgetdef.Tones...),
-					"size":       enum("First size; the owner's layout decides afterwards", widgetdef.Sizes...),
-					"hideHeader": {"type": "boolean", "description": "Hide the title row"},
-					"flush":      {"type": "boolean", "description": "No inner padding"},
-					"mono":       {"type": "boolean", "description": "Monospaced list titles"},
-					"blocks":     widgetBlocks(),
-				}, "title", "blocks"),
+				"id":         widgetID(),
+				"definition": widgetDefinition(),
 			}, "id", "definition"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
-				in, err := decodeWidget[struct {
-					ID         string             `json:"id"`
-					Definition widgets.Definition `json:"definition"`
-				}](args)
+				in, err := decodeWidget[widgetDraft](args)
 				if err != nil {
 					return Result{}, err
 				}

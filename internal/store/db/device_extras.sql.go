@@ -32,15 +32,6 @@ func (q *Queries) DeviceExtraDone(ctx context.Context, arg DeviceExtraDoneParams
 	return err
 }
 
-const deviceExtraForget = `-- name: DeviceExtraForget :exec
-DELETE FROM device_extras WHERE device = ?
-`
-
-func (q *Queries) DeviceExtraForget(ctx context.Context, device string) error {
-	_, err := q.db.ExecContext(ctx, deviceExtraForget, device)
-	return err
-}
-
 const deviceExtraList = `-- name: DeviceExtraList :many
 SELECT device, extra, want, consent, error, updated_at, seq FROM device_extras WHERE device = ? ORDER BY extra LIMIT 16
 `

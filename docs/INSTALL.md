@@ -1,6 +1,6 @@
 # Install
 
-Popcan runs as one container next to the devices it starts on the same Docker host. These steps are tested end to end on a clean Alpine Linux 3.24 (`linux-lts`) VM and Ubuntu 24.04 VM (see [RELEASE.md](RELEASE.md)): install, open the panel, create a phone on `ghcr.io/popcan-app/device:16`, see its screen, uninstall.
+Popcan runs as one container next to the phone it starts on the same Docker host. These steps are tested end to end on a clean Alpine Linux 3.24 (`linux-lts`) VM and Ubuntu 24.04 VM (see [RELEASE.md](RELEASE.md)): install, open the panel, start the phone on `ghcr.io/popcan-app/device:16`, see its screen, uninstall.
 
 ## What the host needs
 
@@ -9,7 +9,7 @@ Popcan runs as one container next to the devices it starts on the same Docker ho
 - cgroup v2 unified hierarchy (`rc_cgroup_mode="unified"` on Alpine OpenRC), PSI (`/proc/pressure`; `psi=1` on Alpine `linux-lts`, enabled automatically by `install.sh` and `deploy/lima.yaml`), and `nft_tproxy` for UDP routes.
 - About 2 GiB of memory per running phone (plus ~450 MiB per extra active display) and ~3 GiB of disk for the device image.
 
-Nothing else on the host changes: devices run unprivileged with only the capabilities Android needs.
+Nothing else on the host changes: the phone runs unprivileged with only the capabilities Android needs.
 
 ## One command
 
@@ -40,13 +40,15 @@ Two variables change where it puts things; everything else is set in the panel:
 
 `POPCAN_TLS=1` also publishes port 443 for the relay with DDNS. `POPCAN_IMAGE` picks another image (a version tag such as `ghcr.io/popcan-app/popcan:0.1.0`, or a local build); the default is `ghcr.io/popcan-app/popcan:latest`.
 
-Open the printed link within 24 hours, choose your name and password, then create a phone under Devices. The first one takes a few minutes while the device image finishes downloading.
+Open the printed link within 24 hours, choose your name and password, then start the phone on the Phone page. The first start takes a few minutes while the device image finishes downloading.
 
 The panel speaks plain HTTP. Across the internet, either listen on `127.0.0.1:8080` and use an SSH tunnel (`ssh -L 8080:127.0.0.1:8080 <host>`), put your own TLS reverse proxy in front, or switch on "Relay with DDNS" in Settings → popcan.app link for a name under `cans.page` with its own certificate (install with `POPCAN_TLS=1` and forward port 443 to this host). Passkeys need HTTPS.
 
 ## Upgrade
 
-Run the installer again. It pulls the image, replaces the container and keeps the data directory; the server replaces each device's sidecar with the new image on its next start, without touching Android.
+Run the installer again. It pulls the image, replaces the container and keeps the data directory; the server replaces the phone's sidecar with the new image on its next start, without touching Android.
+
+A server from before 2026-12-14 could run several devices. After the upgrade it runs one phone with the settings of the oldest device, but Android on it starts empty: the old containers (`popcan-<id>`) and their data volumes (`popcan-<id>-data`) stay on the host, running ones included, until you stop and remove them.
 
 ## The same with Docker Compose
 
@@ -85,7 +87,7 @@ docker context create lima-popcan --docker "host=unix://$HOME/.lima/popcan/sock/
 
 ```bash
 sudo bash install.sh uninstall           # the server, device and agent containers; data stays
-sudo bash install.sh uninstall --purge   # also every device's data, external agents with their sign-in, the data directory, the images and the module settings
+sudo bash install.sh uninstall --purge   # also the phone's data, external agents with their sign-in, the data directory, the images and the module settings
 ```
 
 The modules stay loaded until the next reboot.

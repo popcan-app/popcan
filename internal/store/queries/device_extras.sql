@@ -11,6 +11,3 @@ RETURNING seq;
 
 -- name: DeviceExtraDone :exec
 UPDATE device_extras SET want = '', error = ?, updated_at = ? WHERE device = ? AND extra = ? AND seq = ?;
-
--- name: DeviceExtraForget :exec
-DELETE FROM device_extras WHERE device = ?;

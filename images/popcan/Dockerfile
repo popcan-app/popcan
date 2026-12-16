@@ -11,6 +11,7 @@ COPY web ./web
 COPY scripts/tsconfig.json scripts/licences.ts scripts/web-licences.ts ./scripts/
 RUN bun install --frozen-lockfile --ignore-scripts
 COPY internal/webui/static ./internal/webui/static
+COPY internal/cards/static ./internal/cards/static
 RUN bun run --cwd web build \
  && bun scripts/web-licences.ts check \
  && bun scripts/web-licences.ts bundle
@@ -33,6 +34,7 @@ RUN go mod download && go mod verify
 COPY cmd ./cmd
 COPY internal ./internal
 COPY --from=web /src/internal/webui/static ./internal/webui/static
+COPY --from=web /src/internal/cards/static ./internal/cards/static
 RUN install -D -m 0644 "$(go env GOROOT)/LICENSE" /out/licenses/go/LICENSE \
  && mkdir -p /out/data \
  && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go list -deps \

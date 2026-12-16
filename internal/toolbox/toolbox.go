@@ -34,6 +34,7 @@ const (
 	MaxArgsBytes = 8 << 20
 	MaxTextBytes = 96 << 10
 	MaxImages    = 4
+	MaxCardBytes = 512 << 10
 )
 
 type Caller struct {
@@ -67,9 +68,24 @@ type Image struct {
 	Data []byte
 }
 
+// Card is what a tool shows the owner in a chat next to its text, which always says everything the card does.
+type Card struct {
+	Name string
+	Data json.RawMessage
+	// Private makes what only the card may see, never the model or the stored chat. It runs when a client shows the card.
+	Private func(ctx context.Context) map[string]any
+}
+
 type Result struct {
 	Text   string
 	Images []Image
+	Card   *Card
+}
+
+// CardSpec names the card a tool's results are shown in and the tools that card may call.
+type CardSpec struct {
+	Name  string
+	Calls []string
 }
 
 type Tool struct {
@@ -77,14 +93,16 @@ type Tool struct {
 	Description string
 	Scope       string
 	Mutates     bool
-	// Leased tools reach a device: they run inside a work and take an optional "work" id.
+	// Leased tools reach the phone: they run inside a work and take an optional "work" id.
 	Leased bool
 	// Group is empty for the base set; other tools are listed only when their group is asked for.
 	Group  string
 	Schema json.RawMessage
 	Call   func(ctx context.Context, c Caller, args json.RawMessage) (Result, error)
 
-	// Digest tools act on a device and append a report of what changed to their result.
+	Card *CardSpec
+
+	// Digest tools act on the phone and append a report of what changed to their result.
 	Digest bool
 }
 
@@ -153,7 +171,44 @@ func withoutWork(args json.RawMessage) json.RawMessage {
 	return b
 }
 
-const GroupSkill = "skill"
+// withoutDevice drops the "device" id clients sent while a server had several devices. No
+// tool declares one. Where the id alone meant something, its replacement takes its place:
+// lease_request asked for the main display, assets_save and image_codes for a screenshot.
+func withoutDevice(tool string, args json.RawMessage) json.RawMessage {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(args, &m) != nil {
+		return args
+	}
+	raw, ok := m["device"]
+	var id *string
+	if !ok || json.Unmarshal(raw, &id) != nil {
+		return args
+	}
+	delete(m, "device")
+	if id != nil && *id != "" {
+		key, value := "", ""
+		switch tool {
+		case "lease_request":
+			key, value = "display", "0"
+		case "assets_save", "image_codes":
+			key, value = "screen", "true"
+		}
+		if _, set := m[key]; key != "" && !set {
+			m[key] = json.RawMessage(value)
+		}
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return args
+	}
+	return b
+}
+
+const (
+	GroupSkill = "skill"
+	// GroupCard holds tools only a card calls. Listing apart hides them from models and protects nothing: Call checks the scope.
+	GroupCard = "card"
+)
 
 func (b *Box) List(c Caller, groups ...string) []Tool {
 	out := make([]Tool, 0, len(b.tools))
@@ -190,6 +245,7 @@ func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMess
 	if !b.takesWork[t.Name] {
 		args = withoutWork(args)
 	}
+	args = withoutDevice(t.Name, args)
 	if err := scripthost.ValidateArgs(t.Schema, args, MaxArgsBytes); err != nil {
 		return Result{}, fmt.Errorf("%w: %s", ErrArgs, strings.TrimPrefix(err.Error(), scripthost.ErrInvalid.Error()+": "))
 	}
@@ -223,6 +279,9 @@ func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMess
 	res.Text = capText(res.Text, MaxTextBytes)
 	if len(res.Images) > MaxImages {
 		res.Images = res.Images[:MaxImages]
+	}
+	if res.Card != nil && (t.Card == nil || res.Card.Name != t.Card.Name || len(res.Card.Data) > MaxCardBytes) {
+		res.Card = nil
 	}
 	return res, nil
 }

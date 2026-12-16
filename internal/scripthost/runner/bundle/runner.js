@@ -9018,7 +9018,7 @@ class Finder {
       return "soft";
     return nameOf(m.object) === void 0 ? void 0 : known(m.property);
   }
-  #app(callee) {
+  #app(callee, args) {
     let direct = this.#name(callee);
     if (moves(direct))
       return { call: direct, arg: 0 };
@@ -9028,7 +9028,9 @@ class Finder {
     let onDevices = this.#last(m.object) === "devices";
     if (moves(m.property) && (onDevices || nameOf(m.object) !== void 0))
       return { call: m.property, arg: 0 };
-    return m.property === "launch" && onDevices ? { call: "launch", arg: 2 } : void 0;
+    if (m.property !== "launch" || !onDevices)
+      return;
+    return { call: "launch", arg: text(args[2]) === void 0 ? 1 : 2 };
   }
   #options(kind, args) {
     let second = args[1];
@@ -9055,7 +9057,7 @@ class Finder {
       let callee = n.type === "CallExpression" ? unwrap(n.callee) : void 0;
       if (!callee)
         return !0;
-      let args = nodes(n.arguments), { line } = position(n), kind = this.#checkpoint(callee), app = kind ? void 0 : this.#app(callee), m = member(callee), uses = m && this.#last(m.object) === "devices" ? USES[m.property] : void 0;
+      let args = nodes(n.arguments), { line } = position(n), kind = this.#checkpoint(callee), app = kind ? void 0 : this.#app(callee, args), m = member(callee), uses = m && this.#last(m.object) === "devices" ? USES[m.property] : void 0;
       if (kind)
         out.push({ file, line, kind, name: text(args[0]) ?? this.#source(args[0]), args: this.#options(kind, args) });
       else if (app) {

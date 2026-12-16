@@ -539,7 +539,7 @@ test("footprintLines lists only what the delete removes", () => {
 test("stateNotice speaks only for paused and held skills", () => {
   const base = { slug: "lt-iki-app", app: "lt.iki.app", state: "active" } as Skill
   expect(stateNotice(base)).toBeUndefined()
-  expect(stateNotice({ ...base, state: "paused" })).toContain("lt.iki.app is not installed on any device")
+  expect(stateNotice({ ...base, state: "paused" })).toContain("lt.iki.app is not installed on the phone")
   expect(stateNotice({ ...base, state: "held" })).toContain("different signing key")
   expect(stateNotice({ ...base, app: undefined, state: "paused" })).toBeUndefined()
 })

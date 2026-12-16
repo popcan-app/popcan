@@ -29,12 +29,14 @@ type extEnv struct {
 	ext agent.ModelConnection
 }
 
-func external(t *testing.T) extEnv {
+func external(t *testing.T) extEnv { return externalWith(t, func(*agent.Deps) {}) }
+
+func externalWith(t *testing.T, edit func(*agent.Deps)) extEnv {
 	t.Helper()
 	x := extEnv{rt: &fake.Runtime{SignedIn: true}, gw: gateway.New(gateway.Options{Port: -1})}
 	x.h = host.New(host.Options{Registry: agentcli.Registry{fake.New()}, Runtime: x.rt, Gateway: x.gw})
 	t.Cleanup(func() { _ = x.h.Close() })
-	x.env = bareWith(t, false, func(d *agent.Deps) { d.External = x.h })
+	x.env = bareWith(t, false, func(d *agent.Deps) { d.External = x.h; edit(d) })
 	c, err := x.svc.ConnectExternal(t.Context(), fake.ID, "")
 	if err != nil {
 		t.Fatal(err)

@@ -171,7 +171,7 @@ type WalletItem struct {
 	ActionRefs   map[string]string `json:"actionRefs"`
 	Failing      []string          `json:"failingActions,omitempty" doc:"Actions whose last run failed"`
 	Look         *WalletLook       `json:"look,omitempty" doc:"The app's icon and colour, read by the server from the item's package (an offer without one takes its card's)"`
-	Paused       bool              `json:"paused,omitempty" doc:"The skill that keeps the item is paused, or its app is installed on no device: the item is shown apart and its actions are off"`
+	Paused       bool              `json:"paused,omitempty" doc:"The skill that keeps the item is paused, or its app is not installed: the item is shown apart and its actions are off"`
 	Sharpened    []string          `json:"sharpened,omitempty" enum:"image,logo" doc:"Which of data.image and data.logo the server has since replaced with a sharper copy of the picture"`
 	Package      string            `json:"package,omitempty"`
 	SourceRef    string            `json:"sourceRef,omitempty"`

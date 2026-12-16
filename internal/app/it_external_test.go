@@ -233,7 +233,7 @@ func signInPage(t *testing.T, s *itServer, conn, id, host string) {
 	}
 }
 
-// scriptedGemini speaks the Gemini API to the real agy: it lists the devices once, then answers.
+// scriptedGemini speaks the Gemini API to the real agy: it asks for the phone status once, then answers.
 type scriptedGemini struct {
 	mu   sync.Mutex
 	last string
@@ -252,7 +252,7 @@ func (m *scriptedGemini) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m.mu.Unlock()
 	part := `{"text":"All done."}`
 	if !strings.Contains(m.last, "functionResponse") {
-		part = `{"functionCall":{"name":"call_mcp_tool","args":{"ServerName":"popcan","ToolName":"devices_list","Arguments":{}}}}`
+		part = `{"functionCall":{"name":"call_mcp_tool","args":{"ServerName":"popcan","ToolName":"device_status","Arguments":{}}}}`
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	_, _ = fmt.Fprintf(w, "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[%s]},\"finishReason\":\"STOP\",\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":100,\"candidatesTokenCount\":9,\"totalTokenCount\":109}}\n\n", part)
@@ -387,7 +387,7 @@ func TestITExternalAgent(t *testing.T) {
 
 	var chat string
 	t.Run("tools, approval and the skill tools mid-run", func(t *testing.T) {
-		c, _ := send("", `CALLS [{"tool":"devices_list","input":{}},{"tool":"device_tap","input":{"device":"nobody","x":1,"y":2}},{"tool":"skills_check","input":{"slug":"nothing"}},{"tool":"devices_list","input":{}}]`, http.StatusOK)
+		c, _ := send("", `CALLS [{"tool":"device_status","input":{}},{"tool":"device_tap","input":{"x":31337,"y":1}},{"tool":"skills_check","input":{"slug":"nothing"}},{"tool":"device_status","input":{}}]`, http.StatusOK)
 		chat = c.ID
 		var item inbox.InboxItem
 		eventually(t, "the approval", 2*time.Minute, func() bool {
@@ -405,7 +405,7 @@ func TestITExternalAgent(t *testing.T) {
 		})
 		first, _ := model.last()
 		time.Sleep(90 * time.Second)
-		if _, h := model.last(); strings.Contains(h, "nobody") && strings.Count(h, "tool_result") > 1 {
+		if _, h := model.last(); strings.Contains(h, "31337") && strings.Count(h, "tool_result") > 1 {
 			t.Fatal("it did not wait")
 		}
 		s.ok(t, http.MethodPost, "/api/v1/inbox/"+item.ID+"/decision", fmt.Sprintf(`{"decision":"allow-once","nonce":%q}`, item.Nonce), nil)
@@ -433,7 +433,7 @@ func TestITExternalAgent(t *testing.T) {
 		if v := finish(chat); v.Chat.Error != "" {
 			t.Fatal(v.Chat.Error)
 		}
-		if _, h := model.last(); !strings.Contains(h, "nobody") || strings.Contains(h, "Owner: ") {
+		if _, h := model.last(); !strings.Contains(h, "31337") || strings.Contains(h, "Owner: ") {
 			t.Fatal("the CLI's own session was not resumed")
 		}
 	})
@@ -445,12 +445,12 @@ func TestITExternalAgent(t *testing.T) {
 		}
 	})
 	t.Run("cancel", func(t *testing.T) {
-		send(chat, `CALLS [{"tool":"device_tap","input":{"device":"nobody","x":1,"y":2}}]`, http.StatusOK)
+		send(chat, `CALLS [{"tool":"device_tap","input":{"x":31337,"y":1}}]`, http.StatusOK)
 		eventually(t, "the run's container", time.Minute, func() bool {
 			return strings.Contains(dockerOut(t, "ps", "--filter", "label=app.popcan.agent.role=run", "--format", "{{.Names}}"), "popcan-agent-claude")
 		})
 		inspect := dockerOut(t, "ps", "-q", "--filter", "label=app.popcan.agent.role=run")
-		if d := dockerOut(t, "inspect", strings.TrimSpace(inspect)); strings.Contains(d, "nobody") || strings.Contains(d, "Bearer") {
+		if d := dockerOut(t, "inspect", strings.TrimSpace(inspect)); strings.Contains(d, "31337") || strings.Contains(d, "Bearer") {
 			t.Error("the prompt or the token is visible from outside")
 		}
 		s.ok(t, http.MethodPost, "/api/v1/agent/chats/"+chat+"/cancel", "", nil)
@@ -498,7 +498,7 @@ func TestITExternalAgent(t *testing.T) {
 		signedIn2.Store(true)
 		eventually(t, "ready", time.Minute, func() bool { return state() == "ready" })
 		s.ok(t, http.MethodPost, "/api/v1/agent/connections/"+conn.ID+"/default", "", nil)
-		c, _ := send("", "which devices are there", http.StatusOK)
+		c, _ := send("", "is the phone running", http.StatusOK)
 		v := finish(c.ID)
 		if v.Chat.Error != "" || v.Chat.InputTokens == 0 {
 			t.Fatalf("%+v", v.Chat)
@@ -507,7 +507,7 @@ func TestITExternalAgent(t *testing.T) {
 		for _, it := range v.Items {
 			if it.Tool != nil {
 				t.Logf("%s %s %s", it.Tool.Name, it.Tool.Status, it.Tool.Summary)
-				used = used || it.Tool.Name == "devices_list"
+				used = used || it.Tool.Name == "device_status"
 			}
 		}
 		if !used {
@@ -520,7 +520,7 @@ func TestITExternalAgent(t *testing.T) {
 		gemini.mu.Lock()
 		last := gemini.last
 		gemini.mu.Unlock()
-		if !strings.Contains(last, "again-mark") || !strings.Contains(last, "which devices") || strings.Contains(last, "Owner: ") {
+		if !strings.Contains(last, "again-mark") || !strings.Contains(last, "is the phone running") || strings.Contains(last, "Owner: ") {
 			t.Fatal("the CLI's own conversation was not resumed")
 		}
 		if err := a.Agents.Agent.Disconnect(agent.AsOwner(ctx), conn.ID, true); err != nil {

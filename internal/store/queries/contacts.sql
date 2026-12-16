@@ -31,12 +31,6 @@ SELECT * FROM contacts ORDER BY sort_key, id LIMIT ?;
 -- name: ContactCount :one
 SELECT COUNT(*) FROM contacts;
 
--- name: ContactDeviceIDs :many
-SELECT id, uid FROM contacts WHERE source = 'device' AND device = ? ORDER BY id;
-
--- name: ContactDevices :many
-SELECT device, COUNT(*) AS n FROM contacts WHERE source = 'device' GROUP BY device ORDER BY device;
-
 -- name: ContactCountScoped :one
 SELECT COUNT(*) FROM contacts
 WHERE favorite = 1
@@ -72,20 +66,11 @@ WHERE s.device = ? AND c.id IS NULL
 ORDER BY s.contact_id
 LIMIT ?;
 
--- name: ContactSyncDevicesOf :many
-SELECT device FROM contact_sync WHERE contact_id = ? AND local_id != '' ORDER BY device;
-
--- name: ContactSyncCounts :many
-SELECT device, COUNT(*) AS n FROM contact_sync WHERE local_id != '' GROUP BY device ORDER BY device;
-
 -- name: ContactSyncCount :one
 SELECT COUNT(*) FROM contact_sync WHERE device = ? AND local_id != '';
 
 -- name: ContactSyncDeviceGet :one
 SELECT * FROM contact_sync_devices WHERE device = ?;
-
--- name: ContactSyncDeviceList :many
-SELECT * FROM contact_sync_devices ORDER BY device;
 
 -- name: ContactSyncDeviceEnsure :exec
 INSERT INTO contact_sync_devices (device) VALUES (?) ON CONFLICT (device) DO NOTHING;

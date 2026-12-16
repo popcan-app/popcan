@@ -34,6 +34,8 @@ any other, and returned with its bodies.
 - DNS and safety have a version (`dnsVersion`, `safetyVersion`) that every change, `AllowDomain` included, increments.
   `SetDNSSettings` and `SetSafety` take the version the change was made from and answer `ErrStale` when it moved; `nil`
   skips the check. `DNSView` and `SafetyView` read value and version together.
+- `device` conditions of rules saved while a server ran several devices are dropped on read (`withoutDevices`, DECISIONS
+  135), since one would make the whole plan invalid; a rule never gets looser by it, so one to `direct` is turned off.
 - Rules with a version (`rulesVersion`): `SetRules(rules, version)` answers `ErrStale` unless `version` equals the
   stored one and then increments it; invalid rules are refused as `*InvalidRules` with field paths such as
   `body.rules[2].conditions[0].value` before anything is stored. `Rules` adds `problems` (rules or the default pointing

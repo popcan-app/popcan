@@ -110,7 +110,7 @@ func (h *Handler) registerInspector(s *api.Server) {
 		) (*struct{ Body Prefs }, error) {
 			b := in.Body
 			if b.GrantPermissions != nil {
-				if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" && p.Kind != "server" {
+				if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" {
 					return nil, huma.Error403Forbidden("only the owner can change whether apps get their permissions")
 				}
 			}

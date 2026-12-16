@@ -40,11 +40,14 @@ func TestAnthropicRequestShape(t *testing.T) {
 		Messages: []Message{
 			{Role: "user", Content: []Block{{Type: BlockText, Text: "hi"}}},
 			{Role: "assistant", Content: []Block{{Type: BlockOpaque, Raw: json.RawMessage(thinking)}, {Type: BlockToolUse, ID: "tu_0", Name: "device_screenshot", Input: json.RawMessage(`{}`)}}},
-			{Role: "user", Content: []Block{{Type: BlockToolResult, ToolUseID: "tu_0", Content: []Block{{Type: BlockText, Text: "{}"}, {Type: BlockImage, MIME: "image/png", Data: []byte{1, 2, 3}}}}}},
+			{Role: "user", Content: []Block{{Type: BlockToolResult, ToolUseID: "tu_0", Content: []Block{{Type: BlockText, Text: "{}"}, {Type: BlockImage, MIME: "image/png", Data: []byte{1, 2, 3}}}, Card: &ChatCard{Name: "one", Data: json.RawMessage(`{"only":"for the owner"}`)}}}},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if sent, err := json.Marshal(got); err != nil || strings.Contains(string(sent), "for the owner") || strings.Contains(string(sent), `"card"`) {
+		t.Fatalf("the card reached the model: %s %v", sent, err)
 	}
 	if hdr.Get("x-api-key") != fakeKey || hdr.Get("anthropic-version") != AnthropicVersion || hdr.Get("anthropic-beta") != fallbackBeta {
 		t.Fatalf("headers %v", hdr)

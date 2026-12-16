@@ -1,6 +1,6 @@
 # exits
 
-Contract for the VPN exits the Popcan server runs for every device. A device's sidecar never holds a VPN key: it sends
+Contract for the VPN exits the Popcan server runs for the phone. The phone's sidecar never holds a VPN key: it sends
 a connection that should leave through an exit to the server's egress listener, which dials it through a `Pool`.
 
 - `Apply` takes the full desired set of enabled exits and converges to it: exits not in the set stop, new ones start,
@@ -24,7 +24,6 @@ a connection that should leave through an exit to the server's egress listener, 
   an exit for "Where traffic went today".
 - `Spec` carries the kind's configuration (`WireGuard`, or `OpenVPN` with `Login`, the username and password from
   Stash) and prints and logs only its id and kind, never keys or the login.
-- Only the main server runs exits; servers that joined it never receive exit specs or keys.
 
 The implementations are `exits/wireguard` (userspace WireGuard on a netstack tun) and `exits/openvpn` (the OpenVPN
 binary as a process feeding a netstack over a unix socket); `exits/mux` runs one pool per kind behind the contract.

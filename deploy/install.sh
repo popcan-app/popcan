@@ -691,9 +691,9 @@ uninstall() {
 			/etc/systemd/system/popcan-memory.service /etc/popcan-memory.conf \
 			/etc/periodic/daily/popcan-clean /etc/cron.daily/popcan-clean
 		[ -f /etc/local.d/lima-memory.start ] || rm -f /usr/local/sbin/popcan-memory
-		say "removed the server, every device with its data, external agents with their sign-in, $DATA and the module settings"
+		say "removed the server, the phone with its data, external agents with their sign-in, $DATA and the module settings"
 	else
-		say "removed the server and the device and agent containers; $DATA, the devices' data volumes and the agents' sign-in stay (uninstall --purge removes them)"
+		say "removed the server and the phone and agent containers; $DATA, the phone's data volume and the agents' sign-in stay (uninstall --purge removes them)"
 	fi
 }
 

@@ -127,7 +127,7 @@ func TestErrorsNameTheProblem(t *testing.T) {
 		}
 	}
 	_, err := terminal.Run(t.Context(), fake.New(), "pm.clear", map[string]string{"package": "com.example.a"}, false)
-	if !strings.Contains(err.Error(), "pm.clear changes the device and needs the devices.control scope") {
+	if !strings.Contains(err.Error(), "pm.clear changes the phone and needs the devices.control scope") {
 		t.Fatal(err)
 	}
 }

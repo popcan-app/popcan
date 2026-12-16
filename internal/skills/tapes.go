@@ -102,7 +102,7 @@ func hashText(s string) map[string]string {
 // maskArgs is what a tape keeps of a call's arguments: typed text and request bodies only as
 // hashes (after a sign-in code in them became its stub), credential headers not at all.
 func maskArgs(name string, args []any, codes map[string]string) json.RawMessage {
-	out := slices.Clone(args)
+	out := slices.Clone(withoutDeviceID(name, args))
 	stubbed := func(s string) string {
 		for _, real := range slices.Sorted(maps.Keys(codes)) {
 			s = strings.ReplaceAll(s, real, codes[real])
@@ -508,6 +508,7 @@ func (s *Service) loadTape(ctx context.Context, work string, record int64, sha s
 	if json.Unmarshal(b, &t) != nil || t.Version != tapeVersion {
 		return nil, ErrNotFound
 	}
+	tapeWithoutDeviceIDs(&t)
 	return &t, nil
 }
 

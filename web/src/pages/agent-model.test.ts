@@ -101,7 +101,7 @@ test("chat items become thread messages", () => {
   const m = toMessages(
     [
       { id: "1.0", role: "you", text: "hi", at: 1 },
-      { id: "2.0", role: "tool", at: 2, tool: { name: "devices_list", status: "ok", summary: "2 devices" } },
+      { id: "2.0", role: "tool", at: 2, tool: { name: "device_status", status: "ok", summary: "running" } },
       { id: "2.1", role: "tool", at: 2 },
       { id: "3.0", role: "agent", text: "done", at: 3 },
     ],
@@ -109,7 +109,7 @@ test("chat items become thread messages", () => {
     notes,
   )
   expect(m.map((x) => x.role)).toEqual(["you", "tool", "agent", "agent"])
-  expect(m[1]?.tool?.name).toBe("devices_list")
+  expect(m[1]?.tool?.name).toBe("device_status")
   expect(m[1]?.tool?.result).toBeUndefined()
   expect(m[2]?.text).toBe("")
   expect(m[3]?.time).toBe("t3")

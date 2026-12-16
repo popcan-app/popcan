@@ -28,7 +28,7 @@ func lintSpec() scripthost.LintSpec {
 		},
 		Hosts:    []string{"api.example.com", "*.cdn.example.com"},
 		HostArgs: map[string]int{"http.fetch": 0},
-		Packages: map[string]scripthost.LintPackage{"devices.launch": {Arg: 2, Need: "apps:"}},
+		Packages: map[string]scripthost.LintPackage{"devices.launch": {Arg: 1, Need: "apps:"}},
 		Sources:  []string{"codes"},
 		Sinks:    []string{"log", "warn", "step", "widgets.*"},
 		Actions:  []string{"devices"},
@@ -46,21 +46,21 @@ export const meta = { name: "L" }
 		none bool
 	}{
 		"clean": {body: `export const read = fn({ needs: ["net"] }, () => http.fetch("https://api.example.com/x").body)
-export const tap = fn({ mutates: true }, () => { devices.launch("d", 0, "com.example.app"); checkpoint("open", { app: "com.example.app" }); return 1 })`, none: true},
+export const tap = fn({ mutates: true }, () => { devices.launch(0, "com.example.app"); checkpoint("open", { app: "com.example.app" }); return 1 })`, none: true},
 		"mutating call without mutates": {body: `export const read = fn({}, () => { helper() })
-function helper() { devices.tap("d", 0, 1, 2) }`, want: []string{"error 4: read calls devices.tap, which changes things", `error 4: read calls devices.tap, which needs "devices.control"`}},
+function helper() { devices.tap(0, 1, 2) }`, want: []string{"error 4: read calls devices.tap, which changes things", `error 4: read calls devices.tap, which needs "devices.control"`}},
 		"missing need":           {body: `export const read = fn({}, () => codes.wait())`, want: []string{`error 3: read calls codes.wait, which needs "codes"`}},
 		"host outside meta":      {body: "export const read = fn({}, () => [http.fetch(\"https://evil.example.net/\"), http.fetch(`https://a.cdn.example.com/${1}`), http.fetch(`https://other.example.org/${1}`)])", want: []string{"error 3: read calls http.fetch on evil.example.net", "error 3: read calls http.fetch on other.example.org"}},
 		"host built at run time": {body: `export const read = fn({}, (p: { u: string }) => http.fetch(p.u))`, want: []string{"warning 3: read calls http.fetch on an address built at run time"}},
-		"package outside needs":  {body: `export const tap = fn({}, () => { devices.launch("d", 0, "com.other.app"); checkpoint("x", { app: "y" }) })`, want: []string{`error 3: tap calls devices.launch, which needs "apps:com.other.app"; add it to needs`}},
+		"package outside needs":  {body: `export const tap = fn({}, () => { devices.launch(0, "com.other.app"); checkpoint("x", { app: "y" }) })`, want: []string{`error 3: tap calls devices.launch, which needs "apps:com.other.app"; add it to needs`}},
 		"action without checkpoint": {body: `export const tap = fn({}, () => {
-  devices.launch("d", 0, "com.example.app")
-  devices.tap("d", 0, 1, 1)
+  devices.launch(0, "com.example.app")
+  devices.tap(0, 1, 1)
   checkpoint("a", { app: "x" })
-  step("s", () => { devices.tap("d", 0, 2, 2) })
+  step("s", () => { devices.tap(0, 2, 2) })
   return 1
 })
-export const task = fn({}, () => { devices.tap("d", 0, 1, 1) })`, want: []string{
+export const task = fn({}, () => { devices.tap(0, 1, 1) })`, want: []string{
 			"warning 4: tap: devices.launch is not followed by a checkpoint",
 			"warning 7: tap: devices.tap is not followed by a checkpoint",
 			"error 10: task: devices.tap is not followed by a checkpoint",
@@ -119,7 +119,7 @@ func TestAnalyzeImports(t *testing.T) {
 	spec.Functions = append(spec.Functions, scripthost.LintFn{Name: "refresh", Needs: []string{"devices"}, Mutates: true})
 	const lib = `import { devices, wallet } from "popcan"
 export function stop() {
-  devices.tap("d", 0, 1, 1)
+  devices.tap(0, 1, 1)
 }
 export const save = () => wallet.upsert({})
 export function quiet() { return devices.tree("d") }
@@ -160,9 +160,9 @@ export const refresh = fn({}, () => { stop(); launch() })`,
 			"lib/index.ts": `export { stop } from "./a"
 export * from "./b"`,
 			"lib/a.ts": `import { devices } from "popcan"
-export const stop = () => devices.text("d", 0, "x")`,
+export const stop = () => devices.text(0, "x")`,
 			"lib/b.ts": `import { devices } from "popcan"
-export function launch() { devices.launch("d", 0, "com.other.app") }`,
+export function launch() { devices.launch(0, "com.other.app") }`,
 		}, want: []string{`index.ts:3 error refresh calls devices.text (lib/a.ts:2) and devices.launch (lib/b.ts:2), which need "devices.control", "apps:com.other.app"; add them to needs`}},
 		"cycle": {files: scripthost.Files{
 			"index.ts": `import { fn } from "popcan"
@@ -198,7 +198,7 @@ export function go() { wallet.upsert({}) }`,
 import keys, { api } from "./lib"
 export const refresh = fn({}, () => { api.go(); keys.press(); api.nested.deep() })`,
 			"lib.ts": `import { wallet, codes, devices } from "popcan"
-function deep() { devices.text("d", 0, "x") }
+function deep() { devices.text(0, "x") }
 export const api = { go() { wallet.upsert({}) }, quiet: () => devices.tree("d"), nested: { deep } }
 export default { press: () => codes.wait() }`,
 		}, want: []string{`index.ts:3 error refresh calls wallet.upsert (lib.ts:3), codes.wait (lib.ts:4) and devices.text (lib.ts:2), which need "wallet", "codes", "devices.control"; add them to needs`}},

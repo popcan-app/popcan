@@ -64,7 +64,7 @@ func op(id, method, p, summary, scope string) huma.Operation {
 
 func Register(s *api.Server, svc *Service) {
 	s.PrefixSchemas(reflect.TypeFor[Status]().PkgPath(), "Extra")
-	api.Register(s, op("extras-catalog", http.MethodGet, "/api/v1/extras", "The services a device can get from outside Popcan", "devices.read"),
+	api.Register(s, op("extras-catalog", http.MethodGet, "/api/v1/extras", "The services the phone can get from outside Popcan", "devices.read"),
 		func(context.Context, *struct{}) (*struct{ Body []CatalogEntry }, error) {
 			out := []CatalogEntry{}
 			for _, x := range svc.cat {

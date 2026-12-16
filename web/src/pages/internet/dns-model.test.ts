@@ -303,7 +303,7 @@ describe("log rows", () => {
     })
   })
 
-  test("apps from several devices merge by package with a label", () => {
+  test("app lists merge by package with a label", () => {
     expect(
       mergeApps([
         [
