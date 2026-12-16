@@ -294,8 +294,8 @@ const Declarations = `declare module "popcan" {
   }
   /**
    * Sign in without ever seeing a value (need "devices.control"; an app also "apps:<package>", a site its host in
-   * meta.hosts). request answers a reference at once when Stash has the fields or a code already arrived. Otherwise the
-   * owner is asked, and the run ends here with the status waiting: it lets go of the phone and goes on as a new run after
+   * meta.hosts). request answers a reference at once when Stash has the fields or a code already arrived. A code that is all
+   * that is missing gets half a minute to arrive (with the need "codes"). Otherwise the owner is asked, and the run ends here with the status waiting: it lets go of the phone and goes on as a new run after
    * the answer, so finished steps are not repeated and the step that asked starts again from its beginning. Put request
    * in a step of its own, before any step that pays, sends or deletes, and open the app again after it. fields are
    * login, password, code or the label of another field; again asks the owner although values are saved, because the app

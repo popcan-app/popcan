@@ -105,7 +105,11 @@ func TestFillOnlyWhereItBelongs(t *testing.T) {
 		"two fields fit": {set: func(c fillCase) {
 			c.t.Element = &signin.Element{Class: "android.widget.EditText"}
 		}, why: "more than one"},
-		"the page":              {set: func(c fillCase) { page(c, "https://shop.example/login", pass) }, want: "w7:0.1"},
+		"the page": {set: func(c fillCase) { page(c, "https://shop.example/login", pass) }, want: "w7:0.1"},
+		"a frame has a field with that name": {set: func(c fillCase) {
+			page(c, "https://shop.example/login", pass)
+			c.forms.Forms = append(c.forms.Forms, deviceapi.WebForm{Frame: true, Fields: []deviceapi.WebField{pass}})
+		}, why: "another site"},
 		"a subdomain":           {set: func(c fillCase) { page(c, "https://login.shop.example/", pass) }, why: "not shop.example"},
 		"a look-alike domain":   {set: func(c fillCase) { page(c, "https://shop.example.evil.com/", pass) }, why: "not shop.example"},
 		"a user in the address": {set: func(c fillCase) { page(c, "https://shop.example@evil.com/", pass) }, why: "not shop.example"},

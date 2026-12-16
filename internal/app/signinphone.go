@@ -88,11 +88,11 @@ func (p signInPhone) Type(ctx context.Context, t signin.Typing) (moved bool, err
 	}
 	var login string
 	err = p.dev.guarded(ctx, display, "fill", true, nil, func(c *deviceapi.Client) error {
-		target := agenttools.Browser
+		target, pkg := agenttools.Browser, agenttools.Browser
 		check := func() (deviceapi.Node, error) { return checkedSite(ctx, c, display, t) }
 		if t.Place.App != "" {
 			target = t.Place.App
-			pkg, _, _ := deviceapi.ParseAppTarget(target)
+			pkg, _, _ = deviceapi.ParseAppTarget(target)
 			check = func() (deviceapi.Node, error) { return checkedApp(ctx, c, display, pkg, t) }
 		}
 		node, err := check()
@@ -105,6 +105,8 @@ func (p signInPhone) Type(ctx context.Context, t signin.Typing) (moved bool, err
 		}
 		if t.Kind == signin.KindLogin {
 			login = v
+		} else {
+			p.dev.mask.Typed(pkg, node.ID)
 		}
 		if _, err := c.Act(ctx, deviceapi.ActRequest{Ref: node.Ref, Action: "setText", Value: v, TimeoutMS: int(fillTimeout / time.Millisecond)}); err != nil {
 			if deviceapi.Code(err) == "not_found" {
@@ -212,10 +214,13 @@ func onlyThePage(forms deviceapi.WebForms, onScreen []deviceapi.Node, field devi
 	}
 	fields, sameID, kinds := 0, 0, 0
 	for _, f := range forms.Forms {
-		if f.Frame {
-			continue
-		}
 		for _, x := range f.Fields {
+			if f.Frame {
+				if field.ID != "" && x.ID == field.ID {
+					return refused
+				}
+				continue
+			}
 			if x.Tag != "textarea" && (x.Tag != "input" || !slices.Contains(textInputs, strings.ToLower(x.Type))) || !x.Visible {
 				continue
 			}

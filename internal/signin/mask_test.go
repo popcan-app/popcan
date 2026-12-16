@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -160,5 +161,50 @@ func FuzzMask(f *testing.F) {
 		if err := json.Unmarshal(out, &v); err != nil {
 			t.Fatalf("%q is not JSON: %v", out, err)
 		}
+		if utf8.ValidString(secret+before+after) && !strings.ContainsAny(secret, Hidden) && strings.Contains(v["v"], secret) {
+			t.Fatalf("%q is still in %q", secret, v["v"])
+		}
 	})
+}
+
+func TestMaskKeepsNamesOfFields(t *testing.T) {
+	m, _ := maskOf("password1", "content2!")
+	if got := string(m.Bytes([]byte(`{"password":"password1","n":"{\"password\":1}"}`))); got != `{"password":"[secret]","n":"{\"password\":1}"}` {
+		t.Fatalf("%s", got)
+	}
+	type page struct {
+		Content string         `json:"content"`
+		Rows    map[string]any `json:"rows"`
+		Body    []byte         `json:"body"`
+		Next    *page          `json:"next"`
+	}
+	p := page{Content: "Hello", Rows: map[string]any{"pw": "password1", "pin": int64(482913), "n": int64(1234567890123456789)}, Body: []byte("x password1"), Next: &page{Content: "password1"}}
+	m.Add("482913", m.now().Add(time.Hour))
+	got := Value(m, p)
+	if got.Content != "Hello" || got.Rows["pw"] != Hidden || got.Rows["pin"] != Hidden || got.Rows["n"] != int64(1234567890123456789) || string(got.Body) != "x "+Hidden || got.Next.Content != Hidden {
+		t.Fatalf("%+v %+v", got, got.Next)
+	}
+	if p.Rows["pw"] != "password1" || p.Next.Content != "password1" {
+		t.Fatal("changed the value it was given")
+	}
+}
+
+func TestMaskFindsACutInsideARepeat(t *testing.T) {
+	m, _ := maskOf("abcabcabX99zz")
+	if got := m.Text("abcabcabcabX9…"); got != "abc"+Hidden+"…" {
+		t.Fatal(got)
+	}
+}
+
+func TestMaskLongSecretIsQuick(t *testing.T) {
+	long := strings.Repeat("Abcdef0123", 400)
+	m, _ := maskOf(long)
+	text := strings.Repeat(long[:60]+" ", 4000)
+	start := time.Now()
+	if m.Text(text) != text || m.Text("x "+long[:200]+"…") != "x "+Hidden+"…" {
+		t.Fatal("wrong text")
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Fatalf("took %s", d)
+	}
 }

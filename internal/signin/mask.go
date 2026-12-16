@@ -2,15 +2,20 @@ package signin
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"html"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
 const (
@@ -27,14 +32,20 @@ type Mask struct {
 	now func() time.Time
 	mu  sync.RWMutex
 	all map[string]masked
+	// typed are the fields a secret was typed into: an app may show one, and one changed letter would make it another value.
+	typed map[typedField]time.Time
 }
+
+type typedField struct{ pkg, id string }
 
 type masked struct {
 	until time.Time
 	forms []string
 }
 
-func NewMask(now func() time.Time) *Mask { return &Mask{now: now, all: map[string]masked{}} }
+func NewMask(now func() time.Time) *Mask {
+	return &Mask{now: now, all: map[string]masked{}, typed: map[typedField]time.Time{}}
+}
 
 func (m *Mask) Add(value string, until time.Time) {
 	if value == "" {
@@ -62,6 +73,36 @@ func (m *Mask) sweep() {
 			delete(m.all, v)
 		}
 	}
+	for f, until := range m.typed {
+		if !until.After(now) {
+			delete(m.typed, f)
+		}
+	}
+}
+
+// Typed hides whatever stands in a text field from now on. A field without an id stands for all such fields of its app.
+func (m *Mask) Typed(pkg, id string) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.typed[typedField{pkg, id}] = m.now().Add(GrantTTL)
+}
+
+func (m *Mask) holdsTyped(n deviceapi.Node, pkg string) bool {
+	if !n.Editable || n.Text == "" {
+		return false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	pkg, now := cmp.Or(n.Package, pkg), m.now()
+	for f, until := range m.typed {
+		if f.id == n.ID && (f.pkg == pkg || pkg == "") && until.After(now) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Mask) Active() bool {
@@ -148,21 +189,32 @@ func (m *Mask) Text(s string) string {
 	return s
 }
 
-// hideCut hides the start of a secret that a length limit cut off.
+// hideCut hides the start of a secret that a length limit cut off. The name of a JSON field is not cut off.
 func hideCut(s, f string) string {
 	if len(f) <= minCut {
 		return s
 	}
-	for n := len(f) - 1; n >= minCut; n-- {
-		p := f[:n]
-		if strings.HasSuffix(s, p) {
-			return s[:len(s)-n] + Hidden
+	var b strings.Builder
+	for {
+		i := strings.Index(s, f[:minCut])
+		if i < 0 {
+			break
 		}
-		for _, mark := range cutMarks {
-			s = strings.ReplaceAll(s, p+mark, Hidden+mark)
+		n := minCut
+		for n < len(f) && i+n < len(s) && s[i+n] == f[n] {
+			n++
+		}
+		rest := s[i+n:]
+		marked := slices.ContainsFunc(cutMarks, func(mark string) bool { return strings.HasPrefix(rest, mark) })
+		if name := strings.HasPrefix(strings.TrimLeft(rest, `\`), `":`); rest == "" || marked && !name {
+			b.WriteString(s[:i] + Hidden)
+			s = rest
+		} else {
+			b.WriteString(s[:i+1])
+			s = s[i+1:]
 		}
 	}
-	return s
+	return b.String() + s
 }
 
 // Exactly is true for a whole value that is a secret, however short.
@@ -180,9 +232,7 @@ func (m *Mask) Holds(s string) bool { return m.Exactly(s) || m.Text(s) != s }
 
 // Bytes masks text and JSON; other bytes, such as pictures, pass as they are. JSON stays JSON: a number that
 // is a secret becomes a string.
-func (m *Mask) Bytes(b []byte) []byte { return m.bytes(b, true) }
-
-func (m *Mask) bytes(b []byte, numbers bool) []byte {
+func (m *Mask) Bytes(b []byte) []byte {
 	if m == nil || len(b) == 0 || !utf8.Valid(b) {
 		return b
 	}
@@ -197,7 +247,7 @@ func (m *Mask) bytes(b []byte, numbers bool) []byte {
 		if d.Decode(&v) != nil {
 			return []byte(`null`)
 		}
-		out, err := json.Marshal(m.walk(v, numbers))
+		out, err := json.Marshal(m.walk(v))
 		if err != nil {
 			return []byte(`null`)
 		}
@@ -206,45 +256,95 @@ func (m *Mask) bytes(b []byte, numbers bool) []byte {
 	return []byte(s)
 }
 
-func (m *Mask) walk(v any, numbers bool) any {
+func (m *Mask) walk(v any) any {
 	switch x := v.(type) {
 	case string:
 		return m.Text(x)
 	case json.Number:
-		if s := m.Text(x.String()); numbers && s != x.String() {
+		if s := m.Text(x.String()); s != x.String() {
 			return s
 		}
 	case []any:
 		for i := range x {
-			x[i] = m.walk(x[i], numbers)
+			x[i] = m.walk(x[i])
 		}
 	case map[string]any:
 		out := make(map[string]any, len(x))
 		for k, e := range x {
-			out[m.Text(k)] = m.walk(e, numbers)
+			out[m.Text(k)] = m.walk(e)
 		}
 		return out
 	}
 	return v
 }
 
-// Value masks every string inside a value that survives JSON.
+// Value is a copy of v with every string in it masked. Names of struct fields are not v's content and stay.
 func Value[T any](m *Mask, v T) T {
 	if !m.Active() {
 		return v
 	}
-	b, err := json.Marshal(v)
-	if err != nil {
-		return v
+	m.value(reflect.ValueOf(&v).Elem())
+	return v
+}
+
+// value masks in place; whatever v shares with the original is copied first.
+func (m *Mask) value(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.String:
+		v.SetString(m.field(v.String()))
+	case reflect.Struct:
+		for _, f := range v.Fields() {
+			if f.CanSet() {
+				m.value(f)
+			}
+		}
+	case reflect.Array:
+		for i := range v.Len() {
+			m.value(v.Index(i))
+		}
+	case reflect.Slice:
+		if v.IsNil() {
+			return
+		}
+		if v.Type().Elem().Kind() == reflect.Uint8 {
+			v.SetBytes(m.Bytes(v.Bytes()))
+			return
+		}
+		out := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+		reflect.Copy(out, v)
+		for i := range out.Len() {
+			m.value(out.Index(i))
+		}
+		v.Set(out)
+	case reflect.Map:
+		if v.IsNil() {
+			return
+		}
+		out := reflect.MakeMapWithSize(v.Type(), v.Len())
+		for k, e := range v.Seq2() {
+			out.SetMapIndex(m.copied(k), m.copied(e))
+		}
+		v.Set(out)
+	case reflect.Pointer:
+		if !v.IsNil() {
+			out := reflect.New(v.Type().Elem())
+			out.Elem().Set(m.copied(v.Elem()))
+			v.Set(out)
+		}
+	case reflect.Interface:
+		if e := v.Elem(); e.IsValid() {
+			if (e.CanInt() || e.CanUint() || e.CanFloat()) && v.NumMethod() == 0 && m.Holds(fmt.Sprint(e.Interface())) {
+				v.Set(reflect.ValueOf(Hidden))
+				return
+			}
+			v.Set(m.copied(e))
+		}
 	}
-	var out T
-	clean := m.bytes(b, false)
-	if bytes.Equal(clean, b) {
-		return v
-	}
-	if json.Unmarshal(clean, &out) != nil {
-		var zero T
-		return zero
-	}
+}
+
+func (m *Mask) copied(v reflect.Value) reflect.Value {
+	out := reflect.New(v.Type()).Elem()
+	out.Set(v)
+	m.value(out)
 	return out
 }

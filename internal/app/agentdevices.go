@@ -296,8 +296,6 @@ func (d agentDevices) FreezeApp(ctx context.Context, pkg string, profile int, fr
 	})
 }
 
-var errUnsafeShot = fmt.Errorf("%w: a secret Popcan typed may be on this screen and could not be blacked out; read the screen as text", agenttools.ErrRejected)
-
 func (d agentDevices) Screenshot(ctx context.Context, display int) (agenttools.Image, error) {
 	var img agenttools.Image
 	err := d.guarded(ctx, display, "screenshot", false, nil, func(c *deviceapi.Client) error {
@@ -307,30 +305,12 @@ func (d agentDevices) Screenshot(ctx context.Context, display int) (agenttools.I
 				w, h = ds[i].Width, ds[i].Height
 			}
 		}
-		hide := d.mask.Active()
-		var before deviceapi.Tree
-		if hide {
-			var err error
-			if before, err = c.Tree(ctx, &display, false); err != nil {
-				return errUnsafeShot
-			}
+		f, err := d.mask.Shot(ctx, c, display, shotSide(w, h, c.MaxLine()))
+		if errors.Is(err, signin.ErrUnsafe) {
+			return fmt.Errorf("%w: a secret Popcan typed may be on this screen and could not be blacked out; read the screen as text", agenttools.ErrRejected)
 		}
-		f, err := c.Screenshot(ctx, display, shotSide(w, h, c.MaxLine()))
 		if err != nil {
 			return err
-		}
-		if hide {
-			after, err := c.Tree(ctx, &display, false)
-			if err != nil {
-				return errUnsafeShot
-			}
-			if w == 0 || h == 0 {
-				w, h = f.Width, f.Height
-			}
-			var ok bool
-			if f.PNG, ok = d.mask.Picture(f.PNG, w, h, before, after); !ok {
-				return errUnsafeShot
-			}
 		}
 		img = agenttools.Image{Format: "png", Data: f.PNG, Width: f.Width, Height: f.Height}
 		img = toDisplayPixels(img, w, h)

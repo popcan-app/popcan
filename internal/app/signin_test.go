@@ -40,6 +40,7 @@ import (
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/traffic"
+	"github.com/popcan-app/popcan/internal/work"
 )
 
 type lockedBuffer struct {
@@ -491,6 +492,54 @@ func (e *signInEnv) blackedOut(res *sdk.CallToolResult, at ...image.Point) {
 	e.t.Fatalf("no picture: %s", b)
 }
 
+func (e *signInEnv) blackAt(token, path string, at image.Point) bool {
+	e.t.Helper()
+	pic, _, err := images.Decode([]byte(e.get(token, path)))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	d := e.dev.State().Displays[0]
+	r, g, b, _ := pic.At(at.X*pic.Bounds().Dx()/d.Width, at.Y*pic.Bounds().Dy()/d.Height).RGBA()
+	return r+g+b < 0x600
+}
+
+// An app may show a password on request. An agent that then changes a letter would read the rest of it.
+func TestAnEditedSecretStaysHidden(t *testing.T) {
+	e := newSignInEnv(t)
+	ctx := t.Context()
+	c := signin.Caller{Key: "agent:builtin", Reader: "agents"}
+	tk, err := e.a.Surfaces.SignIn.Request(ctx, c, signin.Request{App: shopApp, Fields: []string{"password"}, Reason: "To read"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.answer(tk.ID, signin.Answer{Values: map[string]string{"password": typedOne}})
+	tk, _ = e.a.Surfaces.SignIn.Get(ctx, tk.ID)
+	w, err := e.a.Works.Begin(work.KindChat, "agent:builtin", "chat", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx = work.With(ctx, w)
+	if _, err := e.a.Surfaces.SignIn.Fill(ctx, c, tk.Reference, "password", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	edited := typedOne[:3] + "x" + typedOne[3:]
+	e.dev.Update(func(st *deviceapitest.State) {
+		st.Windows[0].Nodes[1].Password, st.Windows[0].Nodes[1].Text = false, edited
+		st.Windows[0].Nodes[0].Text = "kim@example.com"
+	})
+	tree, err := e.a.Agents.Devices.UITree(ctx, 0)
+	if b, _ := json.Marshal(tree); err != nil || strings.Contains(string(b), edited) || !strings.Contains(string(b), "kim@example.com") {
+		t.Fatalf("%s %v", b, err)
+	}
+	_, token, _ := e.a.Auth.CreateAPIToken(ctx, "x", []string{"*"})
+	if got := e.get(token, "/api/v1/device/ui"); strings.Contains(got, edited) {
+		t.Fatal(got)
+	}
+	if !e.blackAt(token, "/api/v1/device/displays/0/screenshot", image.Pt(540, 460)) {
+		t.Fatal("the picture shows it")
+	}
+}
+
 // leaks looks for the value as it is, in JSON, URLs and base64, in every file, the log and everything MCP and REST carried.
 func (e *signInEnv) leaks(secret string) []string {
 	forms := []string{secret, backwards(secret)}
@@ -682,7 +731,7 @@ func TestAnAutonomousClientDoesNotWait(t *testing.T) {
 	if res, out := e.call(s, "lease_request", map[string]any{"apps": []string{shopApp}}); res.IsError {
 		t.Fatal(out)
 	}
-	_, asked := e.call(s, "credentials_request", map[string]any{"app": shopApp, "fields": []string{"code"}, "reason": "To confirm"})
+	_, asked := e.call(s, "credentials_request", map[string]any{"app": shopApp, "fields": []string{"password"}, "reason": "To confirm"})
 	if asked["status"] != toolbox.WaitingOwner || asked["reference"] != nil {
 		t.Fatalf("%+v", asked)
 	}
@@ -695,7 +744,7 @@ func TestAnAutonomousClientDoesNotWait(t *testing.T) {
 	if _, out := e.call(s, "credentials_wait", map[string]any{"id": asked["id"]}); out["status"] != toolbox.WaitingOwner || time.Since(start) > 5*time.Second {
 		t.Fatalf("%+v", out)
 	}
-	e.answer(asked["id"].(string), signin.Answer{Values: map[string]string{"code": "482913"}})
+	e.answer(asked["id"].(string), signin.Answer{Values: map[string]string{"password": typedOne}})
 	if _, out := e.call(s, "credentials_wait", map[string]any{"id": asked["id"]}); out["status"] != "answered" || out["reference"] == "" {
 		t.Fatalf("%+v", out)
 	}
@@ -821,6 +870,11 @@ func TestTheOwnerAnswersInThePanel(t *testing.T) {
 		_ = res.Body.Close()
 		if screen = b.String(); strings.Contains(screen, typedOne) == hidden {
 			t.Fatalf("hidden=%v: %s", hidden, screen)
+		}
+		for _, format := range []string{"png", "jpeg"} {
+			if black := e.blackAt(who, "/api/v1/device/displays/0/screenshot?maxSize=1200&format="+format, image.Pt(540, 460)); black != hidden {
+				t.Fatalf("%s screenshot: hidden=%v black=%v", format, hidden, black)
+			}
 		}
 	}
 }

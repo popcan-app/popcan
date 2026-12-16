@@ -237,10 +237,13 @@ type Service struct {
 	codes  map[string]heldCode
 	wake   chan struct{}
 	closed []func(ctx context.Context, t Ticket)
+
+	codeTries int
+	codePause time.Duration
 }
 
 func New(d Deps) *Service {
-	return &Service{d: d, codes: map[string]heldCode{}, wake: make(chan struct{})}
+	return &Service{d: d, codes: map[string]heldCode{}, wake: make(chan struct{}), codeTries: 10, codePause: codeEvery}
 }
 
 func (s *Service) Mask() *Mask { return s.d.Mask }
@@ -395,9 +398,15 @@ func (s *Service) pinned(ctx context.Context, entry, app string, signers []strin
 	return err == nil && old == jsonOf(signers)
 }
 
-func pin(ctx context.Context, q *db.Queries, entry, app string, signers []string) error {
+// pin keeps who signed the app. An answer through a client cannot change it: only the owner's own session vouches for another signer.
+func pin(ctx context.Context, q *db.Queries, entry, app string, signers []string, client bool) error {
 	if app == "" || entry == "" {
 		return nil
+	}
+	if client {
+		if _, err := q.SignInPin(ctx, db.SignInPinParams{EntryID: entry, Package: packageOf(app)}); !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 	}
 	return q.SignInSetPin(ctx, db.SignInSetPinParams{EntryID: entry, Package: packageOf(app), Signers: jsonOf(signers)})
 }
@@ -486,7 +495,7 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ticket, err
 			t.Asked = append(t.Asked, stored...)
 		}
 	}
-	if code && !s.findCode(ctx, c, &t, bound) {
+	if code && !s.codeArrives(ctx, c, &t, bound) {
 		t.Asked = append(t.Asked, KindCode)
 	}
 	if len(t.Asked) == 0 {
@@ -581,6 +590,28 @@ func (s *Service) pick(ctx context.Context, t Ticket, bound []vault.BoundLogin, 
 	return entry, false
 }
 
+// codeArrives looks for a code. Nobody looks again for an unattended caller once it let go of the phone, so a code
+// that was just sent gets a moment to come.
+func (s *Service) codeArrives(ctx context.Context, c Caller, t *Ticket, bound []vault.BoundLogin) bool {
+	tries := 1
+	if c.Unattended && c.Code != nil && len(t.Asked) == 0 {
+		tries = s.codeTries
+	}
+	for i := range tries {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return false
+			case <-time.After(s.codePause):
+			}
+		}
+		if s.findCode(ctx, c, t, bound) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) findCode(ctx context.Context, c Caller, t *Ticket, bound []vault.BoundLogin) bool {
 	if e, _ := s.pick(ctx, *t, bound, func(b vault.BoundLogin) bool { return b.Kind == vault.KindOTP && b.HasPassword }); e != "" {
 		t.sources[KindCode] = source{Entry: e, Part: vault.PartCode}
@@ -661,7 +692,7 @@ func (s *Service) grant(ctx context.Context, t Ticket, now time.Time) (Ticket, e
 	t.ExpiresAt = now.Add(GrantTTL).Unix()
 	err := s.d.Stash.Tx(ctx, func(q *db.Queries) error {
 		for _, src := range t.sources {
-			if err := pin(ctx, q, src.Entry, t.App, t.signers); err != nil {
+			if err := pin(ctx, q, src.Entry, t.App, t.signers, false); err != nil {
 				return err
 			}
 		}
@@ -943,7 +974,7 @@ func (s *Service) close(ctx context.Context, t Ticket, values map[string]string,
 	settle := func(q *db.Queries, entry, slug string) error {
 		if entry != "" {
 			maps.Copy(t.sources, sourcesOf(entry, stored))
-			if err := pin(ctx, q, entry, t.App, t.signers); err != nil {
+			if err := pin(ctx, q, entry, t.App, t.signers, t.client); err != nil {
 				return err
 			}
 			t.Reference = "stash:" + slug

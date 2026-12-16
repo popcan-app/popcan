@@ -94,6 +94,9 @@ func TestSignInWithoutCards(t *testing.T) {
 		t.Fatal(err)
 	}
 	code := svc.Code(t.Context(), tk)
+	if got := signInCall(t, box, b, "credentials_answer", `{"id":"`+id+`","code":"`+code+`","deny":true}`); got["error"] == nil {
+		t.Fatalf("another client answered it: %+v", got)
+	}
 	if _, err := svc.Answer(t.Context(), id, code, signin.Answer{Values: map[string]string{"login": "kim@example.com", "password": "correct-horse"}}); err != nil {
 		t.Fatal(err)
 	}

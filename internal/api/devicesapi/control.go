@@ -2,12 +2,14 @@ package devicesapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/signin"
 )
 
 type DisplayPath struct {
@@ -167,7 +169,10 @@ func (h *Handler) registerControl(s *api.Server) {
 		var f deviceapi.Frame
 		err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 			var err error
-			f, err = c.Screenshot(ctx, in.Display, in.MaxSize)
+			f, err = h.hidden(ctx).Shot(ctx, c, in.Display, in.MaxSize)
+			if errors.Is(err, signin.ErrUnsafe) {
+				return huma.Error409Conflict("a secret Popcan typed may be on this screen and could not be blacked out")
+			}
 			return unsupportedMain(in.Display, err)
 		})
 		if err != nil {
@@ -266,7 +271,7 @@ func (h *Handler) registerControl(s *api.Server) {
 			if t.Windows == nil {
 				t.Windows = []deviceapi.Window{}
 			}
-			return &struct{ Body deviceapi.Tree }{Body: t}, nil
+			return &struct{ Body deviceapi.Tree }{Body: h.hidden(ctx).Tree(t)}, nil
 		})
 	api.Register(s, op("devices-ui-find", http.MethodPost, "/api/v1/device/ui/find", "Find elements by selector", scopeRead),
 		func(ctx context.Context, in *struct {
@@ -291,7 +296,7 @@ func (h *Handler) registerControl(s *api.Server) {
 			if out == nil {
 				out = []deviceapi.Node{}
 			}
-			return &struct{ Body []deviceapi.Node }{Body: out}, nil
+			return &struct{ Body []deviceapi.Node }{Body: h.hidden(ctx).Nodes(out, "")}, nil
 		})
 	api.Register(s, op("devices-ui-act", http.MethodPost, "/api/v1/device/ui/act", "Act on an element", scopeWrite),
 		func(ctx context.Context, in *struct {

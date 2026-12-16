@@ -292,6 +292,12 @@ func TestATaskWaitsForTheOwner(t *testing.T) {
 	if len(fr.got) != 1 {
 		t.Fatal("a second run started while the first waits")
 	}
+	c.t = c.t.Add(26 * time.Hour)
+	svc.Tick(ctx)
+	if len(fr.got) != 2 {
+		t.Fatal("a wait nobody ended stopped the schedule for good")
+	}
+	svc.Report(ctx, task.ID, id, runs.StatusWaiting)
 	svc.Continued(ctx, task.ID, "run_other", "run_next")
 	if last().LastRunID != id {
 		t.Fatal("another run moved the task")

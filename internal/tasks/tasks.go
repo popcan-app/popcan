@@ -46,6 +46,8 @@ const (
 	StatusRepairing = "awaiting-repair"
 	// StatusWaiting: the last run waits for the owner to sign in and goes on after the answer; slots pass meanwhile.
 	StatusWaiting = "waiting"
+	// maxWaiting is longer than any request to the owner stays open: a wait nobody ended must not stop the schedule for good.
+	maxWaiting = 25 * time.Hour
 	// StatusPaused: the skill's app is not installed on the phone; the slot passes without a run.
 	StatusPaused = "paused"
 	// StatusAppMissing: an app the function needs is not installed on the phone; the slot passes without a run.
@@ -488,7 +490,7 @@ func (s *Service) trigger(ctx context.Context, t Task) error {
 
 func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) error {
 	now := s.now().Unix()
-	if t.LastStatus == StatusRepairing || t.LastStatus == StatusWaiting {
+	if t.LastStatus == StatusRepairing || t.LastStatus == StatusWaiting && now-t.LastAt < int64(maxWaiting/time.Second) {
 		return nil
 	}
 	if s.busy(t.ID) {
@@ -639,7 +641,6 @@ func b2i(b bool) int64 {
 	return 0
 }
 
-// Repairing pauses a task while the agent repairs its failed run; launches are skipped until Repaired.
 // Continued moves a task from the run that waited for the owner to the one that goes on.
 func (s *Service) Continued(ctx context.Context, taskID, runID, next string) {
 	t, err := s.Get(ctx, taskID)
@@ -668,6 +669,7 @@ func (s *Service) CallerOf(ctx context.Context, taskID, callerID string) (skills
 	return s.caller(ctx, t, callerID)
 }
 
+// Repairing pauses a task while the agent repairs its failed run; launches are skipped until Repaired.
 func (s *Service) Repairing(ctx context.Context, taskID, runID string) {
 	if t, err := s.Get(ctx, taskID); err == nil && t.LastRunID == runID {
 		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: taskID, LastAt: t.LastAt, LastStatus: StatusRepairing, LastRunID: runID})

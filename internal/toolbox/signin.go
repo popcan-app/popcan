@@ -223,7 +223,7 @@ func signInTools(d Deps) []Tool {
 				"enc": str("HPKE encapsulated key, base64url", 200), "ciphertext": str("base64url", 96<<10),
 				"deny": {"type": "boolean"},
 			}, "id", "code"),
-			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					ID   string `json:"id"`
 					Code string `json:"code"`
@@ -232,6 +232,9 @@ func signInTools(d Deps) []Tool {
 				}](args)
 				if err != nil {
 					return Result{}, ErrArgs
+				}
+				if _, err := d.SignIn.Own(ctx, d.signInCaller(ctx, c), in.ID); err != nil {
+					return Result{}, err
 				}
 				t, err := d.SignIn.Answer(ctx, in.ID, in.Code, signin.Answer{Sealed: in.Sealed, Deny: in.Deny})
 				if err != nil {

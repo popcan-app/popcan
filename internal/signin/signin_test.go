@@ -665,3 +665,42 @@ func TestWhatThePageSealsOpens(t *testing.T) {
 		}
 	}
 }
+
+func TestAClientCannotVouchForAnotherSigner(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	tk := e.ask(t, agentA, "login", "password")
+	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Values: both}); err != nil {
+		t.Fatal(err)
+	}
+	e.phone.signer = strings.Repeat("b", 64)
+	tk, err := e.Request(ctx, agentA, Request{App: shop, Fields: []string{"login"}, Reason: "r"})
+	if err != nil || tk.Status != StatusPending || !tk.Changed {
+		t.Fatalf("%+v %v", tk, err)
+	}
+	if _, err := e.Answer(ctx, tk.ID, tk.nonce, Answer{Sealed: sealFor(t, tk, map[string]string{"login": both["login"]})}); err != nil {
+		t.Fatal(err)
+	}
+	if tk := e.ask(t, agentA, "password"); tk.Status != StatusPending || !tk.Changed {
+		t.Fatalf("an answer through a client made the new signer trusted: %+v", tk)
+	}
+}
+
+func TestAnUnattendedCallerGivesACodeTimeToArrive(t *testing.T) {
+	e := newEnv(t)
+	n := 0
+	c := Caller{Key: "skill:shop", Reader: "skills", Run: "run_1", Unattended: true, Code: func(context.Context, string, string) string {
+		if n++; n < 3 {
+			return ""
+		}
+		return "482913"
+	}}
+	e.codeTries, e.codePause = 5, time.Millisecond
+	if tk := e.ask(t, c, "code"); tk.Status != StatusAnswered {
+		t.Fatalf("the owner was asked for a code that was on its way: %+v", tk)
+	}
+	n = -100
+	if tk := e.ask(t, c, "code"); tk.Status != StatusPending || n != -95 {
+		t.Fatalf("%+v after %d", tk, n)
+	}
+}

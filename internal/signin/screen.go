@@ -1,16 +1,22 @@
 package signin
 
 import (
+	"context"
+	"errors"
 	"image"
 	"image/color"
 	"image/draw"
 	"net/url"
+	"slices"
 
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/traffic"
 	"github.com/popcan-app/popcan/internal/traffic/sketch"
 )
+
+// ErrUnsafe: a secret may show and could not be blacked out.
+var ErrUnsafe = errors.New("signin: the picture may show a secret")
 
 // Tree hides secrets in a screen: fields that hold one and everything inside a password field.
 func (m *Mask) Tree(t deviceapi.Tree) deviceapi.Tree {
@@ -20,20 +26,27 @@ func (m *Mask) Tree(t deviceapi.Tree) deviceapi.Tree {
 	out := deviceapi.Tree{Windows: make([]deviceapi.Window, len(t.Windows)), Truncated: t.Truncated}
 	for i, w := range t.Windows {
 		w.Title = m.field(w.Title)
-		w.Nodes = m.Nodes(w.Nodes)
+		w.Nodes = m.Nodes(w.Nodes, w.Package)
 		out.Windows[i] = w
 	}
 	return out
 }
 
-func (m *Mask) Nodes(in []deviceapi.Node) []deviceapi.Node {
+// Nodes does the same for elements found alone; pkg is the app of those that do not name theirs, empty when it is not known.
+func (m *Mask) Nodes(in []deviceapi.Node, pkg string) []deviceapi.Node {
 	if !m.Active() || in == nil {
 		return in
 	}
 	out := make([]deviceapi.Node, len(in))
 	for i, n := range in {
+		if m.holdsTyped(n, pkg) {
+			if n.Name == n.Text {
+				n.Name = Hidden
+			}
+			n.Text = Hidden
+		}
 		n.Name, n.Text, n.Desc, n.Hint, n.ID = m.field(n.Name), m.field(n.Text), m.field(n.Desc), m.field(n.Hint), m.field(n.ID)
-		n.Children = m.Nodes(n.Children)
+		n.Children = m.Nodes(n.Children, pkg)
 		out[i] = n
 	}
 	return out
@@ -46,12 +59,12 @@ func (m *Mask) field(s string) string {
 	return m.Text(s)
 }
 
-func (m *Mask) boxes(nodes []deviceapi.Node, out []image.Rectangle) []image.Rectangle {
+func (m *Mask) boxes(nodes []deviceapi.Node, pkg string, out []image.Rectangle) []image.Rectangle {
 	for _, n := range nodes {
-		if n.Password || m.Holds(n.Text) || m.Holds(n.Desc) || m.Holds(n.Name) || m.Holds(n.Hint) {
+		if n.Password || m.holdsTyped(n, pkg) || m.Holds(n.Text) || m.Holds(n.Desc) || m.Holds(n.Name) || m.Holds(n.Hint) {
 			out = append(out, box(n.Bounds))
 		}
-		out = m.boxes(n.Children, out)
+		out = m.boxes(n.Children, pkg, out)
 	}
 	return out
 }
@@ -61,6 +74,35 @@ func box(b []int) image.Rectangle {
 		return image.Rectangle{}
 	}
 	return image.Rect(b[0], b[1], b[2], b[3])
+}
+
+// Shot is a screenshot with every secret blacked out, or ErrUnsafe.
+func (m *Mask) Shot(ctx context.Context, c *deviceapi.Client, display, maxSide int) (deviceapi.Frame, error) {
+	if !m.Active() {
+		return c.Screenshot(ctx, display, maxSide)
+	}
+	ds, err := c.Displays(ctx)
+	i := slices.IndexFunc(ds, func(d deviceapi.Display) bool { return d.ID == display })
+	if err != nil || i < 0 {
+		return deviceapi.Frame{}, ErrUnsafe
+	}
+	before, err := c.Tree(ctx, &display, false)
+	if err != nil {
+		return deviceapi.Frame{}, ErrUnsafe
+	}
+	f, err := c.Screenshot(ctx, display, maxSide)
+	if err != nil {
+		return deviceapi.Frame{}, err
+	}
+	after, err := c.Tree(ctx, &display, false)
+	if err != nil {
+		return deviceapi.Frame{}, ErrUnsafe
+	}
+	ok := false
+	if f.PNG, ok = m.Picture(f.PNG, ds[i].Width, ds[i].Height, before, after); !ok {
+		return deviceapi.Frame{}, ErrUnsafe
+	}
+	return f, nil
 }
 
 // Picture blacks out password fields and every place a secret shows. The trees are the screen right before and
@@ -75,7 +117,7 @@ func (m *Mask) Picture(png []byte, w, h int, trees ...deviceapi.Tree) (out []byt
 			if m.Holds(win.Title) {
 				boxes = append(boxes, box(win.Bounds))
 			}
-			boxes = m.boxes(win.Nodes, boxes)
+			boxes = m.boxes(win.Nodes, win.Package, boxes)
 		}
 	}
 	if len(boxes) == 0 {

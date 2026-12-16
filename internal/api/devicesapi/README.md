@@ -7,7 +7,7 @@ HTTP operations for the single phone, under `/api/v1/device`. Reads need the sco
 - Device: `GET /api/v1/device`, `PATCH /api/v1/device` (name, resources), `POST /api/v1/device/start`, `stop`, `restart`.
 - Snapshots: list, create, restore, delete under `/api/v1/device/snapshots`; the provider allows them only on a stopped phone (409 otherwise).
 - State and settings: `GET state`, `PATCH settings` (rotation, locales, timezone, 24-hour clock, theme, airplane, Wi-Fi, battery, location, resets), `GET health` (events connection and hello features).
-- Displays: list, create a Popcan display, remove (display 0 cannot be removed), screenshot as PNG or JPEG (`format`, `maxSize`, `quality`). When the device cannot capture the main screen the screenshot answers 501.
+- Displays: list, create a Popcan display, remove (display 0 cannot be removed), screenshot as PNG or JPEG (`format`, `maxSize`, `quality`). When the device cannot capture the main screen the screenshot answers 501. Anyone but the owner's own session gets the screen with typed secrets blacked out or hidden (`Options.Secrets`, DECISIONS 138), in `/ui` and `/ui/find` too; 409 when a picture cannot be made safe.
 - Input: tap, swipe, key per display; text into the focused field.
 - UI: tree, find, act. Selectors are validated (depth, one positional relation) before they reach the device.
 - Apps: list (with `running`), icon (PNG checked before it is served), launch (optional `user` 0–999), force stop (optional `user` query param 0–999), freeze (`POST apps/{package}/freeze`, feature `appFreeze`, optional `user` query param 0–999, body `{frozen}`), clear data, clear cache, and the running processes (`GET apps/running`).

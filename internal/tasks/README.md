@@ -45,4 +45,4 @@ Skills follow their app (DECISIONS 129): before a script task runs, `Skills.Read
 
 ## Waiting for a sign-in
 
-A task whose last run waits for the owner is `waiting` and skips its slots. `Continued` moves it to the run that goes on, and `CallerOf` says who that run is, with the rights left now (DECISIONS 138).
+A task whose last run waits for the owner is `waiting` and skips its slots, for 25 hours at most. `Continued` moves it to the run that goes on, and `CallerOf` says who that run is, with the rights left now (DECISIONS 138).
