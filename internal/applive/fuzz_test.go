@@ -45,7 +45,7 @@ func FuzzCheckAndBind(f *testing.F) {
 		if err != nil {
 			return
 		}
-		again, err := tokenize(out)
+		again, err := scan(out)
 		if err != nil {
 			t.Fatalf("bound statement does not parse: %q", out)
 		}
@@ -55,4 +55,25 @@ func FuzzCheckAndBind(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestBindKeepsLiteralsApart(t *testing.T) {
+	for _, c := range []struct {
+		q    string
+		args []any
+		want string
+	}{
+		{"select 1 -?, 2", []any{-5.0}, "select 1 - -5, 2"},
+		{"select ?? from t", []any{"a", "b"}, "select 'a' 'b' from t"},
+		{"select x? from t", []any{"00"}, "select x '00' from t"},
+		{"select 1?", []any{5.0}, "select 1 5"},
+		{"select ?.5", []any{5.0}, "select 5 .5"},
+		{"select 'a'?", []any{"b"}, "select 'a' 'b'"},
+		{"select * from t where a in (?,?) and b = ?", []any{1.0, "x", nil}, "select * from t where a in (1,'x') and b = NULL"},
+	} {
+		got, err := BindReadSQL(c.q, c.args)
+		if err != nil || got != c.want {
+			t.Errorf("%q: got %q %v, want %q", c.q, got, err, c.want)
+		}
+	}
 }
