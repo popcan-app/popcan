@@ -48,7 +48,7 @@ func (in imageSource) crop() (*[4]int, error) {
 }
 
 func cropProp() prop {
-	return array("Crop rectangle [x, y, width, height]: display pixels for a device, the same as device_ui_tree bounds; pixels of the image otherwise", integer("", 0, 1<<15), 4)
+	return array("Crop rectangle [x, y, width, height]: display pixels for the phone, the same as device_ui_tree bounds; pixels of the image otherwise", integer("", 0, 1<<15), 4)
 }
 
 func (d Deps) screenshot(ctx context.Context, c Caller, disp int) ([]byte, error) {

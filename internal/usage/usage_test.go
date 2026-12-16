@@ -50,7 +50,6 @@ func TestRecordAndReport(t *testing.T) {
 		func() error { return svc.RecordRun(ctx, "greenleaf", false, 3) },
 		func() error { return svc.RecordRun(ctx, "greenleaf", true, -1) },
 		func() error { return svc.RecordClient(ctx, "tok_1", "Claude Desktop\x1b[2J") },
-		func() error { return svc.RecordDevice(ctx, "pixel-1", 60) },
 	}
 	for i, f := range steps {
 		if err := f(); err != nil {
@@ -78,7 +77,6 @@ func TestRecordAndReport(t *testing.T) {
 		{usage.KindTask, "task_1", 1, 0, 10, 0},
 		{usage.KindSkill, "greenleaf", 2, 1, 0, 3},
 		{usage.KindClient, "tok_1", 1, 0, 0, 0},
-		{usage.KindDevice, "pixel-1", 0, 0, 0, 60},
 	}
 	for _, cs := range cases {
 		row, ok := find(r.Rows, cs.kind, cs.subject)

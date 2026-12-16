@@ -160,7 +160,7 @@ func Run(ctx context.Context, d agenttools.Devices, id string, args map[string]s
 		return agenttools.CommandResult{}, err
 	}
 	if e.Mutates && !allowMutating {
-		return agenttools.CommandResult{}, fmt.Errorf("%w: %s changes the device and needs the devices.control scope", agenttools.ErrDenied, e.ID)
+		return agenttools.CommandResult{}, fmt.Errorf("%w: %s changes the phone and needs the devices.control scope", agenttools.ErrDenied, e.ID)
 	}
 	if l, ok := d.(agenttools.ShellLister); ok {
 		ids, err := l.ShellCommands(ctx)

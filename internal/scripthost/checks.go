@@ -219,7 +219,7 @@ func appCall(callee ast.Expression) (string, int) {
 		case (n == "withApp" || n == "switchTo") && (plain || namesDevices(c.Left)):
 			return n, 0
 		case n == "launch" && namesDevices(c.Left):
-			return n, 2
+			return n, 1
 		}
 	}
 	return "", 0
@@ -257,6 +257,12 @@ func namesDevices(e ast.Expression) bool {
 
 func appCheck(file string, line int, call string, arg int, c *ast.CallExpression, src func(ast.Node) string) Check {
 	ch := Check{File: file, Line: line, Kind: CheckApp, Args: map[string]string{"call": call}}
+	if call == "launch" && len(c.ArgumentList) > 2 {
+		// launch(device, display, package) is how skills called it while servers had several devices.
+		if _, ok := c.ArgumentList[2].(*ast.StringLiteral); ok {
+			arg = 2
+		}
+	}
 	if arg < len(c.ArgumentList) {
 		if s, ok := c.ArgumentList[arg].(*ast.StringLiteral); ok {
 			ch.Name = s.Value.String()

@@ -1,6 +1,6 @@
 # usage
 
-Daily usage counters: model tokens (input, output, cached, requests) per provider and model, and the same per source (a chat, a task or an MCP client); skill runs with failures and seconds; MCP client requests; device seconds.
+Daily usage counters: model tokens (input, output, cached, requests) per provider and model, and the same per source (a chat, a task or an MCP client); skill runs with failures and seconds; MCP client requests.
 
 ## Guarantees
 

@@ -38,15 +38,6 @@ SELECT signers, enabled, seen_at FROM device_packages WHERE device = ? AND packa
 -- name: HasDevicePackages :one
 SELECT EXISTS (SELECT 1 FROM device_packages WHERE device = ?);
 
--- name: PackageInstalls :many
-SELECT p.device, p.signers, p.enabled, d.name FROM device_packages p JOIN devices d ON d.id = p.device
-WHERE p.package = ? ORDER BY d.name, p.device;
-
--- name: DevicePresence :many
-SELECT d.id, d.name, EXISTS (SELECT 1 FROM device_packages p WHERE p.device = d.id) AS listed,
-  EXISTS (SELECT 1 FROM device_packages p WHERE p.device = d.id AND p.package = sqlc.arg(package)) AS installed
-FROM devices d ORDER BY d.name, d.id;
-
 -- name: ListSkillRenames :many
 SELECT * FROM skill_renames ORDER BY old;
 

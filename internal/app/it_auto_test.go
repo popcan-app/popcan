@@ -217,8 +217,8 @@ func (b *autoBench) trace(t *testing.T, wk string) []trace.TraceRecord {
 
 const holdSkill = `import { devices, fn, step } from "popcan"
 export const meta = { name: "Hold", app: "` + clockPkg + `", needs: ["devices", "devices.control", "apps:` + clockPkg + `"] }
-export const hold = fn({ why: "Open the clock and look for a while", needs: ["devices", "devices.control", "apps:` + clockPkg + `"], mutates: true }, ({ device }: { device: string }) => {
-  step("open", () => devices.launch(device, 0, "` + clockPkg + `"))
+export const hold = fn({ why: "Open the clock and look for a while", needs: ["devices", "devices.control", "apps:` + clockPkg + `"], mutates: true }, () => {
+  step("open", () => devices.launch(0, "` + clockPkg + `"))
   step("look", () => checkpoint.soft("never", { ui: { text: "zz-never-on-screen-zz" }, timeoutMs: 6000 }))
   return true
 })
@@ -258,8 +258,8 @@ func TestITRunsQueueOnOneApp(t *testing.T) {
 
 const promoSkill = `import { devices, fn, step } from "popcan"
 export const meta = { name: "Promo", app: "` + clockPkg + `", needs: ["devices", "devices.control", "apps:` + clockPkg + `"] }
-export const claim = fn({ why: "Open the clock and find the screen", needs: ["devices", "devices.control", "apps:` + clockPkg + `"], mutates: true }, ({ device }: { device: string }) => {
-  const opened = step("open", () => { devices.launch(device, 0, "` + clockPkg + `"); return "opened" })
+export const claim = fn({ why: "Open the clock and find the screen", needs: ["devices", "devices.control", "apps:` + clockPkg + `"], mutates: true }, () => {
+  const opened = step("open", () => { devices.launch(0, "` + clockPkg + `"); return "opened" })
   const seen = step("find", () => checkpoint("screen", { ui: { text: "zz-promoz-zz" }, timeoutMs: 4000 }).node.package)
   return opened + ":" + seen
 })

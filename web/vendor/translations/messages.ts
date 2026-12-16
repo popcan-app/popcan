@@ -5350,7 +5350,7 @@ export interface MessageArgs {
   "contacts.pick.title": { app: string | number }
   "contacts.push.done": { device: string | number }
   "contacts.push.failed": { device: string | number }
-  "contacts.sync.done": { added: string | number; devices: number; pushed: string | number; updated: string | number }
+  "contacts.sync.done": { added: string | number; pushed: string | number; updated: string | number }
   "contacts.sync.failed": { code: string | number }
   "contacts.sync.lastAt": { at: string | number; count: number }
   "data.cell.title": { column: string | number; row: string | number }
@@ -5447,7 +5447,7 @@ export interface MessageArgs {
   "inbox.contacts.people.duplicateNotice": { device: string | number; name: string | number }
   "inbox.contacts.people.recentCalls.label": { name: string | number }
   "inbox.contacts.people.search.placeholder": { count: number }
-  "inbox.contacts.status": { calls: number; contacts: number; devices: number }
+  "inbox.contacts.status": { calls: number; contacts: number }
   "inbox.contacts.sync.conflict.deviceWins": { device: string | number }
   "inbox.contacts.sync.toggle": { device: string | number }
   "inbox.mail.account.passwordRejected": { days: number }
@@ -5560,7 +5560,7 @@ export interface MessageArgs {
   "overview.server.uptime": { duration: string | number }
   "overview.server.uptimeDays": { days: number }
   "overview.servers.connected": { count: number }
-  "overview.status": { servers: number; widgets: number }
+  "overview.status": { widgets: number }
   "overview.subtitle": { date: Date | number; time: Date | number }
   "overview.summary.devices.caption": { total: number }
   "overview.summary.devices.online": { name: string | number }

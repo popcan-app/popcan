@@ -70,6 +70,7 @@ A scenario through several apps lives in one skill (DECISIONS 89).
 - On the run's display and default profile (`Hooks.Display`, `Hooks.Profile`): `withApp(pkg, f)` starts `pkg`, runs `f` and returns to the app that was on top when that one is in the lease; `switchTo(pkg)` starts `pkg`; `devices.open(uri, {package?, profile?, action?, type?})` starts an intent (a web link without a package lands in `org.chromium.chrome`, which must then be in the lease; other links must name a package); `atomic(f)` keeps a preemption off the lease while `f` runs. They need `devices.control` and, but for `atomic`, `mutates`; `withApp`, `switchTo` and `atomic` are also globals and exports of `popcan`. A package outside the lease is a capability error.
 - `devices.paste(display, text)` (`devices.control`, `mutates`, at most 4096 bytes) pastes through the clipboard marked sensitive and clears it, under the `clipboard` lease.
 - Saving code whose `withApp`, `switchTo` or `devices.launch` names a literal package outside the skill's app, `meta.apps` and the `apps:`/`appdata:` needs is refused (`AppsError`, one problem with the call's file and line each).
+- Skills written while a server had several devices pass a device id first; `acceptDeviceID` (`deviceid.go`) drops it from `devices`, `appdata` and `artifacts.screenshot` calls and from tapes, and `devices.list()` answers the one phone (DECISIONS 135). The declarations show neither.
 - The calls go through `agenttools.Switcher` on `Deps.Devices`; skill tests get the fake device with every app allowed.
 
 ## Mail and SMS

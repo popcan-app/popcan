@@ -75,7 +75,7 @@ export const SECTION_GROUPS: readonly SectionGroup[] = [
   {
     labelKey: "shell.group.phones",
     sections: [
-      { id: "devices", path: "/devices", icon: Smartphone, countKey: "shell.count.devices" },
+      { id: "devices", path: "/devices", icon: Smartphone },
       { id: "apps", path: "/apps", icon: Box, countKey: "shell.count.apps" },
       { id: "files", path: "/files", icon: Folder },
       { id: "network", path: "/internet", icon: Globe },

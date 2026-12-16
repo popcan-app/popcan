@@ -10,7 +10,7 @@ import (
 )
 
 func Register(s *api.Server, svc *Service, budget func(context.Context) int64) {
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "usage-get", Method: http.MethodGet, Path: "/api/v1/usage", Summary: "Token, run, client and device usage per day", Tags: []string{"Usage"}}, "usage.read"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "usage-get", Method: http.MethodGet, Path: "/api/v1/usage", Summary: "Token, run and client usage per day", Tags: []string{"Usage"}}, "usage.read"),
 		func(ctx context.Context, in *struct {
 			Days int `query:"days" minimum:"0" maximum:"90"`
 		},

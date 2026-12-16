@@ -424,8 +424,7 @@ function Summary() {
     {
       id: "devices" as const,
       icon: <Smartphone />,
-      value: status?.running ? "1" : "0",
-      caption: t("home.summary.devices.caption", { total: 1 }),
+      value: t(status?.running ? "devices.status.running" : "devices.status.stopped"),
       accent: "ok" as const,
       to: "/devices",
     },
@@ -529,7 +528,7 @@ function NeedsYou() {
   )
 }
 
-function Servers() {
+function Server() {
   const status = useShellStatus().data
   const stats = useQuery("home-server", () => homeServer(), 15_000)
   const view = stats.data ? serverView(stats.data) : undefined
@@ -542,18 +541,8 @@ function Servers() {
         : undefined
   if (!view) return null
   return (
-    <section aria-labelledby="home-servers" className="mt-2 grid min-w-0 gap-2">
-      <SectionHeading
-        title={t("overview.servers.title")}
-        action={
-          <span className="text-xs font-normal text-muted-foreground">
-            {t("overview.servers.connected", { count: 1 })}
-          </span>
-        }
-        as="h2"
-        headingId="home-servers"
-        className="min-h-6 px-0"
-      />
+    <section aria-labelledby="home-server" className="mt-2 grid min-w-0 gap-2">
+      <SectionHeading title={t("overview.servers.title")} as="h2" headingId="home-server" className="min-h-6 px-0" />
       <ServerCard
         {...kitProps.serverCard}
         statusLabels={{ ok: t("ui.serverCard.statusLabels.ok") }}
@@ -572,7 +561,7 @@ function Servers() {
             id: "devices",
             icon: <Smartphone />,
             label: t("overview.server.devices"),
-            value: status?.running ? "1" : "0",
+            value: t(status?.running ? "devices.status.running" : "devices.status.stopped"),
           },
           { id: "agents", icon: <Bot />, label: t("overview.server.agents"), value: String(status?.agents ?? 0) },
         ]}
@@ -800,7 +789,7 @@ export default function Page() {
     <PageShell
       section="home"
       subtitle={new Date(now).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
-      status={t("overview.status", { widgets: items.length, servers: 1 })}
+      status={t("overview.status", { widgets: items.length })}
       actions={arrangeButton}
     >
       <div className="grid min-w-0 gap-4.5 px-4.5 py-4">
@@ -893,7 +882,7 @@ export default function Page() {
           </section>
           <aside aria-label={t("overview.aside.label")} className="grid min-w-0 content-start gap-2">
             <NeedsYou />
-            <Servers />
+            <Server />
             <Today now={now} />
           </aside>
         </div>

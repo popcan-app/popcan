@@ -284,3 +284,51 @@ export const refresh = fn({ why: "refresh" }, () => 1)`}, "x", "Owner"); err != 
 		})
 	}
 }
+
+func TestDeviceArgumentOfOlderClients(t *testing.T) {
+	box, ws, dev := leaseBox(t)
+	for _, tool := range box.List(owner, toolbox.GroupSkill) {
+		sch, err := scripthost.ParseSchema(tool.Schema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := sch.Properties["device"]; ok {
+			t.Errorf("%s asks for a device", tool.Name)
+		}
+	}
+	for _, args := range []string{`{"x":1,"y":1}`, `{"device":"pixel-1","x":1,"y":1}`, `{"device":null,"x":1,"y":1}`} {
+		if _, err := call(t, box, owner, "device_tap", args); err != nil {
+			t.Errorf("%s: %v", args, err)
+		}
+	}
+	if len(dev.Log()) != 3 {
+		t.Fatalf("%v", dev.Log())
+	}
+	for _, args := range []string{`{"device":7,"x":1,"y":1}`, `{"device":{"id":"phone"},"x":1,"y":1}`, `{"devices":"phone","x":1,"y":1}`} {
+		if _, err := call(t, box, owner, "device_tap", args); !errors.Is(err, toolbox.ErrArgs) {
+			t.Errorf("%s: %v", args, err)
+		}
+	}
+	reader := toolbox.Caller{Kind: "token", ID: "tok_r", Can: scopes("devices.read")}
+	if _, err := call(t, box, reader, "device_tap", `{"device":"pixel-1","x":1,"y":1}`); !errors.Is(err, toolbox.ErrDenied) {
+		t.Fatalf("a device id went around the scope: %v", err)
+	}
+	a := toolbox.Caller{Kind: "token", ID: "tok_a", Can: scopes("devices.read", "devices.control")}
+	got, err := call(t, box, a, "lease_request", `{"device":"pixel-1","waitMs":100}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := got["id"].(string)
+	w, err := ws.Get(id, "token:tok_a")
+	if err != nil {
+		t.Fatal(err, got)
+	}
+	if n, ok := ws.DisplayOf(w); !ok || n != 0 {
+		t.Fatalf("no lease on the main display: %+v", got)
+	}
+	for _, args := range []string{`{}`, `{"device":""}`, `{"device":null}`} {
+		if _, err := call(t, box, a, "lease_request", args); !errors.Is(err, toolbox.ErrArgs) {
+			t.Errorf("lease_request %s: %v", args, err)
+		}
+	}
+}

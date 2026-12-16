@@ -387,6 +387,7 @@ export function Access({ s, now }: { s: Settings; now: number }) {
           <NewToken
             {...kitProps.newToken}
             key={mode ?? ""}
+            className="[&_[data-slot=device-scope-picker]]:hidden"
             capabilities={caps}
             devices={[]}
             expiryOptions={expiry}

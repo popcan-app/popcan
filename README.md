@@ -1,6 +1,6 @@
 # Popcan
 
-Android phones on your own server. Popcan runs Android 16 devices as containers on your Docker host, shows them in a web panel and lets AI agents use them through MCP, skills and scripts.
+An Android phone on your own server. Popcan runs one Android 16 device as a container on your Docker host, shows it in a web panel and lets AI agents use it through MCP, skills and scripts.
 
 On a Debian or Ubuntu server:
 

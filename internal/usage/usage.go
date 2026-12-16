@@ -17,7 +17,6 @@ const (
 	KindChat   = "chat"
 	KindSkill  = "skill"
 	KindClient = "client"
-	KindDevice = "device"
 
 	MaxRowsPerDay = 2000
 	KeepDays      = 400
@@ -145,10 +144,6 @@ func (s *Service) RecordClient(ctx context.Context, id, label string) error {
 	return s.add(ctx, db.AddUsageParams{Kind: KindClient, Subject: id, Label: label, Requests: 1})
 }
 
-func (s *Service) RecordDevice(ctx context.Context, id string, seconds int64) error {
-	return s.add(ctx, db.AddUsageParams{Kind: KindDevice, Subject: id, Seconds: nonNeg(seconds)})
-}
-
 func (s *Service) TokensToday(ctx context.Context) (int64, error) {
 	n, err := s.q.TokensOnDay(ctx, s.day(s.now()))
 	if err != nil {
@@ -165,7 +160,7 @@ func (s *Service) Prune(ctx context.Context) error {
 }
 
 type UsageRow struct {
-	Kind     string `json:"kind" enum:"model,task,chat,skill,client,device"`
+	Kind     string `json:"kind" enum:"model,task,chat,skill,client"`
 	Subject  string `json:"subject"`
 	Model    string `json:"model,omitempty"`
 	Label    string `json:"label,omitempty"`

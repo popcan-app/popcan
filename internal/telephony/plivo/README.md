@@ -9,6 +9,6 @@ Plivo (`api.plivo.com/v1/Account/{auth_id}/`). Credentials: `Account` is the Aut
 - `Balance`: `GET /` (the account), `cash_credits` in USD. No month spend.
 - `Release`: `DELETE Number/{number}/`.
 - `Webhook`: the application's "Message URL" (POST). `X-Plivo-Signature-V3` (one or more comma-separated values) must contain `base64(HMAC-SHA256(auth token, base + "." + X-Plivo-Signature-V3-Nonce))`. The base is `scheme://host/path`, then `?`, then for a URL with a query the sorted `name=value` pairs joined by `&`, a `.` and the sorted POST fields as `namevalue` (the trailing `.` dropped when there are none), else just the sorted POST fields (`BaseString`). It covers the exact public URL Plivo called, so the Numbers service rebuilds it from `server.origin`. A field sent twice is malformed. The scheme has no timestamp, so a replayed request is caught by the Numbers store through `MessageUUID`. Only `Type=sms` (or no type) with a `MessageUUID` becomes a message; other callbacks are acknowledged and dropped.
-- No polling: the adapter does not list received messages, so a server behind NAT needs the relay or another public URL.
+- No polling: the adapter does not list received messages, so a server behind NAT needs DDNS or another public URL.
 
 Unverified against a live account: the timezone suffix of `initiation_time` (both `+05:30` and none are read; no suffix means UTC).

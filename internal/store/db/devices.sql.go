@@ -10,17 +10,6 @@ import (
 	"database/sql"
 )
 
-const countDevices = `-- name: CountDevices :one
-SELECT COUNT(*) FROM devices
-`
-
-func (q *Queries) CountDevices(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countDevices)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createDevice = `-- name: CreateDevice :exec
 INSERT INTO devices (id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -52,15 +41,6 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) erro
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
-	return err
-}
-
-const deleteDevice = `-- name: DeleteDevice :exec
-DELETE FROM devices WHERE id = ?
-`
-
-func (q *Queries) DeleteDevice(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, deleteDevice, id)
 	return err
 }
 
@@ -107,83 +87,6 @@ func (q *Queries) GetDevicePrefs(ctx context.Context, deviceID string) (DevicePr
 		&i.WakeMinutes,
 	)
 	return i, err
-}
-
-const listDevicePrefs = `-- name: ListDevicePrefs :many
-SELECT device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, updated_at, grant_permissions, wake_for_push, wake_minutes FROM device_prefs ORDER BY device_id
-`
-
-func (q *Queries) ListDevicePrefs(ctx context.Context) ([]DevicePref, error) {
-	rows, err := q.db.QueryContext(ctx, listDevicePrefs)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []DevicePref{}
-	for rows.Next() {
-		var i DevicePref
-		if err := rows.Scan(
-			&i.DeviceID,
-			&i.Mode,
-			&i.IdleMinutes,
-			&i.KeyboardMode,
-			&i.Camera,
-			&i.CameraMode,
-			&i.UpdatedAt,
-			&i.GrantPermissions,
-			&i.WakeForPush,
-			&i.WakeMinutes,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listDevices = `-- name: ListDevices :many
-SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid FROM devices ORDER BY created_at, id
-`
-
-func (q *Queries) ListDevices(ctx context.Context) ([]Device, error) {
-	rows, err := q.db.QueryContext(ctx, listDevices)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Device{}
-	for rows.Next() {
-		var i Device
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Kind,
-			&i.State,
-			&i.CpuMillis,
-			&i.MemoryMib,
-			&i.Identity,
-			&i.SidecarToken,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.PeerUid,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const renameDevice = `-- name: RenameDevice :exec

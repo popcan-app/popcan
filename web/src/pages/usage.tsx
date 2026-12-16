@@ -28,18 +28,7 @@ import {
   type IconTileTone,
   type SpendTone,
 } from "@popcan/ui"
-import {
-  Bot,
-  Code,
-  ListChecks,
-  MessageCircle,
-  Plug,
-  RefreshCw,
-  ShieldCheck,
-  Smartphone,
-  TriangleAlert,
-  Zap,
-} from "lucide-react"
+import { Bot, Code, ListChecks, MessageCircle, Plug, RefreshCw, ShieldCheck, TriangleAlert, Zap } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { usageGet, type Price, type UsageReport, type UsageRow } from "../api/api.gen"
 import { t } from "../i18n"
@@ -65,7 +54,7 @@ import {
 } from "./usage-model"
 
 type Period = "1" | "7" | "30"
-type Group = "tasks" | "chats" | "skills" | "clients" | "devices"
+type Group = "tasks" | "chats" | "skills" | "clients"
 
 const periodSelect: Record<Period, string> = { "1": "today", "7": "week", "30": "month" }
 const groupKind: Record<Group, UsageRow["kind"]> = {
@@ -73,7 +62,6 @@ const groupKind: Record<Group, UsageRow["kind"]> = {
   chats: "chat",
   skills: "skill",
   clients: "client",
-  devices: "device",
 }
 const barTones: Record<SpendTone, string> = {
   primary: "bg-primary",
@@ -118,7 +106,6 @@ const kindIcons: Record<UsageRow["kind"], { icon: ReactNode; tone: IconTileTone 
   chat: { icon: <Bot />, tone: "agent" },
   skill: { icon: <Code />, tone: "neutral" },
   client: { icon: <Plug />, tone: "primary" },
-  device: { icon: <Smartphone />, tone: "neutral" },
 }
 
 function nameOf(r: UsageRow): string {
@@ -129,7 +116,7 @@ function nameOf(r: UsageRow): string {
 function whereColumns(group: Group, prices: readonly Price[]): DataTableColumn<UsageRow>[] {
   const name: DataTableColumn<UsageRow> = {
     id: "name",
-    header: t(group === "devices" ? "usage.where.column.device" : `usage.where.column.${groupKind[group]}`),
+    header: t(`usage.where.column.${groupKind[group]}`),
     mono: group === "skills",
     cell: (r) => (
       <span className="flex min-w-0 items-center gap-2.5">
@@ -161,17 +148,6 @@ function whereColumns(group: Group, prices: readonly Price[]): DataTableColumn<U
         header: t("usage.where.column.time"),
         align: "end",
         cell: (r) => <span className="tabular-nums">{t("usage.where.seconds", { count: r.seconds })}</span>,
-      },
-    ]
-  }
-  if (group === "devices") {
-    return [
-      name,
-      {
-        id: "minutes",
-        header: t("usage.where.column.minutes"),
-        align: "end",
-        cell: (r) => <span className="tabular-nums">{count(Math.round(r.seconds / 60))}</span>,
       },
     ]
   }
@@ -631,7 +607,6 @@ export default function UsagePage() {
                   <SegmentedControlItem value="chats">{t("usage.group.chats")}</SegmentedControlItem>
                   <SegmentedControlItem value="skills">{t("usage.group.skills")}</SegmentedControlItem>
                   <SegmentedControlItem value="clients">{t("usage.group.clients")}</SegmentedControlItem>
-                  <SegmentedControlItem value="devices">{t("usage.group.devices")}</SegmentedControlItem>
                 </SegmentedControl>
               }
             >
@@ -640,7 +615,7 @@ export default function UsagePage() {
             <Panel padding="none" className="overflow-x-auto">
               <WhereTable
                 {...kitProps.dataTable}
-                label={group === "devices" ? t("usage.group.devices") : t("usage.where.label", { group: group })}
+                label={t("usage.where.label", { group: group })}
                 columns={whereColumns(group, prices)}
                 rows={where}
                 getRowId={(x) => `${x.kind}/${x.subject}/${x.model ?? ""}`}

@@ -53,7 +53,7 @@ The Support design shows where the money goes (percentages), a monthly goal with
 
 - **Default level for tokens.** `contacts.access.token` ships as `all`, so tokens that already hold a contacts scope keep reading the whole book. Recommended: keep `all`, since the scope is already the owner's explicit choice.
 - **Per-token levels.** The story lists individual tokens in the access matrix. Recommended: add a contacts level per token (a column owned by the auth stream), with the per-kind level as the default.
-- **Stars and groups from devices.** Should they be accepted after an owner approval, for example through a per-device "trust stars and groups" switch? Recommended: no for now; favourites and shared labels are set in Popcan only.
+- **Stars and groups from the phone.** Should they be accepted after an owner approval, for example through a "trust stars and groups" switch? Recommended: no for now; favourites and shared labels are set in Popcan only.
 
 ## 18. SMS money limit on a service with no price yet
 

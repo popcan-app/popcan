@@ -1,4 +1,4 @@
-musl libc (https://musl.libc.org), linked statically into popcan-link. Its COPYRIGHT file, verbatim:
+musl libc (https://musl.libc.org), linked statically into the openvpn binary of the image. Its COPYRIGHT file, verbatim:
 
 musl as a whole is licensed under the following standard MIT license:
 

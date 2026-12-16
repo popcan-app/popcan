@@ -3621,7 +3621,7 @@ export type UsageRow = {
   cost: number
   failed: number
   input: number
-  kind: "model" | "task" | "chat" | "skill" | "client" | "device"
+  kind: "model" | "task" | "chat" | "skill" | "client"
   label?: string
   model?: string
   output: number
@@ -3809,7 +3809,7 @@ export type WalletItem = {
   number?: string
   package?: string
   parentId?: string
-  /** The skill that keeps the item is paused, or its app is installed on no device: the item is shown apart and its actions are off */
+  /** The skill that keeps the item is paused, or its app is not installed: the item is shown apart and its actions are off */
   paused?: boolean
   profile?: number
   /** Which of data.image and data.logo the server has since replaced with a sharper copy of the picture */
@@ -4755,7 +4755,7 @@ export function devicesUiTree(params: { display?: number; compact?: boolean } = 
   return request<DeviceTree>("GET", `/api/v1/device/ui`, { "display": params.display, "compact": params.compact }, undefined, options)
 }
 
-/** The services a device can get from outside Popcan */
+/** The services the phone can get from outside Popcan */
 export function extrasCatalog(options?: RequestOptions): Promise<ExtraCatalogEntry[]> {
   return request<ExtraCatalogEntry[]>("GET", `/api/v1/extras`, undefined, undefined, options)
 }
@@ -5905,7 +5905,7 @@ export function trafficWindows(options?: RequestOptions): Promise<Window[]> {
   return request<Window[]>("GET", `/api/v1/traffic/windows`, undefined, undefined, options)
 }
 
-/** Token, run, client and device usage per day */
+/** Token, run and client usage per day */
 export function usageGet(params: { days?: number } = {}, options?: RequestOptions): Promise<UsageReport> {
   return request<UsageReport>("GET", `/api/v1/usage`, { "days": params.days }, undefined, options)
 }

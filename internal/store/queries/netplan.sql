@@ -1,9 +1,6 @@
 -- name: GetDeviceNet :one
 SELECT * FROM device_net WHERE device = ?;
 
--- name: ListDeviceNet :many
-SELECT * FROM device_net ORDER BY device;
-
 -- name: CreateDeviceNet :exec
 INSERT INTO device_net (device, token) VALUES (?, ?) ON CONFLICT (device) DO NOTHING;
 
@@ -15,12 +12,6 @@ UPDATE device_net SET applied = ?, error = ?, warnings = ?, applied_at = ? WHERE
 
 -- name: ListAppExits :many
 SELECT * FROM app_exits WHERE device = ? ORDER BY package;
-
--- name: ListAllAppExits :many
-SELECT * FROM app_exits ORDER BY device, package;
-
--- name: CountAppExits :one
-SELECT COUNT(*) FROM app_exits WHERE device = ?;
 
 -- name: PutAppExit :exec
 INSERT INTO app_exits (device, package, exit, updated_at) VALUES (?, ?, ?, ?)

@@ -512,7 +512,7 @@ function CallsTab({
           value={filter}
           onValueChange={(v) => setFilter(v as CallFilter)}
         >
-          <SegmentedControlItem value="all">{t("inbox.contacts.access.device.all")}</SegmentedControlItem>
+          <SegmentedControlItem value="all">{t("inbox.calls.agents.answer.all")}</SegmentedControlItem>
           <SegmentedControlItem value="missed">{t("inbox.contacts.calls.filter.missed")}</SegmentedControlItem>
           <SegmentedControlItem value="agent">{t("inbox.contacts.calls.filter.agent")}</SegmentedControlItem>
           <SegmentedControlItem value="blocked">{t("inbox.contacts.calls.filter.blocked")}</SegmentedControlItem>
@@ -817,7 +817,7 @@ function AccessTab({ sync: status, reload }: { sync?: ContactSyncStatus; reload:
   const runSync = () =>
     void contactsSync()
       .then((r) => {
-        setNote(t("contacts.sync.done", { devices: 1, added: r.added, updated: r.updated, pushed: r.pushed }))
+        setNote(t("contacts.sync.done", { added: r.added, updated: r.updated, pushed: r.pushed }))
         reload()
       })
       .catch((e: unknown) =>
@@ -1022,7 +1022,6 @@ export default function Page() {
       tabs={tabs}
       status={t("inbox.contacts.status", {
         contacts: count.data?.total ?? 0,
-        devices: sync?.supported && sync?.enabled ? 1 : 0,
         calls: 0,
       })}
     >

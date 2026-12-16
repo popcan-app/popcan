@@ -99,17 +99,6 @@ func (q *Queries) AddRuleHits(ctx context.Context, arg AddRuleHitsParams) error 
 	return err
 }
 
-const countAppExits = `-- name: CountAppExits :one
-SELECT COUNT(*) FROM app_exits WHERE device = ?
-`
-
-func (q *Queries) CountAppExits(ctx context.Context, device string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countAppExits, device)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countDNSDomains = `-- name: CountDNSDomains :one
 SELECT COUNT(*) FROM dns_daily WHERE day = ? AND device = ?
 `
@@ -300,38 +289,6 @@ func (q *Queries) HasDNSDomain(ctx context.Context, arg HasDNSDomainParams) (int
 	return count, err
 }
 
-const listAllAppExits = `-- name: ListAllAppExits :many
-SELECT device, package, exit, updated_at FROM app_exits ORDER BY device, package
-`
-
-func (q *Queries) ListAllAppExits(ctx context.Context) ([]AppExit, error) {
-	rows, err := q.db.QueryContext(ctx, listAllAppExits)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []AppExit{}
-	for rows.Next() {
-		var i AppExit
-		if err := rows.Scan(
-			&i.Device,
-			&i.Package,
-			&i.Exit,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listAppExits = `-- name: ListAppExits :many
 SELECT device, package, exit, updated_at FROM app_exits WHERE device = ? ORDER BY package
 `
@@ -383,41 +340,6 @@ func (q *Queries) ListBlocklists(ctx context.Context) ([]Blocklist, error) {
 			&i.Domains,
 			&i.UpdatedAt,
 			&i.Error,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listDeviceNet = `-- name: ListDeviceNet :many
-SELECT device, token, generation, applied, error, warnings, applied_at FROM device_net ORDER BY device
-`
-
-func (q *Queries) ListDeviceNet(ctx context.Context) ([]DeviceNet, error) {
-	rows, err := q.db.QueryContext(ctx, listDeviceNet)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []DeviceNet{}
-	for rows.Next() {
-		var i DeviceNet
-		if err := rows.Scan(
-			&i.Device,
-			&i.Token,
-			&i.Generation,
-			&i.Applied,
-			&i.Error,
-			&i.Warnings,
-			&i.AppliedAt,
 		); err != nil {
 			return nil, err
 		}

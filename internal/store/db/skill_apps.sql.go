@@ -60,47 +60,6 @@ func (q *Queries) DeleteSkillApp(ctx context.Context, slug string) error {
 	return err
 }
 
-const devicePresence = `-- name: DevicePresence :many
-SELECT d.id, d.name, EXISTS (SELECT 1 FROM device_packages p WHERE p.device = d.id) AS listed,
-  EXISTS (SELECT 1 FROM device_packages p WHERE p.device = d.id AND p.package = ?1) AS installed
-FROM devices d ORDER BY d.name, d.id
-`
-
-type DevicePresenceRow struct {
-	ID        string
-	Name      string
-	Listed    int64
-	Installed int64
-}
-
-func (q *Queries) DevicePresence(ctx context.Context, package_ string) ([]DevicePresenceRow, error) {
-	rows, err := q.db.QueryContext(ctx, devicePresence, package_)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []DevicePresenceRow{}
-	for rows.Next() {
-		var i DevicePresenceRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Listed,
-			&i.Installed,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getDevicePackage = `-- name: GetDevicePackage :one
 SELECT signers, enabled, seen_at FROM device_packages WHERE device = ? AND package = ?
 `
@@ -202,46 +161,6 @@ func (q *Queries) ListSkillRenames(ctx context.Context) ([]SkillRename, error) {
 			&i.New,
 			&i.Package,
 			&i.State,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const packageInstalls = `-- name: PackageInstalls :many
-SELECT p.device, p.signers, p.enabled, d.name FROM device_packages p JOIN devices d ON d.id = p.device
-WHERE p.package = ? ORDER BY d.name, p.device
-`
-
-type PackageInstallsRow struct {
-	Device  string
-	Signers string
-	Enabled int64
-	Name    string
-}
-
-func (q *Queries) PackageInstalls(ctx context.Context, package_ string) ([]PackageInstallsRow, error) {
-	rows, err := q.db.QueryContext(ctx, packageInstalls, package_)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PackageInstallsRow{}
-	for rows.Next() {
-		var i PackageInstallsRow
-		if err := rows.Scan(
-			&i.Device,
-			&i.Signers,
-			&i.Enabled,
-			&i.Name,
 		); err != nil {
 			return nil, err
 		}

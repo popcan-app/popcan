@@ -2,7 +2,7 @@
 
 Read [docs/RULES.md](docs/RULES.md) first: the rules of every popcan-app repository, synced from formula. Then [docs/PLAN.md](docs/PLAN.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). [docs/DECISIONS.md](docs/DECISIONS.md) records what was decided and why; [docs/QUESTIONS.md](docs/QUESTIONS.md) lists what the maintainer still has to decide, each with a recommended answer. [docs/COVERAGE.md](docs/COVERAGE.md) maps every screen of the design to a route, an API operation and a status.
 
-Popcan is the single-owner product "Android phones on your own server": one Go binary (`popcan`) with an SQLite database and a web panel built on the `label` kit. It runs devices from the `ghcr.io/popcan-app/device:16` image on the owner's Docker host and drives them only through the device API (never adb, never Frida), and lets AI agents use them through MCP, skills, scripts and widgets. The link to popcan.app (news, achievements, optional relay and DDNS) is light and can be switched off.
+Popcan is the single-owner product "an Android phone on your own server": one Go binary (`popcan`) with an SQLite database and a web panel built on the `label` kit. It runs one phone (DECISIONS 135) from the `ghcr.io/popcan-app/device:16` image on the owner's Docker host and drives it only through the device API (never adb, never Frida), and lets AI agents use it through MCP, skills, scripts and widgets. The link to popcan.app (news, achievements, optional DDNS) is light and can be switched off.
 
 Status: see the phase list in [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a change done.
 

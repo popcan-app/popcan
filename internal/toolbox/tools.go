@@ -177,7 +177,7 @@ func Default(d Deps) (*Box, error) {
 	if d.Sandbox != nil {
 		tools = append(tools, Tool{
 			Name: "sandbox_exec", Scope: "sandbox.exec", Mutates: true,
-			Description: "Run a command in an isolated container with no access to the server or devices. Refused while the owner keeps the sandbox off.",
+			Description: "Run a command in an isolated container with no access to the server or the phone. Refused while the owner keeps the sandbox off.",
 			Schema: obj(map[string]prop{
 				"argv":      array("Program and arguments", str("", 4096), 64),
 				"timeoutMs": integer("Timeout in milliseconds", 0, 120000),

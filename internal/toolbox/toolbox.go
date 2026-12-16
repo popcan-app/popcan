@@ -77,14 +77,14 @@ type Tool struct {
 	Description string
 	Scope       string
 	Mutates     bool
-	// Leased tools reach a device: they run inside a work and take an optional "work" id.
+	// Leased tools reach the phone: they run inside a work and take an optional "work" id.
 	Leased bool
 	// Group is empty for the base set; other tools are listed only when their group is asked for.
 	Group  string
 	Schema json.RawMessage
 	Call   func(ctx context.Context, c Caller, args json.RawMessage) (Result, error)
 
-	// Digest tools act on a device and append a report of what changed to their result.
+	// Digest tools act on the phone and append a report of what changed to their result.
 	Digest bool
 }
 
@@ -153,6 +153,29 @@ func withoutWork(args json.RawMessage) json.RawMessage {
 	return b
 }
 
+// withoutDevice drops the "device" id clients sent while a server had several devices. No
+// tool declares one. lease_request with nothing but a device asked for its main display.
+func withoutDevice(tool string, args json.RawMessage) json.RawMessage {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(args, &m) != nil {
+		return args
+	}
+	raw, ok := m["device"]
+	var id *string
+	if !ok || json.Unmarshal(raw, &id) != nil {
+		return args
+	}
+	delete(m, "device")
+	if _, set := m["display"]; tool == "lease_request" && !set && id != nil && *id != "" {
+		m["display"] = json.RawMessage("0")
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return args
+	}
+	return b
+}
+
 const GroupSkill = "skill"
 
 func (b *Box) List(c Caller, groups ...string) []Tool {
@@ -190,6 +213,7 @@ func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMess
 	if !b.takesWork[t.Name] {
 		args = withoutWork(args)
 	}
+	args = withoutDevice(t.Name, args)
 	if err := scripthost.ValidateArgs(t.Schema, args, MaxArgsBytes); err != nil {
 		return Result{}, fmt.Errorf("%w: %s", ErrArgs, strings.TrimPrefix(err.Error(), scripthost.ErrInvalid.Error()+": "))
 	}

@@ -204,70 +204,6 @@ func (q *Queries) ContactDelete(ctx context.Context, id string) error {
 	return err
 }
 
-const contactDeviceIDs = `-- name: ContactDeviceIDs :many
-SELECT id, uid FROM contacts WHERE source = 'device' AND device = ? ORDER BY id
-`
-
-type ContactDeviceIDsRow struct {
-	ID  string
-	Uid string
-}
-
-func (q *Queries) ContactDeviceIDs(ctx context.Context, device string) ([]ContactDeviceIDsRow, error) {
-	rows, err := q.db.QueryContext(ctx, contactDeviceIDs, device)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ContactDeviceIDsRow{}
-	for rows.Next() {
-		var i ContactDeviceIDsRow
-		if err := rows.Scan(&i.ID, &i.Uid); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const contactDevices = `-- name: ContactDevices :many
-SELECT device, COUNT(*) AS n FROM contacts WHERE source = 'device' GROUP BY device ORDER BY device
-`
-
-type ContactDevicesRow struct {
-	Device string
-	N      int64
-}
-
-func (q *Queries) ContactDevices(ctx context.Context) ([]ContactDevicesRow, error) {
-	rows, err := q.db.QueryContext(ctx, contactDevices)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ContactDevicesRow{}
-	for rows.Next() {
-		var i ContactDevicesRow
-		if err := rows.Scan(&i.Device, &i.N); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const contactGet = `-- name: ContactGet :one
 SELECT id, name, sort_key, search, given, family, org, title, note, birthday, phones, emails, addresses, favorite, uid, source, device, created_at, updated_at, labels, version FROM contacts WHERE id = ?
 `
@@ -470,38 +406,6 @@ func (q *Queries) ContactSyncCount(ctx context.Context, device string) (int64, e
 	return count, err
 }
 
-const contactSyncCounts = `-- name: ContactSyncCounts :many
-SELECT device, COUNT(*) AS n FROM contact_sync WHERE local_id != '' GROUP BY device ORDER BY device
-`
-
-type ContactSyncCountsRow struct {
-	Device string
-	N      int64
-}
-
-func (q *Queries) ContactSyncCounts(ctx context.Context) ([]ContactSyncCountsRow, error) {
-	rows, err := q.db.QueryContext(ctx, contactSyncCounts)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ContactSyncCountsRow{}
-	for rows.Next() {
-		var i ContactSyncCountsRow
-		if err := rows.Scan(&i.Device, &i.N); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const contactSyncDelete = `-- name: ContactSyncDelete :exec
 DELETE FROM contact_sync WHERE device = ? AND contact_id = ?
 `
@@ -592,40 +496,6 @@ func (q *Queries) ContactSyncDeviceGet(ctx context.Context, device string) (Cont
 	return i, err
 }
 
-const contactSyncDeviceList = `-- name: ContactSyncDeviceList :many
-SELECT device, enabled, listed, dirty_at, synced_at, error FROM contact_sync_devices ORDER BY device
-`
-
-func (q *Queries) ContactSyncDeviceList(ctx context.Context) ([]ContactSyncDevice, error) {
-	rows, err := q.db.QueryContext(ctx, contactSyncDeviceList)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ContactSyncDevice{}
-	for rows.Next() {
-		var i ContactSyncDevice
-		if err := rows.Scan(
-			&i.Device,
-			&i.Enabled,
-			&i.Listed,
-			&i.DirtyAt,
-			&i.SyncedAt,
-			&i.Error,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const contactSyncDeviceListed = `-- name: ContactSyncDeviceListed :exec
 UPDATE contact_sync_devices SET listed = ? WHERE device = ?
 `
@@ -638,33 +508,6 @@ type ContactSyncDeviceListedParams struct {
 func (q *Queries) ContactSyncDeviceListed(ctx context.Context, arg ContactSyncDeviceListedParams) error {
 	_, err := q.db.ExecContext(ctx, contactSyncDeviceListed, arg.Listed, arg.Device)
 	return err
-}
-
-const contactSyncDevicesOf = `-- name: ContactSyncDevicesOf :many
-SELECT device FROM contact_sync WHERE contact_id = ? AND local_id != '' ORDER BY device
-`
-
-func (q *Queries) ContactSyncDevicesOf(ctx context.Context, contactID string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, contactSyncDevicesOf, contactID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var device string
-		if err := rows.Scan(&device); err != nil {
-			return nil, err
-		}
-		items = append(items, device)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const contactSyncGet = `-- name: ContactSyncGet :one

@@ -14272,8 +14272,7 @@
               "task",
               "chat",
               "skill",
-              "client",
-              "device"
+              "client"
             ],
             "type": "string"
           },
@@ -15051,7 +15050,7 @@
             "type": "string"
           },
           "paused": {
-            "description": "The skill that keeps the item is paused, or its app is installed on no device: the item is shown apart and its actions are off",
+            "description": "The skill that keeps the item is paused, or its app is not installed: the item is shown apart and its actions are off",
             "type": "boolean"
           },
           "profile": {
@@ -24108,7 +24107,7 @@
             ]
           }
         ],
-        "summary": "The services a device can get from outside Popcan",
+        "summary": "The services the phone can get from outside Popcan",
         "tags": [
           "Devices"
         ]
@@ -35677,7 +35676,7 @@
             ]
           }
         ],
-        "summary": "Token, run, client and device usage per day",
+        "summary": "Token, run and client usage per day",
         "tags": [
           "Usage"
         ]
