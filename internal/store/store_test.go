@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -97,5 +98,63 @@ func TestConcurrentReadThenWriteTransactions(t *testing.T) {
 		if err := <-errs; err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func schema(t *testing.T, d *sql.DB) []string {
+	t.Helper()
+	rows, err := d.QueryContext(context.Background(), "SELECT type || ' ' || name || ' ' || coalesce(sql, '') FROM sqlite_master ORDER BY type, name")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestMemoryIsACopyOfAMigratedDatabase(t *testing.T) {
+	ctx := context.Background()
+	file, err := Open(ctx, filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	a, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	b, err := Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+
+	want := schema(t, file.DB)
+	if got := schema(t, a.DB); len(want) == 0 || !slices.Equal(got, want) {
+		t.Fatalf("the copy has %d objects, the file %d", len(got), len(want))
+	}
+	if err := a.Q.PutSetting(ctx, db.PutSettingParams{Key: "only-a", Value: "v", UpdatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Q.GetSetting(ctx, "only-a"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("a row of one copy is in the other: %v", err)
+	}
+	var keys int
+	if err := a.DB.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&keys); err != nil || keys != 1 {
+		t.Fatalf("foreign_keys=%d err=%v", keys, err)
+	}
+	if err := Migrate(ctx, a.DB); err != nil {
+		t.Fatal(err)
 	}
 }

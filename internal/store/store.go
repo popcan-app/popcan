@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"sync"
 
 	"github.com/pressly/goose/v3"
 	_ "modernc.org/sqlite"
@@ -34,14 +35,67 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", ErrOpen, err.Error())
 	}
+	prepare := Migrate
 	if path == ":memory:" {
 		sqldb.SetMaxOpenConns(1)
+		prepare = fill
 	}
-	if err := Migrate(ctx, sqldb); err != nil {
+	if err := prepare(ctx, sqldb); err != nil {
 		_ = sqldb.Close()
 		return nil, err
 	}
 	return &Store{DB: sqldb, Q: db.New(sqldb)}, nil
+}
+
+type image interface {
+	Serialize() ([]byte, error)
+	Deserialize(buf []byte) error
+}
+
+func withImage(ctx context.Context, sqldb *sql.DB, f func(image) error) error {
+	c, err := sqldb.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("%w: %s", ErrOpen, err.Error())
+	}
+	defer func() { _ = c.Close() }()
+	err = c.Raw(func(d any) error {
+		i, ok := d.(image)
+		if !ok {
+			return errors.ErrUnsupported
+		}
+		return f(i)
+	})
+	if err != nil {
+		return fmt.Errorf("%w: %s", ErrOpen, err.Error())
+	}
+	return nil
+}
+
+var migrated = sync.OnceValues(func() (b []byte, err error) {
+	sqldb, err := sql.Open("sqlite", "file::memory:")
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s", ErrOpen, err.Error())
+	}
+	defer func() { _ = sqldb.Close() }()
+	sqldb.SetMaxOpenConns(1)
+	ctx := context.Background()
+	if err := Migrate(ctx, sqldb); err != nil {
+		return nil, err
+	}
+	err = withImage(ctx, sqldb, func(i image) (err error) {
+		b, err = i.Serialize()
+		return err
+	})
+	return b, err
+})
+
+// fill copies a migrated empty database, which takes far less time than the migrations.
+func fill(ctx context.Context, sqldb *sql.DB) error {
+	b, err := migrated()
+	if err != nil {
+		return err
+	}
+	return withImage(ctx, sqldb, func(i image) error { return i.Deserialize(b) })
 }
 
 func Migrate(ctx context.Context, sqldb *sql.DB) error {
