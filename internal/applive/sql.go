@@ -39,6 +39,10 @@ func tokenize(q string) ([]token, error) {
 	if q == "" || len(q) > maxSQL || !utf8.ValidString(q) || strings.ContainsRune(q, 0) {
 		return nil, ErrInvalid
 	}
+	return scan(q)
+}
+
+func scan(q string) ([]token, error) {
 	var out []token
 	for i := 0; i < len(q); {
 		if len(out) > maxTokens {
@@ -225,6 +229,8 @@ func BindReadSQL(q string, args []any) (string, error) {
 	return bind(q, toks, args)
 }
 
+func touches(c byte) bool { return !strings.ContainsRune(" \t\n\r\f\v(),", rune(c)) }
+
 func bind(q string, toks []token, args []any) (string, error) {
 	if len(args) > maxArgs {
 		return "", ErrInvalid
@@ -243,7 +249,13 @@ func bind(q string, toks []token, args []any) (string, error) {
 			return "", err
 		}
 		b.WriteString(q[last:t.start])
+		if t.start > 0 && touches(q[t.start-1]) {
+			b.WriteByte(' ')
+		}
 		b.WriteString(lit)
+		if t.end < len(q) && touches(q[t.end]) && q[t.end] != '?' {
+			b.WriteByte(' ')
+		}
 		last, n = t.end, n+1
 	}
 	if n != len(args) {
