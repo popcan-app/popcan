@@ -52,7 +52,11 @@ func TestTrafficModule(t *testing.T) {
 		Work: w.ID, Method: "GET", URL: "https://api.greenleaf.example/v2/promos?page=1", Host: "api.greenleaf.example", Status: 200, Decrypted: true,
 		RespHead: map[string]string{"Content-Type": "application/json", "Content-Encoding": "gzip"}, RespBody: gzipped(`{"items":[{"id":"a"},{"id":"b"}],"total":2}`),
 	})
-	mod := trafficModule(trafficSource{ring: ring, work: runWork, mark: ring.Seq})
+	marked := make(chan struct{}, 1)
+	mod := trafficModule(trafficSource{ring: ring, work: runWork, mark: func() uint64 {
+		defer func() { marked <- struct{}{} }()
+		return ring.Seq()
+	}})
 	h := runnertest.New(t)
 	files := scripthost.Files{"index.ts": trafficSkill}
 	call := func(ctx context.Context, name string) (string, error) {
@@ -70,6 +74,7 @@ func TestTrafficModule(t *testing.T) {
 		t.Fatalf("schema mismatch: %v", err)
 	}
 	go func() {
+		<-marked
 		time.Sleep(50 * time.Millisecond)
 		ring.Add(traffic.Flow{Work: w.ID, Method: "POST", URL: "https://api.greenleaf.example/v2/cart/77", Host: "api.greenleaf.example", Status: 201})
 	}()
