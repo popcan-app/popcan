@@ -48,7 +48,6 @@ func runnerConfig(image string) containerConfig {
 	hc.Memory = runnerMemory
 	hc.MemorySwap = hc.Memory
 	hc.NanoCpus = runnerCPUs
-	hc.Init = true
 	hc.AutoRemove = true
 	hc.LogConfig = &logConfig{Type: "none"}
 	hc.RestartPolicy.Name = "no"

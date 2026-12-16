@@ -132,7 +132,7 @@ func TestRunnerContainerIsHardened(t *testing.T) {
 	}
 	if hc.NetworkMode != "none" || !hc.ReadonlyRootfs || !slices.Equal(hc.CapDrop, []string{"ALL"}) || len(hc.CapAdd) != 0 || !slices.Equal(hc.SecurityOpt, []string{"no-new-privileges"}) ||
 		len(hc.Mounts) != 0 || len(hc.Devices) != 0 || len(hc.DeviceCgroupRules) != 0 || hc.Memory == 0 || hc.MemorySwap != hc.Memory || hc.PidsLimit == 0 || hc.NanoCpus == 0 ||
-		!hc.AutoRemove || !hc.Init || hc.LogConfig.Type != "none" || hc.RestartPolicy.Name != "no" || len(hc.Tmpfs) != 1 || !strings.Contains(hc.Tmpfs["/tmp"], "noexec") {
+		!hc.AutoRemove || hc.Init || hc.LogConfig.Type != "none" || hc.RestartPolicy.Name != "no" || len(hc.Tmpfs) != 1 || !strings.Contains(hc.Tmpfs["/tmp"], "noexec") {
 		t.Fatalf("%+v", hc)
 	}
 
