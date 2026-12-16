@@ -301,6 +301,10 @@ func (p *Provider) ensureImage(ctx context.Context, e *engine, ref string) error
 }
 
 func (p *Provider) pull(ctx context.Context, e *engine, ref string) error {
+	// Docker downloads every tag of a name that has none.
+	if !strings.ContainsAny(ref[strings.LastIndexByte(ref, '/')+1:], ":@") {
+		ref += ":latest"
+	}
 	failed := false
 	err := e.stream(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, nil, func(line []byte) error {
 		var m struct {

@@ -25,19 +25,21 @@ const (
 
 // Runners starts the container skills run in and links the server to its standard streams.
 type Runners struct {
-	p *Provider
+	p     *Provider
+	owner string
 
 	mu   sync.Mutex
 	live map[string]bool
 }
 
-// NewRunners takes the image from Config.Image.
-func NewRunners(cfg func(context.Context) Config) *Runners {
-	return &Runners{p: New(cfg, time.Now), live: map[string]bool{}}
+// NewRunners takes the image from Config.Image. owner names this server for good, so servers that
+// share a Docker host do not sweep each other's containers.
+func NewRunners(owner string, cfg func(context.Context) Config) *Runners {
+	return &Runners{p: New(cfg, time.Now), owner: owner, live: map[string]bool{}}
 }
 
-func runnerConfig(image string) containerConfig {
-	cc := containerConfig{Image: image, User: runnerUser, WorkingDir: "/tmp", Labels: map[string]string{labelRunner: "skills"}, OpenStdin: true, StdinOnce: true}
+func runnerConfig(image, owner string) containerConfig {
+	cc := containerConfig{Image: image, User: runnerUser, WorkingDir: "/tmp", Labels: map[string]string{labelRunner: owner}, OpenStdin: true, StdinOnce: true}
 	hc := &cc.HostConfig
 	hc.NetworkMode = "none"
 	hc.CapDrop = []string{"ALL"}
@@ -66,7 +68,7 @@ func (r *Runners) Dial(ctx context.Context) (io.ReadWriteCloser, error) {
 	if !validImageRef(c.Image) {
 		return nil, errRunnerImage
 	}
-	if _, err := e.base(ctx); err != nil {
+	if err := e.do(ctx, http.MethodGet, "/_ping", nil, nil, nil); err != nil {
 		return nil, errRunnerEngine
 	}
 	if err := r.p.ensureImage(ctx, e, c.Image); err != nil {
@@ -76,7 +78,7 @@ func (r *Runners) Dial(ctx context.Context) (io.ReadWriteCloser, error) {
 	r.mu.Lock()
 	r.live[name] = true
 	r.mu.Unlock()
-	if err := r.p.createContainer(ctx, e, name, runnerConfig(c.Image)); err != nil {
+	if err := r.p.createContainer(ctx, e, name, runnerConfig(c.Image, r.owner)); err != nil {
 		r.drop(e, name)
 		return nil, errRunnerStart
 	}
@@ -118,14 +120,14 @@ func (r *Runners) drop(e *engine, name string) {
 	r.mu.Unlock()
 }
 
-// Sweep removes the containers an earlier server left behind.
+// Sweep removes the containers an earlier run of this server left behind.
 func (r *Runners) Sweep(ctx context.Context) error {
 	_, e := r.p.config(ctx)
 	var found []struct {
 		ID    string   `json:"Id"`
 		Names []string `json:"Names"`
 	}
-	q := mergeQ(filters(map[string][]string{"label": {labelRunner}}), url.Values{"all": {"1"}})
+	q := mergeQ(filters(map[string][]string{"label": {labelRunner + "=" + r.owner}}), url.Values{"all": {"1"}})
 	if err := e.do(ctx, http.MethodGet, "/containers/json", q, nil, &found); err != nil {
 		return mapErr(err)
 	}

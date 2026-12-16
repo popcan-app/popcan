@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -107,7 +108,7 @@ func runnersOn(t *testing.T, f *runnerEngine, image string) *Runners {
 	t.Helper()
 	hs := httptest.NewServer(f)
 	t.Cleanup(hs.Close)
-	return NewRunners(func(context.Context) Config { return Config{Socket: hs.URL, Image: image} })
+	return NewRunners("one", func(context.Context) Config { return Config{Socket: hs.URL, Image: image} })
 }
 
 func TestRunnerContainerIsHardened(t *testing.T) {
@@ -127,7 +128,7 @@ func TestRunnerContainerIsHardened(t *testing.T) {
 		t.Fatal(err)
 	}
 	hc := cc.HostConfig
-	if cc.Image != runnerImage || cc.User != "65532:65532" || len(cc.Env) != 0 || len(cc.Cmd) != 0 || !cc.OpenStdin || !cc.StdinOnce || cc.Labels[labelRunner] == "" || cc.Labels[labelDevice] != "" || cc.Labels[labelAgent] != "" {
+	if cc.Image != runnerImage || cc.User != "65532:65532" || len(cc.Env) != 0 || len(cc.Cmd) != 0 || !cc.OpenStdin || !cc.StdinOnce || cc.Labels[labelRunner] != "one" || cc.Labels[labelDevice] != "" || cc.Labels[labelAgent] != "" {
 		t.Fatalf("%+v", cc)
 	}
 	if hc.NetworkMode != "none" || !hc.ReadonlyRootfs || !slices.Equal(hc.CapDrop, []string{"ALL"}) || len(hc.CapAdd) != 0 || !slices.Equal(hc.SecurityOpt, []string{"no-new-privileges"}) ||
@@ -175,7 +176,7 @@ func TestRunnerStartsThatFail(t *testing.T) {
 			}
 		})
 	}
-	r := NewRunners(func(context.Context) Config { return Config{Socket: "/nonexistent/docker.sock", Image: runnerImage} })
+	r := NewRunners("one", func(context.Context) Config { return Config{Socket: "/nonexistent/docker.sock", Image: runnerImage} })
 	if _, err := r.Dial(t.Context()); err == nil || !strings.Contains(err.Error(), "Docker does not answer") {
 		t.Fatal(err)
 	}
@@ -194,7 +195,7 @@ func TestRunnerSweepSparesItsOwn(t *testing.T) {
 	if err := r.Sweep(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if q := f.find(http.MethodGet, "/containers/json"); len(q) != 1 || !strings.Contains(q[0].query, "app.popcan.runner") || !strings.Contains(q[0].query, "all=1") {
+	if q := f.find(http.MethodGet, "/containers/json"); len(q) != 1 || !strings.Contains(q[0].query, url.QueryEscape(`"app.popcan.runner=one"`)) || !strings.Contains(q[0].query, "all=1") {
 		t.Fatal(q)
 	}
 	if gone := f.find(http.MethodDelete, "/"); len(gone) != 2 || gone[0].path != "/containers/old" {
@@ -206,5 +207,38 @@ func TestRunnerSweepSparesItsOwn(t *testing.T) {
 	}
 	if gone := f.find(http.MethodDelete, "/containers/id-popcan-runner-"); len(gone) != 1 {
 		t.Fatal(gone)
+	}
+}
+
+func TestDockerThatStopsIsNotBlamedOnTheImage(t *testing.T) {
+	hs := httptest.NewServer(&runnerEngine{})
+	defer hs.Close()
+	r := NewRunners("one", func(context.Context) Config { return Config{Socket: hs.URL, Image: runnerImage} })
+	conn, err := r.Dial(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+	hs.Close()
+	if _, err := r.Dial(t.Context()); err == nil || !strings.Contains(err.Error(), "Docker does not answer") {
+		t.Fatal(err)
+	}
+}
+
+func TestPullAsksForOneTag(t *testing.T) {
+	for image, want := range map[string]string{
+		"ghcr.io/popcan-app/agents": "ghcr.io/popcan-app/agents:latest", "example.com:5000/skills": "example.com:5000/skills:latest",
+		"example.com/skills:2": "example.com/skills:2", runnerImage: runnerImage,
+	} {
+		f := &runnerEngine{missing: true}
+		conn, err := runnersOn(t, f, image).Dial(t.Context())
+		if err != nil {
+			t.Fatal(image, err)
+		}
+		_ = conn.Close()
+		pulls := f.find(http.MethodPost, "/images/create")
+		if q, err := url.ParseQuery(pulls[0].query); err != nil || len(pulls) != 1 || q.Get("fromImage") != want {
+			t.Errorf("%s: %+v", image, pulls)
+		}
 	}
 }

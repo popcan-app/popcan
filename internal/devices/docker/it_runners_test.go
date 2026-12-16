@@ -18,13 +18,13 @@ import (
 	"github.com/popcan-app/popcan/internal/scripthost/scripthosttest"
 )
 
-func itRunners(t *testing.T) *Runners {
+func itRunners(t *testing.T, owner string) *Runners {
 	t.Helper()
 	image := os.Getenv("POPCAN_IT_AGENTS_IMAGE")
 	if image == "" {
 		t.Skip("POPCAN_IT_AGENTS_IMAGE is not set (build images/agents/Dockerfile of popcan-app/agents first)")
 	}
-	return NewRunners(func(context.Context) Config {
+	return NewRunners(owner, func(context.Context) Config {
 		return Config{Socket: os.Getenv("POPCAN_IT_DOCKER_SOCKET"), Image: image}
 	})
 }
@@ -35,7 +35,7 @@ func runnerContainers(t *testing.T, r *Runners) []string {
 	var found []struct {
 		ID string `json:"Id"`
 	}
-	if err := e.do(t.Context(), http.MethodGet, "/containers/json", mergeQ(filters(map[string][]string{"label": {labelRunner}}), url.Values{"all": {"1"}}), nil, &found); err != nil {
+	if err := e.do(t.Context(), http.MethodGet, "/containers/json", mergeQ(filters(map[string][]string{"label": {labelRunner + "=" + r.owner}}), url.Values{"all": {"1"}}), nil, &found); err != nil {
 		t.Fatal(err)
 	}
 	var out []string
@@ -46,14 +46,14 @@ func runnerContainers(t *testing.T, r *Runners) []string {
 }
 
 func TestITRunnersConformance(t *testing.T) {
-	r := itRunners(t)
+	r := itRunners(t, "it")
 	p := runner.NewPool(r, runner.Options{Wait: time.Minute})
 	defer p.Close()
 	scripthosttest.Run(t, func(*testing.T) scripthost.Engine { return runner.New(p) })
 }
 
 func TestITRunnerContainment(t *testing.T) {
-	r := itRunners(t)
+	r := itRunners(t, "it")
 	p := runner.NewPool(r, runner.Options{Wait: time.Minute, Zone: "Europe/Vilnius"})
 	defer p.Close()
 	h := runner.New(p)
@@ -98,12 +98,17 @@ func TestITRunnerContainment(t *testing.T) {
 }
 
 func TestITRunnerSweep(t *testing.T) {
-	old, r := itRunners(t), itRunners(t)
+	old, r, other := itRunners(t, "it-sweep"), itRunners(t, "it-sweep"), itRunners(t, "it-other")
 	conn, err := old.Dial(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
+	theirs, err := other.Dial(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer theirs.Close()
 	if len(runnerContainers(t, r)) != 1 {
 		t.Fatal("no container")
 	}
@@ -112,5 +117,8 @@ func TestITRunnerSweep(t *testing.T) {
 	}
 	if ids := runnerContainers(t, r); len(ids) != 0 {
 		t.Fatalf("the leftover stays: %v", ids)
+	}
+	if ids := runnerContainers(t, other); len(ids) != 1 {
+		t.Fatalf("another server's container was swept: %v", ids)
 	}
 }

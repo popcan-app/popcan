@@ -148,7 +148,11 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if a.Network != nil {
 		ring, replay = a.Network.Ring, a.Network.Replay
 	}
-	ag.Skills = skills.New(repo, q, a.scriptEngine(), skills.Deps{
+	engine, err := a.scriptEngine(ctx)
+	if err != nil {
+		return err
+	}
+	ag.Skills = skills.New(repo, q, engine, skills.Deps{
 		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		Traces:       a.Traces,
