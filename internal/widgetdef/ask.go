@@ -13,9 +13,9 @@ var (
 	// Found anywhere, also with spaces, dots or digits for letters in between.
 	secretStems = []string{
 		"password", "passwd", "passcode", "passphrase", "passkey", "passwort", "kennwort", "wachtwoord", "contrasena", "contrassenha", "motdepasse", "parolachiave",
-		"losenord", "adgangskode", "salasana", "jelszo", "sifre", "geheimzahl", "пароль", "пароля", "паролю", "паролем", "пинкод", "кодизсмс", "кодизсообщения",
+		"losenord", "adgangskode", "salasana", "jelszo", "sifre", "geheimzahl", "пароль", "пароля", "паролю", "паролем", "пинкод", "кодизсмс", "кодизсообщения", "кодизsms", "кодподтвержд",
 		"securitycode", "onetimecode", "verificationcode", "smscode", "codefromsms", "logincode", "recoveryphrase", "seedphrase", "recoverycode", "privatekey", "secretkey", "cardnumber",
-		"creditcardnumber", "номеркарты", "numerkarty", "kartennummer", "numerodetarjeta", "numerodecarte", "cislokarty", "twofactorcode", "authenticatorcode", "codigodeseguridad", "kodweryfikacyjny", "密码", "密碼", "パスワード", "비밀번호",
+		"creditcardnumber", "номеркарты", "numerkarty", "kartennummer", "numerodetarjeta", "numerodecarte", "cislokarty", "twofactorcode", "authenticationcode", "authenticatorcode", "codigodeseguridad", "kodweryfikacyjny", "密码", "密碼", "パスワード", "비밀번호",
 	}
 	// Found as whole words only.
 	secretWords = []string{"pin", "pins", "pincode", "cvv", "cvv2", "cvc", "cvc2", "otp", "totp", "2fa", "mfa", "pwd", "iban", "ssn", "haslo", "hasla", "haslem", "heslo", "hesla", "parola", "parole", "senha", "clave", "пин", "пинкод", "sifra", "lozinka"}

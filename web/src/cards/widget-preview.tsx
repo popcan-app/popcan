@@ -107,6 +107,7 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
           now={now}
           className={onPhone ? "shrink-0" : "h-full"}
           platform={platform}
+          paged
           frame={onPhone ? facePlatforms[platform][size === "w" ? "m" : size] : undefined}
           values={hasFace ? tapsOf(taps, data.id, 0) : undefined}
           onAction={(_action, path, value) => {

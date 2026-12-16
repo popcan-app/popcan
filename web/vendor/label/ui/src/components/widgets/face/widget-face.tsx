@@ -431,14 +431,17 @@ function WidgetFace({
   }
 
   const handlers: Handlers = {
-    send: (node, text) => act(node.action, node.path, { kind: "prompt", text }),
+    send: (node, text) => {
+      setOpen((old) => new Set([...old].filter((key) => key !== node.path)))
+      act(node.action, node.path, { kind: "prompt", text })
+    },
     tap: (target) => {
       if (target.kind === "action") act(target.action, target.path, target.value)
       else if (target.kind === "page") setPages((old) => ({ ...old, [target.key]: target.to }))
       else if (target.kind === "close") setOpen((old) => new Set([...old].filter((key) => key !== target.key)))
       else {
-        const secret = held[target.key]?.secret
-        if (target.key.startsWith("blocks.") && !secret) {
+        const block = input.blocks.find((b) => b.path === target.key)
+        if (block?.def.type === "reveal" && !held[target.key]?.secret) {
           if (!onReveal) return
           onReveal(target.key)
         }

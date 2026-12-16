@@ -404,7 +404,8 @@ export function parseFace(ctx: Ctx, obj: Dict, path: string, parsers: FaceParser
     put(out, "picture", value)
   }
   const codeRaw = child(ctx, obj, "code", path)
-  if (codeRaw) put(out, "code", parsers.code(ctx, codeRaw, at(path, "code")))
+  if (codeRaw && out.layout !== "code") ctx.add(at(path, "code"), "invalid")
+  else if (codeRaw) put(out, "code", parsers.code(ctx, codeRaw, at(path, "code")))
   for (const size of ["s", "m", "l"] as const) {
     const raw = child(ctx, obj, size, path)
     if (!raw) continue

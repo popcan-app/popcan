@@ -127,7 +127,7 @@ func (s *Service) Home() home.WidgetSource {
 			}
 			def, _ := viewOf(w, s.look(ctx))
 			s.mu.Lock()
-			if s.gen == gen {
+			if s.gen == gen && ctx.Err() == nil {
 				if s.views == nil {
 					s.views = map[string]cachedView{}
 				}

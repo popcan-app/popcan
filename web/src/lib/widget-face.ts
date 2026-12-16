@@ -61,6 +61,27 @@ export function tapped(
   }
 }
 
+/** Takes back one tap whose run could not start, without the taps made meanwhile. */
+export function untapped(
+  taps: Taps,
+  id: string,
+  at: number,
+  path: string,
+  value: FaceTapValue,
+  before: FaceValue | undefined,
+): Taps {
+  const now = tapsOf(taps, id, at)[path]
+  if (!now) return taps
+  if (value.kind === "count" && now.count !== undefined)
+    return withValue(taps, id, at, path, { ...now, count: Math.round((now.count - value.delta) * 1e6) / 1e6, last: 0 })
+  if (value.kind === "check") {
+    const { [value.id]: _now, ...others } = now.done ?? {}
+    const was = before?.done?.[value.id]
+    return withValue(taps, id, at, path, { ...now, done: was === undefined ? others : { ...others, [value.id]: was } })
+  }
+  return withValue(taps, id, at, path, before)
+}
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)
 
 /** Reads the server's answer to a reveal: words, or a drawn code. */

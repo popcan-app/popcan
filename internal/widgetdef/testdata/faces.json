@@ -94,15 +94,23 @@
           "title": "Arrives",
           "value": "20:17"
         }
-      ],
-      "code": {
-        "format": "qr",
-        "value": "CARD-4471",
-        "label": "Ticket code",
-        "caption": "Coach 7, seat 42"
-      }
+      ]
     },
-    "blocks": []
+    "blocks": [
+      {
+        "type": "reveal",
+        "label": "Ticket code",
+        "button": "Show code",
+        "secret": {
+          "code": {
+            "format": "qr",
+            "value": "CARD-4471",
+            "label": "Ticket code",
+            "caption": "Coach 7, seat 42"
+          }
+        }
+      }
+    ]
   },
   "coffee": {
     "title": "Coffee card",

@@ -213,6 +213,7 @@ export interface WidgetFaceDef extends FaceWords {
   color?: string
   alert?: boolean
   picture?: FacePictureDef
+  /** Always open, so only with the code layout. A code behind a tap is a reveal block. */
   code?: WidgetCodeDef
   rows?: FaceRowDef[]
   rowsTitle?: string

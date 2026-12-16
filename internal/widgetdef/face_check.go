@@ -57,6 +57,9 @@ func (c *checker) face(path string, f *Face) {
 	c.words(path, &f.FaceWords)
 	c.line(at(path, "rowsTitle"), f.RowsTitle, MaxFaceLabel, false)
 	c.line(at(path, "empty"), f.Empty, MaxFaceLabel, false)
+	if f.Layout != "code" && f.Code != nil {
+		c.refuse(at(path, "code"), "invalid", "face.code is always open, so it needs the code layout; a ticket or any code behind a tap goes into a reveal block")
+	}
 	if f.Layout == "code" && f.Code == nil {
 		c.refuse(at(path, "code"), "required", "the code layout draws face.code: format, value and label")
 	}
@@ -70,10 +73,10 @@ func (c *checker) face(path string, f *Face) {
 		c.faceRows(at(part.path, "rows"), part.rows)
 		c.faceButtons(at(part.path, "buttons"), part.buttons)
 	}
-	for name, s := range f.sizes() {
-		if s != nil {
-			c.words(at(path, name), &s.FaceWords)
-			c.enum(at(at(path, name), "show"), s.Show, FaceShows, false)
+	for _, size := range f.sizes() {
+		if s := size.face; s != nil {
+			c.words(at(path, size.name), &s.FaceWords)
+			c.enum(at(at(path, size.name), "show"), s.Show, FaceShows, false)
 		}
 	}
 }
@@ -110,9 +113,6 @@ func (c *checker) faceButtons(path string, buttons []FaceButton) {
 		c.enum(at(p, "icon"), b.Icon, FaceIcons(), false)
 		c.action(at(p, "action"), b.Action, false)
 		c.fields(at(p, "fields"), b.Fields)
-		for j, f := range b.Fields {
-			c.noSecret(at(idx(at(p, "fields"), j), "label"), f.Label, f.Placeholder, f.Name, f.Description)
-		}
 	}
 }
 
@@ -120,6 +120,58 @@ func (c *checker) noSecret(path string, words ...string) {
 	if slices.ContainsFunc(words, AsksForSecret) {
 		c.refuse(path, "secret", "a widget never asks for a password, a PIN, a card number or a one-time code; leave the sign-in to the owner in the app")
 	}
+}
+
+// asksNothingSecret reads the words around a field: the widget could ask there instead of on the field itself.
+func (c *checker) asksNothingSecret(w *WidgetDefinition) {
+	typed := false
+	fields := func(fs []Field) {
+		typed = typed || slices.ContainsFunc(fs, func(f Field) bool { return f.Kind == "text" || f.Kind == "number" })
+	}
+	var parts []facePart
+	if w.Face != nil {
+		parts = w.Face.parts("face")
+	}
+	for _, part := range parts {
+		for _, b := range part.buttons {
+			fields(b.Fields)
+		}
+	}
+	walk(w.Blocks, func(b Block) {
+		switch v := b.(type) {
+		case *Prompt:
+			typed = true
+		case *Button:
+			fields(v.Fields)
+		case *CTA:
+			fields(v.Fields)
+		}
+	})
+	if !typed {
+		return
+	}
+	c.noSecret("title", w.Title)
+	for _, part := range parts {
+		c.noSecret(part.path, part.words.Label, part.words.Big, part.words.Title, part.words.Detail, part.words.Note)
+		for i, r := range part.rows {
+			c.noSecret(idx(at(part.path, "rows"), i), r.Title, r.Short, r.Detail, r.Value)
+		}
+		for i, b := range part.buttons {
+			c.noSecret(idx(at(part.path, "buttons"), i), b.Label, b.Short)
+		}
+	}
+	walk(w.Blocks, func(b Block) {
+		switch v := b.(type) {
+		case *Text:
+			if w.Face != nil {
+				c.noSecret("blocks", v.Text)
+			}
+		case *Button:
+			c.noSecret("blocks", v.Label)
+		case *CTA:
+			c.noSecret("blocks", v.Text, v.Label)
+		}
+	})
 }
 
 func (c *checker) ownFields(path string, p *Picture) {
@@ -523,14 +575,16 @@ func (c *checker) reveal(path string, v *Reveal) {
 	if v.Shape != "" {
 		c.refuse(at(path, "shape"), "unknown_field", "the server tells words from a code; leave it out")
 	}
+	hidden := v.Secret.Text
 	if v.Secret.Code != nil {
+		hidden = v.Secret.Code.Value
 		c.code(at(secret, "code"), v.Secret.Code)
 	} else {
 		c.label(at(secret, "text"), v.Secret.Text, true)
-		for _, shown := range []string{v.Label, v.Button, v.Fallback} {
-			if strings.Contains(shown, strings.TrimSpace(v.Secret.Text)) {
-				c.refuse(path, "secret", "the label, the button or the fallback shows the secret before the tap")
-			}
+	}
+	for _, shown := range []string{v.Label, v.Button, v.Fallback} {
+		if strings.Contains(shown, strings.TrimSpace(hidden)) {
+			c.refuse(path, "secret", "the label, the button or the fallback shows the secret before the tap")
 		}
 	}
 }
@@ -542,9 +596,9 @@ func (c *checker) timer(path string, v *Timer) {
 	if (v.Ends == nil) == (v.Starts == nil) {
 		c.refuse(at(path, "ends"), "required", "expected exactly one of ends (counts down) and starts (counts up)")
 	}
-	for name, t := range map[string]*int64{"ends": v.Ends, "starts": v.Starts} {
+	for i, t := range []*int64{v.Ends, v.Starts} {
 		if t != nil && (*t < minTimerMillis || *t > MaxNumber) {
-			c.refuse(at(path, name), "range", "expected milliseconds since 1970, like Date.now(); seconds are a thousand times smaller")
+			c.refuse(at(path, []string{"ends", "starts"}[i]), "range", "expected milliseconds since 1970, like Date.now(); seconds are a thousand times smaller")
 		}
 	}
 	if v.Total != 0 {

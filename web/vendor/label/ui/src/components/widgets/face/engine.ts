@@ -1,7 +1,7 @@
 import { widgetArt, type WidgetArtName } from "@popcan/tokens/widget-art"
 import { barcodePath, matrixPath } from "../code-matrix"
 import type { WidgetCodeDef } from "../schema"
-import { blockHeight, blockNodes, listNodes, pill, type Line } from "./blocks"
+import { blockHeight, blockNodes, listNodes, pill, revealLabel, type Line } from "./blocks"
 import type { FaceContext } from "./context"
 import { figureLimit, figureNodes, flatFigures, fullFigures } from "./figures"
 import { mapNodes } from "./map"
@@ -42,12 +42,12 @@ import type {
 import { countLines, faceType, measure, type FaceKind } from "./text"
 
 const pad = 16
+const secretRoom = 90
 
 interface Face extends FaceWords {
   layout?: WidgetFaceDef["layout"]
   alert?: boolean
   picture?: WidgetFaceDef["picture"]
-  code?: WidgetCodeDef
   rows: FaceRowDef[]
   rowsTitle?: string
   empty?: string
@@ -63,10 +63,9 @@ interface Press {
   short?: string
   icon?: FaceButtonDef["icon"]
   quiet?: boolean
+  least?: number
   target: FaceTapTarget
 }
-
-export const codeKey = "face.code"
 
 const pressOf = (b: FaceButtonDef, path: string): Press => ({
   label: b.label,
@@ -111,7 +110,8 @@ function pick(face: WidgetFaceDef, blocks: Face["blocks"], c: FaceContext): Face
     const secret = open ? state?.secret?.text : undefined
     out.buttons = [
       {
-        label: secret ?? (open ? (state?.failed ? c.labels.revealFailed : c.labels.opening) : def.button),
+        label: secret ?? revealLabel(def, state, c),
+        least: Math.max(secretRoom, Math.ceil(measure(def.button, faceType.row))),
         icon: def.shape === "code" ? ("qr-code" as const) : ("eye" as const),
         target: secret === undefined ? { kind: "open" as const, key: path } : { kind: "close" as const, key: path },
       },
@@ -120,19 +120,6 @@ function pick(face: WidgetFaceDef, blocks: Face["blocks"], c: FaceContext): Face
     out.blocks = blocks.slice(1)
   }
   if (out.blocks[0]) out.block = out.blocks[0]
-  if (face.code) {
-    out.code = face.code
-    if (c.size !== "s")
-      out.buttons = [
-        {
-          label: c.labels.showCode,
-          short: c.labels.code,
-          icon: "qr-code" as const,
-          target: { kind: "open" as const, key: codeKey },
-        },
-        ...buttons,
-      ].slice(0, 2)
-  }
   return out
 }
 
@@ -208,7 +195,12 @@ export function head(
 }
 
 const natural = (b: Press, short = false) =>
-  Math.ceil(measure(short ? (b.short ?? b.label) : b.label, faceType.row)) + 34 + (b.icon ? 24 : 0)
+  Math.max(
+    48,
+    Math.max(b.least ?? 0, Math.ceil(measure(short ? (b.short ?? b.label) : b.label, faceType.row))) +
+      34 +
+      (b.icon ? 24 : 0),
+  )
 
 function button(c: FaceContext, k: FaceInks, b: Press, x: number, y: number, w: number): FaceNode[] {
   const label = natural(b) <= w + 1 ? b.label : (b.short ?? b.label)
@@ -910,11 +902,18 @@ function large(d: Face, c: FaceContext): FaceNode[] {
   const free = c.h - top - want - 10
   const parts: { h: number; nodes: (h: number) => FaceNode[] }[] = []
   let used = 20
-  for (const { def, path } of d.blocks) {
-    const need = blockHeight(def, pw, c)
-    const gap = parts.length > 0 ? 12 : 0
-    if (parts.length > 0 && used + gap + need.min > free) break
-    const h = Math.max(Math.min(need.want, free - used - gap), Math.min(need.min, c.h - top - 40))
+  const needs = d.blocks.map(({ def }) => blockHeight(def, pw, c))
+  let least = used
+  const fitting = needs.findIndex((need, i) => {
+    least += need.min + (i > 0 ? 12 : 0)
+    return i > 0 && least > free
+  })
+  const kept = fitting < 0 ? d.blocks : d.blocks.slice(0, fitting)
+  for (const [i, { def, path }] of kept.entries()) {
+    const need = needs[i] ?? { min: 0, want: 0 }
+    const gap = i > 0 ? 12 : 0
+    const others = needs.slice(i + 1, kept.length).reduce((sum, x) => sum + x.min + 12, 0)
+    const h = Math.max(Math.min(need.want, free - used - gap - others), Math.min(need.min, c.h - top - 40))
     used += h + gap
     parts.push({ h, nodes: () => blockNodes(def, path, { w: pw, h, small: false }, pk, c) })
   }
@@ -1231,29 +1230,19 @@ export interface FaceInput {
 export function layoutFace({ face, blocks }: FaceInput, c: FaceContext): FaceNode[] {
   const d = pick(face, [...blocks], c)
   if (face.layout === "code" && face.code) return codeCard(face.code, d, c)
-  if (face.code && c.open.has(codeKey)) return codeCard(face.code, d, c, codeKey)
   for (const { path } of blocks) {
     const secret = c.values[path]?.secret
     if (!secret || !c.open.has(path)) continue
     if (secret.code) return codeCard(secret.code, d, c, path)
-    if (secret.text && measure(secret.text, faceType.row) > (c.size === "l" ? c.w - 100 : 90))
+    if (secret.text && measure(secret.text, faceType.row) > (c.size === "l" ? c.w - 100 : secretRoom))
       return wordCard(secret.text, d, c, path)
   }
   const picture = d.picture
   const hidden = d.show !== undefined && d.show !== "picture" && c.size !== "l"
-  const base =
-    d.layout === "tiles" && d.hasRows
-      ? tiles(d, c)
-      : (picture?.kind === "photo" || picture?.kind === "map") && !hidden
-        ? cover(d, picture, c)
-        : picture?.kind === "images" && !hidden
-          ? half(d, picture, c)
-          : (({ picture: _picture, ...rest }) => {
-              const card: Face = isInset(picture) || picture?.kind === "scene" ? d : rest
-              return c.size === "s" ? small(card, c) : c.size === "m" ? medium(card, c) : large(card, c)
-            })(d)
-  const free = !base.some((n) => n.kind === "tap" || n.kind === "input" || n.kind === "scroll")
-  return c.size === "s" && face.code && free
-    ? [...base, tap(0, 0, c.w, c.h, c.labels.showCode, { kind: "open", key: codeKey }, { r: 28 })]
-    : base
+  if (d.layout === "tiles" && d.hasRows) return tiles(d, c)
+  if ((picture?.kind === "photo" || picture?.kind === "map") && !hidden) return cover(d, picture, c)
+  if (picture?.kind === "images" && !hidden) return half(d, picture, c)
+  const { picture: _picture, ...rest } = d
+  const card: Face = isInset(picture) || picture?.kind === "scene" ? d : rest
+  return c.size === "s" ? small(card, c) : c.size === "m" ? medium(card, c) : large(card, c)
 }

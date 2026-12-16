@@ -405,22 +405,25 @@ func (f *Face) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-func (f *Face) sizes() map[string]*FaceSize {
-	return map[string]*FaceSize{"s": f.S, "m": f.M, "l": f.L}
+type namedSize struct {
+	name string
+	face *FaceSize
 }
+
+func (f *Face) sizes() []namedSize { return []namedSize{{"s", f.S}, {"m", f.M}, {"l", f.L}} }
 
 type facePart struct {
 	path    string
+	words   FaceWords
 	rows    []FaceRow
 	buttons []FaceButton
 }
 
 func (f *Face) parts(path string) []facePart {
-	out := []facePart{{path, f.Rows, f.Buttons}}
-	sizes := f.sizes()
-	for _, name := range []string{"s", "m", "l"} {
-		if s := sizes[name]; s != nil {
-			out = append(out, facePart{at(path, name), s.Rows, s.Buttons})
+	out := []facePart{{path, f.FaceWords, f.Rows, f.Buttons}}
+	for _, size := range f.sizes() {
+		if s := size.face; s != nil {
+			out = append(out, facePart{at(path, size.name), s.FaceWords, s.Rows, s.Buttons})
 		}
 	}
 	return out

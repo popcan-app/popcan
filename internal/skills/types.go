@@ -178,7 +178,7 @@ const Declarations = `declare module "popcan" {
   export interface FaceRow { title: string; short?: string; detail?: string; value?: string; tag?: string; icon?: FaceIcon; image?: AssetRef; initials?: string; progress?: number; done?: boolean; strong?: boolean; off?: boolean; action?: WidgetAction }
   export interface FaceButton { label: string; short?: string; icon?: FaceIcon; quiet?: boolean; action: WidgetAction; fields?: WidgetField[] }
   export interface FaceSize extends FaceWords { rows?: FaceRow[]; buttons?: FaceButton[]; show?: "picture" | "block" | "rows" | "buttons" | "text" }
-  /** What is on the card; the kit decides how it looks. The tool widgets_guide has examples. */
+  /** What is on the card; the kit decides how it looks. code is always open and needs the code layout; a ticket goes into a reveal block. The tool widgets_guide has examples. */
   export interface WidgetFace extends FaceWords { layout?: "plain" | "scene" | "split" | "side" | "stack" | "tiles" | "code"; palette?: FacePalette; color?: string; alert?: boolean; picture?: FacePicture; code?: WidgetCode; rows?: FaceRow[]; rowsTitle?: string; empty?: string; buttons?: FaceButton[]; s?: FaceSize; m?: FaceSize; l?: FaceSize }
   /** Blocks of a widget with a face. A tap runs the action with: check { id, done }, counter { delta, undo }, choice { chosen }, prompt { text }. A reveal block's secret stays on the server until the owner taps, and list() leaves it out. Times are milliseconds. */
   export type FaceBlock = (

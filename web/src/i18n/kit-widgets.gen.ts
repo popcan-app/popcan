@@ -22,8 +22,6 @@ const kit = {
     goesTo: (who) => t("ui.widgetFace.goesTo", { who: who }),
     goesVia: (who, skill) => t("ui.widgetFace.goesVia", { who: who, skill: skill }),
     sent: t("ui.widgetFace.sent"),
-    showCode: t("ui.widgetFace.showCode"),
-    code: t("ui.widgetFace.code"),
     hide: t("ui.widgetFace.hide"),
     opening: t("ui.widgetFace.opening"),
     revealFailed: t("ui.widgetFace.revealFailed"),

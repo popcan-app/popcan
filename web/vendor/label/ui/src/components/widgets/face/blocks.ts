@@ -1,4 +1,4 @@
-import type { FaceContext } from "./context"
+import type { FaceContext, FaceValue } from "./context"
 import { cells, clamp, figureNodes } from "./figures"
 import {
   box,
@@ -16,7 +16,7 @@ import {
   type FaceRole,
   type FaceTapTarget,
 } from "./nodes"
-import type { FaceItemDef, WidgetFaceBlock, WidgetTimerBlock } from "./schema"
+import type { FaceItemDef, WidgetFaceBlock, WidgetRevealBlock, WidgetTimerBlock } from "./schema"
 import { countLines, faceType, measure } from "./text"
 import { remaining } from "./values"
 
@@ -254,6 +254,9 @@ function timerParts(block: WidgetTimerBlock, c: FaceContext): { value: string; p
   return block.total ? { value, part: clamp(done / block.total, 0, 1) } : { value }
 }
 
+export const revealLabel = (block: WidgetRevealBlock, state: FaceValue | undefined, c: FaceContext) =>
+  state?.failed ? c.labels.revealFailed : state?.opening ? c.labels.opening : block.button
+
 const amount = (v: number) => String(Math.round(v * 1000) / 1000)
 
 export function blockNodes(
@@ -433,12 +436,15 @@ export function blockNodes(
       }
       case "prompt": {
         const to = block.via ? c.labels.goesVia(block.to, block.via) : c.labels.goesTo(block.to)
-        if (state.sent)
+        const who = block.via && measure(to, faceType.small) > w ? c.labels.goesTo(block.via) : to
+        if (state.sent && !c.open.has(path))
           return [
             box(0, (c.tap - c.pill) / 2, w, c.pill, c.pill / 2, k.mid),
             icon("check", 14, (c.tap - 16) / 2, 16, k.ink),
-            text(c.labels.sent, "row", k.ink, 36, (c.tap - 20) / 2, w - 48, { ground: k.mid }),
-            text(to, "small", k.soft, 0, c.tap + 2, w),
+            text(c.labels.sent, "row", k.ink, 36, (c.tap - 20) / 2, w - 70, { ground: k.mid }),
+            icon("note-pencil", w - 30, (c.tap - 16) / 2, 16, k.ink),
+            tap(0, 0, w, c.tap, block.label, { kind: "open", key: path }, { r: c.pill / 2 }),
+            text(who, "small", k.soft, 0, c.tap + 2, w),
           ]
         const words = widthOf(block.button, "row") + 24
         const wide = !small && words <= w * 0.42
@@ -471,7 +477,7 @@ export function blockNodes(
             send: { x: w - Math.max(send, c.tap), w: Math.max(send, c.tap), icon: "arrow-up" },
             ...(block.placeholder === undefined ? {} : { placeholder: block.placeholder }),
           },
-          text(to, "small", k.soft, 0, c.tap + 2, w),
+          text(who, "small", k.soft, 0, c.tap + 2, w),
         ]
       }
       case "reveal": {
@@ -487,7 +493,7 @@ export function blockNodes(
           0,
           0,
           w,
-          open && state.failed ? c.labels.revealFailed : open ? c.labels.opening : block.button,
+          revealLabel(block, state, c),
           { kind: "open", key: path },
           { fill: k.pill, ink: k.on },
           { icon: block.shape === "code" ? "qr-code" : "eye" },

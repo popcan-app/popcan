@@ -41,7 +41,7 @@ func asMap(t *testing.T, v any) map[string]any {
 
 func TestRevealSecretNeverLeavesBeforeTheTap(t *testing.T) {
 	e := apitest.New(t)
-	now := int64(100)
+	now := int64(99)
 	svc := widgets.New(e.Store.Q, func() time.Time { return time.Unix(now, 0) })
 	hs := home.New(e.Store, store.NopLogger())
 	hs.Add(svc.Home())
@@ -53,6 +53,7 @@ func TestRevealSecretNeverLeavesBeforeTheTap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	now = 100
 	updated, err := svc.Update(ctx, "skill:shop", "wallet", nil, def(t, secretDef).Blocks)
 	if err != nil {
 		t.Fatal(err)
@@ -249,5 +250,46 @@ func TestFaceOnHome(t *testing.T) {
 		if _, err := svc.Define(ctx, "agent", "missing", def(t, js)); err == nil || !strings.Contains(err.Error(), "not stored") {
 			t.Errorf("%s: %v", js, err)
 		}
+	}
+}
+
+func TestTwoSavesInOneSecondAreTwoVersions(t *testing.T) {
+	e := apitest.New(t)
+	svc := widgets.New(e.Store.Q, func() time.Time { return time.Unix(100, 0) })
+	ctx := t.Context()
+	seen, err := svc.Define(ctx, "agent", "w", def(t, secretDef))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const other = `[{"type":"reveal","label":"Door code","button":"Show","secret":{"text":"9001"}}]`
+	if _, err := svc.Update(ctx, "agent", "w", nil, blocks(t, other)); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := svc.Reveal(ctx, "w", 0, seen.UpdatedAt); !errors.Is(err, widgets.ErrChanged) {
+		t.Fatalf("a tap on the card number opened %+v %v", s, err)
+	}
+	again, err := svc.Define(ctx, "agent", "w", def(t, secretDef))
+	if err != nil || again.UpdatedAt <= seen.UpdatedAt+1 {
+		t.Fatalf("%d %v", again.UpdatedAt, err)
+	}
+}
+
+func TestGlassIsTriedAgainAfterACancelledRequest(t *testing.T) {
+	e := apitest.New(t)
+	svc := widgets.New(e.Store.Q, func() time.Time { return time.Unix(100, 0) })
+	ctx, cancel := context.WithCancel(t.Context())
+	svc.SetGlass(func(ctx context.Context, _ string) (widgetdef.PhotoTones, bool) {
+		cancel()
+		return widgetdef.PhotoTones{Light: "#ffffff", Dark: "#000000", Average: "#808080"}, ctx.Err() == nil
+	})
+	if _, err := svc.Define(t.Context(), "agent", "photo", def(t, `{"title":"Beach","face":{"picture":{"kind":"photo","src":"asset:`+sha+`","alt":"Beach"}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Home().Widgets(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	ws, err := svc.Home().Widgets(t.Context())
+	if err != nil || len(ws) != 1 || ws[0].Definition.Face.Picture.Blur == "" {
+		t.Fatalf("the photo stays without glass: %+v %v", ws, err)
 	}
 }

@@ -136,6 +136,18 @@ func unsafeRune(r rune, newline bool) bool {
 	return unicode.IsControl(r)
 }
 
+// blank tells whether nothing of s is left on the screen. The kit drops these characters and then the whole part that
+// needs the words, so a block after it would take its place.
+func blank(s string) bool {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsControl(r), r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069, r == 0x200e, r == 0x200f, r == 0x061c, r == 0x2028, r == 0x2029, r == 0xfeff:
+			return -1
+		}
+		return r
+	}, s)) == ""
+}
+
 func (c *checker) str(path, s string, maxLen int, required, newline bool) {
 	switch {
 	case !utf8.ValidString(s):
@@ -144,7 +156,7 @@ func (c *checker) str(path, s string, maxLen int, required, newline bool) {
 		c.fail(path, "invalid")
 	case utf8.RuneCountInString(s) > maxLen:
 		c.refuse(path, "too_long", fmt.Sprintf("at most %d characters; got %d", maxLen, utf8.RuneCountInString(s)))
-	case required && strings.TrimSpace(s) == "":
+	case required && blank(s):
 		c.fail(path, "required")
 	}
 }
@@ -252,6 +264,9 @@ func (c *checker) widget(w *WidgetDefinition) {
 	c.label("maker", w.Maker, false)
 	if w.UpdatedAt < 0 || w.UpdatedAt > MaxNumber {
 		c.fail("updatedAt", "range")
+	}
+	if c.mode == Stored {
+		c.asksNothingSecret(w)
 	}
 	if w.Face == nil {
 		c.blockList("blocks", w.Blocks, 0)
@@ -530,6 +545,9 @@ func (c *checker) fields(path string, fs []Field) {
 		c.label(at(p, "label"), f.Label, true)
 		c.text(at(p, "description"), f.Description, false)
 		c.label(at(p, "placeholder"), f.Placeholder, false)
+		if c.mode == Stored {
+			c.noSecret(at(p, "label"), f.Label, f.Placeholder, f.Name, f.Description)
+		}
 		if f.MaxLength != nil && (*f.MaxLength < 1 || *f.MaxLength > MaxTextLength || math.IsNaN(*f.MaxLength)) {
 			c.fail(at(p, "maxLength"), "range")
 		}

@@ -2290,7 +2290,7 @@
     },
     "face": {
       "type": "object",
-      "description": "What is on the card. The kit decides how it looks.",
+      "description": "What is on the card. The kit decides how it looks. code is always open and needs the code layout; a code behind a tap is a reveal block.",
       "properties": {
         "layout": {
           "$ref": "#/$defs/faceLayout"

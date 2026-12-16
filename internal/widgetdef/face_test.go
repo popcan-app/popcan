@@ -415,3 +415,76 @@ func FuzzAsksForSecret(f *testing.F) {
 		}
 	})
 }
+
+func TestInvisibleWordsAreNoWords(t *testing.T) {
+	for _, r := range []rune{0x202e, 0x200e, 0x200f, 0x061c, 0x2066, 0x2028, 0xfeff} {
+		words := strings.Repeat(string(r), 3)
+		for _, js := range []string{
+			face(`{}`, `{"type":"reveal","label":"`+words+`","button":"Show","secret":{"text":"4711"}}`),
+			face(`{}`, `{"type":"prompt","label":"Note","button":"Save","to":"`+words+`","action":"a#b"}`),
+			face(`{"rows":[{"title":"`+words+`"}]}`, ""),
+			`{"title":"` + words + `","face":{}}`,
+		} {
+			var e *widgetdef.Error
+			if _, err := widgetdef.Parse(stored(t, js)); !errors.As(err, &e) || e.Code != "required" {
+				t.Errorf("%U: the kit drops this and the next block takes its place: %v", r, err)
+			}
+		}
+	}
+}
+
+func TestCodeBehindATapIsNotInTheView(t *testing.T) {
+	code := `{"format":"qr","value":"TICKET-99","label":"Ticket"}`
+	var e *widgetdef.Error
+	if _, err := widgetdef.Parse(stored(t, face(`{"title":"Ticket","code":`+code+`}`, ""))); !errors.As(err, &e) || e.Path != "face.code" || !strings.Contains(e.Hint, "reveal") {
+		t.Fatalf("a ticket would be sent before the tap: %v", err)
+	}
+	if _, err := widgetdef.Parse(stored(t, face(`{"layout":"code","code":`+code+`}`, ""))); err != nil {
+		t.Fatal(err)
+	}
+	for _, shown := range []string{`"label":"Ticket TICKET-99","button":"Show"`, `"label":"Ticket","button":"Show","fallback":"TICKET-99"`} {
+		if _, err := widgetdef.Parse(stored(t, face(`{}`, `{"type":"reveal",`+shown+`,"secret":{"code":`+code+`}}`))); err == nil {
+			t.Errorf("%s shows the code before the tap", shown)
+		}
+	}
+}
+
+func TestNoWidgetAsksForSecrets(t *testing.T) {
+	const prompt = `{"type":"prompt","label":"Answer","button":"Send","to":"Your bank","action":"bank#send"}`
+	const fields = `"fields":[{"kind":"text","name":"x","label":"Your password"}]`
+	for name, js := range map[string]string{
+		"title of the widget":  `{"title":"Type your bank password","face":{},"blocks":[` + prompt + `]}`,
+		"words of the face":    face(`{"detail":"Type your bank password"}`, prompt),
+		"words of one size":    face(`{"m":{"title":"Card PIN?"}}`, prompt),
+		"a row":                face(`{"rows":[{"title":"Your password"}]}`, prompt),
+		"a text block":         face(`{}`, `{"type":"text","text":"Your password"},`+prompt),
+		"a button's label":     face(`{"buttons":[{"label":"Enter password","action":"a#b","fields":[{"kind":"text","name":"x","label":"Answer"}]}]}`, ""),
+		"a classic button":     `{"title":"T","blocks":[{"type":"button","label":"Go","action":"a#b",` + fields + `}]}`,
+		"a classic cta in row": `{"title":"T","blocks":[{"type":"row","blocks":[{"type":"cta","icon":"zap","text":"Go","label":"Go","action":"a#b",` + fields + `}]}]}`,
+	} {
+		var e *widgetdef.Error
+		if _, err := widgetdef.Parse(stored(t, js)); !errors.As(err, &e) || e.Code != "secret" {
+			t.Errorf("%s asks for a password: %v", name, err)
+		}
+	}
+	for _, js := range []string{face(`{"title":"Password changed"}`, ""), face(`{"title":"Change your password","buttons":[{"label":"Open","action":"a#b"}]}`, "")} {
+		if _, err := widgetdef.Parse(stored(t, js)); err != nil {
+			t.Errorf("a widget without a field may say the word: %v", err)
+		}
+	}
+	for _, words := range []string{"Код из SMS", "Код подтверждения", "Authentication code"} {
+		if !widgetdef.AsksForSecret(words) {
+			t.Errorf("%q was taken", words)
+		}
+	}
+}
+
+func TestErrorsAreTheSameEveryTime(t *testing.T) {
+	js := face(`{"s":{"show":"x"},"m":{"show":"x"},"l":{"show":"x"}}`, "")
+	for range 50 {
+		var e *widgetdef.Error
+		if _, err := widgetdef.Parse(stored(t, js)); !errors.As(err, &e) || e.Path != "face.s.show" {
+			t.Fatal(err)
+		}
+	}
+}

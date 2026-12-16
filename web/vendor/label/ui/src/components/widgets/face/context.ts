@@ -7,8 +7,6 @@ export interface FaceLabels {
   goesTo: (who: string) => string
   goesVia: (who: string, skill: string) => string
   sent: string
-  showCode: string
-  code: string
   hide: string
   opening: string
   revealFailed: string
@@ -31,8 +29,6 @@ export const widgetFaceLabels: FaceLabels = {
   goesTo: (who) => `Goes to ${who}`,
   goesVia: (who, skill) => `Goes to ${who}, with ${skill}`,
   sent: "Sent",
-  showCode: "Show code",
-  code: "Code",
   hide: "Hide",
   opening: "Opening",
   revealFailed: "Try again",
@@ -61,6 +57,7 @@ export interface FaceValue {
   chosen?: string
   sent?: boolean
   secret?: FaceSecret
+  opening?: boolean
   failed?: boolean
 }
 

@@ -3,10 +3,11 @@ How to write a widget. You send data, the kit decides how it looks: no coordinat
 A widget is one card that answers one question at a glance.
 
 - face: words, one picture, rows and up to two buttons. big is the answer itself ("Gate C12", "$412"), label says what it is, title is the answer in words, detail and note are small lines. Say how old the data is in note. Leave out what you do not know; never write "Unknown".
+- code in face is always open and needs the layout code: a shop card, never a ticket.
 - s, m and l inside face replace the words, rows or buttons in that size. Give s shorter words when the general ones are long.
 - picture is the one main picture: figure (drawn from your numbers), icon, art, scene (weather, a box), photo (with the words on glass), images (one or two on half of the card) or map. No picture is fine.
 - palette is a name (rust, blue, yellow, lavender, green, peach, mint, teal, plum, sand, rose, sky, rain, sunny, ice, lime, kraft, sea, berry, paper, white, snow, black, night) or color is the brand's #rrggbb. The kit makes the dark pair and keeps the text readable.
-- blocks under the face, at most four, the first one is drawn largest: scroll, prompt, check, counter, choice, reveal, timer, steps, heatmap, split. Every tap runs a skill function: check sends {id, done}, counter {delta, undo}, choice {chosen}, prompt {text}, a row or a button what its fields hold. The function does the work, then updates the widget.
+- blocks under the face, at most four; s and m show only the first one, l as many as fit: scroll, prompt, check, counter, choice, reveal, timer, steps, heatmap, split. Every tap runs a skill function: check sends {id, done}, counter {delta, undo}, choice {chosen}, prompt {text}, a row or a button what its fields hold. The function does the work, then updates the widget.
 - fallback on a block is the text shown where the block cannot be drawn.
 - Secrets: a card number, a ticket or a pickup code goes into reveal; it stays on the server until the owner taps. Never ask for a password, a PIN or a one-time code, it is refused. A prompt always says who gets the text.
 - Pictures are asset:<sha256> from assets_save. Times are milliseconds since 1970.

@@ -99,7 +99,17 @@ import { layoutOf, moveWidget } from "../lib/home-layout"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
-import { blockIndex, hasTimer, readSecret, tapParams, tapped, tapsOf, withValue, type Taps } from "../lib/widget-face"
+import {
+  blockIndex,
+  hasTimer,
+  readSecret,
+  tapParams,
+  tapped,
+  tapsOf,
+  untapped,
+  withValue,
+  type Taps,
+} from "../lib/widget-face"
 import { blockLabels, sizeLabels } from "../lib/widget-labels"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
@@ -774,13 +784,14 @@ export default function Page() {
     const at = w.updatedAt ?? 0
     const before = tapsOf(taps, w.id, at)[path]
     setTaps((old) => tapped(old, w.id, at, kit, path, value))
-    if (!(await start(x.ref, x.label, tapParams(value), true))) setTaps((old) => withValue(old, w.id, at, path, before))
+    if (!(await start(x.ref, x.label, tapParams(value), true)))
+      setTaps((old) => untapped(old, w.id, at, path, value, before))
   }
   const reveal = async (w: HomeWidget, path: string) => {
     const at = w.updatedAt ?? 0
     const block = blockIndex(path)
     if (block === undefined) return
-    setTaps((old) => withValue(old, w.id, at, path, undefined))
+    setTaps((old) => withValue(old, w.id, at, path, { opening: true }))
     try {
       const id = w.id.slice(w.source.length + 1)
       const secret = readSecret(await widgetsReveal({ id }, { block, updatedAt: at }))

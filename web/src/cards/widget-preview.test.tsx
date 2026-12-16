@@ -130,3 +130,14 @@ test("a widget with a face can be seen as on a phone, its secret stays closed", 
   expect(html).not.toContain("471 902")
   expect(renderToStaticMarkup(<WidgetPreviewCard data={data} call={call} />)).not.toContain("iPhone")
 })
+
+test("a long list in a chat card has pages, not a scroll area", () => {
+  const items = Array.from({ length: 12 }, (_, i) => ({ id: `n${i}`, title: `Story ${i}` }))
+  const long = {
+    ...data,
+    view: { version: 1, id: "orders", title: "News", size: "l", face: {}, blocks: [{ type: "scroll", items }] },
+  }
+  const html = renderToStaticMarkup(<WidgetPreviewCard data={long} call={call} />)
+  expect(html).toContain("Next page")
+  expect(html).not.toContain("widget-face-scroll")
+})

@@ -2222,7 +2222,7 @@
     },
     "face": {
       "type": "object",
-      "description": "What is on the card. Say what the data is; the kit decides how it looks. s, m and l replace words, rows or buttons in that size. The main picture is one: figure, icon, art, scene, photo, images or map.",
+      "description": "What is on the card. Say what the data is; the kit decides how it looks. code is always open and needs the code layout; a code behind a tap is a reveal block. s, m and l replace words, rows or buttons in that size. The main picture is one: figure, icon, art, scene, photo, images or map.",
       "properties": {
         "layout": {
           "$ref": "#/$defs/faceLayout"

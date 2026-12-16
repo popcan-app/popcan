@@ -348,6 +348,7 @@ func (s *Service) Define(ctx context.Context, owner, id string, def Definition) 
 	now := s.now().Unix()
 	defer s.forget(id)
 	if p.cur != nil {
+		now = after(*p.cur, now)
 		if err := s.q.UpdateWidgetDefinition(ctx, db.UpdateWidgetDefinitionParams{Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Face: p.face, Blocks: p.blocks, UpdatedAt: now, ID: id, Owner: owner}); err != nil {
 			return Widget{}, err
 		}
@@ -356,6 +357,9 @@ func (s *Service) Define(ctx context.Context, owner, id string, def Definition) 
 	}
 	return s.Get(ctx, id)
 }
+
+// after keeps updatedAt, the version a tap names, growing with every save within one second.
+func after(cur db.Widget, now int64) int64 { return max(now, cur.UpdatedAt+1) }
 
 // Update replaces the blocks of a widget and, when face is given, its face.
 func (s *Service) Update(ctx context.Context, owner, id string, face *widgetdef.Face, blocks widgetdef.Blocks) (Widget, error) {
@@ -390,7 +394,7 @@ func (s *Service) Update(ctx context.Context, owner, id string, face *widgetdef.
 		return Widget{}, err
 	}
 	defer s.forget(id)
-	if err := s.q.UpdateWidgetBlocks(ctx, db.UpdateWidgetBlocksParams{Face: faceText, Blocks: enc, UpdatedAt: s.now().Unix(), ID: id, Owner: owner}); err != nil {
+	if err := s.q.UpdateWidgetBlocks(ctx, db.UpdateWidgetBlocksParams{Face: faceText, Blocks: enc, UpdatedAt: after(cur, s.now().Unix()), ID: id, Owner: owner}); err != nil {
 		return Widget{}, err
 	}
 	return s.Get(ctx, id)
