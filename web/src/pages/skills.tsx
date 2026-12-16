@@ -55,6 +55,8 @@ import {
   runsStart,
   skillsCheck,
   skillsDelete,
+  skillsEditingEnd,
+  skillsEditingTake,
   skillsDiff,
   skillsFiles,
   skillsHistory,
@@ -111,6 +113,8 @@ import {
   remoteError,
   reviewError,
   reviewFailed,
+  editingNotice,
+  kindLabel,
   stateNotice,
   reviewKey,
   runSummary,
@@ -284,6 +288,8 @@ function SkillInfo({
   const tests = skill.tests
   const notice = stateNotice(skill)
   const [resuming, setResuming] = useState(false)
+  const editing = editingNotice(skill)
+  const [leasing, setLeasing] = useState(false)
   return (
     <>
       {notice && (
@@ -311,8 +317,32 @@ function SkillInfo({
           }
         />
       )}
+      {editing && (
+        <Callout
+          className="m-2"
+          tone="info"
+          title={editing.title}
+          actions={
+            <Button
+              size="sm"
+              disabled={leasing}
+              onClick={() => {
+                setLeasing(true)
+                setError(undefined)
+                const act = editing.action === "take" ? skillsEditingTake : skillsEditingEnd
+                act({ slug: skill.slug })
+                  .then(onChange, (err: unknown) => setError(skillError(err)))
+                  .finally(() => setLeasing(false))
+              }}
+            >
+              {t(editing.action === "take" ? "skillsp.editing.take" : "skillsp.editing.end")}
+            </Button>
+          }
+        />
+      )}
       <InspectorGroup>
         <KeyValueList>
+          <KeyValueRow label={t("skillsp.kind")} value={kindLabel(skill)} />
           <KeyValueRow label={t("skillsp.name")} value={<span dir="auto">{skill.meta.name}</span>} />
           {skill.app && <KeyValueRow label={t("skillsp.app")} value={skill.app} mono />}
           {skill.meta.version && <KeyValueRow label={t("skillsp.version")} value={skill.meta.version} mono />}

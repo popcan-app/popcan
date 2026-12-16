@@ -19,6 +19,8 @@ import {
   editorText,
   foldersOf,
   footprintLines,
+  editingNotice,
+  kindLabel,
   stateNotice,
   keepMine,
   languageOf,
@@ -56,6 +58,7 @@ import {
 
 const skill = (slug: string): Skill => ({
   slug,
+  kind: "workflow",
   commit: "c",
   installed: true,
   treeHash: "t",
@@ -534,6 +537,21 @@ test("footprintLines lists only what the delete removes", () => {
     data: [{ name: "points.db", bytes: 10 }],
   }
   expect(footprintLines(f)).toEqual(["1 function", "2 tasks", "3 Wallet items", "1 database"])
+})
+
+test("every kind of module has its own name", () => {
+  const names = (["app", "browser", "workflow"] as const).map((kind) => kindLabel({ kind }))
+  expect(names).toEqual(["App skill", "Browser skill", "Workflow"])
+})
+
+test("editingNotice offers the owner to take over or to finish", () => {
+  const editing = { actor: "agent:tok_1", by: "Claude Code", background: false, since: 1, until: 2 }
+  const base = { slug: "weather", kind: "workflow" } as Skill
+  expect(editingNotice(base)).toBeUndefined()
+  expect(editingNotice({ ...base, editing })?.title).toContain("Claude Code is editing")
+  expect(editingNotice({ ...base, editing })?.action).toBe("take")
+  expect(editingNotice({ ...base, editing: { ...editing, background: true } })?.title).toContain("in the background")
+  expect(editingNotice({ ...base, editing: { ...editing, actor: "owner", by: "You" } })?.action).toBe("end")
 })
 
 test("stateNotice speaks only for paused and held skills", () => {

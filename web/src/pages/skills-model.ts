@@ -584,6 +584,28 @@ export function footprintLines(f: Footprint): string[] {
   return counts.filter(([, n]) => n > 0).map(([key, count]) => t(key, { count }))
 }
 
+const kindKeys: Readonly<Record<Skill["kind"], MessageKey>> = {
+  app: "skillsp.kind.app",
+  browser: "skillsp.kind.browser",
+  workflow: "skillsp.kind.workflow",
+}
+
+export function kindLabel(s: Pick<Skill, "kind">): string {
+  return t(kindKeys[s.kind])
+}
+
+export interface EditingNotice {
+  title: string
+  action: "take" | "end"
+}
+
+export function editingNotice(s: Skill): EditingNotice | undefined {
+  const e = s.editing
+  if (!e) return undefined
+  if (e.actor === "owner") return { title: t("skillsp.editing.you"), action: "end" }
+  return { title: t(e.background ? "skillsp.editing.repair" : "skillsp.editing.by", { name: e.by }), action: "take" }
+}
+
 export function stateNotice(s: Skill): string | undefined {
   if (!s.app || s.state === "active") return undefined
   return t(s.state === "held" ? "skillsp.state.held" : "skillsp.state.paused", { app: s.app })
