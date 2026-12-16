@@ -11,6 +11,7 @@ Skills are written by agents, so a runner is **never trusted**: it may be taken 
 - Time: `Limits.Timeout` counts from the moment a session has its process, so waiting for a supervisor does not use it up. At the limit, or when the caller's context ends, the process is killed, what it sent ahead is dropped and the result is `ErrTimeout`.
 - `ErrUnavailable` says nothing about the script and the call may be repeated later: no supervisor yet, the link was lost, 32 sessions run already, a process could not start, or the image does not work. A session cut off in the middle says that what it did stays done. A process that ran out of memory is `ErrTooLarge`, one that ended before its answer `ErrScript`, one that sent rubbish or a panic in a host function `ErrPanic`.
 - At most `MaxChecks` (4) describes, lints and tests run at once. `Call` has no cap of its own (`runs` has).
+- Successful answers about files alone (describe, lint, checks, analyze) are kept in memory, at most 16 MiB, under the SHA-256 of the whole request, so unchanged files are checked once. Calls, tests and failures are never kept.
 - `Lint` checks all files in one session of at most `MaxLintFile` (5 s). When a file ends it, every file gets its own session: one that is too deep, too slow or too large is one error at its line 1 and the files after it are still checked, until `MaxLint` (15 s); then the last problem says the rest was not checked.
 
 ## The pool

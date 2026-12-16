@@ -37,11 +37,14 @@ type Starter interface {
 type Host struct {
 	starter Starter
 	checks  chan struct{}
+	answers *answers
 }
 
 var _ scripthost.Engine = (*Host)(nil)
 
-func New(s Starter) *Host { return &Host{starter: s, checks: make(chan struct{}, MaxChecks)} }
+func New(s Starter) *Host {
+	return &Host{starter: s, checks: make(chan struct{}, MaxChecks), answers: newAnswers(maxCached)}
+}
 
 type session struct {
 	env     scripthost.Env
@@ -306,6 +309,18 @@ func (h *Host) run(ctx context.Context, files scripthost.Files, env scripthost.E
 			r.JS[name][fn] = f.JS
 		}
 		slices.Sort(r.Modules[name])
+	}
+	if r.Op != opCall && r.Op != opTest {
+		if k, ok := keyOf(r); ok {
+			if m, ok := h.answers.get(k); ok {
+				return m, nil
+			}
+			defer func() {
+				if err == nil {
+					h.answers.put(k, out)
+				}
+			}()
+		}
 	}
 	c, err := h.starter.Start(ctx)
 	switch {
