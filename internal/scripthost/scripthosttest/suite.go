@@ -30,6 +30,7 @@ func Run(t *testing.T, factory func(t *testing.T) scripthost.Engine) {
 		"Checks":                   testChecks,
 		"Analyze":                  testAnalyze,
 		"Run":                      testRun,
+		"LargeValues":              testLargeValues,
 	} {
 		t.Run(name, func(t *testing.T) { test(t, factory(t)) })
 	}
@@ -349,6 +350,27 @@ export const sink = fn({}, () => undefined)
 	}
 	if out, err := call("sink"); err != nil || out != "null" {
 		t.Errorf("undefined result %s %v", out, err)
+	}
+}
+
+func testLargeValues(t *testing.T, h scripthost.Engine) {
+	src := scripthost.Files{"index.ts": `import { fn, x } from "popcan"
+export const there = fn({}, () => x.size("a".repeat(4000000)))
+export const back = fn({}, () => x.text().length)
+export const out = fn({}, () => "a".repeat(4000000))
+export const over = fn({}, () => x.size("a".repeat(5000000)))`}
+	mods := map[string]scripthost.Module{"x": {
+		"size": {Call: func(_ context.Context, args []any) (any, error) { return len(fmt.Sprint(args[0])), nil }},
+		"text": {Call: func(context.Context, []any) (any, error) { return strings.Repeat("a", 4000000), nil }},
+	}}
+	for fn, size := range map[string]int{"there": 7, "back": 7, "out": 4000002} {
+		out, err := h.Call(t.Context(), src, "index.ts", fn, nil, false, scripthost.Env{Modules: mods})
+		if err != nil || len(out) != size {
+			t.Errorf("%s: %d bytes, %v", fn, len(out), err)
+		}
+	}
+	if _, err := h.Call(t.Context(), src, "index.ts", "over", nil, false, scripthost.Env{Modules: mods}); !errors.Is(err, scripthost.ErrTooLarge) {
+		t.Errorf("over the limit: %v", err)
 	}
 }
 

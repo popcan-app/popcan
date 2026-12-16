@@ -1,7 +1,7 @@
 // @bun
 // src/main.ts
 import { tmpdir } from "os";
-import { join as join2 } from "path";
+import { dirname, join as join2 } from "path";
 
 // src/frames.ts
 var OPEN = 0, DATA = 1, CLOSE = 2;
@@ -30,8 +30,114 @@ class Decoder {
   }
 }
 
+// src/landlock.ts
+import { dlopen, ptr } from "bun:ffi";
+import { closeSync, constants, openSync, statSync } from "fs";
+var CREATE_RULESET = 444n, ADD_RULE = 445n, RESTRICT_SELF = 446n, CREATE_RULESET_VERSION = 1n, RULE_PATH_BENEATH = 1n, O_PATH = 2097152, PR_SET_NO_NEW_PRIVS = 38n, EXECUTE = 1n << 0n, WRITE_FILE = 1n << 1n, READ_FILE = 1n << 2n, READ_DIR = 1n << 3n, FIRST_ABI = (1n << 13n) - 1n, REFER = 1n << 13n, TRUNCATE = 1n << 14n, IOCTL_DEV = 1n << 15n, FILE_ONLY = EXECUTE | WRITE_FILE | READ_FILE | TRUNCATE | IOCTL_DEV, ALL_TCP = 3n, ALL_SCOPES = 3n, SIGNALS_ABI = 6, libc = () => {
+  let args = ["i64", "i64", "i64", "i64", "i64"], symbols = { syscall: { args, returns: "i64" }, prctl: { args, returns: "i32" } }, musl = `libc.musl-${process.arch === "arm64" ? "aarch64" : "x86_64"}.so.1`;
+  try {
+    return dlopen(musl, symbols).symbols;
+  } catch {
+    return dlopen("libc.so.6", symbols).symbols;
+  }
+};
+function landlockAbi() {
+  if (process.platform !== "linux")
+    return 0;
+  try {
+    return Math.max(Number(libc().syscall(CREATE_RULESET, 0n, 0n, CREATE_RULESET_VERSION, 0n)), 0);
+  } catch {
+    return 0;
+  }
+}
+var address = (memory) => BigInt(ptr(memory));
+function handled(abi) {
+  return FIRST_ABI | (abi >= 2 ? REFER : 0n) | (abi >= 3 ? TRUNCATE : 0n) | (abi >= 5 ? IOCTL_DEV : 0n);
+}
+function confine(paths) {
+  let abi = landlockAbi();
+  if (abi < 1)
+    throw Error("landlock is not available");
+  let c = libc(), all = handled(abi), allowed = {
+    own: all & ~EXECUTE,
+    read: READ_FILE | READ_DIR,
+    run: READ_FILE | READ_DIR | EXECUTE
+  }, rules = new BigUint64Array([all, abi >= 4 ? ALL_TCP : 0n, abi >= SIGNALS_ABI ? ALL_SCOPES : 0n]), size = abi >= SIGNALS_ABI ? 24n : abi >= 4 ? 16n : 8n, ruleset = c.syscall(CREATE_RULESET, address(rules), size, 0n, 0n);
+  if (ruleset < 0n)
+    throw Error("landlock refused the rule set");
+  for (let [path, access] of Object.entries(paths)) {
+    let stat = statSync(path, { throwIfNoEntry: !1 });
+    if (!stat)
+      continue;
+    let fd = openSync(path, constants.O_RDONLY | O_PATH), rule = new DataView(new ArrayBuffer(12));
+    rule.setBigUint64(0, allowed[access] & (stat.isDirectory() ? all : FILE_ONLY & all), !0), rule.setInt32(8, fd, !0);
+    let added = c.syscall(ADD_RULE, ruleset, RULE_PATH_BENEATH, address(rule), 0n);
+    if (closeSync(fd), added !== 0n)
+      throw Error("landlock refused a rule");
+  }
+  if (c.prctl(PR_SET_NO_NEW_PRIVS, 1n, 0n, 0n, 0n) !== 0)
+    throw Error("no_new_privs was refused");
+  if (c.syscall(RESTRICT_SELF, ruleset, 0n, 0n, 0n) !== 0n)
+    throw Error("landlock refused to restrict the process");
+}
+
+// src/memory.ts
+import { readdirSync, readFileSync } from "fs";
+var DEPTH = 64;
+function status(pid) {
+  try {
+    let text = readFileSync(`/proc/${pid}/status`, "utf8"), field = (name) => Number(new RegExp(`^${name}:\\s+(\\d+)`, "m").exec(text)?.[1] ?? 0);
+    return { parent: field("PPid"), bytes: field("VmRSS") * 1024 };
+  } catch {
+    return;
+  }
+}
+function measureProcesses(pids) {
+  if (process.platform === "linux")
+    return new Map(pids.map((pid) => [pid, status(pid)?.bytes ?? 0]));
+  if (pids.length === 0)
+    return /* @__PURE__ */ new Map;
+  let rows = Bun.spawnSync(["/bin/ps", "-o", "pid=,rss=", "-p", pids.join(",")]).stdout.toString().trim().split(`
+`);
+  return new Map(rows.map((row) => {
+    let [pid = 0, kib = 0] = row.trim().split(/\s+/).map(Number);
+    return [pid, kib * 1024];
+  }));
+}
+function measureContainer(pids) {
+  let all = /* @__PURE__ */ new Map;
+  for (let name of readdirSync("/proc")) {
+    let s = /^\d+$/.test(name) ? status(Number(name)) : void 0;
+    if (s)
+      all.set(Number(name), s);
+  }
+  let { out, orphans } = attribute(all, new Set(pids), process.pid);
+  for (let pid of orphans)
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {
+      continue;
+    }
+  return out;
+}
+function attribute(all, sessions, root) {
+  let out = new Map([...sessions].map((pid) => [pid, 0])), orphans = [];
+  for (let [pid, { bytes }] of all) {
+    if (pid === root)
+      continue;
+    let at = pid;
+    for (let i = 0;i < DEPTH && !sessions.has(at); i++)
+      at = all.get(at)?.parent ?? 0;
+    if (sessions.has(at))
+      out.set(at, (out.get(at) ?? 0) + bytes);
+    else
+      orphans.push(pid);
+  }
+  return { out, orphans };
+}
+
 // src/supervisor.ts
-import { mkdtempSync, realpathSync, rmSync } from "fs";
+import { chmodSync, mkdtempSync, readdirSync as readdirSync2, realpathSync, rmSync } from "fs";
 import { join } from "path";
 var ENV = { BUN_JSC_useTailCalls: "0", DO_NOT_TRACK: "1", PATH: "" };
 
@@ -40,15 +146,15 @@ class Supervisor {
   #sessions = /* @__PURE__ */ new Map;
   #timer;
   constructor(o) {
-    this.#o = o, this.#timer = setInterval(() => void this.#weigh(), o.everyMs);
+    this.#o = o, this.#timer = setInterval(() => this.#weigh(), o.everyMs);
   }
   get size() {
     return this.#sessions.size;
   }
   stop() {
     clearInterval(this.#timer);
-    for (let id of this.#sessions.keys())
-      this.#kill(id);
+    for (let s of this.#sessions.values())
+      kill(s.child.pid), remove(s.dir);
   }
   async handle({ session, type, data }) {
     if (type === OPEN)
@@ -73,68 +179,125 @@ class Supervisor {
       await this.#end(id, "busy");
       return;
     }
-    let dir = realpathSync(mkdtempSync(join(this.#o.dir, "run-"))), tz = /^[A-Za-z0-9_+/-]{0,64}$/.test(timeZone) ? timeZone : "", s = { child: Bun.spawn(this.#o.command, {
-      cwd: dir,
-      env: { ...ENV, TMPDIR: dir, TZ: tz },
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "ignore"
-    }), dir, reason: "done" };
+    let s;
+    try {
+      s = this.#spawn(timeZone);
+    } catch {
+      await this.#end(id, "failed");
+      return;
+    }
     this.#sessions.set(id, s), this.#relay(id, s);
   }
+  #spawn(timeZone) {
+    let dir = realpathSync(mkdtempSync(join(this.#o.dir, "run-"))), tz = /^[A-Za-z0-9_+/-]{0,64}$/.test(timeZone) ? timeZone : "";
+    try {
+      return { child: Bun.spawn(this.#o.command, {
+        cwd: dir,
+        env: { ...ENV, TMPDIR: dir, TZ: tz },
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "ignore",
+        detached: !0
+      }), dir, reason: "done" };
+    } catch (e) {
+      throw remove(dir), e;
+    }
+  }
   async#relay(id, s) {
+    let ended = s.child.exited.finally(() => kill(s.child.pid));
     try {
       for await (let chunk of s.child.stdout)
         for (let at = 0;at < chunk.length; at += MAX_DATA)
           await this.#o.send(encode(id, DATA, chunk.subarray(at, at + MAX_DATA)));
     } catch {
-      s.reason = "crash";
+      s.reason = "crash", kill(s.child.pid);
     }
-    if (await s.child.exited !== 0 && s.reason === "done")
+    if (await ended !== 0 && s.reason === "done")
       s.reason = "crash";
-    this.#sessions.delete(id), rmSync(s.dir, { recursive: !0, force: !0 }), await this.#end(id, s.reason);
+    this.#sessions.delete(id), remove(s.dir), await this.#end(id, s.reason);
   }
-  #end(id, reason) {
-    return this.#o.send(encode(id, CLOSE, (/* @__PURE__ */ new TextEncoder()).encode(reason)));
+  async#end(id, reason) {
+    await this.#o.send(encode(id, CLOSE, (/* @__PURE__ */ new TextEncoder()).encode(reason))).catch(() => {});
   }
   #kill(id) {
-    this.#sessions.get(id)?.child.kill("SIGKILL");
+    let s = this.#sessions.get(id);
+    if (s)
+      kill(s.child.pid);
   }
-  async#weigh() {
-    for (let s of this.#sessions.values()) {
-      if (await this.#o.residentBytes(s.child.pid).catch(() => 0) <= this.#o.maxBytes)
+  #weigh() {
+    let sessions = [...this.#sessions.values()], bytes = this.#o.measure(sessions.map((s) => s.child.pid));
+    for (let s of sessions) {
+      if ((bytes.get(s.child.pid) ?? 0) <= this.#o.maxBytes)
         continue;
-      s.reason = "memory", s.child.kill("SIGKILL");
+      s.reason = "memory", kill(s.child.pid);
     }
   }
 }
-async function residentBytes(pid) {
-  if (process.platform === "linux") {
-    let status = await Bun.file(`/proc/${pid}/status`).text();
-    return Number(/^VmRSS:\s+(\d+) kB$/m.exec(status)?.[1] ?? 0) * 1024;
+function kill(pid) {
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    return;
   }
-  let ps = Bun.spawnSync(["/bin/ps", "-o", "rss=", "-p", String(pid)]);
-  return Number(ps.stdout.toString().trim() || 0) * 1024;
+}
+function remove(dir) {
+  try {
+    rmSync(dir, { recursive: !0, force: !0 });
+  } catch {
+    try {
+      unlock(dir), rmSync(dir, { recursive: !0, force: !0 });
+    } catch {
+      return;
+    }
+  }
+}
+function unlock(dir) {
+  chmodSync(dir, 448);
+  for (let entry of readdirSync2(dir, { withFileTypes: !0 }))
+    if (entry.isDirectory())
+      unlock(join(dir, entry.name));
 }
 
 // src/main.ts
-var MAX_SESSIONS = 32, MAX_BYTES = 536870912, CHECK_EVERY_MS = 50, out = Bun.stdout.writer(), last = Promise.resolve();
-function send(frame) {
-  return last = last.then(async () => {
-    out.write(frame), await out.flush();
-  }), last;
+var MAX_SESSIONS = 32, MAX_BYTES = 536870912, CHECK_EVERY_MS = 50, CONFINE = "--confine";
+function runConfined(runner) {
+  throw confine({
+    [process.cwd()]: "own",
+    [process.execPath]: "run",
+    [dirname(runner)]: "read",
+    "/lib": "run",
+    "/lib64": "run",
+    "/usr/lib": "run"
+  }), process.execve?.(process.execPath, [process.execPath, "--smol", runner], process.env), Error("the runner did not start");
 }
-var supervisor = new Supervisor({
-  command: [process.execPath, "--smol", process.argv[2] ?? join2(import.meta.dir, "runner.js")],
-  dir: tmpdir(),
-  maxSessions: MAX_SESSIONS,
-  maxBytes: MAX_BYTES,
-  everyMs: CHECK_EVERY_MS,
-  residentBytes,
-  send
-}), decoder = new Decoder;
-for await (let chunk of Bun.stdin.stream())
-  for (let frame of decoder.push(chunk))
-    supervisor.handle(frame);
-supervisor.stop();
-process.exit(0);
+function confinement() {
+  let abi = landlockAbi();
+  if (abi >= SIGNALS_ABI)
+    return !0;
+  return console.error(`agents: this kernel cannot keep scripts apart by ${abi === 0 ? "files and signals" : "signals"} (Landlock ABI ${abi})`), abi > 0;
+}
+async function supervise(runner) {
+  let direct = [process.execPath, "--smol", runner], command = confinement() ? [process.execPath, "--smol", import.meta.path, CONFINE, runner] : direct, out = Bun.stdout.writer(), last = Promise.resolve(), supervisor = new Supervisor({
+    command,
+    dir: tmpdir(),
+    maxSessions: MAX_SESSIONS,
+    maxBytes: MAX_BYTES,
+    everyMs: CHECK_EVERY_MS,
+    measure: process.platform === "linux" && process.pid === 1 ? measureContainer : measureProcesses,
+    send: (frame) => (last = last.then(async () => {
+      out.write(frame), await out.flush();
+    }), last)
+  }), decoder = new Decoder, code = 0;
+  try {
+    for await (let chunk of Bun.stdin.stream())
+      for (let frame of decoder.push(chunk))
+        supervisor.handle(frame);
+  } catch {
+    code = 1;
+  }
+  supervisor.stop(), process.exit(code);
+}
+if (process.argv[2] === CONFINE)
+  runConfined(process.argv[3] ?? "");
+else
+  await supervise(process.argv[2] ?? join2(dirname(import.meta.path), "runner.js"));

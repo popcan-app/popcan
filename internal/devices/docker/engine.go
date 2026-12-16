@@ -253,6 +253,7 @@ type hostConfig struct {
 	ReadonlyRootfs    bool              `json:"ReadonlyRootfs,omitempty"`
 	Tmpfs             map[string]string `json:"Tmpfs,omitempty"`
 	Init              bool              `json:"Init,omitempty"`
+	AutoRemove        bool              `json:"AutoRemove,omitempty"`
 	LogConfig         *logConfig        `json:"LogConfig,omitempty"`
 	RestartPolicy     struct {
 		Name string `json:"Name"`

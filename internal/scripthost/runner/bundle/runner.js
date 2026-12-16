@@ -8048,8 +8048,10 @@ function tsPlugin(options) {
 // src/compile.ts
 import { extname } from "path";
 
+// src/natives.ts
+var { mkdirSync, readSync, writeFileSync, writeSync } = process.getBuiltinModule("node:fs");
+
 // src/wire.ts
-import { readSync, writeSync } from "fs";
 var VERSION = 1, MAX_FRAME = 33554432;
 
 class Failure extends Error {
@@ -8109,7 +8111,13 @@ class Channel {
     let frame = new Uint8Array(4 + body.length);
     new DataView(frame.buffer).setUint32(0, body.length), frame.set(body, 4);
     for (let n = 0;n < frame.length; )
-      n += writeSync(this.#out, frame, n);
+      try {
+        n += writeSync(this.#out, frame, n);
+      } catch (e) {
+        if (e.code !== "EAGAIN")
+          throw e;
+        Bun.sleepSync(1);
+      }
   }
   ask(m) {
     this.send(m);
@@ -9068,7 +9076,6 @@ function findChecks(files, limits) {
 }
 
 // src/session.ts
-import { mkdirSync, writeFileSync } from "fs";
 import { dirname, join, sep } from "path";
 
 // src/expect.ts
@@ -9152,6 +9159,101 @@ function invoke(exports, name, params) {
   if (!isMarked(f))
     throw failure("notFound", "function");
   return f(JSON.parse(params === "" ? "{}" : params));
+}
+
+// src/lockdown.ts
+var CLOSED = [
+  "bun:ffi",
+  "bun:jsc",
+  "bun:sqlite",
+  "child_process",
+  "cluster",
+  "fs",
+  "fs/promises",
+  "module",
+  "node:sqlite",
+  "v8",
+  "vm",
+  "wasi",
+  "worker_threads"
+], GLOBALS = ["BroadcastChannel", "ShadowRealm", "WebSocket", "Worker", "alert", "confirm", "prompt"], BUN = /* @__PURE__ */ new Set([
+  "deepEquals",
+  "deepMatch",
+  "escapeHTML",
+  "hash",
+  "nanoseconds",
+  "peek",
+  "randomUUIDv5",
+  "randomUUIDv7",
+  "revision",
+  "semver",
+  "sleep",
+  "sleepSync",
+  "stringWidth",
+  "stripANSI",
+  "version"
+]), PROCESS = /* @__PURE__ */ new Set([
+  "_exiting",
+  "_tickCallback",
+  "arch",
+  "argv",
+  "cwd",
+  "emitWarning",
+  "env",
+  "exit",
+  "exitCode",
+  "hrtime",
+  "isBun",
+  "memoryUsage",
+  "nextTick",
+  "pid",
+  "platform",
+  "reallyExit",
+  "release",
+  "uptime",
+  "version",
+  "versions"
+]);
+function strip(target, keep = /* @__PURE__ */ new Set) {
+  for (let key of Reflect.ownKeys(target)) {
+    if (keep.has(key))
+      continue;
+    if (!Reflect.deleteProperty(target, key))
+      try {
+        Reflect.set(target, key, void 0);
+      } catch {
+        continue;
+      }
+  }
+}
+function quietConsole(write) {
+  let out = {};
+  for (let name of Object.keys(console))
+    out[name] = () => {};
+  for (let name of ["log", "info", "debug", "trace", "dir", "dirxml", "table", "group", "groupCollapsed"])
+    out[name] = (...args) => write("info", args);
+  for (let name of ["warn", "error"])
+    out[name] = (...args) => write("warn", args);
+  return out.assert = (ok, ...args) => {
+    if (!ok)
+      write("warn", ["Assertion failed", ...args]);
+  }, out;
+}
+function lockdown(write) {
+  let stream = {
+    write: (chunk) => (write("info", [typeof chunk === "string" ? chunk.trimEnd() : "[bytes]"]), !0)
+  }, quiet = quietConsole(write), modules = CLOSED.map((name) => process.getBuiltinModule(name));
+  strip(process, PROCESS), strip(Bun, BUN);
+  for (let found of modules)
+    if (typeof found === "object" && found !== null || typeof found === "function")
+      strip(found);
+  Object.assign(process, { stdout: stream, stderr: stream });
+  for (let name of GLOBALS)
+    Reflect.deleteProperty(globalThis, name);
+  Object.assign(globalThis, {
+    console: quiet,
+    fetch: () => Promise.reject(Error('there is no network here; use http from "popcan"'))
+  });
 }
 
 // src/schema.ts
@@ -9242,10 +9344,6 @@ class Session {
   async#install() {
     let sdk = { fn, s, test, expect };
     sdk.log = (...args) => this.#log("info", args), sdk.warn = (...args) => this.#log("warn", args);
-    for (let level of ["log", "info", "debug", "trace", "warn", "error"])
-      console[level] = level === "warn" || level === "error" ? sdk.warn : sdk.log;
-    for (let stream of [process.stdout, process.stderr])
-      stream.write = (chunk) => (this.#log("info", [typeof chunk === "string" ? chunk.trimEnd() : "[bytes]"]), !0);
     let checkpoint = (name, opts) => this.#checkpoint(name, opts, !1);
     checkpoint.soft = (name, opts) => this.#checkpoint(name, opts, !0);
     let globals = { step: this.#stepper(), checkpoint, assert: this.#assert.bind(this) }, modules = await this.#modules();
@@ -9263,7 +9361,7 @@ class Session {
         for (let name of SDK)
           build.module(name, () => ({ loader: "object", exports: { ...sdk, default: sdk } }));
       }
-    });
+    }), lockdown((level, args) => this.#log(level, args));
   }
   async#modules() {
     let out = {};
