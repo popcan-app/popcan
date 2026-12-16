@@ -2,6 +2,8 @@ package scripthost_test
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -21,10 +23,10 @@ func TestProblemMessage(t *testing.T) {
 }
 
 func TestProblemsOf(t *testing.T) {
-	h := scripthost.New(nil, nil)
-	_, err := h.Describe(t.Context(), scripthost.Files{"index.ts": "export const = 1"}, "index.ts", scripthost.Env{})
+	found := []scripthost.Problem{{File: "index.ts", Line: 1, Column: 14, Severity: scripthost.SeverityError, Message: "Expected identifier"}}
+	err := fmt.Errorf("demo: %w", &scripthost.CompileError{File: "index.ts", Messages: []string{"Expected identifier"}, Problems: found})
 	ps := scripthost.ProblemsOf(err)
-	if !errors.Is(err, scripthost.ErrCompile) || len(ps) != 1 || ps[0].Line != 1 || ps[0].Column != 14 {
+	if !errors.Is(err, scripthost.ErrCompile) || !slices.Equal(ps, found) {
 		t.Fatalf("%v %+v", err, ps)
 	}
 	if scripthost.ProblemsOf(errors.New("x")) != nil {
@@ -34,23 +36,4 @@ func TestProblemsOf(t *testing.T) {
 	if ps := scripthost.ProblemsOf(ce); len(ps) != 1 || ps[0].File != "a.ts" || ps[0].Severity != "error" {
 		t.Fatalf("%+v", ps)
 	}
-}
-
-func FuzzLint(f *testing.F) {
-	f.Add("export const = 1")
-	f.Add("const s = \"😀\"; const = 1\n")
-	f.Add("export const o = { a: 1, a: 2 }")
-	f.Add("\xff\xfe")
-	h := scripthost.New(nil, nil)
-	f.Fuzz(func(t *testing.T, src string) {
-		ps := h.Lint(t.Context(), scripthost.Files{"index.ts": src})
-		if len(ps) > scripthost.MaxProblems {
-			t.Fatal("cap exceeded")
-		}
-		for _, p := range ps {
-			if p.Line < 1 || p.Column < 1 || len(p.Message) > scripthost.MaxProblemMessage+len("…") || !utf8.ValidString(p.Message) {
-				t.Fatalf("bad problem %+v", p)
-			}
-		}
-	})
 }

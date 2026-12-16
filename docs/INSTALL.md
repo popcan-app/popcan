@@ -24,7 +24,7 @@ Read the script first; it is short. It
 2. ensures binder is active (mounts `/dev/binderfs` or loads `binder_linux`) along with `loop`, `tun`, `fuse`, `nf_tables`, `nft_masq` and `nft_tproxy`, and configures kernel `psi=1` on Alpine `linux-lts`,
 3. enables `zram` compressed swap (`POPCAN_ZRAM=auto`, skipped automatically if `zram` or `zswap` compression is already active) and optional SSD/NVMe swapfile (`POPCAN_SWAPFILE`, skipped automatically on rotational HDDs),
 4. installs a daily maintenance cron job (`popcan-clean`) that prunes dangling images after upgrades/migrations and trims oversized system logs,
-5. creates the data directory owned by the image's non-root user (uid 65532), starts the `popcan` server container, prints the setup link (using multi-provider route and interface fallbacks in `detect_host_ip`), runs `popcan doctor`, and pulls the device image in the background.
+5. creates the data directory owned by the image's non-root user (uid 65532), starts the `popcan` server container, prints the setup link (using multi-provider route and interface fallbacks in `detect_host_ip`), runs `popcan doctor`, and pulls the device image and the image skills run in (`ghcr.io/popcan-app/agents`) in the background.
 
 Two variables change where it puts things; everything else is set in the panel:
 

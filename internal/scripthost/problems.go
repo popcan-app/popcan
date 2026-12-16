@@ -2,16 +2,11 @@ package scripthost
 
 import (
 	"cmp"
-	"context"
 	"errors"
-	"maps"
 	"path"
 	"slices"
 	"strings"
-	"unicode/utf16"
 	"unicode/utf8"
-
-	"github.com/evanw/esbuild/pkg/api"
 )
 
 const (
@@ -46,36 +41,6 @@ func ProblemMessage(s string) string {
 		cut--
 	}
 	return s[:cut] + "…"
-}
-
-func toProblems(file, severity string, msgs []api.Message) []Problem {
-	out := make([]Problem, 0, min(len(msgs), MaxProblems))
-	for _, m := range msgs {
-		if len(out) >= MaxProblems {
-			break
-		}
-		p := Problem{File: file, Line: 1, Column: 1, Severity: severity, Message: ProblemMessage(m.Text)}
-		if l := m.Location; l != nil {
-			p.Line = max(l.Line, 1)
-			p.Column = utf16Column(l.LineText, l.Column) + 1
-		}
-		out = append(out, p)
-	}
-	return out
-}
-
-func utf16Column(line string, byteCol int) int {
-	if byteCol <= 0 {
-		return 0
-	}
-	if byteCol > len(line) {
-		return byteCol
-	}
-	n := 0
-	for _, r := range line[:byteCol] {
-		n += max(utf16.RuneLen(r), 1)
-	}
-	return n
 }
 
 func SortProblems(ps []Problem) []Problem {
@@ -119,20 +84,4 @@ func Lintable(name, src string) bool {
 	}
 	_, err := CleanPath(name)
 	return err == nil && len(src) <= DefaultLimits().MaxSourceBytes
-}
-
-func (h *Host) Lint(ctx context.Context, files Files) []Problem {
-	var out []Problem
-	for _, name := range slices.Sorted(maps.Keys(files)) {
-		if len(out) >= MaxProblems || ctx.Err() != nil {
-			break
-		}
-		if !Lintable(name, files[name]) {
-			continue
-		}
-		_, warnings, err := h.compiler.compile(name, files[name])
-		out = append(out, ProblemsOf(err)...)
-		out = append(out, warnings...)
-	}
-	return SortProblems(out)
 }

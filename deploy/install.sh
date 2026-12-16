@@ -3,6 +3,7 @@ set -eu
 
 IMAGE="${POPCAN_IMAGE:-ghcr.io/popcan-app/popcan:latest}"
 DEVICE_IMAGE="ghcr.io/popcan-app/device:16"
+AGENTS_IMAGE="ghcr.io/popcan-app/agents"
 DATA="${POPCAN_DATA:-/var/lib/popcan}"
 LISTEN="${POPCAN_LISTEN:-:8080}"
 ENGINE="${POPCAN_ENGINE:-auto}"
@@ -665,6 +666,9 @@ install() {
 		say "pulling $DEVICE_IMAGE in the background so the first device starts sooner"
 		nohup docker pull -q "$DEVICE_IMAGE" >/dev/null 2>&1 &
 	fi
+	if ! docker image inspect "$AGENTS_IMAGE" >/dev/null 2>&1; then
+		nohup docker pull -q "$AGENTS_IMAGE" >/dev/null 2>&1 &
+	fi
 }
 
 uninstall() {
@@ -672,11 +676,12 @@ uninstall() {
 	docker rm -f "$NAME" >/dev/null 2>&1 || true
 	docker ps -aq --filter label=app.popcan.device | xargs -r docker rm -f -v >/dev/null
 	docker ps -aq --filter label=app.popcan.agent | xargs -r docker rm -f -v >/dev/null
+	docker ps -aq --filter label=app.popcan.runner | xargs -r docker rm -f -v >/dev/null
 	if [ "$purge" = --purge ]; then
 		docker volume ls -q --filter label=app.popcan.device | xargs -r docker volume rm >/dev/null
 		docker volume ls -q --filter label=app.popcan.agent | xargs -r docker volume rm >/dev/null
 		docker network rm popcan-devices popcan-uplink popcan-agents >/dev/null 2>&1 || true
-		docker image rm "$IMAGE" "$DEVICE_IMAGE" >/dev/null 2>&1 || true
+		docker image rm "$IMAGE" "$DEVICE_IMAGE" "$AGENTS_IMAGE" >/dev/null 2>&1 || true
 		[ -x /usr/local/sbin/popcan-memory ] && /usr/local/sbin/popcan-memory stop >/dev/null 2>&1 || true
 		if command -v systemctl >/dev/null 2>&1; then
 			systemctl disable --now popcan-memory.service >/dev/null 2>&1 || true

@@ -9,6 +9,7 @@ A release is a signed tag on `main`. CI turns it into the image `ghcr.io/popcan-
 - Every push to `main` publishes `main` and `<full commit>`; never point an install at them except to test.
 - `popcan version` prints the version the image was built with (`X.Y.Z[-rc.N]`, or `main-<commit>`). Backups record it.
 - The device image has its own tags (`ghcr.io/popcan-app/device:16`, `16-<commit>`, `16-X.Y.Z` from a `vX.Y.Z` tag in the device repository) and its GPL source next to each (`<tag>-source`). The server's default `devices.image` is `ghcr.io/popcan-app/device:16`; the release notes name the device digest the release was tested with.
+- Skills run in `ghcr.io/popcan-app/agents`, built from popcan-app/agents. The server's default `agents.image` is the constant `settings.AgentsImage`; a release pins it to a digest whose protocol is `runner.Version`. `internal/scripthost/runner/bundle` must come from the same commit (`make agents AGENTS_REF=<commit>`).
 - The database migrates forward on start (goose). A downgrade means restoring a backup made by the older version.
 
 ## Checklist
@@ -18,7 +19,7 @@ Copy this list into the tracking issue or the tag message and tick it off for th
 1. **Main is green.** The latest `CI` and `Image` runs on the commit are green: `make check`, govulncheck, both image builds with their smoke tests, sign and attest.
 2. **Siblings are current.** `siblings.toml` pins the formula and label commits the release ships; `make label` and `make translations` produce no change; `docs/RULES.md` is formula's latest (`formula check` passes).
 3. **Integration suites.** In the Lima VM, with the image of the commit built locally (`docker build -f images/popcan/Dockerfile -t popcan:rc .`):
-   - popcan: `make link-it` (on any machine) and `go test -tags it -race -count=1 ./...` on the Docker host with `POPCAN_IT_SIDECAR_IMAGE=popcan:rc`, `POPCAN_IT_PROBE_APK` (device `make probe`) and `POPCAN_IT_APK` set, so nothing is skipped;
+   - popcan: `make link-it` (on any machine) and `go test -tags it -race -count=1 ./...` on the Docker host with `POPCAN_IT_SIDECAR_IMAGE=popcan:rc`, `POPCAN_IT_PROBE_APK` (device `make probe`) and `POPCAN_IT_APK` and `POPCAN_IT_AGENTS_IMAGE` (the agents image) set, so nothing is skipped;
    - device: `IMAGE=ghcr.io/popcan-app/device:16@<digest> make it` for the device digest the release names.
 4. **Fuzzing.** Run the `CI` workflow by hand (`gh workflow run CI -f minutes=30`) and wait for the six fuzz shards; any crasher blocks the release until fixed with its input under `testdata/fuzz`.
 5. **Install on a clean VM, both architectures.** Run the `Image` workflow by hand (`gh workflow run Image`): its `install and e2e` jobs run `deploy/install.sh`, `internal/e2e` and the load test, then uninstall, on amd64 and arm64 runners. Also once by hand on a fresh VM (Alpine 3.24 with Podman + `zram` via `deploy/lima.yaml`, or Ubuntu 24.04):

@@ -32,6 +32,10 @@ Everything carries the labels `app.popcan.device` and `app.popcan.role`; the And
 
 `Agents` is the `agentcli.Runtime`: the same Engine API client, for containers labelled `app.popcan.agent` (never `app.popcan.device`, so fleets and backups do not see them). Every container is non-root with no capabilities, `no-new-privileges`, a read-only root, a tmpfs at `/tmp`, memory, CPU and pid limits, no log, no host mount and no device, on the internal network `popcan-agents` only. That network has no route out; the server joins it, and in a container it uses Docker's isolated gateway mode, so the host has no address there. A run's files are copied into an anonymous volume that goes with the container. `Run` with an `Input` attaches both ways, for the sign-in; what is written there is not in the container's configuration. `Exec` drops the command's output inside the container.
 
+## Skill runners
+
+`Runners` is the `runner.Link`: `Dial` starts one container of the agents image and hands over its attached stdin and stdout. The container is non-root, with no network, no mounts, no capabilities, `no-new-privileges`, a read-only root, a 256 MiB `noexec` tmpfs at `/tmp`, 2 GiB of memory, 1024 pids, 2 CPUs and no log. It is removed when the connection closes, by Docker when its stdin ends, and by `Sweep` at the next start (label `app.popcan.runner`; the server's own live ones are spared). Errors are texts for the owner: wrong image name, a failed download, a Docker that does not answer.
+
 ## Tests
 
 `go test` runs the conformance suite against an in-process fake Engine API (`engine_test.go`) and checks the container spec, the token handling, the sidecar replacement, the dma_heap fallback and the snapshot helper.
@@ -42,5 +46,7 @@ The integration tests (`it_test.go`, `-tags it`) need a Linux host with binder (
 docker build -f images/popcan/Dockerfile -t popcan:it .
 POPCAN_IT_SIDECAR_IMAGE=popcan:it go test -tags it -count=1 -run IT -v ./internal/devices/docker/
 ```
+
+`it_runners_test.go` needs only Docker and `POPCAN_IT_AGENTS_IMAGE`, an image built from `images/agents/Dockerfile` of popcan-app/agents.
 
 `POPCAN_IT_DEVICE_IMAGE` (default `ghcr.io/popcan-app/device:16`) and `POPCAN_IT_DOCKER_SOCKET` (default `/var/run/docker.sock`) override the defaults. The tests run on the host, which reaches the device network's addresses directly; they use the networks `popcan-it` (management) and `popcan-it-uplink` and ids starting with `it`.

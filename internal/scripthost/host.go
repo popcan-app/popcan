@@ -4,13 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"path"
-	"slices"
 	"strings"
 	"time"
-
-	"github.com/dop251/goja"
 )
 
 var (
@@ -36,7 +32,6 @@ type Limits struct {
 	MaxSourceBytes int
 	MaxFiles       int
 	MaxLogLines    int
-	MaxCallStack   int
 }
 
 func DefaultLimits() Limits {
@@ -47,7 +42,6 @@ func DefaultLimits() Limits {
 		MaxSourceBytes: 512 << 10,
 		MaxFiles:       256,
 		MaxLogLines:    500,
-		MaxCallStack:   512,
 	}
 }
 
@@ -70,9 +64,6 @@ func (l Limits) WithDefaults() Limits {
 	}
 	if l.MaxLogLines <= 0 {
 		l.MaxLogLines = d.MaxLogLines
-	}
-	if l.MaxCallStack <= 0 {
-		l.MaxCallStack = d.MaxCallStack
 	}
 	return l
 }
@@ -105,11 +96,12 @@ type Env struct {
 	Run     *Run
 }
 
-func (e Env) granted(need string) bool {
+// Granted reports whether the grants cover need: the need itself, "*", or a wildcard like "apps:*".
+func Granted(granted []string, need string) bool {
 	if need == "" {
 		return true
 	}
-	for _, g := range e.Granted {
+	for _, g := range granted {
 		if g == need || g == "*" {
 			return true
 		}
@@ -131,18 +123,6 @@ type Engine interface {
 	Analyze(ctx context.Context, files Files, spec LintSpec) ([]Problem, error)
 }
 
-type Host struct {
-	compiler *Compiler
-	heap     *HeapGuard
-}
-
-func New(c *Compiler, heap *HeapGuard) *Host {
-	if c == nil {
-		c = NewCompiler(0)
-	}
-	return &Host{compiler: c, heap: heap}
-}
-
 func CleanPath(p string) (string, error) {
 	if p == "" || len(p) > 200 || strings.ContainsAny(p, "\\\x00:") || strings.HasPrefix(p, "/") {
 		return "", ErrBadPath
@@ -157,21 +137,6 @@ func CleanPath(p string) (string, error) {
 		}
 	}
 	return c, nil
-}
-
-func (h *Host) checkFiles(files Files, lim Limits) error {
-	if len(files) > lim.MaxFiles {
-		return fmt.Errorf("%w: too many files", ErrTooLarge)
-	}
-	for name, src := range files {
-		if _, err := CleanPath(name); err != nil {
-			return err
-		}
-		if len(src) > lim.MaxSourceBytes {
-			return fmt.Errorf("%w: file too large", ErrTooLarge)
-		}
-	}
-	return nil
 }
 
 type FnSpec struct {
@@ -197,146 +162,17 @@ type TestOutcome struct {
 	Millis int64  `json:"millis"`
 }
 
-func (h *Host) Describe(ctx context.Context, files Files, entry string, env Env) (Description, error) {
-	var out Description
-	env.Now, env.Rand, env.Granted, env.Log, env.Step, env.Run = frozen, zeroRand, nil, nil, nil, nil
-	err := h.session(ctx, files, env, func(s *session) error {
-		s.describe = true
-		exp, err := s.require(entry, "")
-		if err != nil {
-			return err
-		}
-		raw, err := s.callPrelude("describe", exp)
-		if err != nil {
-			return err
-		}
-		if err := json.Unmarshal(raw, &out); err != nil {
-			return fmt.Errorf("%w: describe output", ErrScript)
-		}
-		return nil
-	})
-	if err != nil {
-		return Description{}, err
-	}
-	if len(out.Meta) == 0 || string(out.Meta) == "null" {
-		out.Meta = json.RawMessage("{}")
-	}
-	for i := range out.Functions {
-		out.Functions[i].Needs = sortedUnique(out.Functions[i].Needs)
-		out.Functions[i].Risk = sortedUnique(out.Functions[i].Risk)
-	}
-	slices.SortFunc(out.Functions, func(a, b FnSpec) int { return strings.Compare(a.Name, b.Name) })
-	return out, nil
+type CompileError struct {
+	File     string
+	Messages []string
+	Problems []Problem
 }
 
-func sortedUnique(in []string) []string {
-	out := slices.Clone(in)
-	if out == nil {
-		out = []string{}
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
+func (e *CompileError) Error() string {
+	return "scripthost: compile " + e.File + ": " + strings.Join(e.Messages, "; ")
 }
 
-func (h *Host) Call(ctx context.Context, files Files, entry, fn string, params json.RawMessage, mutates bool, env Env) (json.RawMessage, error) {
-	var out json.RawMessage
-	err := h.session(ctx, files, env, func(s *session) error {
-		s.mutates = mutates
-		exp, err := s.require(entry, "")
-		if err != nil {
-			return err
-		}
-		if len(params) == 0 {
-			params = json.RawMessage("{}")
-		}
-		raw, err := s.callPrelude("invoke", exp, s.vm.ToValue(fn), s.vm.ToValue(string(params)))
-		if err != nil {
-			return err
-		}
-		out = raw
-		return nil
-	})
-	return out, err
-}
+func (e *CompileError) Unwrap() error { return ErrCompile }
 
-func (h *Host) Test(ctx context.Context, files Files, testFile string, env Env) ([]TestOutcome, error) {
-	var out []TestOutcome
-	err := h.session(ctx, files, env, func(s *session) error {
-		s.mutates = true
-		if _, err := s.require(testFile, ""); err != nil {
-			return err
-		}
-		names, err := s.callPrelude("testNames")
-		if err != nil {
-			return err
-		}
-		var list []string
-		if err := json.Unmarshal(names, &list); err != nil {
-			return fmt.Errorf("%w: test list", ErrScript)
-		}
-		for i, name := range list {
-			if i >= 500 {
-				break
-			}
-			start := s.env.Now()
-			_, terr := s.callPrelude("runTest", s.vm.ToValue(i))
-			r := TestOutcome{Name: truncate(name, 200), OK: terr == nil, Millis: s.env.Now().Sub(start).Milliseconds()}
-			if terr != nil {
-				if errors.Is(terr, ErrTimeout) || errors.Is(terr, ErrPanic) {
-					return terr
-				}
-				r.Error = truncate(terr.Error(), 2000)
-			}
-			out = append(out, r)
-		}
-		return nil
-	})
-	return out, err
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n]
-}
-
-func frozen() time.Time { return time.Unix(0, 0).UTC() }
-
-func zeroRand() float64 { return 0 }
-
-func (h *Host) session(ctx context.Context, files Files, env Env, body func(*session) error) (err error) {
-	env.Limits = env.Limits.WithDefaults()
-	if env.Now == nil {
-		env.Now = frozen
-	}
-	if env.Rand == nil {
-		env.Rand = zeroRand
-	}
-	if err := h.checkFiles(files, env.Limits); err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(ctx, env.Limits.Timeout)
-	defer cancel()
-	vm := goja.New()
-	vm.SetMaxCallStackSize(env.Limits.MaxCallStack)
-	vm.SetTimeSource(env.Now)
-	vm.SetRandSource(env.Rand)
-	vm.SetFieldNameMapper(goja.TagFieldNameMapper("json", true))
-	stop := context.AfterFunc(ctx, func() { vm.Interrupt(ErrTimeout) })
-	defer stop()
-	if h.heap != nil {
-		release := h.heap.watch(vm)
-		defer release()
-	}
-	s := &session{host: h, vm: vm, ctx: ctx, env: env, files: files, cache: map[string]*goja.Object{}}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ErrPanic
-		}
-	}()
-	if err := s.init(); err != nil {
-		return err
-	}
-	return body(s)
-}
+// ImportHint tells an author what an import may name.
+const ImportHint = `the SDK module is "popcan" (import { fn, s, devices } from "popcan") and the skill's own files are imported with ./ or ../`
