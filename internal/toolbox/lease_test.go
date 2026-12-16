@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/store"
@@ -220,7 +221,7 @@ func TestSkillsCallRunsInsideTheCallersWork(t *testing.T) {
 			m := slots.NewManager(nil, time.Now)
 			m.DisplaysPresent([]int{0, 1})
 			ws := work.New(work.Options{Slots: m})
-			sk := skills.New(skills.MemoryRepo(time.Now), st.Q, scripthost.New(nil, nil), skills.Deps{}, time.Now)
+			sk := skills.New(skills.MemoryRepo(time.Now), st.Q, runnertest.New(t), skills.Deps{}, time.Now)
 			if _, err := sk.Save(ctx, "iki", scripthost.Files{"index.ts": `import { fn } from "popcan"
 export const refresh = fn({ why: "refresh" }, () => 1)`}, "x", "Owner"); err != nil {
 				t.Fatal(err)

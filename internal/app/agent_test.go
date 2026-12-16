@@ -21,11 +21,7 @@ import (
 
 func TestAgentPlatformWired(t *testing.T) {
 	ctx := context.Background()
-	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer a.Close()
+	a := buildWithSkills(t)
 	srv := httptest.NewServer(a.Handler())
 	defer srv.Close()
 	res, err := srv.Client().Post(srv.URL+"/mcp", "application/json", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))

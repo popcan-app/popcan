@@ -105,7 +105,7 @@ func TestProblems(t *testing.T) {
 			{ID: "p1", File: "index.ts", Line: 1, Column: 26, Severity: "warning", Message: `Duplicate key "a" in object literal`},
 		}, true},
 		{"syntax in a helper", scripthost.Files{"index.ts": `import { b } from "./lib/b"; export const a = b`, "lib/b.ts": "export const b =\n"}, []skills.CodeProblem{
-			{ID: "p1", File: "lib/b.ts", Line: 2, Column: 1, Severity: "error", Message: `Unexpected end of file`},
+			{ID: "p1", File: "lib/b.ts", Line: 1, Column: 17, Severity: "error", Message: `Unexpected end of file`},
 		}, false},
 		{"unknown need", scripthost.Files{"index.ts": `import { fn } from "popcan"; export const a = fn({ needs: ["root"] }, () => 1)`}, []skills.CodeProblem{
 			{ID: "p1", File: "index.ts", Line: 1, Column: 1, Severity: "error", Message: "invalid skill: function a needs root, which is not a capability; use " + strings.Join(skills.Needs, ", ") + `, apps:<package>, appdata:<package> or stash.otp:<slug>; some modules need a capability with another name: assets.* needs "widgets", http.* needs "net"`},

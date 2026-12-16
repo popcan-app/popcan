@@ -6,6 +6,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 )
@@ -18,7 +19,7 @@ func TestStaleHeldCardDeletesNothing(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	now := func() time.Time { return time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC) }
-	sk := skills.New(skills.MemoryRepo(now), st.Q, scripthost.New(nil, nil), skills.Deps{}, now)
+	sk := skills.New(skills.MemoryRepo(now), st.Q, runnertest.New(t), skills.Deps{}, now)
 	src := "import { fn } from \"popcan\"\nexport const meta = { name: \"Shop\", app: \"com.shop.example\" }\nexport const hi = fn({ why: \"Hi\" }, () => 1)\n"
 	if _, err := sk.Save(ctx, "com-shop-example", scripthost.Files{"index.ts": src}, "Start", "Owner"); err != nil {
 		t.Fatal(err)

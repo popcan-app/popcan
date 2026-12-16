@@ -9,6 +9,9 @@ import (
 	"github.com/popcan-app/popcan/internal/exitspeed"
 )
 
+// AgentsImage is the image skills run in. Its protocol must be runner.Version.
+const AgentsImage = "ghcr.io/popcan-app/agents"
+
 var Builtin = []Def{
 	{Key: "server.name", Kind: String, Default: "Popcan", Group: "server"},
 	{Key: "server.origin", Kind: String, Default: "", Group: "server"},
@@ -26,6 +29,7 @@ var Builtin = []Def{
 	{Key: "devices.provider", Kind: Enum, Default: "docker", Options: []string{"docker", "fake"}, Group: "devices"},
 	{Key: "docker.socket", Kind: String, Default: "/var/run/docker.sock", Group: "devices"},
 	{Key: "devices.image", Kind: String, Default: "ghcr.io/popcan-app/device:16", Group: "devices"},
+	{Key: "agents.image", Kind: String, Default: AgentsImage, Group: "devices", Owner: true},
 	{Key: "devices.sidecarImage", Kind: String, Default: "", Group: "devices"},
 	{Key: "devices.network", Kind: String, Default: "popcan-devices", Group: "devices"},
 	{Key: "devices.uplinkNetwork", Kind: String, Default: "popcan-uplink", Group: "devices"},

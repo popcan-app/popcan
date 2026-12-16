@@ -177,7 +177,11 @@ func (s *Service) SaveDraft(ctx context.Context, c Caller, author, slug string, 
 	}
 	if main == nil {
 		if _, _, err := s.repo.Draft(actor, slug); errors.Is(err, ErrNotFound) {
-			if _, ok := errors.AsType[*BindingError](s.newBinding(ctx, slug, files)); ok {
+			nerr := s.newBinding(ctx, slug, files)
+			if errors.Is(nerr, scripthost.ErrUnavailable) {
+				return DraftRef{}, nil, nerr
+			}
+			if _, ok := errors.AsType[*BindingError](nerr); ok {
 				_, _, problems, berr := s.CheckProblemsFor(ctx, slug, files)
 				return DraftRef{}, problems, berr
 			}
@@ -195,7 +199,11 @@ func (s *Service) SaveDraft(ctx context.Context, c Caller, author, slug string, 
 // name the binding rule refuses is never created.
 func (s *Service) newBinding(ctx context.Context, slug string, files scripthost.Files) error {
 	valid := CheckFiles(files) == nil
-	if meta, fns, err := s.describe(ctx, files); valid && err == nil {
+	meta, fns, err := s.describe(ctx, files)
+	switch {
+	case errors.Is(err, scripthost.ErrUnavailable):
+		return err
+	case valid && err == nil:
 		return s.checkBinding(ctx, slug, meta, fns)
 	}
 	return nil
@@ -238,6 +246,12 @@ func (s *Service) DraftDiff(d DraftRef) ([]FileDiff, error) {
 }
 
 func (s *Service) TestFiles(ctx context.Context, slug string, files scripthost.Files) TestRun {
+	run, _ := s.testFiles(ctx, slug, files)
+	return run
+}
+
+// testFiles fails only when the scripts could not run, which says nothing about the tests.
+func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.Files) (TestRun, error) {
 	run := TestRun{Results: []scripthost.TestOutcome{}, RanAt: s.now().Unix()}
 	names := make([]string, 0)
 	for n := range files {
@@ -262,11 +276,14 @@ func (s *Service) TestFiles(ctx context.Context, slug string, files scripthost.F
 		run.Results = append(run.Results, res...)
 		if err != nil {
 			run.Error = truncate(n+": "+err.Error(), 2000)
+			if errors.Is(err, scripthost.ErrUnavailable) {
+				return run, err
+			}
 			break
 		}
 	}
 	run.Results = append(run.Results, s.tapeOutcomes(ctx, slug, files)...)
-	return run
+	return run, nil
 }
 
 func failedTests(r TestRun) []string {
@@ -306,6 +323,9 @@ func (s *Service) ApplyDraft(ctx context.Context, c Caller, label, slug, note st
 	}
 	res := ApplyResult{TreeHash: d.Tree, Reasons: []string{}, TypeCheck: s.TypeCheck()}
 	meta, fns, problems, cerr := s.CheckProblemsFor(ctx, slug, files)
+	if errors.Is(cerr, scripthost.ErrUnavailable) {
+		return ApplyResult{}, cerr
+	}
 	if broken := cerr != nil || hasErrors(problems); broken {
 		res.Problems, res.Reasons = problems, []string{"the check found errors"}
 		return res, nil
@@ -430,6 +450,9 @@ func (s *Service) widens(ctx context.Context, slug string, files scripthost.File
 	}
 	before, berr := s.host.Checks(ctx, mainFiles)
 	after, aerr := s.host.Checks(ctx, files)
+	if err := errors.Join(berr, aerr); errors.Is(err, scripthost.ErrUnavailable) {
+		return nil, err
+	}
 	if unreadable := berr != nil || aerr != nil; unreadable {
 		return append(out, "the checks could not be read"), nil
 	}
@@ -578,7 +601,10 @@ func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
 	if err != nil {
 		return Skill{}, err
 	}
-	files, added := s.withBoundApp(ctx, r.Slug, files)
+	files, added, err := s.withBoundApp(ctx, r.Slug, files)
+	if err != nil {
+		return Skill{}, err
+	}
 	meta, fns := fromMeta, fromFns
 	if added {
 		if meta, fns, err = s.Check(ctx, files); err != nil {

@@ -18,10 +18,8 @@ const (
 var ErrInvalid = errors.New("config: invalid")
 
 type Config struct {
-	DataDir      string
-	Listen       string
-	ScriptWorker []string
-	ScriptEnv    []string
+	DataDir string
+	Listen  string
 }
 
 func Load(getenv func(string) string) (Config, error) {

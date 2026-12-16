@@ -28,6 +28,7 @@ import (
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -115,11 +116,12 @@ func TestITDeviceScreens(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
+	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger(), WithScripts(runnertest.New(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = a.Close() })
+	waitSkills(t, a)
 	setup, err := a.Auth.NewSetupToken(ctx, auth.PurposeSetup, time.Hour)
 	if err != nil {
 		t.Fatal(err)

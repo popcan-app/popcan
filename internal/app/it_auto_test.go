@@ -24,6 +24,7 @@ import (
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/trace"
@@ -126,11 +127,12 @@ func newAutoBench(t *testing.T) *autoBench {
 		t.Skip("POPCAN_IT_SIDECAR_IMAGE is needed")
 	}
 	ctx := t.Context()
-	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
+	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger(), WithScripts(runnertest.New(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = a.Close() })
+	waitSkills(t, a)
 	setup, err := a.Auth.NewSetupToken(ctx, auth.PurposeSetup, time.Hour)
 	if err != nil {
 		t.Fatal(err)

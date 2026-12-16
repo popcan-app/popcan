@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
@@ -143,7 +144,7 @@ func newBenchOn(t *testing.T, policy string, ext agent.External) *bench {
 	works := work.New(work.Options{Slots: m})
 	dev := fake.New()
 	dev.SetTree(agenttools.UINode{Package: "com.greenleaf.example", Children: []agenttools.UINode{{Text: "Promos", Package: "com.greenleaf.example"}}})
-	sk := skills.New(skills.MemoryRepo(now), st.Q, scripthost.New(nil, nil), skills.Deps{Devices: dev, Traces: trace.New(st.Q, t.TempDir(), now)}, now)
+	sk := skills.New(skills.MemoryRepo(now), st.Q, runnertest.New(t), skills.Deps{Devices: dev, Traces: trace.New(st.Q, t.TempDir(), now)}, now)
 	meta := ""
 	if policy != "" {
 		meta = `, repair: "` + policy + `"`

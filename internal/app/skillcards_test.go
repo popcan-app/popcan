@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -26,7 +27,7 @@ func TestSkillCards(t *testing.T) {
 	now := func() time.Time { return time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC) }
 	in := inbox.New(st.Q, now, nil)
 	log := audit.New(st.Q, now, nil)
-	sk := skills.New(skills.MemoryRepo(now), st.Q, scripthost.New(nil, nil), skills.Deps{}, now)
+	sk := skills.New(skills.MemoryRepo(now), st.Q, runnertest.New(t), skills.Deps{}, now)
 	sk.SetNotices(skillNotices{in: in, audit: log})
 	in.OnResolved(skillsAsker, inbox.CallbackFunc(func(ctx context.Context, r inbox.Resolution) error { return resolveSkillCard(ctx, sk, r) }))
 

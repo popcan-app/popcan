@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/store"
@@ -61,7 +62,7 @@ func newCPEnv(t *testing.T) cpEnv {
 	}})
 	ring := traffic.NewRing(50)
 	tr := trace.New(st.Q, t.TempDir(), clock)
-	svc := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{Devices: d, WebContent: fake.WebContent{}, Traffic: ring, Traces: tr}, clock)
+	svc := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{Devices: d, WebContent: fake.WebContent{}, Traffic: ring, Traces: tr}, clock)
 	if _, err := svc.Save(t.Context(), "com-greenleaf-example", scripthost.Files{"index.ts": promoSkill}, "Start", "Owner"); err != nil {
 		t.Fatal(err)
 	}

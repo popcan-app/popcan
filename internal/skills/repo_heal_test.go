@@ -9,6 +9,7 @@ import (
 	"github.com/go-git/go-git/v5"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 )
@@ -78,14 +79,14 @@ func renamedOnDisk(t *testing.T) (string, *skills.Service) {
 	if _, err := st.DB.ExecContext(ctx, `INSERT INTO skill_renames (old, new, package, state) VALUES ('iki', 'lt-iki-app', 'lt.iki.app', 'planned')`); err != nil {
 		t.Fatal(err)
 	}
-	svc := skills.New(repo, st.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
+	svc := skills.New(repo, st.Q, runnertest.New(t), skills.Deps{}, clock)
 	if err := svc.FinishRenames(ctx); err != nil {
 		t.Fatal(err)
 	}
 	assertGone(t, filepath.Join(dir, "iki"))
 	assertClean(t, dir)
 
-	svc = skills.New(openRepo(t, dir), st.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
+	svc = skills.New(openRepo(t, dir), st.Q, runnertest.New(t), skills.Deps{}, clock)
 	if err := svc.FinishRenames(ctx); err != nil {
 		t.Fatal(err)
 	}

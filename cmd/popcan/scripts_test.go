@@ -1,39 +1,28 @@
 package main
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/app"
+	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
-func TestMain(m *testing.M) {
-	if len(os.Args) == 2 && os.Args[1] == "scripts" {
-		if err := run(context.Background(), os.Args[1:], os.Stdout, os.Stderr); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
-	}
-	os.Exit(m.Run())
-}
-
 func TestServerSurvivesHostileSkills(t *testing.T) {
 	t.Setenv("POPCAN_DATA", t.TempDir())
-	cfg, err := loadConfig()
+	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := app.EnsureDataDir(cfg); err != nil {
 		t.Fatal(err)
 	}
-	a, err := app.Build(t.Context(), cfg, ":memory:", store.NopLogger())
+	a, err := app.Build(t.Context(), cfg, ":memory:", store.NopLogger(), app.WithScripts(runnertest.New(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +32,10 @@ func TestServerSurvivesHostileSkills(t *testing.T) {
 	if err != nil || len(ps) != 1 || ps[0].File != "notes.ts" || ps[0].Severity != scripthost.SeverityError {
 		t.Fatalf("%+v %v", ps, err)
 	}
-	if _, err := a.Agents.Skills.Save(t.Context(), "demo", scripthost.Files{"index.ts": nested}, "x", "Token tok_1"); !errors.Is(err, scripthost.ErrTooLarge) {
+	if _, err := a.Agents.Skills.Save(t.Context(), "demo", scripthost.Files{"index.ts": nested}, "x", "Token tok_1"); !errors.Is(err, scripthost.ErrCompile) {
 		t.Fatal(err)
+	}
+	if _, err := a.Agents.Skills.Save(t.Context(), "demo", scripthost.Files{"index.ts": `import { fn } from "popcan"; export const one = fn({ why: "One" }, () => 1)`}, "x", "Token tok_1"); err != nil {
+		t.Fatalf("a skill after the hostile ones: %v", err)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
@@ -223,7 +224,7 @@ func TestLimit(t *testing.T) {
 func TestUnapprovedFunctionNeverRunsOnSchedule(t *testing.T) {
 	e := apitest.New(t)
 	c := &clock{t: time.Date(2026, 12, 4, 13, 20, 0, 0, time.UTC)}
-	sk := skills.New(skills.MemoryRepo(c.now), e.Store.Q, scripthost.New(nil, nil), skills.Deps{}, c.now)
+	sk := skills.New(skills.MemoryRepo(c.now), e.Store.Q, runnertest.New(t), skills.Deps{}, c.now)
 	rs := runs.New(e.Store.Q, sk, c.now, runs.Config{})
 	rs.Start(t.Context())
 	t.Cleanup(func() { _ = rs.Close() })

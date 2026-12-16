@@ -11,7 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/runs"
-	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/tasks"
@@ -49,7 +49,7 @@ func TestOwnerTaskBecomesAScheduledSkill(t *testing.T) {
 	}
 	w.SetAssets(as)
 	dev := fake.New()
-	sk := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{Devices: dev, Wallet: w, Assets: as}, clock)
+	sk := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{Devices: dev, Wallet: w, Assets: as}, clock)
 	rs := runs.New(st.Q, sk, clock, runs.Config{})
 	rs.Start(ctx)
 	t.Cleanup(func() { _ = rs.Close() })

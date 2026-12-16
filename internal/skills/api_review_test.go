@@ -9,7 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/api/apitest"
-	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 )
 
@@ -24,7 +24,7 @@ func saveBody(files map[string]string) string {
 
 func TestAPIProblemsArtifactsReview(t *testing.T) {
 	e := apitest.New(t)
-	svc := skills.New(skills.MemoryRepo(clock), e.Store.Q, scripthost.New(nil, nil), skills.Deps{Devices: fake.New()}, clock)
+	svc := skills.New(skills.MemoryRepo(clock), e.Store.Q, runnertest.New(t), skills.Deps{Devices: fake.New()}, clock)
 	skills.Register(e.API, svc)
 	e.Start()
 	ownerTok := e.Owner()

@@ -49,10 +49,9 @@ func withApp(files map[string]string, pkg string) (map[string]string, bool) {
 // recorded, so a run cut short repeats only what is left. Sync must wait until it succeeds, and
 // until then saving, drafts, applies, deletes and runs answer ErrRenaming.
 func (s *Service) FinishRenames(ctx context.Context) error {
-	s.renaming.Store(true)
-	rows, err := s.q.ListSkillRenames(ctx)
+	rows, err := s.waitingRenames(ctx)
 	if err != nil {
-		return ErrStorage
+		return err
 	}
 	var errs []error
 	for _, r := range rows {
@@ -65,6 +64,26 @@ func (s *Service) FinishRenames(ctx context.Context) error {
 	}
 	s.renaming.Store(false)
 	return nil
+}
+
+// waitingRenames lists the planned renames that are not done, and holds writes and runs while there are any.
+func (s *Service) waitingRenames(ctx context.Context) ([]db.SkillRename, error) {
+	rows, err := s.q.ListSkillRenames(ctx)
+	if err != nil {
+		s.renaming.Store(true)
+		return nil, ErrStorage
+	}
+	rows = slices.DeleteFunc(rows, func(r db.SkillRename) bool { return r.State == renameDone })
+	if len(rows) > 0 {
+		s.renaming.Store(true)
+	}
+	return rows, nil
+}
+
+// HoldRenames makes writes and runs answer ErrRenaming from now on if FinishRenames has work to do.
+func (s *Service) HoldRenames(ctx context.Context) error {
+	_, err := s.waitingRenames(ctx)
+	return err
 }
 
 // names is slug and the names its folder had before the renames (newest history first).
@@ -159,7 +178,10 @@ func (s *Service) moveFolder(ctx context.Context, old, newSlug, pkg string) erro
 	if err != nil {
 		return err
 	}
-	edited, meta, ok := s.addApp(ctx, files, pkg)
+	edited, meta, ok, err := s.addApp(ctx, files, pkg)
+	if err != nil {
+		return err
+	}
 	if !ok && meta.App != pkg {
 		defer s.note(ctx, "Set meta.app in "+newSlug,
 			fmt.Sprintf("The skill %s was renamed %s after the app it drives, %s, but its meta could not be given app: %q automatically. Add it to export const meta in index.ts.", old, newSlug, pkg, pkg))
@@ -175,20 +197,29 @@ func (s *Service) moveFolder(ctx context.Context, old, newSlug, pkg string) erro
 }
 
 // addApp gives files meta.app = pkg when they describe without one and still describe with it.
-func (s *Service) addApp(ctx context.Context, files scripthost.Files, pkg string) (scripthost.Files, Meta, bool) {
+// It fails only when the scripts could not run.
+func (s *Service) addApp(ctx context.Context, files scripthost.Files, pkg string) (scripthost.Files, Meta, bool, error) {
 	meta, _, err := s.describe(ctx, files)
 	if err != nil || meta.App != "" {
-		return files, meta, false
+		return files, meta, false, awayErr(err)
 	}
 	edited, ok := withApp(files, pkg)
 	if !ok {
-		return files, meta, false
+		return files, meta, false, nil
 	}
 	m, _, err := s.describe(ctx, edited)
 	if err != nil || m.App != pkg {
-		return files, meta, false
+		return files, meta, false, awayErr(err)
 	}
-	return edited, m, true
+	return edited, m, true, nil
+}
+
+// awayErr keeps only the error that says nothing about the code.
+func awayErr(err error) error {
+	if errors.Is(err, scripthost.ErrUnavailable) {
+		return err
+	}
+	return nil
 }
 
 // retreeMoved finishes a rename whose move was committed but not followed by its retree (the
@@ -223,6 +254,9 @@ func (s *Service) retree(ctx context.Context, slug, pkg string, oldFiles scripth
 		return nil
 	}
 	meta, fns, derr := s.describe(ctx, oldFiles)
+	if err := awayErr(derr); err != nil {
+		return err
+	}
 	if derr != nil {
 		fns = nil
 	}
@@ -242,11 +276,11 @@ func (s *Service) retree(ctx context.Context, slug, pkg string, oldFiles scripth
 
 // withBoundApp gives a version from before the skill was renamed after its app the meta.app the
 // rename gave its code, so restoring it passes the binding check.
-func (s *Service) withBoundApp(ctx context.Context, slug string, files scripthost.Files) (scripthost.Files, bool) {
+func (s *Service) withBoundApp(ctx context.Context, slug string, files scripthost.Files) (scripthost.Files, bool, error) {
 	b, ok := s.binding(ctx, slug)
 	if !ok {
-		return files, false
+		return files, false, nil
 	}
-	edited, _, added := s.addApp(ctx, files, b.Package)
-	return edited, added
+	edited, _, added, err := s.addApp(ctx, files, b.Package)
+	return edited, added, err
 }

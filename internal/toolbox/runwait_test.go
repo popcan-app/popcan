@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -96,7 +97,7 @@ func waitSetup(t *testing.T, screenText bool) (*toolbox.Box, *slowRuns) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	clock := func() time.Time { return time.Unix(1000, 0) }
-	sk := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
+	sk := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{}, clock)
 	rs := &slowRuns{done: make(chan struct{}), run: runs.SkillRun{ID: "run_1", Status: runs.StatusRunning, StartedAt: time.Now().Unix() - 30}}
 	dev := fake.New()
 	dev.SetTree(agenttools.UINode{Class: "android.widget.FrameLayout", Children: []agenttools.UINode{{Class: "android.widget.TextView", Text: "October receipts", Resource: "lt.iki.app:id/title"}}})

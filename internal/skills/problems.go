@@ -14,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
 )
 
 type CodeProblem struct {
@@ -142,7 +143,7 @@ func (s *Service) TypeCheck() string {
 }
 
 func (s *Service) SetTypeScript(bin string) {
-	s.types = scripthost.TypeChecker{Bin: bin, Decls: Declarations}
+	s.types = typecheck.Checker{Bin: bin, Decls: Declarations}
 }
 
 func (s *Service) lint(ctx context.Context, files scripthost.Files, meta Meta, fns []scripthost.FnSpec) []scripthost.Problem {

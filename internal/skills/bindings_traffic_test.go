@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/traffic"
 	"github.com/popcan-app/popcan/internal/work"
@@ -52,7 +53,7 @@ func TestTrafficModule(t *testing.T) {
 		RespHead: map[string]string{"Content-Type": "application/json", "Content-Encoding": "gzip"}, RespBody: gzipped(`{"items":[{"id":"a"},{"id":"b"}],"total":2}`),
 	})
 	mod := trafficModule(trafficSource{ring: ring, work: runWork, mark: ring.Seq})
-	h := scripthost.New(nil, nil)
+	h := runnertest.New(t)
 	files := scripthost.Files{"index.ts": trafficSkill}
 	call := func(ctx context.Context, name string) (string, error) {
 		out, err := h.Call(ctx, files, "index.ts", name, nil, false, scripthost.Env{Modules: map[string]scripthost.Module{"traffic": mod}, Granted: []string{"traffic"}})
@@ -94,7 +95,7 @@ func TestTrafficModule(t *testing.T) {
 func TestTrafficFixturesInSkillTests(t *testing.T) {
 	recs, _ := json.Marshal([]map[string]any{{"method": "GET", "url": "https://api.greenleaf.example/v2/promos", "status": 200, "body": map[string]any{"items": []any{map[string]any{"id": "x"}}, "total": 1}}})
 	files := scripthost.Files{"index.ts": trafficSkill, "fixtures/traffic.json": string(recs)}
-	out, err := scripthost.New(nil, nil).Call(t.Context(), files, "index.ts", "parse", nil, false, scripthost.Env{Modules: testModules(files), Granted: []string{"*"}})
+	out, err := runnertest.New(t).Call(t.Context(), files, "index.ts", "parse", nil, false, scripthost.Env{Modules: testModules(files), Granted: []string{"*"}})
 	if err != nil || string(out) != "1" {
 		t.Fatalf("%s %v", out, err)
 	}
@@ -136,7 +137,7 @@ func TestTrafficReplay(t *testing.T) {
 		return traffic.Flow{Work: wk, Method: "GET", URL: u, Host: "iki.lt", Status: status, Decrypted: true, Replay: true, RespBody: []byte(`{"id":7,"items":[{"name":"Pienas"}]}`)}, nil
 	}
 	mod := trafficModule(trafficSource{ring: ring, work: runWork, mark: ring.Seq, replay: replay, granted: []string{"traffic", "apps:lt.iki.app"}, hosts: []string{"iki.lt"}})
-	h := scripthost.New(nil, nil)
+	h := runnertest.New(t)
 	files := scripthost.Files{"index.ts": replaySkill}
 	call := func(name string, params any) (string, error) {
 		p, _ := json.Marshal(params)
@@ -190,11 +191,11 @@ func TestTrafficReplayFixtures(t *testing.T) {
 		{"method": "GET", "url": "https://iki.lt/wp-json/iki-app/v1/orders/7", "status": 200, "body": map[string]any{"id": 7, "total": 3.5}},
 	})
 	files := scripthost.Files{"index.ts": replaySkill, "fixtures/traffic.json": string(recs)}
-	out, err := scripthost.New(nil, nil).Call(t.Context(), files, "index.ts", "detail", []byte(`{"id":7}`), false, scripthost.Env{Modules: testModules(files), Granted: []string{"*"}})
+	out, err := runnertest.New(t).Call(t.Context(), files, "index.ts", "detail", []byte(`{"id":7}`), false, scripthost.Env{Modules: testModules(files), Granted: []string{"*"}})
 	if err != nil || string(out) != `{"id":7,"total":3.5}` {
 		t.Fatalf("%s %v", out, err)
 	}
-	if _, err := scripthost.New(nil, nil).Call(t.Context(), files, "index.ts", "detail", []byte(`{"id":8}`), false, scripthost.Env{Modules: testModules(files), Granted: []string{"*"}}); err == nil || !strings.Contains(err.Error(), "no fixture") {
+	if _, err := runnertest.New(t).Call(t.Context(), files, "index.ts", "detail", []byte(`{"id":8}`), false, scripthost.Env{Modules: testModules(files), Granted: []string{"*"}}); err == nil || !strings.Contains(err.Error(), "no fixture") {
 		t.Fatalf("missing fixture: %v", err)
 	}
 }

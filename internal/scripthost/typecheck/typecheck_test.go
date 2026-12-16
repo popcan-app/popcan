@@ -1,37 +1,39 @@
-package scripthost
+package typecheck
 
 import (
 	"context"
 	"errors"
 	"os"
 	"testing"
+
+	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
 func TestTypeCheckWithoutTheBinary(t *testing.T) {
-	if _, err := (TypeChecker{}).Check(context.Background(), Files{"index.ts": "const a: number = 1"}); !errors.Is(err, ErrNoTypeChecker) {
+	if _, err := (Checker{}).Check(context.Background(), scripthost.Files{"index.ts": "const a: number = 1"}); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if _, err := (TypeChecker{Bin: "/nonexistent/tsc"}).Check(context.Background(), Files{"index.ts": "1"}); !errors.Is(err, ErrNoTypeChecker) {
+	if _, err := (Checker{Bin: "/nonexistent/tsc"}).Check(context.Background(), scripthost.Files{"index.ts": "1"}); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
 	}
 }
 
 func TestTypeCheck(t *testing.T) {
 	wd, _ := os.Getwd()
-	bin := FindTypeScript("", wd)
+	bin := Find("", wd)
 	if bin == "" {
 		t.Skip("no TypeScript compiler in node_modules")
 	}
-	tc := TypeChecker{Bin: bin, Decls: `declare module "popcan" { export function tap(x: number): void }`}
+	tc := Checker{Bin: bin, Decls: `declare module "popcan" { export function tap(x: number): void }`}
 	cases := map[string]struct {
-		files Files
+		files scripthost.Files
 		want  []string
 	}{
-		"clean": {files: Files{"index.ts": `import { tap } from "popcan"
+		"clean": {files: scripthost.Files{"index.ts": `import { tap } from "popcan"
 import { n } from "./lib/n"
 import data from "./fixtures/d.json"
 tap(n + data.a)`, "lib/n.ts": "export const n = 1", "fixtures/d.json": `{"a": 2}`}},
-		"errors": {files: Files{"index.ts": "import { tap } from \"popcan\"\nconst s: string = 1\ntap(\"x\")"}, want: []string{
+		"errors": {files: scripthost.Files{"index.ts": "import { tap } from \"popcan\"\nconst s: string = 1\ntap(\"x\")"}, want: []string{
 			"index.ts:2:7 TS2322: Type 'number' is not assignable to type 'string'.",
 			"index.ts:3:5 TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.",
 		}},
@@ -73,7 +75,7 @@ func FuzzParseTypeErrors(f *testing.F) {
 	f.Add([]byte("x(9999999,1): warning TS1: \x00\xff"))
 	f.Fuzz(func(t *testing.T, out []byte) {
 		for _, p := range parseTypeErrors(out) {
-			if p.Line < 1 || p.Column < 1 || len(p.Message) > MaxProblemMessage+4 {
+			if p.Line < 1 || p.Column < 1 || len(p.Message) > scripthost.MaxProblemMessage+4 {
 				t.Fatalf("%+v", p)
 			}
 		}

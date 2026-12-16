@@ -28,7 +28,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
-	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/secrets"
 	secretsmemory "github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -328,7 +328,7 @@ func newRemoteEnvWith(t *testing.T, q *db.Queries) remoteEnv {
 	sec := secretsmemory.New()
 	tr := &fileTransport{dir: bare, host: hostKey(t, 1)}
 	rm := skills.NewRemote(skills.RemoteOptions{Repo: repo, Q: q, Secrets: sec, Transport: tr, Now: clock})
-	svc := skills.New(repo, q, scripthost.New(nil, nil), skills.Deps{}, clock)
+	svc := skills.New(repo, q, runnertest.New(t), skills.Deps{}, clock)
 	svc.SetRemote(rm)
 	return remoteEnv{repo: repo, svc: svc, rm: rm, q: q, secrets: sec, tr: tr, bare: bare}
 }

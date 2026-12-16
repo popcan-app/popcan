@@ -1,4 +1,4 @@
-package scripthost
+package typecheck
 
 import (
 	"bufio"
@@ -14,13 +14,15 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
-var ErrNoTypeChecker = errors.New("scripthost: type checker unavailable")
+var ErrUnavailable = errors.New("typecheck: no TypeScript compiler")
 
 const (
-	TypeCheckTimeout = 10 * time.Second
-	maxTypeOutput    = 256 << 10
+	Timeout       = 10 * time.Second
+	maxTypeOutput = 256 << 10
 )
 
 const tsconfig = `{
@@ -44,22 +46,22 @@ const tsconfig = `{
 
 var typeLine = regexp.MustCompile(`^(.{1,200})\((\d{1,7}),(\d{1,7})\): (error|warning) (TS\d{1,6}): (.*)$`)
 
-// TypeChecker runs the TypeScript compiler (Bin, the native tsc of TypeScript 7) over a
+// Checker runs the TypeScript compiler (Bin, the native tsc of TypeScript 7) over a
 // copy of the files with Decls as the declarations of the popcan module.
-type TypeChecker struct {
+type Checker struct {
 	Bin   string
 	Decls string
 }
 
-func (t TypeChecker) Available() bool { return t.Bin != "" }
+func (t Checker) Available() bool { return t.Bin != "" }
 
-func (t TypeChecker) Check(ctx context.Context, files Files) ([]Problem, error) {
+func (t Checker) Check(ctx context.Context, files scripthost.Files) ([]scripthost.Problem, error) {
 	if t.Bin == "" {
-		return nil, ErrNoTypeChecker
+		return nil, ErrUnavailable
 	}
 	dir, err := os.MkdirTemp("", "popcan-types-")
 	if err != nil {
-		return nil, ErrNoTypeChecker
+		return nil, ErrUnavailable
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	write := func(name, content string) error {
@@ -70,21 +72,21 @@ func (t TypeChecker) Check(ctx context.Context, files Files) ([]Problem, error) 
 		return os.WriteFile(p, []byte(content), 0o600)
 	}
 	if err := write("tsconfig.json", tsconfig); err != nil {
-		return nil, ErrNoTypeChecker
+		return nil, ErrUnavailable
 	}
 	if err := write(".popcan/popcan.d.ts", t.Decls); err != nil {
-		return nil, ErrNoTypeChecker
+		return nil, ErrUnavailable
 	}
 	for name, src := range files {
 		ext := filepath.Ext(name)
-		if ext != ".ts" && ext != ".json" || !Lintable(name, src) {
+		if ext != ".ts" && ext != ".json" || !scripthost.Lintable(name, src) {
 			continue
 		}
 		if err := write(name, src); err != nil {
-			return nil, ErrNoTypeChecker
+			return nil, ErrUnavailable
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, TypeCheckTimeout)
+	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, t.Bin, "-p", "tsconfig.json")
 	cmd.Dir, cmd.Env, cmd.WaitDelay = dir, []string{}, time.Second
@@ -92,12 +94,12 @@ func (t TypeChecker) Check(ctx context.Context, files Files) ([]Problem, error) 
 	cmd.Stdout, cmd.Stderr = out, out
 	err = cmd.Run()
 	if ctx.Err() != nil {
-		return nil, fmt.Errorf("%w: type check", ErrTimeout)
+		return nil, fmt.Errorf("%w: type check", scripthost.ErrTimeout)
 	}
 	if ee, ok := errors.AsType[*exec.ExitError](err); err != nil && (!ok || ee.ExitCode() < 0) {
-		return nil, ErrNoTypeChecker
+		return nil, ErrUnavailable
 	}
-	return SortProblems(parseTypeErrors(out.b.Bytes())), nil
+	return scripthost.SortProblems(parseTypeErrors(out.b.Bytes())), nil
 }
 
 type capped struct {
@@ -112,34 +114,34 @@ func (c *capped) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func parseTypeErrors(out []byte) []Problem {
-	var ps []Problem
+func parseTypeErrors(out []byte) []scripthost.Problem {
+	var ps []scripthost.Problem
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	sc.Buffer(make([]byte, 0, 64<<10), maxTypeOutput)
-	for sc.Scan() && len(ps) < MaxProblems {
+	for sc.Scan() && len(ps) < scripthost.MaxProblems {
 		line := sc.Text()
 		m := typeLine.FindStringSubmatch(line)
 		if m == nil {
 			if len(ps) > 0 && strings.HasPrefix(line, " ") {
 				last := &ps[len(ps)-1]
-				last.Message = ProblemMessage(last.Message + " " + strings.TrimSpace(line))
+				last.Message = scripthost.ProblemMessage(last.Message + " " + strings.TrimSpace(line))
 			}
 			continue
 		}
 		ln, _ := strconv.Atoi(m[2])
 		col, _ := strconv.Atoi(m[3])
-		sev := SeverityError
+		sev := scripthost.SeverityError
 		if m[4] == "warning" {
-			sev = SeverityWarning
+			sev = scripthost.SeverityWarning
 		}
-		ps = append(ps, Problem{File: filepath.ToSlash(m[1]), Line: max(ln, 1), Column: max(col, 1), Severity: sev, Message: ProblemMessage(m[5] + ": " + m[6])})
+		ps = append(ps, scripthost.Problem{File: filepath.ToSlash(m[1]), Line: max(ln, 1), Column: max(col, 1), Severity: sev, Message: scripthost.ProblemMessage(m[5] + ": " + m[6])})
 	}
 	return ps
 }
 
-// FindTypeScript returns the compiler shipped beside the binary (exe/../lib/popcan/typescript/tsc)
+// Find returns the compiler shipped beside the binary (exe/../lib/popcan/typescript/tsc)
 // or, for development, the one bun installed into a node_modules at dir or above it.
-func FindTypeScript(exe, dir string) string {
+func Find(exe, dir string) string {
 	var cands []string
 	if exe != "" {
 		cands = append(cands, filepath.Join(filepath.Dir(exe), "..", "lib", "popcan", "typescript", "tsc"))

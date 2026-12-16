@@ -47,11 +47,7 @@ type accessEnv struct {
 func newAccessEnv(t *testing.T) *accessEnv {
 	t.Helper()
 	ctx := context.Background()
-	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = a.Close() })
+	a := buildWithSkills(t)
 	if _, err := a.Surfaces.Mail.Create(ctx, mail.MailAccountInput{Name: "Me", Address: "me@example.com", Kind: "webhook", HookProvider: "raw"}); err != nil {
 		t.Fatal(err)
 	}

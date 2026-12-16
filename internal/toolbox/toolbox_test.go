@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -43,7 +44,7 @@ func setup(t *testing.T, withDevices bool) env {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	clock := func() time.Time { return time.Unix(1000, 0) }
-	sk := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
+	sk := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{}, clock)
 	rs := runs.New(st.Q, sk, clock, runs.Config{})
 	rs.Start(t.Context())
 	t.Cleanup(func() { _ = rs.Close() })

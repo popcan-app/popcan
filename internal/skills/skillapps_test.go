@@ -8,6 +8,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -109,7 +110,7 @@ func newPresenceEnv(t *testing.T) *presenceEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	p := &presenceEnv{st: st, svc: skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{}, clock)}
+	p := &presenceEnv{st: st, svc: skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{}, clock)}
 	p.svc.OnState(func(_ context.Context, c skills.StateChange) { p.changes = append(p.changes, c) })
 	if _, err := p.svc.Save(t.Context(), "com-shop-example", appSkill("Shop", "com.shop.example"), "x", "Owner"); err != nil {
 		t.Fatal(err)

@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -257,7 +258,7 @@ func TestCommEndToEnd(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	clock := func() time.Time { return time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC) }
 	f := &fakeComm{policy: askOwner}
-	svc := New(MemoryRepo(clock), st.Q, scripthost.New(nil, nil), Deps{Mail: f, SMS: fakeSMS{f}}, clock)
+	svc := New(MemoryRepo(clock), st.Q, runnertest.New(t), Deps{Mail: f, SMS: fakeSMS{f}}, clock)
 	ctx := t.Context()
 	files := scripthost.Files{"index.ts": texter, "index.test.ts": texterTest, "fixtures/sms.json": `[{"id":"s1","from":"+15550111","to":"+15550100","direction":"in","text":"Hello","date":1}]`}
 	if _, err := svc.Save(ctx, "texter", files, "first", "Owner"); err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 )
 
@@ -55,7 +56,7 @@ func (b skillBench) wantPending(when string, want ...string) {
 
 func TestAPIApproveNamesWhatItApproves(t *testing.T) {
 	e := apitest.New(t)
-	svc := skills.New(skills.MemoryRepo(clock), e.Store.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
+	svc := skills.New(skills.MemoryRepo(clock), e.Store.Q, runnertest.New(t), skills.Deps{}, clock)
 	skills.Register(e.API, svc)
 	e.Start()
 	e.Owner()

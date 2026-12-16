@@ -27,6 +27,7 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -296,11 +297,12 @@ func TestITExternalAgent(t *testing.T) {
 
 	ctx := t.Context()
 	dir := t.TempDir()
-	a, err := Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, ":memory:", store.NopLogger())
+	a, err := Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, ":memory:", store.NopLogger(), WithScripts(runnertest.New(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer a.Close()
+	waitSkills(t, a)
 	setup, err := a.Auth.NewSetupToken(ctx, auth.PurposeSetup, time.Hour)
 	if err != nil {
 		t.Fatal(err)

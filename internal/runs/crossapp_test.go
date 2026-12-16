@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/store"
@@ -75,7 +76,7 @@ func TestRunsThroughOneIntermediateAppQueue(t *testing.T) {
 	d := fake.New()
 	d.AddApp("com.authenticator.example", "Authenticator")
 	g := gatedDevices{Devices: d, gate: make(chan struct{}), entered: make(chan struct{})}
-	sk := skills.New(skills.MemoryRepo(time.Now), st.Q, scripthost.New(nil, nil), skills.Deps{Devices: g}, time.Now)
+	sk := skills.New(skills.MemoryRepo(time.Now), st.Q, runnertest.New(t), skills.Deps{Devices: g}, time.Now)
 	for slug, app := range map[string]string{"com-greenleaf-example": "com.greenleaf.example", "com-bank-example": "com.bank.example"} {
 		src := strings.NewReplacer("NAME", slug, "APP", app).Replace(viaAuthenticator)
 		if _, err := sk.Save(t.Context(), slug, scripthost.Files{"index.ts": src}, "Start", "Owner"); err != nil {

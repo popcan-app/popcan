@@ -3,18 +3,12 @@ package app
 import (
 	"testing"
 
-	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/skills"
-	"github.com/popcan-app/popcan/internal/store"
 )
 
 func TestForgetAgentsDeletesSkillArtifacts(t *testing.T) {
 	ctx := t.Context()
-	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer a.Close()
+	a := buildWithSkills(t)
 	arts := skills.SQLArtifacts(a.Store.Q)
 	for _, slug := range []string{"com-greenleaf-example", "weather"} {
 		if _, err := arts.Put(ctx, slug, skills.SkillArtifact{ID: "state", Kind: skills.ArtifactText}, []byte("private")); err != nil {

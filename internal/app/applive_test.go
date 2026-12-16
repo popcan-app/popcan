@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/store"
@@ -87,7 +88,7 @@ func TestRunLeasesTakeAppDataApps(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	clock := func() time.Time { return time.Unix(1000, 0) }
-	sk := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
+	sk := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{}, clock)
 	src := `import { fn, appdata, devices } from "popcan"
 export const meta = { name: "Orders", app: "com.greenleaf.example", apps: ["com.authenticator.example"] }
 export const orders = fn({ why: "Orders", needs: ["appdata:com.example.notes", "apps:com.greenleaf.example"] }, () => appdata.query("com.example.notes", "notes.db", "select 1"))

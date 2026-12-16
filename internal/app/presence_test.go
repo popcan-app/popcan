@@ -7,6 +7,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 )
@@ -27,7 +28,7 @@ func TestMicroGSignerChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := func() time.Time { return time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC) }
-	sk := skills.New(skills.MemoryRepo(now), st.Q, scripthost.New(nil, nil), skills.Deps{}, now)
+	sk := skills.New(skills.MemoryRepo(now), st.Q, runnertest.New(t), skills.Deps{}, now)
 	for _, app := range []string{"com.google.android.gms", "com.example.shop"} {
 		src := "import { fn } from \"popcan\"\nexport const meta = { name: \"X\", app: \"" + app + "\" }\nexport const hi = fn({ why: \"Hi\" }, () => 1)\n"
 		if _, err := sk.Save(ctx, strings.ReplaceAll(app, ".", "-"), scripthost.Files{"index.ts": src}, "Start", "Owner"); err != nil {

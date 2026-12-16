@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/trace"
 	"github.com/popcan-app/popcan/internal/work"
@@ -239,7 +240,7 @@ func TestLintsAndTypesGateTheApply(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 	wd, _ := os.Getwd()
-	tsc := scripthost.FindTypeScript("", wd)
+	tsc := typecheck.Find("", wd)
 	if tsc == "" {
 		t.Skip("no TypeScript compiler in node_modules")
 	}
@@ -258,7 +259,7 @@ func TestLintsAndTypesGateTheApply(t *testing.T) {
 func TestSeedsPassTheTypeCheckAndLints(t *testing.T) {
 	e := newEnv(t)
 	wd, _ := os.Getwd()
-	if tsc := scripthost.FindTypeScript("", wd); tsc != "" {
+	if tsc := typecheck.Find("", wd); tsc != "" {
 		e.svc.SetTypeScript(tsc)
 	}
 	if err := e.svc.Seed(t.Context()); err != nil {

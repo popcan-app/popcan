@@ -9,6 +9,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 )
@@ -51,7 +52,7 @@ func authenticatorEnv(t *testing.T) (*skills.Service, *fake.Devices) {
 		{Class: "android.widget.EditText", Resource: "com.greenleaf.example:id/otp", Package: "com.greenleaf.example"},
 		{Text: "Confirm", Clickable: true, Package: "com.greenleaf.example"},
 	}})
-	svc := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{Devices: d}, clock)
+	svc := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{Devices: d}, clock)
 	if _, err := svc.Save(t.Context(), "com-greenleaf-example", scripthost.Files{"index.ts": signInSkill}, "Start", "Owner"); err != nil {
 		t.Fatal(err)
 	}

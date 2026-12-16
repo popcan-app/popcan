@@ -82,7 +82,9 @@ func ErrToHTTP(err error) error {
 	case errors.Is(err, ErrAppMissing):
 		return AppMissingHTTP(err)
 	case errors.Is(err, ErrRenaming):
-		return huma.Error503ServiceUnavailable(ErrRenaming.Error() + "; it is retried at the next start")
+		return huma.Error503ServiceUnavailable(ErrRenaming.Error() + "; it is retried")
+	case errors.Is(err, scripthost.ErrUnavailable):
+		return huma.Error503ServiceUnavailable(strings.TrimPrefix(err.Error(), "scripthost: "))
 	case errors.Is(err, ErrStale):
 		return huma.Error409Conflict(ErrStale.Error())
 	case errors.Is(err, ErrChanged):
@@ -273,7 +275,9 @@ func Register(s *api.Server, svc *Service) {
 			if err != nil {
 				return nil, ErrToHTTP(err)
 			}
-			files, _ = svc.withBoundApp(ctx, in.Slug, files)
+			if files, _, err = svc.withBoundApp(ctx, in.Slug, files); err != nil {
+				return nil, ErrToHTTP(err)
+			}
 			sk, err := svc.Save(ctx, in.Slug, files, "Revert to "+in.Body.Rev, "Owner")
 			if err != nil {
 				return nil, ErrToHTTP(err)

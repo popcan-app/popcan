@@ -21,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
 	"github.com/popcan-app/popcan/internal/sharpen"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/wallet"
@@ -36,6 +37,8 @@ var (
 	ErrChanged     = errors.New("skills: the skill changed since it was shown")
 	ErrTapeDropped = errors.New("skills: the work's trace is full (8 MiB), so the run's tape was not kept")
 )
+
+var errUnread = fmt.Errorf("%w: the skill's new code is not read yet; scripts are starting, try again in a minute", scripthost.ErrUnavailable)
 
 const (
 	StatusApproved = "approved"
@@ -165,7 +168,7 @@ type Service struct {
 	remote  *Remote
 	lives   lives
 	notices Notices
-	types   scripthost.TypeChecker
+	types   typecheck.Checker
 	onState []func(context.Context, StateChange)
 	hooks   []DeleteHook
 	rename  func(old, new string) error
@@ -397,46 +400,82 @@ func (s *Service) index(ctx context.Context, slug, tree, commit string, meta Met
 	return s.bind(ctx, slug, meta)
 }
 
-func (s *Service) Sync(ctx context.Context) error {
+type changedSkill struct {
+	slug, tree string
+	files      scripthost.Files
+}
+
+// changed forgets the skills the repository no longer has and returns those whose code is not the one stored.
+func (s *Service) changed(ctx context.Context) ([]changedSkill, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	slugs, err := s.repo.Slugs()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	rows, err := s.q.ListSkills(ctx)
 	if err != nil {
-		return ErrStorage
+		return nil, ErrStorage
 	}
 	for _, r := range rows {
 		if !slices.Contains(slugs, r.Slug) {
 			if err := s.purge(ctx, r.Slug); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
+	var out []changedSkill
 	for _, slug := range slugs {
 		files, tree, err := s.repo.Files(slug, "")
 		if err != nil {
 			continue
 		}
-		if cur, err := s.q.GetSkill(ctx, slug); err == nil && cur.TreeHash == tree {
+		if i := slices.IndexFunc(rows, func(r db.Skill) bool { return r.Slug == slug }); i < 0 || rows[i].TreeHash != tree {
+			out = append(out, changedSkill{slug: slug, tree: tree, files: files})
+		}
+	}
+	return out, nil
+}
+
+// Sync reads the skills whose code changed outside the service. A skill that cannot be read because
+// scripts cannot run now keeps what is stored of it and makes Sync fail with scripthost.ErrUnavailable.
+func (s *Service) Sync(ctx context.Context) error {
+	list, err := s.changed(ctx)
+	if err != nil {
+		return err
+	}
+	var away error
+	for _, c := range list {
+		meta, fns, err := s.describe(ctx, c.files)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if errors.Is(err, scripthost.ErrUnavailable) {
+			away = err
 			continue
 		}
-		meta, fns, err := s.describe(ctx, files)
 		if _, apps := errors.AsType[*AppsError](err); err != nil && !apps {
-			meta, fns = Meta{Name: slug, Hosts: []string{}, Needs: []string{}}, nil
+			meta, fns = Meta{Name: c.slug, Hosts: []string{}, Needs: []string{}}, nil
 		}
-		hist, _ := s.repo.History(slug, 1)
-		commit := ""
-		if len(hist) > 0 {
-			commit = hist[0].Hash
-		}
-		if err := s.index(ctx, slug, tree, commit, meta, fns); err != nil {
+		if err := s.reindex(ctx, c, meta, fns); err != nil {
 			return err
 		}
 	}
-	return nil
+	return away
+}
+
+func (s *Service) reindex(ctx context.Context, c changedSkill, meta Meta, fns []scripthost.FnSpec) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, tree, err := s.repo.Files(c.slug, ""); err != nil || tree != c.tree {
+		return nil
+	}
+	hist, _ := s.repo.History(c.slug, 1)
+	commit := ""
+	if len(hist) > 0 {
+		commit = hist[0].Hash
+	}
+	return s.index(ctx, c.slug, c.tree, commit, meta, fns)
 }
 
 func (s *Service) purge(ctx context.Context, slug string) error {
@@ -693,6 +732,9 @@ func (s *Service) Authorize(ctx context.Context, c Caller, slug, name string) (G
 	}
 	sk, err := s.Get(ctx, slug)
 	if errors.Is(err, ErrNotFound) {
+		if _, _, err := s.repo.Files(slug, ""); err == nil {
+			return Grant{}, errUnread
+		}
 		return Grant{}, fmt.Errorf("%w: no skill %s on main", ErrNotFound, slug)
 	}
 	if err != nil {
@@ -770,7 +812,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 			return nil, err
 		}
 		if tree != g.Skill.TreeHash {
-			return nil, ErrNotApproved
+			return nil, errUnread
 		}
 	}
 	lim := s.limits
@@ -872,7 +914,10 @@ func (s *Service) Test(ctx context.Context, slug string) (TestRun, error) {
 	if err != nil {
 		return TestRun{}, err
 	}
-	run := s.TestFiles(ctx, slug, files)
+	run, err := s.testFiles(ctx, slug, files)
+	if err != nil {
+		return TestRun{}, err
+	}
 	run.TreeHash = tree
 	b, _ := json.Marshal(run.Results)
 	if err := s.q.PutSkillTests(ctx, db.PutSkillTestsParams{Slug: slug, TreeHash: tree, Results: string(b), Error: run.Error, RanAt: run.RanAt}); err != nil {

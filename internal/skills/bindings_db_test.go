@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
 	"github.com/popcan-app/popcan/internal/skills"
 )
 
@@ -140,7 +141,7 @@ func TestDBTableInSkillTests(t *testing.T) {
 		t.Fatal(strings.Join(failed, "\n"))
 	}
 	wd, _ := os.Getwd()
-	tsc := scripthost.FindTypeScript("", wd)
+	tsc := typecheck.Find("", wd)
 	if tsc == "" {
 		t.Skip("no TypeScript compiler in node_modules")
 	}

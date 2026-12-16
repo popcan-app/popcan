@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
@@ -208,7 +209,7 @@ func TestQueueAndCancel(t *testing.T) {
 func TestAPI(t *testing.T) {
 	e := apitest.New(t)
 	clock := func() time.Time { return time.Unix(1000, 0) }
-	sk := skills.New(skills.MemoryRepo(clock), e.Store.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
+	sk := skills.New(skills.MemoryRepo(clock), e.Store.Q, runnertest.New(t), skills.Deps{}, clock)
 	svc := runs.New(e.Store.Q, sk, clock, runs.Config{})
 	svc.Start(t.Context())
 	t.Cleanup(func() { _ = svc.Close() })

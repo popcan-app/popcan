@@ -3,7 +3,6 @@ package app
 import (
 	"cmp"
 	"context"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -23,8 +22,6 @@ import (
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
-	"github.com/popcan-app/popcan/internal/scripthost"
-	"github.com/popcan-app/popcan/internal/scripthost/worker"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/sharpen"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -88,13 +85,6 @@ func (a *App) agentSettings(ctx context.Context) agent.Settings {
 		DailyBudget: int64(s.Int(ctx, "agent.dailyTokenBudget")), CacheTTL: s.Get(ctx, "agent.cacheTtl"), Scopes: scopes,
 		Rules: s.Get(ctx, "agent.rules"), Ask: s.Get(ctx, "agent.askRisky"),
 	}
-}
-
-func (a *App) scriptEngine() scripthost.Engine {
-	if len(a.Config.ScriptWorker) > 0 {
-		return worker.New(worker.Options{Command: a.Config.ScriptWorker, Env: a.Config.ScriptEnv})
-	}
-	return scripthost.New(nil, nil)
 }
 
 func (a *App) wireAgent(ctx context.Context) error {
@@ -165,27 +155,14 @@ func (a *App) wireAgent(ctx context.Context) error {
 		ScreenText:   func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		ReviewDrafts: func(ctx context.Context) bool { return a.Settings.Get(ctx, "agent.reviewDrafts") == "true" },
 	}, now)
-	if len(a.Config.ScriptWorker) > 0 {
-		wd, _ := os.Getwd()
-		tsc := scripthost.FindTypeScript(a.Config.ScriptWorker[0], wd)
-		ag.Skills.SetTypeScript(tsc)
-		if tsc == "" {
-			a.Log.Info("skills type check unavailable: no TypeScript compiler beside the binary")
-		}
-	}
+	a.findTypeScript(ag.Skills)
 	ag.Skills.SetRenamer(func(old, new string) error {
 		return ag.Data.Rename(agentdata.Owner{Kind: "skill", ID: old}, agentdata.Owner{Kind: "skill", ID: new})
 	})
-	if err := ag.Skills.FinishRenames(ctx); err != nil {
-		a.Log.Warn("renaming skills after their apps failed; skills are not synced until it succeeds at a later start", "err", err)
-	} else {
-		if err := ag.Skills.Seed(ctx); err != nil {
-			a.Log.Warn("skills seed failed")
-		}
-		if err := ag.Skills.Sync(ctx); err != nil {
-			a.Log.Warn("skills sync failed")
-		}
+	if err := ag.Skills.HoldRenames(ctx); err != nil {
+		return err
 	}
+	a.prepareSkills(ctx, ag.Skills)
 	skills.Register(a.API, ag.Skills)
 	if a.Surfaces.Inbox != nil {
 		ag.Skills.SetNotices(skillNotices{in: a.Surfaces.Inbox, audit: a.Audit})

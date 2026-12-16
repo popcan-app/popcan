@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -42,7 +43,7 @@ func newEnv(t *testing.T) env {
 	data := agentdata.New(t.TempDir(), clock)
 	t.Cleanup(func() { _ = data.Close() })
 	review := &atomic.Bool{}
-	svc := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{
+	svc := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{
 		Devices: d, WebContent: fake.WebContent{}, Data: data, Widgets: w,
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		ReviewDrafts: func(context.Context) bool { return review.Load() },

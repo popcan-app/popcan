@@ -265,7 +265,7 @@ func Message(err error) string {
 	if errors.Is(err, ErrArgs) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return err.Error()
 	}
-	for _, sh := range []error{scripthost.ErrScript, scripthost.ErrTimeout, scripthost.ErrCapability, scripthost.ErrTooLarge} {
+	for _, sh := range []error{scripthost.ErrScript, scripthost.ErrTimeout, scripthost.ErrCapability, scripthost.ErrTooLarge, scripthost.ErrUnavailable} {
 		if errors.Is(err, sh) {
 			return err.Error()
 		}

@@ -1,0 +1,129 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/devices/docker"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner"
+	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
+	"github.com/popcan-app/popcan/internal/skills"
+)
+
+const (
+	prepareFirst = 2 * time.Second
+	prepareMax   = 5 * time.Minute
+)
+
+type Option func(*App)
+
+// WithScripts runs skills with e.
+func WithScripts(e scripthost.Engine) Option { return func(a *App) { a.scripts = e } }
+
+// WithScriptContainer runs skills in a container of the image in agents.image, in the time zone zone (TZ).
+// Only the server asks for it: without an engine nothing runs a skill and nothing starts a container.
+func WithScriptContainer(zone string) Option {
+	return func(a *App) { a.scriptContainer, a.scriptZone = true, zone }
+}
+
+// noScripts is the engine of the commands that never run a skill.
+type noScripts struct{}
+
+func (noScripts) Describe(context.Context, scripthost.Files, string, scripthost.Env) (scripthost.Description, error) {
+	return scripthost.Description{}, scripthost.ErrUnavailable
+}
+
+func (noScripts) Call(context.Context, scripthost.Files, string, string, json.RawMessage, bool, scripthost.Env) (json.RawMessage, error) {
+	return nil, scripthost.ErrUnavailable
+}
+
+func (noScripts) Test(context.Context, scripthost.Files, string, scripthost.Env) ([]scripthost.TestOutcome, error) {
+	return nil, scripthost.ErrUnavailable
+}
+
+func (noScripts) Lint(context.Context, scripthost.Files) []scripthost.Problem { return nil }
+
+func (noScripts) Checks(context.Context, scripthost.Files) ([]scripthost.Check, error) {
+	return nil, scripthost.ErrUnavailable
+}
+
+func (noScripts) Analyze(context.Context, scripthost.Files, scripthost.LintSpec) ([]scripthost.Problem, error) {
+	return nil, scripthost.ErrUnavailable
+}
+
+func (a *App) scriptEngine() scripthost.Engine {
+	switch {
+	case a.scripts != nil:
+		return a.scripts
+	case !a.scriptContainer:
+		return noScripts{}
+	}
+	link := docker.NewRunners(func(ctx context.Context) docker.Config {
+		return docker.Config{Socket: a.Settings.Get(ctx, "docker.socket"), Image: a.Settings.Get(ctx, "agents.image"), Log: a.Log}
+	})
+	pool := runner.NewPool(link, runner.Options{Zone: a.scriptZone})
+	a.closers = append(a.closers, pool.Close)
+	a.sweepScripts = link.Sweep
+	return runner.New(pool)
+}
+
+func (a *App) findTypeScript(sk *skills.Service) {
+	if !a.scriptContainer {
+		return
+	}
+	self, _ := os.Executable()
+	wd, _ := os.Getwd()
+	tsc := typecheck.Find(self, wd)
+	sk.SetTypeScript(tsc)
+	if tsc == "" {
+		a.Log.Info("skills type check unavailable: no TypeScript compiler beside the binary")
+	}
+}
+
+// prepareSkills reads the skills in the background, so an image that downloads or an engine that is
+// down does not hold the server's start, and goes on until every skill is read.
+func (a *App) prepareSkills(ctx context.Context, sk *skills.Service) {
+	if a.scripts == nil && !a.scriptContainer {
+		return
+	}
+	read := make(chan struct{})
+	a.skillsRead = read
+	a.background(ctx, func(ctx context.Context) {
+		swept, told, once := a.sweepScripts == nil, false, sync.OnceFunc(func() { close(read) })
+		for wait := prepareFirst; ; wait = min(2*wait, prepareMax) {
+			if !swept {
+				swept = a.sweepScripts(ctx) == nil
+			}
+			err := sk.Prepare(ctx)
+			if ctx.Err() != nil {
+				return
+			}
+			away := errors.Is(err, scripthost.ErrUnavailable)
+			if err != nil && !away {
+				a.Log.Warn("skills could not be read; it is tried again at the next start", "err", err)
+			}
+			if !away {
+				once()
+				if swept {
+					return
+				}
+			}
+			if away && !told {
+				told = true
+				a.Log.Info("skills wait for their runtime; it is tried again until it works", "err", err)
+			}
+			t := time.NewTimer(wait)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return
+			case <-t.C:
+			}
+		}
+	})
+}

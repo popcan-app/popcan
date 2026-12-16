@@ -61,7 +61,10 @@ func (s *Service) Lease(ctx context.Context, ref string) (apps, resources []stri
 }
 
 func (s *Service) lintApps(ctx context.Context, files scripthost.Files, meta *Meta, fns []scripthost.FnSpec) error {
-	checks, _ := s.host.Checks(ctx, files)
+	checks, err := s.host.Checks(ctx, files)
+	if err := awayErr(err); err != nil {
+		return err
+	}
 	needs := slices.Clone(meta.Needs)
 	for _, f := range fns {
 		needs = append(needs, f.Needs...)

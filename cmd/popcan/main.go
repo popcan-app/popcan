@@ -20,7 +20,6 @@ import (
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/exits/openvpn"
-	"github.com/popcan-app/popcan/internal/scripthost/worker"
 	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/volcopy"
@@ -33,7 +32,6 @@ Usage:
   popcan sidecar         serve a device's sockets (inside its sidecar container)
   popcan sidecar copy [-clean] SRC DST
                          copy a data volume as root (snapshots)
-  popcan scripts         run one skill session over stdin and stdout (started by the server)
   popcan doctor          check the host for what devices need
   popcan setup-link      print a new one-time link to create the owner
   popcan recover-link    print a one-time link to set a new password
@@ -91,14 +89,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return err
 	case "doctor":
 		return doctor.Run(ctx, doctor.Host(), stdout)
-	case "scripts":
-		return worker.Serve(os.Stdin, stdout)
 	case "sidecar":
 		return runSidecar(ctx, args[1:], stdout, stderr, log)
 	case "decrypt-backup":
 		return decryptBackup(args[1:], os.Stdin, stdout)
 	}
-	cfg, err := loadConfig()
+	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		return err
 	}
@@ -112,7 +108,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			log.Info("restored a backup", "backup", id)
 		}
 	}
-	a, err := app.Build(ctx, cfg, cfg.DatabasePath(), log)
+	var opts []app.Option
+	if cmd == "server" {
+		opts = append(opts, app.WithScriptContainer(os.Getenv("TZ")))
+	}
+	a, err := app.Build(ctx, cfg, cfg.DatabasePath(), log, opts...)
 	if err != nil {
 		return err
 	}
@@ -130,22 +130,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	_, _ = fmt.Fprint(stderr, usage)
 	return fmt.Errorf("unknown command %q", cmd)
-}
-
-func loadConfig() (config.Config, error) {
-	cfg, err := config.Load(os.Getenv)
-	if err != nil {
-		return cfg, err
-	}
-	self, err := os.Executable()
-	if err != nil {
-		return cfg, err
-	}
-	cfg.ScriptWorker = []string{self, "scripts"}
-	if tz, ok := os.LookupEnv("TZ"); ok {
-		cfg.ScriptEnv = []string{"TZ=" + tz}
-	}
-	return cfg, nil
 }
 
 func runSidecar(ctx context.Context, args []string, stdout, stderr io.Writer, log *slog.Logger) error {

@@ -28,6 +28,7 @@ import (
 	"github.com/popcan-app/popcan/internal/housekeeping"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/signals"
@@ -64,19 +65,25 @@ type App struct {
 	watchNotifications func(context.Context, fleet.Device)
 	presence           atomic.Pointer[presence]
 	closers            []func() error
+
+	scripts         scripthost.Engine
+	scriptContainer bool
+	scriptZone      string
+	sweepScripts    func(context.Context) error
+	// skillsRead closes once every skill is read. It is nil without an engine.
+	skillsRead <-chan struct{}
 }
 
-func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logger) (*App, error) {
-	return build(ctx, cfg, dbPath, log)
-}
-
-func build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logger) (*App, error) {
+func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logger, opts ...Option) (*App, error) {
 	st, err := store.Open(ctx, dbPath)
 	if err != nil {
 		return nil, err
 	}
 	now := time.Now
 	a := &App{Config: cfg, Store: st, Log: log}
+	for _, o := range opts {
+		o(a)
+	}
 	a.closers = append(a.closers, st.Close)
 	a.Auth = auth.New(st.Q, now)
 	a.Settings = settings.New(st.Q, now, settings.Builtin)

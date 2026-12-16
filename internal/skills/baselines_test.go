@@ -12,6 +12,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -33,7 +34,7 @@ func newBench(t *testing.T) skillBench {
 	t.Cleanup(func() { _ = st.Close() })
 	var secs atomic.Int64
 	now := func() time.Time { return clock().Add(time.Duration(secs.Add(1)) * time.Second) }
-	return skillBench{t: t, q: st.Q, st: st, svc: skills.New(skills.MemoryRepo(now), st.Q, scripthost.New(nil, nil), skills.Deps{Devices: fake.New()}, now)}
+	return skillBench{t: t, q: st.Q, st: st, svc: skills.New(skills.MemoryRepo(now), st.Q, runnertest.New(t), skills.Deps{Devices: fake.New()}, now)}
 }
 
 func (b skillBench) save(files scripthost.Files) string {

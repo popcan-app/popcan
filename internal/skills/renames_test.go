@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 )
@@ -27,7 +28,7 @@ func TestFinishRenames(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = st.Close() })
 			var notes []string
-			svc := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{
+			svc := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{
 				Notify: func(_ context.Context, _, title, _ string) error { notes = append(notes, title); return nil },
 			}, clock)
 			var moved []string
@@ -135,12 +136,18 @@ func TestRenamingGatesWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	svc := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
+	svc := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{}, clock)
 	if _, err := svc.Repo().Save("iki", scripthost.Files{"index.ts": ikiSrc}, "first", "Owner"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.DB.ExecContext(ctx, `INSERT INTO skill_renames (old, new, package, state) VALUES ('iki', 'lt-iki-app', 'lt.iki.app', 'planned')`); err != nil {
 		t.Fatal(err)
+	}
+	if err := svc.HoldRenames(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Save(ctx, "lt-iki-app", scripthost.Files{"index.ts": ikiSrc}, "x", "Owner"); !errors.Is(err, skills.ErrRenaming) {
+		t.Fatalf("a save went through before the renames began: %v", err)
 	}
 	svc.SetRenamer(func(_, _ string) error { return errors.New("disk") })
 	if err := svc.FinishRenames(ctx); !errors.Is(err, skills.ErrRenaming) {
@@ -171,7 +178,7 @@ func TestRevertAcrossRename(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	svc := skills.New(skills.MemoryRepo(clock), st.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
+	svc := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{}, clock)
 	repo := svc.Repo()
 	if _, err := repo.Save("iki", scripthost.Files{"index.ts": ikiSrc}, "approved", "Owner"); err != nil {
 		t.Fatal(err)

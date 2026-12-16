@@ -405,6 +405,9 @@ func (st *runState) finish(ctx context.Context, err error) {
 		st.writeTape(ctx, stopped, false, 0)
 		return
 	}
+	if errors.Is(err, scripthost.ErrUnavailable) {
+		return
+	}
 	b := st.bundle(ctx, err)
 	st.writeTape(ctx, "", true, b.Step)
 	if blob, merr := json.Marshal(b); merr == nil {
