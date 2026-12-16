@@ -39,42 +39,6 @@ export function usedMessages(script: string, all: Readonly<Record<string, string
   return Object.fromEntries(Object.entries(all).filter(([key]) => found.has(key)))
 }
 
-/** Drops the label sets of the generated kit file a card does not use: bundlers keep every property of an object. */
-export function keptKit(source: string, wanted: ReadonlySet<string>): string {
-  const start = source.indexOf("Object.assign(kit, {\n")
-  const props = source.indexOf("export const kitProps = {\n")
-  if (start < 0 || props < 0) throw new Error("kit.gen.ts has another shape")
-  const sets = new Map(
-    [...source.slice(start, props).matchAll(/^ {2}(\w+): [^]*?satisfies typeof K\.\w+,$/gm)].map((m) => [
-      m[1] ?? "",
-      m[0],
-    ]),
-  )
-  const lines = new Map([...source.slice(props).matchAll(/^ {2}(\w+): .*,$/gm)].map((m) => [m[1] ?? "", m[0]]))
-  const keep = new Set<string>()
-  const add = (text: string) => {
-    for (const m of text.matchAll(/\bkit\.(\w+)/g)) {
-      const name = m[1] ?? ""
-      if (keep.has(name)) continue
-      const set = sets.get(name)
-      if (!set) throw new Error(`kit.${name} is not in kit.gen.ts`)
-      add(set)
-      keep.add(name)
-    }
-  }
-  const kept = [...wanted].map((name) => {
-    const line = lines.get(name)
-    if (!line) throw new Error(`kitProps.${name} is not in kit.gen.ts`)
-    add(line)
-    return line
-  })
-  return [
-    source.slice(0, start),
-    ...[...keep].map((name) => `Object.assign(kit, {\n${sets.get(name)}\n})\n`),
-    `export const kitProps = {\n${kept.join("\n")}\n}\n`,
-  ].join("")
-}
-
 export async function packageOf(moduleId: string): Promise<string | undefined> {
   const path = moduleId.replace(/^\0/, "").split("?")[0] ?? ""
   if (!path.includes("/node_modules/")) return undefined

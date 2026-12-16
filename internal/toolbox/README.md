@@ -34,7 +34,7 @@ The tools agents use, defined once for MCP (`internal/mcp`) and the built-in age
 ## Cards
 
 - A tool may answer with a card (DECISIONS 137): `Tool.Card` names the page of `internal/cards` and the tools it may call (`Calls`), and `Result.Card` holds its data, at most `MaxCardBytes` (512 KiB; a larger one is dropped and the text stays). The text always says everything the card does. `Card.Private` builds what only the page needs, such as pictures, when a client shows cards.
-- `GroupCard` tools are for cards alone: `List` shows them only when asked for the group, the built-in agent never asks, MCP marks them for the app only (a client that ignores the mark may show them to its model), and a call still needs the tool's scope.
+- `GroupCard` tools are for cards alone: `List` shows them only when asked for the group, the panel's agents never ask and are refused when they guess a name, MCP marks them for the app only (a client that ignores the mark may show them to its model), and a call still needs the tool's scope.
 - `widget_preview` (`widgets.read`) takes the arguments of `widget_define`, checks and cleans them with the same code (`widgets.Preview`), stores nothing and answers the cleaned definition; a refused draft gets the same error as a save. Its card saves through `widget_define`, so only a caller with `widgets.write` can (`canSave` only hides the button). Pictures travel as `data:` URLs scaled down to 45 KiB each, at most 24 and 1 MiB together; the rest are left out and the card says so.
 
 ## Images and codes

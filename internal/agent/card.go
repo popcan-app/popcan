@@ -85,8 +85,8 @@ func sameJSON(a, b json.RawMessage) bool {
 	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
 }
 
-// CardCall runs a tool for a card of this chat: only one the card names, with the agent's scopes, and only when
-// whoever pressed the button holds the tool's scope too.
+// CardCall runs a tool for a card of this chat: only one the card names, with the scopes that both the agent
+// and whoever pressed the button hold.
 func (s *Service) CardCall(ctx context.Context, can func(scope string) bool, chat, item, tool string, args json.RawMessage) (toolbox.Result, error) {
 	c, err := s.Get(ctx, chat)
 	if err != nil {
@@ -96,16 +96,15 @@ func (s *Service) CardCall(ctx context.Context, can func(scope string) bool, cha
 	if err != nil {
 		return toolbox.Result{}, err
 	}
-	t, ok := s.d.Box.Find(tool)
-	if !ok || !slices.Contains(shown.Calls, tool) {
+	if !slices.Contains(shown.Calls, tool) {
 		return toolbox.Result{}, ErrCardTool
 	}
-	if !can(t.Scope) {
-		return toolbox.Result{}, toolbox.ErrDenied
-	}
+	caller := s.Caller(s.d.Settings(ctx))
+	agentCan := caller.Can
+	caller.Can = func(scope string) bool { return agentCan(scope) && can(scope) }
 	ctx, cancel := context.WithTimeout(ctx, ToolTimeout)
 	defer cancel()
-	return s.d.Box.Call(chatref.With(ctx, chatref.Ref{Chat: c.ID, Agent: CallerLabel}), s.Caller(s.d.Settings(ctx)), tool, args)
+	return s.d.Box.Call(chatref.With(ctx, chatref.Ref{Chat: c.ID, Agent: CallerLabel}), caller, tool, args)
 }
 
 // cardTool finds the card of the tool call with this item id ("seq.index", as in View).

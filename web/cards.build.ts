@@ -4,7 +4,7 @@ import { build, type Plugin } from "vite"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import en from "./vendor/translations/locales/en"
-import { cardPage, keptKit, packageOf, usedMessages } from "./cards.page"
+import { cardPage, packageOf, usedMessages } from "./cards.page"
 
 const web = fileURLToPath(new URL("./", import.meta.url))
 const out = join(web, "../internal/cards/static")
@@ -13,28 +13,14 @@ const licences = join(web, "../internal/webui/static/.vite/licenses.md")
 const CARDS = [{ name: "widget-preview", title: "Widget preview" }]
 const MAX_BYTES = 1 << 20
 
-function slim(): Plugin {
-  const wanted = new Set<string>()
-  return {
-    name: "popcan-card-slim",
-    enforce: "pre",
-    async buildStart() {
-      for await (const file of new Bun.Glob("src/{cards,lib}/**/*.{ts,tsx}").scan(web)) {
-        if (file.endsWith("chat-cards.tsx") || (file.startsWith("src/lib/") && !file.endsWith("widget-labels.ts")))
-          continue
-        for (const m of (await Bun.file(join(web, file)).text()).matchAll(/\bkitProps\.(\w+)/g)) wanted.add(m[1] ?? "")
-      }
-    },
-    transform(code, id) {
-      if (id.endsWith("/vendor/translations/locales/en.ts"))
-        return { code: "export default globalThis.__popcanMessages", map: null }
-      if (id.endsWith("/src/i18n/kit.gen.ts")) return { code: keptKit(code, wanted), map: null }
-      const used = id.includes("/src/") && !id.includes("/vendor/") ? [...code.matchAll(/\bkitProps\.(\w+)/g)] : []
-      for (const m of used)
-        if (!wanted.has(m[1] ?? "")) this.error(`kitProps.${m[1]} is used outside the scanned card sources`)
-      return null
-    },
-  }
+// The page carries only the messages its script names, so the module of all of them reads those.
+const ownMessages: Plugin = {
+  name: "popcan-card-messages",
+  enforce: "pre",
+  transform: (_, id) =>
+    id.endsWith("/vendor/translations/locales/en.ts")
+      ? { code: "export default globalThis.__popcanMessages", map: null }
+      : null,
 }
 
 const known = new Set(
@@ -48,7 +34,7 @@ for (const card of CARDS) {
     configFile: false,
     logLevel: "warn",
     publicDir: false,
-    plugins: [slim(), react(), tailwindcss()],
+    plugins: [ownMessages, react(), tailwindcss()],
     build: {
       write: false,
       cssCodeSplit: false,

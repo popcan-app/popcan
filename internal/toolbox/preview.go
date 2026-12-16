@@ -27,6 +27,9 @@ var cardImageSides = []int{640, 480, 320, 200, 96}
 type previewCard struct {
 	widgets.Preview
 	CanSave bool `json:"canSave"`
+	// Saved and Next repeat the text: some clients give their model the card's data instead of it.
+	Saved bool   `json:"saved"`
+	Next  string `json:"next"`
 }
 
 func widgetPreviewTool(d Deps) Tool {
@@ -60,7 +63,7 @@ func widgetPreviewTool(d Deps) Tool {
 			if err != nil {
 				return Result{}, err
 			}
-			data, err := json.Marshal(previewCard{Preview: p, CanSave: save})
+			data, err := json.Marshal(previewCard{Preview: p, CanSave: save, Next: next})
 			if err != nil {
 				return Result{}, err
 			}

@@ -16026,7 +16026,7 @@
     },
     "/api/v1/agent/chats/{id}/items/{item}/card": {
       "post": {
-        "description": "Takes only the tools the card names; an API token also needs the tool's own scope.",
+        "description": "Takes only the tools the card names, with the scopes that both the agent and the caller hold.",
         "operationId": "agent-chat-card",
         "parameters": [
           {

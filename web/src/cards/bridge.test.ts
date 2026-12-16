@@ -187,6 +187,28 @@ test("an opaque host origin is answered without naming it", async () => {
   expect(h.last().method).toBe("ui/notifications/initialized")
 })
 
+test("a host on a scheme postMessage may not match is still answered", async () => {
+  for (const scheme of ["vscode-webview://abc", "app://host", "file://", ""]) {
+    const h = setup()
+    const connecting = h.bridge.connect()
+    h.from({ id: h.last().id, result: {} }, scheme)
+    await connecting
+    expect(h.sent.at(-1)?.origin).toBe("*")
+    h.from({ id: 1, method: "ping" }, HOST)
+    expect(h.last().method).toBe("ui/notifications/initialized")
+  }
+})
+
+test("a call outlives the host asking the owner to allow it", async () => {
+  jest.useFakeTimers()
+  const h = setup()
+  await h.connect(ready)
+  const call = h.bridge.call("widget_define", {}).catch((e: unknown) => String(e))
+  jest.advanceTimersByTime(CALL_LIMIT * 2)
+  h.from({ id: h.last().id, result: { content: [{ type: "text", text: "saved" }] } })
+  expect(await call).toMatchObject({ text: "saved" })
+})
+
 test("a tool result is read without trusting its shape", () => {
   expect(toolResult(null)).toEqual({ text: "", failed: false, data: undefined, meta: {} })
   expect(

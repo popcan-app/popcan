@@ -80,7 +80,11 @@ func server(cfg Config, c toolbox.Caller) *sdk.Server {
 	if version == "" {
 		version = "dev"
 	}
-	s := sdk.NewServer(&sdk.Implementation{Name: "popcan", Version: version}, &sdk.ServerOptions{Instructions: instructions})
+	s := sdk.NewServer(&sdk.Implementation{Name: "popcan", Version: version}, &sdk.ServerOptions{
+		Instructions: instructions,
+		// What a caller sees depends on its token and on its client; the protocol's default is "public".
+		SetCacheable: func(_ context.Context, _ sdk.Request, c *sdk.Cacheable) { c.CacheScope = "private" },
+	})
 	s.AddReceivingMiddleware(plainTools)
 	shown := map[string]bool{}
 	for _, t := range cfg.Box.List(c, toolbox.GroupSkill, toolbox.GroupCard) {

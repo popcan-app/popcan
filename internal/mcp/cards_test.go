@@ -119,6 +119,9 @@ func TestCardsFollowTheClient(t *testing.T) {
 			if got := ui["resourceUri"] == previewURI; got != tc.card {
 				t.Fatalf("tool names its card=%v: %v", got, ui)
 			}
+			if got := toolNamed(t, cs, "widget_preview").Meta["ui/resourceUri"] == previewURI; got != tc.card {
+				t.Fatalf("the key of hosts from before the specification is there=%v", got)
+			}
 			res := preview(t, cs, draft)
 			if res.IsError || !strings.Contains(res.Content[0].(*sdk.TextContent).Text, `"value":"GL-1"`) {
 				t.Fatalf("the text is not a full answer: %+v", res.Content)
@@ -153,6 +156,34 @@ func legacy(t *testing.T, e cardEnv, token, body string) string {
 		t.Fatal(resp.StatusCode, err, string(b))
 	}
 	return string(b)
+}
+
+func TestWhatATokenSeesIsNotCachedForOthers(t *testing.T) {
+	e := cardSetup(t)
+	cs := e.client(t, e.token(t, "widgets.read"), showsCards)
+	tools, err := cs.ListTools(t.Context(), nil)
+	if err != nil || tools.CacheScope != "private" {
+		t.Fatal(tools, err)
+	}
+	list, err := cs.ListResources(t.Context(), nil)
+	if err != nil || list.CacheScope != "private" {
+		t.Fatal(list, err)
+	}
+	page, err := cs.ReadResource(t.Context(), &sdk.ReadResourceParams{URI: previewURI})
+	if err != nil || page.CacheScope != "private" {
+		t.Fatal(page, err)
+	}
+}
+
+// ChatGPT hands structuredContent to the model, and some clients drop the text when it is there.
+func TestStructuredContentSaysNothingIsSaved(t *testing.T) {
+	e := cardSetup(t)
+	res := preview(t, e.client(t, e.token(t, "widgets.read"), showsCards), draft)
+	data, _ := res.StructuredContent.(map[string]any)
+	next, _ := data["next"].(string)
+	if data["saved"] != false || !strings.Contains(next, "widgets.write") || !strings.Contains(res.Content[0].(*sdk.TextContent).Text, next) {
+		t.Fatalf("%+v", data)
+	}
 }
 
 func TestClientsThatCannotSayGetBoth(t *testing.T) {

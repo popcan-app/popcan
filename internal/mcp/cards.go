@@ -51,10 +51,13 @@ func uiMeta(t toolbox.Tool) sdk.Meta {
 	if t.Group == toolbox.GroupCard {
 		ui["visibility"] = []string{"app"}
 	}
+	meta := sdk.Meta{"ui": ui}
 	if t.Card != nil {
 		ui["resourceUri"] = CardURI + t.Card.Name
+		// The deprecated key, which hosts from before the specification read; the official server helper writes both.
+		meta["ui/resourceUri"] = CardURI + t.Card.Name
 	}
-	return sdk.Meta{"ui": ui}
+	return meta
 }
 
 func resourceMeta() sdk.Meta {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { cardPage, inlineScript, keptKit, packageOf, usedMessages } from "./cards.page"
+import { cardPage, inlineScript, packageOf, usedMessages } from "./cards.page"
 
 const page = { title: "Card", script: "", style: "", messages: {} }
 
@@ -37,21 +37,6 @@ test("the page forbids every outside address itself", () => {
 test("only the messages the script names travel with it", () => {
   const all = { "a.one": "1", "a.two": "2", "b.three": "3" }
   expect(usedMessages('t("a.one"),t(`b.three`),"a.twofold"', all)).toEqual({ "a.one": "1", "b.three": "3" })
-})
-
-test("only the wanted kit labels stay, with the ones they build on", () => {
-  const source = [
-    "import * as K\n",
-    "Object.assign(kit, {\n  base: { a: 1 } satisfies typeof K.base,\n  other: { b: 1 } satisfies typeof K.other,\n",
-    "  top: { c: kit.base } satisfies typeof K.top,\n})\n",
-    "export const kitProps = {\n  widget: { labels: kit.top },\n  dialog: { labels: kit.other },\n}\n",
-  ].join("")
-  const kept = keptKit(source, new Set(["widget"]))
-  expect(kept).toContain("widget:")
-  expect(kept.indexOf("base:")).toBeLessThan(kept.indexOf("top:"))
-  expect(kept).not.toContain("other")
-  expect(() => keptKit(source, new Set(["missing"]))).toThrow("kitProps.missing")
-  expect(() => keptKit("nothing", new Set())).toThrow()
 })
 
 test("a module is traced to its package", async () => {

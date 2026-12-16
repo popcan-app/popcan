@@ -2,7 +2,9 @@ import { isRecord } from "./card-props"
 
 // The view side of MCP Apps, specification 2026-01-26 (modelcontextprotocol/ext-apps): JSON-RPC over postMessage.
 export const PROTOCOL = "2026-01-26"
-const CALL_TIMEOUT = 120_000
+const ANSWER_TIMEOUT = 120_000
+// A host may first ask the owner to allow the call.
+const CALL_TIMEOUT = 30 * 60_000
 const MAX_TEXT = 2000
 
 export interface ToolResult {
@@ -72,18 +74,18 @@ export function createBridge(port: Port, name: string, events: BridgeEvents): Br
   let ready = false
   let size = ""
 
-  // A sandboxed host has the opaque origin "null", which postMessage cannot name.
+  // postMessage cannot name an opaque origin, and may never match one with a scheme of the host app's own.
   const send = (message: object) =>
-    port.send({ jsonrpc: "2.0", ...message }, origin && origin !== "null" ? origin : "*")
+    port.send({ jsonrpc: "2.0", ...message }, origin && /^https?:/.test(origin) ? origin : "*")
 
-  const request = (method: string, params: object) =>
+  const request = (method: string, params: object, timeout = ANSWER_TIMEOUT) =>
     new Promise<unknown>((resolve, reject) => {
       const id = next
       next += 1
       const timer = setTimeout(() => {
         waiting.delete(id)
         reject(new Error("the host did not answer"))
-      }, CALL_TIMEOUT)
+      }, timeout)
       waiting.set(id, { resolve, reject, timer })
       send({ id, method, params })
     })
@@ -150,7 +152,7 @@ export function createBridge(port: Port, name: string, events: BridgeEvents): Br
         canNote: isRecord(caps.updateModelContext) && isRecord(caps.updateModelContext.text),
       }
     },
-    call: async (tool, args) => toolResult(await request("tools/call", { name: tool, arguments: args })),
+    call: async (tool, args) => toolResult(await request("tools/call", { name: tool, arguments: args }, CALL_TIMEOUT)),
     note: (text) => {
       request("ui/update-model-context", { content: [{ type: "text", text }] }).catch(() => undefined)
     },

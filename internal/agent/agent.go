@@ -568,6 +568,9 @@ func (j *job) used(ctx context.Context, t usage.Tokens) {
 func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (res toolbox.Result, failed bool, err error) {
 	ctx = chatref.With(ctx, chatref.Ref{Chat: j.l.chat.ID, Agent: j.l.name, Connection: j.l.conn, External: j.l.external})
 	j.s.step(j.l, name)
+	if t, ok := j.s.d.Box.Find(name); ok && t.Group == toolbox.GroupCard {
+		return toolbox.Result{Text: toolbox.Message(toolbox.ErrUnknownTool)}, true, nil
+	}
 	if slices.Contains(skillWork, name) {
 		j.skill.Store(true)
 	}

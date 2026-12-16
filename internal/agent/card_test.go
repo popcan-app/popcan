@@ -1,6 +1,7 @@
 package agent_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -120,6 +121,79 @@ func TestChatCard(t *testing.T) {
 	}
 	if l, _ := w.List(t.Context(), "agent:builtin"); len(l) != 1 || l[0].ID != "card" {
 		t.Fatal(l)
+	}
+}
+
+func TestModelsCannotCallCardTools(t *testing.T) {
+	called := 0
+	confirm := toolbox.Tool{
+		Name: "payment_confirm", Scope: "widgets.read", Group: toolbox.GroupCard, Schema: json.RawMessage(`{"type":"object"}`),
+		Call: func(context.Context, toolbox.Caller, json.RawMessage) (toolbox.Result, error) {
+			called++
+			return toolbox.Result{Text: "confirmed"}, nil
+		},
+	}
+	e := bareWith(t, false, func(d *agent.Deps) {
+		var err error
+		if d.Box, err = toolbox.New(confirm); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key-main"}); err != nil {
+		t.Fatal(err)
+	}
+	e.set.Scopes = []string{"widgets.read"}
+	e.model.turns = []agent.Response{toolUse("tu_1", "payment_confirm", `{}`)}
+	_, v := run(t, e, "Pay")
+	for _, it := range v.Items {
+		if it.Tool != nil && it.Tool.Status != "error" {
+			t.Errorf("%+v", it.Tool)
+		}
+	}
+	if called != 0 {
+		t.Fatal("the model pressed the owner's button")
+	}
+}
+
+func TestCardCallHasOnlyTheRightsBothHold(t *testing.T) {
+	var seen toolbox.Caller
+	show := toolbox.Tool{
+		Name: "show", Scope: "widgets.read", Schema: json.RawMessage(`{"type":"object"}`), Card: &toolbox.CardSpec{Name: "one", Calls: []string{"press"}},
+		Call: func(context.Context, toolbox.Caller, json.RawMessage) (toolbox.Result, error) {
+			return toolbox.Result{Text: "x", Card: &toolbox.Card{Name: "one", Data: json.RawMessage(`{}`)}}, nil
+		},
+	}
+	press := toolbox.Tool{
+		Name: "press", Scope: "widgets.read", Group: toolbox.GroupCard, Schema: json.RawMessage(`{"type":"object"}`),
+		Call: func(_ context.Context, c toolbox.Caller, _ json.RawMessage) (toolbox.Result, error) {
+			seen = c
+			return toolbox.Result{Text: "ok"}, nil
+		},
+	}
+	e := bareWith(t, false, func(d *agent.Deps) {
+		var err error
+		if d.Box, err = toolbox.New(show, press); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key-main"}); err != nil {
+		t.Fatal(err)
+	}
+	e.set.Scopes = []string{"widgets.read", "devices.control"}
+	e.model.turns = []agent.Response{toolUse("tu_1", "show", `{}`)}
+	c, v := run(t, e, "Show")
+	item := ""
+	for _, it := range v.Items {
+		if it.Tool != nil && it.Tool.Card != nil {
+			item = it.ID
+		}
+	}
+	token := func(sc string) bool { return sc == "widgets.read" || sc == "stash.read" }
+	if _, err := e.svc.CardCall(t.Context(), token, c.ID, item, "press", json.RawMessage(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if !seen.Can("widgets.read") || seen.Can("devices.control") || seen.Can("stash.read") {
+		t.Fatal("a card gave a token the agent's other rights, or the agent the token's")
 	}
 }
 

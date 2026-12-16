@@ -38,7 +38,7 @@ Every tool call runs with the chat, the name of its agent, its connection and wh
 
 ## Cards
 
-A tool's card (`toolbox.Card`) is stored with its result block and never sent to the provider; the model gets the text. `View` returns the latest 10, hidden with the output from a principal without the tool's scope. For an external agent the card comes from the call Popcan ran, matched by tool name and arguments, never from the CLI's output. `agent-chat-card` (`agent.chat`) runs a tool for a card in the chat: only one the card's `Calls` names, with the agent's scopes, and only for a principal that holds the tool's scope as well (DECISIONS 137). What it saves belongs to the agent, as if the agent had called the tool.
+A tool's card (`toolbox.Card`) is stored with its result block and never sent to the provider; the model gets the text. `View` returns the latest 10, hidden with the output from a principal without the tool's scope. For an external agent the card comes from the call Popcan ran, matched by tool name and arguments, never from the CLI's output. `agent-chat-card` (`agent.chat`) runs a tool for a card in the chat: only one the card's `Calls` names, and with only the scopes that both the agent and the principal hold (DECISIONS 137). The model itself cannot call a tool of `toolbox.GroupCard`, even by name. What it saves belongs to the agent, as if the agent had called the tool.
 
 ## Anthropic
 

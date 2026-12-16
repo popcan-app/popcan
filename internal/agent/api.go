@@ -205,7 +205,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &chatOut{Body: c}, nil
 		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-card", Method: http.MethodPost, Path: "/api/v1/agent/chats/{id}/items/{item}/card", Summary: "Call a tool a card in the chat may call, with the agent's rights", Description: "Takes only the tools the card names; an API token also needs the tool's own scope.", Tags: tags}, "agent.chat"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-card", Method: http.MethodPost, Path: "/api/v1/agent/chats/{id}/items/{item}/card", Summary: "Call a tool a card in the chat may call, with the agent's rights", Description: "Takes only the tools the card names, with the scopes that both the agent and the caller hold.", Tags: tags}, "agent.chat"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Item string `path:"item" maxLength:"40"`
