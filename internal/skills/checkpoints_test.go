@@ -48,7 +48,9 @@ type cpEnv struct {
 	ring   *traffic.Ring
 }
 
-func newCPEnv(t *testing.T) cpEnv {
+func newCPEnv(t *testing.T) cpEnv { return newCPEnvOn(t, runnertest.New(t)) }
+
+func newCPEnvOn(t *testing.T, e scripthost.Engine) cpEnv {
 	t.Helper()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
@@ -62,7 +64,7 @@ func newCPEnv(t *testing.T) cpEnv {
 	}})
 	ring := traffic.NewRing(50)
 	tr := trace.New(st.Q, t.TempDir(), clock)
-	svc := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{Devices: d, WebContent: fake.WebContent{}, Traffic: ring, Traces: tr}, clock)
+	svc := skills.New(skills.MemoryRepo(clock), st.Q, e, skills.Deps{Devices: d, WebContent: fake.WebContent{}, Traffic: ring, Traces: tr}, clock)
 	if _, err := svc.Save(t.Context(), "com-greenleaf-example", scripthost.Files{"index.ts": promoSkill}, "Start", "Owner"); err != nil {
 		t.Fatal(err)
 	}
@@ -178,6 +180,37 @@ func TestResumeSkipsDoneSteps(t *testing.T) {
 	}
 	if len(e.devices.Log()) != taps {
 		t.Fatalf("a replayed step tapped again: %v", e.devices.Log()[taps:])
+	}
+}
+
+// cutEngine loses its supervisor after the first step paid and before it ended.
+type cutEngine struct{ scripthost.Engine }
+
+func (cutEngine) Call(ctx context.Context, _ scripthost.Files, _, _ string, _ json.RawMessage, _ bool, env scripthost.Env) (json.RawMessage, error) {
+	if _, _, err := env.Run.Begin(ctx, "open"); err != nil {
+		return nil, err
+	}
+	if _, err := env.Modules["devices"]["tap"].Call(ctx, []any{0.0, 1.0, 1.0}); err != nil {
+		return nil, err
+	}
+	return nil, scripthost.ErrUnavailable
+}
+
+func TestAStepCutShortAfterItPaidIsNotRunAgain(t *testing.T) {
+	e := newCPEnvOn(t, cutEngine{runnertest.New(t)})
+	_, f, wk, err := e.call(t, "pay", nil)
+	if !errors.Is(err, scripthost.ErrUnavailable) || f != nil || len(e.devices.Log()) != 1 {
+		t.Fatalf("%v %+v %v", err, f, e.devices.Log())
+	}
+	steps, _, err := e.svc.RunSteps(t.Context(), wk, "run_pay")
+	if err != nil || len(steps) != 1 || !steps[0].Effect || steps[0].OK {
+		t.Fatalf("steps %+v %v", steps, err)
+	}
+	if from, err := skills.ResumeFrom(steps, 0); err != nil || from != 2 {
+		t.Fatalf("from %d %v", from, err)
+	}
+	if _, err := skills.ResumeFrom(steps, 1); !errors.Is(err, skills.ErrResumeEffect) {
+		t.Fatal(err)
 	}
 }
 

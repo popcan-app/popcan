@@ -397,7 +397,11 @@ func checkReturns(schema, out json.RawMessage) error {
 func (st *runState) finish(ctx context.Context, err error) {
 	st.mu.Lock()
 	outside, stopped := st.outside, st.stopped
+	cut := stepRecord{Run: st.run, Step: st.current, Name: st.name, Effect: err != nil && st.inStep && st.effect}
 	st.mu.Unlock()
+	if cut.Effect {
+		st.record(ctx, TraceStep, cut, nil)
+	}
 	if outside {
 		st.record(ctx, TraceEffect, map[string]string{"run": st.run}, nil)
 	}
