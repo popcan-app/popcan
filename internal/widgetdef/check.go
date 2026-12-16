@@ -62,7 +62,7 @@ var (
 	FieldKinds       = []string{"text", "number", "select", "switch"}
 	CodeKinds        = []string{"qr", "barcode"}
 	Icons            = []string{"bell", "bot", "calendar", "camera", "car", "chart", "clock", "coins", "credit-card", "gift", "globe", "hard-drive", "heart", "list-checks", "map-pin", "message", "package", "play", "quote", "refresh", "shield", "shopping-cart", "sparkles", "star", "ticket", "train", "wallet", "zap"}
-	BlockTypes       = []string{"text", "stat", "progress", "tier", "list", "chart", "code", "image", "button", "row", "divider", "updated", "caption", "ring", "cta", "shortcuts", "gallery", "wallet"}
+	BlockTypes       = []string{"text", "stat", "progress", "tier", "list", "chart", "code", "image", "button", "row", "divider", "updated", "caption", "ring", "cta", "shortcuts", "gallery", "wallet", "scroll", "prompt", "check", "counter", "choice", "reveal", "timer", "steps", "heatmap", "split"}
 	reservedNames    = []string{"__proto__", "constructor", "prototype"}
 
 	ErrInvalid = errors.New("invalid widget")
@@ -81,7 +81,8 @@ func ValidRef(ref string) bool {
 
 func ValidRun(id string) bool { return runRe.MatchString(id) }
 
-// Error names where a definition breaks the schema and how, never its content.
+// Error names where a definition breaks the schema, what is expected there and, for a field that takes one of a list of
+// words, the word that came. It never repeats other content.
 type Error struct {
 	Path string
 	Code string
@@ -142,7 +143,7 @@ func (c *checker) str(path, s string, maxLen int, required, newline bool) {
 	case strings.IndexFunc(s, func(r rune) bool { return unsafeRune(r, newline) }) >= 0:
 		c.fail(path, "invalid")
 	case utf8.RuneCountInString(s) > maxLen:
-		c.fail(path, "too_long")
+		c.refuse(path, "too_long", fmt.Sprintf("at most %d characters; got %d", maxLen, utf8.RuneCountInString(s)))
 	case required && strings.TrimSpace(s) == "":
 		c.fail(path, "required")
 	}
@@ -185,7 +186,7 @@ func (c *checker) enum(path, v string, list []string, required bool) {
 		return
 	}
 	if !slices.Contains(list, v) {
-		c.fail(path, "enum")
+		c.refuse(path, "enum", enumHint(v, list))
 	}
 }
 
@@ -203,7 +204,7 @@ func (c *checker) optNum(path string, v *float64, lo float64) {
 
 func (c *checker) count(path string, n, limit int) bool {
 	if n > limit {
-		c.fail(path, "too_many")
+		c.refuse(path, "too_many", fmt.Sprintf("at most %d; got %d", limit, n))
 		return false
 	}
 	return true
@@ -212,10 +213,10 @@ func (c *checker) count(path string, n, limit int) bool {
 func (c *checker) action(path, a string, run bool) {
 	switch {
 	case a == "":
-		c.fail(path, "required")
+		c.refuse(path, "required", "expected a skill function as slug#function")
 	case ValidRef(a), run && ValidRun(a):
 	default:
-		c.fail(path, "invalid")
+		c.refuse(path, "invalid", "expected a skill function as slug#function, never a web address; got "+sent(a))
 	}
 }
 
@@ -234,7 +235,7 @@ func (c *checker) image(path, src string, required bool) {
 		ok = cut && assets.ValidID(id)
 	}
 	if !ok {
-		c.fail(path, "url")
+		c.refuse(path, "url", "expected asset:<sha256> from assets_save; web addresses are never shown")
 	}
 }
 
@@ -252,7 +253,12 @@ func (c *checker) widget(w *WidgetDefinition) {
 	if w.UpdatedAt < 0 || w.UpdatedAt > MaxNumber {
 		c.fail("updatedAt", "range")
 	}
-	c.blockList("blocks", w.Blocks, 0)
+	if w.Face == nil {
+		c.blockList("blocks", w.Blocks, 0)
+		return
+	}
+	c.face("face", w.Face)
+	c.faceBlocks("blocks", w.Blocks)
 }
 
 func (c *checker) blockList(path string, bs Blocks, depth int) {
@@ -340,6 +346,10 @@ func (c *checker) block(path string, b Block, depth int) {
 	case *Wallet:
 		c.pass(at(path, "pass"), &v.Pass)
 	default:
+		if b != nil && IsFaceBlock(b) {
+			c.refuse(at(path, "type"), "enum", sent(b.Type())+" is drawn on a face: give the widget a face and only "+strings.Join(FaceBlockTypes, ", ")+" or text as blocks")
+			return
+		}
 		c.fail(at(path, "type"), "unknown_type")
 	}
 }
@@ -637,10 +647,14 @@ func Check(w *WidgetDefinition, mode Mode) error {
 	return nil
 }
 
-// CheckBlocks validates blocks alone in the stored form.
+// CheckBlocks validates blocks alone in the stored form: the interactive ones of a face, or all others.
 func CheckBlocks(bs Blocks) error {
 	c := &checker{mode: Stored}
-	c.blockList("blocks", bs, 0)
+	if EnsureFace(nil, bs) != nil {
+		c.faceBlocks("blocks", bs)
+	} else {
+		c.blockList("blocks", bs, 0)
+	}
 	if c.err != nil {
 		return c.err
 	}

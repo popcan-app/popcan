@@ -740,6 +740,10 @@ export type MessageKey =
   | "cards.widget.draft"
   | "cards.widget.imagesNote"
   | "cards.widget.noSave"
+  | "cards.widget.platform"
+  | "cards.widget.platforms.android"
+  | "cards.widget.platforms.iphone"
+  | "cards.widget.platforms.web"
   | "cards.widget.replace"
   | "cards.widget.replaces"
   | "cards.widget.save"
@@ -4840,6 +4844,27 @@ export type MessageKey =
   | "ui.widgetChart.categoryHeader"
   | "ui.widgetChart.empty"
   | "ui.widgetChart.totalHeader"
+  | "ui.widgetFace.add"
+  | "ui.widgetFace.code"
+  | "ui.widgetFace.days"
+  | "ui.widgetFace.empty"
+  | "ui.widgetFace.goesTo"
+  | "ui.widgetFace.goesVia"
+  | "ui.widgetFace.hide"
+  | "ui.widgetFace.mapCredit"
+  | "ui.widgetFace.more"
+  | "ui.widgetFace.next"
+  | "ui.widgetFace.noTime"
+  | "ui.widgetFace.opening"
+  | "ui.widgetFace.page"
+  | "ui.widgetFace.previous"
+  | "ui.widgetFace.revealFailed"
+  | "ui.widgetFace.sent"
+  | "ui.widgetFace.settled"
+  | "ui.widgetFace.showCode"
+  | "ui.widgetFace.step"
+  | "ui.widgetFace.timeUp"
+  | "ui.widgetFace.undo"
   | "ui.widgetGallery.failedLabel"
   | "ui.widgetList.empty"
   | "ui.widgetList.moreLabel"
@@ -5993,6 +6018,16 @@ export interface MessageArgs {
   "ui.walletFace.numberLabel": { last: "none" | (string & {}) }
   "ui.weekGrid.moreLabel": { count: string | number }
   "ui.widgetCard.makerLabel": { maker: string | number; updated: "none" | (string & {}) }
+  "ui.widgetFace.add": { step: string | number; what: string | number }
+  "ui.widgetFace.days": { days: string | number; hours: string | number }
+  "ui.widgetFace.goesTo": { who: string | number }
+  "ui.widgetFace.goesVia": { skill: string | number; who: string | number }
+  "ui.widgetFace.more": { count: string | number }
+  "ui.widgetFace.next": { at: string | number; total: string | number }
+  "ui.widgetFace.page": { at: string | number; total: string | number }
+  "ui.widgetFace.previous": { at: string | number; total: string | number }
+  "ui.widgetFace.settled": { done: string | number; total: string | number }
+  "ui.widgetFace.step": { at: string | number; total: string | number }
   "ui.widgetList.moreLabel": { hidden: string | number }
   "ui.widgetLookMenu.menuLabel": { title: string | number }
   "ui.widgetUpdated.days": { count: string | number }

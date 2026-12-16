@@ -185,3 +185,43 @@ test("select fields without options are dropped", () => {
     ]),
   ).toEqual([{ kind: "switch", name: "y", label: "Y", description: undefined, required: undefined }])
 })
+
+test("a face's buttons, rows and blocks run their functions", () => {
+  const water: unknown = {
+    version: 1,
+    id: "w",
+    title: "Water",
+    face: {
+      buttons: [{ label: "Top up", action: "card#topup", fields: [{ kind: "number", name: "n", label: "N" }] }],
+      rows: [{ title: "Order 1", action: "shop#open" }],
+      s: { buttons: [{ label: "Short", action: "card#short" }] },
+    },
+    blocks: [
+      { type: "counter", label: "Glasses", value: 1, action: "water#drink" },
+      { type: "check", action: "shop#tick", items: [{ id: "a", title: "Milk" }] },
+      { type: "scroll", items: [{ id: "a", title: "First", action: "shop#first" }] },
+    ],
+  }
+  const w = widgetOf(widget({ definition: water as HomeWidget["definition"] }))
+  if (!w) throw new Error("not read")
+  const at = (action: string, path: string) => actionTarget(w, action, path)
+  expect(at("card#topup", "face.buttons.0")).toMatchObject({ kind: "run", label: "Top up", fields: [{ name: "n" }] })
+  expect(at("shop#open", "face.rows.0")).toMatchObject({ label: "Order 1" })
+  expect(at("card#short", "face.s.buttons.0")).toMatchObject({ label: "Short" })
+  expect(at("water#drink", "blocks.0")).toMatchObject({ label: "Glasses" })
+  expect(at("shop#tick", "blocks.1")).toMatchObject({ label: "Water" })
+  expect(at("shop#first", "blocks.2")).toMatchObject({ label: "First" })
+  for (const [action, path] of [
+    ["card#topup", "face.buttons.1"],
+    ["card#topup", "face.rows.0"],
+    ["bank#pay", "face.buttons.0"],
+    ["bank#pay", "blocks.0"],
+  ] as const)
+    expect(at(action, path)).toBeUndefined()
+  expect(failingLabels(w, ["card#topup", "shop#open", "water#drink", "shop#tick"])).toEqual([
+    "Top up",
+    "Order 1",
+    "Glasses",
+    "Water",
+  ])
+})

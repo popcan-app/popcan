@@ -834,7 +834,7 @@ func imageTools() []Tool {
 	}
 }
 
-const widgetHelp = "Blocks follow the label kit's widget schema v1, discriminated by type: text, stat (value, unit, delta, caption, ring; with a spark chart after it, a counter), progress, tier, list (items with id, title, detail, value, status ok|busy|warn|error|off, image), chart (kind line|spark|bar with values and labels, or stacked-bar with series), code (format qr|aztec|pdf417|datamatrix|code128|code39|code93|ean13|ean8|upca|upce|itf|codabar, value, label; qr takes ecLevel L|M|Q|H and version 1-40; the server draws it), image (src asset:<sha256> from assets_save, alt), button and cta (action slug#function, optional fields the owner fills in), row (nested blocks), divider, updated, caption, ring, shortcuts, gallery (src asset:..., action slug#function or a run id) and wallet (a pass). Web addresses are never shown. widgets_schema returns the exact JSON Schema; a refusal names the path and the rule that failed."
+const widgetHelp = "Best is a face with its blocks: read widgets_guide, it is short and has examples. Without a face, blocks follow the label kit's widget schema v1, discriminated by type: text, stat (value, unit, delta, caption, ring; with a spark chart after it, a counter), progress, tier, list (items with id, title, detail, value, status ok|busy|warn|error|off, image), chart (kind line|spark|bar with values and labels, or stacked-bar with series), code (format qr|aztec|pdf417|datamatrix|code128|code39|code93|ean13|ean8|upca|upce|itf|codabar, value, label; qr takes ecLevel L|M|Q|H and version 1-40; the server draws it), image (src asset:<sha256> from assets_save, alt), button and cta (action slug#function, optional fields the owner fills in), row (nested blocks), divider, updated, caption, ring, shortcuts, gallery (src asset:..., action slug#function or a run id) and wallet (a pass). Web addresses are never shown. widgets_schema returns the exact JSON Schema; a refusal names the path and the rule that failed."
 
 func widgetBlocks() prop {
 	return array("Blocks, at most 64 counted across rows", prop{
@@ -843,23 +843,16 @@ func widgetBlocks() prop {
 	}, widgetdef.MaxBlocks)
 }
 
+func widgetFace() prop {
+	return freeObject("What is on the card, when it changes too: words, one picture, rows, buttons, as in the examples of widgets_guide. Left out, the face stays")
+}
+
 func widgetID() prop {
 	return str("Widget id: lowercase letters, digits and dashes", 48)
 }
 
 func widgetDefinition() prop {
-	return object("The widget", map[string]prop{
-		"version":    integer("1 when given", 1, 1),
-		"title":      str("Title", widgets.MaxTitle),
-		"icon":       enum("Icon", widgetdef.Icons...),
-		"accent":     enum("Accent colour", widgetdef.Accents...),
-		"tone":       enum("First tone; the owner's layout decides afterwards", widgetdef.Tones...),
-		"size":       enum("First size; the owner's layout decides afterwards", widgetdef.Sizes...),
-		"hideHeader": {"type": "boolean", "description": "Hide the title row"},
-		"flush":      {"type": "boolean", "description": "No inner padding"},
-		"mono":       {"type": "boolean", "description": "Monospaced list titles"},
-		"blocks":     widgetBlocks(),
-	}, "title", "blocks")
+	return freeObject("The widget, as in the examples of widgets_guide: title (required), face, blocks, icon, accent (primary|brand|agent|ok|warn|danger), tone (plain|tint|solid) and size (s|m|l|w), which the owner may change afterwards, hideHeader, flush, mono. widgets_schema has every field")
 }
 
 type widgetDraft struct {
@@ -867,17 +860,31 @@ type widgetDraft struct {
 	Definition widgets.Definition `json:"definition"`
 }
 
+func decodeDraft(args json.RawMessage) (widgetDraft, error) {
+	in, err := decodeWidget[widgetDraft](args)
+	if err == nil && in.Definition.Face == nil && in.Definition.Blocks == nil {
+		err = &widgetdef.Error{Path: "definition", Code: "required", Hint: "expected a face, blocks or both; widgets_guide has examples"}
+	}
+	return in, err
+}
+
 func widgetTools(d Deps) []Tool {
 	return []Tool{
 		widgetPreviewTool(d),
 		{
-			Name: "widgets_list", Scope: "widgets.read", Description: "The owner's widgets that you made, with their blocks as you wrote them.", Schema: obj(nil),
+			Name: "widgets_list", Scope: "widgets.read", Description: "The owner's widgets that you made, with their face and blocks as you wrote them; the secrets of reveal blocks are left out.", Schema: obj(nil),
 			Call: func(ctx context.Context, c Caller, _ json.RawMessage) (Result, error) {
 				l, err := d.Widgets.List(ctx, c.widgetOwner())
 				if err != nil {
 					return Result{}, err
 				}
 				return jsonText(l)
+			},
+		},
+		{
+			Name: "widgets_guide", Scope: "widgets.read", Description: "How to write a widget, with short examples to copy. Read it before the first widget_preview or widget_define.", Schema: obj(nil),
+			Call: func(context.Context, Caller, json.RawMessage) (Result, error) {
+				return Result{Text: widgetdef.Guide}, nil
 			},
 		},
 		{
@@ -894,7 +901,7 @@ func widgetTools(d Deps) []Tool {
 				"definition": widgetDefinition(),
 			}, "id", "definition"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
-				in, err := decodeWidget[widgetDraft](args)
+				in, err := decodeDraft(args)
 				if err != nil {
 					return Result{}, err
 				}
@@ -906,17 +913,18 @@ func widgetTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "widget_update", Scope: "widgets.write", Mutates: true, Description: "Replace the blocks of a widget you made, keeping its title and card options. " + widgetHelp,
-			Schema: obj(map[string]prop{"id": widgetID(), "blocks": widgetBlocks()}, "id", "blocks"),
+			Name: "widget_update", Scope: "widgets.write", Mutates: true, Description: "Replace the blocks of a widget you made and, when you give it, its face; the title and card options stay. " + widgetHelp,
+			Schema: obj(map[string]prop{"id": widgetID(), "face": widgetFace(), "blocks": widgetBlocks()}, "id", "blocks"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decodeWidget[struct {
 					ID     string           `json:"id"`
+					Face   *widgetdef.Face  `json:"face"`
 					Blocks widgetdef.Blocks `json:"blocks"`
 				}](args)
 				if err != nil {
 					return Result{}, err
 				}
-				w, err := d.Widgets.Update(ctx, c.widgetOwner(), in.ID, in.Blocks)
+				w, err := d.Widgets.Update(ctx, c.widgetOwner(), in.ID, in.Face, in.Blocks)
 				if err != nil {
 					return Result{}, err
 				}

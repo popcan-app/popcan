@@ -160,6 +160,39 @@ const Declarations = `declare module "popcan" {
   export interface WidgetCode { format: "qr" | "aztec" | "pdf417" | "datamatrix" | "code128" | "code39" | "code93" | "ean13" | "ean8" | "upca" | "upce" | "itf" | "codabar"; value: string; ecLevel?: "L" | "M" | "Q" | "H"; version?: number; label: string; caption?: string }
   export interface WidgetRing { value: number; max?: number; label: string }
   export interface WalletPass { id: string; name: string; subtitle?: string; tone?: "brand" | "primary" | "agent" | "danger" | "stage" | "paper"; color?: "green" | "amber" | "blue" | "yellow" | "violet" | "teal" | "orange" | "slate" | "pink" | "red" | "sky" | "emerald" | "indigo" | "purple" | "gold" | "charcoal" | "brown"; icon?: WidgetIcon; number?: string; revealNumber?: boolean; balance?: string; unit?: string; note?: string; stamps?: { have: number; of: number; label: string }; meter?: { value: number; max?: number; label: string; tone?: "primary" | "agent" | "ok" | "warn" | "danger" }; code?: WidgetCode }
+  export type FaceIcon = "plus" | "minus" | "check" | "x" | "arrow-u-up-left" | "arrow-right" | "arrow-up" | "caret-down" | "caret-up" | "qr-code" | "video-camera" | "bowl-food" | "magnifying-glass" | "barcode" | "microphone" | "arrow-left" | "caret-left" | "caret-right" | "arrows-clockwise" | "trend-down" | "trend-up" | "airplane-tilt" | "shopping-cart-simple" | "envelope-simple" | "car-profile" | "suitcase-rolling" | "package" | "lock-simple" | "check-circle" | "warning-circle" | "phone-call" | "chat-circle" | "camera" | "music-note" | "globe" | "gear-six" | "map-trifold" | "cloud-sun" | "note-pencil" | "play-circle" | "coffee" | "lock-key" | "play" | "pause" | "skip-forward" | "skip-back" | "heart" | "fork-knife" | "barbell" | "drop" | "lightning" | "house" | "briefcase" | "moon" | "star" | "leaf" | "broom" | "dog" | "tag" | "calendar-blank" | "bus" | "bed" | "books" | "snowflake" | "wind" | "timer" | "person-simple-walk" | "trash" | "washing-machine" | "sun" | "key" | "wifi-high" | "users" | "device-mobile" | "chart-bar" | "receipt" | "percent" | "game-controller" | "paw-print" | "umbrella" | "wine" | "images" | "file-text" | "phone" | "phone-incoming" | "voicemail" | "chats" | "shield-check" | "clock" | "credit-card" | "gift" | "ticket" | "truck" | "moped" | "navigation-arrow" | "bicycle" | "person-simple-run" | "sparkle" | "hand" | "crown" | "eye" | "cloud" | "cloud-rain" | "cloud-snow" | "cloud-fog" | "cloud-lightning" | "bell" | "list-checks" | "door" | "identification-card" | "clipboard-text" | "warning" | "thumbs-up" | "plug-charging" | "battery-charging" | "bank" | "wallet" | "hand-coins" | "flame" | "paperclip" | "seal-check" | "quotes" | "robot" | "thermometer" | "plant" | "scissors" | "user" | "users-three" | "book-open" | "coins" | "flag" | "path" | "train-simple" | "boat" | "motorcycle" | "armchair" | "newspaper" | "chart-line-up" | "piggy-bank" | "lightbulb" | "baby" | "target" | "bookmark-simple" | "map-pin"
+  export type FaceArt = "dog-hungry" | "dog-waiting" | "dog-fed" | "dogwalk" | "washer" | "washer-done" | "vacuum" | "vacuum-dock" | "umbrella" | "umbrella-half" | "umbrella-closed" | "cup" | "gift" | "cake" | "passport" | "pills" | "tooth" | "case-empty" | "case-full" | "cloche" | "togo" | "headphones" | "shoes" | "book" | "popcorn" | "alarm" | "lighthouse" | "boat" | "trophy" | "vinyl" | "milk" | "card" | "door"
+  export type FacePalette = "rust" | "blue" | "yellow" | "lavender" | "green" | "black" | "paper" | "night" | "sky" | "berry" | "rain" | "sunny" | "ice" | "peach" | "mint" | "teal" | "plum" | "sand" | "rose" | "white" | "snow" | "sea" | "kraft" | "lime"
+  export type FaceTone = "accent" | "mid" | "soft" | "ink" | "pill"
+  export interface FaceFocus { x: number; y: number }
+  /** The one main picture of a face. A figure is drawn from your numbers; map lines are latitude, longitude, latitude, longitude and so on, taken from OpenStreetMap data. */
+  export type FacePicture =
+    | { kind: "figure"; figure: "ring" | "gauge" | "bars" | "curve" | "dots" | "pills" | "week" | "month" | "clock" | "grid" | "stack" | "mosaic" | "pie" | "sun" | "moon" | "flight" | "tide" | "day" | "range" | "seats" | "doors" | "coaches" | "sound"; label: string; value?: number; max?: number; values?: number[]; target?: number; labels?: string[]; marks?: number[]; parts?: { label: string; value: number; text?: string; tone?: FaceTone }[]; grid?: number[][]; spans?: { from: number; to: number; tone?: FaceTone }[]; ranges?: { label: string; low: number; high: number }[]; text?: string; caption?: string }
+    | { kind: "icon"; icon: FaceIcon; tone?: FaceTone }
+    | { kind: "art"; art: FaceArt; ground?: boolean }
+    | { kind: "scene"; scene: "sun" | "heat" | "cloud" | "rain" | "storm" | "snow" | "fog" | "wind" | "night" | "box"; stamp?: string }
+    | { kind: "photo"; src: AssetRef; alt: string; focus?: FaceFocus; zoom?: number; chip?: string }
+    | { kind: "images"; images: { src: AssetRef; alt: string; focus?: FaceFocus; tag?: string }[] }
+    | { kind: "map"; source: "openstreetmap"; label: string; streets: { width?: number; line: number[] }[]; parks?: number[][]; route?: number[]; done?: number; here?: FaceIcon; end?: FaceIcon }
+  export interface FaceWords { label?: string; big?: string; title?: string; detail?: string; note?: string }
+  export interface FaceRow { title: string; short?: string; detail?: string; value?: string; tag?: string; icon?: FaceIcon; image?: AssetRef; initials?: string; progress?: number; done?: boolean; strong?: boolean; off?: boolean; action?: WidgetAction }
+  export interface FaceButton { label: string; short?: string; icon?: FaceIcon; quiet?: boolean; action: WidgetAction; fields?: WidgetField[] }
+  export interface FaceSize extends FaceWords { rows?: FaceRow[]; buttons?: FaceButton[]; show?: "picture" | "block" | "rows" | "buttons" | "text" }
+  /** What is on the card; the kit decides how it looks. The tool widgets_guide has examples. */
+  export interface WidgetFace extends FaceWords { layout?: "plain" | "scene" | "split" | "side" | "stack" | "tiles" | "code"; palette?: FacePalette; color?: string; alert?: boolean; picture?: FacePicture; code?: WidgetCode; rows?: FaceRow[]; rowsTitle?: string; empty?: string; buttons?: FaceButton[]; s?: FaceSize; m?: FaceSize; l?: FaceSize }
+  /** Blocks of a widget with a face. A tap runs the action with: check { id, done }, counter { delta, undo }, choice { chosen }, prompt { text }. A reveal block's secret stays on the server until the owner taps, and list() leaves it out. Times are milliseconds. */
+  export type FaceBlock = (
+    | { type: "scroll"; label?: string; items: { id: string; title: string; detail?: string; value?: string; image?: AssetRef; action?: WidgetAction }[]; empty?: string }
+    | { type: "prompt"; label: string; placeholder?: string; button: string; to: string; maxLength?: number; action: WidgetAction }
+    | { type: "check"; label?: string; items: { id: string; title: string; detail?: string; done?: boolean }[]; empty?: string; action: WidgetAction }
+    | { type: "counter"; label: string; value: number; step?: number; goal?: number; unit?: string; action: WidgetAction }
+    | { type: "choice"; label: string; options: { id: string; label: string }[]; chosen?: string; action: WidgetAction }
+    | { type: "reveal"; label: string; button: string; secret?: { text: string } | { code: WidgetCode }; shape?: "text" | "code" }
+    | { type: "timer"; label: string; ends?: number; starts?: number; total?: number; done?: string }
+    | { type: "steps"; label?: string; items: { label: string; icon?: FaceIcon; detail?: string }[]; at: number }
+    | { type: "heatmap"; label: string; grid: number[][]; rows?: string[]; columns?: string[] }
+    | { type: "split"; label: string; parts: { id: string; label: string; value: number; text?: string; done?: boolean }[] }
+  ) & { fallback?: string }
   export type WidgetBlock =
     | { type: "text"; text: string }
     | { type: "stat"; value: string; unit?: string; delta?: string; caption?: string; variant?: "widget" | "tile"; ring?: WidgetRing }
@@ -180,11 +213,13 @@ const Declarations = `declare module "popcan" {
     | { type: "shortcuts"; items: { id: string; label: string; icon: WidgetIcon; action: WidgetAction; accent?: WidgetAccent; title?: string }[] }
     | { type: "gallery"; items: { id: string; label: string; src?: AssetRef; failed?: boolean; action?: WidgetAction }[] }
     | { type: "wallet"; pass: WalletPass }
-  export interface WidgetDefinition { version?: 1; title: string; icon?: WidgetIcon; accent?: WidgetAccent; tone?: "plain" | "tint" | "solid"; size?: "s" | "m" | "l" | "w"; hideHeader?: boolean; flush?: boolean; mono?: boolean; blocks: WidgetBlock[] }
-  export interface Widget extends WidgetDefinition { id: string; owner: string; icon: WidgetIcon | ""; accent: WidgetAccent; size: "s" | "m" | "l" | "w"; tone: "plain" | "tint" | "solid"; position: number; hidden: boolean; createdAt: number; updatedAt: number }
+    | FaceBlock
+  export interface WidgetDefinition { version?: 1; title: string; icon?: WidgetIcon; accent?: WidgetAccent; tone?: "plain" | "tint" | "solid"; size?: "s" | "m" | "l" | "w"; hideHeader?: boolean; flush?: boolean; mono?: boolean; face?: WidgetFace; blocks?: WidgetBlock[] }
+  export interface Widget extends WidgetDefinition { blocks: WidgetBlock[]; id: string; owner: string; icon: WidgetIcon | ""; accent: WidgetAccent; size: "s" | "m" | "l" | "w"; tone: "plain" | "tint" | "solid"; position: number; hidden: boolean; createdAt: number; updatedAt: number }
   export const widgets: {
     define(id: string, def: WidgetDefinition): Widget
-    update(id: string, blocks: WidgetBlock[]): Widget
+    /** Replaces the blocks and, when given, the face. */
+    update(id: string, blocks: WidgetBlock[], face?: WidgetFace): Widget
     remove(id: string): void
     list(): Widget[]
   }

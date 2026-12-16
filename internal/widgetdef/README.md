@@ -12,3 +12,17 @@ The label kit's widget schema version 1 (`web/vendor/label/ui/src/components/wid
 - `Schema()` is the JSON Schema of the stored form (`schema.json`, the kit's schema with codes, images and actions as above), which `widgets_schema` returns to agents. Tests check its enums, block types and properties against the vendored kit schema, that it and `Parse` agree on valid and invalid samples, and that rendered samples validate against the kit's schema.
 
 `FuzzParse` and `FuzzParseBlocks` are the fuzz targets.
+
+## Face
+
+`WidgetDefinition.Face` is data the kit lays out (DECISIONS 140): layout (`plain`, `scene`, `split`, `side`, `stack`, `tiles`, `code`), words (`label`, `big`, `title`, `detail`, `note`), a palette by name or the brand's `color`, one `picture` (`figure`, `icon`, `art`, `scene`, `photo`, `images` or `map`, one union, so two pictures cannot be sent), up to 12 rows and 2 buttons, and `s`, `m`, `l` that replace parts of it in one size. There are no coordinates, fonts or colours of parts.
+
+- Ten blocks exist only under a face: `scroll`, `prompt`, `check`, `counter`, `choice`, `reveal`, `timer`, `steps`, `heatmap`, `split`. A face takes at most 4 of them and `text`; other blocks with a face are refused, and one of the ten without a face gets an empty one (`EnsureFace`). `MaxBytes` covers the whole definition.
+- Every interactive block has a `fallback`, written by the server from its data when the sender left it out. An unknown type with a `fallback` becomes a `text` block everywhere. Without one a new definition is refused with the list of types, so an agent hears of a typo, while `DropUnknown`, which reads stored rows, leaves the block out and draws the rest.
+- Errors have `Hint` with what is expected and what came (`explain.go`): the allowed values of an enum, the fields a figure needs (`FigureNeeds`), the type of a JSON value. They name schema words, lengths and kinds, never the content.
+- `AsksForSecret` refuses prompts and button fields that ask for a password, PIN, one-time code or card number, in many languages and through look-alike letters and invisible characters. It is a filter on wording: it cannot catch every way to ask, so a prompt also always says who gets the text.
+- `Secret` (a reveal's code or words) is kept in the stored form. `WithoutSecrets` removes it, `Render` never draws it, and `RenderSecret` draws one after the owner's tap. A `View` with a secret in it fails `Check`.
+- A map is street lines, water and points in the sender's own data within `MaxFaceStreets` and `MaxFacePoints`; the credit to OpenStreetMap is drawn by the kit and cannot be turned off.
+- `Guide()` is what `widgets_guide` answers (`guide.md`): short rules and 8 examples, each parsed by a test. `testdata/faces.json` holds 35 widgets of the catalogue, made from the kit's samples.
+
+`FuzzFace` and `FuzzAsksForSecret` are its fuzz targets.

@@ -898,6 +898,464 @@
           },
           "required": ["type", "pass"],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "scroll"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "title": {
+                    "$ref": "#/$defs/label"
+                  },
+                  "detail": {
+                    "$ref": "#/$defs/label"
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "\\S"
+                  },
+                  "image": {
+                    "$ref": "#/$defs/imageUrl"
+                  },
+                  "action": {
+                    "$ref": "#/$defs/id"
+                  }
+                },
+                "required": ["id", "title"],
+                "additionalProperties": false
+              }
+            },
+            "empty": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "fallback": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "items"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "prompt"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "placeholder": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "button": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24,
+              "pattern": "\\S"
+            },
+            "to": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "via": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2000
+            },
+            "action": {
+              "$ref": "#/$defs/id"
+            },
+            "fallback": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "label", "button", "to", "action"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "check"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 30,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "title": {
+                    "$ref": "#/$defs/label"
+                  },
+                  "detail": {
+                    "$ref": "#/$defs/label"
+                  },
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["id", "title"],
+                "additionalProperties": false
+              }
+            },
+            "empty": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "action": {
+              "$ref": "#/$defs/id"
+            },
+            "fallback": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "items", "action"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "counter"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "value": {
+              "$ref": "#/$defs/number"
+            },
+            "step": {
+              "$ref": "#/$defs/count"
+            },
+            "goal": {
+              "$ref": "#/$defs/count"
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24,
+              "pattern": "\\S"
+            },
+            "action": {
+              "$ref": "#/$defs/id"
+            },
+            "fallback": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "label", "value", "action"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "choice"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "options": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "\\S"
+                  }
+                },
+                "required": ["id", "label"],
+                "additionalProperties": false
+              },
+              "minItems": 2
+            },
+            "chosen": {
+              "$ref": "#/$defs/id"
+            },
+            "action": {
+              "$ref": "#/$defs/id"
+            },
+            "fallback": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "label", "options", "action"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "reveal"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "button": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24,
+              "pattern": "\\S"
+            },
+            "shape": {
+              "enum": ["text", "code"]
+            },
+            "fallback": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "label", "button", "shape"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "timer"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "ends": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000000,
+              "description": "Milliseconds since 1970."
+            },
+            "starts": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000000000,
+              "description": "Milliseconds since 1970."
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 31536000,
+              "description": "Seconds."
+            },
+            "done": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24,
+              "pattern": "\\S"
+            },
+            "fallback": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "label"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "steps"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 10,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "\\S"
+                  },
+                  "icon": {
+                    "$ref": "#/$defs/faceIcon"
+                  },
+                  "detail": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "\\S"
+                  }
+                },
+                "required": ["label"],
+                "additionalProperties": false
+              },
+              "minItems": 2
+            },
+            "at": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10
+            },
+            "fallback": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "items", "at"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "heatmap"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "grid": {
+              "$ref": "#/$defs/faceGrid"
+            },
+            "rows": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 24,
+                "pattern": "\\S"
+              }
+            },
+            "columns": {
+              "type": "array",
+              "maxItems": 31,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 12,
+                "pattern": "\\S"
+              }
+            },
+            "fallback": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "label", "grid"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "split"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            "parts": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "\\S"
+                  },
+                  "value": {
+                    "$ref": "#/$defs/count"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 24,
+                    "pattern": "\\S"
+                  },
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["id", "label", "value"],
+                "additionalProperties": false
+              },
+              "minItems": 1
+            },
+            "fallback": {
+              "$ref": "#/$defs/label"
+            }
+          },
+          "required": ["type", "label", "parts"],
+          "additionalProperties": false
         }
       ]
     },
@@ -939,6 +1397,9 @@
         },
         "updatedAt": {
           "$ref": "#/$defs/integerCount"
+        },
+        "face": {
+          "$ref": "#/$defs/face"
         },
         "blocks": {
           "type": "array",
@@ -1037,6 +1498,877 @@
         }
       },
       "required": ["version", "id", "name"],
+      "additionalProperties": false
+    },
+    "facePalette": {
+      "enum": [
+        "rust",
+        "blue",
+        "yellow",
+        "lavender",
+        "green",
+        "black",
+        "paper",
+        "night",
+        "sky",
+        "berry",
+        "rain",
+        "sunny",
+        "ice",
+        "peach",
+        "mint",
+        "teal",
+        "plum",
+        "sand",
+        "rose",
+        "white",
+        "snow",
+        "sea",
+        "kraft",
+        "lime"
+      ]
+    },
+    "faceIcon": {
+      "enum": [
+        "plus",
+        "minus",
+        "check",
+        "x",
+        "arrow-u-up-left",
+        "arrow-right",
+        "arrow-up",
+        "caret-down",
+        "caret-up",
+        "qr-code",
+        "video-camera",
+        "bowl-food",
+        "magnifying-glass",
+        "barcode",
+        "microphone",
+        "arrow-left",
+        "caret-left",
+        "caret-right",
+        "arrows-clockwise",
+        "trend-down",
+        "trend-up",
+        "airplane-tilt",
+        "shopping-cart-simple",
+        "envelope-simple",
+        "car-profile",
+        "suitcase-rolling",
+        "package",
+        "lock-simple",
+        "check-circle",
+        "warning-circle",
+        "phone-call",
+        "chat-circle",
+        "camera",
+        "music-note",
+        "globe",
+        "gear-six",
+        "map-trifold",
+        "cloud-sun",
+        "note-pencil",
+        "play-circle",
+        "coffee",
+        "lock-key",
+        "play",
+        "pause",
+        "skip-forward",
+        "skip-back",
+        "heart",
+        "fork-knife",
+        "barbell",
+        "drop",
+        "lightning",
+        "house",
+        "briefcase",
+        "moon",
+        "star",
+        "leaf",
+        "broom",
+        "dog",
+        "tag",
+        "calendar-blank",
+        "bus",
+        "bed",
+        "books",
+        "snowflake",
+        "wind",
+        "timer",
+        "person-simple-walk",
+        "trash",
+        "washing-machine",
+        "sun",
+        "key",
+        "wifi-high",
+        "users",
+        "device-mobile",
+        "chart-bar",
+        "receipt",
+        "percent",
+        "game-controller",
+        "paw-print",
+        "umbrella",
+        "wine",
+        "images",
+        "file-text",
+        "phone",
+        "phone-incoming",
+        "voicemail",
+        "chats",
+        "shield-check",
+        "clock",
+        "credit-card",
+        "gift",
+        "ticket",
+        "truck",
+        "moped",
+        "navigation-arrow",
+        "bicycle",
+        "person-simple-run",
+        "sparkle",
+        "hand",
+        "crown",
+        "eye",
+        "cloud",
+        "cloud-rain",
+        "cloud-snow",
+        "cloud-fog",
+        "cloud-lightning",
+        "bell",
+        "list-checks",
+        "door",
+        "identification-card",
+        "clipboard-text",
+        "warning",
+        "thumbs-up",
+        "plug-charging",
+        "battery-charging",
+        "bank",
+        "wallet",
+        "hand-coins",
+        "flame",
+        "paperclip",
+        "seal-check",
+        "quotes",
+        "robot",
+        "thermometer",
+        "plant",
+        "scissors",
+        "user",
+        "users-three",
+        "book-open",
+        "coins",
+        "flag",
+        "path",
+        "train-simple",
+        "boat",
+        "motorcycle",
+        "armchair",
+        "newspaper",
+        "chart-line-up",
+        "piggy-bank",
+        "lightbulb",
+        "baby",
+        "target",
+        "bookmark-simple",
+        "map-pin"
+      ]
+    },
+    "faceArt": {
+      "enum": [
+        "dog-hungry",
+        "dog-waiting",
+        "dog-fed",
+        "dogwalk",
+        "washer",
+        "washer-done",
+        "vacuum",
+        "vacuum-dock",
+        "umbrella",
+        "umbrella-half",
+        "umbrella-closed",
+        "cup",
+        "gift",
+        "cake",
+        "passport",
+        "pills",
+        "tooth",
+        "case-empty",
+        "case-full",
+        "cloche",
+        "togo",
+        "headphones",
+        "shoes",
+        "book",
+        "popcorn",
+        "alarm",
+        "lighthouse",
+        "boat",
+        "trophy",
+        "vinyl",
+        "milk",
+        "card",
+        "door"
+      ]
+    },
+    "faceTone": {
+      "enum": ["accent", "mid", "soft", "ink", "pill"]
+    },
+    "faceLayout": {
+      "enum": ["plain", "scene", "split", "side", "stack", "tiles", "code"]
+    },
+    "faceFigure": {
+      "enum": [
+        "ring",
+        "gauge",
+        "bars",
+        "curve",
+        "dots",
+        "pills",
+        "week",
+        "month",
+        "clock",
+        "grid",
+        "stack",
+        "mosaic",
+        "pie",
+        "sun",
+        "moon",
+        "flight",
+        "tide",
+        "day",
+        "range",
+        "seats",
+        "doors",
+        "coaches",
+        "sound"
+      ]
+    },
+    "faceScene": {
+      "enum": ["sun", "heat", "cloud", "rain", "storm", "snow", "fog", "wind", "night", "box"]
+    },
+    "faceShow": {
+      "enum": ["picture", "block", "rows", "buttons", "text"]
+    },
+    "faceColor": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "faceFocus": {
+      "type": "object",
+      "description": "Where the subject is, in percent of the picture.",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": ["x", "y"],
+      "additionalProperties": false
+    },
+    "facePicture": {
+      "oneOf": [
+        {
+          "type": "object",
+          "description": "Data drawn as a picture. Needs: ring value, gauge value, bars values, curve values, dots value and max, pills value and max, week values, month value and max, clock value, grid grid, stack parts, mosaic parts, pie parts, sun value, moon value, flight value, tide value, day spans, range ranges, seats value and max, doors value and max, coaches value and max, sound value.",
+          "properties": {
+            "kind": {
+              "const": "figure"
+            },
+            "figure": {
+              "$ref": "#/$defs/faceFigure"
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "value": {
+              "$ref": "#/$defs/number"
+            },
+            "max": {
+              "$ref": "#/$defs/count"
+            },
+            "values": {
+              "type": "array",
+              "maxItems": 96,
+              "items": {
+                "$ref": "#/$defs/number"
+              }
+            },
+            "target": {
+              "$ref": "#/$defs/number"
+            },
+            "labels": {
+              "type": "array",
+              "maxItems": 31,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 12,
+                "pattern": "\\S"
+              }
+            },
+            "marks": {
+              "type": "array",
+              "maxItems": 31,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 96
+              }
+            },
+            "parts": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "\\S"
+                  },
+                  "value": {
+                    "$ref": "#/$defs/count"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 24,
+                    "pattern": "\\S"
+                  },
+                  "tone": {
+                    "$ref": "#/$defs/faceTone"
+                  }
+                },
+                "required": ["label", "value"],
+                "additionalProperties": false
+              }
+            },
+            "grid": {
+              "$ref": "#/$defs/faceGrid"
+            },
+            "spans": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 24
+                  },
+                  "to": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 24
+                  },
+                  "tone": {
+                    "$ref": "#/$defs/faceTone"
+                  }
+                },
+                "required": ["from", "to"],
+                "additionalProperties": false
+              }
+            },
+            "ranges": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 12,
+                    "pattern": "\\S"
+                  },
+                  "low": {
+                    "$ref": "#/$defs/number"
+                  },
+                  "high": {
+                    "$ref": "#/$defs/number"
+                  }
+                },
+                "required": ["label", "low", "high"],
+                "additionalProperties": false
+              }
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24,
+              "pattern": "\\S"
+            },
+            "caption": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24,
+              "pattern": "\\S"
+            }
+          },
+          "required": ["kind", "figure", "label"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "icon"
+            },
+            "icon": {
+              "$ref": "#/$defs/faceIcon"
+            },
+            "tone": {
+              "$ref": "#/$defs/faceTone"
+            }
+          },
+          "required": ["kind", "icon"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "art"
+            },
+            "art": {
+              "$ref": "#/$defs/faceArt"
+            },
+            "ground": {
+              "type": "boolean"
+            }
+          },
+          "required": ["kind", "art"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "scene"
+            },
+            "scene": {
+              "$ref": "#/$defs/faceScene"
+            },
+            "stamp": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12,
+              "pattern": "\\S"
+            }
+          },
+          "required": ["kind", "scene"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "A photo on the whole card with the words on glass. blur, light, dark and average are filled by the server.",
+          "properties": {
+            "kind": {
+              "const": "photo"
+            },
+            "src": {
+              "$ref": "#/$defs/imageUrl"
+            },
+            "alt": {
+              "$ref": "#/$defs/label"
+            },
+            "focus": {
+              "$ref": "#/$defs/faceFocus"
+            },
+            "zoom": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "chip": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24,
+              "pattern": "\\S"
+            },
+            "blur": {
+              "$ref": "#/$defs/imageUrl"
+            },
+            "light": {
+              "$ref": "#/$defs/faceColor"
+            },
+            "dark": {
+              "$ref": "#/$defs/faceColor"
+            },
+            "average": {
+              "$ref": "#/$defs/faceColor"
+            }
+          },
+          "required": ["kind", "src", "alt"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "One or two photos on half of the card.",
+          "properties": {
+            "kind": {
+              "const": "images"
+            },
+            "images": {
+              "type": "array",
+              "maxItems": 2,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "src": {
+                    "$ref": "#/$defs/imageUrl"
+                  },
+                  "alt": {
+                    "$ref": "#/$defs/label"
+                  },
+                  "focus": {
+                    "$ref": "#/$defs/faceFocus"
+                  },
+                  "tag": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 24,
+                    "pattern": "\\S"
+                  }
+                },
+                "required": ["src", "alt"],
+                "additionalProperties": false
+              },
+              "minItems": 1
+            }
+          },
+          "required": ["kind", "images"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "OpenStreetMap lines, at most 6000 points in all.",
+          "properties": {
+            "kind": {
+              "const": "map"
+            },
+            "source": {
+              "const": "openstreetmap"
+            },
+            "label": {
+              "$ref": "#/$defs/label"
+            },
+            "streets": {
+              "type": "array",
+              "maxItems": 1500,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 3
+                  },
+                  "line": {
+                    "$ref": "#/$defs/faceLine"
+                  }
+                },
+                "required": ["line"],
+                "additionalProperties": false
+              }
+            },
+            "parks": {
+              "type": "array",
+              "maxItems": 1500,
+              "items": {
+                "$ref": "#/$defs/faceLine"
+              }
+            },
+            "route": {
+              "$ref": "#/$defs/faceLine"
+            },
+            "done": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "here": {
+              "$ref": "#/$defs/faceIcon"
+            },
+            "end": {
+              "$ref": "#/$defs/faceIcon"
+            }
+          },
+          "required": ["kind", "source", "label", "streets"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "faceGrid": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "array",
+        "maxItems": 31,
+        "items": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "minItems": 1
+      },
+      "minItems": 1,
+      "description": "Levels 0 to 4, rows of the same length."
+    },
+    "faceLine": {
+      "type": "array",
+      "maxItems": 12000,
+      "items": {
+        "type": "number",
+        "minimum": -180,
+        "maximum": 180
+      },
+      "minItems": 4,
+      "description": "Latitude, longitude, latitude, longitude and so on."
+    },
+    "faceRow": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/label"
+        },
+        "short": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "\\S"
+        },
+        "detail": {
+          "$ref": "#/$defs/label"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "pattern": "\\S"
+        },
+        "icon": {
+          "$ref": "#/$defs/faceIcon"
+        },
+        "image": {
+          "$ref": "#/$defs/imageUrl"
+        },
+        "initials": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2,
+          "pattern": "\\S"
+        },
+        "progress": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "strong": {
+          "type": "boolean"
+        },
+        "off": {
+          "type": "boolean"
+        },
+        "action": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": ["title"],
+      "additionalProperties": false
+    },
+    "faceRows": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "$ref": "#/$defs/faceRow"
+      }
+    },
+    "faceButton": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "short": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "\\S"
+        },
+        "icon": {
+          "$ref": "#/$defs/faceIcon"
+        },
+        "quiet": {
+          "type": "boolean"
+        },
+        "action": {
+          "$ref": "#/$defs/id"
+        },
+        "fields": {
+          "$ref": "#/$defs/fields"
+        }
+      },
+      "required": ["label", "action"],
+      "additionalProperties": false
+    },
+    "faceButtons": {
+      "type": "array",
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/$defs/faceButton"
+      }
+    },
+    "faceSize": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "big": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "\\S"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        },
+        "rows": {
+          "$ref": "#/$defs/faceRows"
+        },
+        "buttons": {
+          "$ref": "#/$defs/faceButtons"
+        },
+        "show": {
+          "$ref": "#/$defs/faceShow"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "face": {
+      "type": "object",
+      "description": "What is on the card. The kit decides how it looks.",
+      "properties": {
+        "layout": {
+          "$ref": "#/$defs/faceLayout"
+        },
+        "palette": {
+          "$ref": "#/$defs/facePalette"
+        },
+        "color": {
+          "$ref": "#/$defs/faceColor"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "big": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "pattern": "\\S"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        },
+        "alert": {
+          "type": "boolean"
+        },
+        "picture": {
+          "$ref": "#/$defs/facePicture"
+        },
+        "code": {
+          "$ref": "#/$defs/code"
+        },
+        "rows": {
+          "$ref": "#/$defs/faceRows"
+        },
+        "buttons": {
+          "$ref": "#/$defs/faceButtons"
+        },
+        "rowsTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "empty": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "s": {
+          "$ref": "#/$defs/faceSize"
+        },
+        "m": {
+          "$ref": "#/$defs/faceSize"
+        },
+        "l": {
+          "$ref": "#/$defs/faceSize"
+        }
+      },
+      "required": [],
       "additionalProperties": false
     }
   }

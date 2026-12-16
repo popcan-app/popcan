@@ -40,7 +40,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: TokenList.onRevoke: MCP clients | /agent | tokens-list, tokens-revoke | done |
 | panel: Approvals, questions and skill change cards of a chat under its thread (not in the design) | /agent/:id | agent-chat-get, inbox-decide, inbox-answer | done |
 | panel: Live, read-only screen of the phone beside the chat; a click opens the phone (not in the design) | /agent/:id | agent-chat-get, device-get | done |
-| panel: Cards of tools under their call, a widget draft with Save (not in the design, DECISIONS 137) | /agent/:id | agent-chat-get, agent-chat-card | done |
+| panel: Cards of tools under their call, a widget draft with Save and a switch between web, iPhone and Android sizes (not in the design, DECISIONS 137, 140) | /agent/:id | agent-chat-get, agent-chat-card | done |
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |
 | panel: Agent tools keep device work for the whole turn, display-pixel screenshots and crops, scroll by swipe, ordered UI tree (not in the design, DECISIONS 103) | /agent/:id | agent-chat-get | done |
 | panel: External agents: set up, sign in, model, remove (not in the design) | /agent | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
@@ -311,6 +311,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: WidgetSummary.onClick | / | client | done |
 | panel: A widget says which shortcut or action failed on its last run (not in the design) | / | home-widgets | done |
 | panel: Agent and skill widgets show every block of the kit's widget schema: images, QR codes and barcodes, charts, counters, lists, rows, buttons and Wallet passes (not in the design) | / | home-widgets | done |
+| panel: Widgets with a face: one picture, rows, buttons and interactive blocks drawn by the kit, in three sizes (not in the design, DECISIONS 140) | / | home-widgets | done |
+| panel: Check, count with undo, choose and send text in a widget, each runs the skill function the widget names (not in the design, DECISIONS 140) | / | runs-start | done |
+| panel: Show a code kept behind a tap (not in the design, DECISIONS 140) | / | widgets-reveal | done |
 | panel: A widget button with fields asks for them in a form and runs the function with them (not in the design) | / | runs-start | done |
 
 ## Pages/Hosting

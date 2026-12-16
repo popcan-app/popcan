@@ -85,7 +85,7 @@ gen: node_modules
 	$(BUN) scripts/kit-labels.ts
 
 gen-check: gen
-	git diff --exit-code -- internal/store/db web/src/api web/src/i18n/kit.gen.ts
+	git diff --exit-code -- internal/store/db web/src/api web/src/i18n/kit.gen.ts web/src/i18n/kit-widgets.gen.ts
 
 node_modules: package.json bun.lock $(wildcard web/package.json web/vendor/*/*/package.json)
 	$(BUN) install --frozen-lockfile

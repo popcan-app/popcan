@@ -32,6 +32,7 @@ import (
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/usage"
 	"github.com/popcan-app/popcan/internal/webhooks"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
@@ -127,6 +128,10 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Widgets.SetAssets(func(ctx context.Context, id string) bool {
 		_, err := ag.Assets.Get(ctx, id)
 		return err == nil
+	})
+	ag.Widgets.SetGlass(func(ctx context.Context, id string) (widgetdef.PhotoTones, bool) {
+		g, err := ag.Assets.Glass(ctx, id)
+		return widgetdef.PhotoTones{Light: g.Light, Dark: g.Dark, Average: g.Average}, err == nil
 	})
 	ag.Widgets.SetMakers(func(ctx context.Context, owner string) string {
 		kind, id, _ := strings.Cut(owner, ":")

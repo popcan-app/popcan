@@ -15,3 +15,11 @@ Widgets that skills, MCP clients and the built-in agent make from code, shown on
 With `SetHealth`, Home lists in `failing` the actions whose function's last run failed.
 
 With `SetPaused`, Home leaves out the widgets of paused or held skills and lists in `paused` the actions that call them (DECISIONS 129).
+
+## Faces
+
+A widget may have a `face` (`internal/widgetdef`, DECISIONS 140), stored as JSON next to the blocks (migration 00279); `Update` replaces the face only when one is given. Rows without one keep working as they were.
+
+- A secret of a `reveal` block is written to the database and leaves it only through `Reveal` (`POST /api/v1/widgets/{id}/reveal`, `{block, updatedAt}`): the owner's session, never a token, answered `no-store`. `updatedAt` must be the one the owner looked at (`ErrChanged`, 409), so a widget saved in between cannot answer with another code; it counts seconds. `List`, `Get`, `Define`, `Update` and `Home` answer without secrets, also to the caller that wrote them.
+- `via` of a prompt is filled in by the server with the skill of its action, so the owner sees who really gets the text whatever `to` says.
+- `SetGlass` gives the picture with the words on it its blurred crop and light and dark tones; without it, or when the picture is gone, the kit draws the words on the plain palette.

@@ -1,6 +1,7 @@
 import {
   parseWidget,
   widgetBlockAt,
+  widgetFaceEntryAt,
   type ActionField,
   type WidgetBlock,
   type WidgetDefinition as KitWidget,
@@ -123,18 +124,43 @@ function labelIn(block: WidgetBlock, action: string): { label: string; fields?: 
       const item = block.items.find((i) => i.action === action)
       return item ? { label: item.label } : undefined
     }
+    case "prompt":
+      return block.action === action ? { label: block.label } : undefined
+    case "check":
+    case "counter":
+    case "choice":
+      return block.action === action ? { label: block.label ?? "" } : undefined
+    case "scroll": {
+      const item = block.items.find((i) => i.action === action)
+      return item ? { label: item.title } : undefined
+    }
     default:
       return undefined
   }
 }
 
+type FaceEntry = NonNullable<ReturnType<typeof widgetFaceEntryAt>>
+
+const entryLabel = (entry: FaceEntry) =>
+  "label" in entry ? { label: entry.label, fields: entry.fields } : { label: entry.title }
+
+function faceAction(widget: KitWidget, action: string, path: string) {
+  const entry = widgetFaceEntryAt(widget, path)
+  return entry?.action === action ? entryLabel(entry) : undefined
+}
+
 export function actionTarget(widget: KitWidget, action: string, path: string): WidgetTarget | undefined {
   const block = widgetBlockAt(widget, path)
-  const found = block && labelIn(block, action)
+  const found = block ? labelIn(block, action) : faceAction(widget, action, path)
   if (!found) return undefined
-  if (runRe.test(action)) return { kind: "shot", run: action, label: found.label }
+  if (runRe.test(action)) return { kind: "shot", run: action, label: found.label || widget.title }
   const ref = refOf(action)
-  return ref ? { kind: "run", ref, label: found.label, fields: actionFields(found.fields) } : undefined
+  return ref ? { kind: "run", ref, label: found.label || widget.title, fields: actionFields(found.fields) } : undefined
+}
+
+function faceEntries({ face }: KitWidget): FaceEntry[] {
+  const parts = [face, face?.s, face?.m, face?.l]
+  return parts.flatMap((part): FaceEntry[] => part?.buttons ?? []).concat(parts.flatMap((part) => part?.rows ?? []))
 }
 
 function walk(blocks: readonly WidgetBlock[], fn: (b: WidgetBlock) => void) {
@@ -147,10 +173,16 @@ function walk(blocks: readonly WidgetBlock[], fn: (b: WidgetBlock) => void) {
 export function failingLabels(widget: KitWidget, failing: readonly string[] | undefined): string[] {
   const out: string[] = []
   if (!failing?.length) return out
+  const add = (label: string) => {
+    const name = label || widget.title
+    if (!out.includes(name)) out.push(name)
+  }
+  for (const entry of faceEntries(widget))
+    if (entry.action && failing.includes(entry.action)) add(entryLabel(entry).label)
   walk(widget.blocks, (b) => {
     for (const action of failing) {
       const found = labelIn(b, action)
-      if (found && !out.includes(found.label)) out.push(found.label)
+      if (found) add(found.label)
     }
   })
   return out

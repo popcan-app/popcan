@@ -3,6 +3,7 @@ import type { ComponentProps } from "react"
 import type * as K from "@popcan/ui"
 import { formatBytes, formatSize } from "@popcan/ui"
 import { t } from "./index"
+import { widgetKit, widgetProps } from "./kit-widgets.gen"
 
 const prim = (x: unknown) => (typeof x === "string" || typeof x === "number" ? x : String(x ?? ""))
 
@@ -223,6 +224,7 @@ const kit = {} as {
   weekGrid: typeof K.weekGridLabels
   widgetCard: typeof K.widgetCardLabels
   widgetChart: typeof K.widgetChartLabels
+  widgetFace: typeof K.widgetFaceLabels
   widgetGallery: typeof K.widgetGalleryLabels
   widgetList: typeof K.widgetListLabels
   widgetLookMenu: typeof K.widgetLookMenuLabels
@@ -230,7 +232,7 @@ const kit = {} as {
   yearGrid: typeof K.yearGridLabels
 }
 
-Object.assign(kit, {
+Object.assign(kit, widgetKit, {
   actor: {
     you: t("ui.actor.you"),
     agent: t("ui.actor.agent"),
@@ -2218,54 +2220,10 @@ Object.assign(kit, {
     edit: t("ui.vpnConnectionCard.edit"),
     remove: t("ui.vpnConnectionCard.remove"),
   } satisfies typeof K.vpnConnectionCardLabels,
-  walletFace: {
-    numberLabel: (last) => t("ui.walletFace.numberLabel", { last: last == null ? "none" : String(last) }),
-  } satisfies typeof K.walletFaceLabels,
   weekGrid: {
     allDayLabel: t("ui.weekGrid.allDayLabel"),
     moreLabel: (count) => t("ui.weekGrid.moreLabel", { count: count }),
   } satisfies typeof K.weekGridLabels,
-  widgetCard: {
-    makerLabel: (maker, updated) => t("ui.widgetCard.makerLabel", { updated: updated == null ? "none" : String(updated), maker: maker }),
-  } satisfies typeof K.widgetCardLabels,
-  widgetChart: {
-    empty: t("ui.widgetChart.empty"),
-    categoryHeader: t("ui.widgetChart.categoryHeader"),
-    totalHeader: t("ui.widgetChart.totalHeader"),
-  } satisfies typeof K.widgetChartLabels,
-  widgetGallery: {
-    failedLabel: t("ui.widgetGallery.failedLabel"),
-  } satisfies typeof K.widgetGalleryLabels,
-  widgetList: {
-    moreLabel: (hidden) => t("ui.widgetList.moreLabel", { hidden: hidden }),
-    empty: t("ui.widgetList.empty"),
-  } satisfies typeof K.widgetListLabels,
-  widgetLookMenu: {
-    menuLabel: (title) => t("ui.widgetLookMenu.menuLabel", { title: title }),
-    sizeLabel: t("ui.widgetLookMenu.sizeLabel"),
-    toneLabel: t("ui.widgetLookMenu.toneLabel"),
-    sizeLabels: {
-      s: t("ui.widgetLookMenu.sizeLabels.s"),
-      m: t("ui.widgetLookMenu.sizeLabels.m"),
-      l: t("ui.widgetLookMenu.sizeLabels.l"),
-      w: t("ui.widgetLookMenu.sizeLabels.w"),
-    },
-    toneLabels: {
-      plain: t("ui.widgetLookMenu.toneLabels.plain"),
-      tint: t("ui.widgetLookMenu.toneLabels.tint"),
-      solid: t("ui.widgetLookMenu.toneLabels.solid"),
-    },
-    askLabel: t("ui.widgetLookMenu.askLabel"),
-    openSkillLabel: t("ui.widgetLookMenu.openSkillLabel"),
-    removeLabel: t("ui.widgetLookMenu.removeLabel"),
-  } satisfies typeof K.widgetLookMenuLabels,
-  widgetUpdated: {
-    justNow: t("ui.widgetUpdated.justNow"),
-    minutes: (count) => t("ui.widgetUpdated.minutes", { count: count }),
-    hours: (count) => t("ui.widgetUpdated.hours", { count: count }),
-    days: (count) => t("ui.widgetUpdated.days", { count: count }),
-    longAgo: t("ui.widgetUpdated.longAgo"),
-  } satisfies typeof K.widgetUpdatedLabels,
   yearGrid: {
     countLabel: (count) => t("ui.yearGrid.countLabel", { count: count }),
   } satisfies typeof K.yearGridLabels,
@@ -2274,6 +2232,7 @@ Object.assign(kit, {
 export { kit }
 
 export const kitProps = {
+  ...widgetProps,
   accessMatrix: { labels: kit.accessMatrix } satisfies Partial<ComponentProps<typeof K.AccessMatrix>>,
   accountCard: { labels: kit.accountCard } satisfies Partial<ComponentProps<typeof K.AccountCard>>,
   achievementCan: { labels: kit.achievementCan } satisfies Partial<ComponentProps<typeof K.AchievementCan>>,
@@ -2474,13 +2433,6 @@ export const kitProps = {
   variablesForm: { addLabel: kit.variablesForm.addLabel, limitLabel: kit.variablesForm.limitLabel, nameLabel: kit.variablesForm.nameLabel, removeLabel: kit.variablesForm.removeLabel, saveLabel: kit.variablesForm.saveLabel, valueLabel: kit.variablesForm.valueLabel } satisfies Partial<ComponentProps<typeof K.VariablesForm>>,
   voicemailPlayer: { pauseLabel: kit.voicemailPlayer.pauseLabel, playLabel: kit.voicemailPlayer.playLabel, positionText: kit.voicemailPlayer.positionText, transcriptLabel: kit.voicemailPlayer.transcriptLabel } satisfies Partial<ComponentProps<typeof K.VoicemailPlayer>>,
   vpnConnectionCard: { labels: kit.vpnConnectionCard } satisfies Partial<ComponentProps<typeof K.VpnConnectionCard>>,
-  walletFace: { numberLabel: kit.walletFace.numberLabel } satisfies Partial<ComponentProps<typeof K.WalletFace>>,
   weekGrid: { allDayLabel: kit.weekGrid.allDayLabel, moreLabel: kit.weekGrid.moreLabel } satisfies Partial<ComponentProps<typeof K.WeekGrid>>,
-  widgetCard: { makerLabel: kit.widgetCard.makerLabel } satisfies Partial<ComponentProps<typeof K.WidgetCard>>,
-  widgetChart: { categoryHeader: kit.widgetChart.categoryHeader, empty: kit.widgetChart.empty, totalHeader: kit.widgetChart.totalHeader } satisfies Partial<ComponentProps<typeof K.WidgetChart>>,
-  widgetGallery: { failedLabel: kit.widgetGallery.failedLabel } satisfies Partial<ComponentProps<typeof K.WidgetGallery>>,
-  widgetList: { empty: kit.widgetList.empty, moreLabel: kit.widgetList.moreLabel } satisfies Partial<ComponentProps<typeof K.WidgetList>>,
-  widgetLookMenu: { askLabel: kit.widgetLookMenu.askLabel, menuLabel: kit.widgetLookMenu.menuLabel, openSkillLabel: kit.widgetLookMenu.openSkillLabel, removeLabel: kit.widgetLookMenu.removeLabel, sizeLabel: kit.widgetLookMenu.sizeLabel, toneLabel: kit.widgetLookMenu.toneLabel } satisfies Partial<ComponentProps<typeof K.WidgetLookMenu>>,
-  widgetUpdated: { labels: kit.widgetUpdated } satisfies Partial<ComponentProps<typeof K.WidgetUpdated>>,
   yearGrid: { countLabel: kit.yearGrid.countLabel } satisfies Partial<ComponentProps<typeof K.YearGrid>>,
 }

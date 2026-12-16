@@ -41,7 +41,7 @@ func (q *Queries) DeleteWidget(ctx context.Context, id string) error {
 }
 
 const getWidget = `-- name: GetWidget :one
-SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono FROM widgets WHERE id = ?
+SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face FROM widgets WHERE id = ?
 `
 
 func (q *Queries) GetWidget(ctx context.Context, id string) (Widget, error) {
@@ -63,12 +63,13 @@ func (q *Queries) GetWidget(ctx context.Context, id string) (Widget, error) {
 		&i.HideHeader,
 		&i.Flush,
 		&i.Mono,
+		&i.Face,
 	)
 	return i, err
 }
 
 const insertWidget = `-- name: InsertWidget :exec
-INSERT INTO widgets (id, owner, title, icon, accent, hide_header, flush, mono, blocks, size, tone, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO widgets (id, owner, title, icon, accent, hide_header, flush, mono, face, blocks, size, tone, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertWidgetParams struct {
@@ -80,6 +81,7 @@ type InsertWidgetParams struct {
 	HideHeader int64
 	Flush      int64
 	Mono       int64
+	Face       string
 	Blocks     string
 	Size       string
 	Tone       string
@@ -98,6 +100,7 @@ func (q *Queries) InsertWidget(ctx context.Context, arg InsertWidgetParams) erro
 		arg.HideHeader,
 		arg.Flush,
 		arg.Mono,
+		arg.Face,
 		arg.Blocks,
 		arg.Size,
 		arg.Tone,
@@ -109,7 +112,7 @@ func (q *Queries) InsertWidget(ctx context.Context, arg InsertWidgetParams) erro
 }
 
 const listWidgets = `-- name: ListWidgets :many
-SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono FROM widgets ORDER BY position, created_at, id
+SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face FROM widgets ORDER BY position, created_at, id
 `
 
 func (q *Queries) ListWidgets(ctx context.Context) ([]Widget, error) {
@@ -137,6 +140,7 @@ func (q *Queries) ListWidgets(ctx context.Context) ([]Widget, error) {
 			&i.HideHeader,
 			&i.Flush,
 			&i.Mono,
+			&i.Face,
 		); err != nil {
 			return nil, err
 		}
@@ -152,7 +156,7 @@ func (q *Queries) ListWidgets(ctx context.Context) ([]Widget, error) {
 }
 
 const listWidgetsByOwner = `-- name: ListWidgetsByOwner :many
-SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono FROM widgets WHERE owner = ? ORDER BY position, created_at, id
+SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face FROM widgets WHERE owner = ? ORDER BY position, created_at, id
 `
 
 func (q *Queries) ListWidgetsByOwner(ctx context.Context, owner string) ([]Widget, error) {
@@ -180,6 +184,7 @@ func (q *Queries) ListWidgetsByOwner(ctx context.Context, owner string) ([]Widge
 			&i.HideHeader,
 			&i.Flush,
 			&i.Mono,
+			&i.Face,
 		); err != nil {
 			return nil, err
 		}
@@ -195,10 +200,11 @@ func (q *Queries) ListWidgetsByOwner(ctx context.Context, owner string) ([]Widge
 }
 
 const updateWidgetBlocks = `-- name: UpdateWidgetBlocks :exec
-UPDATE widgets SET blocks = ?, updated_at = ? WHERE id = ? AND owner = ?
+UPDATE widgets SET face = ?, blocks = ?, updated_at = ? WHERE id = ? AND owner = ?
 `
 
 type UpdateWidgetBlocksParams struct {
+	Face      string
 	Blocks    string
 	UpdatedAt int64
 	ID        string
@@ -207,6 +213,7 @@ type UpdateWidgetBlocksParams struct {
 
 func (q *Queries) UpdateWidgetBlocks(ctx context.Context, arg UpdateWidgetBlocksParams) error {
 	_, err := q.db.ExecContext(ctx, updateWidgetBlocks,
+		arg.Face,
 		arg.Blocks,
 		arg.UpdatedAt,
 		arg.ID,
@@ -216,7 +223,7 @@ func (q *Queries) UpdateWidgetBlocks(ctx context.Context, arg UpdateWidgetBlocks
 }
 
 const updateWidgetDefinition = `-- name: UpdateWidgetDefinition :exec
-UPDATE widgets SET title = ?, icon = ?, accent = ?, hide_header = ?, flush = ?, mono = ?, blocks = ?, updated_at = ? WHERE id = ? AND owner = ?
+UPDATE widgets SET title = ?, icon = ?, accent = ?, hide_header = ?, flush = ?, mono = ?, face = ?, blocks = ?, updated_at = ? WHERE id = ? AND owner = ?
 `
 
 type UpdateWidgetDefinitionParams struct {
@@ -226,6 +233,7 @@ type UpdateWidgetDefinitionParams struct {
 	HideHeader int64
 	Flush      int64
 	Mono       int64
+	Face       string
 	Blocks     string
 	UpdatedAt  int64
 	ID         string
@@ -240,6 +248,7 @@ func (q *Queries) UpdateWidgetDefinition(ctx context.Context, arg UpdateWidgetDe
 		arg.HideHeader,
 		arg.Flush,
 		arg.Mono,
+		arg.Face,
 		arg.Blocks,
 		arg.UpdatedAt,
 		arg.ID,
@@ -272,7 +281,7 @@ func (q *Queries) UpdateWidgetLayout(ctx context.Context, arg UpdateWidgetLayout
 }
 
 const widgetAssetBlocks = `-- name: WidgetAssetBlocks :many
-SELECT blocks FROM widgets WHERE instr(blocks, 'asset:') > 0
+SELECT CAST(face || ' ' || blocks AS TEXT) AS refs FROM widgets WHERE instr(face, 'asset:') > 0 OR instr(blocks, 'asset:') > 0
 `
 
 func (q *Queries) WidgetAssetBlocks(ctx context.Context) ([]string, error) {
@@ -283,11 +292,11 @@ func (q *Queries) WidgetAssetBlocks(ctx context.Context) ([]string, error) {
 	defer rows.Close()
 	items := []string{}
 	for rows.Next() {
-		var blocks string
-		if err := rows.Scan(&blocks); err != nil {
+		var refs string
+		if err := rows.Scan(&refs); err != nil {
 			return nil, err
 		}
-		items = append(items, blocks)
+		items = append(items, refs)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

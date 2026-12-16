@@ -1108,4 +1108,5 @@ type Widget struct {
 	HideHeader int64
 	Flush      int64
 	Mono       int64
+	Face       string
 }

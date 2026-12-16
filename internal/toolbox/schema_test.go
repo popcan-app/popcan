@@ -100,7 +100,7 @@ func subsetProblems(at string, s map[string]any, top bool) []string {
 }
 
 // Widget blocks are a recursive union that the subset cannot spell out without $ref; widgets_schema answers it in full.
-var openBlocks = []string{"widget_define $.definition.blocks[]: open object", "widget_preview $.definition.blocks[]: open object", "widget_update $.blocks[]: open object"}
+var openBlocks = []string{"widget_update $.blocks[]: open object"}
 
 func TestSchemasStayInTheCommonSubset(t *testing.T) {
 	tools := everyTool(t)
