@@ -24,7 +24,7 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 
 - `make check`: the gate (generated code fresh, Go lint/vet/tests/cross/build, TS fmt/lint/types/tests, vendored copies intact, `formula check`)
 - `make gen`: sqlc, the OpenAPI document, the TypeScript client and `web/src/i18n/kit.gen.ts`
-- `make web`: build the panel into `internal/webui/static`; `make release` builds the panel and the binary
+- `make web`: build the panel into `internal/webui/static` and the chat cards into `internal/cards/static`; `make release` builds the panel and the binary
 - `make label`, `make translations`: re-vendor the kit and the strings from the sibling checkouts
 - `make it`: integration tests against Docker and the device image (Lima VM)
 

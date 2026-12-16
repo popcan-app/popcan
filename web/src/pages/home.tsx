@@ -34,7 +34,6 @@ import {
   type EventTone,
   type ActionOutput,
   type WidgetAccent,
-  type WidgetBlockLabels,
   type WidgetDefinition as KitWidget,
   type WidgetSize,
   type WidgetTone,
@@ -97,6 +96,7 @@ import { layoutOf, moveWidget } from "../lib/home-layout"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
+import { blockLabels, sizeLabels } from "../lib/widget-labels"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
 import { FailingNote } from "./automation"
@@ -157,24 +157,10 @@ function iconOf(name: string): ReactNode {
   return createElement((ICONS as Record<string, LucideIcon | undefined>)[name] ?? LayoutGrid)
 }
 
-const sizeLabels: Record<WidgetSize, string> = {
-  s: t("ui.widgetLookMenu.sizeLabels.s"),
-  m: t("ui.widgetLookMenu.sizeLabels.m"),
-  l: t("ui.widgetLookMenu.sizeLabels.l"),
-  w: t("ui.widgetLookMenu.sizeLabels.w"),
-}
 const toneLabels: Record<WidgetTone, string> = {
   plain: t("ui.widgetLookMenu.toneLabels.plain"),
   tint: t("ui.widgetLookMenu.toneLabels.tint"),
   solid: t("ui.widgetLookMenu.toneLabels.solid"),
-}
-
-const blockLabels: WidgetBlockLabels = {
-  list: kitProps.widgetList,
-  chart: kitProps.widgetChart,
-  gallery: kitProps.widgetGallery,
-  updated: kitProps.widgetUpdated.labels,
-  wallet: kitProps.walletFace,
 }
 
 type ShotView = Pick<HomeWidgetShot, "label" | "run">

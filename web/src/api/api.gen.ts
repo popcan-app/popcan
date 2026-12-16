@@ -53,6 +53,11 @@ export type AdminToken = {
   scopes: string[]
 }
 
+export type AgentChatCardRequest = {
+  arguments: Record<string, unknown>
+  tool: string
+}
+
 export type AgentChatCreateRequest = {
   connection?: string
   text?: string
@@ -394,6 +399,10 @@ export type Capture = {
   state: "on" | "window" | "owner-off" | "default-off" | "no-consent" | "restart" | "unsupported"
 }
 
+export type CardResult = {
+  text: string
+}
+
 export type CeremonyOutBody = {
   ceremony: string
   options: unknown
@@ -415,6 +424,12 @@ export type Chat = {
   updatedAt: number
 }
 
+export type ChatCard = {
+  /** The card's data, as MCP clients get it in structuredContent; untrusted */
+  data: unknown
+  name: string
+}
+
 export type ChatItem = {
   at: number
   id: string
@@ -425,6 +440,8 @@ export type ChatItem = {
 
 export type ChatToolCall = {
   args?: unknown
+  /** The card the panel draws for this call; only the latest ones carry it */
+  card?: ChatCard
   /** The output was longer and was cut */
   cut?: boolean
   /** How many images the tool returned; they are not part of the view */
@@ -3953,6 +3970,11 @@ export type Zone = {
 /** Stop a running chat */
 export function agentChatCancel(params: { id: string }, options?: RequestOptions): Promise<Chat> {
   return request<Chat>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/cancel`, undefined, undefined, options)
+}
+
+/** Call a tool a card in the chat may call, with the agent's rights */
+export function agentChatCard(params: { id: string; item: string }, body: AgentChatCardRequest, options?: RequestOptions): Promise<CardResult> {
+  return request<CardResult>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/items/${encodeURIComponent(String(params.item))}/card`, undefined, body, options)
 }
 
 /** Start a chat, optionally with a first message */

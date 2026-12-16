@@ -34,6 +34,7 @@ const (
 	MaxArgsBytes = 8 << 20
 	MaxTextBytes = 96 << 10
 	MaxImages    = 4
+	MaxCardBytes = 512 << 10
 )
 
 type Caller struct {
@@ -67,9 +68,24 @@ type Image struct {
 	Data []byte
 }
 
+// Card is what a tool shows the owner in a chat next to its text, which always says everything the card does.
+type Card struct {
+	Name string
+	Data json.RawMessage
+	// Private makes what only the card may see, never the model or the stored chat. It runs when a client shows the card.
+	Private func(ctx context.Context) map[string]any
+}
+
 type Result struct {
 	Text   string
 	Images []Image
+	Card   *Card
+}
+
+// CardSpec names the card a tool's results are shown in and the tools that card may call.
+type CardSpec struct {
+	Name  string
+	Calls []string
 }
 
 type Tool struct {
@@ -83,6 +99,8 @@ type Tool struct {
 	Group  string
 	Schema json.RawMessage
 	Call   func(ctx context.Context, c Caller, args json.RawMessage) (Result, error)
+
+	Card *CardSpec
 
 	// Digest tools act on the phone and append a report of what changed to their result.
 	Digest bool
@@ -186,7 +204,11 @@ func withoutDevice(tool string, args json.RawMessage) json.RawMessage {
 	return b
 }
 
-const GroupSkill = "skill"
+const (
+	GroupSkill = "skill"
+	// GroupCard holds tools only a card calls. Listing apart hides them from models and protects nothing: Call checks the scope.
+	GroupCard = "card"
+)
 
 func (b *Box) List(c Caller, groups ...string) []Tool {
 	out := make([]Tool, 0, len(b.tools))
@@ -257,6 +279,9 @@ func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMess
 	res.Text = capText(res.Text, MaxTextBytes)
 	if len(res.Images) > MaxImages {
 		res.Images = res.Images[:MaxImages]
+	}
+	if res.Card != nil && (t.Card == nil || res.Card.Name != t.Card.Name || len(res.Card.Data) > MaxCardBytes) {
+		res.Card = nil
 	}
 	return res, nil
 }

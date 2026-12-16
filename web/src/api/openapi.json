@@ -203,6 +203,25 @@
         ],
         "type": "object"
       },
+      "Agent-chat-cardRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "arguments": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "tool": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "arguments"
+        ],
+        "type": "object"
+      },
       "Agent-chat-createRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1515,6 +1534,18 @@
         ],
         "type": "object"
       },
+      "CardResult": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
       "CeremonyOutBody": {
         "additionalProperties": false,
         "properties": {
@@ -1602,6 +1633,22 @@
         ],
         "type": "object"
       },
+      "ChatCard": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "description": "The card's data, as MCP clients get it in structuredContent; untrusted"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "data"
+        ],
+        "type": "object"
+      },
       "ChatItem": {
         "additionalProperties": false,
         "properties": {
@@ -1638,6 +1685,10 @@
         "additionalProperties": false,
         "properties": {
           "args": {},
+          "card": {
+            "$ref": "#/components/schemas/ChatCard",
+            "description": "The card the panel draws for this call; only the latest ones carry it"
+          },
           "cut": {
             "description": "The output was longer and was cut",
             "type": "boolean"
@@ -15967,6 +16018,78 @@
           }
         ],
         "summary": "Stop a running chat",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/chats/{id}/items/{item}/card": {
+      "post": {
+        "description": "Takes only the tools the card names, with the scopes that both the agent and the caller hold.",
+        "operationId": "agent-chat-card",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agent-chat-cardRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.chat"
+            ]
+          }
+        ],
+        "summary": "Call a tool a card in the chat may call, with the agent's rights",
         "tags": [
           "Agent"
         ]
