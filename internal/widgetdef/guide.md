@@ -15,47 +15,165 @@ A widget is one card that answers one question at a glance.
 A number with its history:
 
 ```json
-{"title":"Electricity","face":{"layout":"split","palette":"green","label":"Electricity today","big":"8.4 kWh","title":"Less than usual","note":"Read at 18:00","picture":{"kind":"figure","figure":"bars","label":"Use by hour","values":[3,2,2,4,7,9,6,5]},"s":{"title":"8.4 kWh"}}}
+{
+  "title": "Electricity",
+  "face": {
+    "layout": "split",
+    "palette": "green",
+    "label": "Electricity today",
+    "big": "8.4 kWh",
+    "title": "Less than usual",
+    "note": "Read at 18:00",
+    "picture": { "kind": "figure", "figure": "bars", "label": "Use by hour", "values": [3, 2, 2, 4, 7, 9, 6, 5] },
+    "s": { "title": "8.4 kWh" }
+  }
+}
 ```
 
 A flight, the answer changes with the state:
 
 ```json
-{"title":"Flight to Lisbon","face":{"palette":"blue","label":"LX 2084 to Lisbon","big":"Gate C12","title":"Boarding at 14:20","detail":"was gate B59","picture":{"kind":"figure","figure":"flight","label":"Not left yet","value":0},"buttons":[{"label":"Show the pass","icon":"qr-code","action":"flights#pass"}],"s":{"detail":"14:20"}}}
+{
+  "title": "Flight to Lisbon",
+  "face": {
+    "palette": "blue",
+    "label": "LX 2084 to Lisbon",
+    "big": "Gate C12",
+    "title": "Boarding at 14:20",
+    "detail": "was gate B59",
+    "picture": { "kind": "figure", "figure": "flight", "label": "Not left yet", "value": 0 },
+    "buttons": [{ "label": "Show the pass", "icon": "qr-code", "action": "flights#pass" }],
+    "s": { "detail": "14:20" }
+  }
+}
 ```
 
 A counter with undo:
 
 ```json
-{"title":"Water","face":{"palette":"sky","label":"Water today","picture":{"kind":"figure","figure":"pills","label":"Glasses today","value":4,"max":8}},"blocks":[{"type":"counter","label":"Glasses","value":4,"goal":8,"action":"water#drink","fallback":"4 of 8 glasses"}]}
+{
+  "title": "Water",
+  "face": {
+    "palette": "sky",
+    "label": "Water today",
+    "picture": { "kind": "figure", "figure": "pills", "label": "Glasses today", "value": 4, "max": 8 }
+  },
+  "blocks": [
+    {
+      "type": "counter",
+      "label": "Glasses",
+      "value": 4,
+      "goal": 8,
+      "action": "water#drink",
+      "fallback": "4 of 8 glasses"
+    }
+  ]
+}
 ```
 
 A list to tick off:
 
 ```json
-{"title":"Groceries","face":{"palette":"yellow","title":"Groceries","note":"For Saturday"},"blocks":[{"type":"check","action":"shopping#tick","items":[{"id":"milk","title":"Milk","done":true},{"id":"bread","title":"Bread"},{"id":"eggs","title":"Eggs","detail":"Two boxes"}],"empty":"All bought"}]}
+{
+  "title": "Groceries",
+  "face": { "palette": "yellow", "title": "Groceries", "note": "For Saturday" },
+  "blocks": [
+    {
+      "type": "check",
+      "action": "shopping#tick",
+      "items": [
+        { "id": "milk", "title": "Milk", "done": true },
+        { "id": "bread", "title": "Bread" },
+        { "id": "eggs", "title": "Eggs", "detail": "Two boxes" }
+      ],
+      "empty": "All bought"
+    }
+  ]
+}
 ```
 
 A parcel with a code behind a tap:
 
 ```json
-{"title":"Parcel","face":{"layout":"scene","palette":"kraft","label":"Parcel locker","title":"Ready to pick up","detail":"Until Friday 21:00","picture":{"kind":"scene","scene":"box","stamp":"EX-114"}},"blocks":[{"type":"reveal","label":"Pickup code","button":"Show code","secret":{"text":"471 902"}}]}
+{
+  "title": "Parcel",
+  "face": {
+    "layout": "scene",
+    "palette": "kraft",
+    "label": "Parcel locker",
+    "title": "Ready to pick up",
+    "detail": "Until Friday 21:00",
+    "picture": { "kind": "scene", "scene": "box", "stamp": "EX-114" }
+  },
+  "blocks": [{ "type": "reveal", "label": "Pickup code", "button": "Show code", "secret": { "text": "471 902" } }]
+}
 ```
 
 A question to a skill:
 
 ```json
-{"title":"Notes","face":{"palette":"lavender","title":"What is on your mind?"},"blocks":[{"type":"prompt","label":"New note","placeholder":"Buy stamps","button":"Save","to":"Your notes","maxLength":500,"action":"notes#add"}]}
+{
+  "title": "Notes",
+  "face": { "palette": "lavender", "title": "What is on your mind?" },
+  "blocks": [
+    {
+      "type": "prompt",
+      "label": "New note",
+      "placeholder": "Buy stamps",
+      "button": "Save",
+      "to": "Your notes",
+      "maxLength": 500,
+      "action": "notes#add"
+    }
+  ]
+}
 ```
 
 Who still owes for dinner:
 
 ```json
-{"title":"Dinner","face":{"palette":"rust","label":"Dinner on Friday","big":"$96"},"blocks":[{"type":"split","label":"Dinner on Friday","parts":[{"id":"ann","label":"Ann","value":32,"text":"$32","done":true},{"id":"ben","label":"Ben","value":32,"text":"$32"},{"id":"me","label":"Me","value":32,"text":"$32","done":true}]}]}
+{
+  "title": "Dinner",
+  "face": { "palette": "rust", "label": "Dinner on Friday", "big": "$96" },
+  "blocks": [
+    {
+      "type": "split",
+      "label": "Dinner on Friday",
+      "parts": [
+        { "id": "ann", "label": "Ann", "value": 32, "text": "$32", "done": true },
+        { "id": "ben", "label": "Ben", "value": 32, "text": "$32" },
+        { "id": "me", "label": "Me", "value": 32, "text": "$32", "done": true }
+      ]
+    }
+  ]
+}
 ```
 
 Deliveries as rows, with a street map you supply as lines from OpenStreetMap data:
 
 ```json
-{"title":"Courier","face":{"layout":"side","palette":"paper","label":"Courier","big":"12 min","title":"Two stops before you","rows":[{"title":"Order 1180","value":"14:40","icon":"package","strong":true}],"picture":{"kind":"map","source":"openstreetmap","label":"The courier is two streets away","streets":[{"width":2,"line":[52.3702,4.8952,52.3716,4.8991]},{"width":1,"line":[52.3699,4.8979,52.3721,4.8960]}],"route":[52.3702,4.8952,52.3709,4.8971,52.3716,4.8991],"done":0.4,"here":"moped","end":"house"}}}
+{
+  "title": "Courier",
+  "face": {
+    "layout": "side",
+    "palette": "paper",
+    "label": "Courier",
+    "big": "12 min",
+    "title": "Two stops before you",
+    "rows": [{ "title": "Order 1180", "value": "14:40", "icon": "package", "strong": true }],
+    "picture": {
+      "kind": "map",
+      "source": "openstreetmap",
+      "label": "The courier is two streets away",
+      "streets": [
+        { "width": 2, "line": [52.3702, 4.8952, 52.3716, 4.8991] },
+        { "width": 1, "line": [52.3699, 4.8979, 52.3721, 4.896] }
+      ],
+      "route": [52.3702, 4.8952, 52.3709, 4.8971, 52.3716, 4.8991],
+      "done": 0.4,
+      "here": "moped",
+      "end": "house"
+    }
+  }
+}
 ```

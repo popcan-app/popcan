@@ -286,7 +286,7 @@ func TestPreviewErrorsCarryNoCard(t *testing.T) {
 	cs := e.client(t, e.token(t, "widgets.read"), showsCards)
 	for name, tc := range map[string]struct{ args, want string }{
 		"oversized": {`{"id":"card","definition":{"title":"T","blocks":[{"type":"text","text":"` + strings.Repeat("x", 200<<10) + `"}]}}`, ""},
-		"hostile":   {`{"id":"card","definition":{"title":"T","blocks":[{"type":"html","html":"<script>alert(1)</script>"}]}}`, "blocks[0]"},
+		"hostile":   {`{"id":"card","definition":{"title":"T","blocks":[{"type":"html","html":"<script>alert(1)</script>"}]}}`, "blocks.0.type: unknown_type"},
 	} {
 		res := preview(t, cs, tc.args)
 		text := res.Content[0].(*sdk.TextContent).Text
