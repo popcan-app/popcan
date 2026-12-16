@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 const Guide = `How to write a skill that keeps working. skills_types has the API; the problems skills_save answers warn where a draft strays from this.
@@ -18,6 +19,7 @@ Files, one job each:
 - types.ts: interfaces and types: the app's API responses as traffic_get shows them, your table rows, params and results. Import them with import type { Order } from "./types".
 - one file per feature (sync.ts, offers.ts): the fn(...) functions. Keep them thin: taps and traffic.capture, then a call to a parser.
 - parse.ts (or helpers.ts): pure functions that turn a decoded response into your types, rows or Wallet input. No devices, traffic, db or Date.now() in them, so a test runs them on fixtures. utils.ts: small generic helpers (numbers, dates, money).
+- ../../shared/: helpers two skills use, changed with workspace_edit.
 
 Tests: import { test, expect } from "popcan/test"; skills_test runs every *.test.ts against fakes.
 - Next to every file with logic its test: parse.ts gets parse.test.ts. Cover each parser and mapping and its edge cases: an empty list, a missing or null field, "2,50" and "" as numbers, dates across a DST change, an unknown status.
@@ -49,7 +51,7 @@ func styleWarning(file string, line int, msg string) scripthost.Problem {
 }
 
 func isCode(p string) bool {
-	return (strings.HasSuffix(p, ".ts") || strings.HasSuffix(p, ".js")) && !strings.HasSuffix(p, ".d.ts")
+	return !strings.HasPrefix(p, workspace.Agents+"/") && (strings.HasSuffix(p, ".ts") || strings.HasSuffix(p, ".js")) && !strings.HasSuffix(p, ".d.ts")
 }
 
 func isTest(p string) bool {

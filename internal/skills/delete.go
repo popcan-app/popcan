@@ -102,6 +102,7 @@ func (s *Service) Delete(ctx context.Context, slug, author string) error {
 			_ = s.repo.DeleteDraft(d.Actor, d.Slug)
 		}
 	}
+	s.leases.End(slug, "")
 	err := s.purge(ctx, slug)
 	s.mu.Unlock()
 	if err != nil {

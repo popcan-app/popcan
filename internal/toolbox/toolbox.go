@@ -21,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/wallet"
 	"github.com/popcan-app/popcan/internal/widgets"
 	"github.com/popcan-app/popcan/internal/work"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 var (
@@ -306,7 +307,7 @@ func Message(err error) string {
 	for _, known := range []error{
 		ErrUnknownTool, ErrDenied, ErrTrafficHidden, ErrScreenText, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
 		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, agenttools.ErrLease, agenttools.ErrRejected, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
-		skills.ErrStale, skills.ErrChanged, skills.ErrInvalid, ErrResume, ErrQuestion,
+		skills.ErrStale, skills.ErrChanged, skills.ErrInvalid, skills.ErrRenaming, workspace.ErrEditing, ErrResume, ErrQuestion,
 		signals.ErrDenied, signals.ErrInvalid,
 		assets.ErrInvalid, assets.ErrTooLarge, assets.ErrNotFound, assets.ErrTooMany,
 		widgets.ErrInvalid, widgets.ErrNotFound, widgets.ErrForbidden, widgets.ErrTooMany,

@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
 	"github.com/popcan-app/popcan/internal/work"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 var (
@@ -61,6 +62,9 @@ type Runs interface {
 type Skills interface {
 	Get(ctx context.Context, slug string) (skills.Skill, error)
 	RunSteps(ctx context.Context, wk, run string) ([]skills.RecordedStep, bool, error)
+	EditedBy(slug string) (workspace.Lease, bool)
+	Hold(ctx context.Context, c skills.Caller, label, slug string) error
+	ReleaseBackground(c skills.Caller, slug string)
 }
 
 type Agent interface {
@@ -107,7 +111,7 @@ type Repair struct {
 type Service struct {
 	d       Deps
 	mu      sync.Mutex
-	running map[string]bool
+	running map[string]string
 	handed  map[string]*work.Work
 	done    []func(Repair)
 	base    context.Context
@@ -123,7 +127,7 @@ func New(d Deps) *Service {
 		d.Wait = DefaultWait
 	}
 	base, stop := context.WithCancel(context.Background())
-	return &Service{d: d, running: map[string]bool{}, handed: map[string]*work.Work{}, base: base, stop: stop}
+	return &Service{d: d, running: map[string]string{}, handed: map[string]*work.Work{}, base: base, stop: stop}
 }
 
 func (s *Service) Start(ctx context.Context) {
@@ -170,6 +174,9 @@ func (s *Service) finished(r runs.SkillRun) {
 	}
 	sk, err := s.d.Skills.Get(ctx, r.Skill)
 	if err != nil || policy(sk) == PolicyOff || s.d.Agent.Check(ctx, "") != nil {
+		return
+	}
+	if l, held := s.d.Skills.EditedBy(r.Skill); held && !l.Background {
 		return
 	}
 	if s.limited(ctx, r) != nil {
@@ -265,7 +272,7 @@ func (s *Service) Repair(ctx context.Context, runID string) (Repair, error) {
 
 func (s *Service) limited(ctx context.Context, r runs.SkillRun) error {
 	s.mu.Lock()
-	busy := s.running[r.Skill]
+	_, busy := s.running[r.Skill]
 	s.mu.Unlock()
 	if busy {
 		return ErrLimit
@@ -306,12 +313,16 @@ func (s *Service) record(ctx context.Context, r runs.SkillRun, status string) st
 
 func (s *Service) start(ctx context.Context, r runs.SkillRun, release func()) (Repair, error) {
 	s.mu.Lock()
-	if s.running[r.Skill] {
+	if _, busy := s.running[r.Skill]; busy {
 		s.mu.Unlock()
 		return Repair{}, ErrLimit
 	}
-	s.running[r.Skill] = true
+	s.running[r.Skill] = ""
 	s.mu.Unlock()
+	if err := s.d.Skills.Hold(skills.AsBackground(ctx), caller(), "the repair of "+r.Ref, r.Skill); err != nil {
+		s.free(r.Skill)
+		return Repair{}, err
+	}
 	rep := Repair{ID: s.record(ctx, r, StatusRunning), Run: r.ID, Status: StatusRunning}
 	if rep.ID == "" {
 		s.free(r.Skill)
@@ -328,11 +339,12 @@ func (s *Service) start(ctx context.Context, r runs.SkillRun, release func()) (R
 		return Repair{}, err
 	}
 	rep.Chat = chat.ID
+	s.mu.Lock()
+	s.running[r.Skill] = chat.ID
 	if w != nil {
-		s.mu.Lock()
 		s.handed[chat.ID] = w
-		s.mu.Unlock()
 	}
+	s.mu.Unlock()
 	if s.d.Tasks != nil && r.TaskID != "" {
 		s.d.Tasks.Repairing(ctx, r.TaskID, r.ID)
 	}
@@ -340,7 +352,20 @@ func (s *Service) start(ctx context.Context, r runs.SkillRun, release func()) (R
 	return rep, nil
 }
 
+func caller() skills.Caller { return skills.Caller{Kind: "agent", ID: agent.CallerID} }
+
+// Yield stops the repair of a skill somebody edits now; it ends unfixed.
+func (s *Service) Yield(skill string) {
+	s.mu.Lock()
+	chat := s.running[skill]
+	s.mu.Unlock()
+	if chat != "" {
+		s.d.Agent.Cancel(chat)
+	}
+}
+
 func (s *Service) free(skill string) {
+	s.d.Skills.ReleaseBackground(caller(), skill)
 	s.mu.Lock()
 	delete(s.running, skill)
 	s.mu.Unlock()
@@ -362,6 +387,9 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 		s.close(context.WithoutCancel(ctx), rep, fixedTree)
 	}()
 	rep.Status = StatusUnfixed
+	if l, held := s.d.Skills.EditedBy(r.Skill); held && !l.Background {
+		return
+	}
 	if _, err := s.d.Agent.Send(ctx, rep.Chat, summary(r)); err == nil {
 		c, err := s.d.Agent.Wait(ctx, rep.Chat, s.d.Wait)
 		if err != nil || c.Status == agent.StatusRunning {
@@ -410,7 +438,7 @@ func (s *Service) resume(ctx context.Context, r runs.SkillRun, w *work.Work) (ru
 		return runs.SkillRun{}, false
 	}
 	req := runs.Request{
-		Ref: r.Ref, Params: r.Params, Caller: skills.Caller{Kind: "agent", ID: agent.CallerID}, CallerLabel: agent.CallerLabel, Profile: r.Profile, Display: r.Display,
+		Ref: r.Ref, Params: r.Params, Caller: caller(), CallerLabel: agent.CallerLabel, Profile: r.Profile, Display: r.Display,
 		Resume: &skills.Resume{From: from, Steps: steps}, ResumeOf: r.ID, Work: w,
 	}
 	x, err := s.d.Runs.Submit(ctx, req)

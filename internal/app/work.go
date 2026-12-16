@@ -99,6 +99,9 @@ func flowRecord(f traffic.Flow) map[string]any {
 }
 
 func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func()) {
+	if c.Source == agent.SourceTask || c.Source == agent.SourceRepair {
+		ctx = skills.AsBackground(ctx)
+	}
 	if a.Works == nil {
 		return ctx, func() {}
 	}

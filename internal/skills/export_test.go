@@ -4,30 +4,64 @@ import (
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 func CommitUnchecked(t *testing.T, r *Repo, slug string, files scripthost.Files) string {
 	t.Helper()
-	w, err := r.r.Worktree()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, src := range files {
-		f, err := r.fs.Create(slug + "/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, werr := f.Write([]byte(src))
-		if cerr := f.Close(); werr != nil || cerr != nil {
-			t.Fatal(werr, cerr)
-		}
-		if _, err := w.Add(slug + "/" + name); err != nil {
-			t.Fatal(err)
-		}
-	}
-	h, err := r.commitAll(w, "test", "x", "Token tok_1")
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	h, err := r.change("test", "x", "Token tok_1", func(t workspace.Tree) error { return r.put(t, slug, files) })
 	if err != nil {
 		t.Fatal(err)
 	}
 	return h
+}
+
+// PutUnchecked commits a file of the workspace past the service.
+func PutUnchecked(t *testing.T, r *Repo, p, src string) {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, err := r.change("test", "x", "Token tok_1", func(t workspace.Tree) (err error) {
+		t[p], err = r.putBlob(src)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func RootTree(t *testing.T, r *Repo) string {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, err := r.head()
+	if err != nil || c == nil {
+		t.Fatal(err)
+	}
+	return c.TreeHash.String()
+}
+
+func HeadHash(t *testing.T, r *Repo) string {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, err := r.head()
+	if err != nil || c == nil {
+		t.Fatal(err)
+	}
+	return c.Hash.String()
+}
+
+// LayoutOnly is Layout stopped before the drafts.
+func LayoutOnly(t *testing.T, r *Repo, apps map[string]string) {
+	t.Helper()
+	for slug, pkg := range apps {
+		r.SetApp(slug, pkg)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, err := r.main(); err != nil {
+		t.Fatal(err)
+	}
 }

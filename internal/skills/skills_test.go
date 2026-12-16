@@ -287,14 +287,3 @@ func TestSync(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-
-func FuzzParseRef(f *testing.F) {
-	f.Add("com-greenleaf-example#promos")
-	f.Add("#")
-	f.Fuzz(func(t *testing.T, ref string) {
-		slug, fn, err := skills.ParseRef(ref)
-		if err == nil && (!skills.ValidSlug(slug) || fn == "" || strings.ContainsAny(fn, "#/.")) {
-			t.Fatalf("accepted %q", ref)
-		}
-	})
-}

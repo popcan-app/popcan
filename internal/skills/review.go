@@ -273,6 +273,8 @@ func (s *Service) Review(ctx context.Context, slug string) (SkillReview, error) 
 	return rv, nil
 }
 
+// Reject puts the last approved version back, the files of shared/ it loads too. Other skills that
+// load them wait for approval where that changes what they run.
 func (s *Service) Reject(ctx context.Context, slug string, seen Shown, author string) (Skill, error) {
 	target := func() (baseline, error) {
 		_, _, bases, err := s.pendingBaselines(ctx, slug)
@@ -284,23 +286,29 @@ func (s *Service) Reject(ctx context.Context, slug string, seen Shown, author st
 		}
 		return bases[0], nil
 	}
-	s.mu.RLock()
-	to, err := target()
-	s.mu.RUnlock()
+	err := landing(func() error {
+		s.mu.RLock()
+		to, err := target()
+		s.mu.RUnlock()
+		if err != nil {
+			return err
+		}
+		l, err := s.repo.RestoreLanding(slug, to.files)
+		if err != nil {
+			return err
+		}
+		return s.putBack(ctx, l, "Reject changes since the approved version "+to.tree[:7], author, func([]landedModule) error {
+			if _, _, err := s.shown(ctx, slug, seen); err != nil {
+				return err
+			}
+			if now, err := target(); err != nil || now.tree != to.tree {
+				return ErrChanged
+			}
+			return nil
+		}, func([]landedModule) error { return nil })
+	})
 	if err != nil {
 		return Skill{}, err
 	}
-	meta, fns, err := s.Check(ctx, to.files)
-	if err != nil {
-		return Skill{}, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, _, err := s.shown(ctx, slug, seen); err != nil {
-		return Skill{}, err
-	}
-	if now, err := target(); err != nil || now.tree != to.tree {
-		return Skill{}, ErrChanged
-	}
-	return s.store(ctx, slug, to.files, meta, fns, "Reject changes since the approved version "+to.tree[:7], author)
+	return s.Get(ctx, slug)
 }

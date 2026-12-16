@@ -756,6 +756,7 @@ type SkillApply struct {
 	Note       string
 	CreatedAt  int64
 	ResolvedAt int64
+	Changes    string
 }
 
 type SkillApproval struct {

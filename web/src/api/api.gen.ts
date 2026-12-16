@@ -1368,6 +1368,17 @@ export type Drift = {
   removed?: string[]
 }
 
+export type Editing = {
+  /** owner, or the token or chat that edits */
+  actor: string
+  /** A repair or a scheduled chat, which gives way to a live editor */
+  background: boolean
+  by: string
+  since: number
+  /** When the lease ends unless the editor goes on */
+  until: number
+}
+
 export type ExecResult = {
   lastInsertId: number
   rowsAffected: number
@@ -3068,9 +3079,13 @@ export type Skill = {
   /** The app the skill is bound to and named after */
   app?: string
   commit: string
+  /** Who is editing the skill now; its scheduled tasks are skipped meanwhile */
+  editing?: Editing
   functions: Function[]
   /** Whether the skill's app is installed on the phone */
   installed: boolean
+  /** What the skill is for: an app, a site in the browser, or neither */
+  kind: "app" | "browser" | "workflow"
   meta: Meta
   slug: string
   /** paused while the app is not installed on the phone, held while it came back with another signing key */
@@ -3087,7 +3102,11 @@ export type SkillApply = {
   fromTree?: string
   id: string
   kind: "self" | "proposal"
+  /** The skills whose code changes, through shared/ too */
+  modules: string[]
   note?: string
+  /** Every file that changes, from the root of the workspace; empty in changes older than it */
+  paths: string[]
   reasons: string[]
   resolvedAt?: number
   slug: string
@@ -5590,6 +5609,16 @@ export function skillsDraft(params: { slug: string; actor: string }, options?: R
 /** Drafts of a skill agents work on; a token sees only its own */
 export function skillsDrafts(params: { slug: string }, options?: RequestOptions): Promise<DraftRef[]> {
   return request<DraftRef[]>("GET", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/drafts`, undefined, undefined, options)
+}
+
+/** End the editing of a skill, so its scheduled tasks run again (owner only) */
+export function skillsEditingEnd(params: { slug: string }, options?: RequestOptions): Promise<Skill> {
+  return request<Skill>("DELETE", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/editing`, undefined, undefined, options)
+}
+
+/** Take a skill over from whoever edits it; their draft stays (owner only) */
+export function skillsEditingTake(params: { slug: string }, options?: RequestOptions): Promise<Skill> {
+  return request<Skill>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/editing`, undefined, undefined, options)
 }
 
 /** The files of a skill at a revision */

@@ -1,8 +1,10 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -56,14 +58,29 @@ func asking(ctx context.Context, label string) string {
 	return label
 }
 
+// subject names what a change is of: one skill, several, or the workspace's other files.
+func subject(a skills.SkillApply) string {
+	switch {
+	case a.Slug != "":
+		return "the skill " + a.Slug
+	case len(a.Modules) == 1:
+		return "the skill " + a.Modules[0]
+	case len(a.Modules) > 3:
+		return fmt.Sprintf("%d skills", len(a.Modules))
+	case len(a.Modules) > 1:
+		return "the skills " + strings.Join(a.Modules, ", ")
+	}
+	return "the workspace"
+}
+
 func (n skillNotices) SelfApplied(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
 	if n.audit != nil {
-		_ = n.audit.Record(ctx, "agent:"+a.Actor, "skills-self-apply", a.Slug, http.StatusOK)
+		_ = n.audit.Record(ctx, "agent:"+a.Actor, "skills-self-apply", cmp.Or(a.Slug, strings.Join(a.Modules, ":"), "workspace"), http.StatusOK)
 	}
 	who := asking(ctx, a.Caller)
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + a.Actor,
-		Title: who + " changed the skill " + a.Slug, Body: noteText(a.Note, nil), Details: patchText(diff),
+		Title: who + " changed " + subject(a), Body: noteText(a.Note, nil), Details: patchText(diff),
 		Options: []string{answerKeep, answerRevert}, TTL: cardTTL, Skill: a.Slug,
 	})
 }
@@ -72,7 +89,7 @@ func (n skillNotices) Proposed(ctx context.Context, a skills.SkillApply, diff []
 	who := asking(ctx, a.Caller)
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + a.Actor,
-		Title: who + " proposes a change to the skill " + a.Slug, Body: noteText(a.Note, a.Reasons), Details: patchText(diff),
+		Title: who + " proposes a change to " + subject(a), Body: noteText(a.Note, a.Reasons), Details: patchText(diff),
 		Options: []string{answerReview, answerDrop}, TTL: cardTTL, Skill: a.Slug,
 	})
 }

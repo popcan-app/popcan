@@ -1,0 +1,782 @@
+package skills
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"path"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/workspace"
+)
+
+const landTries = 4
+
+// applyChanges is what a change of main was, kept to show it, take it and revert it exactly.
+type applyChanges struct {
+	Scope   string        `json:"scope"`
+	From    string        `json:"from"`
+	To      string        `json:"to"`
+	Key     string        `json:"key"`
+	Modules []applyModule `json:"modules"`
+	Paths   []string      `json:"paths"`
+}
+
+type applyModule struct {
+	Slug      string             `json:"slug"`
+	From      string             `json:"from"`
+	To        string             `json:"to"`
+	Approvals []db.SkillApproval `json:"approvals"`
+}
+
+// landedModule is a skill a landing changes, read as it will be on main.
+type landedModule struct {
+	ModuleChange
+	files     scripthost.Files
+	meta      Meta
+	fns       []scripthost.FnSpec
+	approvals []db.SkillApproval
+	// direct is whether the change touches the skill itself and not only files of shared/ it loads.
+	direct bool
+}
+
+// approved lists the functions a change its author may land leaves approved. Nobody looked at a
+// skill it changes only through shared/, so what waited there still does.
+func (m landedModule) approved() []string {
+	names := []string{}
+	for _, f := range m.fns {
+		if m.direct || slices.ContainsFunc(m.approvals, func(a db.SkillApproval) bool { return a.Name == f.Name && a.TreeHash == m.From }) {
+			names = append(names, f.Name)
+		}
+	}
+	return names
+}
+
+func slugsOf(mods []landedModule) []string {
+	out := make([]string, 0, len(mods))
+	for _, m := range mods {
+		out = append(out, m.Slug)
+	}
+	return out
+}
+
+// landing retries f while main keeps moving under it.
+func landing(f func() error) error {
+	for range landTries {
+		if err := f(); !errors.Is(err, ErrMoved) {
+			return err
+		}
+	}
+	return ErrChanged
+}
+
+// modules reads every skill a landing changes; always is one that counts even when it stays the same.
+func (s *Service) landedModules(ctx context.Context, l Landing, always string) ([]landedModule, error) {
+	changes, err := s.repo.Affected(l, always)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]landedModule, 0, len(changes))
+	for _, ch := range changes {
+		m := landedModule{ModuleChange: ch, direct: ch.Slug == always || slices.ContainsFunc(l.Paths, func(p string) bool { return strings.HasPrefix(p, ch.Dir+"/") })}
+		if m.approvals, err = s.q.ListSkillApprovals(ctx, ch.Slug); err != nil {
+			return nil, ErrStorage
+		}
+		if ch.To != "" {
+			if m.files, err = s.repo.TreeFiles(ch.To); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// put commits a landing and stores its skills. The caller holds s.mu.
+func (s *Service) put(ctx context.Context, l Landing, mods []landedModule, msg, author string) error {
+	for _, m := range mods {
+		if m.To == "" {
+			return bindErr("a change may not remove the skill %s; delete it instead", m.Slug)
+		}
+		if err := s.checkBinding(ctx, m.Slug, m.meta, m.fns); err != nil {
+			return err
+		}
+		now, err := s.q.ListSkillApprovals(ctx, m.Slug)
+		if err != nil {
+			return ErrStorage
+		}
+		if !reflect.DeepEqual(now, m.approvals) {
+			return ErrMoved
+		}
+	}
+	commit, err := s.repo.Land(l, msg, author)
+	if err != nil {
+		return err
+	}
+	for _, m := range mods {
+		if _, err := s.q.GetSkill(ctx, m.Slug); errors.Is(err, sql.ErrNoRows) {
+			if err := s.purge(ctx, m.Slug); err != nil {
+				return err
+			}
+		}
+		if err := s.index(ctx, m.Slug, m.To, commit, m.meta, m.fns); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// place moves a new skill of an app to the app's folder once its code told the app.
+func (s *Service) place(l Landing, mods []landedModule) (Landing, error) {
+	var err error
+	for _, m := range mods {
+		if m.meta.App == "" || AppSlug(m.meta.App) != m.Slug {
+			continue
+		}
+		s.repo.SetApp(m.Slug, m.meta.App)
+		if l, err = s.repo.Relocate(l, m.Slug); err != nil {
+			return l, err
+		}
+	}
+	return l, nil
+}
+
+// putBack lands a change the owner decided on: its skills must describe, and wait for approval
+// where their code is not what was approved.
+func (s *Service) putBack(ctx context.Context, l Landing, msg, author string, check func(mods []landedModule) error, after func(mods []landedModule) error) error {
+	mods, err := s.landedModules(ctx, l, "")
+	if err != nil {
+		return err
+	}
+	for i := range mods {
+		if mods[i].To == "" {
+			continue
+		}
+		if mods[i].meta, mods[i].fns, err = s.Check(ctx, mods[i].files); err != nil {
+			return err
+		}
+	}
+	if l, err = s.place(l, mods); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := check(mods); err != nil {
+		return err
+	}
+	if err := s.put(ctx, l, mods, msg, author); err != nil {
+		return err
+	}
+	return after(mods)
+}
+
+// ApplyDraft puts the caller's draft of a skill on main, with the files of shared/ it loads. It
+// applies on its own and stays approved when it widens nothing and weakens no check (workspace
+// AUTOMATION-PLAN §0.2, §0.5); otherwise the owner gets a card. What main got since the draft
+// started is merged in first, and it is the merged code that is checked and tested.
+func (s *Service) ApplyDraft(ctx context.Context, c Caller, label, slug, note string) (ApplyResult, error) {
+	if !ValidSlug(slug) {
+		return ApplyResult{}, ErrInvalid
+	}
+	if _, _, err := s.repo.Draft(ActorOf(c), slug); err != nil {
+		return ApplyResult{}, err
+	}
+	return s.applyDraft(ctx, c, label, slug, note)
+}
+
+// ApplyWorkspace is ApplyDraft for everything the caller's draft changes.
+func (s *Service) ApplyWorkspace(ctx context.Context, c Caller, label, note string) (ApplyResult, error) {
+	return s.applyDraft(ctx, c, label, "", note)
+}
+
+func (s *Service) applyDraft(ctx context.Context, c Caller, label, slug, note string) (ApplyResult, error) {
+	if err := s.notRenaming(); err != nil {
+		return ApplyResult{}, err
+	}
+	var res ApplyResult
+	err := landing(func() (err error) {
+		res, err = s.tryApply(ctx, c, label, slug, truncate(strings.TrimSpace(note), 500))
+		return err
+	})
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	return res, nil
+}
+
+func rootPath(dir, file string) string {
+	if rest, ok := strings.CutPrefix(file, workspace.SharedUp); ok {
+		return workspace.Shared + "/" + rest
+	}
+	return path.Join(dir, file)
+}
+
+func (s *Service) tryApply(ctx context.Context, c Caller, label, slug, note string) (ApplyResult, error) {
+	actor := ActorOf(c)
+	l, err := s.repo.DraftLanding(actor, slug)
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	if slug == "" && len(l.Paths) == 0 {
+		return ApplyResult{}, ErrNotFound
+	}
+	mods, err := s.landedModules(ctx, l, slug)
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	for _, m := range mods {
+		if m.direct {
+			if err := s.Hold(ctx, c, label, m.Slug); err != nil {
+				return ApplyResult{}, err
+			}
+		}
+	}
+	res := ApplyResult{Reasons: []string{}, TypeCheck: s.TypeCheck(), Modules: slugsOf(mods), Paths: l.Paths}
+	if slug != "" {
+		res.TreeHash = mods[slices.Index(res.Modules, slug)].To
+	}
+	alone := len(mods) == 1 && slug != ""
+	if err := s.gateLanding(ctx, l, mods, alone, &res); err != nil || len(res.Reasons) > 0 {
+		return res, err
+	}
+	reasons, forced, err := s.landingReasons(ctx, c, l, mods, alone)
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	if l, err = s.place(l, mods); err != nil {
+		return ApplyResult{}, err
+	}
+	res.Paths = l.Paths
+	a := SkillApply{
+		ID: ids.New("sap_"), Actor: actor, Caller: truncate(label, 80), Kind: ApplySelf, Status: ApplyApplied,
+		Reasons: []string{}, Note: note, CreatedAt: s.now().Unix(), Modules: res.Modules, Paths: l.Paths,
+	}
+	covered := !slices.ContainsFunc(mods, func(m landedModule) bool { return !c.covers(m.meta, m.fns) })
+	if len(reasons) > 0 && (forced || s.reviewDrafts(ctx) || !covered) {
+		a.Kind, a.Status, a.Reasons = ApplyProposal, ApplyPending, reasons
+		res.Review, res.Reasons = true, reasons
+		res.Apply, err = s.propose(ctx, a, l, slug, mods)
+	} else {
+		res.Applied = true
+		res.Apply, err = s.selfApply(ctx, a, l, slug, mods)
+	}
+	if err == nil {
+		for _, m := range mods {
+			s.leases.End(m.Slug, actor)
+		}
+	}
+	return res, err
+}
+
+// gateLanding checks and tests the skills and the other files of a landing. What stops it goes to
+// res; an error says only that the checks could not run.
+func (s *Service) gateLanding(ctx context.Context, l Landing, mods []landedModule, alone bool, res *ApplyResult) error {
+	var problems []CodeProblem
+	broken := false
+	for i := range mods {
+		m := &mods[i]
+		if m.To == "" {
+			return bindErr("a change may not remove the skill %s; only the owner deletes skills", m.Slug)
+		}
+		var (
+			ps  []CodeProblem
+			err error
+		)
+		if m.meta, m.fns, ps, err = s.CheckProblemsFor(ctx, m.Slug, m.files); errors.Is(err, scripthost.ErrUnavailable) {
+			return err
+		}
+		if err != nil || hasErrors(ps) {
+			broken = true
+			problems = append(problems, at(m.Dir, ps, alone)...)
+		}
+	}
+	others, err := s.checkOthers(l)
+	if err != nil {
+		return err
+	}
+	lints, err := s.lintShared(ctx, l)
+	if err != nil {
+		return err
+	}
+	problems = append(problems, others...)
+	problems = append(problems, lints...)
+	if broken || len(others) > 0 || len(lints) > 0 {
+		for i := range problems {
+			problems[i].ID = "p" + strconv.Itoa(i+1)
+		}
+		res.Problems, res.Reasons = problems, []string{"the check found errors"}
+		return nil
+	}
+	failed, err := s.testShared(ctx, l)
+	if err != nil {
+		return err
+	}
+	for _, m := range mods {
+		run, err := s.testFiles(ctx, m.Slug, m.files)
+		if err != nil {
+			return err
+		}
+		for _, name := range failedTests(run) {
+			if !alone {
+				name = m.Dir + "/" + name
+			}
+			failed = append(failed, name)
+		}
+	}
+	if len(failed) > 0 {
+		res.Failed, res.Reasons = failed, []string{"tests failed"}
+		return nil
+	}
+	for _, m := range mods {
+		t := s.failedTape(ctx, m.Slug)
+		if t == nil {
+			continue
+		}
+		r := s.Regression(ctx, m.files, t)
+		res.Regression = "passed"
+		if !r.OK {
+			res.Regression = cmp.Or(r.Diverged, r.Error)
+			res.Reasons = []string{"the new code does not replay the run that broke up to where it broke"}
+			return nil
+		}
+	}
+	return nil
+}
+
+func at(dir string, ps []CodeProblem, alone bool) []CodeProblem {
+	if alone {
+		return ps
+	}
+	ps = slices.Clone(ps)
+	for i := range ps {
+		ps[i].File = rootPath(dir, ps[i].File)
+	}
+	return ps
+}
+
+// checkOthers reads the changed files that are in no skill.
+func (s *Service) checkOthers(l Landing) ([]CodeProblem, error) {
+	var out []scripthost.Problem
+	for _, p := range l.Paths {
+		if _, _, in := workspace.Split(p); in || p == workspace.Ignore {
+			continue
+		}
+		src, ok, err := s.repo.TreeText(l.To, p)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		if he, hidden := errors.AsType[*HiddenError](hiddenIn(scripthost.Files{p: src})); hidden {
+			out = append(out, he.Problems...)
+		}
+		bad := func(msg string) {
+			out = append(out, scripthost.Problem{File: p, Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: msg})
+		}
+		segs := strings.Split(p, "/")
+		switch {
+		case p == workspace.Manifest:
+			var m map[string]json.RawMessage
+			if json.Unmarshal([]byte(src), &m) != nil {
+				bad("package.json must be a JSON object")
+			}
+		case len(segs) == 3 && segs[0] == workspace.Tasks && segs[2] == workspace.TaskFile:
+			if _, err := workspace.ParseTask(src); err != nil {
+				bad(strings.TrimPrefix(err.Error(), "workspace: "))
+			}
+		}
+	}
+	return numbered(out), nil
+}
+
+// landingReasons says why a landing needs the owner. forced reasons hold even for a caller with
+// every right the skills ask for: instructions and dependencies steer more than one skill.
+func (s *Service) landingReasons(ctx context.Context, c Caller, l Landing, mods []landedModule, alone bool) (reasons []string, forced bool, err error) {
+	for _, m := range mods {
+		why, err := s.widens(ctx, m.Slug, m.direct, m.files, m.meta, m.fns)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, r := range why {
+			if !alone {
+				r = m.Slug + ": " + r
+			}
+			reasons = append(reasons, r)
+		}
+	}
+	if c.all() {
+		return reasons, false, nil
+	}
+	for _, p := range l.Paths {
+		switch {
+		case p == workspace.Manifest:
+			reasons, forced = append(reasons, "changes package.json"), true
+		case workspace.Instructions(p):
+			reasons, forced = append(reasons, "changes the instructions in "+p), true
+		}
+	}
+	if len(reasons) > 40 {
+		reasons = append(reasons[:40], strconv.Itoa(len(reasons)-40)+" more")
+	}
+	return reasons, forced, nil
+}
+
+// all says whether the caller holds every right a skill can ask for.
+func (c Caller) all() bool {
+	return c.owner() || c.Allow != nil && !slices.ContainsFunc(append([]string{"apps:*"}, Needs...), func(n string) bool { return !c.Allow(n) })
+}
+
+func (s *Service) changesOf(l Landing, scope string, mods []landedModule) applyChanges {
+	ch := applyChanges{Scope: scope, From: l.From, To: l.To, Key: l.Key, Paths: l.Paths, Modules: []applyModule{}}
+	for _, m := range mods {
+		approvals := m.approvals
+		if approvals == nil {
+			approvals = []db.SkillApproval{}
+		}
+		ch.Modules = append(ch.Modules, applyModule{Slug: m.Slug, From: m.From, To: m.To, Approvals: approvals})
+	}
+	return ch
+}
+
+// name gives an apply the skill it is of, when it is of one, and the versions that stand for it.
+func (a *SkillApply) name(l Landing, scope string, mods []landedModule) {
+	a.FromTree, a.ToTree = l.From, l.Key
+	if scope != "" && len(mods) == 1 {
+		a.Slug, a.FromTree, a.ToTree = mods[0].Slug, mods[0].From, mods[0].To
+	}
+}
+
+func (s *Service) diffOf(a SkillApply, l Landing) []FileDiff {
+	from, to := a.FromTree, a.ToTree
+	if a.Slug == "" {
+		from, to = l.From, l.To
+	}
+	diff, _ := s.repo.DiffTrees(from, to)
+	return diff
+}
+
+func (s *Service) selfApply(ctx context.Context, a SkillApply, l Landing, scope string, mods []landedModule) (string, error) {
+	a.name(l, scope, mods)
+	err := func() error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if err := s.put(ctx, l, mods, l.Message, l.Author); err != nil {
+			return err
+		}
+		for _, m := range mods {
+			names := m.approved()
+			hosts, _ := json.Marshal(m.meta.Hosts)
+			list, _ := json.Marshal(names)
+			if err := s.q.ApproveSkillFunctions(ctx, db.ApproveSkillFunctionsParams{Slug: m.Slug, Names: string(list), TreeHash: m.To, Hosts: string(hosts), ApprovedAt: s.now().Unix()}); err != nil {
+				return ErrStorage
+			}
+		}
+		return s.insertApply(ctx, a, s.changesOf(l, scope, mods))
+	}()
+	if err != nil {
+		return "", err
+	}
+	_ = s.repo.LandedDraft(a.Actor, scope, l.Paths)
+	if s.notices != nil {
+		s.notices.SelfApplied(context.WithoutCancel(ctx), a, s.diffOf(a, l))
+	}
+	return a.ID, nil
+}
+
+func (s *Service) propose(ctx context.Context, a SkillApply, l Landing, scope string, mods []landedModule) (string, error) {
+	a.name(l, scope, mods)
+	if p, err := s.q.PendingSkillProposal(ctx, db.PendingSkillProposalParams{Slug: a.Slug, Actor: a.Actor, ToTree: a.ToTree}); err == nil {
+		return p.ID, nil
+	}
+	if err := s.insertApply(ctx, a, s.changesOf(l, scope, mods)); err != nil {
+		return "", err
+	}
+	if s.notices != nil {
+		s.notices.Proposed(context.WithoutCancel(ctx), a, s.diffOf(a, l))
+	}
+	return a.ID, nil
+}
+
+func (s *Service) insertApply(ctx context.Context, a SkillApply, ch applyChanges) error {
+	reasons, _ := json.Marshal(a.Reasons)
+	changes, _ := json.Marshal(ch)
+	approvals := []byte("[]")
+	if a.Slug != "" && a.Kind == ApplySelf {
+		approvals, _ = json.Marshal(ch.Modules[0].Approvals)
+	}
+	if err := s.q.InsertSkillApply(ctx, db.InsertSkillApplyParams{
+		ID: a.ID, Slug: a.Slug, Actor: a.Actor, Caller: a.Caller, Kind: a.Kind, Status: a.Status, FromTree: a.FromTree, ToTree: a.ToTree,
+		Approvals: string(approvals), Reasons: string(reasons), Note: a.Note, CreatedAt: a.CreatedAt, Changes: string(changes),
+	}); err != nil {
+		return ErrStorage
+	}
+	_ = s.q.PruneSkillApplies(ctx, MaxApplies)
+	return nil
+}
+
+// changesIn are the changes of a stored apply; ok is false for one from before the workspace.
+func changesIn(r db.SkillApply) (applyChanges, bool, error) {
+	if r.Changes == "" {
+		return applyChanges{}, false, nil
+	}
+	var ch applyChanges
+	if json.Unmarshal([]byte(r.Changes), &ch) != nil {
+		return ch, false, ErrStorage
+	}
+	return ch, true, nil
+}
+
+func applyOf(r db.SkillApply) SkillApply {
+	a := SkillApply{ID: r.ID, Slug: r.Slug, Actor: r.Actor, Caller: r.Caller, Kind: r.Kind, Status: r.Status, FromTree: r.FromTree, ToTree: r.ToTree, Reasons: decodeList(r.Reasons), Note: r.Note, CreatedAt: r.CreatedAt, ResolvedAt: r.ResolvedAt, Modules: []string{}, Paths: []string{}}
+	if ch, ok, _ := changesIn(r); ok {
+		for _, m := range ch.Modules {
+			a.Modules = append(a.Modules, m.Slug)
+		}
+		a.Paths = append(a.Paths, ch.Paths...)
+	} else if r.Slug != "" {
+		a.Modules = []string{r.Slug}
+	}
+	return a
+}
+
+func (s *Service) Applies(ctx context.Context, slug string, limit int) ([]SkillApply, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	rows, err := s.q.ListSkillApplies(ctx, db.ListSkillAppliesParams{Slug: slug, Lim: int64(limit)})
+	if err != nil {
+		return nil, ErrStorage
+	}
+	out := make([]SkillApply, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, applyOf(r))
+	}
+	return out, nil
+}
+
+func (s *Service) apply(ctx context.Context, id, kind, status string) (db.SkillApply, error) {
+	r, err := s.q.GetSkillApply(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return db.SkillApply{}, ErrNotFound
+	}
+	if err != nil {
+		return db.SkillApply{}, ErrStorage
+	}
+	if r.Kind != kind || r.Status != status {
+		return db.SkillApply{}, ErrChanged
+	}
+	return r, nil
+}
+
+func (s *Service) resolve(ctx context.Context, id, was, status string) error {
+	n, err := s.q.ResolveSkillApply(ctx, db.ResolveSkillApplyParams{Status: status, ResolvedAt: s.now().Unix(), ID: id, Was: was})
+	if err != nil {
+		return ErrStorage
+	}
+	if n != 1 {
+		return ErrChanged
+	}
+	return nil
+}
+
+// about is the skill an apply is shown as: its own, or the first it changes, or none.
+func (s *Service) about(ctx context.Context, r db.SkillApply) (Skill, error) {
+	slug := r.Slug
+	if a := applyOf(r); slug == "" && len(a.Modules) > 0 {
+		slug = a.Modules[0]
+	}
+	if slug == "" {
+		return Skill{Functions: []Function{}, Meta: Meta{Hosts: []string{}, Needs: []string{}}, State: StateActive, Kind: string(workspace.Workflow)}, nil
+	}
+	return s.Get(ctx, slug)
+}
+
+// Revert takes a self-applied change back from main, approvals included, while every skill it
+// changed is still the version it made.
+func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
+	r, err := s.apply(ctx, id, ApplySelf, ApplyApplied)
+	if err != nil {
+		return Skill{}, err
+	}
+	ch, ok, err := changesIn(r)
+	if err != nil {
+		return Skill{}, err
+	}
+	if !ok {
+		return s.revertOld(ctx, r)
+	}
+	err = landing(func() error {
+		for _, m := range ch.Modules {
+			if m.From == "" {
+				return bindErr("this change added the skill %s; delete the skill instead", m.Slug)
+			}
+		}
+		l, err := s.repo.MergeLanding(ch.To, ch.From)
+		if errors.Is(err, ErrStale) {
+			return ErrChanged
+		}
+		if err != nil {
+			return err
+		}
+		return s.putBack(ctx, l, "Revert the change "+r.Caller+" applied", "Owner", func([]landedModule) error {
+			for _, m := range ch.Modules {
+				if sk, err := s.Get(ctx, m.Slug); err != nil || sk.TreeHash != m.To {
+					return ErrChanged
+				}
+			}
+			return nil
+		}, func([]landedModule) error {
+			for _, m := range ch.Modules {
+				if err := s.restoreApprovals(ctx, m.Slug, m.Approvals); err != nil {
+					return err
+				}
+			}
+			return s.resolve(ctx, id, ApplyApplied, ApplyReverted)
+		})
+	})
+	if err != nil {
+		return Skill{}, err
+	}
+	return s.about(ctx, r)
+}
+
+func (s *Service) restoreApprovals(ctx context.Context, slug string, prev []db.SkillApproval) error {
+	if err := s.q.DeleteSkillApprovals(ctx, slug); err != nil {
+		return ErrStorage
+	}
+	for _, a := range prev {
+		a.Slug = slug
+		if err := s.q.RestoreSkillApproval(ctx, db.RestoreSkillApprovalParams(a)); err != nil {
+			return ErrStorage
+		}
+	}
+	return nil
+}
+
+// revertOld reverts a change from before the workspace, which kept only the skill's versions.
+func (s *Service) revertOld(ctx context.Context, r db.SkillApply) (Skill, error) {
+	files, err := s.repo.TreeFiles(r.FromTree)
+	if err != nil {
+		return Skill{}, err
+	}
+	fromMeta, fromFns, err := s.Check(ctx, files)
+	if err != nil {
+		return Skill{}, err
+	}
+	files, added, err := s.withBoundApp(ctx, r.Slug, files)
+	if err != nil {
+		return Skill{}, err
+	}
+	meta, fns := fromMeta, fromFns
+	if added {
+		if meta, fns, err = s.Check(ctx, files); err != nil {
+			return Skill{}, err
+		}
+	}
+	var prev []db.SkillApproval
+	if json.Unmarshal([]byte(r.Approvals), &prev) != nil {
+		return Skill{}, ErrStorage
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sk, err := s.Get(ctx, r.Slug); err != nil || sk.TreeHash != r.ToTree {
+		return Skill{}, ErrChanged
+	}
+	stored, err := s.store(ctx, r.Slug, files, meta, fns, "Revert the change "+r.Caller+" applied", "Owner")
+	if err != nil {
+		return Skill{}, err
+	}
+	keep := prev[:0]
+	for _, a := range prev {
+		if added && a.TreeHash == r.FromTree {
+			i := slices.IndexFunc(fromFns, func(f scripthost.FnSpec) bool { return f.Name == a.Name })
+			if i < 0 || !slices.Contains(runApps(fromMeta, fromFns[i].Needs), meta.App) {
+				continue
+			}
+			a.TreeHash = stored.TreeHash
+		}
+		keep = append(keep, a)
+	}
+	if err := s.restoreApprovals(ctx, r.Slug, keep); err != nil {
+		return Skill{}, err
+	}
+	if err := s.resolve(ctx, r.ID, ApplyApplied, ApplyReverted); err != nil {
+		return Skill{}, err
+	}
+	return s.Get(ctx, r.Slug)
+}
+
+// proposed finds a proposal's draft again: it must still be, on main as it is now, what the owner was shown.
+func (s *Service) proposed(r db.SkillApply) (Landing, string, error) {
+	ch, ok, err := changesIn(r)
+	if err != nil {
+		return Landing{}, "", err
+	}
+	if !ok {
+		ch.Scope = r.Slug
+	}
+	l, err := s.repo.DraftLanding(r.Actor, ch.Scope)
+	if errors.Is(err, ErrStale) {
+		return Landing{}, "", err
+	}
+	if err != nil {
+		return Landing{}, "", ErrChanged
+	}
+	if ok && l.Key != ch.Key {
+		return Landing{}, "", ErrChanged
+	}
+	if !ok {
+		if d, _, err := s.repo.Draft(r.Actor, r.Slug); err != nil || d.Tree != r.ToTree {
+			return Landing{}, "", ErrChanged
+		}
+	}
+	return l, ch.Scope, nil
+}
+
+// TakeDraft puts a proposed draft on main for the owner's usual review: its functions wait for approval.
+func (s *Service) TakeDraft(ctx context.Context, id string) (Skill, error) {
+	r, err := s.apply(ctx, id, ApplyProposal, ApplyPending)
+	if err != nil {
+		return Skill{}, err
+	}
+	err = landing(func() error {
+		l, scope, err := s.proposed(r)
+		if err != nil {
+			return err
+		}
+		return s.putBack(ctx, l, l.Message, l.Author, func([]landedModule) error { return nil }, func([]landedModule) error {
+			if err := s.resolve(ctx, id, ApplyPending, ApplyTaken); err != nil {
+				return err
+			}
+			_ = s.repo.LandedDraft(r.Actor, scope, l.Paths)
+			return nil
+		})
+	})
+	if err != nil {
+		return Skill{}, err
+	}
+	return s.about(ctx, r)
+}
+
+func (s *Service) DiscardProposal(ctx context.Context, id string) error {
+	r, err := s.apply(ctx, id, ApplyProposal, ApplyPending)
+	if err != nil {
+		return err
+	}
+	if err := s.resolve(ctx, id, ApplyPending, ApplyDiscarded); err != nil {
+		return err
+	}
+	if l, scope, err := s.proposed(r); err == nil {
+		return s.repo.LandedDraft(r.Actor, scope, l.Paths)
+	}
+	return nil
+}

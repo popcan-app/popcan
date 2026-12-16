@@ -26,6 +26,7 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/wallet"
 	"github.com/popcan-app/popcan/internal/widgets"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 var (
@@ -101,6 +102,8 @@ type Skill struct {
 	App       string     `json:"app,omitempty" doc:"The app the skill is bound to and named after"`
 	State     string     `json:"state" enum:"active,paused,held" doc:"paused while the app is not installed on the phone, held while it came back with another signing key"`
 	Installed bool       `json:"installed" doc:"Whether the skill's app is installed on the phone"`
+	Kind      string     `json:"kind" enum:"app,browser,workflow" doc:"What the skill is for: an app, a site in the browser, or neither"`
+	Editing   *Editing   `json:"editing,omitempty" doc:"Who is editing the skill now; its scheduled tasks are skipped meanwhile"`
 }
 
 type Caller struct {
@@ -172,13 +175,14 @@ type Service struct {
 	onState []func(context.Context, StateChange)
 	hooks   []DeleteHook
 	rename  func(old, new string) error
+	leases  *workspace.Leases
 	relist  func(ctx context.Context)
 	// renaming is set while FinishRenames has not succeeded: the repo may still hold old folders.
 	renaming atomic.Bool
 }
 
 func New(repo *Repo, q *db.Queries, host scripthost.Engine, deps Deps, now func() time.Time) *Service {
-	return &Service{repo: repo, q: q, host: host, deps: deps, now: now, limits: scripthost.DefaultLimits(), arts: SQLArtifacts(q)}
+	return &Service{repo: repo, q: q, host: engine{host}, deps: deps, now: now, limits: scripthost.DefaultLimits(), arts: SQLArtifacts(q), leases: workspace.NewLeases(now)}
 }
 
 func (s *Service) Repo() *Repo { return s.repo }
@@ -351,12 +355,19 @@ func (s *Service) Save(ctx context.Context, slug string, files scripthost.Files,
 	if !ValidSlug(slug) {
 		return Skill{}, ErrInvalid
 	}
-	meta, fns, err := s.Check(ctx, files)
+	code, err := s.repo.Compose("", files)
+	if err != nil {
+		return Skill{}, err
+	}
+	meta, fns, err := s.Check(ctx, code)
 	if err != nil {
 		return Skill{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if now, err := s.repo.Compose("", files); err != nil || !maps.Equal(now, code) {
+		return Skill{}, ErrChanged
+	}
 	return s.store(ctx, slug, files, meta, fns, msg, author)
 }
 
@@ -369,6 +380,7 @@ func (s *Service) store(ctx context.Context, slug string, files scripthost.Files
 			return Skill{}, err
 		}
 	}
+	s.repo.SetApp(slug, meta.App)
 	commit, err := s.repo.Save(slug, files, msg, author)
 	if err != nil {
 		return Skill{}, err
@@ -426,7 +438,7 @@ func (s *Service) changed(ctx context.Context) ([]changedSkill, error) {
 	}
 	var out []changedSkill
 	for _, slug := range slugs {
-		files, tree, err := s.repo.Files(slug, "")
+		files, tree, err := s.repo.Code(slug, "")
 		if err != nil {
 			continue
 		}
@@ -512,6 +524,7 @@ func minus(a, b []string) []string {
 func (s *Service) build(ctx context.Context, row db.Skill) (Skill, error) {
 	sk := Skill{Slug: row.Slug, TreeHash: row.TreeHash, Commit: row.CommitHash, UpdatedAt: row.UpdatedAt, Functions: []Function{}, State: StateActive}
 	s.appState(ctx, &sk)
+	sk.Kind, sk.Editing = s.kind(row.Slug), s.editing(row.Slug)
 	if err := json.Unmarshal([]byte(row.Meta), &sk.Meta); err != nil {
 		return Skill{}, ErrStorage
 	}
@@ -590,7 +603,7 @@ func (s *Service) shown(ctx context.Context, slug string, seen Shown) (Skill, sc
 	if err != nil {
 		return Skill{}, nil, err
 	}
-	files, tree, err := s.repo.Files(slug, "")
+	files, tree, err := s.repo.Code(slug, "")
 	if err != nil {
 		return Skill{}, nil, err
 	}
@@ -699,8 +712,12 @@ func (s *Service) Revoke(ctx context.Context, slug, name string) (Skill, error) 
 	return s.Get(ctx, slug)
 }
 
+// ParseRef reads a function reference. The part before # is the skill's slug or the package of its app.
 func ParseRef(ref string) (slug, fn string, err error) {
 	slug, fn, ok := strings.Cut(ref, "#")
+	if strings.Contains(slug, ".") && workspace.ValidPackage(slug) {
+		slug = AppSlug(slug)
+	}
 	if !ok || !ValidSlug(slug) || !validFnName(fn) {
 		return "", "", fmt.Errorf("%w: ref", ErrInvalid)
 	}
@@ -808,7 +825,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	alive := s.lives.of(slug)
 	if files == nil {
 		var tree string
-		if files, tree, err = s.repo.Files(slug, ""); err != nil {
+		if files, tree, err = s.repo.Code(slug, ""); err != nil {
 			return nil, err
 		}
 		if tree != g.Skill.TreeHash {
@@ -854,7 +871,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 // runs with its own needs and hosts when the agent holds all of them itself; otherwise only
 // with what the owner already approved for that function on main.
 func (s *Service) draftGrant(ctx context.Context, c Caller, slug, name string) (Grant, scripthost.Files, error) {
-	files, tree, draft, err := s.Working(c, slug)
+	files, tree, draft, err := s.WorkingCode(c, slug)
 	if errors.Is(err, ErrNotFound) {
 		return Grant{}, nil, fmt.Errorf("%w: skill %s has neither a draft of yours nor a main version", ErrNotFound, slug)
 	}
@@ -910,7 +927,7 @@ func fnNotFound(slug, name string, names []string) error {
 const testTimeout = 30 * time.Second
 
 func (s *Service) Test(ctx context.Context, slug string) (TestRun, error) {
-	files, tree, err := s.repo.Files(slug, "")
+	files, tree, err := s.repo.Code(slug, "")
 	if err != nil {
 		return TestRun{}, err
 	}

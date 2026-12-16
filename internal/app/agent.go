@@ -100,6 +100,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if err := repo.Heal(); err != nil {
 		a.Log.Warn("skills repository could not be restored to its last commit")
 	}
+	layoutSkills(ctx, a, repo)
 	ag.Data = agentdata.New(filepath.Join(a.Config.DataDir, "agentdata"), now).WithPolicies(q)
 	a.closers = append(a.closers, ag.Data.Close)
 	agentdata.Register(a.API, ag.Data)
@@ -332,6 +333,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if a.Surfaces.Inbox != nil {
 		a.Surfaces.Inbox.OnResolved(repair.Asker, repairAnswered(a.Surfaces.Inbox, ag.Repairs))
 	}
+	ag.Skills.OnYield(ag.Repairs.Yield)
 	ag.Repairs.Start(ctx)
 	a.closers = append(a.closers, ag.Repairs.Close)
 	repair.Register(a.API, ag.Repairs)

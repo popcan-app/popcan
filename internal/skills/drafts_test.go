@@ -9,6 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 const shopIndex = `import { fn, s } from "popcan"
@@ -240,12 +241,18 @@ func TestApplyStaleDraft(t *testing.T) {
 	ctx := t.Context()
 	edit(t, e, agent, "return COUNT", "return COUNT * 1")
 	other := skills.Caller{Kind: "token", ID: "tok_2"}
+	_, _, err := e.svc.SaveDraft(ctx, other, "Other", "shop", []skills.FileChange{{Path: "notes.md", Content: new("y")}}, false, "Notes")
+	if busy, ok := errors.AsType[*workspace.EditingError](err); !ok || busy.Actor != skills.ActorOf(agent) {
+		t.Fatal("a second editor is told who holds the skill", err)
+	}
+	e.svc.Release(agent, "shop")
 	edit(t, e, other, "return COUNT", "return COUNT * 2")
 	if res, err := e.svc.ApplyDraft(ctx, other, "Other", "shop", ""); err != nil || !res.Applied {
 		t.Fatal(res, err)
 	}
-	if _, err := e.svc.ApplyDraft(ctx, agent, "MCP client", "shop", ""); !errors.Is(err, skills.ErrStale) {
-		t.Fatal("a draft based on an older main is refused", err)
+	_, err = e.svc.ApplyDraft(ctx, agent, "MCP client", "shop", "")
+	if conflict, ok := errors.AsType[*skills.ConflictError](err); !ok || !errors.Is(err, skills.ErrStale) || len(conflict.Paths) != 1 || !strings.HasSuffix(conflict.Paths[0], "shop/index.ts") {
+		t.Fatal("a draft that overlaps a newer main is refused", err)
 	}
 	if _, _, err := e.svc.SaveDraft(ctx, agent, "Agent", "shop", []skills.FileChange{{Path: "notes.md", Content: new("x")}}, true, "Fresh"); err != nil {
 		t.Fatal(err)

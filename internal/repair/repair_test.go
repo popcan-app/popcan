@@ -25,6 +25,7 @@ import (
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/trace"
 	"github.com/popcan-app/popcan/internal/work"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 const promo = `import { fn, devices } from "popcan"
@@ -43,11 +44,18 @@ type model struct {
 	resume  bool
 	prompts []string
 	turn    map[string]int
+	// stuck makes the model think until its chat is stopped; it says so on it.
+	stuck chan struct{}
 }
 
 func (m *model) Name() string { return "fake" }
 
-func (m *model) Complete(_ context.Context, req agent.Request) (agent.Response, error) {
+func (m *model) Complete(ctx context.Context, req agent.Request) (agent.Response, error) {
+	if m.stuck != nil {
+		close(m.stuck)
+		<-ctx.Done()
+		return agent.Response{}, ctx.Err()
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var sb strings.Builder
@@ -177,6 +185,9 @@ func newBenchOn(t *testing.T, policy string, ext agent.External) *bench {
 		Settings:  func(context.Context) agent.Settings { return settings },
 		Providers: func(agent.ModelConnection, string) (agent.Provider, error) { return b.model, nil },
 		Work: func(ctx context.Context, c agent.Chat) (context.Context, func()) {
+			if c.Source == agent.SourceRepair {
+				ctx = skills.AsBackground(ctx)
+			}
 			if w, ok := b.rep.WorkFor(c.ID); ok {
 				return work.With(ctx, w), func() {}
 			}
@@ -194,6 +205,7 @@ func newBenchOn(t *testing.T, policy string, ext agent.External) *bench {
 	}
 	b.agent = ag
 	b.rep = repair.New(repair.Deps{Q: st.Q, Runs: rs, Skills: sk, Agent: ag, Works: works, Asks: b.asks, Wait: 20 * time.Second})
+	sk.OnYield(b.rep.Yield)
 	b.rep.OnDone(func(r repair.Repair) { b.done <- r })
 	b.rep.Start(t.Context())
 	t.Cleanup(func() { _ = b.rep.Close() })
@@ -266,6 +278,72 @@ func TestRepairFixesAndResumes(t *testing.T) {
 				t.Fatalf("prompt %q", b.model.prompts)
 			}
 		})
+	}
+}
+
+var notes = []skills.FileChange{{Path: "notes.md", Content: new("Mine")}}
+
+func TestRepairYieldsToALiveEditor(t *testing.T) {
+	b := newBench(t, "")
+	b.model.stuck = make(chan struct{})
+	failed := b.claim()
+	select {
+	case <-b.model.stuck:
+	case <-time.After(20 * time.Second):
+		t.Fatal("no repair started")
+	}
+	if l, ok := b.sk.EditedBy("promo"); !ok || !l.Background {
+		t.Fatal("a repair holds what it repairs", l, ok)
+	}
+	live := skills.Caller{Kind: "token", ID: "tok_1"}
+	if _, _, err := b.sk.SaveDraft(t.Context(), live, "Editor", "promo", notes, false, "Notes"); err != nil {
+		t.Fatal("a live editor waits for a repair", err)
+	}
+	if rep := b.repaired(); rep.Status != repair.StatusUnfixed || rep.Run != failed.ID {
+		t.Fatalf("%+v", rep)
+	}
+	if l, ok := b.sk.EditedBy("promo"); !ok || l.Actor != skills.ActorOf(live) {
+		t.Fatal("the end of the repair took the editor's lease", l, ok)
+	}
+	if len(b.works.List()) != 0 {
+		t.Fatalf("the repair kept its lease on the phone: %+v", b.works.List())
+	}
+}
+
+func TestNoRepairWhileTheSkillIsEdited(t *testing.T) {
+	for _, policy := range []string{"", "ask"} {
+		b := newBench(t, policy)
+		live := skills.Caller{Kind: "token", ID: "tok_1"}
+		if _, _, err := b.sk.SaveDraft(t.Context(), live, "Editor", "promo", notes, false, "Notes"); err != nil {
+			t.Fatal(err)
+		}
+		failed := b.claim()
+		if failed.Status != runs.StatusFailed {
+			t.Fatal("main still runs", failed)
+		}
+		select {
+		case rep := <-b.done:
+			t.Fatalf("repaired under an editor: %+v", rep)
+		case <-time.After(300 * time.Millisecond):
+		}
+		if len(b.asks.got) != 0 {
+			t.Fatal("asked to repair under an editor")
+		}
+		if _, err := b.rep.Repair(t.Context(), failed.ID); !errors.Is(err, workspace.ErrEditing) {
+			t.Fatal("the owner is told who edits", err)
+		}
+		if err := b.sk.DiscardDraft(live, "promo"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.rep.Repair(t.Context(), failed.ID); err != nil {
+			t.Fatal(err)
+		}
+		if rep := b.repaired(); rep.Status != repair.StatusFixed {
+			t.Fatalf("%+v", rep)
+		}
+		if _, held := b.sk.EditedBy("promo"); held {
+			t.Fatal("a finished repair keeps the skill")
+		}
 	}
 }
 

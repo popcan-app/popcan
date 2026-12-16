@@ -87,6 +87,7 @@ func Default(d Deps) (*Box, error) {
 	if d.Skills != nil && d.Runs != nil {
 		tools = append(tools, skillTools(d)...)
 		tools = append(tools, authoringTools(d)...)
+		tools = append(tools, workspaceTools(d)...)
 		tools = append(tools, runWaitTool(d))
 	}
 	if d.Owner != nil {

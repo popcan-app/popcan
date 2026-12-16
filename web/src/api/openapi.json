@@ -5280,6 +5280,39 @@
         ],
         "type": "object"
       },
+      "Editing": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "description": "owner, or the token or chat that edits",
+            "type": "string"
+          },
+          "background": {
+            "description": "A repair or a scheduled chat, which gives way to a live editor",
+            "type": "boolean"
+          },
+          "by": {
+            "type": "string"
+          },
+          "since": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "until": {
+            "description": "When the lease ends unless the editor goes on",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "actor",
+          "by",
+          "background",
+          "since",
+          "until"
+        ],
+        "type": "object"
+      },
       "ErrorDetail": {
         "additionalProperties": false,
         "properties": {
@@ -12088,6 +12121,10 @@
           "commit": {
             "type": "string"
           },
+          "editing": {
+            "$ref": "#/components/schemas/Editing",
+            "description": "Who is editing the skill now; its scheduled tasks are skipped meanwhile"
+          },
           "functions": {
             "items": {
               "$ref": "#/components/schemas/Function"
@@ -12097,6 +12134,15 @@
           "installed": {
             "description": "Whether the skill's app is installed on the phone",
             "type": "boolean"
+          },
+          "kind": {
+            "description": "What the skill is for: an app, a site in the browser, or neither",
+            "enum": [
+              "app",
+              "browser",
+              "workflow"
+            ],
+            "type": "string"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -12132,7 +12178,8 @@
           "functions",
           "updatedAt",
           "state",
-          "installed"
+          "installed",
+          "kind"
         ],
         "type": "object"
       },
@@ -12162,8 +12209,22 @@
             ],
             "type": "string"
           },
+          "modules": {
+            "description": "The skills whose code changes, through shared/ too",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "note": {
             "type": "string"
+          },
+          "paths": {
+            "description": "Every file that changes, from the root of the workspace; empty in changes older than it",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "reasons": {
             "items": {
@@ -12201,7 +12262,9 @@
           "status",
           "toTree",
           "reasons",
-          "createdAt"
+          "createdAt",
+          "modules",
+          "paths"
         ],
         "type": "object"
       },
@@ -32694,6 +32757,108 @@
           }
         ],
         "summary": "One draft with its files and its difference from main",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills/{slug}/editing": {
+      "delete": {
+        "operationId": "skills-editing-end",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Skill"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "End the editing of a skill, so its scheduled tasks run again (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      },
+      "post": {
+        "operationId": "skills-editing-take",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Skill"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Take a skill over from whoever edits it; their draft stays (owner only)",
         "tags": [
           "Skills"
         ]

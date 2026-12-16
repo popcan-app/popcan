@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 type approvedOnly struct{}
@@ -25,6 +26,8 @@ func (approvedOnly) Authorize(_ context.Context, _ skills.Caller, slug, name str
 	}
 	return skills.Grant{}, nil
 }
+
+func (approvedOnly) EditedBy(string) (workspace.Lease, bool) { return workspace.Lease{}, false }
 
 func (approvedOnly) Ready(context.Context, skills.Caller, string) error { return nil }
 
