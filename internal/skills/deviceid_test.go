@@ -89,3 +89,21 @@ func TestTapesDropDeviceID(t *testing.T) {
 		t.Fatalf("typed text reached the tape: %s", act)
 	}
 }
+
+func TestDroppingTheDeviceOfACheckpointIsNotWeaker(t *testing.T) {
+	check := func(args map[string]string) []scripthost.Check {
+		return []scripthost.Check{{Kind: scripthost.CheckHard, Name: "home", Args: args}}
+	}
+	old := check(map[string]string{"device": "device", "app": `"com.a.b"`})
+	if w := Weakened(old, check(map[string]string{"app": `"com.a.b"`})); len(w) != 0 {
+		t.Fatalf("an edit that drops the id waits for the owner: %v", w)
+	}
+	for name, after := range map[string]map[string]string{
+		"condition dropped with it": {},
+		"another app":               {"app": `"com.c.d"`},
+	} {
+		if len(Weakened(old, check(after))) != 1 {
+			t.Errorf("%s passed", name)
+		}
+	}
+}

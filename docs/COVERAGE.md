@@ -1,6 +1,6 @@
 # Coverage
 
-Every story and control of label's `Pages/*` stories, mapped to the panel route that renders it, the API operations (`operationId`, comma-separated; `client` for what needs no server call) behind it, and a status: `done` (works against the real backend), `partial` (works, with limits noted in docs/PLAN.md), `planned` (not built yet) or `todo-external` (needs an external integration, PLAN §14). `web/src/coverage.test.ts` fails when a story or control has no row, a status is unknown, or a `done`/`partial` row names a route or operation that does not exist. Run `bun scripts/coverage.ts` after vendoring label to add rows for new stories and controls. Rows whose item starts with `panel:` cover panel features the design has no story for; the script keeps them.
+Every story and control of label's `Pages/*` stories, mapped to the panel route that renders it, the API operations (`operationId`, comma-separated; `client` for what needs no server call) behind it, and a status: `done` (works against the real backend), `partial` (works, with limits noted in docs/PLAN.md), `planned` (not built yet) `todo-external` (needs an external integration, PLAN §14) or `dropped` (the design still shows it, the product decided against it: DECISIONS 135). `web/src/coverage.test.ts` fails when a story or control has no row, a status is unknown, or a `done`/`partial` row names a route or operation that does not exist. Run `bun scripts/coverage.ts` after vendoring label to add rows for new stories and controls. Rows whose item starts with `panel:` cover panel features the design has no story for; the script keeps them.
 
 ## Pages/Achievements
 
@@ -503,7 +503,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SettingsSelect.onValueChange: Failed tasks and backups | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Language | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Logcat | /settings/:tab | settings-put | done |
-| control: SettingsSelect.onValueChange: New devices go to | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: New devices go to | - | - | dropped |
 | control: SettingsSelect.onValueChange: Open on start | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Session recordings | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Skill artifacts | /settings/:tab | settings-put | done |

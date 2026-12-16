@@ -48,6 +48,8 @@ The panel speaks plain HTTP. Across the internet, either listen on `127.0.0.1:80
 
 Run the installer again. It pulls the image, replaces the container and keeps the data directory; the server replaces the phone's sidecar with the new image on its next start, without touching Android.
 
+A server from before 2026-12-14 could run several devices. After the upgrade it runs one phone with the settings of the oldest device, but Android on it starts empty: the old containers (`popcan-<id>`) and their data volumes (`popcan-<id>-data`) stay on the host, running ones included, until you stop and remove them.
+
 ## The same with Docker Compose
 
 ```yaml

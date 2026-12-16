@@ -96,6 +96,10 @@ func TestAssetsSave(t *testing.T) {
 		{"data", writer, `{"data":"` + b64 + `"}`, nil, 0, 0},
 		{"screenshot cropped", all, `{"screen":true,"crop":[2,4,10,20]}`, nil, 10, 20},
 		{"url", all, `{"url":"` + e.srv.URL + `/qr.png"}`, nil, 0, 0},
+		{"device of an older client", all, `{"device":"pixel-1","crop":[2,4,10,20]}`, nil, 10, 20},
+		{"device of an older client needs devices.read", writer, `{"device":"pixel-1"}`, toolbox.ErrDenied, 0, 0},
+		{"device and another source", all, `{"device":"pixel-1","data":"` + b64 + `"}`, toolbox.ErrArgs, 0, 0},
+		{"empty device is no source", all, `{"device":""}`, toolbox.ErrArgs, 0, 0},
 		{"screenshot needs devices.read", writer, `{"screen":true}`, toolbox.ErrDenied, 0, 0},
 		{"url needs net.fetch", writer, `{"url":"` + e.srv.URL + `/qr.png"}`, toolbox.ErrDenied, 0, 0},
 		{"html is no image", all, `{"url":"` + e.srv.URL + `/page"}`, assets.ErrInvalid, 0, 0},
@@ -190,6 +194,9 @@ func TestImageCodes(t *testing.T) {
 	}
 	if _, err := e.box.Call(t.Context(), toolbox.Caller{Kind: "token", ID: "d", Can: scopes("devices.read")}, "image_codes", json.RawMessage(`{"asset":"`+saved.Ref+`"}`)); !errors.Is(err, toolbox.ErrDenied) {
 		t.Fatalf("asset without widgets.read: %v", err)
+	}
+	if _, err := e.box.Call(t.Context(), reader, "image_codes", json.RawMessage(`{"device":"pixel-1"}`)); err != nil {
+		t.Fatalf("the device of an older client: %v", err)
 	}
 	res, err := e.box.Call(t.Context(), reader, "image_codes", json.RawMessage(`{"screen":true}`))
 	if err != nil || !strings.Contains(res.Text, `"codes":[]`) {

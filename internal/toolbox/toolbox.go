@@ -154,7 +154,8 @@ func withoutWork(args json.RawMessage) json.RawMessage {
 }
 
 // withoutDevice drops the "device" id clients sent while a server had several devices. No
-// tool declares one. lease_request with nothing but a device asked for its main display.
+// tool declares one. Where the id alone meant something, its replacement takes its place:
+// lease_request asked for the main display, assets_save and image_codes for a screenshot.
 func withoutDevice(tool string, args json.RawMessage) json.RawMessage {
 	var m map[string]json.RawMessage
 	if json.Unmarshal(args, &m) != nil {
@@ -166,8 +167,17 @@ func withoutDevice(tool string, args json.RawMessage) json.RawMessage {
 		return args
 	}
 	delete(m, "device")
-	if _, set := m["display"]; tool == "lease_request" && !set && id != nil && *id != "" {
-		m["display"] = json.RawMessage("0")
+	if id != nil && *id != "" {
+		key, value := "", ""
+		switch tool {
+		case "lease_request":
+			key, value = "display", "0"
+		case "assets_save", "image_codes":
+			key, value = "screen", "true"
+		}
+		if _, set := m[key]; key != "" && !set {
+			m[key] = json.RawMessage(value)
+		}
 	}
 	b, err := json.Marshal(m)
 	if err != nil {

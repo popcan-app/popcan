@@ -50,6 +50,7 @@ func weaker(before, after scripthost.Check) bool {
 		b, a := before.Args[k], after.Args[k]
 		_, kept := after.Args[k]
 		switch {
+		case k == "device" && !kept && before.Kind != scripthost.CheckAssert: // no longer read: there is one phone
 		case !kept:
 			return true
 		case k == "hint":
