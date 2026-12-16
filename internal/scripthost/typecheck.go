@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-var ErrUnavailable = errors.New("scripthost: type checker unavailable")
+var ErrNoTypeChecker = errors.New("scripthost: type checker unavailable")
 
 const (
 	TypeCheckTimeout = 10 * time.Second
@@ -55,11 +55,11 @@ func (t TypeChecker) Available() bool { return t.Bin != "" }
 
 func (t TypeChecker) Check(ctx context.Context, files Files) ([]Problem, error) {
 	if t.Bin == "" {
-		return nil, ErrUnavailable
+		return nil, ErrNoTypeChecker
 	}
 	dir, err := os.MkdirTemp("", "popcan-types-")
 	if err != nil {
-		return nil, ErrUnavailable
+		return nil, ErrNoTypeChecker
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	write := func(name, content string) error {
@@ -70,10 +70,10 @@ func (t TypeChecker) Check(ctx context.Context, files Files) ([]Problem, error) 
 		return os.WriteFile(p, []byte(content), 0o600)
 	}
 	if err := write("tsconfig.json", tsconfig); err != nil {
-		return nil, ErrUnavailable
+		return nil, ErrNoTypeChecker
 	}
 	if err := write(".popcan/popcan.d.ts", t.Decls); err != nil {
-		return nil, ErrUnavailable
+		return nil, ErrNoTypeChecker
 	}
 	for name, src := range files {
 		ext := filepath.Ext(name)
@@ -81,7 +81,7 @@ func (t TypeChecker) Check(ctx context.Context, files Files) ([]Problem, error) 
 			continue
 		}
 		if err := write(name, src); err != nil {
-			return nil, ErrUnavailable
+			return nil, ErrNoTypeChecker
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, TypeCheckTimeout)
@@ -95,7 +95,7 @@ func (t TypeChecker) Check(ctx context.Context, files Files) ([]Problem, error) 
 		return nil, fmt.Errorf("%w: type check", ErrTimeout)
 	}
 	if ee, ok := errors.AsType[*exec.ExitError](err); err != nil && (!ok || ee.ExitCode() < 0) {
-		return nil, ErrUnavailable
+		return nil, ErrNoTypeChecker
 	}
 	return SortProblems(parseTypeErrors(out.b.Bytes())), nil
 }

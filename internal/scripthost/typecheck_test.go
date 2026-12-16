@@ -8,10 +8,10 @@ import (
 )
 
 func TestTypeCheckWithoutTheBinary(t *testing.T) {
-	if _, err := (TypeChecker{}).Check(context.Background(), Files{"index.ts": "const a: number = 1"}); !errors.Is(err, ErrUnavailable) {
+	if _, err := (TypeChecker{}).Check(context.Background(), Files{"index.ts": "const a: number = 1"}); !errors.Is(err, ErrNoTypeChecker) {
 		t.Fatal(err)
 	}
-	if _, err := (TypeChecker{Bin: "/nonexistent/tsc"}).Check(context.Background(), Files{"index.ts": "1"}); !errors.Is(err, ErrUnavailable) {
+	if _, err := (TypeChecker{Bin: "/nonexistent/tsc"}).Check(context.Background(), Files{"index.ts": "1"}); !errors.Is(err, ErrNoTypeChecker) {
 		t.Fatal(err)
 	}
 }

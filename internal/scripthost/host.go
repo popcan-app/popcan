@@ -25,6 +25,8 @@ var (
 	ErrBadPath    = errors.New("scripthost: bad module path")
 	ErrDescribe   = errors.New("scripthost: host call during describe")
 	ErrMutates    = errors.New("scripthost: mutating call from a function not marked mutates")
+	// ErrUnavailable says nothing about the script: the runtime is starting, gone or cannot be reached, and the same call may work later.
+	ErrUnavailable = errors.New("scripthost: scripts cannot run now")
 )
 
 type Limits struct {

@@ -3,9 +3,10 @@ BUN ?= bun
 FORMULA_DIR ?= ../formula
 LABEL_DIR ?= ../label
 TRANSLATIONS_DIR ?= ../translations
+AGENTS_DIR ?= ../agents
 
 .PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula \
-	install fmt-check ts-lint typecheck ts-test vendor-check label translations gen gen-check web it \
+	install fmt-check ts-lint typecheck ts-test vendor-check label translations agents gen gen-check web it \
 	go-licences web-licences licence-check e2e load
 
 check: clean-web gen-check go-check ts-check licence-check vendor-check formula
@@ -108,12 +109,16 @@ ts-test: node_modules
 vendor-check:
 	bash scripts/label.sh check
 	bash scripts/translations.sh check
+	bash scripts/agents.sh check
 
 label:
 	bash scripts/label.sh vendor $(LABEL_DIR)
 
 translations:
 	bash scripts/translations.sh vendor $(TRANSLATIONS_DIR)
+
+agents:
+	bash scripts/agents.sh vendor $(AGENTS_DIR)
 
 formula:
 	@if command -v formula >/dev/null 2>&1; then formula check "$(CURDIR)"; \

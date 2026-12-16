@@ -15,6 +15,7 @@
     "**/*.gen.ts",
     "**/schema.d.ts",
     "web/vendor/**",
+    "internal/scripthost/runner/bundle/**",
     "web/src/api/openapi.json",
     "docs/COVERAGE.md"
   ]

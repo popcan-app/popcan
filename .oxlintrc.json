@@ -21,7 +21,14 @@
     "typescript/no-unnecessary-type-parameters": "off",
     "no-await-in-loop": "off"
   },
-  "ignorePatterns": ["**/storybook-static/**", "**/components/ui/**", "**/*.gen.ts", "**/schema.d.ts", "web/vendor/**"],
+  "ignorePatterns": [
+    "**/storybook-static/**",
+    "**/components/ui/**",
+    "**/*.gen.ts",
+    "**/schema.d.ts",
+    "web/vendor/**",
+    "internal/scripthost/runner/bundle/**"
+  ],
   "overrides": [
     {
       "files": ["web/src/**/*.tsx"],

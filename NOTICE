@@ -38,6 +38,12 @@ under the MIT License:
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
+internal/scripthost/runner/bundle holds two programs built from
+popcan-app/agents (Apache-2.0, Copyright 2026 Jonas Danila), used only by the
+tests. One of them contains acorn and @sveltejs/acorn-typescript (MIT); their
+licences and notices are in internal/scripthost/runner/bundle/THIRD-PARTY.txt.
+Neither program is part of the popcan binary or its image.
+
 The image also ships the TypeScript 7 compiler (https://github.com/microsoft/TypeScript,
 Apache-2.0, Copyright Microsoft Corporation) as /usr/local/lib/popcan/typescript/tsc
 with its library declarations, a separate program Popcan runs to type check
