@@ -36,7 +36,7 @@ build:
 	CGO_ENABLED=0 $(GO) build -trimpath -o bin/ ./cmd/...
 
 clean-web:
-	find internal/webui/static -mindepth 1 ! -name .gitignore ! -name .keep -exec rm -rf {} +
+	find internal/webui/static internal/cards/static -mindepth 1 ! -name .gitignore ! -name .keep -exec rm -rf {} +
 
 web: node_modules
 	$(BUN) run --cwd web build

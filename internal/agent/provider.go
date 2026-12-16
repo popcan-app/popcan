@@ -26,6 +26,8 @@ type Block struct {
 	MIME      string          `json:"mime,omitempty"`
 	Data      []byte          `json:"data,omitempty"`
 	Raw       json.RawMessage `json:"raw,omitempty"`
+	// Card is shown to the owner and never sent to a model.
+	Card *ChatCard `json:"card,omitempty"`
 }
 
 const (

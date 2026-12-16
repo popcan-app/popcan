@@ -27,6 +27,7 @@ type ChatToolCall struct {
 	Output  string          `json:"output,omitempty" doc:"The text the tool returned, cleaned and capped at 8 KiB; untrusted, show it as plain text"`
 	Cut     bool            `json:"cut,omitempty" doc:"The output was longer and was cut"`
 	Images  int             `json:"images,omitempty" doc:"How many images the tool returned; they are not part of the view"`
+	Card    *ChatCard       `json:"card,omitempty" doc:"The card the panel draws for this call; only the latest ones carry it"`
 }
 
 type ChatItem struct {
@@ -151,6 +152,8 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 					t.Output, t.Cut, t.Images = toolOutput(b)
 					if b.IsError {
 						t.Status = "error"
+					} else {
+						t.Card = b.Card
 					}
 				}
 			}
@@ -163,6 +166,7 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 			}
 		}
 	}
+	keepLatestCards(items)
 	v := ChatView{Chat: chat, Items: items, Pending: []inbox.InboxItem{}, Display: display}
 	if s.d.Inbox != nil {
 		if p, err := s.d.Inbox.PendingForChat(ctx, id); err == nil {
@@ -174,13 +178,13 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 
 func (s *Service) HideOutputs(v *ChatView, can func(scope string) bool) {
 	for _, it := range v.Items {
-		if it.Tool == nil || (it.Tool.Output == "" && it.Tool.Images == 0) {
+		if it.Tool == nil || (it.Tool.Output == "" && it.Tool.Images == 0 && it.Tool.Card == nil) {
 			continue
 		}
 		if t, ok := s.d.Box.Find(it.Tool.Name); (ok && can(t.Scope)) || (!ok && can("*")) {
 			continue
 		}
-		it.Tool.Output, it.Tool.Cut, it.Tool.Images = "", false, 0
+		it.Tool.Output, it.Tool.Cut, it.Tool.Images, it.Tool.Card = "", false, 0, nil
 	}
 }
 

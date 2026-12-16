@@ -81,14 +81,26 @@ func server(cfg Config, c toolbox.Caller) *sdk.Server {
 		version = "dev"
 	}
 	s := sdk.NewServer(&sdk.Implementation{Name: "popcan", Version: version}, &sdk.ServerOptions{Instructions: instructions})
-	for _, t := range cfg.Box.List(c, toolbox.GroupSkill) {
+	s.AddReceivingMiddleware(plainTools)
+	shown := map[string]bool{}
+	for _, t := range cfg.Box.List(c, toolbox.GroupSkill, toolbox.GroupCard) {
 		name := t.Name
-		s.AddTool(describe(t), func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+		if t.Card != nil && !shown[t.Card.Name] {
+			shown[t.Card.Name] = true
+			addCard(s, t.Card.Name)
+		}
+		tool := describe(t)
+		tool.Meta = uiMeta(t)
+		s.AddTool(tool, func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 			res, err := cfg.Box.Call(ctx, c, name, arguments(req))
 			if cfg.OnCall != nil {
 				cfg.OnCall(context.WithoutCancel(ctx), c, name, err != nil)
 			}
-			return toResult(res, err), nil
+			out := toResult(res, err)
+			if err == nil {
+				withCard(ctx, out, res.Card, SupportOf(req.ClientCapabilities()))
+			}
+			return out, nil
 		})
 	}
 	return s

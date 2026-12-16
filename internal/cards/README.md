@@ -1,0 +1,15 @@
+# cards
+
+The pages of the cards Popcan shows in a chat (MCP Apps, DECISIONS 137). `make web` builds each `web/src/cards/*.entry.tsx` with `web/cards.build.ts` into one self-contained `static/<name>.html`, which git ignores and the binary embeds; `internal/mcp` serves them as `ui://popcan/<name>`.
+
+## Guarantees
+
+- `HTML` answers only the names in the package's list, so a resource address never becomes a file path. Without `make web` it answers a page that says so.
+- A page loads nothing: script, styles and strings are inline, pictures arrive with the tool's result as `data:` URLs, and its own CSP closes every outside address even under a host that allows them. The build fails on `@import`, `@font-face` or an outside `url()`, on a second script file, above 1 MiB, and on an npm package missing from the panel's licence report.
+- A page holds no data and no secrets: it is the same for every client, and what it draws comes from the result of a tool the client was allowed to call.
+
+## Adding a card
+
+1. A React component over `CardProps` in `web/src/cards`, its `<name>.entry.tsx`, a line in `CARDS` of `web/cards.build.ts` and one in `web/src/cards/chat-cards.tsx`, so the panel's chat draws it too.
+2. Its name in this package.
+3. `Card: &toolbox.CardSpec{Name, Calls}` on the tool and `Result.Card` in its answer; the text must say everything the card shows. A tool only the card may call gets `Group: toolbox.GroupCard` and, like any tool, its own scope.

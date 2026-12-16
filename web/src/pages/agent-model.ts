@@ -1,5 +1,14 @@
-import type { BackendStatus, ChatMessage } from "@popcan/ui"
-import type { AgentStatus, ChatItem, ChatToolCall, ExternalAgent, ModelConnection, Setting } from "../api/api.gen"
+import type { BackendStatus, ChatMessage, ToolCallProps } from "@popcan/ui"
+import type { ReactNode } from "react"
+import type {
+  AgentStatus,
+  ChatCard,
+  ChatItem,
+  ChatToolCall,
+  ExternalAgent,
+  ModelConnection,
+  Setting,
+} from "../api/api.gen"
 import type { MessageKey } from "../i18n"
 
 export type Problem = "disabled" | "consent" | "key" | "budget" | "external" | "other"
@@ -107,13 +116,30 @@ export function toolOutput(tool: ChatToolCall, notes: OutputNotes): { result?: s
   return tool.status === "error" ? { error: text } : { result: text }
 }
 
+export type CardOf = (item: string, card: ChatCard) => ReactNode
+
+// ChatThread hands the whole tool object to ToolCall, so the card goes in as its footer.
+function cardCall(tool: ChatToolCall, card: ReactNode): ChatMessage["tool"] {
+  const call: ChatMessage["tool"] & Pick<ToolCallProps, "footer"> = {
+    name: tool.name,
+    status: tool.status,
+    defaultOpen: true,
+    footer: card,
+  }
+  return call
+}
+
 export function toMessages(
   items: readonly ChatItem[],
   time: (at: number) => string,
   notes: OutputNotes,
+  cardOf?: CardOf,
 ): ChatMessage[] {
   return items.map((it) => {
     if (it.role === "tool" && it.tool) {
+      const card = it.tool.card && cardOf?.(it.id, it.tool.card)
+      // Another key than the running call had, so the row opens when its card arrives.
+      if (card) return { id: `${it.id}:card`, role: "tool", time: time(it.at), tool: cardCall(it.tool, card) }
       return {
         id: it.id,
         role: "tool",

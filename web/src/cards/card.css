@@ -1,0 +1,9 @@
+@import "tailwindcss" source(none);
+@import "@popcan/tokens/tokens.css";
+@import "@popcan/tokens/theme.css";
+@import "@popcan/tokens/base.css";
+
+@source "./";
+@source "../../vendor/label/ui/src/components/widgets/*.tsx";
+@source "../../vendor/label/ui/src/components/widgets/accent.ts";
+@source "../../vendor/label/ui/src/components/{button,segmented-control,meter,skeleton,status-dot}.tsx";

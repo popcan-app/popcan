@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
 type AgentStatus struct {
@@ -94,6 +96,27 @@ func caller(ctx context.Context) context.Context {
 type chatOut struct{ Body Chat }
 
 type viewOut struct{ Body ChatView }
+
+// CardResult is the answer of a tool a card called.
+type CardResult struct {
+	Text string `json:"text"`
+}
+
+type cardOut struct{ Body CardResult }
+
+func cardHTTP(err error) error {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return huma.Error404NotFound("no such card in this chat")
+	case errors.Is(err, ErrStorage):
+		return api.Fail(err, "the agent failed")
+	case errors.Is(err, ErrCardTool):
+		return huma.Error403Forbidden(err.Error())
+	case errors.Is(err, toolbox.ErrDenied):
+		return huma.Error403Forbidden(toolbox.Message(err))
+	}
+	return huma.Error422UnprocessableEntity(toolbox.Message(err))
+}
 
 type sendBody struct {
 	Text string `json:"text" minLength:"1" maxLength:"16000"`
@@ -181,6 +204,30 @@ func Register(s *api.Server, svc *Service) {
 				return nil, errHTTP(err)
 			}
 			return &chatOut{Body: c}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-card", Method: http.MethodPost, Path: "/api/v1/agent/chats/{id}/items/{item}/card", Summary: "Call a tool a card in the chat may call, with the agent's rights", Description: "Takes only the tools the card names; an API token also needs the tool's own scope.", Tags: tags}, "agent.chat"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Item string `path:"item" maxLength:"40"`
+			Body struct {
+				Tool      string         `json:"tool" minLength:"1" maxLength:"64"`
+				Arguments map[string]any `json:"arguments"`
+			}
+		},
+		) (*cardOut, error) {
+			p, ok := api.PrincipalFrom(ctx)
+			if !ok {
+				return nil, huma.Error403Forbidden("sign in first")
+			}
+			args, err := json.Marshal(in.Body.Arguments)
+			if err != nil {
+				return nil, huma.Error422UnprocessableEntity("invalid arguments")
+			}
+			res, err := svc.CardCall(ctx, p.Can, in.ID, in.Item, in.Body.Tool, args)
+			if err != nil {
+				return nil, cardHTTP(err)
+			}
+			return &cardOut{Body: CardResult{Text: res.Text}}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-cancel", Method: http.MethodPost, Path: "/api/v1/agent/chats/{id}/cancel", Summary: "Stop a running chat", Tags: tags}, "agent.chat"),
 		func(ctx context.Context, in *struct {

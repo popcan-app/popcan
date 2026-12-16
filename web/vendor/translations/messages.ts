@@ -733,6 +733,19 @@ export type MessageKey =
   | "callsp.users.removeConfirm"
   | "callsp.users.title"
   | "callsp.voicemail.description"
+  | "cards.cancelled"
+  | "cards.unreadable"
+  | "cards.waiting"
+  | "cards.widget.actionsNote"
+  | "cards.widget.draft"
+  | "cards.widget.imagesNote"
+  | "cards.widget.noSave"
+  | "cards.widget.replace"
+  | "cards.widget.replaces"
+  | "cards.widget.save"
+  | "cards.widget.saveFailed"
+  | "cards.widget.saved"
+  | "cards.widget.theme"
   | "commands.empty"
   | "commands.group.actions"
   | "commands.group.go"
@@ -5332,6 +5345,8 @@ export interface MessageArgs {
   "callsp.users.created": { name: string | number }
   "callsp.users.online": { count: number }
   "callsp.users.removeConfirm": { name: string | number }
+  "cards.widget.replaces": { id: string }
+  "cards.widget.saveFailed": { reason: string }
   "contacts.access.apps.chosen": { contacts: number; device: string | number; labels: number }
   "contacts.access.apps.visible": { count: number; device: string | number }
   "contacts.audit.merge": { drop: string | number; keep: string | number }

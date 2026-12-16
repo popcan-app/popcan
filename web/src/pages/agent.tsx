@@ -56,6 +56,7 @@ import {
   type ModelConnection,
   type Setting,
 } from "../api/api.gen"
+import { chatCard } from "../cards/chat-cards"
 import { type MessageKey, t, tIf, tOr } from "../i18n"
 import { useDeviceStream } from "../lib/device-stream"
 import { streamFps } from "../lib/devices-model"
@@ -342,7 +343,11 @@ function Chats({
           <ChatThread
             {...kitProps.chatThread}
             className="min-h-0 flex-1"
-            messages={view.data && id ? toMessages(view.data.items, clock, outputNotes()) : []}
+            messages={
+              view.data && id
+                ? toMessages(view.data.items, clock, outputNotes(), (item, card) => chatCard(id, item, card))
+                : []
+            }
             typing={live}
             agentLabel={conn?.name ?? t("agentp.builtIn")}
             empty={<Empty icon={<Bot />} title={t("agentp.chat.empty")} description={t("agentp.chat.emptyHint")} />}

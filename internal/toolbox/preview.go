@@ -1,0 +1,128 @@
+package toolbox
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"image"
+	"slices"
+
+	"github.com/popcan-app/popcan/internal/agenttools/images"
+	"github.com/popcan-app/popcan/internal/cards"
+	"github.com/popcan-app/popcan/internal/widgetdef"
+	"github.com/popcan-app/popcan/internal/widgets"
+)
+
+// CardImages is the key of a card's private images: data URLs by asset id.
+const CardImages = "app.popcan/images"
+
+const (
+	maxCardImages     = 24
+	maxCardImageBytes = 45 << 10
+	maxCardImagesSum  = 1 << 20
+)
+
+var cardImageSides = []int{640, 480, 320, 200, 96}
+
+type previewCard struct {
+	widgets.Preview
+	CanSave bool `json:"canSave"`
+}
+
+func widgetPreviewTool(d Deps) Tool {
+	return Tool{
+		Name: "widget_preview", Scope: "widgets.read",
+		Description: "Show the owner a widget before it exists: checks and cleans a draft exactly as widget_define does, answers the cleaned definition and stores nothing. In a chat that shows cards the owner sees it drawn, in every size, light and dark, with a Save button; elsewhere describe it to the owner and save it with widget_define. The blocks are those of widget_define.",
+		Schema:      obj(map[string]prop{"id": widgetID(), "definition": widgetDefinition()}, "id", "definition"),
+		Card:        &CardSpec{Name: cards.WidgetPreview, Calls: []string{"widget_define"}},
+		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
+			in, err := decodeWidget[widgetDraft](args)
+			if err != nil {
+				return Result{}, err
+			}
+			p, err := d.Widgets.Preview(ctx, c.widgetOwner(), in.ID, in.Definition)
+			if err != nil {
+				return Result{}, err
+			}
+			save := c.can("widgets.write")
+			next := "Nothing is stored. The owner may press Save on the card if their client shows one, and widgets_list tells whether they did; otherwise ask them and save it with widget_define."
+			if !save {
+				next = "Nothing is stored, and you may not save widgets: that needs the widgets.write scope."
+			}
+			res, err := jsonText(struct {
+				Valid      bool               `json:"valid"`
+				Saved      bool               `json:"saved"`
+				ID         string             `json:"id"`
+				Replaces   bool               `json:"replaces"`
+				Definition widgets.Definition `json:"definition"`
+				Next       string             `json:"next"`
+			}{true, false, p.ID, p.Replaces, p.Draft, next})
+			if err != nil {
+				return Result{}, err
+			}
+			data, err := json.Marshal(previewCard{Preview: p, CanSave: save})
+			if err != nil {
+				return Result{}, err
+			}
+			ids := widgetdef.Assets(p.Draft.Blocks)
+			res.Card = &Card{Name: cards.WidgetPreview, Data: data, Private: func(ctx context.Context) map[string]any {
+				return map[string]any{CardImages: d.cardImages(ctx, ids)}
+			}}
+			return res, nil
+		},
+	}
+}
+
+func (d Deps) cardImages(ctx context.Context, ids []string) map[string]string {
+	out := map[string]string{}
+	if d.Assets == nil {
+		return out
+	}
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	sum := 0
+	for _, id := range ids[:min(len(ids), maxCardImages)] {
+		if ctx.Err() != nil {
+			return out
+		}
+		a, raw, err := d.Assets.Read(ctx, id)
+		if err != nil {
+			continue
+		}
+		mime, data, ok := cardImage(a.MIME, raw)
+		if !ok {
+			continue
+		}
+		url := "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
+		if sum += len(url); sum > maxCardImagesSum {
+			return out
+		}
+		out[id] = url
+	}
+	return out
+}
+
+// cardImage makes a picture small enough for the kit's cap on image URLs.
+func cardImage(mime string, raw []byte) (string, []byte, bool) {
+	if len(raw) <= maxCardImageBytes && (mime == "image/png" || mime == "image/jpeg") {
+		return mime, raw, true
+	}
+	pic, _, err := images.Decode(raw)
+	if err != nil {
+		return "", nil, false
+	}
+	format := "png"
+	if o, ok := pic.(interface{ Opaque() bool }); ok && o.Opaque() {
+		format = "jpeg"
+	}
+	var small image.Image
+	for _, side := range cardImageSides {
+		if small, err = images.Thumb(pic, side); err != nil {
+			return "", nil, false
+		}
+		if data, err := images.Encode(small, format, 80); err == nil && len(data) <= maxCardImageBytes {
+			return "image/" + format, data, true
+		}
+	}
+	return "", nil, false
+}

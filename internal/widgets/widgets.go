@@ -213,58 +213,103 @@ func flag(b bool) int64 {
 	return 0
 }
 
-func (s *Service) Define(ctx context.Context, owner, id string, def Definition) (Widget, error) {
+// prepared is a definition that passed every check of a save.
+type prepared struct {
+	def    Definition
+	blocks string
+	// cur is the widget the save replaces, nil for a new one, which goes to position.
+	cur      *db.Widget
+	position int64
+}
+
+// prepare is everything Define does before it writes, so a preview refuses exactly what a save would.
+func (s *Service) prepare(ctx context.Context, owner, id string, def Definition) (prepared, error) {
 	if !ValidID(id) {
-		return Widget{}, invalid("id", "invalid")
+		return prepared{}, invalid("id", "invalid")
 	}
 	if owner == "" {
-		return Widget{}, ErrInvalid
+		return prepared{}, ErrInvalid
 	}
 	if err := def.normalize(); err != nil {
-		return Widget{}, err
+		return prepared{}, err
 	}
 	w := def.widget(id)
 	if err := widgetdef.Check(&w, widgetdef.Stored); err != nil {
-		return Widget{}, err
+		return prepared{}, err
 	}
 	if err := s.checkBlocks(ctx, owner, def.Blocks); err != nil {
-		return Widget{}, err
+		return prepared{}, err
 	}
-	if def.Accent == "" {
-		def.Accent = "primary"
-	}
+	def.Accent = cmp.Or(def.Accent, "primary")
+	def.Size, def.Tone = cmp.Or(def.Size, "s"), cmp.Or(def.Tone, "plain")
 	blocks, err := encode(def.Blocks)
+	if err != nil {
+		return prepared{}, err
+	}
+	p := prepared{def: def, blocks: blocks}
+	cur, err := s.q.GetWidget(ctx, id)
+	if err == nil {
+		if cur.Owner != owner {
+			return prepared{}, ErrForbidden
+		}
+		p.cur = &cur
+		return p, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return prepared{}, err
+	}
+	if p.position, err = s.q.CountWidgets(ctx); err != nil {
+		return prepared{}, err
+	}
+	mine, err := s.q.CountWidgetsByOwner(ctx, owner)
+	if err != nil {
+		return prepared{}, err
+	}
+	if p.position >= MaxTotal || mine >= MaxPerOwner {
+		return prepared{}, ErrTooMany
+	}
+	return p, nil
+}
+
+// Preview is a draft as a save would store and show it.
+type Preview struct {
+	ID       string                     `json:"id"`
+	Draft    Definition                 `json:"draft"`
+	View     widgetdef.WidgetDefinition `json:"view"`
+	Replaces bool                       `json:"replaces"`
+}
+
+// Preview checks and draws a draft like Define and stores nothing.
+func (s *Service) Preview(ctx context.Context, owner, id string, def Definition) (Preview, error) {
+	p, err := s.prepare(ctx, owner, id, def)
+	if err != nil {
+		return Preview{}, err
+	}
+	p.def.Version = widgetdef.Version
+	shown := p.def.widget(id)
+	if p.cur != nil {
+		shown.Size, shown.Tone = p.cur.Size, p.cur.Tone
+	}
+	view, err := widgetdef.Render(shown)
+	if err != nil {
+		return Preview{}, err
+	}
+	return Preview{ID: id, Draft: p.def, View: view, Replaces: p.cur != nil}, nil
+}
+
+func (s *Service) Define(ctx context.Context, owner, id string, def Definition) (Widget, error) {
+	p, err := s.prepare(ctx, owner, id, def)
 	if err != nil {
 		return Widget{}, err
 	}
+	def = p.def
 	now := s.now().Unix()
 	defer s.forget(id)
-	cur, err := s.q.GetWidget(ctx, id)
-	switch {
-	case err == nil:
-		if cur.Owner != owner {
-			return Widget{}, ErrForbidden
-		}
-		if err := s.q.UpdateWidgetDefinition(ctx, db.UpdateWidgetDefinitionParams{Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Blocks: blocks, UpdatedAt: now, ID: id, Owner: owner}); err != nil {
+	if p.cur != nil {
+		if err := s.q.UpdateWidgetDefinition(ctx, db.UpdateWidgetDefinitionParams{Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Blocks: p.blocks, UpdatedAt: now, ID: id, Owner: owner}); err != nil {
 			return Widget{}, err
 		}
-	case errors.Is(err, sql.ErrNoRows):
-		total, err := s.q.CountWidgets(ctx)
-		if err != nil {
-			return Widget{}, err
-		}
-		mine, err := s.q.CountWidgetsByOwner(ctx, owner)
-		if err != nil {
-			return Widget{}, err
-		}
-		if total >= MaxTotal || mine >= MaxPerOwner {
-			return Widget{}, ErrTooMany
-		}
-		size, tone := cmp.Or(def.Size, "s"), cmp.Or(def.Tone, "plain")
-		if err := s.q.InsertWidget(ctx, db.InsertWidgetParams{ID: id, Owner: owner, Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Blocks: blocks, Size: size, Tone: tone, Position: total, CreatedAt: now, UpdatedAt: now}); err != nil {
-			return Widget{}, err
-		}
-	default:
+	} else if err := s.q.InsertWidget(ctx, db.InsertWidgetParams{ID: id, Owner: owner, Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Blocks: p.blocks, Size: def.Size, Tone: def.Tone, Position: p.position, CreatedAt: now, UpdatedAt: now}); err != nil {
 		return Widget{}, err
 	}
 	return s.Get(ctx, id)
