@@ -112,6 +112,12 @@ func TestSchemaMatchesKit(t *testing.T) {
 		if typ == "code" {
 			want = []string{"caption", "ecLevel", "format", "label", "type", "value", "version"}
 		}
+		if typ == "prompt" {
+			want = slices.DeleteFunc(want, func(k string) bool { return k == "via" })
+		}
+		if typ == "reveal" {
+			want = []string{"button", "fallback", "label", "secret", "type"}
+		}
 		if !slices.Equal(want, got) {
 			t.Errorf("%s: kit %v, schema.json %v", typ, want, got)
 		}
@@ -346,10 +352,10 @@ func TestCodeBudget(t *testing.T) {
 	big := func() widgetdef.Block {
 		return &widgetdef.Code{Format: "qr", Value: "x", Version: 40, Label: "x"}
 	}
-	if err := widgetdef.CheckCodes(widgetdef.Blocks{big(), big()}); err != nil {
+	if err := widgetdef.CheckCodes(nil, widgetdef.Blocks{big(), big()}); err != nil {
 		t.Fatal(err)
 	}
-	err := widgetdef.CheckCodes(widgetdef.Blocks{big(), big(), &widgetdef.Row{Blocks: widgetdef.Blocks{big()}}})
+	err := widgetdef.CheckCodes(nil, widgetdef.Blocks{big(), big(), &widgetdef.Row{Blocks: widgetdef.Blocks{big()}}})
 	var e *widgetdef.Error
 	if !errors.As(err, &e) || e.Path != "blocks.2.blocks.0" || e.Code != "too_large" {
 		t.Fatal(err)
@@ -421,14 +427,14 @@ func TestActionsAndAssets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := widgetdef.Actions(w.Blocks); !slices.Equal(got, []string{"card#topup", "card#refresh"}) {
+	if got := widgetdef.Actions(w.Face, w.Blocks); !slices.Equal(got, []string{"card#topup", "card#refresh"}) {
 		t.Fatal(got)
 	}
 	w, _ = widgetdef.Parse(stored(t, valid[6]))
-	if got := widgetdef.Actions(w.Blocks); !slices.Equal(got, []string{"s#run", "run_abcdefghijklmnop"}) {
+	if got := widgetdef.Actions(w.Face, w.Blocks); !slices.Equal(got, []string{"s#run", "run_abcdefghijklmnop"}) {
 		t.Fatal(got)
 	}
-	if got := widgetdef.Assets(w.Blocks); !slices.Equal(got, []string{sha}) {
+	if got := widgetdef.Assets(w.Face, w.Blocks); !slices.Equal(got, []string{sha}) {
 		t.Fatal(got)
 	}
 }

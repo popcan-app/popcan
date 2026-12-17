@@ -39,6 +39,30 @@ generate from.
   total across nested rows, and rows nested at most `maxRowDepth` deep. The server checks them with the exported
   constants below; past them the parser drops blocks with an error.
 
+## Face
+
+`face` is the new look: one flat colour, one picture built into the card, few large words. The agent sends data and the
+kit decides the rest. Types are in `face/schema.ts`, the parser in `face/parse.ts`.
+
+- Words: `label` (small, above), `big` (a number or one or two words) or `title` (a short sentence), `detail`, `note`.
+  `alert` colours the label. Without `big` and `title` the card shows the title of the widget.
+- `palette` is one of `facePalettes`; `color` is the owner's own `#rrggbb` and wins.
+- `picture` is one of `figure` (data as a drawing, see `faceFigures`), `icon` (one of `faceIcons`, drawn large), `art`
+  (`faceArts`), `scene` (`faceScenes`, the whole card), `photo` (the whole card, words on glass), `images` (one or two
+  on half of the card) or `map` (OpenStreetMap lines as latitude and longitude).
+- `rows` (at most 12) and `buttons` (at most 2), `code` for a card that turns into a code, and `s`, `m`, `l` with other
+  words, rows or buttons for one size; `show` there picks what the size is about.
+- `layout` is `plain`, `scene`, `split`, `side`, `stack`, `tiles` or `code`. Without it the kit picks one per size.
+- The blocks `scroll`, `prompt`, `check`, `counter`, `choice`, `reveal`, `timer`, `steps`, `heatmap` and `split` belong
+  to a face. Each may carry `fallback`, the text an older kit or a widget without a face shows. An unknown block with a
+  `fallback` becomes that text.
+- A `reveal` block has only its button. The secret is not in the definition: `onReveal(path)` asks the host, which puts
+  it into `values[path].secret`, and the kit shows it only after the tap.
+- A `prompt` always shows who gets the text (`to`, and the skill in `via`).
+
+Drawn sizes are in `facePlatforms`: web 168x168, 350x168, 350x350; iPhone 158x158, 338x158, 338x354; Android 172x234,
+360x234, 360x359. Any other frame is measured and drawn in the layout that suits its shape.
+
 ## Versioning
 
 `version` is an integer. The parser accepts only `1` and fails the whole document otherwise. Adding an optional field
@@ -100,6 +124,13 @@ shortcuts or gallery block that holds the item), so `widgetBlockAt` finds its `f
 `menu`, `loading`, `error`, ...) passed to `WidgetView` override the definition; `formatUpdated` turns `updatedAt`
 into the maker label; `now` feeds `updated` blocks; `revealNumbers` reveals numbers on embedded passes; `blockLabels` (`list`, `chart`, `gallery`, `updated`, `wallet`) passes
 translated labels to the nested blocks, since the view renders them itself.
+
+A definition with a `face` goes to `<WidgetFace>` with the same props. `onAction` then gets a third argument, the value
+of the tap (`FaceTapValue`: a checked item, a step, a choice, a text). `values` holds what taps did until the host
+sends a new definition; `nextFaceValue` computes it, and without `values` the component keeps its own.
+A `reveal` block says `opening` or `failed` only while its value does, and a sent prompt opens again with a tap.
+`widgetFaceEntryAt(widget, path)` returns the button or the row behind a tap, with its `fields`. `now` drives timers:
+the kit has no clock of its own.
 
 `<WalletPassView pass={parsed} />` renders a pass through `WalletFace` with its code, note, stamps and meter. The
 number is masked unless `revealNumber` (prop, then the pass) is set.

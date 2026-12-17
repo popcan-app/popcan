@@ -1,6 +1,6 @@
 import type { WidgetBlockLabels, WidgetSize } from "@popcan/ui"
 import { t } from "../i18n"
-import { kitProps } from "../i18n/kit.gen"
+import { widgetProps } from "../i18n/kit-widgets.gen"
 
 export const sizeLabels: Record<WidgetSize, string> = {
   s: t("ui.widgetLookMenu.sizeLabels.s"),
@@ -10,9 +10,10 @@ export const sizeLabels: Record<WidgetSize, string> = {
 }
 
 export const blockLabels: WidgetBlockLabels = {
-  list: kitProps.widgetList,
-  chart: kitProps.widgetChart,
-  gallery: kitProps.widgetGallery,
-  updated: kitProps.widgetUpdated.labels,
-  wallet: kitProps.walletFace,
+  list: widgetProps.widgetList,
+  chart: widgetProps.widgetChart,
+  gallery: widgetProps.widgetGallery,
+  updated: widgetProps.widgetUpdated.labels,
+  wallet: widgetProps.walletFace,
+  face: widgetProps.widgetFace.labels,
 }

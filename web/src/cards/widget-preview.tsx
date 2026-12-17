@@ -1,16 +1,26 @@
 import { defaultLook, lookAttributes, type LookScheme } from "@popcan/tokens/looks"
-import { Button, SegmentedControl, SegmentedControlItem, WidgetView, type WidgetSize } from "@popcan/ui"
+import {
+  Button,
+  SegmentedControl,
+  SegmentedControlItem,
+  WidgetView,
+  facePlatforms,
+  type FacePlatform,
+  type WidgetSize,
+} from "@popcan/ui"
 import { Check } from "lucide-react"
 import { useMemo, useState } from "react"
 import { t } from "../i18n"
-import { kitProps } from "../i18n/kit.gen"
+import { widgetProps } from "../i18n/kit-widgets.gen"
+import { tapped, tapsOf, withValue, type Taps } from "../lib/widget-face"
 import { blockLabels, sizeLabels } from "../lib/widget-labels"
 import type { CardProps } from "./card-props"
-import { readPreview, type PreviewData } from "./preview-model"
+import { draftSecret, readPreview, type PreviewData } from "./preview-model"
 import { Unreadable } from "./unreadable"
 
 const SIZES = ["s", "m", "l", "w"] as const satisfies readonly WidgetSize[]
 const SCHEMES = ["light", "dark"] as const satisfies readonly LookScheme[]
+const PLATFORMS = ["web", "iphone", "android"] as const satisfies readonly FacePlatform[]
 const MAX_REASON = 300
 
 type Saving = { state: "idle" | "busy" | "done" } | { state: "failed"; reason: string }
@@ -23,8 +33,12 @@ interface PreviewProps extends Pick<CardProps, "call" | "note"> {
 function Preview({ data, scheme, call, note }: PreviewProps) {
   const [size, setSize] = useState<WidgetSize>(data.widget.size ?? "s")
   const [picked, setPicked] = useState<LookScheme>()
+  const [platform, setPlatform] = useState<FacePlatform>("web")
+  const [taps, setTaps] = useState<Taps>({})
   const [saving, setSaving] = useState<Saving>({ state: "idle" })
   const [now] = useState(() => Date.now())
+  const hasFace = data.widget.face !== undefined
+  const onPhone = hasFace && platform !== "web"
   const canSave = data.canSave && call !== undefined
 
   const save = () => {
@@ -63,19 +77,47 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
           <SegmentedControlItem value="light">{t("ui.appearancePanel.schemeLabels.light")}</SegmentedControlItem>
           <SegmentedControlItem value="dark">{t("ui.appearancePanel.schemeLabels.dark")}</SegmentedControlItem>
         </SegmentedControl>
+        {hasFace && (
+          <SegmentedControl
+            aria-label={t("cards.widget.platform")}
+            value={platform}
+            onValueChange={(v) => setPlatform(PLATFORMS.find((p) => p === v) ?? platform)}
+          >
+            {PLATFORMS.map((p) => (
+              <SegmentedControlItem key={p} value={p}>
+                {t(`cards.widget.platforms.${p}`)}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        )}
       </div>
       <div
         {...(picked ? lookAttributes(defaultLook[picked]) : {})}
         data-slot="widget-preview-stage"
-        className="grid min-w-0 auto-rows-42 grid-cols-2 gap-3.5 rounded-xl bg-background p-3.5 text-foreground sm:grid-cols-3"
+        className={
+          onPhone
+            ? "flex min-w-0 justify-center overflow-x-auto rounded-xl bg-background p-3.5 text-foreground"
+            : "grid min-w-0 auto-rows-42 grid-cols-2 gap-3.5 rounded-xl bg-background p-3.5 text-foreground sm:grid-cols-3"
+        }
       >
         <WidgetView
-          {...kitProps.widgetCard}
+          {...widgetProps.widgetCard}
           widget={data.widget}
           blockLabels={blockLabels}
           size={size}
           now={now}
-          className="h-full"
+          className={onPhone ? "shrink-0" : "h-full"}
+          platform={platform}
+          paged
+          frame={onPhone ? facePlatforms[platform][size === "w" ? "m" : size] : undefined}
+          values={hasFace ? tapsOf(taps, data.id, 0) : undefined}
+          onAction={(_action, path, value) => {
+            if (value) setTaps((old) => tapped(old, data.id, 0, data.widget, path, value))
+          }}
+          onReveal={(path) => {
+            const secret = draftSecret(data.draft, path)
+            setTaps((old) => withValue(old, data.id, 0, path, secret ? { secret } : { failed: true }))
+          }}
         />
       </div>
       <div className="grid min-w-0 gap-1 text-xs text-muted-foreground">

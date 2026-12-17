@@ -1,4 +1,5 @@
-import { parseWidget, type WidgetBlock, type WidgetDefinition } from "@popcan/ui"
+import { parseWidget, type FaceSecret, type WidgetBlock, type WidgetDefinition } from "@popcan/ui"
+import { blockIndex } from "../lib/widget-face"
 import { isRecord } from "./card-props"
 
 export interface PreviewData {
@@ -12,6 +13,7 @@ export interface PreviewData {
 }
 
 const MEDIA = "/media/"
+const pictures = new Set(["src", "image", "blur"])
 const MAX_DEPTH = 12
 const idRe = /^[a-z0-9][a-z0-9-]{0,47}$/
 const dataImage = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/
@@ -28,24 +30,40 @@ function withImages(
   if (!isRecord(value)) return value
   const out: [string, unknown][] = []
   for (const [key, v] of Object.entries(value)) {
-    if ((key !== "src" && key !== "image") || typeof v !== "string") {
+    if (!pictures.has(key) || typeof v !== "string") {
       out.push([key, withImages(v, images, left, depth + 1)])
       continue
     }
     const id = v.startsWith(MEDIA) ? v.slice(MEDIA.length) : ""
     const url = Object.hasOwn(images, id) ? images[id] : undefined
     if (typeof url === "string" && dataImage.test(url)) out.push([key, url])
-    else left.out = true
+    else if (key !== "blur") left.out = true
   }
   return Object.fromEntries(out)
 }
 
+const interactive = new Set(["button", "cta", "shortcuts", "prompt", "check", "counter", "choice"])
+
 function acts(blocks: readonly WidgetBlock[]): boolean {
   return blocks.some((b) => {
     if (b.type === "row") return acts(b.blocks)
-    if (b.type === "gallery") return b.items.some((i) => i.action)
-    return b.type === "button" || b.type === "cta" || b.type === "shortcuts"
+    if (b.type === "gallery" || b.type === "scroll") return b.items.some((i) => i.action)
+    return interactive.has(b.type)
   })
+}
+
+function faceActs({ face }: WidgetDefinition): boolean {
+  return [face, face?.s, face?.m, face?.l].some((part) => part?.buttons?.length || part?.rows?.some((r) => r.action))
+}
+
+// The author's draft holds the secret, so the preview opens it without asking the server; a code as its words.
+export function draftSecret(draft: Record<string, unknown>, path: string): FaceSecret | undefined {
+  const at = blockIndex(path)
+  const block: unknown = at === undefined || !Array.isArray(draft.blocks) ? undefined : draft.blocks[at]
+  const secret = isRecord(block) && isRecord(block.secret) ? block.secret : undefined
+  const code = isRecord(secret?.code) ? secret.code.value : undefined
+  const text = secret?.text ?? code
+  return typeof text === "string" ? { text: text.slice(0, 160) } : undefined
 }
 
 /** Reads a widget_preview result; images is undefined in the panel, which may load /media/ itself. */
@@ -60,7 +78,7 @@ export function readPreview(data: unknown, images?: Readonly<Record<string, stri
     draft: data.draft,
     replaces: data.replaces === true,
     canSave: data.canSave === true,
-    hasActions: acts(parsed.value.blocks),
+    hasActions: acts(parsed.value.blocks) || faceActs(parsed.value),
     imagesLeftOut: left.out,
   }
 }

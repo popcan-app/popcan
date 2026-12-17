@@ -14,24 +14,49 @@ const HomeSource = "agents"
 
 // View renders a widget for the panel: codes encoded, images under /media/. A block that no longer renders is left out.
 func View(w Widget) widgetdef.WidgetDefinition {
-	def := widgetdef.WidgetDefinition{Version: widgetdef.Version, ID: w.ID, Title: w.Title, Icon: w.Icon, Accent: w.Accent, HideHeader: w.HideHeader, Flush: w.Flush, Mono: w.Mono, Blocks: w.Blocks}
-	if v, err := widgetdef.Render(def); err == nil {
-		return v
+	v, _ := viewOf(w, nil)
+	return v
+}
+
+// viewOf also tells which stored block each shown one is, nil when they are the same.
+func viewOf(w Widget, look widgetdef.Look) (widgetdef.WidgetDefinition, []int) {
+	def := widgetdef.WidgetDefinition{Version: widgetdef.Version, ID: w.ID, Title: w.Title, Icon: w.Icon, Accent: w.Accent, HideHeader: w.HideHeader, Flush: w.Flush, Mono: w.Mono, Face: w.Face, Blocks: w.Blocks}
+	if v, err := widgetdef.RenderWith(def, look); err == nil {
+		return v, nil
 	}
-	kept := widgetdef.Blocks{}
-	for _, b := range w.Blocks {
+	def.Face = drawable(def)
+	kept, from := widgetdef.Blocks{}, []int{}
+	for i, b := range w.Blocks {
 		one := def
 		one.Blocks = widgetdef.Blocks{b}
 		if _, err := widgetdef.Render(one); err == nil {
-			kept = append(kept, b)
+			kept, from = append(kept, b), append(from, i)
 		}
 	}
 	def.Blocks = kept
-	if v, err := widgetdef.Render(def); err == nil {
-		return v
+	if v, err := widgetdef.RenderWith(def, look); err == nil {
+		return v, from
 	}
 	def.Blocks = widgetdef.Blocks{}
-	return def
+	return def, []int{}
+}
+
+// drawable is the widget's face, without its picture and code when they can no longer be drawn.
+func drawable(def widgetdef.WidgetDefinition) *widgetdef.Face {
+	if def.Face == nil {
+		return nil
+	}
+	plain := &widgetdef.Face{FaceWords: def.Face.FaceWords, Palette: def.Face.Palette}
+	words := *def.Face
+	words.Picture, words.Code, words.Layout = nil, nil, ""
+	for _, f := range []*widgetdef.Face{def.Face, &words, plain} {
+		one := def
+		one.Face, one.Blocks = f, widgetdef.Blocks{}
+		if _, err := widgetdef.Render(one); err == nil {
+			return f
+		}
+	}
+	return &widgetdef.Face{}
 }
 
 func ToHome(w Widget) (home.HomeWidget, bool) {
@@ -39,7 +64,7 @@ func ToHome(w Widget) (home.HomeWidget, bool) {
 }
 
 func toHome(w Widget, view func(Widget) widgetdef.WidgetDefinition, by string) (home.HomeWidget, bool) {
-	if w.Hidden || len(w.Blocks) == 0 {
+	if w.Hidden || len(w.Blocks) == 0 && w.Face == nil {
 		return home.HomeWidget{}, false
 	}
 	skill, _ := strings.CutPrefix(w.Owner, "skill:")
@@ -47,7 +72,7 @@ func toHome(w Widget, view func(Widget) widgetdef.WidgetDefinition, by string) (
 		skill = ""
 	}
 	def := view(w)
-	if len(def.Blocks) == 0 {
+	if len(def.Blocks) == 0 && def.Face == nil {
 		return home.HomeWidget{}, false
 	}
 	return home.HomeWidget{
@@ -100,9 +125,9 @@ func (s *Service) Home() home.WidgetSource {
 			if ok && c.key == key {
 				return c.def
 			}
-			def := View(w)
+			def, _ := viewOf(w, s.look(ctx))
 			s.mu.Lock()
-			if s.gen == gen {
+			if s.gen == gen && ctx.Err() == nil {
 				if s.views == nil {
 					s.views = map[string]cachedView{}
 				}
@@ -136,7 +161,7 @@ func refs(w home.HomeWidget) []string {
 		return nil
 	}
 	var out []string
-	for _, a := range widgetdef.Actions(w.Definition.Blocks) {
+	for _, a := range widgetdef.Actions(w.Definition.Face, w.Definition.Blocks) {
 		if widgetdef.ValidRef(a) {
 			out = append(out, a)
 		}

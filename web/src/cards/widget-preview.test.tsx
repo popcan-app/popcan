@@ -110,3 +110,34 @@ test("the chat draws the same card under its call, and the call alone for a card
   expect(inChat("someday")).not.toContain("Replace on Overview")
   expect(inChat("someday")).toContain("widget_preview")
 })
+
+test("a widget with a face can be seen as on a phone, its secret stays closed", () => {
+  const block = { type: "reveal", label: "Pickup code", button: "Show code" }
+  const face = {
+    ...data,
+    view: {
+      version: 1,
+      id: "orders",
+      title: "Parcel",
+      face: { title: "Ready" },
+      blocks: [{ ...block, shape: "text" }],
+    },
+    draft: { title: "Parcel", face: { title: "Ready" }, blocks: [{ ...block, secret: { text: "471 902" } }] },
+  }
+  const html = renderToStaticMarkup(<WidgetPreviewCard data={face} call={call} />)
+  for (const text of ["Shown on", "Web", "iPhone", "Android", "Ready"]) expect(html).toContain(text)
+  expect(html).toContain('data-slot="widget-face"')
+  expect(html).not.toContain("471 902")
+  expect(renderToStaticMarkup(<WidgetPreviewCard data={data} call={call} />)).not.toContain("iPhone")
+})
+
+test("a long list in a chat card has pages, not a scroll area", () => {
+  const items = Array.from({ length: 12 }, (_, i) => ({ id: `n${i}`, title: `Story ${i}` }))
+  const long = {
+    ...data,
+    view: { version: 1, id: "orders", title: "News", size: "l", face: {}, blocks: [{ type: "scroll", items }] },
+  }
+  const html = renderToStaticMarkup(<WidgetPreviewCard data={long} call={call} />)
+  expect(html).toContain("Next page")
+  expect(html).not.toContain("widget-face-scroll")
+})

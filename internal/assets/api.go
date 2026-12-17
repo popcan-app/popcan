@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"time"
@@ -14,6 +15,31 @@ func Register(s *api.Server, svc *Service) {
 	h := s.Raw("widgets.read", svc.serve)
 	s.Mux.Handle("GET "+Path+"{id}", h)
 	s.Mux.Handle("HEAD "+Path+"{id}", h)
+	s.Mux.Handle("GET "+Path+"{id}/blur", s.Raw("widgets.read", svc.serveBlur))
+}
+
+func safeHeaders(h http.Header, mime string) {
+	h.Set("Content-Type", mime)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Content-Disposition", "inline")
+}
+
+func (s *Service) serveBlur(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	g, err := s.Glass(r.Context(), id)
+	switch {
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrInvalid), errors.Is(err, ErrTooLarge):
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	case err != nil:
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	safeHeaders(w.Header(), "image/jpeg")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(g.JPEG))
 }
 
 func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
@@ -28,11 +54,7 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	h := w.Header()
-	h.Set("Content-Type", a.MIME)
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	h.Set("Cross-Origin-Resource-Policy", "same-origin")
-	h.Set("Content-Disposition", "inline")
+	safeHeaders(h, a.MIME)
 	etag := a.ID
 	switch a.Upgrade {
 	case UpgradePending:

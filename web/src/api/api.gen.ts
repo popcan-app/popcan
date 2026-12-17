@@ -3967,9 +3967,11 @@ export type Widget = {
   accent: "primary" | "brand" | "agent" | "ok" | "warn" | "danger"
   /** Blocks of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget */
   blocks: ({
-      type: "text" | "stat" | "progress" | "tier" | "list" | "chart" | "code" | "image" | "button" | "row" | "divider" | "updated" | "caption" | "ring" | "cta" | "shortcuts" | "gallery" | "wallet"
+      type: "text" | "stat" | "progress" | "tier" | "list" | "chart" | "code" | "image" | "button" | "row" | "divider" | "updated" | "caption" | "ring" | "cta" | "shortcuts" | "gallery" | "wallet" | "scroll" | "prompt" | "check" | "counter" | "choice" | "reveal" | "timer" | "steps" | "heatmap" | "split"
     })[]
   createdAt: number
+  /** The widget's face of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget */
+  face?: Record<string, unknown>
   flush?: boolean
   hidden: boolean
   hideHeader?: boolean
@@ -3988,8 +3990,10 @@ export type WidgetDefinition = {
   accent?: string
   /** Blocks of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget */
   blocks: ({
-      type: "text" | "stat" | "progress" | "tier" | "list" | "chart" | "code" | "image" | "button" | "row" | "divider" | "updated" | "caption" | "ring" | "cta" | "shortcuts" | "gallery" | "wallet"
+      type: "text" | "stat" | "progress" | "tier" | "list" | "chart" | "code" | "image" | "button" | "row" | "divider" | "updated" | "caption" | "ring" | "cta" | "shortcuts" | "gallery" | "wallet" | "scroll" | "prompt" | "check" | "counter" | "choice" | "reveal" | "timer" | "steps" | "heatmap" | "split"
     })[]
+  /** The widget's face of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget */
+  face?: Record<string, unknown>
   flush?: boolean
   hideHeader?: boolean
   icon?: string
@@ -4001,6 +4005,13 @@ export type WidgetDefinition = {
   tone?: string
   updatedAt?: number
   version: number
+}
+
+export type WidgetsRevealRequest = {
+  /** The block's place in the shown widget */
+  block: number
+  /** updatedAt of the widget the owner looked at */
+  updatedAt: number
 }
 
 export type Window = {
@@ -6103,6 +6114,17 @@ export function widgetsLayout(params: { id: string }, body: Layout, options?: Re
 /** Widgets made by skills and agents, with the owner's layout */
 export function widgetsList(options?: RequestOptions): Promise<Widget[]> {
   return request<Widget[]>("GET", `/api/v1/widgets`, undefined, undefined, options)
+}
+
+/** Show the secret of a widget's reveal block (owner session only) */
+export function widgetsReveal(params: { id: string }, body: WidgetsRevealRequest, options?: RequestOptions): Promise<{
+    code?: Record<string, unknown>
+    text?: string
+  }> {
+  return request<{
+    code?: Record<string, unknown>
+    text?: string
+  }>("POST", `/api/v1/widgets/${encodeURIComponent(String(params.id))}/reveal`, undefined, body, options)
 }
 
 /** Live works: what each holds and waits for, and the queue of server-level resources */

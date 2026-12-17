@@ -45,6 +45,7 @@ type Definition struct {
 	HideHeader bool             `json:"hideHeader,omitempty"`
 	Flush      bool             `json:"flush,omitempty"`
 	Mono       bool             `json:"mono,omitempty"`
+	Face       *widgetdef.Face  `json:"face,omitempty"`
 	Blocks     widgetdef.Blocks `json:"blocks"`
 }
 
@@ -57,6 +58,7 @@ type Widget struct {
 	HideHeader bool             `json:"hideHeader,omitempty"`
 	Flush      bool             `json:"flush,omitempty"`
 	Mono       bool             `json:"mono,omitempty"`
+	Face       *widgetdef.Face  `json:"face,omitempty"`
 	Blocks     widgetdef.Blocks `json:"blocks"`
 	Size       string           `json:"size" enum:"s,m,l,w"`
 	Tone       string           `json:"tone" enum:"plain,tint,solid"`
@@ -89,12 +91,13 @@ func (d *Definition) normalize() error {
 	if utf8.RuneCountInString(d.Title) > MaxTitle {
 		return invalid("title", "too_long")
 	}
+	d.Face = widgetdef.EnsureFace(d.Face, d.Blocks)
 	widgetdef.Titled(d.Blocks, d.Title)
 	return nil
 }
 
 func (d Definition) widget(id string) widgetdef.WidgetDefinition {
-	return widgetdef.WidgetDefinition{Version: widgetdef.Version, ID: id, Title: d.Title, Icon: d.Icon, Accent: d.Accent, Tone: d.Tone, Size: d.Size, HideHeader: d.HideHeader, Flush: d.Flush, Mono: d.Mono, Blocks: d.Blocks}
+	return widgetdef.WidgetDefinition{Version: widgetdef.Version, ID: id, Title: d.Title, Icon: d.Icon, Accent: d.Accent, Tone: d.Tone, Size: d.Size, HideHeader: d.HideHeader, Flush: d.Flush, Mono: d.Mono, Face: d.Face, Blocks: d.Blocks}
 }
 
 // Validate checks a definition as Define does, without the asset and ownership checks.
@@ -106,27 +109,49 @@ func (d Definition) Validate() error {
 	if err := widgetdef.Check(&w, widgetdef.Stored); err != nil {
 		return err
 	}
-	return widgetdef.CheckCodes(d.Blocks)
+	return widgetdef.CheckCodes(d.Face, d.Blocks)
 }
 
-func ValidateBlocks(blocks widgetdef.Blocks) error {
+// ValidateBlocks checks what Update takes, without knowing the widget it goes to.
+func ValidateBlocks(face *widgetdef.Face, blocks widgetdef.Blocks) error {
+	if face != nil {
+		return Definition{Title: "Widget", Face: face, Blocks: blocks}.Validate()
+	}
 	if err := widgetdef.CheckBlocks(blocks); err != nil {
 		return err
 	}
-	return widgetdef.CheckCodes(blocks)
+	return widgetdef.CheckCodes(nil, blocks)
 }
 
-func ownRefs(owner string, blocks widgetdef.Blocks) error {
+func ownRefs(owner string, face *widgetdef.Face, blocks widgetdef.Blocks) error {
 	slug, ok := strings.CutPrefix(owner, "skill:")
 	if !ok {
 		return nil
 	}
-	for _, a := range widgetdef.Actions(blocks) {
+	for _, a := range widgetdef.Actions(face, blocks) {
 		if !widgetdef.ValidRun(a) && !strings.HasPrefix(a, slug+"#") {
 			return fmt.Errorf("%w: a skill's widget runs only its own functions", ErrInvalid)
 		}
 	}
 	return nil
+}
+
+// Glass measures a stored photo for the glass over it.
+type Glass func(ctx context.Context, id string) (widgetdef.PhotoTones, bool)
+
+// SetGlass gives the widgets the measured tones and the blurred copy of their photos.
+func (s *Service) SetGlass(g Glass) { s.glass = g }
+
+func (s *Service) look(ctx context.Context) widgetdef.Look {
+	if s.glass == nil {
+		return nil
+	}
+	return func(id string) (widgetdef.PhotoTones, bool) { return s.glass(ctx, id) }
+}
+
+func (w Widget) withoutSecrets() Widget {
+	w.Blocks = widgetdef.WithoutSecrets(w.Blocks)
+	return w
 }
 
 type Service struct {
@@ -137,6 +162,7 @@ type Service struct {
 	now    func() time.Time
 	health Health
 	assets AssetCheck
+	glass  Glass
 	makers Makers
 	paused func(ctx context.Context, slug string) bool
 }
@@ -189,15 +215,26 @@ func encode(blocks widgetdef.Blocks) (string, error) {
 	return string(b), nil
 }
 
-func (s *Service) checkBlocks(ctx context.Context, owner string, blocks widgetdef.Blocks) error {
-	if err := widgetdef.CheckCodes(blocks); err != nil {
+func encodeFace(face *widgetdef.Face) (string, error) {
+	if face == nil {
+		return "", nil
+	}
+	b, err := json.Marshal(face)
+	if err != nil || len(b) > widgetdef.MaxBytes {
+		return "", &widgetdef.Error{Path: "face", Code: "too_long", Hint: "a face takes at most 64 KiB; send fewer or shorter map lines"}
+	}
+	return string(b), nil
+}
+
+func (s *Service) checkParts(ctx context.Context, owner string, face *widgetdef.Face, blocks widgetdef.Blocks) error {
+	if err := widgetdef.CheckCodes(face, blocks); err != nil {
 		return err
 	}
-	if err := ownRefs(owner, blocks); err != nil {
+	if err := ownRefs(owner, face, blocks); err != nil {
 		return err
 	}
 	if s.assets != nil {
-		for _, id := range widgetdef.Assets(blocks) {
+		for _, id := range widgetdef.Assets(face, blocks) {
 			if !s.assets(ctx, id) {
 				return fmt.Errorf("%w: image asset:%s is not stored; save it with assets_save first", ErrInvalid, id)
 			}
@@ -216,6 +253,7 @@ func flag(b bool) int64 {
 // prepared is a definition that passed every check of a save.
 type prepared struct {
 	def    Definition
+	face   string
 	blocks string
 	// cur is the widget the save replaces, nil for a new one, which goes to position.
 	cur      *db.Widget
@@ -237,7 +275,7 @@ func (s *Service) prepare(ctx context.Context, owner, id string, def Definition)
 	if err := widgetdef.Check(&w, widgetdef.Stored); err != nil {
 		return prepared{}, err
 	}
-	if err := s.checkBlocks(ctx, owner, def.Blocks); err != nil {
+	if err := s.checkParts(ctx, owner, def.Face, def.Blocks); err != nil {
 		return prepared{}, err
 	}
 	def.Accent = cmp.Or(def.Accent, "primary")
@@ -246,7 +284,11 @@ func (s *Service) prepare(ctx context.Context, owner, id string, def Definition)
 	if err != nil {
 		return prepared{}, err
 	}
-	p := prepared{def: def, blocks: blocks}
+	face, err := encodeFace(def.Face)
+	if err != nil {
+		return prepared{}, err
+	}
+	p := prepared{def: def, face: face, blocks: blocks}
 	cur, err := s.q.GetWidget(ctx, id)
 	if err == nil {
 		if cur.Owner != owner {
@@ -290,7 +332,7 @@ func (s *Service) Preview(ctx context.Context, owner, id string, def Definition)
 	if p.cur != nil {
 		shown.Size, shown.Tone = p.cur.Size, p.cur.Tone
 	}
-	view, err := widgetdef.Render(shown)
+	view, err := widgetdef.RenderWith(shown, s.look(ctx))
 	if err != nil {
 		return Preview{}, err
 	}
@@ -306,16 +348,21 @@ func (s *Service) Define(ctx context.Context, owner, id string, def Definition) 
 	now := s.now().Unix()
 	defer s.forget(id)
 	if p.cur != nil {
-		if err := s.q.UpdateWidgetDefinition(ctx, db.UpdateWidgetDefinitionParams{Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Blocks: p.blocks, UpdatedAt: now, ID: id, Owner: owner}); err != nil {
+		now = after(*p.cur, now)
+		if err := s.q.UpdateWidgetDefinition(ctx, db.UpdateWidgetDefinitionParams{Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Face: p.face, Blocks: p.blocks, UpdatedAt: now, ID: id, Owner: owner}); err != nil {
 			return Widget{}, err
 		}
-	} else if err := s.q.InsertWidget(ctx, db.InsertWidgetParams{ID: id, Owner: owner, Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Blocks: p.blocks, Size: def.Size, Tone: def.Tone, Position: p.position, CreatedAt: now, UpdatedAt: now}); err != nil {
+	} else if err := s.q.InsertWidget(ctx, db.InsertWidgetParams{ID: id, Owner: owner, Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Face: p.face, Blocks: p.blocks, Size: def.Size, Tone: def.Tone, Position: p.position, CreatedAt: now, UpdatedAt: now}); err != nil {
 		return Widget{}, err
 	}
 	return s.Get(ctx, id)
 }
 
-func (s *Service) Update(ctx context.Context, owner, id string, blocks widgetdef.Blocks) (Widget, error) {
+// after keeps updatedAt, the version a tap names, growing with every save within one second.
+func after(cur db.Widget, now int64) int64 { return max(now, cur.UpdatedAt+1) }
+
+// Update replaces the blocks of a widget and, when face is given, its face.
+func (s *Service) Update(ctx context.Context, owner, id string, face *widgetdef.Face, blocks widgetdef.Blocks) (Widget, error) {
 	cur, err := s.q.GetWidget(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Widget{}, ErrNotFound
@@ -326,19 +373,28 @@ func (s *Service) Update(ctx context.Context, owner, id string, blocks widgetdef
 	if cur.Owner != owner {
 		return Widget{}, ErrForbidden
 	}
+	if face == nil {
+		face = fromRow(cur).Face
+	}
+	face = widgetdef.EnsureFace(face, blocks)
 	widgetdef.Titled(blocks, cur.Title)
-	if err := widgetdef.CheckBlocks(blocks); err != nil {
+	w := widgetdef.WidgetDefinition{Version: widgetdef.Version, ID: id, Title: cur.Title, Face: face, Blocks: blocks}
+	if err := widgetdef.Check(&w, widgetdef.Stored); err != nil {
 		return Widget{}, err
 	}
-	if err := s.checkBlocks(ctx, owner, blocks); err != nil {
+	if err := s.checkParts(ctx, owner, face, blocks); err != nil {
 		return Widget{}, err
 	}
 	enc, err := encode(blocks)
 	if err != nil {
 		return Widget{}, err
 	}
+	faceText, err := encodeFace(face)
+	if err != nil {
+		return Widget{}, err
+	}
 	defer s.forget(id)
-	if err := s.q.UpdateWidgetBlocks(ctx, db.UpdateWidgetBlocksParams{Blocks: enc, UpdatedAt: s.now().Unix(), ID: id, Owner: owner}); err != nil {
+	if err := s.q.UpdateWidgetBlocks(ctx, db.UpdateWidgetBlocksParams{Face: faceText, Blocks: enc, UpdatedAt: after(cur, s.now().Unix()), ID: id, Owner: owner}); err != nil {
 		return Widget{}, err
 	}
 	return s.Get(ctx, id)
@@ -359,7 +415,13 @@ func (s *Service) Remove(ctx context.Context, owner, id string) error {
 	return s.q.DeleteWidget(ctx, id)
 }
 
+// Get is a widget without the secrets of its reveal blocks.
 func (s *Service) Get(ctx context.Context, id string) (Widget, error) {
+	w, err := s.get(ctx, id)
+	return w.withoutSecrets(), err
+}
+
+func (s *Service) get(ctx context.Context, id string) (Widget, error) {
 	w, err := s.q.GetWidget(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Widget{}, ErrNotFound
@@ -371,18 +433,26 @@ func (s *Service) Get(ctx context.Context, id string) (Widget, error) {
 }
 
 func fromRow(w db.Widget) Widget {
-	var blocks widgetdef.Blocks
-	if json.Unmarshal([]byte(w.Blocks), &blocks) != nil || blocks == nil {
+	blocks, err := widgetdef.DropUnknown([]byte(w.Blocks))
+	if err != nil || blocks == nil {
 		blocks = widgetdef.Blocks{}
+	}
+	var face *widgetdef.Face
+	if w.Face != "" {
+		face = &widgetdef.Face{}
+		if json.Unmarshal([]byte(w.Face), face) != nil {
+			face = &widgetdef.Face{}
+		}
 	}
 	widgetdef.Titled(blocks, w.Title)
 	return Widget{
 		ID: w.ID, Owner: w.Owner, Title: w.Title, Icon: widgetdef.LegacyIcon(w.Icon, ""), Accent: w.Accent,
-		HideHeader: w.HideHeader != 0, Flush: w.Flush != 0, Mono: w.Mono != 0, Blocks: blocks,
+		HideHeader: w.HideHeader != 0, Flush: w.Flush != 0, Mono: w.Mono != 0, Face: face, Blocks: blocks,
 		Size: w.Size, Tone: w.Tone, Position: w.Position, Hidden: w.Hidden != 0, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt,
 	}
 }
 
+// List is the widgets of an owner, all of them for "", without the secrets of their reveal blocks.
 func (s *Service) List(ctx context.Context, owner string) ([]Widget, error) {
 	var rows []db.Widget
 	var err error
@@ -396,7 +466,7 @@ func (s *Service) List(ctx context.Context, owner string) ([]Widget, error) {
 	}
 	out := make([]Widget, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, fromRow(r))
+		out = append(out, fromRow(r).withoutSecrets())
 	}
 	return out, nil
 }

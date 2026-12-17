@@ -26,6 +26,7 @@ type WidgetDefinition struct {
 	Mono       bool   `json:"mono,omitempty"`
 	Maker      string `json:"maker,omitempty"`
 	UpdatedAt  int64  `json:"updatedAt,omitempty"`
+	Face       *Face  `json:"face,omitempty"`
 	Blocks     Blocks `json:"blocks"`
 }
 
@@ -289,7 +290,13 @@ func (bs *Blocks) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-type decoder struct{ blocks int }
+// DropUnknown decodes blocks like Blocks itself, but a block this version cannot read is left out instead of failing all.
+func DropUnknown(raw []byte) (Blocks, error) { return (&decoder{lenient: true}).list(raw, "blocks", 0) }
+
+type decoder struct {
+	blocks  int
+	lenient bool
+}
 
 func (d *decoder) list(raw []byte, path string, depth int) (Blocks, error) {
 	if len(raw) > MaxRawBytes {
@@ -309,6 +316,9 @@ func (d *decoder) list(raw []byte, path string, depth int) (Blocks, error) {
 	for i, item := range items {
 		got, err := d.block(item, idx(path, i), depth)
 		if err != nil {
+			if d.lenient {
+				continue
+			}
 			return nil, err
 		}
 		d.blocks += len(got)
@@ -364,7 +374,10 @@ func (d *decoder) block(raw json.RawMessage, path string, depth int) ([]Block, e
 	}
 	mk, ok := factories[typ]
 	if !ok {
-		return nil, &Error{Path: path + ".type", Code: "unknown_type"}
+		if text := fallbackOf(raw); text != "" {
+			return []Block{&Text{Text: text}}, nil
+		}
+		return nil, &Error{Path: path + ".type", Code: "unknown_type", Hint: enumHint(typ, BlockTypes) + "; a block with a fallback text is shown as that text"}
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
@@ -377,12 +390,25 @@ func (d *decoder) block(raw json.RawMessage, path string, depth int) ([]Block, e
 	}
 	b := mk()
 	if err := strict(rest, b); err != nil {
+		if IsFaceBlock(b) {
+			return nil, explain(rest, reflect.TypeOf(b), path, err)
+		}
 		if inner, ok := errors.AsType[*Error](err); ok {
 			return nil, &Error{Path: path + "." + inner.Path, Code: inner.Code, Hint: inner.Hint}
 		}
 		return nil, &Error{Path: path, Code: "type", Hint: jsonHint(err)}
 	}
 	return []Block{b}, nil
+}
+
+func fallbackOf(raw json.RawMessage) string {
+	var f struct {
+		Fallback string `json:"fallback"`
+	}
+	if json.Unmarshal(raw, &f) != nil {
+		return ""
+	}
+	return textcap.Line(f.Fallback, MaxLabelLength)
 }
 
 func jsonHint(err error) string {
@@ -458,16 +484,38 @@ func walk(bs Blocks, fn func(Block)) {
 	}
 }
 
-// Actions lists every action the blocks name, nested rows included.
-func Actions(bs Blocks) []string {
+// Actions lists every action the face and the blocks name, nested rows included.
+func Actions(face *Face, bs Blocks) []string {
 	var out []string
 	add := func(a string) {
 		if a != "" && !slices.Contains(out, a) {
 			out = append(out, a)
 		}
 	}
+	if face != nil {
+		for _, part := range face.parts("face") {
+			for _, b := range part.buttons {
+				add(b.Action)
+			}
+			for _, r := range part.rows {
+				add(r.Action)
+			}
+		}
+	}
 	walk(bs, func(b Block) {
 		switch v := b.(type) {
+		case *Prompt:
+			add(v.Action)
+		case *Checklist:
+			add(v.Action)
+		case *Counter:
+			add(v.Action)
+		case *Choice:
+			add(v.Action)
+		case *Scroll:
+			for _, it := range v.Items {
+				add(it.Action)
+			}
 		case *Button:
 			add(v.Action)
 		case *CTA:

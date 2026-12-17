@@ -78,6 +78,8 @@ type Service struct {
 	mu      sync.Mutex
 	sources []Source
 	upgrade []func(id string)
+	glassMu sync.Mutex
+	glasses map[string]keptGlass
 }
 
 func New(dir string, q *db.Queries, now func() time.Time) (*Service, error) {

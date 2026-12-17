@@ -133,7 +133,11 @@ func dryWidgets(m scripthost.Module) {
 		if err := intoWidget(a, 1, &blocks); err != nil {
 			return nil, err
 		}
-		if err := widgets.ValidateBlocks(blocks); err != nil {
+		face, err := optFace(a, 2)
+		if err != nil {
+			return nil, err
+		}
+		if err := widgets.ValidateBlocks(face, blocks); err != nil {
 			return nil, toolErr(err)
 		}
 		return map[string]any{"dryRun": true}, nil

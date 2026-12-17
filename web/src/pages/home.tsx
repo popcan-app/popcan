@@ -33,6 +33,8 @@ import {
   type CalendarEvent,
   type EventTone,
   type ActionOutput,
+  type FaceTapValue,
+  type FaceValues,
   type WidgetAccent,
   type WidgetDefinition as KitWidget,
   type WidgetSize,
@@ -84,6 +86,7 @@ import {
   inboxList,
   runsGet,
   runsStart,
+  widgetsReveal,
   type HomeLayoutEntry,
   type HomeWidget,
   type HomeWidgetShot,
@@ -96,6 +99,17 @@ import { layoutOf, moveWidget } from "../lib/home-layout"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
+import {
+  blockIndex,
+  hasTimer,
+  readSecret,
+  tapParams,
+  tapped,
+  tapsOf,
+  untapped,
+  withValue,
+  type Taps,
+} from "../lib/widget-face"
 import { blockLabels, sizeLabels } from "../lib/widget-labels"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
@@ -181,13 +195,15 @@ interface Handlers {
   onRun: (ref: string, label: string) => void
   onShot: (shot: ShotView) => void
   onTarget: (target: WidgetTarget) => void
+  onTap: (w: HomeWidget, kit: KitWidget, target: RunTarget, path: string, value: FaceTapValue) => void
+  onReveal: (w: HomeWidget, path: string) => void
 }
 
 function askForWidget() {
   navigate(agentPath(`${t("home.ask.new")} `))
 }
 
-function WidgetBody({ w, onRun, onShot }: { w: HomeWidget } & Omit<Handlers, "onTarget">) {
+function WidgetBody({ w, onRun, onShot }: { w: HomeWidget } & Pick<Handlers, "onRun" | "onShot">) {
   const b = w.body
   const caption = b.caption ? (w.builtin ? text(w, b.caption) : b.caption) : undefined
   const title = titleOf(w)
@@ -291,8 +307,13 @@ function WidgetBody({ w, onRun, onShot }: { w: HomeWidget } & Omit<Handlers, "on
   }
 }
 
+function Ticking(props: Parameters<typeof WidgetView>[0]) {
+  return <WidgetView {...props} now={useNow(1000)} />
+}
+
 function Widget({
   w,
+  values,
   index,
   count,
   arrange,
@@ -302,9 +323,12 @@ function Widget({
   onRun,
   onShot,
   onTarget,
+  onTap,
+  onReveal,
   now,
 }: {
   w: HomeWidget
+  values: FaceValues
   now: number
   index: number
   count: number
@@ -361,10 +385,13 @@ function Widget({
   const label = w.builtin || !w.by ? title : t("overview.widget.label", { title, maker: w.by })
   const kit: KitWidget | undefined = widgetOf(w)
   if (kit) {
+    const View = hasTimer(kit) ? Ticking : WidgetView
     return (
-      <WidgetView
+      <View
         {...kitProps.widgetCard}
         widget={kit}
+        values={values}
+        onReveal={(path) => onReveal(w, path)}
         blockLabels={blockLabels}
         tone={w.tone}
         size={w.size}
@@ -376,9 +403,10 @@ function Widget({
         menuShown={arrange}
         footer={<FailingNote names={failingNames(failingLabels(kit, w.failing))} />}
         className="h-full"
-        onAction={(action, path) => {
+        onAction={(action, path, value) => {
           const target = actionTarget(kit, action, path)
-          if (target) onTarget(target)
+          if (target?.kind === "run" && value) onTap(w, kit, target, path, value)
+          else if (target) onTarget(target)
         }}
       />
     )
@@ -706,6 +734,7 @@ export default function Page() {
   const [notice, setNotice] = useState<{ ok: boolean; text: string }>()
   const [shot, setShot] = useState<ShotView>()
   const [form, setForm] = useState<RunTarget>()
+  const [taps, setTaps] = useState<Taps>({})
   const data = local && local.base === q.data ? local.value : q.data
   const items = data?.items ?? []
   const hidden = data?.hidden ?? []
@@ -739,12 +768,35 @@ export default function Page() {
     }
     q.reload()
   }
-  const start = async (r: Ref, label: string, params?: ActionOutput) => {
+  const start = async (r: Ref, label: string, params?: ActionOutput, quiet = false): Promise<boolean> => {
     try {
       await runsStart({ slug: r.slug, fn: r.fn }, { source: "widget", params })
-      setNotice({ ok: true, text: t("home.run.started", { name: label }) })
+      setNotice(quiet ? undefined : { ok: true, text: t("home.run.started", { name: label }) })
+      return true
     } catch {
       setNotice({ ok: false, text: t("home.run.failed", { name: label }) })
+      return false
+    }
+  }
+  const tap = async (w: HomeWidget, kit: KitWidget, x: RunTarget, path: string, value: FaceTapValue) => {
+    const at = w.updatedAt ?? 0
+    const before = tapsOf(taps, w.id, at)[path]
+    setTaps((old) => tapped(old, w.id, at, kit, path, value))
+    if (!(await start(x.ref, x.label, tapParams(value), true)))
+      setTaps((old) => untapped(old, w.id, at, path, value, before))
+  }
+  const reveal = async (w: HomeWidget, path: string) => {
+    const at = w.updatedAt ?? 0
+    const block = blockIndex(path)
+    if (block === undefined) return
+    setTaps((old) => withValue(old, w.id, at, path, { opening: true }))
+    try {
+      const id = w.id.slice(w.source.length + 1)
+      const secret = readSecret(await widgetsReveal({ id }, { block, updatedAt: at }))
+      setTaps((old) => withValue(old, w.id, at, path, secret ? { secret } : { failed: true }))
+    } catch {
+      setTaps((old) => withValue(old, w.id, at, path, { failed: true }))
+      q.reload()
     }
   }
   const run = (ref: string, label: string) => {
@@ -841,6 +893,9 @@ export default function Page() {
                     onRun={run}
                     onShot={setShot}
                     onTarget={target}
+                    values={tapsOf(taps, w.id, w.updatedAt ?? 0)}
+                    onTap={(...args) => void tap(...args)}
+                    onReveal={(...args) => void reveal(...args)}
                   />
                 ))}
                 {arrange && <AddWidgetTile {...kitProps.addWidgetTile} onClick={askForWidget} />}

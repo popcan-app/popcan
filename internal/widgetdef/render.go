@@ -3,11 +3,12 @@ package widgetdef
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/barcode"
-	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 // Parse decodes a stored widget with unknown fields refused and checks it.
@@ -40,10 +41,7 @@ func Decode(raw []byte, v any) error {
 		if e, ok := errors.AsType[*Error](err); ok {
 			return e
 		}
-		if name, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
-			return &Error{Path: textcap.Line(strings.Trim(name, `"`), 48), Code: "unknown_field"}
-		}
-		return &Error{Path: "", Code: "type", Hint: jsonHint(err)}
+		return explain(raw, reflect.TypeOf(v), "", err)
 	}
 	return nil
 }
@@ -66,6 +64,16 @@ func ParseBlocks(raw []byte) (Blocks, error) {
 	return bs, nil
 }
 
+// PhotoTones are the lightest, the darkest and the average colour of a photo's blurred copy, as #rrggbb.
+type PhotoTones struct {
+	Light   string
+	Dark    string
+	Average string
+}
+
+// Look measures a stored photo for the glass over it.
+type Look func(assetID string) (PhotoTones, bool)
+
 func clone(bs Blocks) (Blocks, error) {
 	raw, err := json.Marshal(bs)
 	if err != nil {
@@ -80,13 +88,25 @@ func clone(bs Blocks) (Blocks, error) {
 
 // Render turns a stored widget into the panel's form: codes encoded into modules or bars, asset refs into /media/ paths.
 // Stored widgets were checked when they were saved; Render checks the result again before it is shown.
-func Render(w WidgetDefinition) (WidgetDefinition, error) {
+func Render(w WidgetDefinition) (WidgetDefinition, error) { return RenderWith(w, nil) }
+
+// RenderWith is Render with the glass of photos.
+func RenderWith(w WidgetDefinition, look Look) (WidgetDefinition, error) {
 	bs, err := clone(w.Blocks)
 	if err != nil {
 		return WidgetDefinition{}, &Error{Path: "blocks", Code: "invalid"}
 	}
 	w.Blocks = bs
-	if err := (&renderer{}).blocks("blocks", w.Blocks); err != nil {
+	r := &renderer{look: look}
+	if w.Face != nil {
+		if w.Face, err = cloneFace(w.Face); err != nil {
+			return WidgetDefinition{}, &Error{Path: "face", Code: "invalid"}
+		}
+		if err := r.face(w.Face); err != nil {
+			return WidgetDefinition{}, err
+		}
+	}
+	if err := r.blocks("blocks", w.Blocks); err != nil {
 		return WidgetDefinition{}, err
 	}
 	if w.Blocks == nil {
@@ -105,12 +125,97 @@ func media(ref string) string {
 	return ref
 }
 
-type renderer struct{ cells int }
+func cloneFace(f *Face) (*Face, error) {
+	raw, err := json.Marshal(f)
+	if err != nil {
+		return nil, err
+	}
+	type plain Face
+	out := &Face{}
+	return out, json.Unmarshal(raw, (*plain)(out))
+}
+
+type renderer struct {
+	cells int
+	look  Look
+}
+
+func (r *renderer) face(f *Face) error {
+	if f.Code != nil {
+		if err := r.encode("face.code", f.Code); err != nil {
+			return err
+		}
+	}
+	if p := f.Picture; p != nil {
+		id, ok := assets.ParseRef(p.Src)
+		p.Src = media(p.Src)
+		if ok && p.Kind == "photo" && r.look != nil {
+			if t, known := r.look(id); known {
+				p.Blur, p.Light, p.Dark, p.Average = p.Src+BlurSuffix, t.Light, t.Dark, t.Average
+			}
+		}
+		for i := range p.Images {
+			p.Images[i].Src = media(p.Images[i].Src)
+		}
+	}
+	for _, part := range f.parts("face") {
+		for i := range part.rows {
+			part.rows[i].Image = media(part.rows[i].Image)
+		}
+	}
+	return nil
+}
+
+// secret encodes a reveal block's code to learn that it can be drawn, then takes the secret out.
+func (r *renderer) secret(path string, v *Reveal) error {
+	if v.Secret != nil && v.Secret.Code != nil {
+		if err := r.encode(at(path, "secret.code"), v.Secret.Code); err != nil {
+			return err
+		}
+	}
+	v.Shape, v.Secret = v.shownShape(), nil
+	return nil
+}
+
+// RenderSecret is what a reveal block shows after the tap, its code drawn as modules or bars.
+func RenderSecret(s Secret) (Secret, error) {
+	if s.Code == nil {
+		return s, nil
+	}
+	c := *s.Code
+	if err := (&renderer{}).encode("secret.code", &c); err != nil {
+		return Secret{}, err
+	}
+	return Secret{Code: &c}, nil
+}
+
+// WithoutSecrets is a copy of the blocks for lists: reveal blocks keep their words and say what kind of secret they hold.
+func WithoutSecrets(bs Blocks) Blocks {
+	out := slices.Clone(bs)
+	for i, b := range out {
+		if v, ok := b.(*Reveal); ok {
+			cp := *v
+			cp.Shape, cp.Secret = v.shownShape(), nil
+			out[i] = &cp
+		}
+	}
+	return out
+}
 
 func (r *renderer) blocks(path string, bs Blocks) error {
 	for i, b := range bs {
 		p := idx(path, i)
 		switch v := b.(type) {
+		case *Reveal:
+			if err := r.secret(p, v); err != nil {
+				return err
+			}
+		case *Prompt:
+			v.Via = skillOf(v.Action)
+		case *Scroll:
+			for j := range v.Items {
+				v.Items[j].Image = media(v.Items[j].Image)
+			}
 		case *Code:
 			if err := r.encode(p, v); err != nil {
 				return err
@@ -135,6 +240,9 @@ func (r *renderer) blocks(path string, bs Blocks) error {
 			if err := r.blocks(at(p, "blocks"), v.Blocks); err != nil {
 				return err
 			}
+		}
+		if f, ok := b.(interface{ fill(string) }); ok {
+			f.fill(plainText(b))
 		}
 	}
 	return nil
@@ -162,24 +270,56 @@ func (r *renderer) encode(path string, c *Code) error {
 }
 
 // CheckCodes encodes every code once so a value the format refuses is reported when the widget is saved.
-func CheckCodes(bs Blocks) error {
+func CheckCodes(face *Face, bs Blocks) error {
 	cp, err := clone(bs)
 	if err != nil {
 		return &Error{Path: "blocks", Code: "invalid"}
 	}
-	return (&renderer{}).blocks("blocks", cp)
+	r := &renderer{}
+	if face != nil && face.Code != nil {
+		c := *face.Code
+		if err := r.encode("face.code", &c); err != nil {
+			return err
+		}
+	}
+	return r.blocks("blocks", cp)
 }
 
-// Assets lists the asset ids the blocks refer to.
-func Assets(bs Blocks) []string {
+// Photo is the asset id of a face's photo, which the glass blurs.
+func Photo(face *Face) (string, bool) {
+	if face == nil || face.Picture == nil || face.Picture.Kind != "photo" {
+		return "", false
+	}
+	return assets.ParseRef(face.Picture.Src)
+}
+
+// Assets lists the asset ids the face and the blocks refer to.
+func Assets(face *Face, bs Blocks) []string {
 	var out []string
 	add := func(ref string) {
 		if id, ok := assets.ParseRef(ref); ok {
 			out = append(out, id)
 		}
 	}
+	if face != nil {
+		if p := face.Picture; p != nil {
+			add(p.Src)
+			for _, im := range p.Images {
+				add(im.Src)
+			}
+		}
+		for _, part := range face.parts("face") {
+			for _, row := range part.rows {
+				add(row.Image)
+			}
+		}
+	}
 	walk(bs, func(b Block) {
 		switch v := b.(type) {
+		case *Scroll:
+			for _, it := range v.Items {
+				add(it.Image)
+			}
 		case *Image:
 			add(v.Src)
 		case *List:

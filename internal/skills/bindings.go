@@ -528,6 +528,17 @@ func dataModules(st *agentdata.Store, owner agentdata.Owner) map[string]scriptho
 	}
 }
 
+func optFace(a []any, i int) (*widgetdef.Face, error) {
+	if len(a) <= i || a[i] == nil {
+		return nil, nil
+	}
+	var face widgetdef.Face
+	if err := intoWidget(a, i, &face); err != nil {
+		return nil, err
+	}
+	return &face, nil
+}
+
 func widgetModule(svc *widgets.Service, owner string) scripthost.Module {
 	if svc == nil {
 		return nil
@@ -554,7 +565,11 @@ func widgetModule(svc *widgets.Service, owner string) scripthost.Module {
 			if err := intoWidget(a, 1, &blocks); err != nil {
 				return nil, err
 			}
-			w, err := svc.Update(ctx, owner, id, blocks)
+			face, err := optFace(a, 2)
+			if err != nil {
+				return nil, err
+			}
+			w, err := svc.Update(ctx, owner, id, face, blocks)
 			return w, toolErr(err)
 		}},
 		"remove": {Need: "widgets", Call: func(ctx context.Context, a []any) (any, error) {
@@ -756,7 +771,10 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 			}},
 			"update": {Call: func(_ context.Context, a []any) (any, error) {
 				var blocks widgetdef.Blocks
-				if err := intoWidget(a, 1, &blocks); err != nil || widgets.ValidateBlocks(blocks) != nil {
+				if err := intoWidget(a, 1, &blocks); err != nil {
+					return nil, errArgs
+				}
+				if face, err := optFace(a, 2); err != nil || widgets.ValidateBlocks(face, blocks) != nil {
 					return nil, errArgs
 				}
 				return nil, nil
