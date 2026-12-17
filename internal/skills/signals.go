@@ -40,17 +40,21 @@ func (s *Service) location(ctx context.Context) *time.Location {
 	return time.Local
 }
 
-var markdownEscapes = regexp.MustCompile("\\\\([!-/:-@\\[-`{-~])")
+var (
+	markdownEscapes = regexp.MustCompile("\\\\([!-/:-@\\[-`{-~])")
+	markdownMarks   = regexp.MustCompile("[\\\\`*_\\[\\]<>~|#]")
+)
 
 // hideEscaped masks the values that the backslashes of Markdown in a page hid from the mask of the whole answer.
+// Its Markdown stays escaped, so nothing that came from the data turns into a link or a heading by being next to a secret.
 func hideEscaped(raw json.RawMessage, hide func([]byte) []byte) json.RawMessage {
 	var v any
 	if !bytes.ContainsRune(raw, '\\') || json.Unmarshal(raw, &v) != nil {
 		return raw
 	}
 	changed := false
-	var walk func(v any) any
-	walk = func(v any) any {
+	var walk func(v any, markdown bool) any
+	walk = func(v any, markdown bool) any {
 		switch x := v.(type) {
 		case string:
 			plain := markdownEscapes.ReplaceAllString(x, "$1")
@@ -59,20 +63,23 @@ func hideEscaped(raw json.RawMessage, hide func([]byte) []byte) json.RawMessage 
 			}
 			if hidden := string(hide([]byte(plain))); hidden != plain {
 				changed = true
+				if markdown {
+					return markdownMarks.ReplaceAllString(hidden, `\$0`)
+				}
 				return hidden
 			}
 		case []any:
 			for i := range x {
-				x[i] = walk(x[i])
+				x[i] = walk(x[i], false)
 			}
 		case map[string]any:
 			for k := range x {
-				x[k] = walk(x[k])
+				x[k] = walk(x[k], k == "text" && x["type"] == "text")
 			}
 		}
 		return v
 	}
-	v = walk(v)
+	v = walk(v, false)
 	if !changed {
 		return raw
 	}

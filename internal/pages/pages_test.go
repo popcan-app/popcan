@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,7 @@ export const page = definePage({ title: "Orders", load: () => shop.tables.orders
 
 <Button action="shop#sync" from="all" params={{ how: "fast" }} fields={[{ kind: "text", name: "why", label: "Why", required: true }]}>Cancel</Button>
 
-<Grid id="g" select items={data.map((o) => ({ id: String(o.id), title: o.shop }))} />
+<Grid id="g" select items={data.map((o) => ({ id: String(o.id), title: o.shop.slice(0, 80) }))} />
 
 <Button action="shop#pay">Pay</Button>
 
@@ -342,6 +343,22 @@ func TestAQuestionCarriesRowsAsData(t *testing.T) {
 	q.Text = strings.Repeat("a", pages.MaxQuestion+1)
 	if _, err := e.Ask(t.Context(), "shop", "page_orders", q); !errors.Is(err, pages.ErrInvalid) {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestAQuestionDoesNotCutASecretInHalf(t *testing.T) {
+	e := newEnv(t)
+	for i, n := range []int{397, 497} {
+		id := strconv.Itoa(i + 3)
+		e.order(t, id, strings.Repeat("a", n)+"s3cret")
+		e.look(t)
+		q := pages.PageQuestion{Action: e.tap["Ask"], Key: e.key(), Rows: []any{float64(i + 3)}, Text: "Which?"}
+		if a, err := e.Ask(t.Context(), "shop", "page_orders", q); err != nil || a.Outcome != "asked" {
+			t.Fatalf("%v %+v", err, a)
+		}
+		if text := e.f.chats[i]; strings.Contains(text, "as3c") || !strings.Contains(text, "aaa") || len(text) > 1200 {
+			t.Fatalf("the start of a secret went along: %s", text)
+		}
 	}
 }
 

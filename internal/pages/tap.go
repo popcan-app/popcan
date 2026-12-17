@@ -42,6 +42,8 @@ const (
 	MaxQuestion = 2000
 	maxCell     = 500
 	maxRows     = 12000
+	// maxChatTitle leaves room for a title of 80 characters and the start of the question.
+	maxChatTitle = 142
 )
 
 var (
@@ -385,7 +387,7 @@ func (s *Service) Ask(ctx context.Context, slug, name string, in PageQuestion) (
 	if s.Chats == nil || s.Chats.Ready(ctx) != nil {
 		return refused(ReasonAgent), nil
 	}
-	message, ok := question(info, text, rows)
+	message, ok := question(info, text, rows, s.Hide)
 	if !ok {
 		return refused(widgets.ReasonLimit), nil
 	}
@@ -393,7 +395,7 @@ func (s *Service) Ask(ctx context.Context, slug, name string, in PageQuestion) (
 	if err := s.record(ctx, row); err != nil {
 		return PageAnswer{}, err
 	}
-	chat, err := s.Chats.Start(ctx, info.Title+": "+textcap.Line(text, 60), string(s.Hide([]byte(message))))
+	chat, err := s.Chats.Start(ctx, textcap.Line(string(s.Hide([]byte(info.Title+": "+text))), maxChatTitle), string(s.Hide([]byte(message))))
 	if err != nil {
 		if err := s.Q.DeletePageTap(ctx, row.ID); err != nil {
 			return PageAnswer{}, err
@@ -403,8 +405,8 @@ func (s *Service) Ask(ctx context.Context, slug, name string, in PageQuestion) (
 	return PageAnswer{Outcome: OutcomeAsked, Chat: chat}, s.Q.SetPageTapChat(ctx, db.SetPageTapChatParams{Chat: chat, ID: row.ID})
 }
 
-// question frames the rows as data. They are JSON with < and > escaped, so nothing in them can close the frame.
-func question(info PageInfo, text string, rows []map[string]any) (string, bool) {
+// question frames the rows as data, masked before they are cut. They are JSON with < and > escaped, so nothing in them can close the frame.
+func question(info PageInfo, text string, rows []map[string]any, hide func([]byte) []byte) (string, bool) {
 	if len(rows) == 0 {
 		return fmt.Sprintf("%s\n\n(Asked on the page %s of the skill %s.)", text, quoted(info.Title), info.Skill), true
 	}
@@ -412,7 +414,7 @@ func question(info PageInfo, text string, rows []map[string]any) (string, bool) 
 	for _, r := range rows {
 		for k, v := range r {
 			if t, ok := v.(string); ok {
-				r[k] = textcap.Clean(t, maxCell)
+				r[k] = textcap.Clean(string(hide([]byte(t))), maxCell)
 			}
 		}
 		lines = append(lines, string(mustJSON(r)))

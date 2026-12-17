@@ -16423,7 +16423,7 @@
           "values": {
             "additionalProperties": {},
             "description": "Settings by name; null takes one back to its default",
-            "maxProperties": 24,
+            "maxProperties": 480,
             "type": "object"
           }
         },

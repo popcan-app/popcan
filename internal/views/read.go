@@ -224,7 +224,7 @@ func Register(a *api.Server, s *Service) {
 		func(ctx context.Context, in *struct {
 			Skill string `path:"skill" maxLength:"64"`
 			Body  struct {
-				Values map[string]any `json:"values" maxProperties:"24" doc:"Settings by name; null takes one back to its default"`
+				Values map[string]any `json:"values" maxProperties:"480" doc:"Settings by name; null takes one back to its default"`
 			}
 		},
 		) (*struct{ Body ViewConfig }, error) {

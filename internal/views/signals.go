@@ -37,11 +37,14 @@ type use struct {
 	views map[string][]known
 	seen  map[usedView]time.Time
 	fails map[usedView]time.Time
-	late  map[usedView]bool
+	// slowAt is when a view last ran out of time, until it is drawn.
+	slowAt map[usedView]time.Time
+	// turn holds the views the last tick chose.
+	turn map[usedView]bool
 }
 
 func newUse() use {
-	return use{Mutex: &sync.Mutex{}, views: map[string][]known{}, seen: map[usedView]time.Time{}, fails: map[usedView]time.Time{}, late: map[usedView]bool{}}
+	return use{Mutex: &sync.Mutex{}, views: map[string][]known{}, seen: map[usedView]time.Time{}, fails: map[usedView]time.Time{}, slowAt: map[usedView]time.Time{}, turn: map[usedView]bool{}}
 }
 
 func (u use) learn(slug string, list []view) {
@@ -59,16 +62,11 @@ func (u use) forget(slug string) {
 	u.Lock()
 	defer u.Unlock()
 	delete(u.views, slug)
-	for _, m := range []map[usedView]time.Time{u.seen, u.fails} {
+	for _, m := range []map[usedView]time.Time{u.seen, u.fails, u.slowAt} {
 		for k := range m {
 			if k.skill == slug {
 				delete(m, k)
 			}
-		}
-	}
-	for k := range u.late {
-		if k.skill == slug {
-			delete(u.late, k)
 		}
 	}
 }
@@ -82,18 +80,22 @@ func (u use) failed(v view, at time.Time, late bool) {
 	} else {
 		u.fails[k] = at
 	}
+	delete(u.turn, k)
 	if late {
-		u.late[k] = true
+		u.slowAt[k] = at
 	} else {
-		delete(u.late, k)
+		delete(u.slowAt, k)
 	}
 }
 
-func (u use) slow(v view) bool {
+// late is when a view last ran out of time, zero for one that does not.
+func (u use) late(v view) time.Time {
 	u.Lock()
 	defer u.Unlock()
-	return u.late[usedView{v.slug, v.Name}]
+	return u.slowAt[usedView{v.slug, v.Name}]
 }
+
+func (u use) slow(v view) bool { return !u.late(v).IsZero() }
 
 // look marks the views of a skill, or of every skill, that someone has before them.
 func (u use) look(slug string, at time.Time, which func(known) bool) {
@@ -122,6 +124,13 @@ func (u use) wanted(slug, name string, spec scripthost.ViewSpec, now time.Time) 
 		window += inUse
 	}
 	return ok && now.Sub(at) < window
+}
+
+func (u use) choose(f func(turn map[usedView]bool)) {
+	u.Lock()
+	defer u.Unlock()
+	clear(u.turn)
+	f(u.turn)
 }
 
 func (u use) resting(slug, name string, now time.Time) bool {
@@ -181,19 +190,19 @@ func ttlOver(spec *scripthost.ViewSpec, at int64, now time.Time) bool {
 	return spec.TTL > 0 && at > 0 && now.Unix()-at >= int64(spec.TTL)*60
 }
 
-// due says whether the clock or the weather made a view old that is in use and did not fail a moment ago.
+// due says whether the last tick chose a view that the clock or the weather made old, and it still is.
 func (s *Service) due(v view, old db.RenderedView) bool {
 	now := s.Now()
 	s.use.Lock()
 	defer s.use.Unlock()
-	return (old.Signals != v.signals || ttlOver(v.View, old.RenderedAt, now)) && s.use.wanted(v.slug, v.Name, *v.View, now) && !s.use.resting(v.slug, v.Name, now)
+	return s.use.turn[usedView{v.slug, v.Name}] && (old.Signals != v.signals || ttlOver(v.View, old.RenderedAt, now)) && s.use.wanted(v.slug, v.Name, *v.View, now) && !s.use.resting(v.slug, v.Name, now)
 }
 
 // Tick marks what the clock or the weather made old, the oldest first.
 func (s *Service) Tick(ctx context.Context) {
 	type old struct {
-		slug string
-		at   int64
+		usedView
+		at int64
 	}
 	now := s.Now()
 	var list []old
@@ -210,25 +219,23 @@ func (s *Service) Tick(ctx context.Context) {
 	for slug, l := range byName {
 		for _, k := range l {
 			if k.signals != s.signals(ctx, &k.spec) || ttlOver(&k.spec, k.at, now) {
-				list = append(list, old{slug, k.at})
+				list = append(list, old{usedView{slug, k.name}, k.at})
 			}
 		}
 	}
-	if len(list) == 0 {
-		return
-	}
 	slices.SortFunc(list, func(a, b old) int { return int(a.at - b.at) })
-	for _, o := range list[:min(len(list), perTick)] {
-		s.put(o.slug, false, false)
+	list = list[:min(len(list), s.tickCap)]
+	s.use.choose(func(turn map[usedView]bool) {
+		for _, o := range list {
+			turn[o.usedView] = true
+		}
+	})
+	for _, o := range list {
+		s.put(o.skill, false, false)
 	}
-	s.ring()
-}
-
-func flag(b bool) int {
-	if b {
-		return 1
+	if len(list) > 0 {
+		s.ring()
 	}
-	return 0
 }
 
 func (u use) shows(slug, name string) (clock int, weather bool) {

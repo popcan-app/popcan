@@ -2,7 +2,9 @@ package views
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -64,9 +66,16 @@ func decodePage(raw json.RawMessage, v view) (pagedef.Page, map[string]*Table, e
 			err = fmt.Errorf("%w: table %s: its rows are picked by rowKey, the column that tells them apart", ErrInvalid, b.ID)
 			return
 		}
-		b.Title, tables[b.ID] = t.Title, t
+		b.Title, b.Source, tables[b.ID] = t.Title, t.source(), t
 	})
 	return page, tables, err
+}
+
+// source names what the keys of a table stand for, so that a button for picked rows follows it.
+func (t *Table) source() string {
+	raw, _ := json.Marshal([]any{t.Skill, t.File, t.Table, t.Key, t.Where})
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:8])
 }
 
 // PageRow is what is stored of a page.
@@ -78,7 +87,7 @@ func (s *Service) PageRow(ctx context.Context, slug, name string) (db.RenderedVi
 	return r, err
 }
 
-// Picked are the rows of a table with these keys, as the owner sees them, in the order of the keys. A key the table does
+// Picked are the rows of a table with these keys, with whole texts, in the order of the keys. A key the table does
 // not show is ErrNotFound.
 func (s *Service) Picked(ctx context.Context, slug, name, item string, keys []any) ([]TableColumn, [][]any, error) {
 	t, err := s.table(ctx, TableRequest{Skill: slug, View: name, Item: item})
@@ -97,6 +106,7 @@ func (s *Service) Picked(ctx context.Context, slug, name, item string, keys []an
 	for _, k := range keys {
 		q := t.query(nil)
 		q.Where, q.Limit = append(q.Where, agentdata.RowFilter{Column: t.Key, Op: "is", Value: k}), 1
+		q.Whole = true
 		r, err := s.Data.Page(ctx, t.owner(slug), t.File, q)
 		if err != nil {
 			return nil, nil, err

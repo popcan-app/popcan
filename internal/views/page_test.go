@@ -282,6 +282,13 @@ func TestTheClockDrawsOnlyWhatIsInUse(t *testing.T) {
 
 func TestTheWeatherDrawsWhenItChanges(t *testing.T) {
 	s := newSignalled(t, map[string]string{"sky": signalPage("Sky", `dependsOn: { weather: true }`, "In {weather.place}")})
+	f := files(scripthost.Files{"widgets.tsx": `import { defineWidget } from "popcan"
+import { Widget, Face } from "popcan/widgets"
+export const sky = defineWidget({ id: "sky", sizes: ["s"], dependsOn: { weather: true }, render: ({ weather }) => <Widget title="Sky"><Face big={weather.place} /></Widget> })
+`})
+	s.save(t, "sky", f)
+	s.approve(t, "sky")
+	s.views.Flush(t.Context())
 	if s.views.WantsWeather() {
 		t.Fatal("wanted with nobody looking")
 	}
@@ -292,6 +299,10 @@ func TestTheWeatherDrawsWhenItChanges(t *testing.T) {
 	s.mu.Lock()
 	s.weather = "b"
 	s.mu.Unlock()
+	st, err := s.widgets.Stored(t.Context(), "sky")
+	if err != nil || !st.Weather {
+		t.Fatalf("a card could not name the source of the weather: %+v %v", st, err)
+	}
 	if n := s.pass(t, time.Minute); n != 1 || s.text(t, "page_sky") != "In Vienna b" {
 		t.Fatalf("%d %q", n, s.text(t, "page_sky"))
 	}
@@ -327,10 +338,29 @@ func TestAFailingViewRestsAndHoldsNobodyUp(t *testing.T) {
 type slowEngine struct {
 	scripthost.Engine
 	hold chan struct{}
+	mu   sync.Mutex
+	in   map[string]int
+}
+
+func (g *slowEngine) on(slug string) int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.in[slug]
 }
 
 func (g *slowEngine) Call(ctx context.Context, files scripthost.Files, entry, name string, params json.RawMessage, mutates bool, e scripthost.Env) (json.RawMessage, error) {
 	if name == "page_slow" {
+		for _, slug := range []string{"shop", "other"} {
+			if strings.Contains(files["pages/slow.mdx"], "Slow "+slug) {
+				g.mu.Lock()
+				if g.in == nil {
+					g.in = map[string]int{}
+				}
+				g.in[slug]++
+				g.mu.Unlock()
+				defer func() { g.mu.Lock(); g.in[slug]--; g.mu.Unlock() }()
+			}
+		}
 		select {
 		case <-g.hold:
 		case <-ctx.Done():
@@ -365,6 +395,157 @@ func TestASlowSkillDoesNotDelayAnother(t *testing.T) {
 	}
 	if r, err := e.views.PageRow(ctx, "slow", "page_slow"); err == nil && r.Error != "waiting for your approval of the new version" && r.Error != "" {
 		t.Fatalf("the slow one was over: %q", r.Error)
+	}
+	close(slow.hold)
+}
+
+func TestAButtonOfATableFollowsItsQuery(t *testing.T) {
+	e := newEnv(t)
+	tap := func(src string) string {
+		e.save(t, "shop", files(scripthost.Files{"pages/all.mdx": src}))
+		e.approve(t, "shop")
+		e.flush(t)
+		p, r := e.page(t, "shop", "page_all")
+		if r.Error != "" {
+			t.Fatal(r.Error)
+		}
+		shown, taps, err := p.Show("", nil)
+		if err != nil || len(taps) != 1 {
+			t.Fatalf("%v %+v", err, taps)
+		}
+		if raw, _ := json.Marshal(shown); strings.Contains(string(raw), "source") {
+			t.Fatalf("%s", raw)
+		}
+		return taps[0].ID
+	}
+	first := tap(pageFile)
+	if again := tap(strings.Replace(pageFile, "top {config.top}", "top: {config.top}", 1)); again == first {
+		t.Fatal("the words above the button changed")
+	}
+	first = tap(pageFile)
+	if tap(strings.Replace(pageFile, `rowKey="id"`, `rowKey="shop"`, 1)) == first {
+		t.Fatal("the same keys would pick other rows, and the button stayed the same")
+	}
+	if tap(strings.Replace(pageFile, `order="id" select`, `order="id" where={{ shop: "Grocer" }} select`, 1)) == first {
+		t.Fatal("the table shows other rows, and the button stayed the same")
+	}
+}
+
+func TestAPageDoesNotTakeOverAWidgetThatWasNeverDrawn(t *testing.T) {
+	e := newEnv(t)
+	e.save(t, "shop", files(scripthost.Files{"widgets.tsx": strings.Replace(widgetFile, "const n = data.tables.orders.count()", `const n = 13`, 1)}))
+	e.approve(t, "shop")
+	e.views.Flush(t.Context())
+	e.save(t, "shop", files(scripthost.Files{"pages/all.mdx": signalPage("All", `why: "x"`, "All")}))
+	e.approve(t, "shop")
+	e.views.Flush(t.Context())
+	rows, err := e.st.Q.ListSkillViews(t.Context(), "shop")
+	if err != nil || len(rows) != 1 || rows[0].Kind != "page" || rows[0].Size != "" {
+		t.Fatalf("%v %+v", err, rows)
+	}
+}
+
+func TestSettingsSurviveAStoreThatCannotBeRead(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	e.save(t, "shop", files(scripthost.Files{"pages/all.mdx": pageFile}))
+	e.approve(t, "shop")
+	e.flush(t)
+	if _, err := e.views.SetConfig(ctx, "shop", map[string]any{"top": 7.0}); err != nil {
+		t.Fatal(err)
+	}
+	o := agentdata.Owner{Kind: "skill", ID: "shop"}
+	if err := e.data.KVSet(ctx, o, skills.ViewConfig, json.RawMessage(`["not", "settings"]`), "skill"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.views.SetConfig(ctx, "shop", map[string]any{"shop": "Cakes"}); err == nil {
+		t.Fatal("what a skill keeps under the key was written over")
+	}
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := e.views.Config(gone, "shop"); err == nil {
+		t.Fatal("settings that cannot be read were shown as the defaults")
+	}
+}
+
+func TestATickDrawsAtMostItsCap(t *testing.T) {
+	src, names := map[string]string{}, []string{}
+	for i := range 3 {
+		name := fmt.Sprintf("p%d", i)
+		src[name], names = signalPage(name, `dependsOn: { clock: "1m" }`, "{clock.time}"), append(names, "page_"+name)
+	}
+	s := newSignalled(t, src)
+	s.views.SetTickCap(2)
+	for _, n := range names {
+		s.views.SeenPage("shop", n)
+	}
+	if n := s.pass(t, time.Minute); n != 2 {
+		t.Fatalf("%d drawn over a cap of 2", n)
+	}
+	if n := s.pass(t, 0); n != 1 {
+		t.Fatalf("%d drawn for the one that waited", n)
+	}
+}
+
+func TestASlowViewDoesNotHoldUpItsOwnSkill(t *testing.T) {
+	e := newEnv(t)
+	slow := &slowEngine{Engine: e.host.Engine, hold: make(chan struct{}, 8)}
+	e.host.Engine = slow
+	pages := func(slug, title string) scripthost.Files {
+		return files(scripthost.Files{"pages/slow.mdx": signalPage("Slow "+slug, `why: "x"`, "Slow"), "pages/good.mdx": signalPage(title, `why: "x"`, "Good")})
+	}
+	slow.hold <- struct{}{}
+	slow.hold <- struct{}{}
+	for _, slug := range []string{"shop", "other"} {
+		e.save(t, slug, pages(slug, "One"))
+		e.approve(t, slug)
+	}
+	e.views.Flush(t.Context())
+	for _, slug := range []string{"shop", "other"} {
+		if _, r := e.page(t, slug, "page_slow"); r.Error == "" {
+			t.Fatal("the slow view did not run out of time")
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { e.views.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	wait := func(title string) {
+		t.Helper()
+		until := time.Now().Add(20 * time.Second)
+		for {
+			a, _ := e.page(t, "shop", "page_good")
+			b, _ := e.page(t, "other", "page_good")
+			if a.Title == title && b.Title == title {
+				return
+			}
+			if time.Now().After(until) {
+				t.Fatalf("a slow view holds up the others: %q %q", a.Title, b.Title)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	for _, slug := range []string{"shop", "other"} {
+		e.save(t, slug, pages(slug, "Two"))
+		e.approve(t, slug)
+	}
+	wait("Two")
+	free := "other"
+	if slow.on("shop") == 0 {
+		free = "shop"
+	}
+	time.Sleep(time.Second)
+	e.save(t, free, pages(free, "Three"))
+	e.approve(t, free)
+	until := time.Now().Add(20 * time.Second)
+	for {
+		if p, _ := e.page(t, free, "page_good"); p.Title == "Three" {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatal("a skill waited for the slow view of another one")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	close(slow.hold)
 }

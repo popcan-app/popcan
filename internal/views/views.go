@@ -33,7 +33,8 @@ var (
 	ErrInvalid  = errors.New("views: invalid")
 	ErrNotFound = errors.New("views: not found")
 
-	errTaken = fmt.Errorf("%w item", ErrInvalid)
+	errTaken  = fmt.Errorf("%w item", ErrInvalid)
+	errParked = errors.New("views: waits for the slow lane")
 )
 
 const (
@@ -91,9 +92,12 @@ type Service struct {
 	busy map[string]bool
 	fast chan struct{}
 	slow chan struct{}
+	// parked holds the skills whose slow views wait for the slow lane, as dirty does.
+	parked map[string]bool
 
-	use    use
-	config sync.Mutex
+	use     use
+	tickCap int
+	config  sync.Mutex
 }
 
 const (
@@ -109,7 +113,7 @@ func New(d Deps) *Service {
 		d.Changed = func() {}
 	}
 	return &Service{
-		Deps: d, dirty: map[string]bool{}, bell: make(chan struct{}, 1), busy: map[string]bool{},
+		Deps: d, dirty: map[string]bool{}, bell: make(chan struct{}, 1), busy: map[string]bool{}, parked: map[string]bool{}, tickCap: perTick,
 		fast: make(chan struct{}, atOnce), slow: make(chan struct{}, slowAtOnce), use: newUse(),
 	}
 }
@@ -304,7 +308,7 @@ func (s *Service) pass(ctx context.Context, wait bool) (away bool) {
 		if !moved && !touched || !drawn && len(sk.Functions) > 0 && !slices.ContainsFunc(sk.Functions, func(f skills.Function) bool { return f.View != nil }) {
 			continue
 		}
-		start(sk.Slug, moved, func() error { return s.drawOne(ctx, sk, moved) })
+		start(sk.Slug, moved, func() error { return s.drawOne(ctx, sk, moved, wait) })
 	}
 	for slug := range had {
 		if all || dirty[slug] {
@@ -324,8 +328,8 @@ func (s *Service) pass(ctx context.Context, wait bool) (away bool) {
 	return gone.Load()
 }
 
-func (s *Service) drawOne(ctx context.Context, sk skills.Skill, moved bool) error {
-	turn := &turn{s: s, ctx: ctx}
+func (s *Service) drawOne(ctx context.Context, sk skills.Skill, moved, wait bool) error {
+	turn := &turn{s: s, ctx: ctx, slug: sk.Slug, moved: moved, wait: wait}
 	if !turn.enter(s.fast) {
 		return ctx.Err()
 	}
@@ -339,9 +343,12 @@ func (s *Service) drawOne(ctx context.Context, sk skills.Skill, moved bool) erro
 
 // turn is the place a skill takes among those that are drawn at once.
 type turn struct {
-	s   *Service
-	ctx context.Context
-	in  chan struct{}
+	s     *Service
+	ctx   context.Context
+	slug  string
+	moved bool
+	wait  bool
+	in    chan struct{}
 }
 
 func (t *turn) enter(lane chan struct{}) bool {
@@ -358,11 +365,69 @@ func (t *turn) enter(lane chan struct{}) bool {
 	}
 }
 
-func (t *turn) leave() {
-	if t.in != nil {
-		<-t.in
-		t.in = nil
+// enterSlow takes the slow lane. While another skill has it, this one is parked until the lane is free, so that its other
+// views are not held up.
+func (t *turn) enterSlow() bool {
+	if t.wait {
+		return t.enter(t.s.slow)
 	}
+	if t.in == t.s.slow {
+		return true
+	}
+	t.s.park(t.slug, t.moved)
+	select {
+	case t.s.slow <- struct{}{}:
+		t.s.unpark(t.slug)
+		t.leave()
+		t.in = t.s.slow
+		return true
+	default:
+		return false
+	}
+}
+
+func (t *turn) leave() {
+	if t.in == nil {
+		return
+	}
+	<-t.in
+	if t.in == t.s.slow {
+		t.s.slowFree()
+	}
+	t.in = nil
+}
+
+func (s *Service) park(slug string, moved bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.parked[slug] = s.parked[slug] || moved
+}
+
+func (s *Service) unpark(slug string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.parked, slug)
+}
+
+func (s *Service) slowFree() {
+	s.mu.Lock()
+	parked := s.parked
+	s.parked = map[string]bool{}
+	s.mu.Unlock()
+	for slug, moved := range parked {
+		s.put(slug, false, moved)
+	}
+	if len(parked) > 0 {
+		s.ring()
+	}
+}
+
+// touched says whether a skill is to be looked at again already.
+func (s *Service) touched(slug string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.dirty[slug]
+	return ok || s.all
 }
 
 func readsAny(needs []string, dirty map[string]bool) bool {
@@ -481,15 +546,15 @@ func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.Rend
 	}
 	defer func() { s.use.learn(sk.Slug, list) }()
 	// One that ran into the time limit waits behind the others.
-	slices.SortStableFunc(list, func(a, b view) int { return flag(s.use.slow(a)) - flag(s.use.slow(b)) })
+	slices.SortStableFunc(list, func(a, b view) int { return s.use.late(a).Compare(s.use.late(b)) })
 	var away error
 	migrated, why := false, ""
 	var later []int
 	draw := func(i int, last bool) error {
-		if s.use.slow(list[i]) && !turn.enter(s.slow) {
-			return ctx.Err()
+		err := s.draw(ctx, list[i], list, moved, last, turn)
+		if errors.Is(err, errParked) {
+			return nil
 		}
-		err := s.draw(ctx, list[i], list, moved, last)
 		if errors.Is(err, scripthost.ErrUnavailable) {
 			away = err
 			return nil
@@ -529,6 +594,11 @@ func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.Rend
 			later = append(later, i)
 		} else if err != nil {
 			return err
+		}
+		if !turn.wait && s.use.slow(list[i]) && s.touched(sk.Slug) {
+			// The views that did not fail go first in the next pass, and the slow one that waited longest.
+			s.put(sk.Slug, false, moved)
+			return away
 		}
 	}
 	// A key may have moved between two views, so the one that gave it up is drawn before this is called a failure.
@@ -573,7 +643,7 @@ func (s *Service) adopt(ctx context.Context, list []view, gone map[string][]db.R
 			if len(wallets) == 1 && len(came) == 1 {
 				was = wallets[0]
 			}
-		} else {
+		} else if v.View.Kind == scripthost.ViewWidget {
 			for _, name := range sortedKeys(gone) {
 				if r := gone[name][0]; r.Kind == scripthost.ViewWidget && r.Item == v.id {
 					was = name
@@ -598,7 +668,7 @@ func (s *Service) adopt(ctx context.Context, list []view, gone map[string][]db.R
 // Forget drops what is stored of the views of a skill whose widgets and Wallet items were deleted with it.
 func (s *Service) Forget(ctx context.Context, slug string) error {
 	s.use.forget(slug)
-	s.Changed()
+	defer s.Changed()
 	return s.Q.DeleteSkillViews(ctx, slug)
 }
 
@@ -613,7 +683,7 @@ func (s *Service) migrate(ctx context.Context, sk skills.Skill) string {
 }
 
 // draw answers errTaken when another view holds a key of this one, unless it is the last try.
-func (s *Service) draw(ctx context.Context, v view, all []view, moved, last bool) error {
+func (s *Service) draw(ctx context.Context, v view, all []view, moved, last bool, turn *turn) error {
 	data, err := s.dataVersion(ctx, v)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -626,6 +696,12 @@ func (s *Service) draw(ctx context.Context, v view, all []view, moved, last bool
 	old, had := v.row()
 	if had && (!moved || old.Tried == v.key() || old.Error == "" && old.CodeVersion == v.code && old.DataVersion == v.data && s.sameSizes(v)) && !s.due(v, old) {
 		return nil
+	}
+	if s.use.slow(v) && !turn.enterSlow() {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errParked
 	}
 	raw, err := s.Skills.Render(ctx, v.slug, v.Name)
 	if err == nil {
@@ -795,9 +871,9 @@ func (s *Service) fail(ctx context.Context, v view, why string) error {
 				return err
 			}
 		}
-	}
-	if v.View.Kind == scripthost.ViewPage {
-		s.Changed()
+		if v.View.Kind == scripthost.ViewPage {
+			s.Changed()
+		}
 	}
 	if old, ok := v.row(); ok && old.Item != "" && v.View.Kind == scripthost.ViewWidget {
 		return s.Widgets.ViewFailed(ctx, owner(v.slug), old.Item, why)

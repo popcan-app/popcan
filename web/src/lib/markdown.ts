@@ -34,6 +34,8 @@ class Inlines {
   readonly #src: string
   readonly #depth: number
   readonly #missing = new Set<string>()
+  /** Where the ] of the last [ stands that was no link: every [ before it ends there too. */
+  #noLink = -1
 
   constructor(src: string, depth: number) {
     this.#src = src
@@ -77,7 +79,7 @@ class Inlines {
     }
     const text = this.#src.slice(from, end).replaceAll("\n", " ")
     return {
-      node: { type: "code", text: /^ .*[^ ].* $/.test(text) ? text.slice(1, -1) : text },
+      node: { type: "code", text: text.startsWith(" ") && text.endsWith(" ") && text.trim() !== "" ? text.slice(1, -1) : text },
       end: end + ticks.length,
     }
   }
@@ -85,13 +87,17 @@ class Inlines {
   #link(i: number): { nodes: Inline[]; end: number } | undefined {
     const picture = this.#src[i] === "!"
     const from = i + (picture ? 2 : 1)
+    if (from <= this.#noLink) return undefined
     const close = this.#close("]", from)
     if (close < 0) return undefined
     const to =
       /^\(\s*<?([^\s<>()]{1,2000}(?:\([^\s<>()]{0,200}\)[^\s<>()]{0,2000})?)>?(?:\s+"[^"\n]{0,300}")?\s*\)/.exec(
         this.#src.slice(close + 1, close + 3000),
       )
-    if (!to) return undefined
+    if (!to) {
+      this.#noLink = close
+      return undefined
+    }
     const label = this.#src.slice(from, close)
     const end = close + 1 + to[0].length
     if (picture) return { nodes: [{ type: "text", text: unescape(label) }], end }
@@ -184,10 +190,19 @@ function parseInline(src: string, depth = 0): Inline[] {
 }
 
 const fenceRe = /^ {0,3}(`{3,}|~{3,})[^`]*$/
-const headingRe = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/
+const headingRe = /^ {0,3}(#{1,6})[ \t]+(.*)$/
 const ruleRe = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/
 const quoteRe = /^ {0,3}> ?/
 const itemRe = /^( {0,3})([-*+]|(\d{1,9})[.)])( {1,4}|$)/
+
+/** The words of a heading without the # that may close it. */
+function headingText(line: string): string {
+  const text = line.trimEnd()
+  let end = text.length
+  while (text[end - 1] === "#") end--
+  if (end === text.length) return text
+  return end === 0 || text[end - 1] === " " ? text.slice(0, end).trimEnd() : text
+}
 
 const starts = (line: string) =>
   fenceRe.test(line) || headingRe.test(line) || ruleRe.test(line) || quoteRe.test(line) || itemRe.test(line)
@@ -211,7 +226,7 @@ function parseLines(lines: readonly string[], depth: number): Block[] {
       i++
       out.push({ type: "code", text: body.join("\n") })
     } else if (heading) {
-      out.push({ type: "heading", level: heading[1]?.length ?? 1, children: parseInline(heading[2] ?? "") })
+      out.push({ type: "heading", level: heading[1]?.length ?? 1, children: parseInline(headingText(heading[2] ?? "")) })
       i++
     } else if (ruleRe.test(line)) {
       out.push({ type: "rule" })

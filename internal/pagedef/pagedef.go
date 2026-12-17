@@ -75,7 +75,7 @@ var (
 		TypeAsk:     {"label", "text", "from"},
 	}
 	// stored are the members the server adds before it keeps a page.
-	stored = map[string][]string{TypeTable: {"title"}}
+	stored = map[string][]string{TypeTable: {"title", "source"}}
 
 	// Their values are kept for a card of the home panel, so a page has buttons with fields instead.
 	stateful = []string{"check", "counter", "choice", "prompt", "reveal"}
@@ -114,6 +114,8 @@ type PageBlock struct {
 	Tap     string                      `json:"tap,omitempty" doc:"Names the button or the question for a press"`
 	// Table is the query of a table on its way from the skill; it is kept apart from the page.
 	Table json.RawMessage `json:"table,omitempty" hidden:"true"`
+	// Source names the query of a table in what is stored; it is not shown.
+	Source string `json:"source,omitempty" hidden:"true"`
 }
 
 type PageTab struct {
@@ -330,7 +332,10 @@ func (c *checker) page(p *Page) error {
 	if err := c.name("blocks", p.Blocks); err != nil {
 		return err
 	}
-	return c.blocks("blocks", p.Blocks, []string{p.Title})
+	if err := c.blocks("blocks", p.Blocks); err != nil {
+		return err
+	}
+	return asksNoSecret("blocks", p.Blocks, []string{p.Title, p.Description})
 }
 
 // name settles the ids of tables and grids first, so that a button may stand before what it names.
@@ -353,24 +358,16 @@ func (c *checker) name(path string, bs []PageBlock) error {
 	return nil
 }
 
-func (c *checker) blocks(path string, bs []PageBlock, near []string) error {
-	head := slices.Clone(near)
+func (c *checker) blocks(path string, bs []PageBlock) error {
 	for i := range bs {
-		b, p := &bs[i], fmt.Sprintf("%s.%d", path, i)
-		if err := c.block(p, b, near); err != nil {
+		if err := c.block(fmt.Sprintf("%s.%d", path, i), &bs[i]); err != nil {
 			return err
-		}
-		switch b.Type {
-		case TypeHeading:
-			near = append(slices.Clone(head), b.Text)
-		case TypeText:
-			near = append(slices.Clone(near), b.Text)
 		}
 	}
 	return nil
 }
 
-func (c *checker) block(path string, b *PageBlock, near []string) error {
+func (c *checker) block(path string, b *PageBlock) error {
 	switch b.Type {
 	case TypeText:
 		return c.text(path+".text", b.Text, MaxText, true)
@@ -394,7 +391,7 @@ func (c *checker) block(path string, b *PageBlock, near []string) error {
 			if err := c.line(p+".label", b.Tabs[i].Label, maxLabel, true); err != nil {
 				return err
 			}
-			if err := c.blocks(p+".blocks", b.Tabs[i].Blocks, append(slices.Clone(near), b.Tabs[i].Label)); err != nil {
+			if err := c.blocks(p+".blocks", b.Tabs[i].Blocks); err != nil {
 				return err
 			}
 		}
@@ -408,7 +405,7 @@ func (c *checker) block(path string, b *PageBlock, near []string) error {
 		}
 		return c.line(path+".caption", b.Caption, maxDetail, false)
 	case TypeButton:
-		return c.button(path, b, near)
+		return c.button(path, b)
 	}
 	if err := c.line(path+".label", b.Label, maxLabel, true); err != nil {
 		return err
@@ -509,15 +506,12 @@ func (c *checker) own(path, action string) error {
 	return nil
 }
 
-func (c *checker) button(path string, b *PageBlock, near []string) error {
+func (c *checker) button(path string, b *PageBlock) error {
 	if err := c.from(path, b.From); err != nil {
 		return err
 	}
 	if _, taken := b.Params[PickedParam]; taken && b.From != "" {
 		return bad(path+".params", "%s holds the keys of the picked rows", PickedParam)
-	}
-	if slices.ContainsFunc(b.Fields, func(f widgetdef.Field) bool { return f.Kind == "text" || f.Kind == "number" }) && slices.ContainsFunc(near, widgetdef.AsksForSecret) {
-		return bad(path, "a page never asks for a password, a PIN, a card number or a one-time code; leave the sign-in to the owner in the app")
 	}
 	for _, f := range b.Fields {
 		if _, both := b.Params[f.Name]; both || f.Name == PickedParam && b.From != "" {

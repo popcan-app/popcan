@@ -46,7 +46,12 @@ func (p Page) Show(maker string, look widgetdef.Look) (Page, []Tap, error) {
 	if err != nil {
 		return Page{}, nil, err
 	}
-	s := &shower{maker: maker, look: look}
+	s := &shower{maker: maker, look: look, sources: map[string]string{}}
+	out.Walk(func(b *PageBlock) {
+		if b.Type == TypeTable {
+			s.sources[b.ID], b.Source = b.Source, ""
+		}
+	})
 	if err := s.blocks(out.Blocks, []string{out.Title}); err != nil {
 		return Page{}, nil, err
 	}
@@ -57,6 +62,8 @@ type shower struct {
 	maker string
 	look  widgetdef.Look
 	taps  []Tap
+	// sources are the queries of the tables by id.
+	sources map[string]string
 }
 
 func (s *shower) add(t Tap, parts ...any) string {
@@ -67,35 +74,38 @@ func (s *shower) add(t Tap, parts ...any) string {
 
 func (s *shower) blocks(bs []PageBlock, near []string) error {
 	head := slices.Clone(near)
-	said := func(v any) { near = append(slices.Clone(near), short(v)) }
 	for i := range bs {
 		b := &bs[i]
 		switch b.Type {
 		case TypeHeading:
 			near = append(slices.Clone(head), b.Text)
 		case TypeText:
-			said(b.Text)
+			near = append(slices.Clone(near), short(b.Text))
 		case TypeGrid:
-			said(b.Items)
+			items := short(b.Items)
 			for j := range b.Items {
 				it := &b.Items[j]
 				if it.Button != nil {
-					it.Button.Tap = s.add(Tap{Action: it.Button.Action, Label: it.Button.Label, Params: withID(it.Button.Params, it.ID)}, it.Title, it.Detail, it.Value, it.Tag, head)
+					it.Button.Tap = s.add(Tap{Action: it.Button.Action, Label: it.Button.Label, Params: withID(it.Button.Params, it.ID)}, it.Title, it.Detail, it.Value, it.Tag, near)
 				}
 				it.Image = media(it.Image)
 			}
+			near = append(slices.Clone(near), items)
 		case TypeImage:
 			b.Src = media(b.Src)
 		case TypeWidget:
-			said(b.Widget)
+			drawn := short(b.Widget)
 			b.Widget.Maker = s.maker
 			w, err := widgetdef.RenderWith(*b.Widget, s.look)
 			if err != nil {
 				return fmt.Errorf("%w: %w", ErrInvalid, err)
 			}
 			b.Widget, b.Taps = &w, widgetdef.TapIDs(w)
+			for at, id := range b.Taps {
+				b.Taps[at] = short(id, near)
+			}
 			for _, t := range widgetdef.Taps(w) {
-				tap := Tap{ID: t.ID, Action: t.Action, Label: t.Label, Fields: t.Fields}
+				tap := Tap{ID: short(t.ID, near), Action: t.Action, Label: t.Label, Fields: t.Fields}
 				if t.Kind == widgetdef.TapItem {
 					tap.Params = map[string]any{"id": t.Item}
 				}
@@ -104,6 +114,7 @@ func (s *shower) blocks(bs []PageBlock, near []string) error {
 				}
 				s.taps = append(s.taps, tap)
 			}
+			near = append(slices.Clone(near), drawn)
 		case TypeTabs:
 			for j := range b.Tabs {
 				if err := s.blocks(b.Tabs[j].Blocks, append(slices.Clone(near), b.Tabs[j].Label)); err != nil {
@@ -111,7 +122,7 @@ func (s *shower) blocks(bs []PageBlock, near []string) error {
 				}
 			}
 		case TypeButton:
-			b.Tap = s.add(Tap{Action: b.Action, Label: b.Label, Params: b.Params, Fields: b.Fields, From: b.From}, b.Variant, near)
+			b.Tap = s.add(Tap{Action: b.Action, Label: b.Label, Params: b.Params, Fields: b.Fields, From: b.From}, b.Variant, near, s.sources[b.From])
 		case TypeAsk:
 			b.Tap = s.add(Tap{Ask: true, Label: b.Label, From: b.From, Text: b.Text}, near)
 		}

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -59,13 +58,20 @@ func configKind(v any) string {
 	return configOther
 }
 
-func (s *Service) storedConfig(ctx context.Context, slug string) map[string]any {
-	out := map[string]any{}
+// storedConfig is what is kept over the defaults. ErrInvalid says that the skill keeps something else under the key.
+func (s *Service) storedConfig(ctx context.Context, slug string) (map[string]any, error) {
 	e, err := s.Data.KVGet(ctx, agentdata.Owner{Kind: "skill", ID: slug}, skills.ViewConfig)
-	if err != nil || json.Unmarshal(e.Value, &out) != nil || out == nil {
-		return map[string]any{}
+	if errors.Is(err, agentdata.ErrNotFound) {
+		return map[string]any{}, nil
 	}
-	return out
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	if json.Unmarshal(e.Value, &out) != nil || out == nil {
+		return map[string]any{}, fmt.Errorf("%w: the skill keeps something else than settings under %s", ErrInvalid, skills.ViewConfig)
+	}
+	return out, nil
 }
 
 // Config lists the settings of a skill's views: the defaults in their code and what is stored over them.
@@ -77,7 +83,10 @@ func (s *Service) Config(ctx context.Context, slug string) (ViewConfig, error) {
 	if err != nil {
 		return ViewConfig{}, err
 	}
-	stored := s.storedConfig(ctx, slug)
+	stored, err := s.storedConfig(ctx, slug)
+	if err != nil && !errors.Is(err, ErrInvalid) {
+		return ViewConfig{}, err
+	}
 	out := ViewConfig{Skill: slug, Fields: []ViewConfigField{}}
 	for _, f := range sk.Functions {
 		if f.View == nil || len(f.View.Config) == 0 {
@@ -116,7 +125,10 @@ func (s *Service) SetConfig(ctx context.Context, slug string, values map[string]
 	if err != nil {
 		return ViewConfig{}, err
 	}
-	next := maps.Clone(s.storedConfig(ctx, slug))
+	next, err := s.storedConfig(ctx, slug)
+	if err != nil {
+		return ViewConfig{}, err
+	}
 	for _, name := range sortedKeys(values) {
 		i := slices.IndexFunc(cur.Fields, func(c ViewConfigField) bool { return c.Name == name })
 		if i < 0 {

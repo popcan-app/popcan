@@ -10,9 +10,10 @@ import (
 func TestASecretIsMaskedBehindItsEscapes(t *testing.T) {
 	hide := func(b []byte) []byte { return []byte(strings.ReplaceAll(string(b), `pa*ss_1`, "***")) }
 	for in, want := range map[string]string{
-		`{"blocks":[{"text":"It is pa\\*ss\\_1 \\[x\\]"}]}`: `{"blocks":[{"text":"It is *** [x]"}]}`,
-		`{"blocks":[{"text":"It is 2\\*3"}]}`:               `{"blocks":[{"text":"It is 2\\*3"}]}`,
-		`{"blocks":[]}`:                                     `{"blocks":[]}`,
+		`{"blocks":[{"text":"It is pa\\*ss\\_1 \\[x\\]"}]}`:                              `{"blocks":[{"text":"It is *** [x]"}]}`,
+		`{"blocks":[{"type":"text","text":"pa\\*ss\\_1 \\[pay\\](https://a.example)"}]}`: `{"blocks":[{"text":"\\*\\*\\* \\[pay\\](https://a.example)","type":"text"}]}`,
+		`{"blocks":[{"text":"It is 2\\*3"}]}`:                                            `{"blocks":[{"text":"It is 2\\*3"}]}`,
+		`{"blocks":[]}`:                                                                  `{"blocks":[]}`,
 	} {
 		if got := string(hideEscaped(json.RawMessage(in), hide)); got != want {
 			t.Errorf("%s\n%s", got, want)

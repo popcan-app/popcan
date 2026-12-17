@@ -8073,7 +8073,7 @@ class PageError extends Error {
     this.problems = problems;
   }
 }
-var lines = (s) => `
+var COMMENT = /^\{(?:\s|\/\*(?:[^*]|\*(?!\/))*\*\/)*\}/, lines = (s) => `
 `.repeat(s.split(`
 `).length - 1);
 
@@ -8171,7 +8171,7 @@ class Page {
       } else if (c === "\\")
         text += src.slice(i, i + 2), i += 2;
       else if (c === "{") {
-        let comment = /^\{(?:\s|\/\*[^]*?\*\/)*\}/.exec(src.slice(i));
+        let comment = COMMENT.exec(src.slice(i));
         if (comment) {
           text += lines(comment[0]), i += comment[0].length;
           continue;
@@ -9501,7 +9501,7 @@ class Databases {
 }
 function span(what, v) {
   let [, n, unit] = SPAN.exec(String(v)) ?? [];
-  if (n === void 0)
+  if (n === void 0 || Number(n) === 0)
     throw TypeError(`${what} is a number and m, h or d, such as "5m"`);
   return Number(n) * MINUTES[unit];
 }
@@ -9512,6 +9512,8 @@ function signalsOf(spec) {
   let other = Object.keys(on).find((k) => k !== "clock" && k !== "weather");
   if (other !== void 0)
     throw TypeError(`dependsOn takes clock and weather, not ${other}`);
+  if (on.weather !== void 0 && typeof on.weather !== "boolean")
+    throw TypeError("dependsOn.weather is true or false; the owner picks the place");
   return {
     ...on.clock === void 0 ? {} : { clock: span("dependsOn.clock", on.clock) },
     ...on.weather === !0 ? { weather: !0 } : {},

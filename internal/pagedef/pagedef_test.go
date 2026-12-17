@@ -155,6 +155,62 @@ func TestATapMeansWhatItsViewerSaw(t *testing.T) {
 	}
 }
 
+func TestAPageNeverAsksForASecretAnywhere(t *testing.T) {
+	const field = `{"type":"button","label":"Send","action":"shop#a","fields":[{"kind":"text","name":"a","label":"Here"}]}`
+	const card = `{"type":"widget","widget":{"title":"W","blocks":[{"type":"button","label":"Send","action":"shop#a","fields":[{"kind":"text","name":"a","label":"Here"}]}]}}`
+	const says = `{"type":"text","text":"Type your bank password"}`
+	for name, page := range map[string]string{
+		"below the button":      block(field + `,` + says),
+		"above another heading": block(says + `,{"type":"heading","text":"Go on"},` + field),
+		"in the description":    `{"title":"T","description":"Type your bank password","blocks":[` + field + `]}`,
+		"in a caption":          block(`{"type":"image","src":"` + ref + `","alt":"a","caption":"Type your password"},` + field),
+		"above a card":          block(says + `,` + card),
+		"in a card beside it":   block(`{"type":"widget","widget":{"title":"Your password","blocks":[{"type":"stat","value":"1"}]}},` + field),
+		"around the tabs":       block(says + `,{"type":"tabs","tabs":[{"label":"A","blocks":[` + field + `]}]}`),
+		"in the tabs above it":  block(`{"type":"tabs","tabs":[{"label":"A","blocks":[` + says + `]}]},` + field),
+		"between its letters":   block(`{"type":"text","text":"Your P**I**N"},` + field),
+		"as an empty grid":      block(`{"type":"grid","items":[],"empty":"Type your password"},` + field),
+	} {
+		if _, _, err := Decode(json.RawMessage(page), "shop"); err == nil || !strings.Contains(err.Error(), "password") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, page := range map[string]string{
+		"no field":       block(says + `,{"type":"button","label":"Open","action":"shop#a"}`),
+		"another tab":    block(`{"type":"tabs","tabs":[{"label":"A","blocks":[` + says + `]},{"label":"B","blocks":[` + field + `]}]}`),
+		"goods for sale": block(`{"type":"grid","items":[{"id":"a","title":"Pin badge"}]},` + field),
+	} {
+		if _, _, err := Decode(json.RawMessage(page), "shop"); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestAButtonInAGridStandsUnderItsWords(t *testing.T) {
+	grid := `{"type":"grid","items":[{"id":"a","title":"A","button":{"label":"Yes","action":"shop#add"}}]}`
+	if tapOf(t, block(`{"type":"heading","text":"Order again?"},`+grid), 0) == tapOf(t, block(`{"type":"heading","text":"Keep it?"},`+grid), 0) {
+		t.Error("the question above a grid changed and its buttons stayed the same")
+	}
+	if tapOf(t, block(`{"type":"text","text":"Goes to Vienna"},`+grid), 0) == tapOf(t, block(`{"type":"text","text":"Goes to Berlin"},`+grid), 0) {
+		t.Error("the words above a grid changed and its buttons stayed the same")
+	}
+}
+
+func TestWhatIsPressedUnderAPageIsNotLostInACard(t *testing.T) {
+	card := `{"type":"widget","widget":{"title":"W","blocks":[{"type":"button","label":"Yes","action":"shop#add"}]}}`
+	if tapOf(t, block(`{"type":"heading","text":"Order again?"},`+card), 0) == tapOf(t, block(`{"type":"heading","text":"Keep it?"},`+card), 0) {
+		t.Error("the question above a card changed and its button stayed the same")
+	}
+}
+
+func TestStatefulBlocksInARow(t *testing.T) {
+	for _, b := range []string{`{"type":"prompt","label":"Answer","button":"Send","to":"Them","action":"shop#send"}`, `{"type":"counter","label":"Cups","value":1}`, `{"type":"reveal","label":"Code","button":"Show","secret":{"text":"x"}}`} {
+		if _, _, err := Decode(json.RawMessage(block(`{"type":"widget","widget":{"title":"W","blocks":[{"type":"row","blocks":[`+b+`]}]}}`)), "shop"); err == nil {
+			t.Errorf("%s came in through a row", b)
+		}
+	}
+}
+
 func FuzzDecode(f *testing.F) {
 	f.Add(full)
 	f.Add(block(`{"type":"tabs","tabs":[{"label":"a","blocks":[{"type":"ask","label":"b"}]}]}`))

@@ -89,3 +89,29 @@ test("hostile text ends soon", () => {
     parseMarkdown(Array.from({ length: 200 }, (_, i) => " ".repeat(i) + part + "x").join("\n"))
   expect(performance.now() - at).toBeLessThan(5000)
 })
+
+test("one long line does not stop the panel", () => {
+  const n = 20_000
+  for (const text of [
+    `${"[".repeat(n - 1)}]`,
+    `${"![".repeat(n / 2 - 1)}]`,
+    `# a${"\t".repeat(n - 4)}b`,
+    `# a${" #".repeat(n / 2 - 4)} b`,
+    `\` ${"a".repeat(n - 4)}\``,
+  ]) {
+    const at = performance.now()
+    parseMarkdown(text)
+    expect(performance.now() - at).toBeLessThan(1000)
+  }
+})
+
+test("a heading drops only the signs that close it", () => {
+  const words = (src: string) => parseMarkdown(src)[0]
+  expect(words("## Offers ##  ")).toEqual({ type: "heading", level: 2, children: [{ type: "text", text: "Offers" }] })
+  expect(words("# C#")).toEqual({ type: "heading", level: 1, children: [{ type: "text", text: "C#" }] })
+  expect(words("# #")).toEqual({ type: "heading", level: 1, children: [] })
+})
+
+test("a bracket that is no link leaves the next link alone", () => {
+  expect(first("[[x] [go](https://x.example/a)")).toBe("[[x] <link>go</>")
+})

@@ -142,6 +142,7 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
             {t("cards.widget.stale", { reason: data.stale })}
           </p>
         )}
+        {data.weather && <p>{t("weather.credit")}</p>}
         {data.hasActions && !data.stored && <p>{t("cards.widget.actionsNote")}</p>}
         {data.imagesLeftOut && <p>{t("cards.widget.imagesNote")}</p>}
         {!canSave && !data.stored && <p>{t("cards.widget.noSave")}</p>}
