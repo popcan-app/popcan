@@ -1,12 +1,13 @@
 -- name: InsertSkillApply :exec
-INSERT INTO skill_applies (id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO skill_applies (id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, changes)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetSkillApply :one
 SELECT * FROM skill_applies WHERE id = ?;
 
 -- name: ListSkillApplies :many
-SELECT * FROM skill_applies WHERE (CAST(sqlc.arg(slug) AS TEXT) = '' OR slug = sqlc.arg(slug))
+SELECT * FROM skill_applies WHERE (CAST(sqlc.arg(slug) AS TEXT) = '' OR slug = sqlc.arg(slug)
+    OR instr(changes, '"slug":"' || sqlc.arg(slug) || '"') > 0)
 ORDER BY created_at DESC, id DESC LIMIT sqlc.arg(lim);
 
 -- name: PendingSkillProposal :one

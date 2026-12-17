@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -244,6 +245,7 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 	if err != nil {
 		return SkillRun{}, err
 	}
+	req.Ref = slug + "#" + fn
 	if !deviceapi.ValidProfileUser(req.Profile) {
 		return SkillRun{}, fmt.Errorf("%w: invalid profile %d", skills.ErrInvalid, req.Profile)
 	}
@@ -710,12 +712,22 @@ func (s *Service) Health(ctx context.Context, refs []string) map[string]Health {
 	if len(refs) == 0 {
 		return out
 	}
-	rows, err := s.q.LastRunsByRef(ctx, refs)
+	asked := map[string][]string{}
+	for _, ref := range refs {
+		kept := ref
+		if slug, fn, err := skills.ParseRef(ref); err == nil {
+			kept = slug + "#" + fn
+		}
+		asked[kept] = append(asked[kept], ref)
+	}
+	rows, err := s.q.LastRunsByRef(ctx, slices.Collect(maps.Keys(asked)))
 	if err != nil {
 		return out
 	}
 	for _, r := range rows {
-		out[r.Ref] = Health{Status: r.Status, FinishedAt: r.FinishedAt, Error: textcap.Line(r.Error, 200)}
+		for _, ref := range asked[r.Ref] {
+			out[ref] = Health{Status: r.Status, FinishedAt: r.FinishedAt, Error: textcap.Line(r.Error, 200)}
+		}
 	}
 	return out
 }

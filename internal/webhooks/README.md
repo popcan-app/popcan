@@ -1,6 +1,6 @@
 # webhooks
 
-Outgoing webhooks: Popcan posts a small JSON document to an address the owner names when a task fails (`task.failed`) or a backup ends (`backup.finished`, `backup.failed`).
+Outgoing webhooks: Popcan posts a small JSON document to an address the owner names when a task fails (`task.failed`), a backup ends (`backup.finished`, `backup.failed`) or a call was turned into text (`call.transcribed`: the ids of the call and its line and the kind, never the text or the number).
 
 ## Guarantees
 

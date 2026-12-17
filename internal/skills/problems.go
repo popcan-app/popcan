@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 type CodeProblem struct {
@@ -90,9 +91,13 @@ func (s *Service) CheckProblems(ctx context.Context, files scripthost.Files) (Me
 	ps := s.problems(ctx, files, err)
 	if err == nil && !slices.ContainsFunc(ps, func(p scripthost.Problem) bool { return p.Severity == scripthost.SeverityError }) {
 		ps = append(ps, s.lint(ctx, files, meta, fns)...)
-		ps = append(ps, styleProblems(files)...)
+		own, _ := splitShared(files)
+		ps = append(ps, styleProblems(own)...)
+		ps = append(ps, strayProblems(own)...)
 		if s.types.Available() {
-			found, terr := s.types.Check(ctx, files)
+			out, _, back := laidOut(files)
+			found, terr := s.types.Check(ctx, out)
+			found = placedProblems(found, back)
 			if terr != nil {
 				found = []scripthost.Problem{{File: "index.ts", Line: 1, Column: 1, Severity: scripthost.SeverityWarning, Message: "The type check did not run: " + problemText(terr)}}
 			}
@@ -100,6 +105,15 @@ func (s *Service) CheckProblems(ctx context.Context, files scripthost.Files) (Me
 		}
 	}
 	return meta, fns, numbered(ps), err
+}
+
+// strayProblems warns of imports that leave the skill's folder: a run gets no file they name.
+func strayProblems(own scripthost.Files) []scripthost.Problem {
+	var out []scripthost.Problem
+	for _, st := range workspace.Strays(own, false) {
+		out = append(out, scripthost.Problem{File: st.File, Line: st.Line, Column: 1, Severity: scripthost.SeverityWarning, Message: scripthost.ProblemMessage(fmt.Sprintf("%q is outside the skill: a skill loads its own files and those of shared/ (%sname) only", st.Spec, workspace.SharedUp))})
+	}
+	return out
 }
 
 var missingModule = regexp.MustCompile(`^TS2307: Cannot find module '([^'.][^']*)'`)
@@ -170,7 +184,7 @@ func (s *Service) lintSpec(meta Meta, fns []scripthost.FnSpec) scripthost.LintSp
 			"appdata.query": {Arg: 0, Need: "appdata:"}, "appdata.summary": {Arg: 0, Need: "appdata:"},
 		},
 		Sources:   []string{"codes"},
-		Sinks:     []string{"log", "warn", "step", "artifacts.*", "widgets.*", "notify.*"},
+		Sinks:     []string{"log", "warn", "step", "artifacts.*", "widgets.*", "notify.*", "ai.*"},
 		Actions:   []string{"devices"},
 		MetaNeeds: meta.Needs,
 	}

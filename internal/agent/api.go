@@ -69,7 +69,7 @@ func errHTTP(err error) error {
 		return huma.Error404NotFound("connection not found")
 	case errors.Is(err, ErrInvalid), errors.Is(err, ErrConnInvalid), errors.Is(err, host.ErrCode):
 		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, ErrOwnerOnly):
+	case errors.Is(err, ErrOwnerOnly), errors.Is(err, ErrClientChat):
 		return huma.Error403Forbidden(err.Error())
 	case errors.Is(err, host.ErrUnavailable):
 		return huma.Error503ServiceUnavailable(err.Error())
@@ -79,7 +79,7 @@ func errHTTP(err error) error {
 		return huma.Error503ServiceUnavailable(err.Error())
 	case errors.Is(err, ErrBusy), errors.Is(err, ErrBudget):
 		return huma.Error429TooManyRequests(err.Error())
-	case errors.Is(err, ErrDisabled), errors.Is(err, ErrNoConsent), errors.Is(err, ErrNoProvider), errors.Is(err, ErrRunning), errors.Is(err, ErrChatFull):
+	case errors.Is(err, ErrDisabled), errors.Is(err, ErrNoConsent), errors.Is(err, ErrNoProvider), errors.Is(err, ErrRunning), errors.Is(err, ErrChatFull), errors.Is(err, ErrClientGone):
 		return huma.Error409Conflict(err.Error())
 	}
 	return api.Fail(err, "the agent failed")
@@ -304,10 +304,10 @@ func Register(s *api.Server, svc *Service) {
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Name     string `json:"name" minLength:"1" maxLength:"60"`
-				Provider string `json:"provider" enum:"anthropic"`
+				Provider string `json:"provider" enum:"anthropic,openai,compatible,gemini"`
 				Model    string `json:"model" minLength:"1" maxLength:"128"`
-				BaseURL  string `json:"baseUrl,omitempty" maxLength:"512"`
-				APIKey   string `json:"apiKey" minLength:"1" maxLength:"4096"`
+				BaseURL  string `json:"baseUrl,omitempty" maxLength:"512" doc:"Needed for compatible; the only way to reach an address on the home network"`
+				APIKey   string `json:"apiKey,omitempty" maxLength:"4096" doc:"Only compatible may go without one"`
 			}
 		},
 		) (*connOut, error) {

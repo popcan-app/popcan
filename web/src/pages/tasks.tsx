@@ -86,6 +86,7 @@ import {
   scheduleOf,
   taskPath,
   taskRoute,
+  skippedEditing,
   taskStatus,
   took,
   zoneLabel,
@@ -690,8 +691,9 @@ export default function TasksPage({ match }: RouteProps) {
               kind={task.kind}
               status={taskStatus(task.lastStatus)}
               tags={
-                task.profile > 0 || task.agent ? (
+                task.profile > 0 || task.agent || skippedEditing(task.lastStatus) ? (
                   <>
+                    {skippedEditing(task.lastStatus) ? <Tag>{t("tasks.detail.skippedEditing")}</Tag> : null}
                     {task.agent ? (
                       <Tag>
                         <Bot aria-hidden />

@@ -17,9 +17,11 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/sandbox"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mcp"
+	"github.com/popcan-app/popcan/internal/models"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -47,6 +49,8 @@ type Agents struct {
 	Tasks  *tasks.Service
 	Usage  *usage.Service
 	Agent  *agent.Service
+	// Models routes calls of skills to the models the owner picked by role.
+	Models *models.Router
 	// External runs agent CLIs in their own containers.
 	External *host.Host
 	Repairs  *repair.Service
@@ -55,9 +59,11 @@ type Agents struct {
 	Sharpen  *sharpen.Service
 	Data     *agentdata.Store
 	Box      *toolbox.Box
+	// CloseStreams ends what MCP clients keep open, so a server that stops does not wait for them.
+	CloseStreams context.CancelFunc
 }
 
-var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "wallet.read", "wallet.write", "data.read", "data.write", "inbox.write", "tasks.write"}
+var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "wallet.read", "wallet.write", "data.read", "data.write", "inbox.write", "tasks.write", "models.use"}
 
 func splitList(s string) []string {
 	var out []string
@@ -109,6 +115,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if err := repo.Heal(); err != nil {
 		a.Log.Warn("skills repository could not be restored to its last commit")
 	}
+	layoutSkills(ctx, a, repo)
 	ag.Data = agentdata.New(filepath.Join(a.Config.DataDir, "agentdata"), now).WithPolicies(q)
 	a.closers = append(a.closers, ag.Data.Close)
 	agentdata.Register(a.API, ag.Data)
@@ -134,13 +141,18 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Widgets.SetMakers(func(ctx context.Context, owner string) string {
 		kind, id, _ := strings.Cut(owner, ":")
 		switch kind {
-		case "agent":
-			return agent.CallerLabel
-		case "token":
-			if t, err := q.GetAPIToken(ctx, id); err == nil && t.Name != "" {
-				return t.Name
+		case "agent", "token":
+			if id == agent.CallerID {
+				return agent.CallerLabel
 			}
-			return "MCP client"
+			name := "MCP client"
+			if t, err := q.GetAPIToken(ctx, id); err == nil && t.Name != "" {
+				name = t.Name
+			}
+			if kind == "agent" {
+				return agent.LabelFor(name)
+			}
+			return name
 		}
 		return widgets.MakerName(owner)
 	})
@@ -165,16 +177,26 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	ag.Usage = usage.New(q, now, time.Local).Configure(usage.Config{
+		Prices: func(ctx context.Context) string { return a.Settings.Get(ctx, "usage.prices") },
+		MonthlyBudget: func(ctx context.Context) int64 {
+			return int64(a.Settings.Int(ctx, "usage.monthlyBudgetUsd")) * 1_000_000
+		},
+	})
+	a.wireModels(now)
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
-		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
-		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
-		Traces:       a.Traces,
-		SignIns:      skillSignIns{a},
-		Asks:         skillAsks{a},
-		Hide:         a.hide,
-		ScreenText:   func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
-		ReviewDrafts: func(ctx context.Context) bool { return !a.Settings.Bool(ctx, "approvals.auto") },
-		AutoPays:     func(ctx context.Context) bool { return a.Settings.Bool(ctx, "approvals.pays") },
+		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(),
+		HTTPPolicy: func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
+		AI:         ag.Models,
+		Traces:     a.Traces,
+		SignIns:    skillSignIns{a},
+		Asks:       skillAsks{a},
+		Hide:       a.hide,
+		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
+		ReviewDrafts: func(ctx context.Context) bool {
+			return chatref.Client(ctx) != "" || !a.Settings.Bool(ctx, "approvals.auto")
+		},
+		AutoPays: func(ctx context.Context) bool { return a.Settings.Bool(ctx, "approvals.pays") },
 	}, now)
 	a.findTypeScript(ag.Skills)
 	ag.Skills.SetRenamer(func(old, new string) error {
@@ -195,12 +217,6 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Skills.SetRemote(mirror)
 	skills.RegisterRemote(a.API, mirror)
 
-	ag.Usage = usage.New(q, now, time.Local).Configure(usage.Config{
-		Prices: func(ctx context.Context) string { return a.Settings.Get(ctx, "usage.prices") },
-		MonthlyBudget: func(ctx context.Context) int64 {
-			return int64(a.Settings.Int(ctx, "usage.monthlyBudgetUsd")) * 1_000_000
-		},
-	})
 	usage.Register(a.API, ag.Usage, func(ctx context.Context) int64 { return int64(a.Settings.Int(ctx, "agent.dailyTokenBudget")) })
 	a.background(ctx, func(ctx context.Context) {
 		t := time.NewTicker(time.Hour)
@@ -298,19 +314,25 @@ func (a *App) wireAgent(ctx context.Context) error {
 			return post(ctx, c.Label, title, body)
 		},
 		Tasks: ag.Tasks, TaskNotice: a.taskNotice,
+		Calendar: a.Surfaces.Calendar, Contacts: a.Surfaces.Contacts, Zone: time.Local, Chats: clientChats{a},
 	}
 	if a.Surfaces.Inbox != nil {
-		box.Notifications = a.Surfaces.Inbox
+		box.Notifications, box.Inbox = a.Surfaces.Inbox, a.Surfaces.Inbox
 	}
 	if dev, ok := ag.Devices.(agentDevices); ok {
 		box.RunScreen = dev.runScreen
+	}
+	if a.Surfaces.Calls != nil {
+		box.Calls = a.Surfaces.Calls
 	}
 	ag.Box, err = toolbox.Default(box)
 	if err != nil {
 		return err
 	}
+	var streams context.Context
+	streams, ag.CloseStreams = context.WithCancel(context.WithoutCancel(ctx))
 	a.API.Mux.Handle(mcp.Path, mcp.Handler(mcp.Config{
-		Auth: a.Auth, Box: ag.Box, Version: Version, Origin: api.OriginOf,
+		Auth: a.Auth, Box: ag.Box, Version: Version, Origin: api.OriginOf, Stop: streams,
 		Enabled: func(ctx context.Context) bool { return a.Settings.Bool(ctx, "mcp.enabled") },
 		OnCall: func(ctx context.Context, c toolbox.Caller, tool string, _ bool) {
 			if tool == toolbox.RunCard {
@@ -320,7 +342,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		},
 	}))
 
-	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork}
+	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers}
 	if a.Surfaces.Stash != nil {
 		deps.Secrets = stash.New(a.Surfaces.Stash)
 	}
@@ -328,10 +350,18 @@ func (a *App) wireAgent(ctx context.Context) error {
 		deps.Approvals = agentApprovals{in: a.Surfaces.Inbox, asks: a.Surfaces.Asks, works: a.Works}
 		deps.Inbox = a.Surfaces.Inbox
 	}
-	ext := a.externalAgents()
+	ext, err := a.externalAgents()
+	if err != nil {
+		return err
+	}
 	deps.External = ext
 	ag.External = ext
+	deps.Workspace = chatDrafts{ag.Skills}
 	ag.Agent = agent.New(deps)
+	ag.Models.Connect(ag.Agent)
+	if a.Surfaces.Calls != nil {
+		a.Surfaces.Calls.SetListener(ag.Models)
+	}
 	if err := ag.Agent.ImportLegacy(ctx); err != nil {
 		a.Log.Warn("agent key import failed")
 	}
@@ -368,6 +398,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if a.Surfaces.Inbox != nil {
 		a.Surfaces.Inbox.OnResolved(repair.Asker, repairAnswered(a.Surfaces.Inbox, ag.Repairs))
 	}
+	ag.Skills.OnYield(ag.Repairs.Yield)
 	ag.Repairs.Start(ctx)
 	a.closers = append(a.closers, ag.Repairs.Close)
 	repair.Register(a.API, ag.Repairs)
@@ -380,6 +411,21 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.closers = append(a.closers, ag.Tasks.Close)
 	ag.Tasks.Fire(ctx, "server-started")
 	return nil
+}
+
+// clientChats reaches the agent, which is made after the tools that call it.
+type clientChats struct{ a *App }
+
+func (x clientChats) Send(ctx context.Context, c toolbox.Caller, chat, message string) (toolbox.ChatView, error) {
+	return agent.Clients{S: x.a.Agents.Agent}.Send(ctx, c, chat, message)
+}
+
+func (x clientChats) Status(ctx context.Context, c toolbox.Caller, chat string, wait time.Duration) (toolbox.ChatView, error) {
+	return agent.Clients{S: x.a.Agents.Agent}.Status(ctx, c, chat, wait)
+}
+
+func (x clientChats) List(ctx context.Context, c toolbox.Caller) ([]toolbox.ChatView, error) {
+	return agent.Clients{S: x.a.Agents.Agent}.List(ctx, c)
 }
 
 func (a *App) agentScopes(ctx context.Context) []string {

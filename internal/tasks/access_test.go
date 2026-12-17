@@ -12,12 +12,21 @@ import (
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/tasks"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 type fakeAccess struct {
 	tokens  map[string][]string
 	paused  bool
 	missing bool
+	leases  *workspace.Leases
+}
+
+func (f fakeAccess) EditedBy(slug string) (workspace.Lease, bool) {
+	if f.leases == nil {
+		return workspace.Lease{}, false
+	}
+	return f.leases.Of(slug)
 }
 
 func (f fakeAccess) Ready(_ context.Context, _ skills.Caller, _ string) error {
@@ -331,5 +340,82 @@ func TestTaskSkipsWhenTheAppIsMissing(t *testing.T) {
 				t.Fatalf("status %q, %d runs, %d refusals, enabled %v", got.LastStatus, len(fr.got), refused, got.Enabled)
 			}
 		})
+	}
+}
+
+// TestTaskSkipsWhileTheSkillIsEdited covers schedules and events: no run, no failure, nothing to repair.
+func TestTaskSkipsWhileTheSkillIsEdited(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	now := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	access := fakeAccess{leases: workspace.NewLeases(clock)}
+	fr := &fakeRuns{}
+	refused := 0
+	svc := tasks.New(st.Q, fr, tasks.Access{Skills: access, Tokens: access}, clock, time.UTC)
+	svc.OnRefused(func(tasks.Task, string) { refused++ })
+	create := func(in tasks.Input) string {
+		in.Kind, in.Enabled = "script", true
+		task, err := svc.Create(t.Context(), owner, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return task.ID
+	}
+	hook := create(tasks.Input{Name: "Hook", Ref: "com.example#sync", Event: "apk-installed"})
+	cron := create(tasks.Input{Name: "Cron", Ref: "com-example#sync", Cron: "*/5 * * * *"})
+	create(tasks.Input{Name: "Other", Ref: "other#sync", Event: "apk-installed"})
+	if got, _ := svc.Get(t.Context(), hook); got.Ref != "com-example#sync" {
+		t.Fatal("a package names the skill of its app", got.Ref)
+	}
+	if err := access.leases.Take("com-example", workspace.Editor{Actor: "agent-builtin"}, false); err != nil {
+		t.Fatal(err)
+	}
+	svc.Fire(t.Context(), "apk-installed")
+	now = now.Add(5 * time.Minute)
+	svc.Tick(t.Context())
+	for _, id := range []string{hook, cron} {
+		if got, _ := svc.Get(t.Context(), id); got.LastStatus != tasks.StatusEditing || got.LastRunID != "" || got.LastAt == 0 {
+			t.Fatalf("%+v", got)
+		}
+	}
+	if len(fr.got) != 1 || fr.got[0].Ref != "other#sync" || refused != 0 {
+		t.Fatalf("%+v, %d refusals", fr.got, refused)
+	}
+	if _, err := svc.RunNow(t.Context(), owner, hook); err != nil || len(fr.got) != 2 {
+		t.Fatal("the owner's own run goes on from main", fr.got, err)
+	}
+	now = now.Add(workspace.LeaseIdle)
+	svc.Tick(t.Context())
+	if len(fr.got) != 3 {
+		t.Fatal("the schedule goes on when the editing ends", fr.got)
+	}
+}
+
+type liteAccess struct{ fakeAccess }
+
+func (f liteAccess) TokenPrincipal(ctx context.Context, id string) (auth.Principal, error) {
+	p, err := f.fakeAccess.TokenPrincipal(ctx, id)
+	p.Mode = auth.ModeLite
+	return p, err
+}
+
+func TestALiteTokenSchedulesNoPrompt(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	f := liteAccess{fakeAccess{tokens: map[string][]string{"tok_chat": {"agent.chat", "tasks.write"}}}}
+	s := tasks.New(st.Q, &fakeRuns{}, tasks.Access{Skills: f, Tokens: f}, time.Now, time.UTC)
+	_, err = s.Create(t.Context(), token("tok_chat"), tasks.Input{Name: "x", Kind: tasks.KindAgent, Prompt: "Pay", Cron: "0 8 * * *", Enabled: true})
+	if !errors.Is(err, tasks.ErrDenied) {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(t.Context(), token("tok_chat"), tasks.Input{Name: "x", Kind: tasks.KindScript, Ref: "a#f", Cron: "0 8 * * *", Enabled: true}); errors.Is(err, tasks.ErrNoToken) {
+		t.Fatal(err)
 	}
 }

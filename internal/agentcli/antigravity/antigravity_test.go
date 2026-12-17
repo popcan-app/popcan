@@ -79,7 +79,7 @@ func TestDecodeDetails(t *testing.T) {
 			agentcli.ToolResult{ID: "2", Text: "denied", Failed: true},
 		}},
 		{"reading a tool's schema is no step of the chat", []string{
-			step(`"step_index":2,"state":"DONE","step_type":"tool","tool_info":{"name":"read_file","parameters":{"Path":"/x"},"output":"1 lines"}`),
+			step(`"step_index":2,"state":"DONE","step_type":"tool","tool_info":{"name":"read_file","parameters":{"Path":"/home/node/.gemini/antigravity-cli/mcp/popcan/device_tap.json"},"output":"1 lines"}`),
 		}, nil},
 		{"another server keeps the CLI's name of the call", []string{
 			step(`"step_index":2,"state":"ACTIVE","step_type":"tool","tool_info":{"name":"call_mcp_tool","parameters":{"ServerName":"other","ToolName":"device_tap"}}`),
@@ -142,6 +142,53 @@ func TestTurnKeepsTheCLIToPopcansTools(t *testing.T) {
 	}
 	if s := conf.MCPServers["popcan"]; s.ServerURL != "http://x/mcp" || s.TimeoutSeconds != 3600 || s.Headers["Authorization"] != "Bearer t" {
 		t.Fatalf("%+v", s)
+	}
+}
+
+func TestTurnWithFiles(t *testing.T) {
+	c, err := New().Turn(agentcli.Turn{Prompt: "p", Workspace: true, MCP: agentcli.MCP{URL: "http://x/mcp", Token: "t", CallTimeout: time.Hour}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range c.Argv {
+		if strings.Contains(a, agentcli.WorkspaceDir) || a == "--add-dir" {
+			t.Errorf("%q makes the workspace a project folder, whose MCP servers and hooks run", a)
+		}
+	}
+	var set struct{ Permissions permissions }
+	if err := json.Unmarshal(c.Files[settingsFile], &set); err != nil || !slices.Equal(set.Permissions.Allow, []string{"mcp(popcan/*)", "read_file(/workspace)", "write_file(/workspace)"}) {
+		t.Fatal(set, err)
+	}
+	for _, want := range []string{"command(*)", "unsandboxed(*)", "read_url(*)", "execute_url(*)", "write_file(/home)", "write_file(/tmp)", "write_file(/workspace/.popcan)", "read_file(/run)", "read_file(/proc)", "read_file(/tmp)"} {
+		if !slices.Contains(set.Permissions.Deny, want) {
+			t.Errorf("%s is not denied", want)
+		}
+	}
+}
+
+func TestDecodeFileTools(t *testing.T) {
+	for _, c := range []struct {
+		tool, path, file string
+		writes, hidden   bool
+	}{
+		{tool: "read_file", path: "/workspace/shared/a.ts", file: "/workspace/shared/a.ts"},
+		{tool: "read_file", path: "/home/node/.gemini/antigravity-cli/mcp/popcan/workspace_test.json", hidden: true},
+		{tool: "read_file", path: "/workspace/../home/node/x", file: "/home/node/x"},
+		{tool: "read_file", path: "/home/node/.gemini/antigravity-cli/mcp/../antigravity-oauth-token", file: "/home/node/.gemini/antigravity-cli/antigravity-oauth-token"},
+		{tool: "write_file", path: "/workspace/../home/node/x", file: "/home/node/x", writes: true},
+		{tool: "edit_file", path: "x", file: "/tmp/work/x", writes: true},
+		{tool: "run_command", path: "/workspace/x"},
+	} {
+		got := decode([]string{`{"event":"step_update","step_update":{"step_index":2,"state":"ACTIVE","step_type":"tool","tool_info":{"name":"` + c.tool + `","parameters":{"Path":"` + c.path + `"}}}}`})
+		if c.hidden {
+			if len(got) != 0 {
+				t.Errorf("%s %s: %+v", c.tool, c.path, got)
+			}
+			continue
+		}
+		if u, ok := got[0].(agentcli.ToolUse); !ok || u.File != c.file || u.Writes != c.writes {
+			t.Errorf("%s %s: %+v", c.tool, c.path, got)
+		}
 	}
 }
 

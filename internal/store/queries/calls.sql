@@ -63,6 +63,10 @@ WHERE (CAST(sqlc.arg(before_at) AS INTEGER) = 0 OR at < sqlc.arg(before_at) OR (
     OR (sqlc.arg(filter) = 'blocked' AND blocked_reason != '')
     OR (sqlc.arg(filter) = 'agent' AND handled_by = 'agent')
     OR (sqlc.arg(filter) = 'voicemail' AND media = 'voicemail'))
+  AND (CAST(sqlc.arg(needle) AS TEXT) = ''
+    OR (CAST(sqlc.arg(digits) AS TEXT) != '' AND instr(peer, sqlc.arg(digits)) > 0)
+    OR instr(CAST(sqlc.arg(peers) AS TEXT), char(10) || peer || char(10)) > 0
+    OR EXISTS (SELECT 1 FROM call_transcripts t WHERE t.call_id = tel_calls.id AND instr(t.folded, sqlc.arg(needle)) > 0))
 ORDER BY at DESC, id DESC LIMIT sqlc.arg(lim);
 
 -- name: CallLogMissedSince :one

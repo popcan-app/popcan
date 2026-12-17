@@ -1,0 +1,463 @@
+package skills
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/workspace"
+)
+
+const (
+	MaxWorkspaceChanges = 64
+
+	maxGrepMatches = 200
+	maxGrepLine    = 240
+)
+
+// WorkspaceEdit is what an edit of files outside skills left in the caller's draft.
+type WorkspaceEdit struct {
+	Changed   []string      `json:"changed" doc:"Every file the draft changes, from the root of the workspace"`
+	Conflicts []string      `json:"conflicts,omitempty" doc:"Files main changed too since the draft started"`
+	Modules   []string      `json:"modules" doc:"Skills whose code the draft changes, through shared/ too"`
+	Problems  []CodeProblem `json:"problems"`
+}
+
+type WorkspaceFile struct {
+	Path    string `json:"path"`
+	Bytes   int64  `json:"bytes"`
+	Virtual bool   `json:"virtual,omitempty" doc:"Written by Popcan when it is read, never saved"`
+	Changed bool   `json:"changed,omitempty" doc:"Changed in your draft"`
+}
+
+type WorkspaceMatch struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Text string `json:"text"`
+}
+
+func moduleFolder(p string) bool {
+	top, _, _ := strings.Cut(p, "/")
+	return top == workspace.Apps || top == workspace.Sites || top == workspace.Workflows
+}
+
+// EditWorkspace changes files outside skills in the caller's draft; a skill's own files go through SaveDraft.
+func (s *Service) EditWorkspace(ctx context.Context, c Caller, author string, changes []FileChange, fresh bool, msg string) (WorkspaceEdit, error) {
+	if err := s.notRenaming(); err != nil {
+		return WorkspaceEdit{}, err
+	}
+	if len(changes) == 0 || len(changes) > MaxWorkspaceChanges {
+		return WorkspaceEdit{}, fmt.Errorf("%w: 1 to %d files", ErrInvalid, MaxWorkspaceChanges)
+	}
+	byPath := map[string]FileChange{}
+	var paths []string
+	for _, ch := range changes {
+		if err := workspace.CheckPath(ch.Path); err != nil {
+			return WorkspaceEdit{}, fmt.Errorf("%w: %w", ErrInvalid, err)
+		}
+		if moduleFolder(ch.Path) {
+			m, _, _ := workspace.Split(ch.Path)
+			return WorkspaceEdit{}, fmt.Errorf("%w: %s belongs to the skill %s; change it with skills_save", ErrInvalid, ch.Path, m.Slug)
+		}
+		if _, twice := byPath[ch.Path]; twice {
+			return WorkspaceEdit{}, fmt.Errorf("%w: %s is named twice", ErrInvalid, ch.Path)
+		}
+		byPath[ch.Path] = ch
+		paths = append(paths, ch.Path)
+	}
+	err := s.repo.EditDraft(ActorOf(c), paths, fresh, msg, author, func(p, src string, exists bool) (string, bool, error) {
+		return changeFile(byPath[p], src, exists)
+	})
+	if err != nil {
+		return WorkspaceEdit{}, err
+	}
+	return s.draftState(ctx, c)
+}
+
+// changeFile applies one change to a file and answers its new text; false deletes it.
+func changeFile(ch FileChange, src string, exists bool) (string, bool, error) {
+	switch {
+	case ch.Delete && (ch.Content != nil || len(ch.Edits) > 0), ch.Content != nil && len(ch.Edits) > 0:
+		return "", false, fmt.Errorf("%w: %s takes one of content, edits and delete", ErrInvalid, ch.Path)
+	case ch.Delete:
+		return "", false, nil
+	case ch.Content != nil:
+		return *ch.Content, true, nil
+	case len(ch.Edits) == 0:
+		return "", false, fmt.Errorf("%w: %s has neither content, edits nor delete", ErrInvalid, ch.Path)
+	case !exists:
+		return "", false, fmt.Errorf("%w: %s: edits need an existing file; send content for a new one", ErrInvalid, ch.Path)
+	}
+	out, err := applyEdits(ch.Path, src, ch.Edits)
+	return out, err == nil, err
+}
+
+// DiscardWorkspace forgets everything the caller drafted, in skills too.
+func (s *Service) DiscardWorkspace(c Caller) error {
+	slugs, err := s.repo.DropDraft(ActorOf(c))
+	for _, slug := range slugs {
+		s.Release(c, slug)
+	}
+	return err
+}
+
+// DiscardUnlessProposed is DiscardWorkspace for a chat that is gone: a draft the owner is asked about stays until they answer.
+func (s *Service) DiscardUnlessProposed(ctx context.Context, c Caller) error {
+	all, err := s.q.ListSkillApplies(ctx, db.ListSkillAppliesParams{Lim: MaxApplies})
+	if err != nil {
+		return ErrStorage
+	}
+	if slices.ContainsFunc(all, func(a db.SkillApply) bool { return a.Status == ApplyPending && a.Actor == ActorOf(c) }) {
+		return nil
+	}
+	return s.DiscardWorkspace(c)
+}
+
+func (s *Service) draftState(ctx context.Context, c Caller) (WorkspaceEdit, error) {
+	actor := ActorOf(c)
+	s.leases.Touch(actor)
+	v, err := s.repo.View(actor)
+	if err != nil {
+		return WorkspaceEdit{}, err
+	}
+	out := WorkspaceEdit{Changed: v.Changed, Conflicts: v.Conflicts, Modules: []string{}, Problems: []CodeProblem{}}
+	if out.Changed == nil {
+		out.Changed = []string{}
+	}
+	l, err := s.repo.DraftLanding(actor, "")
+	if errors.Is(err, ErrStale) {
+		return out, nil
+	}
+	if err != nil {
+		return WorkspaceEdit{}, err
+	}
+	affected, err := s.repo.Affected(l, "")
+	if err != nil {
+		return WorkspaceEdit{}, err
+	}
+	for _, m := range affected {
+		out.Modules = append(out.Modules, m.Slug)
+	}
+	others, err := s.checkOthers(l)
+	if err != nil {
+		return WorkspaceEdit{}, err
+	}
+	lints, err := s.lintShared(ctx, l)
+	if err != nil {
+		return WorkspaceEdit{}, err
+	}
+	out.Problems = append(append(out.Problems, others...), lints...)
+	return out, nil
+}
+
+// TestWorkspace checks and tests everything the caller's draft changes as ApplyWorkspace would, and lands nothing.
+func (s *Service) TestWorkspace(ctx context.Context, c Caller) (ApplyResult, error) {
+	s.leases.Touch(ActorOf(c))
+	l, err := s.repo.DraftLanding(ActorOf(c), "")
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	if len(l.Paths) == 0 {
+		return ApplyResult{}, ErrNotFound
+	}
+	mods, err := s.landedModules(ctx, l, "")
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	res := ApplyResult{Reasons: []string{}, TypeCheck: s.TypeCheck(), Modules: slugsOf(mods), Paths: l.Paths}
+	err = s.gateLanding(ctx, l, mods, false, &res)
+	return res, err
+}
+
+// view is the workspace as the caller sees it: the files that are kept, and those Popcan writes.
+func (s *Service) view(ctx context.Context, c Caller, main bool) (View, map[string]func() string, error) {
+	actor := ActorOf(c)
+	if main {
+		actor = ""
+	} else {
+		s.leases.Touch(actor)
+	}
+	v, err := s.repo.View(actor)
+	if err != nil {
+		return View{}, nil, err
+	}
+	gen := s.generated(ctx, v.Modules)
+	for p := range gen {
+		if _, kept := v.Files[p]; kept {
+			delete(gen, p)
+		}
+	}
+	return v, gen, nil
+}
+
+func inFolder(p, dir string) bool { return dir == "" || p == dir || strings.HasPrefix(p, dir+"/") }
+
+func cleanFolder(dir string) (string, error) {
+	dir = strings.Trim(dir, "/")
+	if dir == "" || dir == "." {
+		return "", nil
+	}
+	if path.Clean(dir) != dir || strings.HasPrefix(dir, "..") || len(dir) > workspace.MaxPath {
+		return "", fmt.Errorf("%w: folder", ErrInvalid)
+	}
+	return dir, nil
+}
+
+// WorkspaceTree lists the files under dir (all when empty) in the caller's draft, or on main.
+func (s *Service) WorkspaceTree(ctx context.Context, c Caller, dir string, main bool) ([]WorkspaceFile, error) {
+	dir, err := cleanFolder(dir)
+	if err != nil {
+		return nil, err
+	}
+	v, gen, err := s.view(ctx, c, main)
+	if err != nil {
+		return nil, err
+	}
+	out := []WorkspaceFile{}
+	for p, b := range v.Files {
+		if !inFolder(p, dir) || p == workspace.Ignore {
+			continue
+		}
+		n, err := s.repo.BlobSize(b)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, WorkspaceFile{Path: p, Bytes: n, Changed: slices.Contains(v.Changed, p)})
+	}
+	for p, text := range gen {
+		if inFolder(p, dir) {
+			out = append(out, WorkspaceFile{Path: p, Bytes: int64(len(text())), Virtual: true})
+		}
+	}
+	slices.SortFunc(out, func(a, b WorkspaceFile) int { return strings.Compare(a.Path, b.Path) })
+	return out, nil
+}
+
+// WorkspaceRead is one file of the workspace in the caller's draft, or on main.
+func (s *Service) WorkspaceRead(ctx context.Context, c Caller, p string, main bool) (string, error) {
+	v, gen, err := s.view(ctx, c, main)
+	if err != nil {
+		return "", err
+	}
+	if b, ok := v.Files[p]; ok {
+		return s.repo.Blob(b)
+	}
+	if text, ok := gen[p]; ok {
+		return text(), nil
+	}
+	return "", ErrNotFound
+}
+
+// WorkspaceGrep finds the lines a RE2 pattern matches under dir. more says that there are matches left out.
+func (s *Service) WorkspaceGrep(ctx context.Context, c Caller, pattern, dir string, ignoreCase, main bool) (found []WorkspaceMatch, more bool, err error) {
+	if pattern == "" || len(pattern) > 500 {
+		return nil, false, fmt.Errorf("%w: pattern", ErrInvalid)
+	}
+	if ignoreCase {
+		pattern = "(?i)" + pattern
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, false, fmt.Errorf("%w: pattern: %w", ErrInvalid, err)
+	}
+	if dir, err = cleanFolder(dir); err != nil {
+		return nil, false, err
+	}
+	v, gen, err := s.view(ctx, c, main)
+	if err != nil {
+		return nil, false, err
+	}
+	paths := slices.AppendSeq(slices.Collect(maps.Keys(v.Files)), maps.Keys(gen))
+	slices.Sort(paths)
+	found = []WorkspaceMatch{}
+	for _, p := range paths {
+		if !inFolder(p, dir) {
+			continue
+		}
+		if ctx.Err() != nil {
+			return nil, false, ctx.Err()
+		}
+		src := ""
+		if b, ok := v.Files[p]; ok {
+			if src, err = s.repo.Blob(b); err != nil {
+				return nil, false, err
+			}
+		} else {
+			src = gen[p]()
+		}
+		for i, line := range strings.Split(src, "\n") {
+			if !re.MatchString(line) {
+				continue
+			}
+			if len(found) == maxGrepMatches {
+				return found, true, nil
+			}
+			found = append(found, WorkspaceMatch{Path: p, Line: i + 1, Text: truncate(line, maxGrepLine)})
+		}
+	}
+	return found, false, nil
+}
+
+const workspaceGuide = `# The workspace
+
+Everything agents write for this server is in one git repository. This file, AGENTS.md in each skill's folder, tsconfig.json and .popcan/ are written by Popcan when they are read: they are always current and cannot be edited. Keep notes for other agents in AGENTS.local.md.
+
+- apps/<package>/, browser/<site>/, workflows/<name>/: one skill each, an index.ts and the files it loads. skills_list, skills_save, skills_check, skills_test and skills_apply work on one of them; skills_guide says how to write it. Its slug in those tools is the package with dots as dashes, or the folder's name.
+- shared/: code more than one skill uses. A skill loads it with import { x } from "../../shared/x"; it cannot load another skill's files. A change here changes every skill that loads it: their checks and tests run on it, and they are approved under the same rules as after a change of their own.
+- tasks/<slug>/TASK.md, widgets/, pages/: reserved; they are kept but do nothing yet.
+- .agents/rules/, .agents/skills/, .agents/workflows/, .agents/decisions.md: what agents should know, here and in each skill's folder. The owner reviews every change to them, to AGENTS.local.md, to tasks/ and to package.json.
+
+How to work: workspace_tree, workspace_read and workspace_grep read any file. workspace_edit changes files outside skills in your draft, skills_save those of a skill; both go to the same draft, nobody else sees it, and main keeps running until you apply. workspace_test checks and tests all it changes; skills_apply lands one skill with the files of shared/ it loads, workspace_apply everything. What others landed meanwhile is merged in; a file both changed is refused and named: save it again with fresh. While you edit a skill it is yours: others are told so, and its scheduled tasks are skipped until you apply, discard or stop for 15 minutes.
+`
+
+const workspaceTSConfig = `{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2022"],
+    "types": [],
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true
+  },
+  "include": ["apps", "browser", "workflows", "shared", ".popcan/*.d.ts"]
+}
+`
+
+// generated are the files Popcan writes when the workspace is read.
+func (s *Service) generated(ctx context.Context, mods []workspace.Module) map[string]func() string {
+	text := func(v string) func() string { return func() string { return v } }
+	out := map[string]func() string{
+		workspace.Guide:                          text(workspaceGuide),
+		"tsconfig.json":                          text(workspaceTSConfig),
+		workspace.Generated + "/popcan.d.ts":     text(Declarations),
+		workspace.Generated + "/skills-guide.md": text(Guide + "\n"),
+	}
+	if seeds, err := SeedFiles(); err == nil {
+		for slug, seed := range seeds {
+			for p, src := range seed {
+				out[workspace.Generated+"/examples/"+slug+"/"+p] = text(src)
+			}
+		}
+	}
+	for _, m := range mods {
+		out[m.Dir()+"/"+workspace.Guide] = func() string { return s.passport(ctx, m) }
+	}
+	return out
+}
+
+func plain(v string) string { return strings.Join(strings.Fields(v), " ") }
+
+// passport tells an agent what a skill's folder holds.
+func (s *Service) passport(ctx context.Context, m workspace.Module) string {
+	var b strings.Builder
+	line := func(format string, args ...any) { _, _ = fmt.Fprintf(&b, format+"\n", args...) }
+	line("# %s", m.Name)
+	line("")
+	line("Skill %s (%s). Change it with skills_save, slug %s.", m.Slug, m.Kind, m.Slug)
+	if m.Kind == workspace.App {
+		line("App package: %s.", m.Name)
+	}
+	sk, err := s.Get(ctx, m.Slug)
+	if err != nil {
+		line("Not on main yet.")
+		return b.String()
+	}
+	if v := plain(sk.Meta.Description); v != "" {
+		line("%s", v)
+	}
+	line("State: %s.", sk.State)
+	if e := sk.Editing; e != nil {
+		line("Edited now by %s.", plain(e.By))
+	}
+	if len(sk.Meta.Hosts) > 0 {
+		line("Hosts: %s.", strings.Join(sk.Meta.Hosts, ", "))
+	}
+	line("")
+	line("Functions on main:")
+	for _, f := range sk.Functions {
+		more := ""
+		if len(f.Needs) > 0 {
+			more += "; needs " + strings.Join(f.Needs, ", ")
+		}
+		if len(f.Risk) > 0 {
+			more += "; risk " + strings.Join(f.Risk, ", ")
+		}
+		line("- %s#%s (%s%s): %s", m.Slug, f.Name, f.Status, more, plain(f.Why))
+	}
+	return b.String()
+}
+
+func (s *Service) lintShared(ctx context.Context, l Landing) ([]CodeProblem, error) {
+	units, changed, err := s.sharedUnits(l)
+	if err != nil {
+		return nil, err
+	}
+	var out []scripthost.Problem
+	for _, p := range slices.Sorted(maps.Keys(units)) {
+		if !changed[p] {
+			continue
+		}
+		for _, pr := range s.host.Lint(ctx, units[p]) {
+			if pr.Severity == scripthost.SeverityError && pr.File == p {
+				pr.File = workspace.Shared + "/" + p
+				out = append(out, pr)
+			}
+		}
+	}
+	return numbered(out), nil
+}
+
+// sharedUnits are the code files of shared/ after a landing that load a file it changes.
+func (s *Service) sharedUnits(l Landing) (units map[string]scripthost.Files, changed map[string]bool, err error) {
+	changed = map[string]bool{}
+	for _, p := range l.Paths {
+		if rest, ok := strings.CutPrefix(p, workspace.Shared+"/"); ok {
+			changed[rest] = true
+		}
+	}
+	if len(changed) == 0 {
+		return nil, changed, nil
+	}
+	if units, err = s.repo.SharedUnits(l.To); err != nil {
+		return nil, nil, err
+	}
+	maps.DeleteFunc(units, func(_ string, files scripthost.Files) bool {
+		return !slices.ContainsFunc(slices.Collect(maps.Keys(files)), func(f string) bool { return changed[f] })
+	})
+	return units, changed, nil
+}
+
+func (s *Service) testShared(ctx context.Context, l Landing) ([]string, error) {
+	units, _, err := s.sharedUnits(l)
+	if err != nil {
+		return nil, err
+	}
+	var failed []string
+	for _, p := range slices.Sorted(maps.Keys(units)) {
+		if !isTest(p) {
+			continue
+		}
+		files := units[p]
+		maps.DeleteFunc(files, func(f, _ string) bool { return isTest(f) && f != p })
+		run, err := s.testFiles(ctx, workspace.Shared, files)
+		if err != nil {
+			return nil, err
+		}
+		for _, name := range failedTests(run) {
+			failed = append(failed, workspace.Shared+"/"+name)
+		}
+	}
+	return failed, nil
+}

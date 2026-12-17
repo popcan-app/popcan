@@ -143,7 +143,7 @@ func authoringTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				files, tree, draft, err := d.Skills.Working(c.Skills(), in.Slug)
+				files, tree, draft, err := d.Skills.WorkingCode(c.Skills(), in.Slug)
 				if err != nil {
 					return Result{}, err
 				}
@@ -162,7 +162,7 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_apply", Scope: draftScope, Mutates: true,
-			Description: "Put your draft on main, a new skill too (a skill for an app is named after the app's package: pass app or that slug). When check and tests pass, it applies at once and its functions are approved when it needs nothing you do not hold yourself, or when it asks for no more than main (needs, hosts, app, risk, mutates, new functions) and keeps every checkpoint, assert and returns; the owner is told and can revert. Otherwise, or when the owner asked to review every change, the owner gets a review card and the draft waits.",
+			Description: "Put your draft on main, a new skill too (a skill for an app is named after the app's package: pass app or that slug). When check and tests pass, it applies at once and its functions are approved when it needs nothing you do not hold yourself, or when it asks for no more than main (needs, hosts, app, risk, mutates, new functions) and keeps every checkpoint, assert and returns; the owner is told and can revert. Otherwise, or when the owner asked to review every change, the owner gets a review card and the draft waits. What main got meanwhile is merged in and it is the merged code that is tested; a file changed on both sides is refused by name. Files of shared/ the skill loads land with it; workspace_apply lands a whole draft.",
 			Schema:      obj(map[string]prop{"slug": slugProp(), "app": str("The package of the app the skill is for, instead of slug", 255), "note": str("Why, for the owner", 500)}),
 			Card:        &CardSpec{Name: cards.SkillDiff},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
@@ -429,7 +429,7 @@ func authoringTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				files, tree, _, err := d.Skills.Working(c.Skills(), in.Slug)
+				files, tree, _, err := d.Skills.WorkingCode(c.Skills(), in.Slug)
 				if err != nil {
 					return Result{}, err
 				}

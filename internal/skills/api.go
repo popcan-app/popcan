@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 func NeedScope(need string) string {
@@ -34,6 +35,8 @@ func NeedScope(need string) string {
 		return "inbox.write"
 	case need == "sandbox":
 		return "sandbox.exec"
+	case need == "ai":
+		return "models.use"
 	case need == "image":
 		return ""
 	case need == "mail":
@@ -41,6 +44,8 @@ func NeedScope(need string) string {
 	case need == "mail.send":
 		return "mail.write"
 	case need == "sms":
+		return "numbers.read"
+	case need == "calls":
 		return "numbers.read"
 	case need == "sms.send":
 		return "numbers.write"
@@ -58,7 +63,7 @@ func CallerFor(p auth.Principal) Caller {
 	}
 	return Caller{Kind: "token", ID: p.TokenID, Allow: func(need string) bool {
 		sc := NeedScope(need)
-		return sc == "" || p.Can(sc)
+		return sc == "" || p.Holds(sc)
 	}}
 }
 
@@ -85,8 +90,10 @@ func ErrToHTTP(err error) error {
 		return huma.Error503ServiceUnavailable(ErrRenaming.Error() + "; it is retried")
 	case errors.Is(err, scripthost.ErrUnavailable):
 		return huma.Error503ServiceUnavailable(strings.TrimPrefix(err.Error(), "scripthost: "))
+	case errors.Is(err, workspace.ErrEditing):
+		return api.Coded(http.StatusConflict, "editing", strings.TrimPrefix(err.Error(), "workspace: "))
 	case errors.Is(err, ErrStale):
-		return huma.Error409Conflict(ErrStale.Error())
+		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, ErrChanged):
 		return huma.Error409Conflict("the skill changed since it was shown; look at it again")
 	case errors.Is(err, ErrUnconfirmed):
@@ -185,7 +192,10 @@ func Register(s *api.Server, svc *Service) {
 			}
 		},
 		) (*struct{ Body CheckOut }, error) {
-			files := toFiles(in.Body.Files)
+			files, err := svc.Repo().Compose("", toFiles(in.Body.Files))
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
 			meta, fns, problems, err := svc.CheckProblemsFor(ctx, in.Slug, files)
 			if err != nil {
 				return nil, svc.problemsErr(ctx, files, err)
@@ -209,10 +219,16 @@ func Register(s *api.Server, svc *Service) {
 				author = "Token " + p.TokenID
 			}
 			files := toFiles(in.Body.Files)
+			c := callerOf(ctx)
+			if err := svc.Hold(ctx, c, author, in.Slug); err != nil {
+				return nil, ErrToHTTP(err)
+			}
 			sk, err := svc.Save(ctx, in.Slug, files, in.Body.Message, author)
 			if err != nil {
 				return nil, svc.problemsErr(ctx, files, err)
 			}
+			svc.Release(c, in.Slug)
+			sk.Editing = nil
 			return &struct{ Body Skill }{Body: sk}, nil
 		})
 	api.Register(s, op("skills-delete", http.MethodDelete, "/api/v1/skills/{slug}", "Delete an integration: the skill's folder (a commit), drafts, approvals, tasks, Wallet items, widgets, assets and data; runs and traces stay. dryRun answers what would go. A slug with only what a deleted skill left behind is accepted (owner only)", "skills.write"),
@@ -236,6 +252,28 @@ func Register(s *api.Server, svc *Service) {
 				return nil, err
 			}
 			sk, err := svc.Resume(ctx, in.Slug)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &struct{ Body Skill }{Body: sk}, nil
+		})
+	api.Register(s, op("skills-editing-take", http.MethodPost, "/api/v1/skills/{slug}/editing", "Take a skill over from whoever edits it; their draft stays (owner only)", "skills.write"),
+		func(ctx context.Context, in *slugIn) (*struct{ Body Skill }, error) {
+			if err := OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			sk, err := svc.TakeOver(ctx, in.Slug)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &struct{ Body Skill }{Body: sk}, nil
+		})
+	api.Register(s, op("skills-editing-end", http.MethodDelete, "/api/v1/skills/{slug}/editing", "End the editing of a skill, so its scheduled tasks run again (owner only)", "skills.write"),
+		func(ctx context.Context, in *slugIn) (*struct{ Body Skill }, error) {
+			if err := OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			sk, err := svc.EndEditing(ctx, in.Slug)
 			if err != nil {
 				return nil, ErrToHTTP(err)
 			}

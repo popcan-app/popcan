@@ -96,3 +96,44 @@ func TestOnlyTheOwnerVouchesForCards(t *testing.T) {
 		t.Fatal(c)
 	}
 }
+
+func TestOnlyTheOwnerPicksTheMode(t *testing.T) {
+	e := apitest.New(t)
+	session.Register(e.API, e.Auth)
+	e.Start()
+	e.Owner()
+	own := e.Token
+	_, b := e.Do(http.MethodPost, "/api/v1/tokens", `{"name":"phone","scopes":["*"]}`)
+	var made struct{ ID, Token string }
+	_ = json.Unmarshal([]byte(b), &made)
+	if p, err := e.Auth.Authenticate(t.Context(), made.Token); err != nil || !p.Lite() {
+		t.Fatalf("a new token is not lite: %+v %v", p, err)
+	}
+	_, dev, _ := e.Auth.CreateAPIToken(t.Context(), "dev", []string{"*"})
+	mode, rights := "/api/v1/tokens/"+made.ID+"/mode", "/api/v1/tokens/"+made.ID+"/chat-rights"
+	for _, tok := range []string{made.Token, dev} {
+		e.Token = tok
+		if c, _ := e.Do(http.MethodPut, mode, `{"mode":"dev"}`); c != http.StatusForbidden {
+			t.Errorf("a token changed a mode: %d", c)
+		}
+		if c, _ := e.Do(http.MethodPut, rights, `{"rights":"agent"}`); c != http.StatusForbidden {
+			t.Errorf("a token changed chat rights: %d", c)
+		}
+	}
+	e.Token = own
+	if c, _ := e.Do(http.MethodPut, mode, `{"mode":"root"}`); c != http.StatusUnprocessableEntity {
+		t.Error(c)
+	}
+	if c, b := e.Do(http.MethodPut, mode, `{"mode":"dev"}`); c >= 300 {
+		t.Fatalf("%d %s", c, b)
+	}
+	if c, b := e.Do(http.MethodPut, rights, `{"rights":"agent"}`); c >= 300 {
+		t.Fatalf("%d %s", c, b)
+	}
+	if p, _ := e.Auth.Authenticate(t.Context(), made.Token); p.Lite() || p.ChatRights != "agent" {
+		t.Fatalf("%+v", p)
+	}
+	if c, _ := e.Do(http.MethodPut, "/api/v1/tokens/tok_none/mode", `{"mode":"dev"}`); c != http.StatusNotFound {
+		t.Error(c)
+	}
+}

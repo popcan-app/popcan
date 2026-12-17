@@ -2,12 +2,14 @@ import { expect, test } from "bun:test"
 import type { AdminToken } from "../api/api.gen"
 import {
   actorOf,
+  chatsWithAgent,
   cleanable,
   cleanupKind,
   expiryDays,
   formatHosts,
   hookProblem,
   parseHosts,
+  servesMcp,
   splitTokens,
   storageParts,
   timeZones,
@@ -25,6 +27,8 @@ const tok = (id: string, scopes: string[], revoked?: number): AdminToken => ({
   revoked,
   autonomous: false,
   cards: false,
+  mode: "lite",
+  chatRights: "token",
 })
 
 test("storage parts drop empty kinds and keep known tones", () => {
@@ -51,6 +55,16 @@ test("cleanup kinds are a closed list", () => {
       { id: "b", kind: "logs", count: 1, bytes: 0 },
     ]).map((x) => x.id),
   ).toEqual(["b"])
+})
+
+test("only lite MCP tokens that may chat have chat rights to pick", () => {
+  expect(chatsWithAgent(tok("a", ["mcp.use", "agent.chat"]))).toBe(true)
+  expect(chatsWithAgent(tok("b", ["mcp.use", "agent.*"]))).toBe(true)
+  expect(chatsWithAgent(tok("c", ["*"]))).toBe(true)
+  expect(chatsWithAgent(tok("d", ["mcp.use", "agent.read"]))).toBe(false)
+  expect(servesMcp(tok("e", ["agent.chat"]))).toBe(false)
+  expect(chatsWithAgent(tok("e", ["agent.chat"]))).toBe(false)
+  expect(chatsWithAgent({ ...tok("f", ["mcp.use", "agent.chat"]), mode: "dev" })).toBe(false)
 })
 
 test("tokens split into MCP clients and API tokens, revoked ones hidden", () => {

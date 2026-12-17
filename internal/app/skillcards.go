@@ -1,15 +1,20 @@
 package app
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/audit"
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 const (
@@ -18,6 +23,7 @@ const (
 	answerKeep   = "Keep"
 	answerRevert = "Revert"
 	answerReview = "Send to review"
+	answerAccept = "Accept"
 	answerDrop   = "Discard"
 )
 
@@ -53,25 +59,63 @@ func asking(ctx context.Context, label string) string {
 	return label
 }
 
+// subject names what a change is of: one skill, several, or the workspace's other files.
+func subject(a skills.SkillApply) string {
+	switch {
+	case a.Slug != "":
+		return "the skill " + a.Slug
+	case len(a.Modules) == 1:
+		return "the skill " + a.Modules[0]
+	case len(a.Modules) > 3:
+		return fmt.Sprintf("%d skills", len(a.Modules))
+	case len(a.Modules) > 1:
+		return "the skills " + strings.Join(a.Modules, ", ")
+	}
+	return "the workspace"
+}
+
+// sender is who an actor's cards come from: muting an agent mutes it in every chat.
+func sender(actor string) string {
+	if who, chat, ok := strings.Cut(actor, "-chat-"); ok && ids.Valid(chat, "") {
+		return who
+	}
+	return actor
+}
+
 func (n skillNotices) SelfApplied(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
 	if n.audit != nil {
-		_ = n.audit.Record(ctx, "agent:"+a.Actor, "skills-self-apply", a.Slug, http.StatusOK)
+		_ = n.audit.Record(ctx, "agent:"+a.Actor, "skills-self-apply", cmp.Or(a.Slug, strings.Join(a.Modules, ":"), "workspace"), http.StatusOK)
 	}
 	who := asking(ctx, a.Caller)
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
-		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + a.Actor,
-		Title: who + " changed the skill " + a.Slug, Body: noteText(a.Note, nil), Details: patchText(diff),
+		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
+		Title: who + " changed " + subject(a), Body: noteText(a.Note, nil), Details: patchText(diff),
 		Options: []string{answerKeep, answerRevert}, TTL: cardTTL, Skill: a.Slug,
 	})
 }
 
 func (n skillNotices) Proposed(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
 	who := asking(ctx, a.Caller)
+	body, take := noteText(a.Note, a.Reasons), answerReview
+	if slices.ContainsFunc(a.Paths, workspace.Steers) {
+		body, take = steersText+"\n\n"+body, answerAccept
+		diff = slices.Clone(diff)
+		slices.SortStableFunc(diff, func(x, y skills.FileDiff) int { return cmp.Compare(steersLast(x), steersLast(y)) })
+	}
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
-		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + a.Actor,
-		Title: who + " proposes a change to the skill " + a.Slug, Body: noteText(a.Note, a.Reasons), Details: patchText(diff),
-		Options: []string{answerReview, answerDrop}, TTL: cardTTL, Skill: a.Slug,
+		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
+		Title: who + " proposes a change to " + subject(a), Body: body, Details: patchText(diff),
+		Options: []string{take, answerDrop}, TTL: cardTTL, Skill: a.Slug,
 	})
+}
+
+const steersText = "Accepting puts the new instructions or package.json in force at once. Functions still wait for your review."
+
+func steersLast(f skills.FileDiff) int {
+	if workspace.Steers(f.Path) {
+		return 0
+	}
+	return 1
 }
 
 func resolveSkillCard(ctx context.Context, sk *skills.Service, r inbox.Resolution) error {
@@ -82,7 +126,7 @@ func resolveSkillCard(ctx context.Context, sk *skills.Service, r inbox.Resolutio
 	switch r.Answer {
 	case answerRevert:
 		_, err = sk.Revert(ctx, r.Ref)
-	case answerReview:
+	case answerReview, answerAccept:
 		_, err = sk.TakeDraft(ctx, r.Ref)
 	case answerDrop:
 		err = sk.DiscardProposal(ctx, r.Ref)

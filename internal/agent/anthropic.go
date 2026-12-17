@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/modelhttp"
 )
 
 const (
@@ -18,6 +20,7 @@ const (
 	AnthropicVersion = "2026-10-21"
 	fallbackBeta     = "server-side-fallback-2026-07-01"
 	maxResponseBytes = 16 << 20
+	ChatTimeout      = 10 * time.Minute
 )
 
 var fallbackModels = []string{"claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5-2"}
@@ -50,6 +53,16 @@ type anthropicBlock struct {
 	Source    *anthropicSource `json:"source,omitempty"`
 }
 
+// callID keeps to the letters Anthropic takes; other providers name their calls as they like.
+func callID(id string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' {
+			return r
+		}
+		return '_'
+	}, id)
+}
+
 func encodeBlock(b Block) any {
 	if len(b.Raw) > 0 {
 		return b.Raw
@@ -59,10 +72,10 @@ func encodeBlock(b Block) any {
 		return anthropicBlock{Type: "text", Text: b.Text}
 	case BlockToolUse:
 		in := b.Input
-		if len(in) == 0 {
+		if t := bytes.TrimSpace(in); len(t) == 0 || t[0] != '{' {
 			in = json.RawMessage("{}")
 		}
-		return anthropicBlock{Type: "tool_use", ID: b.ID, Name: b.Name, Input: in}
+		return anthropicBlock{Type: "tool_use", ID: callID(b.ID), Name: b.Name, Input: in}
 	case BlockImage:
 		return anthropicBlock{Type: "image", Source: &anthropicSource{Type: "base64", MediaType: b.MIME, Data: b.Data}}
 	case BlockToolResult:
@@ -70,7 +83,7 @@ func encodeBlock(b Block) any {
 		for _, c := range b.Content {
 			content = append(content, encodeBlock(c))
 		}
-		return anthropicBlock{Type: "tool_result", ToolUseID: b.ToolUseID, IsError: b.IsError, Content: content}
+		return anthropicBlock{Type: "tool_result", ToolUseID: callID(b.ToolUseID), IsError: b.IsError, Content: content}
 	}
 	return anthropicBlock{Type: "text", Text: b.Text}
 }
@@ -114,7 +127,10 @@ type anthropicResponse struct {
 }
 
 func (a *Anthropic) body(req Request) ([]byte, bool, error) {
-	ar := anthropicRequest{Model: req.Model, MaxTokens: req.MaxTokens, System: req.System, Messages: make([]anthropicMessage, 0, len(req.Messages)), CacheControl: &cacheControl{Type: "ephemeral"}}
+	ar := anthropicRequest{Model: req.Model, MaxTokens: req.MaxTokens, System: req.System, Messages: make([]anthropicMessage, 0, len(req.Messages))}
+	if req.CacheTTL != NoCache {
+		ar.CacheControl = &cacheControl{Type: "ephemeral"}
+	}
 	if req.CacheTTL == "1h" {
 		ar.CacheControl.TTL = "1h"
 	}
@@ -183,7 +199,7 @@ func (a *Anthropic) Complete(ctx context.Context, req Request) (Response, error)
 	}
 	client := a.HTTP
 	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Minute}
+		client = modelhttp.New(a.BaseURL, ChatTimeout)
 	}
 	retries := a.Retries
 	switch {
@@ -193,6 +209,9 @@ func (a *Anthropic) Complete(ctx context.Context, req Request) (Response, error)
 		retries = 0
 	}
 	for attempt := 0; ; attempt++ {
+		if err := modelhttp.Check(ctx); err != nil {
+			return Response{}, err
+		}
 		hr, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/messages", bytes.NewReader(body))
 		if err != nil {
 			return Response{}, ErrRequest

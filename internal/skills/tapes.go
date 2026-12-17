@@ -130,6 +130,10 @@ func maskArgs(name string, args []any, codes map[string]string) json.RawMessage 
 		for i := range out {
 			out[i] = withoutSecrets(out[i], stubbed)
 		}
+	case "ai.text", "ai.extract", "ai.vision", "ai.image", "ai.transcribe", "ai.speak", "ai.embed":
+		for i := range out {
+			out[i] = aiTape(out[i], stubbed)
+		}
 	case "http.fetch":
 		if len(out) > 1 {
 			if m, ok := out[1].(map[string]any); ok {

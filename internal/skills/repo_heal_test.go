@@ -83,7 +83,7 @@ func renamedOnDisk(t *testing.T) (string, *skills.Service) {
 	if err := svc.FinishRenames(ctx); err != nil {
 		t.Fatal(err)
 	}
-	assertGone(t, filepath.Join(dir, "iki"))
+	assertGone(t, filepath.Join(dir, "iki"), filepath.Join(dir, "workflows"))
 	assertClean(t, dir)
 
 	svc = skills.New(openRepo(t, dir), st.Q, runnertest.New(t), skills.Deps{}, clock)
@@ -101,7 +101,7 @@ func TestDeleteAfterRename(t *testing.T) {
 	if err := svc.Delete(t.Context(), "lt-iki-app", "Owner"); err != nil {
 		t.Fatal(err)
 	}
-	assertGone(t, filepath.Join(dir, "lt-iki-app"))
+	assertGone(t, filepath.Join(dir, "apps", "lt.iki.app"))
 	assertClean(t, dir)
 }
 
@@ -118,13 +118,13 @@ func TestDeleteWithIndexWrittenByAnotherUser(t *testing.T) {
 	if err := svc.Delete(t.Context(), "lt-iki-app", "Owner"); err != nil {
 		t.Fatal(err)
 	}
-	assertGone(t, filepath.Join(dir, "lt-iki-app"))
+	assertGone(t, filepath.Join(dir, "apps", "lt.iki.app"))
 	assertClean(t, dir)
 }
 
 func TestDeleteFailureRestoresHead(t *testing.T) {
 	dir, svc := renamedOnDisk(t)
-	stuck := filepath.Join(dir, "lt-iki-app", "zz")
+	stuck := filepath.Join(dir, "apps", "lt.iki.app", "zz")
 	if err := os.MkdirAll(stuck, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestDeleteFailureRestoresHead(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 	for name := range ikiFiles {
-		if _, err := os.Stat(filepath.Join(dir, "lt-iki-app", name)); err != nil {
+		if _, err := os.Stat(filepath.Join(dir, "apps", "lt.iki.app", name)); err != nil {
 			t.Fatalf("a failed delete left %s missing: %v", name, err)
 		}
 	}
@@ -153,7 +153,7 @@ func TestDeleteFailureRestoresHead(t *testing.T) {
 	if err := svc.Delete(t.Context(), "lt-iki-app", "Owner"); err != nil {
 		t.Fatal(err)
 	}
-	assertGone(t, filepath.Join(dir, "lt-iki-app"))
+	assertGone(t, filepath.Join(dir, "apps", "lt.iki.app"))
 	assertClean(t, dir)
 }
 
@@ -163,10 +163,10 @@ func TestHealRestoresDrift(t *testing.T) {
 	if _, err := repo.Save("lt-iki-app", ikiFiles, "first", "Owner"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(dir, "lt-iki-app", "index.ts")); err != nil {
+	if err := os.Remove(filepath.Join(dir, "apps", "lt.iki.app", "index.ts")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "lt-iki-app", "main.ts"), []byte("changed"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "apps", "lt.iki.app", "main.ts"), []byte("changed"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, d := range []string{"iki/fixtures", "greenleaf/lib", "greenleaf/fixtures", "iki-wallet"} {
@@ -186,7 +186,7 @@ func TestHealRestoresDrift(t *testing.T) {
 	assertClean(t, dir)
 	assertGone(t, filepath.Join(dir, "iki"), filepath.Join(dir, "greenleaf"), filepath.Join(dir, "iki-wallet"), filepath.Join(dir, "stray.txt"))
 	for name, want := range ikiFiles {
-		got, err := os.ReadFile(filepath.Join(dir, "lt-iki-app", name))
+		got, err := os.ReadFile(filepath.Join(dir, "apps", "lt.iki.app", name))
 		if err != nil || string(got) != want {
 			t.Fatalf("%s: %q %v", name, got, err)
 		}
@@ -207,6 +207,6 @@ func TestSaveDropsEmptyFolders(t *testing.T) {
 	if _, err := repo.Save("lt-iki-app", scripthost.Files{"index.ts": ikiSrc}, "second", "Owner"); err != nil {
 		t.Fatal(err)
 	}
-	assertGone(t, filepath.Join(dir, "lt-iki-app", "fixtures"))
+	assertGone(t, filepath.Join(dir, "apps", "lt.iki.app", "fixtures"))
 	assertClean(t, dir)
 }

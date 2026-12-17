@@ -36,6 +36,10 @@ func (s *Server) Raw(scope string, h http.HandlerFunc) http.Handler {
 				return
 			}
 		}
+		if p.Lite() {
+			http.Error(w, liteRefusal, http.StatusForbidden)
+			return
+		}
 		if scope != "" && !p.Can(scope) {
 			http.Error(w, "token lacks scope "+scope, http.StatusForbidden)
 			return

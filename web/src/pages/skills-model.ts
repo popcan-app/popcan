@@ -450,12 +450,14 @@ export const needKeys: Readonly<Record<string, MessageKey>> = {
   widgets: "skillsp.need.widgets",
   notify: "skillsp.need.notify",
   sandbox: "skillsp.need.sandbox",
+  ai: "skillsp.need.ai",
   keyboard: "skillsp.need.keyboard",
   camera: "skillsp.need.camera",
   mail: "skillsp.need.mail",
   "mail.send": "skillsp.need.mailSend",
   sms: "skillsp.need.sms",
   "sms.send": "skillsp.need.smsSend",
+  calls: "skillsp.need.calls",
   codes: "skillsp.need.codes",
   traffic: "skillsp.need.traffic",
   "wallet.read": "skillsp.need.walletRead",
@@ -584,6 +586,28 @@ export function footprintLines(f: Footprint): string[] {
     ["skillsp.delete.data", f.data.length],
   ]
   return counts.filter(([, n]) => n > 0).map(([key, count]) => t(key, { count }))
+}
+
+const kindKeys: Readonly<Record<Skill["kind"], MessageKey>> = {
+  app: "skillsp.kind.app",
+  browser: "skillsp.kind.browser",
+  workflow: "skillsp.kind.workflow",
+}
+
+export function kindLabel(s: Pick<Skill, "kind">): string {
+  return t(kindKeys[s.kind])
+}
+
+export interface EditingNotice {
+  title: string
+  action: "take" | "end"
+}
+
+export function editingNotice(s: Skill): EditingNotice | undefined {
+  const e = s.editing
+  if (!e) return undefined
+  if (e.actor === "owner") return { title: t("skillsp.editing.you"), action: "end" }
+  return { title: t(e.background ? "skillsp.editing.repair" : "skillsp.editing.by", { name: e.by }), action: "take" }
 }
 
 export function stateNotice(s: Skill): string | undefined {

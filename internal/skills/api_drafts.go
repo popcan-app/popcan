@@ -40,11 +40,12 @@ func registerDrafts(s *api.Server, svc *Service, op func(id, method, path, summa
 			if err != nil {
 				return nil, ErrToHTTP(err)
 			}
+			own, _ := splitShared(files)
 			diff, err := svc.DraftDiff(d)
 			if err != nil {
 				return nil, ErrToHTTP(err)
 			}
-			return &struct{ Body DraftOut }{Body: DraftOut{Draft: d, Files: fromFiles(files), Diff: diff}}, nil
+			return &struct{ Body DraftOut }{Body: DraftOut{Draft: d, Files: fromFiles(own), Diff: diff}}, nil
 		})
 	api.Register(s, op("skills-applies", http.MethodGet, "/api/v1/skills-applies", "Changes agents applied on their own and drafts they proposed, newest first (owner only)", "skills.read"),
 		func(ctx context.Context, in *struct {

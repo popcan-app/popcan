@@ -2,9 +2,7 @@ package skills
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,10 +12,11 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 const (
-	MaxSlug = 64
+	MaxSlug = workspace.MaxSlug
 
 	StateActive = "active"
 	StatePaused = "paused"
@@ -27,12 +26,7 @@ const (
 // AppSlug is the only name a skill for pkg may have: the package in lower case with dots and
 // underscores as dashes, cut to 55 characters plus 8 hex digits of its SHA-256 when longer than 64.
 func AppSlug(pkg string) string {
-	s := strings.ToLower(strings.NewReplacer(".", "-", "_", "-").Replace(pkg))
-	if len(s) > MaxSlug {
-		sum := sha256.Sum256([]byte(pkg))
-		s = strings.TrimRight(s[:55], "-") + "-" + hex.EncodeToString(sum[:])[:8]
-	}
-	return strings.TrimRight(s, "-")
+	return workspace.AppSlug(pkg)
 }
 
 // BindingError refuses a skill whose name or app breaks the rule that a skill is named after its app.

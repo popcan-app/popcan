@@ -19,7 +19,7 @@ func (q *Queries) DeleteSkillApplies(ctx context.Context, slug string) error {
 }
 
 const getSkillApply = `-- name: GetSkillApply :one
-SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, resolved_at FROM skill_applies WHERE id = ?
+SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE id = ?
 `
 
 func (q *Queries) GetSkillApply(ctx context.Context, id string) (SkillApply, error) {
@@ -39,13 +39,14 @@ func (q *Queries) GetSkillApply(ctx context.Context, id string) (SkillApply, err
 		&i.Note,
 		&i.CreatedAt,
 		&i.ResolvedAt,
+		&i.Changes,
 	)
 	return i, err
 }
 
 const insertSkillApply = `-- name: InsertSkillApply :exec
-INSERT INTO skill_applies (id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO skill_applies (id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, changes)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertSkillApplyParams struct {
@@ -61,6 +62,7 @@ type InsertSkillApplyParams struct {
 	Reasons   string
 	Note      string
 	CreatedAt int64
+	Changes   string
 }
 
 func (q *Queries) InsertSkillApply(ctx context.Context, arg InsertSkillApplyParams) error {
@@ -77,12 +79,14 @@ func (q *Queries) InsertSkillApply(ctx context.Context, arg InsertSkillApplyPara
 		arg.Reasons,
 		arg.Note,
 		arg.CreatedAt,
+		arg.Changes,
 	)
 	return err
 }
 
 const listSkillApplies = `-- name: ListSkillApplies :many
-SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, resolved_at FROM skill_applies WHERE (CAST(?1 AS TEXT) = '' OR slug = ?1)
+SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE (CAST(?1 AS TEXT) = '' OR slug = ?1
+    OR instr(changes, '"slug":"' || ?1 || '"') > 0)
 ORDER BY created_at DESC, id DESC LIMIT ?2
 `
 
@@ -114,6 +118,7 @@ func (q *Queries) ListSkillApplies(ctx context.Context, arg ListSkillAppliesPara
 			&i.Note,
 			&i.CreatedAt,
 			&i.ResolvedAt,
+			&i.Changes,
 		); err != nil {
 			return nil, err
 		}
@@ -129,7 +134,7 @@ func (q *Queries) ListSkillApplies(ctx context.Context, arg ListSkillAppliesPara
 }
 
 const pendingSkillProposal = `-- name: PendingSkillProposal :one
-SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, resolved_at FROM skill_applies WHERE slug = ? AND actor = ? AND to_tree = ? AND kind = 'proposal' AND status = 'pending' LIMIT 1
+SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE slug = ? AND actor = ? AND to_tree = ? AND kind = 'proposal' AND status = 'pending' LIMIT 1
 `
 
 type PendingSkillProposalParams struct {
@@ -155,6 +160,7 @@ func (q *Queries) PendingSkillProposal(ctx context.Context, arg PendingSkillProp
 		&i.Note,
 		&i.CreatedAt,
 		&i.ResolvedAt,
+		&i.Changes,
 	)
 	return i, err
 }

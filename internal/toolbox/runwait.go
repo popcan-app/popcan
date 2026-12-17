@@ -24,6 +24,7 @@ const (
 	screenLines    = 80
 	screenTimeout  = 5 * time.Second
 	waitHint       = "the run goes on: call runs_wait with run and since=seq; do not poll runs_get or screenshots"
+	liteWaitHint   = "the run goes on: call runs_wait with run and since=seq"
 )
 
 func active(r runs.SkillRun) bool {
@@ -205,6 +206,18 @@ func (d Deps) waitView(ctx context.Context, r runs.SkillRun, since int) runWaitV
 	return v
 }
 
+// viewFor is waitView for this caller: a lite one has no tools that use a work or look at the screen.
+func (d Deps) viewFor(ctx context.Context, c Caller, r runs.SkillRun, since int) runWaitView {
+	v := d.waitView(ctx, r, since)
+	if c.Lite {
+		v.Work, v.Screen = "", nil
+		if active(r) {
+			v.Next = liteWaitHint
+		}
+	}
+	return v
+}
+
 func runWaitTool(d Deps) Tool {
 	return Tool{
 		Name: "runs_wait", Scope: "skills.run", Leased: true,
@@ -242,7 +255,7 @@ func runWaitTool(d Deps) Tool {
 			if r.ID != asked {
 				in.Since = 0
 			}
-			v := d.waitView(ctx, r, in.Since)
+			v := d.viewFor(ctx, c, r, in.Since)
 			if r.ID != asked {
 				v.ContinuedFrom = asked
 			}

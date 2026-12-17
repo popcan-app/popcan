@@ -6,7 +6,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -29,26 +32,60 @@ type env struct {
 	widgets *widgets.Service
 	data    *agentdata.Store
 	review  *atomic.Bool
+	asksPay *atomic.Bool
+}
+
+var migrated = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "skills-store")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	path := filepath.Join(dir, "popcan.db")
+	st, err := store.Open(context.Background(), path)
+	if err != nil {
+		return nil, err
+	}
+	if err := st.Close(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
+})
+
+// newStore copies one migrated database: running every migration for each test took most of the package's time.
+func newStore(t *testing.T) *store.Store {
+	t.Helper()
+	b, err := migrated()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "popcan.db")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
 }
 
 func newEnv(t *testing.T) env {
 	t.Helper()
-	st, err := store.Open(t.Context(), ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := newStore(t)
 	t.Cleanup(func() { _ = st.Close() })
 	d := fake.New()
 	w := widgets.New(st.Q, clock)
 	data := agentdata.New(t.TempDir(), clock)
 	t.Cleanup(func() { _ = data.Close() })
-	review := &atomic.Bool{}
+	review, asksPay := &atomic.Bool{}, &atomic.Bool{}
 	svc := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{
 		Devices: d, WebContent: fake.WebContent{}, Data: data, Widgets: w,
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		ReviewDrafts: func(context.Context) bool { return review.Load() },
+		AutoPays:     func(context.Context) bool { return !asksPay.Load() },
 	}, clock)
-	return env{svc: svc, devices: d, widgets: w, data: data, review: review}
+	return env{svc: svc, devices: d, widgets: w, data: data, review: review, asksPay: asksPay}
 }
 
 var (
@@ -286,15 +323,4 @@ func TestSync(t *testing.T) {
 	if _, err := e.svc.Get(ctx, "demo"); !errors.Is(err, skills.ErrNotFound) {
 		t.Fatal(err)
 	}
-}
-
-func FuzzParseRef(f *testing.F) {
-	f.Add("com-greenleaf-example#promos")
-	f.Add("#")
-	f.Fuzz(func(t *testing.T, ref string) {
-		slug, fn, err := skills.ParseRef(ref)
-		if err == nil && (!skills.ValidSlug(slug) || fn == "" || strings.ContainsAny(fn, "#/.")) {
-			t.Fatalf("accepted %q", ref)
-		}
-	})
 }

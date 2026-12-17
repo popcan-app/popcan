@@ -152,8 +152,14 @@ export function scheduleOf(task: { cron?: string; event?: string }): Schedule {
 
 const statuses = new Set<string>(["queued", "running", "waiting", "done", "failed", "cancelled", "skipped"])
 
+const SKIPPED_EDITING = "skipped-editing"
+
+export function skippedEditing(s: string | undefined): boolean {
+  return s === SKIPPED_EDITING
+}
+
 export function taskStatus(s: string | undefined): TaskStatus | undefined {
-  if (s === "queued-timeout") return "skipped"
+  if (s === "queued-timeout" || s === SKIPPED_EDITING) return "skipped"
   return s && statuses.has(s) ? (s as TaskStatus) : undefined
 }
 

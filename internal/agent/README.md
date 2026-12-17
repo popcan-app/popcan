@@ -4,7 +4,7 @@ The built-in agent: chats stored in SQLite, a provider interface, an Anthropic M
 
 ## Guarantees
 
-- A message is accepted only when `agent.enabled` is on, the owner gave consent (`agent.consent`, revocable at any time; checked before every message and every task run), a model connection with a key exists, and today's tokens are under `agent.dailyTokenBudget`. The budget is checked again before every model call, so a long loop stops when it runs out.
+- A message is accepted only when `agent.enabled` is on, the owner gave consent (`agent.consent`, revocable at any time; checked before every message and every task run), a model connection exists whose key can be used (a `compatible` server may need none), and today's tokens are under `agent.dailyTokenBudget`. The budget is checked again before every model call, so a long loop stops when it runs out.
 - Each run of the tool loop is one work (`Deps.Work`, `internal/work`): its first device call leases the display, app and keyboard it touches; a later call that needs more gives up everything and queues for the whole new set, and the lease ends with the loop or after 2 minutes without a device call.
 - A chat has a report level (`observe`: `brief` by default, `full` or `none`), set through agent-chat-update; it is the default for the digest after each device action of its loops.
 - The agent acts as caller `agent:builtin` with only the scopes the owner turned on for it. Tools outside them are neither offered to the model nor callable; nothing in model output, tool output or screen text widens them. Skill calls go through `skills.Authorize`, so only approved functions run. Anyone allowed to chat (`agent.chat`) drives the agent with those scopes, no more.
@@ -15,13 +15,14 @@ The built-in agent: chats stored in SQLite, a provider interface, an Anthropic M
 
 ## Connections
 
-A model connection is a name, a provider (Anthropic only for now), a model id, an optional server address and an API key; at most 16. The key lives in Stash as a private entry (no skill, agent or MCP client may read it), is never returned by the API, and is opened only to send a message or run `Test`; status checks do not open it. Exactly one connection is the default as long as any exists: the first one becomes it, and disconnecting the default promotes the oldest. A chat may pick another connection (`agent-chat-update`, idle chats only); a chat whose connection is gone uses the default, and AI tasks always do. `Test` sends one fixed prompt, records its tokens and stores the result as one of this package's fixed messages. Disconnecting deletes the Stash entry. A key saved before connections existed becomes the first connection on start (`ImportLegacy`), and the old settings are removed.
+A model connection is a name, a provider (`anthropic`, `openai`, `gemini` or `compatible`, see `internal/models`), a model id, a server address (needed for `compatible`, otherwise optional) and an API key (optional for `compatible`); at most 16. `local` says that the address is on this server or the home network (`internal/modelhttp`); the agent still needs `agent.consent` for it. `ModelTarget` opens a connection for the router of models, which has its own consent, budget and usage checks, and never an external agent. The key lives in Stash as a private entry (no skill, agent or MCP client may read it), is never returned by the API, and is opened only to send a message or run `Test`; status checks do not open it. Exactly one connection is the default as long as any exists: the first one becomes it, and disconnecting the default promotes the oldest. A chat may pick another connection (`agent-chat-update`, idle chats only); a chat whose connection is gone uses the default, and AI tasks always do. `Test` sends one fixed prompt, records its tokens and stores the result as one of this package's fixed messages. Disconnecting deletes the Stash entry. A key saved before connections existed becomes the first connection on start (`ImportLegacy`), and the old settings are removed.
 
 ## External agents
 
 A connection of kind `external` runs a published agent CLI in its own container instead of the built-in loop (`internal/agentcli`, DECISIONS 92). Both engines share one `job`: `next` checks the step limit and the daily budget, `used` records tokens, `perform` runs a tool with the same caller, scopes, approvals, leases and deadline. The CLI calls tools through a token of that one run; what it says about its tools is display only, what ran is decided by `perform`.
 
 - Owner only: `AsOwner` marks the owner's own session, a task that runs on its own schedule or by the owner's hand, and repairs of either. Anything without the mark (API tokens, MCP clients) gets `ErrOwnerOnly`, and may not pick, test, change or remove such a connection.
+- With `Deps.Workspace` and the scopes `skills.read` and `skills.draft` the agent gets its draft as files (DECISIONS 143), and the skill tools from the start. A chat an external agent works in, and every repair, has a draft of its own, dropped with the chat. Files that were not kept are named in the chat, and the next prompt repeats them.
 - A chat never moves from an external agent to another connection by itself: not on a limit, not on a sign-out, not when it is removed. A removed external default leaves no default.
 - Its tokens count towards `agent.dailyTokenBudget` and are recorded as plan usage with no price. A run stops when streamed usage passes the budget. A reached plan limit ends the run with a fixed message and the reset time; there is no retry.
 - The CLI keeps its own conversation; the chat stores the session id and resumes it. When the CLI lost it, or another connection answered in between, the missing part goes along as text. Deleting a chat does not delete the CLI's copy; "Forget agents" in Settings and removing the agent do.
@@ -35,6 +36,19 @@ A task's first message is `TaskPrompt`: a prompt an agent scheduled (`tasks.Task
 ## Chats and the Inbox
 
 Every tool call runs with the chat, the name of its agent, its connection and whether that is an external agent in its context (`internal/chatref`, set in `job.perform` for both engines), so the approvals and questions it causes carry the chat (DECISIONS 97). `View` lists the chat's pending ones (`pending`, from `Deps.Inbox`), oldest first; the panel answers them through the Inbox API.
+
+## Chats of API clients
+
+A `lite` token with `agent.chat` gives the agent tasks through `agent_chat` (`client.go`, DECISIONS 145). The chat has source `client`, the token and the client's name.
+
+- Rights: the agent's scopes and the token's together, or the agent's alone when the owner chose so for that token (`ClientAllows`). The token is read again at every call; a revoked one stops the next step.
+- The caller is the token (`Chat.CallerID`), not the agent: memory, runs, drafts, widgets and leases stay apart from the owner's chats.
+- The client's text is framed (`clientMessage`) and stored with who wrote it. Only that client and Popcan itself (`AsPopcan`) write in the chat; the owner reads, stops and deletes it.
+- Confirmations and payments go to the owner, whatever is automatic elsewhere. Schedule tools are off, and a skill draft always waits for review.
+- One chat of a token and `MaxClientRunning` in all run at once, within the daily budget. A token keeps `MaxClientChats`; its own oldest goes first.
+- With `devices.control` only the chat's rules keep the agent from a pay button inside an app.
+
+Fuzz target: `FuzzClientMessage`.
 
 ## Cards
 

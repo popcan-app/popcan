@@ -158,6 +158,7 @@ test("patchLines reads a unified diff", () => {
 test("optionLabel translates the server's card options and keeps others", () => {
   expect(optionLabel("Revert")).toBe("Revert")
   expect(optionLabel("Send to review")).toBe("Send to review")
+  expect(optionLabel("Accept")).toBe("Accept")
   expect(optionLabel("SPRING24")).toBe("SPRING24")
   expect(optionLabel("toString")).toBe("toString")
 })

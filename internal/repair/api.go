@@ -9,6 +9,8 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 func Register(s *api.Server, svc *Service) {
@@ -50,6 +52,8 @@ func Register(s *api.Server, svc *Service) {
 				return nil, huma.Error429TooManyRequests(err.Error())
 			case errors.Is(err, ErrOff):
 				return nil, huma.Error503ServiceUnavailable(err.Error())
+			case errors.Is(err, workspace.ErrEditing):
+				return nil, skills.ErrToHTTP(err)
 			case err != nil:
 				return nil, api.Fail(err, "the repair did not start")
 			}

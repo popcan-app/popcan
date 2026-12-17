@@ -57,6 +57,8 @@ const (
 	StatusPaused = "paused"
 	// StatusAppMissing: an app the function needs is not installed on the phone; the slot passes without a run.
 	StatusAppMissing = "app-missing"
+	// StatusEditing: somebody edits the skill; the slot passes without a run.
+	StatusEditing = "skipped-editing"
 )
 
 var Events = []string{"server-started", "device-started", "apk-installed"}
@@ -250,9 +252,11 @@ func (s *Service) Validate(in Input) (Input, error) {
 	}
 	switch in.Kind {
 	case KindScript:
-		if _, _, err := skills.ParseRef(in.Ref); err != nil {
+		slug, fn, err := skills.ParseRef(in.Ref)
+		if err != nil {
 			return in, ErrInvalid
 		}
+		in.Ref = slug + "#" + fn
 		in.Prompt = ""
 		if len(in.Params) > MaxParams || (len(in.Params) > 0 && !json.Valid(in.Params)) {
 			return in, ErrInvalid
@@ -576,6 +580,9 @@ func (s *Service) trigger(ctx context.Context, t Task) error {
 			return ame
 		}
 	}
+	if err == nil && s.edited(t) {
+		return s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: s.now().Unix(), LastStatus: StatusEditing, LastRunID: t.LastRunID})
+	}
 	if err != nil {
 		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: s.now().Unix(), LastStatus: runs.StatusFailed})
 		s.mu.Lock()
@@ -587,6 +594,19 @@ func (s *Service) trigger(ctx context.Context, t Task) error {
 		return err
 	}
 	return s.launch(ctx, t, caller)
+}
+
+// edited says whether the skill a task runs is being edited; a task the agent repairs waits for that instead.
+func (s *Service) edited(t Task) bool {
+	if t.Kind != KindScript || s.access.Skills == nil || t.LastStatus == StatusRepairing {
+		return false
+	}
+	slug, _, err := skills.ParseRef(t.Ref)
+	if err != nil {
+		return false
+	}
+	_, held := s.access.Skills.EditedBy(slug)
+	return held
 }
 
 func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) error {

@@ -20,6 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/tasks"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 type fakeRuns struct {
@@ -322,6 +323,7 @@ func (anySkill) Authorize(context.Context, skills.Caller, string, string) (skill
 	return skills.Grant{}, nil
 }
 func (anySkill) Ready(context.Context, skills.Caller, string) error { return nil }
+func (anySkill) EditedBy(string) (workspace.Lease, bool)            { return workspace.Lease{}, false }
 
 type anyToken struct{}
 

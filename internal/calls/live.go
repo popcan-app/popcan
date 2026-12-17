@@ -553,7 +553,7 @@ func (s *Service) onlyVoiceLine(ctx context.Context) string {
 func (s *Service) bridge(ctx context.Context, c *liveCall, far, near voice.Leg) {
 	var rec *recorder
 	if s.on(ctx, KeyRecord) {
-		rec = s.newRecorder(c.id, "recording", MaxRecording)
+		rec = s.newRecorder(c.id, "recording", MaxRecording, s.transcribing(ctx))
 	}
 	done := make(chan struct{})
 	var once sync.Once
@@ -618,7 +618,7 @@ func (s *Service) voicemail(ctx context.Context, c *liveCall, o voice.Offer) {
 	}
 	s.update(c, func() { c.status, c.by, c.answered = "active", "voicemail", s.now() })
 	codec := audio.Codec(far.Codec())
-	rec := s.newRecorder(c.id, "voicemail", MaxVoicemail)
+	rec := s.newRecorder(c.id, "voicemail", MaxVoicemail, false)
 	rctx, cancel := context.WithTimeout(ctx, MaxVoicemail+5*time.Second)
 	defer cancel()
 	var recording atomic.Bool

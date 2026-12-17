@@ -15,12 +15,14 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/routing"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
 // externalRegistry lists the agent CLIs of this build. A new one is an adapter package and a line here.
 var externalRegistry = func() agentcli.Registry { return agentcli.Registry{claude.New(), antigravity.New()} }
 
-func (a *App) externalAgents() *host.Host {
+func (a *App) externalAgents() (*host.Host, error) {
 	gw := gateway.New(gateway.Options{Allow: publicOnly(net.InterfaceAddrs, a.customLAN), Log: a.Log, Version: Version})
 	var rt agentcli.Runtime
 	if a.Settings.Get(context.Background(), "devices.provider") != "fake" {
@@ -28,11 +30,15 @@ func (a *App) externalAgents() *host.Host {
 		if inContainer(os.Stat) {
 			self, _ = os.Hostname()
 		}
-		rt = docker.NewAgents(func(ctx context.Context) docker.Config {
+		owner, err := a.engineOwner(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		rt = docker.NewAgents(owner, func(ctx context.Context) docker.Config {
 			return docker.Config{Socket: a.Settings.Get(ctx, "docker.socket"), Self: self, Log: a.Log}
 		})
 	}
-	return host.New(host.Options{Registry: externalRegistry(), Runtime: rt, Gateway: gw, Log: a.Log})
+	return host.New(host.Options{Registry: externalRegistry(), Runtime: rt, Gateway: gw, Log: a.Log}), nil
 }
 
 func (a *App) customLAN() ([]netip.Prefix, error) {
@@ -64,4 +70,15 @@ func publicOnly(addrs func() ([]net.Addr, error), lan func() ([]netip.Prefix, er
 		}
 		return !slices.ContainsFunc(append(ipNets(list), own...), func(p netip.Prefix) bool { return p.Contains(a) })
 	}
+}
+
+// chatDrafts gives external agents the drafts of their chats as files.
+type chatDrafts struct{ s *skills.Service }
+
+func (d chatDrafts) Checkout(c toolbox.Caller, label string) host.Files {
+	return d.s.Checkout(c.Skills(), label)
+}
+
+func (d chatDrafts) Discard(ctx context.Context, c toolbox.Caller) {
+	_ = d.s.DiscardUnlessProposed(ctx, c.Skills())
 }

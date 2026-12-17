@@ -212,25 +212,36 @@ func (p *Peaks) Values() []float64 {
 	return out
 }
 
+// WAV writes PCM16. Samples and limits count every channel.
 type WAV struct {
-	w       io.WriteSeeker
-	samples int64
-	limit   int64
-	err     error
-	buf     []byte
+	w        io.WriteSeeker
+	channels int
+	samples  int64
+	limit    int64
+	err      error
+	buf      []byte
 }
 
 const wavHeader = 44
 
 func NewWAV(w io.WriteSeeker, maxSamples int64) (*WAV, error) {
-	v := &WAV{w: w, limit: maxSamples}
-	if _, err := w.Write(header(0)); err != nil {
+	return newWAV(w, 1, maxSamples)
+}
+
+// NewStereoWAV takes samples of the left and the right side in turn.
+func NewStereoWAV(w io.WriteSeeker, maxSamples int64) (*WAV, error) {
+	return newWAV(w, 2, maxSamples)
+}
+
+func newWAV(w io.WriteSeeker, channels int, maxSamples int64) (*WAV, error) {
+	v := &WAV{w: w, channels: channels, limit: maxSamples}
+	if _, err := w.Write(header(channels, 0)); err != nil {
 		return nil, err
 	}
 	return v, nil
 }
 
-func header(samples int64) []byte {
+func header(channels int, samples int64) []byte {
 	data := uint32(samples * 2)
 	h := make([]byte, wavHeader)
 	copy(h[0:], "RIFF")
@@ -238,14 +249,23 @@ func header(samples int64) []byte {
 	copy(h[8:], "WAVEfmt ")
 	binary.LittleEndian.PutUint32(h[16:], 16)
 	binary.LittleEndian.PutUint16(h[20:], 1)
-	binary.LittleEndian.PutUint16(h[22:], 1)
+	binary.LittleEndian.PutUint16(h[22:], uint16(channels))
 	binary.LittleEndian.PutUint32(h[24:], SampleRate)
-	binary.LittleEndian.PutUint32(h[28:], SampleRate*2)
-	binary.LittleEndian.PutUint16(h[32:], 2)
+	binary.LittleEndian.PutUint32(h[28:], uint32(SampleRate*2*channels))
+	binary.LittleEndian.PutUint16(h[32:], uint16(2*channels))
 	binary.LittleEndian.PutUint16(h[34:], 16)
 	copy(h[36:], "data")
 	binary.LittleEndian.PutUint32(h[40:], data)
 	return h
+}
+
+// Encoded is a whole mono WAV file of the samples.
+func Encoded(samples []int16) []byte {
+	out := header(1, int64(len(samples)))
+	for _, s := range samples {
+		out = binary.LittleEndian.AppendUint16(out, uint16(s))
+	}
+	return out
 }
 
 func (v *WAV) Write(samples []int16) error {
@@ -274,11 +294,17 @@ func (v *WAV) Close() error {
 	if _, err := v.w.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	if _, err := v.w.Write(header(v.samples)); err != nil {
+	if _, err := v.w.Write(header(v.channels, v.samples)); err != nil {
 		return err
 	}
 	_, err := v.w.Seek(0, io.SeekEnd)
 	return err
+}
+
+func checkHeader(h []byte, channels int) bool {
+	return string(h[0:4]) == "RIFF" && string(h[8:16]) == "WAVEfmt " && binary.LittleEndian.Uint32(h[16:]) == 16 &&
+		binary.LittleEndian.Uint16(h[20:]) == 1 && binary.LittleEndian.Uint16(h[22:]) == uint16(channels) &&
+		binary.LittleEndian.Uint32(h[24:]) == SampleRate && binary.LittleEndian.Uint16(h[34:]) == 16 && string(h[36:40]) == "data"
 }
 
 func ReadWAV(r io.Reader, maxSamples int64) ([]int16, error) {
@@ -286,9 +312,7 @@ func ReadWAV(r io.Reader, maxSamples int64) ([]int16, error) {
 	if _, err := io.ReadFull(r, h); err != nil {
 		return nil, ErrFormat
 	}
-	if string(h[0:4]) != "RIFF" || string(h[8:16]) != "WAVEfmt " || binary.LittleEndian.Uint32(h[16:]) != 16 ||
-		binary.LittleEndian.Uint16(h[20:]) != 1 || binary.LittleEndian.Uint16(h[22:]) != 1 ||
-		binary.LittleEndian.Uint32(h[24:]) != SampleRate || binary.LittleEndian.Uint16(h[34:]) != 16 || string(h[36:40]) != "data" {
+	if !checkHeader(h, 1) {
 		return nil, ErrFormat
 	}
 	n := int64(binary.LittleEndian.Uint32(h[40:]) / 2)

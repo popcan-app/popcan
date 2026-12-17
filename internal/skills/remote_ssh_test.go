@@ -353,7 +353,7 @@ func TestPushOverSSHRecordsTheCommitItPushed(t *testing.T) {
 		files++
 		_, err := f.Contents()
 		return err
-	}); err != nil || files != 10 {
+	}); err != nil || files != 11 {
 		t.Fatal("the mirror misses objects", files, err)
 	}
 	if st, err = e.rm.Get(t.Context()); err != nil || st.Ahead != 0 || st.LastPushed != e.env.remoteHead(t, "main") {

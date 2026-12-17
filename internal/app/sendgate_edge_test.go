@@ -10,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -193,5 +194,17 @@ func TestAWidgetButtonKeepsToTheLimits(t *testing.T) {
 	e.until("it waits", func() bool { return len(e.waiting()) == 1 })
 	if len(e.sms.all()) != 0 {
 		t.Fatal(e.sms.all())
+	}
+}
+
+func TestAClientsChatNeverSendsAlone(t *testing.T) {
+	e := newSendEnv(t)
+	ctx := t.Context()
+	client := chatref.With(ctx, chatref.Ref{Chat: "chat_1", Client: "tok_phone"})
+	if !e.a.sendsAlone(ctx) || e.a.sendsAlone(client) {
+		t.Fatal("what an API client asks for waits for the owner, also within the limits")
+	}
+	if !e.a.sendsAlone(asks.Granted(client)) {
+		t.Fatal("the owner agreed to this run")
 	}
 }

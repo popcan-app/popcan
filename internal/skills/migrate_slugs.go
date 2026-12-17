@@ -186,6 +186,7 @@ func (s *Service) moveFolder(ctx context.Context, old, newSlug, pkg string) erro
 		defer s.note(ctx, "Set meta.app in "+newSlug,
 			fmt.Sprintf("The skill %s was renamed %s after the app it drives, %s, but its meta could not be given app: %q automatically. Add it to export const meta in index.ts.", old, newSlug, pkg, pkg))
 	}
+	s.repo.SetApp(newSlug, pkg)
 	if _, err := s.repo.Move(old, newSlug, edited, fmt.Sprintf("Rename %s to %s (%s)", old, newSlug, pkg), "Popcan"); err != nil {
 		return err
 	}

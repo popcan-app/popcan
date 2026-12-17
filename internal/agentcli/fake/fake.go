@@ -3,6 +3,7 @@ package fake
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -53,6 +54,9 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	if err != nil {
 		return agentcli.Command{}, agentcli.ErrTurn
 	}
+	if t.Workspace {
+		return agentcli.Command{Argv: []string{"fake", "run"}, Files: map[string][]byte{"turn.json": b, "folder": []byte(agentcli.WorkspaceDir)}, Stdin: "turn.json"}, nil
+	}
 	return agentcli.Command{Argv: []string{"fake", "run"}, Files: map[string][]byte{"turn.json": b}, Stdin: "turn.json"}, nil
 }
 
@@ -69,6 +73,8 @@ type line struct {
 	In     int64           `json:"in,omitempty"`
 	Out    int64           `json:"out,omitempty"`
 	Reset  int64           `json:"reset,omitempty"`
+	File   string          `json:"file,omitempty"`
+	Writes bool            `json:"writes,omitempty"`
 }
 
 type decoder struct{}
@@ -84,7 +90,7 @@ func (decoder) Line(raw []byte) []agentcli.Event {
 	case "text":
 		return []agentcli.Event{agentcli.Text{Text: l.Text}}
 	case "use":
-		return []agentcli.Event{agentcli.ToolUse{ID: l.ID, Name: l.Name, Input: l.Input}}
+		return []agentcli.Event{agentcli.ToolUse{ID: l.ID, Name: l.Name, Input: l.Input, File: l.File, Writes: l.Writes}}
 	case "result":
 		return []agentcli.Event{agentcli.ToolResult{ID: l.ID, Text: l.Text, Failed: l.Failed}}
 	case "usage":
@@ -111,15 +117,20 @@ func (decoder) Line(raw []byte) []agentcli.Event {
 type CLI struct {
 	Turn agentcli.Turn
 	ctx  context.Context
+	says sync.Mutex
 	out  io.Writer
 	n    int
 	mcp  *sdk.ClientSession
+	// Disk is /workspace, nil in a run without one.
+	Disk *Disk
 }
 
 func (c *CLI) Context() context.Context { return c.ctx }
 
 func (c *CLI) emit(l line) {
 	b, _ := json.Marshal(l)
+	c.says.Lock()
+	defer c.says.Unlock()
 	_, _ = c.out.Write(append(b, '\n'))
 }
 
@@ -216,6 +227,7 @@ type Runtime struct {
 	// SignInPage is what a sign-in prints, and Code the code it takes.
 	SignInPage, Code string
 	running          int
+	disks            map[string]*Disk
 }
 
 func (r *Runtime) Set(f func(r *Runtime)) {
@@ -282,6 +294,22 @@ func (r *Runtime) Run(ctx context.Context, c agentcli.Container, out io.Writer) 
 	if json.Unmarshal(c.Files["turn.json"], &cli.Turn) != nil {
 		return 2, nil
 	}
+	if c.Workspace != nil {
+		cli.Disk = newDisk(c.User)
+		if err := cli.Disk.extract(c.Workspace); err != nil {
+			return 0, err
+		}
+		r.Set(func(r *Runtime) {
+			if r.disks == nil {
+				r.disks = map[string]*Disk{}
+			}
+			r.disks[c.Name] = cli.Disk
+		})
+		defer func() {
+			r.Set(func(r *Runtime) { delete(r.disks, c.Name) })
+			c.After(bytes.NewReader(cli.Disk.archive()))
+		}()
+	}
 	if script != nil {
 		script(cli)
 	}
@@ -289,6 +317,20 @@ func (r *Runtime) Run(ctx context.Context, c agentcli.Container, out io.Writer) 
 		_ = cli.mcp.Close()
 	}
 	return 0, ctx.Err()
+}
+
+func (r *Runtime) Exchange(_ context.Context, name string, swap func(files io.Reader) ([]byte, error)) error {
+	r.mu.Lock()
+	d, down := r.disks[name], r.Down
+	r.mu.Unlock()
+	if d == nil || down != nil {
+		return agentcli.ErrTurn
+	}
+	back, err := swap(bytes.NewReader(d.archive()))
+	if err != nil || len(back) == 0 {
+		return err
+	}
+	return d.extract(back)
 }
 
 func (r *Runtime) signIn(ctx context.Context, in io.Reader, out io.Writer) (int, error) {
@@ -319,6 +361,12 @@ func (r *Runtime) Exec(_ context.Context, name string, argv []string) (int, erro
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.Execs = append(r.Execs, argv)
+	if d, ok := r.disks[name]; ok && slices.Equal(argv[:min(3, len(argv))], []string{"rm", "-f", "--"}) {
+		for _, p := range argv[3:] {
+			d.remove(p)
+		}
+		return 0, r.Down
+	}
 	if _, ok := r.Kept[name]; !ok || r.Down != nil {
 		return 0, agentcli.ErrTurn
 	}

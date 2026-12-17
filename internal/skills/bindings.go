@@ -634,6 +634,7 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 	}
 	m["assets"] = assetsModule(s.deps.Assets, s.deps.Sharpen, owner, tr, imageFetcher(granted, client))
 	m["wallet"] = walletModule(s.deps.Wallet, slug)
+	m["ai"] = aiModule(s.deps.AI, s.deps.Assets, slug, owner)
 	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark, replay: s.deps.Replay, granted: granted, hosts: hosts}); t != nil {
 		m["traffic"] = t
 	}
@@ -722,6 +723,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 		"image":   imageModule(nil),
 		"assets":  testAssetsModule(),
 		"wallet":  testWalletModule(),
+		"ai":      testAIModule(files),
 		"notify":  {"send": {Call: func(context.Context, []any) (any, error) { return nil, nil }}},
 		"kv": {
 			"get": {Call: func(_ context.Context, a []any) (any, error) {

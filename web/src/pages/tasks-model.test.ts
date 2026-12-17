@@ -13,6 +13,7 @@ import {
   scheduleOf,
   taskPath,
   taskRoute,
+  skippedEditing,
   taskStatus,
   took,
   zoneLabel,
@@ -123,7 +124,13 @@ test("unknown statuses are dropped", () => {
   expect(taskStatus("done")).toBe("done")
   expect(taskStatus("<b>")).toBeUndefined()
   expect(taskStatus("queued-timeout")).toBe("skipped")
+  expect(taskStatus("skipped-editing")).toBe("skipped")
   expect(taskStatus(undefined)).toBeUndefined()
+})
+
+test("only a skip because of an editor is called one", () => {
+  expect(skippedEditing("skipped-editing")).toBe(true)
+  for (const s of ["skipped", "queued-timeout", "done", undefined]) expect(skippedEditing(s)).toBe(false)
 })
 
 test("skill runs map to timeline steps", () => {

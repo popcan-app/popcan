@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"image"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,6 +27,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agenttools/images"
+	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -222,9 +225,9 @@ func (e *signInEnv) echo(secret string) {
 	})
 }
 
-const canarySkill = `import { fn, devices, traffic, artifacts, step, log, signin } from "popcan"
-export const meta = { name: "Shop", app: "com.example.shop", hosts: ["api.shop.example"], needs: ["devices", "devices.control", "traffic", "artifacts", "apps:com.example.shop"] }
-export const look = fn({ why: "Look around", mutates: true, needs: ["devices", "devices.control", "traffic", "artifacts", "apps:com.example.shop"], params: { type: "object", properties: { ref: { type: "string" } } } }, (p) => {
+const canarySkill = `import { fn, devices, traffic, artifacts, step, log, signin, ai } from "popcan"
+export const meta = { name: "Shop", app: "com.example.shop", hosts: ["api.shop.example"], needs: ["ai", "devices", "devices.control", "traffic", "artifacts", "apps:com.example.shop"] }
+export const look = fn({ why: "Look around", mutates: true, needs: ["ai", "devices", "devices.control", "traffic", "artifacts", "apps:com.example.shop"], params: { type: "object", properties: { ref: { type: "string" } } } }, (p) => {
   const m = traffic.mark()
   signin.fill(p.ref, "password", { id: "password" })
   const tree = JSON.stringify(devices.tree())
@@ -233,6 +236,7 @@ export const look = fn({ why: "Look around", mutates: true, needs: ["devices", "
   step("saw " + Object.values(body).join(" "))
   log("log " + tree.slice(0, 4000) + JSON.stringify(flow))
   artifacts.text("seen", tree + JSON.stringify(body))
+  ai.text({ prompt: "Look: " + tree + JSON.stringify(body), system: JSON.stringify(flow) })
   return { tree, body, backwards: String(Object.values(body).join(" ")).split("").reverse().join("") }
 })
 `
@@ -323,6 +327,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.approve(shopApp2Slug(shopApp))
+	forget := e.tellModel(typedOne)
 	e.dev.Update(shopPhone)
 	st := e.a.Surfaces.SignIn
 	tk, err := st.Request(ctx, skillSignIns{e.a}.caller(skillCaller("com-example-shop")), signin.Request{App: shopApp, Fields: []string{"password"}, Reason: "To look"})
@@ -345,6 +350,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 		t.Fatalf("no tape was made: %v", dry["text"])
 	}
 
+	forget(5)
 	e.call(s, "lease_release", map[string]any{"work": held["id"]})
 	chat := e.chat(ref)
 
@@ -365,6 +371,52 @@ func TestTheValueIsNowhere(t *testing.T) {
 	}
 	for _, c := range e.leaks(typedOne) {
 		t.Errorf("after closing, the value is in %s", c)
+	}
+}
+
+// tellModel gives skills a model whose side goes to the wire, and asks it with the secret itself, as a skill that got hold
+// of it would.
+func (e *signInEnv) tellModel(secret string) (forget func(calls int32)) {
+	e.t.Helper()
+	ctx := e.t.Context()
+	var asked atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var b bytes.Buffer
+		_, _ = b.ReadFrom(r.Body)
+		if bytes.Contains(b.Bytes(), []byte(signin.Hidden)) {
+			asked.Add(1)
+		}
+		_, _ = e.wire.Write(b.Bytes())
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"{}"}}],"data":[{"index":0,"embedding":[1]}]}`)
+	}))
+	c, err := e.a.Agents.Agent.Connect(ctx, agent.NewConnection{Name: "Home", Provider: agent.ProviderCompatible, Model: "m", BaseURL: srv.URL})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	models := e.a.Agents.Models
+	if _, err := models.Assign(ctx, ai.Embedding, c.ID, ""); err != nil {
+		e.t.Fatal(err)
+	}
+	by := ai.Caller{Skill: "com-example-shop"}
+	text := ai.TextCall{Role: ai.Fast, Prompt: "It is " + secret, System: secret}
+	if _, _, err := models.Text(ctx, by, text); err != nil {
+		e.t.Error(err)
+	}
+	if _, _, err := models.Extract(ctx, by, ai.ExtractCall{TextCall: text, Schema: mustJSON(map[string]any{"type": "object", "description": "Not " + secret})}); err != nil {
+		e.t.Error(err)
+	}
+	if _, _, err := models.Embed(ctx, by, []string{secret}); err != nil {
+		e.t.Error(err)
+	}
+	return func(calls int32) {
+		e.t.Helper()
+		if n := asked.Load(); n != calls {
+			e.t.Errorf("%d of %d calls of the model held a hidden value, so they prove nothing", n, calls)
+		}
+		if err := e.a.Agents.Agent.Disconnect(ctx, c.ID, false); err != nil {
+			e.t.Error(err)
+		}
+		srv.Close()
 	}
 }
 

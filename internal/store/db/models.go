@@ -26,6 +26,8 @@ type AgentChat struct {
 	Session           string
 	SessionConnection string
 	SessionSeq        int64
+	TokenID           string
+	Client            string
 }
 
 type AgentConnection struct {
@@ -80,6 +82,8 @@ type ApiToken struct {
 	ExpiresAt  sql.NullInt64
 	Autonomous int64
 	Cards      int64
+	Mode       string
+	ChatRights string
 }
 
 type AppAccessChoice struct {
@@ -221,6 +225,30 @@ type CallRoute struct {
 	ForwardTo  string
 	Voicemail  int64
 	UpdatedAt  int64
+}
+
+type CallTranscript struct {
+	CallID    string
+	State     string
+	Problem   string
+	Tries     int64
+	NextAt    int64
+	Planned   int64
+	Told      int64
+	Text      string
+	Folded    string
+	AskedAt   int64
+	UpdatedAt int64
+}
+
+type CallTranscriptPart struct {
+	CallID string
+	Idx    int64
+	Side   string
+	FromMs int64
+	ToMs   int64
+	State  string
+	Text   string
 }
 
 type CallTrunk struct {
@@ -603,6 +631,13 @@ type MailOutbox struct {
 	UpdatedAt int64
 }
 
+type ModelRole struct {
+	Role       string
+	Connection string
+	Model      string
+	UpdatedAt  int64
+}
+
 type NetDaily struct {
 	Day         string
 	Device      string
@@ -834,6 +869,7 @@ type SkillApply struct {
 	Note       string
 	CreatedAt  int64
 	ResolvedAt int64
+	Changes    string
 }
 
 type SkillApproval struct {

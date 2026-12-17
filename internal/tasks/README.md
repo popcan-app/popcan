@@ -16,6 +16,7 @@ Scheduled and triggered tasks. A task is either a `script` task (one skill funct
 - `Repairing` sets a task's last status to `awaiting-repair` while `internal/repair` repairs its failed run; launches are skipped without changing it until `Repaired` records the resumed run and its status.
 - A task may carry the owner's own limits on the SMS and mail it sends (`sendLimits`, kept by `internal/sendlimits`, DECISIONS 148). Left out of an edit they stay. A token or agent that changes them gets `ErrLimits` (403), and the owner needs a recent sign-in to raise or drop one (`ErrRecent`, 428).
 - At most 500 tasks; names are one cleaned line of 120 runes, prompts 4000 runes, params 16 KiB of valid JSON.
+- While somebody edits the task's skill (DECISIONS 142) a scheduled or event run is skipped with the last status `skipped-editing`: it does not fail, retry or start a repair. Run now still runs main.
 - `Contribute` adds the next five enabled scheduled tasks to the shell's Scheduled activity.
 
 ## Who a task belongs to
@@ -26,6 +27,7 @@ Scheduled and triggered tasks. A task is either a `script` task (one skill funct
 - Saving a task makes it the saver's. A token that edits the owner's task binds it to that token; the owner saving a token's task (after seeing all of it) makes it the owner's. Turning a task on or running it does not change whose it is.
 - A token's task never has more than that token's scopes at the time of each run, whatever started it (cron, event, `tasks-run`): the token is looked up (`Access.Tokens`) when the task is triggered and again for every need when the queued run starts. A revoked or expired token (`ErrNoToken`) or a lost scope starts no run and records `failed` without a run id; `OnRefused` gets the task and a fixed reason, which the app sends to the Inbox and to `task.failed` webhooks like a failed run. A token that runs another's task needs the scopes of both.
 - Runs of a token's task, and runs a token starts, carry that token's id as the caller, so the per-token mail and SMS caps hold and that token sees the run. Other runs of tasks carry the task id and only the owner sees them.
+- A `lite` token schedules script tasks only: an agent task would run on without the limits of its chats (DECISIONS 145).
 - Without `Access` every token is refused; the owner's tasks do not need it.
 
 ## Tasks agents make

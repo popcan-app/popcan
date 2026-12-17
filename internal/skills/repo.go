@@ -3,12 +3,11 @@ package skills
 import (
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -16,14 +15,13 @@ import (
 
 	"github.com/go-git/go-billy/v5"
 	"github.com/go-git/go-billy/v5/memfs"
-	"github.com/go-git/go-billy/v5/util"
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/go-git/go-git/v5/plumbing/format/index"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/storage/memory"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 const (
@@ -31,7 +29,17 @@ const (
 	MaxSkillBytes = 2 << 20
 	MaxFileBytes  = 512 << 10
 	MaxHistory    = 200
+
+	// MaxRepoFiles and MaxRepoBytes cap every file of the workspace together, MaxSharedFiles and
+	// MaxSharedBytes those of shared/.
+	MaxRepoFiles   = 8192
+	MaxRepoBytes   = 64 << 20
+	MaxSharedFiles = 256
+	MaxSharedBytes = 4 << 20
 )
+
+// ErrMoved: main got another commit since the change was made ready.
+var ErrMoved = errors.New("skills: main moved on")
 
 type Repo struct {
 	mu  sync.Mutex
@@ -40,6 +48,12 @@ type Repo struct {
 	now func() time.Time
 	dir string
 	log *slog.Logger
+	// apps names the package of skills whose code does not say it as a literal.
+	apps     map[string]string
+	trees    map[plumbing.Hash]workspace.Tree
+	versions map[[2]plumbing.Hash]string
+	sizes    map[string]int64
+	marks    map[string]bool
 }
 
 type Commit struct {
@@ -71,13 +85,20 @@ func OpenRepo(dir string, now func() time.Time) (*Repo, error) {
 	if err != nil {
 		return nil, ErrStorage
 	}
-	return &Repo{r: r, fs: w.Filesystem, now: now, dir: dir, log: slog.Default()}, nil
+	return newRepo(r, w.Filesystem, now, dir), nil
+}
+
+func newRepo(r *git.Repository, fs billy.Filesystem, now func() time.Time, dir string) *Repo {
+	return &Repo{
+		r: r, fs: fs, now: now, dir: dir, log: slog.Default(), apps: map[string]string{},
+		trees: map[plumbing.Hash]workspace.Tree{}, versions: map[[2]plumbing.Hash]string{}, sizes: map[string]int64{}, marks: map[string]bool{},
+	}
 }
 
 func MemoryRepo(now func() time.Time) *Repo {
 	fs := memfs.New()
 	r, _ := git.Init(memory.NewStorage(), fs)
-	return &Repo{r: r, fs: fs, now: now, log: slog.Default()}
+	return newRepo(r, fs, now, "")
 }
 
 func (r *Repo) SetLog(l *slog.Logger) {
@@ -156,47 +177,16 @@ func (r *Repo) fail(op string, err error) error {
 	return ErrStorage
 }
 
-// abort logs err, puts the worktree and the index back to HEAD and answers ErrStorage, so a write
-// that failed halfway leaves nothing behind.
-func (r *Repo) abort(op string, err error) error {
-	_ = r.fail(op, err)
-	if rerr := r.restore(); rerr != nil {
-		r.log.Error("skills: restoring the worktree failed", "op", op)
-	}
-	return ErrStorage
-}
+func ValidSlug(s string) bool { return workspace.ValidSlug(s) }
 
-// prepare runs before a write: an index the server cannot write is rebuilt from HEAD first.
-func (r *Repo) prepare(op string) (*git.Worktree, error) {
-	if !r.indexWritable() {
-		r.log.Warn("skills: index not writable, rebuilding it from HEAD", "op", op)
-		if err := r.restore(); err != nil {
-			return nil, err
-		}
-	}
-	w, err := r.r.Worktree()
-	if err != nil {
-		return nil, r.fail(op, err)
-	}
-	return w, nil
-}
-
-func ValidSlug(s string) bool {
-	if s == "" || len(s) > MaxSlug || s[0] < 'a' || s[0] > 'z' || s == "types" {
-		return false
-	}
-	return strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789-") == "" && !strings.HasSuffix(s, "-")
-}
-
-func CheckFiles(files scripthost.Files) error {
+// checkSize holds files to the limits of one skill. Files of shared/ a skill loads count against a
+// second allowance of the same size.
+func checkSize(files scripthost.Files) error {
 	if len(files) == 0 || len(files) > MaxSkillFiles {
 		return fmt.Errorf("%w: number of files", ErrInvalid)
 	}
 	total := 0
-	for name, src := range files {
-		if _, err := scripthost.CleanPath(name); err != nil {
-			return fmt.Errorf("%w: file name", ErrInvalid)
-		}
+	for _, src := range files {
 		if len(src) > MaxFileBytes {
 			return fmt.Errorf("%w: file too large", ErrInvalid)
 		}
@@ -205,7 +195,39 @@ func CheckFiles(files scripthost.Files) error {
 	if total > MaxSkillBytes {
 		return fmt.Errorf("%w: skill too large", ErrInvalid)
 	}
-	if _, ok := files["index.ts"]; !ok {
+	return nil
+}
+
+// cleanName allows what scripthost does and the skill's own .agents/ folder.
+func cleanName(name string) error {
+	inner := strings.TrimPrefix(name, workspace.Agents+"/")
+	if clean, err := scripthost.CleanPath(inner); err != nil || clean != inner {
+		return fmt.Errorf("%w: file name", ErrInvalid)
+	}
+	if inner != name {
+		if err := workspace.CheckModulePath(name); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalid, err)
+		}
+	}
+	return nil
+}
+
+func CheckFiles(files scripthost.Files) error {
+	own, shared := splitShared(files)
+	if err := checkSize(own); err != nil {
+		return err
+	}
+	for name := range own {
+		if err := cleanName(name); err != nil {
+			return err
+		}
+	}
+	if len(shared) > 0 {
+		if err := checkSize(shared); err != nil {
+			return fmt.Errorf("%w (files it loads from shared/)", err)
+		}
+	}
+	if _, ok := own["index.ts"]; !ok {
 		return fmt.Errorf("%w: index.ts missing", ErrInvalid)
 	}
 	return hiddenIn(files)
@@ -255,116 +277,188 @@ func (r *Repo) commit(rev string) (*object.Commit, error) {
 	return c, nil
 }
 
-func (r *Repo) Save(slug string, files scripthost.Files, msg, author string) (string, error) {
-	if !ValidSlug(slug) {
-		return "", ErrInvalid
+// commitTree puts the tree want on main as one commit and makes the worktree follow. When the
+// worktree cannot, main goes back to where it was and nothing has changed.
+func (r *Repo) commitTree(op string, want plumbing.Hash, msg, author string) (string, error) {
+	if !r.indexWritable() {
+		r.log.Warn("skills: index not writable, rebuilding it from HEAD", "op", op)
+		if err := r.restore(); err != nil {
+			return "", err
+		}
 	}
-	if err := CheckFiles(files); err != nil {
-		return "", err
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	w, err := r.prepare("save")
+	old, err := r.head()
 	if err != nil {
 		return "", err
 	}
-	var existing scripthost.Files
-	if c, _ := r.head(); c != nil {
-		existing, _ = r.filesAt(c, slug)
+	if old != nil && old.TreeHash == want {
+		return old.Hash.String(), nil
 	}
-	for name := range existing {
-		if _, keep := files[name]; !keep {
-			if err := r.remove(w, slug+"/"+name); err != nil {
-				return "", r.abort("save", err)
-			}
-		}
-	}
-	if err := r.write(w, slug, files); err != nil {
-		return "", r.abort("save", err)
-	}
-	return r.commitAll(w, "save", msg, author)
-}
-
-// remove drops a file from the index and the worktree; a file already gone from either is fine.
-func (r *Repo) remove(w *git.Worktree, p string) error {
-	if _, err := w.Remove(p); err != nil && !errors.Is(err, index.ErrEntryNotFound) {
-		return err
-	}
-	if err := r.fs.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	return dropEmptyParents(r.fs, path.Dir(p))
-}
-
-func dropEmptyParents(fs billy.Filesystem, dir string) error {
-	for dir != "." && dir != "/" && dir != "" {
-		entries, err := fs.ReadDir(dir)
-		if errors.Is(err, os.ErrNotExist) {
-			dir = path.Dir(dir)
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		if len(entries) > 0 {
-			return nil
-		}
-		if err := fs.Remove(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		dir = path.Dir(dir)
-	}
-	return nil
-}
-
-func (r *Repo) write(w *git.Worktree, slug string, files scripthost.Files) error {
-	for _, name := range slices.Sorted(maps.Keys(files)) {
-		p := slug + "/" + name
-		if err := r.fs.MkdirAll(path.Dir(p), 0o700); err != nil {
-			return err
-		}
-		f, err := r.fs.Create(p)
-		if err != nil {
-			return err
-		}
-		_, werr := io.WriteString(f, files[name])
-		cerr := f.Close()
-		if werr != nil {
-			return werr
-		}
-		if cerr != nil {
-			return cerr
-		}
-		if _, err := w.Add(p); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (r *Repo) commitAll(w *git.Worktree, op, msg, author string) (string, error) {
 	msg = strings.TrimSpace(msg)
 	if msg == "" {
 		msg = "Update"
 	}
-	if len(msg) > 200 {
-		msg = msg[:200]
-	}
 	if author == "" {
 		author = "Owner"
 	}
-	h, err := w.Commit(msg, &git.CommitOptions{Author: &object.Signature{Name: author, Email: "skills@popcan.invalid", When: r.now()}})
-	if errors.Is(err, git.ErrEmptyCommit) {
-		c, herr := r.head()
-		if herr != nil || c == nil {
-			return "", ErrStorage
-		}
-		return c.Hash.String(), nil
+	var parents []plumbing.Hash
+	if old != nil {
+		parents = []plumbing.Hash{old.Hash}
+	}
+	sig := object.Signature{Name: author, Email: "skills@popcan.invalid", When: r.now()}
+	h, err := r.writeObject(&object.Commit{Author: sig, Committer: sig, Message: truncate(msg, 200), TreeHash: want, ParentHashes: parents}, plumbing.CommitObject)
+	if err != nil {
+		return "", r.fail(op, err)
+	}
+	ref, err := r.r.Reference(plumbing.HEAD, false)
+	if err != nil {
+		return "", r.fail(op, err)
+	}
+	name := ref.Name()
+	if ref.Type() == plumbing.SymbolicReference {
+		name = ref.Target()
+	}
+	if err := r.r.Storer.SetReference(plumbing.NewHashReference(name, h)); err != nil {
+		return "", r.fail(op, err)
+	}
+	if err := r.restore(); err == nil {
+		return h.String(), nil
+	}
+	if old != nil {
+		err = r.r.Storer.SetReference(plumbing.NewHashReference(name, old.Hash))
+	} else {
+		err = r.r.Storer.RemoveReference(name)
 	}
 	if err != nil {
-		return "", r.abort(op, err)
+		return "", r.fail(op, err)
 	}
-	return h.String(), nil
+	if rerr := r.restore(); rerr != nil {
+		r.log.Error("skills: restoring the worktree failed", "op", op)
+	}
+	return "", ErrStorage
+}
+
+// main is HEAD's tree; before the first commit it has only the .gitignore. A repository from before the workspace is
+// laid out as one first.
+func (r *Repo) main() (workspace.Tree, error) {
+	c, err := r.head()
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		b, err := r.putBlob(workspace.IgnoreText)
+		return workspace.Tree{workspace.Ignore: b}, err
+	}
+	if legacy, err := r.legacy(c); err != nil {
+		return nil, err
+	} else if legacy {
+		if err := r.layout(c); err != nil {
+			return nil, err
+		}
+		if c, err = r.head(); err != nil {
+			return nil, err
+		}
+	}
+	return r.tree(c.TreeHash)
+}
+
+// change commits main with edit applied to it.
+func (r *Repo) change(op, msg, author string, edit func(t workspace.Tree) error) (string, error) {
+	main, err := r.main()
+	if err != nil {
+		return "", err
+	}
+	next := maps.Clone(main)
+	if err := edit(next); err != nil {
+		return "", err
+	}
+	if err := r.checkLimits(main, next); err != nil {
+		return "", err
+	}
+	want, err := r.writeTree(next)
+	if err != nil {
+		return "", err
+	}
+	return r.commitTree(op, want, msg, author)
+}
+
+// guessDir is the folder of a skill: the app's when the code (or a hint) names the app the skill is
+// called after, else the one it has, else browser/ for a skill that uses web and workflows/.
+func (r *Repo) guessDir(t workspace.Tree, slug string, files scripthost.Files) string {
+	for _, pkg := range append(appLiterals(files), r.apps[slug]) {
+		if workspace.ValidPackage(pkg) && workspace.AppSlug(pkg) == slug {
+			return workspace.AppModule(pkg).Dir()
+		}
+	}
+	if dir, ok := dirOf(t, slug); ok {
+		return dir
+	}
+	kind := workspace.Workflow
+	for p, src := range files {
+		if isCode(p) && webNeed.MatchString(src) {
+			kind = workspace.Browser
+		}
+	}
+	return workspace.Module{Kind: kind, Name: slug, Slug: slug}.Dir()
+}
+
+var (
+	appLiteral = regexp.MustCompile("(?:\\bapp[\"']?[ \t]*:[ \t\r\n]*[\"'`]|[\"'`]apps:)([A-Za-z0-9_.]{3,255})[\"'`]")
+	webNeed    = regexp.MustCompile(`\bneeds[ \t]*:[ \t\r\n]*\[[^\]]*["']web["']`)
+)
+
+func appLiterals(files scripthost.Files) []string {
+	var out []string
+	for p, src := range files {
+		if !isCode(p) || isTest(p) {
+			continue
+		}
+		for _, m := range appLiteral.FindAllStringSubmatch(src, -1) {
+			out = append(out, m[1])
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// SetApp tells the repository which app a skill is named after.
+func (r *Repo) SetApp(slug, pkg string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if pkg != "" {
+		r.apps[slug] = pkg
+	}
+}
+
+// put replaces the folder of slug with files, in the folder it belongs to now.
+func (r *Repo) put(t workspace.Tree, slug string, files scripthost.Files) error {
+	dir := r.guessDir(t, slug, files)
+	drop(t, slug)
+	for name, src := range files {
+		b, err := r.putBlob(src)
+		if err != nil {
+			return err
+		}
+		t[dir+"/"+name] = b
+	}
+	return nil
+}
+
+func drop(t workspace.Tree, slug string) {
+	for _, dir := range t.Folders(slug) {
+		maps.DeleteFunc(t, func(p string, _ workspace.Blob) bool { return strings.HasPrefix(p, dir+"/") })
+	}
+}
+
+func (r *Repo) Save(slug string, files scripthost.Files, msg, author string) (string, error) {
+	if !ValidSlug(slug) {
+		return "", ErrInvalid
+	}
+	if err := ownFiles(files); err != nil {
+		return "", err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.change("save", msg, author, func(t workspace.Tree) error { return r.put(t, slug, files) })
 }
 
 func (r *Repo) Delete(slug, author string) (string, error) {
@@ -373,51 +467,38 @@ func (r *Repo) Delete(slug, author string) (string, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	c, err := r.head()
-	if err != nil || c == nil {
-		return "", ErrNotFound
-	}
-	existing, err := r.filesAt(c, slug)
-	if err != nil {
-		return "", err
-	}
-	w, err := r.prepare("delete")
-	if err != nil {
-		return "", err
-	}
-	if err := r.removeFolder(w, slug, existing); err != nil {
-		return "", r.abort("delete", err)
-	}
-	return r.commitAll(w, "delete", "Delete "+slug, author)
-}
-
-// removeFolder drops every file HEAD has under slug from the index, then the whole folder from
-// the worktree, empty subfolders and stray files included.
-func (r *Repo) removeFolder(w *git.Worktree, slug string, files scripthost.Files) error {
-	for _, name := range slices.Sorted(maps.Keys(files)) {
-		if _, err := w.Remove(slug + "/" + name); err != nil && !errors.Is(err, index.ErrEntryNotFound) {
-			return err
+	return r.change("delete", "Delete "+slug, author, func(t workspace.Tree) error {
+		if _, ok := dirOf(t, slug); !ok {
+			return ErrNotFound
 		}
-	}
-	if err := util.RemoveAll(r.fs, slug); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	return nil
+		drop(t, slug)
+		delete(r.apps, slug)
+		return nil
+	})
 }
 
-func (r *Repo) filesAt(c *object.Commit, slug string) (scripthost.Files, error) {
-	if c == nil {
-		return nil, ErrNotFound
+// Move renames a skill's folder in one commit; files are its contents under the new name.
+func (r *Repo) Move(old, new string, files scripthost.Files, msg, author string) (string, error) {
+	if !ValidSlug(old) || !ValidSlug(new) {
+		return "", ErrInvalid
 	}
-	t, err := c.Tree()
-	if err != nil {
-		return nil, ErrStorage
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.change("move", msg, author, func(t workspace.Tree) error {
+		if _, ok := dirOf(t, old); !ok {
+			return ErrNotFound
+		}
+		drop(t, old)
+		return r.put(t, new, files)
+	})
+}
+
+// ownFiles is CheckFiles for files a caller sends: the ones of shared/ are never among them.
+func ownFiles(files scripthost.Files) error {
+	if _, shared := splitShared(files); len(shared) > 0 {
+		return fmt.Errorf("%w: file name", ErrInvalid)
 	}
-	st, err := t.Tree(slug)
-	if err != nil {
-		return nil, ErrNotFound
-	}
-	return filesOfTree(st)
+	return CheckFiles(files)
 }
 
 func filesOfTree(st *object.Tree) (scripthost.Files, error) {
@@ -439,14 +520,16 @@ func filesOfTree(st *object.Tree) (scripthost.Files, error) {
 	return out, nil
 }
 
+// Files are the skill's own files at a revision (main when empty) and its version. The version
+// also covers the files of shared/ the skill loads; Code has those too.
 func (r *Repo) Files(slug, rev string) (scripthost.Files, string, error) {
 	return r.FilesOf([]string{slug}, rev)
 }
 
-// FilesOf is Files for a skill that had other names: names[0] is the current one, the rest are
-// earlier ones, and the first name the commit has is read.
-func (r *Repo) FilesOf(names []string, rev string) (scripthost.Files, string, error) {
-	if len(names) == 0 || slices.ContainsFunc(names, func(n string) bool { return !ValidSlug(n) }) {
+// Code is everything a run of the skill may load: its own files and, under ../../shared/, those of
+// shared/ they reach.
+func (r *Repo) Code(slug, rev string) (scripthost.Files, string, error) {
+	if !ValidSlug(slug) {
 		return nil, "", ErrInvalid
 	}
 	r.mu.Lock()
@@ -455,61 +538,123 @@ func (r *Repo) FilesOf(names []string, rev string) (scripthost.Files, string, er
 	if err != nil {
 		return nil, "", err
 	}
-	for _, slug := range names {
-		files, err := r.filesAt(c, slug)
-		if errors.Is(err, ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return nil, "", err
-		}
-		tree, err := r.treeHash(c, slug)
-		return files, tree, err
+	v, err := r.version(c.TreeHash, slug)
+	if err != nil {
+		return nil, "", err
 	}
-	return nil, "", ErrNotFound
+	files, err := r.versionFiles(v)
+	return files, v, err
 }
 
-func (r *Repo) treeHash(c *object.Commit, slug string) (string, error) {
-	t, err := c.Tree()
-	if err != nil {
-		return "", ErrStorage
+// FilesOf is Files for a skill that had other names: names[0] is the current one, the rest are
+// earlier ones, and the first name the commit has is read.
+func (r *Repo) FilesOf(names []string, rev string) (scripthost.Files, string, error) {
+	if !validNames(names) {
+		return nil, "", ErrInvalid
 	}
-	e, err := t.FindEntry(slug)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, err := r.commit(rev)
 	if err != nil {
-		return "", ErrNotFound
+		return nil, "", err
 	}
-	return e.Hash.String(), nil
+	v, err := r.versionOf(c.TreeHash, names)
+	if err != nil {
+		return nil, "", err
+	}
+	if v == "" {
+		return nil, "", ErrNotFound
+	}
+	files, err := r.versionFiles(v)
+	own, _ := splitShared(files)
+	return own, v, err
+}
+
+func validNames(names []string) bool {
+	return len(names) > 0 && !slices.ContainsFunc(names, func(n string) bool { return !ValidSlug(n) })
 }
 
 func (r *Repo) Slugs() ([]string, error) {
+	mods, err := r.Modules()
+	out := make([]string, 0, len(mods))
+	for _, m := range mods {
+		out = append(out, m.Slug)
+	}
+	return out, err
+}
+
+// Modules lists the skills on main with their folders, by slug.
+func (r *Repo) Modules() ([]workspace.Module, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	c, err := r.head()
 	if err != nil || c == nil {
-		return []string{}, err
+		return nil, err
 	}
-	t, err := c.Tree()
+	t, err := r.tree(c.TreeHash)
 	if err != nil {
-		return nil, ErrStorage
+		return nil, err
 	}
-	out := []string{}
-	for _, e := range t.Entries {
-		if e.Mode.IsFile() || !ValidSlug(e.Name) {
-			continue
-		}
-		out = append(out, e.Name)
-	}
-	slices.Sort(out)
-	return out, nil
+	return r.modulesOf(t)
 }
 
 func (r *Repo) History(slug string, limit int) ([]Commit, error) {
 	return r.HistoryOf([]string{slug}, limit)
 }
 
-// HistoryOf is History across a skill's names: the commits that changed any of its folders.
+// walk calls f, newest first, with every commit that changed the version the first of names has.
+func (r *Repo) walk(names []string, f func(c *object.Commit, version, before string) bool) error {
+	head, err := r.head()
+	if err != nil || head == nil {
+		return err
+	}
+	it, err := r.r.Log(&git.LogOptions{})
+	if err != nil {
+		return ErrStorage
+	}
+	defer it.Close()
+	known := map[plumbing.Hash]string{}
+	at := func(c *object.Commit) (string, error) {
+		if v, ok := known[c.Hash]; ok {
+			return v, nil
+		}
+		v, err := r.versionOf(c.TreeHash, names)
+		known[c.Hash] = v
+		return v, err
+	}
+	for {
+		c, err := it.Next()
+		if err != nil {
+			return nil
+		}
+		now, err := at(c)
+		if err != nil {
+			return err
+		}
+		before := ""
+		if c.NumParents() > 0 {
+			p, err := c.Parent(0)
+			if err != nil {
+				return ErrStorage
+			}
+			if before, err = at(p); err != nil {
+				return err
+			}
+		}
+		delete(known, c.Hash)
+		if now != before && !f(c, now, before) {
+			return nil
+		}
+	}
+}
+
+func commitView(c *object.Commit) Commit {
+	return Commit{Hash: c.Hash.String(), Message: strings.TrimSpace(c.Message), Author: c.Author.Name, At: c.Author.When.Unix()}
+}
+
+// HistoryOf is History across a skill's names: the commits that changed what it runs.
 func (r *Repo) HistoryOf(names []string, limit int) ([]Commit, error) {
-	if len(names) == 0 || slices.ContainsFunc(names, func(n string) bool { return !ValidSlug(n) }) {
+	if !validNames(names) {
 		return nil, ErrInvalid
 	}
 	if limit <= 0 || limit > MaxHistory {
@@ -517,35 +662,22 @@ func (r *Repo) HistoryOf(names []string, limit int) ([]Commit, error) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if c, err := r.head(); err != nil || c == nil {
-		return []Commit{}, err
-	}
-	it, err := r.r.Log(&git.LogOptions{PathFilter: func(p string) bool {
-		return slices.ContainsFunc(names, func(n string) bool { return strings.HasPrefix(p, n+"/") })
-	}})
-	if err != nil {
-		return nil, ErrStorage
-	}
-	defer it.Close()
 	out := []Commit{}
-	for len(out) < limit {
-		c, err := it.Next()
-		if err != nil {
-			break
-		}
-		out = append(out, Commit{Hash: c.Hash.String(), Message: strings.TrimSpace(c.Message), Author: c.Author.Name, At: c.Author.When.Unix()})
-	}
-	return out, nil
+	err := r.walk(names, func(c *object.Commit, _, _ string) bool {
+		out = append(out, commitView(c))
+		return len(out) < limit
+	})
+	return out, err
 }
 
 func (r *Repo) Diff(slug, rev string) ([]FileDiff, error) {
 	return r.DiffOf([]string{slug}, rev)
 }
 
-// DiffOf is Diff across a skill's names: the folder the commit has against the one its parent
-// has, so the commit that renamed the skill shows only what changed in its files.
+// DiffOf is Diff across a skill's names: the version the commit has against the one its parent
+// has, so the commit that renamed or moved the skill shows only what changed in its files.
 func (r *Repo) DiffOf(names []string, rev string) ([]FileDiff, error) {
-	if len(names) == 0 || slices.ContainsFunc(names, func(n string) bool { return !ValidSlug(n) }) {
+	if !validNames(names) {
 		return nil, ErrInvalid
 	}
 	r.mu.Lock()
@@ -554,129 +686,83 @@ func (r *Repo) DiffOf(names []string, rev string) ([]FileDiff, error) {
 	if err != nil {
 		return nil, err
 	}
-	to, err := skillTree(c, names)
+	to, err := r.versionOf(c.TreeHash, names)
 	if err != nil {
 		return nil, err
 	}
-	from := &object.Tree{}
+	from := ""
 	if c.NumParents() > 0 {
 		p, err := c.Parent(0)
 		if err != nil {
 			return nil, ErrStorage
 		}
-		if from, err = skillTree(p, names); err != nil {
+		if from, err = r.versionOf(p.TreeHash, names); err != nil {
 			return nil, err
 		}
 	}
-	changes, err := object.DiffTree(from, to)
-	if err != nil {
-		return nil, ErrStorage
-	}
-	out := []FileDiff{}
-	for _, ch := range changes {
-		rel := ch.To.Name
-		if rel == "" {
-			rel = ch.From.Name
-		}
-		p, err := ch.Patch()
-		if err != nil {
-			return nil, ErrStorage
-		}
-		status := "modified"
-		switch {
-		case ch.From.Name == "":
-			status = "added"
-		case ch.To.Name == "":
-			status = "deleted"
-		}
-		text := p.String()
-		if len(text) > 256<<10 {
-			text = text[:256<<10]
-		}
-		out = append(out, FileDiff{Path: rel, Status: status, Patch: text})
-	}
-	slices.SortFunc(out, func(a, b FileDiff) int { return strings.Compare(a.Path, b.Path) })
-	return out, nil
+	return r.diffVersions(from, to)
 }
 
-// LastWith is the newest commit whose tree has the folder slug.
+// LastWith is the newest commit that has the skill slug.
 func (r *Repo) LastWith(slug string) (string, error) {
 	if !ValidSlug(slug) {
 		return "", ErrInvalid
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if c, err := r.head(); err != nil || c == nil {
+	found := ""
+	err := r.walk([]string{slug}, func(c *object.Commit, now, _ string) bool {
+		if now != "" {
+			found = c.Hash.String()
+		} else if c.NumParents() > 0 {
+			found = c.ParentHashes[0].String()
+		}
+		return found == ""
+	})
+	if err != nil {
+		return "", err
+	}
+	if found == "" {
 		return "", ErrNotFound
 	}
-	it, err := r.r.Log(&git.LogOptions{PathFilter: func(p string) bool { return strings.HasPrefix(p, slug+"/") }})
-	if err != nil {
-		return "", ErrStorage
-	}
-	defer it.Close()
-	for {
-		c, err := it.Next()
-		if err != nil {
-			return "", ErrNotFound
-		}
-		if t, err := c.Tree(); err == nil {
-			if _, err := t.Tree(slug); err == nil {
-				return c.Hash.String(), nil
-			}
-		}
-	}
+	return found, nil
 }
 
-// skillTree is the folder of the first of names that c has, or an empty tree.
-func skillTree(c *object.Commit, names []string) (*object.Tree, error) {
-	t, err := c.Tree()
-	if err != nil {
-		return nil, ErrStorage
-	}
-	for _, n := range names {
-		if st, err := t.Tree(n); err == nil {
-			return st, nil
-		}
-	}
-	return &object.Tree{}, nil
-}
-
-// Move renames a skill's folder in one commit; files are its contents under the new name.
-func (r *Repo) Move(old, new string, files scripthost.Files, msg, author string) (string, error) {
-	if !ValidSlug(old) || !ValidSlug(new) {
-		return "", ErrInvalid
+// Compose adds to a skill's own files the files of shared/ they load: main's, or the actor's draft's.
+func (r *Repo) Compose(actor string, own scripthost.Files) (scripthost.Files, error) {
+	if _, shared := splitShared(own); len(shared) > 0 {
+		return nil, fmt.Errorf("%w: file name", ErrInvalid)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	c, err := r.head()
-	if err != nil || c == nil {
-		return "", ErrNotFound
-	}
-	existing, err := r.filesAt(c, old)
+	main, err := r.main()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	w, err := r.prepare("move")
-	if err != nil {
-		return "", err
+	if actor != "" {
+		d, err := r.loadDraft(actor)
+		if err != nil {
+			return nil, err
+		}
+		main = d.merged
 	}
-	if err := r.removeFolder(w, old, existing); err != nil {
-		return "", r.abort("move", err)
+	used, err := r.sharedBy(own, main.Under(workspace.Shared))
+	if err != nil || len(used) == 0 {
+		return own, err
 	}
-	if err := r.write(w, new, files); err != nil {
-		return "", r.abort("move", err)
+	out := maps.Clone(own)
+	for p, src := range used {
+		out[workspace.SharedUp+p] = src
 	}
-	return r.commitAll(w, "move", msg, author)
+	return out, nil
 }
 
-// MoveDraft moves an actor's draft of old to new, keeping its files, message and base.
-func (r *Repo) MoveDraft(actor, old, new string) error {
-	d, files, err := r.Draft(actor, old)
-	if err != nil {
-		return err
+// ModuleOf is where a skill is on main.
+func (r *Repo) ModuleOf(slug string) (workspace.Module, bool) {
+	mods, err := r.Modules()
+	i := slices.IndexFunc(mods, func(m workspace.Module) bool { return m.Slug == slug })
+	if err != nil || i < 0 {
+		return workspace.Module{}, false
 	}
-	if _, err := r.SaveDraft(actor, new, d.Base, files, d.Message, d.Author); err != nil {
-		return err
-	}
-	return r.DeleteDraft(actor, old)
+	return mods[i], true
 }

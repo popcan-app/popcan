@@ -1,11 +1,9 @@
 package skills
 
 import (
-	"errors"
 	"strings"
 
-	"github.com/go-git/go-git/v5"
-	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/object"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
@@ -14,47 +12,30 @@ func validTreeHash(h string) bool {
 	return len(h) == 40 && strings.Trim(h, "0123456789abcdef") == ""
 }
 
-func (r *Repo) TreeFiles(tree string) (scripthost.Files, error) {
-	if !validTreeHash(tree) {
+// TreeFiles are the files of a version, those of shared/ it loads included.
+func (r *Repo) TreeFiles(version string) (scripthost.Files, error) {
+	if !validTreeHash(version) {
 		return nil, ErrNotFound
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	t, err := r.r.TreeObject(plumbing.NewHash(tree))
-	if err != nil {
-		return nil, ErrNotFound
-	}
-	return filesOfTree(t)
+	return r.versionFiles(version)
 }
 
-func (r *Repo) Since(slug, tree string) ([]Commit, error) {
+// Since lists the commits that changed what a skill runs after it had the version.
+func (r *Repo) Since(slug, version string) ([]Commit, error) {
 	if !ValidSlug(slug) {
 		return nil, ErrInvalid
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if c, err := r.head(); err != nil || c == nil {
-		return []Commit{}, err
-	}
-	it, err := r.r.Log(&git.LogOptions{PathFilter: func(p string) bool { return strings.HasPrefix(p, slug+"/") }})
-	if err != nil {
-		return nil, ErrStorage
-	}
-	defer it.Close()
 	out := []Commit{}
-	for len(out) < MaxHistory {
-		c, err := it.Next()
-		if err != nil {
-			break
+	err := r.walk([]string{slug}, func(c *object.Commit, now, _ string) bool {
+		if version != "" && now == version {
+			return false
 		}
-		th, err := r.treeHash(c, slug)
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return nil, err
-		}
-		if tree != "" && th == tree {
-			break
-		}
-		out = append(out, Commit{Hash: c.Hash.String(), Message: strings.TrimSpace(c.Message), Author: c.Author.Name, At: c.Author.When.Unix()})
-	}
-	return out, nil
+		out = append(out, commitView(c))
+		return len(out) < MaxHistory
+	})
+	return out, err
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	clifake "github.com/popcan-app/popcan/internal/agentcli/fake"
+	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/repair"
@@ -25,6 +26,7 @@ import (
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/trace"
 	"github.com/popcan-app/popcan/internal/work"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 const promo = `import { fn, devices } from "popcan"
@@ -44,11 +46,18 @@ type model struct {
 	resume  bool
 	prompts []string
 	turn    map[string]int
+	// stuck makes the model think until its chat is stopped; it says so on it.
+	stuck chan struct{}
 }
 
 func (m *model) Name() string { return "fake" }
 
-func (m *model) Complete(_ context.Context, req agent.Request) (agent.Response, error) {
+func (m *model) Complete(ctx context.Context, req agent.Request) (agent.Response, error) {
+	if m.stuck != nil {
+		close(m.stuck)
+		<-ctx.Done()
+		return agent.Response{}, ctx.Err()
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var sb strings.Builder
@@ -127,19 +136,31 @@ type bench struct {
 	done   chan repair.Repair
 	caller skills.Caller
 	agent  *agent.Service
+	drafts agent.Workspace
 
 	confirmed string
 }
 
-func newBench(t *testing.T, policy string) *bench { return newBenchOn(t, policy, nil) }
+// drafts gives external agents their files as the server does.
+type drafts struct{ s *skills.Service }
 
-// newBenchOn uses an external agent instead of the model when ext is set.
-func newBenchOn(t *testing.T, policy string, ext agent.External) *bench {
-	t.Helper()
-	return newBenchFrom(t, promo, policy, ext)
+func (d drafts) Checkout(c toolbox.Caller, label string) host.Files {
+	return d.s.Checkout(c.Skills(), label)
 }
 
-func newBenchFrom(t *testing.T, src, policy string, ext agent.External) *bench {
+func (d drafts) Discard(ctx context.Context, c toolbox.Caller) {
+	_ = d.s.DiscardUnlessProposed(ctx, c.Skills())
+}
+
+func newBench(t *testing.T, policy string) *bench { return newBenchOn(t, policy, nil, false) }
+
+// newBenchOn uses an external agent instead of the model when ext is set.
+func newBenchOn(t *testing.T, policy string, ext agent.External, files bool) *bench {
+	t.Helper()
+	return newBenchFrom(t, promo, policy, ext, files)
+}
+
+func newBenchFrom(t *testing.T, src, policy string, ext agent.External, files bool) *bench {
 	t.Helper()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
@@ -179,12 +200,18 @@ func newBenchFrom(t *testing.T, src, policy string, ext agent.External) *bench {
 		t.Fatal(err)
 	}
 	b := &bench{t: t, sk: sk, runs: rs, dev: dev, works: works, model: &model{src: src, turn: map[string]int{}}, asks: &asks{}, done: make(chan repair.Repair, 4), caller: skills.Caller{Kind: "widget", ID: "widget"}}
+	if files {
+		b.drafts = drafts{sk}
+	}
 	settings := agent.Settings{Enabled: true, Consent: true, DailyBudget: 1_000_000, Scopes: []string{"devices.read", "skills.read", "skills.run", "skills.draft"}, Ask: agent.AskNever}
 	ag := agent.New(agent.Deps{
-		Q: st.Q, Box: box, Now: now, Secrets: memory.New(), External: ext,
+		Q: st.Q, Box: box, Now: now, Secrets: memory.New(), External: ext, Workspace: b.drafts,
 		Settings:  func(context.Context) agent.Settings { return settings },
 		Providers: func(agent.ModelConnection, string) (agent.Provider, error) { return b.model, nil },
 		Work: func(ctx context.Context, c agent.Chat) (context.Context, func()) {
+			if c.Source == agent.SourceRepair {
+				ctx = skills.AsBackground(ctx)
+			}
 			if w, ok := b.rep.WorkFor(c.ID); ok {
 				return work.With(ctx, w), func() {}
 			}
@@ -202,6 +229,7 @@ func newBenchFrom(t *testing.T, src, policy string, ext agent.External) *bench {
 	}
 	b.agent = ag
 	b.rep = repair.New(repair.Deps{Q: st.Q, Runs: rs, Skills: sk, Agent: ag, Works: works, Asks: b.asks, Wait: 20 * time.Second})
+	sk.OnYield(b.rep.Yield)
 	b.rep.OnDone(func(r repair.Repair) { b.done <- r })
 	b.rep.Start(t.Context())
 	t.Cleanup(func() { _ = b.rep.Close() })
@@ -277,6 +305,72 @@ func TestRepairFixesAndResumes(t *testing.T) {
 	}
 }
 
+var notes = []skills.FileChange{{Path: "notes.md", Content: new("Mine")}}
+
+func TestRepairYieldsToALiveEditor(t *testing.T) {
+	b := newBench(t, "")
+	b.model.stuck = make(chan struct{})
+	failed := b.claim()
+	select {
+	case <-b.model.stuck:
+	case <-time.After(20 * time.Second):
+		t.Fatal("no repair started")
+	}
+	if l, ok := b.sk.EditedBy("promo"); !ok || !l.Background {
+		t.Fatal("a repair holds what it repairs", l, ok)
+	}
+	live := skills.Caller{Kind: "token", ID: "tok_1"}
+	if _, _, err := b.sk.SaveDraft(t.Context(), live, "Editor", "promo", notes, false, "Notes"); err != nil {
+		t.Fatal("a live editor waits for a repair", err)
+	}
+	if rep := b.repaired(); rep.Status != repair.StatusUnfixed || rep.Run != failed.ID {
+		t.Fatalf("%+v", rep)
+	}
+	if l, ok := b.sk.EditedBy("promo"); !ok || l.Actor != skills.ActorOf(live) {
+		t.Fatal("the end of the repair took the editor's lease", l, ok)
+	}
+	if len(b.works.List()) != 0 {
+		t.Fatalf("the repair kept its lease on the phone: %+v", b.works.List())
+	}
+}
+
+func TestNoRepairWhileTheSkillIsEdited(t *testing.T) {
+	for _, policy := range []string{"", "ask"} {
+		b := newBench(t, policy)
+		live := skills.Caller{Kind: "token", ID: "tok_1"}
+		if _, _, err := b.sk.SaveDraft(t.Context(), live, "Editor", "promo", notes, false, "Notes"); err != nil {
+			t.Fatal(err)
+		}
+		failed := b.claim()
+		if failed.Status != runs.StatusFailed {
+			t.Fatal("main still runs", failed)
+		}
+		select {
+		case rep := <-b.done:
+			t.Fatalf("repaired under an editor: %+v", rep)
+		case <-time.After(300 * time.Millisecond):
+		}
+		if len(b.asks.got) != 0 {
+			t.Fatal("asked to repair under an editor")
+		}
+		if _, err := b.rep.Repair(t.Context(), failed.ID); !errors.Is(err, workspace.ErrEditing) {
+			t.Fatal("the owner is told who edits", err)
+		}
+		if err := b.sk.DiscardDraft(live, "promo"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.rep.Repair(t.Context(), failed.ID); err != nil {
+			t.Fatal(err)
+		}
+		if rep := b.repaired(); rep.Status != repair.StatusFixed {
+			t.Fatalf("%+v", rep)
+		}
+		if _, held := b.sk.EditedBy("promo"); held {
+			t.Fatal("a finished repair keeps the skill")
+		}
+	}
+}
+
 func TestRepairPolicyAndLimits(t *testing.T) {
 	t.Run("off", func(t *testing.T) {
 		b := newBench(t, "off")
@@ -332,7 +426,7 @@ func TestRepairPolicyAndLimits(t *testing.T) {
 	})
 	t.Run("a payment the owner confirmed is not run again", func(t *testing.T) {
 		for _, policy := range []string{"", "ask"} {
-			b := newBenchFrom(t, strings.Replace(promo, "mutates: true", `mutates: true, risk: ["pays"]`, 1), policy, nil)
+			b := newBenchFrom(t, strings.Replace(promo, "mutates: true", `mutates: true, risk: ["pays"]`, 1), policy, nil, false)
 			sk, err := b.sk.Get(t.Context(), "promo")
 			if err != nil {
 				t.Fatal(err)
@@ -354,7 +448,7 @@ func TestRepairPolicyAndLimits(t *testing.T) {
 		}
 	})
 	t.Run("a repair the owner asks for does not pay again", func(t *testing.T) {
-		b := newBenchFrom(t, strings.Replace(promo, "mutates: true", `mutates: true, risk: ["pays"]`, 1), "", nil)
+		b := newBenchFrom(t, strings.Replace(promo, "mutates: true", `mutates: true, risk: ["pays"]`, 1), "", nil, false)
 		sk, err := b.sk.Get(t.Context(), "promo")
 		if err != nil {
 			t.Fatal(err)
@@ -391,4 +485,19 @@ func TestRepairPolicyAndLimits(t *testing.T) {
 		case <-time.After(300 * time.Millisecond):
 		}
 	})
+}
+
+func TestARepairedRunOfAClientIsNotResumedAsTheAgent(t *testing.T) {
+	b := newBench(t, "")
+	b.caller = skills.Caller{Kind: "agent", ID: "tok_client"}
+	failed := b.claim()
+	if failed.Status != runs.StatusFailed || failed.Failure == nil {
+		t.Fatalf("%+v", failed)
+	}
+	if _, err := b.rep.Repair(t.Context(), failed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if rep := b.repaired(); rep.Resumed != "" {
+		t.Fatalf("a client's run went on with the agent's own rights: %+v", rep)
+	}
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 var (
@@ -24,6 +25,8 @@ type Skills interface {
 	Authorize(ctx context.Context, c skills.Caller, slug, name string) (skills.Grant, error)
 	// Ready refuses a run when an app it drives is not installed on the phone.
 	Ready(ctx context.Context, c skills.Caller, ref string) error
+	// EditedBy says who edits a skill now.
+	EditedBy(slug string) (workspace.Lease, bool)
 }
 
 type Tokens interface {
@@ -69,7 +72,8 @@ func (s *Service) caller(ctx context.Context, t Task, starter string) (skills.Ca
 		if err != nil {
 			return c, ErrNoToken
 		}
-		if t.Kind == KindAgent && !p.Can(scopeAgent) {
+		// A lite token talks to the agent only in chats of its own, which keep its name on every message and to its rights.
+		if t.Kind == KindAgent && (p.Lite() || !p.Can(scopeAgent)) {
 			return c, ErrDenied
 		}
 	}
