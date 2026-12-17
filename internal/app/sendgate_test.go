@@ -140,7 +140,7 @@ func (e *sendEnv) waiting() []inbox.InboxItem {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	return l
+	return slices.DeleteFunc(l, func(it inbox.InboxItem) bool { return it.Kind != inbox.KindApproval })
 }
 
 func (e *sendEnv) answer(d inbox.Decision) inbox.InboxItem {
