@@ -69,7 +69,7 @@ type Info struct {
 // Picture is an address of the source. Only the reference leaves the server.
 type Picture struct {
 	URL string `json:"-"`
-	Ref string `json:"ref,omitempty" doc:"What apps-store-picture takes; empty when there is no picture"`
+	Ref string `json:"ref,omitempty" doc:"For GET /api/v1/apps/pictures/{ref}?size=small|large; empty when there is no picture"`
 }
 
 type Entry struct {

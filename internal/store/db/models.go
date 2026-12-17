@@ -137,6 +137,31 @@ type AppImageScan struct {
 	FullAt   int64
 }
 
+type AppJob struct {
+	ID          string
+	App         string
+	Kind        string
+	Source      string
+	Ref         string
+	Name        string
+	Upload      string
+	VersionCode int64
+	VersionName string
+	Sha256      string
+	Size        int64
+	Signers     string
+	Permissions string
+	Status      string
+	Reason      string
+	Auto        int64
+	KindBy      string
+	Actor       string
+	Label       string
+	CreatedAt   int64
+	UpdatedAt   int64
+	FinishedAt  int64
+}
+
 type AppPermissionChoice struct {
 	DeviceID string
 	Package  string

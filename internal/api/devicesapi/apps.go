@@ -198,7 +198,7 @@ func (h *Handler) registerApps(s *api.Server) {
 		},
 		) (*struct{ Body InstallResult }, error) {
 			for _, u := range in.Body.Uploads {
-				if !deviceapi.ValidUploadID(u) {
+				if !deviceapi.ValidUploadID(u) || deviceapi.IsOwnUpload(u) {
 					return nil, huma.Error422UnprocessableEntity("invalid upload id")
 				}
 			}

@@ -28,6 +28,13 @@ func (h *Handler) registerUpdate(s *api.Server) {
 			if _, ok := h.updates.Find(in.Package); !ok {
 				return nil, huma.Error404NotFound("no update for this app")
 			}
+			if h.claim != nil {
+				release, err := h.claim(ctx, in.Package)
+				if err != nil {
+					return nil, huma.Error409Conflict("this app is being installed already")
+				}
+				defer release()
+			}
 			if err := h.beforeUpdate(ctx, "app:"+in.Package); err != nil {
 				return nil, err
 			}

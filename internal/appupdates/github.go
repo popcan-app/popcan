@@ -299,3 +299,9 @@ func fallbackVersionCode(ver string) int64 {
 	}
 	return sum
 }
+
+// IsGitHub says whether a source lists releases and has no store pages.
+func IsGitHub(base string) bool {
+	_, _, ok := parseGitHubRepo(base)
+	return ok
+}

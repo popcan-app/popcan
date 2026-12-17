@@ -296,7 +296,7 @@ func writeErr(w http.ResponseWriter, err error) {
 func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 	upload := r.PathValue("upload")
 	hdr := deviceapi.UploadHeader{ID: upload, Name: r.URL.Query().Get("name"), Size: r.ContentLength}
-	if hdr.Size <= 0 || hdr.Validate() != nil {
+	if hdr.Size <= 0 || hdr.Validate() != nil || deviceapi.IsOwnUpload(hdr.ID) {
 		http.Error(w, "invalid upload: id, name and Content-Length are required", http.StatusBadRequest)
 		return
 	}

@@ -108,3 +108,18 @@ func TestBackupBeforeUpdates(t *testing.T) {
 		t.Fatal("updated although the backup failed")
 	}
 }
+
+func TestPopcansOwnFilesAreOutOfReach(t *testing.T) {
+	e := newEnv(t)
+	e.running()
+	if code, body := e.Do(http.MethodPut, "/api/v1/device/packages/uploads/popcan-apk-file_a?name=a.apk", "abc"); code != http.StatusBadRequest {
+		t.Fatal(code, body)
+	}
+	if code, body := e.Do(http.MethodPost, "/api/v1/device/packages", `{"uploads":["popcan-apk-file_a"]}`); code != http.StatusUnprocessableEntity {
+		t.Fatal(code, body)
+	}
+	e.h.claim = func(context.Context, string) (func(), error) { return nil, errors.New("busy") }
+	if code, body := e.Do(http.MethodPost, "/api/v1/device/apps/com.example.notes/update", ""); code != http.StatusConflict {
+		t.Fatal(code, body)
+	}
+}
