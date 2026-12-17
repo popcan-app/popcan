@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestIndexAndFetch(t *testing.T) {
@@ -56,5 +57,32 @@ func TestIndexAndFetch(t *testing.T) {
 	r.entryOK = false
 	if _, err := s.Index(ctx, srv.URL+"/repo", map[string]bool{"com.example.notes": true}); !errors.Is(err, ErrIndex) {
 		t.Fatal(err)
+	}
+}
+
+func TestABigFileOutlivesTheLimitOfAnIndex(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(apk[:4])
+		_ = http.NewResponseController(w).Flush()
+		time.Sleep(300 * time.Millisecond)
+		_, _ = w.Write(apk[4:])
+	}))
+	defer srv.Close()
+	srv.Client().Timeout = 100 * time.Millisecond
+	s := newService(t, srv)
+	rc, err := s.Fetch(t.Context(), srv.URL, Version{File: "/a.apk", Size: int64(len(apk))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rc.Close() }()
+	if got, err := io.ReadAll(rc); err != nil || string(got) != string(apk) {
+		t.Fatal(string(got), err)
+	}
+}
+
+func TestAProcessorPopcanDoesNotKnowIsNotEveryProcessor(t *testing.T) {
+	vs, err := Versions("com.example.a", []byte(`{"versions":{"a":{"file":{"name":"/a.apk","sha256":"`+sum(apk)+`","size":9},"manifest":{"versionCode":2,"nativecode":["riscv64"]}}}}`))
+	if err != nil || len(vs) != 0 {
+		t.Fatal(vs, err)
 	}
 }

@@ -56,6 +56,7 @@ type Service struct {
 	Arch      string
 	q         *db.Queries
 	client    *http.Client
+	files     *http.Client
 	now       func() time.Time
 	installed Installed
 
@@ -75,7 +76,9 @@ func New(q *db.Queries, client *http.Client, now func() time.Time, installed Ins
 		}
 		return nil
 	}
-	return &Service{q: q, client: &c, now: now, installed: installed, updates: map[string]Update{}, bases: map[string]string{}}
+	files := c
+	files.Timeout = 0
+	return &Service{q: q, client: &c, files: &files, now: now, installed: installed, updates: map[string]Update{}, bases: map[string]string{}}
 }
 
 func CleanURL(raw string) (string, bool) {
@@ -160,11 +163,15 @@ func (s *Service) get(ctx context.Context, base, file string, limit int64) (io.R
 }
 
 func (s *Service) getURL(ctx context.Context, target string, limit int64) (io.ReadCloser, int64, error) {
+	return fetchURL(ctx, s.client, target, limit)
+}
+
+func fetchURL(ctx context.Context, client *http.Client, target string, limit int64) (io.ReadCloser, int64, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, 0, ErrFetch
 	}
-	res, err := s.client.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, 0, ErrFetch
 	}
@@ -283,18 +290,11 @@ func (s *Service) Open(ctx context.Context, pkg string) (Update, io.ReadCloser, 
 	if !ok || base == "" {
 		return Update{}, nil, ErrNotFound
 	}
-	body, n, err := s.get(ctx, base, u.Version.File, u.Version.Size)
+	body, err := s.Fetch(ctx, base, u.Version)
 	if err != nil {
 		return Update{}, nil, err
 	}
-	if n >= 0 && n != u.Version.Size {
-		_ = body.Close()
-		return Update{}, nil, ErrFetch
-	}
-	return u, struct {
-		io.Reader
-		io.Closer
-	}{io.LimitReader(body, u.Version.Size), body}, nil
+	return u, body, nil
 }
 
 func (s *Service) Done(pkg string) {

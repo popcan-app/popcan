@@ -3,7 +3,22 @@ package appupdates
 import (
 	"context"
 	"io"
+	"time"
 )
+
+// fileWait is how long one app file may take. An index keeps the shorter fetchWait.
+const fileWait = 45 * time.Minute
+
+type fileBody struct {
+	io.Reader
+	io.Closer
+	stop context.CancelFunc
+}
+
+func (b fileBody) Close() error {
+	defer b.stop()
+	return b.Closer.Close()
+}
 
 func (s *Service) Index(ctx context.Context, base string, wanted map[string]bool) (map[string][]Version, error) {
 	u, ok := CleanURL(base)
@@ -18,26 +33,22 @@ func (s *Service) Fetch(ctx context.Context, base string, v Version) (io.ReadClo
 	if !ok || v.Size <= 0 || v.Size > MaxAPKBytes {
 		return nil, ErrInvalid
 	}
-	var body io.ReadCloser
-	var n int64
-	var err error
+	target := u + v.File
 	if _, host, gh := parseGitHubRepo(u); gh && validDownloadURL(v.File, host) {
-		body, n, err = s.getURL(ctx, v.File, v.Size)
-	} else {
-		if !validFile(v.File) {
-			return nil, ErrInvalid
-		}
-		body, n, err = s.get(ctx, u, v.File, v.Size)
+		target = v.File
+	} else if !validFile(v.File) {
+		return nil, ErrInvalid
 	}
+	ctx, stop := context.WithTimeout(ctx, fileWait)
+	body, n, err := fetchURL(ctx, s.files, target, v.Size)
 	if err != nil {
+		stop()
 		return nil, err
 	}
 	if n >= 0 && n != v.Size {
 		_ = body.Close()
+		stop()
 		return nil, ErrFetch
 	}
-	return struct {
-		io.Reader
-		io.Closer
-	}{io.LimitReader(body, v.Size), body}, nil
+	return fileBody{io.LimitReader(body, v.Size), body, stop}, nil
 }

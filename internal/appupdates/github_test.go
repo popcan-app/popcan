@@ -78,6 +78,19 @@ func TestGitHubReleasesIndexAndFetch(t *testing.T) {
 	if string(got) != string(gms) {
 		t.Fatalf("got %q", got)
 	}
+
+	s.mu.Lock()
+	s.updates["com.android.vending"] = Update{Package: "com.android.vending", Source: "gh", Version: idx["com.android.vending"][0]}
+	s.bases["gh"] = srv.URL + "/github/popcan-app/services"
+	s.mu.Unlock()
+	_, rc, err = s.Open(t.Context(), "com.android.vending")
+	if err != nil {
+		t.Fatal("an update found in GitHub releases cannot be opened", err)
+	}
+	defer func() { _ = rc.Close() }()
+	if got, _ = io.ReadAll(rc); string(got) != string(vending) {
+		t.Fatalf("got %q", got)
+	}
 }
 
 func FuzzDecodeGitHubReleases(f *testing.F) {

@@ -270,6 +270,9 @@ func versionsOf(pkg string, p rawPackage) []Version {
 				v.ABIs = append(v.ABIs, abi)
 			}
 		}
+		if len(m.NativeCode) > 0 && len(v.ABIs) == 0 {
+			continue
+		}
 		slices.Sort(v.ABIs)
 		slices.Sort(v.Permissions)
 		v.Permissions = slices.Compact(v.Permissions)

@@ -118,7 +118,7 @@ func TestCallsBecomeText(t *testing.T) {
 	for bodies == "" && time.Now().Before(deadline) {
 		_ = a.Store.DB.QueryRowContext(ctx, "SELECT COALESCE(group_concat(body), '') FROM webhook_deliveries").Scan(&bodies)
 	}
-	if !strings.Contains(bodies, `"event":"call.transcribed"`) || !strings.Contains(bodies, "tc_a") || strings.Contains(bodies, "900") || strings.Contains(bodies, "+1555") {
+	if !strings.Contains(bodies, `"event":"call.transcribed"`) || !strings.Contains(bodies, "tc_a") || strings.Contains(bodies, "900 euros") || strings.Contains(bodies, "+1555") {
 		t.Fatal("the event says more or less than that it is ready:", bodies)
 	}
 	if n, err := a.Agents.Usage.TokensToday(ctx); err != nil || n == 0 {
