@@ -35,6 +35,13 @@ func (r *Repo) cloneState() (cloneState, error) {
 		return cloneState{}, r.fail("clone", err)
 	}
 	c, err := r.r.CommitObject(ref.Hash())
+	if err == nil && len(c.ParentHashes) == 2 {
+		_, err = r.r.CommitObject(c.ParentHashes[0])
+	}
+	if errors.Is(err, plumbing.ErrObjectNotFound) {
+		r.log.Warn("skills: the commits of the clone are gone, as after a power cut; it starts again from main")
+		return cloneState{}, nil
+	}
 	if err != nil || len(c.ParentHashes) != 2 {
 		return cloneState{}, ErrStorage
 	}

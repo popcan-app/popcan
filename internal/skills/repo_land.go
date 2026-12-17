@@ -50,6 +50,9 @@ func (r *Repo) landing(from, to workspace.Tree) (Landing, error) {
 	if err := r.checkLimits(from, to); err != nil {
 		return l, err
 	}
+	if err := oneFolderEach(from, to); err != nil {
+		return l, err
+	}
 	a, err := r.writeTree(from)
 	if err != nil {
 		return l, err
@@ -62,6 +65,21 @@ func (r *Repo) landing(from, to workspace.Tree) (Landing, error) {
 	}
 	l.Key = hex.EncodeToString(sum.Sum(nil))[:40]
 	return l, err
+}
+
+// oneFolderEach refuses a second folder for a skill: locks, checks and runs could each mean another one.
+func oneFolderEach(from, to workspace.Tree) error {
+	before := map[string]int{}
+	for _, m := range from.Modules() {
+		before[m.Slug]++
+	}
+	dirs := map[string][]string{}
+	for _, m := range to.Modules() {
+		if dirs[m.Slug] = append(dirs[m.Slug], m.Dir()); len(dirs[m.Slug]) > max(1, before[m.Slug]) {
+			return fmt.Errorf("%w: the skill %s would have several folders: %s; keep one", ErrInvalid, m.Slug, strings.Join(dirs[m.Slug], " and "))
+		}
+	}
+	return nil
 }
 
 // DraftLanding puts the actor's draft on main as it is now: of one skill, with the files of shared/

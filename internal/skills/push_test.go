@@ -31,6 +31,12 @@ type gitClient struct {
 
 func gitServer(t *testing.T, e env) *gitClient {
 	t.Helper()
+	c, _ := gitServerOf(t, e.svc.Clone())
+	return c
+}
+
+func gitServerOf(t *testing.T, repo gitssh.Repository) (*gitClient, *gitssh.Server) {
+	t.Helper()
 	for _, bin := range []string{"git", "ssh"} {
 		if _, err := exec.LookPath(bin); err != nil {
 			t.Skip(bin + " is not installed")
@@ -56,7 +62,7 @@ func gitServer(t *testing.T, e env) *gitClient {
 		t.Fatal(err)
 	}
 	srv := gitssh.NewServer(gitssh.Options{
-		Repo:    e.svc.Clone(),
+		Repo:    repo,
 		Limits:  gitssh.Limits{PerMinute: 1000, Handshake: time.Minute, Idle: 5 * time.Minute},
 		HostKey: func(context.Context) (ssh.Signer, error) { return host, nil },
 		Allowed: func(_ context.Context, k ssh.PublicKey) (string, string, bool) {
@@ -81,7 +87,7 @@ func gitServer(t *testing.T, e env) *gitClient {
 	c.dir = home
 	c.must("clone", "-q", c.url, "work")
 	c.dir = filepath.Join(home, "work")
-	return c
+	return c, srv
 }
 
 func (c *gitClient) git(args ...string) (string, error) {
@@ -322,14 +328,6 @@ func TestPushWaitsForWhatIsNew(t *testing.T) {
 	}
 	if len(n.self) != 1 || len(n.self[0].Reasons) != 2 {
 		t.Errorf("%+v", n.self)
-	}
-
-	e.review.Store(true)
-	e2 := c.read("workflows/one/index.ts")
-	c.write("workflows/one/index.ts", e2+"\n// edit\n")
-	c.commit("Edit")
-	if out := c.must("push"); !strings.Contains(out, "one: you look at every change first") {
-		t.Error(out)
 	}
 }
 

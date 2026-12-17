@@ -199,10 +199,8 @@ func (p *pushed) diff(prefix string, h plumbing.Hash, others []plumbing.Hash, de
 }
 
 func secretLines(hide func([]byte) []byte, text, old string) (line int, kind string) {
-	for _, s := range sketch.FindSecrets(text) {
-		if !strings.Contains(old, s.Value) {
-			return s.Line, s.Kind
-		}
+	if found := sketch.FindSecrets(text, old); len(found) > 0 {
+		return found[0].Line, found[0].Kind
 	}
 	if hide == nil || string(hide([]byte(text))) == text {
 		return 0, ""
@@ -211,6 +209,10 @@ func secretLines(hide func([]byte) []byte, text, old string) (line int, kind str
 		if string(hide([]byte(l))) != l && !strings.Contains(old, l) {
 			return i + 1, "a value from the Stash"
 		}
+	}
+	// A value over several lines shows in none of them.
+	if string(hide([]byte(old))) == old {
+		return 1, "a value from the Stash"
 	}
 	return 0, ""
 }
@@ -429,6 +431,13 @@ func (p *pushed) strip(next workspace.Tree) error {
 	}
 	added := 0
 	for path := range next {
+		if was, had := p.served[path]; !had || was != next[path] {
+			if m, _, in := workspace.Split(path); in {
+				if _, whole := next[m.Dir()+"/"+workspace.Entry]; !whole {
+					refused[path] = "is in the folder of a skill that has no " + workspace.Entry
+				}
+			}
+		}
 		if _, had := p.served[path]; had {
 			continue
 		}
@@ -569,16 +578,20 @@ func (k *Clone) land(ctx context.Context, by string, l Landing, say func(line st
 	if len(gone) > 0 {
 		return refusePush("skills are not deleted by a push", "The push removes or renames the skills "+strings.Join(gone, ", ")+". Delete a skill in the panel: its data and tasks go with it.")
 	}
-	for _, m := range mods {
-		if !m.direct {
-			continue
+	// By path and not by version: a skill that only moves to another folder is edited too.
+	edited := map[string]bool{}
+	for _, p := range l.Paths {
+		if m, _, in := workspace.Split(p); in {
+			edited[m.Slug] = true
 		}
-		had, held := s.EditedBy(m.Slug)
-		if err := s.Hold(ctx, c, by, m.Slug); err != nil {
+	}
+	for _, slug := range slices.Sorted(maps.Keys(edited)) {
+		had, held := s.EditedBy(slug)
+		if err := s.Hold(ctx, c, by, slug); err != nil {
 			return err
 		}
 		if !held || had.Actor != ActorOf(c) {
-			defer s.Release(c, m.Slug)
+			defer s.Release(c, slug)
 		}
 	}
 	say(fmt.Sprintf("Checking %d changed files and %d skills...", len(l.Paths), len(mods)))
@@ -599,10 +612,7 @@ func (k *Clone) land(ctx context.Context, by string, l Landing, say func(line st
 		if err != nil {
 			return err
 		}
-		if why = append(why, unmarked...); len(why) == 0 && s.reviewDrafts(ctx) {
-			why = []string{"you look at every change first"}
-		}
-		if len(why) > 0 {
+		if why = append(why, unmarked...); len(why) > 0 {
 			waits[m.Slug] = why
 		}
 	}

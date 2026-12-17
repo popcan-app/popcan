@@ -13,7 +13,10 @@ type Secret struct {
 	Value string
 }
 
-const maxSecrets = 20
+const (
+	maxSecrets = 20
+	maxPEM     = 16 << 10
+)
 
 var (
 	pemKey    = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----`)
@@ -47,21 +50,32 @@ func random(s string) bool {
 	return false
 }
 
-// FindSecrets finds credentials written into a file: private keys, tokens, and literals that look random under a name
-// SecretKey knows. It answers at most 20.
-func FindSecrets(text string) []Secret {
-	var out []Secret
-	for i, line := range strings.Split(text, "\n") {
+// pemBlock is a private key from its first line to its last, so that one key is told from another.
+func pemBlock(rest string) string {
+	rest = rest[:min(len(rest), maxPEM)]
+	if i := strings.Index(rest, "-----END"); i > 0 {
+		return rest[:i]
+	}
+	return rest
+}
+
+// secrets calls f with every credential in text until it answers false.
+func secrets(text string, f func(Secret) bool) {
+	for n, at := 1, 0; at <= len(text); n++ {
+		line, _, _ := strings.Cut(text[at:], "\n")
+		from := at
+		at += len(line) + 1
+		found, on := false, true
 		add := func(kind, value string) {
-			if len(out) < maxSecrets {
-				out = append(out, Secret{Line: i + 1, Kind: kind, Value: value})
-			}
+			found = true
+			on = on && f(Secret{Line: n, Kind: kind, Value: value})
 		}
-		if m := pemKey.FindString(line); m != "" {
-			add("a private key", m)
+		if m := pemKey.FindStringIndex(line); m != nil {
+			if add("a private key", pemBlock(text[from+m[0]:])); !on {
+				return
+			}
 			continue
 		}
-		was := len(out)
 		for _, m := range jwtLike.FindAllString(line, -1) {
 			if isJWT(m) {
 				add("a token", m)
@@ -78,14 +92,33 @@ func FindSecrets(text string) []Secret {
 		for _, m := range knownKeys.FindAllString(line, -1) {
 			add("an access key", m)
 		}
-		if len(out) > was {
-			continue
-		}
-		for _, m := range assigned.FindAllStringSubmatch(line, -1) {
-			if SecretKey(m[1]) && random(m[2]) {
-				add("a secret in "+m[1], m[2])
+		if !found {
+			for _, m := range assigned.FindAllStringSubmatch(line, -1) {
+				if SecretKey(m[1]) && random(m[2]) {
+					add("a secret in "+m[1], m[2])
+				}
 			}
 		}
+		if !on {
+			return
+		}
 	}
+}
+
+// FindSecrets finds credentials written into a file: private keys, tokens, and literals that look random under a name
+// SecretKey knows. What stands in old, the file before the change, is left out. It answers at most 20.
+func FindSecrets(text, old string) []Secret {
+	known := map[string]bool{}
+	secrets(old, func(s Secret) bool {
+		known[s.Value] = true
+		return true
+	})
+	var out []Secret
+	secrets(text, func(s Secret) bool {
+		if !known[s.Value] && (old == "" || !strings.Contains(old, s.Value)) {
+			out = append(out, s)
+		}
+		return len(out) < maxSecrets
+	})
 	return out
 }
