@@ -19,6 +19,7 @@ func (a *App) wire(ctx context.Context) error {
 	a.wireAppData()
 	a.wireContactsSync(ctx)
 	a.wireCalendarSync(ctx)
+	a.wirePasskeys(ctx)
 	a.wireBridge(ctx)
 	if err := a.wireSlots(ctx); err != nil {
 		return err

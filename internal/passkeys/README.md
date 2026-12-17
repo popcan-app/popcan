@@ -1,0 +1,28 @@
+# passkeys
+
+The server half of the device passkeys protocol (`device/docs/PROTOCOL.md`, gap D6#6). The device is the credential
+provider; Popcan is the authenticator that keeps the keys and signs. Without this engine the device's `passkey.create`
+and `passkey.get` requests go unanswered and time out after 120 s.
+
+## What it does
+
+- Offers the device the metadata of the credentials in Stash (`passkeys.sync`) when the connection comes up, when it
+  reconnects (`fleet.reconnected`), after the engine registers a new credential, on a slow safety ticker, and whenever
+  the owner removes one in the panel (`vault.OnPasskeyChange` → `Kick`). The sync carries no private key.
+- Answers `passkey.create` by asking the owner, then having Stash generate an ES256 key and returning the attestation.
+- Answers `passkey.get` by asking the owner, then having Stash sign the assertion and returning it.
+- Cancels an in-flight request on `passkey.cancel`.
+
+## Guarantees
+
+- **Owner approval, always.** Every create and sign-in is an owner-only `asks` confirmation (`Caller.OnlyOwner`), so no
+  automatic approval, standing grant or client chat ever answers for the owner. A request that is not allowed is refused
+  with `not_allowed`; a cancelled or timed-out one with `cancelled`.
+- **Replay defence.** A `requestId` already in flight or lately answered is dropped, so a captured request cannot be
+  replayed into a second signature. At most `maxInflight` requests run at once (MOD-13).
+- **The device decides the relying party.** The engine passes the request's `rpId` straight to Stash, which signs only a
+  credential registered for that relying party; a request naming a foreign origin or an unknown credential is refused.
+- **No secret leaves.** The private key, the signature and the client-data hash are never logged or traced; only codes,
+  counts and ids are. The engine never sees the private key — Stash signs.
+
+Everything a device sends is decoded in `internal/deviceapi` (SEC-2); this package only drives the typed client.
