@@ -2661,6 +2661,30 @@ export type MessageKey =
   | "settings.general.weekStart.label"
   | "settings.general.weekStart.monday"
   | "settings.general.weekStart.sunday"
+  | "settings.git.add.action"
+  | "settings.git.add.description"
+  | "settings.git.add.error.exists"
+  | "settings.git.add.error.full"
+  | "settings.git.add.error.invalid"
+  | "settings.git.add.keyLabel"
+  | "settings.git.add.nameHint"
+  | "settings.git.add.nameLabel"
+  | "settings.git.add.title"
+  | "settings.git.clone.description"
+  | "settings.git.clone.label"
+  | "settings.git.enable.description"
+  | "settings.git.enable.label"
+  | "settings.git.failed"
+  | "settings.git.fingerprint.description"
+  | "settings.git.fingerprint.label"
+  | "settings.git.key.lastUsed"
+  | "settings.git.key.never"
+  | "settings.git.key.question"
+  | "settings.git.keysEmpty"
+  | "settings.git.port.description"
+  | "settings.git.port.invalid"
+  | "settings.git.port.label"
+  | "settings.git.title"
   | "settings.integrations.calendar.copy"
   | "settings.integrations.calendar.label"
   | "settings.integrations.calendar.title"
@@ -5928,6 +5952,8 @@ export interface MessageArgs {
   "settings.appearance.unit.degrees": { value: string | number }
   "settings.appearance.unit.percent": { value: string | number }
   "settings.appearance.unit.px": { value: string | number }
+  "settings.git.key.lastUsed": { when: string | number }
+  "settings.git.key.question": { name: string | number }
   "settings.integrations.webhooks.events": { failures: number }
   "settings.nav.emptyBody": { query: string | number }
   "settings.network.capture.pending": { name: string | number }

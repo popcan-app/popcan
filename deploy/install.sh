@@ -13,6 +13,7 @@ SWAPFILE_SIZE="${POPCAN_SWAPFILE:-0}"
 SWAPFILE_PATH="${POPCAN_SWAPFILE_PATH:-/var/lib/popcan-swapfile}"
 SWAPFILE_FORCE="${POPCAN_SWAPFILE_FORCE:-0}"
 NAME=popcan
+USAGE="usage: install.sh [install [--git-port <port>|off]|uninstall [--purge]]"
 UID_NONROOT=65532
 
 say() { printf 'popcan: %s\n' "$*"; }
@@ -521,6 +522,19 @@ publish_flag() {
 	esac
 }
 
+# git_port prints the port for git over SSH: the one asked for, else the one the running server was installed with.
+git_port() {
+	case "$1" in
+	"") docker inspect -f '{{with index .Config.Labels "app.popcan.git-port"}}{{.}}{{end}}' "$NAME" 2>/dev/null || true ;;
+	off) ;;
+	*[!0-9]*|?|??|???|??????*) die "--git-port takes a port from 1024 to 65535, or off" ;;
+	*)
+		[ "$1" -ge 1024 ] && [ "$1" -le 65535 ] || die "--git-port takes a port from 1024 to 65535, or off"
+		printf '%s' "$1"
+		;;
+	esac
+}
+
 valid_ipv4() {
 	case "$1" in
 	""|127.*|0.*|169.254.*) return 1 ;;
@@ -637,11 +651,18 @@ setup_link() {
 }
 
 install() {
+	case "$1" in
+	--git-port) [ -n "${2:-}" ] || die "--git-port needs a port" ;;
+	"") ;;
+	*) die "$USAGE" ;;
+	esac
+	git_port "${2:-}" >/dev/null
 	setup_container_engine
 	load_modules
 	install_popcan_memory
 	install_cleanup_job
 	publish="$(publish_flag)"
+	git="$(git_port "${2:-}")"
 	gid="$(stat -Lc %g /var/run/docker.sock)"
 	mkdir -p "$DATA"
 	chown "$UID_NONROOT:$UID_NONROOT" "$DATA"
@@ -654,6 +675,7 @@ install() {
 	fi
 	set -- -d --name "$NAME" --restart unless-stopped -p "$publish"
 	[ "${POPCAN_TLS:-0}" = 1 ] && set -- "$@" -p 443:443
+	[ -n "$git" ] && set -- "$@" -p "$git:$git" --label "app.popcan.git-port=$git"
 	docker run "$@" \
 		--group-add "$gid" \
 		-v /var/run/docker.sock:/var/run/docker.sock \
@@ -698,7 +720,8 @@ uninstall() {
 }
 
 case "${1:-install}" in
-install) install ;;
+install) install "${2:-}" "${3:-}" ;;
+--git-port) install "$1" "${2:-}" ;;
 uninstall) uninstall "${2:-}" ;;
-*) die "usage: install.sh [install|uninstall [--purge]]" ;;
+*) die "$USAGE" ;;
 esac

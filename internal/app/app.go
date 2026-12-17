@@ -26,6 +26,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ddns"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/gitssh"
 	"github.com/popcan-app/popcan/internal/housekeeping"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
@@ -59,6 +60,8 @@ type App struct {
 	Traces   *trace.Store
 	Signals  *signals.Service
 	Apps     *apppolicy.Service
+
+	GitAccess *gitssh.Access
 
 	Audit        *audit.Log
 	fakePhone    *fake.Provider

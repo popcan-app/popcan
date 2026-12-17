@@ -7071,6 +7071,115 @@
         ],
         "type": "object"
       },
+      "Git-keys-addRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "The line of the .pub file",
+            "maxLength": 16384,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Empty takes the comment of the key",
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "GitKey": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "description": "0 until a git client signs in with it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as ssh-ed25519",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "fingerprint",
+          "createdAt",
+          "lastUsedAt"
+        ],
+        "type": "object"
+      },
+      "GitState": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "error": {
+            "description": "Why the port is not open though it should be",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "What git shows at the first connection",
+            "type": "string"
+          },
+          "hostKey": {
+            "description": "Public key of the server; empty until it is turned on for the first time",
+            "type": "string"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/GitKey"
+            },
+            "type": "array"
+          },
+          "listening": {
+            "type": "boolean"
+          },
+          "path": {
+            "description": "Path of the only repository",
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "port",
+          "listening",
+          "user",
+          "path",
+          "branch",
+          "keys"
+        ],
+        "type": "object"
+      },
       "Holder": {
         "additionalProperties": false,
         "properties": {
@@ -26596,6 +26705,113 @@
         "summary": "How much of the phone's storage is used",
         "tags": [
           "Files"
+        ]
+      }
+    },
+    "/api/v1/git-access": {
+      "get": {
+        "operationId": "git-access",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Git over SSH to the workspace of skills: its port, the key of the server and the owner's keys (owner only)",
+        "tags": [
+          "Git access"
+        ]
+      }
+    },
+    "/api/v1/git-access/keys": {
+      "post": {
+        "operationId": "git-keys-add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Git-keys-addRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitKey"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Let a public key clone and push the workspace (owner only, after a fresh sign-in)",
+        "tags": [
+          "Git access"
+        ]
+      }
+    },
+    "/api/v1/git-access/keys/{id}": {
+      "delete": {
+        "operationId": "git-keys-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take a public key away and end what is connected with it (owner only)",
+        "tags": [
+          "Git access"
         ]
       }
     },

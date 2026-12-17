@@ -1814,6 +1814,41 @@ export type Function = {
   why: string
 }
 
+export type GitKeysAddRequest = {
+  /** The line of the .pub file */
+  key: string
+  /** Empty takes the comment of the key */
+  name?: string
+}
+
+export type GitKey = {
+  createdAt: number
+  fingerprint: string
+  id: string
+  /** 0 until a git client signs in with it */
+  lastUsedAt: number
+  name: string
+  /** Such as ssh-ed25519 */
+  type: string
+}
+
+export type GitState = {
+  branch: string
+  enabled: boolean
+  /** Why the port is not open though it should be */
+  error?: string
+  /** What git shows at the first connection */
+  fingerprint?: string
+  /** Public key of the server; empty until it is turned on for the first time */
+  hostKey?: string
+  keys: GitKey[]
+  listening: boolean
+  /** Path of the only repository */
+  path: string
+  port: number
+  user: string
+}
+
 export type Holder = {
   id: string
   kind: string
@@ -5266,6 +5301,21 @@ export function filesUpload(params: { path: string; overwrite?: boolean }, optio
 /** How much of the phone's storage is used */
 export function filesUsage(options?: RequestOptions): Promise<FilesUsage> {
   return request<FilesUsage>("GET", `/api/v1/files/usage`, undefined, undefined, options)
+}
+
+/** Git over SSH to the workspace of skills: its port, the key of the server and the owner's keys (owner only) */
+export function gitAccess(options?: RequestOptions): Promise<GitState> {
+  return request<GitState>("GET", `/api/v1/git-access`, undefined, undefined, options)
+}
+
+/** Let a public key clone and push the workspace (owner only, after a fresh sign-in) */
+export function gitKeysAdd(body: GitKeysAddRequest, options?: RequestOptions): Promise<GitKey> {
+  return request<GitKey>("POST", `/api/v1/git-access/keys`, undefined, body, options)
+}
+
+/** Take a public key away and end what is connected with it (owner only) */
+export function gitKeysDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/git-access/keys/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
 /** Save the order, sizes, tones and hidden widgets */

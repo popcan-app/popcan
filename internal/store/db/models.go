@@ -437,6 +437,22 @@ type Endpoint struct {
 	CreatedAt int64
 }
 
+type GitHost struct {
+	ID        int64
+	SecretID  string
+	PublicKey string
+	CreatedAt int64
+}
+
+type GitKey struct {
+	ID          string
+	Name        string
+	Fingerprint string
+	PublicKey   string
+	CreatedAt   int64
+	LastUsedAt  int64
+}
+
 type HomeLayout struct {
 	WidgetID string
 	Position int64

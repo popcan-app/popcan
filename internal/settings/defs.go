@@ -74,6 +74,8 @@ var Builtin = []Def{
 	{Key: "stash.revealMinutes", Kind: Int, Default: "10", Min: 1, Max: 120, Group: "security"},
 	{Key: "security.sessionDays", Kind: Enum, Default: "30", Options: []string{"1", "7", "30", "90"}, Group: "security", Owner: true},
 	{Key: "access.tokenMaxDays", Kind: Enum, Default: "30", Options: []string{"7", "30", "90"}, Group: "access", Owner: true},
+	{Key: "git.ssh", Kind: Bool, Default: "false", Group: "access", Owner: true, Fresh: func(v string) bool { return v != "false" }},
+	{Key: "git.port", Kind: Int, Default: "2222", Min: 1024, Max: 65535, Group: "access", Owner: true},
 	{Key: "notify.apps", Kind: Enum, Default: "inbox", Options: []string{"push", "inbox", "off"}, Group: "notify"},
 	{Key: "notify.failed", Kind: Enum, Default: "push", Options: []string{"push", "inbox", "digest"}, Group: "notify"},
 	{Key: "retention.recordingsDays", Kind: Enum, Default: "14", Options: []string{"3", "14", "30", "0"}, Group: "storage"},

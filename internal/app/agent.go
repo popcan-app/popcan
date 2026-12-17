@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/gitssh"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mcp"
@@ -218,6 +219,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 	mirror := skills.NewRemote(skills.RemoteOptions{Repo: repo, Q: q, Secrets: stash.New(a.Surfaces.Stash), Transport: skills.SSHTransport{}, Now: now})
 	ag.Skills.SetRemote(mirror)
 	skills.RegisterRemote(a.API, mirror)
+	a.GitAccess = gitssh.NewAccess(gitssh.NewKeys(q, stash.New(a.Surfaces.Stash), now), ag.Skills.Clone(), a.Settings, gitssh.Limits{}, a.Log)
+	gitssh.Register(a.API, a.GitAccess, a.recentOwner)
+	a.background(ctx, func(ctx context.Context) { a.GitAccess.Run(ctx, 30*time.Second) })
 
 	usage.Register(a.API, ag.Usage, func(ctx context.Context) int64 { return int64(a.Settings.Int(ctx, "agent.dailyTokenBudget")) })
 	a.background(ctx, func(ctx context.Context) {

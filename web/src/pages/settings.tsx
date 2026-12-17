@@ -551,7 +551,7 @@ function Body({ id, s, now, guarded }: { id: CategoryId; s: Settings; now: numbe
     case "security":
       return <Security s={s} now={now} guarded={guarded} />
     case "access":
-      return <Access s={s} now={now} />
+      return <Access s={s} now={now} guarded={guarded} />
     case "network":
       return <Network s={s} />
     case "notify":
