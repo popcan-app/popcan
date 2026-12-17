@@ -411,7 +411,7 @@ func TestCaptureByDefaultNeedsASystemCA(t *testing.T) {
 	if err := e.a.Apply(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if m := e.sc.last().Mitm; !slices.Equal(m.Never, []string{"com.example.notes"}) {
+	if m := e.sc.last().Mitm; !slices.Equal(m.Never, []string{deviceapi.PackageStore, deviceapi.PackagePlayStandIn, "com.example.notes", deviceapi.PackageGoogleServices}) {
 		t.Fatalf("the owner's never: %+v", m.Never)
 	}
 	if st, _ := e.fleet.dev.cl.NetState(ctx); slices.ContainsFunc(st.Apps, func(a deviceapi.NetApp) bool { return a.UID == 10101 && a.Mitm }) {

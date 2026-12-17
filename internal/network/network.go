@@ -136,6 +136,9 @@ func (s *Service) SetPolicy(ctx context.Context, ap traffic.AppPolicy) error {
 	if !ap.Mode.Valid() && ap.Mode != traffic.Inherit {
 		return traffic.ErrMode
 	}
+	if traffic.Private(ap.Package) {
+		return traffic.ErrPrivate
+	}
 	var err error
 	if ap.Mode == traffic.Inherit {
 		err = s.q.DeleteTrafficPolicy(ctx, db.DeleteTrafficPolicyParams{Device: fleet.PhoneID, Package: ap.Package})

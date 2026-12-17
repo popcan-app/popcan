@@ -78,6 +78,9 @@ func Register(s *api.Server, n *network.Service) {
 		},
 		) (*struct{}, error) {
 			err := n.SetPolicy(ctx, traffic.AppPolicy{Package: in.Package, Mode: traffic.Mode(in.Body.Mode), Consent: in.Body.Consent})
+			if errors.Is(err, traffic.ErrPrivate) {
+				return nil, huma.Error409Conflict("the traffic of this app is never decrypted")
+			}
 			if errors.Is(err, network.ErrPackage) || errors.Is(err, traffic.ErrMode) {
 				return nil, huma.Error422UnprocessableEntity(err.Error())
 			}

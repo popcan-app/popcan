@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"net"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -193,7 +194,7 @@ func TestPolicyDefault(t *testing.T) {
 	if d := p.Decide("app.a", "h"); d.Decrypt || d.Reason != "policy" {
 		t.Fatalf("owner's never must win: %+v", d)
 	}
-	if got := p.List(); len(got) != 1 || got[0].Mode != Never || got[0].Consent || got[0].Default || len(p.Windows()) != 0 {
+	if got := chosen(p); len(got) != 1 || got[0].Mode != Never || got[0].Consent || got[0].Default || len(p.Windows()) != 0 {
 		t.Fatalf("never kept: %+v", got)
 	}
 	_ = p.Set(AppPolicy{Package: "app.b", Mode: Task})
@@ -250,7 +251,7 @@ func TestTaskWindows(t *testing.T) {
 	}
 	_, _ = p.Open("app.b", "L4", 0)
 	_ = p.Set(AppPolicy{Package: "app.b", Mode: Never})
-	if l := p.List(); len(p.Windows()) != 0 || len(l) != 1 || l[0].Mode != Never {
+	if l := chosen(p); len(p.Windows()) != 0 || len(l) != 1 || l[0].Mode != Never {
 		t.Fatal("never must drop windows")
 	}
 }
@@ -331,5 +332,30 @@ func TestRing(t *testing.T) {
 	r.Add(Flow{Package: "a.b"})
 	if got := r.List(FlowFilter{Package: "a.b"}); len(got) != 1 {
 		t.Fatalf("after clear %v", got)
+	}
+}
+
+func chosen(p *Policies) []AppPolicy {
+	return slices.DeleteFunc(p.List(), func(a AppPolicy) bool { return Private(a.Package) })
+}
+
+func TestServicesOfTheImageAreNeverDecrypted(t *testing.T) {
+	p := NewPolicies(time.Now, nil)
+	p.SetDefault(Always)
+	for _, target := range []string{"com.google.android.gms", "com.android.vending", "app.popcan.store", "com.google.android.gms@10", "app.popcan.store@11"} {
+		for _, m := range []Mode{Always, Task, Inherit} {
+			if err := p.Set(AppPolicy{Package: target, Mode: m, Consent: true}); !errors.Is(err, ErrPrivate) {
+				t.Fatalf("%s %s: %v", target, m, err)
+			}
+		}
+		if _, err := p.Open(target, "L", time.Minute); err == nil {
+			t.Fatal("window for", target)
+		}
+		if d := p.Decide(target, "accounts.google.com"); d.Decrypt {
+			t.Fatal("decrypts", target)
+		}
+	}
+	if d := p.Decide("com.example.shop", "h"); !d.Decrypt {
+		t.Fatal("others too")
 	}
 }

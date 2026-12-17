@@ -44,3 +44,5 @@ numeric destination, at most 64 headers without line breaks or dropped names); `
 (at most 64 KiB).
 
 `Ring.Hide` takes secrets Popcan typed out of what agents and skills get: `OfWork` and `View` are hidden, `Get` and the panel's lists are not (DECISIONS 138).
+
+The apps of the image that sign in to Google (`deviceapi.BundledPackages`, `Private`) are always `never`, in every Android profile: `Set` answers `ErrPrivate`, no window opens for them, and `List` names them so that the phone's plan leaves them alone (DECISIONS 163).

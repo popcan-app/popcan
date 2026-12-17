@@ -2,6 +2,7 @@ package traffic
 
 import (
 	"errors"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -25,6 +26,7 @@ var (
 	ErrMode     = errors.New("traffic: unknown mode")
 	ErrNoWindow = errors.New("traffic: no such window")
 	ErrConsent  = errors.New("traffic: owner consent needed")
+	ErrPrivate  = errors.New("traffic: the traffic of this app is never decrypted")
 )
 
 func (m Mode) Valid() bool { return m == Never || m == Task || m == Always }
@@ -59,7 +61,17 @@ type Policies struct {
 }
 
 func NewPolicies(now func() time.Time, pinned *Pinning) *Policies {
-	return &Policies{now: now, apps: map[string]AppPolicy{}, windows: map[string]Window{}, pinned: pinned, def: Never}
+	p := &Policies{now: now, apps: map[string]AppPolicy{}, windows: map[string]Window{}, pinned: pinned, def: Never}
+	for _, pkg := range deviceapi.BundledPackages {
+		p.apps[pkg] = AppPolicy{Package: pkg, Mode: Never}
+	}
+	return p
+}
+
+// Private are the apps of the image that sign in to Google for the owner. No choice decrypts them, in no Android profile.
+func Private(target string) bool {
+	pkg, _, ok := deviceapi.ParseAppTarget(target)
+	return ok && slices.Contains(deviceapi.BundledPackages, pkg)
 }
 
 // SetDefault is the mode of every app without a choice of its own: Always or Never.
@@ -95,6 +107,9 @@ func (p *Policies) effective(pkg string) AppPolicy {
 func (p *Policies) Set(ap AppPolicy) error {
 	if !ap.Mode.Valid() && ap.Mode != Inherit {
 		return ErrMode
+	}
+	if Private(ap.Package) {
+		return ErrPrivate
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

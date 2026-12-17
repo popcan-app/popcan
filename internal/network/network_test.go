@@ -3,10 +3,12 @@ package network
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/traffic"
 )
@@ -75,7 +77,7 @@ func TestService(t *testing.T) {
 	_ = s.SetPolicy(ctx, traffic.AppPolicy{Package: "com.example.shop", Mode: traffic.Never})
 	_ = s.SetPolicy(ctx, traffic.AppPolicy{Package: "com.example.shop@10", Mode: traffic.Inherit})
 	s3, _ := New(ctx, st.Q, time.Now)
-	if l := s3.Pol.List(); len(l) != 1 || l[0].Mode != traffic.Never || l[0].Consent {
+	if l := slices.DeleteFunc(s3.Pol.List(), func(p traffic.AppPolicy) bool { return traffic.Private(p.Package) }); len(l) != 1 || l[0].Mode != traffic.Never || l[0].Consent {
 		t.Fatal("never not persisted", l)
 	}
 	if c := s3.Capture(ctx, "com.example.shop"); c.State != CaptureOwner || !c.Own {
@@ -85,7 +87,7 @@ func TestService(t *testing.T) {
 		t.Fatal(err)
 	}
 	s4, _ := New(ctx, st.Q, time.Now)
-	if got := s4.Pol.Get("com.example.shop"); !got.Default || got.Mode != traffic.Always || len(s4.Pol.List()) != 0 {
+	if got := s4.Pol.Get("com.example.shop"); !got.Default || got.Mode != traffic.Always || len(s4.Pol.List()) != len(deviceapi.BundledPackages) {
 		t.Fatalf("inherit: %+v", got)
 	}
 	if changes < 4 {
