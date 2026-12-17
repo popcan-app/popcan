@@ -1,0 +1,16 @@
+{
+  "privateKey": "885_2uV-GjENh_HrvebzKL4Kmc28rfTWWJzyneS4_9I",
+  "publicKey": "BP6MGc4JBRkevCmKkkV5JTHybwzs4kYGOei8Oct_cGqCanebTPlpuKDlOcf2L7PTCtaqj4DjDx0Siq_WiiznLqA",
+  "ephemeral": "SZV4jvS51hMrJJzlmncoFJPrOa83PSNqH-QVywwte-s",
+  "enc": "BKknGcYZXVCFEE9GmouYFNWDj_crYFAeLERm5eZ7MlrJhTbXthoa9LeOW3-VHAkAvoY8QDzmXJv8uTgmVyItGMQ",
+  "id": "signin_example2example2",
+  "package": "com.example.shop@10",
+  "site": "",
+  "fields": ["login", "password", "Kód PIN"],
+  "values": {
+    "login": "kim@example.com",
+    "password": "example päss “1”",
+    "Kód PIN": "4711"
+  },
+  "ciphertext": "U2NNd79NDJ9DqE8OlXlDCIIyGXifkb-ClU9UuIPaCjWtD34C5_i35E72JG8RsU3BvlGa2PPF4KNHOYnhyEyueY-FgmRVMefH-601mwYLbzE8T5XcTNh_c-eH2QmYpkVaMZoArZwbv1n0CVDXWdTnFzwgdu-jWjjtDCCOgwpIiwUhZNSqC7SrhSprRkmbJytSuu9PjIp3I4Dck_0AYFGm34cpFLPthAPdkNfhyFVaWx1gsIzkWgYjVoug1hH3cwE7-t6x183taix1u5x2edHHs-U_HAwTypiLkyUuNCMmI_Ei_VtKkXisQ3ostIl9RnjBNDWZEomRKxMrn88wdqRBKgti751btFXBy7EQyudKckVSHSXJ_Q6vyOToqzIJsQs-FUWz4MtSlixSPbreM5eRtBM7K6qvjsYvson00hrPCBNY-1wg0xV6-V_n--T1IrmxbzbCXrUaSvTDNKcGKFNWIeik_SEQ67O0K4MbONe3MBj2XedQy6BoLaAFeBmf8Ku2HcISFudvfpn9TZ0MrPSgZ0PeMqMHNltIn8djt8067Nz5QMLSC_U2S57w5OTuqZ-PE-UkdFSvPDgrErBvEmn96X1KC-nGN6fMq7cdDfRHubKIAHqIseulzGNKz4VrGVH92cdyqm9ld--7EWZExfJrP6V9vMOiRCIFC5v8Hkq3JqzfmvxTsDxa_0-wCEGASs-f"
+}

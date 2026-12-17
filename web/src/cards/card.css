@@ -6,4 +6,4 @@
 @source "./";
 @source "../../vendor/label/ui/src/components/widgets/*.tsx";
 @source "../../vendor/label/ui/src/components/widgets/accent.ts";
-@source "../../vendor/label/ui/src/components/{button,segmented-control,meter,skeleton,status-dot}.tsx";
+@source "../../vendor/label/ui/src/components/{button,callout,field,input,segmented-control,meter,skeleton,status-dot}.tsx";

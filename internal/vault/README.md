@@ -32,3 +32,7 @@ A value may be a reference instead: `env:NAME` (an environment variable of the s
 `stash-import` takes a CSV export (see `csvimport`): each login becomes a `password` entry bound to its site, plus an `otp` entry when the export has a TOTP seed. One transaction; slugs are made unique with `-2`, `-3`, …
 
 Limits: 10 000 entries, 16 KiB per value, 32 fields, 32 site and app bindings (`"com.pkg"` or `"com.pkg@<user>"`). Lists are sorted by name (case-insensitive), then id, with keyset cursors.
+
+## Sign-ins
+
+`signin.go` serves `internal/signin` (DECISIONS 138). `Bound` lists the entries bound to exactly one app or site without values, `SaveSignIn` stores an answered request in the transaction that closes it, and `Part` opens one value for the server to type: only `internal/signin` may call it. Answers that came through a client never change an entry with another password. A typed value beginning with `env:` or `file:` is stored as it is, never as a reference. `Typed` notes the use in the history. `SealFor` and `OpenFor` seal bytes kept outside Stash under its key, bound to an id.

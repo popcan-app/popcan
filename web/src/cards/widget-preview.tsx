@@ -7,6 +7,7 @@ import { kitProps } from "../i18n/kit.gen"
 import { blockLabels, sizeLabels } from "../lib/widget-labels"
 import type { CardProps } from "./card-props"
 import { readPreview, type PreviewData } from "./preview-model"
+import { Unreadable } from "./unreadable"
 
 const SIZES = ["s", "m", "l", "w"] as const satisfies readonly WidgetSize[]
 const SCHEMES = ["light", "dark"] as const satisfies readonly LookScheme[]
@@ -105,10 +106,6 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
       )}
     </section>
   )
-}
-
-export function Unreadable() {
-  return <p className="p-3 text-sm text-muted-foreground">{t("cards.unreadable")}</p>
 }
 
 function pageScheme(): LookScheme {

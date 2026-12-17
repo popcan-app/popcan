@@ -13,3 +13,7 @@ The pages of the cards Popcan shows in a chat (MCP Apps, DECISIONS 137). `make w
 1. A React component over `CardProps` in `web/src/cards`, its `<name>.entry.tsx`, a line in `CARDS` of `web/cards.build.ts` and one in `web/src/cards/chat-cards.tsx`, so the panel's chat draws it too.
 2. Its name in this package.
 3. `Card: &toolbox.CardSpec{Name, Calls}` on the tool and `Result.Card` in its answer; the text must say everything the card shows. A tool only the card may call gets `Group: toolbox.GroupCard` and, like any tool, its own scope.
+
+## The sign-in card
+
+It shows fields only when the page has `crypto.subtle`, the host calls tools and the result brought an answer code; otherwise the link to the panel. `web/src/cards/hpke.ts` seals the values (DECISIONS 138). It uses no `<form>`: a host's sandbox may block forms, and a browser would offer to keep the password.

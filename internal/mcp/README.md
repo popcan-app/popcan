@@ -21,3 +21,5 @@ MCP Apps (extension `io.modelcontextprotocol/ui`, specification 2026-01-26; DECI
 - `visibility` (`["app"]` for `toolbox.GroupCard`) is a hint to the host. What a caller may do is decided by its scopes in `toolbox.Box.Call`, whoever pressed the button.
 
 `RunHandler` serves one run of an external agent instead: `internal/agentcli/gateway` matches the run's token, the caller's `RunTools` decides what is listed and enforces every check, and tools that appear during the run are announced (`tools/list_changed`).
+
+A token marked as autonomous makes its caller `Unattended` (it never waits for the owner), and `Config.Origin` gives tools the address the client used, for links such as `/sign-in/<id>` (DECISIONS 138).

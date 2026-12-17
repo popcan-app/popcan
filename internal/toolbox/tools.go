@@ -20,6 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/sharpen"
 	"github.com/popcan-app/popcan/internal/signals"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/wallet"
@@ -63,6 +64,9 @@ type Deps struct {
 	Owner      Asker
 	Tasks      *tasks.Service
 	TaskNotice TaskNotice
+	// SignIn backs the sign-in tools, and Mask hides what they typed in every tool's answer.
+	SignIn *signin.Service
+	Mask   *signin.Mask
 	// Notifications backs notifications_recent; the tool exists only when it is set.
 	Notifications Notifications
 }
@@ -91,6 +95,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Owner != nil {
 		tools = append(tools, askTool(d))
+	}
+	if d.SignIn != nil {
+		tools = append(tools, signInTools(d)...)
 	}
 	tools = append(tools, deviceTools(d)...)
 	if d.Works != nil {
@@ -200,6 +207,7 @@ func Default(d Deps) (*Box, error) {
 		return nil, err
 	}
 	b.works = d.Works
+	b.mask = d.Mask
 	b.obs = &observer{d: d, works: d.Works}
 	return b, nil
 }
@@ -285,6 +293,9 @@ func skillTools(d Deps) []Tool {
 				if active(r) {
 					return jsonText(d.waitView(ctx, r, 0))
 				}
+				if r.Status == runs.StatusWaiting && c.Unattended {
+					d.releasePhone(ctx, c)
+				}
 				logs, omitted := lastLogs(r)
 				return jsonText(struct {
 					Run     string            `json:"run"`
@@ -294,7 +305,8 @@ func skillTools(d Deps) []Tool {
 					Error   string            `json:"error,omitempty"`
 					Logs    []scripthost.Line `json:"logs,omitempty"`
 					Omitted int               `json:"omitted,omitempty"`
-				}{r.ID, r.Status, r.Work, r.Result, r.Error, logs, omitted})
+					Next    string            `json:"next,omitempty"`
+				}{r.ID, r.Status, r.Work, r.Result, r.Error, logs, omitted, waitingNext(r)})
 			},
 		},
 	}

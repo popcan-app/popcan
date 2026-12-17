@@ -155,6 +155,7 @@ type runState struct {
 	tape    *tapeRecorder
 	dry     bool
 	stopped string
+	waiting bool
 }
 
 func (s *Service) newRun(ctx context.Context, g Grant, ref string, h Hooks, params json.RawMessage) *runState {
@@ -208,6 +209,10 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 					st.mu.Unlock()
 					return nil, ErrStopped
 				}
+				if st.waiting {
+					st.mu.Unlock()
+					return nil, ErrWaiting
+				}
 				if mutates && st.risky {
 					if st.dry {
 						st.stopped = full
@@ -229,6 +234,11 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 				}
 				st.mu.Unlock()
 				v, err := call(ctx, a)
+				if errors.Is(err, ErrWaiting) {
+					st.mu.Lock()
+					st.waiting = true
+					st.mu.Unlock()
+				}
 				st.tape.call(module, fn, a, v, err, step)
 				return v, err
 			}
@@ -243,6 +253,13 @@ func (st *runState) nowFunc(now func() time.Time) func() time.Time {
 		st.tape.now(t)
 		return t
 	}
+}
+
+// waits is true once the run needs the owner: nothing it does after that reaches the phone or the network.
+func (st *runState) waits() bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.waiting
 }
 
 func (st *runState) stoppedBefore() string {
@@ -270,6 +287,9 @@ func (st *runState) env() *scripthost.Run {
 }
 
 func (st *runState) begin(ctx context.Context, name string) (json.RawMessage, bool, error) {
+	if st.waits() {
+		return nil, false, ErrWaiting
+	}
 	st.mu.Lock()
 	st.index++
 	i := st.index
@@ -305,6 +325,7 @@ func (st *runState) begin(ctx context.Context, name string) (json.RawMessage, bo
 func (st *runState) end(ctx context.Context, name string, result json.RawMessage, failed bool) {
 	st.mu.Lock()
 	i, effect := st.current, st.effect
+	failed = failed || st.waiting
 	st.inStep, st.effect = false, false
 	if failed && st.broke == 0 {
 		st.broke, st.brokeAs = i, name
@@ -318,13 +339,16 @@ func (st *runState) end(ctx context.Context, name string, result json.RawMessage
 
 func (st *runState) checkpoint(ctx context.Context, cp scripthost.Checkpoint) (json.RawMessage, error) {
 	st.mu.Lock()
-	since, stopped, step := st.mark, st.stopped, 0
+	since, stopped, waiting, step := st.mark, st.stopped, st.waiting, 0
 	if st.inStep {
 		step = st.current
 	}
 	st.mu.Unlock()
 	if stopped != "" {
 		return nil, ErrStopped
+	}
+	if waiting {
+		return nil, ErrWaiting
 	}
 	res, err := st.evaluate(ctx, cp, since)
 	tc := TapeCall{Kind: tapeCheck, Name: cp.Name, Result: res, Error: tapeErr(err), Step: step}
@@ -398,6 +422,9 @@ func (st *runState) finish(ctx context.Context, err error) {
 	st.mu.Lock()
 	outside, stopped := st.outside, st.stopped
 	cut := stepRecord{Run: st.run, Step: st.current, Name: st.name, Effect: err != nil && st.inStep && st.effect}
+	if st.waiting && stopped == "" {
+		stopped = "signin.request"
+	}
 	st.mu.Unlock()
 	if cut.Effect {
 		st.record(ctx, TraceStep, cut, nil)
@@ -426,7 +453,7 @@ func (st *runState) writeTape(ctx context.Context, stopped string, failed bool, 
 	if st.tape == nil {
 		return
 	}
-	t, blob, sum := st.tape.finish(stopped, failed, step)
+	t, blob, sum := st.tape.finish(stopped, failed, step, st.s.deps.Hide)
 	if blob == nil {
 		return
 	}

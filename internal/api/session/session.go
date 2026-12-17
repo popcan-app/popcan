@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -274,9 +275,10 @@ func Register(s *api.Server, a *auth.Service) {
 	api.Register(s, huma.Operation{OperationID: "tokens-create", Method: http.MethodPost, Path: "/api/v1/tokens", Summary: "Create an API token", Tags: []string{tag}},
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Name   string   `json:"name" maxLength:"80"`
-				Scopes []string `json:"scopes" maxItems:"64"`
-				Days   int      `json:"days,omitempty" minimum:"0" maximum:"3650" doc:"Lifetime in days; 0 or more than the owner's limit gives the limit"`
+				Name       string   `json:"name" maxLength:"80"`
+				Scopes     []string `json:"scopes" maxItems:"64"`
+				Days       int      `json:"days,omitempty" minimum:"0" maximum:"3650" doc:"Lifetime in days; 0 or more than the owner's limit gives the limit"`
+				Autonomous bool     `json:"autonomous,omitempty" doc:"The client runs with nobody watching: it never waits for the owner"`
 			}
 		},
 		) (*struct{ Body CreatedTokenOut }, error,
@@ -287,6 +289,11 @@ func Register(s *api.Server, a *auth.Service) {
 			id, tok, exp, err := a.CreateOwnerToken(ctx, in.Body.Name, in.Body.Scopes, time.Duration(in.Body.Days)*24*time.Hour)
 			if err != nil {
 				return nil, api.Err(err)
+			}
+			if in.Body.Autonomous {
+				if err := a.MarkAutonomous(ctx, id, true); err != nil {
+					return nil, errors.Join(api.Err(err), a.RevokeAPIToken(ctx, id))
+				}
 			}
 			o := &struct{ Body CreatedTokenOut }{Body: CreatedTokenOut{ID: id, Token: tok}}
 			if !exp.IsZero() {
@@ -342,6 +349,24 @@ func Register(s *api.Server, a *auth.Service) {
 			}{}
 			o.Body.Token = t
 			return o, nil
+		})
+
+	api.Register(s, huma.Operation{OperationID: "tokens-autonomous", Method: http.MethodPut, Path: "/api/v1/tokens/{id}/autonomous", Summary: "Say whether the token's client runs with nobody watching", Tags: []string{tag}},
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"64"`
+			Body struct {
+				Autonomous bool `json:"autonomous"`
+			}
+		},
+		) (*struct{}, error) {
+			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+				return nil, huma.Error403Forbidden("owner only")
+			}
+			err := a.MarkAutonomous(ctx, in.ID, in.Body.Autonomous)
+			if errors.Is(err, auth.ErrBadToken) {
+				return nil, huma.Error404NotFound("not found")
+			}
+			return &struct{}{}, api.Err(err)
 		})
 
 	api.Register(s, huma.Operation{OperationID: "tokens-revoke", Method: http.MethodDelete, Path: "/api/v1/tokens/{id}", Summary: "Revoke an API token", Tags: []string{tag}},

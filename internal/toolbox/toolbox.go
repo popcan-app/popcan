@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/barcode"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/signals"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/tasks"
@@ -42,6 +43,8 @@ type Caller struct {
 	ID    string
 	Label string
 	Can   func(scope string) bool
+	// Unattended callers have no person at the other end: a schedule, or a token the owner marked autonomous.
+	Unattended bool
 }
 
 func (c Caller) can(scope string) bool {
@@ -58,7 +61,7 @@ func (c Caller) Skills() skills.Caller {
 	if c.Kind == "owner" {
 		return skills.Caller{Kind: "owner"}
 	}
-	return skills.Caller{Kind: c.Kind, ID: c.ID, Allow: func(need string) bool { return c.can(skills.NeedScope(need)) }}
+	return skills.Caller{Kind: c.Kind, ID: c.ID, Unattended: c.Unattended, Allow: func(need string) bool { return c.can(skills.NeedScope(need)) }}
 }
 
 func (c Caller) widgetOwner() string { return c.Kind + ":" + c.ID }
@@ -111,6 +114,7 @@ type Box struct {
 	takesWork map[string]bool
 	works     *work.Service
 	obs       *observer
+	mask      *signin.Mask
 }
 
 func New(tools ...Tool) (*Box, error) {
@@ -228,7 +232,28 @@ func (b *Box) Find(name string) (Tool, bool) {
 	return b.tools[i], true
 }
 
-func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMessage) (res Result, err error) {
+// Call runs a tool. Secrets the server typed are hidden in whatever it answers, errors included.
+func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMessage) (Result, error) {
+	res, err := b.call(ctx, c, name, args)
+	if b.mask.Active() {
+		res.Text = string(b.mask.Bytes([]byte(res.Text)))
+		if res.Card != nil {
+			res.Card.Data = b.mask.Bytes(res.Card.Data)
+		}
+		if err != nil {
+			if text := Message(err); b.mask.Text(text) != text {
+				err = &maskedError{text: b.mask.Text(text)}
+			}
+		}
+	}
+	return res, err
+}
+
+type maskedError struct{ text string }
+
+func (e *maskedError) Error() string { return e.text }
+
+func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMessage) (res Result, err error) {
 	t, ok := b.Find(name)
 	if !ok {
 		return Result{}, ErrUnknownTool
@@ -298,6 +323,12 @@ func capText(s string, n int) string {
 }
 
 func Message(err error) string {
+	if m, ok := errors.AsType[*maskedError](err); ok {
+		return m.text
+	}
+	if text, ok := signInMessage(err); ok {
+		return text
+	}
 	for _, lease := range []error{work.ErrNoLease, work.ErrNotFound, work.ErrEnded, slots.ErrRevoked, slots.ErrPreempted, slots.ErrDisplayLost, slots.ErrQueueFull} {
 		if errors.Is(err, lease) {
 			return lease.Error()

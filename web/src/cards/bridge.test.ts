@@ -56,13 +56,13 @@ test("the handshake asks for the specified version, reads the theme and says it 
     message: { jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} },
     origin: HOST,
   })
-  expect(info).toEqual({ canCall: true, canNote: true })
+  expect(info).toEqual({ canCall: true, canNote: true, canOpen: false })
   expect(themes).toEqual(["dark"])
 })
 
 test("a host that offers nothing gives a card without calls or notes", async () => {
-  expect(await setup().connect({})).toEqual({ canCall: false, canNote: false })
-  expect(await setup().connect({ hostCapabilities: "all" })).toEqual({ canCall: false, canNote: false })
+  expect(await setup().connect({})).toEqual({ canCall: false, canNote: false, canOpen: false })
+  expect(await setup().connect({ hostCapabilities: "all" })).toEqual({ canCall: false, canNote: false, canOpen: false })
 })
 
 test("messages from another window or another origin are ignored", async () => {

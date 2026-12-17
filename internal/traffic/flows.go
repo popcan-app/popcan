@@ -57,6 +57,26 @@ type Ring struct {
 	seq  uint64
 	subs map[int]chan Flow
 	sid  int
+	hide func(Flow) Flow
+}
+
+// Hide is applied to every flow an agent or a skill reads: OfWork and View.
+func (r *Ring) Hide(f func(Flow) Flow) {
+	r.mu.Lock()
+	r.hide = f
+	r.mu.Unlock()
+}
+
+// View is Get for agents and skills.
+func (r *Ring) View(id uint64) (Flow, bool) {
+	f, ok := r.Get(id)
+	r.mu.Lock()
+	hide := r.hide
+	r.mu.Unlock()
+	if ok && hide != nil {
+		f = hide(f)
+	}
+	return f, ok
 }
 
 func NewRing(size int) *Ring {
@@ -153,6 +173,16 @@ func (r *Ring) OfWork(work string, after uint64, limit int) []Flow {
 	if work == "" || limit <= 0 {
 		return nil
 	}
+	out, hide := r.ofWork(work, after, limit)
+	if hide != nil {
+		for i := range out {
+			out[i] = hide(out[i])
+		}
+	}
+	return out
+}
+
+func (r *Ring) ofWork(work string, after uint64, limit int) ([]Flow, func(Flow) Flow) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	src := r.all()
@@ -166,7 +196,7 @@ func (r *Ring) OfWork(work string, after uint64, limit int) []Flow {
 	if len(out) > limit {
 		out = out[len(out)-limit:]
 	}
-	return out
+	return out, r.hide
 }
 
 func (f FlowFilter) exitMatches(x Flow) bool {

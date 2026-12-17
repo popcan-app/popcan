@@ -14,6 +14,7 @@ import {
   TokenList,
   type CapabilityDef,
   type CreatedToken,
+  Switch,
 } from "@popcan/ui"
 import { Copy, Globe, Plus, Shield } from "lucide-react"
 import { useMemo, useState } from "react"
@@ -28,6 +29,7 @@ import {
   sessionRevoke,
   sessionsList,
   sessionsRevokeOthers,
+  tokensAutonomous,
   tokensCreate,
   tokensList,
   tokensRevoke,
@@ -353,6 +355,25 @@ export function Access({ s, now }: { s: Settings; now: number }) {
           </Button>
         </SettingsAction>
       </SettingsGroup>
+      {mcp.length > 0 && (
+        <SettingsGroup title={t("settings.access.autonomous.title")}>
+          {mcp.map((x) => (
+            <SettingsRow
+              key={x.id}
+              label={<bdi>{x.name}</bdi>}
+              description={t("settings.access.autonomous.description")}
+            >
+              <Switch
+                aria-label={t("settings.access.autonomous.switchLabel", { name: x.name })}
+                checked={x.autonomous}
+                onCheckedChange={(autonomous) =>
+                  void tokensAutonomous({ id: x.id }, { autonomous }).then(tokens.reload, tokens.reload)
+                }
+              />
+            </SettingsRow>
+          ))}
+        </SettingsGroup>
+      )}
       <SettingsGroup title={t("settings.access.tokens.title")}>
         {list(api)}
         <SettingsAction>

@@ -151,7 +151,7 @@ func (d agentDevices) Shell(ctx context.Context, cmd agenttools.Command) (agentt
 	if err != nil {
 		return agenttools.CommandResult{}, err
 	}
-	return agenttools.CommandResult{Output: b.String()}, nil
+	return agenttools.CommandResult{Output: d.mask.Text(b.String())}, nil
 }
 
 func (d agentDevices) dataAllowed(ctx context.Context) bool {

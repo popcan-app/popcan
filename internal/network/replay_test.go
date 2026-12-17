@@ -82,6 +82,10 @@ func TestReplaySendsTheAppsRequestThroughTheDevice(t *testing.T) {
 	if _, err := r.s.Replay(t.Context(), "w1", f.ID, traffic.ReplayChange{}); !errors.Is(err, traffic.ErrReplayNoFlow) {
 		t.Fatalf("a replay of a replay: %v", err)
 	}
+	r.s.Ring.Hide(func(f traffic.Flow) traffic.Flow { f.RespBody = []byte("hidden"); return f })
+	if f, err = r.s.Replay(t.Context(), "w1", id, traffic.ReplayChange{Path: "/wp-json/iki-app/v1/orders/43"}); err != nil || string(f.RespBody) != "hidden" {
+		t.Fatalf("a replay passes the mask: %q %v", f.RespBody, err)
+	}
 }
 
 func TestReplayRefusals(t *testing.T) {

@@ -635,6 +635,7 @@ func (s *Service) switcher() agenttools.Switcher {
 func (s *Service) stubModules() map[string]scripthost.Module {
 	m := s.modules("describe", nil, nil, 0)
 	maps.Copy(m["devices"], switchModule(nil, appScope{}))
+	m["signin"] = signInModule(nil, SignInCaller{}, signInScope{}, 0)
 	m["artifacts"] = s.runArtifacts("describe", nil, Hooks{}, &life{ended: true})
 	return m
 }

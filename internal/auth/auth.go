@@ -48,6 +48,8 @@ type Principal struct {
 	Kind    string
 	TokenID string
 	Scopes  []string
+	// Autonomous tokens belong to a program that runs with nobody watching.
+	Autonomous bool
 }
 
 func (p Principal) Can(scope string) bool {
@@ -291,7 +293,7 @@ func (s *Service) expired(t db.ApiToken) bool {
 func tokenPrincipal(t db.ApiToken) Principal {
 	var scopes []string
 	_ = json.Unmarshal([]byte(t.Scopes), &scopes)
-	return Principal{Kind: "token", TokenID: t.ID, Scopes: scopes}
+	return Principal{Kind: "token", TokenID: t.ID, Scopes: scopes, Autonomous: t.Autonomous == 1}
 }
 
 func (s *Service) TokenPrincipal(ctx context.Context, id string) (Principal, error) {
@@ -337,6 +339,19 @@ func (s *Service) createAPIToken(ctx context.Context, name string, scopes []stri
 	}
 	err = s.q.CreateAPIToken(ctx, db.CreateAPITokenParams{ID: id, Name: name, TokenHash: HashToken(token), Scopes: string(sc), CreatedAt: s.now().Unix(), ExpiresAt: exp})
 	return id, token, err
+}
+
+// MarkAutonomous says whether the token's client runs with nobody watching. A revoked token is not found.
+func (s *Service) MarkAutonomous(ctx context.Context, id string, on bool) error {
+	v := int64(0)
+	if on {
+		v = 1
+	}
+	n, err := s.q.SetAPITokenAutonomous(ctx, db.SetAPITokenAutonomousParams{Autonomous: v, ID: id})
+	if err == nil && n == 0 {
+		return ErrBadToken
+	}
+	return err
 }
 
 func (s *Service) RevokeAPIToken(ctx context.Context, id string) error {

@@ -41,6 +41,8 @@ const (
 	KindNotification Kind = "notification"
 	KindMessage      Kind = "message"
 	KindInfo         Kind = "info"
+	// KindSignIn asks for a login. Its answer never passes through here: internal/signin takes it and closes the item.
+	KindSignIn Kind = "signin"
 )
 
 type Decision string
@@ -92,7 +94,7 @@ type InboxMessage struct {
 
 type InboxItem struct {
 	ID        string         `json:"id"`
-	Kind      Kind           `json:"kind" enum:"approval,question,notification,message,info"`
+	Kind      Kind           `json:"kind" enum:"approval,question,notification,message,info,signin"`
 	Source    string         `json:"source" enum:"app,agent,system"`
 	Sender    string         `json:"sender"`
 	SenderKey string         `json:"senderKey"`
@@ -118,6 +120,7 @@ type InboxItem struct {
 	Skill     string         `json:"skill,omitempty" doc:"Skill a change card is about"`
 	TaskID    string         `json:"taskId,omitempty" doc:"Scheduled task a notice is about"`
 	Stale     bool           `json:"stale,omitempty" doc:"The notification is no longer on the phone; its actions and reply are gone"`
+	SignIn    string         `json:"signIn,omitempty" doc:"The sign-in request this item is the copy of"`
 	Asleep    bool           `json:"deviceAsleep,omitempty" doc:"The phone is stopped; a reply or action starts it first"`
 }
 
@@ -374,6 +377,42 @@ func (s *Service) Ask(ctx context.Context, r QuestionRequest) (string, error) {
 	return id, err
 }
 
+type SignInItem struct {
+	Asker     string
+	Request   string
+	Sender    string
+	SenderKey string
+	Title     string
+	Reason    string
+	TTL       time.Duration
+	Chat      string
+}
+
+// SignIn puts a sign-in request in the Inbox. Only its asker closes it, with Close.
+func (s *Service) SignIn(ctx context.Context, r SignInItem) (string, error) {
+	title := textcap.Line(r.Title, maxTitle)
+	if title == "" || r.Asker == "" || r.Request == "" || len(r.Request) > maxRef {
+		return "", ErrInvalid
+	}
+	if s.pendingFull(ctx) {
+		return "", ErrFull
+	}
+	now := s.now()
+	id := ids.New("inb_")
+	sender := textcap.Line(r.Sender, maxTitle)
+	return id, s.insert(ctx, db.InboxInsertParams{
+		ID: id, Kind: string(KindSignIn), Source: "agent", Sender: sender, SenderKey: senderKey(r.SenderKey, "agent", sender),
+		Ref: r.Request, Asker: r.Asker, Nonce: nonce(), Title: title, Body: textcap.Clean(r.Reason, maxBody), Options: "[]", Actions: "[]", Thread: "[]",
+		Status: StatusPending, CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat),
+	})
+}
+
+// CloseSignIn marks the Inbox copy of a request answered elsewhere, in the transaction that took the answer.
+func CloseSignIn(ctx context.Context, q *db.Queries, id, status string, now time.Time) error {
+	_, err := q.InboxClose(ctx, db.InboxCloseParams{Status: status, Now: now.Unix(), ID: id})
+	return err
+}
+
 func senderKey(given, source, sender string) string {
 	if k := textcap.Line(given, maxRef); k != "" {
 		return k
@@ -525,6 +564,9 @@ func toItem(r db.InboxItem) InboxItem {
 		it.AllowText = true
 	} else {
 		it.Details = r.Details
+	}
+	if it.Kind == KindSignIn {
+		it.SignIn = r.Ref
 	}
 	_ = json.Unmarshal([]byte(r.Options), &it.Options)
 	_ = json.Unmarshal([]byte(r.Actions), &it.Actions)
@@ -987,7 +1029,7 @@ func (s *Service) Mute(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if it.Kind == KindApproval || it.Kind == KindQuestion {
+	if it.Kind == KindApproval || it.Kind == KindQuestion || it.Kind == KindSignIn {
 		return ErrInvalid
 	}
 	now := s.now().Unix()

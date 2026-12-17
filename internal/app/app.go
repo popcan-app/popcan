@@ -24,6 +24,7 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/ddns"
+	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/housekeeping"
 	"github.com/popcan-app/popcan/internal/network"
@@ -59,6 +60,7 @@ type App struct {
 	Apps     *apppolicy.Service
 
 	Audit        *audit.Log
+	fakePhone    *fake.Provider
 	Notify       *notify.Router
 	Housekeeping *housekeeping.Service
 

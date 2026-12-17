@@ -10,7 +10,10 @@ const web = fileURLToPath(new URL("./", import.meta.url))
 const out = join(web, "../internal/cards/static")
 const licences = join(web, "../internal/webui/static/.vite/licenses.md")
 
-const CARDS = [{ name: "widget-preview", title: "Widget preview" }]
+const CARDS = [
+  { name: "sign-in", title: "Sign in" },
+  { name: "widget-preview", title: "Widget preview" },
+]
 const MAX_BYTES = 1 << 20
 
 // The page carries only the messages its script names, so the module of all of them reads those.

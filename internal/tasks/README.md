@@ -42,3 +42,7 @@ Agents schedule through their tools (`internal/toolbox`, DECISIONS 101): `AgentC
 `RunTask` gets `owner`: true only for a task the owner made that ran on its own trigger or by the owner's hand. An external agent (DECISIONS 92) refuses the others, except a prompt an agent saved in a chat on that external agent (DECISIONS 104).
 
 Skills follow their app (DECISIONS 129): before a script task runs, `Skills.Ready` checks that its skill is not paused or held and that the phone has the apps the function needs. If not, the slot is skipped with the last status `paused` or `app-missing`, nothing is retried or repaired, and the task runs again at its next time. `OfSkill` and `DeleteSkill` back Delete integration.
+
+## Waiting for a sign-in
+
+A task whose last run waits for the owner is `waiting` and skips its slots, for 25 hours at most. `Continued` moves it to the run that goes on, and `CallerOf` says who that run is, with the rights left now (DECISIONS 138).

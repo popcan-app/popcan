@@ -69,6 +69,7 @@ type ApiToken struct {
 	LastUsedAt sql.NullInt64
 	RevokedAt  sql.NullInt64
 	ExpiresAt  sql.NullInt64
+	Autonomous int64
 }
 
 type AppAccessChoice struct {
@@ -655,29 +656,30 @@ type RuleDaily struct {
 }
 
 type Run struct {
-	ID         string
-	Ref        string
-	Skill      string
-	Function   string
-	Caller     string
-	CallerKind string
-	TaskID     string
-	Device     string
-	Display    int64
-	Status     string
-	Steps      string
-	Logs       string
-	Result     string
-	Error      string
-	QueuedAt   int64
-	StartedAt  int64
-	FinishedAt int64
-	CallerID   string
-	WorkID     string
-	Params     string
-	Failure    string
-	ResumeOf   string
-	Profile    int64
+	ID          string
+	Ref         string
+	Skill       string
+	Function    string
+	Caller      string
+	CallerKind  string
+	TaskID      string
+	Device      string
+	Display     int64
+	Status      string
+	Steps       string
+	Logs        string
+	Result      string
+	Error       string
+	QueuedAt    int64
+	StartedAt   int64
+	FinishedAt  int64
+	CallerID    string
+	WorkID      string
+	Params      string
+	Failure     string
+	ResumeOf    string
+	Profile     int64
+	ContinuedAs string
 }
 
 type Session struct {
@@ -724,6 +726,41 @@ type Signal struct {
 	Why        string
 	ConsumedBy string
 	ConsumedAt int64
+}
+
+type SigninPin struct {
+	EntryID string
+	Package string
+	Signers string
+}
+
+type SigninRequest struct {
+	ID         string
+	Caller     string
+	Who        string
+	Chat       string
+	Run        string
+	App        string
+	Site       string
+	Label      string
+	Signers    string
+	Reason     string
+	Fields     string
+	Asked      string
+	Sources    string
+	Reference  string
+	Reader     string
+	Unattended int64
+	Changed    int64
+	Status     string
+	PublicKey  []byte
+	SealedKey  []byte
+	Nonce      string
+	Item       string
+	Told       int64
+	CreatedAt  int64
+	ExpiresAt  int64
+	ClosedAt   int64
 }
 
 type Skill struct {

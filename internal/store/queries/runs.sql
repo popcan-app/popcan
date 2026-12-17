@@ -18,6 +18,10 @@ DELETE FROM runs WHERE id IN (SELECT id FROM runs ORDER BY queued_at DESC, id DE
 -- name: FailInterruptedRuns :exec
 UPDATE runs SET status = 'failed', error = 'interrupted by a restart', finished_at = ? WHERE status IN ('queued', 'running');
 
+-- name: WaitingRuns :many
+SELECT * FROM runs WHERE status = 'waiting' ORDER BY queued_at LIMIT 500;
+
 -- name: LastRunsByRef :many
 SELECT ref, status, finished_at, error FROM runs AS r WHERE r.ref IN (sqlc.slice(refs)) AND r.finished_at > 0
-AND r.finished_at = (SELECT MAX(o.finished_at) FROM runs AS o WHERE o.ref = r.ref AND o.finished_at > 0);
+AND r.finished_at = (SELECT MAX(o.finished_at) FROM runs AS o WHERE o.ref = r.ref AND o.finished_at > 0 AND o.status NOT IN ('waiting', 'continued'))
+AND r.status NOT IN ('waiting', 'continued');

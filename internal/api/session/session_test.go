@@ -1,6 +1,7 @@
 package session_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -34,5 +35,37 @@ func TestSession(t *testing.T) {
 	}
 	if c, _ := e.Do(http.MethodPost, "/api/v1/session/passkey/begin", ""); c != http.StatusUnauthorized {
 		t.Fatalf("passkey sign-in without passkeys: %d", c)
+	}
+}
+
+func TestOnlyTheOwnerMarksTokens(t *testing.T) {
+	e := apitest.New(t)
+	session.Register(e.API, e.Auth)
+	e.Start()
+	e.Owner()
+	_, b := e.Do(http.MethodPost, "/api/v1/tokens", `{"name":"cron","scopes":["*"],"autonomous":true}`)
+	var made struct{ ID, Token string }
+	if err := json.Unmarshal([]byte(b), &made); err != nil || made.ID == "" {
+		t.Fatal(b)
+	}
+	p, err := e.Auth.Authenticate(t.Context(), made.Token)
+	if err != nil || !p.Autonomous {
+		t.Fatalf("%+v %v", p, err)
+	}
+	path := "/api/v1/tokens/" + made.ID + "/autonomous"
+	own := e.Token
+	e.Token = made.Token
+	if c, _ := e.Do(http.MethodPut, path, `{"autonomous":false}`); c != http.StatusForbidden {
+		t.Fatalf("a token changed its own mark: %d", c)
+	}
+	e.Token = own
+	if c, b := e.Do(http.MethodPut, path, `{"autonomous":false}`); c >= 300 {
+		t.Fatalf("%d %s", c, b)
+	}
+	if p, _ := e.Auth.Authenticate(t.Context(), made.Token); p.Autonomous {
+		t.Fatal("the mark stayed")
+	}
+	if c, _ := e.Do(http.MethodPut, "/api/v1/tokens/tok_none/autonomous", `{"autonomous":true}`); c != http.StatusNotFound {
+		t.Fatal(c)
 	}
 }

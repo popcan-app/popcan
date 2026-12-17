@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 
+	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/applive"
 	"github.com/popcan-app/popcan/internal/webcontent"
 )
@@ -27,6 +28,7 @@ func (a *App) wire(ctx context.Context) error {
 	dev := agentDevices{m: a.Fleet, slots: a.Slots, works: a.Works, policy: a.Apps, record: func(wk, kind string, data any) {
 		_ = a.Traces.Add(context.WithoutCancel(ctx), wk, kind, data, nil)
 	}}
+	dev.mask = a.Surfaces.Secrets
 	dev.agentData = func(ctx context.Context) bool { return a.Settings.Bool(ctx, "privacy.agentData") }
 	if a.Signals != nil {
 		dev.typed = a.Signals.Typed
@@ -35,6 +37,7 @@ func (a *App) wire(ctx context.Context) error {
 		dev.ring = a.Network.Ring
 	}
 	a.Agents.Devices = dev
+	a.Surfaces.SignIn.SetPhone(signInPhone{dev})
 	if a.Surfaces.Wallet != nil && a.Fleet != nil {
 		a.Surfaces.Wallet.SetLauncher(walletLauncher{m: a.Fleet})
 	}
@@ -43,6 +46,9 @@ func (a *App) wire(ctx context.Context) error {
 	live := applive.New(liveData{dev: dev}, applive.Options{})
 	a.Agents.AppData = newAppData(live, true, func(ctx context.Context) bool { return a.Settings.Bool(ctx, "privacy.agentData") })
 	a.Agents.SkillAppData = newAppData(live, false, nil)
+	for _, d := range []agenttools.AppData{a.Agents.AppData, a.Agents.SkillAppData} {
+		d.(*appData).secrets = a.Surfaces.Secrets
+	}
 	if err := a.wireAgent(ctx); err != nil {
 		return err
 	}

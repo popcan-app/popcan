@@ -292,6 +292,20 @@ const Declarations = `declare module "popcan" {
     wait(q?: CodeQuery, opts?: { timeoutMs?: number }): CodeSignal
     totp(entry: string): { code: string; issuedAt: number; period: number }
   }
+  /**
+   * Sign in without ever seeing a value (need "devices.control"; an app also "apps:<package>", a site its host in
+   * meta.hosts). request answers a reference at once when Stash has the fields or a code already arrived. A code that is all
+   * that is missing gets half a minute to arrive (with the need "codes"). Otherwise the owner is asked, and the run ends here with the status waiting: it lets go of the phone and goes on as a new run after
+   * the answer, so finished steps are not repeated and the step that asked starts again from its beginning. Put request
+   * in a step of its own, before any step that pays, sends or deletes, and open the app again after it. fields are
+   * login, password, code or the label of another field; again asks the owner although values are saved, because the app
+   * refused them. fill types one field into the focused field or the one you name, only while exactly that app or site is
+   * in front; a password goes only into a field that hides it.
+   */
+  export const signin: {
+    request(ask: { app?: string; site?: string; fields: string[]; reason: string; again?: boolean }): { reference: string; fields: string[] }
+    fill(reference: string, field: string, element?: { text?: string; id?: string; desc?: string; class?: string; index?: number }, display?: number): { ok: boolean; moved: boolean }
+  }
   export interface Flow { id: number; method: string; url: string; host: string; path: string; endpoint: string; status: number; package: string; contentType: string; reqSize: number; respSize: number; decrypted: boolean; replay: boolean; ms: number }
   /** body is a substring of the decoded request body, at most 1000 bytes; "" matches only a request without a body. */
   export interface FlowFilter { host?: string; path?: string; method?: string; package?: string; status?: number | number[]; body?: string }

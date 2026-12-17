@@ -23,6 +23,7 @@ const tok = (id: string, scopes: string[], revoked?: number): AdminToken => ({
   scopes,
   created: 1,
   revoked,
+  autonomous: false,
 })
 
 test("storage parts drop empty kinds and keep known tones", () => {

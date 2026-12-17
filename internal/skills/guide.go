@@ -30,6 +30,8 @@ orders.upsert(rows) writes many rows in one transaction; orders.find({ ts: { gte
 
 Wallet: a card the skill keeps fresh is the skill's to fill. Write the skill before you put offers in the Wallet by hand: its skills_dryrun checks the items and its first skills_call saves the card and all offers (wallet.upsert, then one wallet.offers per card), taking over a card you already saved under the same key.
 
+Sign-ins: signin.request, then signin.fill, in a step; code never sees a password.
+
 skills_save answers the check; skills_apply runs the tests and names failures, so call skills_test while you fix tests.`
 
 var (

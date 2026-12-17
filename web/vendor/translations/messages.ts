@@ -734,6 +734,25 @@ export type MessageKey =
   | "callsp.users.title"
   | "callsp.voicemail.description"
   | "cards.cancelled"
+  | "cards.signin.answered"
+  | "cards.signin.asks"
+  | "cards.signin.changed"
+  | "cards.signin.denied"
+  | "cards.signin.deny"
+  | "cards.signin.expired"
+  | "cards.signin.failed"
+  | "cards.signin.field.code"
+  | "cards.signin.field.login"
+  | "cards.signin.field.password"
+  | "cards.signin.hide"
+  | "cards.signin.linkOnly"
+  | "cards.signin.missing"
+  | "cards.signin.note"
+  | "cards.signin.open"
+  | "cards.signin.show"
+  | "cards.signin.someone"
+  | "cards.signin.submit"
+  | "cards.signin.title"
   | "cards.unreadable"
   | "cards.waiting"
   | "cards.widget.actionsNote"
@@ -1548,6 +1567,7 @@ export type MessageKey =
   | "inbox.level.approval"
   | "inbox.level.prompt"
   | "inbox.level.reply"
+  | "inbox.level.signin"
   | "inbox.list.empty.description"
   | "inbox.list.empty.title"
   | "inbox.list.label"
@@ -2343,6 +2363,9 @@ export type MessageKey =
   | "settings.about.support.button"
   | "settings.about.support.label"
   | "settings.about.tagline"
+  | "settings.access.autonomous.description"
+  | "settings.access.autonomous.switchLabel"
+  | "settings.access.autonomous.title"
   | "settings.access.capability.backupsRead"
   | "settings.access.capability.devicesUse"
   | "settings.access.capability.skillsRun"
@@ -2826,6 +2849,14 @@ export type MessageKey =
   | "shell.status.devices"
   | "shell.status.free"
   | "shell.update.portal.title"
+  | "signin.below"
+  | "signin.gone.description"
+  | "signin.gone.title"
+  | "signin.http"
+  | "signin.note"
+  | "signin.saved.title"
+  | "signin.subtitle"
+  | "signin.title"
   | "skills.about.entry"
   | "skills.about.lastRun"
   | "skills.about.name"
@@ -3310,6 +3341,7 @@ export type MessageKey =
   | "tasks.page.title"
   | "tasks.profile.item"
   | "tasks.profile.main"
+  | "tasks.run.continued"
   | "tasks.run.failed.title"
   | "tasks.run.runAgain"
   | "tasks.run.title"
@@ -5345,6 +5377,11 @@ export interface MessageArgs {
   "callsp.users.created": { name: string | number }
   "callsp.users.online": { count: number }
   "callsp.users.removeConfirm": { name: string | number }
+  "cards.signin.asks": { who: string | number }
+  "cards.signin.failed": { reason: string | number }
+  "cards.signin.hide": { field: string | number }
+  "cards.signin.show": { field: string | number }
+  "cards.signin.title": { name: string | number }
   "cards.widget.replaces": { id: string | number }
   "cards.widget.saveFailed": { reason: string | number }
   "contacts.access.apps.chosen": { contacts: number; device: string | number; labels: number }
@@ -5583,6 +5620,7 @@ export interface MessageArgs {
   "overview.summary.tasks.caption": { count: number }
   "overview.widget.label": { maker: string | number; title: string | number }
   "overview.widget.remove": { title: string | number }
+  "settings.access.autonomous.switchLabel": { name: string | number }
   "settings.appearance.sidebarWidth.value": { width: string | number }
   "settings.appearance.unit.degrees": { value: string | number }
   "settings.appearance.unit.percent": { value: string | number }

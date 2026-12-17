@@ -37,6 +37,7 @@ type livingArtifacts struct {
 	ArtifactStore
 	lives *lives
 	life  *life
+	hide  func([]byte) []byte
 }
 
 func (a livingArtifacts) Put(ctx context.Context, slug string, art SkillArtifact, content []byte) (SkillArtifact, error) {
@@ -44,6 +45,9 @@ func (a livingArtifacts) Put(ctx context.Context, slug string, art SkillArtifact
 	defer a.lives.mu.RUnlock()
 	if a.life.ended {
 		return SkillArtifact{}, ErrNotFound
+	}
+	if a.hide != nil {
+		content = a.hide(content)
 	}
 	return a.ArtifactStore.Put(ctx, slug, art, content)
 }

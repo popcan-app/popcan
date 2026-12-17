@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/agenttools/sandbox"
+	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
@@ -156,6 +157,8 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		Traces:       a.Traces,
+		SignIns:      skillSignIns{a},
+		Hide:         a.hide,
 		ScreenText:   func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		ReviewDrafts: func(ctx context.Context) bool { return a.Settings.Get(ctx, "agent.reviewDrafts") == "true" },
 	}, now)
@@ -198,7 +201,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 	})
 
-	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Leases: runLeases{works: a.Works, skills: ag.Skills}})
+	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Leases: runLeases{works: a.Works, skills: ag.Skills}, Hide: a.hide})
 	ag.Runs.Start(ctx)
 	a.closers = append(a.closers, ag.Runs.Close)
 	runs.Register(a.API, ag.Runs, ag.Skills)
@@ -219,8 +222,14 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Tasks = tasks.New(q, ag.Runs, tasks.Access{Skills: ag.Skills, Tokens: a.Auth, Agent: a.agentScopes}, now, time.Local)
 	tasks.Register(a.API, ag.Tasks)
 	a.Shell.Add(ag.Tasks)
+	var follow *signInFollow
 	ag.Runs.OnFinish(func(r runs.SkillRun) {
 		bg := context.WithoutCancel(ctx)
+		if r.Status == runs.StatusWaiting {
+			ag.Tasks.Report(bg, r.TaskID, r.ID, r.Status)
+			follow.run(bg, r.ID, false)
+			return
+		}
 		secs := int64(0)
 		if r.StartedAt > 0 && r.FinishedAt >= r.StartedAt {
 			secs = r.FinishedAt - r.StartedAt
@@ -264,6 +273,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Owner:   asker,
 		Traffic: agentNet, Settle: settle,
 		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Wallet: a.Surfaces.Wallet, Assets: ag.Assets, Sharpen: ag.Sharpen, Data: ag.Data, Sandbox: sb, Works: a.Works, AppData: ag.AppData,
+		SignIn: a.Surfaces.SignIn, Mask: a.Surfaces.Secrets,
 		Signals: a.Signals, CodeAccess: a.toolCodeAccess,
 		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		Notify: func(ctx context.Context, c toolbox.Caller, title, body string) error {
@@ -279,7 +289,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		return err
 	}
 	a.API.Mux.Handle(mcp.Path, mcp.Handler(mcp.Config{
-		Auth: a.Auth, Box: ag.Box, Version: Version,
+		Auth: a.Auth, Box: ag.Box, Version: Version, Origin: api.OriginOf,
 		Enabled: func(ctx context.Context) bool { return a.Settings.Bool(ctx, "mcp.enabled") },
 		OnCall: func(ctx context.Context, c toolbox.Caller, _ string, _ bool) {
 			_ = ag.Usage.RecordClient(ctx, c.ID, c.Label)
@@ -320,6 +330,8 @@ func (a *App) wireAgent(ctx context.Context) error {
 		status := runs.StatusDone
 		if c.Status == agent.StatusFailed {
 			status = runs.StatusFailed
+		} else if a.Surfaces.SignIn.Waiting(ctx, c.ID) {
+			status = runs.StatusWaiting
 		}
 		ag.Tasks.Report(context.WithoutCancel(ctx), c.TaskID, c.ID, status)
 	})
@@ -335,6 +347,8 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Repairs.Start(ctx)
 	a.closers = append(a.closers, ag.Repairs.Close)
 	repair.Register(a.API, ag.Repairs)
+
+	follow = a.followSignIns(ctx)
 
 	a.wireSkillApps(ctx)
 

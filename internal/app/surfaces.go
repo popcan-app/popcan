@@ -27,6 +27,7 @@ import (
 	"github.com/popcan-app/popcan/internal/numbers"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/shell"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/vault"
 	"github.com/popcan-app/popcan/internal/wallet"
 	"github.com/popcan-app/popcan/internal/webhooks"
@@ -35,6 +36,8 @@ import (
 type Surfaces struct {
 	Inbox    *inbox.Service
 	Stash    *vault.Service
+	SignIn   *signin.Service
+	Secrets  *signin.Mask
 	Wallet   *wallet.Service
 	Backups  *backup.Service
 	Admin    *admin.Service
@@ -65,6 +68,8 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
 	}, now)
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["vault"] = a.Surfaces.Stash.Count(ctx) }))
+
+	a.wireSignIn(ctx, now)
 
 	a.Surfaces.Webhooks = webhooks.New(a.Store.Q, stash.New(a.Surfaces.Stash), webhooks.NewHTTP(webhooks.AllowedAddr), now)
 	webhooks.Register(a.API, a.Surfaces.Webhooks)

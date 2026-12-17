@@ -37,7 +37,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	case "fake":
 		fp := fake.New(now)
 		fp.SetCA(a.deviceCA)
-		p = fp
+		p, a.fakePhone = fp, fp
 	default:
 		self := ""
 		if inContainer(os.Stat) {
@@ -84,7 +84,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.closers = append(a.closers, services.Close)
 	extras.Register(a.API, services)
 	a.background(ctx, services.Run)
-	o := devicesapi.Options{Log: a.Log, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows, Permissions: perms, Uninstalled: func(ctx context.Context, pkg string) {
+	o := devicesapi.Options{Log: a.Log, Secrets: a.Surfaces.Secrets, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows, Permissions: perms, Uninstalled: func(ctx context.Context, pkg string) {
 		if pr := a.presence.Load(); pr != nil {
 			pr.removed(ctx, pkg)
 		}

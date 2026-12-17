@@ -76,7 +76,7 @@ func (s *Service) Replay(ctx context.Context, work string, id uint64, ch traffic
 	}
 	id = s.Ring.Add(f)
 	s.RecordFlow(f)
-	if stored, ok := s.Ring.Get(id); ok {
+	if stored, ok := s.Ring.View(id); ok {
 		return stored, nil
 	}
 	f.ID, f.ReqHead, f.RespHead = id, nil, nil
