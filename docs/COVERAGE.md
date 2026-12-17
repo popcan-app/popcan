@@ -206,7 +206,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Who granted each permission (Popcan, you, the device) and a note when Android refused it (not in the design, DECISIONS 112) | /apps/:app/:tab | devices-apps-permissions | done |
 | panel: Read what the app sends: the default, Always or Never, why it is not read, the sites that refuse and where it went lately (not in the design) | /apps/:app/:tab | traffic-capture, traffic-policy-put, traffic-pins, traffic-pin-forget, traffic-flows | done |
 | panel: Copies of the app in Android profiles, pause and close (not in the design) | /apps/:app/:tab | devices-profiles-list, devices-profiles-install, devices-apps-freeze, devices-apps-stop | done |
-| panel: Links to the app's data, files and internet rules (not in the design) | /apps/:app/:tab | client | done |
+| panel: Links to the app's data and internet rules (not in the design) | /apps/:app/:tab | client | done |
 | panel: Old addresses of the Phone and Apps pages lead to the new ones (not in the design) | /apps | client | done |
 | panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /apps/phone/:part | devices-logs | done |
 | panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /apps/phone/:part | devices-browser-open, devices-browser-close | done |
@@ -217,7 +217,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Android home screen: take over and give back, screens, new and closed screen, sound, keyboard, uninstall (not in the design) | /apps/phone/:part | slots-get, slots-action, slots-presence, devices-displays-list, devices-displays-create, devices-displays-remove, devices-packages-uninstall | done |
 | panel: Notifications on the phone: open, dismiss, whether they go to Inbox (not in the design) | /apps/phone/:part | devices-notifications-list, devices-notifications-open, devices-notifications-dismiss, devices-prefs-update | done |
 | panel: Optional services: install, update and remove with the risks, stop apps so they register again (not in the design) | /apps/phone/:part | device-extras, device-extras-run, device-extras-remove, devices-packages-list, devices-apps-stop | done |
-| panel: Space: how full the phone is and which apps take the most, and installed packages without an icon to remove (not in the design) | /apps/phone/:part | devices-storage, devices-apps-size, devices-packages-list, devices-packages-uninstall | done |
+| panel: Space: how full the phone is and which apps take the most, and packages without an icon, each with its own page (not in the design) | /apps/phone/:part | devices-storage, devices-apps-size, devices-packages-list, devices-packages-uninstall | done |
 | panel: Sources of updates: add, remove, why one does not answer; apps that came from files (not in the design) | /apps/updates | apps-update-sources, apps-update-sources-add, apps-update-sources-delete, apps-updates-list | done |
 | panel: Installing: added repositories, pasted links, recently looked at, why a store cannot answer (not in the design) | /apps/install | apps-store-sources, apps-store-search | done |
 
