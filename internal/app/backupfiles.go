@@ -22,6 +22,7 @@ const (
 	maxAppFile      = 256 << 20
 	appFileWait     = 5 * time.Minute
 	appRestoreEvery = 10 * time.Second
+	appRestoreMax   = 10 * time.Minute
 )
 
 var sqliteMagic = []byte("SQLite format 3\x00")
@@ -156,6 +157,7 @@ type phoneFiles struct {
 	asked  bool
 	listed map[string][]string
 	off    bool
+	old    bool
 }
 
 func (f *phoneFiles) packages(ctx context.Context) {
@@ -169,6 +171,12 @@ func (f *phoneFiles) packages(ctx context.Context) {
 	}
 	signers, err := installedSigners(ctx, f.phone)
 	f.listed, f.off = signers, err != nil
+	if !f.off {
+		f.off = f.phone.Do(ctx, func(c *deviceapi.Client) error {
+			f.old = !c.Hello().Has("appdata") || !c.Hello().Has(deviceapi.FeatureAppFreeze)
+			return nil
+		}) != nil
+	}
 }
 
 func installedSigners(ctx context.Context, phone appDataPhone) (map[string][]string, error) {
@@ -193,8 +201,16 @@ func (f *phoneFiles) take(ctx context.Context, p backup.Pack, c *backup.BackupCo
 	case !installed:
 		c.Missing = backup.MissingApp
 		return nil
+	case f.old || len(signers) == 0:
+		c.Missing = backup.MissingImage
+		return nil
 	}
-	defer freeze(ctx, f.phone, c.App)()
+	thaw, err := freeze(ctx, f.phone, c.App)
+	defer thaw()
+	if err != nil {
+		c.Missing = backup.MissingFailed
+		return nil
+	}
 	file, missing, err := f.copy(ctx, c.App, c.Path)
 	if err != nil || missing != "" {
 		c.Missing = missing
@@ -203,16 +219,18 @@ func (f *phoneFiles) take(ctx context.Context, p backup.Pack, c *backup.BackupCo
 	defer file.Close()
 	files, names := []*os.File{file}, []string{c.Path}
 	if isSQLite(file) {
-		wal, missing, err := f.copy(ctx, c.App, c.Path+"-wal")
-		switch {
-		case err != nil:
-			return err
-		case missing == "":
-			defer wal.Close()
-			files, names = append(files, wal), append(names, c.Path+"-wal")
-		case missing != backup.MissingFile:
-			c.Missing = missing
-			return nil
+		for _, side := range []string{"-wal", "-journal"} {
+			log, missing, err := f.copy(ctx, c.App, c.Path+side)
+			switch {
+			case err != nil:
+				return err
+			case missing == "":
+				defer log.Close()
+				files, names = append(files, log), append(names, c.Path+side)
+			case missing != backup.MissingFile:
+				c.Missing = missing
+				return nil
+			}
 		}
 	}
 	p.Signed(backup.BackupApp{Package: c.App, Signers: signers})
@@ -224,20 +242,17 @@ func (f *phoneFiles) take(ctx context.Context, p backup.Pack, c *backup.BackupCo
 	return nil
 }
 
-func freeze(ctx context.Context, phone appDataPhone, pkg string) func() {
-	set := func(ctx context.Context, on bool) {
+func freeze(ctx context.Context, phone appDataPhone, pkg string) (thaw func(), err error) {
+	set := func(ctx context.Context, on bool) error {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		_ = phone.Do(ctx, func(c *deviceapi.Client) error {
-			if !c.Hello().Has(deviceapi.FeatureAppFreeze) {
-				return nil
-			}
+		return phone.Do(ctx, func(c *deviceapi.Client) error {
 			_, err := c.FreezeApp(ctx, pkg, 0, on)
 			return err
 		})
 	}
-	set(ctx, true)
-	return func() { set(context.WithoutCancel(ctx), false) }
+	err = set(ctx, true)
+	return func() { _ = set(context.WithoutCancel(ctx), false) }, err
 }
 
 func isSQLite(f *os.File) bool {
@@ -294,7 +309,7 @@ func (b appFilesBack) RestoreApp(ctx context.Context, a backup.BackupApp, root *
 	if !ok {
 		return backup.ErrAppWaits
 	}
-	if len(a.Signers) > 0 && !slices.ContainsFunc(a.Signers, func(s string) bool { return slices.Contains(signers, s) }) {
+	if !slices.ContainsFunc(a.Signers, func(s string) bool { return slices.Contains(signers, s) }) {
 		return errOtherSigner
 	}
 	ctx, cancel := context.WithTimeout(ctx, appFileWait)
@@ -344,27 +359,42 @@ func (b appFilesBack) write(ctx context.Context, pkg string, root *os.Root, name
 	return deviceapi.WriteAppDataFile(ctx, conn, pkg, name, st.Size(), f)
 }
 
+// onlyWaits is true when nothing worse happened than an app that is not there yet.
+func onlyWaits(err error) bool {
+	if all, ok := err.(interface{ Unwrap() []error }); ok {
+		return !slices.ContainsFunc(all.Unwrap(), func(e error) bool { return !onlyWaits(e) })
+	}
+	return err == nil || errors.Is(err, backup.ErrAppWaits)
+}
+
+// nextRestoreTry waits longer after each failure: a try stops the app.
+func nextRestoreTry(last time.Duration, err error) time.Duration {
+	if onlyWaits(err) {
+		return appRestoreEvery
+	}
+	return min(last*2, appRestoreMax)
+}
+
 func (a *App) restoreAppFiles(ctx context.Context) {
 	phone := a.backupPhone()
 	if phone == nil {
 		return
 	}
-	t := time.NewTicker(appRestoreEvery)
-	defer t.Stop()
-	said := ""
+	wait, said := appRestoreEvery, ""
 	for {
 		left, err := a.Surfaces.Backups.RestoreApps(ctx, appFilesBack{phone})
 		if left == 0 {
 			return
 		}
-		if err != nil && !errors.Is(err, backup.ErrAppWaits) && err.Error() != said {
+		if !onlyWaits(err) && err.Error() != said {
 			said = err.Error()
 			a.Log.Warn("restored files of an app could not be put back on the phone yet", "err", err)
 		}
+		wait = nextRestoreTry(wait, err)
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-time.After(wait):
 		}
 	}
 }

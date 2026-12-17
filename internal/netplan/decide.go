@@ -140,7 +140,7 @@ func (ix *Index) Decide(c Conn) Decision {
 	default:
 		d.Wanted, d.Source = ix.appDefault(apps)
 	}
-	d.Strict = d.Source == SourceApp && slices.ContainsFunc(apps, ix.isStrict)
+	d.Strict = slices.ContainsFunc(apps, ix.isStrict)
 	d.Exit = d.Wanted
 	if d.Exit != routing.ExitDirect && d.Exit != routing.ExitBlock && !ix.ok[d.Exit] {
 		d.Reason = ReasonMissing

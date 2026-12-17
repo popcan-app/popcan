@@ -486,7 +486,7 @@ func (p parser) backup(raw json.RawMessage) (DeclaredBackup, error) {
 			return b, bad("defineBackup: name 1 to %d paths of %s, once", MaxPaths, app)
 		}
 		for _, f := range paths {
-			if !deviceapi.ValidAppDataPath(f) {
+			if len(f) > maxPath || !deviceapi.ValidAppDataPath(f) {
 				return b, bad(`defineBackup: %s must be a file of the app such as "data/files/notes.db"`, quoted(f))
 			}
 		}

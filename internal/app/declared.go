@@ -56,6 +56,16 @@ func (a *App) declaredDenied() map[string][]string {
 	return nil
 }
 
+// readDeclared has the limits of apps in place before the phone is reached. wireDeclared reads them again with the rest.
+func (a *App) readDeclared(ctx context.Context) {
+	all, err := skills.InForce(ctx, a.Store.Q)
+	if err != nil {
+		a.Log.Warn("the declarations of skills could not be read", "err", err)
+		return
+	}
+	a.declared.Store(inForceOf(all))
+}
+
 // wireDeclared acts on the approved declarations: now, and whenever an approval changes. Nothing here writes a choice of
 // the owner or deletes a value.
 func (a *App) wireDeclared(ctx context.Context) {
@@ -86,7 +96,7 @@ func (a *App) wireDeclared(ctx context.Context) {
 	sk.SweepStorage()
 	if a.Surfaces.Backups != nil {
 		a.Surfaces.Backups.SetSource(&backupFiles{inForce: sk.InForce, data: a.Agents.Data, storage: a.Agents.Storage, phone: a.backupPhone()})
-		if a.Surfaces.Backups.AppsWaiting() > 0 {
+		if a.Surfaces.Backups.FilesWaiting() > 0 {
 			a.background(ctx, a.restoreAppFiles)
 		}
 	}

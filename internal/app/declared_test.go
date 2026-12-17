@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -188,3 +189,83 @@ func TestWhyANetworkBlocks(t *testing.T) {
 type fakeChoices map[string]routing.Choice
 
 func (f fakeChoices) Choices(context.Context) (map[string]routing.Choice, error) { return f, nil }
+
+func (e *signInEnv) contents() map[string]backup.BackupContent {
+	e.t.Helper()
+	it, err := e.a.Surfaces.Backups.Create(e.t.Context(), "manual")
+	if err != nil || it.Status != "done" {
+		e.t.Fatalf("%+v %v", it, err)
+	}
+	out := map[string]backup.BackupContent{}
+	for _, c := range it.Contents {
+		out[c.Kind+" "+c.Path] = c
+	}
+	return out
+}
+
+func TestADatabaseOfAnAppIsCopiedWhole(t *testing.T) {
+	e := newSignInEnv(t)
+	e.declare(declaredFiles)
+	e.approve(declaredShop)
+	live := "SQLite format 3\x00 notes"
+	e.dev.PutAppData(shopApp, "data/files/notes.db", []byte(live))
+	e.dev.PutAppData(shopApp, "data/files/notes.db-journal", []byte("undo"))
+	if c := e.contents()["app data/files/notes.db"]; c.Files != 2 || c.Bytes != int64(len(live)+4) || c.Missing != "" {
+		t.Errorf("a change under way was copied without its journal: %+v", c)
+	}
+	e.dev.Update(func(st *deviceapitest.State) {
+		st.Features = slices.DeleteFunc(st.Features, func(f string) bool { return f == deviceapi.FeatureAppFreeze })
+	})
+	if err := e.a.Fleet.Restart(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if c := e.contents()["app data/files/notes.db"]; c.Missing != backup.MissingImage || c.Files != 0 {
+		t.Errorf("an image that cannot hold the app still was not named: %+v", c)
+	}
+}
+
+func TestAFileOfAnUnsignedAppStaysHere(t *testing.T) {
+	e := newSignInEnv(t)
+	e.declare(declaredFiles)
+	e.approve(declaredShop)
+	e.dev.PutAppData(shopApp, "data/files/notes.db", []byte("notes"))
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "data", "files"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "data", "files", "notes.db"), []byte("from the backup"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := (appFilesBack{e.a.Fleet}).RestoreApp(t.Context(), backup.BackupApp{Package: shopApp}, root, []string{"data/files/notes.db"}); err == nil {
+		t.Error("files of an app nobody vouches for went back")
+	}
+	if b, _ := e.dev.AppData(shopApp, "data/files/notes.db"); string(b) != "notes" {
+		t.Errorf("%q", b)
+	}
+}
+
+func TestDeclaredLimitsHoldFromTheStart(t *testing.T) {
+	e := newSignInEnv(t)
+	e.declare(declaredFiles)
+	e.approve(declaredShop)
+	b := &App{Store: e.a.Store, Log: e.a.Log}
+	b.readDeclared(t.Context())
+	if d := b.declaredDenied()[shopApp]; !slices.Equal(d, []string{"camera"}) || b.declaredNetworks()[shopApp].Country != "DE" {
+		t.Fatalf("%v %+v", d, b.declaredNetworks())
+	}
+}
+
+func TestRestoringAppFilesBacksOff(t *testing.T) {
+	d := appRestoreEvery
+	for range 20 {
+		d = nextRestoreTry(d, errOtherSigner)
+	}
+	if d != appRestoreMax || nextRestoreTry(d, errors.Join(backup.ErrAppWaits)) != appRestoreEvery || nextRestoreTry(d, nil) != appRestoreEvery || nextRestoreTry(d, errors.Join(backup.ErrAppWaits, errOtherSigner)) != appRestoreMax {
+		t.Fatal(d)
+	}
+}

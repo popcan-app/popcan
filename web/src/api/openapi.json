@@ -1036,7 +1036,7 @@
         "additionalProperties": false,
         "properties": {
           "appFiles": {
-            "description": "Restored files of apps that wait for the phone",
+            "description": "Apps whose restored files wait for the phone",
             "format": "int64",
             "type": "integer"
           },

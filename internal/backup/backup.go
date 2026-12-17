@@ -83,7 +83,7 @@ type BackupStatus struct {
 	Restoring     *BackupRestoreState `json:"restoring,omitempty"`
 	LastRestore   *BackupRestore      `json:"lastRestore,omitempty"`
 	EncryptKeyID  string              `json:"encryptKeyId,omitempty"`
-	AppFiles      int                 `json:"appFiles,omitempty" doc:"Restored files of apps that wait for the phone"`
+	AppFiles      int                 `json:"appFiles,omitempty" doc:"Apps whose restored files wait for the phone"`
 }
 
 type BackupRestoreState struct {
@@ -551,7 +551,7 @@ func (s *Service) Status(ctx context.Context, spec string, keep int) BackupStatu
 	if k, ok, _ := s.key(ctx); ok {
 		st.EncryptKeyID = k.ID()
 	}
-	st.AppFiles = s.AppsWaiting()
+	st.AppFiles = len(s.waitingApps())
 	s.mu.Lock()
 	st.Running, st.DevicesReady = s.running, s.devices != nil
 	if s.progress != nil {

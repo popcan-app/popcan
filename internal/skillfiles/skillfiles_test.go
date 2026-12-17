@@ -5,7 +5,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -150,4 +152,27 @@ func FuzzPath(f *testing.F) {
 			t.Fatalf("%q left the storage", p)
 		}
 	})
+}
+
+func TestLimitsHoldUnderParallelWrites(t *testing.T) {
+	s := New(t.TempDir(), Limits{Bytes: 1000, Files: 8, Total: 1500})
+	var wg sync.WaitGroup
+	for i := range 64 {
+		wg.Go(func() {
+			slug := []string{"shop", "bank"}[i%2]
+			_, _ = s.Write(slug, "f"+strconv.Itoa(i%24), make([]byte, 90), i%3 == 0)
+		})
+	}
+	wg.Wait()
+	var all int64
+	for _, slug := range []string{"shop", "bank"} {
+		list, err := s.Files(slug)
+		if err != nil || len(list) > 8 || sum(list) > 1000 {
+			t.Fatalf("%s: %d files, %d bytes, %v", slug, len(list), sum(list), err)
+		}
+		all += sum(list)
+	}
+	if all == 0 || all > 1500 {
+		t.Fatal(all)
+	}
 }

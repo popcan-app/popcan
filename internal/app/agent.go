@@ -195,10 +195,14 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Traces:       a.Traces,
 		SignIns:      skillSignIns{a},
 		NetworkReady: a.networkReady,
-		Storage:      ag.Storage,
-		Asks:         skillAsks{a},
-		Hide:         a.hide,
-		ScreenText:   func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
+		SlotFilled: func(ctx context.Context, key string) bool {
+			filled, err := a.Surfaces.Stash.SlotFilled(ctx, key)
+			return filled || err != nil
+		},
+		Storage:    ag.Storage,
+		Asks:       skillAsks{a},
+		Hide:       a.hide,
+		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		ReviewDrafts: func(ctx context.Context) bool {
 			return chatref.Client(ctx) != "" || !a.Settings.Bool(ctx, "approvals.auto")
 		},

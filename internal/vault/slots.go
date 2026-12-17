@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -86,26 +87,64 @@ func merge(a, b []string) []string {
 	return slices.Compact(out)
 }
 
+type slotClaim struct {
+	skill string
+	slot  declare.DeclaredSlot
+}
+
+// claimsOf puts the skills that use a slot already before newcomers, so a newcomer never changes what the slot is for.
+func claimsOf(bySkill map[string]declare.Declared, now map[string]StashSlot) []slotClaim {
+	var out []slotClaim
+	for _, slug := range slices.Sorted(maps.Keys(bySkill)) {
+		for _, d := range bySkill[slug].Slots {
+			out = append(out, slotClaim{slug, d})
+		}
+	}
+	rank := func(c slotClaim) int {
+		was := now[c.slot.Key]
+		switch {
+		case !slices.Contains(was.Skills, c.skill):
+			return 2
+		case was.Kind != c.slot.Kind:
+			return 1
+		}
+		return 0
+	}
+	slices.SortStableFunc(out, func(a, b slotClaim) int { return cmp.Compare(rank(a), rank(b)) })
+	return out
+}
+
+// SlotFilled says whether an entry already fills the slot for any profile.
+func (s *Service) SlotFilled(ctx context.Context, key string) (bool, error) {
+	rows, err := s.st.Q.StashSlots(ctx)
+	return slices.ContainsFunc(rows, func(r db.StashSlot) bool { return r.Key == key && r.EntryID.Valid }), err
+}
+
 // SyncSlots makes the slots those the approved skills declare, by skill. A slot nobody declares any more stays while an
 // entry fills it, and no entry is ever changed or deleted here.
 func (s *Service) SyncSlots(ctx context.Context, bySkill map[string]declare.Declared) error {
-	wants := map[string]*StashSlot{}
-	for _, slug := range slices.Sorted(maps.Keys(bySkill)) {
-		for _, d := range bySkill[slug].Slots {
-			w := wants[d.Key]
-			if w == nil {
-				wants[d.Key] = &StashSlot{Key: d.Key, Kind: d.Kind, Title: d.Title, Fields: merge(nil, d.Fields), Apps: merge(nil, d.Apps), Sites: merge(nil, d.Sites), Skills: []string{slug}}
-				continue
-			}
-			w.Skills = append(w.Skills, slug)
-			if w.Kind == d.Kind {
-				w.Fields, w.Apps, w.Sites = merge(w.Fields, d.Fields), merge(w.Apps, d.Apps), merge(w.Sites, d.Sites)
-			}
-		}
-	}
 	rows, err := s.st.Q.StashSlots(ctx)
 	if err != nil {
 		return err
+	}
+	now := map[string]StashSlot{}
+	for _, r := range rows {
+		if r.Profile == 0 {
+			now[r.Key] = slotOf(r)
+		}
+	}
+	wants := map[string]*StashSlot{}
+	for _, c := range claimsOf(bySkill, now) {
+		d := c.slot
+		w := wants[d.Key]
+		if w == nil {
+			wants[d.Key] = &StashSlot{Key: d.Key, Kind: d.Kind, Title: d.Title, Fields: merge(nil, d.Fields), Apps: merge(nil, d.Apps), Sites: merge(nil, d.Sites), Skills: []string{c.skill}}
+			continue
+		}
+		if w.Kind == d.Kind {
+			w.Skills = merge(w.Skills, []string{c.skill})
+			w.Fields, w.Apps, w.Sites = merge(w.Fields, d.Fields), merge(w.Apps, d.Apps), merge(w.Sites, d.Sites)
+		}
 	}
 	have := map[string]bool{}
 	for _, r := range rows {

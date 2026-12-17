@@ -77,19 +77,31 @@ type pack struct {
 	w        *writer
 	dir      string
 	seen     map[string]bool
+	dirs     map[string]bool
 	apps     []BackupApp
 	contents []BackupContent
 }
 
 func (p *pack) Dir() string { return p.dir }
 
+// add takes a name once. A file that changed into a folder while the backup was made is taken as what it was first.
 func (p *pack) add(name string, f *os.File) error {
 	c, ok := cleanName(name)
 	if !ok || c != name {
 		return ErrInvalid
 	}
-	if p.seen[name] {
+	if p.seen[name] || p.dirs[name] {
 		return nil
+	}
+	var above []string
+	for d := path.Dir(name); d != "."; d = path.Dir(d) {
+		if p.seen[d] {
+			return nil
+		}
+		above = append(above, d)
+	}
+	for _, d := range above {
+		p.dirs[d] = true
 	}
 	p.seen[name] = true
 	return p.w.addOpen(name, f)
@@ -184,6 +196,25 @@ func shift(root *os.Root, from, to string) error {
 	return root.Rename(from, to)
 }
 
+// fileInTheWay moves a file away that stands where name needs a folder.
+func fileInTheWay(root *os.Root, name string) error {
+	segs := strings.Split(name, "/")
+	for i := 1; i < len(segs); i++ {
+		p := strings.Join(segs[:i], "/")
+		st, err := root.Lstat(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if st.Mode().IsRegular() {
+			return shift(root, p, "restore.previous/"+p)
+		}
+	}
+	return nil
+}
+
 // applyDeclared puts each database and stored file of the backup in the place of the one there now, which goes to
 // restore.previous. What the backup does not hold stays as it is.
 func applyDeclared(dataDir string) error {
@@ -199,6 +230,9 @@ func applyDeclared(dataDir string) error {
 		}
 		for _, f := range files {
 			name := strings.TrimPrefix(f, "restore/")
+			if err := fileInTheWay(root, name); err != nil {
+				return err
+			}
 			old := []string{name}
 			if dir == dirData {
 				old = append(old, name+"-wal", name+"-shm", name+"-journal")
@@ -212,9 +246,6 @@ func applyDeclared(dataDir string) error {
 				return err
 			}
 		}
-	}
-	if err := root.RemoveAll(waitingApps); err != nil {
-		return err
 	}
 	if err := shift(root, "restore/"+dirApps, waitingApps+"/files"); err != nil {
 		return err
@@ -249,8 +280,8 @@ func (s *Service) waitingApps() map[string][]string {
 	return out
 }
 
-// AppsWaiting counts the restored files of apps that are not back on the phone yet.
-func (s *Service) AppsWaiting() int {
+// FilesWaiting counts the restored files of apps that are not back on the phone yet.
+func (s *Service) FilesWaiting() int {
 	n := 0
 	for _, f := range s.waitingApps() {
 		n += len(f)
@@ -261,7 +292,7 @@ func (s *Service) AppsWaiting() int {
 // RestoreApps writes the waiting files back, app by app, and forgets those that are done. It answers how many files still wait.
 func (s *Service) RestoreApps(ctx context.Context, r AppRestorer) (int, error) {
 	if _, err := s.begin(); err != nil {
-		return s.AppsWaiting(), nil
+		return s.FilesWaiting(), nil
 	}
 	defer s.end()
 	dir := filepath.Join(s.data, waitingApps)
@@ -279,7 +310,7 @@ func (s *Service) RestoreApps(ctx context.Context, r AppRestorer) (int, error) {
 			errs = append(errs, err)
 		}
 	}
-	left := s.AppsWaiting()
+	left := s.FilesWaiting()
 	if left == 0 {
 		errs = append(errs, os.RemoveAll(dir))
 	}
@@ -305,7 +336,7 @@ func (s *Service) SetSource(src Source) {
 }
 
 func (s *Service) collect(ctx context.Context, id string, w *writer) (*pack, error) {
-	p := &pack{w: w, seen: map[string]bool{}, contents: []BackupContent{}}
+	p := &pack{w: w, seen: map[string]bool{}, dirs: map[string]bool{}, contents: []BackupContent{}}
 	s.mu.Lock()
 	src := s.source
 	s.mu.Unlock()

@@ -166,6 +166,8 @@ type Deps struct {
 	SignIns SignIns
 	// NetworkReady waits for the network a skill declared and says why a run cannot start, or nothing.
 	NetworkReady func(ctx context.Context, ns []declare.DeclaredNetwork) (why string)
+	// SlotFilled says whether a Stash slot already holds an entry, for a skill that is new to it.
+	SlotFilled func(ctx context.Context, key string) bool
 	// Storage keeps the files of skills outside git.
 	Storage *skillfiles.Store
 	// Asks reaches the owner, who agrees before a function pays, sends or deletes. Without it nothing is asked, as in tests.

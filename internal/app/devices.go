@@ -77,6 +77,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	appupdates.Register(a.API, updates)
 	windows := browsers.New(browsers.Options{Fleet: m, Now: now, Log: a.Log})
 	a.closers = append(a.closers, windows.Close)
+	a.readDeclared(ctx)
 	perms := permpolicy.New(permpolicy.Options{Fleet: m, Settings: a.Settings, Store: a.Store.Q, Now: now, Log: a.Log, Denied: a.declaredDenied})
 	a.perms = perms
 	a.Settings.Subscribe(perms.Setting)

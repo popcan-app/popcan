@@ -884,3 +884,22 @@ func TestAStrictAppNeverGoesDirect(t *testing.T) {
 		}
 	}
 }
+
+func TestAStrictAppStaysCutOffUnderARule(t *testing.T) {
+	in := input()
+	in.Safety.KillSwitch = false
+	in.AppExits = map[string]string{"com.example.shop": routing.ExitBlock}
+	in.Strict = map[string]bool{"com.example.shop": true}
+	in.Rules = routing.Rules{Rules: []routing.Rule{{ID: "r1", Enabled: true, Exit: "wg-gone", Conditions: []routing.Condition{{Kind: "domain", Value: "x.example"}}}}}
+	p, err := Compile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ix := NewIndex(&p.Sidecar)
+	for pkg, want := range map[string]string{"com.example.shop": routing.ExitBlock, "com.example.tv": routing.ExitDirect} {
+		d := ix.Decide(Conn{UID: -1, Packages: []string{pkg}, Addr: netip.MustParseAddr("203.0.113.9"), Host: "x.example"})
+		if d.Source != SourceRule || d.Exit != want || ix.Refused(d, ReasonDown) != want {
+			t.Errorf("%s: %+v, refused %s", pkg, d, ix.Refused(d, ReasonDown))
+		}
+	}
+}

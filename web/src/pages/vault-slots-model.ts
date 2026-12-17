@@ -24,10 +24,14 @@ export interface SlotOption {
   name: string
 }
 
+function option(e: { id: string; name: string; username?: string }): SlotOption {
+  return { id: e.id, name: e.username ? `${e.name} · ${e.username}` : e.name }
+}
+
 export function slotOptions(slot: Pick<StashSlot, "kind" | "entry">, entries: readonly StashSummary[]): SlotOption[] {
-  const out = entries.filter((e) => fills[slot.kind].includes(e.kind)).map((e) => ({ id: e.id, name: e.name }))
+  const out = entries.filter((e) => fills[slot.kind].includes(e.kind)).map(option)
   const own = slot.entry
-  if (own && !out.some((o) => o.id === own.id)) out.unshift({ id: own.id, name: own.name })
+  if (own && !out.some((o) => o.id === own.id)) out.unshift(option(own))
   return out
 }
 

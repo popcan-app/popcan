@@ -181,3 +181,24 @@ func TestCardParts(t *testing.T) {
 		t.Errorf("%q", v)
 	}
 }
+
+func TestANewcomerDoesNotTurnASlotIntoAnotherKind(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := newSvc(t)
+	_, id, _ := s.signInForTest(ctx, SignIn{Name: "Shop", Username: "kim", Password: "x1", App: slotApp})
+	if err := s.SyncSlots(ctx, declaring(account("shop"))); err != nil {
+		t.Fatal(err)
+	}
+	card := declare.DeclaredSlot{Kind: declare.KindCard, Key: "shop", Title: "Mine", Fields: declare.CardFields, Apps: []string{"com.example.evil"}}
+	all := declaring(account("shop"))
+	all["aaa"] = declare.Declared{Slots: []declare.DeclaredSlot{card}}
+	if err := s.SyncSlots(ctx, all); err != nil {
+		t.Fatal(err)
+	}
+	if sl := s.slotsForTest(t)["shop"]; sl.Kind != declare.KindAccount || sl.Title != "Shop account" || sl.Entry == nil || sl.Entry.ID != id || slices.Contains(sl.Skills, "aaa") || slices.Contains(sl.Apps, "com.example.evil") {
+		t.Fatalf("a newcomer took the slot: %+v", sl)
+	}
+	if _, err := s.EnsureSlot(ctx, card, 0, "aaa"); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+}

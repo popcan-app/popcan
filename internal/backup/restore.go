@@ -12,7 +12,10 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 )
 
-const pendingFile = "PENDING"
+const (
+	pendingFile = "PENDING"
+	startedFile = "STARTED"
+)
 
 type RestoreRequest struct {
 	PhoneOnly   bool   `json:"phoneOnly,omitempty" doc:"Restore only the phone snapshot from the backup"`
@@ -231,10 +234,20 @@ func ApplyPending(dataDir string) (string, error) {
 		return "", ErrArchive
 	}
 	prev := filepath.Join(dataDir, "restore.previous")
-	if err := os.RemoveAll(prev); err != nil {
-		return "", err
+	_, err = os.Stat(filepath.Join(staging, startedFile))
+	if errors.Is(err, os.ErrNotExist) {
+		if err := errors.Join(os.RemoveAll(prev), os.RemoveAll(filepath.Join(dataDir, waitingApps))); err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(staging, startedFile), nil, 0o600); err != nil {
+			return "", err
+		}
 	}
 	if err := os.MkdirAll(prev, 0o700); err != nil {
+		return "", err
+	}
+	// The database comes last: while it waits, a restore that stopped half way goes on at the next start.
+	if err := applyDeclared(dataDir); err != nil {
 		return "", err
 	}
 	for _, name := range []string{nameDB, nameDB + "-wal", nameDB + "-shm", nameKey, dirSkills} {
@@ -246,9 +259,6 @@ func ApplyPending(dataDir string) (string, error) {
 		if err := moveIfExists(filepath.Join(staging, name), filepath.Join(dataDir, name)); err != nil {
 			return "", err
 		}
-	}
-	if err := applyDeclared(dataDir); err != nil {
-		return "", err
 	}
 	if err := os.RemoveAll(staging); err != nil {
 		return "", err

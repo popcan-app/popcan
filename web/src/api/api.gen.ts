@@ -276,7 +276,7 @@ export type BackupRestoreState = {
 }
 
 export type BackupStatus = {
-  /** Restored files of apps that wait for the phone */
+  /** Apps whose restored files wait for the phone */
   appFiles?: number
   bytes: number
   count: number

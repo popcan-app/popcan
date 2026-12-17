@@ -172,7 +172,7 @@ func Widens(old, next Declared) []string {
 	var out []string
 	for _, s := range next.Slots {
 		o, ok := old.Slot(s.Key)
-		if !ok || o.Kind != s.Kind || o.PerProfile != s.PerProfile || more(s.Fields, o.Fields) || more(s.places(), o.places()) {
+		if !ok || o.Kind != s.Kind || o.Title != s.Title || o.PerProfile != s.PerProfile || more(s.Fields, o.Fields) || more(s.places(), o.places()) {
 			out = append(out, lower(s.words()))
 		}
 	}

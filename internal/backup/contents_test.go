@@ -147,7 +147,14 @@ func TestDeclaredContentsComeBack(t *testing.T) {
 				t.Errorf("%s: %q", p, got)
 			}
 		}
-		if n := svc.AppsWaiting(); n != 1 {
+		put(t, filepath.Join(data, waitingApps, "files/com.example.shop/data/files/notes.db-wal"), "log")
+		if n := svc.Status(ctx, "", 1).AppFiles; n != 1 {
+			t.Fatalf("the panel says %d apps wait", n)
+		}
+		if err := os.Remove(filepath.Join(data, waitingApps, "files/com.example.shop/data/files/notes.db-wal")); err != nil {
+			t.Fatal(err)
+		}
+		if n := svc.FilesWaiting(); n != 1 {
 			t.Fatalf("%d files wait for the phone", n)
 		}
 		if left, err := svc.RestoreApps(ctx, &appBack{err: ErrAppWaits}); left != 1 || !errors.Is(err, ErrAppWaits) {
@@ -251,4 +258,72 @@ func FuzzDeclaredName(f *testing.F) {
 			t.Fatalf("%q was taken as %q", s, c)
 		}
 	})
+}
+
+type clashing struct{ packed }
+
+func (c clashing) Collect(_ context.Context, k Pack) error {
+	return errors.Join(
+		k.Storage("shop", "a", c.file("file")), k.Storage("shop", "a/b", c.file("under it")),
+		k.Storage("shop", "x/y", c.file("deep")), k.Storage("shop", "x", c.file("over it")),
+	)
+}
+
+func TestNamesThatClashDoNotSpoilABackup(t *testing.T) {
+	svc, st, data, _ := setup(t)
+	ctx := t.Context()
+	svc.SetSource(clashing{packed{t: t}})
+	it, err := svc.Create(ctx, "manual")
+	if err != nil || it.Status != "done" {
+		t.Fatalf("%+v %v", it, err)
+	}
+	put(t, filepath.Join(data, "storage/shop/a/new"), "a folder now")
+	put(t, filepath.Join(data, "storage/shop/x"), "a file now")
+	if _, err := svc.Restore(ctx, it.ID, RestoreRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+	if _, err := ApplyPending(data); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]string{
+		"storage/shop/a": "file", "storage/shop/x/y": "deep",
+		"restore.previous/storage/shop/a/new": "a folder now", "restore.previous/storage/shop/x": "a file now",
+	} {
+		if got := text(filepath.Join(data, p)); got != want {
+			t.Errorf("%s: %q", p, got)
+		}
+	}
+}
+
+func TestARestoreThatFailsCanBeTriedAgain(t *testing.T) {
+	svc, st, data, _ := setup(t)
+	ctx := t.Context()
+	svc.SetSource(packed{t: t})
+	it, err := svc.Create(ctx, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Restore(ctx, it.ID, RestoreRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+	put(t, filepath.Join(data, "agentdata/skill/shop/main.db"), "newer db")
+	if err := os.Symlink(t.TempDir(), filepath.Join(data, "storage")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyPending(data); err == nil {
+		t.Fatal("restored through a link")
+	}
+	if err := os.Remove(filepath.Join(data, "storage")); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := ApplyPending(data); err != nil || id != it.ID {
+		t.Fatalf("the server does not start any more: %q %v", id, err)
+	}
+	for p, want := range map[string]string{"storage/shop/invoices/a.txt": "file in the backup", "agentdata/skill/shop/main.db": "db in the backup", "restore.previous/agentdata/skill/shop/main.db": "newer db", "restore.apps/files/com.example.shop/data/files/notes.db": "app file"} {
+		if got := text(filepath.Join(data, p)); got != want {
+			t.Errorf("%s: %q", p, got)
+		}
+	}
 }

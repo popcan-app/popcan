@@ -18,10 +18,15 @@ type askedSignIns struct {
 	wait  bool
 	asked []skills.SignInCaller
 	fills []skills.SignInFill
+	// before runs while the request waits for its answer.
+	before func()
 }
 
 func (a *askedSignIns) Request(_ context.Context, c skills.SignInCaller, r skills.SignInAsk) (skills.SignInGiven, error) {
 	a.asked = append(a.asked, c)
+	if a.before != nil {
+		a.before()
+	}
 	if a.wait {
 		return skills.SignInGiven{}, skills.ErrWaiting
 	}

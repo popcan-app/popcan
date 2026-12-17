@@ -52,6 +52,8 @@ type declareEnv struct {
 	signIns *askedSignIns
 	asks    *owns
 	blocked string
+	filled  []string
+	storage *skillfiles.Store
 }
 
 func newDeclareEnv(t *testing.T) *declareEnv {
@@ -60,9 +62,10 @@ func newDeclareEnv(t *testing.T) *declareEnv {
 	t.Cleanup(func() { _ = st.Close() })
 	data := agentdata.New(t.TempDir(), clock)
 	t.Cleanup(func() { _ = data.Close() })
-	e := &declareEnv{signIns: &askedSignIns{}, asks: &owns{}}
+	e := &declareEnv{signIns: &askedSignIns{}, asks: &owns{}, storage: skillfiles.New(t.TempDir(), skillfiles.DefaultLimits)}
 	e.svc = skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{
-		Devices: fake.New(), Data: data, SignIns: e.signIns, Asks: e.asks, Storage: skillfiles.New(t.TempDir(), skillfiles.DefaultLimits),
+		Devices: fake.New(), Data: data, SignIns: e.signIns, Asks: e.asks, Storage: e.storage,
+		SlotFilled: func(_ context.Context, key string) bool { return slices.Contains(e.filled, key) },
 		NetworkReady: func(_ context.Context, ns []declare.DeclaredNetwork) string {
 			if len(ns) != 1 || ns[0].App != "com.example.shop" {
 				t.Errorf("%+v", ns)
@@ -256,4 +259,116 @@ func TestARunWaitsForItsNetwork(t *testing.T) {
 func pathParams(p string) json.RawMessage {
 	b, _ := json.Marshal(map[string]string{"path": p})
 	return b
+}
+
+func otherSkill(files scripthost.Files) scripthost.Files {
+	out := maps.Clone(files)
+	out["index.ts"] = module(map[string]string{"a": ":1"}) + `export const meta = { name: "Other", app: "com.example.other", apps: ["com.example.shop"] }`
+	return out
+}
+
+func TestAFilledSlotIsNamedInTheReview(t *testing.T) {
+	e := newDeclareEnv(t)
+	e.filled = []string{"shop"}
+	e.save(t, declaring)
+	rv, err := e.svc.Review(t.Context(), shopSlug)
+	if err != nil || !slices.ContainsFunc(rv.Declared.Added, func(l string) bool {
+		return strings.Contains(l, "slot shop ") && strings.Contains(l, "already filled")
+	}) {
+		t.Fatalf("the review does not say that a saved entry comes with the slot: %q %v", rv.Declared.Added, err)
+	}
+	approveAll(t, e.svc, shopSlug)
+	if rv, err = e.svc.Review(t.Context(), shopSlug); err != nil || strings.Contains(strings.Join(rv.Declared.Added, "\n"), "already filled") {
+		t.Fatalf("said again about its own slot: %q %v", rv.Declared.Added, err)
+	}
+}
+
+func TestASlotOfAnotherKindIsNamedInTheReview(t *testing.T) {
+	e := newDeclareEnv(t)
+	e.save(t, declaring)
+	approveAll(t, e.svc, shopSlug)
+	if _, err := e.svc.Save(t.Context(), "com-example-other", otherSkill(scripthost.Files{"stash.ts": strings.Replace(stashTS, "defineAccount", "defineSecret", 1)}), "Start", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	rv, err := e.svc.Review(t.Context(), "com-example-other")
+	if err != nil || !slices.ContainsFunc(rv.Declared.Added, func(l string) bool {
+		return strings.Contains(l, "slot shop ") && strings.Contains(l, "will not work") && strings.Contains(l, shopSlug)
+	}) {
+		t.Fatalf("%q %v", rv.Declared.Added, err)
+	}
+}
+
+func TestSkillsThatDisagreeAboutAnApp(t *testing.T) {
+	e := newDeclareEnv(t)
+	files := maps.Clone(declaring)
+	files["media.ts"] = strings.Replace(mediaTS, `camera: "disabled"`, `camera: "onDemand"`, 1)
+	e.save(t, files)
+	approveAll(t, e.svc, shopSlug)
+	other := otherSkill(scripthost.Files{
+		"network.ts": "import { network } from \"popcan\"\nexport const net = network.defineNetwork({ app: \"com.example.shop\", transport: \"offline\", inspect: false })\n",
+		"media.ts":   "import { media } from \"popcan\"\nexport const quiet = media.defineMedia({ app: \"com.example.shop\", camera: \"disabled\", microphone: \"disabled\" })\n",
+	})
+	if _, err := e.svc.Save(t.Context(), "com-example-other", other, "Start", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	rv, err := e.svc.Review(t.Context(), "com-example-other")
+	said := strings.Join(rv.Declared.Added, "\n")
+	for _, want := range []string{shopSlug + " also declares the network of com.example.shop", shopSlug + " also declares the camera and sound of com.example.shop"} {
+		if err != nil || !strings.Contains(said, want) {
+			t.Errorf("the review does not say %q: %s %v", want, said, err)
+		}
+	}
+	approveAll(t, e.svc, "com-example-other")
+	all, err := e.svc.InForce(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := skills.NetworkFor(all)["com.example.shop"]; n.Transport != declare.Offline || n.Inspect == nil || *n.Inspect {
+		t.Errorf("an approved limit does not hold: %+v", n)
+	}
+	if m := skills.MediaFor(all)["com.example.shop"]; m.Camera != declare.MediaDisabled || m.Microphone != declare.MediaDisabled || m.Display == nil {
+		t.Errorf("an approved limit does not hold: %+v", m)
+	}
+}
+
+func TestARunKeepsNoFilesForADeletedSkill(t *testing.T) {
+	e := newDeclareEnv(t)
+	files := maps.Clone(declaring)
+	files["index.ts"] = strings.Replace(declareCode, `export const noNeed`, `export const late = fn({ why: "Keep", mutates: true, needs }, () => { signin.request({ slot: "shop", reason: "To read" }); storage.write("late.txt", "x") })
+export const noNeed`, 1)
+	e.save(t, files)
+	approveAll(t, e.svc, shopSlug)
+	e.signIns.before = func() {
+		if err := e.svc.Delete(t.Context(), shopSlug, "Owner"); err != nil {
+			t.Error(err)
+		}
+	}
+	_, err := e.svc.Call(t.Context(), owner, shopSlug+"#late", nil, skills.Hooks{RunID: "run_1"})
+	if list, _ := e.storage.Files(shopSlug); err == nil || len(list) != 0 {
+		t.Fatalf("a run wrote for a skill that is gone: %+v %v", list, err)
+	}
+}
+
+func TestASharedDeclarationWaitsToo(t *testing.T) {
+	de := newDeclareEnv(t)
+	e := env{svc: de.svc}
+	const accounts = "shared/accounts.ts"
+	src := "import { stash } from \"popcan\"\nexport const account = stash.defineAccount({ key: \"shop\", title: \"Shop account\" })\n"
+	put(t, e, map[string]string{accounts: src})
+	files := maps.Clone(declaring)
+	files["index.ts"] = module(map[string]string{"a": ":1"}) + `export const meta = { name: "Shop", app: "com.example.shop" }`
+	files["stash.ts"] = "export { account } from \"../../shared/accounts\"\n"
+	de.save(t, files)
+	approveAll(t, de.svc, shopSlug)
+	if f, err := de.svc.InForce(t.Context()); err != nil || len(f[shopSlug].Slots) != 1 {
+		t.Fatalf("%+v %v", f, err)
+	}
+	draftFiles(t, e, agent, map[string]string{accounts: strings.Replace(src, `"shop"`, `"bank"`, 1)})
+	res, err := de.svc.ApplyWorkspace(t.Context(), agent, "Agent", "")
+	if err != nil || res.Applied || !res.Review {
+		t.Fatalf("a slot changed through shared/ without the owner: %+v %v", res, err)
+	}
+	if f, _ := de.svc.InForce(t.Context()); f[shopSlug].Slots[0].Key != "shop" {
+		t.Fatalf("%+v", f)
+	}
 }

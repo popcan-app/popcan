@@ -159,10 +159,10 @@ The module `signin` (need `devices.control`; DECISIONS 138): `request({app | sit
 
 ## Declarations (DECISIONS 150)
 
-`stash.ts`, `network.ts`, `media.ts` and `backup.ts` beside `index.ts` export what `stash.defineAccount`, `defineSecret`, `defineCard`, `network.defineNetwork`, `media.defineMedia` and `storage.defineBackup` return. `declared.go` runs them in a runner session of their own and hands the result to `internal/declare`. The declaration is kept with an approval; the one of the latest approval is in force, and `internal/app` applies it. The review carries it in `declared` (added, removed, unchanged) and `missed` (needs a newer device image). A draft that widens it waits for the owner.
+`stash.ts`, `network.ts`, `media.ts` and `backup.ts` beside `index.ts` export what `stash.defineAccount`, `defineSecret`, `defineCard`, `network.defineNetwork`, `media.defineMedia` and `storage.defineBackup` return. `declared.go` runs them in a runner session of their own and hands the result to `internal/declare`. The declaration is kept with an approval; the one of the latest approval is in force, and `internal/app` applies it. The review carries it in `declared` (added, removed, unchanged) and `missed` (needs a newer device image). A draft that widens it waits for the owner. `meetsOthers` adds what the declaration meets: a slot other skills use or an entry already fills, and an app another skill declares too. `NetworkFor` and `MediaFor` keep the limits of every skill.
 
 `signin.request({slot})` asks for what fills a slot. An account or secret works like any sign-in; a card needs the risk `pays` and a yes of the owner for the run.
 
 ## Stored files
 
-The module `storage` (need `storage`, `bindings_storage.go`) reads and writes the skill's files in `internal/skillfiles`. Like `db` and `kv`, it writes in a dry run too; tests get a store of their own.
+The module `storage` (need `storage`, `bindings_storage.go`) reads and writes the skill's files in `internal/skillfiles`. Like `db` and `kv`, it writes in a dry run too; tests get a store of their own. A run whose skill was deleted writes nothing more.

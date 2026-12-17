@@ -13,6 +13,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/declare"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 const declaredEntry = "popcan-declared.ts"
@@ -68,7 +69,12 @@ func (m Meta) declared() declare.Declared {
 // InForce is what the owner agreed to for every skill: the declaration of its latest approval. What a newer version
 // declares has no effect before it is approved.
 func (s *Service) InForce(ctx context.Context) (map[string]declare.Declared, error) {
-	rows, err := s.q.ListDeclared(ctx, "")
+	return InForce(ctx, s.q)
+}
+
+// InForce reads the same before there is a Service, for what has to hold from the start of the server.
+func InForce(ctx context.Context, q *db.Queries) (map[string]declare.Declared, error) {
+	rows, err := q.ListDeclared(ctx, "")
 	if err != nil {
 		return nil, ErrStorage
 	}
@@ -113,26 +119,51 @@ func (s *Service) declaredChanged(ctx context.Context) {
 	}
 }
 
-// sharedWith names the skills that already use a slot of d.
-func (s *Service) sharedWith(ctx context.Context, slug string, d declare.Declared) ([]string, error) {
-	if len(d.Slots) == 0 {
-		return nil, nil
-	}
+// meetsOthers says where d meets what is there already: slots other skills use or an entry fills, and apps other skills
+// declare too. was is what is in force for the skill itself.
+func (s *Service) meetsOthers(ctx context.Context, slug string, was, d declare.Declared) ([]string, error) {
 	all, err := s.InForce(ctx)
 	if err != nil {
 		return nil, err
 	}
+	delete(all, slug)
+	slugs := slices.Sorted(maps.Keys(all))
 	var out []string
 	for _, sl := range d.Slots {
-		var with []string
-		for _, other := range slices.Sorted(maps.Keys(all)) {
-			if _, ok := all[other].Slot(sl.Key); ok && other != slug {
-				with = append(with, other)
+		var with, other []string
+		for _, o := range slugs {
+			if x, ok := all[o].Slot(sl.Key); ok && x.Kind == sl.Kind {
+				with = append(with, o)
+			} else if ok {
+				other = append(other, o)
 			}
 		}
-		if len(with) > 0 {
+		_, had := was.Slot(sl.Key)
+		switch {
+		case len(other) > 0:
+			out = append(out, "The Stash slot "+sl.Key+" will not work for this skill: "+strings.Join(other, ", ")+" uses it for something else")
+		case len(with) > 0:
 			out = append(out, "The Stash slot "+sl.Key+" is the same one that "+strings.Join(with, ", ")+" uses")
+		case !had && s.deps.SlotFilled != nil && s.deps.SlotFilled(ctx, sl.Key):
+			out = append(out, "The Stash slot "+sl.Key+" is already filled, and this skill will use what is in it")
 		}
+	}
+	also := func(app, what string, has func(declare.Declared) bool) {
+		for _, o := range slugs {
+			if has(all[o]) {
+				out = append(out, o+" also declares the "+what+" of "+app+"; the limits of both hold, for the rest the skill of the app itself comes first")
+			}
+		}
+	}
+	for _, n := range d.Networks {
+		also(n.App, "network", func(x declare.Declared) bool {
+			return slices.ContainsFunc(x.Networks, func(y declare.DeclaredNetwork) bool { return y.App == n.App })
+		})
+	}
+	for _, m := range d.Media {
+		also(m.App, "camera and sound", func(x declare.Declared) bool {
+			return slices.ContainsFunc(x.Media, func(y declare.DeclaredMedia) bool { return y.App == m.App })
+		})
 	}
 	return out, nil
 }
@@ -143,11 +174,17 @@ func (s *Service) widensDeclared(ctx context.Context, slug string, next declare.
 	if err != nil {
 		return nil, err
 	}
-	out := declare.Widens(old, next)
-	fresh := next
-	fresh.Slots = slices.DeleteFunc(slices.Clone(next.Slots), func(sl declare.DeclaredSlot) bool { _, had := old.Slot(sl.Key); return had })
-	shared, err := s.sharedWith(ctx, slug, fresh)
-	return append(out, shared...), err
+	fresh := declare.Declared{
+		Slots: slices.DeleteFunc(slices.Clone(next.Slots), func(sl declare.DeclaredSlot) bool { _, had := old.Slot(sl.Key); return had }),
+		Networks: slices.DeleteFunc(slices.Clone(next.Networks), func(n declare.DeclaredNetwork) bool {
+			return slices.ContainsFunc(old.Networks, func(x declare.DeclaredNetwork) bool { return x.App == n.App })
+		}),
+		Media: slices.DeleteFunc(slices.Clone(next.Media), func(m declare.DeclaredMedia) bool {
+			return slices.ContainsFunc(old.Media, func(x declare.DeclaredMedia) bool { return x.App == m.App })
+		}),
+	}
+	met, err := s.meetsOthers(ctx, slug, old, fresh)
+	return append(declare.Widens(old, next), met...), err
 }
 
 // slotFor is the approved slot a run may ask for.
@@ -188,8 +225,8 @@ func (s *Service) reviewDeclared(ctx context.Context, rv *SkillReview, meta Meta
 	next := meta.declared()
 	rv.Declared = compareSets(old.Words(), next.Words())
 	rv.Missed = next.Missed()
-	shared, err := s.sharedWith(ctx, rv.Slug, next)
-	rv.Declared.Added = append(rv.Declared.Added, shared...)
+	met, err := s.meetsOthers(ctx, rv.Slug, old, next)
+	rv.Declared.Added = append(rv.Declared.Added, met...)
 	return err
 }
 
@@ -218,12 +255,40 @@ func pickFor[T any](all map[string]declare.Declared, items func(declare.Declared
 	return out
 }
 
+// NetworkFor also keeps the limits any of the skills declared for an app: offline and not inspected.
 func NetworkFor(all map[string]declare.Declared) map[string]declare.DeclaredNetwork {
-	return pickFor(all, func(d declare.Declared) []declare.DeclaredNetwork { return d.Networks }, func(n declare.DeclaredNetwork) string { return n.App })
+	out := pickFor(all, func(d declare.Declared) []declare.DeclaredNetwork { return d.Networks }, func(n declare.DeclaredNetwork) string { return n.App })
+	for _, d := range all {
+		for _, n := range d.Networks {
+			o := out[n.App]
+			if n.Transport == declare.Offline && o.Transport != declare.Offline {
+				o = declare.DeclaredNetwork{App: n.App, Transport: declare.Offline, Inspect: o.Inspect}
+			}
+			if n.Inspect != nil && !*n.Inspect {
+				o.Inspect = n.Inspect
+			}
+			out[n.App] = o
+		}
+	}
+	return out
 }
 
+// MediaFor also keeps a camera or microphone off that any of the skills switched off for an app.
 func MediaFor(all map[string]declare.Declared) map[string]declare.DeclaredMedia {
-	return pickFor(all, func(d declare.Declared) []declare.DeclaredMedia { return d.Media }, func(m declare.DeclaredMedia) string { return m.App })
+	out := pickFor(all, func(d declare.Declared) []declare.DeclaredMedia { return d.Media }, func(m declare.DeclaredMedia) string { return m.App })
+	for _, d := range all {
+		for _, m := range d.Media {
+			o := out[m.App]
+			if m.Camera == declare.MediaDisabled {
+				o.Camera = m.Camera
+			}
+			if m.Microphone == declare.MediaDisabled {
+				o.Microphone = m.Microphone
+			}
+			out[m.App] = o
+		}
+	}
+	return out
 }
 
 // networkReady lets a run start only when the network it declared is there.

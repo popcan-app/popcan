@@ -158,4 +158,4 @@ DNS log 2000 per device in memory.
 
 ## Strict apps
 
-An app entry may be strict (declared exits, DECISIONS 150): when its exit is not up, its traffic is refused and never falls back to the direct route, also with the kill switch off.
+An app entry may be strict (declared exits, DECISIONS 150): when its exit is not up, its traffic is refused and never falls back to the direct route, also with the kill switch off and also when a rule chose that exit. A rule that says `direct` is the owner's word and stands.
