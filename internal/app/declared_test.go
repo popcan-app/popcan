@@ -145,7 +145,7 @@ func TestDeclaredBackup(t *testing.T) {
 	if r, err := e.a.Surfaces.Backups.Restore(ctx, it.ID, backup.RestoreRequest{}); err != nil || !r.NeedsRestart {
 		t.Fatalf("%+v %v", r, err)
 	}
-	svc, phone := e.a.Surfaces.Backups, appFilesBack{e.a.Fleet}
+	svc, phone := e.a.Surfaces.Backups, appFilesBack{e.a.Fleet, e.a.Installs.Installing}
 	if _, err := backup.ApplyPending(e.dir); err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestAFileOfAnUnsignedAppStaysHere(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	if err := (appFilesBack{e.a.Fleet}).RestoreApp(t.Context(), backup.BackupApp{Package: shopApp}, root, []string{"data/files/notes.db"}); err == nil {
+	if err := (appFilesBack{e.a.Fleet, e.a.Installs.Installing}).RestoreApp(t.Context(), backup.BackupApp{Package: shopApp}, root, []string{"data/files/notes.db"}); err == nil {
 		t.Error("files of an app nobody vouches for went back")
 	}
 	if b, _ := e.dev.AppData(shopApp, "data/files/notes.db"); string(b) != "notes" {

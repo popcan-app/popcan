@@ -62,7 +62,7 @@ func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pa
 	if p.Place, p.Stop, err = g.a.Surfaces.SendLimits.Take(ctx, m.Channel, m.Count, p.Task); err != nil || p.Stop == nil || !waits {
 		return p, err
 	}
-	req.Limit = p.Stop
+	req.Limit, req.Apps = p.Stop, g.a.runApps(ctx, run.Skill)
 	t, err := g.a.Surfaces.Asks.Request(ctx, caller, req)
 	if errors.Is(err, asks.ErrFull) {
 		return p, nil
@@ -72,6 +72,17 @@ func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pa
 		return p, err
 	}
 	return p, sendAnswer(t)
+}
+
+// runApps is the app a run is in, for a request that no rule of an app is about but that should show there.
+func (a *App) runApps(ctx context.Context, skill string) []string {
+	if held := a.heldApp(ctx); len(held) > 0 {
+		return held
+	}
+	if sk, err := a.Agents.Skills.Get(ctx, skill); err == nil && sk.Meta.App != "" {
+		return []string{sk.Meta.App}
+	}
+	return nil
 }
 
 func sendAnswer(t asks.Ask) error {

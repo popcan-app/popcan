@@ -115,6 +115,8 @@ type Running struct {
 	// Task is the request's ForTask.
 	Task  string
 	Draft bool
+	// Caller is the kind of caller that started it, and Event the kind of event when that was a hook.
+	Caller, Event string
 }
 
 type runningKey struct{}
@@ -391,7 +393,7 @@ func (s *Service) execute(l *live) {
 				l.mu.Unlock()
 			},
 		}
-		res, err := s.call(With(ctx, Running{ID: l.run.ID, Skill: l.run.Skill, After: l.req.ResumeOf, Task: l.req.ForTask, Draft: l.req.Draft || l.req.DryRun}), l.req, hooks)
+		res, err := s.call(With(ctx, Running{ID: l.run.ID, Skill: l.run.Skill, After: l.req.ResumeOf, Task: l.req.ForTask, Draft: l.req.Draft || l.req.DryRun, Caller: l.req.Caller.Kind, Event: l.req.Event}), l.req, hooks)
 		l.mu.Lock()
 		l.run.FinishedAt = s.now().Unix()
 		switch {

@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/traffic"
@@ -34,7 +35,11 @@ type appGate interface {
 }
 
 const (
-	leaseWait     = 60 * time.Second
+	leaseWait = 60 * time.Second
+	// longWait is how long a lease takes before what was checked ahead of it is checked again.
+	longWait      = 100 * time.Millisecond
+	installWait   = 6 * time.Minute
+	installPoll   = 250 * time.Millisecond
 	maxShotSide   = 4096
 	shotLineSlack = 64 << 10
 	scrollSwipeMs = 400
@@ -130,15 +135,51 @@ func (d agentDevices) may(ctx context.Context, target string) error {
 	return d.enter(ctx, target, asks.Open)
 }
 
-// still refuses an app that is being installed. It is asked before the lease, and again after it, since an install looks
-// for leases once and then goes on.
-func (d agentDevices) still(apps []string) error {
-	for _, t := range apps {
-		if pkg, _, _ := strings.Cut(t, "@"); d.updating != nil && d.updating(pkg) {
-			return fmt.Errorf("%w: this app is being updated; try again in a minute", agenttools.ErrUnavailable)
+func (d agentDevices) ruled(ctx context.Context, targets ...string) error {
+	for _, t := range targets {
+		if err := d.may(ctx, t); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// still refuses an app that is being installed. It is asked before the lease, and again after it, since an install looks
+// for leases once and then goes on. A run cannot try again by itself, so it waits: the hook of an update starts while the
+// installer still ends.
+func (d agentDevices) still(ctx context.Context, apps []string) error {
+	busy := func() bool {
+		return d.updating != nil && slices.ContainsFunc(apps, func(t string) bool {
+			pkg, _, _ := strings.Cut(t, "@")
+			return d.updating(pkg)
+		})
+	}
+	if !busy() {
+		return nil
+	}
+	if _, run := runs.From(ctx); run {
+		for end := time.Now().Add(installWait); time.Now().Before(end); {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(installPoll):
+			}
+			if !busy() {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("%w: this app is being updated; try again in a minute", agenttools.ErrUnavailable)
+}
+
+// leaseAgain takes the lease and, when that took a while, checks again what was allowed before it: meanwhile the owner may
+// have changed a rule, and another work may have left its own app in front.
+func (d agentDevices) leaseAgain(ctx context.Context, display int, op string, apps []string, res []slots.Resource, again func() error) error {
+	from := time.Now()
+	if err := d.lease(ctx, display, op, apps, res); err != nil || time.Since(from) < longWait {
+		return err
+	}
+	return again()
 }
 
 // opened tells that an app really is in a profile: only a launch that went well shows it.
@@ -161,13 +202,13 @@ func (d agentDevices) lease(ctx context.Context, display int, op string, apps []
 	if wait <= 0 {
 		wait = leaseWait
 	}
-	if err := d.still(apps); err != nil {
+	if err := d.still(ctx, apps); err != nil {
 		return err
 	}
 	if err := d.works.Use(ctx, display, apps, res, wait); err != nil {
 		return leaseErr(err)
 	}
-	if err := d.still(apps); err != nil {
+	if err := d.still(ctx, apps); err != nil {
 		return err
 	}
 	if d.used != nil && len(apps) > 0 {
@@ -206,7 +247,13 @@ func (d agentDevices) guarded(ctx context.Context, display int, op string, mutat
 	if mutates {
 		apps = []string{top}
 	}
-	if err := d.lease(ctx, display, op, apps, res); err != nil {
+	if err := d.leaseAgain(ctx, display, op, apps, res, func() error {
+		now, err := d.top(ctx, display, op == "text", len(apps) > 0)
+		if err == nil && len(apps) > 0 && now != top {
+			return fmt.Errorf("%w: another app came to the front while you waited for the phone; look at the screen again", agenttools.ErrUnavailable)
+		}
+		return err
+	}); err != nil {
 		return err
 	}
 	return d.do(ctx, f)
@@ -588,7 +635,7 @@ func (d agentDevices) LaunchApp(ctx context.Context, display int, pkg string, pr
 	if err := d.may(ctx, target); err != nil {
 		return err
 	}
-	if err := d.lease(ctx, display, "launch", []string{target}, nil); err != nil {
+	if err := d.leaseAgain(ctx, display, "launch", []string{target}, nil, func() error { return d.may(ctx, target) }); err != nil {
 		return err
 	}
 	user := profile
@@ -628,7 +675,7 @@ func (d agentDevices) Open(ctx context.Context, display int, o agenttools.Open) 
 	if err := d.may(ctx, policyTarget); err != nil {
 		return err
 	}
-	if err := d.lease(ctx, display, "open", []string{policyTarget}, nil); err != nil {
+	if err := d.leaseAgain(ctx, display, "open", []string{policyTarget}, nil, func() error { return d.may(ctx, policyTarget) }); err != nil {
 		return err
 	}
 	user := o.Profile

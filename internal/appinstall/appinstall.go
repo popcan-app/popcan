@@ -40,6 +40,7 @@ const (
 	Agent    = "agent"
 	Owner    = "owner"
 	Night    = "night"
+	Backup   = "backup"
 
 	MaxActive = 200
 	keepJobs  = 200
@@ -61,7 +62,9 @@ var (
 	ErrBusy     = errors.New("appinstall: another file is being read")
 	ErrPhoneOff = errors.New("appinstall: the phone is off")
 	ErrChecksum = errors.New("appinstall: the phone received other bytes")
-	ErrVerdict  = errors.New("appinstall: this file cannot be installed")
+	// ErrLater is what BeforeUpdate answers while another backup or a restore goes on.
+	ErrLater   = errors.New("appinstall: a backup or a restore goes on")
+	ErrVerdict = errors.New("appinstall: this file cannot be installed")
 )
 
 type Phone interface {
@@ -144,7 +147,7 @@ type AppJob struct {
 	Size        int64  `json:"size,omitempty"`
 	Received    int64  `json:"received,omitempty" doc:"Bytes of size that came so far, only while downloading"`
 	Status      string `json:"status" enum:"queued,waiting,downloading,installing,done,failed,cancelled"`
-	Reason      string `json:"reason,omitempty" doc:"Why it waits (phone-off, agent, owner, source) or failed, as a code"`
+	Reason      string `json:"reason,omitempty" doc:"Why it waits (phone-off, agent, owner, source, backup) or failed, as a code"`
 	Auto        bool   `json:"auto" doc:"Popcan started it by itself"`
 	By          string `json:"by" enum:"owner,client,popcan"`
 	Label       string `json:"label,omitempty"`
@@ -666,7 +669,9 @@ func (s *Service) backup(ctx context.Context, r *db.AppJob) error {
 	if by := s.o.Anyone(); by != "" {
 		return waits(by)
 	}
-	if err := s.o.BeforeUpdate(ctx, "app:"+r.App); err != nil {
+	if err := s.o.BeforeUpdate(ctx, "app:"+r.App); errors.Is(err, ErrLater) {
+		return waits(Backup)
+	} else if err != nil {
 		return fails("backup")
 	}
 	s.backed = s.o.Now()

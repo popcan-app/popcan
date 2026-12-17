@@ -10,22 +10,23 @@ import (
 )
 
 const appEventAdd = `-- name: AppEventAdd :one
-INSERT INTO app_events (at, until, app, action, kind, actor, label, work, task, chat, run, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+INSERT INTO app_events (at, until, app, action, kind, actor, label, work, task, chat, run, code, started_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
 `
 
 type AppEventAddParams struct {
-	At     int64
-	Until  int64
-	App    string
-	Action string
-	Kind   string
-	Actor  string
-	Label  string
-	Work   string
-	Task   string
-	Chat   string
-	Run    string
-	Code   string
+	At        int64
+	Until     int64
+	App       string
+	Action    string
+	Kind      string
+	Actor     string
+	Label     string
+	Work      string
+	Task      string
+	Chat      string
+	Run       string
+	Code      string
+	StartedBy string
 }
 
 func (q *Queries) AppEventAdd(ctx context.Context, arg AppEventAddParams) (int64, error) {
@@ -42,6 +43,7 @@ func (q *Queries) AppEventAdd(ctx context.Context, arg AppEventAddParams) (int64
 		arg.Chat,
 		arg.Run,
 		arg.Code,
+		arg.StartedBy,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -61,7 +63,7 @@ func (q *Queries) AppEventCap(ctx context.Context, offset int64) (int64, error) 
 }
 
 const appEventLastUse = `-- name: AppEventLastUse :one
-SELECT id, at, until, app, "action", kind, actor, label, work, task, chat, run, code FROM app_events WHERE app = ? AND action = 'used' ORDER BY until DESC, id DESC LIMIT 1
+SELECT id, at, until, app, "action", kind, actor, label, work, task, chat, run, code, started_by FROM app_events WHERE app = ? AND action = 'used' ORDER BY until DESC, id DESC LIMIT 1
 `
 
 func (q *Queries) AppEventLastUse(ctx context.Context, app string) (AppEvent, error) {
@@ -81,6 +83,7 @@ func (q *Queries) AppEventLastUse(ctx context.Context, app string) (AppEvent, er
 		&i.Chat,
 		&i.Run,
 		&i.Code,
+		&i.StartedBy,
 	)
 	return i, err
 }
@@ -125,7 +128,7 @@ func (q *Queries) AppEventLastUses(ctx context.Context) ([]AppEventLastUsesRow, 
 }
 
 const appEventList = `-- name: AppEventList :many
-SELECT id, at, until, app, "action", kind, actor, label, work, task, chat, run, code FROM app_events
+SELECT id, at, until, app, "action", kind, actor, label, work, task, chat, run, code, started_by FROM app_events
 WHERE app = ?1 AND (at < ?2 OR (at = ?2 AND id < ?3))
 ORDER BY at DESC, id DESC LIMIT ?4
 `
@@ -165,6 +168,7 @@ func (q *Queries) AppEventList(ctx context.Context, arg AppEventListParams) ([]A
 			&i.Chat,
 			&i.Run,
 			&i.Code,
+			&i.StartedBy,
 		); err != nil {
 			return nil, err
 		}

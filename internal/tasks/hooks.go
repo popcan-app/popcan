@@ -124,8 +124,9 @@ func (s *Service) chain(ctx context.Context, all []Task) int64 {
 	return chain
 }
 
-// SetReadable tells whether the owner's settings still let skills and agents read an event, by its kind and id.
-func (s *Service) SetReadable(f func(ctx context.Context, kind, id string) bool) { s.readable = f }
+// SetReadable tells whether the owner's settings still let skills and agents read an event, by its kind, its id and the app
+// it came from.
+func (s *Service) SetReadable(f func(ctx context.Context, kind, id, app string) bool) { s.readable = f }
 
 func (s *Service) note(ctx context.Context, t Task, status string) {
 	if s.working(t) {
@@ -258,7 +259,7 @@ func (s *Service) Pump(ctx context.Context) int {
 		}
 		var e hooks.Event
 		ok := json.Unmarshal([]byte(r.Payload), &e) == nil
-		if ok && s.readable != nil && !s.readable(ctx, e.Kind, e.ID) {
+		if ok && s.readable != nil && !s.readable(ctx, e.Kind, e.ID, e.App) {
 			_ = s.q.DropTaskEvent(ctx, db.DropTaskEventParams{TaskID: r.TaskID, EventID: r.EventID})
 			s.note(ctx, t, StatusNoAccess)
 			continue

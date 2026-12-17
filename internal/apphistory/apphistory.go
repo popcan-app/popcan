@@ -53,6 +53,20 @@ const (
 
 var actions = []string{Used, Opened, Stopped, DataCleared, CacheCleared, Removed, Installed, Updated, Failed, Copied, Switched, Permissions, Rules}
 
+// What began a run or a chat.
+const (
+	StartedOwner  = "owner"
+	StartedAgent  = "agent"
+	StartedClient = "client"
+	StartedTask   = "task"
+	StartedHook   = "hook"
+	StartedWidget = "widget"
+	StartedPage   = "page"
+	StartedWallet = "wallet"
+)
+
+var starts = []string{StartedOwner, StartedAgent, StartedClient, StartedTask, StartedHook, StartedWidget, StartedPage, StartedWallet}
+
 var kinds = []string{KindOwner, KindAgent, KindSkill, KindClient, KindPopcan}
 
 // audited are the operations of the panel and of tokens the audit log already keeps, by their app.
@@ -83,6 +97,8 @@ type Who struct {
 	Task  string
 	Chat  string
 	Run   string
+	// StartedBy is one of the Started names, empty for what the owner began in a chat or in an app.
+	StartedBy string
 }
 
 type AppEvent struct {
@@ -96,7 +112,9 @@ type AppEvent struct {
 	Task   string `json:"task,omitempty" doc:"The scheduled task it was part of, as an id"`
 	Chat   string `json:"chat,omitempty" doc:"The chat it was part of, as an id"`
 	Run    string `json:"run,omitempty" doc:"The skill run it was part of, as an id"`
-	Code   string `json:"code,omitempty" doc:"Why an install failed, or the version that was installed"`
+	// StartedBy tells a run of a hook from one of a page or an agent.
+	StartedBy string `json:"startedBy,omitempty" enum:"owner,agent,client,task,hook,widget,page,wallet" doc:"What began the run or the chat, when it is known"`
+	Code      string `json:"code,omitempty" doc:"Why an install failed, or the version that was installed"`
 }
 
 type LastUse struct {
@@ -132,6 +150,9 @@ func clean(app string, w Who) (string, Who, bool) {
 		return "", w, false
 	}
 	w.Label = textcap.Line(w.Label, 80)
+	if !slices.Contains(starts, w.StartedBy) {
+		w.StartedBy = ""
+	}
 	for _, f := range []*string{&w.Actor, &w.Work, &w.Task, &w.Chat, &w.Run} {
 		*f = word(*f, 100)
 	}
@@ -162,7 +183,7 @@ func (s *Service) Record(ctx context.Context, app, action string, w Who, code st
 
 func (s *Service) add(ctx context.Context, app, action string, w Who, code string, now int64) (int64, error) {
 	id, err := s.q.AppEventAdd(ctx, db.AppEventAddParams{
-		At: now, Until: now, App: app, Action: action, Kind: w.Kind, Actor: w.Actor, Label: w.Label, Work: w.Work, Task: w.Task, Chat: w.Chat, Run: w.Run, Code: code,
+		At: now, Until: now, App: app, Action: action, Kind: w.Kind, Actor: w.Actor, Label: w.Label, Work: w.Work, Task: w.Task, Chat: w.Chat, Run: w.Run, Code: code, StartedBy: w.StartedBy,
 	})
 	if err == nil && s.Changed != nil {
 		s.Changed()
@@ -281,7 +302,7 @@ func (s *Service) List(ctx context.Context, app, page string, limit int) ([]AppE
 			i++
 			c = cursor{e.At, e.ID, math.MaxInt64}
 			out = append(out, AppEvent{
-				ID: "e" + strconv.FormatInt(e.ID, 10), At: e.At, Until: e.Until, App: e.App, Action: e.Action, Kind: e.Kind, Label: e.Label, Task: e.Task, Chat: e.Chat, Run: e.Run, Code: e.Code,
+				ID: "e" + strconv.FormatInt(e.ID, 10), At: e.At, Until: e.Until, App: e.App, Action: e.Action, Kind: e.Kind, Label: e.Label, Task: e.Task, Chat: e.Chat, Run: e.Run, Code: e.Code, StartedBy: e.StartedBy,
 			})
 			continue
 		}

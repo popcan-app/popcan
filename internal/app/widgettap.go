@@ -42,6 +42,8 @@ type widgetRunner struct {
 	runs widgetRuns
 	// auto is the owner's switch for automatic payments: with it the run itself asks, within the limits.
 	auto func(ctx context.Context) bool
+	// never says that the owner forbids paying in one of the apps, so nobody is asked about it.
+	never func(ctx context.Context, apps []string) bool
 }
 
 func (w widgetRunner) Function(ctx context.Context, ref string) (widgets.Function, error) {
@@ -53,7 +55,11 @@ func (w widgetRunner) Function(ctx context.Context, ref string) (widgets.Functio
 	if err != nil {
 		return widgets.Function{}, widgetRunErr(err)
 	}
-	return widgets.Function{Why: g.Function.Why, Tree: g.Skill.TreeHash, Pays: skills.Pays(g.Function) && (w.auto == nil || !w.auto(ctx))}, nil
+	apps := g.Targets(0)
+	if skills.Pays(g.Function) && w.never != nil && w.never(ctx, apps) {
+		return widgets.Function{}, widgets.ErrDenied
+	}
+	return widgets.Function{Apps: apps, Why: g.Function.Why, Tree: g.Skill.TreeHash, Pays: skills.Pays(g.Function) && (w.auto == nil || !w.auto(ctx))}, nil
 }
 
 func (w widgetRunner) Start(ctx context.Context, ref string, params json.RawMessage, confirmed string) (string, error) {
@@ -126,7 +132,11 @@ func (p widgetPayments) Confirm(ctx context.Context, r widgets.PaymentRequest) (
 	}
 	a, err := p.asks.Request(ctx, asks.Caller{Key: p.on.kind, Label: p.on.label, Run: r.ID}, asks.Request{
 		Kind: asks.KindPay, Action: r.Ref, Title: "Allow a payment by " + r.Ref + "?", Body: strings.Join(lines, "\n"), Details: string(r.Params), TTL: widgets.PaymentTTL,
+		Apps: r.Apps, Acts: []asks.Act{asks.Pay},
 	})
+	if err == nil && a.Status == asks.StatusDenied {
+		return "", widgets.ErrDenied
+	}
 	return a.Item, err
 }
 
@@ -161,6 +171,8 @@ type presses interface {
 func (a *App) wirePresses(ctx context.Context, on presser, ws presses) {
 	ws.SetRunner(widgetRunner{on: on, sk: a.Agents.Skills, runs: a.Agents.Runs, auto: func(ctx context.Context) bool {
 		return a.Surfaces.Asks != nil && a.Surfaces.Asks.PaysItself(ctx)
+	}, never: func(ctx context.Context, apps []string) bool {
+		return a.Surfaces.Asks != nil && a.Surfaces.Asks.Refuses(ctx, apps, []asks.Act{asks.Pay})
 	}})
 	if a.Surfaces.Asks != nil {
 		p := widgetPayments{on: on, asks: a.Surfaces.Asks, in: a.Surfaces.Inbox}

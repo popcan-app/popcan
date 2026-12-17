@@ -445,8 +445,11 @@ func TestTheValueIsNowhere(t *testing.T) {
 		e.get(token, path)
 	}
 	e.get(e.owner, "/api/v1/runs?task="+hooked)
-	for _, path := range []string{"/api/v1/tasks", "/api/v1/traces", "/api/v1/inbox", "/api/v1/runs", "/api/v1/runs/" + ran["run"].(string), "/api/v1/views", "/api/v1/pages", "/api/v1/pages/com-example-shop/page_seen", "/api/v1/home/widgets", "/api/v1/skills/com-example-shop/artifacts", "/api/v1/skills/com-example-shop/artifacts/seen", "/api/v1/stash", "/api/v1/stash-slots", "/api/v1/backups", "/api/v1/git-access", "/api/v1/views/com-example-shop/config", "/api/v1/agent/chats/" + chat, "/api/v1/signin/" + asked["id"].(string)} {
+	for _, path := range []string{"/api/v1/apps/workspaces", "/api/v1/apps/workspaces/" + shopApp, "/api/v1/apps/workspaces/" + shopApp + "/rules", "/api/v1/apps/updates/list", "/api/v1/apps/jobs", "/api/v1/apps/store", "/api/v1/tasks", "/api/v1/traces", "/api/v1/inbox", "/api/v1/runs", "/api/v1/runs/" + ran["run"].(string), "/api/v1/views", "/api/v1/pages", "/api/v1/pages/com-example-shop/page_seen", "/api/v1/home/widgets", "/api/v1/skills/com-example-shop/artifacts", "/api/v1/skills/com-example-shop/artifacts/seen", "/api/v1/stash", "/api/v1/stash-slots", "/api/v1/backups", "/api/v1/git-access", "/api/v1/views/com-example-shop/config", "/api/v1/agent/chats/" + chat, "/api/v1/signin/" + asked["id"].(string)} {
 		e.get(e.owner, path)
+	}
+	if history := e.get(e.owner, "/api/v1/apps/workspaces/"+shopApp+"/history"); !strings.Contains(history, `"kind":"skill"`) || !strings.Contains(history, `"kind":"agent"`) || !strings.Contains(history, `"kind":"client"`) {
+		t.Fatalf("the history of the app holds nothing of what happened, so it proves nothing: %s", history)
 	}
 	if len(e.get(e.owner, "/api/v1/traces/"+held["id"].(string))) < 1000 {
 		t.Fatal("no trace was read")

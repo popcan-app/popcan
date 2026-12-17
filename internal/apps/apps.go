@@ -94,17 +94,18 @@ const (
 )
 
 type AppUse struct {
-	Kind     string `json:"kind" enum:"owner,agent,skill,client"`
-	Label    string `json:"label,omitempty" doc:"The name of the agent, skill or client"`
-	Title    string `json:"title,omitempty" doc:"What the work is called: the chat, task or run"`
-	Work     string `json:"work,omitempty"`
-	Chat     string `json:"chat,omitempty"`
-	Task     string `json:"task,omitempty" doc:"The scheduled task, as an id"`
-	Run      string `json:"run,omitempty"`
-	Display  int    `json:"display"`
-	Since    int64  `json:"since,omitempty"`
-	Paused   bool   `json:"paused,omitempty"`
-	Position int    `json:"position,omitempty" doc:"Place in the queue, for next"`
+	Kind      string `json:"kind" enum:"owner,agent,skill,client"`
+	Label     string `json:"label,omitempty" doc:"The name of the agent, skill or client"`
+	Title     string `json:"title,omitempty" doc:"What the work is called: the chat, task or run"`
+	Work      string `json:"work,omitempty"`
+	Chat      string `json:"chat,omitempty"`
+	Task      string `json:"task,omitempty" doc:"The scheduled task, as an id"`
+	Run       string `json:"run,omitempty"`
+	StartedBy string `json:"startedBy,omitempty" enum:"owner,agent,client,task,hook,widget,page,wallet" doc:"What began the run or the chat, when it is known"`
+	Display   int    `json:"display"`
+	Since     int64  `json:"since,omitempty"`
+	Paused    bool   `json:"paused,omitempty"`
+	Position  int    `json:"position,omitempty" doc:"Place in the queue, for next"`
 }
 
 type AppAsk struct {
@@ -173,7 +174,7 @@ type AppOverview struct {
 func (s *Service) Seen(ctx context.Context, app string, who apphistory.Who, there bool) {
 	s.mu.Lock()
 	if who.Work != "" {
-		if len(s.seen) >= 1000 {
+		if len(s.seen) >= maxSeen {
 			clear(s.seen)
 		}
 		s.seen[who.Work] = seen{who, app}
@@ -185,6 +186,21 @@ func (s *Service) Seen(ctx context.Context, app string, who apphistory.Who, ther
 	_ = s.o.History.Use(ctx, app, who)
 }
 
+// Begun names a work before it did anything in an app: a run holds its apps, or waits for them, from its start.
+func (s *Service) Begun(who apphistory.Who) {
+	if who.Work == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.seen) >= maxSeen {
+		clear(s.seen)
+	}
+	s.seen[who.Work] = seen{who: who}
+}
+
+const maxSeen = 1000
+
 var workKinds = map[work.Kind]string{work.KindChat: apphistory.KindAgent, work.KindTask: apphistory.KindAgent, work.KindRun: apphistory.KindSkill, work.KindMCP: apphistory.KindClient}
 
 func (s *Service) use(w work.View, display int, since int64) AppUse {
@@ -193,7 +209,10 @@ func (s *Service) use(w work.View, display int, since int64) AppUse {
 	last, ok := s.seen[w.ID]
 	s.mu.Unlock()
 	if who := last.who; ok {
-		u.Kind, u.Label, u.Chat, u.Task, u.Run = who.Kind, who.Label, who.Chat, who.Task, who.Run
+		u.Kind, u.Label, u.Chat, u.Task, u.Run, u.StartedBy = who.Kind, who.Label, who.Chat, who.Task, who.Run, who.StartedBy
+		if u.Title == u.Run {
+			u.Title = ""
+		}
 	}
 	return u
 }

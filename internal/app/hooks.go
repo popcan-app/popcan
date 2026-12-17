@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/calls"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/hooks"
@@ -122,7 +123,7 @@ func (a *App) hookNotification(ctx context.Context, n deviceapi.Notification, bo
 			e.Senders = append(e.Senders, m.Sender)
 		}
 	}
-	a.arrived(ctx, e, "", readable)
+	a.arrived(ctx, e, "", readable && a.readable(ctx, hooks.Notification, e.ID, app))
 }
 
 func (a *App) hookMail(ctx context.Context, m mail.NewMail) {
@@ -139,7 +140,7 @@ func (a *App) hookMail(ctx context.Context, m mail.NewMail) {
 	}
 	a.arrived(ctx, hooks.Event{
 		Kind: hooks.Mail, ID: m.ID, At: m.At.UnixMilli(), From: m.From, Name: m.FromName, To: strings.Join(m.To, ", "), Title: m.Subject, Text: m.Text,
-	}, m.Code, a.readable(ctx, hooks.Mail, m.ID))
+	}, m.Code, a.readable(ctx, hooks.Mail, m.ID, ""))
 }
 
 func (a *App) ownNumber(ctx context.Context, n string) bool {
@@ -160,7 +161,7 @@ func (a *App) hookSMS(ctx context.Context, m numbers.NewSMS) {
 	if svc == nil || a.ownNumber(ctx, m.From) {
 		return
 	}
-	a.arrived(ctx, hooks.Event{Kind: hooks.SMS, ID: m.ID, At: m.At.UnixMilli(), From: m.From, To: m.Number, Text: m.Text}, m.Code, a.readable(ctx, hooks.SMS, m.ID))
+	a.arrived(ctx, hooks.Event{Kind: hooks.SMS, ID: m.ID, At: m.At.UnixMilli(), From: m.From, To: m.Number, Text: m.Text}, m.Code, a.readable(ctx, hooks.SMS, m.ID, ""))
 }
 
 func (a *App) hookCall(ctx context.Context, w calls.Written) {
@@ -187,7 +188,7 @@ func (a *App) hookCall(ctx context.Context, w calls.Written) {
 	if l, err := a.Store.Q.TelLineGet(ctx, c.LineID); err == nil {
 		e.To = l.Number
 	}
-	a.arrived(ctx, e, "", a.readable(ctx, hooks.Call, c.ID))
+	a.arrived(ctx, e, "", a.readable(ctx, hooks.Call, c.ID, ""))
 }
 
 func (a *App) hookUpdated(ctx context.Context, pk deviceapi.Package, was string, code int64) {
@@ -295,7 +296,7 @@ func (x arrivals) Await(ctx context.Context, _ skills.CommCaller, w skills.Await
 	default:
 		return hooks.Event{}, skills.ErrTooManyWaits
 	}
-	if !x.a.readable(ctx, w.Filter.On, "") {
+	if !x.a.readable(ctx, w.Filter.On, "", w.Filter.App) {
 		return hooks.Event{}, skills.ErrCommDenied
 	}
 	if !w.KeepPhone {
@@ -314,11 +315,17 @@ func (x arrivals) Await(ctx context.Context, _ skills.CommCaller, w skills.Await
 	return x.wait(ctx, w)
 }
 
-// readable says whether the settings of the owner let skills and agents read a kind of event, or the one with this id.
-func (a *App) readable(ctx context.Context, kind, id string) bool {
+// readable says whether the settings of the owner let skills and agents read a kind of event, or the one with this id. app
+// is whose notification it is: an app agents may never use tells them nothing either.
+func (a *App) readable(ctx context.Context, kind, id, app string) bool {
 	s := a.Surfaces
 	switch kind {
 	case hooks.Notification:
+		if app != "" {
+			if l, err := a.appRule(ctx, app, asks.Open); err != nil || l == asks.Never {
+				return false
+			}
+		}
 		return a.Notify.AppNotifications(ctx)
 	case hooks.Mail:
 		if s.Mail == nil {

@@ -94,6 +94,7 @@ type App struct {
 	scripts         scripthost.Engine
 	scriptContainer bool
 	scriptZone      string
+	restored        bool
 	sweepScripts    func(context.Context) error
 	// skillsRead closes once every skill is read. It is nil without an engine.
 	skillsRead <-chan struct{}

@@ -251,7 +251,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 	})
 
-	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Leases: runLeases{works: a.Works, skills: ag.Skills}, Hide: a.hide, TaskOf: a.chatTask})
+	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Leases: runLeases{works: a.Works, skills: ag.Skills, begun: a.runBegun}, Hide: a.hide, TaskOf: a.chatTask})
 	ag.Runs.Start(ctx)
 	a.closers = append(a.closers, ag.Runs.Close)
 	runs.Register(a.API, ag.Runs, ag.Skills)

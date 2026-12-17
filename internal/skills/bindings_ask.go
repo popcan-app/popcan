@@ -196,6 +196,9 @@ func (st *runState) enter(ctx context.Context) error {
 	return nil
 }
 
+// Targets are the apps a run of the function acts in, the skill's own first.
+func (g Grant) Targets(profile int) []string { return runTargets(g.Skill.Meta, g.Needs, profile) }
+
 // runTargets are the apps a run acts in, the skill's own first, as targets of its profile.
 func runTargets(m Meta, needs []string, profile int) []string {
 	apps := runApps(m, needs)

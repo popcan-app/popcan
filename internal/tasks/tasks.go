@@ -172,7 +172,7 @@ type Service struct {
 	onEvent   func(Task, Notice)
 	onDeleted func(ctx context.Context, id string)
 	ended     map[string]time.Time
-	readable  func(ctx context.Context, kind, id string) bool
+	readable  func(ctx context.Context, kind, id, app string) bool
 	files     Files
 	filesMu   sync.Mutex
 	pumpMu    sync.Mutex

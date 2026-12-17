@@ -34,6 +34,9 @@ func WithScriptContainer(zone string) Option {
 	return func(a *App) { a.scriptContainer, a.scriptZone = true, zone }
 }
 
+// WithRestored says that the database is an earlier one that a restore just put in place.
+func WithRestored() Option { return func(a *App) { a.restored = true } }
+
 // noScripts is the engine of the commands that never run a skill.
 type noScripts struct{}
 

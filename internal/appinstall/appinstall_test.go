@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -720,6 +721,25 @@ func TestCancellingDoesNotCutABackup(t *testing.T) {
 	e.s.Pass(t.Context())
 	if cut != nil || e.job(j.ID).Status != Cancelled || e.installed(notes) != 2 {
 		t.Fatal(cut, e.job(j.ID))
+	}
+}
+
+func TestAnUpdateWaitsForTheBackupUnderWay(t *testing.T) {
+	e := newEnv(t)
+	e.offer("notes 3", 3)
+	j, err := e.s.Update(t.Context(), notes, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.backup = fmt.Errorf("%w: files go back to the phone", ErrLater)
+	e.s.Pass(t.Context())
+	if got := e.job(j.ID); got.Status != Waiting || got.Reason != Backup {
+		t.Fatalf("a backup that runs already failed the update: %+v", got)
+	}
+	e.backup = nil
+	e.s.Pass(t.Context())
+	if got := e.job(j.ID); got.Status != Done || e.installed(notes) != 3 {
+		t.Fatalf("%+v", got)
 	}
 }
 

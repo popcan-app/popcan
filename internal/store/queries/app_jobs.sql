@@ -37,5 +37,8 @@ UPDATE app_jobs SET status = 'cancelled', updated_at = sqlc.arg(now), finished_a
 -- name: AppJobResume :exec
 UPDATE app_jobs SET reason = '', status = 'queued' WHERE finished_at = 0 AND status IN ('downloading', 'installing');
 
+-- name: AppJobsEnd :exec
+UPDATE app_jobs SET status = 'cancelled', reason = sqlc.arg(reason), updated_at = sqlc.arg(now), finished_at = sqlc.arg(now) WHERE finished_at = 0;
+
 -- name: AppJobPrune :exec
 DELETE FROM app_jobs WHERE finished_at > 0 AND id NOT IN (SELECT id FROM app_jobs WHERE finished_at > 0 ORDER BY finished_at DESC, id DESC LIMIT ?);

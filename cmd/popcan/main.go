@@ -101,14 +101,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err := app.EnsureDataDir(cfg); err != nil {
 		return err
 	}
+	var opts []app.Option
 	if cmd == "server" {
 		if id, err := backup.ApplyPending(cfg.DataDir); err != nil {
 			return err
 		} else if id != "" {
 			log.Info("restored a backup", "backup", id)
+			opts = append(opts, app.WithRestored())
 		}
 	}
-	var opts []app.Option
 	if cmd == "server" {
 		opts = append(opts, app.WithScriptContainer(os.Getenv("TZ")))
 	}

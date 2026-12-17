@@ -663,6 +663,20 @@
             "description": "The skill run it was part of, as an id",
             "type": "string"
           },
+          "startedBy": {
+            "description": "What began the run or the chat, when it is known",
+            "enum": [
+              "owner",
+              "agent",
+              "client",
+              "task",
+              "hook",
+              "widget",
+              "page",
+              "wallet"
+            ],
+            "type": "string"
+          },
           "task": {
             "description": "The scheduled task it was part of, as an id",
             "type": "string"
@@ -878,7 +892,7 @@
             "type": "string"
           },
           "reason": {
-            "description": "Why it waits (phone-off, agent, owner, source) or failed, as a code",
+            "description": "Why it waits (phone-off, agent, owner, source, backup) or failed, as a code",
             "type": "string"
           },
           "received": {
@@ -1458,6 +1472,20 @@
           "since": {
             "format": "int64",
             "type": "integer"
+          },
+          "startedBy": {
+            "description": "What began the run or the chat, when it is known",
+            "enum": [
+              "owner",
+              "agent",
+              "client",
+              "task",
+              "hook",
+              "widget",
+              "page",
+              "wallet"
+            ],
+            "type": "string"
           },
           "task": {
             "description": "The scheduled task, as an id",

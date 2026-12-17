@@ -229,13 +229,16 @@ func (s *Service) askToPay(ctx context.Context, info PageInfo, t pagedef.Tap, ro
 	if err := s.record(ctx, row); err != nil {
 		return PageAnswer{}, err
 	}
-	item, err := s.pay.Confirm(ctx, widgets.PaymentRequest{ID: row.ID, Widget: info.Title, Label: t.Label, Ref: t.Action, Why: fn.Why, Params: params})
+	item, err := s.pay.Confirm(ctx, widgets.PaymentRequest{ID: row.ID, Widget: info.Title, Label: t.Label, Ref: t.Action, Why: fn.Why, Params: params, Apps: fn.Apps})
 	if err != nil {
 		if err := s.Q.DeletePageTap(ctx, row.ID); err != nil {
 			return PageAnswer{}, err
 		}
 		if errors.Is(err, widgets.ErrInvalid) {
 			return refused(widgets.ReasonInput), nil
+		}
+		if errors.Is(err, widgets.ErrDenied) {
+			return refused(widgets.ReasonDenied), nil
 		}
 		return refused(widgets.ReasonBusy), nil
 	}

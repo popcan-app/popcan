@@ -377,7 +377,7 @@ func TestARightTakenBackWhileAnEventWaits(t *testing.T) {
 	e := newHookEnv(t, ":memory:", noon)
 	ctx := t.Context()
 	may := true
-	e.svc.SetReadable(func(_ context.Context, kind, id string) bool { return may && kind == hooks.Mail && id != "" })
+	e.svc.SetReadable(func(_ context.Context, kind, id, _ string) bool { return may && kind == hooks.Mail && id != "" })
 	task := e.sync(t, invoice("read", "@shop.example"))
 	e.svc.Event(ctx, e.mail("m1", "Order 1"), true)
 	may = false

@@ -161,7 +161,7 @@ func testHooksModule(files scripthost.Files) scripthost.Module {
 }
 
 // mayGetEvent looks again at the right to read what started a run: the skill or a setting may have changed while it was queued.
-func (s *Service) mayGetEvent(ctx context.Context, g Grant, event string) error {
+func (s *Service) mayGetEvent(ctx context.Context, g Grant, event string, params json.RawMessage) error {
 	kind, id, ok := strings.Cut(event, ":")
 	if !ok {
 		return nil
@@ -169,7 +169,13 @@ func (s *Service) mayGetEvent(ctx context.Context, g Grant, event string) error 
 	if need := hooks.Need(kind); !slices.Contains(g.Needs, need) {
 		return fmt.Errorf("%w: what started it needs %s", ErrDenied, need)
 	}
-	if s.deps.Readable != nil && !s.deps.Readable(ctx, kind, id) {
+	var p struct {
+		Event struct {
+			App string `json:"app"`
+		} `json:"event"`
+	}
+	_ = json.Unmarshal(params, &p)
+	if s.deps.Readable != nil && !s.deps.Readable(ctx, kind, id, p.Event.App) {
 		return ErrCommDenied
 	}
 	return nil

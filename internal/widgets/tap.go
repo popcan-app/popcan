@@ -28,6 +28,7 @@ var (
 	// What a Runner answers when it cannot run a function.
 	ErrNoFunction  = errors.New("widgets: no such function")
 	ErrNotApproved = errors.New("widgets: the function is not approved")
+	ErrDenied      = errors.New("widgets: a rule of the owner refuses it")
 	ErrPaused      = errors.New("widgets: the skill is paused")
 	ErrBusy        = errors.New("widgets: too much is running")
 )
@@ -74,6 +75,8 @@ type Function struct {
 	Why  string
 	Tree string
 	Pays bool
+	// Apps are the apps it works in, its own first, for the owner's rules about them.
+	Apps []string
 }
 
 // Runner runs the skill functions behind a widget's buttons, with the rights of a widget and never of the owner.
@@ -95,10 +98,12 @@ type PaymentRequest struct {
 	Ref    string
 	Why    string
 	Params json.RawMessage
+	Apps   []string
 }
 
 // Payments is the one seam between widgets and paying: a tap on a function that pays never runs it, it asks here. The
-// answer comes back through PaymentAnswered. ErrInvalid says that the owner could not be shown all of it.
+// answer comes back through PaymentAnswered. ErrInvalid says that the owner could not be
+// shown all of it, ErrDenied that a rule of the owner refuses it.
 type Payments interface {
 	Confirm(ctx context.Context, r PaymentRequest) (item string, err error)
 }
@@ -303,14 +308,17 @@ func (s *Service) askToPay(ctx context.Context, w Widget, t widgetdef.Tap, row d
 	if err := s.record(ctx, w, row, plan{}); err != nil {
 		return TapAnswer{}, err
 	}
-	item, err := s.pay.Confirm(ctx, PaymentRequest{ID: row.ID, Widget: w.Title, Label: t.Label, Ref: t.Action, Why: fn.Why, Params: params})
+	item, err := s.pay.Confirm(ctx, PaymentRequest{ID: row.ID, Widget: w.Title, Label: t.Label, Ref: t.Action, Why: fn.Why, Params: params, Apps: fn.Apps})
 	if err != nil {
 		if err := s.q.DeleteWidgetTap(ctx, row.ID); err != nil {
 			return TapAnswer{}, err
 		}
 		reason := ReasonBusy
-		if errors.Is(err, ErrInvalid) {
+		switch {
+		case errors.Is(err, ErrInvalid):
 			reason = ReasonInput
+		case errors.Is(err, ErrDenied):
+			reason = ReasonDenied
 		}
 		return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeRefused, Reason: reason})
 	}
@@ -576,6 +584,8 @@ func ReasonOf(err error) string {
 	switch {
 	case errors.Is(err, ErrNotApproved):
 		return ReasonNotApproved
+	case errors.Is(err, ErrDenied):
+		return ReasonDenied
 	case errors.Is(err, ErrPaused):
 		return ReasonPaused
 	case errors.Is(err, ErrBusy):

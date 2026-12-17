@@ -363,3 +363,17 @@ func (q *Queries) AppJobState(ctx context.Context, arg AppJobStateParams) (int64
 	}
 	return result.RowsAffected()
 }
+
+const appJobsEnd = `-- name: AppJobsEnd :exec
+UPDATE app_jobs SET status = 'cancelled', reason = ?1, updated_at = ?2, finished_at = ?2 WHERE finished_at = 0
+`
+
+type AppJobsEndParams struct {
+	Reason string
+	Now    int64
+}
+
+func (q *Queries) AppJobsEnd(ctx context.Context, arg AppJobsEndParams) error {
+	_, err := q.db.ExecContext(ctx, appJobsEnd, arg.Reason, arg.Now)
+	return err
+}

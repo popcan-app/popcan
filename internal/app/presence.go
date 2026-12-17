@@ -20,6 +20,8 @@ type presence struct {
 	sk  *skills.Service
 	now func() time.Time
 	mu  sync.Mutex
+	// looking keeps an older answer of the phone from being recorded after a newer one.
+	looking sync.Mutex
 }
 
 func (p *presence) list(ctx context.Context) ([]deviceapi.Package, deviceapi.SignatureState, error) {
@@ -39,6 +41,8 @@ func (p *presence) list(ctx context.Context) ([]deviceapi.Package, deviceapi.Sig
 }
 
 func (p *presence) refresh(ctx context.Context) {
+	p.looking.Lock()
+	defer p.looking.Unlock()
 	ps, sig, err := p.list(ctx)
 	if err != nil || len(ps) == 0 {
 		return

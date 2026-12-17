@@ -134,6 +134,8 @@ func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func
 type runLeases struct {
 	works  *work.Service
 	skills *skills.Service
+	// begun hears which run a new work is for, before it has or waits for the phone.
+	begun func(w *work.Work, run string, req runs.Request)
 }
 
 func callerKey(kind, id string) string { return kind + ":" + id }
@@ -161,6 +163,9 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 			return nil, "", nil, err
 		}
 		acquire, release = r.works.Acquire, func() { r.works.Finish(w) }
+		if r.begun != nil {
+			r.begun(w, label, req)
+		}
 	}
 	err := acquire(ctx, w, r.need(ctx, req), runLeaseWait)
 	if err != nil {
@@ -244,7 +249,7 @@ func (l leasedWeb) Navigate(ctx context.Context, display int, page, url string) 
 	if err != nil {
 		return agenttools.Navigation{}, err
 	}
-	if err := l.dev.lease(ctx, display, "web.navigate", []string{top}, nil); err != nil {
+	if err := l.dev.leaseAgain(ctx, display, "web.navigate", []string{top}, nil, func() error { return l.dev.ruled(ctx, top) }); err != nil {
 		return agenttools.Navigation{}, err
 	}
 	return l.inner.Navigate(ctx, display, page, url)
@@ -263,7 +268,7 @@ func (l leasedWeb) OpenBrowser(ctx context.Context, display int, slot ...string)
 	if err != nil {
 		return "", err
 	}
-	if err := l.dev.lease(ctx, display, "web.open", []string{top, agenttools.Browser}, nil); err != nil {
+	if err := l.dev.leaseAgain(ctx, display, "web.open", []string{top, agenttools.Browser}, nil, func() error { return l.dev.ruled(ctx, top, agenttools.Browser) }); err != nil {
 		return "", err
 	}
 	return l.inner.OpenBrowser(ctx, display, slot...)

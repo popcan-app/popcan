@@ -1,5 +1,5 @@
 -- name: AppEventAdd :one
-INSERT INTO app_events (at, until, app, action, kind, actor, label, work, task, chat, run, code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
+INSERT INTO app_events (at, until, app, action, kind, actor, label, work, task, chat, run, code, started_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
 
 -- name: AppEventTouch :execrows
 UPDATE app_events SET until = sqlc.arg(until) WHERE id = sqlc.arg(id) AND until <= sqlc.arg(until);

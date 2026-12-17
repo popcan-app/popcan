@@ -18,6 +18,8 @@ Agents: `wireWork` builds the work registry (`internal/work`) on the single-phon
 
 Presses on widgets and pages (`widgettap.go`, DECISIONS 141, 154): `presser` runs the functions of a widget as caller `widget` and those of a page as caller `page`, and puts a payment request to `internal/asks` before one that pays, unless automatic payments are on and the run itself asks. A run that goes on after the owner's answer takes its press along (`pressMoved`). `views.go` wires the views, the pages, their chats and the weather.
 
+Hooks meet the rules of apps (DECISIONS 160): `readable` keeps the notifications of an app agents may never use from hooks, waiting runs and prompts. `agentDevices.still` lets a run wait while its app is being installed and tells a chat to try again; `leaseAgain` checks the rule and the app in front again after a wait for the phone.
+
 Sending limits (`sendgate.go`, DECISIONS 148): `sendGate` is the `sendlimits.Gate` of mail and numbers. It finds the run and task a message is for, takes its place, turns a message above a limit into a request when the run's step can be made again (`skills.Untouched`), and records direct messages that went out.
 
 ## Sign-ins

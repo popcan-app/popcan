@@ -24,7 +24,7 @@ func (l liveData) gate(ctx context.Context, pkg string, user int) error {
 	if err := l.dev.may(ctx, target); err != nil {
 		return err
 	}
-	return l.dev.lease(ctx, l.dev.anyDisplay(ctx), "appdata", []string{target}, nil)
+	return l.dev.leaseAgain(ctx, l.dev.anyDisplay(ctx), "appdata", []string{target}, nil, func() error { return l.dev.may(ctx, target) })
 }
 
 func (l liveData) Databases(ctx context.Context, pkg string, user int) ([]deviceapi.AppDatabase, error) {

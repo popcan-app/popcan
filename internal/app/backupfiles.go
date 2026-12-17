@@ -296,11 +296,18 @@ func (f *phoneFiles) copy(ctx context.Context, pkg, path string) (*os.File, stri
 }
 
 // appFilesBack writes restored files into the app they came from. The app is stopped for it.
-type appFilesBack struct{ phone appDataPhone }
+type appFilesBack struct {
+	phone appDataPhone
+	// installing says that an app is being installed right now.
+	installing func(pkg string) bool
+}
 
 var errOtherSigner = errors.New("the installed app is signed by someone else, so its files stay on the server")
 
 func (b appFilesBack) RestoreApp(ctx context.Context, a backup.BackupApp, root *os.Root, files []string) error {
+	if b.installing != nil && b.installing(a.Package) {
+		return backup.ErrAppWaits
+	}
 	listed, err := installedSigners(ctx, b.phone)
 	if err != nil {
 		return backup.ErrAppWaits
@@ -382,7 +389,7 @@ func (a *App) restoreAppFiles(ctx context.Context) {
 	}
 	wait, said := appRestoreEvery, ""
 	for {
-		left, err := a.Surfaces.Backups.RestoreApps(ctx, appFilesBack{phone})
+		left, err := a.Surfaces.Backups.RestoreApps(ctx, appFilesBack{phone, a.Installs.Installing})
 		if left == 0 {
 			return
 		}

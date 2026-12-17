@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/appupdates"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/catalogue"
 	"github.com/popcan-app/popcan/internal/catalogue/fdroid"
 	"github.com/popcan-app/popcan/internal/catalogue/missing"
@@ -26,7 +28,9 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/permpolicy"
 	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/storepics"
 	"github.com/popcan-app/popcan/internal/work"
 )
@@ -50,6 +54,9 @@ func quietHour(t time.Time) bool { return t.Hour() >= quietFrom && t.Hour() < qu
 // wireWorkspaces builds what the Apps section needs: the list, the catalogues, the installs and the history.
 func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *appupdates.Service, perms *permpolicy.Applier) error {
 	now := time.Now
+	if err := a.endOldInstalls(ctx, now()); err != nil {
+		return err
+	}
 	a.History = apphistory.New(a.Store.Q, now)
 	a.History.Token = a.tokenName
 	auto := func(ctx context.Context) bool { return a.Settings.Get(ctx, "apps.updates") == autoUpdates }
@@ -70,11 +77,17 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 	var store *appstore.Service
 	a.Installs = appinstall.New(appinstall.Options{
 		Phone: m, Queries: a.Store.Q, Updates: updates, Now: now, Log: a.Log, Arch: updates.Arch,
-		Source:       func(ctx context.Context, id string) (catalogue.Source, bool) { return store.Open(ctx, id) },
-		Busy:         func(ctx context.Context, pkg string) string { return a.Workspaces.Busy(ctx, pkg) },
-		Auto:         auto,
-		Quiet:        func(ctx context.Context) bool { return quietHour(now().In(a.Settings.Location(ctx))) },
-		BeforeUpdate: a.backupBeforeUpdate,
+		Source: func(ctx context.Context, id string) (catalogue.Source, bool) { return store.Open(ctx, id) },
+		Busy:   func(ctx context.Context, pkg string) string { return a.Workspaces.Busy(ctx, pkg) },
+		Auto:   auto,
+		Quiet:  func(ctx context.Context) bool { return quietHour(now().In(a.Settings.Location(ctx))) },
+		BeforeUpdate: func(ctx context.Context, what string) error {
+			err := a.backupBeforeUpdate(ctx, what)
+			if errors.Is(err, backup.ErrBusy) {
+				return appinstall.ErrLater
+			}
+			return err
+		},
 		Backs: func(ctx context.Context) bool {
 			return a.Surfaces.Backups != nil && a.Settings.Bool(ctx, "backups.beforeUpdates")
 		},
@@ -150,6 +163,14 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 	return nil
 }
 
+// endOldInstalls ends what was waiting when a backup was made: the owner did not ask for it now.
+func (a *App) endOldInstalls(ctx context.Context, now time.Time) error {
+	if !a.restored {
+		return nil
+	}
+	return a.Store.Q.AppJobsEnd(ctx, db.AppJobsEndParams{Reason: "restored", Now: now.Unix()})
+}
+
 func (a *App) startWorkspaces(ctx context.Context) {
 	a.background(ctx, a.Workspaces.Run)
 	a.background(ctx, a.Workspaces.Watch)
@@ -164,8 +185,7 @@ func (a *App) appUser(ctx context.Context) (apphistory.Who, bool) {
 	}
 	who := apphistory.Who{Work: w.ID, Actor: strings.TrimPrefix(w.Owner, "agent:")}
 	if r, ok := runs.From(ctx); ok {
-		who.Kind, who.Actor, who.Label, who.Run = apphistory.KindSkill, r.Skill, r.Skill, r.ID
-		return who, true
+		return runUser(w.ID, r), true
 	}
 	if w.Kind == work.KindMCP {
 		who.Kind, who.Label = apphistory.KindClient, w.Label
@@ -176,7 +196,33 @@ func (a *App) appUser(ctx context.Context) (apphistory.Who, bool) {
 	if task, err := a.chatTask(ctx); err == nil {
 		who.Task = task
 	}
+	switch {
+	case ref.Event != "":
+		who.StartedBy = apphistory.StartedHook
+	case who.Task != "":
+		who.StartedBy = apphistory.StartedTask
+	}
 	return who, true
+}
+
+// runUser names a run by its skill. Task is the one it belongs to, also when a chat of that task started the run.
+func runUser(wk string, r runs.Running) apphistory.Who {
+	by := r.Caller
+	switch {
+	case r.Event != "":
+		by = apphistory.StartedHook
+	case by == "token":
+		by = apphistory.StartedClient
+	}
+	return apphistory.Who{Kind: apphistory.KindSkill, Actor: r.Skill, Label: r.Skill, Work: wk, Task: r.Task, Run: r.ID, StartedBy: by}
+}
+
+func (a *App) runBegun(w *work.Work, run string, req runs.Request) {
+	slug, _, err := skills.ParseRef(req.Ref)
+	if a.Workspaces == nil || err != nil {
+		return
+	}
+	a.Workspaces.Begun(runUser(w.ID, runs.Running{ID: run, Skill: slug, Task: req.ForTask, Caller: req.Caller.Kind, Event: req.Event}))
 }
 
 // copiedApp hears of a copy put into an Android profile, and of a removed profile with no package.

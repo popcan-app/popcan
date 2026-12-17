@@ -177,6 +177,8 @@ export type AppEvent = {
   label?: string
   /** The skill run it was part of, as an id */
   run?: string
+  /** What began the run or the chat, when it is known */
+  startedBy?: "owner" | "agent" | "client" | "task" | "hook" | "widget" | "page" | "wallet"
   /** The scheduled task it was part of, as an id */
   task?: string
   /** When the use was last seen; the same as at for other events */
@@ -235,7 +237,7 @@ export type AppJob = {
   kind: "install" | "update" | "file"
   label?: string
   name?: string
-  /** Why it waits (phone-off, agent, owner, source) or failed, as a code */
+  /** Why it waits (phone-off, agent, owner, source, backup) or failed, as a code */
   reason?: string
   /** Bytes of size that came so far, only while downloading */
   received?: number
@@ -392,6 +394,8 @@ export type AppUse = {
   position?: number
   run?: string
   since?: number
+  /** What began the run or the chat, when it is known */
+  startedBy?: "owner" | "agent" | "client" | "task" | "hook" | "widget" | "page" | "wallet"
   /** The scheduled task, as an id */
   task?: string
   /** What the work is called: the chat, task or run */
