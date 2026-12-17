@@ -666,6 +666,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: A run that waits for a sign-in, and that it went on as a new run (not in the design, DECISIONS 138) | /tasks/:id | runs-list, runs-cancel | done |
 | panel: Tasks an agent scheduled name it in the list and the detail (not in the design) | /tasks/:id | tasks-list | done |
 | panel: The editor of an agent's task says which changes make it yours (not in the design) | /tasks/:id | tasks-update | done |
+| panel: How a task starts: a schedule, something that arrives with a filter, or by hand (not in the design, DECISIONS 151) | /tasks/:id | tasks-update | done |
+| panel: A hook of a skill, read only, with the switch to turn it off (not in the design, DECISIONS 151) | /tasks/:id | tasks-list, tasks-enable | done |
+| panel: The model role of a prompt and the file it is kept in (not in the design, DECISIONS 151) | /tasks/:id | tasks-update | done |
+| panel: The kind of event that started a run, and why a hook did nothing or rests (not in the design, DECISIONS 151) | /tasks/:id | tasks-list, runs-list, agent-chats | done |
 | panel: Failed run: repair button (not in the design) | /skills | runs-repair | done |
 
 ## Pages/Usage
