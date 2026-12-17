@@ -9,12 +9,90 @@ import (
 	"context"
 )
 
+const addTaskEvent = `-- name: AddTaskEvent :execrows
+INSERT OR IGNORE INTO task_events (task_id, event_id, kind, state, payload, chain, at) VALUES (?, ?, ?, ?, ?, ?, ?)
+`
+
+type AddTaskEventParams struct {
+	TaskID  string
+	EventID string
+	Kind    string
+	State   string
+	Payload string
+	Chain   int64
+	At      int64
+}
+
+func (q *Queries) AddTaskEvent(ctx context.Context, arg AddTaskEventParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, addTaskEvent,
+		arg.TaskID,
+		arg.EventID,
+		arg.Kind,
+		arg.State,
+		arg.Payload,
+		arg.Chain,
+		arg.At,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const addTaskSnapshot = `-- name: AddTaskSnapshot :exec
+INSERT INTO task_snapshots (owner, run_id, data, at) VALUES (?, ?, ?, ?)
+`
+
+type AddTaskSnapshotParams struct {
+	Owner string
+	RunID string
+	Data  string
+	At    int64
+}
+
+func (q *Queries) AddTaskSnapshot(ctx context.Context, arg AddTaskSnapshotParams) error {
+	_, err := q.db.ExecContext(ctx, addTaskSnapshot,
+		arg.Owner,
+		arg.RunID,
+		arg.Data,
+		arg.At,
+	)
+	return err
+}
+
 const countAgentTasks = `-- name: CountAgentTasks :one
 SELECT COUNT(*) FROM tasks WHERE agent = ?
 `
 
 func (q *Queries) CountAgentTasks(ctx context.Context, agent string) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countAgentTasks, agent)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countQueuedTaskEvents = `-- name: CountQueuedTaskEvents :one
+SELECT COUNT(*) FROM task_events WHERE task_id = ? AND state = 'queued'
+`
+
+func (q *Queries) CountQueuedTaskEvents(ctx context.Context, taskID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countQueuedTaskEvents, taskID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countStartedTaskEvents = `-- name: CountStartedTaskEvents :one
+SELECT COUNT(*) FROM task_events WHERE (CAST(?1 AS TEXT) = '' OR task_id = ?1) AND started_at > ?2
+`
+
+type CountStartedTaskEventsParams struct {
+	TaskID string
+	Since  int64
+}
+
+func (q *Queries) CountStartedTaskEvents(ctx context.Context, arg CountStartedTaskEventsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countStartedTaskEvents, arg.TaskID, arg.Since)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -31,6 +109,15 @@ func (q *Queries) CountTasks(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const deleteSkillSnapshots = `-- name: DeleteSkillSnapshots :exec
+DELETE FROM task_snapshots WHERE substr(owner, 1, length(CAST(?1 AS TEXT))) = CAST(?1 AS TEXT)
+`
+
+func (q *Queries) DeleteSkillSnapshots(ctx context.Context, prefix string) error {
+	_, err := q.db.ExecContext(ctx, deleteSkillSnapshots, prefix)
+	return err
+}
+
 const deleteTask = `-- name: DeleteTask :execrows
 DELETE FROM tasks WHERE id = ?
 `
@@ -43,8 +130,40 @@ func (q *Queries) DeleteTask(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected()
 }
 
+const deleteTaskSnapshots = `-- name: DeleteTaskSnapshots :exec
+DELETE FROM task_snapshots WHERE owner = ?
+`
+
+func (q *Queries) DeleteTaskSnapshots(ctx context.Context, owner string) error {
+	_, err := q.db.ExecContext(ctx, deleteTaskSnapshots, owner)
+	return err
+}
+
+const dropTaskEvent = `-- name: DropTaskEvent :exec
+UPDATE task_events SET state = 'dropped', payload = '' WHERE task_id = ? AND event_id = ? AND state = 'queued'
+`
+
+type DropTaskEventParams struct {
+	TaskID  string
+	EventID string
+}
+
+func (q *Queries) DropTaskEvent(ctx context.Context, arg DropTaskEventParams) error {
+	_, err := q.db.ExecContext(ctx, dropTaskEvent, arg.TaskID, arg.EventID)
+	return err
+}
+
+const dropTaskEvents = `-- name: DropTaskEvents :exec
+UPDATE task_events SET state = 'dropped', payload = '' WHERE task_id = ? AND state = 'queued'
+`
+
+func (q *Queries) DropTaskEvents(ctx context.Context, taskID string) error {
+	_, err := q.db.ExecContext(ctx, dropTaskEvents, taskID)
+	return err
+}
+
 const dueTasks = `-- name: DueTasks :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile FROM tasks WHERE enabled = 1 AND cron != '' AND next_at > 0 AND next_at <= ? ORDER BY next_at, id LIMIT 100
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until FROM tasks WHERE enabled = 1 AND cron != '' AND next_at > 0 AND next_at <= ? ORDER BY next_at, id LIMIT 100
 `
 
 func (q *Queries) DueTasks(ctx context.Context, nextAt int64) ([]Task, error) {
@@ -79,6 +198,11 @@ func (q *Queries) DueTasks(ctx context.Context, nextAt int64) ([]Task, error) {
 			&i.AgentLabel,
 			&i.AgentConnection,
 			&i.Profile,
+			&i.Hook,
+			&i.Source,
+			&i.SourceKey,
+			&i.Model,
+			&i.RestUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -94,7 +218,7 @@ func (q *Queries) DueTasks(ctx context.Context, nextAt int64) ([]Task, error) {
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile FROM tasks WHERE id = ?
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until FROM tasks WHERE id = ?
 `
 
 func (q *Queries) GetTask(ctx context.Context, id string) (Task, error) {
@@ -123,13 +247,18 @@ func (q *Queries) GetTask(ctx context.Context, id string) (Task, error) {
 		&i.AgentLabel,
 		&i.AgentConnection,
 		&i.Profile,
+		&i.Hook,
+		&i.Source,
+		&i.SourceKey,
+		&i.Model,
+		&i.RestUntil,
 	)
 	return i, err
 }
 
 const insertTask = `-- name: InsertTask :exec
-INSERT INTO tasks (id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO tasks (id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertTaskParams struct {
@@ -152,6 +281,10 @@ type InsertTaskParams struct {
 	AgentLabel      string
 	AgentConnection string
 	Profile         int64
+	Hook            string
+	Source          string
+	SourceKey       string
+	Model           string
 }
 
 func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) error {
@@ -175,12 +308,74 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) error {
 		arg.AgentLabel,
 		arg.AgentConnection,
 		arg.Profile,
+		arg.Hook,
+		arg.Source,
+		arg.SourceKey,
+		arg.Model,
 	)
 	return err
 }
 
+const lastStartedTaskEvent = `-- name: LastStartedTaskEvent :one
+SELECT task_id, event_id, kind, state, payload, chain, at, started_at FROM task_events WHERE task_id = ? AND started_at > 0 ORDER BY started_at DESC, rowid DESC LIMIT 1
+`
+
+func (q *Queries) LastStartedTaskEvent(ctx context.Context, taskID string) (TaskEvent, error) {
+	row := q.db.QueryRowContext(ctx, lastStartedTaskEvent, taskID)
+	var i TaskEvent
+	err := row.Scan(
+		&i.TaskID,
+		&i.EventID,
+		&i.Kind,
+		&i.State,
+		&i.Payload,
+		&i.Chain,
+		&i.At,
+		&i.StartedAt,
+	)
+	return i, err
+}
+
+const lastTaskSnapshots = `-- name: LastTaskSnapshots :many
+SELECT id, owner, run_id, data, at FROM task_snapshots WHERE owner = ? ORDER BY id DESC LIMIT ?
+`
+
+type LastTaskSnapshotsParams struct {
+	Owner string
+	Limit int64
+}
+
+func (q *Queries) LastTaskSnapshots(ctx context.Context, arg LastTaskSnapshotsParams) ([]TaskSnapshot, error) {
+	rows, err := q.db.QueryContext(ctx, lastTaskSnapshots, arg.Owner, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TaskSnapshot{}
+	for rows.Next() {
+		var i TaskSnapshot
+		if err := rows.Scan(
+			&i.ID,
+			&i.Owner,
+			&i.RunID,
+			&i.Data,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTasks = `-- name: ListTasks :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile FROM tasks ORDER BY created_at, id
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until FROM tasks ORDER BY created_at, id
 `
 
 func (q *Queries) ListTasks(ctx context.Context) ([]Task, error) {
@@ -215,6 +410,11 @@ func (q *Queries) ListTasks(ctx context.Context) ([]Task, error) {
 			&i.AgentLabel,
 			&i.AgentConnection,
 			&i.Profile,
+			&i.Hook,
+			&i.Source,
+			&i.SourceKey,
+			&i.Model,
+			&i.RestUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -229,8 +429,82 @@ func (q *Queries) ListTasks(ctx context.Context) ([]Task, error) {
 	return items, nil
 }
 
+const pruneTaskEvents = `-- name: PruneTaskEvents :exec
+DELETE FROM task_events WHERE state != 'queued' AND at < ?
+`
+
+func (q *Queries) PruneTaskEvents(ctx context.Context, at int64) error {
+	_, err := q.db.ExecContext(ctx, pruneTaskEvents, at)
+	return err
+}
+
+const pruneTaskSnapshots = `-- name: PruneTaskSnapshots :exec
+DELETE FROM task_snapshots WHERE id IN (SELECT s.id FROM task_snapshots s WHERE s.owner = ?1 ORDER BY s.id DESC LIMIT -1 OFFSET ?2)
+`
+
+type PruneTaskSnapshotsParams struct {
+	Owner string
+	Keep  int64
+}
+
+func (q *Queries) PruneTaskSnapshots(ctx context.Context, arg PruneTaskSnapshotsParams) error {
+	_, err := q.db.ExecContext(ctx, pruneTaskSnapshots, arg.Owner, arg.Keep)
+	return err
+}
+
+const queuedTaskEvents = `-- name: QueuedTaskEvents :many
+SELECT task_id, event_id, kind, state, payload, chain, at, started_at FROM task_events WHERE state = 'queued' ORDER BY at, rowid LIMIT 1000
+`
+
+func (q *Queries) QueuedTaskEvents(ctx context.Context) ([]TaskEvent, error) {
+	rows, err := q.db.QueryContext(ctx, queuedTaskEvents)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TaskEvent{}
+	for rows.Next() {
+		var i TaskEvent
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.EventID,
+			&i.Kind,
+			&i.State,
+			&i.Payload,
+			&i.Chain,
+			&i.At,
+			&i.StartedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const requeueTaskEvent = `-- name: RequeueTaskEvent :exec
+UPDATE task_events SET state = 'queued', payload = ?, started_at = 0 WHERE task_id = ? AND event_id = ? AND state = 'started'
+`
+
+type RequeueTaskEventParams struct {
+	Payload string
+	TaskID  string
+	EventID string
+}
+
+func (q *Queries) RequeueTaskEvent(ctx context.Context, arg RequeueTaskEventParams) error {
+	_, err := q.db.ExecContext(ctx, requeueTaskEvent, arg.Payload, arg.TaskID, arg.EventID)
+	return err
+}
+
 const setTaskEnabled = `-- name: SetTaskEnabled :execrows
-UPDATE tasks SET enabled = ?, next_at = ?, updated_at = ? WHERE id = ?
+UPDATE tasks SET enabled = ?, next_at = ?, updated_at = ?, rest_until = 0 WHERE id = ?
 `
 
 type SetTaskEnabledParams struct {
@@ -251,6 +525,27 @@ func (q *Queries) SetTaskEnabled(ctx context.Context, arg SetTaskEnabledParams) 
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setTaskHook = `-- name: SetTaskHook :exec
+UPDATE tasks SET name = ?, hook = ?, updated_at = ? WHERE id = ?
+`
+
+type SetTaskHookParams struct {
+	Name      string
+	Hook      string
+	UpdatedAt int64
+	ID        string
+}
+
+func (q *Queries) SetTaskHook(ctx context.Context, arg SetTaskHookParams) error {
+	_, err := q.db.ExecContext(ctx, setTaskHook,
+		arg.Name,
+		arg.Hook,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
 }
 
 const setTaskLast = `-- name: SetTaskLast :exec
@@ -288,8 +583,55 @@ func (q *Queries) SetTaskNext(ctx context.Context, arg SetTaskNextParams) error 
 	return err
 }
 
+const setTaskRest = `-- name: SetTaskRest :exec
+UPDATE tasks SET rest_until = ? WHERE id = ?
+`
+
+type SetTaskRestParams struct {
+	RestUntil int64
+	ID        string
+}
+
+func (q *Queries) SetTaskRest(ctx context.Context, arg SetTaskRestParams) error {
+	_, err := q.db.ExecContext(ctx, setTaskRest, arg.RestUntil, arg.ID)
+	return err
+}
+
+const setTaskSource = `-- name: SetTaskSource :exec
+UPDATE tasks SET source = ?, source_key = ? WHERE id = ?
+`
+
+type SetTaskSourceParams struct {
+	Source    string
+	SourceKey string
+	ID        string
+}
+
+func (q *Queries) SetTaskSource(ctx context.Context, arg SetTaskSourceParams) error {
+	_, err := q.db.ExecContext(ctx, setTaskSource, arg.Source, arg.SourceKey, arg.ID)
+	return err
+}
+
+const startTaskEvent = `-- name: StartTaskEvent :execrows
+UPDATE task_events SET state = 'started', payload = '', started_at = ? WHERE task_id = ? AND event_id = ? AND state = 'queued'
+`
+
+type StartTaskEventParams struct {
+	StartedAt int64
+	TaskID    string
+	EventID   string
+}
+
+func (q *Queries) StartTaskEvent(ctx context.Context, arg StartTaskEventParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, startTaskEvent, arg.StartedAt, arg.TaskID, arg.EventID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const tasksByEvent = `-- name: TasksByEvent :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile FROM tasks WHERE enabled = 1 AND event = ? ORDER BY created_at, id LIMIT 100
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until FROM tasks WHERE enabled = 1 AND event = ? ORDER BY created_at, id LIMIT 100
 `
 
 func (q *Queries) TasksByEvent(ctx context.Context, event string) ([]Task, error) {
@@ -324,6 +666,11 @@ func (q *Queries) TasksByEvent(ctx context.Context, event string) ([]Task, error
 			&i.AgentLabel,
 			&i.AgentConnection,
 			&i.Profile,
+			&i.Hook,
+			&i.Source,
+			&i.SourceKey,
+			&i.Model,
+			&i.RestUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -339,7 +686,7 @@ func (q *Queries) TasksByEvent(ctx context.Context, event string) ([]Task, error
 }
 
 const tasksBySkill = `-- name: TasksBySkill :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile FROM tasks WHERE instr(ref, '#') > 1 AND substr(ref, 1, instr(ref, '#') - 1) = ?1 ORDER BY name, id
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until FROM tasks WHERE instr(ref, '#') > 1 AND substr(ref, 1, instr(ref, '#') - 1) = ?1 ORDER BY name, id
 `
 
 func (q *Queries) TasksBySkill(ctx context.Context, slug string) ([]Task, error) {
@@ -374,6 +721,121 @@ func (q *Queries) TasksBySkill(ctx context.Context, slug string) ([]Task, error)
 			&i.AgentLabel,
 			&i.AgentConnection,
 			&i.Profile,
+			&i.Hook,
+			&i.Source,
+			&i.SourceKey,
+			&i.Model,
+			&i.RestUntil,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tasksOfSource = `-- name: TasksOfSource :many
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until FROM tasks WHERE substr(source, 1, length(CAST(?1 AS TEXT))) = CAST(?1 AS TEXT) ORDER BY source, source_key
+`
+
+func (q *Queries) TasksOfSource(ctx context.Context, prefix string) ([]Task, error) {
+	rows, err := q.db.QueryContext(ctx, tasksOfSource, prefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Task{}
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.Enabled,
+			&i.Cron,
+			&i.Event,
+			&i.Ref,
+			&i.Params,
+			&i.Prompt,
+			&i.Device,
+			&i.Display,
+			&i.NextAt,
+			&i.LastAt,
+			&i.LastStatus,
+			&i.LastRunID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TokenID,
+			&i.Agent,
+			&i.AgentLabel,
+			&i.AgentConnection,
+			&i.Profile,
+			&i.Hook,
+			&i.Source,
+			&i.SourceKey,
+			&i.Model,
+			&i.RestUntil,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tasksWithHook = `-- name: TasksWithHook :many
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until FROM tasks WHERE enabled = 1 AND hook != '' ORDER BY created_at, id LIMIT 200
+`
+
+func (q *Queries) TasksWithHook(ctx context.Context) ([]Task, error) {
+	rows, err := q.db.QueryContext(ctx, tasksWithHook)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Task{}
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.Enabled,
+			&i.Cron,
+			&i.Event,
+			&i.Ref,
+			&i.Params,
+			&i.Prompt,
+			&i.Device,
+			&i.Display,
+			&i.NextAt,
+			&i.LastAt,
+			&i.LastStatus,
+			&i.LastRunID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TokenID,
+			&i.Agent,
+			&i.AgentLabel,
+			&i.AgentConnection,
+			&i.Profile,
+			&i.Hook,
+			&i.Source,
+			&i.SourceKey,
+			&i.Model,
+			&i.RestUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -389,7 +851,7 @@ func (q *Queries) TasksBySkill(ctx context.Context, slug string) ([]Task, error)
 }
 
 const upcomingTasks = `-- name: UpcomingTasks :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile FROM tasks WHERE enabled = 1 AND next_at > 0 ORDER BY next_at, id LIMIT ?
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until FROM tasks WHERE enabled = 1 AND next_at > 0 ORDER BY next_at, id LIMIT ?
 `
 
 func (q *Queries) UpcomingTasks(ctx context.Context, limit int64) ([]Task, error) {
@@ -424,6 +886,11 @@ func (q *Queries) UpcomingTasks(ctx context.Context, limit int64) ([]Task, error
 			&i.AgentLabel,
 			&i.AgentConnection,
 			&i.Profile,
+			&i.Hook,
+			&i.Source,
+			&i.SourceKey,
+			&i.Model,
+			&i.RestUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -439,7 +906,7 @@ func (q *Queries) UpcomingTasks(ctx context.Context, limit int64) ([]Task, error
 }
 
 const updateTask = `-- name: UpdateTask :execrows
-UPDATE tasks SET name = ?, kind = ?, enabled = ?, cron = ?, event = ?, ref = ?, params = ?, prompt = ?, device = ?, display = ?, next_at = ?, updated_at = ?, token_id = ?, agent = ?, agent_label = ?, agent_connection = ?, profile = ?
+UPDATE tasks SET name = ?, kind = ?, enabled = ?, cron = ?, event = ?, ref = ?, params = ?, prompt = ?, device = ?, display = ?, next_at = ?, updated_at = ?, token_id = ?, agent = ?, agent_label = ?, agent_connection = ?, profile = ?, hook = ?, model = ?
 WHERE id = ?
 `
 
@@ -461,6 +928,8 @@ type UpdateTaskParams struct {
 	AgentLabel      string
 	AgentConnection string
 	Profile         int64
+	Hook            string
+	Model           string
 	ID              string
 }
 
@@ -483,6 +952,8 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (int64, 
 		arg.AgentLabel,
 		arg.AgentConnection,
 		arg.Profile,
+		arg.Hook,
+		arg.Model,
 		arg.ID,
 	)
 	if err != nil {

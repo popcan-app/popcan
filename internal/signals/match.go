@@ -22,12 +22,15 @@ const (
 	weightTyped = 0.4
 	weightAsked = 0.3
 	weightSoon  = 0.2
+	// weightStarted is enough alone, and enough to win over another work that waits for something like it.
+	weightStarted = 0.8
 )
 
 var authPaths = []string{"/otp", "/verify", "/2fa", "/login", "/signin", "/sign-in", "/auth"}
 
 // rec is what routing knows about a signal.
 type rec struct {
+	ref       string
 	kind      string
 	channel   string
 	at        time.Time
@@ -60,6 +63,7 @@ type candidate struct {
 	expects []expect
 	typed   []typed
 	flows   []Flow
+	started string
 }
 
 // keys are the server-level resources a signal was sent to, most specific first.
@@ -136,6 +140,10 @@ func score(r rec, c candidate) (float64, []string) {
 	if r.channel == ChannelNotification && holdsApp(c.apps, r.app) {
 		s += weightApp
 		why = append(why, "notification from "+r.app+" leased by it")
+	}
+	if c.started != "" && c.started == r.channel+":"+r.ref {
+		s += weightStarted
+		why = append(why, "started by it")
 	}
 	if h, ok := sharedHost(r.hosts, c.flows); ok {
 		s += weightHost

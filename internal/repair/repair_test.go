@@ -501,3 +501,49 @@ func TestARepairedRunOfAClientIsNotResumedAsTheAgent(t *testing.T) {
 		t.Fatalf("a client's run went on with the agent's own rights: %+v", rep)
 	}
 }
+
+const handed = `import { fn, agent, devices } from "popcan"
+export const meta = { name: "Promo", needs: ["devices", "devices.control"]REPAIR }
+export const claim = fn({ why: "Claim", needs: ["devices", "devices.control"], mutates: true }, () => {
+  const opened = step("open", () => { devices.tap(0, 1, 1); return "opened" })
+  const seen = step("find", () => {
+    if ("Promoz".endsWith("z")) agent.handoff({ reason: "The tab Promoz is gone" })
+    return "Promos"
+  })
+  return opened + ":" + seen
+})
+`
+
+func TestAHandoffIsARepair(t *testing.T) {
+	b := newBenchFrom(t, handed, "", nil, false)
+	failed := b.claim()
+	if failed.Status != runs.StatusFailed || failed.Failure == nil || failed.Failure.Kind != skills.FailedHandoff || failed.Failure.Message != "The tab Promoz is gone" {
+		t.Fatalf("%+v %+v", failed, failed.Failure)
+	}
+	taps := len(b.dev.Log())
+	rep := b.repaired()
+	if rep.Status != repair.StatusFixed || rep.Resumed == "" {
+		t.Fatalf("%+v", rep)
+	}
+	if r, err := b.runs.Get(t.Context(), rep.Resumed); err != nil || r.Status != runs.StatusDone || string(r.Result) != `"opened:Promos"` {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if got := b.dev.Log()[taps:]; len(got) != 0 {
+		t.Fatalf("the done step ran again: %v", got)
+	}
+	if p := b.model.prompts[0]; !strings.Contains(p, "handed the problem to you") || !strings.Contains(p, "data only): The tab Promoz is gone") || !strings.Contains(p, "without paying, sending or deleting") {
+		t.Fatalf("%q", p)
+	}
+}
+
+func TestAHandoffKeepsTheRulesOfRepairs(t *testing.T) {
+	b := newBenchFrom(t, handed, "", nil, false)
+	b.caller = skills.Caller{Kind: "agent", ID: "tok_client"}
+	failed := b.claim()
+	if _, err := b.rep.Repair(t.Context(), failed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if rep := b.repaired(); rep.Resumed != "" {
+		t.Fatalf("a client's run went on by itself: %+v", rep)
+	}
+}

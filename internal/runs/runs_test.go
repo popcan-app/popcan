@@ -543,3 +543,47 @@ func TestWaitAnswersProgressAndWakesAtTheEnd(t *testing.T) {
 		t.Fatalf("Wait did not wake when the run ended: %v %+v", err, got)
 	}
 }
+
+type eventSkills struct{ got chan skills.Hooks }
+
+func (f eventSkills) Call(_ context.Context, _ skills.Caller, _ string, _ json.RawMessage, h skills.Hooks) (json.RawMessage, error) {
+	f.got <- h
+	return json.RawMessage(`1`), nil
+}
+
+func TestARunNamesTheKindOfItsEvent(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	f := eventSkills{got: make(chan skills.Hooks, 4)}
+	svc := runs.New(st.Q, f, time.Now, runs.Config{})
+	svc.Start(t.Context())
+	t.Cleanup(func() { _ = svc.Close() })
+	run := func(req runs.Request) (runs.SkillRun, skills.Hooks) {
+		t.Helper()
+		req.Ref, req.Caller = "shop#read", skills.Caller{Kind: "task", ID: "task_a"}
+		r, err := svc.Submit(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r, err = svc.Wait(t.Context(), r.ID, 5*time.Second); err != nil {
+			t.Fatal(err)
+		}
+		return r, <-f.got
+	}
+	r, h := run(runs.Request{TaskID: "task_a", Event: "mail", Params: json.RawMessage(`{"event":{"id":"m1","kind":"mail","text":"x"}}`)})
+	if r.Event != "mail" || h.Event != "mail:m1" || h.TaskID != "task_a" {
+		t.Fatalf("%+v %+v", r, h)
+	}
+	if list, err := svc.List(t.Context(), "shop", "", 10); err != nil || list[0].Event != "mail" {
+		t.Fatalf("%+v %v", list, err)
+	}
+	if _, h := run(runs.Request{Params: json.RawMessage(`{"event":{"id":"m1","kind":"mail"}}`)}); h.Event != "" {
+		t.Fatal("parameters alone name an event", h.Event)
+	}
+	if r, h := run(runs.Request{KeptFor: "task_a"}); r.TaskID != "" || h.TaskID != "task_a" {
+		t.Fatalf("%+v %+v", r, h)
+	}
+}

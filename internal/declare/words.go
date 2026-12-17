@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/popcan-app/popcan/internal/hooks"
 )
 
 // NewerImage is why something declared has no effect yet.
@@ -130,6 +132,14 @@ func (b DeclaredBackup) lines() []line {
 	return out
 }
 
+func (h DeclaredHook) words() string {
+	out := "Starts " + h.Run + " on " + h.Text()
+	if h.On != hooks.AppUpdated {
+		out += " and gives it the text"
+	}
+	return out
+}
+
 func (d Declared) lines() []line {
 	var out []line
 	for _, n := range d.Networks {
@@ -140,6 +150,9 @@ func (d Declared) lines() []line {
 	}
 	if d.Backup != nil {
 		out = append(out, d.Backup.lines()...)
+	}
+	for _, h := range d.Hooks {
+		out = append(out, line{text: h.words(), grants: true})
 	}
 	return out
 }
@@ -199,7 +212,7 @@ func hasLine(ls []line, text string) bool {
 }
 
 func lower(s string) string {
-	for _, w := range []string{"Uses ", "The ", "Backups ", "Runs ", "That "} {
+	for _, w := range []string{"Uses ", "The ", "Backups ", "Runs ", "That ", "Starts "} {
 		if strings.HasPrefix(s, w) {
 			return strings.ToLower(s[:1]) + s[1:]
 		}

@@ -1,10 +1,19 @@
 # tasks
 
-Scheduled and triggered tasks. A task is either a `script` task (one skill function, `slug#fn`, with fixed params) or an `agent` task (a prompt handed to the built-in agent through the `Agent` interface). Each task has exactly one trigger: a five-field cron expression or one event from the closed list `Events` (`server-started`, `device-started`, `apk-installed`).
+Scheduled and triggered tasks. A task is either a `script` task (one skill function, `slug#fn`, with fixed params) or an `agent` task (a prompt handed to the built-in agent through the `Agent` interface). It starts on one of: a five-field cron expression (`internal/schedule`), one event from the closed list `Events` (`server-started`, `device-started`, `apk-installed`), or a hook (`internal/hooks`). A prompt may have none and is then started by hand.
 
-## Cron
+## Hooks (DECISIONS 151)
 
-`ParseCron` is a small parser written here (minute hour day-of-month month day-of-week): `*`, lists, ranges, steps, month and weekday names, `7` as Sunday, and the macros `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`. When both day fields are restricted a day matches either one (the classic rule). Expressions longer than 120 bytes and expressions that can never fire (`0 0 30 2 *`) are rejected. `Next` looks at most five years ahead and is bounded in iterations. `String` returns a normalised form that parses to the same schedule. `FuzzParseCron` checks that the normalised form is stable and that `Next` always moves forward to a whole minute.
+- `Event` queues an event for every enabled task whose filter matches. `task_events` holds each event once for each task, for 30 days, so a repeat or a restart starts nothing twice. `readable` false (a setting of the owner) only marks the task `no-access`.
+- `Pump` runs on every tick and soon after an event or the end of a run. It starts the oldest event of each task that is free, has not used up its rate and whose skill nobody edits. The event is marked as started, and its text deleted, before the run starts; only a full run queue puts it back.
+- Caps: `MaxQueuedEvents`, `MaxHourScript`, `MaxHourPrompt`, `MinAgentGap` for an agent's, `MaxHourAll`. `MaxChain` runs that each bring the next event within ten seconds of their end set `restUntil` for `LoopRest`; turning the task on or saving it clears it.
+- The function gets the event as `params.event`, the prompt as `Task.Fired`. The function must have the need `hooks.Need(kind)`, and so must the token that saved the task.
+- `SyncHooks` makes one task for each hook in force (`source` `skill:<slug>`). They can only be turned on and off (`ErrOwned`) and have no Run now (`ErrByEvent`).
+- `OnEvent` tells what came of an event: the kind and the task, never the text.
+
+## Files (DECISIONS 151)
+
+With `SetFiles`, a prompt is kept in `tasks/<slug>/TASK.md` (`source` `file:<slug>`, `source_key` the hash both sides agreed on). Saving, turning on or off and deleting write the file first; a file that changed meanwhile refuses the save (`ErrFile`). `SyncFiles` follows the files on main. Its `Author` says who changed them: the owner's change is taken as it is; one the owner accepted belongs to its agent or token, with their limits; anything else keeps a task off until the owner turns it on, and the file is corrected to say so. A file that cannot be read turns the task off (`bad-file`), a run its author may not have too (`not-allowed`). Prompts from before get files at the first sync.
 
 ## Guarantees
 

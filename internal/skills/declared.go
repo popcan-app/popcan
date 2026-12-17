@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/declare"
+	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -213,7 +214,30 @@ func declareModules() map[string]scripthost.Module {
 		"stash":   {"defineAccount": defineJS(declare.KindAccount), "defineSecret": defineJS(declare.KindSecret), "defineCard": defineJS(declare.KindCard)},
 		"network": {"defineNetwork": defineJS("network")},
 		"media":   {"defineMedia": defineJS("media")},
+		"hooks":   hookDefines(),
 	}
+}
+
+func hookDefines() scripthost.Module {
+	m := scripthost.Module{}
+	for kind := range declare.HookKinds {
+		m[kind] = defineJS(kind)
+	}
+	return m
+}
+
+// checkHooks: a hook starts a function the skill has, and that function may read what the hook gives it.
+func checkHooks(meta Meta, fns []scripthost.FnSpec) error {
+	for _, h := range meta.declared().Hooks {
+		i := slices.IndexFunc(fns, func(f scripthost.FnSpec) bool { return f.Name == h.Run })
+		if i < 0 {
+			return fmt.Errorf("%w: tasks.ts starts %s, which index.ts does not export", ErrInvalid, h.Run)
+		}
+		if need := hooks.Need(h.On); !slices.Contains(fns[i].Needs, need) {
+			return fmt.Errorf("%w: tasks.ts starts %s on %s, so the function needs %q", ErrInvalid, h.Run, h.Text(), need)
+		}
+	}
+	return nil
 }
 
 // reviewDeclared compares what waits with what is in force.

@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -64,6 +65,7 @@ type SkillRun struct {
 	CallerKind  string            `json:"callerKind"`
 	CallerID    string            `json:"-"`
 	TaskID      string            `json:"taskId,omitempty"`
+	Event       string            `json:"event,omitempty" doc:"The kind of event a hook started the run on"`
 	Profile     int               `json:"profile"`
 	Display     int               `json:"display"`
 	Status      string            `json:"status" enum:"queued,running,done,failed,cancelled,queued-timeout,waiting,continued"`
@@ -87,13 +89,17 @@ type Request struct {
 	Caller      skills.Caller
 	CallerLabel string
 	TaskID      string
-	Profile     int
-	Display     int
-	Resume      *skills.Resume
-	ResumeOf    string
-	Work        *work.Work
-	Draft       bool
-	DryRun      bool
+	// Event is the kind of event that started the run, when a hook did.
+	Event string
+	// KeptFor is the task whose snapshots the run uses when it is not a run of it, as after a repair.
+	KeptFor  string
+	Profile  int
+	Display  int
+	Resume   *skills.Resume
+	ResumeOf string
+	Work     *work.Work
+	Draft    bool
+	DryRun   bool
 	// Confirmed is the version of the skill whose payment the owner allowed (skills.Hooks).
 	Confirmed string
 }
@@ -234,7 +240,7 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 	rctx, cancel := context.WithCancel(s.base)
 	l := &live{req: req, ctx: rctx, cancel: cancel, done: make(chan struct{}), run: SkillRun{
 		ID: ids.New("run_"), Ref: req.Ref, Skill: slug, Function: fn, Caller: textcap.Line(req.CallerLabel, 80), CallerKind: req.Caller.Kind, CallerID: req.Caller.ID,
-		TaskID: req.TaskID, Profile: req.Profile, Display: req.Display, Status: StatusQueued, Steps: []RunStep{}, Logs: []scripthost.Line{},
+		TaskID: req.TaskID, Event: req.Event, Profile: req.Profile, Display: req.Display, Status: StatusQueued, Steps: []RunStep{}, Logs: []scripthost.Line{},
 		QueuedAt: s.now().Unix(), ResumeOf: req.ResumeOf,
 	}}
 	if len(req.Params) <= MaxParamsBytes && json.Valid(req.Params) {
@@ -321,6 +327,8 @@ func (s *Service) execute(l *live) {
 		s.persist(ctx, snap)
 		hooks := skills.Hooks{
 			RunID:     l.run.ID,
+			TaskID:    cmp.Or(l.req.TaskID, l.req.KeptFor),
+			Event:     eventOf(l.req),
 			Profile:   l.req.Profile,
 			Display:   l.req.Display,
 			Resume:    l.req.Resume,
@@ -396,6 +404,22 @@ func (s *Service) finish(l *live) {
 	s.mu.Unlock()
 }
 
+// eventOf names the message a hook started the run with, for the rules of codes.
+func eventOf(req Request) string {
+	if req.Event == "" {
+		return ""
+	}
+	var p struct {
+		Event struct {
+			ID string `json:"id"`
+		} `json:"event"`
+	}
+	if json.Unmarshal(req.Params, &p) != nil || p.Event.ID == "" {
+		return ""
+	}
+	return req.Event + ":" + p.Event.ID
+}
+
 func (s *Service) call(ctx context.Context, req Request, h skills.Hooks) (out json.RawMessage, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -416,7 +440,7 @@ func (s *Service) persist(ctx context.Context, r SkillRun) {
 		}
 	}
 	_ = s.q.InsertRun(ctx, db.InsertRunParams{
-		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, TaskID: r.TaskID,
+		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, TaskID: r.TaskID, Event: r.Event,
 		Profile: int64(r.Profile), Display: int64(r.Display), Status: r.Status, Steps: string(steps), Logs: string(logs), Result: string(r.Result),
 		Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, CallerID: r.CallerID, WorkID: r.Work,
 		Params: string(r.Params), Failure: failure, ResumeOf: r.ResumeOf,
@@ -511,7 +535,7 @@ func (s *Service) Get(ctx context.Context, id string) (SkillRun, error) {
 
 func fromRow(r db.Run) SkillRun {
 	out := SkillRun{
-		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, CallerID: r.CallerID, TaskID: r.TaskID,
+		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, CallerID: r.CallerID, TaskID: r.TaskID, Event: r.Event,
 		Profile: int(r.Profile), Display: int(r.Display), Status: r.Status, Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 		Steps: []RunStep{}, Logs: []scripthost.Line{}, Work: r.WorkID, ResumeOf: r.ResumeOf, ContinuedAs: r.ContinuedAs,
 	}

@@ -46,10 +46,12 @@ func (a *App) signalMail(ctx context.Context, m mail.NewMail) {
 	a.Signals.FromMail(ctx, signals.Mail{
 		ID: m.ID, Mailbox: m.Account, From: m.From, FromName: m.FromName, To: m.To, Subject: m.Subject, Text: m.Text, Code: m.Code, Lure: m.Lure, Anchors: anchors,
 	})
+	a.hookMail(ctx, m)
 }
 
 func (a *App) signalSMS(ctx context.Context, m numbers.NewSMS) {
 	a.Signals.FromSMS(ctx, signals.SMS{ID: m.ID, Line: m.Line, Number: m.Number, From: m.From, Text: m.Text, Code: m.Code, Lure: m.Lure})
+	a.hookSMS(ctx, m)
 }
 
 func (a *App) workFlows(wk string) []signals.Flow {
@@ -136,6 +138,7 @@ func (s skillCodes) Wait(ctx context.Context, c skills.CommCaller, q skills.Code
 	if err != nil {
 		return skills.CodeSignal{}, err
 	}
+	s.a.Signals.Started(wk, c.Event)
 	g, err := s.a.Signals.Wait(ctx, wk, s.access(ctx, c), signals.Query(q), timeout)
 	if err != nil {
 		return skills.CodeSignal{}, codesErr(err)

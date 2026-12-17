@@ -131,6 +131,9 @@ func (s *Service) callerOf(ctx context.Context, st Settings, c Chat, external bo
 		out.Draft = c.ID
 	}
 	out.Unattended = c.unattended()
+	if c.Source == SourceTask {
+		out.Task = c.TaskID
+	}
 	if !c.byClient() {
 		return out
 	}

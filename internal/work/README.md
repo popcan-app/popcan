@@ -21,3 +21,5 @@ Guarantees:
 HTTP: `works-list` (`devices.read`) shows every live work with its leases, named resources and wait, and the named queue.
 
 `Need.Shape` asks for a display of a declared size (DECISIONS 150); a lease on a display of another shape does not cover it.
+
+`Pause` lets a lease go while a work waits for something outside the phone, and answers how to take the same lease back (DECISIONS 151). A work that others run in, that queues or that holds nothing keeps what it has.

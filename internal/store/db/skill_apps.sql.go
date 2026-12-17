@@ -60,6 +60,27 @@ func (q *Queries) DeleteSkillApp(ctx context.Context, slug string) error {
 	return err
 }
 
+const devicePackageVersion = `-- name: DevicePackageVersion :one
+SELECT version_code, version_name FROM device_packages WHERE device = ? AND package = ?
+`
+
+type DevicePackageVersionParams struct {
+	Device  string
+	Package string
+}
+
+type DevicePackageVersionRow struct {
+	VersionCode int64
+	VersionName string
+}
+
+func (q *Queries) DevicePackageVersion(ctx context.Context, arg DevicePackageVersionParams) (DevicePackageVersionRow, error) {
+	row := q.db.QueryRowContext(ctx, devicePackageVersion, arg.Device, arg.Package)
+	var i DevicePackageVersionRow
+	err := row.Scan(&i.VersionCode, &i.VersionName)
+	return i, err
+}
+
 const getDevicePackage = `-- name: GetDevicePackage :one
 SELECT signers, enabled, seen_at FROM device_packages WHERE device = ? AND package = ?
 `
@@ -190,16 +211,19 @@ func (q *Queries) PruneDevicePackages(ctx context.Context, arg PruneDevicePackag
 }
 
 const putDevicePackage = `-- name: PutDevicePackage :exec
-INSERT INTO device_packages (device, package, signers, enabled, seen_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT(device, package) DO UPDATE SET signers = excluded.signers, enabled = excluded.enabled, seen_at = excluded.seen_at
+INSERT INTO device_packages (device, package, signers, enabled, seen_at, version_code, version_name) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(device, package) DO UPDATE SET signers = excluded.signers, enabled = excluded.enabled, seen_at = excluded.seen_at,
+  version_code = excluded.version_code, version_name = excluded.version_name
 `
 
 type PutDevicePackageParams struct {
-	Device  string
-	Package string
-	Signers string
-	Enabled int64
-	SeenAt  int64
+	Device      string
+	Package     string
+	Signers     string
+	Enabled     int64
+	SeenAt      int64
+	VersionCode int64
+	VersionName string
 }
 
 func (q *Queries) PutDevicePackage(ctx context.Context, arg PutDevicePackageParams) error {
@@ -209,6 +233,8 @@ func (q *Queries) PutDevicePackage(ctx context.Context, arg PutDevicePackagePara
 		arg.Signers,
 		arg.Enabled,
 		arg.SeenAt,
+		arg.VersionCode,
+		arg.VersionName,
 	)
 	return err
 }

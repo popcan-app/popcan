@@ -53,6 +53,7 @@ func (a *App) wireCalls(ctx context.Context, phone voice.Phone) {
 		AgentsMay: a.Surfaces.Numbers.AgentsMayReadEverything,
 		Written: func(ctx context.Context, w calls.Written) {
 			a.emit(ctx, webhooks.EventCallTranscribed, map[string]string{"call": w.Call, "line": w.Line, "kind": w.Kind})
+			a.hookCall(ctx, w)
 		},
 	})
 	soft.media = svc.WebRTCMedia

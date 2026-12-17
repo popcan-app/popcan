@@ -50,7 +50,7 @@ const (
 	StatusPending  = "pending"
 )
 
-var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "storage", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "calls", "codes", "traffic", "wallet.read", "wallet", "ai"}
+var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "storage", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "calls", "notifications", "codes", "traffic", "wallet.read", "wallet", "ai"}
 
 var stashSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
@@ -77,7 +77,7 @@ type Meta struct {
 	Repair      string            `json:"repair,omitempty" enum:",off,ask,auto" doc:"What happens when a run of a task, widget or Wallet action breaks: the agent repairs it (auto, the default), the owner is asked first, or nothing"`
 	Apps        []string          `json:"apps,omitempty" doc:"Other apps the skill moves to (withApp, switchTo, open); every run holds them with the skill's app"`
 	Uses        []string          `json:"uses,omitempty" doc:"Device resources the code uses (clipboard, keyboard), found when it is saved; every run holds them"`
-	Declared    *declare.Declared `json:"declared,omitempty" doc:"What stash.ts, network.ts, media.ts and backup.ts declare; in force once approved"`
+	Declared    *declare.Declared `json:"declared,omitempty" doc:"What stash.ts, network.ts, media.ts, backup.ts and tasks.ts declare; in force once approved"`
 }
 
 type Function struct {
@@ -157,13 +157,15 @@ type Deps struct {
 	Sharpen    *sharpen.Service
 	Wallet     *wallet.Service
 	// AI makes the calls of the ai module; the keys stay behind it.
-	AI      ai.Service
-	Notify  func(ctx context.Context, owner, title, body string) error
-	Mail    Mail
-	SMS     SMS
-	Calls   Calls
-	Codes   Codes
-	SignIns SignIns
+	AI     ai.Service
+	Notify func(ctx context.Context, owner, title, body string) error
+	Mail   Mail
+	SMS    SMS
+	Calls  Calls
+	Codes  Codes
+	// Arrivals lets a run wait for a message or a notification. Without it such waits are not available.
+	Arrivals Arrivals
+	SignIns  SignIns
 	// NetworkReady waits for the network a skill declared and says why a run cannot start, or nothing.
 	NetworkReady func(ctx context.Context, ns []declare.DeclaredNetwork) (why string)
 	// SlotFilled says whether a Stash slot already holds an entry, for a skill that is new to it.
@@ -199,6 +201,7 @@ type Service struct {
 	types      typecheck.Checker
 	onState    []func(context.Context, StateChange)
 	onDeclared []func(context.Context)
+	onTasks    func(context.Context, Landed)
 	hooks      []DeleteHook
 	rename     func(old, new string) error
 	leases     *workspace.Leases
@@ -320,6 +323,9 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 	if meta.Declared, err = s.declared(ctx, files, meta); err != nil {
 		return Meta{}, nil, err
 	}
+	if err := checkHooks(meta, d.Functions); err != nil {
+		return Meta{}, nil, err
+	}
 	return meta, d.Functions, s.lintApps(ctx, files, &meta, d.Functions)
 }
 
@@ -334,7 +340,7 @@ func needHint(n string, mods map[string]scripthost.Module) string {
 	}
 	var other []string
 	for _, m := range slices.Sorted(maps.Keys(needs)) {
-		if ns := needs[m]; !slices.Contains(ns, `"`+m+`"`) {
+		if ns := needs[m]; m != "hooks" && !slices.Contains(ns, `"`+m+`"`) {
 			other = append(other, fmt.Sprintf("%s.* needs %s", m, strings.Join(ns, " or ")))
 		}
 	}
@@ -521,6 +527,7 @@ func (s *Service) reindex(ctx context.Context, c changedSkill, meta Meta, fns []
 
 func (s *Service) purge(ctx context.Context, slug string) error {
 	s.lives.end(slug)
+	_ = s.q.DeleteSkillSnapshots(ctx, SkillSnapshots(slug, ""))
 	if err := s.arts.DeleteAll(ctx, slug); err != nil {
 		return err
 	}
@@ -756,9 +763,13 @@ func ParseRef(ref string) (slug, fn string, err error) {
 }
 
 type Hooks struct {
-	Step    func(label string)
-	Log     func(scripthost.Line)
-	RunID   string
+	Step  func(label string)
+	Log   func(scripthost.Line)
+	RunID string
+	// TaskID is the task the run is of; its snapshots belong to it.
+	TaskID string
+	// Event names the kind and the id of the event a hook started the run on.
+	Event   string
 	Profile int
 	Display int
 	Resume  *Resume
@@ -895,6 +906,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		slot: func(ctx context.Context, key string) (declare.DeclaredSlot, error) { return s.slotFor(ctx, slug, key) },
 	}, h.Display)
 	mods["ask"] = st.askModule()
+	mods["hooks"] = s.hooksModule(slug, runApps(g.Skill.Meta, g.Needs), s.now())
+	mods["task"] = s.snapshotModule(slug, name, h)
+	mods["agent"] = agentModule(st.handoff)
 	st.wrap(mods)
 	env := scripthost.Env{
 		Modules: mods,
@@ -905,10 +919,12 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		Log:     st.log(h.Log),
 		Run:     st.env(),
 	}
-	out, err := s.host.Call(withRun(ctx, c, g.Function.Risk), files, "index.ts", name, params, g.Function.Mutates, env)
+	out, err := s.host.Call(withRun(ctx, c, g.Function.Risk, h.Event), files, "index.ts", name, params, g.Function.Mutates, env)
 	switch stopped := st.stoppedBefore(); {
 	case stopped != "":
 		out, err = json.Marshal(map[string]any{"dryRun": true, "stoppedBefore": stopped})
+	case st.handedOff() != "":
+		out, err = nil, fmt.Errorf("%w: %s", ErrHandoff, st.handedOff())
 	case st.waits():
 		out, err = nil, ErrWaiting
 	case err == nil:

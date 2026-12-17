@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -258,14 +259,21 @@ func FuzzMerge(f *testing.F) {
 
 func TestParseTask(t *testing.T) {
 	got, err := ParseTask("---\ntitle: \"Morning mail\"\ncron: 0 9 * * 1\nenabled: false\nmodel: fast\n# a note\n---\n\nRead the mail.\n---\nAnd the rest.\n")
-	if err != nil || got != (PromptTask{Title: "Morning mail", Cron: "0 9 * * 1", Model: "fast", Prompt: "Read the mail.\n---\nAnd the rest."}) {
+	if err != nil || !reflect.DeepEqual(got, PromptTask{Title: "Morning mail", Cron: "0 9 * * 1", Model: "fast", Prompt: "Read the mail.\n---\nAnd the rest."}) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if got, err = ParseTask("---\r\ntitle: Once\r\n---\r\nDo it\r\n"); err != nil || !got.Enabled || got.Cron != "" {
 		t.Fatalf("%+v %v", got, err)
 	}
+	got, err = ParseTask("---\ntitle: Bills\nhook: mail\nfrom: @shop.example, Bills@Bank.example\nwords: invoice\nprofile: 10\nmodel: agent\n---\nSum it up")
+	if err != nil || got.Hook == nil || got.Profile != 10 || got.Model != "" || !slices.Equal(got.Hook.From, []string{"@shop.example", "bills@bank.example"}) || !slices.Equal(got.Hook.Words, []string{"invoice"}) {
+		t.Fatalf("%+v %v", got, err)
+	}
 	for name, src := range map[string]string{
-		"empty": "", "no header": "Do it", "open header": "---\ntitle: x\n", "no title": "---\ncron: 0 9 * * 1\n---\nx", "no text": "---\ntitle: x\n---\n \n",
+		"everything by mail": "---\ntitle: x\nhook: mail\n---\nx", "a filter alone": "---\ntitle: x\nwords: invoice\n---\nx", "two starts": "---\ntitle: x\ncron: 0 9 * * 1\nevent: server-started\n---\nx",
+		"no such event": "---\ntitle: x\nevent: rain\n---\nx", "a model by name": "---\ntitle: x\nmodel: some-model\n---\nx", "profile": "---\ntitle: x\nprofile: -1\n---\nx",
+		"too much to ask": "---\ntitle: x\n---\n" + strings.Repeat("x", MaxTaskPrompt+1),
+		"empty":           "", "no header": "Do it", "open header": "---\ntitle: x\n", "no title": "---\ncron: 0 9 * * 1\n---\nx", "no text": "---\ntitle: x\n---\n \n",
 		"cron": "---\ntitle: x\ncron: whenever\n---\nx", "unknown key": "---\ntitle: x\nscopes: all\n---\nx", "twice": "---\ntitle: x\ntitle: y\n---\nx",
 		"quotes": "---\ntitle: \"x\n---\nx", "not a bool": "---\ntitle: x\nenabled: yes\n---\nx", "long": "---\ntitle: x\n---\n" + strings.Repeat("x", MaxTaskBytes), "bytes": "---\ntitle: \xff\n---\nx",
 	} {
@@ -278,6 +286,7 @@ func TestParseTask(t *testing.T) {
 func FuzzParseTask(f *testing.F) {
 	f.Add("---\ntitle: x\ncron: 0 9 * * 1\n---\nDo it")
 	f.Add("---\n---\n---\n")
+	f.Add("---\ntitle: 'a'\nhook: notification\napp: com.shop.example\nfrom: Anna, Bob\nwords: parcel\nenabled: false\n---\n---\nx")
 	f.Fuzz(func(t *testing.T, src string) {
 		p, err := ParseTask(src)
 		if err != nil {
@@ -286,8 +295,15 @@ func FuzzParseTask(f *testing.F) {
 			}
 			return
 		}
-		if p.Title == "" || p.Prompt == "" || len(p.Title) > maxTaskTitle || strings.Contains(p.Title, "\n") {
+		if p.Title == "" || p.Prompt == "" || len([]rune(p.Title)) > maxTaskTitle || strings.Contains(p.Title, "\n") {
 			t.Fatalf("%+v", p)
+		}
+		out, err := p.Encode()
+		if err != nil {
+			t.Fatalf("%+v does not go back: %v", p, err)
+		}
+		if again, err := ParseTask(out); err != nil || !reflect.DeepEqual(again, p) {
+			t.Fatalf("%+v came back as %+v: %v", p, again, err)
 		}
 	})
 }

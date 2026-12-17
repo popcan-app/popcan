@@ -20,8 +20,12 @@ DELETE FROM skill_apps WHERE slug = ?;
 UPDATE skill_apps SET state = ?, signers = ?, changed_at = ? WHERE slug = ?;
 
 -- name: PutDevicePackage :exec
-INSERT INTO device_packages (device, package, signers, enabled, seen_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT(device, package) DO UPDATE SET signers = excluded.signers, enabled = excluded.enabled, seen_at = excluded.seen_at;
+INSERT INTO device_packages (device, package, signers, enabled, seen_at, version_code, version_name) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(device, package) DO UPDATE SET signers = excluded.signers, enabled = excluded.enabled, seen_at = excluded.seen_at,
+  version_code = excluded.version_code, version_name = excluded.version_name;
+
+-- name: DevicePackageVersion :one
+SELECT version_code, version_name FROM device_packages WHERE device = ? AND package = ?;
 
 -- name: PruneDevicePackages :exec
 DELETE FROM device_packages WHERE device = ? AND seen_at < ?;

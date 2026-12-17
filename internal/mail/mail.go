@@ -753,7 +753,7 @@ func (s *Service) deliver(ctx context.Context, d delivery) (string, error) {
 	if d.source != "sent" && folder != FolderSent && s.onNew != nil {
 		s.onNew(ctx, NewMail{
 			ID: id, Account: accountID, From: p.From.Addr, FromName: p.From.Name, To: recipients(p, d.rcpts),
-			Subject: p.Subject, Text: head, Code: code, Lure: lure, Links: p.Links,
+			Subject: p.Subject, Text: head, Code: code, Lure: lure, Links: p.Links, At: at, Trash: folder == FolderTrash,
 		})
 	}
 	return id, nil
@@ -772,6 +772,9 @@ type NewMail struct {
 	Code     string
 	Lure     bool
 	Links    []mailparse.Link
+	At       time.Time
+	// Trash says that a rule put the mail away at once.
+	Trash bool
 }
 
 func recipients(p mailparse.Message, rcpts []string) []string {

@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/skills"
 )
@@ -32,6 +33,16 @@ func errHTTP(err error) error {
 		return nil
 	case errors.Is(err, ErrNotFound):
 		return huma.Error404NotFound("task not found")
+	case errors.Is(err, hooks.ErrFilter):
+		return huma.Error422UnprocessableEntity(err.Error())
+	case errors.Is(err, ErrHookNeed):
+		return huma.Error422UnprocessableEntity("the function does not ask for the right to read what starts it")
+	case errors.Is(err, ErrOwned):
+		return huma.Error409Conflict("a skill declares this task; change it in the skill, or turn it off")
+	case errors.Is(err, ErrByEvent):
+		return huma.Error409Conflict("a hook of a skill runs only when its event comes")
+	case errors.Is(err, ErrFile):
+		return huma.Error409Conflict("the file of this task changed; open the task again")
 	case errors.Is(err, ErrInvalid), errors.Is(err, ErrCron):
 		return huma.Error422UnprocessableEntity("the task is not valid")
 	case errors.Is(err, ErrAgentDenied):

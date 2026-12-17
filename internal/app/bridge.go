@@ -166,6 +166,9 @@ func (b *bridge) post(ctx context.Context, n deviceapi.Notification, fresh bool)
 	b.a.Fleet.Noted()
 	if !b.a.Notify.AppNotifications(ctx) {
 		ib.MarkSeen(ctx, n.Key, hash)
+		if fresh {
+			b.a.hookNotification(ctx, n, body, false)
+		}
 		return
 	}
 	in := inbox.Notification{App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body, Color: n.Color}
@@ -192,6 +195,7 @@ func (b *bridge) post(ctx context.Context, n deviceapi.Notification, fresh bool)
 	if b.a.Signals != nil {
 		b.a.Signals.FromNotification(ctx, signals.Notification{App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body})
 	}
+	b.a.hookNotification(ctx, n, body, true)
 }
 
 type notifyFleet interface {

@@ -150,6 +150,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Tasks != nil {
 		tools = append(tools, taskTools(d)...)
+		if d.Skills != nil {
+			tools = append(tools, taskDataTools(d)...)
+		}
 	}
 	if d.Fetch != nil {
 		tools = append(tools, Tool{

@@ -61,3 +61,7 @@ A tool's card (`toolbox.Card`) is stored with its result block and never sent to
 ## API
 
 `agent.read`: `agent-status`, `agent-chats`, `agent-chat-get` (its `pending` cards also need `inbox.read`), `agent-connections`, `agent-externals`. Owner session only: `agent-connection-create`, `agent-connection-delete`, `agent-connection-default`, `agent-connection-test`, `agent-connection-update`, `agent-connection-reinstall`, `agent-external-add`. `agent.chat`: `agent-chat-create`, `agent-chat-send`, `agent-chat-cancel`, `agent-chat-update`, `agent-chat-delete`, `agent-chat-card`, `agent-chat-card-read`. Tasks of kind `agent` run through `RunTask`, which creates a chat with source `task`; a task an agent scheduled in a chat on an external agent runs on that agent as the owner's unless a token started the run; any other task an agent or a token scheduled is not the owner's, so an external agent refuses it. `internal/repair` creates chats with source `repair`: they list the `skill` group from the first step, may take 120 steps, and stop at `RepairTokens` (400k).
+
+## Chats that a hook started
+
+`RunTask` puts the event into the prompt inside `<event>`, as data from outside; nothing in it can close the frame. The chat carries the kind (`event`), and every risky step in it asks the owner, with no standing answer (DECISIONS 151). A task with the model role `fast` runs on the model of that role when the chat may use its connection, else on the agent's own.

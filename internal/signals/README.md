@@ -33,3 +33,7 @@ The sum is capped at 1 and rounded to two decimals. The best candidate gets the 
 - A caller with no access at all gets `ErrDenied`; a malformed query or work id `ErrInvalid`.
 
 Trace records (`Options.Record`, kind `signal`) say when a signal is routed (`matched`, with the score, the reasons and `<code N>`, never the code) and when it is claimed. Logs carry signal ids, the channel and whether it was routed (SEC-3). `Sweep` prunes old signals and forgets ended works.
+
+## A work that a message started
+
+`Started` notes the message whose hook started a work (DECISIONS 151). A code in that message scores 0.8 for it, enough to win over another work that waits for something like it, and an exact key still wins over both.

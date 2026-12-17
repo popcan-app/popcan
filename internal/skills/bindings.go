@@ -636,6 +636,9 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 	m["wallet"] = walletModule(s.deps.Wallet, slug)
 	m["ai"] = aiModule(s.deps.AI, s.deps.Assets, slug, owner)
 	maps.Copy(m, declareModules())
+	m["hooks"] = s.hooksModule(slug, nil, time.Time{})
+	m["task"] = s.snapshotModule(slug, "", Hooks{DryRun: true})
+	m["agent"] = agentModule(func(string) error { return ErrWaiting })
 	m["storage"] = s.livingStorage(storageModule(s.deps.Storage, slug, s.deps.Hide), slug)
 	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark, replay: s.deps.Replay, granted: granted, hosts: hosts}); t != nil {
 		m["traffic"] = t

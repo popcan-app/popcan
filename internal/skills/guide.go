@@ -20,23 +20,25 @@ Files, one job each:
 - one file per feature (sync.ts, offers.ts): the fn(...) functions. Thin: taps and traffic.capture, then a parser.
 - parse.ts (or helpers.ts): pure functions that turn a decoded response into your types, rows or Wallet input. No devices, traffic, db or Date.now() in them. utils.ts: generic helpers (numbers, dates, money).
 - ../../shared/: helpers of several skills; edit with workspace_edit.
-- stash.ts, network.ts, media.ts, backup.ts, when needed: exports of stash.defineAccount and the like. The owner approves each widening.
+- stash.ts, network.ts, media.ts, backup.ts, tasks.ts (hooks.onMail and the like), when needed: exports of define functions. The owner approves each widening.
 
 Tests: import { test, expect } from "popcan/test"; skills_test runs every *.test.ts against fakes.
-- parse.ts gets parse.test.ts beside it. Cover each parser and mapping and its edge cases: an empty list, a missing or null field, "2,50" and "" as numbers, dates across a DST change, an unknown status.
+- parse.ts gets parse.test.ts beside it. Cover edge cases: an empty list, a missing field, "2,50" and "" as numbers, DST changes, an unknown status.
 - Fixtures are real data: skills_fixture saves flows of your work (up to 20 in one call) into fixtures/ with credentials redacted and lists cut to a few items (import order from "./fixtures/order.json"); with traffic it also adds the flow to fixtures/traffic.json, which feeds traffic.* in tests. Keep fixtures small.
 - ai.* answers from fixtures/ai.json (its shape is in skills_types).
 - fixtures/ui.json feeds the fake device's UI tree; db starts empty in each test file.
 
 Storage: rows go in db.table, not hand-written SQL:
 const orders = db.table<Order>("shop", "orders", { columns: { id: "text", ts: "int", sum: "real", raw: "json" }, indexes: ["ts"] })
-orders.upsert(rows) writes many rows in one transaction; orders.find({ ts: { gte: since } }, { orderBy: "ts desc", limit: 50 }). It creates tables and columns. Files go in storage.*.
+orders.upsert(rows) writes many rows in one transaction; orders.find({ ts: { gte: since } }, { orderBy: "ts desc", limit: 50 }). Files go in storage.*.
 
-Wallet: write the skill before you put offers in the Wallet by hand: its skills_dryrun checks the items and its first skills_call saves the card and all offers (wallet.upsert, then one wallet.offers per card), taking over a card you already saved under the same key.
+Wallet: write the skill before you add offers by hand: skills_dryrun checks the items and the first skills_call saves the card and all offers (wallet.upsert, then one wallet.offers per card), taking over a card you already saved under the same key.
 
 Models: ai.extract reads text no parser can; check its answers.
 
 Sign-ins: signin.request({ slot }), then signin.fill, in a step; code never sees a password.
+
+Repeated runs: task.lastSnapshots(1) and task.saveSnapshot(data) show what is new. Stuck on an unknown screen: agent.handoff({ reason }).
 
 Payments: risk ["pays"], ask.payment first in the step that pays, ask.harmless around the rest.
 

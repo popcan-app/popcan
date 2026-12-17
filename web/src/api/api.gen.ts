@@ -470,6 +470,8 @@ export type Chat = {
   connection?: string
   createdAt: number
   error?: string
+  /** The kind of event a hook started the chat on */
+  event?: string
   id: string
   inputTokens: number
   /** What the agent is told after each device action: a brief report (the default), a full one or nothing */
@@ -814,6 +816,7 @@ export type DNSStats = {
 
 export type Declared = {
   backup?: DeclaredBackup
+  hooks?: DeclaredHook[]
   media?: DeclaredMedia[]
   networks?: DeclaredNetwork[]
   slots?: DeclaredSlot[]
@@ -836,6 +839,19 @@ export type DeclaredDisplay = {
   height: number
   maxFps?: number
   width: number
+}
+
+export type DeclaredHook = {
+  /** The app of a notification or an update, required for both */
+  app?: string
+  /** Who it is from: a mail address or @domain, a phone number or sender name, or the sender or title of a notification */
+  from?: string[]
+  /** The kind of event */
+  on: "notification" | "mail" | "sms" | "call" | "app-updated"
+  run: string
+  title?: string
+  /** Text the subject, title or message has, without regard to case */
+  words?: string[]
 }
 
 export type DeclaredMedia = {
@@ -1627,7 +1643,7 @@ export type Failure = {
   expected?: unknown
   file?: string
   hint?: string
-  /** A checkpoint kind (ui-timeout, flow-missing, flow-status, shape, sql, page, code, app, assert, returns) or error */
+  /** A checkpoint kind (ui-timeout, flow-missing, flow-status, shape, sql, page, code, app, assert, returns), handoff when the code gave the problem to the agent, or error */
   kind: string
   line?: number
   message?: string
@@ -1765,6 +1781,17 @@ export type FilesUsage = {
   /** 0 when unknown */
   total: number
   used: number
+}
+
+export type Filter = {
+  /** The app of a notification or an update, required for both */
+  app?: string
+  /** Who it is from: a mail address or @domain, a phone number or sender name, or the sender or title of a notification */
+  from?: string[]
+  /** The kind of event */
+  on: "notification" | "mail" | "sms" | "call" | "app-updated"
+  /** Text the subject, title or message has, without regard to case */
+  words?: string[]
 }
 
 export type Flow = {
@@ -2092,7 +2119,9 @@ export type Input = {
   display?: number
   enabled: boolean
   event?: string
+  hook?: Filter
   kind: "script" | "agent"
+  model?: "agent" | "fast"
   name: string
   params?: unknown
   profile?: number
@@ -2576,7 +2605,7 @@ export type Meta = {
   app?: string
   /** Other apps the skill moves to (withApp, switchTo, open); every run holds them with the skill's app */
   apps?: string[]
-  /** What stash.ts, network.ts, media.ts and backup.ts declare; in force once approved */
+  /** What stash.ts, network.ts, media.ts, backup.ts and tasks.ts declare; in force once approved */
   declared?: Declared
   description?: string
   hosts: string[]
@@ -3369,6 +3398,8 @@ export type SkillRun = {
   continuedAs?: string
   display: number
   error?: string
+  /** The kind of event a hook started the run on */
+  event?: string
   /** Which checkpoint or check broke, where and what was expected */
   failure?: Failure
   finishedAt?: number
@@ -3801,17 +3832,25 @@ export type Task = {
   display: number
   enabled: boolean
   event?: string
+  /** The events that start the task, narrowed to what it may read */
+  hook?: Filter
   id: string
   kind: "script" | "agent"
   lastAt?: number
   lastRunId?: string
   lastStatus?: string
+  /** The model role of a prompt: empty for the agent's model, or fast */
+  model?: string
   name: string
   nextAt?: number
   params?: unknown
   profile: number
   prompt?: string
   ref?: string
+  /** The hook seemed to cause its own events and takes none until then */
+  restUntil?: number
+  /** Where the task is kept: skill:<slug> for a hook a skill declares, file:<slug> for a prompt in tasks/<slug>/TASK.md */
+  source?: string
   /** The API token that last saved the task and whose scopes limit it; empty for the owner's tasks */
   tokenId?: string
   updatedAt: number

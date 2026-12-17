@@ -166,3 +166,11 @@ The module `signin` (need `devices.control`; DECISIONS 138): `request({app | sit
 ## Stored files
 
 The module `storage` (need `storage`, `bindings_storage.go`) reads and writes the skill's files in `internal/skillfiles`. Like `db` and `kv`, it writes in a dry run too; tests get a store of their own. A run whose skill was deleted writes nothing more.
+
+## Hooks, snapshots and handoff (DECISIONS 151)
+
+- `tasks.ts` exports what `hooks.onNotification`, `onMail`, `onSms`, `onCall` and `onAppUpdated` return. `checkHooks` refuses a hook whose function `index.ts` lacks or whose function does not need the right to read the event. `internal/tasks` makes a task of each hook in force.
+- `bindings_hooks.go`: `hooks.waitNotification`, `waitMail`, `waitSms`, `waitCall` go through `Deps.Arrivals`, which lets the phone go meanwhile. Notifications are those of the skill's own apps. Each event is given once in a run. Tests read `fixtures/hooks.json`.
+- `bindings_task.go`: the module `task` keeps `Snapshots` (need `db`) for the task, or for the function when no task runs it. A dry run writes none. Tests start with `fixtures/snapshots.json`.
+- `agent.handoff({ reason })` ends the run, also when the code catches the error, as a failure of the kind `FailedHandoff` that `internal/repair` takes over. A dry run stops there.
+- `taskfiles.go` reads and writes `tasks/<slug>/TASK.md` on main for `internal/tasks`. `OnTasksLanded` names who changed them. A hook in a file of anybody but the owner always waits for the owner, and a schedule under 15 minutes is refused.

@@ -406,6 +406,26 @@ func (s *Service) Release(w *Work) {
 	s.release(w, true)
 }
 
+// Pause lets go of the phone while a work waits for something else, and answers how to take it back. A work others run
+// in keeps it.
+func (s *Service) Pause(w *Work) (resume func(ctx context.Context, wait time.Duration) error, ok bool) {
+	w.acq.Lock()
+	defer w.acq.Unlock()
+	s.mu.Lock()
+	_, queued := s.waits[w.ID]
+	s.mu.Unlock()
+	w.mu.Lock()
+	need := w.holding()
+	free := !w.ended && w.borrows == 0 && w.lease != nil && !queued
+	w.mu.Unlock()
+	if !free {
+		return nil, false
+	}
+	s.release(w, true)
+	s.record(w.ID, "lease", map[string]string{"event": "paused"})
+	return func(ctx context.Context, wait time.Duration) error { return s.Acquire(ctx, w, need, wait) }, true
+}
+
 func (s *Service) Acquire(ctx context.Context, w *Work, need Need, wait time.Duration) error {
 	need = need.norm()
 	p, err := s.join(w, need)

@@ -63,6 +63,60 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestHooks(t *testing.T) {
+	d := must(t, `[
+		{"__popcan":"onMail","run":"invoice","title":"New invoice","from":"billing@shop.example","words":["invoice","receipt"]},
+		{"__popcan":"onNotification","run":"ordered","words":"order"},
+		{"__popcan":"onSms","run":"parcel","from":["DHL"]},
+		{"__popcan":"onCall","run":"called","words":["call back"]},
+		{"__popcan":"onAppUpdated","run":"check","app":"com.mail.example"}
+	]`)
+	if len(d.Hooks) != 5 || d.Hooks[0].Key() != "app-updated:com.mail.example:check" {
+		t.Fatalf("%+v", d.Hooks)
+	}
+	if i := slices.IndexFunc(d.Hooks, func(h DeclaredHook) bool { return h.Run == "ordered" }); d.Hooks[i].App != shop {
+		t.Fatalf("a hook without an app is about the skill's own: %+v", d.Hooks[i])
+	}
+	if back := Decode(d.Encode()); !reflect.DeepEqual(back, d) {
+		t.Fatalf("%+v\n%+v", back, d)
+	}
+	words := strings.Join(d.Words(), "\n")
+	for _, want := range []string{`Starts invoice on a mail from billing@shop.example with "invoice" or "receipt" and gives it the text`, "Starts check on an update of com.mail.example", "Starts called on a call is written down"} {
+		if !strings.Contains(words, want) {
+			t.Errorf("%q is not in\n%s", want, words)
+		}
+	}
+	wider := must(t, `[{"__popcan":"onMail","run":"invoice","from":["@shop.example"],"words":["invoice","receipt"]}]`)
+	if got := Widens(d, wider); len(got) != 1 {
+		t.Fatalf("another sender does not wait for the owner: %q", got)
+	}
+	if got := Widens(d, must(t, `[]`)); len(got) != 0 {
+		t.Fatalf("a hook that goes away waits for the owner: %q", got)
+	}
+	for name, raw := range map[string]string{
+		"all mail":             `[{"__popcan":"onMail","run":"a"}]`,
+		"another app":          `[{"__popcan":"onNotification","run":"a","app":"com.bank.example"}]`,
+		"another app updated":  `[{"__popcan":"onAppUpdated","run":"a","app":"com.bank.example"}]`,
+		"no function":          `[{"__popcan":"onSms","from":"DHL"}]`,
+		"a function elsewhere": `[{"__popcan":"onSms","run":"other.fn","from":"DHL"}]`,
+		"the same twice":       `[{"__popcan":"onSms","run":"a","from":"DHL"},{"__popcan":"onSms","run":"a","from":"UPS"}]`,
+		"an unknown field":     `[{"__popcan":"onSms","run":"a","from":"DHL","all":true}]`,
+		"a number":             `[{"__popcan":"onSms","run":"a","from":7}]`,
+		"hidden title":         "[{\"__popcan\":\"onSms\",\"run\":\"a\",\"from\":\"DHL\",\"title\":\"Sh\\u202eop\"}]",
+	} {
+		if d, err := parse(t, raw); !errors.Is(err, ErrInvalid) || !d.Empty() {
+			t.Errorf("%s: %v %+v", name, err, d)
+		}
+	}
+	var many []string
+	for i := range MaxHooks + 1 {
+		many = append(many, `{"__popcan":"onSms","run":"a`+strings.Repeat("a", i)+`","from":"DHL"}`)
+	}
+	if _, err := parse(t, "["+strings.Join(many, ",")+"]"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("too many hooks: %v", err)
+	}
+}
+
 func TestParseRefuses(t *testing.T) {
 	for name, raw := range map[string]string{
 		"not a list":            `{}`,
@@ -152,6 +206,8 @@ func FuzzParse(f *testing.F) {
 	f.Add(`[{"__popcan":"account","key":"shop"}]`)
 	f.Add(`[{"__popcan":"backup","storage":["a/**/*.pdf"],"apps":[{"paths":["data/files/a"]}]}]`)
 	f.Add(`[{"__popcan":"network","exitTag":"home","whenUnavailable":"wait"}]`)
+	f.Add(`[{"__popcan":"onMail","run":"invoice","from":"a@shop.example","words":["order"]}]`)
+	f.Add(`[{"__popcan":"onNotification","run":"a"},{"__popcan":"onAppUpdated","run":"a"}]`)
 	f.Fuzz(func(t *testing.T, raw string) {
 		d, err := Parse(json.RawMessage(raw), shop, nil)
 		if err != nil {
@@ -173,6 +229,11 @@ func FuzzParse(f *testing.F) {
 				if strings.HasPrefix(g, "/") || strings.Contains("/"+g+"/", "/../") {
 					t.Fatalf("%q leaves storage", g)
 				}
+			}
+		}
+		for _, h := range d.Hooks {
+			if h.App == "" && len(h.From)+len(h.Words) == 0 || h.App != "" && h.App != shop {
+				t.Fatalf("%+v is too wide", h)
 			}
 		}
 		if !reflect.DeepEqual(Decode(d.Encode()).Words(), d.Words()) {

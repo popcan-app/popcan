@@ -11,13 +11,14 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 var ErrInvalid = errors.New("declare: invalid declaration")
 
 // Files are the files of a skill that may declare. Only what they export counts.
-var Files = []string{"stash.ts", "network.ts", "media.ts", "backup.ts"}
+var Files = []string{"stash.ts", "network.ts", "media.ts", "backup.ts", "tasks.ts"}
 
 const (
 	MaxRaw        = 64 << 10
@@ -28,6 +29,7 @@ const (
 	MaxGlobs      = 32
 	MaxPaths      = 32
 	MaxBrowser    = 8
+	MaxHooks      = 8
 	maxTitle      = 80
 	maxReason     = 300
 	maxPath       = 512
@@ -115,15 +117,31 @@ type DeclaredBackup struct {
 	BrowserSlots []string           `json:"browserSlots,omitempty"`
 }
 
+// HookKinds are the define functions of tasks.ts and the events they wait for.
+var HookKinds = map[string]string{
+	"onNotification": hooks.Notification, "onMail": hooks.Mail, "onSms": hooks.SMS, "onCall": hooks.Call, "onAppUpdated": hooks.AppUpdated,
+}
+
+// DeclaredHook runs a function of the skill when something its filter lets through happens.
+type DeclaredHook struct {
+	Run   string `json:"run"`
+	Title string `json:"title,omitempty"`
+	hooks.Filter
+}
+
+// Key stays the same while the owner's choice about the hook should: another sender or word does not make a new hook.
+func (h DeclaredHook) Key() string { return h.On + ":" + h.App + ":" + h.Run }
+
 type Declared struct {
 	Slots    []DeclaredSlot    `json:"slots,omitempty"`
 	Networks []DeclaredNetwork `json:"networks,omitempty"`
 	Media    []DeclaredMedia   `json:"media,omitempty"`
 	Backup   *DeclaredBackup   `json:"backup,omitempty"`
+	Hooks    []DeclaredHook    `json:"hooks,omitempty"`
 }
 
 func (d Declared) Empty() bool {
-	return len(d.Slots) == 0 && len(d.Networks) == 0 && len(d.Media) == 0 && d.Backup == nil
+	return len(d.Slots) == 0 && len(d.Networks) == 0 && len(d.Media) == 0 && d.Backup == nil && len(d.Hooks) == 0
 }
 
 func (d Declared) Slot(key string) (DeclaredSlot, bool) {
@@ -167,6 +185,7 @@ var (
 	tagRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 	countryRe = regexp.MustCompile(`^[A-Z]{2}$`)
 	hostRe    = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	fnRe      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 	browserRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 )
 
@@ -223,6 +242,7 @@ func Parse(raw json.RawMessage, app string, others []string) (Declared, error) {
 	slices.SortFunc(out.Slots, func(a, b DeclaredSlot) int { return strings.Compare(a.Key, b.Key) })
 	slices.SortFunc(out.Networks, func(a, b DeclaredNetwork) int { return strings.Compare(a.App, b.App) })
 	slices.SortFunc(out.Media, func(a, b DeclaredMedia) int { return strings.Compare(a.App, b.App) })
+	slices.SortFunc(out.Hooks, func(a, b DeclaredHook) int { return strings.Compare(a.Key(), b.Key()) })
 	return out, nil
 }
 
@@ -245,6 +265,20 @@ func (p parser) own(fn, app string) (string, error) {
 }
 
 func (p parser) add(out *Declared, kind string, raw json.RawMessage) error {
+	if on, ok := HookKinds[kind]; ok {
+		h, err := p.hook(kind, on, raw)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(out.Hooks, func(x DeclaredHook) bool { return x.Key() == h.Key() }) {
+			return bad("hooks.%s is there twice for %s; put every sender and word in one", kind, h.Run)
+		}
+		if len(out.Hooks) >= MaxHooks {
+			return bad("at most %d hooks", MaxHooks)
+		}
+		out.Hooks = append(out.Hooks, h)
+		return nil
+	}
 	switch kind {
 	case KindAccount, KindSecret, KindCard:
 		s, err := p.slot(kind, raw)
@@ -392,6 +426,49 @@ func (p parser) slot(kind string, raw json.RawMessage) (DeclaredSlot, error) {
 		}
 	}
 	return s, nil
+}
+
+// anyOf is one value or a list of them.
+type anyOf []string
+
+func (a *anyOf) UnmarshalJSON(b []byte) error {
+	var one string
+	if json.Unmarshal(b, &one) == nil {
+		*a = anyOf{one}
+		return nil
+	}
+	return json.Unmarshal(b, (*[]string)(a))
+}
+
+func (p parser) hook(fn, on string, raw json.RawMessage) (DeclaredHook, error) {
+	var in struct {
+		Run   string `json:"run"`
+		Title string `json:"title"`
+		App   string `json:"app"`
+		From  anyOf  `json:"from"`
+		Words anyOf  `json:"words"`
+	}
+	if err := strict(raw, &in); err != nil {
+		return DeclaredHook{}, err
+	}
+	fn = "hooks." + fn
+	if !fnRe.MatchString(in.Run) {
+		return DeclaredHook{}, bad("%s: run is the name of a function index.ts exports", fn)
+	}
+	if in.Title != "" && !text(in.Title, maxTitle) {
+		return DeclaredHook{}, bad("%s: title is one short line", fn)
+	}
+	if on == hooks.Notification || on == hooks.AppUpdated {
+		var err error
+		if in.App, err = p.own(fn, in.App); err != nil {
+			return DeclaredHook{}, err
+		}
+	}
+	f, err := hooks.Filter{On: on, App: in.App, From: in.From, Words: in.Words}.Valid()
+	if err != nil {
+		return DeclaredHook{}, bad("%s for %s: %s", fn, in.Run, strings.TrimPrefix(err.Error(), hooks.ErrFilter.Error()+": "))
+	}
+	return DeclaredHook{Run: in.Run, Title: in.Title, Filter: f}, nil
 }
 
 func (p parser) network(raw json.RawMessage) (DeclaredNetwork, error) {

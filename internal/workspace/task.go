@@ -3,28 +3,41 @@ package workspace
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/popcan-app/popcan/internal/cron"
+	"github.com/popcan-app/popcan/internal/hooks"
+	"github.com/popcan-app/popcan/internal/schedule"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 var ErrTask = errors.New("workspace: TASK.md")
 
 const (
 	MaxTaskBytes  = 32 << 10
+	MaxTaskPrompt = 4000
 	maxTaskTitle  = 120
-	maxTaskModel  = 80
 	maxTaskHeader = 20
 )
+
+// TaskModels are the roles a prompt task may run on; the first is what a task without one gets.
+var TaskModels = []string{"agent", "fast"}
+
+// TaskEvents start a task without anything to read.
+var TaskEvents = []string{"server-started", "device-started", "apk-installed"}
 
 // PromptTask is a tasks/<slug>/TASK.md: a header between two --- lines and the instruction below it.
 type PromptTask struct {
 	Title string
-	// Cron is empty for a task that is started by hand.
+	// A task has one of Cron, Event and Hook, or none when it is started by hand.
 	Cron    string
+	Event   string
+	Hook    *hooks.Filter
 	Enabled bool
 	Model   string
+	Profile int
 	Prompt  string
 }
 
@@ -42,7 +55,17 @@ func unquote(v string) (string, bool) {
 	return v, !strings.HasPrefix(v, "\"") && !strings.HasPrefix(v, "'")
 }
 
-// ParseTask reads a TASK.md. The header takes title, cron, enabled and model, one a line.
+func listOf(v string) []string {
+	var out []string
+	for x := range strings.SplitSeq(v, ",") {
+		if x = strings.TrimSpace(x); x != "" {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// ParseTask reads a TASK.md. The header takes title, enabled, model, profile and one of cron, event and hook with app, from and words, one a line.
 func ParseTask(src string) (PromptTask, error) {
 	if len(src) > MaxTaskBytes || !utf8.ValidString(src) {
 		return PromptTask{}, taskErr("must be UTF-8 text of at most %d bytes", MaxTaskBytes)
@@ -53,6 +76,7 @@ func ParseTask(src string) (PromptTask, error) {
 	}
 	t := PromptTask{Enabled: true, Prompt: strings.TrimSpace(body)}
 	seen := map[string]bool{}
+	var f hooks.Filter
 	for i, line := range strings.Split(head, "\n") {
 		if i >= maxTaskHeader {
 			return PromptTask{}, taskErr("the header has over %d lines", maxTaskHeader)
@@ -73,28 +97,99 @@ func ParseTask(src string) (PromptTask, error) {
 		case "title":
 			t.Title = val
 		case "cron":
-			if _, err := cron.Parse(val); err != nil {
+			c, err := schedule.ParseCron(val)
+			if err != nil {
 				return PromptTask{}, taskErr("cron must have five fields, like 0 9 * * 1; leave it out for a task started by hand")
 			}
-			t.Cron = val
+			t.Cron = c.String()
+		case "event":
+			if !slices.Contains(TaskEvents, val) {
+				return PromptTask{}, taskErr("event is one of %s", strings.Join(TaskEvents, ", "))
+			}
+			t.Event = val
+		case "hook":
+			f.On = val
+		case "app":
+			f.App = val
+		case "from":
+			f.From = listOf(val)
+		case "words":
+			f.Words = listOf(val)
+		case "profile":
+			n, err := strconv.Atoi(val)
+			if err != nil || n < 0 || n > 999 {
+				return PromptTask{}, taskErr("profile is the number of an Android profile")
+			}
+			t.Profile = n
 		case "enabled":
 			if val != "true" && val != "false" {
 				return PromptTask{}, taskErr("enabled must be true or false")
 			}
 			t.Enabled = val == "true"
 		case "model":
-			t.Model = val
+			if !slices.Contains(TaskModels, val) {
+				return PromptTask{}, taskErr("model is a role: %s", strings.Join(TaskModels, " or "))
+			}
+			if val != TaskModels[0] {
+				t.Model = val
+			}
 		default:
-			return PromptTask{}, taskErr("the header takes title, cron, enabled and model")
+			return PromptTask{}, taskErr("the header takes title, cron, event, hook, app, from, words, enabled, model and profile")
+		}
+	}
+	if f.On != "" {
+		f, err := f.Valid()
+		if err != nil {
+			return PromptTask{}, taskErr("%s", strings.TrimPrefix(err.Error(), hooks.ErrFilter.Error()+": "))
+		}
+		t.Hook = &f
+	}
+	starts := 0
+	for _, on := range []bool{t.Cron != "", t.Event != "", t.Hook != nil} {
+		if on {
+			starts++
 		}
 	}
 	switch {
-	case t.Title == "" || len(t.Title) > maxTaskTitle:
-		return PromptTask{}, taskErr("title must have 1 to %d bytes", maxTaskTitle)
-	case len(t.Model) > maxTaskModel:
-		return PromptTask{}, taskErr("model is too long")
+	case t.Title == "" || utf8.RuneCountInString(t.Title) > maxTaskTitle || textcap.Line(t.Title, maxTaskTitle) != t.Title:
+		return PromptTask{}, taskErr("title must be one line of 1 to %d characters", maxTaskTitle)
+	case f.On == "" && (f.App != "" || f.From != nil || f.Words != nil):
+		return PromptTask{}, taskErr("app, from and words go with hook: one of %s", strings.Join(hooks.Kinds, ", "))
+	case starts > 1:
+		return PromptTask{}, taskErr("give one of cron, event and hook")
+	case utf8.RuneCountInString(t.Prompt) > MaxTaskPrompt:
+		return PromptTask{}, taskErr("the instruction has over %d characters", MaxTaskPrompt)
 	case t.Prompt == "":
 		return PromptTask{}, taskErr("the instruction below the header is empty")
 	}
 	return t, nil
+}
+
+// Encode writes the file ParseTask reads back as the same task.
+func (t PromptTask) Encode() (string, error) {
+	var b strings.Builder
+	// A value that starts with a quote would read as a quoted one.
+	title := strings.TrimLeft(textcap.Line(t.Title, maxTaskTitle), `"' `)
+	b.WriteString("---\ntitle: " + title + "\n")
+	line := func(key, v string) {
+		if v != "" {
+			b.WriteString(key + ": " + v + "\n")
+		}
+	}
+	line("cron", t.Cron)
+	line("event", t.Event)
+	if t.Hook != nil {
+		line("hook", t.Hook.On)
+		line("app", t.Hook.App)
+		line("from", strings.Join(t.Hook.From, ", "))
+		line("words", strings.Join(t.Hook.Words, ", "))
+	}
+	b.WriteString("enabled: " + strconv.FormatBool(t.Enabled) + "\n")
+	line("model", t.Model)
+	if t.Profile > 0 {
+		line("profile", strconv.Itoa(t.Profile))
+	}
+	b.WriteString("---\n\n" + strings.TrimSpace(t.Prompt) + "\n")
+	_, err := ParseTask(b.String())
+	return b.String(), err
 }

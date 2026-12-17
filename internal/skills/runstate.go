@@ -54,7 +54,7 @@ type Failure struct {
 	Ref        string          `json:"ref"`
 	TreeHash   string          `json:"treeHash"`
 	Checkpoint string          `json:"checkpoint,omitempty"`
-	Kind       string          `json:"kind" doc:"A checkpoint kind (ui-timeout, flow-missing, flow-status, shape, sql, page, code, app, assert, returns) or error"`
+	Kind       string          `json:"kind" doc:"A checkpoint kind (ui-timeout, flow-missing, flow-status, shape, sql, page, code, app, assert, returns), handoff when the code gave the problem to the agent, or error"`
 	File       string          `json:"file,omitempty"`
 	Line       int             `json:"line,omitempty"`
 	Expected   json.RawMessage `json:"expected,omitempty"`
@@ -155,9 +155,11 @@ type runState struct {
 	dry     bool
 	stopped string
 	waiting bool
-	risk    []string
-	why     string
-	gateMu  sync.Mutex
+	// handed is why the run gave up and asked the agent.
+	handed string
+	risk   []string
+	why    string
+	gateMu sync.Mutex
 	// open lets every change of the run go ahead, paid the changes of one step (0 is outside steps).
 	open     bool
 	paid     map[int]bool
@@ -438,7 +440,7 @@ func (st *runState) finish(ctx context.Context, err error) {
 	st.mu.Lock()
 	outside, stopped := st.outside, st.stopped
 	cut := stepRecord{Run: st.run, Step: st.current, Name: st.name, Effect: err != nil && st.inStep && st.effect}
-	if st.waiting && stopped == "" {
+	if st.waiting && stopped == "" && st.handed == "" {
 		stopped = "the owner's answer"
 	}
 	st.mu.Unlock()
@@ -482,6 +484,9 @@ func (st *runState) bundle(ctx context.Context, err error) Bundle {
 	b := Bundle{
 		Run: st.run, Ref: st.ref, TreeHash: st.tree, Kind: "error", Message: textcap.Line(err.Error(), 500),
 		Marks: slices.Clone(st.marks), Logs: slices.Clone(st.logs),
+	}
+	if st.handed != "" {
+		b.Kind, b.Message = FailedHandoff, st.handed
 	}
 	if st.inStep {
 		b.Step, b.StepName = st.current, textcap.Line(st.name, 200)

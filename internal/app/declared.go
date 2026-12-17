@@ -83,6 +83,9 @@ func (a *App) wireDeclared(ctx context.Context) {
 				a.Log.Warn("the Stash slots of skills could not be made", "err", err)
 			}
 		}
+		if err := a.Agents.Tasks.SyncHooks(ctx, all); err != nil {
+			a.Log.Warn("the hooks of skills could not be made", "err", err)
+		}
 		a.declared.Store(inForceOf(all))
 		if a.perms != nil {
 			a.perms.Kick()

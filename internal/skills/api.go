@@ -49,6 +49,8 @@ func NeedScope(need string) string {
 		return "numbers.read"
 	case need == "sms.send":
 		return "numbers.write"
+	case need == "notifications":
+		return "inbox.read"
 	case need == "codes":
 		return "codes.read"
 	case strings.HasPrefix(need, "stash.otp:"):
@@ -63,7 +65,7 @@ func CallerFor(p auth.Principal) Caller {
 	}
 	return Caller{Kind: "token", ID: p.TokenID, Allow: func(need string) bool {
 		sc := NeedScope(need)
-		return sc == "" || p.Holds(sc)
+		return (sc == "" || p.Holds(sc)) && (need != "notifications" || !p.Lite())
 	}}
 }
 

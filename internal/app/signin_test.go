@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"image"
 	"io"
 	"io/fs"
@@ -26,13 +27,16 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -346,7 +350,8 @@ func TestTheValueIsNowhere(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(e.dir, "storage", "com-example-shop", "seen", "tree.txt")); err != nil || !bytes.Contains(b, []byte(signin.Hidden)) {
 		t.Fatalf("the skill's storage did not get the screen, so it proves nothing: %.300s %v", b, err)
 	}
-	if it, err := e.a.Surfaces.Backups.Create(ctx, "manual"); err != nil || it.Status != "done" {
+	hooked := e.hookedValue(typedOne)
+	if it, err := e.a.Surfaces.Backups.Create(ctx, "manual"); err != nil || it.Status != "done" || !slices.ContainsFunc(it.Contents, func(c backup.BackupContent) bool { return c.Owner == toolbox.TaskOwner(hooked).String() }) {
 		t.Fatalf("%+v %v", it, err)
 	}
 
@@ -364,7 +369,8 @@ func TestTheValueIsNowhere(t *testing.T) {
 	for _, path := range []string{"/api/v1/device/ui", "/api/v1/traffic/flows", "/api/v1/traffic/flows/1", "/api/v1/runs", "/api/v1/inbox", "/api/v1/stash", "/api/v1/audit", "/api/v1/works", "/api/v1/signin/" + asked["id"].(string)} {
 		e.get(token, path)
 	}
-	for _, path := range []string{"/api/v1/traces", "/api/v1/inbox", "/api/v1/runs", "/api/v1/runs/" + ran["run"].(string), "/api/v1/skills/com-example-shop/artifacts", "/api/v1/skills/com-example-shop/artifacts/seen", "/api/v1/stash", "/api/v1/stash-slots", "/api/v1/backups", "/api/v1/agent/chats/" + chat, "/api/v1/signin/" + asked["id"].(string)} {
+	e.get(e.owner, "/api/v1/runs?task="+hooked)
+	for _, path := range []string{"/api/v1/tasks", "/api/v1/traces", "/api/v1/inbox", "/api/v1/runs", "/api/v1/runs/" + ran["run"].(string), "/api/v1/skills/com-example-shop/artifacts", "/api/v1/skills/com-example-shop/artifacts/seen", "/api/v1/stash", "/api/v1/stash-slots", "/api/v1/backups", "/api/v1/agent/chats/" + chat, "/api/v1/signin/" + asked["id"].(string)} {
 		e.get(e.owner, path)
 	}
 	if len(e.get(e.owner, "/api/v1/traces/"+held["id"].(string))) < 1000 {
@@ -379,6 +385,51 @@ func TestTheValueIsNowhere(t *testing.T) {
 	for _, c := range e.leaks(typedOne) {
 		t.Errorf("after closing, the value is in %s", c)
 	}
+}
+
+// hookedValue has a message with the value start a prompt task, and a skill keep the value in a snapshot and in the reason
+// it hands a run over with. It answers the id of the task.
+func (e *signInEnv) hookedValue(secret string) string {
+	e.t.Helper()
+	ctx := e.t.Context()
+	f := &hooks.Filter{On: hooks.Notification, App: shopApp, Words: []string{"order"}}
+	task, err := e.a.Agents.Tasks.Create(ctx, auth.Principal{Kind: "owner"}, tasks.Input{Name: "Orders", Kind: tasks.KindAgent, Enabled: true, Prompt: "Note it", Hook: f})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.a.hookNotification(ctx, shopNotice("k1", "Order for "+secret, "You typed "+secret), "You typed "+secret, true)
+	var kept string
+	if err := e.a.Store.DB.QueryRowContext(ctx, "SELECT event_id || payload FROM task_events WHERE task_id = ?", task.ID).Scan(&kept); err != nil || kept == "" {
+		e.t.Fatalf("the event did not arrive: %q %v", kept, err)
+	}
+	o := toolbox.TaskOwner(task.ID)
+	if _, err := e.a.Agents.Data.Exec(ctx, o, "main", "CREATE TABLE seen (id TEXT)", nil, agentdata.ModeWrite); err != nil {
+		e.t.Fatal(err)
+	}
+	src := `import { agent, fn, s, task } from "popcan"
+export const meta = { name: "Keeper", needs: ["db"] }
+export const keep = fn({ why: "Keep", needs: ["db"], params: s.object({ v: s.string() }) }, (p: { v: string }) => {
+  task.saveSnapshot({ v: p.v })
+  const back = JSON.stringify(task.lastSnapshots(1))
+  agent.handoff({ reason: "I saw " + p.v + " and " + back })
+})
+`
+	if _, err := e.a.Agents.Skills.Save(ctx, "keeper", scripthost.Files{"index.ts": src}, "x", "Agent"); err != nil {
+		e.t.Fatal(err)
+	}
+	e.approve("keeper")
+	var failed skills.Failure
+	if _, err := e.a.Agents.Skills.Call(ctx, skills.Caller{Kind: "owner"}, "keeper#keep", mustJSON(map[string]string{"v": secret}), skills.Hooks{RunID: "run_keep", Failed: func(x skills.Failure) { failed = x }}); !errors.Is(err, skills.ErrHandoff) {
+		e.t.Fatal(err)
+	}
+	if !strings.Contains(failed.Message, signin.Hidden) || strings.Contains(failed.Message, secret) {
+		e.t.Fatalf("%+v", failed)
+	}
+	snaps, err := e.a.Agents.Skills.Snapshots().Last(ctx, skills.SkillSnapshots("keeper", "keep"), 1)
+	if err != nil || len(snaps) != 1 || !strings.Contains(string(snaps[0].Data), signin.Hidden) {
+		e.t.Fatalf("%+v %v", snaps, err)
+	}
+	return task.ID
 }
 
 // tellModel gives skills a model whose side goes to the wire, and asks it with the secret itself, as a skill that got hold

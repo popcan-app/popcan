@@ -20,3 +20,7 @@ A run whose skill needs the owner to sign in ends as `waiting` without the phone
 ## Declared displays and networks
 
 `Config.Leases` may be a `Placer`: the run then records the display it was placed on. When a skill declared `wait` for its exit and none is up, the skill call itself waits up to two minutes before its code starts (DECISIONS 150); the run holds its lease and its worker meanwhile.
+
+## Hooks
+
+A run that a hook started carries the kind of its event (`event`), also when it is resumed. The id of the event goes to the skills service for the rules of codes (`skills.Hooks.Event`); it comes from the parameters only when the request names an event.

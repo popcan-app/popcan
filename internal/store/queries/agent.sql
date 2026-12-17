@@ -1,5 +1,5 @@
 -- name: InsertAgentChat :exec
-INSERT INTO agent_chats (id, title, source, task_id, device, token_id, client, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?);
+INSERT INTO agent_chats (id, title, source, task_id, device, token_id, client, status, created_at, updated_at, event) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?, ?);
 
 -- name: GetAgentChat :one
 SELECT * FROM agent_chats WHERE id = ?;
@@ -47,7 +47,10 @@ SELECT * FROM agent_messages WHERE chat_id = ? ORDER BY seq LIMIT 1000;
 SELECT COUNT(*) FROM agent_messages WHERE chat_id = ?;
 
 -- name: SetAgentChatPick :exec
-UPDATE agent_chats SET device = ?, connection = ?, updated_at = ? WHERE id = ?;
+UPDATE agent_chats SET device = ?, connection = ?, model = '', updated_at = ? WHERE id = ?;
+
+-- name: SetAgentChatModel :exec
+UPDATE agent_chats SET connection = ?, model = ? WHERE id = ?;
 
 -- name: SetAgentChatObserve :exec
 UPDATE agent_chats SET observe = ?, updated_at = ? WHERE id = ?;

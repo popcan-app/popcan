@@ -133,7 +133,7 @@ func (q *Queries) FailRunningAgentChats(ctx context.Context) error {
 }
 
 const getAgentChat = `-- name: GetAgentChat :one
-SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client FROM agent_chats WHERE id = ?
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model FROM agent_chats WHERE id = ?
 `
 
 func (q *Queries) GetAgentChat(ctx context.Context, id string) (AgentChat, error) {
@@ -159,6 +159,8 @@ func (q *Queries) GetAgentChat(ctx context.Context, id string) (AgentChat, error
 		&i.SessionSeq,
 		&i.TokenID,
 		&i.Client,
+		&i.Event,
+		&i.Model,
 	)
 	return i, err
 }
@@ -189,7 +191,7 @@ func (q *Queries) GetAgentConnection(ctx context.Context, id string) (AgentConne
 }
 
 const insertAgentChat = `-- name: InsertAgentChat :exec
-INSERT INTO agent_chats (id, title, source, task_id, device, token_id, client, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?)
+INSERT INTO agent_chats (id, title, source, task_id, device, token_id, client, status, created_at, updated_at, event) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?, ?)
 `
 
 type InsertAgentChatParams struct {
@@ -202,6 +204,7 @@ type InsertAgentChatParams struct {
 	Client    string
 	CreatedAt int64
 	UpdatedAt int64
+	Event     string
 }
 
 func (q *Queries) InsertAgentChat(ctx context.Context, arg InsertAgentChatParams) error {
@@ -215,6 +218,7 @@ func (q *Queries) InsertAgentChat(ctx context.Context, arg InsertAgentChatParams
 		arg.Client,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Event,
 	)
 	return err
 }
@@ -274,7 +278,7 @@ func (q *Queries) InsertAgentMessage(ctx context.Context, arg InsertAgentMessage
 }
 
 const listAgentChats = `-- name: ListAgentChats :many
-SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client FROM agent_chats ORDER BY updated_at DESC, id DESC LIMIT ?
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model FROM agent_chats ORDER BY updated_at DESC, id DESC LIMIT ?
 `
 
 func (q *Queries) ListAgentChats(ctx context.Context, limit int64) ([]AgentChat, error) {
@@ -306,6 +310,8 @@ func (q *Queries) ListAgentChats(ctx context.Context, limit int64) ([]AgentChat,
 			&i.SessionSeq,
 			&i.TokenID,
 			&i.Client,
+			&i.Event,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}
@@ -321,7 +327,7 @@ func (q *Queries) ListAgentChats(ctx context.Context, limit int64) ([]AgentChat,
 }
 
 const listAgentChatsOfToken = `-- name: ListAgentChatsOfToken :many
-SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client FROM agent_chats WHERE token_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model FROM agent_chats WHERE token_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?
 `
 
 type ListAgentChatsOfTokenParams struct {
@@ -358,6 +364,8 @@ func (q *Queries) ListAgentChatsOfToken(ctx context.Context, arg ListAgentChatsO
 			&i.SessionSeq,
 			&i.TokenID,
 			&i.Client,
+			&i.Event,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}
@@ -477,6 +485,21 @@ func (q *Queries) PromoteOldestAgentConnection(ctx context.Context) error {
 	return err
 }
 
+const setAgentChatModel = `-- name: SetAgentChatModel :exec
+UPDATE agent_chats SET connection = ?, model = ? WHERE id = ?
+`
+
+type SetAgentChatModelParams struct {
+	Connection string
+	Model      string
+	ID         string
+}
+
+func (q *Queries) SetAgentChatModel(ctx context.Context, arg SetAgentChatModelParams) error {
+	_, err := q.db.ExecContext(ctx, setAgentChatModel, arg.Connection, arg.Model, arg.ID)
+	return err
+}
+
 const setAgentChatObserve = `-- name: SetAgentChatObserve :exec
 UPDATE agent_chats SET observe = ?, updated_at = ? WHERE id = ?
 `
@@ -493,7 +516,7 @@ func (q *Queries) SetAgentChatObserve(ctx context.Context, arg SetAgentChatObser
 }
 
 const setAgentChatPick = `-- name: SetAgentChatPick :exec
-UPDATE agent_chats SET device = ?, connection = ?, updated_at = ? WHERE id = ?
+UPDATE agent_chats SET device = ?, connection = ?, model = '', updated_at = ? WHERE id = ?
 `
 
 type SetAgentChatPickParams struct {

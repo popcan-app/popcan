@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -189,7 +188,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	})
 	a.wireModels(now)
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
-		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(),
+		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(),
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		AI:           ag.Models,
 		Traces:       a.Traces,
@@ -282,14 +281,18 @@ func (a *App) wireAgent(ctx context.Context) error {
 			if t, err := ag.Tasks.Get(bg, r.TaskID); err == nil {
 				name = t.Name
 			}
-			_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + name, Body: "Run " + r.ID + " of " + r.Skill + " failed. Open Tasks to see its steps."})
+			_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + name, Body: "Run " + r.ID + " of " + r.Skill + startedOn(r.Event) + " failed. Open Tasks to see its steps."})
 			a.emit(bg, webhooks.EventTaskFailed, map[string]string{"task": r.TaskID, "name": name, "run": r.ID, "skill": r.Skill})
 		}
 	})
 
 	ag.Tasks.OnRefused(func(t tasks.Task, reason string) {
+		on := ""
+		if t.Hook != nil {
+			on = startedOn(t.Hook.On)
+		}
 		bg := context.WithoutCancel(ctx)
-		_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + t.Name, Body: "It did not start: " + reason + "."})
+		_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + t.Name, Body: "It did not start" + on + ": " + reason + "."})
 		skill, _, _ := strings.Cut(t.Ref, "#")
 		a.emit(bg, webhooks.EventTaskFailed, map[string]string{"task": t.ID, "name": t.Name, "run": "", "skill": skill})
 	})
@@ -412,9 +415,11 @@ func (a *App) wireAgent(ctx context.Context) error {
 
 	follow = a.followOwner(ctx)
 
+	a.wireHooks(ctx)
 	a.wireSkillApps(ctx)
 	a.wireDeclared(ctx)
 
+	a.gate.start()
 	ag.Tasks.Start(ctx, 20*time.Second)
 	a.closers = append(a.closers, ag.Tasks.Close)
 	ag.Tasks.Fire(ctx, "server-started")
@@ -449,7 +454,15 @@ func (a *App) taskNotice(ctx context.Context, c toolbox.Caller, t tasks.Task, ch
 		return
 	}
 	who := toolbox.TaskActor(ctx, c)
-	when := cmp.Or(t.Cron, "on "+t.Event)
+	when := t.Cron
+	switch {
+	case t.Event != "":
+		when = "on " + t.Event
+	case t.Hook != nil:
+		when = "on " + t.Hook.Text()
+	case when == "":
+		when = "only when somebody starts it"
+	}
 	what := t.Prompt
 	if t.Kind == tasks.KindScript {
 		what = t.Ref

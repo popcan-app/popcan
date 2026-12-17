@@ -28,6 +28,8 @@ type AgentChat struct {
 	SessionSeq        int64
 	TokenID           string
 	Client            string
+	Event             string
+	Model             string
 }
 
 type AgentConnection struct {
@@ -386,11 +388,13 @@ type DeviceNet struct {
 }
 
 type DevicePackage struct {
-	Device  string
-	Package string
-	Signers string
-	Enabled int64
-	SeenAt  int64
+	Device      string
+	Package     string
+	Signers     string
+	Enabled     int64
+	SeenAt      int64
+	VersionCode int64
+	VersionName string
 }
 
 type DevicePref struct {
@@ -746,6 +750,7 @@ type Run struct {
 	ResumeOf    string
 	Profile     int64
 	ContinuedAs string
+	Event       string
 }
 
 type Session struct {
@@ -985,6 +990,30 @@ type Task struct {
 	AgentLabel      string
 	AgentConnection string
 	Profile         int64
+	Hook            string
+	Source          string
+	SourceKey       string
+	Model           string
+	RestUntil       int64
+}
+
+type TaskEvent struct {
+	TaskID    string
+	EventID   string
+	Kind      string
+	State     string
+	Payload   string
+	Chain     int64
+	At        int64
+	StartedAt int64
+}
+
+type TaskSnapshot struct {
+	ID    int64
+	Owner string
+	RunID string
+	Data  string
+	At    int64
 }
 
 type TelAccount struct {

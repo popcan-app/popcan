@@ -1806,6 +1806,10 @@
           "error": {
             "type": "string"
           },
+          "event": {
+            "description": "The kind of event a hook started the chat on",
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -3226,6 +3230,12 @@
           "backup": {
             "$ref": "#/components/schemas/DeclaredBackup"
           },
+          "hooks": {
+            "items": {
+              "$ref": "#/components/schemas/DeclaredHook"
+            },
+            "type": "array"
+          },
           "media": {
             "items": {
               "$ref": "#/components/schemas/DeclaredMedia"
@@ -3317,6 +3327,52 @@
           "width",
           "height",
           "dpi"
+        ],
+        "type": "object"
+      },
+      "DeclaredHook": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "description": "The app of a notification or an update, required for both",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "from": {
+            "description": "Who it is from: a mail address or @domain, a phone number or sender name, or the sender or title of a notification",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "on": {
+            "description": "The kind of event",
+            "enum": [
+              "notification",
+              "mail",
+              "sms",
+              "call",
+              "app-updated"
+            ],
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "words": {
+            "description": "Text the subject, title or message has, without regard to case",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "run",
+          "on"
         ],
         "type": "object"
       },
@@ -6360,7 +6416,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "A checkpoint kind (ui-timeout, flow-missing, flow-status, shape, sql, page, code, app, assert, returns) or error",
+            "description": "A checkpoint kind (ui-timeout, flow-missing, flow-status, shape, sql, page, code, app, assert, returns), handoff when the code gave the problem to the agent, or error",
             "type": "string"
           },
           "line": {
@@ -6870,6 +6926,45 @@
           "known",
           "used",
           "total"
+        ],
+        "type": "object"
+      },
+      "Filter": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "description": "The app of a notification or an update, required for both",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "from": {
+            "description": "Who it is from: a mail address or @domain, a phone number or sender name, or the sender or title of a notification",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "on": {
+            "description": "The kind of event",
+            "enum": [
+              "notification",
+              "mail",
+              "sms",
+              "call",
+              "app-updated"
+            ],
+            "type": "string"
+          },
+          "words": {
+            "description": "Text the subject, title or message has, without regard to case",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "on"
         ],
         "type": "object"
       },
@@ -8138,10 +8233,20 @@
             "maxLength": 40,
             "type": "string"
           },
+          "hook": {
+            "$ref": "#/components/schemas/Filter"
+          },
           "kind": {
             "enum": [
               "script",
               "agent"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "enum": [
+              "agent",
+              "fast"
             ],
             "type": "string"
           },
@@ -10151,7 +10256,7 @@
           },
           "declared": {
             "$ref": "#/components/schemas/Declared",
-            "description": "What stash.ts, network.ts, media.ts and backup.ts declare; in force once approved"
+            "description": "What stash.ts, network.ts, media.ts, backup.ts and tasks.ts declare; in force once approved"
           },
           "description": {
             "type": "string"
@@ -13187,6 +13292,10 @@
           "error": {
             "type": "string"
           },
+          "event": {
+            "description": "The kind of event a hook started the run on",
+            "type": "string"
+          },
           "failure": {
             "$ref": "#/components/schemas/Failure",
             "description": "Which checkpoint or check broke, where and what was expected"
@@ -14872,6 +14981,10 @@
           "event": {
             "type": "string"
           },
+          "hook": {
+            "$ref": "#/components/schemas/Filter",
+            "description": "The events that start the task, narrowed to what it may read"
+          },
           "id": {
             "type": "string"
           },
@@ -14892,6 +15005,10 @@
           "lastStatus": {
             "type": "string"
           },
+          "model": {
+            "description": "The model role of a prompt: empty for the agent's model, or fast",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -14908,6 +15025,15 @@
             "type": "string"
           },
           "ref": {
+            "type": "string"
+          },
+          "restUntil": {
+            "description": "The hook seemed to cause its own events and takes none until then",
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "description": "Where the task is kept: skill:\u003cslug\u003e for a hook a skill declares, file:\u003cslug\u003e for a prompt in tasks/\u003cslug\u003e/TASK.md",
             "type": "string"
           },
           "tokenId": {

@@ -1,4 +1,4 @@
-package tasks
+package schedule
 
 import (
 	"errors"
@@ -7,9 +7,13 @@ import (
 	"time"
 )
 
-var ErrCron = errors.New("tasks: invalid cron expression")
+var ErrCron = errors.New("schedule: invalid cron expression")
 
-const MaxCronLen = 120
+const (
+	MaxCronLen = 120
+	// MinAgentGap is how often what an agent scheduled may run at most.
+	MinAgentGap = 15 * time.Minute
+)
 
 type Cron struct {
 	minute, hour, dom, month, dow uint64

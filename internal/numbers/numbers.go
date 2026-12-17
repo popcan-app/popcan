@@ -242,6 +242,7 @@ type NewSMS struct {
 	Text   string
 	Code   string
 	Lure   bool
+	At     time.Time
 }
 
 func (s *Service) OnNew(f func(ctx context.Context, m NewSMS)) { s.onNew = f }
@@ -645,7 +646,7 @@ func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Mes
 		return true, nil
 	}
 	if m.Direction == telephony.In && s.onNew != nil {
-		s.onNew(ctx, NewSMS{ID: msgID, Line: line.ID, Number: line.Number, From: peer, Text: text, Code: code, Lure: lure})
+		s.onNew(ctx, NewSMS{ID: msgID, Line: line.ID, Number: line.Number, From: peer, Text: text, Code: code, Lure: lure, At: at})
 	}
 	return true, nil
 }

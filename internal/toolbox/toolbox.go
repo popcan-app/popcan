@@ -59,6 +59,8 @@ type Caller struct {
 	// Holds is what the caller's scopes say before its mode narrows them. It limits what runs for the caller: approved
 	// functions, and the tools a lite caller is offered. Nil means Can.
 	Holds func(scope string) bool
+	// Task is the task whose chat this is; its snapshots and its database are open to it.
+	Task string
 	// Client is the API token whose words an agent acts on here.
 	Client string
 }
@@ -72,6 +74,9 @@ func (c Caller) holds(scope string) bool {
 
 // offered is the tool as this caller gets it. False is the same as no such tool.
 func (c Caller) offered(t Tool) (Tool, bool) {
+	if t.OfTask && (c.Task == "" || c.Lite || c.Client != "") {
+		return Tool{}, false
+	}
 	if !c.Lite {
 		return t, t.Lite == nil || !t.Lite.Only
 	}
@@ -110,7 +115,9 @@ func (c Caller) Skills() skills.Caller {
 	if c.Kind == "owner" {
 		return skills.Caller{Kind: "owner"}
 	}
-	return skills.Caller{Kind: c.Kind, ID: c.ID, Draft: c.Draft, Unattended: c.Unattended, Allow: func(need string) bool { return c.holds(skills.NeedScope(need)) }}
+	return skills.Caller{Kind: c.Kind, ID: c.ID, Draft: c.Draft, Unattended: c.Unattended, Allow: func(need string) bool {
+		return c.holds(skills.NeedScope(need)) && (need != "notifications" || !c.Lite && c.Client == "")
+	}}
 }
 
 func (c Caller) widgetOwner() string { return c.Kind + ":" + c.ID }
@@ -160,6 +167,8 @@ type Tool struct {
 
 	// Digest tools act on the phone and append a report of what changed to their result.
 	Digest bool
+	// OfTask tools exist only in the chat of a prompt task.
+	OfTask bool
 	// Function is the approved skill function this tool calls, for tools made of functions.
 	Function string
 	// Lite offers the tool to lite callers. A tool without it does not exist for them, so a new tool starts hidden.
@@ -428,7 +437,7 @@ func Message(err error) string {
 		assets.ErrInvalid, assets.ErrTooLarge, assets.ErrNotFound, assets.ErrTooMany,
 		widgets.ErrInvalid, widgets.ErrNotFound, widgets.ErrForbidden, widgets.ErrTooMany,
 		wallet.ErrInvalid, wallet.ErrNotFound, wallet.ErrFull, wallet.ErrOwnerOnly, wallet.ErrUnavailable,
-		tasks.ErrNotFound, tasks.ErrInvalid, tasks.ErrTooMany, tasks.ErrTooOften, tasks.ErrDenied, tasks.ErrAgentDenied, tasks.ErrNoToken, tasks.ErrCron,
+		tasks.ErrNotFound, tasks.ErrInvalid, tasks.ErrTooMany, tasks.ErrTooOften, tasks.ErrDenied, tasks.ErrAgentDenied, tasks.ErrNoToken, tasks.ErrCron, tasks.ErrOwned, tasks.ErrFile,
 		calendar.ErrInvalid, calendar.ErrNotFound, calendar.ErrFull, contacts.ErrInvalid, contacts.ErrNotFound, contacts.ErrFull, contacts.ErrForbidden,
 		inbox.ErrInvalid, inbox.ErrNotFound, inbox.ErrNotPending, errClientButton, ErrNoChat, ErrChatBusy,
 		agentdata.ErrInvalid, agentdata.ErrDenied, agentdata.ErrTooLarge, agentdata.ErrNotFound, agentdata.ErrFailed,
