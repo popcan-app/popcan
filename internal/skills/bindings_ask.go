@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/askform"
+	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -45,6 +46,15 @@ type AskRequest struct {
 	Details string
 	Fields  []askform.AskField
 	Payment askform.AskPayment
+	// Apps are the app targets of the run, its own app first, and Risk what the function says it does there.
+	Apps []string
+	Risk []string
+}
+
+// Rules are the owner's rules for the apps of a run. Enter answers like Asks.Request.
+type Rules interface {
+	Enter(ctx context.Context, c AskCaller, app string) error
+	Refuses(ctx context.Context, apps, risks []string) bool
 }
 
 // ErrRefused ends a run whose payment or change the owner did not allow.
@@ -90,6 +100,7 @@ func (st *runState) ask(ctx context.Context, name string, r AskRequest) (json.Ra
 		return nil, ErrStopped
 	}
 	st.mu.Unlock()
+	r.Apps, r.Risk = st.apps, st.risk
 	switch {
 	case asked > maxAskCalls:
 		return nil, askErr("a run asks the owner at most %d times", maxAskCalls)
@@ -132,6 +143,12 @@ func (st *runState) gate(ctx context.Context) error {
 	refused := st.refused
 	open := st.open || st.paid[step] && st.has(riskPays) || st.hooks.ResumeOf == "" && st.hooks.Confirmed != "" && st.hooks.Confirmed == st.tree
 	st.mu.Unlock()
+	if rules := st.s.deps.Rules; !refused && rules != nil && rules.Refuses(ctx, st.apps, st.risk) {
+		refused = true
+		st.mu.Lock()
+		st.refused = true
+		st.mu.Unlock()
+	}
 	if refused {
 		return ErrRefused
 	}
@@ -158,6 +175,34 @@ func (st *runState) gate(ctx context.Context) error {
 	st.open = true
 	st.mu.Unlock()
 	return nil
+}
+
+// enter asks for the apps of the run whose rule says to ask first, before anything of the run happened.
+func (st *runState) enter(ctx context.Context) error {
+	if st.s.deps.Rules == nil {
+		return nil
+	}
+	for _, app := range st.apps {
+		if err := st.s.deps.Rules.Enter(ctx, st.askCaller(), app); err != nil {
+			if errors.Is(err, ErrWaiting) || errors.Is(err, scripthost.ErrScript) {
+				return err
+			}
+			return commErr(err)
+		}
+	}
+	return nil
+}
+
+// runTargets are the apps a run acts in, the skill's own first, as targets of its profile.
+func runTargets(m Meta, needs []string, profile int) []string {
+	apps := runApps(m, needs)
+	if i := slices.Index(apps, m.App); i > 0 {
+		apps = slices.Insert(slices.Delete(apps, i, i+1), 0, m.App)
+	}
+	for i := range apps {
+		apps[i] = deviceapi.FormatAppTarget(apps[i], profile)
+	}
+	return apps
 }
 
 // action ties a request to the exact version of the code and what it was called with.

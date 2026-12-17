@@ -130,10 +130,13 @@ type AppPermissionChoice struct {
 }
 
 type AppPolicy struct {
-	Device        string
-	Package       string
-	AgentsBlocked int64
-	UpdatedAt     int64
+	Device     string
+	Package    string
+	UpdatedAt  int64
+	OpenRule   string
+	SendRule   string
+	PayRule    string
+	DeleteRule string
 }
 
 type AppUpdateSource struct {
@@ -694,6 +697,7 @@ type OwnerAsk struct {
 	ExpiresAt  int64
 	ClosedAt   int64
 	SendLimit  string
+	App        string
 }
 
 type Passkey struct {

@@ -168,7 +168,8 @@ type Deps struct {
 	Codes   Codes
 	SignIns SignIns
 	// Asks reaches the owner, who agrees before a function pays, sends or deletes. Without it nothing is asked, as in tests.
-	Asks Asks
+	Asks  Asks
+	Rules Rules
 	// Hide is applied to what a run leaves behind: its artifacts and its tape.
 	Hide       func([]byte) []byte
 	Traffic    *traffic.Ring
@@ -930,6 +931,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		Step:    h.Step,
 		Log:     st.log(h.Log),
 		Run:     st.env(),
+	}
+	if err := st.enter(ctx); err != nil {
+		return nil, err
 	}
 	out, err := s.host.Call(withRun(ctx, c, g.Function.Risk), files, "index.ts", name, params, g.Function.Mutates, env)
 	switch stopped := st.stoppedBefore(); {

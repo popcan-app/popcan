@@ -28,7 +28,7 @@ func TestAgentsAllowed(t *testing.T) {
 	if ok, _ := s.AgentsAllowed(ctx, "com.example.bank@10"); ok {
 		t.Fatal("base block must inherit to profile")
 	}
-	if b, _ := s.Blocked(ctx); !b["com.example.bank"] || len(b) != 1 {
+	if b, _ := s.Guarded(ctx); !b["com.example.bank"] || len(b) != 1 {
 		t.Fatal(b)
 	}
 	if err := s.SetAgentsAllowed(ctx, "com.example.bank@10", true); err != nil {

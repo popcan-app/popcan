@@ -31,9 +31,16 @@ func (a *App) approvalPolicy(ctx context.Context) asks.Policy {
 	}
 }
 
+func (a *App) appRule(ctx context.Context, app string, act asks.Act) (asks.Level, error) {
+	if a.Apps == nil {
+		return asks.Default, nil
+	}
+	return a.Apps.Level(ctx, app, act)
+}
+
 func (a *App) wireAsks(ctx context.Context, now func() time.Time) {
 	svc := asks.New(asks.Deps{
-		Q: a.Store.Q, Inbox: a.Surfaces.Inbox, Policy: a.approvalPolicy, Now: now, Log: a.Log,
+		Q: a.Store.Q, Inbox: a.Surfaces.Inbox, Policy: a.approvalPolicy, Rule: a.appRule, Now: now, Log: a.Log,
 		Audit: func(ctx context.Context, actor, action, target string) {
 			if a.Audit != nil {
 				_ = a.Audit.Record(ctx, actor, action, target, http.StatusOK)
@@ -59,12 +66,34 @@ func (a *App) wireAsks(ctx context.Context, now func() time.Time) {
 // skillAsks puts what a skill run asks to the owner. A run never waits with the phone: it goes on as a new run after the answer.
 type skillAsks struct{ a *App }
 
-func (s skillAsks) Request(ctx context.Context, c skills.AskCaller, r skills.AskRequest) (json.RawMessage, error) {
+func (s skillAsks) caller(ctx context.Context, c skills.AskCaller) asks.Caller {
 	caller := asks.Caller{Key: "skill:" + c.Skill, Label: "Skill " + c.Skill, Run: c.Run, After: c.After, Chat: chatref.Chat(ctx), Unattended: true, OnlyOwner: s.a.forClient(ctx, c.Run)}
 	if c.Draft {
 		caller.Run, caller.After, caller.Unattended = "draft:"+c.Skill, "draft:"+c.Skill, false
 	}
-	req := asks.Request{Kind: r.Kind, Action: r.Action, Step: r.Step, Title: r.Title, Body: r.Text, Details: r.Details, Fields: r.Fields, To: r.Payment.To}
+	return caller
+}
+
+func (s skillAsks) Refuses(ctx context.Context, apps, risks []string) bool {
+	return s.a.Surfaces.Asks.Refuses(ctx, apps, asks.ActsOf(risks))
+}
+
+// Enter leaves an app that agents may never use to the device layer, which refuses each call that reaches it.
+func (s skillAsks) Enter(ctx context.Context, c skills.AskCaller, app string) error {
+	if l, err := s.a.appRule(ctx, app, asks.Open); err == nil && l != asks.AskMe {
+		return nil
+	}
+	t, err := s.a.Surfaces.Asks.Enter(ctx, s.caller(ctx, c), app, s.a.appName(app), asks.Open)
+	if err != nil {
+		return scriptErr(toolbox.Message(err))
+	}
+	_, err = askAnswer(t, c.Draft)
+	return err
+}
+
+func (s skillAsks) Request(ctx context.Context, c skills.AskCaller, r skills.AskRequest) (json.RawMessage, error) {
+	caller := s.caller(ctx, c)
+	req := asks.Request{Kind: r.Kind, Action: r.Action, Step: r.Step, Title: r.Title, Body: r.Text, Details: r.Details, Fields: r.Fields, To: r.Payment.To, Apps: r.Apps, Acts: asks.ActsOf(r.Risk)}
 	if r.Payment.Amount != "" {
 		n, ok := askform.Amount(r.Payment.Amount)
 		if !ok {
@@ -73,12 +102,17 @@ func (s skillAsks) Request(ctx context.Context, c skills.AskCaller, r skills.Ask
 		req.Amount, req.Known, req.Currency = n, true, r.Payment.Currency
 	}
 	t, err := s.a.Surfaces.Asks.Request(ctx, caller, req)
-	switch {
-	case err != nil:
+	if err != nil {
 		return nil, scriptErr(toolbox.Message(err))
+	}
+	return askAnswer(t, c.Draft)
+}
+
+func askAnswer(t asks.Ask, draft bool) (json.RawMessage, error) {
+	switch {
 	case t.Status == asks.StatusAllowed, t.Status == asks.StatusAnswered:
 		return json.RawMessage(t.Answer), nil
-	case t.Status == asks.StatusPending && c.Draft:
+	case t.Status == asks.StatusPending && draft:
 		return nil, scriptErr("the owner is asked in the Inbox; run the draft again after they answer")
 	case t.Status == asks.StatusPending:
 		return nil, skills.ErrWaiting

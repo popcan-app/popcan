@@ -28,6 +28,7 @@ func (a *App) wire(ctx context.Context) error {
 	dev := agentDevices{m: a.Fleet, slots: a.Slots, works: a.Works, policy: a.Apps, record: func(wk, kind string, data any) {
 		_ = a.Traces.Add(context.WithoutCancel(ctx), wk, kind, data, nil)
 	}}
+	dev.enter = a.enterApp
 	dev.mask = a.Surfaces.Secrets
 	dev.agentData = func(ctx context.Context) bool { return a.Settings.Bool(ctx, "privacy.agentData") }
 	if a.Signals != nil {

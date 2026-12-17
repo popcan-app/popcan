@@ -21,11 +21,8 @@ type liveData struct{ dev agentDevices }
 
 func (l liveData) gate(ctx context.Context, pkg string, user int) error {
 	target := deviceapi.FormatAppTarget(pkg, user)
-	if l.dev.policy != nil {
-		ok, err := l.dev.policy.AgentsAllowed(ctx, target)
-		if err != nil || !ok {
-			return agenttools.ErrDenied
-		}
+	if err := l.dev.may(ctx, target); err != nil {
+		return err
 	}
 	return l.dev.lease(ctx, l.dev.anyDisplay(ctx), "appdata", []string{target}, nil)
 }

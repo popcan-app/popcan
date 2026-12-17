@@ -108,6 +108,11 @@ type Request struct {
 	Limit *askform.AskLimit
 	// Task is the scheduled task it is asked for.
 	Task string
+	// Apps are the apps it happens in, the main one first, and Acts what happens there: the owner's rules for them decide first.
+	Apps []string
+	Acts []Act
+	// Key, when set, is all the owner's yes is bound to.
+	Key string
 }
 
 type Ask struct {
@@ -128,6 +133,7 @@ type Ask struct {
 	Auto       bool
 	Unattended bool
 	ExpiresAt  int64
+	App        string
 
 	told bool
 }
@@ -156,6 +162,7 @@ type Deps struct {
 	Q      *db.Queries
 	Inbox  Inbox
 	Policy func(ctx context.Context) Policy
+	Rule   Rule
 	Now    func() time.Time
 	Log    *slog.Logger
 	Audit  func(ctx context.Context, actor, action, target string)
@@ -188,7 +195,7 @@ func (s *Service) OnClosed(f func(ctx context.Context, a Ask)) {
 func askOf(r db.OwnerAsk) Ask {
 	a := Ask{
 		ID: r.ID, Kind: r.Kind, Status: r.Status, Title: r.Title, Body: r.Body, Answer: r.Answer, Who: r.Who, Caller: r.Caller, Chat: r.Chat, Run: r.Run,
-		Item: r.Item, Auto: r.Auto == 1, Unattended: r.Unattended == 1, ExpiresAt: r.ExpiresAt, told: r.Told == 1,
+		Item: r.Item, Auto: r.Auto == 1, Unattended: r.Unattended == 1, ExpiresAt: r.ExpiresAt, App: r.App, told: r.Told == 1,
 	}
 	_ = json.Unmarshal([]byte(r.Fields), &a.Fields)
 	if r.SendLimit != "" {
@@ -246,6 +253,9 @@ func clean(r Request) (Request, error) {
 
 // bind names everything the owner agrees to, so that any change needs another request.
 func bind(r Request) string {
+	if r.Key != "" {
+		return keyBind(r)
+	}
 	sum := sha256.Sum256([]byte(jsonOf([]any{r.Kind, r.Action, r.Step, r.Known, r.Amount, r.Currency, r.To, r.Title, r.Body, r.Details, r.Options, r.Fields})))
 	return hex.EncodeToString(sum[:])
 }
@@ -262,14 +272,17 @@ func (s *Service) row(c Caller, r Request, b string, now time.Time) db.AskInsert
 	if fields == nil {
 		fields = []askform.AskField{}
 	}
-	limit := ""
+	limit, app := "", ""
+	if len(r.Apps) > 0 {
+		app = r.Apps[0]
+	}
 	if r.Limit != nil {
 		limit = jsonOf(r.Limit)
 	}
 	return db.AskInsertParams{
 		ID: ids.New("ask_"), Kind: r.Kind, Caller: c.Key, Who: textcap.Line(c.Label, 80), Chat: c.Chat, Run: c.Run, Step: int64(r.Step), Bind: b,
 		Title: r.Title, Body: r.Body, Fields: jsonOf(fields), Amount: r.Amount, Known: b2i(r.Known), Currency: r.Currency, Recipient: r.To,
-		Status: StatusPending, Unattended: b2i(c.Unattended), CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl).Unix(), SendLimit: limit,
+		Status: StatusPending, Unattended: b2i(c.Unattended), CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl).Unix(), SendLimit: limit, App: app,
 	}
 }
 
@@ -282,6 +295,17 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error)
 	}
 	if c.Key == "" {
 		return Ask{}, ErrInvalid
+	}
+	level := Default
+	if r.Kind != KindQuestion {
+		level = s.level(ctx, r.Apps, r.Acts)
+	}
+	if level == Never {
+		s.audit(ctx, c.Key, "app-rule-refused", r.Apps[0])
+		return Ask{Kind: r.Kind, Status: StatusDenied, Title: r.Title, Caller: c.Key, Chat: c.Chat, Run: c.Run, App: r.Apps[0]}, nil
+	}
+	if level == AskMe {
+		c.OnlyOwner = true
 	}
 	if c.OnlyOwner {
 		r.Grant = ""
@@ -299,7 +323,7 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error)
 		return Ask{Kind: r.Kind, Status: StatusAllowed, Title: r.Title, Caller: c.Key, Chat: c.Chat}, nil
 	}
 	if r.Limit == nil && r.Kind != KindQuestion && !c.OnlyOwner {
-		why, err := s.allowed(ctx, r, now)
+		why, err := s.allowed(ctx, r, level, now)
 		if err != nil {
 			return Ask{}, err
 		}
@@ -369,9 +393,12 @@ func (s *Service) before(ctx context.Context, c Caller, r Request, b string, now
 }
 
 // allowed answers why a request goes ahead by itself, or nothing when the owner has to decide.
-func (s *Service) allowed(ctx context.Context, r Request, now time.Time) (string, error) {
+func (s *Service) allowed(ctx context.Context, r Request, level Level, now time.Time) (string, error) {
 	p := s.d.Policy(ctx)
 	if r.Kind == KindConfirm {
+		if level == Allow {
+			return "the owner allows it in this app", nil
+		}
 		if p.Auto {
 			return "auto-approve is on", nil
 		}

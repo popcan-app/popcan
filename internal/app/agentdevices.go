@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/images"
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -28,7 +29,7 @@ var agentKeys = map[string]int{
 
 type appGate interface {
 	AgentsAllowed(ctx context.Context, pkg string) (bool, error)
-	Blocked(ctx context.Context) (map[string]bool, error)
+	Guarded(ctx context.Context) (map[string]bool, error)
 }
 
 const (
@@ -48,12 +49,14 @@ type settleTimes struct {
 var defaultSettle = settleTimes{first: 700 * time.Millisecond, quiet: 400 * time.Millisecond, net: 500 * time.Millisecond, max: 3 * time.Second}
 
 type agentDevices struct {
-	m         *fleet.Manager
-	ring      *traffic.Ring
-	times     settleTimes
-	slots     *slots.Manager
-	works     *work.Service
-	policy    appGate
+	m      *fleet.Manager
+	ring   *traffic.Ring
+	times  settleTimes
+	slots  *slots.Manager
+	works  *work.Service
+	policy appGate
+	// enter asks the owner when the app's rule says to.
+	enter     func(ctx context.Context, target string, act asks.Act) error
 	agentData func(context.Context) bool
 	record    func(work, kind string, data any)
 	typed     func(ctx context.Context, text string)
@@ -69,14 +72,14 @@ func (d agentDevices) noteTyped(ctx context.Context, text string, err error) err
 }
 
 func (d agentDevices) top(ctx context.Context, display int, all, need bool) (string, error) {
-	var blocked map[string]bool
+	var guarded map[string]bool
 	if d.policy != nil {
 		var err error
-		if blocked, err = d.policy.Blocked(ctx); err != nil {
+		if guarded, err = d.policy.Guarded(ctx); err != nil {
 			return "", agenttools.ErrDenied
 		}
 	}
-	if len(blocked) == 0 && !need {
+	if len(guarded) == 0 && !need {
 		return "", nil
 	}
 	var top string
@@ -96,9 +99,9 @@ func (d agentDevices) top(ctx context.Context, display int, all, need bool) (str
 			}
 			seen[t.Display] = true
 			target := deviceapi.FormatAppTarget(t.Package, t.User)
-			if len(blocked) > 0 && (blocked[target] || (t.User > 0 && blocked[t.Package])) {
-				if ok, err := d.policy.AgentsAllowed(ctx, target); err != nil || !ok {
-					return agenttools.ErrDenied
+			if guarded[target] || t.User > 0 && guarded[t.Package] {
+				if err := d.may(ctx, target); err != nil {
+					return err
 				}
 			}
 			if t.Display == display {
@@ -108,6 +111,19 @@ func (d agentDevices) top(ctx context.Context, display int, all, need bool) (str
 		return nil
 	})
 	return top, err
+}
+
+func (d agentDevices) may(ctx context.Context, target string) error {
+	if d.policy == nil {
+		return nil
+	}
+	if ok, err := d.policy.AgentsAllowed(ctx, target); err != nil || !ok {
+		return agenttools.ErrDenied
+	}
+	if d.enter == nil {
+		return nil
+	}
+	return d.enter(ctx, target, asks.Open)
 }
 
 func (d agentDevices) lease(ctx context.Context, display int, op string, apps []string, res []slots.Resource) error {
@@ -537,10 +553,8 @@ func (d agentDevices) LaunchApp(ctx context.Context, display int, pkg string, pr
 		return agenttools.ErrInvalid
 	}
 	target := deviceapi.FormatAppTarget(pkg, profile)
-	if d.policy != nil {
-		if ok, err := d.policy.AgentsAllowed(ctx, target); err != nil || !ok {
-			return agenttools.ErrDenied
-		}
+	if err := d.may(ctx, target); err != nil {
+		return err
 	}
 	if err := d.lease(ctx, display, "launch", []string{target}, nil); err != nil {
 		return err
@@ -579,10 +593,8 @@ func (d agentDevices) Open(ctx context.Context, display int, o agenttools.Open) 
 	if o.Profile > 0 {
 		policyTarget = deviceapi.FormatAppTarget(target, o.Profile)
 	}
-	if d.policy != nil {
-		if ok, err := d.policy.AgentsAllowed(ctx, policyTarget); err != nil || !ok {
-			return agenttools.ErrDenied
-		}
+	if err := d.may(ctx, policyTarget); err != nil {
+		return err
 	}
 	if err := d.lease(ctx, display, "open", []string{policyTarget}, nil); err != nil {
 		return err

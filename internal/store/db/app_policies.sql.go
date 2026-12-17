@@ -9,12 +9,54 @@ import (
 	"context"
 )
 
-const appPolicyBlocked = `-- name: AppPolicyBlocked :many
-SELECT package FROM app_policies WHERE device = ? AND agents_blocked = 1 ORDER BY package LIMIT 5000
+const appPolicyDelete = `-- name: AppPolicyDelete :exec
+DELETE FROM app_policies WHERE device = ? AND package = ?
 `
 
-func (q *Queries) AppPolicyBlocked(ctx context.Context, device string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, appPolicyBlocked, device)
+type AppPolicyDeleteParams struct {
+	Device  string
+	Package string
+}
+
+func (q *Queries) AppPolicyDelete(ctx context.Context, arg AppPolicyDeleteParams) error {
+	_, err := q.db.ExecContext(ctx, appPolicyDelete, arg.Device, arg.Package)
+	return err
+}
+
+const appPolicyGet = `-- name: AppPolicyGet :one
+SELECT open_rule, send_rule, pay_rule, delete_rule FROM app_policies WHERE device = ? AND package = ?
+`
+
+type AppPolicyGetParams struct {
+	Device  string
+	Package string
+}
+
+type AppPolicyGetRow struct {
+	OpenRule   string
+	SendRule   string
+	PayRule    string
+	DeleteRule string
+}
+
+func (q *Queries) AppPolicyGet(ctx context.Context, arg AppPolicyGetParams) (AppPolicyGetRow, error) {
+	row := q.db.QueryRowContext(ctx, appPolicyGet, arg.Device, arg.Package)
+	var i AppPolicyGetRow
+	err := row.Scan(
+		&i.OpenRule,
+		&i.SendRule,
+		&i.PayRule,
+		&i.DeleteRule,
+	)
+	return i, err
+}
+
+const appPolicyGuarded = `-- name: AppPolicyGuarded :many
+SELECT package FROM app_policies WHERE device = ? AND open_rule IN ('ask', 'never') ORDER BY package LIMIT 5000
+`
+
+func (q *Queries) AppPolicyGuarded(ctx context.Context, device string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, appPolicyGuarded, device)
 	if err != nil {
 		return nil, err
 	}
@@ -36,69 +78,29 @@ func (q *Queries) AppPolicyBlocked(ctx context.Context, device string) ([]string
 	return items, nil
 }
 
-const appPolicyDelete = `-- name: AppPolicyDelete :exec
-DELETE FROM app_policies WHERE device = ? AND package = ?
+const appPolicyPut = `-- name: AppPolicyPut :exec
+INSERT INTO app_policies (device, package, open_rule, send_rule, pay_rule, delete_rule, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (device, package) DO UPDATE SET open_rule = excluded.open_rule, send_rule = excluded.send_rule, pay_rule = excluded.pay_rule, delete_rule = excluded.delete_rule, updated_at = excluded.updated_at
 `
 
-type AppPolicyDeleteParams struct {
-	Device  string
-	Package string
+type AppPolicyPutParams struct {
+	Device     string
+	Package    string
+	OpenRule   string
+	SendRule   string
+	PayRule    string
+	DeleteRule string
+	UpdatedAt  int64
 }
 
-func (q *Queries) AppPolicyDelete(ctx context.Context, arg AppPolicyDeleteParams) error {
-	_, err := q.db.ExecContext(ctx, appPolicyDelete, arg.Device, arg.Package)
-	return err
-}
-
-const appPolicyGet = `-- name: AppPolicyGet :one
-SELECT agents_blocked FROM app_policies WHERE device = ? AND package = ?
-`
-
-type AppPolicyGetParams struct {
-	Device  string
-	Package string
-}
-
-func (q *Queries) AppPolicyGet(ctx context.Context, arg AppPolicyGetParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, appPolicyGet, arg.Device, arg.Package)
-	var agents_blocked int64
-	err := row.Scan(&agents_blocked)
-	return agents_blocked, err
-}
-
-const appPolicyIsBlocked = `-- name: AppPolicyIsBlocked :one
-SELECT COUNT(*) FROM app_policies WHERE device = ? AND package = ? AND agents_blocked = 1
-`
-
-type AppPolicyIsBlockedParams struct {
-	Device  string
-	Package string
-}
-
-func (q *Queries) AppPolicyIsBlocked(ctx context.Context, arg AppPolicyIsBlockedParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, appPolicyIsBlocked, arg.Device, arg.Package)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const appPolicySet = `-- name: AppPolicySet :exec
-INSERT INTO app_policies (device, package, agents_blocked, updated_at) VALUES (?, ?, ?, ?)
-ON CONFLICT (device, package) DO UPDATE SET agents_blocked = excluded.agents_blocked, updated_at = excluded.updated_at
-`
-
-type AppPolicySetParams struct {
-	Device        string
-	Package       string
-	AgentsBlocked int64
-	UpdatedAt     int64
-}
-
-func (q *Queries) AppPolicySet(ctx context.Context, arg AppPolicySetParams) error {
-	_, err := q.db.ExecContext(ctx, appPolicySet,
+func (q *Queries) AppPolicyPut(ctx context.Context, arg AppPolicyPutParams) error {
+	_, err := q.db.ExecContext(ctx, appPolicyPut,
 		arg.Device,
 		arg.Package,
-		arg.AgentsBlocked,
+		arg.OpenRule,
+		arg.SendRule,
+		arg.PayRule,
+		arg.DeleteRule,
 		arg.UpdatedAt,
 	)
 	return err

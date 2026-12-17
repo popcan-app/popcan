@@ -78,6 +78,9 @@ func (h *Handler) registerPolicy(s *api.Server) {
 				return nil, err
 			}
 			if in.Body.Agents != nil {
+				if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+					return nil, huma.Error403Forbidden("only the owner's own session can change what agents may do")
+				}
 				if err := h.policy.SetAgentsAllowed(ctx, in.Package, *in.Body.Agents); err != nil {
 					return nil, Err(devices.ErrInvalid)
 				}

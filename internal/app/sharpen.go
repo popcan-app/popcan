@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/sharpen"
@@ -72,8 +73,8 @@ func (a *App) wireSharpen(ctx context.Context) {
 			if a.Apps == nil {
 				return true
 			}
-			ok, err := a.Apps.AgentsAllowed(ctx, deviceapi.FormatAppTarget(pkg, user))
-			return err == nil && ok
+			l, err := a.Apps.Level(ctx, deviceapi.FormatAppTarget(pkg, user), asks.Open)
+			return err == nil && l != asks.Never && l != asks.AskMe
 		},
 	})
 	a.Agents.Sharpen = svc

@@ -1,6 +1,6 @@
 -- name: AskInsert :exec
-INSERT INTO owner_asks (id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, unattended, item, created_at, expires_at, closed_at, send_limit)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO owner_asks (id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, unattended, item, created_at, expires_at, closed_at, send_limit, app)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: AskGet :one
 SELECT * FROM owner_asks WHERE id = ?;
@@ -55,3 +55,11 @@ SELECT COUNT(*) FROM owner_asks WHERE chat = ? AND run = '' AND unattended = 1 A
 
 -- name: AskPrune :exec
 DELETE FROM owner_asks WHERE status != 'pending' AND closed_at < ?;
+
+-- name: AskStanding :one
+SELECT * FROM owner_asks
+WHERE caller = sqlc.arg(caller) AND run = sqlc.arg(run) AND (run != '' OR chat = sqlc.arg(chat)) AND bind = sqlc.arg(bind) AND auto = 0 AND status IN ('allowed', 'denied') AND closed_at > sqlc.arg(since)
+ORDER BY closed_at DESC, id DESC LIMIT 1;
+
+-- name: AskPendingApps :many
+SELECT id, item, kind, title, app, who, created_at FROM owner_asks WHERE app != '' AND status = 'pending' AND expires_at > ? ORDER BY created_at, id LIMIT 500;

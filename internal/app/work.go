@@ -230,6 +230,9 @@ func (l leasedWeb) OpenBrowser(ctx context.Context, display int, slot ...string)
 		if ok, err := l.dev.policy.AgentsAllowed(ctx, agenttools.Browser); err != nil || !ok {
 			return "", fmt.Errorf("%w: agents may not open Chromium on the phone (Apps settings)", agenttools.ErrDenied)
 		}
+		if err := l.dev.may(ctx, agenttools.Browser); err != nil {
+			return "", err
+		}
 	}
 	top, err := l.dev.top(ctx, display, false, true)
 	if err != nil {

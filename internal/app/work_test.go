@@ -174,7 +174,7 @@ func (pagelessWeb) OpenBrowser(context.Context, int, ...string) (string, error) 
 type gate map[string]bool
 
 func (g gate) AgentsAllowed(_ context.Context, pkg string) (bool, error) { return !g[pkg], nil }
-func (gate) Blocked(context.Context) (map[string]bool, error)            { return nil, nil }
+func (gate) Guarded(context.Context) (map[string]bool, error)            { return nil, nil }
 
 func TestOnlyOpeningLeasesChromium(t *testing.T) {
 	m, _ := fleetDevice(t)

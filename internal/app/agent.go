@@ -193,6 +193,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Traces:     a.Traces,
 		SignIns:    skillSignIns{a},
 		Asks:       skillAsks{a},
+		Rules:      skillAsks{a},
 		Hide:       a.hide,
 		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		ReviewDrafts: func(ctx context.Context) bool {

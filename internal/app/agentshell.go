@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -52,6 +53,14 @@ func (d agentDevices) Shell(ctx context.Context, cmd agenttools.Command) (agentt
 		if cmd.ID == "pm.clear" && d.policy != nil {
 			if ok, err := d.policy.AgentsAllowed(ctx, target); err != nil || !ok {
 				return agenttools.CommandResult{}, fmt.Errorf("%w: agents may not use %s on the phone (Apps settings)", agenttools.ErrDenied, target)
+			}
+			if d.enter != nil {
+				if err := d.enter(ctx, target, asks.Open); err != nil {
+					return agenttools.CommandResult{}, err
+				}
+				if err := d.enter(ctx, target, asks.Delete); err != nil {
+					return agenttools.CommandResult{}, err
+				}
 			}
 		}
 	}
