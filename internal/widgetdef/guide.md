@@ -7,7 +7,11 @@ A widget is one card that answers one question at a glance.
 - s, m and l inside face replace the words, rows or buttons in that size. Give s shorter words when the general ones are long.
 - picture is the one main picture: figure (drawn from your numbers), icon, art, scene (weather, a box), photo (with the words on glass), images (one or two on half of the card) or map. No picture is fine.
 - palette is a name (rust, blue, yellow, lavender, green, peach, mint, teal, plum, sand, rose, sky, rain, sunny, ice, lime, kraft, sea, berry, paper, white, snow, black, night) or color is the brand's #rrggbb. The kit makes the dark pair and keeps the text readable.
-- blocks under the face, at most four; s and m show only the first one, l as many as fit: scroll, prompt, check, counter, choice, reveal, timer, steps, heatmap, split. Every tap runs a skill function: check sends {id, done}, counter {delta, undo}, choice {chosen}, prompt {text}, a row or a button what its fields hold. The function does the work, then updates the widget.
+- blocks under the face, at most four; s and m show only the first one, l as many as fit: scroll, prompt, check, counter, choice, reveal, timer, steps, heatmap, split. Give a check, a counter or a choice an id.
+- The server keeps what the owner ticks, counts and chooses, on every screen and also when you send the widget again: widgets_list has the values as they are now. Repeat the value you last wrote and the owner's stays; write another one and it wins. A new id starts anew, like water-2026-12-17.
+- action is a skill function, slug#function. check sends it {id, done}, counter {delta, undo}, choice {chosen}, prompt {text}, a row or a button what its fields hold. When the function fails, the tap is taken back. check, counter and choice need no action. A function with the risk pays never runs from a tap: the owner is asked first.
+- action "answer" on a choice or a prompt is for you: read answers in widgets_list. Nobody wakes you, so look when you are next asked.
+- action "open:/wallet" on a row, a button or a scroll item opens a page of the panel: achievements, backups, calendar, contacts, inbox, settings, stash, support or wallet. Never a web address.
 - fallback on a block is the text shown where the block cannot be drawn.
 - Secrets: a card number, a ticket or a pickup code goes into reveal; it stays on the server until the owner taps. Never ask for a password, a PIN or a one-time code, it is refused. A prompt always says who gets the text.
 - Pictures are asset:<sha256> from assets_save. Times are milliseconds since 1970.
@@ -62,10 +66,10 @@ A counter with undo:
   "blocks": [
     {
       "type": "counter",
+      "id": "water-2026-12-17",
       "label": "Glasses",
       "value": 4,
       "goal": 8,
-      "action": "water#drink",
       "fallback": "4 of 8 glasses"
     }
   ]
@@ -81,7 +85,7 @@ A list to tick off:
   "blocks": [
     {
       "type": "check",
-      "action": "shopping#tick",
+      "id": "groceries",
       "items": [
         { "id": "milk", "title": "Milk", "done": true },
         { "id": "bread", "title": "Bread" },
@@ -110,7 +114,7 @@ A parcel with a code behind a tap:
 }
 ```
 
-A question to a skill:
+A note for you:
 
 ```json
 {
@@ -124,7 +128,7 @@ A question to a skill:
       "button": "Save",
       "to": "Your notes",
       "maxLength": 500,
-      "action": "notes#add"
+      "action": "answer"
     }
   ]
 }

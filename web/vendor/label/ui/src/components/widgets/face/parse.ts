@@ -65,6 +65,7 @@ import {
   type FaceSizeDef,
   type FaceWords,
   type WidgetArtName,
+  type WidgetCheckBlock,
   type WidgetChoiceBlock,
   type WidgetCounterBlock,
   type WidgetFaceBlock,
@@ -418,6 +419,16 @@ export function parseFace(ctx: Ctx, obj: Dict, path: string, parsers: FaceParser
   return out
 }
 
+/** The action of a block that also works without one: undefined when it is absent, false when it cannot be read. */
+function maybeAction(ctx: Ctx, obj: Dict, path: string): string | false | undefined {
+  return get(obj, "action") === undefined ? undefined : (id(ctx, obj, "action", path) ?? false)
+}
+
+function named(ctx: Ctx, obj: Dict, path: string, out: { id?: string; action?: string }, action: string | undefined) {
+  put(out, "action", action)
+  if (get(obj, "id") !== undefined) put(out, "id", id(ctx, obj, "id", path))
+}
+
 function scrollItem(ctx: Ctx, obj: Dict, path: string): FaceItemDef | undefined {
   const itemId = id(ctx, obj, "id", path)
   const title = str(ctx, obj, "title", path, { required: true })
@@ -449,8 +460,8 @@ function blockBody(ctx: Ctx, obj: Dict, path: string, type: FaceBlockType): Widg
     }
     case "check": {
       const raw = array(ctx, obj, "items", path, maxFaceChecks, true)
-      const action = id(ctx, obj, "action", path)
-      if (!raw || action === undefined) return undefined
+      const action = maybeAction(ctx, obj, path)
+      if (!raw || action === false) return undefined
       const items = each(
         ctx,
         raw,
@@ -466,16 +477,19 @@ function blockBody(ctx: Ctx, obj: Dict, path: string, type: FaceBlockType): Widg
         },
         byId,
       )
-      const out: WidgetFaceBlock = { type, items, action }
+      const out: WidgetCheckBlock = { type, items }
+      named(ctx, obj, path, out, action)
       put(out, "label", label)
       put(out, "empty", str(ctx, obj, "empty", path, { cap: maxFaceName }))
       return out
     }
     case "counter": {
       const value = num(ctx, obj, "value", path, { required: true })
-      const action = id(ctx, obj, "action", path)
-      if (label === undefined || value === undefined || action === undefined) return undefined
-      const out: WidgetCounterBlock = { type, label, value, action }
+      const action = maybeAction(ctx, obj, path)
+      if (label === undefined || value === undefined || action === false) return undefined
+      const out: WidgetCounterBlock = { type, label, value }
+      named(ctx, obj, path, out, action)
+      put(out, "undo", num(ctx, obj, "undo", path))
       put(out, "step", num(ctx, obj, "step", path, small))
       put(out, "goal", num(ctx, obj, "goal", path, small))
       put(out, "unit", str(ctx, obj, "unit", path, { cap: maxFaceShort }))
@@ -483,8 +497,8 @@ function blockBody(ctx: Ctx, obj: Dict, path: string, type: FaceBlockType): Widg
     }
     case "choice": {
       const raw = array(ctx, obj, "options", path, maxFaceOptions, true)
-      const action = id(ctx, obj, "action", path)
-      if (label === undefined || !raw || action === undefined) return undefined
+      const action = maybeAction(ctx, obj, path)
+      if (label === undefined || !raw || action === false) return undefined
       const options = each(
         ctx,
         raw,
@@ -500,7 +514,8 @@ function blockBody(ctx: Ctx, obj: Dict, path: string, type: FaceBlockType): Widg
         ctx.add(at(path, "options"), "required")
         return undefined
       }
-      const out: WidgetChoiceBlock = { type, label, options, action }
+      const out: WidgetChoiceBlock = { type, label, options }
+      named(ctx, obj, path, out, action)
       const chosen = get(obj, "chosen") === undefined ? undefined : id(ctx, obj, "chosen", path)
       if (chosen !== undefined && !options.some((o) => o.id === chosen)) ctx.add(at(path, "chosen"), "enum")
       else put(out, "chosen", chosen)

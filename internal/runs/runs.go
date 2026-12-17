@@ -89,6 +89,8 @@ type Request struct {
 	Work        *work.Work
 	Draft       bool
 	DryRun      bool
+	// Confirmed is the version of the skill whose payment the owner allowed (skills.Hooks).
+	Confirmed string
 }
 
 type Caller interface {
@@ -306,6 +308,8 @@ func (s *Service) execute(l *live) {
 			Resume:  l.req.Resume,
 			Draft:   l.req.Draft,
 			DryRun:  l.req.DryRun,
+
+			Confirmed: l.req.Confirmed,
 			Failed: func(f skills.Failure) {
 				l.mu.Lock()
 				l.run.Failure = &f

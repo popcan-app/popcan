@@ -96,9 +96,7 @@ func (c *checker) faceRows(path string, rows []FaceRow) {
 		c.image(at(p, "image"), r.Image, false)
 		c.line(at(p, "initials"), r.Initials, 2, false)
 		c.optBetween(at(p, "progress"), r.Progress, 0, 1)
-		if r.Action != "" {
-			c.action(at(p, "action"), r.Action, false)
-		}
+		c.faceAction(at(p, "action"), r.Action, may{none: true, open: true})
 	}
 }
 
@@ -111,7 +109,10 @@ func (c *checker) faceButtons(path string, buttons []FaceButton) {
 		c.line(at(p, "label"), b.Label, MaxFaceLabel, true)
 		c.line(at(p, "short"), b.Short, MaxFaceShort, false)
 		c.enum(at(p, "icon"), b.Icon, FaceIcons(), false)
-		c.action(at(p, "action"), b.Action, false)
+		c.faceAction(at(p, "action"), b.Action, may{open: true})
+		if b.Fields != nil && IsOpen(b.Action) {
+			c.refuse(at(p, "fields"), "unknown_field", "a button that opens a page sends nothing; leave the fields out")
+		}
 		c.fields(at(p, "fields"), b.Fields)
 	}
 }
@@ -387,8 +388,12 @@ func (c *checker) faceBlocks(path string, bs Blocks) {
 	if !c.count(path, len(bs), MaxFaceBlocks) {
 		return
 	}
+	seen := map[string]bool{}
 	for i, b := range bs {
 		p := idx(path, i)
+		if id := blockID(b); id != "" {
+			c.once(p, id, seen)
+		}
 		if t, ok := b.(*Text); ok {
 			c.line(at(p, "text"), t.Text, MaxLabelLength, true)
 			continue
@@ -416,9 +421,7 @@ func (c *checker) faceBlock(path string, b Block) {
 				c.label(at(p, "detail"), it.Detail, false)
 				c.line(at(p, "value"), it.Value, MaxFaceLabel, false)
 				c.image(at(p, "image"), it.Image, false)
-				if it.Action != "" {
-					c.action(at(p, "action"), it.Action, false)
-				}
+				c.faceAction(at(p, "action"), it.Action, may{none: true, open: true})
 			}
 		}
 	case *Prompt:
@@ -426,7 +429,7 @@ func (c *checker) faceBlock(path string, b Block) {
 	case *Checklist:
 		c.line(at(path, "label"), v.Label, MaxFaceLabel, false)
 		c.line(at(path, "empty"), v.Empty, MaxFaceLabel, false)
-		c.action(at(path, "action"), v.Action, false)
+		c.faceAction(at(path, "action"), v.Action, may{none: true})
 		c.more(path, v.Fallback)
 		if c.items(at(path, "items"), len(v.Items), v.Items == nil, MaxFaceChecks) {
 			seen := ids{}
@@ -445,7 +448,11 @@ func (c *checker) faceBlock(path string, b Block) {
 		}
 		c.optNum(at(path, "goal"), v.Goal, 0)
 		c.line(at(path, "unit"), v.Unit, MaxFaceShort, false)
-		c.action(at(path, "action"), v.Action, false)
+		c.optNum(at(path, "undo"), v.Undo, -MaxNumber)
+		if c.mode == Stored && v.Undo != nil {
+			c.refuse(at(path, "undo"), "unknown_field", "the server knows the last step; leave it out")
+		}
+		c.faceAction(at(path, "action"), v.Action, may{none: true})
 		c.more(path, v.Fallback)
 	case *Choice:
 		c.choice(path, v)
@@ -517,7 +524,7 @@ func (c *checker) prompt(path string, v *Prompt) {
 	c.line(at(path, "placeholder"), v.Placeholder, MaxFaceLabel, false)
 	c.line(at(path, "button"), v.Button, MaxFaceShort, true)
 	c.line(at(path, "to"), v.To, MaxFaceLabel, true)
-	c.action(at(path, "action"), v.Action, false)
+	c.faceAction(at(path, "action"), v.Action, may{answer: true})
 	c.more(path, v.Fallback)
 	if v.MaxLength != 0 {
 		c.between(at(path, "maxLength"), float64(v.MaxLength), 1, MaxTextLength)
@@ -525,7 +532,7 @@ func (c *checker) prompt(path string, v *Prompt) {
 	if c.mode == Stored && v.Via != "" {
 		c.refuse(at(path, "via"), "unknown_field", "the server names the skill that gets the text; leave it out")
 	}
-	if c.mode == View && v.Via != skillOf(v.Action) {
+	if c.mode == View && (v.Action == ActionAnswer && blank(v.Via) || v.Action != ActionAnswer && v.Via != skillOf(v.Action)) {
 		c.fail(at(path, "via"), "invalid")
 	}
 	c.noSecret(at(path, "label"), v.Label)
@@ -537,7 +544,7 @@ func (c *checker) prompt(path string, v *Prompt) {
 
 func (c *checker) choice(path string, v *Choice) {
 	c.line(at(path, "label"), v.Label, MaxFaceLabel, true)
-	c.action(at(path, "action"), v.Action, false)
+	c.faceAction(at(path, "action"), v.Action, may{none: true, answer: true})
 	c.more(path, v.Fallback)
 	if len(v.Options) < 2 {
 		c.refuse(at(path, "options"), "required", "expected 2 to 6 options with id and label")

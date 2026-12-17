@@ -7,7 +7,9 @@ import {
   type WidgetDefinition as KitWidget,
   type WidgetFieldDef,
 } from "@popcan/ui"
-import type { HomeWidget, InboxItem, ServerStats } from "../api/api.gen"
+import type { HomeWidget, InboxItem, ServerStats, TapAnswer } from "../api/api.gen"
+import { t } from "../i18n"
+import type { TapOutcome } from "../lib/widget-taps"
 
 export const MAX_PROMPT = 2000
 export const STORAGE_PATH = "/settings/storage"
@@ -80,6 +82,7 @@ export function skillOf(rest: string | undefined): string | undefined {
   return slug && slugRe.test(slug) ? slug : undefined
 }
 
+const pageRe = /^\/[a-z]+$/
 const runRe = /^run_[a-z2-7]{16}$/
 
 export function widgetOf(w: HomeWidget): KitWidget | undefined {
@@ -110,9 +113,12 @@ export function actionFields(defs: readonly WidgetFieldDef[] | undefined): Actio
   return out
 }
 
-export type WidgetTarget =
-  | { kind: "run"; ref: Ref; label: string; fields: ActionField[] }
-  | { kind: "shot"; run: string; label: string }
+/** What a press on a widget is called, the fields to ask for first and the skill that gets them. */
+export interface WidgetTarget {
+  label: string
+  fields: ActionField[]
+  skill?: string
+}
 
 function labelIn(block: WidgetBlock, action: string): { label: string; fields?: WidgetFieldDef[] } | undefined {
   switch (block.type) {
@@ -125,11 +131,10 @@ function labelIn(block: WidgetBlock, action: string): { label: string; fields?: 
       return item ? { label: item.label } : undefined
     }
     case "prompt":
-      return block.action === action ? { label: block.label } : undefined
     case "check":
     case "counter":
     case "choice":
-      return block.action === action ? { label: block.label ?? "" } : undefined
+      return (block.action ?? "") === action ? { label: block.label ?? "" } : undefined
     case "scroll": {
       const item = block.items.find((i) => i.action === action)
       return item ? { label: item.title } : undefined
@@ -149,13 +154,52 @@ function faceAction(widget: KitWidget, action: string, path: string) {
   return entry?.action === action ? entryLabel(entry) : undefined
 }
 
+/** What an action may be; a web address never is. */
+function known(action: string): boolean {
+  if (action === "" || action === "answer" || runRe.test(action) || refOf(action)) return true
+  return action.startsWith("open:") && pageRe.test(action.slice(5))
+}
+
 export function actionTarget(widget: KitWidget, action: string, path: string): WidgetTarget | undefined {
   const block = widgetBlockAt(widget, path)
   const found = block ? labelIn(block, action) : faceAction(widget, action, path)
   if (!found) return undefined
-  if (runRe.test(action)) return { kind: "shot", run: action, label: found.label || widget.title }
-  const ref = refOf(action)
-  return ref ? { kind: "run", ref, label: found.label || widget.title, fields: actionFields(found.fields) } : undefined
+  if (!known(action)) return undefined
+  return { label: found.label || widget.title, fields: actionFields(found.fields), skill: refOf(action)?.slug }
+}
+
+export interface TapNotice {
+  ok: boolean
+  text: string
+  /** The Inbox item that waits for the owner. */
+  inbox?: string
+}
+
+export function openedPage(answer: TapAnswer): string | undefined {
+  return answer.outcome === "open" && answer.open && pageRe.test(answer.open) ? answer.open : undefined
+}
+
+export function openedRun(answer: TapAnswer): string | undefined {
+  return answer.outcome === "open" && answer.run && runRe.test(answer.run) ? answer.run : undefined
+}
+
+/** What the owner is told about a press; nothing when the card itself shows it. */
+export function tapNotice(out: TapOutcome, name: string, shows: boolean): TapNotice | undefined {
+  if (out.kind === "lost") return { ok: false, text: t("home.tap.lost", { name }) }
+  if (out.kind === "failed") return { ok: false, text: t("home.run.failed", { name }) }
+  const { outcome, reason, inbox } = out.answer
+  switch (outcome) {
+    case "started":
+      return shows ? undefined : { ok: true, text: t("home.run.started", { name }) }
+    case "confirm":
+      return { ok: true, text: t("home.tap.confirm", { name }), inbox }
+    case "stale":
+      return { ok: false, text: t("home.tap.stale", { name }) }
+    case "refused":
+      return { ok: false, text: t(`home.tap.refused.${reason ?? "failed"}`, { name }) }
+    default:
+      return undefined
+  }
 }
 
 function faceEntries({ face }: KitWidget): FaceEntry[] {

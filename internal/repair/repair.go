@@ -169,7 +169,7 @@ func (s *Service) finished(r runs.SkillRun) {
 		ctx = agent.AsOwner(ctx)
 	}
 	sk, err := s.d.Skills.Get(ctx, r.Skill)
-	if err != nil || policy(sk) == PolicyOff || s.d.Agent.Check(ctx, "") != nil {
+	if err != nil || policy(sk) == PolicyOff || paidFromWidget(r, sk) || s.d.Agent.Check(ctx, "") != nil {
 		return
 	}
 	if s.limited(ctx, r) != nil {
@@ -193,6 +193,11 @@ func (s *Service) finished(r runs.SkillRun) {
 	if _, err := s.start(ctx, r, release); err != nil && release != nil {
 		release()
 	}
+}
+
+// paidFromWidget is a run the owner confirmed once: a repair would run it again without asking.
+func paidFromWidget(r runs.SkillRun, sk skills.Skill) bool {
+	return r.CallerKind == skills.CallerWidget && slices.ContainsFunc(sk.Functions, func(f skills.Function) bool { return f.Name == r.Function && skills.Pays(f) })
 }
 
 // Answer starts the repair the owner agreed to in the Inbox; the repair it returns names its chat.

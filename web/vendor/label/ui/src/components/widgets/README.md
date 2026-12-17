@@ -129,6 +129,9 @@ A definition with a `face` goes to `<WidgetFace>` with the same props. `onAction
 of the tap (`FaceTapValue`: a checked item, a step, a choice, a text). `values` holds what taps did until the host
 sends a new definition; `nextFaceValue` computes it, and without `values` the component keeps its own.
 A `reveal` block says `opening` or `failed` only while its value does, and a sent prompt opens again with a tap.
+`check`, `counter` and `choice` work without an `action`: `onAction` gets `""`, and the host keeps the value. Their
+optional `id` names the block across versions, and `undo` of a counter is the step the server lets the owner take back.
+`text` in a prompt's value puts back words the host could not send.
 `widgetFaceEntryAt(widget, path)` returns the button or the row behind a tap, with its `fields`. `now` drives timers:
 the kit has no clock of its own.
 

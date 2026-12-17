@@ -110,6 +110,7 @@ test("a face that acts says so", () => {
   expect(acting({ title: "T" })).toBe(false)
   expect(acting({ m: { buttons: [{ label: "Go", action: "a#b" }] } })).toBe(true)
   expect(acting({}, [{ type: "counter", label: "x", value: 1, action: "a#b" }])).toBe(true)
+  expect(acting({}, [{ type: "counter", label: "x", value: 1 }])).toBe(false)
   expect(acting({}, [{ type: "timer", label: "x", ends: 1 }])).toBe(false)
 })
 

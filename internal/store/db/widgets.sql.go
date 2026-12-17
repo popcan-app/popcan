@@ -40,8 +40,26 @@ func (q *Queries) DeleteWidget(ctx context.Context, id string) error {
 	return err
 }
 
+const deleteWidgetTap = `-- name: DeleteWidgetTap :exec
+DELETE FROM widget_taps WHERE id = ?
+`
+
+func (q *Queries) DeleteWidgetTap(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteWidgetTap, id)
+	return err
+}
+
+const forgetUnaskedTaps = `-- name: ForgetUnaskedTaps :exec
+DELETE FROM widget_taps WHERE status = 'waiting' AND item = ''
+`
+
+func (q *Queries) ForgetUnaskedTaps(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, forgetUnaskedTaps)
+	return err
+}
+
 const getWidget = `-- name: GetWidget :one
-SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face FROM widgets WHERE id = ?
+SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face, state, rev FROM widgets WHERE id = ?
 `
 
 func (q *Queries) GetWidget(ctx context.Context, id string) (Widget, error) {
@@ -64,6 +82,85 @@ func (q *Queries) GetWidget(ctx context.Context, id string) (Widget, error) {
 		&i.Flush,
 		&i.Mono,
 		&i.Face,
+		&i.State,
+		&i.Rev,
+	)
+	return i, err
+}
+
+const getWidgetTap = `-- name: GetWidgetTap :one
+SELECT id, widget_id, "key", sum, status, ref, run_id, item, params, tree, change, at FROM widget_taps WHERE widget_id = ? AND key = ?
+`
+
+type GetWidgetTapParams struct {
+	WidgetID string
+	Key      string
+}
+
+func (q *Queries) GetWidgetTap(ctx context.Context, arg GetWidgetTapParams) (WidgetTap, error) {
+	row := q.db.QueryRowContext(ctx, getWidgetTap, arg.WidgetID, arg.Key)
+	var i WidgetTap
+	err := row.Scan(
+		&i.ID,
+		&i.WidgetID,
+		&i.Key,
+		&i.Sum,
+		&i.Status,
+		&i.Ref,
+		&i.RunID,
+		&i.Item,
+		&i.Params,
+		&i.Tree,
+		&i.Change,
+		&i.At,
+	)
+	return i, err
+}
+
+const getWidgetTapByID = `-- name: GetWidgetTapByID :one
+SELECT id, widget_id, "key", sum, status, ref, run_id, item, params, tree, change, at FROM widget_taps WHERE id = ?
+`
+
+func (q *Queries) GetWidgetTapByID(ctx context.Context, id string) (WidgetTap, error) {
+	row := q.db.QueryRowContext(ctx, getWidgetTapByID, id)
+	var i WidgetTap
+	err := row.Scan(
+		&i.ID,
+		&i.WidgetID,
+		&i.Key,
+		&i.Sum,
+		&i.Status,
+		&i.Ref,
+		&i.RunID,
+		&i.Item,
+		&i.Params,
+		&i.Tree,
+		&i.Change,
+		&i.At,
+	)
+	return i, err
+}
+
+const getWidgetTapByRun = `-- name: GetWidgetTapByRun :one
+SELECT id, widget_id, "key", sum, status, ref, run_id, item, params, tree, change, at FROM widget_taps WHERE run_id = ? AND run_id != ''
+`
+
+func (q *Queries) GetWidgetTapByRun(ctx context.Context, runID string) (WidgetTap, error) {
+	row := q.db.QueryRowContext(ctx, getWidgetTapByRun, runID)
+	var i WidgetTap
+	err := row.Scan(
+		&i.ID,
+		&i.WidgetID,
+		&i.Key,
+		&i.Sum,
+		&i.Status,
+		&i.Ref,
+		&i.RunID,
+		&i.Item,
+		&i.Params,
+		&i.Tree,
+		&i.Change,
+		&i.At,
 	)
 	return i, err
 }
@@ -111,8 +208,44 @@ func (q *Queries) InsertWidget(ctx context.Context, arg InsertWidgetParams) erro
 	return err
 }
 
+const insertWidgetTap = `-- name: InsertWidgetTap :execrows
+INSERT INTO widget_taps (id, widget_id, key, sum, status, ref, params, tree, change, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (widget_id, key) DO NOTHING
+`
+
+type InsertWidgetTapParams struct {
+	ID       string
+	WidgetID string
+	Key      string
+	Sum      string
+	Status   string
+	Ref      string
+	Params   string
+	Tree     string
+	Change   string
+	At       int64
+}
+
+func (q *Queries) InsertWidgetTap(ctx context.Context, arg InsertWidgetTapParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, insertWidgetTap,
+		arg.ID,
+		arg.WidgetID,
+		arg.Key,
+		arg.Sum,
+		arg.Status,
+		arg.Ref,
+		arg.Params,
+		arg.Tree,
+		arg.Change,
+		arg.At,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const listWidgets = `-- name: ListWidgets :many
-SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face FROM widgets ORDER BY position, created_at, id
+SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face, state, rev FROM widgets ORDER BY position, created_at, id
 `
 
 func (q *Queries) ListWidgets(ctx context.Context) ([]Widget, error) {
@@ -141,6 +274,8 @@ func (q *Queries) ListWidgets(ctx context.Context) ([]Widget, error) {
 			&i.Flush,
 			&i.Mono,
 			&i.Face,
+			&i.State,
+			&i.Rev,
 		); err != nil {
 			return nil, err
 		}
@@ -156,7 +291,7 @@ func (q *Queries) ListWidgets(ctx context.Context) ([]Widget, error) {
 }
 
 const listWidgetsByOwner = `-- name: ListWidgetsByOwner :many
-SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face FROM widgets WHERE owner = ? ORDER BY position, created_at, id
+SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face, state, rev FROM widgets WHERE owner = ? ORDER BY position, created_at, id
 `
 
 func (q *Queries) ListWidgetsByOwner(ctx context.Context, owner string) ([]Widget, error) {
@@ -185,6 +320,108 @@ func (q *Queries) ListWidgetsByOwner(ctx context.Context, owner string) ([]Widge
 			&i.Flush,
 			&i.Mono,
 			&i.Face,
+			&i.State,
+			&i.Rev,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const moveWidgetTap = `-- name: MoveWidgetTap :execrows
+UPDATE widget_taps SET status = ?1, params = '' WHERE id = ?2 AND status = ?3
+`
+
+type MoveWidgetTapParams struct {
+	Status string
+	ID     string
+	Was    string
+}
+
+func (q *Queries) MoveWidgetTap(ctx context.Context, arg MoveWidgetTapParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, moveWidgetTap, arg.Status, arg.ID, arg.Was)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const pruneWidgetTaps = `-- name: PruneWidgetTaps :exec
+DELETE FROM widget_taps WHERE status != 'started' AND (widget_taps.at < ?1 OR widget_taps.id IN (SELECT t.id FROM widget_taps t ORDER BY t.at DESC, t.id DESC LIMIT -1 OFFSET ?2))
+`
+
+type PruneWidgetTapsParams struct {
+	Before int64
+	Keep   int64
+}
+
+func (q *Queries) PruneWidgetTaps(ctx context.Context, arg PruneWidgetTapsParams) error {
+	_, err := q.db.ExecContext(ctx, pruneWidgetTaps, arg.Before, arg.Keep)
+	return err
+}
+
+const setWidgetTapItem = `-- name: SetWidgetTapItem :exec
+UPDATE widget_taps SET item = ? WHERE id = ?
+`
+
+type SetWidgetTapItemParams struct {
+	Item string
+	ID   string
+}
+
+func (q *Queries) SetWidgetTapItem(ctx context.Context, arg SetWidgetTapItemParams) error {
+	_, err := q.db.ExecContext(ctx, setWidgetTapItem, arg.Item, arg.ID)
+	return err
+}
+
+const setWidgetTapRun = `-- name: SetWidgetTapRun :exec
+UPDATE widget_taps SET run_id = ? WHERE id = ?
+`
+
+type SetWidgetTapRunParams struct {
+	RunID string
+	ID    string
+}
+
+func (q *Queries) SetWidgetTapRun(ctx context.Context, arg SetWidgetTapRunParams) error {
+	_, err := q.db.ExecContext(ctx, setWidgetTapRun, arg.RunID, arg.ID)
+	return err
+}
+
+const startedWidgetTaps = `-- name: StartedWidgetTaps :many
+SELECT id, widget_id, "key", sum, status, ref, run_id, item, params, tree, change, at FROM widget_taps WHERE status = 'started' ORDER BY at, id
+`
+
+func (q *Queries) StartedWidgetTaps(ctx context.Context) ([]WidgetTap, error) {
+	rows, err := q.db.QueryContext(ctx, startedWidgetTaps)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WidgetTap{}
+	for rows.Next() {
+		var i WidgetTap
+		if err := rows.Scan(
+			&i.ID,
+			&i.WidgetID,
+			&i.Key,
+			&i.Sum,
+			&i.Status,
+			&i.Ref,
+			&i.RunID,
+			&i.Item,
+			&i.Params,
+			&i.Tree,
+			&i.Change,
+			&i.At,
 		); err != nil {
 			return nil, err
 		}
@@ -200,12 +437,13 @@ func (q *Queries) ListWidgetsByOwner(ctx context.Context, owner string) ([]Widge
 }
 
 const updateWidgetBlocks = `-- name: UpdateWidgetBlocks :exec
-UPDATE widgets SET face = ?, blocks = ?, updated_at = ? WHERE id = ? AND owner = ?
+UPDATE widgets SET face = ?, blocks = ?, state = ?, rev = rev + 1, updated_at = ? WHERE id = ? AND owner = ?
 `
 
 type UpdateWidgetBlocksParams struct {
 	Face      string
 	Blocks    string
+	State     string
 	UpdatedAt int64
 	ID        string
 	Owner     string
@@ -215,6 +453,7 @@ func (q *Queries) UpdateWidgetBlocks(ctx context.Context, arg UpdateWidgetBlocks
 	_, err := q.db.ExecContext(ctx, updateWidgetBlocks,
 		arg.Face,
 		arg.Blocks,
+		arg.State,
 		arg.UpdatedAt,
 		arg.ID,
 		arg.Owner,
@@ -223,7 +462,7 @@ func (q *Queries) UpdateWidgetBlocks(ctx context.Context, arg UpdateWidgetBlocks
 }
 
 const updateWidgetDefinition = `-- name: UpdateWidgetDefinition :exec
-UPDATE widgets SET title = ?, icon = ?, accent = ?, hide_header = ?, flush = ?, mono = ?, face = ?, blocks = ?, updated_at = ? WHERE id = ? AND owner = ?
+UPDATE widgets SET title = ?, icon = ?, accent = ?, hide_header = ?, flush = ?, mono = ?, face = ?, blocks = ?, state = ?, rev = rev + 1, updated_at = ? WHERE id = ? AND owner = ?
 `
 
 type UpdateWidgetDefinitionParams struct {
@@ -235,6 +474,7 @@ type UpdateWidgetDefinitionParams struct {
 	Mono       int64
 	Face       string
 	Blocks     string
+	State      string
 	UpdatedAt  int64
 	ID         string
 	Owner      string
@@ -250,6 +490,7 @@ func (q *Queries) UpdateWidgetDefinition(ctx context.Context, arg UpdateWidgetDe
 		arg.Mono,
 		arg.Face,
 		arg.Blocks,
+		arg.State,
 		arg.UpdatedAt,
 		arg.ID,
 		arg.Owner,
@@ -278,6 +519,49 @@ func (q *Queries) UpdateWidgetLayout(ctx context.Context, arg UpdateWidgetLayout
 		arg.ID,
 	)
 	return err
+}
+
+const updateWidgetState = `-- name: UpdateWidgetState :exec
+UPDATE widgets SET state = ?, rev = rev + 1 WHERE id = ?
+`
+
+type UpdateWidgetStateParams struct {
+	State string
+	ID    string
+}
+
+func (q *Queries) UpdateWidgetState(ctx context.Context, arg UpdateWidgetStateParams) error {
+	_, err := q.db.ExecContext(ctx, updateWidgetState, arg.State, arg.ID)
+	return err
+}
+
+const waitingWidgetTap = `-- name: WaitingWidgetTap :one
+SELECT id, widget_id, "key", sum, status, ref, run_id, item, params, tree, change, at FROM widget_taps WHERE status = 'waiting' AND widget_id = ? AND sum = ? LIMIT 1
+`
+
+type WaitingWidgetTapParams struct {
+	WidgetID string
+	Sum      string
+}
+
+func (q *Queries) WaitingWidgetTap(ctx context.Context, arg WaitingWidgetTapParams) (WidgetTap, error) {
+	row := q.db.QueryRowContext(ctx, waitingWidgetTap, arg.WidgetID, arg.Sum)
+	var i WidgetTap
+	err := row.Scan(
+		&i.ID,
+		&i.WidgetID,
+		&i.Key,
+		&i.Sum,
+		&i.Status,
+		&i.Ref,
+		&i.RunID,
+		&i.Item,
+		&i.Params,
+		&i.Tree,
+		&i.Change,
+		&i.At,
+	)
+	return i, err
 }
 
 const widgetAssetBlocks = `-- name: WidgetAssetBlocks :many

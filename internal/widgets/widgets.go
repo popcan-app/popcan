@@ -66,6 +66,9 @@ type Widget struct {
 	Hidden     bool             `json:"hidden"`
 	CreatedAt  int64            `json:"createdAt"`
 	UpdatedAt  int64            `json:"updatedAt"`
+	Rev        int64            `json:"rev" doc:"Grows with every tap and save"`
+	Answers    []WidgetAnswer   `json:"answers,omitempty" doc:"What the owner answered through blocks whose action is answer, newest last"`
+	state      state
 }
 
 func ValidID(id string) bool {
@@ -129,7 +132,10 @@ func ownRefs(owner string, face *widgetdef.Face, blocks widgetdef.Blocks) error 
 		return nil
 	}
 	for _, a := range widgetdef.Actions(face, blocks) {
-		if !widgetdef.ValidRun(a) && !strings.HasPrefix(a, slug+"#") {
+		if _, page := widgetdef.OpenPage(a); page || a == widgetdef.ActionAnswer || widgetdef.ValidRun(a) {
+			continue
+		}
+		if !strings.HasPrefix(a, slug+"#") {
 			return fmt.Errorf("%w: a skill's widget runs only its own functions", ErrInvalid)
 		}
 	}
@@ -155,6 +161,12 @@ func (w Widget) withoutSecrets() Widget {
 }
 
 type Service struct {
+	writes sync.Mutex // one change of widgets and taps at a time
+	gone   map[string]int64
+	bell   bell
+	tx     Tx
+	runner Runner
+	pay    Payments
 	mu     sync.Mutex
 	views  map[string]cachedView
 	gen    int
@@ -202,7 +214,14 @@ func (s *Service) SetPaused(p func(ctx context.Context, slug string) bool) { s.p
 
 func (s *Service) SetAssets(a AssetCheck) { s.assets = a }
 
-func New(q *db.Queries, now func() time.Time) *Service { return &Service{q: q, now: now} }
+func New(q *db.Queries, now func() time.Time) *Service {
+	return &Service{q: q, now: now, gone: map[string]int64{}, tx: func(_ context.Context, fn func(*db.Queries) error) error { return fn(q) }}
+}
+
+// Tx runs statements as one.
+type Tx func(ctx context.Context, fn func(*db.Queries) error) error
+
+func (s *Service) SetTx(tx Tx) { s.tx = tx }
 
 func encode(blocks widgetdef.Blocks) (string, error) {
 	if blocks == nil {
@@ -329,6 +348,7 @@ func (s *Service) Preview(ctx context.Context, owner, id string, def Definition)
 	}
 	p.def.Version = widgetdef.Version
 	shown := p.def.widget(id)
+	shown.Maker = s.maker(ctx, owner)
 	if p.cur != nil {
 		shown.Size, shown.Tone = p.cur.Size, p.cur.Tone
 	}
@@ -336,10 +356,13 @@ func (s *Service) Preview(ctx context.Context, owner, id string, def Definition)
 	if err != nil {
 		return Preview{}, err
 	}
+	view.Maker = ""
 	return Preview{ID: id, Draft: p.def, View: view, Replaces: p.cur != nil}, nil
 }
 
 func (s *Service) Define(ctx context.Context, owner, id string, def Definition) (Widget, error) {
+	s.writes.Lock()
+	defer s.writes.Unlock()
 	p, err := s.prepare(ctx, owner, id, def)
 	if err != nil {
 		return Widget{}, err
@@ -348,11 +371,16 @@ func (s *Service) Define(ctx context.Context, owner, id string, def Definition) 
 	now := s.now().Unix()
 	defer s.forget(id)
 	if p.cur != nil {
+		kept := readState(p.cur.State).after(def.Blocks, now)
 		now = after(*p.cur, now)
-		if err := s.q.UpdateWidgetDefinition(ctx, db.UpdateWidgetDefinitionParams{Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Face: p.face, Blocks: p.blocks, UpdatedAt: now, ID: id, Owner: owner}); err != nil {
+		if err := s.q.UpdateWidgetDefinition(ctx, db.UpdateWidgetDefinitionParams{Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Face: p.face, Blocks: p.blocks, State: kept.encode(), UpdatedAt: now, ID: id, Owner: owner}); err != nil {
 			return Widget{}, err
 		}
-	} else if err := s.q.InsertWidget(ctx, db.InsertWidgetParams{ID: id, Owner: owner, Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Face: p.face, Blocks: p.blocks, Size: def.Size, Tone: def.Tone, Position: p.position, CreatedAt: now, UpdatedAt: now}); err != nil {
+		return s.Get(ctx, id)
+	}
+	// A widget made again under the same id is another version too.
+	now = max(now, s.gone[id]+1)
+	if err := s.q.InsertWidget(ctx, db.InsertWidgetParams{ID: id, Owner: owner, Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Face: p.face, Blocks: p.blocks, Size: def.Size, Tone: def.Tone, Position: p.position, CreatedAt: now, UpdatedAt: now}); err != nil {
 		return Widget{}, err
 	}
 	return s.Get(ctx, id)
@@ -363,6 +391,8 @@ func after(cur db.Widget, now int64) int64 { return max(now, cur.UpdatedAt+1) }
 
 // Update replaces the blocks of a widget and, when face is given, its face.
 func (s *Service) Update(ctx context.Context, owner, id string, face *widgetdef.Face, blocks widgetdef.Blocks) (Widget, error) {
+	s.writes.Lock()
+	defer s.writes.Unlock()
 	cur, err := s.q.GetWidget(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Widget{}, ErrNotFound
@@ -394,13 +424,16 @@ func (s *Service) Update(ctx context.Context, owner, id string, face *widgetdef.
 		return Widget{}, err
 	}
 	defer s.forget(id)
-	if err := s.q.UpdateWidgetBlocks(ctx, db.UpdateWidgetBlocksParams{Face: faceText, Blocks: enc, UpdatedAt: after(cur, s.now().Unix()), ID: id, Owner: owner}); err != nil {
+	now := s.now().Unix()
+	if err := s.q.UpdateWidgetBlocks(ctx, db.UpdateWidgetBlocksParams{Face: faceText, Blocks: enc, State: readState(cur.State).after(blocks, now).encode(), UpdatedAt: after(cur, now), ID: id, Owner: owner}); err != nil {
 		return Widget{}, err
 	}
 	return s.Get(ctx, id)
 }
 
 func (s *Service) Remove(ctx context.Context, owner, id string) error {
+	s.writes.Lock()
+	defer s.writes.Unlock()
 	cur, err := s.q.GetWidget(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
@@ -411,7 +444,11 @@ func (s *Service) Remove(ctx context.Context, owner, id string) error {
 	if owner != "" && cur.Owner != owner {
 		return ErrForbidden
 	}
-	s.forget(id)
+	defer s.forget(id)
+	if len(s.gone) >= MaxTotal {
+		clear(s.gone)
+	}
+	s.gone[id] = cur.UpdatedAt
 	return s.q.DeleteWidget(ctx, id)
 }
 
@@ -445,10 +482,13 @@ func fromRow(w db.Widget) Widget {
 		}
 	}
 	widgetdef.Titled(blocks, w.Title)
+	st := readState(w.State)
+	blocks = st.with(blocks, false)
 	return Widget{
 		ID: w.ID, Owner: w.Owner, Title: w.Title, Icon: widgetdef.LegacyIcon(w.Icon, ""), Accent: w.Accent,
 		HideHeader: w.HideHeader != 0, Flush: w.Flush != 0, Mono: w.Mono != 0, Face: face, Blocks: blocks,
 		Size: w.Size, Tone: w.Tone, Position: w.Position, Hidden: w.Hidden != 0, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt,
+		Rev: w.Rev, Answers: st.Answers, state: st,
 	}
 }
 

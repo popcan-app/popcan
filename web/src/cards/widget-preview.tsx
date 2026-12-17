@@ -12,8 +12,10 @@ import { Check } from "lucide-react"
 import { useMemo, useState } from "react"
 import { t } from "../i18n"
 import { widgetProps } from "../i18n/kit-widgets.gen"
-import { tapped, tapsOf, withValue, type Taps } from "../lib/widget-face"
+import { useHideInBackground } from "../lib/use-hiding"
+import { concealed, tapped, tapsOf, withValue, type Taps } from "../lib/widget-face"
 import { blockLabels, sizeLabels } from "../lib/widget-labels"
+import { REVEAL_MS } from "../lib/widget-taps"
 import type { CardProps } from "./card-props"
 import { draftSecret, readPreview, type PreviewData } from "./preview-model"
 
@@ -36,6 +38,7 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
   const [taps, setTaps] = useState<Taps>({})
   const [saving, setSaving] = useState<Saving>({ state: "idle" })
   const [now] = useState(() => Date.now())
+  useHideInBackground(() => setTaps((old) => concealed(old)))
   const hasFace = data.widget.face !== undefined
   const onPhone = hasFace && platform !== "web"
   const canSave = data.canSave && call !== undefined
@@ -116,6 +119,7 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
           onReveal={(path) => {
             const secret = draftSecret(data.draft, path)
             setTaps((old) => withValue(old, data.id, 0, path, secret ? { secret } : { failed: true }))
+            if (secret) setTimeout(() => setTaps((old) => concealed(old, data.id, path)), REVEAL_MS)
           }}
         />
       </div>

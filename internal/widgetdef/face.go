@@ -252,7 +252,8 @@ type Scroll struct {
 	fallback
 }
 
-// Prompt sends what the owner types to a skill function. Via is filled by Render with the skill that gets it.
+// Prompt sends what the owner types to a skill function or, with ActionAnswer, to the widget's maker. Via is filled by
+// Render with the skill or the maker that gets it.
 type Prompt struct {
 	Label       string `json:"label"`
 	Placeholder string `json:"placeholder,omitempty"`
@@ -271,21 +272,27 @@ type CheckItem struct {
 	Done   bool   `json:"done,omitempty"`
 }
 
+// Checklist, Counter and Choice keep what the owner tapped on the server. ID names the block across versions; without
+// Action a tap changes only what the widget shows.
 type Checklist struct {
+	ID     string      `json:"id,omitempty"`
 	Label  string      `json:"label,omitempty"`
 	Items  []CheckItem `json:"items"`
 	Empty  string      `json:"empty,omitempty"`
-	Action string      `json:"action"`
+	Action string      `json:"action,omitempty"`
 	fallback
 }
 
+// Undo of a Counter is the step the owner can take back; only the server writes it.
 type Counter struct {
+	ID     string   `json:"id,omitempty"`
 	Label  string   `json:"label"`
 	Value  float64  `json:"value"`
 	Step   *float64 `json:"step,omitempty"`
 	Goal   *float64 `json:"goal,omitempty"`
 	Unit   string   `json:"unit,omitempty"`
-	Action string   `json:"action"`
+	Undo   *float64 `json:"undo,omitempty"`
+	Action string   `json:"action,omitempty"`
 	fallback
 }
 
@@ -295,10 +302,11 @@ type Option struct {
 }
 
 type Choice struct {
+	ID      string   `json:"id,omitempty"`
 	Label   string   `json:"label"`
 	Options []Option `json:"options"`
 	Chosen  string   `json:"chosen,omitempty"`
-	Action  string   `json:"action"`
+	Action  string   `json:"action,omitempty"`
 	fallback
 }
 

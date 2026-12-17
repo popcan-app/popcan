@@ -238,6 +238,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		a.Surfaces.Wallet.SetRunner(walletRunner{sk: ag.Skills, runs: ag.Runs})
 		a.Surfaces.Wallet.SetHealth(failing)
 	}
+	a.wireWidgetTaps(ctx)
 	a.Shell.Add(ag.Runs)
 
 	ag.Tasks = tasks.New(q, ag.Runs, tasks.Access{Skills: ag.Skills, Tokens: a.Auth, Agent: a.agentScopes}, now, time.Local)

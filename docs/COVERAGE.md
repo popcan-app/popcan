@@ -312,9 +312,12 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: A widget says which shortcut or action failed on its last run (not in the design) | / | home-widgets | done |
 | panel: Agent and skill widgets show every block of the kit's widget schema: images, QR codes and barcodes, charts, counters, lists, rows, buttons and Wallet passes (not in the design) | / | home-widgets | done |
 | panel: Widgets with a face: one picture, rows, buttons and interactive blocks drawn by the kit, in three sizes (not in the design, DECISIONS 140) | / | home-widgets | done |
-| panel: Check, count with undo, choose and send text in a widget, each runs the skill function the widget names (not in the design, DECISIONS 140) | / | runs-start | done |
+| panel: Check, count with undo, choose and send text in a widget; the server keeps the values for every screen and runs the skill function the widget names (not in the design, DECISIONS 140, 141) | / | widgets-tap | done |
+| panel: A widget button that pays asks in the Inbox first and links there (not in the design, DECISIONS 141) | / | widgets-tap, inbox-list | done |
+| panel: A widget row or button opens a page of the panel (not in the design, DECISIONS 141) | / | widgets-tap | done |
+| panel: Without the server the widgets stay, with the time of their data (not in the design, DECISIONS 141) | / | home-widgets | done |
 | panel: Show a code kept behind a tap (not in the design, DECISIONS 140) | / | widgets-reveal | done |
-| panel: A widget button with fields asks for them in a form and runs the function with them (not in the design) | / | runs-start | done |
+| panel: A widget button with fields asks for them in a form that names the skill, and runs the function with them (not in the design) | / | widgets-tap | done |
 
 ## Pages/Hosting
 

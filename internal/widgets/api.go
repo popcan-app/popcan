@@ -21,6 +21,8 @@ func apiErr(err error) error {
 		return huma.Error403Forbidden("widget owned by someone else")
 	case errors.Is(err, ErrChanged):
 		return huma.Error409Conflict("the widget changed since it was shown")
+	case errors.Is(err, ErrKeyUsed):
+		return huma.Error409Conflict("the key belongs to another tap")
 	case errors.Is(err, ErrTooMany):
 		return huma.Error409Conflict("too many widgets")
 	}
@@ -74,6 +76,22 @@ func Register(s *api.Server, svc *Service) {
 				CacheControl string `header:"Cache-Control"`
 				Body         widgetdef.Secret
 			}{"no-store", v}, nil
+		})
+	s.Mux.Handle("GET /api/v1/widgets/events", s.Raw("widgets.read", svc.stream))
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "widgets-tap", Method: http.MethodPost, Path: "/api/v1/widgets/{id}/tap", Summary: "Do what the owner pressed on a widget, once for a key (owner session only)", Tags: tags, MaxBodyBytes: 64 << 10}, "widgets.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"48"`
+			Body TapRequest
+		},
+		) (*struct{ Body TapAnswer }, error) {
+			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+				return nil, huma.Error403Forbidden("only the owner's own session can press it")
+			}
+			a, err := svc.Tap(ctx, in.ID, in.Body)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body TapAnswer }{Body: a}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "widgets-delete", Method: http.MethodDelete, Path: "/api/v1/widgets/{id}", Summary: "Remove a widget", Tags: tags}, "widgets.write"),
 		func(ctx context.Context, in *widgetID) (*struct{}, error) {

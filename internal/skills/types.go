@@ -154,6 +154,10 @@ const Declarations = `declare module "popcan" {
   export type WidgetAccent = "primary" | "brand" | "agent" | "ok" | "warn" | "danger"
   /** A skill function as "slug#function". */
   export type WidgetAction = string
+  /** A skill function, or open: and a page of the panel. */
+  export type WidgetOpen = WidgetAction | "open:/achievements" | "open:/backups" | "open:/calendar" | "open:/contacts" | "open:/inbox" | "open:/settings" | "open:/stash" | "open:/support" | "open:/wallet"
+  /** A skill function, or "answer": what the owner says is kept in answers of list(). */
+  export type WidgetAsk = WidgetAction | "answer"
   /** An image saved with assets.save, as "asset:<sha256>". */
   export type AssetRef = string
   export interface WidgetField { kind: "text" | "number" | "select" | "switch"; name: string; label: string; description?: string; required?: boolean; placeholder?: string; maxLength?: number; multiline?: boolean; min?: number; max?: number; step?: number; unit?: string; options?: { value: string; label: string }[] }
@@ -175,18 +179,18 @@ const Declarations = `declare module "popcan" {
     | { kind: "images"; images: { src: AssetRef; alt: string; focus?: FaceFocus; tag?: string }[] }
     | { kind: "map"; source: "openstreetmap"; label: string; streets: { width?: number; line: number[] }[]; parks?: number[][]; route?: number[]; done?: number; here?: FaceIcon; end?: FaceIcon }
   export interface FaceWords { label?: string; big?: string; title?: string; detail?: string; note?: string }
-  export interface FaceRow { title: string; short?: string; detail?: string; value?: string; tag?: string; icon?: FaceIcon; image?: AssetRef; initials?: string; progress?: number; done?: boolean; strong?: boolean; off?: boolean; action?: WidgetAction }
-  export interface FaceButton { label: string; short?: string; icon?: FaceIcon; quiet?: boolean; action: WidgetAction; fields?: WidgetField[] }
+  export interface FaceRow { title: string; short?: string; detail?: string; value?: string; tag?: string; icon?: FaceIcon; image?: AssetRef; initials?: string; progress?: number; done?: boolean; strong?: boolean; off?: boolean; action?: WidgetOpen }
+  export interface FaceButton { label: string; short?: string; icon?: FaceIcon; quiet?: boolean; action: WidgetOpen; fields?: WidgetField[] }
   export interface FaceSize extends FaceWords { rows?: FaceRow[]; buttons?: FaceButton[]; show?: "picture" | "block" | "rows" | "buttons" | "text" }
   /** What is on the card; the kit decides how it looks. code is always open and needs the code layout; a ticket goes into a reveal block. The tool widgets_guide has examples. */
   export interface WidgetFace extends FaceWords { layout?: "plain" | "scene" | "split" | "side" | "stack" | "tiles" | "code"; palette?: FacePalette; color?: string; alert?: boolean; picture?: FacePicture; code?: WidgetCode; rows?: FaceRow[]; rowsTitle?: string; empty?: string; buttons?: FaceButton[]; s?: FaceSize; m?: FaceSize; l?: FaceSize }
-  /** Blocks of a widget with a face. A tap runs the action with: check { id, done }, counter { delta, undo }, choice { chosen }, prompt { text }. A reveal block's secret stays on the server until the owner taps, and list() leaves it out. Times are milliseconds. */
+  /** Blocks of a widget with a face. The server keeps what the owner ticked, counted and chose, also when you send the widget again; give the block an id, and another id to start anew. list() has the values as they are now. Repeat the value you last wrote to keep the owner's, write another one to replace it. With an action the tap also runs it: check { id, done }, counter { delta, undo }, choice { chosen }, prompt { text }; when the function fails, the tap is taken back. A function with the risk pays runs only after the owner allowed it. A reveal block's secret stays on the server until the owner taps, and list() leaves it out. Times are milliseconds. */
   export type FaceBlock = (
-    | { type: "scroll"; label?: string; items: { id: string; title: string; detail?: string; value?: string; image?: AssetRef; action?: WidgetAction }[]; empty?: string }
-    | { type: "prompt"; label: string; placeholder?: string; button: string; to: string; maxLength?: number; action: WidgetAction }
-    | { type: "check"; label?: string; items: { id: string; title: string; detail?: string; done?: boolean }[]; empty?: string; action: WidgetAction }
-    | { type: "counter"; label: string; value: number; step?: number; goal?: number; unit?: string; action: WidgetAction }
-    | { type: "choice"; label: string; options: { id: string; label: string }[]; chosen?: string; action: WidgetAction }
+    | { type: "scroll"; label?: string; items: { id: string; title: string; detail?: string; value?: string; image?: AssetRef; action?: WidgetOpen }[]; empty?: string }
+    | { type: "prompt"; label: string; placeholder?: string; button: string; to: string; maxLength?: number; action: WidgetAsk }
+    | { type: "check"; id?: string; label?: string; items: { id: string; title: string; detail?: string; done?: boolean }[]; empty?: string; action?: WidgetAction }
+    | { type: "counter"; id?: string; label: string; value: number; step?: number; goal?: number; unit?: string; action?: WidgetAction }
+    | { type: "choice"; id?: string; label: string; options: { id: string; label: string }[]; chosen?: string; action?: WidgetAsk }
     | { type: "reveal"; label: string; button: string; secret?: { text: string } | { code: WidgetCode }; shape?: "text" | "code" }
     | { type: "timer"; label: string; ends?: number; starts?: number; total?: number; done?: string }
     | { type: "steps"; label?: string; items: { label: string; icon?: FaceIcon; detail?: string }[]; at: number }
@@ -215,7 +219,7 @@ const Declarations = `declare module "popcan" {
     | { type: "wallet"; pass: WalletPass }
     | FaceBlock
   export interface WidgetDefinition { version?: 1; title: string; icon?: WidgetIcon; accent?: WidgetAccent; tone?: "plain" | "tint" | "solid"; size?: "s" | "m" | "l" | "w"; hideHeader?: boolean; flush?: boolean; mono?: boolean; face?: WidgetFace; blocks?: WidgetBlock[] }
-  export interface Widget extends WidgetDefinition { blocks: WidgetBlock[]; id: string; owner: string; icon: WidgetIcon | ""; accent: WidgetAccent; size: "s" | "m" | "l" | "w"; tone: "plain" | "tint" | "solid"; position: number; hidden: boolean; createdAt: number; updatedAt: number }
+  export interface Widget extends WidgetDefinition { blocks: WidgetBlock[]; id: string; owner: string; icon: WidgetIcon | ""; accent: WidgetAccent; size: "s" | "m" | "l" | "w"; tone: "plain" | "tint" | "solid"; position: number; hidden: boolean; createdAt: number; updatedAt: number; rev?: number; answers?: { block: string; id?: string; text: string; at: number }[] }
   export const widgets: {
     define(id: string, def: WidgetDefinition): Widget
     /** Replaces the blocks and, when given, the face. */

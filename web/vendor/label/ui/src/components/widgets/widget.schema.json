@@ -1013,6 +1013,9 @@
             "type": {
               "const": "check"
             },
+            "id": {
+              "$ref": "#/$defs/id"
+            },
             "label": {
               "type": "string",
               "minLength": 1,
@@ -1055,7 +1058,7 @@
               "$ref": "#/$defs/label"
             }
           },
-          "required": ["type", "items", "action"],
+          "required": ["type", "items"],
           "additionalProperties": false
         },
         {
@@ -1063,6 +1066,9 @@
           "properties": {
             "type": {
               "const": "counter"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
             },
             "label": {
               "type": "string",
@@ -1085,6 +1091,9 @@
               "maxLength": 24,
               "pattern": "\\S"
             },
+            "undo": {
+              "$ref": "#/$defs/number"
+            },
             "action": {
               "$ref": "#/$defs/id"
             },
@@ -1092,7 +1101,7 @@
               "$ref": "#/$defs/label"
             }
           },
-          "required": ["type", "label", "value", "action"],
+          "required": ["type", "label", "value"],
           "additionalProperties": false
         },
         {
@@ -1100,6 +1109,9 @@
           "properties": {
             "type": {
               "const": "choice"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
             },
             "label": {
               "type": "string",
@@ -1138,7 +1150,7 @@
               "$ref": "#/$defs/label"
             }
           },
-          "required": ["type", "label", "options", "action"],
+          "required": ["type", "label", "options"],
           "additionalProperties": false
         },
         {

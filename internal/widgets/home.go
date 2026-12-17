@@ -14,13 +14,20 @@ const HomeSource = "agents"
 
 // View renders a widget for the panel: codes encoded, images under /media/. A block that no longer renders is left out.
 func View(w Widget) widgetdef.WidgetDefinition {
-	v, _ := viewOf(w, nil)
+	v, _ := viewOf(w, "", nil)
 	return v
 }
 
 // viewOf also tells which stored block each shown one is, nil when they are the same.
-func viewOf(w Widget, look widgetdef.Look) (widgetdef.WidgetDefinition, []int) {
-	def := widgetdef.WidgetDefinition{Version: widgetdef.Version, ID: w.ID, Title: w.Title, Icon: w.Icon, Accent: w.Accent, HideHeader: w.HideHeader, Flush: w.Flush, Mono: w.Mono, Face: w.Face, Blocks: w.Blocks}
+func viewOf(w Widget, maker string, look widgetdef.Look) (widgetdef.WidgetDefinition, []int) {
+	w.Blocks = w.state.with(w.Blocks, true)
+	v, from := draw(w, maker, look)
+	v.Maker = ""
+	return v, from
+}
+
+func draw(w Widget, maker string, look widgetdef.Look) (widgetdef.WidgetDefinition, []int) {
+	def := widgetdef.WidgetDefinition{Version: widgetdef.Version, ID: w.ID, Title: w.Title, Icon: w.Icon, Accent: w.Accent, HideHeader: w.HideHeader, Flush: w.Flush, Mono: w.Mono, Maker: maker, Face: w.Face, Blocks: w.Blocks}
 	if v, err := widgetdef.RenderWith(def, look); err == nil {
 		return v, nil
 	}
@@ -77,7 +84,7 @@ func toHome(w Widget, view func(Widget) widgetdef.WidgetDefinition, by string) (
 	}
 	return home.HomeWidget{
 		ID: w.ID, Title: w.Title, Icon: w.Icon, Accent: w.Accent, Size: w.Size, Tone: w.Tone,
-		By: by, Skill: skill, UpdatedAt: w.UpdatedAt, Body: home.HomeWidgetBody{Kind: "text"}, Definition: &def,
+		By: by, Skill: skill, UpdatedAt: w.UpdatedAt, Rev: w.Rev, Body: home.HomeWidgetBody{Kind: "text"}, Definition: &def,
 	}, true
 }
 
@@ -86,8 +93,8 @@ type cachedView struct {
 	def widgetdef.WidgetDefinition
 }
 
-func viewKey(w Widget) string {
-	return fmt.Sprintf("%d|%q|%q|%q|%t|%t|%t", w.UpdatedAt, w.Title, w.Icon, w.Accent, w.HideHeader, w.Flush, w.Mono)
+func viewKey(w Widget, maker string) string {
+	return fmt.Sprintf("%d|%d|%q|%q|%q|%q|%t|%t|%t", w.UpdatedAt, w.Rev, maker, w.Title, w.Icon, w.Accent, w.HideHeader, w.Flush, w.Mono)
 }
 
 func (s *Service) forget(id string) {
@@ -95,6 +102,7 @@ func (s *Service) forget(id string) {
 	delete(s.views, id)
 	s.gen++
 	s.mu.Unlock()
+	s.bell.ring()
 }
 
 func (s *Service) Home() home.WidgetSource {
@@ -106,11 +114,17 @@ func (s *Service) Home() home.WidgetSource {
 		if err != nil {
 			return nil, err
 		}
+		makers := make(map[string]string, len(list))
+		for _, w := range list {
+			if _, known := makers[w.Owner]; !known {
+				makers[w.Owner] = s.maker(ctx, w.Owner)
+			}
+		}
 		s.mu.Lock()
 		if s.gen == gen {
 			kept := make(map[string]cachedView, len(list))
 			for _, w := range list {
-				if c, ok := s.views[w.ID]; ok && c.key == viewKey(w) {
+				if c, ok := s.views[w.ID]; ok && c.key == viewKey(w, makers[w.Owner]) {
 					kept[w.ID] = c
 				}
 			}
@@ -118,14 +132,15 @@ func (s *Service) Home() home.WidgetSource {
 		}
 		s.mu.Unlock()
 		view := func(w Widget) widgetdef.WidgetDefinition {
-			key := viewKey(w)
+			maker := makers[w.Owner]
+			key := viewKey(w, maker)
 			s.mu.Lock()
 			c, ok := s.views[w.ID]
 			s.mu.Unlock()
 			if ok && c.key == key {
 				return c.def
 			}
-			def, _ := viewOf(w, s.look(ctx))
+			def, _ := viewOf(w, maker, s.look(ctx))
 			s.mu.Lock()
 			if s.gen == gen && ctx.Err() == nil {
 				if s.views == nil {
@@ -147,7 +162,7 @@ func (s *Service) Home() home.WidgetSource {
 			if slug, ok := strings.CutPrefix(w.Owner, "skill:"); ok && s.paused != nil && s.paused(ctx, slug) {
 				continue
 			}
-			if hw, ok := toHome(w, view, s.maker(ctx, w.Owner)); ok {
+			if hw, ok := toHome(w, view, makers[w.Owner]); ok {
 				out = append(out, hw)
 			}
 		}

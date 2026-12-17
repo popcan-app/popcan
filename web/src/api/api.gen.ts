@@ -1778,9 +1778,13 @@ export type HomeWidget = {
   id: string
   /** Actions of the definition whose skill is paused because its app is not installed; shown off */
   paused?: string[]
+  /** Grows with every tap and save of the widget */
+  rev?: number
   size: "s" | "m" | "l" | "w"
   skill?: string
   source: string
+  /** The action id of everything that can be pressed, by its place in the definition; widgets-tap takes it */
+  taps?: Record<string, string>
   title: string
   tone: "plain" | "tint" | "solid"
   updatedAt?: number
@@ -3483,6 +3487,39 @@ export type Table = {
   rows: number
 }
 
+export type TapAnswer = {
+  /** The Inbox item where the owner confirms the payment */
+  inbox?: string
+  /** The page of the panel to open */
+  open?: string
+  outcome: "done" | "started" | "confirm" | "answered" | "open" | "stale" | "refused"
+  /** Why nothing was done */
+  reason?: "changed" | "input" | "nothing_to_undo" | "limit" | "not_approved" | "paused" | "busy" | "gone" | "failed" | "lost" | "denied"
+  /** This tap had already come; it was not done again */
+  repeated?: boolean
+  /** The run the tap started, or the run to open */
+  run?: string
+  /** The widget as it is now; absent when it is not shown */
+  widget?: HomeWidget
+}
+
+export type TapRequest = {
+  /** The id from the widget's taps */
+  action: string
+  /** For a check: ticked or not */
+  done?: boolean
+  /** For a button with fields: their values by name */
+  fields?: Record<string, unknown>
+  /** Made anew for every press and sent again with a retry */
+  key: string
+  /** For a prompt */
+  text?: string
+  /** For a check or a counter: take the last tap back */
+  undo?: boolean
+  /** updatedAt of the widget the owner looked at */
+  version: number
+}
+
 export type Task = {
   /** The agent that last saved the task through its tools and whose scopes limit it, as an owner key (agent:builtin) */
   agent?: string
@@ -3917,6 +3954,8 @@ export type WebhookTest = {
 
 export type Widget = {
   accent: "primary" | "brand" | "agent" | "ok" | "warn" | "danger"
+  /** What the owner answered through blocks whose action is answer, newest last */
+  answers?: WidgetAnswer[]
   /** Blocks of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget */
   blocks: ({
       type: "text" | "stat" | "progress" | "tier" | "list" | "chart" | "code" | "image" | "button" | "row" | "divider" | "updated" | "caption" | "ring" | "cta" | "shortcuts" | "gallery" | "wallet" | "scroll" | "prompt" | "check" | "counter" | "choice" | "reveal" | "timer" | "steps" | "heatmap" | "split"
@@ -3932,10 +3971,22 @@ export type Widget = {
   mono?: boolean
   owner: string
   position: number
+  /** Grows with every tap and save */
+  rev: number
   size: "s" | "m" | "l" | "w"
   title: string
   tone: "plain" | "tint" | "solid"
   updatedAt: number
+}
+
+export type WidgetAnswer = {
+  at: number
+  /** The block's id, or its label when it has none */
+  block: string
+  /** The chosen option */
+  id?: string
+  /** The option's label or the text the owner typed */
+  text: string
 }
 
 export type WidgetDefinition = {
@@ -6062,6 +6113,11 @@ export function widgetsReveal(params: { id: string }, body: WidgetsRevealRequest
     code?: Record<string, unknown>
     text?: string
   }>("POST", `/api/v1/widgets/${encodeURIComponent(String(params.id))}/reveal`, undefined, body, options)
+}
+
+/** Do what the owner pressed on a widget, once for a key (owner session only) */
+export function widgetsTap(params: { id: string }, body: TapRequest, options?: RequestOptions): Promise<TapAnswer> {
+  return request<TapAnswer>("POST", `/api/v1/widgets/${encodeURIComponent(String(params.id))}/tap`, undefined, body, options)
 }
 
 /** Live works: what each holds and waits for, and the queue of server-level resources */

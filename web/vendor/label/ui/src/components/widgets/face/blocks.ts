@@ -303,7 +303,12 @@ export function blockNodes(
                 room,
                 c.tap,
                 item.title,
-                { kind: "action", action: block.action, path, value: { kind: "check", id: item.id, done: !done } },
+                {
+                  kind: "action",
+                  action: block.action ?? "",
+                  path,
+                  value: { kind: "check", id: item.id, done: !done },
+                },
                 { checked: done },
               ),
             ]
@@ -314,7 +319,7 @@ export function blockNodes(
       case "counter": {
         const value = state.count ?? block.value
         const step = block.step ?? 1
-        const undo = state.last ?? 0
+        const undo = state.last ?? block.undo ?? 0
         const number = `${amount(value)}${block.goal ? ` / ${amount(block.goal)}` : ""}${block.unit && !small ? ` ${block.unit}` : ""}`
         const side = c.tap
         const add = small ? c.tap + 8 : Math.max(c.tap + 8, Math.min(120, w * 0.34))
@@ -323,7 +328,7 @@ export function blockNodes(
         const line = faceType[kind].line
         const act = (delta: number, back?: boolean): FaceTapTarget => ({
           kind: "action",
-          action: block.action,
+          action: block.action ?? "",
           path,
           value: { kind: "count", delta, ...(back ? { undo: true } : {}) },
         })
@@ -425,7 +430,7 @@ export function blockNodes(
                 0,
                 width,
                 option.label,
-                { kind: "action", action: block.action, path, value: { kind: "choice", id: option.id } },
+                { kind: "action", action: block.action ?? "", path, value: { kind: "choice", id: option.id } },
                 on ? { fill: k.pill, ink: k.on } : { fill: k.mid, ink: k.ink },
                 { pressed: on, ...(on ? { icon: "check" as const } : {}) },
               )
@@ -476,6 +481,7 @@ export function blockNodes(
             to,
             send: { x: w - Math.max(send, c.tap), w: Math.max(send, c.tap), icon: "arrow-up" },
             ...(block.placeholder === undefined ? {} : { placeholder: block.placeholder }),
+            ...(state.text === undefined ? {} : { text: state.text }),
           },
           text(who, "small", k.soft, 0, c.tap + 2, w),
         ]

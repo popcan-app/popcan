@@ -42,13 +42,14 @@ function withImages(
   return Object.fromEntries(out)
 }
 
-const interactive = new Set(["button", "cta", "shortcuts", "prompt", "check", "counter", "choice"])
+const runs = new Set(["button", "cta", "shortcuts", "prompt"])
 
 function acts(blocks: readonly WidgetBlock[]): boolean {
   return blocks.some((b) => {
     if (b.type === "row") return acts(b.blocks)
     if (b.type === "gallery" || b.type === "scroll") return b.items.some((i) => i.action)
-    return interactive.has(b.type)
+    if (b.type === "check" || b.type === "counter" || b.type === "choice") return b.action !== undefined
+    return runs.has(b.type)
   })
 }
 

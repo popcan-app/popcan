@@ -56,6 +56,8 @@ export interface FaceValue {
   last?: number
   chosen?: string
   sent?: boolean
+  /** Text that was not accepted, put back into the field. */
+  text?: string
   secret?: FaceSecret
   opening?: boolean
   failed?: boolean

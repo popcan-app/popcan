@@ -6944,6 +6944,11 @@
             "maxItems": 64,
             "type": "array"
           },
+          "rev": {
+            "description": "Grows with every tap and save of the widget",
+            "format": "int64",
+            "type": "integer"
+          },
           "size": {
             "enum": [
               "s",
@@ -6958,6 +6963,13 @@
           },
           "source": {
             "type": "string"
+          },
+          "taps": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The action id of everything that can be pressed, by its place in the definition; widgets-tap takes it",
+            "type": "object"
           },
           "title": {
             "type": "string"
@@ -13742,6 +13754,112 @@
         ],
         "type": "object"
       },
+      "TapAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "inbox": {
+            "description": "The Inbox item where the owner confirms the payment",
+            "type": "string"
+          },
+          "open": {
+            "description": "The page of the panel to open",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "done",
+              "started",
+              "confirm",
+              "answered",
+              "open",
+              "stale",
+              "refused"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why nothing was done",
+            "enum": [
+              "changed",
+              "input",
+              "nothing_to_undo",
+              "limit",
+              "not_approved",
+              "paused",
+              "busy",
+              "gone",
+              "failed",
+              "lost",
+              "denied"
+            ],
+            "type": "string"
+          },
+          "repeated": {
+            "description": "This tap had already come; it was not done again",
+            "type": "boolean"
+          },
+          "run": {
+            "description": "The run the tap started, or the run to open",
+            "type": "string"
+          },
+          "widget": {
+            "$ref": "#/components/schemas/HomeWidget",
+            "description": "The widget as it is now; absent when it is not shown"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "TapRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "The id from the widget's taps",
+            "maxLength": 16,
+            "minLength": 16,
+            "pattern": "^[a-z2-7]+$",
+            "type": "string"
+          },
+          "done": {
+            "description": "For a check: ticked or not",
+            "type": "boolean"
+          },
+          "fields": {
+            "additionalProperties": {},
+            "description": "For a button with fields: their values by name",
+            "type": "object"
+          },
+          "key": {
+            "description": "Made anew for every press and sent again with a retry",
+            "maxLength": 64,
+            "minLength": 16,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "text": {
+            "description": "For a prompt",
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "undo": {
+            "description": "For a check or a counter: take the last tap back",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "updatedAt of the widget the owner looked at",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "version",
+          "key"
+        ],
+        "type": "object"
+      },
       "Task": {
         "additionalProperties": false,
         "properties": {
@@ -15454,6 +15572,13 @@
             ],
             "type": "string"
           },
+          "answers": {
+            "description": "What the owner answered through blocks whose action is answer, newest last",
+            "items": {
+              "$ref": "#/components/schemas/WidgetAnswer"
+            },
+            "type": "array"
+          },
           "blocks": {
             "description": "Blocks of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget",
             "items": {
@@ -15535,6 +15660,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "rev": {
+            "description": "Grows with every tap and save",
+            "format": "int64",
+            "type": "integer"
+          },
           "size": {
             "enum": [
               "s",
@@ -15572,7 +15702,35 @@
           "position",
           "hidden",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "rev"
+        ],
+        "type": "object"
+      },
+      "WidgetAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "block": {
+            "description": "The block's id, or its label when it has none",
+            "type": "string"
+          },
+          "id": {
+            "description": "The chosen option",
+            "type": "string"
+          },
+          "text": {
+            "description": "The option's label or the text the owner typed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "block",
+          "text",
+          "at"
         ],
         "type": "object"
       },
@@ -37106,6 +37264,68 @@
           }
         ],
         "summary": "Show the secret of a widget's reveal block (owner session only)",
+        "tags": [
+          "Widgets"
+        ]
+      }
+    },
+    "/api/v1/widgets/{id}/tap": {
+      "post": {
+        "operationId": "widgets-tap",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 48,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TapRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TapAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "widgets.write"
+            ]
+          }
+        ],
+        "summary": "Do what the owner pressed on a widget, once for a key (owner session only)",
         "tags": [
           "Widgets"
         ]

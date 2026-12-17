@@ -1109,4 +1109,21 @@ type Widget struct {
 	Flush      int64
 	Mono       int64
 	Face       string
+	State      string
+	Rev        int64
+}
+
+type WidgetTap struct {
+	ID       string
+	WidgetID string
+	Key      string
+	Sum      string
+	Status   string
+	Ref      string
+	RunID    string
+	Item     string
+	Params   string
+	Tree     string
+	Change   string
+	At       int64
 }
