@@ -661,7 +661,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SegmentedControl.onValueChange: Filter tasks | /tasks | client | done |
 | control: TaskRow.onClick | /tasks | tasks-list | done |
 | control: TextButton.onClick | /tasks | runs-list, agent-chats | done |
-| panel: A task's own SMS and mail limits, and set in the editor or when the task is made, and the request one of them waits for (not in the design, DECISIONS 148) | /tasks/:id | tasks-create, tasks-update, send-limits | done |
+| panel: A task's own SMS and mail limits, set in the editor or when the task is made, and the request one of them waits for (not in the design, DECISIONS 148) | /tasks/:id | tasks-create, tasks-update, send-limits | done |
 | panel: A task opened by its address, from the Inbox (not in the design) | /tasks/:id | tasks-list | done |
 | panel: A run that waits for a sign-in, and that it went on as a new run (not in the design, DECISIONS 138) | /tasks/:id | runs-list, runs-cancel | done |
 | panel: Tasks an agent scheduled name it in the list and the detail (not in the design) | /tasks/:id | tasks-list | done |
