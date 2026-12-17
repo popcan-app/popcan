@@ -8,6 +8,21 @@ Questions, confirmations and payments for the owner (DECISIONS 139). One request
 2. What goes ahead by itself is stored as allowed, audited (`auto-approve`, `auto-pay`) and recorded in the Inbox. If it cannot be stored, nothing goes ahead.
 3. Otherwise the owner answers in the Inbox, or on a card through `Answer`. `Resolved` settles the row either way and `OnClosed` tells `internal/app`, which goes on with the run or chat.
 
+`Enter` asks whether a caller may use an app at all, before it does. `AppRules` describes the rules of one app for the panel, with what each covers and what it does not see.
+
+## Rules per app
+
+`Deps.Rule` is the owner's rule for an act (`open`, `send`, `pay`, `delete`) in an app (DECISIONS 156). The strictest of all apps and acts of a request counts, and a rule that cannot be read asks. From the strongest:
+
+1. `never` refuses, also over an earlier yes and for the owner's own button (`app-rule-refused` in the audit).
+2. The owner's own yes to this very request, then the same request that is still open.
+3. `ask` in the app, a sending limit, or a caller only the owner answers: the owner is asked and standing grants do not count.
+4. A standing grant.
+5. `allow` in the app, for `send` and `delete`. For `pay` it changes nothing: automatic payments stay with `approvals.pays` and its limits.
+6. The server's switches (`approvals.auto`, `approvals.pays`).
+
+`sendlimits` and `agent.blockRisky` are asked on their own and no rule here loosens them. A raw tap says nothing about what it does, so `send`, `pay` and `delete` cannot see it; `AppRules` says so in `complete` and `gaps`.
+
 A request lives an hour, or a day when nobody watches. At most 20 of one caller wait at once.
 
 ## Guarantees
