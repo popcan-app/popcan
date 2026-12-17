@@ -86,6 +86,7 @@ func TestARunCardNeverShowsATypedSecret(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("nothing was typed")
 	}
+	defer e.tellModel(typedOne)(4)
 	running, _ := e.a.Agents.Runs.Active()
 	if len(running) != 1 || running[0].CallerID != id {
 		t.Fatalf("%+v", running)

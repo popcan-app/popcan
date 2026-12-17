@@ -350,7 +350,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 		t.Fatalf("no tape was made: %v", dry["text"])
 	}
 
-	forget()
+	forget(5)
 	e.call(s, "lease_release", map[string]any{"work": held["id"]})
 	chat := e.chat(ref)
 
@@ -376,7 +376,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 
 // tellModel gives skills a model whose side goes to the wire, and asks it with the secret itself, as a skill that got hold
 // of it would.
-func (e *signInEnv) tellModel(secret string) (forget func()) {
+func (e *signInEnv) tellModel(secret string) (forget func(calls int32)) {
 	e.t.Helper()
 	ctx := e.t.Context()
 	var asked atomic.Int32
@@ -408,10 +408,10 @@ func (e *signInEnv) tellModel(secret string) (forget func()) {
 	if _, _, err := models.Embed(ctx, by, []string{secret}); err != nil {
 		e.t.Error(err)
 	}
-	return func() {
+	return func(calls int32) {
 		e.t.Helper()
-		if n := asked.Load(); n != 5 {
-			e.t.Errorf("%d of 5 calls of the model held a hidden value, so they prove nothing", n)
+		if n := asked.Load(); n != calls {
+			e.t.Errorf("%d of %d calls of the model held a hidden value, so they prove nothing", n, calls)
 		}
 		if err := e.a.Agents.Agent.Disconnect(ctx, c.ID, false); err != nil {
 			e.t.Error(err)
