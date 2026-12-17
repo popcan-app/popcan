@@ -3657,6 +3657,7 @@ const messages: Messages = {
   "tasks.hook.kind.mail": "Mail",
   "tasks.hook.kind.notification": "Notification",
   "tasks.hook.kind.sms": "SMS",
+  "tasks.hook.mailNote": "Tasks see only the mail that skills and agents may read. If that is set to codes and receipts in the mail settings, no other mail starts this task.",
   "tasks.hook.narrow": "Say who it is from or which words it has.",
   "tasks.hook.note": "The task gets the text of what matches, without sign-in codes.",
   "tasks.hook.text.appUpdated": "Update of {app}",

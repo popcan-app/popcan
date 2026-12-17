@@ -3672,6 +3672,7 @@ export type MessageKey =
   | "tasks.hook.kind.mail"
   | "tasks.hook.kind.notification"
   | "tasks.hook.kind.sms"
+  | "tasks.hook.mailNote"
   | "tasks.hook.narrow"
   | "tasks.hook.note"
   | "tasks.hook.text.appUpdated"

@@ -215,6 +215,7 @@ function HookEditor({ value, onChange }: { value: HookDraft; onChange: (d: HookD
       <p className="text-sm text-muted-foreground">
         {hookOf(value) || ofApp(value.on) ? t("tasks.hook.note") : t("tasks.hook.narrow")}
       </p>
+      {value.on === "mail" && <p className="text-sm text-muted-foreground">{t("tasks.hook.mailNote")}</p>}
     </div>
   )
 }
