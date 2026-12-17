@@ -161,20 +161,23 @@ func (s *Service) Take(ctx context.Context, channel string, n int, task string) 
 		return "", nil, ErrStorage
 	}
 	all := s.global(ctx)
-	for _, p := range periods {
-		for _, l := range []struct {
-			max        *int
-			task, name string
-		}{{all.of(channel).of(p.name), "", ""}, {own.of(channel).of(p.name), task, name}} {
-			if l.max == nil {
-				continue
-			}
-			used, err := s.used(ctx, channel, l.task, now, p.span)
-			if err != nil {
-				return "", nil, err
-			}
-			if n > *l.max-used {
-				return "", &askform.AskLimit{Channel: channel, Period: p.name, Used: used, Limit: *l.max, Count: n, Task: l.task, Name: l.name}, nil
+	// A limit of 0 is named first: raising a used-up one next to it would let nothing go.
+	for _, zero := range []bool{true, false} {
+		for _, p := range periods {
+			for _, l := range []struct {
+				max        *int
+				task, name string
+			}{{all.of(channel).of(p.name), "", ""}, {own.of(channel).of(p.name), task, name}} {
+				if l.max == nil || (*l.max == 0) != zero {
+					continue
+				}
+				used, err := s.used(ctx, channel, l.task, now, p.span)
+				if err != nil {
+					return "", nil, err
+				}
+				if n > *l.max-used {
+					return "", &askform.AskLimit{Channel: channel, Period: p.name, Used: used, Limit: *l.max, Count: n, Task: l.task, Name: l.name}, nil
+				}
 			}
 		}
 	}

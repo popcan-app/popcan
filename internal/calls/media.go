@@ -53,7 +53,7 @@ func (s *Service) mediaPath(id string) string {
 }
 
 func (s *Service) newRecorder(id, kind string, limit time.Duration, apart bool) *recorder {
-	r := &recorder{kind: kind, path: s.mediaPath(id), sides: 1}
+	r := &recorder{kind: kind, sides: 1}
 	if apart {
 		r.sides = 2
 	}
@@ -67,12 +67,13 @@ func (s *Service) newRecorder(id, kind string, limit time.Duration, apart bool) 
 		r.err = err
 		return r
 	}
-	f, err := os.OpenFile(r.path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	path := s.mediaPath(id)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		r.err = err
 		return r
 	}
-	r.f = f
+	r.f, r.path = f, path
 	if apart {
 		r.wav, r.err = audio.NewStereoWAV(f, 2*max)
 	} else {
@@ -175,7 +176,11 @@ func (s *Service) saveMedia(ctx context.Context, id string, r *recorder) {
 	peaks, _ := json.Marshal(r.peaks.Values())
 	write := s.transcribing(ctx)
 	err := s.st.Tx(ctx, func(q *db.Queries) error {
-		if err := q.CallLogSetMedia(ctx, db.CallLogSetMediaParams{Media: r.kind, MediaSeconds: (n + voice.SampleRate - 1) / voice.SampleRate, MediaBytes: 44 + n*2*r.sides, Peaks: string(peaks), ID: id}); err != nil || !write {
+		kept, err := q.CallLogSetMedia(ctx, db.CallLogSetMediaParams{Media: r.kind, MediaSeconds: (n + voice.SampleRate - 1) / voice.SampleRate, MediaBytes: 44 + n*2*r.sides, Peaks: string(peaks), ID: id})
+		if err == nil && kept == 0 {
+			err = ErrNotFound
+		}
+		if err != nil || !write {
 			return err
 		}
 		return q.TranscriptAsk(ctx, db.TranscriptAskParams{CallID: id, At: s.now().Unix()})
@@ -320,9 +325,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if n == 0 {
 		return ErrNotFound
 	}
-	if validID(id) && s.dir != "" {
-		_ = os.Remove(s.mediaPath(id))
-	}
+	s.removeMedia(id)
 	return nil
 }
 
@@ -349,16 +352,55 @@ func (s *Service) Audio(ctx context.Context, id string) (*os.File, int64, error)
 	return f, st.Size(), nil
 }
 
-func (s *Service) dropMedia(ctx context.Context, id string) {
-	_ = s.st.Tx(ctx, func(q *db.Queries) error {
+func (s *Service) removeMedia(id string) {
+	if !validID(id) || s.dir == "" {
+		return
+	}
+	if err := os.Remove(s.mediaPath(id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		s.log.Warn("call audio not removed, trying again later", "call", id)
+	}
+}
+
+func (s *Service) dropMedia(ctx context.Context, id string) error {
+	err := s.st.Tx(ctx, func(q *db.Queries) error {
 		if err := q.TranscriptDelete(ctx, id); err != nil {
 			return err
 		}
 		return q.CallLogDropMedia(ctx, id)
 	})
+	if err != nil {
+		return err
+	}
 	s.stopWriting(id)
-	if validID(id) && s.dir != "" {
-		_ = os.Remove(s.mediaPath(id))
+	s.removeMedia(id)
+	return nil
+}
+
+// Sweep removes audio files no call in the log has any more: their line or call was deleted, removing them failed
+// before, or the server stopped in the middle of a recording.
+func (s *Service) Sweep(ctx context.Context) {
+	if s.dir == "" {
+		return
+	}
+	files, err := os.ReadDir(s.dir)
+	if err != nil {
+		return
+	}
+	for _, f := range files {
+		id, ok := strings.CutSuffix(f.Name(), ".wav")
+		if !ok || !validID(id) || !f.Type().IsRegular() {
+			continue
+		}
+		// A call leaves the live ones only after its recording is in the log, so it is looked up there first.
+		if s.find(id) != nil {
+			continue
+		}
+		r, err := s.st.Q.CallLogGet(ctx, id)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) || err == nil && r.Media != "" {
+			continue
+		}
+		s.stopWriting(id)
+		s.removeMedia(id)
 	}
 }
 
@@ -377,7 +419,9 @@ func (s *Service) Prune(ctx context.Context) {
 			if r.At >= cut && total <= limit {
 				return
 			}
-			s.dropMedia(ctx, r.ID)
+			if s.dropMedia(ctx, r.ID) != nil {
+				return
+			}
 			total -= r.MediaBytes
 			dropped = true
 		}

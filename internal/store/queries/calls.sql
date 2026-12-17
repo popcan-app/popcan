@@ -48,7 +48,7 @@ VALUES (?, ?, ?, ?, ?, 0, ?, 'popcan', ?, ?);
 -- name: CallLogFinish :exec
 UPDATE tel_calls SET status = ?, duration = ?, handled_by = ? WHERE id = ?;
 
--- name: CallLogSetMedia :exec
+-- name: CallLogSetMedia :execrows
 UPDATE tel_calls SET media = ?, media_seconds = ?, media_bytes = ?, peaks = ? WHERE id = ?;
 
 -- name: CallLogGet :one

@@ -185,4 +185,17 @@ func TestLimitTexts(t *testing.T) {
 	if l.Text() != "190 of 200 mail recipients in 30 days for this task, and this message has 50" || !strings.Contains(l.Why(), "in the task") {
 		t.Fatal(l.Text(), l.Why())
 	}
+	for want, l := range map[string]AskLimit{
+		"every SMS waits for a yes":               {Channel: ChannelSMS, Period: PeriodDay, Count: 1},
+		"every SMS of this task waits for a yes":  {Channel: ChannelSMS, Period: PeriodWeek, Used: 3, Count: 1, Task: "task_1"},
+		"every mail waits for a yes":              {Channel: ChannelMail, Period: PeriodMonth, Count: 50},
+		"every mail of this task waits for a yes": {Channel: ChannelMail, Period: PeriodDay, Count: 2, Task: "task_1"},
+	} {
+		if l.Text() != want || !strings.Contains(l.Why(), "sending limit: "+want+". ") || !strings.Contains(l.Note(), "sending limit: "+want+". ") {
+			t.Errorf("%q %q", l.Text(), l.Why())
+		}
+		if strings.Contains(l.Why()+l.Note(), "0 of 0") {
+			t.Error(l.Why())
+		}
+	}
 }

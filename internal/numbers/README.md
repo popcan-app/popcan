@@ -8,7 +8,7 @@ Connecting a provider (`zadarma`, `twilio`, `telnyx`, `vonage`, `plivo`; see `in
 
 Lines can be renamed (a name is required), recoloured, turned off, and have SMS switched off; a turned-off line or one with SMS off takes no SMS and sends none. Changing a line is for the owner's session only.
 
-Releasing a line (owner's session only, the request must carry the line's number as typed confirmation, compared after `telephony.Normalize`) gives the number back through the provider where the adapter is a `telephony.Releaser` (Twilio, Telnyx, Vonage, Plivo) and then deletes the line with its conversations and calls. When the provider refuses, the line stays. Where the provider has no release API (Zadarma) the number is only unlinked: the line goes and the number is remembered in `tel_unlinked`, so a refresh does not bring it back.
+Releasing a line (owner's session only, the request must carry the line's number as typed confirmation, compared after `telephony.Normalize`) gives the number back through the provider where the adapter is a `telephony.Releaser` (Twilio, Telnyx, Vonage, Plivo) and then deletes the line with its conversations and calls. When the provider refuses, the line stays. Where the provider has no release API (Zadarma) the number is only unlinked: the line goes and the number is remembered in `tel_unlinked`, so a refresh does not bring it back. After a line was released or an account disconnected, `OnLinesGone` is told, so that `internal/calls` removes the audio of their calls.
 
 ## Receiving SMS
 

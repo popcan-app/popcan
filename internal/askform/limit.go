@@ -27,8 +27,11 @@ type AskLimit struct {
 
 var periodWords = map[string]string{PeriodDay: "today", PeriodWeek: "in 7 days", PeriodMonth: "in 30 days"}
 
-// Text says which limit stopped the message, such as "5 of 5 SMS today".
+// Text says which limit stopped the message, such as "5 of 5 SMS today". A limit of 0 lets nothing go by itself, so there is nothing to count.
 func (l AskLimit) Text() string {
+	if l.Limit == 0 {
+		return l.always()
+	}
 	what := "SMS"
 	if l.Channel == ChannelMail {
 		what = "mail recipients"
@@ -41,6 +44,17 @@ func (l AskLimit) Text() string {
 		out += ", and this message has " + strconv.Itoa(l.Count)
 	}
 	return out
+}
+
+func (l AskLimit) always() string {
+	out := "every SMS"
+	if l.Channel == ChannelMail {
+		out = "every mail"
+	}
+	if l.Task != "" {
+		out += " of this task"
+	}
+	return out + " waits for a yes"
 }
 
 // Note is what an agent reads about a message that waits, so that it neither sends it again nor in parts.

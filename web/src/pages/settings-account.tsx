@@ -44,8 +44,8 @@ import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { createPasskey, passkeysAvailable } from "../lib/webauthn"
 import { Choice, Mono, type Guarded } from "./settings-parts"
-import { expiryDays, MCP_SCOPE, splitTokens } from "./settings-model"
-import { TokenModes } from "./settings-tokens"
+import { expiryDays, MCP_SCOPE, NEW_TOKEN_MODE, newTokenRequest, splitTokens } from "./settings-model"
+import { NewTokenMode, TokenModes } from "./settings-tokens"
 
 export function days(s: Settings, key: string) {
   return (s.def(key)?.options ?? []).map((d) => [d, t("settings.option.days", { count: Number(d) })] as const)
@@ -320,7 +320,9 @@ function tokenRows(list: readonly AdminToken[]) {
 export function Access({ s, now }: { s: Settings; now: number }) {
   const tokens = useQuery("settings-tokens", () => tokensList())
   const caps: CapabilityDef[] = useMemo(() => capabilityDefs(), [])
-  const [mode, setMode] = useState<null | "mcp" | "api">(null)
+  const [dialog, setDialog] = useState<null | "mcp" | "api">(null)
+  const [mode, setMode] = useState(NEW_TOKEN_MODE)
+  const [mcpPicked, setMcpPicked] = useState(false)
   const [created, setCreated] = useState<CreatedToken | null>(null)
   const [pending, setPending] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -328,10 +330,15 @@ export function Access({ s, now }: { s: Settings; now: number }) {
   const maxDays = Number(s.get("access.tokenMaxDays")) || 30
   const expiry = expiryDays(maxDays).map((d) => ({ value: String(d), label: t("settings.option.days", { count: d }) }))
   const close = () => {
-    setMode(null)
+    setDialog(null)
     setCreated(null)
     setCopied(false)
     tokens.reload()
+  }
+  const openDialog = (kind: "mcp" | "api") => {
+    setMode(NEW_TOKEN_MODE)
+    setMcpPicked(kind === "mcp")
+    setDialog(kind)
   }
   const list = (rows: readonly AdminToken[], label?: string) => (
     <TokenList
@@ -352,7 +359,7 @@ export function Access({ s, now }: { s: Settings; now: number }) {
       <SettingsGroup title={t("settings.access.mcp.title")}>
         {list(mcp, t("settings.access.mcp.title"))}
         <SettingsAction hint={t("settings.access.mcp.connectHint")}>
-          <Button size="sm" onClick={() => setMode("mcp")}>
+          <Button size="sm" onClick={() => openDialog("mcp")}>
             <Plus aria-hidden />
             {t("settings.access.mcp.connect")}
           </Button>
@@ -395,7 +402,7 @@ export function Access({ s, now }: { s: Settings; now: number }) {
       <SettingsGroup title={t("settings.access.tokens.title")}>
         {list(api)}
         <SettingsAction>
-          <Button size="sm" onClick={() => setMode("api")}>
+          <Button size="sm" onClick={() => openDialog("api")}>
             <Plus aria-hidden />
             {t("settings.access.tokens.new")}
           </Button>
@@ -419,38 +426,42 @@ export function Access({ s, now }: { s: Settings; now: number }) {
         </SettingsRow>
       </SettingsGroup>
       <SettingsNote icon={<Shield />}>{t("settings.panel.access.mcpNote")}</SettingsNote>
-      <Dialog open={mode !== null} onOpenChange={(o) => !o && close()}>
+      <Dialog open={dialog !== null} onOpenChange={(o) => !o && close()}>
         <DialogContent
           {...kitProps.dialogContent}
-          title={mode === "mcp" ? t("settings.access.mcp.connect") : t("settings.access.tokens.new")}
+          title={dialog === "mcp" ? t("settings.access.mcp.connect") : t("settings.access.tokens.new")}
         >
-          <NewToken
-            {...kitProps.newToken}
-            key={mode ?? ""}
-            className="[&_[data-slot=device-scope-picker]]:hidden"
-            capabilities={caps}
-            devices={[]}
-            expiryOptions={expiry}
-            defaultValue={{
-              name: "",
-              capabilities: mode === "mcp" ? [MCP_SCOPE] : [],
-              scope: { mode: "all" },
-              expiry: String(expiry.at(-1)?.value ?? maxDays),
-            }}
-            pending={pending}
-            created={created}
-            secretCopied={copied}
-            onCopySecret={(secret) => void navigator.clipboard.writeText(secret).then(() => setCopied(true))}
-            onCancel={close}
-            onDone={close}
-            onSubmit={(v) => {
-              setPending(true)
-              tokensCreate({ name: v.name, scopes: [...v.capabilities], days: Number(v.expiry) || maxDays })
-                .then((r) => setCreated({ name: v.name, secret: r.token }))
-                .catch(() => undefined)
-                .finally(() => setPending(false))
-            }}
-          />
+          <div className="grid min-w-0 gap-4">
+            {!created && <NewTokenMode mode={mode} mcp={mcpPicked} disabled={pending} onChange={setMode} />}
+            <NewToken
+              {...kitProps.newToken}
+              key={dialog ?? ""}
+              className="[&_[data-slot=device-scope-picker]]:hidden"
+              capabilities={caps}
+              devices={[]}
+              expiryOptions={expiry}
+              defaultValue={{
+                name: "",
+                capabilities: dialog === "mcp" ? [MCP_SCOPE] : [],
+                scope: { mode: "all" },
+                expiry: String(expiry.at(-1)?.value ?? maxDays),
+              }}
+              onValueChange={(v) => setMcpPicked(v.capabilities.includes(MCP_SCOPE))}
+              pending={pending}
+              created={created}
+              secretCopied={copied}
+              onCopySecret={(secret) => void navigator.clipboard.writeText(secret).then(() => setCopied(true))}
+              onCancel={close}
+              onDone={close}
+              onSubmit={(v) => {
+                setPending(true)
+                tokensCreate(newTokenRequest(v, mode, maxDays))
+                  .then((r) => setCreated({ name: v.name, secret: r.token }))
+                  .catch(() => undefined)
+                  .finally(() => setPending(false))
+              }}
+            />
+          </div>
         </DialogContent>
       </Dialog>
     </>

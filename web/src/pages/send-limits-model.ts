@@ -26,12 +26,17 @@ export function parseSendLimit(text: string): string | undefined {
 
 export function usedText(use: SendUse | undefined, period: Period): string | undefined {
   if (!use) return undefined
+  if (use.limit === 0) return t("approvals.send.always")
   return use.limit === undefined
     ? t(`approvals.send.usedFree.${period}`, { used: use.used })
     : t(`approvals.send.used.${period}`, { used: use.used, limit: use.limit })
 }
 
 export function stoppedText(l: AskLimit): string {
+  if (l.limit === 0)
+    return l.task && l.taskName
+      ? t(`approvals.send.${l.channel}.alwaysTask`, { name: l.taskName })
+      : t(`approvals.send.${l.channel}.always`)
   const use = t(`approvals.send.used.${l.period}`, { used: l.used, limit: l.limit })
   const why =
     l.task && l.taskName

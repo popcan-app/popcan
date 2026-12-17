@@ -197,6 +197,13 @@ test("a request a limit stopped names the limit next to the message", () => {
   expect(html).toContain("From Home")
 })
 
+test("a request a limit of 0 stopped counts nothing", () => {
+  const limit = { channel: "sms", period: "day", used: 0, limit: 0, count: 1 } as const
+  const html = renderToStaticMarkup(<ApprovalDetails item={{ details: "From Home", limit }} />)
+  expect(html).toContain("every SMS waits for you")
+  expect(html).not.toContain("0 of 0")
+})
+
 const use = (used: number, limit?: number) => ({ used, limit })
 
 test("the sending limits show what is used and what they do not see", () => {

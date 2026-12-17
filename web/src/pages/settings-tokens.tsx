@@ -1,17 +1,56 @@
-import { SettingsGroup, SettingsRow, SettingsSelect } from "@popcan/ui"
+import {
+  Field,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SettingsGroup,
+  SettingsRow,
+  SettingsSelect,
+} from "@popcan/ui"
 import { tokensChatRights, tokensMode, type AdminToken } from "../api/api.gen"
 import { t } from "../i18n"
-import { chatsWithAgent, servesMcp } from "./settings-model"
+import { chatsWithAgent, servesMcp, type TokenMode } from "./settings-model"
 
 export const tokenModes = () => [
   { value: "lite", label: t("settings.access.mode.lite") },
   { value: "dev", label: t("settings.access.mode.dev") },
 ]
 
-export const modeHint = (mode: AdminToken["mode"]) =>
-  mode === "lite" ? t("settings.access.mode.liteHint") : t("settings.access.mode.devHint")
+export function modeHint(mode: TokenMode, mcp = true): string {
+  if (mode === "dev") return t("settings.access.mode.devHint")
+  return mcp ? t("settings.access.mode.liteHint") : t("settings.access.mode.liteApiHint")
+}
 
-export const modeOf = (value: string): AdminToken["mode"] => (value === "dev" ? "dev" : "lite")
+/** The mode of a token that is being made. */
+export function NewTokenMode({
+  mode,
+  mcp,
+  disabled,
+  onChange,
+}: {
+  mode: TokenMode
+  mcp: boolean
+  disabled?: boolean
+  onChange: (mode: TokenMode) => void
+}) {
+  return (
+    <Field label={t("settings.access.mode.title")} description={modeHint(mode, mcp)}>
+      <Select value={mode} disabled={disabled} onValueChange={(v) => onChange(modeOf(v))}>
+        <SelectTrigger />
+        <SelectContent>
+          {tokenModes().map((m) => (
+            <SelectItem key={m.value} value={m.value}>
+              {m.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  )
+}
+
+export const modeOf = (value: string): TokenMode => (value === "dev" ? "dev" : "lite")
 
 export function TokenModes({ tokens, reload }: { tokens: readonly AdminToken[]; reload: () => void }) {
   const chatting = tokens.filter(chatsWithAgent)
@@ -20,13 +59,7 @@ export function TokenModes({ tokens, reload }: { tokens: readonly AdminToken[]; 
       {tokens.length > 0 && (
         <SettingsGroup title={t("settings.access.mode.title")}>
           {tokens.map((x) => (
-            <SettingsRow
-              key={x.id}
-              label={<bdi>{x.name}</bdi>}
-              description={
-                x.mode === "lite" && !servesMcp(x) ? t("settings.access.mode.liteApiHint") : modeHint(x.mode)
-              }
-            >
+            <SettingsRow key={x.id} label={<bdi>{x.name}</bdi>} description={modeHint(x.mode, servesMcp(x))}>
               <SettingsSelect
                 label={t("settings.access.mode.selectLabel", { name: x.name })}
                 value={x.mode}

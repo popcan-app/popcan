@@ -88,6 +88,30 @@ func TestUnsetIsNoLimitAndZeroAlwaysAsks(t *testing.T) {
 	}
 }
 
+func TestALimitOfZeroIsNamedBeforeAUsedUpOne(t *testing.T) {
+	e := open(t, ":memory:")
+	ctx := t.Context()
+	set := SendLimitSet{SMS: SendLimits{Day: new(0)}}
+	if err := e.SetTask(ctx, "task_a", set); err != nil {
+		t.Fatal(err)
+	}
+	e.global.SMS.Month = new(2)
+	e.take(t, SMS, 2, "")
+	if _, stop := e.take(t, SMS, 1, "task_a"); stop == nil || stop.Limit != 0 || stop.Task != "task_a" || stop.Period != askform.PeriodDay {
+		t.Fatalf("raising the named limit would change nothing: %+v", stop)
+	}
+	if _, stop := e.take(t, SMS, 1, ""); stop == nil || stop.Limit != 2 {
+		t.Fatalf("%+v", stop)
+	}
+	e.global.SMS = SendLimits{Day: new(0), Week: new(0), Month: new(0)}
+	for _, task := range []string{"", "task_a"} {
+		if _, stop := e.take(t, SMS, 1, task); stop == nil || stop.Task != "" || stop.Text() != "every SMS waits for a yes" {
+			t.Fatalf("%+v", stop)
+		}
+	}
+	e.take(t, Mail, 1, "task_a")
+}
+
 func TestAMailCountsItsRecipients(t *testing.T) {
 	e := open(t, ":memory:")
 	e.global.Mail.Day = new(20)

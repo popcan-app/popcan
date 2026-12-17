@@ -376,6 +376,7 @@ func (s *Service) DeleteTrunk(ctx context.Context, id string) error {
 	if a.SecretID != "" {
 		_ = s.secrets.Delete(ctx, a.SecretID)
 	}
+	s.Sweep(context.WithoutCancel(ctx))
 	s.log.Info("sip account removed", "account", id)
 	s.Apply(ctx)
 	return nil
@@ -711,6 +712,7 @@ func (s *Service) CallsOverview(ctx context.Context) (CallsOverview, error) {
 func (s *Service) Run(ctx context.Context, every time.Duration) {
 	s.Apply(ctx)
 	s.Prune(ctx)
+	s.Sweep(ctx)
 	if s.phone != nil {
 		go s.serve(ctx)
 	}
@@ -727,6 +729,7 @@ func (s *Service) Run(ctx context.Context, every time.Duration) {
 			s.Apply(ctx)
 			if n++; n%120 == 0 {
 				s.Prune(ctx)
+				s.Sweep(ctx)
 			}
 		}
 	}

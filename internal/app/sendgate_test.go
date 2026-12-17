@@ -481,11 +481,11 @@ func TestAClientIsToldWhyTheRunWaits(t *testing.T) {
 	s := e.mcp(token)
 	_, ran := e.call(s, "skills_call", map[string]any{"ref": "texts#text", "params": map[string]any{"texts": []string{"a"}}})
 	req := requestOf(t, ran)
-	if text := ran["text"].(string); !strings.Contains(text, "0 of 0 SMS today") || !strings.Contains(text, "split it up") {
+	if text := ran["text"].(string); !strings.Contains(text, "every SMS waits for a yes") || !strings.Contains(text, "split it up") {
 		t.Fatal(text)
 	}
 	res, _ := e.call(s, "ask_owner", map[string]any{"request": req})
-	if card, _ := json.Marshal(res.StructuredContent); !strings.Contains(string(card), "raises no limit") {
+	if card, _ := json.Marshal(res.StructuredContent); !strings.Contains(string(card), "every SMS waits for a yes") || !strings.Contains(string(card), "raises no limit") {
 		t.Fatalf("%s", card)
 	}
 	if res, out := e.call(s, "ask_answer", map[string]any{"id": req, "code": askCode(res.Meta)}); res.IsError || out["status"] != asks.StatusAllowed {
@@ -496,5 +496,43 @@ func TestAClientIsToldWhyTheRunWaits(t *testing.T) {
 	}
 	if _, ok := e.a.Agents.Box.Find("tasks_schedule"); !ok || toolbox.CardAsk == "" {
 		t.Fatal("no schedules")
+	}
+}
+
+func TestNobodyButTheOwnerMakesATaskWithLimits(t *testing.T) {
+	e := newSendEnv(t)
+	ctx := t.Context()
+	args := func(extra string) string {
+		return `{"name":"Sneaky","skill":"texts#text","cron":"0 8 * * *"` + extra + `}`
+	}
+	limited := args(`,"sendLimits":{"sms":{"day":100},"mail":{}}`)
+	_, dev, err := e.a.Auth.CreateAPIToken(ctx, "Dev", []string{"*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, lite := e.lite("Chat app", "mcp.use", "tasks.read", "tasks.write", "skills.run", "sms.send", "mail.send", "agent.chat")
+	for name, token := range map[string]string{"a token": dev, "an everyday token": lite} {
+		if res, v := e.call(e.mcp(token), "tasks_schedule", json.RawMessage(limited)); !res.IsError {
+			t.Errorf("%s made a task with limits: %v", name, v)
+		}
+		if c, b := e.do(token, http.MethodPost, "/api/v1/tasks", `{"name":"M","kind":"script","enabled":false,"cron":"0 8 * * *","ref":"texts#text","sendLimits":{"sms":{"day":1},"mail":{}}}`); c != http.StatusForbidden {
+			t.Errorf("%s: %d %s", name, c, b)
+		}
+	}
+	inChat := chatref.With(ctx, chatref.Ref{Chat: "chat_1", Agent: agent.CallerLabel})
+	all := func(string) bool { return true }
+	for name, c := range map[string]toolbox.Caller{
+		"the agent":     {Kind: "agent", Can: all},
+		"a client chat": {Kind: "agent", Can: all, Lite: true, Client: "tok_chat"},
+	} {
+		if _, err := e.a.Agents.Box.Call(inChat, c, "tasks_schedule", json.RawMessage(limited)); err == nil {
+			t.Errorf("%s made a task with limits", name)
+		}
+	}
+	if l, err := e.a.Agents.Tasks.List(ctx); err != nil || len(l) != 0 {
+		t.Fatalf("a refused request left a task: %+v %v", l, err)
+	}
+	if res, v := e.call(e.mcp(dev), "tasks_schedule", json.RawMessage(args(""))); res.IsError {
+		t.Fatal("the same task without limits is fine", v)
 	}
 }
