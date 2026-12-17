@@ -37,6 +37,7 @@ var Builtin = []Def{
 	{Key: "devices.uplinkNetwork", Kind: String, Default: "popcan-uplink", Group: "devices"},
 	{Key: "apps.grantAll", Kind: Bool, Default: "true", Group: "apps", Owner: true},
 	{Key: "apps.grantSpecial", Kind: String, Default: "exactAlarm,noHibernation,battery", Group: "apps", Check: listOf(deviceapi.PermissionSpecials), Owner: true},
+	{Key: "apps.updates", Kind: Enum, Default: "tell", Options: []string{"tell", "auto"}, Group: "apps", Owner: true},
 	{Key: "apps.grantExclude", Kind: String, Default: "", Group: "apps", Check: listOf(deviceapi.PermissionGroups), Owner: true},
 	{Key: "link.enabled", Kind: Bool, Default: "true", Group: "link"},
 	{Key: "link.news", Kind: Bool, Default: "true", Group: "link"},

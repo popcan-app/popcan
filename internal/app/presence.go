@@ -85,5 +85,8 @@ func (p *presence) event(ctx context.Context, ev deviceapi.Event) {
 	switch ev.Name {
 	case "packages.installed", "packages.removed", "packages.added", deviceapi.EventDeviceReady:
 		p.refresh(ctx)
+		if p.a.Workspaces != nil {
+			_ = p.a.Workspaces.Refresh(ctx)
+		}
 	}
 }

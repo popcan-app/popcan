@@ -11,7 +11,7 @@ import (
 type Verdict string
 
 const (
-	Fresh          Verdict = "new"
+	Fresh        Verdict = "new"
 	Newer        Verdict = "update"
 	Same         Verdict = "same"
 	Older        Verdict = "older"

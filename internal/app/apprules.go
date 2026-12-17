@@ -27,7 +27,7 @@ func (a *App) enterApp(ctx context.Context, target string, act asks.Act) error {
 	if err != nil {
 		return err
 	}
-	t, err := a.Surfaces.Asks.Enter(ctx, c, target, a.appName(target), act)
+	t, err := a.Surfaces.Asks.Enter(ctx, c, target, a.appName(ctx, target), act)
 	if err != nil {
 		return fmt.Errorf("%w: the owner has to allow this app first and could not be asked", agenttools.ErrDenied)
 	}
@@ -58,4 +58,9 @@ func (a *App) appCaller(ctx context.Context) (asks.Caller, error) {
 	return c, nil
 }
 
-func (a *App) appName(target string) string { return target }
+func (a *App) appName(ctx context.Context, target string) string {
+	if a.Workspaces == nil {
+		return target
+	}
+	return a.Workspaces.Label(ctx, target)
+}

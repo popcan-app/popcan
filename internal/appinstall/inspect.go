@@ -30,26 +30,26 @@ type InstalledVersion struct {
 
 // AppFile is an uploaded file as the phone's package manager read it.
 type AppFile struct {
-	ID             string            `json:"id"`
-	Name           string            `json:"name"`
-	Size           int64             `json:"size"`
-	SHA256         string            `json:"sha256"`
-	Expected       string            `json:"expected,omitempty" doc:"The app it was chosen for"`
-	Verdict        Verdict           `json:"verdict" enum:"new,update,same,older,other-signer,other-app,incompatible,unreadable"`
-	Installable    bool              `json:"installable"`
-	Package        string            `json:"package,omitempty"`
-	Label          string            `json:"label,omitempty"`
-	Format         string            `json:"format,omitempty" doc:"apk, or a bundle such as xapk"`
-	VersionCode    int64             `json:"versionCode,omitempty"`
-	VersionName    string            `json:"versionName,omitempty"`
-	MinSDK         int               `json:"minSdk,omitempty"`
-	TargetSDK      int               `json:"targetSdk,omitempty"`
-	ABIs           []string          `json:"abis"`
-	Permissions    []string          `json:"permissions"`
-	Signers        []string          `json:"signers" doc:"SHA-256 of the signing certificates"`
-	Installed      *InstalledVersion `json:"installed,omitempty" doc:"The version on the phone now"`
-	Problems       []string          `json:"problems" doc:"What the phone says would stop the install, as codes"`
-	ExpiresAt      int64             `json:"expiresAt"`
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	Size        int64             `json:"size"`
+	SHA256      string            `json:"sha256"`
+	Expected    string            `json:"expected,omitempty" doc:"The app it was chosen for"`
+	Verdict     Verdict           `json:"verdict" enum:"new,update,same,older,other-signer,other-app,incompatible,unreadable"`
+	Installable bool              `json:"installable"`
+	Package     string            `json:"package,omitempty"`
+	Label       string            `json:"label,omitempty"`
+	Format      string            `json:"format,omitempty" doc:"apk, or a bundle such as xapk"`
+	VersionCode int64             `json:"versionCode,omitempty"`
+	VersionName string            `json:"versionName,omitempty"`
+	MinSDK      int               `json:"minSdk,omitempty"`
+	TargetSDK   int               `json:"targetSdk,omitempty"`
+	ABIs        []string          `json:"abis"`
+	Permissions []string          `json:"permissions"`
+	Signers     []string          `json:"signers" doc:"SHA-256 of the signing certificates"`
+	Installed   *InstalledVersion `json:"installed,omitempty" doc:"The version on the phone now"`
+	Problems    []string          `json:"problems" doc:"What the phone says would stop the install, as codes"`
+	ExpiresAt   int64             `json:"expiresAt"`
 
 	upload string
 }
@@ -191,7 +191,9 @@ func (s *Service) expire(ctx context.Context, keep int) {
 	for _, f := range s.files {
 		all = append(all, f)
 	}
-	slices.SortFunc(all, func(a, b AppFile) int { return cmp.Or(cmp.Compare(a.ExpiresAt, b.ExpiresAt), strings.Compare(a.ID, b.ID)) })
+	slices.SortFunc(all, func(a, b AppFile) int {
+		return cmp.Or(cmp.Compare(a.ExpiresAt, b.ExpiresAt), strings.Compare(a.ID, b.ID))
+	})
 	var gone []AppFile
 	for i, f := range all {
 		if f.ExpiresAt <= now || len(all)-i > keep {

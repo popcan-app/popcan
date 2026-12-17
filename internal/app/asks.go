@@ -83,7 +83,7 @@ func (s skillAsks) Enter(ctx context.Context, c skills.AskCaller, app string) er
 	if l, err := s.a.appRule(ctx, app, asks.Open); err == nil && l != asks.AskMe {
 		return nil
 	}
-	t, err := s.a.Surfaces.Asks.Enter(ctx, s.caller(ctx, c), app, s.a.appName(app), asks.Open)
+	t, err := s.a.Surfaces.Asks.Enter(ctx, s.caller(ctx, c), app, s.a.appName(ctx, app), asks.Open)
 	if err != nil {
 		return scriptErr(toolbox.Message(err))
 	}

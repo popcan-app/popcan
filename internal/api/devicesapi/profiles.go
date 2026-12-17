@@ -59,12 +59,16 @@ func (h *Handler) registerProfiles(s *api.Server) {
 
 	api.Register(s, op("devices-profiles-remove", http.MethodDelete, "/api/v1/device/profiles/{user}", "Remove an Android profile", scopeWrite),
 		func(ctx context.Context, in *ProfileUserPath) (*Empty, error) {
-			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
+			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				if !c.Hello().Has(deviceapi.FeatureProfiles) {
 					return huma.Error501NotImplemented("this device cannot manage profiles")
 				}
 				return c.RemoveProfile(ctx, in.User)
 			})
+			if err == nil && h.copied != nil {
+				h.copied(ctx, "", in.User)
+			}
+			return &Empty{}, err
 		})
 
 	api.Register(s, op("devices-profiles-install", http.MethodPost, "/api/v1/device/profiles/{user}/apps", "Install an existing app into an Android profile", scopeWrite),
@@ -75,11 +79,15 @@ func (h *Handler) registerProfiles(s *api.Server) {
 			}
 		},
 		) (*Empty, error) {
-			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
+			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				if !c.Hello().Has(deviceapi.FeatureProfiles) {
 					return huma.Error501NotImplemented("this device cannot manage profiles")
 				}
 				return c.InstallProfileApp(ctx, in.Body.Package, in.User)
 			})
+			if err == nil && h.copied != nil {
+				h.copied(ctx, in.Body.Package, in.User)
+			}
+			return &Empty{}, err
 		})
 }

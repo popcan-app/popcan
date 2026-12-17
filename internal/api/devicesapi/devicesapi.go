@@ -52,6 +52,7 @@ type Handler struct {
 	browsers    Browsers
 	perms       Permissions
 	uninstalled func(ctx context.Context, pkg string)
+	copied      func(ctx context.Context, pkg string, user int)
 	secrets     *signin.Mask
 	claim       func(ctx context.Context, pkg string) (release func(), err error)
 }
@@ -68,6 +69,8 @@ type Options struct {
 	BeforeUpdate  BeforeUpdate
 	Browsers      Browsers
 	Permissions   Permissions
+	// Copied hears of an app put into an Android profile, and with an empty package of a removed profile.
+	Copied func(ctx context.Context, pkg string, user int)
 	// Claim keeps Popcan's own installs away from an app while this API updates it.
 	Claim func(ctx context.Context, pkg string) (release func(), err error)
 	// Secrets are hidden on screens that go to anyone but the owner's own session.
@@ -98,7 +101,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, claim: o.Claim}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, claim: o.Claim, copied: o.Copied}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)

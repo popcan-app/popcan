@@ -29,6 +29,7 @@ func (a *App) wire(ctx context.Context) error {
 		_ = a.Traces.Add(context.WithoutCancel(ctx), wk, kind, data, nil)
 	}}
 	dev.enter = a.enterApp
+	dev.used, dev.updating = a.usedApps, a.Installs.Installing
 	dev.mask = a.Surfaces.Secrets
 	dev.agentData = func(ctx context.Context) bool { return a.Settings.Bool(ctx, "privacy.agentData") }
 	if a.Signals != nil {
@@ -53,5 +54,6 @@ func (a *App) wire(ctx context.Context) error {
 	if err := a.wireAgent(ctx); err != nil {
 		return err
 	}
+	a.startWorkspaces(ctx)
 	return a.wireServerLate(ctx)
 }

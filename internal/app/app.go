@@ -19,6 +19,9 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/session"
 	"github.com/popcan-app/popcan/internal/api/settingsapi"
+	"github.com/popcan-app/popcan/internal/apphistory"
+	"github.com/popcan-app/popcan/internal/appinstall"
+	"github.com/popcan-app/popcan/internal/apps"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/audit"
 	"github.com/popcan-app/popcan/internal/auth"
@@ -59,6 +62,10 @@ type App struct {
 	Traces   *trace.Store
 	Signals  *signals.Service
 	Apps     *apppolicy.Service
+	// Workspaces, Installs and History are the Apps section.
+	Workspaces *apps.Service
+	Installs   *appinstall.Service
+	History    *apphistory.Service
 
 	Audit        *audit.Log
 	fakePhone    *fake.Provider
@@ -162,6 +169,7 @@ func (a *App) Serve(ctx context.Context) error {
 	srv := &http.Server{Addr: a.Config.Listen, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	srv.RegisterOnShutdown(a.Agents.Widgets.CloseStreams)
 	srv.RegisterOnShutdown(a.Agents.CloseStreams)
+	srv.RegisterOnShutdown(a.Workspaces.CloseStreams)
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.Config.Listen)
 	if err != nil {
 		return err

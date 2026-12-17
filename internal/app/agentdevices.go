@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -56,7 +57,10 @@ type agentDevices struct {
 	works  *work.Service
 	policy appGate
 	// enter asks the owner when the app's rule says to.
-	enter     func(ctx context.Context, target string, act asks.Act) error
+	enter func(ctx context.Context, target string, act asks.Act) error
+	// used hears of every app an agent holds, updating says that an app is being installed.
+	used      func(ctx context.Context, targets []string)
+	updating  func(pkg string) bool
 	agentData func(context.Context) bool
 	record    func(work, kind string, data any)
 	typed     func(ctx context.Context, text string)
@@ -138,8 +142,16 @@ func (d agentDevices) lease(ctx context.Context, display int, op string, apps []
 	if wait <= 0 {
 		wait = leaseWait
 	}
+	for _, t := range apps {
+		if pkg, _, _ := strings.Cut(t, "@"); d.updating != nil && d.updating(pkg) {
+			return fmt.Errorf("%w: this app is being updated; try again in a minute", agenttools.ErrUnavailable)
+		}
+	}
 	if err := d.works.Use(ctx, display, apps, res, wait); err != nil {
 		return leaseErr(err)
+	}
+	if d.used != nil && len(apps) > 0 {
+		d.used(ctx, apps)
 	}
 	if w, ok := work.From(ctx); ok && d.record != nil {
 		d.record(w.ID, "action", map[string]any{"op": op, "display": display, "apps": apps})

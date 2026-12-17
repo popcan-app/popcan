@@ -84,10 +84,14 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.closers = append(a.closers, services.Close)
 	extras.Register(a.API, services)
 	a.background(ctx, services.Run)
-	o := devicesapi.Options{Log: a.Log, Secrets: a.Surfaces.Secrets, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows, Permissions: perms, Uninstalled: func(ctx context.Context, pkg string) {
+	if err := a.wireWorkspaces(ctx, m, updates, perms); err != nil {
+		return err
+	}
+	o := devicesapi.Options{Claim: a.Installs.Claim, Copied: a.copiedApp, Log: a.Log, Secrets: a.Surfaces.Secrets, Policy: a.Apps, Updates: updates, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows, Permissions: perms, Uninstalled: func(ctx context.Context, pkg string) {
 		if pr := a.presence.Load(); pr != nil {
 			pr.removed(ctx, pkg)
 		}
+		a.Workspaces.Removed(ctx, pkg)
 	}}
 	if a.Surfaces.Inbox != nil {
 		o.Forwarding = phoneForwarding{a.Surfaces.Inbox}

@@ -94,7 +94,9 @@ type Options struct {
 	Permit       func(ctx context.Context, pkg, group, level string) error
 	Audit        func(ctx context.Context, actor, action, target string, status int)
 	History      func(ctx context.Context, app, action string, who apphistory.Who, code string)
-	Changed      func()
+	// Arrived hears of every app this package installed.
+	Arrived func(ctx context.Context)
+	Changed func()
 }
 
 type Service struct {
@@ -109,6 +111,7 @@ type Service struct {
 	current string
 	stop    context.CancelFunc
 	backed  string
+	holding string
 }
 
 func New(o Options) *Service {
@@ -479,6 +482,9 @@ func (s *Service) finish(ctx context.Context, r db.AppJob, fresh bool, err error
 	}
 	if err == nil && n > 0 {
 		s.o.Updates.Done(r.App)
+		if s.o.Arrived != nil {
+			s.o.Arrived(ctx)
+		}
 	}
 	if n == 0 || status == Cancelled || already {
 		s.changed()
@@ -588,6 +594,7 @@ func (s *Service) install(ctx context.Context, r *db.AppJob) (fresh bool, err er
 		}
 		s.backed = r.ID
 	}
+	defer s.hold(r.App)()
 	if err := s.free(ctx, r.App); err != nil {
 		return fresh, err
 	}
@@ -600,6 +607,23 @@ func (s *Service) install(ctx context.Context, r *db.AppJob) (fresh bool, err er
 	r.Upload = ""
 	s.permit(ctx, r, fresh)
 	return fresh, nil
+}
+
+// hold tells agents to stay out of the app from before the last look at who uses it until the install ended.
+func (s *Service) hold(app string) func() {
+	set := func(v string) {
+		s.mu.Lock()
+		s.holding = v
+		s.mu.Unlock()
+	}
+	set(app)
+	return func() { set("") }
+}
+
+func (s *Service) Installing(pkg string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.holding != "" && s.holding == pkg
 }
 
 func (s *Service) permit(ctx context.Context, r *db.AppJob, fresh bool) {
@@ -810,6 +834,7 @@ func (s *Service) byStore(ctx context.Context, r *db.AppJob, i catalogue.Install
 		}
 		s.backed = r.ID
 	}
+	defer s.hold(r.App)()
 	if err := s.free(ctx, r.App); err != nil {
 		return err
 	}

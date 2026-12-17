@@ -117,6 +117,23 @@ type AppExit struct {
 	UpdatedAt int64
 }
 
+type AppFace struct {
+	App         string
+	Package     string
+	User        int64
+	Label       string
+	VersionCode int64
+	VersionName string
+	Signers     string
+	Installer   string
+	System      int64
+	Enabled     int64
+	InstalledAt int64
+	UpdatedAt   int64
+	Colour      string
+	ColourCode  int64
+}
+
 type AppImageIndex struct {
 	Package string
 	UserID  int64
