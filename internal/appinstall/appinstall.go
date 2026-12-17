@@ -144,7 +144,7 @@ type AppJob struct {
 	Size        int64  `json:"size,omitempty"`
 	Received    int64  `json:"received,omitempty" doc:"Bytes of size that came so far, only while downloading"`
 	Status      string `json:"status" enum:"queued,waiting,downloading,installing,done,failed,cancelled"`
-	Reason      string `json:"reason,omitempty" doc:"Why it waits (phone-off, agent, owner) or failed, as a code"`
+	Reason      string `json:"reason,omitempty" doc:"Why it waits (phone-off, agent, owner, source) or failed, as a code"`
 	Auto        bool   `json:"auto" doc:"Popcan started it by itself"`
 	By          string `json:"by" enum:"owner,client,popcan"`
 	Label       string `json:"label,omitempty"`

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -122,9 +124,29 @@ func Register(s *api.Server, svc *Service, names func(ctx context.Context, token
 		})
 }
 
-func (s *Service) receive(w http.ResponseWriter, r *http.Request) {
+// uploadStall is how long an upload may stand still, since one at a time is read.
+const uploadStall = 30 * time.Second
+
+type moving struct {
+	io.Reader
+	rc    *http.ResponseController
+	stall time.Duration
+}
+
+func (m moving) Read(p []byte) (int, error) {
+	_ = m.rc.SetReadDeadline(time.Now().Add(m.stall))
+	n, err := m.Reader.Read(p)
+	if errors.Is(err, io.EOF) {
+		_ = m.rc.SetReadDeadline(time.Time{})
+	}
+	return n, err
+}
+
+func (s *Service) receive(w http.ResponseWriter, r *http.Request) { s.receiveWithin(w, r, uploadStall) }
+
+func (s *Service) receiveWithin(w http.ResponseWriter, r *http.Request, stall time.Duration) {
 	q := r.URL.Query()
-	f, err := s.Inspect(r.Context(), q.Get("name"), r.ContentLength, q.Get("package"), http.MaxBytesReader(w, r.Body, max(r.ContentLength, 0)))
+	f, err := s.Inspect(r.Context(), q.Get("name"), r.ContentLength, q.Get("package"), moving{http.MaxBytesReader(w, r.Body, max(r.ContentLength, 0)), http.NewResponseController(w), stall})
 	if err != nil {
 		status := http.StatusBadGateway
 		if se, ok := errors.AsType[huma.StatusError](Err(err)); ok {

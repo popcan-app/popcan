@@ -8,6 +8,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -769,5 +772,26 @@ func TestADownloadSaysHowFarItIs(t *testing.T) {
 	}
 	if j = e.job(j.ID); j.Status != Done || j.Received != 0 {
 		t.Fatalf("%+v", j)
+	}
+}
+
+func TestAnUploadThatStandsStillLetsTheNextOneIn(t *testing.T) {
+	e := newEnv(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { e.s.receiveWithin(w, r, 50*time.Millisecond) }))
+	defer srv.Close()
+	c, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if _, err := io.WriteString(c, "POST /?name=a.apk HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\nPK"); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.SetReadDeadline(time.Now().Add(20 * time.Second))
+	if b := make([]byte, 12); func() error { _, err := io.ReadFull(c, b); return err }() != nil || string(b) == "HTTP/1.1 200" {
+		t.Fatalf("a client that sends nothing keeps everyone out: %q", b)
+	}
+	if f := e.look("maps 1", ""); f.Verdict != Fresh {
+		t.Fatalf("%+v", f)
 	}
 }
