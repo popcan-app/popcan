@@ -41,6 +41,7 @@ import (
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/traffic"
@@ -104,7 +105,7 @@ func newSignInEnv(t *testing.T, opts ...Option) *signInEnv {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
-	db := filepath.Join(dir, "popcan.db")
+	db := storetest.In(t, dir)
 	st, err := store.Open(ctx, db)
 	if err != nil {
 		t.Fatal(err)

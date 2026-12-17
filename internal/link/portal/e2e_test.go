@@ -8,7 +8,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,6 +25,7 @@ import (
 	"github.com/popcan-app/popcan/internal/link/assets"
 	"github.com/popcan-app/popcan/internal/link/portal"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 )
 
 type recorder struct {
@@ -87,7 +87,7 @@ func newWorld(t *testing.T) *world {
 	srv := httptest.NewTLSServer(mux)
 	t.Cleanup(srv.Close)
 
-	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "popcan.db"))
+	st, err := store.Open(t.Context(), storetest.File(t))
 	if err != nil {
 		t.Fatal(err)
 	}
