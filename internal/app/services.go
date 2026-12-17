@@ -4,12 +4,16 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agreements"
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/googleaccounts"
@@ -18,7 +22,10 @@ import (
 const (
 	ownersAccounts = "Google services of the phone are the owner's alone"
 	ownerSigningIn = "the owner is signing in to Google on the phone; try again in a few minutes"
+	ownerAdds      = "only the owner adds a Google account: in the panel, Apps, The phone, Google and Popcan Store; press back to leave this screen"
 	storeOff       = "Popcan Store is off: the owner has not agreed to it"
+
+	loginWindow = deviceapi.PackageGoogleServices + "/org.microg.gms.auth.login."
 
 	googleSigner = "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83"
 	popcanSigner = "4871ef537b081d9d6eae6aec353d7eac91df3a75c8485b3a3b6ffa49ce06c334"
@@ -27,8 +34,14 @@ const (
 // signInOperations reach the focused window of any display or put an app on one, so they wait for the owner's sign-in.
 var signInOperations = []string{"devices-ui-tree", "devices-ui-find", "devices-ui-act", "devices-input-text", "devices-apps-launch", "devices-notifications-open", "devices-notifications-action"}
 
-func (a *App) wireServices(ctx context.Context, m *fleet.Manager, now func() time.Time) {
+// inputOperations type or touch; true means whatever display has the focus.
+var inputOperations = map[string]bool{"devices-input-tap": false, "devices-input-swipe": false, "devices-input-key": false, "devices-input-text": true, "devices-ui-act": true}
+
+func (a *App) wireServices(ctx context.Context, m *fleet.Manager, now func() time.Time) error {
 	a.Agreements = agreements.New(agreements.Options{Store: a.Store, Now: now})
+	if err := a.Agreements.KeepSaved(ctx, filepath.Join(a.Config.DataDir, backup.KeptAnswers)); err != nil {
+		return err
+	}
 	a.Services = agreements.NewKeeper(a.Agreements, agreements.KeeperOptions{Phone: m, Now: now, Log: a.Log, Changed: func() {
 		if a.Workspaces != nil {
 			a.Workspaces.Changed()
@@ -40,8 +53,9 @@ func (a *App) wireServices(ctx context.Context, m *fleet.Manager, now func() tim
 	}})
 	googleaccounts.Register(a.API, a.GoogleAccounts)
 	a.closers = append(a.closers, a.GoogleAccounts.Close)
-	guard := bundledGuard{a.Services, a.GoogleAccounts}
+	guard := bundledGuard{a.Services, a.GoogleAccounts, m}
 	a.API.Protect(guard.operation)
+	return nil
 }
 
 func (a *App) startServices(ctx context.Context) {
@@ -54,6 +68,43 @@ func (a *App) startServices(ctx context.Context) {
 type bundledGuard struct {
 	keeper   *agreements.Keeper
 	accounts *googleaccounts.Service
+	phone    *fleet.Manager
+}
+
+// login refuses to touch microG's own sign-in wherever it is shown: an app or Android's settings can open it on any display.
+func (g bundledGuard) login(ctx context.Context, display int, all bool) error {
+	if g.phone == nil {
+		return nil
+	}
+	var tasks []deviceapi.Task
+	// A phone that does not answer here does not take the touch either.
+	_ = g.phone.Do(ctx, func(c *deviceapi.Client) error {
+		var err error
+		tasks, err = c.Tasks(ctx, nil)
+		return err
+	})
+	seen := map[int]bool{}
+	for _, t := range tasks {
+		if seen[t.Display] {
+			continue
+		}
+		seen[t.Display] = true
+		if (all || t.Display == display) && strings.HasPrefix(t.Top, loginWindow) {
+			return fmt.Errorf("%w: %s", agenttools.ErrDenied, ownerAdds)
+		}
+	}
+	return nil
+}
+
+// touch is asked before every input of an open stream.
+func (g bundledGuard) touch(ctx context.Context, display int, text bool) error {
+	if p, ok := api.PrincipalFrom(ctx); ok && p.Kind == "owner" {
+		return nil
+	}
+	if err := g.display(display, text); err != nil {
+		return err
+	}
+	return g.login(ctx, display, text)
 }
 
 func (g bundledGuard) refusal(ctx context.Context, target string) string {
@@ -103,6 +154,12 @@ func (g bundledGuard) operation(ctx context.Context, operation string, param fun
 	}
 	if slices.Contains(signInOperations, operation) && g.accounts.Open() {
 		return http.StatusConflict, ownerSigningIn
+	}
+	if all, ok := inputOperations[operation]; ok {
+		d, _ := strconv.Atoi(param("display"))
+		if g.login(ctx, d, all) != nil {
+			return http.StatusForbidden, ownerAdds
+		}
 	}
 	if pkg := param("package"); pkg != "" {
 		return http.StatusForbidden, g.refusal(ctx, pkg)

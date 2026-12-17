@@ -8,6 +8,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agreements"
@@ -244,4 +247,111 @@ func TestTheServicesComeBackWhenThePhoneLosesThem(t *testing.T) {
 		e.dev.Emit(deviceapi.EventServicesChanged, deviceapi.ServicesState{})
 		return e.dev.State().Services.MicroG
 	})
+}
+
+func TestOnlyTheOwnerTypesIntoGooglesSignIn(t *testing.T) {
+	e := servicesEnv(t)
+	ctx := t.Context()
+	e.agree(`{"service":"microg","on":true,"version":1},{"service":"store","on":false}`)
+	e.a.syncSlots(ctx)
+	e.dev.Update(func(s *deviceapitest.State) {
+		s.Tasks = []deviceapi.Task{{TaskID: 1, Package: "com.android.settings", Top: deviceapitest.SignInComponent}}
+	})
+	_, tok, _ := e.a.Auth.CreateAPIToken(ctx, "Everything", []string{"*"})
+	for _, c := range [][2]string{
+		{"/api/v1/device/displays/0/tap", `{"x":1,"y":1}`},
+		{"/api/v1/device/displays/0/swipe", `{"x1":1,"y1":1,"x2":2,"y2":2,"ms":10}`},
+		{"/api/v1/device/displays/0/key", `{"code":66}`},
+		{"/api/v1/device/text", `{"text":"x"}`},
+		{"/api/v1/device/ui/act", `{"class":"android.widget.EditText","action":"setText","value":"x"}`},
+	} {
+		if code, b := e.ask(tok, "POST", c[0], c[1]); code != 403 {
+			t.Errorf("%s: %d %s", c[0], code, b)
+		}
+		if code, b := e.ask(e.owner, "POST", c[0], c[1]); code == 403 {
+			t.Errorf("the owner %s: %d %s", c[0], code, b)
+		}
+	}
+	w, _ := e.a.Works.Begin(work.KindChat, "agent:builtin", "chat", 0)
+	wctx := work.With(ctx, w)
+	dev := e.a.Agents.Devices.(agentDevices)
+	for name, err := range map[string]error{
+		"tap":   dev.Tap(wctx, 0, 1, 1),
+		"swipe": dev.Swipe(wctx, 0, 1, 1, 2, 2, 10),
+		"text":  dev.Text(wctx, 0, "x"),
+		"paste": dev.Paste(wctx, 0, "x"),
+		"enter": dev.Key(wctx, 0, "enter"),
+		"act":   dev.Act(wctx, 0, agenttools.Selector{Class: "android.widget.EditText"}, agenttools.Action{Kind: "setText", Text: "x"}),
+	} {
+		if !errors.Is(err, agenttools.ErrDenied) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := dev.Key(wctx, 0, "back"); err != nil {
+		t.Error("an agent cannot leave it:", err)
+	}
+	e.dev.Update(func(s *deviceapitest.State) {
+		s.Tasks = []deviceapi.Task{{TaskID: 1, Package: "com.google.android.gms", Top: "com.google.android.gms/org.microg.gms.auth.signin.AuthSignInActivity"}}
+	})
+	if err := dev.Tap(wctx, 0, 1, 1); err != nil {
+		t.Error("choosing an account for an app:", err)
+	}
+}
+
+func TestAnOpenStreamDoesNotTypeIntoTheOwnersSignIn(t *testing.T) {
+	e := servicesEnv(t)
+	ctx := t.Context()
+	e.agree(`{"service":"microg","on":true,"version":1},{"service":"store","on":false}`)
+	_, tok, _ := e.a.Auth.CreateAPIToken(ctx, "Everything", []string{"*"})
+	sent := func(token, text string) bool {
+		ws, res, err := websocket.Dial(ctx, strings.Replace(e.srv.URL, "http", "ws", 1)+"/api/v1/device/displays/0/stream", &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + token}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Body != nil {
+			_ = res.Body.Close()
+		}
+		ws.SetReadLimit(1 << 24)
+		defer func() { _ = ws.CloseNow() }()
+		before := e.calls("ime.commit")
+		if err := ws.Write(ctx, websocket.MessageText, []byte(`{"type":"text","text":"`+text+`"}`)); err != nil {
+			t.Fatal(err)
+		}
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); {
+			typ, b, err := ws.Read(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if typ == websocket.MessageText && strings.Contains(string(b), `"error"`) {
+				return false
+			}
+			if e.calls("ime.commit") > before {
+				return true
+			}
+		}
+		t.Fatal("no answer")
+		return false
+	}
+	if !sent(tok, "a") {
+		t.Fatal("a token cannot type at all")
+	}
+	if _, err := e.a.GoogleAccounts.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if sent(tok, "b") {
+		t.Fatal("a token typed into the focused field of the sign-in")
+	}
+	if !sent(e.owner, "c") {
+		t.Fatal("the owner cannot type")
+	}
+}
+
+func (e *signInEnv) calls(method string) int {
+	n := 0
+	for _, c := range e.dev.Calls() {
+		if c == method {
+			n++
+		}
+	}
+	return n
 }

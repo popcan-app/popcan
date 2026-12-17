@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -246,6 +247,11 @@ func (h *Handler) readInput(ctx context.Context, ws *websocket.Conn, c *deviceap
 			continue
 		}
 		ictx, cancel := context.WithTimeout(ctx, callWait)
+		if h.touch != nil && starts(m) && h.touch(ictx, display, m.Type == "text") != nil {
+			cancel()
+			_ = writeJSON(ctx, ws, streamNotice{Type: "error", Code: "rejected"})
+			continue
+		}
 		err = runInput(ictx, c, display, m)
 		cancel()
 		if err != nil {
@@ -256,6 +262,10 @@ func (h *Handler) readInput(ctx context.Context, ws *websocket.Conn, c *deviceap
 			_ = writeJSON(ctx, ws, streamNotice{Type: "error", Code: code})
 		}
 	}
+}
+
+func starts(m InputMessage) bool {
+	return m.Type != "touch" || slices.ContainsFunc(m.Touch, func(e deviceapi.TouchEvent) bool { return e.Type == "down" })
 }
 
 func runInput(ctx context.Context, c *deviceapi.Client, display int, m InputMessage) error {

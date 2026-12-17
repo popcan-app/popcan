@@ -81,11 +81,13 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.perms = perms
 	a.Settings.Subscribe(perms.Setting)
 	a.background(ctx, func(ctx context.Context) { perms.Run(ctx, permpolicy.DefaultEvery) })
-	a.wireServices(ctx, m, now)
+	if err := a.wireServices(ctx, m, now); err != nil {
+		return err
+	}
 	if err := a.wireWorkspaces(ctx, m, updates, perms); err != nil {
 		return err
 	}
-	o := devicesapi.Options{Copied: a.copiedApp, Switched: func(ctx context.Context) { _ = a.Workspaces.Refresh(ctx) }, Log: a.Log, Secrets: a.Surfaces.Secrets, Policy: a.Apps, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows, Permissions: perms, Uninstalled: func(ctx context.Context, pkg string) {
+	o := devicesapi.Options{Touch: bundledGuard{a.Services, a.GoogleAccounts, m}.touch, Copied: a.copiedApp, Switched: func(ctx context.Context) { _ = a.Workspaces.Refresh(ctx) }, Log: a.Log, Secrets: a.Surfaces.Secrets, Policy: a.Apps, BeforeUpdate: a.backupBeforeUpdate, Browsers: windows, Permissions: perms, Uninstalled: func(ctx context.Context, pkg string) {
 		if pr := a.presence.Load(); pr != nil {
 			pr.removed(ctx, pkg)
 		}

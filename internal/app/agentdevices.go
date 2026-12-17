@@ -263,6 +263,11 @@ func (d agentDevices) guarded(ctx context.Context, display int, op string, mutat
 	}); err != nil {
 		return err
 	}
+	if mutates && op != "key" {
+		if err := d.bundled.login(ctx, display, op == "text"); err != nil {
+			return err
+		}
+	}
 	return d.do(ctx, f)
 }
 
@@ -482,6 +487,11 @@ func (d agentDevices) Key(ctx context.Context, display int, key string) error {
 	code, ok := agentKeys[key]
 	if !ok {
 		return agenttools.ErrInvalid
+	}
+	if key != "back" && key != "home" {
+		if err := d.bundled.login(ctx, display, false); err != nil {
+			return err
+		}
 	}
 	return d.guarded(ctx, display, "key", true, nil, func(c *deviceapi.Client) error { return c.Key(ctx, display, code, 0, true) })
 }
