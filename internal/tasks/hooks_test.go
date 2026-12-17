@@ -397,8 +397,8 @@ func TestTwoHooksThatFeedEachOtherRest(t *testing.T) {
 	e := newHookEnv(t, ":memory:", noon)
 	ctx := t.Context()
 	both := map[string]declare.Declared{"shop": {Hooks: []declare.DeclaredHook{
-		{Run: "ask", Filter: hooks.Filter{On: hooks.Mail, From: []string{"a@shop.example"}}},
-		{Run: "answer", Filter: hooks.Filter{On: hooks.Mail, From: []string{"b@shop.example"}}},
+		{Run: "ask", On: hooks.Mail, From: []string{"a@shop.example"}},
+		{Run: "answer", On: hooks.Mail, From: []string{"b@shop.example"}},
 	}}}
 	e.sync(t, both)
 	ids := []string{e.byName(t, "shop ask").ID, e.byName(t, "shop answer").ID}

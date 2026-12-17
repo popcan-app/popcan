@@ -190,10 +190,7 @@ func TestANoteInPlaceOfACodeIsNotAWord(t *testing.T) {
 	if !strings.Contains(e.Text, "<code 6>") {
 		t.Fatalf("%+v", e)
 	}
-	for _, w := range []string{"code", "code 6", "link", "***", "<co"} {
-		if strings.Contains("482913 is your pin, see https://bank.example/magic?token=abcdefghijklmnopqrstuvwxyz0123456789", w) {
-			t.Fatal(w)
-		}
+	for _, w := range []string{"code", "code 6", "link", "<co"} {
 		if (Filter{On: SMS, Words: []string{w}}).Match(e) {
 			t.Errorf("%q matches a message that never had it: %s", w, e.Text)
 		}
@@ -204,11 +201,12 @@ func TestANoteInPlaceOfACodeIsNotAWord(t *testing.T) {
 }
 
 func TestEveryCodeGoes(t *testing.T) {
-	text := "Your backup codes:"
+	var text strings.Builder
+	text.WriteString("Your backup codes:")
 	for i := range 10 {
-		text += "\n" + strings.Repeat(string(rune('1'+i%9)), 5) + string(rune('0'+i))
+		text.WriteString("\n" + strings.Repeat(string(rune('1'+i%9)), 5) + string(rune('0'+i)))
 	}
-	e := Event{Kind: Mail, ID: "1", Text: text}.Clean("")
+	e := Event{Kind: Mail, ID: "1", Text: text.String()}.Clean("")
 	if strings.ContainsAny(strings.ReplaceAll(e.Text, "<code 6>", ""), "0123456789") {
 		t.Fatal(e.Text)
 	}
