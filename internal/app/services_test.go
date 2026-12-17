@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -130,6 +131,23 @@ func TestNobodyButTheOwnerTurnsTheServicesOn(t *testing.T) {
 	}
 }
 
+type pagesOf struct {
+	agenttools.WebContent
+	list []agenttools.WebPage
+}
+
+func (p pagesOf) Pages(context.Context, *int) ([]agenttools.WebPage, error) {
+	return slices.Clone(p.list), nil
+}
+
+func (p pagesOf) Page(context.Context, int, agenttools.PageOptions) (agenttools.Page, error) {
+	return agenttools.Page{}, nil
+}
+
+func (p pagesOf) Navigate(context.Context, int, string, string) (agenttools.Navigation, error) {
+	return agenttools.Navigation{}, nil
+}
+
 func TestTheOwnersGoogleSignInIsTheirsAlone(t *testing.T) {
 	e := servicesEnv(t)
 	ctx := t.Context()
@@ -185,6 +203,28 @@ func TestTheOwnersGoogleSignInIsTheirsAlone(t *testing.T) {
 	}
 	if _, err := dev.Screenshot(wctx, 0); err != nil {
 		t.Error("other work stops:", err)
+	}
+	main := 0
+	inner := pagesOf{WebContent: agenttools.WebContentOr(nil), list: []agenttools.WebPage{
+		{ID: "webview_devtools_remote_7/S1", Package: "com.google.android.gms", Display: &in.Display, URL: "https://accounts.google.com/"},
+		{ID: "webview_devtools_remote_7/S2", URL: "https://accounts.google.com/"},
+		{ID: "chrome_devtools_remote/A1", Display: &main, URL: "https://shop.example.com/"},
+	}}
+	web := leasedWeb{inner: inner, dev: dev}
+	ps, err := web.Pages(wctx, nil)
+	if err != nil || len(ps) != 1 || ps[0].ID != "chrome_devtools_remote/A1" {
+		t.Errorf("pages: %+v %v", ps, err)
+	}
+	for _, id := range []string{"webview_devtools_remote_7/S1", "webview_devtools_remote_7/S2", "webview_devtools_remote_7/S3"} {
+		if _, err := web.Page(wctx, 0, agenttools.PageOptions{Page: id, Format: "forms"}); !errors.Is(err, agenttools.ErrUnavailable) {
+			t.Errorf("page %s by its id: %v", id, err)
+		}
+		if _, err := web.Navigate(wctx, 0, id, "https://shop.example.com/"); !errors.Is(err, agenttools.ErrUnavailable) {
+			t.Errorf("navigate %s by its id: %v", id, err)
+		}
+	}
+	if _, err := web.Page(wctx, 0, agenttools.PageOptions{Page: "chrome_devtools_remote/A1"}); err != nil {
+		t.Error("another page:", err)
 	}
 	e.a.GoogleAccounts.End(ctx)
 	if code, b := e.ask(tok, "GET", "/api/v1/device/ui", ""); code != 200 {

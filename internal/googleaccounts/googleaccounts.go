@@ -16,7 +16,7 @@ import (
 const (
 	DefaultEvery = 15 * time.Second
 	signInFor    = 10 * time.Minute
-	callWait     = 30 * time.Second
+	callWait     = 40 * time.Second
 )
 
 var screen = deviceapi.DisplaySpec{Name: "popcan-sign-in", Width: 720, Height: 1600, DPI: 280}

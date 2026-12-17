@@ -90,6 +90,13 @@ func (g bundledGuard) display(display int, keyboard bool) error {
 	return nil
 }
 
+func (g bundledGuard) signingIn() bool { return g.accounts != nil && g.accounts.Open() }
+
+// page says whether a page may be the owner's sign-in. One without a display counts as such while a sign-in is open.
+func (g bundledGuard) page(p agenttools.WebPage) bool {
+	return g.signingIn() && (p.Display == nil || g.accounts.Private(*p.Display) || p.Package == deviceapi.PackageGoogleServices)
+}
+
 func (g bundledGuard) operation(ctx context.Context, operation string, param func(string) string) (int, string) {
 	if d, err := strconv.Atoi(param("display")); err == nil && g.accounts.Private(d) {
 		return http.StatusConflict, ownerSigningIn

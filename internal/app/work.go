@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
@@ -233,11 +234,30 @@ func (l leasedWeb) Pages(ctx context.Context, display *int) ([]agenttools.WebPag
 		return nil, err
 	}
 	ps, err := l.inner.Pages(ctx, display)
+	ps = slices.DeleteFunc(ps, l.dev.bundled.page)
 	return signin.Value(l.dev.mask, ps), err
+}
+
+// others refuses a page named by its id when it is the owner's sign-in: an id reaches a page on any display.
+func (l leasedWeb) others(ctx context.Context, id string) error {
+	if id == "" || !l.dev.bundled.signingIn() {
+		return nil
+	}
+	ps, err := l.inner.Pages(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(ps, func(p agenttools.WebPage) bool { return p.ID == id && !l.dev.bundled.page(p) }) {
+		return fmt.Errorf("%w: %s", agenttools.ErrUnavailable, ownerSigningIn)
+	}
+	return nil
 }
 
 func (l leasedWeb) Page(ctx context.Context, display int, opts agenttools.PageOptions) (agenttools.Page, error) {
 	if err := l.dev.lease(ctx, display, "web.page", nil, nil); err != nil {
+		return agenttools.Page{}, err
+	}
+	if err := l.others(ctx, opts.Page); err != nil {
 		return agenttools.Page{}, err
 	}
 	p, err := l.inner.Page(ctx, display, opts)
@@ -250,6 +270,9 @@ func (l leasedWeb) Navigate(ctx context.Context, display int, page, url string) 
 		return agenttools.Navigation{}, err
 	}
 	if err := l.dev.leaseAgain(ctx, display, "web.navigate", []string{top}, nil, func() error { return l.dev.ruled(ctx, top) }); err != nil {
+		return agenttools.Navigation{}, err
+	}
+	if err := l.others(ctx, page); err != nil {
 		return agenttools.Navigation{}, err
 	}
 	return l.inner.Navigate(ctx, display, page, url)
