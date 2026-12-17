@@ -629,3 +629,14 @@ export function hostsOf(
   }
   return [...by.values()].toSorted((a, b) => b.count - a.count || a.host.localeCompare(b.host)).slice(0, limit)
 }
+
+/** Installed packages that have no icon, so the list of apps leaves them out */
+export function iconless<P extends { package: string; system: boolean }>(
+  packages: readonly P[],
+  apps: readonly { package: string }[],
+): P[] {
+  const shown = new Set(apps.map((a) => a.package))
+  return packages
+    .filter((p) => !p.system && !shown.has(p.package))
+    .toSorted((a, b) => a.package.localeCompare(b.package))
+}

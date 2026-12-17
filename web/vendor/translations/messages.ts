@@ -748,8 +748,13 @@ export type MessageKey =
   | "apps.phone.space.apps"
   | "apps.phone.space.appsText"
   | "apps.phone.space.full"
+  | "apps.phone.space.iconless"
+  | "apps.phone.space.iconlessText"
   | "apps.phone.space.needsPhone"
   | "apps.phone.space.none"
+  | "apps.phone.space.removeLabel"
+  | "apps.phone.space.removeText"
+  | "apps.phone.space.removeTitle"
   | "apps.phone.space.title"
   | "apps.phone.space.unknown"
   | "apps.phone.space.used"
@@ -6315,6 +6320,8 @@ export interface MessageArgs {
   "apps.phone.profiles.apps": { count: number }
   "apps.phone.profiles.deleteTitle": { name: string | number }
   "apps.phone.screen.removeTitle": { name: string | number }
+  "apps.phone.space.removeLabel": { name: string | number }
+  "apps.phone.space.removeTitle": { name: string | number }
   "apps.phone.space.used": { total: string | number; used: string | number }
   "apps.phone.space.usedOnly": { used: string | number }
   "apps.profile.item": { id: string | number }

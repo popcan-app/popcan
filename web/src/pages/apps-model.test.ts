@@ -4,6 +4,7 @@ import type { AppEvent, AppJob, AppRow, AppRule, AppUse, ChatItem, Skill, SkillR
 import { ApiError } from "../api/request"
 import { appFileUrl } from "../api/app-files"
 import {
+  iconless,
   allRows,
   appPath,
   askText,
@@ -362,4 +363,11 @@ test("where an app went lately", () => {
     { host: "203.0.113.7", count: 1, bytes: 100, blocked: true },
     { host: "a.example", count: 1, bytes: 100, blocked: false },
   ])
+})
+
+const installed = (name: string, system = false) => ({ package: name, system })
+
+test("installed packages without an icon are found, Android's own and listed ones are not", () => {
+  const all = [installed("org.keys"), installed("com.a"), installed("com.android.x", true), installed("org.addon")]
+  expect(iconless(all, [{ package: "com.a" }]).map((x) => x.package)).toEqual(["org.addon", "org.keys"])
 })
