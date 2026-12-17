@@ -162,7 +162,6 @@ func undone(in widgets.TapRequest) widgets.TapRequest {
 }
 
 func TestOneTapActsOnce(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	cups := b.at("blocks.1")
 	a := b.tap(cups, "done", "")
@@ -194,7 +193,6 @@ func TestOneTapActsOnce(t *testing.T) {
 }
 
 func TestTheSameTapTwiceAtOnce(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	sync1, cups := b.at("face.buttons.0"), b.at("blocks.1")
 	var wg sync.WaitGroup
@@ -222,7 +220,6 @@ func TestTheSameTapTwiceAtOnce(t *testing.T) {
 }
 
 func TestDifferentTapsAtOnceAllCount(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	var in []widgets.TapRequest
 	for range 20 {
@@ -243,7 +240,6 @@ func TestDifferentTapsAtOnceAllCount(t *testing.T) {
 }
 
 func TestAStaleTapIsNotDoneBlindly(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	sync1, cups, pay := b.at("face.buttons.0"), b.at("blocks.1"), b.at("face.buttons.1")
 	b.now++
@@ -272,7 +268,6 @@ func TestAStaleTapIsNotDoneBlindly(t *testing.T) {
 }
 
 func TestUndo(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	b.tap(undone(b.at("blocks.1")), "refused", "nothing_to_undo")
 	b.tap(undone(b.at("blocks.0#milk")), "refused", "nothing_to_undo")
@@ -299,7 +294,6 @@ func TestUndo(t *testing.T) {
 }
 
 func TestStateStaysWhenTheAgentRedefines(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	b.tap(ticked(b.at("blocks.0#milk"), true), "done", "")
 	b.tap(b.at("blocks.1"), "done", "")
@@ -326,7 +320,6 @@ func TestStateStaysWhenTheAgentRedefines(t *testing.T) {
 }
 
 func TestAFailedFunctionTakesItsTapBack(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	b.define(waterDef)
 	water := func() float64 { return b.counter(0).Value }
@@ -364,7 +357,6 @@ func TestAFailedFunctionTakesItsTapBack(t *testing.T) {
 }
 
 func TestRecoverSettlesWhatARestartCutOff(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	b.define(waterDef)
 	lost, good := b.at("blocks.0"), b.at("blocks.0")
@@ -403,7 +395,6 @@ func TestAPayingButtonNeverPaysByItself(t *testing.T) {
 		in.Fields = map[string]json.RawMessage{"tip": json.RawMessage(tip)}
 		return in
 	}
-	t.Parallel()
 	b := newBench(t)
 	in := pay(b, "2")
 	a := b.tap(in, "confirm", "")
@@ -471,7 +462,6 @@ func TestAPayingButtonNeverPaysByItself(t *testing.T) {
 }
 
 func TestAnswersReachTheMaker(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	b.tap(b.at("blocks.2#a"), "answered", "")
 	in := b.at("blocks.3")
@@ -500,7 +490,6 @@ func TestAnswersReachTheMaker(t *testing.T) {
 }
 
 func TestTapInputIsChecked(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	raw := func(s string) map[string]json.RawMessage {
 		return map[string]json.RawMessage{"tip": json.RawMessage(s)}
@@ -542,7 +531,6 @@ func TestTapInputIsChecked(t *testing.T) {
 }
 
 func TestTapOpensOnlyPagesOfThePanel(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	b.define(`{"title":"Links","face":{"title":"Open","buttons":[{"label":"Wallet","action":"open:/wallet"}]},"blocks":[]}`)
 	if a := b.tap(b.at("face.buttons.0"), "open", ""); a.Open != "/wallet" {
@@ -557,7 +545,6 @@ func TestTapOpensOnlyPagesOfThePanel(t *testing.T) {
 }
 
 func TestAPausedSkillsWidgetDoesNothing(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	in, cups := b.at("face.buttons.0"), b.at("blocks.1")
 	b.svc.SetPaused(func(context.Context, string) bool { return true })
@@ -572,7 +559,6 @@ func TestAPausedSkillsWidgetDoesNothing(t *testing.T) {
 }
 
 func TestPreviewLeavesTheStateAlone(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	b.tap(b.at("blocks.1"), "done", "")
 	before := b.shown()
@@ -587,7 +573,6 @@ func TestPreviewLeavesTheStateAlone(t *testing.T) {
 }
 
 func TestATapAnswerHasNoSecret(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	b.define(secretDef)
 	a := b.tap(b.at("blocks.2"), "started", "")
@@ -610,7 +595,6 @@ func TestATapAnswerHasNoSecret(t *testing.T) {
 }
 
 func TestTapAPI(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	e := b.env
 	widgets.Register(e.API, b.svc)
@@ -653,7 +637,6 @@ func TestTapAPI(t *testing.T) {
 }
 
 func TestEventsTellThatAWidgetChanged(t *testing.T) {
-	t.Parallel()
 	b := newBench(t)
 	e := b.env
 	widgets.Register(e.API, b.svc)
