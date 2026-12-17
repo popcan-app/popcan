@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -116,6 +117,8 @@ type Deps struct {
 	Now   func() time.Time
 	// Work opens the work a chat's device calls lease under; done releases it.
 	Work func(ctx context.Context, c Chat) (context.Context, func())
+	// Token is the live API token a client's chat belongs to.
+	Token func(ctx context.Context, id string) (auth.Principal, error)
 	// External runs agent CLIs with their own loop and sign-in; nil when this server cannot.
 	External External
 }
@@ -123,7 +126,9 @@ type Deps struct {
 type Chat struct {
 	ID           string `json:"id"`
 	Title        string `json:"title"`
-	Source       string `json:"source" enum:"chat,task,repair"`
+	Source       string `json:"source" enum:"chat,task,repair,client"`
+	Client       string `json:"client,omitempty" doc:"The API client that opened the chat with its token and the only one that writes in it"`
+	Token        string `json:"-"`
 	TaskID       string `json:"taskId,omitempty"`
 	Connection   string `json:"connection,omitempty"`
 	Observe      string `json:"observe" enum:"brief,full,none" doc:"What the agent is told after each device action: a brief report (the default), a full one or nothing"`
@@ -154,12 +159,14 @@ type Service struct {
 	mu sync.Mutex
 	// connecting serialises adding connections.
 	connecting sync.Mutex
-	live       map[string]*live
-	waits      map[string]chan bool
-	finished   []func(Chat)
-	base       context.Context
-	stop       context.CancelFunc
-	wg         sync.WaitGroup
+	// clientSends serialises messages of API clients, so their caps hold.
+	clientSends sync.Mutex
+	live        map[string]*live
+	waits       map[string]chan bool
+	finished    []func(Chat)
+	base        context.Context
+	stop        context.CancelFunc
+	wg          sync.WaitGroup
 }
 
 func New(d Deps) *Service {
@@ -199,7 +206,7 @@ func (s *Service) Caller(st Settings) toolbox.Caller {
 }
 
 func fromRow(r db.AgentChat) Chat {
-	return Chat{ID: r.ID, Title: r.Title, Source: r.Source, TaskID: r.TaskID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	return Chat{ID: r.ID, Title: r.Title, Source: r.Source, TaskID: r.TaskID, Client: r.Client, Token: r.TokenID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 }
 
 func (s *Service) Get(ctx context.Context, id string) (Chat, error) {
@@ -369,6 +376,11 @@ func (s *Service) history(ctx context.Context, id string) ([]Message, error) {
 		if json.Unmarshal([]byte(r.Content), &blocks) != nil {
 			continue
 		}
+		for i, b := range blocks {
+			if b.Type == BlockText && b.From != "" {
+				blocks[i].Text, blocks[i].From = clientMessage(b.From, b.Text), ""
+			}
+		}
 		out = append(out, Message{Role: r.Role, Content: blocks})
 	}
 	return out, nil
@@ -395,6 +407,15 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 	if err != nil {
 		return Chat{}, err
 	}
+	from, err := mayWrite(ctx, chat)
+	if err != nil {
+		return Chat{}, err
+	}
+	if chat.byClient() {
+		if _, err := s.client(ctx, chat.Token); err != nil {
+			return Chat{}, err
+		}
+	}
 	r, err := s.d.Q.GetAgentChat(ctx, id)
 	if err != nil {
 		return Chat{}, ErrStorage
@@ -415,11 +436,21 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 		s.mu.Unlock()
 		return Chat{}, ErrBusy
 	}
+	if chat.byClient() {
+		if err := s.clientBusy(chat); err != nil {
+			s.mu.Unlock()
+			return Chat{}, err
+		}
+	}
 	rctx, cancel := context.WithCancel(s.base)
-	l := &live{chat: chat, conn: p.Connection, external: p.External != "", name: p.agentName(), cancel: cancel, done: make(chan struct{})}
+	name := p.agentName()
+	if chat.byClient() {
+		name = LabelFor(chat.Client)
+	}
+	l := &live{chat: chat, conn: p.Connection, external: p.External != "", name: name, cancel: cancel, done: make(chan struct{})}
 	s.live[id] = l
 	s.mu.Unlock()
-	if err := s.append(ctx, id, Message{Role: "user", Content: []Block{{Type: BlockText, Text: text}}}); err != nil {
+	if err := s.append(ctx, id, Message{Role: "user", Content: []Block{{Type: BlockText, Text: text, From: from}}}); err != nil {
 		s.release(id, l)
 		return Chat{}, err
 	}
@@ -496,7 +527,7 @@ func publicError(err error) string {
 	if text, ok := externalError(err); ok {
 		return text
 	}
-	for _, known := range []error{ErrAuth, ErrRateLimited, ErrProvider, ErrRequest, ErrResponse, ErrBudget, ErrSteps, ErrRefused, ErrChatFull, ErrNoKey, ErrNoProvider, ErrOwnerOnly, ErrConnNotFound} {
+	for _, known := range []error{ErrAuth, ErrRateLimited, ErrProvider, ErrRequest, ErrResponse, ErrBudget, ErrSteps, ErrRefused, ErrChatFull, ErrNoKey, ErrNoProvider, ErrOwnerOnly, ErrConnNotFound, ErrClientGone} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
@@ -511,9 +542,8 @@ func (s *Service) run(ctx context.Context, l *live, st Settings, p Target) error
 		ctx, done = s.d.Work(ctx, l.chat)
 		defer done()
 	}
-	j := &job{s: s, l: l, st: st, p: p, caller: s.Caller(st), source: usage.KindChat, sourceID: id, spent: l.chat.InputTokens + l.chat.OutputTokens}
+	j := &job{s: s, l: l, st: st, p: p, caller: s.callerOf(ctx, st, l.chat), source: usage.KindChat, sourceID: id, spent: l.chat.InputTokens + l.chat.OutputTokens}
 	if l.chat.Source == SourceTask {
-		j.caller.Unattended = true
 		j.source, j.sourceID = usage.KindTask, l.chat.TaskID
 	}
 	history, err := s.history(ctx, id)
@@ -543,6 +573,11 @@ type job struct {
 
 // next says whether the agent may call its model once more.
 func (j *job) next(ctx context.Context) error {
+	if j.l.chat.byClient() {
+		if _, err := j.s.client(ctx, j.l.chat.Token); err != nil {
+			return err
+		}
+	}
 	if j.steps >= MaxSteps && !j.skill.Load() || j.steps >= MaxSkillSteps {
 		return ErrSteps
 	}
@@ -567,9 +602,9 @@ func (j *job) used(ctx context.Context, t usage.Tokens) {
 // perform runs one tool call: the step shown live, the owner's approval, then the tool with its scope, lease and skill checks.
 // The error is only the run's own end; everything the agent should read is a failed result.
 func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (res toolbox.Result, failed bool, err error) {
-	ctx = chatref.With(ctx, chatref.Ref{Chat: j.l.chat.ID, Agent: j.l.name, Connection: j.l.conn, External: j.l.external})
+	ctx = chatref.With(ctx, chatref.Ref{Chat: j.l.chat.ID, Agent: j.l.name, Connection: j.l.conn, External: j.l.external, Client: j.caller.Client})
 	j.s.step(j.l, name)
-	if t, ok := j.s.d.Box.Find(name); ok && t.Group == toolbox.GroupCard {
+	if t, ok := j.s.d.Box.Find(name); ok && t.Group == toolbox.GroupCard || j.l.chat.byClient() && slices.Contains(clientTools, name) {
 		return toolbox.Result{Text: toolbox.Message(toolbox.ErrUnknownTool)}, true, nil
 	}
 	if slices.Contains(skillWork, name) {
@@ -593,6 +628,9 @@ func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (r
 func (j *job) builtin(ctx context.Context, history []Message) error {
 	s, id, p := j.s, j.l.chat.ID, j.p
 	system := SystemPrompt(j.st.Rules)
+	if j.l.chat.byClient() {
+		system += clientPrompt(j.l.chat.Client)
+	}
 	for ; ; j.steps++ {
 		if err := j.next(ctx); err != nil {
 			return err
@@ -660,10 +698,15 @@ func SkillMode(history []Message) bool {
 }
 
 func (s *Service) tools(caller toolbox.Caller, skill bool) []toolbox.Tool {
+	var groups []string
 	if skill {
-		return s.d.Box.List(caller, toolbox.GroupSkill)
+		groups = append(groups, toolbox.GroupSkill)
 	}
-	return s.d.Box.List(caller)
+	tools := s.d.Box.List(caller, groups...)
+	if caller.Client != "" {
+		tools = slices.DeleteFunc(tools, func(t toolbox.Tool) bool { return slices.Contains(clientTools, t.Name) })
+	}
+	return tools
 }
 
 func (s *Service) toolDefs(caller toolbox.Caller, skill bool) []ToolDef {

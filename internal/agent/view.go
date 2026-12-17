@@ -32,7 +32,7 @@ type ChatToolCall struct {
 
 type ChatItem struct {
 	ID   string        `json:"id"`
-	Role string        `json:"role" enum:"you,agent,tool"`
+	Role string        `json:"role" enum:"you,agent,tool,client" doc:"client is the API client that opened the chat"`
 	Text string        `json:"text,omitempty"`
 	Tool *ChatToolCall `json:"tool,omitempty"`
 	At   int64         `json:"at"`
@@ -137,6 +137,9 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 				role := "agent"
 				if r.Role == "user" {
 					role = "you"
+				}
+				if b.From != "" {
+					role = "client"
 				}
 				items = append(items, ChatItem{ID: itemID, Role: role, Text: textcap.Clean(b.Text, maxItemText), At: r.CreatedAt})
 			case b.Type == BlockToolUse:

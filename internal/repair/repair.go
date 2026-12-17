@@ -368,7 +368,8 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 	}()
 	rep.Status = StatusUnfixed
 	old, err := s.d.Skills.Get(ctx, r.Skill)
-	paid := err != nil || paidFromWidget(r, old)
+	// The agent would go on with its own rights, which a client's run never had.
+	once := err != nil || paidFromWidget(r, old) || agent.ForClient(r.CallerKind, r.CallerID)
 	if _, err := s.d.Agent.Send(ctx, rep.Chat, summary(r)); err == nil {
 		c, err := s.d.Agent.Wait(ctx, rep.Chat, s.d.Wait)
 		if err != nil || c.Status == agent.StatusRunning {
@@ -380,7 +381,7 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 	sk, err := s.d.Skills.Get(bg, r.Skill)
 	fixed := err == nil && sk.TreeHash != r.Failure.TreeHash
 	resumed, ok := s.resumedBy(bg, r)
-	if fixed && !ok && !paid {
+	if fixed && !ok && !once {
 		resumed, ok = s.resume(bg, r, w)
 	}
 	if fixed {

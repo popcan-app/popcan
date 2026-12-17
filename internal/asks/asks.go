@@ -78,6 +78,8 @@ type Caller struct {
 	Run        string
 	After      string
 	Unattended bool
+	// OnlyOwner requests never go ahead by a standing grant or the automatic approvals.
+	OnlyOwner bool
 }
 
 type Request struct {
@@ -266,6 +268,9 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error)
 	if c.Key == "" {
 		return Ask{}, ErrInvalid
 	}
+	if c.OnlyOwner {
+		r.Grant = ""
+	}
 	s.policy.Lock()
 	defer s.policy.Unlock()
 	now, b := s.d.Now(), bind(r)
@@ -275,10 +280,10 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error)
 	if old, err := s.d.Q.AskSame(ctx, db.AskSameParams{Caller: c.Key, Run: c.Run, Chat: c.Chat, Bind: b, Now: now.Unix()}); err == nil {
 		return askOf(old), nil
 	}
-	if r.Kind == KindConfirm && s.d.Inbox.Granted(ctx, r.Grant) {
+	if !c.OnlyOwner && r.Kind == KindConfirm && s.d.Inbox.Granted(ctx, r.Grant) {
 		return Ask{Kind: r.Kind, Status: StatusAllowed, Title: r.Title, Caller: c.Key, Chat: c.Chat}, nil
 	}
-	if r.Kind != KindQuestion {
+	if r.Kind != KindQuestion && !c.OnlyOwner {
 		why, err := s.allowed(ctx, r, now)
 		if err != nil {
 			return Ask{}, err

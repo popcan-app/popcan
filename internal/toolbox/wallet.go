@@ -3,6 +3,7 @@ package toolbox
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
@@ -109,6 +110,42 @@ func walletActionsProp() prop {
 	return object("Skill functions the item's actions run; refresh on a card is what Find new offers runs", acts)
 }
 
+// plainWalletProps leave out the functions an item runs: a lite caller could otherwise have the owner press a button for
+// what it may not call itself.
+func plainWalletProps() map[string]prop {
+	p := walletItemProps()
+	delete(p, "actionRef")
+	delete(p, "actions")
+	return p
+}
+
+func walletUpsertSchema(p map[string]prop) json.RawMessage {
+	p["key"] = walletKey()
+	p["parentId"] = str("An offer's card id", 40)
+	p["parentKey"] = str("An offer's card by your key", 100)
+	return obj(p, "key", "kind", "title")
+}
+
+func walletOffersSchema(p map[string]prop) json.RawMessage {
+	delete(p, "kind")
+	p["key"] = walletKey()
+	return obj(map[string]prop{
+		"card":   walletRef(),
+		"offers": array("Every offer the app shows now", object("An offer", p, "key", "title"), wallet.MaxOffers),
+	}, "card", "offers")
+}
+
+func itemRefs(items ...wallet.Keyed) []string {
+	var out []string
+	for _, in := range items {
+		if in.ActionRef != nil {
+			out = append(out, *in.ActionRef)
+		}
+		out = slices.AppendSeq(out, maps.Values(in.Actions))
+	}
+	return out
+}
+
 func walletItemProps() map[string]prop {
 	return map[string]prop{
 		"kind":         {"type": "string", "description": "card (loyalty card), offer (a card's promotion), promo (promo code), order, ticket, subscription, receipt, giftcard or pass", "enum": walletKinds()},
@@ -136,13 +173,6 @@ func walletItemProps() map[string]prop {
 }
 
 func walletTools(d Deps) []Tool {
-	upsertProps := walletItemProps()
-	upsertProps["key"] = walletKey()
-	upsertProps["parentId"] = str("An offer's card id", 40)
-	upsertProps["parentKey"] = str("An offer's card by your key", 100)
-	offerProps := walletItemProps()
-	delete(offerProps, "kind")
-	offerProps["key"] = walletKey()
 	return []Tool{
 		{
 			Name: "wallet_list", Scope: "wallet.read",
@@ -185,11 +215,14 @@ func walletTools(d Deps) []Tool {
 		{
 			Name: "wallet_upsert", Scope: "wallet.write", Mutates: true,
 			Description: "Add or update one Wallet item by your key: a loyalty card with its balance, tier and logo, an offer of a card (parentKey or parentId), a promo code, an order, a ticket, a subscription, a receipt, a gift card or a pass. The same key updates the item: fields and data keys you send replace the stored ones, those you leave out keep their stored values (send an empty value to clear one), and a missing status keeps the owner's. Images are asset:<sha256> references from assets_save. To replace all offers of a card at once use wallet_offers_set. A card a skill will refresh is the skill's to fill: write the skill first (skills_guide) and let its run fill the Wallet; by hand, save at most the card.",
-			Schema:      obj(upsertProps, "key", "kind", "title"),
+			Schema:      walletUpsertSchema(walletItemProps()),
 			Card:        &CardSpec{Name: cards.Wallet},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[wallet.Keyed](args)
 				if err != nil {
+					return Result{}, err
+				}
+				if err := d.buttons(ctx, c, itemRefs(in)); err != nil {
 					return Result{}, err
 				}
 				u, err := d.Wallet.Upsert(ctx, c.widgetOwner(), in, WalletActor(ctx, c))
@@ -218,16 +251,16 @@ func walletTools(d Deps) []Tool {
 		{
 			Name: "wallet_offers_set", Scope: "wallet.write", Mutates: true,
 			Description: "Replace the active offers you keep on one loyalty card in one call: offers with new keys are added, known keys are updated (fields and data keys you leave out keep their stored values), and your active offers missing from the list end (status expired). Offers the owner or others added stay. Give a new offer an image from assets_save when the app shows one; an offer you already keep keeps its image, so leave image out unless the picture changed. When a skill will refresh the card, let its run set the offers (wallet.offers) instead of you.",
-			Schema: obj(map[string]prop{
-				"card":   walletRef(),
-				"offers": array("Every offer the app shows now", object("An offer", offerProps, "key", "title"), wallet.MaxOffers),
-			}, "card", "offers"),
+			Schema:      walletOffersSchema(walletItemProps()),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Card   string         `json:"card"`
 					Offers []wallet.Keyed `json:"offers"`
 				}](args)
 				if err != nil {
+					return Result{}, err
+				}
+				if err := d.buttons(ctx, c, itemRefs(in.Offers...)); err != nil {
 					return Result{}, err
 				}
 				res, err := d.Wallet.SetOffers(ctx, c.widgetOwner(), in.Card, in.Offers, WalletActor(ctx, c))

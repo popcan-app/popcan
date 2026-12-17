@@ -18,6 +18,7 @@ A request lives an hour, or a day when nobody watches. At most 20 of one caller 
 - An unknown amount or a currency other than the policy's is never within a limit.
 - A card's code is random, kept only as a hash in memory, tied to one request and one token, good for one try within 15 minutes and compared in constant time. The audit (`ask-allow`, `ask-deny`, `ask-answer`) names the token.
 - `Answer` can allow once, refuse or answer this one request. It never makes a standing grant.
+- `Caller.OnlyOwner` (chats API clients open, DECISIONS 145) skips automatic approvals, automatic payments and standing grants: the owner answers each request.
 - Audit targets hold ids and amounts, no text.
 
 Fuzz target: `FuzzAnswer`.

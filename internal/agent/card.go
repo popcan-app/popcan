@@ -105,12 +105,13 @@ func (s *Service) CardCall(ctx context.Context, can func(scope string) bool, cha
 	if !slices.Contains(shown.Calls, tool) {
 		return toolbox.Result{}, ErrCardTool
 	}
-	caller := s.Caller(s.d.Settings(ctx))
+	caller := s.callerOf(ctx, s.d.Settings(ctx), c)
+	caller.Unattended = false
 	agentCan := caller.Can
 	caller.Can = func(scope string) bool { return agentCan(scope) && can(scope) }
 	ctx, cancel := context.WithTimeout(ctx, ToolTimeout)
 	defer cancel()
-	return s.d.Box.Call(chatref.With(ctx, chatref.Ref{Chat: c.ID, Agent: CallerLabel}), caller, tool, args)
+	return s.d.Box.Call(chatref.With(ctx, chatref.Ref{Chat: c.ID, Agent: caller.Label, Client: caller.Client}), caller, tool, args)
 }
 
 // cardTool finds the card of the tool call with this item id ("seq.index", as in View).

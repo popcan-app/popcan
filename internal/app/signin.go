@@ -294,7 +294,10 @@ func (f *ownerFollow) chat(ctx context.Context, w waited) {
 		}
 		told = true
 		sctx := ctx
-		if c.Connection != "" {
+		switch {
+		case c.Source == agent.SourceClient:
+			sctx = agent.AsPopcan(ctx)
+		case c.Connection != "":
 			sctx = agent.AsOwner(ctx)
 		}
 		if _, err = f.agent.Send(sctx, c.ID, w.text); err == nil {
@@ -335,7 +338,13 @@ func (a *App) runCaller(ctx context.Context, r runs.SkillRun) (skills.Caller, er
 		}
 		return skills.Caller{Kind: r.CallerKind, ID: r.CallerID, Allow: func(need string) bool {
 			sc := skills.NeedScope(need)
-			return sc == "" || slices.Contains(scopes, sc)
+			if sc == "" {
+				return true
+			}
+			if agent.ForClient(r.CallerKind, r.CallerID) {
+				return a.Agents.Agent.ClientAllows(ctx, r.CallerID, sc)
+			}
+			return slices.Contains(scopes, sc)
 		}}, nil
 	}
 	return skills.Caller{Kind: r.CallerKind, ID: r.CallerID}, nil
@@ -347,6 +356,10 @@ func (a *App) followOwner(ctx context.Context) *ownerFollow {
 		ctx: base, signIn: a.Surfaces.SignIn, asks: a.Surfaces.Asks, runs: a.Agents.Runs, skills: a.Agents.Skills, works: a.Works, agent: a.Agents.Agent,
 		caller: a.runCaller, moved: a.Agents.Tasks.Continued, tapped: a.Agents.Widgets.RunMoved, retry: chatRetry,
 		failed: func(ctx context.Context, c agent.Chat) {
+			if c.Source == agent.SourceClient {
+				_ = a.Notify.Failed(ctx, notify.Failure{Sender: agent.CallerLabel, Title: "A chat of " + c.Client + " stopped: " + c.Title, Body: "It needed you and could not go on."})
+				return
+			}
 			a.Agents.Tasks.Report(ctx, c.TaskID, c.ID, runs.StatusFailed)
 			_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Tasks", Title: "A task failed: " + c.Title, Body: "It needed you and could not go on."})
 		},

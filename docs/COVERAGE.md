@@ -45,6 +45,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Live, read-only screen of the phone beside the chat; a click opens the phone (not in the design) | /agent/:id | agent-chat-get, device-get | done |
 | panel: Cards of tools under their call, a widget draft with Save and a switch between web, iPhone and Android sizes (not in the design, DECISIONS 137, 140) | /agent/:id | agent-chat-get, agent-chat-card | done |
 | panel: Cards of a run with its steps, last picture and Stop, of Wallet items and of a skill's changes (not in the design, DECISIONS 144) | /agent/:id | agent-chat-get, agent-chat-card, agent-chat-card-read | done |
+| panel: Chats API clients open with agent_chat: who opened it, read-only, Stop (not in the design, DECISIONS 145) | /agent/:id | agent-chats, agent-chat-get, agent-chat-cancel | done |
+| panel: Mode and scopes of a new MCP client (not in the design, DECISIONS 145) | /agent | tokens-create, tokens-list | done |
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |
 | panel: Agent tools keep device work for the whole turn, display-pixel screenshots and crops, scroll by swipe, ordered UI tree (not in the design, DECISIONS 103) | /agent/:id | agent-chat-get | done |
 | panel: External agents: set up, sign in, model, remove (not in the design) | /agent | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
@@ -536,6 +538,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: phone that captures apps only after a restart (Restart) or an image update, under the capture switch (not in the design) | /settings/:tab | device-get, traffic-capture-device, device-restart | done |
 | panel: Keep run traces and space for traces (not in the design) | /settings/:tab | settings-put | done |
 | panel: Mark an MCP client that works on its own (not in the design, DECISIONS 138) | /settings/:tab | tokens-list, tokens-autonomous | done |
+| panel: What a token gets, everyday or developer tools, and what the agent may do in its chats (not in the design, DECISIONS 145) | /settings/:tab | tokens-list, tokens-mode, tokens-chat-rights | done |
 | panel: Relay with DDNS: switch, name, mode, addresses, certificate (not in the design) | /settings/:tab | link-ddns-status, link-ddns-refresh, settings-put | done |
 | panel: Relay with DDNS: a chosen name with a voucher (not in the design) | /settings/:tab | link-ddns-name | done |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab | link-status | done |

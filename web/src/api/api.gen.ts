@@ -46,10 +46,12 @@ export type AdminSession = {
 export type AdminToken = {
   autonomous: boolean
   cards: boolean
+  chatRights: "token" | "agent"
   created: number
   expires?: number
   id: string
   lastUsed?: number
+  mode: "lite" | "dev"
   name: string
   revoked?: number
   scopes: string[]
@@ -432,6 +434,8 @@ export type CeremonyOutBody = {
 }
 
 export type Chat = {
+  /** The API client that opened the chat with its token and the only one that writes in it */
+  client?: string
   connection?: string
   createdAt: number
   error?: string
@@ -440,7 +444,7 @@ export type Chat = {
   /** What the agent is told after each device action: a brief report (the default), a full one or nothing */
   observe: "brief" | "full" | "none"
   outputTokens: number
-  source: "chat" | "task" | "repair"
+  source: "chat" | "task" | "repair" | "client"
   status: "idle" | "running" | "failed"
   taskId?: string
   title: string
@@ -456,7 +460,8 @@ export type ChatCard = {
 export type ChatItem = {
   at: number
   id: string
-  role: "you" | "agent" | "tool"
+  /** client is the API client that opened the chat */
+  role: "you" | "agent" | "tool" | "client"
   text?: string
   tool?: ChatToolCall
 }
@@ -3662,13 +3667,23 @@ export type TokensCardsRequest = {
   cards: boolean
 }
 
+export type TokensChatRightsRequest = {
+  rights: "token" | "agent"
+}
+
 export type TokensCreateRequest = {
   /** The client runs with nobody watching: it never waits for the owner */
   autonomous?: boolean
   /** Lifetime in days; 0 or more than the owner's limit gives the limit */
   days?: number
+  /** lite (the default) offers everyday tools and the owner's agent; dev also offers everything that writes code or drives the phone, as far as the scopes go */
+  mode?: "lite" | "dev"
   name: string
   scopes: string[]
+}
+
+export type TokensModeRequest = {
+  mode: "lite" | "dev"
 }
 
 export type TraceRecord = {
@@ -5987,6 +6002,11 @@ export function tokensCards(params: { id: string }, body: TokensCardsRequest, op
   return request<void>("PUT", `/api/v1/tokens/${encodeURIComponent(String(params.id))}/cards`, undefined, body, options)
 }
 
+/** Pick what the agent may do in a lite token's chats: what the token may, or all the agent may */
+export function tokensChatRights(params: { id: string }, body: TokensChatRightsRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/tokens/${encodeURIComponent(String(params.id))}/chat-rights`, undefined, body, options)
+}
+
 /** Create an API token */
 export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions): Promise<CreatedTokenOut> {
   return request<CreatedTokenOut>("POST", `/api/v1/tokens`, undefined, body, options)
@@ -5995,6 +6015,11 @@ export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions
 /** API tokens, newest first (never their values) */
 export function tokensList(options?: RequestOptions): Promise<AdminToken[]> {
   return request<AdminToken[]>("GET", `/api/v1/tokens`, undefined, undefined, options)
+}
+
+/** Pick what a token's client gets: everyday tools or the developer's */
+export function tokensMode(params: { id: string }, body: TokensModeRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/tokens/${encodeURIComponent(String(params.id))}/mode`, undefined, body, options)
 }
 
 /** Revoke an API token */

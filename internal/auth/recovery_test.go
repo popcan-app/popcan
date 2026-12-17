@@ -92,14 +92,14 @@ func TestPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, tok, exp, err := s.CreateOwnerToken(ctx, "cli", []string{"devices.read"}, 0)
+	_, tok, exp, err := s.CreateOwnerToken(ctx, "cli", []string{"devices.read"}, 0, "")
 	if err != nil || !exp.Equal(now.Add(7*24*time.Hour)) {
 		t.Fatalf("capped expiry: %v %v", err, exp)
 	}
-	if _, _, exp, _ := s.CreateOwnerToken(ctx, "cli", []string{"devices.read"}, 90*24*time.Hour); !exp.Equal(now.Add(7 * 24 * time.Hour)) {
+	if _, _, exp, _ := s.CreateOwnerToken(ctx, "cli", []string{"devices.read"}, 90*24*time.Hour, ""); !exp.Equal(now.Add(7 * 24 * time.Hour)) {
 		t.Fatalf("over max: %v", exp)
 	}
-	if _, _, _, err := s.CreateOwnerToken(ctx, "cli", []string{"devices.read"}, -time.Hour); !errors.Is(err, ErrBadToken) {
+	if _, _, _, err := s.CreateOwnerToken(ctx, "cli", []string{"devices.read"}, -time.Hour, ""); !errors.Is(err, ErrBadToken) {
 		t.Fatalf("negative: %v", err)
 	}
 	*now = now.Add(25 * time.Hour)
@@ -133,7 +133,7 @@ func FuzzNormalizeRecoveryCode(f *testing.F) {
 func TestTokenPrincipal(t *testing.T) {
 	ctx := context.Background()
 	s, now := ownerSvc(t)
-	id, _, _, err := s.CreateOwnerToken(ctx, "cli", []string{"mail.read"}, time.Hour)
+	id, _, _, err := s.CreateOwnerToken(ctx, "cli", []string{"mail.read"}, time.Hour, ModeDev)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestTokenPrincipal(t *testing.T) {
 	if _, err := s.TokenPrincipal(ctx, id); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("expired token: %v", err)
 	}
-	id, _, _, _ = s.CreateOwnerToken(ctx, "other", []string{"mail.read"}, 0)
+	id, _, _, _ = s.CreateOwnerToken(ctx, "other", []string{"mail.read"}, 0, "")
 	_ = s.RevokeAPIToken(ctx, id)
 	for _, id := range []string{id, "", "tok_none"} {
 		if p, err := s.TokenPrincipal(ctx, id); !errors.Is(err, ErrUnauthorized) {

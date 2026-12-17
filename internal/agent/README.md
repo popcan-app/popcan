@@ -36,6 +36,19 @@ A task's first message is `TaskPrompt`: a prompt an agent scheduled (`tasks.Task
 
 Every tool call runs with the chat, the name of its agent, its connection and whether that is an external agent in its context (`internal/chatref`, set in `job.perform` for both engines), so the approvals and questions it causes carry the chat (DECISIONS 97). `View` lists the chat's pending ones (`pending`, from `Deps.Inbox`), oldest first; the panel answers them through the Inbox API.
 
+## Chats of API clients
+
+A `lite` token with `agent.chat` gives the agent tasks through `agent_chat` (`client.go`, DECISIONS 145). The chat has source `client`, the token and the client's name.
+
+- Rights: the agent's scopes and the token's together, or the agent's alone when the owner chose so for that token (`ClientAllows`). The token is read again at every call; a revoked one stops the next step.
+- The caller is the token (`Chat.CallerID`), not the agent: memory, runs, drafts, widgets and leases stay apart from the owner's chats.
+- The client's text is framed (`clientMessage`) and stored with who wrote it. Only that client and Popcan itself (`AsPopcan`) write in the chat; the owner reads, stops and deletes it.
+- Confirmations and payments go to the owner, whatever is automatic elsewhere. Schedule tools are off, and a skill draft always waits for review.
+- One chat of a token and `MaxClientRunning` in all run at once, within the daily budget. A token keeps `MaxClientChats`; its own oldest goes first.
+- With `devices.control` only the chat's rules keep the agent from a pay button inside an app.
+
+Fuzz target: `FuzzClientMessage`.
+
 ## Cards
 
 A tool's card (`toolbox.Card`) is stored with its result block and never sent to the provider; the model gets the text. `View` returns the latest 10, hidden with the output from a principal without the tool's scope. For an external agent the card comes from the call Popcan ran, matched by tool name and arguments, never from the CLI's output. `agent-chat-card` (`agent.chat`) runs a tool for a card in the chat: only one the card's `Calls` names, and with only the scopes that both the agent and the principal hold (DECISIONS 137). `agent-chat-card-read` is the same over GET for tools that change nothing, so a card that watches a run does not fill the audit log; both return the new card's data and its pictures, never another private part (DECISIONS 144). The model itself cannot call a tool of `toolbox.GroupCard`, even by name. What it saves belongs to the agent, as if the agent had called the tool.

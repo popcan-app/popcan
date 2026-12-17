@@ -58,7 +58,7 @@ func CallerFor(p auth.Principal) Caller {
 	}
 	return Caller{Kind: "token", ID: p.TokenID, Allow: func(need string) bool {
 		sc := NeedScope(need)
-		return sc == "" || p.Can(sc)
+		return sc == "" || p.Holds(sc)
 	}}
 }
 

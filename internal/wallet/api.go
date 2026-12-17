@@ -77,6 +77,14 @@ func ownerOnly(ctx context.Context) error {
 	return nil
 }
 
+// runsNothing keeps functions out of what a lite token writes: the owner's press runs them with the owner's rights.
+func runsNothing(ctx context.Context, in WalletInput) error {
+	if p, _ := api.PrincipalFrom(ctx); p.Lite() && (deref(in.ActionRef) != "" || len(in.Actions) > 0) {
+		return huma.Error403Forbidden("this token is for everyday tools: its items cannot run skill functions")
+	}
+	return nil
+}
+
 type WalletActInput struct {
 	Action string `json:"action,omitempty" enum:"activate,cancel,cancelTrial,checkout,extend,redeem,refresh,return,stop,topUp,track,keepTrial,"`
 }
@@ -130,6 +138,9 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 		})
 	api.Register(s, op("wallet-create", http.MethodPost, "/api/v1/wallet/items", "Add an item", "wallet.write"),
 		func(ctx context.Context, in *struct{ Body WalletInput }) (*itemOut, error) {
+			if err := runsNothing(ctx, in.Body); err != nil {
+				return nil, err
+			}
 			it, err := svc.Create(ctx, in.Body, actorOf(ctx))
 			if err != nil {
 				return nil, apiErr(err)
@@ -142,6 +153,9 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			Body WalletInput
 		},
 		) (*itemOut, error) {
+			if err := runsNothing(ctx, in.Body); err != nil {
+				return nil, err
+			}
 			it, err := svc.Update(ctx, in.ID, in.Body, actorOf(ctx))
 			if err != nil {
 				return nil, apiErr(err)

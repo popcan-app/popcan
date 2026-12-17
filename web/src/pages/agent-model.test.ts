@@ -135,11 +135,12 @@ test("chat items become thread messages", () => {
       { id: "2.0", role: "tool", at: 2, tool: { name: "device_status", status: "ok", summary: "running" } },
       { id: "2.1", role: "tool", at: 2 },
       { id: "3.0", role: "agent", text: "done", at: 3 },
+      { id: "4.0", role: "client", text: "more", at: 4 },
     ],
     (at) => `t${at}`,
     notes,
   )
-  expect(m.map((x) => x.role)).toEqual(["you", "tool", "agent", "agent"])
+  expect(m.map((x) => x.role)).toEqual(["you", "tool", "agent", "agent", "you"])
   expect(m[1]?.tool?.name).toBe("device_status")
   expect(m[1]?.tool?.result).toBeUndefined()
   expect(m[2]?.text).toBe("")
@@ -176,8 +177,17 @@ test("settings map and budget input", () => {
 })
 
 test("MCP tokens always carry mcp.use and only known scopes", () => {
-  expect(mcpTokenScopes([])).toEqual(["mcp.use"])
-  expect(mcpTokenScopes(["skills.read", "skills.read", "mcp.use", "stash.read"])).toEqual(["mcp.use", "skills.read"])
+  expect(mcpTokenScopes([], "dev")).toEqual(["mcp.use"])
+  expect(mcpTokenScopes(["skills.read", "skills.read", "mcp.use", "stash.read"], "dev")).toEqual([
+    "mcp.use",
+    "skills.read",
+  ])
+  expect(mcpTokenScopes(["agent.chat", "devices.control", "stash.read"], "lite")).toEqual([
+    "mcp.use",
+    "agent.chat",
+    "devices.control",
+  ])
+  expect(mcpTokenScopes(["agent.chat"], "dev")).toEqual(["mcp.use"])
 })
 
 const ext: ModelConnection = {

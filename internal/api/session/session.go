@@ -279,6 +279,7 @@ func Register(s *api.Server, a *auth.Service) {
 				Scopes     []string `json:"scopes" maxItems:"64"`
 				Days       int      `json:"days,omitempty" minimum:"0" maximum:"3650" doc:"Lifetime in days; 0 or more than the owner's limit gives the limit"`
 				Autonomous bool     `json:"autonomous,omitempty" doc:"The client runs with nobody watching: it never waits for the owner"`
+				Mode       string   `json:"mode,omitempty" enum:"lite,dev" doc:"lite (the default) offers everyday tools and the owner's agent; dev also offers everything that writes code or drives the phone, as far as the scopes go"`
 			}
 		},
 		) (*struct{ Body CreatedTokenOut }, error,
@@ -286,7 +287,7 @@ func Register(s *api.Server, a *auth.Service) {
 			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
 				return nil, huma.Error403Forbidden("owner only")
 			}
-			id, tok, exp, err := a.CreateOwnerToken(ctx, in.Body.Name, in.Body.Scopes, time.Duration(in.Body.Days)*24*time.Hour)
+			id, tok, exp, err := a.CreateOwnerToken(ctx, in.Body.Name, in.Body.Scopes, time.Duration(in.Body.Days)*24*time.Hour, in.Body.Mode)
 			if err != nil {
 				return nil, api.Err(err)
 			}
@@ -387,6 +388,28 @@ func Register(s *api.Server, a *auth.Service) {
 			return &struct{}{}, api.Err(err)
 		})
 
+	api.Register(s, huma.Operation{OperationID: "tokens-mode", Method: http.MethodPut, Path: "/api/v1/tokens/{id}/mode", Summary: "Pick what a token's client gets: everyday tools or the developer's", Tags: []string{tag}},
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"64"`
+			Body struct {
+				Mode string `json:"mode" enum:"lite,dev"`
+			}
+		},
+		) (*struct{}, error) {
+			return &struct{}{}, ownerMark(ctx, func() error { return a.SetMode(ctx, in.ID, in.Body.Mode) })
+		})
+
+	api.Register(s, huma.Operation{OperationID: "tokens-chat-rights", Method: http.MethodPut, Path: "/api/v1/tokens/{id}/chat-rights", Summary: "Pick what the agent may do in a lite token's chats: what the token may, or all the agent may", Tags: []string{tag}},
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"64"`
+			Body struct {
+				Rights string `json:"rights" enum:"token,agent"`
+			}
+		},
+		) (*struct{}, error) {
+			return &struct{}{}, ownerMark(ctx, func() error { return a.SetChatRights(ctx, in.ID, in.Body.Rights) })
+		})
+
 	api.Register(s, huma.Operation{OperationID: "tokens-revoke", Method: http.MethodDelete, Path: "/api/v1/tokens/{id}", Summary: "Revoke an API token", Tags: []string{tag}},
 		func(ctx context.Context, in *struct {
 			ID string `path:"id" maxLength:"64"`
@@ -403,4 +426,15 @@ const recentWindow = 10 * time.Minute
 
 func recentOwner(ctx context.Context, a *auth.Service) error {
 	return api.RecentOwner(ctx, a, recentWindow, a.Now())
+}
+
+func ownerMark(ctx context.Context, set func() error) error {
+	if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+		return huma.Error403Forbidden("owner only")
+	}
+	err := set()
+	if errors.Is(err, auth.ErrBadToken) {
+		return huma.Error404NotFound("not found")
+	}
+	return api.Err(err)
 }

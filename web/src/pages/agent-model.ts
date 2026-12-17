@@ -165,7 +165,12 @@ export function toMessages(
         },
       }
     }
-    return { id: it.id, role: it.role === "you" ? "you" : "agent", text: it.text ?? "", time: time(it.at) }
+    return {
+      id: it.id,
+      role: it.role === "you" || it.role === "client" ? "you" : "agent",
+      text: it.text ?? "",
+      time: time(it.at),
+    }
   })
 }
 
@@ -175,9 +180,30 @@ export function settingMap(list: readonly Setting[] | undefined): Map<string, Se
 
 export const MCP_SCOPE = "mcp.use"
 
-export function mcpTokenScopes(picked: readonly string[]): string[] {
-  return [MCP_SCOPE, ...new Set(picked.filter((s) => s !== MCP_SCOPE && (MCP_SCOPES as readonly string[]).includes(s)))]
+export type TokenMode = "lite" | "dev"
+
+export function mcpScopes(mode: TokenMode): readonly string[] {
+  return mode === "lite" ? [...new Set([...LITE_SCOPES, ...MCP_SCOPES])] : MCP_SCOPES
 }
+
+export function mcpTokenScopes(picked: readonly string[], mode: TokenMode): string[] {
+  return [MCP_SCOPE, ...new Set(picked.filter((s) => s !== MCP_SCOPE && mcpScopes(mode).includes(s)))]
+}
+
+export const LITE_SCOPES = [
+  "skills.run",
+  "agent.chat",
+  "wallet.read",
+  "wallet.write",
+  "calendar.read",
+  "calendar.write",
+  "contacts.read",
+  "contacts.write",
+  "tasks.read",
+  "tasks.write",
+  "inbox.read",
+  "inbox.write",
+] as const
 
 export const MCP_SCOPES = [
   "skills.read",

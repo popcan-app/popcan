@@ -52,6 +52,15 @@ export function splitTokens(tokens: readonly AdminToken[]): { mcp: AdminToken[];
   }
 }
 
+const holds = (x: AdminToken, scope: string) =>
+  x.scopes.some((s) => s === scope || s === "*" || s === `${scope.split(".")[0]}.*`)
+
+export const servesMcp = (x: AdminToken): boolean => holds(x, MCP_SCOPE)
+
+export function chatsWithAgent(x: AdminToken): boolean {
+  return x.mode === "lite" && servesMcp(x) && holds(x, "agent.chat")
+}
+
 export function expiryDays(maxDays: number): number[] {
   return TOKEN_DAYS.filter((d) => d <= maxDays)
 }

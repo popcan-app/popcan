@@ -69,7 +69,8 @@ func (s *Service) caller(ctx context.Context, t Task, starter string) (skills.Ca
 		if err != nil {
 			return c, ErrNoToken
 		}
-		if t.Kind == KindAgent && !p.Can(scopeAgent) {
+		// A lite token talks to the agent only in chats of its own, which keep its name on every message and to its rights.
+		if t.Kind == KindAgent && (p.Lite() || !p.Can(scopeAgent)) {
 			return c, ErrDenied
 		}
 	}

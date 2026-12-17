@@ -172,6 +172,13 @@
           "cards": {
             "type": "boolean"
           },
+          "chatRights": {
+            "enum": [
+              "token",
+              "agent"
+            ],
+            "type": "string"
+          },
           "created": {
             "format": "int64",
             "type": "integer"
@@ -186,6 +193,13 @@
           "lastUsed": {
             "format": "int64",
             "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "lite",
+              "dev"
+            ],
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -207,7 +221,9 @@
           "scopes",
           "created",
           "autonomous",
-          "cards"
+          "cards",
+          "mode",
+          "chatRights"
         ],
         "type": "object"
       },
@@ -1647,6 +1663,10 @@
       "Chat": {
         "additionalProperties": false,
         "properties": {
+          "client": {
+            "description": "The API client that opened the chat with its token and the only one that writes in it",
+            "type": "string"
+          },
           "connection": {
             "type": "string"
           },
@@ -1681,7 +1701,8 @@
             "enum": [
               "chat",
               "task",
-              "repair"
+              "repair",
+              "client"
             ],
             "type": "string"
           },
@@ -1744,10 +1765,12 @@
             "type": "string"
           },
           "role": {
+            "description": "client is the API client that opened the chat",
             "enum": [
               "you",
               "agent",
-              "tool"
+              "tool",
+              "client"
             ],
             "type": "string"
           },
@@ -14356,6 +14379,22 @@
         ],
         "type": "object"
       },
+      "Tokens-chat-rightsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "rights": {
+            "enum": [
+              "token",
+              "agent"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "rights"
+        ],
+        "type": "object"
+      },
       "Tokens-createRequest": {
         "additionalProperties": false,
         "properties": {
@@ -14369,6 +14408,14 @@
             "maximum": 3650,
             "minimum": 0,
             "type": "integer"
+          },
+          "mode": {
+            "description": "lite (the default) offers everyday tools and the owner's agent; dev also offers everything that writes code or drives the phone, as far as the scopes go",
+            "enum": [
+              "lite",
+              "dev"
+            ],
+            "type": "string"
           },
           "name": {
             "maxLength": 80,
@@ -14385,6 +14432,22 @@
         "required": [
           "name",
           "scopes"
+        ],
+        "type": "object"
+      },
+      "Tokens-modeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "lite",
+              "dev"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
         ],
         "type": "object"
       },
@@ -35539,6 +35602,96 @@
           }
         },
         "summary": "Say whether the token's client shows cards, so the owner may approve payments and confirmations in it",
+        "tags": [
+          "Session"
+        ]
+      }
+    },
+    "/api/v1/tokens/{id}/chat-rights": {
+      "put": {
+        "operationId": "tokens-chat-rights",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tokens-chat-rightsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pick what the agent may do in a lite token's chats: what the token may, or all the agent may",
+        "tags": [
+          "Session"
+        ]
+      }
+    },
+    "/api/v1/tokens/{id}/mode": {
+      "put": {
+        "operationId": "tokens-mode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tokens-modeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pick what a token's client gets: everyday tools or the developer's",
         "tags": [
           "Session"
         ]

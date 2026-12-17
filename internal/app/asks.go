@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -59,7 +60,7 @@ func (a *App) wireAsks(ctx context.Context, now func() time.Time) {
 type skillAsks struct{ a *App }
 
 func (s skillAsks) Request(ctx context.Context, c skills.AskCaller, r skills.AskRequest) (json.RawMessage, error) {
-	caller := asks.Caller{Key: "skill:" + c.Skill, Label: "Skill " + c.Skill, Run: c.Run, After: c.After, Chat: chatref.Chat(ctx), Unattended: true}
+	caller := asks.Caller{Key: "skill:" + c.Skill, Label: "Skill " + c.Skill, Run: c.Run, After: c.After, Chat: chatref.Chat(ctx), Unattended: true, OnlyOwner: s.a.forClient(ctx, c.Run)}
 	if c.Draft {
 		caller.Run, caller.After, caller.Unattended = "draft:"+c.Skill, "draft:"+c.Skill, false
 	}
@@ -85,13 +86,26 @@ func (s skillAsks) Request(ctx context.Context, c skills.AskCaller, r skills.Ask
 	return nil, skills.ErrRefused
 }
 
+// forClient says whether the agent made this call or run for an API client's chat. A run works apart from the chat
+// that started it, so its own record tells. One that cannot be read counts as a client's.
+func (a *App) forClient(ctx context.Context, run string) bool {
+	if chatref.Client(ctx) != "" {
+		return true
+	}
+	if run == "" || a.Agents.Runs == nil {
+		return false
+	}
+	r, err := a.Agents.Runs.Get(ctx, run)
+	return err != nil || agent.ForClient(r.CallerKind, r.CallerID)
+}
+
 type ownerAsk struct{ asks *asks.Service }
 
 func askerKey(c toolbox.Caller) string { return c.Kind + ":" + c.ID }
 
 // asker ties a request to the caller and, inside an agent chat, to that chat, so another chat cannot read its answer.
 func asker(ctx context.Context, c toolbox.Caller) asks.Caller {
-	return asks.Caller{Key: askerKey(c), Label: asking(ctx, c.Label), Chat: chatref.Chat(ctx), Unattended: c.Unattended}
+	return asks.Caller{Key: askerKey(c), Label: asking(ctx, c.Label), Chat: chatref.Chat(ctx), Unattended: c.Unattended, OnlyOwner: c.Client != ""}
 }
 
 func (o ownerAsk) Ask(ctx context.Context, c toolbox.Caller, q toolbox.Question) (asks.Ask, error) {
@@ -133,7 +147,7 @@ func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (string, 
 		sender = agent.CallerLabel
 	}
 	t, err := x.in.RequestApproval(ctx, inbox.ApprovalRequest{
-		Asker: agent.ApprovalAsker, Ref: r.Ref, Sender: sender, SenderKey: "agent:" + agent.CallerID,
+		Asker: agent.ApprovalAsker, Ref: r.Ref, Sender: sender, SenderKey: "agent:" + cmp.Or(r.Caller, agent.CallerID),
 		Title: r.Title, Body: r.Body, Details: r.Details, GrantKey: r.GrantKey, TTL: r.TTL, Chat: r.Chat,
 	})
 	return t.ID, t.Decision == inbox.AllowAlways, err
@@ -142,7 +156,7 @@ func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (string, 
 func (x agentApprovals) Withdraw(ctx context.Context, item string) { _ = x.in.Withdraw(ctx, item) }
 
 func (x agentApprovals) caller(r agent.Approval) asks.Caller {
-	return asks.Caller{Key: "agent:" + agent.CallerID, Label: r.Sender, Chat: r.Chat, Unattended: true}
+	return asks.Caller{Key: "agent:" + cmp.Or(r.Caller, agent.CallerID), Label: r.Sender, Chat: r.Chat, Unattended: true, OnlyOwner: r.OnlyOwner}
 }
 
 func (x agentApprovals) Passed(ctx context.Context, r agent.Approval) {

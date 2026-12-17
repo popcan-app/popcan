@@ -55,6 +55,17 @@ func (q *Queries) CountAgentChats(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countAgentChatsOfToken = `-- name: CountAgentChatsOfToken :one
+SELECT COUNT(*) FROM agent_chats WHERE token_id = ?
+`
+
+func (q *Queries) CountAgentChatsOfToken(ctx context.Context, tokenID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAgentChatsOfToken, tokenID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countAgentConnections = `-- name: CountAgentConnections :one
 SELECT COUNT(*) FROM agent_connections
 `
@@ -122,7 +133,7 @@ func (q *Queries) FailRunningAgentChats(ctx context.Context) error {
 }
 
 const getAgentChat = `-- name: GetAgentChat :one
-SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq FROM agent_chats WHERE id = ?
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client FROM agent_chats WHERE id = ?
 `
 
 func (q *Queries) GetAgentChat(ctx context.Context, id string) (AgentChat, error) {
@@ -146,6 +157,8 @@ func (q *Queries) GetAgentChat(ctx context.Context, id string) (AgentChat, error
 		&i.Session,
 		&i.SessionConnection,
 		&i.SessionSeq,
+		&i.TokenID,
+		&i.Client,
 	)
 	return i, err
 }
@@ -176,7 +189,7 @@ func (q *Queries) GetAgentConnection(ctx context.Context, id string) (AgentConne
 }
 
 const insertAgentChat = `-- name: InsertAgentChat :exec
-INSERT INTO agent_chats (id, title, source, task_id, device, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'idle', ?, ?)
+INSERT INTO agent_chats (id, title, source, task_id, device, token_id, client, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?)
 `
 
 type InsertAgentChatParams struct {
@@ -185,6 +198,8 @@ type InsertAgentChatParams struct {
 	Source    string
 	TaskID    string
 	Device    string
+	TokenID   string
+	Client    string
 	CreatedAt int64
 	UpdatedAt int64
 }
@@ -196,6 +211,8 @@ func (q *Queries) InsertAgentChat(ctx context.Context, arg InsertAgentChatParams
 		arg.Source,
 		arg.TaskID,
 		arg.Device,
+		arg.TokenID,
+		arg.Client,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -257,7 +274,7 @@ func (q *Queries) InsertAgentMessage(ctx context.Context, arg InsertAgentMessage
 }
 
 const listAgentChats = `-- name: ListAgentChats :many
-SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq FROM agent_chats ORDER BY updated_at DESC, id DESC LIMIT ?
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client FROM agent_chats ORDER BY updated_at DESC, id DESC LIMIT ?
 `
 
 func (q *Queries) ListAgentChats(ctx context.Context, limit int64) ([]AgentChat, error) {
@@ -287,6 +304,60 @@ func (q *Queries) ListAgentChats(ctx context.Context, limit int64) ([]AgentChat,
 			&i.Session,
 			&i.SessionConnection,
 			&i.SessionSeq,
+			&i.TokenID,
+			&i.Client,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAgentChatsOfToken = `-- name: ListAgentChatsOfToken :many
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client FROM agent_chats WHERE token_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?
+`
+
+type ListAgentChatsOfTokenParams struct {
+	TokenID string
+	Limit   int64
+}
+
+func (q *Queries) ListAgentChatsOfToken(ctx context.Context, arg ListAgentChatsOfTokenParams) ([]AgentChat, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentChatsOfToken, arg.TokenID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentChat{}
+	for rows.Next() {
+		var i AgentChat
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Source,
+			&i.TaskID,
+			&i.Device,
+			&i.Status,
+			&i.Error,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.Bytes,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Connection,
+			&i.Observe,
+			&i.Session,
+			&i.SessionConnection,
+			&i.SessionSeq,
+			&i.TokenID,
+			&i.Client,
 		); err != nil {
 			return nil, err
 		}
@@ -381,6 +452,17 @@ SELECT id FROM agent_chats WHERE status != 'running' ORDER BY updated_at, id LIM
 
 func (q *Queries) OldestAgentChat(ctx context.Context) (string, error) {
 	row := q.db.QueryRowContext(ctx, oldestAgentChat)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const oldestAgentChatOfToken = `-- name: OldestAgentChatOfToken :one
+SELECT id FROM agent_chats WHERE token_id = ? AND status != 'running' ORDER BY updated_at, id LIMIT 1
+`
+
+func (q *Queries) OldestAgentChatOfToken(ctx context.Context, tokenID string) (string, error) {
+	row := q.db.QueryRowContext(ctx, oldestAgentChatOfToken, tokenID)
 	var id string
 	err := row.Scan(&id)
 	return id, err

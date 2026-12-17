@@ -36,7 +36,7 @@ func (q *Queries) CountRecoveryCodes(ctx context.Context) (int64, error) {
 }
 
 const createAPIToken = `-- name: CreateAPIToken :exec
-INSERT INTO api_tokens (id, name, token_hash, scopes, created_at, expires_at, autonomous) VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO api_tokens (id, name, token_hash, scopes, created_at, expires_at, autonomous, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateAPITokenParams struct {
@@ -47,6 +47,7 @@ type CreateAPITokenParams struct {
 	CreatedAt  int64
 	ExpiresAt  sql.NullInt64
 	Autonomous int64
+	Mode       string
 }
 
 func (q *Queries) CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) error {
@@ -58,6 +59,7 @@ func (q *Queries) CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) 
 		arg.CreatedAt,
 		arg.ExpiresAt,
 		arg.Autonomous,
+		arg.Mode,
 	)
 	return err
 }
@@ -186,7 +188,7 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash string) error {
 }
 
 const getAPIToken = `-- name: GetAPIToken :one
-SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards FROM api_tokens WHERE id = ? AND revoked_at IS NULL
+SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards, mode, chat_rights FROM api_tokens WHERE id = ? AND revoked_at IS NULL
 `
 
 func (q *Queries) GetAPIToken(ctx context.Context, id string) (ApiToken, error) {
@@ -203,12 +205,14 @@ func (q *Queries) GetAPIToken(ctx context.Context, id string) (ApiToken, error) 
 		&i.ExpiresAt,
 		&i.Autonomous,
 		&i.Cards,
+		&i.Mode,
+		&i.ChatRights,
 	)
 	return i, err
 }
 
 const getAPITokenByHash = `-- name: GetAPITokenByHash :one
-SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL
+SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards, mode, chat_rights FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL
 `
 
 func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash string) (ApiToken, error) {
@@ -225,6 +229,8 @@ func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash string) (ApiT
 		&i.ExpiresAt,
 		&i.Autonomous,
 		&i.Cards,
+		&i.Mode,
+		&i.ChatRights,
 	)
 	return i, err
 }
@@ -263,7 +269,7 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash string) (Session, er
 }
 
 const listAPITokens = `-- name: ListAPITokens :many
-SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards FROM api_tokens ORDER BY created_at DESC, id
+SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards, mode, chat_rights FROM api_tokens ORDER BY created_at DESC, id
 `
 
 func (q *Queries) ListAPITokens(ctx context.Context) ([]ApiToken, error) {
@@ -286,6 +292,8 @@ func (q *Queries) ListAPITokens(ctx context.Context) ([]ApiToken, error) {
 			&i.ExpiresAt,
 			&i.Autonomous,
 			&i.Cards,
+			&i.Mode,
+			&i.ChatRights,
 		); err != nil {
 			return nil, err
 		}
@@ -438,6 +446,40 @@ type SetAPITokenCardsParams struct {
 
 func (q *Queries) SetAPITokenCards(ctx context.Context, arg SetAPITokenCardsParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setAPITokenCards, arg.Cards, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setAPITokenChatRights = `-- name: SetAPITokenChatRights :execrows
+UPDATE api_tokens SET chat_rights = ? WHERE id = ? AND revoked_at IS NULL
+`
+
+type SetAPITokenChatRightsParams struct {
+	ChatRights string
+	ID         string
+}
+
+func (q *Queries) SetAPITokenChatRights(ctx context.Context, arg SetAPITokenChatRightsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAPITokenChatRights, arg.ChatRights, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setAPITokenMode = `-- name: SetAPITokenMode :execrows
+UPDATE api_tokens SET mode = ? WHERE id = ? AND revoked_at IS NULL
+`
+
+type SetAPITokenModeParams struct {
+	Mode string
+	ID   string
+}
+
+func (q *Queries) SetAPITokenMode(ctx context.Context, arg SetAPITokenModeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAPITokenMode, arg.Mode, arg.ID)
 	if err != nil {
 		return 0, err
 	}

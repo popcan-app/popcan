@@ -16,7 +16,9 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/agenttools/terminal"
 	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/calendar"
 	"github.com/popcan-app/popcan/internal/cards"
+	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/sharpen"
@@ -74,6 +76,15 @@ type Deps struct {
 	// RunScreen is a picture, free of secrets, of the display a work holds; an error when the work holds it no longer.
 	RunScreen func(ctx context.Context, work string, display int) (agenttools.Image, error)
 	pictures  *runPictures
+
+	// Calendar, Contacts and Inbox back the tools only lite callers get: the rest use the REST API or the phone.
+	Calendar *calendar.Service
+	Contacts *contacts.Service
+	Inbox    Inbox
+	// Zone is the server's time zone, for times a caller writes without one.
+	Zone *time.Location
+	// Chats hands tasks of lite callers to the owner's agent.
+	Chats Chats
 }
 
 func (d Deps) screenText(ctx context.Context) bool { return d.ScreenText == nil || d.ScreenText(ctx) }
@@ -99,6 +110,7 @@ func Default(d Deps) (*Box, error) {
 		tools = append(tools, authoringTools(d)...)
 		tools = append(tools, runWaitTool(d))
 		tools = append(tools, runCardTools(d)...)
+		tools = append(tools, functionTools(d)...)
 	}
 	if d.Owner != nil {
 		tools = append(tools, askTools(d)...)
@@ -209,10 +221,15 @@ func Default(d Deps) (*Box, error) {
 			},
 		})
 	}
-	b, err := New(tools...)
+	tools = append(tools, surfaceTools(d)...)
+	if d.Chats != nil {
+		tools = append(tools, chatTools(d)...)
+	}
+	b, err := New(withLite(tools)...)
 	if err != nil {
 		return nil, err
 	}
+	b.deps = d
 	b.works = d.Works
 	b.mask = d.Mask
 	b.obs = &observer{d: d, works: d.Works}
@@ -268,69 +285,79 @@ func skillTools(d Deps) []Tool {
 			}, "ref"),
 			Card: &CardSpec{Name: cards.Run, Calls: []string{RunCard, runStop}},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
-				in, err := decode[struct {
-					Ref     string          `json:"ref"`
-					Params  json.RawMessage `json:"params"`
-					Profile int             `json:"profile"`
-					Display *int            `json:"display"`
-					Work    string          `json:"work"`
-				}](args)
+				in, err := decode[functionCall](args)
 				if err != nil {
 					return Result{}, err
 				}
-				slug, fn, err := skills.ParseRef(in.Ref)
-				if err != nil {
-					return Result{}, ErrArgs
-				}
-				sc := c.Skills()
-				if _, err := d.Skills.Authorize(ctx, sc, slug, fn); err != nil {
-					return Result{}, err
-				}
-				req := runs.Request{Ref: in.Ref, Params: in.Params, Caller: sc, CallerLabel: c.Label, Profile: in.Profile}
-				if req.Work, req.Display, err = d.runWork(ctx, c, in.Work, in.Display); err != nil {
-					return Result{}, err
-				}
-				r, err := d.Runs.Submit(ctx, req)
-				if err != nil {
-					return Result{}, err
-				}
-				r, err = d.Runs.Wait(ctx, r.ID, d.Wait)
-				if err != nil {
-					return Result{}, err
-				}
-				if active(r) {
-					res, err := jsonText(d.waitView(ctx, r, 0))
-					if err != nil {
-						return Result{}, err
-					}
-					return d.withRunCard(ctx, c, r, res)
-				}
-				if r.Status == runs.StatusWaiting && c.Unattended {
-					d.releasePhone(ctx, c)
-				}
-				logs, omitted := lastLogs(r)
-				seen := runProgress{}
-				seen.Steps = newer(r.Steps, 0, &seen.Omitted)
-				res, err := jsonText(struct {
-					Run     string            `json:"run"`
-					Status  string            `json:"status"`
-					Work    string            `json:"work,omitempty"`
-					Result  json.RawMessage   `json:"result,omitempty"`
-					Error   string            `json:"error,omitempty"`
-					Seconds int64             `json:"ranSeconds"`
-					Steps   []runs.RunStep    `json:"steps,omitempty"`
-					Logs    []scripthost.Line `json:"logs,omitempty"`
-					Omitted int               `json:"omitted,omitempty"`
-					Next    string            `json:"next,omitempty"`
-					Owner   []runRequest      `json:"requests,omitempty"`
-				}{r.ID, r.Status, r.Work, r.Result, r.Error, elapsed(r), seen.Steps, logs, omitted + seen.Omitted, d.waitingNext(ctx, r), d.requestsOf(ctx, r)})
-				if err != nil {
-					return Result{}, err
-				}
-				return d.withRunCard(ctx, c, r, res)
+				return d.callFunction(ctx, c, in)
 			},
 		},
 	}
+}
+
+type functionCall struct {
+	Ref     string          `json:"ref"`
+	Params  json.RawMessage `json:"params"`
+	Profile int             `json:"profile"`
+	Display *int            `json:"display"`
+	Work    string          `json:"work"`
+}
+
+func (d Deps) callFunction(ctx context.Context, c Caller, in functionCall) (Result, error) {
+	slug, fn, err := skills.ParseRef(in.Ref)
+	if err != nil {
+		return Result{}, ErrArgs
+	}
+	sc := c.Skills()
+	if _, err := d.Skills.Authorize(ctx, sc, slug, fn); err != nil {
+		return Result{}, err
+	}
+	req := runs.Request{Ref: in.Ref, Params: in.Params, Caller: sc, CallerLabel: c.Label, Profile: in.Profile}
+	if req.Work, req.Display, err = d.runWork(ctx, c, in.Work, in.Display); err != nil {
+		return Result{}, err
+	}
+	r, err := d.Runs.Submit(ctx, req)
+	if err != nil {
+		return Result{}, err
+	}
+	r, err = d.Runs.Wait(ctx, r.ID, d.Wait)
+	if err != nil {
+		return Result{}, err
+	}
+	if active(r) {
+		res, err := jsonText(d.viewFor(ctx, c, r, 0))
+		if err != nil {
+			return Result{}, err
+		}
+		return d.withRunCard(ctx, c, r, res)
+	}
+	if r.Status == runs.StatusWaiting && c.Unattended {
+		d.releasePhone(ctx, c)
+	}
+	wk := r.Work
+	if c.Lite {
+		wk = ""
+	}
+	logs, omitted := lastLogs(r)
+	seen := runProgress{}
+	seen.Steps = newer(r.Steps, 0, &seen.Omitted)
+	res, err := jsonText(struct {
+		Run     string            `json:"run"`
+		Status  string            `json:"status"`
+		Work    string            `json:"work,omitempty"`
+		Result  json.RawMessage   `json:"result,omitempty"`
+		Error   string            `json:"error,omitempty"`
+		Seconds int64             `json:"ranSeconds"`
+		Steps   []runs.RunStep    `json:"steps,omitempty"`
+		Logs    []scripthost.Line `json:"logs,omitempty"`
+		Omitted int               `json:"omitted,omitempty"`
+		Next    string            `json:"next,omitempty"`
+		Owner   []runRequest      `json:"requests,omitempty"`
+	}{r.ID, r.Status, wk, r.Result, r.Error, elapsed(r), seen.Steps, logs, omitted + seen.Omitted, d.waitingNext(ctx, r), d.requestsOf(ctx, r)})
+	if err != nil {
+		return Result{}, err
+	}
+	return d.withRunCard(ctx, c, r, res)
 }
 
 func shot(ctx context.Context, dev agenttools.Devices, disp, side int, crop *[4]int) (Result, error) {
@@ -938,6 +965,9 @@ func widgetTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
+				if err := d.buttons(ctx, c, widgetdef.Actions(in.Definition.Face, in.Definition.Blocks)); err != nil {
+					return Result{}, err
+				}
 				w, err := d.Widgets.Define(ctx, c.widgetOwner(), in.ID, in.Definition)
 				if err != nil {
 					return Result{}, err
@@ -955,6 +985,9 @@ func widgetTools(d Deps) []Tool {
 					Blocks widgetdef.Blocks `json:"blocks"`
 				}](args)
 				if err != nil {
+					return Result{}, err
+				}
+				if err := d.buttons(ctx, c, widgetdef.Actions(in.Face, in.Blocks)); err != nil {
 					return Result{}, err
 				}
 				w, err := d.Widgets.Update(ctx, c.widgetOwner(), in.ID, in.Face, in.Blocks)

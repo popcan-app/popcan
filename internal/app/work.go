@@ -113,7 +113,7 @@ func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func
 	if c.Source == agent.SourceTask {
 		kind = work.KindTask
 	}
-	w, err := a.Works.Begin(kind, callerKey("agent", agent.CallerID), c.Title, 0)
+	w, err := a.Works.Begin(kind, callerKey("agent", c.CallerID()), c.Title, 0)
 	if err != nil {
 		return ctx, func() {}
 	}

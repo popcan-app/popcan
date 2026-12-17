@@ -69,7 +69,7 @@ func errHTTP(err error) error {
 		return huma.Error404NotFound("connection not found")
 	case errors.Is(err, ErrInvalid), errors.Is(err, ErrConnInvalid), errors.Is(err, host.ErrCode):
 		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, ErrOwnerOnly):
+	case errors.Is(err, ErrOwnerOnly), errors.Is(err, ErrClientChat):
 		return huma.Error403Forbidden(err.Error())
 	case errors.Is(err, host.ErrUnavailable):
 		return huma.Error503ServiceUnavailable(err.Error())
@@ -79,7 +79,7 @@ func errHTTP(err error) error {
 		return huma.Error503ServiceUnavailable(err.Error())
 	case errors.Is(err, ErrBusy), errors.Is(err, ErrBudget):
 		return huma.Error429TooManyRequests(err.Error())
-	case errors.Is(err, ErrDisabled), errors.Is(err, ErrNoConsent), errors.Is(err, ErrNoProvider), errors.Is(err, ErrRunning), errors.Is(err, ErrChatFull):
+	case errors.Is(err, ErrDisabled), errors.Is(err, ErrNoConsent), errors.Is(err, ErrNoProvider), errors.Is(err, ErrRunning), errors.Is(err, ErrChatFull), errors.Is(err, ErrClientGone):
 		return huma.Error409Conflict(err.Error())
 	}
 	return api.Fail(err, "the agent failed")
