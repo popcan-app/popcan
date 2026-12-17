@@ -50,6 +50,8 @@ func mailErr(err error) error {
 		return skills.ErrCommInvalid
 	case errors.Is(err, mail.ErrFull), errors.Is(err, inbox.ErrFull):
 		return skills.ErrCommLimit
+	case errors.Is(err, mail.ErrUnsure):
+		return skills.ErrCommUnsure
 	case errors.Is(err, mail.ErrSend):
 		return skills.ErrCommFailed
 	}
@@ -68,7 +70,9 @@ func smsErr(err error) error {
 		return skills.ErrCommInvalid
 	case errors.Is(err, numbers.ErrPaused), errors.Is(err, numbers.ErrPriceUnknown), errors.Is(err, numbers.ErrTooMany):
 		return skills.ErrCommLimit
-	case errors.Is(err, numbers.ErrSend), errors.Is(err, numbers.ErrPartial):
+	case errors.Is(err, numbers.ErrUnsure), errors.Is(err, numbers.ErrPartial):
+		return skills.ErrCommUnsure
+	case errors.Is(err, numbers.ErrSend):
 		return skills.ErrCommFailed
 	}
 	return err

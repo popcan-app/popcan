@@ -58,6 +58,7 @@ type AgentSend struct {
 	N       int64
 	Task    string
 	At      int64
+	BackAt  int64
 }
 
 type AgentdataPolicy struct {

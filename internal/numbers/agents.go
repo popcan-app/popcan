@@ -204,6 +204,8 @@ func failReason(err error) string {
 		return "The line cannot send SMS"
 	case errors.Is(err, ErrPartial):
 		return "Only part of the message was sent"
+	case errors.Is(err, ErrUnsure):
+		return "The provider did not confirm it, so it may have been sent"
 	case errors.Is(err, ErrSend):
 		return "The provider did not take the message"
 	case errors.Is(err, ErrNotFound):
@@ -222,6 +224,8 @@ func errName(err error) string {
 		return "partial"
 	case errors.Is(err, ErrPriceUnknown):
 		return "price-unknown"
+	case errors.Is(err, ErrUnsure):
+		return "unsure"
 	case errors.Is(err, ErrSend):
 		return "send"
 	case errors.Is(err, ErrNotFound):

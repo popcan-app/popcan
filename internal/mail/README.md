@@ -31,7 +31,7 @@ An alias is an address at one of the alias domains, named by `mail.aliasNaming` 
 
 ## Sending
 
-`mail-send` (owner session only) builds a `text/plain` UTF-8 message (quoted-printable) with From (display name and the chosen address of the mailbox), To, Cc (at most 50 recipients in all, each checked so no header or SMTP command can be smuggled), Subject, Date, a new Message-Id at the mailbox's domain and the signature after `-- `. A reply (`replyTo`: a stored message id) sets In-Reply-To to that message's Message-Id and References to its References plus that id (the last 20). The sent message is stored in `sent`.
+`mail-send` (owner session only) builds a `text/plain` UTF-8 message (quoted-printable) with From (display name and the chosen address of the mailbox), To, Cc (at most 50 recipients in all, an address named twice written to once, each checked so no header or SMTP command can be smuggled), Subject, Date, a new Message-Id at the mailbox's domain and the signature after `-- `. A reply (`replyTo`: a stored message id) sets In-Reply-To to that message's Message-Id and References to its References plus that id (the last 20). The sent message is stored in `sent`.
 
 ## What agents may do
 

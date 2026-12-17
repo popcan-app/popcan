@@ -6,7 +6,10 @@ DELETE FROM agent_sends WHERE id = ?;
 
 -- name: SendCount :one
 SELECT CAST(COALESCE(SUM(n), 0) AS INTEGER) FROM agent_sends
-WHERE channel = sqlc.arg(channel) AND at > sqlc.arg(since) AND (CAST(sqlc.arg(task) AS TEXT) = '' OR task = sqlc.arg(task));
+WHERE channel = sqlc.arg(channel) AND at > sqlc.arg(since) AND (at <= sqlc.arg(now) OR back_at = 0 OR back_at > sqlc.arg(since)) AND (CAST(sqlc.arg(task) AS TEXT) = '' OR task = sqlc.arg(task));
+
+-- name: SendClockBack :exec
+UPDATE agent_sends SET back_at = sqlc.arg(now) WHERE at > sqlc.arg(now) AND back_at = 0;
 
 -- name: SendPrune :exec
 DELETE FROM agent_sends WHERE at < ?;

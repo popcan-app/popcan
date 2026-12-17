@@ -32,16 +32,32 @@ type MailSendInput struct {
 	From    string   `json:"from,omitempty" maxLength:"320"`
 }
 
-func cleanRecipients(in []string) ([]*gomail.Address, error) {
+// everybody answers the addresses of To and Cc, each one once; an address in both stays in To.
+func everybody(in MailSendInput) (to, cc []*gomail.Address, err error) {
+	seen := map[string]bool{}
+	if to, err = cleanRecipients(in.To, seen); err != nil {
+		return nil, nil, err
+	}
+	if cc, err = cleanRecipients(in.Cc, seen); err != nil {
+		return nil, nil, err
+	}
+	if len(to) == 0 || len(to)+len(cc) > maxRecipients {
+		return nil, nil, ErrInvalid
+	}
+	return to, cc, nil
+}
+
+func cleanRecipients(in []string, seen map[string]bool) ([]*gomail.Address, error) {
 	out := make([]*gomail.Address, 0, len(in))
 	for _, a := range in {
 		a = strings.ToLower(strings.TrimSpace(a))
-		if a == "" {
+		if a == "" || seen[a] {
 			continue
 		}
 		if !validAddress(a) {
 			return nil, ErrInvalid
 		}
+		seen[a] = true
 		out = append(out, &gomail.Address{Address: a})
 	}
 	return out, nil
@@ -74,16 +90,9 @@ func (s *Service) send(ctx context.Context, in MailSendInput) (m MailMessage, le
 	if err != nil {
 		return MailMessage{}, false, err
 	}
-	to, err := cleanRecipients(in.To)
+	to, cc, err := everybody(in)
 	if err != nil {
 		return MailMessage{}, false, err
-	}
-	cc, err := cleanRecipients(in.Cc)
-	if err != nil {
-		return MailMessage{}, false, err
-	}
-	if len(to) == 0 || len(to)+len(cc) > maxRecipients {
-		return MailMessage{}, false, ErrInvalid
 	}
 	subject := textcap.Line(in.Subject, 1000)
 	body := textcap.Clean(in.Body, maxBody)
@@ -157,11 +166,14 @@ func (s *Service) send(ctx context.Context, in MailSendInput) (m MailMessage, le
 		if errors.Is(err, mailbox.ErrAuth) {
 			_ = s.st.Q.MailAccountSetError(ctx, db.MailAccountSetErrorParams{Error: errAuth, SyncedAt: r.SyncedAt, ID: r.ID})
 		}
-		return MailMessage{}, mayHaveLeft(err), ErrSend
+		if mayHaveLeft(err) {
+			return MailMessage{}, true, ErrUnsure
+		}
+		return MailMessage{}, false, ErrSend
 	}
 	id, err := s.ingest(ctx, r, raw, "sent", FolderSent, true)
 	if err != nil || id == "" {
-		return MailMessage{}, true, ErrSend
+		return MailMessage{}, true, ErrUnsure
 	}
 	s.log.Info("mail sent", "account", r.ID, "recipients", len(rcpt), "reply", inReplyTo != "")
 	m, err = s.Message(ctx, id)

@@ -78,16 +78,9 @@ func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentS
 	if err != nil {
 		return MailAgentSend{}, err
 	}
-	to, err := cleanRecipients(in.To)
+	to, cc, err := everybody(in)
 	if err != nil {
 		return MailAgentSend{}, err
-	}
-	cc, err := cleanRecipients(in.Cc)
-	if err != nil {
-		return MailAgentSend{}, err
-	}
-	if len(to) == 0 || len(to)+len(cc) > maxRecipients {
-		return MailAgentSend{}, ErrInvalid
 	}
 	if policy == SendReplies && !onlyReplyParties(orig, append(append(to[:0:0], to...), cc...)) {
 		return MailAgentSend{}, ErrForbidden
@@ -233,7 +226,10 @@ func (s *Service) sendOut(ctx context.Context, id string) (left bool, err error)
 	if err != nil {
 		_ = s.st.Q.MailOutboxSetStatus(ctx, db.MailOutboxSetStatusParams{Status: OutboxFailed, ID: id})
 		s.log.Warn("agent mail not sent", "outbox", id, "unsure", left)
-		return left, ErrSend
+		if left {
+			return true, ErrUnsure
+		}
+		return false, ErrSend
 	}
 	_ = s.st.Q.MailOutboxSetSent(ctx, db.MailOutboxSetSentParams{SentID: m.ID, ID: id})
 	s.log.Info("agent mail sent", "outbox", id)

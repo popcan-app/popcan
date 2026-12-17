@@ -157,6 +157,9 @@ func (s *Service) Take(ctx context.Context, channel string, n int, task string) 
 	if err != nil {
 		return "", nil, err
 	}
+	if s.q.SendClockBack(ctx, now.Unix()) != nil {
+		return "", nil, ErrStorage
+	}
 	all := s.global(ctx)
 	for _, p := range periods {
 		for _, l := range []struct {
@@ -166,7 +169,7 @@ func (s *Service) Take(ctx context.Context, channel string, n int, task string) 
 			if l.max == nil {
 				continue
 			}
-			used, err := s.used(ctx, channel, l.task, now.Add(-p.span))
+			used, err := s.used(ctx, channel, l.task, now, p.span)
 			if err != nil {
 				return "", nil, err
 			}
@@ -195,8 +198,8 @@ func (s *Service) Release(ctx context.Context, place string) error {
 	return nil
 }
 
-func (s *Service) used(ctx context.Context, channel, task string, since time.Time) (int, error) {
-	n, err := s.q.SendCount(ctx, db.SendCountParams{Channel: channel, Since: since.Unix(), Task: task})
+func (s *Service) used(ctx context.Context, channel, task string, now time.Time, span time.Duration) (int, error) {
+	n, err := s.q.SendCount(ctx, db.SendCountParams{Channel: channel, Since: now.Add(-span).Unix(), Now: now.Unix(), Task: task})
 	if err != nil {
 		return 0, ErrStorage
 	}
@@ -319,7 +322,7 @@ func (s *Service) Usage(ctx context.Context, task string) (SendUsage, error) {
 		to      *SendUses
 	}{{SMS, &out.SMS}, {Mail, &out.Mail}} {
 		for _, p := range periods {
-			n, err := s.used(ctx, c.channel, task, now.Add(-p.span))
+			n, err := s.used(ctx, c.channel, task, now, p.span)
 			if err != nil {
 				return out, err
 			}

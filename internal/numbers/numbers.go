@@ -27,11 +27,13 @@ import (
 )
 
 var (
-	ErrNotFound     = errors.New("numbers: not found")
-	ErrInvalid      = errors.New("numbers: invalid input")
-	ErrFull         = errors.New("numbers: too many services")
-	ErrNoSMS        = errors.New("numbers: this line cannot send SMS")
-	ErrSend         = errors.New("numbers: the provider did not take the message")
+	ErrNotFound = errors.New("numbers: not found")
+	ErrInvalid  = errors.New("numbers: invalid input")
+	ErrFull     = errors.New("numbers: too many services")
+	ErrNoSMS    = errors.New("numbers: this line cannot send SMS")
+	ErrSend     = errors.New("numbers: the provider did not take the message")
+	// ErrUnsure: nobody knows whether the message left.
+	ErrUnsure       = errors.New("numbers: the message may have been sent")
 	ErrProvider     = errors.New("numbers: the provider refused the credentials")
 	ErrHookUnknown  = errors.New("numbers: unknown hook")
 	ErrHookAuth     = errors.New("numbers: hook signature rejected")
@@ -1005,7 +1007,10 @@ func (s *Service) sendNow(ctx context.Context, l db.TelLine, to, text string) (t
 	if err != nil && !partial {
 		_ = s.st.Q.TelSpendCancel(ctx, spend)
 		s.log.Warn("sms send failed", "line", l.ID, "error", errCode(err))
-		return db.TelThread{}, mayHaveLeft(err), ErrSend
+		if mayHaveLeft(err) {
+			return db.TelThread{}, true, ErrUnsure
+		}
+		return db.TelThread{}, false, ErrSend
 	}
 	s.settle(ctx, spend, m)
 	status := ""

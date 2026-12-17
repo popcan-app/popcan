@@ -4,7 +4,8 @@ CREATE TABLE agent_sends (
   channel TEXT NOT NULL CHECK (channel IN ('sms', 'mail')),
   n INTEGER NOT NULL CHECK (n > 0),
   task TEXT NOT NULL DEFAULT '',
-  at INTEGER NOT NULL
+  at INTEGER NOT NULL,
+  back_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX agent_sends_at ON agent_sends (channel, at);
 CREATE INDEX agent_sends_task ON agent_sends (task, channel, at) WHERE task != '';

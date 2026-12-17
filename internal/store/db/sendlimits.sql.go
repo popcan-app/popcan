@@ -9,19 +9,34 @@ import (
 	"context"
 )
 
+const sendClockBack = `-- name: SendClockBack :exec
+UPDATE agent_sends SET back_at = ?1 WHERE at > ?1 AND back_at = 0
+`
+
+func (q *Queries) SendClockBack(ctx context.Context, now int64) error {
+	_, err := q.db.ExecContext(ctx, sendClockBack, now)
+	return err
+}
+
 const sendCount = `-- name: SendCount :one
 SELECT CAST(COALESCE(SUM(n), 0) AS INTEGER) FROM agent_sends
-WHERE channel = ?1 AND at > ?2 AND (CAST(?3 AS TEXT) = '' OR task = ?3)
+WHERE channel = ?1 AND at > ?2 AND (at <= ?3 OR back_at = 0 OR back_at > ?2) AND (CAST(?4 AS TEXT) = '' OR task = ?4)
 `
 
 type SendCountParams struct {
 	Channel string
 	Since   int64
+	Now     int64
 	Task    string
 }
 
 func (q *Queries) SendCount(ctx context.Context, arg SendCountParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, sendCount, arg.Channel, arg.Since, arg.Task)
+	row := q.db.QueryRowContext(ctx, sendCount,
+		arg.Channel,
+		arg.Since,
+		arg.Now,
+		arg.Task,
+	)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err

@@ -152,7 +152,7 @@ type Config struct {
 	// Hide is applied to what a run answers and logs before it is kept.
 	Hide func([]byte) []byte
 	// TaskOf answers the task whose agent chat makes this call.
-	TaskOf func(ctx context.Context) string
+	TaskOf func(ctx context.Context) (string, error)
 }
 
 type live struct {
@@ -254,7 +254,9 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 		req.ForTask = req.TaskID
 	}
 	if req.ForTask == "" && s.cfg.TaskOf != nil {
-		req.ForTask = s.cfg.TaskOf(ctx)
+		if req.ForTask, err = s.cfg.TaskOf(ctx); err != nil {
+			return SkillRun{}, ErrStorage
+		}
 	}
 	rctx, cancel := context.WithCancel(s.base)
 	l := &live{req: req, ctx: rctx, cancel: cancel, done: make(chan struct{}), run: SkillRun{

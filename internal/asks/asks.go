@@ -324,6 +324,12 @@ func (s *Service) before(ctx context.Context, c Caller, r Request, b string, now
 		since = now.Add(-freshAnswer).Unix()
 	}
 	if c.Run != "" {
+		if r.Once {
+			old, err := s.d.Q.AskAnsweredIn(ctx, db.AskAnsweredInParams{Caller: c.Key, Run: c.Run, Bind: b, Since: since})
+			if err == nil && old.Status == StatusDenied {
+				return askOf(old), true
+			}
+		}
 		if c.After == "" {
 			return Ask{}, false
 		}

@@ -3,6 +3,8 @@ package app
 import (
 	"cmp"
 	"context"
+	"database/sql"
+	"errors"
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/asks"
@@ -22,16 +24,16 @@ func (a *App) sendsAlone(ctx context.Context) bool {
 }
 
 // chatTask is the task whose agent chat makes this call.
-func (a *App) chatTask(ctx context.Context) string {
+func (a *App) chatTask(ctx context.Context) (string, error) {
 	id := chatref.Chat(ctx)
 	if id == "" {
-		return ""
+		return "", nil
 	}
 	c, err := a.Store.Q.GetAgentChat(ctx, id)
-	if err != nil {
-		return ""
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", sendlimits.ErrStorage
 	}
-	return c.TaskID
+	return c.TaskID, nil
 }
 
 // sendGate lets SMS and mail go within the owner's limits. Above one a skill run ends here and goes on after the answer,
@@ -41,23 +43,30 @@ type sendGate struct{ a *App }
 func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pass, error) {
 	run, inRun := runs.From(ctx)
 	p := sendlimits.Pass{Task: run.Task}
+	var err error
 	if !inRun {
-		p.Task = g.a.chatTask(ctx)
+		if p.Task, err = g.a.chatTask(ctx); err != nil {
+			return p, err
+		}
 	}
-	waits := inRun && !run.Draft && skills.Untouched(ctx)
+	kept := inRun && !run.Draft
+	waits := kept && skills.Untouched(ctx)
 	caller := asks.Caller{Key: "skill:" + run.Skill, Label: "Skill " + run.Skill, Run: run.ID, After: run.After, Chat: chatref.Chat(ctx), Unattended: true}
 	req := asks.Request{Kind: asks.KindConfirm, Action: "send " + m.Channel + "\n" + m.Key, Title: m.Title, Body: m.Body, Details: m.Details, Once: true, Task: p.Task}
-	if waits {
+	if kept {
 		if t, ok := g.a.Surfaces.Asks.Answered(ctx, caller, req); ok {
 			return p, sendAnswer(t)
 		}
 	}
-	var err error
 	if p.Place, p.Stop, err = g.a.Surfaces.SendLimits.Take(ctx, m.Channel, m.Count, p.Task); err != nil || p.Stop == nil || !waits {
 		return p, err
 	}
-	req.Limit, p.Stop = p.Stop, nil
+	req.Limit = p.Stop
 	t, err := g.a.Surfaces.Asks.Request(ctx, caller, req)
+	if errors.Is(err, asks.ErrFull) {
+		return p, nil
+	}
+	p.Stop = nil
 	if err != nil {
 		return p, err
 	}
@@ -91,7 +100,7 @@ func (g sendGate) Done(ctx context.Context, m sendlimits.Message, p sendlimits.P
 	}
 	who, _ := api.PrincipalFrom(ctx)
 	label := m.Sender
-	if n, err := g.a.Store.Q.MailTokenName(ctx, who.TokenID); err == nil {
+	if n, err := g.a.Store.Q.MailTokenName(context.WithoutCancel(ctx), who.TokenID); err == nil {
 		label = n
 	}
 	g.a.Surfaces.Asks.Passed(ctx, asks.Caller{Key: cmp.Or(who.Kind, "unknown") + ":" + who.TokenID, Label: label}, m.Title, "send-"+m.Channel)

@@ -30,6 +30,8 @@ func apiErr(err error) error {
 		return huma.Error409Conflict("this line cannot send SMS")
 	case errors.Is(err, ErrProvider):
 		return huma.Error422UnprocessableEntity("the provider refused these credentials")
+	case errors.Is(err, ErrUnsure):
+		return huma.Error502BadGateway("the message may have been sent; check with the provider before sending it again")
 	case errors.Is(err, ErrSend):
 		return huma.Error502BadGateway("the provider did not take the message")
 	case errors.Is(err, ErrForbidden):

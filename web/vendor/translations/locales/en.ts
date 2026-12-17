@@ -318,7 +318,7 @@ const messages: Messages = {
   "approvals.pays.label": "Approve payments automatically",
   "approvals.send.change": "Change the limits",
   "approvals.send.count": "This mail has {count, plural, one {# recipient} other {# recipients}}.",
-  "approvals.send.description": "Within these limits skills and agents send without asking you. Above one, the message waits for you in the Inbox, and your yes sends that one message only. A day is the last 24 hours, a week 7 days and a month 30 days. Leave a field empty for no limit; 0 always asks. Your own messages and the ones you allow do not count.",
+  "approvals.send.description": "While Approve automatically is on, skills and agents send within these limits without asking you. Above one, the message waits for you in the Inbox, and your yes sends that one message only. A day is the last 24 hours, a week 7 days and a month 30 days. Leave a field empty for no limit; 0 always asks. Your own messages and the ones you allow do not count.",
   "approvals.send.error": "Use a whole number up to 100000, or leave the field empty.",
   "approvals.send.link.description": "How much goes out before Popcan asks you, per day, week and month.",
   "approvals.send.link.label": "SMS and mail limits",

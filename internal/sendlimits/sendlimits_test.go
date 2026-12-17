@@ -284,3 +284,19 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestAClockSetBackFreesPlacesAfterAWindow(t *testing.T) {
+	e := open(t, ":memory:")
+	e.global.SMS.Day = new(1)
+	real := *e.now
+	*e.now = real.Add(400 * 24 * time.Hour)
+	e.take(t, SMS, 1, "")
+	*e.now = real
+	if _, stop := e.take(t, SMS, 1, ""); stop == nil {
+		t.Fatal("setting the clock back gave a fresh allowance")
+	}
+	*e.now = real.Add(25 * time.Hour)
+	if _, stop := e.take(t, SMS, 1, ""); stop != nil {
+		t.Fatalf("a message of a wrong clock blocks for a year: %+v", stop)
+	}
+}
