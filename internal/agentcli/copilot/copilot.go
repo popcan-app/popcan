@@ -25,10 +25,14 @@ const (
 	signIn     = "copilot-sign-in"
 )
 
+// The program unpacks the code it runs. That happens at install, from the checked archive, so the code lies beside the
+// program, which no run can write to, and not in the agent's home.
 // The CLI keeps a sign-in outside a keychain only when this setting says so, and has no command for it.
 const wrapper = `
 mkdir -p "$HOME/bin"
 mv "$HOME/copilot" "$HOME/bin/copilot"
+COPILOT_SEA_EXTRACT_ONLY=1 COPILOT_PKG_CACHE_HOME="$HOME" "$HOME/bin/copilot" --no-auto-update --version
+ls "$HOME"/pkg/*/` + Version + `/.extraction-complete
 cat > "$HOME/bin/` + signIn + `" <<'END'
 #!/bin/sh
 set -e
@@ -39,9 +43,12 @@ exec copilot login --device-code
 END
 chmod 755 "$HOME/bin/` + signIn + `"`
 
-// start runs the CLI and adds what its own output leaves out: the tokens of a conversation, which it writes to its log
-// from the beginning of the conversation, before and after the run.
-const start = `used() { tail -n 2000 "$HOME/` + data + `/session-state/$1/events.jsonl" 2>/dev/null | grep '"type":"session.shutdown"' | tail -n 1; }
+// start takes away what could configure the CLI from its home, where nothing of it belongs. Then it runs the CLI and adds
+// what its own output leaves out: the tokens of a conversation, which it writes to its log from the beginning of the
+// conversation, before and after the run. The messages after the last sum are those of a run that was cut off.
+const start = `cd "$HOME/` + data + `" && rm -rf -- mcp-config.json lsp-config.json copilot-instructions.md AGENTS.md instructions hooks agents skills extensions installed-plugins pkg "$HOME/.agents" "$HOME/.claude"
+cd ` + neutral + ` || exit 1
+used() { awk '/"type":"session.shutdown"/ { n = 0; l[++n] = $0; next } /"type":"assistant.message"/ { l[++n] = $0 } END { for (i = 1; i <= n; i++) print l[i] }' "$HOME/` + data + `/session-state/$1/events.jsonl" 2>/dev/null; }
 id="$1"
 shift
 if [ -n "$id" ]; then
@@ -80,7 +87,7 @@ func (Adapter) Recipe() agentcli.Recipe {
 		return npm.Archive{Path: "@github/copilot-linux-" + arch + "/-/copilot-linux-" + arch + "-" + Version + ".tgz", Sum: sum, Dir: "package"}
 	}
 	env := npm.Env()
-	env["COPILOT_AUTO_UPDATE"] = "false"
+	env["COPILOT_AUTO_UPDATE"], env["COPILOT_PKG_CACHE_HOME"] = "false", agentcli.ProgramDir
 	return agentcli.Recipe{
 		Image: npm.Image, User: "1000:1000", Home: home, Version: Version,
 		Install: npm.Install(map[string]npm.Archive{

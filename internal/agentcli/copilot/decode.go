@@ -2,6 +2,7 @@ package copilot
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -28,6 +29,7 @@ type tokens struct {
 
 type line struct {
 	Type    string `json:"type"`
+	ID      string `json:"id"`
 	Session string `json:"sessionId"`
 	Code    *int   `json:"code"`
 	Data    struct {
@@ -56,14 +58,18 @@ type line struct {
 	} `json:"data"`
 }
 
+func (l line) sum() string { return fmt.Sprint(l.ID, l.Data.Models) }
+
 type decoder struct {
 	session string
 	open    map[string]bool
 	// part is where in the run the start script is: before, the CLI itself (empty) or after.
 	part   string
 	before map[string]tokens
-	sent   map[string]int64
-	why    agentcli.Event
+	// sum is the log's newest sum from before the run. The same one afterwards means that the run wrote none.
+	sum, after string
+	sent       map[string]int64
+	why        agentcli.Event
 }
 
 func (d *decoder) Line(raw []byte) []agentcli.Event {
@@ -83,6 +89,10 @@ func (d *decoder) Line(raw []byte) []agentcli.Event {
 	case "result":
 		return d.named(l.Session)
 	case "assistant.message":
+		if d.part != "" {
+			d.stopped(l)
+			return nil
+		}
 		var out []agentcli.Event
 		if strings.TrimSpace(l.Data.Content) != "" {
 			out = append(out, agentcli.Text{Text: l.Data.Content})
@@ -143,9 +153,20 @@ func (d *decoder) named(id string) []agentcli.Event {
 	return []agentcli.Event{agentcli.Session{ID: id}}
 }
 
+// stopped adds what a run that was cut off had told already, since the CLI sums it up only with the next one.
+func (d *decoder) stopped(l line) {
+	b, known := d.before[l.Data.Model]
+	if d.part != beforeType || !known && len(d.before) >= maxModels {
+		return
+	}
+	b.Output += max(l.Data.Output, 0)
+	d.before[l.Data.Model] = b
+}
+
 // used corrects what the messages said: they count only the output.
 func (d *decoder) used(l line) []agentcli.Event {
 	if d.part == beforeType {
+		d.sum = l.sum()
 		for m, u := range l.Data.Models {
 			if len(d.before) < maxModels {
 				d.before[m] = u.Usage
@@ -153,10 +174,10 @@ func (d *decoder) used(l line) []agentcli.Event {
 		}
 		return nil
 	}
-	if d.part != afterType {
+	if d.part != afterType || d.after != "" || l.sum() == d.sum {
 		return nil
 	}
-	d.part = ""
+	d.after = l.sum()
 	var out []agentcli.Event
 	for _, m := range slices.Sorted(maps.Keys(l.Data.Models)) {
 		u, b := l.Data.Models[m].Usage, d.before[m]
@@ -176,6 +197,11 @@ func (d *decoder) used(l line) []agentcli.Event {
 
 // plain reads the messages the CLI writes before it has a session.
 func (d *decoder) plain(text string) {
+	// The vendor's answer comes on a line of its own. The same message without a 401 means that GitHub was not reached.
+	if strings.HasPrefix(text, "Failed to fetch OAuth user login (401)") {
+		d.why = agentcli.SignedOut{}
+		return
+	}
 	switch text, ok := strings.CutPrefix(text, "Error: "); {
 	case !ok:
 	case strings.HasPrefix(text, "No authentication information found"):

@@ -119,7 +119,8 @@ func (h *Host) runSignIn(ctx context.Context, g *agent, s *signIn, in *io.PipeRe
 		g.refused = true
 	}
 	if ok && g.on && g.state == StateSignIn {
-		g.state, g.probed = StateReady, h.o.Now()
+		g.ready()
+		g.probed = h.o.Now()
 	}
 }
 

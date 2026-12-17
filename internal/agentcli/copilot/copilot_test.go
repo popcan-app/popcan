@@ -13,7 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentcli/agentclitest"
 )
 
-var records = []string{"done", "resumed", "limited", "signed-out", "no-sign-in", "failed", "session-lost"}
+var records = []string{"done", "resumed", "limited", "signed-out", "no-sign-in", "refused", "offline", "failed", "session-lost"}
 
 func recorded(t testing.TB, name string) []string {
 	t.Helper()
@@ -40,6 +40,8 @@ func TestConformance(t *testing.T) {
 		{Name: "limited", Lines: recorded(t, "limited"), Ends: agentcli.Limited{}, Hidden: "VENDORTEXT"},
 		{Name: "signed out", Lines: recorded(t, "signed-out"), Ends: agentcli.SignedOut{}, Hidden: "COPILOT_PROVIDER"},
 		{Name: "never signed in", Lines: recorded(t, "no-sign-in"), Ends: agentcli.SignedOut{}, Hidden: "GITHUB_TOKEN"},
+		{Name: "refused", Lines: recorded(t, "refused"), Ends: agentcli.SignedOut{}, Hidden: "credentials"},
+		{Name: "offline", Lines: recorded(t, "offline"), Ends: agentcli.Failed{}, Hidden: "network"},
 		{Name: "failed", Lines: recorded(t, "failed"), Ends: agentcli.Failed{}, Hidden: "VENDORTEXT"},
 		{Name: "session lost", Lines: recorded(t, "session-lost"), Ends: agentcli.SessionLost{}, Hidden: "matched"},
 	})
@@ -94,6 +96,22 @@ func TestDecodeDetails(t *testing.T) {
 			`{"type":"popcan.before"}`, `{"type":"session.shutdown","data":{"modelMetrics":{"m":{"usage":{"inputTokens":500,"outputTokens":50}}}}}`,
 			`{"type":"popcan.after"}`, `{"type":"session.shutdown","data":{"modelMetrics":{"m":{"usage":{"inputTokens":5,"outputTokens":1}}}}}`,
 		}, []agentcli.Event{agentcli.Usage{Model: "m", Input: 5, Output: 1}}},
+		{"a run that was stopped is not counted twice", []string{
+			`{"type":"popcan.before"}`, `{"type":"session.shutdown","data":{"modelMetrics":{"m":{"usage":{"inputTokens":100,"outputTokens":9}}}}}`,
+			`{"type":"assistant.message","data":{"model":"m","content":"said before","outputTokens":9}}`,
+			`{"type":"session.resume","data":{"sessionId":"s"}}`, `{"type":"assistant.message","data":{"model":"m","outputTokens":9}}`,
+			`{"type":"popcan.after"}`, `{"type":"session.shutdown","data":{"modelMetrics":{"m":{"usage":{"inputTokens":300,"outputTokens":27}}}}}`,
+		}, []agentcli.Event{agentcli.Session{ID: "s"}, agentcli.Usage{Model: "m", Calls: 1, Output: 9}, agentcli.Usage{Model: "m", Input: 200}}},
+		{"a run that wrote no sum counts what it said", []string{
+			`{"type":"popcan.before"}`, `{"type":"session.shutdown","data":{"modelMetrics":{"m":{"usage":{"inputTokens":100,"outputTokens":9}}}}}`,
+			`{"type":"assistant.message","data":{"model":"m","content":"said before","outputTokens":9}}`,
+			`{"type":"session.resume","data":{"sessionId":"s"}}`, `{"type":"assistant.message","data":{"model":"m","outputTokens":4}}`,
+			`{"type":"popcan.after"}`, `{"type":"session.shutdown","data":{"modelMetrics":{"m":{"usage":{"inputTokens":100,"outputTokens":9}}}}}`,
+			`{"type":"assistant.message","data":{"model":"m","content":"said before","outputTokens":9}}`, `{"type":"assistant.message","data":{"model":"m","outputTokens":4}}`, end("1"),
+		}, []agentcli.Event{agentcli.Session{ID: "s"}, agentcli.Usage{Model: "m", Calls: 1, Output: 4}, agentcli.Failed{}}},
+		{"what the log repeats after the run is not said again", []string{
+			`{"type":"session.start","data":{"sessionId":"s"}}`, `{"type":"popcan.after"}`, `{"type":"assistant.message","data":{"model":"m","content":"hi","outputTokens":9}}`, end("1"),
+		}, []agentcli.Event{agentcli.Session{ID: "s"}, agentcli.Failed{}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := decode(c.lines...); !reflect.DeepEqual(got, c.want) {
@@ -121,6 +139,9 @@ func TestTurnLeavesTheCLINothingButPopcansTools(t *testing.T) {
 		if strings.Contains(args, no) {
 			t.Errorf("%s is set", no)
 		}
+	}
+	if r := New().Recipe(); r.Env["COPILOT_PKG_CACHE_HOME"] != agentcli.ProgramDir || !strings.Contains(r.Install, "COPILOT_SEA_EXTRACT_ONLY=1") {
+		t.Error("the code it runs is unpacked into the home, where runs can write")
 	}
 	if c.Env["COPILOT_ALLOW_PROCESS_SPAWN"] != "0" {
 		t.Error("it may start processes")

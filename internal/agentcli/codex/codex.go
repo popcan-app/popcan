@@ -30,10 +30,12 @@ const (
 	startFile  = "start.json"
 )
 
-// start keeps the run's token and the system prompt out of what the engine shows about the container. It says first what
+// start takes away what the CLI reads from its home even with --ignore-user-config, where nothing of it belongs. It keeps the run's token and the system prompt out of what the engine shows about the container. It says first what
 // the conversation has used before, since the CLI counts from its beginning, and the time, since the CLI leaves out the
 // day when a limit ends today.
 const start = `in=` + agentcli.InputDir + `
+cd "$HOME/` + data + `" && rm -rf -- AGENTS.md AGENTS.override.md skills prompts rules agents plugins hooks.json config.toml "$HOME/.agents"
+cd ` + neutral + ` || exit 1
 cat "$in/` + startFile + `"
 printf '{"type":"` + clockType + `","now":%s}\n' "$(date +%s)"
 POPCAN_RUN="$(cat "$in/` + tokenFile + `")"

@@ -336,7 +336,7 @@ func TestITWorkspaceIsData(t *testing.T) {
 			*provider = addr + "/v1"
 			maps.Copy(codexEnv, map[string]string{"OPENAI_X": "dummy"})
 			maps.Copy(copilotEnv, map[string]string{"COPILOT_PROVIDER_BASE_URL": *provider, "COPILOT_PROVIDER_API_KEY": "dummy", "COPILOT_OFFLINE": "true"})
-			confined(t, h, model, id, home, &ready)
+			confined(t, h, model, id, home, addr, &ready)
 		})
 	}
 }

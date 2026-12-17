@@ -92,6 +92,9 @@ func TestSessionsCarryTheirCount(t *testing.T) {
 			t.Errorf("%q: %q %v", s, got, n)
 		}
 	}
+	if huge := (counts{Input: 1e15, Output: 2}); join(thread, huge) != thread {
+		t.Error("a count nobody can read back would lose the conversation")
+	}
 	if join(thread, counts{Input: -1, Output: 2}) != thread {
 		t.Error("a negative count was kept")
 	}
@@ -146,6 +149,10 @@ func TestLimits(t *testing.T) {
 		if l, ok := got[0].(agentcli.Limited); !ok || !l.Reset.Equal(want) {
 			t.Errorf("%s: %+v", text, got)
 		}
+	}
+	b, _ := json.Marshal(map[string]any{"type": "turn.failed", "error": map[string]string{"message": "You’ve hit your usage limit. Upgrade or try again at 10:00 AM."}})
+	if got := decode(`{"type":"popcan.clock","now":1797501630}`, string(b)); got[0].(agentcli.Limited).Reset.After(at("2026-12-17T10:01:00Z")) {
+		t.Error("a limit that ends this minute ends tomorrow:", got)
 	}
 	if got := decode(`{"type":"turn.failed","error":{"message":"hit your usage limit, try again at 1:20 PM"}}`); !got[0].(agentcli.Limited).Reset.IsZero() {
 		t.Error("a time without a clock:", got)

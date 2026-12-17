@@ -109,6 +109,8 @@ type agent struct {
 	signing sync.Mutex
 	signIn  *signIn
 	refused bool
+	// signed counts the sign-ins, so a run knows whether the one it began with is still there.
+	signed int
 }
 
 func New(o Options) *Host {
@@ -128,6 +130,8 @@ func New(o Options) *Host {
 	}
 	return h
 }
+
+func (g *agent) ready() { g.state, g.refused = StateReady, false; g.signed++ }
 
 func (h *Host) Registry() agentcli.Registry { return h.o.Registry }
 
@@ -212,7 +216,7 @@ func (h *Host) Enable(id string) error {
 			g.state = StateError
 			h.o.Log.Warn("external agent: install failed", "agent", id, "err", err)
 		case signedIn:
-			g.state = StateReady
+			g.ready()
 		default:
 			g.state = StateSignIn
 		}
@@ -344,7 +348,7 @@ func (h *Host) refresh(ctx context.Context, g *agent, force bool) {
 	g.probed = h.o.Now()
 	switch {
 	case g.state == StateSignIn && ok:
-		g.state = StateReady
+		g.ready()
 	case g.state == StateReady && !ok:
 		g.state = StateSignIn
 	}
@@ -385,7 +389,7 @@ func (h *Host) Disable(ctx context.Context, id string, dropSignIn bool) error {
 		}
 	}
 	h.mu.Lock()
-	g.state, g.limit, g.cancel, g.waiting = StateOff, time.Time{}, nil, nil
+	g.state, g.limit, g.cancel, g.waiting, g.refused = StateOff, time.Time{}, nil, nil, false
 	h.mu.Unlock()
 	if h.o.Runtime == nil {
 		return nil
@@ -461,6 +465,9 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 	if err := h.Ready(ctx, id); err != nil {
 		return err
 	}
+	h.mu.Lock()
+	signed := g.signed
+	h.mu.Unlock()
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	defer context.AfterFunc(h.base, func() { stop(context.Canceled) })()
@@ -558,14 +565,7 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 		return emitErr
 	}
 	if errors.Is(result, ErrSignedOut) {
-		if drop := g.a.SignIn().Drop; len(drop) > 0 {
-			_, _ = h.o.Runtime.Exec(context.WithoutCancel(ctx), HomeName(id), drop)
-		}
-		h.mu.Lock()
-		if g.state == StateReady {
-			g.state, g.probed = StateSignIn, h.o.Now()
-		}
-		h.mu.Unlock()
+		h.signedOut(ctx, g, signed)
 	}
 	if ended.Load() {
 		if result == nil {
@@ -583,6 +583,28 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 		return ErrUnavailable
 	}
 	return ErrFailed
+}
+
+// signedOut takes the vendor's word that a sign-in no longer works, unless the owner has signed in again since the run began.
+func (h *Host) signedOut(ctx context.Context, g *agent, signed int) {
+	g.probing.Lock()
+	defer g.probing.Unlock()
+	h.mu.Lock()
+	old := g.state != StateReady || g.signed != signed
+	h.mu.Unlock()
+	if old {
+		return
+	}
+	if drop := g.a.SignIn().Drop; len(drop) > 0 {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), probeTimeout)
+		defer cancel()
+		_, _ = h.o.Runtime.Exec(ctx, HomeName(g.a.Info().ID), drop)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if g.state == StateReady {
+		g.state, g.probed = StateSignIn, h.o.Now()
+	}
 }
 
 var errOutside = errors.New("external agent: a file outside the workspace")

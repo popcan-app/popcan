@@ -36,10 +36,14 @@ var session = regexp.MustCompile(`^([0-9a-f-]{36})_(\d{1,15})_(\d{1,15})_(\d{1,1
 
 // join puts what a conversation has used into the session Popcan keeps, so the next run can tell its own part.
 func join(thread string, c counts) string {
-	if c == (counts{}) || c.Input < 0 || c.Cached < 0 || c.Written < 0 || c.Output < 0 {
+	if c == (counts{}) {
 		return thread
 	}
-	return fmt.Sprintf("%s_%d_%d_%d_%d", thread, c.Input, c.Cached, c.Written, c.Output)
+	s := fmt.Sprintf("%s_%d_%d_%d_%d", thread, c.Input, c.Cached, c.Written, c.Output)
+	if !session.MatchString(s) {
+		return thread
+	}
+	return s
 }
 
 func split(s string) (thread string, c counts) {
@@ -233,7 +237,7 @@ func resetIn(text string, now time.Time) time.Time {
 			return time.Time{}
 		}
 		end := time.Date(now.Year(), now.Month(), now.Day(), at.Hour(), at.Minute(), 0, 0, time.UTC)
-		if end.Before(now) {
+		if end.Before(now.Truncate(time.Minute)) {
 			end = end.AddDate(0, 0, 1)
 		}
 		return end

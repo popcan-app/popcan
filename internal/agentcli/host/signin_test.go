@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -128,11 +129,13 @@ func TestSignInEnds(t *testing.T) {
 	}
 }
 
-func device(t *testing.T) (bench, chan bool) {
+func device(t *testing.T) (bench, chan bool) { return deviceWith(t, nil) }
+
+func deviceWith(t *testing.T, edit func(*host.Options)) (bench, chan bool) {
 	t.Helper()
 	a, approve := fake.New(), make(chan bool)
 	a.Device = true
-	b := setup(t, a, nil)
+	b := setup(t, a, edit)
 	b.rt.Set(func(r *fake.Runtime) {
 		r.SignedIn, r.SignInPage, r.Approve = false, "Open "+page+"\nand enter ABCD-1234", approve
 	})
@@ -198,4 +201,93 @@ func TestADeadSignInIsDropped(t *testing.T) {
 	if _, err := b.h.StartSignIn(t.Context(), fake.ID); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestAnOldRunLeavesANewSignInAlone(t *testing.T) {
+	b, approve := device(t)
+	in := func() {
+		t.Helper()
+		if _, err := b.h.StartSignIn(t.Context(), fake.ID); err != nil {
+			t.Fatal(err)
+		}
+		approve <- true
+		b.until(t, host.StateReady)
+	}
+	in()
+	began, goOn := make(chan struct{}), make(chan struct{})
+	b.rt.Set(func(r *fake.Runtime) {
+		r.Script = func(c *fake.CLI) {
+			if c.Turn.Prompt == "slow" {
+				close(began)
+				<-goOn
+			}
+			c.End("signed-out", 0)
+		}
+	})
+	run := func(prompt string) error {
+		return b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: prompt}, tools{}, func(agentcli.Event) error { return nil })
+	}
+	slow := make(chan error, 1)
+	go func() { slow <- run("slow") }()
+	<-began
+	if err := run("fast"); !errors.Is(err, host.ErrSignedOut) {
+		t.Fatal(err)
+	}
+	b.until(t, host.StateSignIn)
+	in()
+	close(goOn)
+	if err := <-slow; !errors.Is(err, host.ErrSignedOut) {
+		t.Fatal(err)
+	}
+	b.rt.Set(func(r *fake.Runtime) {
+		if !r.SignedIn {
+			t.Error("a run that began with the old sign-in deleted the new one")
+		}
+	})
+	if st := b.h.Status(t.Context(), fake.ID); st.State != host.StateReady {
+		t.Error(st)
+	}
+}
+
+func TestAFailedSignInIsForgotten(t *testing.T) {
+	ctx := t.Context()
+	fail := func(t *testing.T, b bench, approve chan bool) {
+		t.Helper()
+		if _, err := b.h.StartSignIn(ctx, fake.ID); err != nil {
+			t.Fatal(err)
+		}
+		approve <- false
+		b.idle(t)
+		if st := b.h.Status(ctx, fake.ID); !st.SignInFailed {
+			t.Fatal(st)
+		}
+	}
+	t.Run("when the agent is set up again", func(t *testing.T) {
+		b, approve := device(t)
+		fail(t, b, approve)
+		if err := b.h.Disable(ctx, fake.ID, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.h.Enable(fake.ID); err != nil {
+			t.Fatal(err)
+		}
+		if st := b.until(t, host.StateSignIn); st.SignInFailed {
+			t.Fatal("a new agent shows the failure of the old one")
+		}
+	})
+	t.Run("when the owner signs in from a terminal", func(t *testing.T) {
+		var later atomic.Int64
+		b, approve := deviceWith(t, func(o *host.Options) {
+			o.Now = func() time.Time { return time.Now().Add(time.Duration(later.Load())) }
+		})
+		fail(t, b, approve)
+		b.rt.Set(func(r *fake.Runtime) { r.SignedIn = true })
+		later.Add(int64(time.Minute))
+		b.until(t, host.StateReady)
+		b.rt.Set(func(r *fake.Runtime) { r.SignedIn = false })
+		later.Add(int64(time.Hour))
+		if st := b.until(t, host.StateSignIn); st.SignInFailed {
+			t.Fatal("a sign-in that worked since then counts as failed")
+		}
+	})
 }
