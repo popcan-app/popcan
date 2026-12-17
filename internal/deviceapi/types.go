@@ -184,9 +184,29 @@ type Package struct {
 }
 
 type PackageInfo struct {
-	Package     string   `json:"package"`
-	VersionCode int64    `json:"versionCode"`
-	Signers     []string `json:"signers,omitempty"`
+	Package     string            `json:"package"`
+	Label       string            `json:"label,omitempty"`
+	Format      string            `json:"format,omitempty"`
+	VersionCode int64             `json:"versionCode"`
+	VersionName string            `json:"versionName,omitempty"`
+	MinSDK      int               `json:"minSdk,omitempty"`
+	TargetSDK   int               `json:"targetSdk,omitempty"`
+	ABIs        []string          `json:"abis,omitempty"`
+	Permissions []string          `json:"permissions,omitempty"`
+	Bytes       int64             `json:"bytes,omitempty"`
+	Signers     []string          `json:"signers,omitempty"`
+	Installed   *PackageInstalled `json:"installed,omitempty"`
+	Problems    []PackageProblem  `json:"problems,omitempty"`
+}
+
+type PackageInstalled struct {
+	VersionCode    int64  `json:"versionCode"`
+	VersionName    string `json:"versionName,omitempty"`
+	SignatureMatch *bool  `json:"signatureMatch,omitempty"`
+}
+
+type PackageProblem struct {
+	Code string `json:"code"`
 }
 
 type InstallRequest struct {

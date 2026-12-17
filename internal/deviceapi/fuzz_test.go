@@ -381,3 +381,22 @@ func FuzzDecodeAppImage(f *testing.F) {
 		}
 	})
 }
+
+func FuzzDecodePackageInfo(f *testing.F) {
+	f.Add([]byte(`{"format":"xapk","package":"com.example.game","label":"Game","versionName":"2.1","versionCode":2100,"minSdk":26,"abis":["arm64-v8a"],"permissions":["android.permission.INTERNET"],"installed":{"versionCode":1,"signatureMatch":false},"signers":["` + strings.Repeat("ab", 32) + `"],"problems":[{"code":"signature","message":"x"}]}`))
+	f.Add([]byte(`{"package":"com.example.game","permissions":["a b","<x>"],"versionCode":-1,"problems":[{"code":"../x"}]}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		in, err := deviceapi.DecodePackageInfo(data)
+		if err != nil {
+			return
+		}
+		if !deviceapi.ValidPackage(in.Package) || in.VersionCode < 0 || in.Bytes < 0 || in.MinSDK < 0 || len(in.Permissions) > 1000 || len(in.ABIs) > 16 || len(in.Signers) > 8 || len(in.Problems) > 16 || utf8.RuneCountInString(in.Label) > 200 {
+			t.Fatalf("%+v", in)
+		}
+		for _, p := range in.Permissions {
+			if strings.ContainsAny(p, "<> \n") {
+				t.Fatal(p)
+			}
+		}
+	})
+}

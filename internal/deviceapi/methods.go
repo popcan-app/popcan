@@ -231,16 +231,11 @@ func (c *Client) PackageInfo(ctx context.Context, upload string) (PackageInfo, e
 	if !ValidUploadID(upload) {
 		return PackageInfo{}, ErrInvalid
 	}
-	var out PackageInfo
-	if err := c.Call(ctx, "packages.info", map[string]string{"upload": upload}, &out); err != nil {
+	var raw json.RawMessage
+	if err := c.Call(ctx, "packages.info", map[string]string{"upload": upload}, &raw); err != nil {
 		return PackageInfo{}, err
 	}
-	if !ValidPackage(out.Package) {
-		return PackageInfo{}, ErrProtocol
-	}
-	out.VersionCode = max(out.VersionCode, 0)
-	out.Signers = cleanSigners(out.Signers)
-	return out, nil
+	return DecodePackageInfo(raw)
 }
 
 func (c *Client) Uninstall(ctx context.Context, pkg string, keepData bool) error {
