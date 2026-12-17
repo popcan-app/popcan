@@ -229,8 +229,12 @@ func TestITWorkspaceIsData(t *testing.T) {
 		return docker.Config{Socket: "unix:///var/run/docker.sock", Self: self}
 	})
 	h := host.New(host.Options{
-		Registry: agentcli.Registry{testModel{claude.New(), claudeEnv, &ready, t.Logf}, testModel{geminiSettings{antigravity.New()}, agyEnv, &ready, t.Logf},
-			testModel{codexProvider{codex.New(), provider}, codexEnv, &ready, t.Logf}, testModel{copilot.New(), copilotEnv, &ready, t.Logf}},
+		Registry: agentcli.Registry{
+			testModel{claude.New(), claudeEnv, &ready, t.Logf},
+			testModel{geminiSettings{antigravity.New()}, agyEnv, &ready, t.Logf},
+			testModel{codexProvider{codex.New(), provider}, codexEnv, &ready, t.Logf},
+			testModel{copilot.New(), copilotEnv, &ready, t.Logf},
+		},
 		Runtime: rt, Gateway: gateway.New(gateway.Options{Allow: publicOnly(net.InterfaceAddrs, func() ([]netip.Prefix, error) { return nil, nil })}), Log: slog.New(slog.NewTextHandler(t.Output(), nil)),
 	})
 	defer func() { _ = h.Close() }()
