@@ -72,43 +72,148 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| story: Default | /apps/:package | device-get, devices-packages-list, devices-apps-list, devices-apps-size, devices-apps-permissions, devices-apps-access | done |
-| story: SystemApp | /apps/:package | devices-packages-list, devices-apps-permissions, devices-apps-access | done |
-| story: NoMatches | /apps/:package | devices-packages-list | done |
-| control: ActionTile.onClick | /apps/:package | devices-apps-launch, devices-apps-stop, devices-apps-enabled-set, devices-packages-uninstall | done |
-| control: ActionTile.onClick: Force stop | /apps/:package | devices-apps-stop, devices-apps-running | done |
-| control: ActionTile.onClick: Open | /apps/:package | devices-apps-launch | done |
-| control: ActionTile.onClick: Uninstall | /apps/:package | devices-packages-uninstall | done |
-| control: ActionTile.onClick: Update | /apps/:package | apps-updates, devices-apps-update | done |
-| control: AppDetail.onSelect | /apps/:package | devices-packages-list | done |
-| control: AppListItem.onClick | /apps/:package | devices-packages-list | done |
-| control: Apps.onSelect | /apps/:package | devices-packages-list | done |
-| control: Button.onClick | /apps/:package | devices-packages-install | done |
-| control: Button.onClick: Clear cache | /apps/:package | devices-apps-clear-cache | done |
-| control: Button.onClick: Clear data | /apps/:package | devices-apps-clear-data | done |
-| control: Button.onClick: Open Stash | /apps/:package | stash-list | done |
-| control: Button.onClick: Routing | /internet | net-rules-test | done |
-| control: Chip.onClick | /apps/:package | devices-packages-list | done |
-| control: DeviceChip.onClick | /apps/:package | client | done |
-| control: ExitPicker.onValueChange | /apps/:package | net-app-exit-get, net-app-exit-put, net-exits | done |
-| control: Input.onChange: Find an app | /apps/:package | devices-packages-list | done |
-| control: LevelSelect.onValueChange | /apps/:package | devices-apps-permissions-set | done |
-| control: PermissionRow.onLevelChange | /apps/:package | devices-apps-permissions-set | done |
-| control: SegmentedControl.onValueChange: Battery | /apps/:package | devices-apps-access-set | done |
-| control: SegmentedControl.onValueChange: Phone | /apps/:package | device-get, devices-profiles-list | done |
-| control: Select.onValueChange | /apps/:package | devices-apps-contacts, devices-apps-contacts-set, contacts-list | done |
-| control: Switch.onCheckedChange | /apps/:package | devices-apps-policy, devices-apps-policy-set | done |
-| control: Switch.onCheckedChange: Background data | /apps/:package | devices-apps-access-set | done |
-| control: Switch.onCheckedChange: Display over other apps | /apps/:package | devices-apps-access-set | done |
-| control: Switch.onCheckedChange: Install unknown apps | /apps/:package | devices-apps-access-set | done |
-| control: Switch.onCheckedChange: Open supported links | /apps/:package | devices-apps-access-set | done |
-| control: TextButton.onClick: Apps data | /apps/:package | client | done |
-| panel: Per-profile install, freeze and policy controls for the single phone (not in the design) | /apps/:package | devices-profiles-list, devices-profiles-install, devices-apps-freeze, devices-apps-policy | done |
-| panel: Agents and runs that hold the app or wait for it (not in the design) | /apps/:package | works-list | done |
-| panel: Who granted each permission (Popcan, you, the device) and a tag when Android refused it (not in the design, DECISIONS 112) | /apps/:package | devices-apps-permissions | done |
-| panel: Back to Popcan's default for a permission the owner chose (not in the design) | /apps/:package | devices-apps-permissions-set | done |
-| panel: Alarms and reminders, Pause when unused, Full-screen notifications, Access all files (not in the design) | /apps/:package | devices-apps-access, devices-apps-access-set | done |
-| panel: Traffic capture of the app: the default, Always or Never, why it is not decrypted and the hosts it pins (not in the design) | /apps/:package | traffic-capture, traffic-policy-put | done |
+| story: Default | /apps | apps-overview | done |
+| story: OnlyList | /apps | apps-overview | done |
+| story: Loading | /apps | apps-overview | done |
+| story: NoApps | /apps | apps-overview | done |
+| story: PhoneDoesNotAnswer | /apps | apps-overview, device-start | done |
+| story: NowAgent | /apps/:app | apps-overview, device-get, slots-action, devices-apps-launch, runs-get, agent-chat-get | done |
+| story: NowNeedsYou | /apps/:app | apps-overview, inbox-get, inbox-decide, inbox-answer, signin-answer | done |
+| story: NowYou | /apps/:app | apps-overview, device-get, slots-action, devices-apps-launch, slots-presence | done |
+| story: NowNext | /apps/:app | apps-overview | done |
+| story: NowReady | /apps/:app | apps-overview, device-get, slots-action, devices-apps-launch, skills-list | done |
+| story: NowTeach | /apps/:app | skills-list, agent-chat-create | done |
+| story: NowInstalling | /apps/:app | apps-overview, apps-jobs-cancel | done |
+| story: NowTurnedOff | /apps/:app | devices-apps-enabled-set | done |
+| story: NowConnecting | /apps/:app | device-get | done |
+| story: NowLostPicture | /apps/:app | device-get | done |
+| story: PermissionsTab | /apps/:app/:tab | apps-rules, devices-apps-permissions, devices-apps-access, devices-apps-contacts, devices-apps-policy, net-app-exit-get, traffic-capture | done |
+| story: PermissionsLocked | /apps/:app/:tab | apps-rules | done |
+| story: HistoryTab | /apps/:app/:tab | apps-history | done |
+| story: HistoryLoading | /apps/:app/:tab | apps-history | done |
+| story: HistoryEmpty | /apps/:app/:tab | apps-history | done |
+| story: AppTab | /apps/:app/:tab | apps-get, apps-updates-list, devices-apps-size, devices-profiles-list | done |
+| story: AppTabUpdateFailed | /apps/:app/:tab | apps-updates-list, apps-update | done |
+| story: AppTabFromFile | /apps/:app/:tab | apps-get, apps-files-install | done |
+| story: AppTabFileReplaces | /apps/:app/:tab | apps-files-install, apps-files-delete | done |
+| story: AppTabFileOlder | /apps/:app/:tab | apps-files-install, apps-files-delete | done |
+| story: AppTabFileOtherSigner | /apps/:app/:tab | apps-files-install, apps-files-delete | done |
+| story: AppTabFileOtherApp | /apps/:app/:tab | apps-files-install, apps-files-delete | done |
+| story: UpdatesPage | /apps/updates | apps-overview | partial |
+| story: UpdatesRunning |  |  | planned |
+| story: UpdatesNone | /apps/updates | apps-overview | done |
+| story: InstallSearch |  |  | planned |
+| story: InstallFDroid |  |  | planned |
+| story: InstallSearching |  |  | planned |
+| story: InstallNothingFound |  |  | planned |
+| story: InstallFile | /apps/install | apps-files-install, apps-files-delete | done |
+| story: InstallFileUploading | /apps/install | apps-files-install, apps-files-delete | done |
+| story: InstallFileNew | /apps/install | apps-files-install, apps-files-delete | partial |
+| story: InstallFileUnreadable | /apps/install | apps-files-install, apps-files-delete | done |
+| story: StoreGooglePlay |  |  | planned |
+| story: StoreFDroid |  |  | planned |
+| story: StoreInstalled |  |  | planned |
+| story: StoreUpdate |  |  | planned |
+| story: StoreInstalling |  |  | planned |
+| story: StoreFailed |  |  | planned |
+| story: StoreUpdateFailed |  |  | planned |
+| story: StoreUpdateWaits |  |  | planned |
+| story: StoreLoading |  |  | planned |
+| story: PhonePage | /apps/phone | device-get, devices-prefs-get, devices-storage, devices-snapshots-list | partial |
+| story: PhoneOff | /apps/phone | device-get, device-start | done |
+| story: AndroidHomeScreen | /apps/phone | device-get, devices-displays-list | partial |
+| control: AddAppTile.onClick | /apps | client | done |
+| control: AgentAccessRow.onReset | /apps/:app/:tab | apps-rules-set | done |
+| control: AgentAccessRow.onValueChange | /apps/:app/:tab | apps-rules-set | done |
+| control: ApkCompare.onCancel | /apps/:app/:tab | apps-files-delete | done |
+| control: ApkCompare.onConfirm | /apps/:app/:tab | apps-files-install | done |
+| control: ApkDrop.onCancel | /apps/:app/:tab | client | done |
+| control: ApkDrop.onFile | /apps/:app/:tab | client | done |
+| control: AppAccessRow.onReset | /apps/:app/:tab | devices-apps-permissions-set | done |
+| control: AppAccessRow.onValueChange | /apps/:app/:tab | devices-apps-permissions-set, devices-apps-contacts-set, devices-apps-policy-set, traffic-policy-put | done |
+| control: AppAccessRow.onValueChange: Agents |  |  | planned |
+| control: AppAccessRow.onValueChange: Place |  |  | planned |
+| control: AppCard.onClick | /apps | client | done |
+| control: AppListItem.onClick | /apps | client | done |
+| control: AppListLink.onClick | /apps | client | done |
+| control: AppListLink.onClick: See all at once | /apps | client | done |
+| control: AppListLink.onClick: The phone | /apps | client | done |
+| control: AppSkillCard.onRun | /apps/:app | runs-start | done |
+| control: AppSkillCard.onTeach | /apps/:app | agent-chat-create | done |
+| control: AppTabs.onValueChange | /apps/:app/:tab | client | done |
+| control: AppTaskCard.onStart |  |  | planned |
+| control: AppTaskCard.onStop | /apps/:app | runs-cancel, agent-chat-cancel, slots-action | done |
+| control: AppTile.onClick | /apps | client | done |
+| control: AppUpdateCard.onCancel | /apps/:app/:tab | apps-jobs-cancel | done |
+| control: AppUpdateCard.onUpdate | /apps/:app/:tab | apps-update | done |
+| control: AppUpdateLink.onClick | /apps | client | done |
+| control: AppUpdatePolicy.onValueChange |  |  | planned |
+| control: AppUpdateRow.onCancel |  |  | planned |
+| control: AppUpdateRow.onUpdate |  |  | planned |
+| control: ApprovalCard.onAllow: Confirm this payment? | /apps/:app | inbox-decide | done |
+| control: ApprovalCard.onDeny: Confirm this payment? | /apps/:app | inbox-decide | done |
+| control: Button.onClick | /apps | client | done |
+| control: Button.onClick: Restart the app | /apps/:app/:tab | devices-apps-stop, devices-apps-launch | done |
+| control: Button.onClick: Try again | /apps | apps-overview | done |
+| control: Button.onClick: Turn off | /apps/:app/:tab | devices-apps-enabled-set | done |
+| control: Button.onClick: Update all |  |  | planned |
+| control: CameraInputCard.onChooseFile | /apps/phone | client | done |
+| control: CameraInputCard.onModeChange | /apps/phone | devices-prefs-update | done |
+| control: CameraInputCard.onStart | /apps/phone | devices-camera-set | done |
+| control: CameraInputCard.onStop | /apps/phone | devices-camera-set | done |
+| control: ChipGroup.onValueChange: Show | /apps | apps-overview | done |
+| control: ExitPicker.onValueChange: Internet | /apps/:app/:tab | net-app-exit-get, net-app-exit-put, net-exits | done |
+| control: InlineConfirm.onConfirm: Remove | /apps/:app/:tab | devices-packages-uninstall | done |
+| control: Input.onChange: Find an app | /apps | apps-overview | done |
+| control: LauncherGrid.onOpen: Apps on the phone | /apps/phone | devices-apps-launch | done |
+| control: LauncherGrid.onStop: Apps on the phone | /apps/phone | devices-apps-stop | done |
+| control: LinkRow.onClick | /apps/:app/:tab | client | done |
+| control: LinkRow.onClick: Android 16 | /apps/phone | devices-image-update | done |
+| control: LinkRow.onClick: Android home screen | /apps/phone | client | done |
+| control: LinkRow.onClick: Pays only with your yes. Knows your city, not your address | /apps/:app | apps-rules | done |
+| control: LinkRow.onClick: Place | /apps/phone | devices-state, devices-settings | done |
+| control: LinkRow.onClick: Profiles | /apps/phone | devices-profiles-list, devices-profiles-create, devices-profiles-remove | done |
+| control: LinkRow.onClick: Restart the phone | /apps/phone | device-restart | done |
+| control: LinkRow.onClick: Rules for every app | /apps/:app/:tab | client | done |
+| control: LinkRow.onClick: Save a copy | /apps/phone | devices-snapshots-create | done |
+| control: LinkRow.onClick: Second copy | /apps/:app/:tab | devices-profiles-create, devices-profiles-install | done |
+| control: LinkRow.onClick: Sign-in | /apps/:app/:tab | stash-list | done |
+| control: LinkRow.onClick: Space | /apps/:app/:tab | devices-apps-size, devices-apps-clear-cache, devices-apps-clear-data | done |
+| control: LinkRow.onClick: Traffic | /apps/:app/:tab | traffic-flows, traffic-pins | done |
+| control: LiveScreen.onAction | /apps/:app | slots-action, devices-apps-launch, devices-apps-enabled-set | done |
+| control: PhoneLayout.onBack | /apps | client | done |
+| control: StageControls.onBack | /apps/:app | client | done |
+| control: StageControls.onHome | /apps/phone | client | done |
+| control: StageControls.onKeyboardModeChange | /apps/:app | devices-prefs-update | done |
+| control: StageControls.onPower | /apps/phone | client | done |
+| control: StageControls.onRecents | /apps/phone | client | done |
+| control: StageControls.onRotate | /apps/:app | devices-state, devices-settings | done |
+| control: StageControls.onScreenshot | /apps/:app | devices-screenshot | done |
+| control: StageControls.onSoundChange | /apps/phone | client | done |
+| control: StageOverlay.onRetry | /apps/:app | device-start | done |
+| control: StoreHeader.onCancel |  |  | planned |
+| control: StoreHeader.onInstall |  |  | planned |
+| control: StoreHeader.onOpen |  |  | planned |
+| control: StoreHeader.onUpdate |  |  | planned |
+| control: StoreResult.onClick |  |  | planned |
+| control: StoreSearch.onQueryChange |  |  | planned |
+| control: StoreSearch.onSourceChange |  |  | planned |
+| control: StoreSearch.onSubmit |  |  | planned |
+| control: StoreVersionList.onInstall |  |  | planned |
+| control: TellAgent.onSend | /apps/:app | agent-chat-create, agent-chat-send, agent-status | done |
+| control: TellAgent.onValueChange | /apps/:app | client | done |
+| panel: Special access: battery, background data, over other apps, unknown apps, alarms, hibernation, full screen, all files, links (not in the design) | /apps/:app/:tab | devices-apps-access, devices-apps-access-set | done |
+| panel: Who granted each permission (Popcan, you, the device) and a note when Android refused it (not in the design, DECISIONS 112) | /apps/:app/:tab | devices-apps-permissions | done |
+| panel: Read what the app sends: the default, Always or Never, why it is not read, the sites that refuse and where it went lately (not in the design) | /apps/:app/:tab | traffic-capture, traffic-policy-put, traffic-pins, traffic-pin-forget, traffic-flows | done |
+| panel: Copies of the app in Android profiles, pause and close (not in the design) | /apps/:app/:tab | devices-profiles-list, devices-profiles-install, devices-apps-freeze, devices-apps-stop | done |
+| panel: Links to the app's data, files and internet rules (not in the design) | /apps/:app/:tab | client | done |
+| panel: Old addresses of the Phone and Apps pages lead to the new ones (not in the design) | /apps | client | done |
+| panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /apps/phone | devices-logs | done |
+| panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /apps/phone | devices-browser-open, devices-browser-close | done |
+| panel: Single phone management: power, snapshots, image updates, camera, profiles, apps, packages (not in the design) | /apps/phone | device-get, devices-snapshots-list, devices-image-update, devices-camera-set, devices-profiles-list, devices-profiles-create, devices-profiles-remove, devices-packages-uninstall | done |
+| panel: Grant apps their permissions: as the server, always or never, owner only (not in the design) | /apps/phone | devices-prefs-get, devices-prefs-update | done |
+| panel: Notifications while asleep: wake interval, window length, next and last check (not in the design) | /apps/phone | devices-prefs-get, devices-prefs-update | done |
+| panel: Power mode, idle time, who controls the phone, display picker, notifications, sound, uninstall and screen actions (not in the design) | /apps/phone | devices-prefs-get, devices-prefs-update, slots-action, devices-displays-list, devices-displays-create, devices-notifications-list, devices-notifications-open, devices-notifications-dismiss, devices-packages-uninstall | done |
 
 ## Pages/Backups
 
@@ -197,46 +302,6 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: JsonCell | /apps-data | appsdata-rows | done |
 | control: Button.onClick | /apps-data | appsdata-download | done |
 | panel: Switch between Android profiles when inspecting live app databases (not in the design) | /apps-data | appsdata-list, appsdata-tables, appsdata-rows | done |
-
-## Pages/Devices
-
-| Item | Route | API | Status |
-|---|---|---|---|
-| story: Default | /devices | device-get, devices-displays-list, devices-prefs-get, slots-get, devices-storage, devices-profiles-list | done |
-| story: Asleep | /devices | device-get, device-start | done |
-| control: Button.onClick: Take over | /devices | slots-action | done |
-| control: CameraInputCard.onCameraChange | /devices | devices-prefs-update | done |
-| control: CameraInputCard.onChooseFile | /devices | client | done |
-| control: CameraInputCard.onModeChange | /devices | devices-prefs-update | done |
-| control: CameraInputCard.onStart | /devices | devices-camera-set | done |
-| control: CameraInputCard.onStop | /devices | devices-camera-set | done |
-| control: DeviceDetails.onKeyboardModeChange | /devices | devices-prefs-update | done |
-| control: DeviceInspector.onControlChange | /devices | slots-action | done |
-| control: DeviceInspector.onKeyboardModeChange | /devices | devices-prefs-update | done |
-| control: DeviceInspector.onModeChange | /devices | devices-prefs-update | done |
-| control: DropdownMenuItem.onSelect | /devices | devices-settings, devices-state, devices-screenshot, device-restart, devices-displays-create | done |
-| control: IconButton.onClick: Power | /devices | device-start, device-stop | done |
-| control: IconButton.onClick: Take snapshot | /devices | devices-snapshots-create | done |
-| control: LauncherGrid.onOpen | /devices | devices-apps-launch | done |
-| control: LauncherGrid.onStop | /devices | devices-apps-stop | done |
-| control: LauncherGrid.onUninstall | /devices | devices-packages-uninstall | done |
-| control: SegmentedControl.onValueChange: Device | /devices | device-get | done |
-| control: StageControls.onBack | /devices | client | done |
-| control: StageControls.onHome | /devices | client | done |
-| control: StageControls.onKeyboardModeChange | /devices | devices-prefs-update | done |
-| control: StageControls.onPower | /devices | client | done |
-| control: StageControls.onRecents | /devices | client | done |
-| control: StageControls.onRotate | /devices | devices-state, devices-settings | done |
-| control: StageControls.onScreenshot | /devices | devices-screenshot | done |
-| control: StageControls.onSoundChange | /devices | client | done |
-| control: StageOverlay.onWake | /devices | device-start | done |
-| control: SwitchRow.onCheckedChange: Forward notifications | /devices | devices-prefs-update | done |
-| control: SwitchRow.onCheckedChange: Location | /devices | devices-state, devices-settings | done |
-| panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /devices | devices-logs | done |
-| panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /devices | devices-browser-open, devices-browser-close | done |
-| panel: Single phone management: power, snapshots, image updates, camera, profiles, apps, packages (not in the design) | /devices | device-get, devices-snapshots-list, devices-image-update, devices-camera-set, devices-profiles-list, devices-profiles-create, devices-profiles-remove, devices-packages-uninstall | done |
-| panel: Grant apps their permissions: as the server, always or never, owner only (not in the design) | /devices | devices-prefs-get, devices-prefs-update | done |
-| panel: Notifications while asleep: wake interval, window length, next and last check (not in the design) | /devices | devices-prefs-get, devices-prefs-update | done |
 
 ## Pages/Files
 

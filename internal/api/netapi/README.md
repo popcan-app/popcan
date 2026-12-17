@@ -1,6 +1,6 @@
 # netapi
 
-HTTP operations behind the Internet page's DNS, VPN and Routing views and the Apps page's "Traffic goes", all under
+HTTP operations behind the Internet page's DNS, VPN and Routing views and "Traffic goes" of an app in Apps, all under
 `/api/v1/network` with scopes `network.read` and `network.write` (Operations below).
 
 - `Register(s, network)`: resolver presets, DNS settings with `all` and the block lists' state, DNS statistics for

@@ -1427,3 +1427,11 @@ An app could be open to agents or closed. The Apps section lets the owner say mo
 - **The history names what began a run:** a task, a hook, a widget, a page, the Wallet, an agent, a client or the owner, as a code. The skill stays the one who did it.
 - **A busy backup is a wait.** An update whose backup meets another backup, or files on their way back into an app, waits instead of failing. Restored files wait for an install of their app.
 - **A restored database installs nothing.** Installs that were waiting when the backup was made end as `restored`; the owner did not ask for them now. Automatic updates go on as their setting says.
+
+## 161. One section for apps and the phone (2026-12-17)
+
+- **An app is the place, not the phone.** "Phone" and "Apps" became one section. Everything about one app is in its four tabs: Now, Permissions, History and App. Where its traffic goes, captures and what agents may do moved from three places into Permissions. The phone itself is one page of the section, `/apps/phone`.
+- **An address names the app and its copy:** `/apps/<package>` or `/apps/<package>@<user>`. `/apps?display=<n>` leads to the app on that display, since a chat or a run knows only the display. Addresses from before lead to the new places.
+- **Looking does not take the phone.** Opening a free app holds it for the owner only while the tab is open and seen. Taking over is asked for only when an agent has the app, and stays until the owner gives it back.
+- **The live list is an event, not a timer.** The panel reads again when the server says so. Pictures on the start page are screenshots every 15 s, not streams.
+- **Copies in a profile say what they lack.** Clearing, size, permissions, contacts and removal work for the main copy only; the copy says so instead of showing a button that would act on the main one.

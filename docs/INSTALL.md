@@ -40,7 +40,7 @@ Two variables change where it puts things; everything else is set in the panel:
 
 `POPCAN_TLS=1` also publishes port 443 for the relay with DDNS. `POPCAN_IMAGE` picks another image (a version tag such as `ghcr.io/popcan-app/popcan:0.1.0`, or a local build); the default is `ghcr.io/popcan-app/popcan:latest`.
 
-Open the printed link within 24 hours, choose your name and password, then start the phone on the Phone page. The first start takes a few minutes while the device image finishes downloading.
+Open the printed link within 24 hours, choose your name and password, then start the phone in Apps › The phone. The first start takes a few minutes while the device image finishes downloading.
 
 The panel speaks plain HTTP. Across the internet, either listen on `127.0.0.1:8080` and use an SSH tunnel (`ssh -L 8080:127.0.0.1:8080 <host>`), put your own TLS reverse proxy in front, or switch on "Relay with DDNS" in Settings → popcan.app link for a name under `cans.page` with its own certificate (install with `POPCAN_TLS=1` and forward port 443 to this host). Passkeys need HTTPS.
 
