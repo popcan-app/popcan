@@ -202,6 +202,20 @@ test("text that was not accepted goes back into its field", async () => {
   expect(taps.values(taps.shown(w), kit)["blocks.3"]).toEqual({ sent: true })
 })
 
+test("a widget drawn for each size names the one on the screen", async () => {
+  const { calls, taps } = server()
+  const w = { ...widget(), sizes: ["s", "m"] as HomeWidget["sizes"] }
+  const sent = taps.press(w, one)
+  await settle()
+  expect(at(calls, 0).body.size).toBe("m")
+  expect(tapRequest(widget(), one, "k")?.size).toBeUndefined()
+  at(calls, 0).done({ outcome: "done", widget: { ...widget(1, 5), size: "m", sizes: w.sizes } })
+  await sent
+  expect(taps.shown(w).rev).toBe(1)
+  const small = { ...w, size: "s" as const }
+  expect(taps.shown(small)).toBe(small)
+})
+
 test("a press the server does not know is never sent", async () => {
   const { calls, taps } = server()
   expect(await taps.press(widget(), { path: "blocks.9", action: "shop#x" })).toEqual({ kind: "failed" })

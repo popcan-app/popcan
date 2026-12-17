@@ -742,7 +742,7 @@ func TestPrune(t *testing.T) {
 	for i, at := range []int64{e.clock.Load() - 100*86400, e.clock.Load() - 10} {
 		id := "tc_" + string(rune('a'+i))
 		e.svc.logCall(ctx, id, tr.Line, "+15550142", "in", "voicemail", "voicemail", "")
-		if err := e.st.Q.CallLogSetMedia(ctx, db.CallLogSetMediaParams{Media: "voicemail", MediaSeconds: 1, MediaBytes: 100, Peaks: "[]", ID: id}); err != nil {
+		if _, err := e.st.Q.CallLogSetMedia(ctx, db.CallLogSetMediaParams{Media: "voicemail", MediaSeconds: 1, MediaBytes: 100, Peaks: "[]", ID: id}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := e.st.DB.ExecContext(ctx, "UPDATE tel_calls SET at = ? WHERE id = ?", at, id); err != nil {

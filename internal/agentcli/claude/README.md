@@ -9,6 +9,7 @@ The adapter of Claude Code, Anthropic's own CLI, unmodified and signed in by the
 - A run has no tools but Popcan's: `--tools ""`, `--strict-mcp-config`, `--permission-mode dontAsk` with `mcp__popcan` allowed, no settings, skills, memory files or connectors. `--bare` is not used: it ignores the owner's sign-in.
 - With a workspace it also has `Read`, `Edit`, `Write`, `Glob` and `Grep`, confined to `/workspace` by `--restricted`, `--add-dir` and permission rules. It starts in the empty `/srv` and reads only the settings Popcan passes, with hooks off, so `.claude/`, `.mcp.json`, `CLAUDE.md`, skills, commands, plugins and `.env` in the workspace do nothing. No shell.
 - `@path` in a message does not attach files of the container (`CLAUDE_CODE_DISABLE_ATTACHMENTS`), which keeps the sign-in file out of the model; a message that starts with `/` is text, not a command.
+- Its container reaches `api.anthropic.com`, `claude.ai`, `claude.com` and `platform.claude.com` only, from the list in Anthropic's network documentation; what that list has for telemetry, connectors, plugins and updates is off.
 - A tool call may take `Turn.MCP.CallTimeout`, so waiting for an approval does not end the run.
 - The decoder reads `stream-json` with partial messages: usage per model call, plan limits with their reset time, and no error text.
 

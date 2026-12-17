@@ -3,6 +3,7 @@ package telephony
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -20,6 +21,8 @@ var (
 	ErrMalformed   = errors.New("telephony: malformed webhook")
 	ErrInvalid     = errors.New("telephony: invalid input")
 	ErrPartial     = errors.New("telephony: only part of the message was sent")
+	// ErrUnsure is an ErrConnect after the request may have reached the provider.
+	ErrUnsure = fmt.Errorf("%w before it answered", ErrConnect)
 )
 
 type Capability string

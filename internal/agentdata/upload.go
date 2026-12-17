@@ -266,18 +266,23 @@ func (s *Store) copyOut(ctx context.Context, o Owner, file, dst string) error {
 	if err != nil {
 		return err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.mode.Store(int32(modeCopy))
-	defer c.mode.Store(int32(ModeRead))
+	defer s.release(c)
 	ctx, cancel := context.WithTimeout(ctx, CheckTimeout)
 	defer cancel()
-	_, _ = sqlite.Limit(c.c, 7, 1)
-	defer func() { _, _ = sqlite.Limit(c.c, 7, 0) }()
-	if _, err := c.c.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
-		return sqlview.MapErr(err)
-	}
-	return nil
+	return c.withReader(ctx, func(r *reader) error {
+		r.mode.Store(int32(modeCopy))
+		defer r.mode.Store(int32(ModeRead))
+		_, _ = sqlite.Limit(r.c, 7, 1)
+		defer func() { _, _ = sqlite.Limit(r.c, 7, 0) }()
+		if _, err := r.c.ExecContext(ctx, "PRAGMA query_only = 0"); err != nil {
+			return sqlview.MapErr(err)
+		}
+		defer func() { _, _ = r.c.ExecContext(context.WithoutCancel(ctx), "PRAGMA query_only = 1") }()
+		if _, err := r.c.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
+			return sqlview.MapErr(err)
+		}
+		return nil
+	})
 }
 
 func (s *Store) Export(ctx context.Context, o Owner, file string) (*os.File, error) {

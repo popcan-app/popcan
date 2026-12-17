@@ -18,19 +18,19 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /agent | agent-chats, agent-chat-get, agent-status | done |
 | story: Connections | /agent | agent-connections, agent-connection-create, agent-connection-test, tokens-create, tokens-list | done |
-| story: SigningIn |  |  | todo-external |
+| story: SigningIn | /agent | agent-sign-in, agent-connections | done |
 | story: Settings | /agent | agent-status, settings-list, settings-put, settings-reset | done |
 | control: Button.onClick | /agent | agent-chat-cancel, tokens-create | done |
 | control: Button.onClick: Disconnect | /agent | agent-connection-delete | done |
 | control: Button.onClick: Make default | /agent | agent-connection-default | done |
 | control: Button.onClick: Reset | /agent | settings-reset | done |
 | control: Button.onClick: Set up | /agent | agent-connection-create | done |
-| control: Button.onClick: Sign in |  |  | todo-external |
+| control: Button.onClick: Sign in | /agent | agent-sign-in | done |
 | control: Button.onClick: Test | /agent | agent-connection-test | done |
 | control: ChatComposer.onSend | /agent | agent-chat-create, agent-chat-send | done |
 | control: Chip.onClick | /agent | agent-chat-update, agent-connections, device-get | done |
-| control: DeviceCode.onCancel |  |  | todo-external |
-| control: DeviceCode.onCopy |  |  | todo-external |
+| control: DeviceCode.onCancel | /agent | agent-sign-in-cancel | done |
+| control: DeviceCode.onCopy | /agent | client | done |
 | control: IconButton.onClick: New chat | /agent | client | done |
 | control: SegmentedControl.onValueChange: Agent view | /agent | client | done |
 | control: SegmentedControl.onValueChange: Ask me | /agent | settings-put | done |
@@ -42,6 +42,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Sign-ins agents ask for, answered under the chat (not in the design, DECISIONS 138) | /agent/:id | agent-chat-get, signin-get, signin-answer | done |
 | panel: Questions with a form, confirmations and payments, answered under the chat (not in the design, DECISIONS 139) | /agent/:id | agent-chat-get, inbox-get, inbox-answer, inbox-decide | done |
 | panel: Approvals: automatic, payments and their limits, block (not in the design, DECISIONS 139) | /agent | settings-list, settings-put | done |
+| panel: SMS and mail limits per day, week and month with what is used, linked from the mail and SMS settings (not in the design, DECISIONS 148) | /agent | settings-list, settings-put, send-limits | done |
 | panel: Live, read-only screen of the phone beside the chat; a click opens the phone (not in the design) | /agent/:id | agent-chat-get, device-get | done |
 | panel: Cards of tools under their call, a widget draft with Save and a switch between web, iPhone and Android sizes (not in the design, DECISIONS 137, 140) | /agent/:id | agent-chat-get, agent-chat-card | done |
 | panel: Cards of a run with its steps, last picture and Stop, of Wallet items and of a skill's changes (not in the design, DECISIONS 144) | /agent/:id | agent-chat-get, agent-chat-card, agent-chat-card-read | done |
@@ -49,7 +50,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Mode and scopes of a new MCP client (not in the design, DECISIONS 145) | /agent | tokens-create, tokens-list | done |
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |
 | panel: Agent tools keep device work for the whole turn, display-pixel screenshots and crops, scroll by swipe, ordered UI tree (not in the design, DECISIONS 103) | /agent/:id | agent-chat-get | done |
-| panel: External agents: set up, sign in, model, remove (not in the design) | /agent | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
+| panel: External agents: set up, sign in, version, hosts and notes, model, remove (not in the design, DECISIONS 152) | /agent | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
 | panel: Models by role: connection, model, where the data goes, consent for skills (not in the design) | /agent | model-roles, model-role-set, model-role-clear, settings-put | done |
 
 ## Pages/Agent data
@@ -63,7 +64,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: DropOverlay | /agent-data | agentdata-upload | done |
 | story: NotSqlite | /agent-data | agentdata-upload | done |
 | control: Button.onClick | /agent-data | agentdata-export, agentdata-snapshot, agentdata-reset | done |
-| control: SwitchRow.onCheckedChange: Other agents read | /agent-data | agentdata-policy, agentdata-policy-set | done |
+| control: SwitchRow.onCheckedChange: Other agents read | - | - | dropped |
 | control: SwitchRow.onCheckedChange: Owner changes the schema | /agent-data | agentdata-policy, agentdata-policy-set | done |
 | control: SwitchRow.onCheckedChange: Owner writes | /agent-data | agentdata-policy, agentdata-policy-set | done |
 
@@ -326,6 +327,12 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Without the server the widgets stay, with the time of their data (not in the design, DECISIONS 141) | / | home-widgets | done |
 | panel: Show a code kept behind a tap (not in the design, DECISIONS 140) | / | widgets-reveal | done |
 | panel: A widget button with fields asks for them in a form that names the skill, and runs the function with them (not in the design) | / | widgets-tap | done |
+| panel: A widget drawn by a view offers only its declared sizes, says why it is not up to date and opens its big table with search, filters and child rows (not in the design, DECISIONS 149) | / | home-widgets, views-table | done |
+| panel: Credit for the weather under widgets that show it (not in the design, DECISIONS 154) | / | views-list | done |
+| panel: Pages that skills draw, as a list with their state (not in the design, DECISIONS 154) | /pages | pages-list | done |
+| panel: A page: text, tables with search, filters, sorting and picked rows, grids, widgets, tabs, pictures (not in the design, DECISIONS 154) | /pages/:skill/:name | pages-get, views-table | done |
+| panel: Buttons of a page, with fields and picked rows, and what became of a press (not in the design, DECISIONS 154) | /pages/:skill/:name | pages-tap | done |
+| panel: Ask the agent about picked rows of a page in a new chat (not in the design, DECISIONS 154) | /pages/:skill/:name | pages-ask | done |
 
 ## Pages/Hosting
 
@@ -364,6 +371,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Sign-ins agents ask for: the form, saved sign-ins and refusal (not in the design, DECISIONS 138) | /inbox/:id | inbox-list, signin-get, signin-answer | done |
 | panel: A page for one sign-in, for clients that show no cards (not in the design, DECISIONS 138) | /sign-in/:signIn | signin-get, signin-answer | done |
 | panel: Questions with a form, and the amount and recipient of a payment (not in the design, DECISIONS 139) | /inbox/:id | inbox-list, inbox-answer, inbox-decide | done |
+| panel: The limit that stopped an SMS or mail, with a link to where it is changed (not in the design, DECISIONS 148) | /inbox/:id | inbox-list, inbox-decide | done |
 | panel: Notifications gone from the device, "Open on the device" or "Open the app", and replies and actions that start a stopped device first (not in the design) | /inbox/:id | inbox-list, inbox-open, inbox-reply, inbox-action | done |
 
 ## Pages/Mail
@@ -541,7 +549,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: phone that captures apps only after a restart (Restart) or an image update, under the capture switch (not in the design) | /settings/:tab | device-get, traffic-capture-device, device-restart | done |
 | panel: Keep run traces and space for traces (not in the design) | /settings/:tab | settings-put | done |
 | panel: Mark an MCP client that works on its own (not in the design, DECISIONS 138) | /settings/:tab | tokens-list, tokens-autonomous | done |
-| panel: What a token gets, everyday or developer tools, and what the agent may do in its chats (not in the design, DECISIONS 145) | /settings/:tab | tokens-list, tokens-mode, tokens-chat-rights | done |
+| panel: What a token gets, everyday or developer tools, chosen when it is made or later, and what the agent may do in its chats (not in the design, DECISIONS 145) | /settings/:tab | tokens-list, tokens-create, tokens-mode, tokens-chat-rights | done |
+| panel: Git over SSH to the skills: switch, port, clone command, key of the server, the owner's public keys (not in the design, DECISIONS 155) | /settings/:tab | git-access, git-keys-add, git-keys-delete, settings-put | done |
 | panel: Relay with DDNS: switch, name, mode, addresses, certificate (not in the design) | /settings/:tab | link-ddns-status, link-ddns-refresh, settings-put | done |
 | panel: Relay with DDNS: a chosen name with a voucher (not in the design) | /settings/:tab | link-ddns-name | done |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab | link-status | done |
@@ -552,6 +561,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: popcan.app ID delete with a typed word (not in the design) | /settings/:tab | link-id-delete | done |
 | panel: popcan.app ID export request, pending since and download (not in the design) | /settings/:tab | link-id-export-request, link-id-export-download, link-status | done |
 | panel: Apps on the phone: grant permissions, special accesses, groups never granted, owner only (not in the design) | /settings/:tab | settings-list, settings-put | done |
+| panel: Place for the weather, typed or from the browser, and off (not in the design, DECISIONS 154) | /settings/:tab | settings-put, settings-reset | done |
 
 ## Pages/Numbers
 
@@ -629,10 +639,12 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Review: what the skill declares in plain words, and what needs a newer device image (not in the design, DECISIONS 150) | /skills | skills-review | done |
 | panel: Git mirror settings | /skills | skills-remote, skills-remote-put, skills-remote-rotate-key, skills-remote-reset-host-key, skills-remote-delete | done |
 | panel: Delete an integration after a confirmation that lists what goes with it (tasks, Wallet items, widgets, data) | /skills | skills-delete | done |
+| panel: Views of a skill, what they draw, when and why the last try failed (not in the design, DECISIONS 149) | /skills | views-list | done |
 | panel: A paused or held skill says why, with its app; Resume trusts the app's new signing key (not in the design) | /skills | skills-list, skills-resume | done |
 | panel: The kind of a skill, and who edits it now; take over or finish (not in the design, DECISIONS 142) | /skills | skills-list, skills-editing-take, skills-editing-end | done |
 | panel: Run trace: steps, checkpoints, flows as sketches, signals and leases (not in the design) | /skills | runs-list, traces-get | done |
 | panel: Health: functions whose last run failed and the latest repair (not in the design) | /skills | runs-list, repairs-list | done |
+| panel: Settings of the widgets, pages and Wallet items of a skill, also from a page (not in the design, DECISIONS 154) | /skills | views-config, views-config-set | done |
 
 ## Pages/Support Popcan
 
@@ -662,6 +674,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SegmentedControl.onValueChange: Filter tasks | /tasks | client | done |
 | control: TaskRow.onClick | /tasks | tasks-list | done |
 | control: TextButton.onClick | /tasks | runs-list, agent-chats | done |
+| panel: A task's own SMS and mail limits, set in the editor or when the task is made, and the request one of them waits for (not in the design, DECISIONS 148) | /tasks/:id | tasks-create, tasks-update, send-limits | done |
 | panel: A task opened by its address, from the Inbox (not in the design) | /tasks/:id | tasks-list | done |
 | panel: A run that waits for a sign-in, and that it went on as a new run (not in the design, DECISIONS 138) | /tasks/:id | runs-list, runs-cancel | done |
 | panel: Tasks an agent scheduled name it in the list and the detail (not in the design) | /tasks/:id | tasks-list | done |
@@ -770,3 +783,5 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: A card's code encodes its codeValue while its number is printed, and its balance's money value shows under the balance (not in the design) | /wallet | wallet-get, wallet-list | done |
 | panel: "Found by" names the agent connection that wrote the item (not in the design) | /wallet | wallet-get | done |
 | panel: Cards, their rows and offers without a picture take their app's launcher icon and colour, read by the server from the item's package (not in the design) | /wallet | wallet-get, wallet-list | done |
+| panel: The big table behind a Wallet item (not in the design, DECISIONS 149) | /wallet | views-table | done |
+| panel: Credit for the weather under items that show it (not in the design, DECISIONS 154) | /wallet | views-list | done |

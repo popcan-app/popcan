@@ -69,3 +69,15 @@ DELETE FROM widget_taps WHERE id = ?;
 
 -- name: PruneWidgetTaps :exec
 DELETE FROM widget_taps WHERE status != 'started' AND (widget_taps.at < sqlc.arg(before) OR widget_taps.id IN (SELECT t.id FROM widget_taps t ORDER BY t.at DESC, t.id DESC LIMIT -1 OFFSET sqlc.arg(keep)));
+
+-- name: SetWidgetView :exec
+UPDATE widgets SET sizes = ?, view_error = '' WHERE id = ? AND owner = ?;
+
+-- name: SetWidgetViewError :exec
+UPDATE widgets SET view_error = ? WHERE id = ? AND owner = ? AND sizes != '';
+
+-- name: ShowWidgetSize :exec
+UPDATE widgets SET face = ?, blocks = ? WHERE id = ?;
+
+-- name: HideWidget :exec
+UPDATE widgets SET hidden = 1 WHERE id = ?;

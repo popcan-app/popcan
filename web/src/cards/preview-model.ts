@@ -1,4 +1,4 @@
-import { parseWidget, type FaceSecret, type WidgetBlock, type WidgetDefinition } from "@popcan/ui"
+import { parseWidget, type FaceSecret, type WidgetBlock, type WidgetDefinition, type WidgetSize } from "@popcan/ui"
 import { blockIndex } from "../lib/widget-face"
 import { isRecord } from "./card-props"
 
@@ -10,7 +10,18 @@ export interface PreviewData {
   canSave: boolean
   hasActions: boolean
   imagesLeftOut: boolean
+  /** Set for a widget shown as it is kept, not as a draft. */
+  stored: boolean
+  /** Why what is kept is older than its data. */
+  stale: string
+  /** It shows the weather, whose source is named. */
+  weather: boolean
+  /** What a view of a skill drew for each of its sizes; empty when one definition serves them all. */
+  drawn: Partial<Record<WidgetSize, WidgetDefinition>>
 }
+
+const MAX_REASON = 600
+const sizes = ["s", "m", "l", "w"] as const satisfies readonly WidgetSize[]
 
 const MEDIA = "/media/"
 const pictures = new Set(["src", "image", "blur"])
@@ -71,15 +82,27 @@ export function draftSecret(draft: Record<string, unknown>, path: string): FaceS
 export function readPreview(data: unknown, images?: Readonly<Record<string, string>>): PreviewData | undefined {
   if (!isRecord(data) || typeof data.id !== "string" || !idRe.test(data.id) || !isRecord(data.draft)) return undefined
   const left = { out: false }
-  const parsed = parseWidget(images ? withImages(data.view, images, left) : data.view)
+  const read = (view: unknown) => parseWidget(images ? withImages(view, images, left) : view)
+  const parsed = read(data.view)
   if (!parsed.ok) return undefined
+  const stored = data.saved === true
+  const drawn: PreviewData["drawn"] = {}
+  for (const size of sizes) {
+    if (!stored || !isRecord(data.sizes) || !Object.hasOwn(data.sizes, size)) continue
+    const one = read(data.sizes[size])
+    if (one.ok) drawn[size] = one.value
+  }
   return {
     id: data.id,
     widget: parsed.value,
     draft: data.draft,
     replaces: data.replaces === true,
-    canSave: data.canSave === true,
+    canSave: data.canSave === true && !stored,
     hasActions: acts(parsed.value.blocks) || faceActs(parsed.value),
     imagesLeftOut: left.out,
+    stored,
+    stale: typeof data.stale === "string" ? data.stale.slice(0, MAX_REASON) : "",
+    weather: stored && data.weather === true,
+    drawn,
   }
 }

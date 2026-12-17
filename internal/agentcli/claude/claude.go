@@ -51,8 +51,12 @@ func New() Adapter { return Adapter{} }
 func (Adapter) Info() agentcli.Info {
 	return agentcli.Info{
 		ID: ID, Name: "Claude Code", Vendor: "Anthropic", TermsURL: "https://code.claude.com/docs/en/legal-and-compliance",
-		Models:       []string{"opus", "sonnet", "haiku"},
-		Capabilities: agentcli.Capabilities{Resume: true, Model: true, SystemPrompt: true},
+		Models: []string{"opus", "sonnet", "haiku"},
+		Network: agentcli.Network{
+			Install: agentcli.Hosts{"registry.npmjs.org"},
+			Run:     agentcli.Hosts{"api.anthropic.com", "claude.ai", "claude.com", "platform.claude.com"},
+		},
+		Capabilities: agentcli.Capabilities{Resume: true, Model: true, SystemPrompt: true, Files: true},
 	}
 }
 

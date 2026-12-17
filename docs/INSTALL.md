@@ -67,6 +67,18 @@ services:
 
 Load the kernel modules as above, `sudo install -d -o 65532 -g 65532 -m 0700 /var/lib/popcan`, then `DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d` and `docker compose logs popcan` for the setup link.
 
+## Git access to your skills
+
+You can clone the skills to your computer, edit them in your own editor and push them back. It works over SSH on a port of its own and is off until you turn it on.
+
+1. Publish the port. With the installer: `sudo sh install.sh install --git-port 2222`. It remembers the port for later upgrades; `--git-port off` closes it again. With Docker Compose, add it to the ports: `ports: ["8080:8080", "2222:2222"]`. The number is the same on both sides, and the same as in the panel.
+2. In the panel, turn on Settings → API and MCP access → Git over SSH, and add the public key of your computer (the line of `~/.ssh/id_ed25519.pub`; `ssh-keygen -t ed25519` makes one).
+3. Run the clone command the panel shows. At the first connection, compare the key of the server with the one in the panel.
+
+Only your keys get in, and they can do nothing but clone, fetch and push this one repository. A push passes the same checks and tests as any other change; what asks for new rights waits for you in the panel. `AGENTS.md`, `tsconfig.json` and `.popcan/` in the clone are written by Popcan, so that your editor knows the types; leave them as they are.
+
+Keep the port on your home network or behind a VPN such as WireGuard. Do not forward it on your router: to use it from elsewhere, go through the VPN. If your SSH agent holds many keys, name one for this host with `IdentitiesOnly yes` and `IdentityFile` in `~/.ssh/config`, since the server ends a connection after six wrong keys. If you change the port in the panel, publish the new one too.
+
 ## macOS and lightweight Linux VMs (Lima on Alpine)
 
 On macOS, `deploy/lima.yaml` boots a lightweight Alpine Linux 3.24 (`linux-lts`) Lima VM with built-in `binderfs`, `psi=1`, unified cgroup v2, `zram`, `nf_tables`/`nft_tproxy` and rootful Podman (Docker API on `/var/run/docker.sock`):

@@ -28,7 +28,7 @@ func (q *Queries) AskAdopt(ctx context.Context, arg AskAdoptParams) (int64, erro
 }
 
 const askAnsweredIn = `-- name: AskAnsweredIn :one
-SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at FROM owner_asks
+SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at, send_limit FROM owner_asks
 WHERE caller = ?1 AND run = ?2 AND bind = ?3 AND auto = 0 AND used = 0 AND status IN ('allowed', 'answered', 'denied') AND closed_at > ?4
 ORDER BY closed_at DESC, id DESC LIMIT 1
 `
@@ -74,12 +74,13 @@ func (q *Queries) AskAnsweredIn(ctx context.Context, arg AskAnsweredInParams) (O
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.ClosedAt,
+		&i.SendLimit,
 	)
 	return i, err
 }
 
 const askAnsweredInChat = `-- name: AskAnsweredInChat :one
-SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at FROM owner_asks
+SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at, send_limit FROM owner_asks
 WHERE caller = ?1 AND run = '' AND chat = ?2 AND chat != '' AND bind = ?3 AND auto = 0 AND used = 0 AND status = 'allowed' AND closed_at > ?4
 ORDER BY closed_at DESC, id DESC LIMIT 1
 `
@@ -125,6 +126,7 @@ func (q *Queries) AskAnsweredInChat(ctx context.Context, arg AskAnsweredInChatPa
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.ClosedAt,
+		&i.SendLimit,
 	)
 	return i, err
 }
@@ -154,7 +156,7 @@ func (q *Queries) AskClose(ctx context.Context, arg AskCloseParams) (int64, erro
 }
 
 const askGet = `-- name: AskGet :one
-SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at FROM owner_asks WHERE id = ?
+SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at, send_limit FROM owner_asks WHERE id = ?
 `
 
 func (q *Queries) AskGet(ctx context.Context, id string) (OwnerAsk, error) {
@@ -186,13 +188,14 @@ func (q *Queries) AskGet(ctx context.Context, id string) (OwnerAsk, error) {
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.ClosedAt,
+		&i.SendLimit,
 	)
 	return i, err
 }
 
 const askInsert = `-- name: AskInsert :exec
-INSERT INTO owner_asks (id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, unattended, item, created_at, expires_at, closed_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO owner_asks (id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, unattended, item, created_at, expires_at, closed_at, send_limit)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type AskInsertParams struct {
@@ -218,6 +221,7 @@ type AskInsertParams struct {
 	CreatedAt  int64
 	ExpiresAt  int64
 	ClosedAt   int64
+	SendLimit  string
 }
 
 func (q *Queries) AskInsert(ctx context.Context, arg AskInsertParams) error {
@@ -244,12 +248,13 @@ func (q *Queries) AskInsert(ctx context.Context, arg AskInsertParams) error {
 		arg.CreatedAt,
 		arg.ExpiresAt,
 		arg.ClosedAt,
+		arg.SendLimit,
 	)
 	return err
 }
 
 const askOfRun = `-- name: AskOfRun :many
-SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at FROM owner_asks WHERE run = ? ORDER BY created_at DESC, id DESC LIMIT 50
+SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at, send_limit FROM owner_asks WHERE run = ? ORDER BY created_at DESC, id DESC LIMIT 50
 `
 
 func (q *Queries) AskOfRun(ctx context.Context, run string) ([]OwnerAsk, error) {
@@ -287,6 +292,7 @@ func (q *Queries) AskOfRun(ctx context.Context, run string) ([]OwnerAsk, error) 
 			&i.CreatedAt,
 			&i.ExpiresAt,
 			&i.ClosedAt,
+			&i.SendLimit,
 		); err != nil {
 			return nil, err
 		}
@@ -318,7 +324,7 @@ func (q *Queries) AskPaidSince(ctx context.Context, arg AskPaidSinceParams) (int
 }
 
 const askPendingAll = `-- name: AskPendingAll :many
-SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at FROM owner_asks WHERE status = 'pending' ORDER BY created_at, id LIMIT 1000
+SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at, send_limit FROM owner_asks WHERE status = 'pending' ORDER BY created_at, id LIMIT 1000
 `
 
 func (q *Queries) AskPendingAll(ctx context.Context) ([]OwnerAsk, error) {
@@ -356,6 +362,7 @@ func (q *Queries) AskPendingAll(ctx context.Context) ([]OwnerAsk, error) {
 			&i.CreatedAt,
 			&i.ExpiresAt,
 			&i.ClosedAt,
+			&i.SendLimit,
 		); err != nil {
 			return nil, err
 		}
@@ -411,7 +418,7 @@ func (q *Queries) AskRetireAuto(ctx context.Context, arg AskRetireAutoParams) er
 }
 
 const askSame = `-- name: AskSame :one
-SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at FROM owner_asks
+SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at, send_limit FROM owner_asks
 WHERE caller = ?1 AND run = ?2 AND chat = ?3 AND bind = ?4 AND status = 'pending' AND expires_at > ?5
 ORDER BY created_at DESC, id DESC LIMIT 1
 `
@@ -459,6 +466,7 @@ func (q *Queries) AskSame(ctx context.Context, arg AskSameParams) (OwnerAsk, err
 		&i.CreatedAt,
 		&i.ExpiresAt,
 		&i.ClosedAt,
+		&i.SendLimit,
 	)
 	return i, err
 }
@@ -476,7 +484,7 @@ func (q *Queries) AskTold(ctx context.Context, id string) (int64, error) {
 }
 
 const askUntoldChats = `-- name: AskUntoldChats :many
-SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at FROM owner_asks WHERE unattended = 1 AND run = '' AND chat != '' AND told = 0 AND status != 'pending' AND auto = 0 AND closed_at > ? ORDER BY closed_at, id LIMIT 100
+SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at, send_limit FROM owner_asks WHERE unattended = 1 AND run = '' AND chat != '' AND told = 0 AND status != 'pending' AND auto = 0 AND closed_at > ? ORDER BY closed_at, id LIMIT 100
 `
 
 func (q *Queries) AskUntoldChats(ctx context.Context, closedAt int64) ([]OwnerAsk, error) {
@@ -514,6 +522,7 @@ func (q *Queries) AskUntoldChats(ctx context.Context, closedAt int64) ([]OwnerAs
 			&i.CreatedAt,
 			&i.ExpiresAt,
 			&i.ClosedAt,
+			&i.SendLimit,
 		); err != nil {
 			return nil, err
 		}

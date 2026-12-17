@@ -75,3 +75,13 @@ func BreakDraft(t *testing.T, r *Repo, actor string) {
 		t.Fatal(err)
 	}
 }
+
+// BreakClone makes the branch of the owner's git clients name a commit the repository does not have.
+func BreakClone(t *testing.T, r *Repo) {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.r.Storer.SetReference(plumbing.NewHashReference(cloneRef, plumbing.NewHash("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"))); err != nil {
+		t.Fatal(err)
+	}
+}

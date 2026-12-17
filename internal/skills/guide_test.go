@@ -39,6 +39,10 @@ func TestStyleWarnings(t *testing.T) {
 			"parse.ts":      `import type { Order } from "./types"` + "\n" + "export function toOrder(o: Order) { return o }\n",
 			"parse.test.ts": `import { test, expect } from "popcan/test"` + "\n" + `import { toOrder } from "./parse"` + "\n" + `test("x", () => expect(toOrder({ id: "1" }).id).toBe("1"))` + "\n",
 		}, nil},
+		{"a widget no test measures", scripthost.Files{
+			"index.ts":    head + strings.Replace(meta, `"db"`, `"db", "widgets"`, 1) + `export const go = fn({ why: "Go" }, () => 1)` + "\n",
+			"widgets.tsx": `import { defineWidget } from "popcan"` + "\n" + `import { Face, Widget } from "popcan/widgets"` + "\n" + `export const a = defineWidget({ sizes: ["s"], render: () => <Widget title="A"><Face big="1" /></Widget> })` + "\n",
+		}, []string{"widgets.tsx: No test measures the widgets of widgets.tsx"}},
 		{"types in index.ts", scripthost.Files{
 			"index.ts": "interface Row { id: string }\n" + head + meta + `export const go = fn({ why: "Go" }, () => 1)` + "\n",
 		}, []string{"index.ts: Types belong in types.ts"}},

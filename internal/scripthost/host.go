@@ -148,11 +148,37 @@ type FnSpec struct {
 	Mutates bool            `json:"mutates"`
 	Risk    []string        `json:"risk"`
 	Timeout int             `json:"timeoutMs,omitempty"`
+	View    *ViewSpec       `json:"view,omitempty" doc:"Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself"`
+}
+
+const (
+	ViewWidget = "widget"
+	ViewWallet = "wallet"
+	ViewPage   = "page"
+)
+
+// ViewSpec makes a function a view: the server calls it after its data or code changed and keeps what it answers.
+type ViewSpec struct {
+	Kind    string          `json:"kind" enum:"widget,wallet,page"`
+	Sizes   []string        `json:"sizes"`
+	ID      string          `json:"id,omitempty"`
+	Clock   int             `json:"clock,omitempty" doc:"Given the time and drawn again every so many minutes"`
+	Weather bool            `json:"weather,omitempty" doc:"Given the weather and drawn again when it changes"`
+	TTL     int             `json:"ttl,omitempty" doc:"Drawn again after so many minutes at the latest"`
+	Config  json.RawMessage `json:"config,omitempty" doc:"The settings of the view with their defaults"`
+}
+
+// Database is what defineDatabase declares: the file, its migrations in order and the columns the code expects.
+type Database struct {
+	File       string                       `json:"file"`
+	Migrations []string                     `json:"migrations"`
+	Tables     map[string]map[string]string `json:"tables"`
 }
 
 type Description struct {
 	Meta      json.RawMessage `json:"meta"`
 	Functions []FnSpec        `json:"functions"`
+	Databases []Database      `json:"databases"`
 }
 
 type TestOutcome struct {

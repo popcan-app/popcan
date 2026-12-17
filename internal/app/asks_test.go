@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
@@ -377,7 +379,7 @@ func TestAStepOfAScheduledChatWaitsForTheOwner(t *testing.T) {
 	}
 }
 
-func TestOnlyAnAgreedSkillRunMailsAlone(t *testing.T) {
+func TestMailNobodyAgreedToWaits(t *testing.T) {
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	if _, err := e.a.Surfaces.Mail.Create(ctx, mail.MailAccountInput{
@@ -391,11 +393,78 @@ func TestOnlyAnAgreedSkillRunMailsAlone(t *testing.T) {
 		t.Fatal(err, l)
 	}
 	in := mail.MailSendInput{Account: l.Items[0].ID, To: []string{"bo@example.net"}, Subject: "Hi", Body: "Hello"}
-	direct, err := e.a.Surfaces.Mail.RequestSend(ctx, in)
-	if err != nil || direct.Status != mail.OutboxPending {
-		t.Fatalf("a direct send: %+v %v", direct, err)
+	if r, err := e.a.Surfaces.Mail.RequestSend(ctx, in); err == nil {
+		t.Fatalf("a direct send within the limits asked: %+v", r)
 	}
+	e.set("approvals.auto", "false")
+	if r, err := e.a.Surfaces.Mail.RequestSend(ctx, in); err != nil || r.Status != mail.OutboxPending {
+		t.Fatalf("with auto-approve off a direct send waits: %+v %v", r, err)
+	}
+	e.set("approvals.auto", "true")
 	if r, err := e.a.skillMail().Send(ctx, skills.CommCaller{ID: "tok_1"}, skills.MailDraft{To: in.To, Subject: "Hi", Text: "Hello"}); err == nil && r.Status == skills.SendPending {
 		t.Fatal("an agreed run asked again")
+	}
+}
+
+func waitsFor(out map[string]any) string {
+	b, _ := json.Marshal(out["waitsFor"])
+	return string(b)
+}
+
+func TestAWaitingRunNamesItsRequest(t *testing.T) {
+	e := newSignInEnv(t)
+	ctx := t.Context()
+	e.payingSkill()
+	_, token, _ := e.a.Auth.CreateAPIToken(ctx, "Claude", []string{"*"})
+	_, other, _ := e.a.Auth.CreateAPIToken(ctx, "Other", []string{"*"})
+	_, lite := e.lite("Chat app", "mcp.use", "skills.run")
+	s := e.mcp(token)
+	_, ran := e.call(s, "skills_call", map[string]any{"ref": "com-example-shop#pay", "params": map[string]any{"amount": 12.5, "size": "M"}})
+	id := requestOf(t, ran)
+	asked, err := e.a.Surfaces.Asks.Get(ctx, id)
+	if err != nil || asked.Title == "" {
+		t.Fatal(asked, err)
+	}
+	run := map[string]any{"run": ran["run"]}
+	_, got := e.call(s, "runs_get", run)
+	want, _ := json.Marshal([]map[string]string{{"id": id, "kind": asks.KindPay, "title": asked.Title}})
+	if waitsFor(got) != string(want) || got["status"] != runs.StatusWaiting {
+		t.Fatalf("%s, want %s", waitsFor(got), want)
+	}
+	res, _ := e.call(e.mcp(other), "runs_get", run)
+	if b, _ := json.Marshal(res); !res.IsError || strings.Contains(string(b), id) || strings.Contains(string(b), asked.Title) {
+		t.Fatalf("another caller learned what the run waits for: %s", b)
+	}
+	if res, err := e.mcp(lite).CallTool(ctx, &sdk.CallToolParams{Name: "runs_get", Arguments: run}); err == nil {
+		t.Fatalf("an everyday token has runs_get: %+v", res)
+	}
+	it, err := e.a.Surfaces.Inbox.Get(ctx, asked.Item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.a.Surfaces.Inbox.Decide(ctx, it.ID, it.Nonce, inbox.AllowOnce); err != nil {
+		t.Fatal(err)
+	}
+	e.ended(ran["run"].(string))
+	if _, got := e.call(s, "runs_get", run); got["waitsFor"] != nil || got["status"] != runs.StatusContinued {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestAWaitingRunNamesItsSignIn(t *testing.T) {
+	e := newSignInEnv(t)
+	ctx := t.Context()
+	e.waitingSkill()
+	_, token, _ := e.a.Auth.CreateAPIToken(ctx, "Claude", []string{"*"})
+	s := e.mcp(token)
+	_, ran := e.call(s, "skills_call", map[string]any{"ref": "com-example-shop#pay"})
+	asked := e.a.Surfaces.SignIn.OfRun(ctx, ran["run"].(string))
+	if len(asked) != 1 {
+		t.Fatal(asked, ran)
+	}
+	_, got := e.call(s, "runs_get", map[string]any{"run": ran["run"]})
+	want, _ := json.Marshal([]map[string]string{{"id": asked[0].ID, "kind": "signin", "title": "Sign in to " + asked[0].Label}})
+	if waitsFor(got) != string(want) {
+		t.Fatalf("%s, want %s", waitsFor(got), want)
 	}
 }

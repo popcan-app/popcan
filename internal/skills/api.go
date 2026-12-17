@@ -23,6 +23,8 @@ func NeedScope(need string) string {
 		return "devices.control"
 	case need == "net":
 		return "net.fetch"
+	case strings.HasPrefix(need, DBReadNeed):
+		return "data.read"
 	case need == "db" || need == "kv" || need == "storage" || need == "artifacts":
 		return "data.write"
 	case need == "widgets":

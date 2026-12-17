@@ -24,6 +24,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 )
 
 var (
@@ -131,7 +132,7 @@ func newWorld(t *testing.T) *world {
 	w.edge = contractstest.NewEdge(contractstest.Config{Now: w.now})
 	w.edge.SetDNSEcho(pub4, pub6)
 	w.ca = newCA(t, w.now, w.edge.LookupTXT)
-	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "popcan.db"))
+	st, err := store.Open(t.Context(), storetest.File(t))
 	if err != nil {
 		t.Fatal(err)
 	}

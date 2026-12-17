@@ -121,12 +121,13 @@ type InboxItem struct {
 	NeedsYou  bool           `json:"needsYou"`
 	Chat      string         `json:"chat,omitempty" doc:"Agent chat the request was made in"`
 	Skill     string         `json:"skill,omitempty" doc:"Skill a change card is about"`
-	TaskID    string         `json:"taskId,omitempty" doc:"Scheduled task a notice is about"`
+	TaskID    string         `json:"taskId,omitempty" doc:"Scheduled task a notice or an approval is about"`
 	Stale     bool           `json:"stale,omitempty" doc:"The notification is no longer on the phone; its actions and reply are gone"`
 	SignIn    string         `json:"signIn,omitempty" doc:"The sign-in request this item is the copy of"`
 
 	Fields  []askform.AskField  `json:"fields,omitempty" doc:"A question that takes several values: its answer is a JSON object by field name"`
 	Payment *askform.AskPayment `json:"payment,omitempty" doc:"What an approval would pay"`
+	Limit   *askform.AskLimit   `json:"limit,omitempty" doc:"The sending limit that stopped the message this approval is about"`
 
 	Asleep bool `json:"deviceAsleep,omitempty" doc:"The phone is stopped; a reply or action starts it first"`
 }
@@ -167,6 +168,8 @@ type ApprovalRequest struct {
 	TTL       time.Duration
 	Chat      string
 	Payment   *askform.AskPayment
+	Limit     *askform.AskLimit
+	TaskID    string
 }
 
 type Ticket struct {
@@ -195,10 +198,11 @@ type QuestionRequest struct {
 type askPart struct {
 	Fields  []askform.AskField  `json:"fields,omitempty"`
 	Payment *askform.AskPayment `json:"payment,omitempty"`
+	Limit   *askform.AskLimit   `json:"limit,omitempty"`
 }
 
 func (p askPart) text() string {
-	if len(p.Fields) == 0 && p.Payment == nil {
+	if len(p.Fields) == 0 && p.Payment == nil && p.Limit == nil {
 		return ""
 	}
 	return jsonOf(p)
@@ -363,7 +367,7 @@ func (s *Service) RequestApproval(ctx context.Context, r ApprovalRequest) (Ticke
 		Task: textcap.Line(r.Task, maxTitle), Device: "", DeviceID: "",
 		Ref: r.Ref, Asker: r.Asker, GrantKey: grant, Nonce: nonce(), Title: title, Body: textcap.Clean(r.Body, maxBody),
 		Details: textcap.Clean(r.Details, MaxDetails), Options: "[]", Actions: "[]", Thread: "[]", Status: StatusPending,
-		CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat), Ask: askPart{Payment: r.Payment}.text(),
+		CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat), Ask: askPart{Payment: r.Payment, Limit: r.Limit}.text(), TaskID: textcap.Line(r.TaskID, maxChatID),
 	})
 	if err != nil {
 		return Ticket{}, err
@@ -633,7 +637,7 @@ func toItem(r db.InboxItem) InboxItem {
 	if r.Ask != "" {
 		var p askPart
 		_ = json.Unmarshal([]byte(r.Ask), &p)
-		it.Fields, it.Payment = p.Fields, p.Payment
+		it.Fields, it.Payment, it.Limit = p.Fields, p.Payment, p.Limit
 	}
 	_ = json.Unmarshal([]byte(r.Options), &it.Options)
 	_ = json.Unmarshal([]byte(r.Actions), &it.Actions)

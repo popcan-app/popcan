@@ -264,7 +264,7 @@ func (q *Queries) CallLogSetHeard(ctx context.Context, id string) (int64, error)
 	return result.RowsAffected()
 }
 
-const callLogSetMedia = `-- name: CallLogSetMedia :exec
+const callLogSetMedia = `-- name: CallLogSetMedia :execrows
 UPDATE tel_calls SET media = ?, media_seconds = ?, media_bytes = ?, peaks = ? WHERE id = ?
 `
 
@@ -276,15 +276,18 @@ type CallLogSetMediaParams struct {
 	ID           string
 }
 
-func (q *Queries) CallLogSetMedia(ctx context.Context, arg CallLogSetMediaParams) error {
-	_, err := q.db.ExecContext(ctx, callLogSetMedia,
+func (q *Queries) CallLogSetMedia(ctx context.Context, arg CallLogSetMediaParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, callLogSetMedia,
 		arg.Media,
 		arg.MediaSeconds,
 		arg.MediaBytes,
 		arg.Peaks,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const callLogUnheard = `-- name: CallLogUnheard :one

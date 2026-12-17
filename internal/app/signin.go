@@ -254,7 +254,7 @@ func (f *ownerFollow) run(ctx context.Context, id string, restarted bool) {
 		return
 	}
 	_, _ = f.runs.Settle(ctx, id, runs.StatusContinued, "", next.ID)
-	if r.CallerKind == skills.CallerWidget && f.tapped != nil {
+	if skills.Tapped(r.CallerKind) && f.tapped != nil {
 		f.tapped(ctx, id, next.ID)
 	}
 	if r.TaskID != "" {
@@ -367,7 +367,7 @@ func (a *App) followOwner(ctx context.Context) *ownerFollow {
 	base, stop := context.WithCancel(context.WithoutCancel(ctx))
 	f := &ownerFollow{
 		ctx: base, signIn: a.Surfaces.SignIn, asks: a.Surfaces.Asks, runs: a.Agents.Runs, skills: a.Agents.Skills, works: a.Works, agent: a.Agents.Agent,
-		caller: a.runCaller, moved: a.Agents.Tasks.Continued, tapped: a.Agents.Widgets.RunMoved, retry: chatRetry,
+		caller: a.runCaller, moved: a.Agents.Tasks.Continued, tapped: a.pressMoved, retry: chatRetry,
 		failed: func(ctx context.Context, c agent.Chat) {
 			if c.Source == agent.SourceClient {
 				_ = a.Notify.Failed(ctx, notify.Failure{Sender: agent.CallerLabel, Title: "A chat of " + c.Client + " stopped: " + c.Title, Body: "It needed you and could not go on."})

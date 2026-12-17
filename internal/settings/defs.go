@@ -8,16 +8,20 @@ import (
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/exitspeed"
+	"github.com/popcan-app/popcan/internal/sendlimits"
+	"github.com/popcan-app/popcan/internal/weather"
 )
 
 // AgentsImage is the image skills run in. Its protocol must be runner.Version.
-const AgentsImage = "ghcr.io/popcan-app/agents@sha256:ee2546fc586d2b51521e59d19d65865497525f857f9afe0b0c3a54e8872b0036"
+const AgentsImage = "ghcr.io/popcan-app/agents@sha256:a10040df203275a839b1d7e14384aa71db7a88637895eb81d402a18968b78bdb"
 
 var Builtin = []Def{
 	{Key: "server.name", Kind: String, Default: "Popcan", Group: "server"},
 	{Key: "server.origin", Kind: String, Default: "", Group: "server"},
 	{Key: "server.ownerName", Kind: String, Default: "", Group: "server"},
 	{Key: "server.timeZone", Kind: Zone, Default: "", Group: "server"},
+	{Key: "weather.place", Kind: String, Default: "", Group: "server", Owner: true, Check: weather.CheckName},
+	{Key: "weather.at", Kind: String, Default: "", Group: "server", Owner: true, Check: weather.CheckPosition},
 	{Key: "panel.language", Kind: Enum, Default: "en", Options: []string{"en"}, Group: "panel"},
 	{Key: "panel.weekStart", Kind: Enum, Default: "mon", Options: []string{"mon", "sun"}, Group: "panel"},
 	{Key: "panel.timeFormat", Kind: Enum, Default: "24", Options: []string{"24", "12"}, Group: "panel"},
@@ -73,6 +77,8 @@ var Builtin = []Def{
 	{Key: "stash.revealMinutes", Kind: Int, Default: "10", Min: 1, Max: 120, Group: "security"},
 	{Key: "security.sessionDays", Kind: Enum, Default: "30", Options: []string{"1", "7", "30", "90"}, Group: "security", Owner: true},
 	{Key: "access.tokenMaxDays", Kind: Enum, Default: "30", Options: []string{"7", "30", "90"}, Group: "access", Owner: true},
+	{Key: "git.ssh", Kind: Bool, Default: "false", Group: "access", Owner: true, Fresh: func(v string) bool { return v != "false" }},
+	{Key: "git.port", Kind: Int, Default: "2222", Min: 1024, Max: 65535, Group: "access", Owner: true},
 	{Key: "notify.apps", Kind: Enum, Default: "inbox", Options: []string{"push", "inbox", "off"}, Group: "notify"},
 	{Key: "notify.failed", Kind: Enum, Default: "push", Options: []string{"push", "inbox", "digest"}, Group: "notify"},
 	{Key: "retention.recordingsDays", Kind: Enum, Default: "14", Options: []string{"3", "14", "30", "0"}, Group: "storage"},
@@ -125,9 +131,20 @@ var Builtin = []Def{
 	{Key: "approvals.payLimit", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "approvals", Owner: true, Fresh: always},
 	{Key: "approvals.payDayLimit", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "approvals", Owner: true, Fresh: always},
 	{Key: "approvals.payCurrency", Kind: String, Default: "EUR", Group: "approvals", Owner: true, Check: currency, Fresh: always},
+	{Key: "approvals.smsDay", Kind: String, Default: "5", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
+	{Key: "approvals.smsWeek", Kind: String, Default: "20", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
+	{Key: "approvals.smsMonth", Kind: String, Default: "50", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
+	{Key: "approvals.mailDay", Kind: String, Default: "20", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
+	{Key: "approvals.mailWeek", Kind: String, Default: "60", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
+	{Key: "approvals.mailMonth", Kind: String, Default: "200", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
 }
 
 func always(string) bool { return true }
+
+func sendLimit(v string) error {
+	_, err := sendlimits.Parse(v)
+	return err
+}
 
 func currency(v string) error {
 	if !askform.Currency(v) {

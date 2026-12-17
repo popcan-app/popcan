@@ -1,0 +1,6 @@
+{"type":"popcan.start","before":{"input_tokens":200,"cached_input_tokens":40,"cache_write_input_tokens":0,"output_tokens":18}}
+{"type":"popcan.clock","now":1797506934}
+{"type":"thread.started","thread_id":"01a283c3-24f7-7c82-afdb-76f99a2ff1fa"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"All done."}}
+{"type":"turn.completed","usage":{"input_tokens":300,"cached_input_tokens":60,"cache_write_input_tokens":0,"output_tokens":27,"reasoning_output_tokens":0}}

@@ -704,6 +704,54 @@
         ],
         "type": "object"
       },
+      "AskLimit": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "enum": [
+              "sms",
+              "mail"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "description": "How many places this message takes: 1 for an SMS, the recipients of a mail",
+            "format": "int64",
+            "type": "integer"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "period": {
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "type": "string"
+          },
+          "task": {
+            "description": "The task whose own limit it is; empty for the limits of the whole server",
+            "type": "string"
+          },
+          "taskName": {
+            "type": "string"
+          },
+          "used": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel",
+          "period",
+          "used",
+          "limit",
+          "count"
+        ],
+        "type": "object"
+      },
       "AskPayment": {
         "additionalProperties": false,
         "properties": {
@@ -6106,6 +6154,13 @@
           "connected": {
             "type": "boolean"
           },
+          "hosts": {
+            "description": "The only hosts its container reaches; a leading dot means every host below, and an empty list any public host",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "id": {
             "type": "string"
           },
@@ -6139,6 +6194,7 @@
           "version",
           "termsUrl",
           "pickModel",
+          "hosts",
           "models",
           "connected"
         ],
@@ -6459,6 +6515,79 @@
           "ref",
           "treeHash",
           "kind"
+        ],
+        "type": "object"
+      },
+      "Field": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "max": {
+            "format": "double",
+            "type": "number"
+          },
+          "maxLength": {
+            "format": "double",
+            "type": "number"
+          },
+          "min": {
+            "format": "double",
+            "type": "number"
+          },
+          "multiline": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/FieldOption"
+            },
+            "type": "array"
+          },
+          "placeholder": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "step": {
+            "format": "double",
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "label"
+        ],
+        "type": "object"
+      },
+      "FieldOption": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
         ],
         "type": "object"
       },
@@ -7209,6 +7338,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "view": {
+            "$ref": "#/components/schemas/ViewSpec",
+            "description": "Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself"
+          },
           "why": {
             "type": "string"
           }
@@ -7398,6 +7531,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "view": {
+            "$ref": "#/components/schemas/ViewSpec",
+            "description": "Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself"
+          },
           "why": {
             "type": "string"
           }
@@ -7412,6 +7549,115 @@
           "needs",
           "mutates",
           "risk"
+        ],
+        "type": "object"
+      },
+      "Git-keys-addRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "description": "The line of the .pub file",
+            "maxLength": 16384,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "description": "Empty takes the comment of the key",
+            "maxLength": 60,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "GitKey": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "description": "0 until a git client signs in with it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "description": "Such as ssh-ed25519",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "fingerprint",
+          "createdAt",
+          "lastUsedAt"
+        ],
+        "type": "object"
+      },
+      "GitState": {
+        "additionalProperties": false,
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "error": {
+            "description": "Why the port is not open though it should be",
+            "type": "string"
+          },
+          "fingerprint": {
+            "description": "What git shows at the first connection",
+            "type": "string"
+          },
+          "hostKey": {
+            "description": "Public key of the server; empty until it is turned on for the first time",
+            "type": "string"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/GitKey"
+            },
+            "type": "array"
+          },
+          "listening": {
+            "type": "boolean"
+          },
+          "path": {
+            "description": "Path of the only repository",
+            "type": "string"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "port",
+          "listening",
+          "user",
+          "path",
+          "branch",
+          "keys"
         ],
         "type": "object"
       },
@@ -7503,6 +7749,21 @@
         ],
         "type": "object"
       },
+      "HomeTable": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "view": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "view"
+        ],
+        "type": "object"
+      },
       "HomeWidget": {
         "additionalProperties": false,
         "properties": {
@@ -7569,11 +7830,29 @@
             ],
             "type": "string"
           },
+          "sizes": {
+            "description": "The only sizes the widget can have; absent when it takes any",
+            "items": {
+              "enum": [
+                "s",
+                "m",
+                "l",
+                "w"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
           "skill": {
             "type": "string"
           },
           "source": {
             "type": "string"
+          },
+          "table": {
+            "$ref": "#/components/schemas/HomeTable",
+            "description": "The big table behind the widget, when the view of a skill that draws it names one"
           },
           "taps": {
             "additionalProperties": {
@@ -7596,6 +7875,10 @@
           "updatedAt": {
             "format": "int64",
             "type": "integer"
+          },
+          "viewError": {
+            "description": "Why the widget is older than its data: the skill's view failed",
+            "type": "string"
           }
         },
         "required": [
@@ -8030,6 +8313,10 @@
             ],
             "type": "string"
           },
+          "limit": {
+            "$ref": "#/components/schemas/AskLimit",
+            "description": "The sending limit that stopped the message this approval is about"
+          },
           "needsYou": {
             "type": "boolean"
           },
@@ -8090,7 +8377,7 @@
             "type": "string"
           },
           "taskId": {
-            "description": "Scheduled task a notice is about",
+            "description": "Scheduled task a notice or an approval is about",
             "type": "string"
           },
           "thread": {
@@ -8269,6 +8556,10 @@
           "ref": {
             "maxLength": 130,
             "type": "string"
+          },
+          "sendLimits": {
+            "$ref": "#/components/schemas/SendLimitSet",
+            "description": "Left out, the limits stay as they are. Only the owner may change them, and raise them only soon after signing in"
           }
         },
         "required": [
@@ -9555,6 +9846,10 @@
           "message": {
             "type": "string"
           },
+          "note": {
+            "description": "Why the message waits for the owner, when a sending limit stopped it",
+            "type": "string"
+          },
           "status": {
             "enum": [
               "pending",
@@ -10373,6 +10668,10 @@
           "signInCommand": {
             "description": "Signs in to the external agent from a terminal on the server instead of the panel",
             "type": "string"
+          },
+          "signInFailed": {
+            "description": "The last sign-in of an external agent with a code for the vendor's page did not work or ran out of time",
+            "type": "boolean"
           },
           "state": {
             "description": "Of an external agent",
@@ -11370,6 +11669,513 @@
         ],
         "type": "object"
       },
+      "Page": {
+        "additionalProperties": false,
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/PageBlock"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "blocks"
+        ],
+        "type": "object"
+      },
+      "PageAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "chat": {
+            "description": "The chat the question opened",
+            "type": "string"
+          },
+          "inbox": {
+            "description": "The Inbox item where the owner confirms the payment",
+            "type": "string"
+          },
+          "open": {
+            "description": "The page of the panel to open",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "done",
+              "started",
+              "confirm",
+              "open",
+              "asked",
+              "stale",
+              "refused"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why nothing was done",
+            "enum": [
+              "changed",
+              "input",
+              "limit",
+              "not_approved",
+              "paused",
+              "busy",
+              "gone",
+              "failed",
+              "lost",
+              "denied",
+              "agent"
+            ],
+            "type": "string"
+          },
+          "repeated": {
+            "description": "This press had already come; it was not done again",
+            "type": "boolean"
+          },
+          "run": {
+            "description": "The run the press started",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "PageBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "The skill function a button runs",
+            "type": "string"
+          },
+          "alt": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "empty": {
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            },
+            "type": "array"
+          },
+          "from": {
+            "description": "The table or grid whose picked rows go along",
+            "type": "string"
+          },
+          "id": {
+            "description": "Names a table or a grid: its rows are read and picked by it",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PageItem"
+            },
+            "type": "array"
+          },
+          "label": {
+            "type": "string"
+          },
+          "level": {
+            "description": "2 or 3, for a heading",
+            "format": "int64",
+            "type": "integer"
+          },
+          "params": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "select": {
+            "description": "Whether rows can be picked",
+            "type": "boolean"
+          },
+          "src": {
+            "type": "string"
+          },
+          "tabs": {
+            "items": {
+              "$ref": "#/components/schemas/PageTab"
+            },
+            "type": "array"
+          },
+          "tap": {
+            "description": "Names the button or the question for a press",
+            "type": "string"
+          },
+          "taps": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What can be pressed in the widget, by its place",
+            "type": "object"
+          },
+          "text": {
+            "description": "Markdown in a text, plain words in a heading, the suggested question in an ask",
+            "type": "string"
+          },
+          "title": {
+            "description": "Of a table",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "heading",
+              "table",
+              "grid",
+              "widget",
+              "tabs",
+              "image",
+              "button",
+              "ask"
+            ],
+            "type": "string"
+          },
+          "variant": {
+            "enum": [
+              "primary",
+              "secondary",
+              "brand",
+              "agent",
+              "danger",
+              "ghost"
+            ],
+            "type": "string"
+          },
+          "widget": {
+            "$ref": "#/components/schemas/WidgetDefinition"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "PageButton": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "tap": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "action"
+        ],
+        "type": "object"
+      },
+      "PageInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "clock": {
+            "description": "It shows the time, drawn again every so many minutes while it is open",
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the last try to draw it failed; what was drawn before stays",
+            "type": "string"
+          },
+          "errorAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "paused": {
+            "description": "Its skill is paused: the page is not drawn again and its buttons do nothing",
+            "type": "boolean"
+          },
+          "renderedAt": {
+            "description": "Absent when it was never drawn",
+            "format": "int64",
+            "type": "integer"
+          },
+          "settings": {
+            "description": "Whether it has settings: views-config",
+            "type": "boolean"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "skillName": {
+            "type": "string"
+          },
+          "title": {
+            "description": "The page's own, or its name while it was never drawn",
+            "type": "string"
+          },
+          "weather": {
+            "description": "It shows the weather",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "skill",
+          "name",
+          "skillName",
+          "title"
+        ],
+        "type": "object"
+      },
+      "PageItem": {
+        "additionalProperties": false,
+        "properties": {
+          "button": {
+            "$ref": "#/components/schemas/PageButton"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "PagePress": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "The tap of the button",
+            "maxLength": 16,
+            "minLength": 16,
+            "pattern": "^[a-z2-7]+$",
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {},
+            "description": "For a button with fields: their values by name",
+            "type": "object"
+          },
+          "key": {
+            "description": "Made anew for every press and sent again with a retry",
+            "maxLength": 64,
+            "minLength": 16,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "rows": {
+            "description": "The keys of the picked rows, for a button with from",
+            "items": {},
+            "maxItems": 50,
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "key"
+        ],
+        "type": "object"
+      },
+      "PagePressed": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inbox": {
+            "description": "The Inbox item where the owner confirms the payment",
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "done",
+              "started",
+              "waiting",
+              "denied",
+              "failed",
+              "lost"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "at"
+        ],
+        "type": "object"
+      },
+      "PageQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "The tap of the ask block",
+            "maxLength": 16,
+            "minLength": 16,
+            "pattern": "^[a-z2-7]+$",
+            "type": "string"
+          },
+          "key": {
+            "description": "Made anew for every question and sent again with a retry",
+            "maxLength": 64,
+            "minLength": 16,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "rows": {
+            "description": "The keys of the picked rows, for an ask with from",
+            "items": {},
+            "maxItems": 50,
+            "type": "array"
+          },
+          "text": {
+            "description": "The owner's own words",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "key",
+          "text"
+        ],
+        "type": "object"
+      },
+      "PageShown": {
+        "additionalProperties": false,
+        "properties": {
+          "clock": {
+            "description": "It shows the time, drawn again every so many minutes while it is open",
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the last try to draw it failed; what was drawn before stays",
+            "type": "string"
+          },
+          "errorAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "page": {
+            "$ref": "#/components/schemas/Page",
+            "description": "Absent when it was never drawn"
+          },
+          "paused": {
+            "description": "Its skill is paused: the page is not drawn again and its buttons do nothing",
+            "type": "boolean"
+          },
+          "pressed": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PagePressed"
+            },
+            "description": "What became of the buttons pressed in the last minutes, by tap",
+            "type": "object"
+          },
+          "renderedAt": {
+            "description": "Absent when it was never drawn",
+            "format": "int64",
+            "type": "integer"
+          },
+          "settings": {
+            "description": "Whether it has settings: views-config",
+            "type": "boolean"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "skillName": {
+            "type": "string"
+          },
+          "title": {
+            "description": "The page's own, or its name while it was never drawn",
+            "type": "string"
+          },
+          "weather": {
+            "description": "It shows the weather",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "skill",
+          "name",
+          "skillName",
+          "title"
+        ],
+        "type": "object"
+      },
+      "PageTab": {
+        "additionalProperties": false,
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/PageBlock"
+            },
+            "type": "array"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "blocks"
+        ],
+        "type": "object"
+      },
       "Passkey-add-beginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -11480,9 +12286,6 @@
       "Policy": {
         "additionalProperties": false,
         "properties": {
-          "othersRead": {
-            "type": "boolean"
-          },
           "ownerSchema": {
             "type": "boolean"
           },
@@ -11496,8 +12299,7 @@
         },
         "required": [
           "ownerWrites",
-          "ownerSchema",
-          "othersRead"
+          "ownerSchema"
         ],
         "type": "object"
       },
@@ -11729,6 +12531,74 @@
           "ahead",
           "lastPushedAt",
           "lastError"
+        ],
+        "type": "object"
+      },
+      "RenderedView": {
+        "additionalProperties": false,
+        "properties": {
+          "clock": {
+            "description": "It shows the time, drawn again every so many minutes while it is in use",
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "Why the last try failed; what was drawn before stays",
+            "type": "string"
+          },
+          "errorAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "How many Wallet items the view drew",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "widget",
+              "wallet",
+              "page"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "renderedAt": {
+            "description": "Absent when it was never drawn",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sizes": {
+            "items": {
+              "enum": [
+                "s",
+                "m",
+                "l",
+                "w"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "weather": {
+            "description": "It shows the weather",
+            "type": "boolean"
+          },
+          "widget": {
+            "description": "The widget the view draws",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill",
+          "name",
+          "kind"
         ],
         "type": "object"
       },
@@ -12109,6 +12979,49 @@
         ],
         "type": "object"
       },
+      "RowFilter": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "contains",
+              "is",
+              "from",
+              "to",
+              "empty"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "A string, a number or a boolean; nothing for empty"
+          }
+        },
+        "required": [
+          "column",
+          "op"
+        ],
+        "type": "object"
+      },
+      "RowOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "desc": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "column"
+        ],
+        "type": "object"
+      },
       "Rule": {
         "additionalProperties": false,
         "properties": {
@@ -12417,6 +13330,130 @@
         ],
         "type": "object"
       },
+      "SendLimitSet": {
+        "additionalProperties": false,
+        "properties": {
+          "mail": {
+            "$ref": "#/components/schemas/SendLimits"
+          },
+          "sms": {
+            "$ref": "#/components/schemas/SendLimits"
+          }
+        },
+        "required": [
+          "sms",
+          "mail"
+        ],
+        "type": "object"
+      },
+      "SendLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "format": "int64",
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "month": {
+            "format": "int64",
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "week": {
+            "format": "int64",
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "SendUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "mail": {
+            "$ref": "#/components/schemas/SendUses"
+          },
+          "sms": {
+            "$ref": "#/components/schemas/SendUses"
+          },
+          "waiting": {
+            "description": "Messages of the task that wait for the owner because of a limit",
+            "items": {
+              "$ref": "#/components/schemas/SendWaiting"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sms",
+          "mail",
+          "waiting"
+        ],
+        "type": "object"
+      },
+      "SendUse": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "description": "Missing means no limit",
+            "format": "int64",
+            "type": "integer"
+          },
+          "used": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used"
+        ],
+        "type": "object"
+      },
+      "SendUses": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/SendUse"
+          },
+          "month": {
+            "$ref": "#/components/schemas/SendUse"
+          },
+          "week": {
+            "$ref": "#/components/schemas/SendUse"
+          }
+        },
+        "required": [
+          "day",
+          "week",
+          "month"
+        ],
+        "type": "object"
+      },
+      "SendWaiting": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "item": {
+            "description": "The Inbox item that asks the owner",
+            "type": "string"
+          },
+          "limit": {
+            "$ref": "#/components/schemas/AskLimit"
+          }
+        },
+        "required": [
+          "item",
+          "limit",
+          "at"
+        ],
+        "type": "object"
+      },
       "ServerStats": {
         "additionalProperties": false,
         "properties": {
@@ -12644,12 +13681,16 @@
       "SignIn": {
         "additionalProperties": false,
         "properties": {
+          "code": {
+            "description": "The owner types it on that page, and the sign-in then ends by itself. Without it the page shows a one-time code for agent-sign-in-finish",
+            "type": "string"
+          },
           "expiresAt": {
             "format": "int64",
             "type": "integer"
           },
           "url": {
-            "description": "The vendor's own page; it shows a one-time code",
+            "description": "The vendor's own page",
             "type": "string"
           }
         },
@@ -13598,6 +14639,10 @@
         "additionalProperties": false,
         "properties": {
           "approval": {
+            "type": "string"
+          },
+          "note": {
+            "description": "Why the message waits for the owner, when a sending limit stopped it",
             "type": "string"
           },
           "status": {
@@ -14843,6 +15888,151 @@
         ],
         "type": "object"
       },
+      "TableColumn": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "date and time are seconds since 1970, or text that is shown as it is",
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "time",
+              "bool"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 60,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 63,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "TablePage": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/TableColumn"
+            },
+            "type": "array"
+          },
+          "filter": {
+            "description": "The columns it can be filtered by",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "keys": {
+            "description": "For each row the key it is picked or opened by; absent without one",
+            "items": {},
+            "type": "array"
+          },
+          "opens": {
+            "description": "Whether a row opens its child table",
+            "type": "boolean"
+          },
+          "rows": {
+            "description": "One value for each column",
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "search": {
+            "description": "Whether it can be searched",
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "total"
+        ],
+        "type": "object"
+      },
+      "TableRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "filter": {
+            "items": {
+              "$ref": "#/components/schemas/RowFilter"
+            },
+            "maxItems": 12,
+            "type": "array"
+          },
+          "item": {
+            "description": "For a Wallet view the key of the item, for a page the id of the table",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "limit": {
+            "format": "int64",
+            "maximum": 200,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "maximum": 100000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "order": {
+            "$ref": "#/components/schemas/RowOrder",
+            "description": "Absent for the order of the view"
+          },
+          "parent": {
+            "description": "The key of the row whose child table is opened"
+          },
+          "search": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "size": {
+            "description": "For a widget: the size it is shown in",
+            "enum": [
+              "s",
+              "m",
+              "l",
+              "w"
+            ],
+            "type": "string"
+          },
+          "skill": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "view": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill",
+          "view"
+        ],
+        "type": "object"
+      },
       "TapAnswer": {
         "additionalProperties": false,
         "properties": {
@@ -14925,6 +16115,16 @@
             "maxLength": 64,
             "minLength": 16,
             "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "size": {
+            "description": "The size the widget was shown in",
+            "enum": [
+              "s",
+              "m",
+              "l",
+              "w"
+            ],
             "type": "string"
           },
           "text": {
@@ -15031,6 +16231,10 @@
             "description": "The hook seemed to cause its own events and takes none until then",
             "format": "int64",
             "type": "integer"
+          },
+          "sendLimits": {
+            "$ref": "#/components/schemas/SendLimitSet",
+            "description": "The owner's limits on the SMS and mail this task sends without asking; missing means only the server's limits"
           },
           "source": {
             "description": "Where the task is kept: skill:\u003cslug\u003e for a hook a skill declares, file:\u003cslug\u003e for a prompt in tasks/\u003cslug\u003e/TASK.md",
@@ -15848,6 +17052,126 @@
         ],
         "type": "object"
       },
+      "ViewConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/ViewConfigField"
+            },
+            "type": "array"
+          },
+          "skill": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill",
+          "fields"
+        ],
+        "type": "object"
+      },
+      "ViewConfigField": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "description": "Whether something else than the default is stored",
+            "type": "boolean"
+          },
+          "default": {},
+          "kind": {
+            "description": "list is a list of texts; other cannot be edited here",
+            "enum": [
+              "text",
+              "number",
+              "switch",
+              "list",
+              "other"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "description": "What the views get now"
+          },
+          "views": {
+            "description": "The views that take it",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "value",
+          "default",
+          "views"
+        ],
+        "type": "object"
+      },
+      "ViewSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "clock": {
+            "description": "Given the time and drawn again every so many minutes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "config": {
+            "description": "The settings of the view with their defaults"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "widget",
+              "wallet",
+              "page"
+            ],
+            "type": "string"
+          },
+          "sizes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ttl": {
+            "description": "Drawn again after so many minutes at the latest",
+            "format": "int64",
+            "type": "integer"
+          },
+          "weather": {
+            "description": "Given the weather and drawn again when it changes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "sizes"
+        ],
+        "type": "object"
+      },
+      "Views-config-setRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "values": {
+            "additionalProperties": {},
+            "description": "Settings by name; null takes one back to its default",
+            "maxProperties": 480,
+            "type": "object"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "type": "object"
+      },
       "WaitView": {
         "additionalProperties": false,
         "properties": {
@@ -16512,6 +17836,10 @@
           "subtitle": {
             "type": "string"
           },
+          "table": {
+            "$ref": "#/components/schemas/WalletTable",
+            "description": "The big table behind the item, when the view of a skill that draws it names one"
+          },
           "title": {
             "type": "string"
           },
@@ -16684,6 +18012,29 @@
           "counts",
           "total",
           "needs"
+        ],
+        "type": "object"
+      },
+      "WalletTable": {
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "view": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill",
+          "view",
+          "item"
         ],
         "type": "object"
       },
@@ -16931,6 +18282,19 @@
             ],
             "type": "string"
           },
+          "sizes": {
+            "description": "The sizes the widget can have, when a view of a skill draws it",
+            "items": {
+              "enum": [
+                "s",
+                "m",
+                "l",
+                "w"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "title": {
             "type": "string"
           },
@@ -16945,6 +18309,10 @@
           "updatedAt": {
             "format": "int64",
             "type": "integer"
+          },
+          "viewError": {
+            "description": "Why the widget is older than its data: its view failed",
+            "type": "string"
           }
         },
         "required": [
@@ -17102,6 +18470,16 @@
             "maximum": 63,
             "minimum": 0,
             "type": "integer"
+          },
+          "size": {
+            "description": "The size the owner looked at, for a widget with sizes",
+            "enum": [
+              "s",
+              "m",
+              "l",
+              "w"
+            ],
+            "type": "string"
           },
           "updatedAt": {
             "description": "updatedAt of the widget the owner looked at",
@@ -26645,6 +28023,113 @@
         ]
       }
     },
+    "/api/v1/git-access": {
+      "get": {
+        "operationId": "git-access",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Git over SSH to the workspace of skills: its port, the key of the server and the owner's keys (owner only)",
+        "tags": [
+          "Git access"
+        ]
+      }
+    },
+    "/api/v1/git-access/keys": {
+      "post": {
+        "operationId": "git-keys-add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Git-keys-addRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitKey"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Let a public key clone and push the workspace (owner only, after a fresh sign-in)",
+        "tags": [
+          "Git access"
+        ]
+      }
+    },
+    "/api/v1/git-access/keys/{id}": {
+      "delete": {
+        "operationId": "git-keys-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take a public key away and end what is connected with it (owner only)",
+        "tags": [
+          "Git access"
+        ]
+      }
+    },
     "/api/v1/home/layout": {
       "delete": {
         "operationId": "home-layout-reset",
@@ -28983,7 +30468,7 @@
             ]
           }
         ],
-        "summary": "Ask to send a message; it waits in the owner's Inbox and is sent only if the owner allows it",
+        "summary": "Send a message within the owner's limits; above them, or when the owner wants to be asked, it waits in their Inbox (status pending, note says which limit). Do not send it again or split it up",
         "tags": [
           "Mail"
         ]
@@ -31741,7 +33226,7 @@
             ]
           }
         ],
-        "summary": "Send an SMS from a line; an agent's send follows the owner's policy and may wait for approval",
+        "summary": "Send an SMS from a line; an agent's send follows the owner's policy and limits, and above a limit it waits in their Inbox (status pending, note says which limit). Do not send it again or split it up",
         "tags": [
           "Numbers"
         ]
@@ -32060,6 +33545,253 @@
         ]
       }
     },
+    "/api/v1/pages": {
+      "get": {
+        "operationId": "pages-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.read"
+            ]
+          }
+        ],
+        "summary": "Pages that skills draw from their data",
+        "tags": [
+          "Pages"
+        ]
+      }
+    },
+    "/api/v1/pages/{skill}/{name}": {
+      "get": {
+        "operationId": "pages-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageShown"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.read"
+            ]
+          }
+        ],
+        "summary": "A page as it was drawn last; reading it draws nothing",
+        "tags": [
+          "Pages"
+        ]
+      }
+    },
+    "/api/v1/pages/{skill}/{name}/ask": {
+      "post": {
+        "operationId": "pages-ask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.write"
+            ]
+          }
+        ],
+        "summary": "Open a chat with the agent about picked rows of a page (owner session only)",
+        "tags": [
+          "Pages"
+        ]
+      }
+    },
+    "/api/v1/pages/{skill}/{name}/tap": {
+      "post": {
+        "operationId": "pages-tap",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PagePress"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.write"
+            ]
+          }
+        ],
+        "summary": "Run the function behind a button of a page, once for a key (owner session only)",
+        "tags": [
+          "Pages"
+        ]
+      }
+    },
     "/api/v1/repairs": {
       "get": {
         "operationId": "repairs-list",
@@ -32345,6 +34077,58 @@
         "summary": "Ask the built-in agent to repair a run that failed at a checkpoint or check",
         "tags": [
           "Runs"
+        ]
+      }
+    },
+    "/api/v1/send-limits": {
+      "get": {
+        "operationId": "send-limits",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "task",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendUsage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "How many SMS and mail recipients agents used of their limits, for the server or for one task",
+        "tags": [
+          "Settings"
         ]
       }
     },
@@ -38100,6 +39884,224 @@
         "summary": "Token, run and client usage per day",
         "tags": [
           "Usage"
+        ]
+      }
+    },
+    "/api/v1/views": {
+      "get": {
+        "operationId": "views-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "skill",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RenderedView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "Widgets, pages and Wallet items that skills draw from their data, and whether they are fresh",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/views/table": {
+      "post": {
+        "operationId": "views-table",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TablePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.read"
+            ]
+          }
+        ],
+        "summary": "A page of the table a view names, searched and filtered by the server",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/views/{skill}/config": {
+      "get": {
+        "operationId": "views-config",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewConfig"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.read"
+            ]
+          }
+        ],
+        "summary": "The settings of a skill's views",
+        "tags": [
+          "Skills"
+        ]
+      },
+      "put": {
+        "operationId": "views-config-set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Views-config-setRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ViewConfig"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.write"
+            ]
+          }
+        ],
+        "summary": "Change the settings of a skill's views (owner session only)",
+        "tags": [
+          "Skills"
         ]
       }
     },

@@ -186,6 +186,18 @@ export type AskField = {
   options?: string[]
 }
 
+export type AskLimit = {
+  channel: "sms" | "mail"
+  /** How many places this message takes: 1 for an SMS, the recipients of a mail */
+  count: number
+  limit: number
+  period: "day" | "week" | "month"
+  /** The task whose own limit it is; empty for the limits of the whole server */
+  task?: string
+  taskName?: string
+  used: number
+}
+
 export type AskPayment = {
   /** Decimal amount; empty when it is not known */
   amount?: string
@@ -1567,6 +1579,8 @@ export type ExitView = {
 
 export type ExternalAgent = {
   connected: boolean
+  /** The only hosts its container reaches; a leading dot means every host below, and an empty list any public host */
+  hosts: string[]
   id: string
   /** Suggestions; any model name the agent knows works, and an empty one leaves the choice to the agent */
   models: string[]
@@ -1655,6 +1669,27 @@ export type Failure = {
   step?: number
   stepName?: string
   treeHash: string
+}
+
+export type Field = {
+  description?: string
+  kind: string
+  label: string
+  max?: number
+  maxLength?: number
+  min?: number
+  multiline?: boolean
+  name: string
+  options?: FieldOption[]
+  placeholder?: string
+  required?: boolean
+  step?: number
+  unit?: string
+}
+
+export type FieldOption = {
+  label: string
+  value: string
 }
 
 export type File = {
@@ -1859,6 +1894,8 @@ export type FnSpec = {
   returns?: unknown
   risk: string[]
   timeoutMs?: number
+  /** Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself */
+  view?: ViewSpec
   why: string
 }
 
@@ -1905,7 +1942,44 @@ export type Function = {
   risk: string[]
   status: "approved" | "pending"
   timeoutMs?: number
+  /** Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself */
+  view?: ViewSpec
   why: string
+}
+
+export type GitKeysAddRequest = {
+  /** The line of the .pub file */
+  key: string
+  /** Empty takes the comment of the key */
+  name?: string
+}
+
+export type GitKey = {
+  createdAt: number
+  fingerprint: string
+  id: string
+  /** 0 until a git client signs in with it */
+  lastUsedAt: number
+  name: string
+  /** Such as ssh-ed25519 */
+  type: string
+}
+
+export type GitState = {
+  branch: string
+  enabled: boolean
+  /** Why the port is not open though it should be */
+  error?: string
+  /** What git shows at the first connection */
+  fingerprint?: string
+  /** Public key of the server; empty until it is turned on for the first time */
+  hostKey?: string
+  keys: GitKey[]
+  listening: boolean
+  /** Path of the only repository */
+  path: string
+  port: number
+  user: string
 }
 
 export type Holder = {
@@ -1930,6 +2004,11 @@ export type HomeLayoutRequest = {
   widgets: HomeLayoutEntry[]
 }
 
+export type HomeTable = {
+  title?: string
+  view: string
+}
+
 export type HomeWidget = {
   accent: "primary" | "brand" | "agent" | "ok" | "warn" | "danger" | "neutral"
   body: HomeWidgetBody
@@ -1946,13 +2025,19 @@ export type HomeWidget = {
   /** Grows with every tap and save of the widget */
   rev?: number
   size: "s" | "m" | "l" | "w"
+  /** The only sizes the widget can have; absent when it takes any */
+  sizes?: ("s" | "m" | "l" | "w")[]
   skill?: string
   source: string
+  /** The big table behind the widget, when the view of a skill that draws it names one */
+  table?: HomeTable
   /** The action id of everything that can be pressed, by its place in the definition; widgets-tap takes it */
   taps?: Record<string, string>
   title: string
   tone: "plain" | "tint" | "solid"
   updatedAt?: number
+  /** Why the widget is older than its data: the skill's view failed */
+  viewError?: string
 }
 
 export type HomeWidgetBody = {
@@ -2066,6 +2151,8 @@ export type InboxItem = {
   fields?: AskField[]
   id: string
   kind: "approval" | "question" | "notification" | "message" | "info" | "signin"
+  /** The sending limit that stopped the message this approval is about */
+  limit?: AskLimit
   needsYou: boolean
   nonce?: string
   options: string[]
@@ -2083,7 +2170,7 @@ export type InboxItem = {
   stale?: boolean
   status: "open" | "pending" | "allowed" | "denied" | "answered" | "expired"
   task?: string
-  /** Scheduled task a notice is about */
+  /** Scheduled task a notice or an approval is about */
   taskId?: string
   thread: InboxMessage[]
   title: string
@@ -2127,6 +2214,8 @@ export type Input = {
   profile?: number
   prompt?: string
   ref?: string
+  /** Left out, the limits stay as they are. Only the owner may change them, and raise them only soon after signing in */
+  sendLimits?: SendLimitSet
 }
 
 export type LAN = {
@@ -2440,6 +2529,8 @@ export type MailAgentSend = {
   approval?: string
   id: string
   message?: string
+  /** Why the message waits for the owner, when a sending limit stopped it */
+  note?: string
   status: "pending" | "sent" | "denied" | "failed"
 }
 
@@ -2643,6 +2734,8 @@ export type ModelConnection = {
   provider: string
   /** Signs in to the external agent from a terminal on the server instead of the panel */
   signInCommand?: string
+  /** The last sign-in of an external agent with a code for the vendor's page did not work or ran out of time */
+  signInFailed?: boolean
   /** Of an external agent */
   state?: "off" | "installing" | "sign-in" | "ready" | "error"
   testError?: string
@@ -2896,6 +2989,164 @@ export type OwnerInfo = {
   size: number
 }
 
+export type Page = {
+  blocks: PageBlock[]
+  description?: string
+  icon?: string
+  title: string
+}
+
+export type PageAnswer = {
+  /** The chat the question opened */
+  chat?: string
+  /** The Inbox item where the owner confirms the payment */
+  inbox?: string
+  /** The page of the panel to open */
+  open?: string
+  outcome: "done" | "started" | "confirm" | "open" | "asked" | "stale" | "refused"
+  /** Why nothing was done */
+  reason?: "changed" | "input" | "limit" | "not_approved" | "paused" | "busy" | "gone" | "failed" | "lost" | "denied" | "agent"
+  /** This press had already come; it was not done again */
+  repeated?: boolean
+  /** The run the press started */
+  run?: string
+}
+
+export type PageBlock = {
+  /** The skill function a button runs */
+  action?: string
+  alt?: string
+  caption?: string
+  empty?: string
+  fields?: Field[]
+  /** The table or grid whose picked rows go along */
+  from?: string
+  /** Names a table or a grid: its rows are read and picked by it */
+  id?: string
+  items?: PageItem[]
+  label?: string
+  /** 2 or 3, for a heading */
+  level?: number
+  params?: Record<string, unknown>
+  /** Whether rows can be picked */
+  select?: boolean
+  src?: string
+  tabs?: PageTab[]
+  /** Names the button or the question for a press */
+  tap?: string
+  /** What can be pressed in the widget, by its place */
+  taps?: Record<string, string>
+  /** Markdown in a text, plain words in a heading, the suggested question in an ask */
+  text?: string
+  /** Of a table */
+  title?: string
+  type: "text" | "heading" | "table" | "grid" | "widget" | "tabs" | "image" | "button" | "ask"
+  variant?: "primary" | "secondary" | "brand" | "agent" | "danger" | "ghost"
+  widget?: WidgetDefinition
+}
+
+export type PageButton = {
+  action: string
+  label: string
+  params?: Record<string, unknown>
+  tap?: string
+}
+
+export type PageInfo = {
+  /** It shows the time, drawn again every so many minutes while it is open */
+  clock?: number
+  description?: string
+  /** Why the last try to draw it failed; what was drawn before stays */
+  error?: string
+  errorAt?: number
+  icon?: string
+  name: string
+  /** Its skill is paused: the page is not drawn again and its buttons do nothing */
+  paused?: boolean
+  /** Absent when it was never drawn */
+  renderedAt?: number
+  /** Whether it has settings: views-config */
+  settings?: boolean
+  skill: string
+  skillName: string
+  /** The page's own, or its name while it was never drawn */
+  title: string
+  /** It shows the weather */
+  weather?: boolean
+}
+
+export type PageItem = {
+  button?: PageButton
+  detail?: string
+  id: string
+  image?: string
+  tag?: string
+  title: string
+  value?: string
+}
+
+export type PagePress = {
+  /** The tap of the button */
+  action: string
+  /** For a button with fields: their values by name */
+  fields?: Record<string, unknown>
+  /** Made anew for every press and sent again with a retry */
+  key: string
+  /** The keys of the picked rows, for a button with from */
+  rows?: unknown[]
+}
+
+export type PagePressed = {
+  at: number
+  /** The Inbox item where the owner confirms the payment */
+  inbox?: string
+  run?: string
+  status: "done" | "started" | "waiting" | "denied" | "failed" | "lost"
+}
+
+export type PageQuestion = {
+  /** The tap of the ask block */
+  action: string
+  /** Made anew for every question and sent again with a retry */
+  key: string
+  /** The keys of the picked rows, for an ask with from */
+  rows?: unknown[]
+  /** The owner's own words */
+  text: string
+}
+
+export type PageShown = {
+  /** It shows the time, drawn again every so many minutes while it is open */
+  clock?: number
+  description?: string
+  /** Why the last try to draw it failed; what was drawn before stays */
+  error?: string
+  errorAt?: number
+  icon?: string
+  name: string
+  /** Absent when it was never drawn */
+  page?: Page
+  /** Its skill is paused: the page is not drawn again and its buttons do nothing */
+  paused?: boolean
+  /** What became of the buttons pressed in the last minutes, by tap */
+  pressed?: Record<string, PagePressed>
+  /** Absent when it was never drawn */
+  renderedAt?: number
+  /** Whether it has settings: views-config */
+  settings?: boolean
+  skill: string
+  skillName: string
+  /** The page's own, or its name while it was never drawn */
+  title: string
+  /** It shows the weather */
+  weather?: boolean
+}
+
+export type PageTab = {
+  blocks: PageBlock[]
+  label: string
+}
+
 export type PasskeyAddBeginRequest = {
   name: string
 }
@@ -2929,7 +3180,6 @@ export type Pin = {
 }
 
 export type Policy = {
-  othersRead: boolean
   ownerSchema: boolean
   ownerWrites: boolean
   updatedAt?: number
@@ -2998,6 +3248,26 @@ export type RemoteStatus = {
   configured: boolean
   lastError: string
   lastPushedAt: number
+}
+
+export type RenderedView = {
+  /** It shows the time, drawn again every so many minutes while it is in use */
+  clock?: number
+  /** Why the last try failed; what was drawn before stays */
+  error?: string
+  errorAt?: number
+  /** How many Wallet items the view drew */
+  items?: number
+  kind: "widget" | "wallet" | "page"
+  name: string
+  /** Absent when it was never drawn */
+  renderedAt?: number
+  sizes?: ("s" | "m" | "l" | "w")[]
+  skill: string
+  /** It shows the weather */
+  weather?: boolean
+  /** The widget the view draws */
+  widget?: string
 }
 
 export type Repair = {
@@ -3098,6 +3368,18 @@ export type ReviewSet = {
   unchanged: string[]
 }
 
+export type RowFilter = {
+  column: string
+  op: "contains" | "is" | "from" | "to" | "empty"
+  /** A string, a number or a boolean; nothing for empty */
+  value?: unknown
+}
+
+export type RowOrder = {
+  column: string
+  desc?: boolean
+}
+
 export type Rule = {
   conditions: Condition[]
   enabled: boolean
@@ -3173,6 +3455,43 @@ export type SendBody = {
   text: string
 }
 
+export type SendLimitSet = {
+  mail: SendLimits
+  sms: SendLimits
+}
+
+export type SendLimits = {
+  day?: number
+  month?: number
+  week?: number
+}
+
+export type SendUsage = {
+  mail: SendUses
+  sms: SendUses
+  /** Messages of the task that wait for the owner because of a limit */
+  waiting: SendWaiting[]
+}
+
+export type SendUse = {
+  /** Missing means no limit */
+  limit?: number
+  used: number
+}
+
+export type SendUses = {
+  day: SendUse
+  month: SendUse
+  week: SendUse
+}
+
+export type SendWaiting = {
+  at: number
+  /** The Inbox item that asks the owner */
+  item: string
+  limit: AskLimit
+}
+
 export type ServerStats = {
   available: boolean
   cpu: number[]
@@ -3233,8 +3552,10 @@ export type SignInRequest = {
 }
 
 export type SignIn = {
+  /** The owner types it on that page, and the sign-in then ends by itself. Without it the page shows a one-time code for agent-sign-in-finish */
+  code?: string
   expiresAt: number
-  /** The vendor's own page; it shows a one-time code */
+  /** The vendor's own page */
   url: string
 }
 
@@ -3481,6 +3802,8 @@ export type SmsSendInput = {
 
 export type SmsSendResult = {
   approval?: string
+  /** Why the message waits for the owner, when a sending limit stopped it */
+  note?: string
   status: "sent" | "pending"
   thread?: SmsThreadDetail
 }
@@ -3787,6 +4110,46 @@ export type Table = {
   rows: number
 }
 
+export type TableColumn = {
+  /** date and time are seconds since 1970, or text that is shown as it is */
+  kind: "text" | "number" | "date" | "time" | "bool"
+  label: string
+  name: string
+}
+
+export type TablePage = {
+  columns: TableColumn[]
+  /** The columns it can be filtered by */
+  filter?: string[]
+  /** For each row the key it is picked or opened by; absent without one */
+  keys?: unknown[]
+  /** Whether a row opens its child table */
+  opens?: boolean
+  /** One value for each column */
+  rows: unknown[][]
+  /** Whether it can be searched */
+  search?: boolean
+  title?: string
+  total: number
+}
+
+export type TableRequest = {
+  filter?: RowFilter[]
+  /** For a Wallet view the key of the item, for a page the id of the table */
+  item?: string
+  limit?: number
+  offset?: number
+  /** Absent for the order of the view */
+  order?: RowOrder
+  /** The key of the row whose child table is opened */
+  parent?: unknown
+  search?: string
+  /** For a widget: the size it is shown in */
+  size?: "s" | "m" | "l" | "w"
+  skill: string
+  view: string
+}
+
 export type TapAnswer = {
   /** The Inbox item where the owner confirms the payment */
   inbox?: string
@@ -3812,6 +4175,8 @@ export type TapRequest = {
   fields?: Record<string, unknown>
   /** Made anew for every press and sent again with a retry */
   key: string
+  /** The size the widget was shown in */
+  size?: "s" | "m" | "l" | "w"
   /** For a prompt */
   text?: string
   /** For a check or a counter: take the last tap back */
@@ -3849,6 +4214,8 @@ export type Task = {
   ref?: string
   /** The hook seemed to cause its own events and takes none until then */
   restUntil?: number
+  /** The owner's limits on the SMS and mail this task sends without asking; missing means only the server's limits */
+  sendLimits?: SendLimitSet
   /** Where the task is kept: skill:<slug> for a hook a skill declares, file:<slug> for a prompt in tasks/<slug>/TASK.md */
   source?: string
   /** The API token that last saved the task and whose scopes limit it; empty for the owner's tasks */
@@ -4058,6 +4425,43 @@ export type View = {
   waiting?: WaitView
 }
 
+export type ViewConfig = {
+  fields: ViewConfigField[]
+  skill: string
+}
+
+export type ViewConfigField = {
+  /** Whether something else than the default is stored */
+  changed?: boolean
+  default: unknown
+  /** list is a list of texts; other cannot be edited here */
+  kind: "text" | "number" | "switch" | "list" | "other"
+  name: string
+  /** What the views get now */
+  value: unknown
+  /** The views that take it */
+  views: string[]
+}
+
+export type ViewSpec = {
+  /** Given the time and drawn again every so many minutes */
+  clock?: number
+  /** The settings of the view with their defaults */
+  config?: unknown
+  id?: string
+  kind: "widget" | "wallet" | "page"
+  sizes: string[]
+  /** Drawn again after so many minutes at the latest */
+  ttl?: number
+  /** Given the weather and drawn again when it changes */
+  weather?: boolean
+}
+
+export type ViewsConfigSetRequest = {
+  /** Settings by name; null takes one back to its default */
+  values: Record<string, unknown>
+}
+
 export type WaitView = {
   heldBy: Holder[]
   keys: string[]
@@ -4221,6 +4625,8 @@ export type WalletItem = {
   stashSlug?: string
   status: "active" | "done" | "later" | "expired" | "archived"
   subtitle?: string
+  /** The big table behind the item, when the view of a skill that draws it names one */
+  table?: WalletTable
   title: string
   unit?: string
   updatedAt: number
@@ -4265,6 +4671,13 @@ export type WalletSummary = {
   counts: Record<string, number>
   needs: WalletItem[]
   total: number
+}
+
+export type WalletTable = {
+  item: string
+  skill: string
+  title?: string
+  view: string
 }
 
 export type WalletTx = {
@@ -4323,9 +4736,13 @@ export type Widget = {
   /** Grows with every tap and save */
   rev: number
   size: "s" | "m" | "l" | "w"
+  /** The sizes the widget can have, when a view of a skill draws it */
+  sizes?: ("s" | "m" | "l" | "w")[]
   title: string
   tone: "plain" | "tint" | "solid"
   updatedAt: number
+  /** Why the widget is older than its data: its view failed */
+  viewError?: string
 }
 
 export type WidgetAnswer = {
@@ -4362,6 +4779,8 @@ export type WidgetDefinition = {
 export type WidgetsRevealRequest = {
   /** The block's place in the shown widget */
   block: number
+  /** The size the owner looked at, for a widget with sizes */
+  size?: "s" | "m" | "l" | "w"
   /** updatedAt of the widget the owner looked at */
   updatedAt: number
 }
@@ -5273,6 +5692,21 @@ export function filesUsage(options?: RequestOptions): Promise<FilesUsage> {
   return request<FilesUsage>("GET", `/api/v1/files/usage`, undefined, undefined, options)
 }
 
+/** Git over SSH to the workspace of skills: its port, the key of the server and the owner's keys (owner only) */
+export function gitAccess(options?: RequestOptions): Promise<GitState> {
+  return request<GitState>("GET", `/api/v1/git-access`, undefined, undefined, options)
+}
+
+/** Let a public key clone and push the workspace (owner only, after a fresh sign-in) */
+export function gitKeysAdd(body: GitKeysAddRequest, options?: RequestOptions): Promise<GitKey> {
+  return request<GitKey>("POST", `/api/v1/git-access/keys`, undefined, body, options)
+}
+
+/** Take a public key away and end what is connected with it (owner only) */
+export function gitKeysDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/git-access/keys/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
 /** Save the order, sizes, tones and hidden widgets */
 export function homeLayoutPut(body: HomeLayoutRequest, options?: RequestOptions): Promise<void> {
   return request<void>("PUT", `/api/v1/home/layout`, undefined, body, options)
@@ -5518,7 +5952,7 @@ export function mailAccountsUpdate(params: { id: string }, body: MailAccountInpu
   return request<MailAccount>("PUT", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
-/** Ask to send a message; it waits in the owner's Inbox and is sent only if the owner allows it */
+/** Send a message within the owner's limits; above them, or when the owner wants to be asked, it waits in their Inbox (status pending, note says which limit). Do not send it again or split it up */
 export function mailAgentSend(body: MailSendInput, options?: RequestOptions): Promise<MailAgentSend> {
   return request<MailAgentSend>("POST", `/api/v1/mail/agent-send`, undefined, body, options)
 }
@@ -5788,7 +6222,7 @@ export function numbersOverview(options?: RequestOptions): Promise<NumbersOvervi
   return request<NumbersOverview>("GET", `/api/v1/numbers`, undefined, undefined, options)
 }
 
-/** Send an SMS from a line; an agent's send follows the owner's policy and may wait for approval */
+/** Send an SMS from a line; an agent's send follows the owner's policy and limits, and above a limit it waits in their Inbox (status pending, note says which limit). Do not send it again or split it up */
 export function numbersSend(body: SmsSendInput, options?: RequestOptions): Promise<SmsSendResult> {
   return request<SmsSendResult>("POST", `/api/v1/numbers/send`, undefined, body, options)
 }
@@ -5816,6 +6250,26 @@ export function numbersThreadsUpdate(params: { id: string }, body: NumbersThread
 /** This month's recorded spend, provider balances and the spending limit */
 export function numbersUsage(options?: RequestOptions): Promise<NumbersUsage> {
   return request<NumbersUsage>("GET", `/api/v1/numbers/usage`, undefined, undefined, options)
+}
+
+/** Open a chat with the agent about picked rows of a page (owner session only) */
+export function pagesAsk(params: { skill: string; name: string }, body: PageQuestion, options?: RequestOptions): Promise<PageAnswer> {
+  return request<PageAnswer>("POST", `/api/v1/pages/${encodeURIComponent(String(params.skill))}/${encodeURIComponent(String(params.name))}/ask`, undefined, body, options)
+}
+
+/** A page as it was drawn last; reading it draws nothing */
+export function pagesGet(params: { skill: string; name: string }, options?: RequestOptions): Promise<PageShown> {
+  return request<PageShown>("GET", `/api/v1/pages/${encodeURIComponent(String(params.skill))}/${encodeURIComponent(String(params.name))}`, undefined, undefined, options)
+}
+
+/** Pages that skills draw from their data */
+export function pagesList(options?: RequestOptions): Promise<PageInfo[]> {
+  return request<PageInfo[]>("GET", `/api/v1/pages`, undefined, undefined, options)
+}
+
+/** Run the function behind a button of a page, once for a key (owner session only) */
+export function pagesTap(params: { skill: string; name: string }, body: PagePress, options?: RequestOptions): Promise<PageAnswer> {
+  return request<PageAnswer>("POST", `/api/v1/pages/${encodeURIComponent(String(params.skill))}/${encodeURIComponent(String(params.name))}/tap`, undefined, body, options)
 }
 
 /** Start adding a passkey */
@@ -5901,6 +6355,11 @@ export function runsRepair(params: { id: string }, options?: RequestOptions): Pr
 /** SkillRun a skill function */
 export function runsStart(params: { slug: string; fn: string }, body: StartBody, options?: RequestOptions): Promise<SkillRun> {
   return request<SkillRun>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/functions/${encodeURIComponent(String(params.fn))}/run`, undefined, body, options)
+}
+
+/** How many SMS and mail recipients agents used of their limits, for the server or for one task */
+export function sendLimits(params: { task?: string } = {}, options?: RequestOptions): Promise<SendUsage> {
+  return request<SendUsage>("GET", `/api/v1/send-limits`, { "task": params.task }, undefined, options)
 }
 
 /** Sign out another browser */
@@ -6421,6 +6880,26 @@ export function trafficWindows(options?: RequestOptions): Promise<Window[]> {
 /** Token, run and client usage per day */
 export function usageGet(params: { days?: number } = {}, options?: RequestOptions): Promise<UsageReport> {
   return request<UsageReport>("GET", `/api/v1/usage`, { "days": params.days }, undefined, options)
+}
+
+/** The settings of a skill's views */
+export function viewsConfig(params: { skill: string }, options?: RequestOptions): Promise<ViewConfig> {
+  return request<ViewConfig>("GET", `/api/v1/views/${encodeURIComponent(String(params.skill))}/config`, undefined, undefined, options)
+}
+
+/** Change the settings of a skill's views (owner session only) */
+export function viewsConfigSet(params: { skill: string }, body: ViewsConfigSetRequest, options?: RequestOptions): Promise<ViewConfig> {
+  return request<ViewConfig>("PUT", `/api/v1/views/${encodeURIComponent(String(params.skill))}/config`, undefined, body, options)
+}
+
+/** Widgets, pages and Wallet items that skills draw from their data, and whether they are fresh */
+export function viewsList(params: { skill?: string } = {}, options?: RequestOptions): Promise<RenderedView[]> {
+  return request<RenderedView[]>("GET", `/api/v1/views`, { "skill": params.skill }, undefined, options)
+}
+
+/** A page of the table a view names, searched and filtered by the server */
+export function viewsTable(body: TableRequest, options?: RequestOptions): Promise<TablePage> {
+  return request<TablePage>("POST", `/api/v1/views/table`, undefined, body, options)
 }
 
 /** Run one of the item's actions (a skill function, 403 until the owner approved it; owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here */

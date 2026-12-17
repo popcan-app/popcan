@@ -85,9 +85,10 @@ gen: node_modules
 	$(GO) run ./cmd/popcan openapi > web/src/api/openapi.json
 	$(GO) run ./cmd/popcan openapi-ts > web/src/api/api.gen.ts
 	$(BUN) scripts/kit-labels.ts
+	$(BUN) scripts/widget-fit.ts
 
 gen-check: gen
-	git diff --exit-code -- internal/store/db web/src/api web/src/i18n/kit.gen.ts web/src/i18n/kit-widgets.gen.ts
+	git diff --exit-code -- internal/store/db web/src/api web/src/i18n/kit.gen.ts web/src/i18n/kit-widgets.gen.ts internal/skills/widget-fit.gen.js
 
 node_modules: package.json bun.lock $(wildcard web/package.json web/vendor/*/*/package.json)
 	$(BUN) install --frozen-lockfile

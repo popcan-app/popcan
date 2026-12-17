@@ -20,6 +20,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 	"github.com/popcan-app/popcan/internal/vault"
 )
 
@@ -77,7 +78,7 @@ type env struct {
 func newEnv(t *testing.T) env {
 	t.Helper()
 	dir := t.TempDir()
-	st, err := store.Open(t.Context(), filepath.Join(dir, "popcan.db"))
+	st, err := store.Open(t.Context(), storetest.In(t, dir))
 	if err != nil {
 		t.Fatal(err)
 	}

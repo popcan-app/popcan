@@ -56,11 +56,19 @@ type AgentMessage struct {
 	CreatedAt int64
 }
 
+type AgentSend struct {
+	ID      string
+	Channel string
+	N       int64
+	Task    string
+	At      int64
+	BackAt  int64
+}
+
 type AgentdataPolicy struct {
 	Owner       string
 	OwnerWrites int64
 	OwnerSchema int64
-	OthersRead  int64
 	UpdatedAt   int64
 }
 
@@ -433,6 +441,22 @@ type Endpoint struct {
 	CreatedAt int64
 }
 
+type GitHost struct {
+	ID        int64
+	SecretID  string
+	PublicKey string
+	CreatedAt int64
+}
+
+type GitKey struct {
+	ID          string
+	Name        string
+	Fingerprint string
+	PublicKey   string
+	CreatedAt   int64
+	LastUsedAt  int64
+}
+
 type HomeLayout struct {
 	WidgetID string
 	Position int64
@@ -689,6 +713,24 @@ type OwnerAsk struct {
 	CreatedAt  int64
 	ExpiresAt  int64
 	ClosedAt   int64
+	SendLimit  string
+}
+
+type PageTap struct {
+	ID     string
+	Skill  string
+	Page   string
+	Key    string
+	Action string
+	Sum    string
+	Status string
+	Ref    string
+	RunID  string
+	Item   string
+	Chat   string
+	Params string
+	Tree   string
+	At     int64
 }
 
 type Passkey struct {
@@ -702,6 +744,23 @@ type Passkey struct {
 type RecoveryCode struct {
 	CodeHash  string
 	CreatedAt int64
+}
+
+type RenderedView struct {
+	Skill       string
+	Name        string
+	Size        string
+	Kind        string
+	Item        string
+	Tree        string
+	Tables      string
+	DataVersion string
+	CodeVersion string
+	Signals     string
+	RenderedAt  int64
+	Error       string
+	ErrorAt     int64
+	Tried       string
 }
 
 type Repair struct {
@@ -750,6 +809,7 @@ type Run struct {
 	ResumeOf    string
 	Profile     int64
 	ContinuedAs string
+	ForTask     string
 	Event       string
 }
 
@@ -841,6 +901,7 @@ type Skill struct {
 	CommitHash string
 	Meta       string
 	UpdatedAt  int64
+	Databases  string
 }
 
 type SkillApp struct {
@@ -1006,6 +1067,12 @@ type TaskEvent struct {
 	Chain     int64
 	At        int64
 	StartedAt int64
+}
+
+type TaskSendLimit struct {
+	Task   string
+	Limits string
+	GoneAt int64
 }
 
 type TaskSnapshot struct {
@@ -1220,6 +1287,14 @@ type WalletTx struct {
 	Amount string
 }
 
+type WeatherCache struct {
+	Place     string
+	Body      string
+	Modified  string
+	FetchedAt int64
+	ExpiresAt int64
+}
+
 type Webhook struct {
 	ID        string
 	Name      string
@@ -1261,6 +1336,8 @@ type Widget struct {
 	Face       string
 	State      string
 	Rev        int64
+	Sizes      string
+	ViewError  string
 }
 
 type WidgetTap struct {

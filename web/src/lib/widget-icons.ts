@@ -1,0 +1,60 @@
+import {
+  Bell,
+  Bot,
+  CalendarDays,
+  Camera,
+  Clock,
+  Code,
+  Globe,
+  HardDrive,
+  Heart,
+  KeyRound,
+  LayoutGrid,
+  ListChecks,
+  Mail,
+  Newspaper,
+  Package,
+  Play,
+  ShoppingCart,
+  Smartphone,
+  Sparkles,
+  Star,
+  TrendingUp,
+  Trophy,
+  Wallet,
+  Zap,
+  type LucideIcon,
+} from "lucide-react"
+import { createElement, type ReactNode } from "react"
+import type { WidgetIcon } from "../pages/home-model"
+
+const ICONS: Record<WidgetIcon, LucideIcon> = {
+  bell: Bell,
+  bot: Bot,
+  calendar: CalendarDays,
+  camera: Camera,
+  cart: ShoppingCart,
+  chart: TrendingUp,
+  clock: Clock,
+  code: Code,
+  globe: Globe,
+  "hard-drive": HardDrive,
+  heart: Heart,
+  "key-round": KeyRound,
+  "layout-grid": LayoutGrid,
+  "list-checks": ListChecks,
+  mail: Mail,
+  newspaper: Newspaper,
+  package: Package,
+  play: Play,
+  smartphone: Smartphone,
+  sparkles: Sparkles,
+  star: Star,
+  trophy: Trophy,
+  wallet: Wallet,
+  zap: Zap,
+}
+
+export function iconOf(name: string | undefined): ReactNode {
+  return createElement((ICONS as Record<string, LucideIcon | undefined>)[name ?? ""] ?? LayoutGrid)
+}

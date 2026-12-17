@@ -64,6 +64,9 @@ func ValidNeed(n string) bool {
 	if slug, ok := strings.CutPrefix(n, "stash.otp:"); ok {
 		return stashSlug.MatchString(slug)
 	}
+	if slug, ok := strings.CutPrefix(n, DBReadNeed); ok {
+		return ValidSlug(slug)
+	}
 	return slices.Contains(Needs, n)
 }
 
@@ -78,6 +81,8 @@ type Meta struct {
 	Apps        []string          `json:"apps,omitempty" doc:"Other apps the skill moves to (withApp, switchTo, open); every run holds them with the skill's app"`
 	Uses        []string          `json:"uses,omitempty" doc:"Device resources the code uses (clipboard, keyboard), found when it is saved; every run holds them"`
 	Declared    *declare.Declared `json:"declared,omitempty" doc:"What stash.ts, network.ts, media.ts, backup.ts and tasks.ts declare; in force once approved"`
+	// Databases are what defineDatabase declares, found when the skill is read.
+	Databases []scripthost.Database `json:"-"`
 }
 
 type Function struct {
@@ -124,6 +129,7 @@ type Caller struct {
 func (c Caller) owner() bool { return c.Kind == "owner" }
 
 // covers says whether the caller holds every need and host of the code itself, so running or applying it gives the caller nothing new.
+// Reading another skill's database is never covered: only the owner opens it.
 func (c Caller) covers(meta Meta, fns []scripthost.FnSpec) bool {
 	if c.owner() {
 		return true
@@ -133,7 +139,7 @@ func (c Caller) covers(meta Meta, fns []scripthost.FnSpec) bool {
 	}
 	for _, f := range fns {
 		for _, n := range f.Needs {
-			if !c.Allow(n) {
+			if !c.Allow(n) || strings.HasPrefix(n, DBReadNeed) {
 				return false
 			}
 		}
@@ -208,6 +214,9 @@ type Service struct {
 	rename     func(old, new string) error
 	leases     *workspace.Leases
 	relist     func(ctx context.Context)
+	onCode     atomic.Pointer[func(slug string)]
+	weather    atomic.Pointer[func(ctx context.Context) any]
+	zone       atomic.Pointer[func(ctx context.Context) *time.Location]
 	// renaming is set while FinishRenames has not succeeded: the repo may still hold old folders.
 	renaming atomic.Bool
 }
@@ -292,6 +301,13 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 	if len(d.Functions) > 100 {
 		return Meta{}, nil, fmt.Errorf("%w: too many functions", ErrInvalid)
 	}
+	if err := checkViews(d.Functions); err != nil {
+		return Meta{}, nil, err
+	}
+	if err := checkDatabases(d.Databases); err != nil {
+		return Meta{}, nil, err
+	}
+	meta.Databases = d.Databases
 	var badNeeds []string
 	for _, f := range d.Functions {
 		if !validFnName(f.Name) || len(f.Why) > 500 || len(f.Needs) > 32 || len(f.Risk) > 8 {
@@ -346,7 +362,7 @@ func needHint(n string, mods map[string]scripthost.Module) string {
 			other = append(other, fmt.Sprintf("%s.* needs %s", m, strings.Join(ns, " or ")))
 		}
 	}
-	return fmt.Sprintf("use %s, apps:<package>, appdata:<package> or stash.otp:<slug>; some modules need a capability with another name: %s", strings.Join(Needs, ", "), strings.Join(other, ", "))
+	return fmt.Sprintf("use %s, apps:<package>, appdata:<package>, stash.otp:<slug> or db:read:<skill>; some modules need another one: %s", strings.Join(Needs, ", "), strings.Join(other, ", "))
 }
 
 func moduleNeeds(mods map[string]scripthost.Module) map[string][]string {
@@ -434,7 +450,11 @@ func (s *Service) store(ctx context.Context, slug string, files scripthost.Files
 
 func (s *Service) index(ctx context.Context, slug, tree, commit string, meta Meta, fns []scripthost.FnSpec) error {
 	mb, _ := json.Marshal(meta)
-	if err := s.q.PutSkill(ctx, db.PutSkillParams{Slug: slug, TreeHash: tree, CommitHash: commit, Meta: string(mb), UpdatedAt: s.now().Unix()}); err != nil {
+	dbs, err := json.Marshal(meta.Databases)
+	if err != nil || meta.Databases == nil {
+		dbs = []byte("[]")
+	}
+	if err := s.q.PutSkill(ctx, db.PutSkillParams{Slug: slug, TreeHash: tree, CommitHash: commit, Meta: string(mb), UpdatedAt: s.now().Unix(), Databases: string(dbs)}); err != nil {
 		return ErrStorage
 	}
 	if err := s.q.DeleteSkillFunctions(ctx, slug); err != nil {
@@ -446,7 +466,11 @@ func (s *Service) index(ctx context.Context, slug, tree, commit string, meta Met
 			return ErrStorage
 		}
 	}
-	return s.bind(ctx, slug, meta)
+	if err := s.bind(ctx, slug, meta); err != nil {
+		return err
+	}
+	s.codeMoved(slug)
+	return nil
 }
 
 type changedSkill struct {
@@ -538,6 +562,7 @@ func (s *Service) purge(ctx context.Context, slug string) error {
 			return ErrStorage
 		}
 	}
+	s.codeMoved(slug)
 	return nil
 }
 
@@ -566,6 +591,7 @@ func (s *Service) build(ctx context.Context, row db.Skill) (Skill, error) {
 	if err := json.Unmarshal([]byte(row.Meta), &sk.Meta); err != nil {
 		return Skill{}, ErrStorage
 	}
+	_ = json.Unmarshal([]byte(row.Databases), &sk.Meta.Databases)
 	if sk.Meta.Hosts == nil {
 		sk.Meta.Hosts = []string{}
 	}
@@ -739,6 +765,7 @@ func (s *Service) approve(ctx context.Context, slug string, names []string, seen
 	if err := s.q.ApproveSkillFunctions(ctx, db.ApproveSkillFunctionsParams{Slug: slug, Names: string(list), TreeHash: sk.TreeHash, Hosts: string(hosts), ApprovedAt: s.now().Unix(), Declared: sk.Meta.declared().Encode()}); err != nil {
 		return Skill{}, ErrStorage
 	}
+	s.codeMoved(slug)
 	return s.Get(ctx, slug)
 }
 
@@ -749,6 +776,7 @@ func (s *Service) Revoke(ctx context.Context, slug, name string) (Skill, error) 
 	if err := s.q.DeleteSkillApproval(ctx, db.DeleteSkillApprovalParams{Slug: slug, Name: name}); err != nil {
 		return Skill{}, ErrStorage
 	}
+	s.codeMoved(slug)
 	return s.Get(ctx, slug)
 }
 
@@ -787,6 +815,12 @@ type Hooks struct {
 // CallerWidget runs what a widget names.
 const CallerWidget = "widget"
 
+// CallerPage runs what a page names.
+const CallerPage = "page"
+
+// Tapped says whether a run was started by a button of a widget or a page: the owner pressed it, the skill wrote it.
+func Tapped(kind string) bool { return kind == CallerWidget || kind == CallerPage }
+
 // Pays says whether a function is marked as one that pays, whatever else it is marked with.
 func Pays(f Function) bool { return slices.Contains(f.Risk, "pays") }
 
@@ -797,7 +831,16 @@ type Grant struct {
 	Hosts    []string
 }
 
+// Authorize says whether the caller may run a function now. A view is nobody's to run: Popcan calls it by itself.
 func (s *Service) Authorize(ctx context.Context, c Caller, slug, name string) (Grant, error) {
+	g, err := s.authorize(ctx, c, slug, name)
+	if err == nil && g.Function.View != nil && c.Kind != CallerView {
+		return Grant{}, errIsView(name)
+	}
+	return g, err
+}
+
+func (s *Service) authorize(ctx context.Context, c Caller, slug, name string) (Grant, error) {
 	if err := s.notRenaming(); err != nil {
 		return Grant{}, err
 	}
@@ -862,7 +905,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if h.Draft {
 		g, files, err = s.draftGrant(ctx, c, slug, name)
 	} else {
-		g, err = s.Authorize(ctx, c, slug, name)
+		g, err = s.authorize(ctx, c, slug, name)
 	}
 	if err != nil {
 		return nil, err
@@ -870,7 +913,13 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if err := s.mayGetEvent(ctx, g, h.Event); err != nil {
 		return nil, err
 	}
-	if s.deps.Asks == nil && c.Kind == CallerWidget && Pays(g.Function) && h.Confirmed != g.Skill.TreeHash {
+	if g.Function.View != nil {
+		if !h.DryRun {
+			return nil, errIsView(name)
+		}
+		return s.tryView(ctx, slug, g, files)
+	}
+	if s.deps.Asks == nil && Tapped(c.Kind) && Pays(g.Function) && h.Confirmed != g.Skill.TreeHash {
 		return nil, ErrUnconfirmed
 	}
 	if len(params) == 0 {
@@ -900,6 +949,12 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		lim.Timeout = min(time.Duration(g.Function.Timeout)*time.Millisecond, 10*time.Minute)
 	}
 	mods := s.modules(slug, g.Needs, g.Hosts, h.Profile)
+	if s.deps.Data != nil {
+		data, sd := dbModule(s.deps.Data, agentdata.Owner{Kind: "skill", ID: slug}, g.Needs)
+		sd.trial = h.Draft || h.DryRun
+		defer sd.close()
+		mods["db"] = data
+	}
 	maps.Copy(mods["devices"], switchModule(s.switcher(), appScope{apps: runApps(g.Skill.Meta, g.Needs), display: h.Display, profile: h.Profile}))
 	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h, alive)
 	if h.DryRun {
@@ -955,7 +1010,7 @@ func (s *Service) draftGrant(ctx context.Context, c Caller, slug, name string) (
 		return Grant{}, nil, err
 	}
 	if !draft {
-		g, err := s.Authorize(ctx, c, slug, name)
+		g, err := s.authorize(ctx, c, slug, name)
 		return g, nil, err
 	}
 	meta, fns, err := s.Check(ctx, files)
@@ -975,7 +1030,7 @@ func (s *Service) draftGrant(ctx context.Context, c Caller, slug, name string) (
 	if c.covers(meta, []scripthost.FnSpec{fn}) {
 		return g, files, nil
 	}
-	approved, err := s.Authorize(ctx, c, slug, name)
+	approved, err := s.authorize(ctx, c, slug, name)
 	if err != nil {
 		return Grant{}, nil, err
 	}

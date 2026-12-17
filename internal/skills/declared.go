@@ -233,6 +233,9 @@ func checkHooks(meta Meta, fns []scripthost.FnSpec) error {
 		if i < 0 {
 			return fmt.Errorf("%w: tasks.ts starts %s, which index.ts does not export", ErrInvalid, h.Run)
 		}
+		if fns[i].View != nil {
+			return fmt.Errorf("%w: tasks.ts starts %s, which is a view; Popcan draws it by itself", ErrInvalid, h.Run)
+		}
 		if need := hooks.Need(h.On); !slices.Contains(fns[i].Needs, need) {
 			return fmt.Errorf("%w: tasks.ts starts %s on %s, so the function needs %q", ErrInvalid, h.Run, h.Text(), need)
 		}

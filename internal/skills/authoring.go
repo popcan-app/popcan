@@ -309,10 +309,10 @@ const workspaceGuide = `# The workspace
 
 Everything agents write for this server is in one git repository. This file, AGENTS.md in each skill's folder, tsconfig.json and .popcan/ are written by Popcan when they are read: they are always current and cannot be edited. Keep notes for other agents in AGENTS.local.md.
 
-- apps/<package>/, browser/<site>/, workflows/<name>/: one skill each, an index.ts and the files it loads. skills_list, skills_save, skills_check, skills_test and skills_apply work on one of them; skills_guide says how to write it. Its slug in those tools is the package with dots as dashes, or the folder's name.
+- apps/<package>/, browser/<site>/, workflows/<name>/: one skill each, an index.ts and the files it loads, with db.ts, wallet.ts, widgets.tsx, widgets/ and pages/ beside it for what Popcan draws from the skill's database. skills_list, skills_save, skills_check, skills_test and skills_apply work on one of them; skills_guide says how to write it. Its slug in those tools is the package with dots as dashes, or the folder's name.
 - shared/: code more than one skill uses. A skill loads it with import { x } from "../../shared/x"; it cannot load another skill's files. A change here changes every skill that loads it: their checks and tests run on it, and they are approved under the same rules as after a change of their own.
 - tasks/<slug>/TASK.md: a prompt that starts an agent in a new chat. A header between --- lines holds title, enabled, model (agent or fast), profile and at most one of cron (five fields), event (server-started, device-started, apk-installed) and hook; the prompt is below. hook is notification, mail, sms, call or app-updated, narrowed by app (a package), from and words (lists with commas). It is the same task as on the Tasks page. One you land yourself stays off until the owner turns it on, and one with a hook always waits for the owner. In its chat task_snapshots, task_snapshot_save and task_sql keep what one run leaves for the next.
-- widgets/, pages/: reserved; they are kept but do nothing yet.
+- widgets/, pages/ at the top: reserved; they are kept but do nothing. A page or widget over several skills belongs to a workflow: workflows/<name>/pages/<page>.mdx, with reads naming the skills.
 - .agents/rules/, .agents/skills/, .agents/workflows/, .agents/decisions.md: what agents should know, here and in each skill's folder. The owner reviews every change to them, to AGENTS.local.md, to tasks/ and to package.json.
 
 How to work: workspace_tree, workspace_read and workspace_grep read any file. workspace_edit changes files outside skills in your draft, skills_save those of a skill; both go to the same draft, nobody else sees it, and main keeps running until you apply. workspace_test checks and tests all it changes; skills_apply lands one skill with the files of shared/ it loads, workspace_apply everything. What others landed meanwhile is merged in; a file both changed is refused and named: save it again with fresh. While you edit a skill it is yours: others are told so, and its scheduled tasks are skipped until you apply, discard or stop for 15 minutes.
@@ -330,7 +330,9 @@ const workspaceTSConfig = `{
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
-    "isolatedModules": true
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "popcan"
   },
   "include": ["apps", "browser", "workflows", "shared", ".popcan/*.d.ts"]
 }

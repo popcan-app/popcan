@@ -509,7 +509,7 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "runs_get", Scope: "skills.run", Group: GroupSkill,
-			Description: "One of your runs: status, steps, logs, result, error and failure. With part bundle, what was on the screen and in the traffic when it broke, near matches for a missing element and how a response changed. To wait for a run that still goes on, call runs_wait instead of reading it again.",
+			Description: "One of your runs: status, steps, logs, result, error and failure; of a waiting run also waitsFor, the requests (id, kind, title) the owner has not answered yet. With part bundle, what was on the screen and in the traffic when it broke, near matches for a missing element and how a response changed. To wait for a run that still goes on, call runs_wait instead of reading it again.",
 			Schema:      obj(map[string]prop{"run": str("Run id", 64), "part": enum("What to read", "run", "bundle")}, "run"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -530,7 +530,10 @@ func authoringTools(d Deps) []Tool {
 					}
 					return Result{Text: cut(string(b), maxAuthorText)}, nil
 				}
-				res, err := jsonText(r)
+				res, err := jsonText(struct {
+					WaitsFor []awaited `json:"waitsFor,omitempty"`
+					runs.SkillRun
+				}{d.waitsFor(ctx, r), r})
 				res.Text = cut(res.Text, maxAuthorText)
 				return res, err
 			},

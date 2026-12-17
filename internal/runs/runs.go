@@ -74,6 +74,7 @@ type SkillRun struct {
 	Logs        []scripthost.Line `json:"logs"`
 	Result      json.RawMessage   `json:"result,omitempty"`
 	Params      json.RawMessage   `json:"-"`
+	ForTask     string            `json:"-"`
 	Error       string            `json:"error,omitempty"`
 	Failure     *skills.Failure   `json:"failure,omitempty" doc:"Which checkpoint or check broke, where and what was expected"`
 	ResumeOf    string            `json:"resumeOf,omitempty" doc:"The failed run this one resumed"`
@@ -102,6 +103,29 @@ type Request struct {
 	DryRun   bool
 	// Confirmed is the version of the skill whose payment the owner allowed (skills.Hooks).
 	Confirmed string
+	// ForTask is the task whose sending limits the run counts towards: its own, or the one whose agent chat started it.
+	ForTask string
+}
+
+// Running is the run a call belongs to.
+type Running struct {
+	ID, Skill string
+	// After is the run this one goes on from.
+	After string
+	// Task is the request's ForTask.
+	Task  string
+	Draft bool
+}
+
+type runningKey struct{}
+
+func With(ctx context.Context, r Running) context.Context {
+	return context.WithValue(ctx, runningKey{}, r)
+}
+
+func From(ctx context.Context) (Running, bool) {
+	r, ok := ctx.Value(runningKey{}).(Running)
+	return r, ok && r.ID != ""
 }
 
 type Caller interface {
@@ -139,6 +163,8 @@ type Config struct {
 	Leases  Leases
 	// Hide is applied to what a run answers and logs before it is kept.
 	Hide func([]byte) []byte
+	// TaskOf answers the task whose agent chat makes this call.
+	TaskOf func(ctx context.Context) (string, error)
 }
 
 type live struct {
@@ -237,11 +263,19 @@ func (s *Service) Submit(ctx context.Context, req Request) (SkillRun, error) {
 	if s.base == nil {
 		return SkillRun{}, ErrStorage
 	}
+	if req.ForTask == "" {
+		req.ForTask = req.TaskID
+	}
+	if req.ForTask == "" && s.cfg.TaskOf != nil {
+		if req.ForTask, err = s.cfg.TaskOf(ctx); err != nil {
+			return SkillRun{}, ErrStorage
+		}
+	}
 	rctx, cancel := context.WithCancel(s.base)
 	l := &live{req: req, ctx: rctx, cancel: cancel, done: make(chan struct{}), run: SkillRun{
 		ID: ids.New("run_"), Ref: req.Ref, Skill: slug, Function: fn, Caller: textcap.Line(req.CallerLabel, 80), CallerKind: req.Caller.Kind, CallerID: req.Caller.ID,
 		TaskID: req.TaskID, Event: req.Event, Profile: req.Profile, Display: req.Display, Status: StatusQueued, Steps: []RunStep{}, Logs: []scripthost.Line{},
-		QueuedAt: s.now().Unix(), ResumeOf: req.ResumeOf,
+		QueuedAt: s.now().Unix(), ResumeOf: req.ResumeOf, ForTask: req.ForTask,
 	}}
 	if len(req.Params) <= MaxParamsBytes && json.Valid(req.Params) {
 		l.run.Params = req.Params
@@ -357,7 +391,7 @@ func (s *Service) execute(l *live) {
 				l.mu.Unlock()
 			},
 		}
-		res, err := s.call(ctx, l.req, hooks)
+		res, err := s.call(With(ctx, Running{ID: l.run.ID, Skill: l.run.Skill, After: l.req.ResumeOf, Task: l.req.ForTask, Draft: l.req.Draft || l.req.DryRun}), l.req, hooks)
 		l.mu.Lock()
 		l.run.FinishedAt = s.now().Unix()
 		switch {
@@ -444,7 +478,7 @@ func (s *Service) persist(ctx context.Context, r SkillRun) {
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, TaskID: r.TaskID, Event: r.Event,
 		Profile: int64(r.Profile), Display: int64(r.Display), Status: r.Status, Steps: string(steps), Logs: string(logs), Result: string(r.Result),
 		Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, CallerID: r.CallerID, WorkID: r.Work,
-		Params: string(r.Params), Failure: failure, ResumeOf: r.ResumeOf,
+		Params: string(r.Params), Failure: failure, ResumeOf: r.ResumeOf, ForTask: r.ForTask,
 	})
 	if r.FinishedAt != 0 {
 		_ = s.q.PruneRuns(ctx, int64(s.cfg.Keep))
@@ -538,7 +572,7 @@ func fromRow(r db.Run) SkillRun {
 	out := SkillRun{
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, CallerID: r.CallerID, TaskID: r.TaskID, Event: r.Event,
 		Profile: int(r.Profile), Display: int(r.Display), Status: r.Status, Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
-		Steps: []RunStep{}, Logs: []scripthost.Line{}, Work: r.WorkID, ResumeOf: r.ResumeOf, ContinuedAs: r.ContinuedAs,
+		Steps: []RunStep{}, Logs: []scripthost.Line{}, Work: r.WorkID, ResumeOf: r.ResumeOf, ContinuedAs: r.ContinuedAs, ForTask: r.ForTask,
 	}
 	if r.Failure != "" {
 		var f skills.Failure

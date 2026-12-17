@@ -170,7 +170,7 @@ func (s *Service) lint(ctx context.Context, files scripthost.Files, meta Meta, f
 
 func (s *Service) allModules() map[string]scripthost.Module {
 	mods := s.stubModules()
-	maps.Copy(mods, dataModules(nil, agentdata.Owner{}))
+	maps.Copy(mods, dataModules(nil, agentdata.Owner{}, nil))
 	return mods
 }
 
@@ -182,6 +182,7 @@ func (s *Service) lintSpec(meta Meta, fns []scripthost.FnSpec) scripthost.LintSp
 		Packages: map[string]scripthost.LintPackage{
 			"devices.launch": {Arg: 1, Need: "apps:"}, "devices.stop": {Arg: 0, Need: "apps:"},
 			"appdata.query": {Arg: 0, Need: "appdata:"}, "appdata.summary": {Arg: 0, Need: "appdata:"},
+			"db.from": {Arg: 0, Need: DBReadNeed},
 		},
 		Sources:   []string{"codes"},
 		Sinks:     []string{"log", "warn", "step", "artifacts.*", "widgets.*", "notify.*", "ai.*"},

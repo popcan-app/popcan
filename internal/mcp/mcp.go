@@ -121,6 +121,7 @@ func server(ctx context.Context, cfg Config, c toolbox.Caller, token string, ope
 	l := &listed{cfg: cfg, s: s, tools: map[string]string{}, cards: map[string]bool{}}
 	tools, _ := toolsOf(ctx, cfg, c)
 	l.sync(c, tools)
+	addTexts(s, cfg, c)
 	if c.Lite {
 		s.AddReceivingMiddleware(l.watch(token, open))
 	}
@@ -137,9 +138,7 @@ func (l *listed) add(c toolbox.Caller, t toolbox.Tool) {
 	tool.Meta = uiMeta(t)
 	l.s.AddTool(tool, func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 		res, err := cfg.Box.Call(ctx, c, name, arguments(req))
-		if cfg.OnCall != nil {
-			cfg.OnCall(context.WithoutCancel(ctx), c, name, err != nil)
-		}
+		called(ctx, cfg, c, name, err)
 		out := toResult(res, err)
 		if err == nil {
 			withCard(ctx, out, res.Card, supportFor(c, req.ClientCapabilities()))

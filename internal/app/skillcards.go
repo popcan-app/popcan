@@ -84,12 +84,16 @@ func sender(actor string) string {
 
 func (n skillNotices) SelfApplied(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
 	if n.audit != nil {
-		_ = n.audit.Record(ctx, "agent:"+a.Actor, "skills-self-apply", cmp.Or(a.Slug, strings.Join(a.Modules, ":"), "workspace"), http.StatusOK)
+		by := "agent:" + a.Actor
+		if a.Actor == skills.ActorOf(skills.Caller{Kind: "owner"}) {
+			by = a.Actor
+		}
+		_ = n.audit.Record(ctx, by, "skills-self-apply", cmp.Or(a.Slug, strings.Join(a.Modules, ":"), "workspace"), http.StatusOK)
 	}
 	who := asking(ctx, a.Caller)
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
-		Title: who + " changed " + subject(a), Body: noteText(a.Note, nil), Details: patchText(diff),
+		Title: who + " changed " + subject(a), Body: noteText(a.Note, a.Reasons), Details: patchText(diff),
 		Options: []string{answerKeep, answerRevert}, TTL: cardTTL, Skill: a.Slug,
 	})
 }

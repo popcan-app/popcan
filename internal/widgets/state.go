@@ -185,6 +185,19 @@ func (st state) after(bs widgetdef.Blocks, now int64) state {
 	return out
 }
 
+// afterSizes is after for a widget whose sizes differ: what the owner did stays as long as one of them still shows it.
+func (st state) afterSizes(sizes []widgetdef.Blocks, now int64) state {
+	out := state{Answers: st.Answers, Cells: map[string]cell{}}
+	for _, bs := range sizes {
+		for key, c := range st.after(bs, now).Cells {
+			if _, ok := out.Cells[key]; !ok {
+				out.Cells[key] = c
+			}
+		}
+	}
+	return out
+}
+
 func echo(c cell, v string, now int64) int {
 	return slices.IndexFunc(c.Past, func(p pastValue) bool { return p.Value == v && now-p.At <= int64(echoFor/time.Second) })
 }

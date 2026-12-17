@@ -35,3 +35,7 @@ A widget may have a `face` (`internal/widgetdef`, DECISIONS 140), stored as JSON
 - `GET /api/v1/widgets/events` (`widgets.read`) is server-sent events: `changed` with no content. `CloseStreams` ends them when the server stops.
 
 `FuzzTap` and `FuzzState` are its fuzz targets.
+
+## Drawn by a view
+
+`Publish` stores every declared size a view of a skill drew (DECISIONS 149, `internal/views`), all or none; the size the owner chose is the widget's own row and the others are in `rendered_views`. Taps and `Reveal` carry the size the owner looked at. State is kept for all sizes together, so a counter keeps its value in another size, and a tick stays while one size still shows its item. Such a widget takes only its declared sizes, is not changed by `Define` or `Update` (`ErrInvalid`), and removing it in the panel hides it, because the view would draw it again. `ViewFailed` keeps the last one with the reason in `viewError`. `SetSeen` tells `internal/views` which of them the home page showed, so that those with the clock or the weather are drawn again only while somebody looks. `Stored` is what a card in a chat shows: no secrets and no call of the skill.

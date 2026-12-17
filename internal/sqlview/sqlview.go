@@ -41,10 +41,14 @@ const (
 )
 
 func Authorizer(mode func() Mode) sqlite.AuthorizerFn {
-	return func(action sqlite.AuthorizerActionCode, arg1, _, _, _ string) sqlite.AuthorizerReturnCode {
+	return func(action sqlite.AuthorizerActionCode, arg1, arg2, _, _ string) sqlite.AuthorizerReturnCode {
 		m := mode()
 		if m == ModeCopy {
 			return sqlite.AuthorizerOK
+		}
+		// The raw pages of the file, which hold what was deleted.
+		if strings.EqualFold(arg1, "sqlite_dbpage") || strings.EqualFold(arg1, "dbstat") {
+			return sqlite.AuthorizerDeny
 		}
 		switch action {
 		case sqlite.AuthSelect, sqlite.AuthRead, sqlite.AuthRecursive:
@@ -56,7 +60,7 @@ func Authorizer(mode func() Mode) sqlite.AuthorizerFn {
 			return sqlite.AuthorizerOK
 		case sqlite.AuthPragma:
 			switch strings.ToLower(arg1) {
-			case "table_info", "table_xinfo", "index_list", "index_info", "table_list", "foreign_key_list":
+			case "table_info", "table_xinfo", "index_list", "index_info", "table_list", "foreign_key_list", "data_version":
 				return sqlite.AuthorizerOK
 			}
 			return sqlite.AuthorizerDeny
@@ -72,10 +76,18 @@ func Authorizer(mode func() Mode) sqlite.AuthorizerFn {
 				return sqlite.AuthorizerOK
 			}
 			return sqlite.AuthorizerDeny
+		case sqlite.AuthCreateVTable, sqlite.AuthDropVTable:
+			if m == ModeWrite && strings.EqualFold(arg2, searchModule) {
+				return sqlite.AuthorizerOK
+			}
+			return sqlite.AuthorizerDeny
 		}
 		return sqlite.AuthorizerDeny
 	}
 }
+
+// searchModule is the one virtual table module a statement may use.
+const searchModule = "fts5"
 
 func Configure(sc *sql.Conn, mode func() Mode) error {
 	_, _ = sqlite.Limit(sc, 7, 0)
@@ -137,7 +149,7 @@ func NormArgs(args []any) []any {
 func MapErr(err error) error {
 	msg := strings.ToLower(err.Error())
 	switch {
-	case strings.Contains(msg, "not authorized"):
+	case strings.Contains(msg, "not authorized"), strings.Contains(msg, "authorization denied"):
 		return ErrDenied
 	case strings.Contains(msg, "full") || strings.Contains(msg, "too big"):
 		return ErrTooLarge

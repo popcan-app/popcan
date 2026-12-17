@@ -88,7 +88,8 @@ type Runner interface {
 // PaymentRequest is what the owner has to see before a button of a widget may pay. Everything the maker of the widget
 // wrote is a quote.
 type PaymentRequest struct {
-	ID     string
+	ID string
+	// Widget is the title of the widget, or of the page the button is on.
 	Widget string
 	Label  string
 	Ref    string
@@ -110,6 +111,7 @@ type TapRequest struct {
 	Action  string                     `json:"action" minLength:"16" maxLength:"16" pattern:"^[a-z2-7]+$" doc:"The id from the widget's taps"`
 	Version int64                      `json:"version" doc:"updatedAt of the widget the owner looked at"`
 	Key     string                     `json:"key" minLength:"16" maxLength:"64" pattern:"^[A-Za-z0-9_-]+$" doc:"Made anew for every press and sent again with a retry"`
+	Size    string                     `json:"size,omitempty" enum:"s,m,l,w" doc:"The size the widget was shown in"`
 	Done    *bool                      `json:"done,omitempty" doc:"For a check: ticked or not"`
 	Undo    bool                       `json:"undo,omitempty" doc:"For a check or a counter: take the last tap back"`
 	Text    string                     `json:"text,omitempty" maxLength:"2000" doc:"For a prompt"`
@@ -157,6 +159,14 @@ type plan struct {
 
 // Tap does what the owner pressed on a widget, once for a key, and answers with the widget as it is afterwards.
 func (s *Service) Tap(ctx context.Context, id string, in TapRequest) (TapAnswer, error) {
+	a, err := s.press(ctx, id, in)
+	if a.Widget != nil {
+		a.Widget.ShowSize(in.Size)
+	}
+	return a, err
+}
+
+func (s *Service) press(ctx context.Context, id string, in TapRequest) (TapAnswer, error) {
 	if !ValidID(id) {
 		return TapAnswer{}, ErrNotFound
 	}
@@ -184,16 +194,16 @@ func (s *Service) Tap(ctx context.Context, id string, in TapRequest) (TapAnswer,
 	if slug, ok := strings.CutPrefix(w.Owner, "skill:"); ok && s.paused != nil && s.paused(ctx, slug) {
 		return s.reply(ctx, id, TapAnswer{Outcome: OutcomeRefused, Reason: ReasonPaused})
 	}
-	view, _ := viewOf(w, s.maker(ctx, w.Owner), nil)
-	taps := widgetdef.Taps(view)
-	at := slices.IndexFunc(taps, func(t widgetdef.Tap) bool { return t.ID == in.Action })
-	if at < 0 {
+	w, t, found, err := s.tapped(ctx, w, in.Action)
+	if err != nil {
+		return TapAnswer{}, err
+	}
+	if !found {
 		if in.Version == w.UpdatedAt {
 			return s.reply(ctx, id, TapAnswer{Outcome: OutcomeRefused, Reason: ReasonInput})
 		}
 		return s.reply(ctx, id, TapAnswer{Outcome: OutcomeStale, Reason: ReasonChanged})
 	}
-	t := taps[at]
 	p, reason := w.plan(t, in, s.now().Unix())
 	if reason != "" {
 		return s.reply(ctx, id, TapAnswer{Outcome: OutcomeRefused, Reason: reason})
@@ -223,9 +233,25 @@ func (s *Service) Tap(ctx context.Context, id string, in TapRequest) (TapAnswer,
 	return s.runTap(ctx, w, t, row, p)
 }
 
+// tapped finds what was pressed, and the size of the widget it is on when a view draws each on its own.
+func (s *Service) tapped(ctx context.Context, w Widget, action string) (Widget, widgetdef.Tap, bool, error) {
+	all, err := s.variants(ctx, w)
+	if err != nil {
+		return w, widgetdef.Tap{}, false, err
+	}
+	for _, v := range all {
+		view, _ := viewOf(v, s.maker(ctx, v.Owner), nil)
+		taps := widgetdef.Taps(view)
+		if i := slices.IndexFunc(taps, func(t widgetdef.Tap) bool { return t.ID == action }); i >= 0 {
+			return v, taps[i], true, nil
+		}
+	}
+	return w, widgetdef.Tap{}, false, nil
+}
+
 func (s *Service) runTap(ctx context.Context, w Widget, t widgetdef.Tap, row db.WidgetTap, p plan) (TapAnswer, error) {
 	refuse := func(err error) (TapAnswer, error) {
-		return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeRefused, Reason: reasonOf(err)})
+		return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeRefused, Reason: ReasonOf(err)})
 	}
 	if s.runner == nil {
 		return refuse(ErrNoFunction)
@@ -526,6 +552,17 @@ func (s *Service) reply(ctx context.Context, id string, a TapAnswer) (TapAnswer,
 	if !ok {
 		return a, nil
 	}
+	all, err := s.variants(ctx, w)
+	if err != nil {
+		return TapAnswer{}, err
+	}
+	for _, v := range all[1:] {
+		if shown.BySize == nil {
+			shown.BySize = map[string]*widgetdef.WidgetDefinition{}
+		}
+		def, _ := viewOf(v, maker, s.look(ctx))
+		shown.BySize[v.Size] = &def
+	}
 	one := []home.HomeWidget{shown}
 	s.markFailing(ctx, one)
 	if hw, ok := home.Shown(HomeSource, one[0]); ok {
@@ -534,7 +571,8 @@ func (s *Service) reply(ctx context.Context, id string, a TapAnswer) (TapAnswer,
 	return a, nil
 }
 
-func reasonOf(err error) string {
+// ReasonOf is the reason for what a Runner answered.
+func ReasonOf(err error) string {
 	switch {
 	case errors.Is(err, ErrNotApproved):
 		return ReasonNotApproved
@@ -592,7 +630,7 @@ func (w Widget) plan(t widgetdef.Tap, in TapRequest, now int64) (plan, string) {
 	if !uses(false, false, false, true) {
 		return plan{}, ReasonInput
 	}
-	params, ok := fieldValues(t.Fields, in.Fields)
+	params, ok := FieldValues(t.Fields, in.Fields)
 	if !ok {
 		return plan{}, ReasonInput
 	}
@@ -671,8 +709,8 @@ func plainText(s string) bool {
 	return utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' })
 }
 
-// fieldValues reads the values of a button's fields: only fields the button has, each of its kind and within its bounds.
-func fieldValues(defs []widgetdef.Field, in map[string]json.RawMessage) (map[string]any, bool) {
+// FieldValues reads the values of a button's fields: only fields the button has, each of its kind and within its bounds.
+func FieldValues(defs []widgetdef.Field, in map[string]json.RawMessage) (map[string]any, bool) {
 	out := map[string]any{}
 	for name := range in {
 		if !slices.ContainsFunc(defs, func(f widgetdef.Field) bool { return f.Name == name }) {

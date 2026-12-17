@@ -42,7 +42,7 @@ func TestPolicyAndAPI(t *testing.T) {
 		{http.MethodGet, "/api/v1/agentdata/skill/..%2Fetc/files/main/tables", "", 422, ""},
 		{http.MethodGet, "/api/v1/agentdata/skill/greenleaf/files/no-such/tables", "", 422, ""},
 		{http.MethodGet, "/api/v1/agentdata/skill/greenleaf/policy", "", 200, `"ownerWrites":true`},
-		{http.MethodPut, "/api/v1/agentdata/skill/greenleaf/policy", `{"ownerWrites":true,"ownerSchema":false,"othersRead":false}`, 200, `"ownerSchema":false`},
+		{http.MethodPut, "/api/v1/agentdata/skill/greenleaf/policy", `{"ownerWrites":true,"ownerSchema":false}`, 200, `"ownerSchema":false`},
 	}
 	for _, c := range cases {
 		code, body := e.Do(c.method, c.path, c.body)
@@ -67,7 +67,7 @@ func TestPolicyAndAPI(t *testing.T) {
 	}
 	_, tok, _ := e.Auth.CreateAPIToken(ctx, "t", []string{"data.read", "data.write"})
 	e.Token = tok
-	if code, _ := e.Do(http.MethodPut, "/api/v1/agentdata/skill/greenleaf/policy", `{"ownerWrites":true,"ownerSchema":true,"othersRead":false}`); code != 403 {
+	if code, _ := e.Do(http.MethodPut, "/api/v1/agentdata/skill/greenleaf/policy", `{"ownerWrites":true,"ownerSchema":true}`); code != 403 {
 		t.Fatal("a token changed a data policy", code)
 	}
 	if code, _ := e.Do(http.MethodDelete, "/api/v1/agentdata/skill/greenleaf", ""); code != 403 {

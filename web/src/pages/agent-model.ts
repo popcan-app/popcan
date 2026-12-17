@@ -11,6 +11,7 @@ import type {
   Setting,
 } from "../api/api.gen"
 import type { MessageKey } from "../i18n"
+import type { TokenMode } from "./settings-model"
 
 export type Problem = "disabled" | "consent" | "key" | "budget" | "external" | "other"
 
@@ -146,6 +147,11 @@ export function modelNameOk(model: string): boolean {
   return /^([A-Za-z0-9][A-Za-z0-9._:/@-]{0,127})?$/.test(model.trim())
 }
 
+export function hostList(hosts: readonly string[], locale: string): string {
+  const names = hosts.map((h) => (h.startsWith(".") ? `*${h}` : h))
+  return new Intl.ListFormat(locale, { type: "conjunction" }).format(names)
+}
+
 export function agentsToAdd(agents: readonly ExternalAgent[] | undefined): ExternalAgent[] {
   return (agents ?? []).filter((a) => !a.connected)
 }
@@ -216,8 +222,6 @@ export function settingMap(list: readonly Setting[] | undefined): Map<string, Se
 }
 
 export const MCP_SCOPE = "mcp.use"
-
-export type TokenMode = "lite" | "dev"
 
 export function mcpScopes(mode: TokenMode): readonly string[] {
   return mode === "lite" ? [...new Set([...LITE_SCOPES, ...MCP_SCOPES])] : MCP_SCOPES

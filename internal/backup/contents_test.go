@@ -125,6 +125,7 @@ func TestDeclaredContentsComeBack(t *testing.T) {
 		}
 		put(t, filepath.Join(data, "agentdata/skill/shop/main.db"), "newer db")
 		put(t, filepath.Join(data, "agentdata/skill/shop/main.db-wal"), "newer log")
+		put(t, filepath.Join(data, "agentdata/skill/shop/main.db.restore"), "a migration that was taken back")
 		put(t, filepath.Join(data, "agentdata/skill/shop/other.db"), "not in the backup")
 		put(t, filepath.Join(data, "storage/shop/invoices/a.txt"), "newer file")
 		if r, err := svc.Restore(ctx, it.ID, req); err != nil || !r.NeedsRestart {
@@ -137,6 +138,7 @@ func TestDeclaredContentsComeBack(t *testing.T) {
 		for p, want := range map[string]string{
 			"agentdata/skill/shop/main.db":                      "db in the backup",
 			"agentdata/skill/shop/main.db-wal":                  "missing",
+			"agentdata/skill/shop/main.db.restore":              "missing",
 			"agentdata/skill/shop/other.db":                     "not in the backup",
 			"storage/shop/invoices/a.txt":                       "file in the backup",
 			"restore.previous/agentdata/skill/shop/main.db":     "newer db",

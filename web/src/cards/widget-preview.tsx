@@ -38,14 +38,17 @@ interface PreviewProps extends Pick<CardProps, "call" | "note"> {
 }
 
 function Preview({ data, scheme, call, note }: PreviewProps) {
-  const [size, setSize] = useState<WidgetSize>(data.widget.size ?? "s")
+  const only = SIZES.filter((s) => data.drawn[s])
+  const sizes = only.length > 0 ? only : SIZES
+  const [size, setSize] = useState<WidgetSize>(() => sizes.find((s) => s === data.widget.size) ?? sizes[0] ?? "s")
+  const widget = data.drawn[size] ?? data.widget
   const [picked, setPicked] = useState<LookScheme>()
   const [platform, setPlatform] = useState<FacePlatform>("web")
   const [taps, setTaps] = useState<Taps>({})
   const [saving, setSaving] = useState<Saving>({ state: "idle" })
   const [now] = useState(() => Date.now())
   useHideInBackground(() => setTaps((old) => concealed(old)))
-  const hasFace = data.widget.face !== undefined
+  const hasFace = widget.face !== undefined
   const onPhone = hasFace && platform !== "web"
   const canSave = data.canSave && call !== undefined
 
@@ -64,14 +67,17 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
   }
 
   return (
-    <section className="grid min-w-0 gap-3 p-3" aria-label={t("cards.widget.draft")}>
+    <section
+      className="grid min-w-0 gap-3 p-3"
+      aria-label={t(data.stored ? "cards.widget.stored" : "cards.widget.draft")}
+    >
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <SegmentedControl
           aria-label={t("ui.widgetLookMenu.sizeLabel")}
           value={size}
           onValueChange={(v) => setSize(SIZES.find((s) => s === v) ?? size)}
         >
-          {SIZES.map((s) => (
+          {sizes.map((s) => (
             <SegmentedControlItem key={s} value={s}>
               {sizeLabels[s]}
             </SegmentedControlItem>
@@ -110,7 +116,7 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
       >
         <WidgetView
           {...widgetProps.widgetCard}
-          widget={data.widget}
+          widget={widget}
           blockLabels={blockLabels}
           size={size}
           now={now}
@@ -120,7 +126,7 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
           frame={onPhone ? facePlatforms[platform][size === "w" ? "m" : size] : undefined}
           values={hasFace ? tapsOf(taps, data.id, 0) : undefined}
           onAction={(_action, path, value) => {
-            if (value) setTaps((old) => tapped(old, data.id, 0, data.widget, path, value))
+            if (value) setTaps((old) => tapped(old, data.id, 0, widget, path, value))
           }}
           onReveal={(path) => {
             const secret = draftSecret(data.draft, path)
@@ -131,9 +137,15 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
       </div>
       <div className="grid min-w-0 gap-1 text-xs text-muted-foreground">
         {data.replaces && <p>{t("cards.widget.replaces", { id: data.id })}</p>}
-        {data.hasActions && <p>{t("cards.widget.actionsNote")}</p>}
+        {data.stale && (
+          <p className="text-warn [overflow-wrap:anywhere]" dir="auto">
+            {t("cards.widget.stale", { reason: data.stale })}
+          </p>
+        )}
+        {data.weather && <p>{t("weather.credit")}</p>}
+        {data.hasActions && !data.stored && <p>{t("cards.widget.actionsNote")}</p>}
         {data.imagesLeftOut && <p>{t("cards.widget.imagesNote")}</p>}
-        {!canSave && <p>{t("cards.widget.noSave")}</p>}
+        {!canSave && !data.stored && <p>{t("cards.widget.noSave")}</p>}
       </div>
       {canSave && (
         <div className="flex min-w-0 flex-wrap items-center gap-2.5">

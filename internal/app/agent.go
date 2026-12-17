@@ -18,11 +18,13 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/gitssh"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/models"
 	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
@@ -32,6 +34,8 @@ import (
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/usage"
+	"github.com/popcan-app/popcan/internal/views"
+	"github.com/popcan-app/popcan/internal/weather"
 	"github.com/popcan-app/popcan/internal/webhooks"
 	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -60,6 +64,9 @@ type Agents struct {
 	Sharpen  *sharpen.Service
 	Data     *agentdata.Store
 	Storage  *skillfiles.Store
+	Views    *views.Service
+	Pages    *pages.Service
+	Weather  *weather.Service
 	Box      *toolbox.Box
 	// CloseStreams ends what MCP clients keep open, so a server that stops does not wait for them.
 	CloseStreams context.CancelFunc
@@ -225,6 +232,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 	mirror := skills.NewRemote(skills.RemoteOptions{Repo: repo, Q: q, Secrets: stash.New(a.Surfaces.Stash), Transport: skills.SSHTransport{}, Now: now})
 	ag.Skills.SetRemote(mirror)
 	skills.RegisterRemote(a.API, mirror)
+	a.GitAccess = gitssh.NewAccess(gitssh.NewKeys(q, stash.New(a.Surfaces.Stash), now), ag.Skills.Clone(), a.Settings, gitssh.Limits{}, a.Log)
+	gitssh.Register(a.API, a.GitAccess, a.recentOwner)
+	a.background(ctx, func(ctx context.Context) { a.GitAccess.Run(ctx, 30*time.Second) })
 
 	usage.Register(a.API, ag.Usage, func(ctx context.Context) int64 { return int64(a.Settings.Int(ctx, "agent.dailyTokenBudget")) })
 	a.background(ctx, func(ctx context.Context) {
@@ -240,7 +250,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 	})
 
-	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Leases: runLeases{works: a.Works, skills: ag.Skills}, Hide: a.hide})
+	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Leases: runLeases{works: a.Works, skills: ag.Skills}, Hide: a.hide, TaskOf: a.chatTask})
 	ag.Runs.Start(ctx)
 	a.closers = append(a.closers, ag.Runs.Close)
 	runs.Register(a.API, ag.Runs, ag.Skills)
@@ -260,7 +270,10 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.Shell.Add(ag.Runs)
 
 	ag.Tasks = tasks.New(q, ag.Runs, tasks.Access{Skills: ag.Skills, Tokens: a.Auth, Agent: a.agentScopes}, now, time.Local)
-	tasks.Register(a.API, ag.Tasks)
+	if a.Surfaces.SendLimits != nil {
+		ag.Tasks.SetLimits(a.Surfaces.SendLimits)
+	}
+	tasks.Register(a.API, ag.Tasks, a.recentOwner)
 	a.Shell.Add(ag.Tasks)
 	var follow *ownerFollow
 	ag.Runs.OnFinish(func(r runs.SkillRun) {
@@ -418,6 +431,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.wireHooks(ctx)
 	a.wireSkillApps(ctx)
 	a.wireDeclared(ctx)
+	a.wireViews(ctx)
 
 	a.gate.start()
 	ag.Tasks.Start(ctx, 20*time.Second)

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { Setting } from "../api/api.gen"
-import { ApprovalRows } from "../pages/agent-approvals"
+import { ApprovalRows, SendLimitRows } from "../pages/agent-approvals"
 import { ApprovalDetails, FormAnswer, FormQuestion } from "../pages/ask-panel"
 import { AskCard } from "./ask"
 import {
@@ -186,4 +186,44 @@ test("the warning and the limits stand next to the switches whatever is set", ()
       expect(html).toContain("Limit per payment")
     }
   expect(rows({})).toContain(WARNING)
+})
+
+test("a request a limit stopped names the limit next to the message", () => {
+  const limit = { channel: "sms", period: "day", used: 5, limit: 5, count: 1 } as const
+  const html = renderToStaticMarkup(<ApprovalDetails item={{ details: "From Home", limit }} />)
+  expect(html).toContain("5 of 5 today")
+  expect(html).toContain("raises no limit")
+  expect(html).toContain("Change the limits")
+  expect(html).toContain("From Home")
+})
+
+test("a request a limit of 0 stopped counts nothing", () => {
+  const limit = { channel: "sms", period: "day", used: 0, limit: 0, count: 1 } as const
+  const html = renderToStaticMarkup(<ApprovalDetails item={{ details: "From Home", limit }} />)
+  expect(html).toContain("every SMS waits for you")
+  expect(html).not.toContain("0 of 0")
+})
+
+const use = (used: number, limit?: number) => ({ used, limit })
+
+test("the sending limits show what is used and what they do not see", () => {
+  const part = { day: use(3, 5), week: use(9), month: use(9, 50) }
+  const settings = new Map(
+    Object.entries({ "approvals.smsDay": "5", "approvals.smsWeek": "", "approvals.smsMonth": "50" }).map(
+      ([key, value]) => [key, { key, value } as Setting],
+    ),
+  )
+  const html = renderToStaticMarkup(
+    <SendLimitRows settings={settings} usage={{ sms: part, mail: part, waiting: [] }} onSave={() => undefined} />,
+  )
+  for (const text of [
+    "SMS per day",
+    "3 of 5 today",
+    "9 in 7 days",
+    "9 of 50 in 30 days",
+    "No limit",
+    "tapping in an app",
+  ])
+    expect(html).toContain(text)
+  expect(html).not.toContain("Mail recipients per day")
 })

@@ -78,7 +78,6 @@ export type MessageKey =
   | "agent.container.title"
   | "agent.data.access.mcp"
   | "agent.data.access.mcpValue"
-  | "agent.data.access.otherAgents"
   | "agent.data.access.ownerSchema"
   | "agent.data.access.ownerWrites"
   | "agent.data.access.title"
@@ -112,7 +111,6 @@ export type MessageKey =
   | "agent.data.subtitle"
   | "agent.inspector.chat.agent"
   | "agent.inspector.chat.cost"
-  | "agent.inspector.chat.device"
   | "agent.inspector.chat.label"
   | "agent.inspector.chat.title"
   | "agent.inspector.chat.toolCalls"
@@ -176,9 +174,7 @@ export type MessageKey =
   | "agentdata.view.schema"
   | "agentdata.view.sql"
   | "agentp.builtIn"
-  | "agentp.chat.anyDevice"
   | "agentp.chat.clientOnly"
-  | "agentp.chat.device"
   | "agentp.chat.empty"
   | "agentp.chat.emptyHint"
   | "agentp.chat.fromTask"
@@ -218,6 +214,10 @@ export type MessageKey =
   | "agentp.conn.viaServer"
   | "agentp.connections.intro"
   | "agentp.consentNote"
+  | "agentp.ext.about.antigravity"
+  | "agentp.ext.about.claude"
+  | "agentp.ext.about.codex"
+  | "agentp.ext.about.copilot"
   | "agentp.ext.add"
   | "agentp.ext.addDescription"
   | "agentp.ext.addTitle"
@@ -236,6 +236,7 @@ export type MessageKey =
   | "agentp.ext.modelTitle"
   | "agentp.ext.ownerOnly"
   | "agentp.ext.planNote"
+  | "agentp.ext.reach"
   | "agentp.ext.reinstall"
   | "agentp.ext.remove"
   | "agentp.ext.removeDescription"
@@ -243,6 +244,8 @@ export type MessageKey =
   | "agentp.ext.signIn.cancel"
   | "agentp.ext.signIn.code"
   | "agentp.ext.signIn.codeHint"
+  | "agentp.ext.signIn.deviceFailed"
+  | "agentp.ext.signIn.deviceHint"
   | "agentp.ext.signIn.finish"
   | "agentp.ext.signIn.intro"
   | "agentp.ext.signIn.open"
@@ -251,6 +254,7 @@ export type MessageKey =
   | "agentp.ext.signIn.terminal"
   | "agentp.ext.signIn.terminalHint"
   | "agentp.ext.terms"
+  | "agentp.ext.version"
   | "agentp.ext.via"
   | "agentp.group.may"
   | "agentp.group.model"
@@ -376,6 +380,37 @@ export type MessageKey =
   | "approvals.pays.confirm.title"
   | "approvals.pays.description"
   | "approvals.pays.label"
+  | "approvals.send.always"
+  | "approvals.send.change"
+  | "approvals.send.count"
+  | "approvals.send.description"
+  | "approvals.send.error"
+  | "approvals.send.link.description"
+  | "approvals.send.link.label"
+  | "approvals.send.mail.always"
+  | "approvals.send.mail.alwaysTask"
+  | "approvals.send.mail.day"
+  | "approvals.send.mail.month"
+  | "approvals.send.mail.stopped"
+  | "approvals.send.mail.stoppedTask"
+  | "approvals.send.mail.week"
+  | "approvals.send.none"
+  | "approvals.send.once"
+  | "approvals.send.sms.always"
+  | "approvals.send.sms.alwaysTask"
+  | "approvals.send.sms.day"
+  | "approvals.send.sms.month"
+  | "approvals.send.sms.stopped"
+  | "approvals.send.sms.stoppedTask"
+  | "approvals.send.sms.week"
+  | "approvals.send.title"
+  | "approvals.send.used.day"
+  | "approvals.send.used.month"
+  | "approvals.send.used.week"
+  | "approvals.send.usedFree.day"
+  | "approvals.send.usedFree.month"
+  | "approvals.send.usedFree.week"
+  | "approvals.send.warning"
   | "approvals.title"
   | "apps.action.disable"
   | "apps.action.enable"
@@ -406,7 +441,6 @@ export type MessageKey =
   | "apps.detail.tag.stopped"
   | "apps.detail.tag.system"
   | "apps.detail.tag.version"
-  | "apps.device.all"
   | "apps.device.label"
   | "apps.empty.noDevices"
   | "apps.extras.agents.description"
@@ -954,6 +988,8 @@ export type MessageKey =
   | "cards.widget.save"
   | "cards.widget.saveFailed"
   | "cards.widget.saved"
+  | "cards.widget.stale"
+  | "cards.widget.stored"
   | "cards.widget.theme"
   | "commands.empty"
   | "commands.group.actions"
@@ -1198,9 +1234,6 @@ export type MessageKey =
   | "device.recents.empty"
   | "devices.actions.power"
   | "devices.actions.snapshot"
-  | "devices.away.back"
-  | "devices.away.description"
-  | "devices.away.title"
   | "devices.browser.close"
   | "devices.browser.closed"
   | "devices.browser.invalid"
@@ -1216,9 +1249,6 @@ export type MessageKey =
   | "devices.camera.both"
   | "devices.camera.front"
   | "devices.control.asleepReason"
-  | "devices.delete.confirm"
-  | "devices.delete.description"
-  | "devices.delete.title"
   | "devices.details.created"
   | "devices.details.id"
   | "devices.details.image"
@@ -1226,14 +1256,11 @@ export type MessageKey =
   | "devices.details.label"
   | "devices.details.resources"
   | "devices.details.resourcesValue"
-  | "devices.details.server"
   | "devices.details.status"
   | "devices.details.unlimited"
   | "devices.display.label"
   | "devices.display.main"
   | "devices.display.popcan"
-  | "devices.empty.description"
-  | "devices.empty.title"
   | "devices.extras.accept"
   | "devices.extras.acceptNeeded"
   | "devices.extras.aurora.gives"
@@ -1262,7 +1289,6 @@ export type MessageKey =
   | "devices.extras.microg.removeWarning"
   | "devices.extras.microg.warning"
   | "devices.extras.new.hint"
-  | "devices.extras.new.joinedServer"
   | "devices.extras.new.title"
   | "devices.extras.problems.access"
   | "devices.extras.problems.missing"
@@ -1327,21 +1353,11 @@ export type MessageKey =
   | "devices.logs.title"
   | "devices.logs.truncated"
   | "devices.logs.unsupported"
-  | "devices.menu.delete"
   | "devices.menu.newDisplay"
   | "devices.menu.restart"
   | "devices.menu.rotate"
   | "devices.menu.screenshot"
-  | "devices.new.create"
-  | "devices.new.kind.label"
-  | "devices.new.kind.phone"
-  | "devices.new.kind.tablet"
   | "devices.new.name"
-  | "devices.new.open"
-  | "devices.new.server"
-  | "devices.new.start"
-  | "devices.new.thisServer"
-  | "devices.new.title"
   | "devices.notifications.dismiss"
   | "devices.notifications.empty"
   | "devices.notifications.open"
@@ -1387,8 +1403,6 @@ export type MessageKey =
   | "devices.storage.unknown"
   | "devices.storage.usage"
   | "devices.storage.used"
-  | "devices.tabs.label"
-  | "devices.tabs.remote"
   | "devices.wake.active"
   | "devices.wake.alwaysOn"
   | "devices.wake.description"
@@ -1490,8 +1504,6 @@ export type MessageKey =
   | "home.run.started"
   | "home.saveFailed"
   | "home.server.uptimeHours"
-  | "home.servers.role.main"
-  | "home.servers.role.member"
   | "home.shot.loading"
   | "home.shot.noRun"
   | "home.shot.run"
@@ -1504,7 +1516,6 @@ export type MessageKey =
   | "home.status.warn"
   | "home.summary.agents.caption"
   | "home.summary.agents.title"
-  | "home.summary.devices.caption"
   | "home.summary.devices.title"
   | "home.summary.disk.caption"
   | "home.summary.disk.title"
@@ -1535,6 +1546,8 @@ export type MessageKey =
   | "home.widget.noData"
   | "home.widget.offline"
   | "home.widget.open"
+  | "home.widget.openTable"
+  | "home.widget.stale"
   | "hosting.need.description"
   | "hosting.need.title"
   | "hosting.off.action"
@@ -1576,8 +1589,6 @@ export type MessageKey =
   | "inbox.approval.denied"
   | "inbox.approval.expired"
   | "inbox.approval.footnote"
-  | "inbox.calendar.event.deviceAsleep"
-  | "inbox.calendar.event.deviceFallback"
   | "inbox.calendar.grid.week"
   | "inbox.calendar.nav.next"
   | "inbox.calendar.nav.previous"
@@ -1585,10 +1596,8 @@ export type MessageKey =
   | "inbox.calendar.nowAndNext.empty.description"
   | "inbox.calendar.nowAndNext.empty.title"
   | "inbox.calendar.nowAndNext.title"
-  | "inbox.calendar.sources.empty.description"
   | "inbox.calendar.sources.empty.title"
   | "inbox.calendar.status"
-  | "inbox.calendar.subtitle"
   | "inbox.calendar.title"
   | "inbox.calendar.view.label"
   | "inbox.calendar.view.month"
@@ -1700,8 +1709,6 @@ export type MessageKey =
   | "inbox.contacts.access.client.skills.name"
   | "inbox.contacts.access.client.token"
   | "inbox.contacts.access.clients.title"
-  | "inbox.contacts.access.device.all"
-  | "inbox.contacts.access.device.label"
   | "inbox.contacts.access.intro"
   | "inbox.contacts.access.level.ask"
   | "inbox.contacts.access.level.none"
@@ -1724,7 +1731,6 @@ export type MessageKey =
   | "inbox.contacts.log.title"
   | "inbox.contacts.people.agentNote"
   | "inbox.contacts.people.duplicate"
-  | "inbox.contacts.people.duplicateNotice"
   | "inbox.contacts.people.empty.description"
   | "inbox.contacts.people.empty.title"
   | "inbox.contacts.people.list.label"
@@ -1748,7 +1754,6 @@ export type MessageKey =
   | "inbox.contacts.subtitle"
   | "inbox.contacts.sync.conflict.aria"
   | "inbox.contacts.sync.conflict.ask"
-  | "inbox.contacts.sync.conflict.deviceWins"
   | "inbox.contacts.sync.conflict.label"
   | "inbox.contacts.sync.conflict.newest"
   | "inbox.contacts.sync.own"
@@ -1978,9 +1983,6 @@ export type MessageKey =
   | "internet.dns.encryption.protocol.plain"
   | "internet.dns.encryption.protocol.tls"
   | "internet.dns.encryption.title"
-  | "internet.dns.perDevice.label"
-  | "internet.dns.perDevice.sameAsAbove"
-  | "internet.dns.perDevice.title"
   | "internet.dns.recent.fullLog"
   | "internet.dns.recent.title"
   | "internet.dns.resolver.custom.address"
@@ -2008,14 +2010,12 @@ export type MessageKey =
   | "internet.routing.share.title"
   | "internet.routing.test.address"
   | "internet.routing.test.app"
-  | "internet.routing.test.device"
   | "internet.routing.test.matchedRule"
   | "internet.routing.test.matches"
   | "internet.routing.test.profile"
   | "internet.routing.test.run"
   | "internet.routing.when.app"
   | "internet.routing.when.country"
-  | "internet.routing.when.device"
   | "internet.routing.when.domain"
   | "internet.routing.when.ipRange"
   | "internet.routing.when.profile"
@@ -2082,7 +2082,6 @@ export type MessageKey =
   | "internetp.dns.otherDomains"
   | "internetp.dns.protocol.custom"
   | "internetp.dns.protocol.default"
-  | "internetp.dns.protocol.devicesOnly"
   | "internetp.dns.recent.empty"
   | "internetp.error.config"
   | "internetp.error.dns"
@@ -2177,7 +2176,6 @@ export type MessageKey =
   | "internetp.vpn.moreRoutes"
   | "internetp.vpn.remove.description"
   | "internetp.vpn.remove.title"
-  | "internetp.vpn.route.app"
   | "internetp.vpn.route.rule"
   | "internetp.vpn.status.bind"
   | "internetp.vpn.status.connected"
@@ -2537,19 +2535,13 @@ export type MessageKey =
   | "overview.server.temperature"
   | "overview.server.uptime"
   | "overview.server.uptimeDays"
-  | "overview.servers.connected"
   | "overview.servers.title"
   | "overview.status"
   | "overview.subtitle"
   | "overview.summary.agents.caption"
   | "overview.summary.agents.chart"
   | "overview.summary.agents.title"
-  | "overview.summary.backups.caption"
-  | "overview.summary.backups.chart"
   | "overview.summary.backups.title"
-  | "overview.summary.devices.caption"
-  | "overview.summary.devices.online"
-  | "overview.summary.devices.stopped"
   | "overview.summary.devices.title"
   | "overview.summary.inbox.caption"
   | "overview.summary.inbox.title"
@@ -2571,6 +2563,45 @@ export type MessageKey =
   | "overview.widgets.empty.title"
   | "overview.widgets.madeBy"
   | "overview.widgets.title"
+  | "pages.again"
+  | "pages.ask.button"
+  | "pages.ask.cancel"
+  | "pages.ask.new"
+  | "pages.ask.plain"
+  | "pages.ask.question"
+  | "pages.ask.send"
+  | "pages.ask.withRows"
+  | "pages.back"
+  | "pages.card.drawn"
+  | "pages.card.failing"
+  | "pages.card.never"
+  | "pages.empty.description"
+  | "pages.empty.title"
+  | "pages.gone"
+  | "pages.paused.description"
+  | "pages.paused.tag"
+  | "pages.pick.clear"
+  | "pages.pick.count"
+  | "pages.pick.first"
+  | "pages.pick.full"
+  | "pages.pick.one"
+  | "pages.press.agent"
+  | "pages.press.done"
+  | "pages.press.stale"
+  | "pages.pressed.denied"
+  | "pages.pressed.done"
+  | "pages.pressed.failed"
+  | "pages.pressed.lost"
+  | "pages.pressed.started"
+  | "pages.pressed.waiting"
+  | "pages.status"
+  | "pages.subtitle"
+  | "pages.table.label"
+  | "pages.table.open"
+  | "pages.unknown"
+  | "pages.waiting.description"
+  | "pages.waiting.failed"
+  | "pages.waiting.title"
   | "settings.about.details.title"
   | "settings.about.licences.button"
   | "settings.about.licences.description"
@@ -2689,8 +2720,31 @@ export type MessageKey =
   | "settings.general.weekStart.label"
   | "settings.general.weekStart.monday"
   | "settings.general.weekStart.sunday"
+  | "settings.git.add.action"
+  | "settings.git.add.description"
+  | "settings.git.add.error.exists"
+  | "settings.git.add.error.full"
+  | "settings.git.add.error.invalid"
+  | "settings.git.add.keyLabel"
+  | "settings.git.add.nameHint"
+  | "settings.git.add.nameLabel"
+  | "settings.git.add.title"
+  | "settings.git.clone.description"
+  | "settings.git.clone.label"
+  | "settings.git.enable.description"
+  | "settings.git.enable.label"
+  | "settings.git.failed"
+  | "settings.git.fingerprint.description"
+  | "settings.git.fingerprint.label"
+  | "settings.git.key.lastUsed"
+  | "settings.git.key.never"
+  | "settings.git.key.question"
+  | "settings.git.keysEmpty"
+  | "settings.git.port.description"
+  | "settings.git.port.invalid"
+  | "settings.git.port.label"
+  | "settings.git.title"
   | "settings.integrations.calendar.copy"
-  | "settings.integrations.calendar.description"
   | "settings.integrations.calendar.label"
   | "settings.integrations.calendar.title"
   | "settings.integrations.deployKey.description"
@@ -3026,6 +3080,20 @@ export type MessageKey =
   | "settings.updates.images.title"
   | "settings.updates.images.updateReady"
   | "settings.updates.upToDate"
+  | "settings.weather.badPosition"
+  | "settings.weather.change"
+  | "settings.weather.choose"
+  | "settings.weather.description"
+  | "settings.weather.dialog"
+  | "settings.weather.label"
+  | "settings.weather.locate"
+  | "settings.weather.locateFailed"
+  | "settings.weather.name"
+  | "settings.weather.position"
+  | "settings.weather.positionHint"
+  | "settings.weather.save"
+  | "settings.weather.title"
+  | "settings.weather.turnOff"
   | "shell.activity.queue.next"
   | "shell.activity.queue.position"
   | "shell.activity.upNext"
@@ -3034,7 +3102,6 @@ export type MessageKey =
   | "shell.count.backups"
   | "shell.count.calendar"
   | "shell.count.contacts"
-  | "shell.count.devices"
   | "shell.count.inbox"
   | "shell.count.mail"
   | "shell.count.news"
@@ -3066,6 +3133,7 @@ export type MessageKey =
   | "shell.section.mail"
   | "shell.section.network"
   | "shell.section.news"
+  | "shell.section.pages"
   | "shell.section.settings"
   | "shell.section.sip"
   | "shell.section.skills"
@@ -3108,7 +3176,6 @@ export type MessageKey =
   | "skills.capability.tap"
   | "skills.description.title"
   | "skills.editor.label"
-  | "skills.editor.run"
   | "skills.editor.source"
   | "skills.files.label"
   | "skills.files.newFolder"
@@ -3123,8 +3190,6 @@ export type MessageKey =
   | "skills.page.status"
   | "skills.page.subtitle"
   | "skills.page.title"
-  | "skills.runsFor.anyDevice"
-  | "skills.runsFor.title"
   | "skills.usedBy.title"
   | "skills.vault.title"
   | "skillsp.app"
@@ -3180,7 +3245,6 @@ export type MessageKey =
   | "skillsp.kind.browser"
   | "skillsp.kind.label"
   | "skillsp.kind.workflow"
-  | "skillsp.missingOn"
   | "skillsp.name"
   | "skillsp.need.ai"
   | "skillsp.need.anyApp"
@@ -3191,6 +3255,7 @@ export type MessageKey =
   | "skillsp.need.camera"
   | "skillsp.need.codes"
   | "skillsp.need.db"
+  | "skillsp.need.dbRead"
   | "skillsp.need.devices"
   | "skillsp.need.devicesControl"
   | "skillsp.need.devicesShell"
@@ -3333,6 +3398,12 @@ export type MessageKey =
   | "skillsp.trace.title"
   | "skillsp.tree"
   | "skillsp.version"
+  | "skillsp.view.drawnAt"
+  | "skillsp.view.error"
+  | "skillsp.view.never"
+  | "skillsp.view.page"
+  | "skillsp.view.wallet"
+  | "skillsp.view.widget"
   | "stash.bindings.add"
   | "stash.bindings.site"
   | "stash.bound.bind"
@@ -3578,11 +3649,8 @@ export type MessageKey =
   | "tasks.detail.resting"
   | "tasks.detail.runNow"
   | "tasks.detail.skippedEditing"
-  | "tasks.device.all"
   | "tasks.edit.agentNote"
   | "tasks.edit.badParams"
-  | "tasks.edit.device"
-  | "tasks.edit.deviceHint"
   | "tasks.edit.fileNote"
   | "tasks.edit.profile"
   | "tasks.edit.profileHint"
@@ -3667,6 +3735,10 @@ export type MessageKey =
   | "tasks.script.timeout"
   | "tasks.script.timeoutValue"
   | "tasks.script.title"
+  | "tasks.send.description"
+  | "tasks.send.openRequest"
+  | "tasks.send.title"
+  | "tasks.send.waiting"
   | "tasks.when.hand"
   | "tasks.when.handNote"
   | "tasks.when.hook"
@@ -5249,7 +5321,6 @@ export type MessageKey =
   | "usage.disclaimer"
   | "usage.group.chats"
   | "usage.group.clients"
-  | "usage.group.devices"
   | "usage.group.label"
   | "usage.group.skills"
   | "usage.group.tasks"
@@ -5317,7 +5388,6 @@ export type MessageKey =
   | "usage.where.column.chat"
   | "usage.where.column.client"
   | "usage.where.column.cost"
-  | "usage.where.column.device"
   | "usage.where.column.failed"
   | "usage.where.column.minutes"
   | "usage.where.column.model"
@@ -5334,6 +5404,36 @@ export type MessageKey =
   | "usage.where.plan"
   | "usage.where.seconds"
   | "usage.where.title"
+  | "views.settings.badNumber"
+  | "views.settings.description"
+  | "views.settings.listHint"
+  | "views.settings.loading"
+  | "views.settings.none"
+  | "views.settings.open"
+  | "views.settings.other"
+  | "views.settings.reset"
+  | "views.settings.save"
+  | "views.settings.title"
+  | "views.settings.usedBy"
+  | "views.table.addFilter"
+  | "views.table.back"
+  | "views.table.column"
+  | "views.table.condition"
+  | "views.table.empty"
+  | "views.table.failed"
+  | "views.table.filters"
+  | "views.table.no"
+  | "views.table.noMatch"
+  | "views.table.op.contains"
+  | "views.table.op.empty"
+  | "views.table.op.from"
+  | "views.table.op.is"
+  | "views.table.op.to"
+  | "views.table.openRow"
+  | "views.table.removeFilter"
+  | "views.table.search"
+  | "views.table.value"
+  | "views.table.yes"
   | "wallet.action.busy"
   | "wallet.action.missing"
   | "wallet.action.started"
@@ -5350,7 +5450,6 @@ export type MessageKey =
   | "wallet.cards.kind.points"
   | "wallet.cards.kind.stamps"
   | "wallet.cards.logo"
-  | "wallet.cards.readBy.device"
   | "wallet.cards.refresh"
   | "wallet.cards.reward.label"
   | "wallet.cards.reward.progress"
@@ -5573,6 +5672,7 @@ export type MessageKey =
   | "wallet.subs.tag.unused"
   | "wallet.subs.year.charges"
   | "wallet.subs.year.nothing"
+  | "wallet.table.open"
   | "wallet.tag.today"
   | "wallet.tag.used"
   | "wallet.tickets.addToCalendar"
@@ -5591,6 +5691,7 @@ export type MessageKey =
   | "wallet.tickets.field.table"
   | "wallet.tickets.field.time"
   | "wallet.tickets.fullScreen"
+  | "weather.credit"
 
 export interface MessageArgs {
   "achievements.level.text": { earned: string | number; points: number; total: string | number }
@@ -5630,12 +5731,15 @@ export interface MessageArgs {
   "agentp.ext.limited": { time: string | number }
   "agentp.ext.modelTitle": { name: string | number }
   "agentp.ext.planNote": { vendor: string | number }
+  "agentp.ext.reach": { hosts: string | number }
   "agentp.ext.removeDescription": { name: string | number }
   "agentp.ext.removeTitle": { name: string | number }
   "agentp.ext.signIn.codeHint": { vendor: string | number }
+  "agentp.ext.signIn.deviceHint": { vendor: string | number }
   "agentp.ext.signIn.intro": { name: string | number; vendor: string | number }
   "agentp.ext.signIn.open": { vendor: string | number }
   "agentp.ext.terms": { vendor: string | number }
+  "agentp.ext.version": { version: string | number }
   "agentp.ext.via": { vendor: string | number }
   "agentp.problem.external": { name: string | number }
   "agentp.role.changeTitle": { role: string | number }
@@ -5647,6 +5751,19 @@ export interface MessageArgs {
   "agentp.status": { model: string | number; ready: "yes" | (string & {}); running: number }
   "agentp.tool.images": { count: number }
   "approvals.expire.value": { minutes: string | number }
+  "approvals.send.count": { count: number }
+  "approvals.send.mail.alwaysTask": { name: string | number }
+  "approvals.send.mail.stopped": { use: string | number }
+  "approvals.send.mail.stoppedTask": { name: string | number; use: string | number }
+  "approvals.send.sms.alwaysTask": { name: string | number }
+  "approvals.send.sms.stopped": { use: string | number }
+  "approvals.send.sms.stoppedTask": { name: string | number; use: string | number }
+  "approvals.send.used.day": { limit: string | number; used: string | number }
+  "approvals.send.used.month": { limit: string | number; used: string | number }
+  "approvals.send.used.week": { limit: string | number; used: string | number }
+  "approvals.send.usedFree.day": { used: string | number }
+  "approvals.send.usedFree.month": { used: string | number }
+  "approvals.send.usedFree.week": { used: string | number }
   "apps.action.updateFailed": { code: string | number }
   "apps.contacts.chosen": { count: number }
   "apps.contacts.picked": { count: number }
@@ -5728,6 +5845,7 @@ export interface MessageArgs {
   "cards.wallet.left": { count: number }
   "cards.widget.replaces": { id: string | number }
   "cards.widget.saveFailed": { reason: string | number }
+  "cards.widget.stale": { reason: string | number }
   "contacts.access.apps.chosen": { contacts: number; device: string | number; labels: number }
   "contacts.access.apps.visible": { count: number; device: string | number }
   "contacts.audit.merge": { drop: string | number; keep: string | number }
@@ -5762,7 +5880,6 @@ export interface MessageArgs {
   "ddns.cert.description": { date: string | number }
   "ddns.choose.nameHelp": { domain: string | number }
   "ddns.name.waiting": { name: string | number }
-  "devices.delete.title": { name: string | number }
   "devices.details.imageValue": { version: string | number }
   "devices.details.resourcesValue": { cpu: string | number; memory: string | number }
   "devices.display.popcan": { id: string | number }
@@ -5787,7 +5904,6 @@ export interface MessageArgs {
   "devices.storage.meterLabel": { name: string | number }
   "devices.storage.usage": { total: string | number; used: string | number }
   "devices.storage.used": { size: string | number }
-  "devices.tabs.remote": { name: string | number; server: string | number }
   "devices.wake.last": { count: number; time: string | number }
   "devices.wake.minutes.value": { minutes: string | number }
   "devices.wake.next": { time: string | number }
@@ -5812,7 +5928,6 @@ export interface MessageArgs {
   "home.run.failed": { name: string | number }
   "home.run.started": { name: string | number }
   "home.server.uptimeHours": { hours: number }
-  "home.summary.devices.caption": { total: string | number }
   "home.tap.confirm": { name: string | number }
   "home.tap.goesTo": { skill: string | number }
   "home.tap.lost": { name: string | number }
@@ -5833,6 +5948,7 @@ export interface MessageArgs {
   "home.widget.later": { title: string | number }
   "home.widget.more": { count: string | number }
   "home.widget.offline": { time: string | number }
+  "home.widget.stale": { reason: string | number }
   "hosting.page.status": { plans: number; providers: number }
   "hosting.provider.plans": { name: string | number }
   "hostingp.plan.cpu": { count: number }
@@ -5842,7 +5958,6 @@ export interface MessageArgs {
   "hostingp.plan.size": { size: number }
   "inbox.action.sent": { action: string | number; device: string | number }
   "inbox.action.unavailable": { device: string | number }
-  "inbox.calendar.event.deviceAsleep": { device: string | number }
   "inbox.calendar.status": { calendars: number; events: number }
   "inbox.calls.composer.from": { number: string | number }
   "inbox.calls.history.callBack": { name: string | number }
@@ -5856,11 +5971,9 @@ export interface MessageArgs {
   "inbox.contacts.access.client.token": { name: string | number }
   "inbox.contacts.access.levelLabel": { label: string | number; level: string | number }
   "inbox.contacts.calls.missedToday": { count: number }
-  "inbox.contacts.people.duplicateNotice": { device: string | number; name: string | number }
   "inbox.contacts.people.recentCalls.label": { name: string | number }
   "inbox.contacts.people.search.placeholder": { count: number }
   "inbox.contacts.status": { calls: number; contacts: number }
-  "inbox.contacts.sync.conflict.deviceWins": { device: string | number }
   "inbox.contacts.sync.toggle": { device: string | number }
   "inbox.mail.account.passwordRejected": { days: number }
   "inbox.mail.account.synced": { minutes: number }
@@ -5894,7 +6007,6 @@ export interface MessageArgs {
   "internet.dns.blocking.lists.summary": { domains: number; lists: number }
   "internet.dns.blocking.updated": { time: string | number }
   "internet.dns.custom.serverLabel": { label: string | number }
-  "internet.dns.perDevice.label": { name: string | number }
   "internet.page.status": { connected: number; resolver: string | number; rules: number }
   "internet.routing.share.item": { label: string | number; percent: number }
   "internet.routing.test.matchedRule": { number: string | number }
@@ -5920,7 +6032,6 @@ export interface MessageArgs {
   "internetp.vpn.edit.title": { name: string | number }
   "internetp.vpn.moreRoutes": { count: number }
   "internetp.vpn.remove.title": { name: string | number }
-  "internetp.vpn.route.app": { app: string | number; device: string | number }
   "internetp.vpn.route.rule": { number: number }
   "internetp.vpn.status.connectedMs": { ms: number }
   "internetp.vpn.status.downWith": { error: string | number }
@@ -5971,15 +6082,23 @@ export interface MessageArgs {
   "overview.server.temperature": { value: number }
   "overview.server.uptime": { duration: string | number }
   "overview.server.uptimeDays": { days: number }
-  "overview.servers.connected": { count: number }
   "overview.status": { widgets: number }
   "overview.subtitle": { date: Date | number; time: Date | number }
-  "overview.summary.devices.caption": { total: number }
-  "overview.summary.devices.online": { name: string | number }
-  "overview.summary.devices.stopped": { name: string | number }
   "overview.summary.tasks.caption": { count: number }
   "overview.widget.label": { maker: string | number; title: string | number }
   "overview.widget.remove": { title: string | number }
+  "pages.ask.withRows": { count: number }
+  "pages.card.drawn": { skill: string | number; time: string | number }
+  "pages.card.failing": { skill: string | number }
+  "pages.card.never": { skill: string | number }
+  "pages.pick.count": { count: number }
+  "pages.pick.full": { count: string | number }
+  "pages.pick.one": { name: string | number }
+  "pages.press.done": { name: string | number }
+  "pages.press.stale": { name: string | number }
+  "pages.pressed.done": { time: string | number }
+  "pages.pressed.failed": { time: string | number }
+  "pages.status": { count: number }
   "settings.access.autonomous.switchLabel": { name: string | number }
   "settings.access.cards.switchLabel": { name: string | number }
   "settings.access.chatRights.selectLabel": { name: string | number }
@@ -5988,6 +6107,8 @@ export interface MessageArgs {
   "settings.appearance.unit.degrees": { value: string | number }
   "settings.appearance.unit.percent": { value: string | number }
   "settings.appearance.unit.px": { value: string | number }
+  "settings.git.key.lastUsed": { when: string | number }
+  "settings.git.key.question": { name: string | number }
   "settings.integrations.webhooks.events": { failures: number }
   "settings.nav.emptyBody": { query: string | number }
   "settings.network.capture.pending": { name: string | number }
@@ -6040,7 +6161,6 @@ export interface MessageArgs {
   "shell.count.backups": { count: number }
   "shell.count.calendar": { count: number }
   "shell.count.contacts": { count: number }
-  "shell.count.devices": { count: number }
   "shell.count.inbox": { count: number }
   "shell.count.mail": { count: number }
   "shell.count.news": { count: number }
@@ -6055,7 +6175,6 @@ export interface MessageArgs {
   "shell.status.free": { size: number }
   "shell.update.portal.title": { version: string | number }
   "skills.bottom.typeCheck": { time: string | number }
-  "skills.editor.run": { device: string | number }
   "skills.editor.source": { file: string | number }
   "skills.page.status": { branch: string | number; count: number; version: string | number }
   "skillsp.artifacts.delete.title": { name: string | number }
@@ -6076,6 +6195,7 @@ export interface MessageArgs {
   "skillsp.folder.description": { skill: string | number }
   "skillsp.need.app": { app: string | number }
   "skillsp.need.appData": { app: string | number }
+  "skillsp.need.dbRead": { skill: string | number }
   "skillsp.need.host": { host: string | number }
   "skillsp.need.stashOtp": { entry: string | number }
   "skillsp.need.subdomains": { host: string | number }
@@ -6106,6 +6226,8 @@ export interface MessageArgs {
   "skillsp.trace.step": { name: string | number }
   "skillsp.trace.stepFailed": { name: string | number }
   "skillsp.trace.stepReplayed": { name: string | number }
+  "skillsp.view.drawnAt": { time: string | number }
+  "skillsp.view.error": { reason: string | number }
   "stash.card.ariaLabel": { brand: string | number; last: string | number }
   "stash.card.numberEnding": { last: string | number }
   "stash.copy.field": { label: string | number }
@@ -6145,6 +6267,7 @@ export interface MessageArgs {
   "tasks.schedule.window": { every: string | number; from: string | number; to: string | number }
   "tasks.schedule.windowDays": { days: string | number; every: string | number; from: string | number; to: string | number }
   "tasks.script.timeoutValue": { minutes: string | number }
+  "tasks.send.waiting": { count: number }
   "ui.accessMatrix.cellLabel": { capability: string | number; description: "none" | (string & {}); row: string | number }
   "ui.accessMatrix.moreRows": { count: string | number }
   "ui.accountCard.menu": { name: string | number }
@@ -6441,10 +6564,12 @@ export interface MessageArgs {
   "usage.tokens.todayCaption": { tokens: string | number }
   "usage.where.label": { group: "chats" | "skills" | "tasks" | (string & {}) }
   "usage.where.seconds": { count: number }
+  "views.settings.title": { name: string | number }
+  "views.settings.usedBy": { views: string | number }
+  "views.table.removeFilter": { filter: string | number }
   "wallet.cards.balance.value": { value: string | number }
   "wallet.cards.face.stamps": { have: string | number; total: string | number }
   "wallet.cards.logo": { name: string | number }
-  "wallet.cards.readBy.device": { device: string | number }
   "wallet.cards.reward.stampsToGo": { count: number }
   "wallet.codes.found": { source: string | number }
   "wallet.codes.status.until": { date: string | number }
@@ -6482,7 +6607,6 @@ export interface MessageArgs {
 
 export interface MessageTags {
   "apps.storage.databasesNote": "link"
-  "inbox.contacts.people.duplicateNotice": "b"
 }
 
 export type ArgsOf<K extends MessageKey> = K extends keyof MessageArgs ? MessageArgs[K] : Record<string, never>

@@ -119,6 +119,7 @@ type message struct {
 	Value     json.RawMessage              `json:"value"`
 	Meta      json.RawMessage              `json:"meta"`
 	Functions list[scripthost.FnSpec]      `json:"functions"`
+	Databases list[scripthost.Database]    `json:"databases"`
 	Outcomes  list[scripthost.TestOutcome] `json:"outcomes"`
 	Problems  list[scripthost.Problem]     `json:"problems"`
 	Checks    list[scripthost.Check]       `json:"checks"`

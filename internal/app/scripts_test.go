@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 )
 
 func buildWithSkills(t *testing.T) *App {
@@ -118,7 +119,7 @@ func TestOnlyTheServerStartsAScriptContainer(t *testing.T) {
 	t.Cleanup(func() { _ = srv.Close() })
 
 	dir := t.TempDir()
-	cfg, db := config.Config{DataDir: dir, Listen: ":0"}, filepath.Join(dir, "p.db")
+	cfg, db := config.Config{DataDir: dir, Listen: ":0"}, storetest.In(t, dir)
 	start := func(opts ...Option) *App {
 		a, err := Build(t.Context(), cfg, db, store.NopLogger(), opts...)
 		if err != nil {

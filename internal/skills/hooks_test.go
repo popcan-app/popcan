@@ -18,8 +18,8 @@ import (
 	"github.com/popcan-app/popcan/internal/skills"
 )
 
-const hooksCode = `import { fn, hooks, task, agent, db, kv, s } from "popcan"
-export const meta = { name: "Shop", app: "com.example.shop", needs: ["mail", "notifications", "sms", "db", "kv", "apps:com.example.shop"] }
+const hooksCode = `import { fn, hooks, task, agent, db, kv, s, defineWidget } from "popcan"
+export const meta = { name: "Shop", app: "com.example.shop", needs: ["mail", "notifications", "sms", "db", "kv", "widgets", "apps:com.example.shop"] }
 export const invoice = fn({ why: "Read an invoice", needs: ["mail", "db"], params: s.object({ event: s.object({ id: s.string(), kind: s.string() }) }) }, (p: { event: { id: string } }) => p.event.id)
 export const blind = fn({ why: "Read nothing" }, () => 1)
 export const code = fn({ why: "Wait for a mail", needs: ["mail"] }, () => {
@@ -41,6 +41,7 @@ export const stuck = fn({ why: "Give up", mutates: true, needs: ["kv"] }, () => 
   try { kv.set("after", 1) } catch (e) {}
   return "went on"
 })
+export const list = defineWidget({ sizes: ["m"], render: () => null })
 export const left = fn({ why: "Look", needs: ["kv"] }, () => kv.get("after") || 0)
 `
 
@@ -102,6 +103,7 @@ func TestHooksAreInForceOnlyAfterTheOwner(t *testing.T) {
 	for name, src := range map[string]string{
 		"a function it does not have": strings.Replace(hooksTasks, `"invoice", title`, `"nope", title`, 1),
 		"a function that reads none":  strings.Replace(hooksTasks, `"invoice", title`, `"blind", title`, 1),
+		"a view":                      strings.Replace(hooksTasks, `"invoice", title`, `"list", title`, 1),
 		"all mail":                    strings.Replace(hooksTasks, `, from: "@shop.example", words: ["invoice"]`, "", 1),
 	} {
 		if _, err := svc.Save(ctx, shopSlug, scripthost.Files{"index.ts": hooksCode, "tasks.ts": src}, "Edit", "Owner"); !errors.Is(err, skills.ErrInvalid) {

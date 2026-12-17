@@ -235,7 +235,9 @@ func applyDeclared(dataDir string) error {
 			}
 			old := []string{name}
 			if dir == dirData {
-				old = append(old, name+"-wal", name+"-shm", name+"-journal")
+				for _, side := range agentdata.Sides {
+					old = append(old, name+side)
+				}
 			}
 			for _, o := range old {
 				if err := shift(root, o, "restore.previous/"+o); err != nil {

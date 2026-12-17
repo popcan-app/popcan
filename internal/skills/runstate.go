@@ -160,6 +160,10 @@ type runState struct {
 	risk   []string
 	why    string
 	gateMu sync.Mutex
+	// sendMu lets one message out at a time, so that the next one sees that the run already waits.
+	sendMu sync.Mutex
+	// changes counts the calls that set effect or outside.
+	changes int
 	// open lets every change of the run go ahead, paid the changes of one step (0 is outside steps).
 	open     bool
 	paid     map[int]bool
@@ -217,6 +221,10 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 			// What these send is never harmless, whatever the skill says.
 			sends := mod == "mail" || mod == "sms"
 			f.Call = func(ctx context.Context, a []any) (any, error) {
+				if sends && mutates {
+					st.sendMu.Lock()
+					defer st.sendMu.Unlock()
+				}
 				st.mu.Lock()
 				if st.stopped != "" {
 					st.mu.Unlock()
@@ -226,6 +234,7 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 					st.mu.Unlock()
 					return nil, ErrWaiting
 				}
+				alone, mine := false, 0
 				if mutates && st.risky && (st.harmless == 0 || sends) {
 					if st.dry {
 						st.stopped = st.where(full)
@@ -240,6 +249,9 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 						return nil, err
 					}
 					st.mu.Lock()
+					alone = !st.outside && (!st.inStep || !st.effect)
+					st.changes++
+					mine = st.changes
 					if st.inStep {
 						st.effect = true
 					} else {
@@ -251,10 +263,17 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 					step = st.current
 				}
 				st.mu.Unlock()
+				if sends {
+					ctx = context.WithValue(ctx, untouchedKey{}, alone && !st.hooks.Draft)
+				}
 				v, err := call(ctx, a)
 				if errors.Is(err, ErrWaiting) {
 					st.mu.Lock()
 					st.waiting = true
+					// The message did not leave: the run that goes on makes this step again.
+					if alone && st.changes == mine && (step == 0 || st.inStep && st.current == step) {
+						st.effect, st.outside = false, false
+					}
 					st.mu.Unlock()
 				}
 				st.tape.call(module, fn, a, v, err, step)
@@ -560,6 +579,22 @@ func (s *Service) records(ctx context.Context, wk string, f func(trace.TraceReco
 		}
 	}
 	return nil
+}
+
+// RunTrace is what a run recorded after the record after, oldest first. next is where to go on, 0 at the end.
+func (s *Service) RunTrace(ctx context.Context, wk, run string, after int64, limit int) (out []trace.TraceRecord, next int64, err error) {
+	err = s.records(ctx, wk, func(r trace.TraceRecord) bool {
+		if r.ID <= after || traceRun(r.Data) != run {
+			return true
+		}
+		if len(out) == limit {
+			next = out[len(out)-1].ID
+			return false
+		}
+		out = append(out, r)
+		return true
+	})
+	return out, next, err
 }
 
 func (s *Service) RunSteps(ctx context.Context, wk, run string) (steps []RecordedStep, outside bool, err error) {

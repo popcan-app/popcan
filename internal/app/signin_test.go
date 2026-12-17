@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
 	"crypto/ecdh"
 	"crypto/hpke"
@@ -38,6 +39,7 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/mcp"
+	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
@@ -45,9 +47,11 @@ import (
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/traffic"
+	"github.com/popcan-app/popcan/internal/views"
 	"github.com/popcan-app/popcan/internal/work"
 )
 
@@ -104,11 +108,11 @@ type signInEnv struct {
 	wire  *lockedBuffer
 }
 
-func newSignInEnv(t *testing.T) *signInEnv {
+func newSignInEnv(t *testing.T, opts ...Option) *signInEnv {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
-	db := filepath.Join(dir, "popcan.db")
+	db := storetest.In(t, dir)
 	st, err := store.Open(ctx, db)
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +122,7 @@ func newSignInEnv(t *testing.T) *signInEnv {
 	}
 	_ = st.Close()
 	e := &signInEnv{t: t, dir: dir, log: &lockedBuffer{}, wire: &lockedBuffer{}}
-	if e.a, err = Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, db, slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})), WithScripts(runnertest.New(t))); err != nil {
+	if e.a, err = Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, db, slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})), append([]Option{WithScripts(runnertest.New(t))}, opts...)...); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = e.a.Close() })
@@ -229,9 +233,30 @@ func (e *signInEnv) echo(secret string) {
 	})
 }
 
+const canaryView = `import { defineWidget } from "popcan"
+import { Widget, Face, Row } from "popcan/widgets"
+import { data } from "./db"
+export const seen = defineWidget({
+  sizes: ["m"],
+  render: () => (
+    <Widget title="Seen" table={{ table: "seen", columns: ["said"], search: ["said"] }}>
+      <Face title="Seen">{data.tables.seen.find({}).map((s) => <Row title={s.said.slice(0, 100)} />)}</Face>
+    </Widget>
+  ),
+})
+`
+
+const canaryData = `import { defineDatabase } from "popcan"
+export const data = defineDatabase({
+  migrations: ["CREATE TABLE seen (id TEXT PRIMARY KEY, said TEXT NOT NULL)"],
+  tables: { seen: { columns: { id: "text", said: "text" } } },
+})
+`
+
 const canarySkill = `import { fn, devices, traffic, artifacts, step, log, signin, storage, ai } from "popcan"
-export const meta = { name: "Shop", app: "com.example.shop", hosts: ["api.shop.example"], needs: ["ai", "devices", "devices.control", "traffic", "artifacts", "storage", "apps:com.example.shop"] }
-export const look = fn({ why: "Look around", mutates: true, needs: ["ai", "devices", "devices.control", "traffic", "artifacts", "storage", "apps:com.example.shop"], params: { type: "object", properties: { ref: { type: "string" } } } }, (p) => {
+import { data } from "./db"
+export const meta = { name: "Shop", app: "com.example.shop", hosts: ["api.shop.example"], needs: ["db", "widgets", "ai", "devices", "devices.control", "traffic", "artifacts", "storage", "apps:com.example.shop"] }
+export const look = fn({ why: "Look around", mutates: true, needs: ["db", "ai", "devices", "devices.control", "traffic", "artifacts", "storage", "apps:com.example.shop"], params: { type: "object", properties: { ref: { type: "string" } } } }, (p) => {
   const m = traffic.mark()
   signin.fill(p.ref, "password", { id: "password" })
   const tree = JSON.stringify(devices.tree())
@@ -241,9 +266,25 @@ export const look = fn({ why: "Look around", mutates: true, needs: ["ai", "devic
   log("log " + tree.slice(0, 4000) + JSON.stringify(flow))
   artifacts.text("seen", tree + JSON.stringify(body))
   storage.write("seen/tree.txt", tree + JSON.stringify(body))
+  data.tables.seen.upsert({ id: "1", said: Object.values(body).join(" ") })
   ai.text({ prompt: "Look: " + tree + JSON.stringify(body), system: JSON.stringify(flow) })
   return { tree, body, backwards: String(Object.values(body).join(" ")).split("").reverse().join("") }
 })
+`
+
+func canaryFiles(index string) scripthost.Files {
+	return scripthost.Files{"index.ts": index, "db.ts": canaryData, "widgets.tsx": canaryView, "pages/seen.mdx": canaryPage}
+}
+
+const canaryPage = `import { definePage } from "popcan"
+import { data as db } from "../db"
+export const page = definePage({ title: "Seen", load: () => db.tables.seen.find() })
+
+It said {data.map((r) => r.said)}.
+
+<Table id="all" table="seen" rowKey="id" columns={["said"]} select />
+
+<Ask label="Ask" from="all" />
 `
 
 func TestTheValueIsNowhere(t *testing.T) {
@@ -328,7 +369,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 	shot, _ := e.call(s, "device_screenshot", map[string]any{"maxSide": 1600, "work": held["id"]})
 	e.blackedOut(shot, image.Pt(540, 460), image.Pt(540, 950))
 
-	if _, err := e.a.Agents.Skills.Save(ctx, shopApp2Slug(shopApp), scripthost.Files{"index.ts": canarySkill}, "x", "Agent"); err != nil {
+	if _, err := e.a.Agents.Skills.Save(ctx, shopApp2Slug(shopApp), canaryFiles(canarySkill), "x", "Agent"); err != nil {
 		t.Fatal(err)
 	}
 	e.approve(shopApp2Slug(shopApp))
@@ -354,6 +395,35 @@ func TestTheValueIsNowhere(t *testing.T) {
 	if it, err := e.a.Surfaces.Backups.Create(ctx, "manual"); err != nil || it.Status != "done" || !slices.ContainsFunc(it.Contents, func(c backup.BackupContent) bool { return c.Owner == toolbox.TaskOwner(hooked).String() }) {
 		t.Fatalf("%+v %v", it, err)
 	}
+	if e.a.Agents.Views.Flush(ctx) {
+		t.Fatal("scripts were gone")
+	}
+	drawn, err := e.a.Store.Q.ListSkillViews(ctx, "com-example-shop")
+	if err != nil || len(drawn) != 2 || !strings.Contains(drawn[0].Tree, "It said \\\\[secret\\\\]") || !strings.Contains(drawn[1].Tree, signin.Hidden) {
+		t.Fatalf("the view did not draw a place the value was in: %+v %v", drawn, err)
+	}
+	if _, stored := e.call(s, "widget_preview", map[string]any{"id": "com-example-shop-seen"}); !strings.Contains(stored["text"].(string), signin.Hidden) {
+		t.Fatalf("%v", stored["text"])
+	}
+	page, err := e.a.Agents.Views.Page(ctx, views.TableRequest{Skill: "com-example-shop", View: "seen"})
+	if err != nil || page.Total != 1 {
+		t.Fatalf("%+v %v", page, err)
+	}
+	_, _ = e.wire.Write(mustJSON(page))
+
+	for _, uri := range []string{"popcan://runs/" + ran["run"].(string) + "/trace", "popcan://workspace/apps/com.example.shop/index.ts", "popcan://workspace/AGENTS.md"} {
+		if res, err := s.ReadResource(ctx, &sdk.ReadResourceParams{URI: uri}); err != nil || len(res.Contents[0].Text) < 200 {
+			t.Errorf("%s: %v %+v", uri, err, res)
+		}
+	}
+	for _, name := range []string{toolbox.PromptSkill, toolbox.PromptFix} {
+		if res, err := s.GetPrompt(ctx, &sdk.GetPromptParams{Name: name, Arguments: map[string]string{"goal": "Look", "run": ran["run"].(string)}}); err != nil || len(res.Messages) != 1 {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, line := range e.pushNote("Sign in with " + typedOne) {
+		_, _ = e.wire.Write([]byte(line))
+	}
 
 	e.dev.Update(shopPhone)
 	e.call(s, "skills_save", map[string]any{"app": shopApp, "files": []map[string]any{{"path": "index.ts", "content": canarySkill + "\n"}}, "message": "Same"})
@@ -370,7 +440,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 		e.get(token, path)
 	}
 	e.get(e.owner, "/api/v1/runs?task="+hooked)
-	for _, path := range []string{"/api/v1/tasks", "/api/v1/traces", "/api/v1/inbox", "/api/v1/runs", "/api/v1/runs/" + ran["run"].(string), "/api/v1/skills/com-example-shop/artifacts", "/api/v1/skills/com-example-shop/artifacts/seen", "/api/v1/stash", "/api/v1/stash-slots", "/api/v1/backups", "/api/v1/agent/chats/" + chat, "/api/v1/signin/" + asked["id"].(string)} {
+	for _, path := range []string{"/api/v1/tasks", "/api/v1/traces", "/api/v1/inbox", "/api/v1/runs", "/api/v1/runs/" + ran["run"].(string), "/api/v1/views", "/api/v1/pages", "/api/v1/pages/com-example-shop/page_seen", "/api/v1/home/widgets", "/api/v1/skills/com-example-shop/artifacts", "/api/v1/skills/com-example-shop/artifacts/seen", "/api/v1/stash", "/api/v1/stash-slots", "/api/v1/backups", "/api/v1/agent/chats/" + chat, "/api/v1/signin/" + asked["id"].(string)} {
 		e.get(e.owner, path)
 	}
 	if len(e.get(e.owner, "/api/v1/traces/"+held["id"].(string))) < 1000 {
@@ -527,9 +597,26 @@ func (e *signInEnv) chat(ref string) string {
 		e.t.Fatalf("%+v %v", c, err)
 	}
 	mu.Lock()
-	defer mu.Unlock()
-	if !strings.Contains(last, "You typed "+signin.Hidden) {
+	seen := strings.Contains(last, "You typed "+signin.Hidden)
+	mu.Unlock()
+	if !seen {
 		e.t.Fatalf("the chat did not read the screen: %s", last[max(0, len(last)-3000):])
+	}
+	page, err := e.a.Agents.Pages.Get(ctx, "com-example-shop", "page_seen")
+	if err != nil || page.Page == nil {
+		e.t.Fatalf("%+v %v", page, err)
+	}
+	asked, err := e.a.Agents.Pages.Ask(ctx, "com-example-shop", "page_seen", pages.PageQuestion{Action: page.Page.Blocks[2].Tap, Key: strings.Repeat("k", 20), Rows: []any{"1"}, Text: "What is it?"})
+	if err != nil || asked.Chat == "" {
+		e.t.Fatalf("%+v %v", asked, err)
+	}
+	if q, err := e.a.Agents.Agent.Wait(ctx, asked.Chat, 30*time.Second); err != nil || q.Error != "" {
+		e.t.Fatalf("%+v %v", q, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(last, "page-rows") || !strings.Contains(last, signin.Hidden) {
+		e.t.Fatalf("the question did not carry the row: %s", last[max(0, len(last)-3000):])
 	}
 	return c.ID
 }
@@ -678,6 +765,10 @@ func (e *signInEnv) leaks(secret string) []string {
 		}
 		if b, err := os.ReadFile(p); err == nil {
 			look(p, b)
+			if z, err := zlib.NewReader(bytes.NewReader(b)); err == nil {
+				b, _ = io.ReadAll(z)
+				look(p+" (a git object)", b)
+			}
 		}
 		return nil
 	})

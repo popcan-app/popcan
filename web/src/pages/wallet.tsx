@@ -38,6 +38,7 @@ import {
   TriangleExclamationPoint,
   Wallet as WalletIcon,
   type LucideIcon,
+  Table2,
 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
@@ -57,11 +58,13 @@ import {
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { ViewTableDialog } from "../lib/view-table-dialog"
 import { formText } from "../lib/form"
 import { useLocation } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { needsReauth, Reauth } from "../shell/reauth"
+import { ViewsWeatherCredit } from "../lib/weather-credit"
 import { PageShell } from "../shell/page-shell"
 import {
   actKey,
@@ -246,6 +249,7 @@ function Detail({
   const [revealed, setRevealed] = useState<Record<string, string>>({})
   const [reauth, setReauth] = useState<null | (() => void)>(null)
   const [confirm, setConfirm] = useState<{ it: WalletItem; action: ActName }>()
+  const [table, setTable] = useState(false)
   const pending = useRef(new Set<string>())
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   useEffect(() => {
@@ -383,6 +387,18 @@ function Detail({
         </div>
       ) : null}
       {pane}
+      {it.table && (
+        <div className="px-5 pb-4">
+          <Button size="sm" onClick={() => setTable(true)}>
+            <Table2 aria-hidden />
+            {t("wallet.table.open")}
+          </Button>
+          <ViewTableDialog
+            of={table ? { ...it.table, title: it.table.title || it.title } : undefined}
+            onClose={() => setTable(false)}
+          />
+        </div>
+      )}
       <StatusRow it={it} onChanged={changed} />
       <AlertDialog open={confirm !== undefined} onOpenChange={(o) => !o && setConfirm(undefined)}>
         {confirm ? (
@@ -760,6 +776,7 @@ export default function WalletPage() {
             ) : (
               <Empty icon={<WalletIcon />} title={t("wallet.empty.title")} description={t("wallet.detail.empty")} />
             )}
+            <ViewsWeatherCredit kind="wallet" />
           </div>
         </div>
       </div>

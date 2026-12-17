@@ -91,7 +91,8 @@ The host module `codes` reaches signals (`internal/signals`) through the `Codes`
 
 - Who asks: a run the owner started directly (`Caller.Kind == "owner"`) acts as the owner; every other caller (tokens, MCP clients, the built-in agent, tasks, Wallet items and widgets even when the owner clicked them, or a host call with no run context) acts as an agent under the same owner settings as the API: `mail.agentRead`, `mail.agentMailboxes`, `mail.agentSend` and `numbers.agentsReadSms`, `numbers.agentsSendSms`, the spending limit and the pending caps. The caller id is passed on so per-token caps and request ownership hold.
 - `Hooks.Confirmed` is the tree hash of the skill whose payment the owner allowed on a widget. While it is the tree that runs, the gate does not ask about the whole run again; a run that goes on from another one is asked about again. Without `Deps.Asks` a widget's run of a function marked `pays` is refused (`ErrUnconfirmed`, DECISIONS 141).
-- Sends answer `{status: "sent" | "pending_approval", id}`: `pending_approval` means the message waits in the owner's Inbox (`id` is the mail send request or the SMS approval). A policy that refuses is a capability error; a hidden message is "not found"; limits, invalid input and provider failures are script errors with fixed messages.
+- Sends answer `{status: "sent" | "pending_approval", id, note?}`: `pending_approval` means the message waits in the owner's Inbox (`id` is the mail send request or the SMS approval), and `note` names the sending limit that stopped it.
+- Above a sending limit a send in a step that changed nothing else ends the run as `waiting`, and the step is made again after the answer (`Untouched`, DECISIONS 148). Sends of one run go one at a time. A policy that refuses is a capability error; a hidden message is "not found"; limits, invalid input and provider failures are script errors with fixed messages, and a message that may have left all the same says so (`ErrCommUnsure`).
 - `mail.send`, `mail.reply` and `sms.send` mutate and are refused unless the calling function declares `mutates` and the risk tag `sends`.
 - `send` picks the mailbox whose address or send-as address equals `from`, else the first enabled mailbox that can send, both only among the mailboxes the caller may use (an agent: `mail.agentMailboxes`, whatever `mail.agentRead` says), so a hidden address fails like an unknown one; `reply` answers from the message's mailbox to its Reply-To or sender. `sms.send` picks the line whose number equals `from`, else the sign-up line, else the first enabled line with SMS.
 
@@ -112,6 +113,15 @@ A push-only mirror of the repository's branch to one git remote the owner names 
 - **What the remote sends** is untrusted: at most 16 MiB of refs, 1 MiB of report and 4 KiB of stderr are read, the text only picks an error kind, and a remote that cannot report the result of an update is refused (`failed`).
 - **State.** `ahead` counts commits reachable from the branch head without passing the last pushed commit, capped at 999. A commit is `pushed` when it is the last pushed commit or one of its ancestors. Changing the URL or branch forgets the last pushed commit.
 - **Transport.** `Transport.Dial` opens `git-receive-pack` for a target with the private key and the host-key rule. When its context ends, every blocked call on the `Conn` must return; `Stderr` is called only after the output ended. `popcan server` uses `SSHTransport` (`golang.org/x/crypto/ssh`; no agent, `known_hosts`, `~/.ssh/config` or proxy variables). Tests push through an in-process SSH server on loopback that can stall in every phase, and through pipes to go-git's server.
+
+## Clone and push (`Clone`)
+
+What git over SSH (`internal/gitssh`) serves and takes, DECISIONS 155.
+
+- **The served chain.** `refs/popcan/clone` points to a commit whose parents are the last served commit and the head of main it stands for, so one atomic ref is the whole state. A served tree is main's plus `AGENTS.md`, `tsconfig.json` and `.popcan/`, which Popcan writes. It only ever moves forward, unless a power cut lost its commits: then it starts again from main's head, and a client merges once; main's own commits never contain these files. When main gained more than 100 commits since the last clone, they arrive as one.
+- **A push** (`Take`) is at most 200 commits on top of what was served, 100,000 tree entries and 1024 changed files. Every commit is checked: no links, submodules or files over the limits, no path outside the layout, no change to a file Popcan writes, no secret (`sketch.FindSecrets` and the mask of typed sign-ins; a value the replaced file already held passes), no second folder for a skill and none without `index.ts`. Skills are not deleted or renamed by a push.
+- **Landing.** The result is applied like a draft: locks, compile, describe, lint, tests of every dependent. It becomes one commit of main by the owner. Approval stays only for a skill that asks for nothing new, its declarations (150, 151) included; the rest waits, whatever `approvals.auto` says. Pushed `TASK.md` files become tasks. When main moved during the check, the push is refused with "fetch first".
+- **Refusals** are `PushRefusal` with lines for the git client: paths, lines and reasons, never a secret's value. Objects are stored after the content checks; those of a push its tests refused stay without a reference.
 
 ## HTTP
 
@@ -174,3 +184,11 @@ The module `storage` (need `storage`, `bindings_storage.go`) reads and writes th
 - `bindings_task.go`: the module `task` keeps `Snapshots` (need `db`) for the task, or for the function when no task runs it. A dry run writes none. Tests start with `fixtures/snapshots.json`.
 - `agent.handoff({ reason })` ends the run, also when the code catches the error, as a failure of the kind `FailedHandoff` that `internal/repair` takes over. A dry run stops there.
 - `taskfiles.go` reads and writes `tasks/<slug>/TASK.md` on main for `internal/tasks`. `OnTasksLanded` names who changed them. A hook in a file of anybody but the owner always waits for the owner, and a schedule under 15 minutes is refused.
+
+## Databases and views
+
+- `db.ts` declares a database with `defineDatabase` (DECISIONS 149): migrations, and the types of its tables, which are checked when the skill is saved. Migrations run before the first call or drawing that needs them.
+- `defineWidget`, `defineWallet` and `definePage` make views. Describe lists them among the functions with `view`, the owner approves them the same way, and only `internal/views` may call them (`CallerView`). A view gets `db` for reading, its config and, when it declares them in `dependsOn`, the clock and the weather (`signals.go`, DECISIONS 154), and nothing else.
+- `db.from("<skill>")` reads the databases of another skill. It needs `db:read:<skill>`, which the owner approves; no wildcard and no other need covers it, and it never creates a file.
+- A page is `pages/<name>.mdx` or `.tsx`. A page over several skills belongs to a workflow (`workflows/<name>/pages/`) that declares the others in `reads`. `testPage(page)` draws one in a test and checks it like the server does.
+- `widget-fit.gen.js` is the kit's own measuring of a widget (`scripts/widget-fit.ts`, made by `make gen`). `testWidget(widget)` runs it in a test for every declared size and fails on text that does not fit.

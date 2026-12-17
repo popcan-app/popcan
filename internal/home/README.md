@@ -16,3 +16,4 @@ The Overview widgets and the owner's layout.
 
 - Faces (DECISIONS 140): a definition with a face is checked in `View` form as any other, so a secret in it, an image outside `/media/` or a map over its caps drops the widget.
 - Taps (DECISIONS 141): `taps` names everything that can be pressed on a definition by its place, for `widgets-tap`; `rev` grows with every tap. `Shown` cleans one widget the same way for the answer to a tap.
+- A widget with `sizes` can have only those: `BySize` is its definition for each, and a size it does not have falls back to one it has. `table` names its big table and `viewError` says why it is older than its data (DECISIONS 149).

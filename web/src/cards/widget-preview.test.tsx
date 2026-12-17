@@ -54,6 +54,12 @@ test("the card offers every size, both themes and the owner's save", () => {
   )
 })
 
+test("a stored widget with the weather names its source", () => {
+  const stored = { ...data, saved: true, weather: true }
+  expect(renderToStaticMarkup(<WidgetPreviewCard data={stored} />)).toContain("Weather from MET Norway, CC BY 4.0")
+  expect(renderToStaticMarkup(<WidgetPreviewCard data={{ ...stored, weather: false }} />)).not.toContain("MET Norway")
+})
+
 test("there is no save without the right or without a host that calls tools", () => {
   for (const html of [
     renderToStaticMarkup(<WidgetPreviewCard data={{ ...data, canSave: false }} call={call} />),
@@ -140,4 +146,26 @@ test("a long list in a chat card has pages, not a scroll area", () => {
   const html = renderToStaticMarkup(<WidgetPreviewCard data={long} call={call} />)
   expect(html).toContain("Next page")
   expect(html).not.toContain("widget-face-scroll")
+})
+
+const sized = (text: string, size: string) => ({
+  version: 1,
+  id: "orders",
+  title: "Orders",
+  size,
+  blocks: [{ type: "text", text }],
+})
+
+test("a kept widget shows what was drawn and why it is old", () => {
+  const kept = {
+    id: "orders",
+    draft: {},
+    view: sized("Two parcels", "m"),
+    sizes: { m: sized("Two parcels", "m") },
+    saved: true,
+  }
+  const html = renderToStaticMarkup(<WidgetPreviewCard data={{ ...kept, stale: "no such column" }} call={call} />)
+  for (const text of ["Two parcels", "Not up to date: no such column", "Widget as it is now", "Medium"])
+    expect(html).toContain(text)
+  for (const text of ["Large", "Save to Overview", "Nothing is saved yet"]) expect(html).not.toContain(text)
 })

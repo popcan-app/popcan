@@ -14,7 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-func conn(t *testing.T, mode sqlview.Mode) *sql.Conn {
+func conn(t testing.TB, mode sqlview.Mode) *sql.Conn {
 	t.Helper()
 	db, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {

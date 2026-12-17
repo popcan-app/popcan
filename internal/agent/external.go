@@ -357,6 +357,7 @@ type ExternalAgent struct {
 	Version   string   `json:"version"`
 	TermsURL  string   `json:"termsUrl"`
 	PickModel bool     `json:"pickModel"`
+	Hosts     []string `json:"hosts" doc:"The only hosts its container reaches; a leading dot means every host below, and an empty list any public host"`
 	Models    []string `json:"models" doc:"Suggestions; any model name the agent knows works, and an empty one leaves the choice to the agent"`
 	Connected bool     `json:"connected"`
 }
@@ -372,7 +373,7 @@ func (s *Service) ExternalAgents(ctx context.Context) ([]ExternalAgent, error) {
 	}
 	for _, a := range s.d.External.Registry() {
 		i := a.Info()
-		x := ExternalAgent{ID: i.ID, Name: i.Name, Vendor: i.Vendor, Version: a.Recipe().Version, TermsURL: i.TermsURL, PickModel: i.Capabilities.Model, Models: append([]string{}, i.Models...)}
+		x := ExternalAgent{ID: i.ID, Name: i.Name, Vendor: i.Vendor, Version: a.Recipe().Version, TermsURL: i.TermsURL, PickModel: i.Capabilities.Model, Hosts: append([]string{}, i.Network.Run...), Models: append([]string{}, i.Models...)}
 		for _, c := range conns {
 			x.Connected = x.Connected || c.Kind == KindExternal && c.Provider == i.ID
 		}
@@ -430,7 +431,8 @@ func (s *Service) Reinstall(ctx context.Context, id string) (ModelConnection, er
 
 // SignIn is the vendor's page for an external agent's sign-in.
 type SignIn struct {
-	URL       string `json:"url" doc:"The vendor's own page; it shows a one-time code"`
+	URL       string `json:"url" doc:"The vendor's own page"`
+	Code      string `json:"code,omitempty" doc:"The owner types it on that page, and the sign-in then ends by itself. Without it the page shows a one-time code for agent-sign-in-finish"`
 	ExpiresAt int64  `json:"expiresAt"`
 }
 
@@ -454,7 +456,7 @@ func (s *Service) StartSignIn(ctx context.Context, id string) (SignIn, error) {
 	if err != nil {
 		return SignIn{}, err
 	}
-	return SignIn{URL: p.URL, ExpiresAt: p.Expires.Unix()}, nil
+	return SignIn{URL: p.URL, Code: p.Code, ExpiresAt: p.Expires.Unix()}, nil
 }
 
 func (s *Service) FinishSignIn(ctx context.Context, id, code string) (ModelConnection, error) {

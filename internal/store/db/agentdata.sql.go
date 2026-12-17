@@ -19,7 +19,7 @@ func (q *Queries) DeleteAgentDataPolicy(ctx context.Context, owner string) error
 }
 
 const getAgentDataPolicy = `-- name: GetAgentDataPolicy :one
-SELECT owner, owner_writes, owner_schema, others_read, updated_at FROM agentdata_policies WHERE owner = ?
+SELECT owner, owner_writes, owner_schema, updated_at FROM agentdata_policies WHERE owner = ?
 `
 
 func (q *Queries) GetAgentDataPolicy(ctx context.Context, owner string) (AgentdataPolicy, error) {
@@ -29,22 +29,20 @@ func (q *Queries) GetAgentDataPolicy(ctx context.Context, owner string) (Agentda
 		&i.Owner,
 		&i.OwnerWrites,
 		&i.OwnerSchema,
-		&i.OthersRead,
 		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const putAgentDataPolicy = `-- name: PutAgentDataPolicy :exec
-INSERT INTO agentdata_policies (owner, owner_writes, owner_schema, others_read, updated_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT(owner) DO UPDATE SET owner_writes = excluded.owner_writes, owner_schema = excluded.owner_schema, others_read = excluded.others_read, updated_at = excluded.updated_at
+INSERT INTO agentdata_policies (owner, owner_writes, owner_schema, updated_at) VALUES (?, ?, ?, ?)
+ON CONFLICT(owner) DO UPDATE SET owner_writes = excluded.owner_writes, owner_schema = excluded.owner_schema, updated_at = excluded.updated_at
 `
 
 type PutAgentDataPolicyParams struct {
 	Owner       string
 	OwnerWrites int64
 	OwnerSchema int64
-	OthersRead  int64
 	UpdatedAt   int64
 }
 
@@ -53,7 +51,6 @@ func (q *Queries) PutAgentDataPolicy(ctx context.Context, arg PutAgentDataPolicy
 		arg.Owner,
 		arg.OwnerWrites,
 		arg.OwnerSchema,
-		arg.OthersRead,
 		arg.UpdatedAt,
 	)
 	return err

@@ -153,7 +153,60 @@ const Declarations = `declare module "popcan" {
     query(file: string, sql: string, params?: unknown[]): { columns: string[]; rows: unknown[][]; truncated: boolean }
     /** One transaction: every statement applies or none does; at most 1000 statements. */
     batch(file: string, statements: { sql: string; params?: unknown[] }[]): { rowsAffected: number; lastInsertId: number }[]
+    /** Reads another skill's database, never writes. Needs "db:read:<its slug>", which only the owner gives. */
+    from(skill: string): {
+      table<R extends object>(file: string, name: string, spec: TableSpec<R>): Pick<Table<R>, "get" | "find" | "count">
+      query(file: string, sql: string, params?: unknown[]): { columns: string[]; rows: unknown[][]; truncated: boolean }
+    }
   }
+  type TableShape = { columns: Record<string, ColumnType>; key?: string | readonly string[]; indexes?: readonly (string | readonly string[])[] }
+  type RowOf<C> = { [K in keyof C]: C[K] extends "text" ? string : C[K] extends "bool" ? boolean : C[K] extends "json" ? unknown : number }
+  export interface Database<T> {
+    readonly file: string
+    readonly tables: { readonly [K in keyof T]: T[K] extends { columns: infer C } ? Table<RowOf<C>> : never }
+    query(sql: string, params?: unknown[]): { columns: string[]; rows: unknown[][]; truncated: boolean }
+    exec(sql: string, params?: unknown[]): { rowsAffected: number; lastInsertId: number }
+    batch(statements: { sql: string; params?: unknown[] }[]): { rowsAffected: number; lastInsertId: number }[]
+  }
+  /**
+   * db.ts: export const data = defineDatabase({ migrations: ["CREATE TABLE orders (id TEXT PRIMARY KEY, sum REAL)"], tables: { orders: { columns: { id: "text", sum: "real" } } } }), then data.tables.orders.find().
+   * Migrations make the tables: each runs once, in order, all that are new in one transaction, with the file copied before and put back when one fails. Never change or remove one that ran; add another. file is "main" by default. FTS5 tables and the JSON functions of SQLite work.
+   */
+  export function defineDatabase<const T extends Record<string, TableShape> = {}>(spec: { file?: string; migrations: (string | string[])[]; tables?: T }): Database<T>
+  export interface TableColumn { name: string; label?: string; kind?: "text" | "number" | "date" | "time" | "bool" }
+  type TablePart = { table: string; columns: (string | TableColumn)[]; title?: string; order?: string | string[]; search?: string[]; filter?: string[] }
+  /** A big table behind a widget or a Wallet item. Name it instead of passing rows: the server pages, searches and filters it itself. order takes column names, "-ts" for newest first; where fixes values; child is opened from a row by key; skill is another one named in reads. */
+  export interface ViewTable extends TablePart { file?: string; skill?: string; key?: string; where?: Record<string, string | number | boolean>; child?: TablePart & { parent: string } }
+  /** Made by defineWidget, defineWallet or definePage. You never call it: Popcan renders it again when the data or the code changed and stores what it returns. */
+  export interface View { (params?: { config?: object }): Promise<unknown> }
+  /** An element of popcan/widgets. */
+  export interface WidgetElement { readonly element: string }
+  export type WidgetNode = WidgetElement | boolean | null | undefined | WidgetNode[]
+  interface ViewSpec<C, D> { why?: string; /** The key "config" of kv goes over these defaults. */ config?: C; /** Slugs of other skills whose databases render reads with db.from. */ reads?: string[]; db?: D; /** Without it a view knows neither the time nor the weather. With clock it is drawn again at every such step ("1m" to "1d") while someone looks at it, with weather when the forecast changes. Use clock and weather of render, never Date.now(). */ dependsOn?: { clock?: ClockStep; weather?: boolean }; /** Drawn again after this long at the latest while someone looks at it. */ ttl?: ClockStep }
+  export type ClockStep = ` + "`${number}m` | `${number}h` | \"1d\"" + `
+  /** The time of the server when a view with dependsOn.clock was drawn. now is in milliseconds. */
+  export interface Clock { now: number; zone: string; date: string; time: string; weekday: "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun"; hour: number; minute: number }
+  export type WeatherCondition = "clear" | "partly-cloudy" | "cloudy" | "fog" | "rain" | "sleet" | "snow" | "storm"
+  export type WeatherScene = "sun" | "night" | "cloud" | "rain" | "storm" | "snow" | "fog"
+  /** The weather of the place the owner picked, in °C, m/s and mm; null while the owner picked none. scene is one of a face's pictures. The panel shows credit itself. */
+  export interface Weather { place: string; updatedAt: number; now: { temperature: number; condition: WeatherCondition; scene: WeatherScene; humidity: number; wind: number; clouds: number; precipitation: number }; hours: { at: number; temperature: number; condition: WeatherCondition; scene: WeatherScene; precipitation: number }[]; days: { date: string; low: number; high: number; condition: WeatherCondition; scene: WeatherScene; precipitation: number }[]; credit: string }
+  interface Signals { clock: Clock; weather: Weather | null }
+  /**
+   * widgets.tsx or widgets/<name>.tsx: one widget of the skill, drawn by render once for each declared size. Needs "db" and "widgets". render only reads the database (5 s, 200 calls), so a function writes the data and the widget follows. When render fails, the last widget stays and the owner sees the reason.
+   * Return <Widget> of popcan/widgets, or a WidgetDefinition. Test it: test("fits", () => testWidget(orders)).
+   */
+  export function defineWidget<C extends object = {}, D = typeof db>(spec: ViewSpec<C, D> & { /** 1-48 characters a-z, 0-9 and -; made of the skill and the name of the export by default. */ id?: string; sizes: ("s" | "m" | "l" | "w")[]; render(input: { db: D; size: "s" | "m" | "l" | "w"; config: C } & Signals): WidgetNode | (WidgetDefinition & { table?: ViewTable }) }): View
+  /** wallet.ts: the skill's Wallet items, all of them each time. Needs "db" and "wallet". One that render no longer returns is removed. offers replaces the offers of a card. No secret here: wallet.upsert takes it. */
+  export function defineWallet<C extends object = {}, D = typeof db>(spec: ViewSpec<C, D> & { render(input: { db: D; config: C } & Signals): (WalletInput & { key: string; kind: Exclude<WalletKind, "offer">; offers?: (WalletInput & { key: string })[]; table?: ViewTable })[] }): View
+  /**
+   * pages/<name>.mdx: a page the owner opens in Pages. Markdown, {values} and the parts of popcan/pages, which need no import; no HTML, web pictures, styles or scripts. It starts with
+   *   import { definePage } from "popcan"
+   *   import { data as db } from "../db"
+   *   export const page = definePage({ title: "Orders", load: () => db.tables.orders.count() })
+   * and its body sees data (what load returned), config, clock and weather: You have {data} orders. <Table table="orders" id="o" select rowKey="id" columns={["shop", "sum"]} /> <Button action="shop#cancel" from="o">Cancel</Button>
+   * pages/<name>.tsx works too, with render. Needs "db" and "widgets". When it fails, the last page stays and the owner sees the reason. Test it: test("draws", () => testPage(page)).
+   */
+  export function definePage<C extends object = {}, D = typeof db, L = undefined>(spec: ViewSpec<C, D> & { title: string; icon?: WidgetIcon; description?: string; load?(input: { db: D; config: C } & Signals): L | Promise<L>; render?(input: { db: D; config: C; data: L } & Signals): WidgetNode }): View
   export type WidgetIcon = "bell" | "bot" | "calendar" | "camera" | "car" | "chart" | "clock" | "coins" | "credit-card" | "gift" | "globe" | "hard-drive" | "heart" | "list-checks" | "map-pin" | "message" | "package" | "play" | "quote" | "refresh" | "shield" | "shopping-cart" | "sparkles" | "star" | "ticket" | "train" | "wallet" | "zap"
   export type WidgetAccent = "primary" | "brand" | "agent" | "ok" | "warn" | "danger"
   /** A skill function as "slug#function". */
@@ -340,7 +393,8 @@ const Declarations = `declare module "popcan" {
     screenshot(name: string, display?: number): Artifact
     list(): Artifact[]
   }
-  export interface SendResult { status: "sent" | "pending_approval"; id: string }
+  /** pending_approval: the message waits for the owner and is not lost; note says why when a sending limit stopped it. Never send it again or split it up to get around a limit. Put each send in a step of its own: above a limit the run then stops there and goes on by itself once the owner answered. */
+  export interface SendResult { status: "sent" | "pending_approval"; id: string; note?: string }
   export const mail: {
     search(opts?: { query?: string; folder?: "inbox" | "archive" | "trash" | "sent" | "all"; limit?: number }): { id: string; from: string; subject: string; date: number; snippet: string; unread: boolean }[]
     read(id: string): { id: string; from: string; to: string[]; subject: string; date: number; text: string; unread: boolean }
@@ -595,5 +649,73 @@ declare module "popcan/test" {
     toHaveLength(n: number): void
     toThrow(): void
   }
+  /** Measures every declared size of a widget in the look of the web, iPhone and Android and fails on words that do not fit. */
+  export function testWidget(widget: import("popcan").View, options?: { config?: object; clock?: import("popcan").Clock; weather?: import("popcan").Weather | null }): Promise<void>
+  /** Draws a page, fails on what a page may not hold and returns what the panel would show. */
+  export function testPage(page: import("popcan").View, options?: { config?: object; clock?: import("popcan").Clock; weather?: import("popcan").Weather | null }): Promise<{ title: string; blocks: { type: string; [k: string]: unknown }[] }>
+}
+declare module "*.mdx" {
+  export const page: import("popcan").View
+}
+declare module "popcan/pages" {
+  import type { AssetRef, ViewTable, WidgetAction, WidgetBlock, WidgetElement, WidgetField, WidgetNode, WidgetRing } from "popcan"
+  type Words = { children?: WidgetNode | string | number | (string | number)[] }
+  type Named = { id?: string; /** Lets the owner pick rows for a Button or an Ask with from. */ select?: boolean }
+  type Values = Record<string, string | number | boolean | null | (string | number)[]>
+  export function Text(props: Words): WidgetElement
+  export function Heading(props: Words & { level?: 2 | 3 }): WidgetElement
+  /** A table of the database by name; the server pages, searches and filters it. rowKey is its key column. */
+  export function Table(props: Omit<ViewTable, "key"> & Named & { rowKey?: string }): WidgetElement
+  /** Cards. At most 200 items; give items or Item parts. */
+  export function Grid(props: Words & Named & { items?: Omit<Parameters<typeof Item>[0], "children">[]; empty?: string }): WidgetElement
+  export function Item(props: Words & { id: string; title: string; detail?: string; value?: string; tag?: string; image?: AssetRef }): WidgetElement
+  export function Chart(props: Omit<Extract<WidgetBlock, { type: "chart"; values: number[] }>, "type"> | Omit<Extract<WidgetBlock, { type: "chart"; kind: "stacked-bar" }>, "type">): WidgetElement
+  export function Stats(props: Words & { label?: string }): WidgetElement
+  export function Stat(props: { value: string; unit?: string; delta?: string; caption?: string; ring?: WidgetRing }): WidgetElement
+  /** Any other widget blocks, except those that keep what the owner ticks or types. */
+  export function Blocks(props: { label?: string; blocks: WidgetBlock[] }): WidgetElement
+  export function Tabs(props: Words): WidgetElement
+  export function Tab(props: Words & { label: string }): WidgetElement
+  export function Image(props: { src: AssetRef; alt: string; caption?: string }): WidgetElement
+  /** Runs a function of this skill when the owner presses it, with params, the fields and, with from, the keys of the picked rows as ids. In an Item it gets its id. */
+  export function Button(props: Words & { action: WidgetAction; params?: Values; fields?: WidgetField[]; variant?: "primary" | "secondary" | "danger" | "ghost"; from?: string }): WidgetElement
+  /** Opens a chat of the owner with the picked rows. text is the question to start from. */
+  export function Ask(props: Words & { text?: string; from?: string }): WidgetElement
+}
+declare module "popcan/widgets" {
+  import type { FaceBlock, FaceButton, FacePicture, FaceRow, FaceSize, ViewTable, WidgetCode, WidgetDefinition, WidgetElement, WidgetFace, WidgetNode } from "popcan"
+  type Words = { children?: WidgetNode }
+  type Part<T extends FaceBlock["type"]> = Extract<FaceBlock, { type: T }> extends infer B ? Omit<B, "type"> : never
+  /** The whole widget: one Face and up to four blocks. table is the big table behind it. */
+  export function Widget(props: Omit<WidgetDefinition, "blocks" | "size"> & Words & { table?: ViewTable }): WidgetElement
+  /** Words go in props; inside go Picture, Code, Row, Button and Size. */
+  export function Face(props: WidgetFace & Words): WidgetElement
+  /** Words, rows and buttons for one size in place of those of the Face. */
+  export function Size(props: FaceSize & Words & { at: "s" | "m" | "l" }): WidgetElement
+  export function Picture(props: FacePicture): WidgetElement
+  export function Code(props: WidgetCode): WidgetElement
+  export function Row(props: FaceRow): WidgetElement
+  export function Button(props: FaceButton): WidgetElement
+  export function Scroll(props: Part<"scroll">): WidgetElement
+  export function Prompt(props: Part<"prompt">): WidgetElement
+  export function Check(props: Part<"check">): WidgetElement
+  export function Counter(props: Part<"counter">): WidgetElement
+  export function Choice(props: Part<"choice">): WidgetElement
+  export function Reveal(props: Part<"reveal">): WidgetElement
+  export function Timer(props: Part<"timer">): WidgetElement
+  export function Steps(props: Part<"steps">): WidgetElement
+  export function Heatmap(props: Part<"heatmap">): WidgetElement
+  export function Split(props: Part<"split">): WidgetElement
+}
+declare module "popcan/jsx-runtime" {
+  export namespace JSX {
+    type Element = import("popcan").WidgetElement
+    interface ElementChildrenAttribute { children: {} }
+    interface IntrinsicAttributes { key?: string | number }
+    interface IntrinsicElements {}
+  }
+  export const jsx: unknown
+  export const jsxs: unknown
+  export const Fragment: (props: { children?: import("popcan").WidgetNode }) => import("popcan").WidgetElement
 }
 `

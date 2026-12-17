@@ -15,7 +15,6 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/runs"
-	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -50,7 +49,7 @@ func TestARunCardNeverShowsATypedSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, other, _ := e.a.Auth.CreateAPIToken(ctx, "Other", []string{"*"})
-	if _, err := e.a.Agents.Skills.Save(ctx, "com-example-shop", scripthost.Files{"index.ts": canarySkill}, "x", "Agent"); err != nil {
+	if _, err := e.a.Agents.Skills.Save(ctx, "com-example-shop", canaryFiles(canarySkill), "x", "Agent"); err != nil {
 		t.Fatal(err)
 	}
 	e.approve("com-example-shop")

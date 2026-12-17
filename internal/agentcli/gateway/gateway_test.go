@@ -75,9 +75,9 @@ func TestRunTokenWorksOnlyDuringTheRun(t *testing.T) {
 	}
 }
 
-func dialProxy(t *testing.T, s *Server, target string, auth bool) (net.Conn, *http.Response) {
+func dialProxy(t *testing.T, s *Server, target string, auth bool, hosts ...string) (net.Conn, *http.Response) {
 	t.Helper()
-	u, err := url.Parse(s.ProxyURL())
+	u, err := url.Parse(s.ProxyURL(hosts))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,6 +121,31 @@ func TestProxyRefuses(t *testing.T) {
 				t.Fatal(res.StatusCode)
 			}
 		})
+	}
+}
+
+func TestProxyHoldsAnAgentToItsHosts(t *testing.T) {
+	var dialled []string
+	s := start(t, Options{dial: func(_ context.Context, address string) (net.Conn, error) {
+		dialled = append(dialled, address)
+		return nil, errAddress
+	}})
+	if s.ProxyURL(agentcli.Hosts{"b.example", "a.example"}) != s.ProxyURL(agentcli.Hosts{"a.example", "b.example"}) || s.ProxyURL(agentcli.Hosts{"a.example"}) == s.ProxyURL(nil) {
+		t.Fatal("a password stands for one list of hosts")
+	}
+	for _, target := range []string{"evil.test:443", "api.example.com.evil.test:443", "203.0.113.1:443", "[2001:db8::1]:443", "example.org:443"} {
+		if _, res := dialProxy(t, s, target, true, "api.example.com", ".example.org"); res.StatusCode != http.StatusForbidden {
+			t.Errorf("%s: %d", target, res.StatusCode)
+		}
+	}
+	if len(dialled) != 0 {
+		t.Fatal("it dialled", dialled)
+	}
+	for _, target := range []string{"api.example.com:443", "API.example.com:443", "eu.example.org:443"} {
+		dialProxy(t, s, target, true, "api.example.com", ".example.org")
+	}
+	if len(dialled) != 3 {
+		t.Fatal(dialled)
 	}
 }
 

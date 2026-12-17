@@ -226,3 +226,41 @@ func TestWidgetFaceTools(t *testing.T) {
 		}
 	}
 }
+
+func TestWidgetPreviewOfWhatIsStored(t *testing.T) {
+	box, w, _ := previewBox(t)
+	ctx := t.Context()
+	mine := widgets.Definition{Title: "Mine", Blocks: widgetdef.Blocks{&widgetdef.Text{Text: "Hello"}}}
+	for owner, id := range map[string]string{"token:a": "mine", "skill:shop": "orders", "token:b": "theirs"} {
+		if _, err := w.Define(ctx, owner, id, mine); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := scopes("widgets.read")
+	token := toolbox.Caller{Kind: "token", ID: "a", Can: read}
+	lite, client := token, token
+	lite.Lite, client.Client = true, "cl_1"
+	for _, c := range []struct {
+		name string
+		by   toolbox.Caller
+		id   string
+		ok   bool
+	}{
+		{"own", token, "mine", true},
+		{"of a skill", token, "orders", true},
+		{"of another client", token, "theirs", false},
+		{"missing", token, "nothing", false},
+		{"lite, of a skill", lite, "orders", false},
+		{"client chat, of a skill", client, "orders", false},
+		{"owner", toolbox.Caller{Kind: "owner", Can: read}, "theirs", true},
+	} {
+		res, err := box.Call(ctx, c.by, "widget_preview", json.RawMessage(`{"id":"`+c.id+`"}`))
+		if c.ok != (err == nil) {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if c.ok && (!strings.Contains(string(res.Card.Data), `"saved":true`) || !strings.Contains(res.Text, "Hello")) {
+			t.Errorf("%s: %s", c.name, res.Text)
+		}
+	}
+}

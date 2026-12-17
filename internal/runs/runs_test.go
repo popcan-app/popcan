@@ -63,9 +63,8 @@ func newService(t *testing.T, cfg runs.Config) (*runs.Service, *fakeSkills) {
 func TestRuns(t *testing.T) {
 	svc, _ := newService(t, runs.Config{Workers: 2})
 	ctx := t.Context()
-	var mu sync.Mutex
-	var finished []string
-	svc.OnFinish(func(r runs.SkillRun) { mu.Lock(); finished = append(finished, r.Status); mu.Unlock() })
+	finished := make(chan runs.SkillRun, 8)
+	svc.OnFinish(func(r runs.SkillRun) { finished <- r })
 	cases := []struct {
 		ref, status string
 	}{
@@ -85,6 +84,14 @@ func TestRuns(t *testing.T) {
 		if len(r.Steps) != 1 || r.Logs[0].Text != "hello[31m" {
 			t.Fatalf("steps %v logs %v", r.Steps, r.Logs)
 		}
+		select {
+		case f := <-finished:
+			if f.ID != r.ID || f.Status != c.status {
+				t.Fatalf("%s: told of %+v", c.ref, f)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s: nobody was told that it ended", c.ref)
+		}
 	}
 	list, err := svc.List(ctx, "demo", "", 10)
 	if err != nil || len(list) != 3 {
@@ -96,10 +103,8 @@ func TestRuns(t *testing.T) {
 	if _, err := svc.Get(ctx, "run_missing"); !errors.Is(err, runs.ErrNotFound) {
 		t.Fatal(err)
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(finished) != 3 {
-		t.Fatal(finished)
+	if len(finished) != 0 {
+		t.Fatalf("told again of %+v", <-finished)
 	}
 }
 

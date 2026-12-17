@@ -57,6 +57,7 @@ import {
   type AccountForm,
 } from "./mail-model"
 import { accountError, copy, errText, kindLabel, mailIcon, warnIcon } from "./mail-shared"
+import { LimitsLink } from "./send-limits"
 
 function SecuritySelect({
   value,
@@ -536,6 +537,7 @@ function PolicyGroups({
             onValueChange={(v) => set("mail.agentSend", v)}
           />
         </SettingsRow>
+        <LimitsLink />
         <SettingsRow label={t("inbox.mail.agents.codes.label")} description={t("inbox.mail.agents.codes.description")}>
           <Switch
             aria-label={t("inbox.mail.agents.codes.aria")}

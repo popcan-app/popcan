@@ -38,9 +38,11 @@ const tsconfig = `{
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "popcan",
     "pretty": false
   },
-  "include": ["**/*.ts", ".popcan/*.d.ts"]
+  "include": ["**/*.ts", "**/*.tsx", ".popcan/*.d.ts"]
 }
 `
 
@@ -79,7 +81,7 @@ func (t Checker) Check(ctx context.Context, files scripthost.Files) ([]scripthos
 	}
 	for name, src := range files {
 		ext := filepath.Ext(name)
-		if ext != ".ts" && ext != ".json" || !scripthost.Lintable(name, src) {
+		if ext != ".ts" && ext != ".tsx" && ext != ".json" || !scripthost.Lintable(name, src) {
 			continue
 		}
 		if err := write(name, src); err != nil {

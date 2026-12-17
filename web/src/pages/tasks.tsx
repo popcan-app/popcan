@@ -44,6 +44,7 @@ import {
   devicesProfilesList,
   runsCancel,
   runsList,
+  sendLimits,
   settingsList,
   skillsList,
   tasksCreate,
@@ -57,6 +58,7 @@ import {
   type DeviceAndroidProfile,
   type Filter as HookFilter,
   type Input as TaskInput,
+  type SendUsage,
   type Skill,
   type Task,
 } from "../api/api.gen"
@@ -67,7 +69,10 @@ import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import { needsReauth, Reauth } from "../shell/reauth"
 import { riskyLabel, riskyMode, settingMap, type RiskyMode } from "./agent-model"
+import { LimitFields, LimitNote } from "./send-limits"
+import { limitsDraft, limitsOf } from "./send-limits-model"
 import { money, tokens } from "./usage-model"
 import {
   budgetOf,
@@ -80,6 +85,7 @@ import {
   hookLabel,
   hookOf,
   madeBy,
+  newTask,
   ofApp,
   parseParams,
   profileLabel,
@@ -107,7 +113,6 @@ import type { RouteProps } from "../routes"
 type Filter = "all" | TaskKind
 
 const EVENTS = ["server-started", "device-started", "apk-installed"] as const
-const defaultSchedule: Schedule = { kind: "daily", at: 9 * 60 }
 const browserOffset = -new Date().getTimezoneOffset()
 
 function scheduleEvents(): ScheduleEvent[] {
@@ -119,7 +124,7 @@ const errText = (err: unknown) => (err instanceof Error && err.message ? err.mes
 function approvedRefs(skills: readonly Skill[] | undefined): string[] {
   const out: string[] = []
   for (const s of skills ?? [])
-    for (const f of s.functions) if (f.status === "approved") out.push(`${s.slug}#${f.name}`)
+    for (const f of s.functions) if (f.status === "approved" && !f.view) out.push(`${s.slug}#${f.name}`)
   return out
 }
 
@@ -234,6 +239,7 @@ function TaskEditor({
   zone,
   budget,
   risky,
+  usage,
   onSaved,
 }: {
   task: Task
@@ -243,6 +249,7 @@ function TaskEditor({
   zone: { offsetMinutes: number; label?: string }
   budget?: TaskBudget
   risky?: RiskyMode
+  usage: SendUsage | undefined
   onSaved: (t: Task) => void
 }) {
   const [ref, setRef] = useState(task.ref ?? "")
@@ -261,12 +268,16 @@ function TaskEditor({
   const file = sourceOf(task)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const [limits, setLimits] = useState(() => limitsDraft(task.sendLimits))
+  const [again, setAgain] = useState(false)
+  const sendSet = limitsOf(limits)
   const parsed = parseParams(params)
   const save = () => {
     if (!parsed.ok) {
       setError(t("tasks.edit.badParams"))
       return
     }
+    if (!sendSet) return
     const profileNum = Number(profile)
     const body: TaskInput = {
       ...inputOf(task),
@@ -278,12 +289,13 @@ function TaskEditor({
       event: start === "schedule" && schedule.kind === "event" ? schedule.event : undefined,
       hook: start === "hook" ? hookOf(hook) : undefined,
       model: task.kind === "agent" && model === "fast" ? "fast" : undefined,
+      sendLimits: sendSet,
     }
     setBusy(true)
     setError(undefined)
     tasksUpdate({ id: task.id }, body)
       .then(onSaved)
-      .catch((err: unknown) => setError(errText(err)))
+      .catch((err: unknown) => (needsReauth(err) ? setAgain(true) : setError(errText(err))))
       .finally(() => setBusy(false))
   }
   const refOptions = ref && !refs.includes(ref) ? [ref, ...refs] : refs
@@ -397,6 +409,10 @@ function TaskEditor({
           {start === "hand" && <p className="text-sm text-muted-foreground">{t("tasks.when.handNote")}</p>}
         </Section>
       </div>
+      <Section title={t("tasks.send.title")}>
+        <p className="text-sm text-muted-foreground">{t("tasks.send.description")}</p>
+        <LimitFields draft={limits} usage={usage} onChange={setLimits} />
+      </Section>
       {task.agent && (
         <p className="min-w-0 text-sm text-muted-foreground">
           {t("tasks.edit.agentNote", { name: madeBy(task) ?? "" })}
@@ -408,7 +424,7 @@ function TaskEditor({
         </p>
       )}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Button variant="primary" disabled={busy || !parsed.ok || !startOk} onClick={save}>
+        <Button variant="primary" disabled={busy || !parsed.ok || !startOk || !sendSet} onClick={save}>
           {t("common.action.save")}
         </Button>
         {error && (
@@ -417,6 +433,7 @@ function TaskEditor({
           </p>
         )}
       </div>
+      <Reauth open={again} onOpenChange={setAgain} onDone={save} />
     </div>
   )
 }
@@ -541,6 +558,95 @@ function RunInspector({
   )
 }
 
+export function NewTaskForm({
+  refs,
+  onCancel,
+  onCreated,
+}: {
+  refs: string[]
+  onCancel: () => void
+  onCreated: (t: Task) => void
+}) {
+  const [kind, setKind] = useState<TaskKind>("script")
+  const [ref, setRef] = useState("")
+  const [error, setError] = useState<string>()
+  const [limits, setLimits] = useState(() => limitsDraft(undefined))
+  const [busy, setBusy] = useState(false)
+  const chosen = ref || refs[0] || ""
+  return (
+    <form
+      className="grid min-w-0 gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const f = new FormData(e.currentTarget)
+        const body = newTask({
+          name: formText(f, "name"),
+          kind,
+          ref: chosen,
+          prompt: formText(f, "prompt"),
+          limits,
+        })
+        if (!body) return
+        setBusy(true)
+        setError(undefined)
+        tasksCreate(body)
+          .then(onCreated)
+          .catch((err: unknown) => {
+            setError(errText(err))
+            setBusy(false)
+          })
+      }}
+    >
+      <KindPicker
+        {...kitProps.kindPicker}
+        value={kind}
+        onValueChange={setKind}
+        aria-label={t("tasks.new.kind")}
+        descriptions={{ script: t("tasks.new.kindScript"), agent: t("tasks.new.kindAgent") }}
+        disabledKinds={refs.length === 0 ? ["script"] : undefined}
+      />
+      <Field label={t("tasks.new.name")}>
+        <Input name="name" required maxLength={120} placeholder={t("tasks.new.namePlaceholder")} />
+      </Field>
+      {kind === "script" ? (
+        <Field label={t("tasks.script.skill")} description={refs.length === 0 ? t("tasks.new.noSkills") : undefined}>
+          <Select value={chosen} onValueChange={setRef} disabled={refs.length === 0}>
+            <SelectTrigger />
+            <SelectContent>
+              {refs.map((r) => (
+                <SelectItem key={r} value={r}>
+                  <span className="font-mono">{r}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      ) : (
+        <Field label={t("tasks.agent.instructions")}>
+          <Textarea name="prompt" required rows={4} maxLength={4000} dir="auto" />
+        </Field>
+      )}
+      <Section title={t("tasks.send.title")}>
+        <p className="text-sm text-muted-foreground">{t("tasks.send.description")}</p>
+        <LimitFields draft={limits} usage={undefined} onChange={setLimits} />
+      </Section>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          {t("common.action.cancel")}
+        </Button>
+        <Button type="submit" variant="primary" disabled={busy || !limitsOf(limits) || (kind === "script" && !chosen)}>
+          {t("tasks.new.create")}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
 function NewTaskDialog({
   open,
   onOpenChange,
@@ -552,83 +658,35 @@ function NewTaskDialog({
   refs: string[]
   onCreated: (t: Task) => void
 }) {
-  const [kind, setKind] = useState<TaskKind>("script")
-  const [ref, setRef] = useState("")
-  const [error, setError] = useState<string>()
-  const chosen = ref || refs[0] || ""
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent {...kitProps.dialogContent} title={t("tasks.new.title")}>
-        <form
-          className="grid min-w-0 gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const f = new FormData(e.currentTarget)
-            const body: TaskInput = {
-              name: formText(f, "name"),
-              kind,
-              enabled: false,
-              cron: toCron(defaultSchedule),
-              ref: kind === "script" ? chosen : undefined,
-              prompt: kind === "agent" ? formText(f, "prompt") : undefined,
-            }
-            tasksCreate(body)
-              .then((task) => {
-                setError(undefined)
-                onOpenChange(false)
-                onCreated(task)
-              })
-              .catch((err: unknown) => setError(errText(err)))
+        <NewTaskForm
+          refs={refs}
+          onCancel={() => onOpenChange(false)}
+          onCreated={(task) => {
+            onOpenChange(false)
+            onCreated(task)
           }}
-        >
-          <KindPicker
-            {...kitProps.kindPicker}
-            value={kind}
-            onValueChange={setKind}
-            aria-label={t("tasks.new.kind")}
-            descriptions={{ script: t("tasks.new.kindScript"), agent: t("tasks.new.kindAgent") }}
-            disabledKinds={refs.length === 0 ? ["script"] : undefined}
-          />
-          <Field label={t("tasks.new.name")}>
-            <Input name="name" required maxLength={120} placeholder={t("tasks.new.namePlaceholder")} />
-          </Field>
-          {kind === "script" ? (
-            <Field
-              label={t("tasks.script.skill")}
-              description={refs.length === 0 ? t("tasks.new.noSkills") : undefined}
-            >
-              <Select value={chosen} onValueChange={setRef} disabled={refs.length === 0}>
-                <SelectTrigger />
-                <SelectContent>
-                  {refs.map((r) => (
-                    <SelectItem key={r} value={r}>
-                      <span className="font-mono">{r}</span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          ) : (
-            <Field label={t("tasks.agent.instructions")}>
-              <Textarea name="prompt" required rows={4} maxLength={4000} dir="auto" />
-            </Field>
-          )}
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              {t("common.action.cancel")}
-            </Button>
-            <Button type="submit" variant="primary" disabled={kind === "script" && !chosen}>
-              {t("tasks.new.create")}
-            </Button>
-          </div>
-        </form>
+        />
       </DialogContent>
     </Dialog>
+  )
+}
+
+function TaskWaiting({ waiting }: { waiting: SendUsage["waiting"] }) {
+  const first = waiting[0]
+  if (!first) return null
+  return (
+    <div className="mb-3 grid min-w-0 justify-items-start gap-2">
+      <LimitNote limit={first.limit} />
+      <Button size="sm" variant="primary" onClick={() => navigate(`/inbox/${encodeURIComponent(first.item)}`)}>
+        {t("tasks.send.openRequest")}
+      </Button>
+      {waiting.length > 1 && (
+        <p className="text-sm text-muted-foreground">{t("tasks.send.waiting", { count: waiting.length })}</p>
+      )}
+    </div>
   )
 }
 
@@ -673,6 +731,11 @@ export default function TasksPage({ match }: RouteProps) {
         .map(runOfChat)
     },
     5000,
+  )
+  const send = useQuery(
+    `task-send:${task?.id ?? ""}`,
+    async () => (task ? sendLimits({ task: task.id }) : undefined),
+    10_000,
   )
   const runList = runs.data ?? []
   const run = runList.find((r) => r.id === runId) ?? runList[0]
@@ -835,6 +898,7 @@ export default function TasksPage({ match }: RouteProps) {
                   {actionError}
                 </p>
               )}
+              <TaskWaiting waiting={send.data?.waiting ?? []} />
               {fromSkill ? (
                 <SkillHook task={task} slug={fromSkill} hook={task.hook} />
               ) : (
@@ -847,7 +911,11 @@ export default function TasksPage({ match }: RouteProps) {
                   zone={zone}
                   budget={task.kind === "agent" ? budgetOf(usage.data, task.id) : undefined}
                   risky={settings.data && riskyMode(settingMap(settings.data))}
-                  onSaved={list.reload}
+                  usage={send.data}
+                  onSaved={() => {
+                    list.reload()
+                    send.reload()
+                  }}
                 />
               )}
               <section className="mt-3 grid min-w-0 gap-2">

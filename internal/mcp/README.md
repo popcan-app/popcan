@@ -26,6 +26,15 @@ A token marked as autonomous makes its caller `Unattended` (it never waits for t
 
 A card that allows something (`toolbox.Card.Confirms`) gets its private part, with the one-time code, only when the request's capabilities list the extension or the owner marked the token (`auth.Principal.Cards`). For such a token the mark stands for the capabilities everywhere. The program that holds the token can read the code; DECISIONS 139 accepts that.
 
+## Resources and prompts
+
+For `dev` tokens (DECISIONS 155), from `toolbox`'s `ReadResource` and `Prompt`:
+
+- `popcan://workspace/{+path}{?line}` is a file of the workspace on main, with Popcan's guides and types, a page from a line on; `popcan://runs/{run}/trace{?after}` is the trace of a run the token may read, with masked values. Each page names the address of the next one.
+- `create-skill` and `fix-last-run` are the prompts.
+- Lists go out in pages of 50. What the token's scopes do not allow is neither listed nor found; a lite token sees no resources but the pages of its cards, and no prompts.
+- A read counts as a call in `OnCall`, with its kind and never its address.
+
 ## Lite tokens
 
 A token in the mode `lite` (DECISIONS 145) gets `toolbox`'s lite tools and the functions of approved skills as tools of their own, listed anew for every request. A tool it is not offered is "unknown tool", the same as one that does not exist.

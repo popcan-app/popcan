@@ -39,7 +39,7 @@ func TestHintMissingMembers(t *testing.T) {
 
 func TestTypesIndexAndSelection(t *testing.T) {
 	idx := TypesIndex()
-	for _, want := range []string{"const db: { table, exec, query, batch }", "interface Meta { name, description, version, app, hosts, needs, repair, apps }", `"popcan/test" exports:`, "function test(name: string"} {
+	for _, want := range []string{"const db: { table, exec, query, batch, from }", `"popcan/widgets" exports:`, "function defineWidget<", "interface Meta { name, description, version, app, hosts, needs, repair, apps }", `"popcan/test" exports:`, "function test(name: string"} {
 		if !strings.Contains(idx, want) {
 			t.Errorf("index lacks %q", want)
 		}

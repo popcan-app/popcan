@@ -1,5 +1,4 @@
 import {
-  ActionForm,
   AddWidgetTile,
   Button,
   CountBadge,
@@ -32,7 +31,6 @@ import {
   dayStart,
   type CalendarEvent,
   type EventTone,
-  type ActionOutput,
   type WidgetAccent,
   type WidgetDefinition as KitWidget,
   type WidgetSize,
@@ -44,37 +42,21 @@ import {
   ArrowRight,
   Bell,
   Bot,
-  CalendarDays,
-  Camera,
   Check,
   ChevronRight,
-  Clock,
-  Code,
   Eye,
-  Globe,
   HardDrive,
-  Heart,
   KeyRound,
   LayoutGrid,
-  ListChecks,
-  Mail,
   MessageCircle,
-  Newspaper,
-  Package,
-  Play,
   ShieldCheck,
-  ShoppingCart,
   Smartphone,
   Sparkles,
-  Star,
-  TrendingUp,
-  Trophy,
-  Wallet,
   X,
-  Zap,
   type LucideIcon,
+  Table2,
 } from "lucide-react"
-import { createElement, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useState, useSyncExternalStore } from "react"
 import {
   calendarRange,
   homeLayoutPut,
@@ -93,6 +75,7 @@ import {
 } from "../api/api.gen"
 import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { ActionDialog } from "../lib/action-dialog"
 import { bytes, clock } from "../lib/format"
 import { layoutOf, moveWidget } from "../lib/home-layout"
 import { navigate } from "../lib/router"
@@ -100,11 +83,14 @@ import { useHideInBackground } from "../lib/use-hiding"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { blockIndex, hasTimer, readSecret } from "../lib/widget-face"
+import { ViewsWeatherCredit } from "../lib/weather-credit"
 import { useWidgetEvents } from "../lib/widget-events"
+import { iconOf } from "../lib/widget-icons"
 import { blockLabels, sizeLabels } from "../lib/widget-labels"
 import { REVEAL_MS, WidgetTaps, aligned, type Press } from "../lib/widget-taps"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
+import { ViewTableDialog, type ViewTableRef } from "../lib/view-table-dialog"
 import { FailingNote } from "./automation"
 import { failingNames } from "./automation-model"
 import { runStatus } from "./tasks-model"
@@ -124,48 +110,16 @@ import {
   type NeedsIcon,
   type Ref,
   type TapNotice,
-  type WidgetIcon,
   type WidgetTarget,
 } from "./home-model"
 
 const zone: ZoneOffset = (ms) => -new Date(ms).getTimezoneOffset()
-
-const ICONS: Record<WidgetIcon, LucideIcon> = {
-  bell: Bell,
-  bot: Bot,
-  calendar: CalendarDays,
-  camera: Camera,
-  cart: ShoppingCart,
-  chart: TrendingUp,
-  clock: Clock,
-  code: Code,
-  globe: Globe,
-  "hard-drive": HardDrive,
-  heart: Heart,
-  "key-round": KeyRound,
-  "layout-grid": LayoutGrid,
-  "list-checks": ListChecks,
-  mail: Mail,
-  newspaper: Newspaper,
-  package: Package,
-  play: Play,
-  smartphone: Smartphone,
-  sparkles: Sparkles,
-  star: Star,
-  trophy: Trophy,
-  wallet: Wallet,
-  zap: Zap,
-}
 
 const NEEDS_ICONS: Record<NeedsIcon, LucideIcon> = {
   shield: ShieldCheck,
   key: KeyRound,
   chat: MessageCircle,
   bell: Bell,
-}
-
-function iconOf(name: string): ReactNode {
-  return createElement((ICONS as Record<string, LucideIcon | undefined>)[name] ?? LayoutGrid)
 }
 
 const toneLabels: Record<WidgetTone, string> = {
@@ -207,6 +161,7 @@ interface Handlers {
   onShot: (shot: ShotView) => void
   onPress: (pressed: Pressed) => void
   onReveal: (w: HomeWidget, path: string) => void
+  onTable: (table: ViewTableRef) => void
 }
 
 function askForWidget() {
@@ -334,6 +289,7 @@ function Widget({
   onShot,
   onPress,
   onReveal,
+  onTable,
   now,
 }: {
   w: HomeWidget
@@ -349,6 +305,7 @@ function Widget({
 } & Handlers) {
   const title = titleOf(w)
   const actions = actionsOf(w)
+  const { table, skill } = w
   const accent = w.accent as WidgetAccent
   const menu = arrange ? (
     <span className="flex gap-0.5">
@@ -380,6 +337,7 @@ function Widget({
       title={title}
       accent={accent}
       size={w.size}
+      sizes={w.sizes?.length ? w.sizes : undefined}
       tone={w.tone}
       onSizeChange={(size) => onLook(size, w.tone)}
       onToneChange={(tone) => onLook(w.size, tone)}
@@ -389,6 +347,14 @@ function Widget({
     >
       {w.body.link && (
         <DropdownMenuItem onSelect={() => navigate(w.body.link ?? "/")}>{t("home.widget.open")}</DropdownMenuItem>
+      )}
+      {table && skill && (
+        <DropdownMenuItem
+          onSelect={() => onTable({ skill, view: table.view, title: table.title || title, size: w.size })}
+        >
+          <Table2 aria-hidden />
+          {t("home.widget.openTable")}
+        </DropdownMenuItem>
       )}
     </WidgetLookMenu>
   )
@@ -414,6 +380,11 @@ function Widget({
         footer={
           <>
             <FailingNote names={failingNames(failingLabels(kit, w.failing))} />
+            {w.viewError && (
+              <p className="line-clamp-2 text-xs text-warn" dir="auto" title={w.viewError}>
+                {t("home.widget.stale", { reason: w.viewError })}
+              </p>
+            )}
             {offline !== undefined && (
               <p className="text-xs text-muted-foreground">{t("home.widget.offline", { time: clock(offline) })}</p>
             )}
@@ -687,44 +658,6 @@ function ShotRun({ id }: { id: string }) {
   )
 }
 
-function ActionDialog({
-  target,
-  onClose,
-  onRun,
-}: {
-  target: WidgetTarget | undefined
-  onClose: () => void
-  onRun: (params: ActionOutput) => void
-}) {
-  return (
-    <Dialog
-      open={target !== undefined}
-      onOpenChange={(open) => {
-        if (!open) onClose()
-      }}
-    >
-      {target && (
-        <DialogContent
-          {...kitProps.dialogContent}
-          title={target.label}
-          description={target.skill && t("home.tap.goesTo", { skill: target.skill })}
-          showClose
-        >
-          <ActionForm
-            {...kitProps.actionForm}
-            fields={target.fields}
-            onSubmit={(output) => {
-              onClose()
-              onRun(output)
-            }}
-            onCancel={onClose}
-          />
-        </DialogContent>
-      )}
-    </Dialog>
-  )
-}
-
 function ShotDialog({ shot, onClose }: { shot: ShotView | undefined; onClose: () => void }) {
   return (
     <Dialog
@@ -758,6 +691,7 @@ export default function Page() {
   const [notice, setNotice] = useState<TapNotice>()
   const [shot, setShot] = useState<ShotView>()
   const [form, setForm] = useState<Pressed>()
+  const [table, setTable] = useState<ViewTableRef>()
   const data = (local && local.base === q.data ? local.value : q.data) ?? last?.data
   const offline = q.error ? last?.at : undefined
   const items = data?.items ?? []
@@ -816,7 +750,9 @@ export default function Page() {
     taps.set(w, path, { opening: true })
     try {
       const id = w.id.slice(w.source.length + 1)
-      const secret = readSecret(await widgetsReveal({ id }, { block, updatedAt: w.updatedAt ?? 0 }))
+      const secret = readSecret(
+        await widgetsReveal({ id }, { block, updatedAt: w.updatedAt ?? 0, size: w.sizes?.length ? w.size : undefined }),
+      )
       if (taps.opened(w, path, secret ? { secret } : { failed: true }) && secret)
         setTimeout(() => taps.hide(w.id, path), REVEAL_MS)
     } catch {
@@ -924,11 +860,13 @@ export default function Page() {
                     onShot={setShot}
                     onPress={onPress}
                     onReveal={(...args) => void reveal(...args)}
+                    onTable={setTable}
                   />
                 ))}
                 {arrange && <AddWidgetTile {...kitProps.addWidgetTile} onClick={askForWidget} />}
               </div>
             )}
+            <ViewsWeatherCredit kind="widget" />
             {arrange && hidden.length > 0 && (
               <section aria-labelledby="home-hidden" className="mt-2 grid min-w-0 gap-1.5">
                 <h3 id="home-hidden" className="text-label font-semibold text-muted-foreground">
@@ -955,6 +893,7 @@ export default function Page() {
         </div>
       </div>
       <ShotDialog shot={shot} onClose={() => setShot(undefined)} />
+      <ViewTableDialog of={table} onClose={() => setTable(undefined)} />
       <ActionDialog
         target={form?.target}
         onClose={() => setForm(undefined)}

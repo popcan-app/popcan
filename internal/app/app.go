@@ -27,6 +27,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ddns"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/gitssh"
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/housekeeping"
 	"github.com/popcan-app/popcan/internal/netapply"
@@ -39,6 +40,7 @@ import (
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/trace"
 	"github.com/popcan-app/popcan/internal/webui"
 	"github.com/popcan-app/popcan/internal/work"
@@ -63,6 +65,8 @@ type App struct {
 	Signals  *signals.Service
 	Apps     *apppolicy.Service
 
+	GitAccess *gitssh.Access
+
 	Audit        *audit.Log
 	fakePhone    *fake.Provider
 	Notify       *notify.Router
@@ -78,6 +82,8 @@ type App struct {
 	perms              *permpolicy.Applier
 	closers            []func() error
 
+	// telephony are providers that take the place of the built-in ones of their kind.
+	telephony       []telephony.Provider
 	scripts         scripthost.Engine
 	scriptContainer bool
 	scriptZone      string
@@ -102,9 +108,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.API = api.New(a.Auth)
 	a.API.SetLogger(log)
 	session.Register(a.API, a.Auth)
-	settingsapi.Register(a.API, a.Settings, func(ctx context.Context) error {
-		return api.RecentOwner(ctx, a.Auth, time.Duration(a.Settings.Int(ctx, "stash.revealMinutes"))*time.Minute, now())
-	})
+	settingsapi.Register(a.API, a.Settings, a.recentOwner)
 	a.Shell = shell.New(cfg.DataDir, Version, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.name") })
 	shell.Register(a.API, a.Shell)
 	if err := a.wireNetwork(ctx); err != nil {
@@ -117,6 +121,10 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	}
 	a.wireNetApply(ctx)
 	return a, nil
+}
+
+func (a *App) recentOwner(ctx context.Context) error {
+	return api.RecentOwner(ctx, a.Auth, time.Duration(a.Settings.Int(ctx, "stash.revealMinutes"))*time.Minute, time.Now())
 }
 
 func (a *App) Close() error {

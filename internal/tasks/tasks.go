@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/schedule"
+	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -30,11 +31,15 @@ var (
 	ErrUnavailable = errors.New("tasks: agent tasks are unavailable")
 	ErrStorage     = errors.New("tasks: storage failure")
 	// ErrBusy: the agent cannot start one more chat now, and can later.
-	ErrBusy     = errors.New("tasks: the agent is busy")
-	ErrOwned    = errors.New("tasks: a skill declares this task; change it in the skill, or turn it off")
-	ErrByEvent  = errors.New("tasks: a hook of a skill runs only when its event comes")
-	ErrFile     = errors.New("tasks: the file of this task changed, open the task again")
-	ErrCron     = schedule.ErrCron
+	ErrBusy    = errors.New("tasks: the agent is busy")
+	ErrOwned   = errors.New("tasks: a skill declares this task; change it in the skill, or turn it off")
+	ErrByEvent = errors.New("tasks: a hook of a skill runs only when its event comes")
+	ErrFile    = errors.New("tasks: the file of this task changed, open the task again")
+	ErrCron    = schedule.ErrCron
+	// ErrLimits: only the owner sets, raises or drops the sending limits of a task.
+	ErrLimits = errors.New("tasks: only the owner changes a task's sending limits")
+	// ErrRecent: the owner has to sign in again before they raise a sending limit.
+	ErrRecent   = errors.New("tasks: raising a sending limit needs a recent sign-in")
 	ErrTooOften = errors.New("tasks: an agent's schedule may not run more often than every 15 minutes")
 )
 
@@ -112,8 +117,9 @@ type Task struct {
 	UpdatedAt  int64           `json:"updatedAt"`
 
 	// Fired is the event that starts this run.
-	Fired *hooks.Event `json:"-"`
-	key   string
+	Fired  *hooks.Event `json:"-"`
+	key    string
+	Limits *sendlimits.SendLimitSet `json:"sendLimits,omitempty" doc:"The owner's limits on the SMS and mail this task sends without asking; missing means only the server's limits"`
 }
 
 type Input struct {
@@ -129,6 +135,16 @@ type Input struct {
 	Model   string          `json:"model,omitempty" enum:"agent,fast"`
 	Profile int             `json:"profile,omitempty" minimum:"0" maximum:"999"`
 	Display int             `json:"display,omitempty" minimum:"0" maximum:"64"`
+
+	Limits *sendlimits.SendLimitSet `json:"sendLimits,omitempty" doc:"Left out, the limits stay as they are. Only the owner may change them, and raise them only soon after signing in"`
+}
+
+// Limits keeps the sending limits of tasks (sendlimits.Service).
+type Limits interface {
+	Task(ctx context.Context, id string) (sendlimits.SendLimitSet, error)
+	Tasks(ctx context.Context) (map[string]sendlimits.SendLimitSet, error)
+	SetTask(ctx context.Context, id string, l sendlimits.SendLimitSet) error
+	TaskGone(ctx context.Context, id string) error
 }
 
 type Runs interface {
@@ -148,6 +164,7 @@ type Service struct {
 	now       func() time.Time
 	locMu     sync.RWMutex
 	loc       *time.Location
+	limits    Limits
 	mu        sync.Mutex
 	agent     Agent
 	onRefused func(Task, string)
@@ -205,6 +222,59 @@ func (s *Service) SetAgent(a Agent) {
 	s.mu.Lock()
 	s.agent = a
 	s.mu.Unlock()
+}
+
+// SetLimits is called once, before the first task is read.
+func (s *Service) SetLimits(l Limits) { s.limits = l }
+
+type recentKey struct{}
+
+// WithRecent marks calls of an owner's session that signed in a moment ago.
+func WithRecent(ctx context.Context) context.Context {
+	return context.WithValue(ctx, recentKey{}, true)
+}
+
+// newLimits answers the limits to store, nil when they stay as they are.
+func (s *Service) newLimits(ctx context.Context, by saver, id string, in Input) (*sendlimits.SendLimitSet, error) {
+	if in.Limits == nil {
+		return nil, nil
+	}
+	if !in.Limits.Valid() || s.limits == nil {
+		return nil, ErrInvalid
+	}
+	var old sendlimits.SendLimitSet
+	if id != "" {
+		var err error
+		if old, err = s.limits.Task(ctx, id); err != nil {
+			return nil, ErrStorage
+		}
+	}
+	if old.Equal(*in.Limits) {
+		return nil, nil
+	}
+	if by != (saver{}) {
+		return nil, ErrLimits
+	}
+	if recent, _ := ctx.Value(recentKey{}).(bool); !recent && old.Raises(*in.Limits) {
+		return nil, ErrRecent
+	}
+	return in.Limits, nil
+}
+
+func (s *Service) withLimits(ctx context.Context, list []Task) ([]Task, error) {
+	if s.limits == nil || len(list) == 0 {
+		return list, nil
+	}
+	all, err := s.limits.Tasks(ctx)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	for i := range list {
+		if l, ok := all[list[i].ID]; ok {
+			list[i].Limits = &l
+		}
+	}
+	return list, nil
 }
 
 func (s *Service) OnRefused(f func(t Task, reason string)) {
@@ -368,13 +438,23 @@ func (s *Service) create(ctx context.Context, by saver, in Input) (Task, error) 
 func (s *Service) insert(ctx context.Context, by saver, in Input, source, key string) (Task, error) {
 	now := s.now()
 	id := ids.New("task_")
-	err := s.q.InsertTask(ctx, db.InsertTaskParams{
+	limits, err := s.newLimits(ctx, by, "", in)
+	if err != nil {
+		return Task{}, err
+	}
+	if limits != nil && s.limits.SetTask(ctx, id, *limits) != nil {
+		return Task{}, ErrStorage
+	}
+	err = s.q.InsertTask(ctx, db.InsertTaskParams{
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
 		Params: string(in.Params), Prompt: in.Prompt, Profile: int64(in.Profile), Display: int64(in.Display),
 		NextAt: s.nextAt(in.Enabled, in.Cron, now), CreatedAt: now.Unix(), UpdatedAt: now.Unix(), TokenID: by.token,
 		Agent: by.agent, AgentLabel: by.label, AgentConnection: by.connection, Hook: hookText(in.Hook), Model: in.Model, Source: source, SourceKey: key,
 	})
 	if err != nil {
+		if limits != nil {
+			_ = s.limits.SetTask(context.WithoutCancel(ctx), id, sendlimits.SendLimitSet{})
+		}
 		return Task{}, ErrStorage
 	}
 	return s.Get(ctx, id)
@@ -416,6 +496,10 @@ func (s *Service) update(ctx context.Context, by saver, id string, in Input) (Ta
 	if strings.HasPrefix(old.Source, SourceSkill) {
 		return Task{}, ErrOwned
 	}
+	limits, err := s.newLimits(ctx, by, id, in)
+	if err != nil {
+		return Task{}, err
+	}
 	if by == (saver{}) && old.Agent != "" && sameRun(old, in) {
 		by = old.maker()
 	}
@@ -431,7 +515,14 @@ func (s *Service) update(ctx context.Context, by saver, id string, in Input) (Ta
 			return Task{}, err
 		}
 	}
-	return s.replace(ctx, by, old, in, source, key)
+	t, err := s.replace(ctx, by, old, in, source, key)
+	if err != nil || limits == nil {
+		return t, err
+	}
+	if s.limits.SetTask(ctx, id, *limits) != nil {
+		return Task{}, ErrStorage
+	}
+	return s.Get(ctx, id)
 }
 
 func (s *Service) replace(ctx context.Context, by saver, old Task, in Input, source, key string) (Task, error) {
@@ -559,6 +650,9 @@ func (s *Service) remove(ctx context.Context, id string) error {
 	if s.onDeleted != nil {
 		s.onDeleted(ctx, id)
 	}
+	if s.limits != nil {
+		_ = s.limits.TaskGone(context.WithoutCancel(ctx), id)
+	}
 	return nil
 }
 
@@ -570,7 +664,17 @@ func (s *Service) Get(ctx context.Context, id string) (Task, error) {
 	if err != nil {
 		return Task{}, ErrStorage
 	}
-	return fromRow(r), nil
+	t := fromRow(r)
+	if s.limits != nil {
+		l, err := s.limits.Task(ctx, id)
+		if err != nil {
+			return Task{}, ErrStorage
+		}
+		if !l.Empty() {
+			t.Limits = &l
+		}
+	}
+	return t, nil
 }
 
 func (s *Service) List(ctx context.Context) ([]Task, error) {
@@ -582,7 +686,7 @@ func (s *Service) List(ctx context.Context) ([]Task, error) {
 	for _, r := range rows {
 		out = append(out, fromRow(r))
 	}
-	return out, nil
+	return s.withLimits(ctx, out)
 }
 
 func (s *Service) RunNow(ctx context.Context, by auth.Principal, id string) (Task, error) {

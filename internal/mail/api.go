@@ -25,6 +25,8 @@ func apiErr(err error) error {
 		return huma.Error409Conflict("this mailbox has no outgoing server")
 	case errors.Is(err, ErrNoOriginal):
 		return huma.Error404NotFound("the original message was not kept")
+	case errors.Is(err, ErrUnsure):
+		return huma.Error502BadGateway("the message may have been sent; look at the mailbox before sending it again")
 	case errors.Is(err, ErrSend):
 		return huma.Error502BadGateway("the outgoing server did not take the message")
 	case errors.Is(err, ErrUnavailable):

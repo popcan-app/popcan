@@ -9,6 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -92,7 +93,14 @@ func (s *Service) isReply(ctx context.Context, line, peer string) bool {
 	return err == nil && n > 0
 }
 
-func (s *Service) askToSend(ctx context.Context, v Viewer, l db.TelLine, to, text string) (SmsSendResult, error) {
+func message(l db.TelLine, to, text string) sendlimits.Message {
+	return sendlimits.Message{
+		Channel: sendlimits.SMS, Count: 1, Sender: "An API token", Key: l.ID + "\n" + to + "\n" + text,
+		Title: "Send an SMS to " + to, Body: text, Details: "From " + l.Label + " (" + l.Number + ")",
+	}
+}
+
+func (s *Service) askToSend(ctx context.Context, v Viewer, l db.TelLine, to, text string, pass sendlimits.Pass) (SmsSendResult, error) {
 	if s.approvals == nil {
 		return SmsSendResult{}, ErrForbidden
 	}
@@ -104,10 +112,10 @@ func (s *Service) askToSend(ctx context.Context, v Viewer, l db.TelLine, to, tex
 	if err != nil {
 		return SmsSendResult{}, err
 	}
-	sender := "An API token"
+	m := message(l, to, text)
 	t, err := s.approvals.RequestApproval(ctx, inbox.ApprovalRequest{
-		Asker: Asker, Ref: id, Sender: sender, SenderKey: "numbers:token:" + token,
-		Title: "Send an SMS to " + to, Body: text, Details: "From " + l.Label + " (" + l.Number + ")", TTL: pendingTTL,
+		Asker: Asker, Ref: id, Sender: m.Sender, SenderKey: "numbers:token:" + token,
+		Title: m.Title, Body: m.Body, Details: m.Details, TTL: pendingTTL, Limit: pass.Stop, TaskID: pass.Task,
 	})
 	if err != nil || t.ID == "" {
 		_ = s.st.Q.TelPendingDelete(ctx, id)
@@ -116,8 +124,12 @@ func (s *Service) askToSend(ctx context.Context, v Viewer, l db.TelLine, to, tex
 		}
 		return SmsSendResult{}, ErrForbidden
 	}
-	s.log.Info("sms send waits for the owner", "line", l.ID, "approval", t.ID)
-	return SmsSendResult{Status: StatusPending, Approval: t.ID}, nil
+	s.log.Info("sms send waits for the owner", "line", l.ID, "approval", t.ID, "limit", pass.Stop != nil)
+	out := SmsSendResult{Status: StatusPending, Approval: t.ID}
+	if pass.Stop != nil {
+		out.Note = pass.Stop.Note()
+	}
+	return out, nil
 }
 
 func (s *Service) queuePending(ctx context.Context, p db.TelPendingInsertParams) error {
@@ -149,7 +161,7 @@ func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
 	}
 	l, to, text, err := s.sendable(ctx, p.LineID, p.Peer, p.Text)
 	if err == nil {
-		_, err = s.sendNow(ctx, l, to, text)
+		_, _, err = s.sendNow(ctx, l, to, text)
 	}
 	if err != nil {
 		s.log.Warn("approved sms not sent", "approval", r.ItemID, "error", errName(err))
@@ -197,6 +209,8 @@ func failReason(err error) string {
 		return "The line cannot send SMS"
 	case errors.Is(err, ErrPartial):
 		return "Only part of the message was sent"
+	case errors.Is(err, ErrUnsure):
+		return "The provider did not confirm it, so it may have been sent"
 	case errors.Is(err, ErrSend):
 		return "The provider did not take the message"
 	case errors.Is(err, ErrNotFound):
@@ -215,6 +229,8 @@ func errName(err error) string {
 		return "partial"
 	case errors.Is(err, ErrPriceUnknown):
 		return "price-unknown"
+	case errors.Is(err, ErrUnsure):
+		return "unsure"
 	case errors.Is(err, ErrSend):
 		return "send"
 	case errors.Is(err, ErrNotFound):

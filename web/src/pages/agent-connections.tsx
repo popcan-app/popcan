@@ -3,6 +3,7 @@ import {
   type BackendUsage,
   Button,
   CodeBlock,
+  DeviceCode,
   Dialog,
   DialogContent,
   Field,
@@ -34,9 +35,10 @@ import {
   type AgentStatus,
   type ExternalAgent,
   type ModelConnection,
+  type SignIn,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
-import { t } from "../i18n"
+import { locale, t, tIf } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
@@ -46,6 +48,7 @@ import {
   connStatus,
   draftProblem,
   emptyDraft,
+  hostList,
   modelNameOk,
   providerKey,
   PROVIDERS,
@@ -154,11 +157,22 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
   )
 }
 
+function ExternalFacts({ agent }: { agent: ExternalAgent }) {
+  const about = tIf(`agentp.ext.about.${agent.id}`)
+  return (
+    <>
+      {about ? <p>{about}</p> : null}
+      {agent.hosts.length > 0 ? <p>{t("agentp.ext.reach", { hosts: hostList(agent.hosts, locale) })}</p> : null}
+    </>
+  )
+}
+
 function ExternalNotes({ agent }: { agent: ExternalAgent }) {
   return (
     <div className="grid gap-2 text-sm text-muted-foreground">
       <p>{t("agentp.ext.planNote", { vendor: agent.vendor })}</p>
       <p>{t("agentp.ext.ownerOnly")}</p>
+      <ExternalFacts agent={agent} />
       <a
         href={agent.termsUrl}
         target="_blank"
@@ -322,7 +336,9 @@ function SignInSteps({
   vendor: string
   onDone: () => void
 }) {
-  const [page, setPage] = useState<string>()
+  const now = useNow()
+  const [page, setPage] = useState<SignIn>()
+  const [copied, setCopied] = useState(false)
   const [code, setCode] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -341,10 +357,43 @@ function SignInSteps({
       setBusy(false)
     })
   }
-  const start = () => run(agentSignIn({ id: c.id }).then((p) => setPage(p.url)))
+  const start = () => {
+    setCopied(false)
+    run(
+      agentSignIn({ id: c.id }).then((p) => {
+        setPage(p)
+        onDone()
+      }),
+    )
+  }
+  const cancel = () => run(agentSignInCancel({ id: c.id }).then(() => setPage(undefined)))
+  if (page?.code && !c.signInFailed) {
+    const { code: userCode } = page
+    return (
+      <div className="grid min-w-0 gap-2.5">
+        <DeviceCode
+          {...kitProps.deviceCode}
+          userCode={userCode}
+          verificationUrl={page.url}
+          expiresAt={page.expiresAt * 1000}
+          now={now}
+          instruction={t("agentp.ext.signIn.deviceHint", { vendor })}
+          copied={copied}
+          onCopy={(text) => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
+          onCancel={cancel}
+          onRestart={start}
+        />
+        {error ? (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    )
+  }
   return (
     <div className="grid min-w-0 gap-2.5">
-      {page ? (
+      {page && !page.code ? (
         <form
           className="grid min-w-0 gap-2.5"
           onSubmit={(e) => {
@@ -353,7 +402,7 @@ function SignInSteps({
           }}
         >
           <a
-            href={page}
+            href={page.url}
             target="_blank"
             rel="noreferrer noopener"
             className={buttonVariants({ size: "sm", className: "w-fit" })}
@@ -373,13 +422,7 @@ function SignInSteps({
             <Button type="submit" size="sm" variant="primary" disabled={busy || !code.trim()}>
               {t("agentp.ext.signIn.finish")}
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => run(agentSignInCancel({ id: c.id }).then(() => setPage(undefined)))}
-            >
+            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={cancel}>
               {t("agentp.ext.signIn.cancel")}
             </Button>
           </div>
@@ -387,6 +430,11 @@ function SignInSteps({
       ) : (
         <>
           <p className="text-sm">{t("agentp.ext.signIn.intro", { name: c.name, vendor })}</p>
+          {c.signInFailed ? (
+            <p role="alert" className="text-sm text-danger">
+              {t("agentp.ext.signIn.deviceFailed")}
+            </p>
+          ) : null}
           <Button size="sm" variant="primary" className="w-fit" disabled={busy} onClick={start}>
             {t("agentp.ext.signIn.start")}
           </Button>
@@ -482,6 +530,17 @@ function ExternalCard({
       <Tag size="sm" className="w-fit">
         {t("agentp.ext.experimental")}
       </Tag>
+      {agent ? (
+        <div className="grid min-w-0 gap-1 text-sm text-muted-foreground">
+          <p>{t("agentp.ext.version", { version: agent.version })}</p>
+          <details className="min-w-0">
+            <summary className="w-fit cursor-pointer">{t("agentp.group.may")}</summary>
+            <div className="grid gap-1 pt-1.5">
+              <ExternalFacts agent={agent} />
+            </div>
+          </details>
+        </div>
+      ) : null}
       {c.state === "sign-in" ? (
         <SignInSteps connection={c} vendor={agent?.vendor ?? c.name} onDone={onChanged} />
       ) : null}

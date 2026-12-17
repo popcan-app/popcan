@@ -12,12 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
-	"sync/atomic"
-	"time"
 
 	"github.com/popcan-app/popcan/internal/sqlview"
-	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 var (
@@ -100,107 +96,6 @@ func truncName(s string) string {
 	return s
 }
 
-type conn struct {
-	mu   sync.Mutex
-	db   *sql.DB
-	c    *sql.Conn
-	mode atomic.Int32
-	used time.Time
-}
-
-type Store struct {
-	dir  string
-	now  func() time.Time
-	mu   sync.Mutex
-	open map[string]*conn
-
-	policies *db.Queries
-}
-
-func New(dir string, now func() time.Time) *Store {
-	return &Store{dir: dir, now: now, open: map[string]*conn{}}
-}
-
-func (s *Store) Close() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var errs []error
-	for k, c := range s.open {
-		errs = append(errs, c.close())
-		delete(s.open, k)
-	}
-	return errors.Join(errs...)
-}
-
-func (c *conn) close() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	_ = c.c.Close()
-	return c.db.Close()
-}
-
-func (s *Store) path(o Owner, file string) string {
-	return filepath.Join(s.dir, o.Kind, o.ID, file+".db")
-}
-
-func (s *Store) conn(ctx context.Context, o Owner, file string, create bool) (*conn, error) {
-	if !o.Valid() {
-		return nil, fmt.Errorf("%w: owner %s", ErrInvalid, truncName(o.String()))
-	}
-	if !ValidFile(file) {
-		return nil, FileError(file)
-	}
-	key := o.String() + "/" + file
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if c, ok := s.open[key]; ok {
-		c.used = s.now()
-		return c, nil
-	}
-	p := s.path(o, file)
-	if _, err := os.Stat(p); err != nil {
-		if !create {
-			return nil, ErrNotFound
-		}
-		files, _ := s.files(o)
-		if len(files) >= MaxFiles {
-			return nil, fmt.Errorf("%w: files", ErrTooLarge)
-		}
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			return nil, ErrFailed
-		}
-	}
-	if len(s.open) >= MaxOpen {
-		var oldest string
-		for k, c := range s.open {
-			if oldest == "" || c.used.Before(s.open[oldest].used) {
-				oldest = k
-			}
-		}
-		_ = s.open[oldest].close()
-		delete(s.open, oldest)
-	}
-	dsn := "file:" + p + fmt.Sprintf("?_pragma=journal_mode(WAL)&_pragma=busy_timeout(2000)&_pragma=max_page_count(%d)&_pragma=trusted_schema(0)", maxPages(p))
-	db, err := sql.Open("sqlite", dsn)
-	if err != nil {
-		return nil, ErrFailed
-	}
-	db.SetMaxOpenConns(1)
-	sc, err := db.Conn(ctx)
-	if err != nil {
-		_ = db.Close()
-		return nil, ErrFailed
-	}
-	c := &conn{db: db, c: sc, used: s.now()}
-	if err := sqlview.Configure(sc, func() Mode { return Mode(c.mode.Load()) }); err != nil {
-		_ = sc.Close()
-		_ = db.Close()
-		return nil, ErrFailed
-	}
-	s.open[key] = c
-	return c, nil
-}
-
 type ExecResult struct {
 	RowsAffected int64 `json:"rowsAffected"`
 	LastInsertID int64 `json:"lastInsertId"`
@@ -227,20 +122,27 @@ func (s *Store) exec(ctx context.Context, o Owner, file, q string, args []any, m
 	if err != nil {
 		return ExecResult{}, err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.mode.Store(int32(mode))
+	defer s.release(c)
 	ctx, cancel := context.WithTimeout(ctx, StmtTimeout)
 	defer cancel()
-	r, err := c.c.ExecContext(ctx, q, sqlview.NormArgs(args)...)
+	var out ExecResult
+	wrote, err := c.write(ctx, mode, func(ctx context.Context, w *sql.Conn) error {
+		r, err := w.ExecContext(ctx, q, sqlview.NormArgs(args)...)
+		if err != nil {
+			return sqlview.MapErr(err)
+		}
+		out.RowsAffected, _ = r.RowsAffected()
+		out.LastInsertID, _ = r.LastInsertId()
+		return nil
+	})
+	s.told(o, wrote, err)
 	if err != nil {
-		return ExecResult{}, sqlview.MapErr(err)
+		return ExecResult{}, err
 	}
-	ra, _ := r.RowsAffected()
-	id, _ := r.LastInsertId()
-	return ExecResult{RowsAffected: ra, LastInsertID: id}, nil
+	return out, nil
 }
 
+// Query answers from a reader, so it never waits for a write. A statement that writes and returns rows runs on the writer.
 func (s *Store) Query(ctx context.Context, o Owner, file, q string, args []any, mode Mode) (Result, error) {
 	if err := sqlview.CheckSQL(q, args); err != nil {
 		return Result{}, err
@@ -253,10 +155,25 @@ func (s *Store) Query(ctx context.Context, o Owner, file, q string, args []any, 
 	if err != nil {
 		return Result{}, err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.mode.Store(int32(mode))
-	return sqlview.Query(ctx, c.c, q, args, sqlview.Options{})
+	defer s.release(c)
+	out, err := c.read(ctx, q, args)
+	if mode == ModeRead || !errors.Is(err, ErrDenied) {
+		return out, err
+	}
+	if used, _ := s.Size(o); used > MaxOwnerBytes {
+		return Result{}, fmt.Errorf("%w: storage", ErrTooLarge)
+	}
+	ctx, cancel := context.WithTimeout(ctx, StmtTimeout)
+	defer cancel()
+	wrote, err := c.write(ctx, mode, func(ctx context.Context, w *sql.Conn) error {
+		out, err = sqlview.Query(ctx, w, q, args, sqlview.Options{})
+		return err
+	})
+	s.told(o, wrote, err)
+	if err != nil {
+		return Result{}, err
+	}
+	return out, nil
 }
 
 type FileInfo struct {
@@ -340,18 +257,11 @@ func (s *Store) Reset(o Owner) error {
 	if !o.Valid() {
 		return ErrInvalid
 	}
-	s.mu.Lock()
-	prefix := o.String() + "/"
-	for k, c := range s.open {
-		if strings.HasPrefix(k, prefix) {
-			_ = c.close()
-			delete(s.open, k)
-		}
-	}
-	s.mu.Unlock()
+	defer s.freeze(o)()
 	if err := os.RemoveAll(filepath.Join(s.dir, o.Kind, o.ID)); err != nil {
 		return ErrFailed
 	}
+	s.told(o, true, nil)
 	return nil
 }
 
@@ -380,25 +290,13 @@ func (s *Store) Files(o Owner) ([]FileInfo, error) {
 	return s.files(o)
 }
 
-func (s *Store) closeOwner(o Owner) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	prefix := o.String() + "/"
-	for k, c := range s.open {
-		if strings.HasPrefix(k, prefix) {
-			_ = c.close()
-			delete(s.open, k)
-		}
-	}
-}
-
 // Rename moves an owner's folder to another id of the same kind (a skill renamed after its
 // app). Nothing happens when the old folder is gone or the new one exists.
 func (s *Store) Rename(from, to Owner) error {
 	if !from.Valid() || !to.Valid() || from.Kind != to.Kind {
 		return ErrInvalid
 	}
-	s.closeOwner(from)
+	defer s.freeze(from)()
 	src, dst := filepath.Join(s.dir, from.Kind, from.ID), filepath.Join(s.dir, to.Kind, to.ID)
 	if _, err := os.Stat(src); errors.Is(err, fs.ErrNotExist) {
 		return nil

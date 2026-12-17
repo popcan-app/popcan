@@ -39,7 +39,7 @@ func recordedCall(t *testing.T, a *App, id string) {
 	if err := a.Store.Q.CallLogInsert(ctx, db.CallLogInsertParams{ID: id, LineID: "tl_1", Peer: "+15550142", Direction: "in", Status: "voicemail", At: time.Now().Unix()}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Store.Q.CallLogSetMedia(ctx, db.CallLogSetMediaParams{Media: "voicemail", MediaSeconds: 2, Peaks: "[]", ID: id}); err != nil {
+	if _, err := a.Store.Q.CallLogSetMedia(ctx, db.CallLogSetMediaParams{Media: "voicemail", MediaSeconds: 2, Peaks: "[]", ID: id}); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(a.Config.DataDir, "calls")
@@ -170,5 +170,43 @@ func TestCallsBecomeText(t *testing.T) {
 		if s == "numbers.read" {
 			t.Fatal("the built-in agent got a right it did not have")
 		}
+	}
+}
+
+func TestDeletingALineRemovesItsAudio(t *testing.T) {
+	ctx := t.Context()
+	a, err := Build(context.Background(), config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	for _, n := range []string{"1", "2"} {
+		if err := errors.Join(
+			a.Store.Q.TelAccountInsert(ctx, db.TelAccountInsertParams{ID: "ta_" + n, Provider: "sip", Name: "Home", Account: "x", HookID: "h" + n, CreatedAt: 1}),
+			a.Store.Q.TelLineUpsert(ctx, db.TelLineUpsertParams{ID: "tl_" + n, AccountID: "ta_" + n, Number: "+1555010" + n, Label: "Home", Accent: "ok", Caps: "[]", CreatedAt: 1}),
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := func() (names []string) {
+		l, _ := os.ReadDir(filepath.Join(a.Config.DataDir, "calls"))
+		for _, f := range l {
+			names = append(names, f.Name())
+		}
+		return names
+	}
+	recordedCall(t, a, "tc_a")
+	if _, err := a.Surfaces.Numbers.Release(ctx, "tl_1", "+15550101"); err != nil || len(files()) != 0 {
+		t.Fatal("releasing a line left its audio", err, files())
+	}
+	if err := a.Store.Q.TelLineUpsert(ctx, db.TelLineUpsertParams{ID: "tl_1", AccountID: "ta_1", Number: "+15550101", Label: "Home", Accent: "ok", Caps: "[]", CreatedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	recordedCall(t, a, "tc_b")
+	if err := a.Surfaces.Numbers.Disconnect(ctx, "ta_2"); err != nil || len(files()) != 1 {
+		t.Fatal("disconnecting a provider took another line's audio", err, files())
+	}
+	if err := a.Surfaces.Numbers.Disconnect(ctx, "ta_1"); err != nil || len(files()) != 0 {
+		t.Fatal("disconnecting a provider left audio", err, files())
 	}
 }

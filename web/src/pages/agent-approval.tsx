@@ -40,9 +40,9 @@ function Decision({ item, onDone }: { item: InboxItem; onDone: () => void }) {
           <ApprovalCard
             {...kitProps.approvalCard}
             title={item.title}
-            description={item.payment ? item.body : undefined}
+            description={item.payment || item.limit ? item.body : undefined}
             requester={item.sender}
-            details={item.details || item.payment ? <ApprovalDetails item={item} /> : undefined}
+            details={item.details || item.payment || item.limit ? <ApprovalDetails item={item} /> : undefined}
             now={now}
             expiresAt={(item.expiresAt ?? 0) * 1000}
             footnote={t("inbox.approval.footnote")}

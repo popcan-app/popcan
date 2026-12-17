@@ -1,6 +1,7 @@
 package toolbox
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,9 @@ import (
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/cards"
 	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 const (
@@ -105,7 +108,11 @@ func (d Deps) askResult(ctx context.Context, c Caller, a asks.Ask, options, miss
 	if err != nil || a.Status != asks.StatusPending {
 		return res, err
 	}
-	card := askCard{askStatus: st, Who: a.Who, Text: a.Body, Options: options, Fields: a.Fields}
+	text := a.Body
+	if a.Limit != nil {
+		text = strings.TrimSpace(text + "\n\n" + a.Limit.Why())
+	}
+	card := askCard{askStatus: st, Who: a.Who, Text: text, Options: options, Fields: a.Fields}
 	card.Status = a.Status
 	if card.Options == nil {
 		card.Options = []string{}
@@ -304,6 +311,7 @@ type runRequest struct {
 	Kind    string              `json:"kind"`
 	Title   string              `json:"title"`
 	Payment *askform.AskPayment `json:"payment,omitempty"`
+	Why     string              `json:"why,omitempty"`
 	Link    string              `json:"link"`
 }
 
@@ -315,7 +323,37 @@ func (d Deps) requestsOf(ctx context.Context, r runs.SkillRun) []runRequest {
 	var out []runRequest
 	for _, a := range d.Owner.OfRun(ctx, r.ID) {
 		if a.Status == asks.StatusPending {
-			out = append(out, runRequest{ID: a.ID, Kind: a.Kind, Title: a.Title, Payment: a.Payment, Link: askLink(ctx, a)})
+			q := runRequest{ID: a.ID, Kind: a.Kind, Title: a.Title, Payment: a.Payment, Link: askLink(ctx, a)}
+			if a.Limit != nil {
+				q.Why = a.Limit.Note()
+			}
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+const kindSignIn = "signin"
+
+// awaited names a request a run waits for, without what it asks about or where it is answered.
+type awaited struct {
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Title string `json:"title"`
+}
+
+// waitsFor are all open requests of a waiting run, sign-ins too. The caller was checked against the run before.
+func (d Deps) waitsFor(ctx context.Context, r runs.SkillRun) []awaited {
+	var out []awaited
+	for _, q := range d.requestsOf(ctx, r) {
+		out = append(out, awaited{ID: q.ID, Kind: q.Kind, Title: q.Title})
+	}
+	if d.SignIn == nil || r.Status != runs.StatusWaiting {
+		return out
+	}
+	for _, t := range d.SignIn.OfRun(ctx, r.ID) {
+		if t.Status == signin.StatusPending {
+			out = append(out, awaited{ID: t.ID, Kind: kindSignIn, Title: textcap.Line("Sign in to "+cmp.Or(t.Label, t.Site, t.App), asks.MaxTitle)})
 		}
 	}
 	return out

@@ -17,7 +17,7 @@ var (
 
 func code(p string) bool {
 	switch path.Ext(p) {
-	case ".ts", ".tsx", ".js", ".mjs", ".cjs":
+	case ".ts", ".tsx", ".mdx", ".js", ".mjs", ".cjs":
 		return true
 	}
 	return false

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
-	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/codes"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
@@ -35,7 +34,7 @@ func (a *App) wireComms(ctx context.Context) {
 	fetcher := imap.New(imap.Options{})
 	a.Surfaces.Mail = mail.New(mail.Options{
 		Store: a.Store, Secrets: sec, Fetcher: fetcher, Lister: fetcher, Watcher: fetcher, Sender: smtp.New(smtp.Options{}),
-		Images: newMailImages(), Config: a.Settings, Approve: a.approveMail, Auto: asks.IsGranted, Now: time.Now, Log: a.Log,
+		Images: newMailImages(), Config: a.Settings, Approve: a.approveMail, Auto: a.sendsAlone, Gate: sendGate{a}, Now: time.Now, Log: a.Log,
 	})
 	a.Surfaces.Mail.OnNew(a.signalMail)
 	mail.Register(a.API, a.Surfaces.Mail)
@@ -52,8 +51,8 @@ func (a *App) wireComms(ctx context.Context) {
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Codes.Run(ctx, time.Minute) })
 
 	a.Surfaces.Numbers = numbers.New(numbers.Options{
-		Store: a.Store, Secrets: sec, Settings: a.Settings, Approvals: a.Surfaces.Inbox, Auto: asks.IsGranted, Drafter: numbersDrafter{a}, Now: time.Now, Log: a.Log,
-		Providers: []telephony.Provider{zadarma.New("", nil), twilio.New("", nil), telnyx.New("", nil), vonage.New("", nil), plivo.New("", nil)},
+		Store: a.Store, Secrets: sec, Settings: a.Settings, Approvals: a.Surfaces.Inbox, Auto: a.sendsAlone, Gate: sendGate{a}, Drafter: numbersDrafter{a}, Now: time.Now, Log: a.Log,
+		Providers: append([]telephony.Provider{zadarma.New("", nil), twilio.New("", nil), telnyx.New("", nil), vonage.New("", nil), plivo.New("", nil)}, a.telephony...),
 	})
 	a.Surfaces.Numbers.OnNew(a.signalSMS)
 	a.Surfaces.Inbox.OnResolved(numbers.Asker, inbox.CallbackFunc(a.Surfaces.Numbers.Resolved))
@@ -68,7 +67,7 @@ const mailApprovalTTL = 24 * time.Hour
 func (a *App) approveMail(ctx context.Context, r mail.Approval) (string, error) {
 	t, err := a.Surfaces.Inbox.RequestApproval(ctx, inbox.ApprovalRequest{
 		Asker: mail.ApprovalAsker, Ref: r.Ref, Sender: r.Sender, SenderKey: "mail:" + r.Sender,
-		Title: r.Title, Body: r.Body, Details: r.Details, TTL: mailApprovalTTL,
+		Title: r.Title, Body: r.Body, Details: r.Details, TTL: mailApprovalTTL, Limit: r.Limit, TaskID: r.Task,
 	})
 	return t.ID, err
 }

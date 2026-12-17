@@ -16,27 +16,29 @@ const Guide = `How to write a skill that keeps working. skills_types has the API
 
 Files, one job each:
 - index.ts: only meta and re-exports: import type { Meta } from "popcan", export const meta: Meta = { name, description, app, hosts }, export { sync } from "./sync". No logic, no types.
-- types.ts: interfaces and types: the app's API responses as traffic_get shows them, your table rows, params and results. Import them with import type { Order } from "./types".
+- types.ts: interfaces and types: API responses as traffic_get shows them, params and results.
 - one file per feature (sync.ts, offers.ts): the fn(...) functions. Thin: taps and traffic.capture, then a parser.
-- parse.ts (or helpers.ts): pure functions that turn a decoded response into your types, rows or Wallet input. No devices, traffic, db or Date.now() in them. utils.ts: generic helpers (numbers, dates, money).
-- ../../shared/: helpers of several skills; edit with workspace_edit.
-- stash.ts, network.ts, media.ts, backup.ts, tasks.ts (hooks.onMail and the like), when needed: exports of define functions. The owner approves each widening.
+- parse.ts (or helpers.ts): pure functions from a decoded response to your types and rows. No devices, traffic, db or Date.now() in them.
+- db.ts: defineDatabase with migrations and tables. Add a migration, never change one that ran.
+- wallet.ts, widgets.tsx or widgets/<name>.tsx, pages/<name>.mdx: defineWallet, defineWidget and definePage draw from the database and are never called. Popcan redraws when rows change; time and weather go in dependsOn. A page over several skills is a workflow with reads.
+- ../../shared/: helpers of several skills (workspace_edit).
+- stash.ts, network.ts, media.ts, backup.ts, tasks.ts (hooks.onMail and the like), when needed: define functions. The owner approves each widening.
 
-Tests: import { test, expect } from "popcan/test"; skills_test runs every *.test.ts against fakes.
+Tests: import { test, expect, testWidget } from "popcan/test"; skills_test runs every *.test.ts against fakes.
 - parse.ts gets parse.test.ts beside it. Cover edge cases: an empty list, a missing field, "2,50" and "" as numbers, DST changes, an unknown status.
-- Fixtures are real data: skills_fixture saves flows of your work (up to 20 in one call) into fixtures/ with credentials redacted and lists cut to a few items (import order from "./fixtures/order.json"); with traffic it also adds the flow to fixtures/traffic.json, which feeds traffic.* in tests. Keep fixtures small.
-- ai.* answers from fixtures/ai.json (its shape is in skills_types).
-- fixtures/ui.json feeds the fake device's UI tree; db starts empty in each test file.
+- A widget gets test("fits", () => testWidget(orders)), a page testPage(page).
+- Fixtures are real data: skills_fixture saves flows of your work into fixtures/, redacted and cut (import order from "./fixtures/order.json"); with traffic it also adds the flow to fixtures/traffic.json, which feeds traffic.* in tests.
+- ai.* answers from fixtures/ai.json, the device's UI tree from fixtures/ui.json; db starts empty in each test file.
 
-Storage: rows go in db.table, not hand-written SQL:
-const orders = db.table<Order>("shop", "orders", { columns: { id: "text", ts: "int", sum: "real", raw: "json" }, indexes: ["ts"] })
-orders.upsert(rows) writes many rows in one transaction; orders.find({ ts: { gte: since } }, { orderBy: "ts desc", limit: 50 }). Files go in storage.*.
+Storage: data.tables.orders.upsert(rows) writes many rows in one transaction; find({ ts: { gte: since } }, { orderBy: "ts desc", limit: 50 }). Without db.ts, db.table(file, name, spec) makes its table itself. Files go in storage.*. query is for reports, joins and FTS5 search.
 
-Wallet: write the skill before you add offers by hand: skills_dryrun checks the items and the first skills_call saves the card and all offers (wallet.upsert, then one wallet.offers per card), taking over a card you already saved under the same key.
+Views: over about 50 rows, give the widget or item table: { table, columns, order, search, filter, child } and Popcan pages it.
+
+Wallet: write the skill before adding offers by hand. Without wallet.ts: wallet.upsert, then one wallet.offers per card.
 
 Models: ai.extract reads text no parser can; check its answers.
 
-Sign-ins: signin.request({ slot }), then signin.fill, in a step; code never sees a password.
+Sign-ins: signin.request({ slot }), then signin.fill, in a step.
 
 Repeated runs: task.lastSnapshots(1) and task.saveSnapshot(data) show what is new. Stuck on an unknown screen: agent.handoff({ reason }).
 
@@ -49,6 +51,9 @@ var (
 	plainExport = regexp.MustCompile(`(?m)^[ \t]*export[ \t]+(?:async[ \t]+)?function[ \t]+([A-Za-z_$][\w$]*)|^[ \t]*export[ \t]+const[ \t]+([A-Za-z_$][\w$]*)[ \t]*=[ \t]*(?:async[ \t]*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)[ \t]*(?::[^=\n]+)?=>`)
 	importFrom  = regexp.MustCompile(`(?:from|import)[ \t]*\(?[ \t]*["'](\.{1,2}/[^"']+)["']`)
 	parsing     = regexp.MustCompile(`\b(?:traffic\.(?:json|replay)|JSON\.parse|http\.fetch)\(`)
+	sourceFile  = regexp.MustCompile(`\.(?:tsx?|js)$`)
+	testFile    = regexp.MustCompile(`\.test\.(?:tsx?|js)$`)
+	viewMade    = regexp.MustCompile(`\bexport[ \t]+(?:default|const[ \t]+[A-Za-z_$][\w$]*[ \t]*=)[ \t]*defineWidget\b`)
 	createTable = regexp.MustCompile(`(?i)db\.(?:exec|batch)\([^)]*CREATE[ \t]+TABLE`)
 )
 
@@ -61,11 +66,11 @@ func styleWarning(file string, line int, msg string) scripthost.Problem {
 }
 
 func isCode(p string) bool {
-	return !strings.HasPrefix(p, workspace.Agents+"/") && (strings.HasSuffix(p, ".ts") || strings.HasSuffix(p, ".js")) && !strings.HasSuffix(p, ".d.ts")
+	return !strings.HasPrefix(p, workspace.Agents+"/") && sourceFile.MatchString(p) && !strings.HasSuffix(p, ".d.ts")
 }
 
 func isTest(p string) bool {
-	return strings.HasSuffix(p, ".test.ts") || strings.HasSuffix(p, ".test.js")
+	return testFile.MatchString(p)
 }
 
 func tested(files scripthost.Files) map[string]bool {
@@ -76,7 +81,7 @@ func tested(files scripthost.Files) map[string]bool {
 		}
 		for _, m := range importFrom.FindAllStringSubmatch(src, -1) {
 			base := path.Join(path.Dir(p), m[1])
-			for _, c := range []string{base, base + ".ts", base + ".js", base + "/index.ts"} {
+			for _, c := range []string{base, base + ".ts", base + ".tsx", base + ".js", base + "/index.ts"} {
 				out[c] = true
 			}
 		}
@@ -108,12 +113,15 @@ func styleProblems(files scripthost.Files) []scripthost.Problem {
 		if m := createTable.FindStringIndex(src); m != nil {
 			ps = append(ps, styleWarning(p, lineAt(src, m[0]), "db.table creates, migrates and upserts a table without hand-written SQL"))
 		}
+		if m := viewMade.FindStringIndex(src); m != nil && !covered[p] {
+			ps = append(ps, styleWarning(p, lineAt(src, m[0]), fmt.Sprintf("No test measures the widgets of %s; add test(\"fits\", () => testWidget(...)), which fails on words that do not fit", p)))
+		}
 		m := plainExport.FindStringSubmatchIndex(src)
 		if m == nil || covered[p] {
 			continue
 		}
 		untested = append(untested, p)
-		ps = append(ps, styleWarning(p, lineAt(src, m[0]), fmt.Sprintf("No test imports %s; add %s with fixtures from skills_fixture", p, strings.TrimSuffix(strings.TrimSuffix(p, ".ts"), ".js")+".test.ts")))
+		ps = append(ps, styleWarning(p, lineAt(src, m[0]), fmt.Sprintf("No test imports %s; add %s with fixtures from skills_fixture", p, strings.TrimSuffix(p, path.Ext(p))+".test.ts")))
 	}
 	if !hasTests && len(untested) == 0 {
 		for _, p := range slices.Sorted(maps.Keys(files)) {
