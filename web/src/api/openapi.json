@@ -444,6 +444,245 @@
         ],
         "type": "object"
       },
+      "AppAsk": {
+        "additionalProperties": false,
+        "properties": {
+          "about": {
+            "description": "What an ask is about, such as a payment",
+            "type": "string"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "item": {
+            "description": "The Inbox item to answer",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ask",
+              "sign-in"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "at"
+        ],
+        "type": "object"
+      },
+      "AppDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "description": "The package, with @user for a copy in an Android profile",
+            "type": "string"
+          },
+          "asks": {
+            "description": "What waits for the owner, only for a session or token that may read Inbox",
+            "items": {
+              "$ref": "#/components/schemas/AppAsk"
+            },
+            "type": "array"
+          },
+          "colour": {
+            "type": "string"
+          },
+          "copies": {
+            "description": "Every profile's copy Popcan knows of, this one included",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "installedAt": {
+            "description": "Milliseconds since the epoch",
+            "format": "int64",
+            "type": "integer"
+          },
+          "installer": {
+            "description": "The package that installed it, as Android says",
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/AppJob"
+          },
+          "label": {
+            "type": "string"
+          },
+          "lastUse": {
+            "$ref": "#/components/schemas/AppLast"
+          },
+          "next": {
+            "$ref": "#/components/schemas/AppUse"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/AppOrigin",
+            "description": "How Popcan brought the version it installed last; missing when something else did"
+          },
+          "package": {
+            "type": "string"
+          },
+          "signers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "The most urgent of what holds now; the fields below have all of it",
+            "enum": [
+              "ask",
+              "you",
+              "agent",
+              "installing",
+              "next",
+              "off",
+              "ready"
+            ],
+            "type": "string"
+          },
+          "system": {
+            "type": "boolean"
+          },
+          "unread": {
+            "description": "Unread notifications; counted for the app, not for its copies",
+            "format": "int64",
+            "type": "integer"
+          },
+          "update": {
+            "$ref": "#/components/schemas/AppNewer"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "use": {
+            "$ref": "#/components/schemas/AppUse"
+          },
+          "user": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "signers",
+          "installedAt",
+          "updatedAt",
+          "copies",
+          "app",
+          "package",
+          "user",
+          "label",
+          "system",
+          "enabled",
+          "state",
+          "asks",
+          "unread",
+          "versionCode"
+        ],
+        "type": "object"
+      },
+      "AppEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "used",
+              "opened",
+              "stopped",
+              "data-cleared",
+              "cache-cleared",
+              "removed",
+              "installed",
+              "updated",
+              "install-failed",
+              "copied",
+              "switched",
+              "permissions",
+              "rules"
+            ],
+            "type": "string"
+          },
+          "app": {
+            "description": "The package, with @user for a copy in an Android profile",
+            "type": "string"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "chat": {
+            "description": "The chat it was part of, as an id",
+            "type": "string"
+          },
+          "code": {
+            "description": "Why an install failed, or the version that was installed",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "owner",
+              "agent",
+              "skill",
+              "client",
+              "popcan"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "description": "The name of the agent, skill or client",
+            "type": "string"
+          },
+          "run": {
+            "description": "The skill run it was part of, as an id",
+            "type": "string"
+          },
+          "task": {
+            "description": "The scheduled task it was part of, as an id",
+            "type": "string"
+          },
+          "until": {
+            "description": "When the use was last seen; the same as at for other events",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "until",
+          "app",
+          "action",
+          "kind"
+        ],
+        "type": "object"
+      },
       "AppExit": {
         "additionalProperties": false,
         "properties": {
@@ -463,6 +702,412 @@
           "exit",
           "effective",
           "steered"
+        ],
+        "type": "object"
+      },
+      "AppFile": {
+        "additionalProperties": false,
+        "properties": {
+          "abis": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "expected": {
+            "description": "The app it was chosen for",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "format": {
+            "description": "apk, or a bundle such as xapk",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "installable": {
+            "type": "boolean"
+          },
+          "installed": {
+            "$ref": "#/components/schemas/InstalledVersion",
+            "description": "The version on the phone now"
+          },
+          "label": {
+            "type": "string"
+          },
+          "minSdk": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "problems": {
+            "description": "What the phone says would stop the install, as codes",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "signers": {
+            "description": "SHA-256 of the signing certificates",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "targetSdk": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "verdict": {
+            "enum": [
+              "new",
+              "update",
+              "same",
+              "older",
+              "other-signer",
+              "other-app",
+              "incompatible",
+              "unreadable"
+            ],
+            "type": "string"
+          },
+          "versionCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "size",
+          "sha256",
+          "verdict",
+          "installable",
+          "abis",
+          "permissions",
+          "signers",
+          "problems",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "AppHistoryPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AppEvent"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "AppJob": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "auto": {
+            "description": "Popcan started it by itself",
+            "type": "boolean"
+          },
+          "by": {
+            "enum": [
+              "owner",
+              "client",
+              "popcan"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "finishedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "install",
+              "update",
+              "file"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it waits (phone-off, agent, owner) or failed, as a code",
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "waiting",
+              "downloading",
+              "installing",
+              "done",
+              "failed",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "app",
+          "kind",
+          "status",
+          "auto",
+          "by",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "AppJobs": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "In the order they will be done",
+            "items": {
+              "$ref": "#/components/schemas/AppJob"
+            },
+            "type": "array"
+          },
+          "last": {
+            "description": "What ended, newest first",
+            "items": {
+              "$ref": "#/components/schemas/AppJob"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "active",
+          "last"
+        ],
+        "type": "object"
+      },
+      "AppLast": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "owner",
+              "agent",
+              "skill",
+              "client",
+              "popcan"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "AppNewer": {
+        "additionalProperties": false,
+        "properties": {
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "versionCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "versionCode",
+          "size"
+        ],
+        "type": "object"
+      },
+      "AppOrigin": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "install",
+              "update",
+              "file"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "description": "The catalogue or update source; empty for a file",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "at"
+        ],
+        "type": "object"
+      },
+      "AppOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "description": "By name; copies after their app",
+            "items": {
+              "$ref": "#/components/schemas/AppRow"
+            },
+            "type": "array"
+          },
+          "asks": {
+            "description": "How many apps wait for the owner",
+            "format": "int64",
+            "type": "integer"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "auto": {
+            "description": "Updates install by themselves",
+            "type": "boolean"
+          },
+          "incoming": {
+            "description": "Installs of apps the phone does not have yet",
+            "items": {
+              "$ref": "#/components/schemas/AppJob"
+            },
+            "type": "array"
+          },
+          "phone": {
+            "$ref": "#/components/schemas/AppPhone"
+          },
+          "updates": {
+            "description": "How many apps have an update",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "phone",
+          "apps",
+          "incoming",
+          "updates",
+          "auto",
+          "asks",
+          "at"
+        ],
+        "type": "object"
+      },
+      "AppPhone": {
+        "additionalProperties": false,
+        "properties": {
+          "allBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "asleep": {
+            "type": "boolean"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "stopped",
+              "starting",
+              "running",
+              "failed",
+              "missing"
+            ],
+            "type": "string"
+          },
+          "usedBytes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "connected",
+          "asleep"
         ],
         "type": "object"
       },
@@ -487,6 +1132,343 @@
           "package",
           "mode",
           "consent"
+        ],
+        "type": "object"
+      },
+      "AppRow": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "description": "The package, with @user for a copy in an Android profile",
+            "type": "string"
+          },
+          "asks": {
+            "description": "What waits for the owner, only for a session or token that may read Inbox",
+            "items": {
+              "$ref": "#/components/schemas/AppAsk"
+            },
+            "type": "array"
+          },
+          "colour": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "job": {
+            "$ref": "#/components/schemas/AppJob"
+          },
+          "label": {
+            "type": "string"
+          },
+          "lastUse": {
+            "$ref": "#/components/schemas/AppLast"
+          },
+          "next": {
+            "$ref": "#/components/schemas/AppUse"
+          },
+          "package": {
+            "type": "string"
+          },
+          "state": {
+            "description": "The most urgent of what holds now; the fields below have all of it",
+            "enum": [
+              "ask",
+              "you",
+              "agent",
+              "installing",
+              "next",
+              "off",
+              "ready"
+            ],
+            "type": "string"
+          },
+          "system": {
+            "type": "boolean"
+          },
+          "unread": {
+            "description": "Unread notifications; counted for the app, not for its copies",
+            "format": "int64",
+            "type": "integer"
+          },
+          "update": {
+            "$ref": "#/components/schemas/AppNewer"
+          },
+          "use": {
+            "$ref": "#/components/schemas/AppUse"
+          },
+          "user": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "package",
+          "user",
+          "label",
+          "system",
+          "enabled",
+          "state",
+          "asks",
+          "unread",
+          "versionCode"
+        ],
+        "type": "object"
+      },
+      "AppRule": {
+        "additionalProperties": false,
+        "properties": {
+          "act": {
+            "enum": [
+              "open",
+              "send",
+              "pay",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "choices": {
+            "description": "The levels that can be set",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "complete": {
+            "description": "Popcan recognises every such step. False means an agent can still do it by tapping the app's own buttons, which Popcan cannot tell apart",
+            "type": "boolean"
+          },
+          "covers": {
+            "description": "Where the rule holds: app-use is every launch, tap, text, screen and data read; skill-functions are functions that say they send, pay or delete; clear-data is an agent's command that deletes the app's data",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "effective": {
+            "description": "What happens now, with the server's settings counted in",
+            "enum": [
+              "allow",
+              "ask",
+              "never"
+            ],
+            "type": "string"
+          },
+          "gaps": {
+            "description": "What the rule does not see: taps are raw taps of an agent on the app's screen",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "level": {
+            "description": "The owner's rule for this app; empty follows the server's settings",
+            "enum": [
+              "",
+              "allow",
+              "ask",
+              "never"
+            ],
+            "type": "string"
+          },
+          "why": {
+            "description": "What decided: the app's rule, the server's settings, automatic payments being off, or their limits",
+            "enum": [
+              "app",
+              "default",
+              "payments-off",
+              "limits"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "act",
+          "level",
+          "effective",
+          "why",
+          "choices",
+          "complete",
+          "covers",
+          "gaps"
+        ],
+        "type": "object"
+      },
+      "AppRules": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "rules": {
+            "description": "One for each of open, send, pay and delete",
+            "items": {
+              "$ref": "#/components/schemas/AppRule"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "app",
+          "rules"
+        ],
+        "type": "object"
+      },
+      "AppUpdateView": {
+        "additionalProperties": false,
+        "properties": {
+          "colour": {
+            "type": "string"
+          },
+          "failed": {
+            "$ref": "#/components/schemas/AppJob",
+            "description": "The last try of this version, when it failed"
+          },
+          "installedCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "installedName": {
+            "type": "string"
+          },
+          "job": {
+            "$ref": "#/components/schemas/AppJob",
+            "description": "The install of it under way"
+          },
+          "label": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": "string"
+          },
+          "versionCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionName": {
+            "type": "string"
+          },
+          "whatsNew": {
+            "description": "Empty when the source does not say, or its list is still being read",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueBlock"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "package",
+          "label",
+          "installedCode",
+          "versionCode",
+          "size",
+          "source",
+          "sourceName",
+          "whatsNew"
+        ],
+        "type": "object"
+      },
+      "AppUpdates": {
+        "additionalProperties": false,
+        "properties": {
+          "auto": {
+            "description": "The setting apps.updates: they install by themselves at night, or the owner is told",
+            "type": "boolean"
+          },
+          "checkedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AppUpdateView"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "description": "How many sources are looked at; none means no updates can be found",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "auto",
+          "sources",
+          "items"
+        ],
+        "type": "object"
+      },
+      "AppUse": {
+        "additionalProperties": false,
+        "properties": {
+          "chat": {
+            "type": "string"
+          },
+          "display": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "owner",
+              "agent",
+              "skill",
+              "client"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "description": "The name of the agent, skill or client",
+            "type": "string"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "position": {
+            "description": "Place in the queue, for next",
+            "format": "int64",
+            "type": "integer"
+          },
+          "run": {
+            "type": "string"
+          },
+          "since": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "task": {
+            "description": "The scheduled task, as an id",
+            "type": "string"
+          },
+          "title": {
+            "description": "What the work is called: the chat, task or run",
+            "type": "string"
+          },
+          "work": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "display"
         ],
         "type": "object"
       },
@@ -531,6 +1513,77 @@
           "features",
           "warnings",
           "appliedAt"
+        ],
+        "type": "object"
+      },
+      "Apps-files-installRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "permissions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "For a new app only: a level (allow, use, ask, deny) per permission group",
+            "maxProperties": 12,
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "Apps-rules-setRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "act": {
+            "enum": [
+              "open",
+              "send",
+              "pay",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "level": {
+            "description": "Empty follows the server's settings again",
+            "enum": [
+              "",
+              "allow",
+              "ask",
+              "never"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "act",
+          "level"
+        ],
+        "type": "object"
+      },
+      "Apps-store-installRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 320,
+            "minLength": 1,
+            "type": "string"
+          },
+          "permissions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "For a new app only: a level (allow, use, ask, deny) per permission group",
+            "maxProperties": 12,
+            "type": "object"
+          },
+          "versionCode": {
+            "description": "0 is the version the source suggests",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
@@ -1754,6 +2807,343 @@
         },
         "required": [
           "text"
+        ],
+        "type": "object"
+      },
+      "CatalogueAntiFeature": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "CatalogueBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "heading",
+              "paragraph",
+              "item"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "type": "object"
+      },
+      "CatalogueDataUse": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "collected",
+              "shared",
+              "security"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "optional": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "type": "object"
+      },
+      "CatalogueDeveloper": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "website": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CatalogueInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "description": "How many apps it lists, when known",
+            "format": "int64",
+            "type": "integer"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "checkedAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "fdroid",
+              "play"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it cannot be used now",
+            "enum": [
+              "loading",
+              "unreachable",
+              "broken",
+              "phone-off",
+              "unsupported",
+              "signed-out",
+              "refused"
+            ],
+            "type": "string"
+          },
+          "reviews": {
+            "description": "It has ratings and reviews",
+            "type": "boolean"
+          },
+          "versions": {
+            "description": "Older versions can be chosen",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "available",
+          "reviews",
+          "versions"
+        ],
+        "type": "object"
+      },
+      "CatalogueLinks": {
+        "additionalProperties": false,
+        "properties": {
+          "changelog": {
+            "type": "string"
+          },
+          "donate": {
+            "type": "string"
+          },
+          "issues": {
+            "type": "string"
+          },
+          "privacy": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "store": {
+            "description": "The page of the store itself",
+            "type": "string"
+          },
+          "website": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CataloguePicture": {
+        "additionalProperties": false,
+        "properties": {
+          "ref": {
+            "description": "For GET /api/v1/apps/pictures/{ref}?size=small|large; empty when there is no picture",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CataloguePrice": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "As the store writes it, with its currency",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "free": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "free"
+        ],
+        "type": "object"
+      },
+      "CatalogueRating": {
+        "additionalProperties": false,
+        "properties": {
+          "average": {
+            "format": "double",
+            "maximum": 5,
+            "minimum": 0,
+            "type": "number"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stars": {
+            "description": "How many gave one star, two, up to five",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 5,
+            "minItems": 5,
+            "type": "array"
+          }
+        },
+        "required": [
+          "average",
+          "count",
+          "stars"
+        ],
+        "type": "object"
+      },
+      "CatalogueReview": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "author": {
+            "type": "string"
+          },
+          "helpful": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reply": {
+            "type": "string"
+          },
+          "stars": {
+            "format": "int64",
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "author",
+          "stars"
+        ],
+        "type": "object"
+      },
+      "CatalogueVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "abis": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "added": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "beta": {
+            "type": "boolean"
+          },
+          "code": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fits": {
+            "description": "This phone can run it",
+            "type": "boolean"
+          },
+          "minSdk": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "signers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "suggested": {
+            "type": "boolean"
+          },
+          "targetSdk": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "whatsNew": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueBlock"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "abis",
+          "signers",
+          "permissions",
+          "fits",
+          "whatsNew"
         ],
         "type": "object"
       },
@@ -7966,6 +9356,29 @@
           "name",
           "kind",
           "enabled"
+        ],
+        "type": "object"
+      },
+      "InstalledVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "signers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "versionCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "versionCode",
+          "signers"
         ],
         "type": "object"
       },
@@ -14535,6 +15948,360 @@
         ],
         "type": "object"
       },
+      "StoreApp": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ads": {
+            "type": "boolean"
+          },
+          "ageRating": {
+            "type": "string"
+          },
+          "antiFeatures": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueAntiFeature"
+            },
+            "type": "array"
+          },
+          "by": {
+            "$ref": "#/components/schemas/CatalogueDeveloper"
+          },
+          "categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "dataSafety": {
+            "description": "What the developer declares; only Google Play has it",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueDataUse"
+            },
+            "type": "array"
+          },
+          "description": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueBlock"
+            },
+            "type": "array"
+          },
+          "developer": {
+            "type": "string"
+          },
+          "downloads": {
+            "description": "As the store writes it, such as 10M+",
+            "type": "string"
+          },
+          "icon": {
+            "$ref": "#/components/schemas/CataloguePicture"
+          },
+          "id": {
+            "description": "What apps-store-app takes, only with the same source",
+            "type": "string"
+          },
+          "inAppPurchases": {
+            "description": "The price range as the store writes it; empty when there are none",
+            "type": "string"
+          },
+          "installable": {
+            "type": "boolean"
+          },
+          "installed": {
+            "$ref": "#/components/schemas/InstalledVersion"
+          },
+          "license": {
+            "type": "string"
+          },
+          "links": {
+            "$ref": "#/components/schemas/CatalogueLinks"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notInstallable": {
+            "description": "Why the store does not offer it",
+            "enum": [
+              "country",
+              "device",
+              "paid",
+              "removed",
+              "no-version"
+            ],
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "price": {
+            "$ref": "#/components/schemas/CataloguePrice"
+          },
+          "rating": {
+            "format": "double",
+            "maximum": 5,
+            "minimum": 0,
+            "type": "number"
+          },
+          "ratings": {
+            "$ref": "#/components/schemas/CatalogueRating"
+          },
+          "screenshots": {
+            "items": {
+              "$ref": "#/components/schemas/CataloguePicture"
+            },
+            "type": "array"
+          },
+          "source": {
+            "type": "string"
+          },
+          "states": {
+            "description": "One for every version",
+            "items": {
+              "$ref": "#/components/schemas/StoreVersionState"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versions": {
+            "description": "Newest first; a store that only offers the newest has one",
+            "items": {
+              "$ref": "#/components/schemas/CatalogueVersion"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "description": "Ids of anti-features",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "whatsNew": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueBlock"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "states",
+          "description",
+          "whatsNew",
+          "screenshots",
+          "antiFeatures",
+          "categories",
+          "links",
+          "by",
+          "dataSafety",
+          "installable",
+          "versions",
+          "id",
+          "source",
+          "package",
+          "name",
+          "icon",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "StoreAppPage": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/StoreApp"
+          },
+          "unavailable": {
+            "enum": [
+              "loading",
+              "unreachable",
+              "broken",
+              "phone-off",
+              "unsupported",
+              "signed-out",
+              "refused"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StoreEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "developer": {
+            "type": "string"
+          },
+          "downloads": {
+            "description": "As the store writes it, such as 10M+",
+            "type": "string"
+          },
+          "icon": {
+            "$ref": "#/components/schemas/CataloguePicture"
+          },
+          "id": {
+            "description": "What apps-store-app takes, only with the same source",
+            "type": "string"
+          },
+          "installed": {
+            "description": "The phone has an app with this package",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "price": {
+            "$ref": "#/components/schemas/CataloguePrice"
+          },
+          "rating": {
+            "format": "double",
+            "maximum": 5,
+            "minimum": 0,
+            "type": "number"
+          },
+          "source": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "warnings": {
+            "description": "Ids of anti-features",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "installed",
+          "id",
+          "source",
+          "package",
+          "name",
+          "icon",
+          "warnings"
+        ],
+        "type": "object"
+      },
+      "StoreFound": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "id"
+        ],
+        "type": "object"
+      },
+      "StorePage": {
+        "additionalProperties": false,
+        "properties": {
+          "found": {
+            "$ref": "#/components/schemas/StoreFound",
+            "description": "The page a pasted store link leads to, maybe of another source"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StoreEntry"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          },
+          "unavailable": {
+            "description": "Why the source cannot answer now; there are no items then",
+            "enum": [
+              "loading",
+              "unreachable",
+              "broken",
+              "phone-off",
+              "unsupported",
+              "signed-out",
+              "refused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "StoreReviews": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogueReview"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": "string"
+          },
+          "unavailable": {
+            "enum": [
+              "loading",
+              "unreachable",
+              "broken",
+              "phone-off",
+              "unsupported",
+              "signed-out",
+              "refused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "StoreVersionState": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "What installing this version would do; only new and update are possible",
+            "enum": [
+              "new",
+              "update",
+              "installed",
+              "older",
+              "other-signer",
+              "unfit"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "state"
+        ],
+        "type": "object"
+      },
       "System-resetRequest": {
         "additionalProperties": false,
         "properties": {
@@ -15629,6 +17396,13 @@
       "Version": {
         "additionalProperties": false,
         "properties": {
+          "abis": {
+            "description": "The processors the file has code for; empty runs everywhere",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "package": {
             "type": "string"
           },
@@ -19516,6 +21290,574 @@
         ]
       }
     },
+    "/api/v1/apps/files/{file}": {
+      "delete": {
+        "operationId": "apps-files-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Drop an uploaded app file",
+        "tags": [
+          "Apps"
+        ]
+      },
+      "get": {
+        "operationId": "apps-files-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppFile"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "An uploaded app file and how it compares with the installed app",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/files/{file}/install": {
+      "post": {
+        "operationId": "apps-files-install",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Apps-files-installRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Install an uploaded app file, the same bytes that were compared",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/jobs": {
+      "get": {
+        "operationId": "apps-jobs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppJobs"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Installs and updates under way, and the last ones",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/jobs/{job}": {
+      "delete": {
+        "operationId": "apps-jobs-cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Cancel an install that has not reached the phone's installer",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/store": {
+      "get": {
+        "operationId": "apps-store-sources",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogueInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Places apps can be installed from, and why one cannot be used now",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/store/{source}/app": {
+      "get": {
+        "operationId": "apps-store-app",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 320,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreAppPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "The store page of an app",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/store/{source}/install": {
+      "post": {
+        "operationId": "apps-store-install",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Apps-store-installRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Install an app, or a newer version of it, from a source",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/store/{source}/reviews": {
+      "get": {
+        "operationId": "apps-store-reviews",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 320,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreReviews"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Reviews of an app, for a source that has them",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/store/{source}/search": {
+      "get": {
+        "operationId": "apps-store-search",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Empty lists what the source recommends or updated last",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Empty lists what the source recommends or updated last",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "maxLength": 512,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "format": "int64",
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Find apps by name, package or a link to a store page",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
     "/api/v1/apps/update-sources": {
       "get": {
         "operationId": "apps-update-sources",
@@ -19737,6 +22079,429 @@
           }
         ],
         "summary": "Check every source now",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/updates/install": {
+      "post": {
+        "operationId": "apps-update-all",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AppJob"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Install every update that was found",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/updates/list": {
+      "get": {
+        "operationId": "apps-updates-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppUpdates"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Updates with what is new in them and how their installs go",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/updates/{package}/install": {
+      "post": {
+        "operationId": "apps-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Install the update found for an app as soon as nobody uses it",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/workspaces": {
+      "get": {
+        "operationId": "apps-overview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Every app with who uses it, what it waits for and what is new",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/workspaces/{app}": {
+      "get": {
+        "operationId": "apps-get",
+        "parameters": [
+          {
+            "description": "The package, with @user for a copy in an Android profile",
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "description": "The package, with @user for a copy in an Android profile",
+              "maxLength": 260,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "One app: what the list shows and where it came from",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/workspaces/{app}/history": {
+      "get": {
+        "operationId": "apps-history",
+        "parameters": [
+          {
+            "description": "The package, with @user for a copy in an Android profile",
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "description": "The package, with @user for a copy in an Android profile",
+              "maxLength": 260,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 30,
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppHistoryPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "Who used or changed an app and when, newest first",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/workspaces/{app}/rules": {
+      "get": {
+        "operationId": "apps-rules",
+        "parameters": [
+          {
+            "description": "The package, with @user for a copy in an Android profile",
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "description": "The package, with @user for a copy in an Android profile",
+              "maxLength": 260,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRules"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.read"
+            ]
+          }
+        ],
+        "summary": "What agents may do in an app, and how far Popcan can enforce it",
+        "tags": [
+          "Apps"
+        ]
+      },
+      "put": {
+        "operationId": "apps-rules-set",
+        "parameters": [
+          {
+            "description": "The package, with @user for a copy in an Android profile",
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "description": "The package, with @user for a copy in an Android profile",
+              "maxLength": 260,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Apps-rules-setRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppRules"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Change what agents may do in an app",
         "tags": [
           "Apps"
         ]

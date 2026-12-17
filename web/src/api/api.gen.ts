@@ -116,12 +116,183 @@ export type AgentStatus = {
   tools: string[]
 }
 
+export type AppAsk = {
+  /** What an ask is about, such as a payment */
+  about?: string
+  at: number
+  id: string
+  /** The Inbox item to answer */
+  item?: string
+  kind: "ask" | "sign-in"
+  title?: string
+  who?: string
+}
+
+export type AppDetail = {
+  /** The package, with @user for a copy in an Android profile */
+  app: string
+  /** What waits for the owner, only for a session or token that may read Inbox */
+  asks: AppAsk[]
+  colour?: string
+  /** Every profile's copy Popcan knows of, this one included */
+  copies: string[]
+  enabled: boolean
+  /** Milliseconds since the epoch */
+  installedAt: number
+  /** The package that installed it, as Android says */
+  installer?: string
+  job?: AppJob
+  label: string
+  lastUse?: AppLast
+  next?: AppUse
+  /** How Popcan brought the version it installed last; missing when something else did */
+  origin?: AppOrigin
+  package: string
+  signers: string[]
+  /** The most urgent of what holds now; the fields below have all of it */
+  state: "ask" | "you" | "agent" | "installing" | "next" | "off" | "ready"
+  system: boolean
+  /** Unread notifications; counted for the app, not for its copies */
+  unread: number
+  update?: AppNewer
+  updatedAt: number
+  use?: AppUse
+  user: number
+  versionCode: number
+  versionName?: string
+}
+
+export type AppEvent = {
+  action: "used" | "opened" | "stopped" | "data-cleared" | "cache-cleared" | "removed" | "installed" | "updated" | "install-failed" | "copied" | "switched" | "permissions" | "rules"
+  /** The package, with @user for a copy in an Android profile */
+  app: string
+  at: number
+  /** The chat it was part of, as an id */
+  chat?: string
+  /** Why an install failed, or the version that was installed */
+  code?: string
+  id: string
+  kind: "owner" | "agent" | "skill" | "client" | "popcan"
+  /** The name of the agent, skill or client */
+  label?: string
+  /** The skill run it was part of, as an id */
+  run?: string
+  /** The scheduled task it was part of, as an id */
+  task?: string
+  /** When the use was last seen; the same as at for other events */
+  until: number
+}
+
 export type AppExit = {
   effective: string
   /** default, direct, block or an exit id */
   exit: string
   /** The app's traffic can go through a VPN, so it has no UDP other than DNS */
   steered: boolean
+}
+
+export type AppFile = {
+  abis: string[]
+  /** The app it was chosen for */
+  expected?: string
+  expiresAt: number
+  /** apk, or a bundle such as xapk */
+  format?: string
+  id: string
+  installable: boolean
+  /** The version on the phone now */
+  installed?: InstalledVersion
+  label?: string
+  minSdk?: number
+  name: string
+  package?: string
+  permissions: string[]
+  /** What the phone says would stop the install, as codes */
+  problems: string[]
+  sha256: string
+  /** SHA-256 of the signing certificates */
+  signers: string[]
+  size: number
+  targetSdk?: number
+  verdict: "new" | "update" | "same" | "older" | "other-signer" | "other-app" | "incompatible" | "unreadable"
+  versionCode?: number
+  versionName?: string
+}
+
+export type AppHistoryPage = {
+  items: AppEvent[]
+  next?: string
+}
+
+export type AppJob = {
+  app: string
+  /** Popcan started it by itself */
+  auto: boolean
+  by: "owner" | "client" | "popcan"
+  createdAt: number
+  finishedAt?: number
+  id: string
+  kind: "install" | "update" | "file"
+  label?: string
+  name?: string
+  /** Why it waits (phone-off, agent, owner) or failed, as a code */
+  reason?: string
+  size?: number
+  source?: string
+  status: "queued" | "waiting" | "downloading" | "installing" | "done" | "failed" | "cancelled"
+  updatedAt: number
+  versionCode?: number
+  versionName?: string
+}
+
+export type AppJobs = {
+  /** In the order they will be done */
+  active: AppJob[]
+  /** What ended, newest first */
+  last: AppJob[]
+}
+
+export type AppLast = {
+  at: number
+  kind: "owner" | "agent" | "skill" | "client" | "popcan"
+  label?: string
+}
+
+export type AppNewer = {
+  size: number
+  source: string
+  versionCode: number
+  versionName?: string
+}
+
+export type AppOrigin = {
+  at: number
+  kind: "install" | "update" | "file"
+  /** The catalogue or update source; empty for a file */
+  source?: string
+}
+
+export type AppOverview = {
+  /** By name; copies after their app */
+  apps: AppRow[]
+  /** How many apps wait for the owner */
+  asks: number
+  at: number
+  /** Updates install by themselves */
+  auto: boolean
+  /** Installs of apps the phone does not have yet */
+  incoming: AppJob[]
+  phone: AppPhone
+  /** How many apps have an update */
+  updates: number
+}
+
+export type AppPhone = {
+  allBytes?: number
+  asleep: boolean
+  connected: boolean
+  state: "stopped" | "starting" | "running" | "failed" | "missing"
+  usedBytes?: number
 }
 
 export type AppPolicy = {
@@ -132,6 +303,100 @@ export type AppPolicy = {
   package: string
 }
 
+export type AppRow = {
+  /** The package, with @user for a copy in an Android profile */
+  app: string
+  /** What waits for the owner, only for a session or token that may read Inbox */
+  asks: AppAsk[]
+  colour?: string
+  enabled: boolean
+  job?: AppJob
+  label: string
+  lastUse?: AppLast
+  next?: AppUse
+  package: string
+  /** The most urgent of what holds now; the fields below have all of it */
+  state: "ask" | "you" | "agent" | "installing" | "next" | "off" | "ready"
+  system: boolean
+  /** Unread notifications; counted for the app, not for its copies */
+  unread: number
+  update?: AppNewer
+  use?: AppUse
+  user: number
+  versionCode: number
+  versionName?: string
+}
+
+export type AppRule = {
+  act: "open" | "send" | "pay" | "delete"
+  /** The levels that can be set */
+  choices: string[]
+  /** Popcan recognises every such step. False means an agent can still do it by tapping the app's own buttons, which Popcan cannot tell apart */
+  complete: boolean
+  /** Where the rule holds: app-use is every launch, tap, text, screen and data read; skill-functions are functions that say they send, pay or delete; clear-data is an agent's command that deletes the app's data */
+  covers: string[]
+  /** What happens now, with the server's settings counted in */
+  effective: "allow" | "ask" | "never"
+  /** What the rule does not see: taps are raw taps of an agent on the app's screen */
+  gaps: string[]
+  /** The owner's rule for this app; empty follows the server's settings */
+  level: "" | "allow" | "ask" | "never"
+  /** What decided: the app's rule, the server's settings, automatic payments being off, or their limits */
+  why: "app" | "default" | "payments-off" | "limits"
+}
+
+export type AppRules = {
+  app: string
+  /** One for each of open, send, pay and delete */
+  rules: AppRule[]
+}
+
+export type AppUpdateView = {
+  colour?: string
+  /** The last try of this version, when it failed */
+  failed?: AppJob
+  installedCode: number
+  installedName?: string
+  /** The install of it under way */
+  job?: AppJob
+  label: string
+  package: string
+  size: number
+  source: string
+  sourceName: string
+  versionCode: number
+  versionName?: string
+  /** Empty when the source does not say, or its list is still being read */
+  whatsNew: CatalogueBlock[]
+}
+
+export type AppUpdates = {
+  /** The setting apps.updates: they install by themselves at night, or the owner is told */
+  auto: boolean
+  checkedAt?: number
+  items: AppUpdateView[]
+  /** How many sources are looked at; none means no updates can be found */
+  sources: number
+}
+
+export type AppUse = {
+  chat?: string
+  display: number
+  kind: "owner" | "agent" | "skill" | "client"
+  /** The name of the agent, skill or client */
+  label?: string
+  paused?: boolean
+  /** Place in the queue, for next */
+  position?: number
+  run?: string
+  since?: number
+  /** The scheduled task, as an id */
+  task?: string
+  /** What the work is called: the chat, task or run */
+  title?: string
+  work?: string
+}
+
 export type ApplyStatus = {
   applied: number
   appliedAt: string
@@ -140,6 +405,25 @@ export type ApplyStatus = {
   generation: number
   /** no-dns-steering, routed-lookups-direct, udp-blocked-for-routed, blocklist-unavailable, exit-no-dns */
   warnings: string[]
+}
+
+export type AppsFilesInstallRequest = {
+  /** For a new app only: a level (allow, use, ask, deny) per permission group */
+  permissions?: Record<string, string>
+}
+
+export type AppsRulesSetRequest = {
+  act: "open" | "send" | "pay" | "delete"
+  /** Empty follows the server's settings again */
+  level: "" | "allow" | "ask" | "never"
+}
+
+export type AppsStoreInstallRequest = {
+  id: string
+  /** For a new app only: a level (allow, use, ask, deny) per permission group */
+  permissions?: Record<string, string>
+  /** 0 is the version the source suggests */
+  versionCode?: number
 }
 
 export type AppsUpdateSourcesAddRequest = {
@@ -452,6 +736,103 @@ export type CardResult = {
   /** Pictures the card shows, as data URLs */
   images?: Record<string, string>
   text: string
+}
+
+export type CatalogueAntiFeature = {
+  id: string
+  name: string
+  reason?: string
+}
+
+export type CatalogueBlock = {
+  kind: "heading" | "paragraph" | "item"
+  text: string
+}
+
+export type CatalogueDataUse = {
+  kind: "collected" | "shared" | "security"
+  name: string
+  optional?: boolean
+  purpose?: string
+}
+
+export type CatalogueDeveloper = {
+  address?: string
+  email?: string
+  name?: string
+  website?: string
+}
+
+export type CatalogueInfo = {
+  /** How many apps it lists, when known */
+  apps?: number
+  available: boolean
+  checkedAt?: number
+  id: string
+  kind: "fdroid" | "play"
+  name: string
+  /** Why it cannot be used now */
+  reason?: "loading" | "unreachable" | "broken" | "phone-off" | "unsupported" | "signed-out" | "refused"
+  /** It has ratings and reviews */
+  reviews: boolean
+  /** Older versions can be chosen */
+  versions: boolean
+}
+
+export type CatalogueLinks = {
+  changelog?: string
+  donate?: string
+  issues?: string
+  privacy?: string
+  source?: string
+  /** The page of the store itself */
+  store?: string
+  website?: string
+}
+
+export type CataloguePicture = {
+  /** For GET /api/v1/apps/pictures/{ref}?size=small|large; empty when there is no picture */
+  ref?: string
+}
+
+export type CataloguePrice = {
+  /** As the store writes it, with its currency */
+  amount?: string
+  currency?: string
+  free: boolean
+}
+
+export type CatalogueRating = {
+  average: number
+  count: number
+  /** How many gave one star, two, up to five */
+  stars: number[]
+}
+
+export type CatalogueReview = {
+  at?: number
+  author: string
+  helpful?: number
+  reply?: string
+  stars: number
+  text?: string
+}
+
+export type CatalogueVersion = {
+  abis: string[]
+  added?: number
+  beta?: boolean
+  code: number
+  /** This phone can run it */
+  fits: boolean
+  minSdk?: number
+  name?: string
+  permissions: string[]
+  signers: string[]
+  size?: number
+  suggested?: boolean
+  targetSdk?: number
+  whatsNew: CatalogueBlock[]
 }
 
 export type CeremonyOutBody = {
@@ -2046,6 +2427,12 @@ export type Input = {
   ref?: string
   /** Left out, the limits stay as they are. Only the owner may change them, and raise them only soon after signing in */
   sendLimits?: SendLimitSet
+}
+
+export type InstalledVersion = {
+  signers: string[]
+  versionCode: number
+  versionName?: string
 }
 
 export type LAN = {
@@ -3716,6 +4103,98 @@ export type StorageUsage = {
   threshold: number
 }
 
+export type StoreApp = {
+  added?: number
+  ads?: boolean
+  ageRating?: string
+  antiFeatures: CatalogueAntiFeature[]
+  by: CatalogueDeveloper
+  categories: string[]
+  /** What the developer declares; only Google Play has it */
+  dataSafety: CatalogueDataUse[]
+  description: CatalogueBlock[]
+  developer?: string
+  /** As the store writes it, such as 10M+ */
+  downloads?: string
+  icon: CataloguePicture
+  /** What apps-store-app takes, only with the same source */
+  id: string
+  /** The price range as the store writes it; empty when there are none */
+  inAppPurchases?: string
+  installable: boolean
+  installed?: InstalledVersion
+  license?: string
+  links: CatalogueLinks
+  name: string
+  /** Why the store does not offer it */
+  notInstallable?: "country" | "device" | "paid" | "removed" | "no-version"
+  package: string
+  price?: CataloguePrice
+  rating?: number
+  ratings?: CatalogueRating
+  screenshots: CataloguePicture[]
+  source: string
+  /** One for every version */
+  states: StoreVersionState[]
+  summary?: string
+  updated?: number
+  /** Newest first; a store that only offers the newest has one */
+  versions: CatalogueVersion[]
+  /** Ids of anti-features */
+  warnings: string[]
+  whatsNew: CatalogueBlock[]
+}
+
+export type StoreAppPage = {
+  app?: StoreApp
+  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "unsupported" | "signed-out" | "refused"
+}
+
+export type StoreEntry = {
+  developer?: string
+  /** As the store writes it, such as 10M+ */
+  downloads?: string
+  icon: CataloguePicture
+  /** What apps-store-app takes, only with the same source */
+  id: string
+  /** The phone has an app with this package */
+  installed: boolean
+  name: string
+  package: string
+  price?: CataloguePrice
+  rating?: number
+  source: string
+  summary?: string
+  /** Ids of anti-features */
+  warnings: string[]
+}
+
+export type StoreFound = {
+  id: string
+  source: string
+}
+
+export type StorePage = {
+  /** The page a pasted store link leads to, maybe of another source */
+  found?: StoreFound
+  items: StoreEntry[]
+  next?: string
+  /** Why the source cannot answer now; there are no items then */
+  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "unsupported" | "signed-out" | "refused"
+}
+
+export type StoreReviews = {
+  items: CatalogueReview[]
+  next?: string
+  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "unsupported" | "signed-out" | "refused"
+}
+
+export type StoreVersionState = {
+  code: number
+  /** What installing this version would do; only new and update are possible */
+  state: "new" | "update" | "installed" | "older" | "other-signer" | "unfit"
+}
+
 export type SystemResetRequest = {
   confirm: string
 }
@@ -4012,6 +4491,8 @@ export type UsageRow = {
 }
 
 export type Version = {
+  /** The processors the file has code for; empty runs everywhere */
+  abis?: string[]
   package: string
   permissions: string[]
   sha256: string
@@ -4543,6 +5024,91 @@ export function agentdataUpload(params: { name?: string } = {}, options?: Reques
   return request<FileInfo>("PUT", `/api/v1/agentdata/upload`, { "name": params.name }, undefined, options)
 }
 
+/** Drop an uploaded app file */
+export function appsFilesDelete(params: { file: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/apps/files/${encodeURIComponent(String(params.file))}`, undefined, undefined, options)
+}
+
+/** An uploaded app file and how it compares with the installed app */
+export function appsFilesGet(params: { file: string }, options?: RequestOptions): Promise<AppFile> {
+  return request<AppFile>("GET", `/api/v1/apps/files/${encodeURIComponent(String(params.file))}`, undefined, undefined, options)
+}
+
+/** Install an uploaded app file, the same bytes that were compared */
+export function appsFilesInstall(params: { file: string }, body: AppsFilesInstallRequest, options?: RequestOptions): Promise<AppJob> {
+  return request<AppJob>("POST", `/api/v1/apps/files/${encodeURIComponent(String(params.file))}/install`, undefined, body, options)
+}
+
+/** One app: what the list shows and where it came from */
+export function appsGet(params: { app: string }, options?: RequestOptions): Promise<AppDetail> {
+  return request<AppDetail>("GET", `/api/v1/apps/workspaces/${encodeURIComponent(String(params.app))}`, undefined, undefined, options)
+}
+
+/** Who used or changed an app and when, newest first */
+export function appsHistory(params: { app: string; page?: string; limit?: number }, options?: RequestOptions): Promise<AppHistoryPage> {
+  return request<AppHistoryPage>("GET", `/api/v1/apps/workspaces/${encodeURIComponent(String(params.app))}/history`, { "page": params.page, "limit": params.limit }, undefined, options)
+}
+
+/** Installs and updates under way, and the last ones */
+export function appsJobs(options?: RequestOptions): Promise<AppJobs> {
+  return request<AppJobs>("GET", `/api/v1/apps/jobs`, undefined, undefined, options)
+}
+
+/** Cancel an install that has not reached the phone's installer */
+export function appsJobsCancel(params: { job: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/apps/jobs/${encodeURIComponent(String(params.job))}`, undefined, undefined, options)
+}
+
+/** Every app with who uses it, what it waits for and what is new */
+export function appsOverview(options?: RequestOptions): Promise<AppOverview> {
+  return request<AppOverview>("GET", `/api/v1/apps/workspaces`, undefined, undefined, options)
+}
+
+/** What agents may do in an app, and how far Popcan can enforce it */
+export function appsRules(params: { app: string }, options?: RequestOptions): Promise<AppRules> {
+  return request<AppRules>("GET", `/api/v1/apps/workspaces/${encodeURIComponent(String(params.app))}/rules`, undefined, undefined, options)
+}
+
+/** Change what agents may do in an app */
+export function appsRulesSet(params: { app: string }, body: AppsRulesSetRequest, options?: RequestOptions): Promise<AppRules> {
+  return request<AppRules>("PUT", `/api/v1/apps/workspaces/${encodeURIComponent(String(params.app))}/rules`, undefined, body, options)
+}
+
+/** The store page of an app */
+export function appsStoreApp(params: { source: string; id: string }, options?: RequestOptions): Promise<StoreAppPage> {
+  return request<StoreAppPage>("GET", `/api/v1/apps/store/${encodeURIComponent(String(params.source))}/app`, { "id": params.id }, undefined, options)
+}
+
+/** Install an app, or a newer version of it, from a source */
+export function appsStoreInstall(params: { source: string }, body: AppsStoreInstallRequest, options?: RequestOptions): Promise<AppJob> {
+  return request<AppJob>("POST", `/api/v1/apps/store/${encodeURIComponent(String(params.source))}/install`, undefined, body, options)
+}
+
+/** Reviews of an app, for a source that has them */
+export function appsStoreReviews(params: { source: string; id: string; page?: string }, options?: RequestOptions): Promise<StoreReviews> {
+  return request<StoreReviews>("GET", `/api/v1/apps/store/${encodeURIComponent(String(params.source))}/reviews`, { "id": params.id, "page": params.page }, undefined, options)
+}
+
+/** Find apps by name, package or a link to a store page */
+export function appsStoreSearch(params: { source: string; q?: string; page?: string; limit?: number }, options?: RequestOptions): Promise<StorePage> {
+  return request<StorePage>("GET", `/api/v1/apps/store/${encodeURIComponent(String(params.source))}/search`, { "q": params.q, "page": params.page, "limit": params.limit }, undefined, options)
+}
+
+/** Places apps can be installed from, and why one cannot be used now */
+export function appsStoreSources(options?: RequestOptions): Promise<CatalogueInfo[]> {
+  return request<CatalogueInfo[]>("GET", `/api/v1/apps/store`, undefined, undefined, options)
+}
+
+/** Install the update found for an app as soon as nobody uses it */
+export function appsUpdate(params: { package: string }, options?: RequestOptions): Promise<AppJob> {
+  return request<AppJob>("POST", `/api/v1/apps/updates/${encodeURIComponent(String(params.package))}/install`, undefined, undefined, options)
+}
+
+/** Install every update that was found */
+export function appsUpdateAll(options?: RequestOptions): Promise<AppJob[]> {
+  return request<AppJob[]>("POST", `/api/v1/apps/updates/install`, undefined, undefined, options)
+}
+
 /** List app update sources */
 export function appsUpdateSources(options?: RequestOptions): Promise<Source[]> {
   return request<Source[]>("GET", `/api/v1/apps/update-sources`, undefined, undefined, options)
@@ -4566,6 +5132,11 @@ export function appsUpdates(options?: RequestOptions): Promise<Update[]> {
 /** Check every source now */
 export function appsUpdatesCheck(options?: RequestOptions): Promise<Update[]> {
   return request<Update[]>("POST", `/api/v1/apps/updates/check`, undefined, undefined, options)
+}
+
+/** Updates with what is new in them and how their installs go */
+export function appsUpdatesList(options?: RequestOptions): Promise<AppUpdates> {
+  return request<AppUpdates>("GET", `/api/v1/apps/updates/list`, undefined, undefined, options)
 }
 
 /** Download one live database file */

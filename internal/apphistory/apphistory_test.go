@@ -2,7 +2,7 @@ package apphistory
 
 import (
 	"errors"
-	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -68,7 +68,7 @@ func TestPagesMergeTheAuditLogWithoutLossOrRepeats(t *testing.T) {
 			*now = now.Add(time.Second)
 		}
 		if i%2 == 0 {
-			if err := s.Record(ctx, app, Updated, Who{Kind: KindPopcan}, fmt.Sprint(i)); err != nil {
+			if err := s.Record(ctx, app, Updated, Who{Kind: KindPopcan}, strconv.Itoa(i)); err != nil {
 				t.Fatal(err)
 			}
 		} else if err := log.Record(ctx, "token:tok_1", "devices-apps-launch", app, 200); err != nil {

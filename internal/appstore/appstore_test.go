@@ -183,9 +183,9 @@ func TestOverHTTP(t *testing.T) {
 		t.Fatal(code, body)
 	}
 	for path, want := range map[string]int{
-		"/api/v1/apps/store/none/search":                                        404,
-		"/api/v1/apps/store/fdroid/app":                                         422,
-		"/api/v1/apps/store/fdroid/reviews?id=x":                                404,
+		"/api/v1/apps/store/none/search":                                  404,
+		"/api/v1/apps/store/fdroid/app":                                   422,
+		"/api/v1/apps/store/fdroid/reviews?id=x":                          404,
 		"/api/v1/apps/pictures/https%3A%2F%2F169.254.169.254%2Flatest%2F": 404,
 	} {
 		if code, body := e.Do(http.MethodGet, path, ""); code != want {

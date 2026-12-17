@@ -61,7 +61,9 @@ func (s *Service) Rules(ctx context.Context, target string) (Rules, error) {
 
 func full(r Rules) Rules {
 	for _, act := range asks.Acts {
-		r[act] = r[act]
+		if _, ok := r[act]; !ok {
+			r[act] = asks.Default
+		}
 	}
 	return r
 }

@@ -425,8 +425,7 @@ func (s *Service) one(ctx context.Context, r db.AppJob) {
 	if ctx.Err() != nil || errors.Is(err, errGone) {
 		return
 	}
-	var w waits
-	if errors.As(err, &w) {
+	if w, ok := errors.AsType[waits](err); ok {
 		if r.Status != Waiting || r.Reason != string(w) {
 			_ = s.state(ctx, &r, Waiting, string(w))
 		}
@@ -847,8 +846,7 @@ func (s *Service) byStore(ctx context.Context, r *db.AppJob, i catalogue.Install
 		return err
 	}
 	err = i.Install(ctx, r.Ref)
-	var away *catalogue.UnavailableError
-	if errors.As(err, &away) {
+	if away, ok := errors.AsType[*catalogue.UnavailableError](err); ok {
 		return fails(string(away.Reason))
 	}
 	if err != nil {

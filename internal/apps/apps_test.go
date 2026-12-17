@@ -70,8 +70,11 @@ func newEnv(t *testing.T) *env {
 		s.Storage = &deviceapi.Storage{DataBytes: 41 << 30, DataTotal: 128 << 30}
 		s.Apps = []deviceapi.App{{Package: "com.example.zebra", Label: "Zebra"}, {Package: "com.example.ant", Label: "ant"}, {Package: "com.example.quiet", Label: "Quiet", Hidden: true}}
 		s.Packages = []deviceapi.Package{
-			{Package: "com.example.zebra", VersionCode: 2, VersionName: "2.0", Enabled: true}, {Package: "com.example.ant", VersionCode: 1, Enabled: true},
-			{Package: "com.example.off", VersionCode: 1}, {Package: "com.example.quiet", Enabled: true}, {Package: "com.example.core", System: true},
+			{Package: "com.example.zebra", VersionCode: 2, VersionName: "2.0", Enabled: true},
+			{Package: "com.example.ant", VersionCode: 1, Enabled: true},
+			{Package: "com.example.off", VersionCode: 1},
+			{Package: "com.example.quiet", Enabled: true},
+			{Package: "com.example.core", System: true},
 		}
 		s.Tasks = []deviceapi.Task{{Package: "com.example.ant"}}
 		return s

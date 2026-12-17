@@ -90,7 +90,7 @@ func (s *Service) refresh(ctx context.Context) error {
 		a, launches := labels[p.Package]
 		old, was := known[p.Package]
 		// An app that is turned off has no icon to start it with, so it stays because it was there or is not Android's own.
-		if !deviceapi.ValidPackage(p.Package) || !(launches && !a.Hidden) && (p.Enabled || p.System && !was) {
+		if !deviceapi.ValidPackage(p.Package) || (!launches || a.Hidden) && (p.Enabled || p.System && !was) {
 			continue
 		}
 		packages[p.Package] = true

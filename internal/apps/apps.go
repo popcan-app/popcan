@@ -302,11 +302,11 @@ func (s *Service) live(ctx context.Context, inbox bool) (live, error) {
 	for _, p := range pending {
 		l.asks[p.App] = append(l.asks[p.App], AppAsk{Kind: "ask", ID: p.ID, Item: p.Item, About: p.Kind, Title: p.Title, Who: p.Who, At: p.CreatedAt})
 	}
-	signins, err := s.o.Queries.AppSignInsPending(ctx, now)
+	logins, err := s.o.Queries.AppSignInsPending(ctx, now)
 	if err != nil {
 		return l, err
 	}
-	for _, p := range signins {
+	for _, p := range logins {
 		l.asks[p.App] = append(l.asks[p.App], AppAsk{Kind: "sign-in", ID: p.ID, Item: p.Item, Title: p.Label, Who: p.Who, At: p.CreatedAt})
 	}
 	unread, err := s.o.Queries.AppUnread(ctx)

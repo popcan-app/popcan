@@ -397,7 +397,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 	e.call(s, "lease_release", map[string]any{"work": held["id"]})
 	chat := e.chat(ref)
 
-	for _, path := range []string{"/api/v1/device/ui", "/api/v1/traffic/flows", "/api/v1/traffic/flows/1", "/api/v1/runs", "/api/v1/inbox", "/api/v1/stash", "/api/v1/audit", "/api/v1/works", "/api/v1/signin/" + asked["id"].(string)} {
+	for _, path := range []string{"/api/v1/device/ui", "/api/v1/traffic/flows", "/api/v1/traffic/flows/1", "/api/v1/runs", "/api/v1/inbox", "/api/v1/stash", "/api/v1/audit", "/api/v1/works", "/api/v1/apps/workspaces", "/api/v1/apps/workspaces/" + shopApp, "/api/v1/apps/jobs", "/api/v1/signin/" + asked["id"].(string)} {
 		e.get(token, path)
 	}
 	for _, path := range []string{"/api/v1/traces", "/api/v1/inbox", "/api/v1/runs", "/api/v1/runs/" + ran["run"].(string), "/api/v1/views", "/api/v1/home/widgets", "/api/v1/skills/com-example-shop/artifacts", "/api/v1/skills/com-example-shop/artifacts/seen", "/api/v1/stash", "/api/v1/agent/chats/" + chat, "/api/v1/signin/" + asked["id"].(string)} {

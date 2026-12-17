@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -45,9 +46,7 @@ func versionOf(pkg string, code int, extra m) m {
 		"manifest": m{"versionName": fmt.Sprintf("1.%d", code), "versionCode": code, "usesSdk": m{"minSdkVersion": 26, "targetSdkVersion": 35}, "signer": m{"sha256": []string{strings.Repeat("ab", 32)}}, "usesPermission": []m{{"name": "android.permission.INTERNET"}}},
 		"whatsNew": m{"en-US": fmt.Sprintf("* Change %d", code)},
 	}
-	for k, x := range extra {
-		v[k] = x
-	}
+	maps.Copy(v, extra)
 	return v
 }
 
@@ -59,7 +58,7 @@ func indexDoc() []byte {
 		"packages": m{
 			known: m{
 				"metadata": m{
-					"name": m{"de": "Notizen", "en-US": "Notes"}, "summary": m{"en-US": "Keep‮ short <b>notes</b>"}, "description": m{"en-US": "<p>Write it down.</p><ul><li>Fast</li></ul><script>alert(1)</script>"},
+					"name": m{"de": "Notizen", "en-US": "Notes"}, "summary": m{"en-US": "Keep\u202e short <b>notes</b>"}, "description": m{"en-US": "<p>Write it down.</p><ul><li>Fast</li></ul><script>alert(1)</script>"},
 					"icon": m{"en-US": m{"name": "/" + known + "/en-US/icon.png"}}, "screenshots": m{"phone": m{"en-US": []m{{"name": "/" + known + "/en-US/phoneScreenshots/1.png"}, {"name": "/../../etc/passwd"}, {"name": "//evil.example/x.png"}, {"name": "https://evil.example/x.png"}}}},
 					"categories": []string{"Writing"}, "added": 1_600_000_000_000, "lastUpdated": 1_700_000_000_000, "license": "GPL-3.0-only", "authorName": "A. Writer", "authorEmail": "a@example.com",
 					"webSite": "https://notes.example/", "sourceCode": "https://code.example/notes", "issueTracker": "javascript:alert(1)", "donate": []string{"bitcoin:x", "https://notes.example/donate"}, "preferredSigner": strings.Repeat("ab", 32),
@@ -83,15 +82,15 @@ type server struct {
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	index := *s.index.Load()
-	switch name := strings.TrimPrefix(r.URL.Path, "/repo"); {
-	case name == "/entry.json":
+	switch name := strings.TrimPrefix(r.URL.Path, "/repo"); name {
+	case "/entry.json":
 		s.hits.Add(1)
 		sum := digest(index)
 		if s.bad.Load() {
 			sum = strings.Repeat("0", 64)
 		}
 		_ = json.NewEncoder(w).Encode(m{"index": m{"name": "/index-v2.json", "sha256": sum, "size": len(index)}})
-	case name == "/index-v2.json":
+	case "/index-v2.json":
 		_, _ = w.Write(index)
 	default:
 		var code int

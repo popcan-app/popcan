@@ -20,7 +20,7 @@ func TestBlocks(t *testing.T) {
 		"scripts go":     {"a<script>alert(1)</script><style>b{}</style><iframe src=x>c</iframe>d", []catalogue.Block{p("paragraph", "ad")}},
 		"links go":       {`<a href="javascript:alert(1)" onclick="x()">press</a>`, []catalogue.Block{p("paragraph", "press")}},
 		"escaped markup": {"&lt;img src=x onerror=alert(1)&gt;", []catalogue.Block{p("paragraph", "<img src=x onerror=alert(1)>")}},
-		"controls go":    {"a\x00b‮c", []catalogue.Block{p("paragraph", "abc")}},
+		"controls go":    {"a\x00b\u202ec", []catalogue.Block{p("paragraph", "abc")}},
 		"nothing":        {" <p> </p>\n", []catalogue.Block{}},
 	} {
 		if got := Blocks(tc.in, 1000); !reflect.DeepEqual(got, tc.want) {
@@ -34,7 +34,7 @@ func TestBlocks(t *testing.T) {
 
 func TestLink(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://example.com/a?b=c": "https://example.com/a?b=c", " http://example.com ": "http://example.com",
+		"https://example.com/a?b=c": "https://example.com/a?b=c", "\thttp://example.com\t": "http://example.com",
 		"javascript:alert(1)": "", "https://user:pass@example.com": "", "https:///x": "", "//example.com": "", "https://example.com/\x1b": "", "data:text/html,x": "", "https:example.com": "", `https://example.com/"onload=`: "",
 	} {
 		if got := Link(in); got != want {

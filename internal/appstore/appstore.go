@@ -213,8 +213,7 @@ func link(text string) (StoreFound, bool) {
 }
 
 func away(err error) (catalogue.Reason, bool) {
-	var u *catalogue.UnavailableError
-	if errors.As(err, &u) {
+	if u, ok := errors.AsType[*catalogue.UnavailableError](err); ok {
 		return u.Reason, true
 	}
 	return "", false
@@ -344,7 +343,8 @@ func (s *Service) Reviews(ctx context.Context, source, id, page string) (StoreRe
 	}
 	p, err := src.Reviews(ctx, id, page)
 	if r, ok := away(err); ok {
-		return StoreReviews{ReviewPage: catalogue.ReviewPage{Items: []catalogue.Review{}}, Unavailable: r}, nil
+		p.Items, p.Next = []catalogue.Review{}, ""
+		return StoreReviews{p, r}, nil
 	}
 	if p.Items == nil {
 		p.Items = []catalogue.Review{}
