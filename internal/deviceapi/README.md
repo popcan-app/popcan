@@ -38,3 +38,4 @@ The typed client of the device control protocol, version 1 (`device/docs/PROTOCO
 Every decoder has a fuzz target in `fuzz_test.go`. The fake device server for tests and the fake provider is `deviceapitest`.
 
 `WriteAppDataFile` and `DeleteAppDataFile` write and remove one file of an app's data (restored backups, DECISIONS 150). Paths pass `ValidAppDataPath` before they are sent.
+- Popcan Store (`store.go`, feature `store`): `StoreAuth`, `StoreSelect`, `StoreSearch`, `StoreDetails`, `StoreReviews`, `StoreUpdates`, `StoreInstall`, `StoreInstalls`, `StoreCancel` and the events `store.progress`, `store.installed`, `store.failed`. Every answer has caps on lists, texts and numbers, addresses are `https` only, and unknown stages and modes are refused; `FuzzDecodeStore` covers the decoders. `AllPackages` and `UninstallUser` (feature `packageUsers`) see and change the Android profiles.

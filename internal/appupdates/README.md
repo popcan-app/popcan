@@ -1,6 +1,6 @@
 # appupdates
 
-App updates from sources the owner adds: F-Droid index v2 repositories (PLAN D10). Uploads and skills offering an APK install through `device-packages-install` as before; Play and APK mirrors are not sources (D14 g).
+App updates from sources the owner adds: F-Droid index v2 repositories (PLAN D10). Uploads and skills offering an APK install through `device-packages-install` as before; Play has its own place (`internal/catalogue/play`), APK mirrors are not sources (D14 g).
 
 - A source is an `https` folder holding `entry.json` (no credentials, query or fragment; at most 32 sources). Redirects must stay on `https`, at most 5.
 - `Check` reads `entry.json` (at most 64 KiB), then the index it names (at most 128 MiB; F-Droid's main index is about 74 MiB) and accepts the index only when its SHA-256 matches the entry; a source that fails keeps no updates and records a code (`bad_index`, `timeout`, `unavailable`), never a message from the server.
@@ -8,5 +8,6 @@ App updates from sources the owner adds: F-Droid index v2 repositories (PLAN D10
 - An update is the highest version above the installed `versionCode` whose signer matches one of the installed app's signers (`signers` in `packages.list`, feature `packageSigners`; SEC-8). When no signers are reported it gets the highest version, and Android's own signature check refuses an install by another signer (`signature`). Equal input gives the same updates in the same order.
 - `Open` streams exactly the announced size, for at most 45 minutes (an index has 2); `internal/appinstall` uploads it to the phone, compares the phone's SHA-256 with the index, discards a mismatch and only then installs. Updates are kept in memory and rebuilt every 6 hours and on `apps-updates-check`.
 - `ReadIndex` gives `internal/catalogue/fdroid` the same checked index piece by piece (`WalkIndex`, one package of at most 8 MiB in memory at a time; what it got counts only when the whole index matched its SHA-256). `Versions` reads the builds of one package, with their processors (`Runs` says whether this phone can run one; `Check` skips the others).
+- Apps that Google Play installed are left out; `internal/catalogue/play` looks for theirs. `Also` is called by `apps-updates-check`, so that one button asks everywhere.
 - Installs of the Apps section go through `internal/appinstall`, which waits for whoever uses the app.
 - `Fetch` gives `internal/catalogue/fdroid` an exact-size download from a repository without adding it as a source. GitHub Releases (`github.com/<owner>/<repo>`) work as a source too. `DecodeGitHubReleases`, `DecodeSHA256Sums` and `DecodeGitHubMetadata` handle untrusted GitHub release payloads (`SEC-2`) with size caps and fuzz targets.

@@ -110,7 +110,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: InstallFileUploading | /apps/install | apps-files-install, apps-files-delete | done |
 | story: InstallFileNew | /apps/install | apps-files-install, apps-files-delete, apps-rules-set | done |
 | story: InstallFileUnreadable | /apps/install | apps-files-install, apps-files-delete | done |
-| story: StoreGooglePlay | /apps/store/:source/:id | apps-store-app, apps-store-sources, apps-store-reviews | partial |
+| story: StoreGooglePlay | /apps/store/:source/:id | apps-store-app, apps-store-sources, apps-store-reviews, apps-store-install | done |
 | story: StoreFDroid | /apps/store/:source/:id | apps-store-app, apps-store-sources | done |
 | story: StoreInstalled | /apps/store/:source/:id | apps-store-app, apps-store-sources | done |
 | story: StoreUpdate | /apps/store/:source/:id | apps-store-app, apps-store-sources, apps-store-install | done |

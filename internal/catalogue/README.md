@@ -5,7 +5,7 @@ The contract (MOD-1) of the places apps come from. `internal/appstore` is the on
 A `Source` describes itself (`Info`, never slow), searches, gives one store page and, when it has them, reviews. It is also exactly one of:
 
 - `Downloader`: Popcan fetches the file, checks size, SHA-256 and signer, and installs it (F-Droid);
-- `Installer`: the store's own app on the phone installs (Google Play, once the device API has `store.*`).
+- `Installer`: the store's own app on the phone installs (Google Play, `play`). It gets an `Order` and reports `Progress`; `ErrInterrupted` means that the phone knows nothing of the install any more, `RefusedError` has the phone's code, and a context cancelled with `ErrStop` stops the download on the phone too.
 
 What an implementation guarantees:
 

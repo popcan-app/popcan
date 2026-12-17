@@ -8,3 +8,11 @@ The Google accounts of the phone, for the owner's own session alone (DECISIONS 1
 - After a start of Popcan the first look closes a sign-in an earlier run left behind, found by the name of its display. A phone that started again has new displays, so what was private is forgotten (`Event`, `Check`).
 
 API: `google-accounts-list`, `google-accounts-remove`, `google-accounts-sign-in`, `google-accounts-sign-in-end` under `/api/v1/device/google-accounts`.
+
+**How Popcan Store talks to Google** (`store.go`, DECISIONS 164): not at all, anonymously, with a Google account of the phone, or with the store's own sign-in.
+
+- What needs the owner's eyes, microG's question or the store's sign-in page, opens on the same kind of private display, made before the store is asked. `Private`, `Open`, the 10 minutes and the cleaning at the start hold for it too, and one of the two sign-ins is open at a time.
+- Agreement and running service are asked before the store is asked and again after it answered. A choice with an account needs Google services too.
+- A sign-in that fails leaves its code in `failed`; the answer is no error of the API.
+
+API: `store-access-get`, `store-access-set`, `store-access-sign-in-end` under `/api/v1/device/store-access`, the owner's session only.

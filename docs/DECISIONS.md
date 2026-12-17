@@ -1483,3 +1483,28 @@ The phone's image now carries microG and Popcan Store, both off. Popcan turns th
 - **microG belongs to the owner.** Agents and tokens may not open it, stop it or read its data, which holds the keys of the accounts. Apps that show its windows are not affected.
 - **Never decrypted.** Popcan reads the traffic of all apps by default (117), and the sign-in of Google goes through microG. Its traffic, that of its Play stand-in and of Popcan Store is left alone with no way to change it.
 - **An address is personal.** It is in answers to the owner and in the body of a removal, not in a path, since paths reach the audit log.
+
+## 164. Google Play is one more source, and the phone does the asking (2026-12-17)
+
+- **The same list, page, jobs and words.** Google Play sits behind the contract of 157, and its installs are jobs of the one worker with the same waiting, history and backups. It is always among the places to choose from. Replaces what 161 and 162 say about not offering it: when it is off or the phone lacks it, its place says so and leads to the switch, the choice or the update.
+- **The server never speaks to Google.** Popcan Store on the phone asks, with the phone's own address. The server keeps answers in memory for a short time and passes pictures on by reference.
+- **The word of the owner comes before each use,** also for the daily look at updates, and before "the phone is off" is said: a service nobody agreed to has nothing to report.
+- **Download and install are one step for the store.** Other sources wait for a free app between the two; here agents stay out for the whole of it, and the owner opening the app stops the download, which starts again later.
+- **An app keeps its origin.** The installer on record decides who looks for updates. A repository never updates what Google Play brought, nor the other way round, even when both have a newer version by the same signer. Only the owner, on the page of another store, moves an app.
+- **Once a day, not every six hours.** Google counts questions, most of all from an anonymous account. Updates are asked for in batches, at a time that differs, and less often after each refusal. "Check now" is heard once in 15 minutes.
+- **A place for a new app.** The main phone, an Android profile, or a new one. Permissions before the start exist for the main phone only, because the phone sets them only there.
+- **How the store talks to Google is the owner's choice and needs no second agreement:** anonymously, with an account of the phone, with the store's own sign-in, or not at all. It is not chosen by itself after the agreement, and it sits with the two switches. Its pages are as private as the sign-in of 163.
+- **The store's window belongs to the owner.** 162 let agents open it once it was agreed to. It can buy, change the account and install past every rule, and agents have tools now, so it is refused to agents and tokens like microG.
+
+## 165. Agents may install apps, in sight of the owner and without rights (2026-12-17)
+
+An agent reads pages and messages written by strangers. One of them may lead it to a malicious app, so an install must be worth little to an attacker and easy to undo.
+
+- **No question by default,** as the plan says. The rest of this decision is what stands in its place. Who wants to be asked sets "open" of an app to ask; an app with "never" can be neither opened nor installed nor updated by agents, also before it is there.
+- **It comes without permissions.** Popcan gives new apps permissions by itself when the owner set it so. An app an agent or client brought gets none, its updates give none either, and there is no argument to ask for them. The owner gives them on the app's page.
+- **The owner hears of it at once.** A notice names the agent, the app, its package and source, and says how to remove it. Muting such notices keeps a line in the Inbox instead, since agents can write there too. The history of the app and the audit say who brought it.
+- **Ten new apps a day,** for all agents and clients together, cancelled and failed ones included. It bounds what one bad hour can do; the owner is not limited.
+- **Only from the owner's sources.** Agents name a source and an id from it. They cannot add a repository with these tools, pass a file or an address, choose a profile, buy, sign in or accept an agreement. A paid app answers that the owner buys it.
+- **A stranger's word needs the owner.** In a chat that an event started, installs and updates wait for an approval, like a schedule, because they outlive the chat. A chat a client opened and a lite token have no store tools at all.
+- **The right is the one of the panel's operation.** Reading needs `devices.read`, installing `devices.write`. The built-in agent gets `devices.write` together with control of the phone (`agent.deviceControl`); no other tool uses it.
+- **What stays open.** An app without permissions can still show pages, use the network and ask for permissions on the screen. An agent that works in it could tap "Allow", as in any app; keeping an app from agents is the rule "open: never". A look-alike from Google Play passes every check Popcan has, which is why the tool tells the agent to compare the package and the developer first, and why the notice names the package.
