@@ -217,6 +217,15 @@ func (q *Queries) DueTasks(ctx context.Context, nextAt int64) ([]Task, error) {
 	return items, nil
 }
 
+const endTaskRepairs = `-- name: EndTaskRepairs :exec
+UPDATE tasks SET last_status = 'failed' WHERE last_status = 'awaiting-repair'
+`
+
+func (q *Queries) EndTaskRepairs(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, endTaskRepairs)
+	return err
+}
+
 const getTask = `-- name: GetTask :one
 SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until FROM tasks WHERE id = ?
 `
@@ -796,7 +805,7 @@ func (q *Queries) TasksOfSource(ctx context.Context, prefix string) ([]Task, err
 }
 
 const tasksWithHook = `-- name: TasksWithHook :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until FROM tasks WHERE enabled = 1 AND hook != '' ORDER BY created_at, id LIMIT 200
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until FROM tasks WHERE enabled = 1 AND hook != '' ORDER BY created_at, id
 `
 
 func (q *Queries) TasksWithHook(ctx context.Context) ([]Task, error) {

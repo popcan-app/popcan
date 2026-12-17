@@ -23,4 +23,4 @@ A run whose skill needs the owner to sign in ends as `waiting` without the phone
 
 ## Hooks
 
-A run that a hook started carries the kind of its event (`event`), also when it is resumed. The id of the event goes to the skills service for the rules of codes (`skills.Hooks.Event`); it comes from the parameters only when the request names an event.
+A run that a hook started carries the kind of its event (`event`), also when it is resumed. The id of the event goes to the skills service for the rules of codes (`skills.Hooks.Event`); it comes from the parameters only when the request names an event and a task. A run the agent starts in a chat of a hook carries the kind too, and `internal/app` sends its payments, sends and deletes to the owner. `KeptFor` keeps the snapshots of the task for a run that goes on outside it.

@@ -9,6 +9,8 @@ type Ref struct {
 	External   bool
 	// Client is the API token that opened the chat, empty in the owner's chats.
 	Client string
+	// Event is the kind of event that started the chat: whoever caused it has a say in what the chat does.
+	Event string
 }
 
 type key struct{}
@@ -28,4 +30,9 @@ func Chat(ctx context.Context) string {
 func Client(ctx context.Context) string {
 	r, _ := From(ctx)
 	return r.Client
+}
+
+func Event(ctx context.Context) string {
+	r, _ := From(ctx)
+	return r.Event
 }

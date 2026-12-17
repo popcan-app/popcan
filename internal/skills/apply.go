@@ -453,6 +453,9 @@ func (s *Service) landingReasons(ctx context.Context, c Caller, l Landing, mods 
 	if chatref.Client(ctx) != "" {
 		reasons, forced = append(reasons, "an API client asked for this change"), true
 	}
+	if ev := chatref.Event(ctx); ev != "" {
+		reasons, forced = append(reasons, "a chat that an event ("+ev+") started asked for this change"), true
+	}
 	for _, p := range l.Paths {
 		switch {
 		case p == workspace.Manifest:

@@ -341,3 +341,144 @@ func TestAPromptWithoutATriggerIsStartedByHand(t *testing.T) {
 		t.Errorf("a model instead of a role: %v", err)
 	}
 }
+
+type busyAgent struct {
+	firedAgent
+	busy bool
+}
+
+func (a *busyAgent) RunTask(ctx context.Context, t tasks.Task, owner bool) (string, error) {
+	if a.busy {
+		return "", fmt.Errorf("%w: too many chats", tasks.ErrBusy)
+	}
+	return a.firedAgent.RunTask(ctx, t, owner)
+}
+
+func TestABusyAgentKeepsTheEvent(t *testing.T) {
+	e := newHookEnv(t, ":memory:", noon)
+	ctx := t.Context()
+	a := &busyAgent{busy: true}
+	e.svc.SetAgent(a)
+	f := &hooks.Filter{On: hooks.Mail, From: []string{"@shop.example"}}
+	if _, err := e.svc.Create(ctx, owner, tasks.Input{Name: "Read", Kind: "agent", Enabled: true, Prompt: "Note it", Hook: f}); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Event(ctx, e.mail("m1", "Order 1"), true)
+	if n := e.svc.Pump(ctx); n != 0 {
+		t.Fatal(n)
+	}
+	a.busy = false
+	if n := e.svc.Pump(ctx); n != 1 || a.got.Fired == nil || a.got.Fired.Text != "Order 1" {
+		t.Fatalf("the event is lost: %d %+v", n, a.got.Fired)
+	}
+}
+
+func TestARightTakenBackWhileAnEventWaits(t *testing.T) {
+	e := newHookEnv(t, ":memory:", noon)
+	ctx := t.Context()
+	may := true
+	e.svc.SetReadable(func(_ context.Context, kind, id string) bool { return may && kind == hooks.Mail && id != "" })
+	task := e.sync(t, invoice("read", "@shop.example"))
+	e.svc.Event(ctx, e.mail("m1", "Order 1"), true)
+	may = false
+	if n := e.svc.Pump(ctx); n != 0 || len(e.runs.got) != 0 {
+		t.Fatalf("a mail the owner closed meanwhile was given out: %+v", e.runs.got)
+	}
+	if got, _ := e.svc.Get(ctx, task.ID); got.LastStatus != tasks.StatusNoAccess {
+		t.Fatal(got.LastStatus)
+	}
+	may = true
+	if n := e.svc.Pump(ctx); n != 0 {
+		t.Fatal("its text was kept", n)
+	}
+}
+
+func TestTwoHooksThatFeedEachOtherRest(t *testing.T) {
+	e := newHookEnv(t, ":memory:", noon)
+	ctx := t.Context()
+	both := map[string]declare.Declared{"shop": {Hooks: []declare.DeclaredHook{
+		{Run: "ask", Filter: hooks.Filter{On: hooks.Mail, From: []string{"a@shop.example"}}},
+		{Run: "answer", Filter: hooks.Filter{On: hooks.Mail, From: []string{"b@shop.example"}}},
+	}}}
+	e.sync(t, both)
+	ids := []string{e.byName(t, "shop ask").ID, e.byName(t, "shop answer").ID}
+	ran := 0
+	for i := range 60 {
+		m := e.mail(fmt.Sprint("m", i), "x")
+		m.From = []string{"a@shop.example", "b@shop.example"}[i%2]
+		// Without a run nobody sends the next mail.
+		if e.svc.Event(ctx, m, true) == 0 {
+			break
+		}
+		ran += e.svc.Pump(ctx)
+		e.c.t = e.c.t.Add(15 * time.Second)
+		if prev := ids[(i+1)%2]; i > 0 {
+			got, _ := e.svc.Get(ctx, prev)
+			e.svc.Report(ctx, prev, got.LastRunID, runs.StatusDone)
+		}
+		e.runs.running = []runs.SkillRun{{TaskID: ids[i%2]}}
+		e.c.t = e.c.t.Add(15 * time.Second)
+	}
+	if ran != tasks.MaxChain || !slices.Contains(e.told, "mail loop") {
+		t.Fatalf("%d runs, %v", ran, e.told)
+	}
+}
+
+func TestASlowLoopEndsForTheDay(t *testing.T) {
+	e := newHookEnv(t, ":memory:", noon)
+	ctx := t.Context()
+	task := e.sync(t, invoice("read", "@shop.example"))
+	ran := 0
+	for i := range 23 * 30 {
+		e.svc.Event(ctx, e.mail(fmt.Sprint("m", i), "x"), true)
+		if n := e.svc.Pump(ctx); n > 0 {
+			ran += n
+			e.finish(t, task.ID)
+		}
+		e.c.t = e.c.t.Add(time.Minute)
+	}
+	if ran != tasks.MaxDayScript {
+		t.Fatalf("%d runs in a day", ran)
+	}
+}
+
+func TestAFloodLeavesNoRows(t *testing.T) {
+	e := newHookEnv(t, ":memory:", noon)
+	ctx := t.Context()
+	e.sync(t, invoice("read", "@shop.example"))
+	for i := range 500 {
+		e.svc.Event(ctx, e.mail(fmt.Sprint("m", i), "x"), true)
+	}
+	var n int
+	if err := e.st.DB.QueryRowContext(ctx, "SELECT COUNT(*) FROM task_events").Scan(&n); err != nil || n > tasks.MaxQueuedEvents {
+		t.Fatalf("%d rows %v", n, err)
+	}
+}
+
+func TestARepairTheRestartEndedBlocksNothing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "popcan.db")
+	e := newHookEnv(t, path, noon)
+	ctx := t.Context()
+	task := e.sync(t, invoice("read", "@shop.example"))
+	e.svc.Event(ctx, e.mail("m1", "Order 1"), true)
+	if e.svc.Pump(ctx) != 1 {
+		t.Fatal("it does not run")
+	}
+	got, _ := e.svc.Get(ctx, task.ID)
+	e.svc.Repairing(ctx, task.ID, got.LastRunID)
+	e.svc.Event(ctx, e.mail("m2", "Order 2"), true)
+	if e.svc.Pump(ctx) != 0 {
+		t.Fatal("it runs while it is repaired")
+	}
+	_ = e.st.Close()
+
+	e = newHookEnv(t, path, e.c.t.Add(time.Minute))
+	e.svc.Start(ctx, time.Hour)
+	t.Cleanup(func() { _ = e.svc.Close() })
+	if got, _ := e.svc.Get(ctx, task.ID); got.LastStatus != runs.StatusFailed {
+		t.Fatalf("it waits for a repair that is gone: %+v", got)
+	}
+	if e.svc.Pump(ctx) != 1 {
+		t.Fatal("the event that waited is lost")
+	}
+}

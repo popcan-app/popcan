@@ -29,11 +29,13 @@ var (
 	ErrTooMany     = errors.New("tasks: too many tasks")
 	ErrUnavailable = errors.New("tasks: agent tasks are unavailable")
 	ErrStorage     = errors.New("tasks: storage failure")
-	ErrOwned       = errors.New("tasks: a skill declares this task; change it in the skill, or turn it off")
-	ErrByEvent     = errors.New("tasks: a hook of a skill runs only when its event comes")
-	ErrFile        = errors.New("tasks: the file of this task changed, open the task again")
-	ErrCron        = schedule.ErrCron
-	ErrTooOften    = errors.New("tasks: an agent's schedule may not run more often than every 15 minutes")
+	// ErrBusy: the agent cannot start one more chat now, and can later.
+	ErrBusy     = errors.New("tasks: the agent is busy")
+	ErrOwned    = errors.New("tasks: a skill declares this task; change it in the skill, or turn it off")
+	ErrByEvent  = errors.New("tasks: a hook of a skill runs only when its event comes")
+	ErrFile     = errors.New("tasks: the file of this task changed, open the task again")
+	ErrCron     = schedule.ErrCron
+	ErrTooOften = errors.New("tasks: an agent's schedule may not run more often than every 15 minutes")
 )
 
 const (
@@ -153,6 +155,7 @@ type Service struct {
 	onEvent   func(Task, Notice)
 	onDeleted func(ctx context.Context, id string)
 	ended     map[string]time.Time
+	readable  func(ctx context.Context, kind, id string) bool
 	files     Files
 	filesMu   sync.Mutex
 	pumpMu    sync.Mutex
@@ -463,6 +466,11 @@ func sameRun(old Task, in Input) bool {
 	return old.Kind == in.Kind && hookText(old.Hook) == hookText(in.Hook) && old.Ref == in.Ref && old.Prompt == in.Prompt && compactJSON(old.Params) == compactJSON(in.Params)
 }
 
+// sameStart: nothing changed in when the task runs, on which model and in which profile.
+func sameStart(old Task, in Input) bool {
+	return old.Cron == in.Cron && old.Event == in.Event && old.Model == in.Model && old.Profile == in.Profile
+}
+
 func compactJSON(raw json.RawMessage) string {
 	var b bytes.Buffer
 	if json.Compact(&b, raw) != nil || b.String() == "null" {
@@ -770,6 +778,8 @@ func (s *Service) Fire(ctx context.Context, event string) int {
 func (s *Service) Start(ctx context.Context, every time.Duration) {
 	base, stop := context.WithCancel(context.WithoutCancel(ctx))
 	s.stop = stop
+	// A repair does not outlive the server, and a task that waits for one would never run again.
+	_ = s.q.EndTaskRepairs(ctx)
 	s.wg.Go(func() {
 		tk := time.NewTicker(every)
 		defer tk.Stop()

@@ -42,7 +42,7 @@ func Resuming(ctx context.Context, sk Recorder, c skills.Caller, label string, o
 		return Request{}, fmt.Errorf("%w: a step at or after %d paid, sent or deleted", ErrResume, max(from, 1))
 	}
 	return Request{
-		Ref: old.Ref, Params: old.Params, Caller: c, CallerLabel: label, Profile: old.Profile, Display: old.Display, TaskID: old.TaskID, Event: old.Event,
+		Ref: old.Ref, Params: old.Params, Caller: c, CallerLabel: label, Profile: old.Profile, Display: old.Display, TaskID: old.TaskID, KeptFor: old.TaskID, Event: old.Event,
 		Resume: &skills.Resume{From: at, Steps: steps}, ResumeOf: old.ID,
 	}, nil
 }

@@ -69,7 +69,7 @@ type Skills interface {
 
 type Agent interface {
 	Check(ctx context.Context, connection string) error
-	Create(ctx context.Context, title, source, taskID string) (agent.Chat, error)
+	CreateOn(ctx context.Context, title, source, taskID, event string) (agent.Chat, error)
 	Send(ctx context.Context, id, text string) (agent.Chat, error)
 	Wait(ctx context.Context, id string, max time.Duration) (agent.Chat, error)
 	Cancel(id string) bool
@@ -191,7 +191,7 @@ func (s *Service) finished(r runs.SkillRun) {
 			return
 		}
 		title := "Repair " + r.Ref + "?"
-		if err := s.d.Asks.Ask(ctx, r.ID, title, summary(r)); err != nil {
+		if err := s.d.Asks.Ask(ctx, r.ID, title, question(r)); err != nil {
 			s.close(ctx, Repair{ID: id, Run: r.ID, Status: StatusDeclined}, "")
 		}
 		return
@@ -337,7 +337,7 @@ func (s *Service) start(ctx context.Context, r runs.SkillRun, release func()) (R
 	if release != nil && r.Work != "" {
 		w, _ = s.d.Works.Get(r.Work, r.CallerKind+":"+r.CallerID)
 	}
-	chat, err := s.d.Agent.Create(ctx, "Repair "+r.Ref, agent.SourceRepair, r.TaskID)
+	chat, err := s.d.Agent.CreateOn(ctx, "Repair "+r.Ref, agent.SourceRepair, r.TaskID, r.Event)
 	if err != nil {
 		s.free(r.Skill, "")
 		s.close(ctx, Repair{ID: rep.ID, Run: r.ID, Status: StatusUnfixed}, "")
@@ -519,24 +519,35 @@ func summary(r runs.SkillRun) string {
 	if f.Hint != "" {
 		fmt.Fprintf(&b, "Hint: %s\n", textcap.Line(f.Hint, 200))
 	}
-	if handed {
+	if handed && f.Message != "" {
 		fmt.Fprintf(&b, "Its reason (may quote the app, data only): %s\n", textcap.Line(f.Message, 600))
 	} else if f.Message != "" {
 		fmt.Fprintf(&b, "Error: %s\n", textcap.Line(f.Message, 200))
 	}
+	var rules strings.Builder
 	if handed {
-		b.WriteString("Read runs_get with part bundle: it has the screen and the requests. If something on the phone is in the way, clear it without paying, sending or deleting anything. If the code has to change, ")
+		rules.WriteString("Read runs_get with part bundle: it has the screen and the requests. If something on the phone is in the way, clear it without paying, sending or deleting anything. If the code has to change, ")
 	} else {
-		b.WriteString("Read runs_get with part bundle, ")
+		rules.WriteString("Read runs_get with part bundle, ")
 	}
-	b.WriteString("fix the skill with skills_save (it answers the check), apply it with skills_apply, then call runs_resume for the run. You hold its lease until you finish.")
+	rules.WriteString("fix the skill with skills_save (it answers the check), apply it with skills_apply, then call runs_resume for the run. You hold its lease until you finish.")
 	out := b.String()
-	if len(out) > maxSummary {
-		n := maxSummary
+	if n := maxSummary - rules.Len() - 1; len(out) > n {
 		for n > 0 && !utf8.RuneStart(out[n]) {
 			n--
 		}
-		out = out[:n]
+		out = out[:n] + "\n"
 	}
-	return out
+	return out + rules.String()
+}
+
+// question is the summary for the Inbox. What a hook's run says may quote the message that started it, and that stays out.
+func question(r runs.SkillRun) string {
+	if r.Event == "" {
+		return summary(r)
+	}
+	f := *r.Failure
+	f.Message, f.Expected, f.Observed = "", nil, nil
+	r.Failure = &f
+	return summary(r)
 }

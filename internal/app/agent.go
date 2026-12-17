@@ -188,7 +188,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	})
 	a.wireModels(now)
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
-		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(),
+		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(), Readable: a.readable,
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		AI:           ag.Models,
 		Traces:       a.Traces,
@@ -203,7 +203,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Hide:       a.hide,
 		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		ReviewDrafts: func(ctx context.Context) bool {
-			return chatref.Client(ctx) != "" || !a.Settings.Bool(ctx, "approvals.auto")
+			return chatref.Client(ctx) != "" || chatref.Event(ctx) != "" || !a.Settings.Bool(ctx, "approvals.auto")
 		},
 		AutoPays: func(ctx context.Context) bool { return a.Settings.Bool(ctx, "approvals.pays") },
 	}, now)

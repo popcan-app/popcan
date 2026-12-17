@@ -99,8 +99,8 @@ func TestCleanTakesCodesAndSecretLinksOut(t *testing.T) {
 	if e.Code || len([]rune(e.Text)) > MaxText+1 || len([]rune(e.From)) > maxField+1 || e.Title != "Your order" {
 		t.Fatalf("%d %d %q", len(e.Text), len(e.From), e.Title)
 	}
-	b, _ := json.Marshal(Event{Senders: []string{"Anna"}, Mailbox: "box"})
-	if strings.Contains(string(b), "Anna") || strings.Contains(string(b), "box") {
+	b, _ := json.Marshal(Event{Senders: []string{"Anna"}})
+	if strings.Contains(string(b), "Anna") {
 		t.Fatalf("%s", b)
 	}
 }
@@ -183,4 +183,37 @@ func FuzzClean(f *testing.F) {
 			t.Fatalf("%q is still in %+v", code, e)
 		}
 	})
+}
+
+func TestANoteInPlaceOfACodeIsNotAWord(t *testing.T) {
+	e := Event{Kind: SMS, ID: "1", From: "Bank", Text: "482913 is your PIN, see https://bank.example/magic?token=abcdefghijklmnopqrstuvwxyz0123456789"}.Clean("482913")
+	if !strings.Contains(e.Text, "<code 6>") {
+		t.Fatalf("%+v", e)
+	}
+	for _, w := range []string{"code", "code 6", "link", "***", "<co"} {
+		if strings.Contains("482913 is your pin, see https://bank.example/magic?token=abcdefghijklmnopqrstuvwxyz0123456789", w) {
+			t.Fatal(w)
+		}
+		if (Filter{On: SMS, Words: []string{w}}).Match(e) {
+			t.Errorf("%q matches a message that never had it: %s", w, e.Text)
+		}
+	}
+	if !(Filter{On: SMS, Words: []string{"your pin"}}).Match(e) {
+		t.Error("the rest of the text no longer matches")
+	}
+}
+
+func TestEveryCodeGoes(t *testing.T) {
+	text := "Your backup codes:"
+	for i := range 10 {
+		text += "\n" + strings.Repeat(string(rune('1'+i%9)), 5) + string(rune('0'+i))
+	}
+	e := Event{Kind: Mail, ID: "1", Text: text}.Clean("")
+	if strings.ContainsAny(strings.ReplaceAll(e.Text, "<code 6>", ""), "0123456789") {
+		t.Fatal(e.Text)
+	}
+	e = Event{Kind: Mail, ID: "1", Name: "Shop 482-913", From: "Shop 482913", Title: "482913 is your code"}.Clean("482913")
+	if strings.Contains(e.Name+e.From, "482") {
+		t.Fatalf("%+v", e)
+	}
 }

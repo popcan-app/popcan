@@ -89,7 +89,7 @@ type Request struct {
 	Caller      skills.Caller
 	CallerLabel string
 	TaskID      string
-	// Event is the kind of event that started the run, when a hook did.
+	// Event is the kind of event that started the run, when a hook did, or the chat it was started in.
 	Event string
 	// KeptFor is the task whose snapshots the run uses when it is not a run of it, as after a repair.
 	KeptFor  string
@@ -404,9 +404,10 @@ func (s *Service) finish(l *live) {
 	s.mu.Unlock()
 }
 
-// eventOf names the message a hook started the run with, for the rules of codes.
+// eventOf names the message a hook started the run with, for the rules of codes. A run an agent started in a chat of a hook
+// only carries the kind: its parameters are the agent's.
 func eventOf(req Request) string {
-	if req.Event == "" {
+	if req.Event == "" || req.TaskID == "" && req.KeptFor == "" {
 		return ""
 	}
 	var p struct {

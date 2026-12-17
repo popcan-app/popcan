@@ -165,6 +165,8 @@ type Deps struct {
 	Codes  Codes
 	// Arrivals lets a run wait for a message or a notification. Without it such waits are not available.
 	Arrivals Arrivals
+	// Readable says whether the owner's settings still let skills read the event a hook starts a run on. Nil means yes.
+	Readable func(ctx context.Context, kind, id string) bool
 	SignIns  SignIns
 	// NetworkReady waits for the network a skill declared and says why a run cannot start, or nothing.
 	NetworkReady func(ctx context.Context, ns []declare.DeclaredNetwork) (why string)
@@ -863,6 +865,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		g, err = s.Authorize(ctx, c, slug, name)
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err := s.mayGetEvent(ctx, g, h.Event); err != nil {
 		return nil, err
 	}
 	if s.deps.Asks == nil && c.Kind == CallerWidget && Pays(g.Function) && h.Confirmed != g.Skill.TreeHash {

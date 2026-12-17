@@ -43,7 +43,7 @@ func hookName(kind string) string { return cmp.Or(hookNames[kind], "an event") }
 // arrived gives an event to the runs that wait for it and to the hooks it starts. readable is false while a setting of
 // the owner keeps such content from skills and agents.
 func (a *App) arrived(ctx context.Context, e hooks.Event, code string, readable bool) {
-	for _, v := range []*string{&e.Title, &e.Text} {
+	for _, v := range []*string{&e.Title, &e.Text, &e.From, &e.Name} {
 		*v = string(a.hide([]byte(*v)))
 	}
 	if e = e.Clean(code); readable {
@@ -82,13 +82,34 @@ func (g *hookGate) start() {
 	}
 }
 
+// notificationID tells a notification from a later one with the same words.
+func notificationID(n deviceapi.Notification, body string) string {
+	ref := signals.NotificationRef(n.Key, n.Title, body)
+	if n.PostTime <= 0 {
+		return ref
+	}
+	return ref + postedAt + strconv.FormatInt(n.PostTime, 10)
+}
+
+const postedAt = "@"
+
+// signalOf names what started a run as signals know it.
+func signalOf(event string) string {
+	if i := strings.LastIndex(event, postedAt); i >= 0 && strings.HasPrefix(event, hooks.Notification+":") {
+		if _, err := strconv.ParseInt(event[i+1:], 10, 64); err == nil {
+			return event[:i]
+		}
+	}
+	return event
+}
+
 func (a *App) hookNotification(ctx context.Context, n deviceapi.Notification, body string, readable bool) {
 	app, user, ok := deviceapi.ParseAppTarget(n.Package)
 	if !ok || user != 0 {
 		return
 	}
 	e := hooks.Event{
-		Kind: hooks.Notification, ID: signals.NotificationRef(n.Key, n.Title, body), At: time.Now().UnixMilli(),
+		Kind: hooks.Notification, ID: notificationID(n, body), At: time.Now().UnixMilli(),
 		App: app, Name: n.AppLabel, Title: n.Title, Text: body,
 	}
 	for _, m := range n.Messages {
@@ -107,13 +128,14 @@ func (a *App) hookMail(ctx context.Context, m mail.NewMail) {
 	}
 	// A mail from one of the owner's own mailboxes may be one a hook sent.
 	own, err := svc.Accounts(ctx)
-	if err != nil || slices.ContainsFunc(own.Items, func(x mail.MailAccount) bool { return strings.EqualFold(x.Address, m.From) }) {
+	if err != nil || slices.ContainsFunc(own.Items, func(x mail.MailAccount) bool {
+		return slices.ContainsFunc(append([]string{x.Address}, x.SendAs...), func(own string) bool { return strings.EqualFold(own, m.From) })
+	}) {
 		return
 	}
-	boxes := svc.AgentMailboxes(ctx)
 	a.arrived(ctx, hooks.Event{
-		Kind: hooks.Mail, ID: m.ID, At: m.At.UnixMilli(), From: m.From, Name: m.FromName, To: strings.Join(m.To, ", "), Title: m.Subject, Text: m.Text, Mailbox: m.Account,
-	}, m.Code, len(boxes) == 0 || slices.Contains(boxes, m.Account))
+		Kind: hooks.Mail, ID: m.ID, At: m.At.UnixMilli(), From: m.From, Name: m.FromName, To: strings.Join(m.To, ", "), Title: m.Subject, Text: m.Text,
+	}, m.Code, a.readable(ctx, hooks.Mail, m.ID))
 }
 
 func (a *App) ownNumber(ctx context.Context, n string) bool {
@@ -134,7 +156,7 @@ func (a *App) hookSMS(ctx context.Context, m numbers.NewSMS) {
 	if svc == nil || a.ownNumber(ctx, m.From) {
 		return
 	}
-	a.arrived(ctx, hooks.Event{Kind: hooks.SMS, ID: m.ID, At: m.At.UnixMilli(), From: m.From, To: m.Number, Text: m.Text}, m.Code, svc.AgentsMayReadEverything(ctx))
+	a.arrived(ctx, hooks.Event{Kind: hooks.SMS, ID: m.ID, At: m.At.UnixMilli(), From: m.From, To: m.Number, Text: m.Text}, m.Code, a.readable(ctx, hooks.SMS, m.ID))
 }
 
 func (a *App) hookCall(ctx context.Context, w calls.Written) {
@@ -161,7 +183,7 @@ func (a *App) hookCall(ctx context.Context, w calls.Written) {
 	if l, err := a.Store.Q.TelLineGet(ctx, c.LineID); err == nil {
 		e.To = l.Number
 	}
-	a.arrived(ctx, e, "", svc.MayRead(ctx, false) == nil)
+	a.arrived(ctx, e, "", a.readable(ctx, hooks.Call, c.ID))
 }
 
 func (a *App) hookUpdated(ctx context.Context, pk deviceapi.Package, was string, code int64) {
@@ -194,10 +216,11 @@ func (t *told) first(key string) bool {
 // hookNotice says in the audit log and the Inbox which hook did what on which kind of event, and never what the event says.
 func (a *App) hookNotice(ctx context.Context, told *told) func(tasks.Task, tasks.Notice) {
 	return func(t tasks.Task, n tasks.Notice) {
-		if a.Audit != nil {
+		first := told.first(t.ID + n.What)
+		if a.Audit != nil && (first || n.What != tasks.NoticeFull) {
 			_ = a.Audit.Record(ctx, "hook", "hook."+n.What, n.Kind+":"+t.ID, http.StatusOK)
 		}
-		if a.Surfaces.Inbox == nil || !told.first(t.ID+n.What) {
+		if a.Surfaces.Inbox == nil || !first {
 			return
 		}
 		m := inbox.Message{Kind: inbox.KindInfo, Source: "agent", Sender: "Tasks", SenderKey: "tasks:hooks", Task: t.Name, TaskID: t.ID}
@@ -221,6 +244,7 @@ func (a *App) wireHooks(ctx context.Context) {
 	ag := &a.Agents
 	bg := context.WithoutCancel(ctx)
 	ag.Tasks.SetFiles(ag.Skills)
+	ag.Tasks.SetReadable(a.readable)
 	ag.Tasks.OnEvent(a.hookNotice(bg, &told{}))
 	ag.Tasks.OnDeleted(func(ctx context.Context, id string) { _ = ag.Data.DeleteOwner(ctx, toolbox.TaskOwner(id)) })
 	ag.Skills.OnTasksLanded(func(ctx context.Context, l skills.Landed) {
@@ -267,38 +291,70 @@ func (x arrivals) Await(ctx context.Context, _ skills.CommCaller, w skills.Await
 	default:
 		return hooks.Event{}, skills.ErrTooManyWaits
 	}
-	if !x.readable(ctx, w.Filter.On) {
+	if !x.a.readable(ctx, w.Filter.On, "") {
 		return hooks.Event{}, skills.ErrCommDenied
 	}
-	if !w.KeepPhone && x.a.Works != nil {
-		if cur, ok := work.From(ctx); ok {
-			if n, held := x.a.Works.DisplayOf(cur); held && n == 0 {
-				if resume, ok := x.a.Works.Pause(cur); ok {
-					e, err := x.wait(ctx, w)
-					if back := resume(ctx, runLeaseWait); back != nil && ctx.Err() == nil {
-						return hooks.Event{}, cmp.Or(err, errPhoneBusy)
-					}
-					return e, err
-				}
+	if !w.KeepPhone {
+		resume, held := x.pause(ctx)
+		if resume != nil {
+			e, err := x.wait(ctx, w)
+			if back := resume(ctx, runLeaseWait); back != nil && ctx.Err() == nil {
+				return hooks.Event{}, cmp.Or(err, errPhoneBusy)
 			}
+			return e, err
+		}
+		if held {
+			w.Timeout = min(w.Timeout, skills.MaxPhoneWait)
 		}
 	}
 	return x.wait(ctx, w)
 }
 
-func (x arrivals) readable(ctx context.Context, kind string) bool {
-	s := x.a.Surfaces
+// readable says whether the settings of the owner let skills and agents read a kind of event, or the one with this id.
+func (a *App) readable(ctx context.Context, kind, id string) bool {
+	s := a.Surfaces
 	switch kind {
 	case hooks.Notification:
-		return x.a.Notify.AppNotifications(ctx)
+		return a.Notify.AppNotifications(ctx)
 	case hooks.Mail:
-		return s.Mail != nil
+		if s.Mail == nil {
+			return false
+		}
+		ctx = asPrincipal(ctx, skills.CommCaller{ID: "hooks"})
+		var err error
+		if id == "" {
+			_, err = s.Mail.MessagesAs(ctx, mail.MailFilter{Limit: 1})
+		} else {
+			_, err = s.Mail.MessageAs(ctx, id)
+		}
+		return err == nil
 	case hooks.SMS:
 		return s.Numbers != nil && s.Numbers.AgentsMayReadEverything(ctx)
 	case hooks.Call:
 		return s.Calls != nil && s.Calls.MayRead(ctx, false) == nil
+	case hooks.AppUpdated:
+		return true
 	}
 	return false
+}
+
+// pause lets the main display go. held says that the run keeps it all the same, because the chat that started it works
+// there too.
+func (x arrivals) pause(ctx context.Context) (resume func(context.Context, time.Duration) error, held bool) {
+	if x.a.Works == nil {
+		return nil, false
+	}
+	cur, ok := work.From(ctx)
+	if !ok {
+		return nil, false
+	}
+	if n, on := x.a.Works.DisplayOf(cur); !on || n != 0 {
+		return nil, false
+	}
+	if resume, ok = x.a.Works.Pause(cur); ok {
+		return resume, false
+	}
+	return nil, true
 }
 
 func (x arrivals) wait(ctx context.Context, w skills.Await) (hooks.Event, error) {

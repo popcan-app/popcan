@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/tasks"
 )
 
@@ -221,5 +222,47 @@ func TestPromptsFromBeforeGetFiles(t *testing.T) {
 	got, _ := e.svc.Get(ctx, old.ID)
 	if !got.Enabled || got.Source != "file:berblick" || !strings.Contains(f["berblick"], "title: Überblick") {
 		t.Fatalf("%+v %v", got, f)
+	}
+}
+
+func TestAFileNobodyVouchesForRaisesNoSchedule(t *testing.T) {
+	for name, edit := range map[string][2]string{
+		"oftener":         {"0 9 * * 1", `"*/1 * * * *"`},
+		"another start":   {"cron: 0 9 * * 1", "event: server-started"},
+		"another model":   {"enabled: true", "enabled: true\nmodel: fast"},
+		"another profile": {"enabled: true", "enabled: true\nprofile: 10"},
+	} {
+		e, f := withFiles(t)
+		ctx := t.Context()
+		f["digest"] = digest
+		if err := e.svc.SyncFiles(ctx, &tasks.Author{Kind: "owner", Slugs: []string{"digest"}}); err != nil {
+			t.Fatal(err)
+		}
+		f["digest"] = strings.Replace(digest, edit[0], edit[1], 1)
+		if f["digest"] == digest {
+			t.Fatal(name)
+		}
+		if err := e.svc.SyncFiles(ctx, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.byName(t, "Digest"); got.Enabled || got.NextAt != 0 {
+			t.Errorf("%s: it goes on as the owner's: %+v", name, got)
+		}
+	}
+}
+
+func TestTheFileSaysTheSameFilter(t *testing.T) {
+	e, f := withFiles(t)
+	in := tasks.Input{Name: "Bob", Kind: "agent", Enabled: true, Prompt: "Note it", Hook: &hooks.Filter{On: hooks.SMS, From: []string{"'bob'"}}}
+	if task, err := e.svc.Create(t.Context(), owner, in); err == nil && !strings.Contains(f["bob"], "'bob'") {
+		t.Fatalf("%+v\n%s", task, f["bob"])
+	} else if err == nil {
+		f["bob"] += "\n"
+		if err := e.svc.SyncFiles(t.Context(), &tasks.Author{Kind: "owner", Slugs: []string{"bob"}}); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.byName(t, "Bob"); got.Hook == nil || got.Hook.From[0] != "'bob'" {
+			t.Fatalf("the file lets another sender through than the page showed: %+v", got.Hook)
+		}
 	}
 }

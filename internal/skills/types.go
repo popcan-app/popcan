@@ -487,7 +487,7 @@ const Declarations = `declare module "popcan" {
    * function in the background each time, with { event: HookEvent } as its params. The owner approves each hook with the
    * skill and can turn it off in Tasks. A filter has to be narrow: an app for notifications and updates, from or words for
    * the rest. The function needs the right to read the event: "notifications", "mail", "sms", "calls", or "devices" for
-   * updates. Each event runs it once, events wait while a run goes, and at most 30 run in an hour. onCall runs when the
+   * updates. Each event runs it once, events wait while a run goes, and at most 30 run in an hour, 200 in a day. Mail comes only as far as the owner lets skills read it. onCall runs when the
    * text of a recorded call is ready.
    *
    * The wait functions wait inside a run for something that comes after its start, each event once. Meanwhile the phone is

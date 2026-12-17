@@ -118,7 +118,9 @@ func eventName(kind string) string {
 func (s *Service) approve(ctx context.Context, st Settings, l *live, caller toolbox.Caller, name string, args json.RawMessage) error {
 	chat := l.chat
 	t, ok := s.d.Box.Find(name)
-	if !ok || !caller.Can(t.Scope) || !Risky(t, caller, args) {
+	// A schedule outlives the chat and runs without it, so a message may not plant one.
+	plants := chat.Event != "" && t.Name == "tasks_schedule"
+	if !ok || !caller.Can(t.Scope) || !plants && !Risky(t, caller, args) {
 		return nil
 	}
 	a := Approval{

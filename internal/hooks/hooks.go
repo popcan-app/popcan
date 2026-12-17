@@ -148,7 +148,7 @@ func (f Filter) Match(e Event) bool {
 	if len(f.Words) == 0 {
 		return true
 	}
-	text := strings.ToLower(strings.Join(strings.Fields(e.Title+" "+e.Text), " "))
+	text := strings.ToLower(strings.Join(strings.Fields(notes.ReplaceAllString(e.Title+" "+e.Text, "\x00")), " "))
 	return slices.ContainsFunc(f.Words, func(w string) bool { return strings.Contains(text, w) })
 }
 
@@ -219,11 +219,13 @@ type Event struct {
 
 	// Senders are the people of a conversation in a notification, for the filter only.
 	Senders []string `json:"-"`
-	// Mailbox is the account a mail came to, for the owner's settings only.
-	Mailbox string `json:"-"`
 }
 
-var link = regexp.MustCompile(`(?i)https?://[^\s<>"']+`)
+var (
+	link = regexp.MustCompile(`(?i)https?://[^\s<>"']+`)
+	// notes are what hide puts in place of a secret. The sender never wrote them, so no word of a filter finds them.
+	notes = regexp.MustCompile(`<code \d+>|<link>`)
+)
 
 func spaced(code string) *regexp.Regexp {
 	var parts []string
@@ -235,11 +237,15 @@ func spaced(code string) *regexp.Regexp {
 	return regexp.MustCompile(strings.Join(parts, `[ \-]?`))
 }
 
+// maxCodes is more codes than a text of MaxText can hold.
+const maxCodes = MaxText / 4
+
 // hide takes one-time codes and the secret parts of links out of a text: who wants a code asks for it by the rules of codes.
 func hide(text, code string) (string, bool) {
 	found := false
-	for range 4 {
-		if code == "" {
+	for range maxCodes {
+		given := code != ""
+		if !given {
 			code = msgscan.Code(text)
 		}
 		n := len(strings.NewReplacer(" ", "", "-", "").Replace(code))
@@ -247,6 +253,9 @@ func hide(text, code string) (string, bool) {
 			break
 		}
 		next := spaced(code).ReplaceAllString(text, "<code "+strconv.Itoa(n)+">")
+		if next == text && !given {
+			break
+		}
 		found = found || next != text
 		text, code = next, ""
 	}
@@ -268,6 +277,11 @@ func (e Event) Clean(code string) Event {
 		title, text = "", both
 	}
 	e.Title, e.Text, e.Code = title, text, e.Code || found
+	for _, v := range []*string{&e.From, &e.Name} {
+		if len(code) > 3 && !sameNumber(*v, code) {
+			*v = spaced(code).ReplaceAllString(*v, "<code>")
+		}
+	}
 	for _, v := range []*string{&e.App, &e.From, &e.Name, &e.To, &e.Version, &e.PreviousVersion} {
 		*v = textcap.Line(*v, maxField)
 	}

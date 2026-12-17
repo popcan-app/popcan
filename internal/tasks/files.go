@@ -107,6 +107,9 @@ func fileText(in *Input, by saver) (string, error) {
 	if pt, err = workspace.ParseTask(text); err != nil {
 		return "", ErrInvalid
 	}
+	if hookText(pt.Hook) != hookText(in.Hook) {
+		return "", ErrInvalid
+	}
 	in.Name, in.Prompt = pt.Title, pt.Prompt
 	if by.agent != "" {
 		who := textcap.Line(by.label, 120)
@@ -297,7 +300,7 @@ func (s *Service) follow(ctx context.Context, slug, text string, old Task, by *A
 		who = saver{agent: UnknownAgent}
 		if by != nil {
 			who = by.saver()
-		} else if same {
+		} else if same = same && sameStart(old, in); same {
 			who = old.maker()
 		}
 		// Nobody but the owner turns a task on by writing a file, and what it runs changes only under who wrote it.

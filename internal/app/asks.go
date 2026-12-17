@@ -60,7 +60,7 @@ func (a *App) wireAsks(ctx context.Context, now func() time.Time) {
 type skillAsks struct{ a *App }
 
 func (s skillAsks) Request(ctx context.Context, c skills.AskCaller, r skills.AskRequest) (json.RawMessage, error) {
-	caller := asks.Caller{Key: "skill:" + c.Skill, Label: "Skill " + c.Skill, Run: c.Run, After: c.After, Chat: chatref.Chat(ctx), Unattended: true, OnlyOwner: r.OnlyOwner || s.a.forClient(ctx, c.Run)}
+	caller := asks.Caller{Key: "skill:" + c.Skill, Label: "Skill " + c.Skill, Run: c.Run, After: c.After, Chat: chatref.Chat(ctx), Unattended: true, OnlyOwner: r.OnlyOwner || s.a.steered(ctx, c.Run)}
 	if c.Draft {
 		caller.Run, caller.After, caller.Unattended = "draft:"+c.Skill, "draft:"+c.Skill, false
 	}
@@ -86,17 +86,18 @@ func (s skillAsks) Request(ctx context.Context, c skills.AskCaller, r skills.Ask
 	return nil, skills.ErrRefused
 }
 
-// forClient says whether the agent made this call or run for an API client's chat. A run works apart from the chat
+// steered says whether the agent made this call or run on somebody else's word: in an API client's chat, or in one that a
+// message started. A run works apart from the chat
 // that started it, so its own record tells. One that cannot be read counts as a client's.
-func (a *App) forClient(ctx context.Context, run string) bool {
-	if chatref.Client(ctx) != "" {
+func (a *App) steered(ctx context.Context, run string) bool {
+	if chatref.Client(ctx) != "" || chatref.Event(ctx) != "" {
 		return true
 	}
 	if run == "" || a.Agents.Runs == nil {
 		return false
 	}
 	r, err := a.Agents.Runs.Get(ctx, run)
-	return err != nil || agent.ForClient(r.CallerKind, r.CallerID)
+	return err != nil || agent.ForClient(r.CallerKind, r.CallerID) || r.CallerKind == "agent" && r.Event != ""
 }
 
 type ownerAsk struct{ asks *asks.Service }

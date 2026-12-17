@@ -46,7 +46,7 @@ UPDATE tasks SET last_at = ?, last_status = ?, last_run_id = ? WHERE id = ?;
 SELECT * FROM tasks WHERE instr(ref, '#') > 1 AND substr(ref, 1, instr(ref, '#') - 1) = sqlc.arg(slug) ORDER BY name, id;
 
 -- name: TasksWithHook :many
-SELECT * FROM tasks WHERE enabled = 1 AND hook != '' ORDER BY created_at, id LIMIT 200;
+SELECT * FROM tasks WHERE enabled = 1 AND hook != '' ORDER BY created_at, id;
 
 -- name: TasksOfSource :many
 SELECT * FROM tasks WHERE substr(source, 1, length(CAST(sqlc.arg(prefix) AS TEXT))) = CAST(sqlc.arg(prefix) AS TEXT) ORDER BY source, source_key;
@@ -101,3 +101,6 @@ DELETE FROM task_snapshots WHERE owner = ?;
 
 -- name: DeleteSkillSnapshots :exec
 DELETE FROM task_snapshots WHERE substr(owner, 1, length(CAST(sqlc.arg(prefix) AS TEXT))) = CAST(sqlc.arg(prefix) AS TEXT);
+
+-- name: EndTaskRepairs :exec
+UPDATE tasks SET last_status = 'failed' WHERE last_status = 'awaiting-repair';

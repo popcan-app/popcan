@@ -23,14 +23,18 @@ const (
 	MaxHourScript   = 30
 	MaxHourPrompt   = 6
 	MaxHourAll      = 200
+	// The caps of a day end a loop that is too slow for MaxChain.
+	MaxDayScript = 200
+	MaxDayPrompt = 40
 	// MaxChain is how many runs in a row may each bring the next event before a hook rests for LoopRest.
 	MaxChain = 8
 	LoopRest = time.Hour
 
 	// An event that started while its hook's run went, or this soon after, may be of its own making.
 	chainGap    = 10 * time.Second
+	day         = 24 * time.Hour
 	eventFresh  = 6 * time.Hour
-	eventExpiry = 24 * time.Hour
+	eventExpiry = day
 	eventKeep   = 30 * 24 * time.Hour
 	agentRun    = 2 * time.Hour
 	kickDelay   = 500 * time.Millisecond
@@ -102,19 +106,26 @@ func (s *Service) HasHook(ctx context.Context, kind string) bool {
 	})
 }
 
-func (s *Service) chain(ctx context.Context, t Task) int64 {
-	last, err := s.q.LastStartedTaskEvent(ctx, t.ID)
-	if err != nil {
-		return 0
+// chain counts the runs that led to an event that comes now. A run of another hook may have caused it too: two hooks can
+// feed each other.
+func (s *Service) chain(ctx context.Context, all []Task) int64 {
+	chain := int64(0)
+	for _, t := range all {
+		s.mu.Lock()
+		ended, ok := s.ended[t.ID]
+		s.mu.Unlock()
+		if !s.working(t) && (!ok || s.now().Sub(ended) > chainGap) {
+			continue
+		}
+		if last, err := s.q.LastStartedTaskEvent(ctx, t.ID); err == nil {
+			chain = max(chain, last.Chain+1)
+		}
 	}
-	s.mu.Lock()
-	ended, ok := s.ended[t.ID]
-	s.mu.Unlock()
-	if s.working(t) || ok && s.now().Sub(ended) <= chainGap {
-		return last.Chain + 1
-	}
-	return 0
+	return chain
 }
+
+// SetReadable tells whether the owner's settings still let skills and agents read an event, by its kind and id.
+func (s *Service) SetReadable(f func(ctx context.Context, kind, id string) bool) { s.readable = f }
 
 func (s *Service) note(ctx context.Context, t Task, status string) {
 	if s.working(t) {
@@ -135,9 +146,12 @@ func (s *Service) Event(ctx context.Context, e hooks.Event, readable bool) int {
 		return 0
 	}
 	payload, _ := json.Marshal(e)
-	n := 0
+	all := make([]Task, 0, len(rows))
 	for _, r := range rows {
-		t := fromRow(r)
+		all = append(all, fromRow(r))
+	}
+	n, chain := 0, int64(-1)
+	for _, t := range all {
 		if t.Hook == nil || !t.Hook.Match(e) || t.RestUntil > now.Unix() {
 			continue
 		}
@@ -145,7 +159,14 @@ func (s *Service) Event(ctx context.Context, e hooks.Event, readable bool) int {
 			s.note(ctx, t, StatusNoAccess)
 			continue
 		}
-		chain := s.chain(ctx, t)
+		if waiting, err := s.q.CountQueuedTaskEvents(ctx, t.ID); err != nil || waiting >= MaxQueuedEvents {
+			s.note(ctx, t, StatusQueueFull)
+			s.tell(t, e.Kind, NoticeFull)
+			continue
+		}
+		if chain < 0 {
+			chain = s.chain(ctx, all)
+		}
 		id := e.Kind + ":" + e.ID
 		added, err := s.q.AddTaskEvent(ctx, db.AddTaskEventParams{TaskID: t.ID, EventID: id, Kind: e.Kind, State: stateQueued, Payload: string(payload), Chain: chain, At: now.Unix()})
 		if err != nil || added == 0 {
@@ -156,12 +177,6 @@ func (s *Service) Event(ctx context.Context, e hooks.Event, readable bool) int {
 			_ = s.q.SetTaskRest(ctx, db.SetTaskRestParams{RestUntil: now.Add(LoopRest).Unix(), ID: t.ID})
 			s.note(ctx, t, StatusLoop)
 			s.tell(t, e.Kind, NoticeLoop)
-			continue
-		}
-		if waiting, err := s.q.CountQueuedTaskEvents(ctx, t.ID); err != nil || waiting > MaxQueuedEvents {
-			_ = s.q.DropTaskEvent(ctx, db.DropTaskEventParams{TaskID: t.ID, EventID: id})
-			s.note(ctx, t, StatusQueueFull)
-			s.tell(t, e.Kind, NoticeFull)
 			continue
 		}
 		n++
@@ -205,12 +220,12 @@ func (s *Service) overRate(ctx context.Context, t Task) bool {
 		return true
 	}
 	if t.Agent != "" {
-		return over(t.ID, 1, MinAgentGap)
+		return over(t.ID, 1, MinAgentGap) || over(t.ID, MaxDayPrompt, day)
 	}
 	if t.Kind == KindAgent {
-		return over(t.ID, MaxHourPrompt, time.Hour)
+		return over(t.ID, MaxHourPrompt, time.Hour) || over(t.ID, MaxDayPrompt, day)
 	}
-	return over(t.ID, MaxHourScript, time.Hour)
+	return over(t.ID, MaxHourScript, time.Hour) || over(t.ID, MaxDayScript, day)
 }
 
 // Pump starts the events whose tasks are free: one at a time for each task, in the order they came. It answers how many started.
@@ -243,13 +258,18 @@ func (s *Service) Pump(ctx context.Context) int {
 		}
 		var e hooks.Event
 		ok := json.Unmarshal([]byte(r.Payload), &e) == nil
+		if ok && s.readable != nil && !s.readable(ctx, e.Kind, e.ID) {
+			_ = s.q.DropTaskEvent(ctx, db.DropTaskEventParams{TaskID: r.TaskID, EventID: r.EventID})
+			s.note(ctx, t, StatusNoAccess)
+			continue
+		}
 		// The event is marked before the run starts: a crash between the two loses a run and never repeats one.
 		if started, err := s.q.StartTaskEvent(ctx, db.StartTaskEventParams{StartedAt: now.Unix(), TaskID: r.TaskID, EventID: r.EventID}); err != nil || started == 0 || !ok {
 			continue
 		}
 		t.Fired = &e
 		err = s.trigger(ctx, t)
-		if errors.Is(err, runs.ErrQueueFull) {
+		if errors.Is(err, runs.ErrQueueFull) || errors.Is(err, ErrBusy) {
 			_ = s.q.RequeueTaskEvent(ctx, db.RequeueTaskEventParams{Payload: r.Payload, TaskID: r.TaskID, EventID: r.EventID})
 			continue
 		}

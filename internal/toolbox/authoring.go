@@ -1,6 +1,7 @@
 package toolbox
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/cards"
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -213,7 +215,7 @@ func authoringTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				req.TaskID = ""
+				req.TaskID, req.Event = "", cmp.Or(req.Event, chatref.Event(ctx))
 				if w, ok := work.From(ctx); ok && w.ID == old.Work {
 					req.Work = w
 				}

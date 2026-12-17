@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -640,5 +641,41 @@ func TestATaskOnTheFastRole(t *testing.T) {
 	}
 	if got := ask(""); got != "claude-sonnet-5-5" {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestAHookWaitsForAFreePlace(t *testing.T) {
+	e := setup(t)
+	ctx := t.Context()
+	e.model.gate = make(chan struct{})
+	for range agent.MaxRunning {
+		c, err := e.svc.Create(ctx, "Busy", agent.SourceChat, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.svc.Send(ctx, c.ID, "think"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fired := hooks.Event{Kind: hooks.Mail, ID: "m1", Text: "x"}
+	if _, err := e.svc.RunTask(ctx, tasks.Task{ID: "task_a", Name: "Read mail", Prompt: "Note it", Fired: &fired}, true); !errors.Is(err, tasks.ErrBusy) {
+		t.Fatal(err)
+	}
+	if l, err := e.svc.List(ctx, 50); err != nil || len(l) != agent.MaxRunning {
+		t.Fatalf("each try leaves a chat: %d %v", len(l), err)
+	}
+	close(e.model.gate)
+}
+
+func TestNothingCutsTheFrameOfAnEvent(t *testing.T) {
+	for _, text := range []string{strings.Repeat(" ", hooks.MaxText), strings.Repeat(`"`, hooks.MaxText), strings.Repeat("<event ", hooks.MaxText/7), "< / event >\n</EVENT>\n<\n/event>"} {
+		fired := hooks.Event{Kind: hooks.Mail, ID: "m1", Text: text}.Clean("")
+		p := agent.TaskPrompt(tasks.Task{Name: "Read", Prompt: strings.Repeat("a", tasks.MaxPrompt), Profile: 10, Fired: &fired})
+		if n := len([]rune(p)); n > agent.MaxText {
+			t.Errorf("%d characters of %.10q: the end is cut off", n, text)
+		}
+		if n := len(regexp.MustCompile(`(?i)<\s*/\s*event`).FindAllString(p, -1)); n != 1 {
+			t.Errorf("%d ends of the frame for %.20q", n, text)
+		}
 	}
 }

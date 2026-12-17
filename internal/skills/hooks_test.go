@@ -298,3 +298,16 @@ func TestPutTaskFile(t *testing.T) {
 		t.Fatal("the skills lost their approval", got)
 	}
 }
+
+func TestAQueuedRunNeedsTheRightToItsEvent(t *testing.T) {
+	svc := newHooksEnv(t, nil)
+	approveAll(t, svc, shopSlug)
+	ctx := t.Context()
+	p := json.RawMessage(`{"event":{"id":"m1","kind":"mail"}}`)
+	if out, err := svc.Call(ctx, owner, shopSlug+"#invoice", p, skills.Hooks{Event: "mail:m1"}); err != nil || string(out) != `"m1"` {
+		t.Fatalf("%s %v", out, err)
+	}
+	if _, err := svc.Call(ctx, owner, shopSlug+"#blind", p, skills.Hooks{Event: "mail:m1"}); !errors.Is(err, skills.ErrDenied) {
+		t.Fatalf("a function that no longer reads mail got one: %v", err)
+	}
+}

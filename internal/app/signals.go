@@ -138,7 +138,7 @@ func (s skillCodes) Wait(ctx context.Context, c skills.CommCaller, q skills.Code
 	if err != nil {
 		return skills.CodeSignal{}, err
 	}
-	s.a.Signals.Started(wk, c.Event)
+	s.a.Signals.Started(wk, signalOf(c.Event))
 	g, err := s.a.Signals.Wait(ctx, wk, s.access(ctx, c), signals.Query(q), timeout)
 	if err != nil {
 		return skills.CodeSignal{}, codesErr(err)

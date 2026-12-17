@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/calendar"
 	"github.com/popcan-app/popcan/internal/cards"
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -321,7 +322,7 @@ func (d Deps) callFunction(ctx context.Context, c Caller, in functionCall) (Resu
 	if _, err := d.Skills.Authorize(ctx, sc, slug, fn); err != nil {
 		return Result{}, err
 	}
-	req := runs.Request{Ref: in.Ref, Params: in.Params, Caller: sc, CallerLabel: c.Label, Profile: in.Profile}
+	req := runs.Request{Ref: in.Ref, Params: in.Params, Caller: sc, CallerLabel: c.Label, Profile: in.Profile, Event: chatref.Event(ctx)}
 	if req.Work, req.Display, err = d.runWork(ctx, c, in.Work, in.Display); err != nil {
 		return Result{}, err
 	}

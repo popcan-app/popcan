@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,7 +21,8 @@ var ErrTooManyWaits = errors.New("skills: too many runs wait for something alrea
 const (
 	defaultHookWait = 2 * time.Minute
 	maxHookWait     = 10 * time.Minute
-	maxPhoneWait    = 3 * time.Minute
+	// MaxPhoneWait is how long a run may wait while it holds the phone.
+	MaxPhoneWait = 3 * time.Minute
 )
 
 // Await is one wait of a run for something that happens outside it.
@@ -71,14 +73,14 @@ func waitModule(wait waitFunc, apps appScope, since time.Time) scripthost.Module
 			}
 			most := maxHookWait
 			if opts.KeepPhone {
-				most = maxPhoneWait
+				most = MaxPhoneWait
 			}
 			timeout := defaultHookWait
 			if opts.TimeoutMs != nil {
 				timeout = time.Duration(*opts.TimeoutMs) * time.Millisecond
 			}
 			if timeout < 0 || timeout > most {
-				return nil, fmt.Errorf("%w: hooks.%s waits for at most %d ms, and for %d ms with keepPhone", scripthost.ErrScript, name, maxHookWait.Milliseconds(), maxPhoneWait.Milliseconds())
+				return nil, fmt.Errorf("%w: hooks.%s waits for at most %d ms, and for %d ms with keepPhone", scripthost.ErrScript, name, maxHookWait.Milliseconds(), MaxPhoneWait.Milliseconds())
 			}
 			if wait == nil {
 				return nil, commErr(ErrCommUnavailable)
@@ -156,4 +158,19 @@ func testHooksModule(files scripthost.Files) scripthost.Module {
 		return hooks.Event{}, hooks.ErrTimeout
 	}, appScope{any: true}, time.Time{}))
 	return m
+}
+
+// mayGetEvent looks again at the right to read what started a run: the skill or a setting may have changed while it was queued.
+func (s *Service) mayGetEvent(ctx context.Context, g Grant, event string) error {
+	kind, id, ok := strings.Cut(event, ":")
+	if !ok {
+		return nil
+	}
+	if need := hooks.Need(kind); !slices.Contains(g.Needs, need) {
+		return fmt.Errorf("%w: what started it needs %s", ErrDenied, need)
+	}
+	if s.deps.Readable != nil && !s.deps.Readable(ctx, kind, id) {
+		return ErrCommDenied
+	}
+	return nil
 }
