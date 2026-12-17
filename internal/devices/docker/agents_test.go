@@ -114,9 +114,14 @@ func (f *agentEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "/exec/x1/json":
 		_, _ = w.Write([]byte(`{"Running":false,"ExitCode":1}`))
 	case path == "/containers/json":
-		_, _ = w.Write([]byte(`[{"Id":"h","Labels":{"app.popcan.agent.role":"home"}},{"Id":"r","Labels":{"app.popcan.agent.role":"run"}}]`))
+		_, _ = w.Write([]byte(`[
+			{"Id":"h","Labels":{"app.popcan.agent.role":"home","app.popcan.agent.owner":"one"}},
+			{"Id":"r","Labels":{"app.popcan.agent.role":"run","app.popcan.agent.owner":"one"}},
+			{"Id":"theirs","Labels":{"app.popcan.agent.role":"run","app.popcan.agent.owner":"two"}},
+			{"Id":"old","Labels":{"app.popcan.agent.role":"run"}}
+		]`))
 	case path == "/volumes" && r.Method == http.MethodGet:
-		_, _ = w.Write([]byte(`{"Volumes":[{"Name":"popcan-agent-x-home"}]}`))
+		_, _ = w.Write([]byte(`{"Volumes":[{"Name":"popcan-agent-x-home","Labels":{"app.popcan.agent.owner":"one"}},{"Name":"theirs","Labels":{"app.popcan.agent.owner":"two"}},{"Name":"old"}]}`))
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/images/"):
 		_, _ = w.Write([]byte(`{"Id":"i"}`))
 	default:
@@ -141,7 +146,7 @@ func agentsOn(t *testing.T, f *agentEngine, self string) *Agents {
 	f.networks = map[string]bool{}
 	hs := httptest.NewServer(f)
 	t.Cleanup(hs.Close)
-	return NewAgents(func(context.Context) Config { return Config{Socket: hs.URL, Self: self, Network: "popcan-devices"} })
+	return NewAgents("one", func(context.Context) Config { return Config{Socket: hs.URL, Self: self, Network: "popcan-devices"} })
 }
 
 func runContainer() agentcli.Container {
@@ -207,7 +212,7 @@ func TestAgentContainerIsHardened(t *testing.T) {
 			t.Fatalf("%+v", m)
 		}
 	}
-	if !slices.Equal(cc.Env, []string{"A=1", "B=2"}) || cc.Labels[labelAgent] != "x" || cc.Labels[labelDevice] != "" {
+	if !slices.Equal(cc.Env, []string{"A=1", "B=2"}) || cc.Labels[labelAgent] != "x" || cc.Labels[labelAgentOwner] != "one" || cc.Labels[labelDevice] != "" {
 		t.Fatalf("%+v", cc)
 	}
 	put := f.find(http.MethodPut, "/containers/popcan-agent-x-run/archive")
@@ -403,13 +408,13 @@ func TestAgentSweep(t *testing.T) {
 	for _, c := range f.find(http.MethodDelete, "/")[1:] {
 		paths = append(paths, c.path)
 	}
-	if !slices.Equal(paths, []string{"/containers/h", "/containers/r", "/volumes/popcan-agent-x-home", "/networks/popcan-agents"}) {
+	if !slices.Equal(paths, []string{"/containers/h", "/containers/r", "/containers/old", "/volumes/popcan-agent-x-home", "/volumes/old", "/networks/popcan-agents"}) {
 		t.Fatal(paths)
 	}
 }
 
 func TestAgentsWithoutDocker(t *testing.T) {
-	a := NewAgents(func(context.Context) Config { return Config{Socket: "/nonexistent/docker.sock"} })
+	a := NewAgents("one", func(context.Context) Config { return Config{Socket: "/nonexistent/docker.sock"} })
 	if _, err := a.Addr(t.Context()); !errors.Is(err, devices.ErrUnavailable) {
 		t.Fatal(err)
 	}

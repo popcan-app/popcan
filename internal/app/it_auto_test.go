@@ -35,13 +35,13 @@ const clockPkg = "com.android.deskclock"
 
 type script func(first string, turn int, results []string) (name, input string, ok bool)
 
-type fakeModel struct {
+type autoModel struct {
 	mu      sync.Mutex
 	scripts []script
 	seen    map[string][]string
 }
 
-func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (m *autoModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Messages []struct {
 			Role    string `json:"role"`
@@ -103,7 +103,7 @@ func (m *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (m *fakeModel) results(prefix string) []string {
+func (m *autoModel) results(prefix string) []string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for k, v := range m.seen {
@@ -117,7 +117,7 @@ func (m *fakeModel) results(prefix string) []string {
 type autoBench struct {
 	s     *itServer
 	dev   string
-	model *fakeModel
+	model *autoModel
 }
 
 func newAutoBench(t *testing.T) *autoBench {
@@ -144,7 +144,7 @@ func newAutoBench(t *testing.T) *autoBench {
 	srv := httptest.NewServer(a.Handler())
 	t.Cleanup(srv.Close)
 	s := &itServer{a: a, url: srv.URL, tok: tok}
-	model := &fakeModel{}
+	model := &autoModel{}
 	ms := httptest.NewServer(model)
 	t.Cleanup(ms.Close)
 	for k, v := range map[string]string{

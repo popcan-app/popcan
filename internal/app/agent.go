@@ -347,7 +347,10 @@ func (a *App) wireAgent(ctx context.Context) error {
 		deps.Approvals = agentApprovals{in: a.Surfaces.Inbox, asks: a.Surfaces.Asks, works: a.Works}
 		deps.Inbox = a.Surfaces.Inbox
 	}
-	ext := a.externalAgents()
+	ext, err := a.externalAgents()
+	if err != nil {
+		return err
+	}
 	deps.External = ext
 	ag.External = ext
 	deps.Workspace = chatDrafts{ag.Skills}

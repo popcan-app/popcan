@@ -213,7 +213,7 @@ func TestITWorkspaceIsData(t *testing.T) {
 	if inContainer(os.Stat) {
 		self, _ = os.Hostname()
 	}
-	rt := docker.NewAgents(func(context.Context) docker.Config {
+	rt := docker.NewAgents("it-workspace", func(context.Context) docker.Config {
 		return docker.Config{Socket: "unix:///var/run/docker.sock", Self: self}
 	})
 	h := host.New(host.Options{

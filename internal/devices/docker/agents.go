@@ -26,6 +26,7 @@ const (
 	labelAgent      = "app.popcan.agent"
 	labelAgentRole  = "app.popcan.agent.role"
 	labelAgentStamp = "app.popcan.agent.stamp"
+	labelAgentOwner = "app.popcan.agent.owner"
 
 	agentMemory = 2 << 30
 	agentPids   = 512
@@ -35,10 +36,15 @@ const (
 )
 
 // Agents runs the containers of external agents. They never touch the devices' networks.
-type Agents struct{ p *Provider }
+type Agents struct {
+	p     *Provider
+	owner string
+}
 
-func NewAgents(cfg func(context.Context) Config) *Agents {
-	return &Agents{p: New(func(ctx context.Context) Config {
+// NewAgents takes the name of this server for good, as NewRunners does: servers that share an engine leave each other's
+// containers alone.
+func NewAgents(owner string, cfg func(context.Context) Config) *Agents {
+	return &Agents{owner: owner, p: New(func(ctx context.Context) Config {
 		c := cfg(ctx)
 		c.Network, c.Uplink = AgentsNetwork, AgentsNetwork
 		return c
@@ -74,10 +80,10 @@ func (a *Agents) network(ctx context.Context, c Config, e *engine) error {
 	return mapErr(err)
 }
 
-func agentConfig(c agentcli.Container, network string) containerConfig {
+func agentConfig(c agentcli.Container, owner, network string) containerConfig {
 	cc := containerConfig{
 		Image: c.Image, Cmd: c.Cmd, User: c.User, WorkingDir: cmp.Or(c.Dir, "/tmp"),
-		Labels: map[string]string{labelAgent: c.Agent, labelAgentRole: string(c.Role)}, OpenStdin: c.Input != nil, StdinOnce: c.Input != nil,
+		Labels: map[string]string{labelAgent: c.Agent, labelAgentRole: string(c.Role), labelAgentOwner: owner}, OpenStdin: c.Input != nil, StdinOnce: c.Input != nil,
 	}
 	if c.Stamp != "" {
 		cc.Labels[labelAgentStamp] = c.Stamp
@@ -137,14 +143,14 @@ func (a *Agents) create(ctx context.Context, c agentcli.Container) (*engine, err
 		if v == "" {
 			continue
 		}
-		if err := a.p.createVolume(ctx, e, v, map[string]string{labelAgent: c.Agent}); err != nil {
+		if err := a.p.createVolume(ctx, e, v, map[string]string{labelAgent: c.Agent, labelAgentOwner: a.owner}); err != nil {
 			return nil, err
 		}
 	}
 	if err := a.p.removeContainer(ctx, e, c.Name); err != nil {
 		return nil, err
 	}
-	if err := a.p.createContainer(ctx, e, c.Name, agentConfig(c, conf.Network)); err != nil {
+	if err := a.p.createContainer(ctx, e, c.Name, agentConfig(c, a.owner, conf.Network)); err != nil {
 		return nil, err
 	}
 	var err error
@@ -368,6 +374,13 @@ func (a *Agents) RemoveVolume(ctx context.Context, name string) error {
 	return a.p.removeVolume(ctx, e, name)
 }
 
+// mine spares what another server on this engine made. What carries no owner was made before owners were written down: only
+// the owner's own "remove everything" takes it.
+func (a *Agents) mine(labels map[string]string, unnamed bool) bool {
+	by := labels[labelAgentOwner]
+	return by == a.owner || by == "" && unnamed
+}
+
 func (a *Agents) Sweep(ctx context.Context, roles ...agentcli.Role) error {
 	c, e := a.p.config(ctx)
 	var found []struct {
@@ -380,6 +393,9 @@ func (a *Agents) Sweep(ctx context.Context, roles ...agentcli.Role) error {
 	}
 	var errs []error
 	for _, x := range found {
+		if !a.mine(x.Labels, len(roles) == 0) {
+			continue
+		}
 		if len(roles) == 0 || slices.Contains(roles, agentcli.Role(x.Labels[labelAgentRole])) {
 			errs = append(errs, a.p.removeContainer(ctx, e, x.ID))
 		}
@@ -392,6 +408,9 @@ func (a *Agents) Sweep(ctx context.Context, roles ...agentcli.Role) error {
 		return errors.Join(append(errs, mapErr(err))...)
 	}
 	for _, v := range vols.Volumes {
+		if !a.mine(v.Labels, true) {
+			continue
+		}
 		errs = append(errs, a.p.removeVolume(ctx, e, v.Name))
 	}
 	if c.Self != "" {

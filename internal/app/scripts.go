@@ -66,18 +66,27 @@ func (a *App) scriptEngine(ctx context.Context) (scripthost.Engine, error) {
 	case !a.scriptContainer:
 		return noScripts{}, nil
 	}
-	signer, err := audit.OpenSigner(ctx, a.Store.Q, time.Now)
+	owner, err := a.engineOwner(ctx)
 	if err != nil {
 		return nil, err
 	}
-	owner := sha256.Sum256(signer.PublicKey())
-	link := docker.NewRunners(hex.EncodeToString(owner[:8]), func(ctx context.Context) docker.Config {
+	link := docker.NewRunners(owner, func(ctx context.Context) docker.Config {
 		return docker.Config{Socket: a.Settings.Get(ctx, "docker.socket"), Image: a.Settings.Get(ctx, "agents.image"), Log: a.Log}
 	})
 	pool := runner.NewPool(link, runner.Options{Zone: a.scriptZone})
 	a.closers = append(a.closers, pool.Close)
 	a.sweepScripts = link.Sweep
 	return runner.New(pool), nil
+}
+
+// engineOwner names this server on a Docker engine it may share with others.
+func (a *App) engineOwner(ctx context.Context) (string, error) {
+	signer, err := audit.OpenSigner(ctx, a.Store.Q, time.Now)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(signer.PublicKey())
+	return hex.EncodeToString(sum[:8]), nil
 }
 
 func (a *App) findTypeScript(sk *skills.Service) {
