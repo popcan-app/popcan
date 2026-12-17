@@ -141,7 +141,7 @@ function Screen({ row, phone, held, reload }: Omit<TabProps, "stamp">) {
   }
   const close = async () => {
     stream.send({ type: "key", code: KEY_HOME })
-    await slotsAction({ display: 0, action: "release" })
+    await slotsAction({ display: display ?? 0, action: "release" })
   }
   const onAction = (action: LiveScreenAction) => {
     switch (action) {
