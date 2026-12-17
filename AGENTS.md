@@ -17,7 +17,7 @@ Status: see the phase list in [docs/PLAN.md](docs/PLAN.md). Run `make check` bef
 - `internal/weather`: the weather for views, from one source, only for a place the owner chose (DECISIONS 154)
 - `internal/workspace`: layout, imports, merge and editing rules of the git repository agents write in; `internal/skills` stores it (DECISIONS 142)
 - `internal/gitssh`: the SSH server for the owner's git, and `gitpack`, its decoder of packs; what a push may do is decided in `internal/skills/push.go` (DECISIONS 155)
-- `internal/apps`, `internal/appinstall`, `internal/appstore`, `internal/catalogue`, `internal/apphistory`: the Apps section, its installs, stores and history (DECISIONS 156 to 160)
+- `internal/apps`, `internal/appinstall`, `internal/appstore`, `internal/catalogue`, `internal/apphistory`: the Apps section, its installs, stores and history (DECISIONS 156 to 161); its pages are in `web/src/pages/apps`
 - `internal/*`: one package per job; each has a `README.md`
 - `web/`: the panel (React 19, Vite, Tailwind 4); `web/vendor/label` and `web/vendor/translations` are vendored by `scripts/label.sh` and `scripts/translations.sh`; `web/src/api/api.gen.ts` and `openapi.json` are generated
 - `images/popcan`: the Dockerfile of the server and sidecar image
