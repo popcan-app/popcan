@@ -329,3 +329,59 @@ func TestARestoreThatFailsCanBeTriedAgain(t *testing.T) {
 		}
 	}
 }
+
+func TestARestoreThatStopsAnywhereGoesOn(t *testing.T) {
+	stop := errors.New("the power went")
+	for at := 0; ; at++ {
+		svc, st, data, _ := setup(t)
+		ctx := t.Context()
+		svc.SetSource(packed{t: t})
+		put(t, filepath.Join(data, nameKey), "key in the backup")
+		put(t, filepath.Join(data, dirSkills, "shop", "index.ts"), "skill in the backup")
+		it, err := svc.Create(ctx, "manual")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Restore(ctx, it.ID, RestoreRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		_ = st.Close()
+		put(t, filepath.Join(data, nameKey), "newer key")
+		put(t, filepath.Join(data, dirSkills, "shop", "index.ts"), "newer skill")
+		put(t, filepath.Join(data, nameDB), "newer database")
+		put(t, filepath.Join(data, nameDB+"-wal"), "newer log")
+		put(t, filepath.Join(data, "agentdata/skill/shop/main.db"), "newer db")
+		n := 0
+		_, err = applyPending(data, func(from, to string) error {
+			if n++; n > at {
+				return stop
+			}
+			return os.Rename(from, to)
+		})
+		if err != nil && !errors.Is(err, stop) {
+			t.Fatal(err)
+		}
+		done := err == nil
+		if id, err := ApplyPending(data); err != nil || !done && id != it.ID {
+			t.Fatalf("stopped after %d moves: the server does not start any more: %q %v", at, id, err)
+		}
+		for p, want := range map[string]string{
+			nameKey: "key in the backup", dirSkills + "/shop/index.ts": "skill in the backup", "agentdata/skill/shop/main.db": "db in the backup", nameDB + "-wal": "missing",
+			"restore.previous/" + nameKey: "newer key", "restore.previous/" + dirSkills + "/shop/index.ts": "newer skill", "restore.previous/" + nameDB: "newer database", "restore.previous/" + nameDB + "-wal": "newer log",
+			"restore.previous/agentdata/skill/shop/main.db": "newer db", "restore/" + pendingFile: "missing",
+		} {
+			if got := text(filepath.Join(data, p)); got != want {
+				t.Errorf("stopped after %d moves: %s: %q", at, p, got)
+			}
+		}
+		if got := text(filepath.Join(data, nameDB)); !strings.HasPrefix(got, "SQLite format 3") {
+			t.Errorf("stopped after %d moves: no database", at)
+		}
+		if done {
+			if at < 7 {
+				t.Fatalf("only %d moves were stopped", at)
+			}
+			return
+		}
+	}
+}

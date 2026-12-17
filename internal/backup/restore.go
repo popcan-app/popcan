@@ -227,7 +227,9 @@ func (s *Service) CancelRestore() error {
 	return errors.Join(os.RemoveAll(s.staging()), os.RemoveAll(filepath.Join(s.data, waitingApps)))
 }
 
-func ApplyPending(dataDir string) (string, error) {
+func ApplyPending(dataDir string) (string, error) { return applyPending(dataDir, os.Rename) }
+
+func applyPending(dataDir string, rename func(from, to string) error) (string, error) {
 	staging := filepath.Join(dataDir, "restore")
 	b, err := os.ReadFile(filepath.Join(staging, pendingFile))
 	if errors.Is(err, os.ErrNotExist) {
@@ -236,16 +238,22 @@ func ApplyPending(dataDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	prev := filepath.Join(dataDir, "restore.previous")
+	held, err := startedWith(staging)
+	if err != nil {
+		return "", err
+	}
 	if _, err := os.Stat(filepath.Join(staging, nameDB)); err != nil {
+		if slices.Contains(held, nameDB) && errors.Is(err, os.ErrNotExist) {
+			return string(b), dropStaging(staging)
+		}
 		return "", ErrArchive
 	}
-	prev := filepath.Join(dataDir, "restore.previous")
-	_, err = os.Stat(filepath.Join(staging, startedFile))
-	if errors.Is(err, os.ErrNotExist) {
+	if held == nil {
 		if err := errors.Join(os.RemoveAll(prev), os.RemoveAll(filepath.Join(dataDir, waitingApps))); err != nil {
 			return "", err
 		}
-		if err := os.WriteFile(filepath.Join(staging, startedFile), nil, 0o600); err != nil {
+		if held, err = start(staging); err != nil {
 			return "", err
 		}
 	}
@@ -255,24 +263,51 @@ func ApplyPending(dataDir string) (string, error) {
 	if err := moveAudio(filepath.Join(staging, nameDB), filepath.Join(dataDir, dirCalls), filepath.Join(prev, dirCalls)); err != nil {
 		return "", err
 	}
-	// The database comes last: while it waits, a restore that stopped half way goes on at the next start.
 	if err := applyDeclared(dataDir); err != nil {
 		return "", err
 	}
-	for _, name := range []string{nameDB, nameDB + "-wal", nameDB + "-shm", nameKey, dirSkills} {
-		if err := moveIfExists(filepath.Join(dataDir, name), filepath.Join(prev, name)); err != nil {
-			return "", err
+	// The database comes last: while it waits, a restore that stopped half way goes on at the next start.
+	for _, name := range []string{nameKey, dirSkills, nameDB + "-wal", nameDB + "-shm", nameDB} {
+		if _, err := os.Lstat(filepath.Join(staging, name)); errors.Is(err, os.ErrNotExist) && slices.Contains(held, name) {
+			continue
+		}
+		for _, m := range [][2]string{{dataDir, prev}, {staging, dataDir}} {
+			if err := moveIfExists(filepath.Join(m[0], name), filepath.Join(m[1], name), rename); err != nil {
+				return "", err
+			}
 		}
 	}
+	return string(b), dropStaging(staging)
+}
+
+// start marks the restore as under way with the names it holds, so one that goes on knows what is already in place.
+func start(staging string) ([]string, error) {
+	held := []string{}
 	for _, name := range []string{nameDB, nameKey, dirSkills} {
-		if err := moveIfExists(filepath.Join(staging, name), filepath.Join(dataDir, name)); err != nil {
-			return "", err
+		if _, err := os.Lstat(filepath.Join(staging, name)); err == nil {
+			held = append(held, name)
 		}
 	}
-	if err := os.RemoveAll(staging); err != nil {
-		return "", err
+	file := filepath.Join(staging, startedFile)
+	if err := os.WriteFile(file+".new", []byte(strings.Join(held, "\n")), 0o600); err != nil {
+		return nil, err
 	}
-	return string(b), nil
+	return held, os.Rename(file+".new", file)
+}
+
+func startedWith(staging string) ([]string, error) {
+	b, err := os.ReadFile(filepath.Join(staging, startedFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	return strings.Split(string(b), "\n"), err
+}
+
+func dropStaging(staging string) error {
+	if err := os.Remove(filepath.Join(staging, pendingFile)); err != nil {
+		return err
+	}
+	return os.RemoveAll(staging)
 }
 
 // moveAudio puts the audio of calls the restored database does not know next to the previous one, before it is swept.
@@ -322,9 +357,9 @@ func callsWithAudio(dbFile string) map[string]bool {
 	return out
 }
 
-func moveIfExists(from, to string) error {
+func moveIfExists(from, to string, rename func(from, to string) error) error {
 	if _, err := os.Lstat(from); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	return os.Rename(from, to)
+	return rename(from, to)
 }
