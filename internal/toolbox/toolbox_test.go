@@ -363,3 +363,28 @@ func TestWidgetTools(t *testing.T) {
 		}
 	}
 }
+
+func TestAViewIsListedAndNeverCalled(t *testing.T) {
+	e := setup(t, false)
+	ctx := t.Context()
+	files := scripthost.Files{
+		"index.ts": `import { fn } from "popcan"
+export const one = fn({ why: "One" }, () => 1)`,
+		"db.ts": `import { defineDatabase } from "popcan"
+export const data = defineDatabase({ migrations: ["CREATE TABLE t (id TEXT PRIMARY KEY)"], tables: { t: { columns: { id: "text" } } } })`,
+		"widgets.tsx": `import { defineWidget } from "popcan"
+import { Widget, Face } from "popcan/widgets"
+import { data } from "./db"
+export const rows = defineWidget({ sizes: ["s"], render: () => <Widget title="Rows"><Face big={String(data.tables.t.count())} title="Rows" /></Widget> })`,
+	}
+	if _, err := e.sk.Save(ctx, "demo", files, "x", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.box.Call(ctx, owner, "skills_list", nil)
+	if err != nil || !strings.Contains(res.Text, `"view":"widget"`) || !strings.Contains(res.Text, `"widget":"demo-rows"`) {
+		t.Fatal(err, res.Text)
+	}
+	if _, err := e.box.Call(ctx, owner, "skills_call", json.RawMessage(`{"ref":"demo#rows"}`)); err == nil {
+		t.Fatal("a view was called like a function")
+	}
+}

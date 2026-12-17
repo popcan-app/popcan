@@ -25,6 +25,7 @@
     "**/storybook-static/**",
     "**/components/ui/**",
     "**/*.gen.ts",
+    "**/*.gen.js",
     "**/schema.d.ts",
     "web/vendor/**",
     "internal/scripthost/runner/bundle/**"

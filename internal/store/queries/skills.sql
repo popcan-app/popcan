@@ -5,8 +5,8 @@ SELECT * FROM skills ORDER BY slug;
 SELECT * FROM skills WHERE slug = ?;
 
 -- name: PutSkill :exec
-INSERT INTO skills (slug, tree_hash, commit_hash, meta, updated_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT(slug) DO UPDATE SET tree_hash = excluded.tree_hash, commit_hash = excluded.commit_hash, meta = excluded.meta, updated_at = excluded.updated_at;
+INSERT INTO skills (slug, tree_hash, commit_hash, meta, updated_at, databases) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT(slug) DO UPDATE SET tree_hash = excluded.tree_hash, commit_hash = excluded.commit_hash, meta = excluded.meta, updated_at = excluded.updated_at, databases = excluded.databases;
 
 -- name: DeleteSkill :exec
 DELETE FROM skills WHERE slug = ?;

@@ -294,7 +294,7 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 	run := TestRun{Results: []scripthost.TestOutcome{}, RanAt: s.now().Unix()}
 	names := make([]string, 0)
 	for n := range files {
-		if strings.HasSuffix(n, ".test.ts") && !strings.HasPrefix(n, workspace.SharedUp) {
+		if (strings.HasSuffix(n, ".test.ts") || strings.HasSuffix(n, ".test.tsx")) && !strings.HasPrefix(n, workspace.SharedUp) {
 			names = append(names, n)
 		}
 	}
@@ -303,6 +303,9 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 	for _, n := range names {
 		mods := testModules(files)
 		mods["artifacts"] = arts
+		if strings.Contains(files[n], "testWidget") {
+			mods["fit"] = fitModule()
+		}
 		data, done := testData()
 		mods["db"] = data
 		maps.Copy(mods, testCommModules(files))

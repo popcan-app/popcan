@@ -1,0 +1,651 @@
+// Package views keeps the widgets and Wallet items that skills draw from their databases: it renders them again when the
+// data or the code changed and stores what came out, which is all that pages read.
+package views
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/wallet"
+	"github.com/popcan-app/popcan/internal/widgetdef"
+	"github.com/popcan-app/popcan/internal/widgets"
+)
+
+var (
+	ErrInvalid  = errors.New("views: invalid")
+	ErrNotFound = errors.New("views: not found")
+)
+
+const (
+	// format is part of the code version: raise it when the server itself stores something else from the same answer.
+	format = "1"
+
+	settle  = 300 * time.Millisecond
+	maxWait = 3 * time.Second
+	again   = 30 * time.Second
+	maxWhy  = 400
+
+	waiting = "waiting for your approval of the new version"
+	broken  = "the skill's code cannot be read"
+)
+
+// Skills is what views need of the skills.
+type Skills interface {
+	Get(ctx context.Context, slug string) (skills.Skill, error)
+	List(ctx context.Context) ([]skills.Skill, error)
+	Render(ctx context.Context, slug, name string) (json.RawMessage, error)
+}
+
+type Deps struct {
+	Q       *db.Queries
+	Skills  Skills
+	Data    *agentdata.Store
+	Widgets *widgets.Service
+	Wallet  *wallet.Service
+	Now     func() time.Time
+	Log     *slog.Logger
+	// Hide masks the values of the Stash in the reason a view failed for.
+	Hide func([]byte) []byte
+}
+
+type Service struct {
+	Deps
+
+	mu    sync.Mutex
+	dirty map[string]bool
+	all   bool
+	first time.Time
+	bell  chan struct{}
+	// work is held while views are drawn, so that Flush and the loop never draw the same one.
+	work sync.Mutex
+}
+
+func New(d Deps) *Service {
+	if d.Log == nil {
+		d.Log = slog.New(slog.DiscardHandler)
+	}
+	return &Service{Deps: d, dirty: map[string]bool{}, bell: make(chan struct{}, 1)}
+}
+
+// Touch says that the data or the code of a skill may have changed. It never waits.
+func (s *Service) Touch(slug string) { s.mark(slug, false) }
+
+// TouchAll looks at every skill, as after a start.
+func (s *Service) TouchAll() { s.mark("", true) }
+
+// DataChanged is for agentdata.Store.OnChange.
+func (s *Service) DataChanged(o agentdata.Owner) {
+	if o.Kind == "skill" {
+		s.Touch(o.ID)
+	}
+}
+
+func (s *Service) mark(slug string, all bool) {
+	s.put(slug, all)
+	s.ring()
+}
+
+func (s *Service) put(slug string, all bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.all && len(s.dirty) == 0 {
+		s.first = time.Now()
+	}
+	if all {
+		s.all = true
+	} else {
+		s.dirty[slug] = true
+	}
+}
+
+func (s *Service) take() (map[string]bool, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, all := s.dirty, s.all
+	s.dirty, s.all = map[string]bool{}, false
+	return d, all
+}
+
+// Run draws what was touched, one skill after another, once its writes have paused for a moment.
+func (s *Service) Run(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.bell:
+		}
+		if !s.quiet(ctx) {
+			return
+		}
+		if away := s.Flush(ctx); away {
+			time.AfterFunc(again, s.ring)
+		}
+	}
+}
+
+func (s *Service) ring() {
+	select {
+	case s.bell <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Service) quiet(ctx context.Context) bool {
+	s.mu.Lock()
+	until := s.first.Add(maxWait)
+	s.mu.Unlock()
+	t := time.NewTimer(settle)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-t.C:
+			return true
+		case <-s.bell:
+			if time.Now().Before(until) {
+				t.Reset(settle)
+			}
+		}
+	}
+}
+
+// Flush draws everything touched by now. It answers whether scripts could not run, so that some of it has to wait.
+func (s *Service) Flush(ctx context.Context) (away bool) {
+	s.work.Lock()
+	defer s.work.Unlock()
+	dirty, all := s.take()
+	if len(dirty) == 0 && !all {
+		return false
+	}
+	list, err := s.Skills.List(ctx)
+	if err != nil {
+		s.Log.Warn("views could not be looked at", "err", err)
+		return false
+	}
+	rows, err := s.Q.ListRenderedViews(ctx)
+	if err != nil {
+		return false
+	}
+	had := map[string][]db.RenderedView{}
+	for _, r := range rows {
+		had[r.Skill] = append(had[r.Skill], r)
+	}
+	for _, sk := range list {
+		old := had[sk.Slug]
+		delete(had, sk.Slug)
+		if ctx.Err() != nil {
+			return false
+		}
+		if !all && !dirty[sk.Slug] && !slices.ContainsFunc(sk.Functions, func(f skills.Function) bool { return f.View != nil && readsAny(f.Needs, dirty) }) {
+			continue
+		}
+		if err := s.drawSkill(ctx, sk, old); errors.Is(err, scripthost.ErrUnavailable) {
+			away = true
+			s.put(sk.Slug, false)
+		} else if err != nil && ctx.Err() == nil {
+			s.Log.Warn("views of a skill could not be stored", "skill", sk.Slug, "err", err)
+		}
+	}
+	for slug, old := range had {
+		if all || dirty[slug] {
+			if err := s.drop(ctx, old); err != nil {
+				s.Log.Warn("views of a removed skill could not be removed", "skill", slug, "err", err)
+			}
+		}
+	}
+	return away
+}
+
+func readsAny(needs []string, dirty map[string]bool) bool {
+	return slices.ContainsFunc(needs, func(n string) bool {
+		slug, ok := strings.CutPrefix(n, skills.DBReadNeed)
+		return ok && dirty[slug]
+	})
+}
+
+func owner(slug string) string { return "skill:" + slug }
+
+// drop removes views and what they drew.
+func (s *Service) drop(ctx context.Context, rows []db.RenderedView) error {
+	for _, r := range rows {
+		switch {
+		case r.Kind == scripthost.ViewWidget && r.Item != "" && s.Widgets != nil:
+			if err := s.Widgets.Unpublish(ctx, owner(r.Skill), r.Item); err != nil {
+				return err
+			}
+		case r.Kind == scripthost.ViewWallet && r.Tree != "" && s.Wallet != nil:
+			if _, err := s.Wallet.Publish(ctx, owner(r.Skill), nil, drawnKeys(r.Tree), by(r.Skill)); err != nil {
+				return err
+			}
+		}
+		if err := s.Q.DeleteRenderedView(ctx, db.DeleteRenderedViewParams{Skill: r.Skill, Name: r.Name}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func by(slug string) wallet.WalletActor { return wallet.WalletActor{Kind: "skill", Name: slug} }
+
+// view is one view of a skill on main, and what is stored of it.
+type view struct {
+	skills.Function
+	slug string
+	id   string
+	rows []db.RenderedView
+	data string
+	code string
+}
+
+func (v view) key() string { return v.code + ":" + v.data }
+
+// kept says whether something of the view is stored, so that failing leaves it in place.
+func (v view) row() (db.RenderedView, bool) {
+	if len(v.rows) == 0 {
+		return db.RenderedView{}, false
+	}
+	return v.rows[0], true
+}
+
+func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.RenderedView) error {
+	byName := map[string][]db.RenderedView{}
+	for _, r := range rows {
+		byName[r.Name] = append(byName[r.Name], r)
+	}
+	if len(sk.Functions) == 0 {
+		for _, old := range byName {
+			if err := s.fail(ctx, view{Name: old[0].Name, View: &scripthost.ViewSpec{Kind: old[0].Kind}, slug: sk.Slug, id: old[0].Item, rows: old}, broken); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	var list []view
+	ids := map[string]string{}
+	for _, f := range sk.Functions {
+		if f.View == nil {
+			continue
+		}
+		v := view{Function: f, slug: sk.Slug, rows: byName[f.Name], code: format + ":" + sk.TreeHash}
+		if f.View.Kind == scripthost.ViewWidget {
+			v.id = skills.WidgetID(sk.Slug, f)
+		}
+		if old, ok := v.row(); ok && old.Kind != f.View.Kind {
+			if err := s.drop(ctx, v.rows); err != nil {
+				return err
+			}
+			v.rows = nil
+		}
+		delete(byName, f.Name)
+		list = append(list, v)
+	}
+	if len(byName) > 0 {
+		for _, old := range byName {
+			if err := s.drop(ctx, old); err != nil {
+				return err
+			}
+		}
+	}
+	if len(list) == 0 || sk.State != skills.StateActive {
+		return nil
+	}
+	var away error
+	migrated, why := false, ""
+	for _, v := range list {
+		if other, taken := ids[v.id]; taken && v.id != "" {
+			if err := s.fail(ctx, v, fmt.Sprintf("its id %s is also the one of %s", v.id, other)); err != nil {
+				return err
+			}
+			continue
+		}
+		ids[v.id] = v.Name
+		if v.WaitsOwner() {
+			if err := s.fail(ctx, v, waiting); err != nil {
+				return err
+			}
+			continue
+		}
+		if !migrated {
+			migrated = true
+			why = s.migrate(ctx, sk)
+		}
+		if why != "" {
+			if err := s.fail(ctx, v, why); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := s.draw(ctx, v, list); errors.Is(err, scripthost.ErrUnavailable) {
+			away = err
+		} else if err != nil {
+			return err
+		}
+	}
+	return away
+}
+
+// migrate brings the databases to the version of the approved code, so that a view never reads tables of another one.
+func (s *Service) migrate(ctx context.Context, sk skills.Skill) string {
+	for _, d := range sk.Meta.Databases {
+		if _, err := s.Data.Migrate(ctx, agentdata.Owner{Kind: "skill", ID: sk.Slug}, d.File, d.Migrations); err != nil {
+			return s.why(fmt.Errorf("database %s: %w", d.File, err))
+		}
+	}
+	return ""
+}
+
+func (s *Service) draw(ctx context.Context, v view, all []view) error {
+	data, err := s.dataVersion(ctx, v)
+	if err != nil {
+		return err
+	}
+	v.data = data
+	old, had := v.row()
+	if had && (old.Tried == v.key() || old.Error == "" && old.CodeVersion == v.code && old.DataVersion == v.data && s.sameSizes(v)) {
+		return nil
+	}
+	raw, err := s.Skills.Render(ctx, v.slug, v.Name)
+	if err == nil {
+		// What was read may be newer than the version taken before it, and then the next pass draws it once more.
+		err = s.publish(ctx, v, raw, all)
+	}
+	switch {
+	case err == nil:
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case errors.Is(err, scripthost.ErrUnavailable):
+		return err
+	case errors.Is(err, skills.ErrRenaming):
+		return scripthost.ErrUnavailable
+	case errors.Is(err, skills.ErrAppMissing):
+		return nil
+	}
+	// The same data and code fail the same way, but a time limit may have been the server's load.
+	if errors.Is(err, scripthost.ErrTimeout) {
+		v.data = ""
+	}
+	return s.fail(ctx, v, s.why(err))
+}
+
+func (s *Service) sameSizes(v view) bool {
+	have := make([]string, 0, len(v.rows))
+	for _, r := range v.rows {
+		have = append(have, r.Size)
+	}
+	want := slices.Clone(v.View.Sizes)
+	if len(want) == 0 {
+		want = []string{""}
+	}
+	slices.Sort(have)
+	slices.Sort(want)
+	return slices.Equal(have, want)
+}
+
+// dataVersion names the state of every database the view may read.
+func (s *Service) dataVersion(ctx context.Context, v view) (string, error) {
+	read := []string{v.slug}
+	for _, n := range v.Needs {
+		if slug, ok := strings.CutPrefix(n, skills.DBReadNeed); ok {
+			read = append(read, slug)
+		}
+	}
+	slices.Sort(read)
+	h := sha256.New()
+	for _, slug := range slices.Compact(read) {
+		files, err := s.Data.Versions(ctx, agentdata.Owner{Kind: "skill", ID: slug})
+		if err != nil {
+			return "", err
+		}
+		for _, f := range sortedKeys(files) {
+			_, _ = fmt.Fprintf(h, "%s/%s=%s\n", slug, f, strconv.FormatInt(files[f], 10))
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)[:12]), nil
+}
+
+func (s *Service) publish(ctx context.Context, v view, raw json.RawMessage, all []view) error {
+	if v.View.Kind == scripthost.ViewWallet {
+		return s.publishWallet(ctx, v, raw, all)
+	}
+	drawn, tables, err := decodeWidget(raw, v)
+	if err != nil {
+		return err
+	}
+	for _, t := range tables {
+		if err := t.check(ctx, s.Data, v.slug); err != nil {
+			return fmt.Errorf("table: %w", err)
+		}
+	}
+	if err := s.Widgets.Publish(ctx, owner(v.slug), v.id, drawn, func(q *db.Queries, trees map[string]string) error {
+		for _, r := range v.rows {
+			if _, still := trees[r.Size]; !still {
+				if err := q.DropRenderedSize(ctx, db.DropRenderedSizeParams{Skill: v.slug, Name: v.Name, Size: r.Size}); err != nil {
+					return err
+				}
+			}
+		}
+		for _, size := range sortedKeys(trees) {
+			table, err := encode(tables[size])
+			if err != nil {
+				return err
+			}
+			if err := q.PutRenderedView(ctx, s.row(v, size, trees[size], table)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if old, ok := v.row(); ok && old.Item != "" && old.Item != v.id {
+		return s.Widgets.Unpublish(ctx, owner(v.slug), old.Item)
+	}
+	return nil
+}
+
+func (s *Service) row(v view, size, tree, tables string) db.PutRenderedViewParams {
+	return db.PutRenderedViewParams{Skill: v.slug, Name: v.Name, Size: size, Kind: v.View.Kind, Item: v.id, Tree: tree, Tables: tables, DataVersion: v.data, CodeVersion: v.code, RenderedAt: s.Now().Unix()}
+}
+
+func (s *Service) publishWallet(ctx context.Context, v view, raw json.RawMessage, all []view) error {
+	if s.Wallet == nil {
+		return scripthost.ErrUnavailable
+	}
+	items, tree, tables, err := decodeWallet(raw, v)
+	if err != nil {
+		return err
+	}
+	for k, t := range tables {
+		if err := t.check(ctx, s.Data, v.slug); err != nil {
+			return fmt.Errorf("item %q: table: %w", k, err)
+		}
+	}
+	for _, o := range all {
+		if r, ok := o.row(); ok && o.Name != v.Name && o.View.Kind == scripthost.ViewWallet {
+			for _, k := range drawnKeys(r.Tree) {
+				if slices.ContainsFunc(items, func(d wallet.Drawn) bool { return d.Key == k }) {
+					return fmt.Errorf("%w: the key %q is drawn by the view %s", ErrInvalid, k, o.Name)
+				}
+			}
+		}
+	}
+	old, _ := v.row()
+	// The same items again would only take back what the owner changed on them.
+	if old.Tree != tree {
+		if _, err := s.Wallet.Publish(ctx, owner(v.slug), items, drawnKeys(old.Tree), by(v.slug)); err != nil {
+			return err
+		}
+	}
+	table, err := encode(tables)
+	if err != nil {
+		return err
+	}
+	return s.Q.PutRenderedView(ctx, s.row(v, "", tree, table))
+}
+
+// fail leaves what was drawn last in place and keeps the reason for the owner.
+func (s *Service) fail(ctx context.Context, v view, why string) error {
+	sizes := make([]string, 0, len(v.rows))
+	for _, r := range v.rows {
+		sizes = append(sizes, r.Size)
+	}
+	if len(sizes) == 0 {
+		sizes = append(sizes, "")
+		if len(v.View.Sizes) > 0 {
+			sizes[0] = v.View.Sizes[0]
+		}
+	}
+	tried := v.key()
+	if v.data == "" {
+		tried = ""
+	}
+	if old, ok := v.row(); !ok || old.Error != why || old.Tried != tried {
+		for _, size := range sizes {
+			if err := s.Q.PutFailedView(ctx, db.PutFailedViewParams{Skill: v.slug, Name: v.Name, Size: size, Kind: v.View.Kind, Error: why, ErrorAt: s.Now().Unix(), Tried: tried}); err != nil {
+				return err
+			}
+		}
+	}
+	if old, ok := v.row(); ok && old.Item != "" && v.View.Kind == scripthost.ViewWidget {
+		return s.Widgets.ViewFailed(ctx, owner(v.slug), old.Item, why)
+	}
+	return nil
+}
+
+func (s *Service) why(err error) string {
+	text := []byte(err.Error())
+	if s.Hide != nil {
+		text = s.Hide(text)
+	}
+	out := string(text)
+	for _, p := range []string{"scripthost: ", "skills: ", "views: ", "widgetdef: ", "widgets: ", "wallet: ", "agentdata: "} {
+		out = strings.ReplaceAll(out, p, "")
+	}
+	return textcap.Line(out, maxWhy)
+}
+
+type drawnWidget struct {
+	Size       string          `json:"size"`
+	Definition json.RawMessage `json:"definition"`
+	Table      json.RawMessage `json:"table"`
+}
+
+// decodeWidget reads what a view answered: every declared size once, each as any widget would be checked.
+func decodeWidget(raw json.RawMessage, v view) ([]widgets.Drawn, map[string]*Table, error) {
+	var list []drawnWidget
+	if err := strict(raw, &list); err != nil {
+		return nil, nil, err
+	}
+	if len(list) != len(v.View.Sizes) {
+		return nil, nil, fmt.Errorf("%w: the view answered %d sizes and declares %d", ErrInvalid, len(list), len(v.View.Sizes))
+	}
+	out, tables := make([]widgets.Drawn, 0, len(list)), map[string]*Table{}
+	for i, d := range list {
+		if d.Size != v.View.Sizes[i] {
+			return nil, nil, fmt.Errorf("%w: the view answered size %s in place of %s", ErrInvalid, clip(d.Size), v.View.Sizes[i])
+		}
+		var def widgets.Definition
+		if err := widgetdef.Decode(d.Definition, &def); err != nil {
+			return nil, nil, fmt.Errorf("size %s: %w", d.Size, err)
+		}
+		if err := def.Validate(); err != nil {
+			return nil, nil, fmt.Errorf("size %s: %w", d.Size, err)
+		}
+		t, err := decodeTable(d.Table, v.slug, v.Needs)
+		if err != nil {
+			return nil, nil, fmt.Errorf("size %s: %w", d.Size, err)
+		}
+		if t != nil {
+			tables[d.Size] = t
+		}
+		out = append(out, widgets.Drawn{Size: d.Size, Def: def})
+	}
+	return out, tables, nil
+}
+
+// decodeWallet reads the items of a view. tree is them as they are stored, tables are the big tables by the key of the
+// item they belong to.
+func decodeWallet(raw json.RawMessage, v view) (items []wallet.Drawn, tree string, tables map[string]*Table, err error) {
+	var list []map[string]json.RawMessage
+	if err := strict(raw, &list); err != nil {
+		return nil, "", nil, err
+	}
+	if len(list) > wallet.MaxDrawn {
+		return nil, "", nil, fmt.Errorf("%w: a view draws at most %d items", ErrInvalid, wallet.MaxDrawn)
+	}
+	tables = map[string]*Table{}
+	for i, it := range list {
+		if it == nil {
+			return nil, "", nil, fmt.Errorf("%w: item %d is nothing", ErrInvalid, i+1)
+		}
+		table := it["table"]
+		delete(it, "table")
+		b, err := json.Marshal(it)
+		if err != nil {
+			return nil, "", nil, ErrInvalid
+		}
+		var d wallet.Drawn
+		if err := json.Unmarshal(b, &d); err != nil {
+			return nil, "", nil, fmt.Errorf("%w: item %d: %s", ErrInvalid, i+1, strings.TrimPrefix(err.Error(), "json: "))
+		}
+		if !wallet.ValidKey(d.Key) {
+			return nil, "", nil, fmt.Errorf("%w: item %d needs a key", ErrInvalid, i+1)
+		}
+		t, err := decodeTable(table, v.slug, v.Needs)
+		if err != nil {
+			return nil, "", nil, fmt.Errorf("item %q: %w", d.Key, err)
+		}
+		if t != nil {
+			tables[d.Key] = t
+		}
+		items = append(items, d)
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		return nil, "", nil, ErrInvalid
+	}
+	return items, string(b), tables, nil
+}
+
+func drawnKeys(tree string) []string {
+	var list []struct {
+		Key string `json:"key"`
+	}
+	_ = json.Unmarshal([]byte(tree), &list)
+	out := make([]string, 0, len(list))
+	for _, it := range list {
+		out = append(out, it.Key)
+	}
+	return out
+}
+
+func encode[T any](v T) (string, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", ErrInvalid
+	}
+	if s := string(b); s != "null" && s != "{}" {
+		return s, nil
+	}
+	return "", nil
+}
+
+func sortedKeys[V any](m map[string]V) []string { return slices.Sorted(maps.Keys(m)) }

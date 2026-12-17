@@ -135,10 +135,10 @@ func TestRevealFollowsTheShownBlocks(t *testing.T) {
 	if len(v.Blocks) != 2 || v.Blocks[1].Type() != "reveal" {
 		t.Fatalf("%+v", v.Blocks)
 	}
-	if s, err := svc.Reveal(ctx, "w", 1, 100); err != nil || s.Code == nil {
+	if s, err := svc.Reveal(ctx, "w", 1, 100, ""); err != nil || s.Code == nil {
 		t.Fatalf("%+v %v", s, err)
 	}
-	if _, err := svc.Reveal(ctx, "w", 2, 100); !errors.Is(err, widgets.ErrNotFound) {
+	if _, err := svc.Reveal(ctx, "w", 2, 100, ""); !errors.Is(err, widgets.ErrNotFound) {
 		t.Fatal(err)
 	}
 }
@@ -265,7 +265,7 @@ func TestTwoSavesInOneSecondAreTwoVersions(t *testing.T) {
 	if _, err := svc.Update(ctx, "agent", "w", nil, blocks(t, other)); err != nil {
 		t.Fatal(err)
 	}
-	if s, err := svc.Reveal(ctx, "w", 0, seen.UpdatedAt); !errors.Is(err, widgets.ErrChanged) {
+	if s, err := svc.Reveal(ctx, "w", 0, seen.UpdatedAt, ""); !errors.Is(err, widgets.ErrChanged) {
 		t.Fatalf("a tap on the card number opened %+v %v", s, err)
 	}
 	again, err := svc.Define(ctx, "agent", "w", def(t, secretDef))

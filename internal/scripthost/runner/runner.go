@@ -370,7 +370,7 @@ func (h *Host) Describe(ctx context.Context, files scripthost.Files, entry strin
 	if err != nil {
 		return scripthost.Description{}, err
 	}
-	out := scripthost.Description{Meta: m.Meta, Functions: m.Functions}
+	out := scripthost.Description{Meta: m.Meta, Functions: m.Functions, Databases: m.Databases}
 	if len(out.Meta) == 0 || string(out.Meta) == "null" {
 		out.Meta = json.RawMessage("{}")
 	}

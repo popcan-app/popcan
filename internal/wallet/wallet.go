@@ -177,11 +177,20 @@ type WalletItem struct {
 	SourceRef    string            `json:"sourceRef,omitempty"`
 	HasSecret    bool              `json:"hasSecret"`
 	StashSlug    string            `json:"stashSlug,omitempty"`
+	Table        *WalletTable      `json:"table,omitempty" doc:"The big table behind the item, when the view of a skill that draws it names one"`
 	Data         WalletData        `json:"data"`
 	By           WalletActor       `json:"by"`
 	Profile      int               `json:"profile,omitempty"`
 	CreatedAt    int64             `json:"createdAt"`
 	UpdatedAt    int64             `json:"updatedAt"`
+}
+
+// WalletTable is what views-table needs to open the table of an item.
+type WalletTable struct {
+	Skill string `json:"skill"`
+	View  string `json:"view"`
+	Item  string `json:"item"`
+	Title string `json:"title,omitempty"`
 }
 
 type WalletTx struct {
@@ -246,6 +255,7 @@ type Service struct {
 	assets   AssetChecker
 	looker   Looker
 	paused   PausedCheck
+	tables   Tables
 
 	boot    string
 	changes atomic.Int64
@@ -315,6 +325,30 @@ func (s *Service) isPaused(ctx context.Context, byKind, owner, pkg string) bool 
 func (s *Service) markPaused(ctx context.Context, items []WalletItem) {
 	for i := range items {
 		items[i].Paused = s.isPaused(ctx, items[i].By.Kind, items[i].owner, items[i].Package)
+	}
+}
+
+// Tables answers which items have a big table behind them, by the owner key and the key of the item.
+type Tables func(ctx context.Context) func(owner, key string) *WalletTable
+
+func (s *Service) SetTables(t Tables) {
+	s.mu.Lock()
+	s.tables = t
+	s.mu.Unlock()
+}
+
+func (s *Service) markTables(ctx context.Context, items []WalletItem) {
+	s.mu.RLock()
+	t := s.tables
+	s.mu.RUnlock()
+	if t == nil || !slices.ContainsFunc(items, func(it WalletItem) bool { return it.Key != "" }) {
+		return
+	}
+	of := t(ctx)
+	for i := range items {
+		if items[i].Key != "" {
+			items[i].Table = of(items[i].owner, items[i].Key)
+		}
 	}
 }
 
@@ -645,6 +679,9 @@ func toItem(r db.WalletItem) WalletItem {
 }
 
 func (it WalletItem) SeenBy(owner string) WalletItem {
+	if it.owner != owner {
+		it.Table = nil
+	}
 	it.Code = nil
 	if owner == "" || it.owner != owner {
 		it.Key = ""
@@ -788,6 +825,7 @@ func (s *Service) Get(ctx context.Context, id string) (WalletItem, error) {
 	items := []WalletItem{toItem(r)}
 	s.markFailing(ctx, items)
 	s.markSharpened(ctx, items)
+	s.markTables(ctx, items)
 	return items[0], nil
 }
 
@@ -945,6 +983,7 @@ func (s *Service) List(ctx context.Context, kind Kind, parent, cursor string, li
 	s.markFailing(ctx, res.Items)
 	s.markSharpened(ctx, res.Items)
 	s.markPaused(ctx, res.Items)
+	s.markTables(ctx, res.Items)
 	return res, nil
 }
 

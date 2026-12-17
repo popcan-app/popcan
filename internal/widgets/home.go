@@ -3,6 +3,7 @@ package widgets
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -83,6 +84,7 @@ func toHome(w Widget, view func(Widget) widgetdef.WidgetDefinition, by string) (
 		return home.HomeWidget{}, false
 	}
 	return home.HomeWidget{
+		Sizes: w.Sizes, ViewError: w.ViewError,
 		ID: w.ID, Title: w.Title, Icon: w.Icon, Accent: w.Accent, Size: w.Size, Tone: w.Tone,
 		By: by, Skill: skill, UpdatedAt: w.UpdatedAt, Rev: w.Rev, Body: home.HomeWidgetBody{Kind: "text"}, Definition: &def,
 	}, true
@@ -93,6 +95,8 @@ type cachedView struct {
 	def widgetdef.WidgetDefinition
 }
 
+func viewID(id, size string) string { return id + "/" + size }
+
 func viewKey(w Widget, maker string) string {
 	return fmt.Sprintf("%d|%d|%q|%q|%q|%q|%t|%t|%t", w.UpdatedAt, w.Rev, maker, w.Title, w.Icon, w.Accent, w.HideHeader, w.Flush, w.Mono)
 }
@@ -100,6 +104,9 @@ func viewKey(w Widget, maker string) string {
 func (s *Service) forget(id string) {
 	s.mu.Lock()
 	delete(s.views, id)
+	for _, size := range Sizes {
+		delete(s.views, viewID(id, size))
+	}
 	s.gen++
 	s.mu.Unlock()
 	s.bell.ring()
@@ -114,6 +121,18 @@ func (s *Service) Home() home.WidgetSource {
 		if err != nil {
 			return nil, err
 		}
+		stored, err := s.drawings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		sized := map[string][]Widget{}
+		for _, w := range list {
+			for _, size := range w.Sizes {
+				if v, ok := w.inSize(size, stored[w.ID].trees[size]); ok && size != w.Size {
+					sized[w.ID] = append(sized[w.ID], v.withoutSecrets())
+				}
+			}
+		}
 		makers := make(map[string]string, len(list))
 		for _, w := range list {
 			if _, known := makers[w.Owner]; !known {
@@ -124,8 +143,11 @@ func (s *Service) Home() home.WidgetSource {
 		if s.gen == gen {
 			kept := make(map[string]cachedView, len(list))
 			for _, w := range list {
-				if c, ok := s.views[w.ID]; ok && c.key == viewKey(w, makers[w.Owner]) {
-					kept[w.ID] = c
+				for _, v := range append([]Widget{w}, sized[w.ID]...) {
+					at := viewID(v.ID, v.Size)
+					if c, ok := s.views[at]; ok && c.key == viewKey(v, makers[v.Owner]) {
+						kept[at] = c
+					}
 				}
 			}
 			s.views = kept
@@ -135,7 +157,7 @@ func (s *Service) Home() home.WidgetSource {
 			maker := makers[w.Owner]
 			key := viewKey(w, maker)
 			s.mu.Lock()
-			c, ok := s.views[w.ID]
+			c, ok := s.views[viewID(w.ID, w.Size)]
 			s.mu.Unlock()
 			if ok && c.key == key {
 				return c.def
@@ -146,7 +168,7 @@ func (s *Service) Home() home.WidgetSource {
 				if s.views == nil {
 					s.views = map[string]cachedView{}
 				}
-				s.views[w.ID] = cachedView{key: key, def: def}
+				s.views[viewID(w.ID, w.Size)] = cachedView{key: key, def: def}
 			}
 			s.mu.Unlock()
 			return def
@@ -163,6 +185,14 @@ func (s *Service) Home() home.WidgetSource {
 				continue
 			}
 			if hw, ok := toHome(w, view, makers[w.Owner]); ok {
+				hw.Table = stored[w.ID].table
+				for _, v := range sized[w.ID] {
+					if hw.BySize == nil {
+						hw.BySize = map[string]*widgetdef.WidgetDefinition{}
+					}
+					def := view(v)
+					hw.BySize[v.Size] = &def
+				}
 				out = append(out, hw)
 			}
 		}
@@ -176,11 +206,14 @@ func refs(w home.HomeWidget) []string {
 		return nil
 	}
 	var out []string
-	for _, a := range widgetdef.Actions(w.Definition.Face, w.Definition.Blocks) {
-		if widgetdef.ValidRef(a) {
-			out = append(out, a)
+	for _, def := range append([]*widgetdef.WidgetDefinition{w.Definition}, slices.Collect(maps.Values(w.BySize))...) {
+		for _, a := range widgetdef.Actions(def.Face, def.Blocks) {
+			if widgetdef.ValidRef(a) && !slices.Contains(out, a) {
+				out = append(out, a)
+			}
 		}
 	}
+	slices.Sort(out)
 	return out
 }
 

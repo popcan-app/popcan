@@ -31,6 +31,7 @@ import (
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/usage"
+	"github.com/popcan-app/popcan/internal/views"
 	"github.com/popcan-app/popcan/internal/webhooks"
 	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -58,6 +59,7 @@ type Agents struct {
 	Assets   *assets.Service
 	Sharpen  *sharpen.Service
 	Data     *agentdata.Store
+	Views    *views.Service
 	Box      *toolbox.Box
 	// CloseStreams ends what MCP clients keep open, so a server that stops does not wait for them.
 	CloseStreams context.CancelFunc
@@ -403,6 +405,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	follow = a.followOwner(ctx)
 
 	a.wireSkillApps(ctx)
+	a.wireViews(ctx)
 
 	ag.Tasks.Start(ctx, 20*time.Second)
 	a.closers = append(a.closers, ag.Tasks.Close)

@@ -153,7 +153,43 @@ const Declarations = `declare module "popcan" {
     query(file: string, sql: string, params?: unknown[]): { columns: string[]; rows: unknown[][]; truncated: boolean }
     /** One transaction: every statement applies or none does; at most 1000 statements. */
     batch(file: string, statements: { sql: string; params?: unknown[] }[]): { rowsAffected: number; lastInsertId: number }[]
+    /** Reads another skill's database, never writes. Needs "db:read:<its slug>", which only the owner gives. */
+    from(skill: string): {
+      table<R extends object>(file: string, name: string, spec: TableSpec<R>): Pick<Table<R>, "get" | "find" | "count">
+      query(file: string, sql: string, params?: unknown[]): { columns: string[]; rows: unknown[][]; truncated: boolean }
+    }
   }
+  type TableShape = { columns: Record<string, ColumnType>; key?: string | readonly string[]; indexes?: readonly (string | readonly string[])[] }
+  type RowOf<C> = { [K in keyof C]: C[K] extends "text" ? string : C[K] extends "bool" ? boolean : C[K] extends "json" ? unknown : number }
+  export interface Database<T> {
+    readonly file: string
+    readonly tables: { readonly [K in keyof T]: T[K] extends { columns: infer C } ? Table<RowOf<C>> : never }
+    query(sql: string, params?: unknown[]): { columns: string[]; rows: unknown[][]; truncated: boolean }
+    exec(sql: string, params?: unknown[]): { rowsAffected: number; lastInsertId: number }
+    batch(statements: { sql: string; params?: unknown[] }[]): { rowsAffected: number; lastInsertId: number }[]
+  }
+  /**
+   * db.ts: export const data = defineDatabase({ migrations: ["CREATE TABLE orders (id TEXT PRIMARY KEY, sum REAL)"], tables: { orders: { columns: { id: "text", sum: "real" } } } }), then data.tables.orders.find().
+   * Migrations make the tables: each runs once, in order, all that are new in one transaction, with the file copied before and put back when one fails. Never change or remove one that ran; add another. file is "main" by default. FTS5 tables and the JSON functions of SQLite work.
+   */
+  export function defineDatabase<const T extends Record<string, TableShape> = {}>(spec: { file?: string; migrations: (string | string[])[]; tables?: T }): Database<T>
+  export interface TableColumn { name: string; label?: string; kind?: "text" | "number" | "date" | "time" | "bool" }
+  type TablePart = { table: string; columns: (string | TableColumn)[]; title?: string; order?: string | string[]; search?: string[]; filter?: string[] }
+  /** A big table behind a widget or a Wallet item. Name it instead of passing rows: the server pages, searches and filters it itself. order takes column names, "-ts" for newest first; where fixes values; child is opened from a row by key; skill is another one named in reads. */
+  export interface ViewTable extends TablePart { file?: string; skill?: string; key?: string; where?: Record<string, string | number | boolean>; child?: TablePart & { parent: string } }
+  /** Made by defineWidget or defineWallet. You never call it: Popcan renders it again when the data or the code changed and stores what it returns. */
+  export interface View { (params?: { config?: object }): Promise<unknown> }
+  /** An element of popcan/widgets. */
+  export interface WidgetElement { readonly element: string }
+  export type WidgetNode = WidgetElement | boolean | null | undefined | WidgetNode[]
+  interface ViewSpec<C, D> { why?: string; /** The key "config" of kv goes over these defaults. */ config?: C; /** Slugs of other skills whose databases render reads with db.from. */ reads?: string[]; db?: D }
+  /**
+   * widgets.tsx or widgets/<name>.tsx: one widget of the skill, drawn by render once for each declared size. Needs "db" and "widgets". render only reads the database (5 s, 200 calls), so a function writes the data and the widget follows. When render fails, the last widget stays and the owner sees the reason.
+   * Return <Widget> of popcan/widgets, or a WidgetDefinition. Test it: test("fits", () => testWidget(orders)).
+   */
+  export function defineWidget<C extends object = {}, D = typeof db>(spec: ViewSpec<C, D> & { /** 1-48 characters a-z, 0-9 and -; made of the skill and the name of the export by default. */ id?: string; sizes: ("s" | "m" | "l" | "w")[]; render(input: { db: D; size: "s" | "m" | "l" | "w"; config: C }): WidgetNode | (WidgetDefinition & { table?: ViewTable }) }): View
+  /** wallet.ts: the skill's Wallet items, all of them each time. Needs "db" and "wallet". One that render no longer returns is removed. offers replaces the offers of a card. No secret here: wallet.upsert takes it. */
+  export function defineWallet<C extends object = {}, D = typeof db>(spec: ViewSpec<C, D> & { render(input: { db: D; config: C }): (WalletInput & { key: string; kind: Exclude<WalletKind, "offer">; offers?: (WalletInput & { key: string })[]; table?: ViewTable })[] }): View
   export type WidgetIcon = "bell" | "bot" | "calendar" | "camera" | "car" | "chart" | "clock" | "coins" | "credit-card" | "gift" | "globe" | "hard-drive" | "heart" | "list-checks" | "map-pin" | "message" | "package" | "play" | "quote" | "refresh" | "shield" | "shopping-cart" | "sparkles" | "star" | "ticket" | "train" | "wallet" | "zap"
   export type WidgetAccent = "primary" | "brand" | "agent" | "ok" | "warn" | "danger"
   /** A skill function as "slug#function". */
@@ -457,5 +493,43 @@ declare module "popcan/test" {
     toHaveLength(n: number): void
     toThrow(): void
   }
+  /** Measures every declared size of a widget in the look of the web, iPhone and Android and fails on words that do not fit. */
+  export function testWidget(widget: import("popcan").View, options?: { config?: object }): Promise<void>
+}
+declare module "popcan/widgets" {
+  import type { FaceBlock, FaceButton, FacePicture, FaceRow, FaceSize, ViewTable, WidgetCode, WidgetDefinition, WidgetElement, WidgetFace, WidgetNode } from "popcan"
+  type Words = { children?: WidgetNode }
+  type Part<T extends FaceBlock["type"]> = Extract<FaceBlock, { type: T }> extends infer B ? Omit<B, "type"> : never
+  /** The whole widget: one Face and up to four blocks. table is the big table behind it. */
+  export function Widget(props: Omit<WidgetDefinition, "blocks" | "size"> & Words & { table?: ViewTable }): WidgetElement
+  /** Words go in props; inside go Picture, Code, Row, Button and Size. */
+  export function Face(props: WidgetFace & Words): WidgetElement
+  /** Words, rows and buttons for one size in place of those of the Face. */
+  export function Size(props: FaceSize & Words & { at: "s" | "m" | "l" }): WidgetElement
+  export function Picture(props: FacePicture): WidgetElement
+  export function Code(props: WidgetCode): WidgetElement
+  export function Row(props: FaceRow): WidgetElement
+  export function Button(props: FaceButton): WidgetElement
+  export function Scroll(props: Part<"scroll">): WidgetElement
+  export function Prompt(props: Part<"prompt">): WidgetElement
+  export function Check(props: Part<"check">): WidgetElement
+  export function Counter(props: Part<"counter">): WidgetElement
+  export function Choice(props: Part<"choice">): WidgetElement
+  export function Reveal(props: Part<"reveal">): WidgetElement
+  export function Timer(props: Part<"timer">): WidgetElement
+  export function Steps(props: Part<"steps">): WidgetElement
+  export function Heatmap(props: Part<"heatmap">): WidgetElement
+  export function Split(props: Part<"split">): WidgetElement
+}
+declare module "popcan/jsx-runtime" {
+  export namespace JSX {
+    type Element = import("popcan").WidgetElement
+    interface ElementChildrenAttribute { children: {} }
+    interface IntrinsicAttributes { key?: string | number }
+    interface IntrinsicElements {}
+  }
+  export const jsx: unknown
+  export const jsxs: unknown
+  export const Fragment: (props: { children?: import("popcan").WidgetNode }) => import("popcan").WidgetElement
 }
 `

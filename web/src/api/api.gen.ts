@@ -1750,6 +1750,8 @@ export type FnSpec = {
   returns?: unknown
   risk: string[]
   timeoutMs?: number
+  /** Set when the function draws a widget or fills the Wallet from its database; Popcan calls it itself */
+  view?: ViewSpec
   why: string
 }
 
@@ -1793,6 +1795,8 @@ export type Function = {
   risk: string[]
   status: "approved" | "pending"
   timeoutMs?: number
+  /** Set when the function draws a widget or fills the Wallet from its database; Popcan calls it itself */
+  view?: ViewSpec
   why: string
 }
 
@@ -1818,6 +1822,11 @@ export type HomeLayoutRequest = {
   widgets: HomeLayoutEntry[]
 }
 
+export type HomeTable = {
+  title?: string
+  view: string
+}
+
 export type HomeWidget = {
   accent: "primary" | "brand" | "agent" | "ok" | "warn" | "danger" | "neutral"
   body: HomeWidgetBody
@@ -1834,13 +1843,19 @@ export type HomeWidget = {
   /** Grows with every tap and save of the widget */
   rev?: number
   size: "s" | "m" | "l" | "w"
+  /** The only sizes the widget can have; absent when it takes any */
+  sizes?: ("s" | "m" | "l" | "w")[]
   skill?: string
   source: string
+  /** The big table behind the widget, when the view of a skill that draws it names one */
+  table?: HomeTable
   /** The action id of everything that can be pressed, by its place in the definition; widgets-tap takes it */
   taps?: Record<string, string>
   title: string
   tone: "plain" | "tint" | "solid"
   updatedAt?: number
+  /** Why the widget is older than its data: the skill's view failed */
+  viewError?: string
 }
 
 export type HomeWidgetBody = {
@@ -2880,6 +2895,22 @@ export type RemoteStatus = {
   lastPushedAt: number
 }
 
+export type RenderedView = {
+  /** Why the last try failed; what was drawn before stays */
+  error?: string
+  errorAt?: number
+  /** How many Wallet items the view drew */
+  items?: number
+  kind: "widget" | "wallet"
+  name: string
+  /** Absent when it was never drawn */
+  renderedAt?: number
+  sizes?: ("s" | "m" | "l" | "w")[]
+  skill: string
+  /** The widget the view draws */
+  widget?: string
+}
+
 export type Repair = {
   chat?: string
   id: string
@@ -2975,6 +3006,18 @@ export type ReviewSet = {
   added: string[]
   removed: string[]
   unchanged: string[]
+}
+
+export type RowFilter = {
+  column: string
+  op: "contains" | "is" | "from" | "to" | "empty"
+  /** A string, a number or a boolean; nothing for empty */
+  value?: unknown
+}
+
+export type RowOrder = {
+  column: string
+  desc?: boolean
 }
 
 export type Rule = {
@@ -3621,6 +3664,44 @@ export type Table = {
   rows: number
 }
 
+export type TableColumn = {
+  /** date and time are seconds since 1970, or text that is shown as it is */
+  kind: "text" | "number" | "date" | "time" | "bool"
+  label: string
+  name: string
+}
+
+export type TablePage = {
+  columns: TableColumn[]
+  /** The columns it can be filtered by */
+  filter?: string[]
+  /** For each row the key its child table opens by; absent without one */
+  keys?: unknown[]
+  /** One value for each column */
+  rows: unknown[][]
+  /** Whether it can be searched */
+  search?: boolean
+  title?: string
+  total: number
+}
+
+export type TableRequest = {
+  filter?: RowFilter[]
+  /** For a Wallet view: the key of the item */
+  item?: string
+  limit?: number
+  offset?: number
+  /** Absent for the order of the view */
+  order?: RowOrder
+  /** The key of the row whose child table is opened */
+  parent?: unknown
+  search?: string
+  /** For a widget: the size it is shown in */
+  size?: "s" | "m" | "l" | "w"
+  skill: string
+  view: string
+}
+
 export type TapAnswer = {
   /** The Inbox item where the owner confirms the payment */
   inbox?: string
@@ -3646,6 +3727,8 @@ export type TapRequest = {
   fields?: Record<string, unknown>
   /** Made anew for every press and sent again with a retry */
   key: string
+  /** The size the widget was shown in */
+  size?: "s" | "m" | "l" | "w"
   /** For a prompt */
   text?: string
   /** For a check or a counter: take the last tap back */
@@ -3884,6 +3967,12 @@ export type View = {
   waiting?: WaitView
 }
 
+export type ViewSpec = {
+  id?: string
+  kind: "widget" | "wallet"
+  sizes: string[]
+}
+
 export type WaitView = {
   heldBy: Holder[]
   keys: string[]
@@ -4047,6 +4136,8 @@ export type WalletItem = {
   stashSlug?: string
   status: "active" | "done" | "later" | "expired" | "archived"
   subtitle?: string
+  /** The big table behind the item, when the view of a skill that draws it names one */
+  table?: WalletTable
   title: string
   unit?: string
   updatedAt: number
@@ -4091,6 +4182,13 @@ export type WalletSummary = {
   counts: Record<string, number>
   needs: WalletItem[]
   total: number
+}
+
+export type WalletTable = {
+  item: string
+  skill: string
+  title?: string
+  view: string
 }
 
 export type WalletTx = {
@@ -4149,9 +4247,13 @@ export type Widget = {
   /** Grows with every tap and save */
   rev: number
   size: "s" | "m" | "l" | "w"
+  /** The sizes the widget can have, when a view of a skill draws it */
+  sizes?: ("s" | "m" | "l" | "w")[]
   title: string
   tone: "plain" | "tint" | "solid"
   updatedAt: number
+  /** Why the widget is older than its data: its view failed */
+  viewError?: string
 }
 
 export type WidgetAnswer = {
@@ -4188,6 +4290,8 @@ export type WidgetDefinition = {
 export type WidgetsRevealRequest = {
   /** The block's place in the shown widget */
   block: number
+  /** The size the owner looked at, for a widget with sizes */
+  size?: "s" | "m" | "l" | "w"
   /** updatedAt of the widget the owner looked at */
   updatedAt: number
 }
@@ -6237,6 +6341,16 @@ export function trafficWindows(options?: RequestOptions): Promise<Window[]> {
 /** Token, run and client usage per day */
 export function usageGet(params: { days?: number } = {}, options?: RequestOptions): Promise<UsageReport> {
   return request<UsageReport>("GET", `/api/v1/usage`, { "days": params.days }, undefined, options)
+}
+
+/** Widgets and Wallet items that skills draw from their data, and whether they are fresh */
+export function viewsList(params: { skill?: string } = {}, options?: RequestOptions): Promise<RenderedView[]> {
+  return request<RenderedView[]>("GET", `/api/v1/views`, { "skill": params.skill }, undefined, options)
+}
+
+/** A page of the table a view names, searched and filtered by the server */
+export function viewsTable(body: TableRequest, options?: RequestOptions): Promise<TablePage> {
+  return request<TablePage>("POST", `/api/v1/views/table`, undefined, body, options)
 }
 
 /** Run one of the item's actions (a skill function, 403 until the owner approved it; owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here */

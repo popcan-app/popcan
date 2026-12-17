@@ -67,6 +67,8 @@ type Widget struct {
 	CreatedAt  int64            `json:"createdAt"`
 	UpdatedAt  int64            `json:"updatedAt"`
 	Rev        int64            `json:"rev" doc:"Grows with every tap and save"`
+	Sizes      []string         `json:"sizes,omitempty" enum:"s,m,l,w" doc:"The sizes the widget can have, when a view of a skill draws it"`
+	ViewError  string           `json:"viewError,omitempty" doc:"Why the widget is older than its data: its view failed"`
 	Answers    []WidgetAnswer   `json:"answers,omitempty" doc:"What the owner answered through blocks whose action is answer, newest last"`
 	state      state
 }
@@ -113,6 +115,17 @@ func (d Definition) Validate() error {
 		return err
 	}
 	return widgetdef.CheckCodes(d.Face, d.Blocks)
+}
+
+// View is the definition as the panel would show it, after the checks of Validate.
+func (d Definition) View() (widgetdef.WidgetDefinition, error) {
+	if err := d.Validate(); err != nil {
+		return widgetdef.WidgetDefinition{}, err
+	}
+	if err := d.normalize(); err != nil {
+		return widgetdef.WidgetDefinition{}, err
+	}
+	return widgetdef.RenderWith(d.widget("w"), nil)
 }
 
 // ValidateBlocks checks what Update takes, without knowing the widget it goes to.
@@ -367,6 +380,9 @@ func (s *Service) Define(ctx context.Context, owner, id string, def Definition) 
 	if err != nil {
 		return Widget{}, err
 	}
+	if p.cur != nil && p.cur.Sizes != "" {
+		return Widget{}, errView
+	}
 	def = p.def
 	now := s.now().Unix()
 	defer s.forget(id)
@@ -402,6 +418,9 @@ func (s *Service) Update(ctx context.Context, owner, id string, face *widgetdef.
 	}
 	if cur.Owner != owner {
 		return Widget{}, ErrForbidden
+	}
+	if cur.Sizes != "" {
+		return Widget{}, errView
 	}
 	if face == nil {
 		face = fromRow(cur).Face
@@ -445,10 +464,11 @@ func (s *Service) Remove(ctx context.Context, owner, id string) error {
 		return ErrForbidden
 	}
 	defer s.forget(id)
-	if len(s.gone) >= MaxTotal {
-		clear(s.gone)
+	if cur.Sizes != "" {
+		// Its view would draw it again, so removing it hides it.
+		return s.q.HideWidget(ctx, id)
 	}
-	s.gone[id] = cur.UpdatedAt
+	s.went(cur)
 	return s.q.DeleteWidget(ctx, id)
 }
 
@@ -488,7 +508,7 @@ func fromRow(w db.Widget) Widget {
 		ID: w.ID, Owner: w.Owner, Title: w.Title, Icon: widgetdef.LegacyIcon(w.Icon, ""), Accent: w.Accent,
 		HideHeader: w.HideHeader != 0, Flush: w.Flush != 0, Mono: w.Mono != 0, Face: face, Blocks: blocks,
 		Size: w.Size, Tone: w.Tone, Position: w.Position, Hidden: w.Hidden != 0, CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt,
-		Rev: w.Rev, Answers: st.Answers, state: st,
+		Rev: w.Rev, Sizes: sizesOf(w.Sizes), ViewError: w.ViewError, Answers: st.Answers, state: st,
 	}
 }
 
@@ -522,7 +542,13 @@ func (s *Service) SetLayout(ctx context.Context, id string, l Layout) (Widget, e
 	if !slices.Contains(Sizes, l.Size) || !slices.Contains(Tones, l.Tone) || l.Position < 0 || l.Position > 10000 {
 		return Widget{}, ErrInvalid
 	}
-	if _, err := s.Get(ctx, id); err != nil {
+	s.writes.Lock()
+	defer s.writes.Unlock()
+	w, err := s.get(ctx, id)
+	if err != nil {
+		return Widget{}, err
+	}
+	if err := s.showSize(ctx, w, l.Size); err != nil {
 		return Widget{}, err
 	}
 	hidden := int64(0)

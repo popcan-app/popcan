@@ -19,6 +19,7 @@ func (a *App) wireAssets(ctx context.Context) error {
 	assets.Register(a.API, svc)
 	q := a.Store.Q
 	svc.Used(func(ctx context.Context) ([]string, error) { return refsIn(q.WidgetAssetBlocks(ctx)) })
+	svc.Used(func(ctx context.Context) ([]string, error) { return refsIn(q.RenderedAssetRefs(ctx)) })
 	svc.Used(func(ctx context.Context) ([]string, error) { return refsIn(q.WalletAssetData(ctx)) })
 	a.background(ctx, func(ctx context.Context) {
 		t := time.NewTicker(assetSweepEvery)

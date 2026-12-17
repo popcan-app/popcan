@@ -110,6 +110,7 @@ type TapRequest struct {
 	Action  string                     `json:"action" minLength:"16" maxLength:"16" pattern:"^[a-z2-7]+$" doc:"The id from the widget's taps"`
 	Version int64                      `json:"version" doc:"updatedAt of the widget the owner looked at"`
 	Key     string                     `json:"key" minLength:"16" maxLength:"64" pattern:"^[A-Za-z0-9_-]+$" doc:"Made anew for every press and sent again with a retry"`
+	Size    string                     `json:"size,omitempty" enum:"s,m,l,w" doc:"The size the widget was shown in"`
 	Done    *bool                      `json:"done,omitempty" doc:"For a check: ticked or not"`
 	Undo    bool                       `json:"undo,omitempty" doc:"For a check or a counter: take the last tap back"`
 	Text    string                     `json:"text,omitempty" maxLength:"2000" doc:"For a prompt"`
@@ -157,6 +158,14 @@ type plan struct {
 
 // Tap does what the owner pressed on a widget, once for a key, and answers with the widget as it is afterwards.
 func (s *Service) Tap(ctx context.Context, id string, in TapRequest) (TapAnswer, error) {
+	a, err := s.press(ctx, id, in)
+	if a.Widget != nil {
+		a.Widget.ShowSize(in.Size)
+	}
+	return a, err
+}
+
+func (s *Service) press(ctx context.Context, id string, in TapRequest) (TapAnswer, error) {
 	if !ValidID(id) {
 		return TapAnswer{}, ErrNotFound
 	}
@@ -184,16 +193,16 @@ func (s *Service) Tap(ctx context.Context, id string, in TapRequest) (TapAnswer,
 	if slug, ok := strings.CutPrefix(w.Owner, "skill:"); ok && s.paused != nil && s.paused(ctx, slug) {
 		return s.reply(ctx, id, TapAnswer{Outcome: OutcomeRefused, Reason: ReasonPaused})
 	}
-	view, _ := viewOf(w, s.maker(ctx, w.Owner), nil)
-	taps := widgetdef.Taps(view)
-	at := slices.IndexFunc(taps, func(t widgetdef.Tap) bool { return t.ID == in.Action })
-	if at < 0 {
+	w, t, found, err := s.tapped(ctx, w, in.Action)
+	if err != nil {
+		return TapAnswer{}, err
+	}
+	if !found {
 		if in.Version == w.UpdatedAt {
 			return s.reply(ctx, id, TapAnswer{Outcome: OutcomeRefused, Reason: ReasonInput})
 		}
 		return s.reply(ctx, id, TapAnswer{Outcome: OutcomeStale, Reason: ReasonChanged})
 	}
-	t := taps[at]
 	p, reason := w.plan(t, in, s.now().Unix())
 	if reason != "" {
 		return s.reply(ctx, id, TapAnswer{Outcome: OutcomeRefused, Reason: reason})
@@ -221,6 +230,22 @@ func (s *Service) Tap(ctx context.Context, id string, in TapRequest) (TapAnswer,
 		return s.reply(ctx, id, TapAnswer{Outcome: row.Status})
 	}
 	return s.runTap(ctx, w, t, row, p)
+}
+
+// tapped finds what was pressed, and the size of the widget it is on when a view draws each on its own.
+func (s *Service) tapped(ctx context.Context, w Widget, action string) (Widget, widgetdef.Tap, bool, error) {
+	all, err := s.variants(ctx, w)
+	if err != nil {
+		return w, widgetdef.Tap{}, false, err
+	}
+	for _, v := range all {
+		view, _ := viewOf(v, s.maker(ctx, v.Owner), nil)
+		taps := widgetdef.Taps(view)
+		if i := slices.IndexFunc(taps, func(t widgetdef.Tap) bool { return t.ID == action }); i >= 0 {
+			return v, taps[i], true, nil
+		}
+	}
+	return w, widgetdef.Tap{}, false, nil
 }
 
 func (s *Service) runTap(ctx context.Context, w Widget, t widgetdef.Tap, row db.WidgetTap, p plan) (TapAnswer, error) {
@@ -525,6 +550,17 @@ func (s *Service) reply(ctx context.Context, id string, a TapAnswer) (TapAnswer,
 	}, maker)
 	if !ok {
 		return a, nil
+	}
+	all, err := s.variants(ctx, w)
+	if err != nil {
+		return TapAnswer{}, err
+	}
+	for _, v := range all[1:] {
+		if shown.BySize == nil {
+			shown.BySize = map[string]*widgetdef.WidgetDefinition{}
+		}
+		def, _ := viewOf(v, maker, s.look(ctx))
+		shown.BySize[v.Size] = &def
 	}
 	one := []home.HomeWidget{shown}
 	s.markFailing(ctx, one)

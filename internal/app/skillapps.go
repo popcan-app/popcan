@@ -72,18 +72,7 @@ func (a *App) wireSkillApps(ctx context.Context) {
 			}
 			return nil
 		},
-		Delete: func(ctx context.Context, slug string) error {
-			list, err := ag.Widgets.List(ctx, "skill:"+slug)
-			if err != nil {
-				return err
-			}
-			for _, w := range list {
-				if err := ag.Widgets.Remove(ctx, "", w.ID); err != nil {
-					return err
-				}
-			}
-			return nil
-		},
+		Delete: func(ctx context.Context, slug string) error { return ag.Widgets.RemoveOwner(ctx, "skill:"+slug) },
 	})
 	if ag.Assets != nil {
 		sk.OnDelete(skills.DeleteHook{

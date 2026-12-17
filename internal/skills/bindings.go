@@ -487,7 +487,8 @@ func imageModule(tr *trail) scripthost.Module {
 	}
 }
 
-func dataModules(st *agentdata.Store, owner agentdata.Owner) map[string]scripthost.Module {
+func dataModules(st *agentdata.Store, owner agentdata.Owner, granted []string) map[string]scripthost.Module {
+	data, _ := dbModule(st, owner, granted)
 	return map[string]scripthost.Module{
 		"kv": {
 			"get": {Need: "kv", Call: func(ctx context.Context, a []any) (any, error) {
@@ -524,7 +525,7 @@ func dataModules(st *agentdata.Store, owner agentdata.Owner) map[string]scriptho
 				return es, toolErr(err)
 			}},
 		},
-		"db": dbModule(st, owner),
+		"db": data,
 	}
 }
 
@@ -625,7 +626,7 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 		"notify":  notifyModule(s.deps.Notify, owner),
 	}
 	if s.deps.Data != nil {
-		maps.Copy(m, dataModules(s.deps.Data, agentdata.Owner{Kind: "skill", ID: slug}))
+		maps.Copy(m, dataModules(s.deps.Data, agentdata.Owner{Kind: "skill", ID: slug}, granted))
 	}
 	maps.Copy(m, s.commModules(slug))
 	m["codes"] = codesModule(s.deps.Codes, slug, granted)

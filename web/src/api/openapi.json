@@ -6812,6 +6812,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "view": {
+            "$ref": "#/components/schemas/ViewSpec",
+            "description": "Set when the function draws a widget or fills the Wallet from its database; Popcan calls it itself"
+          },
           "why": {
             "type": "string"
           }
@@ -6990,6 +6994,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "view": {
+            "$ref": "#/components/schemas/ViewSpec",
+            "description": "Set when the function draws a widget or fills the Wallet from its database; Popcan calls it itself"
+          },
           "why": {
             "type": "string"
           }
@@ -7095,6 +7103,21 @@
         ],
         "type": "object"
       },
+      "HomeTable": {
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "view": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "view"
+        ],
+        "type": "object"
+      },
       "HomeWidget": {
         "additionalProperties": false,
         "properties": {
@@ -7161,11 +7184,29 @@
             ],
             "type": "string"
           },
+          "sizes": {
+            "description": "The only sizes the widget can have; absent when it takes any",
+            "items": {
+              "enum": [
+                "s",
+                "m",
+                "l",
+                "w"
+              ],
+              "type": "string"
+            },
+            "maxItems": 4,
+            "type": "array"
+          },
           "skill": {
             "type": "string"
           },
           "source": {
             "type": "string"
+          },
+          "table": {
+            "$ref": "#/components/schemas/HomeTable",
+            "description": "The big table behind the widget, when the view of a skill that draws it names one"
           },
           "taps": {
             "additionalProperties": {
@@ -7188,6 +7229,10 @@
           "updatedAt": {
             "format": "int64",
             "type": "integer"
+          },
+          "viewError": {
+            "description": "Why the widget is older than its data: the skill's view failed",
+            "type": "string"
           }
         },
         "required": [
@@ -11297,6 +11342,64 @@
         ],
         "type": "object"
       },
+      "RenderedView": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "Why the last try failed; what was drawn before stays",
+            "type": "string"
+          },
+          "errorAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "How many Wallet items the view drew",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "widget",
+              "wallet"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "renderedAt": {
+            "description": "Absent when it was never drawn",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sizes": {
+            "items": {
+              "enum": [
+                "s",
+                "m",
+                "l",
+                "w"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "widget": {
+            "description": "The widget the view draws",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill",
+          "name",
+          "kind"
+        ],
+        "type": "object"
+      },
       "Repair": {
         "additionalProperties": false,
         "properties": {
@@ -11668,6 +11771,49 @@
           "added",
           "removed",
           "unchanged"
+        ],
+        "type": "object"
+      },
+      "RowFilter": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "contains",
+              "is",
+              "from",
+              "to",
+              "empty"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "A string, a number or a boolean; nothing for empty"
+          }
+        },
+        "required": [
+          "column",
+          "op"
+        ],
+        "type": "object"
+      },
+      "RowOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "desc": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "column"
         ],
         "type": "object"
       },
@@ -14229,6 +14375,147 @@
         ],
         "type": "object"
       },
+      "TableColumn": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "description": "date and time are seconds since 1970, or text that is shown as it is",
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "time",
+              "bool"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 60,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 63,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "TablePage": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/TableColumn"
+            },
+            "type": "array"
+          },
+          "filter": {
+            "description": "The columns it can be filtered by",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "keys": {
+            "description": "For each row the key its child table opens by; absent without one",
+            "items": {},
+            "type": "array"
+          },
+          "rows": {
+            "description": "One value for each column",
+            "items": {
+              "items": {},
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "search": {
+            "description": "Whether it can be searched",
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "columns",
+          "rows",
+          "total"
+        ],
+        "type": "object"
+      },
+      "TableRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "filter": {
+            "items": {
+              "$ref": "#/components/schemas/RowFilter"
+            },
+            "maxItems": 12,
+            "type": "array"
+          },
+          "item": {
+            "description": "For a Wallet view: the key of the item",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "limit": {
+            "format": "int64",
+            "maximum": 200,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "offset": {
+            "format": "int64",
+            "maximum": 100000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "order": {
+            "$ref": "#/components/schemas/RowOrder",
+            "description": "Absent for the order of the view"
+          },
+          "parent": {
+            "description": "The key of the row whose child table is opened"
+          },
+          "search": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "size": {
+            "description": "For a widget: the size it is shown in",
+            "enum": [
+              "s",
+              "m",
+              "l",
+              "w"
+            ],
+            "type": "string"
+          },
+          "skill": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "view": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill",
+          "view"
+        ],
+        "type": "object"
+      },
       "TapAnswer": {
         "additionalProperties": false,
         "properties": {
@@ -14311,6 +14598,16 @@
             "maxLength": 64,
             "minLength": 16,
             "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "size": {
+            "description": "The size the widget was shown in",
+            "enum": [
+              "s",
+              "m",
+              "l",
+              "w"
+            ],
             "type": "string"
           },
           "text": {
@@ -15217,6 +15514,32 @@
         ],
         "type": "object"
       },
+      "ViewSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "widget",
+              "wallet"
+            ],
+            "type": "string"
+          },
+          "sizes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "sizes"
+        ],
+        "type": "object"
+      },
       "WaitView": {
         "additionalProperties": false,
         "properties": {
@@ -15881,6 +16204,10 @@
           "subtitle": {
             "type": "string"
           },
+          "table": {
+            "$ref": "#/components/schemas/WalletTable",
+            "description": "The big table behind the item, when the view of a skill that draws it names one"
+          },
           "title": {
             "type": "string"
           },
@@ -16053,6 +16380,29 @@
           "counts",
           "total",
           "needs"
+        ],
+        "type": "object"
+      },
+      "WalletTable": {
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "view": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill",
+          "view",
+          "item"
         ],
         "type": "object"
       },
@@ -16300,6 +16650,19 @@
             ],
             "type": "string"
           },
+          "sizes": {
+            "description": "The sizes the widget can have, when a view of a skill draws it",
+            "items": {
+              "enum": [
+                "s",
+                "m",
+                "l",
+                "w"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
           "title": {
             "type": "string"
           },
@@ -16314,6 +16677,10 @@
           "updatedAt": {
             "format": "int64",
             "type": "integer"
+          },
+          "viewError": {
+            "description": "Why the widget is older than its data: its view failed",
+            "type": "string"
           }
         },
         "required": [
@@ -16471,6 +16838,16 @@
             "maximum": 63,
             "minimum": 0,
             "type": "integer"
+          },
+          "size": {
+            "description": "The size the owner looked at, for a widget with sizes",
+            "enum": [
+              "s",
+              "m",
+              "l",
+              "w"
+            ],
+            "type": "string"
           },
           "updatedAt": {
             "description": "updatedAt of the widget the owner looked at",
@@ -37373,6 +37750,112 @@
         "summary": "Token, run and client usage per day",
         "tags": [
           "Usage"
+        ]
+      }
+    },
+    "/api/v1/views": {
+      "get": {
+        "operationId": "views-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "skill",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RenderedView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "Widgets and Wallet items that skills draw from their data, and whether they are fresh",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/views/table": {
+      "post": {
+        "operationId": "views-table",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TablePage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.read"
+            ]
+          }
+        ],
+        "summary": "A page of the table a view names, searched and filtered by the server",
+        "tags": [
+          "Skills"
         ]
       }
     },

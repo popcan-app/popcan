@@ -251,6 +251,8 @@ type fnView struct {
 	Mutates   bool            `json:"mutates"`
 	Risk      []string        `json:"risk,omitempty"`
 	Status    string          `json:"status"`
+	View      string          `json:"view,omitempty"`
+	Widget    string          `json:"widget,omitempty"`
 	App       string          `json:"app,omitempty"`
 	State     string          `json:"state,omitempty"`
 	Installed bool            `json:"installed"`
@@ -260,7 +262,7 @@ func skillTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "skills_list", Scope: "skills.read",
-			Description: "List skill functions you may call, with their parameter schemas, the app each skill is for, its state (paused while the app is not installed on the phone, held while it came back with another signing key; neither runs) and whether the app is installed. Only functions the owner approved are listed for API clients and the agent. Extend an app's skill, paused too, instead of making another.",
+			Description: "List skill functions you may call, with their parameter schemas, the app each skill is for, its state (paused while the app is not installed on the phone, held while it came back with another signing key; neither runs) and whether the app is installed. Only functions the owner approved are listed for API clients and the agent. One with view draws a widget or Wallet items by itself and is not called; widget_preview shows its widget. Extend an app's skill, paused too, instead of making another.",
 			Schema:      obj(nil),
 			Call: func(ctx context.Context, c Caller, _ json.RawMessage) (Result, error) {
 				list, err := d.Skills.List(ctx)
@@ -273,7 +275,14 @@ func skillTools(d Deps) []Tool {
 						if c.Kind != "owner" && f.Status != skills.StatusApproved {
 							continue
 						}
-						out = append(out, fnView{Ref: sk.Slug + "#" + f.Name, Why: f.Why, Params: f.Params, Returns: f.Returns, Needs: f.Needs, Mutates: f.Mutates, Risk: f.Risk, Status: f.Status, App: sk.App, State: sk.State, Installed: sk.Installed})
+						v := fnView{Ref: sk.Slug + "#" + f.Name, Why: f.Why, Params: f.Params, Returns: f.Returns, Needs: f.Needs, Mutates: f.Mutates, Risk: f.Risk, Status: f.Status, App: sk.App, State: sk.State, Installed: sk.Installed}
+						if f.View != nil {
+							v.View = f.View.Kind
+						}
+						if v.View == scripthost.ViewWidget {
+							v.Widget = skills.WidgetID(sk.Slug, f)
+						}
+						out = append(out, v)
 					}
 				}
 				return jsonText(out)
@@ -922,12 +931,15 @@ func widgetDefinition() prop {
 }
 
 type widgetDraft struct {
-	ID         string             `json:"id"`
-	Definition widgets.Definition `json:"definition"`
+	ID         string              `json:"id"`
+	Definition *widgets.Definition `json:"definition"`
 }
 
 func decodeDraft(args json.RawMessage) (widgetDraft, error) {
 	in, err := decodeWidget[widgetDraft](args)
+	if err == nil && in.Definition == nil {
+		in.Definition = &widgets.Definition{}
+	}
 	if err == nil && in.Definition.Face == nil && in.Definition.Blocks == nil {
 		err = &widgetdef.Error{Path: "definition", Code: "required", Hint: "expected a face, blocks or both; widgets_guide has examples"}
 	}
@@ -974,7 +986,7 @@ func widgetTools(d Deps) []Tool {
 				if err := d.buttons(ctx, c, widgetdef.Actions(in.Definition.Face, in.Definition.Blocks)); err != nil {
 					return Result{}, err
 				}
-				w, err := d.Widgets.Define(ctx, c.widgetOwner(), in.ID, in.Definition)
+				w, err := d.Widgets.Define(ctx, c.widgetOwner(), in.ID, *in.Definition)
 				if err != nil {
 					return Result{}, err
 				}

@@ -59,7 +59,7 @@ func (q *Queries) ForgetUnaskedTaps(ctx context.Context) error {
 }
 
 const getWidget = `-- name: GetWidget :one
-SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face, state, rev FROM widgets WHERE id = ?
+SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face, state, rev, sizes, view_error FROM widgets WHERE id = ?
 `
 
 func (q *Queries) GetWidget(ctx context.Context, id string) (Widget, error) {
@@ -84,6 +84,8 @@ func (q *Queries) GetWidget(ctx context.Context, id string) (Widget, error) {
 		&i.Face,
 		&i.State,
 		&i.Rev,
+		&i.Sizes,
+		&i.ViewError,
 	)
 	return i, err
 }
@@ -163,6 +165,15 @@ func (q *Queries) GetWidgetTapByRun(ctx context.Context, runID string) (WidgetTa
 		&i.At,
 	)
 	return i, err
+}
+
+const hideWidget = `-- name: HideWidget :exec
+UPDATE widgets SET hidden = 1 WHERE id = ?
+`
+
+func (q *Queries) HideWidget(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, hideWidget, id)
+	return err
 }
 
 const insertWidget = `-- name: InsertWidget :exec
@@ -245,7 +256,7 @@ func (q *Queries) InsertWidgetTap(ctx context.Context, arg InsertWidgetTapParams
 }
 
 const listWidgets = `-- name: ListWidgets :many
-SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face, state, rev FROM widgets ORDER BY position, created_at, id
+SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face, state, rev, sizes, view_error FROM widgets ORDER BY position, created_at, id
 `
 
 func (q *Queries) ListWidgets(ctx context.Context) ([]Widget, error) {
@@ -276,6 +287,8 @@ func (q *Queries) ListWidgets(ctx context.Context) ([]Widget, error) {
 			&i.Face,
 			&i.State,
 			&i.Rev,
+			&i.Sizes,
+			&i.ViewError,
 		); err != nil {
 			return nil, err
 		}
@@ -291,7 +304,7 @@ func (q *Queries) ListWidgets(ctx context.Context) ([]Widget, error) {
 }
 
 const listWidgetsByOwner = `-- name: ListWidgetsByOwner :many
-SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face, state, rev FROM widgets WHERE owner = ? ORDER BY position, created_at, id
+SELECT id, owner, title, icon, accent, blocks, size, tone, position, hidden, created_at, updated_at, hide_header, flush, mono, face, state, rev, sizes, view_error FROM widgets WHERE owner = ? ORDER BY position, created_at, id
 `
 
 func (q *Queries) ListWidgetsByOwner(ctx context.Context, owner string) ([]Widget, error) {
@@ -322,6 +335,8 @@ func (q *Queries) ListWidgetsByOwner(ctx context.Context, owner string) ([]Widge
 			&i.Face,
 			&i.State,
 			&i.Rev,
+			&i.Sizes,
+			&i.ViewError,
 		); err != nil {
 			return nil, err
 		}
@@ -393,6 +408,51 @@ type SetWidgetTapRunParams struct {
 
 func (q *Queries) SetWidgetTapRun(ctx context.Context, arg SetWidgetTapRunParams) error {
 	_, err := q.db.ExecContext(ctx, setWidgetTapRun, arg.RunID, arg.ID)
+	return err
+}
+
+const setWidgetView = `-- name: SetWidgetView :exec
+UPDATE widgets SET sizes = ?, view_error = '' WHERE id = ? AND owner = ?
+`
+
+type SetWidgetViewParams struct {
+	Sizes string
+	ID    string
+	Owner string
+}
+
+func (q *Queries) SetWidgetView(ctx context.Context, arg SetWidgetViewParams) error {
+	_, err := q.db.ExecContext(ctx, setWidgetView, arg.Sizes, arg.ID, arg.Owner)
+	return err
+}
+
+const setWidgetViewError = `-- name: SetWidgetViewError :exec
+UPDATE widgets SET view_error = ? WHERE id = ? AND owner = ? AND sizes != ''
+`
+
+type SetWidgetViewErrorParams struct {
+	ViewError string
+	ID        string
+	Owner     string
+}
+
+func (q *Queries) SetWidgetViewError(ctx context.Context, arg SetWidgetViewErrorParams) error {
+	_, err := q.db.ExecContext(ctx, setWidgetViewError, arg.ViewError, arg.ID, arg.Owner)
+	return err
+}
+
+const showWidgetSize = `-- name: ShowWidgetSize :exec
+UPDATE widgets SET face = ?, blocks = ? WHERE id = ?
+`
+
+type ShowWidgetSizeParams struct {
+	Face   string
+	Blocks string
+	ID     string
+}
+
+func (q *Queries) ShowWidgetSize(ctx context.Context, arg ShowWidgetSizeParams) error {
+	_, err := q.db.ExecContext(ctx, showWidgetSize, arg.Face, arg.Blocks, arg.ID)
 	return err
 }
 

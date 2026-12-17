@@ -2,6 +2,7 @@ package agentdata
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -44,33 +45,25 @@ func (s *Store) Batch(ctx context.Context, o Owner, file string, stmts []Stmt, m
 	if err != nil {
 		return nil, err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	defer s.release(c)
 	ctx, cancel := context.WithTimeout(ctx, BatchTimeout)
 	defer cancel()
-	control := func(ctx context.Context, q string) error {
-		c.mode.Store(int32(modeCopy))
-		defer c.mode.Store(int32(mode))
-		_, err := c.c.ExecContext(ctx, q)
-		return err
-	}
-	if err := control(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return nil, sqlview.MapErr(err)
-	}
 	out := make([]ExecResult, 0, len(stmts))
-	for i, st := range stmts {
-		r, err := c.c.ExecContext(ctx, st.SQL, sqlview.NormArgs(st.Params)...)
-		if err != nil {
-			_ = control(context.WithoutCancel(ctx), "ROLLBACK")
-			return nil, fmt.Errorf("statement %d: %w", i+1, sqlview.MapErr(err))
+	wrote, err := c.write(ctx, mode, func(ctx context.Context, w *sql.Conn) error {
+		for i, st := range stmts {
+			r, err := w.ExecContext(ctx, st.SQL, sqlview.NormArgs(st.Params)...)
+			if err != nil {
+				return fmt.Errorf("statement %d: %w", i+1, sqlview.MapErr(err))
+			}
+			ra, _ := r.RowsAffected()
+			id, _ := r.LastInsertId()
+			out = append(out, ExecResult{RowsAffected: ra, LastInsertID: id})
 		}
-		ra, _ := r.RowsAffected()
-		id, _ := r.LastInsertId()
-		out = append(out, ExecResult{RowsAffected: ra, LastInsertID: id})
-	}
-	if err := control(ctx, "COMMIT"); err != nil {
-		_ = control(context.WithoutCancel(ctx), "ROLLBACK")
-		return nil, sqlview.MapErr(err)
+		return nil
+	})
+	s.told(o, wrote, err)
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }

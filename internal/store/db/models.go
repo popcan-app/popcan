@@ -699,6 +699,22 @@ type RecoveryCode struct {
 	CreatedAt int64
 }
 
+type RenderedView struct {
+	Skill       string
+	Name        string
+	Size        string
+	Kind        string
+	Item        string
+	Tree        string
+	Tables      string
+	DataVersion string
+	CodeVersion string
+	RenderedAt  int64
+	Error       string
+	ErrorAt     int64
+	Tried       string
+}
+
 type Repair struct {
 	ID         string
 	Skill      string
@@ -834,6 +850,7 @@ type Skill struct {
 	CommitHash string
 	Meta       string
 	UpdatedAt  int64
+	Databases  string
 }
 
 type SkillApp struct {
@@ -1214,6 +1231,8 @@ type Widget struct {
 	Face       string
 	State      string
 	Rev        int64
+	Sizes      string
+	ViewError  string
 }
 
 type WidgetTap struct {

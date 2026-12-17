@@ -8212,11 +8212,15 @@ function compileProblems(file, src) {
     return problemsFrom(file, e);
   }
 }
+var REACT = /* @__PURE__ */ new Set(["react", "react/jsx-runtime", "react/jsx-dev-runtime"]), JSX = "/** @jsxRuntime automatic @jsxImportSource popcan */";
+function loadable(file, src) {
+  return extname(file) === ".tsx" ? JSX + src : src;
+}
 function importsOf(file, src) {
   if (extname(file) === ".json")
     return [];
   try {
-    return transpiler(file).scanImports(src).map((i) => i.path);
+    return transpiler(file).scanImports(src).map((i) => i.path).filter((p) => !(REACT.has(p) && extname(file) === ".tsx" && !/["'`]react/.test(src)));
   } catch {
     throw failure("compile", file);
   }
@@ -9078,7 +9082,7 @@ function findChecks(files, limits) {
 }
 
 // src/session.ts
-import { dirname, join, sep } from "path";
+import { dirname, extname as extname2, join, posix as posix2, sep } from "path";
 
 // src/expect.ts
 var tests = [];
@@ -9135,6 +9139,9 @@ function fn(spec, impl) {
 function isMarked(v) {
   return typeof v === "function" && SPEC in v;
 }
+function isView(v) {
+  return isMarked(v) && v[SPEC].view !== void 0;
+}
 var texts = (v) => Array.isArray(v) ? v.map(String) : [];
 function describeModule(exports) {
   let functions = [];
@@ -9151,7 +9158,8 @@ function describeModule(exports) {
       needs: texts(spec.needs),
       mutates: Boolean(spec.mutates),
       risk: texts(spec.risk),
-      timeoutMs: Math.trunc(Number(spec.timeoutMs ?? 0)) || 0
+      timeoutMs: Math.trunc(Number(spec.timeoutMs ?? 0)) || 0,
+      ...spec.view === void 0 ? {} : { view: spec.view }
     });
   }
   return { meta: exports.meta ?? {}, functions };
@@ -9282,13 +9290,236 @@ var OPTIONAL = Symbol("optional"), typed = (type) => (o) => ({ type, ...o }), s 
   literal: (value) => ({ const: value })
 };
 
+// src/views.ts
+var NODE = Symbol("popcan.node"), SIZES = ["s", "m", "l", "w"], VIEW_FILE = /^(db|wallet|widgets)\.(ts|tsx)$|^widgets\/[^/]+\.(ts|tsx)$/, DECLARES = /\bdefine(Widget|Wallet|Database)\b/, MAX_DEPTH2 = 50, isBag = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+function declaresViews(name, src) {
+  return VIEW_FILE.test(name) && DECLARES.test(src);
+}
+
+class Databases {
+  all = [];
+  #host;
+  constructor(host) {
+    this.#host = host;
+  }
+  define = (spec) => {
+    if (!isBag(spec))
+      throw TypeError("defineDatabase needs { migrations, tables }");
+    let file = spec.file ?? "main";
+    if (typeof file !== "string")
+      throw TypeError("defineDatabase: file must be a string");
+    if (this.all.some((d) => d.file === file))
+      throw TypeError(`defineDatabase: ${file} is defined twice`);
+    let migrations = (Array.isArray(spec.migrations) ? spec.migrations : []).map((m, i) => {
+      let text = Array.isArray(m) && m.every((s) => typeof s === "string") ? m.join(`;
+`) : m;
+      if (typeof text !== "string" || text.trim() === "")
+        throw TypeError(`defineDatabase: migration ${i + 1} must be SQL text or a list of it`);
+      return text;
+    });
+    if (migrations.length === 0)
+      throw TypeError("defineDatabase needs at least one migration");
+    let specs = isBag(spec.tables) ? spec.tables : {}, tables = {};
+    for (let [name, table] of Object.entries(specs)) {
+      if (!isBag(table) || !isBag(table.columns))
+        throw TypeError(`defineDatabase: table ${name} needs columns`);
+      tables[name] = Object.fromEntries(Object.entries(table.columns).map(([c, t]) => [c, String(t)]));
+    }
+    return this.all.push({ file, migrations, tables }), this.#handle(file, migrations, specs);
+  };
+  #handle(file, migrations, specs) {
+    let ready = !1, host = () => {
+      let h = this.#host();
+      if (!h)
+        throw Error("the database is not available here");
+      return h;
+    }, ensure = () => {
+      let h = host();
+      if (!ready)
+        h.migrate(file, migrations);
+      return ready = !0, h;
+    }, tables = {};
+    for (let [name, spec] of Object.entries(specs)) {
+      let made;
+      Object.defineProperty(tables, name, {
+        enumerable: !0,
+        get: () => made ??= host().table(file, name, { ...spec, migrate: ensure })
+      });
+    }
+    return Object.freeze({
+      file,
+      tables: Object.freeze(tables),
+      query: (sql, params) => ensure().query(file, sql, params),
+      exec: (sql, params) => ensure().exec(file, sql, params),
+      batch: (stmts) => ensure().batch(file, stmts)
+    });
+  }
+}
+function viewOf(what, spec) {
+  if (!isBag(spec) || typeof spec.render !== "function")
+    throw TypeError(`${what} needs { render }`);
+  if (spec.config !== void 0 && !isBag(spec.config))
+    throw TypeError(`${what}: config must be an object`);
+  return { spec, render: spec.render };
+}
+function declared(spec, kind, sizes) {
+  let reads = Array.isArray(spec.reads) ? spec.reads.map(String) : [], id = typeof spec.id === "string" ? { id: spec.id } : {};
+  return {
+    why: typeof spec.why === "string" ? spec.why : "",
+    needs: ["db", kind === "widget" ? "widgets" : "wallet", ...reads.map((m) => `db:read:${m}`)],
+    view: { kind, sizes, ...id }
+  };
+}
+var configOf = (spec, given) => ({
+  ...spec.config,
+  ...isBag(given) ? given : void 0
+});
+function views(db) {
+  return { defineWidget: (input) => {
+    let { spec, render } = viewOf("defineWidget", input), sizes = Array.isArray(spec.sizes) ? spec.sizes.map(String) : [];
+    if (sizes.length === 0 || sizes.some((s) => !SIZES.includes(s)) || new Set(sizes).size !== sizes.length)
+      throw TypeError(`defineWidget needs sizes, some of ${SIZES.join(", ")}`);
+    return fn(declared(spec, "widget", sizes), async (params) => {
+      let config = configOf(spec, params.config), out = [];
+      for (let size of sizes) {
+        let shown = await render({ db: spec.db ?? db(), size, config });
+        out.push({ size, ...widgetOf(shown) });
+      }
+      return out;
+    });
+  }, defineWallet: (input) => {
+    let { spec, render } = viewOf("defineWallet", input);
+    return fn(declared(spec, "wallet", []), async (params) => {
+      let items = await render({ db: spec.db ?? db(), config: configOf(spec, params.config) });
+      if (!Array.isArray(items))
+        throw TypeError("render of defineWallet must return a list of items");
+      return items;
+    });
+  } };
+}
+function element(type, props) {
+  if (typeof type === "string")
+    throw TypeError(`<${type}> is HTML; a widget is made of <Widget>, <Face> and the blocks of popcan/widgets`);
+  if (typeof type !== "function")
+    throw TypeError("an element is neither a component nor a part of a widget");
+  return type(props);
+}
+var jsxRuntime = {
+  Fragment: (props) => props.children,
+  jsx: (type, props) => element(type, props ?? {}),
+  jsxs: (type, props) => element(type, props ?? {}),
+  jsxDEV: (type, props) => element(type, props ?? {})
+}, part = (kind) => ({ children, ...props }) => ({ [NODE]: kind, props, children }), BLOCKS = {
+  Scroll: "scroll",
+  Prompt: "prompt",
+  Check: "check",
+  Counter: "counter",
+  Choice: "choice",
+  Reveal: "reveal",
+  Timer: "timer",
+  Steps: "steps",
+  Heatmap: "heatmap",
+  Split: "split"
+}, PARTS = ["Widget", "Face", "Picture", "Code", "Row", "Button", "Size"], components = Object.fromEntries([...PARTS, ...Object.keys(BLOCKS)].map((name) => [name, part(name)])), isPart = (v) => typeof v === "object" && v !== null && (NODE in v);
+function flat(v, where, out = [], depth = 0) {
+  if (depth > MAX_DEPTH2)
+    throw TypeError(`${where} is nested too deeply`);
+  if (Array.isArray(v))
+    for (let x of v)
+      flat(x, where, out, depth + 1);
+  else if (isPart(v))
+    out.push(v);
+  else if (v !== void 0 && v !== null && typeof v !== "boolean")
+    throw TypeError(`${where} holds ${typeof v === "object" ? "an object" : JSON.stringify(v)}; words go in props`);
+  return out;
+}
+function leaf(n) {
+  return flat(n.children, `<${n[NODE]}>`).forEach((c) => misplaced(c, n)), n.props;
+}
+function misplaced(child, parent) {
+  throw TypeError(`<${child[NODE]}> does not go into <${parent[NODE]}>`);
+}
+function lists(n, into, other) {
+  for (let c of flat(n.children, `<${n[NODE]}>`)) {
+    let key = c[NODE] === "Row" ? "rows" : c[NODE] === "Button" ? "buttons" : void 0;
+    if (key === void 0)
+      other(c);
+    else
+      into[key] = [...into[key] ?? [], leaf(c)];
+  }
+}
+function faceOf(n) {
+  let face = { ...n.props };
+  return lists(n, face, (c) => {
+    if (c[NODE] === "Picture")
+      face.picture = leaf(c);
+    else if (c[NODE] === "Code")
+      face.code = leaf(c);
+    else if (c[NODE] === "Size") {
+      let { at, ...words } = c.props;
+      if (at !== "s" && at !== "m" && at !== "l")
+        throw TypeError('<Size> needs at="s", "m" or "l"');
+      let size = { ...words };
+      lists(c, size, (x) => misplaced(x, c)), face[at] = size;
+    } else
+      misplaced(c, n);
+  }), face;
+}
+function widgetOf(shown) {
+  let [root, ...more] = isPart(shown) || Array.isArray(shown) ? flat(shown, "the widget") : [], def;
+  if (root === void 0) {
+    if (!isBag(shown))
+      throw TypeError("render of defineWidget must return a <Widget> or a definition");
+    def = { ...shown };
+  } else {
+    if (root[NODE] !== "Widget" || more.length > 0)
+      throw TypeError("render must return one <Widget>");
+    def = { ...root.props };
+    let blocks = [];
+    for (let c of flat(root.children, "<Widget>")) {
+      let type = BLOCKS[c[NODE]];
+      if (c[NODE] === "Face" && def.face === void 0)
+        def.face = faceOf(c);
+      else if (type !== void 0)
+        blocks.push({ ...leaf(c), type });
+      else
+        misplaced(c, root);
+    }
+    def.blocks = blocks;
+  }
+  let { table, ...definition } = def;
+  return table === void 0 ? { definition } : { definition, table };
+}
+function widgetTester(fitting) {
+  return async (widget, options) => {
+    if (typeof widget !== "function")
+      throw TypeError("testWidget takes a widget made with defineWidget");
+    let shown = await widget(isBag(options) ? options : {}), host = fitting();
+    if (!Array.isArray(shown) || shown.some((v) => !isBag(v) || typeof v.size !== "string"))
+      throw TypeError("testWidget takes a widget made with defineWidget");
+    if (!host?.check || !host.problems)
+      throw Error("testWidget works in tests only");
+    let bad = [];
+    for (let v of shown) {
+      let view = host.check(v.definition);
+      bad.push(...host.problems(view, v.size).map((p) => `size ${v.size}: ${p}`));
+    }
+    if (bad.length > 0)
+      throw Error(`the widget does not fit: ${[...new Set(bad)].slice(0, 10).join("; ")}`);
+  };
+}
+
 // src/session.ts
-var SDK = /* @__PURE__ */ new Set(["popcan", "popcan/test"]), DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js";
+var SDK = /* @__PURE__ */ new Set(["popcan", "popcan/test", "popcan/widgets", "popcan/jsx-runtime", "popcan/jsx-dev-runtime"]), FIT = "fit", DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js";
 
 class Session {
   #wire;
   #req;
   #root;
+  #views = [];
+  #databases = new Databases(() => {
+    return;
+  });
   #calls = 0;
   #lines = 0;
   constructor(wire, req, root) {
@@ -9297,17 +9528,37 @@ class Session {
   async run() {
     let entry = this.#prepare();
     this.#clock(), await this.#install();
-    let exports = await import(join(this.#root, entry)).catch((e) => {
-      throw e instanceof AggregateError || e?.name === "BuildMessage" ? compileFailure(entry, problemsFrom(entry, e)) : e;
-    });
+    let exports = await this.#load(entry), name = this.#req.fn ?? "";
     switch (this.#req.op) {
-      case "describe":
-        return this.#json(describeModule(exports));
-      case "call":
-        return { value: this.#json(await invoke(exports, this.#req.fn ?? "", this.#req.params ?? "")) };
+      case "describe": {
+        let all = await this.#withViews(exports);
+        return this.#json({ ...describeModule(all), databases: this.#databases.all });
+      }
+      case "call": {
+        let all = Object.hasOwn(exports, name) ? exports : await this.#withViews(exports);
+        return { value: this.#json(await invoke(all, name, this.#req.params ?? "")) };
+      }
       default:
         return { outcomes: await this.#tests() };
     }
+  }
+  async#load(file) {
+    return await import(join(this.#root, file)).catch((e) => {
+      throw e instanceof AggregateError || e?.name === "BuildMessage" ? compileFailure(file, problemsFrom(file, e)) : e;
+    });
+  }
+  async#withViews(exports) {
+    let out = { ...exports };
+    for (let file of this.#views)
+      for (let [name, v] of Object.entries(await this.#load(file))) {
+        let as = name === "default" ? posix2.basename(file, extname2(file)).replaceAll(/\W/g, "_") : name;
+        if (!isView(v) || out[as] === v)
+          continue;
+        if (Object.hasOwn(out, as))
+          throw failure("script", `two exports are named ${clip(as, MAX_NAME)}`);
+        out[as] = v;
+      }
+    return out;
   }
   #prepare() {
     let { files, limits } = this.#req, names = Object.keys(files);
@@ -9317,6 +9568,12 @@ class Session {
       if (cleanPath(name), Buffer.byteLength(files[name] ?? "") > limits.sourceBytes)
         throw failure("tooLarge", "file too large");
     let has = (name) => Object.hasOwn(files, name), entry = resolveEntry(this.#req.entry ?? "", has), seen = /* @__PURE__ */ new Set([entry]);
+    if (this.#req.op !== "test") {
+      let dir = dirname(entry) === "." ? "" : `${dirname(entry)}/`;
+      this.#views = names.filter((n) => n !== entry && n.startsWith(dir) && declaresViews(n.slice(dir.length), files[n] ?? "")).toSorted();
+      for (let name of this.#views)
+        seen.add(name);
+    }
     for (let name of seen) {
       let src = files[name] ?? "", problems = compileProblems(name, src);
       if (problems.length > 0)
@@ -9326,7 +9583,7 @@ class Session {
           seen.add(resolveImport(spec, name, has));
     }
     for (let name of seen)
-      this.#write(name, files[name] ?? "");
+      this.#write(name, loadable(name, files[name] ?? ""));
     return entry;
   }
   #write(name, src) {
@@ -9346,7 +9603,11 @@ class Session {
     sdk.log = (...args) => this.#log("info", args), sdk.warn = (...args) => this.#log("warn", args);
     let checkpoint = (name, opts) => this.#checkpoint(name, opts, !1);
     checkpoint.soft = (name, opts) => this.#checkpoint(name, opts, !0);
-    let globals = { step: this.#stepper(), checkpoint, assert: this.#assert.bind(this) }, modules = await this.#modules();
+    let globals = { step: this.#stepper(), checkpoint, assert: this.#assert.bind(this) }, { [FIT]: fit, ...modules } = await this.#modules();
+    this.#databases = new Databases(() => modules.db), Object.assign(sdk, views(() => modules.db), components, {
+      defineDatabase: this.#databases.define,
+      testWidget: widgetTester(() => fit)
+    });
     for (let key of DEVICE_GLOBALS) {
       let f = modules.devices?.[key];
       if (f !== void 0)
@@ -9358,8 +9619,10 @@ class Session {
     Object.assign(sdk, modules, globals), Object.assign(globalThis, globals), Bun.plugin({
       name: "popcan",
       setup(build) {
-        for (let name of SDK)
-          build.module(name, () => ({ loader: "object", exports: { ...sdk, default: sdk } }));
+        for (let name of SDK) {
+          let exports = name.startsWith("popcan/jsx-") ? jsxRuntime : { ...sdk, default: sdk };
+          build.module(name, () => ({ loader: "object", exports }));
+        }
       }
     }), lockdown((level, args) => this.#log(level, args));
   }

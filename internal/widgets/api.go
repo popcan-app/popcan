@@ -56,8 +56,9 @@ func Register(s *api.Server, svc *Service) {
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"48"`
 			Body struct {
-				Block     int   `json:"block" minimum:"0" maximum:"63" doc:"The block's place in the shown widget"`
-				UpdatedAt int64 `json:"updatedAt" doc:"updatedAt of the widget the owner looked at"`
+				Block     int    `json:"block" minimum:"0" maximum:"63" doc:"The block's place in the shown widget"`
+				UpdatedAt int64  `json:"updatedAt" doc:"updatedAt of the widget the owner looked at"`
+				Size      string `json:"size,omitempty" enum:"s,m,l,w" doc:"The size the owner looked at, for a widget with sizes"`
 			}
 		},
 		) (*struct {
@@ -68,7 +69,7 @@ func Register(s *api.Server, svc *Service) {
 			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
 				return nil, huma.Error403Forbidden("only the owner's own session can open it")
 			}
-			v, err := svc.Reveal(ctx, in.ID, in.Body.Block, in.Body.UpdatedAt)
+			v, err := svc.Reveal(ctx, in.ID, in.Body.Block, in.Body.UpdatedAt, in.Body.Size)
 			if err != nil {
 				return nil, apiErr(err)
 			}

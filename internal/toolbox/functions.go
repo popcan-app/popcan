@@ -89,7 +89,7 @@ func (d Deps) functions(ctx context.Context, c Caller) ([]offeredFn, error) {
 			continue
 		}
 		for _, f := range sk.Functions {
-			if f.Status != skills.StatusApproved || slices.ContainsFunc(f.Needs, func(n string) bool { return allow != nil && !allow(n) }) {
+			if f.View != nil || f.Status != skills.StatusApproved || slices.ContainsFunc(f.Needs, func(n string) bool { return allow != nil && !allow(n) }) {
 				continue
 			}
 			out = append(out, offeredFn{ref: sk.Slug + "#" + f.Name, skill: sk.Meta.Name, app: sk.App, fn: f})

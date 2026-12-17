@@ -107,9 +107,35 @@ type HomeWidget struct {
 	Body      HomeWidgetBody `json:"body"`
 	// Definition is a widget of the label kit's schema in the panel's form; when set, the panel renders it instead of Body.
 	Definition *widgetdef.WidgetDefinition `json:"definition,omitempty"`
-	Failing    []string                    `json:"failing,omitempty" maxItems:"64" doc:"Actions of the definition whose function's last run failed"`
-	Paused     []string                    `json:"paused,omitempty" maxItems:"64" doc:"Actions of the definition whose skill is paused because its app is not installed; shown off"`
-	Taps       map[string]string           `json:"taps,omitempty" doc:"The action id of everything that can be pressed, by its place in the definition; widgets-tap takes it"`
+	// BySize are the other sizes of a widget that a view draws each on its own; only the one shown leaves the server.
+	BySize    map[string]*widgetdef.WidgetDefinition `json:"-"`
+	Table     *HomeTable                             `json:"table,omitempty" doc:"The big table behind the widget, when the view of a skill that draws it names one"`
+	Sizes     []string                               `json:"sizes,omitempty" enum:"s,m,l,w" maxItems:"4" doc:"The only sizes the widget can have; absent when it takes any"`
+	ViewError string                                 `json:"viewError,omitempty" doc:"Why the widget is older than its data: the skill's view failed"`
+	Failing   []string                               `json:"failing,omitempty" maxItems:"64" doc:"Actions of the definition whose function's last run failed"`
+	Paused    []string                               `json:"paused,omitempty" maxItems:"64" doc:"Actions of the definition whose skill is paused because its app is not installed; shown off"`
+	Taps      map[string]string                      `json:"taps,omitempty" doc:"The action id of everything that can be pressed, by its place in the definition; widgets-tap takes it"`
+}
+
+// HomeTable is what views-table needs, with the widget's skill, to open its table.
+type HomeTable struct {
+	View  string `json:"view"`
+	Title string `json:"title,omitempty"`
+}
+
+// ShowSize puts the widget in a size it can have; another one leaves it as it is.
+func (w *HomeWidget) ShowSize(size string) {
+	if !slices.Contains(Sizes, size) || len(w.Sizes) > 0 && !slices.Contains(w.Sizes, size) || size == w.Size {
+		return
+	}
+	if len(w.Sizes) > 0 {
+		def := w.BySize[size]
+		if def == nil {
+			return
+		}
+		w.Definition, w.Title, w.Taps = def, textcap.Line(def.Title, maxTitle), widgetdef.TapIDs(*def)
+	}
+	w.Size = size
 }
 
 type WidgetSource interface {
@@ -202,10 +228,14 @@ func clean(src string, builtin bool, w HomeWidget) (HomeWidget, bool) {
 		}
 		w.Failing = failing
 		w.Paused = cleanRefs(w.Paused)
+		w.ViewError = textcap.Line(w.ViewError, maxText)
+		maps.DeleteFunc(w.BySize, func(size string, def *widgetdef.WidgetDefinition) bool {
+			return !slices.Contains(w.Sizes, size) || widgetdef.Check(def, widgetdef.View) != nil
+		})
 		w.Taps = widgetdef.TapIDs(*w.Definition)
 		return w, w.Title != ""
 	}
-	w.Failing = nil
+	w.Failing, w.Sizes, w.BySize, w.ViewError, w.Table = nil, nil, nil, "", nil
 	w.Paused, w.Taps = nil, nil
 	b := &w.Body
 	b.Kind = oneOf(b.Kind, Kinds, "text")
@@ -363,7 +393,7 @@ func (s *Service) Widgets(ctx context.Context) (HomeWidgets, error) {
 	}
 	for i := range all {
 		if l, ok := layout[all[i].ID]; ok {
-			all[i].Size = oneOf(l.Size, Sizes, all[i].Size)
+			all[i].ShowSize(l.Size)
 			all[i].Tone = oneOf(l.Tone, Tones, all[i].Tone)
 			all[i].Hidden = l.Hidden != 0
 		}
