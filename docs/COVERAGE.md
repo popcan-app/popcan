@@ -126,6 +126,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange: Automatic backups | /backups | settings-put | done |
 | control: Switch.onCheckedChange: Back up before updates | /backups | settings-put, devices-image-update, devices-apps-update | done |
 | control: Switch.onCheckedChange: Encrypt copies | /backups | backups-key-create, backups-key-delete | done |
+| panel: What skills asked to back up, with sizes or why it is missing, and restored app files that wait (not in the design, DECISIONS 150) | /backups | backups-list, backups-status | done |
 
 ## Pages/Calendar
 
@@ -459,6 +460,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: VpnConnectionCard.onRemove | /internet | net-exit-remove | done |
 | control: VpnImportOptions.onImport: Add a connection | /internet | net-exit-import, net-exit-import-openvpn | partial |
 | panel: Keep apps off this server's network: automatic, off or chosen subnets (not in the design) | /internet | net-lan, net-safety-put | planned |
+| panel: Country and tags of an exit, which skills ask for (not in the design, DECISIONS 150) | /internet | net-exit-update | done |
 
 ## Pages/News
 
@@ -624,6 +626,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SkillReview.onApprove: Skip promos that need a coupon code | /skills | skills-approve | done |
 | control: SkillReview.onReject: Skip promos that need a coupon code | /skills | skills-reject | done |
 | panel: Review: approve although a gate fails (not in the design) | /skills | skills-approve-anyway | done |
+| panel: Review: what the skill declares in plain words, and what needs a newer device image (not in the design, DECISIONS 150) | /skills | skills-review | done |
 | panel: Git mirror settings | /skills | skills-remote, skills-remote-put, skills-remote-rotate-key, skills-remote-reset-host-key, skills-remote-delete | done |
 | panel: Delete an integration after a confirmation that lists what goes with it (tasks, Wallet items, widgets, data) | /skills | skills-delete | done |
 | panel: A paused or held skill says why, with its app; Resume trusts the app's new signing key (not in the design) | /skills | skills-list, skills-resume | done |
@@ -711,6 +714,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: RiskAcceptDialog.onOpenChange | /stash | client | done |
 | control: SecretValue.onCopy | /stash | stash-reveal | done |
 | control: VaultRow.onClick | /stash | stash-list, stash-get | done |
+| panel: Slots of skills, filled with a saved entry or emptied (not in the design, DECISIONS 150) | /stash | stash-slots, stash-slot-link, stash-list | done |
 
 ## Pages/Wallet
 
