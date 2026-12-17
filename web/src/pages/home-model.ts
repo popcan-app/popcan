@@ -91,7 +91,9 @@ export function widgetOf(w: HomeWidget): KitWidget | undefined {
   return parsed.ok ? parsed.value : undefined
 }
 
-export function actionFields(defs: readonly WidgetFieldDef[] | undefined): ActionField[] {
+export function actionFields(
+  defs: readonly (Omit<WidgetFieldDef, "kind"> & { kind: string })[] | undefined,
+): ActionField[] {
   const out: ActionField[] = []
   for (const f of defs ?? []) {
     const base = { name: f.name, label: f.label, description: f.description, required: f.required }
@@ -175,7 +177,7 @@ export interface TapNotice {
   inbox?: string
 }
 
-export function openedPage(answer: TapAnswer): string | undefined {
+export function openedPage(answer: { outcome: string; open?: string }): string | undefined {
   return answer.outcome === "open" && answer.open && pageRe.test(answer.open) ? answer.open : undefined
 }
 

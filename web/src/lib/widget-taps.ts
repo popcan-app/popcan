@@ -14,7 +14,8 @@ export interface Press {
   fields?: Record<string, unknown>
 }
 
-export type TapOutcome = { kind: "answer"; answer: TapAnswer } | { kind: "lost" } | { kind: "failed" }
+export type Delivered<A> = { kind: "answer"; answer: A } | { kind: "lost" } | { kind: "failed" }
+export type TapOutcome = Delivered<TapAnswer>
 
 type Send = (widget: string, body: TapRequest) => Promise<TapAnswer>
 
@@ -30,7 +31,7 @@ function inside(node: unknown, key: string): unknown {
 }
 
 /** Whether a path means the same thing to the server and to the kit, which leaves out what it cannot read. */
-export function aligned(w: HomeWidget, kit: WidgetDefinition, path: string): boolean {
+export function aligned(w: Pick<HomeWidget, "definition">, kit: WidgetDefinition, path: string): boolean {
   let ours: unknown = w.definition
   let drawn: unknown = kit
   for (const key of path.split(".")) {
@@ -62,12 +63,26 @@ export function tapRequest(w: HomeWidget, press: Press, key: string): TapRequest
 }
 
 // randomUUID is missing on a page opened over plain http.
-const newKey = () =>
+export const newKey = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("")
 
 const newer = (a: HomeWidget, b: HomeWidget) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0) || (a.rev ?? 0) - (b.rev ?? 0)
 
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+
+/** Sends the same press again while the server does not answer. Its key keeps it from being done twice. */
+export async function deliver<A>(send: () => Promise<A>, wait = pause): Promise<Delivered<A>> {
+  for (let i = 0; ; i++) {
+    try {
+      return { kind: "answer", answer: await send() }
+    } catch (err) {
+      if (err instanceof ApiError && err.status < 500 && err.status !== 429) return { kind: "failed" }
+      const ms = RETRIES[i]
+      if (ms === undefined) return { kind: "lost" }
+      await wait(ms)
+    }
+  }
+}
 
 /**
  * Taps on their way to the server. A card shows them at once over the newest widget known, and they are gone from it when
@@ -126,7 +141,7 @@ export class WidgetTaps {
     this.#pending.set(w.id, [...(this.#pending.get(w.id) ?? []), mine])
     this.#changed()
     const before = this.#last.get(w.id) ?? Promise.resolve()
-    const now = before.then(() => this.#deliver(w.id.slice(w.source.length + 1), body))
+    const now = before.then(() => deliver(() => this.#send(w.id.slice(w.source.length + 1), body), this.#wait))
     this.#last.set(w.id, now)
     const out = await now
     if (this.#last.get(w.id) === now) this.#last.delete(w.id)
@@ -143,19 +158,6 @@ export class WidgetTaps {
     }
     this.#changed()
     return out
-  }
-
-  async #deliver(id: string, body: TapRequest): Promise<TapOutcome> {
-    for (let i = 0; ; i++) {
-      try {
-        return { kind: "answer", answer: await this.#send(id, body) }
-      } catch (err) {
-        if (err instanceof ApiError && err.status < 500 && err.status !== 429) return { kind: "failed" }
-        const ms = RETRIES[i]
-        if (ms === undefined) return { kind: "lost" }
-        await this.#wait(ms)
-      }
-    }
   }
 
   set(w: HomeWidget, path: string, value: FaceValues[string] | undefined) {

@@ -58,6 +58,7 @@ import { Integrations } from "./settings-integrations"
 import { Choice, Mono, Muted, Seg, TextSetting, Toggle, type Guarded } from "./settings-parts"
 import { supportedZones, timeZones } from "./settings-model"
 import { AppsOnDevices } from "./settings-apps"
+import { Weather } from "./settings-weather"
 import { Network, Notify, PopcanLink, Privacy, Storage } from "./settings-system"
 
 type CategoryId =
@@ -254,6 +255,7 @@ function General({ s }: { s: Settings }) {
           </SegmentedControl>
         </SettingsRow>
       </SettingsGroup>
+      <Weather s={s} />
       <SettingsGroup title={t("settings.general.behaviour.title")}>
         <SettingsRow label={t("settings.general.openOn.label")}>
           <Choice

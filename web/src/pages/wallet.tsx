@@ -64,6 +64,7 @@ import { useLocation } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { needsReauth, Reauth } from "../shell/reauth"
+import { ViewsWeatherCredit } from "../lib/weather-credit"
 import { PageShell } from "../shell/page-shell"
 import {
   actKey,
@@ -775,6 +776,7 @@ export default function WalletPage() {
             ) : (
               <Empty icon={<WalletIcon />} title={t("wallet.empty.title")} description={t("wallet.detail.empty")} />
             )}
+            <ViewsWeatherCredit kind="wallet" />
           </div>
         </div>
       </div>
