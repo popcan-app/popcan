@@ -13,7 +13,6 @@ import (
 	"github.com/popcan-app/popcan/internal/appinstall"
 	"github.com/popcan-app/popcan/internal/appupdates"
 	"github.com/popcan-app/popcan/internal/catalogue"
-	"github.com/popcan-app/popcan/internal/catalogue/missing"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/storepics"
 )
@@ -23,6 +22,25 @@ type shelf struct {
 	app    catalogue.App
 	err    error
 	closed int
+}
+
+// noStore is Google Play on an image without the store.
+type noStore struct{ catalogue.Source }
+
+func (noStore) Info(context.Context) catalogue.Info {
+	return catalogue.Info{ID: Play, Kind: catalogue.KindPlay, Reason: catalogue.ReasonUnsupported}
+}
+
+func (noStore) Search(context.Context, catalogue.Query) (catalogue.Page, error) {
+	return catalogue.Page{}, catalogue.Unavailable(catalogue.ReasonUnsupported)
+}
+
+func (noStore) App(context.Context, string) (catalogue.App, error) {
+	return catalogue.App{}, catalogue.Unavailable(catalogue.ReasonUnsupported)
+}
+
+func (noStore) Reviews(context.Context, string, string) (catalogue.ReviewPage, error) {
+	return catalogue.ReviewPage{}, catalogue.Unavailable(catalogue.ReasonUnsupported)
 }
 
 func (s *shelf) Info(context.Context) catalogue.Info {
@@ -77,7 +95,7 @@ func newRig(t *testing.T) *rig {
 		},
 	}}
 	r.s = New(t.Context(), Options{
-		Builtin: []catalogue.Source{missing.New(catalogue.Info{ID: Play, Kind: catalogue.KindPlay}, func(context.Context) catalogue.Reason { return catalogue.ReasonUnsupported }), r.main},
+		Builtin: []catalogue.Source{noStore{}, r.main},
 		Added:   func(context.Context) ([]appupdates.Source, error) { return r.added, nil },
 		Open: func(a appupdates.Source) catalogue.Source {
 			s := &shelf{id: a.ID, app: r.main.app}
@@ -86,7 +104,7 @@ func newRig(t *testing.T) *rig {
 		},
 		Drop: func(id string) { r.dropped = append(r.dropped, id) }, Pictures: &pictures{},
 		Installed: func(context.Context) []deviceapi.Package { return r.have },
-		Install: func(_ context.Context, source, ref, pkg, _ string, v catalogue.Version, _ appinstall.By, _ map[string]string) (appinstall.AppJob, error) {
+		Install: func(_ context.Context, source, ref, pkg, _ string, v catalogue.Version, _ appinstall.By, _ appinstall.How) (appinstall.AppJob, error) {
 			r.got = append(r.got, source+" "+ref+" "+pkg+" "+v.Name)
 			return appinstall.AppJob{ID: "job_a"}, nil
 		},
@@ -119,7 +137,7 @@ func TestSourcesFollowTheOwnersList(t *testing.T) {
 	if p, err := r.s.App(t.Context(), "m", "com.example.maps"); err != nil || p.App == nil || p.App.Source != FDroid {
 		t.Fatal("the source of an update does not lead to the page of the app", err)
 	}
-	if _, err := r.s.Install(t.Context(), "m", "com.example.maps", 0, appinstall.By{}, nil); err != nil || r.got[0] != "fdroid com.example.maps com.example.maps 4.0" {
+	if _, err := r.s.Install(t.Context(), "m", "com.example.maps", 0, appinstall.By{}, appinstall.How{}); err != nil || r.got[0] != "fdroid com.example.maps com.example.maps 4.0" {
 		t.Fatal(r.got, err)
 	}
 	r.added = nil
@@ -162,19 +180,19 @@ func TestVersionsAreMeasuredAgainstThePhone(t *testing.T) {
 		}
 	}
 	for _, code := range []int64{5, 3, 2, 1, 99} {
-		if _, err := r.s.Install(t.Context(), FDroid, "com.example.maps", code, appinstall.By{}, nil); !errors.Is(err, ErrVersion) {
+		if _, err := r.s.Install(t.Context(), FDroid, "com.example.maps", code, appinstall.By{}, appinstall.How{}); !errors.Is(err, ErrVersion) {
 			t.Fatal(code, err)
 		}
 	}
-	if _, err := r.s.Install(t.Context(), FDroid, "com.example.maps", 0, appinstall.By{}, nil); err != nil || len(r.got) != 1 || r.got[0] != "fdroid com.example.maps com.example.maps 4.0" || len(r.follow) != 1 {
+	if _, err := r.s.Install(t.Context(), FDroid, "com.example.maps", 0, appinstall.By{}, appinstall.How{}); err != nil || len(r.got) != 1 || r.got[0] != "fdroid com.example.maps com.example.maps 4.0" || len(r.follow) != 1 {
 		t.Fatal(err, r.got)
 	}
 	r.have = nil
-	if _, err := r.s.Install(t.Context(), FDroid, "com.example.maps", 1, appinstall.By{}, nil); err != nil {
+	if _, err := r.s.Install(t.Context(), FDroid, "com.example.maps", 1, appinstall.By{}, appinstall.How{}); err != nil {
 		t.Fatal("an older version of an app that is not there was refused", err)
 	}
 	r.main.app.Installable = false
-	if _, err := r.s.Install(t.Context(), FDroid, "com.example.maps", 0, appinstall.By{}, nil); !errors.Is(err, ErrVersion) {
+	if _, err := r.s.Install(t.Context(), FDroid, "com.example.maps", 0, appinstall.By{}, appinstall.How{}); !errors.Is(err, ErrVersion) {
 		t.Fatal(err)
 	}
 }

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
-	"github.com/popcan-app/popcan/internal/agreements"
 	"github.com/popcan-app/popcan/internal/apphistory"
 	"github.com/popcan-app/popcan/internal/appinstall"
 	"github.com/popcan-app/popcan/internal/applook"
@@ -23,7 +22,6 @@ import (
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/catalogue"
 	"github.com/popcan-app/popcan/internal/catalogue/fdroid"
-	"github.com/popcan-app/popcan/internal/catalogue/missing"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -69,18 +67,14 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 	repo := func(id, name, base string) catalogue.Source {
 		return fdroid.New(fdroid.Options{ID: id, Name: name, Base: base, Dir: filepath.Join(dir, id), Arch: updates.Arch, Repo: updates, Now: now, Log: a.Log})
 	}
-	play := missing.New(catalogue.Info{ID: appstore.Play, Kind: catalogue.KindPlay, Name: "Google Play", Reviews: true}, func(ctx context.Context) catalogue.Reason {
-		if a.Agreements.Allowed(ctx, agreements.Store) != nil {
-			return catalogue.ReasonOff
-		}
-		if !m.Running() {
-			return catalogue.ReasonPhoneOff
-		}
-		return catalogue.ReasonUnsupported
-	})
+	if err := a.wirePlay(ctx, m); err != nil {
+		return err
+	}
+	updates.Also = a.PlayUpdates.Wake
+	found := allUpdates{updates, a.PlayUpdates}
 	var store *appstore.Service
 	a.Installs = appinstall.New(appinstall.Options{
-		Phone: m, Queries: a.Store.Q, Updates: updates, Now: now, Log: a.Log, Arch: updates.Arch,
+		Phone: m, Queries: a.Store.Q, Updates: found, Now: now, Log: a.Log, Arch: updates.Arch,
 		Source: func(ctx context.Context, id string) (catalogue.Source, bool) { return store.Open(ctx, id) },
 		Busy:   func(ctx context.Context, pkg string) string { return a.Workspaces.Busy(ctx, pkg) },
 		Auto:   auto,
@@ -110,17 +104,22 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 		History: func(ctx context.Context, app, action string, who apphistory.Who, code string) {
 			_ = a.History.Record(ctx, app, action, who, code)
 		},
-		Arrived: func(ctx context.Context) { _ = a.Workspaces.Refresh(ctx) },
+		Brought: a.broughtApp,
+		Arrived: func(ctx context.Context, pkg, name string) {
+			_ = a.Workspaces.Refresh(ctx)
+			a.Workspaces.Named(ctx, pkg, name)
+		},
 		Changed: func() { a.Workspaces.Changed() },
 	})
 	store = appstore.New(ctx, appstore.Options{
-		Builtin:   []catalogue.Source{play, repo(appstore.FDroid, "F-Droid", fdroid.Main)},
+		Builtin:   []catalogue.Source{a.Play, repo(appstore.FDroid, "F-Droid", fdroid.Main)},
 		Added:     updates.Sources,
 		Open:      func(s appupdates.Source) catalogue.Source { return repo(s.ID, s.Name, s.URL) },
 		Drop:      func(id string) { _ = os.RemoveAll(filepath.Join(dir, filepath.Base(id))) },
 		Pictures:  pics,
 		Installed: func(ctx context.Context) []deviceapi.Package { return a.Workspaces.Installed(ctx) },
 		Install:   a.Installs.Install,
+		News:      a.PlayUpdates.News,
 		Follow: func(ctx context.Context, source string) {
 			if source != appstore.FDroid {
 				return
@@ -135,8 +134,9 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 		},
 	})
 	a.closers = append(a.closers, store.Close)
+	a.AppStore = store
 	a.Workspaces = apps.New(apps.Options{
-		Phone: m, Queries: a.Store.Q, Now: now, History: a.History, Jobs: a.Installs, Updates: updates.Updates, Sources: updates.Sources, News: store.News, Policy: a.Apps, Auto: auto, Approvals: agent.ApprovalAsker,
+		Phone: m, Queries: a.Store.Q, Now: now, History: a.History, Jobs: a.Installs, Updates: found.Updates, Sources: updates.Sources, Store: a.storeCheck, News: store.News, Policy: a.Apps, Auto: auto, Approvals: agent.ApprovalAsker,
 		Works: func() []work.View {
 			if a.Works == nil {
 				return nil
@@ -179,6 +179,7 @@ func (a *App) startWorkspaces(ctx context.Context) {
 	a.background(ctx, a.Workspaces.Run)
 	a.background(ctx, a.Workspaces.Watch)
 	a.background(ctx, a.Installs.Run)
+	a.background(ctx, a.PlayUpdates.Run)
 }
 
 // appUser says who the work of ctx belongs to, without its title.

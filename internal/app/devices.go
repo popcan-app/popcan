@@ -92,6 +92,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 			pr.removed(ctx, pkg)
 		}
 		a.Workspaces.Removed(ctx, pkg)
+		a.PlayUpdates.Done(pkg)
 	}}
 	if a.Surfaces.Inbox != nil {
 		o.Forwarding = phoneForwarding{a.Surfaces.Inbox}

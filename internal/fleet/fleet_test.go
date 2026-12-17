@@ -181,6 +181,44 @@ func TestPoolBoundsAndReuse(t *testing.T) {
 	rb()
 }
 
+func TestApartHoldsUpNobody(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	_ = e.create(t)
+	if err := e.m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var kept *deviceapi.Client
+	if err := e.m.Apart(ctx, func(c *deviceapi.Client) error {
+		kept = c
+		for range 2 {
+			_, release, err := e.m.Acquire(ctx)
+			if err != nil {
+				return err
+			}
+			defer release()
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if kept.Err() == nil {
+		t.Fatal("the connection stayed open")
+	}
+	for range maxApart {
+		hold := make(chan struct{})
+		began := make(chan struct{})
+		go func() { _ = e.m.Apart(ctx, func(*deviceapi.Client) error { close(began); <-hold; return nil }) }()
+		<-began
+		defer close(hold)
+	}
+	short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	if err := e.m.Apart(short, func(*deviceapi.Client) error { return nil }); !errors.Is(err, ErrBusy) {
+		t.Fatal(err)
+	}
+}
+
 func TestEventsFanOut(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()

@@ -46,9 +46,11 @@ type Options struct {
 	Jobs    *appinstall.Service
 	Updates func() []appupdates.Update
 	Sources func(ctx context.Context) ([]appupdates.Source, error)
-	News    func(ctx context.Context, source, pkg string, code int64) []catalogue.Block
-	Policy  *apppolicy.Service
-	Rules   func(ctx context.Context, app string) ([]asks.AppRule, error)
+	// Store says how the last look into Google Play went, false while the owner has it off or nothing came from it.
+	Store  func(ctx context.Context) (StoreCheck, bool)
+	News   func(ctx context.Context, source, pkg string, code int64) []catalogue.Block
+	Policy *apppolicy.Service
+	Rules  func(ctx context.Context, app string) ([]asks.AppRule, error)
 	// Colour is the main colour of an icon.
 	Colour func(png []byte) string
 	// Auto says whether updates install by themselves.
@@ -396,7 +398,7 @@ func (s *Service) inChat(use map[string]AppUse, chat string) string {
 }
 
 func (l live) row(f db.AppFace, base db.AppFace) AppRow {
-	if f.User > 0 {
+	if f.App != base.App {
 		f.Label, f.VersionCode, f.VersionName, f.System, f.Colour = base.Label, base.VersionCode, base.VersionName, base.System, base.Colour
 		f.Enabled = base.Enabled
 	}
@@ -416,7 +418,7 @@ func (l live) row(f db.AppFace, base db.AppFace) AppRow {
 	if j, ok := l.jobs[f.Package]; ok {
 		r.Job = &j
 	}
-	if f.User == 0 {
+	if f.App == base.App {
 		r.Unread = l.unread[f.Package]
 		if u, ok := l.updates[f.Package]; ok && u.VersionCode > f.VersionCode {
 			r.Update = &u
@@ -445,8 +447,9 @@ func (s *Service) faces(ctx context.Context) ([]db.AppFace, map[string]db.AppFac
 		return nil, nil, err
 	}
 	base := map[string]db.AppFace{}
+	// An app only an Android profile has stands for itself.
 	for _, r := range rows {
-		if r.User == 0 {
+		if b, ok := base[r.Package]; (r.User == 0 || r.VersionCode > 0) && (!ok || r.User < b.User) {
 			base[r.Package] = r
 		}
 	}
@@ -594,8 +597,16 @@ type AppUpdates struct {
 	Auto      bool            `json:"auto" doc:"The setting apps.updates: they install by themselves at night, or the owner is told"`
 	CheckedAt int64           `json:"checkedAt,omitempty"`
 	Sources   int             `json:"sources" doc:"How many sources are looked at; none means no updates can be found"`
+	Store     *StoreCheck     `json:"store,omitempty" doc:"Google Play, which is asked about once a day and only about the apps that came from it"`
 	Items     []AppUpdateView `json:"items"`
 	Files     []AppFromFile   `json:"files" doc:"Apps whose version came from a file and that no source has a newer one for, so the owner brings their updates"`
+}
+
+// StoreCheck is the last look for updates in Google Play.
+type StoreCheck struct {
+	At     int64            `json:"at,omitempty"`
+	Reason catalogue.Reason `json:"reason,omitempty" enum:"loading,unreachable,broken,phone-off,off,unsupported,signed-out,refused,rate-limited" doc:"Why the last look did not work"`
+	Apps   int              `json:"apps" doc:"How many apps on the phone came from it"`
 }
 
 type AppFromFile struct {
@@ -605,6 +616,11 @@ type AppFromFile struct {
 	VersionCode int64  `json:"versionCode"`
 	VersionName string `json:"versionName,omitempty"`
 }
+
+const (
+	storeSource = "play"
+	storeName   = "Google Play"
+)
 
 func (s *Service) UpdateList(ctx context.Context) (AppUpdates, error) {
 	_, base, err := s.faces(ctx)
@@ -624,6 +640,13 @@ func (s *Service) UpdateList(ctx context.Context) (AppUpdates, error) {
 	for _, x := range sources {
 		names[x.ID] = x.Name
 		out.CheckedAt = max(out.CheckedAt, x.CheckedAt)
+	}
+	if s.o.Store != nil {
+		if c, ok := s.o.Store(ctx); ok {
+			out.Store, names[storeSource] = &c, storeName
+			out.Sources++
+			out.CheckedAt = max(out.CheckedAt, c.At)
+		}
 	}
 	for _, u := range s.o.Updates() {
 		f := base[u.Package]

@@ -459,6 +459,16 @@ func (m *Manager) Do(ctx context.Context, f func(*deviceapi.Client) error) error
 	return f(c)
 }
 
+// Apart runs f on a connection of its own, which ends with it: answers of one connection come in order, so a call that
+// takes minutes would hold up everybody else's.
+func (m *Manager) Apart(ctx context.Context, f func(*deviceapi.Client) error) error {
+	c, err := m.conn(ctx)
+	if err != nil {
+		return err
+	}
+	return c.apart(ctx, f)
+}
+
 func (m *Manager) Upload(ctx context.Context, h deviceapi.UploadHeader, body io.Reader) (deviceapi.UploadResult, error) {
 	c, err := m.conn(ctx)
 	if err != nil {

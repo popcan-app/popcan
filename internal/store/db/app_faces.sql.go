@@ -180,9 +180,23 @@ func (q *Queries) AppFaceList(ctx context.Context) ([]AppFace, error) {
 	return items, nil
 }
 
+const appFaceName = `-- name: AppFaceName :exec
+UPDATE app_faces SET label = ?1 WHERE package = ?2 AND label = ''
+`
+
+type AppFaceNameParams struct {
+	Label   string
+	Package string
+}
+
+func (q *Queries) AppFaceName(ctx context.Context, arg AppFaceNameParams) error {
+	_, err := q.db.ExecContext(ctx, appFaceName, arg.Label, arg.Package)
+	return err
+}
+
 const appFacePut = `-- name: AppFacePut :exec
 INSERT INTO app_faces (app, package, user, label, version_code, version_name, signers, installer, system, enabled, installed_at, updated_at)
-VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (app) DO UPDATE SET label = CASE excluded.label WHEN '' THEN app_faces.label ELSE excluded.label END, version_code = excluded.version_code, version_name = excluded.version_name,
   signers = excluded.signers, installer = excluded.installer, system = excluded.system, enabled = excluded.enabled, installed_at = excluded.installed_at, updated_at = excluded.updated_at
 `
@@ -190,6 +204,7 @@ ON CONFLICT (app) DO UPDATE SET label = CASE excluded.label WHEN '' THEN app_fac
 type AppFacePutParams struct {
 	App         string
 	Package     string
+	User        int64
 	Label       string
 	VersionCode int64
 	VersionName string
@@ -205,6 +220,7 @@ func (q *Queries) AppFacePut(ctx context.Context, arg AppFacePutParams) error {
 	_, err := q.db.ExecContext(ctx, appFacePut,
 		arg.App,
 		arg.Package,
+		arg.User,
 		arg.Label,
 		arg.VersionCode,
 		arg.VersionName,
@@ -219,7 +235,7 @@ func (q *Queries) AppFacePut(ctx context.Context, arg AppFacePutParams) error {
 }
 
 const appJobLastDone = `-- name: AppJobLastDone :one
-SELECT id, app, kind, source, ref, name, upload, version_code, version_name, sha256, size, signers, permissions, status, reason, begun, auto, kind_by, actor, label, created_at, updated_at, finished_at FROM app_jobs WHERE app = ? AND status = 'done' AND reason = '' ORDER BY finished_at DESC, id DESC LIMIT 1
+SELECT id, app, kind, source, ref, name, upload, version_code, version_name, sha256, size, signers, permissions, status, reason, begun, auto, kind_by, actor, label, created_at, updated_at, finished_at, users, held FROM app_jobs WHERE app = ? AND status = 'done' AND reason = '' ORDER BY finished_at DESC, id DESC LIMIT 1
 `
 
 func (q *Queries) AppJobLastDone(ctx context.Context, app string) (AppJob, error) {
@@ -249,6 +265,8 @@ func (q *Queries) AppJobLastDone(ctx context.Context, app string) (AppJob, error
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.FinishedAt,
+		&i.Users,
+		&i.Held,
 	)
 	return i, err
 }

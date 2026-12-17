@@ -22,6 +22,8 @@ type Fixture struct {
 	Source catalogue.Source
 	Known  string
 	Query  string
+	// List finds at least three apps, for a source that answers nothing to an empty search.
+	List string
 	// Away is set for a source that cannot answer now.
 	Away catalogue.Reason
 }
@@ -147,7 +149,7 @@ func pages(t *testing.T, f Fixture) {
 	}
 	seen, page := map[string]bool{}, ""
 	for range 10_000 {
-		p, err := f.Source.Search(t.Context(), catalogue.Query{Size: 2, Page: page})
+		p, err := f.Source.Search(t.Context(), catalogue.Query{Text: f.List, Size: 2, Page: page})
 		if err != nil || len(p.Items) > 2 {
 			t.Fatal(p, err)
 		}
@@ -164,7 +166,7 @@ func pages(t *testing.T, f Fixture) {
 	if len(seen) < 3 || page != "" {
 		t.Fatal(len(seen), page)
 	}
-	if _, err := f.Source.Search(t.Context(), catalogue.Query{Page: "-1; DROP"}); !errors.Is(err, catalogue.ErrInvalid) {
+	if _, err := f.Source.Search(t.Context(), catalogue.Query{Text: f.List, Page: "-1; DROP"}); !errors.Is(err, catalogue.ErrInvalid) {
 		t.Errorf("a made-up page: %v", err)
 	}
 }
@@ -280,7 +282,7 @@ func away(t *testing.T, f Fixture) {
 		t.Fatal(err)
 	}
 	if i, ok := f.Source.(catalogue.Installer); ok {
-		if err := i.Install(t.Context(), f.Known); !isAway(err) {
+		if _, err := i.Install(t.Context(), catalogue.Order{ID: "a", Package: "com.example.shop", VersionCode: 1}, func(catalogue.Progress) {}); !isAway(err) {
 			t.Fatal(err)
 		}
 	}

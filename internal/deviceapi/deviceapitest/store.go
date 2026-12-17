@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	StoreSignInComponent = deviceapi.PackageStore + "/.SignInActivity"
+	StoreSignInComponent = deviceapi.PackageStore + "/app.popcan.store.auth.SignInActivity"
 	ConsentComponent     = deviceapi.PackageGoogleServices + "/org.microg.gms.auth.AskPermissionActivity"
 )
 
@@ -44,8 +44,8 @@ type StoreInstall struct {
 	Bytes       int64    `json:"bytes,omitempty"`
 	Total       int64    `json:"total,omitempty"`
 	Code        string   `json:"code,omitempty"`
-	Signers     []string `json:"-"`
-	Grant       *bool    `json:"-"`
+	Signers     []string `json:"signers,omitempty"`
+	Grant       *bool    `json:"grant,omitempty"`
 }
 
 var runningStages = []string{

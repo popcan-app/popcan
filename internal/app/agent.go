@@ -86,7 +86,7 @@ func (a *App) agentSettings(ctx context.Context) agent.Settings {
 	s := a.Settings
 	scopes := append([]string{}, agentBaseScopes...)
 	if s.Bool(ctx, "agent.deviceControl") {
-		scopes = append(scopes, "devices.control")
+		scopes = append(scopes, "devices.control", "devices.write")
 	}
 	if s.Bool(ctx, "agent.httpFetch") {
 		scopes = append(scopes, "net.fetch")
@@ -339,6 +339,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 		},
 		Tasks: ag.Tasks, TaskNotice: a.taskNotice,
 		Calendar: a.Surfaces.Calendar, Contacts: a.Surfaces.Contacts, Zone: time.Local, Chats: clientChats{a},
+	}
+	if a.AppStore != nil {
+		box.Store = agentStore{a}
 	}
 	if a.Surfaces.Inbox != nil {
 		box.Notifications, box.Inbox = a.Surfaces.Inbox, a.Surfaces.Inbox

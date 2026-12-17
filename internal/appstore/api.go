@@ -95,11 +95,12 @@ func Register(s *api.Server, svc *Service, names func(ctx context.Context, token
 			Body struct {
 				ID          string            `json:"id" minLength:"1" maxLength:"320"`
 				VersionCode int64             `json:"versionCode,omitempty" minimum:"0" doc:"0 is the version the source suggests"`
-				Permissions map[string]string `json:"permissions,omitempty" maxProperties:"12" doc:"For a new app only: a level (allow, use, ask, deny) per permission group"`
+				Permissions map[string]string `json:"permissions,omitempty" maxProperties:"12" doc:"For a new app only: a level (allow, use, ask, deny) per permission group, for the main phone"`
+				Users       []int             `json:"users,omitempty" maxItems:"16" doc:"The Android profiles that get it, 0 for the main phone, which is the default; only Google Play can leave the main phone out"`
 			}
 		},
 		) (*struct{ Body appinstall.AppJob }, error) {
-			j, err := svc.Install(ctx, in.Source, in.Body.ID, in.Body.VersionCode, appinstall.Caller(ctx, names), in.Body.Permissions)
+			j, err := svc.Install(ctx, in.Source, in.Body.ID, in.Body.VersionCode, appinstall.Caller(ctx, names), appinstall.How{Permissions: in.Body.Permissions, Users: in.Body.Users})
 			if err != nil {
 				return nil, apiErr(err)
 			}

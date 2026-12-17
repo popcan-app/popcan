@@ -41,11 +41,13 @@ type Options struct {
 	Open     func(src appupdates.Source) catalogue.Source
 	Drop     func(id string)
 	Pictures Pictures
-	// Installed are the packages on the phone, as last seen.
+	// Installed are the packages on the phone with the Android profiles that have them, as last seen.
 	Installed func(ctx context.Context) []deviceapi.Package
-	Install   func(ctx context.Context, source, ref, pkg, name string, v catalogue.Version, by appinstall.By, perms map[string]string) (appinstall.AppJob, error)
+	Install   func(ctx context.Context, source, ref, pkg, name string, v catalogue.Version, by appinstall.By, how appinstall.How) (appinstall.AppJob, error)
 	// Follow makes the source one Popcan looks for updates in.
 	Follow func(ctx context.Context, source string)
+	// News is what is new in an update of Play, which is not asked again for it.
+	News func(pkg string, code int64) []catalogue.Block
 }
 
 type added struct {
@@ -197,7 +199,7 @@ type StorePage struct {
 	Items       []StoreEntry     `json:"items"`
 	Next        string           `json:"next,omitempty"`
 	Found       *StoreFound      `json:"found,omitempty" doc:"The page a pasted store link leads to, maybe of another source"`
-	Unavailable catalogue.Reason `json:"unavailable,omitempty" enum:"loading,unreachable,broken,phone-off,off,unsupported,signed-out,refused" doc:"Why the source cannot answer now; there are no items then"`
+	Unavailable catalogue.Reason `json:"unavailable,omitempty" enum:"loading,unreachable,broken,phone-off,off,unsupported,signed-out,refused,rate-limited" doc:"Why the source cannot answer now; there are no items then"`
 }
 
 // link reads a pasted address of a store page.
@@ -295,7 +297,7 @@ type StoreApp struct {
 
 type StoreAppPage struct {
 	App         *StoreApp        `json:"app,omitempty"`
-	Unavailable catalogue.Reason `json:"unavailable,omitempty" enum:"loading,unreachable,broken,phone-off,off,unsupported,signed-out,refused"`
+	Unavailable catalogue.Reason `json:"unavailable,omitempty" enum:"loading,unreachable,broken,phone-off,off,unsupported,signed-out,refused,rate-limited"`
 }
 
 func stateOf(v catalogue.Version, p deviceapi.Package, there bool) string {
@@ -303,6 +305,8 @@ func stateOf(v catalogue.Version, p deviceapi.Package, there bool) string {
 	case !v.Fits:
 		return stateUnfit
 	case !there:
+		return stateNew
+	case v.Code == p.VersionCode && !p.In(0):
 		return stateNew
 	case v.Code == p.VersionCode:
 		return stateInstalled
@@ -333,7 +337,7 @@ func (s *Service) App(ctx context.Context, source, id string) (StoreAppPage, err
 	out := StoreApp{App: a, States: []StoreVersionState{}}
 	p, there := s.installed(ctx)[a.Package]
 	if there {
-		out.Installed = &appinstall.InstalledVersion{VersionCode: p.VersionCode, VersionName: p.VersionName, Signers: append([]string{}, p.Signers...)}
+		out.Installed = &appinstall.InstalledVersion{VersionCode: p.VersionCode, VersionName: p.VersionName, Signers: append([]string{}, p.Signers...), Users: p.Users}
 	}
 	for _, v := range a.Versions {
 		out.States = append(out.States, StoreVersionState{v.Code, stateOf(v, p, there)})
@@ -343,7 +347,7 @@ func (s *Service) App(ctx context.Context, source, id string) (StoreAppPage, err
 
 type StoreReviews struct {
 	catalogue.ReviewPage
-	Unavailable catalogue.Reason `json:"unavailable,omitempty" enum:"loading,unreachable,broken,phone-off,off,unsupported,signed-out,refused"`
+	Unavailable catalogue.Reason `json:"unavailable,omitempty" enum:"loading,unreachable,broken,phone-off,off,unsupported,signed-out,refused,rate-limited"`
 }
 
 func (s *Service) Reviews(ctx context.Context, source, id, page string) (StoreReviews, error) {
@@ -364,7 +368,7 @@ func (s *Service) Reviews(ctx context.Context, source, id, page string) (StoreRe
 
 // Install starts the install of a version, 0 for the one the source suggests. What the client says about the app is not
 // used: package, version and signer come from the source.
-func (s *Service) Install(ctx context.Context, source, id string, code int64, by appinstall.By, perms map[string]string) (appinstall.AppJob, error) {
+func (s *Service) Install(ctx context.Context, source, id string, code int64, by appinstall.By, how appinstall.How) (appinstall.AppJob, error) {
 	page, err := s.App(ctx, source, id)
 	if err != nil {
 		return appinstall.AppJob{}, err
@@ -382,10 +386,21 @@ func (s *Service) Install(ctx context.Context, source, id string, code int64, by
 			i = at
 		}
 	}
-	if i < 0 || a.States[i].State != stateNew && a.States[i].State != stateUpdate {
+	if i < 0 {
 		return appinstall.AppJob{}, ErrVersion
 	}
-	job, err := s.o.Install(ctx, cmp.Or(a.Source, source), id, a.Package, cmp.Or(a.Name, a.Package), a.Versions[i], by, perms)
+	switch a.States[i].State {
+	case stateNew, stateUpdate:
+	case stateInstalled:
+		// Another Android profile can still get what the main phone has.
+		has := a.Installed.Users
+		if !slices.ContainsFunc(how.Users, func(u int) bool { return !slices.Contains(has, u) }) || len(has) == 0 && !slices.ContainsFunc(how.Users, func(u int) bool { return u > 0 }) {
+			return appinstall.AppJob{}, ErrVersion
+		}
+	default:
+		return appinstall.AppJob{}, ErrVersion
+	}
+	job, err := s.o.Install(ctx, cmp.Or(a.Source, source), id, a.Package, cmp.Or(a.Name, a.Package), a.Versions[i], by, how)
 	if err == nil && s.o.Follow != nil {
 		s.o.Follow(ctx, source)
 	}
@@ -394,6 +409,9 @@ func (s *Service) Install(ctx context.Context, source, id string, code int64, by
 
 // News is what a source says is new in a version, as far as it knows it already. source is an update source.
 func (s *Service) News(ctx context.Context, source, pkg string, code int64) []catalogue.Block {
+	if source == Play {
+		return s.o.News(pkg, code)
+	}
 	s.mu.Lock()
 	_, known := s.urls[source]
 	s.mu.Unlock()

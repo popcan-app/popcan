@@ -48,7 +48,7 @@ const (
 
 	tick        = 15 * time.Second
 	installWait = 5 * time.Minute
-	storeWait   = 15 * time.Minute
+	maxTries    = 20
 	sourceWait  = time.Hour
 	autoRetry   = 24 * time.Hour
 	backupFor   = 30 * time.Minute
@@ -103,8 +103,12 @@ type Options struct {
 	Permit       func(ctx context.Context, pkg, group, level string) error
 	Audit        func(ctx context.Context, actor, action, target string, status int)
 	History      func(ctx context.Context, app, action string, who apphistory.Who, code string)
-	// Arrived hears of every app this package installed.
-	Arrived func(ctx context.Context)
+	// Brought hears of a new app that somebody else than the owner brought.
+	Brought func(ctx context.Context, j AppJob)
+	// Arrived hears of every app this package installed, with the name its source gives it.
+	Arrived func(ctx context.Context, pkg, name string)
+	// Look is how often Busy is asked while the store of the phone downloads.
+	Look    time.Duration
 	Changed func()
 }
 
@@ -117,7 +121,8 @@ type Service struct {
 	mu      sync.Mutex
 	files   map[string]AppFile
 	current string
-	stop    context.CancelFunc
+	stop    context.CancelCauseFunc
+	tries   map[string]int
 	backed  time.Time
 	holding string
 	// received counts the bytes of the download of the current job.
@@ -125,7 +130,10 @@ type Service struct {
 }
 
 func New(o Options) *Service {
-	return &Service{o: o, wake: make(chan struct{}, 1), inspect: make(chan struct{}, 1), files: map[string]AppFile{}, started: o.Now()}
+	if o.Look <= 0 {
+		o.Look = 5 * time.Second
+	}
+	return &Service{o: o, tries: map[string]int{}, wake: make(chan struct{}, 1), inspect: make(chan struct{}, 1), files: map[string]AppFile{}, started: o.Now()}
 }
 
 // By is who asked: the owner, a token's client, or Popcan itself for an automatic update.
@@ -147,17 +155,24 @@ type AppJob struct {
 	Received    int64  `json:"received,omitempty" doc:"Bytes of size that came so far, only while downloading"`
 	Status      string `json:"status" enum:"queued,waiting,downloading,installing,done,failed,cancelled"`
 	Reason      string `json:"reason,omitempty" doc:"Why it waits (phone-off, agent, owner, source, backup) or failed, as a code"`
+	Users       []int  `json:"users,omitempty" doc:"The Android profiles that get it, 0 for the main one; missing for those that have it"`
 	Auto        bool   `json:"auto" doc:"Popcan started it by itself"`
-	By          string `json:"by" enum:"owner,client,popcan"`
+	By          string `json:"by" enum:"owner,agent,skill,client,popcan"`
 	Label       string `json:"label,omitempty"`
 	CreatedAt   int64  `json:"createdAt"`
 	UpdatedAt   int64  `json:"updatedAt"`
 	FinishedAt  int64  `json:"finishedAt,omitempty"`
 }
 
+func usersOf(r db.AppJob) []int {
+	var out []int
+	_ = json.Unmarshal([]byte(r.Users), &out)
+	return out
+}
+
 func view(r db.AppJob) AppJob {
 	return AppJob{
-		ID: r.ID, App: r.App, Kind: r.Kind, Source: r.Source, Name: r.Name, VersionCode: r.VersionCode, VersionName: r.VersionName, Size: r.Size, Status: r.Status, Reason: r.Reason,
+		Users: usersOf(r), ID: r.ID, App: r.App, Kind: r.Kind, Source: r.Source, Name: r.Name, VersionCode: r.VersionCode, VersionName: r.VersionName, Size: r.Size, Status: r.Status, Reason: r.Reason,
 		Auto: r.Auto != 0, By: r.KindBy, Label: r.Label, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, FinishedAt: r.FinishedAt,
 	}
 }
@@ -175,8 +190,26 @@ func (s *Service) Wake() {
 	}
 }
 
-func (s *Service) add(ctx context.Context, r db.AppJobAddParams, by By, perms map[string]string) (AppJob, error) {
-	if !deviceapi.ValidPackage(r.App) || len(perms) > len(deviceapi.PermissionGroups) {
+// How is what was chosen for a new app.
+type How struct {
+	// Permissions are a level per group, for the main phone only.
+	Permissions map[string]string
+	// Users are the Android profiles that get it. None means the main phone, or who has the app already.
+	Users []int
+	// Held leaves a new app without the permissions Popcan gives by itself, until the owner installs it.
+	Held bool
+}
+
+func flag(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func (s *Service) add(ctx context.Context, r db.AppJobAddParams, by By, how How) (AppJob, error) {
+	perms, users := how.Permissions, how.Users
+	if !deviceapi.ValidPackage(r.App) || len(users) > deviceapi.MaxStoreUsers || slices.ContainsFunc(users, func(u int) bool { return !deviceapi.ValidProfileUser(u) }) || len(perms) > len(deviceapi.PermissionGroups) {
 		return AppJob{}, ErrInvalid
 	}
 	for g, l := range perms {
@@ -191,8 +224,15 @@ func (s *Service) add(ctx context.Context, r db.AppJobAddParams, by By, perms ma
 	if err != nil {
 		return AppJob{}, err
 	}
+	if users == nil {
+		users = []int{}
+	}
+	u, err := json.Marshal(users)
+	if err != nil {
+		return AppJob{}, err
+	}
 	now := s.o.Now().Unix()
-	r.ID, r.CreatedAt, r.UpdatedAt, r.Permissions = ids.New("job_"), now, now, string(p)
+	r.ID, r.CreatedAt, r.UpdatedAt, r.Permissions, r.Users, r.Held = ids.New("job_"), now, now, string(p), string(u), flag(how.Held)
 	r.KindBy, r.Actor, r.Label, r.Name = by.Kind, by.Actor, textcap.Line(by.Label, 80), textcap.Line(r.Name, 100)
 	r.VersionName, r.Signers = textcap.Line(r.VersionName, 64), cmp.Or(r.Signers, "[]")
 	s.mu.Lock()
@@ -227,10 +267,12 @@ func (s *Service) update(ctx context.Context, pkg string, by By, auto bool) (App
 		return AppJob{}, ErrNotFound
 	}
 	r := db.AppJobAddParams{App: pkg, Kind: Update, Source: u.Source, VersionCode: u.Version.VersionCode, VersionName: u.Version.VersionName, Sha256: u.Version.SHA256, Size: u.Version.Size}
-	if auto {
-		r.Auto = 1
+	signers, err := json.Marshal(append([]string{}, u.Version.Signers...))
+	if err != nil {
+		return AppJob{}, err
 	}
-	return s.add(ctx, r, by, nil)
+	r.Auto, r.Signers = flag(auto), string(signers)
+	return s.add(ctx, r, by, How{})
 }
 
 // UpdateAll starts every update that is not under way. It answers the new jobs.
@@ -250,17 +292,28 @@ func (s *Service) UpdateAll(ctx context.Context, by By) ([]AppJob, error) {
 }
 
 // Install brings an app of a catalogue. versionCode 0 is the suggested version.
-func (s *Service) Install(ctx context.Context, source, ref, pkg, name string, v catalogue.Version, by By, perms map[string]string) (AppJob, error) {
+func (s *Service) Install(ctx context.Context, source, ref, pkg, name string, v catalogue.Version, by By, how How) (AppJob, error) {
 	src, ok := s.o.Source(ctx, source)
 	if !ok || ref == "" || len(ref) > catalogue.MaxID {
 		return AppJob{}, ErrInvalid
 	}
 	_, down := src.(catalogue.Downloader)
 	_, inst := src.(catalogue.Installer)
-	if !down && !inst {
+	if !down && !inst || down && slices.ContainsFunc(how.Users, func(u int) bool { return u != 0 }) {
 		return AppJob{}, ErrInvalid
 	}
-	return s.add(ctx, db.AppJobAddParams{App: pkg, Kind: Install, Source: source, Ref: ref, Name: name, VersionCode: v.Code, VersionName: v.Name, Size: v.Size}, by, perms)
+	signers := "[]"
+	if inst {
+		if len(how.Users) == 0 {
+			how.Users = []int{0}
+		}
+		b, err := json.Marshal(append([]string{}, v.Signers...))
+		if err != nil {
+			return AppJob{}, err
+		}
+		signers = string(b)
+	}
+	return s.add(ctx, db.AppJobAddParams{App: pkg, Kind: Install, Source: source, Ref: ref, Name: name, VersionCode: v.Code, VersionName: v.Name, Size: v.Size, Signers: signers}, by, how)
 }
 
 // InstallFile installs the bytes Inspect read, by the file's id.
@@ -278,7 +331,7 @@ func (s *Service) InstallFile(ctx context.Context, id string, by By, perms map[s
 	}
 	j, err := s.add(ctx, db.AppJobAddParams{
 		App: f.Package, Kind: File, Name: cmp.Or(f.Label, f.Name), Upload: f.upload, VersionCode: f.VersionCode, VersionName: f.VersionName, Sha256: f.SHA256, Size: f.Size, Signers: string(signers),
-	}, by, perms)
+	}, by, How{Permissions: perms})
 	if err != nil {
 		return AppJob{}, err
 	}
@@ -335,7 +388,7 @@ func (s *Service) Cancel(ctx context.Context, id string) error {
 	}
 	s.mu.Lock()
 	if s.current == id && s.stop != nil {
-		s.stop()
+		s.stop(catalogue.ErrStop)
 	}
 	s.mu.Unlock()
 	if row.Upload != "" && s.o.Phone.Running() {
@@ -408,8 +461,8 @@ var (
 )
 
 func (s *Service) one(ctx context.Context, r db.AppJob) {
-	run, cancel := context.WithCancel(ctx)
-	defer cancel()
+	run, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	s.mu.Lock()
 	s.current, s.stop = r.ID, cancel
 	s.mu.Unlock()
@@ -428,6 +481,9 @@ func (s *Service) one(ctx context.Context, r db.AppJob) {
 		}
 		return
 	}
+	s.mu.Lock()
+	delete(s.tries, r.ID)
+	s.mu.Unlock()
 	s.finish(ctx, r, fresh, err)
 }
 
@@ -450,19 +506,19 @@ const (
 )
 
 // begin remembers that the phone got the app from here on, for a server that is restarted before the phone answers.
-func (s *Service) begin(ctx context.Context, r *db.AppJob, fresh bool) error {
+func (s *Service) begin(ctx context.Context, r *db.AppJob, fresh bool, status string) error {
 	begun := begunOver
 	if fresh {
 		begun = begunNew
 	}
-	n, err := s.o.Queries.AppJobBegin(ctx, db.AppJobBeginParams{Begun: begun, Now: s.o.Now().Unix(), ID: r.ID})
+	n, err := s.o.Queries.AppJobBegin(ctx, db.AppJobBeginParams{Status: status, Begun: begun, Now: s.o.Now().Unix(), ID: r.ID})
 	if err != nil {
 		return err
 	}
 	if n == 0 {
 		return errGone
 	}
-	r.Status, r.Reason, r.Begun = Installing, "", begun
+	r.Status, r.Reason, r.Begun = status, "", begun
 	s.changed()
 	return nil
 }
@@ -499,10 +555,14 @@ func (s *Service) finish(ctx context.Context, r db.AppJob, fresh bool, err error
 		s.o.Log.Warn("ending an app install", "err", dbErr)
 		return
 	}
+	if err == nil && n == 0 && !already {
+		// The phone was past the point where the store could stop it.
+		n, _ = s.o.Queries.AppJobLanded(ctx, db.AppJobLandedParams{Now: s.o.Now().Unix(), ID: r.ID})
+	}
 	if err == nil && n > 0 {
 		s.o.Updates.Done(r.App)
 		if s.o.Arrived != nil {
-			s.o.Arrived(ctx)
+			s.o.Arrived(ctx, r.App, r.Name)
 		}
 	}
 	if n == 0 || status == Cancelled || already {
@@ -521,6 +581,9 @@ func (s *Service) finish(ctx context.Context, r db.AppJob, fresh bool, err error
 			what = apphistory.Updated
 		}
 		s.o.History(ctx, r.App, what, apphistory.Who{Kind: r.KindBy, Actor: r.Actor, Label: r.Label}, detail)
+	}
+	if s.o.Brought != nil && err == nil && fresh && r.KindBy != apphistory.KindOwner && r.KindBy != apphistory.KindPopcan {
+		s.o.Brought(ctx, view(r))
 	}
 	_ = s.o.Queries.AppJobPrune(ctx, keepJobs)
 	s.changed()
@@ -556,10 +619,18 @@ func (s *Service) install(ctx, worker context.Context, r *db.AppJob) (fresh bool
 	if err != nil {
 		return false, phoneError(err)
 	}
-	fresh = old == nil
-	if old != nil && r.VersionCode > 0 && old.VersionCode == r.VersionCode {
+	store := s.store(ctx, r)
+	fresh = !has(old, usersOf(*r))
+	if r.Begun != "" {
+		fresh = r.Begun == begunNew
+	}
+	if old != nil && r.VersionCode > 0 && !lacks(old, usersOf(*r)) && (old.VersionCode == r.VersionCode || store != nil && r.Begun != "" && old.VersionCode > r.VersionCode) {
 		if r.Begun != "" {
-			fresh = r.Begun == begunNew
+			if old.VersionCode != r.VersionCode {
+				r.VersionCode, r.VersionName = old.VersionCode, textcap.Line(old.VersionName, 64)
+				_ = s.found(ctx, r)
+			}
+			s.keep(ctx, r.App, s.held(ctx, r, fresh))
 			s.permit(ctx, r, fresh)
 			return fresh, nil
 		}
@@ -567,8 +638,13 @@ func (s *Service) install(ctx, worker context.Context, r *db.AppJob) (fresh bool
 			return false, errAlready
 		}
 	}
-	if r.Kind == Update && old == nil {
-		return false, fails("removed")
+	if r.Kind == Update {
+		switch {
+		case old == nil:
+			return false, fails("removed")
+		case (old.Installer == deviceapi.PackagePlayStandIn) != (store != nil):
+			return false, fails("other-source")
+		}
 	}
 	if r.Kind != File && old != nil && r.VersionCode > 0 && old.VersionCode > r.VersionCode {
 		return fresh, fails("older")
@@ -581,14 +657,8 @@ func (s *Service) install(ctx, worker context.Context, r *db.AppJob) (fresh bool
 			return fresh, err
 		}
 	}
-	if r.Kind == Install {
-		src, ok := s.o.Source(ctx, r.Source)
-		if !ok {
-			return fresh, fails("no-source")
-		}
-		if i, ok := src.(catalogue.Installer); ok {
-			return fresh, s.byStore(ctx, r, i, old)
-		}
+	if store != nil {
+		return fresh, s.byStore(ctx, r, store, fresh)
 	}
 	held, err := s.uploaded(ctx, r.Upload)
 	if err != nil {
@@ -626,12 +696,14 @@ func (s *Service) install(ctx, worker context.Context, r *db.AppJob) (fresh bool
 	if err := s.free(ctx, r.App); err != nil {
 		return fresh, err
 	}
-	if err := s.begin(ctx, r, old == nil); err != nil {
+	if err := s.begin(ctx, r, fresh, Installing); err != nil {
 		return fresh, err
 	}
-	if err := s.phoneInstall(ctx, r); err != nil {
+	held = s.held(ctx, r, fresh)
+	if err := s.phoneInstall(ctx, r, held); err != nil {
 		return fresh, err
 	}
+	s.keep(ctx, r.App, held)
 	r.Upload = ""
 	s.permit(ctx, r, fresh)
 	return fresh, nil
@@ -704,7 +776,7 @@ func (s *Service) free(ctx context.Context, app string) error {
 func (s *Service) installed(ctx context.Context, app string) (*deviceapi.Package, error) {
 	var out *deviceapi.Package
 	err := s.o.Phone.Do(ctx, func(c *deviceapi.Client) error {
-		ps, err := c.Packages(ctx, false)
+		ps, err := c.AllPackages(ctx, false)
 		if i := slices.IndexFunc(ps, func(p deviceapi.Package) bool { return p.Package == app }); i >= 0 {
 			out = &ps[i]
 		}
@@ -793,9 +865,7 @@ func (s *Service) download(ctx context.Context, r *db.AppJob) error {
 	s.received.Store(0)
 	if r.Size != f.size {
 		r.Size = f.size
-		if _, err := s.o.Queries.AppJobFound(ctx, db.AppJobFoundParams{
-			Upload: r.Upload, VersionCode: r.VersionCode, VersionName: r.VersionName, Sha256: r.Sha256, Size: r.Size, Signers: r.Signers, Now: s.o.Now().Unix(), ID: r.ID,
-		}); err != nil {
+		if err := s.found(ctx, r); err != nil {
 			return err
 		}
 	}
@@ -839,15 +909,19 @@ func (s *Service) download(ctx context.Context, r *db.AppJob) error {
 	return nil
 }
 
-func (s *Service) phoneInstall(ctx context.Context, r *db.AppJob) error {
+func (s *Service) phoneInstall(ctx context.Context, r *db.AppJob, held bool) error {
 	events, cancel, err := s.o.Phone.Subscribe(ctx)
 	if err != nil {
 		return phoneError(err)
 	}
 	defer cancel()
-	job := r.Upload
+	job, in := r.Upload, deviceapi.InstallRequest{Uploads: []string{r.Upload}}
+	if held {
+		grant := false
+		in.Grant = &grant
+	}
 	if err := s.o.Phone.Do(ctx, func(c *deviceapi.Client) error {
-		id, err := c.Install(ctx, deviceapi.InstallRequest{Uploads: []string{r.Upload}})
+		id, err := c.Install(ctx, in)
 		job = cmp.Or(id, job)
 		return err
 	}); err != nil {
@@ -888,47 +962,161 @@ func (s *Service) settled(ctx context.Context, r *db.AppJob) error {
 	return fails("timeout")
 }
 
-// byStore lets the store's own app install. Its signature check and its choice of the version are the store's.
-func (s *Service) byStore(ctx context.Context, r *db.AppJob, i catalogue.Installer, old *deviceapi.Package) error {
+func (s *Service) store(ctx context.Context, r *db.AppJob) catalogue.Installer {
+	if r.Kind == File {
+		return nil
+	}
+	src, ok := s.o.Source(ctx, r.Source)
+	if i, is := src.(catalogue.Installer); ok && is {
+		return i
+	}
+	return nil
+}
+
+// wanted are the Android profiles an install is for, the main one when it names none.
+func wanted(users []int) []int {
+	if len(users) == 0 {
+		return []int{0}
+	}
+	return users
+}
+
+func has(p *deviceapi.Package, users []int) bool {
+	return p != nil && (len(users) == 0 && len(p.Users) > 0 || slices.ContainsFunc(wanted(users), p.In))
+}
+
+func lacks(p *deviceapi.Package, users []int) bool {
+	return len(users) > 0 && slices.ContainsFunc(users, func(u int) bool { return !p.In(u) })
+}
+
+// held says whether the app goes without the permissions Popcan gives by itself. One that was brought that way stays so
+// until the owner installs it.
+func (s *Service) held(ctx context.Context, r *db.AppJob, fresh bool) bool {
+	if fresh {
+		return r.Held != 0
+	}
+	if r.KindBy == apphistory.KindOwner && r.Kind != Update {
+		return false
+	}
+	n, err := s.o.Queries.AppHeldCount(ctx, r.App)
+	return err != nil || n > 0
+}
+
+func (s *Service) keep(ctx context.Context, app string, held bool) {
+	var err error
+	if held {
+		err = s.o.Queries.AppHeldAdd(ctx, db.AppHeldAddParams{App: app, CreatedAt: s.o.Now().Unix()})
+	} else {
+		err = s.o.Queries.AppHeldDrop(ctx, app)
+	}
+	if err != nil {
+		s.o.Log.Warn("remembering how an app was installed", "app", app, "err", err)
+	}
+}
+
+// again lets a job the phone could not take now come back a few times.
+func (s *Service) again(id, why string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.tries[id]++; s.tries[id] > maxTries {
+		return fails(why)
+	}
+	return waits("source")
+}
+
+func (s *Service) storeError(r *db.AppJob, err error) error {
+	var away *catalogue.UnavailableError
+	var no *catalogue.RefusedError
+	switch {
+	case errors.Is(err, catalogue.ErrStop):
+		return errGone
+	case errors.As(err, &away) && away.Reason == catalogue.ReasonPhoneOff:
+		return waits(PhoneOff)
+	case errors.As(err, &away) && away.Reason == catalogue.ReasonLoading:
+		return s.again(r.ID, string(away.Reason))
+	case errors.As(err, &away):
+		return fails(string(away.Reason))
+	case errors.As(err, &no):
+		return fails(word(no.Code))
+	case errors.Is(err, catalogue.ErrInterrupted):
+		return s.again(r.ID, "interrupted")
+	case errors.Is(err, catalogue.ErrNotFound):
+		return fails("gone")
+	}
+	return err
+}
+
+// byStore lets the store's own app install. It downloads and installs in one go, so agents stay out of the app all the while
+// and the owner, who can open it any time, stops it.
+func (s *Service) byStore(ctx context.Context, r *db.AppJob, i catalogue.Installer, fresh bool) error {
 	defer s.hold(r.App)()
 	if err := s.free(ctx, r.App); err != nil {
 		return err
 	}
-	events, cancel, err := s.o.Phone.Subscribe(ctx)
-	if err != nil {
-		return phoneError(err)
-	}
-	defer cancel()
-	if err := s.begin(ctx, r, old == nil); err != nil {
+	o := catalogue.Order{ID: r.ID, Package: r.App, VersionCode: r.VersionCode, Users: usersOf(*r), Held: s.held(ctx, r, fresh)}
+	if err := json.Unmarshal([]byte(r.Signers), &o.Signers); err != nil {
 		return err
 	}
-	err = i.Install(ctx, r.Ref)
-	if away, ok := errors.AsType[*catalogue.UnavailableError](err); ok {
-		return fails(string(away.Reason))
-	}
-	if err != nil {
+	s.received.Store(0)
+	if err := s.begin(ctx, r, fresh, Downloading); err != nil {
 		return err
 	}
-	t := time.NewTimer(storeWait)
-	defer t.Stop()
-	for {
-		p, err := s.installed(ctx, r.App)
-		if err == nil && p != nil && (old == nil || p.VersionCode > old.VersionCode) {
-			s.permit(ctx, r, old == nil)
-			return nil
+	run, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	var fixed atomic.Bool
+	var user atomic.Pointer[string]
+	var watch sync.WaitGroup
+	watch.Go(func() {
+		t := time.NewTicker(s.o.Look)
+		defer t.Stop()
+		for {
+			select {
+			case <-run.Done():
+				return
+			case <-t.C:
+			}
+			if fixed.Load() {
+				return
+			}
+			if by := s.o.Busy(run, r.App); by != "" && run.Err() == nil {
+				user.Store(&by)
+				stop(catalogue.ErrStop)
+			}
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-t.C:
-			return fails("timeout")
-		case ev, ok := <-events:
-			if !ok {
-				return waits(PhoneOff)
-			}
-			if o, err := deviceapi.DecodePackageOutcome(ev.Data); ev.Name == "packages.failed" && err == nil && o.Package == r.App {
-				return fails(word(cmp.Or(o.Code, "refused")))
-			}
+	})
+	in, err := i.Install(run, o, func(p catalogue.Progress) {
+		s.received.Store(p.Received)
+		if p.Total > 0 && p.Total != r.Size {
+			r.Size = p.Total
+			_ = s.found(ctx, r)
+		}
+		if p.Fixed && !fixed.Swap(true) {
+			_ = s.state(ctx, r, Installing, "")
+		}
+	})
+	stop(nil)
+	watch.Wait()
+	if by := user.Load(); by != nil && errors.Is(err, catalogue.ErrStop) {
+		return waits(*by)
+	}
+	if err != nil {
+		return s.storeError(r, err)
+	}
+	ctx = context.WithoutCancel(ctx)
+	if in.VersionCode > 0 && in.VersionCode != r.VersionCode {
+		r.VersionCode, r.VersionName = in.VersionCode, textcap.Line(in.VersionName, 64)
+		if err := s.found(ctx, r); err != nil {
+			return err
 		}
 	}
+	s.keep(ctx, r.App, o.Held)
+	s.permit(ctx, r, fresh && slices.Contains(wanted(o.Users), 0))
+	return nil
+}
+
+func (s *Service) found(ctx context.Context, r *db.AppJob) error {
+	_, err := s.o.Queries.AppJobFound(ctx, db.AppJobFoundParams{
+		Upload: r.Upload, VersionCode: r.VersionCode, VersionName: r.VersionName, Sha256: r.Sha256, Size: r.Size, Signers: r.Signers, Now: s.o.Now().Unix(), ID: r.ID,
+	})
+	return err
 }

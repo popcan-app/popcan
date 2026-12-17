@@ -24,9 +24,11 @@ import (
 	"github.com/popcan-app/popcan/internal/apphistory"
 	"github.com/popcan-app/popcan/internal/appinstall"
 	"github.com/popcan-app/popcan/internal/apps"
+	"github.com/popcan-app/popcan/internal/appstore"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/audit"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/catalogue/play"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/ddns"
 	"github.com/popcan-app/popcan/internal/devices/fake"
@@ -73,6 +75,9 @@ type App struct {
 	Agreements     *agreements.Service
 	Services       *agreements.Keeper
 	GoogleAccounts *googleaccounts.Service
+	Play           *play.Source
+	PlayUpdates    *play.Updates
+	AppStore       *appstore.Service
 	// Workspaces, Installs and History are the Apps section.
 	Workspaces *apps.Service
 	Installs   *appinstall.Service

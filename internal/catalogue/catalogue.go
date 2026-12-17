@@ -19,9 +19,10 @@ const (
 	ReasonUnsupported Reason = "unsupported"
 	ReasonSignedOut   Reason = "signed-out"
 	ReasonRefused     Reason = "refused"
+	ReasonLimited     Reason = "rate-limited"
 )
 
-var Reasons = []Reason{ReasonLoading, ReasonUnreachable, ReasonBroken, ReasonPhoneOff, ReasonOff, ReasonUnsupported, ReasonSignedOut, ReasonRefused}
+var Reasons = []Reason{ReasonLoading, ReasonUnreachable, ReasonBroken, ReasonPhoneOff, ReasonOff, ReasonUnsupported, ReasonSignedOut, ReasonRefused, ReasonLimited}
 
 // UnavailableError is a source that cannot answer now. Nothing from the source itself is in it.
 type UnavailableError struct{ Reason Reason }
@@ -60,7 +61,7 @@ type Info struct {
 	Kind      Kind   `json:"kind" enum:"fdroid,play"`
 	Name      string `json:"name"`
 	Available bool   `json:"available"`
-	Reason    Reason `json:"reason,omitempty" enum:"loading,unreachable,broken,phone-off,off,unsupported,signed-out,refused" doc:"Why it cannot be used now"`
+	Reason    Reason `json:"reason,omitempty" enum:"loading,unreachable,broken,phone-off,off,unsupported,signed-out,refused,rate-limited" doc:"Why it cannot be used now"`
 	Apps      int    `json:"apps,omitempty" doc:"How many apps it lists, when known"`
 	CheckedAt int64  `json:"checkedAt,omitempty"`
 	Reviews   bool   `json:"reviews" doc:"It has ratings and reviews"`
@@ -181,7 +182,7 @@ type App struct {
 	InAppPurchases *string       `json:"inAppPurchases,omitempty" doc:"The price range as the store writes it; empty when there are none"`
 	DataSafety     []DataUse     `json:"dataSafety" doc:"What the developer declares; only Google Play has it"`
 	Installable    bool          `json:"installable"`
-	NotInstallable string        `json:"notInstallable,omitempty" enum:"country,device,paid,removed,no-version" doc:"Why the store does not offer it"`
+	NotInstallable string        `json:"notInstallable,omitempty" enum:"country,device,paid,removed,no-version,other" doc:"Why the store does not offer it"`
 	Added          int64         `json:"added,omitempty"`
 	Updated        int64         `json:"updated,omitempty"`
 	Versions       []Version     `json:"versions" doc:"Newest first; a store that only offers the newest has one"`
@@ -224,7 +225,47 @@ type Downloader interface {
 	Open(ctx context.Context, id string, versionCode int64) (Download, error)
 }
 
-// Installer is a source whose own app on the phone installs.
+// Order is one install. Asked again with the same ID it goes on with what the phone is doing for it already.
+type Order struct {
+	ID          string
+	Package     string
+	VersionCode int64
+	// Signers are what the owner saw; a file signed by nobody of them is refused.
+	Signers []string
+	// Users are the Android profiles that get the app. None means those that have it.
+	Users []int
+	// Held leaves the app without the permissions Popcan gives new apps.
+	Held bool
+}
+
+type Progress struct {
+	Received int64
+	Total    int64
+	// Fixed says that the install can no longer be stopped.
+	Fixed bool
+}
+
+// Installed is what the phone has now, which is newer than ordered when the store moved on in between.
+type Installed struct {
+	VersionCode int64
+	VersionName string
+	Size        int64
+}
+
+// RefusedError is an install the phone or the store refused, as a code.
+type RefusedError struct{ Code string }
+
+func (e *RefusedError) Error() string { return "catalogue: the install was refused: " + e.Code }
+
+// ErrInterrupted is an install the phone no longer knows, as after a restart. It can be ordered again.
+var ErrInterrupted = errors.New("catalogue: the phone forgot the install")
+
+// ErrStop is the cause of a context whose end stops the install. Any other end leaves it to the phone, where the same order
+// finds it later.
+var ErrStop = errors.New("catalogue: the install is to stop")
+
+// Installer is a source whose own app on the phone installs. Install returns when that ended. One that is stopped when it is
+// fixed already goes on, so a result without an error means the app is there in any case.
 type Installer interface {
-	Install(ctx context.Context, id string) error
+	Install(ctx context.Context, o Order, report func(Progress)) (Installed, error)
 }

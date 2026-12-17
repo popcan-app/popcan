@@ -6,7 +6,7 @@ SELECT * FROM app_faces WHERE app = ?;
 
 -- name: AppFacePut :exec
 INSERT INTO app_faces (app, package, user, label, version_code, version_name, signers, installer, system, enabled, installed_at, updated_at)
-VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (app) DO UPDATE SET label = CASE excluded.label WHEN '' THEN app_faces.label ELSE excluded.label END, version_code = excluded.version_code, version_name = excluded.version_name,
   signers = excluded.signers, installer = excluded.installer, system = excluded.system, enabled = excluded.enabled, installed_at = excluded.installed_at, updated_at = excluded.updated_at;
 
@@ -41,3 +41,6 @@ ORDER BY app LIMIT 500;
 
 -- name: AppJobLastDone :one
 SELECT * FROM app_jobs WHERE app = ? AND status = 'done' AND reason = '' ORDER BY finished_at DESC, id DESC LIMIT 1;
+
+-- name: AppFaceName :exec
+UPDATE app_faces SET label = sqlc.arg(label) WHERE package = sqlc.arg(package) AND label = '';

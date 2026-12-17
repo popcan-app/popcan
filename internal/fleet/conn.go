@@ -43,6 +43,7 @@ type conn struct {
 	nextSub   int
 
 	side     chan struct{}
+	long     chan struct{}
 	pinned   func(uid uint32)
 	isolated bool
 	seen     bool
@@ -50,10 +51,13 @@ type conn struct {
 
 func newConn(id, endpoint string, cl *sidecar.Client, lim PoolLimits, log *slog.Logger) *conn {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &conn{id: id, endpoint: endpoint, client: cl, lim: lim, log: log, sem: make(chan struct{}, lim.Open), side: make(chan struct{}, maxSideSockets), ctx: ctx, cancel: cancel, subs: map[int]chan deviceapi.Event{}}
+	return &conn{id: id, endpoint: endpoint, client: cl, lim: lim, log: log, sem: make(chan struct{}, lim.Open), side: make(chan struct{}, maxSideSockets), long: make(chan struct{}, maxApart), ctx: ctx, cancel: cancel, subs: map[int]chan deviceapi.Event{}}
 }
 
-const maxSideSockets = 6
+const (
+	maxSideSockets = 6
+	maxApart       = 4
+)
 
 const EventReconnected = "fleet.reconnected"
 
@@ -128,6 +132,28 @@ func (c *conn) take(ctx context.Context) (*deviceapi.Client, error) {
 	stop := context.AfterFunc(c.ctx, cancel)
 	defer stop()
 	return c.sidecar().Dial(dctx)
+}
+
+func (c *conn) apart(ctx context.Context, f func(*deviceapi.Client) error) error {
+	select {
+	case c.long <- struct{}{}:
+		defer func() { <-c.long }()
+	case <-ctx.Done():
+		return ErrBusy
+	case <-c.ctx.Done():
+		return ErrNotRunning
+	}
+	dctx, cancel := context.WithTimeout(ctx, dialWait)
+	stop := context.AfterFunc(c.ctx, cancel)
+	cl, err := c.sidecar().Dial(dctx)
+	stop()
+	cancel()
+	if err != nil {
+		return err
+	}
+	defer context.AfterFunc(c.ctx, func() { _ = cl.Close() })()
+	defer func() { _ = cl.Close() }()
+	return f(cl)
 }
 
 func (c *conn) sidecar() *sidecar.Client {

@@ -20,6 +20,8 @@ type Accounts struct {
 
 func apiErr(err error) error {
 	switch {
+	case errors.Is(err, errNoStore):
+		return huma.Error409Conflict("Popcan Store is not running on the phone")
 	case errors.Is(err, agreements.ErrOff), errors.Is(err, agreements.ErrPending), errors.Is(err, agreements.ErrPhone):
 		return huma.Error409Conflict("Google services are not running on the phone")
 	}
@@ -37,7 +39,7 @@ func Register(s *api.Server, g *Service) {
 		if err != nil {
 			return nil, apiErr(err)
 		}
-		return &struct{ Body Accounts }{Body: Accounts{Accounts: list, SignIn: g.Current()}}, nil
+		return &struct{ Body Accounts }{Body: Accounts{Accounts: list, SignIn: g.current(false)}}, nil
 	}
 	api.Register(s, op("google-accounts-list", http.MethodGet, path, "Google accounts on the phone (owner only)"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body Accounts }, error) {
@@ -77,4 +79,5 @@ func Register(s *api.Server, g *Service) {
 			g.End(ctx)
 			return &struct{}{}, nil
 		})
+	registerStore(s, g)
 }

@@ -88,6 +88,8 @@ type Deps struct {
 	Chats Chats
 	// Calls backs calls_list and calls_transcript; the tools exist only when it is set.
 	Calls Calls
+	// Store backs the store_ tools; they exist only when it is set.
+	Store AppStore
 }
 
 func (d Deps) screenText(ctx context.Context) bool { return d.ScreenText == nil || d.ScreenText(ctx) }
@@ -134,6 +136,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Calls != nil {
 		tools = append(tools, callTools(d)...)
+	}
+	if d.Store != nil {
+		tools = append(tools, storeTools(d)...)
 	}
 	tools = append(tools, webTools(d)...)
 	tools = append(tools, appDataTools(d)...)

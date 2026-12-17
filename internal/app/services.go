@@ -23,9 +23,11 @@ const (
 	ownersAccounts = "Google services of the phone are the owner's alone"
 	ownerSigningIn = "the owner is signing in to Google on the phone; try again in a few minutes"
 	ownerAdds      = "only the owner adds a Google account: in the panel, Apps, The phone, Google and Popcan Store; press back to leave this screen"
-	storeOff       = "Popcan Store is off: the owner has not agreed to it"
+	ownersStore    = "Popcan Store is the owner's own app; find, install and update apps with store_search, store_details, store_install and store_updates"
 
 	loginWindow = deviceapi.PackageGoogleServices + "/org.microg.gms.auth.login."
+	storeWindow = deviceapi.PackageStore + "/"
+	storeLogin  = deviceapi.PackageStore + "/app.popcan.store.auth."
 
 	googleSigner = "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83"
 	popcanSigner = "4871ef537b081d9d6eae6aec353d7eac91df3a75c8485b3a3b6ffa49ce06c334"
@@ -43,6 +45,9 @@ func (a *App) wireServices(ctx context.Context, m *fleet.Manager, now func() tim
 		return err
 	}
 	a.Services = agreements.NewKeeper(a.Agreements, agreements.KeeperOptions{Phone: m, Now: now, Log: a.Log, Changed: func() {
+		if a.Play != nil {
+			a.Play.Reset()
+		}
 		if a.Workspaces != nil {
 			a.Workspaces.Changed()
 		}
@@ -50,7 +55,7 @@ func (a *App) wireServices(ctx context.Context, m *fleet.Manager, now func() tim
 	agreements.Register(a.API, a.Services)
 	a.GoogleAccounts = googleaccounts.New(googleaccounts.Options{Phone: m, Now: now, Log: a.Log, Allowed: func(ctx context.Context) error {
 		return a.Services.Running(ctx, agreements.MicroG)
-	}})
+	}, Store: func(ctx context.Context) error { return a.Services.Running(ctx, agreements.Store) }, Chosen: a.storeChanged})
 	googleaccounts.Register(a.API, a.GoogleAccounts)
 	a.closers = append(a.closers, a.GoogleAccounts.Close)
 	guard := bundledGuard{a.Services, a.GoogleAccounts, m}
@@ -71,7 +76,8 @@ type bundledGuard struct {
 	phone    *fleet.Manager
 }
 
-// login refuses to touch microG's own sign-in wherever it is shown: an app or Android's settings can open it on any display.
+// login refuses to touch Popcan Store and microG's own sign-in wherever they are shown: the owner, an app or Android's
+// settings can open them on any display.
 func (g bundledGuard) login(ctx context.Context, display int, all bool) error {
 	if g.phone == nil {
 		return nil
@@ -91,6 +97,9 @@ func (g bundledGuard) login(ctx context.Context, display int, all bool) error {
 		seen[t.Display] = true
 		if (all || t.Display == display) && strings.HasPrefix(t.Top, loginWindow) {
 			return fmt.Errorf("%w: %s", agenttools.ErrDenied, ownerAdds)
+		}
+		if t.Display == display && strings.HasPrefix(t.Top, storeWindow) || all && strings.HasPrefix(t.Top, storeLogin) {
+			return fmt.Errorf("%w: %s", agenttools.ErrDenied, ownersStore)
 		}
 	}
 	return nil
@@ -119,12 +128,10 @@ func (g bundledGuard) refusal(ctx context.Context, target string) string {
 	switch {
 	case !ok:
 		return ""
-	case id == agreements.MicroG:
-		return ownersAccounts
-	case g.keeper.Allowed(ctx, id) != nil:
-		return storeOff
+	case id == agreements.Store:
+		return ownersStore
 	}
-	return ""
+	return ownersAccounts
 }
 
 func (g bundledGuard) app(ctx context.Context, target string) error {
@@ -145,7 +152,7 @@ func (g bundledGuard) signingIn() bool { return g.accounts != nil && g.accounts.
 
 // page says whether a page may be the owner's sign-in. One without a display counts as such while a sign-in is open.
 func (g bundledGuard) page(p agenttools.WebPage) bool {
-	return g.signingIn() && (p.Display == nil || g.accounts.Private(*p.Display) || p.Package == deviceapi.PackageGoogleServices)
+	return g.signingIn() && (p.Display == nil || g.accounts.Private(*p.Display) || p.Package == deviceapi.PackageGoogleServices || p.Package == deviceapi.PackageStore)
 }
 
 func (g bundledGuard) operation(ctx context.Context, operation string, param func(string) string) (int, string) {
@@ -157,8 +164,8 @@ func (g bundledGuard) operation(ctx context.Context, operation string, param fun
 	}
 	if all, ok := inputOperations[operation]; ok {
 		d, _ := strconv.Atoi(param("display"))
-		if g.login(ctx, d, all) != nil {
-			return http.StatusForbidden, ownerAdds
+		if err := g.login(ctx, d, all); err != nil {
+			return http.StatusForbidden, strings.TrimPrefix(err.Error(), agenttools.ErrDenied.Error()+": ")
 		}
 	}
 	if pkg := param("package"); pkg != "" {

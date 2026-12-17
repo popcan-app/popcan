@@ -279,7 +279,7 @@ export type AppJob = {
   app: string
   /** Popcan started it by itself */
   auto: boolean
-  by: "owner" | "client" | "popcan"
+  by: "owner" | "agent" | "skill" | "client" | "popcan"
   createdAt: number
   finishedAt?: number
   id: string
@@ -294,6 +294,8 @@ export type AppJob = {
   source?: string
   status: "queued" | "waiting" | "downloading" | "installing" | "done" | "failed" | "cancelled"
   updatedAt: number
+  /** The Android profiles that get it, 0 for the main one; missing for those that have it */
+  users?: number[]
   versionCode?: number
   versionName?: string
 }
@@ -432,6 +434,8 @@ export type AppUpdates = {
   items: AppUpdateView[]
   /** How many sources are looked at; none means no updates can be found */
   sources: number
+  /** Google Play, which is asked about once a day and only about the apps that came from it */
+  store?: StoreCheck
 }
 
 export type AppUse = {
@@ -477,8 +481,10 @@ export type AppsRulesSetRequest = {
 
 export type AppsStoreInstallRequest = {
   id: string
-  /** For a new app only: a level (allow, use, ask, deny) per permission group */
+  /** For a new app only: a level (allow, use, ask, deny) per permission group, for the main phone */
   permissions?: Record<string, string>
+  /** The Android profiles that get it, 0 for the main phone, which is the default; only Google Play can leave the main phone out */
+  users?: number[]
   /** 0 is the version the source suggests */
   versionCode?: number
 }
@@ -846,7 +852,7 @@ export type CatalogueInfo = {
   kind: "fdroid" | "play"
   name: string
   /** Why it cannot be used now */
-  reason?: "loading" | "unreachable" | "broken" | "phone-off" | "off" | "unsupported" | "signed-out" | "refused"
+  reason?: "loading" | "unreachable" | "broken" | "phone-off" | "off" | "unsupported" | "signed-out" | "refused" | "rate-limited"
   /** It has ratings and reviews */
   reviews: boolean
   /** Older versions can be chosen */
@@ -1662,10 +1668,14 @@ export type DevicePackage = {
   installer?: string
   lastUpdate: number
   package: string
+  /** Earlier certificates of the same signer, when it rotated its key */
+  signerLineage?: string[]
   /** SHA-256 digests of the signing certificates, lower-case hex */
   signers?: string[]
   splits?: string[]
   system: boolean
+  /** The Android profiles that have the app, 0 for the main one; missing when only the main one was asked for */
+  users?: number[]
   versionCode: number
   versionName?: string
 }
@@ -2371,6 +2381,17 @@ export type GoogleSignIn = {
   width: number
 }
 
+export type GoogleStoreAccess = {
+  account?: string
+  /** Google accounts of the phone that can be chosen for microg */
+  accounts: string[]
+  /** Why the last sign-in did not work, as a code */
+  failed?: string
+  mode: "none" | "anonymous" | "microg" | "manual"
+  /** A page that waits for the owner on a display of its own */
+  signIn?: GoogleSignIn
+}
+
 export type Holder = {
   id: string
   kind: string
@@ -2609,6 +2630,8 @@ export type Input = {
 
 export type InstalledVersion = {
   signers: string[]
+  /** The Android profiles that have it, 0 for the main one */
+  users?: number[]
   versionCode: number
   versionName?: string
 }
@@ -4494,6 +4517,13 @@ export type StorageUsage = {
   threshold: number
 }
 
+export type StoreAccessSetRequest = {
+  /** Which Google account of the phone, for microg */
+  account?: string
+  /** Without Google, with an anonymous account, with a Google account of the phone, or with the store's own sign-in */
+  mode: "none" | "anonymous" | "microg" | "manual"
+}
+
 export type StoreApp = {
   added?: number
   ads?: boolean
@@ -4519,7 +4549,7 @@ export type StoreApp = {
   links: CatalogueLinks
   name: string
   /** Why the store does not offer it */
-  notInstallable?: "country" | "device" | "paid" | "removed" | "no-version"
+  notInstallable?: "country" | "device" | "paid" | "removed" | "no-version" | "other"
   package: string
   price?: CataloguePrice
   rating?: number
@@ -4541,7 +4571,15 @@ export type StoreApp = {
 
 export type StoreAppPage = {
   app?: StoreApp
-  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "off" | "unsupported" | "signed-out" | "refused"
+  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "off" | "unsupported" | "signed-out" | "refused" | "rate-limited"
+}
+
+export type StoreCheck = {
+  /** How many apps on the phone came from it */
+  apps: number
+  at?: number
+  /** Why the last look did not work */
+  reason?: "loading" | "unreachable" | "broken" | "phone-off" | "off" | "unsupported" | "signed-out" | "refused" | "rate-limited"
 }
 
 export type StoreEntry = {
@@ -4578,13 +4616,13 @@ export type StorePage = {
   items: StoreEntry[]
   next?: string
   /** Why the source cannot answer now; there are no items then */
-  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "off" | "unsupported" | "signed-out" | "refused"
+  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "off" | "unsupported" | "signed-out" | "refused" | "rate-limited"
 }
 
 export type StoreReviews = {
   items: CatalogueReview[]
   next?: string
-  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "off" | "unsupported" | "signed-out" | "refused"
+  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "off" | "unsupported" | "signed-out" | "refused" | "rate-limited"
 }
 
 export type StoreVersionState = {
@@ -5573,7 +5611,7 @@ export function appsUpdateSourcesDelete(params: { source: string }, options?: Re
   return request<void>("DELETE", `/api/v1/apps/update-sources/${encodeURIComponent(String(params.source))}`, undefined, undefined, options)
 }
 
-/** Check every source now */
+/** Check every source now; Google Play goes on in the background and is not asked again within a quarter of an hour */
 export function appsUpdatesCheck(options?: RequestOptions): Promise<Update[]> {
   return request<Update[]>("POST", `/api/v1/apps/updates/check`, undefined, undefined, options)
 }
@@ -6099,8 +6137,8 @@ export function devicesPackagesList(params: { thirdParty?: boolean } = {}, optio
 }
 
 /** Uninstall a package */
-export function devicesPackagesUninstall(params: { package: string; keepData?: boolean }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/device/packages/${encodeURIComponent(String(params.package))}`, { "keepData": params.keepData }, undefined, options)
+export function devicesPackagesUninstall(params: { package: string; keepData?: boolean; user?: number }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/device/packages/${encodeURIComponent(String(params.package))}`, { "keepData": params.keepData, "user": params.user }, undefined, options)
 }
 
 /** Read the inspector settings of the phone */
@@ -7261,6 +7299,21 @@ export function stashUpdate(params: { id: string }, body: StashInput, options?: 
 /** Disk use of the data directory by kind */
 export function storageUsage(options?: RequestOptions): Promise<StorageUsage> {
   return request<StorageUsage>("GET", `/api/v1/storage`, undefined, undefined, options)
+}
+
+/** How Popcan Store speaks to Google (owner only) */
+export function storeAccessGet(options?: RequestOptions): Promise<GoogleStoreAccess> {
+  return request<GoogleStoreAccess>("GET", `/api/v1/device/store-access`, undefined, undefined, options)
+}
+
+/** Choose how Popcan Store speaks to Google; a page it needs opens on a display only the owner sees (owner only) */
+export function storeAccessSet(body: StoreAccessSetRequest, options?: RequestOptions): Promise<GoogleStoreAccess> {
+  return request<GoogleStoreAccess>("POST", `/api/v1/device/store-access`, undefined, body, options)
+}
+
+/** Close the page the store opened for a sign-in (owner only) */
+export function storeAccessSignInEnd(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/device/store-access/sign-in`, undefined, undefined, options)
 }
 
 /** Version and runtime facts */

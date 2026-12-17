@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/hooks"
@@ -87,8 +88,12 @@ func argSet(args json.RawMessage, name string) bool {
 	if json.Unmarshal(args, &m) != nil {
 		return true
 	}
-	v, ok := m[name]
-	return ok && string(v) != "null" && string(v) != `""` && string(v) != "[]"
+	for k, v := range m {
+		if strings.EqualFold(k, name) && string(v) != "null" && string(v) != `""` && string(v) != "[]" {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) Resolved(ref string, allowed bool) {
@@ -115,11 +120,15 @@ func eventName(kind string) string {
 	return "an app update"
 }
 
+func outlives(tool string, args json.RawMessage) bool {
+	return tool == "tasks_schedule" || tool == "store_install" || tool == "store_updates" && argSet(args, "install")
+}
+
 func (s *Service) approve(ctx context.Context, st Settings, l *live, caller toolbox.Caller, name string, args json.RawMessage) error {
 	chat := l.chat
 	t, ok := s.d.Box.Find(name)
-	// A schedule outlives the chat and runs without it, so a message may not plant one.
-	plants := chat.Event != "" && t.Name == "tasks_schedule"
+	// A schedule and an app outlive the chat, so a message may not plant one.
+	plants := chat.Event != "" && outlives(t.Name, args)
 	if !ok || !caller.Can(t.Scope) || !plants && !Risky(t, caller, args) {
 		return nil
 	}

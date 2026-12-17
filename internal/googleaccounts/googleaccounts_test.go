@@ -25,7 +25,10 @@ func (p *phone) Get(context.Context) (fleet.Device, error) {
 	return fleet.Device{Connected: true, Ready: true, Features: p.srv.State().Features}, nil
 }
 func (p *phone) Do(_ context.Context, f func(*deviceapi.Client) error) error { return f(p.c) }
-func (p *phone) Touch()                                                      {}
+func (p *phone) Apart(ctx context.Context, f func(*deviceapi.Client) error) error {
+	return p.Do(ctx, f)
+}
+func (p *phone) Touch() {}
 
 type env struct {
 	*testing.T

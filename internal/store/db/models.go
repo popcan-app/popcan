@@ -150,6 +150,11 @@ type AppFace struct {
 	ColourCode  int64
 }
 
+type AppHeld struct {
+	App       string
+	CreatedAt int64
+}
+
 type AppImageIndex struct {
 	Package string
 	UserID  int64
@@ -194,6 +199,8 @@ type AppJob struct {
 	CreatedAt   int64
 	UpdatedAt   int64
 	FinishedAt  int64
+	Users       string
+	Held        int64
 }
 
 type AppPermissionChoice struct {
@@ -807,6 +814,27 @@ type Passkey struct {
 	Credential string
 	CreatedAt  int64
 	LastUsedAt sql.NullInt64
+}
+
+type PlayCheck struct {
+	ID        int64
+	CheckedAt int64
+	NextAt    int64
+	Fails     int64
+	Reason    string
+	Apps      int64
+}
+
+type PlayUpdate struct {
+	Package       string
+	InstalledCode int64
+	VersionCode   int64
+	VersionName   string
+	Size          int64
+	Signers       string
+	WhatsNew      string
+	Told          int64
+	FoundAt       int64
 }
 
 type RecoveryCode struct {

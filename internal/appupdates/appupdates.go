@@ -53,7 +53,9 @@ type Update struct {
 type Installed func(ctx context.Context) ([]deviceapi.Package, error)
 
 type Service struct {
-	Arch      string
+	Arch string
+	// Also hears when the owner wants every source looked at now.
+	Also      func()
 	q         *db.Queries
 	client    *http.Client
 	files     *http.Client
@@ -241,11 +243,11 @@ func (s *Service) Check(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// What came from Google Play stays with it: another source must not take an app over behind the owner's back.
+	inst = slices.DeleteFunc(inst, func(p deviceapi.Package) bool { return p.System || p.Installer == deviceapi.PackagePlayStandIn })
 	wanted := map[string]bool{}
 	for _, p := range inst {
-		if !p.System {
-			wanted[p.Package] = true
-		}
+		wanted[p.Package] = true
 	}
 	updates, bases := map[string]Update{}, map[string]string{}
 	for _, src := range sources {
@@ -260,7 +262,7 @@ func (s *Service) Check(ctx context.Context) error {
 		}
 		bases[src.ID] = src.URL
 		for _, p := range inst {
-			if p.System || len(updates) >= maxUpdates {
+			if len(updates) >= maxUpdates {
 				continue
 			}
 			v, ok := Best(running(s.Arch, idx[p.Package]), p.VersionCode, p.Signers)

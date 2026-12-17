@@ -55,13 +55,14 @@ func (s *Service) refresh(ctx context.Context) error {
 	var ps []deviceapi.Package
 	var storage *deviceapi.Storage
 	users := map[int64]bool{}
-	profiles := false
+	profiles, every := false, false
 	if err := s.o.Phone.Do(ctx, func(c *deviceapi.Client) error {
 		var err error
 		if list, err = c.Apps(ctx, true); err != nil {
 			return err
 		}
-		if ps, err = c.Packages(ctx, false); err != nil {
+		every = c.Hello().Has(deviceapi.FeaturePackageUsers)
+		if ps, err = c.AllPackages(ctx, false); err != nil {
 			return err
 		}
 		if c.Hello().Has(deviceapi.FeatureProfiles) {
@@ -92,6 +93,7 @@ func (s *Service) refresh(ctx context.Context) error {
 	for _, r := range rows {
 		known[r.App] = r
 	}
+	copies, mains := map[string]bool{}, map[string]bool{}
 	labels := map[string]deviceapi.App{}
 	for _, a := range list {
 		if prev, ok := labels[a.Package]; !ok || prev.Hidden {
@@ -100,32 +102,19 @@ func (s *Service) refresh(ctx context.Context) error {
 	}
 	for _, p := range ps {
 		a, launches := labels[p.Package]
-		old, was := known[p.Package]
-		// An app that is turned off has no icon to start it with, so it stays because it was there or is not Android's own.
-		if !deviceapi.ValidPackage(p.Package) || (!launches || a.Hidden) && (p.Enabled || p.System && !was) {
+		_, was := known[p.Package]
+		// An app that is turned off has no icon to start it with, so it stays because it was there or is not Android's own. The
+		// phone names the icons of its main user only.
+		if !deviceapi.ValidPackage(p.Package) || p.In(0) && (!launches || a.Hidden) && (p.Enabled || p.System && !was) || !p.In(0) && p.System {
 			continue
 		}
-		packages[p.Package] = true
-		signers, err := json.Marshal(append([]string{}, p.Signers...))
-		if err != nil {
-			return err
-		}
-		in := db.AppFacePutParams{
-			App: p.Package, Package: p.Package, Label: cmp.Or(textcap.Line(a.Label, 100), old.Label), VersionCode: p.VersionCode, VersionName: textcap.Line(p.VersionName, 64), Signers: string(signers),
-			Installer: textcap.Line(p.Installer, 100), System: flag(p.System), Enabled: flag(p.Enabled), InstalledAt: p.FirstInstall, UpdatedAt: p.LastUpdate,
-		}
-		if was && old == (db.AppFace{
-			App: in.App, Package: in.Package, Label: in.Label, VersionCode: in.VersionCode, VersionName: in.VersionName, Signers: in.Signers, Installer: in.Installer, System: in.System, Enabled: in.Enabled,
-			InstalledAt: in.InstalledAt, UpdatedAt: in.UpdatedAt, Colour: old.Colour, ColourCode: old.ColourCode,
-		}) {
-			continue
-		}
-		if err := s.o.Queries.AppFacePut(ctx, in); err != nil {
+		packages[p.Package], mains[p.Package] = true, p.In(0)
+		if err := s.face(ctx, p, a.Label, known, copies, every); err != nil {
 			return err
 		}
 	}
 	for _, r := range rows {
-		if !packages[r.Package] || r.User > 0 && profiles && !users[r.User] {
+		if !packages[r.Package] || r.User > 0 && profiles && !users[r.User] || r.User > 0 && every && !copies[r.App] || r.User == 0 && every && !mains[r.Package] {
 			if err := s.o.Queries.AppFaceDrop(ctx, r.App); err != nil {
 				return err
 			}
@@ -136,6 +125,42 @@ func (s *Service) refresh(ctx context.Context) error {
 	s.mu.Unlock()
 	s.colours(ctx)
 	s.bell.ring()
+	return nil
+}
+
+// face keeps a row for every Android profile that has the app.
+func (s *Service) face(ctx context.Context, p deviceapi.Package, label string, known map[string]db.AppFace, copies map[string]bool, every bool) error {
+	signers, err := json.Marshal(append([]string{}, p.Signers...))
+	if err != nil {
+		return err
+	}
+	users := p.Users
+	if !every {
+		users = []int{0}
+	}
+	for _, u := range users {
+		app := deviceapi.FormatAppTarget(p.Package, u)
+		old, was := known[app]
+		if copies[app] = u > 0; u > 0 && p.System && !was {
+			continue
+		}
+		in := db.AppFacePutParams{
+			App: app, Package: p.Package, User: int64(u), Label: cmp.Or(textcap.Line(label, 100), old.Label), VersionCode: p.VersionCode, VersionName: textcap.Line(p.VersionName, 64), Signers: string(signers),
+			Installer: textcap.Line(p.Installer, 100), System: flag(p.System), Enabled: flag(p.Enabled), InstalledAt: p.FirstInstall, UpdatedAt: p.LastUpdate,
+		}
+		if u > 0 && was {
+			in.InstalledAt = old.InstalledAt
+		}
+		if was && old == (db.AppFace{
+			App: in.App, Package: in.Package, User: in.User, Label: in.Label, VersionCode: in.VersionCode, VersionName: in.VersionName, Signers: in.Signers, Installer: in.Installer, System: in.System, Enabled: in.Enabled,
+			InstalledAt: in.InstalledAt, UpdatedAt: in.UpdatedAt, Colour: old.Colour, ColourCode: old.ColourCode,
+		}) {
+			continue
+		}
+		if err := s.o.Queries.AppFacePut(ctx, in); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -205,17 +230,29 @@ func (s *Service) Label(ctx context.Context, target string) string {
 	return cmp.Or(r.Label, target)
 }
 
-// Installed are the packages of the phone's main user, as last seen.
+// Named gives an app the name its store has for it, when the phone does not tell one.
+func (s *Service) Named(ctx context.Context, pkg, name string) {
+	if name = textcap.Line(name, 100); name != "" {
+		_ = s.o.Queries.AppFaceName(ctx, db.AppFaceNameParams{Label: name, Package: pkg})
+	}
+}
+
+// Installed are the packages of the phone with the Android profiles that have them, as last seen.
 func (s *Service) Installed(ctx context.Context) []deviceapi.Package {
 	rows, err := s.o.Queries.AppFaceList(ctx)
 	if err != nil {
 		return nil
 	}
 	out := make([]deviceapi.Package, 0, len(rows))
+	at := map[string]int{}
 	for _, r := range rows {
-		if r.User == 0 {
-			out = append(out, deviceapi.Package{Package: r.Package, VersionCode: r.VersionCode, VersionName: r.VersionName, Signers: signersOf(r.Signers), System: r.System != 0, Enabled: r.Enabled != 0})
+		i, ok := at[r.Package]
+		if !ok {
+			i = len(out)
+			at[r.Package] = i
+			out = append(out, deviceapi.Package{Package: r.Package, VersionCode: r.VersionCode, VersionName: r.VersionName, Signers: signersOf(r.Signers), Installer: r.Installer, System: r.System != 0, Enabled: r.Enabled != 0})
 		}
+		out[i].Users = append(out[i].Users, int(r.User))
 	}
 	return out
 }

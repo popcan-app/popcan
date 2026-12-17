@@ -382,20 +382,28 @@ func (k *Keeper) Report(ctx context.Context) (seen []Seen, leftover bool, err er
 	return seen, up && k.old && k.leftover, nil
 }
 
+// State is how one service stands on the phone now.
+func (k *Keeper) State(ctx context.Context, id ServiceID) (State, error) {
+	seen, _, err := k.Report(ctx)
+	if err != nil {
+		return "", err
+	}
+	if i := slices.IndexFunc(seen, func(s Seen) bool { return s.Service == id }); i >= 0 {
+		return seen[i].State, nil
+	}
+	return StateOff, nil
+}
+
 // Running says whether the phone itself reported the service on, with the owner's word for it.
 func (k *Keeper) Running(ctx context.Context, id ServiceID) error {
 	if err := k.s.Allowed(ctx, id); err != nil {
 		return err
 	}
-	seen, _, err := k.Report(ctx)
-	if err != nil {
-		return err
-	}
-	i := slices.IndexFunc(seen, func(s Seen) bool { return s.Service == id })
-	if i < 0 || seen[i].State != StateOn {
+	st, err := k.State(ctx, id)
+	if err == nil && st != StateOn {
 		return ErrPhone
 	}
-	return nil
+	return err
 }
 
 // OldImage is a phone whose image has none of the services, so nothing there is under an agreement.

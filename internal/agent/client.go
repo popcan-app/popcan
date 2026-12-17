@@ -45,8 +45,8 @@ func clientPrompt(name string) string {
 	return fmt.Sprintf(clientRules, n, n)
 }
 
-// clientTools are not for a chat a client opened: a schedule would outlive it as the agent's own.
-var clientTools = []string{"tasks_list", "tasks_schedule", "tasks_remove"}
+// clientTools are not for a chat a client opened: a schedule or an app would outlive it as the agent's own.
+var clientTools = []string{"tasks_list", "tasks_schedule", "tasks_remove", "store_search", "store_details", "store_install", "store_updates"}
 
 var clientTag = regexp.MustCompile(`(?i)<(\s*/?\s*client-message)`)
 

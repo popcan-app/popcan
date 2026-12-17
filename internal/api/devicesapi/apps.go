@@ -210,8 +210,16 @@ func (h *Handler) registerApps(s *api.Server) {
 		func(ctx context.Context, in *struct {
 			PackagePath
 			KeepData bool `query:"keepData"`
+			User     int  `query:"user" minimum:"0" maximum:"999" doc:"An Android profile that loses the app while the others keep it; 0 removes it from every one"`
 		},
 		) (*Empty, error) {
+			if in.User > 0 {
+				err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.UninstallUser(ctx, in.Package, in.User) })
+				if err == nil && h.switched != nil {
+					h.switched(context.WithoutCancel(ctx))
+				}
+				return &Empty{}, err
+			}
 			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.Uninstall(ctx, in.Package, in.KeepData) })
 			if err == nil && h.uninstalled != nil {
 				h.uninstalled(context.WithoutCancel(ctx), in.Package)

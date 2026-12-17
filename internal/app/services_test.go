@@ -126,8 +126,8 @@ func TestNobodyButTheOwnerTurnsTheServicesOn(t *testing.T) {
 	if st := e.dev.State().Services; !st.MicroG || !st.Store {
 		t.Fatalf("%+v", st)
 	}
-	if err := dev.LaunchApp(wctx, 0, "app.popcan.store", 0); err != nil {
-		t.Fatal("an agreed store:", err)
+	if err := dev.LaunchApp(wctx, 0, "app.popcan.store", 0); !errors.Is(err, agenttools.ErrDenied) {
+		t.Fatal("the window of an agreed store is the owner's too:", err)
 	}
 	if err := dev.LaunchApp(wctx, 0, "com.google.android.gms", 0); !errors.Is(err, agenttools.ErrDenied) {
 		t.Fatal("microG is the owner's alone:", err)

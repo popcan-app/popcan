@@ -26,6 +26,7 @@ type InstalledVersion struct {
 	VersionCode int64    `json:"versionCode"`
 	VersionName string   `json:"versionName,omitempty"`
 	Signers     []string `json:"signers"`
+	Users       []int    `json:"users,omitempty" doc:"The Android profiles that have it, 0 for the main one"`
 }
 
 // AppFile is an uploaded file as the phone's package manager read it.
@@ -106,7 +107,7 @@ func (s *Service) Inspect(ctx context.Context, name string, size int64, expected
 		f.Problems = append(f.Problems, p.Code)
 	}
 	if installed != nil {
-		f.Installed = &InstalledVersion{VersionCode: installed.VersionCode, VersionName: textcap.Line(installed.VersionName, 64), Signers: list(installed.Signers)}
+		f.Installed = &InstalledVersion{VersionCode: installed.VersionCode, VersionName: textcap.Line(installed.VersionName, 64), Signers: list(installed.Signers), Users: installed.Users}
 	}
 	if !f.Installable {
 		s.discard(ctx, f.upload)
@@ -146,7 +147,7 @@ func (s *Service) read(ctx context.Context, upload string) (deviceapi.PackageInf
 		if info, err = c.PackageInfo(ctx, upload); err != nil {
 			return err
 		}
-		ps, err := c.Packages(ctx, false)
+		ps, err := c.AllPackages(ctx, false)
 		if i := slices.IndexFunc(ps, func(p deviceapi.Package) bool { return p.Package == info.Package }); i >= 0 {
 			installed = &ps[i]
 		}

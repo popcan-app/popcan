@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -100,13 +101,6 @@ func (s *shop) Open(context.Context, string, int64) (catalogue.Download, error) 
 	return catalogue.Download{Package: s.pkg, Version: s.v, SHA256: s.sha, Size: int64(len(s.body)), Body: io.NopCloser(strings.NewReader(s.body))}, nil
 }
 
-type play struct {
-	catalogue.Source
-	do func()
-}
-
-func (p *play) Install(context.Context, string) error { p.do(); return nil }
-
 type env struct {
 	*testing.T
 	p       *fake.Provider
@@ -116,6 +110,7 @@ type env struct {
 	s       *Service
 	now     time.Time
 	busy    string
+	user    atomic.Pointer[string]
 	anyone  string
 	auto    bool
 	quiet   bool
@@ -164,9 +159,14 @@ func (e *env) start() {
 
 func (e *env) service() *Service {
 	return New(Options{
-		Phone: e.m, Queries: e.st.Q, Updates: e.u, Now: func() time.Time { return e.now }, Log: slog.New(slog.DiscardHandler), Arch: "x86_64",
+		Phone: e.m, Queries: e.st.Q, Updates: e.u, Now: func() time.Time { return e.now }, Log: slog.New(slog.DiscardHandler), Arch: "x86_64", Look: 20 * time.Millisecond,
 		Source: func(_ context.Context, id string) (catalogue.Source, bool) { s, ok := e.sources[id]; return s, ok },
-		Busy:   func(context.Context, string) string { return e.busy },
+		Busy: func(context.Context, string) string {
+			if u := e.user.Load(); u != nil {
+				return *u
+			}
+			return e.busy
+		},
 		Auto:   func(context.Context) bool { return e.auto },
 		Quiet:  func(context.Context) bool { return e.quiet },
 		Backs:  func(context.Context) bool { return true },
@@ -416,13 +416,13 @@ func TestAnAutomaticUpdateDoesNotRunIntoTheDay(t *testing.T) {
 func TestInstallFromACatalogue(t *testing.T) {
 	e := newEnv(t)
 	e.sources["shop"] = &shop{body: "maps 1", sha: sum("maps 1"), pkg: "com.example.maps", v: catalogue.Version{Code: 1, Name: "1.0", Signers: []string{signer}}}
-	if _, err := e.s.Install(t.Context(), "none", "x", "com.example.maps", "", catalogue.Version{}, owner, nil); !errors.Is(err, ErrInvalid) {
+	if _, err := e.s.Install(t.Context(), "none", "x", "com.example.maps", "", catalogue.Version{}, owner, How{}); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
 	}
-	if _, err := e.s.Install(t.Context(), "shop", "x", "com.example.maps", "", catalogue.Version{}, owner, map[string]string{"camera": "root"}); !errors.Is(err, ErrInvalid) {
+	if _, err := e.s.Install(t.Context(), "shop", "x", "com.example.maps", "", catalogue.Version{}, owner, How{Permissions: map[string]string{"camera": "root"}}); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
 	}
-	j, err := e.s.Install(t.Context(), "shop", "x", "com.example.maps", "Maps", catalogue.Version{}, owner, map[string]string{"camera": "deny"})
+	j, err := e.s.Install(t.Context(), "shop", "x", "com.example.maps", "Maps", catalogue.Version{}, owner, How{Permissions: map[string]string{"camera": "deny"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +445,7 @@ func TestInstallFromACatalogue(t *testing.T) {
 		{&shop{body: "notes 3", sha: sum("notes 3"), pkg: "com.example.maps"}, "other-app", Failed},
 	} {
 		e.sources["shop"] = c.s
-		j, err := e.s.Install(t.Context(), "shop", "x", notes, "", catalogue.Version{Code: 3}, owner, nil)
+		j, err := e.s.Install(t.Context(), "shop", "x", notes, "", catalogue.Version{Code: 3}, owner, How{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -459,28 +459,11 @@ func TestInstallFromACatalogue(t *testing.T) {
 			}
 		}
 	}
-	if j, err = e.s.Install(t.Context(), "shop", "x", notes, "", catalogue.Version{Code: 1}, owner, nil); err != nil {
+	if j, err = e.s.Install(t.Context(), "shop", "x", notes, "", catalogue.Version{Code: 1}, owner, How{}); err != nil {
 		t.Fatal(err)
 	}
 	e.s.Pass(t.Context())
 	if j = e.job(j.ID); j.Reason != "older" || e.installed(notes) != 2 {
-		t.Fatalf("%+v", j)
-	}
-}
-
-func TestTheStoreOfThePhoneInstalls(t *testing.T) {
-	e := newEnv(t)
-	e.sources["play"] = &play{do: func() {
-		e.p.Device(fleet.PhoneID).Update(func(s *deviceapitest.State) {
-			s.Packages = append(s.Packages, deviceapi.Package{Package: "com.example.shop", VersionCode: 7, Enabled: true})
-		})
-	}}
-	j, err := e.s.Install(t.Context(), "play", "com.example.shop", "com.example.shop", "Shop", catalogue.Version{}, owner, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	e.s.Pass(t.Context())
-	if j = e.job(j.ID); j.Status != Done {
 		t.Fatalf("%+v", j)
 	}
 }
@@ -654,7 +637,7 @@ func TestAnInstallCutByARestartKeepsWhatTheOwnerChose(t *testing.T) {
 	const maps = "com.example.maps"
 	e := newEnv(t)
 	e.sources["shop"] = &shop{body: "maps 1", sha: sum("maps 1"), pkg: maps, v: catalogue.Version{Code: 1, Name: "1.0"}}
-	j, err := e.s.Install(t.Context(), "shop", "x", maps, "Maps", catalogue.Version{Code: 1, Name: "1.0"}, owner, map[string]string{"camera": "deny"})
+	j, err := e.s.Install(t.Context(), "shop", "x", maps, "Maps", catalogue.Version{Code: 1, Name: "1.0"}, owner, How{Permissions: map[string]string{"camera": "deny"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -774,7 +757,7 @@ func TestADownloadSaysHowFarItIs(t *testing.T) {
 		}
 		at = a[0]
 	}}
-	j, err := e.s.Install(t.Context(), "shop", "x", "com.example.maps", "Maps", catalogue.Version{Code: 1}, owner, nil)
+	j, err := e.s.Install(t.Context(), "shop", "x", "com.example.maps", "Maps", catalogue.Version{Code: 1}, owner, How{})
 	if err != nil {
 		t.Fatal(err)
 	}

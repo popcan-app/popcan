@@ -1029,6 +1029,8 @@
           "by": {
             "enum": [
               "owner",
+              "agent",
+              "skill",
               "client",
               "popcan"
             ],
@@ -1090,6 +1092,14 @@
           "updatedAt": {
             "format": "int64",
             "type": "integer"
+          },
+          "users": {
+            "description": "The Android profiles that get it, 0 for the main one; missing for those that have it",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
           },
           "versionCode": {
             "format": "int64",
@@ -1601,6 +1611,10 @@
             "description": "How many sources are looked at; none means no updates can be found",
             "format": "int64",
             "type": "integer"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreCheck",
+            "description": "Google Play, which is asked about once a day and only about the apps that came from it"
           }
         },
         "required": [
@@ -1780,9 +1794,18 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "For a new app only: a level (allow, use, ask, deny) per permission group",
+            "description": "For a new app only: a level (allow, use, ask, deny) per permission group, for the main phone",
             "maxProperties": 12,
             "type": "object"
+          },
+          "users": {
+            "description": "The Android profiles that get it, 0 for the main phone, which is the default; only Google Play can leave the main phone out",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 16,
+            "type": "array"
           },
           "versionCode": {
             "description": "0 is the version the source suggests",
@@ -3208,7 +3231,8 @@
               "off",
               "unsupported",
               "signed-out",
-              "refused"
+              "refused",
+              "rate-limited"
             ],
             "type": "string"
           },
@@ -6290,6 +6314,13 @@
           "package": {
             "type": "string"
           },
+          "signerLineage": {
+            "description": "Earlier certificates of the same signer, when it rotated its key",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "signers": {
             "description": "SHA-256 digests of the signing certificates, lower-case hex",
             "items": {
@@ -6305,6 +6336,14 @@
           },
           "system": {
             "type": "boolean"
+          },
+          "users": {
+            "description": "The Android profiles that have the app, 0 for the main one; missing when only the main one was asked for",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
           },
           "versionCode": {
             "format": "int64",
@@ -9038,6 +9077,43 @@
         ],
         "type": "object"
       },
+      "GoogleStoreAccess": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "accounts": {
+            "description": "Google accounts of the phone that can be chosen for microg",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "failed": {
+            "description": "Why the last sign-in did not work, as a code",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "none",
+              "anonymous",
+              "microg",
+              "manual"
+            ],
+            "type": "string"
+          },
+          "signIn": {
+            "$ref": "#/components/schemas/GoogleSignIn",
+            "description": "A page that waits for the owner on a display of its own"
+          }
+        },
+        "required": [
+          "mode",
+          "accounts"
+        ],
+        "type": "object"
+      },
       "Holder": {
         "additionalProperties": false,
         "properties": {
@@ -9952,6 +10028,14 @@
           "signers": {
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "users": {
+            "description": "The Android profiles that have it, 0 for the main one",
+            "items": {
+              "format": "int64",
+              "type": "integer"
             },
             "type": "array"
           },
@@ -17244,6 +17328,30 @@
         ],
         "type": "object"
       },
+      "Store-access-setRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "Which Google account of the phone, for microg",
+            "maxLength": 320,
+            "type": "string"
+          },
+          "mode": {
+            "description": "Without Google, with an anonymous account, with a Google account of the phone, or with the store's own sign-in",
+            "enum": [
+              "none",
+              "anonymous",
+              "microg",
+              "manual"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
       "StoreApp": {
         "additionalProperties": false,
         "properties": {
@@ -17326,7 +17434,8 @@
               "device",
               "paid",
               "removed",
-              "no-version"
+              "no-version",
+              "other"
             ],
             "type": "string"
           },
@@ -17430,11 +17539,45 @@
               "off",
               "unsupported",
               "signed-out",
-              "refused"
+              "refused",
+              "rate-limited"
             ],
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "StoreCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "description": "How many apps on the phone came from it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "description": "Why the last look did not work",
+            "enum": [
+              "loading",
+              "unreachable",
+              "broken",
+              "phone-off",
+              "off",
+              "unsupported",
+              "signed-out",
+              "refused",
+              "rate-limited"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "apps"
+        ],
         "type": "object"
       },
       "StoreEntry": {
@@ -17549,7 +17692,8 @@
               "off",
               "unsupported",
               "signed-out",
-              "refused"
+              "refused",
+              "rate-limited"
             ],
             "type": "string"
           }
@@ -17580,7 +17724,8 @@
               "off",
               "unsupported",
               "signed-out",
-              "refused"
+              "refused",
+              "rate-limited"
             ],
             "type": "string"
           }
@@ -23533,7 +23678,7 @@
             ]
           }
         ],
-        "summary": "Check every source now",
+        "summary": "Check every source now; Google Play goes on in the background and is not asked again within a quarter of an hour",
         "tags": [
           "Apps"
         ]
@@ -28925,6 +29070,19 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "description": "An Android profile that loses the app while the others keep it; 0 removes it from every one",
+            "explode": false,
+            "in": "query",
+            "name": "user",
+            "schema": {
+              "description": "An Android profile that loses the app while the others keep it; 0 removes it from every one",
+              "format": "int64",
+              "maximum": 999,
+              "minimum": 0,
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -29672,6 +29830,100 @@
           }
         ],
         "summary": "How much data the device holds",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/device/store-access": {
+      "get": {
+        "operationId": "store-access-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleStoreAccess"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "How Popcan Store speaks to Google (owner only)",
+        "tags": [
+          "Devices"
+        ]
+      },
+      "post": {
+        "operationId": "store-access-set",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Store-access-setRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleStoreAccess"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Choose how Popcan Store speaks to Google; a page it needs opens on a display only the owner sees (owner only)",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/device/store-access/sign-in": {
+      "delete": {
+        "operationId": "store-access-sign-in-end",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Close the page the store opened for a sign-in (owner only)",
         "tags": [
           "Devices"
         ]

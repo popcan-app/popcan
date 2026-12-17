@@ -24,6 +24,7 @@ var screen = deviceapi.DisplaySpec{Name: "popcan-sign-in", Width: 720, Height: 1
 type Phone interface {
 	Get(ctx context.Context) (fleet.Device, error)
 	Do(ctx context.Context, f func(*deviceapi.Client) error) error
+	Apart(ctx context.Context, f func(*deviceapi.Client) error) error
 	Touch()
 }
 
@@ -31,8 +32,12 @@ type Options struct {
 	Phone Phone
 	// Allowed is nil while Google services are agreed to and run on the phone.
 	Allowed func(ctx context.Context) error
-	Now     func() time.Time
-	Log     *slog.Logger
+	// Store is nil while Popcan Store is agreed to and runs on the phone.
+	Store func(ctx context.Context) error
+	// Chosen hears that the store speaks to Google in another way now.
+	Chosen func()
+	Now    func() time.Time
+	Log    *slog.Logger
 }
 
 type SignIn struct {
@@ -53,6 +58,9 @@ type Service struct {
 	making  map[int]bool
 	before  []string
 	started bool
+	// store is what the open sign-in is for when Popcan Store asked for it.
+	store  *choice
+	failed string
 }
 
 func New(o Options) *Service {
@@ -83,6 +91,17 @@ func (s *Service) Current() *SignIn {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.open == nil {
+		return nil
+	}
+	c := *s.open
+	return &c
+}
+
+// current is the open sign-in when it is of this kind.
+func (s *Service) current(store bool) *SignIn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.open == nil || (s.store != nil) != store {
 		return nil
 	}
 	c := *s.open
@@ -129,20 +148,16 @@ func (s *Service) Start(ctx context.Context) (SignIn, error) {
 		return SignIn{}, err
 	}
 	s.sweep(ctx)
-	if cur := s.Current(); cur != nil {
+	if cur := s.current(false); cur != nil {
 		return *cur, nil
 	}
-	s.o.Phone.Touch()
-	id, err := s.display(ctx)
+	s.end(ctx)
+	in, err := s.place(ctx, nil)
 	if err != nil {
 		return SignIn{}, err
 	}
-	in := SignIn{Display: id, Width: screen.Width, Height: screen.Height, Until: s.o.Now().Add(signInFor).Unix()}
-	s.mu.Lock()
-	s.open, s.making = &in, nil
-	s.mu.Unlock()
 	if err = s.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-		_, err := c.AddGoogleAccount(ctx, id)
+		_, err := c.AddGoogleAccount(ctx, in.Display)
 		return err
 	}); err == nil {
 		err = s.o.Allowed(ctx)
@@ -154,12 +169,29 @@ func (s *Service) Start(ctx context.Context) (SignIn, error) {
 	return in, nil
 }
 
+// place opens a private display for a sign-in.
+func (s *Service) place(ctx context.Context, store *choice) (SignIn, error) {
+	s.o.Phone.Touch()
+	id, err := s.display(ctx, store == nil)
+	if err != nil {
+		return SignIn{}, err
+	}
+	in := SignIn{Display: id, Width: screen.Width, Height: screen.Height, Until: s.o.Now().Add(signInFor).Unix()}
+	s.mu.Lock()
+	s.open, s.store, s.making, s.failed = &in, store, nil, ""
+	s.mu.Unlock()
+	return in, nil
+}
+
 // display makes the display. Until its number is known here, every number that is new on the phone counts as private.
-func (s *Service) display(ctx context.Context) (id int, err error) {
+func (s *Service) display(ctx context.Context, accounts bool) (id int, err error) {
 	err = s.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-		accounts, err := c.GoogleAccounts(ctx)
-		if err != nil {
-			return err
+		var before []string
+		if accounts {
+			var err error
+			if before, err = c.GoogleAccounts(ctx); err != nil {
+				return err
+			}
 		}
 		ds, err := c.Displays(ctx)
 		if err != nil {
@@ -170,7 +202,7 @@ func (s *Service) display(ctx context.Context) (id int, err error) {
 			others[d.ID] = true
 		}
 		s.mu.Lock()
-		s.making, s.before = others, accounts
+		s.making, s.before = others, before
 		s.mu.Unlock()
 		d, err := c.CreateDisplay(ctx, screen)
 		id = d.ID
@@ -194,7 +226,7 @@ func (s *Service) end(ctx context.Context) {
 	s.mu.Lock()
 	if s.open != nil {
 		s.ending = append(s.ending, s.open.Display)
-		s.open = nil
+		s.open, s.store = nil, nil
 	}
 	s.mu.Unlock()
 	s.closing(ctx)
@@ -231,7 +263,7 @@ func (s *Service) Event(ev deviceapi.Event) {
 
 func (s *Service) forget() {
 	s.mu.Lock()
-	s.open, s.ending = nil, nil
+	s.open, s.store, s.ending = nil, nil, nil
 	s.mu.Unlock()
 }
 
@@ -264,7 +296,7 @@ func (s *Service) sweep(ctx context.Context) {
 	}
 	s.mu.Lock()
 	if s.open == open {
-		s.open = nil
+		s.open, s.store = nil, nil
 	}
 	s.mu.Unlock()
 }
@@ -275,7 +307,7 @@ func (s *Service) orphans(ctx context.Context) {
 	if err != nil || !d.Connected || !d.Ready {
 		return
 	}
-	if !slices.Contains(d.Features, deviceapi.FeatureGoogleAccounts) {
+	if !slices.Contains(d.Features, deviceapi.FeatureGoogleAccounts) && !slices.Contains(d.Features, deviceapi.FeatureStore) {
 		s.started = true
 		return
 	}
@@ -308,11 +340,12 @@ func (s *Service) Check(ctx context.Context) {
 	if !s.started {
 		s.orphans(ctx)
 	}
-	if s.Current() != nil && s.o.Allowed(ctx) != nil {
+	if s.Current() != nil && s.mayStay(ctx) != nil {
 		s.end(ctx)
 		return
 	}
 	s.sweep(ctx)
+	s.follow(ctx)
 	if s.arrived(ctx) {
 		s.end(ctx)
 	}
@@ -321,7 +354,7 @@ func (s *Service) Check(ctx context.Context) {
 // arrived says that the account is there, so nobody has to look at the panel for the sign-in to close.
 func (s *Service) arrived(ctx context.Context) bool {
 	s.mu.Lock()
-	open, before := s.open != nil, s.before
+	open, before := s.open != nil && s.store == nil, s.before
 	s.mu.Unlock()
 	if !open {
 		return false
