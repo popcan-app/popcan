@@ -141,6 +141,12 @@ func (s *Service) Find(id string) (catalogue.Source, bool) {
 	return a.src, ok
 }
 
+// Open is Find after a look at the owner's list, which a server that just started has not read.
+func (s *Service) Open(ctx context.Context, id string) (catalogue.Source, bool) {
+	src, err := s.find(ctx, id)
+	return src, err == nil
+}
+
 func (s *Service) find(ctx context.Context, id string) (catalogue.Source, error) {
 	if src, ok := s.builtin[id]; ok {
 		return src, nil
@@ -380,6 +386,12 @@ func (s *Service) Install(ctx context.Context, source, id string, code int64, by
 // News is what a source says is new in a version, as far as it knows it already. source is an update source.
 func (s *Service) News(ctx context.Context, source, pkg string, code int64) []catalogue.Block {
 	s.mu.Lock()
+	_, known := s.urls[source]
+	s.mu.Unlock()
+	if !known && s.sync(ctx) != nil {
+		return []catalogue.Block{}
+	}
+	s.mu.Lock()
 	if s.urls[source] == mainRepo {
 		source = FDroid
 	}
@@ -399,6 +411,3 @@ func (s *Service) News(ctx context.Context, source, pkg string, code int64) []ca
 	}
 	return []catalogue.Block{}
 }
-
-// Refresh reads the owner's list of repositories again.
-func (s *Service) Refresh(ctx context.Context) error { return s.sync(ctx) }

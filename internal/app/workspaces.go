@@ -70,7 +70,7 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 	var store *appstore.Service
 	a.Installs = appinstall.New(appinstall.Options{
 		Phone: m, Queries: a.Store.Q, Updates: updates, Now: now, Log: a.Log, Arch: updates.Arch,
-		Source:       func(id string) (catalogue.Source, bool) { return store.Find(id) },
+		Source:       func(ctx context.Context, id string) (catalogue.Source, bool) { return store.Open(ctx, id) },
 		Busy:         func(ctx context.Context, pkg string) string { return a.Workspaces.Busy(ctx, pkg) },
 		Auto:         auto,
 		Quiet:        func(ctx context.Context) bool { return quietHour(now().In(a.Settings.Location(ctx))) },

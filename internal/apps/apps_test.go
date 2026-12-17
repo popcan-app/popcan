@@ -89,7 +89,7 @@ func newEnv(t *testing.T) *env {
 	}
 	e.jobs = appinstall.New(appinstall.Options{
 		Phone: e.m, Queries: st.Q, Updates: e.up, Now: now, Log: slog.New(slog.DiscardHandler),
-		Source: func(string) (catalogue.Source, bool) { return nil, false },
+		Source: func(context.Context, string) (catalogue.Source, bool) { return nil, false },
 		Busy:   func(context.Context, string) string { return "" }, Backs: func(context.Context) bool { return false }, Auto: func(context.Context) bool { return false }, Quiet: func(context.Context) bool { return false },
 	})
 	e.s = New(Options{

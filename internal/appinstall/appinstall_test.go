@@ -161,7 +161,7 @@ func (e *env) start() {
 func (e *env) service() *Service {
 	return New(Options{
 		Phone: e.m, Queries: e.st.Q, Updates: e.u, Now: func() time.Time { return e.now }, Log: slog.New(slog.DiscardHandler), Arch: "x86_64",
-		Source: func(id string) (catalogue.Source, bool) { s, ok := e.sources[id]; return s, ok },
+		Source: func(_ context.Context, id string) (catalogue.Source, bool) { s, ok := e.sources[id]; return s, ok },
 		Busy:   func(context.Context, string) string { return e.busy },
 		Auto:   func(context.Context) bool { return e.auto },
 		Quiet:  func(context.Context) bool { return e.quiet },

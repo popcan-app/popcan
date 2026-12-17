@@ -82,7 +82,7 @@ type Options struct {
 	Queries *db.Queries
 	Updates Updates
 	// Source finds a catalogue, which installs when it is a Downloader or an Installer.
-	Source func(id string) (catalogue.Source, bool)
+	Source func(ctx context.Context, id string) (catalogue.Source, bool)
 	Now    func() time.Time
 	Log    *slog.Logger
 	Arch   string
@@ -267,7 +267,7 @@ func (s *Service) UpdateAll(ctx context.Context, by By) ([]AppJob, error) {
 
 // Install brings an app of a catalogue. versionCode 0 is the suggested version.
 func (s *Service) Install(ctx context.Context, source, ref, pkg, name string, v catalogue.Version, by By, perms map[string]string) (AppJob, error) {
-	src, ok := s.o.Source(source)
+	src, ok := s.o.Source(ctx, source)
 	if !ok || ref == "" || len(ref) > catalogue.MaxID {
 		return AppJob{}, ErrInvalid
 	}
@@ -557,7 +557,7 @@ func (s *Service) install(ctx context.Context, r *db.AppJob) (fresh bool, err er
 		}
 	}
 	if r.Kind == Install {
-		src, ok := s.o.Source(r.Source)
+		src, ok := s.o.Source(ctx, r.Source)
 		if !ok {
 			return fresh, fails("no-source")
 		}
@@ -723,7 +723,7 @@ func (s *Service) open(ctx context.Context, r *db.AppJob) (fetched, error) {
 		}
 		return fetched{body, u.Version.SHA256, u.Version.Size, u.Version.VersionCode, u.Version.VersionName, u.Version.Signers}, nil
 	}
-	src, _ := s.o.Source(r.Source)
+	src, _ := s.o.Source(ctx, r.Source)
 	d, ok := src.(catalogue.Downloader)
 	if !ok {
 		return fetched{}, fails("no-source")

@@ -99,6 +99,12 @@ func newRig(t *testing.T) *rig {
 func TestSourcesFollowTheOwnersList(t *testing.T) {
 	r := newRig(t)
 	r.added = []appupdates.Source{{ID: "a", URL: "https://repo.example/fdroid"}, {ID: "g", URL: "https://github.com/example/app"}, {ID: "m", URL: mainRepo}}
+	if n := r.s.News(t.Context(), "a", "com.example.maps", 4); len(n) != 1 {
+		t.Fatal("a server that just started does not know its sources", n)
+	}
+	if _, ok := r.s.Open(t.Context(), "a"); !ok {
+		t.Fatal("no source after a start")
+	}
 	got, err := r.s.Sources(t.Context())
 	if err != nil || len(got) != 3 || got[0].ID != Play || got[0].Available || got[0].Reason != catalogue.ReasonUnsupported || got[2].ID != "a" {
 		t.Fatalf("%+v %v", got, err)
