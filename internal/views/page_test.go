@@ -554,3 +554,29 @@ func TestASlowViewDoesNotHoldUpItsOwnSkill(t *testing.T) {
 	}
 	close(slow.hold)
 }
+
+func TestFlushWaitsForADrawingUnderWay(t *testing.T) {
+	e := newEnv(t)
+	slow := &slowEngine{Engine: e.host.Engine, hold: make(chan struct{}, 8)}
+	e.host.Engine = slow
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { e.views.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+	e.save(t, "shop", files(scripthost.Files{"pages/slow.mdx": signalPage("Slow shop", `why: "x"`, "Slow")}))
+	e.approve(t, "shop")
+	for until := time.Now().Add(20 * time.Second); slow.on("shop") == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("nothing was drawn")
+		}
+	}
+	time.AfterFunc(300*time.Millisecond, func() {
+		for range cap(slow.hold) {
+			slow.hold <- struct{}{}
+		}
+	})
+	e.views.Flush(t.Context())
+	if _, r := e.page(t, "shop", "page_slow"); r.Error == "" {
+		t.Fatal("Flush came back before the drawing was over")
+	}
+}

@@ -246,6 +246,9 @@ func (s *Service) Flush(ctx context.Context) (away bool) { return s.pass(ctx, tr
 func (s *Service) pass(ctx context.Context, wait bool) (away bool) {
 	s.work.Lock()
 	defer s.work.Unlock()
+	if wait {
+		s.jobs.Wait()
+	}
 	dirty, all := s.take()
 	if len(dirty) == 0 && !all {
 		return false

@@ -160,7 +160,7 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 		if w, err = r.works.Begin(kind, callerKey(req.Caller.Kind, req.Caller.ID), label, 0); err != nil {
 			return nil, "", nil, err
 		}
-		acquire, release = r.works.Acquire, func() { r.works.End(w) }
+		acquire, release = r.works.Acquire, func() { r.works.Finish(w) }
 	}
 	err := acquire(ctx, w, r.need(ctx, req), runLeaseWait)
 	if err != nil {

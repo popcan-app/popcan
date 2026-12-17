@@ -15,7 +15,7 @@ Guarantees:
 - A work id is usable only by its owner (`Get` with the caller key); at most 1024 works live at once.
 - Lease events (`queued`, `granted`, `requeued`, `lost`, `ended`, `renewed`) go to the `Record` callback, which writes them to the work's trace.
 - `Holding(owner, display)` finds the owner's live work that holds a display (the given one, or any), so a skill run an MCP client starts goes inside its own lease (`internal/toolbox`, DECISIONS 109).
-- A run inside another's work `Borrow`s it: `Finish` (the chat turn's end) then ends the work only once the last borrowed run returns it, so a run outlives the turn that started it. The run takes its lease with `Extend`, which is `Acquire` except that a wait that times out or is cancelled is dropped and the work queues again for what it held before, so a run's failed wait never takes the owner's lease away.
+- A run inside another's work `Borrow`s it: `Finish` (the end of the chat turn, or of the run that began the work) then ends the work only once the last borrowed run returns it, so a run outlives the turn that started it. The run takes its lease with `Extend`, which is `Acquire` except that a wait that times out or is cancelled is dropped and the work queues again for what it held before, so a run's failed wait never takes the owner's lease away.
 - `HolderOf(pkg)` names the work that holds an app target, which tags its traffic flows.
 
 HTTP: `works-list` (`devices.read`) shows every live work with its leases, named resources and wait, and the named queue.

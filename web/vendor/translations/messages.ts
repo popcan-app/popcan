@@ -6251,8 +6251,16 @@ export interface MessageArgs {
   "tasks.budget.taskValue": { cost: string | number; tokens: string | number }
   "tasks.budget.tokens": { max: string | number; used: string | number }
   "tasks.budget.value": { max: string | number; used: string | number }
+  "tasks.detail.fromSkill": { slug: string | number }
   "tasks.detail.madeBy": { name: string | number }
+  "tasks.detail.resting": { time: string | number }
   "tasks.edit.agentNote": { name: string | number }
+  "tasks.edit.fileNote": { path: string | number }
+  "tasks.edit.skillNote": { slug: string | number }
+  "tasks.hook.text.appUpdated": { app: string | number }
+  "tasks.hook.text.from": { from: string | number; what: string | number }
+  "tasks.hook.text.notification": { app: string | number }
+  "tasks.hook.text.words": { what: string | number; words: string | number }
   "tasks.list.scheduleBy": { name: string | number; schedule: string | number }
   "tasks.page.status": { active: string | number; running: string | number }
   "tasks.profile.item": { id: string | number }
