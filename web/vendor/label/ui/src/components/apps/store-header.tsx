@@ -1,4 +1,5 @@
 import { useId, type ComponentProps, type ReactNode } from "react"
+import { useKeepFocus } from "../../lib/keep-focus"
 import { cn } from "../../lib/utils"
 import { Button } from "../button"
 import { AppIcon } from "../launcher/app-icon"
@@ -72,6 +73,7 @@ function StoreHeader({
 }: StoreHeaderProps) {
   const labels = { ...storeHeaderLabels, ...labelOverrides }
   const reasonId = useId()
+  const focus = useKeepFocus<HTMLDivElement>(install.kind)
   const name = shortText(rawName, 120) ?? ""
   const maker = shortText(rawMaker, 120)
   const summary = shortText(rawSummary, 500)
@@ -112,8 +114,12 @@ function StoreHeader({
         </div>
       </div>
       <div
+        {...focus}
         data-slot="store-header-actions"
-        className="flex max-w-full min-w-0 flex-wrap items-center gap-2 *:data-[slot=button]:px-5"
+        role="group"
+        aria-label={name}
+        tabIndex={-1}
+        className="flex max-w-full rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring min-w-0 flex-wrap items-center gap-2 *:data-[slot=button]:px-5"
       >
         {(install.kind === "not-installed" || install.kind === "unavailable") && (
           <Button

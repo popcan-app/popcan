@@ -99,6 +99,8 @@ function AppIcon({ name, src, size = "md", color, paint, tone, label, badge, cla
           <img
             src={src}
             alt=""
+            loading="lazy"
+            decoding="async"
             draggable={false}
             className="size-full object-cover"
             onError={() => setFailedSrc(src)}

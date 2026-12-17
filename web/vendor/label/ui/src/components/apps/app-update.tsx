@@ -1,5 +1,6 @@
 import { Check, X } from "lucide-react"
 import { useId, type ComponentProps, type ReactNode } from "react"
+import { useKeepFocus } from "../../lib/keep-focus"
 import { cn } from "../../lib/utils"
 import { Button, IconButton } from "../button"
 import { AppIcon } from "../launcher/app-icon"
@@ -61,6 +62,7 @@ function AppUpdateAction({
 }: AppUpdateActionProps) {
   const labels = { ...appUpdateActionLabels, ...labelOverrides }
   const reasonId = useId()
+  const focus = useKeepFocus<HTMLDivElement>(status.kind)
   const cancel = onCancel && (
     <IconButton size="sm" label={`${labels.cancel}: ${app}`} onClick={onCancel}>
       <X aria-hidden />
@@ -69,9 +71,16 @@ function AppUpdateAction({
   const percent = status.kind === "downloading" ? percentOf(status.progress) : null
   return (
     <div
+      {...focus}
       data-slot="app-update-action"
       data-status={status.kind}
-      className={cn("grid max-w-44 min-w-0 shrink-0 justify-items-end gap-1 text-end", className)}
+      role="group"
+      aria-label={app}
+      tabIndex={-1}
+      className={cn(
+        "grid rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-w-44 min-w-0 shrink-0 justify-items-end gap-1 text-end",
+        className,
+      )}
       {...props}
     >
       {status.kind === "available" && (
