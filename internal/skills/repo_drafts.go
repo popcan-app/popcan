@@ -22,7 +22,7 @@ const (
 	oldDraftPrefix = "refs/heads/drafts/"
 	oldDraftBase   = "\n\nbase "
 
-	MaxDrafts       = 200
+	MaxDrafts       = 600
 	MaxDraftChanges = 1024
 )
 

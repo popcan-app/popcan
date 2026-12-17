@@ -130,6 +130,76 @@ func TestTurnKeepsTheCLIToPopcansTools(t *testing.T) {
 	}
 }
 
+func TestTurnWithFiles(t *testing.T) {
+	c, err := New().Turn(agentcli.Turn{Prompt: "p", Workspace: true, MCP: agentcli.MCP{URL: "http://x/mcp", Token: "t", CallTimeout: time.Hour}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Dir != "/srv" {
+		t.Errorf("it starts in %q", c.Dir)
+	}
+	args := strings.Join(c.Argv, " ")
+	for _, want := range []string{
+		"--restricted --add-dir /workspace --settings /run/popcan/settings.json --tools Read,Edit,Write,Glob,Grep --setting-sources  ",
+		"--disable-slash-commands", "--strict-mcp-config --mcp-config /run/popcan/mcp.json",
+		"--allowedTools mcp__popcan Read(//workspace/**) Edit(//workspace/**) --permission-mode dontAsk",
+	} {
+		if !strings.Contains(args, want) {
+			t.Errorf("no %q in %s", want, args)
+		}
+	}
+	for _, no := range []string{"Bash", "--dangerously-skip-permissions", "--plugin-dir", "--agents"} {
+		if strings.Contains(args, no) {
+			t.Errorf("%s is in %s", no, args)
+		}
+	}
+	for _, k := range []string{"CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_ATTACHMENTS", "CLAUDE_CODE_DISABLE_AUTO_MEMORY"} {
+		if c.Env[k] != "1" {
+			t.Errorf("%s is not set", k)
+		}
+	}
+	var set struct {
+		DisableAllHooks bool `json:"disableAllHooks"`
+		Permissions     struct {
+			Block  bool     `json:"blockReadsOutsideWorkingDirectories"`
+			Bypass string   `json:"disableBypassPermissionsMode"`
+			Deny   []string `json:"deny"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal(c.Files["settings.json"], &set); err != nil || !set.DisableAllHooks || !set.Permissions.Block || set.Permissions.Bypass != "disable" {
+		t.Fatal(set, err)
+	}
+	for _, want := range []string{"Bash", "WebFetch", "Skill", "Read(//home/**)", "Edit(//home/**)", "Read(//proc/**)", "Read(//run/**)"} {
+		if !slices.Contains(set.Permissions.Deny, want) {
+			t.Errorf("%s is not denied", want)
+		}
+	}
+	home := New().Recipe().Home
+	if !strings.HasPrefix(home, "/home/") {
+		t.Errorf("the sign-in is in %s, which no rule denies", home)
+	}
+}
+
+func TestDecodeFileTools(t *testing.T) {
+	for _, c := range []struct {
+		tool, input, file string
+		writes            bool
+	}{
+		{"Read", `{"file_path":"/workspace/shared/a.ts"}`, "/workspace/shared/a.ts", false},
+		{"Write", `{"file_path":"/workspace/../home/node/x"}`, "/home/node/x", true},
+		{"Edit", `{"file_path":"a"}`, "/srv/a", true},
+		{"NotebookEdit", `{"notebook_path":"/workspace/a.ipynb"}`, "/workspace/a.ipynb", true},
+		{"Grep", `{"pattern":"x","path":"/workspace"}`, "", false},
+		{"mcp__popcan__Read", `{"file_path":"/x"}`, "", false},
+		{"Read", `[]`, "/srv", false},
+	} {
+		got := decode([]string{`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"` + c.tool + `","input":` + c.input + `}]}}`})
+		if u, ok := got[0].(agentcli.ToolUse); !ok || u.File != c.file || u.Writes != c.writes {
+			t.Errorf("%s %s: %+v", c.tool, c.input, got)
+		}
+	}
+}
+
 func FuzzDecoder(f *testing.F) {
 	for _, n := range []string{"done", "limited", "signed-out", "failed", "session-lost"} {
 		f.Add([]byte(strings.Join(recorded(f, n), "\n")))

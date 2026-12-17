@@ -15,6 +15,8 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/routing"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
 // externalRegistry lists the agent CLIs of this build. A new one is an adapter package and a line here.
@@ -64,4 +66,15 @@ func publicOnly(addrs func() ([]net.Addr, error), lan func() ([]netip.Prefix, er
 		}
 		return !slices.ContainsFunc(append(ipNets(list), own...), func(p netip.Prefix) bool { return p.Contains(a) })
 	}
+}
+
+// chatDrafts gives external agents the drafts of their chats as files.
+type chatDrafts struct{ s *skills.Service }
+
+func (d chatDrafts) Checkout(c toolbox.Caller, label string) host.Files {
+	return d.s.Checkout(c.Skills(), label)
+}
+
+func (d chatDrafts) Discard(ctx context.Context, c toolbox.Caller) {
+	_ = d.s.DiscardUnlessProposed(ctx, c.Skills())
 }

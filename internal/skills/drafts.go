@@ -111,7 +111,7 @@ func ActorOf(c Caller) string {
 		return "owner"
 	}
 	var b strings.Builder
-	for _, r := range strings.ToLower(c.Kind + "-" + c.ID) {
+	for _, r := range strings.ToLower(strings.TrimSuffix(c.Kind+"-"+c.ID+"-"+c.Draft, "-")) {
 		switch {
 		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
 			b.WriteRune(r)
@@ -161,6 +161,10 @@ func (s *Service) SaveDraft(ctx context.Context, c Caller, author, slug string, 
 			files, _ = splitShared(files)
 		} else if !errors.Is(err, ErrNotFound) {
 			return DraftRef{}, nil, err
+		} else if main == nil {
+			if files, err = s.repo.Loose(actor, slug); err != nil {
+				return DraftRef{}, nil, err
+			}
 		}
 	}
 	if files == nil {

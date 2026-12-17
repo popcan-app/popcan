@@ -23,6 +23,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentcli/gateway"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/mcp"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 type State string
@@ -439,6 +440,8 @@ type Turn struct {
 	System  string
 	Model   string
 	Session string
+	// Files gives the agent its draft in agentcli.WorkspaceDir; nil runs it without files.
+	Files Files
 }
 
 // Run sends one message and passes the agent's events to emit. The container is gone when Run returns, and
@@ -458,10 +461,21 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 	quiet := time.AfterFunc(h.o.Silence, func() { stop(ErrTooLong) })
 	defer quiet.Stop()
 
+	c := h.container(g, agentcli.RoleRun)
+	c.Name += "-" + ids.New("run")
+	var d *desk
+	if t.Files != nil {
+		if d, err = h.desk(ctx, &c, t.Files); err != nil {
+			h.o.Log.Warn("external agent: it runs without files", "agent", id, "err", err)
+		} else {
+			tools = deskTools{tools, d}
+			t.System += filesPrompt
+		}
+	}
 	token, end := h.o.Gateway.Open(tools, g.a.ToolMeta())
 	defer end()
 	caps := g.a.Info().Capabilities
-	at := agentcli.Turn{Prompt: t.Prompt, System: t.System, MCP: agentcli.MCP{URL: h.o.Gateway.MCPURL(), Token: token, CallTimeout: CallTimeout}}
+	at := agentcli.Turn{Prompt: t.Prompt, System: t.System, Workspace: d != nil, MCP: agentcli.MCP{URL: h.o.Gateway.MCPURL(), Token: token, CallTimeout: CallTimeout}}
 	if !caps.SystemPrompt {
 		at.Prompt, at.System = t.System+"\n\n"+t.Prompt, ""
 	}
@@ -475,10 +489,8 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 	if err != nil {
 		return ErrFailed
 	}
-	c := h.container(g, agentcli.RoleRun)
-	c.Name += "-" + ids.New("run")
 	maps.Copy(c.Env, cmd.Env)
-	c.Files = cmd.Files
+	c.Files, c.Dir = cmd.Files, cmd.Dir
 	c.Cmd = cmd.Argv
 	if cmd.Stdin != "" {
 		c.Cmd = append([]string{"sh", "-c", `exec "$@" < "$0"`, path.Join(agentcli.InputDir, cmd.Stdin)}, cmd.Argv...)
@@ -508,7 +520,16 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 				finish(ErrSignedOut)
 			case agentcli.Limited:
 				finish(&LimitedError{Reset: h.limited(g, e.Reset)})
+			case agentcli.NotKept:
 			default:
+				if d != nil {
+					if err := d.event(ev); err != nil {
+						h.o.Log.Warn("external agent: it was stopped, it changed or read a file outside the workspace", "agent", id)
+						finish(ErrFailed)
+						stop(ErrFailed)
+						return
+					}
+				}
 				if emitErr = emit(ev); emitErr != nil {
 					stop(emitErr)
 				}
@@ -517,6 +538,15 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 	}}
 	_, runErr := h.o.Runtime.Run(ctx, c, out)
 	end()
+	if d != nil {
+		d.wg.Wait()
+		d.mu.Lock()
+		refused := d.told()
+		d.mu.Unlock()
+		if len(refused) > 0 {
+			_ = emit(agentcli.NotKept{Files: refused})
+		}
+	}
 	if emitErr != nil {
 		return emitErr
 	}
@@ -543,6 +573,23 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 		return ErrUnavailable
 	}
 	return ErrFailed
+}
+
+var errOutside = errors.New("external agent: a file outside the workspace")
+
+// desk puts the draft's files into the container of a run.
+func (h *Host) desk(ctx context.Context, c *agentcli.Container, files Files) (*desk, error) {
+	all, err := files.Open(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d := &desk{ctx: context.WithoutCancel(ctx), files: files, rt: h.o.Runtime, name: c.Name, log: h.o.Log, last: time.Now(), open: map[string]agentcli.ToolUse{}}
+	d.uid, d.gid = ownerOf(c.User)
+	if c.Workspace, err = workspace.Pack(all, workspace.Folders, d.uid, d.gid); err != nil {
+		return nil, err
+	}
+	c.After = d.after
+	return d, nil
 }
 
 func (h *Host) limited(g *agent, reset time.Time) time.Time {

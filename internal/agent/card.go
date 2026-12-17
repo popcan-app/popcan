@@ -99,7 +99,8 @@ func (s *Service) CardCall(ctx context.Context, can func(scope string) bool, cha
 	if !slices.Contains(shown.Calls, tool) {
 		return toolbox.Result{}, ErrCardTool
 	}
-	caller := s.Caller(s.d.Settings(ctx))
+	conn, err := s.pick(ctx, c.Connection)
+	caller := s.callerOf(s.d.Settings(ctx), c, err == nil && conn.Kind == KindExternal)
 	agentCan := caller.Can
 	caller.Can = func(scope string) bool { return agentCan(scope) && can(scope) }
 	ctx, cancel := context.WithTimeout(ctx, ToolTimeout)

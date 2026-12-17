@@ -13,6 +13,7 @@ The contract of external agents: published agent CLIs that bring their own loop 
 
 - The contract has no place for a credential: an adapter names the CLI's own sign-in command, the hosts of its vendor's sign-in pages and a probe of which only the exit code is read.
 - A turn's prompt, system prompt and token travel in files, never in arguments or the environment.
+- Files of a workspace are data: a CLI gets them in `WorkspaceDir` (`Turn.Workspace`), never starts there and takes no settings, hooks, plugins, MCP servers or instructions from them by itself.
 - `Failed`, `Limited` and `SignedOut` carry no text, so a vendor's error cannot reach a log, a chat or an API answer.
 
 ## How to add an agent
@@ -21,10 +22,10 @@ The contract of external agents: published agent CLIs that bring their own loop 
    - `Info`: id (part of container and volume names), name, vendor, the vendor's terms, model suggestions, and which of resume, model and system prompt the CLI supports. The host folds a system prompt into the message when the CLI has none.
    - `Recipe`: a base image pinned by digest, a non-root user, the install script that fetches the CLI the way its vendor publishes it, a pinned version and the SHA-256 of the program per architecture. The install runs once into an empty volume, through the proxy.
    - `SignIn`: the vendor's own sign-in command, which prints a page, takes the code from standard input without a terminal and exits with 0; the hosts that page may be on; and a status command whose exit code says whether someone is signed in.
-   - `Turn`: argv, environment and files of one run. Turn off the CLI's own tools, file access and updates; give it `Turn.MCP` as its only MCP server with `CallTimeout`; pass `Turn.Session` to resume.
-   - `Decoder`: one line of output to events. Report usage per model call while it streams, or the budget can only stop a run at its end.
+   - `Turn`: argv, environment and files of one run. Turn off the CLI's own tools, file access and updates; with `Turn.Workspace` allow reading, searching and editing below `WorkspaceDir` and nothing else, no shell above all, since the container holds the sign-in; give it `Turn.MCP` as its only MCP server with `CallTimeout`; pass `Turn.Session` to resume.
+   - `Decoder`: one line of output to events. Report usage per model call while it streams, or the budget can only stop a run at its end. Name the file of the CLI's own file tools (`ToolUse.File`, `Writes`).
 2. Read the vendor's terms first: some plans may not be used by other programs. Only an unmodified CLI the owner signed in to belongs here.
-3. Record real output (done, limit, signed out, error, lost session) into `testdata/` and run `agentclitest.Run` on it; add a fuzz target for the decoder.
+3. Record real output (done, limit, signed out, error, lost session) into `testdata/` and run `agentclitest.Run` on it; add a fuzz target for the decoder and the CLI to `TestITWorkspaceIsData`.
 4. Add one line to `externalRegistry` in `internal/app/external.go`, and the package to the untrusted parsers in `AGENTS.md`.
 
 Nothing else changes: the panel lists what the registry holds.

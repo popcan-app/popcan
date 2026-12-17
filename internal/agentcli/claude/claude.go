@@ -25,7 +25,24 @@ const (
 	promptFile = "prompt"
 	systemFile = "system"
 	mcpFile    = "mcp.json"
+	// settingsFile is the only settings the CLI reads in a run with files.
+	settingsFile = "settings.json"
+	// neutral is an empty folder of the image nobody can write to.
+	neutral   = "/srv"
+	fileTools = "Read,Edit,Write,Glob,Grep"
 )
+
+// settings switch off all a file of the workspace could make the CLI run, also where a flag already does.
+func settings() map[string]any {
+	deny := []string{"Bash", "WebFetch", "WebSearch", "Task", "Skill", "NotebookEdit"}
+	for _, dir := range []string{"home", "root", "proc", "sys", "dev", "run", "var", "etc", "opt", "tmp"} {
+		deny = append(deny, "Read(//"+dir+"/**)", "Edit(//"+dir+"/**)")
+	}
+	return map[string]any{
+		"disableAllHooks": true,
+		"permissions":     map[string]any{"blockReadsOutsideWorkingDirectories": true, "disableBypassPermissionsMode": "disable", "deny": deny},
+	}
+}
 
 type Adapter struct{}
 
@@ -82,13 +99,21 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	if err != nil {
 		return agentcli.Command{}, agentcli.ErrTurn
 	}
-	argv := []string{
-		"claude", "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-		"--tools", "", "--setting-sources", "", "--disable-slash-commands", "--no-chrome",
-		"--strict-mcp-config", "--mcp-config", path.Join(agentcli.InputDir, mcpFile),
-		"--allowedTools", "mcp__" + agentcli.ServerName, "--permission-mode", "dontAsk",
-	}
 	files := map[string][]byte{promptFile: []byte(literal(t.Prompt)), mcpFile: conf}
+	tools, allowed, dir := "", []string{"mcp__" + agentcli.ServerName}, ""
+	argv := []string{"claude", "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"}
+	if t.Workspace {
+		if files[settingsFile], err = json.Marshal(settings()); err != nil {
+			return agentcli.Command{}, agentcli.ErrTurn
+		}
+		tools, dir = fileTools, neutral
+		allowed = append(allowed, "Read(/"+agentcli.WorkspaceDir+"/**)", "Edit(/"+agentcli.WorkspaceDir+"/**)")
+		argv = append(argv, "--restricted", "--add-dir", agentcli.WorkspaceDir, "--settings", path.Join(agentcli.InputDir, settingsFile))
+	}
+	argv = append(argv,
+		"--tools", tools, "--setting-sources", "", "--disable-slash-commands", "--no-chrome",
+		"--strict-mcp-config", "--mcp-config", path.Join(agentcli.InputDir, mcpFile), "--allowedTools")
+	argv = append(append(argv, allowed...), "--permission-mode", "dontAsk")
 	if t.System != "" {
 		files[systemFile] = []byte(t.System)
 		argv = append(argv, "--system-prompt-file", path.Join(agentcli.InputDir, systemFile))
@@ -99,7 +124,7 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	if t.Session != "" {
 		argv = append(argv, "--resume", t.Session)
 	}
-	return agentcli.Command{Argv: argv, Files: files, Stdin: promptFile, Env: map[string]string{
+	return agentcli.Command{Argv: argv, Files: files, Stdin: promptFile, Dir: dir, Env: map[string]string{
 		"CLAUDE_CODE_DISABLE_ATTACHMENTS":        "1",
 		"CLAUDE_CODE_DISABLE_AUTO_MEMORY":        "1",
 		"CLAUDE_CODE_DISABLE_CLAUDE_MDS":         "1",

@@ -42,6 +42,8 @@ type Caller struct {
 	Kind  string
 	ID    string
 	Label string
+	// Draft keeps the drafts of one chat apart from the caller's others.
+	Draft string
 	Can   func(scope string) bool
 }
 
@@ -59,7 +61,7 @@ func (c Caller) Skills() skills.Caller {
 	if c.Kind == "owner" {
 		return skills.Caller{Kind: "owner"}
 	}
-	return skills.Caller{Kind: c.Kind, ID: c.ID, Allow: func(need string) bool { return c.can(skills.NeedScope(need)) }}
+	return skills.Caller{Kind: c.Kind, ID: c.ID, Draft: c.Draft, Allow: func(need string) bool { return c.can(skills.NeedScope(need)) }}
 }
 
 func (c Caller) widgetOwner() string { return c.Kind + ":" + c.ID }

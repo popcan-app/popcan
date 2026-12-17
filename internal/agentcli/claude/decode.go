@@ -2,6 +2,7 @@ package claude
 
 import (
 	"encoding/json"
+	"path"
 	"strings"
 	"time"
 
@@ -96,7 +97,9 @@ func (d *decoder) Line(raw []byte) []agentcli.Event {
 			case b.Type == "text" && strings.TrimSpace(b.Text) != "":
 				out = append(out, agentcli.Text{Text: b.Text})
 			case b.Type == "tool_use" && b.ID != "":
-				out = append(out, agentcli.ToolUse{ID: b.ID, Name: strings.TrimPrefix(b.Name, "mcp__"+agentcli.ServerName+"__"), Input: b.Input})
+				use := agentcli.ToolUse{ID: b.ID, Name: strings.TrimPrefix(b.Name, "mcp__"+agentcli.ServerName+"__"), Input: b.Input}
+				use.File, use.Writes = fileOf(b.Name, b.Input)
+				out = append(out, use)
 			}
 		}
 	case "user":
@@ -116,6 +119,30 @@ func (d *decoder) Line(raw []byte) []agentcli.Event {
 		out = d.result(l)
 	}
 	return out
+}
+
+// fileOf is the file one of the CLI's own tools works on.
+func fileOf(tool string, input json.RawMessage) (file string, writes bool) {
+	switch tool {
+	case "Read":
+	case "Edit", "Write", "MultiEdit", "NotebookEdit":
+		writes = true
+	default:
+		return "", false
+	}
+	var in struct {
+		File     string `json:"file_path"`
+		Notebook string `json:"notebook_path"`
+	}
+	_ = json.Unmarshal(input, &in)
+	file = in.File
+	if file == "" {
+		file = in.Notebook
+	}
+	if !path.IsAbs(file) {
+		file = path.Join(neutral, file)
+	}
+	return path.Clean(file), writes
 }
 
 func (d *decoder) stream(l line) []agentcli.Event {

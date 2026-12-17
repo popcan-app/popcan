@@ -84,12 +84,13 @@ type runTools struct {
 	j     *job
 	mu    sync.Mutex
 	cards cardLog
+	files bool
 }
 
 func (r *runTools) Tools() []toolbox.Tool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.j.s.tools(r.j.caller, r.j.skill.Load())
+	return r.j.s.tools(r.j.caller, r.files || r.j.skill.Load())
 }
 
 func (r *runTools) Call(ctx context.Context, name string, args json.RawMessage) (toolbox.Result, bool) {
@@ -144,6 +145,9 @@ func (j *job) external(ctx context.Context) error {
 	if session == "" {
 		turn.Prompt = prompt(rows, 0)
 	}
+	if s.d.Workspace != nil && j.caller.Can("skills.read") && j.caller.Can("skills.draft") {
+		turn.Files, tools.files = s.d.Workspace.Checkout(j.caller, j.l.name), true
+	}
 	err = s.d.External.Run(ctx, j.p.External, turn, tools, rec.event)
 	if errors.Is(err, host.ErrSession) && session != "" && rec.events == 0 {
 		turn.Session, turn.Prompt = "", prompt(rows, 0)
@@ -155,6 +159,12 @@ func (j *job) external(ctx context.Context) error {
 	rec.close()
 	if rec.calls > 0 && rec.session != "" {
 		_ = s.d.Q.SetAgentChatSession(rec.ctx, db.SetAgentChatSessionParams{Session: rec.session, Connection: j.p.Connection, ID: id})
+	}
+	if len(rec.notKept) > 0 {
+		text := "These files are not in the draft as I wrote them:\n" + strings.Join(rec.notKept, "\n")
+		if failed := rec.add("assistant", Block{Type: BlockText, Text: textcap.Clean(text, maxAgentText)}); failed != nil && err == nil {
+			err = failed
+		}
 	}
 	return err
 }
@@ -173,6 +183,7 @@ type recorder struct {
 	calls   int
 	bytes   int64
 	session string
+	notKept []string
 }
 
 var sessionID = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$`)
@@ -182,6 +193,10 @@ func (r *recorder) event(ev agentcli.Event) error {
 		if sessionID.MatchString(e.ID) {
 			r.session = e.ID
 		}
+		return nil
+	}
+	if e, ok := ev.(agentcli.NotKept); ok {
+		r.notKept = append(r.notKept, e.Files...)
 		return nil
 	}
 	if r.events++; r.events > maxAgentEvents {
@@ -195,6 +210,9 @@ func (r *recorder) event(ev agentcli.Event) error {
 	case agentcli.ToolUse:
 		if _, dup := r.open[e.ID]; dup {
 			return nil
+		}
+		if e.Writes {
+			r.j.skill.Store(true)
 		}
 		r.n++
 		own := "ext_" + strconv.FormatInt(r.bytes, 36) + "_" + strconv.Itoa(r.n)

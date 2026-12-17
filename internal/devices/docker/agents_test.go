@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/agentcli"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -30,6 +31,9 @@ type agentEngine struct {
 	isolated bool
 	hang     chan struct{}
 	stdin    string
+	// files is the tar of /workspace, and paused whether the container is.
+	files  []byte
+	paused bool
 }
 
 func frame(kind byte, s string) []byte {
@@ -88,6 +92,19 @@ func (f *agentEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			close(f.hang)
 			<-r.Context().Done()
 		}
+	case strings.HasSuffix(path, "/pause"), strings.HasSuffix(path, "/unpause"):
+		f.mu.Lock()
+		f.paused = strings.HasSuffix(path, "/pause")
+		f.mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	case strings.HasSuffix(path, "/kill") && f.paused:
+		fail(w, 409, "the container is paused")
+	case strings.HasSuffix(path, "/archive") && r.Method == http.MethodGet:
+		if f.files == nil {
+			fail(w, 404, "no such container")
+			return
+		}
+		_, _ = w.Write(f.files)
 	case strings.HasSuffix(path, "/wait"):
 		_, _ = w.Write([]byte(`{"StatusCode":4}`))
 	case strings.HasSuffix(path, "/exec"):
@@ -201,6 +218,99 @@ func TestAgentContainerIsHardened(t *testing.T) {
 	}
 	if gone := f.find(http.MethodDelete, "/containers/popcan-agent-x-run"); len(gone) != 2 || !strings.Contains(gone[1].query, "v=1") {
 		t.Fatal("the container stays with its files", gone)
+	}
+}
+
+func (f *agentEngine) order(paths ...string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, c := range f.calls {
+		for _, p := range paths {
+			if strings.HasSuffix(c.path, p) {
+				out = append(out, c.method+p)
+			}
+		}
+	}
+	return out
+}
+
+func TestAgentWorkspace(t *testing.T) {
+	f := &agentEngine{files: []byte("the files")}
+	a := agentsOn(t, f, "")
+	c := runContainer()
+	var got string
+	c.Dir, c.Workspace = "/srv", []byte("a tar")
+	c.After = func(r io.Reader) { b, _ := io.ReadAll(r); got = string(b) }
+	if _, err := a.Run(t.Context(), c, io.Discard); err != nil || got != "the files" {
+		t.Fatal(got, err)
+	}
+	var cc containerConfig
+	if err := json.Unmarshal([]byte(f.find(http.MethodPost, "/containers/create")[0].body), &cc); err != nil {
+		t.Fatal(err)
+	}
+	last := cc.HostConfig.Mounts[len(cc.HostConfig.Mounts)-1]
+	if cc.WorkingDir != "/srv" || last != (mount{Type: "volume", Target: "/workspace"}) || len(cc.HostConfig.Ulimits) != 1 {
+		t.Fatalf("%+v", cc)
+	}
+	if puts := f.find(http.MethodPut, "/containers/popcan-agent-x-run/archive"); len(puts) != 2 || puts[1].query != "path=%2Fworkspace" || puts[1].body != "a tar" {
+		t.Fatal(puts)
+	}
+	if got := f.order("/archive", "/start", "/kill"); !slices.Equal(got, []string{"PUT/archive", "PUT/archive", "POST/start", "POST/kill", "GET/archive"}) {
+		t.Fatal(got)
+	}
+
+	f = &agentEngine{files: []byte("the files"), hang: make(chan struct{})}
+	a = agentsOn(t, f, "")
+	got = ""
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() {
+		<-f.hang
+		for len(f.find(http.MethodPost, "/containers/popcan-agent-x-run/start")) == 0 {
+			time.Sleep(time.Millisecond)
+		}
+		time.Sleep(50 * time.Millisecond)
+		f.mu.Lock()
+		f.paused = true
+		f.mu.Unlock()
+		cancel()
+	}()
+	if _, err := a.Run(ctx, c, io.Discard); !errors.Is(err, context.Canceled) || got != "the files" {
+		t.Fatal("a stopped run lost its files", got, err)
+	}
+
+	f = &agentEngine{}
+	a = agentsOn(t, f, "")
+	got = "nothing"
+	if _, err := a.Run(t.Context(), c, io.Discard); err != nil || got != "" {
+		t.Fatal("nobody is told that the files are gone", got, err)
+	}
+}
+
+func TestAgentExchange(t *testing.T) {
+	f := &agentEngine{files: []byte("the files")}
+	a := agentsOn(t, f, "")
+	if err := a.Exchange(t.Context(), "run", func(r io.Reader) ([]byte, error) {
+		b, _ := io.ReadAll(r)
+		return append(b, " back"...), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.order("/pause", "/unpause", "/archive"); !slices.Equal(got, []string{"POST/pause", "GET/archive", "PUT/archive", "POST/unpause"}) {
+		t.Fatal(got)
+	}
+	if put := f.find(http.MethodPut, "/containers/run/archive"); put[0].body != "the files back" {
+		t.Fatal(put)
+	}
+	bad := errors.New("bad")
+	if err := a.Exchange(t.Context(), "run", func(io.Reader) ([]byte, error) { return []byte("x"), bad }); !errors.Is(err, bad) {
+		t.Fatal(err)
+	}
+	if err := a.Exchange(t.Context(), "run", func(io.Reader) ([]byte, error) { return nil, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.find(http.MethodPut, "/containers/run/archive")) != 1 || f.paused {
+		t.Fatal("it wrote after an error or stays paused")
 	}
 }
 

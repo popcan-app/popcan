@@ -2,6 +2,7 @@ package antigravity
 
 import (
 	"encoding/json"
+	"path"
 	"strconv"
 	"strings"
 
@@ -11,6 +12,8 @@ import (
 const (
 	mcpTool  = "call_mcp_tool"
 	readTool = "read_file"
+	// projectDir is where the CLI starts.
+	projectDir = "/tmp/work"
 
 	maxSteps = 4096
 	maxText  = 4 << 20
@@ -113,7 +116,8 @@ func (d *decoder) step(l line) []agentcli.Event {
 			out = append(out, agentcli.Usage{Model: d.model, Calls: 1, Input: max(u.Usage.Input, 0), Output: max(u.Usage.Output, 0), Cached: max(u.Usage.Cached, 0)})
 		}
 	case "tool":
-		if u.Tool.Name == "" || u.Tool.Name == readTool {
+		file, writes := fileOf(u.Tool.Name, u.Tool.Parameters)
+		if u.Tool.Name == "" || u.Tool.Name == readTool && !strings.HasPrefix(file, agentcli.WorkspaceDir+"/") {
 			return nil
 		}
 		id := strconv.FormatInt(u.Index, 10)
@@ -123,7 +127,7 @@ func (d *decoder) step(l line) []agentcli.Event {
 			if name == mcpTool {
 				name, in = called(in)
 			}
-			out = append(out, agentcli.ToolUse{ID: id, Name: name, Input: in})
+			out = append(out, agentcli.ToolUse{ID: id, Name: name, Input: in, File: file, Writes: writes})
 		}
 		if last {
 			r := agentcli.ToolResult{ID: id, Text: plain(u.Tool.Output), Failed: u.State != "DONE" || u.Tool.Error != nil}
@@ -134,6 +138,23 @@ func (d *decoder) step(l line) []agentcli.Event {
 		}
 	}
 	return out
+}
+
+// fileOf is the file one of the CLI's own tools works on.
+func fileOf(tool string, raw json.RawMessage) (file string, writes bool) {
+	switch tool {
+	case readTool:
+	case "write_file", "edit_file":
+		writes = true
+	default:
+		return "", false
+	}
+	var p struct{ Path string }
+	_ = json.Unmarshal(raw, &p)
+	if !path.IsAbs(p.Path) {
+		p.Path = path.Join(projectDir, p.Path)
+	}
+	return path.Clean(p.Path), writes
 }
 
 // called unwraps the one tool the CLI has for every MCP call.

@@ -3,6 +3,7 @@ package docker
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agentcli"
@@ -28,6 +30,8 @@ const (
 	agentMemory = 2 << 30
 	agentPids   = 512
 	agentCPUs   = 2_000_000_000
+	// agentFile is the largest file a CLI with a workspace may write.
+	agentFile = 256 << 20
 )
 
 // Agents runs the containers of external agents. They never touch the devices' networks.
@@ -72,7 +76,7 @@ func (a *Agents) network(ctx context.Context, c Config, e *engine) error {
 
 func agentConfig(c agentcli.Container, network string) containerConfig {
 	cc := containerConfig{
-		Image: c.Image, Cmd: c.Cmd, User: c.User, WorkingDir: "/tmp",
+		Image: c.Image, Cmd: c.Cmd, User: c.User, WorkingDir: cmp.Or(c.Dir, "/tmp"),
 		Labels: map[string]string{labelAgent: c.Agent, labelAgentRole: string(c.Role)}, OpenStdin: c.Input != nil, StdinOnce: c.Input != nil,
 	}
 	if c.Stamp != "" {
@@ -102,6 +106,10 @@ func agentConfig(c agentcli.Container, network string) containerConfig {
 	}
 	if len(c.Files) > 0 {
 		hc.Mounts = append(hc.Mounts, mount{Type: "volume", Target: agentcli.InputDir})
+	}
+	if c.Workspace != nil {
+		hc.Mounts = append(hc.Mounts, mount{Type: "volume", Target: agentcli.WorkspaceDir})
+		hc.Ulimits = []ulimit{{Name: "fsize", Soft: agentFile, Hard: agentFile}}
 	}
 	return cc
 }
@@ -139,15 +147,74 @@ func (a *Agents) create(ctx context.Context, c agentcli.Container) (*engine, err
 	if err := a.p.createContainer(ctx, e, c.Name, agentConfig(c, conf.Network)); err != nil {
 		return nil, err
 	}
-	if len(c.Files) == 0 {
-		return e, nil
+	var err error
+	if len(c.Files) > 0 {
+		err = fill(ctx, e, c.Name, agentcli.InputDir, filesArchive(c.Files))
 	}
-	err := e.doRaw(ctx, http.MethodPut, "/containers/"+url.PathEscape(c.Name)+"/archive", url.Values{"path": {agentcli.InputDir}}, filesArchive(c.Files), "application/x-tar")
+	if err == nil && c.Workspace != nil {
+		err = fill(ctx, e, c.Name, agentcli.WorkspaceDir, c.Workspace)
+	}
 	if err != nil {
 		a.drop(ctx, e, c.Name)
 		return nil, mapErr(err)
 	}
 	return e, nil
+}
+
+func fill(ctx context.Context, e *engine, name, dir string, files []byte) error {
+	return e.doRaw(ctx, http.MethodPut, "/containers/"+url.PathEscape(name)+"/archive", url.Values{"path": {dir}}, files, "application/x-tar")
+}
+
+func workspaceOf(ctx context.Context, e *engine, name string, read func(files io.Reader) error) error {
+	res, err := e.request(ctx, http.MethodGet, "/containers/"+url.PathEscape(name)+"/archive", url.Values{"path": {agentcli.WorkspaceDir}}, nil, "")
+	if err != nil {
+		return mapErr(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	return read(res.Body)
+}
+
+// Exchange pauses the container, so nothing it writes meanwhile gets lost between the two copies.
+func (a *Agents) Exchange(ctx context.Context, name string, swap func(files io.Reader) ([]byte, error)) error {
+	_, e := a.p.config(ctx)
+	path := "/containers/" + url.PathEscape(name)
+	if err := e.do(ctx, http.MethodPost, path+"/pause", nil, nil, nil); err != nil {
+		return mapErr(err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+		defer cancel()
+		_ = e.do(ctx, http.MethodPost, path+"/unpause", nil, nil, nil)
+	}()
+	var back []byte
+	if err := workspaceOf(ctx, e, name, func(files io.Reader) (err error) {
+		back, err = swap(files)
+		return err
+	}); err != nil || len(back) == 0 {
+		return err
+	}
+	return mapErr(fill(ctx, e, name, agentcli.WorkspaceDir, back))
+}
+
+// collect stops the container and hands its files over.
+func (a *Agents) collect(ctx context.Context, e *engine, c agentcli.Container) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	defer cancel()
+	path := "/containers/" + url.PathEscape(c.Name)
+	if e.do(ctx, http.MethodPost, path+"/kill", nil, nil, nil) != nil {
+		_ = e.do(ctx, http.MethodPost, path+"/unpause", nil, nil, nil)
+		_ = e.do(ctx, http.MethodPost, path+"/kill", nil, nil, nil)
+	}
+	_ = e.do(ctx, http.MethodPost, path+"/wait", nil, nil, nil)
+	given := false
+	_ = workspaceOf(ctx, e, c.Name, func(files io.Reader) error {
+		given = true
+		c.After(files)
+		return nil
+	})
+	if !given {
+		c.After(strings.NewReader(""))
+	}
 }
 
 func (a *Agents) drop(ctx context.Context, e *engine, name string) {
@@ -182,6 +249,12 @@ func (a *Agents) Run(ctx context.Context, c agentcli.Container, out io.Writer) (
 		return 0, err
 	}
 	defer a.drop(ctx, e, c.Name)
+	started := false
+	defer func() {
+		if started && c.After != nil {
+			a.collect(ctx, e, c)
+		}
+	}()
 	path := "/containers/" + url.PathEscape(c.Name)
 	body, err := attach(ctx, e, path, c.Input)
 	if err != nil {
@@ -191,6 +264,7 @@ func (a *Agents) Run(ctx context.Context, c agentcli.Container, out io.Writer) (
 	if err := a.p.startContainer(ctx, e, c.Name); err != nil {
 		return 0, mapErr(err)
 	}
+	started = true
 	if err := demux(out, body); err != nil {
 		if ctx.Err() != nil {
 			return 0, ctx.Err()

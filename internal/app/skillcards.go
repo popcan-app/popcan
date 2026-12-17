@@ -12,6 +12,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/audit"
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -76,13 +77,21 @@ func subject(a skills.SkillApply) string {
 	return "the workspace"
 }
 
+// sender is who an actor's cards come from: muting an agent mutes it in every chat.
+func sender(actor string) string {
+	if who, chat, ok := strings.Cut(actor, "-chat-"); ok && ids.Valid(chat, "") {
+		return who
+	}
+	return actor
+}
+
 func (n skillNotices) SelfApplied(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
 	if n.audit != nil {
 		_ = n.audit.Record(ctx, "agent:"+a.Actor, "skills-self-apply", cmp.Or(a.Slug, strings.Join(a.Modules, ":"), "workspace"), http.StatusOK)
 	}
 	who := asking(ctx, a.Caller)
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
-		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + a.Actor,
+		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
 		Title: who + " changed " + subject(a), Body: noteText(a.Note, nil), Details: patchText(diff),
 		Options: []string{answerKeep, answerRevert}, TTL: cardTTL, Skill: a.Slug,
 	})
@@ -97,7 +106,7 @@ func (n skillNotices) Proposed(ctx context.Context, a skills.SkillApply, diff []
 		slices.SortStableFunc(diff, func(x, y skills.FileDiff) int { return cmp.Compare(steersLast(x), steersLast(y)) })
 	}
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
-		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + a.Actor,
+		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
 		Title: who + " proposes a change to " + subject(a), Body: body, Details: patchText(diff),
 		Options: []string{take, answerDrop}, TTL: cardTTL, Skill: a.Slug,
 	})

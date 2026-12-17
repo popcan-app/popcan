@@ -12,6 +12,9 @@ const (
 	InputDir = "/run/popcan"
 	// ProgramDir is where the installed program is mounted, read-only.
 	ProgramDir = "/opt/agent"
+	// WorkspaceDir has the files of the actor's draft in a run that gets them. They are data written by others: a CLI
+	// never starts there and never reads its own settings, hooks, plugins or MCP servers from there.
+	WorkspaceDir = "/workspace"
 	// ServerName is the MCP server name every agent gets.
 	ServerName = "popcan"
 )
@@ -76,6 +79,8 @@ type Turn struct {
 	Model   string
 	Session string
 	MCP     MCP
+	// Workspace lets the CLI read and change files in WorkspaceDir with its own tools, and nothing else.
+	Workspace bool
 }
 
 // Command is one run of the CLI. Files are written to InputDir; Stdin names the one the CLI reads.
@@ -84,6 +89,8 @@ type Command struct {
 	Env   map[string]string
 	Files map[string][]byte
 	Stdin string
+	// Dir is where the CLI starts, /tmp when empty. Never WorkspaceDir.
+	Dir string
 }
 
 type Adapter interface {
@@ -112,6 +119,9 @@ type (
 		ID    string
 		Name  string
 		Input json.RawMessage
+		// File is the file a tool of the CLI itself works on, Writes says that it changes it.
+		File   string
+		Writes bool
 	}
 	ToolResult struct {
 		ID     string
@@ -128,7 +138,9 @@ type (
 		Written int64
 	}
 	// Limited means the plan's limit was hit. Reset is zero when the agent did not say.
-	Limited     struct{ Reset time.Time }
+	Limited struct{ Reset time.Time }
+	// NotKept are files the agent wrote that did not get into the draft, with the reasons. The host says it, after the run.
+	NotKept     struct{ Files []string }
 	SignedOut   struct{}
 	SessionLost struct{}
 	// Failed is any other error. The agent's own text never travels with it.
@@ -142,6 +154,7 @@ func (ToolUse) event()     {}
 func (ToolResult) event()  {}
 func (Usage) event()       {}
 func (Limited) event()     {}
+func (NotKept) event()     {}
 func (SignedOut) event()   {}
 func (SessionLost) event() {}
 func (Failed) event()      {}

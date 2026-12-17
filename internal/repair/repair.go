@@ -320,12 +320,12 @@ func (s *Service) start(ctx context.Context, r runs.SkillRun, release func()) (R
 	s.running[r.Skill] = ""
 	s.mu.Unlock()
 	if err := s.d.Skills.Hold(skills.AsBackground(ctx), caller(), "the repair of "+r.Ref, r.Skill); err != nil {
-		s.free(r.Skill)
+		s.free(r.Skill, "")
 		return Repair{}, err
 	}
 	rep := Repair{ID: s.record(ctx, r, StatusRunning), Run: r.ID, Status: StatusRunning}
 	if rep.ID == "" {
-		s.free(r.Skill)
+		s.free(r.Skill, "")
 		return Repair{}, ErrLimit
 	}
 	var w *work.Work
@@ -334,11 +334,17 @@ func (s *Service) start(ctx context.Context, r runs.SkillRun, release func()) (R
 	}
 	chat, err := s.d.Agent.Create(ctx, "Repair "+r.Ref, agent.SourceRepair, r.TaskID)
 	if err != nil {
-		s.free(r.Skill)
+		s.free(r.Skill, "")
 		s.close(ctx, Repair{ID: rep.ID, Run: r.ID, Status: StatusUnfixed}, "")
 		return Repair{}, err
 	}
 	rep.Chat = chat.ID
+	s.d.Skills.ReleaseBackground(caller(), r.Skill)
+	if err := s.d.Skills.Hold(skills.AsBackground(ctx), editor(chat.ID), "the repair of "+r.Ref, r.Skill); err != nil {
+		s.free(r.Skill, chat.ID)
+		s.close(ctx, Repair{ID: rep.ID, Run: r.ID, Status: StatusUnfixed, Chat: chat.ID}, "")
+		return Repair{}, err
+	}
 	s.mu.Lock()
 	s.running[r.Skill] = chat.ID
 	if w != nil {
@@ -354,6 +360,13 @@ func (s *Service) start(ctx context.Context, r runs.SkillRun, release func()) (R
 
 func caller() skills.Caller { return skills.Caller{Kind: "agent", ID: agent.CallerID} }
 
+// editor is who the tools of a repair's chat run as: its draft and its lease are the chat's own.
+func editor(chat string) skills.Caller {
+	c := caller()
+	c.Draft = chat
+	return c
+}
+
 // Yield stops the repair of a skill somebody edits now; it ends unfixed.
 func (s *Service) Yield(skill string) {
 	s.mu.Lock()
@@ -364,8 +377,8 @@ func (s *Service) Yield(skill string) {
 	}
 }
 
-func (s *Service) free(skill string) {
-	s.d.Skills.ReleaseBackground(caller(), skill)
+func (s *Service) free(skill, chat string) {
+	s.d.Skills.ReleaseBackground(editor(chat), skill)
 	s.mu.Lock()
 	delete(s.running, skill)
 	s.mu.Unlock()
@@ -383,7 +396,7 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 		if s.d.Tasks != nil && r.TaskID != "" {
 			s.d.Tasks.Repaired(context.WithoutCancel(ctx), r.TaskID, r.ID, rep.Resumed, status)
 		}
-		s.free(r.Skill)
+		s.free(r.Skill, rep.Chat)
 		s.close(context.WithoutCancel(ctx), rep, fixedTree)
 	}()
 	rep.Status = StatusUnfixed

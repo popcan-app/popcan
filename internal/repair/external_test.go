@@ -17,12 +17,14 @@ import (
 	"github.com/popcan-app/popcan/internal/skills"
 )
 
-func externalBench(t *testing.T) (*bench, *clifake.Runtime) {
+func externalBench(t *testing.T) (*bench, *clifake.Runtime) { return externalBenchWith(t, true) }
+
+func externalBenchWith(t *testing.T, files bool) (*bench, *clifake.Runtime) {
 	t.Helper()
 	rt := &clifake.Runtime{SignedIn: true}
 	h := host.New(host.Options{Registry: agentcli.Registry{clifake.New()}, Runtime: rt, Gateway: gateway.New(gateway.Options{Port: -1})})
 	t.Cleanup(func() { _ = h.Close() })
-	b := newBenchOn(t, "", h)
+	b := newBenchOn(t, "", h, files)
 	for end := time.Now().Add(10 * time.Second); h.Ready(t.Context(), clifake.ID) != nil; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("not ready")
@@ -76,6 +78,42 @@ func TestExternalAgentRepairsTheOwnersTask(t *testing.T) {
 	}
 }
 
+func TestExternalAgentRepairsWithItsFiles(t *testing.T) {
+	b, rt := externalBench(t)
+	const index = "workflows/promo/index.ts"
+	rt.Set(func(r *clifake.Runtime) {
+		r.Script = func(c *clifake.CLI) {
+			src, ok := c.Disk.Read(index)
+			if !ok {
+				t.Errorf("no %s in %v", index, c.Disk.Files())
+			}
+			if err := c.Write(index, strings.Replace(src, "Promoz", "Promos", 1)); err != nil {
+				t.Error(err)
+			}
+			if l, ok := b.sk.EditedBy("promo"); !ok || !l.Background {
+				t.Error("the repair does not hold the skill", l)
+			}
+			if text, failed := c.Use("workspace_test", "{}"); failed || !strings.Contains(text, "promo") {
+				t.Errorf("%v %s", failed, text)
+			}
+			if text, failed := c.Use("skills_apply", `{"slug":"promo","note":"The tab is called Promos now"}`); failed {
+				t.Error(text)
+			}
+			c.End("done", 0)
+		}
+	})
+	b.task("task_1")
+	if rep := b.repaired(); rep.Status != repair.StatusFixed || rep.Resumed == "" {
+		t.Fatalf("%+v", rep)
+	}
+	if l, held := b.sk.EditedBy("promo"); held {
+		t.Fatal("the repair keeps the skill", l)
+	}
+	if d, err := b.sk.Repo().Drafts(""); err != nil || len(d) != 0 {
+		t.Fatal(d, err)
+	}
+}
+
 func TestExternalAgentLeavesATokensTask(t *testing.T) {
 	b, rt := externalBench(t)
 	b.task("tok_1")
@@ -94,7 +132,7 @@ func TestExternalAgentLeavesATokensTask(t *testing.T) {
 }
 
 func TestSkillToolsAppearOnceTheChatWorksOnASkill(t *testing.T) {
-	b, rt := externalBench(t)
+	b, rt := externalBenchWith(t, false)
 	var before, after []string
 	rt.Set(func(r *clifake.Runtime) {
 		r.Script = func(c *clifake.CLI) {

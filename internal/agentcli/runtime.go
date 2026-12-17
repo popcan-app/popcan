@@ -31,6 +31,12 @@ type Container struct {
 	Home, HomePath       string
 	// Files are written to InputDir, readable and never writable for the agent.
 	Files map[string][]byte
+	// Dir is the working directory, /tmp when empty.
+	Dir string
+	// Workspace is a tar that fills WorkspaceDir before the start; nil leaves the folder out.
+	Workspace []byte
+	// After is called by Run with a tar of WorkspaceDir once the container has stopped, also when ctx ended it.
+	After func(files io.Reader)
 	// Input is the standard input of Run, when set.
 	Input io.Reader
 	// Stamp tells a container made from the same recipe and settings.
@@ -46,6 +52,8 @@ type Runtime interface {
 	Stamp(ctx context.Context, name string) (string, error)
 	// Run starts a container, copies its standard output to out, and removes it when it ends or ctx does.
 	Run(ctx context.Context, c Container, out io.Writer) (exit int, err error)
+	// Exchange freezes a running container, gives swap a tar of WorkspaceDir and writes the tar it answers there.
+	Exchange(ctx context.Context, name string, swap func(files io.Reader) ([]byte, error)) error
 	// Exec runs a command in a kept container and returns only its exit code.
 	Exec(ctx context.Context, name string, argv []string) (exit int, err error)
 	Remove(ctx context.Context, name string) error

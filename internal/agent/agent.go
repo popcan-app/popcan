@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -118,6 +119,15 @@ type Deps struct {
 	Work func(ctx context.Context, c Chat) (context.Context, func())
 	// External runs agent CLIs with their own loop and sign-in; nil when this server cannot.
 	External External
+	// Workspace gives external agents their drafts as files; nil runs them without.
+	Workspace Workspace
+}
+
+// Workspace keeps the drafts of chats.
+type Workspace interface {
+	Checkout(c toolbox.Caller, label string) host.Files
+	// Discard forgets what the caller drafted, unless the owner is still asked about it.
+	Discard(ctx context.Context, c toolbox.Caller)
 }
 
 type Chat struct {
@@ -133,6 +143,8 @@ type Chat struct {
 	OutputTokens int64  `json:"outputTokens"`
 	CreatedAt    int64  `json:"createdAt"`
 	UpdatedAt    int64  `json:"updatedAt"`
+	// external says that an external agent has worked in this chat.
+	external bool
 }
 
 type live struct {
@@ -198,8 +210,24 @@ func (s *Service) Caller(st Settings) toolbox.Caller {
 	return toolbox.Caller{Kind: "agent", ID: CallerID, Label: CallerLabel, Can: func(sc string) bool { return slices.Contains(scopes, sc) }}
 }
 
+// callerOf is who a chat's tools run as. A repair and a chat an external agent works in, or once did, have a draft of
+// their own.
+func (s *Service) callerOf(st Settings, c Chat, external bool) toolbox.Caller {
+	out := s.Caller(st)
+	if external || c.external || c.Source == SourceRepair {
+		out.Draft = c.ID
+	}
+	return out
+}
+
+func (s *Service) forget(ctx context.Context, chat string) {
+	if s.d.Workspace != nil {
+		s.d.Workspace.Discard(ctx, toolbox.Caller{Kind: "agent", ID: CallerID, Draft: chat})
+	}
+}
+
 func fromRow(r db.AgentChat) Chat {
-	return Chat{ID: r.ID, Title: r.Title, Source: r.Source, TaskID: r.TaskID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	return Chat{ID: r.ID, Title: r.Title, Source: r.Source, TaskID: r.TaskID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, external: r.SessionConnection != ""}
 }
 
 func (s *Service) Get(ctx context.Context, id string) (Chat, error) {
@@ -235,7 +263,9 @@ func (s *Service) Create(ctx context.Context, title, source, taskID string) (Cha
 	}
 	if n, err := s.d.Q.CountAgentChats(ctx); err == nil && n >= MaxChats {
 		if old, err := s.d.Q.OldestAgentChat(ctx); err == nil {
-			_, _ = s.d.Q.DeleteAgentChat(ctx, old)
+			if _, err := s.d.Q.DeleteAgentChat(ctx, old); err == nil {
+				s.forget(ctx, old)
+			}
 		}
 	}
 	now := s.d.Now().Unix()
@@ -260,6 +290,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if n == 0 {
 		return ErrNotFound
 	}
+	s.forget(ctx, id)
 	return nil
 }
 
@@ -511,7 +542,7 @@ func (s *Service) run(ctx context.Context, l *live, st Settings, p Target) error
 		ctx, done = s.d.Work(ctx, l.chat)
 		defer done()
 	}
-	j := &job{s: s, l: l, st: st, p: p, caller: s.Caller(st), source: usage.KindChat, sourceID: id, spent: l.chat.InputTokens + l.chat.OutputTokens}
+	j := &job{s: s, l: l, st: st, p: p, caller: s.callerOf(st, l.chat, p.External != ""), source: usage.KindChat, sourceID: id, spent: l.chat.InputTokens + l.chat.OutputTokens}
 	if l.chat.Source == SourceTask {
 		j.source, j.sourceID = usage.KindTask, l.chat.TaskID
 	}

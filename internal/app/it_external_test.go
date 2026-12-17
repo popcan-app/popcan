@@ -386,7 +386,7 @@ func TestITExternalAgent(t *testing.T) {
 	eventually(t, "ready", time.Minute, func() bool { return state() == "ready" })
 
 	var chat string
-	t.Run("tools, approval and the skill tools mid-run", func(t *testing.T) {
+	t.Run("tools and approval", func(t *testing.T) {
 		c, _ := send("", `CALLS [{"tool":"device_status","input":{}},{"tool":"device_tap","input":{"x":31337,"y":1}},{"tool":"skills_check","input":{"slug":"nothing"}},{"tool":"device_status","input":{}}]`, http.StatusOK)
 		chat = c.ID
 		var item inbox.InboxItem
@@ -414,13 +414,14 @@ func TestITExternalAgent(t *testing.T) {
 			t.Fatalf("%+v", v.Chat)
 		}
 		after, _ := model.last()
+		own := []string{"Read", "Edit", "Write", "Glob", "Grep"}
 		for _, n := range slices.Concat(first, after) {
-			if !strings.HasPrefix(n, "mcp__popcan__") {
+			if !strings.HasPrefix(n, "mcp__popcan__") && !slices.Contains(own, n) {
 				t.Errorf("the CLI offers %s", n)
 			}
 		}
-		if slices.Contains(first, "mcp__popcan__skills_get") || !slices.Contains(after, "mcp__popcan__skills_get") {
-			t.Errorf("skill tools before %v after %v", first, after)
+		if !slices.Contains(first, "mcp__popcan__workspace_test") || !slices.Contains(first, "Edit") {
+			t.Errorf("a run with files starts with %v", first)
 		}
 		for _, it := range v.Items {
 			if it.Tool != nil {

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
 
@@ -105,6 +106,18 @@ func (s *Service) DiscardWorkspace(c Caller) error {
 		s.Release(c, slug)
 	}
 	return err
+}
+
+// DiscardUnlessProposed is DiscardWorkspace for a chat that is gone: a draft the owner is asked about stays until they answer.
+func (s *Service) DiscardUnlessProposed(ctx context.Context, c Caller) error {
+	all, err := s.q.ListSkillApplies(ctx, db.ListSkillAppliesParams{Lim: MaxApplies})
+	if err != nil {
+		return ErrStorage
+	}
+	if slices.ContainsFunc(all, func(a db.SkillApply) bool { return a.Status == ApplyPending && a.Actor == ActorOf(c) }) {
+		return nil
+	}
+	return s.DiscardWorkspace(c)
 }
 
 func (s *Service) draftState(ctx context.Context, c Caller) (WorkspaceEdit, error) {
@@ -322,21 +335,19 @@ const workspaceTSConfig = `{
 }
 `
 
-const generatedFolder = ".popcan"
-
 // generated are the files Popcan writes when the workspace is read.
 func (s *Service) generated(ctx context.Context, mods []workspace.Module) map[string]func() string {
 	text := func(v string) func() string { return func() string { return v } }
 	out := map[string]func() string{
-		workspace.Guide:                      text(workspaceGuide),
-		"tsconfig.json":                      text(workspaceTSConfig),
-		generatedFolder + "/popcan.d.ts":     text(Declarations),
-		generatedFolder + "/skills-guide.md": text(Guide + "\n"),
+		workspace.Guide:                          text(workspaceGuide),
+		"tsconfig.json":                          text(workspaceTSConfig),
+		workspace.Generated + "/popcan.d.ts":     text(Declarations),
+		workspace.Generated + "/skills-guide.md": text(Guide + "\n"),
 	}
 	if seeds, err := SeedFiles(); err == nil {
 		for slug, seed := range seeds {
 			for p, src := range seed {
-				out[generatedFolder+"/examples/"+slug+"/"+p] = text(src)
+				out[workspace.Generated+"/examples/"+slug+"/"+p] = text(src)
 			}
 		}
 	}

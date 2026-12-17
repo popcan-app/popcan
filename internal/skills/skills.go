@@ -107,8 +107,10 @@ type Skill struct {
 }
 
 type Caller struct {
-	Kind  string
-	ID    string
+	Kind string
+	ID   string
+	// Draft keeps the drafts of one chat apart from the caller's others.
+	Draft string
 	Allow func(need string) bool
 }
 

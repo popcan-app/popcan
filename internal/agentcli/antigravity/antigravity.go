@@ -6,6 +6,7 @@ import (
 	"path"
 
 	"github.com/popcan-app/popcan/internal/agentcli"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 const (
@@ -90,15 +91,24 @@ type permissions struct {
 
 // rules leave the CLI Popcan's tools. What no rule names ends a run without a word, so the rest of the container is
 // denied by name; the schemas of the tools below its data directory stay readable, it needs them for every call.
-func rules() permissions {
+//
+// In a run with files it may read and write below the workspace too. That folder never becomes one of the CLI's own
+// project folders: from those it runs MCP servers and hooks, and it pastes any file their rules name into the prompt.
+func rules(files bool) permissions {
 	p := permissions{
 		Allow: []string{"mcp(" + agentcli.ServerName + "/*)"},
-		Deny:  []string{"command(*)", "unsandboxed(*)", "write_file(*)", "read_url(*)", "execute_url(*)"},
+		Deny:  []string{"command(*)", "unsandboxed(*)", "read_url(*)", "execute_url(*)"},
 	}
-	for _, dir := range []string{
-		"/bin", "/boot", "/dev", "/etc", "/lib", "/media", "/mnt", "/opt", "/proc", "/root", "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/var",
-		home + "/.gemini/config", home + "/" + data + "/conversations", home + "/" + data + "/brain",
-	} {
+	system := []string{"/bin", "/boot", "/dev", "/etc", "/lib", "/media", "/mnt", "/opt", "/proc", "/root", "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/var"}
+	if files {
+		p.Allow = append(p.Allow, "read_file("+agentcli.WorkspaceDir+")", "write_file("+agentcli.WorkspaceDir+")")
+		for _, dir := range append(system, "/home", path.Join(agentcli.WorkspaceDir, workspace.Generated)) {
+			p.Deny = append(p.Deny, "write_file("+dir+")")
+		}
+	} else {
+		p.Deny = append(p.Deny, "write_file(*)")
+	}
+	for _, dir := range append(system, home+"/.gemini/config", home+"/"+data+"/conversations", home+"/"+data+"/brain") {
 		p.Deny = append(p.Deny, "read_file("+dir+")")
 	}
 	return p
@@ -111,7 +121,7 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	files := map[string][]byte{}
 	for name, v := range map[string]any{
 		promptFile:   map[string]any{"event": "user", "message": map[string]string{"content": t.Prompt}},
-		settingsFile: map[string]any{"permissions": rules(), "showFeedbackSurvey": false},
+		settingsFile: map[string]any{"permissions": rules(t.Workspace), "showFeedbackSurvey": false},
 		mcpFile: map[string]any{"mcpServers": map[string]any{agentcli.ServerName: map[string]any{
 			"serverUrl": t.MCP.URL, "headers": map[string]string{"Authorization": "Bearer " + t.MCP.Token},
 			"timeoutSeconds": int64(t.MCP.CallTimeout.Seconds()),

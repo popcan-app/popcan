@@ -12,6 +12,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	clifake "github.com/popcan-app/popcan/internal/agentcli/fake"
+	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/repair"
@@ -134,12 +135,24 @@ type bench struct {
 	done   chan repair.Repair
 	caller skills.Caller
 	agent  *agent.Service
+	drafts agent.Workspace
 }
 
-func newBench(t *testing.T, policy string) *bench { return newBenchOn(t, policy, nil) }
+// drafts gives external agents their files as the server does.
+type drafts struct{ s *skills.Service }
+
+func (d drafts) Checkout(c toolbox.Caller, label string) host.Files {
+	return d.s.Checkout(c.Skills(), label)
+}
+
+func (d drafts) Discard(ctx context.Context, c toolbox.Caller) {
+	_ = d.s.DiscardUnlessProposed(ctx, c.Skills())
+}
+
+func newBench(t *testing.T, policy string) *bench { return newBenchOn(t, policy, nil, false) }
 
 // newBenchOn uses an external agent instead of the model when ext is set.
-func newBenchOn(t *testing.T, policy string, ext agent.External) *bench {
+func newBenchOn(t *testing.T, policy string, ext agent.External, files bool) *bench {
 	t.Helper()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
@@ -179,9 +192,12 @@ func newBenchOn(t *testing.T, policy string, ext agent.External) *bench {
 		t.Fatal(err)
 	}
 	b := &bench{t: t, sk: sk, runs: rs, dev: dev, works: works, model: &model{turn: map[string]int{}}, asks: &asks{}, done: make(chan repair.Repair, 4), caller: skills.Caller{Kind: "widget", ID: "widget"}}
+	if files {
+		b.drafts = drafts{sk}
+	}
 	settings := agent.Settings{Enabled: true, Consent: true, DailyBudget: 1_000_000, Scopes: []string{"devices.read", "skills.read", "skills.run", "skills.draft"}, Ask: agent.AskNever}
 	ag := agent.New(agent.Deps{
-		Q: st.Q, Box: box, Now: now, Secrets: memory.New(), External: ext,
+		Q: st.Q, Box: box, Now: now, Secrets: memory.New(), External: ext, Workspace: b.drafts,
 		Settings:  func(context.Context) agent.Settings { return settings },
 		Providers: func(agent.ModelConnection, string) (agent.Provider, error) { return b.model, nil },
 		Work: func(ctx context.Context, c agent.Chat) (context.Context, func()) {

@@ -298,6 +298,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ext := a.externalAgents()
 	deps.External = ext
 	ag.External = ext
+	deps.Workspace = chatDrafts{ag.Skills}
 	ag.Agent = agent.New(deps)
 	if err := ag.Agent.ImportLegacy(ctx); err != nil {
 		a.Log.Warn("agent key import failed")

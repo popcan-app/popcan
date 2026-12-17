@@ -24,4 +24,6 @@ Outside git a module keeps its slug (`com-vinted`). `AppSlug` turns a package in
 - `lease.go`: `Leases`, who edits a module now. In memory, 15 idle minutes, renewed by activity; reading alone renews it for at most an hour after the last change, so a client that polls cannot hold a module forever. A background editor yields to a live one and is told (`OnYield`); a live editor is never replaced except by the owner.
 - `task.go`: `ParseTask`, a strict header (`title`, `cron`, `enabled`, `model`) and a prompt, at most 32 KiB.
 
-Fuzz targets: `FuzzCheckPath`, `FuzzClosure`, `FuzzMerge`, `FuzzParseTask`.
+- `archive.go`: a checkout as tar. `Pack` gives the root, `.agents/` and `.popcan/` to root and the rest to the agent; `Unpack` reads an untrusted archive back: cut short, over 40,000 entries or 256 MiB, or with a path outside, it fails as a whole; links, devices and files over 512 KiB are refused one by one. `Clash` finds names that cannot stand beside each other.
+
+Fuzz targets: `FuzzUnpack`, `FuzzCheckPath`, `FuzzClosure`, `FuzzMerge`, `FuzzParseTask`.

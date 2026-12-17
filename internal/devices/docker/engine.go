@@ -255,9 +255,16 @@ type hostConfig struct {
 	Init              bool              `json:"Init,omitempty"`
 	AutoRemove        bool              `json:"AutoRemove,omitempty"`
 	LogConfig         *logConfig        `json:"LogConfig,omitempty"`
+	Ulimits           []ulimit          `json:"Ulimits,omitempty"`
 	RestartPolicy     struct {
 		Name string `json:"Name"`
 	} `json:"RestartPolicy"`
+}
+
+type ulimit struct {
+	Name string `json:"Name"`
+	Soft int64  `json:"Soft"`
+	Hard int64  `json:"Hard"`
 }
 
 type logConfig struct {

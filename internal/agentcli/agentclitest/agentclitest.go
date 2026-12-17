@@ -87,6 +87,7 @@ func Run(t *testing.T, a agentcli.Adapter, outputs []Output) {
 			t.Error("the system prompt is not passed on")
 		}
 	})
+	t.Run("workspace", func(t *testing.T) { files(t, a) })
 	t.Run("empty prompt", func(t *testing.T) {
 		in := turn()
 		in.Prompt = ""
@@ -190,6 +191,32 @@ func command(t *testing.T, a agentcli.Adapter, in agentcli.Turn) agentcli.Comman
 	}
 	noSecrets(t, c.Env)
 	return c
+}
+
+// files checks a run with a workspace: what is in it stays data, so the CLI neither starts there nor is told to
+// read its own settings there.
+func files(t *testing.T, a agentcli.Adapter) {
+	t.Helper()
+	without := command(t, a, turn())
+	if carries(without, agentcli.WorkspaceDir) {
+		t.Error("a run without files knows the folder")
+	}
+	in := turn()
+	in.Workspace = true
+	with := command(t, a, in)
+	if !carries(with, agentcli.WorkspaceDir) {
+		t.Error("the CLI is not told about the folder")
+	}
+	for _, c := range []agentcli.Command{without, with} {
+		if c.Dir == agentcli.WorkspaceDir || strings.HasPrefix(c.Dir, agentcli.WorkspaceDir+"/") {
+			t.Errorf("it starts in %s", c.Dir)
+		}
+		for _, w := range c.Argv {
+			if strings.Contains(w, "cd "+agentcli.WorkspaceDir) {
+				t.Errorf("%q goes there", w)
+			}
+		}
+	}
 }
 
 func terminal(e agentcli.Event) bool {
