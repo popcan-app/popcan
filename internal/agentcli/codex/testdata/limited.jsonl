@@ -1,0 +1,6 @@
+{"type":"popcan.start","before":{"input_tokens":0,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":0}}
+{"type":"popcan.clock","now":1797506935}
+{"type":"thread.started","thread_id":"01a283c3-2902-7003-b3ef-694c86b42215"}
+{"type":"turn.started"}
+{"type":"error","message":"You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 18th, 2026 1:20 PM."}
+{"type":"turn.failed","error":{"message":"You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 18th, 2026 1:20 PM."}}

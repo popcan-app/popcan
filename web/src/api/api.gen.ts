@@ -1469,6 +1469,8 @@ export type ExitView = {
 
 export type ExternalAgent = {
   connected: boolean
+  /** The only hosts its container reaches; a leading dot means every host below, and an empty list any public host */
+  hosts: string[]
   id: string
   /** Suggestions; any model name the agent knows works, and an empty one leaves the choice to the agent */
   models: string[]
@@ -2527,6 +2529,8 @@ export type ModelConnection = {
   provider: string
   /** Signs in to the external agent from a terminal on the server instead of the panel */
   signInCommand?: string
+  /** The last sign-in of an external agent with a code for the vendor's page did not work or ran out of time */
+  signInFailed?: boolean
   /** Of an external agent */
   state?: "off" | "installing" | "sign-in" | "ready" | "error"
   testError?: string
@@ -3106,8 +3110,10 @@ export type SignInRequest = {
 }
 
 export type SignIn = {
+  /** The owner types it on that page, and the sign-in then ends by itself. Without it the page shows a one-time code for agent-sign-in-finish */
+  code?: string
   expiresAt: number
-  /** The vendor's own page; it shows a one-time code */
+  /** The vendor's own page */
   url: string
 }
 

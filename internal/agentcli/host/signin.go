@@ -4,8 +4,10 @@ import (
 	"context"
 	"io"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agentcli"
@@ -17,12 +19,15 @@ const (
 	codeTimeout   = time.Minute
 
 	maxPage       = 4096
+	maxUserCode   = 32
 	MaxSignInCode = 4096
 )
 
-// SignInPage is the vendor's page the owner signs in on. It shows a one-time code for FinishSignIn.
+// SignInPage is the vendor's page the owner signs in on. With a Code the owner types it there and the sign-in ends by
+// itself; without one the page shows a one-time code for FinishSignIn.
 type SignInPage struct {
 	URL     string
+	Code    string
 	Expires time.Time
 }
 
@@ -30,15 +35,17 @@ type SignInPage struct {
 type signIn struct {
 	cancel context.CancelFunc
 	code   *io.PipeWriter
-	page   chan string
+	page   chan SignInPage
 	done   chan struct{}
 	ok     bool
 	sent   bool
+	ended  atomic.Bool
 }
 
 // end stops a sign-in and waits until its container is gone.
 func (s *signIn) end() {
 	if s != nil {
+		s.ended.Store(true)
 		s.cancel()
 		<-s.done
 	}
@@ -64,8 +71,8 @@ func (h *Host) StartSignIn(ctx context.Context, id string) (SignInPage, error) {
 	}
 	run, cancel := context.WithTimeout(h.base, signInTimeout)
 	in, code := io.Pipe()
-	s := &signIn{cancel: cancel, code: code, page: make(chan string, 1), done: make(chan struct{})}
-	g.signIn = s
+	s := &signIn{cancel: cancel, code: code, page: make(chan SignInPage, 1), done: make(chan struct{})}
+	g.signIn, g.refused = s, false
 	h.wg.Go(func() { h.runSignIn(run, g, s, in) })
 	h.mu.Unlock()
 
@@ -73,7 +80,8 @@ func (h *Host) StartSignIn(ctx context.Context, id string) (SignInPage, error) {
 	defer wait.Stop()
 	select {
 	case page := <-s.page:
-		return SignInPage{URL: page, Expires: h.o.Now().Add(signInTimeout)}, nil
+		page.Expires = h.o.Now().Add(signInTimeout)
+		return page, nil
 	case <-s.done:
 		return SignInPage{}, ErrFailed
 	case <-wait.C:
@@ -93,12 +101,10 @@ func (h *Host) runSignIn(ctx context.Context, g *agent, s *signIn, in *io.PipeRe
 	c.Name += "-sign-in"
 	c.Input = in
 	c.Cmd = append([]string{"sh", "-c", `exec "$@" 2>&1`, "sh"}, g.a.SignIn().Command...)
-	hosts := g.a.SignIn().Hosts
-	found := false
+	find := finder{hosts: g.a.SignIn().Hosts, code: g.a.SignIn().Code}
 	out := &lines{max: 64 << 10, total: 1 << 20, each: func(b []byte) {
-		if page := pageIn(string(b), hosts); page != "" && !found {
-			found = true
-			s.page <- page
+		if find.line(string(b)) {
+			s.page <- find.page
 		}
 	}}
 	exit, err := h.o.Runtime.Run(ctx, c, out)
@@ -108,6 +114,9 @@ func (h *Host) runSignIn(ctx context.Context, g *agent, s *signIn, in *io.PipeRe
 	s.ok = ok
 	if g.signIn == s {
 		g.signIn = nil
+	}
+	if !ok && !s.ended.Load() && g.a.SignIn().Code != nil {
+		g.refused = true
 	}
 	if ok && g.on && g.state == StateSignIn {
 		g.state, g.probed = StateReady, h.o.Now()
@@ -125,7 +134,7 @@ func (h *Host) FinishSignIn(ctx context.Context, id, code string) error {
 	}
 	h.mu.Lock()
 	s := g.signIn
-	if s == nil || s.sent {
+	if s == nil || s.sent || g.a.SignIn().Code != nil {
 		h.mu.Unlock()
 		return ErrNoSignIn
 	}
@@ -164,6 +173,41 @@ func (h *Host) CancelSignIn(id string) error {
 
 func validCode(code string) bool {
 	return code != "" && len(code) <= MaxSignInCode && !strings.ContainsFunc(code, func(r rune) bool { return r <= ' ' || r > '~' })
+}
+
+var colours = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+// finder reads a sign-in's untrusted output until it has the page, and the code when the CLI prints one.
+type finder struct {
+	hosts []string
+	code  *regexp.Regexp
+	page  SignInPage
+	done  bool
+}
+
+// line says once that everything is there.
+func (f *finder) line(text string) bool {
+	if f.done {
+		return false
+	}
+	if f.code != nil {
+		text = colours.ReplaceAllString(text, "")
+	}
+	if f.page.URL == "" {
+		f.page.URL = pageIn(text, f.hosts)
+	}
+	if f.page.URL == "" {
+		return false
+	}
+	if f.code != nil {
+		code := f.code.FindString(strings.ReplaceAll(text, f.page.URL, " "))
+		if !validCode(code) || len(code) > maxUserCode {
+			return false
+		}
+		f.page.Code = code
+	}
+	f.done = true
+	return true
 }
 
 // pageIn finds the address of a sign-in page in a line of untrusted output.

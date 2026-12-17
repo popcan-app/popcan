@@ -5748,6 +5748,13 @@
           "connected": {
             "type": "boolean"
           },
+          "hosts": {
+            "description": "The only hosts its container reaches; a leading dot means every host below, and an empty list any public host",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "id": {
             "type": "string"
           },
@@ -5781,6 +5788,7 @@
           "version",
           "termsUrl",
           "pickModel",
+          "hosts",
           "models",
           "connected"
         ],
@@ -9952,6 +9960,10 @@
             "description": "Signs in to the external agent from a terminal on the server instead of the panel",
             "type": "string"
           },
+          "signInFailed": {
+            "description": "The last sign-in of an external agent with a code for the vendor's page did not work or ran out of time",
+            "type": "boolean"
+          },
           "state": {
             "description": "Of an external agent",
             "enum": [
@@ -12183,12 +12195,16 @@
       "SignIn": {
         "additionalProperties": false,
         "properties": {
+          "code": {
+            "description": "The owner types it on that page, and the sign-in then ends by itself. Without it the page shows a one-time code for agent-sign-in-finish",
+            "type": "string"
+          },
           "expiresAt": {
             "format": "int64",
             "type": "integer"
           },
           "url": {
-            "description": "The vendor's own page; it shows a one-time code",
+            "description": "The vendor's own page",
             "type": "string"
           }
         },

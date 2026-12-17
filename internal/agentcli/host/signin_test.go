@@ -127,3 +127,75 @@ func TestSignInEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func device(t *testing.T) (bench, chan bool) {
+	t.Helper()
+	a, approve := fake.New(), make(chan bool)
+	a.Device = true
+	b := setup(t, a, nil)
+	b.rt.Set(func(r *fake.Runtime) {
+		r.SignedIn, r.SignInPage, r.Approve = false, "Open "+page+"\nand enter ABCD-1234", approve
+	})
+	if err := b.h.Enable(fake.ID); err != nil {
+		t.Fatal(err)
+	}
+	b.until(t, host.StateSignIn)
+	return b, approve
+}
+
+func TestSignInWithACodeForThePage(t *testing.T) {
+	ctx := t.Context()
+	b, approve := device(t)
+	p, err := b.h.StartSignIn(ctx, fake.ID)
+	if err != nil || p.URL != page || p.Code != "ABCD-1234" {
+		t.Fatal(p, err)
+	}
+	if st := b.h.Status(ctx, fake.ID); st.SignInFailed || st.State != host.StateSignIn {
+		t.Fatal(st)
+	}
+	if err := b.h.FinishSignIn(ctx, fake.ID, "ABCD-1234"); !errors.Is(err, host.ErrNoSignIn) {
+		t.Fatal("it took a code it did not ask for:", err)
+	}
+	approve <- false
+	b.idle(t)
+	if st := b.h.Status(ctx, fake.ID); !st.SignInFailed || st.State != host.StateSignIn {
+		t.Fatal(st)
+	}
+	if _, err := b.h.StartSignIn(ctx, fake.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.h.CancelSignIn(fake.ID); err != nil {
+		t.Fatal(err)
+	}
+	if st := b.h.Status(ctx, fake.ID); st.SignInFailed {
+		t.Fatal("the owner gave up, nothing failed")
+	}
+	if _, err := b.h.StartSignIn(ctx, fake.ID); err != nil {
+		t.Fatal(err)
+	}
+	approve <- true
+	if st := b.until(t, host.StateReady); st.SignInFailed {
+		t.Fatal(st)
+	}
+}
+
+func TestADeadSignInIsDropped(t *testing.T) {
+	b, approve := device(t)
+	if _, err := b.h.StartSignIn(t.Context(), fake.ID); err != nil {
+		t.Fatal(err)
+	}
+	approve <- true
+	b.until(t, host.StateReady)
+	b.rt.Set(func(r *fake.Runtime) { r.Script = func(c *fake.CLI) { c.End("signed-out", 0) } })
+	if err := b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "hi"}, tools{}, collect(new([]agentcli.Event))); !errors.Is(err, host.ErrSignedOut) {
+		t.Fatal(err)
+	}
+	b.rt.Set(func(r *fake.Runtime) {
+		if r.SignedIn {
+			t.Error("the sign-in the vendor refused is kept, so the agent would look ready again")
+		}
+	})
+	if _, err := b.h.StartSignIn(t.Context(), fake.ID); err != nil {
+		t.Fatal(err)
+	}
+}

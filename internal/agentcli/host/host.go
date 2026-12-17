@@ -71,6 +71,8 @@ type Status struct {
 	State State
 	// LimitUntil is when the plan's limit resets, 0 without a known limit.
 	LimitUntil int64
+	// SignInFailed means that the last sign-in with a code for the page ended without one.
+	SignInFailed bool
 }
 
 type Options struct {
@@ -106,6 +108,7 @@ type agent struct {
 
 	signing sync.Mutex
 	signIn  *signIn
+	refused bool
 }
 
 func New(o Options) *Host {
@@ -219,7 +222,11 @@ func (h *Host) Enable(id string) error {
 
 func (h *Host) container(g *agent, role agentcli.Role) agentcli.Container {
 	id, r := g.a.Info().ID, g.a.Recipe()
-	proxy := h.o.Gateway.ProxyURL()
+	hosts := g.a.Info().Network.Run
+	if role == agentcli.RoleInstall {
+		hosts = g.a.Info().Network.Install
+	}
+	proxy := h.o.Gateway.ProxyURL(hosts)
 	env := map[string]string{"HOME": r.Home, "HTTPS_PROXY": proxy, "https_proxy": proxy}
 	if u, err := url.Parse(h.o.Gateway.MCPURL()); err == nil {
 		env["NO_PROXY"], env["no_proxy"] = u.Hostname(), u.Hostname()
@@ -311,7 +318,7 @@ func (h *Host) Status(ctx context.Context, id string) Status {
 	h.refresh(ctx, g, false)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	st := Status{State: g.state}
+	st := Status{State: g.state, SignInFailed: g.refused && g.state == StateSignIn}
 	if g.limit.After(h.o.Now()) {
 		st.LimitUntil = g.limit.Unix()
 	}
@@ -464,7 +471,7 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 	c := h.container(g, agentcli.RoleRun)
 	c.Name += "-" + ids.New("run")
 	var d *desk
-	if t.Files != nil {
+	if t.Files != nil && g.a.Info().Capabilities.Files {
 		if d, err = h.desk(ctx, &c, t.Files); err != nil {
 			h.o.Log.Warn("external agent: it runs without files", "agent", id, "err", err)
 		} else {
@@ -551,6 +558,9 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 		return emitErr
 	}
 	if errors.Is(result, ErrSignedOut) {
+		if drop := g.a.SignIn().Drop; len(drop) > 0 {
+			_, _ = h.o.Runtime.Exec(context.WithoutCancel(ctx), HomeName(id), drop)
+		}
 		h.mu.Lock()
 		if g.state == StateReady {
 			g.state, g.probed = StateSignIn, h.o.Now()

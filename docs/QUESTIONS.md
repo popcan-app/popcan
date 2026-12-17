@@ -68,3 +68,11 @@ While a money limit is set, a newly connected service sends nothing until Popcan
 
 - **Ending offers of other callers.** `wallet_offers_set` ends only the offers the same caller added, so when the owner switches a card from the built-in agent to a skill, the agent's old offers stay until they expire or the owner archives them. Recommended: keep it; a card's offers belong to whoever keeps them, and the owner sees the writer on every offer.
 - **Offers in one transaction.** A failure half way through `wallet_offers_set` leaves the offers written before it. Recommended: keep it; every offer, its images and its key are checked first, so only a database error, a Stash failure or the 5000 item cap stops a call half way, and the next refresh repairs it.
+
+## 21. More agent CLIs
+
+- **Kimi Code.** Its guidelines limit a subscription to interactive use (DECISIONS 152). Recommended: ask Moonshot in writing whether chats the owner starts in Popcan's panel count as interactive. If they do, add it with a capability that keeps it out of tasks and repairs; until then leave it out.
+- **Cursor and Grok Build.** Cursor's documentation now leads to Grok Build's CLI, which documents a device-code sign-in and a managed policy file. Recommended: do not add Cursor Agent; measure Grok Build as separate work once the move is finished and its terms are settled.
+- **Copilot with a narrower sign-in.** GitHub gives the CLI's own sign-in access to the owner's repositories. The CLI also takes a fine-grained token with the one permission "Copilot Requests", but the owner would have to paste it, which DECISIONS 92 rules out for vendors' credentials. Recommended: keep the CLI's own sign-in with the note in the panel, and revisit if GitHub offers a device code with fewer scopes.
+- **OpenAI's plan in scheduled tasks.** OpenAI documents a plan's sign-in for automation on trusted machines and recommends API keys for it. Recommended: keep tasks on Codex allowed, since it is the owner's own server, and keep the feature experimental.
+- **Antigravity's hosts.** It is the one agent that may reach any public host. Recommended: record the hosts of a signed-in session through the gateway once the maintainer has an account to test with, then list them.

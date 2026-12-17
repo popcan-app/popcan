@@ -55,7 +55,7 @@ func (Adapter) Info() agentcli.Info {
 	return agentcli.Info{
 		ID: ID, Name: "Antigravity CLI", Vendor: "Google", TermsURL: "https://antigravity.google/terms",
 		Models:       []string{"gemini-4-neon-high", "gemini-4-carbon-high", "gemini-3.8-flash-high", "gemini-3.1-pro-high"},
-		Capabilities: agentcli.Capabilities{Resume: true, Model: true},
+		Capabilities: agentcli.Capabilities{Resume: true, Model: true, Files: true},
 	}
 }
 

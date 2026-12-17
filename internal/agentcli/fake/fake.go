@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -22,14 +23,19 @@ import (
 
 const ID = "fake"
 
-type Adapter struct{ Caps agentcli.Capabilities }
+type Adapter struct {
+	Caps    agentcli.Capabilities
+	Network agentcli.Network
+	// Device makes it a CLI that prints the code of its sign-in.
+	Device bool
+}
 
 func New() Adapter {
-	return Adapter{Caps: agentcli.Capabilities{Resume: true, Model: true, SystemPrompt: true}}
+	return Adapter{Caps: agentcli.Capabilities{Resume: true, Model: true, SystemPrompt: true, Files: true}}
 }
 
 func (a Adapter) Info() agentcli.Info {
-	return agentcli.Info{ID: ID, Name: "Fake agent", Vendor: "Popcan", TermsURL: "https://example.com/terms", Models: []string{"one"}, Capabilities: a.Caps}
+	return agentcli.Info{ID: ID, Name: "Fake agent", Vendor: "Popcan", TermsURL: "https://example.com/terms", Models: []string{"one"}, Network: a.Network, Capabilities: a.Caps}
 }
 
 func (Adapter) Recipe() agentcli.Recipe {
@@ -40,13 +46,17 @@ func (Adapter) Recipe() agentcli.Recipe {
 	}
 }
 
-func (Adapter) SignIn() agentcli.SignIn {
-	return agentcli.SignIn{Command: []string{"fake", "login"}, Hosts: []string{"example.com"}, Probe: []string{"fake", "status"}}
+func (a Adapter) SignIn() agentcli.SignIn {
+	s := agentcli.SignIn{Command: []string{"fake", "login"}, Hosts: []string{"example.com"}, Probe: []string{"fake", "status"}}
+	if a.Device {
+		s.Code, s.Drop = regexp.MustCompile(`\b[A-Z0-9]{4}-[A-Z0-9]{4}\b`), []string{"drop"}
+	}
+	return s
 }
 
 func (Adapter) ToolMeta() map[string]any { return nil }
 
-func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
+func (a Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	if t.Prompt == "" || t.MCP.Token == "" {
 		return agentcli.Command{}, agentcli.ErrTurn
 	}
@@ -54,7 +64,7 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	if err != nil {
 		return agentcli.Command{}, agentcli.ErrTurn
 	}
-	if t.Workspace {
+	if t.Workspace && a.Caps.Files {
 		return agentcli.Command{Argv: []string{"fake", "run"}, Files: map[string][]byte{"turn.json": b, "folder": []byte(agentcli.WorkspaceDir)}, Stdin: "turn.json"}, nil
 	}
 	return agentcli.Command{Argv: []string{"fake", "run"}, Files: map[string][]byte{"turn.json": b}, Stdin: "turn.json"}, nil
@@ -226,8 +236,10 @@ type Runtime struct {
 	Swept       [][]agentcli.Role
 	// SignInPage is what a sign-in prints, and Code the code it takes.
 	SignInPage, Code string
-	running          int
-	disks            map[string]*Disk
+	// Approve answers a sign-in that takes no code: true when the owner typed it on the page.
+	Approve chan bool
+	running int
+	disks   map[string]*Disk
 }
 
 func (r *Runtime) Set(f func(r *Runtime)) {
@@ -335,9 +347,23 @@ func (r *Runtime) Exchange(_ context.Context, name string, swap func(files io.Re
 
 func (r *Runtime) signIn(ctx context.Context, in io.Reader, out io.Writer) (int, error) {
 	var page, want string
-	r.Set(func(r *Runtime) { page, want = r.SignInPage, r.Code })
+	var approve chan bool
+	r.Set(func(r *Runtime) { page, want, approve = r.SignInPage, r.Code, r.Approve })
 	if page == "" {
 		return 1, nil
+	}
+	if approve != nil {
+		_, _ = io.WriteString(out, page+"\n")
+		select {
+		case ok := <-approve:
+			if !ok {
+				return 1, nil
+			}
+			r.Set(func(r *Runtime) { r.SignedIn = true })
+			return 0, nil
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		}
 	}
 	_, _ = io.WriteString(out, page+"\nPaste the code > ")
 	got := make(chan string, 1)
@@ -369,6 +395,10 @@ func (r *Runtime) Exec(_ context.Context, name string, argv []string) (int, erro
 	}
 	if _, ok := r.Kept[name]; !ok || r.Down != nil {
 		return 0, agentcli.ErrTurn
+	}
+	if argv[0] == "drop" {
+		r.SignedIn = false
+		return 0, nil
 	}
 	if path.Base(argv[0]) == "rm" || r.SignedIn {
 		return 0, nil

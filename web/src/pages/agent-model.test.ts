@@ -12,6 +12,7 @@ import {
   draftProblem,
   emptyDraft,
   emptyPick,
+  hostList,
   mcpTokenScopes,
   modelNameOk,
   parseBudget,
@@ -285,6 +286,7 @@ test("model names and agents to add", () => {
     version: "1",
     termsUrl: "",
     pickModel: true,
+    hosts: [],
     models: [],
     connected: true,
   }
@@ -304,4 +306,11 @@ test("chat routes", () => {
     const param = path.split("/")[2]
     expect(chatRoute(param === undefined ? undefined : decodeURIComponent(param))).toBe(back)
   }
+})
+
+test("the hosts of an agent read as a sentence", () => {
+  expect(hostList(["github.com", "api.github.com", ".githubcopilot.com"], "en")).toBe(
+    "github.com, api.github.com, and *.githubcopilot.com",
+  )
+  expect(hostList(["chatgpt.com"], "en")).toBe("chatgpt.com")
 })

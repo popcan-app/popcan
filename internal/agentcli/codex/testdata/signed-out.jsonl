@@ -1,0 +1,6 @@
+{"type":"popcan.start","before":{"input_tokens":0,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":0}}
+{"type":"popcan.clock","now":1797506935}
+{"type":"thread.started","thread_id":"01a283c3-2ae8-7420-8acc-8e5a1227f203"}
+{"type":"turn.started"}
+{"type":"error","message":"unexpected status 401 Unauthorized: VENDORTEXT, url: http://127.0.0.1:8899/v1/responses"}
+{"type":"turn.failed","error":{"message":"unexpected status 401 Unauthorized: VENDORTEXT, url: http://127.0.0.1:8899/v1/responses"}}

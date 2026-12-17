@@ -4,6 +4,8 @@ package agentcli
 import (
 	"encoding/json"
 	"errors"
+	"regexp"
+	"strings"
 	"time"
 )
 
@@ -28,13 +30,33 @@ type Info struct {
 	// TermsURL is the vendor's page about using the CLI with a plan.
 	TermsURL     string
 	Models       []string
+	Network      Network
 	Capabilities Capabilities
+}
+
+// Network names the public hosts the CLI needs, for HTTPS. A name that starts with a dot means every host below it.
+// An empty list allows any public host, for a vendor that does not say which ones.
+type Network struct{ Install, Run Hosts }
+
+type Hosts []string
+
+func (h Hosts) Allow(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	for _, n := range h {
+		below := strings.HasPrefix(n, ".")
+		if host == n && !below || below && len(host) > len(n) && strings.HasSuffix(host, n) {
+			return true
+		}
+	}
+	return len(h) == 0
 }
 
 type Capabilities struct {
 	Resume       bool
 	Model        bool
 	SystemPrompt bool
+	// Files means that the CLI's own file tools can be held inside WorkspaceDir. Without it a run never has that folder.
+	Files bool
 }
 
 // Recipe says how the published CLI gets into a container. Install is a shell script that runs once,
@@ -56,14 +78,19 @@ type Recipe struct {
 	History []string
 }
 
-// SignIn is the CLI's own sign-in: it prints a page of its vendor, the owner signs in there, and the CLI takes
-// the one-time code from its standard input and exits with 0.
+// SignIn is the CLI's own sign-in: it prints a page of its vendor, the owner signs in there, and the CLI exits with 0.
+// The one-time code goes one of two ways: the page shows it and the CLI reads it from its standard input, or, with Code
+// set, the CLI prints it and the owner types it on the page.
 type SignIn struct {
 	Command []string
 	// Hosts are the vendor's sign-in pages. An address on any other host is never shown.
 	Hosts []string
+	// Code finds the code the CLI prints, in a line without colours and without the page's address.
+	Code *regexp.Regexp
 	// Probe exits with 0 when the owner is signed in. Its output is thrown away.
 	Probe []string
+	// Drop deletes a sign-in the vendor no longer takes, for a CLI whose Probe cannot tell.
+	Drop []string
 }
 
 type MCP struct {

@@ -1,0 +1,3 @@
+{"type":"popcan.start","before":{"input_tokens":0,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":0}}
+{"type":"popcan.clock","now":1797506936}
+Error: Not logged in. Run `codex login` or set CODEX_API_KEY.

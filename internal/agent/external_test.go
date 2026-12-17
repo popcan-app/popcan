@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -30,6 +31,40 @@ type extEnv struct {
 }
 
 func external(t *testing.T) extEnv { return externalWith(t, func(*agent.Deps) {}) }
+
+func TestExternalAgentsSayWhereTheyGo(t *testing.T) {
+	a := fake.New()
+	a.Network = agentcli.Network{Install: agentcli.Hosts{"registry.example"}, Run: agentcli.Hosts{"example.com", ".example.org"}}
+	a.Device = true
+	rt := &fake.Runtime{SignInPage: "https://example.com/device ABCD-1234", Approve: make(chan bool)}
+	h := host.New(host.Options{Registry: agentcli.Registry{a}, Runtime: rt, Gateway: gateway.New(gateway.Options{Port: -1})})
+	t.Cleanup(func() { _ = h.Close() })
+	x := bareWith(t, false, func(d *agent.Deps) { d.External = h })
+	ctx := agent.AsOwner(t.Context())
+	l, err := x.svc.ExternalAgents(ctx)
+	if err != nil || len(l) != 1 || !slices.Equal(l[0].Hosts, []string{"example.com", ".example.org"}) || l[0].Version != "1.0.0" {
+		t.Fatalf("%+v %v", l, err)
+	}
+	c, err := x.svc.ConnectExternal(ctx, fake.ID, "")
+	for end := time.Now().Add(10 * time.Second); err == nil && c.State != "sign-in" && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		c, err = x.svc.Connection(ctx, c.ID)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := x.svc.StartSignIn(ctx, c.ID)
+	if err != nil || p.Code != "ABCD-1234" || p.URL != "https://example.com/device" {
+		t.Fatal(p, err)
+	}
+	rt.Approve <- false
+	for end := time.Now().Add(10 * time.Second); !c.SignInFailed && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		c, _ = x.svc.Connection(ctx, c.ID)
+	}
+	b, _ := json.Marshal(c)
+	if !c.SignInFailed || strings.Contains(string(b), p.Code) {
+		t.Fatalf("%s", b)
+	}
+}
 
 func externalWith(t *testing.T, edit func(*agent.Deps)) extEnv {
 	t.Helper()
@@ -216,7 +251,7 @@ func TestExternalIsTheOwnersOnly(t *testing.T) {
 	if _, err := x.svc.Wait(t.Context(), id, 10*time.Second); err != nil || ran != 2 {
 		t.Fatal(ran, err)
 	}
-	proxy, _, _ := strings.Cut(strings.TrimPrefix(x.gw.ProxyURL(), "http://agent:"), "@")
+	proxy, _, _ := strings.Cut(strings.TrimPrefix(x.gw.ProxyURL(nil), "http://agent:"), "@")
 	for _, path := range []string{"/api/v1/agent/connections", "/api/v1/agent/externals", "/api/v1/agent/status", "/api/v1/agent/chats/" + c.ID} {
 		code, body := as(owner, http.MethodGet, path, "")
 		if code != http.StatusOK || strings.Contains(body, proxy) {
@@ -514,7 +549,7 @@ func TestExternalSecretsStayOutOfTheDatabase(t *testing.T) {
 		c.Raw(`{"type":"failed","text":"vendor words"}` + "\n")
 	})
 	x.send(t, x.chat(t).ID, "look")
-	proxy, _, _ := strings.Cut(strings.TrimPrefix(x.gw.ProxyURL(), "http://agent:"), "@")
+	proxy, _, _ := strings.Cut(strings.TrimPrefix(x.gw.ProxyURL(nil), "http://agent:"), "@")
 	if token == "" || proxy == "" {
 		t.Fatal("no secrets to look for")
 	}

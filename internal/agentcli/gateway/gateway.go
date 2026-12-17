@@ -4,9 +4,9 @@ package gateway
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -16,12 +16,14 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentcli"
 	"github.com/popcan-app/popcan/internal/mcp"
 )
 
@@ -48,13 +50,14 @@ type Options struct {
 
 type Server struct {
 	o     Options
-	proxy string
+	key   []byte
 	slots chan struct{}
 
-	mu   sync.Mutex
-	runs map[[sha256.Size]byte]http.Handler
-	srv  *http.Server
-	addr netip.AddrPort
+	mu    sync.Mutex
+	doors map[string]agentcli.Hosts
+	runs  map[[sha256.Size]byte]http.Handler
+	srv   *http.Server
+	addr  netip.AddrPort
 }
 
 func New(o Options) *Server {
@@ -64,7 +67,7 @@ func New(o Options) *Server {
 	if o.Port == 0 {
 		o.Port = Port
 	}
-	s := &Server{o: o, proxy: random(), slots: make(chan struct{}, MaxTunnels), runs: map[[sha256.Size]byte]http.Handler{}}
+	s := &Server{o: o, key: []byte(random()), doors: map[string]agentcli.Hosts{}, slots: make(chan struct{}, MaxTunnels), runs: map[[sha256.Size]byte]http.Handler{}}
 	if s.o.dial == nil {
 		d := &net.Dialer{Timeout: dialTimeout, Control: func(_, address string, _ syscall.RawConn) error {
 			ap, err := netip.ParseAddrPort(address)
@@ -129,8 +132,17 @@ func (s *Server) host() string {
 
 func (s *Server) MCPURL() string { return "http://" + s.host() + mcp.Path }
 
-func (s *Server) ProxyURL() string {
-	return (&url.URL{Scheme: "http", User: url.UserPassword(proxyUser, s.proxy), Host: s.host()}).String()
+// ProxyURL is the way out to these hosts and no others. The same hosts always give the same password.
+func (s *Server) ProxyURL(hosts agentcli.Hosts) string {
+	m := hmac.New(sha256.New, s.key)
+	for _, h := range slices.Sorted(slices.Values(hosts)) {
+		_, _ = io.WriteString(m, h+"\n")
+	}
+	password := hex.EncodeToString(m.Sum(nil))
+	s.mu.Lock()
+	s.doors[password] = slices.Clone(hosts)
+	s.mu.Unlock()
+	return (&url.URL{Scheme: "http", User: url.UserPassword(proxyUser, password), Host: s.host()}).String()
 }
 
 // Open mints the token of one run. Only its hash is kept, and end makes it worthless.
@@ -167,17 +179,25 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) authorized(r *http.Request) bool {
+func (s *Server) door(r *http.Request) (agentcli.Hosts, bool) {
 	enc, ok := strings.CutPrefix(r.Header.Get("Proxy-Authorization"), "Basic ")
 	if !ok {
-		return false
+		return nil, false
 	}
 	got, err := base64.StdEncoding.DecodeString(enc)
-	return err == nil && subtle.ConstantTimeCompare(got, []byte(proxyUser+":"+s.proxy)) == 1
+	user, password, _ := strings.Cut(string(got), ":")
+	if err != nil || user != proxyUser {
+		return nil, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	hosts, ok := s.doors[password]
+	return hosts, ok
 }
 
 func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
-	if !s.authorized(r) {
+	hosts, ok := s.door(r)
+	if !ok {
 		w.Header().Set("Proxy-Authenticate", `Basic realm="popcan"`)
 		http.Error(w, "the proxy needs its password", http.StatusProxyAuthRequired)
 		return
@@ -185,6 +205,10 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	host, port, err := net.SplitHostPort(r.Host)
 	if err != nil || host == "" || port != "443" {
 		http.Error(w, "only HTTPS is allowed", http.StatusForbidden)
+		return
+	}
+	if !hosts.Allow(host) {
+		http.Error(w, "this agent has no need for that host", http.StatusForbidden)
 		return
 	}
 	select {

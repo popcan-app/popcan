@@ -29,6 +29,7 @@ type Output struct {
 var (
 	idRe     = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	pinnedRe = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
+	hostRe   = regexp.MustCompile(`^\.?[a-z0-9-]+(\.[a-z0-9-]+)+$`)
 	sumRe    = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	secretRe = regexp.MustCompile(`(?i)(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|OAUTH|PASSWORD|SECRET|CREDENTIAL)`)
 )
@@ -51,6 +52,18 @@ func Run(t *testing.T, a agentcli.Adapter, outputs []Output) {
 			t.Fatalf("%+v", info)
 		}
 	})
+	t.Run("network", func(t *testing.T) {
+		for _, h := range slices.Concat(info.Network.Install, info.Network.Run) {
+			if !hostRe.MatchString(h) {
+				t.Errorf("%q is no host name", h)
+			}
+		}
+		for _, h := range a.SignIn().Hosts {
+			if !info.Network.Run.Allow(h) {
+				t.Errorf("the sign-in needs %s", h)
+			}
+		}
+	})
 	t.Run("recipe", func(t *testing.T) { recipe(t, a.Recipe()) })
 	t.Run("sign-in", func(t *testing.T) {
 		s := a.SignIn()
@@ -64,6 +77,9 @@ func Run(t *testing.T, a agentcli.Adapter, outputs []Output) {
 			if !regexp.MustCompile(`^[A-Za-z0-9._/=-]+$`).MatchString(w) {
 				t.Fatalf("%q would need quoting in the owner's shell", w)
 			}
+		}
+		if s.Code != nil && s.Code.MatchString("a page with no code on it") {
+			t.Error("it takes any text for the code")
 		}
 	})
 	t.Run("turn", func(t *testing.T) { command(t, a, turn()) })
@@ -204,8 +220,8 @@ func files(t *testing.T, a agentcli.Adapter) {
 	in := turn()
 	in.Workspace = true
 	with := command(t, a, in)
-	if !carries(with, agentcli.WorkspaceDir) {
-		t.Error("the CLI is not told about the folder")
+	if carries(with, agentcli.WorkspaceDir) != a.Info().Capabilities.Files {
+		t.Error("the CLI is told about the folder only when it can be held inside it")
 	}
 	for _, c := range []agentcli.Command{without, with} {
 		if c.Dir == agentcli.WorkspaceDir || strings.HasPrefix(c.Dir, agentcli.WorkspaceDir+"/") {

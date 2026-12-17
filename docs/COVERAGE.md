@@ -18,19 +18,19 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /agent | agent-chats, agent-chat-get, agent-status | done |
 | story: Connections | /agent | agent-connections, agent-connection-create, agent-connection-test, tokens-create, tokens-list | done |
-| story: SigningIn |  |  | todo-external |
+| story: SigningIn | /agent | agent-sign-in, agent-connections | done |
 | story: Settings | /agent | agent-status, settings-list, settings-put, settings-reset | done |
 | control: Button.onClick | /agent | agent-chat-cancel, tokens-create | done |
 | control: Button.onClick: Disconnect | /agent | agent-connection-delete | done |
 | control: Button.onClick: Make default | /agent | agent-connection-default | done |
 | control: Button.onClick: Reset | /agent | settings-reset | done |
 | control: Button.onClick: Set up | /agent | agent-connection-create | done |
-| control: Button.onClick: Sign in |  |  | todo-external |
+| control: Button.onClick: Sign in | /agent | agent-sign-in | done |
 | control: Button.onClick: Test | /agent | agent-connection-test | done |
 | control: ChatComposer.onSend | /agent | agent-chat-create, agent-chat-send | done |
 | control: Chip.onClick | /agent | agent-chat-update, agent-connections, device-get | done |
-| control: DeviceCode.onCancel |  |  | todo-external |
-| control: DeviceCode.onCopy |  |  | todo-external |
+| control: DeviceCode.onCancel | /agent | agent-sign-in-cancel | done |
+| control: DeviceCode.onCopy | /agent | client | done |
 | control: IconButton.onClick: New chat | /agent | client | done |
 | control: SegmentedControl.onValueChange: Agent view | /agent | client | done |
 | control: SegmentedControl.onValueChange: Ask me | /agent | settings-put | done |
@@ -49,7 +49,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Mode and scopes of a new MCP client (not in the design, DECISIONS 145) | /agent | tokens-create, tokens-list | done |
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |
 | panel: Agent tools keep device work for the whole turn, display-pixel screenshots and crops, scroll by swipe, ordered UI tree (not in the design, DECISIONS 103) | /agent/:id | agent-chat-get | done |
-| panel: External agents: set up, sign in, model, remove (not in the design) | /agent | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
+| panel: External agents: set up, sign in, version, hosts and notes, model, remove (not in the design, DECISIONS 152) | /agent | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
 | panel: Models by role: connection, model, where the data goes, consent for skills (not in the design) | /agent | model-roles, model-role-set, model-role-clear, settings-put | done |
 
 ## Pages/Agent data

@@ -218,6 +218,10 @@ export type MessageKey =
   | "agentp.conn.viaServer"
   | "agentp.connections.intro"
   | "agentp.consentNote"
+  | "agentp.ext.about.antigravity"
+  | "agentp.ext.about.claude"
+  | "agentp.ext.about.codex"
+  | "agentp.ext.about.copilot"
   | "agentp.ext.add"
   | "agentp.ext.addDescription"
   | "agentp.ext.addTitle"
@@ -236,6 +240,7 @@ export type MessageKey =
   | "agentp.ext.modelTitle"
   | "agentp.ext.ownerOnly"
   | "agentp.ext.planNote"
+  | "agentp.ext.reach"
   | "agentp.ext.reinstall"
   | "agentp.ext.remove"
   | "agentp.ext.removeDescription"
@@ -243,6 +248,8 @@ export type MessageKey =
   | "agentp.ext.signIn.cancel"
   | "agentp.ext.signIn.code"
   | "agentp.ext.signIn.codeHint"
+  | "agentp.ext.signIn.deviceFailed"
+  | "agentp.ext.signIn.deviceHint"
   | "agentp.ext.signIn.finish"
   | "agentp.ext.signIn.intro"
   | "agentp.ext.signIn.open"
@@ -251,6 +258,7 @@ export type MessageKey =
   | "agentp.ext.signIn.terminal"
   | "agentp.ext.signIn.terminalHint"
   | "agentp.ext.terms"
+  | "agentp.ext.version"
   | "agentp.ext.via"
   | "agentp.group.may"
   | "agentp.group.model"
@@ -5555,12 +5563,15 @@ export interface MessageArgs {
   "agentp.ext.limited": { time: string | number }
   "agentp.ext.modelTitle": { name: string | number }
   "agentp.ext.planNote": { vendor: string | number }
+  "agentp.ext.reach": { hosts: string | number }
   "agentp.ext.removeDescription": { name: string | number }
   "agentp.ext.removeTitle": { name: string | number }
   "agentp.ext.signIn.codeHint": { vendor: string | number }
+  "agentp.ext.signIn.deviceHint": { vendor: string | number }
   "agentp.ext.signIn.intro": { name: string | number; vendor: string | number }
   "agentp.ext.signIn.open": { vendor: string | number }
   "agentp.ext.terms": { vendor: string | number }
+  "agentp.ext.version": { version: string | number }
   "agentp.ext.via": { vendor: string | number }
   "agentp.problem.external": { name: string | number }
   "agentp.role.changeTitle": { role: string | number }
