@@ -130,13 +130,17 @@ func (s *Service) Close() error {
 	return nil
 }
 
-// Find is the source with this id, as Popcan last knew the list.
+// Find is the source with this id, as Popcan last knew the list. The update source of F-Droid leads to its catalogue.
 func (s *Service) Find(id string) (catalogue.Source, bool) {
 	if b, ok := s.builtin[id]; ok {
 		return b, true
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.urls[id] == mainRepo {
+		b, ok := s.builtin[FDroid]
+		return b, ok
+	}
 	a, ok := s.added[id]
 	return a.src, ok
 }
@@ -372,11 +376,16 @@ func (s *Service) Install(ctx context.Context, source, id string, code int64, by
 	if !a.Installable {
 		return appinstall.AppJob{}, ErrVersion
 	}
-	i := slices.IndexFunc(a.Versions, func(v catalogue.Version) bool { return code != 0 && v.Code == code || code == 0 && v.Suggested })
+	i := -1
+	for at, v := range a.Versions {
+		if v.Suggested && (code == 0 || v.Code == code) || i < 0 && code != 0 && v.Code == code && v.Fits {
+			i = at
+		}
+	}
 	if i < 0 || a.States[i].State != stateNew && a.States[i].State != stateUpdate {
 		return appinstall.AppJob{}, ErrVersion
 	}
-	job, err := s.o.Install(ctx, source, id, a.Package, cmp.Or(a.Name, a.Package), a.Versions[i], by, perms)
+	job, err := s.o.Install(ctx, cmp.Or(a.Source, source), id, a.Package, cmp.Or(a.Name, a.Package), a.Versions[i], by, perms)
 	if err == nil && s.o.Follow != nil {
 		s.o.Follow(ctx, source)
 	}
@@ -391,11 +400,6 @@ func (s *Service) News(ctx context.Context, source, pkg string, code int64) []ca
 	if !known && s.sync(ctx) != nil {
 		return []catalogue.Block{}
 	}
-	s.mu.Lock()
-	if s.urls[source] == mainRepo {
-		source = FDroid
-	}
-	s.mu.Unlock()
 	src, ok := s.Find(source)
 	if !ok {
 		return []catalogue.Block{}

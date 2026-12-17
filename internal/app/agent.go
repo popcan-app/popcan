@@ -304,7 +304,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	settle, _ := ag.Devices.(toolbox.Settler)
 	var asker toolbox.Asker
 	if a.Surfaces.Inbox != nil {
-		asker = ownerAsk{a.Surfaces.Asks}
+		asker = ownerAsk{asks: a.Surfaces.Asks, held: a.heldApp}
 	}
 	box := toolbox.Deps{
 		Owner:   asker,
@@ -350,7 +350,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		deps.Secrets = stash.New(a.Surfaces.Stash)
 	}
 	if a.Surfaces.Inbox != nil {
-		deps.Approvals = agentApprovals{in: a.Surfaces.Inbox, asks: a.Surfaces.Asks, works: a.Works}
+		deps.Approvals = agentApprovals{in: a.Surfaces.Inbox, asks: a.Surfaces.Asks, works: a.Works, held: a.heldApp}
 		deps.Inbox = a.Surfaces.Inbox
 	}
 	ext, err := a.externalAgents()

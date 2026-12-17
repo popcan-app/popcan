@@ -53,6 +53,8 @@ type Options struct {
 	Colour func(png []byte) string
 	// Auto says whether updates install by themselves.
 	Auto func(ctx context.Context) bool
+	// Approvals is the asker of the Inbox items in which an agent asks before a step of its chat.
+	Approvals string
 }
 
 type Service struct {
@@ -65,12 +67,20 @@ type Service struct {
 	storage   *deviceapi.Storage
 	refreshed time.Time
 	front     string
+	frontOK   bool
 	frontAt   time.Time
-	seen      map[string]apphistory.Who
+	tried     time.Time
+	seen      map[string]seen
+}
+
+// seen is who a work belongs to and the app it acted in last.
+type seen struct {
+	who apphistory.Who
+	app string
 }
 
 func New(o Options) *Service {
-	return &Service{o: o, seen: map[string]apphistory.Who{}}
+	return &Service{o: o, seen: map[string]seen{}}
 }
 
 const (
@@ -158,17 +168,18 @@ type AppOverview struct {
 	At       int64               `json:"at"`
 }
 
-// Seen remembers who a work belongs to, and records the use.
-func (s *Service) Seen(ctx context.Context, app string, who apphistory.Who) {
+// Seen remembers who a work belongs to, and records the use. there says that the app is known to be on the phone, so that a
+// launch that fails makes up no copy.
+func (s *Service) Seen(ctx context.Context, app string, who apphistory.Who, there bool) {
 	s.mu.Lock()
 	if who.Work != "" {
 		if len(s.seen) >= 1000 {
 			clear(s.seen)
 		}
-		s.seen[who.Work] = who
+		s.seen[who.Work] = seen{who, app}
 	}
 	s.mu.Unlock()
-	if pkg, user, ok := deviceapi.ParseAppTarget(app); ok && user > 0 {
+	if pkg, user, ok := deviceapi.ParseAppTarget(app); ok && user > 0 && there {
 		s.Copied(ctx, pkg, user)
 	}
 	_ = s.o.History.Use(ctx, app, who)
@@ -179,40 +190,59 @@ var workKinds = map[work.Kind]string{work.KindChat: apphistory.KindAgent, work.K
 func (s *Service) use(w work.View, display int, since int64) AppUse {
 	u := AppUse{Kind: workKinds[w.Kind], Title: textcap.Line(w.Label, 100), Work: w.ID, Display: display, Since: since}
 	s.mu.Lock()
-	who, ok := s.seen[w.ID]
+	last, ok := s.seen[w.ID]
 	s.mu.Unlock()
-	if ok {
+	if who := last.who; ok {
 		u.Kind, u.Label, u.Chat, u.Task, u.Run = who.Kind, who.Label, who.Chat, who.Task, who.Run
 	}
 	return u
 }
 
+// Held is the app a work acted in last, while it holds it.
+func (s *Service) Held(id string) string {
+	s.mu.Lock()
+	app := s.seen[id].app
+	s.mu.Unlock()
+	for _, w := range s.o.Works() {
+		if w.ID == id && slices.ContainsFunc(w.Leases, func(l work.LeaseView) bool { return slices.Contains(l.Apps, app) }) {
+			return app
+		}
+	}
+	return ""
+}
+
 // Front is the app the owner has in front of them on the main screen, empty when they are not there.
 func (s *Service) Front(ctx context.Context) string {
+	app, _ := s.inFront(ctx)
+	return app
+}
+
+// inFront says also whether the phone answered.
+func (s *Service) inFront(ctx context.Context) (app string, known bool) {
 	sn := s.o.Slots()
 	if !sn.OwnerPresent && !sn.OwnerPinned || !s.o.Phone.Running() {
-		return ""
+		return "", true
 	}
 	s.mu.Lock()
 	if s.o.Now().Sub(s.frontAt) < frontFor {
 		defer s.mu.Unlock()
-		return s.front
+		return s.front, s.frontOK
 	}
 	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, frontLimit)
 	defer cancel()
 	front, main := "", slots.MainDisplay
-	_ = s.o.Phone.Do(ctx, func(c *deviceapi.Client) error {
+	err := s.o.Phone.Do(ctx, func(c *deviceapi.Client) error {
 		tasks, err := c.Tasks(ctx, &main)
 		if t, ok := deviceapi.Foreground(tasks, main); err == nil && ok && deviceapi.ValidPackage(t.Package) {
 			front = deviceapi.FormatAppTarget(t.Package, t.User)
 		}
-		return nil
+		return err
 	})
 	s.mu.Lock()
-	s.front, s.frontAt = front, s.o.Now()
+	s.front, s.frontOK, s.frontAt = front, err == nil, s.o.Now()
 	s.mu.Unlock()
-	return front
+	return front, err == nil
 }
 
 const (
@@ -225,7 +255,7 @@ func packageOf(target string) string {
 	return p
 }
 
-// Busy says who uses a package or one of its copies now.
+// Busy says who uses a package or one of its copies now. An owner whose app the phone does not tell counts as busy.
 func (s *Service) Busy(ctx context.Context, pkg string) string {
 	for _, w := range s.o.Works() {
 		for _, l := range w.Leases {
@@ -234,7 +264,7 @@ func (s *Service) Busy(ctx context.Context, pkg string) string {
 			}
 		}
 	}
-	if packageOf(s.Front(ctx)) == pkg {
+	if app, known := s.inFront(ctx); !known || packageOf(app) == pkg {
 		return appinstall.Owner
 	}
 	return ""
@@ -313,6 +343,15 @@ func (s *Service) live(ctx context.Context, inbox bool) (live, error) {
 	for _, p := range pending {
 		l.asks[p.App] = append(l.asks[p.App], AppAsk{Kind: "ask", ID: p.ID, Item: p.Item, About: p.Kind, Title: p.Title, Who: p.Who, At: p.CreatedAt})
 	}
+	approvals, err := s.o.Queries.AppApprovalsPending(ctx, db.AppApprovalsPendingParams{Asker: s.o.Approvals, ExpiresAt: now})
+	if err != nil {
+		return l, err
+	}
+	for _, p := range approvals {
+		if app := s.inChat(l.use, p.Chat); app != "" {
+			l.asks[app] = append(l.asks[app], AppAsk{Kind: "ask", ID: p.ID, Item: p.ID, About: "confirm", Title: p.Title, Who: p.Sender, At: p.CreatedAt})
+		}
+	}
 	logins, err := s.o.Queries.AppSignInsPending(ctx, now)
 	if err != nil {
 		return l, err
@@ -325,6 +364,16 @@ func (s *Service) live(ctx context.Context, inbox bool) (live, error) {
 		l.unread[strings.TrimPrefix(u.SenderKey, "app:")] = int(u.N)
 	}
 	return l, err
+}
+
+// inChat is the app a chat is in now: where it acted last, else the first one it holds.
+func (s *Service) inChat(use map[string]AppUse, chat string) string {
+	for _, app := range slices.Sorted(maps.Keys(use)) {
+		if u := use[app]; u.Chat == chat {
+			return cmp.Or(s.Held(u.Work), app)
+		}
+	}
+	return ""
 }
 
 func (l live) row(f db.AppFace, base db.AppFace) AppRow {
@@ -392,7 +441,7 @@ func (s *Service) Overview(ctx context.Context, inbox bool) (AppOverview, error)
 	stale := s.o.Now().Sub(s.refreshed) > staleAfter
 	storage := s.storage
 	s.mu.Unlock()
-	if stale && s.o.Phone.Running() {
+	if stale && s.o.Phone.Running() && s.mayTry() {
 		go s.refreshStale(context.WithoutCancel(ctx))
 	}
 	rows, base, err := s.faces(ctx)
@@ -420,13 +469,15 @@ func (s *Service) Overview(ctx context.Context, inbox bool) (AppOverview, error)
 		if u, ok := last[f.App]; ok {
 			r.LastUse = &AppLast{u.At, u.Kind, u.Label}
 		}
-		if r.Update != nil {
-			out.Updates++
-		}
 		if len(r.Asks) > 0 {
 			out.Asks++
 		}
 		out.Apps = append(out.Apps, r)
+	}
+	for pkg, u := range l.updates {
+		if u.VersionCode > base[pkg].VersionCode {
+			out.Updates++
+		}
 	}
 	slices.SortFunc(out.Apps, func(a, b AppRow) int {
 		return cmp.Or(strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)), strings.Compare(a.Package, b.Package), cmp.Compare(a.User, b.User))

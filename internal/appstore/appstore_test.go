@@ -116,6 +116,12 @@ func TestSourcesFollowTheOwnersList(t *testing.T) {
 	if n := r.s.News(t.Context(), "g", "com.example.maps", 4); n == nil || len(n) != 0 {
 		t.Fatal(n)
 	}
+	if p, err := r.s.App(t.Context(), "m", "com.example.maps"); err != nil || p.App == nil || p.App.Source != FDroid {
+		t.Fatal("the source of an update does not lead to the page of the app", err)
+	}
+	if _, err := r.s.Install(t.Context(), "m", "com.example.maps", 0, appinstall.By{}, nil); err != nil || r.got[0] != "fdroid com.example.maps com.example.maps 4.0" {
+		t.Fatal(r.got, err)
+	}
 	r.added = nil
 	if _, err := r.s.App(t.Context(), "a", "com.example.maps"); !errors.Is(err, ErrNoSource) || first.closed != 1 || len(r.dropped) != 1 {
 		t.Fatal(err, first.closed, r.dropped)

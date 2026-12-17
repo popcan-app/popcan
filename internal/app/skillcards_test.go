@@ -69,7 +69,7 @@ func TestSkillCards(t *testing.T) {
 	}
 
 	svc := asks.New(asks.Deps{Q: st.Q, Inbox: in, Policy: func(context.Context) asks.Policy { return asks.Policy{Auto: true, Pays: true} }, Now: now, Log: store.NopLogger()})
-	q := ownerAsk{svc}
+	q := ownerAsk{asks: svc}
 	c := toolbox.Caller{Kind: "token", ID: "tok_1", Label: "MCP client"}
 	asked, err := q.Ask(ctx, c, toolbox.Question{Title: "Which account?"})
 	if err != nil {

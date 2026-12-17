@@ -122,7 +122,7 @@ func newSignInEnv(t *testing.T, opts ...Option) *signInEnv {
 	t.Cleanup(func() { _ = e.a.Close() })
 	e.a.fakePhone.SetInitial(func() deviceapitest.State {
 		s := deviceapitest.Default()
-		s.Features = append(s.Features, deviceapi.FeatureLogs)
+		s.Features = append(s.Features, deviceapi.FeatureLogs, deviceapi.FeatureAppEnabled)
 		shopPhone(&s)
 		return s
 	})

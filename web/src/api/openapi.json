@@ -878,8 +878,13 @@
             "type": "string"
           },
           "reason": {
-            "description": "Why it waits (phone-off, agent, owner) or failed, as a code",
+            "description": "Why it waits (phone-off, agent, owner, source) or failed, as a code",
             "type": "string"
+          },
+          "received": {
+            "description": "Bytes of size that came so far, only while downloading",
+            "format": "int64",
+            "type": "integer"
           },
           "size": {
             "format": "int64",
@@ -16014,6 +16019,7 @@
             "$ref": "#/components/schemas/InstalledVersion"
           },
           "license": {
+            "description": "As the source writes it, usually an SPDX id",
             "type": "string"
           },
           "links": {
@@ -16053,6 +16059,11 @@
               "$ref": "#/components/schemas/CataloguePicture"
             },
             "type": "array"
+          },
+          "size": {
+            "description": "Bytes to download for the suggested version, when the source says",
+            "format": "int64",
+            "type": "integer"
           },
           "source": {
             "type": "string"
@@ -16155,6 +16166,10 @@
             "description": "The phone has an app with this package",
             "type": "boolean"
           },
+          "license": {
+            "description": "As the source writes it, usually an SPDX id",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -16169,6 +16184,11 @@
             "maximum": 5,
             "minimum": 0,
             "type": "number"
+          },
+          "size": {
+            "description": "Bytes to download for the suggested version, when the source says",
+            "format": "int64",
+            "type": "integer"
           },
           "source": {
             "type": "string"

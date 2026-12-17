@@ -133,7 +133,18 @@ func (a *App) forClient(ctx context.Context, run string) bool {
 	return err != nil || agent.ForClient(r.CallerKind, r.CallerID)
 }
 
-type ownerAsk struct{ asks *asks.Service }
+type ownerAsk struct {
+	asks *asks.Service
+	// held is the app the caller works in, so that the Apps section shows where a request came from.
+	held func(ctx context.Context) []string
+}
+
+func where(ctx context.Context, held func(context.Context) []string) []string {
+	if held == nil {
+		return nil
+	}
+	return held(ctx)
+}
 
 func askerKey(c toolbox.Caller) string { return c.Kind + ":" + c.ID }
 
@@ -143,7 +154,7 @@ func asker(ctx context.Context, c toolbox.Caller) asks.Caller {
 }
 
 func (o ownerAsk) Ask(ctx context.Context, c toolbox.Caller, q toolbox.Question) (asks.Ask, error) {
-	return o.asks.Request(ctx, asker(ctx, c), asks.Request{Kind: asks.KindQuestion, Title: q.Title, Body: q.Text, Options: q.Options, Fields: q.Fields})
+	return o.asks.Request(ctx, asker(ctx, c), asks.Request{Kind: asks.KindQuestion, Title: q.Title, Body: q.Text, Options: q.Options, Fields: q.Fields, Apps: where(ctx, o.held)})
 }
 
 func (o ownerAsk) Answer(ctx context.Context, c toolbox.Caller, id string, wait time.Duration) (asks.Ask, error) {
@@ -173,6 +184,7 @@ type agentApprovals struct {
 	in    *inbox.Service
 	asks  *asks.Service
 	works *work.Service
+	held  func(ctx context.Context) []string
 }
 
 func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (string, bool, error) {
@@ -198,7 +210,7 @@ func (x agentApprovals) Passed(ctx context.Context, r agent.Approval) {
 }
 
 func (x agentApprovals) Later(ctx context.Context, r agent.Approval) (agent.StepAnswer, error) {
-	t, err := x.asks.Request(ctx, x.caller(r), asks.Request{Kind: asks.KindConfirm, Action: r.Tool + " " + r.Details, Title: r.Title, Body: r.Body, Details: r.Details, Grant: r.GrantKey})
+	t, err := x.asks.Request(ctx, x.caller(r), asks.Request{Kind: asks.KindConfirm, Action: r.Tool + " " + r.Details, Title: r.Title, Body: r.Body, Details: r.Details, Grant: r.GrantKey, Apps: where(ctx, x.held)})
 	if err != nil {
 		return agent.StepDenied, err
 	}

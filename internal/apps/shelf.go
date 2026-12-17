@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	coloursAtOnce = 20
+	coloursAtOnce = 300
 	refreshLimit  = 20 * time.Second
 	staleAfter    = 10 * time.Minute
+	tryAgain      = 30 * time.Second
 )
 
 // Refresh reads which apps the phone has and keeps their names, versions and colours, so that the list is there while
@@ -27,6 +28,17 @@ func (s *Service) Refresh(ctx context.Context) error {
 	s.reading.Lock()
 	defer s.reading.Unlock()
 	return s.refresh(ctx)
+}
+
+// mayTry keeps a phone that does not answer from being asked at every look at the list.
+func (s *Service) mayTry() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if now := s.o.Now(); now.Sub(s.tried) >= tryAgain {
+		s.tried = now
+		return true
+	}
+	return false
 }
 
 func (s *Service) refreshStale(ctx context.Context) {

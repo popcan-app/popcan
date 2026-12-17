@@ -58,8 +58,8 @@ type agentDevices struct {
 	policy appGate
 	// enter asks the owner when the app's rule says to.
 	enter func(ctx context.Context, target string, act asks.Act) error
-	// used hears of every app an agent holds, updating says that an app is being installed.
-	used      func(ctx context.Context, targets []string)
+	// used hears of every app an agent holds, and whether it is known to be there. updating says that an app is being installed.
+	used      func(ctx context.Context, targets []string, there bool)
 	updating  func(pkg string) bool
 	agentData func(context.Context) bool
 	record    func(work, kind string, data any)
@@ -130,6 +130,25 @@ func (d agentDevices) may(ctx context.Context, target string) error {
 	return d.enter(ctx, target, asks.Open)
 }
 
+// still refuses an app that is being installed. It is asked before the lease, and again after it, since an install looks
+// for leases once and then goes on.
+func (d agentDevices) still(apps []string) error {
+	for _, t := range apps {
+		if pkg, _, _ := strings.Cut(t, "@"); d.updating != nil && d.updating(pkg) {
+			return fmt.Errorf("%w: this app is being updated; try again in a minute", agenttools.ErrUnavailable)
+		}
+	}
+	return nil
+}
+
+// opened tells that an app really is in a profile: only a launch that went well shows it.
+func (d agentDevices) opened(ctx context.Context, pkg string, user int, err error) error {
+	if err == nil && user > 0 && d.used != nil {
+		d.used(ctx, []string{deviceapi.FormatAppTarget(pkg, user)}, true)
+	}
+	return err
+}
+
 func (d agentDevices) lease(ctx context.Context, display int, op string, apps []string, res []slots.Resource) error {
 	if d.works == nil {
 		return nil
@@ -142,16 +161,17 @@ func (d agentDevices) lease(ctx context.Context, display int, op string, apps []
 	if wait <= 0 {
 		wait = leaseWait
 	}
-	for _, t := range apps {
-		if pkg, _, _ := strings.Cut(t, "@"); d.updating != nil && d.updating(pkg) {
-			return fmt.Errorf("%w: this app is being updated; try again in a minute", agenttools.ErrUnavailable)
-		}
+	if err := d.still(apps); err != nil {
+		return err
 	}
 	if err := d.works.Use(ctx, display, apps, res, wait); err != nil {
 		return leaseErr(err)
 	}
+	if err := d.still(apps); err != nil {
+		return err
+	}
 	if d.used != nil && len(apps) > 0 {
-		d.used(ctx, apps)
+		d.used(ctx, apps, op != "launch" && op != "open")
 	}
 	if w, ok := work.From(ctx); ok && d.record != nil {
 		d.record(w.ID, "action", map[string]any{"op": op, "display": display, "apps": apps})
@@ -575,10 +595,10 @@ func (d agentDevices) LaunchApp(ctx context.Context, display int, pkg string, pr
 	if user == 0 {
 		user = d.leaseUser(ctx, pkg)
 	}
-	return d.do(ctx, func(c *deviceapi.Client) error {
+	return d.opened(ctx, pkg, user, d.do(ctx, func(c *deviceapi.Client) error {
 		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: pkg, User: user})
 		return err
-	})
+	}))
 }
 
 func (d agentDevices) TopApp(ctx context.Context, display int) (string, error) {
@@ -615,10 +635,10 @@ func (d agentDevices) Open(ctx context.Context, display int, o agenttools.Open) 
 	if user == 0 {
 		user = d.leaseUser(ctx, o.Package)
 	}
-	return d.do(ctx, func(c *deviceapi.Client) error {
+	return d.opened(ctx, o.Package, user, d.do(ctx, func(c *deviceapi.Client) error {
 		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: o.Package, User: user, URI: o.URI, Action: o.Action, Type: o.Type})
 		return err
-	})
+	}))
 }
 
 const pasteKey = 279

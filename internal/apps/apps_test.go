@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -102,7 +103,7 @@ func newEnv(t *testing.T) *env {
 			return []catalogue.Block{{Kind: "paragraph", Text: source + " " + pkg}}
 		},
 		Rules:  func(context.Context, string) ([]asks.AppRule, error) { return nil, nil },
-		Colour: func([]byte) string { return "#112233" }, Auto: func(context.Context) bool { return false },
+		Approvals: "agent", Colour: func([]byte) string { return "#112233" }, Auto: func(context.Context) bool { return false },
 	})
 	if err := e.s.Refresh(t.Context()); err != nil {
 		t.Fatal(err)
@@ -179,7 +180,7 @@ func TestStatesByUrgency(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	e.works = append(e.works, work.View{ID: "w1", Kind: work.KindChat, Label: "Find a train", Leases: []work.LeaseView{{Display: 3, Apps: []string{z}, Paused: true}}})
-	e.s.Seen(t.Context(), z, apphistory.Who{Kind: apphistory.KindAgent, Label: "Built-in agent", Work: "w1", Chat: "chat_a"})
+	e.s.Seen(t.Context(), z, apphistory.Who{Kind: apphistory.KindAgent, Label: "Built-in agent", Work: "w1", Chat: "chat_a"}, true)
 	if r := is(StateAgent); r.Use.Display != 3 || r.Use.Label != "Built-in agent" || r.Use.Title != "Find a train" || r.Use.Chat != "chat_a" || !r.Use.Paused {
 		t.Fatalf("%+v", r.Use)
 	}
@@ -221,6 +222,74 @@ func TestTheOwnersAppAndItsHistory(t *testing.T) {
 	e.works = []work.View{{Leases: []work.LeaseView{{Apps: []string{"com.example.zebra@10"}}}}}
 	if e.s.Busy(t.Context(), "com.example.zebra") != appinstall.Agent {
 		t.Fatal("a copy in use does not hold the package")
+	}
+}
+
+func TestAStepThatWaitsInAChatIsShownAtItsApp(t *testing.T) {
+	e := newEnv(t)
+	const z, a = "com.example.zebra", "com.example.ant"
+	e.works = []work.View{{ID: "w1", Kind: work.KindChat, Leases: []work.LeaseView{{Apps: []string{a, z}}}}}
+	e.s.Seen(t.Context(), a, apphistory.Who{Kind: apphistory.KindAgent, Work: "w1", Chat: "chat_a"}, true)
+	e.s.Seen(t.Context(), z, apphistory.Who{Kind: apphistory.KindAgent, Work: "w1", Chat: "chat_a"}, true)
+	for i, v := range []string{"'agent', 'pending', 'chat_a', 1800000000", "'agent', 'pending', 'chat_b', 1800000000", "'mail', 'pending', 'chat_a', 1800000000", "'agent', 'allowed', 'chat_a', 1800000000", "'agent', 'pending', 'chat_a', 5"} {
+		q := fmt.Sprintf(`INSERT INTO inbox_items (id, kind, source, sender, sender_key, title, created_at, asker, status, chat, expires_at) VALUES ('n%d', 'approval', 'agent', 'Agent', 'agent:x', 'Pay?', 1, %s)`, i, v)
+		if _, err := e.st.DB.ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if o, rows := e.view(); o.Asks != 1 || rows[z].State != StateAsk || len(rows[z].Asks) != 1 || rows[z].Asks[0].Item != "n0" || rows[a].State != StateAgent {
+		t.Fatalf("%+v %+v", rows[z], rows[a])
+	}
+	if o, err := e.s.Overview(t.Context(), false); err != nil || o.Asks != 0 {
+		t.Fatal(o.Asks, err)
+	}
+}
+
+func TestALaunchThatFailedMakesNoCopy(t *testing.T) {
+	e := newEnv(t)
+	who := apphistory.Who{Kind: apphistory.KindAgent, Work: "w1"}
+	e.s.Seen(t.Context(), "com.example.ant@10", who, false)
+	if _, rows := e.view(); len(rows) != 3 {
+		t.Fatalf("%+v", rows)
+	}
+	e.s.Seen(t.Context(), "com.example.ant@10", who, true)
+	if _, rows := e.view(); len(rows) != 4 {
+		t.Fatalf("%+v", rows)
+	}
+}
+
+func TestAnOwnerWhoseAppIsNotKnownIsNotDisturbed(t *testing.T) {
+	e := newEnv(t)
+	e.slot.OwnerPresent = true
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if by := e.s.Busy(ctx, "com.example.zebra"); by != appinstall.Owner {
+		t.Fatalf("%q", by)
+	}
+	e.now = e.now.Add(frontFor)
+	if by := e.s.Busy(t.Context(), "com.example.zebra"); by != "" {
+		t.Fatal(by)
+	}
+}
+
+func TestTheNumberOfUpdatesIsTheNumberOfTheList(t *testing.T) {
+	e := newEnv(t)
+	e.up.all = []appupdates.Update{{Package: "com.example.zebra", Version: appupdates.Version{VersionCode: 3}}, {Package: "com.example.service", Version: appupdates.Version{VersionCode: 2}}}
+	l, err := e.s.UpdateList(t.Context())
+	if o, _ := e.view(); err != nil || o.Updates != len(l.Items) || o.Updates != 2 {
+		t.Fatal(o.Updates, len(l.Items), err)
+	}
+}
+
+func TestAPhoneThatDoesNotAnswerIsNotAskedAtEveryLook(t *testing.T) {
+	e := newEnv(t)
+	e.now = e.now.Add(time.Hour)
+	if !e.s.mayTry() || e.s.mayTry() {
+		t.Fatal("asked twice at once")
+	}
+	e.now = e.now.Add(tryAgain)
+	if !e.s.mayTry() {
+		t.Fatal("never asked again")
 	}
 }
 

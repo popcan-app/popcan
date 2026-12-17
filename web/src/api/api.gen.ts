@@ -235,8 +235,10 @@ export type AppJob = {
   kind: "install" | "update" | "file"
   label?: string
   name?: string
-  /** Why it waits (phone-off, agent, owner) or failed, as a code */
+  /** Why it waits (phone-off, agent, owner, source) or failed, as a code */
   reason?: string
+  /** Bytes of size that came so far, only while downloading */
+  received?: number
   size?: number
   source?: string
   status: "queued" | "waiting" | "downloading" | "installing" | "done" | "failed" | "cancelled"
@@ -4123,6 +4125,7 @@ export type StoreApp = {
   inAppPurchases?: string
   installable: boolean
   installed?: InstalledVersion
+  /** As the source writes it, usually an SPDX id */
   license?: string
   links: CatalogueLinks
   name: string
@@ -4133,6 +4136,8 @@ export type StoreApp = {
   rating?: number
   ratings?: CatalogueRating
   screenshots: CataloguePicture[]
+  /** Bytes to download for the suggested version, when the source says */
+  size?: number
   source: string
   /** One for every version */
   states: StoreVersionState[]
@@ -4159,10 +4164,14 @@ export type StoreEntry = {
   id: string
   /** The phone has an app with this package */
   installed: boolean
+  /** As the source writes it, usually an SPDX id */
+  license?: string
   name: string
   package: string
   price?: CataloguePrice
   rating?: number
+  /** Bytes to download for the suggested version, when the source says */
+  size?: number
   source: string
   summary?: string
   /** Ids of anti-features */

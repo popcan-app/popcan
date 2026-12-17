@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/apphistory"
 	"github.com/popcan-app/popcan/internal/apps"
@@ -126,6 +127,72 @@ func TestAHeldAppIsSeenAndWaits(t *testing.T) {
 	dev.updating = func(string) bool { return true }
 	if err := dev.lease(ctx, 0, "tap", []string{ruledApp}, nil); !errors.Is(err, agenttools.ErrUnavailable) {
 		t.Fatal("an agent entered an app that is being updated", err)
+	}
+}
+
+func TestAnInstallThatBeganDuringTheWaitKeepsAgentsOut(t *testing.T) {
+	e := newSignInEnv(t)
+	w, err := e.a.Works.Begin(work.KindMCP, "token:x", "Desk client", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev, _ := e.a.Agents.Devices.(agentDevices)
+	asked := 0
+	dev.updating = func(string) bool { asked++; return asked > 1 }
+	if err := dev.lease(work.With(t.Context(), w), 0, "tap", []string{ruledApp}, nil); !errors.Is(err, agenttools.ErrUnavailable) {
+		t.Fatal("an agent went on in an app that began to update while it waited for its turn", err)
+	}
+}
+
+func TestAnAppTurnedOffIsShownAtOnce(t *testing.T) {
+	e := newSignInEnv(t)
+	e.dev.Update(func(s *deviceapitest.State) {
+		for i := range s.Packages {
+			s.Packages[i].Enabled = true
+		}
+	})
+	if err := e.a.Workspaces.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := e.send(e.owner, http.MethodPut, "/api/v1/device/apps/"+ruledApp+"/enabled", `{"enabled":false}`); code != http.StatusOK && code != http.StatusNoContent {
+		t.Fatal(code, body)
+	}
+	if _, r := e.overview(e.owner); r.State != apps.StateOff {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestAStepThatWaitsKeepsTheAppItWasIn(t *testing.T) {
+	e := newSignInEnv(t)
+	if err := e.a.Workspaces.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	w, err := e.a.Works.Begin(work.KindChat, "agent:builtin", "chat", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := work.With(t.Context(), w)
+	dev, _ := e.a.Agents.Devices.(agentDevices)
+	if err := dev.lease(ctx, 0, "tap", []string{ruledApp}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.set("approvals.auto", "false")
+	x := agentApprovals{in: e.a.Surfaces.Inbox, asks: e.a.Surfaces.Asks, works: e.a.Works, held: e.a.heldApp}
+	if v, err := x.Later(ctx, agent.Approval{Sender: "Agent", Title: "Agent wants to pay", Chat: "chat_9", Tool: "sms_send"}); err != nil || v != agent.StepWaits {
+		t.Fatal(v, err)
+	}
+	if _, r := e.overview(e.owner); r.State != apps.StateAsk || len(r.Asks) != 1 || r.Use != nil {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestTheOwnerCanKeepAgentsOutBeforeAnInstall(t *testing.T) {
+	e := newSignInEnv(t)
+	if code, body := e.send(e.owner, http.MethodPut, "/api/v1/apps/workspaces/com.example.later/rules", `{"act":"open","level":"never"}`); code != http.StatusOK {
+		t.Fatal(code, body)
+	}
+	if ok, err := e.a.Apps.AgentsAllowed(t.Context(), "com.example.later"); err != nil || ok {
+		t.Fatal(ok, err)
 	}
 }
 

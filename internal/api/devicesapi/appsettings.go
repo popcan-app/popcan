@@ -64,9 +64,13 @@ func (h *Handler) registerAppSettings(s *api.Server) {
 			}
 		},
 		) (*Empty, error) {
-			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
+			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				return c.SetAppEnabled(ctx, in.Package, in.Body.Enabled)
 			})
+			if err == nil && h.switched != nil {
+				h.switched(context.WithoutCancel(ctx))
+			}
+			return &Empty{}, err
 		})
 	api.Register(s, op("devices-apps-size", http.MethodGet, base+"/size", "Bytes an app takes for its code, data and cache", scopeRead),
 		func(ctx context.Context, in *PackagePath) (*struct{ Body deviceapi.AppSize }, error) {

@@ -119,7 +119,7 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 	})
 	a.closers = append(a.closers, store.Close)
 	a.Workspaces = apps.New(apps.Options{
-		Phone: m, Queries: a.Store.Q, Now: now, History: a.History, Jobs: a.Installs, Updates: updates.Updates, Sources: updates.Sources, News: store.News, Policy: a.Apps, Auto: auto,
+		Phone: m, Queries: a.Store.Q, Now: now, History: a.History, Jobs: a.Installs, Updates: updates.Updates, Sources: updates.Sources, News: store.News, Policy: a.Apps, Auto: auto, Approvals: agent.ApprovalAsker,
 		Works: func() []work.View {
 			if a.Works == nil {
 				return nil
@@ -186,14 +186,28 @@ func (a *App) copiedApp(ctx context.Context, pkg string, user int) {
 		return
 	}
 	a.Workspaces.Copied(ctx, pkg, user)
+	by := appinstall.Caller(ctx, a.tokenName)
+	_ = a.History.Record(ctx, deviceapi.FormatAppTarget(pkg, user), apphistory.Copied, apphistory.Who{Kind: by.Kind, Actor: by.Actor, Label: by.Label}, "")
 }
 
-func (a *App) usedApps(ctx context.Context, targets []string) {
+// heldApp is the app the work of ctx is in, for a request that names none.
+func (a *App) heldApp(ctx context.Context) []string {
+	w, ok := work.From(ctx)
+	if !ok || a.Workspaces == nil {
+		return nil
+	}
+	if app := a.Workspaces.Held(w.ID); app != "" {
+		return []string{app}
+	}
+	return nil
+}
+
+func (a *App) usedApps(ctx context.Context, targets []string, there bool) {
 	who, ok := a.appUser(ctx)
 	if !ok {
 		return
 	}
 	for _, t := range targets {
-		a.Workspaces.Seen(ctx, t, who)
+		a.Workspaces.Seen(ctx, t, who, there)
 	}
 }
