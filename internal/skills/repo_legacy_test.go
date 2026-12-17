@@ -57,6 +57,20 @@ func DraftLegacy(t *testing.T, r *Repo, actor, slug, base string, files scriptho
 	}
 }
 
+// LegacyVersion is the version of the skill on such a branch.
+func LegacyVersion(t *testing.T, r *Repo, actor, slug string) string {
+	t.Helper()
+	ref, err := r.r.Storer.Reference(plumbing.ReferenceName(oldDraftPrefix + actor + "/" + slug))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, v, err := r.Files(slug, ref.Hash().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
 // Branches lists the repository's branches.
 func Branches(t *testing.T, r *Repo) []string {
 	t.Helper()

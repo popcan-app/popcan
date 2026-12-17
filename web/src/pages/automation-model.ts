@@ -131,6 +131,7 @@ const OPTIONS = new Map<string, MessageKey>([
   ["Keep", "inbox.option.keep"],
   ["Revert", "inbox.option.revert"],
   ["Send to review", "inbox.option.review"],
+  ["Accept", "inbox.option.accept"],
   ["Discard", "inbox.option.discard"],
   ["Repair", "inbox.option.repair"],
   ["Leave it", "inbox.option.leave"],

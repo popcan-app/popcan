@@ -6,11 +6,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -18,7 +20,12 @@ import (
 	"github.com/popcan-app/popcan/internal/workspace"
 )
 
-const landTries = 4
+const (
+	// MaxSteeringPatch is how much of a diff of instructions and dependencies one card shows whole.
+	MaxSteeringPatch = 6000
+
+	landTries = 4
+)
 
 // applyChanges is what a change of main was, kept to show it, take it and revert it exactly.
 type applyChanges struct {
@@ -261,6 +268,10 @@ func (s *Service) tryApply(ctx context.Context, c Caller, label, slug, note stri
 	}
 	covered := !slices.ContainsFunc(mods, func(m landedModule) bool { return !c.covers(m.meta, m.fns) })
 	if len(reasons) > 0 && (forced || s.reviewDrafts(ctx) || !covered) {
+		if res.Problems, err = s.unreadable(l); err != nil || len(res.Problems) > 0 {
+			res.Reasons = []string{"the owner cannot read the change on one card"}
+			return res, err
+		}
 		a.Kind, a.Status, a.Reasons = ApplyProposal, ApplyPending, reasons
 		res.Review, res.Reasons = true, reasons
 		res.Apply, err = s.propose(ctx, a, l, slug, mods)
@@ -398,8 +409,8 @@ func (s *Service) checkOthers(l Landing) ([]CodeProblem, error) {
 	return numbered(out), nil
 }
 
-// landingReasons says why a landing needs the owner. forced reasons hold even for a caller with
-// every right the skills ask for: instructions and dependencies steer more than one skill.
+// landingReasons says why a landing needs the owner. forced is set for changes the rights the skills
+// ask for do not cover: instructions and dependencies steer more than one skill.
 func (s *Service) landingReasons(ctx context.Context, c Caller, l Landing, mods []landedModule, alone bool) (reasons []string, forced bool, err error) {
 	for _, m := range mods {
 		why, err := s.widens(ctx, m.Slug, m.direct, m.files, m.meta, m.fns)
@@ -413,21 +424,43 @@ func (s *Service) landingReasons(ctx context.Context, c Caller, l Landing, mods 
 			reasons = append(reasons, r)
 		}
 	}
-	if c.all() {
+	if c.owner() {
 		return reasons, false, nil
 	}
 	for _, p := range l.Paths {
 		switch {
 		case p == workspace.Manifest:
-			reasons, forced = append(reasons, "changes package.json"), true
+			reasons, forced = append(reasons, "changes package.json"), !c.all()
 		case workspace.Instructions(p):
-			reasons, forced = append(reasons, "changes the instructions in "+p), true
+			reasons, forced = append(reasons, "changes the instructions in "+p), !c.all()
 		}
 	}
 	if len(reasons) > 40 {
 		reasons = append(reasons[:40], strconv.Itoa(len(reasons)-40)+" more")
 	}
 	return reasons, forced, nil
+}
+
+// unreadable refuses a proposal whose instructions and dependencies do not fit the owner's card. They
+// are in force once the owner accepts them, so the owner has to see all of them there.
+func (s *Service) unreadable(l Landing) ([]CodeProblem, error) {
+	if !slices.ContainsFunc(l.Paths, workspace.Steers) {
+		return nil, nil
+	}
+	diff, err := s.repo.DiffTrees(l.From, l.To)
+	if err != nil {
+		return nil, err
+	}
+	size, last := 0, ""
+	for _, f := range diff {
+		if workspace.Steers(f.Path) {
+			size, last = size+utf8.RuneCountInString(f.Patch), f.Path
+		}
+	}
+	if size <= MaxSteeringPatch {
+		return nil, nil
+	}
+	return numbered([]scripthost.Problem{{File: last, Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: fmt.Sprintf("the owner reads a change of instructions or package.json on a card of %d characters and this one has %d; land it in smaller parts", MaxSteeringPatch, size)}}), nil
 }
 
 // all says whether the caller holds every right a skill can ask for.
@@ -636,7 +669,11 @@ func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
 			return nil
 		}, func([]landedModule) error {
 			for _, m := range ch.Modules {
-				if err := s.restoreApprovals(ctx, m.Slug, m.Approvals); err != nil {
+				prev, err := s.unrevoked(ctx, m.Slug, m.Approvals)
+				if err != nil {
+					return err
+				}
+				if err := s.restoreApprovals(ctx, m.Slug, prev); err != nil {
 					return err
 				}
 			}
@@ -647,6 +684,19 @@ func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
 		return Skill{}, err
 	}
 	return s.about(ctx, r)
+}
+
+// unrevoked leaves out the approvals from before a change that the owner revoked after it: the change
+// itself keeps a row for every approval it found.
+func (s *Service) unrevoked(ctx context.Context, slug string, prev []db.SkillApproval) ([]db.SkillApproval, error) {
+	now, err := s.q.ListSkillApprovals(ctx, slug)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	return slices.DeleteFunc(slices.Clone(prev), func(a db.SkillApproval) bool {
+		_, kept := approvalOf(now, a.Name)
+		return !kept
+	}), nil
 }
 
 func (s *Service) restoreApprovals(ctx context.Context, slug string, prev []db.SkillApproval) error {

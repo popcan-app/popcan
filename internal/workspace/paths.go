@@ -44,8 +44,13 @@ const (
 	SharedUp = "../../" + Shared + "/"
 )
 
-// IgnoreText is the .gitignore Popcan commits; a repository that has one is laid out as a workspace.
+// IgnoreText is the .gitignore Popcan commits; Marked tells a repository laid out as a workspace by it.
 const IgnoreText = "/apps/*/runs/\n/browser/*/runs/\n/workflows/*/runs/\n/tasks/*/runs/\nnode_modules/\n.popcan/\n"
+
+// Marked says whether a .gitignore is Popcan's. One an owner put in an older repository is not.
+func Marked(ignore string) bool {
+	return slices.Contains(strings.Split(strings.ReplaceAll(ignore, "\r\n", "\n"), "\n"), ".popcan/")
+}
 
 var packageName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$`)
 
@@ -222,8 +227,15 @@ func CheckPath(p string) error {
 	return refuse(p, "is outside the workspace's folders")
 }
 
+// guides are the files agents read as directions wherever they find them, in lower case.
+var guides = []string{"agents.md", "agents.local.md", "claude.md", "claude.local.md", "gemini.md"}
+
 // Instructions says whether an agent reads the file as directions: rules, skills, notes and prompt tasks.
 func Instructions(p string) bool {
 	segs := strings.Split(p, "/")
-	return slices.Contains(segs, Agents) || segs[0] == Tasks || segs[len(segs)-1] == Notes || segs[len(segs)-1] == Guide
+	return slices.Contains(segs, Agents) || segs[0] == Tasks || slices.Contains(guides, strings.ToLower(segs[len(segs)-1]))
 }
+
+// Steers says whether a file is in force as soon as it lands, for more than the skill it is in:
+// instructions and dependencies. No function's approval covers it.
+func Steers(p string) bool { return p == Manifest || Instructions(p) }

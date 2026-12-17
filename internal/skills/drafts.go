@@ -130,17 +130,23 @@ func (s *Service) mainCode(slug string) (scripthost.Files, string, error) {
 	return files, tree, err
 }
 
-func (s *Service) SaveDraft(ctx context.Context, c Caller, author, slug string, changes []FileChange, fresh bool, msg string) (DraftRef, []CodeProblem, error) {
+func (s *Service) SaveDraft(ctx context.Context, c Caller, author, slug string, changes []FileChange, fresh bool, msg string) (saved DraftRef, problems []CodeProblem, err error) {
 	if err := s.notRenaming(); err != nil {
 		return DraftRef{}, nil, err
 	}
 	if !ValidSlug(slug) || len(changes) == 0 || len(changes) > MaxSkillFiles*2 {
 		return DraftRef{}, nil, ErrInvalid
 	}
+	actor := ActorOf(c)
+	before, held := s.leases.Of(slug)
 	if err := s.Hold(ctx, c, author, slug); err != nil {
 		return DraftRef{}, nil, err
 	}
-	actor := ActorOf(c)
+	defer func() {
+		if err != nil && (!held || before.Actor != actor) {
+			s.Release(c, slug)
+		}
+	}()
 	main, base, err := s.mainCode(slug)
 	if err != nil {
 		return DraftRef{}, nil, err
@@ -194,7 +200,6 @@ func (s *Service) SaveDraft(ctx context.Context, c Caller, author, slug string, 
 				return DraftRef{}, nil, nerr
 			}
 			if _, ok := errors.AsType[*BindingError](nerr); ok {
-				s.Release(c, slug)
 				_, _, problems, berr := s.CheckProblemsFor(ctx, slug, code)
 				return DraftRef{}, problems, berr
 			}
@@ -208,7 +213,7 @@ func (s *Service) SaveDraft(ctx context.Context, c Caller, author, slug string, 
 	if err != nil {
 		return DraftRef{}, nil, err
 	}
-	_, _, problems, _ := s.CheckProblemsFor(ctx, slug, code)
+	_, _, problems, _ = s.CheckProblemsFor(ctx, slug, code)
 	return d, problems, nil
 }
 

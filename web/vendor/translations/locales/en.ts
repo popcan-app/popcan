@@ -1678,6 +1678,7 @@ const messages: Messages = {
   "inbox.openChat": "Open chat",
   "inbox.openSkill": "Open skill",
   "inbox.openTask": "Open task",
+  "inbox.option.accept": "Accept",
   "inbox.option.discard": "Discard",
   "inbox.option.keep": "Keep",
   "inbox.option.leave": "Leave it",

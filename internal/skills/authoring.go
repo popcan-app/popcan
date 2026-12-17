@@ -175,7 +175,7 @@ func (s *Service) view(ctx context.Context, c Caller, main bool) (View, map[stri
 	if err != nil {
 		return View{}, nil, err
 	}
-	gen := s.generated(ctx, v.Files)
+	gen := s.generated(ctx, v.Modules)
 	for p := range gen {
 		if _, kept := v.Files[p]; kept {
 			delete(gen, p)
@@ -325,7 +325,7 @@ const workspaceTSConfig = `{
 const generatedFolder = ".popcan"
 
 // generated are the files Popcan writes when the workspace is read.
-func (s *Service) generated(ctx context.Context, files workspace.Tree) map[string]func() string {
+func (s *Service) generated(ctx context.Context, mods []workspace.Module) map[string]func() string {
 	text := func(v string) func() string { return func() string { return v } }
 	out := map[string]func() string{
 		workspace.Guide:                      text(workspaceGuide),
@@ -340,7 +340,7 @@ func (s *Service) generated(ctx context.Context, files workspace.Tree) map[strin
 			}
 		}
 	}
-	for _, m := range modulesOf(files) {
+	for _, m := range mods {
 		out[m.Dir()+"/"+workspace.Guide] = func() string { return s.passport(ctx, m) }
 	}
 	return out

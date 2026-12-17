@@ -83,6 +83,11 @@ func TestModules(t *testing.T) {
 			t.Fatal(back, ok)
 		}
 	}
+	for _, p := range []string{"package.json", "shared/CLAUDE.md", "apps/x.y/gemini.md", "lib/Agents.md"} {
+		if !Steers(p) {
+			t.Error(p)
+		}
+	}
 	if !Instructions("apps/x.y/.agents/rules/a.md") || !Instructions("tasks/a/TASK.md") || !Instructions("AGENTS.local.md") || Instructions("shared/agents.ts") || Instructions("apps/x.y/index.ts") {
 		t.Fatal("instructions")
 	}
@@ -182,6 +187,40 @@ func TestMerge(t *testing.T) {
 	got, _, conflicts := Merge(base, treeOf("a", "2", "b", "1", "c", "1"), treeOf("a", "3", "b", "3", "c", "1"), func(p string) bool { return p == "b" })
 	if len(conflicts) != 0 || !maps.Equal(got, treeOf("a", "2", "b", "3", "c", "1")) {
 		t.Fatal(got, conflicts)
+	}
+}
+
+// TestMergeOfModules: a file never lands in a folder that holds no module, nor beside the module of that name.
+func TestMergeOfModules(t *testing.T) {
+	base := treeOf("workflows/a-b/index.ts", "1")
+	for name, c := range map[string]struct {
+		base, main, draft Tree
+		conflicts         []string
+	}{
+		"deleted":          {base, Tree{}, treeOf("workflows/a-b/index.ts", "1", "workflows/a-b/x.ts", "1"), []string{"workflows/a-b/x.ts"}},
+		"moved":            {base, treeOf("apps/a.b/index.ts", "1"), treeOf("workflows/a-b/index.ts", "1", "workflows/a-b/x.ts", "1"), []string{"workflows/a-b/x.ts"}},
+		"made twice":       {Tree{}, treeOf("browser/a-b/index.ts", "1"), treeOf("workflows/a-b/index.ts", "1"), []string{"workflows/a-b/index.ts"}},
+		"made by a draft":  {Tree{}, Tree{}, treeOf("workflows/a-b/index.ts", "1", "workflows/a-b/x.ts", "1"), nil},
+		"moved by a draft": {base, base, treeOf("apps/a.b/index.ts", "1", "apps/a.b/x.ts", "1"), nil},
+	} {
+		got, rebased, conflicts := Merge(c.base, c.main, c.draft, nil)
+		if !slices.Equal(conflicts, c.conflicts) {
+			t.Errorf("%s: %v", name, conflicts)
+		}
+		if _, _, again := Merge(rebased, c.main, got, nil); !slices.Equal(again, c.conflicts) {
+			t.Errorf("%s: forgotten: %v", name, again)
+		}
+	}
+	if got := treeOf("workflows/a-b/x.ts", "1", "apps/a.b/lib/y.ts", "1", "browser/c/index.ts", "1", "shared/a-b/z.ts", "1").Folders("a-b"); !slices.Equal(got, []string{"apps/a.b", "workflows/a-b"}) {
+		t.Error(got)
+	}
+}
+
+func TestMarked(t *testing.T) {
+	for ignore, want := range map[string]bool{IgnoreText: true, "*.log\r\n.popcan/\r\n": true, "": false, "node_modules/\n": false, "# .popcan/\n": false} {
+		if Marked(ignore) != want {
+			t.Errorf("%q", ignore)
+		}
 	}
 }
 
@@ -299,8 +338,18 @@ func TestLeases(t *testing.T) {
 	if err := take(live, true); err != nil || len(yields) != 1 {
 		t.Fatal(yields, err)
 	}
-	if l.End("m", "b") || len(l.All()) != 1 || !l.End("m", "a") || l.End("m", "") {
+	if _, held := l.Of("m"); l.End("m", "b") || !held || !l.End("m", "a") || l.End("m", "") {
 		t.Fatal("only its holder, or anybody by name, ends it")
+	}
+	if err := take(live, false); err != nil {
+		t.Fatal(err)
+	}
+	for range 7 {
+		c.t = c.t.Add(10 * time.Minute)
+		l.Touch("a")
+	}
+	if got, ok := l.Of("m"); ok {
+		t.Fatal("reading alone holds a module", got)
 	}
 	if _, ok := NewLeases(c.now).Of("m"); ok {
 		t.Fatal("a restart keeps a lease")

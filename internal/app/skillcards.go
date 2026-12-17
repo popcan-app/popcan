@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 const (
@@ -23,6 +25,7 @@ const (
 	answerKeep   = "Keep"
 	answerRevert = "Revert"
 	answerReview = "Send to review"
+	answerAccept = "Accept"
 	answerDrop   = "Discard"
 )
 
@@ -87,11 +90,26 @@ func (n skillNotices) SelfApplied(ctx context.Context, a skills.SkillApply, diff
 
 func (n skillNotices) Proposed(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
 	who := asking(ctx, a.Caller)
+	body, take := noteText(a.Note, a.Reasons), answerReview
+	if slices.ContainsFunc(a.Paths, workspace.Steers) {
+		body, take = steersText+"\n\n"+body, answerAccept
+		diff = slices.Clone(diff)
+		slices.SortStableFunc(diff, func(x, y skills.FileDiff) int { return cmp.Compare(steersLast(x), steersLast(y)) })
+	}
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + a.Actor,
-		Title: who + " proposes a change to " + subject(a), Body: noteText(a.Note, a.Reasons), Details: patchText(diff),
-		Options: []string{answerReview, answerDrop}, TTL: cardTTL, Skill: a.Slug,
+		Title: who + " proposes a change to " + subject(a), Body: body, Details: patchText(diff),
+		Options: []string{take, answerDrop}, TTL: cardTTL, Skill: a.Slug,
 	})
+}
+
+const steersText = "Accepting puts the new instructions or package.json in force at once. Functions still wait for your review."
+
+func steersLast(f skills.FileDiff) int {
+	if workspace.Steers(f.Path) {
+		return 0
+	}
+	return 1
 }
 
 func resolveSkillCard(ctx context.Context, sk *skills.Service, r inbox.Resolution) error {
@@ -102,7 +120,7 @@ func resolveSkillCard(ctx context.Context, sk *skills.Service, r inbox.Resolutio
 	switch r.Answer {
 	case answerRevert:
 		_, err = sk.Revert(ctx, r.Ref)
-	case answerReview:
+	case answerReview, answerAccept:
 		_, err = sk.TakeDraft(ctx, r.Ref)
 	case answerDrop:
 		err = sk.DiscardProposal(ctx, r.Ref)

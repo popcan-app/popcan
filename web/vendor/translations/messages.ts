@@ -1693,6 +1693,7 @@ export type MessageKey =
   | "inbox.openChat"
   | "inbox.openSkill"
   | "inbox.openTask"
+  | "inbox.option.accept"
   | "inbox.option.discard"
   | "inbox.option.keep"
   | "inbox.option.leave"

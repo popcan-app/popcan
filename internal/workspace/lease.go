@@ -8,8 +8,13 @@ import (
 	"time"
 )
 
-// LeaseIdle is how long an authoring lease outlives its holder's last call.
-const LeaseIdle = 15 * time.Minute
+const (
+	// LeaseIdle is how long an authoring lease outlives its holder's last call.
+	LeaseIdle = 15 * time.Minute
+	// LeaseUnused is how long reading alone keeps it after the last change, so a client that polls
+	// cannot hold a module forever.
+	LeaseUnused = time.Hour
+)
 
 var ErrEditing = errors.New("workspace: the module is being edited")
 
@@ -24,6 +29,8 @@ type Lease struct {
 	Editor
 	Since time.Time
 	Until time.Time
+	// Changed is when the holder last took the module to change it.
+	Changed time.Time
 }
 
 // EditingError names who holds the module an editor asked for.
@@ -72,6 +79,7 @@ func (l *Leases) get(slug string) (Lease, bool) {
 func (l *Leases) Take(slug string, e Editor, force bool) error {
 	l.mu.Lock()
 	now := l.now()
+	maps.DeleteFunc(l.m, func(_ string, old Lease) bool { return !now.Before(old.Until) })
 	cur, held := l.get(slug)
 	same := held && cur.Actor == e.Actor
 	yields := held && cur.Background && !e.Background
@@ -79,7 +87,7 @@ func (l *Leases) Take(slug string, e Editor, force bool) error {
 		l.mu.Unlock()
 		return &EditingError{Slug: slug, Lease: cur}
 	}
-	next := Lease{Editor: e, Since: now, Until: now.Add(LeaseIdle)}
+	next := Lease{Editor: e, Since: now, Until: now.Add(LeaseIdle), Changed: now}
 	if same && !yields {
 		next.Since = cur.Since
 	}
@@ -94,7 +102,8 @@ func (l *Leases) Take(slug string, e Editor, force bool) error {
 	return nil
 }
 
-// Touch renews the modules actor holds among slugs; with none named, all of them.
+// Touch renews the modules actor holds among slugs; with none named, all of them. It goes no further
+// than LeaseUnused after the last change.
 func (l *Leases) Touch(actor string, slugs ...string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -105,8 +114,14 @@ func (l *Leases) Touch(actor string, slugs ...string) {
 	}
 	for _, s := range slugs {
 		if cur, ok := l.get(s); ok && cur.Actor == actor {
-			cur.Until = l.now().Add(LeaseIdle)
-			l.m[s] = cur
+			until, last := l.now().Add(LeaseIdle), cur.Changed.Add(LeaseUnused)
+			if until.After(last) {
+				until = last
+			}
+			if until.After(cur.Until) {
+				cur.Until = until
+				l.m[s] = cur
+			}
 		}
 	}
 }
@@ -136,13 +151,4 @@ func (l *Leases) Of(slug string) (Lease, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.get(slug)
-}
-
-func (l *Leases) All() map[string]Lease {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for s := range l.m {
-		l.get(s)
-	}
-	return maps.Clone(l.m)
 }

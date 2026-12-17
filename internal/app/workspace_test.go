@@ -1,9 +1,11 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +13,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -89,5 +93,37 @@ func TestBackgroundChatsGiveWay(t *testing.T) {
 			t.Errorf("%s: %+v", source, l)
 		}
 		done()
+	}
+}
+
+// TestInstructionCards: instructions are in force once the owner answers, so the card says so and shows them first.
+func TestInstructionCards(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	in := inbox.New(st.Q, time.Now, nil)
+	sk := skills.New(skills.MemoryRepo(time.Now), st.Q, runnertest.New(t), skills.Deps{}, time.Now)
+	sk.SetNotices(skillNotices{in: in})
+	in.OnResolved(skillsAsker, inbox.CallbackFunc(func(ctx context.Context, r inbox.Resolution) error { return resolveSkillCard(ctx, sk, r) }))
+	c := skills.Caller{Kind: "agent", ID: "builtin"}
+	rule, filler := strings.Repeat("Be kind.\n", 300)+"The last line.\n", strings.Repeat("// filler\n", 1000)
+	if _, err := sk.EditWorkspace(ctx, c, "Agent", []skills.FileChange{{Path: "shared/a.ts", Content: &filler}, {Path: "tasks/z/AGENTS.local.md", Content: &rule}}, false, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := sk.ApplyWorkspace(ctx, c, "Agent", ""); err != nil || !res.Review {
+		t.Fatal(res, err)
+	}
+	items, _, _ := in.List(ctx, inbox.FilterAll, "", 10)
+	if len(items) != 1 || items[0].Options[0] != answerAccept || !strings.Contains(items[0].Body, "in force at once") || !strings.Contains(items[0].Details, "+The last line.") {
+		t.Fatalf("%+v", items)
+	}
+	if err := in.Answer(ctx, items[0].ID, items[0].Nonce, answerAccept); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := sk.WorkspaceRead(ctx, c, "tasks/z/AGENTS.local.md", true); err != nil || got != rule {
+		t.Fatal(got, err)
 	}
 }

@@ -178,15 +178,30 @@ func (r *Repo) writeTree(t workspace.Tree) (plumbing.Hash, error) {
 	return r.writeObject(&object.Tree{Entries: entries}, plumbing.TreeObject)
 }
 
-func legacyTree(t workspace.Tree) bool {
-	_, ok := t[workspace.Ignore]
-	return !ok && len(t) > 0
+// marked says whether the .gitignore with this hash is the one Popcan lays a workspace out with.
+func (r *Repo) marked(h string) (bool, error) {
+	if ok, known := r.marks[h]; known {
+		return ok, nil
+	}
+	src, err := r.blob(workspace.Blob{Hash: h})
+	if err != nil {
+		return false, err
+	}
+	r.marks[h] = workspace.Marked(src)
+	return r.marks[h], nil
 }
 
-func modulesOf(t workspace.Tree) []workspace.Module {
-	if !legacyTree(t) {
-		return t.Modules()
+func (r *Repo) modulesOf(t workspace.Tree) ([]workspace.Module, error) {
+	if b, ok := t[workspace.Ignore]; ok {
+		if laid, err := r.marked(b.Hash); err != nil || laid {
+			return t.Modules(), err
+		}
 	}
+	return oldModules(t), nil
+}
+
+// oldModules are the skills of a repository from before the workspace: folders at its root.
+func oldModules(t workspace.Tree) []workspace.Module {
 	var out []workspace.Module
 	for p := range t {
 		if slug, rest, _ := strings.Cut(p, "/"); rest == workspace.Entry && ValidSlug(slug) {
@@ -198,12 +213,8 @@ func modulesOf(t workspace.Tree) []workspace.Module {
 }
 
 func dirOf(t workspace.Tree, slug string) (string, bool) {
-	legacy := legacyTree(t)
-	for _, m := range modulesOf(t) {
+	for _, m := range t.Modules() {
 		if m.Slug == slug {
-			if legacy {
-				return slug, true
-			}
 			return m.Dir(), true
 		}
 	}
@@ -218,8 +229,13 @@ func subtree(t *object.Tree, name string) (plumbing.Hash, bool) {
 	return t.Entries[i].Hash, true
 }
 
-func hasFile(t *object.Tree, name string) bool {
-	return slices.ContainsFunc(t.Entries, func(e object.TreeEntry) bool { return e.Name == name && e.Mode != filemode.Dir })
+// laidOut says whether a root tree is a workspace's.
+func (r *Repo) laidOut(t *object.Tree) (bool, error) {
+	i := slices.IndexFunc(t.Entries, func(e object.TreeEntry) bool { return e.Name == workspace.Ignore && e.Mode.IsFile() })
+	if i < 0 {
+		return false, nil
+	}
+	return r.marked(t.Entries[i].Hash.String())
 }
 
 // folder finds the tree of a skill's folder and of shared/ in a root tree, without reading the rest.
@@ -228,7 +244,9 @@ func (r *Repo) folder(root plumbing.Hash, slug string) (dir, shared plumbing.Has
 	if err != nil {
 		return dir, shared, false, ErrStorage
 	}
-	if !hasFile(t, workspace.Ignore) {
+	if laid, err := r.laidOut(t); err != nil {
+		return dir, shared, false, err
+	} else if !laid {
 		dir, ok = subtree(t, slug)
 		return dir, plumbing.ZeroHash, ok, nil
 	}
@@ -467,7 +485,8 @@ func (r *Repo) legacy(c *object.Commit) (bool, error) {
 	if err != nil {
 		return false, ErrStorage
 	}
-	return len(t.Entries) > 0 && !hasFile(t, workspace.Ignore), nil
+	laid, err := r.laidOut(t)
+	return len(t.Entries) > 0 && !laid, err
 }
 
 // layout moves the folders of a repository from before the workspace into apps/, browser/ and
@@ -479,7 +498,7 @@ func (r *Repo) layout(c *object.Commit) error {
 	}
 	next := workspace.Tree{}
 	dirs := map[string]string{}
-	for _, m := range modulesOf(old) {
+	for _, m := range oldModules(old) {
 		files := scripthost.Files{}
 		for p, b := range old.Under(m.Slug) {
 			if !isCode(p) {
@@ -498,7 +517,15 @@ func (r *Repo) layout(c *object.Commit) error {
 		}
 		next[p] = b
 	}
-	if next[workspace.Ignore], err = r.putBlob(workspace.IgnoreText); err != nil {
+	ignore := workspace.IgnoreText
+	if b, ok := old[workspace.Ignore]; ok {
+		theirs, err := r.blob(b)
+		if err != nil {
+			return err
+		}
+		ignore = strings.TrimRight(theirs, "\n") + "\n" + ignore
+	}
+	if next[workspace.Ignore], err = r.putBlob(ignore); err != nil {
 		return err
 	}
 	want, err := r.writeTree(next)

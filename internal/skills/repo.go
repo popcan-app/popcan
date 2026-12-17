@@ -53,6 +53,7 @@ type Repo struct {
 	trees    map[plumbing.Hash]workspace.Tree
 	versions map[[2]plumbing.Hash]string
 	sizes    map[string]int64
+	marks    map[string]bool
 }
 
 type Commit struct {
@@ -90,7 +91,7 @@ func OpenRepo(dir string, now func() time.Time) (*Repo, error) {
 func newRepo(r *git.Repository, fs billy.Filesystem, now func() time.Time, dir string) *Repo {
 	return &Repo{
 		r: r, fs: fs, now: now, dir: dir, log: slog.Default(), apps: map[string]string{},
-		trees: map[plumbing.Hash]workspace.Tree{}, versions: map[[2]plumbing.Hash]string{}, sizes: map[string]int64{},
+		trees: map[plumbing.Hash]workspace.Tree{}, versions: map[[2]plumbing.Hash]string{}, sizes: map[string]int64{}, marks: map[string]bool{},
 	}
 }
 
@@ -443,11 +444,9 @@ func (r *Repo) put(t workspace.Tree, slug string, files scripthost.Files) error 
 }
 
 func drop(t workspace.Tree, slug string) {
-	dir, ok := dirOf(t, slug)
-	if !ok {
-		return
+	for _, dir := range t.Folders(slug) {
+		maps.DeleteFunc(t, func(p string, _ workspace.Blob) bool { return strings.HasPrefix(p, dir+"/") })
 	}
-	maps.DeleteFunc(t, func(p string, _ workspace.Blob) bool { return strings.HasPrefix(p, dir+"/") })
 }
 
 func (r *Repo) Save(slug string, files scripthost.Files, msg, author string) (string, error) {
@@ -473,6 +472,7 @@ func (r *Repo) Delete(slug, author string) (string, error) {
 			return ErrNotFound
 		}
 		drop(t, slug)
+		delete(r.apps, slug)
 		return nil
 	})
 }
@@ -595,7 +595,7 @@ func (r *Repo) Modules() ([]workspace.Module, error) {
 	if err != nil {
 		return nil, err
 	}
-	return modulesOf(t), nil
+	return r.modulesOf(t)
 }
 
 func (r *Repo) History(slug string, limit int) ([]Commit, error) {

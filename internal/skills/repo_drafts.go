@@ -207,14 +207,9 @@ func (r *Repo) draftActors() ([]string, error) {
 
 // in picks the paths of a skill's folder on either side of a draft.
 func (d *draft) in(slug string) func(p string) bool {
-	var dirs []string
-	for _, t := range []workspace.Tree{d.main, d.base, d.merged} {
-		if dir, ok := dirOf(t, slug); ok {
-			dirs = append(dirs, dir+"/")
-		}
-	}
+	dirs := slices.Concat(d.main.Folders(slug), d.base.Folders(slug), d.merged.Folders(slug))
 	return func(p string) bool {
-		return slices.ContainsFunc(dirs, func(dir string) bool { return strings.HasPrefix(p, dir) })
+		return slices.ContainsFunc(dirs, func(dir string) bool { return strings.HasPrefix(p, dir+"/") })
 	}
 }
 
@@ -296,7 +291,8 @@ func (r *Repo) saveDraft(actor, slug, base string, files scripthost.Files, n dra
 	if err != nil {
 		return DraftRef{}, err
 	}
-	if base != was || d.notes[slug] == (draftNote{}) {
+	again := base == now && slices.ContainsFunc(d.conflicts, d.in(slug))
+	if base != was || again || d.notes[slug] == (draftNote{}) {
 		d.reset(d.in(slug))
 		if base != now {
 			if err := r.startFrom(d, slug, base); err != nil {
@@ -404,7 +400,11 @@ func (r *Repo) DropDraft(actor string) ([]string, error) {
 	defer r.mu.Unlock()
 	d, err := r.loadDraft(actor)
 	if err != nil {
-		return nil, err
+		r.log.Error("skills: a draft that cannot be read is dropped", "actor", actor, "err", err)
+		if r.r.Storer.RemoveReference(draftRefName(actor)) != nil {
+			return nil, ErrStorage
+		}
+		return nil, nil
 	}
 	if d.commit == "" {
 		return nil, ErrNotFound
@@ -426,7 +426,8 @@ func (r *Repo) Drafts(slug string) ([]DraftRef, error) {
 	for _, actor := range actors {
 		d, err := r.loadDraft(actor)
 		if err != nil {
-			return nil, err
+			r.log.Error("skills: a draft cannot be read", "actor", actor, "err", err)
+			continue
 		}
 		for s := range d.notes {
 			if s == "" || slug != "" && s != slug {
@@ -497,6 +498,7 @@ func (r *Repo) EditDraft(actor string, paths []string, fresh bool, msg, author s
 // View is the workspace as an actor sees it: main with the actor's draft on it. An empty actor sees main.
 type View struct {
 	Files     workspace.Tree
+	Modules   []workspace.Module
 	Changed   []string
 	Conflicts []string
 }
@@ -510,13 +512,17 @@ func (r *Repo) View(actor string) (View, error) {
 			return View{Files: workspace.Tree{}}, err
 		}
 		t, err := r.tree(c.TreeHash)
-		return View{Files: t}, err
+		if err != nil {
+			return View{}, err
+		}
+		mods, err := r.modulesOf(t)
+		return View{Files: t, Modules: mods}, err
 	}
 	d, err := r.loadDraft(actor)
 	if err != nil {
 		return View{}, err
 	}
-	return View{Files: d.merged, Changed: workspace.Changed(d.main, d.merged), Conflicts: d.conflicts}, nil
+	return View{Files: d.merged, Modules: d.merged.Modules(), Changed: workspace.Changed(d.main, d.merged), Conflicts: d.conflicts}, nil
 }
 
 func (r *Repo) Blob(b workspace.Blob) (string, error) {

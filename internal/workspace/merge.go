@@ -46,6 +46,7 @@ func set(t Tree, p string, from Tree) {
 // rebased is the base that makes merged a draft of main: main, but for the conflicts' old files.
 func Merge(base, main, draft Tree, only func(p string) bool) (merged, rebased Tree, conflicts []string) {
 	merged, rebased = clone(main), clone(main)
+	var taken []string
 	for _, p := range Changed(base, draft) {
 		if only != nil && !only(p) {
 			continue
@@ -55,17 +56,33 @@ func Merge(base, main, draft Tree, only func(p string) bool) (merged, rebased Tr
 		}
 		set(merged, p, draft)
 		set(rebased, p, base)
+		taken = append(taken, p)
 		if main[p] != base[p] {
 			conflicts = append(conflicts, p)
 		}
 	}
-	for _, p := range clashes(merged) {
-		if _, found := slices.BinarySearch(conflicts, p); !found {
-			conflicts = append(conflicts, p)
-			slices.Sort(conflicts)
+	conflicts = append(append(conflicts, clashes(merged)...), misplaced(merged, taken)...)
+	slices.Sort(conflicts)
+	return merged, rebased, slices.Compact(conflicts)
+}
+
+// misplaced lists the files among paths that are in a module main deleted or keeps in another folder.
+func misplaced(t Tree, paths []string) []string {
+	var out []string
+	var modules []Module
+	for i, p := range paths {
+		if i == 0 {
+			modules = t.Modules()
+		}
+		m, _, ok := Split(p)
+		if _, kept := t[p]; !ok || !kept {
+			continue
+		}
+		if !slices.Contains(modules, m) || slices.ContainsFunc(modules, func(o Module) bool { return o.Slug == m.Slug && o != m }) {
+			out = append(out, p)
 		}
 	}
-	return merged, rebased, conflicts
+	return out
 }
 
 func clone(t Tree) Tree {
@@ -110,6 +127,28 @@ func (t Tree) Modules() []Module {
 			out = append(out, m)
 		}
 	}
-	slices.SortFunc(out, func(a, b Module) int { return strings.Compare(a.Slug, b.Slug) })
+	slices.SortFunc(out, func(a, b Module) int {
+		return cmp.Or(strings.Compare(a.Slug, b.Slug), strings.Compare(a.Dir(), b.Dir()))
+	})
+	return out
+}
+
+// Folders are the folders with files of the module slug, also without an index.ts.
+func (t Tree) Folders(slug string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for p := range t {
+		top, rest, _ := strings.Cut(p, "/")
+		name, _, ok := strings.Cut(rest, "/")
+		dir := top + "/" + name
+		if !ok || seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		if m, ok := ModuleAt(dir); ok && m.Slug == slug {
+			out = append(out, dir)
+		}
+	}
+	slices.Sort(out)
 	return out
 }

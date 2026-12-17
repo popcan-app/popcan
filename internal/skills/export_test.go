@@ -3,6 +3,8 @@ package skills
 import (
 	"testing"
 
+	"github.com/go-git/go-git/v5/plumbing"
+
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
@@ -62,6 +64,14 @@ func LayoutOnly(t *testing.T, r *Repo, apps map[string]string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, err := r.main(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// BreakDraft makes an actor's draft name a commit the repository does not have, as a power cut can.
+func BreakDraft(t *testing.T, r *Repo, actor string) {
+	t.Helper()
+	if err := r.r.Storer.SetReference(plumbing.NewHashReference(draftRefName(actor), plumbing.NewHash("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"))); err != nil {
 		t.Fatal(err)
 	}
 }

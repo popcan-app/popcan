@@ -175,7 +175,8 @@ func (r *Repo) MergeLanding(from, to string) (Landing, error) {
 	return r.landing(main, merged)
 }
 
-// RestoreLanding puts a version of a skill back on main, the files of shared/ it loads too.
+// RestoreLanding puts a version of a skill back on main, the files of shared/ it loads too. A file
+// of shared/ the version did not have, but would load now, goes.
 func (r *Repo) RestoreLanding(slug string, files scripthost.Files) (Landing, error) {
 	if err := CheckFiles(files); err != nil {
 		return Landing{}, err
@@ -197,6 +198,15 @@ func (r *Repo) RestoreLanding(slug string, files scripthost.Files) (Landing, err
 			return Landing{}, err
 		}
 		next[workspace.Shared+"/"+strings.TrimPrefix(p, workspace.SharedUp)] = b
+	}
+	loaded, err := r.sharedBy(own, next.Under(workspace.Shared))
+	if err != nil {
+		return Landing{}, err
+	}
+	for p := range loaded {
+		if _, was := shared[workspace.SharedUp+p]; !was {
+			delete(next, workspace.Shared+"/"+p)
+		}
 	}
 	return r.landing(main, next)
 }
@@ -239,7 +249,7 @@ func (r *Repo) Affected(l Landing, always string) ([]ModuleChange, error) {
 	}
 	dirs := map[string]string{}
 	for _, t := range []workspace.Tree{from, to} {
-		for _, m := range modulesOf(t) {
+		for _, m := range t.Modules() {
 			dirs[m.Slug] = m.Dir()
 		}
 	}

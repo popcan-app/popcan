@@ -20,8 +20,8 @@ Outside git a module keeps its slug (`com-vinted`). `AppSlug` turns a package in
 ## Parts
 
 - `imports.go`: which files of `shared/` a module loads. The scan reads string literals, so it finds at least what Bun would load by a literal path; what it cannot read (a computed or escaped path, another module's folder, `.agents`) is reported and never reaches the runner, so it fails there.
-- `merge.go`: three-way merge by whole files. A path both sides changed differently is a conflict.
-- `lease.go`: `Leases`, who edits a module now. In memory, 15 idle minutes, renewed by activity. A background editor yields to a live one and is told (`OnYield`); a live editor is never replaced except by the owner.
+- `merge.go`: three-way merge by whole files. A path both sides changed differently is a conflict, and so is a file of a module that main deleted or keeps in another folder.
+- `lease.go`: `Leases`, who edits a module now. In memory, 15 idle minutes, renewed by activity; reading alone renews it for at most an hour after the last change, so a client that polls cannot hold a module forever. A background editor yields to a live one and is told (`OnYield`); a live editor is never replaced except by the owner.
 - `task.go`: `ParseTask`, a strict header (`title`, `cron`, `enabled`, `model`) and a prompt, at most 32 KiB.
 
 Fuzz targets: `FuzzCheckPath`, `FuzzClosure`, `FuzzMerge`, `FuzzParseTask`.
