@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -328,7 +329,12 @@ func (s *Service) ApplyDraft(ctx context.Context, c Caller, label, slug, note st
 		return ApplyResult{}, err
 	}
 	note = truncate(strings.TrimSpace(note), 500)
-	if len(reasons) > 0 && (s.reviewDrafts(ctx) || !c.covers(meta, fns)) {
+	unmarked, err := s.unmarksPayments(ctx, slug, files, fns)
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	reasons = append(reasons, unmarked...)
+	if len(reasons) > 0 && (s.reviewDrafts(ctx) || len(unmarked) > 0 && !s.autoPays(ctx) || !c.covers(meta, fns)) {
 		res.Review, res.Reasons = true, reasons
 		res.Apply, err = s.propose(ctx, d, label, note, reasons)
 		return res, err
@@ -375,6 +381,54 @@ func (s *Service) failedTape(ctx context.Context, slug string) *Tape {
 
 func (s *Service) reviewDrafts(ctx context.Context) bool {
 	return s.deps.ReviewDrafts != nil && s.deps.ReviewDrafts(ctx)
+}
+
+func (s *Service) autoPays(ctx context.Context) bool {
+	return s.deps.AutoPays == nil || s.deps.AutoPays(ctx)
+}
+
+var harmlessCall = regexp.MustCompile(`\bharmless\b`)
+
+// unmarksPayments finds what would let a payment through unseen: a function that no longer says it pays, or more code a
+// paying skill calls harmless.
+func (s *Service) unmarksPayments(ctx context.Context, slug string, files scripthost.Files, fns []scripthost.FnSpec) ([]string, error) {
+	sk, err := s.Get(ctx, slug)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	pays := false
+	for _, o := range sk.Functions {
+		if !slices.Contains(o.Risk, riskPays) {
+			continue
+		}
+		pays = true
+		if i := slices.IndexFunc(fns, func(f scripthost.FnSpec) bool { return f.Name == o.Name }); i >= 0 && !slices.Contains(fns[i].Risk, riskPays) {
+			out = append(out, o.Name+" no longer says that it pays")
+		}
+	}
+	if !pays {
+		return nil, nil
+	}
+	before, _, err := s.mainFiles(slug)
+	if err != nil {
+		return nil, err
+	}
+	count := func(files scripthost.Files) (n int) {
+		for p, src := range files {
+			if isCode(p) && !isTest(p) {
+				n += len(harmlessCall.FindAllStringIndex(src, -1))
+			}
+		}
+		return n
+	}
+	if count(files) > count(before) {
+		out = append(out, "more of a skill that pays is called harmless")
+	}
+	return out, nil
 }
 
 func (s *Service) widens(ctx context.Context, slug string, files scripthost.Files, meta Meta, fns []scripthost.FnSpec) ([]string, error) {

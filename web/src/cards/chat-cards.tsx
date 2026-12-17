@@ -1,6 +1,8 @@
 import type { ComponentType, ReactNode } from "react"
 import { agentChatCard, type ChatCard } from "../api/api.gen"
+import { readAsk } from "./ask-model"
 import type { CardProps } from "./card-props"
+import { AskState } from "../pages/ask-panel"
 import { SignInState } from "../pages/sign-in-panel"
 import { readSignIn } from "./sign-in-model"
 import { Unreadable } from "./unreadable"
@@ -18,7 +20,13 @@ function OwnSignIn({ data }: CardProps) {
   )
 }
 
+function OwnAsk({ data }: CardProps) {
+  const read = readAsk(data)
+  return read ? <AskState asked={read} /> : <Unreadable />
+}
+
 const cards = new Map<string, ComponentType<CardProps>>([
+  ["ask", OwnAsk],
   ["sign-in", OwnSignIn],
   ["widget-preview", WidgetPreviewCard],
 ])

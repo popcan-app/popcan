@@ -14,12 +14,12 @@ import (
 var (
 	ErrStepBlocked = errors.New("agent: the owner blocks risky steps")
 	ErrStepDenied  = errors.New("agent: the owner did not allow this step")
+	ErrStepWaits   = errors.New("agent: the owner is asked in the Inbox to allow this step, and nobody waits here: the phone was released. Finish now. This chat goes on by itself after the answer; then make exactly the same call again")
 	ErrStepTooLong = errors.New("agent: this step's arguments are too long for the owner to review; split it into smaller steps")
 )
 
 const (
 	AskInbox        = "inbox"
-	AskPush         = "push"
 	AskNever        = "never"
 	AskBlock        = "block"
 	ApprovalTTL     = 10 * time.Minute
@@ -39,13 +39,26 @@ type Approval struct {
 	GrantKey string
 	TTL      time.Duration
 	Chat     string
+	Tool     string
 }
+
+type StepAnswer int
+
+const (
+	StepWaits StepAnswer = iota
+	StepAllowed
+	StepDenied
+)
 
 type Approvals interface {
 	// Request posts the approval and returns its Inbox item, or allowedAlready when a standing grant covers it.
 	Request(ctx context.Context, a Approval) (item string, allowedAlready bool, err error)
 	// Withdraw takes back an approval nobody waits for any more.
 	Withdraw(ctx context.Context, item string)
+	// Passed records a step that needed no answer, because the owner left auto-approve on.
+	Passed(ctx context.Context, a Approval)
+	// Later asks for a step of a chat nobody watches. It is allowed once the owner answered the same request.
+	Later(ctx context.Context, a Approval) (StepAnswer, error)
 }
 
 func Risky(t toolbox.Tool, c toolbox.Caller, args json.RawMessage) bool {
@@ -89,10 +102,20 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	if !ok || !caller.Can(t.Scope) || !Risky(t, caller, args) {
 		return nil
 	}
+	a := Approval{
+		Sender: l.name, Title: l.name + " wants to use " + t.Name, Body: chat.Title, Details: string(args), GrantKey: "agent:" + t.Name, TTL: ApprovalTTL, Chat: chat.ID,
+		Tool: t.Name,
+	}
+	if chat.Source == SourceTask {
+		a.Body = "Task: " + chat.Title
+	}
 	switch st.Ask {
 	case AskNever:
+		if s.d.Approvals != nil {
+			s.d.Approvals.Passed(ctx, a)
+		}
 		return nil
-	case AskInbox, AskPush:
+	case AskInbox:
 	default:
 		return ErrStepBlocked
 	}
@@ -101,6 +124,15 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	}
 	if len(args) > maxApprovalArgs {
 		return ErrStepTooLong
+	}
+	if chat.Source == SourceTask {
+		switch v, err := s.d.Approvals.Later(ctx, a); {
+		case err != nil || v == StepDenied:
+			return ErrStepDenied
+		case v == StepAllowed:
+			return nil
+		}
+		return ErrStepWaits
 	}
 	ref := ids.New(approvalRefBase)
 	ch := make(chan bool, 1)
@@ -112,14 +144,8 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 		delete(s.waits, ref)
 		s.mu.Unlock()
 	}()
-	body := chat.Title
-	if chat.Source == SourceTask {
-		body = "Task: " + chat.Title
-	}
-	item, always, err := s.d.Approvals.Request(ctx, Approval{
-		Ref: ref, Sender: l.name, Title: l.name + " wants to use " + t.Name, Body: body, Details: string(args),
-		GrantKey: "agent:" + t.Name, TTL: ApprovalTTL, Chat: chat.ID,
-	})
+	a.Ref = ref
+	item, always, err := s.d.Approvals.Request(ctx, a)
 	if err != nil {
 		return ErrStepDenied
 	}

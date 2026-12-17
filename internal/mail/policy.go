@@ -34,6 +34,8 @@ const (
 	SendNever   = "never"
 	SendAsk     = "ask"
 	SendReplies = "replies"
+	// SendAuto lets skills send once their run was agreed to, and asks about everybody else.
+	SendAuto    = "auto"
 	LeaksAsk    = "ask"
 	LeaksAuto   = "auto"
 	LeaksNever  = "never"
@@ -100,7 +102,7 @@ func (s *Service) viewFor(ctx context.Context) view {
 
 func (s *Service) agentSend(ctx context.Context) string {
 	switch v := s.cfg.Get(ctx, KeyAgentSend); v {
-	case SendNever, SendReplies:
+	case SendNever, SendReplies, SendAuto:
 		return v
 	}
 	return SendAsk

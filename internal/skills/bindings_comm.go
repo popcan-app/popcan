@@ -502,5 +502,6 @@ func testCommModules(files scripthost.Files) map[string]scripthost.Module {
 		"sms":    smsModule(sm, "test", false),
 		"codes":  testCodesModule(files),
 		"signin": testSignInModule(),
+		"ask":    testAskModule(files),
 	}
 }

@@ -37,6 +37,8 @@ type Schema struct {
 	Maximum              *float64           `json:"maximum,omitempty"`
 	MaxItems             *int               `json:"maxItems,omitempty"`
 	Description          string             `json:"description,omitempty"`
+	// Format only says how to ask the owner for the value: date, address or size.
+	Format string `json:"format,omitempty"`
 }
 
 func ParseSchema(raw []byte) (*Schema, error) {

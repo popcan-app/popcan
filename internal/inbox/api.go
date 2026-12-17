@@ -109,7 +109,7 @@ func Register(s *api.Server, svc *Service) {
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Body struct {
-				Answer string `json:"answer" maxLength:"2000"`
+				Answer string `json:"answer" maxLength:"16384"`
 				Nonce  string `json:"nonce" maxLength:"64"`
 			}
 		},

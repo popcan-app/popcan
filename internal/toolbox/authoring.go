@@ -8,7 +8,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -25,15 +24,7 @@ const (
 	draftScope    = "skills.draft"
 	maxGetBytes   = 32 << 10
 	maxAuthorText = 8 << 10
-	maxAskWait    = 170 * time.Second
-	askHint       = "ask_owner only asks the owner a question; to wait for a skill run call runs_wait"
 )
-
-// Asker puts a question to the owner in the Inbox and reads its answer.
-type Asker interface {
-	Ask(ctx context.Context, c Caller, question string, options []string) (string, error)
-	Answer(ctx context.Context, c Caller, id string) (status, answer string, err error)
-}
 
 func label(c Caller) string {
 	if c.Label != "" {
@@ -566,65 +557,6 @@ func authoringTools(d Deps) []Tool {
 				}
 				return Result{Text: cut(string(content), maxAuthorText)}, nil
 			},
-		},
-	}
-}
-
-func askTool(d Deps) Tool {
-	return Tool{
-		Name: "ask_owner", Scope: "inbox.write", Mutates: true,
-		Description: "Ask the owner a question in the Inbox and wait for the answer. With options the owner picks one, without them they type. When no answer came in time it answers pending with the question id; call again with that id to keep waiting. Only for questions to the owner, never to pause: wait for a skill run with runs_wait.",
-		Schema: obj(map[string]prop{
-			"question": str("The question", 200),
-			"options":  array("Answers to pick from", str("", 200), 8),
-			"id":       str("A question asked before", 64),
-			"waitMs":   integer("How long to wait", 0, int(maxAskWait/time.Millisecond)),
-		}),
-		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
-			in, err := decode[struct {
-				Question string   `json:"question"`
-				Options  []string `json:"options"`
-				ID       string   `json:"id"`
-				WaitMs   int      `json:"waitMs"`
-			}](args)
-			if err != nil {
-				return Result{}, err
-			}
-			if in.ID == "" {
-				if strings.TrimSpace(in.Question) == "" {
-					return Result{}, fmt.Errorf("%w: question is empty; %s", ErrArgs, askHint)
-				}
-				if in.ID, err = d.Owner.Ask(ctx, c, in.Question, in.Options); err != nil {
-					return Result{}, err
-				}
-			}
-			wait := 2 * time.Minute
-			if in.WaitMs > 0 {
-				wait = time.Duration(in.WaitMs) * time.Millisecond
-			}
-			deadline := time.Now().Add(wait)
-			for {
-				status, answer, err := d.Owner.Answer(ctx, c, in.ID)
-				if errors.Is(err, ErrQuestion) {
-					return Result{}, fmt.Errorf("%w; %s", err, askHint)
-				}
-				if err != nil {
-					return Result{}, err
-				}
-				if status != "pending" {
-					return jsonText(map[string]string{"id": in.ID, "status": status, "answer": answer})
-				}
-				if !time.Now().Before(deadline) {
-					return jsonText(map[string]any{"id": in.ID, "status": "pending"})
-				}
-				t := time.NewTimer(min(time.Second, time.Until(deadline)))
-				select {
-				case <-ctx.Done():
-					t.Stop()
-					return Result{}, ctx.Err()
-				case <-t.C:
-				}
-			}
 		},
 	}
 }

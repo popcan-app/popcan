@@ -45,6 +45,7 @@ export type AdminSession = {
 
 export type AdminToken = {
   autonomous: boolean
+  cards: boolean
   created: number
   expires?: number
   id: string
@@ -168,6 +169,24 @@ export type AppsDataPhoneData = {
 
 export type AppsDataQueryBody = {
   sql: string
+}
+
+export type AskField = {
+  hint?: string
+  kind: "choice" | "size" | "text" | "address" | "date" | "number" | "integer" | "boolean"
+  label: string
+  max?: number
+  min?: number
+  name: string
+  optional?: boolean
+  options?: string[]
+}
+
+export type AskPayment = {
+  /** Decimal amount; empty when it is not known */
+  amount?: string
+  currency?: string
+  to?: string
 }
 
 export type AuditEntry = {
@@ -1894,11 +1913,15 @@ export type InboxItem = {
   /** The phone is stopped; a reply or action starts it first */
   deviceAsleep?: boolean
   expiresAt?: number
+  /** A question that takes several values: its answer is a JSON object by field name */
+  fields?: AskField[]
   id: string
   kind: "approval" | "question" | "notification" | "message" | "info" | "signin"
   needsYou: boolean
   nonce?: string
   options: string[]
+  /** What an approval would pay */
+  payment?: AskPayment
   reply: boolean
   sender: string
   senderKey: string
@@ -3593,6 +3616,10 @@ export type Throughput = {
 
 export type TokensAutonomousRequest = {
   autonomous: boolean
+}
+
+export type TokensCardsRequest = {
+  cards: boolean
 }
 
 export type TokensCreateRequest = {
@@ -5883,6 +5910,11 @@ export function tasksZone(options?: RequestOptions): Promise<Zone> {
 /** Say whether the token's client runs with nobody watching */
 export function tokensAutonomous(params: { id: string }, body: TokensAutonomousRequest, options?: RequestOptions): Promise<void> {
   return request<void>("PUT", `/api/v1/tokens/${encodeURIComponent(String(params.id))}/autonomous`, undefined, body, options)
+}
+
+/** Say whether the token's client shows cards, so the owner may approve payments and confirmations in it */
+export function tokensCards(params: { id: string }, body: TokensCardsRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/tokens/${encodeURIComponent(String(params.id))}/cards`, undefined, body, options)
 }
 
 /** Create an API token */

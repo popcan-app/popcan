@@ -40,6 +40,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: TokenList.onRevoke: MCP clients | /agent | tokens-list, tokens-revoke | done |
 | panel: Approvals, questions and skill change cards of a chat under its thread (not in the design) | /agent/:id | agent-chat-get, inbox-decide, inbox-answer | done |
 | panel: Sign-ins agents ask for, answered under the chat (not in the design, DECISIONS 138) | /agent/:id | agent-chat-get, signin-get, signin-answer | done |
+| panel: Questions with a form, confirmations and payments, answered under the chat (not in the design, DECISIONS 139) | /agent/:id | agent-chat-get, inbox-get, inbox-answer, inbox-decide | done |
+| panel: Approvals: automatic, payments and their limits, block (not in the design, DECISIONS 139) | /agent | settings-list, settings-put | done |
 | panel: Live, read-only screen of the phone beside the chat; a click opens the phone (not in the design) | /agent/:id | agent-chat-get, device-get | done |
 | panel: Cards of tools under their call, a widget draft with Save (not in the design, DECISIONS 137) | /agent/:id | agent-chat-get, agent-chat-card | done |
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |
@@ -350,6 +352,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Skill change cards with the diff, Keep/Revert and Send to review/Discard (not in the design) | /inbox/:id | inbox-get, inbox-answer | done |
 | panel: Sign-ins agents ask for: the form, saved sign-ins and refusal (not in the design, DECISIONS 138) | /inbox/:id | inbox-list, signin-get, signin-answer | done |
 | panel: A page for one sign-in, for clients that show no cards (not in the design, DECISIONS 138) | /sign-in/:signIn | signin-get, signin-answer | done |
+| panel: Questions with a form, and the amount and recipient of a payment (not in the design, DECISIONS 139) | /inbox/:id | inbox-list, inbox-answer, inbox-decide | done |
 | panel: Notifications gone from the device, "Open on the device" or "Open the app", and replies and actions that start a stopped device first (not in the design) | /inbox/:id | inbox-list, inbox-open, inbox-reply, inbox-action | done |
 
 ## Pages/Mail

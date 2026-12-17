@@ -186,7 +186,7 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash string) error {
 }
 
 const getAPIToken = `-- name: GetAPIToken :one
-SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous FROM api_tokens WHERE id = ? AND revoked_at IS NULL
+SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards FROM api_tokens WHERE id = ? AND revoked_at IS NULL
 `
 
 func (q *Queries) GetAPIToken(ctx context.Context, id string) (ApiToken, error) {
@@ -202,12 +202,13 @@ func (q *Queries) GetAPIToken(ctx context.Context, id string) (ApiToken, error) 
 		&i.RevokedAt,
 		&i.ExpiresAt,
 		&i.Autonomous,
+		&i.Cards,
 	)
 	return i, err
 }
 
 const getAPITokenByHash = `-- name: GetAPITokenByHash :one
-SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL
+SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL
 `
 
 func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash string) (ApiToken, error) {
@@ -223,6 +224,7 @@ func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash string) (ApiT
 		&i.RevokedAt,
 		&i.ExpiresAt,
 		&i.Autonomous,
+		&i.Cards,
 	)
 	return i, err
 }
@@ -261,7 +263,7 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash string) (Session, er
 }
 
 const listAPITokens = `-- name: ListAPITokens :many
-SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous FROM api_tokens ORDER BY created_at DESC, id
+SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards FROM api_tokens ORDER BY created_at DESC, id
 `
 
 func (q *Queries) ListAPITokens(ctx context.Context) ([]ApiToken, error) {
@@ -283,6 +285,7 @@ func (q *Queries) ListAPITokens(ctx context.Context) ([]ApiToken, error) {
 			&i.RevokedAt,
 			&i.ExpiresAt,
 			&i.Autonomous,
+			&i.Cards,
 		); err != nil {
 			return nil, err
 		}
@@ -418,6 +421,23 @@ type SetAPITokenAutonomousParams struct {
 
 func (q *Queries) SetAPITokenAutonomous(ctx context.Context, arg SetAPITokenAutonomousParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setAPITokenAutonomous, arg.Autonomous, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setAPITokenCards = `-- name: SetAPITokenCards :execrows
+UPDATE api_tokens SET cards = ? WHERE id = ? AND revoked_at IS NULL
+`
+
+type SetAPITokenCardsParams struct {
+	Cards int64
+	ID    string
+}
+
+func (q *Queries) SetAPITokenCards(ctx context.Context, arg SetAPITokenCardsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAPITokenCards, arg.Cards, arg.ID)
 	if err != nil {
 		return 0, err
 	}

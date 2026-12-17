@@ -35,17 +35,29 @@ export function connStatus(c: ModelConnection): BackendStatus {
   return "connected"
 }
 
-export type Ask = "never" | "inbox" | "push" | "block"
+export type RiskyMode = "auto" | "ask" | "block"
 
-export const askLabel: Record<Ask, MessageKey> = {
-  never: "agent.risky.never",
-  inbox: "agent.risky.inbox",
-  push: "agent.risky.push",
-  block: "agent.risky.block",
+export const riskyLabel: Record<RiskyMode, MessageKey> = {
+  auto: "approvals.mode.auto",
+  ask: "approvals.mode.ask",
+  block: "approvals.mode.block",
 }
 
-export function askOf(value: string | undefined): Ask {
-  return value === "inbox" || value === "push" || value === "block" ? value : "never"
+export function riskyMode(settings: ReadonlyMap<string, Setting>): RiskyMode {
+  if (settings.get("agent.blockRisky")?.value === "true") return "block"
+  return settings.get("approvals.auto")?.value === "true" ? "auto" : "ask"
+}
+
+const MAX_LIMIT = 1_000_000
+
+export function parseLimit(text: string): string | undefined {
+  const s = text.trim()
+  return /^\d{1,7}$/.test(s) && Number(s) <= MAX_LIMIT ? String(Number(s)) : undefined
+}
+
+export function currencyCode(text: string): string | undefined {
+  const s = text.trim().toUpperCase()
+  return /^[A-Z]{3}$/.test(s) ? s : undefined
 }
 
 export function ruleCount(text: string): number {

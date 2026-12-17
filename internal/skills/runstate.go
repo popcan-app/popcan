@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -156,11 +155,21 @@ type runState struct {
 	dry     bool
 	stopped string
 	waiting bool
+	risk    []string
+	why     string
+	gateMu  sync.Mutex
+	// open lets every change of the run go ahead, paid the changes of one step (0 is outside steps).
+	open     bool
+	paid     map[int]bool
+	harmless int
+	asked    int
+	refused  bool
 }
 
 func (s *Service) newRun(ctx context.Context, g Grant, ref string, h Hooks, params json.RawMessage) *runState {
 	st := &runState{
 		s: s, traces: s.deps.Traces, run: h.RunID, ref: ref, tree: g.Skill.TreeHash, resume: h.Resume, hooks: h, params: params, replay: h.Resume != nil,
+		risk: g.Function.Risk, why: g.Function.Why, paid: map[int]bool{},
 		risky: slices.ContainsFunc(g.Function.Risk, func(r string) bool { return r == "pays" || r == "sends" || r == "deletes" }),
 		check: checker{
 			devices: s.deps.Devices, web: s.deps.WebContent, appdata: s.deps.AppData, codes: s.deps.Codes, granted: g.Needs, slug: g.Skill.Slug,
@@ -203,6 +212,8 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 			}
 			call, mutates, full := f.Call, f.Mutates, mod+"."+name
 			module, fn := mod, name
+			// What these send is never harmless, whatever the skill says.
+			sends := mod == "mail" || mod == "sms"
 			f.Call = func(ctx context.Context, a []any) (any, error) {
 				st.mu.Lock()
 				if st.stopped != "" {
@@ -213,15 +224,20 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 					st.mu.Unlock()
 					return nil, ErrWaiting
 				}
-				if mutates && st.risky {
+				if mutates && st.risky && (st.harmless == 0 || sends) {
 					if st.dry {
-						st.stopped = full
-						if st.inStep {
-							st.stopped += " in step " + strconv.Itoa(st.current) + " " + textcap.Line(st.name, 80)
-						}
+						st.stopped = st.where(full)
 						st.mu.Unlock()
 						return nil, ErrStopped
 					}
+					st.mu.Unlock()
+					if err := st.gate(ctx); err != nil {
+						st.mu.Lock()
+						st.waiting = st.waiting || errors.Is(err, ErrWaiting)
+						st.mu.Unlock()
+						return nil, err
+					}
+					st.mu.Lock()
 					if st.inStep {
 						st.effect = true
 					} else {
@@ -422,7 +438,7 @@ func (st *runState) finish(ctx context.Context, err error) {
 	st.mu.Lock()
 	outside, stopped := st.outside, st.stopped
 	if st.waiting && stopped == "" {
-		stopped = "signin.request"
+		stopped = "the owner's answer"
 	}
 	st.mu.Unlock()
 	if outside {

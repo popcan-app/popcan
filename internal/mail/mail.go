@@ -217,9 +217,11 @@ type Options struct {
 	Images  ImageFetcher
 	Config  Config
 	Approve func(ctx context.Context, a Approval) (string, error)
-	Rand    io.Reader
-	Now     func() time.Time
-	Log     *slog.Logger
+	// Auto says whether mail.agentSend auto lets a message go: it comes from a skill run that was agreed to as a whole.
+	Auto func(ctx context.Context) bool
+	Rand io.Reader
+	Now  func() time.Time
+	Log  *slog.Logger
 }
 
 type Service struct {
@@ -232,6 +234,7 @@ type Service struct {
 	images    ImageFetcher
 	cfg       Config
 	approve   func(ctx context.Context, a Approval) (string, error)
+	auto      func(ctx context.Context) bool
 	rand      io.Reader
 	now       func() time.Time
 	log       *slog.Logger
@@ -265,7 +268,7 @@ func New(o Options) *Service {
 	}
 	return &Service{
 		st: o.Store, secrets: o.Secrets, fetcher: o.Fetcher, sender: o.Sender, lister: o.Lister, watcher: o.Watcher,
-		images: o.Images, cfg: o.Config, approve: o.Approve, rand: o.Rand, now: o.Now, log: o.Log, pushers: map[string]pusher{},
+		images: o.Images, cfg: o.Config, approve: o.Approve, auto: o.Auto, rand: o.Rand, now: o.Now, log: o.Log, pushers: map[string]pusher{},
 	}
 }
 

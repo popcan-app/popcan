@@ -70,6 +70,7 @@ type ApiToken struct {
 	RevokedAt  sql.NullInt64
 	ExpiresAt  sql.NullInt64
 	Autonomous int64
+	Cards      int64
 }
 
 type AppAccessChoice struct {
@@ -451,6 +452,7 @@ type InboxItem struct {
 	Skill      string
 	TaskID     string
 	StaleAt    int64
+	Ask        string
 }
 
 type InboxMute struct {
@@ -619,6 +621,34 @@ type Owner struct {
 	PasswordHash sql.NullString
 	WebauthnID   []byte
 	CreatedAt    int64
+}
+
+type OwnerAsk struct {
+	ID         string
+	Kind       string
+	Caller     string
+	Who        string
+	Chat       string
+	Run        string
+	Step       int64
+	Bind       string
+	Title      string
+	Body       string
+	Fields     string
+	Amount     int64
+	Known      int64
+	Currency   string
+	Recipient  string
+	Status     string
+	Auto       int64
+	Used       int64
+	Answer     string
+	Unattended int64
+	Item       string
+	Told       int64
+	CreatedAt  int64
+	ExpiresAt  int64
+	ClosedAt   int64
 }
 
 type Passkey struct {

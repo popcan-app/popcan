@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
@@ -131,7 +132,7 @@ func (s skillMail) send(ctx context.Context, c skills.CommCaller, in mail.MailSe
 		}
 		return skills.SendResult{Status: skills.SendSent, ID: m.ID}, nil
 	}
-	r, err := s.m.RequestSend(ctx, in)
+	r, err := s.m.RequestSend(asks.Granted(ctx), in)
 	if err != nil {
 		return skills.SendResult{}, mailErr(err)
 	}
@@ -252,7 +253,7 @@ func (s skillSMS) Send(ctx context.Context, c skills.CommCaller, from, to, text 
 	if err != nil {
 		return skills.SendResult{}, err
 	}
-	r, err := s.n.Send(ctx, viewer(c), numbers.SmsSendInput{Line: line, To: to, Text: text})
+	r, err := s.n.Send(asks.Granted(ctx), viewer(c), numbers.SmsSendInput{Line: line, To: to, Text: text})
 	if err != nil {
 		return skills.SendResult{}, smsErr(err)
 	}

@@ -1,19 +1,21 @@
 import { expect, test } from "bun:test"
 import { toolJson } from "@popcan/ui"
-import type { AgentStatus, ChatToolCall, ModelConnection } from "../api/api.gen"
+import type { AgentStatus, ChatToolCall, ModelConnection, Setting } from "../api/api.gen"
 import {
   agentsToAdd,
-  askOf,
   chatPath,
   chatPick,
   chatRoute,
   connStatus,
+  currencyCode,
   draftProblem,
   emptyDraft,
   mcpTokenScopes,
   modelNameOk,
   parseBudget,
+  parseLimit,
   problemOf,
+  riskyMode,
   ruleCount,
   settingMap,
   toMessages,
@@ -89,12 +91,41 @@ test("connection drafts name the first field that is wrong", () => {
   expect(draftProblem({ ...ok, baseUrl: "https://gateway.example.com/v1" })).toBeUndefined()
 })
 
+const setting = (key: string, value: string): Setting => ({
+  key,
+  value,
+  kind: "bool",
+  default: "",
+  group: "approvals",
+  isSet: true,
+})
+
+test("limits and currencies", () => {
+  for (const [text, want] of [
+    ["20", "20"],
+    [" 0 ", "0"],
+    ["007", "7"],
+    ["1000001", undefined],
+    ["-1", undefined],
+    ["2.5", undefined],
+    ["", undefined],
+  ] as const)
+    expect(parseLimit(text)).toBe(want)
+  expect(currencyCode(" eur ")).toBe("EUR")
+  expect(currencyCode("EURO")).toBeUndefined()
+})
+
+const mode = (auto: string, block: string) =>
+  riskyMode(
+    new Map(Object.entries({ "approvals.auto": auto, "agent.blockRisky": block }).map(([k, v]) => [k, setting(k, v)])),
+  )
+
 test("rules and the approval mode", () => {
   expect(ruleCount("one\n\n  \ntwo")).toBe(2)
-  expect(askOf("never")).toBe("never")
-  expect(askOf("block")).toBe("block")
-  expect(askOf("inbox")).toBe("inbox")
-  expect(askOf(undefined)).toBe("never")
+  expect(mode("true", "false")).toBe("auto")
+  expect(mode("false", "false")).toBe("ask")
+  expect(mode("true", "true")).toBe("block")
+  expect(riskyMode(new Map())).toBe("ask")
 })
 
 test("chat items become thread messages", () => {

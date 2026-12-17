@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -122,12 +124,63 @@ type followAgent interface {
 	Send(ctx context.Context, id, text string) (agent.Chat, error)
 }
 
-// signInFollow goes on with what waited for the owner: a skill run as a new run from its first unfinished step, a
+// waited is a sign-in or another request somebody waited for.
+type waited struct {
+	id, run, chat string
+	pending, told bool
+	unattended    bool
+	// refused is why nothing goes on, empty after a yes or an answer.
+	refused string
+	// text is what a chat is told, empty when nobody answered.
+	text string
+	tell func(ctx context.Context) bool
+}
+
+func (f *ownerFollow) signedIn(t signin.Ticket) waited {
+	w := waited{
+		id: t.ID, run: t.Run, chat: t.Chat, pending: t.Status == signin.StatusPending, told: t.Told(), unattended: t.Unattended,
+		text: "The owner signed in: request " + t.ID + " is answered, reference " + t.Reference + ". " + goOnText,
+		tell: func(ctx context.Context) bool { return f.signIn.Tell(ctx, t.ID) },
+	}
+	switch t.Status {
+	case signin.StatusDenied:
+		w.refused, w.text = refusedSignIn, "The owner refused the sign-in request "+t.ID+". "+giveUpText
+	case signin.StatusExpired:
+		w.refused, w.text = noSignIn, ""
+	}
+	return w
+}
+
+func (f *ownerFollow) asked(t asks.Ask) waited {
+	w := waited{
+		id: t.ID, run: t.Run, chat: t.Chat, pending: t.Status == asks.StatusPending, told: t.Told() || t.Auto, unattended: t.Unattended,
+		tell: func(ctx context.Context) bool { return f.asks.Tell(ctx, t.ID) },
+	}
+	switch t.Status {
+	case asks.StatusAnswered:
+		w.text = "The owner answered your question " + strconv.Quote(t.Title) + ": " + t.Answer + ". " + goOnText
+	case asks.StatusAllowed:
+		w.text = "The owner allowed it: " + strconv.Quote(t.Title) + ". Make exactly the same call again within the hour; the answer is good for one call. " + goOnText
+	case asks.StatusDenied:
+		w.refused, w.text = refusedAnswer, "The owner did not allow "+strconv.Quote(t.Title)+". "+giveUpText
+	case asks.StatusExpired:
+		w.refused = noAnswer
+	}
+	return w
+}
+
+const (
+	goOnText   = "Go on from where you stopped. Look at the phone first, and do not repeat a step that already paid, sent or deleted something."
+	giveUpText = "Finish without it and say what is left to do; do not ask for it again."
+)
+
+// ownerFollow goes on with what waited for the owner: a skill run as a new run from its first unfinished step, a
 // scheduled chat with one message. The request is told once, so neither goes on twice.
-type signInFollow struct {
+type ownerFollow struct {
 	ctx    context.Context
 	wg     sync.WaitGroup
 	signIn *signin.Service
+	asks   *asks.Service
 	runs   *runs.Service
 	skills runs.Recorder
 	works  *work.Service
@@ -138,45 +191,52 @@ type signInFollow struct {
 	retry  time.Duration
 }
 
-func (f *signInFollow) closed(_ context.Context, t signin.Ticket) {
+func (f *ownerFollow) closed(w waited) {
 	switch {
-	case t.Run != "":
-		f.wg.Go(func() { f.run(f.ctx, t.Run, false) })
-	case t.Chat != "" && t.Unattended:
-		f.wg.Go(func() { f.chat(f.ctx, t) })
+	case w.run != "":
+		f.wg.Go(func() { f.run(f.ctx, w.run, false) })
+	case w.chat != "" && w.unattended:
+		f.wg.Go(func() { f.chat(f.ctx, w) })
 	}
 }
 
-func (f *signInFollow) run(ctx context.Context, id string, restarted bool) {
+func (f *ownerFollow) ofRun(ctx context.Context, id string) []waited {
+	var out []waited
+	for _, t := range f.signIn.OfRun(ctx, id) {
+		out = append(out, f.signedIn(t))
+	}
+	for _, t := range f.asks.OfRun(ctx, id) {
+		out = append(out, f.asked(t))
+	}
+	return out
+}
+
+func (f *ownerFollow) run(ctx context.Context, id string, restarted bool) {
 	r, err := f.runs.Get(ctx, id)
 	if err != nil || r.Status != runs.StatusWaiting {
 		return
 	}
-	asked := f.signIn.OfRun(ctx, id)
-	if slices.ContainsFunc(asked, func(t signin.Ticket) bool { return t.Status == signin.StatusPending }) {
+	all := f.ofRun(ctx, id)
+	if slices.ContainsFunc(all, func(w waited) bool { return w.pending }) {
 		return
 	}
-	i := slices.IndexFunc(asked, func(t signin.Ticket) bool { return !t.Told() })
+	i := slices.IndexFunc(all, func(w waited) bool { return !w.told })
 	if i < 0 {
 		if restarted {
 			_, _ = f.runs.Settle(ctx, id, runs.StatusFailed, "interrupted by a restart", "")
 		}
 		return
 	}
-	if !f.signIn.Tell(ctx, asked[i].ID) {
+	if !all[i].tell(ctx) {
 		return
 	}
-	switch asked[i].Status {
-	case signin.StatusDenied:
-		_, _ = f.runs.Settle(ctx, id, runs.StatusFailed, refusedSignIn, "")
-		return
-	case signin.StatusExpired:
-		_, _ = f.runs.Settle(ctx, id, runs.StatusFailed, noSignIn, "")
+	if all[i].refused != "" {
+		_, _ = f.runs.Settle(ctx, id, runs.StatusFailed, all[i].refused, "")
 		return
 	}
 	next, err := f.goOn(ctx, r)
 	if err != nil {
-		_, _ = f.runs.Settle(ctx, id, runs.StatusFailed, "the owner signed in, but the run could not go on: "+err.Error(), "")
+		_, _ = f.runs.Settle(ctx, id, runs.StatusFailed, "the owner answered, but the run could not go on: "+err.Error(), "")
 		return
 	}
 	_, _ = f.runs.Settle(ctx, id, runs.StatusContinued, "", next.ID)
@@ -185,7 +245,7 @@ func (f *signInFollow) run(ctx context.Context, id string, restarted bool) {
 	}
 }
 
-func (f *signInFollow) goOn(ctx context.Context, r runs.SkillRun) (runs.SkillRun, error) {
+func (f *ownerFollow) goOn(ctx context.Context, r runs.SkillRun) (runs.SkillRun, error) {
 	c, err := f.caller(ctx, r)
 	if err != nil {
 		return runs.SkillRun{}, err
@@ -208,13 +268,9 @@ func (f *signInFollow) goOn(ctx context.Context, r runs.SkillRun) (runs.SkillRun
 	return f.runs.Submit(ctx, req)
 }
 
-func (f *signInFollow) chat(ctx context.Context, t signin.Ticket) {
-	text := "The owner signed in: request " + t.ID + " is answered, reference " + t.Reference + ". Go on from where you stopped. Look at the phone first, and do not repeat a step that already paid, sent or deleted something."
-	switch t.Status {
-	case signin.StatusDenied:
-		text = "The owner refused the sign-in request " + t.ID + ". Finish without it and say what is left to do; do not ask for it again."
-	case signin.StatusExpired:
-		if c, err := f.agent.Get(ctx, t.Chat); err == nil && c.Status != agent.StatusRunning && f.signIn.Tell(ctx, t.ID) {
+func (f *ownerFollow) chat(ctx context.Context, w waited) {
+	if w.text == "" {
+		if c, err := f.agent.Get(ctx, w.chat); err == nil && c.Status != agent.StatusRunning && w.tell(ctx) {
 			f.failed(ctx, c)
 		}
 		return
@@ -222,14 +278,14 @@ func (f *signInFollow) chat(ctx context.Context, t signin.Ticket) {
 	end := time.Now().Add(chatPatience)
 	told := false
 	for time.Now().Before(end) && ctx.Err() == nil {
-		c, err := f.agent.Wait(ctx, t.Chat, time.Minute)
+		c, err := f.agent.Wait(ctx, w.chat, time.Minute)
 		if err != nil {
 			return
 		}
 		if c.Status == agent.StatusRunning {
 			continue
 		}
-		if !told && !f.signIn.Tell(ctx, t.ID) {
+		if !told && !w.tell(ctx) {
 			return
 		}
 		told = true
@@ -237,7 +293,7 @@ func (f *signInFollow) chat(ctx context.Context, t signin.Ticket) {
 		if c.Connection != "" {
 			sctx = agent.AsOwner(ctx)
 		}
-		if _, err = f.agent.Send(sctx, c.ID, text); err == nil {
+		if _, err = f.agent.Send(sctx, c.ID, w.text); err == nil {
 			return
 		}
 		if !errors.Is(err, agent.ErrRunning) && !errors.Is(err, agent.ErrBusy) {
@@ -249,7 +305,7 @@ func (f *signInFollow) chat(ctx context.Context, t signin.Ticket) {
 		case <-time.After(f.retry):
 		}
 	}
-	if c, err := f.agent.Get(ctx, t.Chat); told && err == nil {
+	if c, err := f.agent.Get(ctx, w.chat); told && err == nil {
 		f.failed(ctx, c)
 	}
 }
@@ -281,22 +337,26 @@ func (a *App) runCaller(ctx context.Context, r runs.SkillRun) (skills.Caller, er
 	return skills.Caller{Kind: r.CallerKind, ID: r.CallerID}, nil
 }
 
-func (a *App) followSignIns(ctx context.Context) *signInFollow {
+func (a *App) followOwner(ctx context.Context) *ownerFollow {
 	base, stop := context.WithCancel(context.WithoutCancel(ctx))
-	f := &signInFollow{
-		ctx: base, signIn: a.Surfaces.SignIn, runs: a.Agents.Runs, skills: a.Agents.Skills, works: a.Works, agent: a.Agents.Agent,
+	f := &ownerFollow{
+		ctx: base, signIn: a.Surfaces.SignIn, asks: a.Surfaces.Asks, runs: a.Agents.Runs, skills: a.Agents.Skills, works: a.Works, agent: a.Agents.Agent,
 		caller: a.runCaller, moved: a.Agents.Tasks.Continued, retry: chatRetry,
 		failed: func(ctx context.Context, c agent.Chat) {
 			a.Agents.Tasks.Report(ctx, c.TaskID, c.ID, runs.StatusFailed)
-			_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Tasks", Title: "A task failed: " + c.Title, Body: "It needed you to sign in and could not go on."})
+			_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Tasks", Title: "A task failed: " + c.Title, Body: "It needed you and could not go on."})
 		},
 	}
-	a.Surfaces.SignIn.OnClosed(f.closed)
+	a.Surfaces.SignIn.OnClosed(func(_ context.Context, t signin.Ticket) { f.closed(f.signedIn(t)) })
+	a.Surfaces.Asks.OnClosed(func(_ context.Context, t asks.Ask) { f.closed(f.asked(t)) })
 	a.closers = append(a.closers, func() error {
 		stop()
 		f.wg.Wait()
 		return nil
 	})
+	for _, t := range a.Surfaces.Asks.Untold(ctx) {
+		f.closed(f.asked(t))
+	}
 	for _, r := range a.Agents.Runs.Waiting(ctx) {
 		f.wg.Go(func() { f.run(base, r.ID, true) })
 	}

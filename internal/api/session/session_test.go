@@ -69,3 +69,30 @@ func TestOnlyTheOwnerMarksTokens(t *testing.T) {
 		t.Fatal(c)
 	}
 }
+
+func TestOnlyTheOwnerVouchesForCards(t *testing.T) {
+	e := apitest.New(t)
+	session.Register(e.API, e.Auth)
+	e.Start()
+	e.Owner()
+	_, b := e.Do(http.MethodPost, "/api/v1/tokens", `{"name":"chat","scopes":["*"]}`)
+	var made struct{ ID, Token string }
+	if err := json.Unmarshal([]byte(b), &made); err != nil || made.ID == "" {
+		t.Fatal(b)
+	}
+	path, own := "/api/v1/tokens/"+made.ID+"/cards", e.Token
+	e.Token = made.Token
+	if c, _ := e.Do(http.MethodPut, path, `{"cards":true}`); c != http.StatusForbidden {
+		t.Fatalf("a token vouched for itself: %d", c)
+	}
+	e.Token = own
+	if c, b := e.Do(http.MethodPut, path, `{"cards":true}`); c >= 300 {
+		t.Fatalf("%d %s", c, b)
+	}
+	if p, err := e.Auth.Authenticate(t.Context(), made.Token); err != nil || !p.Cards {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if c, _ := e.Do(http.MethodPut, "/api/v1/tokens/tok_none/cards", `{"cards":true}`); c != http.StatusNotFound {
+		t.Fatal(c)
+	}
+}

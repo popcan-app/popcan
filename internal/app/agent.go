@@ -84,10 +84,17 @@ func (a *App) agentSettings(ctx context.Context) agent.Settings {
 	if s.Get(ctx, mail.KeyAgentCodes) == "true" {
 		scopes = append(scopes, "codes.read")
 	}
+	ask := agent.AskInbox
+	if s.Bool(ctx, "approvals.auto") {
+		ask = agent.AskNever
+	}
+	if s.Bool(ctx, "agent.blockRisky") {
+		ask = agent.AskBlock
+	}
 	return agent.Settings{
 		Enabled: s.Bool(ctx, "agent.enabled"), Consent: s.Bool(ctx, "agent.consent"),
 		DailyBudget: int64(s.Int(ctx, "agent.dailyTokenBudget")), CacheTTL: s.Get(ctx, "agent.cacheTtl"), Scopes: scopes,
-		Rules: s.Get(ctx, "agent.rules"), Ask: s.Get(ctx, "agent.askRisky"),
+		Rules: s.Get(ctx, "agent.rules"), Ask: ask,
 	}
 }
 
@@ -164,9 +171,11 @@ func (a *App) wireAgent(ctx context.Context) error {
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		Traces:       a.Traces,
 		SignIns:      skillSignIns{a},
+		Asks:         skillAsks{a},
 		Hide:         a.hide,
 		ScreenText:   func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
-		ReviewDrafts: func(ctx context.Context) bool { return a.Settings.Get(ctx, "agent.reviewDrafts") == "true" },
+		ReviewDrafts: func(ctx context.Context) bool { return !a.Settings.Bool(ctx, "approvals.auto") },
+		AutoPays:     func(ctx context.Context) bool { return a.Settings.Bool(ctx, "approvals.pays") },
 	}, now)
 	if len(a.Config.ScriptWorker) > 0 {
 		wd, _ := os.Getwd()
@@ -241,7 +250,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Tasks = tasks.New(q, ag.Runs, tasks.Access{Skills: ag.Skills, Tokens: a.Auth, Agent: a.agentScopes}, now, time.Local)
 	tasks.Register(a.API, ag.Tasks)
 	a.Shell.Add(ag.Tasks)
-	var follow *signInFollow
+	var follow *ownerFollow
 	ag.Runs.OnFinish(func(r runs.SkillRun) {
 		bg := context.WithoutCancel(ctx)
 		if r.Status == runs.StatusWaiting {
@@ -286,7 +295,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	settle, _ := ag.Devices.(toolbox.Settler)
 	var asker toolbox.Asker
 	if a.Surfaces.Inbox != nil {
-		asker = ownerAsk{a.Surfaces.Inbox}
+		asker = ownerAsk{a.Surfaces.Asks}
 	}
 	box := toolbox.Deps{
 		Owner:   asker,
@@ -320,7 +329,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		deps.Secrets = stash.New(a.Surfaces.Stash)
 	}
 	if a.Surfaces.Inbox != nil {
-		deps.Approvals = agentApprovals{a.Surfaces.Inbox}
+		deps.Approvals = agentApprovals{in: a.Surfaces.Inbox, asks: a.Surfaces.Asks, works: a.Works}
 		deps.Inbox = a.Surfaces.Inbox
 	}
 	ext := a.externalAgents()
@@ -349,7 +358,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		status := runs.StatusDone
 		if c.Status == agent.StatusFailed {
 			status = runs.StatusFailed
-		} else if a.Surfaces.SignIn.Waiting(ctx, c.ID) {
+		} else if a.Surfaces.SignIn.Waiting(ctx, c.ID) || a.Surfaces.Asks.Waiting(ctx, c.ID) {
 			status = runs.StatusWaiting
 		}
 		ag.Tasks.Report(context.WithoutCancel(ctx), c.TaskID, c.ID, status)
@@ -367,7 +376,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.closers = append(a.closers, ag.Repairs.Close)
 	repair.Register(a.API, ag.Repairs)
 
-	follow = a.followSignIns(ctx)
+	follow = a.followOwner(ctx)
 
 	a.wireSkillApps(ctx)
 
@@ -417,22 +426,6 @@ func (a *App) taskNotice(ctx context.Context, c toolbox.Caller, t tasks.Task, ch
 	}
 	_, _ = a.Surfaces.Inbox.Post(ctx, m)
 }
-
-type agentApprovals struct{ in *inbox.Service }
-
-func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (string, bool, error) {
-	sender := r.Sender
-	if sender == "" {
-		sender = agent.CallerLabel
-	}
-	t, err := x.in.RequestApproval(ctx, inbox.ApprovalRequest{
-		Asker: agent.ApprovalAsker, Ref: r.Ref, Sender: sender, SenderKey: "agent:" + agent.CallerID,
-		Title: r.Title, Body: r.Body, Details: r.Details, GrantKey: r.GrantKey, TTL: r.TTL, Chat: r.Chat,
-	})
-	return t.ID, t.Decision == inbox.AllowAlways, err
-}
-
-func (x agentApprovals) Withdraw(ctx context.Context, item string) { _ = x.in.Withdraw(ctx, item) }
 
 const repairYes = "Repair"
 

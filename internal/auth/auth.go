@@ -50,6 +50,8 @@ type Principal struct {
 	Scopes  []string
 	// Autonomous tokens belong to a program that runs with nobody watching.
 	Autonomous bool
+	// Cards says the owner vouches that the token's client shows MCP Apps cards.
+	Cards bool
 }
 
 func (p Principal) Can(scope string) bool {
@@ -293,7 +295,7 @@ func (s *Service) expired(t db.ApiToken) bool {
 func tokenPrincipal(t db.ApiToken) Principal {
 	var scopes []string
 	_ = json.Unmarshal([]byte(t.Scopes), &scopes)
-	return Principal{Kind: "token", TokenID: t.ID, Scopes: scopes, Autonomous: t.Autonomous == 1}
+	return Principal{Kind: "token", TokenID: t.ID, Scopes: scopes, Autonomous: t.Autonomous == 1, Cards: t.Cards == 1}
 }
 
 func (s *Service) TokenPrincipal(ctx context.Context, id string) (Principal, error) {
@@ -348,6 +350,19 @@ func (s *Service) MarkAutonomous(ctx context.Context, id string, on bool) error 
 		v = 1
 	}
 	n, err := s.q.SetAPITokenAutonomous(ctx, db.SetAPITokenAutonomousParams{Autonomous: v, ID: id})
+	if err == nil && n == 0 {
+		return ErrBadToken
+	}
+	return err
+}
+
+// MarkCards says whether the token's client shows cards, for clients that do not say so themselves.
+func (s *Service) MarkCards(ctx context.Context, id string, on bool) error {
+	v := int64(0)
+	if on {
+		v = 1
+	}
+	n, err := s.q.SetAPITokenCards(ctx, db.SetAPITokenCardsParams{Cards: v, ID: id})
 	if err == nil && n == 0 {
 		return ErrBadToken
 	}

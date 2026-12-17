@@ -80,7 +80,8 @@ import {
   settingMap,
   toMessages,
 } from "./agent-model"
-import { PromptRules, RiskySteps } from "./agent-rules"
+import { Approvals } from "./agent-approvals"
+import { PromptRules } from "./agent-rules"
 import { ScreenFrame } from "./screen-frame"
 import { kitProps } from "../i18n/kit.gen"
 
@@ -599,7 +600,6 @@ const GROUPS: readonly { title: MessageKey; keys: readonly string[] }[] = [
       "agent.httpAllow",
       "agent.httpDeny",
       "sandbox.enabled",
-      "agent.reviewDrafts",
       "mcp.enabled",
     ],
   },
@@ -618,7 +618,7 @@ function SettingsView({ status, onSaved }: { status: AgentStatus | undefined; on
     <ScrollArea label={t("agentp.settings")} className="h-full min-h-0">
       <div className="grid max-w-180 min-w-0 gap-5 px-4.5 py-4">
         <PromptRules setting={map.get("agent.rules")} status={status} onSaved={saved} />
-        <RiskySteps setting={map.get("agent.askRisky")} status={status} onSaved={saved} />
+        <Approvals settings={map} status={status} onSaved={saved} />
         {GROUPS.map((g) => (
           <SettingsGroup key={g.title} title={t(g.title)}>
             {g.keys.map((k) => {

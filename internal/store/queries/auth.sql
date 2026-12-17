@@ -84,3 +84,6 @@ SELECT COUNT(*) FROM recovery_codes;
 
 -- name: TakeRecoveryCode :one
 DELETE FROM recovery_codes WHERE code_hash = ? RETURNING code_hash;
+
+-- name: SetAPITokenCards :execrows
+UPDATE api_tokens SET cards = ? WHERE id = ? AND revoked_at IS NULL;

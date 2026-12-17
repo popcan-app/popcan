@@ -46,6 +46,7 @@ import {
   inboxReply,
   type InboxItem,
 } from "../api/api.gen"
+import { PaymentRows } from "../cards/ask-form"
 import type { RouteProps } from "../routes"
 import { type MessageKey, t } from "../i18n"
 import { clock, dayOf, type Day } from "../lib/format"
@@ -55,6 +56,7 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
 import { chatPath } from "./agent-model"
+import { ApprovalDetails, FormAnswer, FormQuestion } from "./ask-panel"
 import { PatchView } from "./automation"
 import { optionLabel } from "./automation-model"
 import { dayLabel, deviceFailure, metaOf, settingsPath } from "./inbox-model"
@@ -182,16 +184,7 @@ function Detail({
             description={item.body}
             requester={item.sender}
             task={item.task || undefined}
-            details={
-              item.details ? (
-                <pre
-                  dir="auto"
-                  className="min-w-0 overflow-x-auto rounded-lg bg-muted px-3 py-2.5 font-mono text-xs leading-relaxed"
-                >
-                  {item.details}
-                </pre>
-              ) : undefined
-            }
+            details={item.details || item.payment ? <ApprovalDetails item={item} /> : undefined}
             now={now}
             expiresAt={(item.expiresAt ?? 0) * 1000}
             footnote={t("inbox.approval.footnote")}
@@ -227,13 +220,26 @@ function Detail({
         />
       )
     }
+    if (item.status !== "pending" && item.payment)
+      body = (
+        <>
+          {body}
+          <PaymentRows payment={item.payment} />
+        </>
+      )
   }
   if (item.kind === "question") {
     body = (
       <>
         {item.body ? body : null}
         {item.details ? <PatchView patch={item.details} /> : null}
-        {item.status === "pending" ? (
+        {item.status === "pending" && item.fields?.length ? (
+          <FormQuestion
+            item={item}
+            busy={busy}
+            onAnswer={(answer) => run(inboxAnswer({ id: item.id }, { answer, nonce: item.nonce ?? "" }))}
+          />
+        ) : item.status === "pending" ? (
           <OptionPrompt
             {...kitProps.optionPrompt}
             label={item.title}
@@ -252,6 +258,8 @@ function Detail({
           />
         ) : item.status === "expired" ? (
           <AnsweredBanner outcome="expired" />
+        ) : item.fields?.length ? (
+          <FormAnswer item={item} />
         ) : (
           <AnsweredBanner
             outcome="answered"

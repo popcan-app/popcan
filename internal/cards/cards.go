@@ -8,9 +8,10 @@ import (
 const (
 	WidgetPreview = "widget-preview"
 	SignIn        = "sign-in"
+	Ask           = "ask"
 )
 
-var names = []string{WidgetPreview, SignIn}
+var names = []string{WidgetPreview, SignIn, Ask}
 
 const notBuilt = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Popcan</title></head><body><p>This card is not built. Run <code>make web</code>.</p></body></html>`
 

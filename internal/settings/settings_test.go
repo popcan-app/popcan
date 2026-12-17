@@ -98,7 +98,7 @@ func TestForget(t *testing.T) {
 }
 
 func TestProtectionsAreOwnerOnly(t *testing.T) {
-	keys := []string{"agent.rules", "agent.askRisky", "mail.aliasLeaks", "mail.agentRead", "mail.agentSend", "mail.agentCodes", "mail.agentMailboxes", "mail.remoteImages", "apps.grantAll", "apps.grantSpecial", "apps.grantExclude"}
+	keys := []string{"agent.rules", "agent.blockRisky", "approvals.auto", "approvals.pays", "approvals.payLimit", "approvals.payDayLimit", "approvals.payCurrency", "numbers.agentsSendSms", "mail.aliasLeaks", "mail.agentRead", "mail.agentSend", "mail.agentCodes", "mail.agentMailboxes", "mail.remoteImages", "apps.grantAll", "apps.grantSpecial", "apps.grantExclude"}
 	for _, k := range keys {
 		i := slices.IndexFunc(Builtin, func(d Def) bool { return d.Key == k })
 		if i < 0 || !Builtin[i].Owner {
@@ -117,7 +117,7 @@ func TestAgentsMayWorkByDefault(t *testing.T) {
 	s := New(st.Q, time.Now, Builtin)
 	for k, want := range map[string]string{
 		"agent.deviceControl": "true", "agent.httpFetch": "true", "agent.httpAllow": "*", "agent.httpDeny": "",
-		"mail.agentCodes": "true", "agent.askRisky": "never",
+		"mail.agentCodes": "true", "agent.blockRisky": "false", "approvals.auto": "true", "approvals.pays": "false", "mail.agentSend": "auto", "numbers.agentsSendSms": "auto",
 	} {
 		if got := s.Get(ctx, k); got != want {
 			t.Errorf("%s = %q, want %q", k, got, want)
@@ -126,8 +126,13 @@ func TestAgentsMayWorkByDefault(t *testing.T) {
 	if err := s.Set(ctx, "agent.deviceControl", "false"); err != nil || s.Get(ctx, "agent.deviceControl") != "false" {
 		t.Fatal("a saved value must win over the default", err)
 	}
-	if err := s.Set(ctx, "agent.askRisky", "block"); err != nil {
+	if err := s.Set(ctx, "agent.blockRisky", "true"); err != nil {
 		t.Fatal(err)
+	}
+	for _, v := range []string{"", "eur", "EURO", "E1R"} {
+		if err := s.Set(ctx, "approvals.payCurrency", v); err == nil {
+			t.Error("currency", v)
+		}
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -69,8 +70,63 @@ func TestBlockingRiskyStepsSurvivesTheNewNever(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if v, err := s.Q.GetSetting(ctx, "agent.askRisky"); err != nil || v != "block" {
-		t.Fatalf("v=%q err=%v", v, err)
+	for k, want := range map[string]string{"agent.blockRisky": "true", "approvals.auto": "false"} {
+		if v, err := s.Q.GetSetting(ctx, k); err != nil || v != want {
+			t.Fatalf("%s=%q err=%v", k, v, err)
+		}
+	}
+}
+
+func TestChoicesAboutAskingSurviveAutoApprove(t *testing.T) {
+	ctx := context.Background()
+	for name, tc := range map[string]struct{ before, after map[string]string }{
+		"untouched":             {nil, map[string]string{}},
+		"never":                 {map[string]string{"agent.askRisky": "never"}, map[string]string{}},
+		"review off":            {map[string]string{"agent.reviewDrafts": "false"}, map[string]string{}},
+		"inbox":                 {map[string]string{"agent.askRisky": "inbox"}, map[string]string{"approvals.auto": "false"}},
+		"push":                  {map[string]string{"agent.askRisky": "push"}, map[string]string{"approvals.auto": "false"}},
+		"block":                 {map[string]string{"agent.askRisky": "block"}, map[string]string{"approvals.auto": "false", "agent.blockRisky": "true"}},
+		"review":                {map[string]string{"agent.reviewDrafts": "true", "agent.askRisky": "never"}, map[string]string{"approvals.auto": "false"}},
+		"both":                  {map[string]string{"agent.reviewDrafts": "true", "agent.askRisky": "inbox"}, map[string]string{"approvals.auto": "false"}},
+		"mail asks":             {map[string]string{"mail.agentSend": "ask"}, map[string]string{"mail.agentSend": "ask"}},
+		"another setting stays": {map[string]string{"agent.rules": "x"}, map[string]string{"agent.rules": "x"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "p.db")
+			raw, err := sql.Open("sqlite", "file:"+path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := goose.NewProvider(goose.DialectSQLite3, raw, migrationsFS(), goose.WithLogger(goose.NopLogger()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.UpTo(ctx, 280); err != nil {
+				t.Fatal(err)
+			}
+			for k, v := range tc.before {
+				if _, err := raw.ExecContext(ctx, `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, 1)`, k, v); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_ = raw.Close()
+			s, err := Open(ctx, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			rows, err := s.Q.ListSettings(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]string{}
+			for _, r := range rows {
+				got[r.Key] = r.Value
+			}
+			if !maps.Equal(got, tc.after) {
+				t.Fatal(got)
+			}
+		})
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
@@ -88,6 +89,22 @@ type asker struct {
 	err    error
 	ch     chan agent.Approval
 	open   []inbox.InboxItem
+	passed []agent.Approval
+	later  []agent.Approval
+	answer agent.StepAnswer
+}
+
+func (a *asker) Passed(_ context.Context, r agent.Approval) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.passed = append(a.passed, r)
+}
+
+func (a *asker) Later(_ context.Context, r agent.Approval) (agent.StepAnswer, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.later = append(a.later, r)
+	return a.answer, a.err
 }
 
 func (a *asker) Request(_ context.Context, r agent.Approval) (string, bool, error) {
@@ -130,20 +147,21 @@ func (a *asker) answered(id string) {
 }
 
 type ownerQuestions struct {
+	toolbox.Asker
 	mu   sync.Mutex
 	refs []chatref.Ref
 }
 
-func (o *ownerQuestions) Ask(ctx context.Context, _ toolbox.Caller, _ string, _ []string) (string, error) {
+func (o *ownerQuestions) Ask(ctx context.Context, _ toolbox.Caller, _ toolbox.Question) (asks.Ask, error) {
 	r, _ := chatref.From(ctx)
 	o.mu.Lock()
 	o.refs = append(o.refs, r)
 	o.mu.Unlock()
-	return "q1", nil
+	return asks.Ask{ID: "q1", Kind: asks.KindQuestion, Status: asks.StatusPending}, nil
 }
 
-func (o *ownerQuestions) Answer(context.Context, toolbox.Caller, string) (string, string, error) {
-	return "answered", "Yes", nil
+func (o *ownerQuestions) Answer(context.Context, toolbox.Caller, string, time.Duration) (asks.Ask, error) {
+	return asks.Ask{ID: "q1", Kind: asks.KindQuestion, Status: asks.StatusAnswered, Answer: "Yes"}, nil
 }
 
 func setup(t *testing.T) env {
@@ -175,10 +193,10 @@ func bareWith(t *testing.T, realProviders bool, edit func(*agent.Deps)) env {
 	model := &script{}
 	use := usage.New(e.Store.Q, clock, time.UTC)
 	keys := memory.New()
-	asks := &asker{}
+	owns := &asker{}
 	got := &[]gotProvider{}
 	d := agent.Deps{
-		Q: e.Store.Q, Box: box, Usage: use, Now: clock, Secrets: keys, Approvals: asks, Inbox: asks,
+		Q: e.Store.Q, Box: box, Usage: use, Now: clock, Secrets: keys, Approvals: owns, Inbox: owns,
 		Settings: func(context.Context) agent.Settings { mu.Lock(); defer mu.Unlock(); return *st },
 		Providers: func(c agent.ModelConnection, key string) (agent.Provider, error) {
 			mu.Lock()
@@ -196,7 +214,7 @@ func bareWith(t *testing.T, realProviders bool, edit func(*agent.Deps)) env {
 	svc := agent.New(d)
 	svc.Start(t.Context())
 	t.Cleanup(func() { _ = svc.Close() })
-	return env{svc: svc, model: model, dev: dev, use: use, set: st, api: e, q: e.Store.Q, keys: keys, asks: asks, got: got, owner: owner}
+	return env{svc: svc, model: model, dev: dev, use: use, set: st, api: e, q: e.Store.Q, keys: keys, asks: owns, got: got, owner: owner}
 }
 
 func run(t *testing.T, e env, text string) (agent.Chat, agent.ChatView) {
