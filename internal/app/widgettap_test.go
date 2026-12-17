@@ -193,7 +193,7 @@ func TestAWidgetPaysOnlyAfterTheOwnersWord(t *testing.T) {
 
 func TestThePaymentRequestShowsEveryValue(t *testing.T) {
 	x := newTapApp(t)
-	p, n := widgetPayments{asks: x.a.Surfaces.Asks, in: x.a.Surfaces.Inbox}, 0
+	p, n := widgetPayments{on: onWidget, asks: x.a.Surfaces.Asks, in: x.a.Surfaces.Inbox}, 0
 	for params, shown := range map[string]bool{
 		`{"note":"` + strings.Repeat("x", inbox.MaxDetails-11) + `"}`:                  true,
 		`{"note":"` + strings.Repeat("x", inbox.MaxDetails) + `","to":"someone else"}`: false,
@@ -217,8 +217,12 @@ func TestThePaymentRequestShowsEveryValue(t *testing.T) {
 func TestNoWidgetRunPaysAroundTheRequest(t *testing.T) {
 	x := newTapApp(t)
 	ctx := t.Context()
-	for _, confirmed := range []string{"", "another", x.tree} {
-		r, err := x.a.Agents.Runs.Submit(ctx, runs.Request{Ref: "shop#order", Caller: widgetCaller, Confirmed: confirmed})
+	for i, confirmed := range []string{"", "another", x.tree, "", "another", x.tree} {
+		on := onWidget
+		if i > 2 {
+			on = onPage
+		}
+		r, err := x.a.Agents.Runs.Submit(ctx, runs.Request{Ref: "shop#order", Caller: on.caller(), Confirmed: confirmed})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -226,7 +230,10 @@ func TestNoWidgetRunPaysAroundTheRequest(t *testing.T) {
 			t.Fatalf("%q paid an amount nobody saw: %+v %v", confirmed, r, err)
 		}
 	}
-	w := widgetRunner{sk: x.a.Agents.Skills, runs: x.a.Agents.Runs}
+	if _, err := (widgetRunner{on: onPage, sk: x.a.Agents.Skills, runs: x.a.Agents.Runs}).Start(ctx, "shop#pay", json.RawMessage(`{}`), ""); !errors.Is(err, widgets.ErrNotApproved) {
+		t.Fatal(err)
+	}
+	w := widgetRunner{on: onWidget, sk: x.a.Agents.Skills, runs: x.a.Agents.Runs}
 	if _, err := w.Start(ctx, "shop#pay", json.RawMessage(`{}`), ""); !errors.Is(err, widgets.ErrNotApproved) {
 		t.Fatal(err)
 	}

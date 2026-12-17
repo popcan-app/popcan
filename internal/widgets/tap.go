@@ -88,7 +88,8 @@ type Runner interface {
 // PaymentRequest is what the owner has to see before a button of a widget may pay. Everything the maker of the widget
 // wrote is a quote.
 type PaymentRequest struct {
-	ID     string
+	ID string
+	// Widget is the title of the widget, or of the page the button is on.
 	Widget string
 	Label  string
 	Ref    string
@@ -250,7 +251,7 @@ func (s *Service) tapped(ctx context.Context, w Widget, action string) (Widget, 
 
 func (s *Service) runTap(ctx context.Context, w Widget, t widgetdef.Tap, row db.WidgetTap, p plan) (TapAnswer, error) {
 	refuse := func(err error) (TapAnswer, error) {
-		return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeRefused, Reason: reasonOf(err)})
+		return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeRefused, Reason: ReasonOf(err)})
 	}
 	if s.runner == nil {
 		return refuse(ErrNoFunction)
@@ -570,7 +571,8 @@ func (s *Service) reply(ctx context.Context, id string, a TapAnswer) (TapAnswer,
 	return a, nil
 }
 
-func reasonOf(err error) string {
+// ReasonOf is the reason for what a Runner answered.
+func ReasonOf(err error) string {
 	switch {
 	case errors.Is(err, ErrNotApproved):
 		return ReasonNotApproved
@@ -628,7 +630,7 @@ func (w Widget) plan(t widgetdef.Tap, in TapRequest, now int64) (plan, string) {
 	if !uses(false, false, false, true) {
 		return plan{}, ReasonInput
 	}
-	params, ok := fieldValues(t.Fields, in.Fields)
+	params, ok := FieldValues(t.Fields, in.Fields)
 	if !ok {
 		return plan{}, ReasonInput
 	}
@@ -707,8 +709,8 @@ func plainText(s string) bool {
 	return utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' })
 }
 
-// fieldValues reads the values of a button's fields: only fields the button has, each of its kind and within its bounds.
-func fieldValues(defs []widgetdef.Field, in map[string]json.RawMessage) (map[string]any, bool) {
+// FieldValues reads the values of a button's fields: only fields the button has, each of its kind and within its bounds.
+func FieldValues(defs []widgetdef.Field, in map[string]json.RawMessage) (map[string]any, bool) {
 	out := map[string]any{}
 	for name := range in {
 		if !slices.ContainsFunc(defs, func(f widgetdef.Field) bool { return f.Name == name }) {

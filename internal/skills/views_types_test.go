@@ -56,6 +56,31 @@ export default defineWallet({ render: () => data.tables.orders.find().map((o) =>
 import { orders } from "./widgets/orders"
 test("fits", () => testWidget(orders))
 `,
+		"widgets/now.tsx": `import { defineWidget, type Clock } from "popcan"
+import { Face, Picture, Widget } from "popcan/widgets"
+const said = (c: Clock): string => c.time
+export const now = defineWidget({ sizes: ["s"], dependsOn: { clock: "5m", weather: true }, ttl: "1h", render: ({ clock, weather }) => <Widget title="Now"><Face big={said(clock)} detail={weather?.place}>{weather && <Picture kind="scene" scene={weather.now.scene} />}</Face></Widget> })
+`,
+		"pages/all.tsx": `import { definePage } from "popcan"
+import { Ask, Button, Chart, Grid, Heading, Image, Item, Stat, Stats, Tab, Table, Tabs, Text } from "popcan/pages"
+import { data as db } from "../db"
+export const all = definePage({
+  title: "All", icon: "package", config: { top: 3 }, dependsOn: { clock: "1d" },
+  load: ({ config }) => db.tables.orders.find({}, { limit: config.top }),
+  render: ({ data, clock }) => [
+    <Heading>Orders</Heading>, <Text>On {clock.date}: **{data.length}**</Text>,
+    <Table id="o" select rowKey="id" table="orders" columns={["id"]} />,
+    <Button action="shop#sync" from="o" params={{ n: 1 }}>Cancel</Button>,
+    <Tabs><Tab label="One"><Grid id="g" select>{data.map((o) => <Item id={o.id} title={o.id}><Button action="shop#sync">Again</Button></Item>)}</Grid></Tab></Tabs>,
+    <Stats label="All"><Stat value="3" /></Stats>, <Chart kind="bar" label="Sums" values={data.map((o) => o.sum)} />,
+    <Image src="asset:x" alt="A shop" />, <Ask from="g" text="Which?">Ask</Ask>,
+  ],
+})
+`,
+		"pages.test.ts": `import { expect, test, testPage } from "popcan/test"
+import { page } from "./pages/one.mdx"
+test("draws", async () => { expect((await testPage(page, { weather: null })).title).toBe("One") })
+`,
 	}
 	ps, err := tc.Check(t.Context(), good)
 	if err != nil || len(ps) > 0 {

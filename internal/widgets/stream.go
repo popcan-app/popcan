@@ -116,3 +116,6 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
+
+// Ring tells the open panels to look again, for a page that changed.
+func (s *Service) Ring() { s.bell.ring() }

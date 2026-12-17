@@ -1,5 +1,6 @@
-// Package views keeps the widgets and Wallet items that skills draw from their databases: it renders them again when the
-// data or the code changed and stores what came out, which is all that pages read.
+// Package views keeps the widgets, pages and Wallet items that skills draw from their databases: it renders them again when the
+// data or the code changed, or the clock and the weather for a view that asks for them, and stores what came out, which is
+// all that the panel reads.
 package views
 
 import (
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
@@ -64,25 +66,52 @@ type Deps struct {
 	Log     *slog.Logger
 	// Hide masks the values of the Stash in the reason a view failed for.
 	Hide func([]byte) []byte
+	// Assets tells whether a stored picture exists.
+	Assets func(ctx context.Context, id string) bool
+	// Zone is the time zone the clock of a view runs in.
+	Zone func(ctx context.Context) *time.Location
+	// Weather names the weather as it is now, empty while there is none.
+	Weather func(ctx context.Context) string
+	// Changed is called when a page was drawn again, failed or went.
+	Changed func()
 }
 
 type Service struct {
 	Deps
 
-	mu    sync.Mutex
+	mu sync.Mutex
+	// dirty holds the skills to look at: true when data or code moved, false when only the clock or the weather did.
 	dirty map[string]bool
 	all   bool
 	first time.Time
 	bell  chan struct{}
-	// work is held while views are drawn, so that Flush and the loop never draw the same one.
+	// work is held while what is to be drawn is being found.
 	work sync.Mutex
+	jobs sync.WaitGroup
+	busy map[string]bool
+	fast chan struct{}
+	slow chan struct{}
+
+	use    use
+	config sync.Mutex
 }
+
+const (
+	atOnce     = 4
+	slowAtOnce = 1
+)
 
 func New(d Deps) *Service {
 	if d.Log == nil {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Service{Deps: d, dirty: map[string]bool{}, bell: make(chan struct{}, 1)}
+	if d.Changed == nil {
+		d.Changed = func() {}
+	}
+	return &Service{
+		Deps: d, dirty: map[string]bool{}, bell: make(chan struct{}, 1), busy: map[string]bool{},
+		fast: make(chan struct{}, atOnce), slow: make(chan struct{}, slowAtOnce), use: newUse(),
+	}
 }
 
 // Touch says that the data or the code of a skill may have changed. It never waits.
@@ -99,11 +128,11 @@ func (s *Service) DataChanged(o agentdata.Owner) {
 }
 
 func (s *Service) mark(slug string, all bool) {
-	s.put(slug, all)
+	s.put(slug, all, true)
 	s.ring()
 }
 
-func (s *Service) put(slug string, all bool) {
+func (s *Service) put(slug string, all, moved bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.all && len(s.dirty) == 0 {
@@ -112,16 +141,16 @@ func (s *Service) put(slug string, all bool) {
 	if all {
 		s.all = true
 	} else {
-		s.dirty[slug] = true
+		s.dirty[slug] = s.dirty[slug] || moved
 	}
 }
 
 func (s *Service) putBack(dirty map[string]bool, all bool) {
-	for slug := range dirty {
-		s.put(slug, false)
+	for slug, moved := range dirty {
+		s.put(slug, false, moved)
 	}
 	if all {
-		s.put("", true)
+		s.put("", true, true)
 	}
 }
 
@@ -133,21 +162,50 @@ func (s *Service) take() (map[string]bool, bool) {
 	return d, all
 }
 
-// Run draws what was touched, one skill after another, once its writes have paused for a moment.
+func (s *Service) claim(slug string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.busy[slug] {
+		return false
+	}
+	s.busy[slug] = true
+	return true
+}
+
+func (s *Service) release(slug string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.busy, slug)
+	if _, again := s.dirty[slug]; again || s.all {
+		s.ring()
+	}
+}
+
+// Run draws what was touched once its writes have paused for a moment, several skills at a time, and every minute what
+// the clock or the weather made old.
 func (s *Service) Run(ctx context.Context) {
+	defer s.jobs.Wait()
+	minute := time.NewTimer(untilMinute(time.Now()))
+	defer minute.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-minute.C:
+			s.Tick(ctx)
+			minute.Reset(untilMinute(time.Now()))
+			continue
 		case <-s.bell:
 		}
 		if !s.quiet(ctx) {
 			return
 		}
-		if away := s.Flush(ctx); away {
-			time.AfterFunc(again, s.ring)
-		}
+		s.pass(ctx, false)
 	}
+}
+
+func untilMinute(now time.Time) time.Duration {
+	return now.Truncate(time.Minute).Add(time.Minute + time.Second).Sub(now)
 }
 
 func (s *Service) ring() {
@@ -177,56 +235,134 @@ func (s *Service) quiet(ctx context.Context) bool {
 	}
 }
 
-// Flush draws everything touched by now. It answers whether some of it has to wait, because scripts or the store are gone.
-func (s *Service) Flush(ctx context.Context) (away bool) {
+// Flush draws everything touched by now and waits for it. It answers whether some of it has to wait, because scripts or
+// the store are gone.
+func (s *Service) Flush(ctx context.Context) (away bool) { return s.pass(ctx, true) }
+
+func (s *Service) pass(ctx context.Context, wait bool) (away bool) {
 	s.work.Lock()
 	defer s.work.Unlock()
 	dirty, all := s.take()
 	if len(dirty) == 0 && !all {
 		return false
 	}
+	var gone atomic.Bool
+	later := func(slug string, moved bool) {
+		gone.Store(true)
+		s.put(slug, slug == "", moved)
+		if !wait {
+			time.AfterFunc(again, s.ring)
+		}
+	}
 	list, err := s.Skills.List(ctx)
-	var rows []db.RenderedView
+	var rows []string
 	if err == nil {
-		rows, err = s.Q.ListRenderedViews(ctx)
+		rows, err = s.Q.ListViewSkills(ctx)
 	}
 	if err != nil {
-		if ctx.Err() == nil {
-			s.Log.Warn("views could not be looked at", "err", err)
+		if ctx.Err() != nil {
+			return true
 		}
+		s.Log.Warn("views could not be looked at", "err", err)
 		s.putBack(dirty, all)
+		if !wait {
+			time.AfterFunc(again, s.ring)
+		}
 		return true
 	}
-	had := map[string][]db.RenderedView{}
+	had := map[string]bool{}
 	for _, r := range rows {
-		had[r.Skill] = append(had[r.Skill], r)
+		had[r] = true
+	}
+	var mine sync.WaitGroup
+	start := func(slug string, moved bool, f func() error) {
+		if !s.claim(slug) {
+			s.put(slug, false, moved)
+			return
+		}
+		s.jobs.Add(1)
+		mine.Add(1)
+		go func() {
+			defer s.jobs.Done()
+			defer mine.Done()
+			defer s.release(slug)
+			err := f()
+			if err == nil || ctx.Err() != nil {
+				return
+			}
+			if !errors.Is(err, scripthost.ErrUnavailable) {
+				s.Log.Warn("views of a skill could not be stored", "skill", slug, "err", err)
+			}
+			later(slug, moved)
+		}()
 	}
 	for _, sk := range list {
-		old := had[sk.Slug]
+		drawn := had[sk.Slug]
 		delete(had, sk.Slug)
-		if ctx.Err() != nil {
-			return false
-		}
-		if !all && !dirty[sk.Slug] && !slices.ContainsFunc(sk.Functions, func(f skills.Function) bool { return f.View != nil && readsAny(f.Needs, dirty) }) {
+		moved, touched := dirty[sk.Slug]
+		moved = moved || all || slices.ContainsFunc(sk.Functions, func(f skills.Function) bool { return f.View != nil && readsAny(f.Needs, dirty) })
+		if !moved && !touched || !drawn && len(sk.Functions) > 0 && !slices.ContainsFunc(sk.Functions, func(f skills.Function) bool { return f.View != nil }) {
 			continue
 		}
-		if err := s.drawSkill(ctx, sk, old); errors.Is(err, scripthost.ErrUnavailable) {
-			away = true
-			s.put(sk.Slug, false)
-		} else if err != nil && ctx.Err() == nil {
-			s.Log.Warn("views of a skill could not be stored", "skill", sk.Slug, "err", err)
-			away = true
-			s.put(sk.Slug, false)
-		}
+		start(sk.Slug, moved, func() error { return s.drawOne(ctx, sk, moved) })
 	}
-	for slug, old := range had {
+	for slug := range had {
 		if all || dirty[slug] {
-			if err := s.drop(ctx, old); err != nil {
-				s.Log.Warn("views of a removed skill could not be removed", "skill", slug, "err", err)
-			}
+			start(slug, true, func() error {
+				s.use.forget(slug)
+				old, err := s.Q.ListSkillViews(ctx, slug)
+				if err != nil {
+					return err
+				}
+				return s.drop(ctx, old)
+			})
 		}
 	}
-	return away
+	if wait {
+		mine.Wait()
+	}
+	return gone.Load()
+}
+
+func (s *Service) drawOne(ctx context.Context, sk skills.Skill, moved bool) error {
+	turn := &turn{s: s, ctx: ctx}
+	if !turn.enter(s.fast) {
+		return ctx.Err()
+	}
+	defer turn.leave()
+	old, err := s.Q.ListSkillViews(ctx, sk.Slug)
+	if err != nil {
+		return err
+	}
+	return s.drawSkill(ctx, sk, old, moved, turn)
+}
+
+// turn is the place a skill takes among those that are drawn at once.
+type turn struct {
+	s   *Service
+	ctx context.Context
+	in  chan struct{}
+}
+
+func (t *turn) enter(lane chan struct{}) bool {
+	if t.in == lane {
+		return true
+	}
+	t.leave()
+	select {
+	case lane <- struct{}{}:
+		t.in = lane
+		return true
+	case <-t.ctx.Done():
+		return false
+	}
+}
+
+func (t *turn) leave() {
+	if t.in != nil {
+		<-t.in
+		t.in = nil
+	}
 }
 
 func readsAny(needs []string, dirty map[string]bool) bool {
@@ -254,6 +390,9 @@ func (s *Service) drop(ctx context.Context, rows []db.RenderedView) error {
 		if err := s.Q.DeleteRenderedView(ctx, db.DeleteRenderedViewParams{Skill: r.Skill, Name: r.Name}); err != nil {
 			return err
 		}
+		if r.Kind == scripthost.ViewPage {
+			s.Changed()
+		}
 	}
 	return nil
 }
@@ -268,6 +407,8 @@ type view struct {
 	rows []db.RenderedView
 	data string
 	code string
+	// signals are the clock and the weather it is drawn with, empty for a view that declares none.
+	signals string
 }
 
 func (v view) key() string { return v.code + ":" + v.data }
@@ -280,7 +421,8 @@ func (v view) row() (db.RenderedView, bool) {
 	return v.rows[0], true
 }
 
-func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.RenderedView) error {
+// drawSkill looks at the views of one skill. moved is false when only the clock or the weather did.
+func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.RenderedView, moved bool, turn *turn) error {
 	byName := map[string][]db.RenderedView{}
 	for _, r := range rows {
 		byName[r.Name] = append(byName[r.Name], r)
@@ -334,13 +476,20 @@ func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.Rend
 		}
 	}
 	if len(list) == 0 || sk.State != skills.StateActive {
+		s.use.forget(sk.Slug)
 		return nil
 	}
+	defer func() { s.use.learn(sk.Slug, list) }()
+	// One that ran into the time limit waits behind the others.
+	slices.SortStableFunc(list, func(a, b view) int { return flag(s.use.slow(a)) - flag(s.use.slow(b)) })
 	var away error
 	migrated, why := false, ""
 	var later []int
 	draw := func(i int, last bool) error {
-		err := s.draw(ctx, list[i], list, last)
+		if s.use.slow(list[i]) && !turn.enter(s.slow) {
+			return ctx.Err()
+		}
+		err := s.draw(ctx, list[i], list, moved, last)
 		if errors.Is(err, scripthost.ErrUnavailable) {
 			away = err
 			return nil
@@ -448,6 +597,8 @@ func (s *Service) adopt(ctx context.Context, list []view, gone map[string][]db.R
 
 // Forget drops what is stored of the views of a skill whose widgets and Wallet items were deleted with it.
 func (s *Service) Forget(ctx context.Context, slug string) error {
+	s.use.forget(slug)
+	s.Changed()
 	return s.Q.DeleteSkillViews(ctx, slug)
 }
 
@@ -462,7 +613,7 @@ func (s *Service) migrate(ctx context.Context, sk skills.Skill) string {
 }
 
 // draw answers errTaken when another view holds a key of this one, unless it is the last try.
-func (s *Service) draw(ctx context.Context, v view, all []view, last bool) error {
+func (s *Service) draw(ctx context.Context, v view, all []view, moved, last bool) error {
 	data, err := s.dataVersion(ctx, v)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -471,8 +622,9 @@ func (s *Service) draw(ctx context.Context, v view, all []view, last bool) error
 		return s.fail(ctx, v, s.why(fmt.Errorf("the data cannot be read: %w", err)))
 	}
 	v.data = data
+	v.signals = s.signals(ctx, v.View)
 	old, had := v.row()
-	if had && (old.Tried == v.key() || old.Error == "" && old.CodeVersion == v.code && old.DataVersion == v.data && s.sameSizes(v)) {
+	if had && (!moved || old.Tried == v.key() || old.Error == "" && old.CodeVersion == v.code && old.DataVersion == v.data && s.sameSizes(v)) && !s.due(v, old) {
 		return nil
 	}
 	raw, err := s.Skills.Render(ctx, v.slug, v.Name)
@@ -482,6 +634,7 @@ func (s *Service) draw(ctx context.Context, v view, all []view, last bool) error
 	}
 	switch {
 	case err == nil:
+		s.use.failed(v, time.Time{}, false)
 		return nil
 	case ctx.Err() != nil:
 		return ctx.Err()
@@ -492,8 +645,10 @@ func (s *Service) draw(ctx context.Context, v view, all []view, last bool) error
 	case errors.Is(err, skills.ErrAppMissing):
 		return nil
 	}
+	late := errors.Is(err, scripthost.ErrTimeout)
+	s.use.failed(v, s.Now(), late)
 	// The same data and code fail the same way, but a time limit may have been the server's load.
-	if errors.Is(err, scripthost.ErrTimeout) {
+	if late {
 		v.data = ""
 	}
 	return s.fail(ctx, v, s.why(err))
@@ -539,6 +694,9 @@ func (s *Service) publish(ctx context.Context, v view, raw json.RawMessage, all 
 	if v.View.Kind == scripthost.ViewWallet {
 		return s.publishWallet(ctx, v, raw, all)
 	}
+	if v.View.Kind == scripthost.ViewPage {
+		return s.publishPage(ctx, v, raw)
+	}
 	drawn, tables, err := decodeWidget(raw, v)
 	if err != nil {
 		return err
@@ -576,7 +734,7 @@ func (s *Service) publish(ctx context.Context, v view, raw json.RawMessage, all 
 }
 
 func (s *Service) row(v view, size, tree, tables string) db.PutRenderedViewParams {
-	return db.PutRenderedViewParams{Skill: v.slug, Name: v.Name, Size: size, Kind: v.View.Kind, Item: v.id, Tree: tree, Tables: tables, DataVersion: v.data, CodeVersion: v.code, RenderedAt: s.Now().Unix()}
+	return db.PutRenderedViewParams{Skill: v.slug, Name: v.Name, Size: size, Kind: v.View.Kind, Item: v.id, Tree: tree, Tables: tables, DataVersion: v.data, CodeVersion: v.code, Signals: v.signals, RenderedAt: s.Now().Unix()}
 }
 
 func (s *Service) publishWallet(ctx context.Context, v view, raw json.RawMessage, all []view) error {
@@ -638,6 +796,9 @@ func (s *Service) fail(ctx context.Context, v view, why string) error {
 			}
 		}
 	}
+	if v.View.Kind == scripthost.ViewPage {
+		s.Changed()
+	}
 	if old, ok := v.row(); ok && old.Item != "" && v.View.Kind == scripthost.ViewWidget {
 		return s.Widgets.ViewFailed(ctx, owner(v.slug), old.Item, why)
 	}
@@ -650,7 +811,7 @@ func (s *Service) why(err error) string {
 		text = s.Hide(text)
 	}
 	out := string(text)
-	for _, p := range []string{"scripthost: ", "skills: ", "views: ", "widgetdef: ", "widgets: ", "wallet: ", "agentdata: "} {
+	for _, p := range []string{"scripthost: ", "pagedef: ", "skills: ", "views: ", "widgetdef: ", "widgets: ", "wallet: ", "agentdata: "} {
 		out = strings.ReplaceAll(out, p, "")
 	}
 	return textcap.Line(out, maxWhy)

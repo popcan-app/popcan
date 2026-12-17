@@ -11,7 +11,6 @@ import (
 type Policy struct {
 	OwnerWrites bool  `json:"ownerWrites"`
 	OwnerSchema bool  `json:"ownerSchema"`
-	OthersRead  bool  `json:"othersRead"`
 	UpdatedAt   int64 `json:"updatedAt,omitempty"`
 }
 
@@ -36,14 +35,14 @@ func (s *Store) Policy(ctx context.Context, o Owner) (Policy, error) {
 	if err != nil {
 		return Policy{}, ErrFailed
 	}
-	return Policy{OwnerWrites: r.OwnerWrites != 0, OwnerSchema: r.OwnerSchema != 0, OthersRead: r.OthersRead != 0, UpdatedAt: r.UpdatedAt}, nil
+	return Policy{OwnerWrites: r.OwnerWrites != 0, OwnerSchema: r.OwnerSchema != 0, UpdatedAt: r.UpdatedAt}, nil
 }
 
 func (s *Store) SetPolicy(ctx context.Context, o Owner, p Policy) (Policy, error) {
 	if !o.Valid() || s.policies == nil {
 		return Policy{}, ErrInvalid
 	}
-	err := s.policies.PutAgentDataPolicy(ctx, db.PutAgentDataPolicyParams{Owner: o.String(), OwnerWrites: b2i(p.OwnerWrites), OwnerSchema: b2i(p.OwnerSchema), OthersRead: b2i(p.OthersRead), UpdatedAt: s.now().Unix()})
+	err := s.policies.PutAgentDataPolicy(ctx, db.PutAgentDataPolicyParams{Owner: o.String(), OwnerWrites: b2i(p.OwnerWrites), OwnerSchema: b2i(p.OwnerSchema), UpdatedAt: s.now().Unix()})
 	if err != nil {
 		return Policy{}, ErrFailed
 	}

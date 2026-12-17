@@ -303,7 +303,7 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 	for _, n := range names {
 		mods := testModules(files)
 		mods["artifacts"] = arts
-		if strings.Contains(files[n], "testWidget") {
+		if strings.Contains(files[n], "testWidget") || strings.Contains(files[n], "testPage") {
 			mods["fit"] = fitModule()
 		}
 		data, done := testData()

@@ -21,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/terminal"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/pagedef"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -96,7 +97,7 @@ func toolErr(err error) error {
 			return err
 		}
 	}
-	if errors.Is(err, widgets.ErrInvalid) || errors.Is(err, agenttools.ErrRejected) || errors.Is(err, agenttools.ErrInvalid) ||
+	if errors.Is(err, widgets.ErrInvalid) || errors.Is(err, pagedef.ErrInvalid) || errors.Is(err, agenttools.ErrRejected) || errors.Is(err, agenttools.ErrInvalid) ||
 		errors.Is(err, agentdata.ErrInvalid) || errors.Is(err, agentdata.ErrDenied) || errors.Is(err, agentdata.ErrTooLarge) || errors.Is(err, agentdata.ErrFailed) {
 		return fmt.Errorf("%w: %s", scripthost.ErrScript, err.Error())
 	}

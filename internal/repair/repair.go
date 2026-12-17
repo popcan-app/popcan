@@ -48,7 +48,7 @@ const (
 	keep            = 30 * 24 * time.Hour
 )
 
-var callers = []string{"task", "wallet", "widget"}
+var callers = []string{"task", "wallet", "widget", "page"}
 
 type Runs interface {
 	OnFinish(func(runs.SkillRun))
@@ -204,7 +204,7 @@ func (s *Service) finished(r runs.SkillRun) {
 
 // paidFromWidget is a run the owner confirmed once: a repair would run it again without asking.
 func paidFromWidget(r runs.SkillRun, sk skills.Skill) bool {
-	return r.CallerKind == skills.CallerWidget && slices.ContainsFunc(sk.Functions, func(f skills.Function) bool { return f.Name == r.Function && skills.Pays(f) })
+	return skills.Tapped(r.CallerKind) && slices.ContainsFunc(sk.Functions, func(f skills.Function) bool { return f.Name == r.Function && skills.Pays(f) })
 }
 
 // Answer starts the repair the owner agreed to in the Inbox; the repair it returns names its chat.

@@ -1573,6 +1573,27 @@ export type Failure = {
   treeHash: string
 }
 
+export type Field = {
+  description?: string
+  kind: string
+  label: string
+  max?: number
+  maxLength?: number
+  min?: number
+  multiline?: boolean
+  name: string
+  options?: FieldOption[]
+  placeholder?: string
+  required?: boolean
+  step?: number
+  unit?: string
+}
+
+export type FieldOption = {
+  label: string
+  value: string
+}
+
 export type File = {
   content: string
   path: string
@@ -1764,7 +1785,7 @@ export type FnSpec = {
   returns?: unknown
   risk: string[]
   timeoutMs?: number
-  /** Set when the function draws a widget or fills the Wallet from its database; Popcan calls it itself */
+  /** Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself */
   view?: ViewSpec
   why: string
 }
@@ -1809,7 +1830,7 @@ export type Function = {
   risk: string[]
   status: "approved" | "pending"
   timeoutMs?: number
-  /** Set when the function draws a widget or fills the Wallet from its database; Popcan calls it itself */
+  /** Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself */
   view?: ViewSpec
   why: string
 }
@@ -2813,6 +2834,164 @@ export type OwnerInfo = {
   size: number
 }
 
+export type Page = {
+  blocks: PageBlock[]
+  description?: string
+  icon?: string
+  title: string
+}
+
+export type PageAnswer = {
+  /** The chat the question opened */
+  chat?: string
+  /** The Inbox item where the owner confirms the payment */
+  inbox?: string
+  /** The page of the panel to open */
+  open?: string
+  outcome: "done" | "started" | "confirm" | "open" | "asked" | "stale" | "refused"
+  /** Why nothing was done */
+  reason?: "changed" | "input" | "limit" | "not_approved" | "paused" | "busy" | "gone" | "failed" | "lost" | "denied" | "agent"
+  /** This press had already come; it was not done again */
+  repeated?: boolean
+  /** The run the press started */
+  run?: string
+}
+
+export type PageBlock = {
+  /** The skill function a button runs */
+  action?: string
+  alt?: string
+  caption?: string
+  empty?: string
+  fields?: Field[]
+  /** The table or grid whose picked rows go along */
+  from?: string
+  /** Names a table or a grid: its rows are read and picked by it */
+  id?: string
+  items?: PageItem[]
+  label?: string
+  /** 2 or 3, for a heading */
+  level?: number
+  params?: Record<string, unknown>
+  /** Whether rows can be picked */
+  select?: boolean
+  src?: string
+  tabs?: PageTab[]
+  /** Names the button or the question for a press */
+  tap?: string
+  /** What can be pressed in the widget, by its place */
+  taps?: Record<string, string>
+  /** Markdown in a text, plain words in a heading, the suggested question in an ask */
+  text?: string
+  /** Of a table */
+  title?: string
+  type: "text" | "heading" | "table" | "grid" | "widget" | "tabs" | "image" | "button" | "ask"
+  variant?: "primary" | "secondary" | "brand" | "agent" | "danger" | "ghost"
+  widget?: WidgetDefinition
+}
+
+export type PageButton = {
+  action: string
+  label: string
+  params?: Record<string, unknown>
+  tap?: string
+}
+
+export type PageInfo = {
+  /** It shows the time, drawn again every so many minutes while it is open */
+  clock?: number
+  description?: string
+  /** Why the last try to draw it failed; what was drawn before stays */
+  error?: string
+  errorAt?: number
+  icon?: string
+  name: string
+  /** Its skill is paused: the page is not drawn again and its buttons do nothing */
+  paused?: boolean
+  /** Absent when it was never drawn */
+  renderedAt?: number
+  /** Whether it has settings: views-config */
+  settings?: boolean
+  skill: string
+  skillName: string
+  /** The page's own, or its name while it was never drawn */
+  title: string
+  /** It shows the weather */
+  weather?: boolean
+}
+
+export type PageItem = {
+  button?: PageButton
+  detail?: string
+  id: string
+  image?: string
+  tag?: string
+  title: string
+  value?: string
+}
+
+export type PagePress = {
+  /** The tap of the button */
+  action: string
+  /** For a button with fields: their values by name */
+  fields?: Record<string, unknown>
+  /** Made anew for every press and sent again with a retry */
+  key: string
+  /** The keys of the picked rows, for a button with from */
+  rows?: unknown[]
+}
+
+export type PagePressed = {
+  at: number
+  /** The Inbox item where the owner confirms the payment */
+  inbox?: string
+  run?: string
+  status: "done" | "started" | "waiting" | "denied" | "failed" | "lost"
+}
+
+export type PageQuestion = {
+  /** The tap of the ask block */
+  action: string
+  /** Made anew for every question and sent again with a retry */
+  key: string
+  /** The keys of the picked rows, for an ask with from */
+  rows?: unknown[]
+  /** The owner's own words */
+  text: string
+}
+
+export type PageShown = {
+  /** It shows the time, drawn again every so many minutes while it is open */
+  clock?: number
+  description?: string
+  /** Why the last try to draw it failed; what was drawn before stays */
+  error?: string
+  errorAt?: number
+  icon?: string
+  name: string
+  /** Absent when it was never drawn */
+  page?: Page
+  /** Its skill is paused: the page is not drawn again and its buttons do nothing */
+  paused?: boolean
+  /** What became of the buttons pressed in the last minutes, by tap */
+  pressed?: Record<string, PagePressed>
+  /** Absent when it was never drawn */
+  renderedAt?: number
+  /** Whether it has settings: views-config */
+  settings?: boolean
+  skill: string
+  skillName: string
+  /** The page's own, or its name while it was never drawn */
+  title: string
+  /** It shows the weather */
+  weather?: boolean
+}
+
+export type PageTab = {
+  blocks: PageBlock[]
+  label: string
+}
+
 export type PasskeyAddBeginRequest = {
   name: string
 }
@@ -2846,7 +3025,6 @@ export type Pin = {
 }
 
 export type Policy = {
-  othersRead: boolean
   ownerSchema: boolean
   ownerWrites: boolean
   updatedAt?: number
@@ -2918,17 +3096,21 @@ export type RemoteStatus = {
 }
 
 export type RenderedView = {
+  /** It shows the time, drawn again every so many minutes while it is in use */
+  clock?: number
   /** Why the last try failed; what was drawn before stays */
   error?: string
   errorAt?: number
   /** How many Wallet items the view drew */
   items?: number
-  kind: "widget" | "wallet"
+  kind: "widget" | "wallet" | "page"
   name: string
   /** Absent when it was never drawn */
   renderedAt?: number
   sizes?: ("s" | "m" | "l" | "w")[]
   skill: string
+  /** It shows the weather */
+  weather?: boolean
   /** The widget the view draws */
   widget?: string
 }
@@ -3738,8 +3920,10 @@ export type TablePage = {
   columns: TableColumn[]
   /** The columns it can be filtered by */
   filter?: string[]
-  /** For each row the key its child table opens by; absent without one */
+  /** For each row the key it is picked or opened by; absent without one */
   keys?: unknown[]
+  /** Whether a row opens its child table */
+  opens?: boolean
   /** One value for each column */
   rows: unknown[][]
   /** Whether it can be searched */
@@ -3750,7 +3934,7 @@ export type TablePage = {
 
 export type TableRequest = {
   filter?: RowFilter[]
-  /** For a Wallet view: the key of the item */
+  /** For a Wallet view the key of the item, for a page the id of the table */
   item?: string
   limit?: number
   offset?: number
@@ -4032,10 +4216,41 @@ export type View = {
   waiting?: WaitView
 }
 
+export type ViewConfig = {
+  fields: ViewConfigField[]
+  skill: string
+}
+
+export type ViewConfigField = {
+  /** Whether something else than the default is stored */
+  changed?: boolean
+  default: unknown
+  /** list is a list of texts; other cannot be edited here */
+  kind: "text" | "number" | "switch" | "list" | "other"
+  name: string
+  /** What the views get now */
+  value: unknown
+  /** The views that take it */
+  views: string[]
+}
+
 export type ViewSpec = {
+  /** Given the time and drawn again every so many minutes */
+  clock?: number
+  /** The settings of the view with their defaults */
+  config?: unknown
   id?: string
-  kind: "widget" | "wallet"
+  kind: "widget" | "wallet" | "page"
   sizes: string[]
+  /** Drawn again after so many minutes at the latest */
+  ttl?: number
+  /** Given the weather and drawn again when it changes */
+  weather?: boolean
+}
+
+export type ViewsConfigSetRequest = {
+  /** Settings by name; null takes one back to its default */
+  values: Record<string, unknown>
 }
 
 export type WaitView = {
@@ -5813,6 +6028,26 @@ export function numbersUsage(options?: RequestOptions): Promise<NumbersUsage> {
   return request<NumbersUsage>("GET", `/api/v1/numbers/usage`, undefined, undefined, options)
 }
 
+/** Open a chat with the agent about picked rows of a page (owner session only) */
+export function pagesAsk(params: { skill: string; name: string }, body: PageQuestion, options?: RequestOptions): Promise<PageAnswer> {
+  return request<PageAnswer>("POST", `/api/v1/pages/${encodeURIComponent(String(params.skill))}/${encodeURIComponent(String(params.name))}/ask`, undefined, body, options)
+}
+
+/** A page as it was drawn last; reading it draws nothing */
+export function pagesGet(params: { skill: string; name: string }, options?: RequestOptions): Promise<PageShown> {
+  return request<PageShown>("GET", `/api/v1/pages/${encodeURIComponent(String(params.skill))}/${encodeURIComponent(String(params.name))}`, undefined, undefined, options)
+}
+
+/** Pages that skills draw from their data */
+export function pagesList(options?: RequestOptions): Promise<PageInfo[]> {
+  return request<PageInfo[]>("GET", `/api/v1/pages`, undefined, undefined, options)
+}
+
+/** Run the function behind a button of a page, once for a key (owner session only) */
+export function pagesTap(params: { skill: string; name: string }, body: PagePress, options?: RequestOptions): Promise<PageAnswer> {
+  return request<PageAnswer>("POST", `/api/v1/pages/${encodeURIComponent(String(params.skill))}/${encodeURIComponent(String(params.name))}/tap`, undefined, body, options)
+}
+
 /** Start adding a passkey */
 export function passkeyAddBegin(body: PasskeyAddBeginRequest, options?: RequestOptions): Promise<CeremonyOutBody> {
   return request<CeremonyOutBody>("POST", `/api/v1/session/passkeys/begin`, undefined, body, options)
@@ -6413,7 +6648,17 @@ export function usageGet(params: { days?: number } = {}, options?: RequestOption
   return request<UsageReport>("GET", `/api/v1/usage`, { "days": params.days }, undefined, options)
 }
 
-/** Widgets and Wallet items that skills draw from their data, and whether they are fresh */
+/** The settings of a skill's views */
+export function viewsConfig(params: { skill: string }, options?: RequestOptions): Promise<ViewConfig> {
+  return request<ViewConfig>("GET", `/api/v1/views/${encodeURIComponent(String(params.skill))}/config`, undefined, undefined, options)
+}
+
+/** Change the settings of a skill's views (owner session only) */
+export function viewsConfigSet(params: { skill: string }, body: ViewsConfigSetRequest, options?: RequestOptions): Promise<ViewConfig> {
+  return request<ViewConfig>("PUT", `/api/v1/views/${encodeURIComponent(String(params.skill))}/config`, undefined, body, options)
+}
+
+/** Widgets, pages and Wallet items that skills draw from their data, and whether they are fresh */
 export function viewsList(params: { skill?: string } = {}, options?: RequestOptions): Promise<RenderedView[]> {
   return request<RenderedView[]>("GET", `/api/v1/views`, { "skill": params.skill }, undefined, options)
 }

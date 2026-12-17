@@ -78,7 +78,7 @@ func ProblemsOf(err error) []Problem {
 
 func Lintable(name, src string) bool {
 	switch path.Ext(name) {
-	case ".ts", ".tsx", ".js", ".mjs", ".cjs", ".json":
+	case ".ts", ".tsx", ".mdx", ".js", ".mjs", ".cjs", ".json":
 	default:
 		return false
 	}

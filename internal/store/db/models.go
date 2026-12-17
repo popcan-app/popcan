@@ -67,7 +67,6 @@ type AgentdataPolicy struct {
 	Owner       string
 	OwnerWrites int64
 	OwnerSchema int64
-	OthersRead  int64
 	UpdatedAt   int64
 }
 
@@ -696,6 +695,23 @@ type OwnerAsk struct {
 	SendLimit  string
 }
 
+type PageTap struct {
+	ID     string
+	Skill  string
+	Page   string
+	Key    string
+	Action string
+	Sum    string
+	Status string
+	Ref    string
+	RunID  string
+	Item   string
+	Chat   string
+	Params string
+	Tree   string
+	At     int64
+}
+
 type Passkey struct {
 	ID         string
 	Name       string
@@ -719,6 +735,7 @@ type RenderedView struct {
 	Tables      string
 	DataVersion string
 	CodeVersion string
+	Signals     string
 	RenderedAt  int64
 	Error       string
 	ErrorAt     int64
@@ -1205,6 +1222,14 @@ type WalletTx struct {
 	Kind   string
 	What   string
 	Amount string
+}
+
+type WeatherCache struct {
+	Place     string
+	Body      string
+	Modified  string
+	FetchedAt int64
+	ExpiresAt int64
 }
 
 type Webhook struct {

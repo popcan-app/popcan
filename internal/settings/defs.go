@@ -9,6 +9,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/exitspeed"
 	"github.com/popcan-app/popcan/internal/sendlimits"
+	"github.com/popcan-app/popcan/internal/weather"
 )
 
 // AgentsImage is the image skills run in. Its protocol must be runner.Version.
@@ -19,6 +20,8 @@ var Builtin = []Def{
 	{Key: "server.origin", Kind: String, Default: "", Group: "server"},
 	{Key: "server.ownerName", Kind: String, Default: "", Group: "server"},
 	{Key: "server.timeZone", Kind: Zone, Default: "", Group: "server"},
+	{Key: "weather.place", Kind: String, Default: "", Group: "server", Owner: true, Check: weather.CheckName},
+	{Key: "weather.at", Kind: String, Default: "", Group: "server", Owner: true, Check: weather.CheckPosition},
 	{Key: "panel.language", Kind: Enum, Default: "en", Options: []string{"en"}, Group: "panel"},
 	{Key: "panel.weekStart", Kind: Enum, Default: "mon", Options: []string{"mon", "sun"}, Group: "panel"},
 	{Key: "panel.timeFormat", Kind: Enum, Default: "24", Options: []string{"24", "12"}, Group: "panel"},

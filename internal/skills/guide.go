@@ -20,12 +20,12 @@ Files, one job each:
 - one file per feature (sync.ts, offers.ts): the fn(...) functions. Thin: taps and traffic.capture, then a parser.
 - parse.ts (or helpers.ts): pure functions that turn a decoded response into your types, rows or Wallet input. No devices, traffic, db or Date.now() in them.
 - db.ts: defineDatabase with migrations and tables. Add a migration, never change one that ran.
-- wallet.ts, widgets.tsx or widgets/<name>.tsx: defineWallet and defineWidget, which draw from the database and are never called. Functions only write rows; Popcan renders again after a run.
+- wallet.ts, widgets.tsx or widgets/<name>.tsx, pages/<name>.mdx: defineWallet, defineWidget and definePage draw from the database and are never called. Functions only write rows; Popcan renders again after. One that shows time or weather names it in dependsOn. A page over several skills is a workflow with reads.
 - ../../shared/: helpers of several skills; edit with workspace_edit.
 
 Tests: import { test, expect, testWidget } from "popcan/test"; skills_test runs every *.test.ts against fakes.
 - parse.ts gets parse.test.ts beside it. Cover each parser and its edge cases: an empty list, a missing or null field, "2,50" and "" as numbers, dates across a DST change, an unknown status.
-- A widget gets test("fits", () => testWidget(orders)): words too long for a declared size fail it.
+- A widget gets test("fits", () => testWidget(orders)), a page testPage(page).
 - Fixtures are real data: skills_fixture saves flows of your work into fixtures/ with credentials redacted and lists cut (import order from "./fixtures/order.json"); with traffic it also adds the flow to fixtures/traffic.json, which feeds traffic.* in tests. Keep them small.
 - ai.* answers from fixtures/ai.json, the device's UI tree from fixtures/ui.json; db starts empty in each test file.
 
@@ -33,7 +33,7 @@ Storage: data.tables.orders.upsert(rows) writes many rows in one transaction; fi
 
 Views: over about 50 rows, give the widget or item table: { table, columns, order, search, filter, child } and Popcan pages it.
 
-Wallet: a card the skill keeps fresh is the skill's to fill. Write the skill before you put offers in the Wallet by hand. Without wallet.ts: wallet.upsert, then one wallet.offers per card.
+Wallet: write the skill before you put offers in the Wallet by hand. Without wallet.ts: wallet.upsert, then one wallet.offers per card.
 
 Models: ai.extract reads text no parser can; check its answers.
 

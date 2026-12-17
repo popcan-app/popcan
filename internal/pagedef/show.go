@@ -1,0 +1,133 @@
+package pagedef
+
+import (
+	"crypto/sha256"
+	"encoding/base32"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/widgetdef"
+)
+
+// Tap is one thing the owner can press on a page. Its id follows from what it does and says together with what stands
+// above it, not from its place: while it exists, a press means what its viewer saw.
+type Tap struct {
+	ID     string
+	Ask    bool
+	Action string
+	Label  string
+	// Open is the page of the panel it leads to, for a widget's open: action.
+	Open   string
+	Params map[string]any
+	Fields []widgetdef.Field
+	From   string
+	// Text is the suggested question of an ask.
+	Text string
+}
+
+func short(parts ...any) string {
+	raw, _ := json.Marshal(parts)
+	sum := sha256.Sum256(raw)
+	return strings.ToLower(base32.StdEncoding.EncodeToString(sum[:10]))
+}
+
+// Show is the page as the panel draws it, with its pictures as paths and an id for everything that can be pressed, and
+// the list of those. maker names the skill on its widgets.
+func (p Page) Show(maker string, look widgetdef.Look) (Page, []Tap, error) {
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return Page{}, nil, ErrInvalid
+	}
+	out, err := Parse(string(raw))
+	if err != nil {
+		return Page{}, nil, err
+	}
+	s := &shower{maker: maker, look: look}
+	if err := s.blocks(out.Blocks, []string{out.Title}); err != nil {
+		return Page{}, nil, err
+	}
+	return out, s.taps, nil
+}
+
+type shower struct {
+	maker string
+	look  widgetdef.Look
+	taps  []Tap
+}
+
+func (s *shower) add(t Tap, parts ...any) string {
+	t.ID = short(append([]any{t.Ask, t.Action, t.Label, t.Params, t.Fields, t.From, t.Text}, parts...)...)
+	s.taps = append(s.taps, t)
+	return t.ID
+}
+
+func (s *shower) blocks(bs []PageBlock, near []string) error {
+	head := slices.Clone(near)
+	said := func(v any) { near = append(slices.Clone(near), short(v)) }
+	for i := range bs {
+		b := &bs[i]
+		switch b.Type {
+		case TypeHeading:
+			near = append(slices.Clone(head), b.Text)
+		case TypeText:
+			said(b.Text)
+		case TypeGrid:
+			said(b.Items)
+			for j := range b.Items {
+				it := &b.Items[j]
+				if it.Button != nil {
+					it.Button.Tap = s.add(Tap{Action: it.Button.Action, Label: it.Button.Label, Params: withID(it.Button.Params, it.ID)}, it.Title, it.Detail, it.Value, it.Tag, head)
+				}
+				it.Image = media(it.Image)
+			}
+		case TypeImage:
+			b.Src = media(b.Src)
+		case TypeWidget:
+			said(b.Widget)
+			b.Widget.Maker = s.maker
+			w, err := widgetdef.RenderWith(*b.Widget, s.look)
+			if err != nil {
+				return fmt.Errorf("%w: %w", ErrInvalid, err)
+			}
+			b.Widget, b.Taps = &w, widgetdef.TapIDs(w)
+			for _, t := range widgetdef.Taps(w) {
+				tap := Tap{ID: t.ID, Action: t.Action, Label: t.Label, Fields: t.Fields}
+				if t.Kind == widgetdef.TapItem {
+					tap.Params = map[string]any{"id": t.Item}
+				}
+				if page, ok := widgetdef.OpenPage(t.Action); ok {
+					tap.Open, tap.Action = page, ""
+				}
+				s.taps = append(s.taps, tap)
+			}
+		case TypeTabs:
+			for j := range b.Tabs {
+				if err := s.blocks(b.Tabs[j].Blocks, append(slices.Clone(near), b.Tabs[j].Label)); err != nil {
+					return err
+				}
+			}
+		case TypeButton:
+			b.Tap = s.add(Tap{Action: b.Action, Label: b.Label, Params: b.Params, Fields: b.Fields, From: b.From}, b.Variant, near)
+		case TypeAsk:
+			b.Tap = s.add(Tap{Ask: true, Label: b.Label, From: b.From, Text: b.Text}, near)
+		}
+	}
+	return nil
+}
+
+func withID(params map[string]any, id string) map[string]any {
+	out := map[string]any{"id": id}
+	maps.Copy(out, params)
+	return out
+}
+
+func media(ref string) string {
+	if id, ok := assets.ParseRef(ref); ok {
+		return widgetdef.MediaPrefix + id
+	}
+	return ref
+}

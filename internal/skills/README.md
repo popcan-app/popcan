@@ -161,6 +161,7 @@ The module `signin` (need `devices.control`; DECISIONS 138): `request({app | sit
 ## Databases and views
 
 - `db.ts` declares a database with `defineDatabase` (DECISIONS 149): migrations, and the types of its tables, which are checked when the skill is saved. Migrations run before the first call or drawing that needs them.
-- `defineWidget` and `defineWallet` make views. Describe lists them among the functions with `view`, the owner approves them the same way, and only `internal/views` may call them (`CallerView`). A view gets `db` for reading and nothing else.
+- `defineWidget`, `defineWallet` and `definePage` make views. Describe lists them among the functions with `view`, the owner approves them the same way, and only `internal/views` may call them (`CallerView`). A view gets `db` for reading, its config and, when it declares them in `dependsOn`, the clock and the weather (`signals.go`, DECISIONS 154), and nothing else.
 - `db.from("<skill>")` reads the databases of another skill. It needs `db:read:<skill>`, which the owner approves; no wildcard and no other need covers it, and it never creates a file.
+- A page is `pages/<name>.mdx` or `.tsx`. A page over several skills belongs to a workflow (`workflows/<name>/pages/`) that declares the others in `reads`. `testPage(page)` draws one in a test and checks it like the server does.
 - `widget-fit.gen.js` is the kit's own measuring of a widget (`scripts/widget-fit.ts`, made by `make gen`). `testWidget(widget)` runs it in a test for every declared size and fails on text that does not fit.

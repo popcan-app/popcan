@@ -200,6 +200,8 @@ type Service struct {
 	leases  *workspace.Leases
 	relist  func(ctx context.Context)
 	onCode  atomic.Pointer[func(slug string)]
+	weather atomic.Pointer[func(ctx context.Context) any]
+	zone    atomic.Pointer[func(ctx context.Context) *time.Location]
 	// renaming is set while FinishRenames has not succeeded: the repo may still hold old folders.
 	renaming atomic.Bool
 }
@@ -785,6 +787,12 @@ type Hooks struct {
 // CallerWidget runs what a widget names.
 const CallerWidget = "widget"
 
+// CallerPage runs what a page names.
+const CallerPage = "page"
+
+// Tapped says whether a run was started by a button of a widget or a page: the owner pressed it, the skill wrote it.
+func Tapped(kind string) bool { return kind == CallerWidget || kind == CallerPage }
+
 // Pays says whether a function is marked as one that pays, whatever else it is marked with.
 func Pays(f Function) bool { return slices.Contains(f.Risk, "pays") }
 
@@ -880,7 +888,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		}
 		return s.tryView(ctx, slug, g, files)
 	}
-	if s.deps.Asks == nil && c.Kind == CallerWidget && Pays(g.Function) && h.Confirmed != g.Skill.TreeHash {
+	if s.deps.Asks == nil && Tapped(c.Kind) && Pays(g.Function) && h.Confirmed != g.Skill.TreeHash {
 		return nil, ErrUnconfirmed
 	}
 	if len(params) == 0 {

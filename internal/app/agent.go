@@ -23,6 +23,7 @@ import (
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/models"
 	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
@@ -32,6 +33,7 @@ import (
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/usage"
 	"github.com/popcan-app/popcan/internal/views"
+	"github.com/popcan-app/popcan/internal/weather"
 	"github.com/popcan-app/popcan/internal/webhooks"
 	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -60,6 +62,8 @@ type Agents struct {
 	Sharpen  *sharpen.Service
 	Data     *agentdata.Store
 	Views    *views.Service
+	Pages    *pages.Service
+	Weather  *weather.Service
 	Box      *toolbox.Box
 	// CloseStreams ends what MCP clients keep open, so a server that stops does not wait for them.
 	CloseStreams context.CancelFunc

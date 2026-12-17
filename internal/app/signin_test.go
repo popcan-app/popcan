@@ -34,6 +34,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/mcp"
+	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
@@ -266,8 +267,19 @@ export const look = fn({ why: "Look around", mutates: true, needs: ["db", "ai", 
 `
 
 func canaryFiles(index string) scripthost.Files {
-	return scripthost.Files{"index.ts": index, "db.ts": canaryData, "widgets.tsx": canaryView}
+	return scripthost.Files{"index.ts": index, "db.ts": canaryData, "widgets.tsx": canaryView, "pages/seen.mdx": canaryPage}
 }
+
+const canaryPage = `import { definePage } from "popcan"
+import { data as db } from "../db"
+export const page = definePage({ title: "Seen", load: () => db.tables.seen.find() })
+
+It said {data.map((r) => r.said)}.
+
+<Table id="all" table="seen" rowKey="id" columns={["said"]} select />
+
+<Ask label="Ask" from="all" />
+`
 
 func TestTheValueIsNowhere(t *testing.T) {
 	e := newSignInEnv(t)
@@ -374,7 +386,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 		t.Fatal("scripts were gone")
 	}
 	drawn, err := e.a.Store.Q.ListSkillViews(ctx, "com-example-shop")
-	if err != nil || len(drawn) != 1 || !strings.Contains(drawn[0].Tree, signin.Hidden) {
+	if err != nil || len(drawn) != 2 || !strings.Contains(drawn[0].Tree, "It said \\\\[secret\\\\]") || !strings.Contains(drawn[1].Tree, signin.Hidden) {
 		t.Fatalf("the view did not draw a place the value was in: %+v %v", drawn, err)
 	}
 	if _, stored := e.call(s, "widget_preview", map[string]any{"id": "com-example-shop-seen"}); !strings.Contains(stored["text"].(string), signin.Hidden) {
@@ -400,7 +412,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 	for _, path := range []string{"/api/v1/device/ui", "/api/v1/traffic/flows", "/api/v1/traffic/flows/1", "/api/v1/runs", "/api/v1/inbox", "/api/v1/stash", "/api/v1/audit", "/api/v1/works", "/api/v1/signin/" + asked["id"].(string)} {
 		e.get(token, path)
 	}
-	for _, path := range []string{"/api/v1/traces", "/api/v1/inbox", "/api/v1/runs", "/api/v1/runs/" + ran["run"].(string), "/api/v1/views", "/api/v1/home/widgets", "/api/v1/skills/com-example-shop/artifacts", "/api/v1/skills/com-example-shop/artifacts/seen", "/api/v1/stash", "/api/v1/agent/chats/" + chat, "/api/v1/signin/" + asked["id"].(string)} {
+	for _, path := range []string{"/api/v1/traces", "/api/v1/inbox", "/api/v1/runs", "/api/v1/runs/" + ran["run"].(string), "/api/v1/views", "/api/v1/pages", "/api/v1/pages/com-example-shop/page_seen", "/api/v1/home/widgets", "/api/v1/skills/com-example-shop/artifacts", "/api/v1/skills/com-example-shop/artifacts/seen", "/api/v1/stash", "/api/v1/agent/chats/" + chat, "/api/v1/signin/" + asked["id"].(string)} {
 		e.get(e.owner, path)
 	}
 	if len(e.get(e.owner, "/api/v1/traces/"+held["id"].(string))) < 1000 {
@@ -512,9 +524,26 @@ func (e *signInEnv) chat(ref string) string {
 		e.t.Fatalf("%+v %v", c, err)
 	}
 	mu.Lock()
-	defer mu.Unlock()
-	if !strings.Contains(last, "You typed "+signin.Hidden) {
+	seen := strings.Contains(last, "You typed "+signin.Hidden)
+	mu.Unlock()
+	if !seen {
 		e.t.Fatalf("the chat did not read the screen: %s", last[max(0, len(last)-3000):])
+	}
+	page, err := e.a.Agents.Pages.Get(ctx, "com-example-shop", "page_seen")
+	if err != nil || page.Page == nil {
+		e.t.Fatalf("%+v %v", page, err)
+	}
+	asked, err := e.a.Agents.Pages.Ask(ctx, "com-example-shop", "page_seen", pages.PageQuestion{Action: page.Page.Blocks[2].Tap, Key: strings.Repeat("k", 20), Rows: []any{"1"}, Text: "What is it?"})
+	if err != nil || asked.Chat == "" {
+		e.t.Fatalf("%+v %v", asked, err)
+	}
+	if q, err := e.a.Agents.Agent.Wait(ctx, asked.Chat, 30*time.Second); err != nil || q.Error != "" {
+		e.t.Fatalf("%+v %v", q, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(last, "page-rows") || !strings.Contains(last, signin.Hidden) {
+		e.t.Fatalf("the question did not carry the row: %s", last[max(0, len(last)-3000):])
 	}
 	return c.ID
 }
