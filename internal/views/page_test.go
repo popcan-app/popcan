@@ -530,6 +530,11 @@ func TestASlowViewDoesNotHoldUpItsOwnSkill(t *testing.T) {
 		e.approve(t, slug)
 	}
 	wait("Two")
+	for until := time.Now().Add(20 * time.Second); slow.on("shop")+slow.on("other") == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("no slow view was drawn")
+		}
+	}
 	free := "other"
 	if slow.on("shop") == 0 {
 		free = "shop"
