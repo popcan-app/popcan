@@ -209,6 +209,7 @@ interface CallLines {
   lines: ReturnType<typeof useCallLines>["lines"]
   voice: readonly string[]
   outgoing: string
+  toText: boolean
 }
 
 function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; focus?: string; calls: CallLines }) {
@@ -367,6 +368,7 @@ function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; focus?: s
                     voice={calls.voice}
                     outgoing={calls.outgoing}
                     callBack
+                    toText={calls.toText}
                     emptyTitle={t("inbox.contacts.people.recentCalls.empty")}
                   />
                 </div>
@@ -529,6 +531,8 @@ function CallsTab({
           lines={calls.lines}
           voice={calls.voice}
           outgoing={calls.outgoing}
+          searchable
+          toText={calls.toText}
           onSelect={select}
           emptyTitle={t("inbox.contacts.calls.empty.title")}
           emptyDescription={t("inbox.contacts.calls.empty.description")}
@@ -996,6 +1000,7 @@ export default function Page() {
     lines: callLines.lines,
     voice: callLines.voice,
     outgoing: settings.get("calls.outgoingLine"),
+    toText: callLines.toText,
   }
   const openContact = (id: string) => {
     setFocus(id)

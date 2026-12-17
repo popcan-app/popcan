@@ -176,7 +176,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	})
 	a.wireModels(now)
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
-		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
+		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(),
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		AI:           ag.Models,
 		Traces:       a.Traces,
@@ -304,6 +304,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if a.Surfaces.Inbox != nil {
 		box.Notifications = a.Surfaces.Inbox
 	}
+	if a.Surfaces.Calls != nil {
+		box.Calls = a.Surfaces.Calls
+	}
 	ag.Box, err = toolbox.Default(box)
 	if err != nil {
 		return err
@@ -329,6 +332,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.External = ext
 	ag.Agent = agent.New(deps)
 	ag.Models.Connect(ag.Agent)
+	if a.Surfaces.Calls != nil {
+		a.Surfaces.Calls.SetListener(ag.Models)
+	}
 	if err := ag.Agent.ImportLegacy(ctx); err != nil {
 		a.Log.Warn("agent key import failed")
 	}

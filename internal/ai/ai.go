@@ -66,8 +66,13 @@ const (
 	MaxParam      = 40
 )
 
+// Caller is who asks: a skill, or Popcan itself with a consent of its own.
 type Caller struct {
 	Skill string
+	// Popcan names the part of the server that asks, such as "calls"; its tokens count for the model only.
+	Popcan string
+	// Consent replaces the owner's consent for skills. It is asked before every request, for local models too.
+	Consent func(ctx context.Context, local bool) bool
 }
 
 type Picture struct {

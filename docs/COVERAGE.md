@@ -586,6 +586,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange: SIP encryption | /numbers | settings-put | done |
 | control: Switch.onCheckedChange: Voicemail | /numbers | settings-put | done |
 | control: VoicemailPlayer.onPlayingChange: Voicemail from Unknown caller | /numbers | calls-heard | done |
+| panel: Calls into text: the switch with the address recordings go to, the text under a recording with both sides, ask again, search (not in the design, DECISIONS 147) | /numbers | settings-put, model-roles, calls-transcript, calls-transcribe, calls-list | done |
 
 ## Pages/Skills
 

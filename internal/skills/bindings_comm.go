@@ -402,6 +402,8 @@ func (s *Service) commModules(slug string) map[string]scripthost.Module {
 	return map[string]scripthost.Module{
 		"mail": mailModule(s.deps.Mail, slug, true),
 		"sms":  smsModule(s.deps.SMS, slug, true),
+
+		"calls": callsModule(s.deps.Calls, slug),
 	}
 }
 
@@ -500,6 +502,7 @@ func testCommModules(files scripthost.Files) map[string]scripthost.Module {
 	return map[string]scripthost.Module{
 		"mail":   mailModule(m, "test", false),
 		"sms":    smsModule(sm, "test", false),
+		"calls":  testCallsModule(files),
 		"codes":  testCodesModule(files),
 		"signin": testSignInModule(),
 		"ask":    testAskModule(files),

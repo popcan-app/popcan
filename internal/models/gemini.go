@@ -267,7 +267,7 @@ func (g *Gemini) Transcribe(ctx context.Context, model string, r ai.AudioCall) (
 		}
 		config = map[string]any{"audioTranscriptionConfig": map[string]any{"languageCodes": languages}}
 	} else {
-		ask := "Write down word for word what is said in this recording, and nothing else."
+		ask := "Write down word for word what is said in this recording, and nothing else. If nobody speaks, answer with nothing at all."
 		if r.Language != "" {
 			ask += " The language is " + r.Language + "."
 		}

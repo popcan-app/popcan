@@ -6,6 +6,7 @@ A server backup is a gzip tar in `$POPCAN_DATA/backups/<id>.tar.gz` (mode 0600) 
 
 - `popcan.db`: a consistent copy of the database made with `VACUUM INTO` while the server runs;
 - `stash.key`: the Stash key, when it exists, so a restore can open the Stash again;
+  Call transcripts are rows in it; the recordings themselves (`$POPCAN_DATA/calls`) are in no backup;
 - `skills/...`: the skills repository directory (`$POPCAN_DATA/skills`, `.git` included), regular files only, symlinks skipped;
 - `manifest.json`: format 1, id, time, version, parts and the phone snapshots (`devices []BackupDeviceSnapshot`, kept backward compatible with historical manifests) taken through `Devices` (only when stopped at that moment; a scheduled backup never stops the running phone).
 

@@ -17,6 +17,8 @@ The router of model calls (DECISIONS 146): which connection does which kind of w
 5. runs with a deadline (2 minutes, 4 for pictures and sound) and ends with the run's context,
 6. records usage for the model and for the skill. When a provider reports nothing, an estimate counts (`agent.Response.Spent`), and no number it claims can be negative or overflow. Refused, cut, unusable and cancelled answers count too; a rejected key or request does not.
 
+Popcan's own calls (`ai.Caller.Popcan`, so far `calls`) come with a consent of their own instead of `models.consent`; it is asked at the same places, for local models too, and the tokens count for the model and the budget but for no skill.
+
 Everything a skill sends goes through `Deps.Hide` (`signin.Mask`), the schema too. A recording or a voice name that holds a secret is refused whole (`ai.ErrSecret`). The text inside a picture cannot be searched this way; pictures a skill takes of the phone have typed passwords blacked out before the skill gets them.
 
 `Extract` puts the schema into the prompt, asks for JSON where the provider has a mode for it, and checks the answer here (`scripthost.Validate`). A wrong answer goes back once with what is wrong, then it is `ai.ErrShape`. Answers are cleaned (`textcap`) and untrusted.

@@ -47,7 +47,7 @@ const (
 	StatusPending  = "pending"
 )
 
-var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "codes", "traffic", "wallet.read", "wallet", "ai"}
+var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "calls", "codes", "traffic", "wallet.read", "wallet", "ai"}
 
 var stashSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
@@ -153,6 +153,7 @@ type Deps struct {
 	Notify  func(ctx context.Context, owner, title, body string) error
 	Mail    Mail
 	SMS     SMS
+	Calls   Calls
 	Codes   Codes
 	SignIns SignIns
 	// Asks reaches the owner, who agrees before a function pays, sends or deletes. Without it nothing is asked, as in tests.

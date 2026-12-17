@@ -379,6 +379,7 @@ export type CallRecord = {
   peer: string
   source: "provider" | "popcan"
   status: "ringing" | "answered" | "completed" | "missed" | "busy" | "failed" | "blocked" | "voicemail"
+  transcript?: TranscriptBrief
 }
 
 export type CallRoute = {
@@ -395,6 +396,15 @@ export type CallRouteInput = {
   voicemail: boolean
 }
 
+export type CallTranscript = {
+  call: string
+  /** Untrusted text: callers say it and a model writes it down */
+  parts: TranscriptPart[]
+  problem?: "unset" | "consent" | "key" | "budget" | "busy" | "provider" | "rejected" | "refused" | "gone" | "tooLong" | "off"
+  state: "waiting" | "writing" | "done" | "silent" | "failed"
+  updated: number
+}
+
 export type CallsUsersCreateRequest = {
   name: string
 }
@@ -404,6 +414,8 @@ export type CallsOverview = {
   live: LiveCall[]
   missed: number
   routes: CallRoute[]
+  /** Recordings are turned into text */
+  toText: boolean
   trunks: SipTrunk[]
   unheard: number
   users: SipUser[]
@@ -3742,6 +3754,27 @@ export type TrafficToday = {
   total: number
 }
 
+export type TranscriptBrief = {
+  /** The beginning, or the place a search found. Untrusted: callers say it and a model writes it down */
+  excerpt?: string
+  /** There is more text than the excerpt */
+  more: boolean
+  /** Why it waits or failed */
+  problem?: "unset" | "consent" | "key" | "budget" | "busy" | "provider" | "rejected" | "refused" | "gone" | "tooLong" | "off"
+  state: "waiting" | "writing" | "done" | "silent" | "failed"
+}
+
+export type TranscriptPart = {
+  /** Seconds from the start of the recording */
+  from: number
+  /** The model refused this part */
+  missing?: boolean
+  /** you is the owner's side of the line; both when the recording has one channel */
+  side: "them" | "you" | "both"
+  text: string
+  to: number
+}
+
 export type Update = {
   installedCode: number
   package: string
@@ -4046,7 +4079,7 @@ export type Webhook = {
 
 export type WebhookInput = {
   enabled: boolean
-  events: ("task.failed" | "backup.finished" | "backup.failed")[]
+  events: ("task.failed" | "backup.finished" | "backup.failed" | "call.transcribed")[]
   name: string
   /** http or https address; empty on an update keeps the current one */
   url?: string
@@ -4475,8 +4508,8 @@ export function callsHeard(params: { id: string }, options?: RequestOptions): Pr
 }
 
 /** Call history, newest first */
-export function callsList(params: { cursor?: string; limit?: number; filter?: "all" | "missed" | "blocked" | "agent" | "voicemail"; peer?: string } = {}, options?: RequestOptions): Promise<CallPage> {
-  return request<CallPage>("GET", `/api/v1/calls`, { "cursor": params.cursor, "limit": params.limit, "filter": params.filter, "peer": params.peer }, undefined, options)
+export function callsList(params: { cursor?: string; limit?: number; filter?: "all" | "missed" | "blocked" | "agent" | "voicemail"; peer?: string; q?: string } = {}, options?: RequestOptions): Promise<CallPage> {
+  return request<CallPage>("GET", `/api/v1/calls`, { "cursor": params.cursor, "limit": params.limit, "filter": params.filter, "peer": params.peer, "q": params.q }, undefined, options)
 }
 
 /** SIP accounts, SIP phones, routing per line, calls in progress and counts */
@@ -4487,6 +4520,16 @@ export function callsOverview(options?: RequestOptions): Promise<CallsOverview> 
 /** Set where calls to a line ring and whether voicemail answers */
 export function callsRoutesSet(params: { id: string }, body: CallRouteInput, options?: RequestOptions): Promise<CallRoute> {
   return request<CallRoute>("PUT", `/api/v1/calls/routes/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Turn a recording into text, or do it again */
+export function callsTranscribe(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/calls/${encodeURIComponent(String(params.id))}/transcript`, undefined, undefined, options)
+}
+
+/** What was said in a recorded call; for tokens only when the owner lets agents read everything on their lines */
+export function callsTranscript(params: { id: string }, options?: RequestOptions): Promise<CallTranscript> {
+  return request<CallTranscript>("GET", `/api/v1/calls/${encodeURIComponent(String(params.id))}/transcript`, undefined, undefined, options)
 }
 
 /** Add a SIP account, as a new line or as the voice of an existing line */

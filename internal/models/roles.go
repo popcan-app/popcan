@@ -86,11 +86,15 @@ func address(c agent.ModelConnection) string {
 	return u.Host
 }
 
-func (r *Router) allowed(ctx context.Context, rt route) error {
+func (r *Router) allowed(ctx context.Context, c ai.Caller, rt route) error {
+	consent := func() bool { return rt.conn.Local || r.d.Consent(ctx) }
+	if c.Consent != nil {
+		consent = func() bool { return c.Consent(ctx, rt.conn.Local) }
+	}
 	switch {
 	case rt.conn.Kind == agent.KindExternal:
 		return ai.ErrExternal
-	case !rt.conn.Local && !r.d.Consent(ctx):
+	case !consent():
 		return ai.ErrConsent
 	case !rt.conn.KeySet && rt.conn.Provider != agent.ProviderCompatible:
 		return ai.ErrKey
@@ -118,7 +122,7 @@ func (r *Router) describe(ctx context.Context, role ai.Role) (ModelRole, error) 
 			out.Model = rt.model
 		}
 	}
-	switch err := r.allowed(ctx, rt); {
+	switch err := r.allowed(ctx, ai.Caller{}, rt); {
 	case errors.Is(err, ai.ErrExternal):
 		out.Problem = "external"
 	case errors.Is(err, ai.ErrConsent):

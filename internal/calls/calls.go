@@ -32,6 +32,8 @@ var (
 	ErrPaused   = errors.New("calls: this line is paused")
 	ErrBusy     = errors.New("calls: the call is already taken")
 	ErrDial     = errors.New("calls: the call did not connect")
+	ErrOff      = errors.New("calls: turning calls into text is off")
+	ErrDenied   = errors.New("calls: the owner does not let agents read calls")
 )
 
 const (
@@ -48,6 +50,7 @@ const (
 	KeyPublic      = "calls.publicAddress"
 	KeyKeepDays    = "calls.keepDays"
 	KeyStorageMiB  = "calls.storageMiB"
+	KeyTranscribe  = "calls.transcribe"
 	KeyBlockSpam   = "numbers.blockSpam"
 
 	MaxVoicemail = 3 * time.Minute
@@ -79,6 +82,10 @@ type Options struct {
 	Settings  Settings
 	Names     func(ctx context.Context) map[string]string
 	Notify    func(ctx context.Context, n Notice)
+	// Written hears of every new transcript, at least once, without its text.
+	Written func(ctx context.Context, w Written)
+	// AgentsMay says whether the owner lets agents and skills read calls.
+	AgentsMay func(ctx context.Context) bool
 	Dir       string
 	Now       func() time.Time
 	Log       *slog.Logger
@@ -101,6 +108,11 @@ type Service struct {
 	cfgMu   sync.Mutex
 	lastCfg string
 
+	written   func(ctx context.Context, w Written)
+	agentsMay func(ctx context.Context) bool
+	kick      chan struct{}
+	job       job
+
 	mu     sync.Mutex
 	live   map[string]*liveCall
 	panels map[*Panel]struct{}
@@ -119,7 +131,14 @@ func New(o Options) *Service {
 	if o.Notify == nil {
 		o.Notify = func(context.Context, Notice) {}
 	}
+	if o.Written == nil {
+		o.Written = func(context.Context, Written) {}
+	}
+	if o.AgentsMay == nil {
+		o.AgentsMay = func(context.Context) bool { return false }
+	}
 	return &Service{
+		written: o.Written, agentsMay: o.AgentsMay, kick: make(chan struct{}, 1),
 		st: o.Store, secrets: o.Secrets, phone: o.Phone, soft: o.Softphone, settings: o.Settings, names: o.Names, notify: o.Notify,
 		dir: o.Dir, now: o.Now, log: o.Log, live: map[string]*liveCall{}, panels: map[*Panel]struct{}{},
 	}
@@ -660,6 +679,7 @@ type CallsOverview struct {
 	Live        []LiveCall  `json:"live"`
 	Missed      int         `json:"missed"`
 	Unheard     int         `json:"unheard"`
+	ToText      bool        `json:"toText" doc:"Recordings are turned into text"`
 }
 
 func (s *Service) CallsOverview(ctx context.Context) (CallsOverview, error) {
@@ -677,6 +697,7 @@ func (s *Service) CallsOverview(ctx context.Context) (CallsOverview, error) {
 	listen := s.setting(ctx, KeySIPListen)
 	out.SipEndpoint = SipEndpoint{Listen: listen, Listening: listen != "" && len(out.Users) > 0, Secure: s.on(ctx, KeyEncryption), Codecs: Codecs}
 	out.Live = s.Live(nil)
+	out.ToText = s.transcribing(ctx)
 	day := s.now().Add(-24 * time.Hour).Unix()
 	if n, err := s.st.Q.CallLogMissedSince(ctx, day); err == nil {
 		out.Missed = int(n)
@@ -693,6 +714,7 @@ func (s *Service) Run(ctx context.Context, every time.Duration) {
 	if s.phone != nil {
 		go s.serve(ctx)
 	}
+	go s.runTranscripts(ctx)
 	t := time.NewTicker(every)
 	defer t.Stop()
 	n := 0

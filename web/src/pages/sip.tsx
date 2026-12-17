@@ -82,6 +82,7 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { usePhone } from "../shell/phone"
 import { CallHistory } from "./call-history"
+import { CallsToText } from "./call-transcript"
 import {
   addressProblem,
   answerFromSwitch,
@@ -94,6 +95,7 @@ import {
   portsProblem,
   registered,
   routeSummary,
+  textSwitch,
   transports,
   trunkForm,
   trunkInput,
@@ -155,6 +157,7 @@ const emptyCalls: CallsOverview = {
   live: [],
   missed: 0,
   unheard: 0,
+  toText: false,
 }
 
 function providerName(p: NumbersAccount["provider"]): string {
@@ -585,6 +588,8 @@ function CallsTab({
             voice={voice}
             outgoing={settings.value("calls.outgoingLine")}
             callBack
+            searchable
+            toText={textSwitch(settings.value("calls.transcribe"), undefined).on}
             showAvatars={false}
             noteVariant="line"
             emptyTitle={t("numbersp.calls.empty.title")}
@@ -622,6 +627,7 @@ function CallsTab({
             onCheckedChange={(v) => put("calls.record", String(v))}
           />
         </SettingsRow>
+        <CallsToText mode={settings.value("calls.transcribe")} onChange={(v) => put("calls.transcribe", v)} />
         <SettingsRow label={t("inbox.calls.settings.spam")} description={t("numbersp.spam.description")}>
           <Switch
             aria-label={t("inbox.calls.settings.spam")}

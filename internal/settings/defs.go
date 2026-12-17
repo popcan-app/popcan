@@ -107,6 +107,7 @@ var Builtin = []Def{
 	{Key: "numbers.stopAtMessages", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "numbers", Owner: true},
 	{Key: "calls.voicemail", Kind: Bool, Default: "true", Group: "calls", Owner: true},
 	{Key: "calls.record", Kind: Bool, Default: "false", Group: "calls", Owner: true},
+	{Key: "calls.transcribe", Kind: Enum, Default: "off", Options: []string{"off", "local", "any"}, Group: "calls", Owner: true},
 	{Key: "calls.encryption", Kind: Bool, Default: "false", Group: "calls", Owner: true},
 	{Key: "calls.ringSeconds", Kind: Int, Default: "25", Min: 5, Max: 120, Group: "calls", Owner: true},
 	{Key: "calls.agentsAnswer", Kind: Enum, Default: "never", Options: []string{"never", "unknown", "all"}, Group: "calls", Owner: true},

@@ -100,7 +100,7 @@ export function supportedZones(): string[] {
   }
 }
 
-export const WEBHOOK_EVENTS = ["task.failed", "backup.finished", "backup.failed"] as const
+export const WEBHOOK_EVENTS = ["task.failed", "backup.finished", "backup.failed", "call.transcribed"] as const
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number]
 
 export function toggleEvent(list: readonly WebhookEvent[], e: WebhookEvent, on: boolean): WebhookEvent[] {

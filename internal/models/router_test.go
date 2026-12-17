@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -622,5 +623,39 @@ func TestRolesAPI(t *testing.T) {
 		if code, _ := b.api.Do(method, "/api/v1/models/roles/tts", body); code != 403 {
 			t.Fatalf("a token picks where data goes: %s %d", method, code)
 		}
+	}
+}
+
+func TestPopcansOwnConsent(t *testing.T) {
+	b := newBench(t)
+	b.srv.answer(200, `{"text":"hello"}`)
+	b.assign(ai.STT, b.connect(agent.ProviderCompatible, "whisper", "http://nas.local:9000/v1"), "")
+	sent := func() int { return len(b.srv.requests()) }
+	b.consent.Store(true)
+	var asked []bool
+	may := false
+	by := ai.Caller{Popcan: "calls", Consent: func(_ context.Context, local bool) bool { asked = append(asked, local); return may }}
+	if _, _, err := b.r.Transcribe(t.Context(), by, ai.AudioCall{Audio: sampleWAV}); !errors.Is(err, ai.ErrConsent) || sent() != 0 {
+		t.Fatal("the consent for skills opened the recordings of calls", err, sent())
+	}
+	b.consent.Store(false)
+	may = true
+	if _, _, err := b.r.Transcribe(t.Context(), by, ai.AudioCall{Audio: sampleWAV}); err != nil || sent() != 1 {
+		t.Fatal(err, sent())
+	}
+	if len(asked) < 3 || slices.Contains(asked, false) {
+		t.Fatal("it was not asked before the request, or was told the wrong place", asked)
+	}
+	r, err := b.use.Report(t.Context(), 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range r.Rows {
+		if row.Kind == usage.KindSkill {
+			t.Fatal("counted for a skill", row)
+		}
+	}
+	if b.today() == 0 {
+		t.Fatal("not in the daily budget")
 	}
 }

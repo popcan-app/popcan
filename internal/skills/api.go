@@ -44,6 +44,8 @@ func NeedScope(need string) string {
 		return "mail.write"
 	case need == "sms":
 		return "numbers.read"
+	case need == "calls":
+		return "numbers.read"
 	case need == "sms.send":
 		return "numbers.write"
 	case need == "codes":

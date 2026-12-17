@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/audio"
 )
 
 const tag = "Calls"
@@ -26,6 +27,10 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("the limit is reached")
 	case errors.Is(err, ErrBusy):
 		return huma.Error409Conflict("the call is in progress")
+	case errors.Is(err, ErrOff):
+		return huma.Error409Conflict("turn on turning calls into text first")
+	case errors.Is(err, ErrDenied):
+		return huma.Error403Forbidden("the owner does not allow this for agents")
 	}
 	return api.Err(err)
 }
@@ -63,12 +68,13 @@ func Register(s *api.Server, svc *Service) {
 			Limit  int    `query:"limit" minimum:"0" maximum:"200"`
 			Filter string `query:"filter" enum:"all,missed,blocked,agent,voicemail" required:"false"`
 			Peer   string `query:"peer" maxLength:"64"`
+			Q      string `query:"q" maxLength:"100" doc:"Text in numbers, contact names and transcripts"`
 		},
 		) (*struct{ Body CallPage }, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			p, err := svc.List(ctx, ListInput{Cursor: in.Cursor, Limit: in.Limit, Filter: in.Filter, Peer: in.Peer})
+			p, err := svc.List(ctx, ListInput{Cursor: in.Cursor, Limit: in.Limit, Filter: in.Filter, Peer: in.Peer, Query: in.Q})
 			if err != nil {
 				return nil, apiErr(err)
 			}
@@ -87,6 +93,25 @@ func Register(s *api.Server, svc *Service) {
 				return nil, err
 			}
 			return &struct{}{}, apiErr(svc.Delete(ctx, in.ID))
+		})
+	api.Register(s, op("calls-transcript", http.MethodGet, "/api/v1/calls/{id}/transcript", "What was said in a recorded call; for tokens only when the owner lets agents read everything on their lines", "numbers.read"),
+		func(ctx context.Context, in *idIn) (*struct{ Body CallTranscript }, error) {
+			p, _ := api.PrincipalFrom(ctx)
+			if err := svc.MayRead(ctx, p.Kind == "owner"); err != nil {
+				return nil, apiErr(err)
+			}
+			t, err := svc.Transcript(ctx, in.ID)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body CallTranscript }{Body: t}, nil
+		})
+	api.Register(s, op("calls-transcribe", http.MethodPost, "/api/v1/calls/{id}/transcript", "Turn a recording into text, or do it again", "numbers.write"),
+		func(ctx context.Context, in *idIn) (*struct{}, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.Ask(ctx, in.ID))
 		})
 	api.Register(s, op("calls-trunks-create", http.MethodPost, "/api/v1/calls/trunks", "Add a SIP account, as a new line or as the voice of an existing line", "numbers.write"),
 		func(ctx context.Context, in *struct{ Body SipTrunkInput }) (*struct{ Body SipTrunk }, error) {
@@ -179,11 +204,15 @@ func (s *Service) serveAudio(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = f.Close() }()
+	body := io.ReaderAt(f)
+	if sound, err := audio.Open(f, size); err == nil && sound.Channels == 2 {
+		body, size = sound.Mono()
+	}
 	w.Header().Set("Content-Type", "audio/wav")
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
-	http.ServeContent(w, r, "", time.Time{}, io.NewSectionReader(f, 0, size))
+	http.ServeContent(w, r, "", time.Time{}, io.NewSectionReader(body, 0, size))
 }
 
 func (s *Service) serveLive(w http.ResponseWriter, r *http.Request) {

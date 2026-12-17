@@ -127,7 +127,7 @@ func (r *Router) call(ctx context.Context, c ai.Caller, role ai.Role, timeout ti
 	if err != nil {
 		return 0, err
 	}
-	if err := r.allowed(ctx, rt); err != nil {
+	if err := r.allowed(ctx, c, rt); err != nil {
 		return 0, err
 	}
 	conns, err := r.connections()
@@ -145,7 +145,7 @@ func (r *Router) call(ctx context.Context, c ai.Caller, role ai.Role, timeout ti
 	defer release()
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	u, err := do(modelhttp.WithCheck(cctx, func(ctx context.Context) error { return r.allowed(ctx, rt) }), t.Provider, rt.model)
+	u, err := do(modelhttp.WithCheck(cctx, func(ctx context.Context) error { return r.allowed(ctx, c, rt) }), t.Provider, rt.model)
 	if u = u.Trusted(); u.Total() == 0 && (err == nil || billed(err)) {
 		u = agent.Usage{Input: in}
 		if err == nil {
@@ -153,8 +153,12 @@ func (r *Router) call(ctx context.Context, c ai.Caller, role ai.Role, timeout ti
 		}
 	}
 	if u.Total() > 0 {
+		source, id := usage.KindSkill, c.Skill
+		if c.Popcan != "" {
+			source, id = c.Popcan, c.Popcan
+		}
 		rerr := r.d.Usage.RecordTokens(context.WithoutCancel(ctx), usage.Tokens{
-			Provider: t.Provider.Name(), Model: rt.model, Source: usage.KindSkill, SourceID: c.Skill,
+			Provider: t.Provider.Name(), Model: rt.model, Source: source, SourceID: id,
 			Input: u.Input, Output: u.Output, Cached: u.CacheRead, Written: u.CacheWrite,
 		})
 		if err == nil && rerr != nil {

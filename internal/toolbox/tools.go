@@ -69,6 +69,8 @@ type Deps struct {
 	Mask   *signin.Mask
 	// Notifications backs notifications_recent; the tool exists only when it is set.
 	Notifications Notifications
+	// Calls backs calls_list and calls_transcript; the tools exist only when it is set.
+	Calls Calls
 }
 
 func (d Deps) screenText(ctx context.Context) bool { return d.ScreenText == nil || d.ScreenText(ctx) }
@@ -108,6 +110,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Notifications != nil {
 		tools = append(tools, notificationTools(d)...)
+	}
+	if d.Calls != nil {
+		tools = append(tools, callTools(d)...)
 	}
 	tools = append(tools, webTools(d)...)
 	tools = append(tools, appDataTools(d)...)

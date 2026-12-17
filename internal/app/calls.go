@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/softphone"
 	"github.com/popcan-app/popcan/internal/voice"
+	"github.com/popcan-app/popcan/internal/webhooks"
 )
 
 type softphones struct {
@@ -49,8 +50,18 @@ func (a *App) wireCalls(ctx context.Context, phone voice.Phone) {
 			}
 			_, _ = a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindMessage, Sender: "Calls", SenderKey: "calls:" + n.Kind, Title: t.title, Body: t.body + " Call " + n.Call + " on line " + n.Line + "."})
 		},
+		AgentsMay: a.Surfaces.Numbers.AgentsMayReadEverything,
+		Written: func(ctx context.Context, w calls.Written) {
+			a.emit(ctx, webhooks.EventCallTranscribed, map[string]string{"call": w.Call, "line": w.Line, "kind": w.Kind})
+		},
 	})
 	soft.media = svc.WebRTCMedia
+	a.Settings.Subscribe(func(key, _ string) {
+		switch key {
+		case calls.KeyTranscribe, "agent.dailyTokenBudget":
+			svc.TranscriptsChanged(context.WithoutCancel(ctx))
+		}
+	})
 	a.Surfaces.Calls = svc
 	calls.Register(a.API, svc)
 	a.background(ctx, func(ctx context.Context) {

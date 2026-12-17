@@ -732,6 +732,9 @@ export type MessageKey =
   | "callsp.outgoing.auto"
   | "callsp.outgoing.description"
   | "callsp.outgoing.label"
+  | "callsp.search.empty"
+  | "callsp.search.label"
+  | "callsp.search.placeholder"
   | "callsp.sip.network.address"
   | "callsp.sip.network.addressHint"
   | "callsp.sip.network.invalid"
@@ -743,6 +746,41 @@ export type MessageKey =
   | "callsp.sip.noUsers"
   | "callsp.sip.nobody"
   | "callsp.sip.off"
+  | "callsp.text.away"
+  | "callsp.text.confirm"
+  | "callsp.text.hint"
+  | "callsp.text.label"
+  | "callsp.text.local"
+  | "callsp.text.off"
+  | "callsp.text.stopped"
+  | "callsp.text.unset"
+  | "callsp.transcript.again"
+  | "callsp.transcript.againConfirm"
+  | "callsp.transcript.ask"
+  | "callsp.transcript.both"
+  | "callsp.transcript.byModel"
+  | "callsp.transcript.failed"
+  | "callsp.transcript.hide"
+  | "callsp.transcript.label"
+  | "callsp.transcript.missing"
+  | "callsp.transcript.problem.budget"
+  | "callsp.transcript.problem.busy"
+  | "callsp.transcript.problem.consent"
+  | "callsp.transcript.problem.gone"
+  | "callsp.transcript.problem.key"
+  | "callsp.transcript.problem.off"
+  | "callsp.transcript.problem.provider"
+  | "callsp.transcript.problem.refused"
+  | "callsp.transcript.problem.rejected"
+  | "callsp.transcript.problem.tooLong"
+  | "callsp.transcript.problem.unset"
+  | "callsp.transcript.retry"
+  | "callsp.transcript.show"
+  | "callsp.transcript.silent"
+  | "callsp.transcript.them"
+  | "callsp.transcript.waiting"
+  | "callsp.transcript.writing"
+  | "callsp.transcript.you"
   | "callsp.trunk.error.auth"
   | "callsp.trunk.error.connect"
   | "callsp.trunk.error.provider"
@@ -2800,6 +2838,7 @@ export type MessageKey =
   | "settings.panel.webhooks.enabled"
   | "settings.panel.webhooks.event.backup.failed"
   | "settings.panel.webhooks.event.backup.finished"
+  | "settings.panel.webhooks.event.call.transcribed"
   | "settings.panel.webhooks.event.task.failed"
   | "settings.panel.webhooks.events"
   | "settings.panel.webhooks.failures"
@@ -3052,6 +3091,7 @@ export type MessageKey =
   | "skillsp.need.app"
   | "skillsp.need.appData"
   | "skillsp.need.artifacts"
+  | "skillsp.need.calls"
   | "skillsp.need.camera"
   | "skillsp.need.codes"
   | "skillsp.need.db"
@@ -5505,6 +5545,10 @@ export interface MessageArgs {
   "callsp.history.recording": { name: string | number }
   "callsp.line.forward": { to: string | number }
   "callsp.line.forwardVoicemail": { to: string | number }
+  "callsp.text.away": { address: string | number }
+  "callsp.text.confirm": { address: string | number }
+  "callsp.text.local": { address: string | number }
+  "callsp.text.stopped": { address: string | number }
   "callsp.trunk.removeConfirm": { name: string | number }
   "callsp.trunk.since": { when: string | number }
   "callsp.users.created": { name: string | number }

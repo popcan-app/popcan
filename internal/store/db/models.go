@@ -214,6 +214,30 @@ type CallRoute struct {
 	UpdatedAt  int64
 }
 
+type CallTranscript struct {
+	CallID    string
+	State     string
+	Problem   string
+	Tries     int64
+	NextAt    int64
+	Planned   int64
+	Told      int64
+	Text      string
+	Folded    string
+	AskedAt   int64
+	UpdatedAt int64
+}
+
+type CallTranscriptPart struct {
+	CallID string
+	Idx    int64
+	Side   string
+	FromMs int64
+	ToMs   int64
+	State  string
+	Text   string
+}
+
 type CallTrunk struct {
 	AccountID string
 	LineID    sql.NullString
