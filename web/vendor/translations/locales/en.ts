@@ -280,7 +280,7 @@ const messages: Messages = {
   "agentp.role.problem.key": "The API key cannot be read. Connect the model again.",
   "agentp.role.problem.unset": "No model yet, so skills cannot use this",
   "agentp.role.sameAsAgent": "Same as the agent",
-  "agentp.role.staysAt": "Stays on your network, at {address}",
+  "agentp.role.staysAt": "Goes to {address} on your network",
   "agentp.role.stt.label": "Recordings to text",
   "agentp.role.stt.sends": "Writes down what is said. Gets the whole recording.",
   "agentp.role.title": "Models by role",

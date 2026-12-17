@@ -313,6 +313,29 @@ func TestConsent(t *testing.T) {
 	}
 }
 
+func TestConsentIsAskedBeforeARepeat(t *testing.T) {
+	b := newBench(t)
+	for _, d := range dialects() {
+		base := ""
+		if d.name == agent.ProviderCompatible {
+			base = "https://models.example.com/v1"
+		}
+		b.assign(ai.Fast, b.connect(d.name, "m-1", base), "")
+		b.consent.Store(true)
+		before, used := len(b.srv.requests()), b.today()
+		b.srv.handle(func(w http.ResponseWriter, _ *http.Request) {
+			b.consent.Store(false)
+			w.WriteHeader(http.StatusServiceUnavailable)
+		})
+		if err := b.everyRole()[ai.Fast](t.Context()); !errors.Is(err, ai.ErrConsent) {
+			t.Errorf("%s: %v", d.name, err)
+		}
+		if n := len(b.srv.requests()) - before; n != 1 || b.today() != used {
+			t.Errorf("%s: %d requests, %d tokens", d.name, n, b.today()-used)
+		}
+	}
+}
+
 func TestExtractTriesTwice(t *testing.T) {
 	b := newBench(t)
 	b.assign(ai.Fast, b.connect(agent.ProviderOpenAI, "gpt-a", ""), "")
@@ -400,6 +423,27 @@ func TestUsagePerSkill(t *testing.T) {
 	}
 	if skill == 0 || skill != model || skill != b.today() {
 		t.Fatal(skill, model, b.today())
+	}
+}
+
+// What a provider says it used is as untrusted as its answer: no number may make a call free.
+func TestAbsurdUsageIsNotFree(t *testing.T) {
+	b := newBench(t)
+	b.assign(ai.Fast, b.connect(agent.ProviderCompatible, "qwen", "http://10.0.0.2/v1"), "")
+	claude := b.connect(agent.ProviderAnthropic, "claude-opus-5-5", "")
+	b.assign(ai.Vision, claude, "")
+	for role, body := range map[ai.Role]string{
+		ai.Fast:   `{"choices":[{"message":{"content":"a"}}],"usage":{"prompt_tokens":9223372036854775807,"completion_tokens":9223372036854775807}}`,
+		ai.Vision: `{"stop_reason":"end_turn","content":[{"type":"text","text":"a"}],"usage":{"input_tokens":-9000,"output_tokens":5}}`,
+	} {
+		b.srv.answer(200, body)
+		before := b.today()
+		if err := b.everyRole()[role](t.Context()); err != nil {
+			t.Fatal(role, err)
+		}
+		if b.today() <= before {
+			t.Errorf("%s is free", role)
+		}
 	}
 }
 

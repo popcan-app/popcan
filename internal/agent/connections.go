@@ -48,7 +48,7 @@ type ModelConnection struct {
 	Provider  string `json:"provider" doc:"anthropic, openai, compatible (any server with OpenAI's API), gemini, or the id of the external agent"`
 	Model     string `json:"model" doc:"Empty when the external agent picks its own"`
 	BaseURL   string `json:"baseUrl,omitempty"`
-	Local     bool   `json:"local,omitempty" doc:"The address is on this server or the home network, and nothing sent there leaves it"`
+	Local     bool   `json:"local,omitempty" doc:"The address is on this server or the home network, and nothing else is reached through this connection; the server there may pass on what it gets"`
 	KeySet    bool   `json:"keySet"`
 	Default   bool   `json:"default"`
 	TestedAt  int64  `json:"testedAt,omitempty"`

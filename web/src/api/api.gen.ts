@@ -2487,7 +2487,7 @@ export type ModelConnection = {
   kind: "model" | "external"
   /** When the limit of the owner's plan resets */
   limitUntil?: number
-  /** The address is on this server or the home network, and nothing sent there leaves it */
+  /** The address is on this server or the home network, and nothing else is reached through this connection; the server there may pass on what it gets */
   local?: boolean
   /** Empty when the external agent picks its own */
   model: string

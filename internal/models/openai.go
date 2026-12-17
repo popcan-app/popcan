@@ -186,6 +186,7 @@ func (o *OpenAI) chat(req agent.Request) map[string]any {
 	return body
 }
 
+// openAIUsage has one name per API; some servers fill in both.
 type openAIUsage struct {
 	Prompt     int64 `json:"prompt_tokens"`
 	Completion int64 `json:"completion_tokens"`
@@ -198,7 +199,7 @@ type openAIUsage struct {
 
 func (u openAIUsage) usage() agent.Usage {
 	cached := min(max(u.Details.Cached, 0), max(u.Prompt, 0))
-	return agent.Usage{Input: max(u.Prompt, 0) - cached + max(u.Input, 0), Output: max(u.Completion, 0) + max(u.Output, 0), CacheRead: cached}
+	return agent.Usage{Input: max(u.Prompt, u.Input, 0) - cached, Output: max(u.Completion, u.Output, 0), CacheRead: cached}
 }
 
 func decodeOpenAIChat(raw []byte) (agent.Response, error) {

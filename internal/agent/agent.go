@@ -597,12 +597,14 @@ func (j *job) builtin(ctx context.Context, history []Message) error {
 		if err := j.next(ctx); err != nil {
 			return err
 		}
-		resp, err := p.Provider.Complete(ctx, Request{Model: p.Model, System: system, Messages: history, Tools: s.toolDefs(j.caller, j.skill.Load()), MaxTokens: 16000, CacheTTL: j.st.CacheTTL})
+		req := Request{Model: p.Model, System: system, Messages: history, Tools: s.toolDefs(j.caller, j.skill.Load()), MaxTokens: 16000, CacheTTL: j.st.CacheTTL}
+		resp, err := p.Provider.Complete(ctx, req)
 		if err != nil {
 			return err
 		}
 		bg := context.WithoutCancel(ctx)
-		j.used(ctx, usage.Tokens{Provider: p.Provider.Name(), Model: p.Model, Input: resp.Usage.Input, Written: resp.Usage.CacheWrite, TTL: j.st.CacheTTL, Output: resp.Usage.Output, Cached: resp.Usage.CacheRead})
+		u := resp.Spent(req)
+		j.used(ctx, usage.Tokens{Provider: p.Provider.Name(), Model: p.Model, Input: u.Input, Written: u.CacheWrite, TTL: j.st.CacheTTL, Output: u.Output, Cached: u.CacheRead})
 		if len(resp.Content) == 0 {
 			if resp.StopReason == StopRefusal {
 				return ErrRefused

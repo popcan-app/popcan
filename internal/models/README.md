@@ -11,11 +11,11 @@ The router of model calls (DECISIONS 146): which connection does which kind of w
 `Router` implements `ai.Service`. Each request, also the second try of `Extract`:
 
 1. takes one of 4 places,
-2. finds the role's connection and checks `models.consent`, unless the address is local (`modelhttp.Local`),
+2. finds the role's connection and checks `models.consent`, unless the address is local (`modelhttp.Local`); `modelhttp.WithCheck` asks again before a busy provider gets a repeat,
 3. opens the key (`agent.Service.ModelTarget`), which stays in this process,
 4. checks `agent.dailyTokenBudget`, the budget of the built-in agent too, and holds the tokens it expects to use, so calls at once cannot pass it together,
 5. runs with a deadline (2 minutes, 4 for pictures and sound) and ends with the run's context,
-6. records usage for the model and for the skill. When a provider reports nothing, an estimate counts. Refused, cut, unusable and cancelled answers count too; a rejected key or request does not.
+6. records usage for the model and for the skill. When a provider reports nothing, an estimate counts (`agent.Response.Spent`), and no number it claims can be negative or overflow. Refused, cut, unusable and cancelled answers count too; a rejected key or request does not.
 
 Everything a skill sends goes through `Deps.Hide` (`signin.Mask`), the schema too. A recording or a voice name that holds a secret is refused whole (`ai.ErrSecret`). The text inside a picture cannot be searched this way; pictures a skill takes of the phone have typed passwords blacked out before the skill gets them.
 

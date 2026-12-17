@@ -414,6 +414,23 @@ func TestBudgetStopsTheLoop(t *testing.T) {
 	}
 }
 
+// A server of the owner may report no usage, or nonsense; the loop still ends at the budget.
+func TestUnreportedUsageCounts(t *testing.T) {
+	for _, u := range []agent.Usage{{}, {Input: -5000, Output: 1}} {
+		e := setup(t)
+		e.set.DailyBudget = 20
+		for range agent.MaxSteps + 2 {
+			r := toolUse("tu_1", "device_status", `{}`)
+			r.Usage = u
+			e.model.turns = append(e.model.turns, r)
+		}
+		c, _ := run(t, e, "Loop")
+		if c.Error != agent.ErrBudget.Error() {
+			t.Errorf("%+v: %+v after %d calls", u, c, len(e.model.seen))
+		}
+	}
+}
+
 func TestStepLimitAndRefusal(t *testing.T) {
 	e := setup(t)
 	e.set.DailyBudget = 0

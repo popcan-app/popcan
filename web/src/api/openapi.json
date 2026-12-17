@@ -9808,7 +9808,7 @@
             "type": "integer"
           },
           "local": {
-            "description": "The address is on this server or the home network, and nothing sent there leaves it",
+            "description": "The address is on this server or the home network, and nothing else is reached through this connection; the server there may pass on what it gets",
             "type": "boolean"
           },
           "model": {

@@ -69,7 +69,7 @@ func TestAddresses(t *testing.T) {
 	if _, err := post(t, "", srv.URL, 10); !errors.Is(err, modelhttp.ErrAddress) || hits != 1 {
 		t.Fatal("an official address that points home was reached:", err)
 	}
-	for _, target := range []string{"http://169.254.169.254/latest/meta-data", "http://0.0.0.0:1", "http://[fe80::1]:1", "http://224.0.0.1:1"} {
+	for _, target := range []string{"http://169.254.169.254/latest/meta-data", "http://0.0.0.0:1", "http://[fe80::1]:1", "http://224.0.0.1:1", "http://[fd00:ec2::254]:1", "http://100.100.100.200:1", "http://[64:ff9b::a9fe:a9fe]:1"} {
 		for _, base := range []string{target, "http://nas.lan", "https://models.example.com", ""} {
 			if _, err := post(t, base, target, 10); !errors.Is(err, modelhttp.ErrAddress) {
 				t.Errorf("%s through a client for %q: %v", target, base, err)

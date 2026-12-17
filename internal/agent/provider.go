@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+
+	"github.com/popcan-app/popcan/internal/usage"
 )
 
 var (
@@ -71,6 +73,52 @@ type Usage struct {
 	Output     int64
 	CacheRead  int64
 	CacheWrite int64
+}
+
+// Trusted keeps what a provider claims within bounds, so no number of its can make a call free.
+func (u Usage) Trusted() Usage {
+	n := func(v int64) int64 { return min(max(v, 0), usage.MaxTokens) }
+	return Usage{Input: n(u.Input), Output: n(u.Output), CacheRead: n(u.CacheRead), CacheWrite: n(u.CacheWrite)}
+}
+
+func (u Usage) Total() int64 { return u.Input + u.Output + u.CacheRead + u.CacheWrite }
+
+const imageTokens = 1500
+
+// EstimateTokens is a rough count for texts of n bytes together.
+func EstimateTokens(n int) int64 { return int64(n/4 + 1) }
+
+func size(blocks []Block) (bytes, images int) {
+	for _, b := range blocks {
+		n, i := size(b.Content)
+		bytes, images = bytes+n+len(b.Text)+len(b.Input), images+i
+		if b.Type == BlockImage {
+			images++
+		}
+	}
+	return bytes, images
+}
+
+// Estimate is what the request should use as input.
+func (r Request) Estimate() int64 {
+	n, images := len(r.System), 0
+	for _, t := range r.Tools {
+		n += len(t.Description) + len(t.Schema)
+	}
+	for _, m := range r.Messages {
+		b, i := size(m.Content)
+		n, images = n+b, images+i
+	}
+	return EstimateTokens(n) + int64(images)*imageTokens
+}
+
+// Spent is what the answer to req counts for: what the provider reports, or an estimate when it reports nothing.
+func (r Response) Spent(req Request) Usage {
+	if u := r.Usage.Trusted(); u.Total() > 0 {
+		return u
+	}
+	n, images := size(r.Content)
+	return Usage{Input: req.Estimate(), Output: EstimateTokens(n) + int64(images)*imageTokens}
 }
 
 const (

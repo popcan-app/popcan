@@ -53,6 +53,16 @@ type anthropicBlock struct {
 	Source    *anthropicSource `json:"source,omitempty"`
 }
 
+// callID keeps to the letters Anthropic takes; other providers name their calls as they like.
+func callID(id string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' {
+			return r
+		}
+		return '_'
+	}, id)
+}
+
 func encodeBlock(b Block) any {
 	if len(b.Raw) > 0 {
 		return b.Raw
@@ -62,10 +72,10 @@ func encodeBlock(b Block) any {
 		return anthropicBlock{Type: "text", Text: b.Text}
 	case BlockToolUse:
 		in := b.Input
-		if len(in) == 0 {
+		if t := bytes.TrimSpace(in); len(t) == 0 || t[0] != '{' {
 			in = json.RawMessage("{}")
 		}
-		return anthropicBlock{Type: "tool_use", ID: b.ID, Name: b.Name, Input: in}
+		return anthropicBlock{Type: "tool_use", ID: callID(b.ID), Name: b.Name, Input: in}
 	case BlockImage:
 		return anthropicBlock{Type: "image", Source: &anthropicSource{Type: "base64", MediaType: b.MIME, Data: b.Data}}
 	case BlockToolResult:
@@ -73,7 +83,7 @@ func encodeBlock(b Block) any {
 		for _, c := range b.Content {
 			content = append(content, encodeBlock(c))
 		}
-		return anthropicBlock{Type: "tool_result", ToolUseID: b.ToolUseID, IsError: b.IsError, Content: content}
+		return anthropicBlock{Type: "tool_result", ToolUseID: callID(b.ToolUseID), IsError: b.IsError, Content: content}
 	}
 	return anthropicBlock{Type: "text", Text: b.Text}
 }
@@ -199,6 +209,9 @@ func (a *Anthropic) Complete(ctx context.Context, req Request) (Response, error)
 		retries = 0
 	}
 	for attempt := 0; ; attempt++ {
+		if err := modelhttp.Check(ctx); err != nil {
+			return Response{}, err
+		}
 		hr, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/messages", bytes.NewReader(body))
 		if err != nil {
 			return Response{}, ErrRequest

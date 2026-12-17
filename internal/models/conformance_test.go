@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -316,6 +317,51 @@ func TestHistoryOfAnotherProvider(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Some servers number their calls like functions.look:0 and write arguments that are no object; Anthropic refuses both,
+// and a chat with one such turn could never go on there.
+func TestOddCallsGoToAnthropic(t *testing.T) {
+	for _, args := range []string{`"not json"`, `"[1]"`, `"{\"q\":1}"`} {
+		srv := fake(t)
+		srv.answer(200, `{"choices":[{"message":{"tool_calls":[{"id":"functions.look:0","type":"function","function":{"name":"look","arguments":`+args+`}}]}}]}`)
+		req := ask("look")
+		resp, err := (&OpenAI{BaseURL: srv.URL, Compatible: true, Backoff: now}).Complete(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Messages = append(req.Messages, agent.Message{Role: "assistant", Content: resp.Content},
+			agent.Message{Role: "user", Content: []agent.Block{{Type: agent.BlockToolResult, ToolUseID: resp.Content[0].ID, Content: []agent.Block{{Type: agent.BlockText, Text: "no"}}}}})
+		if _, err := (&agent.Anthropic{BaseURL: srv.URL, APIKey: "k", Backoff: now}).Complete(t.Context(), req); !errors.Is(err, nil) {
+			t.Fatal(err)
+		}
+		var sent struct {
+			Messages []struct {
+				Content []struct {
+					ID     string `json:"id"`
+					Result string `json:"tool_use_id"`
+					Input  any    `json:"input"`
+				} `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.Unmarshal([]byte(srv.last(t).body), &sent); err != nil || len(sent.Messages) != 3 {
+			t.Fatal(err, srv.last(t).body)
+		}
+		call, result := sent.Messages[1].Content[0], sent.Messages[2].Content[0]
+		if !regexp.MustCompile(`^[a-zA-Z0-9_-]+$`).MatchString(call.ID) || call.ID != result.Result {
+			t.Errorf("%q answered as %q", call.ID, result.Result)
+		}
+		if _, ok := call.Input.(map[string]any); !ok {
+			t.Errorf("input %v is no object", call.Input)
+		}
+	}
+}
+
+func TestUsageUnderBothNames(t *testing.T) {
+	resp, err := decodeOpenAIChat([]byte(`{"choices":[{"message":{"content":"a"}}],"usage":{"prompt_tokens":10,"completion_tokens":2,"input_tokens":10,"output_tokens":2}}`))
+	if err != nil || resp.Usage != (agent.Usage{Input: 10, Output: 2}) {
+		t.Fatalf("%+v %v", resp.Usage, err)
 	}
 }
 

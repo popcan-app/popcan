@@ -32,7 +32,8 @@ var (
 const maxAttempts = 3
 
 // Local says whether a connection's own address is on this server or the home network by its looks. A client for
-// such an address connects to private addresses only, so a local connection never leaves the home network.
+// such an address connects to private addresses only, so a local connection cannot leave the home network. What the
+// server there does with the data, such as asking a hosted model itself, cannot be seen from here.
 func Local(base string) bool {
 	u, err := url.Parse(base)
 	if err != nil || u.Hostname() == "" {
@@ -53,6 +54,19 @@ func near(a netip.Addr) bool {
 	return a.IsLoopback() || a.IsPrivate()
 }
 
+// metadata are the cloud metadata addresses that are not link-local.
+var metadata = []netip.Addr{netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("100.100.100.200")}
+
+var nat64 = netip.MustParsePrefix("64:ff9b::/96")
+
+// target is the IPv4 address a mapped or translated IPv6 one stands for.
+func target(a netip.Addr) netip.Addr {
+	if b := a.As16(); nat64.Contains(a) {
+		return netip.AddrFrom4([4]byte(b[12:]))
+	}
+	return a.Unmap()
+}
+
 func guard(base string) func(network, address string, _ syscall.RawConn) error {
 	local := Local(base)
 	return func(_, address string, _ syscall.RawConn) error {
@@ -60,13 +74,15 @@ func guard(base string) func(network, address string, _ syscall.RawConn) error {
 		if err != nil {
 			return ErrAddress
 		}
-		a := ap.Addr().Unmap()
+		a := target(ap.Addr().WithZone(""))
 		switch {
+		case slices.Contains(metadata, a):
+			return ErrAddress
 		case a.IsLinkLocalUnicast() || a.IsMulticast() || a.IsUnspecified():
 			return ErrAddress
 		case local && !near(a):
 			return ErrAddress
-		case base == "" && fetch.PrivateAddr(a):
+		case base == "" && (fetch.PrivateAddr(a) || fetch.PrivateAddr(ap.Addr())):
 			return ErrAddress
 		}
 		return nil
@@ -85,6 +101,20 @@ func New(base string, timeout time.Duration) *http.Client {
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
+}
+
+type checkKey struct{}
+
+// WithCheck has check asked right before every request of ctx, repeats too; its error ends the call unsent.
+func WithCheck(ctx context.Context, check func(context.Context) error) context.Context {
+	return context.WithValue(ctx, checkKey{}, check)
+}
+
+func Check(ctx context.Context) error {
+	if check, ok := ctx.Value(checkKey{}).(func(context.Context) error); ok {
+		return check(ctx)
+	}
+	return nil
 }
 
 type Request struct {
@@ -145,6 +175,9 @@ func Post(ctx context.Context, c *http.Client, r Request, backoff func(int) time
 }
 
 func post(ctx context.Context, c *http.Client, r Request) ([]byte, http.Header, string, error) {
+	if err := Check(ctx); err != nil {
+		return nil, nil, "", err
+	}
 	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, r.URL, bytes.NewReader(r.Body))
 	if err != nil {
 		return nil, nil, "", ErrRejected

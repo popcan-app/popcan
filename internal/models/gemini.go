@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/modelhttp"
+	"github.com/popcan-app/popcan/internal/usage"
 )
 
 const GeminiURL = "https://generativelanguage.googleapis.com/v1beta"
@@ -136,7 +137,7 @@ type geminiUsage struct {
 
 func (u geminiUsage) usage() agent.Usage {
 	cached := min(max(u.Cached, 0), max(u.Prompt, 0))
-	return agent.Usage{Input: max(u.Prompt, 0) - cached, Output: max(u.Candidates, 0) + max(u.Thoughts, 0), CacheRead: cached}
+	return agent.Usage{Input: max(u.Prompt, 0) - cached, Output: min(max(u.Candidates, 0), usage.MaxTokens) + min(max(u.Thoughts, 0), usage.MaxTokens), CacheRead: cached}
 }
 
 type geminiAnswer struct {
