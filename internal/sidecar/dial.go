@@ -26,6 +26,18 @@ func SideSocket(name string) (Socket, bool) {
 	return s, ok
 }
 
+func knownSocket(s Socket) bool {
+	if s == SocketDevice || s == SocketPackages {
+		return true
+	}
+	for _, side := range sideSockets {
+		if s == side {
+			return true
+		}
+	}
+	return false
+}
+
 var (
 	ErrUnsupported = errors.New("sidecar: abstract unix sockets need linux")
 	ErrPeer        = errors.New("sidecar: socket served by an unexpected process")
