@@ -139,6 +139,22 @@ func TestWhatNoAgentInstalls(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	e.dev.Update(func(s *deviceapitest.State) {
+		s.Packages = append(s.Packages, deviceapi.Package{Package: newsApp, VersionCode: 2, Enabled: true, Signers: []string{newsCert}})
+		s.Apps = append(s.Apps, deviceapi.App{Package: newsApp, Label: "Daily News", Activity: ".Main"})
+	})
+	if err := e.a.Workspaces.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+	refused("an app that came from elsewhere", map[string]any{"source": "play", "id": newsApp})
+	e.dev.Update(func(s *deviceapitest.State) {
+		s.Packages = slices.DeleteFunc(s.Packages, func(p deviceapi.Package) bool { return p.Package == newsApp })
+		s.Apps = slices.DeleteFunc(s.Apps, func(a deviceapi.App) bool { return a.Package == newsApp })
+	})
+	if err := e.a.Workspaces.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+
 	reader := e.mcp(e.fullToken("mcp.use", "devices.read"))
 	if names := toolNames(t, reader); slices.Contains(names, "store_install") || !slices.Contains(names, "store_search") {
 		t.Errorf("a reader sees %v", names)

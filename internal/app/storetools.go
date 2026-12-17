@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -179,7 +180,11 @@ func (s agentStore) Install(ctx context.Context, c toolbox.Caller, source, id st
 	if state.State == "installed" {
 		return toolbox.StoreJob{Package: a.Package, Status: appinstall.Done, Reason: "already", Version: a.Installed.VersionName}, nil
 	}
-	if a.Installed == nil {
+	if a.Installed != nil {
+		if err := s.sameOrigin(ctx, a); err != nil {
+			return toolbox.StoreJob{}, err
+		}
+	} else {
 		n, err := s.a.Store.Q.AppJobsAskedSince(ctx, time.Now().Add(-installsWithin).Unix())
 		if err != nil {
 			return toolbox.StoreJob{}, err
@@ -197,6 +202,20 @@ func (s agentStore) Install(ctx context.Context, c toolbox.Caller, source, id st
 		return toolbox.StoreJob{Package: a.Package, Status: appinstall.Queued}, nil
 	}
 	return jobView(j), storeErr(err)
+}
+
+// sameOrigin keeps agents from moving an app to another store or over a file the owner brought.
+func (s agentStore) sameOrigin(ctx context.Context, a *appstore.StoreApp) error {
+	installed := s.a.Workspaces.Installed(ctx)
+	i := slices.IndexFunc(installed, func(p deviceapi.Package) bool { return p.Package == a.Package })
+	same := i >= 0 && (installed[i].Installer == deviceapi.PackagePlayStandIn) == (a.Source == appstore.Play)
+	if d, err := s.a.Workspaces.Get(ctx, a.Package, false); err == nil && d.Origin != nil && d.Origin.Kind == appinstall.File {
+		same = false
+	}
+	if !same {
+		return fmt.Errorf("%w: the app on the phone came from somewhere else; only the owner moves it to another store", agenttools.ErrRejected)
+	}
+	return nil
 }
 
 func (s agentStore) Update(ctx context.Context, c toolbox.Caller, pkg string) (toolbox.StoreJob, error) {
@@ -280,7 +299,7 @@ func (s agentStore) Updates(ctx context.Context) (toolbox.StoreUpdates, error) {
 	}
 	out := toolbox.StoreUpdates{Updates: []toolbox.StoreUpdate{}, ByNight: l.Auto}
 	for _, u := range l.Items {
-		x := toolbox.StoreUpdate{Package: u.Package, Name: u.Label, Source: cmp.Or(u.SourceName, u.Source), Installed: u.InstalledName, Version: cmp.Or(u.VersionName, fmt.Sprint(u.VersionCode)), WhatsNew: plain(u.WhatsNew, 500)}
+		x := toolbox.StoreUpdate{Package: u.Package, Name: u.Label, Source: cmp.Or(u.SourceName, u.Source), Installed: u.InstalledName, Version: cmp.Or(u.VersionName, strconv.FormatInt(u.VersionCode, 10)), WhatsNew: plain(u.WhatsNew, 500)}
 		if j := cmp.Or(u.Job, u.Failed); j != nil {
 			v := jobView(*j)
 			x.Job = &v

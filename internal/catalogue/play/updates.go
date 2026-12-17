@@ -201,7 +201,7 @@ func (u *Updates) Check(ctx context.Context, byOwner bool) error {
 	}
 	inst, err := u.o.Installed(ctx)
 	if err != nil {
-		return nil //nolint:nilerr // the phone went away, the next look comes soon
+		return nil
 	}
 	p := u.ask(ctx, inst)
 	if ctx.Err() != nil {

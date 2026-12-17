@@ -451,18 +451,8 @@ test("sizes are read a few at a time and no more after the page is left", async 
 })
 
 test("an app on its way to a profile is listed there, not on the main phone", () => {
-  const job: AppJob = {
-    app: "com.example.shop",
-    auto: false,
-    by: "agent",
-    createdAt: 1,
-    id: "job_1",
-    kind: "install",
-    status: "queued",
-    updatedAt: 1,
-    users: [10],
-  }
-  const rows = allRows({ apps: [], incoming: [job, { ...job, id: "job_2", users: [0, 10] }] })
+  const shop = job({ app: "com.example.shop", users: [10] })
+  const rows = allRows({ apps: [], incoming: [shop, { ...shop, id: "job_2", users: [0, 10] }] })
   expect(rows.map((r) => [r.app, r.user])).toEqual([
     ["com.example.shop@10", 10],
     ["com.example.shop", 0],

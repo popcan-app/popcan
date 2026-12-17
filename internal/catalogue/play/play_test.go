@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -198,12 +199,15 @@ func TestPage(t *testing.T) {
 func TestWhatCannotBeInstalled(t *testing.T) {
 	e := newEnv(t, func(st *deviceapitest.State) {
 		for i, change := range []map[string]any{
-			{"free": false, "price": "€1"}, {"available": false, "restriction": "unavailable_country"}, {"available": false, "restriction": "unavailable_device_hardware"},
-			{"available": false, "restriction": "unavailable_removed"}, {"available": false, "restriction": "<odd>"}, {"versionCode": 0}, {"available": false, "restriction": "unavailable_unless_purchased"},
+			{"free": false, "price": "€1"},
+			{"available": false, "restriction": "unavailable_country"},
+			{"available": false, "restriction": "unavailable_device_hardware"},
+			{"available": false, "restriction": "unavailable_removed"},
+			{"available": false, "restriction": "<odd>"},
+			{"versionCode": 0},
+			{"available": false, "restriction": "unavailable_unless_purchased"},
 		} {
-			for k, v := range change {
-				st.Store.Apps[i][k] = v
-			}
+			maps.Copy(st.Store.Apps[i], change)
 		}
 	})
 	for i, want := range []string{"paid", "country", "device", "removed", "other", "no-version", "paid"} {

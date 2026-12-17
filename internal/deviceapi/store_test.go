@@ -14,7 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 )
 
-var storeCert, otherCert = strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+var storeCert = strings.Repeat("ab", 32)
 
 func storePhone(t *testing.T, st deviceapitest.State) (*deviceapitest.Server, *deviceapi.Client) {
 	t.Helper()
@@ -205,8 +205,10 @@ func TestDecodeStorePage(t *testing.T) {
 		t.Fatalf("%+v", o)
 	}
 	for _, ev := range []deviceapi.Event{
-		{Name: "store.progress", Data: json.RawMessage(`{"id":"a","package":"a.b","stage":"installed"}`)}, {Name: "store.installed", Data: json.RawMessage(`{"id":"../a","package":"a.b"}`)},
-		{Name: "apps.installed", Data: json.RawMessage(`{"id":"a","package":"a.b"}`)}, {Name: "store.failed", Data: json.RawMessage(`null`)},
+		{Name: "store.progress", Data: json.RawMessage(`{"id":"a","package":"a.b","stage":"installed"}`)},
+		{Name: "store.installed", Data: json.RawMessage(`{"id":"../a","package":"a.b"}`)},
+		{Name: "apps.installed", Data: json.RawMessage(`{"id":"a","package":"a.b"}`)},
+		{Name: "store.failed", Data: json.RawMessage(`null`)},
 	} {
 		if j, ok := deviceapi.DecodeStoreEvent(ev); ok {
 			t.Fatal(ev.Name, j)
@@ -277,8 +279,8 @@ func noBadText(t *testing.T, v reflect.Value) {
 			t.Fatalf("%q", s)
 		}
 	case reflect.Struct:
-		for i := range v.NumField() {
-			noBadText(t, v.Field(i))
+		for _, f := range v.Fields() {
+			noBadText(t, f)
 		}
 	case reflect.Slice:
 		for i := range v.Len() {
