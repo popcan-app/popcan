@@ -2699,6 +2699,30 @@ export type MessageKey =
   | "settings.general.weekStart.label"
   | "settings.general.weekStart.monday"
   | "settings.general.weekStart.sunday"
+  | "settings.git.add.action"
+  | "settings.git.add.description"
+  | "settings.git.add.error.exists"
+  | "settings.git.add.error.full"
+  | "settings.git.add.error.invalid"
+  | "settings.git.add.keyLabel"
+  | "settings.git.add.nameHint"
+  | "settings.git.add.nameLabel"
+  | "settings.git.add.title"
+  | "settings.git.clone.description"
+  | "settings.git.clone.label"
+  | "settings.git.enable.description"
+  | "settings.git.enable.label"
+  | "settings.git.failed"
+  | "settings.git.fingerprint.description"
+  | "settings.git.fingerprint.label"
+  | "settings.git.key.lastUsed"
+  | "settings.git.key.never"
+  | "settings.git.key.question"
+  | "settings.git.keysEmpty"
+  | "settings.git.port.description"
+  | "settings.git.port.invalid"
+  | "settings.git.port.label"
+  | "settings.git.title"
   | "settings.integrations.calendar.copy"
   | "settings.integrations.calendar.label"
   | "settings.integrations.calendar.title"
@@ -5986,6 +6010,18 @@ export interface MessageArgs {
   "overview.summary.tasks.caption": { count: number }
   "overview.widget.label": { maker: string | number; title: string | number }
   "overview.widget.remove": { title: string | number }
+  "pages.ask.withRows": { count: number }
+  "pages.card.drawn": { skill: string | number; time: string | number }
+  "pages.card.failing": { skill: string | number }
+  "pages.card.never": { skill: string | number }
+  "pages.pick.count": { count: number }
+  "pages.pick.full": { count: string | number }
+  "pages.pick.one": { name: string | number }
+  "pages.press.done": { name: string | number }
+  "pages.press.stale": { name: string | number }
+  "pages.pressed.done": { time: string | number }
+  "pages.pressed.failed": { time: string | number }
+  "pages.status": { count: number }
   "settings.access.autonomous.switchLabel": { name: string | number }
   "settings.access.cards.switchLabel": { name: string | number }
   "settings.access.chatRights.selectLabel": { name: string | number }
@@ -5994,6 +6030,8 @@ export interface MessageArgs {
   "settings.appearance.unit.degrees": { value: string | number }
   "settings.appearance.unit.percent": { value: string | number }
   "settings.appearance.unit.px": { value: string | number }
+  "settings.git.key.lastUsed": { when: string | number }
+  "settings.git.key.question": { name: string | number }
   "settings.integrations.webhooks.events": { failures: number }
   "settings.nav.emptyBody": { query: string | number }
   "settings.network.capture.pending": { name: string | number }
@@ -6444,6 +6482,8 @@ export interface MessageArgs {
   "usage.tokens.todayCaption": { tokens: string | number }
   "usage.where.label": { group: "chats" | "skills" | "tasks" | (string & {}) }
   "usage.where.seconds": { count: number }
+  "views.settings.title": { name: string | number }
+  "views.settings.usedBy": { views: string | number }
   "views.table.removeFilter": { filter: string | number }
   "wallet.cards.balance.value": { value: string | number }
   "wallet.cards.face.stamps": { have: string | number; total: string | number }

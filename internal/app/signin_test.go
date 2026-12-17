@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
 	"crypto/ecdh"
 	"crypto/hpke"
@@ -398,6 +399,20 @@ func TestTheValueIsNowhere(t *testing.T) {
 	}
 	_, _ = e.wire.Write(mustJSON(page))
 
+	for _, uri := range []string{"popcan://runs/" + ran["run"].(string) + "/trace", "popcan://workspace/apps/com.example.shop/index.ts", "popcan://workspace/AGENTS.md"} {
+		if res, err := s.ReadResource(ctx, &sdk.ReadResourceParams{URI: uri}); err != nil || len(res.Contents[0].Text) < 200 {
+			t.Errorf("%s: %v %+v", uri, err, res)
+		}
+	}
+	for _, name := range []string{toolbox.PromptSkill, toolbox.PromptFix} {
+		if res, err := s.GetPrompt(ctx, &sdk.GetPromptParams{Name: name, Arguments: map[string]string{"goal": "Look", "run": ran["run"].(string)}}); err != nil || len(res.Messages) != 1 {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, line := range e.pushNote("Sign in with " + typedOne) {
+		_, _ = e.wire.Write([]byte(line))
+	}
+
 	e.dev.Update(shopPhone)
 	e.call(s, "skills_save", map[string]any{"app": shopApp, "files": []map[string]any{{"path": "index.ts", "content": canarySkill + "\n"}}, "message": "Same"})
 	_, dry := e.call(s, "skills_dryrun", map[string]any{"slug": "com-example-shop", "function": "look", "params": map[string]any{"ref": ref}, "tape": "look", "work": held["id"]})
@@ -692,6 +707,10 @@ func (e *signInEnv) leaks(secret string) []string {
 		}
 		if b, err := os.ReadFile(p); err == nil {
 			look(p, b)
+			if z, err := zlib.NewReader(bytes.NewReader(b)); err == nil {
+				b, _ = io.ReadAll(z)
+				look(p+" (a git object)", b)
+			}
 		}
 		return nil
 	})

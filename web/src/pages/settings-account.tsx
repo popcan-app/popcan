@@ -44,6 +44,7 @@ import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { createPasskey, passkeysAvailable } from "../lib/webauthn"
 import { Choice, Mono, type Guarded } from "./settings-parts"
+import { GitAccess } from "./settings-git"
 import { expiryDays, MCP_SCOPE, NEW_TOKEN_MODE, newTokenRequest, splitTokens } from "./settings-model"
 import { NewTokenMode, TokenModes } from "./settings-tokens"
 
@@ -317,7 +318,7 @@ function tokenRows(list: readonly AdminToken[]) {
   }))
 }
 
-export function Access({ s, now }: { s: Settings; now: number }) {
+export function Access({ s, now, guarded }: { s: Settings; now: number; guarded: Guarded }) {
   const tokens = useQuery("settings-tokens", () => tokensList())
   const caps: CapabilityDef[] = useMemo(() => capabilityDefs(), [])
   const [dialog, setDialog] = useState<null | "mcp" | "api">(null)
@@ -426,6 +427,7 @@ export function Access({ s, now }: { s: Settings; now: number }) {
         </SettingsRow>
       </SettingsGroup>
       <SettingsNote icon={<Shield />}>{t("settings.panel.access.mcpNote")}</SettingsNote>
+      <GitAccess s={s} now={now} guarded={guarded} />
       <Dialog open={dialog !== null} onOpenChange={(o) => !o && close()}>
         <DialogContent
           {...kitProps.dialogContent}

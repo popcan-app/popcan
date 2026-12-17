@@ -576,6 +576,22 @@ func (s *Service) records(ctx context.Context, wk string, f func(trace.TraceReco
 	return nil
 }
 
+// RunTrace is what a run recorded after the record after, oldest first. next is where to go on, 0 at the end.
+func (s *Service) RunTrace(ctx context.Context, wk, run string, after int64, limit int) (out []trace.TraceRecord, next int64, err error) {
+	err = s.records(ctx, wk, func(r trace.TraceRecord) bool {
+		if r.ID <= after || traceRun(r.Data) != run {
+			return true
+		}
+		if len(out) == limit {
+			next = out[len(out)-1].ID
+			return false
+		}
+		out = append(out, r)
+		return true
+	})
+	return out, next, err
+}
+
 func (s *Service) RunSteps(ctx context.Context, wk, run string) (steps []RecordedStep, outside bool, err error) {
 	byStep := map[int]RecordedStep{}
 	blobs := map[int]int64{}
