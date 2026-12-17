@@ -38,6 +38,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/hooks"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -421,6 +422,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	e.postedValue(typedOne)
 	for _, line := range e.pushNote("Sign in with " + typedOne) {
 		_, _ = e.wire.Write([]byte(line))
 	}
@@ -454,6 +456,35 @@ func TestTheValueIsNowhere(t *testing.T) {
 	}
 	for _, c := range e.leaks(typedOne) {
 		t.Errorf("after closing, the value is in %s", c)
+	}
+}
+
+// postedValue has an app show the value in every part of a notification, and presses its button from the Inbox.
+func (e *signInEnv) postedValue(secret string) {
+	e.t.Helper()
+	ctx := e.t.Context()
+	n := deviceapi.Notification{
+		Key: "0|com.example.shop|8|null|10071", Package: shopApp, AppLabel: "Shop " + secret, Title: "Signed in with " + secret, Text: "short", BigText: strings.Repeat("a", 1990) + " " + secret,
+		Messages: []deviceapi.NotificationMessage{{Sender: "Ann " + secret, Text: "Is it " + secret + "?"}},
+		Actions:  []deviceapi.NotificationAction{{Index: 0, Title: "Copy " + secret}},
+	}
+	e.dev.Update(func(st *deviceapitest.State) { st.Notifications = []deviceapi.Notification{n} })
+	e.a.Surfaces.Inbox.SetDevices(notifyActions{m: e.a.Fleet, hide: e.a.hideText, start: time.Second, keyWait: time.Second, poll: 20 * time.Millisecond})
+	(&bridge{a: e.a, now: time.Now}).post(ctx, n, true)
+	items := notifications(e.t, e.a)
+	i := slices.IndexFunc(items, func(it inbox.InboxItem) bool { return strings.HasPrefix(it.Title, "Signed in with ") })
+	if i < 0 {
+		e.t.Fatalf("the notification is not in the Inbox: %+v", items)
+	}
+	it := items[i]
+	if b := string(mustJSON(it)); strings.Contains(b, secret) || strings.Contains(b, secret[:6]) || strings.Count(b, signin.Hidden) < 5 {
+		e.t.Errorf("%s", b)
+	}
+	if len(it.Actions) != 1 {
+		e.t.Fatalf("%+v", it)
+	}
+	if err := e.a.Surfaces.Inbox.Act(ctx, it.ID, it.Actions[0]); err != nil {
+		e.t.Errorf("the button whose words were hidden: %v", err)
 	}
 }
 
