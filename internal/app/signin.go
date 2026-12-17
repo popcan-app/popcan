@@ -341,7 +341,7 @@ func (a *App) runCaller(ctx context.Context, r runs.SkillRun) (skills.Caller, er
 			if sc == "" {
 				return true
 			}
-			if clientAgent(r.CallerKind, r.CallerID) {
+			if agent.ForClient(r.CallerKind, r.CallerID) {
 				return a.Agents.Agent.ClientAllows(ctx, r.CallerID, sc)
 			}
 			return slices.Contains(scopes, sc)

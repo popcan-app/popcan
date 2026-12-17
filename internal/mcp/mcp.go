@@ -34,6 +34,8 @@ type Config struct {
 	Origin func(r *http.Request) string
 	// Poll is how often an open stream looks for changed tools; 5 seconds by default.
 	Poll time.Duration
+	// Stop ends the open streams when it is done, so a server that stops does not wait for them.
+	Stop context.Context
 }
 
 type (
@@ -51,6 +53,9 @@ func CallerFor(p auth.Principal) toolbox.Caller {
 func Handler(cfg Config) http.Handler {
 	if cfg.Poll <= 0 {
 		cfg.Poll = defaultPoll
+	}
+	if cfg.Stop == nil {
+		cfg.Stop = context.Background()
 	}
 	open := &streams{byToken: map[string]int{}}
 	stream := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {

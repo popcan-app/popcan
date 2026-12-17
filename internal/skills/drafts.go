@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -354,6 +355,9 @@ func (s *Service) ApplyDraft(ctx context.Context, c Caller, label, slug, note st
 		return ApplyResult{}, err
 	}
 	reasons = append(reasons, unmarked...)
+	if chatref.Client(ctx) != "" {
+		reasons = append(reasons, "an API client asked for this change")
+	}
 	if len(reasons) > 0 && (s.reviewDrafts(ctx) || len(unmarked) > 0 && !s.autoPays(ctx) || !c.covers(meta, fns)) {
 		res.Review, res.Reasons = true, reasons
 		res.Apply, err = s.propose(ctx, d, label, note, reasons)

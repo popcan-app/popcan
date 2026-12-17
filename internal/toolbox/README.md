@@ -34,7 +34,7 @@ The tools agents use, defined once for MCP (`internal/mcp`) and the built-in age
 
 ## Lite callers
 
-`Caller.Lite` (DECISIONS 145) sees only the tools of `liteViews` (`lite.go`), some with simpler words and arguments, and those marked `liteOnly`: `calendar_*`, `contacts_*`, `inbox_list`, `inbox_done` (`surfaces.go`), `agent_chat`, `agent_status` (`chats.go`). Everything else is an unknown tool, by name too, and `work`, `screen` and other device details are left out.
+`Caller.Lite` (DECISIONS 145) sees only the tools of `liteViews` (`lite.go`), some with simpler words and arguments, and those marked `liteOnly`: `calendar_*`, `contacts_*`, `inbox_list`, `inbox_done` (`surfaces.go`), `agent_chat`, `agent_status` (`chats.go`). Everything else is an unknown tool, by name too, and `work`, `screen` and other device details are left out. Their Wallet items take no `actionRef` or `actions`. In a client's chat (`Caller.Client`) `buttons.go` lets a widget or a Wallet item run only a function that the client may use and that has no risk.
 
 `functions.go` makes tools of the skill functions the caller may run: `<skill>__<function>`, at most 48 characters, longer or colliding names ending in a hash of the full one, so a name does not depend on what else is approved. Schemas are cleaned and capped at 12 KiB, descriptions are marked as the skill author's. At most `MaxFunctionTools` (32) are listed; `functions_list` and `functions_call` reach the rest. Fuzz targets: `FuzzFunctionTool`, `FuzzFunctionSchema`.
 

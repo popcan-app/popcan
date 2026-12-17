@@ -30,4 +30,4 @@ A card that allows something (`toolbox.Card.Confirms`) gets its private part, wi
 
 A token in the mode `lite` (DECISIONS 145) gets `toolbox`'s lite tools and the functions of approved skills as tools of their own, listed anew for every request. A tool it is not offered is "unknown tool", the same as one that does not exist.
 
-`tools/list_changed` goes to clients that hold a stream open (`live.go`): `subscriptions/listen` on protocol 2026-07-28, the GET stream on older ones. The list is compared every `Config.Poll` (5 s). A token has at most 4 streams, the server 32, and a stream ends once its token is revoked. GET stays 405 for `dev` tokens.
+`tools/list_changed` goes to clients that hold a stream open (`live.go`): `subscriptions/listen` on protocol 2026-07-28, the GET stream on older ones. The list is compared every `Config.Poll` (5 s). A token has at most 4 streams, the server 32, and a stream ends once its token is revoked or `Config.Stop` is done. GET stays 405 for `dev` tokens.

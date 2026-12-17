@@ -47,7 +47,7 @@ func notificationTools(d Deps) []Tool {
 			if err != nil {
 				return Result{}, err
 			}
-			if c.Kind != "owner" && (c.Lite || d.CodeAccess == nil || !d.CodeAccess(ctx, c).Notifications) {
+			if c.Kind != "owner" && (c.Lite || c.Client != "" || d.CodeAccess == nil || !d.CodeAccess(ctx, c).Notifications) {
 				for i := range l {
 					l[i] = withhold(l[i])
 				}

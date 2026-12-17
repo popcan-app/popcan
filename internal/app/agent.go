@@ -56,6 +56,8 @@ type Agents struct {
 	Sharpen  *sharpen.Service
 	Data     *agentdata.Store
 	Box      *toolbox.Box
+	// CloseStreams ends what MCP clients keep open, so a server that stops does not wait for them.
+	CloseStreams context.CancelFunc
 }
 
 var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "wallet.read", "wallet.write", "data.read", "data.write", "inbox.write", "tasks.write"}
@@ -135,13 +137,18 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Widgets.SetMakers(func(ctx context.Context, owner string) string {
 		kind, id, _ := strings.Cut(owner, ":")
 		switch kind {
-		case "agent":
-			return agent.CallerLabel
-		case "token":
-			if t, err := q.GetAPIToken(ctx, id); err == nil && t.Name != "" {
-				return t.Name
+		case "agent", "token":
+			if id == agent.CallerID {
+				return agent.CallerLabel
 			}
-			return "MCP client"
+			name := "MCP client"
+			if t, err := q.GetAPIToken(ctx, id); err == nil && t.Name != "" {
+				name = t.Name
+			}
+			if kind == "agent" {
+				return agent.LabelFor(name)
+			}
+			return name
 		}
 		return widgets.MakerName(owner)
 	})
@@ -310,8 +317,10 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var streams context.Context
+	streams, ag.CloseStreams = context.WithCancel(context.WithoutCancel(ctx))
 	a.API.Mux.Handle(mcp.Path, mcp.Handler(mcp.Config{
-		Auth: a.Auth, Box: ag.Box, Version: Version, Origin: api.OriginOf,
+		Auth: a.Auth, Box: ag.Box, Version: Version, Origin: api.OriginOf, Stop: streams,
 		Enabled: func(ctx context.Context) bool { return a.Settings.Bool(ctx, "mcp.enabled") },
 		OnCall: func(ctx context.Context, c toolbox.Caller, tool string, _ bool) {
 			if tool == toolbox.RunCard {

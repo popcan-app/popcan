@@ -965,6 +965,9 @@ func widgetTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
+				if err := d.buttons(ctx, c, widgetdef.Actions(in.Definition.Face, in.Definition.Blocks)); err != nil {
+					return Result{}, err
+				}
 				w, err := d.Widgets.Define(ctx, c.widgetOwner(), in.ID, in.Definition)
 				if err != nil {
 					return Result{}, err
@@ -982,6 +985,9 @@ func widgetTools(d Deps) []Tool {
 					Blocks widgetdef.Blocks `json:"blocks"`
 				}](args)
 				if err != nil {
+					return Result{}, err
+				}
+				if err := d.buttons(ctx, c, widgetdef.Actions(in.Face, in.Blocks)); err != nil {
 					return Result{}, err
 				}
 				w, err := d.Widgets.Update(ctx, c.widgetOwner(), in.ID, in.Face, in.Blocks)

@@ -96,11 +96,8 @@ func (a *App) forClient(ctx context.Context, run string) bool {
 		return false
 	}
 	r, err := a.Agents.Runs.Get(ctx, run)
-	return err != nil || clientAgent(r.CallerKind, r.CallerID)
+	return err != nil || agent.ForClient(r.CallerKind, r.CallerID)
 }
-
-// clientAgent: the agent works under the token's id in the chats a client opened.
-func clientAgent(kind, id string) bool { return kind == "agent" && id != agent.CallerID }
 
 type ownerAsk struct{ asks *asks.Service }
 

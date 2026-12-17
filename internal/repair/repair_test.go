@@ -392,3 +392,18 @@ func TestRepairPolicyAndLimits(t *testing.T) {
 		}
 	})
 }
+
+func TestARepairedRunOfAClientIsNotResumedAsTheAgent(t *testing.T) {
+	b := newBench(t, "")
+	b.caller = skills.Caller{Kind: "agent", ID: "tok_client"}
+	failed := b.claim()
+	if failed.Status != runs.StatusFailed || failed.Failure == nil {
+		t.Fatalf("%+v", failed)
+	}
+	if _, err := b.rep.Repair(t.Context(), failed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if rep := b.repaired(); rep.Resumed != "" {
+		t.Fatalf("a client's run went on with the agent's own rights: %+v", rep)
+	}
+}

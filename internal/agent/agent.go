@@ -445,7 +445,7 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 	rctx, cancel := context.WithCancel(s.base)
 	name := p.agentName()
 	if chat.byClient() {
-		name = agentFor(chat.Client)
+		name = LabelFor(chat.Client)
 	}
 	l := &live{chat: chat, conn: p.Connection, external: p.External != "", name: name, cancel: cancel, done: make(chan struct{})}
 	s.live[id] = l

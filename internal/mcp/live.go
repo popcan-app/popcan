@@ -123,7 +123,7 @@ func (l *listed) watch(token string, open *streams) sdk.Middleware {
 				return nil, err
 			}
 			defer leave()
-			ctx, stop := context.WithCancel(ctx)
+			ctx, stop := l.cfg.streaming(ctx)
 			var wg sync.WaitGroup
 			defer wg.Wait()
 			defer stop()
@@ -151,6 +151,12 @@ func (l *listed) watch(token string, open *streams) sdk.Middleware {
 	}
 }
 
+func (cfg Config) streaming(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	forget := context.AfterFunc(cfg.Stop, cancel)
+	return ctx, func() { forget(); cancel() }
+}
+
 func printAll(tools []toolbox.Tool) string {
 	prints := make([]string, len(tools))
 	for i, t := range tools {
@@ -170,7 +176,8 @@ func announce(w http.ResponseWriter, r *http.Request, cfg Config, p auth.Princip
 		return
 	}
 	defer leave()
-	ctx := r.Context()
+	ctx, stop := cfg.streaming(r.Context())
+	defer stop()
 	tools, err := toolsOf(ctx, cfg, CallerFor(p))
 	was := printAll(tools)
 	known := err == nil
