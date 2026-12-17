@@ -15,21 +15,43 @@ export function feedSize(width: number, height: number): { width: number; height
 
 export type FeedEnd = "denied" | "error" | "stopped"
 
-export async function startCameraFeed(camera: string, onEnd: (why: FeedEnd) => void): Promise<() => void> {
-  let media: MediaStream
-  try {
-    media = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
-  } catch (err) {
-    onEnd(err instanceof DOMException && err.name === "NotAllowedError" ? "denied" : "error")
-    return () => undefined
+export interface FeedEvents {
+  live: () => void
+  end: (why: FeedEnd) => void
+}
+
+/** Sends the camera of this computer to the phone until it is stopped, also while the browser still asks for it. */
+export function startCameraFeed(camera: string, on: FeedEvents): () => void {
+  let ended = false
+  let close: (() => void) | undefined
+  const end = (why: FeedEnd) => {
+    if (ended) return
+    ended = true
+    close?.()
+    on.end(why)
   }
+  const open = async () => {
+    const media = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+    if (ended) {
+      for (const track of media.getTracks()) track.stop()
+      return
+    }
+    close = sendFrames(camera, media, () => end("error"))
+    on.live()
+  }
+  open().catch((err: unknown) =>
+    end(err instanceof DOMException && err.name === "NotAllowedError" ? "denied" : "error"),
+  )
+  return () => end("stopped")
+}
+
+function sendFrames(camera: string, media: MediaStream, lost: () => void): () => void {
   const video = document.createElement("video")
   video.muted = true
   video.playsInline = true
   video.srcObject = media
   const canvas = document.createElement("canvas")
   const sock = new WebSocket(wsUrl(feedPath(camera)))
-  let stopped = false
   let busy = false
   const timer = setInterval(() => {
     if (busy || sock.readyState !== WebSocket.OPEN) return
@@ -49,16 +71,12 @@ export async function startCameraFeed(camera: string, onEnd: (why: FeedEnd) => v
       0.8,
     )
   }, FEED_INTERVAL_MS)
-  const stop = (why: FeedEnd) => {
-    if (stopped) return
-    stopped = true
+  sock.addEventListener("close", lost)
+  void video.play().catch(lost)
+  return () => {
     clearInterval(timer)
     for (const track of media.getTracks()) track.stop()
     video.srcObject = null
     sock.close()
-    onEnd(why)
   }
-  sock.addEventListener("close", () => stop("error"))
-  void video.play().catch(() => stop("error"))
-  return () => stop("stopped")
 }

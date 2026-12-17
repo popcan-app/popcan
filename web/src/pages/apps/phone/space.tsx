@@ -10,7 +10,7 @@ import {
   SettingsRow,
   Skeleton,
 } from "@popcan/ui"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
   devicesAppsSize,
   devicesPackagesList,
@@ -24,30 +24,34 @@ import { sizeTotal } from "../../../lib/app-settings"
 import { storagePercent } from "../../../lib/devices-model"
 import { bytes } from "../../../lib/format"
 import { useQuery } from "../../../lib/use-query"
-import { appPath, iconless, nameOf } from "../../apps-model"
+import { appPath, iconless, nameOf, readAll } from "../../apps-model"
 import { Page, Title, useAct, useReloadOn } from "../parts"
 import { Confirm, NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
 const AT_ONCE = 4
-const MAX_APPS = 300
-
-async function readSizes(apps: readonly AppRow[], onSize: (s: DeviceAppSize) => void): Promise<void> {
-  const left = [...apps]
-  const next = async (): Promise<void> => {
-    const app = left.shift()
-    if (!app) return
-    const size = await devicesAppsSize({ package: app.package }).catch(() => undefined)
-    if (size) onSize(size)
-    await next()
-  }
-  await Promise.all(Array.from({ length: AT_ONCE }, next))
-}
 
 function AppSizes({ apps }: { apps: readonly AppRow[] }) {
   const [sizes, setSizes] = useState<ReadonlyMap<string, number>>(new Map())
-  const read = useQuery(`apps:sizes:${apps.map((a) => a.package).join()}`, () =>
-    readSizes(apps, (s) => setSizes((m) => new Map(m).set(s.package, sizeTotal(s)))),
-  )
+  const packages = apps.map((a) => a.package).join()
+  const [read, setRead] = useState<string>()
+  const loading = read !== packages
+  useEffect(() => {
+    let here = true
+    const onSize = (s: DeviceAppSize) => setSizes((m) => new Map(m).set(s.package, sizeTotal(s)))
+    const list = packages === "" ? [] : packages.split(",")
+    void readAll(
+      list,
+      AT_ONCE,
+      (pkg) => devicesAppsSize({ package: pkg }),
+      onSize,
+      () => here,
+    ).then(() => {
+      if (here) setRead(packages)
+    })
+    return () => {
+      here = false
+    }
+  }, [packages])
   const known = apps
     .flatMap((a) => {
       const size = sizes.get(a.package)
@@ -55,7 +59,7 @@ function AppSizes({ apps }: { apps: readonly AppRow[] }) {
     })
     .toSorted((a, b) => b.size - a.size)
   return (
-    <section className="grid min-w-0 gap-2" aria-busy={read.loading || undefined}>
+    <section className="grid min-w-0 gap-2" aria-busy={loading || undefined}>
       <Title>{t("apps.phone.space.apps")}</Title>
       <p className="text-sm text-muted-foreground">{t("apps.phone.space.appsText")}</p>
       {known.length > 0 ? (
@@ -70,7 +74,7 @@ function AppSizes({ apps }: { apps: readonly AppRow[] }) {
             />
           ))}
         </LinkRowList>
-      ) : read.loading ? (
+      ) : loading ? (
         <Skeleton className="h-40 w-full rounded-xl" />
       ) : (
         <Empty title={t("apps.phone.space.none")} />
@@ -175,7 +179,7 @@ export function SpacePage({ device, overview, live }: PhoneProps) {
         ) : (
           <>
             {device.features.includes("appSizes") ? (
-              <AppSizes apps={overview.apps.filter((a) => a.user === 0 && !a.system).slice(0, MAX_APPS)} />
+              <AppSizes apps={overview.apps.filter((a) => a.user === 0 && !a.system)} />
             ) : null}
             <Iconless apps={overview.apps} stamp={overview.apps.map((a) => a.package).join()} />
           </>

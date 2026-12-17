@@ -4,6 +4,7 @@ import type {
   AppEvent,
   AppFile,
   AppJob,
+  AppJobs,
   AppOverview,
   AppPhone,
   AppRow,
@@ -49,12 +50,12 @@ const DISPLAY = /^\d{1,7}$/
 export function viewOf(location: string): AppsView {
   const store = match("/apps/store/:source/:id", location)
   if (store) return { kind: "store", source: store.params["source"] ?? "", id: store.params["id"] ?? "" }
-  const path = location.split("?")[0]
+  const path = location.split("?")[0]?.replace(/\/+$/, "")
   const q = new URLSearchParams(location.split("?")[1] ?? "")
   const asked = q.get("display") ?? ""
   const display = DISPLAY.test(asked) ? Number(asked) : undefined
   if (path === PHONE_PATH || path?.startsWith(`${PHONE_PATH}/`)) {
-    const rest = path.slice(PHONE_PATH.length + 1).replace(/\/$/, "")
+    const rest = path.slice(PHONE_PATH.length + 1)
     const part = PHONE_PAGES.find((p) => p === rest) ?? (rest === "" && display !== undefined ? "screen" : "main")
     return { kind: "phone", part, display }
   }
@@ -87,9 +88,13 @@ export function displayPath(overview: Pick<AppOverview, "apps">, display: number
   return row ? appPath(row.app) : phonePath("screen", display)
 }
 
-/** Whether an agent works on the phone's main screen, where the owner opens apps. */
-export function mainHeld(apps: readonly Pick<AppRow, "use">[]): boolean {
-  return apps.some((a) => a.use?.display === 0 && a.use.kind !== "owner")
+export type MainHolder = "agent" | "paused" | undefined
+
+/** Whether an agent works on the phone's main screen, where the owner opens apps, or waits there for the owner. */
+export function mainHolder(apps: readonly Pick<AppRow, "use">[]): MainHolder {
+  const held = apps.flatMap((a) => (a.use?.display === 0 && a.use.kind !== "owner" ? [a.use] : []))
+  if (held.length === 0) return undefined
+  return held.every((u) => u.paused) ? "paused" : "agent"
 }
 
 export function senderApp(senderKey: string): string | undefined {
@@ -269,6 +274,16 @@ export function failText(reason: string | undefined): string {
   return reason && reason !== "internal" && reason !== "failed"
     ? t("apps.job.failed.code", { code: reason })
     : t("apps.job.failed.other")
+}
+
+const FAILED_SHOWN_S = 24 * 60 * 60
+
+/** The last install of an app, when it ended badly and nothing came after it. */
+export function lastFailure(jobs: AppJobs | undefined, pkg: string, nowMs: number): AppJob | undefined {
+  if (!jobs || jobs.active.some((j) => j.app === pkg)) return undefined
+  const last = jobs.last.find((j) => j.app === pkg)
+  if (!last || (last.status !== "failed" && !(last.status === "cancelled" && last.reason))) return undefined
+  return nowMs / 1000 - (last.finishedAt ?? last.updatedAt) < FAILED_SHOWN_S ? last : undefined
 }
 
 export function jobShare(job: AppJob): number | null {
@@ -460,8 +475,15 @@ export function skillsFor(skills: readonly Skill[], pkg: string): AppSkillRun[] 
     )
 }
 
+const PLAIN_NAME = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} &'+._-]{0,39}$/u
+
+/** The name to say to an agent: the maker of an app chooses it, and it must not read as words of the owner. */
+export function toldName(name: string, pkg: string): string {
+  return PLAIN_NAME.test(name) ? name : pkg
+}
+
 export function aboutApp(name: string, pkg: string, text: string): string {
-  return t("apps.tell.about", { name, package: pkg, text })
+  return t("apps.tell.about", { name: toldName(name, pkg), package: pkg, text })
 }
 
 const ACTS: Record<AppRule["act"], { label: MessageKey; description: MessageKey }> = {
@@ -639,4 +661,27 @@ export function iconless<P extends { package: string; system: boolean }>(
   return packages
     .filter((p) => !p.system && !shown.has(p.package))
     .toSorted((a, b) => a.package.localeCompare(b.package))
+}
+
+/** Reads something for every item, a few at a time, until none is left or nobody looks any more. */
+export async function readAll<T, R>(
+  items: readonly T[],
+  atOnce: number,
+  read: (item: T) => Promise<R>,
+  onRead: (r: R) => void,
+  here: () => boolean,
+): Promise<void> {
+  const left = [...items]
+  const next = async (): Promise<void> => {
+    const item = here() ? left.shift() : undefined
+    if (item === undefined) return
+    try {
+      const r = await read(item)
+      if (here()) onRead(r)
+    } catch {
+      // One that can not be read is left out.
+    }
+    await next()
+  }
+  await Promise.all(Array.from({ length: atOnce }, next))
 }

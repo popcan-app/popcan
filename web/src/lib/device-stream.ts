@@ -133,6 +133,13 @@ export function useDeviceStream(display: number, enabled: boolean, screenFeature
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const mode = pickMode(screenFeature, webCodecsAvailable(), fellBack === display)
   const url = enabled ? streamPath(display, mode, fps) : ""
+  const [shown, setShown] = useState(url)
+  if (shown !== url) {
+    setShown(url)
+    setStatus("connecting")
+    setFrame(undefined)
+    setSize(undefined)
+  }
   useEffect(() => {
     if (!url) return () => undefined
     let current: string | undefined

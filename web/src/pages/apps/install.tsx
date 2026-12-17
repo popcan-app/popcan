@@ -39,7 +39,7 @@ import {
   unavailableText,
 } from "../store-model"
 import { AppFileInstall } from "./file"
-import { ErrorLine, Page, Title, useReloadOn } from "./parts"
+import { ErrorLine, Page, Title, useGoOn, useReloadOn } from "./parts"
 
 const TYPING_MS = 400
 const READING_MS = 4_000
@@ -206,11 +206,14 @@ export function InstallPage({
   overview,
   source: asked,
   q,
+  reload,
 }: {
   overview: AppOverview | undefined
   source: string
   q: string
+  reload: () => void
 }) {
+  const goOn = useGoOn()
   const sources = useQuery("apps:store:sources", () => appsStoreSources())
   useReloadOn(overview?.phone.state, sources.reload)
   const [text, setText] = useState(q)
@@ -260,7 +263,10 @@ export function InstallPage({
         {source === FILE_SOURCE || (sources.error && !sources.data) ? (
           <AppFileInstall
             disabledReason={live ? undefined : t("apps.phone.notReady")}
-            onInstalling={(app) => navigate(appPath(app))}
+            onInstalling={(app) => {
+              reload()
+              goOn(appPath(app))
+            }}
           />
         ) : info ? (
           <>

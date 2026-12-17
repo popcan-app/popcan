@@ -16,7 +16,7 @@ import { Rail } from "./apps/rail"
 import { StorePage } from "./apps/store"
 import { UpdatesPage } from "./apps/updates"
 import { Workspace } from "./apps/workspace"
-import { INSTALL_PATH } from "./store-model"
+import { INSTALL_PATH, searchPath } from "./store-model"
 
 const SAFETY_MS = 60_000
 
@@ -56,7 +56,7 @@ function AppsPanel({ view, draft, search }: { view: AppsView; draft: Draft; sear
       detail = <UpdatesPage overview={data} reload={overview.reload} />
       break
     case "install":
-      detail = <InstallPage overview={data} source={view.source} q={view.q} />
+      detail = <InstallPage overview={data} source={view.source} q={view.q} reload={overview.reload} />
       break
     case "store":
       detail = (
@@ -113,7 +113,8 @@ export default function AppsPage() {
   const app = view.kind === "app" ? view.app : ""
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({})
   const [search, setSearch] = useState(INSTALL_PATH)
-  if (view.kind === "install" && search !== location) setSearch(location)
+  const back = view.kind === "install" ? searchPath(view.source, view.q) : search
+  if (search !== back) setSearch(back)
   return (
     <AppsPanel
       view={view}

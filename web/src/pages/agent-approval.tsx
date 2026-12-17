@@ -2,6 +2,7 @@ import { ApprovalCard, Button, OptionPrompt, type PromptAnswer } from "@popcan/u
 import { KeyRound } from "lucide-react"
 import { useState } from "react"
 import { inboxAnswer, inboxDecide, type InboxItem } from "../api/api.gen"
+import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { useNow } from "../lib/use-now"
@@ -27,7 +28,11 @@ function Decision({ item, onDone }: { item: InboxItem; onDone: () => void }) {
     setBusy(true)
     setError(undefined)
     p.then(onDone)
-      .catch((e: unknown) => setError(e instanceof Error && e.message ? e.message : t("inbox.error")))
+      .catch((e: unknown) => {
+        setError(e instanceof Error && e.message ? e.message : t("inbox.error"))
+        // Answered somewhere else meanwhile: what is shown here is old.
+        if (e instanceof ApiError && (e.status === 409 || e.status === 404)) onDone()
+      })
       .finally(() => setBusy(false))
   }
   const decide = (decision: Choice) => send(inboxDecide({ id: item.id }, { decision, nonce: item.nonce ?? "" }))

@@ -40,7 +40,7 @@ export function NewAppsPage({ prefs, reload }: PhoneProps) {
             <Switch aria-label={t("apps.phone.newApps.grant")} checked={on} disabled={off} onCheckedChange={grant} />
           </SettingsRow>
         </SettingsGroup>
-        {on ? (
+        {!s.ready || !prefs ? null : on ? (
           <SettingsGroup title={t("apps.phone.newApps.except")}>
             {GROUPS.map((g) => (
               <SettingsRow key={g} label={t(`apps.permission.${g}`)} description={t(`apps.hint.${g}`)}>

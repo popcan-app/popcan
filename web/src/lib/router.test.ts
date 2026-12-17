@@ -23,3 +23,8 @@ test("only plain clicks on links of the panel stay in it", () => {
   expect(ownPath(click, "javascript:alert(1)", "", home)).toBeUndefined()
   expect(ownPath(click, "", "", home)).toBeUndefined()
 })
+
+test("a broken address is no page instead of an error", () => {
+  expect(match("/apps/:app", "/apps/%E0%A4%A")).toBeNull()
+  expect(match("/files/*", "/files/a/%")).toBeNull()
+})

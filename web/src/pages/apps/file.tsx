@@ -1,5 +1,5 @@
 import { ApkCompare, ApkDrop, Panel, type ApkFacts, type ApkUpload } from "@popcan/ui"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { appsFilesDelete, appsFilesInstall, devicesAppsPermissions, type AppFile } from "../../api/api.gen"
 import { uploadAppFile, type AppUpload } from "../../api/app-files"
 import { t } from "../../i18n"
@@ -55,7 +55,18 @@ export function AppFileInstall({
   const [error, setError] = useState<string>()
   const job = useRef<AppUpload | undefined>(undefined)
   const last = useRef<File | undefined>(undefined)
-  useEffect(() => () => job.current?.abort(), [])
+  const kept = useRef<string | undefined>(undefined)
+  const forget = () => {
+    if (kept.current) appsFilesDelete({ file: kept.current }).catch(() => undefined)
+    kept.current = undefined
+  }
+  const leave = useEffectEvent(() => {
+    const u = job.current
+    job.current = undefined
+    u?.abort()
+    forget()
+  })
+  useEffect(() => () => leave(), [])
   const asked = useQuery(`apps-file-perms:${file?.id ?? ""}`, () =>
     file?.installed && file.package ? devicesAppsPermissions({ package: file.package }) : Promise.resolve(undefined),
   )
@@ -69,6 +80,11 @@ export function AppFileInstall({
     job.current = u
     u.done
       .then((read) => {
+        if (job.current !== u) {
+          appsFilesDelete({ file: read.id }).catch(() => undefined)
+          return
+        }
+        kept.current = read.id
         setFile(read)
         setUpload(undefined)
       })
@@ -83,12 +99,13 @@ export function AppFileInstall({
     setUpload(undefined)
   }
   const drop = () => {
-    if (file?.installable) appsFilesDelete({ file: file.id }).catch(() => undefined)
+    forget()
     setFile(undefined)
     setError(undefined)
   }
   const install = () => {
     if (!file) return
+    kept.current = undefined
     setBusy(true)
     setError(undefined)
     const fresh = verdict === "new" && file.package
@@ -101,7 +118,10 @@ export function AppFileInstall({
         setFile(undefined)
         onInstalling(started.app)
       })
-      .catch((e: unknown) => setError(errorText(e)))
+      .catch((e: unknown) => {
+        kept.current = file.id
+        setError(errorText(e))
+      })
       .finally(() => setBusy(false))
   }
   if (!file || !verdict)

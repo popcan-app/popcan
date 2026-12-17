@@ -21,7 +21,7 @@ import {
   StoreVersionList,
   Tag,
 } from "@popcan/ui"
-import { useEffect, useEffectEvent, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState, type SyntheticEvent } from "react"
 import {
   appsJobs,
   appsJobsCancel,
@@ -147,6 +147,7 @@ function StoreBody({
   const job = jobOf(jobs.data, app.package)
   if (busyJob !== (job !== undefined)) setBusyJob(job !== undefined)
   useReloadOn(job?.id, reload)
+  useReloadOn(overview?.apps.find((a) => a.app === app.package)?.versionCode, reload)
   const start = useStartChoices(app.package)
   const { busy, error, act } = useAct(() => {
     jobs.reload()
@@ -294,6 +295,20 @@ function StoreBody({
   )
 }
 
+const PICTURES = "/api/v1/apps/pictures/"
+const FRESH_MS = 60_000
+
+/** Addresses of pictures end when the server starts again, so the page that has them is read once more. */
+function useFreshPictures(reload: () => void) {
+  const last = useRef(0)
+  return (e: SyntheticEvent) => {
+    const el = e.target
+    if (!(el instanceof HTMLImageElement) || !el.src.includes(PICTURES) || Date.now() - last.current < FRESH_MS) return
+    last.current = Date.now()
+    reload()
+  }
+}
+
 export function StorePage({
   source,
   id,
@@ -307,6 +322,7 @@ export function StorePage({
 }) {
   const sources = useQuery("apps:store:sources", () => appsStoreSources())
   const page = useQuery(`apps:store:${source}:${id}`, () => appsStoreApp({ source, id }))
+  const onLost = useFreshPictures(page.reload)
   const info = sources.data?.find((s) => s.id === source) ?? sources.data?.find((s) => s.id === page.data?.app?.source)
   const name = info?.name ?? t("apps.store.title")
   const app = page.data?.app
@@ -373,7 +389,9 @@ export function StorePage({
         back={{ always: true, onClick: onBack }}
         labels={{ ...kitProps.appHeader.labels, back: t("apps.store.back") }}
       />
-      <Page>{body}</Page>
+      <div className="min-w-0" onErrorCapture={onLost}>
+        <Page>{body}</Page>
+      </div>
     </>
   )
 }

@@ -171,16 +171,18 @@ export function PermissionsTab({ row, phone, stamp }: TabProps) {
             {copy || !live || !device.data ? null : (
               <ContactsRow pkg={row.package} supported={has("contactsVisibility")} lost={lost} />
             )}
-            <ForwardRow app={row.app} name={name} />
+            {copy ? null : <ForwardRow app={row.package} name={name} />}
             <AppTrafficRow app={row.app} appName={name} />
           </div>
         </Panel>
-        <Panel as="section" padding="lg" className="gap-3">
-          <Title>{t("apps.traffic.title")}</Title>
-          <div>
-            <AppCaptureRow package={row.package} />
-          </div>
-        </Panel>
+        {copy ? null : (
+          <Panel as="section" padding="lg" className="gap-3">
+            <Title>{t("apps.traffic.title")}</Title>
+            <div>
+              <AppCaptureRow package={row.package} />
+            </div>
+          </Panel>
+        )}
         <LinkRowList>
           <SignInRow pkg={row.package} />
           <LinkRow

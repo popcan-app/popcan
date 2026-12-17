@@ -42,7 +42,7 @@ import { navigate } from "../../../lib/router"
 import { useQuery } from "../../../lib/use-query"
 import { iconUrl, nameOf, phonePath } from "../../apps-model"
 import { DeviceScreen } from "../../device-screen"
-import { ErrorLine, Page, Title, useAct, useReloadOn } from "../parts"
+import { ErrorLine, Page, Title, useAct, useGoOn, useReloadOn } from "../parts"
 import { DeviceBrowser } from "./browser"
 import { Confirm, PhoneHead, type PhoneProps } from "./parts"
 
@@ -87,7 +87,9 @@ export function ScreenPage({
   const displays = useQuery(`device-displays:${live}`, () => (live ? devicesDisplaysList() : Promise.resolve([])))
   useReloadOn(overview, displays.reload)
   const list = displays.data ?? []
-  const display = asked !== undefined && list.some((d) => d.id === asked) ? asked : 0
+  // The asked screen counts until the phone says it is not there, so that no tap meant for it lands on another one.
+  const display = asked !== undefined && (!displays.data || list.some((d) => d.id === asked)) ? asked : 0
+  const known = displays.data !== undefined || displays.error !== undefined || asked === undefined || asked === 0
   const slots = useQuery(
     `device-slots:${live}`,
     () => (live ? slotsGet() : Promise.resolve(undefined)),
@@ -101,11 +103,12 @@ export function ScreenPage({
     slots.reload()
     displays.reload()
   })
+  const goOn = useGoOn()
   const [soundProblem, setSoundProblem] = useState<string>()
   const sound = useSound(setSoundProblem)
   const [removing, setRemoving] = useState<LauncherApp>()
   const features = device.features
-  const stream = useDeviceStream(display, live, features.includes("screen"), streamFps(prefs?.mode))
+  const stream = useDeviceStream(display, live && known, features.includes("screen"), streamFps(prefs?.mode))
   const told = useRef(0)
   const present = () => {
     if (display !== 0 || !yours || Date.now() - told.current < PRESENCE_MS) return
@@ -123,7 +126,7 @@ export function ScreenPage({
     window.open(`/api/v1/device/displays/${display}/screenshot`, "_blank", "noopener,noreferrer")
   }
   const newDisplay = () =>
-    act("display", () => devicesDisplaysCreate({}).then((d) => navigate(phonePath("screen", d.id), true)))
+    act("display", () => devicesDisplaysCreate({}).then((d) => goOn(phonePath("screen", d.id), true)))
   const current = list.find((d) => d.id === display)
   const sections = useMemo(
     () => [
@@ -208,7 +211,7 @@ export function ScreenPage({
                   onSelect={() =>
                     act("display", async () => {
                       await devicesDisplaysRemove({ display })
-                      navigate(phonePath("screen"), true)
+                      goOn(phonePath("screen"), true)
                     })
                   }
                 >

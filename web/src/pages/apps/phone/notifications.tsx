@@ -4,11 +4,10 @@ import { devicesNotificationsDismiss, devicesNotificationsList, devicesNotificat
 import { t } from "../../../i18n"
 import { kitProps } from "../../../i18n/kit.gen"
 import { when } from "../../../lib/format"
-import { navigate } from "../../../lib/router"
 import { useNow } from "../../../lib/use-now"
 import { useQuery } from "../../../lib/use-query"
 import { phonePath } from "../../apps-model"
-import { ErrorLine, Page, useAct, useReloadOn } from "../parts"
+import { ErrorLine, Page, useAct, useGoOn, useReloadOn } from "../parts"
 import { NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
 const SAFETY_MS = 15_000
@@ -16,6 +15,7 @@ const bellIcon = <Bell />
 
 export function NotificationsPage({ overview, live, prefs, setPrefs, prefsError }: PhoneProps) {
   const now = useNow(60_000)
+  const goOn = useGoOn()
   const notes = useQuery(
     `device-notes:${live}`,
     () => (live ? devicesNotificationsList() : Promise.resolve([])),
@@ -71,7 +71,7 @@ export function NotificationsPage({ overview, live, prefs, setPrefs, prefsError 
                     onClick={() =>
                       act(`open:${n.key}`, async () => {
                         await devicesNotificationsOpen({ key: n.key })
-                        navigate(phonePath("screen", 0))
+                        goOn(phonePath("screen", 0))
                       })
                     }
                   >

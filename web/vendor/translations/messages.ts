@@ -843,6 +843,7 @@ export type MessageKey =
   | "apps.stop.keep"
   | "apps.stop.removeQuestion"
   | "apps.stop.restart"
+  | "apps.stop.restartLater"
   | "apps.stop.systemText"
   | "apps.stop.text"
   | "apps.stop.title"

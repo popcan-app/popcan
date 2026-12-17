@@ -39,16 +39,17 @@ const PICTURE_MS = 15_000
 
 function Picture({ display }: { display: number }) {
   const at = useNow(PICTURE_MS)
-  const [broken, setBroken] = useState(false)
-  if (broken) return null
+  const [broken, setBroken] = useState<number>()
+  if (broken === at) return null
   const q = new URLSearchParams({ format: "jpeg", maxSize: "640", quality: "60", at: String(at) })
   return (
     <img
       src={`/api/v1/device/displays/${display}/screenshot?${q}`}
       alt=""
+      loading="lazy"
       draggable={false}
       className="size-full object-cover object-top"
-      onError={() => setBroken(true)}
+      onError={() => setBroken(at)}
     />
   )
 }

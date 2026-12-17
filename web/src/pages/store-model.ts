@@ -11,7 +11,7 @@ import type {
 import { locale, type MessageKey, t } from "../i18n"
 import type { Group, Level } from "../lib/app-settings"
 import { bytes, shortDate } from "../lib/format"
-import { failText, jobShare, jobText } from "./apps-model"
+import { failText, jobShare, jobText, lastFailure } from "./apps-model"
 
 export const FILE_SOURCE = "file"
 export const INSTALL_PATH = "/apps/install"
@@ -22,6 +22,13 @@ export function installPath(source: string, q: string): string {
   if (q.trim()) p.set("q", q)
   const s = p.toString()
   return s ? `${INSTALL_PATH}?${s}` : INSTALL_PATH
+}
+
+const LINK = /^\s*(https?|market):\/\//i
+
+/** The way back to the search: a pasted link is left out, since it leads straight to a store page again. */
+export function searchPath(source: string, q: string): string {
+  return installPath(source, LINK.test(q) ? "" : q)
 }
 
 export function storePath(source: string, id: string): string {
@@ -99,7 +106,7 @@ function whyNot(app: StoreApp, state: StoreVersionState["state"] | undefined): s
   return t(state === "unfit" ? "apps.store.no.device" : "apps.store.no.version")
 }
 
-const FAILED_SHOWN_S = 24 * 60 * 60
+const SETTLES_S = 30
 
 export function jobOf(jobs: AppJobs | undefined, pkg: string): AppJob | undefined {
   return jobs?.active.find((j) => j.app === pkg)
@@ -117,8 +124,15 @@ export function storeState(app: StoreApp, jobs: AppJobs | undefined, nowMs: numb
   const state = stateOfVersion(app, best?.code)
   const can = app.installable && (state === "new" || state === "update")
   const last = jobs?.last.find((j) => j.app === app.package)
-  if (can && last?.status === "failed" && nowMs / 1000 - (last.finishedAt ?? last.updatedAt) < FAILED_SHOWN_S)
-    return { kind: "failed", reason: failText(last.reason), installed: here }
+  if (
+    can &&
+    last?.status === "done" &&
+    last.versionCode === best?.code &&
+    nowMs / 1000 - (last.finishedAt ?? last.updatedAt) < SETTLES_S
+  )
+    return { kind: here ? "updating" : "installing", progress: null }
+  const failed = can ? lastFailure(jobs, app.package, nowMs) : undefined
+  if (failed) return { kind: "failed", reason: failText(failed.reason), installed: here }
   if (can && state === "update") return { kind: "update", version: best?.name || String(best?.code ?? "") }
   if (here) return { kind: "installed" }
   return can ? { kind: "not-installed" } : { kind: "unavailable", reason: whyNot(app, state) }
@@ -164,7 +178,7 @@ export function storeFacts(app: StoreApp, kind: CatalogueInfo["kind"] | undefine
     updated: app.updated ? shortDate(app.updated) : undefined,
     age: app.ageRating || undefined,
     ads: app.ads,
-    purchases: kind === "play" ? Boolean(app.inAppPurchases) : undefined,
+    purchases: kind !== "play" || app.inAppPurchases === undefined ? undefined : app.inAppPurchases !== "",
     licence: app.license || undefined,
     since: app.added ? shortDate(app.added) : undefined,
     android: android ? t("apps.store.android", { version: android }) : undefined,

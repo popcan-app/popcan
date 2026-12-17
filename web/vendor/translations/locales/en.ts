@@ -828,6 +828,7 @@ const messages: Messages = {
   "apps.stop.keep": "Keep it",
   "apps.stop.removeQuestion": "Remove the app and its data from the phone?",
   "apps.stop.restart": "Restart the app",
+  "apps.stop.restartLater": "An agent works on the main screen. The app can restart when it is done.",
   "apps.stop.systemText": "This app came with the phone. It can be turned off, not removed.",
   "apps.stop.text": "Turned off, the app keeps its data but can't run, go online or notify you.",
   "apps.stop.title": "Stop or remove",

@@ -34,6 +34,14 @@ export interface Match {
   query: URLSearchParams
 }
 
+function decoded(part: string): string | undefined {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return undefined
+  }
+}
+
 export function match(pattern: string, location: string): Match | null {
   const [path = "/", search = ""] = location.split("?")
   const pp = pattern.split("/").filter(Boolean)
@@ -44,13 +52,18 @@ export function match(pattern: string, location: string): Match | null {
   for (let i = 0; i < pp.length; i++) {
     const p = pp[i] ?? ""
     if (p === "*") {
-      params["*"] = lp.slice(i).map(decodeURIComponent).join("/")
+      const parts = lp.slice(i).map(decoded)
+      if (parts.includes(undefined)) return null
+      params["*"] = parts.join("/")
       break
     }
     const l = lp[i]
     if (l === undefined) return null
-    if (p.startsWith(":")) params[p.slice(1)] = decodeURIComponent(l)
-    else if (p !== l) return null
+    if (p.startsWith(":")) {
+      const value = decoded(l)
+      if (value === undefined) return null
+      params[p.slice(1)] = value
+    } else if (p !== l) return null
   }
   return { params, query: new URLSearchParams(search) }
 }

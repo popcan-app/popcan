@@ -1,14 +1,26 @@
 import { AppHeader, AppTabs, AppUpdateLink, Button, Callout, Empty, Skeleton } from "@popcan/ui"
-import type { AppOverview, AppRow } from "../../api/api.gen"
+import { appsJobs, type AppOverview, type AppRow } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { navigate } from "../../lib/router"
-import { appPath, LIST_PATH, mainHeld, phoneTrouble, stateOf, TABS, type Tab } from "../apps-model"
+import { useNow } from "../../lib/use-now"
+import { useQuery } from "../../lib/use-query"
+import {
+  appPath,
+  failText,
+  lastFailure,
+  LIST_PATH,
+  mainHolder,
+  phoneTrouble,
+  stateOf,
+  TABS,
+  type Tab,
+} from "../apps-model"
 import { AboutTab } from "./about"
 import { HistoryTab } from "./history"
 import { lookOf } from "./look"
 import { NowTab, type Draft } from "./now"
-import { Page } from "./parts"
+import { Page, useReloadOn } from "./parts"
 import { PermissionsTab } from "./permissions"
 
 const back = { onClick: () => navigate(LIST_PATH) }
@@ -41,6 +53,21 @@ function Head({ row, tab, icons }: { row: AppRow; tab: Tab; icons: boolean }) {
   )
 }
 
+/** An app that is not on the phone: its install may still begin, or may have failed. */
+function Gone({ app, stamp }: { app: string; stamp: unknown }) {
+  const now = useNow(60_000)
+  const jobs = useQuery("apps:jobs", () => appsJobs())
+  useReloadOn(stamp, jobs.reload)
+  if (!jobs.data && !jobs.error) return <Skeleton className="h-96 w-full rounded-xl" />
+  if (jobs.data?.active.some((j) => j.app === app)) return <Skeleton className="h-96 w-full rounded-xl" />
+  const failed = lastFailure(jobs.data, app, now)
+  return (
+    <Empty title={t("apps.gone.title")} description={failed ? failText(failed.reason) : t("apps.gone.text")}>
+      <Button onClick={() => navigate(LIST_PATH)}>{t("apps.gone.back")}</Button>
+    </Empty>
+  )
+}
+
 export function Workspace({
   overview,
   error,
@@ -64,9 +91,7 @@ export function Workspace({
         <AppHeader {...kitProps.appHeader} title={app} back={back} />
         <Page>
           {overview ? (
-            <Empty title={t("apps.gone.title")} description={t("apps.gone.text")}>
-              <Button onClick={() => navigate(LIST_PATH)}>{t("apps.gone.back")}</Button>
-            </Empty>
+            <Gone key={app} app={app} stamp={overview} />
           ) : error ? (
             <Callout tone="danger" role="alert" title={t("apps.load.title")}>
               {t("apps.load.text")}
@@ -83,7 +108,7 @@ export function Workspace({
   }
   const here = overview.apps.some((a) => a.app === row.app)
   const shown = here ? tab : "now"
-  const props = { row, phone: overview.phone, held: mainHeld(overview.apps), stamp: overview, reload }
+  const props = { row, phone: overview.phone, main: mainHolder(overview.apps), stamp: overview, reload }
   return (
     <>
       <Head row={row} tab={shown} icons={here && phoneTrouble(overview.phone) === undefined} />

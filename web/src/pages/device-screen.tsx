@@ -40,7 +40,8 @@ export function DeviceScreen({
         onInput?.()
       }}
       onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
-        if (!keys) return
+        // Shift+Tab leaves the screen, so the keyboard is never caught in it.
+        if (!keys || (e.key === "Tab" && e.shiftKey)) return
         const input = keyInput(e.key, e.ctrlKey, e.metaKey)
         if (!input) return
         e.preventDefault()

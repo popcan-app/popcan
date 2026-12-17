@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { navigate } from "../../lib/router"
 import { errorText } from "../apps-model"
 
 export function Page({ children }: { children: ReactNode }) {
@@ -57,6 +58,20 @@ export function useAct(after: () => void): Act {
     [after],
   )
   return { busy, error, act }
+}
+
+/** Goes somewhere after something slow, unless the owner left the page meanwhile. */
+export function useGoOn(): (to: string, replace?: boolean) => void {
+  const here = useRef(false)
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+    }
+  }, [])
+  return useCallback((to, replace) => {
+    if (here.current) navigate(to, replace)
+  }, [])
 }
 
 /** Loads again when the server said that something changed. */

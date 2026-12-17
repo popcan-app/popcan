@@ -13,10 +13,12 @@ import {
   Skeleton,
 } from "@popcan/ui"
 import { Copy, Database, Folder, HardDrive, ShieldCheck, Upload } from "lucide-react"
-import { useState } from "react"
+import { useId, useState } from "react"
 import {
   appsGet,
+  appsJobs,
   appsJobsCancel,
+  appsStoreSources,
   appsUpdate,
   appsUpdatesList,
   deviceGet,
@@ -35,15 +37,25 @@ import {
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { bytes, shortDate } from "../../lib/format"
-import { navigate } from "../../lib/router"
+import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { AppSizeBreakdown } from "../app-settings"
-import { appPath, canCancel, LIST_PATH, phonePath, phoneTrouble, updateStatus } from "../apps-model"
+import {
+  appPath,
+  canCancel,
+  failText,
+  lastFailure,
+  LIST_PATH,
+  phonePath,
+  phoneTrouble,
+  updateStatus,
+} from "../apps-model"
 import { appsDataHref } from "../data-model"
+import { storePath } from "../store-model"
 import { AppFileInstall } from "./file"
 import { lookOf } from "./look"
 import type { TabProps } from "./now"
-import { Columns, ErrorLine, Page, Title, useAct, useReloadOn } from "./parts"
+import { Columns, ErrorLine, Page, Title, useAct, useGoOn, useReloadOn } from "./parts"
 
 const shieldIcon = <ShieldCheck />
 const fileIcon = <Upload />
@@ -248,8 +260,18 @@ function Copies({
   )
 }
 
-function StopOrRemove({ row, live, features, reload }: TabProps & { live: boolean; features: readonly string[] }) {
+function StopOrRemove({
+  row,
+  live,
+  main: holder,
+  features,
+  reload,
+}: TabProps & { live: boolean; features: readonly string[] }) {
   const { busy, error, act } = useAct(reload)
+  const goOn = useGoOn()
+  const laterId = useId()
+  // It would come up in front of what an agent does on the main screen.
+  const inTheWay = holder === "agent" && row.use === undefined
   const [frozen, setFrozen] = useState(false)
   const off = !live || busy !== undefined
   const main = row.user === 0
@@ -260,7 +282,8 @@ function StopOrRemove({ row, live, features, reload }: TabProps & { live: boolea
       <div className="flex min-w-0 flex-wrap gap-2">
         <Button
           loading={busy === "restart"}
-          disabled={off || !row.enabled}
+          disabled={off || !row.enabled || inTheWay}
+          aria-describedby={inTheWay ? laterId : undefined}
           onClick={() =>
             act("restart", async () => {
               await devicesAppsStop({ package: row.package, user: row.user })
@@ -314,12 +337,17 @@ function StopOrRemove({ row, live, features, reload }: TabProps & { live: boolea
             onConfirm={() =>
               act("remove", async () => {
                 await devicesPackagesUninstall({ package: row.package })
-                navigate(LIST_PATH, true)
+                goOn(LIST_PATH, true)
               })
             }
           />
         ) : null}
       </div>
+      {inTheWay ? (
+        <p id={laterId} className="text-xs text-muted-foreground">
+          {t("apps.stop.restartLater")}
+        </p>
+      ) : null}
       <p className="text-xs text-muted-foreground">
         {t(!main ? "apps.stop.copyText" : row.system ? "apps.stop.systemText" : "apps.stop.text")}
       </p>
@@ -337,6 +365,10 @@ export function AboutTab(props: TabProps) {
   useReloadOn(stamp, detail.reload)
   const device = useQuery("device", () => deviceGet())
   useReloadOn(phone.state, device.reload)
+  const now = useNow(60_000)
+  const jobs = useQuery("apps:jobs", () => appsJobs())
+  useReloadOn(stamp, jobs.reload)
+  const stores = useQuery("apps:store:sources", () => appsStoreSources())
   const [picking, setPicking] = useState(false)
   const live = phoneTrouble(phone) === undefined
   const features = device.data?.features ?? []
@@ -344,10 +376,18 @@ export function AboutTab(props: TabProps) {
   const name = lookOf(row, false).name
   const fromFile = d?.origin?.kind === "file"
   const main = row.user === 0
+  const failed = lastFailure(jobs.data, row.package, now)
+  const origin = d?.origin?.source
+  const store = origin && !fromFile && stores.data?.some((s) => s.id === origin) ? origin : undefined
   const showFile = main && !row.system && !row.job && (fromFile || picking)
   return (
     <Page>
       <Update {...props} />
+      {main && failed?.kind === "file" ? (
+        <Callout tone="danger" title={failText(failed.reason)}>
+          {failed.name}
+        </Callout>
+      ) : null}
       {live ? null : (
         <Callout tone="neutral" title={t("apps.phone.notReady")}>
           {t("apps.about.needsPhone")}
@@ -376,11 +416,8 @@ export function AboutTab(props: TabProps) {
             icon={shieldIcon}
             label={t("apps.about.version", { version: row.versionName || String(row.versionCode) })}
             description={d ? `${sourceText(d)} · ${row.package}` : row.package}
-            {...(d?.origin?.source && !fromFile
-              ? {
-                  action: t("apps.about.storePage"),
-                  href: `/apps/store/${encodeURIComponent(d.origin.source)}/${encodeURIComponent(row.package)}`,
-                }
+            {...(store
+              ? { action: t("apps.about.storePage"), href: storePath(store, row.package) }
               : { action: t("apps.history.title"), href: appPath(row.app, "history") })}
           />
           {main && !row.system && !showFile && !row.job ? (

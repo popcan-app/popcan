@@ -73,14 +73,16 @@ import {
   skillsFor,
   startedText,
   stateOf,
+  toldName,
   troubleText,
   workTitle,
+  type MainHolder,
 } from "../apps-model"
 import { DeviceScreen } from "../device-screen"
 import { ScreenFrame } from "../screen-frame"
 import { skillPath } from "../skills-model"
 import { lookOf } from "./look"
-import { ErrorLine, Title, useAct, useReloadOn, type Act } from "./parts"
+import { ErrorLine, Title, useAct, useGoOn, useReloadOn, type Act } from "./parts"
 
 const PRESENCE_MS = 30_000
 const STAY_MS = 60_000
@@ -89,13 +91,13 @@ const WORK_MS = 5_000
 export interface TabProps {
   row: AppRow
   phone: AppPhone
-  /** An agent works on the main screen now */
-  held: boolean
+  /** Who has the main screen, where the owner opens apps */
+  main: MainHolder
   stamp: unknown
   reload: () => void
 }
 
-function Screen({ row, phone, held, reload }: Omit<TabProps, "stamp">) {
+function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
   const { busy, error, act } = useAct(reload)
   const trouble = phoneTrouble(phone)
   const live = trouble === undefined
@@ -130,18 +132,20 @@ function Screen({ row, phone, held, reload }: Omit<TabProps, "stamp">) {
     return () => clearInterval(id)
   }, [staying])
   const open = async () => {
-    if (held) await slotsAction({ display: 0, action: "takeover" })
+    const take = main === "agent"
+    if (take) await slotsAction({ display: 0, action: "takeover" })
     else await slotsPresence()
     try {
       await devicesAppsLaunch({ package: row.package }, { display: 0, user: row.user })
     } catch (e) {
-      if (held) await slotsAction({ display: 0, action: "release" })
+      if (take) await slotsAction({ display: 0, action: "release" }).catch(() => undefined)
       throw e
     }
   }
   const close = async () => {
     stream.send({ type: "key", code: KEY_HOME })
-    await slotsAction({ display: display ?? 0, action: "release" })
+    // An agent that waits for the owner in another app goes on only when the owner gives that app back.
+    if (main !== "paused") await slotsAction({ display: display ?? 0, action: "release" })
   }
   const onAction = (action: LiveScreenAction) => {
     switch (action) {
@@ -335,6 +339,7 @@ export interface Draft {
 
 function Side({ row, stamp, reload, draft }: Pick<TabProps, "row" | "stamp" | "reload"> & { draft: Draft }) {
   const work = useAct(reload)
+  const goOn = useGoOn()
   const state = stateOf(row)
   const name = lookOf(row, false).name
   const agent = useQuery("apps:agent", () => agentStatus())
@@ -355,9 +360,9 @@ function Side({ row, stamp, reload, draft }: Pick<TabProps, "row" | "stamp" | "r
     work.act("teach", async () => {
       const c = await agentChatCreate({
         title: name.slice(0, 100),
-        text: t("apps.tell.teach", { name, package: row.app }),
+        text: t("apps.tell.teach", { name: toldName(name, row.app), package: row.app }),
       })
-      navigate(chatPath(c.id))
+      goOn(chatPath(c.id))
     })
   const noAgent = agent.data && !agent.data.ready ? t("apps.tell.noAgent") : undefined
   const tell = (
@@ -470,12 +475,12 @@ function Side({ row, stamp, reload, draft }: Pick<TabProps, "row" | "stamp" | "r
 const shieldIcon = <ShieldCheck />
 
 export function NowTab(props: TabProps & { draft: Draft }) {
-  const { row, stamp, draft, phone, held, reload } = props
+  const { row, stamp, draft, phone, main, reload } = props
   const rules = useQuery(`apps:rules:${row.app}`, () => appsRules({ app: row.app }))
   useReloadOn(stamp, rules.reload)
   return (
     <div className="grid min-w-0 items-start gap-6 p-5 @5xl/phone-layout:grid-cols-[21rem_minmax(0,1fr)]">
-      <Screen row={row} phone={phone} held={held} reload={reload} />
+      <Screen row={row} phone={phone} main={main} reload={reload} />
       <div className="grid min-w-0 content-start gap-3">
         <Side row={row} stamp={stamp} reload={reload} draft={draft} />
         {stateOf(row) === "installing" ? null : (

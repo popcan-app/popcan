@@ -13,6 +13,7 @@ import {
   pictureUrl,
   ratingBars,
   readRecent,
+  searchPath,
   sourceError,
   startLevel,
   storeContent,
@@ -143,7 +144,9 @@ test("facts leave out what the store does not say", () => {
   expect(f.purchases).toBeUndefined()
   expect(f.rating).toBeUndefined()
   expect(f.size).toBeUndefined()
-  expect(storeFacts(app(), "play").purchases).toBe(false)
+  expect(storeFacts(app(), "play").purchases).toBeUndefined()
+  expect(storeFacts(app({ inAppPurchases: "" }), "play").purchases).toBe(false)
+  expect(storeFacts(app({ inAppPurchases: "$1 to $9" }), "play").purchases).toBe(true)
   expect(androidName(26)).toBe("8")
   expect(androidName(1)).toBeUndefined()
   expect(ratingBars({ ratings: { average: 4, count: 9, stars: [1, 2, 3, 4, 5] } })).toEqual([5, 4, 3, 2, 1])
@@ -228,4 +231,21 @@ test("looked at apps: newest first, once each, broken storage is empty", () => {
   expect(readRecent("{")).toEqual([])
   expect(readRecent('{"a":1}')).toEqual([])
   expect(readRecent('[1,null,{"source":"x"},{"source":"x","id":"y","name":"z","icon":4}]')).toEqual([])
+})
+
+test("a page read before its install ended does not offer the install again", () => {
+  const done = (over: Partial<AppJob> = {}) =>
+    jobs([], [job({ status: "done", versionCode: 3, finishedAt: NOW - 2, ...over })])
+  expect(kind(app(), done())).toEqual({ kind: "installing", progress: null })
+  expect(kind(withState("update", { installed: here }), done())).toEqual({ kind: "updating", progress: null })
+  expect(kind(withState("installed", { installed: { signers: [], versionCode: 3 } }), done()).kind).toBe("installed")
+  expect(kind(app(), done({ finishedAt: NOW - 60 })).kind).toBe("not-installed")
+  expect(kind(withState("update", { installed: here }), done({ versionCode: 2 })).kind).toBe("update")
+})
+
+test("the way back from a store page does not follow the pasted link again", () => {
+  const link = "https://f-droid.org/packages/com.example.notes"
+  expect(searchPath("fdroid", link)).toBe("/apps/install?source=fdroid")
+  expect(searchPath("", "market://details?id=com.example.notes")).toBe("/apps/install")
+  expect(searchPath("fdroid", " notes")).toBe(installPath("fdroid", " notes"))
 })

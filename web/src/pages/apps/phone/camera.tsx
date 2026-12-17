@@ -41,16 +41,23 @@ export function CameraInput({ live, prefs, setPrefs }: Pick<PhoneProps, "live" |
   const start = () => {
     setReason(undefined)
     setPending(true)
-    let run: Promise<unknown>
     if (mode === "live") {
-      run = startCameraFeed(camera, (why) => {
-        feed.current = null
-        setStatus(why === "stopped" ? "idle" : why)
-      }).then((stop) => {
-        feed.current = stop
-        setStatus("active")
+      stopFeed()
+      feed.current = startCameraFeed(camera, {
+        live: () => {
+          setPending(false)
+          setStatus("active")
+        },
+        end: (why) => {
+          feed.current = null
+          setPending(false)
+          setStatus(why === "stopped" ? "idle" : why)
+        },
       })
-    } else if (mode === "file") {
+      return
+    }
+    let run: Promise<unknown>
+    if (mode === "file") {
       if (!file) {
         setPending(false)
         return
