@@ -33,6 +33,7 @@ var (
 	ErrNotFound    = errors.New("skills: not found")
 	ErrStorage     = errors.New("skills: storage failure")
 	ErrNotApproved = errors.New("skills: function not approved by the owner")
+	ErrUnconfirmed = errors.New("skills: this function pays and the owner has not confirmed it")
 	ErrDenied      = errors.New("skills: caller may not use this function")
 	ErrChanged     = errors.New("skills: the skill changed since it was shown")
 	ErrTapeDropped = errors.New("skills: the work's trace is full (8 MiB), so the run's tape was not kept")
@@ -728,7 +729,15 @@ type Hooks struct {
 	Failed   func(Failure)
 	DryRun   bool
 	Draft    bool
+	// Confirmed is the tree hash of the skill whose payment the owner allowed for this run.
+	Confirmed string
 }
+
+// CallerWidget runs what a widget names.
+const CallerWidget = "widget"
+
+// Pays says whether a function is marked as one that pays, whatever else it is marked with.
+func Pays(f Function) bool { return slices.Contains(f.Risk, "pays") }
 
 type Grant struct {
 	Function Function
@@ -806,6 +815,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	}
 	if err != nil {
 		return nil, err
+	}
+	if s.deps.Asks == nil && c.Kind == CallerWidget && Pays(g.Function) && h.Confirmed != g.Skill.TreeHash {
+		return nil, ErrUnconfirmed
 	}
 	if len(params) == 0 {
 		params = json.RawMessage("{}")

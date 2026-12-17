@@ -93,6 +93,8 @@ type Request struct {
 	Work        *work.Work
 	Draft       bool
 	DryRun      bool
+	// Confirmed is the version of the skill whose payment the owner allowed (skills.Hooks).
+	Confirmed string
 }
 
 type Caller interface {
@@ -306,13 +308,14 @@ func (s *Service) execute(l *live) {
 	if !cancelled {
 		s.persist(ctx, snap)
 		hooks := skills.Hooks{
-			RunID:    l.run.ID,
-			Profile:  l.req.Profile,
-			Display:  l.req.Display,
-			Resume:   l.req.Resume,
-			Draft:    l.req.Draft,
-			DryRun:   l.req.DryRun,
-			ResumeOf: l.req.ResumeOf,
+			RunID:     l.run.ID,
+			Profile:   l.req.Profile,
+			Display:   l.req.Display,
+			Resume:    l.req.Resume,
+			Draft:     l.req.Draft,
+			DryRun:    l.req.DryRun,
+			ResumeOf:  l.req.ResumeOf,
+			Confirmed: l.req.Confirmed,
 			Failed: func(f skills.Failure) {
 				l.mu.Lock()
 				l.run.Failure = &f

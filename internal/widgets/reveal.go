@@ -19,7 +19,7 @@ func (s *Service) Reveal(ctx context.Context, id string, block int, shownAt int6
 	if w.UpdatedAt != shownAt {
 		return widgetdef.Secret{}, ErrChanged
 	}
-	if _, from := viewOf(w.withoutSecrets(), nil); from != nil {
+	if _, from := viewOf(w.withoutSecrets(), "", nil); from != nil {
 		if block < 0 || block >= len(from) {
 			return widgetdef.Secret{}, ErrNotFound
 		}

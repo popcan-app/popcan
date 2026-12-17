@@ -130,7 +130,7 @@ func (st *runState) gate(ctx context.Context) error {
 		step = st.current
 	}
 	refused := st.refused
-	open := st.open || st.paid[step] && st.has(riskPays)
+	open := st.open || st.paid[step] && st.has(riskPays) || st.hooks.ResumeOf == "" && st.hooks.Confirmed != "" && st.hooks.Confirmed == st.tree
 	st.mu.Unlock()
 	if refused {
 		return ErrRefused

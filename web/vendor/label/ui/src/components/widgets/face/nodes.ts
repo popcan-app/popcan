@@ -137,6 +137,8 @@ export interface FaceInputNode extends Placed {
   button: string
   send: { x: number; w: number; icon: FaceIconName; text?: string }
   to: string
+  /** What was typed before, when it could not be sent. */
+  text?: string
 }
 
 export interface FaceScrollNode extends Placed {

@@ -28,3 +28,9 @@ The label kit's widget schema version 1 (`web/vendor/label/ui/src/components/wid
 - `Guide` is what `widgets_guide` answers (`guide.md`): short rules and 8 examples, each parsed by a test. `testdata/faces.json` holds 35 widgets of the catalogue, made from the kit's samples.
 
 `FuzzFace` and `FuzzAsksForSecret` are its fuzz targets.
+
+## Taps
+
+`taps.go` (DECISIONS 141) says what can be pressed on a widget in `View` form. `Taps` lists it, each with its place, its id, its function and what input it takes; `TapIDs` is the same by place for the panel. The id is a hash of what the thing does and says, so it changes when the owner would read something else. `StateKeys` names the blocks whose value the server keeps.
+
+An `action` is a skill function; on rows, buttons and scroll items also `open:` with one of `Pages`; on a choice or a prompt also `answer`; on a check, a counter or a choice it may be left out. `check`, `counter` and `choice` take an `id`, unique among them. `undo` of a counter exists only in `View`.

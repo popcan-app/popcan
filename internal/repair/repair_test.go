@@ -39,6 +39,7 @@ export const claim = fn({ why: "Claim", needs: ["devices", "devices.control"], m
 var runID = regexp.MustCompile(`Run (run_[A-Za-z0-9]+)`)
 
 type model struct {
+	src     string
 	mu      sync.Mutex
 	resume  bool
 	prompts []string
@@ -64,7 +65,7 @@ func (m *model) Complete(_ context.Context, req agent.Request) (agent.Response, 
 	if n == 0 {
 		m.prompts = append(m.prompts, first)
 	}
-	fixed := strings.Replace(strings.Replace(promo, "REPAIR", "", 1), "Promoz", "Promos", 1)
+	fixed := strings.Replace(strings.Replace(m.src, "REPAIR", "", 1), "Promoz", "Promos", 1)
 	files, _ := json.Marshal([]map[string]string{{"path": "index.ts", "content": fixed}})
 	steps := []agent.Response{
 		use("t1", "runs_get", `{"run":"`+id+`","part":"bundle"}`),
@@ -126,12 +127,19 @@ type bench struct {
 	done   chan repair.Repair
 	caller skills.Caller
 	agent  *agent.Service
+
+	confirmed string
 }
 
 func newBench(t *testing.T, policy string) *bench { return newBenchOn(t, policy, nil) }
 
 // newBenchOn uses an external agent instead of the model when ext is set.
 func newBenchOn(t *testing.T, policy string, ext agent.External) *bench {
+	t.Helper()
+	return newBenchFrom(t, promo, policy, ext)
+}
+
+func newBenchFrom(t *testing.T, src, policy string, ext agent.External) *bench {
 	t.Helper()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
@@ -149,7 +157,7 @@ func newBenchOn(t *testing.T, policy string, ext agent.External) *bench {
 	if policy != "" {
 		meta = `, repair: "` + policy + `"`
 	}
-	if _, err := sk.Save(t.Context(), "promo", scripthost.Files{"index.ts": strings.Replace(promo, "REPAIR", meta, 1)}, "Start", "Owner"); err != nil {
+	if _, err := sk.Save(t.Context(), "promo", scripthost.Files{"index.ts": strings.Replace(src, "REPAIR", meta, 1)}, "Start", "Owner"); err != nil {
 		t.Fatal(err)
 	}
 	rv, err := sk.Review(t.Context(), "promo")
@@ -170,7 +178,7 @@ func newBenchOn(t *testing.T, policy string, ext agent.External) *bench {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &bench{t: t, sk: sk, runs: rs, dev: dev, works: works, model: &model{turn: map[string]int{}}, asks: &asks{}, done: make(chan repair.Repair, 4), caller: skills.Caller{Kind: "widget", ID: "widget"}}
+	b := &bench{t: t, sk: sk, runs: rs, dev: dev, works: works, model: &model{src: src, turn: map[string]int{}}, asks: &asks{}, done: make(chan repair.Repair, 4), caller: skills.Caller{Kind: "widget", ID: "widget"}}
 	settings := agent.Settings{Enabled: true, Consent: true, DailyBudget: 1_000_000, Scopes: []string{"devices.read", "skills.read", "skills.run", "skills.draft"}, Ask: agent.AskNever}
 	ag := agent.New(agent.Deps{
 		Q: st.Q, Box: box, Now: now, Secrets: memory.New(), External: ext,
@@ -202,7 +210,7 @@ func newBenchOn(t *testing.T, policy string, ext agent.External) *bench {
 
 func (b *bench) claim() runs.SkillRun {
 	b.t.Helper()
-	r, err := b.runs.Submit(b.t.Context(), runs.Request{Ref: "promo#claim", Caller: b.caller, CallerLabel: "Widget"})
+	r, err := b.runs.Submit(b.t.Context(), runs.Request{Ref: "promo#claim", Caller: b.caller, CallerLabel: "Widget", Confirmed: b.confirmed})
 	if err != nil {
 		b.t.Fatal(err)
 	}
@@ -320,6 +328,49 @@ func TestRepairPolicyAndLimits(t *testing.T) {
 		}
 		if rep := b.repaired(); rep.Status != repair.StatusFixed {
 			t.Fatalf("%+v", rep)
+		}
+	})
+	t.Run("a payment the owner confirmed is not run again", func(t *testing.T) {
+		for _, policy := range []string{"", "ask"} {
+			b := newBenchFrom(t, strings.Replace(promo, "mutates: true", `mutates: true, risk: ["pays"]`, 1), policy, nil)
+			sk, err := b.sk.Get(t.Context(), "promo")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.confirmed = sk.TreeHash
+			if r := b.claim(); r.Failure == nil || r.Failure.Kind != scripthost.FailUI {
+				t.Fatalf("%+v", r)
+			}
+			select {
+			case rep := <-b.done:
+				t.Fatalf("repaired a payment: %+v", rep)
+			case <-time.After(300 * time.Millisecond):
+			}
+			b.asks.mu.Lock()
+			if len(b.asks.got) != 0 {
+				t.Fatal("offered to repair a payment")
+			}
+			b.asks.mu.Unlock()
+		}
+	})
+	t.Run("a repair the owner asks for does not pay again", func(t *testing.T) {
+		b := newBenchFrom(t, strings.Replace(promo, "mutates: true", `mutates: true, risk: ["pays"]`, 1), "", nil)
+		sk, err := b.sk.Get(t.Context(), "promo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.confirmed = sk.TreeHash
+		r := b.claim()
+		if _, err := b.rep.Repair(t.Context(), r.ID); err != nil {
+			t.Fatal(err)
+		}
+		rep := b.repaired()
+		list, err := b.runs.List(t.Context(), "promo", "", 10)
+		if err != nil || rep.Resumed != "" || len(list) != 1 {
+			t.Fatalf("the payment ran again: %+v %v %v", rep, list, err)
+		}
+		if after, err := b.sk.Get(t.Context(), "promo"); err != nil || after.TreeHash == sk.TreeHash {
+			t.Fatal("the skill was not fixed", err)
 		}
 	})
 	t.Run("a fix that fails the same way is not retried", func(t *testing.T) {

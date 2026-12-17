@@ -921,7 +921,7 @@
                     "$ref": "#/$defs/imageUrl"
                   },
                   "action": {
-                    "$ref": "#/$defs/action"
+                    "$ref": "#/$defs/openAction"
                   }
                 },
                 "required": ["id", "title"],
@@ -977,7 +977,7 @@
               "maximum": 2000
             },
             "action": {
-              "$ref": "#/$defs/action"
+              "$ref": "#/$defs/answerAction"
             },
             "fallback": {
               "$ref": "#/$defs/label"
@@ -992,6 +992,9 @@
           "properties": {
             "type": {
               "const": "check"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
             },
             "label": {
               "type": "string",
@@ -1035,15 +1038,18 @@
               "$ref": "#/$defs/label"
             }
           },
-          "required": ["type", "items", "action"],
+          "required": ["type", "items"],
           "additionalProperties": false,
-          "description": "The tap runs the action with id and done."
+          "description": "The server keeps the ticks. With an action the tap also runs it with id and done. id names the block: the ticks stay with it when you send the widget again."
         },
         {
           "type": "object",
           "properties": {
             "type": {
               "const": "counter"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
             },
             "label": {
               "type": "string",
@@ -1075,15 +1081,18 @@
               "$ref": "#/$defs/label"
             }
           },
-          "required": ["type", "label", "value", "action"],
+          "required": ["type", "label", "value"],
           "additionalProperties": false,
-          "description": "The tap runs the action with delta, and with undo: true when it takes the last tap back."
+          "description": "The server keeps the value. With an action the tap also runs it with delta, and with undo: true when it takes the last tap back. id names the block: another id starts anew, like water-2026-12-17."
         },
         {
           "type": "object",
           "properties": {
             "type": {
               "const": "choice"
+            },
+            "id": {
+              "$ref": "#/$defs/id"
             },
             "label": {
               "type": "string",
@@ -1116,15 +1125,15 @@
               "$ref": "#/$defs/id"
             },
             "action": {
-              "$ref": "#/$defs/action"
+              "$ref": "#/$defs/answerAction"
             },
             "fallback": {
               "$ref": "#/$defs/label"
             }
           },
-          "required": ["type", "label", "options", "action"],
+          "required": ["type", "label", "options"],
           "additionalProperties": false,
-          "description": "The tap runs the action with chosen, the id of the option."
+          "description": "The server keeps the choice. With an action the tap also runs it with chosen, the id of the option; answer keeps it for you in widgets_list."
         },
         {
           "type": "object",
@@ -1438,6 +1447,16 @@
       "type": "string",
       "pattern": "^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?#[A-Za-z_][A-Za-z0-9_]{0,63}$",
       "description": "The skill function the owner runs by clicking, as slug#function. A skill's widget may name only its own functions."
+    },
+    "answerAction": {
+      "type": "string",
+      "pattern": "^(?:answer|[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?#[A-Za-z_][A-Za-z0-9_]{0,63})$",
+      "description": "A skill function as slug#function, or answer: what the owner says is kept for you in widgets_list."
+    },
+    "openAction": {
+      "type": "string",
+      "pattern": "^(?:open:/(?:achievements|backups|calendar|contacts|inbox|settings|stash|support|wallet)|[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?#[A-Za-z_][A-Za-z0-9_]{0,63})$",
+      "description": "A skill function as slug#function, or open: and a page of the panel, like open:/wallet."
     },
     "shotAction": {
       "type": "string",
@@ -2123,7 +2142,7 @@
           "type": "boolean"
         },
         "action": {
-          "$ref": "#/$defs/action"
+          "$ref": "#/$defs/openAction"
         }
       },
       "required": ["title"],
@@ -2158,7 +2177,7 @@
           "type": "boolean"
         },
         "action": {
-          "$ref": "#/$defs/action"
+          "$ref": "#/$defs/openAction"
         },
         "fields": {
           "$ref": "#/$defs/fields"

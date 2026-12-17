@@ -253,20 +253,28 @@ export interface FaceCheckItem {
 
 export interface WidgetCheckBlock extends FaceBlock {
   type: "check"
+  /** Names the block across versions, so what the owner tapped stays with it. */
+  id?: string
   label?: string
   items: FaceCheckItem[]
   empty?: string
-  action: string
+  /** Left out, the tap only changes what the widget shows. */
+  action?: string
 }
 
 export interface WidgetCounterBlock extends FaceBlock {
   type: "counter"
+  /** Names the block across versions, so what the owner tapped stays with it. */
+  id?: string
   label: string
   value: number
   step?: number
   goal?: number
   unit?: string
-  action: string
+  /** Left out, the tap only changes what the widget shows. */
+  action?: string
+  /** The step Undo takes back, written by the server. */
+  undo?: number
 }
 
 export interface FaceOption {
@@ -276,10 +284,13 @@ export interface FaceOption {
 
 export interface WidgetChoiceBlock extends FaceBlock {
   type: "choice"
+  /** Names the block across versions, so what the owner tapped stays with it. */
+  id?: string
   label: string
   options: FaceOption[]
   chosen?: string
-  action: string
+  /** Left out, the tap only changes what the widget shows. */
+  action?: string
 }
 
 export interface WidgetPromptBlock extends FaceBlock {

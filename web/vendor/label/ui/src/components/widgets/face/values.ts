@@ -10,7 +10,10 @@ export function nextFaceValue(block: WidgetFaceBlock, before: FaceValue | undefi
     return { ...now, count, last: value.undo ? 0 : value.delta }
   }
   if (block.type === "choice" && value.kind === "choice") return { ...now, chosen: value.id }
-  if (block.type === "prompt" && value.kind === "prompt") return { ...now, sent: true }
+  if (block.type === "prompt" && value.kind === "prompt") {
+    const { text: _unsent, ...rest } = now
+    return { ...rest, sent: true }
+  }
   return now
 }
 

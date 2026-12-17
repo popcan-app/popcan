@@ -82,7 +82,7 @@ function Picture({ src, alt, fx, fy, zoom }: { src: string; alt: string; fx: num
 }
 
 function Prompt({ node, send }: { node: FaceInputNode; send: Handlers["send"] }) {
-  const [value, setValue] = useState("")
+  const [value, setValue] = useState(node.text ?? "")
   const ready = value.trim() !== ""
   const submit = (event: FormEvent) => {
     event.preventDefault()
@@ -295,7 +295,7 @@ function Nodes({ nodes, handlers }: { nodes: readonly FaceNode[]; handlers: Hand
       case "input":
         return (
           <span key={key} style={{ color: color(n.ink) }}>
-            <Prompt node={n} send={handlers.send} />
+            <Prompt key={n.text} node={n} send={handlers.send} />
           </span>
         )
       case "scroll":

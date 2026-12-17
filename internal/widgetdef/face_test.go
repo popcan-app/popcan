@@ -393,6 +393,7 @@ func FuzzFace(f *testing.F) {
 				t.Fatal("a view holds a secret")
 			}
 		}
+		checkTaps(t, v)
 		raw, err := json.Marshal(w)
 		if err != nil {
 			t.Fatal(err)

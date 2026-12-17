@@ -187,6 +187,7 @@ type ownerFollow struct {
 	agent  followAgent
 	caller func(ctx context.Context, r runs.SkillRun) (skills.Caller, error)
 	moved  func(ctx context.Context, taskID, runID, next string)
+	tapped func(ctx context.Context, run, next string)
 	failed func(ctx context.Context, chat agent.Chat)
 	retry  time.Duration
 }
@@ -240,6 +241,9 @@ func (f *ownerFollow) run(ctx context.Context, id string, restarted bool) {
 		return
 	}
 	_, _ = f.runs.Settle(ctx, id, runs.StatusContinued, "", next.ID)
+	if r.CallerKind == skills.CallerWidget && f.tapped != nil {
+		f.tapped(ctx, id, next.ID)
+	}
 	if r.TaskID != "" {
 		f.moved(ctx, r.TaskID, id, next.ID)
 	}
@@ -341,7 +345,7 @@ func (a *App) followOwner(ctx context.Context) *ownerFollow {
 	base, stop := context.WithCancel(context.WithoutCancel(ctx))
 	f := &ownerFollow{
 		ctx: base, signIn: a.Surfaces.SignIn, asks: a.Surfaces.Asks, runs: a.Agents.Runs, skills: a.Agents.Skills, works: a.Works, agent: a.Agents.Agent,
-		caller: a.runCaller, moved: a.Agents.Tasks.Continued, retry: chatRetry,
+		caller: a.runCaller, moved: a.Agents.Tasks.Continued, tapped: a.Agents.Widgets.RunMoved, retry: chatRetry,
 		failed: func(ctx context.Context, c agent.Chat) {
 			a.Agents.Tasks.Report(ctx, c.TaskID, c.ID, runs.StatusFailed)
 			_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Tasks", Title: "A task failed: " + c.Title, Body: "It needed you and could not go on."})

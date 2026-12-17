@@ -1363,6 +1363,21 @@ export type MessageKey =
   | "home.summary.inbox.caption"
   | "home.summary.inbox.title"
   | "home.summary.label"
+  | "home.tap.confirm"
+  | "home.tap.goesTo"
+  | "home.tap.lost"
+  | "home.tap.refused.busy"
+  | "home.tap.refused.changed"
+  | "home.tap.refused.denied"
+  | "home.tap.refused.failed"
+  | "home.tap.refused.gone"
+  | "home.tap.refused.input"
+  | "home.tap.refused.limit"
+  | "home.tap.refused.lost"
+  | "home.tap.refused.notApproved"
+  | "home.tap.refused.nothingToUndo"
+  | "home.tap.refused.paused"
+  | "home.tap.stale"
   | "home.today.none"
   | "home.widget.earlier"
   | "home.widget.empty"
@@ -1370,6 +1385,7 @@ export type MessageKey =
   | "home.widget.later"
   | "home.widget.more"
   | "home.widget.noData"
+  | "home.widget.offline"
   | "home.widget.open"
   | "hosting.need.description"
   | "hosting.need.title"
@@ -5539,10 +5555,26 @@ export interface MessageArgs {
   "home.run.started": { name: string | number }
   "home.server.uptimeHours": { hours: number }
   "home.summary.devices.caption": { total: string | number }
+  "home.tap.confirm": { name: string | number }
+  "home.tap.goesTo": { skill: string | number }
+  "home.tap.lost": { name: string | number }
+  "home.tap.refused.busy": { name: string | number }
+  "home.tap.refused.changed": { name: string | number }
+  "home.tap.refused.denied": { name: string | number }
+  "home.tap.refused.failed": { name: string | number }
+  "home.tap.refused.gone": { name: string | number }
+  "home.tap.refused.input": { name: string | number }
+  "home.tap.refused.limit": { name: string | number }
+  "home.tap.refused.lost": { name: string | number }
+  "home.tap.refused.notApproved": { name: string | number }
+  "home.tap.refused.nothingToUndo": { name: string | number }
+  "home.tap.refused.paused": { name: string | number }
+  "home.tap.stale": { name: string | number }
   "home.widget.earlier": { title: string | number }
   "home.widget.failing": { names: string | number }
   "home.widget.later": { title: string | number }
   "home.widget.more": { count: string | number }
+  "home.widget.offline": { time: string | number }
   "hosting.page.status": { plans: number; providers: number }
   "hosting.provider.plans": { name: string | number }
   "hostingp.plan.cpu": { count: number }

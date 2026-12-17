@@ -115,6 +115,9 @@ func TestSchemaMatchesKit(t *testing.T) {
 		if typ == "prompt" {
 			want = slices.DeleteFunc(want, func(k string) bool { return k == "via" })
 		}
+		if typ == "counter" {
+			want = slices.DeleteFunc(want, func(k string) bool { return k == "undo" })
+		}
 		if typ == "reveal" {
 			want = []string{"button", "fallback", "label", "secret", "type"}
 		}

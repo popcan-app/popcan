@@ -89,6 +89,8 @@ func ErrToHTTP(err error) error {
 		return huma.Error409Conflict(ErrStale.Error())
 	case errors.Is(err, ErrChanged):
 		return huma.Error409Conflict("the skill changed since it was shown; look at it again")
+	case errors.Is(err, ErrUnconfirmed):
+		return huma.Error409Conflict("this function pays; the owner has to confirm it first")
 	case errors.Is(err, ErrNotApproved):
 		return huma.Error409Conflict("the owner has not approved this version of the function")
 	case errors.Is(err, ErrDenied):

@@ -885,7 +885,7 @@ func widgetTools(d Deps) []Tool {
 	return []Tool{
 		widgetPreviewTool(d),
 		{
-			Name: "widgets_list", Scope: "widgets.read", Description: "The owner's widgets that you made, with their face and blocks as you wrote them; the secrets of reveal blocks are left out.", Schema: obj(nil),
+			Name: "widgets_list", Scope: "widgets.read", Description: "The owner's widgets that you made, with their face and blocks as they are now: what the owner ticked, counted and chose is in them, and answers holds what the owner told you through a choice or a prompt with the action answer. The secrets of reveal blocks are left out.", Schema: obj(nil),
 			Call: func(ctx context.Context, c Caller, _ json.RawMessage) (Result, error) {
 				l, err := d.Widgets.List(ctx, c.widgetOwner())
 				if err != nil {

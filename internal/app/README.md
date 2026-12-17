@@ -16,6 +16,8 @@ Skill engine (`scripts.go`): `WithScripts(engine)` is for tests; `WithScriptCont
 
 Agents: `wireWork` builds the work registry (`internal/work`) on the single-phone slots manager and trace store (`internal/trace`, pruned hourly by `traces.keepDays` and `traces.maxMiB`), sweeps idle works every 30 s, tags flows with the work holding their app and copies flow metadata into the work's trace. `wire` exposes `agentDevices`, `leasedWeb` over `webcontent.Service`, and `leasedLogs` over `agentLogs` behind the work's lease and per-`(package, profile)` app policy (`appGate`). Profiles `0..999` use `"com.pkg"` or `"com.pkg@<user>"` (`deviceapi.FormatAppTarget`), including profile overrides of primary-user blocks on displays, launches, stops, freezes, opens, live app databases (`applive`), and terminal `pm.clear` / `am.force-stop`. `wireSkillApps` keeps `device_packages` for `fleet.PhoneID` (`presence.go`, DECISIONS 129), wires single-phone skill presence/pause/hold/resume cards and delete hooks, and checks `Skills.Ready` in `runLeases.Hold`.
 
+Widget taps (`widgettap.go`, DECISIONS 141): `widgetRunner` runs a widget's functions as caller `widget`, `widgetPayments` puts a payment request to `internal/asks` before one that pays, unless automatic payments are on and the run itself asks. A run that goes on after the owner's answer takes its tap along (`ownerFollow.tapped`).
+
 ## Sign-ins
 
 `signin.go` wires `internal/signin` to tools, skills and tasks and goes on with waiting runs and scheduled chats after the answer; what waited when the server stopped is settled at start. `signinphone.go` checks the app, its signer and the window, or the page's origin, and types (DECISIONS 138).

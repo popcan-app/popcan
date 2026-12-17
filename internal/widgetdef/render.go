@@ -1,6 +1,7 @@
 package widgetdef
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/barcode"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 // Parse decodes a stored widget with unknown fields refused and checks it.
@@ -97,7 +99,7 @@ func RenderWith(w WidgetDefinition, look Look) (WidgetDefinition, error) {
 		return WidgetDefinition{}, &Error{Path: "blocks", Code: "invalid"}
 	}
 	w.Blocks = bs
-	r := &renderer{look: look}
+	r := &renderer{look: look, maker: cmp.Or(textcap.Line(w.Maker, MaxFaceLabel), DefaultMaker)}
 	if w.Face != nil {
 		if w.Face, err = cloneFace(w.Face); err != nil {
 			return WidgetDefinition{}, &Error{Path: "face", Code: "invalid"}
@@ -138,6 +140,7 @@ func cloneFace(f *Face) (*Face, error) {
 type renderer struct {
 	cells int
 	look  Look
+	maker string
 }
 
 func (r *renderer) face(f *Face) error {
@@ -211,7 +214,9 @@ func (r *renderer) blocks(path string, bs Blocks) error {
 				return err
 			}
 		case *Prompt:
-			v.Via = skillOf(v.Action)
+			if v.Via = skillOf(v.Action); v.Action == ActionAnswer {
+				v.Via = r.maker
+			}
 		case *Scroll:
 			for j := range v.Items {
 				v.Items[j].Image = media(v.Items[j].Image)

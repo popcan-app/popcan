@@ -101,6 +101,7 @@ type HomeWidget struct {
 	By        string         `json:"by"`
 	Skill     string         `json:"skill,omitempty"`
 	UpdatedAt int64          `json:"updatedAt,omitempty"`
+	Rev       int64          `json:"rev,omitempty" doc:"Grows with every tap and save of the widget"`
 	Hidden    bool           `json:"hidden"`
 	Builtin   bool           `json:"builtin"`
 	Body      HomeWidgetBody `json:"body"`
@@ -108,6 +109,7 @@ type HomeWidget struct {
 	Definition *widgetdef.WidgetDefinition `json:"definition,omitempty"`
 	Failing    []string                    `json:"failing,omitempty" maxItems:"64" doc:"Actions of the definition whose function's last run failed"`
 	Paused     []string                    `json:"paused,omitempty" maxItems:"64" doc:"Actions of the definition whose skill is paused because its app is not installed; shown off"`
+	Taps       map[string]string           `json:"taps,omitempty" doc:"The action id of everything that can be pressed, by its place in the definition; widgets-tap takes it"`
 }
 
 type WidgetSource interface {
@@ -166,6 +168,9 @@ func finite(f float64) float64 {
 	return f
 }
 
+// Shown is one widget of a source as Widgets answers it, before the owner's layout.
+func Shown(src string, w HomeWidget) (HomeWidget, bool) { return clean(src, false, w) }
+
 func clean(src string, builtin bool, w HomeWidget) (HomeWidget, bool) {
 	if !idRe.MatchString(w.ID) {
 		return HomeWidget{}, false
@@ -197,10 +202,11 @@ func clean(src string, builtin bool, w HomeWidget) (HomeWidget, bool) {
 		}
 		w.Failing = failing
 		w.Paused = cleanRefs(w.Paused)
+		w.Taps = widgetdef.TapIDs(*w.Definition)
 		return w, w.Title != ""
 	}
 	w.Failing = nil
-	w.Paused = nil
+	w.Paused, w.Taps = nil, nil
 	b := &w.Body
 	b.Kind = oneOf(b.Kind, Kinds, "text")
 	b.Value = textcap.Line(b.Value, maxShort)

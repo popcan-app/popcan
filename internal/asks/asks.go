@@ -95,6 +95,8 @@ type Request struct {
 	Known    bool
 	Currency string
 	To       string
+	// TTL shortens how long the owner has.
+	TTL time.Duration
 	// Grant lets the owner allow this kind of step always. Payments take none.
 	Grant string
 }
@@ -163,6 +165,9 @@ type Service struct {
 func New(d Deps) *Service {
 	return &Service{d: d, codes: map[string]code{}, wake: make(chan struct{})}
 }
+
+// PaysItself says whether the owner turned automatic payments on.
+func (s *Service) PaysItself(ctx context.Context) bool { return s.d.Policy(ctx).Pays }
 
 func (s *Service) OnClosed(f func(ctx context.Context, a Ask)) {
 	s.mu.Lock()
@@ -236,6 +241,9 @@ func (s *Service) row(c Caller, r Request, b string, now time.Time) db.AskInsert
 	ttl := TTL
 	if c.Unattended {
 		ttl = UnattendedTTL
+	}
+	if r.TTL > 0 {
+		ttl = min(ttl, r.TTL)
 	}
 	fields := r.Fields
 	if fields == nil {

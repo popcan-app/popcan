@@ -1,29 +1,12 @@
 import {
   nextFaceValue,
   widgetBlockAt,
-  type ActionOutput,
   type FaceSecret,
   type FaceTapValue,
   type FaceValue,
   type FaceValues,
   type WidgetDefinition,
 } from "@popcan/ui"
-
-/** What a tap on a face sends to the skill function. */
-export function tapParams(value: FaceTapValue): ActionOutput {
-  switch (value.kind) {
-    case "check":
-      return { id: value.id, done: value.done }
-    case "count":
-      return value.undo ? { delta: value.delta, undo: true } : { delta: value.delta }
-    case "choice":
-      return { chosen: value.id }
-    case "prompt":
-      return { text: value.text }
-    default:
-      return { id: value.id }
-  }
-}
 
 /** What the owner tapped since the widget was saved, by widget and by block; a newer widget forgets it. */
 export type Taps = Readonly<Record<string, { at: number; values: FaceValues }>>
@@ -38,6 +21,16 @@ export function withValue(taps: Taps, id: string, at: number, path: string, valu
   if (value) values[path] = value
   else delete values[path]
   return { ...taps, [id]: { at, values } }
+}
+
+/** The taps without what they opened; with a path only that one closes. */
+export function concealed(taps: Taps, id?: string, path?: string): Taps {
+  let next = taps
+  for (const [widget, { at, values }] of Object.entries(taps))
+    for (const [p, v] of Object.entries(values))
+      if ((v.secret || v.opening) && (id ?? widget) === widget && (path ?? p) === p)
+        next = withValue(next, widget, at, p, undefined)
+  return next
 }
 
 export function tapped(
@@ -59,27 +52,6 @@ export function tapped(
     default:
       return taps
   }
-}
-
-/** Takes back one tap whose run could not start, without the taps made meanwhile. */
-export function untapped(
-  taps: Taps,
-  id: string,
-  at: number,
-  path: string,
-  value: FaceTapValue,
-  before: FaceValue | undefined,
-): Taps {
-  const now = tapsOf(taps, id, at)[path]
-  if (!now) return taps
-  if (value.kind === "count" && now.count !== undefined)
-    return withValue(taps, id, at, path, { ...now, count: Math.round((now.count - value.delta) * 1e6) / 1e6, last: 0 })
-  if (value.kind === "check") {
-    const { [value.id]: _now, ...others } = now.done ?? {}
-    const was = before?.done?.[value.id]
-    return withValue(taps, id, at, path, { ...now, done: was === undefined ? others : { ...others, [value.id]: was } })
-  }
-  return withValue(taps, id, at, path, before)
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v)

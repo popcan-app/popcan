@@ -261,3 +261,32 @@ test("pays", async () => { expect(await payThenMore({})).toEqual(undefined) })`,
 		t.Fatalf("%+v", run)
 	}
 }
+
+func TestAPaymentAllowedOnAWidgetIsNotAskedTwice(t *testing.T) {
+	widget := skills.Caller{Kind: skills.CallerWidget, ID: skills.CallerWidget}
+	for name, tc := range map[string]struct {
+		fn    string
+		hooks func(tree string) skills.Hooks
+		asked int
+	}{
+		"the version that was allowed": {"buy", func(tree string) skills.Hooks { return skills.Hooks{Confirmed: tree} }, 0},
+		"another version":              {"buy", func(string) skills.Hooks { return skills.Hooks{Confirmed: "other"} }, 1},
+		"nobody was asked":             {"buy", func(string) skills.Hooks { return skills.Hooks{} }, 1},
+		"a run that goes on":           {"buy", func(tree string) skills.Hooks { return skills.Hooks{Confirmed: tree, ResumeOf: "run_0"} }, 1},
+		"the skill names an amount":    {"pay", func(tree string) skills.Hooks { return skills.Hooks{Confirmed: tree} }, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := &owns{}
+			svc := askService(t, o)
+			sk, err := svc.Get(t.Context(), "shop")
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := tc.hooks(sk.TreeHash)
+			h.RunID = "run_1"
+			if _, err := svc.Call(t.Context(), widget, "shop#"+tc.fn, nil, h); err != nil || len(o.asked) != tc.asked {
+				t.Fatal(err, o.asked)
+			}
+		})
+	}
+}
