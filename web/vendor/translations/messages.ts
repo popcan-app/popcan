@@ -694,7 +694,6 @@ export type MessageKey =
   | "apps.phone.google.removeText"
   | "apps.phone.google.removeTitle"
   | "apps.phone.google.screen"
-  | "apps.phone.google.signIn"
   | "apps.phone.google.signInText"
   | "apps.phone.google.title"
   | "apps.phone.image.busy"

@@ -1,5 +1,5 @@
-import { AuthLayout, Button, Switch } from "@popcan/ui"
-import { useState } from "react"
+import { AuthLayout, Button, Callout, Switch } from "@popcan/ui"
+import { useEffect, useState } from "react"
 import { agreementsDecide, deviceGet, deviceStop, type AgreementOverview, type AgreementView } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
@@ -11,6 +11,7 @@ import { deleteSession } from "../shell/session"
 import { brand } from "./brand"
 
 const PHONE_MS = 5_000
+const AGAIN_MS = 15_000
 
 function Service({
   view,
@@ -44,6 +45,18 @@ export function AgreementsGate({ overview, onDone }: { overview: AgreementOvervi
   const device = useQuery("device:gate", () => deviceGet(), PHONE_MS)
   const answer = useAct(onDone)
   const phone = useAct(device.reload)
+  // Another tab may have answered meanwhile. A click here would take that answer back.
+  useEffect(() => {
+    const look = () => {
+      if (!document.hidden) onDone()
+    }
+    const timer = setInterval(look, AGAIN_MS)
+    document.addEventListener("visibilitychange", look)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener("visibilitychange", look)
+    }
+  }, [onDone])
   const sent = choices(list, off)
   const again = isAgain(list)
   const state = device.data?.state
@@ -82,6 +95,11 @@ export function AgreementsGate({ overview, onDone }: { overview: AgreementOvervi
         </>
       }
     >
+      {overview.leftover ? (
+        <Callout tone="neutral" title={t("apps.phone.services.leftover")}>
+          {t("apps.phone.services.leftoverText")}
+        </Callout>
+      ) : null}
       {list.map((v) => (
         <Service
           key={v.service}

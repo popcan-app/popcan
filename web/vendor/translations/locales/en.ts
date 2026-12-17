@@ -679,7 +679,6 @@ const messages: Messages = {
   "apps.phone.google.removeText": "Apps on the phone can no longer use this account, and what they have not synced may be lost. The account itself stays at Google.",
   "apps.phone.google.removeTitle": "Remove {email} from the phone?",
   "apps.phone.google.screen": "Google sign-in",
-  "apps.phone.google.signIn": "Sign in to Google",
   "apps.phone.google.signInText": "Type on the phone's screen below. Popcan passes your typing to the phone and keeps none of it, and agents can't see this screen.",
   "apps.phone.google.title": "Google accounts",
   "apps.phone.image.busy": "Looking for a new version",
