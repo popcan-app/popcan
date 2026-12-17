@@ -9,6 +9,8 @@ import type { RejectReason } from "../data-display/files"
 import { percentOf } from "./app-state"
 import { shortText } from "./store-content"
 
+const APP_FILES = ".apk,.apks,.xapk,.apkm,.zip"
+
 export interface ApkDropLabels {
   title: string
   activeTitle: string
@@ -21,7 +23,7 @@ export interface ApkDropLabels {
 }
 
 export const apkDropLabels: ApkDropLabels = {
-  title: "Drop an .apk file here",
+  title: "Drop an app file here",
   activeTitle: "Release to read the file",
   description: "Popcan shows who signed it and what it asks for before anything is installed.",
   button: "Choose a file",
@@ -29,7 +31,7 @@ export const apkDropLabels: ApkDropLabels = {
   retry: dropZoneLabels.retryLabel,
   failed: dropZoneLabels.failedLabel,
   rejected: {
-    type: "This is not an .apk file.",
+    type: "This is not an app file. Their names end in .apk, .apks, .xapk or .apkm.",
     size: "This file is too big.",
     count: "Choose one file at a time.",
   },
@@ -81,7 +83,7 @@ function ApkDrop({
   return (
     <DropZone
       data-slot="apk-drop"
-      accept=".apk"
+      accept={APP_FILES}
       multiple={false}
       maxSize={maxSize}
       disabled={Boolean(disabledReason) || (upload !== undefined && !upload.error)}

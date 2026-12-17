@@ -18,7 +18,7 @@ export const stageOverlayLabels: StageOverlayLabels = {
     waking: "Waking up",
     asleep: "Asleep",
     sleeping: "Going to sleep",
-    failed: "Couldn't start the device",
+    failed: "Couldn't start the phone",
     connecting: "Connecting",
     reconnecting: "Reconnecting",
   },

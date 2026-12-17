@@ -19,7 +19,7 @@ export interface StageControlsLabels extends Record<StageControlId, string> {
 }
 
 export const stageControlsLabels: StageControlsLabels = {
-  label: "Device controls",
+  label: "Phone controls",
   back: "Back",
   home: "Home",
   recents: "Recents",
@@ -29,9 +29,9 @@ export const stageControlsLabels: StageControlsLabels = {
   volumeDown: "Volume down",
   power: "Power",
   rotate: "Rotate",
-  keyboard: "Type on the device",
-  clipboardPaste: "Paste to device",
-  clipboardCopy: "Copy from device",
+  keyboard: "Type on the phone",
+  clipboardPaste: "Paste to the phone",
+  clipboardCopy: "Copy from the phone",
   screenshot: "Screenshot",
   fullscreen: "Full screen",
 }

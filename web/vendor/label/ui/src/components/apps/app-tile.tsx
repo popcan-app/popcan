@@ -128,7 +128,7 @@ export interface AddAppTileLabels {
 
 export const addAppTileLabels: AddAppTileLabels = {
   label: "Install an app",
-  description: "Google Play, F-Droid or a file",
+  description: "From a store or a file",
 }
 
 interface AddAppTileOwnProps {

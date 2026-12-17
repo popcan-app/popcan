@@ -39,13 +39,13 @@ export interface CameraInputLabels {
 }
 
 export const cameraInputCardLabels: CameraInputLabels = {
-  title: "Camera input",
+  title: "Camera",
   camera: "Camera",
   mode: "Picture source",
   modes: { "test-card": "Test card", none: "No picture", file: "File", live: "Your camera" },
   modeDescriptions: {
     "test-card": "Colour bars the apps can scan",
-    none: "Apps see a black frame",
+    none: "Apps see a black picture",
     file: "An image or video you choose",
     live: "The camera of this browser",
   },
@@ -53,7 +53,7 @@ export const cameraInputCardLabels: CameraInputLabels = {
   denied: "The browser blocked the camera. Allow it in the site settings, then start again.",
   error: "The camera input stopped.",
   noFile: "No file chosen",
-  noPicture: "Apps see a black frame",
+  noPicture: "Apps see a black picture",
   idle: "Not sending a picture",
   chooseFile: "Choose file",
   replaceFile: "Replace file",
