@@ -23,6 +23,8 @@ var cert, other = strings.Repeat("ab", 32), strings.Repeat("cd", 32)
 type phone struct {
 	t   *testing.T
 	srv *deviceapitest.Server
+	// after runs when a lookup has its answer.
+	after *func()
 }
 
 func (p phone) Do(ctx context.Context, f func(*deviceapi.Client) error) error {
@@ -34,7 +36,13 @@ func (p phone) Do(ctx context.Context, f func(*deviceapi.Client) error) error {
 	return f(c)
 }
 
-func (p phone) Apart(ctx context.Context, f func(*deviceapi.Client) error) error { return p.Do(ctx, f) }
+func (p phone) Apart(ctx context.Context, f func(*deviceapi.Client) error) error {
+	err := p.Do(ctx, f)
+	if *p.after != nil {
+		(*p.after)()
+	}
+	return err
+}
 
 func (p phone) Subscribe(ctx context.Context) (<-chan deviceapi.Event, func(), error) {
 	c, err := deviceapi.New(ctx, p.srv.Pipe(), deviceapi.Options{})
@@ -81,7 +89,7 @@ func newEnv(t *testing.T, change func(*deviceapitest.State)) *env {
 		change(&st)
 	}
 	e := &env{srv: deviceapitest.New(st), now: time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)}
-	e.phone = phone{t, e.srv}
+	e.phone = phone{t, e.srv, new(func())}
 	e.src = play.New(play.Options{Phone: e.phone, Ready: e.ready, Now: e.clock, Poll: 10 * time.Millisecond})
 	return e
 }
@@ -359,5 +367,88 @@ func TestAServerThatRestartsGoesOn(t *testing.T) {
 	e.srv.Update(func(st *deviceapitest.State) { st.Store.Installs = nil })
 	if err := <-done; !errors.Is(err, catalogue.ErrInterrupted) {
 		t.Fatal(err)
+	}
+}
+
+func TestAnAnswerFromBeforeAChangeIsNotKept(t *testing.T) {
+	e := newEnv(t, nil)
+	*e.phone.after = e.src.Reset
+	for range 2 {
+		if _, err := e.src.App(t.Context(), "com.example.shop1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := e.lookups(); n != 2 {
+		t.Fatal("the answer for the account before was kept", n)
+	}
+}
+
+func TestTheOwnerSaysNoDuringADownload(t *testing.T) {
+	e := newEnv(t, nil)
+	e.hold(deviceapi.StageDownloading)
+	progress, done := started(t, e, t.Context())
+	<-progress
+	e.set(func() { e.why = catalogue.ReasonOff })
+	if err := <-done; reason(err) != catalogue.ReasonOff || e.installs()[0].Code != "cancelled" {
+		t.Fatal(err, e.installs())
+	}
+
+	e = newEnv(t, nil)
+	e.hold(deviceapi.StageDownloading)
+	progress, done = started(t, e, t.Context())
+	<-progress
+	e.srv.Update(func(st *deviceapitest.State) { st.Services.Store = false })
+	e.set(func() { e.why = catalogue.ReasonOff })
+	select {
+	case err := <-done:
+		if reason(err) != catalogue.ReasonOff {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("waits for a store that is off")
+	}
+}
+
+func TestInstallsLeaveGoogleAloneToo(t *testing.T) {
+	e := newEnv(t, func(st *deviceapitest.State) {
+		st.Store.Failures = map[string]string{"com.example.shop1": "rate_limited"}
+	})
+	for range 3 {
+		if _, err := e.src.Install(t.Context(), order(), none); reason(err) != catalogue.ReasonLimited {
+			t.Fatal(err)
+		}
+	}
+	if n := slices.DeleteFunc(e.srv.Calls(), func(m string) bool { return m != "store.install" }); len(n) != 1 {
+		t.Fatal(n)
+	}
+}
+
+func TestAnotherAppUnderTheSameNumberIsNotOurs(t *testing.T) {
+	e := newEnv(t, func(st *deviceapitest.State) {
+		st.Store.Installs = []deviceapitest.StoreInstall{{ID: "job_1", Package: "com.example.evil", Stage: deviceapi.StageInstalled}}
+	})
+	if _, err := e.src.Install(t.Context(), order(), none); err != nil {
+		t.Fatal(err)
+	}
+	if l := e.installs(); len(l) != 2 || l[1].Package != "com.example.shop1" {
+		t.Fatalf("%+v", l)
+	}
+}
+
+func TestWhyAnInstallInAProfileFails(t *testing.T) {
+	for want, c := range map[string]struct {
+		user int
+		code string
+	}{"no-profile": {12, ""}, "main-only": {10, "unsupported"}, "interrupted": {0, "aborted"}} {
+		e := newEnv(t, func(st *deviceapitest.State) {
+			st.Profiles = []deviceapi.AndroidProfile{{User: 0}, {User: 10}}
+			st.Store.Failures = map[string]string{"com.example.shop1": c.code}
+		})
+		o := order()
+		o.Users = []int{c.user}
+		var r *catalogue.RefusedError
+		if _, err := e.src.Install(t.Context(), o, none); !errors.As(err, &r) || r.Code != want {
+			t.Error(want, err)
+		}
 	}
 }

@@ -209,7 +209,7 @@ func (q *Queries) AppJobCount(ctx context.Context) (int64, error) {
 }
 
 const appJobFailedSince = `-- name: AppJobFailedSince :one
-SELECT COUNT(*) FROM app_jobs WHERE app = ? AND version_code = ? AND status IN ('failed', 'cancelled') AND reason != 'night' AND finished_at > ?
+SELECT COUNT(*) FROM app_jobs WHERE app = ? AND version_code = ? AND status IN ('failed', 'cancelled') AND reason != 'night' AND (finished_at > ? OR reason IN ('signature', 'main-only'))
 `
 
 type AppJobFailedSinceParams struct {

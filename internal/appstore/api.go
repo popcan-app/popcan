@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/apphistory"
 	"github.com/popcan-app/popcan/internal/appinstall"
 	"github.com/popcan-app/popcan/internal/catalogue"
 	"github.com/popcan-app/popcan/internal/storepics"
@@ -100,7 +101,9 @@ func Register(s *api.Server, svc *Service, names func(ctx context.Context, token
 			}
 		},
 		) (*struct{ Body appinstall.AppJob }, error) {
-			j, err := svc.Install(ctx, in.Source, in.Body.ID, in.Body.VersionCode, appinstall.Caller(ctx, names), appinstall.How{Permissions: in.Body.Permissions, Users: in.Body.Users})
+			by := appinstall.Caller(ctx, names)
+			how := appinstall.How{Permissions: in.Body.Permissions, Users: in.Body.Users, Held: by.Kind != apphistory.KindOwner}
+			j, err := svc.Install(ctx, in.Source, in.Body.ID, in.Body.VersionCode, by, how)
 			if err != nil {
 				return nil, apiErr(err)
 			}

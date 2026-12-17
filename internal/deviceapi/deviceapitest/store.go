@@ -25,6 +25,8 @@ type StoreState struct {
 	// Failures ends the install of a package with a code, Refuse every lookup.
 	Failures map[string]string
 	Refuse   string
+	// Late ends the install of a package with a code after Android has the app.
+	Late map[string]string
 	// Hold keeps installs at this stage.
 	Hold string
 	// Reviews is nil for a phone that cannot read them.
@@ -456,6 +458,14 @@ func (s *Server) StoreFinish(id string) {
 	slices.Sort(p.Users)
 	p.Users = slices.Compact(p.Users)
 	done["users"] = slices.Clone(p.Users)
+	if c := s.st.Store.Late[x.Package]; c != "" {
+		x.Stage, x.Code = deviceapi.StageFailed, c
+		failed := storeFailed(*x)
+		failed["installed"], failed["users"] = true, done["users"]
+		s.mu.Unlock()
+		s.Emit(deviceapi.EventStoreFailed, failed)
+		return
+	}
 	total, pkg := number(a["size"]), x.Package
 	s.mu.Unlock()
 	s.Emit(deviceapi.EventStoreProgress, StoreInstall{ID: id, Package: pkg, Stage: deviceapi.StageDownloading, Bytes: total, Total: total})

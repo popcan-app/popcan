@@ -460,6 +460,6 @@ test("an app on its way to a profile is listed there, not on the main phone", ()
 })
 
 test("what Google and the store answer has words of its own", () => {
-  for (const code of ["not_owned", "rate_limited", "signed-out", "other-source", "interrupted", "not_found"])
+  for (const code of ["not_owned", "rate_limited", "signed-out", "other-source", "interrupted", "not_found", "no-profile", "main-only"])
     expect(failText(code)).not.toContain(code)
 })

@@ -39,6 +39,8 @@ func Err(err error) error {
 		return huma.Error409Conflict("this app is being installed already")
 	case errors.Is(err, ErrVerdict):
 		return huma.Error409Conflict("this file cannot be installed")
+	case errors.Is(err, ErrDaily):
+		return huma.Error429TooManyRequests("agents and clients brought enough new apps today; the owner can install this one")
 	case errors.Is(err, ErrPhoneOff):
 		return huma.Error409Conflict("the phone is off")
 	case errors.Is(err, ErrLimit), errors.Is(err, ErrBusy):

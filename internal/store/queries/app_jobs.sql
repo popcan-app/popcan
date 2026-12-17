@@ -16,7 +16,7 @@ SELECT COUNT(*) FROM app_jobs WHERE finished_at = 0;
 SELECT * FROM app_jobs WHERE finished_at > 0 ORDER BY finished_at DESC, id DESC LIMIT ?;
 
 -- name: AppJobFailedSince :one
-SELECT COUNT(*) FROM app_jobs WHERE app = ? AND version_code = ? AND status IN ('failed', 'cancelled') AND reason != 'night' AND finished_at > ?;
+SELECT COUNT(*) FROM app_jobs WHERE app = ? AND version_code = ? AND status IN ('failed', 'cancelled') AND reason != 'night' AND (finished_at > ? OR reason IN ('signature', 'main-only'));
 
 -- name: AppJobState :execrows
 UPDATE app_jobs SET status = sqlc.arg(status), reason = sqlc.arg(reason), updated_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND finished_at = 0;

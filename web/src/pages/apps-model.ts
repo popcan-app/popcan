@@ -295,7 +295,10 @@ const FAILS: Record<string, MessageKey> = {
   downgrade: "apps.job.failed.older",
   conflict: "apps.job.failed.already",
   blocked: "apps.job.failed.refused",
-  aborted: "apps.job.failed.refused",
+  aborted: "apps.job.failed.stopped",
+  sign_in_failed: "apps.job.failed.signedOut",
+  "no-profile": "apps.job.failed.noProfile",
+  "main-only": "apps.job.failed.mainOnly",
   unsupported: "apps.job.failed.refused",
 }
 

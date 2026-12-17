@@ -2,8 +2,12 @@ package appinstall
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -311,5 +315,78 @@ func TestAPhoneThatForgotAnInstallGetsItAgain(t *testing.T) {
 	e.s.Pass(t.Context())
 	if j = e.job(j.ID); j.Status != Done {
 		t.Fatalf("%+v", j)
+	}
+}
+
+func TestAnAppThatCameWithAFailureIsTold(t *testing.T) {
+	e := storeEnv(t)
+	e.phone(func(s *deviceapitest.State) { s.Store.Late = map[string]string{shopApp: "storage"} })
+	var told []AppJob
+	e.s.o.Brought = func(_ context.Context, j AppJob) { told = append(told, j) }
+	j := e.order(agent, How{Held: true})
+	e.s.Pass(t.Context())
+	if j = e.job(j.ID); j.Status != Failed || j.Reason != "storage" || e.pkg(shopApp) == nil {
+		t.Fatalf("%+v", j)
+	}
+	if n, err := e.st.Q.AppHeldCount(t.Context(), shopApp); err != nil || n != 1 || len(told) != 1 {
+		t.Fatal("the owner did not hear of an app that is on the phone, or its update gets permissions", n, err, told)
+	}
+
+	e = storeEnv(t)
+	e.phone(func(s *deviceapitest.State) { s.Store.Late = map[string]string{shopApp: "storage"} })
+	e.order(owner, How{Permissions: map[string]string{"camera": "deny"}})
+	e.s.Pass(t.Context())
+	if !slices.Contains(e.log, "permit "+shopApp+" camera deny") {
+		t.Fatal("the owner's choice was lost", e.log)
+	}
+}
+
+func TestNightsLeaveAStoreThatCannotInstallAlone(t *testing.T) {
+	e := storeEnv(t)
+	e.order(owner, How{})
+	e.s.Pass(t.Context())
+	e.offerStore(8)
+	e.auto, e.quiet = true, true
+	e.phone(func(s *deviceapitest.State) { s.Store.Mode = "" })
+	e.sources["play"] = play.New(play.Options{Phone: e.m, Ready: func(context.Context) catalogue.Reason { return "" }, Now: time.Now, Poll: 5 * time.Millisecond})
+	e.s.Pass(t.Context())
+	if _, last, _ := e.s.Jobs(t.Context()); len(last) != 1 {
+		t.Fatalf("%+v", last)
+	}
+	e.phone(func(s *deviceapitest.State) {
+		s.Store.Mode, s.Store.Apps[0]["versionCode"], s.Store.Apps[0]["certSha256"] = deviceapi.StoreAnonymous, int64(8), []string{evilCert}
+	})
+	e.sources["play"] = play.New(play.Options{Phone: e.m, Ready: func(context.Context) catalogue.Reason { return "" }, Now: time.Now, Poll: 5 * time.Millisecond})
+	for range 3 {
+		e.now = e.now.Add(25 * time.Hour)
+		e.s.Pass(t.Context())
+	}
+	if _, last, _ := e.s.Jobs(t.Context()); len(last) != 2 || last[0].Reason != "signature" {
+		t.Fatalf("a version of another signer is downloaded every night: %+v", last)
+	}
+}
+
+func TestTheDailyLimitHoldsAtOnce(t *testing.T) {
+	e := storeEnv(t)
+	var wait sync.WaitGroup
+	var in atomic.Int32
+	for i := range 3 * NewADay {
+		wait.Go(func() {
+			pkg := fmt.Sprintf("com.example.many%d", i)
+			_, err := e.s.Install(t.Context(), "play", pkg, pkg, "", catalogue.Version{Code: 1}, agent, How{Held: true, New: true})
+			switch {
+			case err == nil:
+				in.Add(1)
+			case !errors.Is(err, ErrDaily):
+				t.Error(err)
+			}
+		})
+	}
+	wait.Wait()
+	if in.Load() != NewADay {
+		t.Fatal(in.Load())
+	}
+	if _, err := e.s.Install(t.Context(), "play", shopApp, shopApp, "", catalogue.Version{Code: 1}, owner, How{New: true}); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -84,6 +84,8 @@ type Source struct {
 	reviews bool
 	known   time.Time
 	rest    time.Time
+	// turn counts the Resets, so that an answer from before one is not kept.
+	turn int
 }
 
 func New(o Options) *Source {
@@ -99,6 +101,7 @@ func New(o Options) *Source {
 func (s *Source) Reset() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.turn++
 	s.lists, s.order, s.pages, s.turns, s.apps, s.known, s.rest = map[string]*list{}, nil, map[string]reviewPage{}, nil, map[string]seenApp{}, time.Time{}, time.Time{}
 }
 
@@ -170,11 +173,15 @@ func (s *Source) lookup(ctx context.Context, wait time.Duration, f func(context.
 	}
 	err := s.o.Phone.Apart(ctx, func(c *deviceapi.Client) error { return f(ctx, c) })
 	if deviceapi.Code(err) == "rate_limited" {
-		s.mu.Lock()
-		s.rest = s.o.Now().Add(restFor)
-		s.mu.Unlock()
+		s.pause()
 	}
 	return err
+}
+
+func (s *Source) pause() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rest = s.o.Now().Add(restFor)
 }
 
 func (s *Source) quick(ctx context.Context, f func(context.Context, *deviceapi.Client) error) error {
@@ -190,6 +197,7 @@ func (s *Source) state(ctx context.Context) (mode string, reviews bool, why cata
 	}
 	s.mu.Lock()
 	mode, reviews, fresh := s.mode, s.reviews, s.o.Now().Sub(s.known) < knownFor
+	turn := s.turn
 	s.mu.Unlock()
 	if !fresh {
 		err := s.quick(ctx, func(ctx context.Context, c *deviceapi.Client) error {
@@ -205,7 +213,9 @@ func (s *Source) state(ctx context.Context) (mode string, reviews bool, why cata
 			return "", false, u.Reason
 		}
 		s.mu.Lock()
-		s.mode, s.reviews, s.known = mode, reviews, s.o.Now()
+		if s.turn == turn {
+			s.mode, s.reviews, s.known = mode, reviews, s.o.Now()
+		}
 		s.mu.Unlock()
 	}
 	if mode == deviceapi.StoreNone || mode == "" {
@@ -381,6 +391,7 @@ func (s *Source) list(query, page string) (string, *list, int, error) {
 func (s *Source) details(ctx context.Context, pkg string, fresh bool) (deviceapi.StoreApp, error) {
 	s.mu.Lock()
 	seen, ok := s.apps[pkg]
+	turn := s.turn
 	s.mu.Unlock()
 	if ok && !fresh && s.o.Now().Sub(seen.at) < freshFor {
 		return seen.app, nil
@@ -400,7 +411,9 @@ func (s *Source) details(ctx context.Context, pkg string, fresh bool) (deviceapi
 	if len(s.apps) >= maxApps {
 		clear(s.apps)
 	}
-	s.apps[pkg] = seenApp{found[0], s.o.Now()}
+	if s.turn == turn {
+		s.apps[pkg] = seenApp{found[0], s.o.Now()}
+	}
 	s.mu.Unlock()
 	return found[0], nil
 }

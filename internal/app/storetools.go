@@ -22,9 +22,6 @@ import (
 )
 
 const (
-	// agentInstalls is how many apps agents and clients may bring in a day, all together.
-	agentInstalls  = 10
-	installsWithin = 24 * time.Hour
 	maxToolSources = 8
 	toolJobLook    = time.Second
 	installsSender = "popcan:installs"
@@ -46,6 +43,8 @@ func storeErr(err error) error {
 		return agenttools.ErrInvalid
 	case errors.Is(err, appstore.ErrVersion):
 		return fmt.Errorf("%w: this version cannot be installed; store_details says why", agenttools.ErrRejected)
+	case errors.Is(err, appinstall.ErrDaily):
+		return fmt.Errorf("%w: agents brought %d apps within a day, which is the most; the owner can install this one in the panel", agenttools.ErrRejected, appinstall.NewADay)
 	case errors.Is(err, appinstall.ErrLimit):
 		return fmt.Errorf("%w: too many installs are waiting", agenttools.ErrUnavailable)
 	}
@@ -183,14 +182,6 @@ func (s agentStore) Install(ctx context.Context, c toolbox.Caller, source, id st
 	if a.Installed != nil {
 		if err := s.sameOrigin(ctx, a); err != nil {
 			return toolbox.StoreJob{}, err
-		}
-	} else {
-		n, err := s.a.Store.Q.AppJobsAskedSince(ctx, time.Now().Add(-installsWithin).Unix())
-		if err != nil {
-			return toolbox.StoreJob{}, err
-		}
-		if n >= agentInstalls {
-			return toolbox.StoreJob{}, fmt.Errorf("%w: agents brought %d apps within a day, which is the most; the owner can install this one in the panel", agenttools.ErrRejected, n)
 		}
 	}
 	by, err := s.by(ctx)

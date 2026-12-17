@@ -21,8 +21,15 @@ var fixed = []string{deviceapi.StageCommitting, deviceapi.StageLinking, deviceap
 
 func refused(code string) error { return &catalogue.RefusedError{Code: code} }
 
+func profiles(users []int) bool {
+	return slices.ContainsFunc(users, func(u int) bool { return u > 0 })
+}
+
 // failure is why an install did not work. A phone that is only busy or away is not a refusal.
 func failure(code string) error {
+	if code == "aborted" {
+		return refused("interrupted")
+	}
 	if r, ok := reasonOf(code); ok {
 		return catalogue.Unavailable(r)
 	}
@@ -45,11 +52,17 @@ func (s *Source) Install(ctx context.Context, o catalogue.Order, report func(cat
 	if _, _, why := s.state(ctx); why != "" {
 		return catalogue.Installed{}, catalogue.Unavailable(why)
 	}
+	if s.resting() {
+		return catalogue.Installed{}, catalogue.Unavailable(catalogue.ReasonLimited)
+	}
 	if !deviceapi.ValidPackage(o.Package) || o.VersionCode < 1 {
 		return catalogue.Installed{}, catalogue.ErrInvalid
 	}
 	out := catalogue.Installed{VersionCode: o.VersionCode}
 	err := s.run(ctx, o, report)
+	if away, ok := errors.AsType[*catalogue.UnavailableError](err); ok && away.Reason == catalogue.ReasonLimited {
+		s.pause()
+	}
 	var r *catalogue.RefusedError
 	if !errors.As(err, &r) || r.Code != "outdated" {
 		return out, err
@@ -71,27 +84,33 @@ func (s *Source) run(ctx context.Context, o catalogue.Order, report func(catalog
 		return catalogue.Unavailable(catalogue.ReasonPhoneOff)
 	}
 	defer stop()
-	if j, ok, err := s.job(ctx, o.ID); err != nil {
+	if j, ok, err := s.job(ctx, o); err != nil {
 		return installError(err)
 	} else if ok && j.Stage != deviceapi.StageFailed {
-		return s.follow(ctx, o.ID, events, report)
+		return s.follow(ctx, o, events, report)
+	}
+	if why := s.o.Ready(ctx); why != "" {
+		return catalogue.Unavailable(why)
 	}
 	grant := !o.Held
 	in := deviceapi.StoreInstall{ID: o.ID, Package: o.Package, VersionCode: o.VersionCode, Users: o.Users, ExpectedSigners: o.Signers, Grant: &grant}
 	if err := s.quick(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.StoreInstall(ctx, in) }); err != nil {
+		if deviceapi.Code(err) == "not_found" && profiles(o.Users) {
+			return refused("no-profile")
+		}
 		return installError(err)
 	}
-	return s.follow(ctx, o.ID, events, report)
+	return s.follow(ctx, o, events, report)
 }
 
-// job is the last install under this id.
-func (s *Source) job(ctx context.Context, id string) (deviceapi.StoreJob, bool, error) {
+// job is the last install of this order.
+func (s *Source) job(ctx context.Context, o catalogue.Order) (deviceapi.StoreJob, bool, error) {
 	var out deviceapi.StoreJob
 	found := false
 	err := s.quick(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 		all, err := c.StoreInstalls(ctx)
 		for _, j := range all {
-			if j.ID == id {
+			if j.ID == o.ID && j.Package == o.Package {
 				out, found = j, true
 			}
 		}
@@ -101,7 +120,7 @@ func (s *Source) job(ctx context.Context, id string) (deviceapi.StoreJob, bool, 
 }
 
 // follow waits for the end of an install. The phone's own list tells the state; events only say when to look.
-func (s *Source) follow(ctx context.Context, id string, events <-chan deviceapi.Event, report func(catalogue.Progress)) error {
+func (s *Source) follow(ctx context.Context, o catalogue.Order, events <-chan deviceapi.Event, report func(catalogue.Progress)) error {
 	base := context.WithoutCancel(ctx)
 	ended := ctx.Done()
 	tick := time.NewTicker(s.o.Poll)
@@ -112,11 +131,19 @@ func (s *Source) follow(ctx context.Context, id string, events <-chan deviceapi.
 	// end stops the install and keeps looking, since the phone may already be past the point where it can.
 	end := func(reason error) {
 		why, ended, moved = reason, nil, time.Now()
-		_ = s.quick(base, func(ctx context.Context, c *deviceapi.Client) error { return c.StoreCancel(ctx, id) })
+		_ = s.quick(base, func(ctx context.Context, c *deviceapi.Client) error { return c.StoreCancel(ctx, o.ID) })
 	}
 	for {
-		j, ok, err := s.job(base, id)
+		if why == nil && s.o.Ready(base) == catalogue.ReasonOff {
+			end(catalogue.Unavailable(catalogue.ReasonOff))
+		}
+		j, ok, err := s.job(base, o)
+		off := deviceapi.Code(err) == "rejected"
 		switch {
+		case off && why != nil:
+			return why
+		case off && time.Since(seen) > awayFor:
+			return catalogue.Unavailable(catalogue.ReasonLoading)
 		case err != nil && time.Since(seen) > awayFor:
 			return catalogue.Unavailable(catalogue.ReasonPhoneOff)
 		case err == nil && !ok:
@@ -135,6 +162,9 @@ func (s *Source) follow(ctx context.Context, id string, events <-chan deviceapi.
 			case deviceapi.StageFailed:
 				if j.Code == "cancelled" && why != nil {
 					return why
+				}
+				if j.Code == "unsupported" && profiles(o.Users) {
+					return refused("main-only")
 				}
 				return failure(j.Code)
 			}
@@ -171,7 +201,7 @@ func (s *Source) follow(ctx context.Context, id string, events <-chan deviceapi.
 				events = nil
 				continue
 			}
-			if j, ok := deviceapi.DecodeStoreEvent(ev); !ok || j.ID != id || j.Stage == last.Stage {
+			if j, ok := deviceapi.DecodeStoreEvent(ev); !ok || j.ID != o.ID || j.Stage == last.Stage {
 				select {
 				case <-tick.C:
 				case <-ended:

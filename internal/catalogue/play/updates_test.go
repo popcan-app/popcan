@@ -69,7 +69,7 @@ func TestOnlyAppsOfPlayAreAskedAbout(t *testing.T) {
 			t.Errorf("%+v", x)
 		}
 	}
-	if !slices.Equal(got, []string{"com.example.shop0", "com.example.shop3"}) {
+	if !slices.Equal(got, []string{"com.example.shop0", "com.example.shop2", "com.example.shop3"}) {
 		t.Fatal(got)
 	}
 	if c, err := u.Checked(t.Context()); err != nil || c.Apps != 4 || c.Reason != "" || c.At != e.now.Unix() {
@@ -80,7 +80,7 @@ func TestOnlyAppsOfPlayAreAskedAbout(t *testing.T) {
 	}
 	asked := e.lookups()
 	again := e.updates(t, st)
-	if len(again.Updates()) != 2 || len(again.News("com.example.shop3", 7)) != 1 {
+	if len(again.Updates()) != 3 || len(again.News("com.example.shop3", 7)) != 1 {
 		t.Fatal("the updates were lost in a restart")
 	}
 	for range 3 {
@@ -135,6 +135,12 @@ func TestUpdatesAreAskedInBatchesAndSeldomAfterARefusal(t *testing.T) {
 		t.Fatal(c, err)
 	}
 	asked := e.lookups()
+	for range 5 {
+		e.set(func() { e.now = e.now.Add(2 * time.Minute) })
+		if err := u.Check(t.Context(), true); err != nil || e.lookups() != asked {
+			t.Fatal("the owner's presses went on to Google after it asked for a pause", err)
+		}
+	}
 	e.set(func() { e.now = e.now.Add(5 * time.Hour) })
 	if err := u.Check(t.Context(), false); err != nil || e.lookups() != asked {
 		t.Fatal(err)

@@ -43,6 +43,9 @@ func (a *App) storeChanged() {
 	if a.Play != nil {
 		a.Play.Reset()
 	}
+	if a.PlayUpdates != nil {
+		a.PlayUpdates.Wake()
+	}
 	if a.Workspaces != nil {
 		a.Workspaces.Changed()
 	}

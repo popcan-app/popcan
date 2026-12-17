@@ -15,11 +15,12 @@ Google Play as an `internal/catalogue` source, through Popcan Store on the phone
 
 - The order names the version, the signers of the page, the Android profiles and whether the app is held back from permissions. The store downloads and installs in one go; `Fixed` says from when on it cannot be stopped.
 - The job's id is the store's id. After a restart of the server the same order finds the running install, or sees what is on the phone; after a restart of the phone nothing is left, which is `ErrInterrupted`.
-- An install that does not move for 10 minutes ends.
+- An install that does not move for 10 minutes ends, and one whose store lost the owner's word is stopped.
+- `no-profile` is an Android profile that is gone, `main-only` an app with extra files that a profile cannot have.
 
 **Updates**
 
 - Only apps whose installer on record is Google Play are asked about, whichever profile has them. An app from F-Droid or a file is never in the list.
-- About once a day, at a different time each day, in batches of 50 with a pause between. "Check now" asks again after 15 minutes at the earliest. After a failure it waits an hour, six when Google limits, and longer each time up to two days.
+- About once a day, at a different time each day, in batches of 50 with a pause between. "Check now" asks again after 15 minutes at the earliest, also when Google limits. After a failure it waits an hour, six when Google limits, and longer each time up to two days.
 - What was found is in `play_updates` and the last look in `play_checks`, so a restart asks nothing.
 - `go test` runs against `deviceapitest`.

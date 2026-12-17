@@ -51,7 +51,11 @@ const (
 	maxTries    = 20
 	sourceWait  = time.Hour
 	autoRetry   = 24 * time.Hour
-	backupFor   = 30 * time.Minute
+
+	// NewADay is how many new apps agents and clients may bring in a day, all together.
+	NewADay   = 10
+	aDay      = 24 * time.Hour
+	backupFor = 30 * time.Minute
 )
 
 var (
@@ -59,6 +63,7 @@ var (
 	ErrNotFound = errors.New("appinstall: not found")
 	ErrActive   = errors.New("appinstall: this app is being installed already")
 	ErrLimit    = errors.New("appinstall: too many installs are waiting")
+	ErrDaily    = errors.New("appinstall: agents and clients brought enough new apps today")
 	ErrBusy     = errors.New("appinstall: another file is being read")
 	ErrPhoneOff = errors.New("appinstall: the phone is off")
 	ErrChecksum = errors.New("appinstall: the phone received other bytes")
@@ -198,6 +203,8 @@ type How struct {
 	Users []int
 	// Held leaves a new app without the permissions Popcan gives by itself, until the owner installs it.
 	Held bool
+	// New says that the phone does not have the app. Held ones are counted.
+	New bool
 }
 
 func flag(b bool) int64 {
@@ -243,6 +250,15 @@ func (s *Service) add(ctx context.Context, r db.AppJobAddParams, by By, how How)
 	}
 	if n >= MaxActive {
 		return AppJob{}, ErrLimit
+	}
+	if how.Held && how.New {
+		n, err := s.o.Queries.AppJobsAskedSince(ctx, s.o.Now().Add(-aDay).Unix())
+		if err != nil {
+			return AppJob{}, err
+		}
+		if n >= NewADay {
+			return AppJob{}, ErrDaily
+		}
 	}
 	n, err = s.o.Queries.AppJobAdd(ctx, r)
 	if err != nil {
@@ -439,12 +455,24 @@ func (s *Service) plan(ctx context.Context) {
 		return
 	}
 	for _, u := range s.o.Updates.Updates() {
+		if s.away(ctx, u.Source) {
+			continue
+		}
 		n, err := s.o.Queries.AppJobFailedSince(ctx, db.AppJobFailedSinceParams{App: u.Package, VersionCode: u.Version.VersionCode, FinishedAt: s.o.Now().Add(-autoRetry).Unix()})
 		if err != nil || n > 0 {
 			continue
 		}
 		_, _ = s.update(ctx, u.Package, By{Kind: apphistory.KindPopcan, Actor: apphistory.KindPopcan}, true)
 	}
+}
+
+// away says that the phone's own store cannot install now, so trying would only fail every night.
+func (s *Service) away(ctx context.Context, source string) bool {
+	src, ok := s.o.Source(ctx, source)
+	if _, installs := src.(catalogue.Installer); !ok || !installs {
+		return false
+	}
+	return !src.Info(ctx).Available
 }
 
 type waits string
@@ -454,6 +482,11 @@ func (w waits) Error() string { return "appinstall: waits: " + string(w) }
 type fails string
 
 func (f fails) Error() string { return "appinstall: failed: " + string(f) }
+
+// partly is an install that failed after the app came to the phone.
+type partly struct{ fails }
+
+func (p partly) Unwrap() error { return p.fails }
 
 var (
 	errGone    = errors.New("appinstall: the job ended")
@@ -526,6 +559,7 @@ func (s *Service) begin(ctx context.Context, r *db.AppJob, fresh bool, status st
 func (s *Service) finish(ctx context.Context, r db.AppJob, fresh bool, err error) {
 	status, reason, code, action := Done, "", 200, "app-installed"
 	already := errors.Is(err, errAlready)
+	_, there := errors.AsType[partly](err)
 	if already {
 		reason, err = "already", nil
 	}
@@ -561,7 +595,9 @@ func (s *Service) finish(ctx context.Context, r db.AppJob, fresh bool, err error
 	}
 	if err == nil && n > 0 {
 		s.o.Updates.Done(r.App)
-		if s.o.Arrived != nil {
+	}
+	if err == nil || there {
+		if n > 0 && s.o.Arrived != nil {
 			s.o.Arrived(ctx, r.App, r.Name)
 		}
 	}
@@ -582,7 +618,7 @@ func (s *Service) finish(ctx context.Context, r db.AppJob, fresh bool, err error
 		}
 		s.o.History(ctx, r.App, what, apphistory.Who{Kind: r.KindBy, Actor: r.Actor, Label: r.Label}, detail)
 	}
-	if s.o.Brought != nil && err == nil && fresh && r.KindBy != apphistory.KindOwner && r.KindBy != apphistory.KindPopcan {
+	if s.o.Brought != nil && (err == nil || there) && fresh && r.KindBy != apphistory.KindOwner && r.KindBy != apphistory.KindPopcan {
 		s.o.Brought(ctx, view(r))
 	}
 	_ = s.o.Queries.AppJobPrune(ctx, keepJobs)
@@ -1032,7 +1068,7 @@ func (s *Service) storeError(r *db.AppJob, err error) error {
 		return errGone
 	case errors.As(err, &away) && away.Reason == catalogue.ReasonPhoneOff:
 		return waits(PhoneOff)
-	case errors.As(err, &away) && away.Reason == catalogue.ReasonLoading:
+	case errors.As(err, &away) && (away.Reason == catalogue.ReasonLoading || away.Reason == catalogue.ReasonLimited):
 		return s.again(r.ID, string(away.Reason))
 	case errors.As(err, &away):
 		return fails(string(away.Reason))
@@ -1100,7 +1136,23 @@ func (s *Service) byStore(ctx context.Context, r *db.AppJob, i catalogue.Install
 		return waits(*by)
 	}
 	if err != nil {
-		return s.storeError(r, err)
+		if ctx.Err() != nil && !errors.Is(err, catalogue.ErrStop) {
+			return err
+		}
+		now := s.landed(context.WithoutCancel(ctx), r, fresh)
+		if now == nil {
+			return s.storeError(r, err)
+		}
+		if !errors.Is(err, catalogue.ErrStop) {
+			err = s.storeError(r, err)
+			why, failed := errors.AsType[fails](err)
+			if !failed {
+				return err
+			}
+			s.keep(ctx, r.App, o.Held)
+			s.permit(ctx, r, now.In(0) && slices.Contains(wanted(o.Users), 0))
+			return partly{why}
+		}
 	}
 	ctx = context.WithoutCancel(ctx)
 	if in.VersionCode > 0 && in.VersionCode != r.VersionCode {
@@ -1111,6 +1163,17 @@ func (s *Service) byStore(ctx context.Context, r *db.AppJob, i catalogue.Install
 	}
 	s.keep(ctx, r.App, o.Held)
 	s.permit(ctx, r, fresh && slices.Contains(wanted(o.Users), 0))
+	return nil
+}
+
+// landed is the app when a failed or stopped install brought it all the same.
+func (s *Service) landed(ctx context.Context, r *db.AppJob, fresh bool) *deviceapi.Package {
+	if !fresh {
+		return nil
+	}
+	if p, err := s.installed(ctx, r.App); err == nil && has(p, usersOf(*r)) {
+		return p
+	}
 	return nil
 }
 

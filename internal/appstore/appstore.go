@@ -400,6 +400,7 @@ func (s *Service) Install(ctx context.Context, source, id string, code int64, by
 	default:
 		return appinstall.AppJob{}, ErrVersion
 	}
+	how.New = a.Installed == nil
 	job, err := s.o.Install(ctx, cmp.Or(a.Source, source), id, a.Package, cmp.Or(a.Name, a.Package), a.Versions[i], by, how)
 	if err == nil && s.o.Follow != nil {
 		s.o.Follow(ctx, source)

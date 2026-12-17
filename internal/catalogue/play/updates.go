@@ -49,6 +49,8 @@ type Updates struct {
 	o    UpdateOptions
 	work sync.Mutex
 	wake chan struct{}
+	// asked is when Google was asked last, held by work.
+	asked time.Time
 
 	mu   sync.Mutex
 	rows map[string]db.PlayUpdate
@@ -192,6 +194,9 @@ func (u *Updates) Check(ctx context.Context, byOwner bool) error {
 	if byOwner && now.Unix()-last.CheckedAt < int64(byHand/time.Second) && last.Reason == "" || !byOwner && now.Unix() < last.NextAt {
 		return nil
 	}
+	if byOwner && last.Reason == string(catalogue.ReasonLimited) && now.Sub(u.asked) < byHand {
+		return nil
+	}
 	if _, _, why := u.o.Source.state(ctx); why != "" {
 		if why == catalogue.ReasonOff || why == catalogue.ReasonPhoneOff || why == catalogue.ReasonLoading {
 			return nil
@@ -203,6 +208,7 @@ func (u *Updates) Check(ctx context.Context, byOwner bool) error {
 	if err != nil {
 		return nil
 	}
+	u.asked = now
 	p := u.ask(ctx, inst)
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -224,7 +230,9 @@ func (u *Updates) Check(ctx context.Context, byOwner bool) error {
 		if why == catalogue.ReasonLimited {
 			wait = limitedAgain
 		}
-		last.Fails = min(last.Fails+1, 10)
+		if !byOwner || last.Fails == 0 {
+			last.Fails = min(last.Fails+1, 10)
+		}
 		last.Reason, last.NextAt = string(why), now.Add(min(wait<<(last.Fails-1), longestAgain)).Unix()
 	}
 	return u.save(ctx, last)
@@ -278,9 +286,6 @@ func (u *Updates) ask(ctx context.Context, inst []deviceapi.Package) pass {
 func (u *Updates) keep(ctx context.Context, p pass) error {
 	found := map[string]bool{}
 	for _, x := range p.updates {
-		if !x.SignerMatch {
-			continue
-		}
 		signers, err := json.Marshal(append([]string{}, x.Signers...))
 		if err != nil {
 			return err

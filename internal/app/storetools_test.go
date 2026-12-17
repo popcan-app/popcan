@@ -13,6 +13,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/apphistory"
+	"github.com/popcan-app/popcan/internal/appinstall"
 	"github.com/popcan-app/popcan/internal/apppolicy"
 	"github.com/popcan-app/popcan/internal/apps"
 	"github.com/popcan-app/popcan/internal/asks"
@@ -173,7 +174,7 @@ func TestWhatNoAgentInstalls(t *testing.T) {
 		}
 	}
 
-	for i := range agentInstalls {
+	for i := range appinstall.NewADay {
 		id := fmt.Sprintf("job_%d", i)
 		if _, err := e.a.Store.Q.AppJobAdd(ctx, db.AppJobAddParams{ID: id, App: "com.example." + id, Kind: "install", Source: "play", Permissions: "[]", Signers: "[]", Users: "[]", Held: 1, KindBy: "agent", CreatedAt: time.Now().Unix()}); err != nil {
 			t.Fatal(err)
@@ -288,4 +289,15 @@ func TestAnAppHasUpdatesFromOneOriginOnly(t *testing.T) {
 		t.Fatalf("%v", out)
 	}
 	e.until("the update", func() bool { return len(found()) == 0 })
+}
+
+func TestATokenInstallsByTheSameRulesAsATool(t *testing.T) {
+	e := storeEnv(t)
+	if code, b := e.ask(e.fullToken("*"), http.MethodPost, "/api/v1/apps/store/play/install", `{"id":"`+newsApp+`"}`); code != http.StatusOK {
+		t.Fatal(code, b)
+	}
+	e.until("the install", func() bool { return len(e.asked()) == 1 })
+	if in := e.asked()[0]; in.Grant == nil || *in.Grant {
+		t.Fatalf("an app a token brought got permissions by itself: %+v", in)
+	}
 }
