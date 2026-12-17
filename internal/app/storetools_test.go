@@ -91,7 +91,9 @@ func TestAnAgentInstallsFromTheStoreInSightOfTheOwner(t *testing.T) {
 		t.Fatalf("the owner was not told: %+v", items)
 	}
 	log, _, err := e.a.History.List(ctx, newsApp, "", 20)
-	if err != nil || !slices.ContainsFunc(log, func(h apphistory.AppEvent) bool { return h.Action == apphistory.Installed && h.Kind == apphistory.KindClient }) {
+	if err != nil || !slices.ContainsFunc(log, func(h apphistory.AppEvent) bool {
+		return h.Action == apphistory.Installed && h.Kind == apphistory.KindClient
+	}) {
 		t.Fatalf("%+v %v", log, err)
 	}
 	if res, j := e.call(s, "store_install", args); res.IsError || j["status"] != "done" || len(e.asked()) != 1 {
