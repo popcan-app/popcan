@@ -256,17 +256,19 @@ func TestAppsAndPackages(t *testing.T) {
 		t.Fatalf("icon %d", code)
 	}
 	e.json(http.MethodPost, base+"/apps/com.example.notes/launch", `{"display":0}`, http.StatusOK, nil)
-	var procs []deviceapi.Process
-	e.json(http.MethodGet, base+"/apps/running", "", http.StatusOK, &procs)
-	if len(procs) != 1 || procs[0].Packages[0] != "com.example.notes" {
-		t.Fatalf("%+v", procs)
+	runs := func() bool {
+		var list []deviceapi.App
+		e.json(http.MethodGet, base+"/apps", "", http.StatusOK, &list)
+		return slices.ContainsFunc(list, func(a deviceapi.App) bool { return a.Package == "com.example.notes" && a.Running })
+	}
+	if !runs() {
+		t.Fatal("launched app does not run")
 	}
 	for _, a := range []string{"stop", "clear-cache", "clear-data"} {
 		e.json(http.MethodPost, base+"/apps/com.example.notes/"+a, "", http.StatusNoContent, nil)
 	}
-	e.json(http.MethodGet, base+"/apps/running", "", http.StatusOK, &procs)
-	if len(procs) != 0 {
-		t.Fatalf("%+v", procs)
+	if runs() {
+		t.Fatal("stopped app runs")
 	}
 	e.json(http.MethodPost, base+"/apps/com.example.gone/stop", "", http.StatusNotFound, nil)
 

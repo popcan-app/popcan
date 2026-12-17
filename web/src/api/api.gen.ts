@@ -1670,14 +1670,6 @@ export type DevicePrefsPatch = {
   wakeMinutes?: number
 }
 
-export type DeviceProcess = {
-  importance: number
-  packages: string[]
-  pid: number
-  process: string
-  uid: number
-}
-
 export type DeviceSelector = {
   above?: DeviceSelector
   below?: DeviceSelector
@@ -5994,11 +5986,6 @@ export function devicesAppsPolicy(params: { package: string }, options?: Request
 /** Change an app's Popcan rules */
 export function devicesAppsPolicySet(params: { package: string }, body: DeviceAppPolicyPatch, options?: RequestOptions): Promise<DeviceAppPolicy> {
   return request<DeviceAppPolicy>("PATCH", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/policy`, undefined, body, options)
-}
-
-/** List running app processes */
-export function devicesAppsRunning(options?: RequestOptions): Promise<DeviceProcess[]> {
-  return request<DeviceProcess[]>("GET", `/api/v1/device/apps/running`, undefined, undefined, options)
 }
 
 /** Bytes an app takes for its code, data and cache */

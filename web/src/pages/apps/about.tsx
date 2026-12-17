@@ -38,7 +38,7 @@ import { bytes, shortDate } from "../../lib/format"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { AppSizeBreakdown } from "../app-settings"
-import { appPath, canCancel, LIST_PATH, phoneTrouble, updateStatus } from "../apps-model"
+import { appPath, canCancel, LIST_PATH, phonePath, phoneTrouble, updateStatus } from "../apps-model"
 import { appsDataHref } from "../data-model"
 import { AppFileInstall } from "./file"
 import { lookOf } from "./look"
@@ -412,7 +412,7 @@ export function AboutTab(props: TabProps) {
               label={t("apps.storage.title")}
               description={t(main ? "apps.gets.needsPhone" : "apps.copy.spaceText")}
               action={t("common.action.open")}
-              href={main ? "/apps/phone" : appPath(row.package, "app")}
+              href={main ? phonePath("space") : appPath(row.package, "app")}
             />
           ) : null}
         </LinkRowList>

@@ -1,4 +1,6 @@
 import {
+  LinkRow,
+  LinkRowList,
   Panel,
   RouteTestForm,
   RoutingRuleEditor,
@@ -21,7 +23,9 @@ import {
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { bytes } from "../../lib/format"
+import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
+import { appPath, LIST_PATH } from "../apps-model"
 import { errText, isStale, ruleProblems, type RuleProblems } from "./errors"
 import { blockedText, firstVpn, trafficShare, trafficTotal, type Named } from "./exits-model"
 import { ExitBadge, ErrorNote, Failed, UdpNote } from "./parts"
@@ -34,6 +38,7 @@ import {
   draftOf,
   hitsText,
   joinAppTarget,
+  linkedApps,
   MAX_RULES,
   ruleErrors,
   splitAppTarget,
@@ -242,6 +247,25 @@ export function RouteView({
         }}
       />
       <UdpNote />
+      <LinkRowList>
+        {linkedApps(view.rules, link.app).map((app) => (
+          <LinkRow
+            key={app}
+            icon={whenIcons.app}
+            label={names.app(app)}
+            description={t("internet.apps.one")}
+            action={t("common.action.open")}
+            onClick={() => navigate(appPath(app, "permissions"))}
+          />
+        ))}
+        <LinkRow
+          icon={whenIcons.app}
+          label={t("internet.apps.title")}
+          description={t("internet.apps.text")}
+          action={t("common.action.open")}
+          onClick={() => navigate(LIST_PATH)}
+        />
+      </LinkRowList>
       <RouteTest profiles={profiles} apps={apps} exits={exits} link={link} version={view.version} />
       {editing ? (
         <RuleDialog

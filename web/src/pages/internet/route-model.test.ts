@@ -13,6 +13,7 @@ import {
   hitsText,
   joinAppTarget,
   joinTime,
+  linkedApps,
   nextKey,
   nextRuleId,
   normalizeCondition,
@@ -34,6 +35,8 @@ const rules: Rule[] = [
   { id: "r1", enabled: true, conditions: [{ kind: "app", value: "com.example.bank" }], exit: "direct" },
   { id: "r2", enabled: false, conditions: [{ kind: "domain", value: "example.com" }], exit: "wg", note: "Example" },
 ]
+
+const appRule = (id: string, ...conditions: Rule["conditions"]): Rule => ({ id, enabled: true, exit: "wg", conditions })
 
 describe("links", () => {
   test("view and app come from the query, bounded", () => {
@@ -257,6 +260,17 @@ describe("route test", () => {
     expect(testStamp(1, link)).toBe(testStamp(1, { ...link }))
     expect(testStamp(1, link)).not.toBe(testStamp(2, link))
     expect(testStamp(1, link)).not.toBe(testStamp(1, { ...link, app: "com.example.bank" }))
+  })
+
+  test("apps named in the rules lead to their own pages", () => {
+    const named = [
+      appRule("r1", { kind: "app", value: "com.example.bank@10" }, { kind: "domain", value: "example.com" }),
+      appRule("r2", { kind: "app", value: "com.example.tv" }),
+      appRule("r3", { kind: "app", value: "" }),
+    ]
+    expect(linkedApps(named, "")).toEqual(["com.example.bank@10", "com.example.tv"])
+    expect(linkedApps(named, "com.example.tv")).toEqual(["com.example.tv", "com.example.bank@10"])
+    expect(linkedApps(named, "", 1)).toHaveLength(1)
   })
 
   test("rule numbers and notes", () => {

@@ -6397,40 +6397,6 @@
         },
         "type": "object"
       },
-      "DeviceProcess": {
-        "additionalProperties": false,
-        "properties": {
-          "importance": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "packages": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "pid": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "process": {
-            "type": "string"
-          },
-          "uid": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "process",
-          "pid",
-          "uid",
-          "packages",
-          "importance"
-        ],
-        "type": "object"
-      },
       "DeviceSelector": {
         "additionalProperties": false,
         "properties": {
@@ -26700,50 +26666,6 @@
           }
         ],
         "summary": "List launchable apps",
-        "tags": [
-          "Devices"
-        ]
-      }
-    },
-    "/api/v1/device/apps/running": {
-      "get": {
-        "operationId": "devices-apps-running",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/DeviceProcess"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "devices.read"
-            ]
-          }
-        ],
-        "summary": "List running app processes",
         "tags": [
           "Devices"
         ]

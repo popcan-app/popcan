@@ -165,9 +165,6 @@ func (h *Handler) registerApps(s *api.Server) {
 			})
 	}
 
-	registerList(s, h, "devices-apps-running", "/api/v1/device/apps/running", "List running app processes",
-		func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Process, error) { return c.Running(ctx, "") })
-
 	api.Register(s, op("devices-packages-list", http.MethodGet, "/api/v1/device/packages", "List installed packages", scopeRead),
 		func(ctx context.Context, in *struct {
 			ThirdParty bool `query:"thirdParty"`

@@ -44,6 +44,12 @@ export function routingLink(pkg: string): string {
   return `/internet?${q.toString()}`
 }
 
+/** The apps the rules name, after the one the page was opened for. */
+export function linkedApps(rules: readonly Rule[], opened: string, limit = 12): string[] {
+  const named = rules.flatMap((r) => r.conditions.filter((c) => c.kind === "app").map((c) => c.value.trim()))
+  return [...new Set([opened, ...named])].filter((app) => app.includes(".") && !app.includes("*")).slice(0, limit)
+}
+
 export function splitAppTarget(value: string): { pkg: string; user: string } {
   const at = value.lastIndexOf("@")
   if (at <= 0) return { pkg: value, user: "" }

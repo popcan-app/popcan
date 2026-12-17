@@ -99,29 +99,29 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: AppTabFileOlder | /apps/:app/:tab | apps-files-install, apps-files-delete | done |
 | story: AppTabFileOtherSigner | /apps/:app/:tab | apps-files-install, apps-files-delete | done |
 | story: AppTabFileOtherApp | /apps/:app/:tab | apps-files-install, apps-files-delete | done |
-| story: UpdatesPage | /apps/updates | apps-overview | partial |
-| story: UpdatesRunning |  |  | planned |
-| story: UpdatesNone | /apps/updates | apps-overview | done |
-| story: InstallSearch |  |  | planned |
-| story: InstallFDroid |  |  | planned |
-| story: InstallSearching |  |  | planned |
-| story: InstallNothingFound |  |  | planned |
+| story: UpdatesPage | /apps/updates | apps-updates-list, apps-updates-check, apps-update-sources, apps-update-sources-add, apps-update-sources-delete | done |
+| story: UpdatesRunning | /apps/updates | apps-updates-list, apps-update, apps-jobs-cancel | done |
+| story: UpdatesNone | /apps/updates | apps-updates-list | done |
+| story: InstallSearch | /apps/install | apps-store-sources, apps-store-search | done |
+| story: InstallFDroid | /apps/install | apps-store-sources, apps-store-search | done |
+| story: InstallSearching | /apps/install | apps-store-search | done |
+| story: InstallNothingFound | /apps/install | apps-store-search | done |
 | story: InstallFile | /apps/install | apps-files-install, apps-files-delete | done |
 | story: InstallFileUploading | /apps/install | apps-files-install, apps-files-delete | done |
-| story: InstallFileNew | /apps/install | apps-files-install, apps-files-delete | partial |
+| story: InstallFileNew | /apps/install | apps-files-install, apps-files-delete, apps-rules-set | done |
 | story: InstallFileUnreadable | /apps/install | apps-files-install, apps-files-delete | done |
-| story: StoreGooglePlay |  |  | planned |
-| story: StoreFDroid |  |  | planned |
-| story: StoreInstalled |  |  | planned |
-| story: StoreUpdate |  |  | planned |
-| story: StoreInstalling |  |  | planned |
-| story: StoreFailed |  |  | planned |
-| story: StoreUpdateFailed |  |  | planned |
-| story: StoreUpdateWaits |  |  | planned |
-| story: StoreLoading |  |  | planned |
-| story: PhonePage | /apps/phone | device-get, devices-prefs-get, devices-storage, devices-snapshots-list | partial |
+| story: StoreGooglePlay | /apps/store/:source/:id | apps-store-app, apps-store-sources, apps-store-reviews | partial |
+| story: StoreFDroid | /apps/store/:source/:id | apps-store-app, apps-store-sources | done |
+| story: StoreInstalled | /apps/store/:source/:id | apps-store-app, apps-store-sources | done |
+| story: StoreUpdate | /apps/store/:source/:id | apps-store-app, apps-store-sources, apps-store-install | done |
+| story: StoreInstalling | /apps/store/:source/:id | apps-jobs, apps-jobs-cancel | done |
+| story: StoreFailed | /apps/store/:source/:id | apps-jobs, apps-store-install | done |
+| story: StoreUpdateFailed | /apps/store/:source/:id | apps-jobs, apps-store-install | done |
+| story: StoreUpdateWaits | /apps/store/:source/:id | apps-jobs, apps-jobs-cancel | done |
+| story: StoreLoading | /apps/store/:source/:id | apps-store-app | done |
+| story: PhonePage | /apps/phone | device-get, devices-prefs-get, devices-state, devices-snapshots-list | done |
 | story: PhoneOff | /apps/phone | device-get, device-start | done |
-| story: AndroidHomeScreen | /apps/phone | device-get, devices-displays-list | partial |
+| story: AndroidHomeScreen | /apps/phone/:part | device-get, devices-displays-list, slots-get | done |
 | control: AddAppTile.onClick | /apps | client | done |
 | control: AgentAccessRow.onReset | /apps/:app/:tab | apps-rules-set | done |
 | control: AgentAccessRow.onValueChange | /apps/:app/:tab | apps-rules-set | done |
@@ -131,8 +131,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: ApkDrop.onFile | /apps/:app/:tab | client | done |
 | control: AppAccessRow.onReset | /apps/:app/:tab | devices-apps-permissions-set | done |
 | control: AppAccessRow.onValueChange | /apps/:app/:tab | devices-apps-permissions-set, devices-apps-contacts-set, devices-apps-policy-set, traffic-policy-put | done |
-| control: AppAccessRow.onValueChange: Agents |  |  | planned |
-| control: AppAccessRow.onValueChange: Place |  |  | planned |
+| control: AppAccessRow.onValueChange: Agents | /apps/store/:source/:id | apps-rules, apps-rules-set | done |
+| control: AppAccessRow.onValueChange: Place | /apps/store/:source/:id | apps-store-install, settings-list | done |
 | control: AppCard.onClick | /apps | client | done |
 | control: AppListItem.onClick | /apps | client | done |
 | control: AppListLink.onClick | /apps | client | done |
@@ -147,16 +147,16 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: AppUpdateCard.onCancel | /apps/:app/:tab | apps-jobs-cancel | done |
 | control: AppUpdateCard.onUpdate | /apps/:app/:tab | apps-update | done |
 | control: AppUpdateLink.onClick | /apps | client | done |
-| control: AppUpdatePolicy.onValueChange |  |  | planned |
-| control: AppUpdateRow.onCancel |  |  | planned |
-| control: AppUpdateRow.onUpdate |  |  | planned |
+| control: AppUpdatePolicy.onValueChange | /apps/updates | settings-put | done |
+| control: AppUpdateRow.onCancel | /apps/updates | apps-jobs-cancel | done |
+| control: AppUpdateRow.onUpdate | /apps/updates | apps-update | done |
 | control: ApprovalCard.onAllow: Confirm this payment? | /apps/:app | inbox-decide | done |
 | control: ApprovalCard.onDeny: Confirm this payment? | /apps/:app | inbox-decide | done |
 | control: Button.onClick | /apps | client | done |
 | control: Button.onClick: Restart the app | /apps/:app/:tab | devices-apps-stop, devices-apps-launch | done |
 | control: Button.onClick: Try again | /apps | apps-overview | done |
 | control: Button.onClick: Turn off | /apps/:app/:tab | devices-apps-enabled-set | done |
-| control: Button.onClick: Update all |  |  | planned |
+| control: Button.onClick: Update all | /apps/updates | apps-update-all | done |
 | control: CameraInputCard.onChooseFile | /apps/phone | client | done |
 | control: CameraInputCard.onModeChange | /apps/phone | devices-prefs-update | done |
 | control: CameraInputCard.onStart | /apps/phone | devices-camera-set | done |
@@ -165,17 +165,17 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: ExitPicker.onValueChange: Internet | /apps/:app/:tab | net-app-exit-get, net-app-exit-put, net-exits | done |
 | control: InlineConfirm.onConfirm: Remove | /apps/:app/:tab | devices-packages-uninstall | done |
 | control: Input.onChange: Find an app | /apps | apps-overview | done |
-| control: LauncherGrid.onOpen: Apps on the phone | /apps/phone | devices-apps-launch | done |
-| control: LauncherGrid.onStop: Apps on the phone | /apps/phone | devices-apps-stop | done |
+| control: LauncherGrid.onOpen: Apps on the phone | /apps/phone/:part | devices-apps-launch | done |
+| control: LauncherGrid.onStop: Apps on the phone | /apps/phone/:part | devices-apps-stop | done |
 | control: LinkRow.onClick | /apps/:app/:tab | client | done |
 | control: LinkRow.onClick: Android 16 | /apps/phone | devices-image-update | done |
 | control: LinkRow.onClick: Android home screen | /apps/phone | client | done |
 | control: LinkRow.onClick: Pays only with your yes. Knows your city, not your address | /apps/:app | apps-rules | done |
 | control: LinkRow.onClick: Place | /apps/phone | devices-state, devices-settings | done |
-| control: LinkRow.onClick: Profiles | /apps/phone | devices-profiles-list, devices-profiles-create, devices-profiles-remove | done |
+| control: LinkRow.onClick: Profiles | /apps/phone/:part | devices-profiles-list, devices-profiles-create, devices-profiles-remove, devices-profiles-install | done |
 | control: LinkRow.onClick: Restart the phone | /apps/phone | device-restart | done |
 | control: LinkRow.onClick: Rules for every app | /apps/:app/:tab | client | done |
-| control: LinkRow.onClick: Save a copy | /apps/phone | devices-snapshots-create | done |
+| control: LinkRow.onClick: Save a copy | /apps/phone/:part | devices-snapshots-list, devices-snapshots-create, devices-snapshots-restore, devices-snapshots-delete | done |
 | control: LinkRow.onClick: Second copy | /apps/:app/:tab | devices-profiles-create, devices-profiles-install | done |
 | control: LinkRow.onClick: Sign-in | /apps/:app/:tab | stash-list | done |
 | control: LinkRow.onClick: Space | /apps/:app/:tab | devices-apps-size, devices-apps-clear-cache, devices-apps-clear-data | done |
@@ -183,23 +183,23 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: LiveScreen.onAction | /apps/:app | slots-action, devices-apps-launch, devices-apps-enabled-set | done |
 | control: PhoneLayout.onBack | /apps | client | done |
 | control: StageControls.onBack | /apps/:app | client | done |
-| control: StageControls.onHome | /apps/phone | client | done |
+| control: StageControls.onHome | /apps/phone/:part | client | done |
 | control: StageControls.onKeyboardModeChange | /apps/:app | devices-prefs-update | done |
-| control: StageControls.onPower | /apps/phone | client | done |
-| control: StageControls.onRecents | /apps/phone | client | done |
+| control: StageControls.onPower | /apps/phone/:part | client | done |
+| control: StageControls.onRecents | /apps/phone/:part | client | done |
 | control: StageControls.onRotate | /apps/:app | devices-state, devices-settings | done |
 | control: StageControls.onScreenshot | /apps/:app | devices-screenshot | done |
-| control: StageControls.onSoundChange | /apps/phone | client | done |
+| control: StageControls.onSoundChange | /apps/phone/:part | client | done |
 | control: StageOverlay.onRetry | /apps/:app | device-start | done |
-| control: StoreHeader.onCancel |  |  | planned |
-| control: StoreHeader.onInstall |  |  | planned |
-| control: StoreHeader.onOpen |  |  | planned |
-| control: StoreHeader.onUpdate |  |  | planned |
-| control: StoreResult.onClick |  |  | planned |
-| control: StoreSearch.onQueryChange |  |  | planned |
-| control: StoreSearch.onSourceChange |  |  | planned |
-| control: StoreSearch.onSubmit |  |  | planned |
-| control: StoreVersionList.onInstall |  |  | planned |
+| control: StoreHeader.onCancel | /apps/store/:source/:id | apps-jobs-cancel | done |
+| control: StoreHeader.onInstall | /apps/store/:source/:id | apps-store-install | done |
+| control: StoreHeader.onOpen | /apps/store/:source/:id | client | done |
+| control: StoreHeader.onUpdate | /apps/store/:source/:id | apps-store-install | done |
+| control: StoreResult.onClick | /apps/install | client | done |
+| control: StoreSearch.onQueryChange | /apps/install | apps-store-search | done |
+| control: StoreSearch.onSourceChange | /apps/install | apps-store-sources | done |
+| control: StoreSearch.onSubmit | /apps/install | apps-store-search | done |
+| control: StoreVersionList.onInstall | /apps/store/:source/:id | apps-store-install | done |
 | control: TellAgent.onSend | /apps/:app | agent-chat-create, agent-chat-send, agent-status | done |
 | control: TellAgent.onValueChange | /apps/:app | client | done |
 | panel: Special access: battery, background data, over other apps, unknown apps, alarms, hibernation, full screen, all files, links (not in the design) | /apps/:app/:tab | devices-apps-access, devices-apps-access-set | done |
@@ -208,12 +208,18 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Copies of the app in Android profiles, pause and close (not in the design) | /apps/:app/:tab | devices-profiles-list, devices-profiles-install, devices-apps-freeze, devices-apps-stop | done |
 | panel: Links to the app's data, files and internet rules (not in the design) | /apps/:app/:tab | client | done |
 | panel: Old addresses of the Phone and Apps pages lead to the new ones (not in the design) | /apps | client | done |
-| panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /apps/phone | devices-logs | done |
-| panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /apps/phone | devices-browser-open, devices-browser-close | done |
-| panel: Single phone management: power, snapshots, image updates, camera, profiles, apps, packages (not in the design) | /apps/phone | device-get, devices-snapshots-list, devices-image-update, devices-camera-set, devices-profiles-list, devices-profiles-create, devices-profiles-remove, devices-packages-uninstall | done |
-| panel: Grant apps their permissions: as the server, always or never, owner only (not in the design) | /apps/phone | devices-prefs-get, devices-prefs-update | done |
+| panel: Logs: newest entries of Android's log with level and package filters (not in the design) | /apps/phone/:part | devices-logs | done |
+| panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /apps/phone/:part | devices-browser-open, devices-browser-close | done |
+| panel: The phone: start, turn off, what is wrong, software update with a saved copy, camera picture, place and details (not in the design) | /apps/phone | device-get, device-start, device-stop, devices-image-update, devices-camera-set, devices-settings | done |
+| panel: What new apps may do: permissions without asking, the exceptions and special access, owner only (was Settings, not in the design) | /apps/phone/:part | settings-list, settings-put, devices-prefs-update | done |
 | panel: Notifications while asleep: wake interval, window length, next and last check (not in the design) | /apps/phone | devices-prefs-get, devices-prefs-update | done |
-| panel: Power mode, idle time, who controls the phone, display picker, notifications, sound, uninstall and screen actions (not in the design) | /apps/phone | devices-prefs-get, devices-prefs-update, slots-action, devices-displays-list, devices-displays-create, devices-notifications-list, devices-notifications-open, devices-notifications-dismiss, devices-packages-uninstall | done |
+| panel: Power mode and when the phone falls asleep (not in the design) | /apps/phone | devices-prefs-get, devices-prefs-update | done |
+| panel: Android home screen: take over and give back, screens, new and closed screen, sound, keyboard, uninstall (not in the design) | /apps/phone/:part | slots-get, slots-action, slots-presence, devices-displays-list, devices-displays-create, devices-displays-remove, devices-packages-uninstall | done |
+| panel: Notifications on the phone: open, dismiss, whether they go to Inbox (not in the design) | /apps/phone/:part | devices-notifications-list, devices-notifications-open, devices-notifications-dismiss, devices-prefs-update | done |
+| panel: Optional services: install, update and remove with the risks, stop apps so they register again (not in the design) | /apps/phone/:part | device-extras, device-extras-run, device-extras-remove, devices-packages-list, devices-apps-stop | done |
+| panel: Space: how full the phone is and which apps take the most (not in the design) | /apps/phone/:part | devices-storage, devices-apps-size | done |
+| panel: Sources of updates: add, remove, why one does not answer; apps that came from files (not in the design) | /apps/updates | apps-update-sources, apps-update-sources-add, apps-update-sources-delete, apps-updates-list | done |
+| panel: Installing: added repositories, pasted links, recently looked at, why a store cannot answer (not in the design) | /apps/install | apps-store-sources, apps-store-search | done |
 
 ## Pages/Backups
 
@@ -230,7 +236,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: BackupTable.onRestore | /backups | backups-restore, backups-status | done |
 | control: Button.onClick | /backups | backups-create | done |
 | control: Switch.onCheckedChange: Automatic backups | /backups | settings-put | done |
-| control: Switch.onCheckedChange: Back up before updates | /backups | settings-put, devices-image-update, devices-apps-update | done |
+| control: Switch.onCheckedChange: Back up before updates | /backups | settings-put, devices-image-update, apps-update | done |
 | control: Switch.onCheckedChange: Encrypt copies | /backups | backups-key-create, backups-key-delete | done |
 | panel: What skills asked to back up, with sizes or why it is missing, and restored app files that wait (not in the design, DECISIONS 150) | /backups | backups-list, backups-status | done |
 
@@ -625,7 +631,6 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: popcan.app ID merge from the other ID's 12 words (not in the design) | /settings/:tab | link-id-merge | done |
 | panel: popcan.app ID delete with a typed word (not in the design) | /settings/:tab | link-id-delete | done |
 | panel: popcan.app ID export request, pending since and download (not in the design) | /settings/:tab | link-id-export-request, link-id-export-download, link-status | done |
-| panel: Apps on the phone: grant permissions, special accesses, groups never granted, owner only (not in the design) | /settings/:tab | settings-list, settings-put | done |
 | panel: Place for the weather, typed or from the browser, and off (not in the design, DECISIONS 154) | /settings/:tab | settings-put, settings-reset | done |
 
 ## Pages/Numbers
