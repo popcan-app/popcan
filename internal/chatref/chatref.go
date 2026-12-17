@@ -7,6 +7,8 @@ type Ref struct {
 	Agent      string
 	Connection string
 	External   bool
+	// Client is the API token that opened the chat, empty in the owner's chats.
+	Client string
 }
 
 type key struct{}
@@ -21,4 +23,9 @@ func From(ctx context.Context) (Ref, bool) {
 func Chat(ctx context.Context) string {
 	r, _ := From(ctx)
 	return r.Chat
+}
+
+func Client(ctx context.Context) string {
+	r, _ := From(ctx)
+	return r.Client
 }

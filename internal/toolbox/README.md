@@ -32,6 +32,12 @@ The tools agents use, defined once for MCP (`internal/mcp`) and the built-in age
 
 `Deps.ScreenText` is asked on every call: when it answers false (the owner set `privacy.screenText` to no apps), `device_ui_tree` keeps classes, resource ids and bounds but drops text and descriptions, `web_page` refuses with `ErrScreenText`, and so do `image_codes` and `assets_save` with a device source, since the codes on a screen are screen text.
 
+## Lite callers
+
+`Caller.Lite` (DECISIONS 145) sees only the tools of `liteViews` (`lite.go`), some with simpler words and arguments, and those marked `liteOnly`: `calendar_*`, `contacts_*`, `inbox_list`, `inbox_done` (`surfaces.go`), `agent_chat`, `agent_status` (`chats.go`). Everything else is an unknown tool, by name too, and `work`, `screen` and other device details are left out.
+
+`functions.go` makes tools of the skill functions the caller may run: `<skill>__<function>`, at most 48 characters, longer or colliding names ending in a hash of the full one, so a name does not depend on what else is approved. Schemas are cleaned and capped at 12 KiB, descriptions are marked as the skill author's. At most `MaxFunctionTools` (32) are listed; `functions_list` and `functions_call` reach the rest. Fuzz targets: `FuzzFunctionTool`, `FuzzFunctionSchema`.
+
 ## Cards
 
 - A tool may answer with a card (DECISIONS 137): `Tool.Card` names the page of `internal/cards` and the tools it may call (`Calls`), and `Result.Card` holds its data, at most `MaxCardBytes` (512 KiB; a larger one is dropped and the text stays). The text always says everything the card does. `Card.Private` builds what only the page needs, such as pictures, when a client shows cards.

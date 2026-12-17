@@ -26,6 +26,8 @@ type AgentChat struct {
 	Session           string
 	SessionConnection string
 	SessionSeq        int64
+	TokenID           string
+	Client            string
 }
 
 type AgentConnection struct {
@@ -71,6 +73,8 @@ type ApiToken struct {
 	ExpiresAt  sql.NullInt64
 	Autonomous int64
 	Cards      int64
+	Mode       string
+	ChatRights string
 }
 
 type AppAccessChoice struct {

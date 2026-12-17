@@ -38,6 +38,9 @@ func signInLink(ctx context.Context, id string) string {
 }
 
 func (c Caller) reader() string {
+	if c.Client != "" {
+		return "mcp"
+	}
 	switch c.Kind {
 	case "owner":
 		return ""

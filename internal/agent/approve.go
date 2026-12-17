@@ -40,6 +40,10 @@ type Approval struct {
 	TTL      time.Duration
 	Chat     string
 	Tool     string
+	// Caller is the agent caller the step is for.
+	Caller string
+	// OnlyOwner steps take no standing grant or automatic approval.
+	OnlyOwner bool
 }
 
 type StepAnswer int
@@ -104,12 +108,19 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	}
 	a := Approval{
 		Sender: l.name, Title: l.name + " wants to use " + t.Name, Body: chat.Title, Details: string(args), GrantKey: "agent:" + t.Name, TTL: ApprovalTTL, Chat: chat.ID,
-		Tool: t.Name,
+		Tool: t.Name, Caller: caller.ID,
+	}
+	ask := st.Ask
+	if chat.byClient() {
+		a.Body, a.GrantKey, a.OnlyOwner = "Asked for by the API client "+clientName(chat.Client)+": "+chat.Title, "", true
+		if ask == AskNever {
+			ask = AskInbox
+		}
 	}
 	if chat.Source == SourceTask {
 		a.Body = "Task: " + chat.Title
 	}
-	switch st.Ask {
+	switch ask {
 	case AskNever:
 		if s.d.Approvals != nil {
 			s.d.Approvals.Passed(ctx, a)
@@ -125,7 +136,7 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	if len(args) > maxApprovalArgs {
 		return ErrStepTooLong
 	}
-	if chat.Source == SourceTask {
+	if chat.unattended() {
 		switch v, err := s.d.Approvals.Later(ctx, a); {
 		case err != nil || v == StepDenied:
 			return ErrStepDenied

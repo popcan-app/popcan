@@ -177,6 +177,7 @@ export type MessageKey =
   | "agentdata.view.sql"
   | "agentp.builtIn"
   | "agentp.chat.anyDevice"
+  | "agentp.chat.clientOnly"
   | "agentp.chat.device"
   | "agentp.chat.empty"
   | "agentp.chat.emptyHint"
@@ -251,6 +252,7 @@ export type MessageKey =
   | "agentp.mcp.newToken"
   | "agentp.mcp.scopes"
   | "agentp.mcp.scopesHint"
+  | "agentp.mcp.scopesHintLite"
   | "agentp.mcp.tokenName"
   | "agentp.mcp.tokenOnce"
   | "agentp.problem.budget"
@@ -2484,12 +2486,24 @@ export type MessageKey =
   | "settings.access.cards.description"
   | "settings.access.cards.switchLabel"
   | "settings.access.cards.title"
+  | "settings.access.chatRights.agent"
+  | "settings.access.chatRights.description"
+  | "settings.access.chatRights.selectLabel"
+  | "settings.access.chatRights.title"
+  | "settings.access.chatRights.token"
   | "settings.access.lifetime.description"
   | "settings.access.lifetime.label"
   | "settings.access.limits.title"
   | "settings.access.mcp.connect"
   | "settings.access.mcp.connectHint"
   | "settings.access.mcp.title"
+  | "settings.access.mode.dev"
+  | "settings.access.mode.devHint"
+  | "settings.access.mode.lite"
+  | "settings.access.mode.liteApiHint"
+  | "settings.access.mode.liteHint"
+  | "settings.access.mode.selectLabel"
+  | "settings.access.mode.title"
   | "settings.access.origins.description"
   | "settings.access.origins.label"
   | "settings.access.rpm.description"
@@ -5430,6 +5444,7 @@ export interface MessageArgs {
   "agentdata.rows": { table: string | number }
   "agentdata.snapshot.done": { name: string | number }
   "agentdata.used": { files: number; size: string | number }
+  "agentp.chat.clientOnly": { name: string | number }
   "agentp.chat.tokensValue": { input: string | number; output: string | number }
   "agentp.conn.disconnectQuestion": { name: string | number }
   "agentp.conn.testFailed": { error: string | number; time: string | number }
@@ -5784,6 +5799,8 @@ export interface MessageArgs {
   "overview.widget.remove": { title: string | number }
   "settings.access.autonomous.switchLabel": { name: string | number }
   "settings.access.cards.switchLabel": { name: string | number }
+  "settings.access.chatRights.selectLabel": { name: string | number }
+  "settings.access.mode.selectLabel": { name: string | number }
   "settings.appearance.sidebarWidth.value": { width: string | number }
   "settings.appearance.unit.degrees": { value: string | number }
   "settings.appearance.unit.percent": { value: string | number }

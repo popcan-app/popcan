@@ -53,7 +53,7 @@ DELETE FROM setup_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ?
 SELECT * FROM setup_tokens WHERE token_hash = ? AND purpose = ? AND expires_at > ?;
 
 -- name: CreateAPIToken :exec
-INSERT INTO api_tokens (id, name, token_hash, scopes, created_at, expires_at, autonomous) VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO api_tokens (id, name, token_hash, scopes, created_at, expires_at, autonomous, mode) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetAPITokenByHash :one
 SELECT * FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL;
@@ -66,6 +66,12 @@ SELECT * FROM api_tokens ORDER BY created_at DESC, id;
 
 -- name: SetAPITokenAutonomous :execrows
 UPDATE api_tokens SET autonomous = ? WHERE id = ? AND revoked_at IS NULL;
+
+-- name: SetAPITokenMode :execrows
+UPDATE api_tokens SET mode = ? WHERE id = ? AND revoked_at IS NULL;
+
+-- name: SetAPITokenChatRights :execrows
+UPDATE api_tokens SET chat_rights = ? WHERE id = ? AND revoked_at IS NULL;
 
 -- name: TouchAPIToken :exec
 UPDATE api_tokens SET last_used_at = ? WHERE id = ?;

@@ -1,5 +1,5 @@
 -- name: InsertAgentChat :exec
-INSERT INTO agent_chats (id, title, source, task_id, device, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'idle', ?, ?);
+INSERT INTO agent_chats (id, title, source, task_id, device, token_id, client, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'idle', ?, ?);
 
 -- name: GetAgentChat :one
 SELECT * FROM agent_chats WHERE id = ?;
@@ -12,6 +12,15 @@ SELECT COUNT(*) FROM agent_chats;
 
 -- name: OldestAgentChat :one
 SELECT id FROM agent_chats WHERE status != 'running' ORDER BY updated_at, id LIMIT 1;
+
+-- name: ListAgentChatsOfToken :many
+SELECT * FROM agent_chats WHERE token_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?;
+
+-- name: CountAgentChatsOfToken :one
+SELECT COUNT(*) FROM agent_chats WHERE token_id = ?;
+
+-- name: OldestAgentChatOfToken :one
+SELECT id FROM agent_chats WHERE token_id = ? AND status != 'running' ORDER BY updated_at, id LIMIT 1;
 
 -- name: DeleteAgentChat :execrows
 DELETE FROM agent_chats WHERE id = ?;

@@ -45,6 +45,7 @@ import { useQuery } from "../lib/use-query"
 import { createPasskey, passkeysAvailable } from "../lib/webauthn"
 import { Choice, Mono, type Guarded } from "./settings-parts"
 import { expiryDays, MCP_SCOPE, splitTokens } from "./settings-model"
+import { TokenModes } from "./settings-tokens"
 
 export function days(s: Settings, key: string) {
   return (s.def(key)?.options ?? []).map((d) => [d, t("settings.option.days", { count: Number(d) })] as const)
@@ -399,6 +400,7 @@ export function Access({ s, now }: { s: Settings; now: number }) {
           </Button>
         </SettingsAction>
       </SettingsGroup>
+      <TokenModes tokens={[...mcp, ...api]} reload={tokens.reload} />
       <SettingsGroup title={t("settings.access.limits.title")}>
         <SettingsRow
           label={t("settings.access.lifetime.label")}

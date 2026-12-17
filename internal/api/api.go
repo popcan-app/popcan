@@ -190,6 +190,10 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 				return
 			}
 			c = huma.WithValue(c, principalKey, p)
+			if !public && !mayCall(p, op.OperationID) {
+				_ = huma.WriteErr(s.API, c, http.StatusForbidden, liteRefusal)
+				return
+			}
 			if scope, _ := op.Metadata["scope"].(string); scope != "" && !p.Can(scope) {
 				_ = huma.WriteErr(s.API, c, http.StatusForbidden, "token lacks scope "+scope)
 				return

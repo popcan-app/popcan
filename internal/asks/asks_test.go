@@ -421,3 +421,33 @@ func FuzzAnswer(f *testing.F) {
 		}
 	})
 }
+
+func TestSomeRequestsOnlyTheOwnerAnswers(t *testing.T) {
+	e := setup(t)
+	e.policy.Auto, e.policy.Pays = true, true
+	c := runOf("run_1", "")
+	c.OnlyOwner = true
+	confirm := Request{Kind: KindConfirm, Action: "x", Title: "Send it", Grant: "agent:send"}
+	for _, r := range []Request{confirm, pay("1", "EUR", "Shop")} {
+		a := e.req(t, c, r)
+		if a.Status != StatusPending || a.Auto {
+			t.Fatalf("%+v", a)
+		}
+		if it, err := e.in.Get(t.Context(), a.Item); err != nil || it.CanAlways {
+			t.Fatalf("%+v %v", it, err)
+		}
+	}
+	e.policy.Auto = false
+	free := e.req(t, runOf("run_2", ""), confirm)
+	it, _ := e.in.Get(t.Context(), free.Item)
+	if err := e.in.Decide(t.Context(), it.ID, it.Nonce, inbox.AllowAlways); err != nil {
+		t.Fatal(err)
+	}
+	if a := e.req(t, runOf("run_3", ""), confirm); a.Status != StatusAllowed {
+		t.Fatalf("the standing approval is not set up: %+v", a)
+	}
+	c.Run = "run_4"
+	if a := e.req(t, c, confirm); a.Status != StatusPending {
+		t.Fatalf("a standing approval covered it: %+v", a)
+	}
+}
