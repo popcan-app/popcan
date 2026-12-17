@@ -254,7 +254,10 @@ func (s *Service) Stored(ctx context.Context, id string) (Stored, error) {
 		if err != nil {
 			return Stored{}, err
 		}
-		out.Weather = slices.ContainsFunc(rows, func(r db.RenderedView) bool { _, v, ok := strings.Cut(r.Signals, "w"); return ok && v != "" && v != "-" })
+		out.Weather = slices.ContainsFunc(rows, func(r db.RenderedView) bool {
+			_, v, ok := strings.Cut(r.Signals, "w")
+			return ok && v != "" && v != "-"
+		})
 	}
 	maker := s.maker(ctx, w.Owner)
 	for i, v := range all {

@@ -105,11 +105,12 @@ test("one long line does not stop the panel", () => {
   }
 })
 
+const block = (src: string) => parseMarkdown(src)[0]
+
 test("a heading drops only the signs that close it", () => {
-  const words = (src: string) => parseMarkdown(src)[0]
-  expect(words("## Offers ##  ")).toEqual({ type: "heading", level: 2, children: [{ type: "text", text: "Offers" }] })
-  expect(words("# C#")).toEqual({ type: "heading", level: 1, children: [{ type: "text", text: "C#" }] })
-  expect(words("# #")).toEqual({ type: "heading", level: 1, children: [] })
+  expect(block("## Offers ##  ")).toEqual({ type: "heading", level: 2, children: [{ type: "text", text: "Offers" }] })
+  expect(block("# C#")).toEqual({ type: "heading", level: 1, children: [{ type: "text", text: "C#" }] })
+  expect(block("# #")).toEqual({ type: "heading", level: 1, children: [] })
 })
 
 test("a bracket that is no link leaves the next link alone", () => {

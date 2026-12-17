@@ -79,7 +79,10 @@ class Inlines {
     }
     const text = this.#src.slice(from, end).replaceAll("\n", " ")
     return {
-      node: { type: "code", text: text.startsWith(" ") && text.endsWith(" ") && text.trim() !== "" ? text.slice(1, -1) : text },
+      node: {
+        type: "code",
+        text: text.startsWith(" ") && text.endsWith(" ") && text.trim() !== "" ? text.slice(1, -1) : text,
+      },
       end: end + ticks.length,
     }
   }
@@ -226,7 +229,11 @@ function parseLines(lines: readonly string[], depth: number): Block[] {
       i++
       out.push({ type: "code", text: body.join("\n") })
     } else if (heading) {
-      out.push({ type: "heading", level: heading[1]?.length ?? 1, children: parseInline(headingText(heading[2] ?? "")) })
+      out.push({
+        type: "heading",
+        level: heading[1]?.length ?? 1,
+        children: parseInline(headingText(heading[2] ?? "")),
+      })
       i++
     } else if (ruleRe.test(line)) {
       out.push({ type: "rule" })

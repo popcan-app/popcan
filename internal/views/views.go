@@ -639,11 +639,12 @@ func (s *Service) adopt(ctx context.Context, list []view, gone map[string][]db.R
 			continue
 		}
 		was := ""
-		if v.View.Kind == scripthost.ViewWallet {
+		switch v.View.Kind {
+		case scripthost.ViewWallet:
 			if len(wallets) == 1 && len(came) == 1 {
 				was = wallets[0]
 			}
-		} else if v.View.Kind == scripthost.ViewWidget {
+		case scripthost.ViewWidget:
 			for _, name := range sortedKeys(gone) {
 				if r := gone[name][0]; r.Kind == scripthost.ViewWidget && r.Item == v.id {
 					was = name

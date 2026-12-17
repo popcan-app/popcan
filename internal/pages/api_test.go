@@ -71,4 +71,6 @@ func TestOnlyTheOwnersSessionPresses(t *testing.T) {
 
 type noSkills struct{}
 
-func (noSkills) Get(context.Context, string) (skills.Skill, error) { return skills.Skill{}, skills.ErrNotFound }
+func (noSkills) Get(context.Context, string) (skills.Skill, error) {
+	return skills.Skill{}, skills.ErrNotFound
+}
