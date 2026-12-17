@@ -301,3 +301,18 @@ func TestATokenInstallsByTheSameRulesAsATool(t *testing.T) {
 		t.Fatalf("an app a token brought got permissions by itself: %+v", in)
 	}
 }
+
+func TestThePhoneStaysOnForADownload(t *testing.T) {
+	e := storeEnv(t)
+	e.dev.Update(func(s *deviceapitest.State) { s.Store.Hold = deviceapi.StageDownloading })
+	e.until("nothing holds the phone", func() bool { return e.a.phoneUses() == 0 })
+	if code, b := e.ask(e.owner, http.MethodPost, "/api/v1/apps/store/play/install", `{"id":"`+newsApp+`"}`); code != http.StatusOK {
+		t.Fatal(code, b)
+	}
+	e.until("the download", func() bool { return len(e.asked()) == 1 })
+	if e.a.phoneUses() != 1 {
+		t.Fatal("the phone goes to sleep in the middle of a download")
+	}
+	e.dev.StoreFinish(e.asked()[0].ID)
+	e.until("the end", func() bool { return e.a.phoneUses() == 0 })
+}

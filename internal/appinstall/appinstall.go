@@ -774,6 +774,13 @@ func (s *Service) hold(app string) func() {
 	return func() { set("") }
 }
 
+// Working says that a job is being done now, not that some wait.
+func (s *Service) Working() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.current != ""
+}
+
 func (s *Service) Installing(pkg string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

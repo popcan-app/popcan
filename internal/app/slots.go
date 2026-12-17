@@ -107,7 +107,16 @@ func (a *App) syncSlots(ctx context.Context) {
 		}
 	}
 	a.Slots.Sweep(ctx)
-	leases := func() int { return len(a.Slots.Snapshot().Leases) }
-	a.Fleet.SleepIdle(ctx, leases)
-	a.Fleet.WakeForPush(ctx, leases)
+	a.Fleet.SleepIdle(ctx, a.phoneUses)
+	a.Fleet.WakeForPush(ctx, a.phoneUses)
+}
+
+// phoneUses counts what keeps the phone from going to sleep: work on a display, and an install, which can take long and
+// would start from nothing.
+func (a *App) phoneUses() int {
+	n := len(a.Slots.Snapshot().Leases)
+	if a.Installs != nil && a.Installs.Working() {
+		n++
+	}
+	return n
 }
