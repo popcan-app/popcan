@@ -68,8 +68,12 @@ func TestWaitingRuns(t *testing.T) {
 	if l := svc.Waiting(ctx); len(l) != 1 || l[0].ID != a.ID {
 		t.Fatalf("%+v", l)
 	}
-	before := told.Load()
-	if got, err := svc.Settle(ctx, a.ID, runs.StatusContinued, "", "run_next"); err != nil || got.ContinuedAs != "run_next" || told.Load() != before {
+	for end := time.Now().Add(10 * time.Second); told.Load() != 1; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("nobody was told that the run waits")
+		}
+	}
+	if got, err := svc.Settle(ctx, a.ID, runs.StatusContinued, "", "run_next"); err != nil || got.ContinuedAs != "run_next" || told.Load() != 1 {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if _, err := svc.Settle(ctx, a.ID, runs.StatusFailed, "late", ""); !errors.Is(err, runs.ErrNotFound) {
