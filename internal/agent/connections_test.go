@@ -124,6 +124,12 @@ func TestConnectRejects(t *testing.T) {
 		{"base relative", func(n *agent.NewConnection) { n.BaseURL = "/v1" }},
 		{"empty key", func(n *agent.NewConnection) { n.APIKey = "  " }},
 		{"key newline", func(n *agent.NewConnection) { n.APIKey = "a\nb" }},
+		{"openai without a key", func(n *agent.NewConnection) { n.Provider, n.APIKey = agent.ProviderOpenAI, "" }},
+		{"gemini without a key", func(n *agent.NewConnection) { n.Provider, n.APIKey = agent.ProviderGemini, "" }},
+		{"compatible without an address", func(n *agent.NewConnection) { n.Provider = agent.ProviderCompatible }},
+		{"compatible with a broken key", func(n *agent.NewConnection) {
+			n.Provider, n.BaseURL, n.APIKey = agent.ProviderCompatible, "http://10.0.0.2", "a\nb"
+		}},
 		{"key huge", func(n *agent.NewConnection) { n.APIKey = strings.Repeat("k", 4097) }},
 	}
 	for _, c := range cases {
@@ -315,12 +321,15 @@ func TestRiskyStepModes(t *testing.T) {
 	if _, v = run(t, e, "shell"); shellRuns(v) != 1 || len(e.asks.asked) != 0 {
 		t.Fatalf("never asking must run the step without a card: %s %v", viewText(v), e.asks.asked)
 	}
+	if len(e.asks.passed) != 1 || e.asks.passed[0].Tool != "terminal_run" {
+		t.Fatalf("a step nobody was asked about must be recorded: %+v", e.asks.passed)
+	}
 	e.set.Ask = "something else"
 	e.model.turns = []agent.Response{shellUse("tu_3")}
 	if _, v = run(t, e, "shell"); shellRuns(v) != 0 {
 		t.Fatal("an unknown mode must block")
 	}
-	e.set.Ask = agent.AskPush
+	e.set.Ask = agent.AskInbox
 	e.asks.always = true
 	e.model.turns = []agent.Response{shellUse("tu_4")}
 	if _, v = run(t, e, "shell"); shellRuns(v) != 1 || len(e.asks.asked) != 1 {
@@ -331,6 +340,38 @@ func TestRiskyStepModes(t *testing.T) {
 	e.model.turns = []agent.Response{shellUse("tu_5")}
 	if _, v = run(t, e, "shell"); shellRuns(v) != 0 {
 		t.Fatal("a failed approval request must not run the step")
+	}
+}
+
+func TestARiskyStepOfAScheduledChatDoesNotWait(t *testing.T) {
+	for _, tc := range []struct {
+		answer agent.StepAnswer
+		err    error
+		runs   int
+		text   string
+	}{
+		{agent.StepWaits, nil, 0, agent.ErrStepWaits.Error()},
+		{agent.StepAllowed, nil, 1, ""},
+		{agent.StepDenied, nil, 0, agent.ErrStepDenied.Error()},
+		{agent.StepAllowed, errors.New("no"), 0, agent.ErrStepDenied.Error()},
+	} {
+		e := riskyEnv(t)
+		e.asks.answer, e.asks.err = tc.answer, tc.err
+		e.model.turns = []agent.Response{shellUse("tu_1")}
+		ctx := t.Context()
+		c, _ := e.svc.Create(ctx, "Night", agent.SourceTask, "task_a")
+		start := time.Now()
+		if _, err := e.svc.Send(ctx, c.ID, "shell"); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = e.svc.Wait(ctx, c.ID, 10*time.Second)
+		v, _ := e.svc.View(ctx, c.ID)
+		if shellRuns(v) != tc.runs || time.Since(start) > 8*time.Second || !strings.Contains(viewText(v), tc.text) {
+			t.Fatalf("%+v %s", tc, viewText(v))
+		}
+		if len(e.asks.asked) != 0 || len(e.asks.later) != 1 || e.asks.later[0].Chat != c.ID || !strings.Contains(e.asks.later[0].Details, "getprop") {
+			t.Fatalf("%+v", e.asks)
+		}
 	}
 }
 
@@ -574,5 +615,36 @@ func TestURLBatchAsksTheOwner(t *testing.T) {
 	e.model.turns = []agent.Response{toolUse("tu_2", "assets_save", `{"urls":[`+strings.Repeat(long+",", 4)+long+`]}`)}
 	if _, v = run(t, e, "save"); len(e.asks.asked) != 0 || !strings.Contains(viewText(v), "too long for the owner") {
 		t.Fatalf("%v %s", e.asks.asked, viewText(v))
+	}
+}
+
+func TestAServerWithoutAKey(t *testing.T) {
+	e := setup(t)
+	ctx := t.Context()
+	before := e.keys.Len()
+	home, err := e.svc.Connect(ctx, agent.NewConnection{Name: "Home", Provider: agent.ProviderCompatible, Model: "qwen", BaseURL: "http://192.168.1.20:11434/v1/"})
+	if err != nil || home.KeySet || !home.Local || home.BaseURL != "http://192.168.1.20:11434/v1" || e.keys.Len() != before {
+		t.Fatalf("%+v %v", home, err)
+	}
+	away, err := e.svc.Connect(ctx, agent.NewConnection{Name: "Away", Provider: agent.ProviderCompatible, Model: "qwen", BaseURL: "https://models.example.com/v1", APIKey: "k"})
+	if err != nil || !away.KeySet || away.Local {
+		t.Fatalf("%+v %v", away, err)
+	}
+	if _, err := e.svc.MakeDefault(ctx, home.ID); err != nil {
+		t.Fatal(err)
+	}
+	run(t, e, "hello")
+	if last := (*e.got)[len(*e.got)-1]; last.conn.ID != home.ID || last.key != "" {
+		t.Fatalf("%+v", last)
+	}
+	tg, err := e.svc.ModelTarget(ctx, home.ID)
+	if err != nil || tg.Provider == nil || tg.Model != "qwen" {
+		t.Fatalf("%+v %v", tg, err)
+	}
+	if _, err := e.svc.ModelTarget(ctx, "conn_none"); !errors.Is(err, agent.ErrConnNotFound) {
+		t.Fatal(err)
+	}
+	if err := e.svc.Disconnect(ctx, home.ID, false); err != nil || e.keys.Len() != before+1 {
+		t.Fatal(err, e.keys.Len())
 	}
 }

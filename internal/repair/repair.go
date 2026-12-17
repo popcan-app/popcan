@@ -173,7 +173,7 @@ func (s *Service) finished(r runs.SkillRun) {
 		ctx = agent.AsOwner(ctx)
 	}
 	sk, err := s.d.Skills.Get(ctx, r.Skill)
-	if err != nil || policy(sk) == PolicyOff || s.d.Agent.Check(ctx, "") != nil {
+	if err != nil || policy(sk) == PolicyOff || paidFromWidget(r, sk) || s.d.Agent.Check(ctx, "") != nil {
 		return
 	}
 	if l, held := s.d.Skills.EditedBy(r.Skill); held && !l.Background {
@@ -200,6 +200,11 @@ func (s *Service) finished(r runs.SkillRun) {
 	if _, err := s.start(ctx, r, release); err != nil && release != nil {
 		release()
 	}
+}
+
+// paidFromWidget is a run the owner confirmed once: a repair would run it again without asking.
+func paidFromWidget(r runs.SkillRun, sk skills.Skill) bool {
+	return r.CallerKind == skills.CallerWidget && slices.ContainsFunc(sk.Functions, func(f skills.Function) bool { return f.Name == r.Function && skills.Pays(f) })
 }
 
 // Answer starts the repair the owner agreed to in the Inbox; the repair it returns names its chat.
@@ -403,6 +408,9 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 	if l, held := s.d.Skills.EditedBy(r.Skill); held && !l.Background {
 		return
 	}
+	old, err := s.d.Skills.Get(ctx, r.Skill)
+	// The agent would go on with its own rights, which a client's run never had.
+	once := err != nil || paidFromWidget(r, old) || agent.ForClient(r.CallerKind, r.CallerID)
 	if _, err := s.d.Agent.Send(ctx, rep.Chat, summary(r)); err == nil {
 		c, err := s.d.Agent.Wait(ctx, rep.Chat, s.d.Wait)
 		if err != nil || c.Status == agent.StatusRunning {
@@ -414,7 +422,7 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 	sk, err := s.d.Skills.Get(bg, r.Skill)
 	fixed := err == nil && sk.TreeHash != r.Failure.TreeHash
 	resumed, ok := s.resumedBy(bg, r)
-	if fixed && !ok {
+	if fixed && !ok && !once {
 		resumed, ok = s.resume(bg, r, w)
 	}
 	if fixed {

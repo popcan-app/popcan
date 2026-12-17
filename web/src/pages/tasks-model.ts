@@ -163,12 +163,19 @@ export function taskStatus(s: string | undefined): TaskStatus | undefined {
   return s && statuses.has(s) ? (s as TaskStatus) : undefined
 }
 
+/** A run that waited for a sign-in and went on as another run did its part. */
+export function runStatus(s: SkillRun["status"]): TaskStatus {
+  if (s === "queued-timeout") return "skipped"
+  return s === "continued" ? "done" : s
+}
+
 export interface RunView {
   id: string
   status: TaskStatus
   startedAt: number
   finishedAt?: number
   error?: string
+  continuedAs?: string
   input?: number
   output?: number
   steps: RunStep[]
@@ -184,10 +191,11 @@ export function runOfSkill(r: SkillRun): RunView {
   })
   return {
     id: r.id,
-    status: r.status === "queued-timeout" ? "skipped" : r.status,
+    status: runStatus(r.status),
     startedAt: r.startedAt ?? r.queuedAt,
     finishedAt: r.finishedAt,
     error: r.error,
+    continuedAs: r.continuedAs,
     steps,
   }
 }

@@ -356,7 +356,7 @@ func TestWidgetTools(t *testing.T) {
 	if msg := toolbox.Message(err); !strings.Contains(msg, "too_long") {
 		t.Fatal(msg)
 	}
-	for _, name := range []string{"widgets_list", "widgets_schema", "widget_define", "widget_update", "widget_remove"} {
+	for _, name := range []string{"widgets_list", "widgets_guide", "widgets_schema", "widget_define", "widget_update", "widget_remove"} {
 		tool, ok := e.box.Find(name)
 		if !ok || strings.Contains(tool.Description, "Overview") {
 			t.Errorf("%s: %q", name, tool.Description)

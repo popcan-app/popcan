@@ -1,0 +1,172 @@
+package askform
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+var sample = []AskField{
+	{Name: "size", Kind: KindSize, Options: []string{"M", "L"}},
+	{Name: "day", Kind: KindDate},
+	{Name: "to", Kind: KindAddress},
+	{Name: "count", Kind: KindInteger, Min: new(float64(1)), Max: new(float64(5))},
+	{Name: "price", Kind: KindNumber, Optional: true},
+	{Name: "gift", Kind: KindBoolean, Optional: true},
+	{Name: "note", Kind: KindText, Optional: true},
+}
+
+func TestClean(t *testing.T) {
+	got, err := Clean(sample)
+	if err != nil || len(got) != len(sample) || got[0].Label != "size" {
+		t.Fatal(got, err)
+	}
+	many := make([]AskField, MaxFields+1)
+	for i := range many {
+		many[i] = AskField{Name: "f" + strings.Repeat("x", i), Kind: KindText}
+	}
+	for name, in := range map[string][]AskField{
+		"none": nil, "too many": many,
+		"repeat":           {{Name: "a", Kind: KindText}, {Name: "a", Kind: KindText}},
+		"bad name":         {{Name: "a b", Kind: KindText}},
+		"bad kind":         {{Name: "a", Kind: "html"}},
+		"no options":       {{Name: "a", Kind: KindChoice}},
+		"options on text":  {{Name: "a", Kind: KindText, Options: []string{"x"}}},
+		"same options":     {{Name: "a", Kind: KindChoice, Options: []string{"x", " x"}}},
+		"empty option":     {{Name: "a", Kind: KindChoice, Options: []string{"x", " "}}},
+		"min over max":     {{Name: "a", Kind: KindNumber, Min: new(float64(2)), Max: new(float64(1))}},
+		"min on text":      {{Name: "a", Kind: KindText, Min: new(float64(2))}},
+		"password by name": {{Name: "userPassword", Kind: KindText}},
+		"code by label":    {{Name: "a", Kind: KindText, Label: "The SMS code"}},
+		"card by hint":     {{Name: "a", Kind: KindText, Hint: "Your card number"}},
+		"cvv":              {{Name: "cvv", Kind: KindInteger}},
+	} {
+		if _, err := Clean(in); err == nil {
+			t.Error(name)
+		}
+	}
+}
+
+func TestSecretLeavesPlainQuestions(t *testing.T) {
+	for _, s := range []string{"Postal code", "Promo code", "Order number", "Shoe size", "Pickup point", "Passenger name", "Private address", "shippingAddress", "Signed by"} {
+		if Secret(s) {
+			t.Error(s)
+		}
+	}
+	for _, s := range []string{"password", "pass_code", "apiKey", "PIN", "one-time code", "security code", "seed phrase", "Card number", "access token"} {
+		if !Secret(s) {
+			t.Error(s)
+		}
+	}
+}
+
+func TestDecode(t *testing.T) {
+	got, err := Decode(sample, []byte(`{"size":"M","day":"2026-12-24","to":"1 Main St\nTown","count":2,"price":9.5,"gift":true,"note":""}`))
+	if err != nil || string(got) != `{"count":2,"day":"2026-12-24","gift":true,"price":9.5,"size":"M","to":"1 Main St\nTown"}` {
+		t.Fatal(string(got), err)
+	}
+	ok := func(change string, v any) []byte {
+		m := map[string]any{"size": "M", "day": "2026-12-24", "to": "x", "count": 2}
+		if v == nil {
+			delete(m, change)
+		} else {
+			m[change] = v
+		}
+		b, _ := json.Marshal(m)
+		return b
+	}
+	for name, raw := range map[string][]byte{
+		"missing": ok("to", nil), "blank": ok("to", "  "), "unknown field": ok("admin", true), "not an option": ok("size", "XXL"),
+		"bad date": ok("day", "2026-13-01"), "over max": ok("count", 6), "fraction": ok("count", 1.5), "text for a number": ok("count", "2"),
+		"array": []byte(`[]`), "null": []byte(`null`), "two": append(ok("to", "x"), ok("to", "y")...), "empty": nil,
+		"huge": []byte(`{"to":"` + strings.Repeat("x", MaxAnswer) + `"}`),
+	} {
+		if v, err := Decode(sample, raw); err == nil {
+			t.Error(name, string(v))
+		}
+	}
+}
+
+func TestMissing(t *testing.T) {
+	schema := `{"type":"object","required":["query","size","day","count","gift","address","password","deep","level","color"],"properties":{
+		"query":{"type":"string","description":"What to look for"},"size":{"type":"string","enum":["M","L"]},"day":{"type":"string","format":"date"},
+		"count":{"type":"integer","minimum":1},"gift":{"type":"boolean"},"address":{"type":"string","format":"address"},"password":{"type":"string"},
+		"deep":{"type":"object"},"level":{"enum":[1,2]},"color":{"type":"string"},"extra":{"type":"string"}}}`
+	fields, names, err := Missing(json.RawMessage(schema), json.RawMessage(`{"color":"red"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kinds := map[string]string{}
+	for _, f := range fields {
+		kinds[f.Name] = f.Kind
+	}
+	want := map[string]string{"query": KindText, "size": KindSize, "day": KindDate, "count": KindInteger, "gift": KindBoolean, "address": KindAddress}
+	if len(kinds) != len(want) || strings.Join(names, " ") != "deep level password" {
+		t.Fatal(kinds, names)
+	}
+	for k, v := range want {
+		if kinds[k] != v {
+			t.Error(k, kinds[k])
+		}
+	}
+}
+
+func TestAmount(t *testing.T) {
+	for in, want := range map[string]int64{"0": 0, "12": 12000, "12.3": 12300, "12.34": 12340, "0.005": 5, "999999999.999": 999999999999} {
+		if got, ok := Amount(in); !ok || got != want {
+			t.Error(in, got, ok)
+		}
+	}
+	for _, in := range []string{"", "-1", "+1", "1,5", "1e3", ".5", "1.", "1.2345", "1234567890", " 1", "0x10", "NaN", "١٢"} {
+		if v, ok := Amount(in); ok {
+			t.Error(in, v)
+		}
+	}
+	if FormatAmount(12340) != "12.34" || FormatAmount(5) != "0.005" || FormatAmount(12000) != "12.00" {
+		t.Error(FormatAmount(12340), FormatAmount(5), FormatAmount(12000))
+	}
+	if !Currency("EUR") || Currency("eur") || Currency("EURO") {
+		t.Error("currency")
+	}
+}
+
+func FuzzDecode(f *testing.F) {
+	f.Add([]byte(`{"size":"M","day":"2026-12-24","to":"x","count":2}`))
+	f.Add([]byte(`{"count":1e400}`))
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		v, err := Decode(sample, raw)
+		if err != nil {
+			return
+		}
+		again, err := Decode(sample, v)
+		if err != nil || string(again) != string(v) {
+			t.Fatalf("%q: %q %q %v", raw, v, again, err)
+		}
+	})
+}
+
+func FuzzAmount(f *testing.F) {
+	f.Add("12.34")
+	f.Add("-1")
+	f.Fuzz(func(t *testing.T, s string) {
+		v, ok := Amount(s)
+		if !ok {
+			return
+		}
+		if again, ok := Amount(FormatAmount(v)); !ok || again != v || v < 0 {
+			t.Fatal(s, v, FormatAmount(v))
+		}
+	})
+}
+
+func FuzzMissing(f *testing.F) {
+	f.Add([]byte(`{"type":"object","required":["a"],"properties":{"a":{"type":"string"}}}`), []byte(`{}`))
+	f.Fuzz(func(t *testing.T, schema, given []byte) {
+		fields, _, err := Missing(schema, given)
+		if err == nil && len(fields) > 0 {
+			if _, err := Clean(fields); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+}

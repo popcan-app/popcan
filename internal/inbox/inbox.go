@@ -14,7 +14,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
@@ -41,6 +43,8 @@ const (
 	KindNotification Kind = "notification"
 	KindMessage      Kind = "message"
 	KindInfo         Kind = "info"
+	// KindSignIn asks for a login. Its answer never passes through here: internal/signin takes it and closes the item.
+	KindSignIn Kind = "signin"
 )
 
 type Decision string
@@ -65,12 +69,13 @@ const (
 	maxPending    = 200
 	maxTitle      = 200
 	maxBody       = 4000
-	maxDetails    = 8000
+	MaxDetails    = 8000
 	questionText  = "text"
 	maxOptions    = 8
 	maxActions    = 4
 	maxThread     = 50
 	maxThreadText = 2000
+	maxLogLine    = 500
 	maxAnswer     = 2000
 	maxRef        = 200
 	maxChatID     = 64
@@ -92,7 +97,7 @@ type InboxMessage struct {
 
 type InboxItem struct {
 	ID        string         `json:"id"`
-	Kind      Kind           `json:"kind" enum:"approval,question,notification,message,info"`
+	Kind      Kind           `json:"kind" enum:"approval,question,notification,message,info,signin"`
 	Source    string         `json:"source" enum:"app,agent,system"`
 	Sender    string         `json:"sender"`
 	SenderKey string         `json:"senderKey"`
@@ -118,7 +123,12 @@ type InboxItem struct {
 	Skill     string         `json:"skill,omitempty" doc:"Skill a change card is about"`
 	TaskID    string         `json:"taskId,omitempty" doc:"Scheduled task a notice is about"`
 	Stale     bool           `json:"stale,omitempty" doc:"The notification is no longer on the phone; its actions and reply are gone"`
-	Asleep    bool           `json:"deviceAsleep,omitempty" doc:"The phone is stopped; a reply or action starts it first"`
+	SignIn    string         `json:"signIn,omitempty" doc:"The sign-in request this item is the copy of"`
+
+	Fields  []askform.AskField  `json:"fields,omitempty" doc:"A question that takes several values: its answer is a JSON object by field name"`
+	Payment *askform.AskPayment `json:"payment,omitempty" doc:"What an approval would pay"`
+
+	Asleep bool `json:"deviceAsleep,omitempty" doc:"The phone is stopped; a reply or action starts it first"`
 }
 
 type Resolution struct {
@@ -156,6 +166,7 @@ type ApprovalRequest struct {
 	GrantKey  string
 	TTL       time.Duration
 	Chat      string
+	Payment   *askform.AskPayment
 }
 
 type Ticket struct {
@@ -177,6 +188,20 @@ type QuestionRequest struct {
 	TTL       time.Duration
 	Chat      string
 	Skill     string
+	// Fields make the answer a form instead of one option or text.
+	Fields []askform.AskField
+}
+
+type askPart struct {
+	Fields  []askform.AskField  `json:"fields,omitempty"`
+	Payment *askform.AskPayment `json:"payment,omitempty"`
+}
+
+func (p askPart) text() string {
+	if len(p.Fields) == 0 && p.Payment == nil {
+		return ""
+	}
+	return jsonOf(p)
 }
 
 type Notification struct {
@@ -235,6 +260,7 @@ type Service struct {
 	now func() time.Time
 	log *slog.Logger
 
+	logMu     sync.Mutex
 	mu        sync.RWMutex
 	callbacks map[string]Callback
 	devices   Devices
@@ -336,8 +362,8 @@ func (s *Service) RequestApproval(ctx context.Context, r ApprovalRequest) (Ticke
 		ID: id, Kind: string(KindApproval), Source: "agent", Sender: sender, SenderKey: senderKey(r.SenderKey, "agent", sender),
 		Task: textcap.Line(r.Task, maxTitle), Device: "", DeviceID: "",
 		Ref: r.Ref, Asker: r.Asker, GrantKey: grant, Nonce: nonce(), Title: title, Body: textcap.Clean(r.Body, maxBody),
-		Details: textcap.Clean(r.Details, maxDetails), Options: "[]", Actions: "[]", Thread: "[]", Status: StatusPending,
-		CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat),
+		Details: textcap.Clean(r.Details, MaxDetails), Options: "[]", Actions: "[]", Thread: "[]", Status: StatusPending,
+		CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat), Ask: askPart{Payment: r.Payment}.text(),
 	})
 	if err != nil {
 		return Ticket{}, err
@@ -348,7 +374,7 @@ func (s *Service) RequestApproval(ctx context.Context, r ApprovalRequest) (Ticke
 func (s *Service) Ask(ctx context.Context, r QuestionRequest) (string, error) {
 	title := textcap.Line(r.Title, maxTitle)
 	opts := textcap.List(r.Options, maxOptions, maxTitle)
-	if title == "" || r.Asker == "" || len(r.Ref) > maxRef || (len(opts) == 0 && !r.AllowText) {
+	if title == "" || r.Asker == "" || len(r.Ref) > maxRef || (len(opts) == 0 && !r.AllowText && len(r.Fields) == 0) {
 		return "", ErrInvalid
 	}
 	if s.pendingFull(ctx) {
@@ -357,7 +383,7 @@ func (s *Service) Ask(ctx context.Context, r QuestionRequest) (string, error) {
 	now := s.now()
 	id := ids.New("inb_")
 	sender := textcap.Line(r.Sender, maxTitle)
-	details := textcap.Clean(r.Details, maxDetails)
+	details := textcap.Clean(r.Details, MaxDetails)
 	if details == questionText {
 		details = ""
 	}
@@ -369,9 +395,45 @@ func (s *Service) Ask(ctx context.Context, r QuestionRequest) (string, error) {
 		Task: textcap.Line(r.Task, maxTitle), Device: "", Ref: r.Ref, Asker: r.Asker, Nonce: nonce(),
 		Title: title, Body: textcap.Clean(r.Body, maxBody), Details: details, Options: jsonOf(opts), Actions: "[]", Thread: "[]",
 		Status: StatusPending, CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat),
-		Skill: textcap.Line(r.Skill, maxSlug),
+		Skill: textcap.Line(r.Skill, maxSlug), Ask: askPart{Fields: r.Fields}.text(),
 	})
 	return id, err
+}
+
+type SignInItem struct {
+	Asker     string
+	Request   string
+	Sender    string
+	SenderKey string
+	Title     string
+	Reason    string
+	TTL       time.Duration
+	Chat      string
+}
+
+// SignIn puts a sign-in request in the Inbox. Only its asker closes it, with Close.
+func (s *Service) SignIn(ctx context.Context, r SignInItem) (string, error) {
+	title := textcap.Line(r.Title, maxTitle)
+	if title == "" || r.Asker == "" || r.Request == "" || len(r.Request) > maxRef {
+		return "", ErrInvalid
+	}
+	if s.pendingFull(ctx) {
+		return "", ErrFull
+	}
+	now := s.now()
+	id := ids.New("inb_")
+	sender := textcap.Line(r.Sender, maxTitle)
+	return id, s.insert(ctx, db.InboxInsertParams{
+		ID: id, Kind: string(KindSignIn), Source: "agent", Sender: sender, SenderKey: senderKey(r.SenderKey, "agent", sender),
+		Ref: r.Request, Asker: r.Asker, Nonce: nonce(), Title: title, Body: textcap.Clean(r.Reason, maxBody), Options: "[]", Actions: "[]", Thread: "[]",
+		Status: StatusPending, CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat),
+	})
+}
+
+// CloseSignIn marks the Inbox copy of a request answered elsewhere, in the transaction that took the answer.
+func CloseSignIn(ctx context.Context, q *db.Queries, id, status string, now time.Time) error {
+	_, err := q.InboxClose(ctx, db.InboxCloseParams{Status: status, Now: now.Unix(), ID: id})
+	return err
 }
 
 func senderKey(given, source, sender string) string {
@@ -514,6 +576,45 @@ func (s *Service) Post(ctx context.Context, m Message) (string, error) {
 	return id, err
 }
 
+// LogLine is one line of a record the owner can read but is not called for.
+type LogLine struct {
+	Key    string
+	Sender string
+	Title  string
+	Line   string
+	Chat   string
+}
+
+// Record adds a line to the open item with this key, or starts one. It comes already read, and no mute hides it:
+// an agent that can mute a sender must not hide what was done without asking.
+func (s *Service) Record(ctx context.Context, l LogLine) error {
+	title, line, key := textcap.Line(l.Title, maxTitle), textcap.Line(l.Line, maxLogLine), textcap.Line(l.Key, maxRef)
+	if title == "" || line == "" || key == "" {
+		return ErrInvalid
+	}
+	s.logMu.Lock()
+	defer s.logMu.Unlock()
+	now := s.now().Unix()
+	if r, err := s.q.InboxLogOpen(ctx, key); err == nil {
+		body := r.Body + "\n" + line
+		for utf8.RuneCountInString(body) > maxBody {
+			_, body, _ = strings.Cut(body, "\n")
+		}
+		return s.q.InboxLogAppend(ctx, db.InboxLogAppendParams{Title: title, Body: body, CreatedAt: now, ID: r.ID})
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	id := ids.New("inb_")
+	sender := textcap.Line(l.Sender, maxTitle)
+	if err := s.insert(ctx, db.InboxInsertParams{
+		ID: id, Kind: string(KindInfo), Source: "system", Sender: sender, SenderKey: "log:" + key, Ref: key, Title: title, Body: line,
+		Options: "[]", Actions: "[]", Thread: "[]", Status: StatusOpen, CreatedAt: now, Chat: chatOf(ctx, l.Chat),
+	}); err != nil {
+		return err
+	}
+	return s.q.InboxMarkRead(ctx, db.InboxMarkReadParams{ReadAt: now, ID: id})
+}
+
 func toItem(r db.InboxItem) InboxItem {
 	it := InboxItem{
 		ID: r.ID, Kind: Kind(r.Kind), Source: r.Source, Sender: r.Sender, SenderKey: r.SenderKey, Task: r.Task,
@@ -525,6 +626,14 @@ func toItem(r db.InboxItem) InboxItem {
 		it.AllowText = true
 	} else {
 		it.Details = r.Details
+	}
+	if it.Kind == KindSignIn {
+		it.SignIn = r.Ref
+	}
+	if r.Ask != "" {
+		var p askPart
+		_ = json.Unmarshal([]byte(r.Ask), &p)
+		it.Fields, it.Payment = p.Fields, p.Payment
 	}
 	_ = json.Unmarshal([]byte(r.Options), &it.Options)
 	_ = json.Unmarshal([]byte(r.Actions), &it.Actions)
@@ -729,8 +838,13 @@ func (s *Service) Answer(ctx context.Context, id, nonce, answer string) error {
 		return ErrInvalid
 	}
 	it := toItem(r)
-	answer = textcap.Clean(answer, maxAnswer)
-	if answer == "" || (!it.AllowText && !slices.Contains(it.Options, answer)) {
+	if len(it.Fields) > 0 {
+		v, err := askform.Decode(it.Fields, []byte(answer))
+		if err != nil {
+			return ErrInvalid
+		}
+		answer = string(v)
+	} else if answer = textcap.Clean(answer, maxAnswer); answer == "" || (!it.AllowText && !slices.Contains(it.Options, answer)) {
 		return ErrInvalid
 	}
 	n, err := s.q.InboxAnswer(ctx, db.InboxAnswerParams{Status: StatusAnswered, Answer: answer, Now: s.now().Unix(), ID: id, Nonce: nonce})
@@ -987,7 +1101,7 @@ func (s *Service) Mute(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if it.Kind == KindApproval || it.Kind == KindQuestion {
+	if it.Kind == KindApproval || it.Kind == KindQuestion || it.Kind == KindSignIn {
 		return ErrInvalid
 	}
 	now := s.now().Unix()
@@ -1055,6 +1169,12 @@ func (s *Service) Grants(ctx context.Context) ([]InboxGrant, error) {
 		out = append(out, InboxGrant{Key: r.GrantKey, Sender: r.Sender, Title: r.Title, CreatedAt: r.CreatedAt})
 	}
 	return out, nil
+}
+
+// Granted says whether the owner allowed this kind of step always.
+func (s *Service) Granted(ctx context.Context, key string) bool {
+	n, err := s.q.InboxHasGrant(ctx, textcap.Line(key, maxRef))
+	return err == nil && n > 0 && key != ""
 }
 
 func (s *Service) RevokeGrant(ctx context.Context, key string) error {

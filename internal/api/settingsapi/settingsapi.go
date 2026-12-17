@@ -11,12 +11,19 @@ import (
 	"github.com/popcan-app/popcan/internal/settings"
 )
 
-func ownerOnly(ctx context.Context, st *settings.Store, key string) error {
+// Recent answers an error unless the owner signed in recently.
+type Recent func(ctx context.Context) error
+
+func mayChange(ctx context.Context, st *settings.Store, recent Recent, key string, value func(settings.Def) string) error {
 	for _, d := range st.Defs() {
-		if d.Key == key && d.Owner {
-			if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" {
-				return huma.Error403Forbidden("only the owner can change this setting")
-			}
+		if d.Key != key || !d.Owner {
+			continue
+		}
+		if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" {
+			return huma.Error403Forbidden("only the owner can change this setting")
+		}
+		if d.Fresh != nil && d.Fresh(value(d)) {
+			return recent(ctx)
 		}
 	}
 	return nil
@@ -28,7 +35,7 @@ type Setting struct {
 	IsSet bool   `json:"isSet"`
 }
 
-func Register(s *api.Server, st *settings.Store) {
+func Register(s *api.Server, st *settings.Store, recent Recent) {
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "settings-list", Method: http.MethodGet, Path: "/api/v1/settings", Summary: "List settings", Tags: []string{"Settings"}}, "settings.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body []Setting }, error) {
 			defs := st.Defs()
@@ -51,7 +58,7 @@ func Register(s *api.Server, st *settings.Store) {
 			}
 		},
 		) (*struct{}, error) {
-			if err := ownerOnly(ctx, st, in.Key); err != nil {
+			if err := mayChange(ctx, st, recent, in.Key, func(settings.Def) string { return in.Body.Value }); err != nil {
 				return nil, err
 			}
 			err := st.Set(ctx, in.Key, in.Body.Value)
@@ -68,7 +75,7 @@ func Register(s *api.Server, st *settings.Store) {
 			Key string `path:"key" maxLength:"100"`
 		},
 		) (*struct{}, error) {
-			if err := ownerOnly(ctx, st, in.Key); err != nil {
+			if err := mayChange(ctx, st, recent, in.Key, func(d settings.Def) string { return d.Default }); err != nil {
 				return nil, err
 			}
 			if err := st.Reset(ctx, in.Key); errors.Is(err, settings.ErrUnknown) {

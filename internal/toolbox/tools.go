@@ -16,10 +16,14 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/agenttools/terminal"
 	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/calendar"
+	"github.com/popcan-app/popcan/internal/cards"
+	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/sharpen"
 	"github.com/popcan-app/popcan/internal/signals"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/wallet"
@@ -32,6 +36,7 @@ type Runner interface {
 	Submit(ctx context.Context, req runs.Request) (runs.SkillRun, error)
 	Wait(ctx context.Context, id string, max time.Duration) (runs.SkillRun, error)
 	Get(ctx context.Context, id string) (runs.SkillRun, error)
+	Cancel(ctx context.Context, id string) (runs.SkillRun, error)
 	List(ctx context.Context, skill, task string, limit int) ([]runs.SkillRun, error)
 	ListCaller(ctx context.Context, callerID, skill string, limit int) ([]runs.SkillRun, error)
 }
@@ -63,8 +68,25 @@ type Deps struct {
 	Owner      Asker
 	Tasks      *tasks.Service
 	TaskNotice TaskNotice
+	// SignIn backs the sign-in tools, and Mask hides what they typed in every tool's answer.
+	SignIn *signin.Service
+	Mask   *signin.Mask
 	// Notifications backs notifications_recent; the tool exists only when it is set.
 	Notifications Notifications
+	// RunScreen is a picture, free of secrets, of the display a work holds; an error when the work holds it no longer.
+	RunScreen func(ctx context.Context, work string, display int) (agenttools.Image, error)
+	pictures  *runPictures
+
+	// Calendar, Contacts and Inbox back the tools only lite callers get: the rest use the REST API or the phone.
+	Calendar *calendar.Service
+	Contacts *contacts.Service
+	Inbox    Inbox
+	// Zone is the server's time zone, for times a caller writes without one.
+	Zone *time.Location
+	// Chats hands tasks of lite callers to the owner's agent.
+	Chats Chats
+	// Calls backs calls_list and calls_transcript; the tools exist only when it is set.
+	Calls Calls
 }
 
 func (d Deps) screenText(ctx context.Context) bool { return d.ScreenText == nil || d.ScreenText(ctx) }
@@ -83,15 +105,21 @@ func Default(d Deps) (*Box, error) {
 	if d.Wait <= 0 {
 		d.Wait = 2 * time.Minute
 	}
+	d.pictures = &runPictures{last: map[string]runPic{}}
 	var tools []Tool
 	if d.Skills != nil && d.Runs != nil {
 		tools = append(tools, skillTools(d)...)
 		tools = append(tools, authoringTools(d)...)
 		tools = append(tools, workspaceTools(d)...)
 		tools = append(tools, runWaitTool(d))
+		tools = append(tools, runCardTools(d)...)
+		tools = append(tools, functionTools(d)...)
 	}
 	if d.Owner != nil {
-		tools = append(tools, askTool(d))
+		tools = append(tools, askTools(d)...)
+	}
+	if d.SignIn != nil {
+		tools = append(tools, signInTools(d)...)
 	}
 	tools = append(tools, deviceTools(d)...)
 	if d.Works != nil {
@@ -102,6 +130,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Notifications != nil {
 		tools = append(tools, notificationTools(d)...)
+	}
+	if d.Calls != nil {
+		tools = append(tools, callTools(d)...)
 	}
 	tools = append(tools, webTools(d)...)
 	tools = append(tools, appDataTools(d)...)
@@ -196,11 +227,17 @@ func Default(d Deps) (*Box, error) {
 			},
 		})
 	}
-	b, err := New(tools...)
+	tools = append(tools, surfaceTools(d)...)
+	if d.Chats != nil {
+		tools = append(tools, chatTools(d)...)
+	}
+	b, err := New(withLite(tools)...)
 	if err != nil {
 		return nil, err
 	}
+	b.deps = d
 	b.works = d.Works
+	b.mask = d.Mask
 	b.obs = &observer{d: d, works: d.Works}
 	return b, nil
 }
@@ -252,53 +289,81 @@ func skillTools(d Deps) []Tool {
 				"display": display(),
 				"work":    str("Work id from lease_request to run inside; without it the run uses the work of yours that holds the display, else a lease of its own", 80),
 			}, "ref"),
+			Card: &CardSpec{Name: cards.Run, Calls: []string{RunCard, runStop}},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
-				in, err := decode[struct {
-					Ref     string          `json:"ref"`
-					Params  json.RawMessage `json:"params"`
-					Profile int             `json:"profile"`
-					Display *int            `json:"display"`
-					Work    string          `json:"work"`
-				}](args)
+				in, err := decode[functionCall](args)
 				if err != nil {
 					return Result{}, err
 				}
-				slug, fn, err := skills.ParseRef(in.Ref)
-				if err != nil {
-					return Result{}, ErrArgs
-				}
-				sc := c.Skills()
-				if _, err := d.Skills.Authorize(ctx, sc, slug, fn); err != nil {
-					return Result{}, err
-				}
-				req := runs.Request{Ref: in.Ref, Params: in.Params, Caller: sc, CallerLabel: c.Label, Profile: in.Profile}
-				if req.Work, req.Display, err = d.runWork(ctx, c, in.Work, in.Display); err != nil {
-					return Result{}, err
-				}
-				r, err := d.Runs.Submit(ctx, req)
-				if err != nil {
-					return Result{}, err
-				}
-				r, err = d.Runs.Wait(ctx, r.ID, d.Wait)
-				if err != nil {
-					return Result{}, err
-				}
-				if active(r) {
-					return jsonText(d.waitView(ctx, r, 0))
-				}
-				logs, omitted := lastLogs(r)
-				return jsonText(struct {
-					Run     string            `json:"run"`
-					Status  string            `json:"status"`
-					Work    string            `json:"work,omitempty"`
-					Result  json.RawMessage   `json:"result,omitempty"`
-					Error   string            `json:"error,omitempty"`
-					Logs    []scripthost.Line `json:"logs,omitempty"`
-					Omitted int               `json:"omitted,omitempty"`
-				}{r.ID, r.Status, r.Work, r.Result, r.Error, logs, omitted})
+				return d.callFunction(ctx, c, in)
 			},
 		},
 	}
+}
+
+type functionCall struct {
+	Ref     string          `json:"ref"`
+	Params  json.RawMessage `json:"params"`
+	Profile int             `json:"profile"`
+	Display *int            `json:"display"`
+	Work    string          `json:"work"`
+}
+
+func (d Deps) callFunction(ctx context.Context, c Caller, in functionCall) (Result, error) {
+	slug, fn, err := skills.ParseRef(in.Ref)
+	if err != nil {
+		return Result{}, ErrArgs
+	}
+	sc := c.Skills()
+	if _, err := d.Skills.Authorize(ctx, sc, slug, fn); err != nil {
+		return Result{}, err
+	}
+	req := runs.Request{Ref: in.Ref, Params: in.Params, Caller: sc, CallerLabel: c.Label, Profile: in.Profile}
+	if req.Work, req.Display, err = d.runWork(ctx, c, in.Work, in.Display); err != nil {
+		return Result{}, err
+	}
+	r, err := d.Runs.Submit(ctx, req)
+	if err != nil {
+		return Result{}, err
+	}
+	r, err = d.Runs.Wait(ctx, r.ID, d.Wait)
+	if err != nil {
+		return Result{}, err
+	}
+	if active(r) {
+		res, err := jsonText(d.viewFor(ctx, c, r, 0))
+		if err != nil {
+			return Result{}, err
+		}
+		return d.withRunCard(ctx, c, r, res)
+	}
+	if r.Status == runs.StatusWaiting && c.Unattended {
+		d.releasePhone(ctx, c)
+	}
+	wk := r.Work
+	if c.Lite {
+		wk = ""
+	}
+	logs, omitted := lastLogs(r)
+	seen := runProgress{}
+	seen.Steps = newer(r.Steps, 0, &seen.Omitted)
+	res, err := jsonText(struct {
+		Run     string            `json:"run"`
+		Status  string            `json:"status"`
+		Work    string            `json:"work,omitempty"`
+		Result  json.RawMessage   `json:"result,omitempty"`
+		Error   string            `json:"error,omitempty"`
+		Seconds int64             `json:"ranSeconds"`
+		Steps   []runs.RunStep    `json:"steps,omitempty"`
+		Logs    []scripthost.Line `json:"logs,omitempty"`
+		Omitted int               `json:"omitted,omitempty"`
+		Next    string            `json:"next,omitempty"`
+		Owner   []runRequest      `json:"requests,omitempty"`
+	}{r.ID, r.Status, wk, r.Result, r.Error, elapsed(r), seen.Steps, logs, omitted + seen.Omitted, d.waitingNext(ctx, r), d.requestsOf(ctx, r)})
+	if err != nil {
+		return Result{}, err
+	}
+	return d.withRunCard(ctx, c, r, res)
 }
 
 func shot(ctx context.Context, dev agenttools.Devices, disp, side int, crop *[4]int) (Result, error) {
@@ -835,7 +900,7 @@ func imageTools() []Tool {
 	}
 }
 
-const widgetHelp = "Blocks follow the label kit's widget schema v1, discriminated by type: text, stat (value, unit, delta, caption, ring; with a spark chart after it, a counter), progress, tier, list (items with id, title, detail, value, status ok|busy|warn|error|off, image), chart (kind line|spark|bar with values and labels, or stacked-bar with series), code (format qr|aztec|pdf417|datamatrix|code128|code39|code93|ean13|ean8|upca|upce|itf|codabar, value, label; qr takes ecLevel L|M|Q|H and version 1-40; the server draws it), image (src asset:<sha256> from assets_save, alt), button and cta (action slug#function, optional fields the owner fills in), row (nested blocks), divider, updated, caption, ring, shortcuts, gallery (src asset:..., action slug#function or a run id) and wallet (a pass). Web addresses are never shown. widgets_schema returns the exact JSON Schema; a refusal names the path and the rule that failed."
+const widgetHelp = "Best is a face with its blocks: read widgets_guide, it is short and has examples. Without a face, blocks follow the label kit's widget schema v1, discriminated by type: text, stat (value, unit, delta, caption, ring; with a spark chart after it, a counter), progress, tier, list (items with id, title, detail, value, status ok|busy|warn|error|off, image), chart (kind line|spark|bar with values and labels, or stacked-bar with series), code (format qr|aztec|pdf417|datamatrix|code128|code39|code93|ean13|ean8|upca|upce|itf|codabar, value, label; qr takes ecLevel L|M|Q|H and version 1-40; the server draws it), image (src asset:<sha256> from assets_save, alt), button and cta (action slug#function, optional fields the owner fills in), row (nested blocks), divider, updated, caption, ring, shortcuts, gallery (src asset:..., action slug#function or a run id) and wallet (a pass). Web addresses are never shown. widgets_schema returns the exact JSON Schema; a refusal names the path and the rule that failed."
 
 func widgetBlocks() prop {
 	return array("Blocks, at most 64 counted across rows", prop{
@@ -844,23 +909,16 @@ func widgetBlocks() prop {
 	}, widgetdef.MaxBlocks)
 }
 
+func widgetFace() prop {
+	return freeObject("What is on the card, when it changes too: words, one picture, rows, buttons, as in the examples of widgets_guide. Left out, the face stays")
+}
+
 func widgetID() prop {
 	return str("Widget id: lowercase letters, digits and dashes", 48)
 }
 
 func widgetDefinition() prop {
-	return object("The widget", map[string]prop{
-		"version":    integer("1 when given", 1, 1),
-		"title":      str("Title", widgets.MaxTitle),
-		"icon":       enum("Icon", widgetdef.Icons...),
-		"accent":     enum("Accent colour", widgetdef.Accents...),
-		"tone":       enum("First tone; the owner's layout decides afterwards", widgetdef.Tones...),
-		"size":       enum("First size; the owner's layout decides afterwards", widgetdef.Sizes...),
-		"hideHeader": {"type": "boolean", "description": "Hide the title row"},
-		"flush":      {"type": "boolean", "description": "No inner padding"},
-		"mono":       {"type": "boolean", "description": "Monospaced list titles"},
-		"blocks":     widgetBlocks(),
-	}, "title", "blocks")
+	return freeObject("The widget, as in the examples of widgets_guide: title (required), face, blocks, icon, accent (primary|brand|agent|ok|warn|danger), tone (plain|tint|solid) and size (s|m|l|w), which the owner may change afterwards, hideHeader, flush, mono. widgets_schema has every field")
 }
 
 type widgetDraft struct {
@@ -868,17 +926,31 @@ type widgetDraft struct {
 	Definition widgets.Definition `json:"definition"`
 }
 
+func decodeDraft(args json.RawMessage) (widgetDraft, error) {
+	in, err := decodeWidget[widgetDraft](args)
+	if err == nil && in.Definition.Face == nil && in.Definition.Blocks == nil {
+		err = &widgetdef.Error{Path: "definition", Code: "required", Hint: "expected a face, blocks or both; widgets_guide has examples"}
+	}
+	return in, err
+}
+
 func widgetTools(d Deps) []Tool {
 	return []Tool{
 		widgetPreviewTool(d),
 		{
-			Name: "widgets_list", Scope: "widgets.read", Description: "The owner's widgets that you made, with their blocks as you wrote them.", Schema: obj(nil),
+			Name: "widgets_list", Scope: "widgets.read", Description: "The owner's widgets that you made, with their face and blocks as they are now: what the owner ticked, counted and chose is in them, and answers holds what the owner told you through a choice or a prompt with the action answer. The secrets of reveal blocks are left out.", Schema: obj(nil),
 			Call: func(ctx context.Context, c Caller, _ json.RawMessage) (Result, error) {
 				l, err := d.Widgets.List(ctx, c.widgetOwner())
 				if err != nil {
 					return Result{}, err
 				}
 				return jsonText(l)
+			},
+		},
+		{
+			Name: "widgets_guide", Scope: "widgets.read", Description: "How to write a widget, with short examples to copy. Read it before the first widget_preview or widget_define.", Schema: obj(nil),
+			Call: func(context.Context, Caller, json.RawMessage) (Result, error) {
+				return Result{Text: widgetdef.Guide}, nil
 			},
 		},
 		{
@@ -895,8 +967,11 @@ func widgetTools(d Deps) []Tool {
 				"definition": widgetDefinition(),
 			}, "id", "definition"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
-				in, err := decodeWidget[widgetDraft](args)
+				in, err := decodeDraft(args)
 				if err != nil {
+					return Result{}, err
+				}
+				if err := d.buttons(ctx, c, widgetdef.Actions(in.Definition.Face, in.Definition.Blocks)); err != nil {
 					return Result{}, err
 				}
 				w, err := d.Widgets.Define(ctx, c.widgetOwner(), in.ID, in.Definition)
@@ -907,17 +982,21 @@ func widgetTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "widget_update", Scope: "widgets.write", Mutates: true, Description: "Replace the blocks of a widget you made, keeping its title and card options. " + widgetHelp,
-			Schema: obj(map[string]prop{"id": widgetID(), "blocks": widgetBlocks()}, "id", "blocks"),
+			Name: "widget_update", Scope: "widgets.write", Mutates: true, Description: "Replace the blocks of a widget you made and, when you give it, its face; the title and card options stay. " + widgetHelp,
+			Schema: obj(map[string]prop{"id": widgetID(), "face": widgetFace(), "blocks": widgetBlocks()}, "id", "blocks"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decodeWidget[struct {
 					ID     string           `json:"id"`
+					Face   *widgetdef.Face  `json:"face"`
 					Blocks widgetdef.Blocks `json:"blocks"`
 				}](args)
 				if err != nil {
 					return Result{}, err
 				}
-				w, err := d.Widgets.Update(ctx, c.widgetOwner(), in.ID, in.Blocks)
+				if err := d.buttons(ctx, c, widgetdef.Actions(in.Face, in.Blocks)); err != nil {
+					return Result{}, err
+				}
+				w, err := d.Widgets.Update(ctx, c.widgetOwner(), in.ID, in.Face, in.Blocks)
 				if err != nil {
 					return Result{}, err
 				}

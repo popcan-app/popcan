@@ -58,7 +58,7 @@ func errHTTP(err error) error {
 	return skills.ErrToHTTP(err)
 }
 
-const sourceWidget = "widget"
+const sourceWidget = skills.CallerWidget
 
 type StartBody struct {
 	Params  json.RawMessage `json:"params,omitempty"`
@@ -121,8 +121,12 @@ func Register(s *api.Server, svc *Service, sk *skills.Service) {
 				caller, label = skills.Caller{Kind: sourceWidget, ID: sourceWidget}, "Widget"
 			}
 			ref := in.Slug + "#" + in.Fn
-			if _, err := sk.Authorize(ctx, caller, in.Slug, in.Fn); err != nil {
+			g, err := sk.Authorize(ctx, caller, in.Slug, in.Fn)
+			if err != nil {
 				return nil, errHTTP(err)
+			}
+			if caller.Kind == skills.CallerWidget && skills.Pays(g.Function) {
+				return nil, errHTTP(skills.ErrUnconfirmed)
 			}
 			r, err := svc.Submit(ctx, Request{Ref: ref, Params: in.Body.Params, Caller: caller, CallerLabel: label, Profile: in.Body.Profile, Display: in.Body.Display})
 			if err != nil {

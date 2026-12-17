@@ -9,6 +9,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/applive"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/work"
 )
 
@@ -63,6 +64,7 @@ const maxSummarized = 1024
 type appData struct {
 	live    *applive.Service
 	mask    bool
+	secrets *signin.Mask
 	allowed func(ctx context.Context) bool
 	now     func() time.Time
 
@@ -131,7 +133,7 @@ func (a *appData) Query(ctx context.Context, pkg string, profile int, db, sql st
 	if a.mask && a.firstTouch(ctx, pkg, profile) {
 		rows.Summary, _ = a.live.Summary(ctx, pkg, profile)
 	}
-	return rows, nil
+	return signin.Value(a.secrets, rows), nil
 }
 
 func (a *appData) Summary(ctx context.Context, pkg string, profile int) (string, error) {
@@ -142,7 +144,7 @@ func (a *appData) Summary(ctx context.Context, pkg string, profile int) (string,
 		a.firstTouch(ctx, pkg, profile)
 	}
 	s, err := a.live.Summary(ctx, pkg, profile)
-	return s, liveErr(err)
+	return a.secrets.Text(s), liveErr(err)
 }
 
 func (a *appData) Grep(ctx context.Context, pkg string, profile int, value, db string) ([]agenttools.AppHit, error) {
@@ -150,7 +152,7 @@ func (a *appData) Grep(ctx context.Context, pkg string, profile int, value, db s
 		return nil, err
 	}
 	hits, err := a.live.Grep(ctx, pkg, profile, value, db)
-	return hits, liveErr(err)
+	return signin.Value(a.secrets, hits), liveErr(err)
 }
 
 func (a *appData) Diff(ctx context.Context, pkg string, profile int, since string) (agenttools.AppDiff, error) {
@@ -158,5 +160,5 @@ func (a *appData) Diff(ctx context.Context, pkg string, profile int, since strin
 		return agenttools.AppDiff{}, err
 	}
 	d, err := a.live.Diff(ctx, pkg, profile, since)
-	return d, liveErr(err)
+	return signin.Value(a.secrets, d), liveErr(err)
 }

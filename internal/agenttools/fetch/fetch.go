@@ -84,13 +84,13 @@ func hostDenial(p Policy, host string) string {
 	if host == "" || len(host) > 253 || strings.Trim(host, "abcdefghijklmnopqrstuvwxyz0123456789.-:") != "" {
 		return "the host name is not valid"
 	}
-	if i := slices.IndexFunc(p.Deny, func(pat string) bool { return matchHost(pat, host) }); i >= 0 {
+	if i := slices.IndexFunc(p.Deny, func(pat string) bool { return MatchHost(pat, host) }); i >= 0 {
 		return fmt.Sprintf("%s matches %q in the blocked hosts%s", host, strings.TrimSpace(p.Deny[i]), p.lists())
 	}
 	if len(p.Allow) == 0 {
 		return "the allowed hosts" + p.lists() + " are empty, so no host is allowed"
 	}
-	if !slices.ContainsFunc(p.Allow, func(pat string) bool { return matchHost(pat, host) }) {
+	if !slices.ContainsFunc(p.Allow, func(pat string) bool { return MatchHost(pat, host) }) {
 		return host + " is not in the allowed hosts" + p.lists()
 	}
 	return ""
@@ -103,7 +103,8 @@ func (p Policy) lists() string {
 	return " of " + p.Lists
 }
 
-func matchHost(pat, host string) bool {
+// MatchHost says whether a host pattern of a policy covers host.
+func MatchHost(pat, host string) bool {
 	pat = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(pat)), ".")
 	if pat == "*" {
 		return true

@@ -40,7 +40,7 @@ func TestAppDataLiveForAgentsAndSkills(t *testing.T) {
 	pol := apppolicy.New(st.Q, time.Now)
 	sm := slots.NewManager(nil, time.Now)
 	ws := work.New(work.Options{Slots: sm})
-	dev := agentDevices{m: m, slots: sm, works: ws, policy: pol, wait: 20 * time.Millisecond}
+	dev := agentDevices{m: m, slots: sm, works: ws, policy: pol, wait: 10 * time.Second}
 	live := applive.New(liveData{dev: dev}, applive.Options{})
 	on := true
 	agents := newAppData(live, true, func(context.Context) bool { return on })

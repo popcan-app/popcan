@@ -24,6 +24,20 @@ export {
   type ActionValues,
 } from "./action-form-values"
 export { barcodePath, matrixPath, type ModuleMatrix } from "./code-matrix"
+export {
+  facePlatforms,
+  widgetFaceLabels,
+  type FaceLabels,
+  type FacePlatform,
+  type FaceSecret,
+  type FaceValue,
+  type FaceValues,
+} from "./face/context"
+export { faceArts, faceIcons, facePalettes } from "./face/parse"
+export * from "./face/schema"
+export { nextFaceValue } from "./face/values"
+export type { FaceTapValue } from "./face/nodes"
+export { WidgetFace, type FaceActionHandler, type WidgetFaceProps } from "./face/widget-face"
 export { maskNumber, updatedText, type UpdatedTextLabels } from "./format"
 export * from "./parse"
 export * from "./schema"

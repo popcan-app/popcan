@@ -176,3 +176,53 @@ func TestCardsAreCheckedAgainstTheirTool(t *testing.T) {
 		t.Fatal("a card's own tool is listed to a model")
 	}
 }
+
+func TestWidgetFaceTools(t *testing.T) {
+	box, _, a := previewBox(t)
+	ctx := t.Context()
+	c := toolbox.Caller{Kind: "token", ID: "w", Can: scopes("widgets.read", "widgets.write")}
+	if res, err := box.Call(ctx, c, "widgets_guide", nil); err != nil || res.Text != widgetdef.Guide {
+		t.Fatal(err)
+	}
+	photo, err := a.Save(ctx, "token:w", noise(t, 300, 255))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := json.RawMessage(`{"id":"beach","definition":{"title":"Beach","face":{"title":"Beach","picture":{"kind":"photo","src":"` + photo.Ref + `","alt":"Beach"}},"blocks":[{"type":"reveal","label":"Ticket","button":"Show","secret":{"text":"GATE-4471"}}]}}`)
+	res, err := box.Call(ctx, c, "widget_preview", args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var card struct{ View json.RawMessage }
+	if err := json.Unmarshal(res.Card.Data, &card); err != nil || bytes.Contains(card.View, []byte("GATE-4471")) {
+		t.Fatalf("the drawn preview holds the secret: %s %v", card.View, err)
+	}
+	pics := res.Card.Private(ctx)[toolbox.CardImages].(map[string]string)
+	if len(pics) != 2 || !strings.HasPrefix(pics[photo.ID+"/blur"], "data:image/jpeg;base64,") {
+		t.Fatalf("%d pictures", len(pics))
+	}
+	if _, err := box.Call(ctx, c, "widget_define", args); err != nil {
+		t.Fatal(err)
+	}
+	for tool, args := range map[string]string{
+		"widgets_list":  `{}`,
+		"widget_update": `{"id":"beach","face":{"title":"Sea"},"blocks":[{"type":"reveal","label":"Ticket","button":"Show","secret":{"text":"GATE-4471"}}]}`,
+	} {
+		res, err := box.Call(ctx, c, tool, json.RawMessage(args))
+		if err != nil || strings.Contains(res.Text, "GATE-4471") || !strings.Contains(res.Text, `"reveal"`) {
+			t.Fatalf("%s: %s %v", tool, res.Text, err)
+		}
+	}
+	for args, want := range map[string]string{
+		`{"id":"x","definition":{"title":"T","face":{"palette":"crimson"}}}`:                                                            `expected rust, blue`,
+		`{"id":"x","definition":{"title":"T","face":{"picture":{"kind":"figure","figure":"ring","label":"x"}}}}`:                        `drawn from value`,
+		`{"id":"x","definition":{"title":"T","colour":"red"}}`:                                                                          `definition.colour: unknown_field (expected version, title`,
+		`{"id":"x","definition":{"title":"T"}}`:                                                                                         `a face, blocks or both`,
+		`{"id":"x","definition":{"title":"T","blocks":[{"type":"prompt","label":"Password","button":"Go","to":"You","action":"a#b"}]}}`: `never asks for a password`,
+	} {
+		_, err := box.Call(ctx, c, "widget_define", json.RawMessage(args))
+		if err == nil || !strings.Contains(toolbox.Message(err), want) {
+			t.Errorf("%s: %v", args, err)
+		}
+	}
+}

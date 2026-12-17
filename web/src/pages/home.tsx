@@ -74,7 +74,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react"
-import { createElement, useState, type ReactNode } from "react"
+import { createElement, useState, useSyncExternalStore, type ReactNode } from "react"
 import {
   calendarRange,
   homeLayoutPut,
@@ -84,6 +84,8 @@ import {
   inboxList,
   runsGet,
   runsStart,
+  widgetsReveal,
+  widgetsTap,
   type HomeLayoutEntry,
   type HomeWidget,
   type HomeWidgetShot,
@@ -94,13 +96,18 @@ import { kitProps } from "../i18n/kit.gen"
 import { bytes, clock } from "../lib/format"
 import { layoutOf, moveWidget } from "../lib/home-layout"
 import { navigate } from "../lib/router"
+import { useHideInBackground } from "../lib/use-hiding"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
+import { blockIndex, hasTimer, readSecret } from "../lib/widget-face"
+import { useWidgetEvents } from "../lib/widget-events"
 import { blockLabels, sizeLabels } from "../lib/widget-labels"
+import { REVEAL_MS, WidgetTaps, aligned, type Press } from "../lib/widget-taps"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
 import { FailingNote } from "./automation"
 import { failingNames } from "./automation-model"
+import { runStatus } from "./tasks-model"
 import {
   STORAGE_PATH,
   actionsOf,
@@ -108,11 +115,15 @@ import {
   actionTarget,
   failingLabels,
   needsLook,
+  openedPage,
+  openedRun,
   refOf,
   serverView,
+  tapNotice,
   widgetOf,
   type NeedsIcon,
   type Ref,
+  type TapNotice,
   type WidgetIcon,
   type WidgetTarget,
 } from "./home-model"
@@ -164,7 +175,22 @@ const toneLabels: Record<WidgetTone, string> = {
 }
 
 type ShotView = Pick<HomeWidgetShot, "label" | "run">
-type RunTarget = Extract<WidgetTarget, { kind: "run" }>
+
+interface Pressed {
+  w: HomeWidget
+  press: Press
+  target: WidgetTarget
+}
+
+const SEND_MS = 20_000
+const taps = new WidgetTaps((id, body) => widgetsTap({ id }, body, { signal: AbortSignal.timeout(SEND_MS) }))
+let last: { data: HomeWidgets; at: number } | undefined
+
+const loadWidgets = async () => {
+  const data = await homeWidgets()
+  last = { data, at: Math.floor(Date.now() / 1000) }
+  return data
+}
 
 function text(w: HomeWidget, field: string, fallback?: string): string {
   if (!w.builtin) return fallback ?? ""
@@ -179,14 +205,15 @@ function titleOf(w: HomeWidget) {
 interface Handlers {
   onRun: (ref: string, label: string) => void
   onShot: (shot: ShotView) => void
-  onTarget: (target: WidgetTarget) => void
+  onPress: (pressed: Pressed) => void
+  onReveal: (w: HomeWidget, path: string) => void
 }
 
 function askForWidget() {
   navigate(agentPath(`${t("home.ask.new")} `))
 }
 
-function WidgetBody({ w, onRun, onShot }: { w: HomeWidget } & Omit<Handlers, "onTarget">) {
+function WidgetBody({ w, onRun, onShot }: { w: HomeWidget } & Pick<Handlers, "onRun" | "onShot">) {
   const b = w.body
   const caption = b.caption ? (w.builtin ? text(w, b.caption) : b.caption) : undefined
   const title = titleOf(w)
@@ -290,8 +317,13 @@ function WidgetBody({ w, onRun, onShot }: { w: HomeWidget } & Omit<Handlers, "on
   }
 }
 
+function Ticking(props: Parameters<typeof WidgetView>[0]) {
+  return <WidgetView {...props} now={useNow(1000)} />
+}
+
 function Widget({
   w,
+  offline,
   index,
   count,
   arrange,
@@ -300,10 +332,13 @@ function Widget({
   onMove,
   onRun,
   onShot,
-  onTarget,
+  onPress,
+  onReveal,
   now,
 }: {
   w: HomeWidget
+  /** When the widgets were last loaded, if the server cannot be reached now. */
+  offline?: number
   now: number
   index: number
   count: number
@@ -360,10 +395,13 @@ function Widget({
   const label = w.builtin || !w.by ? title : t("overview.widget.label", { title, maker: w.by })
   const kit: KitWidget | undefined = widgetOf(w)
   if (kit) {
+    const View = hasTimer(kit) ? Ticking : WidgetView
     return (
-      <WidgetView
+      <View
         {...kitProps.widgetCard}
         widget={kit}
+        values={taps.values(w, kit)}
+        onReveal={(path) => aligned(w, kit, path) && onReveal(w, path)}
         blockLabels={blockLabels}
         tone={w.tone}
         size={w.size}
@@ -373,11 +411,18 @@ function Widget({
         aria-label={label}
         menu={menu}
         menuShown={arrange}
-        footer={<FailingNote names={failingNames(failingLabels(kit, w.failing))} />}
+        footer={
+          <>
+            <FailingNote names={failingNames(failingLabels(kit, w.failing))} />
+            {offline !== undefined && (
+              <p className="text-xs text-muted-foreground">{t("home.widget.offline", { time: clock(offline) })}</p>
+            )}
+          </>
+        }
         className="h-full"
-        onAction={(action, path) => {
+        onAction={(action, path, value) => {
           const target = actionTarget(kit, action, path)
-          if (target) onTarget(target)
+          if (target && aligned(w, kit, path)) onPress({ w, press: { path, action, value }, target })
         }}
       />
     )
@@ -613,10 +658,7 @@ function ShotRun({ id }: { id: string }) {
     <div className="grid min-w-0 gap-2 text-sm">
       <KeyValueList>
         <KeyValueRow label={t("home.shot.run")} value={<bdi className="font-mono">{run.ref}</bdi>} />
-        <KeyValueRow
-          label={t("home.shot.status")}
-          value={t(`ui.runStrip.statusLabels.${run.status === "queued-timeout" ? "skipped" : run.status}`)}
-        />
+        <KeyValueRow label={t("home.shot.status")} value={t(`ui.runStrip.statusLabels.${runStatus(run.status)}`)} />
         <KeyValueRow label={t("home.shot.started")} value={clock(run.startedAt ?? run.queuedAt)} />
       </KeyValueList>
       {run.error && (
@@ -650,9 +692,9 @@ function ActionDialog({
   onClose,
   onRun,
 }: {
-  target: RunTarget | undefined
+  target: WidgetTarget | undefined
   onClose: () => void
-  onRun: (target: RunTarget, params: ActionOutput) => void
+  onRun: (params: ActionOutput) => void
 }) {
   return (
     <Dialog
@@ -662,13 +704,18 @@ function ActionDialog({
       }}
     >
       {target && (
-        <DialogContent {...kitProps.dialogContent} title={target.label} showClose>
+        <DialogContent
+          {...kitProps.dialogContent}
+          title={target.label}
+          description={target.skill && t("home.tap.goesTo", { skill: target.skill })}
+          showClose
+        >
           <ActionForm
             {...kitProps.actionForm}
             fields={target.fields}
             onSubmit={(output) => {
               onClose()
-              onRun(target, output)
+              onRun(output)
             }}
             onCancel={onClose}
           />
@@ -701,14 +748,18 @@ function ShotDialog({ shot, onClose }: { shot: ShotView | undefined; onClose: ()
 
 export default function Page() {
   const now = useNow(60_000)
-  const q = useQuery("home-widgets", () => homeWidgets(), 30_000)
+  const q = useQuery("home-widgets", loadWidgets, 30_000)
+  useSyncExternalStore(taps.subscribe, taps.version)
+  useWidgetEvents(q.reload)
+  useHideInBackground(() => taps.hide())
   const [local, setLocal] = useState<{ base: HomeWidgets | undefined; value: HomeWidgets } | null>(null)
   const [arrange, setArrange] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
-  const [notice, setNotice] = useState<{ ok: boolean; text: string }>()
+  const [notice, setNotice] = useState<TapNotice>()
   const [shot, setShot] = useState<ShotView>()
-  const [form, setForm] = useState<RunTarget>()
-  const data = local && local.base === q.data ? local.value : q.data
+  const [form, setForm] = useState<Pressed>()
+  const data = (local && local.base === q.data ? local.value : q.data) ?? last?.data
+  const offline = q.error ? last?.at : undefined
   const items = data?.items ?? []
   const hidden = data?.hidden ?? []
 
@@ -741,22 +792,45 @@ export default function Page() {
     }
     q.reload()
   }
-  const start = async (r: Ref, label: string, params?: ActionOutput) => {
+  const start = async (r: Ref, label: string) => {
     try {
-      await runsStart({ slug: r.slug, fn: r.fn }, { source: "widget", params })
+      await runsStart({ slug: r.slug, fn: r.fn }, { source: "widget" })
       setNotice({ ok: true, text: t("home.run.started", { name: label }) })
     } catch {
       setNotice({ ok: false, text: t("home.run.failed", { name: label }) })
+    }
+  }
+  const send = async ({ w, press, target }: Pressed) => {
+    const from = location.pathname
+    const out = await taps.press(w, press)
+    setNotice(tapNotice(out, target.label, press.value !== undefined && press.value.kind !== "item"))
+    if (out.kind !== "answer") return
+    const page = openedPage(out.answer)
+    const opened = openedRun(out.answer)
+    if (page && location.pathname === from) navigate(page)
+    else if (opened) setShot({ label: target.label, run: opened })
+  }
+  const reveal = async (w: HomeWidget, path: string) => {
+    const block = blockIndex(path)
+    if (block === undefined) return
+    taps.set(w, path, { opening: true })
+    try {
+      const id = w.id.slice(w.source.length + 1)
+      const secret = readSecret(await widgetsReveal({ id }, { block, updatedAt: w.updatedAt ?? 0 }))
+      if (taps.opened(w, path, secret ? { secret } : { failed: true }) && secret)
+        setTimeout(() => taps.hide(w.id, path), REVEAL_MS)
+    } catch {
+      taps.opened(w, path, { failed: true })
+      q.reload()
     }
   }
   const run = (ref: string, label: string) => {
     const r = refOf(ref)
     if (r) void start(r, label)
   }
-  const target = (x: WidgetTarget) => {
-    if (x.kind === "shot") setShot({ label: x.label, run: x.run })
-    else if (x.fields.length > 0) setForm(x)
-    else void start(x.ref, x.label)
+  const onPress = (pressed: Pressed) => {
+    if (pressed.target.fields.length > 0) setForm(pressed)
+    else void send(pressed)
   }
 
   const arrangeButton = (
@@ -804,7 +878,12 @@ export default function Page() {
             )}
             {notice && (
               <p role="status" className={notice.ok ? "text-sm text-muted-foreground" : "text-sm text-danger"}>
-                {notice.text}
+                {notice.text}{" "}
+                {notice.inbox && (
+                  <TextButton onClick={() => navigate(`/inbox/${encodeURIComponent(notice.inbox ?? "")}`)}>
+                    {t("overview.needs.openInbox")}
+                  </TextButton>
+                )}
               </p>
             )}
             {q.error && !data ? (
@@ -832,7 +911,8 @@ export default function Page() {
                 {items.map((w, i) => (
                   <Widget
                     key={w.id}
-                    w={w}
+                    w={taps.shown(w)}
+                    offline={offline}
                     index={i}
                     count={items.length}
                     arrange={arrange}
@@ -842,7 +922,8 @@ export default function Page() {
                     now={now}
                     onRun={run}
                     onShot={setShot}
-                    onTarget={target}
+                    onPress={onPress}
+                    onReveal={(...args) => void reveal(...args)}
                   />
                 ))}
                 {arrange && <AddWidgetTile {...kitProps.addWidgetTile} onClick={askForWidget} />}
@@ -875,9 +956,9 @@ export default function Page() {
       </div>
       <ShotDialog shot={shot} onClose={() => setShot(undefined)} />
       <ActionDialog
-        target={form}
+        target={form?.target}
         onClose={() => setForm(undefined)}
-        onRun={(x, params) => void start(x.ref, x.label, params)}
+        onRun={(fields) => form && void send({ ...form, press: { ...form.press, fields } })}
       />
     </PageShell>
   )

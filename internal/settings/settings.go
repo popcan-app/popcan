@@ -40,6 +40,8 @@ type Def struct {
 	Secret  bool               `json:"secret,omitempty"`
 	Owner   bool               `json:"owner,omitempty"`
 	Check   func(string) error `json:"-"`
+	// Fresh says which new values need the owner to have signed in recently.
+	Fresh func(value string) bool `json:"-"`
 }
 
 func (d Def) Validate(v string) error {

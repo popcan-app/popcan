@@ -182,7 +182,7 @@ func trafficModule(src trafficSource) scripthost.Module {
 		if err != nil {
 			return traffic.Flow{}, err
 		}
-		f, ok := src.ring.Get(id)
+		f, ok := src.ring.View(id)
 		if id == 0 || !ok || f.Work != wk {
 			return traffic.Flow{}, fmt.Errorf("%w: no such flow in this run", scripthost.ErrScript)
 		}

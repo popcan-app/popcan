@@ -12,3 +12,25 @@ The label kit's widget schema version 1 (`web/vendor/label/ui/src/components/wid
 - `Schema()` is the JSON Schema of the stored form (`schema.json`, the kit's schema with codes, images and actions as above), which `widgets_schema` returns to agents. Tests check its enums, block types and properties against the vendored kit schema, that it and `Parse` agree on valid and invalid samples, and that rendered samples validate against the kit's schema.
 
 `FuzzParse` and `FuzzParseBlocks` are the fuzz targets.
+
+## Face
+
+`WidgetDefinition.Face` is data the kit lays out (DECISIONS 140): layout (`plain`, `scene`, `split`, `side`, `stack`, `tiles`, `code`), words (`label`, `big`, `title`, `detail`, `note`), a palette by name or the brand's `color`, one `picture` (`figure`, `icon`, `art`, `scene`, `photo`, `images` or `map`, one union, so two pictures cannot be sent), up to 12 rows and 2 buttons, and `s`, `m`, `l` that replace parts of it in one size. There are no coordinates, fonts or colours of parts.
+
+- Ten blocks exist only under a face: `scroll`, `prompt`, `check`, `counter`, `choice`, `reveal`, `timer`, `steps`, `heatmap`, `split`. A face takes at most 4 of them and `text`; other blocks with a face are refused, and one of the ten without a face gets an empty one (`EnsureFace`). The face and the blocks are kept apart, each at most `MaxBytes`.
+- Every interactive block has a `fallback`, written by the server from its data when the sender left it out. An unknown type with a `fallback` becomes a `text` block everywhere. Without one a new definition is refused with the list of types, so an agent hears of a typo, while `DropUnknown`, which reads stored rows, leaves the block out and draws the rest.
+- Errors have `Hint` with what is expected and what came (`explain.go`): the allowed values of an enum, the fields a figure needs (`FigureNeeds`), the type of a JSON value. They name schema words, lengths and kinds, never the content.
+- `AsksForSecret` refuses prompts, button fields and, in a widget that has one of them, the words around it that ask for a password, PIN, one-time code or card number, in many languages and through look-alike letters and invisible characters. It is a filter on wording: it cannot catch every way to ask, so a prompt also always says who gets the text.
+- `Secret` (a reveal's code or words) is kept in the stored form. `WithoutSecrets` removes it, `Render` never draws it, and `RenderSecret` draws one after the owner's tap. A `View` with a secret in it fails `Check`.
+- A map is street lines, water and points in the sender's own data within `MaxFaceStreets` and `MaxFacePoints`; the credit to OpenStreetMap is drawn by the kit and cannot be turned off.
+- `Face.Code` is always open and needs the `code` layout; a code behind a tap is a `reveal`.
+- A required text must leave something to see (`blank`): the kit drops direction marks and other invisible characters and then the whole part, and the next block would take its index, which a reveal goes by.
+- `Guide` is what `widgets_guide` answers (`guide.md`): short rules and 8 examples, each parsed by a test. `testdata/faces.json` holds 35 widgets of the catalogue, made from the kit's samples.
+
+`FuzzFace` and `FuzzAsksForSecret` are its fuzz targets.
+
+## Taps
+
+`taps.go` (DECISIONS 141) says what can be pressed on a widget in `View` form. `Taps` lists it, each with its place, its id, its function and what input it takes; `TapIDs` is the same by place for the panel. The id is a hash of what the thing does and says, so it changes when the owner would read something else. `StateKeys` names the blocks whose value the server keeps.
+
+An `action` is a skill function; on rows, buttons and scroll items also `open:` with one of `Pages`; on a choice or a prompt also `answer`; on a check, a counter or a choice it may be left out. `check`, `counter` and `choice` take an `id`, unique among them. `undo` of a counter exists only in `View`.

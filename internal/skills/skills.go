@@ -19,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
@@ -34,6 +35,7 @@ var (
 	ErrNotFound    = errors.New("skills: not found")
 	ErrStorage     = errors.New("skills: storage failure")
 	ErrNotApproved = errors.New("skills: function not approved by the owner")
+	ErrUnconfirmed = errors.New("skills: this function pays and the owner has not confirmed it")
 	ErrDenied      = errors.New("skills: caller may not use this function")
 	ErrChanged     = errors.New("skills: the skill changed since it was shown")
 	ErrTapeDropped = errors.New("skills: the work's trace is full (8 MiB), so the run's tape was not kept")
@@ -46,7 +48,7 @@ const (
 	StatusPending  = "pending"
 )
 
-var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "codes", "traffic", "wallet.read", "wallet"}
+var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "calls", "codes", "traffic", "wallet.read", "wallet", "ai"}
 
 var stashSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
@@ -112,6 +114,8 @@ type Caller struct {
 	// Draft keeps the drafts of one chat apart from the caller's others.
 	Draft string
 	Allow func(need string) bool
+	// Unattended runs have no person at the other end.
+	Unattended bool
 }
 
 func (c Caller) owner() bool { return c.Kind == "owner" }
@@ -149,16 +153,26 @@ type Deps struct {
 	Assets     *assets.Service
 	Sharpen    *sharpen.Service
 	Wallet     *wallet.Service
-	Notify     func(ctx context.Context, owner, title, body string) error
-	Mail       Mail
-	SMS        SMS
-	Codes      Codes
+	// AI makes the calls of the ai module; the keys stay behind it.
+	AI      ai.Service
+	Notify  func(ctx context.Context, owner, title, body string) error
+	Mail    Mail
+	SMS     SMS
+	Calls   Calls
+	Codes   Codes
+	SignIns SignIns
+	// Asks reaches the owner, who agrees before a function pays, sends or deletes. Without it nothing is asked, as in tests.
+	Asks Asks
+	// Hide is applied to what a run leaves behind: its artifacts and its tape.
+	Hide       func([]byte) []byte
 	Traffic    *traffic.Ring
 	Replay     Replayer
 	Traces     Traces
 	ScreenText func(ctx context.Context) bool
-	// ReviewDrafts makes every draft an agent applies wait for the owner, even one within the agent's own rights.
+	// ReviewDrafts makes every draft that widens a skill or weakens its checks wait for the owner, even one within the agent's own rights.
 	ReviewDrafts func(ctx context.Context) bool
+	// AutoPays says whether payments go ahead without the owner. While they do not, a draft may not take the mark off a payment by itself.
+	AutoPays func(ctx context.Context) bool
 }
 
 type Service struct {
@@ -733,10 +747,20 @@ type Hooks struct {
 	Profile int
 	Display int
 	Resume  *Resume
-	Failed  func(Failure)
-	DryRun  bool
-	Draft   bool
+	// ResumeOf is the run this one resumes or continues.
+	ResumeOf string
+	Failed   func(Failure)
+	DryRun   bool
+	Draft    bool
+	// Confirmed is the tree hash of the skill whose payment the owner allowed for this run.
+	Confirmed string
 }
+
+// CallerWidget runs what a widget names.
+const CallerWidget = "widget"
+
+// Pays says whether a function is marked as one that pays, whatever else it is marked with.
+func Pays(f Function) bool { return slices.Contains(f.Risk, "pays") }
 
 type Grant struct {
 	Function Function
@@ -815,6 +839,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if err != nil {
 		return nil, err
 	}
+	if s.deps.Asks == nil && c.Kind == CallerWidget && Pays(g.Function) && h.Confirmed != g.Skill.TreeHash {
+		return nil, ErrUnconfirmed
+	}
 	if len(params) == 0 {
 		params = json.RawMessage("{}")
 	}
@@ -841,10 +868,12 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	mods := s.modules(slug, g.Needs, g.Hosts, h.Profile)
 	maps.Copy(mods["devices"], switchModule(s.switcher(), appScope{apps: runApps(g.Skill.Meta, g.Needs), display: h.Display, profile: h.Profile}))
 	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h, alive)
+	mods["signin"] = signInModule(s.deps.SignIns, SignInCaller{Skill: slug, Run: h.RunID, After: h.ResumeOf, Draft: h.Draft, Codes: has(g.Needs, "codes")}, signInScope{apps: runApps(g.Skill.Meta, g.Needs), hosts: g.Hosts}, h.Display)
 	if h.DryRun {
 		s.dryWrites(mods, slug)
 	}
 	st := s.newRun(ctx, g, ref, h, params)
+	mods["ask"] = st.askModule()
 	st.wrap(mods)
 	env := scripthost.Env{
 		Modules: mods,
@@ -856,11 +885,14 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		Run:     st.env(),
 	}
 	out, err := s.host.Call(withRun(ctx, c, g.Function.Risk), files, "index.ts", name, params, g.Function.Mutates, env)
-	if stopped := st.stoppedBefore(); stopped != "" {
+	switch stopped := st.stoppedBefore(); {
+	case stopped != "":
 		out, err = json.Marshal(map[string]any{"dryRun": true, "stoppedBefore": stopped})
-	} else if err == nil {
+	case st.waits():
+		out, err = nil, ErrWaiting
+	case err == nil:
 		err = checkReturns(g.Function.Returns, out)
-	} else {
+	default:
 		err = s.goneDuringRun(ctx, runApps(g.Skill.Meta, g.Needs), err)
 	}
 	if ctx.Err() == nil {

@@ -342,7 +342,7 @@ function SkillInfo({
       )}
       <InspectorGroup>
         <KeyValueList>
-          <KeyValueRow label={t("skillsp.kind")} value={kindLabel(skill)} />
+          <KeyValueRow label={t("skillsp.kind.label")} value={kindLabel(skill)} />
           <KeyValueRow label={t("skillsp.name")} value={<span dir="auto">{skill.meta.name}</span>} />
           {skill.app && <KeyValueRow label={t("skillsp.app")} value={skill.app} mono />}
           {skill.meta.version && <KeyValueRow label={t("skillsp.version")} value={skill.meta.version} mono />}

@@ -24,6 +24,7 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/ddns"
+	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/housekeeping"
 	"github.com/popcan-app/popcan/internal/network"
@@ -59,6 +60,7 @@ type App struct {
 	Apps     *apppolicy.Service
 
 	Audit        *audit.Log
+	fakePhone    *fake.Provider
 	Notify       *notify.Router
 	Housekeeping *housekeeping.Service
 
@@ -90,7 +92,9 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.API = api.New(a.Auth)
 	a.API.SetLogger(log)
 	session.Register(a.API, a.Auth)
-	settingsapi.Register(a.API, a.Settings)
+	settingsapi.Register(a.API, a.Settings, func(ctx context.Context) error {
+		return api.RecentOwner(ctx, a.Auth, time.Duration(a.Settings.Int(ctx, "stash.revealMinutes"))*time.Minute, now())
+	})
 	a.Shell = shell.New(cfg.DataDir, Version, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.name") })
 	shell.Register(a.API, a.Shell)
 	if err := a.wireNetwork(ctx); err != nil {
@@ -151,6 +155,8 @@ func (a *App) PrintLink(ctx context.Context, out io.Writer, purpose string) erro
 
 func (a *App) Serve(ctx context.Context) error {
 	srv := &http.Server{Addr: a.Config.Listen, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
+	srv.RegisterOnShutdown(a.Agents.Widgets.CloseStreams)
+	srv.RegisterOnShutdown(a.Agents.CloseStreams)
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.Config.Listen)
 	if err != nil {
 		return err

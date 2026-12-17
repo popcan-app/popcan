@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/digest"
 	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/trace"
@@ -26,6 +27,7 @@ const (
 
 func (a *App) wireWork(ctx context.Context) {
 	a.Traces = trace.New(a.Store.Q, filepath.Join(a.Config.DataDir, "traces"), time.Now)
+	a.Traces.Hide = a.hide
 	trace.Register(a.API, a.Traces)
 	record := func(wk, kind string, data any) {
 		_ = a.Traces.Add(context.WithoutCancel(ctx), wk, kind, data, nil)
@@ -114,7 +116,7 @@ func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func
 	if c.Source == agent.SourceTask {
 		kind = work.KindTask
 	}
-	w, err := a.Works.Begin(kind, callerKey("agent", agent.CallerID), c.Title, 0)
+	w, err := a.Works.Begin(kind, callerKey("agent", c.CallerID()), c.Title, 0)
 	if err != nil {
 		return ctx, func() {}
 	}
@@ -200,14 +202,16 @@ func (l leasedWeb) Pages(ctx context.Context, display *int) ([]agenttools.WebPag
 	if err := l.dev.lease(ctx, n, "web.pages", nil, nil); err != nil {
 		return nil, err
 	}
-	return l.inner.Pages(ctx, display)
+	ps, err := l.inner.Pages(ctx, display)
+	return signin.Value(l.dev.mask, ps), err
 }
 
 func (l leasedWeb) Page(ctx context.Context, display int, opts agenttools.PageOptions) (agenttools.Page, error) {
 	if err := l.dev.lease(ctx, display, "web.page", nil, nil); err != nil {
 		return agenttools.Page{}, err
 	}
-	return l.inner.Page(ctx, display, opts)
+	p, err := l.inner.Page(ctx, display, opts)
+	return signin.Value(l.dev.mask, p), err
 }
 
 func (l leasedWeb) Navigate(ctx context.Context, display int, page, url string) (agenttools.Navigation, error) {
@@ -253,5 +257,6 @@ func (l leasedLogs) Read(ctx context.Context, q agenttools.LogQuery) (agenttools
 	if err := l.dev.lease(ctx, l.dev.anyDisplay(ctx), "logs", apps, nil); err != nil {
 		return agenttools.LogResult{}, err
 	}
-	return l.inner.Read(ctx, q)
+	r, err := l.inner.Read(ctx, q)
+	return signin.Value(l.dev.mask, r), err
 }

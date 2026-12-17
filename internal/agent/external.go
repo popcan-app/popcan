@@ -241,7 +241,7 @@ func (r *recorder) event(ev agentcli.Event) error {
 }
 
 func planTokens(agent, model string, e agentcli.Usage) usage.Tokens {
-	if validModel(e.Model) {
+	if ValidModel(e.Model) {
 		model = e.Model
 	}
 	n := func(v int64) int64 { return min(max(v, 0), usage.MaxTokens) }
@@ -386,7 +386,7 @@ func (s *Service) ConnectExternal(ctx context.Context, agentID, model string) (M
 		return ModelConnection{}, ErrConnInvalid
 	}
 	a, ok := s.d.External.Registry().Find(agentID)
-	if !ok || model != "" && (!validModel(model) || strings.HasPrefix(model, "-") || !a.Info().Capabilities.Model) {
+	if !ok || model != "" && (!ValidModel(model) || strings.HasPrefix(model, "-") || !a.Info().Capabilities.Model) {
 		return ModelConnection{}, ErrConnInvalid
 	}
 	s.connecting.Lock()
@@ -481,7 +481,7 @@ func (s *Service) SetModel(ctx context.Context, id, model string) (ModelConnecti
 	if err != nil {
 		return ModelConnection{}, err
 	}
-	if model == "" && r.Kind != KindExternal || model != "" && (!validModel(model) || strings.HasPrefix(model, "-")) {
+	if model == "" && r.Kind != KindExternal || model != "" && (!ValidModel(model) || strings.HasPrefix(model, "-")) {
 		return ModelConnection{}, ErrConnInvalid
 	}
 	if _, err := s.d.Q.SetAgentConnectionModel(ctx, db.SetAgentConnectionModelParams{Model: model, UpdatedAt: s.d.Now().Unix(), ID: id}); err != nil {

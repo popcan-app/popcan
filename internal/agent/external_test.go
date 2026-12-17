@@ -185,6 +185,15 @@ func TestExternalIsTheOwnersOnly(t *testing.T) {
 			t.Errorf("%s %s: %d %s", req[0], req[1], code, body)
 		}
 	}
+	conns, err := x.svc.Connections(t.Context())
+	if err != nil || len(conns) == 0 {
+		t.Fatal(conns, err)
+	}
+	for _, c := range conns {
+		if _, err := x.svc.ModelTarget(t.Context(), c.ID); c.Kind == agent.KindExternal && !errors.Is(err, agent.ErrOwnerOnly) {
+			t.Fatal("a skill reached the owner's plan", err)
+		}
+	}
 	if _, err := x.svc.RunTask(t.Context(), tasks.Task{ID: "task_a", Name: "T", Prompt: "p"}, false); !errors.Is(err, agent.ErrOwnerOnly) {
 		t.Fatal(err)
 	}

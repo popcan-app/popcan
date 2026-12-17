@@ -1,0 +1,453 @@
+package asks
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/askform"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/store"
+)
+
+type env struct {
+	*Service
+	in     *inbox.Service
+	policy *Policy
+	now    *time.Time
+	audit  *[]string
+	closed *[]Ask
+}
+
+func setup(t testing.TB) env {
+	t.Helper()
+	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "popcan.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	now := time.Unix(1_800_000_000, 0)
+	clock := func() time.Time { return now }
+	log := slog.New(slog.DiscardHandler)
+	e := env{in: inbox.New(st.Q, clock, log), policy: &Policy{Currency: "EUR"}, now: &now, audit: &[]string{}, closed: &[]Ask{}}
+	var mu sync.Mutex
+	e.Service = New(Deps{
+		Q: st.Q, Inbox: e.in, Now: clock, Log: log, Policy: func(context.Context) Policy { return *e.policy },
+		Audit: func(_ context.Context, actor, action, target string) {
+			mu.Lock()
+			*e.audit = append(*e.audit, actor+" "+action+" "+target)
+			mu.Unlock()
+		},
+	})
+	e.in.OnResolved(Asker, inbox.CallbackFunc(e.Resolved))
+	e.OnClosed(func(_ context.Context, a Ask) { *e.closed = append(*e.closed, a) })
+	return e
+}
+
+func (e env) req(t *testing.T, c Caller, r Request) Ask {
+	t.Helper()
+	a, err := e.Request(t.Context(), c, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func (e env) decide(t *testing.T, a Ask, d inbox.Decision) {
+	t.Helper()
+	it, err := e.in.Get(t.Context(), a.Item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.in.Decide(t.Context(), a.Item, it.Nonce, d); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func pay(amount, currency, to string) Request {
+	n, ok := askform.Amount(amount)
+	return Request{Kind: KindPay, Action: "shop#buy", Step: 2, Title: "Pay", Amount: n, Known: ok, Currency: currency, To: to}
+}
+
+func runOf(id, after string) Caller {
+	return Caller{Key: "skill:shop", Label: "Skill shop", Run: id, After: after, Unattended: true}
+}
+
+func TestConfirmationsFollowTheSwitch(t *testing.T) {
+	e := setup(t)
+	r := Request{Kind: KindConfirm, Action: "x", Title: "Send it"}
+	if a := e.req(t, runOf("run_1", ""), r); a.Status != StatusPending {
+		t.Fatal(a)
+	}
+	e.policy.Auto = true
+	a := e.req(t, runOf("run_2", ""), r)
+	if a.Status != StatusAllowed || !a.Auto {
+		t.Fatal(a)
+	}
+	if got := *e.audit; len(got) != 1 || got[0] != "skill:shop auto-approve "+a.ID {
+		t.Fatal(got)
+	}
+	items, _, err := e.in.List(t.Context(), inbox.FilterAll, "", 10)
+	if err != nil || len(items) != 2 {
+		t.Fatal(items, err)
+	}
+	for _, it := range items {
+		if it.Kind == inbox.KindInfo && (it.Unread || it.NeedsYou || !strings.Contains(it.Body, "Send it")) {
+			t.Error("an automatic approval is shown and does not call the owner", it)
+		}
+	}
+	if a := e.req(t, runOf("run_3", ""), pay("1", "EUR", "Shop")); a.Status != StatusPending {
+		t.Error("the confirmation switch must not cover payments", a)
+	}
+}
+
+func TestPaymentLimits(t *testing.T) {
+	for name, tc := range map[string]struct {
+		p    Policy
+		r    Request
+		auto bool
+	}{
+		"off":                    {Policy{Auto: true, Currency: "EUR"}, pay("1", "EUR", "S"), false},
+		"on":                     {Policy{Pays: true, Currency: "EUR"}, pay("900", "USD", "S"), true},
+		"unknown amount":         {Policy{Pays: true, Currency: "EUR"}, Request{Kind: KindPay, Title: "Pay"}, false},
+		"at the limit":           {Policy{Pays: true, Limit: 20, Currency: "EUR"}, pay("20", "EUR", "S"), true},
+		"above the limit":        {Policy{Pays: true, Limit: 20, Currency: "EUR"}, pay("20.001", "EUR", "S"), false},
+		"other currency":         {Policy{Pays: true, Limit: 20, Currency: "EUR"}, pay("1", "USD", "S"), false},
+		"day limit":              {Policy{Pays: true, DayLimit: 20, Currency: "EUR"}, pay("20.01", "EUR", "S"), false},
+		"other currency per day": {Policy{Pays: true, DayLimit: 20, Currency: "EUR"}, pay("1", "JPY", "S"), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t)
+			*e.policy = tc.p
+			if a := e.req(t, runOf("run_1", ""), tc.r); (a.Status == StatusAllowed) != tc.auto {
+				t.Fatal(a)
+			}
+		})
+	}
+}
+
+func TestTheDayLimitHoldsForPaymentsAtOnce(t *testing.T) {
+	e := setup(t)
+	*e.policy = Policy{Pays: true, DayLimit: 50, Currency: "EUR"}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	passed := 0
+	for i := range 12 {
+		wg.Go(func() {
+			r := pay("10", "EUR", "Shop")
+			r.Step = i
+			a, err := e.Request(t.Context(), runOf("run_1", ""), r)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				t.Error(err)
+			} else if a.Status == StatusAllowed {
+				passed++
+			}
+		})
+	}
+	wg.Wait()
+	if passed != 5 {
+		t.Fatal(passed)
+	}
+	*e.now = e.now.Add(25 * time.Hour)
+	if a := e.req(t, runOf("run_2", ""), pay("50", "EUR", "Shop")); a.Status != StatusAllowed {
+		t.Fatal("a day later the sum starts again", a)
+	}
+	if a := e.req(t, runOf("run_2", ""), pay("1", "EUR", "Shop")); a.Status != StatusPending {
+		t.Fatal(a)
+	}
+}
+
+func TestARepeatedRunDoesNotCountItsPaymentTwice(t *testing.T) {
+	e := setup(t)
+	*e.policy = Policy{Pays: true, DayLimit: 10, Currency: "EUR"}
+	if a := e.req(t, runOf("run_1", ""), pay("10", "EUR", "Shop")); a.Status != StatusAllowed {
+		t.Fatal(a)
+	}
+	if a := e.req(t, runOf("run_2", "run_1"), pay("10", "EUR", "Shop")); a.Status != StatusAllowed {
+		t.Fatal("the run that goes on asks for the same payment again", a)
+	}
+	e.policy.Pays = false
+	if a := e.req(t, runOf("run_3", "run_2"), pay("10", "EUR", "Shop")); a.Status != StatusPending {
+		t.Fatal("an automatic yes does not outlive the switch", a)
+	}
+}
+
+func TestAnApprovalIsForOnePaymentOnly(t *testing.T) {
+	base := pay("10", "EUR", "Shop")
+	change := func(f func(*Request)) Request { r := base; f(&r); return r }
+	for name, tc := range map[string]struct {
+		c  Caller
+		r  Request
+		ok bool
+	}{
+		"the same":            {runOf("run_2", "run_1"), base, true},
+		"more money":          {runOf("run_2", "run_1"), change(func(r *Request) { r.Amount++ }), false},
+		"another currency":    {runOf("run_2", "run_1"), change(func(r *Request) { r.Currency = "USD" }), false},
+		"another recipient":   {runOf("run_2", "run_1"), change(func(r *Request) { r.To = "Shop 2" }), false},
+		"another step":        {runOf("run_2", "run_1"), change(func(r *Request) { r.Step++ }), false},
+		"another function":    {runOf("run_2", "run_1"), change(func(r *Request) { r.Action = "shop#tip" }), false},
+		"another title":       {runOf("run_2", "run_1"), change(func(r *Request) { r.Title = "Pay twice" }), false},
+		"an unknown amount":   {runOf("run_2", "run_1"), change(func(r *Request) { r.Known, r.Amount, r.Currency = false, 0, "" }), false},
+		"a run of its own":    {runOf("run_2", ""), base, false},
+		"after another run":   {runOf("run_2", "run_9"), base, false},
+		"another skill's run": {Caller{Key: "skill:evil", Run: "run_2", After: "run_1", Unattended: true}, base, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t)
+			a := e.req(t, runOf("run_1", ""), base)
+			e.decide(t, a, inbox.AllowOnce)
+			got := e.req(t, tc.c, tc.r)
+			if (got.Status == StatusAllowed) != tc.ok {
+				t.Fatal(got)
+			}
+			if tc.ok {
+				if again := e.req(t, tc.c, tc.r); again.Status != StatusPending {
+					t.Fatal("one yes pays once", again)
+				}
+			}
+		})
+	}
+	e := setup(t)
+	a := e.req(t, runOf("run_1", ""), base)
+	e.decide(t, a, inbox.AllowOnce)
+	*e.now = e.now.Add(Fresh + time.Second)
+	if got := e.req(t, runOf("run_2", "run_1"), base); got.Status != StatusPending {
+		t.Fatal("an old yes is asked for again", got)
+	}
+}
+
+func TestAChatStepIsUsedOnce(t *testing.T) {
+	e := setup(t)
+	c := Caller{Key: "agent:builtin", Chat: "cht_1", Unattended: true}
+	r := Request{Kind: KindConfirm, Action: "net_fetch {}", Title: "Use net_fetch"}
+	a := e.req(t, c, r)
+	if a.Status != StatusPending || !e.Waiting(t.Context(), "cht_1") || e.Waiting(t.Context(), "") {
+		t.Fatal(a)
+	}
+	if same := e.req(t, c, r); same.ID != a.ID {
+		t.Fatal("one request at a time")
+	}
+	e.decide(t, a, inbox.AllowOnce)
+	if e.Waiting(t.Context(), "cht_1") {
+		t.Fatal("answered")
+	}
+	for name, other := range map[string]Caller{
+		"another chat": {Key: "agent:builtin", Chat: "cht_2", Unattended: true}, "another caller": {Key: "token:t", Chat: "cht_1", Unattended: true}, "no chat": {Key: "agent:builtin", Unattended: true},
+	} {
+		if got := e.req(t, other, r); got.Status != StatusPending {
+			t.Error(name, got)
+		}
+	}
+	if got := e.req(t, c, r); got.Status != StatusAllowed || got.ID != a.ID {
+		t.Fatal(got)
+	}
+	if got := e.req(t, c, r); got.Status != StatusPending {
+		t.Fatal("the step was allowed once", got)
+	}
+}
+
+func TestQuestions(t *testing.T) {
+	e := setup(t)
+	e.policy.Auto, e.policy.Pays = true, true
+	r := Request{Kind: KindQuestion, Title: "Which size?", Fields: []askform.AskField{{Name: "size", Kind: askform.KindSize, Options: []string{"M", "L"}}}}
+	a := e.req(t, runOf("run_1", ""), r)
+	if a.Status != StatusPending {
+		t.Fatal("no switch answers a question", a)
+	}
+	it, _ := e.in.Get(t.Context(), a.Item)
+	if err := e.in.Answer(t.Context(), a.Item, it.Nonce, `{"size":"XXL"}`); err == nil {
+		t.Fatal("not one of the options")
+	}
+	if err := e.in.Answer(t.Context(), a.Item, it.Nonce, `{"size":"L"}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.req(t, runOf("run_2", "run_1"), r); got.Status != StatusAnswered || got.Answer != `{"size":"L"}` {
+		t.Fatal(got)
+	}
+	if len(*e.closed) != 1 {
+		t.Fatal(*e.closed)
+	}
+	if _, err := e.Request(t.Context(), runOf("run_1", ""), Request{Kind: KindQuestion, Title: "What is your password?"}); !errors.Is(err, askform.ErrInvalid) {
+		t.Fatal(err)
+	}
+	if a := e.req(t, Caller{Key: "token:t"}, Request{Kind: KindQuestion, Title: "Which?", Options: []string{"A", "B"}}); a.Run != "" {
+		t.Fatal(a)
+	} else if _, err := e.Own(t.Context(), Caller{Key: "token:u"}, a.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatal("another client's question", err)
+	}
+}
+
+func TestCardCodes(t *testing.T) {
+	e := setup(t)
+	ctx := t.Context()
+	a := e.req(t, runOf("run_1", ""), pay("10", "EUR", "Shop"))
+	other := e.req(t, runOf("run_1", ""), pay("11", "EUR", "Shop"))
+	for name, try := range map[string]func() (string, string, string){
+		"no code":         func() (string, string, string) { return "token:t", a.ID, "" },
+		"a guess":         func() (string, string, string) { e.Code(ctx, "token:t", a.ID); return "token:t", a.ID, "guess" },
+		"another client":  func() (string, string, string) { return "token:u", a.ID, e.Code(ctx, "token:t", a.ID) },
+		"another request": func() (string, string, string) { return "token:t", other.ID, e.Code(ctx, "token:t", a.ID) },
+		"a replaced code": func() (string, string, string) {
+			c := e.Code(ctx, "token:t", a.ID)
+			e.Code(ctx, "token:t", a.ID)
+			return "token:t", a.ID, c
+		},
+		"after a bad guess": func() (string, string, string) {
+			c := e.Code(ctx, "token:t", a.ID)
+			_, _ = e.Answer(ctx, "token:t", a.ID, "x", Reply{})
+			return "token:t", a.ID, c
+		},
+	} {
+		h, id, c := try()
+		if _, err := e.Answer(ctx, h, id, c, Reply{}); !errors.Is(err, ErrCode) {
+			t.Error(name, err)
+		}
+	}
+	late := e.Code(ctx, "token:t", a.ID)
+	*e.now = e.now.Add(CodeTTL)
+	if _, err := e.Answer(ctx, "token:t", a.ID, late, Reply{}); !errors.Is(err, ErrCode) {
+		t.Fatal("expired", err)
+	}
+	if got, _ := e.Get(ctx, a.ID); got.Status != StatusPending {
+		t.Fatal(got)
+	}
+	c := e.Code(ctx, "token:t", a.ID)
+	if got, err := e.Answer(ctx, "token:t", a.ID, c, Reply{}); err != nil || got.Status != StatusAllowed {
+		t.Fatal(got, err)
+	}
+	if _, err := e.Answer(ctx, "token:t", a.ID, c, Reply{}); !errors.Is(err, ErrClosed) {
+		t.Fatal("once", err)
+	}
+	if e.Code(ctx, "token:t", a.ID) != "" {
+		t.Fatal("no code for a closed request")
+	}
+	if got := (*e.audit)[len(*e.audit)-1]; got != "token:t ask-allow "+a.ID+":10.00:EUR" {
+		t.Fatal(got)
+	}
+	it, _ := e.in.Get(ctx, a.Item)
+	if it.Status != inbox.StatusAllowed {
+		t.Fatal("the Inbox shows the same answer", it)
+	}
+}
+
+func TestOneCodeIsSpentOnceUnderARace(t *testing.T) {
+	e := setup(t)
+	a := e.req(t, runOf("run_1", ""), pay("10", "EUR", "Shop"))
+	c := e.Code(t.Context(), "token:t", a.ID)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	n := 0
+	for range 16 {
+		wg.Go(func() {
+			if _, err := e.Answer(t.Context(), "token:t", a.ID, c, Reply{}); err == nil {
+				mu.Lock()
+				n++
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	if n != 1 || len(*e.closed) != 1 {
+		t.Fatal(n, *e.closed)
+	}
+}
+
+func TestSweep(t *testing.T) {
+	e := setup(t)
+	ctx := t.Context()
+	lost := e.req(t, runOf("run_1", ""), pay("10", "EUR", "Shop"))
+	e.in.OnResolved(Asker, inbox.CallbackFunc(func(context.Context, inbox.Resolution) error { return nil }))
+	e.decide(t, lost, inbox.AllowOnce)
+	e.in.OnResolved(Asker, inbox.CallbackFunc(e.Resolved))
+	old := e.req(t, runOf("run_5", ""), pay("10", "EUR", "Shop"))
+	e.Sweep(ctx)
+	if got, _ := e.Get(ctx, lost.ID); got.Status != StatusAllowed {
+		t.Fatal("an answer given right before a crash counts", got)
+	}
+	if got, _ := e.Get(ctx, old.ID); got.Status != StatusPending {
+		t.Fatal(got)
+	}
+	*e.now = e.now.Add(UnattendedTTL + time.Second)
+	e.Sweep(ctx)
+	if got, _ := e.Get(ctx, old.ID); got.Status != StatusExpired {
+		t.Fatal(got)
+	}
+	*e.now = e.now.Add(keep + time.Hour)
+	e.Sweep(ctx)
+	if _, err := e.Get(ctx, old.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
+func TestBadRequests(t *testing.T) {
+	e := setup(t)
+	for name, r := range map[string]Request{
+		"no title": {Kind: KindConfirm}, "no kind": {Title: "x"}, "no currency": {Kind: KindPay, Title: "x", Known: true, Amount: 1},
+		"negative": {Kind: KindPay, Title: "x", Known: true, Amount: -1, Currency: "EUR"}, "amount nobody knows": {Kind: KindPay, Title: "x", Amount: 5},
+	} {
+		if _, err := e.Request(t.Context(), runOf("run_1", ""), r); err == nil {
+			t.Error(name)
+		}
+	}
+	for i := range maxPendingOf {
+		r := pay("1", "EUR", "Shop")
+		r.Step = i
+		e.req(t, runOf("run_1", ""), r)
+	}
+	if _, err := e.Request(t.Context(), runOf("run_1", ""), pay("2", "EUR", "Shop")); !errors.Is(err, ErrFull) {
+		t.Fatal(err)
+	}
+}
+
+func FuzzAnswer(f *testing.F) {
+	e := setup(f)
+	a, err := e.Request(f.Context(), runOf("run_1", ""), Request{Kind: KindQuestion, Title: "Which size?", Fields: []askform.AskField{{Name: "size", Kind: askform.KindSize, Options: []string{"M", "L"}}}})
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add("code", `{"size":"M"}`, false)
+	f.Add("", `{"size":"M"}`, true)
+	f.Fuzz(func(t *testing.T, code, answer string, deny bool) {
+		e.Code(t.Context(), "token:t", a.ID)
+		if got, err := e.Answer(t.Context(), "token:t", a.ID, code, Reply{Answer: answer, Deny: deny}); err == nil {
+			t.Fatalf("answered with %q: %+v", code, got)
+		}
+	})
+}
+
+func TestSomeRequestsOnlyTheOwnerAnswers(t *testing.T) {
+	e := setup(t)
+	e.policy.Auto, e.policy.Pays = true, true
+	c := runOf("run_1", "")
+	c.OnlyOwner = true
+	confirm := Request{Kind: KindConfirm, Action: "x", Title: "Send it", Grant: "agent:send"}
+	for _, r := range []Request{confirm, pay("1", "EUR", "Shop")} {
+		a := e.req(t, c, r)
+		if a.Status != StatusPending || a.Auto {
+			t.Fatalf("%+v", a)
+		}
+		if it, err := e.in.Get(t.Context(), a.Item); err != nil || it.CanAlways {
+			t.Fatalf("%+v %v", it, err)
+		}
+	}
+	e.policy.Auto = false
+	free := e.req(t, runOf("run_2", ""), confirm)
+	it, _ := e.in.Get(t.Context(), free.Item)
+	if err := e.in.Decide(t.Context(), it.ID, it.Nonce, inbox.AllowAlways); err != nil {
+		t.Fatal(err)
+	}
+	if a := e.req(t, runOf("run_3", ""), confirm); a.Status != StatusAllowed {
+		t.Fatalf("the standing approval is not set up: %+v", a)
+	}
+	c.Run = "run_4"
+	if a := e.req(t, c, confirm); a.Status != StatusPending {
+		t.Fatalf("a standing approval covered it: %+v", a)
+	}
+}

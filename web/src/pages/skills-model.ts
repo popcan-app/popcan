@@ -118,6 +118,8 @@ const results: Record<SkillRun["status"], RunResult> = {
   failed: "failed",
   cancelled: "cancelled",
   "queued-timeout": "cancelled",
+  waiting: "running",
+  continued: "ok",
 }
 
 export function runSummary(r: SkillRun, started: (at: number) => string): RunSummary {
@@ -448,12 +450,14 @@ export const needKeys: Readonly<Record<string, MessageKey>> = {
   widgets: "skillsp.need.widgets",
   notify: "skillsp.need.notify",
   sandbox: "skillsp.need.sandbox",
+  ai: "skillsp.need.ai",
   keyboard: "skillsp.need.keyboard",
   camera: "skillsp.need.camera",
   mail: "skillsp.need.mail",
   "mail.send": "skillsp.need.mailSend",
   sms: "skillsp.need.sms",
   "sms.send": "skillsp.need.smsSend",
+  calls: "skillsp.need.calls",
   codes: "skillsp.need.codes",
   traffic: "skillsp.need.traffic",
   "wallet.read": "skillsp.need.walletRead",

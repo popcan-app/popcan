@@ -472,6 +472,7 @@ function PolicyGroups({
   ]
   const send = [
     { value: "never", label: t("inbox.mail.agents.send.never") },
+    { value: "auto", label: t("inbox.mail.agents.send.auto") },
     { value: "ask", label: t("inbox.mail.agents.send.ask") },
     { value: "replies", label: t("inbox.mail.agents.send.repliesOnly") },
   ]

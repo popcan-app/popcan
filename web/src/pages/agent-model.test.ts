@@ -1,23 +1,31 @@
 import { expect, test } from "bun:test"
 import { toolJson } from "@popcan/ui"
-import type { AgentStatus, ChatToolCall, ModelConnection } from "../api/api.gen"
+import type { AgentStatus, ChatToolCall, ModelConnection, Setting } from "../api/api.gen"
 import {
   agentsToAdd,
-  askOf,
   chatPath,
   chatPick,
   chatRoute,
+  connectionsFor,
   connStatus,
+  currencyCode,
   draftProblem,
   emptyDraft,
+  emptyPick,
   mcpTokenScopes,
   modelNameOk,
   parseBudget,
+  parseLimit,
   problemOf,
+  PROVIDERS,
+  providerKey,
+  riskyMode,
   ruleCount,
   settingMap,
   toMessages,
   toolOutput,
+  withProvider,
+  type Role,
 } from "./agent-model"
 
 const notes = { cut: "[cut]", images: (n: number) => `[${n} images]` }
@@ -89,12 +97,79 @@ test("connection drafts name the first field that is wrong", () => {
   expect(draftProblem({ ...ok, baseUrl: "https://gateway.example.com/v1" })).toBeUndefined()
 })
 
+test("a server of the owner needs an address and may have no key", () => {
+  const own = { ...withProvider(emptyDraft, "compatible"), name: "Home", model: "qwen3" }
+  expect(draftProblem(own)).toBe("address")
+  expect(draftProblem({ ...own, baseUrl: "http://192.168.1.20:11434/v1" })).toBeUndefined()
+  expect(draftProblem({ ...own, baseUrl: "http://nas.lan", apiKey: "a b" })).toBe("key")
+  for (const p of ["openai", "gemini", "anthropic"] as const)
+    expect(draftProblem({ ...withProvider(own, p), model: "m" })).toBe("key")
+  expect(connStatus({ ...conn, provider: "compatible", keySet: false })).toBe("connected")
+})
+
+test("another provider starts with its own model", () => {
+  const d = withProvider({ ...emptyDraft, name: "Main" }, "openai")
+  expect([d.name, d.model]).toEqual(["Main", ""])
+  expect(withProvider({ ...d, model: "x" }, "openai").model).toBe("x")
+  expect(withProvider(d, "anthropic").model).toBe(emptyDraft.model)
+  for (const p of PROVIDERS) expect(providerKey(p)).toBe(`agentp.provider.${p}`)
+  expect(providerKey("claude-code")).toBeUndefined()
+})
+
+test("roles offer the connections that can do them", () => {
+  const list = [
+    { ...conn, id: "claude" },
+    { ...conn, id: "gpt", provider: "openai" },
+    { ...conn, id: "home", provider: "compatible" },
+    { ...conn, id: "cli", kind: "external" as const, provider: "claude-code" },
+  ]
+  const ids = (role: Role) => connectionsFor(role, list).map((c) => c.id)
+  expect(ids("agent")).toEqual(["claude", "gpt", "home", "cli"])
+  expect(ids("fast")).toEqual(["claude", "gpt", "home"])
+  expect(ids("vision")).toEqual(["claude", "gpt", "home"])
+  for (const role of ["image", "stt", "tts", "embedding"] as const) {
+    expect(ids(role)).toEqual(["gpt", "home"])
+    expect(emptyPick(role)).toBe("agentp.role.none")
+  }
+  expect(emptyPick("agent")).toBeUndefined()
+  expect(emptyPick("fast")).toBe("agentp.role.sameAsAgent")
+})
+
+const setting = (key: string, value: string): Setting => ({
+  key,
+  value,
+  kind: "bool",
+  default: "",
+  group: "approvals",
+  isSet: true,
+})
+
+test("limits and currencies", () => {
+  for (const [text, want] of [
+    ["20", "20"],
+    [" 0 ", "0"],
+    ["007", "7"],
+    ["1000001", undefined],
+    ["-1", undefined],
+    ["2.5", undefined],
+    ["", undefined],
+  ] as const)
+    expect(parseLimit(text)).toBe(want)
+  expect(currencyCode(" eur ")).toBe("EUR")
+  expect(currencyCode("EURO")).toBeUndefined()
+})
+
+const mode = (auto: string, block: string) =>
+  riskyMode(
+    new Map(Object.entries({ "approvals.auto": auto, "agent.blockRisky": block }).map(([k, v]) => [k, setting(k, v)])),
+  )
+
 test("rules and the approval mode", () => {
   expect(ruleCount("one\n\n  \ntwo")).toBe(2)
-  expect(askOf("never")).toBe("never")
-  expect(askOf("block")).toBe("block")
-  expect(askOf("inbox")).toBe("inbox")
-  expect(askOf(undefined)).toBe("never")
+  expect(mode("true", "false")).toBe("auto")
+  expect(mode("false", "false")).toBe("ask")
+  expect(mode("true", "true")).toBe("block")
+  expect(riskyMode(new Map())).toBe("ask")
 })
 
 test("chat items become thread messages", () => {
@@ -104,11 +179,12 @@ test("chat items become thread messages", () => {
       { id: "2.0", role: "tool", at: 2, tool: { name: "device_status", status: "ok", summary: "running" } },
       { id: "2.1", role: "tool", at: 2 },
       { id: "3.0", role: "agent", text: "done", at: 3 },
+      { id: "4.0", role: "client", text: "more", at: 4 },
     ],
     (at) => `t${at}`,
     notes,
   )
-  expect(m.map((x) => x.role)).toEqual(["you", "tool", "agent", "agent"])
+  expect(m.map((x) => x.role)).toEqual(["you", "tool", "agent", "agent", "you"])
   expect(m[1]?.tool?.name).toBe("device_status")
   expect(m[1]?.tool?.result).toBeUndefined()
   expect(m[2]?.text).toBe("")
@@ -145,8 +221,17 @@ test("settings map and budget input", () => {
 })
 
 test("MCP tokens always carry mcp.use and only known scopes", () => {
-  expect(mcpTokenScopes([])).toEqual(["mcp.use"])
-  expect(mcpTokenScopes(["skills.read", "skills.read", "mcp.use", "stash.read"])).toEqual(["mcp.use", "skills.read"])
+  expect(mcpTokenScopes([], "dev")).toEqual(["mcp.use"])
+  expect(mcpTokenScopes(["skills.read", "skills.read", "mcp.use", "stash.read"], "dev")).toEqual([
+    "mcp.use",
+    "skills.read",
+  ])
+  expect(mcpTokenScopes(["agent.chat", "devices.control", "stash.read"], "lite")).toEqual([
+    "mcp.use",
+    "agent.chat",
+    "devices.control",
+  ])
+  expect(mcpTokenScopes(["agent.chat"], "dev")).toEqual(["mcp.use"])
 })
 
 const ext: ModelConnection = {

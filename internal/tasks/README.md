@@ -26,6 +26,7 @@ Scheduled and triggered tasks. A task is either a `script` task (one skill funct
 - Saving a task makes it the saver's. A token that edits the owner's task binds it to that token; the owner saving a token's task (after seeing all of it) makes it the owner's. Turning a task on or running it does not change whose it is.
 - A token's task never has more than that token's scopes at the time of each run, whatever started it (cron, event, `tasks-run`): the token is looked up (`Access.Tokens`) when the task is triggered and again for every need when the queued run starts. A revoked or expired token (`ErrNoToken`) or a lost scope starts no run and records `failed` without a run id; `OnRefused` gets the task and a fixed reason, which the app sends to the Inbox and to `task.failed` webhooks like a failed run. A token that runs another's task needs the scopes of both.
 - Runs of a token's task, and runs a token starts, carry that token's id as the caller, so the per-token mail and SMS caps hold and that token sees the run. Other runs of tasks carry the task id and only the owner sees them.
+- A `lite` token schedules script tasks only: an agent task would run on without the limits of its chats (DECISIONS 145).
 - Without `Access` every token is refused; the owner's tasks do not need it.
 
 ## Tasks agents make
@@ -43,3 +44,7 @@ Agents schedule through their tools (`internal/toolbox`, DECISIONS 101): `AgentC
 `RunTask` gets `owner`: true only for a task the owner made that ran on its own trigger or by the owner's hand. An external agent (DECISIONS 92) refuses the others, except a prompt an agent saved in a chat on that external agent (DECISIONS 104).
 
 Skills follow their app (DECISIONS 129): before a script task runs, `Skills.Ready` checks that its skill is not paused or held and that the phone has the apps the function needs. If not, the slot is skipped with the last status `paused` or `app-missing`, nothing is retried or repaired, and the task runs again at its next time. `OfSkill` and `DeleteSkill` back Delete integration.
+
+## Waiting for a sign-in
+
+A task whose last run waits for the owner is `waiting` and skips its slots, for 25 hours at most. `Continued` moves it to the run that goes on, and `CallerOf` says who that run is, with the rights left now (DECISIONS 138).

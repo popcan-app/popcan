@@ -14,3 +14,7 @@ Images that agents and skills store for widgets and Wallet items, content-addres
 `FuzzNormalize` is the fuzz target.
 
 `OwnerAssets` counts an owner's assets and `DeleteOwner` removes the ones no other owner uses, for Delete integration (DECISIONS 129).
+
+## Glass
+
+Words on a photo stand on a blurred piece of it. A live blur in the browser is slow, differs between platforms and leaves the contrast to chance, so the server makes a second picture: `Frost` scales an image to 96 px, blurs it and answers a JPEG with its lightest, darkest and average colour, and the kit picks the ink from those. `Service.Glass(id)` keeps up to 64 of them in memory, nothing is written to disk. `GET /media/{id}/blur` serves it with the same rights and headers as the picture. `FuzzFrost` is its fuzz target.

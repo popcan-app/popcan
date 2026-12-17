@@ -13,8 +13,12 @@ import (
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
-// CardImages is the key of a card's private images: data URLs by asset id.
-const CardImages = "app.popcan/images"
+const (
+	// CardImages is the key of a card's private images: data URLs by asset id.
+	CardImages = "app.popcan/images"
+	// CardData is the key of a card's data where the answer carries its Brief instead.
+	CardData = "app.popcan/card"
+)
 
 const (
 	maxCardImages     = 24
@@ -39,7 +43,7 @@ func widgetPreviewTool(d Deps) Tool {
 		Schema:      obj(map[string]prop{"id": widgetID(), "definition": widgetDefinition()}, "id", "definition"),
 		Card:        &CardSpec{Name: cards.WidgetPreview, Calls: []string{"widget_define"}},
 		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
-			in, err := decodeWidget[widgetDraft](args)
+			in, err := decodeDraft(args)
 			if err != nil {
 				return Result{}, err
 			}
@@ -67,9 +71,15 @@ func widgetPreviewTool(d Deps) Tool {
 			if err != nil {
 				return Result{}, err
 			}
-			ids := widgetdef.Assets(p.Draft.Blocks)
+			ids := widgetdef.Assets(p.Draft.Face, p.Draft.Blocks)
 			res.Card = &Card{Name: cards.WidgetPreview, Data: data, Private: func(ctx context.Context) map[string]any {
-				return map[string]any{CardImages: d.cardImages(ctx, ids)}
+				pics := d.cardImages(ctx, ids)
+				if id, ok := widgetdef.Photo(p.Draft.Face); ok && d.Assets != nil {
+					if g, err := d.Assets.Glass(ctx, id); err == nil {
+						pics[id+widgetdef.BlurSuffix] = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(g.JPEG)
+					}
+				}
+				return map[string]any{CardImages: pics}
 			}}
 			return res, nil
 		},

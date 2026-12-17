@@ -19,6 +19,9 @@ func (t agentTraffic) Visible(ctx context.Context) bool {
 	return t.settings == nil || t.settings.Bool(ctx, "privacy.agentData")
 }
 
+// Get hides the secrets the server typed, as OfWork does.
+func (t agentTraffic) Get(id uint64) (traffic.Flow, bool) { return t.View(id) }
+
 func (t agentTraffic) Capture(ctx context.Context, pkg string) toolbox.AppCapture {
 	if t.net == nil {
 		return toolbox.AppCapture{State: network.CaptureOn}

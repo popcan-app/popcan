@@ -28,6 +28,7 @@ const (
 	SendNever      = "never"
 	SendAsk        = "ask"
 	SendReplies    = "replies"
+	SendAuto       = "auto"
 
 	StatusSent    = "sent"
 	StatusPending = "pending"
@@ -43,7 +44,7 @@ const (
 
 var defaults = map[string]string{
 	KeyReadSMS:        ReadCodes,
-	KeySendSMS:        SendAsk,
+	KeySendSMS:        SendAuto,
 	KeySignupLine:     "",
 	KeyBlockSpam:      "true",
 	KeyStopAtCents:    "0",
@@ -75,6 +76,11 @@ func (s *Service) readPolicy(ctx context.Context, v Viewer) string {
 
 func (s *Service) AgentsMayReadCodes(ctx context.Context) bool {
 	return s.readPolicy(ctx, Viewer{}) != ReadNothing
+}
+
+// AgentsMayReadEverything opens conversations and the call list to agents, tokens and skills, not just codes.
+func (s *Service) AgentsMayReadEverything(ctx context.Context) bool {
+	return s.readPolicy(ctx, Viewer{}) == ReadEverything
 }
 
 func (s *Service) isReply(ctx context.Context, line, peer string) bool {

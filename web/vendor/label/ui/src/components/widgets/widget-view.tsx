@@ -32,6 +32,9 @@ import {
 import type { ReactNode } from "react"
 import { Meter } from "../meter"
 import type { ModuleMatrix } from "./code-matrix"
+import type { FaceLabels } from "./face/context"
+import type { FaceTapValue } from "./face/nodes"
+import { WidgetFace, type WidgetFaceProps } from "./face/widget-face"
 import type {
   WalletPassBody,
   WidgetBlock,
@@ -74,6 +77,7 @@ export interface WidgetBlockLabels {
   gallery?: Pick<WidgetGalleryProps, "failedLabel">
   updated?: WidgetUpdatedProps["labels"]
   wallet?: Pick<WalletFaceProps, "numberLabel">
+  face?: Partial<FaceLabels>
 }
 
 const icons: Record<WidgetIconName, LucideIcon> = {
@@ -116,7 +120,7 @@ function iconNode(name: WidgetIconName | undefined): ReactNode {
   return name === undefined ? undefined : <WidgetIcon name={name} />
 }
 
-export type WidgetActionHandler = (actionId: string, blockPath: string) => void
+export type WidgetActionHandler = (actionId: string, blockPath: string, value?: FaceTapValue) => void
 
 function qrMatrix(rows: readonly string[]): ModuleMatrix {
   return rows.map((row) => Array.from(row, (char) => char === "1"))
@@ -272,7 +276,7 @@ function Block({ block, path, context }: { block: WidgetBlock; path: string; con
     case "wallet":
       return <WalletPassView {...labels.wallet} pass={block.pass} fill revealNumber={context.revealNumbers} />
     default:
-      return null
+      return block.fallback ? <WidgetText>{block.fallback}</WidgetText> : null
   }
 }
 
@@ -283,7 +287,10 @@ function Blocks({ blocks, path, context }: { blocks: readonly WidgetBlock[]; pat
   })
 }
 
-export interface WidgetViewProps extends Omit<WidgetCardProps, "title" | "icon" | "children"> {
+export interface WidgetViewProps
+  extends
+    Omit<WidgetCardProps, "title" | "icon" | "children">,
+    Pick<WidgetFaceProps, "values" | "onReveal" | "platform" | "frame" | "paged"> {
   widget: WidgetDefinition
   onAction?: WidgetActionHandler
   now?: number
@@ -309,8 +316,50 @@ function WidgetView({
   mono,
   maker,
   updated,
+  values,
+  onReveal,
+  platform,
+  frame,
+  paged,
   ...props
 }: WidgetViewProps) {
+  if (widget.face) {
+    const {
+      menu,
+      menuShown,
+      className,
+      style,
+      loading,
+      error,
+      footer,
+      badge: _badge,
+      aside: _aside,
+      tile: _tile,
+      makerLabel: _makerLabel,
+      ...native
+    } = props
+    if (!loading && !error)
+      return (
+        <WidgetFace
+          widget={widget}
+          size={size}
+          values={values}
+          onReveal={onReveal}
+          platform={platform}
+          frame={frame}
+          paged={paged}
+          now={now}
+          onAction={onAction}
+          labels={blockLabels.face}
+          menu={menu}
+          menuShown={menuShown}
+          footer={footer}
+          className={className}
+          style={style}
+          {...native}
+        />
+      )
+  }
   const updatedShown =
     updated ?? (widget.updatedAt !== undefined && formatUpdated ? formatUpdated(widget.updatedAt) : undefined)
   const monoShown = mono ?? widget.mono

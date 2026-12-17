@@ -56,6 +56,8 @@ type Store struct {
 	q   *db.Queries
 	dir string
 	now func() time.Time
+	// Hide is applied to everything that is written.
+	Hide func([]byte) []byte
 }
 
 func New(q *db.Queries, dir string, now func() time.Time) *Store {
@@ -73,6 +75,9 @@ func (s *Store) Add(ctx context.Context, work, kind string, data any, blob []byt
 	b, err := json.Marshal(data)
 	if err != nil || len(b) > MaxDataBytes {
 		b = []byte(`{"dropped":true}`)
+	}
+	if s.Hide != nil {
+		b, blob = s.Hide(b), s.Hide(blob)
 	}
 	name := ""
 	size := int64(len(b))

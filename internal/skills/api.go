@@ -35,6 +35,8 @@ func NeedScope(need string) string {
 		return "inbox.write"
 	case need == "sandbox":
 		return "sandbox.exec"
+	case need == "ai":
+		return "models.use"
 	case need == "image":
 		return ""
 	case need == "mail":
@@ -42,6 +44,8 @@ func NeedScope(need string) string {
 	case need == "mail.send":
 		return "mail.write"
 	case need == "sms":
+		return "numbers.read"
+	case need == "calls":
 		return "numbers.read"
 	case need == "sms.send":
 		return "numbers.write"
@@ -59,7 +63,7 @@ func CallerFor(p auth.Principal) Caller {
 	}
 	return Caller{Kind: "token", ID: p.TokenID, Allow: func(need string) bool {
 		sc := NeedScope(need)
-		return sc == "" || p.Can(sc)
+		return sc == "" || p.Holds(sc)
 	}}
 }
 
@@ -92,6 +96,8 @@ func ErrToHTTP(err error) error {
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, ErrChanged):
 		return huma.Error409Conflict("the skill changed since it was shown; look at it again")
+	case errors.Is(err, ErrUnconfirmed):
+		return huma.Error409Conflict("this function pays; the owner has to confirm it first")
 	case errors.Is(err, ErrNotApproved):
 		return huma.Error409Conflict("the owner has not approved this version of the function")
 	case errors.Is(err, ErrDenied):

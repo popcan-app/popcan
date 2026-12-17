@@ -44,6 +44,10 @@ const (
 	StatusStarted   = "running"
 	StatusSkipped   = "skipped"
 	StatusRepairing = "awaiting-repair"
+	// StatusWaiting: the last run waits for the owner to sign in and goes on after the answer; slots pass meanwhile.
+	StatusWaiting = "waiting"
+	// maxWaiting is longer than any request to the owner stays open: a wait nobody ended must not stop the schedule for good.
+	maxWaiting = 25 * time.Hour
 	// StatusPaused: the skill's app is not installed on the phone; the slot passes without a run.
 	StatusPaused = "paused"
 	// StatusAppMissing: an app the function needs is not installed on the phone; the slot passes without a run.
@@ -506,7 +510,7 @@ func (s *Service) edited(t Task) bool {
 
 func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) error {
 	now := s.now().Unix()
-	if t.LastStatus == StatusRepairing {
+	if t.LastStatus == StatusRepairing || t.LastStatus == StatusWaiting && now-t.LastAt < int64(maxWaiting/time.Second) {
 		return nil
 	}
 	if s.busy(t.ID) {
@@ -655,6 +659,34 @@ func b2i(b bool) int64 {
 		return 1
 	}
 	return 0
+}
+
+// Continued moves a task from the run that waited for the owner to the one that goes on.
+func (s *Service) Continued(ctx context.Context, taskID, runID, next string) {
+	t, err := s.Get(ctx, taskID)
+	if err != nil || t.LastRunID != runID {
+		return
+	}
+	status := StatusStarted
+	s.mu.Lock()
+	if st, ok := s.early[next]; ok {
+		status = st
+		delete(s.early, next)
+	}
+	s.mu.Unlock()
+	_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: taskID, LastAt: t.LastAt, LastStatus: status, LastRunID: next})
+}
+
+// CallerOf is who a run of the task runs as now, with the rights that are left.
+func (s *Service) CallerOf(ctx context.Context, taskID, callerID string) (skills.Caller, error) {
+	t, err := s.Get(ctx, taskID)
+	if err != nil {
+		return skills.Caller{}, err
+	}
+	if callerID == t.ID || callerID == t.TokenID {
+		callerID = ""
+	}
+	return s.caller(ctx, t, callerID)
 }
 
 // Repairing pauses a task while the agent repairs its failed run; launches are skipped until Repaired.

@@ -69,7 +69,7 @@ func errHTTP(err error) error {
 		return huma.Error404NotFound("connection not found")
 	case errors.Is(err, ErrInvalid), errors.Is(err, ErrConnInvalid), errors.Is(err, host.ErrCode):
 		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, ErrOwnerOnly):
+	case errors.Is(err, ErrOwnerOnly), errors.Is(err, ErrClientChat):
 		return huma.Error403Forbidden(err.Error())
 	case errors.Is(err, host.ErrUnavailable):
 		return huma.Error503ServiceUnavailable(err.Error())
@@ -79,7 +79,7 @@ func errHTTP(err error) error {
 		return huma.Error503ServiceUnavailable(err.Error())
 	case errors.Is(err, ErrBusy), errors.Is(err, ErrBudget):
 		return huma.Error429TooManyRequests(err.Error())
-	case errors.Is(err, ErrDisabled), errors.Is(err, ErrNoConsent), errors.Is(err, ErrNoProvider), errors.Is(err, ErrRunning), errors.Is(err, ErrChatFull):
+	case errors.Is(err, ErrDisabled), errors.Is(err, ErrNoConsent), errors.Is(err, ErrNoProvider), errors.Is(err, ErrRunning), errors.Is(err, ErrChatFull), errors.Is(err, ErrClientGone):
 		return huma.Error409Conflict(err.Error())
 	}
 	return api.Fail(err, "the agent failed")
@@ -99,10 +99,21 @@ type viewOut struct{ Body ChatView }
 
 // CardResult is the answer of a tool a card called.
 type CardResult struct {
-	Text string `json:"text"`
+	Text   string            `json:"text"`
+	Card   *ChatCard         `json:"card,omitempty"`
+	Images map[string]string `json:"images,omitempty" doc:"Pictures the card shows, as data URLs"`
 }
 
 type cardOut struct{ Body CardResult }
+
+func cardResult(ctx context.Context, res toolbox.Result) CardResult {
+	out := CardResult{Text: res.Text, Card: cardOf(res)}
+	if res.Card != nil && res.Card.Private != nil && !res.Card.Confirms {
+		// Only pictures: whatever else a card gets in private is for clients of MCP.
+		out.Images, _ = res.Card.Private(ctx)[toolbox.CardImages].(map[string]string)
+	}
+	return out
+}
 
 func cardHTTP(err error) error {
 	switch {
@@ -227,7 +238,28 @@ func Register(s *api.Server, svc *Service) {
 			if err != nil {
 				return nil, cardHTTP(err)
 			}
-			return &cardOut{Body: CardResult{Text: res.Text}}, nil
+			return &cardOut{Body: cardResult(ctx, res)}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-card-read", Method: http.MethodGet, Path: "/api/v1/agent/chats/{id}/items/{item}/card", Summary: "Call a tool a card in the chat may call and that changes nothing, with the agent's rights", Description: "For cards that show something that goes on. Takes only the tools the card names.", Tags: tags}, "agent.chat"),
+		func(ctx context.Context, in *struct {
+			ID        string `path:"id" maxLength:"40"`
+			Item      string `path:"item" maxLength:"40"`
+			Tool      string `query:"tool" required:"true" maxLength:"64"`
+			Arguments string `query:"arguments" maxLength:"2000" doc:"A JSON object"`
+		},
+		) (*cardOut, error) {
+			p, ok := api.PrincipalFrom(ctx)
+			if !ok {
+				return nil, huma.Error403Forbidden("sign in first")
+			}
+			if !svc.reads(in.Tool) {
+				return nil, cardHTTP(ErrCardTool)
+			}
+			res, err := svc.CardCall(ctx, p.Can, in.ID, in.Item, in.Tool, json.RawMessage(in.Arguments))
+			if err != nil {
+				return nil, cardHTTP(err)
+			}
+			return &cardOut{Body: cardResult(ctx, res)}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-cancel", Method: http.MethodPost, Path: "/api/v1/agent/chats/{id}/cancel", Summary: "Stop a running chat", Tags: tags}, "agent.chat"),
 		func(ctx context.Context, in *struct {
@@ -272,10 +304,10 @@ func Register(s *api.Server, svc *Service) {
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Name     string `json:"name" minLength:"1" maxLength:"60"`
-				Provider string `json:"provider" enum:"anthropic"`
+				Provider string `json:"provider" enum:"anthropic,openai,compatible,gemini"`
 				Model    string `json:"model" minLength:"1" maxLength:"128"`
-				BaseURL  string `json:"baseUrl,omitempty" maxLength:"512"`
-				APIKey   string `json:"apiKey" minLength:"1" maxLength:"4096"`
+				BaseURL  string `json:"baseUrl,omitempty" maxLength:"512" doc:"Needed for compatible; the only way to reach an address on the home network"`
+				APIKey   string `json:"apiKey,omitempty" maxLength:"4096" doc:"Only compatible may go without one"`
 			}
 		},
 		) (*connOut, error) {

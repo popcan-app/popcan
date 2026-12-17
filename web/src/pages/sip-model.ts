@@ -152,7 +152,7 @@ export function labelProblem(label: string): "nameRequired" | undefined {
 }
 
 export type ReadPolicy = "nothing" | "codes" | "everything"
-export type SendPolicy = "never" | "ask" | "replies"
+export type SendPolicy = "never" | "auto" | "ask" | "replies"
 
 export function policyValue<T extends string>(value: string | undefined, allowed: readonly T[], fallback: T): T {
   return allowed.find((v) => v === value) ?? fallback

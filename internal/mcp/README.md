@@ -15,9 +15,19 @@ The MCP endpoint at `/mcp`: streamable HTTP through the official Go SDK, statele
 MCP Apps (extension `io.modelcontextprotocol/ui`, specification 2026-01-26; DECISIONS 137):
 
 - `ui://popcan/<name>` resources are the pages of `internal/cards`, `text/html;profile=mcp-app`, with a CSP that names no domain in both the list and the read. An unknown address is the protocol's "resource not found". They hold no data, and only a token that may call a tool with that card is served its page.
-- A tool with a card carries `_meta.ui` with its `resourceUri` (and the deprecated `ui/resourceUri` for older hosts); its answer is the full text plus `structuredContent` and, for pictures, `_meta["app.popcan/images"]`, which is for the page and not for the model. `structuredContent` does reach the model in some clients (ChatGPT), so nothing secret goes there.
+- A tool with a card carries `_meta.ui` with its `resourceUri` (and the deprecated `ui/resourceUri` for older hosts); its answer is the full text plus `structuredContent` and, for pictures, `_meta["app.popcan/images"]`, which is for the page and not for the model. `structuredContent` does reach the model in some clients (ChatGPT), so nothing secret goes there; a wallet card's data holds no code but a loyalty card's, and a run's picture is in `_meta`. A card with a `Brief` puts that in `structuredContent` and its full data in `_meta["app.popcan/card"]`.
 - Cacheable answers (lists, resources) are `private`: they depend on the token and the client.
 - Client support comes from the capabilities of the request itself (`SupportOf`), since no session remembers `initialize`. A client that lists its capabilities without the extension gets plain tools, no app-only ones and no `structuredContent`. A client on a protocol before 2026-07-28 cannot say, so it gets both: the text is complete and unknown metadata is ignored. Nothing that gives a right may follow from that guess.
 - `visibility` (`["app"]` for `toolbox.GroupCard`) is a hint to the host. What a caller may do is decided by its scopes in `toolbox.Box.Call`, whoever pressed the button.
 
 `RunHandler` serves one run of an external agent instead: `internal/agentcli/gateway` matches the run's token, the caller's `RunTools` decides what is listed and enforces every check, and tools that appear during the run are announced (`tools/list_changed`).
+
+A token marked as autonomous makes its caller `Unattended` (it never waits for the owner), and `Config.Origin` gives tools the address the client used, for links such as `/sign-in/<id>` (DECISIONS 138).
+
+A card that allows something (`toolbox.Card.Confirms`) gets its private part, with the one-time code, only when the request's capabilities list the extension or the owner marked the token (`auth.Principal.Cards`). For such a token the mark stands for the capabilities everywhere. The program that holds the token can read the code; DECISIONS 139 accepts that.
+
+## Lite tokens
+
+A token in the mode `lite` (DECISIONS 145) gets `toolbox`'s lite tools and the functions of approved skills as tools of their own, listed anew for every request. A tool it is not offered is "unknown tool", the same as one that does not exist.
+
+`tools/list_changed` goes to clients that hold a stream open (`live.go`): `subscriptions/listen` on protocol 2026-07-28, the GET stream on older ones. The list is compared every `Config.Poll` (5 s). A token has at most 4 streams, the server 32, and a stream ends once its token is revoked or `Config.Stop` is done. GET stays 405 for `dev` tokens.

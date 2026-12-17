@@ -61,3 +61,21 @@ func TestRingOfWork(t *testing.T) {
 		t.Fatal("no work matched")
 	}
 }
+
+func TestRingHidesForAgentsOnly(t *testing.T) {
+	r := NewRing(4)
+	r.Add(Flow{Work: "wk_a", RespBody: []byte("x")})
+	r.Hide(func(f Flow) Flow { f.RespBody = []byte("hidden"); return f })
+	if f, _ := r.Get(1); string(f.RespBody) != "x" {
+		t.Fatalf("%+v", f)
+	}
+	if f, ok := r.View(1); !ok || string(f.RespBody) != "hidden" {
+		t.Fatalf("%+v", f)
+	}
+	if l := r.OfWork("wk_a", 0, 10); len(l) != 1 || string(l[0].RespBody) != "hidden" {
+		t.Fatalf("%+v", l)
+	}
+	if _, ok := r.View(9); ok {
+		t.Fatal("found nothing")
+	}
+}

@@ -14,6 +14,7 @@ import {
   TokenList,
   type CapabilityDef,
   type CreatedToken,
+  Switch,
 } from "@popcan/ui"
 import { Copy, Globe, Plus, Shield } from "lucide-react"
 import { useMemo, useState } from "react"
@@ -28,6 +29,8 @@ import {
   sessionRevoke,
   sessionsList,
   sessionsRevokeOthers,
+  tokensAutonomous,
+  tokensCards,
   tokensCreate,
   tokensList,
   tokensRevoke,
@@ -42,6 +45,7 @@ import { useQuery } from "../lib/use-query"
 import { createPasskey, passkeysAvailable } from "../lib/webauthn"
 import { Choice, Mono, type Guarded } from "./settings-parts"
 import { expiryDays, MCP_SCOPE, splitTokens } from "./settings-model"
+import { TokenModes } from "./settings-tokens"
 
 export function days(s: Settings, key: string) {
   return (s.def(key)?.options ?? []).map((d) => [d, t("settings.option.days", { count: Number(d) })] as const)
@@ -88,6 +92,7 @@ export const SCOPES = [
   "devices.control",
   "devices.shell",
   "net.fetch",
+  "models.use",
   "sandbox.exec",
 ] as const
 
@@ -353,6 +358,40 @@ export function Access({ s, now }: { s: Settings; now: number }) {
           </Button>
         </SettingsAction>
       </SettingsGroup>
+      {mcp.length > 0 && (
+        <SettingsGroup title={t("settings.access.autonomous.title")}>
+          {mcp.map((x) => (
+            <SettingsRow
+              key={x.id}
+              label={<bdi>{x.name}</bdi>}
+              description={t("settings.access.autonomous.description")}
+            >
+              <Switch
+                aria-label={t("settings.access.autonomous.switchLabel", { name: x.name })}
+                checked={x.autonomous}
+                onCheckedChange={(autonomous) =>
+                  void tokensAutonomous({ id: x.id }, { autonomous }).then(tokens.reload, tokens.reload)
+                }
+              />
+            </SettingsRow>
+          ))}
+        </SettingsGroup>
+      )}
+      {mcp.length > 0 && (
+        <SettingsGroup title={t("settings.access.cards.title")}>
+          {mcp.map((x) => (
+            <SettingsRow key={x.id} label={<bdi>{x.name}</bdi>} description={t("settings.access.cards.description")}>
+              <Switch
+                aria-label={t("settings.access.cards.switchLabel", { name: x.name })}
+                checked={x.cards}
+                onCheckedChange={(cards) =>
+                  void tokensCards({ id: x.id }, { cards }).then(tokens.reload, tokens.reload)
+                }
+              />
+            </SettingsRow>
+          ))}
+        </SettingsGroup>
+      )}
       <SettingsGroup title={t("settings.access.tokens.title")}>
         {list(api)}
         <SettingsAction>
@@ -362,6 +401,7 @@ export function Access({ s, now }: { s: Settings; now: number }) {
           </Button>
         </SettingsAction>
       </SettingsGroup>
+      <TokenModes tokens={[...mcp, ...api]} reload={tokens.reload} />
       <SettingsGroup title={t("settings.access.limits.title")}>
         <SettingsRow
           label={t("settings.access.lifetime.label")}

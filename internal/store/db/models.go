@@ -26,6 +26,8 @@ type AgentChat struct {
 	Session           string
 	SessionConnection string
 	SessionSeq        int64
+	TokenID           string
+	Client            string
 }
 
 type AgentConnection struct {
@@ -69,6 +71,10 @@ type ApiToken struct {
 	LastUsedAt sql.NullInt64
 	RevokedAt  sql.NullInt64
 	ExpiresAt  sql.NullInt64
+	Autonomous int64
+	Cards      int64
+	Mode       string
+	ChatRights string
 }
 
 type AppAccessChoice struct {
@@ -210,6 +216,30 @@ type CallRoute struct {
 	ForwardTo  string
 	Voicemail  int64
 	UpdatedAt  int64
+}
+
+type CallTranscript struct {
+	CallID    string
+	State     string
+	Problem   string
+	Tries     int64
+	NextAt    int64
+	Planned   int64
+	Told      int64
+	Text      string
+	Folded    string
+	AskedAt   int64
+	UpdatedAt int64
+}
+
+type CallTranscriptPart struct {
+	CallID string
+	Idx    int64
+	Side   string
+	FromMs int64
+	ToMs   int64
+	State  string
+	Text   string
 }
 
 type CallTrunk struct {
@@ -450,6 +480,7 @@ type InboxItem struct {
 	Skill      string
 	TaskID     string
 	StaleAt    int64
+	Ask        string
 }
 
 type InboxMute struct {
@@ -591,6 +622,13 @@ type MailOutbox struct {
 	UpdatedAt int64
 }
 
+type ModelRole struct {
+	Role       string
+	Connection string
+	Model      string
+	UpdatedAt  int64
+}
+
 type NetDaily struct {
 	Day         string
 	Device      string
@@ -618,6 +656,34 @@ type Owner struct {
 	PasswordHash sql.NullString
 	WebauthnID   []byte
 	CreatedAt    int64
+}
+
+type OwnerAsk struct {
+	ID         string
+	Kind       string
+	Caller     string
+	Who        string
+	Chat       string
+	Run        string
+	Step       int64
+	Bind       string
+	Title      string
+	Body       string
+	Fields     string
+	Amount     int64
+	Known      int64
+	Currency   string
+	Recipient  string
+	Status     string
+	Auto       int64
+	Used       int64
+	Answer     string
+	Unattended int64
+	Item       string
+	Told       int64
+	CreatedAt  int64
+	ExpiresAt  int64
+	ClosedAt   int64
 }
 
 type Passkey struct {
@@ -655,29 +721,30 @@ type RuleDaily struct {
 }
 
 type Run struct {
-	ID         string
-	Ref        string
-	Skill      string
-	Function   string
-	Caller     string
-	CallerKind string
-	TaskID     string
-	Device     string
-	Display    int64
-	Status     string
-	Steps      string
-	Logs       string
-	Result     string
-	Error      string
-	QueuedAt   int64
-	StartedAt  int64
-	FinishedAt int64
-	CallerID   string
-	WorkID     string
-	Params     string
-	Failure    string
-	ResumeOf   string
-	Profile    int64
+	ID          string
+	Ref         string
+	Skill       string
+	Function    string
+	Caller      string
+	CallerKind  string
+	TaskID      string
+	Device      string
+	Display     int64
+	Status      string
+	Steps       string
+	Logs        string
+	Result      string
+	Error       string
+	QueuedAt    int64
+	StartedAt   int64
+	FinishedAt  int64
+	CallerID    string
+	WorkID      string
+	Params      string
+	Failure     string
+	ResumeOf    string
+	Profile     int64
+	ContinuedAs string
 }
 
 type Session struct {
@@ -724,6 +791,41 @@ type Signal struct {
 	Why        string
 	ConsumedBy string
 	ConsumedAt int64
+}
+
+type SigninPin struct {
+	EntryID string
+	Package string
+	Signers string
+}
+
+type SigninRequest struct {
+	ID         string
+	Caller     string
+	Who        string
+	Chat       string
+	Run        string
+	App        string
+	Site       string
+	Label      string
+	Signers    string
+	Reason     string
+	Fields     string
+	Asked      string
+	Sources    string
+	Reference  string
+	Reader     string
+	Unattended int64
+	Changed    int64
+	Status     string
+	PublicKey  []byte
+	SealedKey  []byte
+	Nonce      string
+	Item       string
+	Told       int64
+	CreatedAt  int64
+	ExpiresAt  int64
+	ClosedAt   int64
 }
 
 type Skill struct {
@@ -1109,4 +1211,22 @@ type Widget struct {
 	HideHeader int64
 	Flush      int64
 	Mono       int64
+	Face       string
+	State      string
+	Rev        int64
+}
+
+type WidgetTap struct {
+	ID       string
+	WidgetID string
+	Key      string
+	Sum      string
+	Status   string
+	Ref      string
+	RunID    string
+	Item     string
+	Params   string
+	Tree     string
+	Change   string
+	At       int64
 }

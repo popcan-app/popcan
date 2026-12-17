@@ -42,3 +42,5 @@ dropped, so the server answers in full. At most 512 are kept, each for 15 minute
 port stay the app's. `ReplayRequest.Validate` is what the sidecar accepts (GET or HEAD, `https` to the named host, a
 numeric destination, at most 64 headers without line breaks or dropped names); `EncodeReplay` and `DecodeReplay` carry it
 (at most 64 KiB).
+
+`Ring.Hide` takes secrets Popcan typed out of what agents and skills get: `OfWork` and `View` are hidden, `Get` and the panel's lists are not (DECISIONS 138).

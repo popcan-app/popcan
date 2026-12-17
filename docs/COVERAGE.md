@@ -39,11 +39,18 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Textarea.onChange | /agent | settings-put | done |
 | control: TokenList.onRevoke: MCP clients | /agent | tokens-list, tokens-revoke | done |
 | panel: Approvals, questions and skill change cards of a chat under its thread (not in the design) | /agent/:id | agent-chat-get, inbox-decide, inbox-answer | done |
+| panel: Sign-ins agents ask for, answered under the chat (not in the design, DECISIONS 138) | /agent/:id | agent-chat-get, signin-get, signin-answer | done |
+| panel: Questions with a form, confirmations and payments, answered under the chat (not in the design, DECISIONS 139) | /agent/:id | agent-chat-get, inbox-get, inbox-answer, inbox-decide | done |
+| panel: Approvals: automatic, payments and their limits, block (not in the design, DECISIONS 139) | /agent | settings-list, settings-put | done |
 | panel: Live, read-only screen of the phone beside the chat; a click opens the phone (not in the design) | /agent/:id | agent-chat-get, device-get | done |
-| panel: Cards of tools under their call, a widget draft with Save (not in the design, DECISIONS 137) | /agent/:id | agent-chat-get, agent-chat-card | done |
+| panel: Cards of tools under their call, a widget draft with Save and a switch between web, iPhone and Android sizes (not in the design, DECISIONS 137, 140) | /agent/:id | agent-chat-get, agent-chat-card | done |
+| panel: Cards of a run with its steps, last picture and Stop, of Wallet items and of a skill's changes (not in the design, DECISIONS 144) | /agent/:id | agent-chat-get, agent-chat-card, agent-chat-card-read | done |
+| panel: Chats API clients open with agent_chat: who opened it, read-only, Stop (not in the design, DECISIONS 145) | /agent/:id | agent-chats, agent-chat-get, agent-chat-cancel | done |
+| panel: Mode and scopes of a new MCP client (not in the design, DECISIONS 145) | /agent | tokens-create, tokens-list | done |
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |
 | panel: Agent tools keep device work for the whole turn, display-pixel screenshots and crops, scroll by swipe, ordered UI tree (not in the design, DECISIONS 103) | /agent/:id | agent-chat-get | done |
 | panel: External agents: set up, sign in, model, remove (not in the design) | /agent | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
+| panel: Models by role: connection, model, where the data goes, consent for skills (not in the design) | /agent | model-roles, model-role-set, model-role-clear, settings-put | done |
 
 ## Pages/Agent data
 
@@ -311,7 +318,13 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: WidgetSummary.onClick | / | client | done |
 | panel: A widget says which shortcut or action failed on its last run (not in the design) | / | home-widgets | done |
 | panel: Agent and skill widgets show every block of the kit's widget schema: images, QR codes and barcodes, charts, counters, lists, rows, buttons and Wallet passes (not in the design) | / | home-widgets | done |
-| panel: A widget button with fields asks for them in a form and runs the function with them (not in the design) | / | runs-start | done |
+| panel: Widgets with a face: one picture, rows, buttons and interactive blocks drawn by the kit, in three sizes (not in the design, DECISIONS 140) | / | home-widgets | done |
+| panel: Check, count with undo, choose and send text in a widget; the server keeps the values for every screen and runs the skill function the widget names (not in the design, DECISIONS 140, 141) | / | widgets-tap | done |
+| panel: A widget button that pays asks in the Inbox first and links there (not in the design, DECISIONS 141) | / | widgets-tap, inbox-list | done |
+| panel: A widget row or button opens a page of the panel (not in the design, DECISIONS 141) | / | widgets-tap | done |
+| panel: Without the server the widgets stay, with the time of their data (not in the design, DECISIONS 141) | / | home-widgets | done |
+| panel: Show a code kept behind a tap (not in the design, DECISIONS 140) | / | widgets-reveal | done |
+| panel: A widget button with fields asks for them in a form that names the skill, and runs the function with them (not in the design) | / | widgets-tap | done |
 
 ## Pages/Hosting
 
@@ -347,6 +360,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Open chat and Open skill on items from a chat or about a skill (not in the design) | /inbox/:id | client | done |
 | panel: Open task on a notice of a schedule an agent made, changed or removed (not in the design) | /inbox/:id | client | done |
 | panel: Skill change cards with the diff, Keep/Revert and Send to review/Discard (not in the design) | /inbox/:id | inbox-get, inbox-answer | done |
+| panel: Sign-ins agents ask for: the form, saved sign-ins and refusal (not in the design, DECISIONS 138) | /inbox/:id | inbox-list, signin-get, signin-answer | done |
+| panel: A page for one sign-in, for clients that show no cards (not in the design, DECISIONS 138) | /sign-in/:signIn | signin-get, signin-answer | done |
+| panel: Questions with a form, and the amount and recipient of a payment (not in the design, DECISIONS 139) | /inbox/:id | inbox-list, inbox-answer, inbox-decide | done |
 | panel: Notifications gone from the device, "Open on the device" or "Open the app", and replies and actions that start a stopped device first (not in the design) | /inbox/:id | inbox-list, inbox-open, inbox-reply, inbox-action | done |
 
 ## Pages/Mail
@@ -522,6 +538,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Capture app traffic switch for every app without a choice of its own (not in the design) | /settings/:tab | settings-put | done |
 | panel: phone that captures apps only after a restart (Restart) or an image update, under the capture switch (not in the design) | /settings/:tab | device-get, traffic-capture-device, device-restart | done |
 | panel: Keep run traces and space for traces (not in the design) | /settings/:tab | settings-put | done |
+| panel: Mark an MCP client that works on its own (not in the design, DECISIONS 138) | /settings/:tab | tokens-list, tokens-autonomous | done |
+| panel: What a token gets, everyday or developer tools, and what the agent may do in its chats (not in the design, DECISIONS 145) | /settings/:tab | tokens-list, tokens-mode, tokens-chat-rights | done |
 | panel: Relay with DDNS: switch, name, mode, addresses, certificate (not in the design) | /settings/:tab | link-ddns-status, link-ddns-refresh, settings-put | done |
 | panel: Relay with DDNS: a chosen name with a voucher (not in the design) | /settings/:tab | link-ddns-name | done |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab | link-status | done |
@@ -572,6 +590,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange: SIP encryption | /numbers | settings-put | done |
 | control: Switch.onCheckedChange: Voicemail | /numbers | settings-put | done |
 | control: VoicemailPlayer.onPlayingChange: Voicemail from Unknown caller | /numbers | calls-heard | done |
+| panel: Calls into text: the switch with the address recordings go to, the text under a recording with both sides, ask again, search (not in the design, DECISIONS 147) | /numbers | settings-put, model-roles, calls-transcript, calls-transcribe, calls-list | done |
 
 ## Pages/Skills
 
@@ -641,6 +660,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: TaskRow.onClick | /tasks | tasks-list | done |
 | control: TextButton.onClick | /tasks | runs-list, agent-chats | done |
 | panel: A task opened by its address, from the Inbox (not in the design) | /tasks/:id | tasks-list | done |
+| panel: A run that waits for a sign-in, and that it went on as a new run (not in the design, DECISIONS 138) | /tasks/:id | runs-list, runs-cancel | done |
 | panel: Tasks an agent scheduled name it in the list and the detail (not in the design) | /tasks/:id | tasks-list | done |
 | panel: The editor of an agent's task says which changes make it yours (not in the design) | /tasks/:id | tasks-update | done |
 | panel: Failed run: repair button (not in the design) | /skills | runs-repair | done |

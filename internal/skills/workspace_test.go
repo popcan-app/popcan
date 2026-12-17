@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/workspace"
@@ -237,6 +238,60 @@ export const go = fn({ why: "Go", needs }, () => { guard(); return 1 })
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// TestSharedCannotHideAPayment changes only shared/: the owner is asked as for the skill's own code, whatever the caller
+// may do.
+func TestSharedCannotHideAPayment(t *testing.T) {
+	for name, c := range map[string]struct{ from, to, want string }{
+		"mark":     {`["pays"]`, `[]`, "no longer says that it pays"},
+		"harmless": {`export const buy = () => 1`, `import { ask } from "popcan"` + "\n" + `export const buy = () => ask.harmless(() => 1)`, "is called harmless"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			ctx := t.Context()
+			shared := "export const risk = [\"pays\"]\nexport const buy = () => 1\n"
+			put(t, e, map[string]string{"shared/shop.ts": shared})
+			src := `import { fn } from "popcan"
+import { buy, risk } from "../../shared/shop"
+export const meta = { name: "Shop" }
+export const order = fn({ why: "Order", mutates: true, risk }, () => buy())
+`
+			if _, err := e.svc.Save(ctx, "shop", scripthost.Files{"index.ts": src}, "Add", "Owner"); err != nil {
+				t.Fatal(err)
+			}
+			approveAll(t, e.svc, "shop")
+			all := skills.Caller{Kind: "mcp", ID: "tok_all", Allow: func(string) bool { return true }}
+			draftFiles(t, e, all, map[string]string{"shared/shop.ts": strings.Replace(shared, c.from, c.to, 1)})
+			e.asksPay.Store(true)
+			res, err := e.svc.ApplyWorkspace(ctx, all, "MCP client", "")
+			if err != nil || res.Applied || !res.Review || !strings.Contains(strings.Join(res.Reasons, "; "), c.want) {
+				t.Fatalf("%+v %v", res, err)
+			}
+			if err := e.svc.DiscardProposal(ctx, res.Apply); err != nil {
+				t.Fatal(err)
+			}
+			draftFiles(t, e, all, map[string]string{"shared/shop.ts": strings.Replace(shared, c.from, c.to, 1)})
+			e.asksPay.Store(false)
+			if res, err = e.svc.ApplyWorkspace(ctx, all, "MCP client", ""); err != nil || !res.Applied {
+				t.Fatalf("payments go ahead by themselves here: %+v %v", res, err)
+			}
+		})
+	}
+}
+
+// TestAClientsWorkspaceWaits lands harmless shared code and a file no skill loads from an API client's chat.
+func TestAClientsWorkspaceWaits(t *testing.T) {
+	for _, file := range []string{"shared/money.ts", "shared/unused.ts"} {
+		e, _ := squad(t)
+		ctx := chatref.With(t.Context(), chatref.Ref{Chat: "chat_1", Client: "tok_phone"})
+		all := skills.Caller{Kind: "agent", ID: "tok_phone", Allow: func(string) bool { return true }}
+		draftFiles(t, e, all, map[string]string{file: "export const rate = () => 5\n"})
+		res, err := e.svc.ApplyWorkspace(ctx, all, "Agent for Phone", "")
+		if err != nil || res.Applied || !res.Review || !strings.Contains(strings.Join(res.Reasons, "; "), "an API client asked") {
+			t.Fatalf("%s: %+v %v", file, res, err)
+		}
 	}
 }
 

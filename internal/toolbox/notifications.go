@@ -47,7 +47,7 @@ func notificationTools(d Deps) []Tool {
 			if err != nil {
 				return Result{}, err
 			}
-			if c.Kind != "owner" && (d.CodeAccess == nil || !d.CodeAccess(ctx, c).Notifications) {
+			if c.Kind != "owner" && (c.Lite || c.Client != "" || d.CodeAccess == nil || !d.CodeAccess(ctx, c).Notifications) {
 				for i := range l {
 					l[i] = withhold(l[i])
 				}
@@ -63,9 +63,14 @@ func withhold(n inbox.RecentNotification) inbox.RecentNotification {
 		parts = append(parts, m.Text)
 	}
 	text := strings.Join(parts, "\n")
-	if msgscan.Code(text) == "" && len(msgscan.Links(text, nil)) == 0 {
+	if !secretive(text) {
 		return n
 	}
 	n.Title, n.Body, n.Thread, n.Withheld = "", "", nil, true
 	return n
+}
+
+// secretive text carries a code, or a link that may sign someone in.
+func secretive(text string) bool {
+	return msgscan.Code(text) != "" || len(msgscan.Links(text, nil)) > 0
 }

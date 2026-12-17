@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -410,14 +411,20 @@ func (s *Service) checkOthers(l Landing) ([]CodeProblem, error) {
 }
 
 // landingReasons says why a landing needs the owner. forced is set for changes the rights the skills
-// ask for do not cover: instructions and dependencies steer more than one skill.
+// ask for do not cover: instructions and dependencies steer more than one skill. So are a payment that would go unseen
+// and whatever an API client asked for.
 func (s *Service) landingReasons(ctx context.Context, c Caller, l Landing, mods []landedModule, alone bool) (reasons []string, forced bool, err error) {
 	for _, m := range mods {
 		why, err := s.widens(ctx, m.Slug, m.direct, m.files, m.meta, m.fns)
 		if err != nil {
 			return nil, false, err
 		}
-		for _, r := range why {
+		unmarked, err := s.unmarksPayments(ctx, m.Slug, m.files, m.fns)
+		if err != nil {
+			return nil, false, err
+		}
+		forced = forced || len(unmarked) > 0 && !s.autoPays(ctx)
+		for _, r := range append(why, unmarked...) {
 			if !alone {
 				r = m.Slug + ": " + r
 			}
@@ -425,14 +432,17 @@ func (s *Service) landingReasons(ctx context.Context, c Caller, l Landing, mods 
 		}
 	}
 	if c.owner() {
-		return reasons, false, nil
+		return reasons, forced, nil
+	}
+	if chatref.Client(ctx) != "" {
+		reasons, forced = append(reasons, "an API client asked for this change"), true
 	}
 	for _, p := range l.Paths {
 		switch {
 		case p == workspace.Manifest:
-			reasons, forced = append(reasons, "changes package.json"), !c.all()
+			reasons, forced = append(reasons, "changes package.json"), forced || !c.all()
 		case workspace.Instructions(p):
-			reasons, forced = append(reasons, "changes the instructions in "+p), !c.all()
+			reasons, forced = append(reasons, "changes the instructions in "+p), forced || !c.all()
 		}
 	}
 	if len(reasons) > 40 {

@@ -46,6 +46,7 @@ import {
   inboxReply,
   type InboxItem,
 } from "../api/api.gen"
+import { PaymentRows } from "../cards/ask-form"
 import type { RouteProps } from "../routes"
 import { type MessageKey, t } from "../i18n"
 import { clock, dayOf, type Day } from "../lib/format"
@@ -55,9 +56,12 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
 import { chatPath } from "./agent-model"
+import { ApprovalDetails, FormAnswer, FormQuestion } from "./ask-panel"
 import { PatchView } from "./automation"
 import { optionLabel } from "./automation-model"
 import { dayLabel, deviceFailure, metaOf, settingsPath } from "./inbox-model"
+import { SignInPage } from "./sign-in"
+import { SignInPanel } from "./sign-in-panel"
 import { skillPath } from "./skills-model"
 import { taskPath } from "./tasks-model"
 import { kitProps } from "../i18n/kit.gen"
@@ -80,6 +84,7 @@ const botIcon = <Bot />
 function levelOf(item: InboxItem): { level: NotificationLevel; label: string } | undefined {
   if (!item.needsYou) return undefined
   if (item.kind === "approval") return { level: "urgent", label: t("inbox.level.approval") }
+  if (item.kind === "signin") return { level: "attention", label: t("inbox.level.signin") }
   if (item.kind === "question") return { level: "attention", label: t("inbox.level.prompt") }
   if (item.reply) return { level: "attention", label: t("inbox.level.reply") }
   return undefined
@@ -165,7 +170,7 @@ function Detail({
   }
   const meta = metaOf(item, now)
   let body: ReactNode = (
-    <p dir="auto" className="min-w-0 text-base leading-relaxed [overflow-wrap:anywhere]">
+    <p dir="auto" className="min-w-0 text-base leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
       {item.body}
     </p>
   )
@@ -179,16 +184,7 @@ function Detail({
             description={item.body}
             requester={item.sender}
             task={item.task || undefined}
-            details={
-              item.details ? (
-                <pre
-                  dir="auto"
-                  className="min-w-0 overflow-x-auto rounded-lg bg-muted px-3 py-2.5 font-mono text-xs leading-relaxed"
-                >
-                  {item.details}
-                </pre>
-              ) : undefined
-            }
+            details={item.details || item.payment ? <ApprovalDetails item={item} /> : undefined}
             now={now}
             expiresAt={(item.expiresAt ?? 0) * 1000}
             footnote={t("inbox.approval.footnote")}
@@ -224,13 +220,26 @@ function Detail({
         />
       )
     }
+    if (item.status !== "pending" && item.payment)
+      body = (
+        <>
+          {body}
+          <PaymentRows payment={item.payment} />
+        </>
+      )
   }
   if (item.kind === "question") {
     body = (
       <>
         {item.body ? body : null}
         {item.details ? <PatchView patch={item.details} /> : null}
-        {item.status === "pending" ? (
+        {item.status === "pending" && item.fields?.length ? (
+          <FormQuestion
+            item={item}
+            busy={busy}
+            onAnswer={(answer) => run(inboxAnswer({ id: item.id }, { answer, nonce: item.nonce ?? "" }))}
+          />
+        ) : item.status === "pending" ? (
           <OptionPrompt
             {...kitProps.optionPrompt}
             label={item.title}
@@ -249,6 +258,8 @@ function Detail({
           />
         ) : item.status === "expired" ? (
           <AnsweredBanner outcome="expired" />
+        ) : item.fields?.length ? (
+          <FormAnswer item={item} />
         ) : (
           <AnsweredBanner
             outcome="answered"
@@ -260,6 +271,7 @@ function Detail({
       </>
     )
   }
+  if (item.kind === "signin" && item.signIn) body = <SignInPanel id={item.signIn} onDone={onChanged} />
   const device = phoneLabel
   const onDevice = item.kind === "notification"
   const live = onDevice && !item.stale
@@ -285,7 +297,7 @@ function Detail({
     )
   }
   const open = () => run(inboxOpen({ id: item.id }).then(() => navigate("/devices")))
-  const mutable = item.kind !== "approval" && item.kind !== "question"
+  const mutable = item.kind !== "approval" && item.kind !== "question" && item.kind !== "signin"
   return (
     <div className="grid max-w-190 min-w-0 gap-3 px-4.5 py-4">
       <DetailHeader
@@ -378,7 +390,7 @@ function Detail({
   )
 }
 
-export default function InboxPage({ match }: RouteProps) {
+function InboxView({ match }: RouteProps) {
   const [filter, setFilter] = useState<Filter>("all")
   const now = useNow(1000)
   const list = useQuery(`inbox:${filter}`, () => inboxList({ filter, limit: 200 }), 15_000)
@@ -472,7 +484,9 @@ export default function InboxPage({ match }: RouteProps) {
                           sender={n.sender}
                           app={n.source === "app" ? n.sender : undefined}
                           appColor={colorOf(n.color)}
-                          icon={n.kind === "approval" ? <ShieldAlert /> : undefined}
+                          icon={
+                            n.kind === "approval" ? <ShieldAlert /> : n.kind === "signin" ? <KeyRound /> : undefined
+                          }
                           level={level?.level}
                           levelLabel={level?.label}
                           unread={n.unread}
@@ -493,4 +507,9 @@ export default function InboxPage({ match }: RouteProps) {
       </div>
     </PageShell>
   )
+}
+
+export default function InboxPage({ match }: RouteProps) {
+  const { signIn } = match.params
+  return signIn ? <SignInPage id={signIn} /> : <InboxView match={match} />
 }

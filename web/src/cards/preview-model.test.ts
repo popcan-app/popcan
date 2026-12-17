@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { readPreview } from "./preview-model"
+import { draftSecret, readPreview } from "./preview-model"
 
 const sha = "a".repeat(64)
 const png = "data:image/png;base64,iVBORw0KGgo="
@@ -89,4 +89,35 @@ test("buttons are found in rows and galleries", () => {
   expect(p?.hasActions).toBe(true)
   const shot = { id: "cup", image: `/media/${sha}`, label: "Cup", action: "cup" }
   expect(readPreview(data([{ type: "gallery", items: [shot] }]))?.hasActions).toBe(true)
+})
+
+test("a face's photo and its glass come with the card", () => {
+  const photo = { kind: "photo", src: `/media/${sha}`, blur: `/media/${sha}/blur`, alt: "Beach" }
+  const face = { ...data([]), view: { ...view([]), face: { picture: photo } } }
+  const both = readPreview(face, { [sha]: png, [`${sha}/blur`]: png })
+  expect(both?.widget.face?.picture).toMatchObject({ src: png, blur: png })
+  expect(both?.imagesLeftOut).toBe(false)
+  const sharp = readPreview(face, { [sha]: png })
+  expect(sharp?.widget.face?.picture).toEqual({ kind: "photo", src: png, alt: "Beach" })
+  expect(sharp?.imagesLeftOut).toBe(false)
+  expect(readPreview(face, {})?.imagesLeftOut).toBe(true)
+})
+
+const acting = (body: object, blocks: object[] = []) =>
+  readPreview({ ...data([]), view: { ...view(blocks), face: body } })?.hasActions
+
+test("a face that acts says so", () => {
+  expect(acting({ title: "T" })).toBe(false)
+  expect(acting({ m: { buttons: [{ label: "Go", action: "a#b" }] } })).toBe(true)
+  expect(acting({}, [{ type: "counter", label: "x", value: 1, action: "a#b" }])).toBe(true)
+  expect(acting({}, [{ type: "counter", label: "x", value: 1 }])).toBe(false)
+  expect(acting({}, [{ type: "timer", label: "x", ends: 1 }])).toBe(false)
+})
+
+test("a draft opens its own secret", () => {
+  const draft = { blocks: [{ secret: { text: "471" } }, { secret: { code: { value: "T-9" } } }, { type: "text" }] }
+  expect(draftSecret(draft, "blocks.0")).toEqual({ text: "471" })
+  expect(draftSecret(draft, "blocks.1")).toEqual({ text: "T-9" })
+  for (const path of ["blocks.2", "blocks.7", "face.code"]) expect(draftSecret(draft, path)).toBeUndefined()
+  expect(draftSecret({}, "blocks.0")).toBeUndefined()
 })

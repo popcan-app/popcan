@@ -32,6 +32,7 @@ type env struct {
 	widgets *widgets.Service
 	data    *agentdata.Store
 	review  *atomic.Bool
+	asksPay *atomic.Bool
 }
 
 var migrated = sync.OnceValues(func() ([]byte, error) {
@@ -77,13 +78,14 @@ func newEnv(t *testing.T) env {
 	w := widgets.New(st.Q, clock)
 	data := agentdata.New(t.TempDir(), clock)
 	t.Cleanup(func() { _ = data.Close() })
-	review := &atomic.Bool{}
+	review, asksPay := &atomic.Bool{}, &atomic.Bool{}
 	svc := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{
 		Devices: d, WebContent: fake.WebContent{}, Data: data, Widgets: w,
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		ReviewDrafts: func(context.Context) bool { return review.Load() },
+		AutoPays:     func(context.Context) bool { return !asksPay.Load() },
 	}, clock)
-	return env{svc: svc, devices: d, widgets: w, data: data, review: review}
+	return env{svc: svc, devices: d, widgets: w, data: data, review: review, asksPay: asksPay}
 }
 
 var (

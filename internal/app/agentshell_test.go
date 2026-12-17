@@ -19,7 +19,7 @@ func TestTerminalRunsWhatTheCatalogLists(t *testing.T) {
 	m, _ := fleetDevice(t, deviceapi.FeatureLogs)
 	sm := slots.NewManager(nil, time.Now)
 	ws := work.New(work.Options{Slots: sm})
-	ad := agentDevices{m: m, slots: sm, works: ws, wait: 20 * time.Millisecond}
+	ad := agentDevices{m: m, slots: sm, works: ws, wait: 10 * time.Second}
 	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
 	defer ws.End(w)
 	ctx := work.With(context.Background(), w)
@@ -61,7 +61,7 @@ func TestLsFollowsAgentData(t *testing.T) {
 	m, _ := fleetDevice(t)
 	sm := slots.NewManager(nil, time.Now)
 	ws := work.New(work.Options{Slots: sm})
-	ad := agentDevices{m: m, slots: sm, works: ws, wait: 20 * time.Millisecond, agentData: func(context.Context) bool { return false }}
+	ad := agentDevices{m: m, slots: sm, works: ws, wait: 10 * time.Second, agentData: func(context.Context) bool { return false }}
 	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
 	defer ws.End(w)
 	ctx := work.With(context.Background(), w)

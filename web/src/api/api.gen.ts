@@ -44,10 +44,14 @@ export type AdminSession = {
 }
 
 export type AdminToken = {
+  autonomous: boolean
+  cards: boolean
+  chatRights: "token" | "agent"
   created: number
   expires?: number
   id: string
   lastUsed?: number
+  mode: "lite" | "dev"
   name: string
   revoked?: number
   scopes: string[]
@@ -71,11 +75,13 @@ export type AgentChatUpdateRequest = {
 }
 
 export type AgentConnectionCreateRequest = {
-  apiKey: string
+  /** Only compatible may go without one */
+  apiKey?: string
+  /** Needed for compatible; the only way to reach an address on the home network */
   baseUrl?: string
   model: string
   name: string
-  provider: "anthropic"
+  provider: "anthropic" | "openai" | "compatible" | "gemini"
 }
 
 export type AgentConnectionUpdateRequest = {
@@ -167,6 +173,24 @@ export type AppsDataPhoneData = {
 
 export type AppsDataQueryBody = {
   sql: string
+}
+
+export type AskField = {
+  hint?: string
+  kind: "choice" | "size" | "text" | "address" | "date" | "number" | "integer" | "boolean"
+  label: string
+  max?: number
+  min?: number
+  name: string
+  optional?: boolean
+  options?: string[]
+}
+
+export type AskPayment = {
+  /** Decimal amount; empty when it is not known */
+  amount?: string
+  currency?: string
+  to?: string
 }
 
 export type AuditEntry = {
@@ -357,6 +381,7 @@ export type CallRecord = {
   peer: string
   source: "provider" | "popcan"
   status: "ringing" | "answered" | "completed" | "missed" | "busy" | "failed" | "blocked" | "voicemail"
+  transcript?: TranscriptBrief
 }
 
 export type CallRoute = {
@@ -373,6 +398,15 @@ export type CallRouteInput = {
   voicemail: boolean
 }
 
+export type CallTranscript = {
+  call: string
+  /** Untrusted text: callers say it and a model writes it down */
+  parts: TranscriptPart[]
+  problem?: "unset" | "consent" | "key" | "budget" | "busy" | "provider" | "rejected" | "refused" | "gone" | "tooLong" | "off"
+  state: "waiting" | "writing" | "done" | "silent" | "failed"
+  updated: number
+}
+
 export type CallsUsersCreateRequest = {
   name: string
 }
@@ -382,6 +416,8 @@ export type CallsOverview = {
   live: LiveCall[]
   missed: number
   routes: CallRoute[]
+  /** Recordings are turned into text */
+  toText: boolean
   trunks: SipTrunk[]
   unheard: number
   users: SipUser[]
@@ -400,6 +436,9 @@ export type Capture = {
 }
 
 export type CardResult = {
+  card?: ChatCard
+  /** Pictures the card shows, as data URLs */
+  images?: Record<string, string>
   text: string
 }
 
@@ -409,6 +448,8 @@ export type CeremonyOutBody = {
 }
 
 export type Chat = {
+  /** The API client that opened the chat with its token and the only one that writes in it */
+  client?: string
   connection?: string
   createdAt: number
   error?: string
@@ -417,7 +458,7 @@ export type Chat = {
   /** What the agent is told after each device action: a brief report (the default), a full one or nothing */
   observe: "brief" | "full" | "none"
   outputTokens: number
-  source: "chat" | "task" | "repair"
+  source: "chat" | "task" | "repair" | "client"
   status: "idle" | "running" | "failed"
   taskId?: string
   title: string
@@ -433,7 +474,8 @@ export type ChatCard = {
 export type ChatItem = {
   at: number
   id: string
-  role: "you" | "agent" | "tool"
+  /** client is the API client that opened the chat */
+  role: "you" | "agent" | "tool" | "client"
   text?: string
   tool?: ChatToolCall
 }
@@ -1789,9 +1831,13 @@ export type HomeWidget = {
   id: string
   /** Actions of the definition whose skill is paused because its app is not installed; shown off */
   paused?: string[]
+  /** Grows with every tap and save of the widget */
+  rev?: number
   size: "s" | "m" | "l" | "w"
   skill?: string
   source: string
+  /** The action id of everything that can be pressed, by its place in the definition; widgets-tap takes it */
+  taps?: Record<string, string>
   title: string
   tone: "plain" | "tint" | "solid"
   updatedAt?: number
@@ -1904,14 +1950,20 @@ export type InboxItem = {
   /** The phone is stopped; a reply or action starts it first */
   deviceAsleep?: boolean
   expiresAt?: number
+  /** A question that takes several values: its answer is a JSON object by field name */
+  fields?: AskField[]
   id: string
-  kind: "approval" | "question" | "notification" | "message" | "info"
+  kind: "approval" | "question" | "notification" | "message" | "info" | "signin"
   needsYou: boolean
   nonce?: string
   options: string[]
+  /** What an approval would pay */
+  payment?: AskPayment
   reply: boolean
   sender: string
   senderKey: string
+  /** The sign-in request this item is the copy of */
+  signIn?: string
   /** Skill a change card is about */
   skill?: string
   source: "app" | "agent" | "system"
@@ -2450,6 +2502,12 @@ export type Meta = {
   version?: string
 }
 
+export type ModelRoleSetRequest = {
+  connection: string
+  /** Empty uses the connection's own model */
+  model?: string
+}
+
 export type ModelConnection = {
   baseUrl?: string
   createdAt: number
@@ -2460,10 +2518,12 @@ export type ModelConnection = {
   kind: "model" | "external"
   /** When the limit of the owner's plan resets */
   limitUntil?: number
+  /** The address is on this server or the home network, and nothing else is reached through this connection; the server there may pass on what it gets */
+  local?: boolean
   /** Empty when the external agent picks its own */
   model: string
   name: string
-  /** anthropic, or the id of the external agent */
+  /** anthropic, openai, compatible (any server with OpenAI's API), gemini, or the id of the external agent */
   provider: string
   /** Signs in to the external agent from a terminal on the server instead of the panel */
   signInCommand?: string
@@ -2472,6 +2532,26 @@ export type ModelConnection = {
   testError?: string
   testOk: boolean
   testedAt?: number
+}
+
+export type ModelRole = {
+  /** The host that gets the data of this role */
+  address?: string
+  /** The owner's pick; empty when none is set */
+  connection?: string
+  connectionName?: string
+  /** The role this one falls back to while it has no pick */
+  from?: string
+  /** The host is on this server or the home network */
+  local: boolean
+  /** The owner's pick; empty for the connection's own model */
+  model?: string
+  /** Why skills cannot use the role now */
+  problem?: "unset" | "external" | "consent" | "key"
+  provider?: string
+  role: "agent" | "fast" | "vision" | "image" | "stt" | "tts" | "embedding"
+  /** The model calls of this role go to */
+  usedModel?: string
 }
 
 export type NamedLease = {
@@ -2962,6 +3042,12 @@ export type SafetyView = {
   vpnDns: boolean
 }
 
+export type SavedSignIn = {
+  id: string
+  name: string
+  username?: string
+}
+
 export type SendBody = {
   text: string
 }
@@ -3023,6 +3109,37 @@ export type SignIn = {
   expiresAt: number
   /** The vendor's own page; it shows a one-time code */
   url: string
+}
+
+export type SignInField = {
+  kind: "login" | "password" | "code" | "secret"
+  name: string
+}
+
+export type SignInView = {
+  /** The app is signed with another certificate than when its saved sign-in was last used */
+  changed: boolean
+  expiresAt: number
+  fields: SignInField[]
+  id: string
+  label: string
+  nonce?: string
+  package?: string
+  /** The agent's own words */
+  reason: string
+  /** Sign-ins of this app or site already in Stash */
+  saved: SavedSignIn[]
+  site?: string
+  status: "pending" | "answered" | "denied" | "expired"
+  /** The agent or client that asks */
+  who: string
+}
+
+export type SigninAnswerRequest = {
+  deny?: boolean
+  nonce: string
+  saved?: string
+  values?: Record<string, string>
 }
 
 export type SipContact = {
@@ -3146,6 +3263,8 @@ export type SkillReview = {
 export type SkillRun = {
   caller: string
   callerKind: string
+  /** The run that went on after the owner signed in */
+  continuedAs?: string
   display: number
   error?: string
   /** Which checkpoint or check broke, where and what was expected */
@@ -3162,7 +3281,7 @@ export type SkillRun = {
   resumeOf?: string
   skill: string
   startedAt?: number
-  status: "queued" | "running" | "done" | "failed" | "cancelled" | "queued-timeout"
+  status: "queued" | "running" | "done" | "failed" | "cancelled" | "queued-timeout" | "waiting" | "continued"
   steps: RunStep[]
   taskId?: string
   /** The work whose lease and trace the run used */
@@ -3502,6 +3621,39 @@ export type Table = {
   rows: number
 }
 
+export type TapAnswer = {
+  /** The Inbox item where the owner confirms the payment */
+  inbox?: string
+  /** The page of the panel to open */
+  open?: string
+  outcome: "done" | "started" | "confirm" | "answered" | "open" | "stale" | "refused"
+  /** Why nothing was done */
+  reason?: "changed" | "input" | "nothing_to_undo" | "limit" | "not_approved" | "paused" | "busy" | "gone" | "failed" | "lost" | "denied"
+  /** This tap had already come; it was not done again */
+  repeated?: boolean
+  /** The run the tap started, or the run to open */
+  run?: string
+  /** The widget as it is now; absent when it is not shown */
+  widget?: HomeWidget
+}
+
+export type TapRequest = {
+  /** The id from the widget's taps */
+  action: string
+  /** For a check: ticked or not */
+  done?: boolean
+  /** For a button with fields: their values by name */
+  fields?: Record<string, unknown>
+  /** Made anew for every press and sent again with a retry */
+  key: string
+  /** For a prompt */
+  text?: string
+  /** For a check or a counter: take the last tap back */
+  undo?: boolean
+  /** updatedAt of the widget the owner looked at */
+  version: number
+}
+
 export type Task = {
   /** The agent that last saved the task through its tools and whose scopes limit it, as an owner key (agent:builtin) */
   agent?: string
@@ -3568,11 +3720,31 @@ export type Throughput = {
   uploadMs: number
 }
 
+export type TokensAutonomousRequest = {
+  autonomous: boolean
+}
+
+export type TokensCardsRequest = {
+  cards: boolean
+}
+
+export type TokensChatRightsRequest = {
+  rights: "token" | "agent"
+}
+
 export type TokensCreateRequest = {
+  /** The client runs with nobody watching: it never waits for the owner */
+  autonomous?: boolean
   /** Lifetime in days; 0 or more than the owner's limit gives the limit */
   days?: number
+  /** lite (the default) offers everyday tools and the owner's agent; dev also offers everything that writes code or drives the phone, as far as the scopes go */
+  mode?: "lite" | "dev"
   name: string
   scopes: string[]
+}
+
+export type TokensModeRequest = {
+  mode: "lite" | "dev"
 }
 
 export type TraceRecord = {
@@ -3617,6 +3789,27 @@ export type TrafficToday = {
   items: TrafficItem[]
   measuredDirectOnlyForRouted: boolean
   total: number
+}
+
+export type TranscriptBrief = {
+  /** The beginning, or the place a search found. Untrusted: callers say it and a model writes it down */
+  excerpt?: string
+  /** There is more text than the excerpt */
+  more: boolean
+  /** Why it waits or failed */
+  problem?: "unset" | "consent" | "key" | "budget" | "busy" | "provider" | "rejected" | "refused" | "gone" | "tooLong" | "off"
+  state: "waiting" | "writing" | "done" | "silent" | "failed"
+}
+
+export type TranscriptPart = {
+  /** Seconds from the start of the recording */
+  from: number
+  /** The model refused this part */
+  missing?: boolean
+  /** you is the owner's side of the line; both when the recording has one channel */
+  side: "them" | "you" | "both"
+  text: string
+  to: number
 }
 
 export type Update = {
@@ -3923,7 +4116,7 @@ export type Webhook = {
 
 export type WebhookInput = {
   enabled: boolean
-  events: ("task.failed" | "backup.finished" | "backup.failed")[]
+  events: ("task.failed" | "backup.finished" | "backup.failed" | "call.transcribed")[]
   name: string
   /** http or https address; empty on an update keeps the current one */
   url?: string
@@ -3936,11 +4129,15 @@ export type WebhookTest = {
 
 export type Widget = {
   accent: "primary" | "brand" | "agent" | "ok" | "warn" | "danger"
+  /** What the owner answered through blocks whose action is answer, newest last */
+  answers?: WidgetAnswer[]
   /** Blocks of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget */
   blocks: ({
-      type: "text" | "stat" | "progress" | "tier" | "list" | "chart" | "code" | "image" | "button" | "row" | "divider" | "updated" | "caption" | "ring" | "cta" | "shortcuts" | "gallery" | "wallet"
+      type: "text" | "stat" | "progress" | "tier" | "list" | "chart" | "code" | "image" | "button" | "row" | "divider" | "updated" | "caption" | "ring" | "cta" | "shortcuts" | "gallery" | "wallet" | "scroll" | "prompt" | "check" | "counter" | "choice" | "reveal" | "timer" | "steps" | "heatmap" | "split"
     })[]
   createdAt: number
+  /** The widget's face of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget */
+  face?: Record<string, unknown>
   flush?: boolean
   hidden: boolean
   hideHeader?: boolean
@@ -3949,18 +4146,32 @@ export type Widget = {
   mono?: boolean
   owner: string
   position: number
+  /** Grows with every tap and save */
+  rev: number
   size: "s" | "m" | "l" | "w"
   title: string
   tone: "plain" | "tint" | "solid"
   updatedAt: number
 }
 
+export type WidgetAnswer = {
+  at: number
+  /** The block's id, or its label when it has none */
+  block: string
+  /** The chosen option */
+  id?: string
+  /** The option's label or the text the owner typed */
+  text: string
+}
+
 export type WidgetDefinition = {
   accent?: string
   /** Blocks of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget */
   blocks: ({
-      type: "text" | "stat" | "progress" | "tier" | "list" | "chart" | "code" | "image" | "button" | "row" | "divider" | "updated" | "caption" | "ring" | "cta" | "shortcuts" | "gallery" | "wallet"
+      type: "text" | "stat" | "progress" | "tier" | "list" | "chart" | "code" | "image" | "button" | "row" | "divider" | "updated" | "caption" | "ring" | "cta" | "shortcuts" | "gallery" | "wallet" | "scroll" | "prompt" | "check" | "counter" | "choice" | "reveal" | "timer" | "steps" | "heatmap" | "split"
     })[]
+  /** The widget's face of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget */
+  face?: Record<string, unknown>
   flush?: boolean
   hideHeader?: boolean
   icon?: string
@@ -3972,6 +4183,13 @@ export type WidgetDefinition = {
   tone?: string
   updatedAt?: number
   version: number
+}
+
+export type WidgetsRevealRequest = {
+  /** The block's place in the shown widget */
+  block: number
+  /** updatedAt of the widget the owner looked at */
+  updatedAt: number
 }
 
 export type Window = {
@@ -3994,6 +4212,11 @@ export function agentChatCancel(params: { id: string }, options?: RequestOptions
 /** Call a tool a card in the chat may call, with the agent's rights */
 export function agentChatCard(params: { id: string; item: string }, body: AgentChatCardRequest, options?: RequestOptions): Promise<CardResult> {
   return request<CardResult>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/items/${encodeURIComponent(String(params.item))}/card`, undefined, body, options)
+}
+
+/** Call a tool a card in the chat may call and that changes nothing, with the agent's rights */
+export function agentChatCardRead(params: { id: string; item: string; tool: string; arguments?: string }, options?: RequestOptions): Promise<CardResult> {
+  return request<CardResult>("GET", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/items/${encodeURIComponent(String(params.item))}/card`, { "tool": params.tool, "arguments": params.arguments }, undefined, options)
 }
 
 /** Start a chat, optionally with a first message */
@@ -4327,8 +4550,8 @@ export function callsHeard(params: { id: string }, options?: RequestOptions): Pr
 }
 
 /** Call history, newest first */
-export function callsList(params: { cursor?: string; limit?: number; filter?: "all" | "missed" | "blocked" | "agent" | "voicemail"; peer?: string } = {}, options?: RequestOptions): Promise<CallPage> {
-  return request<CallPage>("GET", `/api/v1/calls`, { "cursor": params.cursor, "limit": params.limit, "filter": params.filter, "peer": params.peer }, undefined, options)
+export function callsList(params: { cursor?: string; limit?: number; filter?: "all" | "missed" | "blocked" | "agent" | "voicemail"; peer?: string; q?: string } = {}, options?: RequestOptions): Promise<CallPage> {
+  return request<CallPage>("GET", `/api/v1/calls`, { "cursor": params.cursor, "limit": params.limit, "filter": params.filter, "peer": params.peer, "q": params.q }, undefined, options)
 }
 
 /** SIP accounts, SIP phones, routing per line, calls in progress and counts */
@@ -4339,6 +4562,16 @@ export function callsOverview(options?: RequestOptions): Promise<CallsOverview> 
 /** Set where calls to a line ring and whether voicemail answers */
 export function callsRoutesSet(params: { id: string }, body: CallRouteInput, options?: RequestOptions): Promise<CallRoute> {
   return request<CallRoute>("PUT", `/api/v1/calls/routes/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Turn a recording into text, or do it again */
+export function callsTranscribe(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/calls/${encodeURIComponent(String(params.id))}/transcript`, undefined, undefined, options)
+}
+
+/** What was said in a recorded call; for tokens only when the owner lets agents read everything on their lines */
+export function callsTranscript(params: { id: string }, options?: RequestOptions): Promise<CallTranscript> {
+  return request<CallTranscript>("GET", `/api/v1/calls/${encodeURIComponent(String(params.id))}/transcript`, undefined, undefined, options)
 }
 
 /** Add a SIP account, as a new line or as the voice of an existing line */
@@ -5196,6 +5429,21 @@ export function mailSend(body: MailSendInput, options?: RequestOptions): Promise
   return request<MailMessage>("POST", `/api/v1/mail/send`, undefined, body, options)
 }
 
+/** Take a kind of work back (owner only) */
+export function modelRoleClear(params: { role: "fast" | "vision" | "image" | "stt" | "tts" | "embedding" }, options?: RequestOptions): Promise<ModelRole> {
+  return request<ModelRole>("DELETE", `/api/v1/models/roles/${encodeURIComponent(String(params.role))}`, undefined, undefined, options)
+}
+
+/** Give a kind of work to a connection (owner only) */
+export function modelRoleSet(params: { role: "agent" | "fast" | "vision" | "image" | "stt" | "tts" | "embedding" }, body: ModelRoleSetRequest, options?: RequestOptions): Promise<ModelRole> {
+  return request<ModelRole>("PUT", `/api/v1/models/roles/${encodeURIComponent(String(params.role))}`, undefined, body, options)
+}
+
+/** Which model does which kind of work, and where the data of each goes */
+export function modelRoles(options?: RequestOptions): Promise<ModelRole[]> {
+  return request<ModelRole[]>("GET", `/api/v1/models/roles`, undefined, undefined, options)
+}
+
 /** Where an app's traffic goes */
 export function netAppExitGet(params: { package: string }, options?: RequestOptions): Promise<AppExit> {
   return request<AppExit>("GET", `/api/v1/network/apps/${encodeURIComponent(String(params.package))}/exit`, undefined, undefined, options)
@@ -5541,6 +5789,16 @@ export function signOut(options?: RequestOptions): Promise<CookieOutBody> {
   return request<CookieOutBody>("DELETE", `/api/v1/session`, undefined, undefined, options)
 }
 
+/** Give the sign-in, pick a saved one or refuse (owner session only); 409 when it is already answered or expired */
+export function signinAnswer(params: { id: string }, body: SigninAnswerRequest, options?: RequestOptions): Promise<SignInView> {
+  return request<SignInView>("POST", `/api/v1/signin/${encodeURIComponent(String(params.id))}/answer`, undefined, body, options)
+}
+
+/** A sign-in an agent asks for (owner session only) */
+export function signinGet(params: { id: string }, options?: RequestOptions): Promise<SignInView> {
+  return request<SignInView>("GET", `/api/v1/signin/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
 /** Changes agents applied on their own and drafts they proposed, newest first (owner only) */
 export function skillsApplies(params: { slug?: string; limit?: number } = {}, options?: RequestOptions): Promise<SkillApply[]> {
   return request<SkillApply[]>("GET", `/api/v1/skills-applies`, { "slug": params.slug, "limit": params.limit }, undefined, options)
@@ -5851,6 +6109,21 @@ export function tasksZone(options?: RequestOptions): Promise<Zone> {
   return request<Zone>("GET", `/api/v1/tasks-zone`, undefined, undefined, options)
 }
 
+/** Say whether the token's client runs with nobody watching */
+export function tokensAutonomous(params: { id: string }, body: TokensAutonomousRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/tokens/${encodeURIComponent(String(params.id))}/autonomous`, undefined, body, options)
+}
+
+/** Say whether the token's client shows cards, so the owner may approve payments and confirmations in it */
+export function tokensCards(params: { id: string }, body: TokensCardsRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/tokens/${encodeURIComponent(String(params.id))}/cards`, undefined, body, options)
+}
+
+/** Pick what the agent may do in a lite token's chats: what the token may, or all the agent may */
+export function tokensChatRights(params: { id: string }, body: TokensChatRightsRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/tokens/${encodeURIComponent(String(params.id))}/chat-rights`, undefined, body, options)
+}
+
 /** Create an API token */
 export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions): Promise<CreatedTokenOut> {
   return request<CreatedTokenOut>("POST", `/api/v1/tokens`, undefined, body, options)
@@ -5859,6 +6132,11 @@ export function tokensCreate(body: TokensCreateRequest, options?: RequestOptions
 /** API tokens, newest first (never their values) */
 export function tokensList(options?: RequestOptions): Promise<AdminToken[]> {
   return request<AdminToken[]>("GET", `/api/v1/tokens`, undefined, undefined, options)
+}
+
+/** Pick what a token's client gets: everyday tools or the developer's */
+export function tokensMode(params: { id: string }, body: TokensModeRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/tokens/${encodeURIComponent(String(params.id))}/mode`, undefined, body, options)
 }
 
 /** Revoke an API token */
@@ -6069,6 +6347,22 @@ export function widgetsLayout(params: { id: string }, body: Layout, options?: Re
 /** Widgets made by skills and agents, with the owner's layout */
 export function widgetsList(options?: RequestOptions): Promise<Widget[]> {
   return request<Widget[]>("GET", `/api/v1/widgets`, undefined, undefined, options)
+}
+
+/** Show the secret of a widget's reveal block (owner session only) */
+export function widgetsReveal(params: { id: string }, body: WidgetsRevealRequest, options?: RequestOptions): Promise<{
+    code?: Record<string, unknown>
+    text?: string
+  }> {
+  return request<{
+    code?: Record<string, unknown>
+    text?: string
+  }>("POST", `/api/v1/widgets/${encodeURIComponent(String(params.id))}/reveal`, undefined, body, options)
+}
+
+/** Do what the owner pressed on a widget, once for a key (owner session only) */
+export function widgetsTap(params: { id: string }, body: TapRequest, options?: RequestOptions): Promise<TapAnswer> {
+  return request<TapAnswer>("POST", `/api/v1/widgets/${encodeURIComponent(String(params.id))}/tap`, undefined, body, options)
 }
 
 /** Live works: what each holds and waits for, and the queue of server-level resources */

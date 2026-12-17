@@ -5,7 +5,7 @@ Widgets that skills, MCP clients and the built-in agent make from code, shown on
 - A widget has an id (`[a-z0-9-]`, ≤ 48), an owner (`skill:<slug>`, `mcp:<token id>`, `agent`) and a `Definition` in the label kit's widget schema version 1 (`internal/widgetdef`): a title (≤ 80, `MaxTitle`, which the schema `widgets_schema` returns states too), an icon and accent from the kit's lists (`cart` and `mail` of the earlier list are taken as `shopping-cart` and `message`), card options (`hideHeader`, `flush`, `mono`; `tone` and `size` only set the first layout) and up to 64 blocks of the kit's 18 types. Codes are given as `{type: "code", format, value, label}` and drawn by the server; images are `asset:<sha256>` saved through `internal/assets` and must exist when the widget is saved (`SetAssets`; any caller's asset, DECISIONS 98); buttons, calls to action and shortcuts run skill functions (`slug#fn`); a gallery item may open a run. A counter is a `stat` with a `delta`, followed by a `spark` chart.
 - `Preview` prepares a draft exactly as `Define` does (one function: cleaning, limits, assets, ownership of the id) and returns the stored form and the drawn one without writing anything.
 - Errors name a path and a rule (`widgetdef.Error`, wrapping `ErrInvalid`) and reach agents and skills as they are, so a caller can fix the block it sent.
-- A widget a skill defines (`skill:<slug>`) may only reference that skill's own functions (`ErrInvalid` otherwise); widgets from MCP clients and the agent may name any skill, and running one still goes through the skill review, also when the owner clicks it (`runs-start` with `source: "widget"`, with the values of the block's `fields` as `params`).
+- A widget a skill defines (`skill:<slug>`) may only reference that skill's own functions (`ErrInvalid` otherwise); widgets from MCP clients and the agent may name any skill, and running one still goes through the skill review, also when the owner clicks it (Taps and state, below).
 - Stored rows keep the definition's blocks as JSON in the stored form; rows of the earlier flat format (`kind` blocks) are converted when read. Card options are columns (migration 00264).
 - Only the owner that defined a widget can redefine, update or remove it through code (`ErrForbidden`); the panel owner can remove any. At most 200 widgets in all and 20 per owner (`ErrTooMany`).
 - The layout (size, tone, position, hidden) belongs to the panel owner: code never changes it, redefining a widget keeps it.
@@ -15,3 +15,23 @@ Widgets that skills, MCP clients and the built-in agent make from code, shown on
 With `SetHealth`, Home lists in `failing` the actions whose function's last run failed.
 
 With `SetPaused`, Home leaves out the widgets of paused or held skills and lists in `paused` the actions that call them (DECISIONS 129).
+
+## Faces
+
+A widget may have a `face` (`internal/widgetdef`, DECISIONS 140), stored as JSON next to the blocks (migration 00279); `Update` replaces the face only when one is given. Rows without one keep working as they were.
+
+- A secret of a `reveal` block is written to the database and leaves it only through `Reveal` (`POST /api/v1/widgets/{id}/reveal`, `{block, updatedAt}`): the owner's session, never a token, answered `no-store`. `updatedAt` must be the one the owner looked at (`ErrChanged`, 409), so a widget saved in between cannot answer with another code; a second save within one second moves it one on. `List`, `Get`, `Define`, `Update` and `Home` answer without secrets, also to the caller that wrote them.
+- `via` of a prompt is filled in by the server with the skill of its action, so the owner sees who really gets the text whatever `to` says.
+- `SetGlass` gives the picture with the words on it its blurred crop and light and dark tones; without it, or when the picture is gone, the kit draws the words on the plain palette.
+
+## Taps and state
+
+`Tap` (`POST /api/v1/widgets/{id}/tap`, the owner's session, never a token) does what the owner pressed (DECISIONS 141): `{action, version, key}` and at most `done`, `undo`, `text` or `fields`. `action` is an id from `taps` of the home widget (`widgetdef.TapIDs`).
+
+- Answers: `done`, `started` (with the run), `confirm` (with the Inbox item), `answered`, `open` (a page or a run), `stale` and `refused` with a reason; always with the widget as it is now, without secrets. `repeated` says the key had come before: nothing was done again.
+- `widget_taps` (migration 00282) holds the keys. The tap, its change and the widget's state are written in one transaction (`SetTx`), before the function starts. `RunEnded` settles it when the run is over: a failed function takes its own change back. `Recover` settles what a restart cut off and never starts anything.
+- `state.go`: the values of checks, counters and choices, by `widgetdef.StateKeys`, with what the maker last wrote. `Define` and `Update` merge them; `Get`, `List` and `Home` answer with them. `rev` grows with every tap and save, `updatedAt` only with a save. Bounds: one cell for each item or block there is, 8 past values and 8 open taps in a cell, 10 answers.
+- `Runner` runs functions and `Payments` asks the owner before one that pays; both are set by `internal/app`. Without them such a tap is refused. `PaymentAnswered` takes the first answer only and runs the version of the skill the request was made for.
+- `GET /api/v1/widgets/events` (`widgets.read`) is server-sent events: `changed` with no content. `CloseStreams` ends them when the server stops.
+
+`FuzzTap` and `FuzzState` are its fuzz targets.

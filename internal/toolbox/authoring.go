@@ -8,8 +8,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
+	"github.com/popcan-app/popcan/internal/cards"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -17,7 +17,7 @@ import (
 )
 
 var (
-	ErrResume   = errors.New("toolbox: this run cannot be resumed")
+	ErrResume   = runs.ErrResume
 	ErrQuestion = errors.New("toolbox: no such question of yours")
 )
 
@@ -25,15 +25,7 @@ const (
 	draftScope    = "skills.draft"
 	maxGetBytes   = 32 << 10
 	maxAuthorText = 8 << 10
-	maxAskWait    = 170 * time.Second
-	askHint       = "ask_owner only asks the owner a question; to wait for a skill run call runs_wait"
 )
-
-// Asker puts a question to the owner in the Inbox and reads its answer.
-type Asker interface {
-	Ask(ctx context.Context, c Caller, question string, options []string) (string, error)
-	Answer(ctx context.Context, c Caller, id string) (status, answer string, err error)
-}
 
 func label(c Caller) string {
 	if c.Label != "" {
@@ -102,7 +94,7 @@ func authoringTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "skills_save", Scope: draftScope, Mutates: true,
-			Description: "Write files to your draft of a skill (a new skill too). Main and the approved functions keep running until skills_apply. Starts from your draft, or from main when you have none or pass fresh; files you do not send stay as they are, and edits change a few lines without resending a file. Answers the draft and its problems, the same as skills_check. A skill for an app is named after the app's package: pass app, never invent a slug; an app has one skill, so extend it (paused ones too) instead of making another, and set meta.app in index.ts. Only a skill that drives no app takes a slug of your choice.",
+			Description: "Write files to your draft of a skill (a new skill too). Main and the approved functions keep running until skills_apply. Starts from your draft, or from main when you have none or pass fresh; files you do not send stay as they are, and edits change a few lines without resending a file. Answers the draft, its problems, the same as skills_check, and the files it changes against main (skills_diff has the lines). A skill for an app is named after the app's package: pass app, never invent a slug; an app has one skill, so extend it (paused ones too) instead of making another, and set meta.app in index.ts. Only a skill that drives no app takes a slug of your choice.",
 			Schema: obj(map[string]prop{
 				"slug": slugProp(),
 				"app":  str("The package of the app the skill is for, e.g. lt.iki.app; the server names the skill after it", 255),
@@ -118,6 +110,7 @@ func authoringTools(d Deps) []Tool {
 				"message": str("What changed", 200),
 				"fresh":   {"type": "boolean", "description": "Drop your draft and start again from main"},
 			}, "files"),
+			Card: &CardSpec{Name: cards.SkillDiff},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Slug    string              `json:"slug"`
@@ -136,11 +129,7 @@ func authoringTools(d Deps) []Tool {
 				if err != nil && problems == nil {
 					return Result{}, err
 				}
-				return jsonText(struct {
-					Saved    bool                 `json:"saved"`
-					TreeHash string               `json:"treeHash,omitempty"`
-					Problems []skills.CodeProblem `json:"problems"`
-				}{err == nil, dr.Tree, problems})
+				return d.saved(ctx, in.Slug, dr, problems, err)
 			},
 		},
 		{
@@ -175,6 +164,7 @@ func authoringTools(d Deps) []Tool {
 			Name: "skills_apply", Scope: draftScope, Mutates: true,
 			Description: "Put your draft on main, a new skill too (a skill for an app is named after the app's package: pass app or that slug). When check and tests pass, it applies at once and its functions are approved when it needs nothing you do not hold yourself, or when it asks for no more than main (needs, hosts, app, risk, mutates, new functions) and keeps every checkpoint, assert and returns; the owner is told and can revert. Otherwise, or when the owner asked to review every change, the owner gets a review card and the draft waits. What main got meanwhile is merged in and it is the merged code that is tested; a file changed on both sides is refused by name. Files of shared/ the skill loads land with it; workspace_apply lands a whole draft.",
 			Schema:      obj(map[string]prop{"slug": slugProp(), "app": str("The package of the app the skill is for, instead of slug", 255), "note": str("Why, for the owner", 500)}),
+			Card:        &CardSpec{Name: cards.SkillDiff},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Slug string `json:"slug"`
@@ -187,11 +177,16 @@ func authoringTools(d Deps) []Tool {
 				if in.Slug, err = skills.SlugFor(in.Slug, in.App); err != nil {
 					return Result{}, err
 				}
+				var diff []skills.FileDiff
+				dr, files, err := d.Skills.Draft(c.Skills(), in.Slug)
+				if err == nil {
+					diff = d.draftDiff(dr)
+				}
 				res, err := d.Skills.ApplyDraft(ctx, c.Skills(), label(c), in.Slug, in.Note)
 				if err != nil {
 					return Result{}, err
 				}
-				return jsonText(res)
+				return d.applied(ctx, in.Slug, dr, files, diff, res)
 			},
 		},
 		{
@@ -210,36 +205,15 @@ func authoringTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				if old.Status == runs.StatusQueued || old.Status == runs.StatusRunning || old.Status == runs.StatusDone {
+				if old.Status == runs.StatusQueued || old.Status == runs.StatusRunning || old.Status == runs.StatusDone || old.Status == runs.StatusWaiting || old.Status == runs.StatusContinued {
 					return Result{}, ErrResume
 				}
 				sc := c.Skills()
-				g, err := d.Skills.Authorize(ctx, sc, old.Skill, old.Function)
+				req, err := runs.Resuming(ctx, d.Skills, sc, c.Label, old, in.From)
 				if err != nil {
 					return Result{}, err
 				}
-				risky := slices.ContainsFunc(g.Function.Risk, func(r string) bool { return r == "pays" || r == "sends" || r == "deletes" })
-				var steps []skills.RecordedStep
-				outside := false
-				if old.Work != "" {
-					steps, outside, err = d.Skills.RunSteps(ctx, old.Work, old.ID)
-					if err != nil && risky {
-						return Result{}, ErrResume
-					}
-				} else if risky {
-					return Result{}, ErrResume
-				}
-				if outside {
-					return Result{}, fmt.Errorf("%w: it paid, sent or deleted outside a step", ErrResume)
-				}
-				from, err := skills.ResumeFrom(steps, in.From)
-				if err != nil {
-					return Result{}, fmt.Errorf("%w: a step at or after %d paid, sent or deleted", ErrResume, max(in.From, 1))
-				}
-				req := runs.Request{
-					Ref: old.Ref, Params: old.Params, Caller: sc, CallerLabel: c.Label, Profile: old.Profile, Display: old.Display,
-					Resume: &skills.Resume{From: from, Steps: steps}, ResumeOf: old.ID,
-				}
+				req.TaskID = ""
 				if w, ok := work.From(ctx); ok && w.ID == old.Work {
 					req.Work = w
 				}
@@ -257,7 +231,7 @@ func authoringTools(d Deps) []Tool {
 					ResumedFrom string          `json:"resumedFrom"`
 					FromStep    int             `json:"fromStep"`
 					Failure     *skills.Failure `json:"failure,omitempty"`
-				}{v, old.ID, from, r.Failure})
+				}{v, old.ID, req.Resume.From, r.Failure})
 			},
 		},
 		{
@@ -470,6 +444,7 @@ func authoringTools(d Deps) []Tool {
 			Name: "skills_diff", Scope: draftScope, Group: GroupSkill,
 			Description: "What your draft of a skill changes against main, as patches.",
 			Schema:      obj(map[string]prop{"slug": slugProp()}, "slug"),
+			Card:        &CardSpec{Name: cards.SkillDiff},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Slug string `json:"slug"`
@@ -490,9 +465,9 @@ func authoringTools(d Deps) []Tool {
 					b.WriteString(f.Patch)
 				}
 				if b.Len() == 0 {
-					return Result{Text: "no changes"}, nil
+					b.WriteString("no changes")
 				}
-				return Result{Text: cut(b.String(), maxAuthorText)}, nil
+				return d.withSkillCard(ctx, Result{Text: cut(b.String(), maxAuthorText)}, in.Slug, diffShown, diff, nil)
 			},
 		},
 		{
@@ -587,65 +562,6 @@ func authoringTools(d Deps) []Tool {
 				}
 				return Result{Text: cut(string(content), maxAuthorText)}, nil
 			},
-		},
-	}
-}
-
-func askTool(d Deps) Tool {
-	return Tool{
-		Name: "ask_owner", Scope: "inbox.write", Mutates: true,
-		Description: "Ask the owner a question in the Inbox and wait for the answer. With options the owner picks one, without them they type. When no answer came in time it answers pending with the question id; call again with that id to keep waiting. Only for questions to the owner, never to pause: wait for a skill run with runs_wait.",
-		Schema: obj(map[string]prop{
-			"question": str("The question", 200),
-			"options":  array("Answers to pick from", str("", 200), 8),
-			"id":       str("A question asked before", 64),
-			"waitMs":   integer("How long to wait", 0, int(maxAskWait/time.Millisecond)),
-		}),
-		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
-			in, err := decode[struct {
-				Question string   `json:"question"`
-				Options  []string `json:"options"`
-				ID       string   `json:"id"`
-				WaitMs   int      `json:"waitMs"`
-			}](args)
-			if err != nil {
-				return Result{}, err
-			}
-			if in.ID == "" {
-				if strings.TrimSpace(in.Question) == "" {
-					return Result{}, fmt.Errorf("%w: question is empty; %s", ErrArgs, askHint)
-				}
-				if in.ID, err = d.Owner.Ask(ctx, c, in.Question, in.Options); err != nil {
-					return Result{}, err
-				}
-			}
-			wait := 2 * time.Minute
-			if in.WaitMs > 0 {
-				wait = time.Duration(in.WaitMs) * time.Millisecond
-			}
-			deadline := time.Now().Add(wait)
-			for {
-				status, answer, err := d.Owner.Answer(ctx, c, in.ID)
-				if errors.Is(err, ErrQuestion) {
-					return Result{}, fmt.Errorf("%w; %s", err, askHint)
-				}
-				if err != nil {
-					return Result{}, err
-				}
-				if status != "pending" {
-					return jsonText(map[string]string{"id": in.ID, "status": status, "answer": answer})
-				}
-				if !time.Now().Before(deadline) {
-					return jsonText(map[string]any{"id": in.ID, "status": "pending"})
-				}
-				t := time.NewTimer(min(time.Second, time.Until(deadline)))
-				select {
-				case <-ctx.Done():
-					t.Stop()
-					return Result{}, ctx.Err()
-				case <-t.C:
-				}
-			}
 		},
 	}
 }

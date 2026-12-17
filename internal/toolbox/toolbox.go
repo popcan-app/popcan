@@ -13,8 +13,13 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/barcode"
+	"github.com/popcan-app/popcan/internal/calendar"
+	"github.com/popcan-app/popcan/internal/calls"
+	"github.com/popcan-app/popcan/internal/contacts"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/signals"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/tasks"
@@ -45,6 +50,50 @@ type Caller struct {
 	// Draft keeps the drafts of one chat apart from the caller's others.
 	Draft string
 	Can   func(scope string) bool
+	// Unattended callers have no person at the other end: a schedule, or a token the owner marked autonomous.
+	Unattended bool
+	// ShowsCards is the owner's word that the client shows cards, for one that does not say so itself.
+	ShowsCards bool
+	// Lite callers get only tools with a Lite view, and approved functions as tools of their own.
+	Lite bool
+	// Holds is what the caller's scopes say before its mode narrows them. It limits what runs for the caller: approved
+	// functions, and the tools a lite caller is offered. Nil means Can.
+	Holds func(scope string) bool
+	// Client is the API token whose words an agent acts on here.
+	Client string
+}
+
+func (c Caller) holds(scope string) bool {
+	if c.Holds == nil || scope == "" || c.Kind == "owner" {
+		return c.can(scope)
+	}
+	return c.Holds(scope)
+}
+
+// offered is the tool as this caller gets it. False is the same as no such tool.
+func (c Caller) offered(t Tool) (Tool, bool) {
+	if !c.Lite {
+		return t, t.Lite == nil || !t.Lite.Only
+	}
+	if t.Lite == nil {
+		return Tool{}, false
+	}
+	if t.Lite.Description != "" {
+		t.Description = t.Lite.Description
+	}
+	if t.Lite.Schema != nil {
+		t.Schema = t.Lite.Schema
+	}
+	t.Leased, t.Digest = false, false
+	return t, true
+}
+
+// allowed is whether the caller's rights cover the tool it is offered.
+func (c Caller) allowed(t Tool) bool {
+	if c.Lite {
+		return c.holds(t.Scope)
+	}
+	return c.can(t.Scope)
 }
 
 func (c Caller) can(scope string) bool {
@@ -61,7 +110,7 @@ func (c Caller) Skills() skills.Caller {
 	if c.Kind == "owner" {
 		return skills.Caller{Kind: "owner"}
 	}
-	return skills.Caller{Kind: c.Kind, ID: c.ID, Draft: c.Draft, Allow: func(need string) bool { return c.can(skills.NeedScope(need)) }}
+	return skills.Caller{Kind: c.Kind, ID: c.ID, Draft: c.Draft, Unattended: c.Unattended, Allow: func(need string) bool { return c.holds(skills.NeedScope(need)) }}
 }
 
 func (c Caller) widgetOwner() string { return c.Kind + ":" + c.ID }
@@ -75,8 +124,12 @@ type Image struct {
 type Card struct {
 	Name string
 	Data json.RawMessage
+	// Brief goes to a client in place of Data, which then travels where no model reads it. For data too long for a model.
+	Brief json.RawMessage
 	// Private makes what only the card may see, never the model or the stored chat. It runs when a client shows the card.
 	Private func(ctx context.Context) map[string]any
+	// Confirms cards carry a code that allows something. They need a client known to show cards; a guess is not enough.
+	Confirms bool
 }
 
 type Result struct {
@@ -107,13 +160,27 @@ type Tool struct {
 
 	// Digest tools act on the phone and append a report of what changed to their result.
 	Digest bool
+	// Function is the approved skill function this tool calls, for tools made of functions.
+	Function string
+	// Lite offers the tool to lite callers. A tool without it does not exist for them, so a new tool starts hidden.
+	Lite *Lite
+}
+
+// Lite is a tool as lite callers get it: never leased, and in other words or with fewer arguments where set.
+type Lite struct {
+	Description string
+	Schema      json.RawMessage
+	// Only hides the tool from everyone else.
+	Only bool
 }
 
 type Box struct {
+	deps      Deps
 	tools     []Tool
 	takesWork map[string]bool
 	works     *work.Service
 	obs       *observer
+	mask      *signin.Mask
 }
 
 func New(tools ...Tool) (*Box, error) {
@@ -132,6 +199,11 @@ func New(tools ...Tool) (*Box, error) {
 		sch, err := scripthost.ParseSchema(sorted[i].Schema)
 		if err != nil {
 			return nil, fmt.Errorf("toolbox: schema of %s: %w", t.Name, err)
+		}
+		if t.Lite != nil && t.Lite.Schema != nil {
+			if _, err := scripthost.ParseSchema(t.Lite.Schema); err != nil {
+				return nil, fmt.Errorf("toolbox: lite schema of %s: %w", t.Name, err)
+			}
 		}
 		_, takesWork[t.Name] = sch.Properties["work"]
 		seen[t.Name] = true
@@ -211,13 +283,15 @@ const (
 	GroupSkill = "skill"
 	// GroupCard holds tools only a card calls. Listing apart hides them from models and protects nothing: Call checks the scope.
 	GroupCard = "card"
+	// GroupMore holds the tools that reach the functions past MaxFunctionTools.
+	GroupMore = "more"
 )
 
 func (b *Box) List(c Caller, groups ...string) []Tool {
 	out := make([]Tool, 0, len(b.tools))
 	for _, t := range b.tools {
-		if c.can(t.Scope) && (t.Group == "" || slices.Contains(groups, t.Group)) {
-			out = append(out, t)
+		if v, ok := c.offered(t); ok && c.allowed(v) && (t.Group == "" || slices.Contains(groups, t.Group)) {
+			out = append(out, v)
 		}
 	}
 	return out
@@ -231,12 +305,38 @@ func (b *Box) Find(name string) (Tool, bool) {
 	return b.tools[i], true
 }
 
-func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMessage) (res Result, err error) {
+// Call runs a tool. Secrets the server typed are hidden in whatever it answers, errors included.
+func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMessage) (Result, error) {
+	res, err := b.call(ctx, c, name, args)
+	if b.mask.Active() {
+		res.Text = string(b.mask.Bytes([]byte(res.Text)))
+		if res.Card != nil {
+			res.Card.Data, res.Card.Brief = b.mask.Bytes(res.Card.Data), b.mask.Bytes(res.Card.Brief)
+		}
+		if err != nil {
+			if text := Message(err); b.mask.Text(text) != text {
+				err = &maskedError{text: b.mask.Text(text)}
+			}
+		}
+	}
+	return res, err
+}
+
+type maskedError struct{ text string }
+
+func (e *maskedError) Error() string { return e.text }
+
+func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMessage) (res Result, err error) {
 	t, ok := b.Find(name)
+	if ok {
+		t, ok = c.offered(t)
+	} else if c.Lite {
+		t, ok = b.function(ctx, c, name)
+	}
 	if !ok {
 		return Result{}, ErrUnknownTool
 	}
-	if !c.can(t.Scope) {
+	if !c.allowed(t) {
 		return Result{}, ErrDenied
 	}
 	if len(args) == 0 || string(args) == "null" {
@@ -245,10 +345,12 @@ func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMess
 	if len(args) > MaxArgsBytes {
 		return Result{}, ErrArgs
 	}
-	if !b.takesWork[t.Name] {
-		args = withoutWork(args)
+	if t.Function == "" {
+		if c.Lite || !b.takesWork[t.Name] {
+			args = withoutWork(args)
+		}
+		args = withoutDevice(t.Name, args)
 	}
-	args = withoutDevice(t.Name, args)
 	if err := scripthost.ValidateArgs(t.Schema, args, MaxArgsBytes); err != nil {
 		return Result{}, fmt.Errorf("%w: %s", ErrArgs, strings.TrimPrefix(err.Error(), scripthost.ErrInvalid.Error()+": "))
 	}
@@ -301,6 +403,18 @@ func capText(s string, n int) string {
 }
 
 func Message(err error) string {
+	if m, ok := errors.AsType[*maskedError](err); ok {
+		return m.text
+	}
+	if text, ok := signInMessage(err); ok {
+		return text
+	}
+	if e, ok := errors.AsType[*ChatError](err); ok {
+		return e.Text
+	}
+	if text, ok := askMessage(err); ok {
+		return text
+	}
 	for _, lease := range []error{work.ErrNoLease, work.ErrNotFound, work.ErrEnded, slots.ErrRevoked, slots.ErrPreempted, slots.ErrDisplayLost, slots.ErrQueueFull} {
 		if errors.Is(err, lease) {
 			return lease.Error()
@@ -310,11 +424,13 @@ func Message(err error) string {
 		ErrUnknownTool, ErrDenied, ErrTrafficHidden, ErrScreenText, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
 		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, agenttools.ErrLease, agenttools.ErrRejected, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
 		skills.ErrStale, skills.ErrChanged, skills.ErrInvalid, skills.ErrRenaming, workspace.ErrEditing, ErrResume, ErrQuestion,
-		signals.ErrDenied, signals.ErrInvalid,
+		signals.ErrDenied, signals.ErrInvalid, calls.ErrDenied, calls.ErrNotFound, calls.ErrInvalid,
 		assets.ErrInvalid, assets.ErrTooLarge, assets.ErrNotFound, assets.ErrTooMany,
 		widgets.ErrInvalid, widgets.ErrNotFound, widgets.ErrForbidden, widgets.ErrTooMany,
 		wallet.ErrInvalid, wallet.ErrNotFound, wallet.ErrFull, wallet.ErrOwnerOnly, wallet.ErrUnavailable,
 		tasks.ErrNotFound, tasks.ErrInvalid, tasks.ErrTooMany, tasks.ErrTooOften, tasks.ErrDenied, tasks.ErrAgentDenied, tasks.ErrNoToken, tasks.ErrCron,
+		calendar.ErrInvalid, calendar.ErrNotFound, calendar.ErrFull, contacts.ErrInvalid, contacts.ErrNotFound, contacts.ErrFull, contacts.ErrForbidden,
+		inbox.ErrInvalid, inbox.ErrNotFound, inbox.ErrNotPending, errClientButton, ErrNoChat, ErrChatBusy,
 		agentdata.ErrInvalid, agentdata.ErrDenied, agentdata.ErrTooLarge, agentdata.ErrNotFound, agentdata.ErrFailed,
 	} {
 		if errors.Is(err, known) {

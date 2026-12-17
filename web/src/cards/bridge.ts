@@ -23,6 +23,7 @@ export interface BridgeEvents {
 export interface HostInfo {
   canCall: boolean
   canNote: boolean
+  canOpen: boolean
 }
 
 export interface MessageLike {
@@ -42,13 +43,15 @@ export interface Bridge {
   connect: () => Promise<HostInfo>
   call: (tool: string, args: Record<string, unknown>) => Promise<ToolResult>
   note: (text: string) => void
+  open: (url: string) => void
   resized: (width: number, height: number) => void
   close: () => void
 }
 
 export function toolResult(raw: unknown): ToolResult {
   const r = isRecord(raw) ? raw : {}
-  const { _meta: meta } = r
+  const { _meta: beside } = r
+  const meta = isRecord(beside) ? beside : {}
   const parts: string[] = []
   for (const c of Array.isArray(r.content) ? (r.content as unknown[]) : []) {
     if (isRecord(c) && c.type === "text" && typeof c.text === "string") parts.push(c.text)
@@ -56,8 +59,9 @@ export function toolResult(raw: unknown): ToolResult {
   return {
     text: parts.join("\n"),
     failed: r.isError === true,
-    data: r.structuredContent,
-    meta: isRecord(meta) ? meta : {},
+    // A card with much to show gets it here, and the model a shorter one.
+    data: meta["app.popcan/card"] ?? r.structuredContent,
+    meta,
   }
 }
 
@@ -150,11 +154,15 @@ export function createBridge(port: Port, name: string, events: BridgeEvents): Br
       return {
         canCall: isRecord(caps.serverTools),
         canNote: isRecord(caps.updateModelContext) && isRecord(caps.updateModelContext.text),
+        canOpen: isRecord(caps.openLinks),
       }
     },
     call: async (tool, args) => toolResult(await request("tools/call", { name: tool, arguments: args }, CALL_TIMEOUT)),
     note: (text) => {
       request("ui/update-model-context", { content: [{ type: "text", text }] }).catch(() => undefined)
+    },
+    open: (url) => {
+      request("ui/open-link", { url }).catch(() => undefined)
     },
     resized: (width, height) => {
       const key = `${width}x${height}`

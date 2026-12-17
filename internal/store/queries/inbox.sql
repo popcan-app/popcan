@@ -1,6 +1,6 @@
 -- name: InboxInsert :exec
-INSERT INTO inbox_items (id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, created_at, expires_at, chat, skill, task_id)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO inbox_items (id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, created_at, expires_at, chat, skill, task_id, ask)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: InboxGet :one
 SELECT * FROM inbox_items WHERE id = ?;
@@ -155,3 +155,9 @@ ON CONFLICT (device_id, key) DO UPDATE SET hash = excluded.hash, seen_at = exclu
 
 -- name: NotificationSeenPrune :execrows
 DELETE FROM notification_seen WHERE seen_at < ?;
+
+-- name: InboxLogOpen :one
+SELECT * FROM inbox_items WHERE kind = 'info' AND source = 'system' AND ref = ? AND ref != '' AND done_at = 0 ORDER BY created_at DESC, id DESC LIMIT 1;
+
+-- name: InboxLogAppend :exec
+UPDATE inbox_items SET title = ?, body = ?, created_at = ? WHERE id = ?;

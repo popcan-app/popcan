@@ -13,3 +13,6 @@ The Overview widgets and the owner's layout.
 - API: `home-widgets` needs `widgets.read`; `home-layout-put` and `home-layout-reset` need `widgets.write`; `home-server` needs `servers.read`.
 
 - Paused: `paused` lists the actions of a widget whose skill is paused because its app is not installed on the phone (DECISIONS 129); the panel shows them off.
+
+- Faces (DECISIONS 140): a definition with a face is checked in `View` form as any other, so a secret in it, an image outside `/media/` or a map over its caps drops the widget.
+- Taps (DECISIONS 141): `taps` names everything that can be pressed on a definition by its place, for `widgets-tap`; `rev` grows with every tap. `Shown` cleans one widget the same way for the answer to a tap.

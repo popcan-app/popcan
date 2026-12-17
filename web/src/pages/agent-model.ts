@@ -7,6 +7,7 @@ import type {
   ChatToolCall,
   ExternalAgent,
   ModelConnection,
+  ModelRole,
   Setting,
 } from "../api/api.gen"
 import type { MessageKey } from "../i18n"
@@ -30,43 +31,91 @@ export function connStatus(c: ModelConnection): BackendStatus {
     if (c.state === "off") return "off"
     return c.state === "ready" && (!c.testedAt || c.testOk) ? "connected" : "error"
   }
-  if (!c.keySet) return "error"
+  if (!c.keySet && c.provider !== "compatible") return "error"
   if (c.testedAt && !c.testOk) return "error"
   return "connected"
 }
 
-export type Ask = "never" | "inbox" | "push" | "block"
+export type RiskyMode = "auto" | "ask" | "block"
 
-export const askLabel: Record<Ask, MessageKey> = {
-  never: "agent.risky.never",
-  inbox: "agent.risky.inbox",
-  push: "agent.risky.push",
-  block: "agent.risky.block",
+export const riskyLabel: Record<RiskyMode, MessageKey> = {
+  auto: "approvals.mode.auto",
+  ask: "approvals.mode.ask",
+  block: "approvals.mode.block",
 }
 
-export function askOf(value: string | undefined): Ask {
-  return value === "inbox" || value === "push" || value === "block" ? value : "never"
+export function riskyMode(settings: ReadonlyMap<string, Setting>): RiskyMode {
+  if (settings.get("agent.blockRisky")?.value === "true") return "block"
+  return settings.get("approvals.auto")?.value === "true" ? "auto" : "ask"
+}
+
+const MAX_LIMIT = 1_000_000
+
+export function parseLimit(text: string): string | undefined {
+  const s = text.trim()
+  return /^\d{1,7}$/.test(s) && Number(s) <= MAX_LIMIT ? String(Number(s)) : undefined
+}
+
+export function currencyCode(text: string): string | undefined {
+  const s = text.trim().toUpperCase()
+  return /^[A-Z]{3}$/.test(s) ? s : undefined
 }
 
 export function ruleCount(text: string): number {
   return text.split("\n").filter((l) => l.trim()).length
 }
 
+export const PROVIDERS = ["anthropic", "openai", "gemini", "compatible"] as const
+
+export type Provider = (typeof PROVIDERS)[number]
+
+export function providerKey(provider: string): MessageKey | undefined {
+  return (PROVIDERS as readonly string[]).includes(provider) ? `agentp.provider.${provider as Provider}` : undefined
+}
+
+export type Role = ModelRole["role"]
+
+// The server refuses the rest; this only keeps them out of the list.
+export function connectionsFor(role: Role, list: readonly ModelConnection[]): ModelConnection[] {
+  const words = role === "agent" || role === "fast" || role === "vision"
+  return list.filter((c) => (c.kind === "external" ? role === "agent" : words || c.provider !== "anthropic"))
+}
+
+// The role the agent has is the default connection, which something always is; two others may borrow it.
+export function emptyPick(role: Role): MessageKey | undefined {
+  if (role === "agent") return undefined
+  return role === "fast" || role === "vision" ? "agentp.role.sameAsAgent" : "agentp.role.none"
+}
+
 export interface ConnectionDraft {
+  provider: Provider
   name: string
   model: string
   apiKey: string
   baseUrl: string
 }
 
-export const emptyDraft: ConnectionDraft = { name: "", model: "claude-sonnet-5-5", apiKey: "", baseUrl: "" }
+export const emptyDraft: ConnectionDraft = {
+  provider: "anthropic",
+  name: "",
+  model: "claude-sonnet-5-5",
+  apiKey: "",
+  baseUrl: "",
+}
 
-export function draftProblem(d: ConnectionDraft): "name" | "model" | "key" | "baseUrl" | undefined {
+export function withProvider(d: ConnectionDraft, provider: Provider): ConnectionDraft {
+  if (provider === d.provider) return d
+  return { ...d, provider, model: provider === emptyDraft.provider ? emptyDraft.model : "" }
+}
+
+export function draftProblem(d: ConnectionDraft): "name" | "model" | "key" | "baseUrl" | "address" | undefined {
   if (!d.name.trim()) return "name"
   if (!/^[A-Za-z0-9._:/@-]{1,128}$/.test(d.model.trim())) return "model"
   const key = d.apiKey.trim()
-  if (!/^[!-~]{1,4096}$/.test(key)) return "key"
+  const own = d.provider === "compatible"
+  if (!/^[!-~]{0,4096}$/.test(key) || (!key && !own)) return "key"
   const base = d.baseUrl.trim()
+  if (own && !base) return "address"
   if (base) {
     let u: URL
     try {
@@ -153,7 +202,12 @@ export function toMessages(
         },
       }
     }
-    return { id: it.id, role: it.role === "you" ? "you" : "agent", text: it.text ?? "", time: time(it.at) }
+    return {
+      id: it.id,
+      role: it.role === "you" || it.role === "client" ? "you" : "agent",
+      text: it.text ?? "",
+      time: time(it.at),
+    }
   })
 }
 
@@ -163,9 +217,30 @@ export function settingMap(list: readonly Setting[] | undefined): Map<string, Se
 
 export const MCP_SCOPE = "mcp.use"
 
-export function mcpTokenScopes(picked: readonly string[]): string[] {
-  return [MCP_SCOPE, ...new Set(picked.filter((s) => s !== MCP_SCOPE && (MCP_SCOPES as readonly string[]).includes(s)))]
+export type TokenMode = "lite" | "dev"
+
+export function mcpScopes(mode: TokenMode): readonly string[] {
+  return mode === "lite" ? [...new Set([...LITE_SCOPES, ...MCP_SCOPES])] : MCP_SCOPES
 }
+
+export function mcpTokenScopes(picked: readonly string[], mode: TokenMode): string[] {
+  return [MCP_SCOPE, ...new Set(picked.filter((s) => s !== MCP_SCOPE && mcpScopes(mode).includes(s)))]
+}
+
+export const LITE_SCOPES = [
+  "skills.run",
+  "agent.chat",
+  "wallet.read",
+  "wallet.write",
+  "calendar.read",
+  "calendar.write",
+  "contacts.read",
+  "contacts.write",
+  "tasks.read",
+  "tasks.write",
+  "inbox.read",
+  "inbox.write",
+] as const
 
 export const MCP_SCOPES = [
   "skills.read",
@@ -174,6 +249,7 @@ export const MCP_SCOPES = [
   "devices.read",
   "devices.control",
   "net.fetch",
+  "models.use",
   "widgets.read",
   "widgets.write",
   "data.read",

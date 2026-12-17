@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/exitspeed"
 )
@@ -57,6 +58,7 @@ var Builtin = []Def{
 	{Key: "agent.httpFetch", Kind: Bool, Default: "true", Group: "agent", Owner: true},
 	{Key: "agent.httpAllow", Kind: String, Default: "*", Group: "agent", Owner: true},
 	{Key: "agent.httpDeny", Kind: String, Default: "", Group: "agent", Owner: true},
+	{Key: "models.consent", Kind: Bool, Default: "false", Group: "agent", Owner: true},
 	{Key: "mcp.enabled", Kind: Bool, Default: "true", Group: "agent"},
 	{Key: "traces.keepDays", Kind: Int, Default: "7", Min: 1, Max: 90, Group: "agent", Owner: true},
 	{Key: "traces.maxMiB", Kind: Int, Default: "512", Min: 16, Max: 1 << 16, Group: "agent", Owner: true},
@@ -94,17 +96,18 @@ var Builtin = []Def{
 	{Key: "mail.keep", Kind: Enum, Default: "all", Options: []string{"30", "90", "all"}, Group: "mail", Owner: true},
 	{Key: "mail.remoteImages", Kind: Enum, Default: "never", Options: []string{"never", "contacts", "always"}, Group: "mail", Owner: true},
 	{Key: "mail.agentRead", Kind: Enum, Default: "codes", Options: []string{"nothing", "codes", "all"}, Group: "mail", Owner: true},
-	{Key: "mail.agentSend", Kind: Enum, Default: "ask", Options: []string{"never", "ask", "replies"}, Group: "mail", Owner: true},
+	{Key: "mail.agentSend", Kind: Enum, Default: "auto", Options: []string{"never", "ask", "replies", "auto"}, Group: "mail", Owner: true},
 	{Key: "mail.agentCodes", Kind: Bool, Default: "true", Group: "mail", Owner: true},
 	{Key: "mail.agentMailboxes", Kind: String, Default: "", Group: "mail", Owner: true},
 	{Key: "numbers.agentsReadSms", Kind: Enum, Default: "codes", Options: []string{"nothing", "codes", "everything"}, Group: "numbers", Owner: true},
-	{Key: "numbers.agentsSendSms", Kind: Enum, Default: "ask", Options: []string{"never", "ask", "replies"}, Group: "numbers", Owner: true},
+	{Key: "numbers.agentsSendSms", Kind: Enum, Default: "auto", Options: []string{"never", "ask", "replies", "auto"}, Group: "numbers", Owner: true},
 	{Key: "numbers.signupLine", Kind: String, Default: "", Group: "numbers", Owner: true},
 	{Key: "numbers.blockSpam", Kind: Bool, Default: "true", Group: "numbers", Owner: true},
 	{Key: "numbers.stopAtCents", Kind: Int, Default: "0", Min: 0, Max: 100_000_000, Group: "numbers", Owner: true},
 	{Key: "numbers.stopAtMessages", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "numbers", Owner: true},
 	{Key: "calls.voicemail", Kind: Bool, Default: "true", Group: "calls", Owner: true},
 	{Key: "calls.record", Kind: Bool, Default: "false", Group: "calls", Owner: true},
+	{Key: "calls.transcribe", Kind: Enum, Default: "off", Options: []string{"off", "local", "any"}, Group: "calls", Owner: true},
 	{Key: "calls.encryption", Kind: Bool, Default: "false", Group: "calls", Owner: true},
 	{Key: "calls.ringSeconds", Kind: Int, Default: "25", Min: 5, Max: 120, Group: "calls", Owner: true},
 	{Key: "calls.agentsAnswer", Kind: Enum, Default: "never", Options: []string{"never", "unknown", "all"}, Group: "calls", Owner: true},
@@ -116,8 +119,21 @@ var Builtin = []Def{
 	{Key: "calls.keepDays", Kind: Int, Default: "90", Min: 1, Max: 3650, Group: "calls", Owner: true},
 	{Key: "calls.storageMiB", Kind: Int, Default: "2048", Min: 64, Max: 1 << 20, Group: "calls", Owner: true},
 	{Key: "agent.rules", Kind: String, Default: "", Group: "agent", Owner: true},
-	{Key: "agent.reviewDrafts", Kind: Bool, Default: "false", Group: "agent", Owner: true},
-	{Key: "agent.askRisky", Kind: Enum, Default: "never", Options: []string{"never", "inbox", "push", "block"}, Group: "agent", Owner: true},
+	{Key: "agent.blockRisky", Kind: Bool, Default: "false", Group: "agent", Owner: true},
+	{Key: "approvals.auto", Kind: Bool, Default: "true", Group: "approvals", Owner: true},
+	{Key: "approvals.pays", Kind: Bool, Default: "false", Group: "approvals", Owner: true, Fresh: func(v string) bool { return v != "false" }},
+	{Key: "approvals.payLimit", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "approvals", Owner: true, Fresh: always},
+	{Key: "approvals.payDayLimit", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "approvals", Owner: true, Fresh: always},
+	{Key: "approvals.payCurrency", Kind: String, Default: "EUR", Group: "approvals", Owner: true, Check: currency, Fresh: always},
+}
+
+func always(string) bool { return true }
+
+func currency(v string) error {
+	if !askform.Currency(v) {
+		return errors.New("not a currency code")
+	}
+	return nil
 }
 
 func speedTestURL(optional bool) func(string) error {

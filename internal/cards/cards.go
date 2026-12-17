@@ -5,9 +5,16 @@ import (
 	"slices"
 )
 
-const WidgetPreview = "widget-preview"
+const (
+	WidgetPreview = "widget-preview"
+	SignIn        = "sign-in"
+	Ask           = "ask"
+	Run           = "run"
+	Wallet        = "wallet"
+	SkillDiff     = "skill-diff"
+)
 
-var names = []string{WidgetPreview}
+var names = []string{WidgetPreview, SignIn, Ask, Run, Wallet, SkillDiff}
 
 const notBuilt = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Popcan</title></head><body><p>This card is not built. Run <code>make web</code>.</p></body></html>`
 

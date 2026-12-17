@@ -43,6 +43,14 @@ func SupportOf(caps *sdk.ClientCapabilities) CardSupport {
 	return CardsNo
 }
 
+// supportFor lets the owner's word about a token stand for what its client does not say.
+func supportFor(c toolbox.Caller, caps *sdk.ClientCapabilities) CardSupport {
+	if c.ShowsCards {
+		return CardsYes
+	}
+	return SupportOf(caps)
+}
+
 func uiMeta(t toolbox.Tool) sdk.Meta {
 	if t.Card == nil && t.Group != toolbox.GroupCard {
 		return nil
@@ -81,12 +89,16 @@ func addCard(s *sdk.Server, name string) {
 }
 
 // plainTools takes the cards out of the tool list of a client that says it cannot show them.
-func plainTools(next sdk.MethodHandler) sdk.MethodHandler {
+func plainTools(c toolbox.Caller) sdk.Middleware {
+	return func(next sdk.MethodHandler) sdk.MethodHandler { return plainList(c, next) }
+}
+
+func plainList(c toolbox.Caller, next sdk.MethodHandler) sdk.MethodHandler {
 	return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
 		res, err := next(ctx, method, req)
 		list, ok := res.(*sdk.ListToolsResult)
 		r, isList := req.(*sdk.ListToolsRequest)
-		if err != nil || !ok || !isList || SupportOf(r.ClientCapabilities()) != CardsNo {
+		if err != nil || !ok || !isList || supportFor(c, r.ClientCapabilities()) != CardsNo {
 			return res, err
 		}
 		out := *list
@@ -114,7 +126,15 @@ func withCard(ctx context.Context, out *sdk.CallToolResult, c *toolbox.Card, sup
 		return
 	}
 	out.StructuredContent = c.Data
-	if c.Private != nil {
+	if c.Private != nil && (!c.Confirms || support == CardsYes) {
 		out.Meta = c.Private(ctx)
 	}
+	if c.Brief == nil {
+		return
+	}
+	out.StructuredContent = c.Brief
+	if out.Meta == nil {
+		out.Meta = sdk.Meta{}
+	}
+	out.Meta[toolbox.CardData] = c.Data
 }

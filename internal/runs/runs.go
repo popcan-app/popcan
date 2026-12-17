@@ -36,6 +36,9 @@ const (
 	StatusFailed    = "failed"
 	StatusCancelled = "cancelled"
 	StatusTimedOut  = "queued-timeout"
+	// StatusWaiting: the run let go of the phone until the owner signs in; StatusContinued: it went on as ContinuedAs.
+	StatusWaiting   = "waiting"
+	StatusContinued = "continued"
 
 	MaxSteps        = 200
 	MaxLogs         = 200
@@ -53,28 +56,29 @@ type RunStep struct {
 }
 
 type SkillRun struct {
-	ID         string            `json:"id"`
-	Ref        string            `json:"ref"`
-	Skill      string            `json:"skill"`
-	Function   string            `json:"function"`
-	Caller     string            `json:"caller"`
-	CallerKind string            `json:"callerKind"`
-	CallerID   string            `json:"-"`
-	TaskID     string            `json:"taskId,omitempty"`
-	Profile    int               `json:"profile"`
-	Display    int               `json:"display"`
-	Status     string            `json:"status" enum:"queued,running,done,failed,cancelled,queued-timeout"`
-	Work       string            `json:"work,omitempty" doc:"The work whose lease and trace the run used"`
-	Steps      []RunStep         `json:"steps"`
-	Logs       []scripthost.Line `json:"logs"`
-	Result     json.RawMessage   `json:"result,omitempty"`
-	Params     json.RawMessage   `json:"-"`
-	Error      string            `json:"error,omitempty"`
-	Failure    *skills.Failure   `json:"failure,omitempty" doc:"Which checkpoint or check broke, where and what was expected"`
-	ResumeOf   string            `json:"resumeOf,omitempty" doc:"The failed run this one resumed"`
-	QueuedAt   int64             `json:"queuedAt"`
-	StartedAt  int64             `json:"startedAt,omitempty"`
-	FinishedAt int64             `json:"finishedAt,omitempty"`
+	ID          string            `json:"id"`
+	Ref         string            `json:"ref"`
+	Skill       string            `json:"skill"`
+	Function    string            `json:"function"`
+	Caller      string            `json:"caller"`
+	CallerKind  string            `json:"callerKind"`
+	CallerID    string            `json:"-"`
+	TaskID      string            `json:"taskId,omitempty"`
+	Profile     int               `json:"profile"`
+	Display     int               `json:"display"`
+	Status      string            `json:"status" enum:"queued,running,done,failed,cancelled,queued-timeout,waiting,continued"`
+	Work        string            `json:"work,omitempty" doc:"The work whose lease and trace the run used"`
+	Steps       []RunStep         `json:"steps"`
+	Logs        []scripthost.Line `json:"logs"`
+	Result      json.RawMessage   `json:"result,omitempty"`
+	Params      json.RawMessage   `json:"-"`
+	Error       string            `json:"error,omitempty"`
+	Failure     *skills.Failure   `json:"failure,omitempty" doc:"Which checkpoint or check broke, where and what was expected"`
+	ResumeOf    string            `json:"resumeOf,omitempty" doc:"The failed run this one resumed"`
+	ContinuedAs string            `json:"continuedAs,omitempty" doc:"The run that went on after the owner signed in"`
+	QueuedAt    int64             `json:"queuedAt"`
+	StartedAt   int64             `json:"startedAt,omitempty"`
+	FinishedAt  int64             `json:"finishedAt,omitempty"`
 }
 
 type Request struct {
@@ -90,6 +94,8 @@ type Request struct {
 	Work        *work.Work
 	Draft       bool
 	DryRun      bool
+	// Confirmed is the version of the skill whose payment the owner allowed (skills.Hooks).
+	Confirmed string
 }
 
 type Caller interface {
@@ -120,6 +126,8 @@ type Config struct {
 	Queue   int
 	Keep    int
 	Leases  Leases
+	// Hide is applied to what a run answers and logs before it is kept.
+	Hide func([]byte) []byte
 }
 
 type live struct {
@@ -302,12 +310,14 @@ func (s *Service) execute(l *live) {
 	if !cancelled {
 		s.persist(ctx, snap)
 		hooks := skills.Hooks{
-			RunID:   l.run.ID,
-			Profile: l.req.Profile,
-			Display: l.req.Display,
-			Resume:  l.req.Resume,
-			Draft:   l.req.Draft,
-			DryRun:  l.req.DryRun,
+			RunID:     l.run.ID,
+			Profile:   l.req.Profile,
+			Display:   l.req.Display,
+			Resume:    l.req.Resume,
+			Draft:     l.req.Draft,
+			DryRun:    l.req.DryRun,
+			ResumeOf:  l.req.ResumeOf,
+			Confirmed: l.req.Confirmed,
 			Failed: func(f skills.Failure) {
 				l.mu.Lock()
 				l.run.Failure = &f
@@ -334,6 +344,8 @@ func (s *Service) execute(l *live) {
 		l.run.FinishedAt = s.now().Unix()
 		switch {
 		case l.run.Status == StatusCancelled:
+		case errors.Is(err, skills.ErrWaiting):
+			l.run.Status = StatusWaiting
 		case err != nil:
 			l.run.Status = StatusFailed
 			l.run.Error = textcap.Clean(err.Error(), 2000)
@@ -384,6 +396,7 @@ func (s *Service) call(ctx context.Context, req Request, h skills.Hooks) (out js
 }
 
 func (s *Service) persist(ctx context.Context, r SkillRun) {
+	r = s.hidden(r)
 	steps, _ := json.Marshal(r.Steps)
 	logs, _ := json.Marshal(r.Logs)
 	failure := ""
@@ -401,6 +414,30 @@ func (s *Service) persist(ctx context.Context, r SkillRun) {
 	if r.FinishedAt != 0 {
 		_ = s.q.PruneRuns(ctx, int64(s.cfg.Keep))
 	}
+}
+
+func (s *Service) hidden(r SkillRun) SkillRun {
+	if s.cfg.Hide == nil {
+		return r
+	}
+	text := func(v string) string { return string(s.cfg.Hide([]byte(v))) }
+	r.Error, r.Result = text(r.Error), s.cfg.Hide(r.Result)
+	r.Steps, r.Logs = slices.Clone(r.Steps), slices.Clone(r.Logs)
+	for i := range r.Steps {
+		r.Steps[i].Label = text(r.Steps[i].Label)
+	}
+	for i := range r.Logs {
+		r.Logs[i].Text = text(r.Logs[i].Text)
+	}
+	if r.Failure != nil {
+		if b, err := json.Marshal(r.Failure); err == nil {
+			var f skills.Failure
+			if json.Unmarshal(s.cfg.Hide(b), &f) == nil {
+				r.Failure = &f
+			}
+		}
+	}
+	return r
 }
 
 func (s *Service) Wait(ctx context.Context, id string, max time.Duration) (SkillRun, error) {
@@ -429,6 +466,9 @@ func (s *Service) Cancel(ctx context.Context, id string) (SkillRun, error) {
 		r, err := s.Get(ctx, id)
 		if err != nil {
 			return SkillRun{}, err
+		}
+		if r.Status == StatusWaiting {
+			return s.Settle(ctx, id, StatusCancelled, "cancelled", "")
 		}
 		return r, nil
 	}
@@ -463,7 +503,7 @@ func fromRow(r db.Run) SkillRun {
 	out := SkillRun{
 		ID: r.ID, Ref: r.Ref, Skill: r.Skill, Function: r.Function, Caller: r.Caller, CallerKind: r.CallerKind, CallerID: r.CallerID, TaskID: r.TaskID,
 		Profile: int(r.Profile), Display: int(r.Display), Status: r.Status, Error: r.Error, QueuedAt: r.QueuedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
-		Steps: []RunStep{}, Logs: []scripthost.Line{}, Work: r.WorkID, ResumeOf: r.ResumeOf,
+		Steps: []RunStep{}, Logs: []scripthost.Line{}, Work: r.WorkID, ResumeOf: r.ResumeOf, ContinuedAs: r.ContinuedAs,
 	}
 	if r.Failure != "" {
 		var f skills.Failure
@@ -590,6 +630,40 @@ func (s *Service) TakeLease(id string) (func(), bool) {
 	r := l.release
 	l.release = nil
 	return r, true
+}
+
+// Settle ends a run that waits for the owner, once: ErrNotFound when it no longer waits.
+func (s *Service) Settle(ctx context.Context, id, status, message, continuedAs string) (SkillRun, error) {
+	n, err := s.q.RunContinued(ctx, db.RunContinuedParams{Status: status, Error: textcap.Clean(message, 2000), ContinuedAs: continuedAs, ID: id})
+	if err != nil {
+		return SkillRun{}, ErrStorage
+	}
+	if n == 0 {
+		return SkillRun{}, ErrNotFound
+	}
+	r, err := s.Get(ctx, id)
+	if err == nil && status != StatusContinued {
+		s.mu.Lock()
+		hooks := slices.Clone(s.finished)
+		s.mu.Unlock()
+		for _, f := range hooks {
+			f(r)
+		}
+	}
+	return r, err
+}
+
+// Waiting are the runs that wait for the owner.
+func (s *Service) Waiting(ctx context.Context) []SkillRun {
+	rows, err := s.q.WaitingRuns(ctx)
+	if err != nil {
+		return nil
+	}
+	out := make([]SkillRun, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, fromRow(r))
+	}
+	return out
 }
 
 type Health struct {

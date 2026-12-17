@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -98,6 +100,9 @@ func TestAuthoringFlow(t *testing.T) {
 	if saved["saved"] != true {
 		t.Fatal(saved)
 	}
+	if ch, _ := saved["changed"].([]any); len(ch) != 1 || ch[0].(map[string]any)["added"] != 1.0 {
+		t.Fatal("the answer names no changed file", saved)
+	}
 	if sk, _ := e.sk.Get(ctx, "calc"); sk.Functions[0].Status != skills.StatusApproved {
 		t.Fatal("a draft leaves the approved version running")
 	}
@@ -158,23 +163,24 @@ func TestAuthoringFlow(t *testing.T) {
 }
 
 type fakeAsker struct {
+	toolbox.Asker
 	asked  []string
 	answer string
 }
 
-func (f *fakeAsker) Ask(_ context.Context, c toolbox.Caller, q string, _ []string) (string, error) {
-	f.asked = append(f.asked, c.ID+": "+q)
-	return "q1", nil
+func (f *fakeAsker) Ask(_ context.Context, c toolbox.Caller, q toolbox.Question) (asks.Ask, error) {
+	f.asked = append(f.asked, c.ID+": "+q.Title)
+	return asks.Ask{ID: "q1", Kind: asks.KindQuestion, Status: asks.StatusPending}, nil
 }
 
-func (f *fakeAsker) Answer(_ context.Context, c toolbox.Caller, id string) (string, string, error) {
+func (f *fakeAsker) Answer(_ context.Context, c toolbox.Caller, id string, _ time.Duration) (asks.Ask, error) {
 	if id != "q1" || c.ID != "builtin" {
-		return "", "", toolbox.ErrQuestion
+		return asks.Ask{}, toolbox.ErrQuestion
 	}
 	if f.answer == "" {
-		return "pending", "", nil
+		return asks.Ask{ID: id, Kind: asks.KindQuestion, Status: asks.StatusPending}, nil
 	}
-	return "answered", f.answer, nil
+	return asks.Ask{ID: id, Kind: asks.KindQuestion, Status: asks.StatusAnswered, Answer: f.answer}, nil
 }
 
 func TestAskOwner(t *testing.T) {
@@ -236,5 +242,70 @@ func TestSkillsTypesIndexAndNames(t *testing.T) {
 	got, err := e.box.Call(t.Context(), author, "skills_types", json.RawMessage(`{"names":["traffic","clock"]}`))
 	if err != nil || !strings.HasPrefix(got.Text, "not exported: clock") || !strings.Contains(got.Text, "export interface FlowFilter") || !strings.Contains(got.Text, "const db: {") {
 		t.Fatal(err, got.Text)
+	}
+}
+
+type skillCard struct {
+	Card struct {
+		Slug, State, Tests, Link string
+		Files                    []struct{ Path, Status, Patch string }
+		Problems                 []struct {
+			Error   bool
+			Message string
+		}
+		FailedTests, Reasons []string
+	}
+}
+
+func TestSkillCards(t *testing.T) {
+	e := setup(t, false)
+	call := func(tool string, args any) skillCard {
+		t.Helper()
+		b, _ := json.Marshal(args)
+		res, err := e.box.Call(toolbox.WithOrigin(t.Context(), "https://phone.example"), author, tool, b)
+		if err != nil {
+			t.Fatal(tool, err)
+		}
+		var out skillCard
+		if res.Card == nil || res.Card.Name != "skill-diff" || json.Unmarshal(res.Card.Data, &out) != nil {
+			t.Fatalf("%s: %+v", tool, res.Card)
+		}
+		return out
+	}
+	save := func(files map[string]string) skillCard {
+		list := []map[string]string{}
+		for p, c := range files {
+			list = append(list, map[string]string{"path": p, "content": c})
+		}
+		return call("skills_save", map[string]any{"slug": "calc", "files": list})
+	}
+	saved := save(map[string]string{"index.ts": calcIndex}).Card
+	if saved.State != "saved" || saved.Tests != "not-run" || len(saved.Files) != 1 || saved.Files[0].Status != "added" || !strings.HasPrefix(saved.Files[0].Patch, "@@") || saved.Link != "" {
+		t.Fatalf("%+v", saved)
+	}
+	if shown := call("skills_diff", map[string]string{"slug": "calc"}).Card; shown.State != "diff" || len(shown.Files) != 1 {
+		t.Fatalf("%+v", shown)
+	}
+	bare := setup(t, false)
+	if _, err := bare.box.Call(t.Context(), author, "skills_save", json.RawMessage(`{"slug":"calc","files":[{"path":"index.ts","content":`+strconv.Quote(calcIndex)+`}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	res, err := bare.box.Call(t.Context(), author, "skills_apply", json.RawMessage(`{"slug":"calc"}`))
+	if err != nil || !strings.Contains(string(res.Card.Data), `"state":"applied"`) || !strings.Contains(string(res.Card.Data), `"tests":"not-run"`) {
+		t.Fatal("a skill without tests passed them", err, string(res.Card.Data))
+	}
+	failing := `import { test, expect } from "popcan/test"
+test("no", () => { expect(1).toBe(2) })
+`
+	save(map[string]string{"calc.test.ts": failing})
+	if got := call("skills_apply", map[string]string{"slug": "calc"}).Card; got.State != "refused" || got.Tests != "failed" || len(got.FailedTests) != 1 || len(got.Files) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	save(map[string]string{"calc.test.ts": strings.Replace(failing, "toBe(2)", "toBe(1)", 1)})
+	if got := call("skills_apply", map[string]string{"slug": "calc"}).Card; got.State != "applied" || got.Tests != "passed" || len(got.Files) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	if got := save(map[string]string{"index.ts": calcIndex + "\nexport const broken = fn({\n"}).Card; len(got.Problems) == 0 || !got.Problems[0].Error {
+		t.Fatalf("%+v", got)
 	}
 }

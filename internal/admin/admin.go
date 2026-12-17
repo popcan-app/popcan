@@ -51,6 +51,14 @@ type AdminToken struct {
 	LastUsed int64    `json:"lastUsed,omitempty"`
 	Expires  int64    `json:"expires,omitempty"`
 	Revoked  int64    `json:"revoked,omitempty"`
+	// Autonomous clients run with nobody watching, so they never wait for the owner.
+	Autonomous bool `json:"autonomous"`
+	// Cards is the owner's word that the client shows cards.
+	Cards bool `json:"cards"`
+	// Mode is lite for everyday tools and dev for all its scopes give.
+	Mode string `json:"mode" enum:"lite,dev"`
+	// ChatRights is what the agent may do in a lite token's chats.
+	ChatRights string `json:"chatRights" enum:"token,agent"`
 }
 
 type AdminAbout struct {
@@ -184,7 +192,7 @@ func (s *Service) Tokens(ctx context.Context) ([]AdminToken, error) {
 		if len(out) == maxTokens {
 			break
 		}
-		t := AdminToken{ID: r.ID, Name: textcap.Line(r.Name, 80), Created: r.CreatedAt, LastUsed: r.LastUsedAt.Int64, Expires: r.ExpiresAt.Int64, Revoked: r.RevokedAt.Int64, Scopes: []string{}}
+		t := AdminToken{ID: r.ID, Name: textcap.Line(r.Name, 80), Created: r.CreatedAt, LastUsed: r.LastUsedAt.Int64, Expires: r.ExpiresAt.Int64, Revoked: r.RevokedAt.Int64, Autonomous: r.Autonomous == 1, Cards: r.Cards == 1, Mode: r.Mode, ChatRights: r.ChatRights, Scopes: []string{}}
 		_ = json.Unmarshal([]byte(r.Scopes), &t.Scopes)
 		if t.Scopes == nil {
 			t.Scopes = []string{}

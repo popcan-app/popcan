@@ -1,9 +1,14 @@
 @import "tailwindcss" source(none);
 @import "@popcan/tokens/tokens.css";
+@import "@popcan/tokens/widgets.css";
 @import "@popcan/tokens/theme.css";
 @import "@popcan/tokens/base.css";
 
 @source "./";
 @source "../../vendor/label/ui/src/components/widgets/*.tsx";
+@source "../../vendor/label/ui/src/components/widgets/face/*.tsx";
 @source "../../vendor/label/ui/src/components/widgets/accent.ts";
-@source "../../vendor/label/ui/src/components/{button,segmented-control,meter,skeleton,status-dot}.tsx";
+@source "../../vendor/label/ui/src/components/{button,callout,field,input,segmented-control,meter,skeleton,status-dot,step-track,tag}.tsx";
+@source "../../vendor/label/ui/src/components/tasks/run-timeline.tsx";
+@source "../../vendor/label/ui/src/components/data-display/diff-view.tsx";
+@source "../../vendor/label/ui/src/components/wallet/loyalty-card.tsx";

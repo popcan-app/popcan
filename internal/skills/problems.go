@@ -184,7 +184,7 @@ func (s *Service) lintSpec(meta Meta, fns []scripthost.FnSpec) scripthost.LintSp
 			"appdata.query": {Arg: 0, Need: "appdata:"}, "appdata.summary": {Arg: 0, Need: "appdata:"},
 		},
 		Sources:   []string{"codes"},
-		Sinks:     []string{"log", "warn", "step", "artifacts.*", "widgets.*", "notify.*"},
+		Sinks:     []string{"log", "warn", "step", "artifacts.*", "widgets.*", "notify.*", "ai.*"},
 		Actions:   []string{"devices"},
 		MetaNeeds: meta.Needs,
 	}

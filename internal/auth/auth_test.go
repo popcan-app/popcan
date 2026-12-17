@@ -157,3 +157,52 @@ func TestSignedInAt(t *testing.T) {
 		}
 	}
 }
+
+func TestAutonomousTokens(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	id, tok, err := s.CreateAPIToken(ctx, "cron", []string{"mcp.use"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, on := range []bool{false, true, false} {
+		if err := s.MarkAutonomous(ctx, id, on); err != nil {
+			t.Fatal(err)
+		}
+		if p, err := s.Authenticate(ctx, tok); err != nil || p.Autonomous != on {
+			t.Fatalf("%+v %v", p, err)
+		}
+	}
+	_ = s.RevokeAPIToken(ctx, id)
+	for _, gone := range []string{id, "tok_none"} {
+		if err := s.MarkAutonomous(ctx, gone, true); !errors.Is(err, ErrBadToken) {
+			t.Fatalf("%s: %v", gone, err)
+		}
+	}
+}
+
+func TestTokensWhoseClientShowsCards(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	id, tok, err := s.CreateAPIToken(ctx, "chat", []string{"mcp.use"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := s.Authenticate(ctx, tok); p.Cards {
+		t.Fatal("a new token is trusted with cards")
+	}
+	for _, on := range []bool{true, false} {
+		if err := s.MarkCards(ctx, id, on); err != nil {
+			t.Fatal(err)
+		}
+		if p, err := s.Authenticate(ctx, tok); err != nil || p.Cards != on {
+			t.Fatalf("%+v %v", p, err)
+		}
+	}
+	_ = s.RevokeAPIToken(ctx, id)
+	for _, gone := range []string{id, "tok_none"} {
+		if err := s.MarkCards(ctx, gone, true); !errors.Is(err, ErrBadToken) {
+			t.Fatalf("%s: %v", gone, err)
+		}
+	}
+}

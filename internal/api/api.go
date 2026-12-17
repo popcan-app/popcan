@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -42,6 +44,9 @@ func (r Request) Origin() string {
 	return "http://" + r.Host
 }
 
+// OriginOf is the address r came to.
+func OriginOf(r *http.Request) string { return Request{Host: r.Host, Secure: secure(r)}.Origin() }
+
 func (r Request) RP() auth.RP {
 	host := r.Host
 	if i := strings.LastIndexByte(host, ':'); i > 0 && !strings.Contains(host[i:], "]") {
@@ -80,6 +85,7 @@ type Server struct {
 	API     huma.API
 	auth    Authenticator
 	observe func(ctx context.Context, e Event)
+	hide    func([]byte) []byte
 	log     *slog.Logger
 
 	prefixMu sync.Mutex
@@ -119,11 +125,35 @@ func New(a Authenticator) *Server {
 	}
 	cfg.CreateHooks = nil
 	s := &Server{Mux: mux, auth: a, prefixes: map[string]string{}, log: slog.Default()}
+	cfg.Transformers = append(cfg.Transformers, s.hideFrom)
 	cfg.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", s.schemaName)
 	h := humago.New(mux, cfg)
 	s.API = h
 	h.UseMiddleware(s.middleware)
 	return s
+}
+
+// Hide is applied to every JSON answer that does not go to the owner's own session.
+func (s *Server) Hide(f func([]byte) []byte) { s.hide = f }
+
+func (s *Server) hideFrom(ctx huma.Context, _ string, v any) (any, error) {
+	if s.hide == nil || v == nil {
+		return v, nil
+	}
+	if _, raw := v.([]byte); raw {
+		return v, nil
+	}
+	if p, _ := PrincipalFrom(ctx.Context()); p.Kind == "owner" {
+		return v, nil
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	if out := s.hide(b); !bytes.Equal(out, b) {
+		return json.RawMessage(out), nil
+	}
+	return v, nil
 }
 
 func secure(r *http.Request) bool {
@@ -160,6 +190,10 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 				return
 			}
 			c = huma.WithValue(c, principalKey, p)
+			if !public && !mayCall(p, op.OperationID) {
+				_ = huma.WriteErr(s.API, c, http.StatusForbidden, liteRefusal)
+				return
+			}
 			if scope, _ := op.Metadata["scope"].(string); scope != "" && !p.Can(scope) {
 				_ = huma.WriteErr(s.API, c, http.StatusForbidden, "token lacks scope "+scope)
 				return

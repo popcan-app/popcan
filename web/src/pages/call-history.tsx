@@ -1,4 +1,5 @@
-import { CallList, LineTag, VoicemailPlayer, type CallEntry } from "@popcan/ui"
+import { CallList, Input, LineTag, VoicemailPlayer, type CallEntry } from "@popcan/ui"
+import { Search } from "lucide-react"
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import {
   callsHeard,
@@ -11,6 +12,7 @@ import {
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { when } from "../lib/format"
+import { useDebounced } from "../lib/use-debounced"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { usePhone } from "../shell/phone"
@@ -24,6 +26,7 @@ import {
   voiceLines,
   type CallNote,
 } from "./calls-model"
+import { CallTranscriptView } from "./call-transcript"
 import { shortLabel } from "./sip-model"
 
 type ListFilter = "all" | "missed" | "blocked" | "agent" | "voicemail"
@@ -112,9 +115,10 @@ function useCallAudio(onHeard: () => void) {
   return { state, toggle }
 }
 
-function useCallPages(filter: ListFilter, peer: string | undefined) {
-  const key = `calls:list:${filter}:${peer ?? ""}`
-  const q = useQuery(key, () => callsList({ limit: 50, filter, peer }), 30_000)
+function useCallPages(filter: ListFilter, peer: string | undefined, query: string) {
+  const key = `calls:list:${filter}:${peer ?? ""}:${query}`
+  const search = query || undefined
+  const q = useQuery(key, () => callsList({ limit: 50, filter, peer, q: search }), 30_000)
   const [more, setMore] = useState<{ key: string; items: CallRecord[]; next?: string }>({ key: "", items: [] })
   const [loadingMore, setLoadingMore] = useState(false)
   const extra = more.key === key ? more : undefined
@@ -123,7 +127,7 @@ function useCallPages(filter: ListFilter, peer: string | undefined) {
   const loadMore = () => {
     if (!next) return
     setLoadingMore(true)
-    callsList({ cursor: next, limit: 50, filter, peer })
+    callsList({ cursor: next, limit: 50, filter, peer, q: search })
       .then((r) => setMore({ key, items: [...(extra?.items ?? []), ...r.items], next: r.next }))
       .catch(() => {})
       .finally(() => setLoadingMore(false))
@@ -173,6 +177,8 @@ export function CallHistory({
   voice,
   outgoing,
   callBack = false,
+  searchable = false,
+  toText = false,
   onSelect,
   showAvatars,
   noteVariant,
@@ -187,6 +193,8 @@ export function CallHistory({
   voice: readonly string[]
   outgoing?: string
   callBack?: boolean
+  searchable?: boolean
+  toText?: boolean
   onSelect?: (c: CallRecord) => void
   showAvatars?: boolean
   noteVariant?: "line" | "box"
@@ -196,7 +204,10 @@ export function CallHistory({
 }) {
   const now = useNow(60_000)
   const { dial } = usePhone()
-  const pages = useCallPages(filter, peer)
+  const [text, setText] = useState("")
+  const [query, setQuery] = useState("")
+  const search = useDebounced(setQuery, 250)
+  const pages = useCallPages(filter, peer, query)
   const audio = useCallAudio(() => {
     pages.reload()
     onChanged?.()
@@ -216,20 +227,30 @@ export function CallHistory({
       line: lineTagOf(lines, c.line),
       note: noteText(callNote(c)),
       voicemail: c.media ? (
-        <VoicemailPlayer
-          {...kitProps.voicemailPlayer}
-          label={
-            c.media.kind === "voicemail"
-              ? t("inbox.calls.history.voicemail", { name })
-              : t("callsp.history.recording", { name })
-          }
-          durationSeconds={c.media.seconds}
-          peaks={c.media.peaks}
-          playing={audio.state.id === c.id && audio.state.playing}
-          loading={audio.state.id === c.id && audio.state.loading}
-          positionSeconds={audio.state.id === c.id ? audio.state.position : 0}
-          onPlayingChange={(p) => audio.toggle(c, p)}
-        />
+        <div className="grid min-w-0 gap-1.5">
+          <VoicemailPlayer
+            {...kitProps.voicemailPlayer}
+            label={
+              c.media.kind === "voicemail"
+                ? t("inbox.calls.history.voicemail", { name })
+                : t("callsp.history.recording", { name })
+            }
+            durationSeconds={c.media.seconds}
+            peaks={c.media.peaks}
+            playing={audio.state.id === c.id && audio.state.playing}
+            loading={audio.state.id === c.id && audio.state.loading}
+            positionSeconds={audio.state.id === c.id ? audio.state.position : 0}
+            onPlayingChange={(p) => audio.toggle(c, p)}
+          />
+          <CallTranscriptView
+            call={c.id}
+            name={name}
+            brief={c.transcript}
+            query={query}
+            allowed={toText}
+            onChanged={pages.reload}
+          />
+        </div>
       ) : undefined,
     }
   })
@@ -239,7 +260,7 @@ export function CallHistory({
     const line = dialLine(voice, c.line, outgoing)
     if (line) void dial(line, c.peer)
   }
-  return (
+  const list = (
     <CallList
       {...kitProps.callList}
       label={label}
@@ -258,13 +279,35 @@ export function CallHistory({
       state={q.loading && !q.data ? "loading" : q.error && !q.data ? "error" : undefined}
       error={q.error ? q.error.message || t("callsp.error") : undefined}
       onRetry={pages.reload}
-      emptyTitle={emptyTitle}
-      emptyDescription={emptyDescription}
+      emptyTitle={query ? t("callsp.search.empty") : emptyTitle}
+      emptyDescription={query ? undefined : emptyDescription}
       hasMore={Boolean(pages.next)}
       onLoadMore={pages.loadMore}
       loadingMore={pages.loadingMore}
       loadMoreLabel={t("app.loadMore")}
     />
+  )
+  if (!searchable) return list
+  return (
+    <>
+      <div className="flex min-w-0 border-b border-border px-3 py-1.5">
+        <Input
+          type="search"
+          variant="search"
+          aria-label={t("callsp.search.label")}
+          placeholder={t("callsp.search.placeholder")}
+          maxLength={100}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            search(e.target.value.trim())
+          }}
+          start={<Search />}
+          className="flex-1"
+        />
+      </div>
+      {list}
+    </>
   )
 }
 
@@ -275,6 +318,7 @@ export function useCallLines() {
     lines: ov.data?.lines ?? noLines,
     voice: voiceLines(calls.data?.routes ?? []),
     missed: calls.data?.missed ?? 0,
+    toText: calls.data?.toText ?? false,
     reload: () => {
       ov.reload()
       calls.reload()

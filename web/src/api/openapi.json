@@ -166,6 +166,19 @@
       "AdminToken": {
         "additionalProperties": false,
         "properties": {
+          "autonomous": {
+            "type": "boolean"
+          },
+          "cards": {
+            "type": "boolean"
+          },
+          "chatRights": {
+            "enum": [
+              "token",
+              "agent"
+            ],
+            "type": "string"
+          },
           "created": {
             "format": "int64",
             "type": "integer"
@@ -180,6 +193,13 @@
           "lastUsed": {
             "format": "int64",
             "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "lite",
+              "dev"
+            ],
+            "type": "string"
           },
           "name": {
             "type": "string"
@@ -199,7 +219,11 @@
           "id",
           "name",
           "scopes",
-          "created"
+          "created",
+          "autonomous",
+          "cards",
+          "mode",
+          "chatRights"
         ],
         "type": "object"
       },
@@ -266,11 +290,12 @@
         "additionalProperties": false,
         "properties": {
           "apiKey": {
+            "description": "Only compatible may go without one",
             "maxLength": 4096,
-            "minLength": 1,
             "type": "string"
           },
           "baseUrl": {
+            "description": "Needed for compatible; the only way to reach an address on the home network",
             "maxLength": 512,
             "type": "string"
           },
@@ -286,7 +311,10 @@
           },
           "provider": {
             "enum": [
-              "anthropic"
+              "anthropic",
+              "openai",
+              "compatible",
+              "gemini"
             ],
             "type": "string"
           }
@@ -294,8 +322,7 @@
         "required": [
           "name",
           "provider",
-          "model",
-          "apiKey"
+          "model"
         ],
         "type": "object"
       },
@@ -625,6 +652,72 @@
         "required": [
           "sql"
         ],
+        "type": "object"
+      },
+      "AskField": {
+        "additionalProperties": false,
+        "properties": {
+          "hint": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "choice",
+              "size",
+              "text",
+              "address",
+              "date",
+              "number",
+              "integer",
+              "boolean"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "max": {
+            "format": "double",
+            "type": "number"
+          },
+          "min": {
+            "format": "double",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "optional": {
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "label"
+        ],
+        "type": "object"
+      },
+      "AskPayment": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "Decimal amount; empty when it is not known",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "AuditEntry": {
@@ -1351,6 +1444,9 @@
               "voicemail"
             ],
             "type": "string"
+          },
+          "transcript": {
+            "$ref": "#/components/schemas/TranscriptBrief"
           }
         },
         "required": [
@@ -1415,6 +1511,58 @@
         ],
         "type": "object"
       },
+      "CallTranscript": {
+        "additionalProperties": false,
+        "properties": {
+          "call": {
+            "type": "string"
+          },
+          "parts": {
+            "description": "Untrusted text: callers say it and a model writes it down",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptPart"
+            },
+            "type": "array"
+          },
+          "problem": {
+            "enum": [
+              "unset",
+              "consent",
+              "key",
+              "budget",
+              "busy",
+              "provider",
+              "rejected",
+              "refused",
+              "gone",
+              "tooLong",
+              "off"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "writing",
+              "done",
+              "silent",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "call",
+          "state",
+          "updated",
+          "parts"
+        ],
+        "type": "object"
+      },
       "Calls-users-createRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1450,6 +1598,10 @@
             },
             "type": "array"
           },
+          "toText": {
+            "description": "Recordings are turned into text",
+            "type": "boolean"
+          },
           "trunks": {
             "items": {
               "$ref": "#/components/schemas/SipTrunk"
@@ -1474,7 +1626,8 @@
           "endpoint",
           "live",
           "missed",
-          "unheard"
+          "unheard",
+          "toText"
         ],
         "type": "object"
       },
@@ -1537,6 +1690,16 @@
       "CardResult": {
         "additionalProperties": false,
         "properties": {
+          "card": {
+            "$ref": "#/components/schemas/ChatCard"
+          },
+          "images": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Pictures the card shows, as data URLs",
+            "type": "object"
+          },
           "text": {
             "type": "string"
           }
@@ -1563,6 +1726,10 @@
       "Chat": {
         "additionalProperties": false,
         "properties": {
+          "client": {
+            "description": "The API client that opened the chat with its token and the only one that writes in it",
+            "type": "string"
+          },
           "connection": {
             "type": "string"
           },
@@ -1597,7 +1764,8 @@
             "enum": [
               "chat",
               "task",
-              "repair"
+              "repair",
+              "client"
             ],
             "type": "string"
           },
@@ -1660,10 +1828,12 @@
             "type": "string"
           },
           "role": {
+            "description": "client is the API client that opened the chat",
             "enum": [
               "you",
               "agent",
-              "tool"
+              "tool",
+              "client"
             ],
             "type": "string"
           },
@@ -6977,6 +7147,11 @@
             "maxItems": 64,
             "type": "array"
           },
+          "rev": {
+            "description": "Grows with every tap and save of the widget",
+            "format": "int64",
+            "type": "integer"
+          },
           "size": {
             "enum": [
               "s",
@@ -6991,6 +7166,13 @@
           },
           "source": {
             "type": "string"
+          },
+          "taps": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The action id of everything that can be pressed, by its place in the definition; widgets-tap takes it",
+            "type": "object"
           },
           "title": {
             "type": "string"
@@ -7272,7 +7454,7 @@
         "additionalProperties": false,
         "properties": {
           "answer": {
-            "maxLength": 2000,
+            "maxLength": 16384,
             "type": "string"
           },
           "nonce": {
@@ -7419,6 +7601,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "fields": {
+            "description": "A question that takes several values: its answer is a JSON object by field name",
+            "items": {
+              "$ref": "#/components/schemas/AskField"
+            },
+            "type": "array"
+          },
           "id": {
             "type": "string"
           },
@@ -7428,7 +7617,8 @@
               "question",
               "notification",
               "message",
-              "info"
+              "info",
+              "signin"
             ],
             "type": "string"
           },
@@ -7444,6 +7634,10 @@
             },
             "type": "array"
           },
+          "payment": {
+            "$ref": "#/components/schemas/AskPayment",
+            "description": "What an approval would pay"
+          },
           "reply": {
             "type": "boolean"
           },
@@ -7451,6 +7645,10 @@
             "type": "string"
           },
           "senderKey": {
+            "type": "string"
+          },
+          "signIn": {
+            "description": "The sign-in request this item is the copy of",
             "type": "string"
           },
           "skill": {
@@ -9684,6 +9882,25 @@
         ],
         "type": "object"
       },
+      "Model-role-setRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "model": {
+            "description": "Empty uses the connection's own model",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection"
+        ],
+        "type": "object"
+      },
       "ModelConnection": {
         "additionalProperties": false,
         "properties": {
@@ -9716,6 +9933,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "local": {
+            "description": "The address is on this server or the home network, and nothing else is reached through this connection; the server there may pass on what it gets",
+            "type": "boolean"
+          },
           "model": {
             "description": "Empty when the external agent picks its own",
             "type": "string"
@@ -9724,7 +9945,7 @@
             "type": "string"
           },
           "provider": {
-            "description": "anthropic, or the id of the external agent",
+            "description": "anthropic, openai, compatible (any server with OpenAI's API), gemini, or the id of the external agent",
             "type": "string"
           },
           "signInCommand": {
@@ -9763,6 +9984,68 @@
           "default",
           "testOk",
           "createdAt"
+        ],
+        "type": "object"
+      },
+      "ModelRole": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The host that gets the data of this role",
+            "type": "string"
+          },
+          "connection": {
+            "description": "The owner's pick; empty when none is set",
+            "type": "string"
+          },
+          "connectionName": {
+            "type": "string"
+          },
+          "from": {
+            "description": "The role this one falls back to while it has no pick",
+            "type": "string"
+          },
+          "local": {
+            "description": "The host is on this server or the home network",
+            "type": "boolean"
+          },
+          "model": {
+            "description": "The owner's pick; empty for the connection's own model",
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why skills cannot use the role now",
+            "enum": [
+              "unset",
+              "external",
+              "consent",
+              "key"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "agent",
+              "fast",
+              "vision",
+              "image",
+              "stt",
+              "tts",
+              "embedding"
+            ],
+            "type": "string"
+          },
+          "usedModel": {
+            "description": "The model calls of this role go to",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "local"
         ],
         "type": "object"
       },
@@ -11663,6 +11946,25 @@
         ],
         "type": "object"
       },
+      "SavedSignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "SendBody": {
         "additionalProperties": false,
         "properties": {
@@ -11893,6 +12195,122 @@
         "required": [
           "url",
           "expiresAt"
+        ],
+        "type": "object"
+      },
+      "SignInField": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "login",
+              "password",
+              "code",
+              "secret"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "SignInView": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "description": "The app is signed with another certificate than when its saved sign-in was last used",
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/SignInField"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "The agent's own words",
+            "type": "string"
+          },
+          "saved": {
+            "description": "Sign-ins of this app or site already in Stash",
+            "items": {
+              "$ref": "#/components/schemas/SavedSignIn"
+            },
+            "type": "array"
+          },
+          "site": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "answered",
+              "denied",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "who": {
+            "description": "The agent or client that asks",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "who",
+          "reason",
+          "label",
+          "fields",
+          "changed",
+          "expiresAt",
+          "saved"
+        ],
+        "type": "object"
+      },
+      "Signin-answerRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "deny": {
+            "type": "boolean"
+          },
+          "nonce": {
+            "type": "string"
+          },
+          "saved": {
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "nonce"
         ],
         "type": "object"
       },
@@ -12389,6 +12807,10 @@
           "callerKind": {
             "type": "string"
           },
+          "continuedAs": {
+            "description": "The run that went on after the owner signed in",
+            "type": "string"
+          },
           "display": {
             "format": "int64",
             "type": "integer"
@@ -12446,7 +12868,9 @@
               "done",
               "failed",
               "cancelled",
-              "queued-timeout"
+              "queued-timeout",
+              "waiting",
+              "continued"
             ],
             "type": "string"
           },
@@ -13805,6 +14229,112 @@
         ],
         "type": "object"
       },
+      "TapAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "inbox": {
+            "description": "The Inbox item where the owner confirms the payment",
+            "type": "string"
+          },
+          "open": {
+            "description": "The page of the panel to open",
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "done",
+              "started",
+              "confirm",
+              "answered",
+              "open",
+              "stale",
+              "refused"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why nothing was done",
+            "enum": [
+              "changed",
+              "input",
+              "nothing_to_undo",
+              "limit",
+              "not_approved",
+              "paused",
+              "busy",
+              "gone",
+              "failed",
+              "lost",
+              "denied"
+            ],
+            "type": "string"
+          },
+          "repeated": {
+            "description": "This tap had already come; it was not done again",
+            "type": "boolean"
+          },
+          "run": {
+            "description": "The run the tap started, or the run to open",
+            "type": "string"
+          },
+          "widget": {
+            "$ref": "#/components/schemas/HomeWidget",
+            "description": "The widget as it is now; absent when it is not shown"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "TapRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "The id from the widget's taps",
+            "maxLength": 16,
+            "minLength": 16,
+            "pattern": "^[a-z2-7]+$",
+            "type": "string"
+          },
+          "done": {
+            "description": "For a check: ticked or not",
+            "type": "boolean"
+          },
+          "fields": {
+            "additionalProperties": {},
+            "description": "For a button with fields: their values by name",
+            "type": "object"
+          },
+          "key": {
+            "description": "Made anew for every press and sent again with a retry",
+            "maxLength": 64,
+            "minLength": 16,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "text": {
+            "description": "For a prompt",
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "undo": {
+            "description": "For a check or a counter: take the last tap back",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "updatedAt of the widget the owner looked at",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "version",
+          "key"
+        ],
+        "type": "object"
+      },
       "Task": {
         "additionalProperties": false,
         "properties": {
@@ -14036,15 +14566,67 @@
         ],
         "type": "object"
       },
+      "Tokens-autonomousRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "autonomous": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "autonomous"
+        ],
+        "type": "object"
+      },
+      "Tokens-cardsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "cards": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cards"
+        ],
+        "type": "object"
+      },
+      "Tokens-chat-rightsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "rights": {
+            "enum": [
+              "token",
+              "agent"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "rights"
+        ],
+        "type": "object"
+      },
       "Tokens-createRequest": {
         "additionalProperties": false,
         "properties": {
+          "autonomous": {
+            "description": "The client runs with nobody watching: it never waits for the owner",
+            "type": "boolean"
+          },
           "days": {
             "description": "Lifetime in days; 0 or more than the owner's limit gives the limit",
             "format": "int64",
             "maximum": 3650,
             "minimum": 0,
             "type": "integer"
+          },
+          "mode": {
+            "description": "lite (the default) offers everyday tools and the owner's agent; dev also offers everything that writes code or drives the phone, as far as the scopes go",
+            "enum": [
+              "lite",
+              "dev"
+            ],
+            "type": "string"
           },
           "name": {
             "maxLength": 80,
@@ -14061,6 +14643,22 @@
         "required": [
           "name",
           "scopes"
+        ],
+        "type": "object"
+      },
+      "Tokens-modeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "lite",
+              "dev"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
         ],
         "type": "object"
       },
@@ -14221,6 +14819,88 @@
           "items",
           "total",
           "measuredDirectOnlyForRouted"
+        ],
+        "type": "object"
+      },
+      "TranscriptBrief": {
+        "additionalProperties": false,
+        "properties": {
+          "excerpt": {
+            "description": "The beginning, or the place a search found. Untrusted: callers say it and a model writes it down",
+            "type": "string"
+          },
+          "more": {
+            "description": "There is more text than the excerpt",
+            "type": "boolean"
+          },
+          "problem": {
+            "description": "Why it waits or failed",
+            "enum": [
+              "unset",
+              "consent",
+              "key",
+              "budget",
+              "busy",
+              "provider",
+              "rejected",
+              "refused",
+              "gone",
+              "tooLong",
+              "off"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "writing",
+              "done",
+              "silent",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "more"
+        ],
+        "type": "object"
+      },
+      "TranscriptPart": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "Seconds from the start of the recording",
+            "format": "int64",
+            "type": "integer"
+          },
+          "missing": {
+            "description": "The model refused this part",
+            "type": "boolean"
+          },
+          "side": {
+            "description": "you is the owner's side of the line; both when the recording has one channel",
+            "enum": [
+              "them",
+              "you",
+              "both"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "to": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "side",
+          "from",
+          "to",
+          "text"
         ],
         "type": "object"
       },
@@ -15462,11 +16142,12 @@
               "enum": [
                 "task.failed",
                 "backup.finished",
-                "backup.failed"
+                "backup.failed",
+                "call.transcribed"
               ],
               "type": "string"
             },
-            "maxItems": 3,
+            "maxItems": 4,
             "minItems": 1,
             "type": "array"
           },
@@ -15517,6 +16198,13 @@
             ],
             "type": "string"
           },
+          "answers": {
+            "description": "What the owner answered through blocks whose action is answer, newest last",
+            "items": {
+              "$ref": "#/components/schemas/WidgetAnswer"
+            },
+            "type": "array"
+          },
           "blocks": {
             "description": "Blocks of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget",
             "items": {
@@ -15541,7 +16229,17 @@
                     "cta",
                     "shortcuts",
                     "gallery",
-                    "wallet"
+                    "wallet",
+                    "scroll",
+                    "prompt",
+                    "check",
+                    "counter",
+                    "choice",
+                    "reveal",
+                    "timer",
+                    "steps",
+                    "heatmap",
+                    "split"
                   ],
                   "type": "string"
                 }
@@ -15557,6 +16255,11 @@
           "createdAt": {
             "format": "int64",
             "type": "integer"
+          },
+          "face": {
+            "additionalProperties": true,
+            "description": "The widget's face of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget",
+            "type": "object"
           },
           "flush": {
             "type": "boolean"
@@ -15580,6 +16283,11 @@
             "type": "string"
           },
           "position": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rev": {
+            "description": "Grows with every tap and save",
             "format": "int64",
             "type": "integer"
           },
@@ -15620,7 +16328,35 @@
           "position",
           "hidden",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "rev"
+        ],
+        "type": "object"
+      },
+      "WidgetAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "block": {
+            "description": "The block's id, or its label when it has none",
+            "type": "string"
+          },
+          "id": {
+            "description": "The chosen option",
+            "type": "string"
+          },
+          "text": {
+            "description": "The option's label or the text the owner typed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "block",
+          "text",
+          "at"
         ],
         "type": "object"
       },
@@ -15654,7 +16390,17 @@
                     "cta",
                     "shortcuts",
                     "gallery",
-                    "wallet"
+                    "wallet",
+                    "scroll",
+                    "prompt",
+                    "check",
+                    "counter",
+                    "choice",
+                    "reveal",
+                    "timer",
+                    "steps",
+                    "heatmap",
+                    "split"
                   ],
                   "type": "string"
                 }
@@ -15666,6 +16412,11 @@
             },
             "maxItems": 64,
             "type": "array"
+          },
+          "face": {
+            "additionalProperties": true,
+            "description": "The widget's face of the label kit's widget schema version 1 (widget.schema.json), parsed by the panel with parseWidget",
+            "type": "object"
           },
           "flush": {
             "type": "boolean"
@@ -15708,6 +16459,28 @@
           "id",
           "title",
           "blocks"
+        ],
+        "type": "object"
+      },
+      "Widgets-revealRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "block": {
+            "description": "The block's place in the shown widget",
+            "format": "int64",
+            "maximum": 63,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "updatedAt": {
+            "description": "updatedAt of the widget the owner looked at",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "block",
+          "updatedAt"
         ],
         "type": "object"
       },
@@ -16087,6 +16860,87 @@
       }
     },
     "/api/v1/agent/chats/{id}/items/{item}/card": {
+      "get": {
+        "description": "For cards that show something that goes on. Takes only the tools the card names.",
+        "operationId": "agent-chat-card-read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tool",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A JSON object",
+            "explode": false,
+            "in": "query",
+            "name": "arguments",
+            "schema": {
+              "description": "A JSON object",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.chat"
+            ]
+          }
+        ],
+        "summary": "Call a tool a card in the chat may call and that changes nothing, with the agent's rights",
+        "tags": [
+          "Agent"
+        ]
+      },
       "post": {
         "description": "Takes only the tools the card names, with the scopes that both the agent and the caller hold.",
         "operationId": "agent-chat-card",
@@ -19420,6 +20274,17 @@
               "maxLength": 64,
               "type": "string"
             }
+          },
+          {
+            "description": "Text in numbers, contact names and transcripts",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text in numbers, contact names and transcripts",
+              "maxLength": 100,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -19900,6 +20765,101 @@
           }
         ],
         "summary": "Mark a voicemail or recording as heard",
+        "tags": [
+          "Calls"
+        ]
+      }
+    },
+    "/api/v1/calls/{id}/transcript": {
+      "get": {
+        "operationId": "calls-transcript",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallTranscript"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.read"
+            ]
+          }
+        ],
+        "summary": "What was said in a recorded call; for tokens only when the owner lets agents read everything on their lines",
+        "tags": [
+          "Calls"
+        ]
+      },
+      "post": {
+        "operationId": "calls-transcribe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "numbers.write"
+            ]
+          }
+        ],
+        "summary": "Turn a recording into text, or do it again",
         "tags": [
           "Calls"
         ]
@@ -28266,6 +29226,178 @@
         ]
       }
     },
+    "/api/v1/models/roles": {
+      "get": {
+        "operationId": "model-roles",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelRole"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.read"
+            ]
+          }
+        ],
+        "summary": "Which model does which kind of work, and where the data of each goes",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/models/roles/{role}": {
+      "delete": {
+        "operationId": "model-role-clear",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "enum": [
+                "fast",
+                "vision",
+                "image",
+                "stt",
+                "tts",
+                "embedding"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRole"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Take a kind of work back (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      },
+      "put": {
+        "description": "For the role agent this makes the connection the default of the built-in agent and changes the connection's model.",
+        "operationId": "model-role-set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "enum": [
+                "agent",
+                "fast",
+                "vision",
+                "image",
+                "stt",
+                "tts",
+                "embedding"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Model-role-setRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRole"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Give a kind of work to a connection (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
     "/api/v1/network/apps/{package}/exit": {
       "get": {
         "operationId": "net-app-exit-get",
@@ -31471,6 +32603,100 @@
         "summary": "Counts, activity and status for the window shell",
         "tags": [
           "Shell"
+        ]
+      }
+    },
+    "/api/v1/signin/{id}": {
+      "get": {
+        "operationId": "signin-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A sign-in an agent asks for (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/signin/{id}/answer": {
+      "post": {
+        "operationId": "signin-answer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Signin-answerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Give the sign-in, pick a saved one or refuse (owner session only); 409 when it is already answered or expired",
+        "tags": [
+          "Stash"
         ]
       }
     },
@@ -34965,6 +36191,186 @@
         ]
       }
     },
+    "/api/v1/tokens/{id}/autonomous": {
+      "put": {
+        "operationId": "tokens-autonomous",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tokens-autonomousRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say whether the token's client runs with nobody watching",
+        "tags": [
+          "Session"
+        ]
+      }
+    },
+    "/api/v1/tokens/{id}/cards": {
+      "put": {
+        "operationId": "tokens-cards",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tokens-cardsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say whether the token's client shows cards, so the owner may approve payments and confirmations in it",
+        "tags": [
+          "Session"
+        ]
+      }
+    },
+    "/api/v1/tokens/{id}/chat-rights": {
+      "put": {
+        "operationId": "tokens-chat-rights",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tokens-chat-rightsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pick what the agent may do in a lite token's chats: what the token may, or all the agent may",
+        "tags": [
+          "Session"
+        ]
+      }
+    },
+    "/api/v1/tokens/{id}/mode": {
+      "put": {
+        "operationId": "tokens-mode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tokens-modeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Pick what a token's client gets: everyday tools or the developer's",
+        "tags": [
+          "Session"
+        ]
+      }
+    },
     "/api/v1/traces": {
       "get": {
         "operationId": "traces-list",
@@ -37139,6 +38545,148 @@
           }
         ],
         "summary": "Change a widget's size, tone, position or visibility",
+        "tags": [
+          "Widgets"
+        ]
+      }
+    },
+    "/api/v1/widgets/{id}/reveal": {
+      "post": {
+        "operationId": "widgets-reveal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 48,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Widgets-revealRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "description": "What a reveal block hides: words, or a code drawn as modules or bars",
+                  "properties": {
+                    "code": {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "widgets.write"
+            ]
+          }
+        ],
+        "summary": "Show the secret of a widget's reveal block (owner session only)",
+        "tags": [
+          "Widgets"
+        ]
+      }
+    },
+    "/api/v1/widgets/{id}/tap": {
+      "post": {
+        "operationId": "widgets-tap",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 48,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TapRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TapAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "widgets.write"
+            ]
+          }
+        ],
+        "summary": "Do what the owner pressed on a widget, once for a key (owner session only)",
         "tags": [
           "Widgets"
         ]

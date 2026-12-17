@@ -44,3 +44,9 @@ test("a module is traced to its package", async () => {
   expect(await packageOf(react)).toMatch(/^react \d/)
   expect(await packageOf("/src/cards/hosted.tsx")).toBeUndefined()
 })
+
+test("a card names its strings whole, since the page carries only those found in its script", async () => {
+  const dir = new URL("src/cards/", import.meta.url).pathname
+  for (const file of new Bun.Glob("*.{ts,tsx}").scanSync(dir))
+    expect([file, /\bt\(`/.test(await Bun.file(dir + file).text())]).toEqual([file, false])
+})

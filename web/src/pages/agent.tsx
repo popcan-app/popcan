@@ -25,6 +25,7 @@ import {
   SelectTrigger,
   SettingsGroup,
   SettingsRow,
+  SettingsSelect,
   SourceList,
   SourceListItem,
   StatusDot,
@@ -73,15 +74,19 @@ import {
   chatPick,
   chatRoute,
   MCP_SCOPE,
-  MCP_SCOPES,
+  mcpScopes,
   mcpTokenScopes,
   parseBudget,
   problemOf,
   settingMap,
   toMessages,
+  type TokenMode,
 } from "./agent-model"
-import { PromptRules, RiskySteps } from "./agent-rules"
+import { Approvals } from "./agent-approvals"
+import { ModelRoles } from "./agent-roles"
+import { PromptRules } from "./agent-rules"
 import { ScreenFrame } from "./screen-frame"
+import { modeHint, modeOf, tokenModes } from "./settings-tokens"
 import { kitProps } from "../i18n/kit.gen"
 
 type AgentTab = "chats" | "conn" | "set"
@@ -175,6 +180,7 @@ function ChatInspector({
             label={t("agentp.chat.tokens")}
             value={t("agentp.chat.tokensValue", { input: chat.inputTokens, output: chat.outputTokens })}
           />
+          {chat.client && <KeyValueRow label={t("agentp.chat.source")} value={<bdi>{chat.client}</bdi>} />}
           {chat.source === "task" && <KeyValueRow label={t("agentp.chat.source")} value={t("agentp.chat.fromTask")} />}
         </KeyValueList>
       </InspectorGroup>
@@ -299,6 +305,7 @@ function Chats({
   const { list, view, id } = chats
   const chat = view.data?.chat
   const live = chat?.status === "running"
+  const byClient = chat?.source === "client"
   const { pick, setPick } = chats
   const conn = chatPick(connections, pick.connection)
   return (
@@ -323,7 +330,7 @@ function Chats({
                     iconTone="agent"
                     icon={<MessageSquare />}
                     label={c.title || t("agent.chats.new")}
-                    description={when(c.updatedAt, now)}
+                    description={c.client ? `${c.client} · ${when(c.updatedAt, now)}` : when(c.updatedAt, now)}
                     selected={c.id === id}
                     badge={
                       c.status === "running" ? <StatusDot status="busy" label={t("agent.chats.running")} /> : undefined
@@ -348,6 +355,7 @@ function Chats({
                 ? toMessages(view.data.items, clock, outputNotes(), (item, card) => chatCard(id, item, card))
                 : []
             }
+            {...(chat?.client ? { youLabel: chat.client } : {})}
             typing={live}
             agentLabel={conn?.name ?? t("agentp.builtIn")}
             empty={<Empty icon={<Bot />} title={t("agentp.chat.empty")} description={t("agentp.chat.emptyHint")} />}
@@ -377,8 +385,14 @@ function Chats({
             onSend={chats.send}
             running={live}
             onStop={chat ? () => chats.act(agentChatCancel({ id: chat.id })) : undefined}
-            disabled={!chats.ready}
-            busyReason={chats.ready ? undefined : t("agentp.chat.notReady")}
+            disabled={!chats.ready || byClient}
+            busyReason={
+              byClient
+                ? t("agentp.chat.clientOnly", { name: chat.client ?? "" })
+                : chats.ready
+                  ? undefined
+                  : t("agentp.chat.notReady")
+            }
           />
         </div>
       </div>
@@ -402,13 +416,15 @@ function Copy({ value }: { value: string }) {
 
 function McpClients() {
   const [name, setName] = useState("")
-  const [scopes, setScopes] = useState<string[]>(["skills.read", "skills.run", "devices.read"])
+  const [scopes, setScopes] = useState<string[]>(["skills.read", "skills.run", "agent.chat", "devices.read"])
+  const [mode, setMode] = useState<TokenMode>("lite")
+  const offered = mcpScopes(mode)
   const [token, setToken] = useState<string>()
   const [error, setError] = useState<string>()
   const endpoint = `${location.origin}/mcp`
   const now = useNow(60_000)
   const tokens = useQuery("mcp-tokens", () => tokensList())
-  const caps = MCP_SCOPES.map((id) => ({ id, label: id, group: id.split(".")[0] ?? id }))
+  const caps = mcpScopes("lite").map((id) => ({ id, label: id, group: id.split(".")[0] ?? id }))
   return (
     <SettingsGroup title={t("agent.data.access.mcp")}>
       <TokenList
@@ -436,9 +452,20 @@ function McpClients() {
           <Copy value={endpoint} />
         </span>
       </SettingsRow>
-      <SettingsRow label={t("agentp.mcp.scopes")} description={t("agentp.mcp.scopesHint")}>
+      <SettingsRow label={t("settings.access.mode.title")} description={modeHint(mode)}>
+        <SettingsSelect
+          label={t("settings.access.mode.title")}
+          value={mode}
+          options={tokenModes()}
+          onValueChange={(v) => setMode(modeOf(v))}
+        />
+      </SettingsRow>
+      <SettingsRow
+        label={t("agentp.mcp.scopes")}
+        description={mode === "lite" ? t("agentp.mcp.scopesHintLite") : t("agentp.mcp.scopesHint")}
+      >
         <span className="flex min-w-0 flex-wrap justify-end gap-1.5">
-          {MCP_SCOPES.map((s) => {
+          {offered.map((s) => {
             const on = scopes.includes(s)
             return (
               <button
@@ -462,7 +489,7 @@ function McpClients() {
           onSubmit={(e) => {
             e.preventDefault()
             setError(undefined)
-            tokensCreate({ name: name.trim(), scopes: mcpTokenScopes(scopes) })
+            tokensCreate({ name: name.trim(), mode, scopes: mcpTokenScopes(scopes, mode) })
               .then((r) => {
                 setToken(r.token)
                 setName("")
@@ -479,7 +506,7 @@ function McpClients() {
             required
             onChange={(e) => setName(e.target.value)}
           />
-          <Button type="submit" variant="primary" disabled={!name.trim() || scopes.length === 0}>
+          <Button type="submit" variant="primary" disabled={!name.trim() || mcpTokenScopes(scopes, mode).length < 2}>
             <KeyRound aria-hidden />
             {t("agentp.mcp.create")}
           </Button>
@@ -520,6 +547,7 @@ function ConnectionsView({
         ) : (
           <Connections list={list} status={status} onChanged={onChanged} />
         )}
+        {list.data ? <ModelRoles connections={list.data} onChanged={onChanged} /> : null}
         <McpClients />
       </div>
     </ScrollArea>
@@ -599,7 +627,6 @@ const GROUPS: readonly { title: MessageKey; keys: readonly string[] }[] = [
       "agent.httpAllow",
       "agent.httpDeny",
       "sandbox.enabled",
-      "agent.reviewDrafts",
       "mcp.enabled",
     ],
   },
@@ -618,7 +645,7 @@ function SettingsView({ status, onSaved }: { status: AgentStatus | undefined; on
     <ScrollArea label={t("agentp.settings")} className="h-full min-h-0">
       <div className="grid max-w-180 min-w-0 gap-5 px-4.5 py-4">
         <PromptRules setting={map.get("agent.rules")} status={status} onSaved={saved} />
-        <RiskySteps setting={map.get("agent.askRisky")} status={status} onSaved={saved} />
+        <Approvals settings={map} status={status} onSaved={saved} />
         {GROUPS.map((g) => (
           <SettingsGroup key={g.title} title={t(g.title)}>
             {g.keys.map((k) => {

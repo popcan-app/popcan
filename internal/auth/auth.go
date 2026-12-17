@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -42,15 +43,47 @@ const (
 	failWindow   = 10 * time.Minute
 	maxFailures  = 20
 	maxTokenName = 80
+
+	// ModeLite tokens get no tool that writes code or reaches the phone, its traffic or app data. New tokens start with it.
+	ModeLite = "lite"
+	ModeDev  = "dev"
+
+	// ChatToken keeps the agent in a lite token's chats within the token's scopes; ChatAgent gives it the agent's own.
+	ChatToken = "token"
+	ChatAgent = "agent"
 )
+
+// liteScopes are all a lite token may use itself. A scope missing here is refused, so a new one starts refused.
+var liteScopes = []string{
+	"mcp.use", "agent.chat", "skills.run", "wallet.read", "wallet.write", "calendar.read", "calendar.write",
+	"contacts.read", "contacts.write", "tasks.read", "tasks.write", "inbox.read", "inbox.write",
+}
 
 type Principal struct {
 	Kind    string
 	TokenID string
 	Scopes  []string
+	// Autonomous tokens belong to a program that runs with nobody watching.
+	Autonomous bool
+	// Cards says the owner vouches that the token's client shows MCP Apps cards.
+	Cards bool
+	Mode  string
+	// ChatRights is what the agent may do in this token's chats: ChatToken or ChatAgent.
+	ChatRights string
+	Name       string
 }
 
+// Lite is whether the owner keeps the token to everyday tools.
+func (p Principal) Lite() bool { return p.Kind == "token" && p.Mode == ModeLite }
+
+// Can says what the token may do itself: its scopes, narrowed by its mode.
 func (p Principal) Can(scope string) bool {
+	return p.Holds(scope) && (!p.Lite() || slices.Contains(liteScopes, scope))
+}
+
+// Holds says whether the owner gave the scope, whatever the mode. It limits what approved skills and the agent do
+// for the token; what the token reaches itself is up to Can.
+func (p Principal) Holds(scope string) bool {
 	if p.Kind == "owner" {
 		return true
 	}
@@ -291,7 +324,14 @@ func (s *Service) expired(t db.ApiToken) bool {
 func tokenPrincipal(t db.ApiToken) Principal {
 	var scopes []string
 	_ = json.Unmarshal([]byte(t.Scopes), &scopes)
-	return Principal{Kind: "token", TokenID: t.ID, Scopes: scopes}
+	p := Principal{Kind: "token", TokenID: t.ID, Scopes: scopes, Autonomous: t.Autonomous == 1, Cards: t.Cards == 1, Mode: ModeLite, ChatRights: ChatToken, Name: t.Name}
+	if t.Mode == ModeDev {
+		p.Mode = ModeDev
+	}
+	if t.ChatRights == ChatAgent {
+		p.ChatRights = ChatAgent
+	}
+	return p
 }
 
 func (s *Service) TokenPrincipal(ctx context.Context, id string) (Principal, error) {
@@ -302,12 +342,17 @@ func (s *Service) TokenPrincipal(ctx context.Context, id string) (Principal, err
 	return tokenPrincipal(t), nil
 }
 
+// CreateAPIToken makes a token in the developer mode. What the owner creates goes through CreateOwnerToken.
 func (s *Service) CreateAPIToken(ctx context.Context, name string, scopes []string) (id, token string, err error) {
-	return s.createAPIToken(ctx, name, scopes, 0)
+	return s.createAPIToken(ctx, name, scopes, 0, ModeDev)
 }
 
-func (s *Service) CreateOwnerToken(ctx context.Context, name string, scopes []string, ttl time.Duration) (id, token string, expires time.Time, err error) {
-	if ttl < 0 {
+// CreateOwnerToken makes a token in the mode the owner picked, lite when they did not.
+func (s *Service) CreateOwnerToken(ctx context.Context, name string, scopes []string, ttl time.Duration, mode string) (id, token string, expires time.Time, err error) {
+	if mode == "" {
+		mode = ModeLite
+	}
+	if ttl < 0 || mode != ModeLite && mode != ModeDev {
 		return "", "", time.Time{}, ErrBadToken
 	}
 	if max := s.TokenMaxAge(ctx); max > 0 && (ttl == 0 || ttl > max) {
@@ -316,11 +361,11 @@ func (s *Service) CreateOwnerToken(ctx context.Context, name string, scopes []st
 	if ttl > 0 {
 		expires = s.now().Add(ttl)
 	}
-	id, token, err = s.createAPIToken(ctx, name, scopes, ttl)
+	id, token, err = s.createAPIToken(ctx, name, scopes, ttl, mode)
 	return id, token, expires, err
 }
 
-func (s *Service) createAPIToken(ctx context.Context, name string, scopes []string, ttl time.Duration) (id, token string, err error) {
+func (s *Service) createAPIToken(ctx context.Context, name string, scopes []string, ttl time.Duration, mode string) (id, token string, err error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > maxTokenName || len(scopes) == 0 || len(scopes) > 64 {
 		return "", "", ErrBadToken
@@ -335,8 +380,58 @@ func (s *Service) createAPIToken(ctx context.Context, name string, scopes []stri
 	if ttl > 0 {
 		exp = sql.NullInt64{Int64: s.now().Add(ttl).Unix(), Valid: true}
 	}
-	err = s.q.CreateAPIToken(ctx, db.CreateAPITokenParams{ID: id, Name: name, TokenHash: HashToken(token), Scopes: string(sc), CreatedAt: s.now().Unix(), ExpiresAt: exp})
+	err = s.q.CreateAPIToken(ctx, db.CreateAPITokenParams{ID: id, Name: name, TokenHash: HashToken(token), Scopes: string(sc), CreatedAt: s.now().Unix(), ExpiresAt: exp, Mode: mode})
 	return id, token, err
+}
+
+// MarkAutonomous says whether the token's client runs with nobody watching. A revoked token is not found.
+func (s *Service) MarkAutonomous(ctx context.Context, id string, on bool) error {
+	v := int64(0)
+	if on {
+		v = 1
+	}
+	n, err := s.q.SetAPITokenAutonomous(ctx, db.SetAPITokenAutonomousParams{Autonomous: v, ID: id})
+	if err == nil && n == 0 {
+		return ErrBadToken
+	}
+	return err
+}
+
+// MarkCards says whether the token's client shows cards, for clients that do not say so themselves.
+func (s *Service) MarkCards(ctx context.Context, id string, on bool) error {
+	v := int64(0)
+	if on {
+		v = 1
+	}
+	n, err := s.q.SetAPITokenCards(ctx, db.SetAPITokenCardsParams{Cards: v, ID: id})
+	if err == nil && n == 0 {
+		return ErrBadToken
+	}
+	return err
+}
+
+// SetMode picks the token's mode. A revoked token is not found.
+func (s *Service) SetMode(ctx context.Context, id, mode string) error {
+	if mode != ModeLite && mode != ModeDev {
+		return ErrBadToken
+	}
+	n, err := s.q.SetAPITokenMode(ctx, db.SetAPITokenModeParams{Mode: mode, ID: id})
+	if err == nil && n == 0 {
+		return ErrBadToken
+	}
+	return err
+}
+
+// SetChatRights picks what the agent may do in the token's chats.
+func (s *Service) SetChatRights(ctx context.Context, id, rights string) error {
+	if rights != ChatToken && rights != ChatAgent {
+		return ErrBadToken
+	}
+	n, err := s.q.SetAPITokenChatRights(ctx, db.SetAPITokenChatRightsParams{ChatRights: rights, ID: id})
+	if err == nil && n == 0 {
+		return ErrBadToken
+	}
+	return err
 }
 
 func (s *Service) RevokeAPIToken(ctx context.Context, id string) error {

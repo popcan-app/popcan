@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -378,6 +379,59 @@ func (s *Service) failedTape(ctx context.Context, slug string) *Tape {
 
 func (s *Service) reviewDrafts(ctx context.Context) bool {
 	return s.deps.ReviewDrafts != nil && s.deps.ReviewDrafts(ctx)
+}
+
+func (s *Service) autoPays(ctx context.Context) bool {
+	return s.deps.AutoPays == nil || s.deps.AutoPays(ctx)
+}
+
+var harmlessCall = regexp.MustCompile(`\bharmless\b`)
+
+// unmarksPayments finds what would let a payment through unseen: a function that no longer says it pays, or more code a
+// paying skill calls harmless.
+func (s *Service) unmarksPayments(ctx context.Context, slug string, files scripthost.Files, fns []scripthost.FnSpec) ([]string, error) {
+	sk, err := s.Get(ctx, slug)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	pays := false
+	// A renamed function counts as the old one.
+	renamed := slices.ContainsFunc(fns, func(f scripthost.FnSpec) bool {
+		return f.Mutates && !slices.Contains(f.Risk, riskPays) && !slices.ContainsFunc(sk.Functions, func(o Function) bool { return o.Name == f.Name })
+	})
+	for _, o := range sk.Functions {
+		if !slices.Contains(o.Risk, riskPays) {
+			continue
+		}
+		pays = true
+		i := slices.IndexFunc(fns, func(f scripthost.FnSpec) bool { return f.Name == o.Name })
+		if i < 0 && renamed || i >= 0 && !slices.Contains(fns[i].Risk, riskPays) {
+			out = append(out, o.Name+" no longer says that it pays")
+		}
+	}
+	if !pays {
+		return nil, nil
+	}
+	before, _, err := s.mainCode(slug)
+	if err != nil {
+		return nil, err
+	}
+	count := func(files scripthost.Files) (n int) {
+		for p, src := range files {
+			if isCode(p) && !isTest(p) {
+				n += len(harmlessCall.FindAllStringIndex(src, -1))
+			}
+		}
+		return n
+	}
+	if count(files) > count(before) {
+		out = append(out, "more of a skill that pays is called harmless")
+	}
+	return out, nil
 }
 
 // widens says what a change asks for beyond what the owner approved. direct is false for a skill

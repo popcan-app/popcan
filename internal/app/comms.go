@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/codes"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
@@ -34,7 +35,7 @@ func (a *App) wireComms(ctx context.Context) {
 	fetcher := imap.New(imap.Options{})
 	a.Surfaces.Mail = mail.New(mail.Options{
 		Store: a.Store, Secrets: sec, Fetcher: fetcher, Lister: fetcher, Watcher: fetcher, Sender: smtp.New(smtp.Options{}),
-		Images: newMailImages(), Config: a.Settings, Approve: a.approveMail, Now: time.Now, Log: a.Log,
+		Images: newMailImages(), Config: a.Settings, Approve: a.approveMail, Auto: asks.IsGranted, Now: time.Now, Log: a.Log,
 	})
 	a.Surfaces.Mail.OnNew(a.signalMail)
 	mail.Register(a.API, a.Surfaces.Mail)
@@ -51,7 +52,7 @@ func (a *App) wireComms(ctx context.Context) {
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Codes.Run(ctx, time.Minute) })
 
 	a.Surfaces.Numbers = numbers.New(numbers.Options{
-		Store: a.Store, Secrets: sec, Settings: a.Settings, Approvals: a.Surfaces.Inbox, Drafter: numbersDrafter{a}, Now: time.Now, Log: a.Log,
+		Store: a.Store, Secrets: sec, Settings: a.Settings, Approvals: a.Surfaces.Inbox, Auto: asks.IsGranted, Drafter: numbersDrafter{a}, Now: time.Now, Log: a.Log,
 		Providers: []telephony.Provider{zadarma.New("", nil), twilio.New("", nil), telnyx.New("", nil), vonage.New("", nil), plivo.New("", nil)},
 	})
 	a.Surfaces.Numbers.OnNew(a.signalSMS)

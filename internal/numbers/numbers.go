@@ -198,9 +198,11 @@ type Options struct {
 	Providers []telephony.Provider
 	Settings  Settings
 	Approvals Approvals
-	Drafter   Drafter
-	Now       func() time.Time
-	Log       *slog.Logger
+	// Auto says whether numbers.agentsSendSms auto lets an SMS go: it comes from a skill run that was agreed to as a whole.
+	Auto    func(ctx context.Context) bool
+	Drafter Drafter
+	Now     func() time.Time
+	Log     *slog.Logger
 }
 
 type Service struct {
@@ -209,6 +211,7 @@ type Service struct {
 	providers map[string]telephony.Provider
 	settings  Settings
 	approvals Approvals
+	auto      func(ctx context.Context) bool
 	drafter   Drafter
 	now       func() time.Time
 	log       *slog.Logger
@@ -227,7 +230,7 @@ func New(o Options) *Service {
 	for _, p := range o.Providers {
 		ps[p.Kind()] = p
 	}
-	return &Service{st: o.Store, secrets: o.Secrets, providers: ps, settings: o.Settings, approvals: o.Approvals, drafter: o.Drafter, now: o.Now, log: o.Log}
+	return &Service{st: o.Store, secrets: o.Secrets, providers: ps, settings: o.Settings, approvals: o.Approvals, auto: o.Auto, drafter: o.Drafter, now: o.Now, log: o.Log}
 }
 
 // NewSMS is an inbound text just stored, for signals.
@@ -1025,6 +1028,10 @@ func (s *Service) Send(ctx context.Context, v Viewer, in SmsSendInput) (SmsSendR
 		case SendReplies:
 			if !s.isReply(ctx, l.ID, to) {
 				return SmsSendResult{}, ErrForbidden
+			}
+		case SendAuto:
+			if s.auto == nil || !s.auto(ctx) {
+				return s.askToSend(ctx, v, l, to, text)
 			}
 		case SendAsk:
 			return s.askToSend(ctx, v, l, to, text)

@@ -10,8 +10,10 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/store"
 )
@@ -150,7 +152,7 @@ func TestQuestion(t *testing.T) {
 		{"details", QuestionRequest{Details: "@@ -1 +1 @@\n-a\n+b\n", Options: []string{"Keep"}}, "@@ -1 +1 @@\n-a\n+b", false},
 		{"free text", QuestionRequest{AllowText: true, Details: "ignored"}, "", true},
 		{"details that spell the text flag", QuestionRequest{Details: "text", Options: []string{"Keep"}}, "", false},
-		{"capped", QuestionRequest{Details: strings.Repeat("d", maxDetails+10), Options: []string{"Keep"}}, strings.Repeat("d", maxDetails), false},
+		{"capped", QuestionRequest{Details: strings.Repeat("d", MaxDetails+10), Options: []string{"Keep"}}, strings.Repeat("d", MaxDetails), false},
 	} {
 		tc.req.Asker, tc.req.Ref, tc.req.Title = "mcp", tc.name, "Look"
 		id, err := s.Ask(ctx, tc.req)
@@ -885,5 +887,122 @@ func TestAPIPhoneMute(t *testing.T) {
 	}
 	if c, body := e.Do(http.MethodGet, "/api/v1/inbox/mute", ""); c != 200 || !strings.Contains(body, `"muted":false`) {
 		t.Fatalf("get mute after delete: %d %s", c, body)
+	}
+}
+
+func TestASignInIsNotAnsweredInTheInbox(t *testing.T) {
+	ctx := context.Background()
+	s, c := newSvc(t)
+	id, err := s.SignIn(ctx, SignInItem{Asker: "signin", Request: "signin_1", Sender: "Claude", Title: "Sign in to Shop", Reason: "To read your orders", TTL: 10 * time.Minute, Chat: "chat_1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	it, err := s.Get(ctx, id)
+	if err != nil || it.Kind != KindSignIn || it.SignIn != "signin_1" || !it.NeedsYou || it.Body != "To read your orders" {
+		t.Fatalf("%+v %v", it, err)
+	}
+	if l, _ := s.PendingForChat(ctx, "chat_1"); len(l) != 1 {
+		t.Fatalf("%+v", l)
+	}
+	for _, d := range []Decision{AllowOnce, AllowAlways, Deny} {
+		if err := s.Decide(ctx, id, it.Nonce, d); err == nil {
+			t.Fatalf("%s closed a sign-in", d)
+		}
+	}
+	if err := s.Answer(ctx, id, it.Nonce, "hunter2"); err == nil {
+		t.Fatal("a typed answer was taken")
+	}
+	if err := s.Reply(ctx, id, "hunter2"); err == nil {
+		t.Fatal("a reply was taken")
+	}
+	if it, _ = s.Get(ctx, id); it.Status != StatusPending {
+		t.Fatalf("%+v", it)
+	}
+	if err := CloseSignIn(ctx, s.q, id, "answered", c.now()); err != nil {
+		t.Fatal(err)
+	}
+	if it, _ = s.Get(ctx, id); it.NeedsYou || it.Status != "answered" {
+		t.Fatalf("%+v", it)
+	}
+	if _, err := s.SignIn(ctx, SignInItem{Title: "x"}); !errors.Is(err, ErrInvalid) {
+		t.Fatal(err)
+	}
+}
+
+func TestWhatWentAheadIsOnRecord(t *testing.T) {
+	ctx := context.Background()
+	s, c := newSvc(t)
+	if err := s.Record(ctx, LogLine{Key: "auto:a", Sender: "Agent", Title: "Went ahead", Line: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	for range 400 {
+		c.add(time.Second)
+		if err := s.Record(ctx, LogLine{Key: "auto:a", Sender: "Agent", Title: "Went ahead", Line: strings.Repeat("x", 200)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Record(ctx, LogLine{Key: "auto:a", Sender: "Agent", Title: "Went ahead", Line: "last\nline"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Record(ctx, LogLine{Key: "auto:b", Sender: "Agent", Title: "Went ahead", Line: "other"}); err != nil {
+		t.Fatal(err)
+	}
+	l, _, err := s.List(ctx, FilterAll, "", 50)
+	if err != nil || len(l) != 2 {
+		t.Fatal(len(l), err)
+	}
+	for _, it := range l {
+		if it.Unread {
+			t.Error("it calls for the owner")
+		}
+	}
+	i := slices.IndexFunc(l, func(it InboxItem) bool { return strings.HasSuffix(it.Body, "last line") })
+	if i < 0 || utf8.RuneCountInString(l[i].Body) > maxBody {
+		t.Fatalf("%+v", l)
+	}
+	for _, bad := range []LogLine{{Title: "x", Line: "y"}, {Key: "k", Line: "y"}, {Key: "k", Title: "x"}} {
+		if err := s.Record(ctx, bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+}
+
+func TestAFormAnswer(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	id, err := s.Ask(ctx, QuestionRequest{Asker: "x", Ref: "1", Sender: "Agent", Title: "Which size?", Fields: []askform.AskField{{Name: "size", Kind: askform.KindSize, Options: []string{"M", "L"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	it, err := s.Get(ctx, id)
+	if err != nil || len(it.Fields) != 1 || it.AllowText {
+		t.Fatalf("%+v %v", it, err)
+	}
+	for _, bad := range []string{"", "M", `{}`, `{"size":"XL"}`, `{"size":"M","more":1}`} {
+		if err := s.Answer(ctx, id, it.Nonce, bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	if err := s.Answer(ctx, id, it.Nonce, ` { "size" : "L" } `); err != nil {
+		t.Fatal(err)
+	}
+	if it, _ = s.Get(ctx, id); it.Answer != `{"size":"L"}` {
+		t.Fatal(it.Answer)
+	}
+}
+
+func TestAPaymentNeverGetsAStandingYes(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	tk, err := s.RequestApproval(ctx, ApprovalRequest{Asker: "x", Ref: "1", Sender: "Skill", Title: "Pay", Payment: &askform.AskPayment{Amount: "3.00", Currency: "EUR", To: "Shop"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	it, err := s.Get(ctx, tk.ID)
+	if err != nil || it.Payment == nil || *it.Payment != (askform.AskPayment{Amount: "3.00", Currency: "EUR", To: "Shop"}) {
+		t.Fatalf("%+v %v", it, err)
+	}
+	if err := s.Decide(ctx, tk.ID, it.Nonce, AllowAlways); err == nil && s.Granted(ctx, "") {
+		t.Fatal("a payment got a standing yes")
 	}
 }

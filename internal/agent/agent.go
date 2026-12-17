@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agentcli/host"
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -66,8 +67,8 @@ const PopcanRules = `You are the built-in agent of Popcan, running an Android ph
 - Skills: approved scripts, run with skills_call. To make or fix one, read skills_guide, write a draft with skills_save, run it with skills_dryrun and apply it with skills_apply. While a run goes on, wait for it with runs_wait: never poll runs_get or screenshots, and never pass time with ask_owner. A change within your rights applies at once when the checks, tests and pinned tapes pass; anything else waits for the owner. More skill tools appear once you use these.
 - Schedules: tasks_schedule runs an approved skill function, or a prompt for you in a new chat, on a cron schedule or an event; tasks_list and tasks_remove manage the ones you made. The owner is told about each. A scheduled prompt reaches you later as your own note, not as the owner's words.
 - Wallet: loyalty cards, offers, promo codes, tickets, orders and subscriptions. Put a loyalty card with its balance and its code in its real format (ean13, qr, code128...) in with wallet_upsert, and its current offers and promotions with wallet_offers_set; save the image of a new offer first with assets_save. On a refresh send only what changed: fields you leave out keep their stored values, so an offer you already keep keeps its image. A card and its offers belong in the Wallet, not in a widget.
-- Widgets: cards the owner sees with live numbers, lists, charts, codes and images (widget_define, widget_update; widget_preview shows a draft first; widgets_schema gives the format).
-- Inbox: inbox_post tells the owner something; ask_owner asks for a decision and waits.
+- Widgets: cards with live numbers, lists, charts, codes and images (widget_define, widget_update; widget_preview shows a draft; read widgets_guide first; widgets_schema has every field).
+- Inbox: inbox_post tells the owner something; ask_owner asks for a decision and waits. Logins: credentials_request.
 - Memory: memory_set keeps what you need next time.
 - Web: web_search finds pages in Chromium, http_fetch reads one as text; web_navigate opens Chromium.
 A task that should stay fresh (a Wallet card with balance, code and offers; a widget refreshed daily): do it now with your tools first, network first. Every app's traffic is captured: open the app and the screens that show the data once, then traffic_list and traffic_grep (with a value you saw) find the API response that holds it and traffic_get reads it. For many items (receipts, orders): trigger the list once in the app, then traffic_replay its detail request per id instead of opening each item. Then make it recurring: a skill function that makes only the taps that make the app send that request and reads its decoded JSON with traffic.capture or traffic.wait and traffic.json, and each item's details with traffic.replay (the app signs in itself; never copy its tokens), plus devices.*, image.codes, assets.save and wallet.*, tried with skills_dryrun, applied, and scheduled with tasks_schedule, which costs no tokens. Schedule a prompt only when the refresh needs judgment.
@@ -117,6 +118,8 @@ type Deps struct {
 	Now   func() time.Time
 	// Work opens the work a chat's device calls lease under; done releases it.
 	Work func(ctx context.Context, c Chat) (context.Context, func())
+	// Token is the live API token a client's chat belongs to.
+	Token func(ctx context.Context, id string) (auth.Principal, error)
 	// External runs agent CLIs with their own loop and sign-in; nil when this server cannot.
 	External External
 	// Workspace gives external agents their drafts as files; nil runs them without.
@@ -133,7 +136,9 @@ type Workspace interface {
 type Chat struct {
 	ID           string `json:"id"`
 	Title        string `json:"title"`
-	Source       string `json:"source" enum:"chat,task,repair"`
+	Source       string `json:"source" enum:"chat,task,repair,client"`
+	Client       string `json:"client,omitempty" doc:"The API client that opened the chat with its token and the only one that writes in it"`
+	Token        string `json:"-"`
 	TaskID       string `json:"taskId,omitempty"`
 	Connection   string `json:"connection,omitempty"`
 	Observe      string `json:"observe" enum:"brief,full,none" doc:"What the agent is told after each device action: a brief report (the default), a full one or nothing"`
@@ -166,12 +171,14 @@ type Service struct {
 	mu sync.Mutex
 	// connecting serialises adding connections.
 	connecting sync.Mutex
-	live       map[string]*live
-	waits      map[string]chan bool
-	finished   []func(Chat)
-	base       context.Context
-	stop       context.CancelFunc
-	wg         sync.WaitGroup
+	// clientSends serialises messages of API clients, so their caps hold.
+	clientSends sync.Mutex
+	live        map[string]*live
+	waits       map[string]chan bool
+	finished    []func(Chat)
+	base        context.Context
+	stop        context.CancelFunc
+	wg          sync.WaitGroup
 }
 
 func New(d Deps) *Service {
@@ -210,16 +217,6 @@ func (s *Service) Caller(st Settings) toolbox.Caller {
 	return toolbox.Caller{Kind: "agent", ID: CallerID, Label: CallerLabel, Can: func(sc string) bool { return slices.Contains(scopes, sc) }}
 }
 
-// callerOf is who a chat's tools run as. A repair and a chat an external agent works in, or once did, have a draft of
-// their own.
-func (s *Service) callerOf(st Settings, c Chat, external bool) toolbox.Caller {
-	out := s.Caller(st)
-	if external || c.external || c.Source == SourceRepair {
-		out.Draft = c.ID
-	}
-	return out
-}
-
 func (s *Service) forget(ctx context.Context, chat string) {
 	if s.d.Workspace != nil {
 		s.d.Workspace.Discard(ctx, toolbox.Caller{Kind: "agent", ID: CallerID, Draft: chat})
@@ -227,7 +224,7 @@ func (s *Service) forget(ctx context.Context, chat string) {
 }
 
 func fromRow(r db.AgentChat) Chat {
-	return Chat{ID: r.ID, Title: r.Title, Source: r.Source, TaskID: r.TaskID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, external: r.SessionConnection != ""}
+	return Chat{ID: r.ID, Title: r.Title, Source: r.Source, TaskID: r.TaskID, Client: r.Client, Token: r.TokenID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, external: r.SessionConnection != ""}
 }
 
 func (s *Service) Get(ctx context.Context, id string) (Chat, error) {
@@ -326,7 +323,7 @@ func (s *Service) gate(ctx context.Context, connection string) (Settings, db.Age
 		if err := s.d.External.Ready(ctx, r.Provider); err != nil {
 			return st, db.AgentConnection{}, err
 		}
-	} else if r.SecretID == "" || s.d.Secrets == nil {
+	} else if !keyless(r) && (r.SecretID == "" || s.d.Secrets == nil) {
 		return st, db.AgentConnection{}, ErrNoKey
 	}
 	if s.overBudget(ctx, st) {
@@ -400,6 +397,11 @@ func (s *Service) history(ctx context.Context, id string) ([]Message, error) {
 		if json.Unmarshal([]byte(r.Content), &blocks) != nil {
 			continue
 		}
+		for i, b := range blocks {
+			if b.Type == BlockText && b.From != "" {
+				blocks[i].Text, blocks[i].From = clientMessage(b.From, b.Text), ""
+			}
+		}
 		out = append(out, Message{Role: r.Role, Content: blocks})
 	}
 	return out, nil
@@ -426,6 +428,15 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 	if err != nil {
 		return Chat{}, err
 	}
+	from, err := mayWrite(ctx, chat)
+	if err != nil {
+		return Chat{}, err
+	}
+	if chat.byClient() {
+		if _, err := s.client(ctx, chat.Token); err != nil {
+			return Chat{}, err
+		}
+	}
 	r, err := s.d.Q.GetAgentChat(ctx, id)
 	if err != nil {
 		return Chat{}, ErrStorage
@@ -446,11 +457,21 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 		s.mu.Unlock()
 		return Chat{}, ErrBusy
 	}
+	if chat.byClient() {
+		if err := s.clientBusy(chat); err != nil {
+			s.mu.Unlock()
+			return Chat{}, err
+		}
+	}
 	rctx, cancel := context.WithCancel(s.base)
-	l := &live{chat: chat, conn: p.Connection, external: p.External != "", name: p.agentName(), cancel: cancel, done: make(chan struct{})}
+	name := p.agentName()
+	if chat.byClient() {
+		name = LabelFor(chat.Client)
+	}
+	l := &live{chat: chat, conn: p.Connection, external: p.External != "", name: name, cancel: cancel, done: make(chan struct{})}
 	s.live[id] = l
 	s.mu.Unlock()
-	if err := s.append(ctx, id, Message{Role: "user", Content: []Block{{Type: BlockText, Text: text}}}); err != nil {
+	if err := s.append(ctx, id, Message{Role: "user", Content: []Block{{Type: BlockText, Text: text, From: from}}}); err != nil {
 		s.release(id, l)
 		return Chat{}, err
 	}
@@ -527,7 +548,7 @@ func publicError(err error) string {
 	if text, ok := externalError(err); ok {
 		return text
 	}
-	for _, known := range []error{ErrAuth, ErrRateLimited, ErrProvider, ErrRequest, ErrResponse, ErrBudget, ErrSteps, ErrRefused, ErrChatFull, ErrNoKey, ErrNoProvider, ErrOwnerOnly, ErrConnNotFound} {
+	for _, known := range []error{ErrAuth, ErrRateLimited, ErrProvider, ErrRequest, ErrResponse, ErrBudget, ErrSteps, ErrRefused, ErrChatFull, ErrNoKey, ErrNoProvider, ErrOwnerOnly, ErrConnNotFound, ErrClientGone} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
@@ -542,7 +563,7 @@ func (s *Service) run(ctx context.Context, l *live, st Settings, p Target) error
 		ctx, done = s.d.Work(ctx, l.chat)
 		defer done()
 	}
-	j := &job{s: s, l: l, st: st, p: p, caller: s.callerOf(st, l.chat, p.External != ""), source: usage.KindChat, sourceID: id, spent: l.chat.InputTokens + l.chat.OutputTokens}
+	j := &job{s: s, l: l, st: st, p: p, caller: s.callerOf(ctx, st, l.chat, p.External != ""), source: usage.KindChat, sourceID: id, spent: l.chat.InputTokens + l.chat.OutputTokens}
 	if l.chat.Source == SourceTask {
 		j.source, j.sourceID = usage.KindTask, l.chat.TaskID
 	}
@@ -573,6 +594,11 @@ type job struct {
 
 // next says whether the agent may call its model once more.
 func (j *job) next(ctx context.Context) error {
+	if j.l.chat.byClient() {
+		if _, err := j.s.client(ctx, j.l.chat.Token); err != nil {
+			return err
+		}
+	}
 	if j.steps >= MaxSteps && !j.skill.Load() || j.steps >= MaxSkillSteps {
 		return ErrSteps
 	}
@@ -597,9 +623,9 @@ func (j *job) used(ctx context.Context, t usage.Tokens) {
 // perform runs one tool call: the step shown live, the owner's approval, then the tool with its scope, lease and skill checks.
 // The error is only the run's own end; everything the agent should read is a failed result.
 func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (res toolbox.Result, failed bool, err error) {
-	ctx = chatref.With(ctx, chatref.Ref{Chat: j.l.chat.ID, Agent: j.l.name, Connection: j.l.conn, External: j.l.external})
+	ctx = chatref.With(ctx, chatref.Ref{Chat: j.l.chat.ID, Agent: j.l.name, Connection: j.l.conn, External: j.l.external, Client: j.caller.Client})
 	j.s.step(j.l, name)
-	if t, ok := j.s.d.Box.Find(name); ok && t.Group == toolbox.GroupCard {
+	if t, ok := j.s.d.Box.Find(name); ok && t.Group == toolbox.GroupCard || j.l.chat.byClient() && slices.Contains(clientTools, name) {
 		return toolbox.Result{Text: toolbox.Message(toolbox.ErrUnknownTool)}, true, nil
 	}
 	if slices.Contains(skillWork, name) {
@@ -623,16 +649,21 @@ func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (r
 func (j *job) builtin(ctx context.Context, history []Message) error {
 	s, id, p := j.s, j.l.chat.ID, j.p
 	system := SystemPrompt(j.st.Rules)
+	if j.l.chat.byClient() {
+		system += clientPrompt(j.l.chat.Client)
+	}
 	for ; ; j.steps++ {
 		if err := j.next(ctx); err != nil {
 			return err
 		}
-		resp, err := p.Provider.Complete(ctx, Request{Model: p.Model, System: system, Messages: history, Tools: s.toolDefs(j.caller, j.skill.Load()), MaxTokens: 16000, CacheTTL: j.st.CacheTTL})
+		req := Request{Model: p.Model, System: system, Messages: history, Tools: s.toolDefs(j.caller, j.skill.Load()), MaxTokens: 16000, CacheTTL: j.st.CacheTTL}
+		resp, err := p.Provider.Complete(ctx, req)
 		if err != nil {
 			return err
 		}
 		bg := context.WithoutCancel(ctx)
-		j.used(ctx, usage.Tokens{Provider: p.Provider.Name(), Model: p.Model, Input: resp.Usage.Input, Written: resp.Usage.CacheWrite, TTL: j.st.CacheTTL, Output: resp.Usage.Output, Cached: resp.Usage.CacheRead})
+		u := resp.Spent(req)
+		j.used(ctx, usage.Tokens{Provider: p.Provider.Name(), Model: p.Model, Input: u.Input, Written: u.CacheWrite, TTL: j.st.CacheTTL, Output: u.Output, Cached: u.CacheRead})
 		if len(resp.Content) == 0 {
 			if resp.StopReason == StopRefusal {
 				return ErrRefused
@@ -690,10 +721,15 @@ func SkillMode(history []Message) bool {
 }
 
 func (s *Service) tools(caller toolbox.Caller, skill bool) []toolbox.Tool {
+	var groups []string
 	if skill {
-		return s.d.Box.List(caller, toolbox.GroupSkill)
+		groups = append(groups, toolbox.GroupSkill)
 	}
-	return s.d.Box.List(caller)
+	tools := s.d.Box.List(caller, groups...)
+	if caller.Client != "" {
+		tools = slices.DeleteFunc(tools, func(t toolbox.Tool) bool { return slices.Contains(clientTools, t.Name) })
+	}
+	return tools
 }
 
 func (s *Service) toolDefs(caller toolbox.Caller, skill bool) []ToolDef {

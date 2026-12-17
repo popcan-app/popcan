@@ -61,6 +61,7 @@ func TestSkillMailFollowsAgentPolicies(t *testing.T) {
 		t.Fatalf("a call without a principal saw %d messages", len(l.Items))
 	}
 
+	_ = a.Settings.Set(ctx, mail.KeyAgentSend, mail.SendAsk)
 	r, err := m.Send(ctx, agent, skills.MailDraft{To: []string{"bo@example.net"}, Subject: "Hi", Text: "Hello"})
 	if err != nil || r.Status != skills.SendPending || r.ID == "" {
 		t.Fatal(err, r)

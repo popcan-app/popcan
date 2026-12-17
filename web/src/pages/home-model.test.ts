@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { HomeWidget, ServerStats } from "../api/api.gen"
+import type { HomeWidget, ServerStats, TapAnswer } from "../api/api.gen"
 import {
   MAX_PROMPT,
   actionFields,
@@ -9,11 +9,14 @@ import {
   widgetOf,
   agentPath,
   needsLook,
+  openedPage,
+  openedRun,
   promptOf,
   refOf,
   serverView,
   skillOf,
   skillPath,
+  tapNotice,
 } from "./home-model"
 
 const widget = (over: Partial<HomeWidget>): HomeWidget => ({
@@ -153,21 +156,57 @@ test("agent widgets parse their definition, built-in ones never do", () => {
   expect(widgetOf(widget({ definition: { version: 2 } as unknown as HomeWidget["definition"] }))).toBeUndefined()
 })
 
-test("actions resolve to a run with its form, a shot, or nothing", () => {
+test("actions have a name, a form and the skill it goes to, or are nothing", () => {
   const w = widgetOf(widget({ definition: definition as HomeWidget["definition"] }))
   if (!w) throw new Error("no widget")
   const run = actionTarget(w, "card#topup", "blocks.1.blocks.0")
-  expect(run?.kind === "run" && run.ref).toEqual({ slug: "card", fn: "topup" })
-  expect(run?.kind === "run" && run.fields.map((f) => f.kind)).toEqual(["number", "select"])
-  expect(actionTarget(w, "card#claim", "blocks.2")).toMatchObject({ kind: "run", label: "Claim", fields: [] })
-  expect(actionTarget(w, "run_abcdefghijklmnop", "blocks.3")).toEqual({
-    kind: "shot",
-    run: "run_abcdefghijklmnop",
-    label: "Cart",
-  })
+  expect(run).toMatchObject({ label: "Top up", skill: "card" })
+  expect(run?.fields.map((f) => f.kind)).toEqual(["number", "select"])
+  expect(actionTarget(w, "card#claim", "blocks.2")).toEqual({ skill: "card", label: "Claim", fields: [] })
+  expect(actionTarget(w, "run_abcdefghijklmnop", "blocks.3")).toEqual({ label: "Cart", fields: [], skill: undefined })
   expect(actionTarget(w, "https://example.com", "blocks.4")).toBeUndefined()
   expect(actionTarget(w, "card#topup", "blocks.2")).toBeUndefined()
   expect(actionTarget(w, "card#topup", "blocks.9")).toBeUndefined()
+})
+
+test("only a page of the panel or a run is opened", () => {
+  expect(openedPage({ outcome: "open", open: "/wallet" })).toBe("/wallet")
+  for (const open of ["https://example.com", "//example.com", "/a/../b", "", undefined])
+    expect(openedPage({ outcome: "open", open })).toBeUndefined()
+  expect(openedPage({ outcome: "refused", open: "/wallet" })).toBeUndefined()
+  expect(openedRun({ outcome: "open", run: "run_abcdefghijklmnop" })).toBe("run_abcdefghijklmnop")
+  expect(openedRun({ outcome: "open", run: "../x" })).toBeUndefined()
+  expect(openedRun({ outcome: "started", run: "run_abcdefghijklmnop" })).toBeUndefined()
+})
+
+const say = (answer: TapAnswer, shows = false) => tapNotice({ kind: "answer", answer }, "Order", shows)
+
+test("the owner hears what the card does not show", () => {
+  expect(say({ outcome: "started" })).toEqual({ ok: true, text: "Order started" })
+  expect(say({ outcome: "started" }, true)).toBeUndefined()
+  expect(say({ outcome: "done" })).toBeUndefined()
+  expect(say({ outcome: "confirm", inbox: "inb_1" })).toMatchObject({ ok: true, inbox: "inb_1" })
+  expect(say({ outcome: "stale", reason: "changed" })).toMatchObject({ ok: false })
+  for (const reason of [
+    "changed",
+    "input",
+    "nothing_to_undo",
+    "limit",
+    "not_approved",
+    "paused",
+    "busy",
+    "gone",
+    "failed",
+    "lost",
+    "denied",
+  ] as const) {
+    const notice = say({ outcome: "refused", reason }, true)
+    expect(notice?.ok).toBe(false)
+    expect(notice?.text).toContain("Order")
+    expect(notice?.text).not.toContain("home.tap")
+  }
+  expect(tapNotice({ kind: "lost" }, "Order", true)?.text).toContain("not known")
+  expect(tapNotice({ kind: "failed" }, "Order", true)?.ok).toBe(false)
 })
 
 test("failing actions are named by their labels", () => {
@@ -184,4 +223,44 @@ test("select fields without options are dropped", () => {
       { kind: "switch", name: "y", label: "Y" },
     ]),
   ).toEqual([{ kind: "switch", name: "y", label: "Y", description: undefined, required: undefined }])
+})
+
+test("a face's buttons, rows and blocks run their functions", () => {
+  const water: unknown = {
+    version: 1,
+    id: "w",
+    title: "Water",
+    face: {
+      buttons: [{ label: "Top up", action: "card#topup", fields: [{ kind: "number", name: "n", label: "N" }] }],
+      rows: [{ title: "Order 1", action: "shop#open" }],
+      s: { buttons: [{ label: "Short", action: "card#short" }] },
+    },
+    blocks: [
+      { type: "counter", label: "Glasses", value: 1, action: "water#drink" },
+      { type: "check", action: "shop#tick", items: [{ id: "a", title: "Milk" }] },
+      { type: "scroll", items: [{ id: "a", title: "First", action: "shop#first" }] },
+    ],
+  }
+  const w = widgetOf(widget({ definition: water as HomeWidget["definition"] }))
+  if (!w) throw new Error("not read")
+  const at = (action: string, path: string) => actionTarget(w, action, path)
+  expect(at("card#topup", "face.buttons.0")).toMatchObject({ skill: "card", label: "Top up", fields: [{ name: "n" }] })
+  expect(at("shop#open", "face.rows.0")).toMatchObject({ label: "Order 1" })
+  expect(at("card#short", "face.s.buttons.0")).toMatchObject({ label: "Short" })
+  expect(at("water#drink", "blocks.0")).toMatchObject({ label: "Glasses" })
+  expect(at("shop#tick", "blocks.1")).toMatchObject({ label: "Water" })
+  expect(at("shop#first", "blocks.2")).toMatchObject({ label: "First" })
+  for (const [action, path] of [
+    ["card#topup", "face.buttons.1"],
+    ["card#topup", "face.rows.0"],
+    ["bank#pay", "face.buttons.0"],
+    ["bank#pay", "blocks.0"],
+  ] as const)
+    expect(at(action, path)).toBeUndefined()
+  expect(failingLabels(w, ["card#topup", "shop#open", "water#drink", "shop#tick"])).toEqual([
+    "Top up",
+    "Order 1",
+    "Glasses",
+    "Water",
+  ])
 })

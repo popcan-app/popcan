@@ -126,6 +126,14 @@ func maskArgs(name string, args []any, codes map[string]string) json.RawMessage 
 				}
 			}
 		}
+	case "widgets.define", "widgets.update":
+		for i := range out {
+			out[i] = withoutSecrets(out[i], stubbed)
+		}
+	case "ai.text", "ai.extract", "ai.vision", "ai.image", "ai.transcribe", "ai.speak", "ai.embed":
+		for i := range out {
+			out[i] = aiTape(out[i], stubbed)
+		}
 	case "http.fetch":
 		if len(out) > 1 {
 			if m, ok := out[1].(map[string]any); ok {
@@ -151,6 +159,30 @@ func maskArgs(name string, args []any, codes map[string]string) json.RawMessage 
 		return json.RawMessage("[]")
 	}
 	return b
+}
+
+// withoutSecrets copies a widget argument with what its reveal blocks hide only as hashes.
+func withoutSecrets(v any, stubbed func(string) string) any {
+	switch x := v.(type) {
+	case map[string]any:
+		m := make(map[string]any, len(x))
+		for k, val := range x {
+			if strings.EqualFold(k, "secret") {
+				b, _ := json.Marshal(val)
+				m[k] = hashText(stubbed(string(b)))
+				continue
+			}
+			m[k] = withoutSecrets(val, stubbed)
+		}
+		return m
+	case []any:
+		list := make([]any, len(x))
+		for i := range x {
+			list[i] = withoutSecrets(x[i], stubbed)
+		}
+		return list
+	}
+	return v
 }
 
 func credentialHeader(k string) bool {
@@ -271,13 +303,16 @@ func (r *tapeRecorder) stubCodes(b []byte) []byte {
 	return out
 }
 
-func (r *tapeRecorder) finish(stopped string, failed bool, failedStep int) (Tape, []byte, string) {
+func (r *tapeRecorder) finish(stopped string, failed bool, failedStep int, hide func([]byte) []byte) (Tape, []byte, string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.tape.Stopped, r.tape.Failed, r.tape.FailedStep = stopped, failed, failedStep
 	b, err := json.Marshal(r.tape)
 	if err != nil {
 		return Tape{}, nil, ""
+	}
+	if hide != nil {
+		b = hide(b)
 	}
 	sum := sha256.Sum256(b)
 	return r.tape, b, hex.EncodeToString(sum[:])
@@ -409,6 +444,8 @@ func (s *Service) Replay(ctx context.Context, files scripthost.Files, t *Tape) R
 	}
 	r := &replayer{tape: t}
 	mods := s.modules(slug, nil, nil, 0)
+	mods["signin"] = signInModule(nil, SignInCaller{}, signInScope{}, 0)
+	mods["ask"] = testAskModule(nil)
 	mods["artifacts"] = s.runArtifacts(slug, nil, Hooks{}, &life{ended: true})
 	for name, m := range mods {
 		for fname, f := range m {

@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 )
 
 func apiErr(err error) error {
@@ -18,6 +19,10 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("invalid widget")
 	case errors.Is(err, ErrForbidden):
 		return huma.Error403Forbidden("widget owned by someone else")
+	case errors.Is(err, ErrChanged):
+		return huma.Error409Conflict("the widget changed since it was shown")
+	case errors.Is(err, ErrKeyUsed):
+		return huma.Error409Conflict("the key belongs to another tap")
 	case errors.Is(err, ErrTooMany):
 		return huma.Error409Conflict("too many widgets")
 	}
@@ -46,6 +51,47 @@ func Register(s *api.Server, svc *Service) {
 				return nil, apiErr(err)
 			}
 			return &struct{ Body Widget }{Body: w}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "widgets-reveal", Method: http.MethodPost, Path: "/api/v1/widgets/{id}/reveal", Summary: "Show the secret of a widget's reveal block (owner session only)", Tags: tags}, "widgets.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"48"`
+			Body struct {
+				Block     int   `json:"block" minimum:"0" maximum:"63" doc:"The block's place in the shown widget"`
+				UpdatedAt int64 `json:"updatedAt" doc:"updatedAt of the widget the owner looked at"`
+			}
+		},
+		) (*struct {
+			CacheControl string `header:"Cache-Control"`
+			Body         widgetdef.Secret
+		}, error,
+		) {
+			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+				return nil, huma.Error403Forbidden("only the owner's own session can open it")
+			}
+			v, err := svc.Reveal(ctx, in.ID, in.Body.Block, in.Body.UpdatedAt)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct {
+				CacheControl string `header:"Cache-Control"`
+				Body         widgetdef.Secret
+			}{"no-store", v}, nil
+		})
+	s.Mux.Handle("GET /api/v1/widgets/events", s.Raw("widgets.read", svc.stream))
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "widgets-tap", Method: http.MethodPost, Path: "/api/v1/widgets/{id}/tap", Summary: "Do what the owner pressed on a widget, once for a key (owner session only)", Tags: tags, MaxBodyBytes: 64 << 10}, "widgets.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"48"`
+			Body TapRequest
+		},
+		) (*struct{ Body TapAnswer }, error) {
+			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+				return nil, huma.Error403Forbidden("only the owner's own session can press it")
+			}
+			a, err := svc.Tap(ctx, in.ID, in.Body)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body TapAnswer }{Body: a}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "widgets-delete", Method: http.MethodDelete, Path: "/api/v1/widgets/{id}", Summary: "Remove a widget", Tags: tags}, "widgets.write"),
 		func(ctx context.Context, in *widgetID) (*struct{}, error) {

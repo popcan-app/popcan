@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/sidecar"
+	"github.com/popcan-app/popcan/internal/signin"
 )
 
 const (
@@ -51,6 +52,7 @@ type Handler struct {
 	browsers    Browsers
 	perms       Permissions
 	uninstalled func(ctx context.Context, pkg string)
+	secrets     *signin.Mask
 }
 
 type Options struct {
@@ -65,6 +67,8 @@ type Options struct {
 	BeforeUpdate  BeforeUpdate
 	Browsers      Browsers
 	Permissions   Permissions
+	// Secrets are hidden on screens that go to anyone but the owner's own session.
+	Secrets *signin.Mask
 	// Uninstalled hears of every package uninstalled through the API, so app presence is refreshed at once.
 	Uninstalled func(ctx context.Context, pkg string)
 }
@@ -91,7 +95,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)
@@ -177,6 +181,14 @@ func (h *Handler) do(ctx context.Context, f func(context.Context, *deviceapi.Cli
 	ctx, cancel := context.WithTimeout(ctx, callWait)
 	defer cancel()
 	return Err(h.m.Do(ctx, func(c *deviceapi.Client) error { return f(ctx, c) }))
+}
+
+// hidden is the mask for who asks: none for the owner, who sees the phone as it is.
+func (h *Handler) hidden(ctx context.Context) *signin.Mask {
+	if p, _ := api.PrincipalFrom(ctx); p.Kind == "owner" {
+		return nil
+	}
+	return h.secrets
 }
 
 type limiter struct{ ch chan struct{} }

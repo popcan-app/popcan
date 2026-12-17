@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agentcli/fake"
 	devfake "github.com/popcan-app/popcan/internal/agenttools/fake"
+	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
@@ -242,5 +244,73 @@ func TestExternalCardComesFromTheCall(t *testing.T) {
 	}
 	if len(cards) != 2 || cards[0] != nil || cards[1] == nil || !strings.Contains(string(cards[1].Data), `"id":"card"`) {
 		t.Fatalf("%+v", cards)
+	}
+}
+
+func TestCardReads(t *testing.T) {
+	const picture = "data:image/png;base64,iVBORw0KGgo="
+	calls := map[string]int{}
+	tool := func(name string, mutates bool) toolbox.Tool {
+		return toolbox.Tool{
+			Name: name, Scope: "widgets.read", Mutates: mutates, Group: toolbox.GroupCard, Schema: json.RawMessage(`{"type":"object"}`),
+			Card: &toolbox.CardSpec{Name: "one", Calls: []string{"look", "stop"}},
+			Call: func(context.Context, toolbox.Caller, json.RawMessage) (toolbox.Result, error) {
+				calls[name]++
+				return toolbox.Result{Text: "x", Card: &toolbox.Card{Name: "one", Data: json.RawMessage(`{"state":"now"}`), Private: func(context.Context) map[string]any {
+					return map[string]any{toolbox.CardImages: map[string]string{"screen": picture}, "app.popcan/code": "one-time-code"}
+				}}}, nil
+			},
+		}
+	}
+	show := tool("show", false)
+	show.Group = ""
+	e := bareWith(t, false, func(d *agent.Deps) {
+		var err error
+		if d.Box, err = toolbox.New(show, tool("look", false), tool("stop", true), tool("other", false)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key-main"}); err != nil {
+		t.Fatal(err)
+	}
+	e.set.Scopes = []string{"widgets.read"}
+	e.model.turns = []agent.Response{toolUse("tu_1", "show", `{}`)}
+	c, v := run(t, e, "Show")
+	item := ""
+	for _, it := range v.Items {
+		if it.Tool != nil && it.Tool.Card != nil {
+			item = it.ID
+		}
+	}
+	agent.Register(e.api.API, e.svc)
+	e.api.Start()
+	e.api.Owner()
+	var audited []string
+	e.api.API.Observe(func(_ context.Context, ev api.Event) { audited = append(audited, ev.Operation) })
+	path := "/api/v1/agent/chats/" + c.ID + "/items/" + item + "/card"
+	code, body := e.api.Do(http.MethodGet, path+"?tool=look&arguments=%7B%7D", "")
+	if code != 200 || !strings.Contains(body, `"state":"now"`) || !strings.Contains(body, picture) || strings.Contains(body, "one-time-code") {
+		t.Fatal(code, body)
+	}
+	for name, want := range map[string]int{"stop": 403, "other": 403, "nope": 403} {
+		if code, body := e.api.Do(http.MethodGet, path+"?tool="+name+"&arguments=%7B%7D", ""); code != want || calls[name] != 0 {
+			t.Errorf("%s: %d %s, called %d times", name, code, body, calls[name])
+		}
+	}
+	if code, _ := e.api.Do(http.MethodPost, path, `{"tool":"stop","arguments":{}}`); code != 200 || calls["stop"] != 1 {
+		t.Fatal(code, calls)
+	}
+	if !slices.Equal(audited, []string{"agent-chat-card"}) {
+		t.Fatal("audited", audited)
+	}
+	for _, scopes := range [][]string{{"agent.read", "widgets.read"}, {"agent.read", "agent.chat"}} {
+		_, tok, err := e.api.Auth.CreateAPIToken(t.Context(), "r", scopes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.api.Token = tok
+		if code, _ := e.api.Do(http.MethodGet, path+"?tool=look&arguments=%7B%7D", ""); code != 403 {
+			t.Errorf("%v: %d", scopes, code)
+		}
 	}
 }

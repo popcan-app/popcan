@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/cards"
 	"github.com/popcan-app/popcan/internal/digest"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -23,6 +24,7 @@ const (
 	screenLines    = 80
 	screenTimeout  = 5 * time.Second
 	waitHint       = "the run goes on: call runs_wait with run and since=seq; do not poll runs_get or screenshots"
+	liteWaitHint   = "the run goes on: call runs_wait with run and since=seq"
 )
 
 func active(r runs.SkillRun) bool {
@@ -134,6 +136,59 @@ type runWaitView struct {
 	runProgress
 	Screen []string `json:"screen,omitempty"`
 	Next   string   `json:"next,omitempty"`
+	// ContinuedFrom is the run the caller asked about, when it went on as this one after the owner answered.
+	ContinuedFrom string `json:"continuedFrom,omitempty"`
+	// Requests are what the run waits for the owner to answer.
+	Requests []runRequest `json:"requests,omitempty"`
+}
+
+const (
+	ownerPoll   = 2 * time.Second
+	askedHint   = "the owner is asked (Inbox, or the link in requests); to show it as a card here call ask_owner with request; the phone is free, and the run goes on by itself after the answer without repeating finished steps: call runs_wait with run, do not call the function again"
+	waitingHint = "the owner is asked to sign in (Inbox); the phone is free, and the run goes on by itself after the answer without repeating finished steps: call runs_wait with run, do not call the function again"
+)
+
+func (d Deps) waitingNext(ctx context.Context, r runs.SkillRun) string {
+	if r.Status != runs.StatusWaiting {
+		return ""
+	}
+	if len(d.requestsOf(ctx, r)) > 0 {
+		return askedHint
+	}
+	return waitingHint
+}
+
+// follow waits for a run that waits for the owner, then for the one it goes on as.
+func (d Deps) follow(ctx context.Context, r runs.SkillRun, wait time.Duration) (runs.SkillRun, error) {
+	end := time.Now().Add(wait)
+	for ctx.Err() == nil {
+		left := time.Until(end)
+		var err error
+		switch {
+		case r.Status == runs.StatusContinued && r.ContinuedAs != "":
+			if r, err = d.Runs.Get(ctx, r.ContinuedAs); err != nil {
+				return r, err
+			}
+			continue
+		case active(r) && left > 0:
+			r, err = d.Runs.Wait(ctx, r.ID, left)
+		case r.Status == runs.StatusWaiting && left > 0:
+			t := time.NewTimer(min(left, ownerPoll))
+			select {
+			case <-t.C:
+			case <-ctx.Done():
+				t.Stop()
+				return r, ctx.Err()
+			}
+			r, err = d.Runs.Get(ctx, r.ID)
+		default:
+			return r, nil
+		}
+		if err != nil {
+			return r, err
+		}
+	}
+	return r, nil
 }
 
 func (d Deps) waitView(ctx context.Context, r runs.SkillRun, since int) runWaitView {
@@ -141,10 +196,23 @@ func (d Deps) waitView(ctx context.Context, r runs.SkillRun, since int) runWaitV
 		Run: r.ID, Ref: r.Ref, Status: r.Status, Work: r.Work, Result: r.Result, Error: r.Error, Failure: r.Failure,
 		RanSeconds: elapsed(r), runProgress: d.progress(ctx, r, since),
 	}
+	v.Next, v.Requests = d.waitingNext(ctx, r), d.requestsOf(ctx, r)
 	if active(r) {
 		v.Next = waitHint
 		if r.Status == runs.StatusRunning {
 			v.Screen = d.screen(ctx, r)
+		}
+	}
+	return v
+}
+
+// viewFor is waitView for this caller: a lite one has no tools that use a work or look at the screen.
+func (d Deps) viewFor(ctx context.Context, c Caller, r runs.SkillRun, since int) runWaitView {
+	v := d.waitView(ctx, r, since)
+	if c.Lite {
+		v.Work, v.Screen = "", nil
+		if active(r) {
+			v.Next = liteWaitHint
 		}
 	}
 	return v
@@ -159,6 +227,7 @@ func runWaitTool(d Deps) Tool {
 			"timeoutMs": integer("How long to wait at most", 0, int(maxRunWait/time.Millisecond)),
 			"since":     integer("seq from your last answer about this run; only what came after it is returned", 0, maxSeq),
 		}, "run"),
+		Card: &CardSpec{Name: cards.Run, Calls: []string{RunCard, runStop}},
 		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 			in, err := decode[struct {
 				Run       string `json:"run"`
@@ -176,12 +245,25 @@ func runWaitTool(d Deps) Tool {
 			if in.TimeoutMs > 0 {
 				wait = time.Duration(in.TimeoutMs) * time.Millisecond
 			}
-			if active(r) {
-				if r, err = d.Runs.Wait(ctx, r.ID, wait); err != nil {
-					return Result{}, err
-				}
+			if c.Unattended && r.Status == runs.StatusWaiting {
+				wait = 0
 			}
-			return jsonText(d.waitView(ctx, r, in.Since))
+			asked := r.ID
+			if r, err = d.follow(ctx, r, wait); err != nil {
+				return Result{}, err
+			}
+			if r.ID != asked {
+				in.Since = 0
+			}
+			v := d.viewFor(ctx, c, r, in.Since)
+			if r.ID != asked {
+				v.ContinuedFrom = asked
+			}
+			res, err := jsonText(v)
+			if err != nil {
+				return Result{}, err
+			}
+			return d.withRunCard(ctx, c, r, res)
 		},
 	}
 }

@@ -1,4 +1,4 @@
-import type { CallRecord, CallRoute, SipTrunk, SipTrunkInput, SipUser } from "../api/api.gen"
+import type { CallRecord, CallRoute, ModelRole, SipTrunk, SipTrunkInput, SipUser } from "../api/api.gen"
 
 export type CallDirection = "incoming" | "outgoing" | "missed" | "blocked"
 export type CallFilter = "all" | "missed" | "agent" | "blocked"
@@ -227,4 +227,37 @@ export function upsertItems<T extends { id: string }>(first: readonly T[], more:
     out.push(x)
   }
   return out
+}
+
+export type TextPlace = "unset" | "local" | "away"
+
+export interface TextSwitch {
+  on: boolean
+  place: TextPlace
+  address: string
+  // The owner agreed to a model at home, and it is not there any more.
+  stopped: boolean
+  // What turning it on means for this model.
+  next: "local" | "any"
+}
+
+export function textSwitch(
+  mode: string | undefined,
+  role: Pick<ModelRole, "address" | "local" | "problem"> | undefined,
+): TextSwitch {
+  const place: TextPlace = !role?.address || role.problem === "unset" ? "unset" : role.local ? "local" : "away"
+  const on = mode === "local" || mode === "any"
+  return {
+    on,
+    place,
+    address: role?.address ?? "",
+    stopped: mode === "local" && place === "away",
+    next: place === "local" ? "local" : "any",
+  }
+}
+
+export function timeMark(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds))
+  const tail = `${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${tail}` : tail
 }

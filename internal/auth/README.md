@@ -10,3 +10,9 @@ Guarantees:
 - Pending WebAuthn ceremonies are kept in memory, at most 64, for 5 minutes, each usable once.
 - The last way in cannot be removed: a passkey cannot be deleted when it is the only one and there is no password.
 - Errors carry no content (SEC-3).
+
+A token may be marked autonomous: its client works with nobody watching and never waits for the owner (DECISIONS 138). Only the owner's session sets the mark (`tokens-create`, `tokens-autonomous`).
+
+`MarkCards` (owner only, `tokens-cards`) says that a token's client shows cards, for clients that do not say so. Such a client gets the codes that confirm payments (DECISIONS 139), so it is off for every new token.
+
+A token has a mode (DECISIONS 145): `lite`, the default of a new one, or `dev`. `Principal.Can` is its scopes narrowed by the mode (`liteScopes`); `Principal.Holds` is the scopes alone, for what approved skills and the owner's agent do for it. `SetMode` and `SetChatRights` (`ChatToken` by default, or `ChatAgent`) belong to the owner's session.

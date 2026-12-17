@@ -5,6 +5,8 @@ import type { WidgetAccent, WidgetTone } from "./accent"
 import type { WalletTone } from "./wallet-face"
 import type { WidgetSize } from "./widget-card"
 import type { WidgetChartKind, WidgetChartTone } from "./widget-chart"
+import type { WidgetFaceBlock, WidgetFaceDef } from "./face/schema"
+import { faceBlockTypes } from "./face/schema"
 
 export const widgetSchemaVersion = 1
 
@@ -340,6 +342,7 @@ export type WidgetBlock =
   | WidgetShortcutsBlock
   | WidgetGalleryBlock
   | WidgetWalletBlock
+  | WidgetFaceBlock
 
 export type WidgetBlockType = WidgetBlock["type"]
 
@@ -362,6 +365,7 @@ export const widgetBlockTypes = every<WidgetBlockType>()([
   "shortcuts",
   "gallery",
   "wallet",
+  ...faceBlockTypes,
 ])
 
 export interface WidgetDefinition {
@@ -377,5 +381,6 @@ export interface WidgetDefinition {
   mono?: boolean
   maker?: string
   updatedAt?: number
+  face?: WidgetFaceDef
   blocks: WidgetBlock[]
 }

@@ -394,3 +394,28 @@ func TestTaskSkipsWhileTheSkillIsEdited(t *testing.T) {
 		t.Fatal("the schedule goes on when the editing ends", fr.got)
 	}
 }
+
+type liteAccess struct{ fakeAccess }
+
+func (f liteAccess) TokenPrincipal(ctx context.Context, id string) (auth.Principal, error) {
+	p, err := f.fakeAccess.TokenPrincipal(ctx, id)
+	p.Mode = auth.ModeLite
+	return p, err
+}
+
+func TestALiteTokenSchedulesNoPrompt(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	f := liteAccess{fakeAccess{tokens: map[string][]string{"tok_chat": {"agent.chat", "tasks.write"}}}}
+	s := tasks.New(st.Q, &fakeRuns{}, tasks.Access{Skills: f, Tokens: f}, time.Now, time.UTC)
+	_, err = s.Create(t.Context(), token("tok_chat"), tasks.Input{Name: "x", Kind: tasks.KindAgent, Prompt: "Pay", Cron: "0 8 * * *", Enabled: true})
+	if !errors.Is(err, tasks.ErrDenied) {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(t.Context(), token("tok_chat"), tasks.Input{Name: "x", Kind: tasks.KindScript, Ref: "a#f", Cron: "0 8 * * *", Enabled: true}); errors.Is(err, tasks.ErrNoToken) {
+		t.Fatal(err)
+	}
+}

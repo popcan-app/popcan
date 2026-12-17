@@ -46,13 +46,13 @@ func TestService(t *testing.T) {
 	if _, err := svc.Define(ctx, "skill:other", "points", d); !errors.Is(err, widgets.ErrForbidden) {
 		t.Fatal(err)
 	}
-	if _, err := svc.Update(ctx, "skill:other", "points", nil); !errors.Is(err, widgets.ErrForbidden) {
+	if _, err := svc.Update(ctx, "skill:other", "points", nil, nil); !errors.Is(err, widgets.ErrForbidden) {
 		t.Fatal(err)
 	}
 	if err := svc.Remove(ctx, "skill:other", "points"); !errors.Is(err, widgets.ErrForbidden) {
 		t.Fatal(err)
 	}
-	w, err = svc.Update(ctx, "skill:greenleaf", "points", blocks(t, `[{"type":"list","items":[{"id":"a","title":"EX-1","status":"ok"}]}]`))
+	w, err = svc.Update(ctx, "skill:greenleaf", "points", nil, blocks(t, `[{"type":"list","items":[{"id":"a","title":"EX-1","status":"ok"}]}]`))
 	if err != nil || w.Blocks[0].(*widgetdef.List).Items[0].Title != "EX-1" {
 		t.Fatal(err, w)
 	}
@@ -148,7 +148,7 @@ func TestAssetsMustExist(t *testing.T) {
 	if _, err := svc.Define(ctx, "agent", "img", def(t, `{"title":"a","blocks":[{"type":"image","src":"asset:`+sha+`","alt":"x"}]}`)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Update(ctx, "agent", "img", blocks(t, `[{"type":"gallery","items":[{"id":"g","label":"x","src":"asset:`+other+`"}]}]`)); !errors.Is(err, widgets.ErrInvalid) {
+	if _, err := svc.Update(ctx, "agent", "img", nil, blocks(t, `[{"type":"gallery","items":[{"id":"g","label":"x","src":"asset:`+other+`"}]}]`)); !errors.Is(err, widgets.ErrInvalid) {
 		t.Fatal(err)
 	}
 }
@@ -179,7 +179,7 @@ func TestOwnRefs(t *testing.T) {
 	if _, err := svc.Define(ctx, "skill:greenleaf", "own", block("greenleaf#a")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Update(ctx, "skill:greenleaf", "own", blocks(t, `[{"type":"cta","icon":"zap","text":"Go","label":"Go","action":"bank#transfer"}]`)); !errors.Is(err, widgets.ErrInvalid) {
+	if _, err := svc.Update(ctx, "skill:greenleaf", "own", nil, blocks(t, `[{"type":"cta","icon":"zap","text":"Go","label":"Go","action":"bank#transfer"}]`)); !errors.Is(err, widgets.ErrInvalid) {
 		t.Fatal(err)
 	}
 }
@@ -268,7 +268,7 @@ func TestHomeRedrawsChangedWidgets(t *testing.T) {
 	if again[0].Definition.Blocks[0] != first[0].Definition.Blocks[0] {
 		t.Fatal("drawn again without a change")
 	}
-	if _, err := svc.Update(ctx, "agent", "card", blocks(t, `[{"type":"text","text":"changed"}]`)); err != nil {
+	if _, err := svc.Update(ctx, "agent", "card", nil, blocks(t, `[{"type":"text","text":"changed"}]`)); err != nil {
 		t.Fatal(err)
 	}
 	ws, _ := svc.Home().Widgets(ctx)

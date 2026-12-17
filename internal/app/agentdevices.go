@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/traffic"
 	"github.com/popcan-app/popcan/internal/work"
@@ -57,6 +58,7 @@ type agentDevices struct {
 	record    func(work, kind string, data any)
 	typed     func(ctx context.Context, text string)
 	wait      time.Duration
+	mask      *signin.Mask
 }
 
 func (d agentDevices) noteTyped(ctx context.Context, text string, err error) error {
@@ -303,7 +305,10 @@ func (d agentDevices) Screenshot(ctx context.Context, display int) (agenttools.I
 				w, h = ds[i].Width, ds[i].Height
 			}
 		}
-		f, err := c.Screenshot(ctx, display, shotSide(w, h, c.MaxLine()))
+		f, err := d.mask.Shot(ctx, c, display, shotSide(w, h, c.MaxLine()))
+		if errors.Is(err, signin.ErrUnsafe) {
+			return fmt.Errorf("%w: a secret Popcan typed may be on this screen and could not be blacked out; read the screen as text", agenttools.ErrRejected)
+		}
 		if err != nil {
 			return err
 		}
@@ -397,6 +402,7 @@ func (d agentDevices) UITree(ctx context.Context, display int) (agenttools.UINod
 		if err != nil {
 			return err
 		}
+		t = d.mask.Tree(t)
 		wins := slices.Clone(t.Windows)
 		slices.SortStableFunc(wins, func(a, b deviceapi.Window) int { return windowRank(a) - windowRank(b) })
 		for _, w := range wins {

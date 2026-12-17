@@ -133,14 +133,6 @@ export type MessageKey =
   | "agent.permissions.spendMoneyValue"
   | "agent.permissions.title"
   | "agent.permissions.writeSkills"
-  | "agent.risky.ask"
-  | "agent.risky.block"
-  | "agent.risky.expire"
-  | "agent.risky.expireValue"
-  | "agent.risky.inbox"
-  | "agent.risky.never"
-  | "agent.risky.push"
-  | "agent.risky.title"
   | "agent.rules.popcan.subtitle"
   | "agent.rules.popcan.title"
   | "agent.rules.title"
@@ -185,6 +177,7 @@ export type MessageKey =
   | "agentdata.view.sql"
   | "agentp.builtIn"
   | "agentp.chat.anyDevice"
+  | "agentp.chat.clientOnly"
   | "agentp.chat.device"
   | "agentp.chat.empty"
   | "agentp.chat.emptyHint"
@@ -196,24 +189,32 @@ export type MessageKey =
   | "agentp.chat.tokensValue"
   | "agentp.chat.toolCalls"
   | "agentp.chat.waiting"
+  | "agentp.conn.add"
   | "agentp.conn.addNote"
+  | "agentp.conn.addVia"
+  | "agentp.conn.bad.address"
   | "agentp.conn.bad.baseUrl"
   | "agentp.conn.bad.key"
   | "agentp.conn.bad.model"
   | "agentp.conn.bad.name"
   | "agentp.conn.baseUrl"
   | "agentp.conn.baseUrlHint"
+  | "agentp.conn.compatibleHint"
   | "agentp.conn.connect"
   | "agentp.conn.disconnectQuestion"
   | "agentp.conn.key"
   | "agentp.conn.keyHint"
+  | "agentp.conn.keyOptional"
+  | "agentp.conn.local"
   | "agentp.conn.model"
   | "agentp.conn.modelHint"
   | "agentp.conn.name"
   | "agentp.conn.new"
   | "agentp.conn.newDescription"
+  | "agentp.conn.provider"
   | "agentp.conn.testFailed"
   | "agentp.conn.testOk"
+  | "agentp.conn.viaProvider"
   | "agentp.conn.viaServer"
   | "agentp.connections.intro"
   | "agentp.consentNote"
@@ -259,6 +260,7 @@ export type MessageKey =
   | "agentp.mcp.newToken"
   | "agentp.mcp.scopes"
   | "agentp.mcp.scopesHint"
+  | "agentp.mcp.scopesHintLite"
   | "agentp.mcp.tokenName"
   | "agentp.mcp.tokenOnce"
   | "agentp.problem.budget"
@@ -269,7 +271,41 @@ export type MessageKey =
   | "agentp.problem.key"
   | "agentp.problem.other"
   | "agentp.provider.anthropic"
-  | "agentp.risky.hint"
+  | "agentp.provider.compatible"
+  | "agentp.provider.gemini"
+  | "agentp.provider.openai"
+  | "agentp.role.agent.label"
+  | "agentp.role.agent.sends"
+  | "agentp.role.change"
+  | "agentp.role.changeTitle"
+  | "agentp.role.connection"
+  | "agentp.role.consent"
+  | "agentp.role.consentHint"
+  | "agentp.role.embedding.label"
+  | "agentp.role.embedding.sends"
+  | "agentp.role.fast.label"
+  | "agentp.role.fast.sends"
+  | "agentp.role.goesTo"
+  | "agentp.role.image.label"
+  | "agentp.role.image.sends"
+  | "agentp.role.intro"
+  | "agentp.role.model"
+  | "agentp.role.modelHint"
+  | "agentp.role.none"
+  | "agentp.role.problem.consent"
+  | "agentp.role.problem.external"
+  | "agentp.role.problem.key"
+  | "agentp.role.problem.unset"
+  | "agentp.role.sameAsAgent"
+  | "agentp.role.staysAt"
+  | "agentp.role.stt.label"
+  | "agentp.role.stt.sends"
+  | "agentp.role.title"
+  | "agentp.role.tts.label"
+  | "agentp.role.tts.sends"
+  | "agentp.role.using"
+  | "agentp.role.vision.label"
+  | "agentp.role.vision.sends"
   | "agentp.screen.hint"
   | "agentp.screen.open"
   | "agentp.screen.title"
@@ -281,7 +317,6 @@ export type MessageKey =
   | "agentp.setting.agent.httpAllow"
   | "agentp.setting.agent.httpDeny"
   | "agentp.setting.agent.httpFetch"
-  | "agentp.setting.agent.reviewDrafts"
   | "agentp.setting.mcp.enabled"
   | "agentp.setting.sandbox.enabled"
   | "agentp.settingHint.agent.consent"
@@ -319,6 +354,29 @@ export type MessageKey =
   | "app.reauth.title"
   | "app.todoExternal"
   | "app.unavailable"
+  | "approvals.auto.description"
+  | "approvals.auto.label"
+  | "approvals.auto.warning"
+  | "approvals.block.description"
+  | "approvals.block.label"
+  | "approvals.expire.description"
+  | "approvals.expire.label"
+  | "approvals.expire.value"
+  | "approvals.mode.ask"
+  | "approvals.mode.auto"
+  | "approvals.mode.block"
+  | "approvals.payCurrency.description"
+  | "approvals.payCurrency.label"
+  | "approvals.payDayLimit.description"
+  | "approvals.payDayLimit.label"
+  | "approvals.payLimit.description"
+  | "approvals.payLimit.label"
+  | "approvals.pays.confirm.description"
+  | "approvals.pays.confirm.submit"
+  | "approvals.pays.confirm.title"
+  | "approvals.pays.description"
+  | "approvals.pays.label"
+  | "approvals.title"
   | "apps.action.disable"
   | "apps.action.enable"
   | "apps.action.forceStop"
@@ -676,6 +734,9 @@ export type MessageKey =
   | "callsp.outgoing.auto"
   | "callsp.outgoing.description"
   | "callsp.outgoing.label"
+  | "callsp.search.empty"
+  | "callsp.search.label"
+  | "callsp.search.placeholder"
   | "callsp.sip.network.address"
   | "callsp.sip.network.addressHint"
   | "callsp.sip.network.invalid"
@@ -687,6 +748,41 @@ export type MessageKey =
   | "callsp.sip.noUsers"
   | "callsp.sip.nobody"
   | "callsp.sip.off"
+  | "callsp.text.away"
+  | "callsp.text.confirm"
+  | "callsp.text.hint"
+  | "callsp.text.label"
+  | "callsp.text.local"
+  | "callsp.text.off"
+  | "callsp.text.stopped"
+  | "callsp.text.unset"
+  | "callsp.transcript.again"
+  | "callsp.transcript.againConfirm"
+  | "callsp.transcript.ask"
+  | "callsp.transcript.both"
+  | "callsp.transcript.byModel"
+  | "callsp.transcript.failed"
+  | "callsp.transcript.hide"
+  | "callsp.transcript.label"
+  | "callsp.transcript.missing"
+  | "callsp.transcript.problem.budget"
+  | "callsp.transcript.problem.busy"
+  | "callsp.transcript.problem.consent"
+  | "callsp.transcript.problem.gone"
+  | "callsp.transcript.problem.key"
+  | "callsp.transcript.problem.off"
+  | "callsp.transcript.problem.provider"
+  | "callsp.transcript.problem.refused"
+  | "callsp.transcript.problem.rejected"
+  | "callsp.transcript.problem.tooLong"
+  | "callsp.transcript.problem.unset"
+  | "callsp.transcript.retry"
+  | "callsp.transcript.show"
+  | "callsp.transcript.silent"
+  | "callsp.transcript.them"
+  | "callsp.transcript.waiting"
+  | "callsp.transcript.writing"
+  | "callsp.transcript.you"
   | "callsp.trunk.error.auth"
   | "callsp.trunk.error.connect"
   | "callsp.trunk.error.provider"
@@ -733,13 +829,111 @@ export type MessageKey =
   | "callsp.users.removeConfirm"
   | "callsp.users.title"
   | "callsp.voicemail.description"
+  | "cards.asOf"
+  | "cards.ask.allow"
+  | "cards.ask.allowed"
+  | "cards.ask.answered"
+  | "cards.ask.asks"
+  | "cards.ask.below"
+  | "cards.ask.confirms"
+  | "cards.ask.denied"
+  | "cards.ask.deny"
+  | "cards.ask.expired"
+  | "cards.ask.failed"
+  | "cards.ask.linkOnly"
+  | "cards.ask.missing"
+  | "cards.ask.no"
+  | "cards.ask.open"
+  | "cards.ask.optional"
+  | "cards.ask.pay.amount"
+  | "cards.ask.pay.deny"
+  | "cards.ask.pay.submit"
+  | "cards.ask.pay.to"
+  | "cards.ask.pay.unknown"
+  | "cards.ask.pay.unknownNote"
+  | "cards.ask.send"
+  | "cards.ask.someone"
+  | "cards.ask.wrong"
+  | "cards.ask.yes"
   | "cards.cancelled"
+  | "cards.diff.checks.clean"
+  | "cards.diff.checks.found"
+  | "cards.diff.file.added"
+  | "cards.diff.file.cut"
+  | "cards.diff.file.deleted"
+  | "cards.diff.file.empty"
+  | "cards.diff.file.label"
+  | "cards.diff.file.lines"
+  | "cards.diff.file.modified"
+  | "cards.diff.moreFiles"
+  | "cards.diff.noFiles"
+  | "cards.diff.review"
+  | "cards.diff.state.applied"
+  | "cards.diff.state.diff"
+  | "cards.diff.state.refused"
+  | "cards.diff.state.review"
+  | "cards.diff.state.saved"
+  | "cards.diff.state.unsaved"
+  | "cards.diff.tests.failed"
+  | "cards.diff.tests.notRun"
+  | "cards.diff.tests.passed"
+  | "cards.diff.title"
+  | "cards.open"
+  | "cards.run.again"
+  | "cards.run.cut"
+  | "cards.run.lost"
+  | "cards.run.noSteps"
+  | "cards.run.picture"
+  | "cards.run.pictureNote"
+  | "cards.run.ran"
+  | "cards.run.result"
+  | "cards.run.status.continued"
+  | "cards.run.status.done"
+  | "cards.run.status.failed"
+  | "cards.run.status.neverStarted"
+  | "cards.run.status.queued"
+  | "cards.run.status.running"
+  | "cards.run.status.stopped"
+  | "cards.run.status.waiting"
+  | "cards.run.stopFailed"
+  | "cards.run.title"
+  | "cards.run.waits"
+  | "cards.signin.answered"
+  | "cards.signin.asks"
+  | "cards.signin.changed"
+  | "cards.signin.denied"
+  | "cards.signin.deny"
+  | "cards.signin.expired"
+  | "cards.signin.failed"
+  | "cards.signin.field.code"
+  | "cards.signin.field.login"
+  | "cards.signin.field.password"
+  | "cards.signin.hide"
+  | "cards.signin.linkOnly"
+  | "cards.signin.missing"
+  | "cards.signin.note"
+  | "cards.signin.open"
+  | "cards.signin.show"
+  | "cards.signin.someone"
+  | "cards.signin.submit"
+  | "cards.signin.title"
   | "cards.unreadable"
   | "cards.waiting"
+  | "cards.wallet.added"
+  | "cards.wallet.empty"
+  | "cards.wallet.inPopcan"
+  | "cards.wallet.left"
+  | "cards.wallet.more"
+  | "cards.wallet.title"
+  | "cards.wallet.updated"
   | "cards.widget.actionsNote"
   | "cards.widget.draft"
   | "cards.widget.imagesNote"
   | "cards.widget.noSave"
+  | "cards.widget.platform"
+  | "cards.widget.platforms.android"
+  | "cards.widget.platforms.iphone"
+  | "cards.widget.platforms.web"
   | "cards.widget.replace"
   | "cards.widget.replaces"
   | "cards.widget.save"
@@ -1302,6 +1496,21 @@ export type MessageKey =
   | "home.summary.inbox.caption"
   | "home.summary.inbox.title"
   | "home.summary.label"
+  | "home.tap.confirm"
+  | "home.tap.goesTo"
+  | "home.tap.lost"
+  | "home.tap.refused.busy"
+  | "home.tap.refused.changed"
+  | "home.tap.refused.denied"
+  | "home.tap.refused.failed"
+  | "home.tap.refused.gone"
+  | "home.tap.refused.input"
+  | "home.tap.refused.limit"
+  | "home.tap.refused.lost"
+  | "home.tap.refused.notApproved"
+  | "home.tap.refused.nothingToUndo"
+  | "home.tap.refused.paused"
+  | "home.tap.stale"
   | "home.today.none"
   | "home.widget.earlier"
   | "home.widget.empty"
@@ -1309,6 +1518,7 @@ export type MessageKey =
   | "home.widget.later"
   | "home.widget.more"
   | "home.widget.noData"
+  | "home.widget.offline"
   | "home.widget.open"
   | "hosting.need.description"
   | "hosting.need.title"
@@ -1385,6 +1595,7 @@ export type MessageKey =
   | "inbox.calls.agents.readSms.nothing"
   | "inbox.calls.agents.sendSms.aria"
   | "inbox.calls.agents.sendSms.ask"
+  | "inbox.calls.agents.sendSms.auto"
   | "inbox.calls.agents.sendSms.label"
   | "inbox.calls.agents.sendSms.never"
   | "inbox.calls.agents.sendSms.rules"
@@ -1548,6 +1759,7 @@ export type MessageKey =
   | "inbox.level.approval"
   | "inbox.level.prompt"
   | "inbox.level.reply"
+  | "inbox.level.signin"
   | "inbox.list.empty.description"
   | "inbox.list.empty.title"
   | "inbox.list.label"
@@ -1567,6 +1779,7 @@ export type MessageKey =
   | "inbox.mail.agents.read.nothing"
   | "inbox.mail.agents.send.aria"
   | "inbox.mail.agents.send.ask"
+  | "inbox.mail.agents.send.auto"
   | "inbox.mail.agents.send.description"
   | "inbox.mail.agents.send.label"
   | "inbox.mail.agents.send.never"
@@ -2344,17 +2557,35 @@ export type MessageKey =
   | "settings.about.support.button"
   | "settings.about.support.label"
   | "settings.about.tagline"
+  | "settings.access.autonomous.description"
+  | "settings.access.autonomous.switchLabel"
+  | "settings.access.autonomous.title"
   | "settings.access.capability.backupsRead"
   | "settings.access.capability.devicesUse"
   | "settings.access.capability.skillsRun"
   | "settings.access.capability.vaultBound"
   | "settings.access.capability.widgetsRead"
+  | "settings.access.cards.description"
+  | "settings.access.cards.switchLabel"
+  | "settings.access.cards.title"
+  | "settings.access.chatRights.agent"
+  | "settings.access.chatRights.description"
+  | "settings.access.chatRights.selectLabel"
+  | "settings.access.chatRights.title"
+  | "settings.access.chatRights.token"
   | "settings.access.lifetime.description"
   | "settings.access.lifetime.label"
   | "settings.access.limits.title"
   | "settings.access.mcp.connect"
   | "settings.access.mcp.connectHint"
   | "settings.access.mcp.title"
+  | "settings.access.mode.dev"
+  | "settings.access.mode.devHint"
+  | "settings.access.mode.lite"
+  | "settings.access.mode.liteApiHint"
+  | "settings.access.mode.liteHint"
+  | "settings.access.mode.selectLabel"
+  | "settings.access.mode.title"
   | "settings.access.origins.description"
   | "settings.access.origins.label"
   | "settings.access.rpm.description"
@@ -2620,6 +2851,7 @@ export type MessageKey =
   | "settings.panel.scope.link.read"
   | "settings.panel.scope.link.write"
   | "settings.panel.scope.mcp.use"
+  | "settings.panel.scope.models.use"
   | "settings.panel.scope.net.fetch"
   | "settings.panel.scope.network.read"
   | "settings.panel.scope.network.write"
@@ -2671,6 +2903,7 @@ export type MessageKey =
   | "settings.panel.webhooks.enabled"
   | "settings.panel.webhooks.event.backup.failed"
   | "settings.panel.webhooks.event.backup.finished"
+  | "settings.panel.webhooks.event.call.transcribed"
   | "settings.panel.webhooks.event.task.failed"
   | "settings.panel.webhooks.events"
   | "settings.panel.webhooks.failures"
@@ -2827,6 +3060,14 @@ export type MessageKey =
   | "shell.status.devices"
   | "shell.status.free"
   | "shell.update.portal.title"
+  | "signin.below"
+  | "signin.gone.description"
+  | "signin.gone.title"
+  | "signin.http"
+  | "signin.note"
+  | "signin.saved.title"
+  | "signin.subtitle"
+  | "signin.title"
   | "skills.about.entry"
   | "skills.about.lastRun"
   | "skills.about.name"
@@ -2913,16 +3154,18 @@ export type MessageKey =
   | "skillsp.history"
   | "skillsp.hosts"
   | "skillsp.inspector"
-  | "skillsp.kind"
   | "skillsp.kind.app"
   | "skillsp.kind.browser"
+  | "skillsp.kind.label"
   | "skillsp.kind.workflow"
   | "skillsp.missingOn"
   | "skillsp.name"
+  | "skillsp.need.ai"
   | "skillsp.need.anyApp"
   | "skillsp.need.app"
   | "skillsp.need.appData"
   | "skillsp.need.artifacts"
+  | "skillsp.need.calls"
   | "skillsp.need.camera"
   | "skillsp.need.codes"
   | "skillsp.need.db"
@@ -3321,6 +3564,7 @@ export type MessageKey =
   | "tasks.page.title"
   | "tasks.profile.item"
   | "tasks.profile.main"
+  | "tasks.run.continued"
   | "tasks.run.failed.title"
   | "tasks.run.runAgain"
   | "tasks.run.title"
@@ -4851,6 +5095,25 @@ export type MessageKey =
   | "ui.widgetChart.categoryHeader"
   | "ui.widgetChart.empty"
   | "ui.widgetChart.totalHeader"
+  | "ui.widgetFace.add"
+  | "ui.widgetFace.days"
+  | "ui.widgetFace.empty"
+  | "ui.widgetFace.goesTo"
+  | "ui.widgetFace.goesVia"
+  | "ui.widgetFace.hide"
+  | "ui.widgetFace.mapCredit"
+  | "ui.widgetFace.more"
+  | "ui.widgetFace.next"
+  | "ui.widgetFace.noTime"
+  | "ui.widgetFace.opening"
+  | "ui.widgetFace.page"
+  | "ui.widgetFace.previous"
+  | "ui.widgetFace.revealFailed"
+  | "ui.widgetFace.sent"
+  | "ui.widgetFace.settled"
+  | "ui.widgetFace.step"
+  | "ui.widgetFace.timeUp"
+  | "ui.widgetFace.undo"
   | "ui.widgetGallery.failedLabel"
   | "ui.widgetList.empty"
   | "ui.widgetList.moreLabel"
@@ -5267,7 +5530,6 @@ export interface MessageArgs {
   "agent.data.owner.aiTask": { agent: string | number }
   "agent.data.status": { count: number; databases: number }
   "agent.page.status": { backend: string | number }
-  "agent.risky.expireValue": { minutes: string | number }
   "agent.rules.yours.count": { count: number }
   "agentdata.approve.done": { count: number }
   "agentdata.cap": { size: string | number }
@@ -5278,10 +5540,12 @@ export interface MessageArgs {
   "agentdata.rows": { table: string | number }
   "agentdata.snapshot.done": { name: string | number }
   "agentdata.used": { files: number; size: string | number }
+  "agentp.chat.clientOnly": { name: string | number }
   "agentp.chat.tokensValue": { input: string | number; output: string | number }
   "agentp.conn.disconnectQuestion": { name: string | number }
   "agentp.conn.testFailed": { error: string | number; time: string | number }
   "agentp.conn.testOk": { time: string | number }
+  "agentp.conn.viaProvider": { provider: string | number }
   "agentp.conn.viaServer": { url: string | number }
   "agentp.ext.addDescription": { name: string | number; vendor: string | number; version: string | number }
   "agentp.ext.addTitle": { name: string | number }
@@ -5299,9 +5563,15 @@ export interface MessageArgs {
   "agentp.ext.terms": { vendor: string | number }
   "agentp.ext.via": { vendor: string | number }
   "agentp.problem.external": { name: string | number }
+  "agentp.role.changeTitle": { role: string | number }
+  "agentp.role.goesTo": { address: string | number }
+  "agentp.role.modelHint": { model: string | number }
+  "agentp.role.staysAt": { address: string | number }
+  "agentp.role.using": { connection: string | number; model: string | number }
   "agentp.screen.open": { name: string | number }
   "agentp.status": { model: string | number; ready: "yes" | (string & {}); running: number }
   "agentp.tool.images": { count: number }
+  "approvals.expire.value": { minutes: string | number }
   "apps.action.updateFailed": { code: string | number }
   "apps.contacts.chosen": { count: number }
   "apps.contacts.picked": { count: number }
@@ -5351,11 +5621,34 @@ export interface MessageArgs {
   "callsp.history.recording": { name: string | number }
   "callsp.line.forward": { to: string | number }
   "callsp.line.forwardVoicemail": { to: string | number }
+  "callsp.text.away": { address: string | number }
+  "callsp.text.confirm": { address: string | number }
+  "callsp.text.local": { address: string | number }
+  "callsp.text.stopped": { address: string | number }
   "callsp.trunk.removeConfirm": { name: string | number }
   "callsp.trunk.since": { when: string | number }
   "callsp.users.created": { name: string | number }
   "callsp.users.online": { count: number }
   "callsp.users.removeConfirm": { name: string | number }
+  "cards.asOf": { time: string | number }
+  "cards.ask.asks": { who: string | number }
+  "cards.ask.confirms": { who: string | number }
+  "cards.ask.failed": { reason: string | number }
+  "cards.ask.optional": { label: string | number }
+  "cards.diff.checks.found": { count: number }
+  "cards.diff.file.label": { name: string | number }
+  "cards.diff.file.lines": { added: number; removed: number }
+  "cards.diff.moreFiles": { count: number }
+  "cards.diff.title": { name: string | number }
+  "cards.run.ran": { time: string | number }
+  "cards.run.stopFailed": { reason: string | number }
+  "cards.run.title": { name: string | number }
+  "cards.signin.asks": { who: string | number }
+  "cards.signin.failed": { reason: string | number }
+  "cards.signin.hide": { field: string | number }
+  "cards.signin.show": { field: string | number }
+  "cards.signin.title": { name: string | number }
+  "cards.wallet.left": { count: number }
   "cards.widget.replaces": { id: string | number }
   "cards.widget.saveFailed": { reason: string | number }
   "contacts.access.apps.chosen": { contacts: number; device: string | number; labels: number }
@@ -5443,10 +5736,26 @@ export interface MessageArgs {
   "home.run.started": { name: string | number }
   "home.server.uptimeHours": { hours: number }
   "home.summary.devices.caption": { total: string | number }
+  "home.tap.confirm": { name: string | number }
+  "home.tap.goesTo": { skill: string | number }
+  "home.tap.lost": { name: string | number }
+  "home.tap.refused.busy": { name: string | number }
+  "home.tap.refused.changed": { name: string | number }
+  "home.tap.refused.denied": { name: string | number }
+  "home.tap.refused.failed": { name: string | number }
+  "home.tap.refused.gone": { name: string | number }
+  "home.tap.refused.input": { name: string | number }
+  "home.tap.refused.limit": { name: string | number }
+  "home.tap.refused.lost": { name: string | number }
+  "home.tap.refused.notApproved": { name: string | number }
+  "home.tap.refused.nothingToUndo": { name: string | number }
+  "home.tap.refused.paused": { name: string | number }
+  "home.tap.stale": { name: string | number }
   "home.widget.earlier": { title: string | number }
   "home.widget.failing": { names: string | number }
   "home.widget.later": { title: string | number }
   "home.widget.more": { count: string | number }
+  "home.widget.offline": { time: string | number }
   "hosting.page.status": { plans: number; providers: number }
   "hosting.provider.plans": { name: string | number }
   "hostingp.plan.cpu": { count: number }
@@ -5594,6 +5903,10 @@ export interface MessageArgs {
   "overview.summary.tasks.caption": { count: number }
   "overview.widget.label": { maker: string | number; title: string | number }
   "overview.widget.remove": { title: string | number }
+  "settings.access.autonomous.switchLabel": { name: string | number }
+  "settings.access.cards.switchLabel": { name: string | number }
+  "settings.access.chatRights.selectLabel": { name: string | number }
+  "settings.access.mode.selectLabel": { name: string | number }
   "settings.appearance.sidebarWidth.value": { width: string | number }
   "settings.appearance.unit.degrees": { value: string | number }
   "settings.appearance.unit.percent": { value: string | number }
@@ -6006,6 +6319,16 @@ export interface MessageArgs {
   "ui.walletFace.numberLabel": { last: "none" | (string & {}) }
   "ui.weekGrid.moreLabel": { count: string | number }
   "ui.widgetCard.makerLabel": { maker: string | number; updated: "none" | (string & {}) }
+  "ui.widgetFace.add": { step: string | number; what: string | number }
+  "ui.widgetFace.days": { days: string | number; hours: string | number }
+  "ui.widgetFace.goesTo": { who: string | number }
+  "ui.widgetFace.goesVia": { skill: string | number; who: string | number }
+  "ui.widgetFace.more": { count: string | number }
+  "ui.widgetFace.next": { at: string | number; total: string | number }
+  "ui.widgetFace.page": { at: string | number; total: string | number }
+  "ui.widgetFace.previous": { at: string | number; total: string | number }
+  "ui.widgetFace.settled": { done: string | number; total: string | number }
+  "ui.widgetFace.step": { at: string | number; total: string | number }
   "ui.widgetList.moreLabel": { hidden: string | number }
   "ui.widgetLookMenu.menuLabel": { title: string | number }
   "ui.widgetUpdated.days": { count: string | number }

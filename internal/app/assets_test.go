@@ -8,9 +8,11 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/home"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -56,8 +58,22 @@ func TestMediaServedAndSwept(t *testing.T) {
 	if res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("anonymous media: %d", res.StatusCode)
 	}
+	b.Reset()
+	_ = png.Encode(&b, image.NewGray(image.Rect(0, 0, 5, 5)))
+	photo, err := a.Agents.Assets.Save(ctx, "agent:builtin", b.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Agents.Widgets.Define(ctx, "agent", "photo", widgets.Definition{Title: "Photo", Face: &widgetdef.Face{Picture: &widgetdef.Picture{Kind: "photo", Src: photo.Ref, Alt: "Photo"}}}); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := a.Surfaces.Home.Widgets(ctx)
+	at := slices.IndexFunc(ws.Items, func(w home.HomeWidget) bool { return w.Title == "Photo" })
+	if err != nil || at < 0 || ws.Items[at].Definition.Face.Picture.Blur != "/media/"+photo.ID+"/blur" {
+		t.Fatalf("no glass over the photo: %v", err)
+	}
 	sw, err := a.Agents.Assets.Sweep(ctx)
-	if err != nil || sw.Kept != 1 {
+	if err != nil || sw.Kept != 2 {
 		t.Fatalf("the widget's asset is in use: %+v %v", sw, err)
 	}
 }
