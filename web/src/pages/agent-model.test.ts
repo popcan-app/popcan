@@ -6,20 +6,26 @@ import {
   chatPath,
   chatPick,
   chatRoute,
+  connectionsFor,
   connStatus,
   currencyCode,
   draftProblem,
   emptyDraft,
+  emptyPick,
   mcpTokenScopes,
   modelNameOk,
   parseBudget,
   parseLimit,
   problemOf,
+  PROVIDERS,
+  providerKey,
   riskyMode,
   ruleCount,
   settingMap,
   toMessages,
   toolOutput,
+  withProvider,
+  type Role,
 } from "./agent-model"
 
 const notes = { cut: "[cut]", images: (n: number) => `[${n} images]` }
@@ -89,6 +95,44 @@ test("connection drafts name the first field that is wrong", () => {
   for (const baseUrl of ["javascript:alert(1)", "https://u:p@example.com", "https://example.com/?a=1", "nope"])
     expect(draftProblem({ ...ok, baseUrl })).toBe("baseUrl")
   expect(draftProblem({ ...ok, baseUrl: "https://gateway.example.com/v1" })).toBeUndefined()
+})
+
+test("a server of the owner needs an address and may have no key", () => {
+  const own = { ...withProvider(emptyDraft, "compatible"), name: "Home", model: "qwen3" }
+  expect(draftProblem(own)).toBe("address")
+  expect(draftProblem({ ...own, baseUrl: "http://192.168.1.20:11434/v1" })).toBeUndefined()
+  expect(draftProblem({ ...own, baseUrl: "http://nas.lan", apiKey: "a b" })).toBe("key")
+  for (const p of ["openai", "gemini", "anthropic"] as const)
+    expect(draftProblem({ ...withProvider(own, p), model: "m" })).toBe("key")
+  expect(connStatus({ ...conn, provider: "compatible", keySet: false })).toBe("connected")
+})
+
+test("another provider starts with its own model", () => {
+  const d = withProvider({ ...emptyDraft, name: "Main" }, "openai")
+  expect([d.name, d.model]).toEqual(["Main", ""])
+  expect(withProvider({ ...d, model: "x" }, "openai").model).toBe("x")
+  expect(withProvider(d, "anthropic").model).toBe(emptyDraft.model)
+  for (const p of PROVIDERS) expect(providerKey(p)).toBe(`agentp.provider.${p}`)
+  expect(providerKey("claude-code")).toBeUndefined()
+})
+
+test("roles offer the connections that can do them", () => {
+  const list = [
+    { ...conn, id: "claude" },
+    { ...conn, id: "gpt", provider: "openai" },
+    { ...conn, id: "home", provider: "compatible" },
+    { ...conn, id: "cli", kind: "external" as const, provider: "claude-code" },
+  ]
+  const ids = (role: Role) => connectionsFor(role, list).map((c) => c.id)
+  expect(ids("agent")).toEqual(["claude", "gpt", "home", "cli"])
+  expect(ids("fast")).toEqual(["claude", "gpt", "home"])
+  expect(ids("vision")).toEqual(["claude", "gpt", "home"])
+  for (const role of ["image", "stt", "tts", "embedding"] as const) {
+    expect(ids(role)).toEqual(["gpt", "home"])
+    expect(emptyPick(role)).toBe("agentp.role.none")
+  }
+  expect(emptyPick("agent")).toBeUndefined()
+  expect(emptyPick("fast")).toBe("agentp.role.sameAsAgent")
 })
 
 const setting = (key: string, value: string): Setting => ({

@@ -34,6 +34,8 @@ func NeedScope(need string) string {
 		return "inbox.write"
 	case need == "sandbox":
 		return "sandbox.exec"
+	case need == "ai":
+		return "models.use"
 	case need == "image":
 		return ""
 	case need == "mail":
@@ -41,6 +43,8 @@ func NeedScope(need string) string {
 	case need == "mail.send":
 		return "mail.write"
 	case need == "sms":
+		return "numbers.read"
+	case need == "calls":
 		return "numbers.read"
 	case need == "sms.send":
 		return "numbers.write"

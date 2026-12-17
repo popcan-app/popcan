@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/barcode"
 	"github.com/popcan-app/popcan/internal/calendar"
+	"github.com/popcan-app/popcan/internal/calls"
 	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -420,7 +421,7 @@ func Message(err error) string {
 		ErrUnknownTool, ErrDenied, ErrTrafficHidden, ErrScreenText, agenttools.ErrUnavailable, agenttools.ErrUnsupported, agenttools.ErrNotFound,
 		agenttools.ErrInvalid, agenttools.ErrDenied, agenttools.ErrTooLarge, agenttools.ErrLease, agenttools.ErrRejected, skills.ErrNotApproved, skills.ErrNotFound, skills.ErrDenied,
 		skills.ErrStale, skills.ErrChanged, skills.ErrInvalid, ErrResume, ErrQuestion,
-		signals.ErrDenied, signals.ErrInvalid,
+		signals.ErrDenied, signals.ErrInvalid, calls.ErrDenied, calls.ErrNotFound, calls.ErrInvalid,
 		assets.ErrInvalid, assets.ErrTooLarge, assets.ErrNotFound, assets.ErrTooMany,
 		widgets.ErrInvalid, widgets.ErrNotFound, widgets.ErrForbidden, widgets.ErrTooMany,
 		wallet.ErrInvalid, wallet.ErrNotFound, wallet.ErrFull, wallet.ErrOwnerOnly, wallet.ErrUnavailable,

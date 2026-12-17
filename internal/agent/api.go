@@ -304,10 +304,10 @@ func Register(s *api.Server, svc *Service) {
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Name     string `json:"name" minLength:"1" maxLength:"60"`
-				Provider string `json:"provider" enum:"anthropic"`
+				Provider string `json:"provider" enum:"anthropic,openai,compatible,gemini"`
 				Model    string `json:"model" minLength:"1" maxLength:"128"`
-				BaseURL  string `json:"baseUrl,omitempty" maxLength:"512"`
-				APIKey   string `json:"apiKey" minLength:"1" maxLength:"4096"`
+				BaseURL  string `json:"baseUrl,omitempty" maxLength:"512" doc:"Needed for compatible; the only way to reach an address on the home network"`
+				APIKey   string `json:"apiKey,omitempty" maxLength:"4096" doc:"Only compatible may go without one"`
 			}
 		},
 		) (*connOut, error) {

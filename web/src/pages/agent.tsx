@@ -83,6 +83,7 @@ import {
   type TokenMode,
 } from "./agent-model"
 import { Approvals } from "./agent-approvals"
+import { ModelRoles } from "./agent-roles"
 import { PromptRules } from "./agent-rules"
 import { ScreenFrame } from "./screen-frame"
 import { modeHint, modeOf, tokenModes } from "./settings-tokens"
@@ -546,6 +547,7 @@ function ConnectionsView({
         ) : (
           <Connections list={list} status={status} onChanged={onChanged} />
         )}
+        {list.data ? <ModelRoles connections={list.data} onChanged={onChanged} /> : null}
         <McpClients />
       </div>
     </ScrollArea>

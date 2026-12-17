@@ -75,11 +75,13 @@ export type AgentChatUpdateRequest = {
 }
 
 export type AgentConnectionCreateRequest = {
-  apiKey: string
+  /** Only compatible may go without one */
+  apiKey?: string
+  /** Needed for compatible; the only way to reach an address on the home network */
   baseUrl?: string
   model: string
   name: string
-  provider: "anthropic"
+  provider: "anthropic" | "openai" | "compatible" | "gemini"
 }
 
 export type AgentConnectionUpdateRequest = {
@@ -379,6 +381,7 @@ export type CallRecord = {
   peer: string
   source: "provider" | "popcan"
   status: "ringing" | "answered" | "completed" | "missed" | "busy" | "failed" | "blocked" | "voicemail"
+  transcript?: TranscriptBrief
 }
 
 export type CallRoute = {
@@ -395,6 +398,15 @@ export type CallRouteInput = {
   voicemail: boolean
 }
 
+export type CallTranscript = {
+  call: string
+  /** Untrusted text: callers say it and a model writes it down */
+  parts: TranscriptPart[]
+  problem?: "unset" | "consent" | "key" | "budget" | "busy" | "provider" | "rejected" | "refused" | "gone" | "tooLong" | "off"
+  state: "waiting" | "writing" | "done" | "silent" | "failed"
+  updated: number
+}
+
 export type CallsUsersCreateRequest = {
   name: string
 }
@@ -404,6 +416,8 @@ export type CallsOverview = {
   live: LiveCall[]
   missed: number
   routes: CallRoute[]
+  /** Recordings are turned into text */
+  toText: boolean
   trunks: SipTrunk[]
   unheard: number
   users: SipUser[]
@@ -2477,6 +2491,12 @@ export type Meta = {
   version?: string
 }
 
+export type ModelRoleSetRequest = {
+  connection: string
+  /** Empty uses the connection's own model */
+  model?: string
+}
+
 export type ModelConnection = {
   baseUrl?: string
   createdAt: number
@@ -2487,10 +2507,12 @@ export type ModelConnection = {
   kind: "model" | "external"
   /** When the limit of the owner's plan resets */
   limitUntil?: number
+  /** The address is on this server or the home network, and nothing else is reached through this connection; the server there may pass on what it gets */
+  local?: boolean
   /** Empty when the external agent picks its own */
   model: string
   name: string
-  /** anthropic, or the id of the external agent */
+  /** anthropic, openai, compatible (any server with OpenAI's API), gemini, or the id of the external agent */
   provider: string
   /** Signs in to the external agent from a terminal on the server instead of the panel */
   signInCommand?: string
@@ -2499,6 +2521,26 @@ export type ModelConnection = {
   testError?: string
   testOk: boolean
   testedAt?: number
+}
+
+export type ModelRole = {
+  /** The host that gets the data of this role */
+  address?: string
+  /** The owner's pick; empty when none is set */
+  connection?: string
+  connectionName?: string
+  /** The role this one falls back to while it has no pick */
+  from?: string
+  /** The host is on this server or the home network */
+  local: boolean
+  /** The owner's pick; empty for the connection's own model */
+  model?: string
+  /** Why skills cannot use the role now */
+  problem?: "unset" | "external" | "consent" | "key"
+  provider?: string
+  role: "agent" | "fast" | "vision" | "image" | "stt" | "tts" | "embedding"
+  /** The model calls of this role go to */
+  usedModel?: string
 }
 
 export type NamedLease = {
@@ -3730,6 +3772,27 @@ export type TrafficToday = {
   total: number
 }
 
+export type TranscriptBrief = {
+  /** The beginning, or the place a search found. Untrusted: callers say it and a model writes it down */
+  excerpt?: string
+  /** There is more text than the excerpt */
+  more: boolean
+  /** Why it waits or failed */
+  problem?: "unset" | "consent" | "key" | "budget" | "busy" | "provider" | "rejected" | "refused" | "gone" | "tooLong" | "off"
+  state: "waiting" | "writing" | "done" | "silent" | "failed"
+}
+
+export type TranscriptPart = {
+  /** Seconds from the start of the recording */
+  from: number
+  /** The model refused this part */
+  missing?: boolean
+  /** you is the owner's side of the line; both when the recording has one channel */
+  side: "them" | "you" | "both"
+  text: string
+  to: number
+}
+
 export type Update = {
   installedCode: number
   package: string
@@ -4034,7 +4097,7 @@ export type Webhook = {
 
 export type WebhookInput = {
   enabled: boolean
-  events: ("task.failed" | "backup.finished" | "backup.failed")[]
+  events: ("task.failed" | "backup.finished" | "backup.failed" | "call.transcribed")[]
   name: string
   /** http or https address; empty on an update keeps the current one */
   url?: string
@@ -4468,8 +4531,8 @@ export function callsHeard(params: { id: string }, options?: RequestOptions): Pr
 }
 
 /** Call history, newest first */
-export function callsList(params: { cursor?: string; limit?: number; filter?: "all" | "missed" | "blocked" | "agent" | "voicemail"; peer?: string } = {}, options?: RequestOptions): Promise<CallPage> {
-  return request<CallPage>("GET", `/api/v1/calls`, { "cursor": params.cursor, "limit": params.limit, "filter": params.filter, "peer": params.peer }, undefined, options)
+export function callsList(params: { cursor?: string; limit?: number; filter?: "all" | "missed" | "blocked" | "agent" | "voicemail"; peer?: string; q?: string } = {}, options?: RequestOptions): Promise<CallPage> {
+  return request<CallPage>("GET", `/api/v1/calls`, { "cursor": params.cursor, "limit": params.limit, "filter": params.filter, "peer": params.peer, "q": params.q }, undefined, options)
 }
 
 /** SIP accounts, SIP phones, routing per line, calls in progress and counts */
@@ -4480,6 +4543,16 @@ export function callsOverview(options?: RequestOptions): Promise<CallsOverview> 
 /** Set where calls to a line ring and whether voicemail answers */
 export function callsRoutesSet(params: { id: string }, body: CallRouteInput, options?: RequestOptions): Promise<CallRoute> {
   return request<CallRoute>("PUT", `/api/v1/calls/routes/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Turn a recording into text, or do it again */
+export function callsTranscribe(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/calls/${encodeURIComponent(String(params.id))}/transcript`, undefined, undefined, options)
+}
+
+/** What was said in a recorded call; for tokens only when the owner lets agents read everything on their lines */
+export function callsTranscript(params: { id: string }, options?: RequestOptions): Promise<CallTranscript> {
+  return request<CallTranscript>("GET", `/api/v1/calls/${encodeURIComponent(String(params.id))}/transcript`, undefined, undefined, options)
 }
 
 /** Add a SIP account, as a new line or as the voice of an existing line */
@@ -5335,6 +5408,21 @@ export function mailMessagesUpdate(params: { id: string }, body: MailMessagePatc
 /** Send a message or a reply through the mailbox's outgoing server */
 export function mailSend(body: MailSendInput, options?: RequestOptions): Promise<MailMessage> {
   return request<MailMessage>("POST", `/api/v1/mail/send`, undefined, body, options)
+}
+
+/** Take a kind of work back (owner only) */
+export function modelRoleClear(params: { role: "fast" | "vision" | "image" | "stt" | "tts" | "embedding" }, options?: RequestOptions): Promise<ModelRole> {
+  return request<ModelRole>("DELETE", `/api/v1/models/roles/${encodeURIComponent(String(params.role))}`, undefined, undefined, options)
+}
+
+/** Give a kind of work to a connection (owner only) */
+export function modelRoleSet(params: { role: "agent" | "fast" | "vision" | "image" | "stt" | "tts" | "embedding" }, body: ModelRoleSetRequest, options?: RequestOptions): Promise<ModelRole> {
+  return request<ModelRole>("PUT", `/api/v1/models/roles/${encodeURIComponent(String(params.role))}`, undefined, body, options)
+}
+
+/** Which model does which kind of work, and where the data of each goes */
+export function modelRoles(options?: RequestOptions): Promise<ModelRole[]> {
+  return request<ModelRole[]>("GET", `/api/v1/models/roles`, undefined, undefined, options)
 }
 
 /** Where an app's traffic goes */

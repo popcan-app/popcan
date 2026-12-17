@@ -185,7 +185,11 @@ WHERE (CAST(?1 AS INTEGER) = 0 OR at < ?1 OR (at = ?1 AND id < CAST(?2 AS TEXT))
     OR (?4 = 'blocked' AND blocked_reason != '')
     OR (?4 = 'agent' AND handled_by = 'agent')
     OR (?4 = 'voicemail' AND media = 'voicemail'))
-ORDER BY at DESC, id DESC LIMIT ?5
+  AND (CAST(?5 AS TEXT) = ''
+    OR (CAST(?6 AS TEXT) != '' AND instr(peer, ?6) > 0)
+    OR instr(CAST(?7 AS TEXT), char(10) || peer || char(10)) > 0
+    OR EXISTS (SELECT 1 FROM call_transcripts t WHERE t.call_id = tel_calls.id AND instr(t.folded, ?5) > 0))
+ORDER BY at DESC, id DESC LIMIT ?8
 `
 
 type CallLogPageParams struct {
@@ -193,6 +197,9 @@ type CallLogPageParams struct {
 	BeforeID string
 	Peer     string
 	Filter   string
+	Needle   string
+	Digits   string
+	Peers    string
 	Lim      int64
 }
 
@@ -202,6 +209,9 @@ func (q *Queries) CallLogPage(ctx context.Context, arg CallLogPageParams) ([]Tel
 		arg.BeforeID,
 		arg.Peer,
 		arg.Filter,
+		arg.Needle,
+		arg.Digits,
+		arg.Peers,
 		arg.Lim,
 	)
 	if err != nil {

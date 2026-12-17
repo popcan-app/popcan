@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/audio"
 	"github.com/popcan-app/popcan/internal/page"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
 	"github.com/popcan-app/popcan/internal/voice"
 )
 
@@ -23,8 +24,10 @@ const (
 )
 
 type recorder struct {
-	mu    sync.Mutex
-	kind  string
+	mu   sync.Mutex
+	kind string
+	// sides is 2 when each side gets a channel of its own.
+	sides int64
 	path  string
 	f     *os.File
 	wav   *audio.WAV
@@ -49,8 +52,11 @@ func (s *Service) mediaPath(id string) string {
 	return filepath.Join(s.dir, id+".wav")
 }
 
-func (s *Service) newRecorder(id, kind string, limit time.Duration) *recorder {
-	r := &recorder{kind: kind, path: s.mediaPath(id)}
+func (s *Service) newRecorder(id, kind string, limit time.Duration, apart bool) *recorder {
+	r := &recorder{kind: kind, path: s.mediaPath(id), sides: 1}
+	if apart {
+		r.sides = 2
+	}
 	max := int64(limit / time.Second * voice.SampleRate)
 	r.peaks = audio.NewPeaks(max, peakBars)
 	if s.dir == "" || !validID(id) {
@@ -67,7 +73,11 @@ func (s *Service) newRecorder(id, kind string, limit time.Duration) *recorder {
 		return r
 	}
 	r.f = f
-	r.wav, r.err = audio.NewWAV(f, max)
+	if apart {
+		r.wav, r.err = audio.NewStereoWAV(f, 2*max)
+	} else {
+		r.wav, r.err = audio.NewWAV(f, max)
+	}
 	return r
 }
 
@@ -89,10 +99,30 @@ func (r *recorder) add(side int, pcm []int16) {
 		r.buf[side] = r.buf[side][voice.FrameSamples:]
 		mixed := audio.Mix(a, b)
 		r.peaks.Add(mixed)
+		if r.sides == 2 {
+			if side == 1 {
+				a, b = b, a
+			}
+			mixed = interleave(a, b)
+		}
 		r.err = r.wav.Write(mixed)
 	}
 	r.buf[side] = append([]int16(nil), r.buf[side]...)
 	r.buf[other] = append([]int16(nil), r.buf[other]...)
+}
+
+// interleave puts the other side on the left and the owner's on the right; a side without a frame is silent.
+func interleave(left, right []int16) []int16 {
+	out := make([]int16, 2*voice.FrameSamples)
+	for i := range voice.FrameSamples {
+		if i < len(left) {
+			out[2*i] = left[i]
+		}
+		if i < len(right) {
+			out[2*i+1] = right[i]
+		}
+	}
+	return out
 }
 
 func (r *recorder) full() bool {
@@ -107,7 +137,7 @@ func (r *recorder) samples() int64 {
 	if r.wav == nil {
 		return 0
 	}
-	return r.wav.Samples()
+	return r.wav.Samples() / r.sides
 }
 
 func (r *recorder) close() error {
@@ -143,10 +173,18 @@ func (s *Service) saveMedia(ctx context.Context, id string, r *recorder) {
 		return
 	}
 	peaks, _ := json.Marshal(r.peaks.Values())
-	if err := s.st.Q.CallLogSetMedia(ctx, db.CallLogSetMediaParams{Media: r.kind, MediaSeconds: (n + voice.SampleRate - 1) / voice.SampleRate, MediaBytes: 44 + n*2, Peaks: string(peaks), ID: id}); err != nil {
+	write := s.transcribing(ctx)
+	err := s.st.Tx(ctx, func(q *db.Queries) error {
+		if err := q.CallLogSetMedia(ctx, db.CallLogSetMediaParams{Media: r.kind, MediaSeconds: (n + voice.SampleRate - 1) / voice.SampleRate, MediaBytes: 44 + n*2*r.sides, Peaks: string(peaks), ID: id}); err != nil || !write {
+			return err
+		}
+		return q.TranscriptAsk(ctx, db.TranscriptAskParams{CallID: id, At: s.now().Unix()})
+	})
+	if err != nil {
 		r.discard()
 		return
 	}
+	s.kickTranscripts()
 	s.log.Info("call audio saved", "call", id, "kind", r.kind, "seconds", n/voice.SampleRate)
 }
 
@@ -171,6 +209,8 @@ type CallRecord struct {
 	BlockedReason string     `json:"blockedReason,omitempty" enum:"blocked,spam"`
 	Blocked       bool       `json:"blocked"`
 	Media         *CallMedia `json:"media,omitempty"`
+
+	Transcript *TranscriptBrief `json:"transcript,omitempty"`
 }
 
 type CallPage struct {
@@ -183,6 +223,8 @@ type ListInput struct {
 	Limit  int
 	Filter string
 	Peer   string
+	// Query looks in numbers, contact names and transcripts.
+	Query string
 }
 
 func (s *Service) toCall(r db.TelCall, names map[string]string, blocked map[string]bool) CallRecord {
@@ -228,11 +270,19 @@ func (s *Service) List(ctx context.Context, in ListInput) (CallPage, error) {
 		}
 		at, id = c.At, c.ID
 	}
-	rows, err := s.st.Q.CallLogPage(ctx, db.CallLogPageParams{BeforeAt: at, BeforeID: id, Peer: in.Peer, Filter: in.Filter, Lim: int64(limit + 1)})
+	if !textcap.Valid(in.Query, MaxQuery) {
+		return CallPage{}, ErrInvalid
+	}
+	names := s.names(ctx)
+	needle := fold(strings.TrimSpace(in.Query))
+	rows, err := s.st.Q.CallLogPage(ctx, db.CallLogPageParams{
+		BeforeAt: at, BeforeID: id, Peer: in.Peer, Filter: in.Filter, Lim: int64(limit + 1),
+		Needle: needle, Digits: digitsOf(needle), Peers: peersNamed(names, needle),
+	})
 	if err != nil {
 		return CallPage{}, err
 	}
-	names := s.names(ctx)
+	written := s.briefs(ctx, rows, needle)
 	blocked := s.blockedSet(ctx)
 	out := CallPage{Items: make([]CallRecord, 0, min(len(rows), limit))}
 	for i, r := range rows {
@@ -240,7 +290,9 @@ func (s *Service) List(ctx context.Context, in ListInput) (CallPage, error) {
 			out.Next = page.Cursor{At: r.At, ID: r.ID}.String()
 			break
 		}
-		out.Items = append(out.Items, s.toCall(r, names, blocked))
+		c := s.toCall(r, names, blocked)
+		c.Transcript = written[r.ID]
+		out.Items = append(out.Items, c)
 	}
 	return out, nil
 }
@@ -260,6 +312,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if s.find(id) != nil {
 		return ErrBusy
 	}
+	defer s.stopWriting(id)
 	n, err := s.st.Q.CallLogDelete(ctx, id)
 	if err != nil {
 		return err
@@ -297,7 +350,13 @@ func (s *Service) Audio(ctx context.Context, id string) (*os.File, int64, error)
 }
 
 func (s *Service) dropMedia(ctx context.Context, id string) {
-	_ = s.st.Q.CallLogDropMedia(ctx, id)
+	_ = s.st.Tx(ctx, func(q *db.Queries) error {
+		if err := q.TranscriptDelete(ctx, id); err != nil {
+			return err
+		}
+		return q.CallLogDropMedia(ctx, id)
+	})
+	s.stopWriting(id)
 	if validID(id) && s.dir != "" {
 		_ = os.Remove(s.mediaPath(id))
 	}

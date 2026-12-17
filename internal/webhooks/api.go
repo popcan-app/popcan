@@ -13,7 +13,7 @@ import (
 type WebhookInput struct {
 	Name    string   `json:"name" minLength:"1" maxLength:"60"`
 	URL     string   `json:"url,omitempty" maxLength:"2048" doc:"http or https address; empty on an update keeps the current one"`
-	Events  []string `json:"events" minItems:"1" maxItems:"3" enum:"task.failed,backup.finished,backup.failed"`
+	Events  []string `json:"events" minItems:"1" maxItems:"4" enum:"task.failed,backup.finished,backup.failed,call.transcribed"`
 	Enabled bool     `json:"enabled"`
 }
 

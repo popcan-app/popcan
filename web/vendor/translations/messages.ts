@@ -189,24 +189,32 @@ export type MessageKey =
   | "agentp.chat.tokensValue"
   | "agentp.chat.toolCalls"
   | "agentp.chat.waiting"
+  | "agentp.conn.add"
   | "agentp.conn.addNote"
+  | "agentp.conn.addVia"
+  | "agentp.conn.bad.address"
   | "agentp.conn.bad.baseUrl"
   | "agentp.conn.bad.key"
   | "agentp.conn.bad.model"
   | "agentp.conn.bad.name"
   | "agentp.conn.baseUrl"
   | "agentp.conn.baseUrlHint"
+  | "agentp.conn.compatibleHint"
   | "agentp.conn.connect"
   | "agentp.conn.disconnectQuestion"
   | "agentp.conn.key"
   | "agentp.conn.keyHint"
+  | "agentp.conn.keyOptional"
+  | "agentp.conn.local"
   | "agentp.conn.model"
   | "agentp.conn.modelHint"
   | "agentp.conn.name"
   | "agentp.conn.new"
   | "agentp.conn.newDescription"
+  | "agentp.conn.provider"
   | "agentp.conn.testFailed"
   | "agentp.conn.testOk"
+  | "agentp.conn.viaProvider"
   | "agentp.conn.viaServer"
   | "agentp.connections.intro"
   | "agentp.consentNote"
@@ -263,6 +271,41 @@ export type MessageKey =
   | "agentp.problem.key"
   | "agentp.problem.other"
   | "agentp.provider.anthropic"
+  | "agentp.provider.compatible"
+  | "agentp.provider.gemini"
+  | "agentp.provider.openai"
+  | "agentp.role.agent.label"
+  | "agentp.role.agent.sends"
+  | "agentp.role.change"
+  | "agentp.role.changeTitle"
+  | "agentp.role.connection"
+  | "agentp.role.consent"
+  | "agentp.role.consentHint"
+  | "agentp.role.embedding.label"
+  | "agentp.role.embedding.sends"
+  | "agentp.role.fast.label"
+  | "agentp.role.fast.sends"
+  | "agentp.role.goesTo"
+  | "agentp.role.image.label"
+  | "agentp.role.image.sends"
+  | "agentp.role.intro"
+  | "agentp.role.model"
+  | "agentp.role.modelHint"
+  | "agentp.role.none"
+  | "agentp.role.problem.consent"
+  | "agentp.role.problem.external"
+  | "agentp.role.problem.key"
+  | "agentp.role.problem.unset"
+  | "agentp.role.sameAsAgent"
+  | "agentp.role.staysAt"
+  | "agentp.role.stt.label"
+  | "agentp.role.stt.sends"
+  | "agentp.role.title"
+  | "agentp.role.tts.label"
+  | "agentp.role.tts.sends"
+  | "agentp.role.using"
+  | "agentp.role.vision.label"
+  | "agentp.role.vision.sends"
   | "agentp.screen.hint"
   | "agentp.screen.open"
   | "agentp.screen.title"
@@ -691,6 +734,9 @@ export type MessageKey =
   | "callsp.outgoing.auto"
   | "callsp.outgoing.description"
   | "callsp.outgoing.label"
+  | "callsp.search.empty"
+  | "callsp.search.label"
+  | "callsp.search.placeholder"
   | "callsp.sip.network.address"
   | "callsp.sip.network.addressHint"
   | "callsp.sip.network.invalid"
@@ -702,6 +748,41 @@ export type MessageKey =
   | "callsp.sip.noUsers"
   | "callsp.sip.nobody"
   | "callsp.sip.off"
+  | "callsp.text.away"
+  | "callsp.text.confirm"
+  | "callsp.text.hint"
+  | "callsp.text.label"
+  | "callsp.text.local"
+  | "callsp.text.off"
+  | "callsp.text.stopped"
+  | "callsp.text.unset"
+  | "callsp.transcript.again"
+  | "callsp.transcript.againConfirm"
+  | "callsp.transcript.ask"
+  | "callsp.transcript.both"
+  | "callsp.transcript.byModel"
+  | "callsp.transcript.failed"
+  | "callsp.transcript.hide"
+  | "callsp.transcript.label"
+  | "callsp.transcript.missing"
+  | "callsp.transcript.problem.budget"
+  | "callsp.transcript.problem.busy"
+  | "callsp.transcript.problem.consent"
+  | "callsp.transcript.problem.gone"
+  | "callsp.transcript.problem.key"
+  | "callsp.transcript.problem.off"
+  | "callsp.transcript.problem.provider"
+  | "callsp.transcript.problem.refused"
+  | "callsp.transcript.problem.rejected"
+  | "callsp.transcript.problem.tooLong"
+  | "callsp.transcript.problem.unset"
+  | "callsp.transcript.retry"
+  | "callsp.transcript.show"
+  | "callsp.transcript.silent"
+  | "callsp.transcript.them"
+  | "callsp.transcript.waiting"
+  | "callsp.transcript.writing"
+  | "callsp.transcript.you"
   | "callsp.trunk.error.auth"
   | "callsp.trunk.error.connect"
   | "callsp.trunk.error.provider"
@@ -2769,6 +2850,7 @@ export type MessageKey =
   | "settings.panel.scope.link.read"
   | "settings.panel.scope.link.write"
   | "settings.panel.scope.mcp.use"
+  | "settings.panel.scope.models.use"
   | "settings.panel.scope.net.fetch"
   | "settings.panel.scope.network.read"
   | "settings.panel.scope.network.write"
@@ -2820,6 +2902,7 @@ export type MessageKey =
   | "settings.panel.webhooks.enabled"
   | "settings.panel.webhooks.event.backup.failed"
   | "settings.panel.webhooks.event.backup.finished"
+  | "settings.panel.webhooks.event.call.transcribed"
   | "settings.panel.webhooks.event.task.failed"
   | "settings.panel.webhooks.events"
   | "settings.panel.webhooks.failures"
@@ -3067,10 +3150,12 @@ export type MessageKey =
   | "skillsp.inspector"
   | "skillsp.missingOn"
   | "skillsp.name"
+  | "skillsp.need.ai"
   | "skillsp.need.anyApp"
   | "skillsp.need.app"
   | "skillsp.need.appData"
   | "skillsp.need.artifacts"
+  | "skillsp.need.calls"
   | "skillsp.need.camera"
   | "skillsp.need.codes"
   | "skillsp.need.db"
@@ -5449,6 +5534,7 @@ export interface MessageArgs {
   "agentp.conn.disconnectQuestion": { name: string | number }
   "agentp.conn.testFailed": { error: string | number; time: string | number }
   "agentp.conn.testOk": { time: string | number }
+  "agentp.conn.viaProvider": { provider: string | number }
   "agentp.conn.viaServer": { url: string | number }
   "agentp.ext.addDescription": { name: string | number; vendor: string | number; version: string | number }
   "agentp.ext.addTitle": { name: string | number }
@@ -5466,6 +5552,11 @@ export interface MessageArgs {
   "agentp.ext.terms": { vendor: string | number }
   "agentp.ext.via": { vendor: string | number }
   "agentp.problem.external": { name: string | number }
+  "agentp.role.changeTitle": { role: string | number }
+  "agentp.role.goesTo": { address: string | number }
+  "agentp.role.modelHint": { model: string | number }
+  "agentp.role.staysAt": { address: string | number }
+  "agentp.role.using": { connection: string | number; model: string | number }
   "agentp.screen.open": { name: string | number }
   "agentp.status": { model: string | number; ready: "yes" | (string & {}); running: number }
   "agentp.tool.images": { count: number }
@@ -5519,6 +5610,10 @@ export interface MessageArgs {
   "callsp.history.recording": { name: string | number }
   "callsp.line.forward": { to: string | number }
   "callsp.line.forwardVoicemail": { to: string | number }
+  "callsp.text.away": { address: string | number }
+  "callsp.text.confirm": { address: string | number }
+  "callsp.text.local": { address: string | number }
+  "callsp.text.stopped": { address: string | number }
   "callsp.trunk.removeConfirm": { name: string | number }
   "callsp.trunk.since": { when: string | number }
   "callsp.users.created": { name: string | number }

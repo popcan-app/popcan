@@ -8,6 +8,10 @@ import {
   Field,
   InlineConfirm,
   Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
   SettingsRow,
   Switch,
   Tag,
@@ -37,15 +41,33 @@ import { kitProps } from "../i18n/kit.gen"
 import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery, type Query } from "../lib/use-query"
-import { agentsToAdd, connStatus, draftProblem, emptyDraft, modelNameOk, type ConnectionDraft } from "./agent-model"
+import {
+  agentsToAdd,
+  connStatus,
+  draftProblem,
+  emptyDraft,
+  modelNameOk,
+  providerKey,
+  PROVIDERS,
+  withProvider,
+  type ConnectionDraft,
+  type Provider,
+} from "./agent-model"
 
 const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
+
+function viaOf(c: ModelConnection): string {
+  if (c.baseUrl) return c.keySet ? t("agentp.conn.viaServer", { url: c.baseUrl }) : c.baseUrl
+  const provider = providerKey(c.provider)
+  return t("agentp.conn.viaProvider", { provider: provider ? t(provider) : c.provider })
+}
 
 function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const [draft, setDraft] = useState<ConnectionDraft>(emptyDraft)
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
+  const own = draft.provider === "compatible"
   const problem = draftProblem(draft)
   const bad = (field: typeof problem) =>
     touched && field && problem === field ? t(`agentp.conn.bad.${field}`) : undefined
@@ -67,7 +89,7 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
             setBusy(true)
             setError(undefined)
             agentConnectionCreate({
-              provider: "anthropic",
+              provider: draft.provider,
               name: draft.name.trim(),
               model: draft.model.trim(),
               apiKey: draft.apiKey.trim(),
@@ -80,13 +102,29 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
               })
           }}
         >
+          <Field label={t("agentp.conn.provider")}>
+            <Select value={draft.provider} onValueChange={(v) => setDraft(withProvider(draft, v as Provider))}>
+              <SelectTrigger aria-label={t("agentp.conn.provider")} />
+              <SelectContent>
+                {PROVIDERS.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {t(`agentp.provider.${p}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
           <Field label={t("agentp.conn.name")} error={bad("name")}>
             <Input value={draft.name} onChange={set("name")} maxLength={60} dir="auto" />
           </Field>
           <Field label={t("agentp.conn.model")} description={t("agentp.conn.modelHint")} error={bad("model")}>
             <Input value={draft.model} onChange={set("model")} maxLength={128} autoComplete="off" />
           </Field>
-          <Field label={t("agentp.conn.key")} description={t("agentp.conn.keyHint")} error={bad("key")}>
+          <Field
+            label={t("agentp.conn.key")}
+            description={t(own ? "agentp.conn.keyOptional" : "agentp.conn.keyHint")}
+            error={bad("key")}
+          >
             <Input
               type="password"
               value={draft.apiKey}
@@ -95,7 +133,11 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
               autoComplete="new-password"
             />
           </Field>
-          <Field label={t("agentp.conn.baseUrl")} description={t("agentp.conn.baseUrlHint")} error={bad("baseUrl")}>
+          <Field
+            label={t("agentp.conn.baseUrl")}
+            description={t(own ? "agentp.conn.compatibleHint" : "agentp.conn.baseUrlHint")}
+            error={bad("baseUrl") ?? bad("address")}
+          >
             <Input value={draft.baseUrl} onChange={set("baseUrl")} maxLength={512} autoComplete="off" />
           </Field>
           {error ? (
@@ -527,7 +569,7 @@ export function Connections({
               {...kitProps.backendCard}
               key={c.id}
               name={c.name}
-              via={c.baseUrl ? t("agentp.conn.viaServer", { url: c.baseUrl }) : t("agent.backend.via.apiKey")}
+              via={viaOf(c)}
               status={connStatus(c)}
               icon={<Bot />}
               isDefault={c.default}
@@ -564,12 +606,18 @@ export function Connections({
                   />
                 </>
               }
-            />
+            >
+              {c.local ? (
+                <Tag size="sm" className="w-fit">
+                  {t("agentp.conn.local")}
+                </Tag>
+              ) : null}
+            </BackendCard>
           ))}
         <BackendCard
           {...kitProps.backendCard}
-          name={t("agentp.provider.anthropic")}
-          via={t("agent.backend.via.apiKey")}
+          name={t("agentp.conn.add")}
+          via={t("agentp.conn.addVia")}
           status="off"
           icon={<Bot />}
           note={t("agentp.conn.addNote")}

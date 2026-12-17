@@ -133,7 +133,7 @@ func TestWAV(t *testing.T) {
 }
 
 func TestReadWAVRejects(t *testing.T) {
-	good := header(4)
+	good := header(1, 4)
 	cases := map[string][]byte{
 		"empty":     nil,
 		"short":     good[:20],
@@ -149,7 +149,7 @@ func TestReadWAVRejects(t *testing.T) {
 }
 
 func FuzzReadWAV(f *testing.F) {
-	f.Add(append(header(2), 1, 2, 3, 4))
+	f.Add(append(header(1, 2), 1, 2, 3, 4))
 	f.Add([]byte("RIFF"))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		s, err := ReadWAV(bytes.NewReader(b), 1000)

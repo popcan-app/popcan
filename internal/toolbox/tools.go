@@ -85,6 +85,8 @@ type Deps struct {
 	Zone *time.Location
 	// Chats hands tasks of lite callers to the owner's agent.
 	Chats Chats
+	// Calls backs calls_list and calls_transcript; the tools exist only when it is set.
+	Calls Calls
 }
 
 func (d Deps) screenText(ctx context.Context) bool { return d.ScreenText == nil || d.ScreenText(ctx) }
@@ -127,6 +129,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Notifications != nil {
 		tools = append(tools, notificationTools(d)...)
+	}
+	if d.Calls != nil {
+		tools = append(tools, callTools(d)...)
 	}
 	tools = append(tools, webTools(d)...)
 	tools = append(tools, appDataTools(d)...)

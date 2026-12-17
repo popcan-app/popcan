@@ -223,3 +223,27 @@ func TestPlanTokensAreNotMoney(t *testing.T) {
 		t.Fatal("plan tokens count towards the budget", n)
 	}
 }
+
+func TestTokensOfASkillAreNotItsRuns(t *testing.T) {
+	svc, _ := setup(t)
+	ctx := t.Context()
+	if err := svc.RecordRun(ctx, "greenleaf", false, 3); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := svc.RecordTokens(ctx, usage.Tokens{Provider: "openai", Model: "m-1", Source: usage.KindSkill, SourceID: "greenleaf", Input: 40, Output: 2}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rep, err := svc.Report(ctx, 1, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	skill, ok := find(rep.Rows, usage.KindSkill, "greenleaf")
+	if !ok || skill.Requests != 1 || skill.Input != 80 || skill.Output != 4 {
+		t.Fatalf("%+v", rep.Rows)
+	}
+	if n, _ := svc.TokensToday(ctx); n != 84 {
+		t.Fatal("counted twice in the budget:", n)
+	}
+}

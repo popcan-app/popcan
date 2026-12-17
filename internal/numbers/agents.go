@@ -78,6 +78,11 @@ func (s *Service) AgentsMayReadCodes(ctx context.Context) bool {
 	return s.readPolicy(ctx, Viewer{}) != ReadNothing
 }
 
+// AgentsMayReadEverything opens conversations and the call list to agents, tokens and skills, not just codes.
+func (s *Service) AgentsMayReadEverything(ctx context.Context) bool {
+	return s.readPolicy(ctx, Viewer{}) == ReadEverything
+}
+
 func (s *Service) isReply(ctx context.Context, line, peer string) bool {
 	t, err := s.st.Q.TelThreadByPeer(ctx, db.TelThreadByPeerParams{LineID: line, Peer: peer})
 	if err != nil {

@@ -31,7 +31,9 @@ const (
 	EventTaskFailed     = "task.failed"
 	EventBackupFinished = "backup.finished"
 	EventBackupFailed   = "backup.failed"
-	EventTest           = "test"
+	// EventCallTranscribed says that the text of a call is ready to be read, not what it says.
+	EventCallTranscribed = "call.transcribed"
+	EventTest            = "test"
 
 	MaxWebhooks = 16
 	MaxPending  = 1000
@@ -45,7 +47,7 @@ const (
 	reader = "Webhooks"
 )
 
-var Events = []string{EventTaskFailed, EventBackupFinished, EventBackupFailed}
+var Events = []string{EventTaskFailed, EventBackupFinished, EventBackupFailed, EventCallTranscribed}
 
 var backoff = []time.Duration{30 * time.Second, 5 * time.Minute, time.Hour}
 
