@@ -49,6 +49,7 @@ const (
 	storeWait   = 15 * time.Minute
 	sourceWait  = time.Hour
 	autoRetry   = 24 * time.Hour
+	backupFor   = 30 * time.Minute
 )
 
 var (
@@ -88,9 +89,13 @@ type Options struct {
 	// Busy says who uses the app now: Agent, Owner or nobody.
 	Busy func(ctx context.Context, pkg string) string
 	// Auto says whether updates install by themselves, Quiet whether now is the time for it.
-	Auto         func(ctx context.Context) bool
-	Quiet        func(ctx context.Context) bool
+	Auto  func(ctx context.Context) bool
+	Quiet func(ctx context.Context) bool
+	// BeforeUpdate makes a backup, which stops the phone, so Backs says whether one is made and Anyone who would lose
+	// their work to it.
 	BeforeUpdate func(ctx context.Context, what string) error
+	Backs        func(ctx context.Context) bool
+	Anyone       func() string
 	Permit       func(ctx context.Context, pkg, group, level string) error
 	Audit        func(ctx context.Context, actor, action, target string, status int)
 	History      func(ctx context.Context, app, action string, who apphistory.Who, code string)
@@ -110,7 +115,7 @@ type Service struct {
 	claims  map[string]bool
 	current string
 	stop    context.CancelFunc
-	backed  string
+	backed  time.Time
 	holding string
 }
 
@@ -546,6 +551,11 @@ func (s *Service) install(ctx context.Context, r *db.AppJob) (fresh bool, err er
 	if r.Kind != File && old != nil && r.VersionCode > 0 && old.VersionCode > r.VersionCode {
 		return fresh, fails("older")
 	}
+	if old != nil && r.Kind != File {
+		if err := s.backup(ctx, r); err != nil {
+			return fresh, err
+		}
+	}
 	if r.Kind == Install {
 		src, ok := s.o.Source(r.Source)
 		if !ok {
@@ -587,12 +597,6 @@ func (s *Service) install(ctx context.Context, r *db.AppJob) (fresh bool, err er
 	case len(signers) > 0 && !shared(signers, info.Signers):
 		return fresh, fails(string(OtherSigner))
 	}
-	if old != nil && s.o.BeforeUpdate != nil && s.backed != r.ID {
-		if err := s.o.BeforeUpdate(ctx, "app:"+r.App); err != nil {
-			return fresh, fails("backup")
-		}
-		s.backed = r.ID
-	}
 	defer s.hold(r.App)()
 	if err := s.free(ctx, r.App); err != nil {
 		return fresh, err
@@ -606,6 +610,22 @@ func (s *Service) install(ctx context.Context, r *db.AppJob) (fresh bool, err er
 	r.Upload = ""
 	s.permit(ctx, r, fresh)
 	return fresh, nil
+}
+
+// backup copies the phone once for all updates of the next half hour. It comes before the download, since a stopped phone
+// forgets the files it got.
+func (s *Service) backup(ctx context.Context, r *db.AppJob) error {
+	if !s.o.Backs(ctx) || s.o.Now().Sub(s.backed) < backupFor {
+		return nil
+	}
+	if by := s.o.Anyone(); by != "" {
+		return waits(by)
+	}
+	if err := s.o.BeforeUpdate(ctx, "app:"+r.App); err != nil {
+		return fails("backup")
+	}
+	s.backed = s.o.Now()
+	return nil
 }
 
 // hold tells agents to stay out of the app from before the last look at who uses it until the install ended.
@@ -827,12 +847,6 @@ func (s *Service) settled(ctx context.Context, r *db.AppJob) error {
 
 // byStore lets the store's own app install. Its signature check and its choice of the version are the store's.
 func (s *Service) byStore(ctx context.Context, r *db.AppJob, i catalogue.Installer, old *deviceapi.Package) error {
-	if old != nil && s.o.BeforeUpdate != nil && s.backed != r.ID {
-		if err := s.o.BeforeUpdate(ctx, "app:"+r.App); err != nil {
-			return fails("backup")
-		}
-		s.backed = r.ID
-	}
 	defer s.hold(r.App)()
 	if err := s.free(ctx, r.App); err != nil {
 		return err

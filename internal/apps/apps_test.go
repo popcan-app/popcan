@@ -90,7 +90,7 @@ func newEnv(t *testing.T) *env {
 	e.jobs = appinstall.New(appinstall.Options{
 		Phone: e.m, Queries: st.Q, Updates: e.up, Now: now, Log: slog.New(slog.DiscardHandler),
 		Source: func(string) (catalogue.Source, bool) { return nil, false },
-		Busy:   func(context.Context, string) string { return "" }, Auto: func(context.Context) bool { return false }, Quiet: func(context.Context) bool { return false },
+		Busy:   func(context.Context, string) string { return "" }, Backs: func(context.Context) bool { return false }, Auto: func(context.Context) bool { return false }, Quiet: func(context.Context) bool { return false },
 	})
 	e.s = New(Options{
 		Phone: e.m, Queries: st.Q, Now: now, History: apphistory.New(st.Q, now), Jobs: e.jobs, Updates: e.up.Updates, Policy: apppolicy.New(st.Q, now),
@@ -205,7 +205,13 @@ func TestTheOwnersAppAndItsHistory(t *testing.T) {
 	if f := e.s.Front(t.Context()); f != "" {
 		t.Fatal(f)
 	}
+	if e.s.Anyone() != "" {
+		t.Fatal("somebody is there")
+	}
 	e.slot.OwnerPresent = true
+	if e.s.Anyone() != appinstall.Owner {
+		t.Fatal("the owner is not seen")
+	}
 	if _, rows := e.view(); rows["com.example.ant"].State != StateYou || e.s.Busy(t.Context(), "com.example.ant") != appinstall.Owner {
 		t.Fatalf("%+v", rows)
 	}

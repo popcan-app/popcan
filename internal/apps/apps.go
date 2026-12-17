@@ -240,6 +240,17 @@ func (s *Service) Busy(ctx context.Context, pkg string) string {
 	return ""
 }
 
+// Anyone says who uses the phone at all.
+func (s *Service) Anyone() string {
+	if slices.ContainsFunc(s.o.Works(), func(w work.View) bool { return len(w.Leases) > 0 }) {
+		return appinstall.Agent
+	}
+	if sn := s.o.Slots(); sn.OwnerPresent || sn.OwnerPinned {
+		return appinstall.Owner
+	}
+	return ""
+}
+
 // live is what changes by the minute, by app.
 type live struct {
 	use, next map[string]AppUse

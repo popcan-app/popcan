@@ -75,6 +75,10 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 		Auto:         auto,
 		Quiet:        func(ctx context.Context) bool { return quietHour(now().In(a.Settings.Location(ctx))) },
 		BeforeUpdate: a.backupBeforeUpdate,
+		Backs: func(ctx context.Context) bool {
+			return a.Surfaces.Backups != nil && a.Settings.Bool(ctx, "backups.beforeUpdates")
+		},
+		Anyone: func() string { return a.Workspaces.Anyone() },
 		Permit: func(ctx context.Context, pkg, group, level string) error {
 			return perms.Choose(ctx, pkg, group, level, func() error {
 				return m.Do(ctx, func(c *deviceapi.Client) error {

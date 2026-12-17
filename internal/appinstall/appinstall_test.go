@@ -112,6 +112,7 @@ type env struct {
 	s       *Service
 	now     time.Time
 	busy    string
+	anyone  string
 	auto    bool
 	quiet   bool
 	sources map[string]catalogue.Source
@@ -164,6 +165,8 @@ func (e *env) service() *Service {
 		Busy:   func(context.Context, string) string { return e.busy },
 		Auto:   func(context.Context) bool { return e.auto },
 		Quiet:  func(context.Context) bool { return e.quiet },
+		Backs:  func(context.Context) bool { return true },
+		Anyone: func() string { return e.anyone },
 		BeforeUpdate: func(_ context.Context, what string) error {
 			e.log = append(e.log, "backup "+what)
 			return e.backup
@@ -243,6 +246,36 @@ func TestAnUpdateWaitsForWhoeverUsesTheApp(t *testing.T) {
 	}
 	if _, ok := e.u.Find(notes); ok || e.uploads() != 0 {
 		t.Fatal("the update is still offered or its file is left")
+	}
+}
+
+func TestTheBackupWaitsForEveryoneAndServesABatch(t *testing.T) {
+	e := newEnv(t)
+	e.offer("notes 3", 3)
+	e.anyone = Agent
+	if _, err := e.s.Update(t.Context(), notes, owner); err != nil {
+		t.Fatal(err)
+	}
+	e.s.Pass(t.Context())
+	if len(e.log) != 0 || e.installed(notes) != 2 {
+		t.Fatal("the phone was stopped under another agent", e.log)
+	}
+	e.anyone = ""
+	e.s.Pass(t.Context())
+	e.u.all = map[string]appupdates.Update{}
+	e.offer("notes other", 4)
+	if _, err := e.s.Update(t.Context(), notes, owner); err != nil {
+		t.Fatal(err)
+	}
+	e.s.Pass(t.Context())
+	n := 0
+	for _, l := range e.log {
+		if strings.HasPrefix(l, "backup") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatal(e.log)
 	}
 }
 
