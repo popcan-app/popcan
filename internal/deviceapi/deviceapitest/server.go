@@ -676,7 +676,7 @@ func (s *Server) builtin() {
 			return nil, notFound()
 		}
 		apk := s.uploadedPackage(p.Upload)
-		info := deviceapi.PackageInfo{Package: apk.Package, Label: s.uploads[p.Upload].Name, Format: "apk", VersionCode: apk.VersionCode, VersionName: apk.VersionName, MinSDK: 26, ABIs: []string{"arm64-v8a"}, Permissions: []string{"android.permission.INTERNET"}, Bytes: s.uploads[p.Upload].Size}
+		info := deviceapi.PackageInfo{Package: apk.Package, Label: s.uploads[p.Upload].Name, Format: "apk", VersionCode: apk.VersionCode, VersionName: apk.VersionName, MinSDK: 26, ABIs: []string{"arm64-v8a", "x86_64"}, Permissions: []string{"android.permission.INTERNET"}, Bytes: s.uploads[p.Upload].Size}
 		if i := slices.IndexFunc(s.st.Packages, func(x deviceapi.Package) bool { return x.Package == apk.Package }); i >= 0 {
 			old := s.st.Packages[i]
 			info.Installed = &deviceapi.PackageInstalled{VersionCode: old.VersionCode, VersionName: old.VersionName}
