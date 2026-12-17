@@ -94,6 +94,22 @@ type AppAccessChoice struct {
 	At       int64
 }
 
+type AppEvent struct {
+	ID     int64
+	At     int64
+	Until  int64
+	App    string
+	Action string
+	Kind   string
+	Actor  string
+	Label  string
+	Work   string
+	Task   string
+	Chat   string
+	Run    string
+	Code   string
+}
+
 type AppExit struct {
 	Device    string
 	Package   string
