@@ -56,7 +56,8 @@ test("a slot says who uses it and where", () => {
   expect(slotDetail(slot({ skills: [] }))).toBe("No skill uses it any more · com.example.shop")
 })
 
+const twin = (username: string): StashSummary => ({ ...entry(username, "password"), name: "Shop", username })
+
 test("two logins of one name are told apart", () => {
-  const twin = (username: string): StashSummary => ({ ...entry(username, "password"), name: "Shop", username })
   expect(slotOptions(slot({}), [twin("kim"), twin("bo")]).map((o) => o.name)).toEqual(["Shop · kim", "Shop · bo"])
 })
