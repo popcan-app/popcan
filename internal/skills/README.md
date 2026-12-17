@@ -143,7 +143,7 @@ The module `signin` (need `devices.control`; DECISIONS 138): `request({app | sit
 
 `bindings_ask.go` (DECISIONS 139): the module `ask` has `question` (a form, answered as an object), `confirm`, `payment` (only with the risk `pays`) and `harmless`. `Deps.Asks` decides; it answers, refuses (`ErrRefused`) or says the owner has to answer first (`ErrWaiting`), which ends the run as `waiting`.
 
-- `gate` runs before the first change of a function marked `pays`, `sends` or `deletes`. Without an agreed `ask.confirm` or `ask.payment` it asks about the whole run, a payment with no amount. `ask.payment` opens its own step only.
+- `gate` runs before the first change of a function marked `pays`, `sends` or `deletes`. Without an agreed `ask.confirm` or `ask.payment` it asks about the whole run, a payment with no amount. `ask.payment` opens its own step only. A yes to the whole run of a send or a delete also fits the run that goes on from it; a payment is asked about again.
 - Asking after something that paid, sent or deleted in the same step, or outside steps, is an error: a run that goes on would do it again.
 - `ask.harmless(f)` lets `f` change things without being asked about, for a cart or a draft; mail and SMS are never harmless. Review shows it as code.
 - A run asks at most 20 times. A dry run stops at `confirm` and `payment`. Tests agree to everything and answer fields from `fixtures/answers.json` or with a fitting value.

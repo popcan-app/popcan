@@ -311,7 +311,7 @@ const messages: Messages = {
   "approvals.payDayLimit.label": "Limit per day",
   "approvals.payLimit.description": "Above it, Popcan asks you. 0 means no limit.",
   "approvals.payLimit.label": "Limit per payment",
-  "approvals.pays.confirm.description": "Skills will pay without asking you, also when you are away. Popcan still asks when the amount is not known or is above your limit. Set a limit right after you turn this on.",
+  "approvals.pays.confirm.description": "Skills will pay without asking you, also when you are away. Popcan still asks when the amount is not known or is above your limit. Without a limit, any known amount goes through, so set your limits first.",
   "approvals.pays.confirm.submit": "Pay without asking",
   "approvals.pays.confirm.title": "Let skills pay on their own?",
   "approvals.pays.description": "Off: every payment waits for you in the chat or in the Inbox.",

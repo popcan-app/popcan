@@ -126,7 +126,8 @@ export function ApprovalRows({
             onCheckedChange={(on) => (on ? setWarn(true) : onSave("approvals.pays", "false"))}
           />
         </SettingsRow>
-        {pays && limits.map((l) => <ValueRow key={`${l.k}:${value(l.k)}`} {...l} saved={value(l.k)} onSave={onSave} />)}
+        {ready &&
+          limits.map((l) => <ValueRow key={`${l.k}:${value(l.k)}`} {...l} saved={value(l.k)} onSave={onSave} />)}
         <SettingsRow label={t("approvals.block.label")} description={t("approvals.block.description")}>
           <Switch
             aria-label={t("approvals.block.label")}

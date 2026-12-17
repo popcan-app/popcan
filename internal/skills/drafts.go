@@ -401,12 +401,17 @@ func (s *Service) unmarksPayments(ctx context.Context, slug string, files script
 	}
 	var out []string
 	pays := false
+	// A renamed function counts as the old one.
+	renamed := slices.ContainsFunc(fns, func(f scripthost.FnSpec) bool {
+		return f.Mutates && !slices.Contains(f.Risk, riskPays) && !slices.ContainsFunc(sk.Functions, func(o Function) bool { return o.Name == f.Name })
+	})
 	for _, o := range sk.Functions {
 		if !slices.Contains(o.Risk, riskPays) {
 			continue
 		}
 		pays = true
-		if i := slices.IndexFunc(fns, func(f scripthost.FnSpec) bool { return f.Name == o.Name }); i >= 0 && !slices.Contains(fns[i].Risk, riskPays) {
+		i := slices.IndexFunc(fns, func(f scripthost.FnSpec) bool { return f.Name == o.Name })
+		if i < 0 && renamed || i >= 0 && !slices.Contains(fns[i].Risk, riskPays) {
 			out = append(out, o.Name+" no longer says that it pays")
 		}
 	}

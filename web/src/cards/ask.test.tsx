@@ -178,12 +178,12 @@ const rows = (values: Record<string, string>) =>
     />,
   )
 
-test("the warning stands next to the switch whatever is set", () => {
+test("the warning and the limits stand next to the switches whatever is set", () => {
   for (const auto of ["true", "false"])
     for (const pays of ["true", "false"]) {
       const html = rows({ "approvals.auto": auto, "approvals.pays": pays, "approvals.payLimit": "20" })
       expect(html).toContain(WARNING)
-      expect(html.includes("Limit per payment")).toBe(pays === "true")
+      expect(html).toContain("Limit per payment")
     }
   expect(rows({})).toContain(WARNING)
 })

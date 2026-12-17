@@ -283,6 +283,27 @@ func TestSendPolicyNeverAndReplies(t *testing.T) {
 	}
 }
 
+func TestAutoSendsOnlyForAnAgreedRun(t *testing.T) {
+	e := setup(t)
+	_, line := connectTwilio(t, e)
+	in := SmsSendInput{Line: line.ID, To: "+15550142", Text: "x"}
+	v := Viewer{TokenID: "tok1"}
+	agreed := false
+	e.svc.auto = func(context.Context) bool { return agreed }
+	e.set.set(KeySendSMS, SendAuto)
+	if r, err := e.svc.Send(t.Context(), v, in); err != nil || r.Status != StatusPending || e.sentCount() != 0 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	agreed = true
+	if r, err := e.svc.Send(t.Context(), v, in); err != nil || r.Status != StatusSent || e.sentCount() != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	e.set.set(KeySendSMS, SendAsk)
+	if r, err := e.svc.Send(t.Context(), v, in); err != nil || r.Status != StatusPending || e.sentCount() != 1 {
+		t.Fatalf("the owner's own choice to be asked: %+v %v", r, err)
+	}
+}
+
 func TestSpendingLimit(t *testing.T) {
 	e := setup(t)
 	acc, line := connectTwilio(t, e)

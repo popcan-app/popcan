@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -57,6 +58,11 @@ export const stubborn = fn({ why: "Pay", mutates: true, risk: ["pays"], needs: N
   return "went on"
 })
 export const confirmed = fn({ why: "Send", mutates: true, risk: ["sends"], needs: N }, () => { ask.confirm({ title: "Send the list?" }); put("sent"); return keys() })
+export const dropAndAsk = fn({ why: "Drop it", mutates: true, risk: ["deletes"], needs: N }, () => {
+  step("drop", () => put("dropped"))
+  step("more", () => put("twice"))
+  return keys()
+})
 export const unmarked = fn({ why: "Pay", mutates: true, needs: N }, () => { ask.payment({ amount: 1, currency: "EUR", to: "Shop" }) })
 export const question = fn({ why: "Ask" }, () => ask.question({ title: "Which size?", fields: [{ name: "size", kind: "size", options: ["M", "L"] }] }).size)
 export const password = fn({ why: "Ask" }, () => ask.question({ title: "Log in", fields: [{ name: "password", kind: "text" }] }))
@@ -162,6 +168,21 @@ func TestWhatTheOwnerIsAsked(t *testing.T) {
 	}
 }
 
+func TestAYesToTheWholeRunGoesOnWithIt(t *testing.T) {
+	o := &owns{}
+	svc := askService(t, o)
+	if _, err := svc.Call(t.Context(), owner, "shop#dropAndAsk", nil, skills.Hooks{RunID: "run_1"}); err != nil {
+		t.Fatal(err)
+	}
+	done := &skills.Resume{From: 2, Steps: []skills.RecordedStep{{Step: 1, Name: "drop", OK: true, Effect: true}}}
+	if _, err := svc.Call(t.Context(), owner, "shop#dropAndAsk", nil, skills.Hooks{RunID: "run_2", ResumeOf: "run_1", Resume: done}); err != nil {
+		t.Fatal(err)
+	}
+	if len(o.asked) != 2 || !reflect.DeepEqual(o.asked[0], o.asked[1]) {
+		t.Fatalf("the run that goes on asks something else: %+v", o.asked)
+	}
+}
+
 func TestPaymentAmounts(t *testing.T) {
 	o := &owns{}
 	svc := askService(t, o)
@@ -202,6 +223,7 @@ func TestTakingTheMarkOffAPaymentNeedsTheOwner(t *testing.T) {
 		"it became a send":              {`why: "Buy it", mutates: true, risk: ["pays"]`, `why: "Buy it", mutates: true, risk: ["sends"]`, false, true},
 		"more is harmless":              {`put("bought");`, `ask.harmless(() => put("bought"));`, false, true},
 		"payments go ahead anyway":      {`why: "Buy it", mutates: true, risk: ["pays"]`, `why: "Buy it", mutates: true`, true, false},
+		"it has another name":           {`export const buy = fn({ why: "Buy it", mutates: true, risk: ["pays"]`, `export const order = fn({ why: "Buy it", mutates: true`, false, true},
 		"another function loses a mark": {`risk: ["deletes", "sends"]`, `risk: ["deletes"]`, false, false},
 		"nothing about paying":          {`put("twice")`, `put("thrice")`, false, false},
 	} {

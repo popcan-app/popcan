@@ -19,7 +19,9 @@ const (
 	AskConfirm  = "confirm"
 	AskPay      = "pay"
 
-	riskPays     = "pays"
+	riskPays = "pays"
+	// wholeRun is asked about without a step, so the yes also fits the run that goes on from a later one.
+	wholeRun     = "the run"
 	maxAskCalls  = 20
 	maxAskTitle  = 200
 	maxAskText   = 2000
@@ -79,7 +81,7 @@ func (st *runState) ask(ctx context.Context, name string, r AskRequest) (json.Ra
 	st.mu.Lock()
 	st.asked++
 	asked, late := st.asked, st.outside || st.inStep && st.effect
-	if st.inStep {
+	if st.inStep && name != wholeRun {
 		r.Step = st.current
 	}
 	if st.dry && r.Kind != AskQuestion {
@@ -145,7 +147,11 @@ func (st *runState) gate(ctx context.Context) error {
 	if r.Title == "" {
 		r.Title = "Run " + st.ref
 	}
-	if _, err := st.ask(ctx, "the first change", r); err != nil {
+	name := wholeRun
+	if r.Kind == AskPay {
+		name = "the first change"
+	}
+	if _, err := st.ask(ctx, name, r); err != nil {
 		return err
 	}
 	st.mu.Lock()

@@ -528,6 +528,32 @@ func TestAgentSend(t *testing.T) {
 	}
 }
 
+func TestAutoSendsOnlyForAnAgreedRun(t *testing.T) {
+	e := newFull(t, nil, map[string]string{KeyAgentSend: SendAuto})
+	smtpSrv, outbox := mailboxtest.SMTPServer(t, "alex", "secret")
+	acc, err := e.svc.Create(t.Context(), MailAccountInput{
+		Name: "P", Address: "me@example.com", Kind: KindWebhook, HookProvider: "raw",
+		SMTP: &MailServerConfig{Host: smtpSrv.Host, Port: smtpSrv.Port, Security: "none", Username: "alex"}, SMTPPassword: "secret",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := MailSendInput{Account: acc.ID, To: []string{"bo@example.net"}, Subject: "Hi", Body: "Hello"}
+	agreed := false
+	e.svc.auto = func(context.Context) bool { return agreed }
+	if r, err := e.svc.RequestSend(t.Context(), in); err != nil || r.Status != OutboxPending || len(outbox.Received()) != 0 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	agreed = true
+	if r, err := e.svc.RequestSend(t.Context(), in); err != nil || r.Status != OutboxSent || len(outbox.Received()) != 1 || len(e.apr.asks) != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	e.cfg.set(KeyAgentSend, SendAsk)
+	if r, err := e.svc.RequestSend(t.Context(), in); err != nil || r.Status != OutboxPending || len(outbox.Received()) != 1 {
+		t.Fatalf("the owner's own choice to be asked: %+v %v", r, err)
+	}
+}
+
 func TestFoldersIdentityAndSendAs(t *testing.T) {
 	e := newFull(t, nil, nil)
 	ctx := context.Background()
