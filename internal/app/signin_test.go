@@ -417,6 +417,9 @@ func TestTheValueIsNowhere(t *testing.T) {
 			t.Errorf("%s: %v %+v", uri, err, res)
 		}
 	}
+	if res, err := s.ReadResource(ctx, &sdk.ReadResourceParams{URI: "popcan://workspace/tasks/orders/TASK.md"}); err != nil || !strings.Contains(res.Contents[0].Text, "Note it") {
+		t.Errorf("the file of the hooked task: %v %+v", err, res)
+	}
 	for _, name := range []string{toolbox.PromptSkill, toolbox.PromptFix} {
 		if res, err := s.GetPrompt(ctx, &sdk.GetPromptParams{Name: name, Arguments: map[string]string{"goal": "Look", "run": ran["run"].(string)}}); err != nil || len(res.Messages) != 1 {
 			t.Errorf("%s: %v", name, err)
@@ -442,7 +445,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 		e.get(token, path)
 	}
 	e.get(e.owner, "/api/v1/runs?task="+hooked)
-	for _, path := range []string{"/api/v1/tasks", "/api/v1/traces", "/api/v1/inbox", "/api/v1/runs", "/api/v1/runs/" + ran["run"].(string), "/api/v1/views", "/api/v1/pages", "/api/v1/pages/com-example-shop/page_seen", "/api/v1/home/widgets", "/api/v1/skills/com-example-shop/artifacts", "/api/v1/skills/com-example-shop/artifacts/seen", "/api/v1/stash", "/api/v1/stash-slots", "/api/v1/backups", "/api/v1/agent/chats/" + chat, "/api/v1/signin/" + asked["id"].(string)} {
+	for _, path := range []string{"/api/v1/tasks", "/api/v1/traces", "/api/v1/inbox", "/api/v1/runs", "/api/v1/runs/" + ran["run"].(string), "/api/v1/views", "/api/v1/pages", "/api/v1/pages/com-example-shop/page_seen", "/api/v1/home/widgets", "/api/v1/skills/com-example-shop/artifacts", "/api/v1/skills/com-example-shop/artifacts/seen", "/api/v1/stash", "/api/v1/stash-slots", "/api/v1/backups", "/api/v1/git-access", "/api/v1/views/com-example-shop/config", "/api/v1/agent/chats/" + chat, "/api/v1/signin/" + asked["id"].(string)} {
 		e.get(e.owner, path)
 	}
 	if len(e.get(e.owner, "/api/v1/traces/"+held["id"].(string))) < 1000 {

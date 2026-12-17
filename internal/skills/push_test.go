@@ -382,6 +382,72 @@ func TestAPushKeepsAndWidensWhatASkillDeclares(t *testing.T) {
 	}
 }
 
+func TestAPushOfAWiderDeclarationWaits(t *testing.T) {
+	files := maps.Clone(declaring)
+	files["index.ts"] = strings.Replace(declareCode, "export const noNeed = fn({ why: \"No need\" }, () => storage.list())\n", "", 1)
+	files["index.ts"] = strings.ReplaceAll(files["index.ts"], `"devices.control"`, `"devices", "devices.control"`)
+	files["tasks.ts"] = "import { hooks } from \"popcan\"\nexport const a = hooks.onAppUpdated({ run: \"login\", title: \"Shop updated\" })\n"
+	for _, tc := range []struct{ name, file, from, to, says string }{
+		{"a new hook", "tasks.ts", "", "export const b = hooks.onAppUpdated({ run: \"files\", title: \"Keep a file\" })\n", "starts files"},
+		{"another function of a hook", "tasks.ts", `run: "login"`, `run: "cardPays"`, "cardPays"},
+		{"a new slot", "stash.ts", "", "export const bank = stash.defineAccount({ key: \"bank\", title: \"Bank account\" })\n", "Bank account"},
+		{"a file more in the backup", "backup.ts", `"data/files/notes.db"`, `"data/files/notes.db", "data/files/keys.db"`, "keys.db"},
+		{"no rule for the network", "network.ts", "", "", ""},
+		{"the camera again", "media.ts", `camera: "disabled", `, "", "camera"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newDeclareEnv(t)
+			e.save(t, files)
+			approveAll(t, e.svc, shopSlug)
+			before, err := e.svc.InForce(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			c, _ := gitServerOf(t, e.svc.Clone())
+			file := "apps/com.example.shop/" + tc.file
+			switch src := c.read(file); {
+			case tc.to == "" && tc.from == "":
+				c.must("rm", "-q", file)
+			case tc.from == "":
+				c.write(file, src+tc.to)
+			default:
+				next := strings.Replace(src, tc.from, tc.to, 1)
+				if next == src {
+					t.Fatal("nothing changed")
+				}
+				c.write(file, next)
+			}
+			c.commit("Widen")
+			if out := c.must("push"); !strings.Contains(out, "Waits for your approval in the panel: "+shopSlug) || !strings.Contains(out, tc.says) {
+				t.Fatal(out)
+			}
+			after, err := e.svc.InForce(t.Context())
+			if err != nil || after[shopSlug].Encode() != before[shopSlug].Encode() || approved(t, e.svc, shopSlug) {
+				t.Fatalf("in force before the owner agreed: %s %v", after[shopSlug].Encode(), err)
+			}
+		})
+	}
+}
+
+func TestTheTypesOfACloneCoverEveryModule(t *testing.T) {
+	e := newDeclareEnv(t)
+	c, _ := gitServerOf(t, e.svc.Clone())
+	src := "import { agent, db, fn, hooks, media, network, page, s, signin, sms, stash, storage, task, widget } from \"popcan\"\nexport const meta = { name: \"All\", needs: [\"storage\", \"db\", \"mail\"] }\n" +
+		"export const look = fn({ why: \"Look\", needs: [\"mail\"] }, () => [typeof agent.handoff, typeof db, typeof hooks.waitNotification, typeof media.defineMedia, typeof network.defineNetwork, typeof page, typeof signin.request, typeof sms.send, typeof stash.defineAccount, typeof storage.list, typeof task.lastSnapshots, typeof widget, typeof s.string].join())\n"
+	c.write("workflows/all/index.ts", src)
+	c.write("workflows/all/tasks.ts", "import { hooks } from \"popcan\"\nexport const a = hooks.onMail({ run: \"look\", title: \"Look\", from: [\"ann@example.org\"] })\n")
+	c.commit("Everything")
+	if out := c.must("push"); !strings.Contains(out, "Landed on main.") {
+		t.Fatal(out)
+	}
+	types := c.read(".popcan/popcan.d.ts")
+	for _, name := range []string{"onMail", "waitNotification", "saveSnapshot", "handoff", "defineBackup", "defineNetwork", "defineMedia", "defineAccount"} {
+		if !strings.Contains(types, name) {
+			t.Errorf("%s is not in the types of the clone", name)
+		}
+	}
+}
+
 func approved(t *testing.T, svc *skills.Service, slug string) bool {
 	t.Helper()
 	sk, err := svc.Get(t.Context(), slug)
