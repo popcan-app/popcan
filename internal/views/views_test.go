@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -88,12 +89,15 @@ type env struct {
 // gate is the script engine, which can be gone, and counts its calls.
 type gate struct {
 	scripthost.Engine
+	mu    sync.Mutex
 	away  bool
 	calls int
 }
 
 func (g *gate) Call(ctx context.Context, files scripthost.Files, entry, name string, params json.RawMessage, mutates bool, e scripthost.Env) (json.RawMessage, error) {
+	g.mu.Lock()
 	g.calls++
+	g.mu.Unlock()
 	if g.away {
 		return nil, scripthost.ErrUnavailable
 	}
@@ -102,7 +106,11 @@ func (g *gate) Call(ctx context.Context, files scripthost.Files, entry, name str
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	now := func() time.Time { return time.Unix(1_800_000_000, 0) }
+	return newEnvAt(t, func() time.Time { return time.Unix(1_800_000_000, 0) })
+}
+
+func newEnvAt(t *testing.T, now func() time.Time) *env {
+	t.Helper()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)

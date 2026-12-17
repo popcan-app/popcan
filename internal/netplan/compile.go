@@ -40,7 +40,9 @@ type Input struct {
 	Rules      routing.Rules
 	Exits      []Exit
 	AppExits   map[string]string
-	Policies   []traffic.AppPolicy
+	// Strict are the packages of AppExits that stay cut off while their exit is not there, whatever the kill switch says.
+	Strict   map[string]bool
+	Policies []traffic.AppPolicy
 	// Capture decrypts every app without a choice of its own in Policies.
 	Capture    bool
 	Windows    []traffic.Window
@@ -96,7 +98,7 @@ func Compile(in Input) (Plan, error) {
 	}
 	slices.Sort(s.Exits)
 	for p, e := range in.AppExits {
-		s.Apps = append(s.Apps, AppExit{Package: p, Exit: e})
+		s.Apps = append(s.Apps, AppExit{Package: p, Exit: e, Strict: in.Strict[p]})
 	}
 	slices.SortFunc(s.Apps, func(a, b AppExit) int { return cmp.Compare(a.Package, b.Package) })
 	s.DNS = compileDNS(in)

@@ -28,6 +28,7 @@ import {
   netExitUpdate,
   type Device,
   type ExitView,
+  type NetExitUpdateRequest,
   type SafetyView,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
@@ -39,6 +40,7 @@ import {
   ago,
   applyErrorText,
   cardStatus,
+  exitPlace,
   fitName,
   kindLabel,
   MAX_CONFIG,
@@ -245,13 +247,18 @@ function EditDialog({ exit, onClose, onDone }: { exit: ExitView; onClose: () => 
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const [country, setCountry] = useState(exit.country)
+  const [tags, setTags] = useState(exit.tags.join(", "))
   const ovpn = exit.kind === "openvpn"
+  const place = exitPlace(country, tags)
   const submit = () => {
     setBusy(true)
     setError(undefined)
-    const body: { name?: string; config?: string; username?: string; password?: string } = {}
+    const body: NetExitUpdateRequest = {}
     if (name.trim() !== exit.name) body.name = name.trim()
     if (config.trim()) body.config = config
+    if (place.country !== exit.country) body.country = place.country
+    if (place.tags.join() !== exit.tags.join()) body.tags = place.tags
     if (ovpn && username && username !== (exit.username ?? "")) body.username = username
     if (ovpn && password) body.password = password
     netExitUpdate({ id: exit.id }, body)
@@ -277,6 +284,20 @@ function EditDialog({ exit, onClose, onDone }: { exit: ExitView; onClose: () => 
             error={nameTooLong(name) ? t("internetp.vpn.import.nameTooLong") : undefined}
           >
             <Input value={name} maxLength={80} dir="auto" onChange={(e) => setName(e.currentTarget.value)} />
+          </Field>
+          <Field
+            label={t("internetp.vpn.edit.country")}
+            description={t("internetp.vpn.edit.countryHint")}
+            error={place.countryOk ? undefined : t("internetp.vpn.edit.countryWrong")}
+          >
+            <Input value={country} maxLength={2} dir="ltr" onChange={(e) => setCountry(e.currentTarget.value)} />
+          </Field>
+          <Field
+            label={t("internetp.vpn.edit.tags")}
+            description={t("internetp.vpn.edit.tagsHint")}
+            error={place.tagsOk ? undefined : t("internetp.vpn.edit.tagsWrong")}
+          >
+            <Input value={tags} maxLength={300} dir="ltr" onChange={(e) => setTags(e.currentTarget.value)} />
           </Field>
           <Field
             label={t("internetp.vpn.edit.config")}
@@ -307,7 +328,12 @@ function EditDialog({ exit, onClose, onDone }: { exit: ExitView; onClose: () => 
             <Button type="button" onClick={onClose}>
               {t("common.action.cancel")}
             </Button>
-            <Button type="submit" variant="primary" loading={busy} disabled={!name.trim() || nameTooLong(name)}>
+            <Button
+              type="submit"
+              variant="primary"
+              loading={busy}
+              disabled={!name.trim() || nameTooLong(name) || !place.countryOk || !place.tagsOk}
+            >
               {t("common.action.save")}
             </Button>
           </div>

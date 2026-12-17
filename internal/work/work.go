@@ -1,6 +1,7 @@
 package work
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -55,6 +56,8 @@ type Need struct {
 	Apps       []string
 	Resources  []slots.Resource
 	Keys       []string
+	// Shape asks for a virtual display of this size; it counts only when no display is named.
+	Shape slots.Shape
 }
 
 func norm[T ~string](in []T) []T {
@@ -64,7 +67,7 @@ func norm[T ~string](in []T) []T {
 }
 
 func (n Need) hasPhone() bool {
-	return n.DisplaySet || len(n.Apps) > 0 || len(n.Resources) > 0
+	return n.DisplaySet || len(n.Apps) > 0 || len(n.Resources) > 0 || n.Shape != (slots.Shape{})
 }
 
 func (n Need) norm() Need {
@@ -75,11 +78,12 @@ func (n Need) norm() Need {
 		Apps:       norm(n.Apps),
 		Resources:  norm(n.Resources),
 		Keys:       norm(n.Keys),
+		Shape:      n.Shape,
 	}
 }
 
 func (n Need) union(m Need) Need {
-	out := Need{Keys: norm(append(slices.Clone(n.Keys), m.Keys...))}
+	out := Need{Keys: norm(append(slices.Clone(n.Keys), m.Keys...)), Shape: cmp.Or(m.Shape, n.Shape)}
 	switch {
 	case !m.hasPhone():
 		out.Display, out.DisplaySet = n.Display, n.DisplaySet
@@ -116,6 +120,9 @@ func (n Need) covers(m Need) bool {
 		return false
 	}
 	if m.DisplaySet && (!n.DisplaySet || n.Display != m.Display) {
+		return false
+	}
+	if !m.DisplaySet && m.Shape != (slots.Shape{}) && n.Shape != m.Shape {
 		return false
 	}
 	return subset(n.Apps, m.Apps) && subset(n.Resources, m.Resources)
@@ -399,6 +406,26 @@ func (s *Service) Release(w *Work) {
 	s.release(w, true)
 }
 
+// Pause lets go of the phone while a work waits for something else, and answers how to take it back. A work others run
+// in keeps it.
+func (s *Service) Pause(w *Work) (resume func(ctx context.Context, wait time.Duration) error, ok bool) {
+	w.acq.Lock()
+	defer w.acq.Unlock()
+	s.mu.Lock()
+	_, queued := s.waits[w.ID]
+	s.mu.Unlock()
+	w.mu.Lock()
+	need := w.holding()
+	free := !w.ended && w.borrows == 0 && w.lease != nil && !queued
+	w.mu.Unlock()
+	if !free {
+		return nil, false
+	}
+	s.release(w, true)
+	s.record(w.ID, "lease", map[string]string{"event": "paused"})
+	return func(ctx context.Context, wait time.Duration) error { return s.Acquire(ctx, w, need, wait) }, true
+}
+
 func (s *Service) Acquire(ctx context.Context, w *Work, need Need, wait time.Duration) error {
 	need = need.norm()
 	p, err := s.join(w, need)
@@ -500,11 +527,11 @@ func (s *Service) take(ctx context.Context, p *pending) error {
 		w.mu.Unlock()
 	}
 	if p.need.hasPhone() {
-		surface := slots.SurfaceAny
+		surface, shape := slots.SurfaceAny, p.need.Shape
 		if p.need.DisplaySet {
-			surface = "display:" + strconv.Itoa(p.need.Display)
+			surface, shape = "display:"+strconv.Itoa(p.need.Display), slots.Shape{}
 		}
-		t, err := s.o.Slots.Enqueue(slots.Request{Holder: w.Holder(), Surface: surface, Apps: p.need.Apps, Resources: p.need.Resources})
+		t, err := s.o.Slots.Enqueue(slots.Request{Holder: w.Holder(), Surface: surface, Apps: p.need.Apps, Resources: p.need.Resources, Shape: shape})
 		if err != nil {
 			return err
 		}
@@ -745,13 +772,12 @@ func (s *Service) Borrow(w *Work) (release func(), ok bool) {
 
 func (s *Service) Finish(w *Work) {
 	w.mu.Lock()
-	if w.borrows > 0 {
-		w.endLater = true
-		w.mu.Unlock()
-		return
-	}
+	w.endLater = true
+	borrowed := w.borrows > 0
 	w.mu.Unlock()
-	s.End(w)
+	if !borrowed {
+		s.End(w)
+	}
 }
 
 func (s *Service) Extend(ctx context.Context, w *Work, need Need, wait time.Duration) error {

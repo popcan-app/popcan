@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -93,6 +94,31 @@ type Request struct {
 	Reason string
 	// Again asks the owner even when Stash has the values, because the saved ones were refused.
 	Again bool
+	// Slot is the declared Stash slot the values come from. Nothing else in Stash is tried for them.
+	Slot *Slot
+}
+
+type Slot struct {
+	Key     string
+	Profile int
+	Title   string
+	Card    bool
+}
+
+func (s Slot) ref() string { return s.Key + ":" + strconv.Itoa(s.Profile) }
+
+func slotRef(s string) (key string, profile int64, ok bool) {
+	key, n, ok := strings.Cut(s, ":")
+	if !ok || key == "" {
+		return "", 0, false
+	}
+	profile, err := strconv.ParseInt(n, 10, 32)
+	return key, profile, err == nil
+}
+
+// plain fields are typed like the others but stay readable afterwards: they are names and dates, not secrets.
+func plain(field string) bool {
+	return fieldOf(field).Kind == KindLogin || field == "card holder" || field == "card expiry"
 }
 
 type SignInField struct {
@@ -140,6 +166,7 @@ type Ticket struct {
 	closedAt   int64
 	told       bool
 	client     bool
+	slot       string
 }
 
 // Told is true once the outcome was handed to whoever asked.
@@ -202,6 +229,7 @@ func Refuse(format string, a ...any) error { return &Refusal{Why: fmt.Sprintf(fo
 
 type Stash interface {
 	Bound(ctx context.Context, app, site string) ([]vault.BoundLogin, error)
+	SlotEntry(ctx context.Context, key string, profile int) (b vault.BoundLogin, ok bool, err error)
 	Part(ctx context.Context, id, part string) (string, error)
 	Typed(ctx context.Context, id string, by vault.StashActor)
 	SaveSignIn(ctx context.Context, in vault.SignIn, by vault.StashActor, claim func(q *db.Queries) error, done func(q *db.Queries, id, slug string) error) error
@@ -278,7 +306,7 @@ func (s *Service) Start(ctx context.Context) {
 	for _, r := range rows {
 		t := ticketOf(r)
 		for name, src := range t.sources {
-			if src.Entry == "" || fieldOf(name).Kind == KindLogin || src.Part == vault.PartCode {
+			if src.Entry == "" || plain(name) || src.Part == vault.PartCode {
 				continue
 			}
 			if v, err := s.d.Stash.Part(ctx, src.Entry, src.Part); err == nil {
@@ -355,7 +383,7 @@ func ticketOf(r db.SigninRequest) Ticket {
 	t := Ticket{
 		ID: r.ID, Status: r.Status, Reference: r.Reference, ExpiresAt: r.ExpiresAt, App: r.App, Site: r.Site, Label: r.Label, Who: r.Who, Reason: r.Reason,
 		PublicKey: base64.RawURLEncoding.EncodeToString(r.PublicKey), Changed: r.Changed == 1, Chat: r.Chat, Run: r.Run, Caller: r.Caller,
-		Unattended: r.Unattended == 1, nonce: r.Nonce, sources: map[string]source{}, reader: r.Reader, item: r.Item, closedAt: r.ClosedAt, told: r.Told == 1,
+		Unattended: r.Unattended == 1, nonce: r.Nonce, sources: map[string]source{}, reader: r.Reader, item: r.Item, closedAt: r.ClosedAt, told: r.Told == 1, slot: r.Slot,
 	}
 	_ = json.Unmarshal([]byte(r.Fields), &t.Fields)
 	_ = json.Unmarshal([]byte(r.Asked), &t.Asked)
@@ -475,6 +503,9 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ticket, err
 		ID: ids.New("signin_"), Fields: fields, Who: textcap.Line(c.Label, 80), Reason: reason, Chat: c.Chat, Run: c.Run, Caller: c.Key,
 		Unattended: c.Unattended, sources: map[string]source{}, reader: c.Reader,
 	}
+	if r.Slot != nil {
+		t.slot = r.Slot.ref()
+	}
 	if t.App, t.Site, t.Label, t.signers, err = s.place(ctx, r); err != nil {
 		return Ticket{}, err
 	}
@@ -487,8 +518,18 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ticket, err
 		return Ticket{}, ErrStorage
 	}
 	if len(stored) > 0 {
-		e, changed := s.pick(ctx, t, bound, func(b vault.BoundLogin) bool { return covers(b, stored) })
+		from, fits := bound, func(b vault.BoundLogin) bool { return covers(b, stored) }
+		if r.Slot != nil {
+			if from, err = s.slotEntry(ctx, *r.Slot); err != nil {
+				return Ticket{}, err
+			}
+			fits = func(b vault.BoundLogin) bool { return b.Covers(stored) }
+		}
+		e, changed := s.pick(ctx, t, from, fits)
 		t.Changed = changed
+		if r.Slot != nil && r.Slot.Card && (e == "" || r.Again) {
+			return Ticket{}, Refuse("the owner has not chosen a card for %s that fits; ask them to choose one in Stash, under slots", r.Slot.Title)
+		}
 		if e != "" && !r.Again {
 			t.sources = sourcesOf(e, stored)
 		} else {
@@ -505,12 +546,23 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ticket, err
 	return s.ask(ctx, c, t, now)
 }
 
+func (s *Service) slotEntry(ctx context.Context, sl Slot) ([]vault.BoundLogin, error) {
+	b, ok, err := s.d.Stash.SlotEntry(ctx, sl.Key, sl.Profile)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	if !ok {
+		return nil, nil
+	}
+	return []vault.BoundLogin{b}, nil
+}
+
 // after is the answer the owner gave to the run this one continues, so it is not asked for twice.
 func (s *Service) after(ctx context.Context, c Caller, t Ticket, now time.Time) (Ticket, bool) {
 	if c.After == "" {
 		return Ticket{}, false
 	}
-	r, err := s.d.Q.SignInAfter(ctx, db.SignInAfterParams{Caller: c.Key, Run: c.After, App: t.App, Site: t.Site, Fields: jsonOf(t.Fields), Since: now.Add(-GrantTTL).Unix()})
+	r, err := s.d.Q.SignInAfter(ctx, db.SignInAfterParams{Caller: c.Key, Run: c.After, App: t.App, Site: t.Site, Fields: jsonOf(t.Fields), Slot: t.slot, Since: now.Add(-GrantTTL).Unix()})
 	if err != nil {
 		return Ticket{}, false
 	}
@@ -676,7 +728,7 @@ func (s *Service) insert(t Ticket, now time.Time, status string, public, sealed 
 	return db.SignInInsertParams{
 		ID: t.ID, Caller: t.Caller, Who: t.Who, Chat: t.Chat, Run: t.Run, App: t.App, Site: t.Site, Label: t.Label, Signers: jsonOf(t.signers), Reason: t.Reason,
 		Fields: jsonOf(t.Fields), Asked: jsonOf(t.Asked), Sources: jsonOf(t.sources), Reference: t.Reference, Reader: t.reader, Unattended: b2i(t.Unattended),
-		Changed: b2i(t.Changed), Status: status, PublicKey: public, SealedKey: sealed, Nonce: t.nonce, Item: t.item, CreatedAt: now.Unix(), ExpiresAt: t.ExpiresAt, ClosedAt: closed,
+		Changed: b2i(t.Changed), Status: status, PublicKey: public, SealedKey: sealed, Nonce: t.nonce, Item: t.item, CreatedAt: now.Unix(), ExpiresAt: t.ExpiresAt, ClosedAt: closed, Slot: t.slot,
 	}
 }
 
@@ -709,7 +761,7 @@ func (s *Service) grant(ctx context.Context, t Ticket, now time.Time) (Ticket, e
 // cover hides the secrets of a ticket from now on.
 func (s *Service) cover(ctx context.Context, t Ticket, now time.Time) {
 	for f, src := range t.sources {
-		if src.Entry == "" || src.Part == vault.PartCode || fieldOf(f).Kind == KindLogin {
+		if src.Entry == "" || src.Part == vault.PartCode || plain(f) {
 			continue
 		}
 		if v, err := s.d.Stash.Part(ctx, src.Entry, src.Part); err == nil {
@@ -725,7 +777,7 @@ func (s *Service) ask(ctx context.Context, c Caller, t Ticket, now time.Time) (T
 	}
 	for _, r := range open {
 		old := ticketOf(r)
-		if old.App == t.App && old.Site == t.Site && old.Chat == t.Chat && old.Run == t.Run && slices.Equal(old.Fields, t.Fields) && slices.Equal(old.Asked, t.Asked) && slices.Equal(old.signers, t.signers) {
+		if old.App == t.App && old.Site == t.Site && old.Chat == t.Chat && old.Run == t.Run && slices.Equal(old.Fields, t.Fields) && slices.Equal(old.Asked, t.Asked) && slices.Equal(old.signers, t.signers) && old.slot == t.slot {
 			return old, nil
 		}
 	}
@@ -978,6 +1030,9 @@ func (s *Service) close(ctx context.Context, t Ticket, values map[string]string,
 				return err
 			}
 			t.Reference = "stash:" + slug
+			if err := s.fillSlot(ctx, q, t, entry, now); err != nil {
+				return err
+			}
 		}
 		return q.SignInSettle(ctx, db.SignInSettleParams{Sources: jsonOf(t.sources), Reference: t.Reference, ID: t.ID})
 	}
@@ -1030,6 +1085,22 @@ func (s *Service) close(ctx context.Context, t Ticket, values map[string]string,
 		f(ctx, t)
 	}
 	return t, nil
+}
+
+// fillSlot puts the answer in the slot it was asked for. What came through a client's card never takes the place of an
+// entry the slot already has.
+func (s *Service) fillSlot(ctx context.Context, q *db.Queries, t Ticket, entry string, now time.Time) error {
+	key, profile, ok := slotRef(t.slot)
+	if !ok {
+		return nil
+	}
+	if t.client {
+		if r, err := q.StashSlotGet(ctx, db.StashSlotGetParams{Key: key, Profile: profile}); err == nil && r.EntryID.Valid {
+			return nil
+		}
+	}
+	_, err := q.StashSlotLink(ctx, db.StashSlotLinkParams{EntryID: sql.NullString{String: entry, Valid: true}, UpdatedAt: now.Unix(), Key: key, Profile: profile})
+	return err
 }
 
 func (s *Service) expire(ctx context.Context, id string) {
@@ -1122,7 +1193,7 @@ func (s *Service) Fill(ctx context.Context, c Caller, reference, field string, e
 			switch {
 			case src.Part == vault.PartCode:
 				s.d.Mask.Add(v, s.d.Now().Add(2*CodeTTL))
-			case fieldOf(field).Kind != KindLogin:
+			case !plain(field):
 				s.d.Mask.Add(v, s.d.Now().Add(MaskTTL))
 			}
 			return v, nil

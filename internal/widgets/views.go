@@ -229,11 +229,13 @@ type Stored struct {
 	// In are the sizes a view drew.
 	In []string `json:"-"`
 	// Stale says why the widget is older than its data.
-	Stale string                                `json:"stale,omitempty"`
-	ID    string                                `json:"id"`
-	Draft Definition                            `json:"draft"`
-	View  widgetdef.WidgetDefinition            `json:"view"`
-	Sizes map[string]widgetdef.WidgetDefinition `json:"sizes,omitempty"`
+	Stale string `json:"stale,omitempty"`
+	// Weather says that it was drawn with the weather, whose source has to be named.
+	Weather bool                                  `json:"weather,omitempty"`
+	ID      string                                `json:"id"`
+	Draft   Definition                            `json:"draft"`
+	View    widgetdef.WidgetDefinition            `json:"view"`
+	Sizes   map[string]widgetdef.WidgetDefinition `json:"sizes,omitempty"`
 }
 
 // Stored answers a widget without its secrets.
@@ -247,6 +249,16 @@ func (s *Service) Stored(ctx context.Context, id string) (Stored, error) {
 		return Stored{}, err
 	}
 	out := Stored{ID: id, Owner: w.Owner, In: w.Sizes, Stale: w.ViewError}
+	if len(w.Sizes) > 0 {
+		rows, err := s.q.ItemViews(ctx, db.ItemViewsParams{Kind: "widget", Item: w.ID})
+		if err != nil {
+			return Stored{}, err
+		}
+		out.Weather = slices.ContainsFunc(rows, func(r db.RenderedView) bool {
+			_, v, ok := strings.Cut(r.Signals, "w")
+			return ok && v != "" && v != "-"
+		})
+	}
 	maker := s.maker(ctx, w.Owner)
 	for i, v := range all {
 		v.Tone = w.Tone

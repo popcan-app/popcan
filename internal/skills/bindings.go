@@ -21,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/terminal"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/pagedef"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -96,7 +97,7 @@ func toolErr(err error) error {
 			return err
 		}
 	}
-	if errors.Is(err, widgets.ErrInvalid) || errors.Is(err, agenttools.ErrRejected) || errors.Is(err, agenttools.ErrInvalid) ||
+	if errors.Is(err, widgets.ErrInvalid) || errors.Is(err, pagedef.ErrInvalid) || errors.Is(err, agenttools.ErrRejected) || errors.Is(err, agenttools.ErrInvalid) ||
 		errors.Is(err, agentdata.ErrInvalid) || errors.Is(err, agentdata.ErrDenied) || errors.Is(err, agentdata.ErrTooLarge) || errors.Is(err, agentdata.ErrFailed) {
 		return fmt.Errorf("%w: %s", scripthost.ErrScript, err.Error())
 	}
@@ -636,6 +637,11 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 	m["assets"] = assetsModule(s.deps.Assets, s.deps.Sharpen, owner, tr, imageFetcher(granted, client))
 	m["wallet"] = walletModule(s.deps.Wallet, slug)
 	m["ai"] = aiModule(s.deps.AI, s.deps.Assets, slug, owner)
+	maps.Copy(m, declareModules())
+	m["hooks"] = s.hooksModule(slug, nil, time.Time{})
+	m["task"] = s.snapshotModule(slug, "", Hooks{DryRun: true})
+	m["agent"] = agentModule(func(string) error { return ErrWaiting })
+	m["storage"] = s.livingStorage(storageModule(s.deps.Storage, slug, s.deps.Hide), slug)
 	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark, replay: s.deps.Replay, granted: granted, hosts: hosts}); t != nil {
 		m["traffic"] = t
 	}

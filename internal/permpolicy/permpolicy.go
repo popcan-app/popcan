@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -53,6 +54,8 @@ type Options struct {
 	Store    Store
 	Now      func() time.Time
 	Log      *slog.Logger
+	// Denied are the groups the approved declarations switch off, by app. The owner's own choice for a group comes first.
+	Denied func() map[string][]string
 }
 
 type Applier struct {
@@ -176,7 +179,22 @@ func (a *Applier) Policy(ctx context.Context) (deviceapi.PermissionPolicy, error
 	if err != nil {
 		return deviceapi.PermissionPolicy{}, err
 	}
-	return Desired(a.server(ctx), prefs.Grants, choices, access), nil
+	return Desired(a.server(ctx), prefs.Grants, a.declared(choices), access), nil
+}
+
+func (a *Applier) declared(choices []db.AppPermissionChoicesRow) []db.AppPermissionChoicesRow {
+	if a.o.Denied == nil {
+		return choices
+	}
+	denied := a.o.Denied()
+	for _, pkg := range slices.Sorted(maps.Keys(denied)) {
+		for _, grp := range denied[pkg] {
+			if !slices.ContainsFunc(choices, func(c db.AppPermissionChoicesRow) bool { return c.Package == pkg && c.Grp == grp }) {
+				choices = append(choices, db.AppPermissionChoicesRow{Package: pkg, Grp: grp, Level: "deny"})
+			}
+		}
+	}
+	return choices
 }
 
 func (a *Applier) Choose(ctx context.Context, pkg, group, level string, call func() error) error {

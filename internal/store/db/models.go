@@ -28,6 +28,8 @@ type AgentChat struct {
 	SessionSeq        int64
 	TokenID           string
 	Client            string
+	Event             string
+	Model             string
 }
 
 type AgentConnection struct {
@@ -67,7 +69,6 @@ type AgentdataPolicy struct {
 	Owner       string
 	OwnerWrites int64
 	OwnerSchema int64
-	OthersRead  int64
 	UpdatedAt   int64
 }
 
@@ -245,6 +246,7 @@ type Backup struct {
 	Device     string
 	Label      string
 	KeyID      string
+	Contents   string
 }
 
 type BackupKey struct {
@@ -456,11 +458,13 @@ type DeviceNet struct {
 }
 
 type DevicePackage struct {
-	Device  string
-	Package string
-	Signers string
-	Enabled int64
-	SeenAt  int64
+	Device      string
+	Package     string
+	Signers     string
+	Enabled     int64
+	SeenAt      int64
+	VersionCode int64
+	VersionName string
 }
 
 type DevicePref struct {
@@ -497,6 +501,22 @@ type Endpoint struct {
 	ID        int64
 	Seed      []byte
 	CreatedAt int64
+}
+
+type GitHost struct {
+	ID        int64
+	SecretID  string
+	PublicKey string
+	CreatedAt int64
+}
+
+type GitKey struct {
+	ID          string
+	Name        string
+	Fingerprint string
+	PublicKey   string
+	CreatedAt   int64
+	LastUsedAt  int64
 }
 
 type HomeLayout struct {
@@ -759,6 +779,23 @@ type OwnerAsk struct {
 	App        string
 }
 
+type PageTap struct {
+	ID     string
+	Skill  string
+	Page   string
+	Key    string
+	Action string
+	Sum    string
+	Status string
+	Ref    string
+	RunID  string
+	Item   string
+	Chat   string
+	Params string
+	Tree   string
+	At     int64
+}
+
 type Passkey struct {
 	ID         string
 	Name       string
@@ -782,6 +819,7 @@ type RenderedView struct {
 	Tables      string
 	DataVersion string
 	CodeVersion string
+	Signals     string
 	RenderedAt  int64
 	Error       string
 	ErrorAt     int64
@@ -835,6 +873,7 @@ type Run struct {
 	Profile     int64
 	ContinuedAs string
 	ForTask     string
+	Event       string
 }
 
 type Session struct {
@@ -916,6 +955,7 @@ type SigninRequest struct {
 	CreatedAt  int64
 	ExpiresAt  int64
 	ClosedAt   int64
+	Slot       string
 }
 
 type Skill struct {
@@ -959,6 +999,7 @@ type SkillApproval struct {
 	Needs      string
 	Hosts      string
 	ApprovedAt int64
+	Declared   string
 }
 
 type SkillArtifact struct {
@@ -1037,6 +1078,19 @@ type StashHistory struct {
 	Summary   string
 }
 
+type StashSlot struct {
+	Key       string
+	Profile   int64
+	Kind      string
+	Title     string
+	Fields    string
+	Apps      string
+	Sites     string
+	Skills    string
+	EntryID   sql.NullString
+	UpdatedAt int64
+}
+
 type Task struct {
 	ID              string
 	Name            string
@@ -1060,12 +1114,36 @@ type Task struct {
 	AgentLabel      string
 	AgentConnection string
 	Profile         int64
+	Hook            string
+	Source          string
+	SourceKey       string
+	Model           string
+	RestUntil       int64
+}
+
+type TaskEvent struct {
+	TaskID    string
+	EventID   string
+	Kind      string
+	State     string
+	Payload   string
+	Chain     int64
+	At        int64
+	StartedAt int64
 }
 
 type TaskSendLimit struct {
 	Task   string
 	Limits string
 	GoneAt int64
+}
+
+type TaskSnapshot struct {
+	ID    int64
+	Owner string
+	RunID string
+	Data  string
+	At    int64
 }
 
 type TelAccount struct {
@@ -1222,6 +1300,8 @@ type VpnExit struct {
 	Config    string
 	Enabled   int64
 	CreatedAt int64
+	Country   string
+	Tags      string
 }
 
 type WalletItem struct {
@@ -1268,6 +1348,14 @@ type WalletTx struct {
 	Kind   string
 	What   string
 	Amount string
+}
+
+type WeatherCache struct {
+	Place     string
+	Body      string
+	Modified  string
+	FetchedAt int64
+	ExpiresAt int64
 }
 
 type Webhook struct {

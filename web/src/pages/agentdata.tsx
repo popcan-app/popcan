@@ -130,12 +130,6 @@ function PolicyBox({ owner }: { owner: OwnerInfo }) {
         disabled={!p}
         onCheckedChange={(v) => set({ ownerSchema: v })}
       />
-      <SwitchRow
-        label={t("agent.data.access.otherAgents")}
-        checked={p?.othersRead ?? false}
-        disabled={!p}
-        onCheckedChange={(v) => set({ othersRead: v })}
-      />
       <div className="flex min-w-0 items-center justify-between gap-2.5 text-sm text-muted-foreground">
         <span className="min-w-0 truncate">{t("agent.data.access.mcp")}</span>
         <span className="shrink-0">{t("agent.data.access.mcpValue")}</span>

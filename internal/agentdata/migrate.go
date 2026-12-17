@@ -23,6 +23,9 @@ const (
 	restoreSuffix = ".restore"
 )
 
+// Sides are the files that stand next to a database and belong to it: another database in its place must not meet them.
+var Sides = []string{"-wal", "-shm", "-journal", copySuffix, restoreSuffix}
+
 // CheckMigrations says what is wrong with a list of migrations before any of them runs.
 func CheckMigrations(migrations []string) error {
 	if len(migrations) == 0 || len(migrations) > MaxMigrations {

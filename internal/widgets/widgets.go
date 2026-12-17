@@ -117,6 +117,17 @@ func (d Definition) Validate() error {
 	return widgetdef.CheckCodes(d.Face, d.Blocks)
 }
 
+// Stored is the definition as it is kept, after the checks of Validate.
+func (d Definition) Stored(id string) (widgetdef.WidgetDefinition, error) {
+	if err := d.Validate(); err != nil {
+		return widgetdef.WidgetDefinition{}, err
+	}
+	if err := d.normalize(); err != nil {
+		return widgetdef.WidgetDefinition{}, err
+	}
+	return d.widget(id), nil
+}
+
 // View is the definition as the panel would show it, after the checks of Validate.
 func (d Definition) View() (widgetdef.WidgetDefinition, error) {
 	if err := d.Validate(); err != nil {
@@ -168,6 +179,12 @@ func (s *Service) look(ctx context.Context) widgetdef.Look {
 	return func(id string) (widgetdef.PhotoTones, bool) { return s.glass(ctx, id) }
 }
 
+// Look is the glass of photos for a page that shows widgets.
+func (s *Service) Look(ctx context.Context) widgetdef.Look { return s.look(ctx) }
+
+// SetSeen is told which widgets drawn by a view someone has before them.
+func (s *Service) SetSeen(f func(slug, id string)) { s.seen = f }
+
 func (w Widget) withoutSecrets() Widget {
 	w.Blocks = widgetdef.WithoutSecrets(w.Blocks)
 	return w
@@ -189,6 +206,7 @@ type Service struct {
 	assets AssetCheck
 	glass  Glass
 	makers Makers
+	seen   func(slug, id string)
 	paused func(ctx context.Context, slug string) bool
 }
 

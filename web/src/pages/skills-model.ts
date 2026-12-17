@@ -428,11 +428,16 @@ function mergeSets(sets: readonly ReviewSet[]): ReviewSet {
 }
 
 export function permissionsFor(
-  review: Pick<SkillReview, "functions">,
+  review: Pick<SkillReview, "functions" | "declared">,
   chosen: ReadonlySet<string>,
 ): Record<keyof ReviewSet, PermissionItem[]> {
   const functions = review.functions.filter((f) => chosen.has(f.name))
-  return permissionsOf(mergeSets(functions.map((f) => f.needs)), mergeSets(functions.map((f) => f.hosts)))
+  const out = permissionsOf(mergeSets(functions.map((f) => f.needs)), mergeSets(functions.map((f) => f.hosts)))
+  const items = (k: keyof ReviewSet) => [
+    ...out[k],
+    ...review.declared[k].map((text) => ({ id: `declared:${text}`, label: text })),
+  ]
+  return { added: items("added"), removed: items("removed"), unchanged: items("unchanged") }
 }
 
 const risky = new Set(["devices.control", "devices.shell", "sandbox", "mail.send", "sms.send"])
@@ -446,6 +451,7 @@ export const needKeys: Readonly<Record<string, MessageKey>> = {
   image: "skillsp.need.image",
   db: "skillsp.need.db",
   kv: "skillsp.need.kv",
+  storage: "skillsp.need.storage",
   artifacts: "skillsp.need.artifacts",
   widgets: "skillsp.need.widgets",
   notify: "skillsp.need.notify",
@@ -455,6 +461,7 @@ export const needKeys: Readonly<Record<string, MessageKey>> = {
   camera: "skillsp.need.camera",
   mail: "skillsp.need.mail",
   "mail.send": "skillsp.need.mailSend",
+  notifications: "skillsp.need.notifications",
   sms: "skillsp.need.sms",
   "sms.send": "skillsp.need.smsSend",
   calls: "skillsp.need.calls",
@@ -585,6 +592,7 @@ export function footprintLines(f: Footprint): string[] {
     ["skillsp.delete.widgets", f.widgets.length],
     ["skillsp.delete.assets", f.assets],
     ["skillsp.delete.data", f.data.length],
+    ["skillsp.delete.storage", f.storage],
   ]
   return counts.filter(([, n]) => n > 0).map(([key, count]) => t(key, { count }))
 }

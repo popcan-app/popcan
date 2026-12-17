@@ -9,8 +9,8 @@ ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.up
 SELECT * FROM vpn_exits ORDER BY created_at, id;
 
 -- name: PutVPNExit :exec
-INSERT INTO vpn_exits (id, name, kind, config, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET name = excluded.name, config = excluded.config, enabled = excluded.enabled;
+INSERT INTO vpn_exits (id, name, kind, config, enabled, created_at, country, tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET name = excluded.name, config = excluded.config, enabled = excluded.enabled, country = excluded.country, tags = excluded.tags;
 
 -- name: DeleteVPNExit :execrows
 DELETE FROM vpn_exits WHERE id = ?;

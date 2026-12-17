@@ -26,6 +26,8 @@ type Landing struct {
 	// Message and Author are what the draft it came from says.
 	Message string
 	Author  string
+	// pushed is the commit of a git client the landing came from: the clone's branch goes on from it.
+	pushed plumbing.Hash
 }
 
 // ModuleChange is a skill whose version a landing changes. From is empty for a new one, To for one that goes.
@@ -48,6 +50,9 @@ func (r *Repo) landing(from, to workspace.Tree) (Landing, error) {
 	if err := r.checkLimits(from, to); err != nil {
 		return l, err
 	}
+	if err := oneFolderEach(from, to); err != nil {
+		return l, err
+	}
 	a, err := r.writeTree(from)
 	if err != nil {
 		return l, err
@@ -60,6 +65,21 @@ func (r *Repo) landing(from, to workspace.Tree) (Landing, error) {
 	}
 	l.Key = hex.EncodeToString(sum.Sum(nil))[:40]
 	return l, err
+}
+
+// oneFolderEach refuses a second folder for a skill: locks, checks and runs could each mean another one.
+func oneFolderEach(from, to workspace.Tree) error {
+	before := map[string]int{}
+	for _, m := range from.Modules() {
+		before[m.Slug]++
+	}
+	dirs := map[string][]string{}
+	for _, m := range to.Modules() {
+		if dirs[m.Slug] = append(dirs[m.Slug], m.Dir()); len(dirs[m.Slug]) > max(1, before[m.Slug]) {
+			return fmt.Errorf("%w: the skill %s would have several folders: %s; keep one", ErrInvalid, m.Slug, strings.Join(dirs[m.Slug], " and "))
+		}
+	}
+	return nil
 }
 
 // DraftLanding puts the actor's draft on main as it is now: of one skill, with the files of shared/
@@ -294,7 +314,7 @@ func (r *Repo) Relocate(l Landing, slug string) (Landing, error) {
 		next[p] = b
 	}
 	moved, err := r.landing(from, next)
-	moved.head, moved.Key, moved.Message, moved.Author = l.head, l.Key, l.Message, l.Author
+	moved.head, moved.Key, moved.Message, moved.Author, moved.pushed = l.head, l.Key, l.Message, l.Author, l.pushed
 	return moved, err
 }
 
@@ -328,5 +348,12 @@ func (r *Repo) Land(l Landing, msg, author string) (string, error) {
 	if c == nil && !l.head.IsZero() || c != nil && c.Hash != l.head {
 		return "", ErrMoved
 	}
-	return r.commitTree("land", plumbing.NewHash(l.To), msg, author)
+	commit, err := r.commitTree("land", plumbing.NewHash(l.To), msg, author)
+	if err != nil || l.pushed.IsZero() {
+		return commit, err
+	}
+	if err := r.setCloneState(cloneState{served: l.pushed, main: plumbing.NewHash(commit)}); err != nil {
+		r.log.Error("skills: the clone does not follow a push; the next fetch brings its changes as new commits")
+	}
+	return commit, nil
 }

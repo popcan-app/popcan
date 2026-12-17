@@ -17,8 +17,10 @@ import (
 
 type noDisplays struct{}
 
-func (noDisplays) CreateDisplay(context.Context) (int, error) { return 0, errors.New("no") }
-func (noDisplays) RemoveDisplay(context.Context, int) error   { return nil }
+func (noDisplays) CreateDisplay(context.Context, slots.Shape) (int, error) {
+	return 0, errors.New("no")
+}
+func (noDisplays) RemoveDisplay(context.Context, int) error { return nil }
 
 type rec struct {
 	mu     sync.Mutex
@@ -573,5 +575,34 @@ func TestFinishWaitsForBorrows(t *testing.T) {
 	release()
 	if !w.Ended() {
 		t.Fatal("not ended after the last borrow")
+	}
+}
+
+func TestPauseLetsOthersUseThePhone(t *testing.T) {
+	s, _, _ := setup(t)
+	ctx := t.Context()
+	a, b := begin(t, s, KindRun), begin(t, s, KindRun)
+	if _, ok := s.Pause(a); ok {
+		t.Fatal("a work without the phone let go of it")
+	}
+	if err := s.Acquire(ctx, a, disp(0, "com.example.shop"), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	resume, ok := s.Pause(a)
+	if !ok {
+		t.Fatal("not paused")
+	}
+	if err := s.Acquire(ctx, b, disp(0, "com.example.shop"), time.Second); err != nil {
+		t.Fatal("the phone is still held", err)
+	}
+	if err := resume(ctx, 50*time.Millisecond); err == nil {
+		t.Fatal("two works hold one app")
+	}
+	s.Release(b)
+	if err := resume(ctx, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if d, ok := s.DisplayOf(a); !ok || d != 0 {
+		t.Fatal(d, ok)
 	}
 }

@@ -155,3 +155,7 @@ Rules 200, conditions per rule 8, exits 32, uids 4096, app exits 1024, guard pre
 65536 (per uid and address), owner cache 4096, egress connections 1024 (256 per device), egress request head 8 KiB,
 windows 30 minutes (device cap, clamped in `Compile`), DNS statistics 20000 domains per device and day for seven days,
 DNS log 2000 per device in memory.
+
+## Strict apps
+
+An app entry may be strict (declared exits, DECISIONS 150): when its exit is not up, its traffic is refused and never falls back to the direct route, also with the kill switch off and also when a rule chose that exit. A rule that says `direct` is the owner's word and stands.

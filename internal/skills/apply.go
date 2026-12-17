@@ -36,6 +36,7 @@ type applyChanges struct {
 	Key     string        `json:"key"`
 	Modules []applyModule `json:"modules"`
 	Paths   []string      `json:"paths"`
+	By      Maker         `json:"by,omitzero"`
 }
 
 type applyModule struct {
@@ -255,9 +256,20 @@ func (s *Service) tryApply(ctx context.Context, c Caller, label, slug, note stri
 	if err := s.gateLanding(ctx, l, mods, alone, &res); err != nil || len(res.Reasons) > 0 {
 		return res, err
 	}
+	written, err := s.landedTasks(l)
+	if err != nil {
+		return res, err
+	}
+	if ps := taskLimits(written); len(ps) > 0 && !c.owner() {
+		res.Problems, res.Reasons = ps, []string{"the check found errors"}
+		return res, nil
+	}
 	reasons, forced, err := s.landingReasons(ctx, c, l, mods, alone)
 	if err != nil {
 		return ApplyResult{}, err
+	}
+	if started := hookReasons(written); len(started) > 0 && !c.owner() {
+		reasons, forced = append(started, reasons...), true
 	}
 	if l, err = s.place(l, mods); err != nil {
 		return ApplyResult{}, err
@@ -265,7 +277,7 @@ func (s *Service) tryApply(ctx context.Context, c Caller, label, slug, note stri
 	res.Paths = l.Paths
 	a := SkillApply{
 		ID: ids.New("sap_"), Actor: actor, Caller: truncate(label, 80), Kind: ApplySelf, Status: ApplyApplied,
-		Reasons: []string{}, Note: note, CreatedAt: s.now().Unix(), Modules: res.Modules, Paths: l.Paths,
+		Reasons: []string{}, Note: note, CreatedAt: s.now().Unix(), Modules: res.Modules, Paths: l.Paths, by: makerOf(c, label),
 	}
 	covered := !slices.ContainsFunc(mods, func(m landedModule) bool { return !c.covers(m.meta, m.fns) })
 	if len(reasons) > 0 && (forced || s.reviewDrafts(ctx) || !covered) {
@@ -411,8 +423,8 @@ func (s *Service) checkOthers(l Landing) ([]CodeProblem, error) {
 }
 
 // landingReasons says why a landing needs the owner. forced is set for changes the rights the skills
-// ask for do not cover: instructions and dependencies steer more than one skill. So are a payment that would go unseen
-// and whatever an API client asked for.
+// ask for do not cover: instructions and dependencies steer more than one skill. So are a payment that would go unseen,
+// a declaration that widens and whatever an API client asked for.
 func (s *Service) landingReasons(ctx context.Context, c Caller, l Landing, mods []landedModule, alone bool) (reasons []string, forced bool, err error) {
 	for _, m := range mods {
 		why, err := s.widens(ctx, m.Slug, m.direct, m.files, m.meta, m.fns)
@@ -423,8 +435,12 @@ func (s *Service) landingReasons(ctx context.Context, c Caller, l Landing, mods 
 		if err != nil {
 			return nil, false, err
 		}
-		forced = forced || len(unmarked) > 0 && !s.autoPays(ctx)
-		for _, r := range append(why, unmarked...) {
+		declared, err := s.widensDeclared(ctx, m.Slug, m.meta.declared())
+		if err != nil {
+			return nil, false, err
+		}
+		forced = forced || len(unmarked) > 0 && !s.autoPays(ctx) || len(declared) > 0 && !c.owner()
+		for _, r := range slices.Concat(why, unmarked, declared) {
 			if !alone {
 				r = m.Slug + ": " + r
 			}
@@ -436,6 +452,9 @@ func (s *Service) landingReasons(ctx context.Context, c Caller, l Landing, mods 
 	}
 	if chatref.Client(ctx) != "" {
 		reasons, forced = append(reasons, "an API client asked for this change"), true
+	}
+	if ev := chatref.Event(ctx); ev != "" {
+		reasons, forced = append(reasons, "a chat that an event ("+ev+") started asked for this change"), true
 	}
 	for _, p := range l.Paths {
 		switch {
@@ -509,6 +528,7 @@ func (s *Service) diffOf(a SkillApply, l Landing) []FileDiff {
 
 func (s *Service) selfApply(ctx context.Context, a SkillApply, l Landing, scope string, mods []landedModule) (string, error) {
 	a.name(l, scope, mods)
+	defer s.declaredChanged(ctx)
 	err := func() error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -519,7 +539,7 @@ func (s *Service) selfApply(ctx context.Context, a SkillApply, l Landing, scope 
 			names := m.approved()
 			hosts, _ := json.Marshal(m.meta.Hosts)
 			list, _ := json.Marshal(names)
-			if err := s.q.ApproveSkillFunctions(ctx, db.ApproveSkillFunctionsParams{Slug: m.Slug, Names: string(list), TreeHash: m.To, Hosts: string(hosts), ApprovedAt: s.now().Unix()}); err != nil {
+			if err := s.q.ApproveSkillFunctions(ctx, db.ApproveSkillFunctionsParams{Slug: m.Slug, Names: string(list), TreeHash: m.To, Hosts: string(hosts), ApprovedAt: s.now().Unix(), Declared: m.meta.declared().Encode()}); err != nil {
 				return ErrStorage
 			}
 		}
@@ -529,6 +549,7 @@ func (s *Service) selfApply(ctx context.Context, a SkillApply, l Landing, scope 
 		return "", err
 	}
 	_ = s.repo.LandedDraft(a.Actor, scope, l.Paths)
+	s.tasksLanded(ctx, a.by, a.by.Kind == "owner", l.Paths)
 	if s.notices != nil {
 		s.notices.SelfApplied(context.WithoutCancel(ctx), a, s.diffOf(a, l))
 	}
@@ -551,6 +572,7 @@ func (s *Service) propose(ctx context.Context, a SkillApply, l Landing, scope st
 
 func (s *Service) insertApply(ctx context.Context, a SkillApply, ch applyChanges) error {
 	reasons, _ := json.Marshal(a.Reasons)
+	ch.By = a.by
 	changes, _ := json.Marshal(ch)
 	approvals := []byte("[]")
 	if a.Slug != "" && a.Kind == ApplySelf {
@@ -646,6 +668,7 @@ func (s *Service) about(ctx context.Context, r db.SkillApply) (Skill, error) {
 // Revert takes a self-applied change back from main, approvals included, while every skill it
 // changed is still the version it made.
 func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
+	defer s.declaredChanged(ctx)
 	r, err := s.apply(ctx, id, ApplySelf, ApplyApplied)
 	if err != nil {
 		return Skill{}, err
@@ -693,6 +716,7 @@ func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
 	if err != nil {
 		return Skill{}, err
 	}
+	s.tasksLanded(ctx, Maker{}, false, ch.Paths)
 	return s.about(ctx, r)
 }
 
@@ -808,11 +832,13 @@ func (s *Service) TakeDraft(ctx context.Context, id string) (Skill, error) {
 	if err != nil {
 		return Skill{}, err
 	}
+	var paths []string
 	err = landing(func() error {
 		l, scope, err := s.proposed(r)
 		if err != nil {
 			return err
 		}
+		paths = l.Paths
 		return s.putBack(ctx, l, l.Message, l.Author, func([]landedModule) error { return nil }, func([]landedModule) error {
 			if err := s.resolve(ctx, id, ApplyPending, ApplyTaken); err != nil {
 				return err
@@ -824,6 +850,8 @@ func (s *Service) TakeDraft(ctx context.Context, id string) (Skill, error) {
 	if err != nil {
 		return Skill{}, err
 	}
+	ch, _, _ := changesIn(r)
+	s.tasksLanded(ctx, ch.By, true, paths)
 	return s.about(ctx, r)
 }
 

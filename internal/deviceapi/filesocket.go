@@ -151,6 +151,15 @@ func WriteFile(ctx context.Context, conn io.ReadWriter, w FileWrite, body io.Rea
 	if w.NoMkdir {
 		head["mkdirs"] = false
 	}
+	res, err := sendFile(ctx, conn, head, w.Size, body)
+	res.Path = p
+	if err != nil {
+		return FileWriteResult{}, err
+	}
+	return res, nil
+}
+
+func sendFile(ctx context.Context, conn io.ReadWriter, head map[string]any, size int64, body io.Reader) (FileWriteResult, error) {
 	b, _ := json.Marshal(head)
 	if _, err := conn.Write(append(b, '\n')); err != nil {
 		return FileWriteResult{}, ErrClosed
@@ -164,8 +173,8 @@ func WriteFile(ctx context.Context, conn io.ReadWriter, w FileWrite, body io.Rea
 		return FileWriteResult{}, err
 	}
 	h := sha256.New()
-	n, err := io.CopyN(conn, io.TeeReader(body, h), w.Size)
-	if err != nil || n != w.Size {
+	n, err := io.CopyN(conn, io.TeeReader(body, h), size)
+	if err != nil || n != size {
 		if ctx.Err() != nil {
 			return FileWriteResult{}, ctx.Err()
 		}
@@ -180,8 +189,8 @@ func WriteFile(ctx context.Context, conn io.ReadWriter, w FileWrite, body io.Rea
 		return FileWriteResult{}, err
 	}
 	sum := hex.EncodeToString(h.Sum(nil))
-	if rep.Size != w.Size || rep.SHA256 != sum || rep.Total < rep.Size {
+	if rep.Size != size || rep.SHA256 != sum || rep.Total < rep.Size {
 		return FileWriteResult{}, ErrProtocol
 	}
-	return FileWriteResult{Path: p, Size: rep.Size, Total: rep.Total, SHA256: sum}, nil
+	return FileWriteResult{Size: rep.Size, Total: rep.Total, SHA256: sum}, nil
 }

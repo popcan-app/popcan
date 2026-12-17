@@ -27,6 +27,10 @@ const (
 	maxDatabaseTables = 50
 	// ViewConfig is the kv key of the settings a view gets over its defaults.
 	ViewConfig = "config"
+
+	maxSignalMinutes = 24 * 60
+	maxConfig        = 4 << 10
+	maxConfigKeys    = 24
 )
 
 var sqlName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,62}$`)
@@ -38,6 +42,20 @@ func viewNeed(kind string) string {
 		return "wallet"
 	}
 	return "widgets"
+}
+
+func checkSignals(v *scripthost.ViewSpec) string {
+	if v.Clock < 0 || v.Clock > maxSignalMinutes || v.TTL < 0 || v.TTL > maxSignalMinutes {
+		return "its clock and ttl are 1 minute to 1 day"
+	}
+	if len(v.Config) == 0 || string(v.Config) == "null" {
+		return ""
+	}
+	var c map[string]json.RawMessage
+	if json.Unmarshal(v.Config, &c) != nil || len(c) > maxConfigKeys || len(v.Config) > maxConfig {
+		return fmt.Sprintf("its config is an object of at most %d settings and %d KiB", maxConfigKeys, maxConfig>>10)
+	}
+	return ""
 }
 
 func checkViews(fns []scripthost.FnSpec) error {
@@ -54,7 +72,7 @@ func checkViews(fns []scripthost.FnSpec) error {
 			return fmt.Errorf("%w: more than %d views", ErrInvalid, MaxViews)
 		}
 		switch {
-		case v.Kind != scripthost.ViewWidget && v.Kind != scripthost.ViewWallet:
+		case !slices.Contains([]string{scripthost.ViewWidget, scripthost.ViewWallet, scripthost.ViewPage}, v.Kind):
 			return bad("its kind is unknown")
 		case f.Mutates || len(f.Risk) > 0 || len(f.Params) > 0 && string(f.Params) != "null":
 			return bad("a view takes no parameters and changes nothing")
@@ -62,10 +80,13 @@ func checkViews(fns []scripthost.FnSpec) error {
 			return bad("its needs are not those of a view")
 		case v.ID != "" && !widgets.ValidID(v.ID):
 			return bad("its id takes 1-48 characters a-z, 0-9 and -")
-		case v.Kind == scripthost.ViewWallet && len(v.Sizes) > 0:
-			return bad("a Wallet view has no sizes")
+		case v.Kind != scripthost.ViewWidget && len(v.Sizes) > 0:
+			return bad("only a widget has sizes")
 		case v.Kind == scripthost.ViewWidget && (len(v.Sizes) == 0 || len(sortedSet(v.Sizes)) != len(v.Sizes) || len(minus(v.Sizes, widgetdef.Sizes)) > 0):
 			return bad("its sizes are some of s, m, l and w, each once")
+		}
+		if why := checkSignals(v); why != "" {
+			return bad(why)
 		}
 	}
 	return nil
@@ -153,8 +174,23 @@ func (s *Service) draw(ctx context.Context, slug string, g Grant, files scriptho
 		data = (&skillData{st: s.deps.Data, owner: owner, granted: g.Needs}).viewModule()
 	}
 	params := struct {
-		Config json.RawMessage `json:"config,omitempty"`
+		Config  json.RawMessage `json:"config,omitempty"`
+		Clock   *Clock          `json:"clock,omitempty"`
+		Weather any             `json:"weather,omitempty"`
 	}{}
+	if v := g.Function.View; v != nil {
+		if v.Clock > 0 {
+			params.Clock = ClockAt(s.now().In(s.location(ctx)))
+		}
+		if v.Weather {
+			params.Weather = json.RawMessage("null")
+			if f := s.weather.Load(); f != nil {
+				if now := (*f)(ctx); now != nil {
+					params.Weather = now
+				}
+			}
+		}
+	}
 	if e, err := s.deps.Data.KVGet(ctx, owner, ViewConfig); err == nil {
 		params.Config = e.Value
 	}
@@ -172,11 +208,14 @@ func (s *Service) draw(ctx context.Context, slug string, g Grant, files scriptho
 	}
 	if s.deps.Hide != nil {
 		out = s.deps.Hide(out)
+		if v := g.Function.View; v != nil && v.Kind == scripthost.ViewPage {
+			out = hideEscaped(out, s.deps.Hide)
+		}
 	}
 	return out, nil
 }
 
-// tryView draws a view for a dry run. A draft whose migrations are not on the live file sees them on a copy.
+// tryView draws a view for a dry run, with the time and the weather as they are. A draft whose migrations are not on the live file sees them on a copy.
 func (s *Service) tryView(ctx context.Context, slug string, g Grant, files scripthost.Files) (json.RawMessage, error) {
 	if files == nil {
 		var err error

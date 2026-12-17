@@ -21,13 +21,15 @@ import (
 type RenderedView struct {
 	Skill      string   `json:"skill"`
 	Name       string   `json:"name"`
-	Kind       string   `json:"kind" enum:"widget,wallet"`
+	Kind       string   `json:"kind" enum:"widget,wallet,page"`
 	Sizes      []string `json:"sizes,omitempty" enum:"s,m,l,w"`
 	Widget     string   `json:"widget,omitempty" doc:"The widget the view draws"`
 	Items      int      `json:"items,omitempty" doc:"How many Wallet items the view drew"`
 	RenderedAt int64    `json:"renderedAt,omitempty" doc:"Absent when it was never drawn"`
 	Error      string   `json:"error,omitempty" doc:"Why the last try failed; what was drawn before stays"`
 	ErrorAt    int64    `json:"errorAt,omitempty"`
+	Clock      int      `json:"clock,omitempty" doc:"It shows the time, drawn again every so many minutes while it is in use"`
+	Weather    bool     `json:"weather,omitempty" doc:"It shows the weather"`
 }
 
 // List is the state of every view, of one skill when slug is given.
@@ -45,6 +47,7 @@ func (s *Service) List(ctx context.Context, slug string) ([]RenderedView, error)
 		if n == 0 || out[n-1].Skill != r.Skill || out[n-1].Name != r.Name {
 			out = append(out, RenderedView{Skill: r.Skill, Name: r.Name, Kind: r.Kind, Widget: r.Item})
 			n++
+			out[n-1].Clock, out[n-1].Weather = s.use.shows(r.Skill, r.Name)
 		}
 		v := &out[n-1]
 		if r.Size != "" && r.Tree != "" {
@@ -63,7 +66,7 @@ type TableRequest struct {
 	Skill  string                `json:"skill" maxLength:"64"`
 	View   string                `json:"view" maxLength:"64"`
 	Size   string                `json:"size,omitempty" enum:"s,m,l,w" doc:"For a widget: the size it is shown in"`
-	Item   string                `json:"item,omitempty" maxLength:"100" doc:"For a Wallet view: the key of the item"`
+	Item   string                `json:"item,omitempty" maxLength:"100" doc:"For a Wallet view the key of the item, for a page the id of the table"`
 	Parent any                   `json:"parent,omitempty" doc:"The key of the row whose child table is opened"`
 	Search string                `json:"search,omitempty" maxLength:"200"`
 	Filter []agentdata.RowFilter `json:"filter,omitempty" maxItems:"12"`
@@ -77,7 +80,8 @@ type TablePage struct {
 	Title   string        `json:"title,omitempty"`
 	Columns []TableColumn `json:"columns"`
 	Rows    [][]any       `json:"rows" doc:"One value for each column"`
-	Keys    []any         `json:"keys,omitempty" doc:"For each row the key its child table opens by; absent without one"`
+	Keys    []any         `json:"keys,omitempty" doc:"For each row the key it is picked or opened by; absent without one"`
+	Opens   bool          `json:"opens,omitempty" doc:"Whether a row opens its child table"`
 	Total   int64         `json:"total"`
 	Search  bool          `json:"search,omitempty" doc:"Whether it can be searched"`
 	Filter  []string      `json:"filter,omitempty" doc:"The columns it can be filtered by"`
@@ -93,7 +97,7 @@ func (s *Service) table(ctx context.Context, in TableRequest) (*Table, error) {
 		if r.Name != in.View || r.Tables == "" {
 			continue
 		}
-		if r.Kind == scripthost.ViewWallet {
+		if r.Kind != scripthost.ViewWidget {
 			var all map[string]*Table
 			if json.Unmarshal([]byte(r.Tables), &all) == nil && all[in.Item] != nil {
 				return all[in.Item], nil
@@ -122,7 +126,7 @@ func (s *Service) Page(ctx context.Context, in TableRequest) (TablePage, error) 
 			return TablePage{}, err
 		}
 	}
-	q, cols, title, filter, key := t.query(nil), t.Columns, t.Title, t.Filter, t.Child != nil
+	q, cols, title, filter, key := t.query(nil), t.Columns, t.Title, t.Filter, t.Key != ""
 	if in.Parent != nil {
 		if t.Child == nil {
 			return TablePage{}, ErrNotFound
@@ -151,7 +155,7 @@ func (s *Service) Page(ctx context.Context, in TableRequest) (TablePage, error) 
 	if err != nil {
 		return TablePage{}, err
 	}
-	out := TablePage{Title: title, Columns: cols, Rows: [][]any{}, Total: r.Total, Search: len(q.SearchIn) > 0, Filter: filter}
+	out := TablePage{Title: title, Columns: cols, Opens: in.Parent == nil && t.Child != nil, Rows: [][]any{}, Total: r.Total, Search: len(q.SearchIn) > 0, Filter: filter}
 	for _, row := range r.Rows {
 		if key {
 			out.Keys = append(out.Keys, row[len(cols)])
@@ -187,12 +191,15 @@ func errHTTP(err error) error {
 	case errors.Is(err, ErrInvalid), errors.Is(err, agentdata.ErrInvalid), errors.Is(err, agentdata.ErrTooLarge), errors.Is(err, agentdata.ErrFailed):
 		return huma.Error422UnprocessableEntity(err.Error())
 	}
+	if errors.Is(err, agentdata.ErrDenied) {
+		return huma.Error403Forbidden("the data of this skill may only be read")
+	}
 	return api.Err(err)
 }
 
 func Register(a *api.Server, s *Service) {
 	tags := []string{"Skills"}
-	api.Register(a, api.Scoped(huma.Operation{OperationID: "views-list", Method: http.MethodGet, Path: "/api/v1/views", Summary: "Widgets and Wallet items that skills draw from their data, and whether they are fresh", Tags: tags}, "skills.read"),
+	api.Register(a, api.Scoped(huma.Operation{OperationID: "views-list", Method: http.MethodGet, Path: "/api/v1/views", Summary: "Widgets, pages and Wallet items that skills draw from their data, and whether they are fresh", Tags: tags}, "skills.read"),
 		func(ctx context.Context, in *struct {
 			Skill string `query:"skill" maxLength:"64"`
 		},
@@ -204,6 +211,28 @@ func Register(a *api.Server, s *Service) {
 		func(ctx context.Context, in *struct{ Body TableRequest }) (*struct{ Body TablePage }, error) {
 			p, err := s.Page(ctx, in.Body)
 			return &struct{ Body TablePage }{Body: p}, errHTTP(err)
+		})
+	api.Register(a, api.Scoped(huma.Operation{OperationID: "views-config", Method: http.MethodGet, Path: "/api/v1/views/{skill}/config", Summary: "The settings of a skill's views", Tags: tags}, "data.read"),
+		func(ctx context.Context, in *struct {
+			Skill string `path:"skill" maxLength:"64"`
+		},
+		) (*struct{ Body ViewConfig }, error) {
+			c, err := s.Config(ctx, in.Skill)
+			return &struct{ Body ViewConfig }{Body: c}, errHTTP(err)
+		})
+	api.Register(a, api.Scoped(huma.Operation{OperationID: "views-config-set", Method: http.MethodPut, Path: "/api/v1/views/{skill}/config", Summary: "Change the settings of a skill's views (owner session only)", Tags: tags, MaxBodyBytes: 128 << 10}, "data.write"),
+		func(ctx context.Context, in *struct {
+			Skill string `path:"skill" maxLength:"64"`
+			Body  struct {
+				Values map[string]any `json:"values" maxProperties:"480" doc:"Settings by name; null takes one back to its default"`
+			}
+		},
+		) (*struct{ Body ViewConfig }, error) {
+			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+				return nil, huma.Error403Forbidden("only the owner's own session can change it")
+			}
+			c, err := s.SetConfig(ctx, in.Skill, in.Body.Values)
+			return &struct{ Body ViewConfig }{Body: c}, errHTTP(err)
 		})
 }
 

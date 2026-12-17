@@ -114,6 +114,15 @@ A push-only mirror of the repository's branch to one git remote the owner names 
 - **State.** `ahead` counts commits reachable from the branch head without passing the last pushed commit, capped at 999. A commit is `pushed` when it is the last pushed commit or one of its ancestors. Changing the URL or branch forgets the last pushed commit.
 - **Transport.** `Transport.Dial` opens `git-receive-pack` for a target with the private key and the host-key rule. When its context ends, every blocked call on the `Conn` must return; `Stderr` is called only after the output ended. `popcan server` uses `SSHTransport` (`golang.org/x/crypto/ssh`; no agent, `known_hosts`, `~/.ssh/config` or proxy variables). Tests push through an in-process SSH server on loopback that can stall in every phase, and through pipes to go-git's server.
 
+## Clone and push (`Clone`)
+
+What git over SSH (`internal/gitssh`) serves and takes, DECISIONS 155.
+
+- **The served chain.** `refs/popcan/clone` points to a commit whose parents are the last served commit and the head of main it stands for, so one atomic ref is the whole state. A served tree is main's plus `AGENTS.md`, `tsconfig.json` and `.popcan/`, which Popcan writes. It only ever moves forward, unless a power cut lost its commits: then it starts again from main's head, and a client merges once; main's own commits never contain these files. When main gained more than 100 commits since the last clone, they arrive as one.
+- **A push** (`Take`) is at most 200 commits on top of what was served, 100,000 tree entries and 1024 changed files. Every commit is checked: no links, submodules or files over the limits, no path outside the layout, no change to a file Popcan writes, no secret (`sketch.FindSecrets` and the mask of typed sign-ins; a value the replaced file already held passes), no second folder for a skill and none without `index.ts`. Skills are not deleted or renamed by a push.
+- **Landing.** The result is applied like a draft: locks, compile, describe, lint, tests of every dependent. It becomes one commit of main by the owner. Approval stays only for a skill that asks for nothing new, its declarations (150, 151) included; the rest waits, whatever `approvals.auto` says. Pushed `TASK.md` files become tasks. When main moved during the check, the push is refused with "fetch first".
+- **Refusals** are `PushRefusal` with lines for the git client: paths, lines and reasons, never a secret's value. Objects are stored after the content checks; those of a push its tests refused stay without a reference.
+
 ## HTTP
 
 `skills-list`, `-get`, `-files`, `-history`, `-diff`, `-types`, `-review`, `-artifacts`, `-artifact-get`, `-drafts`, `-draft` (`skills.read`; a token sees only its own drafts); `skills-applies` (`skills.read`, owner only); `skills-apply-revert`, `-take`, `-discard` (`skills.write`, owner only; 409 when the row was resolved or the skill changed); `-check`, `-save`, `-test` (`skills.write`); `-approve`, `-approve-anyway`, `-revoke`, `-revert`, `-reject`, `-delete`, `-artifact-delete` (`skills.write`, owner only). `skills-check` answers `problems` (warnings) on success; `skills-check` and `skills-save` answer 422 with the usual `detail` plus `problems`. `skills-artifact-get` serves the bytes with `application/json`, `text/plain; charset=utf-8` or `image/png`. `skills-approve` requires `functions` (1 to 100 names), and `skills-approve` and `skills-reject` require the `treeHash` and `reviewHash` of the review the owner saw; they answer 409 when anything in it changed since. `skills-approve`, `-revert` and `-reject` answer 422 with `problems` for hidden characters; `skills-approve` also answers 422 with `reasons` when a gate fails (see Validation), and `skills-approve-anyway` (same body) approves regardless, audited by its operation id; `skills-reject` also answers 409 when nothing was approved yet. `skills-history` marks each commit `pushed`.
@@ -159,9 +168,28 @@ The module `signin` (need `devices.control`; DECISIONS 138): `request({app | sit
 - `ask.harmless(f)` lets `f` change things without being asked about, for a cart or a draft; mail and SMS are never harmless. Review shows it as code.
 - A run asks at most 20 times. A dry run stops at `confirm` and `payment`. Tests agree to everything and answer fields from `fixtures/answers.json` or with a fitting value.
 
+## Declarations (DECISIONS 150)
+
+`stash.ts`, `network.ts`, `media.ts` and `backup.ts` beside `index.ts` export what `stash.defineAccount`, `defineSecret`, `defineCard`, `network.defineNetwork`, `media.defineMedia` and `storage.defineBackup` return. `declared.go` runs them in a runner session of their own and hands the result to `internal/declare`. The declaration is kept with an approval; the one of the latest approval is in force, and `internal/app` applies it. The review carries it in `declared` (added, removed, unchanged) and `missed` (needs a newer device image). A draft that widens it waits for the owner. `meetsOthers` adds what the declaration meets: a slot other skills use or an entry already fills, and an app another skill declares too. `NetworkFor` and `MediaFor` keep the limits of every skill.
+
+`signin.request({slot})` asks for what fills a slot. An account or secret works like any sign-in; a card needs the risk `pays` and a yes of the owner for the run.
+
+## Stored files
+
+The module `storage` (need `storage`, `bindings_storage.go`) reads and writes the skill's files in `internal/skillfiles`. Like `db` and `kv`, it writes in a dry run too; tests get a store of their own. A run whose skill was deleted writes nothing more.
+
+## Hooks, snapshots and handoff (DECISIONS 151)
+
+- `tasks.ts` exports what `hooks.onNotification`, `onMail`, `onSms`, `onCall` and `onAppUpdated` return. `checkHooks` refuses a hook whose function `index.ts` lacks or whose function does not need the right to read the event. `internal/tasks` makes a task of each hook in force.
+- `bindings_hooks.go`: `hooks.waitNotification`, `waitMail`, `waitSms`, `waitCall` go through `Deps.Arrivals`, which lets the phone go meanwhile. Notifications are those of the skill's own apps. Each event is given once in a run. Tests read `fixtures/hooks.json`.
+- `bindings_task.go`: the module `task` keeps `Snapshots` (need `db`) for the task, or for the function when no task runs it. A dry run writes none. Tests start with `fixtures/snapshots.json`.
+- `agent.handoff({ reason })` ends the run, also when the code catches the error, as a failure of the kind `FailedHandoff` that `internal/repair` takes over. A dry run stops there.
+- `taskfiles.go` reads and writes `tasks/<slug>/TASK.md` on main for `internal/tasks`. `OnTasksLanded` names who changed them. A hook in a file of anybody but the owner always waits for the owner, and a schedule under 15 minutes is refused.
+
 ## Databases and views
 
 - `db.ts` declares a database with `defineDatabase` (DECISIONS 149): migrations, and the types of its tables, which are checked when the skill is saved. Migrations run before the first call or drawing that needs them.
-- `defineWidget` and `defineWallet` make views. Describe lists them among the functions with `view`, the owner approves them the same way, and only `internal/views` may call them (`CallerView`). A view gets `db` for reading and nothing else.
+- `defineWidget`, `defineWallet` and `definePage` make views. Describe lists them among the functions with `view`, the owner approves them the same way, and only `internal/views` may call them (`CallerView`). A view gets `db` for reading, its config and, when it declares them in `dependsOn`, the clock and the weather (`signals.go`, DECISIONS 154), and nothing else.
 - `db.from("<skill>")` reads the databases of another skill. It needs `db:read:<skill>`, which the owner approves; no wildcard and no other need covers it, and it never creates a file.
+- A page is `pages/<name>.mdx` or `.tsx`. A page over several skills belongs to a workflow (`workflows/<name>/pages/`) that declares the others in `reads`. `testPage(page)` draws one in a test and checks it like the server does.
 - `widget-fit.gen.js` is the kit's own measuring of a widget (`scripts/widget-fit.ts`, made by `make gen`). `testWidget(widget)` runs it in a test for every declared size and fails on text that does not fit.

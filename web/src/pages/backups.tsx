@@ -45,7 +45,20 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { kitProps } from "../i18n/kit.gen"
-import { PHONE, SERVER, attemptsOf, kindOf, labelOf, restoringFor, rowsOf, type LabelText } from "./backups-model"
+import {
+  PHONE,
+  SERVER,
+  attemptsOf,
+  contentId,
+  contentName,
+  contentReason,
+  kindOf,
+  labelOf,
+  newestContents,
+  restoringFor,
+  rowsOf,
+  type LabelText,
+} from "./backups-model"
 
 const KEEP = ["3", "7", "14", "30", "90"]
 
@@ -58,12 +71,33 @@ const partKeys: Readonly<Record<string, MessageKey>> = {
   database: "backups.part.database",
   devices: "backups.part.devices",
   skills: "backups.part.skills",
+  "agent-data": "backups.part.agentData",
+  storage: "backups.part.storage",
+  "app-files": "backups.part.appFiles",
   "stash-key": "backups.part.stashKey",
 }
 
 function partName(p: string): string {
   const key = partKeys[p]
   return key ? t(key) : p
+}
+
+function Contents({ backup }: { backup: BackupItem }) {
+  return (
+    <ul className="grid max-h-80 min-w-0 gap-1.5 overflow-y-auto text-xs">
+      {backup.contents.map((c) => (
+        <li key={contentId(c)} className="flex min-w-0 items-baseline gap-2">
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <span className="text-muted-foreground">{`${t(`backups.contents.kind.${c.kind}`)} · `}</span>
+            <bdi>{contentName(c)}</bdi>
+          </span>
+          <span className={c.missing ? "shrink-0 text-warn" : "shrink-0 text-muted-foreground tabular-nums"}>
+            {c.missing ? t(`backups.contents.missing.${contentReason(c.missing)}`) : bytes(c.bytes)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 function entry(b: BackupItem, row: string): BackupEntry {
@@ -99,6 +133,7 @@ export default function Page() {
   const rowKey = row?.key ?? SERVER
   const shown = (row?.items ?? []).filter((b) => b.status !== "running")
   const last = st?.lastRestore
+  const declared = newestContents(items)
   if (watch !== null && last && last.id === watch.id && (last.finished ?? 0) !== watch.before) setWatch(null)
   const reload = () => {
     status.reload()
@@ -264,6 +299,14 @@ export default function Page() {
         <p className="px-3 pb-3 text-xs text-muted-foreground">
           {st?.devicesReady ? t("backups.contents.withDevices") : t("backups.contents.noDevices")}
         </p>
+        {declared ? (
+          <div className="grid min-w-0 gap-1.5 px-3 pb-3">
+            <p className="text-xs font-semibold">
+              {t("backups.contents.declared", { time: when(declared.created, now) })}
+            </p>
+            <Contents backup={declared} />
+          </div>
+        ) : null}
       </InspectorGroup>
     </div>
   )
@@ -308,6 +351,11 @@ export default function Page() {
               {t("backups.restore.cancel")}
             </Button>
           </div>
+        ) : null}
+        {st?.appFiles ? (
+          <p role="status" className="rounded-lg bg-surface px-3.5 py-3 text-sm inset-ring inset-ring-border">
+            {t("backups.restore.appsWaiting", { count: st.appFiles })}
+          </p>
         ) : null}
         {lastNote && last ? (
           <div
@@ -440,6 +488,7 @@ export default function Page() {
             }}
           >
             <p className="text-sm text-muted-foreground">{t("backups.restore.warning")}</p>
+            {confirm && confirm.contents.length > 0 ? <Contents backup={confirm} /> : null}
             {confirm?.encrypted ? (
               <Field label={t("backups.restore.keyLabel")} description={t("backups.restore.keyHint")}>
                 <Input

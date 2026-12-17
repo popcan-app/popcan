@@ -74,7 +74,7 @@ func (p *Plane) connect(ctx context.Context, st *state, c netplan.Conn, dst neti
 		reason = ref.Reason
 	}
 	r.why = reason
-	r.exit = st.ix.AfterRefusal(reason)
+	r.exit = st.ix.Refused(d, reason)
 	if r.exit != routing.ExitDirect {
 		return r, nil
 	}

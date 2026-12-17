@@ -1,8 +1,8 @@
 package app
 
 import (
-	"cmp"
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"time"
@@ -18,20 +18,24 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/gitssh"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/models"
 	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/sharpen"
+	"github.com/popcan-app/popcan/internal/skillfiles"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/usage"
 	"github.com/popcan-app/popcan/internal/views"
+	"github.com/popcan-app/popcan/internal/weather"
 	"github.com/popcan-app/popcan/internal/webhooks"
 	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -59,7 +63,10 @@ type Agents struct {
 	Assets   *assets.Service
 	Sharpen  *sharpen.Service
 	Data     *agentdata.Store
+	Storage  *skillfiles.Store
 	Views    *views.Service
+	Pages    *pages.Service
+	Weather  *weather.Service
 	Box      *toolbox.Box
 	// CloseStreams ends what MCP clients keep open, so a server that stops does not wait for them.
 	CloseStreams context.CancelFunc
@@ -120,6 +127,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	layoutSkills(ctx, a, repo)
 	ag.Data = agentdata.New(filepath.Join(a.Config.DataDir, "agentdata"), now).WithPolicies(q)
 	a.closers = append(a.closers, ag.Data.Close)
+	ag.Storage = skillfiles.New(filepath.Join(a.Config.DataDir, "storage"), skillfiles.DefaultLimits)
 	agentdata.Register(a.API, ag.Data)
 
 	if err := a.wireAssets(ctx); err != nil {
@@ -187,23 +195,29 @@ func (a *App) wireAgent(ctx context.Context) error {
 	})
 	a.wireModels(now)
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
-		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(),
-		HTTPPolicy: func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
-		AI:         ag.Models,
-		Traces:     a.Traces,
-		SignIns:    skillSignIns{a},
+		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(), Readable: a.readable,
+		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
+		AI:           ag.Models,
+		Traces:       a.Traces,
+		SignIns:      skillSignIns{a},
+		NetworkReady: a.networkReady,
+		SlotFilled: func(ctx context.Context, key string) bool {
+			filled, err := a.Surfaces.Stash.SlotFilled(ctx, key)
+			return filled || err != nil
+		},
+		Storage:    ag.Storage,
 		Asks:       skillAsks{a},
 		Rules:      skillAsks{a},
 		Hide:       a.hide,
 		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		ReviewDrafts: func(ctx context.Context) bool {
-			return chatref.Client(ctx) != "" || !a.Settings.Bool(ctx, "approvals.auto")
+			return chatref.Client(ctx) != "" || chatref.Event(ctx) != "" || !a.Settings.Bool(ctx, "approvals.auto")
 		},
 		AutoPays: func(ctx context.Context) bool { return a.Settings.Bool(ctx, "approvals.pays") },
 	}, now)
 	a.findTypeScript(ag.Skills)
 	ag.Skills.SetRenamer(func(old, new string) error {
-		return ag.Data.Rename(agentdata.Owner{Kind: "skill", ID: old}, agentdata.Owner{Kind: "skill", ID: new})
+		return errors.Join(ag.Data.Rename(agentdata.Owner{Kind: "skill", ID: old}, agentdata.Owner{Kind: "skill", ID: new}), ag.Storage.Rename(old, new))
 	})
 	if err := ag.Skills.HoldRenames(ctx); err != nil {
 		return err
@@ -219,6 +233,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 	mirror := skills.NewRemote(skills.RemoteOptions{Repo: repo, Q: q, Secrets: stash.New(a.Surfaces.Stash), Transport: skills.SSHTransport{}, Now: now})
 	ag.Skills.SetRemote(mirror)
 	skills.RegisterRemote(a.API, mirror)
+	a.GitAccess = gitssh.NewAccess(gitssh.NewKeys(q, stash.New(a.Surfaces.Stash), now), ag.Skills.Clone(), a.Settings, gitssh.Limits{}, a.Log)
+	gitssh.Register(a.API, a.GitAccess, a.recentOwner)
+	a.background(ctx, func(ctx context.Context) { a.GitAccess.Run(ctx, 30*time.Second) })
 
 	usage.Register(a.API, ag.Usage, func(ctx context.Context) int64 { return int64(a.Settings.Int(ctx, "agent.dailyTokenBudget")) })
 	a.background(ctx, func(ctx context.Context) {
@@ -278,14 +295,18 @@ func (a *App) wireAgent(ctx context.Context) error {
 			if t, err := ag.Tasks.Get(bg, r.TaskID); err == nil {
 				name = t.Name
 			}
-			_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + name, Body: "Run " + r.ID + " of " + r.Skill + " failed. Open Tasks to see its steps."})
+			_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + name, Body: "Run " + r.ID + " of " + r.Skill + startedOn(r.Event) + " failed. Open Tasks to see its steps."})
 			a.emit(bg, webhooks.EventTaskFailed, map[string]string{"task": r.TaskID, "name": name, "run": r.ID, "skill": r.Skill})
 		}
 	})
 
 	ag.Tasks.OnRefused(func(t tasks.Task, reason string) {
+		on := ""
+		if t.Hook != nil {
+			on = startedOn(t.Hook.On)
+		}
 		bg := context.WithoutCancel(ctx)
-		_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + t.Name, Body: "It did not start: " + reason + "."})
+		_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + t.Name, Body: "It did not start" + on + ": " + reason + "."})
 		skill, _, _ := strings.Cut(t.Ref, "#")
 		a.emit(bg, webhooks.EventTaskFailed, map[string]string{"task": t.ID, "name": t.Name, "run": "", "skill": skill})
 	})
@@ -408,9 +429,12 @@ func (a *App) wireAgent(ctx context.Context) error {
 
 	follow = a.followOwner(ctx)
 
+	a.wireHooks(ctx)
 	a.wireSkillApps(ctx)
+	a.wireDeclared(ctx)
 	a.wireViews(ctx)
 
+	a.gate.start()
 	ag.Tasks.Start(ctx, 20*time.Second)
 	a.closers = append(a.closers, ag.Tasks.Close)
 	ag.Tasks.Fire(ctx, "server-started")
@@ -445,7 +469,15 @@ func (a *App) taskNotice(ctx context.Context, c toolbox.Caller, t tasks.Task, ch
 		return
 	}
 	who := toolbox.TaskActor(ctx, c)
-	when := cmp.Or(t.Cron, "on "+t.Event)
+	when := t.Cron
+	switch {
+	case t.Event != "":
+		when = "on " + t.Event
+	case t.Hook != nil:
+		when = "on " + t.Hook.Text()
+	case when == "":
+		when = "only when somebody starts it"
+	}
 	what := t.Prompt
 	if t.Kind == tasks.KindScript {
 		what = t.Ref

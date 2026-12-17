@@ -34,6 +34,8 @@ type ExitChange struct {
 	Config   *string
 	Username *string
 	Password *string
+	Country  *string
+	Tags     *[]string
 }
 
 func (s *Service) SetSecrets(sec secrets.Store) {
@@ -133,7 +135,7 @@ func (s *Service) ImportOpenVPN(ctx context.Context, name, profile, user, pass s
 		c.Username = u
 	}
 	b, _ := json.Marshal(c)
-	row := db.VpnExit{ID: id, Name: name, Kind: exits.KindOpenVPN, Config: string(b), Enabled: 1, CreatedAt: s.now().Unix()}
+	row := db.VpnExit{ID: id, Name: name, Kind: exits.KindOpenVPN, Config: string(b), Enabled: 1, CreatedAt: s.now().Unix(), Tags: "[]"}
 	if err := s.q.PutVPNExit(ctx, db.PutVPNExitParams(row)); err != nil {
 		s.dropLogin(ctx, c.Secret)
 		return Exit{}, err

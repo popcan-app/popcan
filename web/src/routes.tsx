@@ -21,6 +21,7 @@ const devicesPage = page(() => import("./pages/devices"))
 const appsPage = page(() => import("./pages/apps"))
 const filesPage = page(() => import("./pages/files"))
 const agentPage = page(() => import("./pages/agent"))
+const pagesPage = page(() => import("./pages/pages"))
 const skillsPage = page(() => import("./pages/skills"))
 const settingsPage = page(() => import("./pages/settings"))
 const tasksPage = page(() => import("./pages/tasks"))
@@ -41,6 +42,8 @@ export const ROUTES: readonly Route[] = [
   { path: "/numbers", section: "sip", page: page(() => import("./pages/sip")) },
   { path: "/contacts", section: "contacts", page: page(() => import("./pages/contacts")) },
   { path: "/calendar", section: "calendar", page: page(() => import("./pages/calendar")) },
+  { path: "/pages", section: "pages", page: pagesPage },
+  { path: "/pages/:skill/:name", section: "pages", page: pagesPage },
   { path: "/wallet", section: "wallet", page: page(() => import("./pages/wallet")) },
   { path: "/stash", section: "vault", page: page(() => import("./pages/vault")) },
   { path: "/apps-data", section: "data", page: page(() => import("./pages/data")) },

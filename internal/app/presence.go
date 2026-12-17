@@ -47,9 +47,18 @@ func (p *presence) refresh(ctx context.Context) {
 }
 
 func (p *presence) record(ctx context.Context, ps []deviceapi.Package, sig deviceapi.SignatureState) {
+	type update struct {
+		pk   deviceapi.Package
+		name string
+		code int64
+	}
+	var updated []update
 	p.mu.Lock()
 	at := p.now().UnixNano()
 	for _, pk := range ps {
+		if was, err := p.q.DevicePackageVersion(ctx, db.DevicePackageVersionParams{Device: fleet.PhoneID, Package: pk.Package}); err == nil && was.VersionCode != 0 && was.VersionCode != pk.VersionCode {
+			updated = append(updated, update{pk, was.VersionName, was.VersionCode})
+		}
 		g, ok := sig.Find(pk.Package)
 		signers := extras.Signers(pk.Package, pk.Signers, ok && g.Granted && sig.Active)
 		if signers == nil {
@@ -60,10 +69,13 @@ func (p *presence) record(ctx context.Context, ps []deviceapi.Package, sig devic
 		if pk.Enabled {
 			enabled = 1
 		}
-		_ = p.q.PutDevicePackage(ctx, db.PutDevicePackageParams{Device: fleet.PhoneID, Package: pk.Package, Signers: string(list), Enabled: enabled, SeenAt: at})
+		_ = p.q.PutDevicePackage(ctx, db.PutDevicePackageParams{Device: fleet.PhoneID, Package: pk.Package, Signers: string(list), Enabled: enabled, SeenAt: at, VersionCode: pk.VersionCode, VersionName: pk.VersionName})
 	}
 	_ = p.q.PruneDevicePackages(ctx, db.PruneDevicePackagesParams{Device: fleet.PhoneID, SeenAt: at})
 	p.mu.Unlock()
+	for _, u := range updated {
+		p.a.hookUpdated(ctx, u.pk, u.name, u.code)
+	}
 	p.reconcile(ctx)
 }
 

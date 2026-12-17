@@ -14,11 +14,18 @@ import (
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
-const (
-	widgetPayer = "widget"
-	// maxContinued ends a circle of runs that went on as each other.
-	maxContinued = 100
+// maxContinued ends a circle of runs that went on as each other.
+const maxContinued = 100
+
+// presser is what a button is on: the kind of its runs' caller, the key of its payment requests, and its name.
+type presser struct{ kind, label string }
+
+var (
+	onWidget = presser{skills.CallerWidget, "Widget"}
+	onPage   = presser{skills.CallerPage, "Page"}
 )
+
+func (p presser) caller() skills.Caller { return skills.Caller{Kind: p.kind, ID: p.kind} }
 
 type widgetSkills interface {
 	Authorize(ctx context.Context, c skills.Caller, slug, name string) (skills.Grant, error)
@@ -30,20 +37,19 @@ type widgetRuns interface {
 }
 
 type widgetRunner struct {
+	on   presser
 	sk   widgetSkills
 	runs widgetRuns
 	// auto is the owner's switch for automatic payments: with it the run itself asks, within the limits.
 	auto func(ctx context.Context) bool
 }
 
-var widgetCaller = skills.Caller{Kind: skills.CallerWidget, ID: skills.CallerWidget}
-
 func (w widgetRunner) Function(ctx context.Context, ref string) (widgets.Function, error) {
 	slug, fn, err := skills.ParseRef(ref)
 	if err != nil {
 		return widgets.Function{}, widgets.ErrNoFunction
 	}
-	g, err := w.sk.Authorize(ctx, widgetCaller, slug, fn)
+	g, err := w.sk.Authorize(ctx, w.on.caller(), slug, fn)
 	if err != nil {
 		return widgets.Function{}, widgetRunErr(err)
 	}
@@ -58,7 +64,7 @@ func (w widgetRunner) Start(ctx context.Context, ref string, params json.RawMess
 	if fn.Pays && confirmed != fn.Tree {
 		return "", widgets.ErrNotApproved
 	}
-	r, err := w.runs.Submit(ctx, runs.Request{Ref: ref, Params: params, Caller: widgetCaller, CallerLabel: "Widget", Confirmed: confirmed})
+	r, err := w.runs.Submit(ctx, runs.Request{Ref: ref, Params: params, Caller: w.on.caller(), CallerLabel: w.on.label, Confirmed: confirmed})
 	if err != nil {
 		return "", widgetRunErr(err)
 	}
@@ -97,8 +103,9 @@ func widgetRunErr(err error) error {
 	return err
 }
 
-// widgetPayments asks the owner about a payment from a widget, through the same requests as every other payment.
+// widgetPayments asks the owner about a payment from a widget or a page, through the same requests as every other payment.
 type widgetPayments struct {
+	on   presser
 	asks *asks.Service
 	in   *inbox.Service
 }
@@ -110,51 +117,75 @@ func (p widgetPayments) Confirm(ctx context.Context, r widgets.PaymentRequest) (
 	lines := []string{
 		"You pressed a button that pays. It runs once if you allow it, and never by itself. Popcan does not know the amount.",
 		"",
-		"Widget: " + textcap.Line(r.Widget, widgets.MaxTitle),
+		p.on.label + ": " + textcap.Line(r.Widget, widgets.MaxTitle),
 		"Button: " + textcap.Line(r.Label, widgets.MaxTitle),
 		"Function: " + r.Ref,
 	}
 	if why := textcap.Line(r.Why, 300); why != "" {
 		lines = append(lines, "The skill says: "+why)
 	}
-	a, err := p.asks.Request(ctx, asks.Caller{Key: widgetPayer, Label: "Widget", Run: r.ID}, asks.Request{
+	a, err := p.asks.Request(ctx, asks.Caller{Key: p.on.kind, Label: p.on.label, Run: r.ID}, asks.Request{
 		Kind: asks.KindPay, Action: r.Ref, Title: "Allow a payment by " + r.Ref + "?", Body: strings.Join(lines, "\n"), Details: string(r.Params), TTL: widgets.PaymentTTL,
 	})
 	return a.Item, err
 }
 
-func (p widgetPayments) closed(ws *widgets.Service) func(context.Context, asks.Ask) {
+// payee runs what a payment was asked for.
+type payee interface {
+	PaymentAnswered(ctx context.Context, id string, allowed bool) error
+}
+
+func (p widgetPayments) closed(ws payee) func(context.Context, asks.Ask) {
 	return func(ctx context.Context, a asks.Ask) {
-		if a.Caller != widgetPayer || a.Kind != asks.KindPay {
+		if a.Caller != p.on.kind || a.Kind != asks.KindPay {
 			return
 		}
 		allowed := a.Status == asks.StatusAllowed
 		if err := ws.PaymentAnswered(ctx, a.Run, allowed); err != nil && allowed {
 			_, _ = p.in.Post(ctx, inbox.Message{
-				Kind: inbox.KindMessage, Source: "agent", Sender: "Widget", Title: "The payment did not start",
+				Kind: inbox.KindMessage, Source: "agent", Sender: p.on.label, Title: "The payment did not start",
 				Body: "You allowed it, but the skill has changed, was paused or could not run. Nothing was paid. Press the button again.",
 			})
 		}
 	}
 }
 
-func (a *App) wireWidgetTaps(ctx context.Context) {
-	ws := a.Agents.Widgets
-	ws.SetTx(a.Store.Tx)
-	ws.SetRunner(widgetRunner{sk: a.Agents.Skills, runs: a.Agents.Runs, auto: func(ctx context.Context) bool {
+type presses interface {
+	payee
+	SetRunner(r widgets.Runner)
+	SetPayments(p widgets.Payments)
+	RunEnded(ctx context.Context, run string, ok bool)
+	Recover(ctx context.Context) error
+}
+
+func (a *App) wirePresses(ctx context.Context, on presser, ws presses) {
+	ws.SetRunner(widgetRunner{on: on, sk: a.Agents.Skills, runs: a.Agents.Runs, auto: func(ctx context.Context) bool {
 		return a.Surfaces.Asks != nil && a.Surfaces.Asks.PaysItself(ctx)
 	}})
 	if a.Surfaces.Asks != nil {
-		p := widgetPayments{asks: a.Surfaces.Asks, in: a.Surfaces.Inbox}
+		p := widgetPayments{on: on, asks: a.Surfaces.Asks, in: a.Surfaces.Inbox}
 		ws.SetPayments(p)
 		a.Surfaces.Asks.OnClosed(p.closed(ws))
 	}
 	a.Agents.Runs.OnFinish(func(r runs.SkillRun) {
-		if r.CallerKind == skills.CallerWidget && r.Status != runs.StatusWaiting {
+		if r.CallerKind == on.kind && r.Status != runs.StatusWaiting {
 			ws.RunEnded(context.WithoutCancel(ctx), r.ID, r.Status == runs.StatusDone)
 		}
 	})
 	if err := ws.Recover(ctx); err != nil {
-		a.Log.Warn("settling widget taps after a restart failed")
+		a.Log.Warn("settling presses after a restart failed", "on", on.kind)
+	}
+}
+
+func (a *App) wireWidgetTaps(ctx context.Context) {
+	a.Agents.Widgets.SetTx(a.Store.Tx)
+	a.wirePresses(ctx, onWidget, a.Agents.Widgets)
+}
+
+// pressMoved follows the run of a button that waited for the owner and went on as another one.
+func (a *App) pressMoved(ctx context.Context, run, next string) {
+	a.Agents.Widgets.RunMoved(ctx, run, next)
+	if a.Agents.Pages != nil {
+		a.Agents.Pages.RunMoved(ctx, run, next)
 	}
 }

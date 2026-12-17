@@ -16,21 +16,24 @@ import (
 )
 
 const (
-	Format       = 1
+	Format       = 2
+	oldestFormat = 1
 	nameManifest = "manifest.json"
 	nameDB       = "popcan.db"
 	nameKey      = "stash.key"
 	dirSkills    = "skills"
-	maxManifest  = 64 << 10
+	maxManifest  = 1 << 20
 )
 
 type Manifest struct {
-	Format  int                    `json:"format"`
-	ID      string                 `json:"id"`
-	Created int64                  `json:"created"`
-	Version string                 `json:"version"`
-	Parts   []string               `json:"parts"`
-	Devices []BackupDeviceSnapshot `json:"devices"`
+	Format   int                    `json:"format"`
+	ID       string                 `json:"id"`
+	Created  int64                  `json:"created"`
+	Version  string                 `json:"version"`
+	Parts    []string               `json:"parts"`
+	Devices  []BackupDeviceSnapshot `json:"devices"`
+	Contents []BackupContent        `json:"contents,omitempty"`
+	Apps     []BackupApp            `json:"apps,omitempty"`
 }
 
 type Limits struct {
@@ -85,6 +88,10 @@ func (w *writer) addFile(name, src string) error {
 		return err
 	}
 	defer f.Close()
+	return w.addOpen(name, f)
+}
+
+func (w *writer) addOpen(name string, f *os.File) error {
 	st, err := f.Stat()
 	if err != nil {
 		return err
@@ -143,6 +150,7 @@ func cleanName(name string) (string, bool) {
 	switch {
 	case c == nameManifest || c == nameDB || c == nameKey:
 	case strings.HasPrefix(c, dirSkills+"/"):
+	case c == name && declaredName(c):
 	default:
 		return "", false
 	}
@@ -160,6 +168,7 @@ func Extract(r io.Reader, dir string, lim Limits) (Manifest, error) {
 	seen := map[string]bool{}
 	var entries int
 	var total int64
+	declared := false
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -179,6 +188,7 @@ func Extract(r io.Reader, dir string, lim Limits) (Manifest, error) {
 			return Manifest{}, ErrArchive
 		}
 		seen[name] = true
+		declared = declared || declaredName(name)
 		entries++
 		total += h.Size
 		if entries > lim.Entries || total > lim.Bytes {
@@ -198,7 +208,7 @@ func Extract(r io.Reader, dir string, lim Limits) (Manifest, error) {
 			return Manifest{}, err
 		}
 	}
-	if m.Format != Format || m.ID == "" || !seen[nameDB] {
+	if m.Format < oldestFormat || m.Format > Format || m.ID == "" || !seen[nameDB] || declared && m.Format < 2 {
 		return Manifest{}, ErrArchive
 	}
 	if err := checkDB(filepath.Join(dir, nameDB)); err != nil {

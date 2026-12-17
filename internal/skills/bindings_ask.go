@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/askform"
+	"github.com/popcan-app/popcan/internal/declare"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -46,6 +47,8 @@ type AskRequest struct {
 	Details string
 	Fields  []askform.AskField
 	Payment askform.AskPayment
+	// OnlyOwner is never answered by the switch that lets payments go ahead.
+	OnlyOwner bool
 	// Apps are the app targets of the run, its own app first, and Risk what the function says it does there.
 	Apps []string
 	Risk []string
@@ -203,6 +206,23 @@ func runTargets(m Meta, needs []string, profile int) []string {
 		apps[i] = deviceapi.FormatAppTarget(apps[i], profile)
 	}
 	return apps
+}
+
+// card asks the owner before a card of Stash is typed, whatever the payment switch says. The yes covers the run.
+func (st *runState) card(ctx context.Context, sl declare.DeclaredSlot, place string) error {
+	if !st.has(riskPays) {
+		return askErr(`a card needs the risk "pays" on the function`)
+	}
+	if _, err := st.ask(ctx, wholeRun, AskRequest{
+		Kind: AskPay, Title: textcap.Line("Pay with "+sl.Title+" in "+place, maxAskTitle), Text: "The skill types this card. Your answer covers this whole run.",
+		Action: st.action("card " + sl.Key + " " + place), Details: st.paramText(), OnlyOwner: true,
+	}); err != nil {
+		return err
+	}
+	st.mu.Lock()
+	st.open = true
+	st.mu.Unlock()
+	return nil
 }
 
 // action ties a request to the exact version of the code and what it was called with.

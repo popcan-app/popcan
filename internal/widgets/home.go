@@ -185,6 +185,9 @@ func (s *Service) Home() home.WidgetSource {
 				continue
 			}
 			if hw, ok := toHome(w, view, makers[w.Owner]); ok {
+				if slug, drawn := strings.CutPrefix(w.Owner, "skill:"); drawn && len(w.Sizes) > 0 && s.seen != nil {
+					s.seen(slug, w.ID)
+				}
 				hw.Table = stored[w.ID].table
 				for _, v := range sized[w.ID] {
 					if hw.BySize == nil {

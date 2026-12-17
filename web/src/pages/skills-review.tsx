@@ -192,6 +192,15 @@ export function ReviewPane({
             }
           />
         )}
+        {review.missed.length > 0 && (
+          <Callout tone="warn" icon={warnIcon} title={t("skillsp.review.missed")}>
+            <ul className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]" dir="auto">
+              {review.missed.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+          </Callout>
+        )}
         <ReviewCard
           {...kitProps.skillReview}
           key={entry.id}

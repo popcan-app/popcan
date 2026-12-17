@@ -52,6 +52,8 @@ type PageQuery struct {
 	Order    []RowOrder
 	Limit    int
 	Offset   int
+	// Whole leaves long texts as they are, for one who masks them before cutting.
+	Whole bool
 }
 
 type PageResult struct {
@@ -112,7 +114,7 @@ func Page(ctx context.Context, q Querier, p PageQuery) (PageResult, error) {
 		}
 		for _, row := range r.Rows {
 			for i := range row {
-				if row[i] = exact(row[i]); i < len(p.Columns) {
+				if row[i] = exact(row[i]); i < len(p.Columns) && !p.Whole {
 					row[i] = shorten(row[i])
 				}
 			}

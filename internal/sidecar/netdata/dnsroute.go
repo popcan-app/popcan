@@ -35,7 +35,7 @@ func (p *Plane) routeDNS(ctx context.Context, dc *dnsCtx) []byte {
 	if !ok {
 		return p.reply(dc, traffic.RcodeServFail)
 	}
-	dc.ev.Exit = st.ix.AfterRefusal(ref.Reason)
+	dc.ev.Exit = st.ix.Refused(d, ref.Reason)
 	if dc.ev.Exit != routing.ExitDirect {
 		return p.reply(dc, traffic.RcodeRefused)
 	}

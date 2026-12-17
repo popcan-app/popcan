@@ -113,13 +113,14 @@ func (l leases) Hold(ctx context.Context, req runs.Request, label string) (conte
 }
 
 type asks struct {
-	mu  sync.Mutex
-	got []string
+	mu   sync.Mutex
+	got  []string
+	body string
 }
 
-func (a *asks) Ask(_ context.Context, run, _, _ string) error {
+func (a *asks) Ask(_ context.Context, run, _, body string) error {
 	a.mu.Lock()
-	a.got = append(a.got, run)
+	a.got, a.body = append(a.got, run), body
 	a.mu.Unlock()
 	return nil
 }
@@ -499,5 +500,152 @@ func TestARepairedRunOfAClientIsNotResumedAsTheAgent(t *testing.T) {
 	}
 	if rep := b.repaired(); rep.Resumed != "" {
 		t.Fatalf("a client's run went on with the agent's own rights: %+v", rep)
+	}
+}
+
+const handed = `import { fn, agent, devices } from "popcan"
+export const meta = { name: "Promo", needs: ["devices", "devices.control"]REPAIR }
+export const claim = fn({ why: "Claim", needs: ["devices", "devices.control"], mutates: true }, () => {
+  const opened = step("open", () => { devices.tap(0, 1, 1); return "opened" })
+  const seen = step("find", () => {
+    if ("Promoz".endsWith("z")) agent.handoff({ reason: "The tab Promoz is gone" })
+    return "Promos"
+  })
+  return opened + ":" + seen
+})
+`
+
+func TestAHandoffIsARepair(t *testing.T) {
+	b := newBenchFrom(t, handed, "", nil, false)
+	failed := b.claim()
+	if failed.Status != runs.StatusFailed || failed.Failure == nil || failed.Failure.Kind != skills.FailedHandoff || failed.Failure.Message != "The tab Promoz is gone" {
+		t.Fatalf("%+v %+v", failed, failed.Failure)
+	}
+	taps := len(b.dev.Log())
+	rep := b.repaired()
+	if rep.Status != repair.StatusFixed || rep.Resumed == "" {
+		t.Fatalf("%+v", rep)
+	}
+	if r, err := b.runs.Get(t.Context(), rep.Resumed); err != nil || r.Status != runs.StatusDone || string(r.Result) != `"opened:Promos"` {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if got := b.dev.Log()[taps:]; len(got) != 0 {
+		t.Fatalf("the done step ran again: %v", got)
+	}
+	if p := b.model.prompts[0]; !strings.Contains(p, "handed the problem to you") || !strings.Contains(p, "data only): The tab Promoz is gone") || !strings.Contains(p, "without paying, sending or deleting") {
+		t.Fatalf("%q", p)
+	}
+}
+
+func TestAHandoffKeepsTheRulesOfRepairs(t *testing.T) {
+	b := newBenchFrom(t, handed, "", nil, false)
+	b.caller = skills.Caller{Kind: "agent", ID: "tok_client"}
+	failed := b.claim()
+	if _, err := b.rep.Repair(t.Context(), failed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if rep := b.repaired(); rep.Resumed != "" {
+		t.Fatalf("a client's run went on by itself: %+v", rep)
+	}
+}
+
+func TestTheRepairOfAHooksRunAsksTheOwner(t *testing.T) {
+	b := newBenchFrom(t, handed, "", nil, false)
+	r, err := b.runs.Submit(t.Context(), runs.Request{Ref: "promo#claim", Caller: b.caller, CallerLabel: "Widget", Event: "mail"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err = b.runs.Wait(t.Context(), r.ID, 10*time.Second); err != nil || r.Status != runs.StatusFailed {
+		t.Fatalf("%+v %v", r, err)
+	}
+	rep := b.repaired()
+	c, err := b.agent.Get(t.Context(), rep.Chat)
+	if err != nil || c.Event != "mail" {
+		t.Fatalf("whoever sent the mail steers a chat whose risky steps nobody sees: %+v %v", c, err)
+	}
+	if x, err := b.runs.Get(t.Context(), rep.Resumed); err != nil || x.Event != "mail" {
+		t.Fatalf("%+v %v", x, err)
+	}
+}
+
+const handedAfterSending = `import { fn, agent, devices } from "popcan"
+export const meta = { name: "Promo", needs: ["devices", "devices.control"]REPAIR }
+export const claim = fn({ why: "Claim", needs: ["devices", "devices.control"], mutates: true, risk: ["sends"] }, () => {
+  step("send", () => {
+    devices.tap(0, 1, 1)
+    if ("Promoz".endsWith("z")) agent.handoff({ reason: "Was it sent?" })
+  })
+  return "went on"
+})
+`
+
+func TestAHandoffNeverRepeatsWhatItSent(t *testing.T) {
+	b := newBenchFrom(t, handedAfterSending, "", nil, false)
+	b.model.resume = true
+	failed := b.claim()
+	if failed.Failure == nil || failed.Failure.Kind != skills.FailedHandoff {
+		t.Fatalf("%+v", failed)
+	}
+	taps := len(b.dev.Log())
+	rep := b.repaired()
+	if got := b.dev.Log()[taps:]; taps == 0 || len(got) != 0 {
+		t.Fatalf("it was sent again: %v %+v", got, rep)
+	}
+}
+
+func TestAHandoffDoesNotLoop(t *testing.T) {
+	b := newBenchFrom(t, strings.ReplaceAll(handed, `.endsWith("z")`, `.length > 0`), "", nil, false)
+	repairs := 0
+	for range 5 {
+		b.claim()
+		select {
+		case rep := <-b.done:
+			repairs++
+			if rep.Status == repair.StatusFixed {
+				t.Fatalf("a run that gave up again is fixed: %+v", rep)
+			}
+		case <-time.After(1500 * time.Millisecond):
+		}
+	}
+	if repairs != repair.MaxPerSignature {
+		t.Fatalf("%d repairs of one problem", repairs)
+	}
+}
+
+func TestALongReasonLeavesTheRules(t *testing.T) {
+	b := newBenchFrom(t, strings.Replace(handed, "The tab Promoz is gone", strings.Repeat("Кнопка пропала ", 60), 1), "", nil, false)
+	b.claim()
+	b.repaired()
+	if p := b.model.prompts[0]; !strings.Contains(p, "Кнопка") || !strings.Contains(p, "without paying, sending or deleting") || !strings.Contains(p, "You hold its lease until you finish.") {
+		t.Fatalf("the reason pushed the rules out: %q", p)
+	}
+}
+
+func TestTheInboxDoesNotQuoteTheEvent(t *testing.T) {
+	b := newBenchFrom(t, handed, "ask", nil, false)
+	for event, quoted := range map[string]bool{"": true, "mail": false} {
+		b.asks.mu.Lock()
+		b.asks.got, b.asks.body = nil, ""
+		b.asks.mu.Unlock()
+		r, err := b.runs.Submit(t.Context(), runs.Request{Ref: "promo#claim", Caller: b.caller, CallerLabel: "Widget", Event: event})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.runs.Wait(t.Context(), r.ID, 10*time.Second); err != nil {
+			t.Fatal(err)
+		}
+		body := ""
+		for range 200 {
+			b.asks.mu.Lock()
+			body = b.asks.body
+			b.asks.mu.Unlock()
+			if body != "" {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if body == "" || strings.Contains(body, "The tab Promoz is gone") != quoted {
+			t.Errorf("%q: %q", event, body)
+		}
 	}
 }

@@ -136,7 +136,9 @@ type interest struct {
 	hasAccess bool
 	expects   []expect
 	typed     []typed
-	touched   time.Time
+	// started is the signal that started the work, as channel:ref.
+	started string
+	touched time.Time
 }
 
 type Service struct {
@@ -247,6 +249,12 @@ func (s *Service) FromSMS(ctx context.Context, m SMS) {
 	}, m.Text, nil, m.Lure)
 }
 
+// NotificationRef names a notification with its text: the same key with another text is another message.
+func NotificationRef(key, title, body string) string {
+	h := sha256.Sum256([]byte(textcap.Clean(title+"\n"+body, 4000)))
+	return textcap.Line(key, 200) + ":" + hex.EncodeToString(h[:8])
+}
+
 func (s *Service) FromNotification(ctx context.Context, n Notification) {
 	text := textcap.Clean(n.Title+"\n"+n.Body, 4000)
 	code := msgscan.Code(text)
@@ -254,8 +262,7 @@ func (s *Service) FromNotification(ctx context.Context, n Notification) {
 	if label == "" {
 		label = textcap.Line(n.App, 100)
 	}
-	h := sha256.Sum256([]byte(text))
-	ref := textcap.Line(n.Key, 200) + ":" + hex.EncodeToString(h[:8])
+	ref := NotificationRef(n.Key, n.Title, n.Body)
 	app := textcap.Line(n.App, 255)
 	if p, u, ok := deviceapi.ParseAppTarget(app); ok {
 		app = deviceapi.FormatAppTarget(p, u)
@@ -359,7 +366,7 @@ func (s *Service) candidates() (map[string]string, []candidate) {
 		if !ok || !i.hasAccess {
 			continue
 		}
-		c := candidate{work: v.ID, access: i.access, expects: i.expects, typed: i.typed}
+		c := candidate{work: v.ID, access: i.access, expects: i.expects, typed: i.typed, started: i.started}
 		for _, l := range v.Leases {
 			c.apps = append(c.apps, l.Apps...)
 		}
@@ -408,6 +415,13 @@ func (s *Service) register(wk string, acc Access, q *Query, within time.Duration
 			i.expects = i.expects[len(i.expects)-maxExpects:]
 		}
 	})
+}
+
+// Started notes the message a work was started for, as channel:ref, so a code in it is the work's to take.
+func (s *Service) Started(wk, ref string) {
+	if ref != "" {
+		s.touch(wk, func(i *interest) { i.started = ref })
+	}
 }
 
 // Typed notes a phone number or an email address the work in ctx typed on a device, so a
@@ -628,7 +642,7 @@ func (s *Service) Run(ctx context.Context, every time.Duration) {
 }
 
 func recOf(r db.Signal) rec {
-	out := rec{kind: r.Kind, channel: r.Channel, at: time.Unix(r.At, 0), sender: r.Sender, mailbox: r.Mailbox, line: r.Line, app: r.App, hasCode: r.Code != "", hasLink: r.LinkUrl != ""}
+	out := rec{ref: r.Ref, kind: r.Kind, channel: r.Channel, at: time.Unix(r.At, 0), sender: r.Sender, mailbox: r.Mailbox, line: r.Line, app: r.App, hasCode: r.Code != "", hasLink: r.LinkUrl != ""}
 	_ = json.Unmarshal([]byte(r.Addresses), &out.addresses)
 	_ = json.Unmarshal([]byte(r.Hosts), &out.hosts)
 	if r.Channel == ChannelSMS {

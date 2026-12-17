@@ -301,3 +301,27 @@ func TestInvalidRequests(t *testing.T) {
 		t.Error("expect without access")
 	}
 }
+
+func TestTheCodeOfWhatStartedAWorkIsItsOwn(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.works.set(holding("wk_a", nil), holding("wk_b", nil))
+	e.svc.Started("wk_a", "sms:ts_1")
+	e.svc.Started("wk_b", "sms:ts_0")
+	for _, w := range []string{"wk_a", "wk_b"} {
+		if _, err := e.svc.List(ctx, w, all); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.svc.FromSMS(ctx, smsTo("ts_1", "+15550100", "Your code is 482913"))
+	if l, _ := e.svc.List(ctx, "wk_b", all); len(l) != 0 {
+		t.Fatalf("another work sees %+v", l)
+	}
+	if s, err := e.svc.Wait(ctx, "wk_a", all, Query{Kind: KindOTP}, 0); err != nil || s.Code != "482913" {
+		t.Fatalf("%+v %v", s, err)
+	}
+	e.svc.FromSMS(ctx, smsTo("ts_2", "+15550100", "Your code is 111222"))
+	if _, err := e.svc.Wait(ctx, "wk_a", all, Query{Kind: KindOTP}, 0); !errors.Is(err, ErrTimeout) {
+		t.Fatalf("a code of another message came with it: %v", err)
+	}
+}

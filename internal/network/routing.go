@@ -12,14 +12,18 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/declare"
 	"github.com/popcan-app/popcan/internal/exits"
 	"github.com/popcan-app/popcan/internal/routing"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
+const maxTags = 8
+
 var (
 	ErrNotFound = errors.New("network: not found")
 	ErrName     = errors.New("network: invalid name")
+	ErrPlace    = errors.New("network: a country is two capital letters, a tag lowercase letters, digits and dashes, at most 8 tags")
 )
 
 type Exit struct {
@@ -33,6 +37,8 @@ type Exit struct {
 	Status    string   `json:"status"`
 	Login     bool     `json:"login" doc:"The connection signs in with a username and password kept in Stash"`
 	Username  string   `json:"username,omitempty"`
+	Country   string   `json:"country" doc:"Where the exit comes out, as the owner says: two capital letters, or empty"`
+	Tags      []string `json:"tags" doc:"The owner's own words for the exit; skills name one to ask for it"`
 }
 
 type RulesView struct {
@@ -300,6 +306,8 @@ func toExit(r db.VpnExit) Exit {
 		e.Addresses = nil
 		openvpnExit(&e, r)
 	}
+	e.Country, e.Tags = r.Country, []string{}
+	_ = json.Unmarshal([]byte(r.Tags), &e.Tags)
 	if e.Addresses == nil {
 		e.Addresses = []string{}
 	}
@@ -319,6 +327,20 @@ func (s *Service) Exits(ctx context.Context) ([]Exit, error) {
 		out = append(out, toExit(r))
 	}
 	return out, nil
+}
+
+func cleanTags(in []string) (string, error) {
+	out := slices.Clone(in)
+	slices.Sort(out)
+	out = slices.Compact(out)
+	if len(out) > maxTags || slices.ContainsFunc(out, func(t string) bool { return !declare.ValidTag(t) }) {
+		return "", ErrPlace
+	}
+	if out == nil {
+		out = []string{}
+	}
+	b, _ := json.Marshal(out)
+	return string(b), nil
 }
 
 func checkName(n string) (string, error) {
@@ -346,7 +368,7 @@ func (s *Service) ImportWireGuard(ctx context.Context, name, conf string) (Exit,
 	b, _ := json.Marshal(w)
 	var rb [6]byte
 	_, _ = rand.Read(rb[:])
-	row := db.VpnExit{ID: "wg-" + hex.EncodeToString(rb[:]), Name: name, Kind: "wireguard", Config: string(b), Enabled: 1, CreatedAt: s.now().Unix()}
+	row := db.VpnExit{ID: "wg-" + hex.EncodeToString(rb[:]), Name: name, Kind: "wireguard", Config: string(b), Enabled: 1, CreatedAt: s.now().Unix(), Tags: "[]"}
 	if err := s.q.PutVPNExit(ctx, db.PutVPNExitParams(row)); err != nil {
 		return Exit{}, err
 	}
@@ -382,6 +404,19 @@ func (s *Service) ChangeExit(ctx context.Context, id string, ch ExitChange) (Exi
 		if r.Name, err = checkName(*ch.Name); err != nil {
 			return Exit{}, err
 		}
+	}
+	if ch.Country != nil {
+		if *ch.Country != "" && !declare.ValidCountry(*ch.Country) {
+			return Exit{}, ErrPlace
+		}
+		r.Country = *ch.Country
+	}
+	if ch.Tags != nil {
+		tags, err := cleanTags(*ch.Tags)
+		if err != nil {
+			return Exit{}, err
+		}
+		r.Tags = tags
 	}
 	var cleanup func()
 	switch {

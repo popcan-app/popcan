@@ -78,3 +78,7 @@ any other, and returned with its bodies.
   `SetZone` gives (the server's), looked up once and again after `ZoneChanged`.
 - `SetRules` answers with today's hits; when reading them fails after the rules were saved it answers with empty hits
   rather than an error, so a client never retries a committed change with a stale version.
+
+## Country and tags
+
+An exit has a `country` (two capital letters) and up to 8 `tags` (lowercase words), both set by the owner in `net-exit-update` and kept with the exit. Skills ask for an exit by these and never by its name (DECISIONS 150).

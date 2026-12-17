@@ -38,7 +38,7 @@ func TestCallsModule(t *testing.T) {
 			t.Error(name, fn.Need)
 		}
 	}
-	owner := withRun(t.Context(), Caller{Kind: "owner"}, nil)
+	owner := withRun(t.Context(), Caller{Kind: "owner"}, nil, "")
 	if _, err := m["list"].Call(t.Context(), nil); !errors.Is(err, scripthost.ErrCapability) || f.by[0].Owner {
 		t.Fatal("a run of nobody read calls", err)
 	}

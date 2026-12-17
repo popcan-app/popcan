@@ -9,6 +9,7 @@ import {
   cardStatus,
   connectedCount,
   exitChoices,
+  exitPlace,
   firstVpn,
   fitName,
   kindLabel,
@@ -29,6 +30,7 @@ import {
 function exit(over: Partial<ExitView> = {}): ExitView {
   return {
     addresses: [],
+    country: "",
     dns: [],
     enabled: true,
     endpoint: "vpn.example.net:51820",
@@ -41,6 +43,7 @@ function exit(over: Partial<ExitView> = {}): ExitView {
     rx: 0,
     state: "up",
     status: "up",
+    tags: [],
     tx: 0,
     ...over,
   }
@@ -285,4 +288,16 @@ describe("safetyInput", () => {
     }
     expect(safetyInput({ ...custom, lan: "custom" })).toEqual({ ...custom, lan: "custom" })
   })
+})
+
+test("the country and the tags of an exit are cleaned and checked", () => {
+  expect(exitPlace(" de ", "Shop, bank shop")).toEqual({
+    country: "DE",
+    countryOk: true,
+    tags: ["bank", "shop"],
+    tagsOk: true,
+  })
+  expect(exitPlace("", "")).toEqual({ country: "", countryOk: true, tags: [], tagsOk: true })
+  expect(exitPlace("d1", "a_b")).toMatchObject({ countryOk: false, tagsOk: false })
+  expect(exitPlace("", "a b c d e f g h i").tagsOk).toBe(false)
 })

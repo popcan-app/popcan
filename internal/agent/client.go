@@ -80,6 +80,15 @@ func (c Chat) CallerID() string {
 
 func (c Chat) unattended() bool { return c.Source == SourceTask || c.byClient() }
 
+// steeredBy is the kind of event that started a prompt task's chat. A repair has the code and the run to work on, so its
+// drafts land as those of any repair.
+func (c Chat) steeredBy() string {
+	if c.Source == SourceTask {
+		return c.Event
+	}
+	return ""
+}
+
 // ForClient says whether a caller is the agent in a client's chat, where it works under the token's id.
 func ForClient(kind, id string) bool { return kind == "agent" && id != CallerID }
 
@@ -131,6 +140,9 @@ func (s *Service) callerOf(ctx context.Context, st Settings, c Chat, external bo
 		out.Draft = c.ID
 	}
 	out.Unattended = c.unattended()
+	if c.Source == SourceTask {
+		out.Task = c.TaskID
+	}
 	if !c.byClient() {
 		return out
 	}

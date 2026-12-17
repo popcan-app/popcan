@@ -39,7 +39,7 @@ type bridge struct {
 
 func (a *App) wireBridge(ctx context.Context) {
 	b := &bridge{a: a, now: time.Now}
-	a.Surfaces.Inbox.SetDevices(notifyActions{m: a.Fleet, start: replyStart, keyWait: replyKeyWait, poll: replyKeyPoll})
+	a.Surfaces.Inbox.SetDevices(notifyActions{m: a.Fleet, hide: a.hideText, start: replyStart, keyWait: replyKeyWait, poll: replyKeyPoll})
 	a.Surfaces.Backups.SetDevices(snapshots{m: a.Fleet, ready: snapshotReadyWait})
 	a.watchNotifications = b.ensure
 	_ = ctx
@@ -166,18 +166,22 @@ func (b *bridge) post(ctx context.Context, n deviceapi.Notification, fresh bool)
 	b.a.Fleet.Noted()
 	if !b.a.Notify.AppNotifications(ctx) {
 		ib.MarkSeen(ctx, n.Key, hash)
+		if fresh {
+			b.a.hookNotification(ctx, n, body, false)
+		}
 		return
 	}
-	in := inbox.Notification{App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body, Color: n.Color}
+	hide := b.a.hideText
+	in := inbox.Notification{App: n.Package, AppLabel: hide(n.AppLabel), Key: n.Key, Title: hide(n.Title), Body: hide(body), Color: n.Color}
 	for _, m := range n.Messages {
-		in.Thread = append(in.Thread, inbox.InboxMessage{Out: m.Sender == "", Sender: m.Sender, Text: m.Text})
+		in.Thread = append(in.Thread, inbox.InboxMessage{Out: m.Sender == "", Sender: hide(m.Sender), Text: hide(m.Text)})
 	}
 	for _, a := range n.Actions {
 		if len(a.Inputs) > 0 {
 			in.Reply = true
 			continue
 		}
-		in.Actions = append(in.Actions, a.Title)
+		in.Actions = append(in.Actions, hide(a.Title))
 	}
 	if _, err := ib.Notify(ctx, in); err != nil && !errors.Is(err, inbox.ErrInvalid) {
 		return
@@ -192,6 +196,7 @@ func (b *bridge) post(ctx context.Context, n deviceapi.Notification, fresh bool)
 	if b.a.Signals != nil {
 		b.a.Signals.FromNotification(ctx, signals.Notification{App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body})
 	}
+	b.a.hookNotification(ctx, n, body, true)
 }
 
 type notifyFleet interface {
@@ -204,6 +209,7 @@ type notifyFleet interface {
 
 type notifyActions struct {
 	m       notifyFleet
+	hide    func(string) string
 	start   time.Duration
 	keyWait time.Duration
 	poll    time.Duration
@@ -285,7 +291,9 @@ func (n notifyActions) Reply(ctx context.Context, ref, text string) error {
 
 func (n notifyActions) Act(ctx context.Context, ref, action string) error {
 	return n.live(ctx, func(c *deviceapi.Client) error {
-		key, a, err := n.find(ctx, c, ref, func(a deviceapi.NotificationAction) bool { return a.Title == action })
+		key, a, err := n.find(ctx, c, ref, func(a deviceapi.NotificationAction) bool {
+			return len(a.Inputs) == 0 && (a.Title == action || n.hide != nil && n.hide(a.Title) == action)
+		})
 		if err != nil {
 			return err
 		}

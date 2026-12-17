@@ -506,6 +506,19 @@ export type AuditPage = {
   total: number
 }
 
+export type BackupContent = {
+  app?: string
+  bytes: number
+  files: number
+  kind: "database" | "storage" | "app" | "browser"
+  /** Why it is not in the backup */
+  missing?: "missing" | "phone-off" | "app-missing" | "too-large" | "newer-image" | "failed"
+  /** Whose it is: skill:<slug>, task:<id>, agent:<id> or upload:<id> */
+  owner: string
+  /** The database, the storage pattern, the file of the app or the browser slot */
+  path: string
+}
+
 export type BackupDeviceSnapshot = {
   device: string
   name?: string
@@ -514,6 +527,8 @@ export type BackupDeviceSnapshot = {
 }
 
 export type BackupItem = {
+  /** What the skills declared for backups, with sizes, and what could not be taken */
+  contents: BackupContent[]
   created: number
   devices: BackupDeviceSnapshot[]
   encrypted: boolean
@@ -559,6 +574,8 @@ export type BackupRestoreState = {
 }
 
 export type BackupStatus = {
+  /** Apps whose restored files wait for the phone */
+  appFiles?: number
   bytes: number
   count: number
   devicesReady: boolean
@@ -848,6 +865,8 @@ export type Chat = {
   connection?: string
   createdAt: number
   error?: string
+  /** The kind of event a hook started the chat on */
+  event?: string
   id: string
   inputTokens: number
   /** What the agent is told after each device action: a brief report (the default), a full one or nothing */
@@ -1188,6 +1207,76 @@ export type DNSStats = {
   resolverName: string
   total: number
   trend: number[]
+}
+
+export type Declared = {
+  backup?: DeclaredBackup
+  hooks?: DeclaredHook[]
+  media?: DeclaredMedia[]
+  networks?: DeclaredNetwork[]
+  slots?: DeclaredSlot[]
+}
+
+export type DeclaredAppFiles = {
+  app: string
+  paths: string[]
+}
+
+export type DeclaredBackup = {
+  apps?: DeclaredAppFiles[]
+  browserSlots?: string[]
+  noDatabases?: boolean
+  storage?: string[]
+}
+
+export type DeclaredDisplay = {
+  dpi: number
+  height: number
+  maxFps?: number
+  width: number
+}
+
+export type DeclaredHook = {
+  /** The app of a notification or an update, required for both */
+  app?: string
+  /** Who it is from: a mail address or @domain, a phone number or sender name, or the sender or title of a notification */
+  from?: string[]
+  /** The kind of event */
+  on: "notification" | "mail" | "sms" | "call" | "app-updated"
+  run: string
+  title?: string
+  /** Text the subject, title or message has, without regard to case */
+  words?: string[]
+}
+
+export type DeclaredMedia = {
+  app: string
+  audio?: string
+  camera?: string
+  display?: DeclaredDisplay
+  microphone?: string
+}
+
+export type DeclaredNetwork = {
+  app: string
+  country?: string
+  exitCountry?: string
+  exitTag?: string
+  inspect?: boolean
+  operator?: string
+  transport?: string
+  whenUnavailable?: string
+}
+
+export type DeclaredSlot = {
+  apps?: string[]
+  fields: string[]
+  key: string
+  kind: "account" | "secret" | "card"
+  perProfile?: boolean
+  reason?: string
+  sites?: string[]
+  title: string
 }
 
 export type Device = {
@@ -1772,6 +1861,7 @@ export type Display = {
   created: boolean
   id: number
   idleSince?: string
+  shape?: Shape
 }
 
 export type DomainCount = {
@@ -1823,6 +1913,8 @@ export type ExecResult = {
 
 export type Exit = {
   addresses: string[]
+  /** Where the exit comes out, as the owner says: two capital letters, or empty */
+  country: string
   dns: string[]
   enabled: boolean
   endpoint: string
@@ -1832,6 +1924,8 @@ export type Exit = {
   login: boolean
   name: string
   status: string
+  /** The owner's own words for the exit; skills name one to ask for it */
+  tags: string[]
   username?: string
 }
 
@@ -1843,6 +1937,8 @@ export type ExitRoute = {
 
 export type ExitView = {
   addresses: string[]
+  /** Where the exit comes out, as the owner says: two capital letters, or empty */
+  country: string
   dns: string[]
   enabled: boolean
   endpoint: string
@@ -1858,6 +1954,8 @@ export type ExitView = {
   rx: number
   state: "off" | "connecting" | "up" | "down"
   status: string
+  /** The owner's own words for the exit; skills name one to ask for it */
+  tags: string[]
   tx: number
   username?: string
 }
@@ -1942,7 +2040,7 @@ export type Failure = {
   expected?: unknown
   file?: string
   hint?: string
-  /** A checkpoint kind (ui-timeout, flow-missing, flow-status, shape, sql, page, code, app, assert, returns) or error */
+  /** A checkpoint kind (ui-timeout, flow-missing, flow-status, shape, sql, page, code, app, assert, returns), handoff when the code gave the problem to the agent, or error */
   kind: string
   line?: number
   message?: string
@@ -1954,6 +2052,27 @@ export type Failure = {
   step?: number
   stepName?: string
   treeHash: string
+}
+
+export type Field = {
+  description?: string
+  kind: string
+  label: string
+  max?: number
+  maxLength?: number
+  min?: number
+  multiline?: boolean
+  name: string
+  options?: FieldOption[]
+  placeholder?: string
+  required?: boolean
+  step?: number
+  unit?: string
+}
+
+export type FieldOption = {
+  label: string
+  value: string
 }
 
 export type File = {
@@ -2082,6 +2201,17 @@ export type FilesUsage = {
   used: number
 }
 
+export type Filter = {
+  /** The app of a notification or an update, required for both */
+  app?: string
+  /** Who it is from: a mail address or @domain, a phone number or sender name, or the sender or title of a notification */
+  from?: string[]
+  /** The kind of event */
+  on: "notification" | "mail" | "sms" | "call" | "app-updated"
+  /** Text the subject, title or message has, without regard to case */
+  words?: string[]
+}
+
 export type Flow = {
   decrypted: boolean
   dst: string
@@ -2147,7 +2277,7 @@ export type FnSpec = {
   returns?: unknown
   risk: string[]
   timeoutMs?: number
-  /** Set when the function draws a widget or fills the Wallet from its database; Popcan calls it itself */
+  /** Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself */
   view?: ViewSpec
   why: string
 }
@@ -2163,6 +2293,9 @@ export type Footprint = {
   /** Wallet items whose code or secret is sealed in the Stash; deleted with them */
   sealedCodes: number
   slug: string
+  /** Files in the skill's storage */
+  storage: number
+  storageBytes: number
   tasks: string[]
   walletItems: number
   widgets: string[]
@@ -2192,9 +2325,44 @@ export type Function = {
   risk: string[]
   status: "approved" | "pending"
   timeoutMs?: number
-  /** Set when the function draws a widget or fills the Wallet from its database; Popcan calls it itself */
+  /** Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself */
   view?: ViewSpec
   why: string
+}
+
+export type GitKeysAddRequest = {
+  /** The line of the .pub file */
+  key: string
+  /** Empty takes the comment of the key */
+  name?: string
+}
+
+export type GitKey = {
+  createdAt: number
+  fingerprint: string
+  id: string
+  /** 0 until a git client signs in with it */
+  lastUsedAt: number
+  name: string
+  /** Such as ssh-ed25519 */
+  type: string
+}
+
+export type GitState = {
+  branch: string
+  enabled: boolean
+  /** Why the port is not open though it should be */
+  error?: string
+  /** What git shows at the first connection */
+  fingerprint?: string
+  /** Public key of the server; empty until it is turned on for the first time */
+  hostKey?: string
+  keys: GitKey[]
+  listening: boolean
+  /** Path of the only repository */
+  path: string
+  port: number
+  user: string
 }
 
 export type Holder = {
@@ -2421,7 +2589,9 @@ export type Input = {
   display?: number
   enabled: boolean
   event?: string
+  hook?: Filter
   kind: "script" | "agent"
+  model?: "agent" | "fast"
   name: string
   params?: unknown
   profile?: number
@@ -2915,6 +3085,8 @@ export type Meta = {
   app?: string
   /** Other apps the skill moves to (withApp, switchTo, open); every run holds them with the skill's app */
   apps?: string[]
+  /** What stash.ts, network.ts, media.ts, backup.ts and tasks.ts declare; in force once approved */
+  declared?: Declared
   description?: string
   hosts: string[]
   name: string
@@ -3043,10 +3215,14 @@ export type NetExitProbeResponse = {
 export type NetExitUpdateRequest = {
   /** A WireGuard config or an OpenVPN profile, by the connection's kind */
   config?: string
+  /** Where the exit comes out: two capital letters, or empty */
+  country?: string
   enabled?: boolean
   name?: string
   /** OpenVPN connections only; empty keeps the stored one */
   password?: string
+  /** Lowercase words skills may name to ask for this exit */
+  tags?: string[]
   /** OpenVPN connections only */
   username?: string
 }
@@ -3202,6 +3378,164 @@ export type OwnerInfo = {
   size: number
 }
 
+export type Page = {
+  blocks: PageBlock[]
+  description?: string
+  icon?: string
+  title: string
+}
+
+export type PageAnswer = {
+  /** The chat the question opened */
+  chat?: string
+  /** The Inbox item where the owner confirms the payment */
+  inbox?: string
+  /** The page of the panel to open */
+  open?: string
+  outcome: "done" | "started" | "confirm" | "open" | "asked" | "stale" | "refused"
+  /** Why nothing was done */
+  reason?: "changed" | "input" | "limit" | "not_approved" | "paused" | "busy" | "gone" | "failed" | "lost" | "denied" | "agent"
+  /** This press had already come; it was not done again */
+  repeated?: boolean
+  /** The run the press started */
+  run?: string
+}
+
+export type PageBlock = {
+  /** The skill function a button runs */
+  action?: string
+  alt?: string
+  caption?: string
+  empty?: string
+  fields?: Field[]
+  /** The table or grid whose picked rows go along */
+  from?: string
+  /** Names a table or a grid: its rows are read and picked by it */
+  id?: string
+  items?: PageItem[]
+  label?: string
+  /** 2 or 3, for a heading */
+  level?: number
+  params?: Record<string, unknown>
+  /** Whether rows can be picked */
+  select?: boolean
+  src?: string
+  tabs?: PageTab[]
+  /** Names the button or the question for a press */
+  tap?: string
+  /** What can be pressed in the widget, by its place */
+  taps?: Record<string, string>
+  /** Markdown in a text, plain words in a heading, the suggested question in an ask */
+  text?: string
+  /** Of a table */
+  title?: string
+  type: "text" | "heading" | "table" | "grid" | "widget" | "tabs" | "image" | "button" | "ask"
+  variant?: "primary" | "secondary" | "brand" | "agent" | "danger" | "ghost"
+  widget?: WidgetDefinition
+}
+
+export type PageButton = {
+  action: string
+  label: string
+  params?: Record<string, unknown>
+  tap?: string
+}
+
+export type PageInfo = {
+  /** It shows the time, drawn again every so many minutes while it is open */
+  clock?: number
+  description?: string
+  /** Why the last try to draw it failed; what was drawn before stays */
+  error?: string
+  errorAt?: number
+  icon?: string
+  name: string
+  /** Its skill is paused: the page is not drawn again and its buttons do nothing */
+  paused?: boolean
+  /** Absent when it was never drawn */
+  renderedAt?: number
+  /** Whether it has settings: views-config */
+  settings?: boolean
+  skill: string
+  skillName: string
+  /** The page's own, or its name while it was never drawn */
+  title: string
+  /** It shows the weather */
+  weather?: boolean
+}
+
+export type PageItem = {
+  button?: PageButton
+  detail?: string
+  id: string
+  image?: string
+  tag?: string
+  title: string
+  value?: string
+}
+
+export type PagePress = {
+  /** The tap of the button */
+  action: string
+  /** For a button with fields: their values by name */
+  fields?: Record<string, unknown>
+  /** Made anew for every press and sent again with a retry */
+  key: string
+  /** The keys of the picked rows, for a button with from */
+  rows?: unknown[]
+}
+
+export type PagePressed = {
+  at: number
+  /** The Inbox item where the owner confirms the payment */
+  inbox?: string
+  run?: string
+  status: "done" | "started" | "waiting" | "denied" | "failed" | "lost"
+}
+
+export type PageQuestion = {
+  /** The tap of the ask block */
+  action: string
+  /** Made anew for every question and sent again with a retry */
+  key: string
+  /** The keys of the picked rows, for an ask with from */
+  rows?: unknown[]
+  /** The owner's own words */
+  text: string
+}
+
+export type PageShown = {
+  /** It shows the time, drawn again every so many minutes while it is open */
+  clock?: number
+  description?: string
+  /** Why the last try to draw it failed; what was drawn before stays */
+  error?: string
+  errorAt?: number
+  icon?: string
+  name: string
+  /** Absent when it was never drawn */
+  page?: Page
+  /** Its skill is paused: the page is not drawn again and its buttons do nothing */
+  paused?: boolean
+  /** What became of the buttons pressed in the last minutes, by tap */
+  pressed?: Record<string, PagePressed>
+  /** Absent when it was never drawn */
+  renderedAt?: number
+  /** Whether it has settings: views-config */
+  settings?: boolean
+  skill: string
+  skillName: string
+  /** The page's own, or its name while it was never drawn */
+  title: string
+  /** It shows the weather */
+  weather?: boolean
+}
+
+export type PageTab = {
+  blocks: PageBlock[]
+  label: string
+}
+
 export type PasskeyAddBeginRequest = {
   name: string
 }
@@ -3235,7 +3569,6 @@ export type Pin = {
 }
 
 export type Policy = {
-  othersRead: boolean
   ownerSchema: boolean
   ownerWrites: boolean
   updatedAt?: number
@@ -3307,17 +3640,21 @@ export type RemoteStatus = {
 }
 
 export type RenderedView = {
+  /** It shows the time, drawn again every so many minutes while it is in use */
+  clock?: number
   /** Why the last try failed; what was drawn before stays */
   error?: string
   errorAt?: number
   /** How many Wallet items the view drew */
   items?: number
-  kind: "widget" | "wallet"
+  kind: "widget" | "wallet" | "page"
   name: string
   /** Absent when it was never drawn */
   renderedAt?: number
   sizes?: ("s" | "m" | "l" | "w")[]
   skill: string
+  /** It shows the weather */
+  weather?: boolean
   /** The widget the view draws */
   widget?: string
 }
@@ -3346,6 +3683,7 @@ export type Request = {
   atomicMax?: number
   holder: Holder
   resources?: string[]
+  shape?: Shape
   surface: string
 }
 
@@ -3592,6 +3930,12 @@ export type SetupRequest = {
   token: string
 }
 
+export type Shape = {
+  dpi: number
+  height: number
+  width: number
+}
+
 export type SignInRequest = {
   password: string
 }
@@ -3736,10 +4080,14 @@ export type SkillArtifact = {
 
 export type SkillReview = {
   commits: ReviewCommit[]
+  /** What stash.ts, network.ts, media.ts and backup.ts declare, in plain words, against what is in force */
+  declared: ReviewSet
   files: ReviewFile[]
   /** The functions waiting for approval, each against its own last approval */
   functions: ReviewFunction[]
   hosts: ReviewSet
+  /** The declared things the phone's device image cannot do yet */
+  missed: string[]
   /** Over all functions; added when any function asks for what it was not granted itself */
   needs: ReviewSet
   /** Hidden characters in the code; nothing can be approved while there are any */
@@ -3760,6 +4108,8 @@ export type SkillRun = {
   continuedAs?: string
   display: number
   error?: string
+  /** The kind of event a hook started the run on */
+  event?: string
   /** Which checkpoint or check broke, where and what was expected */
   failure?: Failure
   finishedAt?: number
@@ -3915,6 +4265,16 @@ export type StashImportRequest = {
   csv: string
 }
 
+export type StashSlotLinkRequest = {
+  /** The id of the entry; empty empties the slot and leaves the entry in Stash */
+  entry: string
+  profile?: number
+}
+
+export type StashSlotsResponse = {
+  slots: StashSlot[]
+}
+
 export type StashActor = {
   kind: "you" | "agent" | "skill" | "task" | "mcp"
   name?: string
@@ -4052,6 +4412,29 @@ export type StashSecret = {
   ref?: string
   resolved: boolean
   value: string
+}
+
+export type StashSlot = {
+  apps: string[]
+  /** What fills the slot; missing while it is empty */
+  entry?: StashSlotEntry
+  fields: string[]
+  key: string
+  kind: "account" | "secret" | "card"
+  /** The Android profile the slot is for, 0 for the main one or for a slot all profiles share */
+  profile: number
+  sites: string[]
+  /** The skills that use the slot now; empty when none declares it any more */
+  skills: string[]
+  title: string
+  updatedAt: number
+}
+
+export type StashSlotEntry = {
+  id: string
+  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  name: string
+  username?: string
 }
 
 export type StashSummary = {
@@ -4226,8 +4609,10 @@ export type TablePage = {
   columns: TableColumn[]
   /** The columns it can be filtered by */
   filter?: string[]
-  /** For each row the key its child table opens by; absent without one */
+  /** For each row the key it is picked or opened by; absent without one */
   keys?: unknown[]
+  /** Whether a row opens its child table */
+  opens?: boolean
   /** One value for each column */
   rows: unknown[][]
   /** Whether it can be searched */
@@ -4238,7 +4623,7 @@ export type TablePage = {
 
 export type TableRequest = {
   filter?: RowFilter[]
-  /** For a Wallet view: the key of the item */
+  /** For a Wallet view the key of the item, for a page the id of the table */
   item?: string
   limit?: number
   offset?: number
@@ -4300,19 +4685,27 @@ export type Task = {
   display: number
   enabled: boolean
   event?: string
+  /** The events that start the task, narrowed to what it may read */
+  hook?: Filter
   id: string
   kind: "script" | "agent"
   lastAt?: number
   lastRunId?: string
   lastStatus?: string
+  /** The model role of a prompt: empty for the agent's model, or fast */
+  model?: string
   name: string
   nextAt?: number
   params?: unknown
   profile: number
   prompt?: string
   ref?: string
+  /** The hook seemed to cause its own events and takes none until then */
+  restUntil?: number
   /** The owner's limits on the SMS and mail this task sends without asking; missing means only the server's limits */
   sendLimits?: SendLimitSet
+  /** Where the task is kept: skill:<slug> for a hook a skill declares, file:<slug> for a prompt in tasks/<slug>/TASK.md */
+  source?: string
   /** The API token that last saved the task and whose scopes limit it; empty for the owner's tasks */
   tokenId?: string
   updatedAt: number
@@ -4522,10 +4915,41 @@ export type View = {
   waiting?: WaitView
 }
 
+export type ViewConfig = {
+  fields: ViewConfigField[]
+  skill: string
+}
+
+export type ViewConfigField = {
+  /** Whether something else than the default is stored */
+  changed?: boolean
+  default: unknown
+  /** list is a list of texts; other cannot be edited here */
+  kind: "text" | "number" | "switch" | "list" | "other"
+  name: string
+  /** What the views get now */
+  value: unknown
+  /** The views that take it */
+  views: string[]
+}
+
 export type ViewSpec = {
+  /** Given the time and drawn again every so many minutes */
+  clock?: number
+  /** The settings of the view with their defaults */
+  config?: unknown
   id?: string
-  kind: "widget" | "wallet"
+  kind: "widget" | "wallet" | "page"
   sizes: string[]
+  /** Drawn again after so many minutes at the latest */
+  ttl?: number
+  /** Given the weather and drawn again when it changes */
+  weather?: boolean
+}
+
+export type ViewsConfigSetRequest = {
+  /** Settings by name; null takes one back to its default */
+  values: Record<string, unknown>
 }
 
 export type WaitView = {
@@ -5848,6 +6272,21 @@ export function filesUsage(options?: RequestOptions): Promise<FilesUsage> {
   return request<FilesUsage>("GET", `/api/v1/files/usage`, undefined, undefined, options)
 }
 
+/** Git over SSH to the workspace of skills: its port, the key of the server and the owner's keys (owner only) */
+export function gitAccess(options?: RequestOptions): Promise<GitState> {
+  return request<GitState>("GET", `/api/v1/git-access`, undefined, undefined, options)
+}
+
+/** Let a public key clone and push the workspace (owner only, after a fresh sign-in) */
+export function gitKeysAdd(body: GitKeysAddRequest, options?: RequestOptions): Promise<GitKey> {
+  return request<GitKey>("POST", `/api/v1/git-access/keys`, undefined, body, options)
+}
+
+/** Take a public key away and end what is connected with it (owner only) */
+export function gitKeysDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/git-access/keys/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
 /** Save the order, sizes, tones and hidden widgets */
 export function homeLayoutPut(body: HomeLayoutRequest, options?: RequestOptions): Promise<void> {
   return request<void>("PUT", `/api/v1/home/layout`, undefined, body, options)
@@ -6393,6 +6832,26 @@ export function numbersUsage(options?: RequestOptions): Promise<NumbersUsage> {
   return request<NumbersUsage>("GET", `/api/v1/numbers/usage`, undefined, undefined, options)
 }
 
+/** Open a chat with the agent about picked rows of a page (owner session only) */
+export function pagesAsk(params: { skill: string; name: string }, body: PageQuestion, options?: RequestOptions): Promise<PageAnswer> {
+  return request<PageAnswer>("POST", `/api/v1/pages/${encodeURIComponent(String(params.skill))}/${encodeURIComponent(String(params.name))}/ask`, undefined, body, options)
+}
+
+/** A page as it was drawn last; reading it draws nothing */
+export function pagesGet(params: { skill: string; name: string }, options?: RequestOptions): Promise<PageShown> {
+  return request<PageShown>("GET", `/api/v1/pages/${encodeURIComponent(String(params.skill))}/${encodeURIComponent(String(params.name))}`, undefined, undefined, options)
+}
+
+/** Pages that skills draw from their data */
+export function pagesList(options?: RequestOptions): Promise<PageInfo[]> {
+  return request<PageInfo[]>("GET", `/api/v1/pages`, undefined, undefined, options)
+}
+
+/** Run the function behind a button of a page, once for a key (owner session only) */
+export function pagesTap(params: { skill: string; name: string }, body: PagePress, options?: RequestOptions): Promise<PageAnswer> {
+  return request<PageAnswer>("POST", `/api/v1/pages/${encodeURIComponent(String(params.skill))}/${encodeURIComponent(String(params.name))}/tap`, undefined, body, options)
+}
+
 /** Start adding a passkey */
 export function passkeyAddBegin(body: PasskeyAddBeginRequest, options?: RequestOptions): Promise<CeremonyOutBody> {
   return request<CeremonyOutBody>("POST", `/api/v1/session/passkeys/begin`, undefined, body, options)
@@ -6783,6 +7242,16 @@ export function stashReveal(params: { id: string }, options?: RequestOptions): P
   return request<StashSecret>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/reveal`, undefined, undefined, options)
 }
 
+/** Fill a slot with a saved entry or empty it (owner session only) */
+export function stashSlotLink(params: { key: string }, body: StashSlotLinkRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/stash-slots/${encodeURIComponent(String(params.key))}`, undefined, body, options)
+}
+
+/** List the slots skills declared and what fills them (never values) */
+export function stashSlots(options?: RequestOptions): Promise<StashSlotsResponse> {
+  return request<StashSlotsResponse>("GET", `/api/v1/stash-slots`, undefined, undefined, options)
+}
+
 /** Change an entry; the value changes only when sent */
 export function stashUpdate(params: { id: string }, body: StashInput, options?: RequestOptions): Promise<StashEntry> {
   return request<StashEntry>("PUT", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, body, options)
@@ -6993,7 +7462,17 @@ export function usageGet(params: { days?: number } = {}, options?: RequestOption
   return request<UsageReport>("GET", `/api/v1/usage`, { "days": params.days }, undefined, options)
 }
 
-/** Widgets and Wallet items that skills draw from their data, and whether they are fresh */
+/** The settings of a skill's views */
+export function viewsConfig(params: { skill: string }, options?: RequestOptions): Promise<ViewConfig> {
+  return request<ViewConfig>("GET", `/api/v1/views/${encodeURIComponent(String(params.skill))}/config`, undefined, undefined, options)
+}
+
+/** Change the settings of a skill's views (owner session only) */
+export function viewsConfigSet(params: { skill: string }, body: ViewsConfigSetRequest, options?: RequestOptions): Promise<ViewConfig> {
+  return request<ViewConfig>("PUT", `/api/v1/views/${encodeURIComponent(String(params.skill))}/config`, undefined, body, options)
+}
+
+/** Widgets, pages and Wallet items that skills draw from their data, and whether they are fresh */
 export function viewsList(params: { skill?: string } = {}, options?: RequestOptions): Promise<RenderedView[]> {
   return request<RenderedView[]>("GET", `/api/v1/views`, { "skill": params.skill }, undefined, options)
 }

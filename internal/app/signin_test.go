@@ -2,12 +2,14 @@ package app
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
 	"crypto/ecdh"
 	"crypto/hpke"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"image"
 	"io"
 	"io/fs"
@@ -26,14 +28,19 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/hooks"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mcp"
+	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
@@ -122,7 +129,7 @@ func newSignInEnv(t *testing.T, opts ...Option) *signInEnv {
 	t.Cleanup(func() { _ = e.a.Close() })
 	e.a.fakePhone.SetInitial(func() deviceapitest.State {
 		s := deviceapitest.Default()
-		s.Features = append(s.Features, deviceapi.FeatureLogs, deviceapi.FeatureAppEnabled)
+		s.Features = append(s.Features, deviceapi.FeatureLogs, deviceapi.FeatureAppFreeze, deviceapi.FeatureAppEnabled)
 		shopPhone(&s)
 		return s
 	})
@@ -247,10 +254,10 @@ export const data = defineDatabase({
 })
 `
 
-const canarySkill = `import { fn, devices, traffic, artifacts, step, log, signin, ai } from "popcan"
+const canarySkill = `import { fn, devices, traffic, artifacts, step, log, signin, storage, ai } from "popcan"
 import { data } from "./db"
-export const meta = { name: "Shop", app: "com.example.shop", hosts: ["api.shop.example"], needs: ["db", "widgets", "ai", "devices", "devices.control", "traffic", "artifacts", "apps:com.example.shop"] }
-export const look = fn({ why: "Look around", mutates: true, needs: ["db", "ai", "devices", "devices.control", "traffic", "artifacts", "apps:com.example.shop"], params: { type: "object", properties: { ref: { type: "string" } } } }, (p) => {
+export const meta = { name: "Shop", app: "com.example.shop", hosts: ["api.shop.example"], needs: ["db", "widgets", "ai", "devices", "devices.control", "traffic", "artifacts", "storage", "apps:com.example.shop"] }
+export const look = fn({ why: "Look around", mutates: true, needs: ["db", "ai", "devices", "devices.control", "traffic", "artifacts", "storage", "apps:com.example.shop"], params: { type: "object", properties: { ref: { type: "string" } } } }, (p) => {
   const m = traffic.mark()
   signin.fill(p.ref, "password", { id: "password" })
   const tree = JSON.stringify(devices.tree())
@@ -259,6 +266,7 @@ export const look = fn({ why: "Look around", mutates: true, needs: ["db", "ai", 
   step("saw " + Object.values(body).join(" "))
   log("log " + tree.slice(0, 4000) + JSON.stringify(flow))
   artifacts.text("seen", tree + JSON.stringify(body))
+  storage.write("seen/tree.txt", tree + JSON.stringify(body))
   data.tables.seen.upsert({ id: "1", said: Object.values(body).join(" ") })
   ai.text({ prompt: "Look: " + tree + JSON.stringify(body), system: JSON.stringify(flow) })
   return { tree, body, backwards: String(Object.values(body).join(" ")).split("").reverse().join("") }
@@ -266,8 +274,19 @@ export const look = fn({ why: "Look around", mutates: true, needs: ["db", "ai", 
 `
 
 func canaryFiles(index string) scripthost.Files {
-	return scripthost.Files{"index.ts": index, "db.ts": canaryData, "widgets.tsx": canaryView}
+	return scripthost.Files{"index.ts": index, "db.ts": canaryData, "widgets.tsx": canaryView, "pages/seen.mdx": canaryPage}
 }
+
+const canaryPage = `import { definePage } from "popcan"
+import { data as db } from "../db"
+export const page = definePage({ title: "Seen", load: () => db.tables.seen.find() })
+
+It said {data.map((r) => r.said)}.
+
+<Table id="all" table="seen" rowKey="id" columns={["said"]} select />
+
+<Ask label="Ask" from="all" />
+`
 
 func TestTheValueIsNowhere(t *testing.T) {
 	e := newSignInEnv(t)
@@ -370,11 +389,18 @@ func TestTheValueIsNowhere(t *testing.T) {
 		t.Fatal("a skill turned the value around and got it out")
 	}
 	e.call(s, "runs_wait", map[string]any{"run": ran["run"]})
+	if b, err := os.ReadFile(filepath.Join(e.dir, "storage", "com-example-shop", "seen", "tree.txt")); err != nil || !bytes.Contains(b, []byte(signin.Hidden)) {
+		t.Fatalf("the skill's storage did not get the screen, so it proves nothing: %.300s %v", b, err)
+	}
+	hooked := e.hookedValue(typedOne)
+	if it, err := e.a.Surfaces.Backups.Create(ctx, "manual"); err != nil || it.Status != "done" || !slices.ContainsFunc(it.Contents, func(c backup.BackupContent) bool { return c.Owner == toolbox.TaskOwner(hooked).String() }) {
+		t.Fatalf("%+v %v", it, err)
+	}
 	if e.a.Agents.Views.Flush(ctx) {
 		t.Fatal("scripts were gone")
 	}
 	drawn, err := e.a.Store.Q.ListSkillViews(ctx, "com-example-shop")
-	if err != nil || len(drawn) != 1 || !strings.Contains(drawn[0].Tree, signin.Hidden) {
+	if err != nil || len(drawn) != 2 || !strings.Contains(drawn[0].Tree, "It said \\\\[secret\\\\]") || !strings.Contains(drawn[1].Tree, signin.Hidden) {
 		t.Fatalf("the view did not draw a place the value was in: %+v %v", drawn, err)
 	}
 	if _, stored := e.call(s, "widget_preview", map[string]any{"id": "com-example-shop-seen"}); !strings.Contains(stored["text"].(string), signin.Hidden) {
@@ -385,6 +411,24 @@ func TestTheValueIsNowhere(t *testing.T) {
 		t.Fatalf("%+v %v", page, err)
 	}
 	_, _ = e.wire.Write(mustJSON(page))
+
+	for _, uri := range []string{"popcan://runs/" + ran["run"].(string) + "/trace", "popcan://workspace/apps/com.example.shop/index.ts", "popcan://workspace/AGENTS.md"} {
+		if res, err := s.ReadResource(ctx, &sdk.ReadResourceParams{URI: uri}); err != nil || len(res.Contents[0].Text) < 200 {
+			t.Errorf("%s: %v %+v", uri, err, res)
+		}
+	}
+	if res, err := s.ReadResource(ctx, &sdk.ReadResourceParams{URI: "popcan://workspace/tasks/orders/TASK.md"}); err != nil || !strings.Contains(res.Contents[0].Text, "Note it") {
+		t.Errorf("the file of the hooked task: %v %+v", err, res)
+	}
+	for _, name := range []string{toolbox.PromptSkill, toolbox.PromptFix} {
+		if res, err := s.GetPrompt(ctx, &sdk.GetPromptParams{Name: name, Arguments: map[string]string{"goal": "Look", "run": ran["run"].(string)}}); err != nil || len(res.Messages) != 1 {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	e.postedValue(typedOne)
+	for _, line := range e.pushNote("Sign in with " + typedOne) {
+		_, _ = e.wire.Write([]byte(line))
+	}
 
 	e.dev.Update(shopPhone)
 	e.call(s, "skills_save", map[string]any{"app": shopApp, "files": []map[string]any{{"path": "index.ts", "content": canarySkill + "\n"}}, "message": "Same"})
@@ -400,7 +444,8 @@ func TestTheValueIsNowhere(t *testing.T) {
 	for _, path := range []string{"/api/v1/device/ui", "/api/v1/traffic/flows", "/api/v1/traffic/flows/1", "/api/v1/runs", "/api/v1/inbox", "/api/v1/stash", "/api/v1/audit", "/api/v1/works", "/api/v1/apps/workspaces", "/api/v1/apps/workspaces/" + shopApp, "/api/v1/apps/jobs", "/api/v1/signin/" + asked["id"].(string)} {
 		e.get(token, path)
 	}
-	for _, path := range []string{"/api/v1/traces", "/api/v1/inbox", "/api/v1/runs", "/api/v1/runs/" + ran["run"].(string), "/api/v1/views", "/api/v1/home/widgets", "/api/v1/skills/com-example-shop/artifacts", "/api/v1/skills/com-example-shop/artifacts/seen", "/api/v1/stash", "/api/v1/agent/chats/" + chat, "/api/v1/signin/" + asked["id"].(string)} {
+	e.get(e.owner, "/api/v1/runs?task="+hooked)
+	for _, path := range []string{"/api/v1/tasks", "/api/v1/traces", "/api/v1/inbox", "/api/v1/runs", "/api/v1/runs/" + ran["run"].(string), "/api/v1/views", "/api/v1/pages", "/api/v1/pages/com-example-shop/page_seen", "/api/v1/home/widgets", "/api/v1/skills/com-example-shop/artifacts", "/api/v1/skills/com-example-shop/artifacts/seen", "/api/v1/stash", "/api/v1/stash-slots", "/api/v1/backups", "/api/v1/git-access", "/api/v1/views/com-example-shop/config", "/api/v1/agent/chats/" + chat, "/api/v1/signin/" + asked["id"].(string)} {
 		e.get(e.owner, path)
 	}
 	if len(e.get(e.owner, "/api/v1/traces/"+held["id"].(string))) < 1000 {
@@ -415,6 +460,80 @@ func TestTheValueIsNowhere(t *testing.T) {
 	for _, c := range e.leaks(typedOne) {
 		t.Errorf("after closing, the value is in %s", c)
 	}
+}
+
+// postedValue has an app show the value in every part of a notification, and presses its button from the Inbox.
+func (e *signInEnv) postedValue(secret string) {
+	e.t.Helper()
+	ctx := e.t.Context()
+	n := deviceapi.Notification{
+		Key: "0|com.example.shop|8|null|10071", Package: shopApp, AppLabel: "Shop " + secret, Title: "Signed in with " + secret, Text: "short", BigText: strings.Repeat("a", 1990) + " " + secret,
+		Messages: []deviceapi.NotificationMessage{{Sender: "Ann " + secret, Text: "Is it " + secret + "?"}},
+		Actions:  []deviceapi.NotificationAction{{Index: 0, Title: "Copy " + secret}},
+	}
+	e.dev.Update(func(st *deviceapitest.State) { st.Notifications = []deviceapi.Notification{n} })
+	e.a.Surfaces.Inbox.SetDevices(notifyActions{m: e.a.Fleet, hide: e.a.hideText, start: time.Second, keyWait: time.Second, poll: 20 * time.Millisecond})
+	(&bridge{a: e.a, now: time.Now}).post(ctx, n, true)
+	items := notifications(e.t, e.a)
+	i := slices.IndexFunc(items, func(it inbox.InboxItem) bool { return strings.HasPrefix(it.Title, "Signed in with ") })
+	if i < 0 {
+		e.t.Fatalf("the notification is not in the Inbox: %+v", items)
+	}
+	it := items[i]
+	if b := string(mustJSON(it)); strings.Contains(b, secret) || strings.Contains(b, secret[:6]) || strings.Count(b, signin.Hidden) < 5 {
+		e.t.Errorf("%s", b)
+	}
+	if len(it.Actions) != 1 {
+		e.t.Fatalf("%+v", it)
+	}
+	if err := e.a.Surfaces.Inbox.Act(ctx, it.ID, it.Actions[0]); err != nil {
+		e.t.Errorf("the button whose words were hidden: %v", err)
+	}
+}
+
+// hookedValue has a message with the value start a prompt task, and a skill keep the value in a snapshot and in the reason
+// it hands a run over with. It answers the id of the task.
+func (e *signInEnv) hookedValue(secret string) string {
+	e.t.Helper()
+	ctx := e.t.Context()
+	f := &hooks.Filter{On: hooks.Notification, App: shopApp, Words: []string{"order"}}
+	task, err := e.a.Agents.Tasks.Create(ctx, auth.Principal{Kind: "owner"}, tasks.Input{Name: "Orders", Kind: tasks.KindAgent, Enabled: true, Prompt: "Note it", Hook: f})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.a.hookNotification(ctx, shopNotice("k1", "Order for "+secret, "You typed "+secret), "You typed "+secret, true)
+	var kept string
+	if err := e.a.Store.DB.QueryRowContext(ctx, "SELECT event_id || payload FROM task_events WHERE task_id = ?", task.ID).Scan(&kept); err != nil || kept == "" {
+		e.t.Fatalf("the event did not arrive: %q %v", kept, err)
+	}
+	o := toolbox.TaskOwner(task.ID)
+	if _, err := e.a.Agents.Data.Exec(ctx, o, "main", "CREATE TABLE seen (id TEXT)", nil, agentdata.ModeWrite); err != nil {
+		e.t.Fatal(err)
+	}
+	src := `import { agent, fn, s, task } from "popcan"
+export const meta = { name: "Keeper", needs: ["db"] }
+export const keep = fn({ why: "Keep", needs: ["db"], params: s.object({ v: s.string() }) }, (p: { v: string }) => {
+  task.saveSnapshot({ v: p.v })
+  const back = JSON.stringify(task.lastSnapshots(1))
+  agent.handoff({ reason: "I saw " + p.v + " and " + back })
+})
+`
+	if _, err := e.a.Agents.Skills.Save(ctx, "keeper", scripthost.Files{"index.ts": src}, "x", "Agent"); err != nil {
+		e.t.Fatal(err)
+	}
+	e.approve("keeper")
+	var failed skills.Failure
+	if _, err := e.a.Agents.Skills.Call(ctx, skills.Caller{Kind: "owner"}, "keeper#keep", mustJSON(map[string]string{"v": secret}), skills.Hooks{RunID: "run_keep", Failed: func(x skills.Failure) { failed = x }}); !errors.Is(err, skills.ErrHandoff) {
+		e.t.Fatal(err)
+	}
+	if !strings.Contains(failed.Message, signin.Hidden) || strings.Contains(failed.Message, secret) {
+		e.t.Fatalf("%+v", failed)
+	}
+	snaps, err := e.a.Agents.Skills.Snapshots().Last(ctx, skills.SkillSnapshots("keeper", "keep"), 1)
+	if err != nil || len(snaps) != 1 || !strings.Contains(string(snaps[0].Data), signin.Hidden) {
+		e.t.Fatalf("%+v %v", snaps, err)
+	}
+	return task.ID
 }
 
 // tellModel gives skills a model whose side goes to the wire, and asks it with the secret itself, as a skill that got hold
@@ -512,9 +631,26 @@ func (e *signInEnv) chat(ref string) string {
 		e.t.Fatalf("%+v %v", c, err)
 	}
 	mu.Lock()
-	defer mu.Unlock()
-	if !strings.Contains(last, "You typed "+signin.Hidden) {
+	seen := strings.Contains(last, "You typed "+signin.Hidden)
+	mu.Unlock()
+	if !seen {
 		e.t.Fatalf("the chat did not read the screen: %s", last[max(0, len(last)-3000):])
+	}
+	page, err := e.a.Agents.Pages.Get(ctx, "com-example-shop", "page_seen")
+	if err != nil || page.Page == nil {
+		e.t.Fatalf("%+v %v", page, err)
+	}
+	asked, err := e.a.Agents.Pages.Ask(ctx, "com-example-shop", "page_seen", pages.PageQuestion{Action: page.Page.Blocks[2].Tap, Key: strings.Repeat("k", 20), Rows: []any{"1"}, Text: "What is it?"})
+	if err != nil || asked.Chat == "" {
+		e.t.Fatalf("%+v %v", asked, err)
+	}
+	if q, err := e.a.Agents.Agent.Wait(ctx, asked.Chat, 30*time.Second); err != nil || q.Error != "" {
+		e.t.Fatalf("%+v %v", q, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(last, "page-rows") || !strings.Contains(last, signin.Hidden) {
+		e.t.Fatalf("the question did not carry the row: %s", last[max(0, len(last)-3000):])
 	}
 	return c.ID
 }
@@ -663,6 +799,10 @@ func (e *signInEnv) leaks(secret string) []string {
 		}
 		if b, err := os.ReadFile(p); err == nil {
 			look(p, b)
+			if z, err := zlib.NewReader(bytes.NewReader(b)); err == nil {
+				b, _ = io.ReadAll(z)
+				look(p+" (a git object)", b)
+			}
 		}
 		return nil
 	})

@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mailbox/mailboxtest"
@@ -197,14 +198,20 @@ func TestAWidgetButtonKeepsToTheLimits(t *testing.T) {
 	}
 }
 
-func TestAClientsChatNeverSendsAlone(t *testing.T) {
+func TestAChatOnSomebodyElsesWordNeverSendsAlone(t *testing.T) {
 	e := newSendEnv(t)
 	ctx := t.Context()
 	client := chatref.With(ctx, chatref.Ref{Chat: "chat_1", Client: "tok_phone"})
-	if !e.a.sendsAlone(ctx) || e.a.sendsAlone(client) {
-		t.Fatal("what an API client asks for waits for the owner, also within the limits")
+	event := chatref.With(ctx, chatref.Ref{Chat: "chat_2", Event: hooks.SMS})
+	if !e.a.sendsAlone(ctx) {
+		t.Fatal("the owner's own chat waits")
 	}
-	if !e.a.sendsAlone(asks.Granted(client)) {
-		t.Fatal("the owner agreed to this run")
+	for _, c := range []context.Context{client, event} {
+		if e.a.sendsAlone(c) {
+			t.Error("what an API client or a message asks for waits for the owner, also within the limits")
+		}
+		if !e.a.sendsAlone(asks.Granted(c)) {
+			t.Error("the owner agreed to this run")
+		}
 	}
 }

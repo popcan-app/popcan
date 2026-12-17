@@ -7,17 +7,21 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/schedule"
 	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 var (
@@ -26,6 +30,12 @@ var (
 	ErrTooMany     = errors.New("tasks: too many tasks")
 	ErrUnavailable = errors.New("tasks: agent tasks are unavailable")
 	ErrStorage     = errors.New("tasks: storage failure")
+	// ErrBusy: the agent cannot start one more chat now, and can later.
+	ErrBusy    = errors.New("tasks: the agent is busy")
+	ErrOwned   = errors.New("tasks: a skill declares this task; change it in the skill, or turn it off")
+	ErrByEvent = errors.New("tasks: a hook of a skill runs only when its event comes")
+	ErrFile    = errors.New("tasks: the file of this task changed, open the task again")
+	ErrCron    = schedule.ErrCron
 	// ErrLimits: only the owner sets, raises or drops the sending limits of a task.
 	ErrLimits = errors.New("tasks: only the owner changes a task's sending limits")
 	// ErrRecent: the owner has to sign in again before they raise a sending limit.
@@ -38,12 +48,13 @@ const (
 	KindAgent  = "agent"
 
 	MaxTasks     = 500
-	MaxPrompt    = 4000
+	MaxPrompt    = workspace.MaxTaskPrompt
+	MaxCronLen   = schedule.MaxCronLen
 	MaxParams    = 16 << 10
 	MaxScheduled = 5
 
 	MaxAgentTasks = 20
-	MinAgentGap   = 15 * time.Minute
+	MinAgentGap   = schedule.MinAgentGap
 	maxEarly      = 256
 
 	StatusStarted   = "running"
@@ -59,9 +70,24 @@ const (
 	StatusAppMissing = "app-missing"
 	// StatusEditing: somebody edits the skill; the slot passes without a run.
 	StatusEditing = "skipped-editing"
+	// StatusNoAccess: a setting keeps the events of this hook from skills and agents.
+	StatusNoAccess = "no-access"
+	// StatusQueueFull: too many events wait for this task, so one was dropped.
+	StatusQueueFull = "queue-full"
+	// StatusLoop: the runs of this hook seemed to cause their own events, so it rests for a while.
+	StatusLoop = "loop"
+	// StatusBadFile: the task's file cannot be read, so the task is off.
+	StatusBadFile = "bad-file"
+	// StatusNotAllowed: whoever changed the task's file may not have this run, so the task is off.
+	StatusNotAllowed = "not-allowed"
 )
 
-var Events = []string{"server-started", "device-started", "apk-installed"}
+// Cron is the schedule of a task.
+type Cron = schedule.Cron
+
+func ParseCron(expr string) (Cron, error) { return schedule.ParseCron(expr) }
+
+var Events = workspace.TaskEvents
 
 type Task struct {
 	ID         string          `json:"id"`
@@ -70,9 +96,13 @@ type Task struct {
 	Enabled    bool            `json:"enabled"`
 	Cron       string          `json:"cron,omitempty"`
 	Event      string          `json:"event,omitempty"`
+	Hook       *hooks.Filter   `json:"hook,omitempty" doc:"The events that start the task, narrowed to what it may read"`
 	Ref        string          `json:"ref,omitempty"`
 	Params     json.RawMessage `json:"params,omitempty"`
 	Prompt     string          `json:"prompt,omitempty"`
+	Model      string          `json:"model,omitempty" doc:"The model role of a prompt: empty for the agent's model, or fast"`
+	Source     string          `json:"source,omitempty" doc:"Where the task is kept: skill:<slug> for a hook a skill declares, file:<slug> for a prompt in tasks/<slug>/TASK.md"`
+	RestUntil  int64           `json:"restUntil,omitempty" doc:"The hook seemed to cause its own events and takes none until then"`
 	Profile    int             `json:"profile"`
 	Display    int             `json:"display"`
 	NextAt     int64           `json:"nextAt,omitempty"`
@@ -86,6 +116,9 @@ type Task struct {
 	CreatedAt  int64           `json:"createdAt"`
 	UpdatedAt  int64           `json:"updatedAt"`
 
+	// Fired is the event that starts this run.
+	Fired  *hooks.Event `json:"-"`
+	key    string
 	Limits *sendlimits.SendLimitSet `json:"sendLimits,omitempty" doc:"The owner's limits on the SMS and mail this task sends without asking; missing means only the server's limits"`
 }
 
@@ -95,9 +128,11 @@ type Input struct {
 	Enabled bool            `json:"enabled"`
 	Cron    string          `json:"cron,omitempty" maxLength:"120"`
 	Event   string          `json:"event,omitempty" maxLength:"40"`
+	Hook    *hooks.Filter   `json:"hook,omitempty"`
 	Ref     string          `json:"ref,omitempty" maxLength:"130"`
 	Params  json.RawMessage `json:"params,omitempty"`
 	Prompt  string          `json:"prompt,omitempty" maxLength:"4000"`
+	Model   string          `json:"model,omitempty" enum:"agent,fast"`
 	Profile int             `json:"profile,omitempty" minimum:"0" maximum:"999"`
 	Display int             `json:"display,omitempty" minimum:"0" maximum:"64"`
 
@@ -134,6 +169,15 @@ type Service struct {
 	agent     Agent
 	onRefused func(Task, string)
 	early     map[string]string
+	onEvent   func(Task, Notice)
+	onDeleted func(ctx context.Context, id string)
+	ended     map[string]time.Time
+	readable  func(ctx context.Context, kind, id string) bool
+	files     Files
+	filesMu   sync.Mutex
+	pumpMu    sync.Mutex
+	wake      chan struct{}
+	boot      int64
 	stop      context.CancelFunc
 	wg        sync.WaitGroup
 }
@@ -142,7 +186,7 @@ func New(q *db.Queries, r Runs, a Access, now func() time.Time, loc *time.Locati
 	if loc == nil {
 		loc = time.UTC
 	}
-	return &Service{q: q, runs: r, access: a, now: now, loc: loc, early: map[string]string{}}
+	return &Service{q: q, runs: r, access: a, now: now, loc: loc, early: map[string]string{}, ended: map[string]time.Time{}, wake: make(chan struct{}, 1), boot: now().Unix()}
 }
 
 func (s *Service) location() *time.Location {
@@ -257,21 +301,40 @@ func (s *Service) Validate(in Input) (Input, error) {
 			return in, ErrInvalid
 		}
 		in.Ref = slug + "#" + fn
-		in.Prompt = ""
+		in.Prompt, in.Model = "", ""
 		if len(in.Params) > MaxParams || (len(in.Params) > 0 && !json.Valid(in.Params)) {
 			return in, ErrInvalid
 		}
 	case KindAgent:
-		in.Prompt = textcap.Clean(in.Prompt, MaxPrompt)
+		in.Prompt = strings.TrimSpace(textcap.Clean(in.Prompt, MaxPrompt))
 		if in.Prompt == "" {
+			return in, ErrInvalid
+		}
+		if in.Model == workspace.TaskModels[0] {
+			in.Model = ""
+		}
+		if in.Model != "" && !slices.Contains(workspace.TaskModels, in.Model) {
 			return in, ErrInvalid
 		}
 		in.Ref, in.Params = "", nil
 	default:
 		return in, ErrInvalid
 	}
-	if (in.Cron == "") == (in.Event == "") {
+	starts := 0
+	for _, on := range []bool{in.Cron != "", in.Event != "", in.Hook != nil} {
+		if on {
+			starts++
+		}
+	}
+	if starts > 1 || starts == 0 && in.Kind == KindScript {
 		return in, ErrInvalid
+	}
+	if in.Hook != nil {
+		f, err := in.Hook.Valid()
+		if err != nil {
+			return in, err
+		}
+		in.Hook = &f
 	}
 	if in.Cron != "" {
 		c, err := ParseCron(in.Cron)
@@ -327,7 +390,8 @@ func (s *Service) Create(ctx context.Context, by auth.Principal, in Input) (Task
 
 // AgentCreate saves a task an agent made, within MaxAgentTasks per agent and MinAgentGap between runs.
 func (s *Service) AgentCreate(ctx context.Context, m Maker, in Input) (Task, error) {
-	if m.Key == "" {
+	// An agent asks for a hook with a file, which the owner reads with its filter.
+	if m.Key == "" || in.Hook != nil {
 		return Task{}, ErrAgentDenied
 	}
 	n, err := s.q.CountAgentTasks(ctx, m.Key)
@@ -355,6 +419,23 @@ func (s *Service) create(ctx context.Context, by saver, in Input) (Task, error) 
 	if n >= MaxTasks {
 		return Task{}, ErrTooMany
 	}
+	if in.Kind != KindAgent || s.files == nil {
+		return s.insert(ctx, by, in, "", "")
+	}
+	s.filesMu.Lock()
+	defer s.filesMu.Unlock()
+	slug, key, err := s.writeFile(Task{}, &in, by)
+	if err != nil {
+		return Task{}, err
+	}
+	t, err := s.insert(ctx, by, in, SourceFile+slug, key)
+	if err != nil {
+		_ = s.dropFile(Task{Source: SourceFile + slug, key: key})
+	}
+	return t, err
+}
+
+func (s *Service) insert(ctx context.Context, by saver, in Input, source, key string) (Task, error) {
 	now := s.now()
 	id := ids.New("task_")
 	limits, err := s.newLimits(ctx, by, "", in)
@@ -368,7 +449,7 @@ func (s *Service) create(ctx context.Context, by saver, in Input) (Task, error) 
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
 		Params: string(in.Params), Prompt: in.Prompt, Profile: int64(in.Profile), Display: int64(in.Display),
 		NextAt: s.nextAt(in.Enabled, in.Cron, now), CreatedAt: now.Unix(), UpdatedAt: now.Unix(), TokenID: by.token,
-		Agent: by.agent, AgentLabel: by.label, AgentConnection: by.connection,
+		Agent: by.agent, AgentLabel: by.label, AgentConnection: by.connection, Hook: hookText(in.Hook), Model: in.Model, Source: source, SourceKey: key,
 	})
 	if err != nil {
 		if limits != nil {
@@ -392,6 +473,9 @@ func (s *Service) AgentUpdate(ctx context.Context, m Maker, id string, in Input)
 	if _, err := s.AgentGet(ctx, m, id); err != nil {
 		return Task{}, err
 	}
+	if in.Hook != nil {
+		return Task{}, ErrAgentDenied
+	}
 	return s.update(ctx, m.saver(), id, in)
 }
 
@@ -403,25 +487,51 @@ func (s *Service) update(ctx context.Context, by saver, id string, in Input) (Ta
 	if err := s.allowed(ctx, by, in); err != nil {
 		return Task{}, err
 	}
+	s.filesMu.Lock()
+	defer s.filesMu.Unlock()
+	old, err := s.Get(ctx, id)
+	if err != nil {
+		return Task{}, err
+	}
+	if strings.HasPrefix(old.Source, SourceSkill) {
+		return Task{}, ErrOwned
+	}
 	limits, err := s.newLimits(ctx, by, id, in)
 	if err != nil {
 		return Task{}, err
 	}
-	if by == (saver{}) {
-		old, err := s.Get(ctx, id)
-		if err != nil {
+	if by == (saver{}) && old.Agent != "" && sameRun(old, in) {
+		by = old.maker()
+	}
+	source, key := "", ""
+	if s.files != nil {
+		if in.Kind == KindAgent {
+			slug, k, err := s.writeFile(old, &in, by)
+			if err != nil {
+				return Task{}, err
+			}
+			source, key = SourceFile+slug, k
+		} else if err := s.dropFile(old); err != nil {
 			return Task{}, err
 		}
-		if old.Agent != "" && sameRun(old, in) {
-			by = saver{agent: old.Agent, label: old.AgentLabel, connection: old.Connection}
-		}
 	}
-	now := s.now()
+	t, err := s.replace(ctx, by, old, in, source, key)
+	if err != nil || limits == nil {
+		return t, err
+	}
+	if s.limits.SetTask(ctx, id, *limits) != nil {
+		return Task{}, ErrStorage
+	}
+	return s.Get(ctx, id)
+}
+
+func (s *Service) replace(ctx context.Context, by saver, old Task, in Input, source, key string) (Task, error) {
+	now, id := s.now(), old.ID
 	n, err := s.q.UpdateTask(ctx, db.UpdateTaskParams{
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
 		Params: string(in.Params), Prompt: in.Prompt, Profile: int64(in.Profile), Display: int64(in.Display),
 		NextAt: s.nextAt(in.Enabled, in.Cron, now), UpdatedAt: now.Unix(), TokenID: by.token, Agent: by.agent, AgentLabel: by.label,
-		AgentConnection: by.connection,
+		AgentConnection: by.connection, Hook: hookText(in.Hook), Model: in.Model,
 	})
 	if err != nil {
 		return Task{}, ErrStorage
@@ -429,15 +539,27 @@ func (s *Service) update(ctx context.Context, by saver, id string, in Input) (Ta
 	if n == 0 {
 		return Task{}, ErrNotFound
 	}
-	if limits != nil && s.limits.SetTask(ctx, id, *limits) != nil {
+	if err := s.q.SetTaskSource(ctx, db.SetTaskSourceParams{Source: source, SourceKey: key, ID: id}); err != nil {
 		return Task{}, ErrStorage
+	}
+	if !in.Enabled || hookText(old.Hook) != hookText(in.Hook) {
+		_ = s.q.DropTaskEvents(ctx, id)
+	}
+	_ = s.q.SetTaskRest(ctx, db.SetTaskRestParams{ID: id})
+	if old.Kind != in.Kind || old.Ref != in.Ref {
+		_ = s.q.DeleteTaskSnapshots(ctx, id)
 	}
 	return s.Get(ctx, id)
 }
 
 // sameRun: the owner's edit leaves what the task runs as the agent wrote it, so the task stays the agent's.
 func sameRun(old Task, in Input) bool {
-	return old.Kind == in.Kind && old.Ref == in.Ref && old.Prompt == in.Prompt && compactJSON(old.Params) == compactJSON(in.Params)
+	return old.Kind == in.Kind && hookText(old.Hook) == hookText(in.Hook) && old.Ref == in.Ref && old.Prompt == in.Prompt && compactJSON(old.Params) == compactJSON(in.Params)
+}
+
+// sameStart: nothing changed in when the task runs, on which model and in which profile.
+func sameStart(old Task, in Input) bool {
+	return old.Cron == in.Cron && old.Event == in.Event && old.Model == in.Model && old.Profile == in.Profile
 }
 
 func compactJSON(raw json.RawMessage) string {
@@ -474,6 +596,22 @@ func (s *Service) SetEnabled(ctx context.Context, by auth.Principal, id string, 
 			return Task{}, err
 		}
 	}
+	s.filesMu.Lock()
+	defer s.filesMu.Unlock()
+	if s.files != nil && t.Kind == KindAgent && t.Enabled != on {
+		in := t.input()
+		in.Enabled = on
+		slug, key, err := s.writeFile(t, &in, t.maker())
+		if err != nil {
+			return Task{}, err
+		}
+		if err := s.q.SetTaskSource(ctx, db.SetTaskSourceParams{Source: SourceFile + slug, SourceKey: key, ID: id}); err != nil {
+			return Task{}, ErrStorage
+		}
+	}
+	if !on {
+		_ = s.q.DropTaskEvents(ctx, id)
+	}
 	now := s.now()
 	if _, err := s.q.SetTaskEnabled(ctx, db.SetTaskEnabledParams{ID: id, Enabled: b2i(on), NextAt: s.nextAt(on, t.Cron, now), UpdatedAt: now.Unix()}); err != nil {
 		return Task{}, ErrStorage
@@ -482,12 +620,35 @@ func (s *Service) SetEnabled(ctx context.Context, by auth.Principal, id string, 
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {
+	s.filesMu.Lock()
+	defer s.filesMu.Unlock()
+	t, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if strings.HasPrefix(t.Source, SourceSkill) {
+		return ErrOwned
+	}
+	if err := s.dropFile(t); err != nil {
+		return err
+	}
+	return s.remove(ctx, id)
+}
+
+// OnDeleted is told when a task is gone, to clean up what it kept.
+func (s *Service) OnDeleted(f func(ctx context.Context, id string)) { s.onDeleted = f }
+
+func (s *Service) remove(ctx context.Context, id string) error {
 	n, err := s.q.DeleteTask(ctx, id)
 	if err != nil {
 		return ErrStorage
 	}
 	if n == 0 {
 		return ErrNotFound
+	}
+	_ = s.q.DeleteTaskSnapshots(ctx, id)
+	if s.onDeleted != nil {
+		s.onDeleted(ctx, id)
 	}
 	if s.limits != nil {
 		_ = s.limits.TaskGone(context.WithoutCancel(ctx), id)
@@ -537,6 +698,9 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id string) (Tas
 	if err != nil {
 		return Task{}, err
 	}
+	if t.Kind == KindScript && t.Hook != nil {
+		return Task{}, ErrByEvent
+	}
 	caller, err := s.caller(ctx, t, token)
 	if err != nil {
 		return Task{}, err
@@ -569,6 +733,9 @@ func (s *Service) trigger(ctx context.Context, t Task) error {
 		}
 		_ = s.q.SetTaskLast(ctx, db.SetTaskLastParams{ID: t.ID, LastAt: s.now().Unix(), LastStatus: status, LastRunID: t.LastRunID})
 		return err
+	}
+	if err == nil {
+		err = s.hookAllowed(ctx, t, caller)
 	}
 	if err == nil && t.Kind == KindScript && s.access.Skills != nil {
 		if ame, ok := errors.AsType[*skills.AppMissingError](s.access.Skills.Ready(ctx, caller, t.Ref)); ok {
@@ -624,7 +791,7 @@ func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) erro
 	case KindScript:
 		var r runs.SkillRun
 		r, err = s.runs.Submit(ctx, runs.Request{
-			Ref: t.Ref, Params: t.Params, Caller: caller, CallerLabel: t.Name,
+			Ref: t.Ref, Params: withEvent(t.Params, t.Fired), Event: eventKind(t.Fired), Caller: caller, CallerLabel: t.Name,
 			TaskID: t.ID, Profile: t.Profile, Display: t.Display,
 		})
 		runID = r.ID
@@ -655,6 +822,12 @@ func (s *Service) Report(ctx context.Context, taskID, runID, status string) {
 	if taskID == "" {
 		return
 	}
+	if status != runs.StatusWaiting {
+		s.mu.Lock()
+		s.ended[taskID] = s.now()
+		s.mu.Unlock()
+	}
+	defer s.kick()
 	t, err := s.Get(ctx, taskID)
 	if err != nil {
 		return
@@ -685,6 +858,7 @@ func (s *Service) Tick(ctx context.Context) int {
 			n++
 		}
 	}
+	s.Pump(ctx)
 	return n
 }
 
@@ -708,6 +882,8 @@ func (s *Service) Fire(ctx context.Context, event string) int {
 func (s *Service) Start(ctx context.Context, every time.Duration) {
 	base, stop := context.WithCancel(context.WithoutCancel(ctx))
 	s.stop = stop
+	// A repair does not outlive the server, and a task that waits for one would never run again.
+	_ = s.q.EndTaskRepairs(ctx)
 	s.wg.Go(func() {
 		tk := time.NewTicker(every)
 		defer tk.Stop()
@@ -717,6 +893,13 @@ func (s *Service) Start(ctx context.Context, every time.Duration) {
 				return
 			case <-tk.C:
 				s.Tick(base)
+			case <-s.wake:
+				select {
+				case <-base.Done():
+					return
+				case <-time.After(kickDelay):
+				}
+				s.Pump(base)
 			}
 		}
 	})
@@ -747,10 +930,13 @@ func fromRow(r db.Task) Task {
 		ID: r.ID, Name: r.Name, Kind: r.Kind, Enabled: r.Enabled != 0, Cron: r.Cron, Event: r.Event, Ref: r.Ref, Prompt: r.Prompt,
 		Profile: int(r.Profile), Display: int(r.Display), NextAt: r.NextAt, LastAt: r.LastAt, LastStatus: r.LastStatus, LastRunID: r.LastRunID, TokenID: r.TokenID,
 		Agent: r.Agent, AgentLabel: r.AgentLabel, Connection: r.AgentConnection,
-		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Model: r.Model, Source: r.Source, RestUntil: r.RestUntil, key: r.SourceKey,
 	}
 	if r.Params != "" {
 		t.Params = json.RawMessage(r.Params)
+	}
+	if f, ok := hooks.Parse(r.Hook); ok {
+		t.Hook = &f
 	}
 	return t
 }
@@ -828,7 +1014,7 @@ func (s *Service) DeleteSkill(ctx context.Context, slug string) error {
 		return err
 	}
 	for _, t := range list {
-		if err := s.Delete(ctx, t.ID); err != nil && !errors.Is(err, ErrNotFound) {
+		if err := s.remove(ctx, t.ID); err != nil && !errors.Is(err, ErrNotFound) {
 			return err
 		}
 	}

@@ -1,6 +1,19 @@
 import { describe, expect, test } from "bun:test"
-import type { BackupItem } from "../api/api.gen"
-import { PHONE, SERVER, attemptsOf, holds, kindOf, labelOf, restoringFor, rowsOf } from "./backups-model"
+import type { BackupContent, BackupItem } from "../api/api.gen"
+import {
+  PHONE,
+  SERVER,
+  attemptsOf,
+  contentId,
+  contentName,
+  contentReason,
+  holds,
+  kindOf,
+  labelOf,
+  newestContents,
+  restoringFor,
+  rowsOf,
+} from "./backups-model"
 
 const at = Date.UTC(2026, 11, 4, 12) / 1000
 
@@ -11,6 +24,7 @@ const b = (over: Partial<BackupItem>): BackupItem => ({
   created: at,
   size: 1,
   parts: ["database"],
+  contents: [],
   devices: [],
   pinned: false,
   encrypted: false,
@@ -69,4 +83,16 @@ describe("backups model", () => {
     expect(restoringFor({ id: "bk_full", phoneOnly: true }, SERVER)).toBeNull()
     expect(restoringFor(undefined, SERVER)).toBeNull()
   })
+})
+
+test("the newest finished server backup says what skills asked for", () => {
+  const c: BackupContent = { kind: "app", owner: "skill:shop", app: "com.shop", path: "files/a.db", files: 1, bytes: 5 }
+  const contents = [c]
+  const old = b({ id: "bk_old", created: at - 10, contents })
+  const bad = b({ id: "bk_bad", created: at + 10, status: "failed", contents })
+  expect(newestContents([old, bad])?.id).toBe("bk_old")
+  expect(newestContents([old, b({ id: "bk_new" })])).toBeUndefined()
+  expect(contentName(c)).toBe("shop · com.shop · files/a.db")
+  expect(contentId(c)).not.toBe(contentId({ ...c, owner: "task:shop" }))
+  expect(contentReason("phone-off")).toBe("phoneOff")
 })

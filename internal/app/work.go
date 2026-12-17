@@ -160,7 +160,7 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 		if w, err = r.works.Begin(kind, callerKey(req.Caller.Kind, req.Caller.ID), label, 0); err != nil {
 			return nil, "", nil, err
 		}
-		acquire, release = r.works.Acquire, func() { r.works.End(w) }
+		acquire, release = r.works.Acquire, func() { r.works.Finish(w) }
 	}
 	err := acquire(ctx, w, r.need(ctx, req), runLeaseWait)
 	if err != nil {
@@ -173,10 +173,35 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 	return work.With(ctx, w), w.ID, release, nil
 }
 
+// shape is the screen the skill declared, for a run that did not choose a display itself. One that goes on after a wait gets
+// a new display: the old one may be gone.
+func (r runLeases) shape(ctx context.Context, req runs.Request) (slots.Shape, bool) {
+	if req.Work != nil || req.Display != 0 && req.ResumeOf == "" {
+		return slots.Shape{}, false
+	}
+	slug, _, err := skills.ParseRef(req.Ref)
+	if err != nil {
+		return slots.Shape{}, false
+	}
+	d, ok := r.skills.Geometry(ctx, slug)
+	return slots.Shape{Width: d.Width, Height: d.Height, DPI: d.DPI}, ok
+}
+
+func (r runLeases) Display(ctx context.Context) (int, bool) {
+	w, ok := work.From(ctx)
+	if !ok {
+		return 0, false
+	}
+	return r.works.DisplayOf(w)
+}
+
 func (r runLeases) need(ctx context.Context, req runs.Request) work.Need {
 	n := work.Need{Display: req.Display, DisplaySet: true}
 	if r.skills == nil {
 		return n
+	}
+	if s, ok := r.shape(ctx, req); ok {
+		n = work.Need{Shape: s}
 	}
 	apps, res, err := r.skills.Lease(ctx, req.Ref)
 	if err != nil {

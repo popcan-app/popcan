@@ -18,10 +18,10 @@ func (a *App) sendLimits(ctx context.Context) sendlimits.SendLimitSet {
 	return sendlimits.FromSettings(func(key string) string { return a.Settings.Get(ctx, key) })
 }
 
-// sendsAlone: a skill run was agreed to as a whole before it sends, an API client's chat always waits, everybody else
-// follows the switch.
+// sendsAlone: a skill run was agreed to as a whole before it sends, a chat of an API client or one that a message
+// started always waits, everybody else follows the switch.
 func (a *App) sendsAlone(ctx context.Context) bool {
-	return asks.IsGranted(ctx) || chatref.Client(ctx) == "" && a.Settings.Bool(ctx, "approvals.auto")
+	return asks.IsGranted(ctx) || chatref.Client(ctx) == "" && chatref.Event(ctx) == "" && a.Settings.Bool(ctx, "approvals.auto")
 }
 
 // chatTask is the task whose agent chat makes this call.

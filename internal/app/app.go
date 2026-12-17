@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -29,9 +30,13 @@ import (
 	"github.com/popcan-app/popcan/internal/ddns"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/gitssh"
+	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/housekeeping"
+	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/permpolicy"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/shell"
@@ -67,13 +72,21 @@ type App struct {
 	Installs   *appinstall.Service
 	History    *apphistory.Service
 
+	GitAccess *gitssh.Access
+
 	Audit        *audit.Log
 	fakePhone    *fake.Provider
 	Notify       *notify.Router
 	Housekeeping *housekeeping.Service
 
 	watchNotifications func(context.Context, fleet.Device)
+	hooks              *hooks.Hub
+	gate               hookGate
 	presence           atomic.Pointer[presence]
+	declared           atomic.Pointer[inForce]
+	declaredMu         sync.Mutex
+	netApply           atomic.Pointer[netapply.Applier]
+	perms              *permpolicy.Applier
 	closers            []func() error
 
 	// telephony are providers that take the place of the built-in ones of their kind.
@@ -92,7 +105,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		return nil, err
 	}
 	now := time.Now
-	a := &App{Config: cfg, Store: st, Log: log}
+	a := &App{Config: cfg, Store: st, Log: log, hooks: hooks.NewHub(time.Now)}
 	for _, o := range opts {
 		o(a)
 	}

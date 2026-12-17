@@ -299,3 +299,36 @@ func TestProfileTargetsSeparateAndExclusivePerUser(t *testing.T) {
 		t.Fatalf("duplicate @10 should queue: %+v %v", dup, err)
 	}
 }
+
+func TestShapesDoNotShareADisplay(t *testing.T) {
+	c := NewCore(3)
+	wide := Shape{Width: 1280, Height: 720, DPI: 240}
+	take := func(id string, s Shape) Decision {
+		t.Helper()
+		r := req(KindRun, id, SurfaceAny, "app."+id)
+		r.Shape = s
+		d, err := c.Submit(r, t0)
+		if err != nil || d.Lease == nil {
+			t.Fatalf("%+v %v", d, err)
+		}
+		return d
+	}
+	a := take("a", wide)
+	if !a.CreateDisplay || a.Shape != wide {
+		t.Fatalf("%+v", a)
+	}
+	if _, err := c.Release(a.Lease.ID, t0); err != nil {
+		t.Fatal(err)
+	}
+	if b := take("b", Shape{}); !b.CreateDisplay || b.Lease.Display == a.Lease.Display {
+		t.Fatalf("a plain request got the wide display: %+v", b)
+	}
+	if again := take("c", wide); again.CreateDisplay || again.Lease.Display != a.Lease.Display {
+		t.Fatalf("the wide display was not used again: %+v", again)
+	}
+	r := req(KindRun, "d", SurfaceAny, "app.d")
+	r.Shape = Shape{Width: 1, Height: 1, DPI: 1}
+	if _, err := c.Submit(r, t0); err == nil {
+		t.Fatal("a one pixel display")
+	}
+}

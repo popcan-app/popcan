@@ -16,6 +16,7 @@ import {
   Mail,
   MessageSquare,
   Newspaper,
+  PanelsTopLeft,
   Phone,
   Server,
   Settings,
@@ -38,6 +39,7 @@ export type SectionId =
   | "sip"
   | "contacts"
   | "calendar"
+  | "pages"
   | "wallet"
   | "vault"
   | "data"
@@ -94,6 +96,7 @@ export const SECTION_GROUPS: readonly SectionGroup[] = [
   {
     labelKey: "shell.group.data",
     sections: [
+      { id: "pages", path: "/pages", icon: PanelsTopLeft, agent: true },
       { id: "wallet", path: "/wallet", icon: CreditCard, countKey: "shell.count.wallet", agent: true },
       { id: "vault", path: "/stash", icon: KeyRound, countKey: "shell.count.vault" },
       { id: "data", path: "/apps-data", icon: Database },

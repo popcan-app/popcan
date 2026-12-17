@@ -1,125 +1,26 @@
-import {
-  Button,
-  DataGrid,
-  Dialog,
-  DialogContent,
-  IconButton,
-  Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  type GridCell,
-} from "@popcan/ui"
-import { ArrowLeft, Filter, ListTree, X } from "lucide-react"
+import { Button, DataGrid, Dialog, DialogContent, type GridCell } from "@popcan/ui"
+import { ArrowLeft, ListTree } from "lucide-react"
 import { useDeferredValue, useState } from "react"
-import { viewsTable, type RowFilter, type TableColumn } from "../api/api.gen"
+import { viewsTable, type RowFilter } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { toRows } from "../pages/agentdata-model"
 import { useQuery } from "./use-query"
-import { filterOf, gridColumns, opsFor, type FilterOp } from "./view-table"
+import { gridColumns } from "./view-table"
+import { TableTools } from "./view-table-tools"
 
-/** Which table: that of a widget in the size it is shown in, or of a Wallet item by its key. */
+/** Which table: that of a widget in the size it is shown in, of a Wallet item by its key or of a page by its id. */
 export interface ViewTableRef {
   skill: string
   view: string
   title: string
   size?: "s" | "m" | "l" | "w"
   item?: string
+  /** The row whose child table is shown at once. */
+  parent?: { key: unknown }
 }
 
 const PAGE = 100
-const MAX_FILTERS = 6
-
-function FilterRow({ columns, onAdd }: { columns: readonly TableColumn[]; onAdd: (f: RowFilter) => void }) {
-  const [name, setName] = useState(columns[0]?.name ?? "")
-  const column = columns.find((c) => c.name === name) ?? columns[0]
-  const ops = column ? opsFor(column.kind) : []
-  const [picked, setPicked] = useState<FilterOp>()
-  const [value, setValue] = useState("")
-  if (!column) return null
-  const op = ops.find((o) => o === picked) ?? ops[0] ?? "is"
-  const next = filterOf(column, op, column.kind === "bool" ? value || "yes" : value)
-  return (
-    <form
-      className="flex min-w-0 flex-wrap items-center gap-1.5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!next) return
-        onAdd(next)
-        setValue("")
-      }}
-    >
-      <Select
-        value={column.name}
-        onValueChange={(v) => {
-          setName(v)
-          setValue("")
-        }}
-      >
-        <SelectTrigger aria-label={t("views.table.column")} className="w-auto" />
-        <SelectContent>
-          {columns.map((c) => (
-            <SelectItem key={c.name} value={c.name}>
-              <bdi>{c.label}</bdi>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select value={op} onValueChange={(v) => setPicked(ops.find((o) => o === v))}>
-        <SelectTrigger aria-label={t("views.table.condition")} className="w-auto" />
-        <SelectContent>
-          {ops.map((o) => (
-            <SelectItem key={o} value={o}>
-              {t(`views.table.op.${o}`)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {op !== "empty" &&
-        (column.kind === "bool" ? (
-          <Select value={value || "yes"} onValueChange={setValue}>
-            <SelectTrigger aria-label={t("views.table.value")} className="w-auto" />
-            <SelectContent>
-              <SelectItem value="yes">{t("views.table.yes")}</SelectItem>
-              <SelectItem value="no">{t("views.table.no")}</SelectItem>
-            </SelectContent>
-          </Select>
-        ) : (
-          <Input
-            aria-label={t("views.table.value")}
-            className="w-40"
-            type={column.kind === "date" || column.kind === "time" ? "date" : "text"}
-            inputMode={column.kind === "number" ? "decimal" : undefined}
-            maxLength={500}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-          />
-        ))}
-      <Button type="submit" size="sm" disabled={!next}>
-        <Filter aria-hidden />
-        {t("views.table.addFilter")}
-      </Button>
-    </form>
-  )
-}
-
-const filterKey = (f: RowFilter) => JSON.stringify([f.column, f.op, f.value])
-
-function filterText(f: RowFilter, columns: readonly TableColumn[]): string {
-  const c = columns.find((x) => x.name === f.column)
-  const label = c?.label ?? f.column
-  if (f.op === "empty") return `${label}: ${t("views.table.op.empty")}`
-  const value =
-    typeof f.value === "boolean"
-      ? t(f.value ? "views.table.yes" : "views.table.no")
-      : typeof f.value === "number" && (c?.kind === "date" || c?.kind === "time")
-        ? new Date(f.value * 1000).toLocaleDateString()
-        : String(f.value)
-  return `${label}: ${t(`views.table.op.${f.op}`)} ${value}`
-}
-
 function Table({ of, parent, onOpen }: { of: ViewTableRef; parent?: unknown; onOpen: (key: unknown) => void }) {
   const [typed, setTyped] = useState("")
   const search = useDeferredValue(typed.trim())
@@ -147,50 +48,21 @@ function Table({ of, parent, onOpen }: { of: ViewTableRef; parent?: unknown; onO
     setCell({ row: 0, col: 0 })
   }
   const key = q.data?.keys?.[cell.row]
-  const filters = columns.filter((c) => page?.filter?.includes(c.name))
   return (
     <div className="grid min-h-0 min-w-0 gap-2.5">
-      {page?.search && (
-        <Input
-          type="search"
-          aria-label={t("views.table.search")}
-          placeholder={t("views.table.search")}
-          maxLength={200}
-          value={typed}
-          onChange={(e) => {
-            setTyped(e.target.value)
-            restart()
-          }}
-        />
-      )}
-      {filters.length > 0 && filter.length < MAX_FILTERS && (
-        <FilterRow
-          columns={filters}
-          onAdd={(f) => {
-            setFilter((old) => [...old.filter((x) => filterKey(x) !== filterKey(f)), f])
-            restart()
-          }}
-        />
-      )}
-      {filter.length > 0 && (
-        <ul className="flex min-w-0 flex-wrap gap-1.5" aria-label={t("views.table.filters")}>
-          {filter.map((f) => (
-            <li key={filterKey(f)} className="flex min-w-0 items-center gap-1 rounded-lg bg-muted ps-2 text-sm">
-              <bdi className="truncate">{filterText(f, columns)}</bdi>
-              <IconButton
-                size="sm"
-                label={t("views.table.removeFilter", { filter: filterText(f, columns) })}
-                onClick={() => {
-                  setFilter((old) => old.filter((x) => x !== f))
-                  restart()
-                }}
-              >
-                <X />
-              </IconButton>
-            </li>
-          ))}
-        </ul>
-      )}
+      <TableTools
+        page={page}
+        typed={typed}
+        onTyped={(text) => {
+          setTyped(text)
+          restart()
+        }}
+        filter={filter}
+        onFilter={(next) => {
+          setFilter(next)
+          restart()
+        }}
+      />
       <div className="squircle h-96 min-w-0 overflow-hidden rounded-xl border border-border bg-surface">
         <DataGrid
           {...kitProps.dataGrid}
@@ -213,7 +85,7 @@ function Table({ of, parent, onOpen }: { of: ViewTableRef; parent?: unknown; onO
           empty={t(search || filter.length > 0 ? "views.table.noMatch" : "views.table.empty")}
         />
       </div>
-      {page?.keys && (
+      {page?.opens && (
         <Button className="justify-self-start" disabled={key === undefined || key === null} onClick={() => onOpen(key)}>
           <ListTree aria-hidden />
           {t("views.table.openRow")}
@@ -237,6 +109,7 @@ export function ViewTableDialog({ of, onClose }: { of: ViewTableRef | undefined;
 
 function Tables({ of }: { of: ViewTableRef }) {
   const [parent, setParent] = useState<{ key: unknown }>()
+  if (of.parent) return <Table of={of} parent={of.parent.key} onOpen={() => undefined} />
   return (
     <div className="grid min-w-0 gap-2.5">
       {parent && (

@@ -2,7 +2,7 @@
 INSERT INTO backups (id, trigger, status, created_at, device, label, key_id) VALUES (?, ?, 'running', ?, ?, ?, ?);
 
 -- name: BackupFinish :exec
-UPDATE backups SET status = 'done', finished_at = ?, size = ?, parts = ?, devices = ? WHERE id = ?;
+UPDATE backups SET status = 'done', finished_at = ?, size = ?, parts = ?, devices = ?, contents = ? WHERE id = ?;
 
 -- name: BackupFail :exec
 UPDATE backups SET status = 'failed', finished_at = ?, error = ? WHERE id = ?;

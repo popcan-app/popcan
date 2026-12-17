@@ -1,5 +1,4 @@
 import {
-  ActionForm,
   AddWidgetTile,
   Button,
   CountBadge,
@@ -32,7 +31,6 @@ import {
   dayStart,
   type CalendarEvent,
   type EventTone,
-  type ActionOutput,
   type WidgetAccent,
   type WidgetDefinition as KitWidget,
   type WidgetSize,
@@ -44,38 +42,21 @@ import {
   ArrowRight,
   Bell,
   Bot,
-  CalendarDays,
-  Camera,
   Check,
   ChevronRight,
-  Clock,
-  Code,
   Eye,
-  Globe,
   HardDrive,
-  Heart,
   KeyRound,
   LayoutGrid,
-  ListChecks,
-  Mail,
   MessageCircle,
-  Newspaper,
-  Package,
-  Play,
   ShieldCheck,
-  ShoppingCart,
   Smartphone,
   Sparkles,
-  Star,
-  TrendingUp,
-  Trophy,
-  Wallet,
   X,
-  Zap,
   type LucideIcon,
   Table2,
 } from "lucide-react"
-import { createElement, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useState, useSyncExternalStore } from "react"
 import {
   calendarRange,
   homeLayoutPut,
@@ -94,6 +75,7 @@ import {
 } from "../api/api.gen"
 import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { ActionDialog } from "../lib/action-dialog"
 import { bytes, clock } from "../lib/format"
 import { layoutOf, moveWidget } from "../lib/home-layout"
 import { navigate } from "../lib/router"
@@ -101,7 +83,9 @@ import { useHideInBackground } from "../lib/use-hiding"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { blockIndex, hasTimer, readSecret } from "../lib/widget-face"
+import { ViewsWeatherCredit } from "../lib/weather-credit"
 import { useWidgetEvents } from "../lib/widget-events"
+import { iconOf } from "../lib/widget-icons"
 import { blockLabels, sizeLabels } from "../lib/widget-labels"
 import { REVEAL_MS, WidgetTaps, aligned, type Press } from "../lib/widget-taps"
 import { PageShell } from "../shell/page-shell"
@@ -126,48 +110,16 @@ import {
   type NeedsIcon,
   type Ref,
   type TapNotice,
-  type WidgetIcon,
   type WidgetTarget,
 } from "./home-model"
 
 const zone: ZoneOffset = (ms) => -new Date(ms).getTimezoneOffset()
-
-const ICONS: Record<WidgetIcon, LucideIcon> = {
-  bell: Bell,
-  bot: Bot,
-  calendar: CalendarDays,
-  camera: Camera,
-  cart: ShoppingCart,
-  chart: TrendingUp,
-  clock: Clock,
-  code: Code,
-  globe: Globe,
-  "hard-drive": HardDrive,
-  heart: Heart,
-  "key-round": KeyRound,
-  "layout-grid": LayoutGrid,
-  "list-checks": ListChecks,
-  mail: Mail,
-  newspaper: Newspaper,
-  package: Package,
-  play: Play,
-  smartphone: Smartphone,
-  sparkles: Sparkles,
-  star: Star,
-  trophy: Trophy,
-  wallet: Wallet,
-  zap: Zap,
-}
 
 const NEEDS_ICONS: Record<NeedsIcon, LucideIcon> = {
   shield: ShieldCheck,
   key: KeyRound,
   chat: MessageCircle,
   bell: Bell,
-}
-
-function iconOf(name: string): ReactNode {
-  return createElement((ICONS as Record<string, LucideIcon | undefined>)[name] ?? LayoutGrid)
 }
 
 const toneLabels: Record<WidgetTone, string> = {
@@ -706,44 +658,6 @@ function ShotRun({ id }: { id: string }) {
   )
 }
 
-function ActionDialog({
-  target,
-  onClose,
-  onRun,
-}: {
-  target: WidgetTarget | undefined
-  onClose: () => void
-  onRun: (params: ActionOutput) => void
-}) {
-  return (
-    <Dialog
-      open={target !== undefined}
-      onOpenChange={(open) => {
-        if (!open) onClose()
-      }}
-    >
-      {target && (
-        <DialogContent
-          {...kitProps.dialogContent}
-          title={target.label}
-          description={target.skill && t("home.tap.goesTo", { skill: target.skill })}
-          showClose
-        >
-          <ActionForm
-            {...kitProps.actionForm}
-            fields={target.fields}
-            onSubmit={(output) => {
-              onClose()
-              onRun(output)
-            }}
-            onCancel={onClose}
-          />
-        </DialogContent>
-      )}
-    </Dialog>
-  )
-}
-
 function ShotDialog({ shot, onClose }: { shot: ShotView | undefined; onClose: () => void }) {
   return (
     <Dialog
@@ -952,6 +866,7 @@ export default function Page() {
                 {arrange && <AddWidgetTile {...kitProps.addWidgetTile} onClick={askForWidget} />}
               </div>
             )}
+            <ViewsWeatherCredit kind="widget" />
             {arrange && hidden.length > 0 && (
               <section aria-labelledby="home-hidden" className="mt-2 grid min-w-0 gap-1.5">
                 <h3 id="home-hidden" className="text-label font-semibold text-muted-foreground">

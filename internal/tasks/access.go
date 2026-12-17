@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
@@ -17,6 +18,8 @@ var (
 	ErrNoToken = errors.New("tasks: the token that made this task is gone")
 	// ErrAgentDenied: the agent that made the task is off or lacks a scope it needs.
 	ErrAgentDenied = errors.New("tasks: the agent lacks a scope this task needs")
+	// ErrHookNeed: the function a hook starts does not need the right to read the events.
+	ErrHookNeed = errors.New("tasks: the function lacks the need that reads what starts it")
 )
 
 const scopeAgent = "agent.chat"
@@ -76,6 +79,9 @@ func (s *Service) caller(ctx context.Context, t Task, starter string) (skills.Ca
 		if t.Kind == KindAgent && (p.Lite() || !p.Can(scopeAgent)) {
 			return c, ErrDenied
 		}
+		if t.Hook != nil && !skills.CallerFor(p).Allow(hooks.Need(t.Hook.On)) {
+			return c, ErrDenied
+		}
 	}
 	if t.Kind != KindScript {
 		return c, nil
@@ -105,6 +111,29 @@ func (s *Service) caller(ctx context.Context, t Task, starter string) (skills.Ca
 	return c, err
 }
 
+// hookAllowed holds the function a hook starts to the right its event needs: the owner approved what the function reads,
+// and the text of the event is part of that.
+func (s *Service) hookAllowed(ctx context.Context, t Task, c skills.Caller) error {
+	if t.Hook == nil || t.Kind != KindScript {
+		return nil
+	}
+	if s.access.Skills == nil {
+		return ErrDenied
+	}
+	slug, fn, err := skills.ParseRef(t.Ref)
+	if err != nil {
+		return ErrInvalid
+	}
+	g, err := s.access.Skills.Authorize(ctx, c, slug, fn)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(g.Needs, hooks.Need(t.Hook.On)) {
+		return ErrHookNeed
+	}
+	return nil
+}
+
 func (s *Service) agentScopes(ctx context.Context) []string {
 	if s.access.Agent == nil {
 		return nil
@@ -122,8 +151,12 @@ func (s *Service) allowed(ctx context.Context, by saver, in Input) error {
 			return ErrTooOften
 		}
 	}
-	_, err := s.caller(ctx, Task{Kind: in.Kind, Ref: in.Ref, TokenID: by.token, Agent: by.agent}, "")
-	return err
+	t := Task{Kind: in.Kind, Ref: in.Ref, Hook: in.Hook, TokenID: by.token, Agent: by.agent}
+	c, err := s.caller(ctx, t, "")
+	if err != nil {
+		return err
+	}
+	return s.hookAllowed(ctx, t, c)
 }
 
 func refusal(err error) string {
@@ -134,6 +167,8 @@ func refusal(err error) string {
 		return "the API token that made it was revoked or has expired"
 	case errors.Is(err, ErrDenied), errors.Is(err, skills.ErrDenied):
 		return "the API token that made it lacks a scope it needs"
+	case errors.Is(err, ErrHookNeed):
+		return "its function does not ask for the right to read what starts it"
 	case errors.Is(err, skills.ErrNotApproved):
 		return "its function waits for your approval"
 	case errors.Is(err, skills.ErrAppMissing):

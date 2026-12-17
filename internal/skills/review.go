@@ -65,6 +65,8 @@ type SkillReview struct {
 	Files     []ReviewFile     `json:"files"`
 	Needs     ReviewSet        `json:"needs" doc:"Over all functions; added when any function asks for what it was not granted itself"`
 	Hosts     ReviewSet        `json:"hosts"`
+	Declared  ReviewSet        `json:"declared" doc:"What stash.ts, network.ts, media.ts and backup.ts declare, in plain words, against what is in force"`
+	Missed    []string         `json:"missed" doc:"The declared things the phone's device image cannot do yet"`
 	Reject    *ReviewReject    `json:"reject,omitempty" doc:"The version a reject returns to; missing when there is none"`
 }
 
@@ -249,6 +251,9 @@ func (s *Service) Review(ctx context.Context, slug string) (SkillReview, error) 
 		hosts = append(hosts, compareSets(nil, sk.Meta.Hosts))
 	}
 	rv.Needs, rv.Hosts = mergeSets(needs), mergeSets(hosts)
+	if err := s.reviewDeclared(ctx, &rv, sk.Meta); err != nil {
+		return SkillReview{}, err
+	}
 	after, err := s.repo.TreeFiles(sk.TreeHash)
 	if err != nil {
 		return SkillReview{}, err

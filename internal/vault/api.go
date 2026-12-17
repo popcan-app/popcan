@@ -25,6 +25,8 @@ func apiErr(err error) error {
 		return huma.Error422UnprocessableEntity("too many entries")
 	case errors.Is(err, ErrUnresolved):
 		return huma.Error422UnprocessableEntity("the reference cannot be resolved")
+	case errors.Is(err, ErrClosed):
+		return huma.Error422UnprocessableEntity("this entry is closed to skills")
 	case errors.Is(err, ErrKey):
 		return huma.Error500InternalServerError("the stash key is unavailable")
 	}
@@ -128,6 +130,39 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 				return nil, apiErr(err)
 			}
 			return &struct{ Body StashEntry }{Body: e}, nil
+		})
+	api.Register(s, op("stash-slots", http.MethodGet, "/api/v1/stash-slots", "List the slots skills declared and what fills them (never values)", "stash.read"),
+		func(ctx context.Context, _ *struct{}) (*struct {
+			Body struct {
+				Slots []StashSlot `json:"slots"`
+			}
+		}, error,
+		) {
+			list, err := svc.Slots(ctx)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			out := &struct {
+				Body struct {
+					Slots []StashSlot `json:"slots"`
+				}
+			}{}
+			out.Body.Slots = list
+			return out, nil
+		})
+	api.Register(s, op("stash-slot-link", http.MethodPut, "/api/v1/stash-slots/{key}", "Fill a slot with a saved entry or empty it (owner session only)", "stash.write"),
+		func(ctx context.Context, in *struct {
+			Key  string `path:"key" maxLength:"64"`
+			Body struct {
+				Profile int    `json:"profile,omitempty" minimum:"0" maximum:"999"`
+				Entry   string `json:"entry" maxLength:"40" doc:"The id of the entry; empty empties the slot and leaves the entry in Stash"`
+			}
+		},
+		) (*struct{}, error) {
+			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+				return nil, huma.Error403Forbidden("owner only")
+			}
+			return &struct{}{}, apiErr(svc.LinkSlot(ctx, in.Key, in.Body.Profile, in.Body.Entry))
 		})
 	importOp := op("stash-import", http.MethodPost, "/api/v1/stash/import", "Import logins from a CSV export (owner session only)", "stash.write")
 	importOp.MaxBodyBytes = 3 << 20

@@ -145,6 +145,30 @@ func base64Forms(s string) []string {
 	return out
 }
 
+// cardForms are the ways an app writes the number of a card.
+func cardForms(s string) []string {
+	digits := strings.NewReplacer(" ", "", "-", "", "\u00a0", "").Replace(s)
+	if len(digits) < 12 || len(digits) > 19 || strings.Trim(digits, "0123456789") != "" {
+		return nil
+	}
+	fours := []string{}
+	for rest := digits; rest != ""; {
+		n := min(4, len(rest))
+		fours, rest = append(fours, rest[:n]), rest[n:]
+	}
+	groups := [][]string{{digits}, fours}
+	if len(digits) == 15 {
+		groups = append(groups, []string{digits[:4], digits[4:10], digits[10:]})
+	}
+	var out []string
+	for _, g := range groups {
+		for _, sep := range []string{" ", "-", "\u00a0", "  "} {
+			out = append(out, strings.Join(g, sep))
+		}
+	}
+	return out
+}
+
 func forms(s string) []string {
 	if utf8.RuneCountInString(s) < MinMasked {
 		return nil
@@ -156,6 +180,7 @@ func forms(s string) []string {
 	}
 	out = append(out, strings.ToLower(url.QueryEscape(s)))
 	out = append(out, base64Forms(s)...)
+	out = append(out, cardForms(s)...)
 	slices.SortFunc(out, func(a, b string) int { return len(b) - len(a) })
 	return slices.Compact(out)
 }

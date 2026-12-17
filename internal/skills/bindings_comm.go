@@ -43,6 +43,8 @@ const (
 type CommCaller struct {
 	Owner bool
 	ID    string
+	// Event names the message a hook started the run on, as kind:id.
+	Event string
 }
 
 type MailQuery struct {
@@ -112,10 +114,11 @@ type runKey struct{}
 type runInfo struct {
 	caller Caller
 	risk   []string
+	event  string
 }
 
-func withRun(ctx context.Context, c Caller, risk []string) context.Context {
-	return context.WithValue(ctx, runKey{}, runInfo{caller: c, risk: risk})
+func withRun(ctx context.Context, c Caller, risk []string, event string) context.Context {
+	return context.WithValue(ctx, runKey{}, runInfo{caller: c, risk: risk, event: event})
 }
 
 func runFrom(ctx context.Context) runInfo {
@@ -132,7 +135,7 @@ func Untouched(ctx context.Context) bool { v, _ := ctx.Value(untouchedKey{}).(bo
 func commCaller(ctx context.Context, slug string) CommCaller {
 	ri := runFrom(ctx)
 	if ri.caller.owner() {
-		return CommCaller{Owner: true, ID: "owner"}
+		return CommCaller{Owner: true, ID: "owner", Event: ri.event}
 	}
 	id := ri.caller.ID
 	if id == "" {
@@ -141,7 +144,7 @@ func commCaller(ctx context.Context, slug string) CommCaller {
 	if id == "" {
 		id = "skill:" + slug
 	}
-	return CommCaller{ID: textcap.Line(id, 64)}
+	return CommCaller{ID: textcap.Line(id, 64), Event: ri.event}
 }
 
 func commErr(err error) error {

@@ -13,7 +13,7 @@ Databases that skills, tasks and agents keep (the Agent data page). Each owner (
 - `Export` and `Snapshot` copy a file consistently with `VACUUM INTO` on its own connection (the only statement that runs with the authorizer open, with one attached database allowed for the copy and taken back right after); `Export` streams the copy and deletes it, `Snapshot` keeps it next to the original as `<file>_<yyyymmdd_hhmmss>`, counted in the owner's limits.
 - `OwnerExec` runs a statement for the owner in `ModeWrite` whatever the owner's policy (the policy limits the skill, task or agent, not the owner), on an existing file only; the same refusals as above apply.
 - `FileInfo` carries the size (with the WAL), the last write time and the schema version (`user_version` from the header).
-- Policies (`agentdata_policies`, set by the owner only): `ownerWrites` off makes every statement of that owner read-only, `ownerSchema` off allows data changes but no schema changes; the cap applies inside `Exec` and `Query`, whatever mode the caller asked for. The KV table is still created when missing. `othersRead` is stored and decides nothing: a skill reads another one through the need `db:read:<skill>`, which the owner approves (DECISIONS 149).
+- Policies (`agentdata_policies`, set by the owner only): `ownerWrites` off makes every statement of that owner read-only, `ownerSchema` off allows data changes but no schema changes; the cap applies inside `Exec` and `Query`, whatever mode the caller asked for. The KV table is still created when missing. A skill reads another one through the need `db:read:<skill>`, which the owner approves (DECISIONS 149).
 
 ## API
 

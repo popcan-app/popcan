@@ -9,3 +9,5 @@ When a run started by a task, a widget or a Wallet action fails at a checkpoint 
 - HTTP: `runs-repair` (owner only) and `repairs-list` (owner only: a skill's repairs of the last 30 days, newest first, at most 50; `List`).
 
 With an external agent as the default connection (DECISIONS 92), only a failed run of the owner's own task or of a Wallet pass is repaired by itself; a run of a widget, or of a task an API token made, is not, because a token can cause it. The owner's Repair button and the answer to an Inbox question always count as the owner.
+
+**Handoff** (DECISIONS 151). A run that called `agent.handoff` failed with the kind `handoff` and its reason. Everything above holds for it. The chat reads the reason as data and may clear what is in the way on the phone instead of changing code, so the repair counts as fixed when the resumed run is done. A resumed run keeps the event and the snapshots of the first (`runs.Request.Event`, `KeptFor`).

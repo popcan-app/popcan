@@ -33,11 +33,11 @@ SELECT * FROM skill_approvals WHERE slug = ? ORDER BY name;
 SELECT * FROM skill_approvals WHERE slug = ? AND name = ?;
 
 -- name: ApproveSkillFunctions :exec
-INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at)
-SELECT f.slug, f.name, CAST(sqlc.arg(tree_hash) AS TEXT), COALESCE(json_extract(f.spec, '$.needs'), '[]'), CAST(sqlc.arg(hosts) AS TEXT), CAST(sqlc.arg(approved_at) AS INTEGER)
+INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at, declared)
+SELECT f.slug, f.name, CAST(sqlc.arg(tree_hash) AS TEXT), COALESCE(json_extract(f.spec, '$.needs'), '[]'), CAST(sqlc.arg(hosts) AS TEXT), CAST(sqlc.arg(approved_at) AS INTEGER), CAST(sqlc.arg(declared) AS TEXT)
 FROM skill_functions f
 WHERE f.slug = sqlc.arg(slug) AND instr(CAST(sqlc.arg(names) AS TEXT), '"' || f.name || '"') > 0
-ON CONFLICT(slug, name) DO UPDATE SET tree_hash = excluded.tree_hash, needs = excluded.needs, hosts = excluded.hosts, approved_at = excluded.approved_at;
+ON CONFLICT(slug, name) DO UPDATE SET tree_hash = excluded.tree_hash, needs = excluded.needs, hosts = excluded.hosts, approved_at = excluded.approved_at, declared = excluded.declared;
 
 -- name: DeleteSkillApproval :exec
 DELETE FROM skill_approvals WHERE slug = ? AND name = ?;
@@ -56,5 +56,8 @@ ON CONFLICT(slug) DO UPDATE SET tree_hash = excluded.tree_hash, results = exclud
 DELETE FROM skill_tests WHERE slug = ?;
 
 -- name: RestoreSkillApproval :exec
-INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT(slug, name) DO UPDATE SET tree_hash = excluded.tree_hash, needs = excluded.needs, hosts = excluded.hosts, approved_at = excluded.approved_at;
+INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at, declared) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(slug, name) DO UPDATE SET tree_hash = excluded.tree_hash, needs = excluded.needs, hosts = excluded.hosts, approved_at = excluded.approved_at, declared = excluded.declared;
+
+-- name: ListDeclared :many
+SELECT slug, declared, approved_at FROM skill_approvals WHERE (CAST(sqlc.arg(slug) AS TEXT) = '' OR slug = sqlc.arg(slug)) ORDER BY slug, approved_at DESC, name;

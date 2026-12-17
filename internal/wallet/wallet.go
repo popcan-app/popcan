@@ -328,7 +328,8 @@ func (s *Service) markPaused(ctx context.Context, items []WalletItem) {
 	}
 }
 
-// Tables answers which items have a big table behind them, by the owner key and the key of the item.
+// Tables answers which items have a big table behind them, by the owner key and the key of the item. It is asked on
+// every look at the Wallet, also an empty one.
 type Tables func(ctx context.Context) func(owner, key string) *WalletTable
 
 func (s *Service) SetTables(t Tables) {
@@ -341,7 +342,7 @@ func (s *Service) markTables(ctx context.Context, items []WalletItem) {
 	s.mu.RLock()
 	t := s.tables
 	s.mu.RUnlock()
-	if t == nil || !slices.ContainsFunc(items, func(it WalletItem) bool { return it.Key != "" }) {
+	if t == nil {
 		return
 	}
 	of := t(ctx)

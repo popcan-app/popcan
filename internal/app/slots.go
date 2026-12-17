@@ -13,10 +13,13 @@ import (
 
 type fleetDisplays struct{ m *fleet.Manager }
 
-func (f fleetDisplays) CreateDisplay(ctx context.Context) (int, error) {
+func (f fleetDisplays) CreateDisplay(ctx context.Context, s slots.Shape) (int, error) {
+	if s == (slots.Shape{}) {
+		s = slots.Shape{Width: 720, Height: 1600, DPI: 280}
+	}
 	var id int
 	err := f.m.Do(ctx, func(c *deviceapi.Client) error {
-		d, err := c.CreateDisplay(ctx, deviceapi.DisplaySpec{Name: "popcan-slot", Width: 720, Height: 1600, DPI: 280})
+		d, err := c.CreateDisplay(ctx, deviceapi.DisplaySpec{Name: "popcan-slot", Width: s.Width, Height: s.Height, DPI: s.DPI})
 		id = d.ID
 		return err
 	})

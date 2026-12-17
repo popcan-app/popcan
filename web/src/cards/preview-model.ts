@@ -14,6 +14,8 @@ export interface PreviewData {
   stored: boolean
   /** Why what is kept is older than its data. */
   stale: string
+  /** It shows the weather, whose source is named. */
+  weather: boolean
   /** What a view of a skill drew for each of its sizes; empty when one definition serves them all. */
   drawn: Partial<Record<WidgetSize, WidgetDefinition>>
 }
@@ -100,6 +102,7 @@ export function readPreview(data: unknown, images?: Readonly<Record<string, stri
     imagesLeftOut: left.out,
     stored,
     stale: typeof data.stale === "string" ? data.stale.slice(0, MAX_REASON) : "",
+    weather: stored && data.weather === true,
     drawn,
   }
 }

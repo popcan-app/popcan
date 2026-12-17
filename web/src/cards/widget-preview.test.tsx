@@ -54,6 +54,12 @@ test("the card offers every size, both themes and the owner's save", () => {
   )
 })
 
+test("a stored widget with the weather names its source", () => {
+  const stored = { ...data, saved: true, weather: true }
+  expect(renderToStaticMarkup(<WidgetPreviewCard data={stored} />)).toContain("Weather from MET Norway, CC BY 4.0")
+  expect(renderToStaticMarkup(<WidgetPreviewCard data={{ ...stored, weather: false }} />)).not.toContain("MET Norway")
+})
+
 test("there is no save without the right or without a host that calls tools", () => {
   for (const html of [
     renderToStaticMarkup(<WidgetPreviewCard data={{ ...data, canSave: false }} call={call} />),

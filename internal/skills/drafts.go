@@ -83,6 +83,8 @@ type SkillApply struct {
 	ResolvedAt int64    `json:"resolvedAt,omitempty"`
 	Modules    []string `json:"modules" doc:"The skills whose code changes, through shared/ too"`
 	Paths      []string `json:"paths" doc:"Every file that changes, from the root of the workspace; empty in changes older than it"`
+
+	by Maker
 }
 
 type ApplyResult struct {
@@ -303,15 +305,20 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 	for _, n := range names {
 		mods := testModules(files)
 		mods["artifacts"] = arts
-		if strings.Contains(files[n], "testWidget") {
+		if strings.Contains(files[n], "testWidget") || strings.Contains(files[n], "testPage") {
 			mods["fit"] = fitModule()
 		}
 		data, done := testData()
 		mods["db"] = data
+		storage, cleared := testStorage()
+		mods["storage"] = storage
+		maps.Copy(mods, declareModules())
+		mods["hooks"], mods["task"], mods["agent"] = testHooksModule(files), testTaskModule(files), testAgentModule()
 		maps.Copy(mods, testCommModules(files))
 		env := scripthost.Env{Modules: mods, Granted: []string{"*"}, Now: fixedTestClock, Limits: scripthost.Limits{Timeout: testTimeout}, Run: testRun(files)}
 		res, err := s.host.Test(ctx, files, n, env)
 		done()
+		cleared()
 		for i := range res {
 			res[i].Name = n + " › " + res[i].Name
 		}

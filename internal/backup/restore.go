@@ -3,6 +3,7 @@ package backup
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/url"
@@ -18,6 +19,7 @@ import (
 
 const (
 	pendingFile = "PENDING"
+	startedFile = "STARTED"
 	dirCalls    = "calls"
 )
 
@@ -178,6 +180,13 @@ func (s *Service) run(ctx context.Context, p plan, devs Devices, report func(n, 
 		_ = os.RemoveAll(s.staging())
 		return BackupRestore{}, ErrArchive
 	}
+	if apps := cleanApps(m.Apps); len(apps) > 0 {
+		b, _ := json.Marshal(apps)
+		if err := os.WriteFile(filepath.Join(s.staging(), appsFile), b, 0o600); err != nil {
+			_ = os.RemoveAll(s.staging())
+			return BackupRestore{}, err
+		}
+	}
 	res := BackupRestore{ID: p.it.ID, NeedsRestart: true}
 	if len(m.Devices) > 0 {
 		if devs == nil {
@@ -215,10 +224,12 @@ func (s *Service) CancelRestore() error {
 		return ErrBusy
 	}
 	s.last = nil
-	return os.RemoveAll(s.staging())
+	return errors.Join(os.RemoveAll(s.staging()), os.RemoveAll(filepath.Join(s.data, waitingApps)))
 }
 
-func ApplyPending(dataDir string) (string, error) {
+func ApplyPending(dataDir string) (string, error) { return applyPending(dataDir, os.Rename) }
+
+func applyPending(dataDir string, rename func(from, to string) error) (string, error) {
 	staging := filepath.Join(dataDir, "restore")
 	b, err := os.ReadFile(filepath.Join(staging, pendingFile))
 	if errors.Is(err, os.ErrNotExist) {
@@ -227,12 +238,24 @@ func ApplyPending(dataDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	prev := filepath.Join(dataDir, "restore.previous")
+	held, err := startedWith(staging)
+	if err != nil {
+		return "", err
+	}
 	if _, err := os.Stat(filepath.Join(staging, nameDB)); err != nil {
+		if slices.Contains(held, nameDB) && errors.Is(err, os.ErrNotExist) {
+			return string(b), dropStaging(staging)
+		}
 		return "", ErrArchive
 	}
-	prev := filepath.Join(dataDir, "restore.previous")
-	if err := os.RemoveAll(prev); err != nil {
-		return "", err
+	if held == nil {
+		if err := errors.Join(os.RemoveAll(prev), os.RemoveAll(filepath.Join(dataDir, waitingApps))); err != nil {
+			return "", err
+		}
+		if held, err = start(staging); err != nil {
+			return "", err
+		}
 	}
 	if err := os.MkdirAll(prev, 0o700); err != nil {
 		return "", err
@@ -240,20 +263,51 @@ func ApplyPending(dataDir string) (string, error) {
 	if err := moveAudio(filepath.Join(staging, nameDB), filepath.Join(dataDir, dirCalls), filepath.Join(prev, dirCalls)); err != nil {
 		return "", err
 	}
-	for _, name := range []string{nameDB, nameDB + "-wal", nameDB + "-shm", nameKey, dirSkills} {
-		if err := moveIfExists(filepath.Join(dataDir, name), filepath.Join(prev, name)); err != nil {
-			return "", err
-		}
-	}
-	for _, name := range []string{nameDB, nameKey, dirSkills} {
-		if err := moveIfExists(filepath.Join(staging, name), filepath.Join(dataDir, name)); err != nil {
-			return "", err
-		}
-	}
-	if err := os.RemoveAll(staging); err != nil {
+	if err := applyDeclared(dataDir); err != nil {
 		return "", err
 	}
-	return string(b), nil
+	// The database comes last: while it waits, a restore that stopped half way goes on at the next start.
+	for _, name := range []string{nameKey, dirSkills, nameDB + "-wal", nameDB + "-shm", nameDB} {
+		if _, err := os.Lstat(filepath.Join(staging, name)); errors.Is(err, os.ErrNotExist) && slices.Contains(held, name) {
+			continue
+		}
+		for _, m := range [][2]string{{dataDir, prev}, {staging, dataDir}} {
+			if err := moveIfExists(filepath.Join(m[0], name), filepath.Join(m[1], name), rename); err != nil {
+				return "", err
+			}
+		}
+	}
+	return string(b), dropStaging(staging)
+}
+
+// start marks the restore as under way with the names it holds, so one that goes on knows what is already in place.
+func start(staging string) ([]string, error) {
+	held := []string{}
+	for _, name := range []string{nameDB, nameKey, dirSkills} {
+		if _, err := os.Lstat(filepath.Join(staging, name)); err == nil {
+			held = append(held, name)
+		}
+	}
+	file := filepath.Join(staging, startedFile)
+	if err := os.WriteFile(file+".new", []byte(strings.Join(held, "\n")), 0o600); err != nil {
+		return nil, err
+	}
+	return held, os.Rename(file+".new", file)
+}
+
+func startedWith(staging string) ([]string, error) {
+	b, err := os.ReadFile(filepath.Join(staging, startedFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	return strings.Split(string(b), "\n"), err
+}
+
+func dropStaging(staging string) error {
+	if err := os.Remove(filepath.Join(staging, pendingFile)); err != nil {
+		return err
+	}
+	return os.RemoveAll(staging)
 }
 
 // moveAudio puts the audio of calls the restored database does not know next to the previous one, before it is swept.
@@ -303,9 +357,9 @@ func callsWithAudio(dbFile string) map[string]bool {
 	return out
 }
 
-func moveIfExists(from, to string) error {
+func moveIfExists(from, to string, rename func(from, to string) error) error {
 	if _, err := os.Lstat(from); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	return os.Rename(from, to)
+	return rename(from, to)
 }

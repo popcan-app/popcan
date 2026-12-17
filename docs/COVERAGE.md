@@ -64,7 +64,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: DropOverlay | /agent-data | agentdata-upload | done |
 | story: NotSqlite | /agent-data | agentdata-upload | done |
 | control: Button.onClick | /agent-data | agentdata-export, agentdata-snapshot, agentdata-reset | done |
-| control: SwitchRow.onCheckedChange: Other agents read | /agent-data | agentdata-policy, agentdata-policy-set | done |
+| control: SwitchRow.onCheckedChange: Other agents read | - | - | dropped |
 | control: SwitchRow.onCheckedChange: Owner changes the schema | /agent-data | agentdata-policy, agentdata-policy-set | done |
 | control: SwitchRow.onCheckedChange: Owner writes | /agent-data | agentdata-policy, agentdata-policy-set | done |
 
@@ -127,6 +127,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Switch.onCheckedChange: Automatic backups | /backups | settings-put | done |
 | control: Switch.onCheckedChange: Back up before updates | /backups | settings-put, devices-image-update, devices-apps-update | done |
 | control: Switch.onCheckedChange: Encrypt copies | /backups | backups-key-create, backups-key-delete | done |
+| panel: What skills asked to back up, with sizes or why it is missing, and restored app files that wait (not in the design, DECISIONS 150) | /backups | backups-list, backups-status | done |
 
 ## Pages/Calendar
 
@@ -327,6 +328,11 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Show a code kept behind a tap (not in the design, DECISIONS 140) | / | widgets-reveal | done |
 | panel: A widget button with fields asks for them in a form that names the skill, and runs the function with them (not in the design) | / | widgets-tap | done |
 | panel: A widget drawn by a view offers only its declared sizes, says why it is not up to date and opens its big table with search, filters and child rows (not in the design, DECISIONS 149) | / | home-widgets, views-table | done |
+| panel: Credit for the weather under widgets that show it (not in the design, DECISIONS 154) | / | views-list | done |
+| panel: Pages that skills draw, as a list with their state (not in the design, DECISIONS 154) | /pages | pages-list | done |
+| panel: A page: text, tables with search, filters, sorting and picked rows, grids, widgets, tabs, pictures (not in the design, DECISIONS 154) | /pages/:skill/:name | pages-get, views-table | done |
+| panel: Buttons of a page, with fields and picked rows, and what became of a press (not in the design, DECISIONS 154) | /pages/:skill/:name | pages-tap | done |
+| panel: Ask the agent about picked rows of a page in a new chat (not in the design, DECISIONS 154) | /pages/:skill/:name | pages-ask | done |
 
 ## Pages/Hosting
 
@@ -462,6 +468,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: VpnConnectionCard.onRemove | /internet | net-exit-remove | done |
 | control: VpnImportOptions.onImport: Add a connection | /internet | net-exit-import, net-exit-import-openvpn | partial |
 | panel: Keep apps off this server's network: automatic, off or chosen subnets (not in the design) | /internet | net-lan, net-safety-put | planned |
+| panel: Country and tags of an exit, which skills ask for (not in the design, DECISIONS 150) | /internet | net-exit-update | done |
 
 ## Pages/News
 
@@ -543,6 +550,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Keep run traces and space for traces (not in the design) | /settings/:tab | settings-put | done |
 | panel: Mark an MCP client that works on its own (not in the design, DECISIONS 138) | /settings/:tab | tokens-list, tokens-autonomous | done |
 | panel: What a token gets, everyday or developer tools, chosen when it is made or later, and what the agent may do in its chats (not in the design, DECISIONS 145) | /settings/:tab | tokens-list, tokens-create, tokens-mode, tokens-chat-rights | done |
+| panel: Git over SSH to the skills: switch, port, clone command, key of the server, the owner's public keys (not in the design, DECISIONS 155) | /settings/:tab | git-access, git-keys-add, git-keys-delete, settings-put | done |
 | panel: Relay with DDNS: switch, name, mode, addresses, certificate (not in the design) | /settings/:tab | link-ddns-status, link-ddns-refresh, settings-put | done |
 | panel: Relay with DDNS: a chosen name with a voucher (not in the design) | /settings/:tab | link-ddns-name | done |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab | link-status | done |
@@ -553,6 +561,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: popcan.app ID delete with a typed word (not in the design) | /settings/:tab | link-id-delete | done |
 | panel: popcan.app ID export request, pending since and download (not in the design) | /settings/:tab | link-id-export-request, link-id-export-download, link-status | done |
 | panel: Apps on the phone: grant permissions, special accesses, groups never granted, owner only (not in the design) | /settings/:tab | settings-list, settings-put | done |
+| panel: Place for the weather, typed or from the browser, and off (not in the design, DECISIONS 154) | /settings/:tab | settings-put, settings-reset | done |
 
 ## Pages/Numbers
 
@@ -627,6 +636,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SkillReview.onApprove: Skip promos that need a coupon code | /skills | skills-approve | done |
 | control: SkillReview.onReject: Skip promos that need a coupon code | /skills | skills-reject | done |
 | panel: Review: approve although a gate fails (not in the design) | /skills | skills-approve-anyway | done |
+| panel: Review: what the skill declares in plain words, and what needs a newer device image (not in the design, DECISIONS 150) | /skills | skills-review | done |
 | panel: Git mirror settings | /skills | skills-remote, skills-remote-put, skills-remote-rotate-key, skills-remote-reset-host-key, skills-remote-delete | done |
 | panel: Delete an integration after a confirmation that lists what goes with it (tasks, Wallet items, widgets, data) | /skills | skills-delete | done |
 | panel: Views of a skill, what they draw, when and why the last try failed (not in the design, DECISIONS 149) | /skills | views-list | done |
@@ -634,6 +644,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: The kind of a skill, and who edits it now; take over or finish (not in the design, DECISIONS 142) | /skills | skills-list, skills-editing-take, skills-editing-end | done |
 | panel: Run trace: steps, checkpoints, flows as sketches, signals and leases (not in the design) | /skills | runs-list, traces-get | done |
 | panel: Health: functions whose last run failed and the latest repair (not in the design) | /skills | runs-list, repairs-list | done |
+| panel: Settings of the widgets, pages and Wallet items of a skill, also from a page (not in the design, DECISIONS 154) | /skills | views-config, views-config-set | done |
 
 ## Pages/Support Popcan
 
@@ -668,6 +679,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: A run that waits for a sign-in, and that it went on as a new run (not in the design, DECISIONS 138) | /tasks/:id | runs-list, runs-cancel | done |
 | panel: Tasks an agent scheduled name it in the list and the detail (not in the design) | /tasks/:id | tasks-list | done |
 | panel: The editor of an agent's task says which changes make it yours (not in the design) | /tasks/:id | tasks-update | done |
+| panel: How a task starts: a schedule, something that arrives with a filter, or by hand (not in the design, DECISIONS 151) | /tasks/:id | tasks-update | done |
+| panel: A hook of a skill, read only, with the switch to turn it off (not in the design, DECISIONS 151) | /tasks/:id | tasks-list, tasks-enable | done |
+| panel: The model role of a prompt and the file it is kept in (not in the design, DECISIONS 151) | /tasks/:id | tasks-update | done |
+| panel: The kind of event that started a run, and why a hook did nothing or rests (not in the design, DECISIONS 151) | /tasks/:id | tasks-list, runs-list, agent-chats | done |
 | panel: Failed run: repair button (not in the design) | /skills | runs-repair | done |
 
 ## Pages/Usage
@@ -716,6 +731,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: RiskAcceptDialog.onOpenChange | /stash | client | done |
 | control: SecretValue.onCopy | /stash | stash-reveal | done |
 | control: VaultRow.onClick | /stash | stash-list, stash-get | done |
+| panel: Slots of skills, filled with a saved entry or emptied (not in the design, DECISIONS 150) | /stash | stash-slots, stash-slot-link, stash-list | done |
 
 ## Pages/Wallet
 
@@ -768,3 +784,4 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: "Found by" names the agent connection that wrote the item (not in the design) | /wallet | wallet-get | done |
 | panel: Cards, their rows and offers without a picture take their app's launcher icon and colour, read by the server from the item's package (not in the design) | /wallet | wallet-get, wallet-list | done |
 | panel: The big table behind a Wallet item (not in the design, DECISIONS 149) | /wallet | views-table | done |
+| panel: Credit for the weather under items that show it (not in the design, DECISIONS 154) | /wallet | views-list | done |

@@ -1,11 +1,17 @@
 package toolbox_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/auth"
@@ -141,5 +147,67 @@ func TestTaskTools(t *testing.T) {
 	}
 	if _, err := box.Call(ctx, toolbox.Caller{Kind: "agent", ID: "builtin", Can: scopes("tasks.read")}, "tasks_schedule", json.RawMessage(`{"name":"x","prompt":"x","event":"apk-installed"}`)); !errors.Is(err, toolbox.ErrDenied) {
 		t.Error("scheduled without tasks.write", err)
+	}
+}
+
+func TestToolsOfATask(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	data := agentdata.New(t.TempDir(), time.Now)
+	t.Cleanup(func() { _ = data.Close() })
+	hide := func(b []byte) []byte { return bytes.ReplaceAll(b, []byte("hunter2"), []byte("***")) }
+	sk := skills.New(skills.MemoryRepo(time.Now), st.Q, runnertest.New(t), skills.Deps{Data: data, Hide: hide}, time.Now)
+	box, err := toolbox.Default(toolbox.Deps{Devices: fake.New(), Skills: sk, Data: data, Tasks: tasks.New(st.Q, noRuns{}, tasks.Access{}, time.Now, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := scopes("data.read", "data.write")
+	ofTask := func(id string) toolbox.Caller {
+		return toolbox.Caller{Kind: "agent", ID: "builtin", Task: id, Can: all}
+	}
+	names := []string{"task_snapshots", "task_snapshot_save", "task_sql"}
+	for who, c := range map[string]toolbox.Caller{
+		"a chat that is no task": {Kind: "agent", ID: "builtin", Can: all},
+		"the owner":              {Kind: "owner"},
+		"a token":                {Kind: "token", ID: "tok_1", Can: all},
+		"a lite chat":            {Kind: "agent", ID: "builtin", Task: "task_A", Lite: true, Can: all},
+		"a client's chat":        {Kind: "agent", ID: "builtin", Task: "task_A", Client: "tok_1", Can: all},
+	} {
+		for _, tl := range box.List(c) {
+			if slices.Contains(names, tl.Name) {
+				t.Errorf("%s is offered %s", who, tl.Name)
+			}
+		}
+		for _, n := range names {
+			if _, err := box.Call(t.Context(), c, n, json.RawMessage(`{"sql":"SELECT 1","data":1}`)); err == nil {
+				t.Errorf("%s used %s", who, n)
+			}
+		}
+	}
+	call := func(id, name, args string) string {
+		t.Helper()
+		res, err := box.Call(t.Context(), ofTask(id), name, json.RawMessage(args))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return res.Text
+	}
+	call("task_A", "task_snapshot_save", `{"data":{"price":4,"note":"hunter2"}}`)
+	if got := call("task_A", "task_snapshots", `{}`); !strings.Contains(got, `"price":4`) || strings.Contains(got, "hunter2") {
+		t.Error(got)
+	}
+	if got := call("task_B", "task_snapshots", `{"limit":5}`); got != "[]" {
+		t.Errorf("another task's snapshots: %s", got)
+	}
+	call("task_A", "task_sql", `{"sql":"CREATE TABLE IF NOT EXISTS seen (id TEXT)"}`)
+	call("task_A", "task_sql", `{"sql":"INSERT INTO seen VALUES (?)","params":["one"]}`)
+	if got := call("task_A", "task_sql", `{"sql":"SELECT id FROM seen"}`); !strings.Contains(got, "one") {
+		t.Error(got)
+	}
+	if _, err := box.Call(t.Context(), ofTask("task_B"), "task_sql", json.RawMessage(`{"sql":"SELECT id FROM seen"}`)); err == nil {
+		t.Error("one task reads another's database")
 	}
 }

@@ -4,9 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"maps"
 	"net"
 	"slices"
@@ -251,12 +254,27 @@ func (s *Server) appDataHandlers() {
 		}
 		return map[string]any{"package": p.Package, "databases": dbs}, nil
 	}
+	s.handlers["appdata.delete"] = func(c *Call) (any, error) {
+		var p struct{ Package, Part, Path string }
+		if err := decode(c, &p); err != nil {
+			return nil, err
+		}
+		s.apps.mu.Lock()
+		defer s.apps.mu.Unlock()
+		full := p.Part + "/" + p.Path
+		if _, ok := s.apps.files[p.Package][full]; !ok {
+			return nil, notFound()
+		}
+		delete(s.apps.files[p.Package], full)
+		return map[string]any{"deleted": true}, nil
+	}
 	s.sockets["appdata"] = s.serveAppData
 	s.appImagesHandlers()
 }
 
 func (s *Server) serveAppData(conn net.Conn) {
-	line, err := bufio.NewReader(conn).ReadBytes('\n')
+	br := bufio.NewReader(conn)
+	line, err := br.ReadBytes('\n')
 	if err != nil {
 		return
 	}
@@ -269,11 +287,15 @@ func (s *Server) serveAppData(conn net.Conn) {
 		Offset  int64  `json:"offset"`
 		Size    *int64 `json:"size"`
 	}
-	if json.Unmarshal(line, &h) != nil || h.Op != "read" || !deviceapi.ValidProfileUser(h.User) {
+	if json.Unmarshal(line, &h) != nil || (h.Op != "read" && h.Op != "write") || !deviceapi.ValidProfileUser(h.User) {
 		refuse(conn, "bad_params")
 		return
 	}
 	full := h.Part + "/" + h.Path
+	if h.Op == "write" {
+		s.writeAppData(conn, br, appDataKey(h.Package, h.User), full, h.Size)
+		return
+	}
 	s.apps.mu.Lock()
 	data, ok := s.apps.files[appDataKey(h.Package, h.User)][full]
 	data = bytes.Clone(data)
@@ -293,4 +315,35 @@ func (s *Server) serveAppData(conn net.Conn) {
 		return
 	}
 	_, _ = conn.Write(data[off : off+n])
+}
+
+func (s *Server) writeAppData(conn net.Conn, r io.Reader, key, full string, size *int64) {
+	if size == nil || *size < 0 || *size > 16<<20 {
+		refuse(conn, "bad_params")
+		return
+	}
+	if _, err := io.WriteString(conn, `{"ok":true}`+"\n"); err != nil {
+		return
+	}
+	data := make([]byte, *size)
+	if _, err := io.ReadFull(r, data); err != nil {
+		return
+	}
+	s.apps.mu.Lock()
+	if s.apps.files[key] == nil {
+		s.apps.files[key] = map[string][]byte{}
+	}
+	s.apps.files[key][full] = data
+	s.apps.mu.Unlock()
+	sum := sha256.Sum256(data)
+	b, _ := json.Marshal(map[string]any{"ok": true, "size": len(data), "total": len(data), "sha256": hex.EncodeToString(sum[:])})
+	_, _ = conn.Write(append(b, '\n'))
+}
+
+// AppData is a file of an app as it is now.
+func (s *Server) AppData(pkg, path string) ([]byte, bool) {
+	s.apps.mu.Lock()
+	defer s.apps.mu.Unlock()
+	b, ok := s.apps.files[pkg][path]
+	return bytes.Clone(b), ok
 }

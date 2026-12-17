@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/declare"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
 	"github.com/popcan-app/popcan/internal/totp"
@@ -54,24 +55,38 @@ func (s *Service) Bound(ctx context.Context, app, site string) ([]BoundLogin, er
 	}
 	out := make([]BoundLogin, 0, len(rows))
 	for _, r := range rows {
-		sec, err := s.openSecret(r.ID, r.Sealed)
-		if err != nil {
-			continue
+		if b, err := s.boundOf(r); err == nil {
+			out = append(out, b)
 		}
-		var m StashMeta
-		_ = json.Unmarshal([]byte(r.Meta), &m)
-		b := BoundLogin{
-			ID: r.ID, Kind: Kind(r.Kind), Name: r.Name, Slug: r.Slug, Username: r.Username, HasPassword: sec.Value != "" || r.Ref != "",
-			Skills: m.Readers.Skills, Agents: m.Readers.Agents, MCP: m.Readers.MCP,
-		}
-		for _, f := range sec.Fields {
-			if f.Value != "" {
-				b.Fields = append(b.Fields, f.Label)
-			}
-		}
-		out = append(out, b)
 	}
 	return out, nil
+}
+
+func (s *Service) boundOf(r db.StashEntry) (BoundLogin, error) {
+	sec, err := s.openSecret(r.ID, r.Sealed)
+	if err != nil {
+		return BoundLogin{}, err
+	}
+	var m StashMeta
+	_ = json.Unmarshal([]byte(r.Meta), &m)
+	b := BoundLogin{
+		ID: r.ID, Kind: Kind(r.Kind), Name: r.Name, Slug: r.Slug, Username: r.Username, HasPassword: sec.Value != "" || r.Ref != "",
+		Skills: m.Readers.Skills, Agents: m.Readers.Agents, MCP: m.Readers.MCP,
+	}
+	if b.Kind == KindCard {
+		for _, f := range declare.CardFields {
+			if f == "card number" && b.HasPassword || cardPart(r, sec, sec.Value, f) != "" {
+				b.Fields = append(b.Fields, f)
+			}
+		}
+		return b, nil
+	}
+	for _, f := range sec.Fields {
+		if f.Value != "" {
+			b.Fields = append(b.Fields, f.Label)
+		}
+	}
+	return b, nil
 }
 
 // Part opens one value of an entry for the server to type. The caller never hands it on.
@@ -90,7 +105,23 @@ func (s *Service) Part(ctx context.Context, id, part string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if label, ok := strings.CutPrefix(part, PartField); ok {
+	label, field := strings.CutPrefix(part, PartField)
+	if single := r.Kind == string(KindCard) || r.Kind == string(KindKey) || r.Kind == string(KindVariable); field && single {
+		v := sec.Value
+		if r.Ref != "" {
+			if v, err = s.resolve(r.Ref); err != nil {
+				return "", err
+			}
+		}
+		if r.Kind == string(KindCard) {
+			v = cardPart(r, sec, v, label)
+		}
+		if v == "" {
+			return "", ErrNotFound
+		}
+		return v, nil
+	}
+	if field {
 		i := slices.IndexFunc(sec.Fields, func(f StashField) bool { return f.Label == label && f.Value != "" })
 		if i < 0 {
 			return "", ErrNotFound

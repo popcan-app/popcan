@@ -36,3 +36,7 @@ Limits: 10 000 entries, 16 KiB per value, 32 fields, 32 site and app bindings (`
 ## Sign-ins
 
 `signin.go` serves `internal/signin` (DECISIONS 138). `Bound` lists the entries bound to exactly one app or site without values, `SaveSignIn` stores an answered request in the transaction that closes it, and `Part` opens one value for the server to type: only `internal/signin` may call it. Answers that came through a client never change an entry with another password. A typed value beginning with `env:` or `file:` is stored as it is, never as a reference. `Typed` notes the use in the history. `SealFor` and `OpenFor` seal bytes kept outside Stash under its key, bound to an id.
+
+## Slots (DECISIONS 150)
+
+A slot (`stash_slots`, `slots.go`) is a place a skill declared: a key, a kind (`account`, `secret`, `card`), fields, apps and sites, and the id of the entry that fills it. `SyncSlots` makes the table match the approved skills. The skills that use a slot already decide its kind and title; a newcomer with another kind is left out. It never changes or deletes an entry, and a slot that is filled stays when no skill declares it any more. A new slot is linked by itself only when exactly one entry that is open to skills is bound to its place, and never for a card. `stash-slots` lists them without values; `stash-slot-link` is for the owner's session only.

@@ -21,3 +21,7 @@ Keeps the phone's permission policy (device protocol `permissions.policy.get`/`s
 ## Tests
 
 `go test ./internal/permpolicy/` runs against `devices/fake` and the fake device's policy: the desired policy and its version (levels and access choices, invalid rows dropped), list parsing, one push for an unchanged policy, pushes after choices, settings and the device pref, a push to a connected phone that lost its policy and after a reconnect, none when it kept it, images without the feature, `Run` reacting to a setting, and choices rolled back when the device call fails.
+
+## Declared media
+
+A camera or microphone that an approved skill declares `disabled` for its app is pushed as a denied permission group (DECISIONS 150), unless the owner chose a level for it.

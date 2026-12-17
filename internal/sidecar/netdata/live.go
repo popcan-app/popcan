@@ -80,11 +80,12 @@ func (p *Plane) stands(st *state, lc *liveConn) bool {
 	}
 	c := lc.conn
 	c.Time = p.now()
-	now, was := st.ix.Decide(c).Exit, lc.r.d.Exit
+	d := st.ix.Decide(c)
+	now, was := d.Exit, lc.r.d.Exit
 	if now == lc.r.exit {
 		return true
 	}
-	return lc.r.exit != was && now == was && st.ix.AfterRefusal(lc.r.why) == lc.r.exit
+	return lc.r.exit != was && now == was && st.ix.Refused(d, lc.r.why) == lc.r.exit
 }
 
 type uidSlots struct {

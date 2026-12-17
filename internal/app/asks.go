@@ -67,7 +67,7 @@ func (a *App) wireAsks(ctx context.Context, now func() time.Time) {
 type skillAsks struct{ a *App }
 
 func (s skillAsks) caller(ctx context.Context, c skills.AskCaller) asks.Caller {
-	caller := asks.Caller{Key: "skill:" + c.Skill, Label: "Skill " + c.Skill, Run: c.Run, After: c.After, Chat: chatref.Chat(ctx), Unattended: true, OnlyOwner: s.a.forClient(ctx, c.Run)}
+	caller := asks.Caller{Key: "skill:" + c.Skill, Label: "Skill " + c.Skill, Run: c.Run, After: c.After, Chat: chatref.Chat(ctx), Unattended: true, OnlyOwner: s.a.steered(ctx, c.Run)}
 	if c.Draft {
 		caller.Run, caller.After, caller.Unattended = "draft:"+c.Skill, "draft:"+c.Skill, false
 	}
@@ -93,6 +93,7 @@ func (s skillAsks) Enter(ctx context.Context, c skills.AskCaller, app string) er
 
 func (s skillAsks) Request(ctx context.Context, c skills.AskCaller, r skills.AskRequest) (json.RawMessage, error) {
 	caller := s.caller(ctx, c)
+	caller.OnlyOwner = caller.OnlyOwner || r.OnlyOwner
 	req := asks.Request{Kind: r.Kind, Action: r.Action, Step: r.Step, Title: r.Title, Body: r.Text, Details: r.Details, Fields: r.Fields, To: r.Payment.To, Apps: r.Apps, Acts: asks.ActsOf(r.Risk)}
 	if r.Payment.Amount != "" {
 		n, ok := askform.Amount(r.Payment.Amount)
@@ -120,17 +121,18 @@ func askAnswer(t asks.Ask, draft bool) (json.RawMessage, error) {
 	return nil, skills.ErrRefused
 }
 
-// forClient says whether the agent made this call or run for an API client's chat. A run works apart from the chat
+// steered says whether the agent made this call or run on somebody else's word: in an API client's chat, or in one that a
+// message started. A run works apart from the chat
 // that started it, so its own record tells. One that cannot be read counts as a client's.
-func (a *App) forClient(ctx context.Context, run string) bool {
-	if chatref.Client(ctx) != "" {
+func (a *App) steered(ctx context.Context, run string) bool {
+	if chatref.Client(ctx) != "" || chatref.Event(ctx) != "" {
 		return true
 	}
 	if run == "" || a.Agents.Runs == nil {
 		return false
 	}
 	r, err := a.Agents.Runs.Get(ctx, run)
-	return err != nil || agent.ForClient(r.CallerKind, r.CallerID)
+	return err != nil || agent.ForClient(r.CallerKind, r.CallerID) || r.CallerKind == "agent" && r.Event != ""
 }
 
 type ownerAsk struct {

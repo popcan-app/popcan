@@ -32,6 +32,10 @@ The tools agents use, defined once for MCP (`internal/mcp`) and the built-in age
 
 `Deps.ScreenText` is asked on every call: when it answers false (the owner set `privacy.screenText` to no apps), `device_ui_tree` keeps classes, resource ids and bounds but drops text and descriptions, `web_page` refuses with `ErrScreenText`, and so do `image_codes` and `assets_save` with a device source, since the codes on a screen are screen text.
 
+## Resources and prompts
+
+`resources.go` serves files and traces to MCP clients without a tool call (DECISIONS 155). Workspace files need `skills.read`, traces `skills.run` and the same right to the run as `runs_get`, prompts also `skills.draft`. Lite callers and clients' chats are refused. Popcan's guides and the rules the owner accepted are plain text; every other file, trace, request and run record stands in a frame that says it is data, and the frame cannot be closed from inside. A page is at most 200 records and 48 KiB; a list names at most 200 files. `FuzzResourceURI` covers the addresses.
+
 ## Lite callers
 
 `Caller.Lite` (DECISIONS 145) sees only the tools of `liteViews` (`lite.go`), some with simpler words and arguments, and those marked `liteOnly`: `calendar_*`, `contacts_*`, `inbox_list`, `inbox_done` (`surfaces.go`), `agent_chat`, `agent_status` (`chats.go`). Everything else is an unknown tool, by name too, and `work`, `screen` and other device details are left out. Their Wallet items take no `actionRef` or `actions`. In a client's chat (`Caller.Client`) `buttons.go` lets a widget or a Wallet item run only a function that the client may use and that has no risk.
@@ -86,3 +90,7 @@ The tools exist when `Deps.Tasks` is set and need `tasks.write` (DECISIONS 101).
 `ask.go` (DECISIONS 139, scope `inbox.write`): `ask_owner` also takes `fields` (a form), `skill` with `params` (a form for the required parameters that are missing) and `request` (the request a run of the caller waits for, to show it as a card). A token's first call answers at once, since a card is drawn only from an answer. `ask_answer` is the card's tool: it needs the one-time code from `_meta` (`app.popcan/ask`), and refuses the owner's session, the agent and autonomous tokens. Cards that allow something have `Card.Confirms`; `internal/mcp` gives their code only to clients known to show cards. A waiting run lists its `requests` with links in `skills_call` and `runs_wait`.
 
 - `widget_preview` without `definition` shows a widget as it is kept, every drawn size of it, without running the skill. A lite token or a client chat sees only its own widgets this way. `skills_list` marks views with `view` and the `widget` they draw; views are never offered as tools and `skills_call` refuses them.
+
+## Tools of a task
+
+`task_snapshots`, `task_snapshot_save` and `task_sql` (`OfTask`, DECISIONS 151) exist only in the chat of a prompt task (`Caller.Task`): no token, no owner's chat, no lite caller and no client's chat has them. The database belongs to `TaskOwner(id)` in `internal/agentdata` and goes with the task.

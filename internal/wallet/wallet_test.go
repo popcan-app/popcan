@@ -28,6 +28,18 @@ func newSvc(t *testing.T) (*Service, *time.Time) {
 
 var agent = WalletActor{Kind: "agent", Name: "Built-in agent"}
 
+func TestAnEmptyWalletIsLookedAt(t *testing.T) {
+	s, _ := newSvc(t)
+	n := 0
+	s.SetTables(func(context.Context) func(owner, key string) *WalletTable {
+		n++
+		return func(string, string) *WalletTable { return nil }
+	})
+	if _, err := s.List(t.Context(), KindCard, "", "", 10, false); err != nil || n != 1 {
+		t.Fatalf("%v: a view that drew nothing at night would never be drawn again: %d", err, n)
+	}
+}
+
 func TestCreateValidate(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newSvc(t)

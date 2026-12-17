@@ -7,7 +7,8 @@ A server backup is a gzip tar in `$POPCAN_DATA/backups/<id>.tar.gz` (mode 0600) 
 - `popcan.db`: a consistent copy of the database made with `VACUUM INTO` while the server runs, call transcripts included; the recordings themselves (`$POPCAN_DATA/calls`) are in no backup;
 - `stash.key`: the Stash key, when it exists, so a restore can open the Stash again;
 - `skills/...`: the skills repository directory (`$POPCAN_DATA/skills`, `.git` included), regular files only, symlinks skipped;
-- `manifest.json`: format 1, id, time, version, parts and the phone snapshots (`devices []BackupDeviceSnapshot`, kept backward compatible with historical manifests) taken through `Devices` (only when stopped at that moment; a scheduled backup never stops the running phone).
+- `agentdata/...`, `storage/...`, `appfiles/...`: what skills declared for backups (DECISIONS 150), see below;
+- `manifest.json`: format 2 (format 1 still restores), id, time, version, parts, `contents` and the phone snapshots (`devices []BackupDeviceSnapshot`, kept backward compatible with historical manifests) taken through `Devices` (only when stopped at that moment; a scheduled backup never stops the running phone).
 
 A phone backup (`CreatePhone`, trigger `before-update`) is the phone's snapshot (`phoneOnly: true`) and no archive; its `label` is `image` or `app:<package>` (a closed shape, `ValidLabel`). `Devices.SnapshotPhone` stops the phone for the copy when it runs, starts it again and waits until it reconnects; a failed copy fails the backup, which fails the update it was taken for.
 
@@ -26,3 +27,9 @@ Guarantees:
 `Devices` (nil-safe; nil means no device snapshots) is wired by the coordinator to the device platform; `FakeDevices` serves tests.
 
 - Times in the API are Unix seconds.
+
+## What skills declared
+
+`Source.Collect` (wired in `internal/app/backupfiles.go`) adds the databases of skills, the stored files their patterns name and files of their apps on the phone through a `Pack`. Each becomes a `BackupContent` with files and bytes, or with `missing`: `missing`, `phone-off`, `app-missing`, `too-large`, `newer-image`, `failed`. One that fails never fails the backup.
+
+A restore replaces these files one by one (`applyDeclared`); the old ones go to `restore.previous`, and files the backup does not have stay. A file that stands where a folder is needed, or the other way round, moves there too. `restore/STARTED` marks a restore under way and names what it brings: the database is moved last, after the key and the skills, so one that failed or was cut off at any point goes on at the next start, keeps what it already put into `restore.previous` and never takes what is already in place for the previous data. App files wait in the data directory until `RestoreApps` can write them into an installed app with the same signer; `status.appFiles` counts the apps that wait. `CancelRestore` drops them. Names in the archive are checked by `declaredName` (`FuzzDeclaredName`).

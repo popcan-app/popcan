@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
@@ -100,10 +101,26 @@ func (s *Service) Resolved(ref string, allowed bool) {
 	}
 }
 
+func eventName(kind string) string {
+	switch kind {
+	case hooks.Notification:
+		return "a notification"
+	case hooks.Mail:
+		return "a mail"
+	case hooks.SMS:
+		return "an SMS"
+	case hooks.Call:
+		return "a call"
+	}
+	return "an app update"
+}
+
 func (s *Service) approve(ctx context.Context, st Settings, l *live, caller toolbox.Caller, name string, args json.RawMessage) error {
 	chat := l.chat
 	t, ok := s.d.Box.Find(name)
-	if !ok || !caller.Can(t.Scope) || !Risky(t, caller, args) {
+	// A schedule outlives the chat and runs without it, so a message may not plant one.
+	plants := chat.Event != "" && t.Name == "tasks_schedule"
+	if !ok || !caller.Can(t.Scope) || !plants && !Risky(t, caller, args) {
 		return nil
 	}
 	a := Approval{
@@ -119,6 +136,13 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	}
 	if chat.Source == SourceTask {
 		a.Body = "Task: " + chat.Title
+	}
+	if chat.Event != "" {
+		// Whoever sent what started this chat had a say in its steps, so no standing answer covers them.
+		a.Body, a.GrantKey, a.OnlyOwner = "Task: "+chat.Title+", started by "+eventName(chat.Event), "", true
+		if ask == AskNever {
+			ask = AskInbox
+		}
 	}
 	switch ask {
 	case AskNever:

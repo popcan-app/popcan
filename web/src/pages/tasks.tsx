@@ -56,6 +56,7 @@ import {
   tasksZone,
   usageGet,
   type DeviceAndroidProfile,
+  type Filter as HookFilter,
   type Input as TaskInput,
   type SendUsage,
   type Skill,
@@ -75,10 +76,17 @@ import { limitsDraft, limitsOf } from "./send-limits-model"
 import { money, tokens } from "./usage-model"
 import {
   budgetOf,
+  describeHook,
   describeSchedule,
+  describeStart,
+  HOOK_KINDS,
   eventLabel,
+  hookDraft,
+  hookLabel,
+  hookOf,
   madeBy,
   newTask,
+  ofApp,
   parseParams,
   profileLabel,
   rowSchedule,
@@ -87,11 +95,16 @@ import {
   scheduleOf,
   taskPath,
   taskRoute,
-  skippedEditing,
+  sourceOf,
+  startOf,
+  statusNote,
   taskStatus,
   took,
   zoneLabel,
+  type HookDraft,
+  type HookKind,
   type RunView,
+  type Start,
   type TaskBudget,
 } from "./tasks-model"
 import { kitProps } from "../i18n/kit.gen"
@@ -122,6 +135,8 @@ function inputOf(task: Task): TaskInput {
     enabled: task.enabled,
     cron: task.cron,
     event: task.event,
+    hook: task.hook,
+    model: task.model === "fast" ? "fast" : undefined,
     ref: task.ref,
     params: task.params,
     prompt: task.prompt,
@@ -158,6 +173,65 @@ function BudgetRow({ budget }: { budget: TaskBudget }) {
   )
 }
 
+function HookEditor({ value, onChange }: { value: HookDraft; onChange: (d: HookDraft) => void }) {
+  const set = (part: Partial<HookDraft>) => onChange({ ...value, ...part })
+  return (
+    <div className="grid min-w-0 gap-2">
+      <Field label={t("tasks.hook.kind.label")}>
+        <Select value={value.on} onValueChange={(on) => set({ on: on as HookKind })}>
+          <SelectTrigger />
+          <SelectContent>
+            {HOOK_KINDS.map((k) => (
+              <SelectItem key={k} value={k}>
+                {hookLabel(k)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      {ofApp(value.on) && (
+        <Field label={t("tasks.hook.app.label")} description={t("tasks.hook.app.hint")}>
+          <Input
+            className="font-mono"
+            value={value.app}
+            maxLength={255}
+            onChange={(e) => set({ app: e.target.value })}
+          />
+        </Field>
+      )}
+      {value.on !== "app-updated" && (
+        <>
+          <Field
+            label={t("tasks.hook.from.label")}
+            description={value.on === "mail" ? t("tasks.hook.from.mailHint") : t("tasks.hook.from.hint")}
+          >
+            <Input value={value.from} maxLength={2000} dir="auto" onChange={(e) => set({ from: e.target.value })} />
+          </Field>
+          <Field label={t("tasks.hook.words.label")} description={t("tasks.hook.words.hint")}>
+            <Input value={value.words} maxLength={600} dir="auto" onChange={(e) => set({ words: e.target.value })} />
+          </Field>
+        </>
+      )}
+      <p className="text-sm text-muted-foreground">
+        {hookOf(value) || ofApp(value.on) ? t("tasks.hook.note") : t("tasks.hook.narrow")}
+      </p>
+      {value.on === "mail" && <p className="text-sm text-muted-foreground">{t("tasks.hook.mailNote")}</p>}
+    </div>
+  )
+}
+
+function SkillHook({ task, slug, hook }: { task: Task; slug: string; hook?: HookFilter }) {
+  return (
+    <div className="grid min-w-0 gap-3">
+      <KeyValueList>
+        <KeyValueRow label={t("tasks.script.title")} value={task.ref ?? ""} />
+        <KeyValueRow label={t("tasks.when.title")} value={hook ? describeHook(hook) : ""} />
+      </KeyValueList>
+      <p className="min-w-0 text-sm text-muted-foreground">{t("tasks.edit.skillNote", { slug })}</p>
+    </div>
+  )
+}
+
 function TaskEditor({
   task,
   refs,
@@ -185,7 +259,14 @@ function TaskEditor({
   const [profile, setProfile] = useState(String(task.profile ?? 0))
   const [schedule, setSchedule] = useState<Schedule>(() => scheduleOf(task))
   const events = scheduleEvents()
-  const scheduleOk = validateSchedule(schedule, EVENTS).length === 0
+  const [start, setStart] = useState<Start>(() => startOf(task))
+  const [hook, setHook] = useState(() => hookDraft(task.hook))
+  const [model, setModel] = useState(task.model === "fast" ? "fast" : "agent")
+  const startOk =
+    start === "schedule"
+      ? validateSchedule(schedule, EVENTS).length === 0
+      : start === "hand" || hookOf(hook) !== undefined
+  const file = sourceOf(task)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [limits, setLimits] = useState(() => limitsDraft(task.sendLimits))
@@ -205,8 +286,10 @@ function TaskEditor({
       params: task.kind === "script" ? parsed.value : undefined,
       prompt: task.kind === "agent" ? prompt : undefined,
       profile: Number.isInteger(profileNum) && profileNum >= 0 && profileNum <= 999 ? profileNum : 0,
-      cron: schedule.kind === "event" ? undefined : toCron(schedule),
-      event: schedule.kind === "event" ? schedule.event : undefined,
+      cron: start !== "schedule" || schedule.kind === "event" ? undefined : toCron(schedule),
+      event: start === "schedule" && schedule.kind === "event" ? schedule.event : undefined,
+      hook: start === "hook" ? hookOf(hook) : undefined,
+      model: task.kind === "agent" && model === "fast" ? "fast" : undefined,
       sendLimits: sendSet,
     }
     setBusy(true)
@@ -240,6 +323,15 @@ function TaskEditor({
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
               />
+              <Field label={t("tasks.agent.model")}>
+                <Select value={model} onValueChange={setModel}>
+                  <SelectTrigger />
+                  <SelectContent>
+                    <SelectItem value="agent">{t("tasks.agent.modelAgent")}</SelectItem>
+                    <SelectItem value="fast">{t("tasks.agent.modelFast")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
               <KeyValueList className="mt-0.5">
                 <KeyValueRow label={t("tasks.agent.agent")} value={t("tasks.agent.builtIn")} />
                 {risky !== undefined && <KeyValueRow label={t("tasks.agent.risky")} value={t(riskyLabel[risky])} />}
@@ -296,17 +388,26 @@ function TaskEditor({
           </Field>
         </Section>
         <Section title={t("tasks.when.title")}>
-          <ScheduleEditor
-            {...kitProps.scheduleEditor}
-            value={schedule}
-            onValueChange={setSchedule}
-            events={events}
-            now={now}
-            offsetMinutes={zone.offsetMinutes}
-            timeZoneLabel={zone.label}
-            previewCount={4}
-            summary={describeSchedule(schedule)}
-          />
+          <SegmentedControl aria-label={t("tasks.when.mode")} value={start} onValueChange={(v) => setStart(v as Start)}>
+            <SegmentedControlItem value="schedule">{t("tasks.when.schedule")}</SegmentedControlItem>
+            <SegmentedControlItem value="hook">{t("tasks.when.hook")}</SegmentedControlItem>
+            {task.kind === "agent" && <SegmentedControlItem value="hand">{t("tasks.when.hand")}</SegmentedControlItem>}
+          </SegmentedControl>
+          {start === "schedule" && (
+            <ScheduleEditor
+              {...kitProps.scheduleEditor}
+              value={schedule}
+              onValueChange={setSchedule}
+              events={events}
+              now={now}
+              offsetMinutes={zone.offsetMinutes}
+              timeZoneLabel={zone.label}
+              previewCount={4}
+              summary={describeSchedule(schedule)}
+            />
+          )}
+          {start === "hook" && <HookEditor value={hook} onChange={setHook} />}
+          {start === "hand" && <p className="text-sm text-muted-foreground">{t("tasks.when.handNote")}</p>}
         </Section>
       </div>
       <Section title={t("tasks.send.title")}>
@@ -318,8 +419,13 @@ function TaskEditor({
           {t("tasks.edit.agentNote", { name: madeBy(task) ?? "" })}
         </p>
       )}
+      {file?.kind === "file" && (
+        <p className="min-w-0 text-sm text-muted-foreground">
+          {t("tasks.edit.fileNote", { path: `tasks/${file.slug}/TASK.md` })}
+        </p>
+      )}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Button variant="primary" disabled={busy || !parsed.ok || !scheduleOk || !sendSet} onClick={save}>
+        <Button variant="primary" disabled={busy || !parsed.ok || !startOk || !sendSet} onClick={save}>
           {t("common.action.save")}
         </Button>
         {error && (
@@ -392,7 +498,7 @@ function RunInspector({
   kind: TaskKind
   offsetMinutes: number
   onStop: () => void
-  onAgain: () => void
+  onAgain?: () => void
 }) {
   return (
     <div className="grid min-w-0 content-start">
@@ -400,6 +506,13 @@ function RunInspector({
         <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{t("tasks.run.title", { id: run.id })}</h2>
         <TaskStatusPill {...kitProps.taskStatusPill} status={run.status} />
       </div>
+      {run.event && (
+        <InspectorGroup>
+          <KeyValueList>
+            <KeyValueRow label={t("tasks.run.startedBy")} value={hookLabel(run.event)} />
+          </KeyValueList>
+        </InspectorGroup>
+      )}
       {run.steps.length > 0 && (
         <InspectorGroup>
           <RunTimeline {...kitProps.runTimeline} steps={run.steps} offsetMinutes={offsetMinutes} />
@@ -433,10 +546,12 @@ function RunInspector({
               <span className="truncate">{t("common.action.stop")}</span>
             </Button>
           ) : (
-            <Button onClick={onAgain}>
-              <RefreshCw aria-hidden />
-              <span className="truncate">{t("tasks.run.runAgain")}</span>
-            </Button>
+            onAgain && (
+              <Button onClick={onAgain}>
+                <RefreshCw aria-hidden />
+                <span className="truncate">{t("tasks.run.runAgain")}</span>
+              </Button>
+            )
           )}
         </div>
       </InspectorGroup>
@@ -634,6 +749,12 @@ export default function TasksPage({ match }: RouteProps) {
     }).catch((err: unknown) => setActionError(errText(err)))
   }
 
+  const fromSkill = task && sourceOf(task)?.kind === "skill" ? sourceOf(task)?.slug : undefined
+  // A function that gets an event cannot run without one.
+  const byHand = task !== undefined && !(task.kind === "script" && task.hook)
+  const note = task && statusNote(task.lastStatus)
+  const resting = task?.restUntil !== undefined && task.restUntil * 1000 > now ? task.restUntil : undefined
+
   const active = all.filter((x) => x.enabled).length
   const running = all.filter((x) => x.lastStatus === "running").length
   const inspector =
@@ -643,7 +764,7 @@ export default function TasksPage({ match }: RouteProps) {
         kind={task.kind}
         offsetMinutes={zone.offsetMinutes}
         onStop={() => act(task.kind === "script" ? runsCancel({ id: run.id }) : agentChatCancel({ id: run.id }))}
-        onAgain={() => act(tasksRun({ id: task.id }))}
+        onAgain={byHand ? () => act(tasksRun({ id: task.id })) : undefined}
       />
     ) : undefined
 
@@ -694,7 +815,7 @@ export default function TasksPage({ match }: RouteProps) {
                     {...kitProps.taskRow}
                     name={x.name}
                     kind={x.kind}
-                    schedule={rowSchedule(describeSchedule(scheduleOf(x)), x)}
+                    schedule={rowSchedule(describeStart(x), x)}
                     next={x.nextAt ? when(x.nextAt, now) : undefined}
                     status={taskStatus(x.lastStatus)}
                     enabled={x.enabled}
@@ -716,9 +837,15 @@ export default function TasksPage({ match }: RouteProps) {
               kind={task.kind}
               status={taskStatus(task.lastStatus)}
               tags={
-                task.profile > 0 || task.agent || skippedEditing(task.lastStatus) ? (
+                task.profile > 0 || task.agent || note || resting || fromSkill ? (
                   <>
-                    {skippedEditing(task.lastStatus) ? <Tag>{t("tasks.detail.skippedEditing")}</Tag> : null}
+                    {note ? <Tag>{note}</Tag> : null}
+                    {resting ? <Tag>{t("tasks.detail.resting", { time: when(resting, now) })}</Tag> : null}
+                    {fromSkill ? (
+                      <Tag>
+                        <span className="min-w-0 truncate">{t("tasks.detail.fromSkill", { slug: fromSkill })}</span>
+                      </Tag>
+                    ) : null}
                     {task.agent ? (
                       <Tag>
                         <Bot aria-hidden />
@@ -743,23 +870,27 @@ export default function TasksPage({ match }: RouteProps) {
                     checked={task.enabled}
                     onCheckedChange={(on) => act(tasksEnable({ id: task.id }, { enabled: on }))}
                   />
-                  <Button
-                    variant={task.kind === "agent" ? "agent" : "primary"}
-                    onClick={() => act(tasksRun({ id: task.id }))}
-                  >
-                    <Play aria-hidden />
-                    <span className="truncate">{t("tasks.detail.runNow")}</span>
-                  </Button>
-                  <Button
-                    variant="danger-ghost"
-                    onClick={() => {
-                      act(tasksDelete({ id: task.id }))
-                      setSelectedId(undefined)
-                    }}
-                  >
-                    <Trash2 aria-hidden />
-                    <span className="truncate">{t("common.action.delete")}</span>
-                  </Button>
+                  {byHand && (
+                    <Button
+                      variant={task.kind === "agent" ? "agent" : "primary"}
+                      onClick={() => act(tasksRun({ id: task.id }))}
+                    >
+                      <Play aria-hidden />
+                      <span className="truncate">{t("tasks.detail.runNow")}</span>
+                    </Button>
+                  )}
+                  {!fromSkill && (
+                    <Button
+                      variant="danger-ghost"
+                      onClick={() => {
+                        act(tasksDelete({ id: task.id }))
+                        setSelectedId(undefined)
+                      }}
+                    >
+                      <Trash2 aria-hidden />
+                      <span className="truncate">{t("common.action.delete")}</span>
+                    </Button>
+                  )}
                 </>
               }
             >
@@ -769,21 +900,25 @@ export default function TasksPage({ match }: RouteProps) {
                 </p>
               )}
               <TaskWaiting waiting={send.data?.waiting ?? []} />
-              <TaskEditor
-                key={`${task.id}:${task.updatedAt}`}
-                task={task}
-                refs={refs}
-                profiles={profileList}
-                now={now}
-                zone={zone}
-                budget={task.kind === "agent" ? budgetOf(usage.data, task.id) : undefined}
-                risky={settings.data && riskyMode(settingMap(settings.data))}
-                usage={send.data}
-                onSaved={() => {
-                  list.reload()
-                  send.reload()
-                }}
-              />
+              {fromSkill ? (
+                <SkillHook task={task} slug={fromSkill} hook={task.hook} />
+              ) : (
+                <TaskEditor
+                  key={`${task.id}:${task.updatedAt}`}
+                  task={task}
+                  refs={refs}
+                  profiles={profileList}
+                  now={now}
+                  zone={zone}
+                  budget={task.kind === "agent" ? budgetOf(usage.data, task.id) : undefined}
+                  risky={settings.data && riskyMode(settingMap(settings.data))}
+                  usage={send.data}
+                  onSaved={() => {
+                    list.reload()
+                    send.reload()
+                  }}
+                />
+              )}
               <section className="mt-3 grid min-w-0 gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <h3 className="min-w-0 flex-1 truncate text-2xs font-semibold text-muted-foreground">

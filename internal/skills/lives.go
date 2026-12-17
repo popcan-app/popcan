@@ -2,7 +2,10 @@ package skills
 
 import (
 	"context"
+	"fmt"
 	"sync"
+
+	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
 type life struct{ ended bool }
@@ -50,4 +53,20 @@ func (a livingArtifacts) Put(ctx context.Context, slug string, art SkillArtifact
 		content = a.hide(content)
 	}
 	return a.ArtifactStore.Put(ctx, slug, art, content)
+}
+
+// livingStorage lets a run write no file once its skill is deleted.
+func (s *Service) livingStorage(m scripthost.Module, slug string) scripthost.Module {
+	life, f := s.lives.of(slug), m["write"]
+	write := f.Call
+	f.Call = func(ctx context.Context, a []any) (any, error) {
+		s.lives.mu.RLock()
+		defer s.lives.mu.RUnlock()
+		if life.ended {
+			return nil, fmt.Errorf("%w: the skill was deleted", scripthost.ErrScript)
+		}
+		return write(ctx, a)
+	}
+	m["write"] = f
+	return m
 }

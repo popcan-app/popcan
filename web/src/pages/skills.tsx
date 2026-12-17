@@ -44,6 +44,7 @@ import {
   Plus,
   RotateCcw,
   ScanEye,
+  Settings2,
   ShieldOff,
   Trash2,
   TriangleAlert,
@@ -66,6 +67,7 @@ import {
   skillsReview,
   skillsResume,
   skillsRevoke,
+  viewsConfig,
   viewsList,
   skillsSave,
   skillsStatus,
@@ -85,6 +87,7 @@ import { when } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
+import { ViewSettingsDialog } from "../lib/view-settings-dialog"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { kit, kitProps } from "../i18n/kit.gen"
@@ -177,6 +180,10 @@ function FunctionRows({
     () => (hasViews ? viewsList({ skill: skill.slug }) : Promise.resolve([])),
     15_000,
   )
+  const settings = useQuery(`skill-view-settings:${skill.slug}:${hasViews}`, () =>
+    hasViews ? viewsConfig({ skill: skill.slug }) : Promise.resolve(undefined),
+  )
+  const [editing, setEditing] = useState(false)
   const act = (p: Promise<unknown>) => {
     setError(undefined)
     p.catch((err: unknown) => setError(reviewError(err))).finally(onChange)
@@ -187,7 +194,7 @@ function FunctionRows({
         <div key={f.name} className="grid min-w-0 gap-1 rounded-lg bg-surface p-2.5 inset-ring inset-ring-border">
           <div className="flex min-w-0 items-center gap-2">
             <b className="min-w-0 flex-1 truncate font-mono text-sm">{f.name}</b>
-            {f.view && <Tag>{t(f.view.kind === "wallet" ? "skillsp.view.wallet" : "skillsp.view.widget")}</Tag>}
+            {f.view && <Tag>{t(`skillsp.view.${f.view.kind}`)}</Tag>}
             <Tag tone={f.status === "approved" ? "ok" : "warn"}>{t(`skillsp.status.${f.status}`)}</Tag>
           </div>
           {f.why && (
@@ -227,6 +234,21 @@ function FunctionRows({
           )}
         </div>
       ))}
+      {(settings.data?.fields.length ?? 0) > 0 && (
+        <Button size="sm" variant="flat" className="justify-self-start" onClick={() => setEditing(true)}>
+          <Settings2 aria-hidden />
+          {t("views.settings.open")}
+        </Button>
+      )}
+      <ViewSettingsDialog
+        skill={editing ? skill.slug : undefined}
+        name={skill.slug}
+        onClose={() => setEditing(false)}
+        onSaved={() => {
+          drawn.reload()
+          settings.reload()
+        }}
+      />
       {pending && (
         <Button variant="primary" disabled={!review && !onRetryReview} onClick={onRetryReview ?? onReview}>
           {onRetryReview ? <RotateCcw aria-hidden /> : <ScanEye aria-hidden />}
