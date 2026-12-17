@@ -1,6 +1,7 @@
 package toolbox
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,9 @@ import (
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/cards"
 	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 const (
@@ -325,6 +328,32 @@ func (d Deps) requestsOf(ctx context.Context, r runs.SkillRun) []runRequest {
 				q.Why = a.Limit.Note()
 			}
 			out = append(out, q)
+		}
+	}
+	return out
+}
+
+const kindSignIn = "signin"
+
+// awaited names a request a run waits for, without what it asks about or where it is answered.
+type awaited struct {
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Title string `json:"title"`
+}
+
+// waitsFor are all open requests of a waiting run, sign-ins too. The caller was checked against the run before.
+func (d Deps) waitsFor(ctx context.Context, r runs.SkillRun) []awaited {
+	var out []awaited
+	for _, q := range d.requestsOf(ctx, r) {
+		out = append(out, awaited{ID: q.ID, Kind: q.Kind, Title: q.Title})
+	}
+	if d.SignIn == nil || r.Status != runs.StatusWaiting {
+		return out
+	}
+	for _, t := range d.SignIn.OfRun(ctx, r.ID) {
+		if t.Status == signin.StatusPending {
+			out = append(out, awaited{ID: t.ID, Kind: kindSignIn, Title: textcap.Line("Sign in to "+cmp.Or(t.Label, t.Site, t.App), asks.MaxTitle)})
 		}
 	}
 	return out
