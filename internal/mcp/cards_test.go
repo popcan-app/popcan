@@ -328,3 +328,33 @@ func TestCardOnlyToolsAreHiddenFromModels(t *testing.T) {
 		t.Fatal("visibility stood in for the scope")
 	}
 }
+
+func TestABriefCardKeepsItsDataFromTheModel(t *testing.T) {
+	e := cardSetup(t)
+	box, err := toolbox.New(toolbox.Tool{
+		Name: "show", Schema: json.RawMessage(`{"type":"object"}`), Card: &toolbox.CardSpec{Name: "skill-diff"},
+		Call: func(context.Context, toolbox.Caller, json.RawMessage) (toolbox.Result, error) {
+			return toolbox.Result{Text: "ok", Card: &toolbox.Card{Name: "skill-diff", Data: json.RawMessage(`{"a":"long"}`), Brief: json.RawMessage(`{"a":"short"}`)}}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(mcp.Handler(mcp.Config{Auth: e.auth, Box: box}))
+	defer srv.Close()
+	e.url = srv.URL
+	call := func(ui map[string]any) string {
+		res, err := e.client(t, e.token(t), ui).CallTool(t.Context(), &sdk.CallToolParams{Name: "show"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal([]any{res.StructuredContent, res.Meta[toolbox.CardData]})
+		return string(b)
+	}
+	if got := call(showsCards); got != `[{"a":"short"},{"a":"long"}]` {
+		t.Fatal(got)
+	}
+	if got := call(nil); got != `[null,null]` {
+		t.Fatal(got)
+	}
+}

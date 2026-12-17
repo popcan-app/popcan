@@ -77,6 +77,8 @@ type Image struct {
 type Card struct {
 	Name string
 	Data json.RawMessage
+	// Brief goes to a client in place of Data, which then travels where no model reads it. For data too long for a model.
+	Brief json.RawMessage
 	// Private makes what only the card may see, never the model or the stored chat. It runs when a client shows the card.
 	Private func(ctx context.Context) map[string]any
 	// Confirms cards carry a code that allows something. They need a client known to show cards; a guess is not enough.
@@ -242,7 +244,7 @@ func (b *Box) Call(ctx context.Context, c Caller, name string, args json.RawMess
 	if b.mask.Active() {
 		res.Text = string(b.mask.Bytes([]byte(res.Text)))
 		if res.Card != nil {
-			res.Card.Data = b.mask.Bytes(res.Card.Data)
+			res.Card.Data, res.Card.Brief = b.mask.Bytes(res.Card.Data), b.mask.Bytes(res.Card.Brief)
 		}
 		if err != nil {
 			if text := Message(err); b.mask.Text(text) != text {

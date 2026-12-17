@@ -50,7 +50,7 @@ export interface Bridge {
 
 export function toolResult(raw: unknown): ToolResult {
   const r = isRecord(raw) ? raw : {}
-  const { _meta: meta } = r
+  const meta = isRecord(r._meta) ? r._meta : {}
   const parts: string[] = []
   for (const c of Array.isArray(r.content) ? (r.content as unknown[]) : []) {
     if (isRecord(c) && c.type === "text" && typeof c.text === "string") parts.push(c.text)
@@ -58,8 +58,9 @@ export function toolResult(raw: unknown): ToolResult {
   return {
     text: parts.join("\n"),
     failed: r.isError === true,
-    data: r.structuredContent,
-    meta: isRecord(meta) ? meta : {},
+    // A card with much to show gets it here, and the model a shorter one.
+    data: meta["app.popcan/card"] ?? r.structuredContent,
+    meta,
   }
 }
 

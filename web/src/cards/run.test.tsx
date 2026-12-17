@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import { chatCard } from "./chat-cards"
 import { RunBody, RunCard, timeline } from "./run"
-import { readResult, readRun, watchRun, type RunState, type WatchDeps } from "./run-model"
+import { readResult, readRun, stopNote, watchRun, type RunState, type WatchDeps } from "./run-model"
 import { mutate } from "./testkit"
 
 const png = "data:image/png;base64,iVBORw0KGgo="
@@ -40,6 +40,11 @@ test("there is no Stop without the right, without a host that calls tools, or af
   expect(draw({ canStop: false })).not.toContain(">Stop<")
   expect(draw({}, { call: undefined })).not.toContain(">Stop<")
   expect(draw({ status: "done" })).not.toContain(">Stop<")
+})
+
+test("the model hears of a stop only when the run was stopped", () => {
+  expect(stopNote(readRun(data({ status: "cancelled" }))!)).toContain("stopped the run run_1")
+  expect(stopNote(readRun(data({ status: "done" }))!)).toBeUndefined()
 })
 
 test("an old card never passes for the present", () => {

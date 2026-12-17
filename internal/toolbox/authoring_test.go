@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -284,6 +285,14 @@ func TestSkillCards(t *testing.T) {
 	}
 	if shown := call("skills_diff", map[string]string{"slug": "calc"}).Card; shown.State != "diff" || len(shown.Files) != 1 {
 		t.Fatalf("%+v", shown)
+	}
+	bare := setup(t, false)
+	if _, err := bare.box.Call(t.Context(), author, "skills_save", json.RawMessage(`{"slug":"calc","files":[{"path":"index.ts","content":`+strconv.Quote(calcIndex)+`}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	res, err := bare.box.Call(t.Context(), author, "skills_apply", json.RawMessage(`{"slug":"calc"}`))
+	if err != nil || !strings.Contains(string(res.Card.Data), `"state":"applied"`) || !strings.Contains(string(res.Card.Data), `"tests":"not-run"`) {
+		t.Fatal("a skill without tests passed them", err, string(res.Card.Data))
 	}
 	failing := `import { test, expect } from "popcan/test"
 test("no", () => { expect(1).toBe(2) })

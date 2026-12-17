@@ -1,11 +1,15 @@
 package toolbox
 
 import (
+	"context"
+	"encoding/json"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/wallet"
 )
@@ -56,6 +60,49 @@ func TestALargeChangeKeepsTheCodeFirst(t *testing.T) {
 	}
 	if n := len(changesOf(diff)); n != maxListedFiles {
 		t.Fatal(n)
+	}
+}
+
+func TestAReviewLinksToPopcanInsideThePanelToo(t *testing.T) {
+	for _, origin := range []string{"", "https://phone.example"} {
+		res, err := Deps{}.withSkillCard(WithOrigin(t.Context(), origin), Result{Text: "{}"}, "calc", diffReview, nil, nil)
+		if err != nil || !strings.Contains(string(res.Card.Data), `"link":"`+origin+`/skills/calc"`) {
+			t.Fatal(err, string(res.Card.Data))
+		}
+	}
+}
+
+// A client may give its model the data instead of the text, and a draft is saved many times.
+func TestTheLinesOfADiffStayOutOfAModelsWay(t *testing.T) {
+	diff := []skills.FileDiff{{Path: "index.ts", Status: "added", Patch: hunk(300)}, {Path: "more.ts", Status: "added", Patch: hunk(300)}}
+	for text, want := range map[string]string{`{"saved":true}`: `"saved":true`, "diff --git a b": `"text":"diff --git a b"`} {
+		res, err := Deps{}.withSkillCard(t.Context(), Result{Text: text}, "calc", diffSaved, diff, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(res.Card.Data), "+line 299") {
+			t.Fatal("the card lost its lines")
+		}
+		brief := string(res.Card.Brief)
+		if len(brief) > 1<<10 || !json.Valid([]byte(brief)) || !strings.Contains(brief, want) || !strings.Contains(brief, `"path":"index.ts","status":"added","added":300`) {
+			t.Fatal(len(brief), brief)
+		}
+	}
+}
+
+func TestBriefIsMasked(t *testing.T) {
+	box, err := New(Tool{Name: "show", Schema: json.RawMessage(`{"type":"object"}`), Card: &CardSpec{Name: "one"}, Call: func(context.Context, Caller, json.RawMessage) (Result, error) {
+		both := json.RawMessage(`{"line":"hunter2-horse"}`)
+		return Result{Card: &Card{Name: "one", Data: both, Brief: both}}, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	box.mask = signin.NewMask(time.Now)
+	box.mask.Add("hunter2-horse", time.Now().Add(time.Hour))
+	res, err := box.Call(t.Context(), Caller{Kind: "owner"}, "show", nil)
+	if err != nil || strings.Contains(string(res.Card.Brief)+string(res.Card.Data), "hunter2") {
+		t.Fatal(err, string(res.Card.Brief))
 	}
 }
 

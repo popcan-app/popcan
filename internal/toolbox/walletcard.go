@@ -3,6 +3,7 @@ package toolbox
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -20,7 +21,7 @@ const (
 	minHiddenCode    = 3
 	hiddenCode       = "•••"
 	assetPrefix      = "asset:"
-	walletCardNote   = "The card shows the owner up to 12 of these items. Codes and numbers other than a loyalty card's are only in the text answer and in Popcan."
+	walletCardNote   = "The card shows the owner the first 12 of these items. Codes and numbers other than a loyalty card's are only in the text answer and in Popcan."
 )
 
 type walletCardPair struct {
@@ -60,13 +61,15 @@ type walletCardItem struct {
 }
 
 type walletCardView struct {
-	Items  []walletCardItem `json:"items"`
-	Total  int              `json:"total"`
-	More   bool             `json:"more"`
-	Saved  string           `json:"saved,omitempty"`
-	ReadAt int64            `json:"readAt"`
-	Link   string           `json:"link"`
-	Next   string           `json:"next"`
+	Items []walletCardItem `json:"items"`
+	Total int              `json:"total"`
+	More  bool             `json:"more"`
+	// Next is the cursor of the text answer: a client may give its model only this data.
+	Next   string `json:"next,omitempty"`
+	Saved  string `json:"saved,omitempty"`
+	ReadAt int64  `json:"readAt"`
+	Link   string `json:"link"`
+	Note   string `json:"note"`
 }
 
 func bare(s string) string {
@@ -77,6 +80,8 @@ func bare(s string) string {
 		return -1
 	}, s)
 }
+
+var codeLabel = regexp.MustCompile(`(?i)code|код`)
 
 // codeHider takes an item's codes out of the rest of its words, where a careless writer may have repeated them.
 func codeHider(it wallet.WalletItem) func(string) string {
@@ -100,7 +105,7 @@ func codeHider(it wallet.WalletItem) func(string) string {
 func walletCardOf(it wallet.WalletItem) walletCardItem {
 	d := it.Data
 	out := walletCardItem{
-		ID: it.ID, Key: it.Key, Kind: it.Kind, Color: it.Color, Status: it.Status, Deadline: it.Deadline, Stamps: d.Stamps, Step: d.Step,
+		ID: it.ID, Kind: it.Kind, Color: it.Color, Status: it.Status, Deadline: it.Deadline, Stamps: d.Stamps, Step: d.Step,
 		InPopcan: it.HasSecret || it.StashSlug != "",
 	}
 	if it.Look != nil {
@@ -128,6 +133,7 @@ func walletCardOf(it wallet.WalletItem) walletCardItem {
 		hide = codeHider(it)
 		out.InPopcan = out.InPopcan || it.Number != "" || it.CodeValue != ""
 	}
+	out.Key = hide(it.Key)
 	out.Title, out.Subtitle, out.App = hide(it.Title), hide(it.Subtitle), hide(it.App)
 	out.Balance, out.Unit, out.BalanceValue = hide(it.Balance), hide(it.Unit), hide(it.BalanceValue)
 	out.Tier, out.Badge, out.Headline, out.Total, out.Price = hide(d.Tier), hide(d.Badge), hide(d.Headline), hide(d.Total), hide(d.Price)
@@ -136,7 +142,7 @@ func walletCardOf(it wallet.WalletItem) walletCardItem {
 		out.Steps = append(out.Steps, hide(s))
 	}
 	for _, f := range d.Fields {
-		if askform.Secret(f.Label) {
+		if askform.Secret(f.Label) || it.Kind != wallet.KindCard && codeLabel.MatchString(f.Label) {
 			out.InPopcan = true
 			continue
 		}
@@ -147,13 +153,21 @@ func walletCardOf(it wallet.WalletItem) walletCardItem {
 	return out
 }
 
-func (d Deps) withWalletCard(ctx context.Context, res Result, items []wallet.WalletItem, more bool, saved string) (Result, error) {
+func (d Deps) withWalletCard(ctx context.Context, res Result, items []wallet.WalletItem, next, saved string) (Result, error) {
 	origin, _ := ctx.Value(originKey{}).(string)
-	v := walletCardView{Items: []walletCardItem{}, Total: len(items), More: more, Saved: saved, ReadAt: time.Now().Unix(), Link: origin + walletPath, Next: walletCardNote}
+	v := walletCardView{Items: []walletCardItem{}, Total: len(items), More: next != "", Next: next, Saved: saved, ReadAt: time.Now().Unix(), Link: origin + walletPath, Note: walletCardNote}
 	var pics []string
-	for _, it := range items[:min(len(items), maxWalletCard)] {
+	room := MaxTextBytes
+	for i, it := range items {
 		x := walletCardOf(it)
-		if id, ok := strings.CutPrefix(x.Picture, assetPrefix); ok {
+		if i >= maxWalletCard {
+			x.Code = nil
+			b, err := json.Marshal(x)
+			if err != nil || len(b) > room {
+				break
+			}
+			room -= len(b)
+		} else if id, ok := strings.CutPrefix(x.Picture, assetPrefix); ok {
 			pics = append(pics, id)
 		}
 		v.Items = append(v.Items, x)

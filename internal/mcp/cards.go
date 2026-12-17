@@ -129,4 +129,12 @@ func withCard(ctx context.Context, out *sdk.CallToolResult, c *toolbox.Card, sup
 	if c.Private != nil && (!c.Confirms || support == CardsYes) {
 		out.Meta = c.Private(ctx)
 	}
+	if c.Brief == nil {
+		return
+	}
+	out.StructuredContent = c.Brief
+	if out.Meta == nil {
+		out.Meta = sdk.Meta{}
+	}
+	out.Meta[toolbox.CardData] = c.Data
 }

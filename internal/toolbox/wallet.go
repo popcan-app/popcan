@@ -179,7 +179,7 @@ func walletTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				return d.withWalletCard(ctx, res, l.Items, l.Next != "", "")
+				return d.withWalletCard(ctx, res, l.Items, l.Next, "")
 			},
 		},
 		{
@@ -212,7 +212,7 @@ func walletTools(d Deps) []Tool {
 				if u.Created {
 					saved = "added"
 				}
-				return d.withWalletCard(ctx, res, []wallet.WalletItem{u.Item}, false, saved)
+				return d.withWalletCard(ctx, res, []wallet.WalletItem{u.Item}, "", saved)
 			},
 		},
 		{

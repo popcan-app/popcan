@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agentcli/fake"
 	devfake "github.com/popcan-app/popcan/internal/agenttools/fake"
+	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
@@ -283,6 +285,8 @@ func TestCardReads(t *testing.T) {
 	agent.Register(e.api.API, e.svc)
 	e.api.Start()
 	e.api.Owner()
+	var audited []string
+	e.api.API.Observe(func(_ context.Context, ev api.Event) { audited = append(audited, ev.Operation) })
 	path := "/api/v1/agent/chats/" + c.ID + "/items/" + item + "/card"
 	code, body := e.api.Do(http.MethodGet, path+"?tool=look&arguments=%7B%7D", "")
 	if code != 200 || !strings.Contains(body, `"state":"now"`) || !strings.Contains(body, picture) || strings.Contains(body, "one-time-code") {
@@ -295,6 +299,9 @@ func TestCardReads(t *testing.T) {
 	}
 	if code, _ := e.api.Do(http.MethodPost, path, `{"tool":"stop","arguments":{}}`); code != 200 || calls["stop"] != 1 {
 		t.Fatal(code, calls)
+	}
+	if !slices.Equal(audited, []string{"agent-chat-card"}) {
+		t.Fatal("audited", audited)
 	}
 	for _, scopes := range [][]string{{"agent.read", "widgets.read"}, {"agent.read", "agent.chat"}} {
 		_, tok, err := e.api.Auth.CreateAPIToken(t.Context(), "r", scopes)

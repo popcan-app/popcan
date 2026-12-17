@@ -13,8 +13,12 @@ import (
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
-// CardImages is the key of a card's private images: data URLs by asset id.
-const CardImages = "app.popcan/images"
+const (
+	// CardImages is the key of a card's private images: data URLs by asset id.
+	CardImages = "app.popcan/images"
+	// CardData is the key of a card's data where the answer carries its Brief instead.
+	CardData = "app.popcan/card"
+)
 
 const (
 	maxCardImages     = 24

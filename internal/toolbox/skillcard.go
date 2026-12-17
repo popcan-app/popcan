@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/cards"
+	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 )
 
@@ -158,7 +159,8 @@ func (v *skillCardView) found(ps []skills.CodeProblem) {
 func (d Deps) withSkillCard(ctx context.Context, res Result, slug, state string, diff []skills.FileDiff, fill func(*skillCardView)) (Result, error) {
 	v := skillCardView{Slug: slug, State: state, Problems: []cardProblem{}, Tests: testsNotRun, Failed: []string{}, Reasons: []string{}, ReadAt: time.Now().Unix()}
 	v.Files, v.MoreFile = cardFiles(diff)
-	if origin, _ := ctx.Value(originKey{}).(string); origin != "" && state == diffReview {
+	if state == diffReview {
+		origin, _ := ctx.Value(originKey{}).(string)
 		v.Link = origin + skillsPath + slug
 	}
 	if fill != nil {
@@ -168,7 +170,15 @@ func (d Deps) withSkillCard(ctx context.Context, res Result, slug, state string,
 	if err != nil {
 		return Result{}, err
 	}
-	res.Card = &Card{Name: cards.SkillDiff, Data: data}
+	v.Files = slices.Clone(v.Files)
+	for i := range v.Files {
+		v.Files[i].Patch, v.Files[i].Cut = "", v.Files[i].Cut || v.Files[i].Patch != ""
+	}
+	brief, err := withData(res.Text, v)
+	if err != nil {
+		return Result{}, err
+	}
+	res.Card = &Card{Name: cards.SkillDiff, Data: data, Brief: brief}
 	return res, nil
 }
 
@@ -198,7 +208,16 @@ func (d Deps) saved(ctx context.Context, slug string, dr skills.DraftRef, proble
 	return d.withSkillCard(ctx, res, slug, state, diff, func(v *skillCardView) { v.found(problems) })
 }
 
-func (d Deps) applied(ctx context.Context, slug string, dr skills.DraftRef, diff []skills.FileDiff, r skills.ApplyResult) (Result, error) {
+func tested(files scripthost.Files) bool {
+	for path := range files {
+		if path == skills.TapesFile || strings.HasSuffix(path, ".test.ts") {
+			return true
+		}
+	}
+	return false
+}
+
+func (d Deps) applied(ctx context.Context, slug string, dr skills.DraftRef, files scripthost.Files, diff []skills.FileDiff, r skills.ApplyResult) (Result, error) {
 	if dr.Tree != r.TreeHash {
 		diff = nil
 	}
@@ -227,7 +246,7 @@ func (d Deps) applied(ctx context.Context, slug string, dr skills.DraftRef, diff
 		switch {
 		case len(r.Failed) > 0:
 			v.Tests = testsFailed
-		case r.Applied, r.Review, r.Regression != "":
+		case tested(files) && (r.Applied || r.Review || r.Regression != ""):
 			v.Tests = testsPassed
 		}
 	})

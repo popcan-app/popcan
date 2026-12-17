@@ -72,12 +72,14 @@ func (d Deps) runCard(ctx context.Context, c Caller, r runs.SkillRun) runCardVie
 
 // withData is a card's data: the fields of the text answer, for clients that give their model only the data, and what the card draws.
 func withData(text string, card any) (json.RawMessage, error) {
-	b, err := json.Marshal(map[string]any{"card": card})
-	if err != nil {
-		return nil, err
+	fields := map[string]any{"card": card}
+	isJSON := len(text) > 2 && text[0] == '{' && text[len(text)-1] == '}'
+	if !isJSON {
+		fields["text"] = text
 	}
-	if len(text) < 3 || text[0] != '{' || text[len(text)-1] != '}' {
-		return b, nil
+	b, err := json.Marshal(fields)
+	if err != nil || !isJSON {
+		return b, err
 	}
 	return append([]byte(text[:len(text)-1]+","), b[1:]...), nil
 }

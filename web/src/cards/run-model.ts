@@ -165,6 +165,11 @@ export function watchRun(d: WatchDeps, first: number): Watch {
   }
 }
 
+/** For the model. A run that ended before Stop reached it was not stopped by anyone. */
+export function stopNote(view: RunView): string | undefined {
+  return view.status === "cancelled" ? `The owner stopped the run ${view.run} (${view.ref}) from its card.` : undefined
+}
+
 export function firstLook(view: RunView, nowMs: number): number {
   return Math.abs(nowMs - view.readAt * 1000) < SOON_MS ? SOON_MS : 0
 }

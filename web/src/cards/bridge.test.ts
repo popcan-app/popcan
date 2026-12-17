@@ -220,4 +220,5 @@ test("a tool result is read without trusting its shape", () => {
     }),
   ).toEqual({ text: "a", failed: true, data: { id: "w" }, meta: { k: 1 } })
   expect(toolResult({ _meta: [], content: {} }).meta).toEqual({})
+  expect(toolResult({ structuredContent: "brief", _meta: { "app.popcan/card": "full" } }).data).toBe("full")
 })

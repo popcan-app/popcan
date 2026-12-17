@@ -13,6 +13,7 @@ import {
   isOver,
   readResult,
   readRun,
+  stopNote,
   watchRun,
   type RunState,
   type RunStatus,
@@ -210,7 +211,8 @@ function Live({ first, call, note, open, panel }: LiveProps) {
         if (!next) throw new Error(t("cards.unreadable"))
         watch.current?.accept(next)
         show(next)
-        note?.(`The owner stopped the run ${run} (${first.view.ref}) from its card.`)
+        const told = stopNote(next.view)
+        if (told) note?.(told)
       })
       .catch((err: unknown) => {
         const reason = err instanceof Error ? err.message : String(err)

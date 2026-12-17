@@ -178,7 +178,7 @@ func authoringTools(d Deps) []Tool {
 					return Result{}, err
 				}
 				var diff []skills.FileDiff
-				dr, _, err := d.Skills.Draft(c.Skills(), in.Slug)
+				dr, files, err := d.Skills.Draft(c.Skills(), in.Slug)
 				if err == nil {
 					diff = d.draftDiff(dr)
 				}
@@ -186,7 +186,7 @@ func authoringTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				return d.applied(ctx, in.Slug, dr, diff, res)
+				return d.applied(ctx, in.Slug, dr, files, diff, res)
 			},
 		},
 		{
