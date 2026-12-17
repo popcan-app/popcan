@@ -6,6 +6,7 @@ import { ErrorLine, Title } from "../parts"
 import type { PhoneProps } from "./parts"
 
 const MODES = ["on-demand", "eco", "always-on"] as const
+const modeKeys = { "on-demand": "onDemand", eco: "eco", "always-on": "alwaysOn" } as const
 const IDLE = [5, 10, 15, 30, 60, 120]
 
 export function SleepPanel({ prefs, setPrefs, prefsError }: Pick<PhoneProps, "prefs" | "setPrefs" | "prefsError">) {
@@ -24,8 +25,8 @@ export function SleepPanel({ prefs, setPrefs, prefsError }: Pick<PhoneProps, "pr
           label={t("apps.phone.sleep.mode")}
           options={MODES.map((m) => ({
             value: m,
-            label: t(`apps.phone.sleep.mode.${m}`),
-            description: t(`apps.phone.sleep.mode.${m}.text`),
+            label: t(`apps.phone.sleep.choice.${modeKeys[m]}.label`),
+            description: t(`apps.phone.sleep.choice.${modeKeys[m]}.text`),
           }))}
           value={prefs?.mode}
           onValueChange={(v) => {
