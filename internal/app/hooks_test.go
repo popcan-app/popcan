@@ -117,6 +117,25 @@ func TestANotificationStartsAHook(t *testing.T) {
 	e.until("the task says why", func() bool { x, _ := e.a.Agents.Tasks.Get(ctx, task.ID); return x.LastStatus == tasks.StatusNoAccess })
 }
 
+func TestTheOwnersOwnMessageStartsNoHook(t *testing.T) {
+	e := newSignInEnv(t)
+	ctx := t.Context()
+	task := e.hookedSkill()["New order"]
+	b := &bridge{a: e.a, now: time.Now}
+	chat := shopNotice("k1", "Ann", "My order, thanks")
+	ann := deviceapi.NotificationMessage{Sender: "Ann", Text: "Your order is here"}
+	chat.Messages = []deviceapi.NotificationMessage{ann, {Text: "My order, thanks"}}
+	b.post(ctx, chat, true)
+	if got := e.taken(task.ID); len(got) != 0 {
+		t.Fatalf("a hook answers what the owner, or a run, wrote: %v", got)
+	}
+	chat.Text, chat.Messages = "Your order is here", append(chat.Messages, ann)
+	b.post(ctx, chat, true)
+	if got := e.taken(task.ID); len(got) != 1 {
+		t.Fatalf("%v", got)
+	}
+}
+
 func TestAnUpdateStartsAHook(t *testing.T) {
 	e := newSignInEnv(t)
 	task := e.hookedSkill()["Shop updated"]

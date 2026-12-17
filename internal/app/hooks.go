@@ -108,6 +108,10 @@ func (a *App) hookNotification(ctx context.Context, n deviceapi.Notification, bo
 	if !ok || user != 0 {
 		return
 	}
+	// The last message without a sender is the owner's own, or one a hook sent.
+	if l := len(n.Messages); l > 0 && n.Messages[l-1].Sender == "" {
+		return
+	}
 	e := hooks.Event{
 		Kind: hooks.Notification, ID: notificationID(n, body), At: time.Now().UnixMilli(),
 		App: app, Name: n.AppLabel, Title: n.Title, Text: body,
