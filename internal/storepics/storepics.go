@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"image"
 	"io"
 	"net"
@@ -52,6 +53,9 @@ var (
 	ErrUnavailable = errors.New("storepics: the picture could not be fetched")
 	ErrRefused     = errors.New("storepics: not a picture Popcan shows")
 )
+
+// errCrowded is a picture that never got its turn. The store was not asked, so it is asked at the next look.
+var errCrowded = fmt.Errorf("%w: too many at once", ErrUnavailable)
 
 type Picture struct {
 	Data []byte
@@ -190,7 +194,9 @@ func (s *Service) Get(ctx context.Context, ref string, side int) (Picture, error
 		defer cancel()
 		p, err := s.fetch(ctx, raw, side)
 		if err != nil {
-			s.fail(name)
+			if !errors.Is(err, errCrowded) {
+				s.fail(name)
+			}
 			return Picture{}, err
 		}
 		s.keep(name, p.Data)
@@ -248,7 +254,7 @@ func (s *Service) fetch(ctx context.Context, raw string, side int) (Picture, err
 	case s.slots <- struct{}{}:
 		defer func() { <-s.slots }()
 	case <-ctx.Done():
-		return Picture{}, ErrUnavailable
+		return Picture{}, errCrowded
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 	if err != nil {

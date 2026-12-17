@@ -67,6 +67,7 @@ func indexDoc() []byte {
 			},
 			"com.example.todo":     m{"metadata": m{"name": m{"en-US": "To do"}, "summary": m{"en-US": "Lists and notes"}, "lastUpdated": 5000}, "versions": m{"a": versionOf("com.example.todo", 1, nil)}},
 			"com.example.bare":     m{"versions": m{"a": versionOf("com.example.bare", 1, nil)}},
+			"com.example.odd":      m{"metadata": m{"name": "not a map"}, "versions": m{"a": versionOf("com.example.odd", 1, nil)}},
 			"com.example.noapk":    m{"metadata": m{"name": m{"en-US": "Nothing"}}, "versions": m{}},
 			"../../com.example.up": m{"versions": m{"a": versionOf("com.example.up", 1, nil)}},
 		},
@@ -185,6 +186,22 @@ func TestSearchOrder(t *testing.T) {
 			t.Errorf("%q: %v %v", q, got, err)
 		}
 	}
+	p, err := e.Search(t.Context(), catalogue.Query{Text: known})
+	if err != nil || p.Items[0].License != "GPL-3.0-only" || p.Items[0].Size != int64(len(apk(known, 12))) {
+		t.Errorf("a result without its licence or size: %+v %v", p.Items, err)
+	}
+}
+
+func TestBuildsThatShareACode(t *testing.T) {
+	vs := []catalogue.Version{{Code: 4, Name: "unfit"}, {Code: 4, Name: "other signer", Fits: true}, {Code: 4, Name: "right", Fits: true, Suggested: true}, {Code: 3, Name: "old unfit"}, {Code: 3, Name: "old", Fits: true}}
+	for code, want := range map[int64]string{0: "right", 4: "right", 3: "old"} {
+		if i := choose(vs, code); i < 0 || vs[i].Name != want {
+			t.Errorf("%d: %d", code, i)
+		}
+	}
+	if choose(vs, 9) != -1 {
+		t.Error("a version nobody has")
+	}
 }
 
 func TestTheIndexIsKeptAndRefreshed(t *testing.T) {
@@ -224,7 +241,7 @@ func TestTheIndexIsKeptAndRefreshed(t *testing.T) {
 	}
 	_ = again.Close()
 	p := filepath.Join(e.dir, "index.json")
-	_ = os.WriteFile(p, []byte(`{"format":1,"body":"../../etc/passwd"}`), 0o600)
+	_ = os.WriteFile(p, fmt.Appendf(nil, `{"format":%d,"base":%q,"body":"../../etc/passwd"}`, format, e.o.Base), 0o600)
 	broken := New(e.o)
 	defer broken.Close()
 	if in := broken.Info(t.Context()); in.Apps != 0 {
@@ -326,8 +343,8 @@ func FuzzDecodePackage(f *testing.F) {
 	f.Add([]byte(doc.Packages[known]))
 	f.Add([]byte(`{"metadata":{"icon":{"x":{"name":"/a/../../b"}},"screenshots":{"phone":{}}},"versions":{"a":{"antiFeatures":{"<b>":{}}}}}`))
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		r, ok, err := decodePackage(known, raw, "arm64")
-		if err != nil || !ok {
+		r, ok := decodePackage(known, raw, "arm64")
+		if !ok {
 			return
 		}
 		if len(r.Files) != len(r.App.Versions) || len(r.App.Versions) > catalogue.MaxVersions || len(r.Shots) > catalogue.MaxScreenshots || len(r.App.Description) > catalogue.MaxBlocks {

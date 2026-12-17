@@ -26,13 +26,13 @@ import (
 const (
 	Main = "https://f-droid.org/repo"
 
-	fresh      = 24 * time.Hour
+	fresh      = 6 * time.Hour
 	retryAfter = time.Minute
 	loadWait   = 10 * time.Minute
 	maxRecord  = 1 << 20
 	maxHeader  = 64 << 20
 	maxBody    = 256 << 20
-	format     = 1
+	format     = 2
 )
 
 // Repo reads a repository. appupdates.Service is one.
@@ -62,6 +62,8 @@ type line struct {
 	By       string   `json:"b,omitempty"`
 	Icon     string   `json:"i,omitempty"`
 	Warnings []string `json:"w,omitempty"`
+	License  string   `json:"c,omitempty"`
+	Size     int64    `json:"z,omitempty"`
 	Updated  int64    `json:"u,omitempty"`
 	Off      int64    `json:"o"`
 	Len      int      `json:"l"`
@@ -219,9 +221,9 @@ func (s *Source) build(ctx context.Context) (h *header, body *os.File, err error
 			return err
 		},
 		Package: func(pkg string, raw json.RawMessage) error {
-			r, ok, err := decodePackage(pkg, raw, s.o.Arch)
-			if err != nil || !ok {
-				return err
+			r, ok := decodePackage(pkg, raw, s.o.Arch)
+			if !ok {
+				return nil
 			}
 			b, err := pack(r)
 			if err != nil || h.Size+int64(len(b)) > maxBody {
@@ -234,7 +236,7 @@ func (s *Source) build(ctx context.Context) (h *header, body *os.File, err error
 				return err
 			}
 			h.Lines = append(h.Lines, line{
-				Package: strings.Clone(pkg), Name: r.App.Name, Summary: r.App.Summary, By: r.App.Developer, Icon: r.Icon, Warnings: r.App.Warnings, Updated: r.App.Updated, Off: h.Size, Len: len(b),
+				Package: strings.Clone(pkg), Name: r.App.Name, Summary: r.App.Summary, By: r.App.Developer, Icon: r.Icon, Warnings: r.App.Warnings, License: r.App.License, Size: r.App.Size, Updated: r.App.Updated, Off: h.Size, Len: len(b),
 			})
 			h.Size += int64(len(b))
 			return nil
@@ -433,7 +435,7 @@ func (s *Source) Search(_ context.Context, q catalogue.Query) (catalogue.Page, e
 	out := catalogue.Page{Items: []catalogue.Entry{}}
 	for _, x := range hits[min(from, len(hits)):min(from+size, len(hits))] {
 		l := &h.Lines[x.i]
-		e := catalogue.Entry{ID: l.Package, Source: s.o.ID, Package: l.Package, Name: l.Name, Summary: l.Summary, Developer: l.By, Icon: s.picture(l.Icon), Price: &catalogue.Price{Free: true}, Warnings: l.Warnings}
+		e := catalogue.Entry{ID: l.Package, Source: s.o.ID, Package: l.Package, Name: l.Name, Summary: l.Summary, Developer: l.By, Icon: s.picture(l.Icon), Price: &catalogue.Price{Free: true}, Warnings: l.Warnings, License: l.License, Size: l.Size}
 		if e.Warnings == nil {
 			e.Warnings = []string{}
 		}
@@ -519,12 +521,27 @@ func (s *Source) Reviews(context.Context, string, string) (catalogue.ReviewPage,
 	return catalogue.ReviewPage{}, catalogue.ErrNoReviews
 }
 
+// choose finds a version by its code. Several builds can share one, by other signers or for other processors: the suggested
+// one comes first, then one this phone can run.
+func choose(vs []catalogue.Version, code int64) int {
+	for _, good := range []func(catalogue.Version) bool{
+		func(v catalogue.Version) bool { return v.Suggested },
+		func(v catalogue.Version) bool { return v.Fits },
+		func(catalogue.Version) bool { return true },
+	} {
+		if i := slices.IndexFunc(vs, func(v catalogue.Version) bool { return (code == 0 && v.Suggested || code != 0 && v.Code == code) && good(v) }); i >= 0 {
+			return i
+		}
+	}
+	return -1
+}
+
 func (s *Source) Open(ctx context.Context, id string, code int64) (catalogue.Download, error) {
 	r, _, err := s.find(id)
 	if err != nil {
 		return catalogue.Download{}, err
 	}
-	i := slices.IndexFunc(r.App.Versions, func(v catalogue.Version) bool { return code == 0 && v.Suggested || code != 0 && v.Code == code })
+	i := choose(r.App.Versions, code)
 	if i < 0 {
 		return catalogue.Download{}, catalogue.ErrNotFound
 	}

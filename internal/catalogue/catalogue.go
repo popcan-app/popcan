@@ -83,6 +83,8 @@ type Entry struct {
 	Rating    float64  `json:"rating,omitempty" minimum:"0" maximum:"5"`
 	Downloads string   `json:"downloads,omitempty" doc:"As the store writes it, such as 10M+"`
 	Price     *Price   `json:"price,omitempty"`
+	License   string   `json:"license,omitempty" doc:"As the source writes it, usually an SPDX id"`
+	Size      int64    `json:"size,omitempty" doc:"Bytes to download for the suggested version, when the source says"`
 	Warnings  []string `json:"warnings" doc:"Ids of anti-features"`
 }
 
@@ -168,7 +170,6 @@ type App struct {
 	Description    []Block       `json:"description"`
 	WhatsNew       []Block       `json:"whatsNew"`
 	Screenshots    []Picture     `json:"screenshots"`
-	License        string        `json:"license,omitempty"`
 	AntiFeatures   []AntiFeature `json:"antiFeatures"`
 	Categories     []string      `json:"categories"`
 	Links          Links         `json:"links"`

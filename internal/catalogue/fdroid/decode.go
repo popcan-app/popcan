@@ -157,18 +157,16 @@ func picture(name string) string {
 	return name
 }
 
-// decodePackage reads one entry of the index. ok is false for an entry without a build this phone could run.
-func decodePackage(pkg string, raw []byte, arch string) (record, bool, error) {
+// decodePackage reads one entry of the index. ok is false for an entry without a build, and for one whose fields are not what
+// they should be: one odd app does not take the others away.
+func decodePackage(pkg string, raw []byte, arch string) (record, bool) {
 	var in rawApp
 	if json.Unmarshal(raw, &in) != nil {
-		return record{}, false, appupdates.ErrIndex
+		return record{}, false
 	}
 	vs, err := appupdates.Versions(pkg, raw)
-	if err != nil {
-		return record{}, false, err
-	}
-	if len(vs) == 0 {
-		return record{}, false, nil
+	if err != nil || len(vs) == 0 {
+		return record{}, false
 	}
 	if len(vs) > catalogue.MaxVersions {
 		vs = vs[:catalogue.MaxVersions]
@@ -177,9 +175,10 @@ func decodePackage(pkg string, raw []byte, arch string) (record, bool, error) {
 	r := record{App: catalogue.App{
 		Entry: catalogue.Entry{
 			Package: pkg, Name: cmp.Or(m.Name.line(maxName), pkg), Summary: m.Summary.line(maxSummary), Developer: textcap.Line(m.AuthorName, maxName), Warnings: []string{},
+			License: textcap.Line(m.License, 120),
 		},
 		Screenshots: []catalogue.Picture{}, AntiFeatures: []catalogue.AntiFeature{}, Categories: []string{}, DataSafety: []catalogue.DataUse{}, WhatsNew: []catalogue.Block{},
-		License: textcap.Line(m.License, 120), Added: seconds(m.Added), Updated: seconds(m.LastUpdated),
+		Added: seconds(m.Added), Updated: seconds(m.LastUpdated),
 		Links: catalogue.Links{
 			Website: storetext.Link(m.WebSite), Source: storetext.Link(m.SourceCode), Issues: storetext.Link(m.IssueTracker), Changelog: storetext.Link(m.Changelog),
 		},
@@ -247,12 +246,12 @@ func decodePackage(pkg string, raw []byte, arch string) (record, bool, error) {
 		r.App.Installable = true
 		r.App.Versions[suggested].Suggested = true
 	}
-	r.App.WhatsNew = r.App.Versions[suggested].WhatsNew
+	r.App.WhatsNew, r.App.Size = r.App.Versions[suggested].WhatsNew, r.App.Versions[suggested].Size
 	for _, f := range warnings(in.Versions[extra[versionKey(vs[suggested].VersionCode, vs[suggested].SHA256)]].AntiFeatures) {
 		r.App.AntiFeatures = append(r.App.AntiFeatures, f)
 		r.App.Warnings = append(r.App.Warnings, f.ID)
 	}
-	return r, true, nil
+	return r, true
 }
 
 func warnings(in map[string]texts) []catalogue.AntiFeature {
