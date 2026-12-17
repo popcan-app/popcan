@@ -1,12 +1,30 @@
 import type { OutputLine } from "@popcan/ui"
-import type { DeviceLogEntry, DevicePrefs, Snapshot } from "../api/api.gen"
+import type { DeviceLocation, DeviceLogEntry, DevicePrefs, Snapshot } from "../api/api.gen"
 
 export type Driver = { driver: "you" | "agent"; agent?: string }
 
-export function driverOf(s: Snapshot | undefined): Driver {
-  if (!s || s.ownerPinned) return { driver: "you" }
-  const lease = s.leases.find((l) => l.display === 0 && !l.revoked && !l.lost && l.holder.kind !== "owner")
+/** Who uses a display; the owner holds it when nobody else does. */
+export function driverOf(s: Snapshot | undefined, display = 0): Driver {
+  if (!s || (display === 0 && s.ownerPinned)) return { driver: "you" }
+  const lease = s.leases.find(
+    (l) => l.display === display && !l.revoked && !l.lost && !l.paused && l.holder.kind !== "owner",
+  )
   return lease ? { driver: "agent", agent: lease.holder.name } : { driver: "you" }
+}
+
+/** The owner took the display from somebody who still waits for it. */
+export function canGiveBack(s: Snapshot | undefined, display = 0): boolean {
+  if (!s) return false
+  return (display === 0 && s.ownerPinned) || s.leases.some((l) => l.display === display && l.paused && !l.revoked)
+}
+
+const PLACE = /^\s*(-?\d{1,3}(?:\.\d{1,12})?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d{1,12})?)\s*$/
+
+export function readPlace(text: string): DeviceLocation | undefined {
+  const m = PLACE.exec(text)
+  const latitude = Number(m?.[1])
+  const longitude = Number(m?.[2])
+  return m && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : undefined
 }
 
 export function streamFps(mode: DevicePrefs["mode"] | undefined): number {

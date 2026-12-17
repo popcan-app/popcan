@@ -10,24 +10,36 @@ import type {
   AppRule,
   AppUse,
   ChatItem,
-  DeviceAppPermissions,
   Skill,
   SkillRun,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
+import type { Group } from "../lib/app-settings"
 import { bytes, clock, when } from "../lib/format"
 import { match } from "../lib/router"
 
 export const TABS = ["now", "permissions", "history", "app"] as const
 export type Tab = (typeof TABS)[number]
 
+export const PHONE_PAGES = [
+  "screen",
+  "copies",
+  "space",
+  "profiles",
+  "new-apps",
+  "notifications",
+  "extras",
+  "logs",
+] as const
+export type PhonePart = "main" | (typeof PHONE_PAGES)[number]
+
 export type AppsView =
   | { kind: "board"; all: boolean }
   | { kind: "display"; display: number }
-  | { kind: "phone" }
+  | { kind: "phone"; part: PhonePart; display?: number }
   | { kind: "updates" }
-  | { kind: "install" }
+  | { kind: "install"; source: string; q: string }
   | { kind: "store"; source: string; id: string }
   | { kind: "app"; app: string; tab: Tab }
 
@@ -38,19 +50,25 @@ export function viewOf(location: string): AppsView {
   const store = match("/apps/store/:source/:id", location)
   if (store) return { kind: "store", source: store.params["source"] ?? "", id: store.params["id"] ?? "" }
   const path = location.split("?")[0]
-  if (path === "/apps/phone") return { kind: "phone" }
+  const q = new URLSearchParams(location.split("?")[1] ?? "")
+  const asked = q.get("display") ?? ""
+  const display = DISPLAY.test(asked) ? Number(asked) : undefined
+  if (path === PHONE_PATH || path?.startsWith(`${PHONE_PATH}/`)) {
+    const rest = path.slice(PHONE_PATH.length + 1).replace(/\/$/, "")
+    const part = PHONE_PAGES.find((p) => p === rest) ?? (rest === "" && display !== undefined ? "screen" : "main")
+    return { kind: "phone", part, display }
+  }
   if (path === "/apps/updates") return { kind: "updates" }
-  if (path === "/apps/install") return { kind: "install" }
+  if (path === "/apps/install") return { kind: "install", source: q.get("source") ?? "", q: q.get("q") ?? "" }
   const tab = match("/apps/:app/:tab", location)
   const app = tab ?? match("/apps/:app", location)
   if (app) return { kind: "app", app: app.params["app"] ?? "", tab: TAB_PATHS[tab?.params["tab"] ?? ""] ?? "now" }
-  const q = new URLSearchParams(location.split("?")[1] ?? "")
-  const display = q.get("display") ?? ""
-  if (DISPLAY.test(display)) return { kind: "display", display: Number(display) }
+  if (display !== undefined) return { kind: "display", display }
   return { kind: "board", all: q.get("view") === "board" }
 }
 
 export const LIST_PATH = "/apps"
+export const PHONE_PATH = "/apps/phone"
 export const BOARD_PATH = "/apps?view=board"
 
 export function appPath(app: string, tab: Tab = "now"): string {
@@ -58,10 +76,15 @@ export function appPath(app: string, tab: Tab = "now"): string {
   return tab === "now" ? base : `${base}/${tab}`
 }
 
+export function phonePath(part: PhonePart = "main", display?: number): string {
+  const base = part === "main" ? PHONE_PATH : `${PHONE_PATH}/${part}`
+  return display === undefined ? base : `${base}?display=${display}`
+}
+
 /** Where to look at a display: the app somebody uses on it, or the whole phone. */
 export function displayPath(overview: Pick<AppOverview, "apps">, display: number): string {
   const row = overview.apps.find((a) => a.use?.display === display)
-  return row ? appPath(row.app) : `/apps/phone?display=${display}`
+  return row ? appPath(row.app) : phonePath("screen", display)
 }
 
 /** Whether an agent works on the phone's main screen, where the owner opens apps. */
@@ -465,7 +488,7 @@ export function rulesLine(rules: readonly AppRule[]): string {
   return t(pay === "allow" ? "apps.rules.line.payAllow" : "apps.rules.line.payAsk")
 }
 
-const PERMISSION_GROUPS: readonly (readonly [RegExp, DeviceAppPermissions["permissions"][number]["group"]])[] = [
+const PERMISSION_GROUPS: readonly (readonly [RegExp, Group])[] = [
   [/CAMERA$/, "camera"],
   [/RECORD_AUDIO$/, "mic"],
   [/_LOCATION$/, "location"],
@@ -480,24 +503,34 @@ const PERMISSION_GROUPS: readonly (readonly [RegExp, DeviceAppPermissions["permi
   [/BODY_SENSORS/, "sensors"],
 ]
 
-/** What a file asks for that the app on the phone did not, in words. */
-export function newPermissions(asked: readonly string[], had: readonly string[]): string[] {
-  const groups = PERMISSION_GROUPS.filter(([re]) => asked.some((p) => re.test(p))).map(([, g]) => g)
-  return groups.filter((g) => !had.includes(g)).map((g) => t(`apps.permission.${g}`))
+export function askedGroups(asked: readonly string[]): Group[] {
+  return PERMISSION_GROUPS.filter(([re]) => asked.some((p) => re.test(p))).map(([, g]) => g)
 }
 
-const VERDICTS: Record<Exclude<AppFile["verdict"], "incompatible">, ApkVerdict> = {
+export function asksBackground(asked: readonly string[]): boolean {
+  return asked.some((p) => p.endsWith("ACCESS_BACKGROUND_LOCATION"))
+}
+
+/** What a file asks for that the app on the phone did not, in words. */
+export function newPermissions(asked: readonly string[], had: readonly string[]): string[] {
+  return askedGroups(asked)
+    .filter((g) => !had.includes(g))
+    .map((g) => t(`apps.permission.${g}`))
+}
+
+const VERDICTS: Record<AppFile["verdict"], ApkVerdict> = {
   new: "new",
   update: "replace",
   same: "replace",
   older: "older",
   "other-signer": "signer",
   "other-app": "package",
+  incompatible: "unfit",
   unreadable: "unreadable",
 }
 
-export function verdictOf(f: Pick<AppFile, "verdict">): ApkVerdict | undefined {
-  return f.verdict === "incompatible" ? undefined : VERDICTS[f.verdict]
+export function verdictOf(f: Pick<AppFile, "verdict">): ApkVerdict {
+  return Object.hasOwn(VERDICTS, f.verdict) ? VERDICTS[f.verdict] : "unreadable"
 }
 
 export function fingerprint(signers: readonly string[]): string | undefined {

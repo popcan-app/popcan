@@ -1,107 +1,31 @@
-import { Button, Callout, Checkbox, InspectorBox, InspectorGroup, RiskAcceptDialog } from "@popcan/ui"
-import { useId, useState } from "react"
+import { Button, Empty, LoadError, Panel, RiskAcceptDialog, Skeleton } from "@popcan/ui"
+import { useState } from "react"
 import {
   deviceExtras,
   deviceExtrasRemove,
   deviceExtrasRun,
   devicesAppsStop,
   devicesPackagesList,
-  type ExtraCatalogEntry,
   type ExtraStatus,
-} from "../api/api.gen"
-import { t } from "../i18n"
-import { kitProps } from "../i18n/kit.gen"
+} from "../../../api/api.gen"
+import { t } from "../../../i18n"
+import { kitProps } from "../../../i18n/kit.gen"
 import {
   EXTRA_BRANDS,
   EXTRA_ERRORS,
-  EXTRA_NAMES,
   EXTRA_PROBLEMS,
   EXTRA_STATES,
   EXTRA_TEXT,
   extraActions,
   isBusy,
   type ExtraName,
-} from "../lib/extras"
-import { useQuery } from "../lib/use-query"
-
-export function ExtrasPicker({
-  catalog,
-  selected,
-  accepted,
-  onSelected,
-  onAccepted,
-}: {
-  catalog: readonly ExtraCatalogEntry[] | undefined
-  selected: ReadonlySet<ExtraName>
-  accepted: boolean
-  onSelected: (s: ReadonlySet<ExtraName>) => void
-  onAccepted: (a: boolean) => void
-}) {
-  const base = useId()
-  const names = EXTRA_NAMES.filter((n) => catalog?.some((c) => c.name === n))
-  if (names.length === 0) return null
-  const toggle = (n: ExtraName, on: boolean) => {
-    const next = new Set(selected)
-    if (on) next.add(n)
-    else next.delete(n)
-    onSelected(next)
-    onAccepted(false)
-  }
-  const chosen = names.filter((n) => selected.has(n))
-  return (
-    <fieldset className="grid min-w-0 gap-2">
-      <legend className="font-medium">{t("devices.extras.new.title")}</legend>
-      <p className="text-muted-foreground">{t("devices.extras.new.hint")}</p>
-      {names.map((n) => (
-        <div key={n} className="flex min-w-0 items-start gap-2.5">
-          <Checkbox
-            id={`${base}-${n}`}
-            className="mt-0.5"
-            checked={selected.has(n)}
-            onCheckedChange={(v) => toggle(n, v === true)}
-          />
-          <label htmlFor={`${base}-${n}`} className="grid min-w-0 gap-0.5">
-            <span className="font-medium">{EXTRA_BRANDS[n]}</span>
-            <span className="text-muted-foreground">{t(EXTRA_TEXT[n].gives)}</span>
-            <span className="text-muted-foreground">{t(EXTRA_TEXT[n].grants)}</span>
-          </label>
-        </div>
-      ))}
-      {chosen.length > 0 ? (
-        <>
-          <Callout tone="warn" title={t("devices.extras.risksTitle")}>
-            <details>
-              <summary className="cursor-pointer">{t("devices.extras.details")}</summary>
-              <ul className="mt-1 grid list-disc gap-1 ps-4">
-                {chosen.map((n) => (
-                  <li key={n}>{t(EXTRA_TEXT[n].warning)}</li>
-                ))}
-              </ul>
-            </details>
-          </Callout>
-          <div className="flex min-w-0 items-start gap-2.5">
-            <Checkbox
-              id={`${base}-accept`}
-              className="mt-0.5"
-              checked={accepted}
-              onCheckedChange={(v) => onAccepted(v === true)}
-            />
-            <label htmlFor={`${base}-accept`} className="min-w-0">
-              {t("devices.extras.accept")}
-            </label>
-          </div>
-          {!accepted ? <p className="text-muted-foreground">{t("devices.extras.acceptNeeded")}</p> : null}
-        </>
-      ) : null}
-    </fieldset>
-  )
-}
+} from "../../../lib/extras"
+import { useQuery } from "../../../lib/use-query"
+import { errorText } from "../../apps-model"
+import { ErrorLine, Page, useReloadOn } from "../parts"
+import { NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
 type Pending = { name: ExtraName; action: "install" | "update" | "remove"; warning: number; version?: string }
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
-}
 
 async function stopApps(): Promise<boolean> {
   const pkgs = await devicesPackagesList({ thirdParty: true })
@@ -186,13 +110,18 @@ function ExtraCard({ s, running, onAsk }: { s: ExtraStatus; running: boolean; on
   )
 }
 
-export function ExtrasSection({ running }: { running: boolean }) {
-  const overview = useQuery(`device-extras:${running}`, () => deviceExtras(), 5_000)
+const BUSY_MS = 5_000
+
+export function ExtrasPage({ live: running, overview: apps }: PhoneProps) {
+  const [working, setWorking] = useState(false)
+  const overview = useQuery(`device-extras:${running}`, () => deviceExtras(), working ? BUSY_MS : 0)
+  useReloadOn(apps, overview.reload)
   const [pending, setPending] = useState<Pending>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const extras = overview.data?.extras ?? []
-  if (extras.length === 0) return null
+  const anyBusy = extras.some(isBusy)
+  if (anyBusy !== working) setWorking(anyBusy)
   const run = (p: Pending) => {
     setBusy(true)
     setError(undefined)
@@ -217,14 +146,25 @@ export function ExtrasSection({ running }: { running: boolean }) {
         ? t("devices.extras.updateTitle", { name: brand })
         : t("devices.extras.installTitle", { name: brand })
   return (
-    <InspectorGroup title={t("devices.extras.title")}>
-      <InspectorBox>
-        <p className="text-muted-foreground">{t("devices.extras.hint")}</p>
+    <>
+      <PhoneHead title={t("devices.extras.title")} />
+      <Page>
+        <p className="text-sm text-muted-foreground">{t("devices.extras.hint")}</p>
+        {running ? null : <NeedsPhone text={t("apps.phone.extras.needsPhone")} />}
         {extras.map((s) => (
-          <ExtraCard key={s.name} s={s} running={running} onAsk={setPending} />
+          <Panel key={s.name} padding="lg">
+            <ExtraCard s={s} running={running} onAsk={setPending} />
+          </Panel>
         ))}
-        {error ? <p className="text-danger">{error}</p> : null}
-      </InspectorBox>
+        {overview.error && !overview.data ? (
+          <LoadError {...kitProps.loadError} onRetry={overview.reload} />
+        ) : !overview.data ? (
+          <Skeleton className="h-32 w-full rounded-xl" />
+        ) : extras.length === 0 ? (
+          <Empty title={t("apps.phone.cannot")} description={t("apps.phone.cannotText")} />
+        ) : null}
+        <ErrorLine text={error} />
+      </Page>
       {pending ? (
         <RiskAcceptDialog
           {...kitProps.riskAcceptDialog}
@@ -249,6 +189,6 @@ export function ExtrasSection({ running }: { running: boolean }) {
           onAccept={() => run(pending)}
         />
       ) : null}
-    </InspectorGroup>
+    </>
   )
 }

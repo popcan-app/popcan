@@ -32,6 +32,7 @@ export const ROUTES: readonly Route[] = [
   { path: "/sign-in/:signIn", section: "inbox", page: inboxPage },
   { path: "/apps", section: "apps", page: appsPage },
   { path: "/apps/phone", section: "apps", page: appsPage },
+  { path: "/apps/phone/:part", section: "apps", page: appsPage },
   { path: "/apps/updates", section: "apps", page: appsPage },
   { path: "/apps/install", section: "apps", page: appsPage },
   { path: "/apps/store/:source/:id", section: "apps", page: appsPage },

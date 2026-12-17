@@ -1,7 +1,4 @@
 import {
-  Button,
-  Dialog,
-  DialogContent,
   Field,
   IconButton,
   Input,
@@ -15,13 +12,15 @@ import {
 } from "@popcan/ui"
 import { RotateCw } from "lucide-react"
 import { useState } from "react"
-import { devicesLogs, type Device } from "../api/api.gen"
-import { ApiError } from "../api/request"
-import { t, type MessageKey } from "../i18n"
-import { kitProps } from "../i18n/kit.gen"
-import { isLogLevel, LOG_LEVELS, logLines, logPackage, type LogLevel } from "../lib/devices-model"
-import { preciseClock } from "../lib/format"
-import { useQuery } from "../lib/use-query"
+import { devicesLogs, type Device } from "../../../api/api.gen"
+import { ApiError } from "../../../api/request"
+import { t, type MessageKey } from "../../../i18n"
+import { kitProps } from "../../../i18n/kit.gen"
+import { isLogLevel, LOG_LEVELS, logLines, logPackage, type LogLevel } from "../../../lib/devices-model"
+import { preciseClock } from "../../../lib/format"
+import { useQuery } from "../../../lib/use-query"
+import { Page } from "../parts"
+import { NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
 const MAX_ENTRIES = 500
 const ALL = "all"
@@ -120,30 +119,14 @@ function LogsView({ device }: { device: Device }) {
   )
 }
 
-export function DeviceLogs({ device, running }: { device: Device; running: boolean }) {
-  const [open, setOpen] = useState(false)
+export function LogsPage({ device, live }: PhoneProps) {
   return (
     <>
-      <Button
-        size="sm"
-        variant="flat"
-        disabled={!running}
-        title={running ? undefined : t("devices.logs.asleep")}
-        onClick={() => setOpen(true)}
-      >
-        {t("devices.logs.show")}
-      </Button>
-      {running ? null : <p className="text-muted-foreground">{t("devices.logs.asleep")}</p>}
-      <Dialog open={open && running} onOpenChange={setOpen}>
-        <DialogContent
-          {...kitProps.dialogContent}
-          size="lg"
-          title={t("devices.logs.dialogTitle", { name: device.name })}
-          description={t("devices.logs.description")}
-        >
-          {open && running ? <LogsView device={device} /> : null}
-        </DialogContent>
-      </Dialog>
+      <PhoneHead title={t("devices.logs.title")} />
+      <Page>
+        <p className="text-sm text-muted-foreground">{t("devices.logs.description")}</p>
+        {live ? <LogsView device={device} /> : <NeedsPhone text={t("apps.phone.logs.needsPhone")} />}
+      </Page>
     </>
   )
 }

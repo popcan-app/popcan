@@ -6,15 +6,17 @@ import { kitProps } from "../i18n/kit.gen"
 import { followLink, navigate, useLocation } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { APPS_EVENTS_PATH, useServerEvents } from "../lib/widget-events"
-import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { allRows, displayPath, LIST_PATH, viewOf, type AppsView } from "./apps-model"
 import { Board } from "./apps/board"
+import { InstallPage } from "./apps/install"
 import type { Draft } from "./apps/now"
-import { PhonePage } from "./apps/phone"
+import { PhonePages } from "./apps/phone"
 import { Rail } from "./apps/rail"
-import { InstallPage, StorePage, UpdatesPage } from "./apps/soon"
+import { StorePage } from "./apps/store"
+import { UpdatesPage } from "./apps/updates"
 import { Workspace } from "./apps/workspace"
+import { INSTALL_PATH } from "./store-model"
 
 const SAFETY_MS = 60_000
 
@@ -22,7 +24,7 @@ function toTop(el: HTMLElement | null) {
   el?.closest('[data-slot="phone-layout-body"]')?.scrollTo(0, 0)
 }
 
-function AppsPanel({ view, draft }: { view: AppsView; draft: Draft }) {
+function AppsPanel({ view, draft, search }: { view: AppsView; draft: Draft; search: string }) {
   const overview = useQuery("apps:overview", () => appsOverview(), SAFETY_MS)
   useServerEvents(APPS_EVENTS_PATH, overview.reload)
   const data = overview.data
@@ -33,7 +35,8 @@ function AppsPanel({ view, draft }: { view: AppsView; draft: Draft }) {
     if (target) navigate(target, true)
   }, [target])
   const rows = useMemo(() => (data ? allRows(data) : []), [data])
-  const place = view.kind === "app" ? `${view.app}/${view.tab}` : view.kind
+  const place =
+    view.kind === "app" ? `${view.app}/${view.tab}` : view.kind === "phone" ? `phone/${view.part}` : view.kind
   let detail
   switch (view.kind) {
     case "app":
@@ -50,13 +53,26 @@ function AppsPanel({ view, draft }: { view: AppsView; draft: Draft }) {
       )
       break
     case "updates":
-      detail = <UpdatesPage overview={data} />
+      detail = <UpdatesPage overview={data} reload={overview.reload} />
       break
     case "install":
-      detail = <InstallPage overview={data} />
+      detail = <InstallPage overview={data} source={view.source} q={view.q} />
       break
     case "store":
-      detail = <StorePage />
+      detail = (
+        <StorePage
+          key={`${view.source}/${view.id}`}
+          source={view.source}
+          id={view.id}
+          overview={data}
+          onBack={() => navigate(search)}
+        />
+      )
+      break
+    case "phone":
+      detail = (
+        <PhonePages part={view.part} display={view.display} overview={data} error={failed} reload={overview.reload} />
+      )
       break
     case "board":
       detail = <Board overview={data} error={failed} reload={overview.reload} />
@@ -91,14 +107,17 @@ function AppsPanel({ view, draft }: { view: AppsView; draft: Draft }) {
   )
 }
 
-export default function AppsPage({ match }: RouteProps) {
-  const view = viewOf(useLocation())
+export default function AppsPage() {
+  const location = useLocation()
+  const view = viewOf(location)
   const app = view.kind === "app" ? view.app : ""
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({})
-  if (view.kind === "phone") return <PhonePage match={match} />
+  const [search, setSearch] = useState(INSTALL_PATH)
+  if (view.kind === "install" && search !== location) setSearch(location)
   return (
     <AppsPanel
       view={view}
+      search={search}
       draft={{ text: drafts[app] ?? "", onChange: (text) => setDrafts((d) => ({ ...d, [app]: text })) }}
     />
   )

@@ -3,12 +3,14 @@ import type { DeviceLogEntry, Lease, Snapshot } from "../api/api.gen"
 import {
   browserURL,
   cameraFileProblem,
+  canGiveBack,
   displayText,
   driverOf,
   forwardsKeys,
   isLogLevel,
   logLines,
   logPackage,
+  readPlace,
   storagePercent,
   streamFps,
 } from "./devices-model"
@@ -39,6 +41,24 @@ test("the driver is the agent holding display 0 unless the owner took over", () 
   expect(driverOf(snap([lease({ display: 2 })]))).toEqual({ driver: "you" })
   expect(driverOf(snap([lease({ revoked: true }), lease({ lost: true })]))).toEqual({ driver: "you" })
   expect(driverOf(snap([lease({ holder: { id: "o", kind: "owner", name: "You" } })]))).toEqual({ driver: "you" })
+})
+
+test("every screen has its own driver, and a taken one can go back", () => {
+  const shop = lease({ display: 2 })
+  expect(driverOf(snap([shop]), 2)).toEqual({ driver: "agent", agent: "Built-in agent" })
+  expect(driverOf(snap([shop], true), 2).driver).toBe("agent")
+  expect(driverOf(snap([lease({ display: 2, paused: true })]), 2)).toEqual({ driver: "you" })
+  expect(canGiveBack(undefined)).toBe(false)
+  expect(canGiveBack(snap([]))).toBe(false)
+  expect(canGiveBack(snap([], true))).toBe(true)
+  expect(canGiveBack(snap([], true), 2)).toBe(false)
+  expect(canGiveBack(snap([lease({ display: 2, paused: true })]), 2)).toBe(true)
+})
+
+test("a place is two numbers on Earth", () => {
+  expect(readPlace("52.5200, 13.4050")).toEqual({ latitude: 52.52, longitude: 13.405 })
+  expect(readPlace("-33.8 151.2")).toEqual({ latitude: -33.8, longitude: 151.2 })
+  for (const bad of ["", "52.5", "91, 0", "0, 181", "Berlin", "1,2,3"]) expect(readPlace(bad)).toBeUndefined()
 })
 
 test("eco lowers the frame rate and only passthrough forwards keys", () => {

@@ -25,7 +25,9 @@ import {
   nameOf,
   needsStart,
   newPermissions,
+  PHONE_PAGES,
   phoneLine,
+  phonePath,
   phoneTrouble,
   rulesLine,
   ruleText,
@@ -126,9 +128,13 @@ test("addresses of the section and back", () => {
   expect(viewOf("/apps?view=board")).toEqual({ kind: "board", all: true })
   expect(viewOf("/apps?display=3")).toEqual({ kind: "display", display: 3 })
   expect(viewOf("/apps?display=x")).toEqual({ kind: "board", all: false })
-  expect(viewOf("/apps/phone?display=3")).toEqual({ kind: "phone" })
+  expect(viewOf("/apps/phone")).toEqual({ kind: "phone", part: "main", display: undefined })
+  expect(viewOf("/apps/phone?display=3")).toEqual({ kind: "phone", part: "screen", display: 3 })
+  for (const part of PHONE_PAGES) expect(viewOf(phonePath(part, 4))).toEqual({ kind: "phone", part, display: 4 })
+  expect(viewOf("/apps/phone/else")).toEqual({ kind: "phone", part: "main", display: undefined })
   expect(viewOf("/apps/updates")).toEqual({ kind: "updates" })
-  expect(viewOf("/apps/install")).toEqual({ kind: "install" })
+  expect(viewOf("/apps/install")).toEqual({ kind: "install", source: "", q: "" })
+  expect(viewOf("/apps/install?source=fdroid&q=a%20b")).toEqual({ kind: "install", source: "fdroid", q: "a b" })
   expect(viewOf("/apps/store/play/com.example.notes")).toEqual({
     kind: "store",
     source: "play",
@@ -143,7 +149,7 @@ test("addresses of the section and back", () => {
 test("a display leads to the app on it, else to the phone", () => {
   const apps = [row(), row({ app: "com.example.shop", state: "agent", use: use() })]
   expect(displayPath({ apps }, 2)).toBe("/apps/com.example.shop")
-  expect(displayPath({ apps }, 0)).toBe("/apps/phone?display=0")
+  expect(displayPath({ apps }, 0)).toBe("/apps/phone/screen?display=0")
   expect(senderApp("app:com.example.shop")).toBe("com.example.shop")
   expect(senderApp("agent:main")).toBeUndefined()
   expect(senderApp("app:")).toBeUndefined()
@@ -321,7 +327,7 @@ test("what a file would do", () => {
       verdictOf({ verdict: v }),
     ),
   ).toEqual(["new", "replace", "replace", "older", "signer", "package", "unreadable"])
-  expect(verdictOf({ verdict: "incompatible" })).toBeUndefined()
+  expect(verdictOf({ verdict: "incompatible" })).toBe("unfit")
   expect(fingerprint(["ab12cd34ef567890"])).toBe("AB12 CD34 EF56")
   expect(fingerprint([])).toBeUndefined()
   const asked = ["android.permission.CAMERA", "android.permission.INTERNET", "android.permission.ACCESS_FINE_LOCATION"]

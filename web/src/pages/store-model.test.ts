@@ -1,0 +1,231 @@
+import { expect, test } from "bun:test"
+import type { AppJob, AppJobs, CatalogueInfo, CatalogueVersion, StoreApp, StoreVersionState } from "../api/api.gen"
+import { GROUPS } from "../lib/app-settings"
+import {
+  addRecent,
+  androidName,
+  canRetry,
+  dataRows,
+  firstSource,
+  installPath,
+  levelsOf,
+  otherSigner,
+  pictureUrl,
+  ratingBars,
+  readRecent,
+  sourceError,
+  startLevel,
+  storeContent,
+  storeFacts,
+  storeLinks,
+  storePath,
+  storeState,
+  storeVersions,
+  unavailableText,
+} from "./store-model"
+
+const NOW = 1_790_000_000
+
+function version(code: number, over: Partial<CatalogueVersion> = {}): CatalogueVersion {
+  return { abis: [], code, fits: true, name: `${code}.0`, permissions: [], signers: [], whatsNew: [], ...over }
+}
+
+function app(over: Partial<StoreApp> = {}): StoreApp {
+  return {
+    antiFeatures: [],
+    by: {},
+    categories: [],
+    dataSafety: [],
+    description: [],
+    icon: {},
+    id: "com.example.notes",
+    installable: true,
+    links: {},
+    name: "Notes",
+    package: "com.example.notes",
+    screenshots: [],
+    source: "fdroid",
+    states: [{ code: 3, state: "new" }],
+    versions: [version(3, { suggested: true })],
+    warnings: [],
+    whatsNew: [],
+    ...over,
+  }
+}
+
+function job(over: Partial<AppJob>): AppJob {
+  return {
+    app: "com.example.notes",
+    auto: false,
+    by: "owner",
+    createdAt: NOW,
+    id: "job_1",
+    kind: "install",
+    status: "queued",
+    updatedAt: NOW,
+    ...over,
+  }
+}
+
+const jobs = (active: AppJob[], last: AppJob[] = []): AppJobs => ({ active, last })
+const here = { signers: [], versionCode: 2 }
+const withState = (state: StoreVersionState["state"], over: Partial<StoreApp> = {}) =>
+  app({ states: [{ code: 3, state }], ...over })
+
+const kind = (a: StoreApp, j?: AppJobs) => storeState(a, j, NOW * 1000)
+
+test("the store button follows the app, its version and the work under way", () => {
+  expect(kind(app())).toEqual({ kind: "not-installed" })
+  expect(kind(withState("update", { installed: here }))).toEqual({ kind: "update", version: "3.0" })
+  expect(kind(withState("installed", { installed: here }))).toEqual({ kind: "installed" })
+  expect(kind(withState("other-signer", { installed: here }))).toEqual({ kind: "installed" })
+  expect(kind(withState("unfit")).kind).toBe("unavailable")
+  expect(kind(app({ installable: false, notInstallable: "paid" })).kind).toBe("unavailable")
+  expect(kind(app({ versions: [], states: [] })).kind).toBe("unavailable")
+  expect(kind(app(), jobs([job({})])).kind).toBe("waiting")
+  expect(kind(app(), jobs([job({ status: "downloading", size: 10, received: 5 })]))).toEqual({
+    kind: "installing",
+    progress: 0.5,
+  })
+  expect(kind(withState("update", { installed: here }), jobs([job({ status: "installing" })])).kind).toBe("updating")
+  expect(kind(app(), jobs([job({ app: "com.example.other" })])).kind).toBe("not-installed")
+})
+
+test("a failure shows for a day and only while it can be tried again", () => {
+  const failed = (finishedAt: number) => jobs([], [job({ status: "failed", reason: "storage", finishedAt })])
+  const at = NOW * 1000
+  expect(storeState(app(), failed(NOW - 60), at)).toMatchObject({ kind: "failed", installed: false })
+  expect(storeState(app(), failed(NOW - 2 * 86_400), at).kind).toBe("not-installed")
+  expect(storeState(withState("installed", { installed: here }), failed(NOW - 60), at).kind).toBe("installed")
+  const later = jobs([], [job({ status: "cancelled" }), job({ status: "failed", finishedAt: NOW })])
+  expect(storeState(app(), later, at).kind).toBe("not-installed")
+})
+
+test("versions say why one cannot be installed", () => {
+  const a = app({
+    installed: here,
+    versions: [version(5), version(4, { suggested: true }), version(3), version(2), version(1), version(9)],
+    states: [
+      { code: 5, state: "update" },
+      { code: 4, state: "update" },
+      { code: 3, state: "unfit" },
+      { code: 2, state: "installed" },
+      { code: 1, state: "older" },
+      { code: 9, state: "other-signer" },
+    ],
+  })
+  const list = storeVersions(a)
+  expect(list.map((v) => v.state)).toEqual(["available", "newest", "available", "installed", "older", "available"])
+  expect(list.map((v) => v.reason !== undefined)).toEqual([false, false, true, false, false, true])
+  expect(otherSigner(withState("other-signer", { installed: here }))).toBe(true)
+  expect(otherSigner(withState("other-signer"))).toBe(false)
+})
+
+test("store texts keep lists together", () => {
+  expect(
+    storeContent([
+      { kind: "heading", text: "New" },
+      { kind: "item", text: "a" },
+      { kind: "item", text: "b" },
+      { kind: "paragraph", text: "p" },
+      { kind: "item", text: "c" },
+    ]),
+  ).toEqual([
+    { type: "heading", text: "New" },
+    { type: "list", items: ["a", "b"] },
+    { type: "paragraph", text: "p" },
+    { type: "list", items: ["c"] },
+  ])
+})
+
+test("facts leave out what the store does not say", () => {
+  const f = storeFacts(app(), "fdroid")
+  expect(f.purchases).toBeUndefined()
+  expect(f.rating).toBeUndefined()
+  expect(f.size).toBeUndefined()
+  expect(storeFacts(app(), "play").purchases).toBe(false)
+  expect(androidName(26)).toBe("8")
+  expect(androidName(1)).toBeUndefined()
+  expect(ratingBars({ ratings: { average: 4, count: 9, stars: [1, 2, 3, 4, 5] } })).toEqual([5, 4, 3, 2, 1])
+  expect(ratingBars({ ratings: { average: 4, count: 9, stars: [] } })).toBeUndefined()
+})
+
+test("declared data groups by kind and says when there is none", () => {
+  expect(dataRows([]).map((r) => r.id)).toEqual(["shared", "collected"])
+  const rows = dataRows([
+    { kind: "collected", name: "Email", purpose: "Account" },
+    { kind: "collected", name: "Place" },
+    { kind: "security", name: "Encrypted" },
+  ])
+  expect(rows.map((r) => r.id)).toEqual(["shared", "collected", "security"])
+  expect(rows[1]?.value).toBe("Email (Account), Place")
+})
+
+test("links carry where they lead and the maker's address", () => {
+  const links = storeLinks({
+    links: { source: "https://www.example.org/x", store: "https://store.example" },
+    by: { website: "https://example.com", email: "hi@example.com" },
+  })
+  expect(links.map((l) => [l.kind, l.description])).toEqual([
+    ["website", "example.com"],
+    ["source", "example.org"],
+    ["email", "hi@example.com"],
+  ])
+})
+
+test("only real permission levels are offered before an app starts", () => {
+  for (const g of GROUPS) expect(levelsOf(g, false)).toContain("deny")
+  expect(levelsOf("camera", true)).toEqual(["use", "ask", "deny"])
+  expect(levelsOf("location", false)).not.toContain("allow")
+  expect(levelsOf("location", true)).toContain("allow")
+  expect(startLevel("camera", false, { all: true, exclude: [] })).toBe("use")
+  expect(startLevel("camera", false, { all: true, exclude: ["camera"] })).toBe("ask")
+  expect(startLevel("contacts", false, { all: false, exclude: [] })).toBe("ask")
+})
+
+const source = (id: string, available: boolean, reason?: CatalogueInfo["reason"]): CatalogueInfo => ({
+  id,
+  kind: "fdroid",
+  name: id,
+  available,
+  reason,
+  reviews: false,
+  versions: true,
+})
+
+test("sources: the first that answers is shown, every reason has words", () => {
+  expect(firstSource([source("play", false, "unsupported"), source("fdroid", true)])).toBe("fdroid")
+  expect(firstSource([source("play", false, "unsupported"), source("fdroid", false, "loading")])).toBe("fdroid")
+  expect(firstSource([source("play", false, "unsupported")])).toBe("file")
+  const titles = ["loading", "unreachable", "broken", "phone-off", "unsupported", "signed-out", "refused"].map(
+    (r) => unavailableText(r, "Shop").title,
+  )
+  expect(new Set(titles).size).toBe(titles.length)
+  expect(titles.every((x) => x.includes("Shop"))).toBe(true)
+  expect(unavailableText("toString", "Shop")).toEqual(unavailableText("refused", "Shop"))
+  expect(canRetry("unsupported")).toBe(false)
+  expect(canRetry("unreachable")).toBe(true)
+  expect(sourceError(undefined)).toBeUndefined()
+  expect(sourceError("bad_index")).not.toBe(sourceError("who-knows"))
+})
+
+test("addresses and pictures are escaped", () => {
+  expect(installPath("", " ")).toBe("/apps/install")
+  expect(installPath("fdroid", "a&b")).toBe("/apps/install?source=fdroid&q=a%26b")
+  expect(storePath("src_1", "a/b")).toBe("/apps/store/src_1/a%2Fb")
+  expect(pictureUrl(undefined)).toBeUndefined()
+  expect(pictureUrl("a/b", "large")).toBe("/api/v1/apps/pictures/a%2Fb?size=large")
+})
+
+test("looked at apps: newest first, once each, broken storage is empty", () => {
+  let list = readRecent(null)
+  for (let i = 0; i < 9; i++) list = addRecent(list, { source: "fdroid", id: `a${i}`, name: `A${i}` })
+  expect(list).toHaveLength(6)
+  list = addRecent(list, { source: "fdroid", id: "a5", name: "Again" })
+  expect(list[0]?.name).toBe("Again")
+  expect(list.filter((r) => r.id === "a5")).toHaveLength(1)
+  expect(readRecent(JSON.stringify(list))).toEqual(list)
+  expect(readRecent("{")).toEqual([])
+  expect(readRecent('{"a":1}')).toEqual([])
+  expect(readRecent('[1,null,{"source":"x"},{"source":"x","id":"y","name":"z","icon":4}]')).toEqual([])
+})

@@ -1,4 +1,4 @@
-import { ApkCompare, ApkDrop, Button, Callout, type ApkFacts, type ApkUpload } from "@popcan/ui"
+import { ApkCompare, ApkDrop, Panel, type ApkFacts, type ApkUpload } from "@popcan/ui"
 import { useEffect, useRef, useState } from "react"
 import { appsFilesDelete, appsFilesInstall, devicesAppsPermissions, type AppFile } from "../../api/api.gen"
 import { uploadAppFile, type AppUpload } from "../../api/app-files"
@@ -7,6 +7,8 @@ import { kit, kitProps } from "../../i18n/kit.gen"
 import { bytes } from "../../lib/format"
 import { useQuery } from "../../lib/use-query"
 import { errorText, fingerprint, newPermissions, uploadError, verdictOf } from "../apps-model"
+import { BeforeItStarts, chosenLevels, saveAgents, useStartChoices } from "./before"
+import { Columns, Title } from "./parts"
 
 export const MAX_APP_FILE = 4 * 1024 ** 3
 
@@ -57,6 +59,8 @@ export function AppFileInstall({
   const asked = useQuery(`apps-file-perms:${file?.id ?? ""}`, () =>
     file?.installed && file.package ? devicesAppsPermissions({ package: file.package }) : Promise.resolve(undefined),
   )
+  const start = useStartChoices(file?.package ?? "")
+  const verdict = file ? verdictOf(file) : undefined
   const send = (f: File) => {
     last.current = f
     setError(undefined)
@@ -87,7 +91,12 @@ export function AppFileInstall({
     if (!file) return
     setBusy(true)
     setError(undefined)
-    appsFilesInstall({ file: file.id }, {})
+    const fresh = verdict === "new" && file.package
+    const run = async () => {
+      if (fresh) await saveAgents(fresh, start.choices)
+      return appsFilesInstall({ file: file.id }, { permissions: fresh ? chosenLevels(start.choices) : undefined })
+    }
+    run()
       .then((started) => {
         setFile(undefined)
         onInstalling(started.app)
@@ -95,7 +104,7 @@ export function AppFileInstall({
       .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false))
   }
-  if (!file)
+  if (!file || !verdict)
     return (
       <ApkDrop
         {...kitProps.apkDrop}
@@ -107,24 +116,8 @@ export function AppFileInstall({
         disabledReason={disabledReason}
       />
     )
-  const verdict = verdictOf(file)
-  if (!verdict)
-    return (
-      <Callout
-        tone="danger"
-        role="alert"
-        title={t("apps.file.incompatible")}
-        actions={
-          <Button size="sm" onClick={drop}>
-            {kit.apkCompare.other}
-          </Button>
-        }
-      >
-        {t("apps.file.incompatibleText")}
-      </Callout>
-    )
   const had = asked.data ? asked.data.permissions.map((p) => p.group) : file.installed ? undefined : []
-  return (
+  const compare = (
     <ApkCompare
       app={name ?? (file.label || file.name)}
       fileName={file.name}
@@ -138,5 +131,23 @@ export function AppFileInstall({
       error={error}
       labels={compareLabels}
     />
+  )
+  if (pkg) return compare
+  return (
+    <Columns>
+      <Panel as="section" padding="lg" className="gap-3">
+        <Title>{file.label || file.name}</Title>
+        {compare}
+      </Panel>
+      {verdict === "new" && file.package ? (
+        <BeforeItStarts
+          app={file.package}
+          permissions={file.permissions}
+          choices={start.choices}
+          onChange={start.onChange}
+          disabled={busy}
+        />
+      ) : null}
+    </Columns>
   )
 }

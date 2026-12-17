@@ -1,0 +1,353 @@
+import {
+  Button,
+  Callout,
+  DeviceStage,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  IconButton,
+  LauncherGrid,
+  Panel,
+  SegmentedControl,
+  SegmentedControlItem,
+  StageBadge,
+  StageControls,
+  StageOverlay,
+  type LauncherApp,
+} from "@popcan/ui"
+import { Camera, Ellipsis, Monitor, RotateCw, Trash2 } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import {
+  deviceRestart,
+  devicesAppsLaunch,
+  devicesAppsStop,
+  devicesDisplaysCreate,
+  devicesDisplaysList,
+  devicesDisplaysRemove,
+  devicesPackagesUninstall,
+  deviceStart,
+  slotsAction,
+  slotsGet,
+  slotsPresence,
+  type DeviceDisplay,
+} from "../../../api/api.gen"
+import { t } from "../../../i18n"
+import { kitProps } from "../../../i18n/kit.gen"
+import { audioAvailable, startDeviceAudio } from "../../../lib/device-audio"
+import { rotateScreen } from "../../../lib/device-rotate"
+import { KEY_BACK, KEY_HOME, KEY_POWER, KEY_RECENTS, useDeviceStream } from "../../../lib/device-stream"
+import { canGiveBack, driverOf, forwardsKeys, streamFps } from "../../../lib/devices-model"
+import { navigate } from "../../../lib/router"
+import { useQuery } from "../../../lib/use-query"
+import { iconUrl, nameOf, phonePath } from "../../apps-model"
+import { DeviceScreen } from "../../device-screen"
+import { ErrorLine, Page, Title, useAct, useReloadOn } from "../parts"
+import { DeviceBrowser } from "./browser"
+import { Confirm, PhoneHead, type PhoneProps } from "./parts"
+
+const PRESENCE_MS = 30_000
+const SAFETY_MS = 15_000
+
+function displayName(d: DeviceDisplay): string {
+  if (d.id === 0) return t("devices.display.main")
+  return d.name || t("devices.display.popcan", { id: d.id })
+}
+
+function useSound(onProblem: (text: string | undefined) => void) {
+  const [on, setOn] = useState(false)
+  const stop = useRef<(() => void) | null>(null)
+  useEffect(() => () => stop.current?.(), [])
+  const set = (next: boolean) => {
+    stop.current?.()
+    stop.current = null
+    onProblem(undefined)
+    setOn(next)
+    if (!next) return
+    stop.current = startDeviceAudio((why) => {
+      stop.current = null
+      setOn(false)
+      if (why === "error") onProblem(t("devices.sound.failed"))
+      if (why === "unsupported") onProblem(t("devices.sound.unsupported"))
+    })
+  }
+  return { on, set }
+}
+
+export function ScreenPage({
+  device,
+  overview,
+  live,
+  prefs,
+  setPrefs,
+  prefsError,
+  reload,
+  display: asked,
+}: PhoneProps & { display: number | undefined }) {
+  const displays = useQuery(`device-displays:${live}`, () => (live ? devicesDisplaysList() : Promise.resolve([])))
+  useReloadOn(overview, displays.reload)
+  const list = displays.data ?? []
+  const display = asked !== undefined && list.some((d) => d.id === asked) ? asked : 0
+  const slots = useQuery(
+    `device-slots:${live}`,
+    () => (live ? slotsGet() : Promise.resolve(undefined)),
+    live ? SAFETY_MS : 0,
+  )
+  useReloadOn(overview, slots.reload)
+  const driver = driverOf(slots.data, display)
+  const yours = driver.driver === "you"
+  const { busy, error, act } = useAct(() => {
+    reload()
+    slots.reload()
+    displays.reload()
+  })
+  const [soundProblem, setSoundProblem] = useState<string>()
+  const sound = useSound(setSoundProblem)
+  const [removing, setRemoving] = useState<LauncherApp>()
+  const features = device.features
+  const stream = useDeviceStream(display, live, features.includes("screen"), streamFps(prefs?.mode))
+  const told = useRef(0)
+  const present = () => {
+    if (display !== 0 || !yours || Date.now() - told.current < PRESENCE_MS) return
+    told.current = Date.now()
+    slotsPresence().catch(() => {
+      told.current = 0
+    })
+  }
+  const press = (code: number) => () => {
+    stream.send({ type: "key", code })
+    present()
+  }
+  const rotate = () => act("rotate", rotateScreen)
+  const screenshot = () => {
+    window.open(`/api/v1/device/displays/${display}/screenshot`, "_blank", "noopener,noreferrer")
+  }
+  const newDisplay = () =>
+    act("display", () => devicesDisplaysCreate({}).then((d) => navigate(phonePath("screen", d.id), true)))
+  const current = list.find((d) => d.id === display)
+  const sections = useMemo(
+    () => [
+      {
+        id: "apps",
+        apps: overview.apps
+          .filter((a) => a.user === 0 && a.enabled)
+          .map((a): LauncherApp => ({ id: a.package, name: nameOf(a), system: a.system, src: iconUrl(a.package) })),
+      },
+    ],
+    [overview.apps],
+  )
+  const start = () => act("start", () => (device.state === "failed" ? deviceRestart() : deviceStart()))
+  let overlay
+  if (device.state === "stopped") {
+    overlay = (
+      <StageOverlay
+        {...kitProps.stageOverlay}
+        state="asleep"
+        description={t("apps.phone.stoppedText")}
+        onWake={start}
+      />
+    )
+  } else if (device.state === "starting") {
+    overlay = <StageOverlay {...kitProps.stageOverlay} state="waking" />
+  } else if (device.state === "failed" || device.state === "missing") {
+    overlay = (
+      <StageOverlay
+        {...kitProps.stageOverlay}
+        state="failed"
+        description={t(device.state === "failed" ? "apps.phone.failedText" : "apps.phone.missingText")}
+        onRetry={start}
+        retrying={busy === "start"}
+      />
+    )
+  } else if (!live) {
+    overlay = <StageOverlay {...kitProps.stageOverlay} state="reconnecting" />
+  } else if (stream.status === "unsupported") {
+    overlay = (
+      <StageOverlay
+        {...kitProps.stageOverlay}
+        state="failed"
+        description={t("devices.stage.unsupported")}
+        onRetry={newDisplay}
+        retryLabel={t("devices.stage.createDisplay")}
+        retrying={busy === "display"}
+      />
+    )
+  } else if (stream.status !== "live") {
+    overlay = (
+      <StageOverlay {...kitProps.stageOverlay} state={stream.status === "closed" ? "reconnecting" : "connecting"} />
+    )
+  }
+  const label = t("apps.phone.screen.title")
+  return (
+    <>
+      <PhoneHead
+        title={label}
+        actions={
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton label={t("common.action.more")}>
+                <Ellipsis aria-hidden />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem disabled={!live} onSelect={rotate}>
+                <RotateCw aria-hidden />
+                {t("devices.menu.rotate")}
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!live} onSelect={screenshot}>
+                <Camera aria-hidden />
+                {t("devices.menu.screenshot")}
+              </DropdownMenuItem>
+              <DropdownMenuItem disabled={!live} onSelect={newDisplay}>
+                <Monitor aria-hidden />
+                {t("apps.phone.screen.new")}
+              </DropdownMenuItem>
+              {current?.popcan && display !== 0 ? (
+                <DropdownMenuItem
+                  disabled={!live || !yours}
+                  onSelect={() =>
+                    act("display", async () => {
+                      await devicesDisplaysRemove({ display })
+                      navigate(phonePath("screen"), true)
+                    })
+                  }
+                >
+                  <Trash2 aria-hidden />
+                  {t("apps.phone.screen.close")}
+                </DropdownMenuItem>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        }
+      />
+      <div className="h-[calc(100%-3.75rem)] min-h-120 min-w-0">
+        <DeviceStage
+          key={display}
+          label={label}
+          kind={device.kind}
+          aspectRatio={stream.size ? stream.size.width / stream.size.height : undefined}
+          overlay={overlay}
+          badge={
+            live ? (
+              <StageBadge
+                {...kitProps.stageBadge}
+                driver={driver.driver}
+                agent={driver.agent}
+                action={
+                  yours ? (
+                    canGiveBack(slots.data, display) ? (
+                      <Button
+                        size="sm"
+                        variant="flat"
+                        disabled={busy !== undefined}
+                        onClick={() => act("slot", () => slotsAction({ display, action: "release" }))}
+                      >
+                        {t("apps.phone.screen.giveBack")}
+                      </Button>
+                    ) : undefined
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="flat"
+                      disabled={busy !== undefined}
+                      onClick={() => act("slot", () => slotsAction({ display, action: "takeover" }))}
+                    >
+                      {t("devices.stage.takeOver")}
+                    </Button>
+                  )
+                }
+              />
+            ) : undefined
+          }
+          controls={
+            <StageControls
+              {...kitProps.stageControls}
+              onBack={press(KEY_BACK)}
+              onHome={press(KEY_HOME)}
+              onRecents={press(KEY_RECENTS)}
+              onPower={press(KEY_POWER)}
+              onRotate={rotate}
+              onScreenshot={screenshot}
+              sound={sound.on}
+              onSoundChange={sound.set}
+              disabledReasons={{
+                sound: !features.includes("audioOut")
+                  ? t("devices.sound.unsupported")
+                  : audioAvailable()
+                    ? undefined
+                    : t("devices.sound.browser"),
+              }}
+              keyboardMode={prefs?.keyboardMode ?? "device"}
+              onKeyboardModeChange={(keyboardMode) => setPrefs({ keyboardMode })}
+              disabledReason={live ? undefined : t("apps.phone.notReady")}
+            />
+          }
+        >
+          {live ? (
+            <DeviceScreen
+              stream={stream}
+              label={t("apps.screen.touch", { name: label })}
+              keys={forwardsKeys(prefs?.keyboardMode)}
+              onInput={present}
+            />
+          ) : null}
+        </DeviceStage>
+      </div>
+      <Page>
+        <ErrorLine text={error ?? soundProblem ?? prefsError} />
+        {live ? (
+          <>
+            {list.length > 1 ? (
+              <SegmentedControl
+                aria-label={t("devices.display.label")}
+                value={String(display)}
+                onValueChange={(v) => navigate(phonePath("screen", Number(v)), true)}
+              >
+                {list.map((d) => (
+                  <SegmentedControlItem key={d.id} value={String(d.id)}>
+                    {displayName(d)}
+                  </SegmentedControlItem>
+                ))}
+              </SegmentedControl>
+            ) : null}
+            {yours ? null : (
+              <Callout tone="neutral" title={t("apps.phone.screen.agent")}>
+                {t("apps.phone.screen.agentText")}
+              </Callout>
+            )}
+            <section className="grid min-w-0 gap-3">
+              <Title>{t("apps.phone.screen.apps")}</Title>
+              <LauncherGrid
+                {...kitProps.launcherGrid}
+                label={t("apps.phone.screen.apps")}
+                variant="panel"
+                sections={sections}
+                onOpen={(a) => act("open", () => devicesAppsLaunch({ package: a.id }, { display }))}
+                onStop={(a) => act("stop", () => devicesAppsStop({ package: a.id }))}
+                onUninstall={setRemoving}
+              />
+            </section>
+            <Panel as="section" padding="lg" className="gap-3">
+              <Title>{t("apps.phone.screen.web")}</Title>
+              <DeviceBrowser display={display} />
+            </Panel>
+          </>
+        ) : null}
+      </Page>
+      {removing ? (
+        <Confirm
+          danger
+          title={t("apps.phone.screen.removeTitle", { name: removing.name })}
+          text={t("apps.stop.removeQuestion")}
+          label={t("common.action.remove")}
+          onConfirm={() => {
+            const pkg = removing.id
+            setRemoving(undefined)
+            act("remove", () => devicesPackagesUninstall({ package: pkg }))
+          }}
+          onClose={() => setRemoving(undefined)}
+        />
+      ) : null}
+    </>
+  )
+}
