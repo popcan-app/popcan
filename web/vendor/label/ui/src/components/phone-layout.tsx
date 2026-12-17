@@ -1,6 +1,6 @@
 import { ChevronLeft } from "lucide-react"
 import { motion } from "motion/react"
-import { useEffect, useRef, type ComponentProps, type ReactNode } from "react"
+import { useEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode } from "react"
 import { cn } from "../lib/utils"
 import { duration, ease, spring } from "../motion/tokens"
 import { IconButton } from "./button"
@@ -16,6 +16,8 @@ export interface PhoneLayoutProps extends Omit<ComponentProps<"div">, "children"
   mode?: PhoneLayoutMode
   placeholder?: ReactNode
   detailTitle?: ReactNode
+  detailHeader?: boolean
+  listWidth?: string
   backLabel?: string
   listLabel?: string
   detailLabel?: string
@@ -30,9 +32,9 @@ export const phoneLayoutLabels: PhoneLayoutLabels = {
 }
 
 const gridByMode = {
-  auto: "grid-cols-1 @3xl/phone-layout:grid-cols-[17.5rem_minmax(0,1fr)]",
+  auto: "grid-cols-1 @3xl/phone-layout:grid-cols-[var(--phone-layout-list,17.5rem)_minmax(0,1fr)]",
   narrow: "grid-cols-1",
-  wide: "grid-cols-[17.5rem_minmax(0,1fr)]",
+  wide: "grid-cols-[var(--phone-layout-list,17.5rem)_minmax(0,1fr)]",
 } as const
 
 const hiddenByMode = {
@@ -70,10 +72,13 @@ function PhoneLayout({
   mode = "auto",
   placeholder,
   detailTitle,
+  detailHeader = true,
+  listWidth,
   backLabel = phoneLayoutLabels.backLabel,
   listLabel,
   detailLabel,
   className,
+  style,
   ...props
 }: PhoneLayoutProps) {
   const showingDetail = view === "detail"
@@ -96,6 +101,7 @@ function PhoneLayout({
       data-view={view}
       data-mode={mode}
       className={cn("@container/phone-layout relative h-full min-h-0 w-full min-w-0 overflow-hidden", className)}
+      style={listWidth ? ({ ...style, "--phone-layout-list": listWidth } as CSSProperties) : style}
       {...props}
     >
       <div className={cn("grid h-full min-h-0 min-w-0 grid-rows-1", gridByMode[mode])}>
@@ -126,22 +132,24 @@ function PhoneLayout({
             !showingDetail && hiddenByMode[mode],
           )}
         >
-          <header
-            data-slot="phone-layout-header"
-            className={cn(
-              "flex min-h-9.5 min-w-0 shrink-0 items-center gap-2 border-b border-border px-1.5 py-1.5",
-              headerByMode[mode],
-            )}
-          >
-            <IconButton label={backLabel} onClick={onBack}>
-              <ChevronLeft aria-hidden className="rtl:-scale-x-100" />
-            </IconButton>
-            {detailTitle != null && detailTitle !== false && detailTitle !== "" && (
-              <h2 className="min-w-0 flex-1 truncate text-xs font-semibold" dir="auto">
-                {detailTitle}
-              </h2>
-            )}
-          </header>
+          {detailHeader && (
+            <header
+              data-slot="phone-layout-header"
+              className={cn(
+                "flex min-h-9.5 min-w-0 shrink-0 items-center gap-2 border-b border-border px-1.5 py-1.5",
+                headerByMode[mode],
+              )}
+            >
+              <IconButton label={backLabel} onClick={onBack}>
+                <ChevronLeft aria-hidden className="rtl:-scale-x-100" />
+              </IconButton>
+              {detailTitle != null && detailTitle !== false && detailTitle !== "" && (
+                <h2 className="min-w-0 flex-1 truncate text-xs font-semibold" dir="auto">
+                  {detailTitle}
+                </h2>
+              )}
+            </header>
+          )}
           <div data-slot="phone-layout-body" className="min-h-0 min-w-0 flex-1 overflow-auto [scrollbar-width:thin]">
             {showingDetail ? detail : (placeholder ?? detail)}
           </div>

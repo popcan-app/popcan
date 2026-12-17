@@ -7,7 +7,7 @@ const en = ((await import(enPath)) as { default: Record<string, string> }).defau
 const target = "web/src/i18n/kit.gen.ts"
 const widgetTarget = "web/src/i18n/kit-widgets.gen.ts"
 const messages: Record<string, string> = en
-const shared = ["deviceState", "actor", "vaultKind", "eventStatus", "keyboardMode"]
+const shared = ["appState", "deviceState", "actor", "vaultKind", "eventStatus", "keyboardMode"]
 const sharedObjects = new Map<unknown, string>()
 for (const s of shared) sharedObjects.set(kit[`${s}Labels`], s)
 
@@ -233,8 +233,10 @@ ${propsOf(own)}
 }
 `
 
-const restSets = setsOf((k) => !own(k))
-const text = `${head(restSets)}import { formatBytes, formatSize } from "@popcan/ui"
+const isShared = (k: string) => shared.includes(k.slice(0, -6))
+const sharedSets = setsOf((k) => !own(k) && isShared(k))
+const restSets = setsOf((k) => !own(k) && !isShared(k))
+const text = `${head(`${sharedSets}\n${restSets}`)}import { formatBytes, formatSize } from "@popcan/ui"
 import { t } from "./index"
 import { widgetKit, widgetProps } from "./kit-widgets.gen"
 
@@ -245,6 +247,10 @@ ${entries.map(([k]) => `  ${prop(k.slice(0, -6))}: typeof K.${k}`).join("\n")}
 }
 
 Object.assign(kit, widgetKit, {
+${sharedSets}
+})
+
+Object.assign(kit, {
 ${restSets}
 })
 

@@ -1,14 +1,4 @@
 export { AppIcon, type AppIconProps, type AppIconSize } from "./app-icon"
-export {
-  AppList,
-  AppListGroup,
-  AppListItem,
-  appListItemLabels,
-  type AppListItemLabels,
-  type AppListGroupProps,
-  type AppListItemProps,
-  type AppListProps,
-} from "./app-list"
 export { nextTile, type GridKey, type TileRect } from "./grid-nav"
 export {
   LauncherEditor,

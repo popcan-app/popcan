@@ -243,7 +243,6 @@ export {
   type IconTileTone,
   type IconTileVariant,
 } from "./components/icon-tile"
-export { DeviceChip, deviceChipLabels, type DeviceChipLabels, type DeviceChipProps } from "./components/device-chip"
 export {
   Sheet,
   SheetClose,
@@ -264,6 +263,7 @@ export * from "./components/data-display"
 export * from "./components/activity"
 export * from "./components/device"
 export * from "./components/launcher"
+export * from "./components/apps"
 export * from "./components/device-forms"
 export * from "./components/files"
 export * from "./components/data-browser"

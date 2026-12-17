@@ -15,7 +15,7 @@ const sizes = {
   lg: "grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))]",
 } as const
 
-export type KeyValueGridLayout = "grid" | "inline"
+export type KeyValueGridLayout = "grid" | "inline" | "rows"
 
 export interface KeyValueGridProps extends Omit<ComponentProps<"dl">, "children"> {
   items: readonly KeyValueGridItem[]
@@ -65,6 +65,35 @@ function KeyValueGrid({
             >
               {isBlank(item.value) ? emptyValue : item.value}
               {item.hint && <span className="block text-2xs">{item.hint}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    )
+  }
+  if (layout === "rows") {
+    return (
+      <dl
+        data-slot="key-value-grid"
+        data-layout="rows"
+        className={cn(
+          "grid min-w-0 grid-cols-[minmax(0,max-content)_minmax(50%,1fr)] gap-x-4 gap-y-1.5 text-sm",
+          className,
+        )}
+        {...props}
+      >
+        {items.map((item, index) => (
+          <div
+            key={item.id ?? `${index}-${item.label}`}
+            data-slot="key-value-grid-item"
+            className="col-span-2 grid min-w-0 grid-cols-subgrid"
+          >
+            <dt className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]" dir="auto">
+              {item.label}
+            </dt>
+            <dd className={cn("min-w-0 [overflow-wrap:anywhere]", item.mono && "font-mono text-xs")} dir="auto">
+              {isBlank(item.value) ? emptyValue : item.value}
+              {item.hint && <span className="block text-xs text-muted-foreground">{item.hint}</span>}
             </dd>
           </div>
         ))}

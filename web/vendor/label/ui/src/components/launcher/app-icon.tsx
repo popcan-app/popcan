@@ -1,6 +1,6 @@
-import { useState, type ComponentProps, type ReactNode } from "react"
+import { useState, type ComponentProps, type CSSProperties, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
-import { appColor, appInitial, type AppColor, type AppTone } from "./tint"
+import { appColor, appInitial, isPaint, paintInk, type AppColor, type AppTone } from "./tint"
 
 const toneClasses: Record<AppTone, string> = {
   primary: "bg-primary-soft text-primary",
@@ -40,9 +40,16 @@ const sizes = {
   md: "size-7 text-sm",
   lg: "size-10 text-[length:calc(var(--text-base)*1.2)]",
   xl: "size-16 text-[length:calc(var(--text-base)*1.85)]",
+  "2xl": "size-20 text-[length:calc(var(--text-base)*2.3)]",
 } as const
 
-const radii = { sm: "rounded-sm", md: "rounded-lg", lg: "rounded-xl", xl: "rounded-3xl" } as const
+const radii = {
+  sm: "rounded-sm",
+  md: "rounded-lg",
+  lg: "rounded-xl",
+  xl: "rounded-3xl",
+  "2xl": "rounded-widget",
+} as const
 
 export type AppIconSize = keyof typeof sizes
 
@@ -51,16 +58,24 @@ export interface AppIconProps extends Omit<ComponentProps<"span">, "children" | 
   src?: string
   size?: AppIconSize
   color?: AppColor
+  paint?: string
   tone?: AppTone
   label?: string
   badge?: ReactNode
 }
 
-function AppIcon({ name, src, size = "md", color, tone, label, badge, className, ...props }: AppIconProps) {
+function AppIcon({ name, src, size = "md", color, paint, tone, label, badge, className, ...props }: AppIconProps) {
   const [failedSrc, setFailedSrc] = useState<string | undefined>(undefined)
   const showImage = src !== undefined && src !== "" && src !== failedSrc
-  const shownColor = tone === undefined ? (color ?? appColor(name)) : undefined
-  const fill = showImage ? "bg-surface-2" : shownColor ? colorClasses[shownColor] : toneClasses[tone ?? "neutral"]
+  const painted = !showImage && tone === undefined && color === undefined && isPaint(paint) ? paint : undefined
+  const shownColor = tone === undefined && !painted ? (color ?? appColor(name)) : undefined
+  const fill = showImage
+    ? "bg-surface-2"
+    : painted
+      ? cn("bg-(--app-paint)", paintInk(painted) === "dark" ? "text-app-ink-dark" : "text-app-ink")
+      : shownColor
+        ? colorClasses[shownColor]
+        : toneClasses[tone ?? "neutral"]
   return (
     <span
       data-slot="app-icon"
@@ -78,6 +93,7 @@ function AppIcon({ name, src, size = "md", color, tone, label, badge, className,
           radii[size],
           fill,
         )}
+        style={painted ? ({ "--app-paint": painted } as CSSProperties) : undefined}
       >
         {showImage ? (
           <img

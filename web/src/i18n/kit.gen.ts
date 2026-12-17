@@ -9,6 +9,7 @@ const prim = (x: unknown) => (typeof x === "string" || typeof x === "number" ? x
 
 const kit = {} as {
   actor: typeof K.actorLabels
+  appState: typeof K.appStateLabels
   deviceState: typeof K.deviceStateLabels
   eventStatus: typeof K.eventStatusLabels
   keyboardMode: typeof K.keyboardModeLabels
@@ -21,15 +22,32 @@ const kit = {} as {
   activityPanel: typeof K.activityPanelLabels
   activitySection: typeof K.activitySectionLabels
   activityTable: typeof K.activityTableLabels
+  addAppTile: typeof K.addAppTileLabels
   addWidgetTile: typeof K.addWidgetTileLabels
+  agentAccessRow: typeof K.agentAccessRowLabels
+  agentPointer: typeof K.agentPointerLabels
   agentStatusStrip: typeof K.agentStatusStripLabels
   aiProviderForm: typeof K.aiProviderFormLabels
   alertDialogContent: typeof K.alertDialogContentLabels
   aliasCard: typeof K.aliasCardLabels
   answeredBanner: typeof K.answeredBannerLabels
+  apkCompare: typeof K.apkCompareLabels
+  apkDrop: typeof K.apkDropLabels
+  appAccessRow: typeof K.appAccessRowLabels
+  appCard: typeof K.appCardLabels
   appearancePanel: typeof K.appearancePanelLabels
+  appGroup: typeof K.appGroupLabels
+  appHeader: typeof K.appHeaderLabels
+  appHistory: typeof K.appHistoryLabels
   appListItem: typeof K.appListItemLabels
   approvalCard: typeof K.approvalCardLabels
+  appSkillCard: typeof K.appSkillCardLabels
+  appTaskCard: typeof K.appTaskCardLabels
+  appTile: typeof K.appTileLabels
+  appUpdateAction: typeof K.appUpdateActionLabels
+  appUpdateCard: typeof K.appUpdateCardLabels
+  appUpdatePolicy: typeof K.appUpdatePolicyLabels
+  appUpdateRow: typeof K.appUpdateRowLabels
   appWindow: typeof K.appWindowLabels
   artifactList: typeof K.artifactListLabels
   asyncView: typeof K.asyncViewLabels
@@ -76,7 +94,6 @@ const kit = {} as {
   dataGrid: typeof K.dataGridLabels
   dataTable: typeof K.dataTableLabels
   deleteFilesDialog: typeof K.deleteFilesDialogLabels
-  deviceChip: typeof K.deviceChipLabels
   deviceCode: typeof K.deviceCodeLabels
   deviceInspector: typeof K.deviceInspectorLabels
   devicePicker: typeof K.devicePickerLabels
@@ -113,6 +130,7 @@ const kit = {} as {
   lineSettings: typeof K.lineSettingsLabels
   liveRunCard: typeof K.liveRunCardLabels
   liveRunStack: typeof K.liveRunStackLabels
+  liveScreen: typeof K.liveScreenLabels
   loadError: typeof K.loadErrorLabels
   loadMore: typeof K.loadMoreLabels
   loginForm: typeof K.loginFormLabels
@@ -159,11 +177,13 @@ const kit = {} as {
   providerCard: typeof K.providerCardLabels
   publicId: typeof K.publicIdLabels
   pushSettings: typeof K.pushSettingsLabels
+  ratingSummary: typeof K.ratingSummaryLabels
   receiptView: typeof K.receiptViewLabels
   recoverSteps: typeof K.recoverStepsLabels
   recoveryPhraseGrid: typeof K.recoveryPhraseGridLabels
   renameDialog: typeof K.renameDialogLabels
   replyComposer: typeof K.replyComposerLabels
+  requestedPermissions: typeof K.requestedPermissionsLabels
   riskAcceptDialog: typeof K.riskAcceptDialogLabels
   riskyPill: typeof K.riskyPillLabels
   routeTestForm: typeof K.routeTestFormLabels
@@ -176,6 +196,7 @@ const kit = {} as {
   scheduleEditor: typeof K.scheduleEditorLabels
   scheduleRow: typeof K.scheduleRowLabels
   schemaCards: typeof K.schemaCardsLabels
+  screenshotStrip: typeof K.screenshotStripLabels
   searchTrigger: typeof K.searchTriggerLabels
   secretValue: typeof K.secretValueLabels
   serverCard: typeof K.serverCardLabels
@@ -183,6 +204,7 @@ const kit = {} as {
   settingsLayout: typeof K.settingsLayoutLabels
   setupSteps: typeof K.setupStepsLabels
   sheetContent: typeof K.sheetContentLabels
+  signerNote: typeof K.signerNoteLabels
   signInForm: typeof K.signInFormLabels
   skillDetail: typeof K.skillDetailLabels
   skillList: typeof K.skillListLabels
@@ -194,10 +216,19 @@ const kit = {} as {
   stageControls: typeof K.stageControlsLabels
   stageFlow: typeof K.stageFlowLabels
   stageOverlay: typeof K.stageOverlayLabels
+  starRating: typeof K.starRatingLabels
   statusBar: typeof K.statusBarLabels
   stepTrack: typeof K.stepTrackLabels
   storageCleanup: typeof K.storageCleanupLabels
   storageTree: typeof K.storageTreeLabels
+  storeFacts: typeof K.storeFactsLabels
+  storeHeader: typeof K.storeHeaderLabels
+  storeLinks: typeof K.storeLinksLabels
+  storeNotes: typeof K.storeNotesLabels
+  storeResult: typeof K.storeResultLabels
+  storeSearch: typeof K.storeSearchLabels
+  storeText: typeof K.storeTextLabels
+  storeVersionList: typeof K.storeVersionListLabels
   subscriptionView: typeof K.subscriptionViewLabels
   supportAmounts: typeof K.supportAmountsLabels
   supportBanner: typeof K.supportBannerLabels
@@ -206,6 +237,7 @@ const kit = {} as {
   taskRow: typeof K.taskRowLabels
   taskStatusPill: typeof K.taskStatusPillLabels
   taskTimeline: typeof K.taskTimelineLabels
+  tellAgent: typeof K.tellAgentLabels
   textDiff: typeof K.textDiffLabels
   ticketView: typeof K.ticketViewLabels
   toast: typeof K.toastLabels
@@ -240,6 +272,15 @@ Object.assign(kit, widgetKit, {
     skill: t("ui.actor.skill"),
     task: t("ui.actor.task"),
   } satisfies typeof K.actorLabels,
+  appState: {
+    "needs-you": t("ui.appState.needsYou"),
+    you: t("ui.appState.you"),
+    agent: t("ui.appState.agent"),
+    next: t("ui.appState.next"),
+    installing: t("ui.appState.installing"),
+    ready: t("ui.appState.ready"),
+    off: t("ui.appState.off"),
+  } satisfies typeof K.appStateLabels,
   deviceState: {
     asleep: t("ui.deviceState.asleep"),
     waking: t("ui.deviceState.waking"),
@@ -268,6 +309,9 @@ Object.assign(kit, widgetKit, {
     persona: t("ui.vaultKind.persona"),
     note: t("ui.vaultKind.note"),
   } satisfies typeof K.vaultKindLabels,
+})
+
+Object.assign(kit, {
   accessMatrix: {
     who: t("ui.accessMatrix.who"),
     empty: t("ui.accessMatrix.empty"),
@@ -344,9 +388,26 @@ Object.assign(kit, widgetKit, {
       months: [t("ui.activityTable.whenLabels.months.jan"), t("ui.activityTable.whenLabels.months.feb"), t("ui.activityTable.whenLabels.months.mar"), t("ui.activityTable.whenLabels.months.apr"), t("ui.activityTable.whenLabels.months.may"), t("ui.activityTable.whenLabels.months.jun"), t("ui.activityTable.whenLabels.months.jul"), t("ui.activityTable.whenLabels.months.aug"), t("ui.activityTable.whenLabels.months.sep"), t("ui.activityTable.whenLabels.months.oct"), t("ui.activityTable.whenLabels.months.nov"), t("ui.activityTable.whenLabels.months.dec")],
     },
   } satisfies typeof K.activityTableLabels,
+  addAppTile: {
+    label: t("ui.addAppTile.label"),
+    description: t("ui.addAppTile.description"),
+  } satisfies typeof K.addAppTileLabels,
   addWidgetTile: {
     label: t("ui.addWidgetTile.label"),
   } satisfies typeof K.addWidgetTileLabels,
+  agentAccessRow: {
+    inherited: t("ui.agentAccessRow.inherited"),
+    chosen: t("ui.agentAccessRow.chosen"),
+    reset: t("ui.agentAccessRow.reset"),
+    levels: {
+      allow: t("ui.agentAccessRow.levels.allow"),
+      ask: t("ui.agentAccessRow.levels.ask"),
+      never: t("ui.agentAccessRow.levels.never"),
+    },
+  } satisfies typeof K.agentAccessRowLabels,
+  agentPointer: {
+    label: t("ui.agentPointer.label"),
+  } satisfies typeof K.agentPointerLabels,
   agentStatusStrip: {
     enabledLabel: t("ui.agentStatusStrip.enabledLabel"),
     queueLabel: (count) => t("ui.agentStatusStrip.queueLabel", { count: count }),
@@ -398,6 +459,68 @@ Object.assign(kit, widgetKit, {
   answeredBanner: {
     verb: (outcome) => t("ui.answeredBanner.verb", { outcome: String(outcome) }),
   } satisfies typeof K.answeredBannerLabels,
+  apkCompare: {
+    onPhone: t("ui.apkCompare.onPhone"),
+    inFile: t("ui.apkCompare.inFile"),
+    version: t("ui.apkCompare.version"),
+    size: t("ui.apkCompare.size"),
+    signer: t("ui.apkCompare.signer"),
+    packageName: t("ui.apkCompare.packageName"),
+    made: t("ui.apkCompare.made"),
+    newPermissions: t("ui.apkCompare.newPermissions"),
+    morePermissions: (count) => t("ui.apkCompare.morePermissions", { count: count }),
+    none: t("ui.apkCompare.none"),
+    unknown: t("ui.apkCompare.unknown"),
+    titles: {
+      replace: t("ui.apkCompare.titles.replace"),
+      older: t("ui.apkCompare.titles.older"),
+      signer: t("ui.apkCompare.titles.signer"),
+      package: t("ui.apkCompare.titles.package"),
+      new: t("ui.apkCompare.titles.new"),
+      unreadable: t("ui.apkCompare.titles.unreadable"),
+    },
+    replaceText: t("ui.apkCompare.replaceText"),
+    olderText: (app, version) => t("ui.apkCompare.olderText", { version: version, app: app }),
+    signerText: (app, signer) => t("ui.apkCompare.signerText", { app: app, signer: signer }),
+    packageText: (app) => t("ui.apkCompare.packageText", { app: app }),
+    newText: t("ui.apkCompare.newText"),
+    unreadableText: t("ui.apkCompare.unreadableText"),
+    replace: (version) => t("ui.apkCompare.replace", { version: version }),
+    install: (app) => t("ui.apkCompare.install", { app: app }),
+    cancel: t("ui.apkCompare.cancel"),
+    other: t("ui.apkCompare.other"),
+  } satisfies typeof K.apkCompareLabels,
+  apkDrop: {
+    title: t("ui.apkDrop.title"),
+    activeTitle: t("ui.apkDrop.activeTitle"),
+    description: t("ui.apkDrop.description"),
+    button: t("ui.apkDrop.button"),
+    remove: (name) => t("ui.apkDrop.remove", { name: name }),
+    retry: (name) => t("ui.apkDrop.retry", { name: name }),
+    failed: t("ui.apkDrop.failed"),
+    rejected: {
+      type: t("ui.apkDrop.rejected.type"),
+      size: t("ui.apkDrop.rejected.size"),
+      count: t("ui.apkDrop.rejected.count"),
+    },
+  } satisfies typeof K.apkDropLabels,
+  appAccessRow: {
+    inherited: t("ui.appAccessRow.inherited"),
+    chosen: t("ui.appAccessRow.chosen"),
+    reset: t("ui.appAccessRow.reset"),
+  } satisfies typeof K.appAccessRowLabels,
+  appCard: {
+    states: kit.appState,
+    actions: {
+      "needs-you": t("ui.appCard.actions.needsYou"),
+      you: t("ui.appCard.actions.you"),
+      agent: t("ui.appCard.actions.agent"),
+      next: t("ui.appCard.actions.next"),
+      installing: t("ui.appCard.actions.installing"),
+      ready: t("ui.appCard.actions.ready"),
+      off: t("ui.appCard.actions.off"),
+    },
+  } satisfies typeof K.appCardLabels,
   appearancePanel: {
     lookLabel: t("ui.appearancePanel.lookLabel"),
     looksLabel: t("ui.appearancePanel.looksLabel"),
@@ -409,8 +532,30 @@ Object.assign(kit, widgetKit, {
     },
     currentLabel: t("ui.appearancePanel.currentLabel"),
   } satisfies typeof K.appearancePanelLabels,
+  appGroup: {
+    "needs-you": t("ui.appGroup.needsYou"),
+    "in-use": t("ui.appGroup.inUse"),
+    next: t("ui.appGroup.next"),
+    installing: t("ui.appGroup.installing"),
+    ready: t("ui.appGroup.ready"),
+    off: t("ui.appGroup.off"),
+  } satisfies typeof K.appGroupLabels,
+  appHeader: {
+    back: t("ui.appHeader.back"),
+    states: kit.appState,
+  } satisfies typeof K.appHeaderLabels,
+  appHistory: {
+    actors: {
+      agent: t("ui.appHistory.actors.agent"),
+      you: t("ui.appHistory.actors.you"),
+      app: t("ui.appHistory.actors.app"),
+    },
+  } satisfies typeof K.appHistoryLabels,
   appListItem: {
-    runningLabel: t("ui.appListItem.runningLabel"),
+    states: kit.appState,
+    unread: (count) => t("ui.appListItem.unread", { count: count }),
+    update: t("ui.appListItem.update"),
+    progress: t("ui.appListItem.progress"),
   } satisfies typeof K.appListItemLabels,
   approvalCard: {
     expiresLabel: (remaining) => t("ui.approvalCard.expiresLabel", { remaining: remaining }),
@@ -419,6 +564,63 @@ Object.assign(kit, widgetKit, {
     allowLabel: t("ui.approvalCard.allowLabel"),
     denyLabel: t("ui.approvalCard.denyLabel"),
   } satisfies typeof K.approvalCardLabels,
+  appSkillCard: {
+    title: t("ui.appSkillCard.title"),
+    description: (app) => t("ui.appSkillCard.description", { app: app }),
+    empty: t("ui.appSkillCard.empty"),
+    emptyDescription: t("ui.appSkillCard.emptyDescription"),
+    run: (skill) => t("ui.appSkillCard.run", { skill: skill }),
+  } satisfies typeof K.appSkillCardLabels,
+  appTaskCard: {
+    steps: t("ui.appTaskCard.steps"),
+    start: t("ui.appTaskCard.start"),
+    stop: t("ui.appTaskCard.stop"),
+    stopQuestion: t("ui.appTaskCard.stopQuestion"),
+    stopConfirm: t("ui.appTaskCard.stopConfirm"),
+    keep: t("ui.appTaskCard.keep"),
+    stepStates: {
+      done: t("ui.appTaskCard.stepStates.done"),
+      current: t("ui.appTaskCard.stepStates.current"),
+      failed: t("ui.appTaskCard.stepStates.failed"),
+      pending: t("ui.appTaskCard.stepStates.pending"),
+      skipped: t("ui.appTaskCard.stepStates.skipped"),
+    },
+  } satisfies typeof K.appTaskCardLabels,
+  appTile: {
+    states: kit.appState,
+    unread: (count) => t("ui.appTile.unread", { count: count }),
+    update: t("ui.appTile.update"),
+    updating: t("ui.appTile.updating"),
+    percent: (percent) => t("ui.appTile.percent", { percent: percent }),
+  } satisfies typeof K.appTileLabels,
+  appUpdateAction: {
+    update: t("ui.appUpdateAction.update"),
+    updateApp: (app) => t("ui.appUpdateAction.updateApp", { app: app }),
+    waiting: t("ui.appUpdateAction.waiting"),
+    downloading: t("ui.appUpdateAction.downloading"),
+    installing: t("ui.appUpdateAction.installing"),
+    done: t("ui.appUpdateAction.done"),
+    retry: t("ui.appUpdateAction.retry"),
+    cancel: t("ui.appUpdateAction.cancel"),
+  } satisfies typeof K.appUpdateActionLabels,
+  appUpdateCard: {
+    title: (version) => t("ui.appUpdateCard.title", { version: version }),
+    current: (version) => t("ui.appUpdateCard.current", { version: version }),
+  } satisfies typeof K.appUpdateCardLabels,
+  appUpdatePolicy: {
+    label: t("ui.appUpdatePolicy.label"),
+    options: {
+      tell: t("ui.appUpdatePolicy.options.tell"),
+      auto: t("ui.appUpdatePolicy.options.auto"),
+    },
+    hints: {
+      tell: t("ui.appUpdatePolicy.hints.tell"),
+      auto: t("ui.appUpdatePolicy.hints.auto"),
+    },
+  } satisfies typeof K.appUpdatePolicyLabels,
+  appUpdateRow: {
+    versions: (from, to) => t("ui.appUpdateRow.versions", { from: from, to: to }),
+  } satisfies typeof K.appUpdateRowLabels,
   appWindow: {
     sidebarLabel: t("ui.appWindow.sidebarLabel"),
     inspectorLabel: t("ui.appWindow.inspectorLabel"),
@@ -822,9 +1024,6 @@ Object.assign(kit, widgetKit, {
     cancel: t("ui.deleteFilesDialog.cancel"),
     more: (count) => t("ui.deleteFilesDialog.more", { count: count }),
   } satisfies typeof K.deleteFilesDialogLabels,
-  deviceChip: {
-    installLabel: (name) => t("ui.deviceChip.installLabel", { name: name }),
-  } satisfies typeof K.deviceChipLabels,
   deviceCode: {
     instruction: t("ui.deviceCode.instruction"),
     waitingLabel: t("ui.deviceCode.waitingLabel"),
@@ -1186,6 +1385,28 @@ Object.assign(kit, widgetKit, {
     lessLabel: t("ui.liveRunStack.lessLabel"),
     overflowLabel: (count) => t("ui.liveRunStack.overflowLabel", { count: count }),
   } satisfies typeof K.liveRunStackLabels,
+  liveScreen: {
+    screen: (app) => t("ui.liveScreen.screen", { app: app }),
+    status: {
+      "needs-you": t("ui.liveScreen.status.needsYou"),
+      you: t("ui.liveScreen.status.you"),
+      agent: t("ui.liveScreen.status.agent"),
+      next: t("ui.liveScreen.status.next"),
+      installing: t("ui.liveScreen.status.installing"),
+      ready: t("ui.liveScreen.status.ready"),
+      off: t("ui.liveScreen.status.off"),
+    },
+    agentWaits: t("ui.liveScreen.agentWaits"),
+    take: {
+      "needs-you": t("ui.liveScreen.take.needsYou"),
+      agent: t("ui.liveScreen.take.agent"),
+      next: t("ui.liveScreen.take.next"),
+      ready: t("ui.liveScreen.take.ready"),
+    },
+    giveBack: t("ui.liveScreen.giveBack"),
+    close: t("ui.liveScreen.close"),
+    turnOn: t("ui.liveScreen.turnOn"),
+  } satisfies typeof K.liveScreenLabels,
   loadError: {
     title: t("ui.loadError.title"),
     retryLabel: t("ui.loadError.retryLabel"),
@@ -1628,6 +1849,11 @@ Object.assign(kit, widgetKit, {
     denied: t("ui.pushSettings.denied"),
     unsupported: t("ui.pushSettings.unsupported"),
   } satisfies typeof K.pushSettingsLabels,
+  ratingSummary: {
+    ratings: (count) => t("ui.ratingSummary.ratings", { count: count }),
+    share: (count, percent) => t("ui.ratingSummary.share", { count: count, percent: percent }),
+    label: t("ui.ratingSummary.label"),
+  } satisfies typeof K.ratingSummaryLabels,
   receiptView: {
     totalLabel: t("ui.receiptView.totalLabel"),
     barcodeLabel: t("ui.receiptView.barcodeLabel"),
@@ -1663,6 +1889,11 @@ Object.assign(kit, widgetKit, {
     sendLabel: t("ui.replyComposer.sendLabel"),
     assistLabel: t("ui.replyComposer.assistLabel"),
   } satisfies typeof K.replyComposerLabels,
+  requestedPermissions: {
+    none: t("ui.requestedPermissions.none"),
+    risky: t("ui.requestedPermissions.risky"),
+    more: (count) => t("ui.requestedPermissions.more", { count: count }),
+  } satisfies typeof K.requestedPermissionsLabels,
   riskAcceptDialog: {
     cancelLabel: t("ui.riskAcceptDialog.cancelLabel"),
   } satisfies typeof K.riskAcceptDialogLabels,
@@ -1829,6 +2060,14 @@ Object.assign(kit, widgetKit, {
     moreTables: (hidden) => t("ui.schemaCards.moreTables", { hidden: hidden }),
     empty: t("ui.schemaCards.empty"),
   } satisfies typeof K.schemaCardsLabels,
+  screenshotStrip: {
+    label: t("ui.screenshotStrip.label"),
+    shot: (number, total) => t("ui.screenshotStrip.shot", { number: number, total: total }),
+    previous: t("ui.screenshotStrip.previous"),
+    next: t("ui.screenshotStrip.next"),
+    close: t("ui.screenshotStrip.close"),
+    broken: t("ui.screenshotStrip.broken"),
+  } satisfies typeof K.screenshotStripLabels,
   searchTrigger: {
     label: t("ui.searchTrigger.label"),
   } satisfies typeof K.searchTriggerLabels,
@@ -1869,6 +2108,12 @@ Object.assign(kit, widgetKit, {
   sheetContent: {
     closeLabel: t("ui.sheetContent.closeLabel"),
   } satisfies typeof K.sheetContentLabels,
+  signerNote: {
+    "will-check": (maker) => t("ui.signerNote.willCheck", { maker: maker }),
+    checked: (maker) => t("ui.signerNote.checked", { maker: maker }),
+    unknown: t("ui.signerNote.unknown"),
+    different: (maker) => t("ui.signerNote.different", { maker: maker }),
+  } satisfies typeof K.signerNoteLabels,
   signInForm: {
     passkeyLabel: t("ui.signInForm.passkeyLabel"),
     passwordLabel: t("ui.signInForm.passwordLabel"),
@@ -1959,6 +2204,9 @@ Object.assign(kit, widgetKit, {
     wakeLabel: t("ui.stageOverlay.wakeLabel"),
     retryLabel: t("ui.stageOverlay.retryLabel"),
   } satisfies typeof K.stageOverlayLabels,
+  starRating: {
+    label: (rating) => t("ui.starRating.label", { rating: rating }),
+  } satisfies typeof K.starRatingLabels,
   statusBar: {
     label: t("ui.statusBar.label"),
   } satisfies typeof K.statusBarLabels,
@@ -1987,6 +2235,76 @@ Object.assign(kit, widgetKit, {
     moreText: (count) => t("ui.storageTree.moreText", { count: count }),
     expandLabel: (root) => t("ui.storageTree.expandLabel", { root: root.label }),
   } satisfies typeof K.storageTreeLabels,
+  storeFacts: {
+    label: t("ui.storeFacts.label"),
+    ratings: (count) => t("ui.storeFacts.ratings", { count: count }),
+    rating: t("ui.storeFacts.rating"),
+    downloads: t("ui.storeFacts.downloads"),
+    size: t("ui.storeFacts.size"),
+    updated: t("ui.storeFacts.updated"),
+    age: t("ui.storeFacts.age"),
+    ads: t("ui.storeFacts.ads"),
+    noAds: t("ui.storeFacts.noAds"),
+    purchases: t("ui.storeFacts.purchases"),
+    noPurchases: t("ui.storeFacts.noPurchases"),
+    inside: t("ui.storeFacts.inside"),
+    licence: t("ui.storeFacts.licence"),
+    since: t("ui.storeFacts.since"),
+    android: t("ui.storeFacts.android"),
+  } satisfies typeof K.storeFactsLabels,
+  storeHeader: {
+    install: t("ui.storeHeader.install"),
+    open: t("ui.storeHeader.open"),
+    update: (version) => t("ui.storeHeader.update", { version: version }),
+    waiting: t("ui.storeHeader.waiting"),
+    installing: t("ui.storeHeader.installing"),
+    updating: t("ui.storeHeader.updating"),
+    retry: t("ui.storeHeader.retry"),
+    cancel: t("ui.storeHeader.cancel"),
+  } satisfies typeof K.storeHeaderLabels,
+  storeLinks: {
+    kinds: {
+      website: t("ui.storeLinks.kinds.website"),
+      email: t("ui.storeLinks.kinds.email"),
+      privacy: t("ui.storeLinks.kinds.privacy"),
+      source: t("ui.storeLinks.kinds.source"),
+      issues: t("ui.storeLinks.kinds.issues"),
+      changelog: t("ui.storeLinks.kinds.changelog"),
+      translate: t("ui.storeLinks.kinds.translate"),
+      donate: t("ui.storeLinks.kinds.donate"),
+    },
+  } satisfies typeof K.storeLinksLabels,
+  storeNotes: {
+    none: t("ui.storeNotes.none"),
+    noneDescription: t("ui.storeNotes.noneDescription"),
+  } satisfies typeof K.storeNotesLabels,
+  storeResult: {
+    installed: t("ui.storeResult.installed"),
+    update: t("ui.storeResult.update"),
+    installing: t("ui.storeResult.installing"),
+    rating: (rating) => t("ui.storeResult.rating", { rating: rating }),
+  } satisfies typeof K.storeResultLabels,
+  storeSearch: {
+    search: t("ui.storeSearch.search"),
+    placeholder: t("ui.storeSearch.placeholder"),
+    source: t("ui.storeSearch.source"),
+    sources: {
+      "google-play": t("ui.storeSearch.sources.googlePlay"),
+      "f-droid": t("ui.storeSearch.sources.fDroid"),
+      file: t("ui.storeSearch.sources.file"),
+    },
+  } satisfies typeof K.storeSearchLabels,
+  storeText: {
+    more: t("ui.storeText.more"),
+    less: t("ui.storeText.less"),
+  } satisfies typeof K.storeTextLabels,
+  storeVersionList: {
+    installed: t("ui.storeVersionList.installed"),
+    newest: t("ui.storeVersionList.newest"),
+    older: t("ui.storeVersionList.older"),
+    install: t("ui.storeVersionList.install"),
+    installVersion: (version) => t("ui.storeVersionList.installVersion", { version: version }),
+  } satisfies typeof K.storeVersionListLabels,
   subscriptionView: {
     periodText: (period) => t("ui.subscriptionView.periodText", { period: period }),
     priceLabel: t("ui.subscriptionView.priceLabel"),
@@ -2051,6 +2369,10 @@ Object.assign(kit, widgetKit, {
       skipped: t("ui.taskTimeline.statusLabels.skipped"),
     },
   } satisfies typeof K.taskTimelineLabels,
+  tellAgent: {
+    label: t("ui.tellAgent.label"),
+    sendLabel: t("ui.tellAgent.sendLabel"),
+  } satisfies typeof K.tellAgentLabels,
   textDiff: {
     beforeLabel: t("ui.textDiff.beforeLabel"),
     afterLabel: t("ui.textDiff.afterLabel"),
@@ -2241,14 +2563,30 @@ export const kitProps = {
   activityPanel: { emptyTitle: kit.activityPanel.emptyTitle, summaryLabels: kit.activityPanel.summaryLabels, title: kit.activityPanel.title } satisfies Partial<ComponentProps<typeof K.ActivityPanel>>,
   activitySection: { moreLabel: kit.activitySection.moreLabel } satisfies Partial<ComponentProps<typeof K.ActivitySection>>,
   activityTable: { labels: kit.activityTable } satisfies Partial<ComponentProps<typeof K.ActivityTable>>,
+  addAppTile: { labels: kit.addAppTile } satisfies Partial<ComponentProps<typeof K.AddAppTile>>,
   addWidgetTile: { label: kit.addWidgetTile.label } satisfies Partial<ComponentProps<typeof K.AddWidgetTile>>,
+  agentAccessRow: { labels: kit.agentAccessRow } satisfies Partial<ComponentProps<typeof K.AgentAccessRow>>,
+  agentPointer: { label: kit.agentPointer.label } satisfies Partial<ComponentProps<typeof K.AgentPointer>>,
   agentStatusStrip: { enabledLabel: kit.agentStatusStrip.enabledLabel, queueLabel: kit.agentStatusStrip.queueLabel, stopConfirmLabel: kit.agentStatusStrip.stopConfirmLabel, stopLabel: kit.agentStatusStrip.stopLabel, stopQuestion: kit.agentStatusStrip.stopQuestion } satisfies Partial<ComponentProps<typeof K.AgentStatusStrip>>,
   aiProviderForm: { text: kit.aiProviderForm } satisfies Partial<ComponentProps<typeof K.AiProviderForm>>,
   alertDialogContent: { cancelLabel: kit.alertDialogContent.cancelLabel } satisfies Partial<ComponentProps<typeof K.AlertDialogContent>>,
   aliasCard: { labels: kit.aliasCard } satisfies Partial<ComponentProps<typeof K.AliasCard>>,
+  apkCompare: { labels: kit.apkCompare } satisfies Partial<ComponentProps<typeof K.ApkCompare>>,
+  apkDrop: { labels: kit.apkDrop } satisfies Partial<ComponentProps<typeof K.ApkDrop>>,
+  appAccessRow: { labels: kit.appAccessRow } satisfies Partial<ComponentProps<typeof K.AppAccessRow>>,
+  appCard: { labels: kit.appCard } satisfies Partial<ComponentProps<typeof K.AppCard>>,
   appearancePanel: { currentLabel: kit.appearancePanel.currentLabel, followSystemLabel: kit.appearancePanel.followSystemLabel, glassLabel: kit.appearancePanel.glassLabel, lookLabel: kit.appearancePanel.lookLabel, looksLabel: kit.appearancePanel.looksLabel, schemeLabels: kit.appearancePanel.schemeLabels } satisfies Partial<ComponentProps<typeof K.AppearancePanel>>,
-  appListItem: { runningLabel: kit.appListItem.runningLabel } satisfies Partial<ComponentProps<typeof K.AppListItem>>,
+  appHeader: { labels: kit.appHeader } satisfies Partial<ComponentProps<typeof K.AppHeader>>,
+  appHistory: { labels: kit.appHistory } satisfies Partial<ComponentProps<typeof K.AppHistory>>,
+  appListItem: { labels: kit.appListItem } satisfies Partial<ComponentProps<typeof K.AppListItem>>,
   approvalCard: { allowLabel: kit.approvalCard.allowLabel, denyLabel: kit.approvalCard.denyLabel, expiredLabel: kit.approvalCard.expiredLabel, expiredReason: kit.approvalCard.expiredReason, expiresLabel: kit.approvalCard.expiresLabel } satisfies Partial<ComponentProps<typeof K.ApprovalCard>>,
+  appSkillCard: { labels: kit.appSkillCard } satisfies Partial<ComponentProps<typeof K.AppSkillCard>>,
+  appTaskCard: { labels: kit.appTaskCard } satisfies Partial<ComponentProps<typeof K.AppTaskCard>>,
+  appTile: { labels: kit.appTile } satisfies Partial<ComponentProps<typeof K.AppTile>>,
+  appUpdateAction: { labels: kit.appUpdateAction } satisfies Partial<ComponentProps<typeof K.AppUpdateAction>>,
+  appUpdateCard: { labels: kit.appUpdateCard } satisfies Partial<ComponentProps<typeof K.AppUpdateCard>>,
+  appUpdatePolicy: { labels: kit.appUpdatePolicy } satisfies Partial<ComponentProps<typeof K.AppUpdatePolicy>>,
+  appUpdateRow: { labels: kit.appUpdateRow } satisfies Partial<ComponentProps<typeof K.AppUpdateRow>>,
   appWindow: { inspectorLabel: kit.appWindow.inspectorLabel, resizeLabel: kit.appWindow.resizeLabel, sidebarLabel: kit.appWindow.sidebarLabel } satisfies Partial<ComponentProps<typeof K.AppWindow>>,
   artifactList: { downloadLabel: kit.artifactList.downloadLabel, emptyTitle: kit.artifactList.emptyTitle, moreItems: kit.artifactList.moreItems } satisfies Partial<ComponentProps<typeof K.ArtifactList>>,
   asyncView: { loadingLabel: kit.asyncView.loadingLabel } satisfies Partial<ComponentProps<typeof K.AsyncView>>,
@@ -2294,7 +2632,6 @@ export const kitProps = {
   dataGrid: { columnMenuLabel: kit.dataGrid.columnMenuLabel, copiedLabel: kit.dataGrid.copiedLabel, copyLabel: kit.dataGrid.copyLabel, empty: kit.dataGrid.empty, narrowerLabel: kit.dataGrid.narrowerLabel, nextLabel: kit.dataGrid.nextLabel, previousLabel: kit.dataGrid.previousLabel, primaryKeyLabel: kit.dataGrid.primaryKeyLabel, rangeText: kit.dataGrid.rangeText, resetWidthLabel: kit.dataGrid.resetWidthLabel, resizeLabel: kit.dataGrid.resizeLabel, widerLabel: kit.dataGrid.widerLabel } satisfies Partial<ComponentProps<typeof K.DataGrid>>,
   dataTable: { nextLabel: kit.dataTable.nextLabel, previousLabel: kit.dataTable.previousLabel, rangeText: kit.dataTable.rangeText, selectAllLabel: kit.dataTable.selectAllLabel, selectRowLabel: kit.dataTable.selectRowLabel } satisfies Partial<ComponentProps<typeof K.DataTable>>,
   deleteFilesDialog: { labels: kit.deleteFilesDialog } satisfies Partial<ComponentProps<typeof K.DeleteFilesDialog>>,
-  deviceChip: { installLabel: kit.deviceChip.installLabel } satisfies Partial<ComponentProps<typeof K.DeviceChip>>,
   deviceCode: { cancelLabel: kit.deviceCode.cancelLabel, codeLabel: kit.deviceCode.codeLabel, copiedLabel: kit.deviceCode.copiedLabel, copyLabel: kit.deviceCode.copyLabel, expiredLabel: kit.deviceCode.expiredLabel, expiresLabel: kit.deviceCode.expiresLabel, instruction: kit.deviceCode.instruction, restartLabel: kit.deviceCode.restartLabel, waitingLabel: kit.deviceCode.waitingLabel } satisfies Partial<ComponentProps<typeof K.DeviceCode>>,
   deviceInspector: { text: kit.deviceInspector } satisfies Partial<ComponentProps<typeof K.DeviceInspector>>,
   devicePicker: { empty: kit.devicePicker.empty, moreLabel: kit.devicePicker.moreLabel } satisfies Partial<ComponentProps<typeof K.DevicePicker>>,
@@ -2330,6 +2667,7 @@ export const kitProps = {
   lineSettings: { labels: kit.lineSettings } satisfies Partial<ComponentProps<typeof K.LineSettings>>,
   liveRunCard: { appPrefix: kit.liveRunCard.appPrefix, earlierLabel: kit.liveRunCard.earlierLabel, failedStepLabel: kit.liveRunCard.failedStepLabel, statusLabels: kit.liveRunCard.statusLabels, stepCountLabel: kit.liveRunCard.stepCountLabel, stopLabel: kit.liveRunCard.stopLabel, watchLabel: kit.liveRunCard.watchLabel } satisfies Partial<ComponentProps<typeof K.LiveRunCard>>,
   liveRunStack: { lessLabel: kit.liveRunStack.lessLabel, moreLabel: kit.liveRunStack.moreLabel, overflowLabel: kit.liveRunStack.overflowLabel } satisfies Partial<ComponentProps<typeof K.LiveRunStack>>,
+  liveScreen: { labels: kit.liveScreen } satisfies Partial<ComponentProps<typeof K.LiveScreen>>,
   loadError: { retryLabel: kit.loadError.retryLabel, title: kit.loadError.title } satisfies Partial<ComponentProps<typeof K.LoadError>>,
   loadMore: { label: kit.loadMore.label } satisfies Partial<ComponentProps<typeof K.LoadMore>>,
   loginForm: { labels: kit.loginForm } satisfies Partial<ComponentProps<typeof K.LoginForm>>,
@@ -2374,11 +2712,13 @@ export const kitProps = {
   providerCard: { linkLabel: kit.providerCard.linkLabel, unavailableText: kit.providerCard.unavailableText } satisfies Partial<ComponentProps<typeof K.ProviderCard>>,
   publicId: { copiedLabel: kit.publicId.copiedLabel, copyLabel: kit.publicId.copyLabel } satisfies Partial<ComponentProps<typeof K.PublicId>>,
   pushSettings: { text: kit.pushSettings } satisfies Partial<ComponentProps<typeof K.PushSettings>>,
+  ratingSummary: { labels: kit.ratingSummary } satisfies Partial<ComponentProps<typeof K.RatingSummary>>,
   receiptView: { barcodeLabel: kit.receiptView.barcodeLabel, moreLinesText: kit.receiptView.moreLinesText, returnLabel: kit.receiptView.returnLabel, returnLeftText: kit.receiptView.returnLeftText, returnMeterLabel: kit.receiptView.returnMeterLabel, returnOfText: kit.receiptView.returnOfText, totalLabel: kit.receiptView.totalLabel, warrantyLabel: kit.receiptView.warrantyLabel } satisfies Partial<ComponentProps<typeof K.ReceiptView>>,
   recoverSteps: { label: kit.recoverSteps.label } satisfies Partial<ComponentProps<typeof K.RecoverSteps>>,
   recoveryPhraseGrid: { copiedLabel: kit.recoveryPhraseGrid.copiedLabel, copyLabel: kit.recoveryPhraseGrid.copyLabel, invalidLabel: kit.recoveryPhraseGrid.invalidLabel, label: kit.recoveryPhraseGrid.label, printLabel: kit.recoveryPhraseGrid.printLabel, savedLabel: kit.recoveryPhraseGrid.savedLabel } satisfies Partial<ComponentProps<typeof K.RecoveryPhraseGrid>>,
   renameDialog: { labels: kit.renameDialog } satisfies Partial<ComponentProps<typeof K.RenameDialog>>,
   replyComposer: { assistLabel: kit.replyComposer.assistLabel, sendLabel: kit.replyComposer.sendLabel } satisfies Partial<ComponentProps<typeof K.ReplyComposer>>,
+  requestedPermissions: { labels: kit.requestedPermissions } satisfies Partial<ComponentProps<typeof K.RequestedPermissions>>,
   riskAcceptDialog: { cancelLabel: kit.riskAcceptDialog.cancelLabel } satisfies Partial<ComponentProps<typeof K.RiskAcceptDialog>>,
   riskyPill: { label: kit.riskyPill.label } satisfies Partial<ComponentProps<typeof K.RiskyPill>>,
   routeTestForm: { labels: kit.routeTestForm } satisfies Partial<ComponentProps<typeof K.RouteTestForm>>,
@@ -2390,6 +2730,7 @@ export const kitProps = {
   scheduleEditor: { labels: kit.scheduleEditor } satisfies Partial<ComponentProps<typeof K.ScheduleEditor>>,
   scheduleRow: { overdueLabel: kit.scheduleRow.overdueLabel, tomorrowLabel: kit.scheduleRow.tomorrowLabel } satisfies Partial<ComponentProps<typeof K.ScheduleRow>>,
   schemaCards: { labels: kit.schemaCards } satisfies Partial<ComponentProps<typeof K.SchemaCards>>,
+  screenshotStrip: { labels: kit.screenshotStrip } satisfies Partial<ComponentProps<typeof K.ScreenshotStrip>>,
   searchTrigger: { label: kit.searchTrigger.label } satisfies Partial<ComponentProps<typeof K.SearchTrigger>>,
   secretValue: { copiedLabel: kit.secretValue.copiedLabel, copyLabel: kit.secretValue.copyLabel, hiddenLabel: kit.secretValue.hiddenLabel, hideLabel: kit.secretValue.hideLabel, revealLabel: kit.secretValue.revealLabel } satisfies Partial<ComponentProps<typeof K.SecretValue>>,
   serverCard: { cleanupTitle: kit.serverCard.cleanupTitle, cpuChartLabel: kit.serverCard.cpuChartLabel, cpuUnit: kit.serverCard.cpuUnit, diskLabel: kit.serverCard.diskLabel, diskMeterLabel: kit.serverCard.diskMeterLabel, memoryLabel: kit.serverCard.memoryLabel, memoryMeterLabel: kit.serverCard.memoryMeterLabel, uptimeLabel: kit.serverCard.uptimeLabel } satisfies Partial<ComponentProps<typeof K.ServerCard>>,
@@ -2397,6 +2738,7 @@ export const kitProps = {
   settingsLayout: { linksLabel: kit.settingsLayout.linksLabel, navLabel: kit.settingsLayout.navLabel } satisfies Partial<ComponentProps<typeof K.SettingsLayout>>,
   setupSteps: { label: kit.setupSteps.label } satisfies Partial<ComponentProps<typeof K.SetupSteps>>,
   sheetContent: { closeLabel: kit.sheetContent.closeLabel } satisfies Partial<ComponentProps<typeof K.SheetContent>>,
+  signerNote: { labels: kit.signerNote } satisfies Partial<ComponentProps<typeof K.SignerNote>>,
   signInForm: { passkeyLabel: kit.signInForm.passkeyLabel, passwordLabel: kit.signInForm.passwordLabel, submitLabel: kit.signInForm.submitLabel, usernameLabel: kit.signInForm.usernameLabel } satisfies Partial<ComponentProps<typeof K.SignInForm>>,
   skillDetail: { labels: kit.skillDetail } satisfies Partial<ComponentProps<typeof K.SkillDetail>>,
   skillList: { emptyTitle: kit.skillList.emptyTitle, loadMoreLabel: kit.skillList.loadMoreLabel } satisfies Partial<ComponentProps<typeof K.SkillList>>,
@@ -2408,10 +2750,19 @@ export const kitProps = {
   stageControls: { label: kit.stageControls.label, labels: kit.stageControls } satisfies Partial<ComponentProps<typeof K.StageControls>>,
   stageFlow: { label: kit.stageFlow.label } satisfies Partial<ComponentProps<typeof K.StageFlow>>,
   stageOverlay: { retryLabel: kit.stageOverlay.retryLabel, wakeLabel: kit.stageOverlay.wakeLabel } satisfies Partial<ComponentProps<typeof K.StageOverlay>>,
+  starRating: { labels: kit.starRating } satisfies Partial<ComponentProps<typeof K.StarRating>>,
   statusBar: { label: kit.statusBar.label } satisfies Partial<ComponentProps<typeof K.StatusBar>>,
   stepTrack: { doneLabel: kit.stepTrack.doneLabel, label: kit.stepTrack.label } satisfies Partial<ComponentProps<typeof K.StepTrack>>,
   storageCleanup: { labels: kit.storageCleanup } satisfies Partial<ComponentProps<typeof K.StorageCleanup>>,
   storageTree: { expandLabel: kit.storageTree.expandLabel, moreText: kit.storageTree.moreText, usageText: kit.storageTree.usageText } satisfies Partial<ComponentProps<typeof K.StorageTree>>,
+  storeFacts: { labels: kit.storeFacts } satisfies Partial<ComponentProps<typeof K.StoreFacts>>,
+  storeHeader: { labels: kit.storeHeader } satisfies Partial<ComponentProps<typeof K.StoreHeader>>,
+  storeLinks: { labels: kit.storeLinks } satisfies Partial<ComponentProps<typeof K.StoreLinks>>,
+  storeNotes: { labels: kit.storeNotes } satisfies Partial<ComponentProps<typeof K.StoreNotes>>,
+  storeResult: { labels: kit.storeResult } satisfies Partial<ComponentProps<typeof K.StoreResult>>,
+  storeSearch: { labels: kit.storeSearch } satisfies Partial<ComponentProps<typeof K.StoreSearch>>,
+  storeText: { labels: kit.storeText } satisfies Partial<ComponentProps<typeof K.StoreText>>,
+  storeVersionList: { labels: kit.storeVersionList } satisfies Partial<ComponentProps<typeof K.StoreVersionList>>,
   subscriptionView: { amountHeader: kit.subscriptionView.amountHeader, cancelTrialLabel: kit.subscriptionView.cancelTrialLabel, chargesTitle: kit.subscriptionView.chargesTitle, dateHeader: kit.subscriptionView.dateHeader, idleText: kit.subscriptionView.idleText, idleTitle: kit.subscriptionView.idleTitle, inDaysText: kit.subscriptionView.inDaysText, keepTrialLabel: kit.subscriptionView.keepTrialLabel, nextChargeLabel: kit.subscriptionView.nextChargeLabel, noChargesText: kit.subscriptionView.noChargesText, periodMeterLabel: kit.subscriptionView.periodMeterLabel, periodText: kit.subscriptionView.periodText, priceLabel: kit.subscriptionView.priceLabel, trialText: kit.subscriptionView.trialText, trialTitle: kit.subscriptionView.trialTitle, whatHeader: kit.subscriptionView.whatHeader, yearLabel: kit.subscriptionView.yearLabel } satisfies Partial<ComponentProps<typeof K.SubscriptionView>>,
   supportAmounts: { labels: kit.supportAmounts } satisfies Partial<ComponentProps<typeof K.SupportAmounts>>,
   supportBanner: { dismissLabel: kit.supportBanner.dismissLabel, toggleLabel: kit.supportBanner.toggleLabel } satisfies Partial<ComponentProps<typeof K.SupportBanner>>,
@@ -2419,6 +2770,7 @@ export const kitProps = {
   taskRow: { offLabel: kit.taskRow.offLabel } satisfies Partial<ComponentProps<typeof K.TaskRow>>,
   taskStatusPill: { statusLabels: kit.taskStatusPill.statusLabels } satisfies Partial<ComponentProps<typeof K.TaskStatusPill>>,
   taskTimeline: { earlierLabel: kit.taskTimeline.earlierLabel, label: kit.taskTimeline.label } satisfies Partial<ComponentProps<typeof K.TaskTimeline>>,
+  tellAgent: { labels: kit.tellAgent } satisfies Partial<ComponentProps<typeof K.TellAgent>>,
   textDiff: { labels: kit.textDiff } satisfies Partial<ComponentProps<typeof K.TextDiff>>,
   ticketView: { codeLabel: kit.ticketView.codeLabel, scanHint: kit.ticketView.scanHint, timeLabel: kit.ticketView.timeLabel } satisfies Partial<ComponentProps<typeof K.TicketView>>,
   toast: { closeLabel: kit.toast.closeLabel } satisfies Partial<ComponentProps<typeof K.Toast>>,

@@ -15,6 +15,7 @@
     "./fonts.css": "./src/fonts.css",
     "./widgets.css": "./src/widgets.css",
     "./looks": "./src/looks.ts",
+    "./app-paint": "./src/app-paint.ts",
     "./contrast": "./src/contrast.ts",
     "./widgets": "./src/widgets.ts",
     "./widget-art": "./src/widget-art.ts",
