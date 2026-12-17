@@ -1,4 +1,10 @@
-import type { AdminToken, CleanupItem as ApiCleanupItem, StoragePart, Webhook } from "../api/api.gen"
+import type {
+  AdminToken,
+  CleanupItem as ApiCleanupItem,
+  StoragePart,
+  TokensCreateRequest,
+  Webhook,
+} from "../api/api.gen"
 
 export const MCP_SCOPE = "mcp.use"
 export const MAX_HOSTS = 100
@@ -59,6 +65,18 @@ export const servesMcp = (x: AdminToken): boolean => holds(x, MCP_SCOPE)
 
 export function chatsWithAgent(x: AdminToken): boolean {
   return x.mode === "lite" && servesMcp(x) && holds(x, "agent.chat")
+}
+
+export type TokenMode = AdminToken["mode"]
+
+export const NEW_TOKEN_MODE: TokenMode = "lite"
+
+export function newTokenRequest(
+  v: { name: string; capabilities: readonly string[]; expiry: string },
+  mode: TokenMode,
+  maxDays: number,
+): TokensCreateRequest {
+  return { name: v.name, mode, scopes: [...v.capabilities], days: Number(v.expiry) || maxDays }
 }
 
 export function expiryDays(maxDays: number): number[] {

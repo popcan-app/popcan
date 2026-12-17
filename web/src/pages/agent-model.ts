@@ -11,6 +11,7 @@ import type {
   Setting,
 } from "../api/api.gen"
 import type { MessageKey } from "../i18n"
+import type { TokenMode } from "./settings-model"
 
 export type Problem = "disabled" | "consent" | "key" | "budget" | "external" | "other"
 
@@ -216,8 +217,6 @@ export function settingMap(list: readonly Setting[] | undefined): Map<string, Se
 }
 
 export const MCP_SCOPE = "mcp.use"
-
-export type TokenMode = "lite" | "dev"
 
 export function mcpScopes(mode: TokenMode): readonly string[] {
   return mode === "lite" ? [...new Set([...LITE_SCOPES, ...MCP_SCOPES])] : MCP_SCOPES

@@ -1,6 +1,7 @@
-import { formatTimeInput, type RunStep, type Schedule, type TaskStatus } from "@popcan/ui"
-import type { Chat, DeviceAndroidProfile, SkillRun, Task, UsageReport } from "../api/api.gen"
+import { formatTimeInput, toCron, type RunStep, type Schedule, type TaskStatus } from "@popcan/ui"
+import type { Chat, DeviceAndroidProfile, Input as TaskInput, SkillRun, Task, UsageReport } from "../api/api.gen"
 import { locale, type MessageKey, t } from "../i18n"
+import { limitsOf, type LimitsDraft } from "./send-limits-model"
 
 const num = (s: string, lo: number, hi: number): number | undefined => {
   if (!/^\d{1,2}$/.test(s)) return undefined
@@ -143,6 +144,29 @@ export function zoneLabel(zone: { name: string; offsetMinutes: number } | undefi
   const utc = off === 0 ? "UTC" : `UTC${off < 0 ? "−" : "+"}${hm}`
   const name = zone.name.trim()
   return name && name !== "UTC" && name !== "Local" ? `${name} · ${utc}` : utc
+}
+
+const firstSchedule: Schedule = { kind: "daily", at: 9 * 60 }
+
+/** A new task is off and runs daily at 9 until the owner sets it up. undefined while a limit is not one. */
+export function newTask(d: {
+  name: string
+  kind: TaskInput["kind"]
+  ref: string
+  prompt: string
+  limits: LimitsDraft
+}): TaskInput | undefined {
+  const sendLimits = limitsOf(d.limits)
+  if (!sendLimits) return undefined
+  return {
+    name: d.name,
+    kind: d.kind,
+    enabled: false,
+    cron: toCron(firstSchedule),
+    ref: d.kind === "script" ? d.ref : undefined,
+    prompt: d.kind === "agent" ? d.prompt : undefined,
+    sendLimits,
+  }
 }
 
 export function scheduleOf(task: { cron?: string; event?: string }): Schedule {

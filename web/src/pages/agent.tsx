@@ -80,12 +80,12 @@ import {
   problemOf,
   settingMap,
   toMessages,
-  type TokenMode,
 } from "./agent-model"
 import { Approvals } from "./agent-approvals"
 import { ModelRoles } from "./agent-roles"
 import { PromptRules } from "./agent-rules"
 import { ScreenFrame } from "./screen-frame"
+import { NEW_TOKEN_MODE } from "./settings-model"
 import { modeHint, modeOf, tokenModes } from "./settings-tokens"
 import { kitProps } from "../i18n/kit.gen"
 
@@ -417,7 +417,7 @@ function Copy({ value }: { value: string }) {
 function McpClients() {
   const [name, setName] = useState("")
   const [scopes, setScopes] = useState<string[]>(["skills.read", "skills.run", "agent.chat", "devices.read"])
-  const [mode, setMode] = useState<TokenMode>("lite")
+  const [mode, setMode] = useState(NEW_TOKEN_MODE)
   const offered = mcpScopes(mode)
   const [token, setToken] = useState<string>()
   const [error, setError] = useState<string>()

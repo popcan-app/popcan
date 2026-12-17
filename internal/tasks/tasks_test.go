@@ -345,6 +345,55 @@ func (f limitsFake) SetTask(_ context.Context, id string, l sendlimits.SendLimit
 }
 func (f limitsFake) TaskGone(_ context.Context, id string) error { delete(f, id); return nil }
 
+type limitsHook struct {
+	limitsFake
+	set func() error
+}
+
+func (f limitsHook) SetTask(ctx context.Context, id string, l sendlimits.SendLimitSet) error {
+	if err := f.set(); err != nil {
+		return err
+	}
+	return f.limitsFake.SetTask(ctx, id, l)
+}
+
+func TestATaskAndItsLimitsAreMadeTogether(t *testing.T) {
+	three := 3
+	in := tasks.Input{Name: "a", Kind: tasks.KindScript, Cron: "0 8 * * *", Ref: "x#y", Limits: &sendlimits.SendLimitSet{SMS: sendlimits.SendLimits{Day: &three}}}
+	for name, broken := range map[string]func(st *store.Store) error{
+		"limits": func(*store.Store) error { return sendlimits.ErrStorage },
+		"task":   func(st *store.Store) error { _, err := st.DB.Exec("ALTER TABLE tasks RENAME TO gone"); return err },
+	} {
+		st, err := store.Open(t.Context(), ":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = st.Close() })
+		s := tasks.New(st.Q, &fakeRuns{}, tasks.Access{}, time.Now, time.UTC)
+		first := true
+		f := limitsHook{limitsFake{}, func() error {
+			if !first {
+				return nil
+			}
+			first = false
+			return broken(st)
+		}}
+		s.SetLimits(f)
+		if _, err := s.Create(t.Context(), owner, in); !errors.Is(err, tasks.ErrStorage) {
+			t.Fatal(name, err)
+		}
+		_, _ = st.DB.Exec("ALTER TABLE gone RENAME TO tasks")
+		if l, err := s.List(t.Context()); err != nil || len(l) != 0 {
+			t.Fatal(name, "a task was made without its limits", l, err)
+		}
+		for _, l := range f.limitsFake {
+			if !l.Empty() {
+				t.Fatal("limits of a task that was not made", l)
+			}
+		}
+	}
+}
+
 func TestSendingLimitsAreTheOwners(t *testing.T) {
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
@@ -368,6 +417,9 @@ func TestSendingLimitsAreTheOwners(t *testing.T) {
 	}
 	if _, err := s.AgentCreate(ctx, tasks.Maker{Key: "mcp:tok_1", Label: "Agent"}, with); !errors.Is(err, tasks.ErrLimits) {
 		t.Fatal(err)
+	}
+	if l, err := s.List(ctx); err != nil || len(l) != 0 || len(f) != 0 {
+		t.Fatal("a refused request left something behind", l, f, err)
 	}
 	a, err := s.Create(ctx, owner, with)
 	if err != nil || a.Limits == nil || *a.Limits.SMS.Day != 3 {
