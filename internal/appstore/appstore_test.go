@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -194,6 +195,31 @@ func TestVersionsAreMeasuredAgainstThePhone(t *testing.T) {
 	r.main.app.Installable = false
 	if _, err := r.s.Install(t.Context(), FDroid, "com.example.maps", 0, appinstall.By{}, appinstall.How{}); !errors.Is(err, ErrVersion) {
 		t.Fatal(err)
+	}
+}
+
+func TestAnAppOfAProfileIsNewForTheMainPhone(t *testing.T) {
+	r := newRig(t)
+	install := func(users ...int) error {
+		_, err := r.s.Install(t.Context(), FDroid, "com.example.maps", 4, appinstall.By{}, appinstall.How{Users: users})
+		return err
+	}
+	r.have = []deviceapi.Package{{Package: "com.example.maps", VersionCode: 4, Signers: []string{"aa"}, Users: []int{10}}}
+	p, err := r.s.App(t.Context(), FDroid, "com.example.maps")
+	if err != nil || p.App.States[1].State != stateNew || !slices.Equal(p.App.Installed.Users, []int{10}) {
+		t.Fatalf("%+v %v", p.App, err)
+	}
+	if err := install(); err != nil {
+		t.Fatal(err)
+	}
+	r.have[0].Users = []int{0, 10}
+	for _, c := range []struct {
+		users []int
+		want  error
+	}{{nil, ErrVersion}, {[]int{0}, ErrVersion}, {[]int{10}, ErrVersion}, {[]int{11}, nil}} {
+		if err := install(c.users...); !errors.Is(err, c.want) {
+			t.Errorf("%v: %v", c.users, err)
+		}
 	}
 }
 

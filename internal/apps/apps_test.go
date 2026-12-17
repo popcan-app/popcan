@@ -309,6 +309,33 @@ func TestAProfileThatIsGoneTakesItsCopies(t *testing.T) {
 	}
 }
 
+func TestAnAppOnlyAProfileHasIsListedThere(t *testing.T) {
+	e := newEnv(t)
+	e.p.Device(fleet.PhoneID).Update(func(s *deviceapitest.State) {
+		s.Features = append(s.Features, deviceapi.FeaturePackageUsers)
+		s.Profiles = []deviceapi.AndroidProfile{{User: 0, Type: "owner", Running: true}, {User: 10, Name: "Second", Running: true}}
+		s.Packages = append(s.Packages, deviceapi.Package{Package: "com.example.shop", VersionCode: 3, Enabled: true, Users: []int{10}})
+		s.Packages[1].Users = []int{0, 10}
+	})
+	if err := e.m.Restart(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for range 200 {
+		if d, err := e.m.Get(t.Context()); err == nil && d.Ready && slices.Contains(d.Features, deviceapi.FeaturePackageUsers) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := e.s.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	e.s.Named(t.Context(), "com.example.shop", "Shop")
+	_, rows := e.view()
+	if _, main := rows["com.example.shop"]; main || rows["com.example.shop@10"].Label != "Shop" || rows["com.example.ant@10"].Label != "ant" || rows["com.example.ant"].User != 0 {
+		t.Fatalf("%+v", rows)
+	}
+}
+
 func TestTheUpdateListSaysWhatIsNew(t *testing.T) {
 	e := newEnv(t)
 	e.up.all = []appupdates.Update{

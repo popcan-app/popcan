@@ -1,10 +1,12 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -12,13 +14,16 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/apphistory"
 	"github.com/popcan-app/popcan/internal/apppolicy"
+	"github.com/popcan-app/popcan/internal/apps"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/googleaccounts"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/toolbox"
+	"github.com/popcan-app/popcan/internal/work"
 )
 
 const (
@@ -66,8 +71,8 @@ func TestAnAgentInstallsFromTheStoreInSightOfTheOwner(t *testing.T) {
 	ctx := t.Context()
 	s := e.mcp(e.fullToken("*"))
 	res, found := e.call(s, "store_search", map[string]any{"query": "news", "source": "play"})
-	apps, _ := found["apps"].([]any)
-	if res.IsError || len(apps) == 0 || apps[0].(map[string]any)["package"] != newsApp {
+	hits, _ := found["apps"].([]any)
+	if res.IsError || len(hits) == 0 || hits[0].(map[string]any)["package"] != newsApp {
 		t.Fatalf("%v", found)
 	}
 	args := map[string]any{"source": "play", "id": newsApp}
@@ -184,4 +189,87 @@ func TestNobodyButTheOwnerChoosesHowTheStoreAsksGoogle(t *testing.T) {
 	if code, b := e.ask(e.owner, http.MethodGet, "/api/v1/device/store-access", ""); code != http.StatusOK || !strings.Contains(b, `"mode":"anonymous"`) {
 		t.Fatal(code, b)
 	}
+}
+
+func TestNobodyButTheOwnerTouchesTheStoresWindow(t *testing.T) {
+	e := storeEnv(t)
+	ctx := t.Context()
+	e.a.syncSlots(ctx)
+	tok := e.fullToken("*")
+	w, _ := e.a.Works.Begin(work.KindChat, "agent:builtin", "chat", 0)
+	wctx, dev := work.With(ctx, w), e.a.Agents.Devices.(agentDevices)
+	shows := func(display int, top string) {
+		e.dev.Update(func(s *deviceapitest.State) {
+			s.Tasks = []deviceapi.Task{{TaskID: 1, Display: display, Package: deviceapi.PackageStore, Top: top}}
+		})
+	}
+	shows(0, deviceapi.PackageStore+"/.MainActivity")
+	if err := dev.Tap(wctx, 0, 1, 1); !errors.Is(err, agenttools.ErrDenied) {
+		t.Error("an agent taps in the store:", err)
+	}
+	if code, b := e.ask(tok, "POST", "/api/v1/device/displays/0/tap", `{"x":1,"y":1}`); code != http.StatusForbidden {
+		t.Error("a token taps in the store:", code, b)
+	}
+	if code, b := e.ask(e.owner, "POST", "/api/v1/device/displays/0/tap", `{"x":1,"y":1}`); code == http.StatusForbidden {
+		t.Error("the owner cannot:", code, b)
+	}
+	shows(7, deviceapitest.StoreSignInComponent)
+	if code, b := e.ask(tok, "POST", "/api/v1/device/text", `{"text":"x"}`); code != http.StatusForbidden {
+		t.Error("a token types into the sign-in of the store:", code, b)
+	}
+}
+
+func TestTheSignInOfTheStoreIsPrivate(t *testing.T) {
+	e := storeEnv(t)
+	e.dev.Update(func(s *deviceapitest.State) { s.Store.Action = deviceapi.StoreSignIn })
+	code, b := e.ask(e.owner, http.MethodPost, "/api/v1/device/store-access", `{"mode":"manual"}`)
+	var a googleaccounts.StoreAccess
+	if err := json.Unmarshal([]byte(b), &a); err != nil || code != http.StatusOK || a.SignIn == nil {
+		t.Fatal(code, b)
+	}
+	id := strconv.Itoa(a.SignIn.Display)
+	tok := e.fullToken("*")
+	for _, c := range [][3]string{
+		{"GET", "/api/v1/device/displays/" + id + "/screenshot", ""},
+		{"GET", "/api/v1/device/displays/" + id + "/stream", ""},
+		{"POST", "/api/v1/device/displays/" + id + "/tap", `{"x":1,"y":1}`},
+		{"DELETE", "/api/v1/device/displays/" + id, ""},
+		{"GET", "/api/v1/device/ui", ""},
+		{"POST", "/api/v1/device/text", `{"text":"x"}`},
+		{"DELETE", "/api/v1/device/store-access/sign-in", ""},
+	} {
+		if code, b := e.ask(tok, c[0], c[1], c[2]); code < 400 {
+			t.Errorf("%s %s: %d %s", c[0], c[1], code, b)
+		}
+	}
+	if !e.a.GoogleAccounts.Open() {
+		t.Error("a token closed it")
+	}
+}
+
+func TestAnAppHasUpdatesFromOneOriginOnly(t *testing.T) {
+	e := storeEnv(t)
+	s := e.mcp(e.fullToken("*"))
+	if res, j := e.call(s, "store_install", map[string]any{"source": "play", "id": newsApp}); res.IsError {
+		t.Fatalf("%v", j)
+	}
+	e.dev.Update(func(s *deviceapitest.State) { s.Store.Apps[0]["versionCode"] = int64(9) })
+	if err := e.a.PlayUpdates.Check(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	found := func() []apps.AppUpdateView {
+		l, err := e.a.Workspaces.UpdateList(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.Items
+	}
+	if l := found(); len(l) != 1 || l[0].Package != newsApp || l[0].Source != "play" || l[0].VersionCode != 9 {
+		t.Fatalf("%+v", l)
+	}
+	_, out := e.call(s, "store_updates", map[string]any{"install": []string{newsApp}})
+	if l, _ := out["started"].([]any); len(l) != 1 || l[0].(map[string]any)["status"] == "refused" {
+		t.Fatalf("%v", out)
+	}
+	e.until("the update", func() bool { return len(found()) == 0 })
 }
