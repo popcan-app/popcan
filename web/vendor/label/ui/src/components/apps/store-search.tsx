@@ -3,6 +3,7 @@ import type { ComponentProps } from "react"
 import { pressTarget, type PressTargetProps } from "../../lib/press-target"
 import { cn } from "../../lib/utils"
 import { previewText } from "../comms/comms-format"
+import { ChipGroup } from "../chip-group"
 import { Input } from "../input"
 import { AppIcon } from "../launcher/app-icon"
 import { SegmentedControl, SegmentedControlItem } from "../segmented-control"
@@ -15,6 +16,11 @@ import { formatRating } from "./store-facts"
 export const appSources = ["google-play", "f-droid", "file"] as const
 
 export type AppSource = (typeof appSources)[number]
+
+export interface AddedSource {
+  id: string
+  name: string
+}
 
 export interface StoreSearchLabels {
   search: string
@@ -31,9 +37,9 @@ export const storeSearchLabels: StoreSearchLabels = {
 }
 
 export interface StoreSearchProps extends Omit<ComponentProps<"search">, "children" | "onSubmit"> {
-  source: AppSource
-  onSourceChange: (source: AppSource) => void
-  sources?: readonly AppSource[]
+  source: string
+  onSourceChange: (source: string) => void
+  sources?: readonly (AppSource | AddedSource)[]
   query: string
   onQueryChange: (query: string) => void
   onSubmit?: (query: string) => void
@@ -41,6 +47,7 @@ export interface StoreSearchProps extends Omit<ComponentProps<"search">, "childr
 }
 
 const searchIcon = <Search aria-hidden />
+const maxSegments = 3
 
 function StoreSearch({
   source,
@@ -54,6 +61,11 @@ function StoreSearch({
   ...props
 }: StoreSearchProps) {
   const labels = { ...storeSearchLabels, ...labelOverrides }
+  const choices = sources.map((item) =>
+    typeof item === "string"
+      ? { value: item, label: labels.sources[item] }
+      : { value: item.id, label: shortText(item.name, 60) ?? item.id },
+  )
   return (
     <search data-slot="store-search" className={cn("flex min-w-0 flex-wrap gap-3", className)} {...props}>
       {source !== "file" && (
@@ -77,23 +89,32 @@ function StoreSearch({
           />
         </form>
       )}
-      {sources.length > 1 && (
+      {choices.length > maxSegments ? (
+        <ChipGroup
+          label={labels.source}
+          items={choices}
+          value={source}
+          onValueChange={onSourceChange}
+          className="basis-full"
+        />
+      ) : choices.length > 1 ? (
         <SegmentedControl
           aria-label={labels.source}
           value={source}
-          onValueChange={(next) => {
-            const picked = sources.find((item) => item === next)
-            if (picked) onSourceChange(picked)
-          }}
+          onValueChange={onSourceChange}
           className="flex-auto rounded-xl sm:flex-none"
         >
-          {sources.map((item) => (
-            <SegmentedControlItem key={item} value={item} className="min-h-9 flex-auto rounded-lg-plus px-3.5">
-              {labels.sources[item]}
+          {choices.map((item) => (
+            <SegmentedControlItem
+              key={item.value}
+              value={item.value}
+              className="min-h-9 flex-auto rounded-lg-plus px-3.5"
+            >
+              {item.label}
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
-      )}
+      ) : null}
     </search>
   )
 }

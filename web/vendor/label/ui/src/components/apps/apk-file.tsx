@@ -106,7 +106,7 @@ function ApkDrop({
   )
 }
 
-export type ApkVerdict = "replace" | "older" | "signer" | "package" | "new" | "unreadable"
+export type ApkVerdict = "replace" | "older" | "signer" | "package" | "unfit" | "new" | "unreadable"
 
 export interface ApkFacts {
   version?: string
@@ -134,6 +134,7 @@ export interface ApkCompareLabels {
   signerText: (app: string, signer: string) => string
   packageText: (app: string) => string
   newText: string
+  unfitText: string
   unreadableText: string
   replace: (version: string) => string
   install: (app: string) => string
@@ -158,6 +159,7 @@ export const apkCompareLabels: ApkCompareLabels = {
     older: "This file is older than yours",
     signer: "Somebody else signed this file",
     package: "This file holds a different app",
+    unfit: "This app does not fit your phone",
     new: "No store looked at this file",
     unreadable: "Popcan can't read this file",
   },
@@ -169,6 +171,7 @@ export const apkCompareLabels: ApkCompareLabels = {
   packageText: (app) => `The name inside is not the one ${app} has, so it can't replace it.`,
   newText:
     "Install it only if you trust where it came from. Popcan can't tell you about updates, you upload them yourself.",
+  unfitText: "It is made for another processor or another version of Android. Look for another file of the same app.",
   unreadableText: "It may be damaged or cut off. Download it again, or choose another file.",
   replace: (version) => `Replace with ${version}`,
   install: (app) => `Install ${app}`,
@@ -181,6 +184,7 @@ const verdictTones: Record<ApkVerdict, CalloutTone> = {
   older: "warn",
   signer: "danger",
   package: "danger",
+  unfit: "danger",
   new: "warn",
   unreadable: "danger",
 }
@@ -190,6 +194,7 @@ const verdictIcons: Record<ApkVerdict, ReactNode> = {
   older: <TriangleAlert />,
   signer: <CircleAlert />,
   package: <CircleAlert />,
+  unfit: <CircleAlert />,
   new: <Info />,
   unreadable: <CircleAlert />,
 }
@@ -254,6 +259,7 @@ function ApkCompare({
     older: labels.olderText(name, installed?.version ?? labels.unknown),
     signer: labels.signerText(name, installed?.signer ?? labels.unknown),
     package: labels.packageText(name),
+    unfit: labels.unfitText,
     new: labels.newText,
     unreadable: labels.unreadableText,
   }
