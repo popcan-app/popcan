@@ -60,6 +60,11 @@ export function canRetry(reason: string): boolean {
   return reason !== "loading" && reason !== "unsupported" && reason !== "phone-off"
 }
 
+/** The places to choose from: one this phone can not use yet is named only when an address asks for it. */
+export function offered(sources: readonly CatalogueInfo[], asked: string): CatalogueInfo[] {
+  return sources.filter((s) => s.reason !== "unsupported" || s.id === asked)
+}
+
 /** The source to look in when the address names none. */
 export function firstSource(sources: readonly CatalogueInfo[]): string {
   return sources.find((s) => s.available)?.id ?? sources.find((s) => s.reason === "loading")?.id ?? FILE_SOURCE

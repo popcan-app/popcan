@@ -1,20 +1,8 @@
-import {
-  Button,
-  Callout,
-  Empty,
-  LinkRow,
-  LinkRowList,
-  Meter,
-  Panel,
-  SettingsGroup,
-  SettingsRow,
-  Skeleton,
-} from "@popcan/ui"
+import { Button, Callout, Empty, LinkRow, LinkRowList, Meter, Panel, Skeleton } from "@popcan/ui"
 import { useEffect, useState } from "react"
 import {
   devicesAppsSize,
   devicesPackagesList,
-  devicesPackagesUninstall,
   devicesStorage,
   type AppRow,
   type DeviceAppSize,
@@ -24,9 +12,9 @@ import { sizeTotal } from "../../../lib/app-settings"
 import { storagePercent } from "../../../lib/devices-model"
 import { bytes } from "../../../lib/format"
 import { useQuery } from "../../../lib/use-query"
-import { appPath, iconless, nameOf, readAll } from "../../apps-model"
-import { Page, Title, useAct, useReloadOn } from "../parts"
-import { Confirm, NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
+import { appPath, errorText, iconless, nameOf, readAll } from "../../apps-model"
+import { ErrorLine, Page, Title, useReloadOn } from "../parts"
+import { NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
 const AT_ONCE = 4
 
@@ -84,58 +72,38 @@ function AppSizes({ apps }: { apps: readonly AppRow[] }) {
 }
 
 function Iconless({ apps, stamp }: { apps: readonly AppRow[]; stamp: string }) {
-  const list = useQuery("device-packages:own", () => devicesPackagesList({ thirdParty: true }))
+  const [all, setAll] = useState(false)
+  const list = useQuery(`device-packages:${all}`, () => devicesPackagesList({ thirdParty: !all }))
   useReloadOn(stamp, list.reload)
-  const { busy, error, act } = useAct(list.reload)
-  const [asked, setAsked] = useState<string>()
-  const left = iconless(list.data ?? [], apps)
-  if (left.length === 0) return null
+  const left = iconless(list.data ?? [], apps, all)
   return (
-    <section className="grid min-w-0 gap-2">
+    <section className="grid min-w-0 gap-2" aria-busy={list.loading || undefined}>
       <Title>{t("apps.phone.space.iconless")}</Title>
       <p className="text-sm text-muted-foreground">{t("apps.phone.space.iconlessText")}</p>
-      <SettingsGroup>
+      <LinkRowList>
         {left.map((p) => (
-          <SettingsRow
+          <LinkRow
             key={p.package}
-            label={<bdi className="[overflow-wrap:anywhere]">{p.package}</bdi>}
+            label={p.package}
             description={p.versionName}
-          >
-            <Button
-              size="sm"
-              variant="danger-ghost"
-              aria-label={t("apps.phone.space.removeLabel", {
-                name: p.package,
-              })}
-              onClick={() => setAsked(p.package)}
-            >
-              {t("common.action.remove")}
-            </Button>
-          </SettingsRow>
+            action={t("common.action.open")}
+            href={appPath(p.package, "app")}
+          />
         ))}
-      </SettingsGroup>
-      {asked ? (
-        <Confirm
-          title={t("apps.phone.space.removeTitle", { name: asked })}
-          text={t("apps.phone.space.removeText")}
-          label={t("common.action.remove")}
-          danger
-          busy={busy === "remove"}
-          error={error}
-          onConfirm={() =>
-            act("remove", async () => {
-              await devicesPackagesUninstall({ package: asked })
-              setAsked(undefined)
-            })
-          }
-          onClose={() => setAsked(undefined)}
-        />
-      ) : null}
+      </LinkRowList>
+      {list.error ? <ErrorLine text={errorText(list.error)} /> : null}
+      {all ? null : (
+        <div>
+          <Button size="sm" onClick={() => setAll(true)}>
+            {t("apps.phone.space.iconlessAll")}
+          </Button>
+        </div>
+      )}
     </section>
   )
 }
 
-export function SpacePage({ device, overview, live }: PhoneProps) {
+export function SpacePage({ device, overview, live, reload }: PhoneProps) {
   const storage = useQuery(`device-storage:${live}`, () => devicesStorage())
   useReloadOn(overview.phone.usedBytes, storage.reload)
   const st = storage.data
@@ -175,7 +143,7 @@ export function SpacePage({ device, overview, live }: PhoneProps) {
           />
         )}
         {!live ? (
-          <NeedsPhone text={t("apps.phone.space.needsPhone")} />
+          <NeedsPhone overview={overview} reload={reload} text={t("apps.phone.space.needsPhone")} />
         ) : (
           <>
             {device.features.includes("appSizes") ? (

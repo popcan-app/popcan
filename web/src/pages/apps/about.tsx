@@ -12,7 +12,7 @@ import {
   Panel,
   Skeleton,
 } from "@popcan/ui"
-import { Copy, Database, Folder, HardDrive, ShieldCheck, Upload } from "lucide-react"
+import { ArrowUp, Copy, Database, HardDrive, Upload } from "lucide-react"
 import { useId, useState } from "react"
 import {
   appsGet,
@@ -40,28 +40,18 @@ import { bytes, shortDate } from "../../lib/format"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { AppSizeBreakdown } from "../app-settings"
-import {
-  appPath,
-  canCancel,
-  failText,
-  lastFailure,
-  LIST_PATH,
-  phonePath,
-  phoneTrouble,
-  updateStatus,
-} from "../apps-model"
+import { appPath, canCancel, failText, lastFailure, LIST_PATH, phoneTrouble, updateStatus } from "../apps-model"
 import { appsDataHref } from "../data-model"
 import { storePath } from "../store-model"
 import { AppFileInstall } from "./file"
 import { lookOf } from "./look"
 import type { TabProps } from "./now"
-import { Columns, ErrorLine, Page, Title, useAct, useGoOn, useReloadOn } from "./parts"
+import { Columns, ErrorLine, Page, PhoneNotice, Title, useAct, useGoOn, useReloadOn } from "./parts"
 
-const shieldIcon = <ShieldCheck />
+const versionIcon = <ArrowUp />
 const fileIcon = <Upload />
 const copyIcon = <Copy />
 const dataIcon = <Database />
-const folderIcon = <Folder />
 const spaceIcon = <HardDrive />
 
 function sourceText(d: AppDetail): string {
@@ -264,6 +254,7 @@ function StopOrRemove({
   row,
   live,
   main: holder,
+  bare,
   features,
   reload,
 }: TabProps & { live: boolean; features: readonly string[] }) {
@@ -271,7 +262,7 @@ function StopOrRemove({
   const goOn = useGoOn()
   const laterId = useId()
   // It would come up in front of what an agent does on the main screen.
-  const inTheWay = holder === "agent" && row.use === undefined
+  const inTheWay = !bare && holder === "agent" && row.use === undefined
   const [frozen, setFrozen] = useState(false)
   const off = !live || busy !== undefined
   const main = row.user === 0
@@ -280,19 +271,21 @@ function StopOrRemove({
     <Panel as="section" padding="lg" className="gap-3">
       <Title>{t("apps.stop.title")}</Title>
       <div className="flex min-w-0 flex-wrap gap-2">
-        <Button
-          loading={busy === "restart"}
-          disabled={off || !row.enabled || inTheWay}
-          aria-describedby={inTheWay ? laterId : undefined}
-          onClick={() =>
-            act("restart", async () => {
-              await devicesAppsStop({ package: row.package, user: row.user })
-              await devicesAppsLaunch({ package: row.package }, { display, user: row.user })
-            })
-          }
-        >
-          {t("apps.stop.restart")}
-        </Button>
+        {bare ? null : (
+          <Button
+            loading={busy === "restart"}
+            disabled={off || !row.enabled || inTheWay}
+            aria-describedby={inTheWay ? laterId : undefined}
+            onClick={() =>
+              act("restart", async () => {
+                await devicesAppsStop({ package: row.package, user: row.user })
+                await devicesAppsLaunch({ package: row.package }, { display, user: row.user })
+              })
+            }
+          >
+            {t("apps.stop.restart")}
+          </Button>
+        )}
         <Button
           loading={busy === "stop"}
           disabled={off || !features.includes("appsControl")}
@@ -388,11 +381,7 @@ export function AboutTab(props: TabProps) {
           {failed.name}
         </Callout>
       ) : null}
-      {live ? null : (
-        <Callout tone="neutral" title={t("apps.phone.notReady")}>
-          {t("apps.about.needsPhone")}
-        </Callout>
-      )}
+      <PhoneNotice phone={phone} text={t("apps.about.needsPhone")} reload={reload} />
       {showFile ? (
         <Panel as="section" padding="lg" className="gap-3">
           <Title>{t("apps.file.title")}</Title>
@@ -413,12 +402,12 @@ export function AboutTab(props: TabProps) {
       <Columns>
         <LinkRowList>
           <LinkRow
-            icon={shieldIcon}
+            icon={versionIcon}
             label={t("apps.about.version", { version: row.versionName || String(row.versionCode) })}
             description={d ? `${sourceText(d)} · ${row.package}` : row.package}
             {...(store
               ? { action: t("apps.about.storePage"), href: storePath(store, row.package) }
-              : { action: t("apps.history.title"), href: appPath(row.app, "history") })}
+              : { action: t("apps.updates.title"), href: "/apps/updates" })}
           />
           {main && !row.system && !showFile && !row.job ? (
             <LinkRow
@@ -436,22 +425,15 @@ export function AboutTab(props: TabProps) {
             action={t("common.action.open")}
             href={appsDataHref(row.package, row.user)}
           />
-          <LinkRow
-            icon={folderIcon}
-            label={t("shell.section.files")}
-            description={t("apps.about.filesText")}
-            action={t("common.action.open")}
-            href="/files"
-          />
-          {!main || !live ? (
+          {main ? null : (
             <LinkRow
               icon={spaceIcon}
               label={t("apps.storage.title")}
-              description={t(main ? "apps.gets.needsPhone" : "apps.copy.spaceText")}
+              description={t("apps.copy.spaceText")}
               action={t("common.action.open")}
-              href={main ? phonePath("space") : appPath(row.package, "app")}
+              href={appPath(row.package, "app")}
             />
-          ) : null}
+          )}
         </LinkRowList>
         {main && live && device.data ? (
           <Space key={row.app} row={row} sizes={features.includes("appSizes")} onChanged={detail.reload} />

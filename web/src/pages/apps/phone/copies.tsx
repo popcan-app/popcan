@@ -25,10 +25,6 @@ export function copyTime(c: DeviceSnapshot): string {
   return dateTime(Date.parse(c.created) / 1000)
 }
 
-function copyName(): string {
-  return t("devices.snapshot.default", { date: new Date().toISOString().slice(0, 16).replace("T", " ") })
-}
-
 /** Does something that needs the phone to be off and starts it again when it was on. */
 async function whileOff(device: PhoneProps["device"], run: () => Promise<unknown>): Promise<void> {
   const on = device.state === "running" || device.state === "starting"
@@ -53,7 +49,8 @@ export function CopiesPage({ device, reload }: PhoneProps) {
   const confirm = () => {
     if (!asked) return
     setAsked(undefined)
-    if (asked.kind === "save") act("save", () => whileOff(device, () => devicesSnapshotsCreate({ name: copyName() })))
+    if (asked.kind === "save")
+      act("save", () => whileOff(device, () => devicesSnapshotsCreate({ name: t("devices.snapshot.default") })))
     else if (asked.kind === "restore")
       act(asked.copy.id, () => whileOff(device, () => devicesSnapshotsRestore({ snapshot: asked.copy.id })))
     else act(asked.copy.id, () => devicesSnapshotsDelete({ snapshot: asked.copy.id }))
@@ -68,7 +65,9 @@ export function CopiesPage({ device, reload }: PhoneProps) {
             loading={busy === "save"}
             disabled={busy !== undefined || device.state === "missing"}
             onClick={() =>
-              on ? setAsked({ kind: "save" }) : act("save", () => devicesSnapshotsCreate({ name: copyName() }))
+              on
+                ? setAsked({ kind: "save" })
+                : act("save", () => devicesSnapshotsCreate({ name: t("devices.snapshot.default") }))
             }
           >
             {t("apps.phone.copies.save")}

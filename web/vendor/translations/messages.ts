@@ -414,7 +414,6 @@ export type MessageKey =
   | "approvals.title"
   | "apps.about.data"
   | "apps.about.dataText"
-  | "apps.about.filesText"
   | "apps.about.fromFile"
   | "apps.about.fromPhone"
   | "apps.about.fromSource"
@@ -463,7 +462,6 @@ export type MessageKey =
   | "apps.empty.noMatch"
   | "apps.empty.noMatchText"
   | "apps.empty.noUpdates"
-  | "apps.empty.noUpdatesText"
   | "apps.empty.text"
   | "apps.empty.title"
   | "apps.error.other"
@@ -516,7 +514,6 @@ export type MessageKey =
   | "apps.file.title"
   | "apps.filter.label"
   | "apps.filter.phoneOwn"
-  | "apps.filter.updates"
   | "apps.filter.yours"
   | "apps.gets.contactsPick"
   | "apps.gets.forward"
@@ -552,6 +549,7 @@ export type MessageKey =
   | "apps.install.device"
   | "apps.install.done"
   | "apps.install.failed"
+  | "apps.install.fileNeedsPhone"
   | "apps.install.found"
   | "apps.install.more"
   | "apps.install.newest"
@@ -637,7 +635,6 @@ export type MessageKey =
   | "apps.phone.all"
   | "apps.phone.asleep"
   | "apps.phone.asleepText"
-  | "apps.phone.back"
   | "apps.phone.cannot"
   | "apps.phone.cannotText"
   | "apps.phone.change"
@@ -749,12 +746,10 @@ export type MessageKey =
   | "apps.phone.space.appsText"
   | "apps.phone.space.full"
   | "apps.phone.space.iconless"
+  | "apps.phone.space.iconlessAll"
   | "apps.phone.space.iconlessText"
   | "apps.phone.space.needsPhone"
   | "apps.phone.space.none"
-  | "apps.phone.space.removeLabel"
-  | "apps.phone.space.removeText"
-  | "apps.phone.space.removeTitle"
   | "apps.phone.space.title"
   | "apps.phone.space.unknown"
   | "apps.phone.space.used"
@@ -867,6 +862,7 @@ export type MessageKey =
   | "apps.store.android"
   | "apps.store.asksFor"
   | "apps.store.back"
+  | "apps.store.backToApp"
   | "apps.store.beta"
   | "apps.store.data.collected"
   | "apps.store.data.for"
@@ -1726,15 +1722,12 @@ export type MessageKey =
   | "devices.stage.createDisplay"
   | "devices.stage.takeOver"
   | "devices.stage.unsupported"
-  | "devices.status.asleep"
   | "devices.status.connecting"
   | "devices.status.failed"
   | "devices.status.missing"
-  | "devices.status.online"
   | "devices.status.running"
   | "devices.status.starting"
   | "devices.status.stopped"
-  | "devices.status.summary"
   | "devices.wake.active"
   | "devices.wake.description"
   | "devices.wake.interval.every15"
@@ -6321,8 +6314,6 @@ export interface MessageArgs {
   "apps.phone.profiles.apps": { count: number }
   "apps.phone.profiles.deleteTitle": { name: string | number }
   "apps.phone.screen.removeTitle": { name: string | number }
-  "apps.phone.space.removeLabel": { name: string | number }
-  "apps.phone.space.removeTitle": { name: string | number }
   "apps.phone.space.used": { total: string | number; used: string | number }
   "apps.phone.space.usedOnly": { used: string | number }
   "apps.profile.item": { id: string | number }
@@ -6462,8 +6453,6 @@ export interface MessageArgs {
   "devices.logs.label": { name: string | number }
   "devices.logs.truncated": { count: number }
   "devices.profiles.user": { id: string | number }
-  "devices.snapshot.default": { date: string | number }
-  "devices.status.summary": { name: string | number; status: "asleep" | "online" | (string & {}) }
   "devices.wake.last": { count: number; time: string | number }
   "devices.wake.minutes.value": { minutes: string | number }
   "devices.wake.next": { time: string | number }

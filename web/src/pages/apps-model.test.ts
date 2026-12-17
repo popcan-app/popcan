@@ -26,6 +26,7 @@ import {
   mainHolder,
   mergeEvents,
   nameOf,
+  packageRow,
   needsStart,
   newPermissions,
   PHONE_PAGES,
@@ -189,8 +190,7 @@ test("the list hides the phone's own apps until one is busy or searched for", ()
   const apps = [row(), clock, busy]
   expect(shownApps(apps, "yours", "").map((a) => a.label)).toEqual(["Notes", "Phone"])
   expect(shownApps(apps, "system", "").map((a) => a.label)).toEqual(["Clock", "Phone"])
-  expect(shownApps(apps, "updates", "")).toEqual([])
-  expect(shownApps(apps, "updates", " CLO").map((a) => a.label)).toEqual(["Clock"])
+  expect(shownApps(apps, "yours", " CLO").map((a) => a.label)).toEqual(["Clock"])
   expect(shownApps(apps, "yours", "example.notes").map((a) => a.label)).toEqual(["Notes"])
   expect(nameOf(row({ user: 10 }))).toBe("Notes (profile 10)")
   expect(nameOf(row({ label: "" }))).toBe("com.example.notes")
@@ -261,6 +261,7 @@ test("an update goes through its states", () => {
   expect(updateStatus(coming, undefined)).toEqual({ kind: "downloading", progress: 0.25 })
   expect(jobShare(job({ status: "installing", received: 1, size: 2 }))).toBeNull()
   expect(jobText(job({ status: "downloading" }))).toBe("Downloading")
+  expect(updateStatus(job(), undefined)).toEqual({ kind: "waiting", reason: "Starts soon" })
   expect(updateStatus(job({ status: "waiting", reason: "owner" }), undefined)).toEqual({
     kind: "waiting",
     reason: "Starts when you close the app",
@@ -376,6 +377,14 @@ const installed = (name: string, system = false) => ({ package: name, system })
 test("installed packages without an icon are found, Android's own and listed ones are not", () => {
   const all = [installed("org.keys"), installed("com.a"), installed("com.android.x", true), installed("org.addon")]
   expect(iconless(all, [{ package: "com.a" }]).map((x) => x.package)).toEqual(["org.addon", "org.keys"])
+  expect(iconless(all, [{ package: "com.a" }], true).map((x) => x.package)).toContain("com.android.x")
+})
+
+test("a package without an icon has a page of its own", () => {
+  const p = { enabled: true, firstInstall: 1, lastUpdate: 1, package: "org.keys", system: false, versionCode: 7 }
+  expect(nameOf(packageRow(p))).toBe("org.keys")
+  expect(stateOf(packageRow(p))).toBe("ready")
+  expect(stateOf(packageRow({ ...p, enabled: false }))).toBe("off")
 })
 
 test("an address with a slash at the end is the same page", () => {

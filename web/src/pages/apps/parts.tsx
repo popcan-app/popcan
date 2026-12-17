@@ -1,6 +1,9 @@
+import { Button, Callout } from "@popcan/ui"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { deviceRestart, deviceStart, type AppPhone } from "../../api/api.gen"
+import { t } from "../../i18n"
 import { navigate } from "../../lib/router"
-import { errorText } from "../apps-model"
+import { errorText, needsStart, phoneTrouble, troubleText } from "../apps-model"
 
 export function Page({ children }: { children: ReactNode }) {
   return <div className="grid w-full max-w-5xl min-w-0 content-start gap-6 p-5">{children}</div>
@@ -82,4 +85,34 @@ export function useReloadOn(stamp: unknown, reload: () => void) {
     seen.current = stamp
     reload()
   }, [stamp, reload])
+}
+
+export function startPhone(state: AppPhone["state"]): Promise<unknown> {
+  return state === "failed" ? deviceRestart() : deviceStart()
+}
+
+/** Why the phone does not answer, with the way to start it. Nothing while it works. */
+export function PhoneNotice({ phone, text, reload }: { phone: AppPhone; text?: string; reload: () => void }) {
+  const { busy, error, act } = useAct(reload)
+  const trouble = phoneTrouble(phone)
+  if (!trouble) return null
+  const said = troubleText(trouble)
+  const start = needsStart(trouble)
+  return (
+    <Callout
+      role="status"
+      tone={trouble === "failed" || trouble === "missing" ? "danger" : "neutral"}
+      title={said.title}
+      actions={
+        start ? (
+          <Button size="sm" loading={busy === "start"} onClick={() => act("start", () => startPhone(phone.state))}>
+            {t("apps.phone.start")}
+          </Button>
+        ) : undefined
+      }
+    >
+      {(start && text) || said.text}
+      <ErrorLine text={error} />
+    </Callout>
+  )
 }

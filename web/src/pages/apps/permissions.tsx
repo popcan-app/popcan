@@ -33,7 +33,7 @@ import { routingLink } from "../internet/route-model"
 import { ContactsRow } from "./contacts"
 import { lookOf } from "./look"
 import type { TabProps } from "./now"
-import { Columns, Page, Title, useReloadOn } from "./parts"
+import { Columns, Page, PhoneNotice, Title, useReloadOn } from "./parts"
 
 const LEVELS: readonly AgentAccess[] = ["allow", "ask", "never"]
 
@@ -138,7 +138,7 @@ function SignInRow({ pkg }: { pkg: string }) {
   )
 }
 
-export function PermissionsTab({ row, phone, stamp }: TabProps) {
+export function PermissionsTab({ row, phone, stamp, reload }: TabProps) {
   const name = lookOf(row, false).name
   const live = phoneTrouble(phone) === undefined
   const device = useQuery("device", () => deviceGet())
@@ -157,11 +157,9 @@ export function PermissionsTab({ row, phone, stamp }: TabProps) {
             <Callout tone="neutral" title={t("apps.copy.permissionsTitle")}>
               {t("apps.copy.permissionsText")}
             </Callout>
-          ) : !live ? (
-            <Callout tone="neutral" title={t("apps.phone.notReady")}>
-              {t("apps.gets.needsPhone")}
-            </Callout>
-          ) : null}
+          ) : (
+            <PhoneNotice phone={phone} text={t("apps.gets.needsPhone")} reload={reload} />
+          )}
           <div>
             {copy || !live ? null : device.data && has("appPermissions") ? (
               <PermissionRows entry={entry} lost={lost} />

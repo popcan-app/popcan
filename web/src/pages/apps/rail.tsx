@@ -112,11 +112,11 @@ export function Rail({
         selected={view.kind === "board"}
         onClick={() => navigate(BOARD_PATH)}
       />
-      {overview && overview.updates > 0 ? (
+      {overview ? (
         <AppListLink
-          tone="ok"
+          tone={overview.updates > 0 ? "ok" : "neutral"}
           icon={updateIcon}
-          label={t("apps.updates.count", { count: overview.updates })}
+          label={overview.updates > 0 ? t("apps.updates.count", { count: overview.updates }) : t("apps.updates.title")}
           selected={view.kind === "updates"}
           onClick={() => navigate("/apps/updates")}
         />
@@ -128,8 +128,6 @@ export function Rail({
       ) : groups.length === 0 ? (
         rows.length === 0 ? (
           <Empty title={t("apps.empty.title")} description={t("apps.empty.text")} />
-        ) : filter === "updates" && query.trim() === "" ? (
-          <Empty title={t("apps.empty.noUpdates")} description={t("apps.empty.noUpdatesText")} />
         ) : (
           <Empty title={t("apps.empty.noMatch")} description={t("apps.empty.noMatchText")} />
         )

@@ -32,7 +32,6 @@ import {
   devicesAppsLaunch,
   devicesPrefsGet,
   devicesPrefsUpdate,
-  deviceStart,
   inboxGet,
   runsCancel,
   runsGet,
@@ -82,7 +81,7 @@ import { DeviceScreen } from "../device-screen"
 import { ScreenFrame } from "../screen-frame"
 import { skillPath } from "../skills-model"
 import { lookOf } from "./look"
-import { ErrorLine, Title, useAct, useGoOn, useReloadOn, type Act } from "./parts"
+import { ErrorLine, startPhone, Title, useAct, useGoOn, useReloadOn, type Act } from "./parts"
 
 const PRESENCE_MS = 30_000
 const STAY_MS = 60_000
@@ -93,6 +92,8 @@ export interface TabProps {
   phone: AppPhone
   /** Who has the main screen, where the owner opens apps */
   main: MainHolder
+  /** A package without an icon: there is nothing to open */
+  bare?: boolean
   stamp: unknown
   reload: () => void
 }
@@ -163,7 +164,7 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
         break
     }
   }
-  const start = () => act("start", () => deviceStart())
+  const start = () => act("start", () => startPhone(phone.state))
   let overlay
   if (trouble === "failed" || trouble === "missing") {
     overlay = (
@@ -210,7 +211,7 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
       onKeyboardModeChange={(keyboardMode) =>
         act("keyboard", () => devicesPrefsUpdate({ keyboardMode }).then(prefs.reload))
       }
-      disabledReason={live ? undefined : t("apps.phone.notReady")}
+      disabledReason={trouble && troubleText(trouble).title}
     />
   ) : undefined
   const look = lookOf(row, live)
@@ -227,7 +228,7 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
         controls={controls}
         onAction={onAction}
         pending={busy !== undefined && busy !== "start" && busy !== "keyboard" && busy !== "rotate"}
-        disabledReason={live ? undefined : t("apps.phone.notReady")}
+        disabledReason={trouble && troubleText(trouble).title}
       >
         {display === undefined || !live ? (
           <div className="grid size-full place-items-center">

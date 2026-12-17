@@ -1,5 +1,5 @@
-import { AppHeader, AppTabs, AppUpdateLink, Button, Callout, Empty, Skeleton } from "@popcan/ui"
-import { appsJobs, type AppOverview, type AppRow } from "../../api/api.gen"
+import { AppHeader, AppTabs, AppUpdateLink, Button, Callout, Empty, LoadError, Skeleton } from "@popcan/ui"
+import { appsJobs, devicesPackagesList, type AppOverview, type AppRow } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { navigate } from "../../lib/router"
@@ -11,6 +11,7 @@ import {
   lastFailure,
   LIST_PATH,
   mainHolder,
+  packageRow,
   phoneTrouble,
   stateOf,
   TABS,
@@ -20,12 +21,14 @@ import { AboutTab } from "./about"
 import { HistoryTab } from "./history"
 import { lookOf } from "./look"
 import { NowTab, type Draft } from "./now"
-import { Page, useReloadOn } from "./parts"
+import { Page, PhoneNotice, useReloadOn } from "./parts"
 import { PermissionsTab } from "./permissions"
 
 const back = { onClick: () => navigate(LIST_PATH) }
 
-function Head({ row, tab, icons }: { row: AppRow; tab: Tab; icons: boolean }) {
+const BARE_TABS: readonly Tab[] = TABS.filter((id) => id !== "now")
+
+function Head({ row, tab, icons, tabs = TABS }: { row: AppRow; tab: Tab; icons: boolean; tabs?: readonly Tab[] }) {
   const look = lookOf(row, icons)
   return (
     <AppHeader
@@ -45,7 +48,7 @@ function Head({ row, tab, icons }: { row: AppRow; tab: Tab; icons: boolean }) {
       tabs={
         <AppTabs
           label={look.name}
-          tabs={TABS.map((id) => ({ id, label: t(`apps.tab.${id}`), href: appPath(row.app, id) }))}
+          tabs={tabs.map((id) => ({ id, label: t(`apps.tab.${id}`), href: appPath(row.app, id) }))}
           value={tab}
         />
       }
@@ -53,14 +56,60 @@ function Head({ row, tab, icons }: { row: AppRow; tab: Tab; icons: boolean }) {
   )
 }
 
+/** A package that the list leaves out because it has no icon. */
+function Bare({ app, tab, reload, overview }: { app: string; tab: Tab; reload: () => void; overview: AppOverview }) {
+  const live = phoneTrouble(overview.phone) === undefined
+  const packages = useQuery(`apps:package:${live}`, () => (live ? devicesPackagesList() : Promise.resolve([])))
+  useReloadOn(overview, packages.reload)
+  const found = packages.data?.find((p) => p.package === app)
+  const again = () => {
+    packages.reload()
+    reload()
+  }
+  if (!found)
+    return (
+      <>
+        <AppHeader {...kitProps.appHeader} title={app} back={back} />
+        <Page>
+          <PhoneNotice phone={overview.phone} reload={reload} />
+          {packages.data ? (
+            <Gone app={app} stamp={overview} sure={live} />
+          ) : packages.error ? (
+            <LoadError {...kitProps.loadError} onRetry={packages.reload} />
+          ) : (
+            <Skeleton className="h-96 w-full rounded-xl" />
+          )}
+        </Page>
+      </>
+    )
+  const shown = tab === "now" ? "app" : tab
+  const props = {
+    row: packageRow(found),
+    phone: overview.phone,
+    main: mainHolder(overview.apps),
+    bare: true,
+    stamp: packages.data,
+    reload: again,
+  }
+  return (
+    <>
+      <Head row={props.row} tab={shown} icons={false} tabs={BARE_TABS} />
+      {shown === "permissions" ? <PermissionsTab {...props} /> : null}
+      {shown === "history" ? <HistoryTab {...props} /> : null}
+      {shown === "app" ? <AboutTab {...props} /> : null}
+    </>
+  )
+}
+
 /** An app that is not on the phone: its install may still begin, or may have failed. */
-function Gone({ app, stamp }: { app: string; stamp: unknown }) {
+function Gone({ app, stamp, sure }: { app: string; stamp: unknown; sure: boolean }) {
   const now = useNow(60_000)
   const jobs = useQuery("apps:jobs", () => appsJobs())
   useReloadOn(stamp, jobs.reload)
   if (!jobs.data && !jobs.error) return <Skeleton className="h-96 w-full rounded-xl" />
   if (jobs.data?.active.some((j) => j.app === app)) return <Skeleton className="h-96 w-full rounded-xl" />
   const failed = lastFailure(jobs.data, app, now)
+  if (!failed && !sure) return null
   return (
     <Empty title={t("apps.gone.title")} description={failed ? failText(failed.reason) : t("apps.gone.text")}>
       <Button onClick={() => navigate(LIST_PATH)}>{t("apps.gone.back")}</Button>
@@ -85,14 +134,13 @@ export function Workspace({
   reload: () => void
   draft: Draft
 }) {
+  if (overview && !row) return <Bare key={app} app={app} tab={tab} reload={reload} overview={overview} />
   if (!overview || !row) {
     return (
       <>
         <AppHeader {...kitProps.appHeader} title={app} back={back} />
         <Page>
-          {overview ? (
-            <Gone key={app} app={app} stamp={overview} />
-          ) : error ? (
+          {error ? (
             <Callout tone="danger" role="alert" title={t("apps.load.title")}>
               {t("apps.load.text")}
               <Button size="sm" className="mt-2" onClick={reload}>

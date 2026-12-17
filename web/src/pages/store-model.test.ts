@@ -9,6 +9,7 @@ import {
   firstSource,
   installPath,
   levelsOf,
+  offered,
   otherSigner,
   pictureUrl,
   ratingBars,
@@ -200,6 +201,9 @@ test("sources: the first that answers is shown, every reason has words", () => {
   expect(firstSource([source("play", false, "unsupported"), source("fdroid", true)])).toBe("fdroid")
   expect(firstSource([source("play", false, "unsupported"), source("fdroid", false, "loading")])).toBe("fdroid")
   expect(firstSource([source("play", false, "unsupported")])).toBe("file")
+  const all = [source("play", false, "unsupported"), source("fdroid", false, "unreachable")]
+  expect(offered(all, "").map((s) => s.id)).toEqual(["fdroid"])
+  expect(offered(all, "play").map((s) => s.id)).toEqual(["play", "fdroid"])
   const titles = ["loading", "unreachable", "broken", "phone-off", "unsupported", "signed-out", "refused"].map(
     (r) => unavailableText(r, "Shop").title,
   )

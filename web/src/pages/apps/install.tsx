@@ -33,13 +33,14 @@ import {
   FILE_SOURCE,
   firstSource,
   installPath,
+  offered,
   pictureUrl,
   recents,
   storePath,
   unavailableText,
 } from "../store-model"
 import { AppFileInstall } from "./file"
-import { ErrorLine, Page, Title, useGoOn, useReloadOn } from "./parts"
+import { ErrorLine, Page, PhoneNotice, Title, useGoOn, useReloadOn } from "./parts"
 
 const TYPING_MS = 400
 const READING_MS = 4_000
@@ -222,7 +223,7 @@ export function InstallPage({
     setSeen(q)
     if (text.trim() !== q.trim()) setText(q)
   }
-  const list = sources.data ?? []
+  const list = offered(sources.data ?? [], asked)
   const source =
     asked === FILE_SOURCE || list.some((s) => s.id === asked) ? asked : sources.data ? firstSource(list) : ""
   const info = list.find((s) => s.id === source)
@@ -261,13 +262,18 @@ export function InstallPage({
           </Callout>
         ) : null}
         {source === FILE_SOURCE || (sources.error && !sources.data) ? (
-          <AppFileInstall
-            disabledReason={live ? undefined : t("apps.phone.notReady")}
-            onInstalling={(app) => {
-              reload()
-              goOn(appPath(app))
-            }}
-          />
+          <>
+            {overview ? (
+              <PhoneNotice phone={overview.phone} text={t("apps.install.fileNeedsPhone")} reload={reload} />
+            ) : null}
+            <AppFileInstall
+              disabledReason={live ? undefined : t("apps.phone.notReady")}
+              onInstalling={(app) => {
+                reload()
+                goOn(appPath(app))
+              }}
+            />
+          </>
         ) : info ? (
           <>
             {term === "" ? <Recents /> : null}

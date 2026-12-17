@@ -11,6 +11,7 @@ import type {
   AppRule,
   AppUse,
   ChatItem,
+  DevicePackage,
   Skill,
   SkillRun,
 } from "../api/api.gen"
@@ -138,10 +139,9 @@ export function liveDisplay(row: Held): number | undefined {
   return row.use && (s === "you" || s === "agent" || s === "needs-you") ? row.use.display : undefined
 }
 
-export type Filter = "yours" | "updates" | "system"
+export type Filter = "yours" | "system"
 export const FILTERS: readonly { value: Filter; label: MessageKey }[] = [
   { value: "yours", label: "apps.filter.yours" },
-  { value: "updates", label: "apps.filter.updates" },
   { value: "system", label: "apps.filter.phoneOwn" },
 ]
 
@@ -154,7 +154,6 @@ const BUSY = new Set<AppRow["state"]>(["ask", "you", "agent", "next", "installin
 export function shownApps(apps: readonly AppRow[], filter: Filter, query: string): AppRow[] {
   const q = query.trim().toLowerCase()
   if (q) return apps.filter((a) => nameOf(a).toLowerCase().includes(q) || a.package.toLowerCase().includes(q))
-  if (filter === "updates") return apps.filter((a) => a.update !== undefined)
   if (filter === "system") return apps.filter((a) => a.system)
   return apps.filter((a) => !a.system || BUSY.has(a.state))
 }
@@ -178,6 +177,23 @@ export function incomingRow(job: AppJob): AppRow {
     user: 0,
     versionCode: job.versionCode ?? 0,
     versionName: job.versionName,
+  }
+}
+
+/** A package without an icon, which the list leaves out, as a row for its own page. */
+export function packageRow(p: DevicePackage): AppRow {
+  return {
+    app: p.package,
+    asks: [],
+    enabled: p.enabled,
+    label: "",
+    package: p.package,
+    state: p.enabled ? "ready" : "off",
+    system: p.system,
+    unread: 0,
+    user: 0,
+    versionCode: p.versionCode,
+    versionName: p.versionName,
   }
 }
 
@@ -314,7 +330,7 @@ export function jobText(job: AppJob): string {
 export function updateStatus(job: AppJob | undefined, failed: AppJob | undefined): AppUpdateStatus {
   switch (job?.status) {
     case "queued":
-      return { kind: "waiting" }
+      return { kind: "waiting", reason: t("apps.job.queued") }
     case "waiting":
       return { kind: "waiting", reason: waitText(job.reason) }
     case "downloading":
@@ -652,14 +668,15 @@ export function hostsOf(
   return [...by.values()].toSorted((a, b) => b.count - a.count || a.host.localeCompare(b.host)).slice(0, limit)
 }
 
-/** Installed packages that have no icon, so the list of apps leaves them out */
+/** Installed packages that have no icon, so the list of apps leaves them out; the phone's own ones only when asked for */
 export function iconless<P extends { package: string; system: boolean }>(
   packages: readonly P[],
   apps: readonly { package: string }[],
+  system = false,
 ): P[] {
   const shown = new Set(apps.map((a) => a.package))
   return packages
-    .filter((p) => !p.system && !shown.has(p.package))
+    .filter((p) => (system || !p.system) && !shown.has(p.package))
     .toSorted((a, b) => a.package.localeCompare(b.package))
 }
 

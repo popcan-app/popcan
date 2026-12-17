@@ -6,14 +6,14 @@ import { kitProps } from "../../../i18n/kit.gen"
 import { when } from "../../../lib/format"
 import { useNow } from "../../../lib/use-now"
 import { useQuery } from "../../../lib/use-query"
-import { phonePath } from "../../apps-model"
+import { appPath, phonePath } from "../../apps-model"
 import { ErrorLine, Page, useAct, useGoOn, useReloadOn } from "../parts"
 import { NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
 const SAFETY_MS = 15_000
 const bellIcon = <Bell />
 
-export function NotificationsPage({ overview, live, prefs, setPrefs, prefsError }: PhoneProps) {
+export function NotificationsPage({ overview, live, prefs, setPrefs, prefsError, reload }: PhoneProps) {
   const now = useNow(60_000)
   const goOn = useGoOn()
   const notes = useQuery(
@@ -40,7 +40,7 @@ export function NotificationsPage({ overview, live, prefs, setPrefs, prefsError 
         </SettingsGroup>
         <ErrorLine text={prefsError ?? error} />
         {!live ? (
-          <NeedsPhone text={t("apps.phone.notes.needsPhone")} />
+          <NeedsPhone overview={overview} reload={reload} text={t("apps.phone.notes.needsPhone")} />
         ) : notes.error && !notes.data ? (
           <LoadError {...kitProps.loadError} onRetry={notes.reload} />
         ) : !notes.data ? (
@@ -71,7 +71,9 @@ export function NotificationsPage({ overview, live, prefs, setPrefs, prefsError 
                     onClick={() =>
                       act(`open:${n.key}`, async () => {
                         await devicesNotificationsOpen({ key: n.key })
-                        goOn(phonePath("screen", 0))
+                        goOn(
+                          overview.apps.some((a) => a.app === n.package) ? appPath(n.package) : phonePath("screen", 0),
+                        )
                       })
                     }
                   >

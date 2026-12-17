@@ -40,7 +40,7 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { appPath, canCancel, errorText, iconUrl, isRight, LIST_PATH, phoneTrouble, updateStatus } from "../apps-model"
 import { sourceError } from "../store-model"
-import { ErrorLine, Page, Title, useAct, useReloadOn } from "./parts"
+import { ErrorLine, Page, PhoneNotice, Title, useAct, useReloadOn } from "./parts"
 
 const upIcon = <ArrowUp />
 const sourceIcon = <Globe />
@@ -251,11 +251,9 @@ export function UpdatesPage({ overview, reload }: { overview: AppOverview | unde
           <>
             {items.length > 0 ? (
               <>
-                {icons ? null : (
-                  <Callout tone="neutral" title={t("apps.phone.notReady")}>
-                    {t("apps.updates.needsPhone")}
-                  </Callout>
-                )}
+                {overview ? (
+                  <PhoneNotice phone={overview.phone} text={t("apps.updates.needsPhone")} reload={reload} />
+                ) : null}
                 <AppUpdateList>
                   {items.map((u) => {
                     const { job } = u

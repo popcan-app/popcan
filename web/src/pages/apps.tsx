@@ -7,7 +7,7 @@ import { followLink, navigate, useLocation } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { APPS_EVENTS_PATH, useServerEvents } from "../lib/widget-events"
 import { PageShell } from "../shell/page-shell"
-import { allRows, displayPath, LIST_PATH, viewOf, type AppsView } from "./apps-model"
+import { allRows, appPath, displayPath, LIST_PATH, viewOf, type AppsView } from "./apps-model"
 import { Board } from "./apps/board"
 import { InstallPage } from "./apps/install"
 import type { Draft } from "./apps/now"
@@ -24,7 +24,7 @@ function toTop(el: HTMLElement | null) {
   el?.closest('[data-slot="phone-layout-body"]')?.scrollTo(0, 0)
 }
 
-function AppsPanel({ view, draft, search }: { view: AppsView; draft: Draft; search: string }) {
+function AppsPanel({ view, draft, before }: { view: AppsView; draft: Draft; before: string }) {
   const overview = useQuery("apps:overview", () => appsOverview(), SAFETY_MS)
   useServerEvents(APPS_EVENTS_PATH, overview.reload)
   const data = overview.data
@@ -65,7 +65,8 @@ function AppsPanel({ view, draft, search }: { view: AppsView; draft: Draft; sear
           source={view.source}
           id={view.id}
           overview={data}
-          onBack={() => navigate(search)}
+          onBack={() => navigate(before)}
+          backLabel={t(before.startsWith(INSTALL_PATH) ? "apps.store.back" : "apps.store.backToApp")}
         />
       )
       break
@@ -112,13 +113,20 @@ export default function AppsPage() {
   const view = viewOf(location)
   const app = view.kind === "app" ? view.app : ""
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({})
-  const [search, setSearch] = useState(INSTALL_PATH)
-  const back = view.kind === "install" ? searchPath(view.source, view.q) : search
-  if (search !== back) setSearch(back)
+  const [before, setBefore] = useState(INSTALL_PATH)
+  const back =
+    view.kind === "install"
+      ? searchPath(view.source, view.q)
+      : view.kind === "app"
+        ? appPath(view.app, view.tab)
+        : view.kind === "store"
+          ? before
+          : INSTALL_PATH
+  if (before !== back) setBefore(back)
   return (
     <AppsPanel
       view={view}
-      search={search}
+      before={before}
       draft={{ text: drafts[app] ?? "", onChange: (text) => setDrafts((d) => ({ ...d, [app]: text })) }}
     />
   )

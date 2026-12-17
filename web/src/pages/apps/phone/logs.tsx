@@ -119,13 +119,17 @@ function LogsView({ device }: { device: Device }) {
   )
 }
 
-export function LogsPage({ device, live }: PhoneProps) {
+export function LogsPage({ device, live, overview, reload }: PhoneProps) {
   return (
     <>
       <PhoneHead title={t("devices.logs.title")} />
       <Page>
         <p className="text-sm text-muted-foreground">{t("devices.logs.description")}</p>
-        {live ? <LogsView device={device} /> : <NeedsPhone text={t("apps.phone.logs.needsPhone")} />}
+        {live ? (
+          <LogsView device={device} />
+        ) : (
+          <NeedsPhone overview={overview} reload={reload} text={t("apps.phone.logs.needsPhone")} />
+        )}
       </Page>
     </>
   )

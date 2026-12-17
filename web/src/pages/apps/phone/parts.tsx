@@ -1,11 +1,11 @@
-import { AppHeader, Button, Callout, Dialog, DialogContent } from "@popcan/ui"
+import { AppHeader, Button, Dialog, DialogContent, Skeleton } from "@popcan/ui"
 import { type ReactNode } from "react"
 import type { AppOverview, Device, DevicePrefs, DevicePrefsPatch } from "../../../api/api.gen"
 import { t } from "../../../i18n"
 import { kitProps } from "../../../i18n/kit.gen"
 import { navigate } from "../../../lib/router"
-import { phonePath } from "../../apps-model"
-import { ErrorLine } from "../parts"
+import { phonePath, phoneTrouble } from "../../apps-model"
+import { ErrorLine, PhoneNotice } from "../parts"
 
 export interface PhoneProps {
   device: Device
@@ -32,14 +32,11 @@ export function PhoneHead({ title, subtitle, actions }: { title: string; subtitl
   )
 }
 
-export function NeedsPhone({ text }: { text: string }) {
-  return (
-    <Callout tone="neutral" title={t("apps.phone.notReady")}>
-      {text}{" "}
-      <Button size="sm" onClick={() => navigate(phonePath())}>
-        {t("apps.phone.title")}
-      </Button>
-    </Callout>
+export function NeedsPhone({ overview, text, reload }: Pick<PhoneProps, "overview" | "reload"> & { text: string }) {
+  return phoneTrouble(overview.phone) ? (
+    <PhoneNotice phone={overview.phone} text={text} reload={reload} />
+  ) : (
+    <Skeleton className="h-20 w-full rounded-xl" />
   )
 }
 

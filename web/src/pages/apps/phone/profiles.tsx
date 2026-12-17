@@ -80,7 +80,7 @@ export function ProfilesPage({ device, overview, live, reload }: PhoneProps) {
         <p className="text-sm text-muted-foreground">{t("apps.phone.profiles.text")}</p>
         <ErrorLine text={error} />
         {!live ? (
-          <NeedsPhone text={t("apps.phone.profiles.needsPhone")} />
+          <NeedsPhone overview={overview} reload={reload} text={t("apps.phone.profiles.needsPhone")} />
         ) : !supported ? (
           <Empty title={t("apps.phone.cannot")} description={t("apps.phone.cannotText")} />
         ) : profiles.error && !profiles.data ? (

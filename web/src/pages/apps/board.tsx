@@ -12,7 +12,7 @@ import {
   type AppGroupId,
 } from "@popcan/ui"
 import { useMemo, useState } from "react"
-import { deviceStart, type AppOverview } from "../../api/api.gen"
+import type { AppOverview } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { navigate } from "../../lib/router"
@@ -25,14 +25,12 @@ import {
   lineOf,
   LIST_PATH,
   liveDisplay,
-  needsStart,
   phoneTrouble,
   shownApps,
   stateOf,
-  troubleText,
 } from "../apps-model"
 import { lookOf } from "./look"
-import { ErrorLine, Page, Title, useAct } from "./parts"
+import { Page, PhoneNotice, Title } from "./parts"
 
 const BUSY = new Set<AppGroupId>(["needs-you", "in-use", "next"])
 const PICTURE_MS = 15_000
@@ -51,30 +49,6 @@ function Picture({ display }: { display: number }) {
       className="size-full object-cover object-top"
       onError={() => setBroken(at)}
     />
-  )
-}
-
-export function PhoneNotice({ overview, reload }: { overview: AppOverview; reload: () => void }) {
-  const { busy, error, act } = useAct(reload)
-  const trouble = phoneTrouble(overview.phone)
-  if (!trouble) return null
-  const text = troubleText(trouble)
-  return (
-    <Callout
-      role="status"
-      tone={trouble === "failed" || trouble === "missing" ? "danger" : "neutral"}
-      title={text.title}
-      actions={
-        needsStart(trouble) ? (
-          <Button size="sm" loading={busy === "start"} onClick={() => act("start", () => deviceStart())}>
-            {t("apps.phone.start")}
-          </Button>
-        ) : undefined
-      }
-    >
-      {text.text}
-      <ErrorLine text={error} />
-    </Callout>
   )
 }
 
@@ -104,7 +78,7 @@ export function Board({
       <Page>
         {overview ? (
           <>
-            <PhoneNotice overview={overview} reload={reload} />
+            <PhoneNotice phone={overview.phone} reload={reload} />
             {busy.length > 0 ? (
               <AppBoard>
                 {busy.map(({ row, state }) => {

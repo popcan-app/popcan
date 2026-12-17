@@ -314,11 +314,13 @@ export function StorePage({
   id,
   overview,
   onBack,
+  backLabel,
 }: {
   source: string
   id: string
   overview: AppOverview | undefined
   onBack: () => void
+  backLabel: string
 }) {
   const sources = useQuery("apps:store:sources", () => appsStoreSources())
   const page = useQuery(`apps:store:${source}:${id}`, () => appsStoreApp({ source, id }))
@@ -387,7 +389,7 @@ export function StorePage({
         {...kitProps.appHeader}
         title={name}
         back={{ always: true, onClick: onBack }}
-        labels={{ ...kitProps.appHeader.labels, back: t("apps.store.back") }}
+        labels={{ ...kitProps.appHeader.labels, back: backLabel }}
       />
       <div className="min-w-0" onErrorCapture={onLost}>
         <Page>{body}</Page>

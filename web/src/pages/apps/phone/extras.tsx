@@ -112,7 +112,7 @@ function ExtraCard({ s, running, onAsk }: { s: ExtraStatus; running: boolean; on
 
 const BUSY_MS = 5_000
 
-export function ExtrasPage({ live: running, overview: apps }: PhoneProps) {
+export function ExtrasPage({ live: running, overview: apps, reload }: PhoneProps) {
   const [working, setWorking] = useState(false)
   const overview = useQuery(`device-extras:${running}`, () => deviceExtras(), working ? BUSY_MS : 0)
   useReloadOn(apps, overview.reload)
@@ -150,7 +150,7 @@ export function ExtrasPage({ live: running, overview: apps }: PhoneProps) {
       <PhoneHead title={t("devices.extras.title")} />
       <Page>
         <p className="text-sm text-muted-foreground">{t("devices.extras.hint")}</p>
-        {running ? null : <NeedsPhone text={t("apps.phone.extras.needsPhone")} />}
+        {running ? null : <NeedsPhone overview={apps} reload={reload} text={t("apps.phone.extras.needsPhone")} />}
         {extras.map((s) => (
           <Panel key={s.name} padding="lg">
             <ExtraCard s={s} running={running} onAsk={setPending} />
