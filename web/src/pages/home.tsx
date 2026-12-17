@@ -73,6 +73,7 @@ import {
   X,
   Zap,
   type LucideIcon,
+  Table2,
 } from "lucide-react"
 import { createElement, useState, useSyncExternalStore, type ReactNode } from "react"
 import {
@@ -105,6 +106,7 @@ import { blockLabels, sizeLabels } from "../lib/widget-labels"
 import { REVEAL_MS, WidgetTaps, aligned, type Press } from "../lib/widget-taps"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
+import { ViewTableDialog, type ViewTableRef } from "../lib/view-table-dialog"
 import { FailingNote } from "./automation"
 import { failingNames } from "./automation-model"
 import { runStatus } from "./tasks-model"
@@ -207,6 +209,7 @@ interface Handlers {
   onShot: (shot: ShotView) => void
   onPress: (pressed: Pressed) => void
   onReveal: (w: HomeWidget, path: string) => void
+  onTable: (table: ViewTableRef) => void
 }
 
 function askForWidget() {
@@ -334,6 +337,7 @@ function Widget({
   onShot,
   onPress,
   onReveal,
+  onTable,
   now,
 }: {
   w: HomeWidget
@@ -349,6 +353,7 @@ function Widget({
 } & Handlers) {
   const title = titleOf(w)
   const actions = actionsOf(w)
+  const { table, skill } = w
   const accent = w.accent as WidgetAccent
   const menu = arrange ? (
     <span className="flex gap-0.5">
@@ -380,6 +385,7 @@ function Widget({
       title={title}
       accent={accent}
       size={w.size}
+      sizes={w.sizes?.length ? w.sizes : undefined}
       tone={w.tone}
       onSizeChange={(size) => onLook(size, w.tone)}
       onToneChange={(tone) => onLook(w.size, tone)}
@@ -389,6 +395,14 @@ function Widget({
     >
       {w.body.link && (
         <DropdownMenuItem onSelect={() => navigate(w.body.link ?? "/")}>{t("home.widget.open")}</DropdownMenuItem>
+      )}
+      {table && skill && (
+        <DropdownMenuItem
+          onSelect={() => onTable({ skill, view: table.view, title: table.title || title, size: w.size })}
+        >
+          <Table2 aria-hidden />
+          {t("home.widget.openTable")}
+        </DropdownMenuItem>
       )}
     </WidgetLookMenu>
   )
@@ -414,6 +428,11 @@ function Widget({
         footer={
           <>
             <FailingNote names={failingNames(failingLabels(kit, w.failing))} />
+            {w.viewError && (
+              <p className="line-clamp-2 text-xs text-warn" dir="auto" title={w.viewError}>
+                {t("home.widget.stale", { reason: w.viewError })}
+              </p>
+            )}
             {offline !== undefined && (
               <p className="text-xs text-muted-foreground">{t("home.widget.offline", { time: clock(offline) })}</p>
             )}
@@ -758,6 +777,7 @@ export default function Page() {
   const [notice, setNotice] = useState<TapNotice>()
   const [shot, setShot] = useState<ShotView>()
   const [form, setForm] = useState<Pressed>()
+  const [table, setTable] = useState<ViewTableRef>()
   const data = (local && local.base === q.data ? local.value : q.data) ?? last?.data
   const offline = q.error ? last?.at : undefined
   const items = data?.items ?? []
@@ -816,7 +836,9 @@ export default function Page() {
     taps.set(w, path, { opening: true })
     try {
       const id = w.id.slice(w.source.length + 1)
-      const secret = readSecret(await widgetsReveal({ id }, { block, updatedAt: w.updatedAt ?? 0 }))
+      const secret = readSecret(
+        await widgetsReveal({ id }, { block, updatedAt: w.updatedAt ?? 0, size: w.sizes?.length ? w.size : undefined }),
+      )
       if (taps.opened(w, path, secret ? { secret } : { failed: true }) && secret)
         setTimeout(() => taps.hide(w.id, path), REVEAL_MS)
     } catch {
@@ -924,6 +946,7 @@ export default function Page() {
                     onShot={setShot}
                     onPress={onPress}
                     onReveal={(...args) => void reveal(...args)}
+                    onTable={setTable}
                   />
                 ))}
                 {arrange && <AddWidgetTile {...kitProps.addWidgetTile} onClick={askForWidget} />}
@@ -955,6 +978,7 @@ export default function Page() {
         </div>
       </div>
       <ShotDialog shot={shot} onClose={() => setShot(undefined)} />
+      <ViewTableDialog of={table} onClose={() => setTable(undefined)} />
       <ActionDialog
         target={form?.target}
         onClose={() => setForm(undefined)}

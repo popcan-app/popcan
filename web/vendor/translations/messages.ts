@@ -939,6 +939,8 @@ export type MessageKey =
   | "cards.widget.save"
   | "cards.widget.saveFailed"
   | "cards.widget.saved"
+  | "cards.widget.stale"
+  | "cards.widget.stored"
   | "cards.widget.theme"
   | "commands.empty"
   | "commands.group.actions"
@@ -1520,6 +1522,8 @@ export type MessageKey =
   | "home.widget.noData"
   | "home.widget.offline"
   | "home.widget.open"
+  | "home.widget.openTable"
+  | "home.widget.stale"
   | "hosting.need.description"
   | "hosting.need.title"
   | "hosting.off.action"
@@ -3169,6 +3173,7 @@ export type MessageKey =
   | "skillsp.need.camera"
   | "skillsp.need.codes"
   | "skillsp.need.db"
+  | "skillsp.need.dbRead"
   | "skillsp.need.devices"
   | "skillsp.need.devicesControl"
   | "skillsp.need.devicesShell"
@@ -3308,6 +3313,11 @@ export type MessageKey =
   | "skillsp.trace.title"
   | "skillsp.tree"
   | "skillsp.version"
+  | "skillsp.view.drawnAt"
+  | "skillsp.view.error"
+  | "skillsp.view.never"
+  | "skillsp.view.wallet"
+  | "skillsp.view.widget"
   | "stash.bindings.add"
   | "stash.bindings.site"
   | "stash.bound.bind"
@@ -5259,6 +5269,25 @@ export type MessageKey =
   | "usage.where.plan"
   | "usage.where.seconds"
   | "usage.where.title"
+  | "views.table.addFilter"
+  | "views.table.back"
+  | "views.table.column"
+  | "views.table.condition"
+  | "views.table.empty"
+  | "views.table.failed"
+  | "views.table.filters"
+  | "views.table.no"
+  | "views.table.noMatch"
+  | "views.table.op.contains"
+  | "views.table.op.empty"
+  | "views.table.op.from"
+  | "views.table.op.is"
+  | "views.table.op.to"
+  | "views.table.openRow"
+  | "views.table.removeFilter"
+  | "views.table.search"
+  | "views.table.value"
+  | "views.table.yes"
   | "wallet.action.busy"
   | "wallet.action.missing"
   | "wallet.action.started"
@@ -5498,6 +5527,7 @@ export type MessageKey =
   | "wallet.subs.tag.unused"
   | "wallet.subs.year.charges"
   | "wallet.subs.year.nothing"
+  | "wallet.table.open"
   | "wallet.tag.today"
   | "wallet.tag.used"
   | "wallet.tickets.addToCalendar"
@@ -5651,6 +5681,7 @@ export interface MessageArgs {
   "cards.wallet.left": { count: number }
   "cards.widget.replaces": { id: string | number }
   "cards.widget.saveFailed": { reason: string | number }
+  "cards.widget.stale": { reason: string | number }
   "contacts.access.apps.chosen": { contacts: number; device: string | number; labels: number }
   "contacts.access.apps.visible": { count: number; device: string | number }
   "contacts.audit.merge": { drop: string | number; keep: string | number }
@@ -5756,6 +5787,7 @@ export interface MessageArgs {
   "home.widget.later": { title: string | number }
   "home.widget.more": { count: string | number }
   "home.widget.offline": { time: string | number }
+  "home.widget.stale": { reason: string | number }
   "hosting.page.status": { plans: number; providers: number }
   "hosting.provider.plans": { name: string | number }
   "hostingp.plan.cpu": { count: number }
@@ -5998,6 +6030,7 @@ export interface MessageArgs {
   "skillsp.folder.description": { skill: string | number }
   "skillsp.need.app": { app: string | number }
   "skillsp.need.appData": { app: string | number }
+  "skillsp.need.dbRead": { skill: string | number }
   "skillsp.need.host": { host: string | number }
   "skillsp.need.stashOtp": { entry: string | number }
   "skillsp.need.subdomains": { host: string | number }
@@ -6028,6 +6061,8 @@ export interface MessageArgs {
   "skillsp.trace.step": { name: string | number }
   "skillsp.trace.stepFailed": { name: string | number }
   "skillsp.trace.stepReplayed": { name: string | number }
+  "skillsp.view.drawnAt": { time: string | number }
+  "skillsp.view.error": { reason: string | number }
   "stash.card.ariaLabel": { brand: string | number; last: string | number }
   "stash.card.numberEnding": { last: string | number }
   "stash.copy.field": { label: string | number }
@@ -6359,6 +6394,7 @@ export interface MessageArgs {
   "usage.tokens.todayCaption": { tokens: string | number }
   "usage.where.label": { group: "chats" | "skills" | "tasks" | (string & {}) }
   "usage.where.seconds": { count: number }
+  "views.table.removeFilter": { filter: string | number }
   "wallet.cards.balance.value": { value: string | number }
   "wallet.cards.face.stamps": { have: string | number; total: string | number }
   "wallet.cards.logo": { name: string | number }

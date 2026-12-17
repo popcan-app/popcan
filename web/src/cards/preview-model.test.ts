@@ -121,3 +121,28 @@ test("a draft opens its own secret", () => {
   for (const path of ["blocks.2", "blocks.7", "face.code"]) expect(draftSecret(draft, path)).toBeUndefined()
   expect(draftSecret({}, "blocks.0")).toBeUndefined()
 })
+
+const sized = (text: string, size: string) => ({ ...view([{ type: "text", text }]), size })
+
+test("a kept widget is shown in the sizes a view drew, and is never offered to be saved", () => {
+  const kept = {
+    id: "orders",
+    draft: {},
+    view: sized("Small", "s"),
+    sizes: { s: sized("Small", "s"), l: sized("Large", "l"), w: { version: 9 }, huge: sized("Huge", "l") },
+    saved: true,
+    canSave: true,
+    stale: "x".repeat(2000),
+  }
+  const p = readPreview(kept)
+  expect(Object.keys(p?.drawn ?? {})).toEqual(["s", "l"])
+  expect(p).toMatchObject({ stored: true, canSave: false })
+  expect(p?.stale).toHaveLength(600)
+  expect(readPreview({ ...kept, saved: "yes" })).toMatchObject({ stored: false, drawn: {} })
+})
+
+test("pictures in every size are swapped or left out", () => {
+  const p = readPreview({ id: "orders", draft: {}, view: view([]), sizes: { m: view([image]) }, saved: true }, {})
+  expect(p?.imagesLeftOut).toBe(true)
+  expect(JSON.stringify(p?.drawn)).not.toContain("/media/")
+})

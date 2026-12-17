@@ -106,7 +106,7 @@ const errText = (err: unknown) => (err instanceof Error && err.message ? err.mes
 function approvedRefs(skills: readonly Skill[] | undefined): string[] {
   const out: string[] = []
   for (const s of skills ?? [])
-    for (const f of s.functions) if (f.status === "approved") out.push(`${s.slug}#${f.name}`)
+    for (const f of s.functions) if (f.status === "approved" && !f.view) out.push(`${s.slug}#${f.name}`)
   return out
 }
 

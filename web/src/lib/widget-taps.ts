@@ -53,6 +53,7 @@ export function tapRequest(w: HomeWidget, press: Press, key: string): TapRequest
   if (!action) return undefined
   const body: TapRequest = { action, version: w.updatedAt ?? 0, key }
   const { value, fields } = press
+  if (w.sizes?.length) body.size = w.size
   if (value?.kind === "check") body.done = value.done
   if (value?.kind === "count" && value.undo) body.undo = true
   if (value?.kind === "prompt") body.text = value.text
@@ -103,6 +104,7 @@ export class WidgetTaps {
   shown(w: HomeWidget): HomeWidget {
     const known = this.#newest.get(w.id)
     if (!known || newer(known, w) <= 0) return w
+    if (w.sizes?.length && known.size !== w.size) return w
     const { title, icon, accent, by, skill, body, definition, failing, paused, taps, updatedAt, rev } = known
     return { ...w, title, icon, accent, by, skill, body, definition, failing, paused, taps, updatedAt, rev }
   }

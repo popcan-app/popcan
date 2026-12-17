@@ -435,7 +435,15 @@ test("every need the server knows has a readable label", async () => {
   expect(needs.filter((n) => !Object.hasOwn(needKeys, n))).toEqual([])
   const p = permissionsOf(
     {
-      added: ["sms.send", "apps:*", "apps:com.example.a", "appdata:com.example.a", "odd", "stash.otp:bank"],
+      added: [
+        "sms.send",
+        "apps:*",
+        "apps:com.example.a",
+        "appdata:com.example.a",
+        "db:read:parcels",
+        "odd",
+        "stash.otp:bank",
+      ],
       removed: ["kv"],
       unchanged: [],
     },
@@ -446,11 +454,12 @@ test("every need the server knows has a readable label", async () => {
     "Open and stop any app",
     "Open and stop com.example.a",
     "Read the databases of com.example.a",
+    "Read the database of parcels",
     "odd",
     "Generate codes from the Stash entry bank",
     "Connect to any subdomain of example.com",
   ])
-  expect(p.added.map((x) => x.risky ?? false)).toEqual([true, true, false, true, false, true, false])
+  expect(p.added.map((x) => x.risky ?? false)).toEqual([true, true, false, true, true, false, true, false])
   expect(p.removed.map((x) => x.id)).toEqual(["need:kv"])
   expect(p.unchanged.map((x) => x.label)).toEqual(["Connect to api.example.com"])
 })
