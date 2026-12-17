@@ -20,6 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mcp"
+	"github.com/popcan-app/popcan/internal/models"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -47,6 +48,8 @@ type Agents struct {
 	Tasks  *tasks.Service
 	Usage  *usage.Service
 	Agent  *agent.Service
+	// Models routes calls of skills to the models the owner picked by role.
+	Models *models.Router
 	// External runs agent CLIs in their own containers.
 	External *host.Host
 	Repairs  *repair.Service
@@ -57,7 +60,7 @@ type Agents struct {
 	Box      *toolbox.Box
 }
 
-var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "wallet.read", "wallet.write", "data.read", "data.write", "inbox.write", "tasks.write"}
+var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "wallet.read", "wallet.write", "data.read", "data.write", "inbox.write", "tasks.write", "models.use"}
 
 func splitList(s string) []string {
 	var out []string
@@ -165,9 +168,17 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	ag.Usage = usage.New(q, now, time.Local).Configure(usage.Config{
+		Prices: func(ctx context.Context) string { return a.Settings.Get(ctx, "usage.prices") },
+		MonthlyBudget: func(ctx context.Context) int64 {
+			return int64(a.Settings.Int(ctx, "usage.monthlyBudgetUsd")) * 1_000_000
+		},
+	})
+	a.wireModels(now)
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
 		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Codes: a.skillCodes(),
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
+		AI:           ag.Models,
 		Traces:       a.Traces,
 		SignIns:      skillSignIns{a},
 		Asks:         skillAsks{a},
@@ -195,12 +206,6 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Skills.SetRemote(mirror)
 	skills.RegisterRemote(a.API, mirror)
 
-	ag.Usage = usage.New(q, now, time.Local).Configure(usage.Config{
-		Prices: func(ctx context.Context) string { return a.Settings.Get(ctx, "usage.prices") },
-		MonthlyBudget: func(ctx context.Context) int64 {
-			return int64(a.Settings.Int(ctx, "usage.monthlyBudgetUsd")) * 1_000_000
-		},
-	})
 	usage.Register(a.API, ag.Usage, func(ctx context.Context) int64 { return int64(a.Settings.Int(ctx, "agent.dailyTokenBudget")) })
 	a.background(ctx, func(ctx context.Context) {
 		t := time.NewTicker(time.Hour)
@@ -311,7 +316,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		},
 	}))
 
-	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork}
+	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Providers: models.Providers}
 	if a.Surfaces.Stash != nil {
 		deps.Secrets = stash.New(a.Surfaces.Stash)
 	}
@@ -323,6 +328,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	deps.External = ext
 	ag.External = ext
 	ag.Agent = agent.New(deps)
+	ag.Models.Connect(ag.Agent)
 	if err := ag.Agent.ImportLegacy(ctx); err != nil {
 		a.Log.Warn("agent key import failed")
 	}

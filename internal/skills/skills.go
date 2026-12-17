@@ -19,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
@@ -46,7 +47,7 @@ const (
 	StatusPending  = "pending"
 )
 
-var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "codes", "traffic", "wallet.read", "wallet"}
+var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "codes", "traffic", "wallet.read", "wallet", "ai"}
 
 var stashSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
@@ -147,11 +148,13 @@ type Deps struct {
 	Assets     *assets.Service
 	Sharpen    *sharpen.Service
 	Wallet     *wallet.Service
-	Notify     func(ctx context.Context, owner, title, body string) error
-	Mail       Mail
-	SMS        SMS
-	Codes      Codes
-	SignIns    SignIns
+	// AI makes the calls of the ai module; the keys stay behind it.
+	AI      ai.Service
+	Notify  func(ctx context.Context, owner, title, body string) error
+	Mail    Mail
+	SMS     SMS
+	Codes   Codes
+	SignIns SignIns
 	// Asks reaches the owner, who agrees before a function pays, sends or deletes. Without it nothing is asked, as in tests.
 	Asks Asks
 	// Hide is applied to what a run leaves behind: its artifacts and its tape.

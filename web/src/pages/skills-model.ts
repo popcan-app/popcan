@@ -450,6 +450,7 @@ export const needKeys: Readonly<Record<string, MessageKey>> = {
   widgets: "skillsp.need.widgets",
   notify: "skillsp.need.notify",
   sandbox: "skillsp.need.sandbox",
+  ai: "skillsp.need.ai",
   keyboard: "skillsp.need.keyboard",
   camera: "skillsp.need.camera",
   mail: "skillsp.need.mail",

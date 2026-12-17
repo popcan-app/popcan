@@ -295,7 +295,7 @@ func (s *Service) gate(ctx context.Context, connection string) (Settings, db.Age
 		if err := s.d.External.Ready(ctx, r.Provider); err != nil {
 			return st, db.AgentConnection{}, err
 		}
-	} else if r.SecretID == "" || s.d.Secrets == nil {
+	} else if !keyless(r) && (r.SecretID == "" || s.d.Secrets == nil) {
 		return st, db.AgentConnection{}, ErrNoKey
 	}
 	if s.overBudget(ctx, st) {

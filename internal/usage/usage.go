@@ -128,6 +128,10 @@ func (s *Service) RecordTokens(ctx context.Context, t Tokens) error {
 	case KindTask, KindChat, KindClient:
 		row.Kind, row.Subject, row.Label = t.Source, t.SourceID, t.Label
 		return s.add(ctx, row)
+	case KindSkill:
+		// Requests of a skill's row are its runs.
+		row.Kind, row.Subject, row.Model, row.Label, row.Requests = KindSkill, t.SourceID, "", t.Label, 0
+		return s.add(ctx, row)
 	}
 	return nil
 }

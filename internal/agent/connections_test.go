@@ -124,6 +124,12 @@ func TestConnectRejects(t *testing.T) {
 		{"base relative", func(n *agent.NewConnection) { n.BaseURL = "/v1" }},
 		{"empty key", func(n *agent.NewConnection) { n.APIKey = "  " }},
 		{"key newline", func(n *agent.NewConnection) { n.APIKey = "a\nb" }},
+		{"openai without a key", func(n *agent.NewConnection) { n.Provider, n.APIKey = agent.ProviderOpenAI, "" }},
+		{"gemini without a key", func(n *agent.NewConnection) { n.Provider, n.APIKey = agent.ProviderGemini, "" }},
+		{"compatible without an address", func(n *agent.NewConnection) { n.Provider = agent.ProviderCompatible }},
+		{"compatible with a broken key", func(n *agent.NewConnection) {
+			n.Provider, n.BaseURL, n.APIKey = agent.ProviderCompatible, "http://10.0.0.2", "a\nb"
+		}},
 		{"key huge", func(n *agent.NewConnection) { n.APIKey = strings.Repeat("k", 4097) }},
 	}
 	for _, c := range cases {
@@ -609,5 +615,36 @@ func TestURLBatchAsksTheOwner(t *testing.T) {
 	e.model.turns = []agent.Response{toolUse("tu_2", "assets_save", `{"urls":[`+strings.Repeat(long+",", 4)+long+`]}`)}
 	if _, v = run(t, e, "save"); len(e.asks.asked) != 0 || !strings.Contains(viewText(v), "too long for the owner") {
 		t.Fatalf("%v %s", e.asks.asked, viewText(v))
+	}
+}
+
+func TestAServerWithoutAKey(t *testing.T) {
+	e := setup(t)
+	ctx := t.Context()
+	before := e.keys.Len()
+	home, err := e.svc.Connect(ctx, agent.NewConnection{Name: "Home", Provider: agent.ProviderCompatible, Model: "qwen", BaseURL: "http://192.168.1.20:11434/v1/"})
+	if err != nil || home.KeySet || !home.Local || home.BaseURL != "http://192.168.1.20:11434/v1" || e.keys.Len() != before {
+		t.Fatalf("%+v %v", home, err)
+	}
+	away, err := e.svc.Connect(ctx, agent.NewConnection{Name: "Away", Provider: agent.ProviderCompatible, Model: "qwen", BaseURL: "https://models.example.com/v1", APIKey: "k"})
+	if err != nil || !away.KeySet || away.Local {
+		t.Fatalf("%+v %v", away, err)
+	}
+	if _, err := e.svc.MakeDefault(ctx, home.ID); err != nil {
+		t.Fatal(err)
+	}
+	run(t, e, "hello")
+	if last := (*e.got)[len(*e.got)-1]; last.conn.ID != home.ID || last.key != "" {
+		t.Fatalf("%+v", last)
+	}
+	tg, err := e.svc.ModelTarget(ctx, home.ID)
+	if err != nil || tg.Provider == nil || tg.Model != "qwen" {
+		t.Fatalf("%+v %v", tg, err)
+	}
+	if _, err := e.svc.ModelTarget(ctx, "conn_none"); !errors.Is(err, agent.ErrConnNotFound) {
+		t.Fatal(err)
+	}
+	if err := e.svc.Disconnect(ctx, home.ID, false); err != nil || e.keys.Len() != before+1 {
+		t.Fatal(err, e.keys.Len())
 	}
 }

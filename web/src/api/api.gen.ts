@@ -73,11 +73,13 @@ export type AgentChatUpdateRequest = {
 }
 
 export type AgentConnectionCreateRequest = {
-  apiKey: string
+  /** Only compatible may go without one */
+  apiKey?: string
+  /** Needed for compatible; the only way to reach an address on the home network */
   baseUrl?: string
   model: string
   name: string
-  provider: "anthropic"
+  provider: "anthropic" | "openai" | "compatible" | "gemini"
 }
 
 export type AgentConnectionUpdateRequest = {
@@ -2469,6 +2471,12 @@ export type Meta = {
   version?: string
 }
 
+export type ModelRoleSetRequest = {
+  connection: string
+  /** Empty uses the connection's own model */
+  model?: string
+}
+
 export type ModelConnection = {
   baseUrl?: string
   createdAt: number
@@ -2479,10 +2487,12 @@ export type ModelConnection = {
   kind: "model" | "external"
   /** When the limit of the owner's plan resets */
   limitUntil?: number
+  /** The address is on this server or the home network, and nothing sent there leaves it */
+  local?: boolean
   /** Empty when the external agent picks its own */
   model: string
   name: string
-  /** anthropic, or the id of the external agent */
+  /** anthropic, openai, compatible (any server with OpenAI's API), gemini, or the id of the external agent */
   provider: string
   /** Signs in to the external agent from a terminal on the server instead of the panel */
   signInCommand?: string
@@ -2491,6 +2501,26 @@ export type ModelConnection = {
   testError?: string
   testOk: boolean
   testedAt?: number
+}
+
+export type ModelRole = {
+  /** The host that gets the data of this role */
+  address?: string
+  /** The owner's pick; empty when none is set */
+  connection?: string
+  connectionName?: string
+  /** The role this one falls back to while it has no pick */
+  from?: string
+  /** The host is on this server or the home network */
+  local: boolean
+  /** The owner's pick; empty for the connection's own model */
+  model?: string
+  /** Why skills cannot use the role now */
+  problem?: "unset" | "external" | "consent" | "key"
+  provider?: string
+  role: "agent" | "fast" | "vision" | "image" | "stt" | "tts" | "embedding"
+  /** The model calls of this role go to */
+  usedModel?: string
 }
 
 export type NamedLease = {
@@ -5312,6 +5342,21 @@ export function mailMessagesUpdate(params: { id: string }, body: MailMessagePatc
 /** Send a message or a reply through the mailbox's outgoing server */
 export function mailSend(body: MailSendInput, options?: RequestOptions): Promise<MailMessage> {
   return request<MailMessage>("POST", `/api/v1/mail/send`, undefined, body, options)
+}
+
+/** Take a kind of work back (owner only) */
+export function modelRoleClear(params: { role: "fast" | "vision" | "image" | "stt" | "tts" | "embedding" }, options?: RequestOptions): Promise<ModelRole> {
+  return request<ModelRole>("DELETE", `/api/v1/models/roles/${encodeURIComponent(String(params.role))}`, undefined, undefined, options)
+}
+
+/** Give a kind of work to a connection (owner only) */
+export function modelRoleSet(params: { role: "agent" | "fast" | "vision" | "image" | "stt" | "tts" | "embedding" }, body: ModelRoleSetRequest, options?: RequestOptions): Promise<ModelRole> {
+  return request<ModelRole>("PUT", `/api/v1/models/roles/${encodeURIComponent(String(params.role))}`, undefined, body, options)
+}
+
+/** Which model does which kind of work, and where the data of each goes */
+export function modelRoles(options?: RequestOptions): Promise<ModelRole[]> {
+  return request<ModelRole[]>("GET", `/api/v1/models/roles`, undefined, undefined, options)
 }
 
 /** Where an app's traffic goes */

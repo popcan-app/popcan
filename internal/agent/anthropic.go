@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/modelhttp"
 )
 
 const (
@@ -18,6 +20,7 @@ const (
 	AnthropicVersion = "2026-10-21"
 	fallbackBeta     = "server-side-fallback-2026-07-01"
 	maxResponseBytes = 16 << 20
+	ChatTimeout      = 10 * time.Minute
 )
 
 var fallbackModels = []string{"claude-sonnet-5-5", "claude-opus-5-5", "claude-opus-5", "claude-fable-5-1", "claude-fable-5-2"}
@@ -114,7 +117,10 @@ type anthropicResponse struct {
 }
 
 func (a *Anthropic) body(req Request) ([]byte, bool, error) {
-	ar := anthropicRequest{Model: req.Model, MaxTokens: req.MaxTokens, System: req.System, Messages: make([]anthropicMessage, 0, len(req.Messages)), CacheControl: &cacheControl{Type: "ephemeral"}}
+	ar := anthropicRequest{Model: req.Model, MaxTokens: req.MaxTokens, System: req.System, Messages: make([]anthropicMessage, 0, len(req.Messages))}
+	if req.CacheTTL != NoCache {
+		ar.CacheControl = &cacheControl{Type: "ephemeral"}
+	}
 	if req.CacheTTL == "1h" {
 		ar.CacheControl.TTL = "1h"
 	}
@@ -183,7 +189,7 @@ func (a *Anthropic) Complete(ctx context.Context, req Request) (Response, error)
 	}
 	client := a.HTTP
 	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Minute}
+		client = modelhttp.New(a.BaseURL, ChatTimeout)
 	}
 	retries := a.Retries
 	switch {

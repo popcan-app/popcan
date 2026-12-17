@@ -81,6 +81,7 @@ import {
   toMessages,
 } from "./agent-model"
 import { Approvals } from "./agent-approvals"
+import { ModelRoles } from "./agent-roles"
 import { PromptRules } from "./agent-rules"
 import { ScreenFrame } from "./screen-frame"
 import { kitProps } from "../i18n/kit.gen"
@@ -521,6 +522,7 @@ function ConnectionsView({
         ) : (
           <Connections list={list} status={status} onChanged={onChanged} />
         )}
+        {list.data ? <ModelRoles connections={list.data} onChanged={onChanged} /> : null}
         <McpClients />
       </div>
     </ScrollArea>

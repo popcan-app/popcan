@@ -91,6 +91,7 @@ export const SCOPES = [
   "devices.control",
   "devices.shell",
   "net.fetch",
+  "models.use",
   "sandbox.exec",
 ] as const
 

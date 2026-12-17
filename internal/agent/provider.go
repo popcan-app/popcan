@@ -26,6 +26,8 @@ type Block struct {
 	MIME      string          `json:"mime,omitempty"`
 	Data      []byte          `json:"data,omitempty"`
 	Raw       json.RawMessage `json:"raw,omitempty"`
+	// Sig is what a provider wants back unchanged with this block; the others ignore it.
+	Sig string `json:"sig,omitempty"`
 	// Card is shown to the owner and never sent to a model.
 	Card *ChatCard `json:"card,omitempty"`
 }
@@ -56,7 +58,13 @@ type Request struct {
 	Tools     []ToolDef
 	MaxTokens int
 	CacheTTL  string
+	// Schema asks for an answer that is JSON of this shape, where the provider has a mode for it. Nothing promises the
+	// answer fits, so the prompt still says which shape, and the caller checks.
+	Schema json.RawMessage
 }
+
+// NoCache is the CacheTTL of a call whose prompt will not come again.
+const NoCache = "off"
 
 type Usage struct {
 	Input      int64

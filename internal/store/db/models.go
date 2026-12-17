@@ -594,6 +594,13 @@ type MailOutbox struct {
 	UpdatedAt int64
 }
 
+type ModelRole struct {
+	Role       string
+	Connection string
+	Model      string
+	UpdatedAt  int64
+}
+
 type NetDaily struct {
 	Day         string
 	Device      string

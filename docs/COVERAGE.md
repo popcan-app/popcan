@@ -47,6 +47,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |
 | panel: Agent tools keep device work for the whole turn, display-pixel screenshots and crops, scroll by swipe, ordered UI tree (not in the design, DECISIONS 103) | /agent/:id | agent-chat-get | done |
 | panel: External agents: set up, sign in, model, remove (not in the design) | /agent | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
+| panel: Models by role: connection, model, where the data goes, consent for skills (not in the design) | /agent | model-roles, model-role-set, model-role-clear, settings-put | done |
 
 ## Pages/Agent data
 

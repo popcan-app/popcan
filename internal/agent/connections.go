@@ -10,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/modelhttp"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -27,12 +28,16 @@ var (
 const (
 	MaxConnections    = 16
 	ProviderAnthropic = "anthropic"
-	KeyReader         = "Agent"
-	testPrompt        = "Reply with the single word OK."
-	LegacyKeySetting  = "agent.apiKey"
+	ProviderOpenAI    = "openai"
+	// ProviderCompatible is any server that speaks OpenAI's API at an address of the owner; it may have no key.
+	ProviderCompatible = "compatible"
+	ProviderGemini     = "gemini"
+	KeyReader          = "Agent"
+	testPrompt         = "Reply with the single word OK."
+	LegacyKeySetting   = "agent.apiKey"
 )
 
-var ProviderKinds = []string{ProviderAnthropic}
+var ProviderKinds = []string{ProviderAnthropic, ProviderOpenAI, ProviderCompatible, ProviderGemini}
 
 var legacySettings = []string{"agent.provider", "agent.model", LegacyKeySetting, "agent.baseUrl"}
 
@@ -40,9 +45,10 @@ type ModelConnection struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Kind      string `json:"kind" enum:"model,external" doc:"model is an API key for a model; external is an agent CLI with its own sign-in"`
-	Provider  string `json:"provider" doc:"anthropic, or the id of the external agent"`
+	Provider  string `json:"provider" doc:"anthropic, openai, compatible (any server with OpenAI's API), gemini, or the id of the external agent"`
 	Model     string `json:"model" doc:"Empty when the external agent picks its own"`
 	BaseURL   string `json:"baseUrl,omitempty"`
+	Local     bool   `json:"local,omitempty" doc:"The address is on this server or the home network, and nothing sent there leaves it"`
 	KeySet    bool   `json:"keySet"`
 	Default   bool   `json:"default"`
 	TestedAt  int64  `json:"testedAt,omitempty"`
@@ -73,7 +79,7 @@ type Target struct {
 }
 
 func connFromRow(r db.AgentConnection) ModelConnection {
-	return ModelConnection{ID: r.ID, Name: r.Name, Kind: r.Kind, Provider: r.Provider, Model: r.Model, BaseURL: r.BaseUrl, KeySet: r.SecretID != "", Default: r.IsDefault == 1, TestedAt: r.TestedAt, TestOK: r.TestOk == 1, TestError: r.TestError, CreatedAt: r.CreatedAt}
+	return ModelConnection{ID: r.ID, Name: r.Name, Kind: r.Kind, Provider: r.Provider, Model: r.Model, BaseURL: r.BaseUrl, Local: r.BaseUrl != "" && modelhttp.Local(r.BaseUrl), KeySet: r.SecretID != "", Default: r.IsDefault == 1, TestedAt: r.TestedAt, TestOK: r.TestOk == 1, TestError: r.TestError, CreatedAt: r.CreatedAt}
 }
 
 func (s *Service) conn(ctx context.Context, r db.AgentConnection) ModelConnection {
@@ -88,7 +94,7 @@ func (s *Service) conn(ctx context.Context, r db.AgentConnection) ModelConnectio
 	return c
 }
 
-func validModel(m string) bool {
+func ValidModel(m string) bool {
 	if m == "" || len(m) > 128 {
 		return false
 	}
@@ -127,6 +133,16 @@ func validKey(k string) bool {
 	return true
 }
 
+// keyFits: only a server of the owner may go without a key, and it has to have an address.
+func keyFits(provider, base, key string) bool {
+	if provider == ProviderCompatible {
+		return base != "" && (key == "" || validKey(key))
+	}
+	return validKey(key)
+}
+
+func keyless(r db.AgentConnection) bool { return r.Provider == ProviderCompatible && r.SecretID == "" }
+
 func (s *Service) Connections(ctx context.Context) ([]ModelConnection, error) {
 	rows, err := s.d.Q.ListAgentConnections(ctx)
 	if err != nil {
@@ -162,7 +178,7 @@ func (s *Service) Connect(ctx context.Context, n NewConnection) (ModelConnection
 	name := textcap.Line(n.Name, 60)
 	base := strings.TrimRight(strings.TrimSpace(n.BaseURL), "/")
 	key := strings.TrimSpace(n.APIKey)
-	if name == "" || !slices.Contains(ProviderKinds, n.Provider) || !validModel(n.Model) || !ValidBaseURL(base) || !validKey(key) {
+	if name == "" || !slices.Contains(ProviderKinds, n.Provider) || !ValidModel(n.Model) || !ValidBaseURL(base) || !keyFits(n.Provider, base, key) {
 		return ModelConnection{}, ErrConnInvalid
 	}
 	if s.d.Secrets == nil {
@@ -181,13 +197,18 @@ func (s *Service) Connect(ctx context.Context, n NewConnection) (ModelConnection
 }
 
 func (s *Service) insertConnection(ctx context.Context, name, provider, model, base, key string) (ModelConnection, error) {
-	secretID, err := s.d.Secrets.Put(ctx, "", secrets.Secret{Kind: secrets.KindKey, Name: "Agent: " + name, Value: key, Private: true})
-	if err != nil {
-		return ModelConnection{}, ErrNoKey
+	secretID := ""
+	if key != "" {
+		var err error
+		if secretID, err = s.d.Secrets.Put(ctx, "", secrets.Secret{Kind: secrets.KindKey, Name: "Agent: " + name, Value: key, Private: true}); err != nil {
+			return ModelConnection{}, ErrNoKey
+		}
 	}
 	id, err := s.insertRow(ctx, db.InsertAgentConnectionParams{Name: name, Kind: KindModel, Provider: provider, Model: model, BaseUrl: base, SecretID: secretID}, "conn_")
 	if err != nil {
-		_ = s.d.Secrets.Delete(ctx, secretID)
+		if secretID != "" {
+			_ = s.d.Secrets.Delete(ctx, secretID)
+		}
 		return ModelConnection{}, err
 	}
 	return s.Connection(ctx, id)
@@ -275,18 +296,34 @@ func (s *Service) target(ctx context.Context, r db.AgentConnection) (Target, err
 	if r.Kind == KindExternal {
 		return Target{External: r.Provider, Name: r.Name, Model: r.Model, Connection: r.ID}, nil
 	}
-	if r.SecretID == "" || s.d.Secrets == nil {
-		return Target{}, ErrNoKey
-	}
-	key, err := s.d.Secrets.Value(ctx, r.SecretID, KeyReader)
-	if err != nil || key == "" {
-		return Target{}, ErrNoKey
+	key := ""
+	if !keyless(r) {
+		if r.SecretID == "" || s.d.Secrets == nil {
+			return Target{}, ErrNoKey
+		}
+		var err error
+		if key, err = s.d.Secrets.Value(ctx, r.SecretID, KeyReader); err != nil || key == "" {
+			return Target{}, ErrNoKey
+		}
 	}
 	p, err := s.d.Providers(connFromRow(r), key)
 	if err != nil {
 		return Target{}, err
 	}
 	return Target{Provider: p, Model: r.Model, Connection: r.ID}, nil
+}
+
+// ModelTarget opens a model connection for a caller with its own consent, budget and usage checks, such as the router
+// of models. It never opens an external agent: the owner's plan is for the owner's chats.
+func (s *Service) ModelTarget(ctx context.Context, id string) (Target, error) {
+	r, err := s.connectionRow(ctx, id)
+	if err != nil {
+		return Target{}, err
+	}
+	if r.Kind == KindExternal {
+		return Target{}, ErrOwnerOnly
+	}
+	return s.target(ctx, r)
 }
 
 func (s *Service) Test(ctx context.Context, id string) (ModelConnection, error) {
@@ -329,7 +366,7 @@ func (s *Service) ImportLegacy(ctx context.Context) error {
 		}
 		if n == 0 {
 			model, _ := s.d.Q.GetSetting(ctx, "agent.model")
-			if !validModel(model) {
+			if !ValidModel(model) {
 				model = "claude-sonnet-5-5"
 			}
 			base, _ := s.d.Q.GetSetting(ctx, "agent.baseUrl")

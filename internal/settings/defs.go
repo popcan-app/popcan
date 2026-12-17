@@ -58,6 +58,7 @@ var Builtin = []Def{
 	{Key: "agent.httpFetch", Kind: Bool, Default: "true", Group: "agent", Owner: true},
 	{Key: "agent.httpAllow", Kind: String, Default: "*", Group: "agent", Owner: true},
 	{Key: "agent.httpDeny", Kind: String, Default: "", Group: "agent", Owner: true},
+	{Key: "models.consent", Kind: Bool, Default: "false", Group: "agent", Owner: true},
 	{Key: "mcp.enabled", Kind: Bool, Default: "true", Group: "agent"},
 	{Key: "traces.keepDays", Kind: Int, Default: "7", Min: 1, Max: 90, Group: "agent", Owner: true},
 	{Key: "traces.maxMiB", Kind: Int, Default: "512", Min: 16, Max: 1 << 16, Group: "agent", Owner: true},

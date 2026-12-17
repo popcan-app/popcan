@@ -274,11 +274,12 @@
         "additionalProperties": false,
         "properties": {
           "apiKey": {
+            "description": "Only compatible may go without one",
             "maxLength": 4096,
-            "minLength": 1,
             "type": "string"
           },
           "baseUrl": {
+            "description": "Needed for compatible; the only way to reach an address on the home network",
             "maxLength": 512,
             "type": "string"
           },
@@ -294,7 +295,10 @@
           },
           "provider": {
             "enum": [
-              "anthropic"
+              "anthropic",
+              "openai",
+              "compatible",
+              "gemini"
             ],
             "type": "string"
           }
@@ -302,8 +306,7 @@
         "required": [
           "name",
           "provider",
-          "model",
-          "apiKey"
+          "model"
         ],
         "type": "object"
       },
@@ -9753,6 +9756,25 @@
         ],
         "type": "object"
       },
+      "Model-role-setRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "model": {
+            "description": "Empty uses the connection's own model",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection"
+        ],
+        "type": "object"
+      },
       "ModelConnection": {
         "additionalProperties": false,
         "properties": {
@@ -9785,6 +9807,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "local": {
+            "description": "The address is on this server or the home network, and nothing sent there leaves it",
+            "type": "boolean"
+          },
           "model": {
             "description": "Empty when the external agent picks its own",
             "type": "string"
@@ -9793,7 +9819,7 @@
             "type": "string"
           },
           "provider": {
-            "description": "anthropic, or the id of the external agent",
+            "description": "anthropic, openai, compatible (any server with OpenAI's API), gemini, or the id of the external agent",
             "type": "string"
           },
           "signInCommand": {
@@ -9832,6 +9858,68 @@
           "default",
           "testOk",
           "createdAt"
+        ],
+        "type": "object"
+      },
+      "ModelRole": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The host that gets the data of this role",
+            "type": "string"
+          },
+          "connection": {
+            "description": "The owner's pick; empty when none is set",
+            "type": "string"
+          },
+          "connectionName": {
+            "type": "string"
+          },
+          "from": {
+            "description": "The role this one falls back to while it has no pick",
+            "type": "string"
+          },
+          "local": {
+            "description": "The host is on this server or the home network",
+            "type": "boolean"
+          },
+          "model": {
+            "description": "The owner's pick; empty for the connection's own model",
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why skills cannot use the role now",
+            "enum": [
+              "unset",
+              "external",
+              "consent",
+              "key"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "agent",
+              "fast",
+              "vision",
+              "image",
+              "stt",
+              "tts",
+              "embedding"
+            ],
+            "type": "string"
+          },
+          "usedModel": {
+            "description": "The model calls of this role go to",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "local"
         ],
         "type": "object"
       },
@@ -28669,6 +28757,178 @@
         "summary": "Send a message or a reply through the mailbox's outgoing server",
         "tags": [
           "Mail"
+        ]
+      }
+    },
+    "/api/v1/models/roles": {
+      "get": {
+        "operationId": "model-roles",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ModelRole"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.read"
+            ]
+          }
+        ],
+        "summary": "Which model does which kind of work, and where the data of each goes",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
+    "/api/v1/models/roles/{role}": {
+      "delete": {
+        "operationId": "model-role-clear",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "enum": [
+                "fast",
+                "vision",
+                "image",
+                "stt",
+                "tts",
+                "embedding"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRole"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Take a kind of work back (owner only)",
+        "tags": [
+          "Agent"
+        ]
+      },
+      "put": {
+        "description": "For the role agent this makes the connection the default of the built-in agent and changes the connection's model.",
+        "operationId": "model-role-set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "enum": [
+                "agent",
+                "fast",
+                "vision",
+                "image",
+                "stt",
+                "tts",
+                "embedding"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Model-role-setRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelRole"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Give a kind of work to a connection (owner only)",
+        "tags": [
+          "Agent"
         ]
       }
     },
