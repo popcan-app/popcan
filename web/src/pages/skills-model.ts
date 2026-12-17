@@ -461,6 +461,7 @@ export const needKeys: Readonly<Record<string, MessageKey>> = {
   camera: "skillsp.need.camera",
   mail: "skillsp.need.mail",
   "mail.send": "skillsp.need.mailSend",
+  notifications: "skillsp.need.notifications",
   sms: "skillsp.need.sms",
   "sms.send": "skillsp.need.smsSend",
   calls: "skillsp.need.calls",

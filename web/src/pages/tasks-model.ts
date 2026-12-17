@@ -1,5 +1,5 @@
 import { formatTimeInput, type RunStep, type Schedule, type TaskStatus } from "@popcan/ui"
-import type { Chat, DeviceAndroidProfile, SkillRun, Task, UsageReport } from "../api/api.gen"
+import type { Chat, DeviceAndroidProfile, Filter, SkillRun, Task, UsageReport } from "../api/api.gen"
 import { locale, type MessageKey, t } from "../i18n"
 
 const num = (s: string, lo: number, hi: number): number | undefined => {
@@ -77,6 +77,98 @@ export function eventLabel(id: string): string {
   return key ? t(key) : id
 }
 
+export type HookKind = Filter["on"]
+
+export const HOOK_KINDS: readonly HookKind[] = ["notification", "mail", "sms", "call", "app-updated"]
+
+const hookKeys: Readonly<Record<HookKind, MessageKey>> = {
+  notification: "tasks.hook.kind.notification",
+  mail: "tasks.hook.kind.mail",
+  sms: "tasks.hook.kind.sms",
+  call: "tasks.hook.kind.call",
+  "app-updated": "tasks.hook.kind.appUpdated",
+}
+
+export function hookLabel(kind: string): string {
+  return Object.hasOwn(hookKeys, kind) ? t(hookKeys[kind as HookKind]) : kind
+}
+
+export const ofApp = (kind: HookKind) => kind === "notification" || kind === "app-updated"
+
+export function describeHook(h: Filter): string {
+  if (h.on === "app-updated") return t("tasks.hook.text.appUpdated", { app: h.app ?? "" })
+  let what = h.on === "notification" ? t("tasks.hook.text.notification", { app: h.app ?? "" }) : hookLabel(h.on)
+  if (h.from?.length) what = t("tasks.hook.text.from", { what, from: h.from.join(", ") })
+  if (h.words?.length) what = t("tasks.hook.text.words", { what, words: h.words.join(", ") })
+  return what
+}
+
+export interface HookDraft {
+  on: HookKind
+  app: string
+  from: string
+  words: string
+}
+
+export function hookDraft(h: Filter | undefined): HookDraft {
+  return {
+    on: h?.on ?? "notification",
+    app: h?.app ?? "",
+    from: h?.from?.join(", ") ?? "",
+    words: h?.words?.join(", ") ?? "",
+  }
+}
+
+const listed = (s: string) =>
+  s
+    .split(",")
+    .map((x) => x.trim())
+    .filter((x) => x !== "")
+
+/** The filter of a draft, or nothing while it would let everything through. */
+export function hookOf(d: HookDraft): Filter | undefined {
+  if (ofApp(d.on)) {
+    const app = d.app.trim()
+    if (!app) return undefined
+    if (d.on === "app-updated") return { on: d.on, app }
+    return { on: d.on, app, from: listed(d.from), words: listed(d.words) }
+  }
+  const from = listed(d.from)
+  const words = listed(d.words)
+  return from.length + words.length > 0 ? { on: d.on, from, words } : undefined
+}
+
+export type Start = "schedule" | "hook" | "hand"
+
+export function startOf(task: Pick<Task, "cron" | "event" | "hook">): Start {
+  if (task.hook) return "hook"
+  return task.cron || task.event ? "schedule" : "hand"
+}
+
+export function describeStart(task: Pick<Task, "cron" | "event" | "hook">): string {
+  if (task.hook) return describeHook(task.hook)
+  return startOf(task) === "hand" ? t("tasks.schedule.hand") : describeSchedule(scheduleOf(task))
+}
+
+/** The skill or the file a task is kept in. */
+export function sourceOf(task: Pick<Task, "source">): { kind: "skill" | "file"; slug: string } | undefined {
+  const m = /^(skill|file):(.+)$/.exec(task.source ?? "")
+  return m?.[2] ? { kind: m[1] as "skill" | "file", slug: m[2] } : undefined
+}
+
+const notes: Readonly<Record<string, MessageKey>> = {
+  "skipped-editing": "tasks.detail.skippedEditing",
+  "no-access": "tasks.detail.noAccess",
+  "queue-full": "tasks.detail.queueFull",
+  "bad-file": "tasks.detail.badFile",
+  "not-allowed": "tasks.detail.notAllowed",
+}
+
+/** Why the last event or file of a task came to nothing. */
+export function statusNote(s: string | undefined): string | undefined {
+  return s !== undefined && Object.hasOwn(notes, s) && notes[s] ? t(notes[s]) : undefined
+}
+
 export function fromCron(expr: string): Schedule {
   const f = expr.trim().split(/\s+/)
   const fallback: Schedule = { kind: "cron", expression: expr.trim() }
@@ -152,15 +244,13 @@ export function scheduleOf(task: { cron?: string; event?: string }): Schedule {
 
 const statuses = new Set<string>(["queued", "running", "waiting", "done", "failed", "cancelled", "skipped"])
 
-const SKIPPED_EDITING = "skipped-editing"
-
-export function skippedEditing(s: string | undefined): boolean {
-  return s === SKIPPED_EDITING
-}
+const passed = new Set<string>(["queued-timeout", "skipped-editing", "no-access", "queue-full", "loop"])
 
 export function taskStatus(s: string | undefined): TaskStatus | undefined {
-  if (s === "queued-timeout" || s === SKIPPED_EDITING) return "skipped"
-  return s && statuses.has(s) ? (s as TaskStatus) : undefined
+  if (s === undefined) return undefined
+  if (passed.has(s)) return "skipped"
+  if (s === "bad-file" || s === "not-allowed") return "failed"
+  return statuses.has(s) ? (s as TaskStatus) : undefined
 }
 
 /** A run that waited for a sign-in and went on as another run did its part. */
@@ -176,6 +266,7 @@ export interface RunView {
   finishedAt?: number
   error?: string
   continuedAs?: string
+  event?: string
   input?: number
   output?: number
   steps: RunStep[]
@@ -196,6 +287,7 @@ export function runOfSkill(r: SkillRun): RunView {
     finishedAt: r.finishedAt,
     error: r.error,
     continuedAs: r.continuedAs,
+    event: r.event,
     steps,
   }
 }
@@ -208,6 +300,7 @@ export function runOfChat(c: Chat): RunView {
     startedAt: c.createdAt,
     finishedAt: c.status === "running" ? undefined : c.updatedAt,
     error: c.error,
+    event: c.event,
     input: c.inputTokens,
     output: c.outputTokens,
     steps: [],

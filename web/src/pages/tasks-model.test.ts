@@ -3,17 +3,24 @@ import { toCron } from "@popcan/ui"
 import type { SkillRun, UsageRow } from "../api/api.gen"
 import {
   budgetOf,
+  describeHook,
   describeSchedule,
+  describeStart,
   fromCron,
+  hookDraft,
+  hookLabel,
+  hookOf,
   madeBy,
   parseParams,
   profileLabel,
   rowSchedule,
   runOfSkill,
   scheduleOf,
+  sourceOf,
+  startOf,
   taskPath,
   taskRoute,
-  skippedEditing,
+  statusNote,
   taskStatus,
   took,
   zoneLabel,
@@ -129,8 +136,8 @@ test("unknown statuses are dropped", () => {
 })
 
 test("only a skip because of an editor is called one", () => {
-  expect(skippedEditing("skipped-editing")).toBe(true)
-  for (const s of ["skipped", "queued-timeout", "done", undefined]) expect(skippedEditing(s)).toBe(false)
+  expect(statusNote("skipped-editing")).toBe("Skipped (editing)")
+  for (const s of ["skipped", "queued-timeout", "done", undefined]) expect(statusNote(s)).toBeUndefined()
 })
 
 test("skill runs map to timeline steps", () => {
@@ -219,4 +226,52 @@ test("profileLabel formats main and secondary Android profiles", () => {
   expect(profileLabel(10)).toBe("Profile 10")
   expect(profileLabel(10, [{ user: 10, name: "Work" }])).toBe("Work")
   expect(profileLabel(10, [{ user: 10, name: "" }])).toBe("Profile 10")
+})
+
+test("a hook reads as what it lets through", () => {
+  const cases: [Parameters<typeof describeHook>[0], string][] = [
+    [
+      { on: "mail", from: ["@shop.example"], words: ["invoice", "receipt"] },
+      "Mail from @shop.example with invoice, receipt",
+    ],
+    [{ on: "notification", app: "com.example.shop", words: ["order"] }, "Notification of com.example.shop with order"],
+    [{ on: "app-updated", app: "com.example.shop" }, "Update of com.example.shop"],
+  ]
+  for (const [hook, want] of cases) {
+    expect(describeHook(hook)).toBe(want)
+    expect(describeStart({ hook })).toBe(want)
+    expect(startOf({ hook })).toBe("hook")
+  }
+  expect(hookLabel("sms")).toBe("SMS")
+  expect(hookLabel("constructor")).toBe("constructor")
+  expect(describeStart({})).toBe("By hand")
+  expect(startOf({ event: "server-started" })).toBe("schedule")
+})
+
+test("a hook that would take everything is no hook", () => {
+  const draft = { on: "mail" as const, app: "", from: " , ", words: "" }
+  expect(hookOf(draft)).toBeUndefined()
+  expect(hookOf({ ...draft, from: "a@shop.example, @bank.example" })).toEqual({
+    on: "mail",
+    from: ["a@shop.example", "@bank.example"],
+    words: [],
+  })
+  expect(hookOf({ ...draft, on: "notification" })).toBeUndefined()
+  expect(hookOf({ on: "app-updated", app: " com.example.shop ", from: "x", words: "y" })).toEqual({
+    on: "app-updated",
+    app: "com.example.shop",
+  })
+  const hook = { on: "sms" as const, from: ["DHL"], words: ["parcel"] }
+  expect(hookOf(hookDraft(hook))).toEqual(hook)
+})
+
+test("a task says where it is kept and why nothing ran", () => {
+  expect(sourceOf({ source: "skill:com-example-shop" })).toEqual({ kind: "skill", slug: "com-example-shop" })
+  expect(sourceOf({ source: "file:digest" })).toEqual({ kind: "file", slug: "digest" })
+  expect(sourceOf({})).toBeUndefined()
+  for (const s of ["no-access", "queue-full", "loop"]) expect(taskStatus(s)).toBe("skipped")
+  for (const s of ["bad-file", "not-allowed"]) expect(taskStatus(s)).toBe("failed")
+  expect(statusNote("no-access")).toBe("Settings keep this from skills and agents")
+  expect(statusNote("toString")).toBeUndefined()
+  expect(statusNote(undefined)).toBeUndefined()
 })
