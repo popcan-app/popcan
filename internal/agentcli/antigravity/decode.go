@@ -14,6 +14,8 @@ const (
 	readTool = "read_file"
 	// projectDir is where the CLI starts.
 	projectDir = "/tmp/work"
+	// schemaDir has the schemas of the MCP tools, which the CLI reads before a call.
+	schemaDir = home + "/" + data + "/mcp/"
 
 	maxSteps = 4096
 	maxText  = 4 << 20
@@ -117,7 +119,7 @@ func (d *decoder) step(l line) []agentcli.Event {
 		}
 	case "tool":
 		file, writes := fileOf(u.Tool.Name, u.Tool.Parameters)
-		if u.Tool.Name == "" || u.Tool.Name == readTool && !strings.HasPrefix(file, agentcli.WorkspaceDir+"/") {
+		if u.Tool.Name == "" || u.Tool.Name == readTool && strings.HasPrefix(file, schemaDir) {
 			return nil
 		}
 		id := strconv.FormatInt(u.Index, 10)

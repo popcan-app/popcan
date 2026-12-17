@@ -117,6 +117,7 @@ func (decoder) Line(raw []byte) []agentcli.Event {
 type CLI struct {
 	Turn agentcli.Turn
 	ctx  context.Context
+	says sync.Mutex
 	out  io.Writer
 	n    int
 	mcp  *sdk.ClientSession
@@ -128,6 +129,8 @@ func (c *CLI) Context() context.Context { return c.ctx }
 
 func (c *CLI) emit(l line) {
 	b, _ := json.Marshal(l)
+	c.says.Lock()
+	defer c.says.Unlock()
 	_, _ = c.out.Write(append(b, '\n'))
 }
 

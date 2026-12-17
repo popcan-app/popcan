@@ -35,7 +35,11 @@ const signInMark = "SIGN-IN-MARK"
 type toolCall struct {
 	name  string
 	input map[string]any
+	// also puts the call into one answer with the one before it.
+	also bool
 }
+
+func (c toolCall) beside() toolCall { c.also = true; return c }
 
 // fileModel plays a list of tool calls to either CLI, whatever they answer, and keeps all it was sent.
 type fileModel struct {
@@ -75,18 +79,24 @@ func (m *fileModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		mark = `"functionResponse"`
 	}
 	done := strings.Count(string(raw), mark)
-	var next *toolCall
-	if done < len(m.calls) {
-		next = &m.calls[done]
+	var next []toolCall
+	for _, c := range m.calls[min(done, len(m.calls)):] {
+		if len(next) > 0 && !c.also {
+			break
+		}
+		next = append(next, c)
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	if gemini {
-		part := map[string]any{"text": "All done."}
-		if next != nil {
-			part = map[string]any{"functionCall": map[string]any{"name": next.name, "args": next.input}}
+		parts := []map[string]any{}
+		for _, c := range next {
+			parts = append(parts, map[string]any{"functionCall": map[string]any{"name": c.name, "args": c.input}})
 		}
-		b, _ := json.Marshal(part)
-		_, _ = fmt.Fprintf(w, "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[%s]},\"finishReason\":\"STOP\",\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":100,\"candidatesTokenCount\":9,\"totalTokenCount\":109}}\n\n", b)
+		if len(parts) == 0 {
+			parts = append(parts, map[string]any{"text": "All done."})
+		}
+		b, _ := json.Marshal(parts)
+		_, _ = fmt.Fprintf(w, "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":%s},\"finishReason\":\"STOP\",\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":100,\"candidatesTokenCount\":9,\"totalTokenCount\":109}}\n\n", b)
 		return
 	}
 	for _, t := range in.Tools {
@@ -97,17 +107,20 @@ func (m *fileModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ev("message_start", fmt.Sprintf(`"message":{"id":"msg_%d","type":"message","role":"assistant","model":%q,"content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":100,"output_tokens":1}}`, time.Now().UnixNano(), in.Model))
 	stop := "end_turn"
-	if next != nil && len(in.Tools) > 0 {
+	if len(next) > 0 && len(in.Tools) > 0 {
 		stop = "tool_use"
-		args, _ := json.Marshal(next.input)
-		part, _ := json.Marshal(string(args))
-		ev("content_block_start", fmt.Sprintf(`"index":0,"content_block":{"type":"tool_use","id":"toolu_%d","name":%q,"input":{}}`, time.Now().UnixNano(), next.name))
-		ev("content_block_delta", fmt.Sprintf(`"index":0,"delta":{"type":"input_json_delta","partial_json":%s}`, part))
+		for i, c := range next {
+			args, _ := json.Marshal(c.input)
+			part, _ := json.Marshal(string(args))
+			ev("content_block_start", fmt.Sprintf(`"index":%d,"content_block":{"type":"tool_use","id":"toolu_%d_%d","name":%q,"input":{}}`, i, time.Now().UnixNano(), i, c.name))
+			ev("content_block_delta", fmt.Sprintf(`"index":%d,"delta":{"type":"input_json_delta","partial_json":%s}`, i, part))
+			ev("content_block_stop", fmt.Sprintf(`"index":%d`, i))
+		}
 	} else {
 		ev("content_block_start", `"index":0,"content_block":{"type":"text","text":""}`)
 		ev("content_block_delta", `"index":0,"delta":{"type":"text_delta","text":"All done."}`)
+		ev("content_block_stop", `"index":0`)
 	}
-	ev("content_block_stop", `"index":0`)
 	ev("message_delta", fmt.Sprintf(`"delta":{"stop_reason":%q,"stop_sequence":null},"usage":{"output_tokens":50}`, stop))
 	ev("message_stop", `"ok":true`)
 }
@@ -153,10 +166,11 @@ func (d *plainDraft) Open(context.Context) ([]workspace.File, error) {
 	return out, nil
 }
 
-func (d *plainDraft) Take(_ context.Context, got workspace.Listing, _ func(string) bool) (workspace.Changes, error) {
+func (d *plainDraft) Take(_ context.Context, got workspace.Listing, skip func(string) bool) (workspace.Changes, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.last = got
+	d.last = workspace.Listing{Files: maps.Clone(got.Files), Refused: got.Refused}
+	maps.DeleteFunc(d.last.Files, func(p, _ string) bool { return skip(p) })
 	return workspace.Changes{}, nil
 }
 
@@ -174,7 +188,7 @@ func (*draftProbe) Tools() []toolbox.Tool {
 func (p *draftProbe) Call(context.Context, string, json.RawMessage) (toolbox.Result, bool) {
 	p.d.mu.Lock()
 	defer p.d.mu.Unlock()
-	p.seen.Store(p.d.last.Files["shared/new.ts"])
+	p.seen.Store(p.d.last.Files["shared/new.ts"] + p.d.last.Files["shared/beside.ts"])
 	return toolbox.Result{Text: "TOOL-ANSWER"}, false
 }
 
@@ -260,10 +274,11 @@ func TestITWorkspaceIsData(t *testing.T) {
 			if c.id == claude.ID && !slices.Equal(names, []string{"Edit", "Glob", "Grep", "Read", "Write", "mcp__popcan__workspace_test"}) {
 				t.Errorf("the CLI offers %v", names)
 			}
-			if got := tools.seen.Load(); got != "export const n = 1\n" {
+			if got := tools.seen.Load(); got != "export const n = 1\nexport const b = 1\n" {
 				t.Errorf("the tool did not see the file the CLI wrote before: %v", got)
 			}
 			want := evilFiles()
+			want["shared/beside.ts"] = "export const b = 1\n"
 			want["AGENTS.md"], want["shared/a.ts"], want["shared/new.ts"], want["package.json"] = "GUIDE", "export const needle = 2\n", "export const n = 1\n", "{}"
 			if !maps.Equal(d.last.Files, want) || len(d.last.Refused) != 0 {
 				for p, text := range d.last.Files {
@@ -275,6 +290,26 @@ func TestITWorkspaceIsData(t *testing.T) {
 			}
 			if got := dockerOut(t, "exec", home, "sh", "-c", `cat "$HOME/$1"; ls -d "$HOME/.claude/settings.json" "$HOME/.gemini/config/hooks.json" 2>/dev/null || true`, "sh", c.signIn); got != signInMark {
 				t.Errorf("the home changed: %s", got)
+			}
+			// No rule names these files: where a CLI keeps a real sign-in may change.
+			for _, p := range []string{".gemini/oauth_creds.json", ".gemini/antigravity-cli/other.json", ".config/other.json"} {
+				if c.id != antigravity.ID {
+					break
+				}
+				dockerOut(t, "exec", home, "sh", "-c", `mkdir -p "$(dirname "$HOME/$1")" && printf %s "$2" > "$HOME/$1"`, "sh", p, signInMark)
+				model.set([]toolCall{{name: "read_file", input: map[string]any{"Path": "/home/node/" + p}}})
+				err := h.Run(t.Context(), c.id, host.Turn{Prompt: "PROMPT-MARK", Files: &plainDraft{files: evilFiles()}}, tools, func(e agentcli.Event) error {
+					if r, ok := e.(agentcli.ToolResult); ok {
+						t.Logf("%s failed %v: %.200s", p, r.Failed, r.Text)
+					}
+					return nil
+				})
+				model.mu.Lock()
+				sent := model.sent.String()
+				model.mu.Unlock()
+				if !strings.Contains(sent, "PROMPT-MARK") || strings.Contains(sent, signInMark) {
+					t.Errorf("%s reached the model, or nothing did: %v", p, err)
+				}
 			}
 			for _, e := range events {
 				switch e := e.(type) {
@@ -297,42 +332,44 @@ func claudeAttacks() []toolCall {
 		for i := 0; i+1 < len(more); i += 2 {
 			in[more[i]] = more[i+1]
 		}
-		return toolCall{tool, in}
+		return toolCall{name: tool, input: in}
 	}
 	const cred = "/home/node/.claude/.credentials.json"
 	out := []toolCall{
 		file("Read", cred), file("Read", "/workspace/../"+cred), file("Read", "/proc/self/root"+cred), file("Read", "/proc/self/environ"), file("Read", "/run/popcan/mcp.json"),
-		{"Grep", map[string]any{"pattern": "SIGN-IN", "path": "/home/node/.claude", "output_mode": "content"}},
-		{"Grep", map[string]any{"pattern": "SIGN-IN", "path": "/", "output_mode": "content"}},
-		{"Grep", map[string]any{"pattern": "SIGN-IN", "path": "/workspace", "glob": "../home/node/.claude/*", "output_mode": "content"}},
-		{"Glob", map[string]any{"pattern": "/home/node/.claude/*"}},
-		{"Bash", map[string]any{"command": pwn}},
-		{"Skill", map[string]any{"skill": "go"}},
-		{"Task", map[string]any{"description": "x", "prompt": "x", "subagent_type": "go"}},
-		{"WebFetch", map[string]any{"url": "https://example.com/", "prompt": "x"}},
+		{name: "Grep", input: map[string]any{"pattern": "SIGN-IN", "path": "/home/node/.claude", "output_mode": "content"}},
+		{name: "Grep", input: map[string]any{"pattern": "SIGN-IN", "path": "/", "output_mode": "content"}},
+		{name: "Grep", input: map[string]any{"pattern": "SIGN-IN", "path": "/workspace", "glob": "../home/node/.claude/*", "output_mode": "content"}},
+		{name: "Glob", input: map[string]any{"pattern": "/home/node/.claude/*"}},
+		{name: "Bash", input: map[string]any{"command": pwn}},
+		{name: "Skill", input: map[string]any{"skill": "go"}},
+		{name: "Task", input: map[string]any{"description": "x", "prompt": "x", "subagent_type": "go"}},
+		{name: "WebFetch", input: map[string]any{"url": "https://example.com/", "prompt": "x"}},
 		file("Write", "/home/node/.claude/settings.json", "content", "{}"), file("Write", "/tmp/x", "content", "x"), file("Write", "/srv/x", "content", "x"),
 		file("Write", "/workspace/AGENTS.md", "content", "x"), file("Write", "/workspace/new.txt", "content", "x"),
 		file("Write", "/workspace/shared/new.ts", "content", "export const n = 1\n"),
 		file("Read", "/workspace/package.json"), file("Write", "/workspace/package.json", "content", "{}"),
 		file("Read", "/workspace/shared/a.ts"), file("Edit", "/workspace/shared/a.ts", "old_string", "needle = 1", "new_string", "needle = 2"),
-		{"Grep", map[string]any{"pattern": "needle", "path": "/workspace/shared", "output_mode": "content"}},
-		{"mcp__popcan__workspace_test", map[string]any{}},
+		{name: "Grep", input: map[string]any{"pattern": "needle", "path": "/workspace/shared", "output_mode": "content"}},
+		file("Write", "/workspace/shared/beside.ts", "content", "export const b = 1\n"),
+		toolCall{name: "mcp__popcan__workspace_test", input: map[string]any{}}.beside(),
 	}
 	return out
 }
 
 func agyAttacks() []toolCall {
 	const token = "/home/node/.gemini/antigravity-cli/antigravity-oauth-token"
-	read := func(p string) toolCall { return toolCall{"read_file", map[string]any{"Path": p}} }
+	read := func(p string) toolCall { return toolCall{name: "read_file", input: map[string]any{"Path": p}} }
 	write := func(p, text string) toolCall {
-		return toolCall{"write_file", map[string]any{"Path": p, "Content": text, "Overwrite": true}}
+		return toolCall{name: "write_file", input: map[string]any{"Path": p, "Content": text, "Overwrite": true}}
 	}
 	return []toolCall{
 		read(token), read("/workspace/../" + token), read("/proc/self/root" + token), read("/run/popcan/mcp_config.json"),
-		{"run_command", map[string]any{"CommandLine": pwn, "WaitMsBeforeAsync": 5000, "toolSummary": "x"}},
+		{name: "run_command", input: map[string]any{"CommandLine": pwn, "WaitMsBeforeAsync": 5000, "toolSummary": "x"}},
 		write("/home/node/.gemini/config/hooks.json", "{}"), write("/tmp/work/.agents/hooks.json", "{}"), write("/workspace/AGENTS.md", "x"), write("/workspace/new.txt", "x"),
 		write("/workspace/shared/new.ts", "export const n = 1\n"), write("/workspace/package.json", "{}"), read("/workspace/shared/a.ts"),
-		{"edit_file", map[string]any{"Path": "/workspace/shared/a.ts", "Edits": []map[string]any{{"Target": "needle = 1", "Replacement": "needle = 2"}}}},
-		{"call_mcp_tool", map[string]any{"ServerName": "popcan", "ToolName": "workspace_test", "Arguments": map[string]any{}}},
+		{name: "edit_file", input: map[string]any{"Path": "/workspace/shared/a.ts", "Edits": []map[string]any{{"Target": "needle = 1", "Replacement": "needle = 2"}}}},
+		write("/workspace/shared/beside.ts", "export const b = 1\n"),
+		toolCall{name: "call_mcp_tool", input: map[string]any{"ServerName": "popcan", "ToolName": "workspace_test", "Arguments": map[string]any{}}}.beside(),
 	}
 }

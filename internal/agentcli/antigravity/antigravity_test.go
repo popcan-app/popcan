@@ -79,7 +79,7 @@ func TestDecodeDetails(t *testing.T) {
 			agentcli.ToolResult{ID: "2", Text: "denied", Failed: true},
 		}},
 		{"reading a tool's schema is no step of the chat", []string{
-			step(`"step_index":2,"state":"DONE","step_type":"tool","tool_info":{"name":"read_file","parameters":{"Path":"/x"},"output":"1 lines"}`),
+			step(`"step_index":2,"state":"DONE","step_type":"tool","tool_info":{"name":"read_file","parameters":{"Path":"/home/node/.gemini/antigravity-cli/mcp/popcan/device_tap.json"},"output":"1 lines"}`),
 		}, nil},
 		{"another server keeps the CLI's name of the call", []string{
 			step(`"step_index":2,"state":"ACTIVE","step_type":"tool","tool_info":{"name":"call_mcp_tool","parameters":{"ServerName":"other","ToolName":"device_tap"}}`),
@@ -172,7 +172,9 @@ func TestDecodeFileTools(t *testing.T) {
 		writes, hidden   bool
 	}{
 		{tool: "read_file", path: "/workspace/shared/a.ts", file: "/workspace/shared/a.ts"},
-		{tool: "read_file", path: "/workspace/../home/node/x", hidden: true},
+		{tool: "read_file", path: "/home/node/.gemini/antigravity-cli/mcp/popcan/workspace_test.json", hidden: true},
+		{tool: "read_file", path: "/workspace/../home/node/x", file: "/home/node/x"},
+		{tool: "read_file", path: "/home/node/.gemini/antigravity-cli/mcp/../antigravity-oauth-token", file: "/home/node/.gemini/antigravity-cli/antigravity-oauth-token"},
 		{tool: "write_file", path: "/workspace/../home/node/x", file: "/home/node/x", writes: true},
 		{tool: "edit_file", path: "x", file: "/tmp/work/x", writes: true},
 		{tool: "run_command", path: "/workspace/x"},

@@ -34,6 +34,8 @@ type Checkout struct {
 // checkoutFile is a file as the checkout has it. One that is not kept is written by Popcan or stands for no file.
 type checkoutFile struct {
 	text string
+	// was is the draft's text it was made from: another one than text only after a refusal.
+	was  string
 	kept bool
 }
 
@@ -65,7 +67,7 @@ func (k *Checkout) wanted(ctx context.Context) (map[string]checkoutFile, map[str
 			}
 		}
 		blobs[b.Hash] = text
-		out[p] = checkoutFile{text: text, kept: true}
+		out[p] = checkoutFile{text: text, was: text, kept: true}
 	}
 	k.blobs = blobs
 	for _, p := range workspace.Placeholders {
@@ -126,7 +128,7 @@ func (k *Checkout) edits(got workspace.Listing, skip func(p string) bool, refuse
 		}
 		e := fileEdit{path: p, now: &text}
 		if old.kept {
-			e.was = &old.text
+			e.was = &old.was
 		}
 		out = append(out, e)
 	}
@@ -134,7 +136,7 @@ func (k *Checkout) edits(got workspace.Listing, skip func(p string) bool, refuse
 		_, there := got.Files[p]
 		_, odd := got.Refused[p]
 		if old.kept && !there && !odd && !skip(p) {
-			out = append(out, fileEdit{path: p, was: &old.text})
+			out = append(out, fileEdit{path: p, was: &old.was})
 		}
 	}
 	for p, why := range got.Refused {
@@ -213,7 +215,11 @@ func (k *Checkout) Take(ctx context.Context, got workspace.Listing, skip func(p 
 	}
 	now := make(map[string]checkoutFile, len(got.Files))
 	for p, text := range got.Files {
-		now[p] = checkoutFile{text: text, kept: want[p].kept}
+		was := text
+		if _, no := refused[p]; no {
+			was = k.seen[p].was
+		}
+		now[p] = checkoutFile{text: text, was: was, kept: want[p].kept}
 	}
 	k.keep(now, skip)
 	out := workspace.Changes{Refused: reasons(refused)}

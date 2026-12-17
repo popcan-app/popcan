@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/agentcli"
 	"github.com/popcan-app/popcan/internal/agentcli/fake"
@@ -177,6 +178,41 @@ func TestRefusedFilesStopTheTool(t *testing.T) {
 		c.End("done", 0)
 	})
 	if err != nil || len(calls) != 1 || !slices.Equal(kept, []string{"apps/late.md is refused"}) {
+		t.Fatal(calls, kept, err)
+	}
+}
+
+// A CLI says that a write is over on its output and calls a tool over MCP: the second may get here first.
+func TestAToolWaitsForTheWriteBeforeIt(t *testing.T) {
+	b, d := ready(t), newDraft()
+	calls, kept, err := b.files(t, d, func(c *fake.CLI) {
+		id := c.Begin("Write", "/workspace/shared/a.ts", true)
+		_ = c.Disk.Write("shared/a.ts", "a2")
+		time.AfterFunc(100*time.Millisecond, func() { c.Finish(id, "written", false) })
+		if text, failed := c.Use("workspace_test", "{}"); failed {
+			t.Error(text)
+		}
+		c.End("done", 0)
+	})
+	if err != nil || len(kept) != 0 || !slices.Equal(calls, []string{"workspace_test:a2"}) {
+		t.Fatal(calls, kept, err)
+	}
+}
+
+func TestAToolDoesNotRunOnAnUnfinishedWrite(t *testing.T) {
+	b, d := ready(t), newDraft()
+	calls, kept, err := b.files(t, d, func(c *fake.CLI) {
+		c.Begin("Write", "/workspace/shared/a.ts", true)
+		_ = c.Disk.Write("shared/a.ts", "a2")
+		if text, failed := c.Use("workspace_test", "{}"); !failed || !strings.Contains(text, `"shared/a.ts"`) {
+			t.Errorf("%v %s", failed, text)
+		}
+		if text, failed := c.Use("workspace_test", "{}"); failed {
+			t.Error("a write whose end is never told blocks every tool", text)
+		}
+		c.End("done", 0)
+	})
+	if err != nil || len(kept) != 0 || !slices.Equal(calls, []string{"workspace_test:a2"}) {
 		t.Fatal(calls, kept, err)
 	}
 }

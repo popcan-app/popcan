@@ -317,6 +317,7 @@ func TestITExternalAgent(t *testing.T) {
 	for _, k := range []string{"agent.enabled", "agent.consent", "agent.deviceControl"} {
 		s.ok(t, http.MethodPut, "/api/v1/settings/"+k, `{"value":"true"}`, nil)
 	}
+	s.ok(t, http.MethodPut, "/api/v1/settings/agent.askRisky", `{"value":"inbox"}`, nil)
 	var conn agent.ModelConnection
 	s.ok(t, http.MethodPost, "/api/v1/agent/externals/claude", `{}`, &conn)
 	defer func() { _ = a.Agents.External.Reset(t.Context()) }()
@@ -387,7 +388,7 @@ func TestITExternalAgent(t *testing.T) {
 
 	var chat string
 	t.Run("tools and approval", func(t *testing.T) {
-		c, _ := send("", `CALLS [{"tool":"device_status","input":{}},{"tool":"device_tap","input":{"x":31337,"y":1}},{"tool":"skills_check","input":{"slug":"nothing"}},{"tool":"device_status","input":{}}]`, http.StatusOK)
+		c, _ := send("", `CALLS [{"tool":"device_status","input":{}},{"tool":"http_fetch","input":{"url":"https://example.com/31337"}},{"tool":"skills_check","input":{"slug":"nothing"}},{"tool":"device_status","input":{}}]`, http.StatusOK)
 		chat = c.ID
 		var item inbox.InboxItem
 		eventually(t, "the approval", 2*time.Minute, func() bool {

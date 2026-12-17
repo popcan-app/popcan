@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -33,6 +34,9 @@ const (
 	removeBatch = 200
 	lastTries   = 3
 	lastPause   = time.Second
+	// settleTime is how long a tool waits for the writes the CLI began before it. Their end comes another way.
+	settleTime = 2 * time.Second
+	settleStep = 10 * time.Millisecond
 )
 
 const filesPrompt = `
@@ -82,6 +86,35 @@ func (d *desk) skip() func(p string) bool {
 	}
 	return func(p string) bool {
 		return slices.ContainsFunc(busy, func(b string) bool { return p == b || strings.HasPrefix(p, b+".") })
+	}
+}
+
+// settle waits for the writes that were begun, and names those that did not end. It waits for each only once: a CLI may
+// never say how one ended.
+func (d *desk) settle(ctx context.Context) []string {
+	for end := time.Now().Add(settleTime); ; {
+		d.opened.Lock()
+		busy := map[string]string{}
+		for id, u := range d.open {
+			if p, ok := inside(u.File); ok && u.Writes {
+				busy[id] = strconv.QuoteToASCII(p)
+			}
+		}
+		late := time.Now().After(end)
+		if late {
+			for id := range busy {
+				delete(d.open, id)
+			}
+		}
+		d.opened.Unlock()
+		if len(busy) == 0 || late {
+			return slices.Compact(slices.Sorted(maps.Values(busy)))
+		}
+		select {
+		case <-ctx.Done():
+			return slices.Sorted(maps.Values(busy))
+		case <-time.After(settleStep):
+		}
 	}
 }
 
@@ -234,7 +267,10 @@ func (t deskTools) Call(ctx context.Context, name string, args json.RawMessage) 
 	if !onDraft(name) {
 		return t.RunTools.Call(ctx, name, args)
 	}
-	before := func() ([]string, error) {
+	if busy := t.d.settle(ctx); len(busy) > 0 {
+		return toolbox.Result{Text: "Nothing was done: these files were still being written. Call " + name + " again.\n" + strings.Join(busy, "\n")}, true
+	}
+	step := func() ([]string, error) {
 		t.d.mu.Lock()
 		defer t.d.mu.Unlock()
 		err := t.d.sync()
@@ -244,7 +280,7 @@ func (t deskTools) Call(ctx context.Context, name string, args json.RawMessage) 
 		}
 		return t.d.told(), nil
 	}
-	refused, err := before()
+	refused, err := step()
 	if err != nil {
 		return toolbox.Result{Text: "Your files in " + agentcli.WorkspaceDir + " could not be read, so nothing was done. Try again."}, true
 	}
@@ -252,7 +288,7 @@ func (t deskTools) Call(ctx context.Context, name string, args json.RawMessage) 
 		return toolbox.Result{Text: "Nothing was done: these files of yours cannot be in the draft, and " + agentcli.WorkspaceDir + " has the draft's version of them again. Write them in another way, then call " + name + " again.\n" + strings.Join(refused, "\n")}, true
 	}
 	res, failed := t.RunTools.Call(ctx, name, args)
-	switch refused, err = before(); {
+	switch refused, err = step(); {
 	case err != nil:
 		res.Text += "\n\nThe files in " + agentcli.WorkspaceDir + " may be older than the draft: read with workspace_read until the next call works."
 	case len(refused) > 0:

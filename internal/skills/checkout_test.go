@@ -453,3 +453,37 @@ func TestDraftOfAChatThatIsGone(t *testing.T) {
 		t.Fatal("the skill of a chat that is gone stays held")
 	}
 }
+
+// The version that was refused was never the draft's, so it may not become what the next edit is compared with.
+func TestCheckoutRefusedThenMendedWithoutAPush(t *testing.T) {
+	e, _ := squad(t)
+	a := chat("chat_a")
+	f := open(t, e, a)
+	f.files["shared/money.ts"] = "export const rate = () => 20 // \u202e\n"
+	if ch := f.take(nil); len(ch.Refused) != 1 {
+		t.Fatal(ch.Refused)
+	}
+	f.files["shared/money.ts"] = "export const rate = () => 20\n"
+	if refused := f.sync(); len(refused) != 0 {
+		t.Fatal(refused)
+	}
+	v, err := e.svc.Repo().View(skills.ActorOf(a))
+	if err != nil || len(v.Conflicts) != 0 || !slices.Equal(v.Changed, []string{"shared/money.ts"}) {
+		t.Fatal("a conflict nobody made", v.Conflicts, v.Changed, err)
+	}
+}
+
+// With the draft changed before, the mended file is the agent's and not a tool's.
+func TestCheckoutRefusedThenMendedOverADraft(t *testing.T) {
+	e, _ := squad(t)
+	a := chat("chat_a")
+	f := open(t, e, a)
+	f.files["shared/money.ts"] = "export const rate = () => 10\n"
+	f.sync()
+	f.files["shared/money.ts"] = "export const rate = () => 20 // \u202e\n"
+	f.take(nil)
+	f.files["shared/money.ts"] = "export const rate = () => 20\n"
+	if refused := f.sync(); len(refused) != 0 || !strings.Contains(read(t, e, a, "shared/money.ts"), "20") {
+		t.Fatal(refused)
+	}
+}

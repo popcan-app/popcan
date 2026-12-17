@@ -25,7 +25,7 @@ The contract of external agents: published agent CLIs that bring their own loop 
    - `Turn`: argv, environment and files of one run. Turn off the CLI's own tools, file access and updates; with `Turn.Workspace` allow reading, searching and editing below `WorkspaceDir` and nothing else, no shell above all, since the container holds the sign-in; give it `Turn.MCP` as its only MCP server with `CallTimeout`; pass `Turn.Session` to resume.
    - `Decoder`: one line of output to events. Report usage per model call while it streams, or the budget can only stop a run at its end. Name the file of the CLI's own file tools (`ToolUse.File`, `Writes`).
 2. Read the vendor's terms first: some plans may not be used by other programs. Only an unmodified CLI the owner signed in to belongs here.
-3. Record real output (done, limit, signed out, error, lost session) into `testdata/` and run `agentclitest.Run` on it; add a fuzz target for the decoder and the CLI to `TestITWorkspaceIsData`.
+3. Record real output (done, limit, signed out, error, lost session) into `testdata/` and run `agentclitest.Run` on it; add a fuzz target for the decoder and the CLI to `TestITWorkspaceIsData`. Run the `it` tests on a Docker of their own: the server and the tests of `internal/app` remove every run and install container they find on theirs.
 4. Add one line to `externalRegistry` in `internal/app/external.go`, and the package to the untrusted parsers in `AGENTS.md`.
 
 Nothing else changes: the panel lists what the registry holds.
