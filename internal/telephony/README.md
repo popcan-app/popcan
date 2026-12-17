@@ -16,7 +16,7 @@ Optional interfaces: `CallLister` lists the account's call records (read-only hi
 - `Price` refuses (`ErrInvalid`) a remote id that is not in the provider's id format before any network call, and returns `ok == false` while the provider has not priced the message.
 - `Calls` returns at most 500 calls started at or after `since`, oldest first, numbers normalized; the caller deduplicates by `RemoteID`.
 - `Release` refuses (`ErrInvalid`) a number that is not E.164 before any network call.
-- Errors: `ErrAuth` (401/403 or missing credentials), `ErrConnect`, `ErrRejected` (other 4xx), `ErrProvider` (5xx, unreadable responses); they carry no provider text (SEC-3, MOD-6). Responses are read up to 2 MiB.
+- Errors: `ErrAuth` (401/403 or missing credentials), `ErrConnect` (as `ErrUnsure` when the request may have reached the provider), `ErrRejected` (other 4xx), `ErrProvider` (5xx, unreadable responses); they carry no provider text (SEC-3, MOD-6). Responses are read up to 2 MiB.
 
 `ParseMoney` reads a provider's decimal amount (sign kept, so a balance in debt stays negative; at most 6 decimals kept, at most 10^12 either way) and `Currency` keeps a 3-letter code or nothing. Prices and spend go through `Money.Abs`, since Twilio reports charges as negative amounts.
 

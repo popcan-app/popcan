@@ -43,6 +43,6 @@ func Resuming(ctx context.Context, sk Recorder, c skills.Caller, label string, o
 	}
 	return Request{
 		Ref: old.Ref, Params: old.Params, Caller: c, CallerLabel: label, Profile: old.Profile, Display: old.Display, TaskID: old.TaskID,
-		Resume: &skills.Resume{From: at, Steps: steps}, ResumeOf: old.ID,
+		Resume: &skills.Resume{From: at, Steps: steps}, ResumeOf: old.ID, ForTask: old.ForTask,
 	}, nil
 }

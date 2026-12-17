@@ -30,6 +30,8 @@ func apiErr(err error) error {
 		return huma.Error409Conflict("this line cannot send SMS")
 	case errors.Is(err, ErrProvider):
 		return huma.Error422UnprocessableEntity("the provider refused these credentials")
+	case errors.Is(err, ErrUnsure):
+		return huma.Error502BadGateway("the message may have been sent; check with the provider before sending it again")
 	case errors.Is(err, ErrSend):
 		return huma.Error502BadGateway("the provider did not take the message")
 	case errors.Is(err, ErrForbidden):
@@ -201,7 +203,7 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 			}
 			return &struct{}{}, apiErr(svc.Block(ctx, in.Body.Number, in.Body.Blocked))
 		})
-	api.Register(s, op("numbers-send", http.MethodPost, "/api/v1/numbers/send", "Send an SMS from a line; an agent's send follows the owner's policy and may wait for approval", "numbers.write"),
+	api.Register(s, op("numbers-send", http.MethodPost, "/api/v1/numbers/send", "Send an SMS from a line; an agent's send follows the owner's policy and limits, and above a limit it waits in their Inbox (status pending, note says which limit). Do not send it again or split it up", "numbers.write"),
 		func(ctx context.Context, in *struct{ Body SmsSendInput }) (*struct{ Body SmsSendResult }, error) {
 			r, err := svc.Send(ctx, viewer(ctx), in.Body)
 			if err != nil {

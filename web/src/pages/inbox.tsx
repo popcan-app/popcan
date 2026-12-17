@@ -184,7 +184,7 @@ function Detail({
             description={item.body}
             requester={item.sender}
             task={item.task || undefined}
-            details={item.details || item.payment ? <ApprovalDetails item={item} /> : undefined}
+            details={item.details || item.payment || item.limit ? <ApprovalDetails item={item} /> : undefined}
             now={now}
             expiresAt={(item.expiresAt ?? 0) * 1000}
             footnote={t("inbox.approval.footnote")}

@@ -19,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/msgscan"
 	"github.com/popcan-app/popcan/internal/page"
 	"github.com/popcan-app/popcan/internal/secrets"
+	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/telephony"
@@ -26,11 +27,13 @@ import (
 )
 
 var (
-	ErrNotFound     = errors.New("numbers: not found")
-	ErrInvalid      = errors.New("numbers: invalid input")
-	ErrFull         = errors.New("numbers: too many services")
-	ErrNoSMS        = errors.New("numbers: this line cannot send SMS")
-	ErrSend         = errors.New("numbers: the provider did not take the message")
+	ErrNotFound = errors.New("numbers: not found")
+	ErrInvalid  = errors.New("numbers: invalid input")
+	ErrFull     = errors.New("numbers: too many services")
+	ErrNoSMS    = errors.New("numbers: this line cannot send SMS")
+	ErrSend     = errors.New("numbers: the provider did not take the message")
+	// ErrUnsure: nobody knows whether the message left.
+	ErrUnsure       = errors.New("numbers: the message may have been sent")
 	ErrProvider     = errors.New("numbers: the provider refused the credentials")
 	ErrHookUnknown  = errors.New("numbers: unknown hook")
 	ErrHookAuth     = errors.New("numbers: hook signature rejected")
@@ -171,6 +174,7 @@ type SmsSendResult struct {
 	Status   string           `json:"status" enum:"sent,pending"`
 	Thread   *SmsThreadDetail `json:"thread,omitempty"`
 	Approval string           `json:"approval,omitempty"`
+	Note     string           `json:"note,omitempty" doc:"Why the message waits for the owner, when a sending limit stopped it"`
 }
 
 type SmsSendInput struct {
@@ -198,8 +202,10 @@ type Options struct {
 	Providers []telephony.Provider
 	Settings  Settings
 	Approvals Approvals
-	// Auto says whether numbers.agentsSendSms auto lets an SMS go: it comes from a skill run that was agreed to as a whole.
-	Auto    func(ctx context.Context) bool
+	// Auto says whether numbers.agentsSendSms auto lets an SMS go without asking, within the limits of Gate.
+	Auto func(ctx context.Context) bool
+	// Gate counts what goes out without asking. Without one there are no limits.
+	Gate    sendlimits.Gate
 	Drafter Drafter
 	Now     func() time.Time
 	Log     *slog.Logger
@@ -212,6 +218,7 @@ type Service struct {
 	settings  Settings
 	approvals Approvals
 	auto      func(ctx context.Context) bool
+	gate      sendlimits.Gate
 	drafter   Drafter
 	now       func() time.Time
 	log       *slog.Logger
@@ -230,7 +237,7 @@ func New(o Options) *Service {
 	for _, p := range o.Providers {
 		ps[p.Kind()] = p
 	}
-	return &Service{st: o.Store, secrets: o.Secrets, providers: ps, settings: o.Settings, approvals: o.Approvals, auto: o.Auto, drafter: o.Drafter, now: o.Now, log: o.Log}
+	return &Service{st: o.Store, secrets: o.Secrets, providers: ps, settings: o.Settings, approvals: o.Approvals, auto: o.Auto, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Open{}), drafter: o.Drafter, now: o.Now, log: o.Log}
 }
 
 // NewSMS is an inbound text just stored, for signals.
@@ -981,25 +988,29 @@ func (s *Service) sendable(ctx context.Context, lineID, to, text string) (db.Tel
 	return l, to, text, nil
 }
 
-func (s *Service) sendNow(ctx context.Context, l db.TelLine, to, text string) (db.TelThread, error) {
+// sendNow also answers whether the SMS left, which is true as well when nobody can say.
+func (s *Service) sendNow(ctx context.Context, l db.TelLine, to, text string) (t db.TelThread, left bool, err error) {
 	a, err := s.st.Q.TelAccountGet(ctx, l.AccountID)
 	if err != nil {
-		return db.TelThread{}, err
+		return db.TelThread{}, false, err
 	}
 	cred, err := s.creds(ctx, a)
 	if err != nil {
-		return db.TelThread{}, ErrSend
+		return db.TelThread{}, false, ErrSend
 	}
 	spend, err := s.reserve(ctx, l)
 	if err != nil {
-		return db.TelThread{}, err
+		return db.TelThread{}, false, err
 	}
 	m, err := s.providers[a.Provider].Send(ctx, cred, l.Number, to, text)
 	partial := errors.Is(err, telephony.ErrPartial)
 	if err != nil && !partial {
 		_ = s.st.Q.TelSpendCancel(ctx, spend)
 		s.log.Warn("sms send failed", "line", l.ID, "error", errCode(err))
-		return db.TelThread{}, ErrSend
+		if mayHaveLeft(err) {
+			return db.TelThread{}, true, ErrUnsure
+		}
+		return db.TelThread{}, false, ErrSend
 	}
 	s.settle(ctx, spend, m)
 	status := ""
@@ -1008,14 +1019,27 @@ func (s *Service) sendNow(ctx context.Context, l db.TelLine, to, text string) (d
 	}
 	m.Direction, m.From, m.To, m.At, m.Text = telephony.Out, l.Number, to, s.now(), text
 	if _, err := s.ingestAs(ctx, l, m, "sent", status); err != nil {
-		return db.TelThread{}, err
+		return db.TelThread{}, true, err
 	}
 	if partial {
 		s.log.Warn("sms partly sent", "line", l.ID, "spend", spend)
-		return db.TelThread{}, ErrPartial
+		return db.TelThread{}, true, ErrPartial
 	}
 	s.log.Info("sms sent", "line", l.ID)
-	return s.st.Q.TelThreadByPeer(ctx, db.TelThreadByPeerParams{LineID: l.ID, Peer: to})
+	t, err = s.st.Q.TelThreadByPeer(ctx, db.TelThreadByPeerParams{LineID: l.ID, Peer: to})
+	return t, true, err
+}
+
+func mayHaveLeft(err error) bool {
+	if errors.Is(err, telephony.ErrUnsure) {
+		return true
+	}
+	for _, sure := range []error{telephony.ErrAuth, telephony.ErrRejected, telephony.ErrInvalid, telephony.ErrUnsupported, telephony.ErrConnect} {
+		if errors.Is(err, sure) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Service) Send(ctx context.Context, v Viewer, in SmsSendInput) (SmsSendResult, error) {
@@ -1023,6 +1047,8 @@ func (s *Service) Send(ctx context.Context, v Viewer, in SmsSendInput) (SmsSendR
 	if err != nil {
 		return SmsSendResult{}, err
 	}
+	var msg sendlimits.Message
+	var pass sendlimits.Pass
 	if !v.Owner {
 		switch s.setting(ctx, KeySendSMS) {
 		case SendReplies:
@@ -1031,15 +1057,25 @@ func (s *Service) Send(ctx context.Context, v Viewer, in SmsSendInput) (SmsSendR
 			}
 		case SendAuto:
 			if s.auto == nil || !s.auto(ctx) {
-				return s.askToSend(ctx, v, l, to, text)
+				return s.askToSend(ctx, v, l, to, text, pass)
 			}
 		case SendAsk:
-			return s.askToSend(ctx, v, l, to, text)
+			return s.askToSend(ctx, v, l, to, text, pass)
 		default:
 			return SmsSendResult{}, ErrForbidden
 		}
+		msg = message(l, to, text)
+		if pass, err = s.gate.Pass(ctx, msg); err != nil {
+			return SmsSendResult{}, err
+		}
+		if pass.Stop != nil {
+			return s.askToSend(ctx, v, l, to, text, pass)
+		}
 	}
-	t, err := s.sendNow(ctx, l, to, text)
+	t, left, err := s.sendNow(ctx, l, to, text)
+	if !v.Owner {
+		s.gate.Done(ctx, msg, pass, left)
+	}
 	if err != nil {
 		return SmsSendResult{}, err
 	}

@@ -118,7 +118,10 @@ func (s *Sender) Send(ctx context.Context, srv mailbox.Server, from string, to [
 		return mailbox.ErrConnect
 	}
 	if err := w.Close(); err != nil {
-		return classify(err, mailbox.ErrRejected)
+		if err = classify(err, mailbox.ErrRejected); errors.Is(err, mailbox.ErrConnect) {
+			return mailbox.ErrUnsure
+		}
+		return err
 	}
 	_ = c.Quit()
 	return nil

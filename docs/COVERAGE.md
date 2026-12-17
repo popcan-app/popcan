@@ -42,6 +42,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Sign-ins agents ask for, answered under the chat (not in the design, DECISIONS 138) | /agent/:id | agent-chat-get, signin-get, signin-answer | done |
 | panel: Questions with a form, confirmations and payments, answered under the chat (not in the design, DECISIONS 139) | /agent/:id | agent-chat-get, inbox-get, inbox-answer, inbox-decide | done |
 | panel: Approvals: automatic, payments and their limits, block (not in the design, DECISIONS 139) | /agent | settings-list, settings-put | done |
+| panel: SMS and mail limits per day, week and month with what is used, linked from the mail and SMS settings (not in the design, DECISIONS 148) | /agent | settings-list, settings-put, send-limits | done |
 | panel: Live, read-only screen of the phone beside the chat; a click opens the phone (not in the design) | /agent/:id | agent-chat-get, device-get | done |
 | panel: Cards of tools under their call, a widget draft with Save and a switch between web, iPhone and Android sizes (not in the design, DECISIONS 137, 140) | /agent/:id | agent-chat-get, agent-chat-card | done |
 | panel: Cards of a run with its steps, last picture and Stop, of Wallet items and of a skill's changes (not in the design, DECISIONS 144) | /agent/:id | agent-chat-get, agent-chat-card, agent-chat-card-read | done |
@@ -363,6 +364,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Sign-ins agents ask for: the form, saved sign-ins and refusal (not in the design, DECISIONS 138) | /inbox/:id | inbox-list, signin-get, signin-answer | done |
 | panel: A page for one sign-in, for clients that show no cards (not in the design, DECISIONS 138) | /sign-in/:signIn | signin-get, signin-answer | done |
 | panel: Questions with a form, and the amount and recipient of a payment (not in the design, DECISIONS 139) | /inbox/:id | inbox-list, inbox-answer, inbox-decide | done |
+| panel: The limit that stopped an SMS or mail, with a link to where it is changed (not in the design, DECISIONS 148) | /inbox/:id | inbox-list, inbox-decide | done |
 | panel: Notifications gone from the device, "Open on the device" or "Open the app", and replies and actions that start a stopped device first (not in the design) | /inbox/:id | inbox-list, inbox-open, inbox-reply, inbox-action | done |
 
 ## Pages/Mail
@@ -659,6 +661,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SegmentedControl.onValueChange: Filter tasks | /tasks | client | done |
 | control: TaskRow.onClick | /tasks | tasks-list | done |
 | control: TextButton.onClick | /tasks | runs-list, agent-chats | done |
+| panel: A task's own SMS and mail limits, and the request one of them waits for (not in the design, DECISIONS 148) | /tasks/:id | tasks-update, send-limits | done |
 | panel: A task opened by its address, from the Inbox (not in the design) | /tasks/:id | tasks-list | done |
 | panel: A run that waits for a sign-in, and that it went on as a new run (not in the design, DECISIONS 138) | /tasks/:id | runs-list, runs-cancel | done |
 | panel: Tasks an agent scheduled name it in the list and the detail (not in the design) | /tasks/:id | tasks-list | done |

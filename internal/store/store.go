@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 
 	"github.com/pressly/goose/v3"
@@ -88,6 +89,11 @@ var migrated = sync.OnceValues(func() (b []byte, err error) {
 	})
 	return b, err
 })
+
+func Empty() ([]byte, error) {
+	b, err := migrated()
+	return slices.Clone(b), err
+}
 
 // fill copies a migrated empty database, which takes far less time than the migrations.
 func fill(ctx context.Context, sqldb *sql.DB) error {

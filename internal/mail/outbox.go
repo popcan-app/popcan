@@ -7,10 +7,13 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	gomail "github.com/emersion/go-message/mail"
 
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -30,6 +33,7 @@ type MailAgentSend struct {
 	Status   string `json:"status" enum:"pending,sent,denied,failed"`
 	Approval string `json:"approval,omitempty"`
 	Message  string `json:"message,omitempty"`
+	Note     string `json:"note,omitempty" doc:"Why the message waits for the owner, when a sending limit stopped it"`
 }
 
 func toAgentSend(r db.MailOutbox) MailAgentSend {
@@ -74,16 +78,9 @@ func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentS
 	if err != nil {
 		return MailAgentSend{}, err
 	}
-	to, err := cleanRecipients(in.To)
+	to, cc, err := everybody(in)
 	if err != nil {
 		return MailAgentSend{}, err
-	}
-	cc, err := cleanRecipients(in.Cc)
-	if err != nil {
-		return MailAgentSend{}, err
-	}
-	if len(to) == 0 || len(to)+len(cc) > maxRecipients {
-		return MailAgentSend{}, ErrInvalid
 	}
 	if policy == SendReplies && !onlyReplyParties(orig, append(append(to[:0:0], to...), cc...)) {
 		return MailAgentSend{}, ErrForbidden
@@ -103,11 +100,6 @@ func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentS
 	if sender == "" {
 		sender = "Owner"
 	}
-	now := s.now().Unix()
-	id := ids.New(outboxPrefix)
-	if err := s.st.Q.MailOutboxInsert(ctx, db.MailOutboxInsertParams{ID: id, AccountID: in.Account, Draft: jsonOf(draft), TokenID: token, CreatedAt: now, UpdatedAt: now}); err != nil {
-		return MailAgentSend{}, err
-	}
 	rcpt := make([]string, 0, len(to)+len(cc))
 	for _, a := range append(append(to[:0:0], to...), cc...) {
 		rcpt = append(rcpt, a.Address)
@@ -116,14 +108,32 @@ func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentS
 	if orig.ID != "" {
 		title = "Reply to " + strings.Join(rcpt, ", ")
 	}
-	details := "From: " + from + "\nTo: " + strings.Join(rcpt, ", ") + "\nSubject: " + draft.Subject + "\n\n" + draft.Body
+	now := s.now().Unix()
+	id := ids.New(outboxPrefix)
 	req := Approval{
 		Ref: id, Sender: sender, Title: title,
 		Body:    "An agent wants to send a message from " + acc.Name + " (" + strconv.Itoa(len(rcpt)) + " recipients). It is sent only if you allow it.",
-		Details: details,
+		Details: shown("From: " + from + "\nTo: " + strings.Join(rcpt, ", ") + "\nSubject: " + draft.Subject + "\n\n" + draft.Body),
 	}
-	if policy == SendAuto && s.auto != nil && s.auto(ctx) {
-		if err := s.Resolved(ctx, id, true); err != nil {
+	msg := sendlimits.Message{Channel: sendlimits.Mail, Count: len(rcpt), Sender: sender, Key: jsonOf(draft), Title: req.Title, Body: req.Body, Details: req.Details}
+	var pass sendlimits.Pass
+	alone := policy == SendAuto && s.auto != nil && s.auto(ctx)
+	if alone {
+		if pass, err = s.gate.Pass(ctx, msg); err != nil {
+			return MailAgentSend{}, err
+		}
+		req.Limit, req.Task, alone = pass.Stop, pass.Task, pass.Stop == nil
+	}
+	if err := s.st.Q.MailOutboxInsert(ctx, db.MailOutboxInsertParams{ID: id, AccountID: in.Account, Draft: jsonOf(draft), TokenID: token, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if alone {
+			s.gate.Done(ctx, msg, pass, false)
+		}
+		return MailAgentSend{}, err
+	}
+	if alone {
+		left, err := s.sendOut(ctx, id)
+		s.gate.Done(ctx, msg, pass, left)
+		if err != nil {
 			return MailAgentSend{}, err
 		}
 		return s.AgentSend(ctx, id)
@@ -134,8 +144,21 @@ func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentS
 		return MailAgentSend{}, err
 	}
 	_ = s.st.Q.MailOutboxSetApproval(ctx, db.MailOutboxSetApprovalParams{Approval: ticket, ID: id})
-	s.log.Info("mail send requested", "outbox", id, "account", in.Account, "recipients", len(rcpt))
-	return s.AgentSend(ctx, id)
+	s.log.Info("mail send requested", "outbox", id, "account", in.Account, "recipients", len(rcpt), "limit", pass.Stop != nil)
+	out, err := s.AgentSend(ctx, id)
+	if pass.Stop != nil {
+		out.Note = pass.Stop.Note()
+	}
+	return out, err
+}
+
+// shown cuts what the owner reads before they allow a message, and says so.
+func shown(text string) string {
+	n := utf8.RuneCountInString(text)
+	if n <= inbox.MaxDetails {
+		return text
+	}
+	return textcap.Clean(text, inbox.MaxDetails-100) + "\n\n[Cut here. The whole text has " + strconv.Itoa(n) + " characters.]"
 }
 
 func onlyReplyParties(orig MailMessage, rcpts []*gomail.Address) bool {
@@ -172,36 +195,43 @@ func (s *Service) AgentSend(ctx context.Context, id string) (MailAgentSend, erro
 	return toAgentSend(r), nil
 }
 
+// Resolved follows the owner's answer. What they allow counts towards no limit.
 func (s *Service) Resolved(ctx context.Context, id string, allowed bool) error {
-	r, err := s.st.Q.MailOutboxGet(ctx, id)
-	if err != nil {
-		return err
-	}
-	if r.Status != OutboxPending {
-		return nil
-	}
-	now := s.now().Unix()
 	if !allowed {
-		_, err := s.st.Q.MailOutboxFinish(ctx, db.MailOutboxFinishParams{Status: OutboxDenied, UpdatedAt: now, ID: id})
+		_, err := s.st.Q.MailOutboxFinish(ctx, db.MailOutboxFinishParams{Status: OutboxDenied, UpdatedAt: s.now().Unix(), ID: id})
 		s.log.Info("mail send denied", "outbox", id)
 		return err
 	}
+	_, err := s.sendOut(ctx, id)
+	return err
+}
+
+// sendOut sends a waiting message once. left is false when it certainly never went out.
+func (s *Service) sendOut(ctx context.Context, id string) (left bool, err error) {
+	r, err := s.st.Q.MailOutboxGet(ctx, id)
+	if err != nil || r.Status != OutboxPending {
+		return false, err
+	}
+	now := s.now().Unix()
 	var draft MailSendInput
 	if err := json.Unmarshal([]byte(r.Draft), &draft); err != nil {
 		_, _ = s.st.Q.MailOutboxFinish(ctx, db.MailOutboxFinishParams{Status: OutboxFailed, UpdatedAt: now, ID: id})
-		return err
+		return false, err
 	}
 	n, err := s.st.Q.MailOutboxFinish(ctx, db.MailOutboxFinishParams{Status: OutboxSent, UpdatedAt: now, ID: id})
 	if err != nil || n == 0 {
-		return err
+		return false, err
 	}
-	m, err := s.Send(ctx, draft)
+	m, left, err := s.send(ctx, draft)
 	if err != nil {
 		_ = s.st.Q.MailOutboxSetStatus(ctx, db.MailOutboxSetStatusParams{Status: OutboxFailed, ID: id})
-		s.log.Warn("mail send after approval failed", "outbox", id)
-		return ErrSend
+		s.log.Warn("agent mail not sent", "outbox", id, "unsure", left)
+		if left {
+			return true, ErrUnsure
+		}
+		return false, ErrSend
 	}
 	_ = s.st.Q.MailOutboxSetSent(ctx, db.MailOutboxSetSentParams{SentID: m.ID, ID: id})
-	s.log.Info("mail sent after approval", "outbox", id)
-	return nil
+	s.log.Info("agent mail sent", "outbox", id)
+	return true, nil
 }

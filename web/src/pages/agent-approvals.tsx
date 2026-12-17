@@ -11,11 +11,13 @@ import {
 } from "@popcan/ui"
 import { Hand, TriangleAlert } from "lucide-react"
 import { useState } from "react"
-import { settingsPut, type AgentStatus, type Setting } from "../api/api.gen"
+import { sendLimits, settingsPut, type AgentStatus, type SendUsage, type Setting } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { useQuery } from "../lib/use-query"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { currencyCode, parseLimit } from "./agent-model"
+import { CHANNELS, limitKey, parseSendLimit, PERIODS, usedText } from "./send-limits-model"
 
 type Save = (key: string, value: string) => void
 
@@ -28,6 +30,7 @@ function ValueRow({
   description,
   parse,
   numeric,
+  placeholder,
   onSave,
 }: {
   k: string
@@ -36,6 +39,7 @@ function ValueRow({
   description?: string
   parse: (text: string) => string | undefined
   numeric?: boolean
+  placeholder?: string
   onSave: Save
 }) {
   const [draft, setDraft] = useState(saved)
@@ -55,6 +59,7 @@ function ValueRow({
           inputMode={numeric ? "numeric" : undefined}
           autoComplete="off"
           maxLength={numeric ? 7 : 3}
+          placeholder={placeholder}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           className="w-28"
@@ -159,6 +164,43 @@ export function ApprovalRows({
   )
 }
 
+export function SendLimitRows({
+  settings,
+  usage,
+  onSave,
+}: {
+  settings: ReadonlyMap<string, Setting>
+  usage: SendUsage | undefined
+  onSave: Save
+}) {
+  return (
+    <SettingsGroup title={t("approvals.send.title")}>
+      <SettingsNote>{t("approvals.send.description")}</SettingsNote>
+      {CHANNELS.flatMap((channel) =>
+        PERIODS.map((period) => {
+          const k = limitKey(channel, period)
+          const saved = settings.get(k)?.value
+          if (saved === undefined) return null
+          return (
+            <ValueRow
+              key={`${k}:${saved}`}
+              k={k}
+              saved={saved}
+              label={t(`approvals.send.${channel}.${period}`)}
+              description={usedText(usage?.[channel][period], period)}
+              parse={parseSendLimit}
+              numeric
+              placeholder={t("approvals.send.none")}
+              onSave={onSave}
+            />
+          )
+        }),
+      )}
+      <SettingsNote icon={<TriangleAlert />}>{t("approvals.send.warning")}</SettingsNote>
+    </SettingsGroup>
+  )
+}
+
 /** What goes ahead without the owner. Only their own session can change it, and for payments only a recent one. */
 export function Approvals({
   settings,
@@ -171,10 +213,14 @@ export function Approvals({
 }) {
   const [error, setError] = useState<string>()
   const [again, setAgain] = useState<null | (() => void)>(null)
+  const usage = useQuery("send-limits", () => sendLimits(), 30_000)
   const save: Save = (key, value) => {
     setError(undefined)
     settingsPut({ key }, { value })
-      .then(onSaved)
+      .then(() => {
+        usage.reload()
+        onSaved()
+      })
       .catch((err: unknown) => {
         if (needsReauth(err)) setAgain(() => () => save(key, value))
         else setError(errText(err))
@@ -183,6 +229,7 @@ export function Approvals({
   return (
     <>
       <ApprovalRows settings={settings} status={status} error={error} onSave={save} />
+      <SendLimitRows settings={settings} usage={usage.data} onSave={save} />
       <Reauth open={again !== null} onOpenChange={(open) => !open && setAgain(null)} onDone={() => again?.()} />
     </>
   )

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 )
 
 func skillContainers(t *testing.T) []string {
@@ -33,7 +33,7 @@ func TestITSkillsInTheirContainer(t *testing.T) {
 	}
 	foreign := skillContainers(t)
 	dir := t.TempDir()
-	cfg, db := config.Config{DataDir: dir, Listen: ":0"}, filepath.Join(dir, "p.db")
+	cfg, db := config.Config{DataDir: dir, Listen: ":0"}, storetest.In(t, dir)
 	build := func(opts ...Option) *App {
 		a, err := Build(t.Context(), cfg, db, store.NopLogger(), opts...)
 		if err != nil {

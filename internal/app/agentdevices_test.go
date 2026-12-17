@@ -171,11 +171,11 @@ func TestScreenshotIsInDisplayPixels(t *testing.T) {
 	if img.Width != 1080 || img.Height != 2400 || asked != 2400 {
 		t.Fatalf("%dx%d, asked for %d", img.Width, img.Height, asked)
 	}
-	dev.Update(func(s *deviceapitest.State) { s.Displays[0].Width, s.Displays[0].Height = 4000, 6000 })
+	dev.Update(func(s *deviceapitest.State) { s.Displays[0].Width, s.Displays[0].Height = 2400, 3600 })
 	if img, err = ad.Screenshot(t.Context(), 0); err != nil {
 		t.Fatal(err)
 	}
-	if img.Width != 4000 || img.Height != 6000 || asked >= 4096 || asked*asked*2/3*16/3 > deviceapi.FrameMaxLine {
+	if img.Width != 2400 || img.Height != 3600 || asked >= 3600 || asked*asked*2/3*16/3 > deviceapi.FrameMaxLine {
 		t.Fatalf("%dx%d, asked for %d", img.Width, img.Height, asked)
 	}
 }

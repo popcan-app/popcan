@@ -18,6 +18,8 @@ Agents: `wireWork` builds the work registry (`internal/work`) on the single-phon
 
 Widget taps (`widgettap.go`, DECISIONS 141): `widgetRunner` runs a widget's functions as caller `widget`, `widgetPayments` puts a payment request to `internal/asks` before one that pays, unless automatic payments are on and the run itself asks. A run that goes on after the owner's answer takes its tap along (`ownerFollow.tapped`).
 
+Sending limits (`sendgate.go`, DECISIONS 148): `sendGate` is the `sendlimits.Gate` of mail and numbers. It finds the run and task a message is for, takes its place, turns a message above a limit into a request when the run's step can be made again (`skills.Untouched`), and records direct messages that went out.
+
 ## Sign-ins
 
 `signin.go` wires `internal/signin` to tools, skills and tasks and goes on with waiting runs and scheduled chats after the answer; what waited when the server stopped is settled at start. `signinphone.go` checks the app, its signer and the window, or the page's origin, and types (DECISIONS 138).

@@ -10,8 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/telephony/twilio"
 )
 
@@ -301,6 +304,82 @@ func TestAutoSendsOnlyForAnAgreedRun(t *testing.T) {
 	e.set.set(KeySendSMS, SendAsk)
 	if r, err := e.svc.Send(t.Context(), v, in); err != nil || r.Status != StatusPending || e.sentCount() != 1 {
 		t.Fatalf("the owner's own choice to be asked: %+v %v", r, err)
+	}
+}
+
+type gateFake struct {
+	pass sendlimits.Pass
+	err  error
+	seen []sendlimits.Message
+	done []bool
+}
+
+func (g *gateFake) Pass(_ context.Context, m sendlimits.Message) (sendlimits.Pass, error) {
+	g.seen = append(g.seen, m)
+	return g.pass, g.err
+}
+
+func (g *gateFake) Done(_ context.Context, _ sendlimits.Message, _ sendlimits.Pass, left bool) {
+	g.done = append(g.done, left)
+}
+
+func TestAutomaticSMSGoesThroughTheGate(t *testing.T) {
+	e := setup(t)
+	acc, line := connectTwilio(t, e)
+	ctx := t.Context()
+	in := SmsSendInput{Line: line.ID, To: "+15550142", Text: "x"}
+	v := Viewer{TokenID: "tok1"}
+	g := &gateFake{}
+	e.svc.gate = g
+	e.svc.auto = func(context.Context) bool { return true }
+	e.set.set(KeySendSMS, SendAuto)
+	if r, err := e.svc.Send(ctx, v, in); err != nil || r.Status != StatusSent || len(g.done) != 1 || !g.done[0] || g.seen[0].Count != 1 {
+		t.Fatalf("%+v %v %+v", r, err, g)
+	}
+	e.fake.failStatus = http.StatusBadRequest
+	if _, err := e.svc.Send(ctx, v, in); err == nil || g.done[1] {
+		t.Fatal("a refused message counts", err, g.done)
+	}
+	e.fake.failStatus = 0
+
+	g.pass = sendlimits.Pass{Task: "task_1", Stop: &askform.AskLimit{Channel: sendlimits.SMS, Period: askform.PeriodDay, Used: 5, Limit: 5, Count: 1}}
+	for _, policy := range []string{SendAuto, SendReplies} {
+		if policy == SendReplies {
+			e.twilioIn(t, acc, "SM30", in.To, "Reply 1")
+		}
+		e.set.set(KeySendSMS, policy)
+		g.seen, g.done = nil, nil
+		sent := e.sentCount()
+		r, err := e.svc.Send(ctx, v, in)
+		if err != nil || r.Status != StatusPending || r.Note != g.pass.Stop.Note() || e.sentCount() != sent || len(g.done) != 0 {
+			t.Fatalf("%s: %+v %v", policy, r, err)
+		}
+		it, err := e.inbox.Get(ctx, r.Approval)
+		if err != nil || it.Limit == nil || it.Limit.Used != 5 || it.TaskID != "task_1" {
+			t.Fatalf("%+v %v", it, err)
+		}
+		if err := e.inbox.Decide(ctx, it.ID, it.Nonce, inbox.AllowOnce); err != nil || e.sentCount() != sent+1 || len(g.seen) != 1 {
+			t.Fatal("what the owner allowed is sent once and counts towards nothing", err, e.sentCount(), len(g.seen))
+		}
+	}
+	g.seen = nil
+	if r, err := e.svc.Send(ctx, ownerView, in); err != nil || r.Status != StatusSent || len(g.seen) != 0 {
+		t.Fatal("the owner's own message went through the gate", err)
+	}
+	g.err = errors.New("stop")
+	if _, err := e.svc.Send(ctx, v, in); !errors.Is(err, g.err) {
+		t.Fatal(err)
+	}
+}
+
+func TestWhatMayHaveLeft(t *testing.T) {
+	for err, want := range map[error]bool{
+		telephony.ErrConnect: false, telephony.ErrAuth: false, telephony.ErrRejected: false, telephony.ErrInvalid: false,
+		telephony.ErrUnsure: true, telephony.ErrProvider: true, context.DeadlineExceeded: true,
+	} {
+		if mayHaveLeft(err) != want {
+			t.Error(err, !want)
+		}
 	}
 }
 

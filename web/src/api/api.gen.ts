@@ -186,6 +186,18 @@ export type AskField = {
   options?: string[]
 }
 
+export type AskLimit = {
+  channel: "sms" | "mail"
+  /** How many places this message takes: 1 for an SMS, the recipients of a mail */
+  count: number
+  limit: number
+  period: "day" | "week" | "month"
+  /** The task whose own limit it is; empty for the limits of the whole server */
+  task?: string
+  taskName?: string
+  used: number
+}
+
 export type AskPayment = {
   /** Decimal amount; empty when it is not known */
   amount?: string
@@ -1956,6 +1968,8 @@ export type InboxItem = {
   fields?: AskField[]
   id: string
   kind: "approval" | "question" | "notification" | "message" | "info" | "signin"
+  /** The sending limit that stopped the message this approval is about */
+  limit?: AskLimit
   needsYou: boolean
   nonce?: string
   options: string[]
@@ -1973,7 +1987,7 @@ export type InboxItem = {
   stale?: boolean
   status: "open" | "pending" | "allowed" | "denied" | "answered" | "expired"
   task?: string
-  /** Scheduled task a notice is about */
+  /** Scheduled task a notice or an approval is about */
   taskId?: string
   thread: InboxMessage[]
   title: string
@@ -2015,6 +2029,8 @@ export type Input = {
   profile?: number
   prompt?: string
   ref?: string
+  /** Left out, the limits stay as they are. Only the owner may change them, and raise them only soon after signing in */
+  sendLimits?: SendLimitSet
 }
 
 export type LAN = {
@@ -2328,6 +2344,8 @@ export type MailAgentSend = {
   approval?: string
   id: string
   message?: string
+  /** Why the message waits for the owner, when a sending limit stopped it */
+  note?: string
   status: "pending" | "sent" | "denied" | "failed"
 }
 
@@ -3056,6 +3074,43 @@ export type SendBody = {
   text: string
 }
 
+export type SendLimitSet = {
+  mail: SendLimits
+  sms: SendLimits
+}
+
+export type SendLimits = {
+  day?: number
+  month?: number
+  week?: number
+}
+
+export type SendUsage = {
+  mail: SendUses
+  sms: SendUses
+  /** Messages of the task that wait for the owner because of a limit */
+  waiting: SendWaiting[]
+}
+
+export type SendUse = {
+  /** Missing means no limit */
+  limit?: number
+  used: number
+}
+
+export type SendUses = {
+  day: SendUse
+  month: SendUse
+  week: SendUse
+}
+
+export type SendWaiting = {
+  at: number
+  /** The Inbox item that asks the owner */
+  item: string
+  limit: AskLimit
+}
+
 export type ServerStats = {
   available: boolean
   cpu: number[]
@@ -3354,6 +3409,8 @@ export type SmsSendInput = {
 
 export type SmsSendResult = {
   approval?: string
+  /** Why the message waits for the owner, when a sending limit stopped it */
+  note?: string
   status: "sent" | "pending"
   thread?: SmsThreadDetail
 }
@@ -3683,6 +3740,8 @@ export type Task = {
   profile: number
   prompt?: string
   ref?: string
+  /** The owner's limits on the SMS and mail this task sends without asking; missing means only the server's limits */
+  sendLimits?: SendLimitSet
   /** The API token that last saved the task and whose scopes limit it; empty for the owner's tasks */
   tokenId?: string
   updatedAt: number
@@ -5350,7 +5409,7 @@ export function mailAccountsUpdate(params: { id: string }, body: MailAccountInpu
   return request<MailAccount>("PUT", `/api/v1/mail/accounts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
-/** Ask to send a message; it waits in the owner's Inbox and is sent only if the owner allows it */
+/** Send a message within the owner's limits; above them, or when the owner wants to be asked, it waits in their Inbox (status pending, note says which limit). Do not send it again or split it up */
 export function mailAgentSend(body: MailSendInput, options?: RequestOptions): Promise<MailAgentSend> {
   return request<MailAgentSend>("POST", `/api/v1/mail/agent-send`, undefined, body, options)
 }
@@ -5620,7 +5679,7 @@ export function numbersOverview(options?: RequestOptions): Promise<NumbersOvervi
   return request<NumbersOverview>("GET", `/api/v1/numbers`, undefined, undefined, options)
 }
 
-/** Send an SMS from a line; an agent's send follows the owner's policy and may wait for approval */
+/** Send an SMS from a line; an agent's send follows the owner's policy and limits, and above a limit it waits in their Inbox (status pending, note says which limit). Do not send it again or split it up */
 export function numbersSend(body: SmsSendInput, options?: RequestOptions): Promise<SmsSendResult> {
   return request<SmsSendResult>("POST", `/api/v1/numbers/send`, undefined, body, options)
 }
@@ -5733,6 +5792,11 @@ export function runsRepair(params: { id: string }, options?: RequestOptions): Pr
 /** SkillRun a skill function */
 export function runsStart(params: { slug: string; fn: string }, body: StartBody, options?: RequestOptions): Promise<SkillRun> {
   return request<SkillRun>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/functions/${encodeURIComponent(String(params.fn))}/run`, undefined, body, options)
+}
+
+/** How many SMS and mail recipients agents used of their limits, for the server or for one task */
+export function sendLimits(params: { task?: string } = {}, options?: RequestOptions): Promise<SendUsage> {
+  return request<SendUsage>("GET", `/api/v1/send-limits`, { "task": params.task }, undefined, options)
 }
 
 /** Sign out another browser */

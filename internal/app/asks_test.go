@@ -377,7 +377,7 @@ func TestAStepOfAScheduledChatWaitsForTheOwner(t *testing.T) {
 	}
 }
 
-func TestOnlyAnAgreedSkillRunMailsAlone(t *testing.T) {
+func TestMailNobodyAgreedToWaits(t *testing.T) {
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	if _, err := e.a.Surfaces.Mail.Create(ctx, mail.MailAccountInput{
@@ -391,10 +391,14 @@ func TestOnlyAnAgreedSkillRunMailsAlone(t *testing.T) {
 		t.Fatal(err, l)
 	}
 	in := mail.MailSendInput{Account: l.Items[0].ID, To: []string{"bo@example.net"}, Subject: "Hi", Body: "Hello"}
-	direct, err := e.a.Surfaces.Mail.RequestSend(ctx, in)
-	if err != nil || direct.Status != mail.OutboxPending {
-		t.Fatalf("a direct send: %+v %v", direct, err)
+	if r, err := e.a.Surfaces.Mail.RequestSend(ctx, in); err == nil {
+		t.Fatalf("a direct send within the limits asked: %+v", r)
 	}
+	e.set("approvals.auto", "false")
+	if r, err := e.a.Surfaces.Mail.RequestSend(ctx, in); err != nil || r.Status != mail.OutboxPending {
+		t.Fatalf("with auto-approve off a direct send waits: %+v %v", r, err)
+	}
+	e.set("approvals.auto", "true")
 	if r, err := e.a.skillMail().Send(ctx, skills.CommCaller{ID: "tok_1"}, skills.MailDraft{To: in.To, Subject: "Hi", Text: "Hello"}); err == nil && r.Status == skills.SendPending {
 		t.Fatal("an agreed run asked again")
 	}

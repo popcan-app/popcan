@@ -21,6 +21,7 @@ var (
 	ErrCommInvalid     = errors.New("skills: invalid message")
 	ErrCommLimit       = errors.New("skills: a sending limit is reached")
 	ErrCommFailed      = errors.New("skills: the message was not sent")
+	ErrCommUnsure      = errors.New("skills: the message, or a part of it, may have been sent; do not send it again")
 	ErrCommUnavailable = errors.New("skills: not available on this server")
 )
 
@@ -34,6 +35,7 @@ const (
 	MaxMailSubject  = 1000
 	MaxRecipients   = 50
 	MaxSMSText      = 1600
+	MaxSendNote     = 400
 	riskSends       = "sends"
 	defaultCommList = 20
 )
@@ -78,6 +80,8 @@ type MailDraft struct {
 type SendResult struct {
 	Status string `json:"status"`
 	ID     string `json:"id"`
+	// Note says why the message waits, when a sending limit stopped it.
+	Note string `json:"note,omitempty"`
 }
 
 type SMSMessage struct {
@@ -119,6 +123,12 @@ func runFrom(ctx context.Context) runInfo {
 	return ri
 }
 
+type untouchedKey struct{}
+
+// Untouched says that nothing of this step paid, sent or deleted yet, so that a send may end the run with ErrWaiting
+// and be made again by the run that goes on.
+func Untouched(ctx context.Context) bool { v, _ := ctx.Value(untouchedKey{}).(bool); return v }
+
 func commCaller(ctx context.Context, slug string) CommCaller {
 	ri := runFrom(ctx)
 	if ri.caller.owner() {
@@ -143,7 +153,7 @@ func commErr(err error) error {
 	case errors.Is(err, ErrCommDenied):
 		return fmt.Errorf("%w: %s", scripthost.ErrCapability, ErrCommDenied.Error())
 	}
-	for _, k := range []error{ErrCommNotFound, ErrCommInvalid, ErrCommLimit, ErrCommFailed, ErrCommUnavailable} {
+	for _, k := range []error{ErrCommNotFound, ErrCommInvalid, ErrCommLimit, ErrCommFailed, ErrCommUnsure, ErrCommUnavailable} {
 		if errors.Is(err, k) {
 			return fmt.Errorf("%w: %s", scripthost.ErrScript, k.Error())
 		}
@@ -238,7 +248,7 @@ func capSend(r SendResult) (any, error) {
 	if r.Status != SendSent && r.Status != SendPending {
 		return nil, commErr(ErrCommFailed)
 	}
-	return SendResult{Status: r.Status, ID: textcap.Line(r.ID, 40)}, nil
+	return SendResult{Status: r.Status, ID: textcap.Line(r.ID, 40), Note: textcap.Line(r.Note, MaxSendNote)}, nil
 }
 
 func mailModule(m Mail, slug string, strict bool) scripthost.Module {
