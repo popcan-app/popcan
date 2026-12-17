@@ -8,6 +8,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/digest"
 	"github.com/popcan-app/popcan/internal/runs"
+	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/traffic"
 	"github.com/popcan-app/popcan/internal/work"
@@ -72,5 +73,31 @@ func TestARunBorrowedFromATurnOutlivesIt(t *testing.T) {
 	release()
 	if !w.Ended() {
 		t.Fatal("the turn's work outlived its last run")
+	}
+}
+
+func TestARunThatGoesOnKeepsTheWorkOfTheOneBeforeIt(t *testing.T) {
+	sm := slots.NewManager(nil, time.Now)
+	sm.DisplaysPresent([]int{0})
+	l := runLeases{works: work.New(work.Options{Slots: sm})}
+	_, id, before, err := l.Hold(t.Context(), runs.Request{Caller: skills.Caller{Kind: "task", ID: "t"}}, "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := l.works.Get(id, callerKey("task", "t"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, got, after, err := l.Hold(t.Context(), runs.Request{Work: w}, "second")
+	if err != nil || got != id {
+		t.Fatal(got, err)
+	}
+	before()
+	if err := l.works.Use(ctx, 0, nil, nil, time.Second); err != nil {
+		t.Fatalf("the waiting run took the lease of the one that goes on: %v", err)
+	}
+	after()
+	if !w.Ended() {
+		t.Fatal("the work outlived its last run")
 	}
 }

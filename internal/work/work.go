@@ -745,13 +745,12 @@ func (s *Service) Borrow(w *Work) (release func(), ok bool) {
 
 func (s *Service) Finish(w *Work) {
 	w.mu.Lock()
-	if w.borrows > 0 {
-		w.endLater = true
-		w.mu.Unlock()
-		return
-	}
+	w.endLater = true
+	borrowed := w.borrows > 0
 	w.mu.Unlock()
-	s.End(w)
+	if !borrowed {
+		s.End(w)
+	}
 }
 
 func (s *Service) Extend(ctx context.Context, w *Work, need Need, wait time.Duration) error {
