@@ -98,3 +98,19 @@ func TestACardComesOnlyFromItsSlot(t *testing.T) {
 		t.Fatalf("the number is not masked: %s", got)
 	}
 }
+
+func TestACardNumberIsMaskedHoweverItIsGrouped(t *testing.T) {
+	e := newEnv(t)
+	for typed, shown := range map[string][]string{
+		"4242424242424242":    {"4242 4242 4242 4242", "4242-4242-4242-4242", "4242 4242 4242 4242"},
+		"5555 5555 5555 4444": {"5555555555554444", "5555-5555-5555-4444"},
+		"378282246310005":     {"3782 822463 10005"},
+	} {
+		e.d.Mask.Add(typed, e.d.Now().Add(MaskTTL))
+		for _, s := range shown {
+			if got := e.d.Mask.Text("card " + s + " saved"); strings.Contains(got, s) {
+				t.Errorf("%s is readable as %s", typed, got)
+			}
+		}
+	}
+}

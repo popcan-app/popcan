@@ -29,4 +29,4 @@ Fuzz targets: `FuzzOpenSealed`, `FuzzCleanSite`, `FuzzMask`. `TestTheValueIsNowh
 
 ## Slots
 
-`Request` may name a Stash slot instead of a place (DECISIONS 150). A filled slot answers at once, an empty one asks the owner, and the entry saved by the answer fills the slot. A card slot is never asked for on a card: empty means refused. `card number`, `card cvc`, `card expiry` and `card holder` are typed like any other field and known to `Mask`.
+`Request` may name a Stash slot instead of a place (DECISIONS 150). A filled slot answers at once, an empty one asks the owner, and the entry saved by the answer fills the slot. A card slot is never asked for on a card: empty means refused. `card number`, `card cvc`, `card expiry` and `card holder` are typed like any other field and known to `Mask`, which also hides a card number written in groups.
