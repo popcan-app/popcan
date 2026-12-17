@@ -103,7 +103,7 @@ func written(bs widgetdef.Blocks) map[string]string {
 	return out
 }
 
-func cellKey(block, item string) string { return block + "#" + item }
+func cellKey(block, item string) string { return block + " " + item }
 
 // with is the blocks with what the owner tapped. shown adds the step that can be taken back, which only a View has.
 func (st state) with(bs widgetdef.Blocks, shown bool) widgetdef.Blocks {

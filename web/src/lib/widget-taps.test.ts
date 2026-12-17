@@ -208,6 +208,24 @@ test("a press the server does not know is never sent", async () => {
   expect(calls).toHaveLength(0)
 })
 
+test("a code that comes after its page was left stays shut", () => {
+  const { taps } = server()
+  const w = widget()
+  const secret = { secret: { text: "471 902" } }
+  taps.set(w, "blocks.0", { opening: true })
+  expect(taps.opened(w, "blocks.0", secret)).toBe(true)
+  expect(taps.values(w, kit)).toEqual({ "blocks.0": secret })
+  taps.set(w, "blocks.0", { opening: true })
+  taps.hide()
+  expect(taps.opened(w, "blocks.0", secret)).toBe(false)
+  expect(taps.values(w, kit)).toEqual({})
+  const later = widget(0, 4, 11)
+  taps.set(w, "blocks.0", { opening: true })
+  taps.set(later, "blocks.3", { text: "kept" })
+  expect(taps.opened(w, "blocks.0", secret)).toBe(false)
+  expect(taps.values(later, kit)).toEqual({ "blocks.3": { text: "kept" } })
+})
+
 test("an opened code closes and leaves the rest", () => {
   const { taps } = server()
   const w = widget()

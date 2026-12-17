@@ -489,6 +489,35 @@ func TestAnswersReachTheMaker(t *testing.T) {
 	}
 }
 
+func TestPressingThePreselectedOptionIsAnAnswer(t *testing.T) {
+	b := newBench(t)
+	b.define(strings.Replace(tapDef, `"action":"answer","options"`, `"action":"answer","chosen":"a","options"`, 1))
+	for range 2 {
+		b.tap(b.at("blocks.2#a"), "answered", "")
+	}
+	ws, err := b.svc.List(t.Context(), "skill:shop")
+	if err != nil || len(ws[0].Answers) != 2 || ws[0].Answers[0].ID != "a" {
+		t.Fatal(err, ws[0].Answers)
+	}
+}
+
+func TestAStartedPaymentIsNotReportedAsFailed(t *testing.T) {
+	b := newBench(t)
+	b.tap(b.at("face.buttons.1"), "confirm", "")
+	if _, err := b.env.Store.DB.ExecContext(t.Context(), "CREATE TRIGGER full BEFORE UPDATE OF run_id ON widget_taps BEGIN SELECT RAISE(ABORT, 'full'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.svc.PaymentAnswered(t.Context(), b.pay.asked[0].ID, true); err != nil || len(b.run.runs) != 1 {
+		t.Fatal("the owner would hear that nothing was paid", err, b.run.runs)
+	}
+}
+
+func TestAPaymentThatCannotBeShownWholeIsNotAsked(t *testing.T) {
+	b := newBench(t)
+	b.pay.err = widgets.ErrInvalid
+	b.tap(b.at("face.buttons.1"), "refused", "input")
+}
+
 func TestTapInputIsChecked(t *testing.T) {
 	b := newBench(t)
 	raw := func(s string) map[string]json.RawMessage {

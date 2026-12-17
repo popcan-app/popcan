@@ -65,7 +65,7 @@ const (
 	maxPending    = 200
 	maxTitle      = 200
 	maxBody       = 4000
-	maxDetails    = 8000
+	MaxDetails    = 8000
 	questionText  = "text"
 	maxOptions    = 8
 	maxActions    = 4
@@ -336,7 +336,7 @@ func (s *Service) RequestApproval(ctx context.Context, r ApprovalRequest) (Ticke
 		ID: id, Kind: string(KindApproval), Source: "agent", Sender: sender, SenderKey: senderKey(r.SenderKey, "agent", sender),
 		Task: textcap.Line(r.Task, maxTitle), Device: "", DeviceID: "",
 		Ref: r.Ref, Asker: r.Asker, GrantKey: grant, Nonce: nonce(), Title: title, Body: textcap.Clean(r.Body, maxBody),
-		Details: textcap.Clean(r.Details, maxDetails), Options: "[]", Actions: "[]", Thread: "[]", Status: StatusPending,
+		Details: textcap.Clean(r.Details, MaxDetails), Options: "[]", Actions: "[]", Thread: "[]", Status: StatusPending,
 		CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat),
 	})
 	if err != nil {
@@ -357,7 +357,7 @@ func (s *Service) Ask(ctx context.Context, r QuestionRequest) (string, error) {
 	now := s.now()
 	id := ids.New("inb_")
 	sender := textcap.Line(r.Sender, maxTitle)
-	details := textcap.Clean(r.Details, maxDetails)
+	details := textcap.Clean(r.Details, MaxDetails)
 	if details == questionText {
 		details = ""
 	}

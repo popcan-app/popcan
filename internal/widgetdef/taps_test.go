@@ -26,10 +26,10 @@ func checkTaps(t *testing.T, w widgetdef.WidgetDefinition) {
 }
 
 const tapped = `{"title":"Order","face":{"title":"Pizza at six","detail":"To: Home","rows":[{"title":"Margherita","action":"open:/wallet"}],"buttons":[{"label":"Cancel","action":"pizza#cancel"}]},"blocks":[
-	{"type":"check","id":"todo","items":[{"id":"a","title":"Plates"},{"id":"b","title":"Glasses"}]},
+	{"type":"check","id":"todo","items":[{"id":"a","title":"Plates","detail":"Six"},{"id":"b","title":"Glasses"}]},
 	{"type":"counter","label":"Slices","value":1},
 	{"type":"choice","label":"Drink","action":"answer","options":[{"id":"x","label":"Water"},{"id":"y","label":"Juice"}]},
-	{"type":"scroll","items":[{"id":"z","title":"Dessert","action":"pizza#add"},{"id":"q","title":"Nothing"}]}]}`
+	{"type":"scroll","items":[{"id":"z","title":"Dessert","detail":"Cake","value":"4 EUR","action":"pizza#add"},{"id":"q","title":"Nothing"}]}]}`
 
 func tapIDs(t *testing.T, js string) map[string]string {
 	t.Helper()
@@ -54,7 +54,11 @@ func TestATapIDNamesWhatTheViewerSaw(t *testing.T) {
 		{"To: Home", "To: Work", []string{"face.buttons.0", "face.rows.0"}},
 		{`"label":"Cancel"`, `"label":"Confirm"`, []string{"face.buttons.0"}},
 		{"pizza#cancel", "pizza#again", []string{"face.buttons.0"}},
-		{"Glasses", "Forks", []string{"blocks.0#b"}},
+		{"Glasses", "Forks", []string{"blocks.0#b", "face.buttons.0", "face.rows.0"}},
+		{"Six", "Two", []string{"blocks.0#a", "face.buttons.0", "face.rows.0"}},
+		{`"title":"Plates"`, `"title":"Plates","done":true`, nil},
+		{"Cake", "Pie", []string{"blocks.3#z", "face.buttons.0", "face.rows.0"}},
+		{"4 EUR", "40 EUR", []string{"blocks.3#z", "face.buttons.0", "face.rows.0"}},
 		{`"value":1`, `"value":5`, nil},
 		{`"value":1`, `"value":1,"step":2`, []string{"blocks.1"}},
 		{`"Juice"`, `"Wine"`, []string{"blocks.2#y"}},
@@ -70,6 +74,13 @@ func TestATapIDNamesWhatTheViewerSaw(t *testing.T) {
 				t.Errorf("%s to %s: %s changed %v", c.from, c.to, at, now[at] != id)
 			}
 		}
+	}
+}
+
+func TestATapIDKnowsTheTextAboveTheButton(t *testing.T) {
+	const js = `{"title":"Order","face":{"title":"Pizza","buttons":[{"label":"Cancel","action":"pizza#cancel"}]},"blocks":[{"type":"text","text":"Order 12"}]}`
+	if tapIDs(t, js)["face.buttons.0"] == tapIDs(t, strings.Replace(js, "Order 12", "Order 13", 1))["face.buttons.0"] {
+		t.Fatal("a press would cancel another order")
 	}
 }
 

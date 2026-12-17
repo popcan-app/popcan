@@ -85,6 +85,9 @@ func widgetRunErr(err error) error {
 type widgetPayments struct{ in *inbox.Service }
 
 func (p widgetPayments) Confirm(ctx context.Context, r widgets.PaymentRequest) (string, error) {
+	if textcap.Clean(string(r.Params), inbox.MaxDetails) != string(r.Params) {
+		return "", widgets.ErrInvalid
+	}
 	lines := []string{
 		"You pressed a button that pays. It runs once if you allow it, and never by itself. Popcan does not know the amount.",
 		"",

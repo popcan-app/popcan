@@ -1,6 +1,6 @@
 # repair
 
-When a run started by a task, a widget or a Wallet action fails at a checkpoint or a check (it has a `failure`), the built-in agent repairs the skill and resumes the run (DECISIONS 88). It is wired to `runs.OnFinish`. A payment the owner confirmed for a widget is left alone: a repair would run it again (DECISIONS 141).
+When a run started by a task, a widget or a Wallet action fails at a checkpoint or a check (it has a `failure`), the built-in agent repairs the skill and resumes the run (DECISIONS 88). It is wired to `runs.OnFinish`. A payment the owner confirmed for a widget is left alone, and a repair of it the owner starts fixes the skill without running it again, so it ends as `unfixed`: nothing proved it (DECISIONS 141).
 
 - **When.** Not for owner runs, resumed runs, or runs that failed without a failure record. Only while the agent has consent and a connection (`Agent.Check`). The skill's `meta.repair` decides: `auto` (the default), `ask` (an Inbox question with Repair or Leave it; `Answer` starts it, without a held lease, and returns the repair so the question links to its chat) or `off`. The owner starts one for any failed run with `runs-repair`.
 - **Limits.** One repair at a time per skill; at most two per failure signature (`skills.Failure.Signature`: ref, checkpoint, kind) and three per skill in 24 hours; none when an earlier fix's tree fails the same way. Rows live in `repairs` for 30 days. Repairs left running by a restart are marked `unfixed` at `Start`.

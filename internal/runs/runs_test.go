@@ -235,6 +235,41 @@ export const add = fn({ why: "add", params: s.object({ a: s.number() }) }, ({ a 
 	}
 }
 
+func TestAPIRefusesAWidgetRunThatPays(t *testing.T) {
+	e := apitest.New(t)
+	clock := func() time.Time { return time.Unix(1000, 0) }
+	sk := skills.New(skills.MemoryRepo(clock), e.Store.Q, scripthost.New(nil, nil), skills.Deps{}, clock)
+	svc := runs.New(e.Store.Q, sk, clock, runs.Config{})
+	svc.Start(t.Context())
+	t.Cleanup(func() { _ = svc.Close() })
+	runs.Register(e.API, svc, sk)
+	e.Start()
+	e.Owner()
+	src := `import { fn } from "popcan"
+export const pay = fn({ why: "pay", mutates: true, risk: ["pays"] }, () => "paid")
+export const count = fn({ why: "count", mutates: true }, () => "counted")`
+	if _, err := sk.Save(t.Context(), "shop", scripthost.Files{"index.ts": src}, "x", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	rv, err := sk.Review(t.Context(), "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sk.ApproveAnyway(t.Context(), "shop", []string{"pay", "count"}, rv.Shown); err != nil {
+		t.Fatal(err)
+	}
+	if c, b := e.Do(http.MethodPost, "/api/v1/skills/shop/functions/count/run", `{"source":"widget","waitMs":5000}`); c != 200 || !strings.Contains(b, "counted") {
+		t.Fatal(c, b)
+	}
+	if c, b := e.Do(http.MethodPost, "/api/v1/skills/shop/functions/pay/run", `{"source":"widget","waitMs":5000}`); c != 409 || !strings.Contains(b, "has to confirm it") {
+		t.Fatal(c, b)
+	}
+	list, err := svc.List(t.Context(), "shop", "", 10)
+	if err != nil || len(list) != 1 {
+		t.Fatal("a refused payment left a run", err, list)
+	}
+}
+
 type appLeases struct {
 	w    *work.Service
 	wait time.Duration

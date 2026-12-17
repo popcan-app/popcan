@@ -49,6 +49,16 @@ func TestMakerAndOwnerMeet(t *testing.T) {
 	}
 }
 
+func TestTwoItemsNeverShareACell(t *testing.T) {
+	bs := widgetdef.Blocks{
+		&widgetdef.Checklist{ID: "a#b", Items: []widgetdef.CheckItem{{ID: "c", Title: "One"}}},
+		&widgetdef.Checklist{ID: "a", Items: []widgetdef.CheckItem{{ID: "b#c", Title: "Two"}}},
+	}
+	if got := written(bs); len(got) != 2 {
+		t.Fatal("a tick shows on another list", got)
+	}
+}
+
 func TestStateIsBounded(t *testing.T) {
 	st := state{}
 	for i := range 500 {

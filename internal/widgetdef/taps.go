@@ -134,15 +134,16 @@ func Taps(w WidgetDefinition) []Tap {
 		out = append(out, t)
 	}
 	head := headline(w)
+	above := short(head, listed(w.Blocks))
 	if w.Face != nil {
 		for _, part := range w.Face.parts("face") {
 			for i, r := range part.rows {
 				if r.Action != "" {
-					add(Tap{At: idx(at(part.path, "rows"), i), Kind: TapButton, Action: r.Action, Label: r.Title}, r.Detail, r.Value, head)
+					add(Tap{At: idx(at(part.path, "rows"), i), Kind: TapButton, Action: r.Action, Label: r.Title}, r.Detail, r.Value, above)
 				}
 			}
 			for i, b := range part.buttons {
-				add(Tap{At: idx(at(part.path, "buttons"), i), Kind: TapButton, Action: b.Action, Label: b.Label, Fields: b.Fields}, plainJSON(b.Fields), head)
+				add(Tap{At: idx(at(part.path, "buttons"), i), Kind: TapButton, Action: b.Action, Label: b.Label, Fields: b.Fields}, plainJSON(b.Fields), above)
 			}
 		}
 	}
@@ -153,12 +154,12 @@ func Taps(w WidgetDefinition) []Tap {
 		case *Scroll:
 			for _, it := range v.Items {
 				if it.Action != "" {
-					add(Tap{At: p + "#" + it.ID, Kind: TapItem, Action: it.Action, Item: it.ID, Label: it.Title}, v.Label)
+					add(Tap{At: p + "#" + it.ID, Kind: TapItem, Action: it.Action, Item: it.ID, Label: it.Title}, it.Detail, it.Value, v.Label)
 				}
 			}
 		case *Checklist:
 			for _, it := range v.Items {
-				add(Tap{At: p + "#" + it.ID, Kind: TapCheck, Action: v.Action, State: keys[i], Item: it.ID, Label: it.Title})
+				add(Tap{At: p + "#" + it.ID, Kind: TapCheck, Action: v.Action, State: keys[i], Item: it.ID, Label: it.Title}, it.Detail)
 			}
 		case *Counter:
 			step := 1.0
@@ -217,6 +218,27 @@ func headline(w WidgetDefinition) string {
 	parts := []string{w.Title}
 	for _, part := range w.Face.parts("face") {
 		parts = append(parts, part.words.Label, part.words.Big, part.words.Title, part.words.Detail, plainJSON(part.rows))
+	}
+	return short(parts...)
+}
+
+// listed is what the maker wrote in the blocks a button of the face stands next to: "Order all" means another order once
+// the list does. What the owner ticked is not in it.
+func listed(bs Blocks) string {
+	var parts []string
+	for _, b := range bs {
+		switch v := b.(type) {
+		case *Text:
+			parts = append(parts, v.Text)
+		case *Scroll:
+			for _, it := range v.Items {
+				parts = append(parts, it.ID, it.Title, it.Detail, it.Value)
+			}
+		case *Checklist:
+			for _, it := range v.Items {
+				parts = append(parts, it.ID, it.Title, it.Detail)
+			}
+		}
 	}
 	return short(parts...)
 }

@@ -351,6 +351,26 @@ func TestRepairPolicyAndLimits(t *testing.T) {
 			b.asks.mu.Unlock()
 		}
 	})
+	t.Run("a repair the owner asks for does not pay again", func(t *testing.T) {
+		b := newBenchFrom(t, strings.Replace(promo, "mutates: true", `mutates: true, risk: ["pays"]`, 1), "", nil)
+		sk, err := b.sk.Get(t.Context(), "promo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.confirmed = sk.TreeHash
+		r := b.claim()
+		if _, err := b.rep.Repair(t.Context(), r.ID); err != nil {
+			t.Fatal(err)
+		}
+		rep := b.repaired()
+		list, err := b.runs.List(t.Context(), "promo", "", 10)
+		if err != nil || rep.Resumed != "" || len(list) != 1 {
+			t.Fatalf("the payment ran again: %+v %v %v", rep, list, err)
+		}
+		if after, err := b.sk.Get(t.Context(), "promo"); err != nil || after.TreeHash == sk.TreeHash {
+			t.Fatal("the skill was not fixed", err)
+		}
+	})
 	t.Run("a fix that fails the same way is not retried", func(t *testing.T) {
 		b := newBench(t, "")
 		b.model.resume = true

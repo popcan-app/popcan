@@ -169,6 +169,28 @@ func TestAWidgetPaysOnlyAfterTheOwnersWord(t *testing.T) {
 	}
 }
 
+func TestThePaymentRequestShowsEveryValue(t *testing.T) {
+	x := newTapApp(t)
+	p := widgetPayments{x.a.Surfaces.Inbox}
+	for params, shown := range map[string]bool{
+		`{"note":"` + strings.Repeat("x", inbox.MaxDetails-11) + `"}`:                  true,
+		`{"note":"` + strings.Repeat("x", inbox.MaxDetails) + `","to":"someone else"}`: false,
+		"{\"note\":\"to \u202eenola\"}":                                                false,
+	} {
+		id, err := p.Confirm(t.Context(), widgets.PaymentRequest{ID: "tap_1", Widget: "Shop", Label: "Pay", Ref: "shop#pay", Params: json.RawMessage(params)})
+		if !shown {
+			if !errors.Is(err, widgets.ErrInvalid) {
+				t.Errorf("the owner is asked about %d bytes but does not see them all: %v", len(params), err)
+			}
+			continue
+		}
+		it, gerr := x.a.Surfaces.Inbox.Get(t.Context(), id)
+		if err != nil || gerr != nil || it.Details != params {
+			t.Error(err, gerr, len(it.Details))
+		}
+	}
+}
+
 func TestNoWidgetRunPaysAroundTheRequest(t *testing.T) {
 	x := newTapApp(t)
 	ctx := t.Context()

@@ -150,7 +150,7 @@ func TestQuestion(t *testing.T) {
 		{"details", QuestionRequest{Details: "@@ -1 +1 @@\n-a\n+b\n", Options: []string{"Keep"}}, "@@ -1 +1 @@\n-a\n+b", false},
 		{"free text", QuestionRequest{AllowText: true, Details: "ignored"}, "", true},
 		{"details that spell the text flag", QuestionRequest{Details: "text", Options: []string{"Keep"}}, "", false},
-		{"capped", QuestionRequest{Details: strings.Repeat("d", maxDetails+10), Options: []string{"Keep"}}, strings.Repeat("d", maxDetails), false},
+		{"capped", QuestionRequest{Details: strings.Repeat("d", MaxDetails+10), Options: []string{"Keep"}}, strings.Repeat("d", MaxDetails), false},
 	} {
 		tc.req.Asker, tc.req.Ref, tc.req.Title = "mcp", tc.name, "Look"
 		id, err := s.Ask(ctx, tc.req)

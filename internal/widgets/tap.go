@@ -97,7 +97,7 @@ type PaymentRequest struct {
 }
 
 // Payments is the one seam between widgets and paying: a tap on a function that pays never runs it, it asks here. The
-// answer comes back through PaymentAnswered.
+// answer comes back through PaymentAnswered. ErrInvalid says that the owner could not be shown all of it.
 type Payments interface {
 	Confirm(ctx context.Context, r PaymentRequest) (item string, err error)
 }
@@ -150,7 +150,8 @@ type plan struct {
 	undo   bool
 	answer *WidgetAnswer
 	params map[string]any
-	// already is a tap for what the widget shows, such as a tick made on another screen a moment before.
+	// already is a tap for what the widget shows, such as a tick made on another screen a moment before. It still counts
+	// as an answer: the maker may have chosen that option beforehand.
 	already bool
 }
 
@@ -205,7 +206,10 @@ func (s *Service) Tap(ctx context.Context, id string, in TapRequest) (TapAnswer,
 	}
 	row = db.WidgetTap{ID: ids.New("tap_"), WidgetID: id, Key: in.Key, Sum: sum, Status: tapDone, At: s.now().Unix()}
 	if p.already {
-		p, t.Action = plan{}, ""
+		p.change = nil
+		if t.Action != widgetdef.ActionAnswer {
+			t.Action = ""
+		}
 	}
 	if t.Action == "" || t.Action == widgetdef.ActionAnswer {
 		if t.Action != "" {
@@ -278,7 +282,11 @@ func (s *Service) askToPay(ctx context.Context, w Widget, t widgetdef.Tap, row d
 		if err := s.q.DeleteWidgetTap(ctx, row.ID); err != nil {
 			return TapAnswer{}, err
 		}
-		return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeRefused, Reason: ReasonBusy})
+		reason := ReasonBusy
+		if errors.Is(err, ErrInvalid) {
+			reason = ReasonInput
+		}
+		return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeRefused, Reason: reason})
 	}
 	if err := s.q.SetWidgetTapItem(ctx, db.SetWidgetTapItemParams{Item: item, ID: row.ID}); err != nil {
 		return TapAnswer{}, err
@@ -315,7 +323,9 @@ func (s *Service) PaymentAnswered(ctx context.Context, id string, allowed bool) 
 		_, _ = s.q.MoveWidgetTap(ctx, db.MoveWidgetTapParams{Status: tapFailed, ID: id, Was: tapStarted})
 		return err
 	}
-	return s.q.SetWidgetTapRun(ctx, db.SetWidgetTapRunParams{RunID: run, ID: id})
+	// It is paid for by now, so an error would be a lie. A tap without its run is lost after a restart.
+	_ = s.q.SetWidgetTapRun(ctx, db.SetWidgetTapRunParams{RunID: run, ID: id})
+	return nil
 }
 
 // RunEnded settles the tap that started a run: when the function failed, the widget stops showing what the tap changed.

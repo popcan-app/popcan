@@ -161,6 +161,13 @@ export class WidgetTaps {
     this.#changed()
   }
 
+  /** Shows what a reveal brought, unless it was closed or the widget was saved again meanwhile. */
+  opened(w: HomeWidget, path: string, value: FaceValues[string]): boolean {
+    if (!tapsOf(this.#own, w.id, w.updatedAt ?? 0)[path]?.opening) return false
+    this.set(w, path, value)
+    return true
+  }
+
   /** Takes what a tap opened off the screen; with a path only that one. */
   hide(id?: string, path?: string) {
     const next = concealed(this.#own, id, path)

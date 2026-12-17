@@ -803,12 +803,13 @@ export default function Page() {
     }
   }
   const send = async ({ w, press, target }: Pressed) => {
+    const from = location.pathname
     const out = await taps.press(w, press)
     setNotice(tapNotice(out, target.label, press.value !== undefined && press.value.kind !== "item"))
     if (out.kind !== "answer") return
     const page = openedPage(out.answer)
     const opened = openedRun(out.answer)
-    if (page) navigate(page)
+    if (page && location.pathname === from) navigate(page)
     else if (opened) setShot({ label: target.label, run: opened })
   }
   const reveal = async (w: HomeWidget, path: string) => {
@@ -818,14 +819,10 @@ export default function Page() {
     try {
       const id = w.id.slice(w.source.length + 1)
       const secret = readSecret(await widgetsReveal({ id }, { block, updatedAt: w.updatedAt ?? 0 }))
-      if (document.visibilityState === "hidden") {
-        taps.set(w, path, undefined)
-        return
-      }
-      taps.set(w, path, secret ? { secret } : { failed: true })
-      if (secret) setTimeout(() => taps.hide(w.id, path), REVEAL_MS)
+      if (taps.opened(w, path, secret ? { secret } : { failed: true }) && secret)
+        setTimeout(() => taps.hide(w.id, path), REVEAL_MS)
     } catch {
-      taps.set(w, path, { failed: true })
+      taps.opened(w, path, { failed: true })
       q.reload()
     }
   }

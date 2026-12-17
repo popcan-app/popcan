@@ -367,6 +367,8 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 		s.close(context.WithoutCancel(ctx), rep, fixedTree)
 	}()
 	rep.Status = StatusUnfixed
+	old, err := s.d.Skills.Get(ctx, r.Skill)
+	paid := err != nil || paidFromWidget(r, old)
 	if _, err := s.d.Agent.Send(ctx, rep.Chat, summary(r)); err == nil {
 		c, err := s.d.Agent.Wait(ctx, rep.Chat, s.d.Wait)
 		if err != nil || c.Status == agent.StatusRunning {
@@ -378,7 +380,7 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 	sk, err := s.d.Skills.Get(bg, r.Skill)
 	fixed := err == nil && sk.TreeHash != r.Failure.TreeHash
 	resumed, ok := s.resumedBy(bg, r)
-	if fixed && !ok {
+	if fixed && !ok && !paid {
 		resumed, ok = s.resume(bg, r, w)
 	}
 	if fixed {
