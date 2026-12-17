@@ -284,3 +284,31 @@ export async function readConfig(file: { size: number; text: () => Promise<strin
     throw new Error(t("internetp.vpn.import.unreadable"))
   }
 }
+
+const MAX_TAGS = 8
+const TAG = /^[a-z0-9][a-z0-9-]{0,31}$/
+
+export interface ExitPlace {
+  country: string
+  countryOk: boolean
+  tags: string[]
+  tagsOk: boolean
+}
+
+export function exitPlace(country: string, tags: string): ExitPlace {
+  const code = country.trim().toUpperCase()
+  const list = [
+    ...new Set(
+      tags
+        .split(/[\s,]+/)
+        .map((x) => x.toLowerCase())
+        .filter(Boolean),
+    ),
+  ].toSorted()
+  return {
+    country: code,
+    countryOk: code === "" || /^[A-Z]{2}$/.test(code),
+    tags: list,
+    tagsOk: list.length <= MAX_TAGS && list.every((x) => TAG.test(x)),
+  }
+}

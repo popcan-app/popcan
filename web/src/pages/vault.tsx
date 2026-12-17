@@ -67,6 +67,7 @@ import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { kitProps } from "../i18n/kit.gen"
 import { fromPersona, type StoredKind } from "./vault-model"
+import { SlotsButton } from "./vault-slots"
 import { CardGroups, Group, NewEntry, PersonaGroups } from "./vault-parts"
 
 const moreIcon = <MoreHorizontal aria-hidden />
@@ -560,6 +561,7 @@ export default function VaultPage({ match }: RouteProps) {
   )
   const actions = (
     <>
+      <SlotsButton />
       <Button onClick={() => setImporting(true)}>
         <Upload aria-hidden />
         {t("stash.import.action")}

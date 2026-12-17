@@ -386,6 +386,7 @@ test("permissions are those of the chosen functions", () => {
       { name: "a", needs: set({ added: ["sms.send"], removed: ["kv"] }), hosts: none },
       { name: "b", needs: set({ unchanged: ["kv", "sms.send"] }), hosts: set({ added: ["b.example"] }) },
     ],
+    declared: none,
   }
   const ids = (...chosen: string[]) => {
     const p = permissionsFor(review, new Set(chosen))
@@ -394,6 +395,13 @@ test("permissions are those of the chosen functions", () => {
   expect(ids("a", "b")).toEqual([["need:sms.send", "host:b.example"], [], ["need:kv"]])
   expect(ids("a")).toEqual([["need:sms.send"], ["need:kv"], []])
   expect(ids()).toEqual([[], [], []])
+  const declared = { added: ["a.b has no network"], removed: ["Runs use a screen"], unchanged: [] }
+  const p = permissionsFor({ ...review, declared }, new Set())
+  expect([p.added, p.removed, p.unchanged].map((l) => l.map((i) => i.label))).toEqual([
+    ["a.b has no network"],
+    ["Runs use a screen"],
+    [],
+  ])
 })
 
 test("a review that did not load can be retried", () => {
@@ -535,8 +543,10 @@ test("footprintLines lists only what the delete removes", () => {
     widgets: [],
     assets: 0,
     data: [{ name: "points.db", bytes: 10 }],
+    storage: 2,
+    storageBytes: 20,
   }
-  expect(footprintLines(f)).toEqual(["1 function", "2 tasks", "3 Wallet items", "1 database"])
+  expect(footprintLines(f)).toEqual(["1 function", "2 tasks", "3 Wallet items", "1 database", "2 stored files"])
 })
 
 test("every kind of module has its own name", () => {

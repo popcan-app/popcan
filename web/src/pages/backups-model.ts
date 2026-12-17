@@ -1,5 +1,5 @@
 import { dayIndexOf, type BackupAttempt, type BackupKind, type BackupRestoreState } from "@popcan/ui"
-import type { BackupItem, BackupRestoreState as ApiRestoreState } from "../api/api.gen"
+import type { BackupContent, BackupItem, BackupRestoreState as ApiRestoreState } from "../api/api.gen"
 
 export const SERVER = "server"
 export const PHONE = "phone"
@@ -54,4 +54,33 @@ export function restoringFor(r: ApiRestoreState | undefined, key: string): Backu
   if (!r) return null
   const mine = key === SERVER ? !r.phoneOnly : Boolean(r.phoneOnly)
   return mine ? { id: r.id, progress: r.progress ?? null } : null
+}
+
+export function newestContents(items: readonly BackupItem[]): BackupItem | undefined {
+  return items
+    .filter((b) => b.status === "done" && !b.phoneOnly)
+    .toSorted((a, b) => b.created - a.created)
+    .slice(0, 1)
+    .find((b) => b.contents.length > 0)
+}
+
+export function contentId(c: BackupContent): string {
+  return [c.kind, c.owner, c.app ?? "", c.path].join("\n")
+}
+
+export function contentName(c: Pick<BackupContent, "owner" | "app" | "path">): string {
+  return [c.owner.replace(/^skill:/, ""), c.app, c.path].filter(Boolean).join(" · ")
+}
+
+const reasons = {
+  missing: "notFound",
+  "phone-off": "phoneOff",
+  "app-missing": "appMissing",
+  "too-large": "tooLarge",
+  "newer-image": "newerImage",
+  failed: "failed",
+} as const
+
+export function contentReason(m: NonNullable<BackupContent["missing"]>) {
+  return reasons[m]
 }

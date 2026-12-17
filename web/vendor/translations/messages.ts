@@ -572,6 +572,17 @@ export type MessageKey =
   | "auth.signIn.noOwner"
   | "auth.signIn.title"
   | "backups.beforeUpdates.hint"
+  | "backups.contents.declared"
+  | "backups.contents.kind.app"
+  | "backups.contents.kind.browser"
+  | "backups.contents.kind.database"
+  | "backups.contents.kind.storage"
+  | "backups.contents.missing.appMissing"
+  | "backups.contents.missing.failed"
+  | "backups.contents.missing.newerImage"
+  | "backups.contents.missing.notFound"
+  | "backups.contents.missing.phoneOff"
+  | "backups.contents.missing.tooLarge"
   | "backups.contents.noDevices"
   | "backups.contents.title"
   | "backups.contents.withDevices"
@@ -613,10 +624,14 @@ export type MessageKey =
   | "backups.page.statusBytes"
   | "backups.page.subtitle"
   | "backups.page.subtitleServer"
+  | "backups.part.agentData"
+  | "backups.part.appFiles"
   | "backups.part.database"
   | "backups.part.devices"
   | "backups.part.skills"
   | "backups.part.stashKey"
+  | "backups.part.storage"
+  | "backups.restore.appsWaiting"
   | "backups.restore.cancel"
   | "backups.restore.confirm"
   | "backups.restore.deviceDone"
@@ -2139,6 +2154,12 @@ export type MessageKey =
   | "internetp.vpn.config.description"
   | "internetp.vpn.edit.config"
   | "internetp.vpn.edit.configHint"
+  | "internetp.vpn.edit.country"
+  | "internetp.vpn.edit.countryHint"
+  | "internetp.vpn.edit.countryWrong"
+  | "internetp.vpn.edit.tags"
+  | "internetp.vpn.edit.tagsHint"
+  | "internetp.vpn.edit.tagsWrong"
   | "internetp.vpn.edit.title"
   | "internetp.vpn.empty.description"
   | "internetp.vpn.empty.title"
@@ -3128,6 +3149,7 @@ export type MessageKey =
   | "skillsp.delete.kept"
   | "skillsp.delete.loading"
   | "skillsp.delete.sealedCodes"
+  | "skillsp.delete.storage"
   | "skillsp.delete.tasks"
   | "skillsp.delete.title"
   | "skillsp.delete.walletItems"
@@ -3184,6 +3206,7 @@ export type MessageKey =
   | "skillsp.need.sms"
   | "skillsp.need.smsSend"
   | "skillsp.need.stashOtp"
+  | "skillsp.need.storage"
   | "skillsp.need.subdomains"
   | "skillsp.need.traffic"
   | "skillsp.need.wallet"
@@ -3259,6 +3282,7 @@ export type MessageKey =
   | "skillsp.review.gate.title"
   | "skillsp.review.hidden"
   | "skillsp.review.latest"
+  | "skillsp.review.missed"
   | "skillsp.review.mixed"
   | "skillsp.review.noReject"
   | "skillsp.review.notSeen"
@@ -3464,6 +3488,19 @@ export type MessageKey =
   | "stash.secret.hidden"
   | "stash.secret.hide"
   | "stash.secret.reveal"
+  | "stash.slots.actionEmpty"
+  | "stash.slots.description"
+  | "stash.slots.empty"
+  | "stash.slots.entry"
+  | "stash.slots.kind.account"
+  | "stash.slots.kind.card"
+  | "stash.slots.kind.secret"
+  | "stash.slots.none.description"
+  | "stash.slots.none.title"
+  | "stash.slots.profile"
+  | "stash.slots.title"
+  | "stash.slots.unused"
+  | "stash.slots.usedBy"
   | "stash.value.code"
   | "stash.value.passkey"
   | "stash.value.password"
@@ -5596,6 +5633,7 @@ export interface MessageArgs {
   "apps.storage.chartLabel": { app: string | number; cache: string | number; data: string | number }
   "apps.storage.total": { size: string | number }
   "appsdata.skipped": { count: number }
+  "backups.contents.declared": { time: string | number }
   "backups.devices.count": { count: number }
   "backups.empty.description": { time: string | number }
   "backups.kpi.last.hint": { minutes: number }
@@ -5607,6 +5645,7 @@ export interface MessageArgs {
   "backups.label.app": { app: string | number }
   "backups.page.status": { size: string | number }
   "backups.page.statusBytes": { size: string | number }
+  "backups.restore.appsWaiting": { count: number }
   "backups.restore.deviceDone": { device: string | number }
   "backups.restore.pending": { id: string | number }
   "backups.settings.encryption.keySource": { source: string | number }
@@ -5989,6 +6028,7 @@ export interface MessageArgs {
   "skillsp.delete.drafts": { count: number }
   "skillsp.delete.functions": { count: number }
   "skillsp.delete.sealedCodes": { count: number }
+  "skillsp.delete.storage": { count: number }
   "skillsp.delete.tasks": { count: number }
   "skillsp.delete.title": { slug: string | number }
   "skillsp.delete.walletItems": { count: number }
@@ -6039,6 +6079,10 @@ export interface MessageArgs {
   "stash.page.status": { entries: number; passwords: number }
   "stash.persona.add": { list: "addresses" | "emails" | "phones" | (string & {}) }
   "stash.persona.remove": { field: string | number }
+  "stash.slots.actionEmpty": { count: number }
+  "stash.slots.entry": { title: string | number }
+  "stash.slots.profile": { profile: number }
+  "stash.slots.usedBy": { skills: string | number }
   "support.cta.support": { amount: string | number; frequency: "month" | (string & {}) }
   "support.goal.meta": { days: number; supporters: number }
   "support.goal.title": { month: string | number }
