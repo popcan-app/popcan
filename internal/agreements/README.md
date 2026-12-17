@@ -8,9 +8,12 @@ What the owner agreed to for the two services in the phone's image, Google servi
 - `Service.Allowed(ctx, id)` answers nil, `ErrPending` or `ErrOff`. Whatever uses a service, also from background work, asks it right before the use. `Keeper.Running` also wants the phone to have reported the service on.
 - `Owner` lets only the owner's own session through. `GET` and `POST /api/v1/agreements` (`agreements-get`, `agreements-decide`) have no scope and answer 403 to every token; no tool of agents, MCP or skills leads here. `agreements-decide` needs the version the page showed and answers 409 when another is in force.
 
+`SaveAnswers` and `KeepSaved` carry the newest answers over a restore of a server backup: `backup.ApplyPending` writes them to `restore.agreements` before the database is replaced, and the next start puts them over the restored ones before the keeper runs.
+
 `Keeper` alone calls `services.configure`:
 
 - `Scan` runs every 15 seconds, after a decision and after `fleet.reconnected`, `device.ready` and `services.changed`. It reads `services.state` and switches each service on its own, those to turn off first, reading the owner's word again right before each call.
 - After a start, a reconnect, a boot (image update, restored copy) and a new Android profile it repeats the wish once even when the state looks right, since the call repairs what drifted. Otherwise it calls only on a difference.
+- Once the phone failed twice in a row to say its state, what it said before no longer counts and the service is shown as failed.
 - A failure pauses that service for 10 seconds, doubling to 10 minutes. A decision, a reconnect or a boot ends the pause; `services.changed` does not, because a failed call sends it too.
 - `Report` says what is true: `on`, `off`, `applying`, `waiting` (the phone does not answer), `old-image` (no feature `services`) or `failed` with `timeout` or `failed`. `leftover` is a microG installed on an older image before.

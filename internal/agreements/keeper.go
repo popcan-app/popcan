@@ -25,6 +25,7 @@ const (
 	DefaultEvery = 15 * time.Second
 	callWait     = 75 * time.Second
 	readWait     = 20 * time.Second
+	lookWait     = 3 * time.Second
 	retryFirst   = 10 * time.Second
 	retryMax     = 10 * time.Minute
 )
@@ -136,6 +137,13 @@ func (k *Keeper) Run(ctx context.Context, every time.Duration) {
 	}
 }
 
+// phone never waits long: the panel opens only after it has the answer.
+func (k *Keeper) phone(ctx context.Context) (fleet.Device, error) {
+	ctx, cancel := context.WithTimeout(ctx, lookWait)
+	defer cancel()
+	return k.o.Phone.Get(ctx)
+}
+
 func reachable(d fleet.Device) bool { return d.Connected && d.Ready }
 
 // Scan compares the phone with the owner's word once and repairs what differs.
@@ -143,7 +151,7 @@ func (k *Keeper) Scan(ctx context.Context) {
 	k.scan.Lock()
 	defer k.scan.Unlock()
 	defer k.tell(ctx)
-	d, err := k.o.Phone.Get(ctx)
+	d, err := k.phone(ctx)
 	if err != nil || !reachable(d) {
 		k.mu.Lock()
 		k.up = false
@@ -172,6 +180,7 @@ func (k *Keeper) Scan(ctx context.Context) {
 		for _, a := range k.s.o.Agreements {
 			k.failed(a.Service, err)
 		}
+		k.unknown()
 		return
 	}
 	for _, on := range []bool{false, true} {
@@ -227,6 +236,17 @@ func (k *Keeper) read(ctx context.Context) error {
 	}
 	k.users = users
 	return nil
+}
+
+// unknown drops what the phone said before once it failed to say it again. One miss proves nothing.
+func (k *Keeper) unknown() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for _, x := range k.kept {
+		if x.fails > 1 {
+			x.known = false
+		}
+	}
 }
 
 func (k *Keeper) saw(st deviceapi.ServicesState) {
@@ -330,7 +350,7 @@ func (k *Keeper) Report(ctx context.Context) (seen []Seen, leftover bool, err er
 	if err != nil {
 		return nil, false, err
 	}
-	d, derr := k.o.Phone.Get(ctx)
+	d, derr := k.phone(ctx)
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	up := derr == nil && reachable(d) && k.up

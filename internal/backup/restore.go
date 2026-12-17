@@ -14,6 +14,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/popcan-app/popcan/internal/agreements"
 	"github.com/popcan-app/popcan/internal/fleet"
 )
 
@@ -21,6 +22,9 @@ const (
 	pendingFile = "PENDING"
 	startedFile = "STARTED"
 	dirCalls    = "calls"
+
+	// KeptAnswers are the owner's newest answers about the services of the phone; they outlive a restore.
+	KeptAnswers = "restore.agreements"
 )
 
 type RestoreRequest struct {
@@ -250,7 +254,7 @@ func applyPending(dataDir string, rename func(from, to string) error) (string, e
 		return "", ErrArchive
 	}
 	if held == nil {
-		if err := errors.Join(os.RemoveAll(prev), os.RemoveAll(filepath.Join(dataDir, waitingApps))); err != nil {
+		if err := errors.Join(os.RemoveAll(prev), os.RemoveAll(filepath.Join(dataDir, waitingApps)), os.RemoveAll(filepath.Join(dataDir, KeptAnswers))); err != nil {
 			return "", err
 		}
 		if held, err = start(staging); err != nil {
@@ -258,6 +262,9 @@ func applyPending(dataDir string, rename func(from, to string) error) (string, e
 		}
 	}
 	if err := os.MkdirAll(prev, 0o700); err != nil {
+		return "", err
+	}
+	if err := agreements.SaveAnswers(context.Background(), filepath.Join(dataDir, nameDB), filepath.Join(dataDir, KeptAnswers)); err != nil {
 		return "", err
 	}
 	if err := moveAudio(filepath.Join(staging, nameDB), filepath.Join(dataDir, dirCalls), filepath.Join(prev, dirCalls)); err != nil {

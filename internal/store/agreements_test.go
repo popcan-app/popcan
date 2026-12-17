@@ -25,6 +25,11 @@ func TestAnEarlierConsentIsNotCarriedOver(t *testing.T) {
 	if _, err := raw.ExecContext(ctx, `INSERT INTO audit (at, actor, action, target, detail) VALUES (1, 'owner', 'extras-consent.microg.v1', 'phone', '200')`); err != nil {
 		t.Fatal(err)
 	}
+	for extra, want := range map[string]string{"microg": "", "half": "install", "leaving": "remove"} {
+		if _, err := raw.ExecContext(ctx, `INSERT INTO device_extras (device, extra, want, consent, error, updated_at) VALUES ('phone', ?, ?, 1, 'restart', 1)`, extra, want); err != nil {
+			t.Fatal(err)
+		}
+	}
 	_ = raw.Close()
 	s, err := Open(ctx, path)
 	if err != nil {

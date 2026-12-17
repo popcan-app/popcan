@@ -23,9 +23,14 @@ type phone struct {
 	srv *deviceapitest.Server
 	c   *deviceapi.Client
 	up  bool
+	get func(context.Context)
 }
 
-func (p *phone) Get(context.Context) (fleet.Device, error) {
+func (p *phone) Get(ctx context.Context) (fleet.Device, error) {
+	if p.get != nil {
+		p.get(ctx)
+		return fleet.Device{}, ctx.Err()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return fleet.Device{State: devices.Running, Connected: p.up, Ready: p.up, Features: p.srv.State().Features}, nil
@@ -445,5 +450,60 @@ func TestOnlyTheOwnersSessionDecides(t *testing.T) {
 	}
 	if c, b := a.Do(http.MethodPost, path, yes); c != 200 || strings.Contains(b, `"pending":true`) || !strings.Contains(b, `"acceptedVersion":1`) {
 		t.Fatal(c, b)
+	}
+}
+
+func TestAPhoneThatAnswersNonsenseIsNotShownOn(t *testing.T) {
+	e := setup(t, nil)
+	ctx := t.Context()
+	e.decide(Choice{Service: MicroG, On: true, Version: 1}, Choice{Service: Store})
+	e.k.Scan(ctx)
+	e.is(StateOn, StateOff)
+	e.p.srv.Handle("services.state", func(*deviceapitest.Call) (any, error) { return map[string]any{"microg": "yes"}, nil })
+	e.k.Scan(ctx)
+	e.is(StateOn, StateOff)
+	for range 3 {
+		e.now = e.now.Add(time.Minute)
+		e.k.Scan(ctx)
+	}
+	e.is(StateFailed, StateFailed)
+	if err := e.k.Running(ctx, MicroG); !errors.Is(err, ErrPhone) {
+		t.Fatal(err)
+	}
+}
+
+func TestADockerThatHangsDoesNotHoldTheAnswer(t *testing.T) {
+	e := setup(t, nil)
+	e.p.get = func(ctx context.Context) { <-ctx.Done() }
+	done := make(chan struct{})
+	go func() { _, _, _ = e.k.Report(t.Context()); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the panel waits for the phone before it opens")
+	}
+}
+
+func TestARestoredDatabaseKeepsTheNewestAnswer(t *testing.T) {
+	old, now := setup(t, nil), setup(t, nil)
+	old.decide(Choice{Service: MicroG}, Choice{Service: Store, On: true, Version: 1})
+	now.decide(Choice{Service: MicroG, On: true, Version: 1}, Choice{Service: Store})
+	ctx := t.Context()
+	acc, _ := now.st.Q.AgreementAcceptances(ctx)
+	ch, _ := now.st.Q.AgreementChoices(ctx)
+	for range 2 {
+		if err := old.s.Keep(ctx, Answers{Acceptances: acc, Choices: ch}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := old.s.Standings(ctx)
+	if err != nil || !list[0].Allowed() || list[1].Wanted || list[1].AcceptedV != 1 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	if err := old.s.Keep(ctx, Answers{}); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := old.s.Standings(ctx); !list[0].Allowed() {
+		t.Fatal("a server without an answer takes away the restored one")
 	}
 }
