@@ -635,6 +635,8 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 	m["assets"] = assetsModule(s.deps.Assets, s.deps.Sharpen, owner, tr, imageFetcher(granted, client))
 	m["wallet"] = walletModule(s.deps.Wallet, slug)
 	m["ai"] = aiModule(s.deps.AI, s.deps.Assets, slug, owner)
+	maps.Copy(m, declareModules())
+	m["storage"] = storageModule(s.deps.Storage, slug, s.deps.Hide)
 	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark, replay: s.deps.Replay, granted: granted, hosts: hosts}); t != nil {
 		m["traffic"] = t
 	}

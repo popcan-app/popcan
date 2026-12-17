@@ -27,3 +27,5 @@ multicast, zoned or IPv4-mapped). `DetectLAN` takes the private (RFC 1918, ULA) 
 interfaces that are up, skipping loopback, container runtime bridges by name (`docker*`, `br-*`, `veth*`, `cni*`,
 `flannel*`, `cali*`, `cilium*`, `vxlan*`, `podman*`) and every prefix overlapping the excluded ones (the server's own
 management network); `LANPrefixes` resolves the mode to a masked, sorted, deduplicated list of at most 16.
+
+`Choose` picks the exit for a declared country and tag (DECISIONS 150): among the exits that are up and fit, the one with the lowest id, so equal input gives an equal choice.

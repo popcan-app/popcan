@@ -103,10 +103,24 @@ type Request struct {
 	Apps      []string      `json:"apps,omitempty"`
 	Resources []Resource    `json:"resources,omitempty"`
 	AtomicMax time.Duration `json:"atomicMax,omitempty"`
+	// Shape is the virtual display the request needs. Without one any plain display will do.
+	Shape Shape `json:"shape,omitzero"`
+}
+
+// Shape is the size of a virtual display; the zero Shape is the usual one.
+type Shape struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
+	DPI    int `json:"dpi"`
+}
+
+func (s Shape) valid() bool {
+	side := func(n int) bool { return n >= 240 && n <= 4096 }
+	return s == Shape{} || side(s.Width) && side(s.Height) && s.DPI >= 72 && s.DPI <= 640
 }
 
 func (r Request) Validate() error {
-	if r.Holder.Kind.Priority() == 0 || r.Holder.ID == "" || len(r.Apps) > maxApps {
+	if r.Holder.Kind.Priority() == 0 || r.Holder.ID == "" || len(r.Apps) > maxApps || !r.Shape.valid() {
 		return ErrInvalid
 	}
 	switch r.Surface {
@@ -176,6 +190,7 @@ type Display struct {
 	ID        int       `json:"id"`
 	Created   bool      `json:"created"`
 	IdleSince time.Time `json:"idleSince,omitzero"`
+	Shape     Shape     `json:"shape,omitzero"`
 }
 
 // Core is the allocation state of one device. It does no I/O and reads no clock: every
@@ -200,6 +215,7 @@ type Decision struct {
 	Lease         *Lease
 	Waiter        *Waiter
 	CreateDisplay bool
+	Shape         Shape
 	Preempted     []string
 }
 
@@ -293,7 +309,7 @@ func (c *Core) SetAppUser(leaseID, pkg string, user int) {
 	l.Users[pkg] = user
 }
 
-func (c *Core) freeDisplay(now time.Time) (int, bool) {
+func (c *Core) freeDisplay(shape Shape) (int, bool) {
 	ids := make([]int, 0, len(c.displays))
 	for id := range c.displays {
 		ids = append(ids, id)
@@ -303,7 +319,7 @@ func (c *Core) freeDisplay(now time.Time) (int, bool) {
 		if id == MainDisplay {
 			continue
 		}
-		if c.holderOf(id) == nil {
+		if c.displays[id].Shape == shape && c.holderOf(id) == nil {
 			return id, true
 		}
 	}
@@ -369,7 +385,7 @@ func (c *Core) target(r Request, now time.Time) (display int, create bool, reaso
 		return MainDisplay, false, ""
 	case SurfaceAny, SurfaceNew:
 		if r.Surface == SurfaceAny {
-			if id, ok := c.freeDisplay(now); ok {
+			if id, ok := c.freeDisplay(r.Shape); ok {
 				return id, false, ""
 			}
 		}
@@ -402,7 +418,7 @@ func (c *Core) tryGrant(r Request, now time.Time) (Decision, bool) {
 	if create {
 		c.createDisplay++
 		display = 1000 + c.createDisplay
-		c.displays[display] = &Display{ID: display, Created: true}
+		c.displays[display] = &Display{ID: display, Created: true, Shape: r.Shape}
 	}
 	l := &Lease{ID: c.nextID("l"), Holder: r.Holder, Display: display, Apps: slices.Clone(r.Apps), Resources: slices.Clone(r.Resources), Acquired: now, AtomicMax: r.AtomicMax}
 	for _, a := range r.Apps {
@@ -422,7 +438,7 @@ func (c *Core) tryGrant(r Request, now time.Time) (Decision, bool) {
 	}
 	c.leases[l.ID] = l
 	c.displays[display].IdleSince = time.Time{}
-	return Decision{Lease: l, CreateDisplay: create}, true
+	return Decision{Lease: l, CreateDisplay: create, Shape: r.Shape}, true
 }
 
 // BindDisplay replaces a placeholder display id (assigned while the device created the

@@ -152,6 +152,25 @@ func ReadAppDataFile(ctx context.Context, conn io.ReadWriter, r AppDataRead) (Ap
 	return AppDataReadInfo{Size: rep.Size, Total: rep.Total, Offset: rep.Offset}, &exactReader{r: br, left: rep.Size}, nil
 }
 
+// WriteAppDataFile replaces one file of an app with size bytes of body.
+func WriteAppDataFile(ctx context.Context, conn io.ReadWriter, pkg, path string, size int64, body io.Reader) error {
+	if !ValidPackage(pkg) || !ValidAppDataPath(path) || size < 0 || size > MaxFileSize {
+		return ErrInvalid
+	}
+	defer cancelOnDone(ctx, conn)()
+	part, rel, _ := strings.Cut(path, "/")
+	_, err := sendFile(ctx, conn, map[string]any{"op": "write", "package": pkg, "part": part, "path": rel, "size": size, "mkdirs": true}, size, body)
+	return err
+}
+
+func (c *Client) DeleteAppDataFile(ctx context.Context, pkg, path string) error {
+	if !ValidPackage(pkg) || !ValidAppDataPath(path) {
+		return ErrInvalid
+	}
+	part, rel, _ := strings.Cut(path, "/")
+	return c.Call(ctx, "appdata.delete", map[string]any{"package": pkg, "part": part, "path": rel}, nil)
+}
+
 const (
 	MaxQueryRows    = 5000
 	MaxQueryColumns = 100

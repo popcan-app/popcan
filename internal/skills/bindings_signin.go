@@ -1,14 +1,18 @@
 package skills
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/declare"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -39,6 +43,9 @@ type SignInAsk struct {
 	Fields []string `json:"fields"`
 	Reason string   `json:"reason"`
 	Again  bool     `json:"again,omitempty"`
+	// Slot is the approved Stash slot the values come from, with its profile when there is one for each.
+	Slot    *declare.DeclaredSlot `json:"-"`
+	Profile int                   `json:"-"`
 }
 
 // SignInGiven never holds a value, only what Fill needs to type it.
@@ -69,9 +76,85 @@ type SignIns interface {
 }
 
 type signInScope struct {
-	apps  []string
-	hosts []string
-	any   bool
+	apps    []string
+	hosts   []string
+	any     bool
+	profile int
+	slot    func(ctx context.Context, key string) (declare.DeclaredSlot, error)
+	// card asks the owner before a card is used, and refuses in a function that does not pay.
+	card func(ctx context.Context, s declare.DeclaredSlot, place string) error
+}
+
+// fill completes a request that names a slot. What the script claims about the slot is not read: only its key is.
+func (s signInScope) fill(ctx context.Context, in *SignInAsk, raw json.RawMessage) error {
+	var key string
+	if json.Unmarshal(raw, &key) != nil {
+		var d struct {
+			Key string `json:"key"`
+		}
+		if json.Unmarshal(raw, &d) != nil {
+			return errArgs
+		}
+		key = d.Key
+	}
+	if s.slot == nil {
+		return commErr(ErrCommUnavailable)
+	}
+	sl, err := s.slot(ctx, key)
+	if err != nil {
+		return err
+	}
+	if in.App == "" && in.Site == "" {
+		switch {
+		case len(sl.Apps) == 1 && len(sl.Sites) == 0:
+			in.App = deviceapi.FormatAppTarget(sl.Apps[0], s.profile)
+		case len(sl.Sites) == 1 && len(sl.Apps) == 0:
+			in.Site = sl.Sites[0]
+		default:
+			return askErr("the slot %s is for several places; name the app or the site too", sl.Key)
+		}
+	}
+	in.Profile = s.profile
+	if in.App != "" {
+		pkg, user, ok := deviceapi.ParseAppTarget(in.App)
+		if !ok {
+			return errArgs
+		}
+		if !slices.Contains(sl.Apps, pkg) {
+			return askErr("the slot %s is not for %s", sl.Key, pkg)
+		}
+		in.Profile = user
+	} else if !slices.Contains(sl.Sites, siteHost(in.Site)) {
+		return askErr("the slot %s is not for %s", sl.Key, textcap.Line(in.Site, 253))
+	}
+	if !sl.PerProfile {
+		in.Profile = 0
+	}
+	if len(in.Fields) == 0 {
+		in.Fields = slices.Clone(sl.Fields)
+	}
+	for _, f := range in.Fields {
+		if !slices.Contains(sl.Fields, f) && (f != "code" || sl.Kind != declare.KindAccount) {
+			return askErr("the slot %s has no field %s", sl.Key, strconv.Quote(textcap.Line(f, 60)))
+		}
+	}
+	if in.Reason == "" {
+		in.Reason = sl.Reason
+	}
+	if in.Reason == "" {
+		in.Reason = "The skill needs " + sl.Title
+	}
+	in.Slot = &sl
+	return nil
+}
+
+func siteHost(site string) string {
+	host := strings.ToLower(strings.TrimPrefix(strings.TrimPrefix(site, "https://"), "http://"))
+	host, _, _ = strings.Cut(host, "/")
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return host
 }
 
 func (s signInScope) allows(r SignInAsk) error {
@@ -88,11 +171,7 @@ func (s signInScope) allows(r SignInAsk) error {
 		}
 		return nil
 	}
-	host := strings.ToLower(strings.TrimPrefix(strings.TrimPrefix(r.Site, "https://"), "http://"))
-	host, _, _ = strings.Cut(host, "/")
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
+	host := siteHost(r.Site)
 	if !slices.ContainsFunc(s.hosts, func(pat string) bool { return fetch.MatchHost(pat, host) }) {
 		return fmt.Errorf("%w: signing in to %s needs it in meta.hosts", scripthost.ErrCapability, textcap.Line(host, 253))
 	}
@@ -103,12 +182,21 @@ func signInModule(svc SignIns, c SignInCaller, scope signInScope, defDisplay int
 	const need = "devices.control"
 	return scripthost.Module{
 		"request": {Need: need, Call: func(ctx context.Context, a []any) (any, error) {
-			var in SignInAsk
+			var wire struct {
+				SignInAsk
+				Slot json.RawMessage `json:"slot"`
+			}
 			if len(a) == 0 || a[0] == nil {
 				return nil, errArgs
 			}
-			if err := optObject(a, 0, &in); err != nil {
+			if err := optObject(a, 0, &wire); err != nil {
 				return nil, errArgs
+			}
+			in := wire.SignInAsk
+			if len(wire.Slot) > 0 && string(wire.Slot) != "null" {
+				if err := scope.fill(ctx, &in, wire.Slot); err != nil {
+					return nil, err
+				}
 			}
 			if (in.App == "") == (in.Site == "") || len(in.Fields) == 0 || len(in.Fields) > maxSignInFields || strings.TrimSpace(in.Reason) == "" || !textcap.Valid(in.Reason, maxSignInReason) {
 				return nil, errArgs
@@ -118,6 +206,14 @@ func signInModule(svc SignIns, c SignInCaller, scope signInScope, defDisplay int
 			}
 			if svc == nil {
 				return nil, commErr(ErrCommUnavailable)
+			}
+			if in.Slot != nil && in.Slot.Kind == declare.KindCard {
+				if scope.card == nil {
+					return nil, commErr(ErrCommUnavailable)
+				}
+				if err := scope.card(ctx, *in.Slot, cmp.Or(in.App, in.Site)); err != nil {
+					return nil, err
+				}
 			}
 			g, err := svc.Request(ctx, c, in)
 			if err != nil {
@@ -178,6 +274,24 @@ func (memSignIns) Fill(_ context.Context, _ SignInCaller, f SignInFill) (bool, e
 	return false, nil
 }
 
+// testSignInModule knows no approval, so a test names the places of a slot itself when it has several.
 func testSignInModule() scripthost.Module {
-	return signInModule(memSignIns{}, SignInCaller{Skill: "test"}, signInScope{any: true}, 0)
+	m := signInModule(memSignIns{}, SignInCaller{Skill: "test"}, signInScope{any: true}, 0)
+	request := m["request"]
+	inner := request.Call
+	request.Call = func(ctx context.Context, a []any) (any, error) {
+		if len(a) > 0 {
+			if in, ok := a[0].(map[string]any); ok && in["slot"] != nil {
+				sl, _ := in["slot"].(map[string]any)
+				with := map[string]any{"app": "com.example.test", "fields": sl["fields"], "reason": "test"}
+				if with["fields"] == nil {
+					with["fields"] = []any{"login", "password"}
+				}
+				return inner(ctx, []any{with})
+			}
+		}
+		return inner(ctx, a)
+	}
+	m["request"] = request
+	return m
 }

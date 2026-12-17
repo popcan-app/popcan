@@ -1,6 +1,7 @@
 package work
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -55,6 +56,8 @@ type Need struct {
 	Apps       []string
 	Resources  []slots.Resource
 	Keys       []string
+	// Shape asks for a virtual display of this size; it counts only when no display is named.
+	Shape slots.Shape
 }
 
 func norm[T ~string](in []T) []T {
@@ -64,7 +67,7 @@ func norm[T ~string](in []T) []T {
 }
 
 func (n Need) hasPhone() bool {
-	return n.DisplaySet || len(n.Apps) > 0 || len(n.Resources) > 0
+	return n.DisplaySet || len(n.Apps) > 0 || len(n.Resources) > 0 || n.Shape != (slots.Shape{})
 }
 
 func (n Need) norm() Need {
@@ -75,11 +78,12 @@ func (n Need) norm() Need {
 		Apps:       norm(n.Apps),
 		Resources:  norm(n.Resources),
 		Keys:       norm(n.Keys),
+		Shape:      n.Shape,
 	}
 }
 
 func (n Need) union(m Need) Need {
-	out := Need{Keys: norm(append(slices.Clone(n.Keys), m.Keys...))}
+	out := Need{Keys: norm(append(slices.Clone(n.Keys), m.Keys...)), Shape: cmp.Or(m.Shape, n.Shape)}
 	switch {
 	case !m.hasPhone():
 		out.Display, out.DisplaySet = n.Display, n.DisplaySet
@@ -116,6 +120,9 @@ func (n Need) covers(m Need) bool {
 		return false
 	}
 	if m.DisplaySet && (!n.DisplaySet || n.Display != m.Display) {
+		return false
+	}
+	if !m.DisplaySet && m.Shape != (slots.Shape{}) && n.Shape != m.Shape {
 		return false
 	}
 	return subset(n.Apps, m.Apps) && subset(n.Resources, m.Resources)
@@ -500,11 +507,11 @@ func (s *Service) take(ctx context.Context, p *pending) error {
 		w.mu.Unlock()
 	}
 	if p.need.hasPhone() {
-		surface := slots.SurfaceAny
+		surface, shape := slots.SurfaceAny, p.need.Shape
 		if p.need.DisplaySet {
-			surface = "display:" + strconv.Itoa(p.need.Display)
+			surface, shape = "display:"+strconv.Itoa(p.need.Display), slots.Shape{}
 		}
-		t, err := s.o.Slots.Enqueue(slots.Request{Holder: w.Holder(), Surface: surface, Apps: p.need.Apps, Resources: p.need.Resources})
+		t, err := s.o.Slots.Enqueue(slots.Request{Holder: w.Holder(), Surface: surface, Apps: p.need.Apps, Resources: p.need.Resources, Shape: shape})
 		if err != nil {
 			return err
 		}

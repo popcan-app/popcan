@@ -26,3 +26,7 @@ A request lives 10 minutes in a live chat and a day for an unattended caller. A 
 - Logs and the audit hold the caller, the action and the app or host, never a value.
 
 Fuzz targets: `FuzzOpenSealed`, `FuzzCleanSite`, `FuzzMask`. `TestTheValueIsNowhere` in `internal/app` runs the whole flow with a marked password against an app that shows it, logs it and sends it, and then searches every place agents, clients and the disk have.
+
+## Slots
+
+`Request` may name a Stash slot instead of a place (DECISIONS 150). A filled slot answers at once, an empty one asks the owner, and the entry saved by the answer fills the slot. A card slot is never asked for on a card: empty means refused. `card number`, `card cvc`, `card expiry` and `card holder` are typed like any other field and known to `Mask`.

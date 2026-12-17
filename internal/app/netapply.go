@@ -149,6 +149,8 @@ func (a *App) wireNetApply(ctx context.Context) {
 	opts := a.netApplyOptions(n, eg)
 	n.SetReplaySender(replaySender(a.Fleet.NetClient))
 	ap := netapply.New(opts)
+	a.netApply.Store(ap)
+	a.background(ctx, func(ctx context.Context) { ap.WatchChoices(ctx, declaredPoll) })
 	a.Settings.Subscribe(func(key, _ string) {
 		if key == "server.timeZone" {
 			n.ZoneChanged()
@@ -168,6 +170,7 @@ func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 	}
 	return netapply.Options{
 		WorkOf:    workOf,
+		Declared:  a.declaredNetworks,
 		Network:   n,
 		Fleet:     a.Fleet,
 		Sidecar:   a.Fleet.NetClient,

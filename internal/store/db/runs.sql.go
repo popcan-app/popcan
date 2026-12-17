@@ -59,7 +59,7 @@ const insertRun = `-- name: InsertRun :exec
 INSERT INTO runs (id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET status = excluded.status, steps = excluded.steps, logs = excluded.logs, result = excluded.result,
-  error = excluded.error, started_at = excluded.started_at, finished_at = excluded.finished_at, work_id = excluded.work_id, failure = excluded.failure
+  error = excluded.error, started_at = excluded.started_at, finished_at = excluded.finished_at, work_id = excluded.work_id, failure = excluded.failure, display = excluded.display
 `
 
 type InsertRunParams struct {

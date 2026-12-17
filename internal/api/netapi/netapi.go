@@ -48,7 +48,7 @@ func invalid(err error) error {
 		return huma.Error409Conflict("duplicate-key")
 	case errors.Is(err, network.ErrSecrets):
 		return huma.Error503ServiceUnavailable(err.Error())
-	case errors.Is(err, routing.ErrDNS), errors.Is(err, routing.ErrRule), errors.Is(err, routing.ErrConfig), errors.Is(err, network.ErrName),
+	case errors.Is(err, routing.ErrDNS), errors.Is(err, routing.ErrRule), errors.Is(err, routing.ErrConfig), errors.Is(err, network.ErrName), errors.Is(err, network.ErrPlace),
 		errors.Is(err, routing.ErrOpenVPN), errors.Is(err, routing.ErrOpenVPNUnsupported), errors.Is(err, network.ErrLogin),
 		errors.Is(err, network.ErrExit), errors.Is(err, network.ErrPackage), errors.Is(err, network.ErrLimit):
 		return huma.Error422UnprocessableEntity(err.Error())
@@ -158,15 +158,17 @@ func Register(s *api.Server, n *network.Service) {
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"64"`
 			Body struct {
-				Name     *string `json:"name,omitempty" maxLength:"80"`
-				Enabled  *bool   `json:"enabled,omitempty"`
-				Config   *string `json:"config,omitempty" maxLength:"65536" doc:"A WireGuard config or an OpenVPN profile, by the connection's kind"`
-				Username *string `json:"username,omitempty" maxLength:"256" doc:"OpenVPN connections only"`
-				Password *string `json:"password,omitempty" maxLength:"256" doc:"OpenVPN connections only; empty keeps the stored one"`
+				Name     *string   `json:"name,omitempty" maxLength:"80"`
+				Enabled  *bool     `json:"enabled,omitempty"`
+				Config   *string   `json:"config,omitempty" maxLength:"65536" doc:"A WireGuard config or an OpenVPN profile, by the connection's kind"`
+				Username *string   `json:"username,omitempty" maxLength:"256" doc:"OpenVPN connections only"`
+				Password *string   `json:"password,omitempty" maxLength:"256" doc:"OpenVPN connections only; empty keeps the stored one"`
+				Country  *string   `json:"country,omitempty" maxLength:"2" doc:"Where the exit comes out: two capital letters, or empty"`
+				Tags     *[]string `json:"tags,omitempty" maxItems:"8" doc:"Lowercase words skills may name to ask for this exit"`
 			}
 		},
 		) (*struct{ Body network.Exit }, error) {
-			e, err := n.ChangeExit(ctx, in.ID, network.ExitChange{Name: in.Body.Name, Enabled: in.Body.Enabled, Config: in.Body.Config, Username: in.Body.Username, Password: in.Body.Password})
+			e, err := n.ChangeExit(ctx, in.ID, network.ExitChange{Name: in.Body.Name, Enabled: in.Body.Enabled, Config: in.Body.Config, Username: in.Body.Username, Password: in.Body.Password, Country: in.Body.Country, Tags: in.Body.Tags})
 			if err != nil {
 				return nil, invalid(err)
 			}

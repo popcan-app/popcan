@@ -60,7 +60,7 @@ func (a *App) wireAsks(ctx context.Context, now func() time.Time) {
 type skillAsks struct{ a *App }
 
 func (s skillAsks) Request(ctx context.Context, c skills.AskCaller, r skills.AskRequest) (json.RawMessage, error) {
-	caller := asks.Caller{Key: "skill:" + c.Skill, Label: "Skill " + c.Skill, Run: c.Run, After: c.After, Chat: chatref.Chat(ctx), Unattended: true, OnlyOwner: s.a.forClient(ctx, c.Run)}
+	caller := asks.Caller{Key: "skill:" + c.Skill, Label: "Skill " + c.Skill, Run: c.Run, After: c.After, Chat: chatref.Chat(ctx), Unattended: true, OnlyOwner: r.OnlyOwner || s.a.forClient(ctx, c.Run)}
 	if c.Draft {
 		caller.Run, caller.After, caller.Unattended = "draft:"+c.Skill, "draft:"+c.Skill, false
 	}

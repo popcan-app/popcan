@@ -218,3 +218,48 @@ func TestDecodeAppQuery(t *testing.T) {
 		})
 	}
 }
+
+func TestWriteAppDataFile(t *testing.T) {
+	srv := deviceapitest.New(deviceapitest.Default())
+	write := func(pkg, path string, size int64, body string) error {
+		c, ok := srv.SidePipe("appdata")
+		if !ok {
+			t.Fatal("no appdata socket")
+		}
+		defer c.Close()
+		return deviceapi.WriteAppDataFile(t.Context(), c, pkg, path, size, strings.NewReader(body))
+	}
+	if err := write("com.example.notes", "data/files/a.txt", 5, "hello"); err != nil {
+		t.Fatal(err)
+	}
+	if b, ok := srv.AppData("com.example.notes", "data/files/a.txt"); !ok || string(b) != "hello" {
+		t.Fatalf("%q", b)
+	}
+	for _, bad := range [][2]string{{"x", "data/a"}, {"com.example.notes", "external/a"}, {"com.example.notes", "data/../a"}, {"com.example.notes", "data"}} {
+		if err := write(bad[0], bad[1], 1, "x"); !errors.Is(err, deviceapi.ErrInvalid) {
+			t.Errorf("%v: %v", bad, err)
+		}
+	}
+	if err := write("com.example.notes", "data/files/short", 9, "short"); err == nil {
+		t.Error("a short body was taken for the whole file")
+	}
+	conn := scripted(t, func(r *bufio.Reader, w io.Writer) {
+		_, _ = r.ReadString('\n')
+		_, _ = io.WriteString(w, `{"ok":true}`+"\n")
+		_, _ = io.ReadFull(r, make([]byte, 5))
+		_, _ = io.WriteString(w, `{"ok":true,"size":5,"total":5,"sha256":"00"}`+"\n")
+	})
+	if err := deviceapi.WriteAppDataFile(t.Context(), conn, "com.example.notes", "data/a", 5, strings.NewReader("hello")); !errors.Is(err, deviceapi.ErrProtocol) {
+		t.Errorf("a wrong checksum: %v", err)
+	}
+	c := client(t, srv)
+	if err := c.DeleteAppDataFile(t.Context(), "com.example.notes", "data/files/a.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.DeleteAppDataFile(t.Context(), "com.example.notes", "data/files/a.txt"); deviceapi.Code(err) != "not_found" {
+		t.Fatal(err)
+	}
+	if err := c.DeleteAppDataFile(t.Context(), "com.example.notes", "data/../a"); !errors.Is(err, deviceapi.ErrInvalid) {
+		t.Fatal(err)
+	}
+}

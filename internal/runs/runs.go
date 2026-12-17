@@ -108,6 +108,11 @@ type Leases interface {
 	Hold(ctx context.Context, req Request, label string) (context.Context, string, func(), error)
 }
 
+// Placer is a Leases that may put a run on another display than the one asked for, such as one of the size its skill declares.
+type Placer interface {
+	Display(ctx context.Context) (int, bool)
+}
+
 // QueueTimeout is ErrQueueWait with who holds the run's display and how to go on.
 func QueueTimeout(display int, q *work.Queued) error {
 	if q == nil || q.HeldBy == nil {
@@ -277,6 +282,11 @@ func (s *Service) admit(l *live) {
 	l.mu.Lock()
 	l.ctx, l.release = ctx, release
 	l.run.Work = wk
+	if p, ok := s.cfg.Leases.(Placer); ok {
+		if n, ok := p.Display(ctx); ok {
+			l.req.Display, l.run.Display = n, n
+		}
+	}
 	l.mu.Unlock()
 	select {
 	case s.queue <- l:

@@ -11,7 +11,7 @@ import (
 )
 
 type DisplayOps interface {
-	CreateDisplay(ctx context.Context) (int, error)
+	CreateDisplay(ctx context.Context, s Shape) (int, error)
 	RemoveDisplay(ctx context.Context, display int) error
 }
 
@@ -204,7 +204,7 @@ func (t *Ticket) Wait(ctx context.Context) (*Handle, error) {
 	if dec.CreateDisplay {
 		placeholder := l.Display
 		m.mu.Unlock()
-		real, err := m.ops.CreateDisplay(ctx)
+		real, err := m.ops.CreateDisplay(ctx, dec.Shape)
 		m.mu.Lock()
 		if err != nil {
 			m.core.Forget(placeholder)

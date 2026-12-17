@@ -61,6 +61,7 @@ type BackupItem struct {
 	Pinned    bool                   `json:"pinned"`
 	Encrypted bool                   `json:"encrypted"`
 	KeyID     string                 `json:"keyId,omitempty"`
+	Contents  []BackupContent        `json:"contents" doc:"What the skills declared for backups, with sizes, and what could not be taken"`
 }
 
 type BackupListResult struct {
@@ -82,6 +83,7 @@ type BackupStatus struct {
 	Restoring     *BackupRestoreState `json:"restoring,omitempty"`
 	LastRestore   *BackupRestore      `json:"lastRestore,omitempty"`
 	EncryptKeyID  string              `json:"encryptKeyId,omitempty"`
+	AppFiles      int                 `json:"appFiles,omitempty" doc:"Restored files of apps that wait for the phone"`
 }
 
 type BackupRestoreState struct {
@@ -114,6 +116,7 @@ type Service struct {
 	mu       sync.Mutex
 	running  bool
 	devices  Devices
+	source   Source
 	started  time.Time
 	failures func(ctx context.Context, id, code string)
 	rand     io.Reader
@@ -194,9 +197,7 @@ func (s *Service) Create(ctx context.Context, trigger string) (BackupItem, error
 		}
 		return s.fail(ctx, id, code)
 	}
-	parts, _ := json.Marshal(m.Parts)
-	devJSON, _ := json.Marshal(m.Devices)
-	if err := s.q.BackupFinish(ctx, db.BackupFinishParams{FinishedAt: s.now().UnixMilli(), Size: size, Parts: string(parts), Devices: string(devJSON), ID: id}); err != nil {
+	if err := s.q.BackupFinish(ctx, finish(m, size, s.now().UnixMilli())); err != nil {
 		return BackupItem{}, err
 	}
 	if s.finished != nil {
@@ -257,9 +258,8 @@ func (s *Service) CreatePhone(ctx context.Context, label string) (BackupItem, er
 	if snap.Device == "" {
 		snap.Device = fleet.PhoneID
 	}
-	parts, _ := json.Marshal([]string{"devices"})
-	devJSON, _ := json.Marshal([]BackupDeviceSnapshot{snap})
-	if err := s.q.BackupFinish(ctx, db.BackupFinishParams{FinishedAt: s.now().UnixMilli(), Size: max(snap.Size, 0), Parts: string(parts), Devices: string(devJSON), ID: id}); err != nil {
+	m := Manifest{ID: id, Parts: []string{"devices"}, Devices: []BackupDeviceSnapshot{snap}, Contents: []BackupContent{}}
+	if err := s.q.BackupFinish(ctx, finish(m, max(snap.Size, 0), s.now().UnixMilli())); err != nil {
 		return BackupItem{}, err
 	}
 	if s.finished != nil {
@@ -315,6 +315,11 @@ func (s *Service) write(ctx context.Context, id string, at time.Time, devs Devic
 	if added {
 		m.Parts = append(m.Parts, "skills")
 	}
+	more, err := s.collect(ctx, id, w)
+	if err != nil {
+		return Manifest{}, 0, err
+	}
+	m.Parts, m.Contents, m.Apps = append(m.Parts, more.parts()...), more.contents, more.apps
 	if devs != nil {
 		snaps, err := devs.Snapshot(ctx, id)
 		if err != nil {
@@ -367,6 +372,7 @@ func toItem(r db.Backup) BackupItem {
 	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []BackupDeviceSnapshot{}, PhoneOnly: r.Device != "", Label: r.Label, Pinned: r.Pinned == 1, Encrypted: r.KeyID != "", KeyID: r.KeyID}
 	_ = json.Unmarshal([]byte(r.Parts), &it.Parts)
 	_ = json.Unmarshal([]byte(r.Devices), &it.Devices)
+	it.Contents = decodeContents(r.Contents)
 	if it.Parts == nil {
 		it.Parts = []string{}
 	}
@@ -545,6 +551,7 @@ func (s *Service) Status(ctx context.Context, spec string, keep int) BackupStatu
 	if k, ok, _ := s.key(ctx); ok {
 		st.EncryptKeyID = k.ID()
 	}
+	st.AppFiles = s.AppsWaiting()
 	s.mu.Lock()
 	st.Running, st.DevicesReady = s.running, s.devices != nil
 	if s.progress != nil {

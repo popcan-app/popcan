@@ -80,7 +80,7 @@ func TestWorkspaceToolsAccess(t *testing.T) {
 	ctx := t.Context()
 	reader := toolbox.Caller{Kind: "token", ID: "r", Can: scopes("skills.read", "skills.run")}
 	callJSON(t, e, author, "workspace_edit", `{"files":[{"path":"AGENTS.local.md","content":"Secret plan"}]}`)
-	if got := toolText(t, e, reader, "workspace_grep", `{"pattern":"Secret"}`); got != "no matches" {
+	if got := toolText(t, e, reader, "workspace_grep", `{"pattern":"Secret plan"}`); got != "no matches" {
 		t.Fatal("drafts are the caller's own", got)
 	}
 	for _, tool := range []string{"workspace_edit", "workspace_test", "workspace_apply"} {

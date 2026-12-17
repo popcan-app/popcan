@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/sharpen"
+	"github.com/popcan-app/popcan/internal/skillfiles"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -58,6 +60,7 @@ type Agents struct {
 	Assets   *assets.Service
 	Sharpen  *sharpen.Service
 	Data     *agentdata.Store
+	Storage  *skillfiles.Store
 	Box      *toolbox.Box
 	// CloseStreams ends what MCP clients keep open, so a server that stops does not wait for them.
 	CloseStreams context.CancelFunc
@@ -118,6 +121,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	layoutSkills(ctx, a, repo)
 	ag.Data = agentdata.New(filepath.Join(a.Config.DataDir, "agentdata"), now).WithPolicies(q)
 	a.closers = append(a.closers, ag.Data.Close)
+	ag.Storage = skillfiles.New(filepath.Join(a.Config.DataDir, "storage"), skillfiles.DefaultLimits)
 	agentdata.Register(a.API, ag.Data)
 
 	if err := a.wireAssets(ctx); err != nil {
@@ -186,13 +190,15 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.wireModels(now)
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
 		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(),
-		HTTPPolicy: func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
-		AI:         ag.Models,
-		Traces:     a.Traces,
-		SignIns:    skillSignIns{a},
-		Asks:       skillAsks{a},
-		Hide:       a.hide,
-		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
+		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
+		AI:           ag.Models,
+		Traces:       a.Traces,
+		SignIns:      skillSignIns{a},
+		NetworkReady: a.networkReady,
+		Storage:      ag.Storage,
+		Asks:         skillAsks{a},
+		Hide:         a.hide,
+		ScreenText:   func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		ReviewDrafts: func(ctx context.Context) bool {
 			return chatref.Client(ctx) != "" || !a.Settings.Bool(ctx, "approvals.auto")
 		},
@@ -200,7 +206,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}, now)
 	a.findTypeScript(ag.Skills)
 	ag.Skills.SetRenamer(func(old, new string) error {
-		return ag.Data.Rename(agentdata.Owner{Kind: "skill", ID: old}, agentdata.Owner{Kind: "skill", ID: new})
+		return errors.Join(ag.Data.Rename(agentdata.Owner{Kind: "skill", ID: old}, agentdata.Owner{Kind: "skill", ID: new}), ag.Storage.Rename(old, new))
 	})
 	if err := ag.Skills.HoldRenames(ctx); err != nil {
 		return err
@@ -403,6 +409,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	follow = a.followOwner(ctx)
 
 	a.wireSkillApps(ctx)
+	a.wireDeclared(ctx)
 
 	ag.Tasks.Start(ctx, 20*time.Second)
 	a.closers = append(a.closers, ag.Tasks.Close)

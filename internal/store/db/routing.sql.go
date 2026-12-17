@@ -33,7 +33,7 @@ func (q *Queries) GetNetworkConfig(ctx context.Context, key string) (string, err
 }
 
 const listVPNExits = `-- name: ListVPNExits :many
-SELECT id, name, kind, config, enabled, created_at FROM vpn_exits ORDER BY created_at, id
+SELECT id, name, kind, config, enabled, created_at, country, tags FROM vpn_exits ORDER BY created_at, id
 `
 
 func (q *Queries) ListVPNExits(ctx context.Context) ([]VpnExit, error) {
@@ -52,6 +52,8 @@ func (q *Queries) ListVPNExits(ctx context.Context) ([]VpnExit, error) {
 			&i.Config,
 			&i.Enabled,
 			&i.CreatedAt,
+			&i.Country,
+			&i.Tags,
 		); err != nil {
 			return nil, err
 		}
@@ -83,8 +85,8 @@ func (q *Queries) PutNetworkConfig(ctx context.Context, arg PutNetworkConfigPara
 }
 
 const putVPNExit = `-- name: PutVPNExit :exec
-INSERT INTO vpn_exits (id, name, kind, config, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET name = excluded.name, config = excluded.config, enabled = excluded.enabled
+INSERT INTO vpn_exits (id, name, kind, config, enabled, created_at, country, tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE SET name = excluded.name, config = excluded.config, enabled = excluded.enabled, country = excluded.country, tags = excluded.tags
 `
 
 type PutVPNExitParams struct {
@@ -94,6 +96,8 @@ type PutVPNExitParams struct {
 	Config    string
 	Enabled   int64
 	CreatedAt int64
+	Country   string
+	Tags      string
 }
 
 func (q *Queries) PutVPNExit(ctx context.Context, arg PutVPNExitParams) error {
@@ -104,6 +108,8 @@ func (q *Queries) PutVPNExit(ctx context.Context, arg PutVPNExitParams) error {
 		arg.Config,
 		arg.Enabled,
 		arg.CreatedAt,
+		arg.Country,
+		arg.Tags,
 	)
 	return err
 }

@@ -17,8 +17,10 @@ import (
 
 type noDisplays struct{}
 
-func (noDisplays) CreateDisplay(context.Context) (int, error) { return 0, errors.New("no") }
-func (noDisplays) RemoveDisplay(context.Context, int) error   { return nil }
+func (noDisplays) CreateDisplay(context.Context, slots.Shape) (int, error) {
+	return 0, errors.New("no")
+}
+func (noDisplays) RemoveDisplay(context.Context, int) error { return nil }
 
 type rec struct {
 	mu     sync.Mutex

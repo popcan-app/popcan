@@ -173,3 +173,7 @@ behaviour at every step, so a down listener, relay or exit drops the datagram in
 direct. Each part changes a trust boundary and needs tests against the real device image (TPROXY and `IP_TRANSPARENT`
 cannot be faked in unit tests). Until all of that exists and is tested end to end, the route keeps no `udp` port and
 the device keeps rejecting routed apps' UDP (DECISIONS 80).
+
+## Declared networks
+
+`declared.go` turns the `network.ts` of approved skills into choices for their apps (DECISIONS 150). A choice of the owner for the app comes first and is never changed. An app declared `offline` is blocked. A declared exit is strict: without a fitting exit the app is blocked (`block`, `wait`) or goes out directly (`direct`), whatever the kill switch says. `inspect: false` sets capture to never when the owner set nothing. Apps beyond the device's limit are left out with a warning.

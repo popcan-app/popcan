@@ -12,6 +12,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/asks"
+	"github.com/popcan-app/popcan/internal/declare"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -20,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
+	"github.com/popcan-app/popcan/internal/vault"
 	"github.com/popcan-app/popcan/internal/work"
 )
 
@@ -92,7 +94,18 @@ func (s skillSignIns) caller(c skills.SignInCaller) signin.Caller {
 func scriptErr(text string) error { return fmt.Errorf("%w: %s", scripthost.ErrScript, text) }
 
 func (s skillSignIns) Request(ctx context.Context, c skills.SignInCaller, r skills.SignInAsk) (skills.SignInGiven, error) {
-	t, err := s.a.Surfaces.SignIn.Request(ctx, s.caller(c), signin.Request{App: r.App, Site: r.Site, Fields: r.Fields, Reason: r.Reason, Again: r.Again})
+	req := signin.Request{App: r.App, Site: r.Site, Fields: r.Fields, Reason: r.Reason, Again: r.Again}
+	if r.Slot != nil {
+		sl, err := s.a.Surfaces.Stash.EnsureSlot(ctx, *r.Slot, r.Profile, c.Skill)
+		if errors.Is(err, vault.ErrInvalid) {
+			return skills.SignInGiven{}, scriptErr("another skill uses the slot " + r.Slot.Key + " for something else; give yours another key")
+		}
+		if err != nil {
+			return skills.SignInGiven{}, scriptErr("Stash did not answer")
+		}
+		req.Slot = &signin.Slot{Key: sl.Key, Profile: sl.Profile, Title: sl.Title, Card: sl.Kind == declare.KindCard}
+	}
+	t, err := s.a.Surfaces.SignIn.Request(ctx, s.caller(c), req)
 	switch {
 	case err != nil:
 		return skills.SignInGiven{}, scriptErr(toolbox.Message(err))

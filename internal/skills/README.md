@@ -156,3 +156,13 @@ The module `signin` (need `devices.control`; DECISIONS 138): `request({app | sit
 - Asking after something that paid, sent or deleted in the same step, or outside steps, is an error: a run that goes on would do it again.
 - `ask.harmless(f)` lets `f` change things without being asked about, for a cart or a draft; mail and SMS are never harmless. Review shows it as code.
 - A run asks at most 20 times. A dry run stops at `confirm` and `payment`. Tests agree to everything and answer fields from `fixtures/answers.json` or with a fitting value.
+
+## Declarations (DECISIONS 150)
+
+`stash.ts`, `network.ts`, `media.ts` and `backup.ts` beside `index.ts` export what `stash.defineAccount`, `defineSecret`, `defineCard`, `network.defineNetwork`, `media.defineMedia` and `storage.defineBackup` return. `declared.go` runs them in a runner session of their own and hands the result to `internal/declare`. The declaration is kept with an approval; the one of the latest approval is in force, and `internal/app` applies it. The review carries it in `declared` (added, removed, unchanged) and `missed` (needs a newer device image). A draft that widens it waits for the owner.
+
+`signin.request({slot})` asks for what fills a slot. An account or secret works like any sign-in; a card needs the risk `pays` and a yes of the owner for the run.
+
+## Stored files
+
+The module `storage` (need `storage`, `bindings_storage.go`) reads and writes the skill's files in `internal/skillfiles`. Like `db` and `kv`, it writes in a dry run too; tests get a store of their own.

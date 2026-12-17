@@ -89,6 +89,8 @@ type Options struct {
 	Now        func() time.Time
 	Log        *slog.Logger
 	WorkOf     func(pkg string) string
+	// Declared are the wishes of the approved skills, by app package.
+	Declared func() map[string]Wish
 }
 
 type Status struct {
@@ -259,8 +261,11 @@ func (a *Applier) policy(ctx context.Context) (netplan.Input, error) {
 	for _, e := range list {
 		in.Exits = append(in.Exits, netplan.Exit{ID: e.ID, Enabled: e.Enabled, DNS: e.DNS})
 	}
-	in.AppExits, err = n.AppExits(ctx)
-	return in, err
+	if in.AppExits, err = n.AppExits(ctx); err != nil {
+		return in, err
+	}
+	a.declare(&in, list)
+	return in, nil
 }
 
 func egressTo(addr netip.Addr, token string) netplan.Egress {
@@ -294,7 +299,7 @@ func (a *Applier) input(ctx context.Context, in netplan.Input, token string, fea
 	if in.Safety, err = n.Safety(ctx); err != nil {
 		return in, soft, err
 	}
-	in.Policies = n.Pol.List()
+	in.Policies = a.private(n.Pol.List())
 	in.Windows = n.Pol.Windows()
 	in.Pins = n.Pins.List()
 	in.Capture = n.DefaultOn(ctx)

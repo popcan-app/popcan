@@ -16,3 +16,5 @@ Guarantees (property-tested over random sequences):
 - A paused lease answers `Check` with `ErrPaused`; `Handle.Active` waits until the owner resumes.
 - `Blockers` names the holders a waiter waits for (apps, exclusive resources, an explicitly named display; a full display budget blocks on nobody), for the queued answer in `internal/work`.
 - `Named`: all keys of a request at once, the same classes and aging, ties first come first served, at most 16 keys per request and 256 waiters.
+
+A request may carry a `Shape` (width, height, dpi). It gets a virtual display of exactly that shape, and displays of different shapes are never shared (DECISIONS 150).

@@ -19,3 +19,5 @@ Guarantees:
 - `HolderOf(pkg)` names the work that holds an app target, which tags its traffic flows.
 
 HTTP: `works-list` (`devices.read`) shows every live work with its leases, named resources and wait, and the named queue.
+
+`Need.Shape` asks for a display of a declared size (DECISIONS 150); a lease on a display of another shape does not cover it.

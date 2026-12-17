@@ -379,8 +379,81 @@ const Declarations = `declare module "popcan" {
    * in front; a password goes only into a field that hides it.
    */
   export const signin: {
-    request(ask: { app?: string; site?: string; fields: string[]; reason: string; again?: boolean }): { reference: string; fields: string[] }
+    /**
+     * With slot, a key stash.ts declares, the values come from that place in Stash and what the owner types is saved there;
+     * fields may be left out. A card is asked about on every use, so do it in a function with risk ["pays"].
+     */
+    request(ask: { app?: string; site?: string; slot?: string; fields?: string[]; reason: string; again?: boolean }): { reference: string; fields: string[] }
     fill(reference: string, field: string, element?: { text?: string; id?: string; desc?: string; class?: string; index?: number }, display?: number): { ok: boolean; moved: boolean }
+  }
+  /** What a define function answers. Export it; the fields are the ones you gave. */
+  export type Declared<T> = Readonly<T>
+  export interface SlotSpec {
+    /** One for the whole server: skills that declare the same key share the place. Lowercase letters, digits and dashes. */
+    key: string
+    title?: string
+    reason?: string
+    /** Where the value may be typed: meta.app when left out. */
+    apps?: string[]
+    sites?: string[]
+    /** A place of its own for each Android profile. */
+    perProfile?: boolean
+  }
+  /**
+   * stash.ts: export const account = stash.defineAccount({ key: "shop", title: "Shop account" }). Places in Stash that are
+   * made when the skill is approved. The owner fills them in Stash or when signin.request({ slot: account.key }) asks; code
+   * never sees a value. fields of an account are login and password when left out.
+   */
+  export const stash: {
+    defineAccount<T extends SlotSpec & { fields?: string[] }>(spec: T): Declared<T>
+    defineSecret<T extends SlotSpec & { field?: string }>(spec: T): Declared<T>
+    defineCard<T extends SlotSpec>(spec: T): Declared<T>
+  }
+  export interface NetworkSpec {
+    app?: string
+    /** The connection the app sees. cellular, wifi, country and operator need a newer device image and are reported so. */
+    transport?: "cellular" | "wifi" | "offline"
+    country?: string
+    operator?: string
+    /** The exit the app goes through: one in this country (two capital letters), or one the owner gave this tag. */
+    exitCountry?: string
+    exitTag?: string
+    /** When no such exit is up: no network (block, the default), without an exit (direct), or runs wait for one (wait). */
+    whenUnavailable?: "block" | "direct" | "wait"
+    /** false keeps the app's traffic encrypted, so traffic.* sees no bodies. */
+    inspect?: boolean
+  }
+  /** network.ts: export const net = network.defineNetwork({ exitCountry: "DE", whenUnavailable: "wait" }). The owner's own choices win. */
+  export const network: { defineNetwork<T extends NetworkSpec>(spec: T): Declared<T> }
+  export interface MediaSpec {
+    app?: string
+    /** black, silent, muted and maxFps need a newer device image and are reported so. */
+    camera?: "disabled" | "black" | "onDemand"
+    microphone?: "disabled" | "silent" | "onDemand"
+    audio?: "on" | "muted"
+    /** The screen runs of this skill get. Leave it out unless the app needs it. */
+    display?: { width: number; height: number; dpi: number; maxFps?: number }
+  }
+  /** media.ts: export const quiet = media.defineMedia({ camera: "disabled" }). */
+  export const media: { defineMedia<T extends MediaSpec>(spec: T): Declared<T> }
+  export interface StoredFile { path: string; bytes: number; at: number }
+  /**
+   * Files of the skill outside git (need "storage"): up to 256 MiB and 4096 files. A path is relative, such as
+   * "invoices/2026/05.pdf", without .. or hidden names. Rows belong in db.table. read answers at most 2 MiB; with next there is
+   * more: read again with { offset: next }. list takes a pattern, where * is any name and ** any
+   * number of folders, and answers up to 1000 files.
+   *
+   * backup.ts: export const backup = storage.defineBackup({ storage: ["invoices/**"], apps: [{ paths: ["data/files/notes.db"] }] })
+   * says what the server's backups take along. The skill's databases are in them unless databases is false. Paths of an app
+   * start with data/ or user_de/ and name one file. browserSlots needs a newer device image.
+   */
+  export const storage: {
+    defineBackup<T extends { databases?: boolean; storage?: string[]; apps?: { app?: string; paths: string[] }[]; browserSlots?: string[] }>(spec: T): Declared<T>
+    write(path: string, data: string, opts?: { encoding?: "text" | "base64"; append?: boolean }): StoredFile
+    read(path: string, opts?: { encoding?: "text" | "base64"; offset?: number; limit?: number }): { data: string; bytes: number; next?: number }
+    stat(path: string): StoredFile | null
+    remove(path: string): boolean
+    list(pattern?: string): StoredFile[]
   }
   export interface AskField {
     name: string

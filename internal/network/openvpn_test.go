@@ -224,3 +224,26 @@ func TestOpenVPNPoolRefusalKeepsOtherExits(t *testing.T) {
 		t.Fatalf("specs %v", ids)
 	}
 }
+
+func TestPlaceOfAnExit(t *testing.T) {
+	s, _ := newService(t)
+	ctx := t.Context()
+	e, err := s.ImportWireGuard(ctx, "Home", wg(testKey))
+	if err != nil || e.Country != "" || e.Tags == nil || len(e.Tags) != 0 {
+		t.Fatalf("%+v %v", e, err)
+	}
+	if e, err = s.ChangeExit(ctx, e.ID, ExitChange{Country: new("DE"), Tags: &[]string{"shop", "bank", "shop"}}); err != nil || e.Country != "DE" || strings.Join(e.Tags, ",") != "bank,shop" {
+		t.Fatalf("%+v %v", e, err)
+	}
+	for name, ch := range map[string]ExitChange{"country": {Country: new("de")}, "tag": {Tags: &[]string{"No spaces"}}, "many": {Tags: &[]string{"a", "b", "c", "d", "e", "f", "g", "h", "i"}}} {
+		if _, err := s.ChangeExit(ctx, e.ID, ch); !errors.Is(err, ErrPlace) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if e, err = s.ChangeExit(ctx, e.ID, ExitChange{Name: new("Home two")}); err != nil || e.Country != "DE" || len(e.Tags) != 2 {
+		t.Fatalf("a rename lost the place: %+v %v", e, err)
+	}
+	if e, err = s.ChangeExit(ctx, e.ID, ExitChange{Country: new(""), Tags: &[]string{}}); err != nil || e.Country != "" || len(e.Tags) != 0 {
+		t.Fatalf("%+v %v", e, err)
+	}
+}

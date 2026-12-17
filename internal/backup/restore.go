@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -170,6 +171,13 @@ func (s *Service) run(ctx context.Context, p plan, devs Devices, report func(n, 
 		_ = os.RemoveAll(s.staging())
 		return BackupRestore{}, ErrArchive
 	}
+	if apps := cleanApps(m.Apps); len(apps) > 0 {
+		b, _ := json.Marshal(apps)
+		if err := os.WriteFile(filepath.Join(s.staging(), appsFile), b, 0o600); err != nil {
+			_ = os.RemoveAll(s.staging())
+			return BackupRestore{}, err
+		}
+	}
 	res := BackupRestore{ID: p.it.ID, NeedsRestart: true}
 	if len(m.Devices) > 0 {
 		if devs == nil {
@@ -207,7 +215,7 @@ func (s *Service) CancelRestore() error {
 		return ErrBusy
 	}
 	s.last = nil
-	return os.RemoveAll(s.staging())
+	return errors.Join(os.RemoveAll(s.staging()), os.RemoveAll(filepath.Join(s.data, waitingApps)))
 }
 
 func ApplyPending(dataDir string) (string, error) {
@@ -238,6 +246,9 @@ func ApplyPending(dataDir string) (string, error) {
 		if err := moveIfExists(filepath.Join(staging, name), filepath.Join(dataDir, name)); err != nil {
 			return "", err
 		}
+	}
+	if err := applyDeclared(dataDir); err != nil {
+		return "", err
 	}
 	if err := os.RemoveAll(staging); err != nil {
 		return "", err

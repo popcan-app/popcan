@@ -174,6 +174,7 @@ type Backup struct {
 	Device     string
 	Label      string
 	KeyID      string
+	Contents   string
 }
 
 type BackupKey struct {
@@ -826,6 +827,7 @@ type SigninRequest struct {
 	CreatedAt  int64
 	ExpiresAt  int64
 	ClosedAt   int64
+	Slot       string
 }
 
 type Skill struct {
@@ -868,6 +870,7 @@ type SkillApproval struct {
 	Needs      string
 	Hosts      string
 	ApprovedAt int64
+	Declared   string
 }
 
 type SkillArtifact struct {
@@ -944,6 +947,19 @@ type StashHistory struct {
 	Actor     string
 	Change    string
 	Summary   string
+}
+
+type StashSlot struct {
+	Key       string
+	Profile   int64
+	Kind      string
+	Title     string
+	Fields    string
+	Apps      string
+	Sites     string
+	Skills    string
+	EntryID   sql.NullString
+	UpdatedAt int64
 }
 
 type Task struct {
@@ -1125,6 +1141,8 @@ type VpnExit struct {
 	Config    string
 	Enabled   int64
 	CreatedAt int64
+	Country   string
+	Tags      string
 }
 
 type WalletItem struct {

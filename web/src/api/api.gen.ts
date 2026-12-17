@@ -208,6 +208,19 @@ export type AuditPage = {
   total: number
 }
 
+export type BackupContent = {
+  app?: string
+  bytes: number
+  files: number
+  kind: "database" | "storage" | "app" | "browser"
+  /** Why it is not in the backup */
+  missing?: "missing" | "phone-off" | "app-missing" | "too-large" | "newer-image" | "failed"
+  /** Whose it is: skill:<slug>, task:<id>, agent:<id> or upload:<id> */
+  owner: string
+  /** The database, the storage pattern, the file of the app or the browser slot */
+  path: string
+}
+
 export type BackupDeviceSnapshot = {
   device: string
   name?: string
@@ -216,6 +229,8 @@ export type BackupDeviceSnapshot = {
 }
 
 export type BackupItem = {
+  /** What the skills declared for backups, with sizes, and what could not be taken */
+  contents: BackupContent[]
   created: number
   devices: BackupDeviceSnapshot[]
   encrypted: boolean
@@ -261,6 +276,8 @@ export type BackupRestoreState = {
 }
 
 export type BackupStatus = {
+  /** Restored files of apps that wait for the phone */
+  appFiles?: number
   bytes: number
   count: number
   devicesReady: boolean
@@ -793,6 +810,62 @@ export type DNSStats = {
   resolverName: string
   total: number
   trend: number[]
+}
+
+export type Declared = {
+  backup?: DeclaredBackup
+  media?: DeclaredMedia[]
+  networks?: DeclaredNetwork[]
+  slots?: DeclaredSlot[]
+}
+
+export type DeclaredAppFiles = {
+  app: string
+  paths: string[]
+}
+
+export type DeclaredBackup = {
+  apps?: DeclaredAppFiles[]
+  browserSlots?: string[]
+  noDatabases?: boolean
+  storage?: string[]
+}
+
+export type DeclaredDisplay = {
+  dpi: number
+  height: number
+  maxFps?: number
+  width: number
+}
+
+export type DeclaredMedia = {
+  app: string
+  audio?: string
+  camera?: string
+  display?: DeclaredDisplay
+  microphone?: string
+}
+
+export type DeclaredNetwork = {
+  app: string
+  country?: string
+  exitCountry?: string
+  exitTag?: string
+  inspect?: boolean
+  operator?: string
+  transport?: string
+  whenUnavailable?: string
+}
+
+export type DeclaredSlot = {
+  apps?: string[]
+  fields: string[]
+  key: string
+  kind: "account" | "secret" | "card"
+  perProfile?: boolean
+  reason?: string
+  sites?: string[]
+  title: string
 }
 
 export type Device = {
@@ -1377,6 +1450,7 @@ export type Display = {
   created: boolean
   id: number
   idleSince?: string
+  shape?: Shape
 }
 
 export type DomainCount = {
@@ -1428,6 +1502,8 @@ export type ExecResult = {
 
 export type Exit = {
   addresses: string[]
+  /** Where the exit comes out, as the owner says: two capital letters, or empty */
+  country: string
   dns: string[]
   enabled: boolean
   endpoint: string
@@ -1437,6 +1513,8 @@ export type Exit = {
   login: boolean
   name: string
   status: string
+  /** The owner's own words for the exit; skills name one to ask for it */
+  tags: string[]
   username?: string
 }
 
@@ -1448,6 +1526,8 @@ export type ExitRoute = {
 
 export type ExitView = {
   addresses: string[]
+  /** Where the exit comes out, as the owner says: two capital letters, or empty */
+  country: string
   dns: string[]
   enabled: boolean
   endpoint: string
@@ -1463,6 +1543,8 @@ export type ExitView = {
   rx: number
   state: "off" | "connecting" | "up" | "down"
   status: string
+  /** The owner's own words for the exit; skills name one to ask for it */
+  tags: string[]
   tx: number
   username?: string
 }
@@ -1764,6 +1846,9 @@ export type Footprint = {
   /** Wallet items whose code or secret is sealed in the Stash; deleted with them */
   sealedCodes: number
   slug: string
+  /** Files in the skill's storage */
+  storage: number
+  storageBytes: number
   tasks: string[]
   walletItems: number
   widgets: string[]
@@ -2491,6 +2576,8 @@ export type Meta = {
   app?: string
   /** Other apps the skill moves to (withApp, switchTo, open); every run holds them with the skill's app */
   apps?: string[]
+  /** What stash.ts, network.ts, media.ts and backup.ts declare; in force once approved */
+  declared?: Declared
   description?: string
   hosts: string[]
   name: string
@@ -2617,10 +2704,14 @@ export type NetExitProbeResponse = {
 export type NetExitUpdateRequest = {
   /** A WireGuard config or an OpenVPN profile, by the connection's kind */
   config?: string
+  /** Where the exit comes out: two capital letters, or empty */
+  country?: string
   enabled?: boolean
   name?: string
   /** OpenVPN connections only; empty keeps the stored one */
   password?: string
+  /** Lowercase words skills may name to ask for this exit */
+  tags?: string[]
   /** OpenVPN connections only */
   username?: string
 }
@@ -2904,6 +2995,7 @@ export type Request = {
   atomicMax?: number
   holder: Holder
   resources?: string[]
+  shape?: Shape
   surface: string
 }
 
@@ -3101,6 +3193,12 @@ export type SetupRequest = {
   token: string
 }
 
+export type Shape = {
+  dpi: number
+  height: number
+  width: number
+}
+
 export type SignInRequest = {
   password: string
 }
@@ -3243,10 +3341,14 @@ export type SkillArtifact = {
 
 export type SkillReview = {
   commits: ReviewCommit[]
+  /** What stash.ts, network.ts, media.ts and backup.ts declare, in plain words, against what is in force */
+  declared: ReviewSet
   files: ReviewFile[]
   /** The functions waiting for approval, each against its own last approval */
   functions: ReviewFunction[]
   hosts: ReviewSet
+  /** The declared things the phone's device image cannot do yet */
+  missed: string[]
   /** Over all functions; added when any function asks for what it was not granted itself */
   needs: ReviewSet
   /** Hidden characters in the code; nothing can be approved while there are any */
@@ -3420,6 +3522,16 @@ export type StashImportRequest = {
   csv: string
 }
 
+export type StashSlotLinkRequest = {
+  /** The id of the entry; empty empties the slot and leaves the entry in Stash */
+  entry: string
+  profile?: number
+}
+
+export type StashSlotsResponse = {
+  slots: StashSlot[]
+}
+
 export type StashActor = {
   kind: "you" | "agent" | "skill" | "task" | "mcp"
   name?: string
@@ -3557,6 +3669,29 @@ export type StashSecret = {
   ref?: string
   resolved: boolean
   value: string
+}
+
+export type StashSlot = {
+  apps: string[]
+  /** What fills the slot; missing while it is empty */
+  entry?: StashSlotEntry
+  fields: string[]
+  key: string
+  kind: "account" | "secret" | "card"
+  /** The Android profile the slot is for, 0 for the main one or for a slot all profiles share */
+  profile: number
+  sites: string[]
+  /** The skills that use the slot now; empty when none declares it any more */
+  skills: string[]
+  title: string
+  updatedAt: number
+}
+
+export type StashSlotEntry = {
+  id: string
+  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  name: string
+  username?: string
 }
 
 export type StashSummary = {
@@ -6027,6 +6162,16 @@ export function stashOtp(params: { id: string }, options?: RequestOptions): Prom
 /** Reveal a value (owner session signed in recently) */
 export function stashReveal(params: { id: string }, options?: RequestOptions): Promise<StashSecret> {
   return request<StashSecret>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/reveal`, undefined, undefined, options)
+}
+
+/** Fill a slot with a saved entry or empty it (owner session only) */
+export function stashSlotLink(params: { key: string }, body: StashSlotLinkRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/stash-slots/${encodeURIComponent(String(params.key))}`, undefined, body, options)
+}
+
+/** List the slots skills declared and what fills them (never values) */
+export function stashSlots(options?: RequestOptions): Promise<StashSlotsResponse> {
+  return request<StashSlotsResponse>("GET", `/api/v1/stash-slots`, undefined, undefined, options)
 }
 
 /** Change an entry; the value changes only when sent */

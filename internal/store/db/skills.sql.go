@@ -10,17 +10,18 @@ import (
 )
 
 const approveSkillFunctions = `-- name: ApproveSkillFunctions :exec
-INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at)
-SELECT f.slug, f.name, CAST(?1 AS TEXT), COALESCE(json_extract(f.spec, '$.needs'), '[]'), CAST(?2 AS TEXT), CAST(?3 AS INTEGER)
+INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at, declared)
+SELECT f.slug, f.name, CAST(?1 AS TEXT), COALESCE(json_extract(f.spec, '$.needs'), '[]'), CAST(?2 AS TEXT), CAST(?3 AS INTEGER), CAST(?4 AS TEXT)
 FROM skill_functions f
-WHERE f.slug = ?4 AND instr(CAST(?5 AS TEXT), '"' || f.name || '"') > 0
-ON CONFLICT(slug, name) DO UPDATE SET tree_hash = excluded.tree_hash, needs = excluded.needs, hosts = excluded.hosts, approved_at = excluded.approved_at
+WHERE f.slug = ?5 AND instr(CAST(?6 AS TEXT), '"' || f.name || '"') > 0
+ON CONFLICT(slug, name) DO UPDATE SET tree_hash = excluded.tree_hash, needs = excluded.needs, hosts = excluded.hosts, approved_at = excluded.approved_at, declared = excluded.declared
 `
 
 type ApproveSkillFunctionsParams struct {
 	TreeHash   string
 	Hosts      string
 	ApprovedAt int64
+	Declared   string
 	Slug       string
 	Names      string
 }
@@ -30,6 +31,7 @@ func (q *Queries) ApproveSkillFunctions(ctx context.Context, arg ApproveSkillFun
 		arg.TreeHash,
 		arg.Hosts,
 		arg.ApprovedAt,
+		arg.Declared,
 		arg.Slug,
 		arg.Names,
 	)
@@ -104,7 +106,7 @@ func (q *Queries) GetSkill(ctx context.Context, slug string) (Skill, error) {
 }
 
 const getSkillApproval = `-- name: GetSkillApproval :one
-SELECT slug, name, tree_hash, needs, hosts, approved_at FROM skill_approvals WHERE slug = ? AND name = ?
+SELECT slug, name, tree_hash, needs, hosts, approved_at, declared FROM skill_approvals WHERE slug = ? AND name = ?
 `
 
 type GetSkillApprovalParams struct {
@@ -122,6 +124,7 @@ func (q *Queries) GetSkillApproval(ctx context.Context, arg GetSkillApprovalPara
 		&i.Needs,
 		&i.Hosts,
 		&i.ApprovedAt,
+		&i.Declared,
 	)
 	return i, err
 }
@@ -201,8 +204,41 @@ func (q *Queries) ListAllSkillFunctions(ctx context.Context) ([]SkillFunction, e
 	return items, nil
 }
 
+const listDeclared = `-- name: ListDeclared :many
+SELECT slug, declared, approved_at FROM skill_approvals WHERE (CAST(?1 AS TEXT) = '' OR slug = ?1) ORDER BY slug, approved_at DESC, name
+`
+
+type ListDeclaredRow struct {
+	Slug       string
+	Declared   string
+	ApprovedAt int64
+}
+
+func (q *Queries) ListDeclared(ctx context.Context, slug string) ([]ListDeclaredRow, error) {
+	rows, err := q.db.QueryContext(ctx, listDeclared, slug)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeclaredRow{}
+	for rows.Next() {
+		var i ListDeclaredRow
+		if err := rows.Scan(&i.Slug, &i.Declared, &i.ApprovedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSkillApprovals = `-- name: ListSkillApprovals :many
-SELECT slug, name, tree_hash, needs, hosts, approved_at FROM skill_approvals WHERE slug = ? ORDER BY name
+SELECT slug, name, tree_hash, needs, hosts, approved_at, declared FROM skill_approvals WHERE slug = ? ORDER BY name
 `
 
 func (q *Queries) ListSkillApprovals(ctx context.Context, slug string) ([]SkillApproval, error) {
@@ -221,6 +257,7 @@ func (q *Queries) ListSkillApprovals(ctx context.Context, slug string) ([]SkillA
 			&i.Needs,
 			&i.Hosts,
 			&i.ApprovedAt,
+			&i.Declared,
 		); err != nil {
 			return nil, err
 		}
@@ -344,8 +381,8 @@ func (q *Queries) PutSkillTests(ctx context.Context, arg PutSkillTestsParams) er
 }
 
 const restoreSkillApproval = `-- name: RestoreSkillApproval :exec
-INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT(slug, name) DO UPDATE SET tree_hash = excluded.tree_hash, needs = excluded.needs, hosts = excluded.hosts, approved_at = excluded.approved_at
+INSERT INTO skill_approvals (slug, name, tree_hash, needs, hosts, approved_at, declared) VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(slug, name) DO UPDATE SET tree_hash = excluded.tree_hash, needs = excluded.needs, hosts = excluded.hosts, approved_at = excluded.approved_at, declared = excluded.declared
 `
 
 type RestoreSkillApprovalParams struct {
@@ -355,6 +392,7 @@ type RestoreSkillApprovalParams struct {
 	Needs      string
 	Hosts      string
 	ApprovedAt int64
+	Declared   string
 }
 
 func (q *Queries) RestoreSkillApproval(ctx context.Context, arg RestoreSkillApprovalParams) error {
@@ -365,6 +403,7 @@ func (q *Queries) RestoreSkillApproval(ctx context.Context, arg RestoreSkillAppr
 		arg.Needs,
 		arg.Hosts,
 		arg.ApprovedAt,
+		arg.Declared,
 	)
 	return err
 }

@@ -377,3 +377,21 @@ func TestServerOnlyAccessChoices(t *testing.T) {
 		t.Fatalf("server-only choices reached the device policy: %+v", p.Access)
 	}
 }
+
+func TestDeclaredGroupsAreDeniedUnlessTheOwnerChose(t *testing.T) {
+	e := newEnv(t, true)
+	e.start()
+	denied := map[string][]string{"com.example.shop": {"camera", "mic"}}
+	a := permpolicy.New(permpolicy.Options{Fleet: e.m, Settings: e.s, Store: e.q, Denied: func() map[string][]string { return denied }})
+	if err := a.Choose(t.Context(), "com.example.shop", "mic", "use", func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	p, err := a.Policy(t.Context())
+	if err != nil || p.Apps["com.example.shop"]["camera"] != "deny" || p.Apps["com.example.shop"]["mic"] != "use" {
+		t.Fatalf("%+v %v", p.Apps, err)
+	}
+	denied = nil
+	if p, _ = a.Policy(t.Context()); p.Apps["com.example.shop"]["camera"] != "" || p.Apps["com.example.shop"]["mic"] != "use" {
+		t.Fatalf("the declaration outlived its skill: %+v", p.Apps)
+	}
+}

@@ -99,6 +99,7 @@ type UID struct {
 type AppExit struct {
 	Package string `json:"package"`
 	Exit    string `json:"exit"`
+	Strict  bool   `json:"strict,omitempty"`
 }
 
 type Upstream struct {

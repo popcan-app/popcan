@@ -110,6 +110,20 @@ func (a *App) wireSkillApps(ctx context.Context) {
 			return ag.Data.DeleteOwner(ctx, agentdata.Owner{Kind: "skill", ID: slug})
 		},
 	})
+	sk.OnDelete(skills.DeleteHook{
+		Count: func(_ context.Context, slug string, f *skills.Footprint) error {
+			files, err := ag.Storage.Files(slug)
+			if err != nil {
+				return err
+			}
+			for _, x := range files {
+				f.Storage++
+				f.StorageBytes += x.Bytes
+			}
+			return nil
+		},
+		Delete: func(_ context.Context, slug string) error { return ag.Storage.Delete(slug) },
+	})
 	a.presence.Store(p)
 	p.reconcile(ctx)
 }
@@ -178,6 +192,7 @@ func kept(f skills.Footprint) string {
 	if len(f.Data) > 0 {
 		parts = append(parts, "data")
 	}
+	plural(f.Storage, "stored file", "stored files")
 	if len(parts) == 0 {
 		return "the code"
 	}

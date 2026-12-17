@@ -15,7 +15,7 @@ type fakeOps struct {
 	fail    bool
 }
 
-func (f *fakeOps) CreateDisplay(context.Context) (int, error) {
+func (f *fakeOps) CreateDisplay(_ context.Context, _ Shape) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail {

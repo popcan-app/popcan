@@ -38,6 +38,7 @@ type Decision struct {
 	Source   string   `json:"source"`
 	Packages []string `json:"packages"`
 	Reason   string   `json:"reason,omitempty"`
+	Strict   bool     `json:"strict,omitempty"`
 }
 
 type Index struct {
@@ -46,11 +47,12 @@ type Index struct {
 	uids     map[int][]string
 	apps     map[string]string
 	ok       map[string]bool
+	strict   map[string]bool
 	specific bool
 }
 
 func NewIndex(s *Sidecar) *Index {
-	ix := &Index{s: s, loc: time.UTC, uids: map[int][]string{}, apps: map[string]string{}, ok: map[string]bool{}}
+	ix := &Index{s: s, loc: time.UTC, uids: map[int][]string{}, apps: map[string]string{}, ok: map[string]bool{}, strict: map[string]bool{}}
 	if loc, err := time.LoadLocation(s.Location); err == nil && s.Location != "" {
 		ix.loc = loc
 	}
@@ -59,6 +61,9 @@ func NewIndex(s *Sidecar) *Index {
 	}
 	for _, a := range s.Apps {
 		ix.apps[a.Package] = a.Exit
+		if a.Strict {
+			ix.strict[a.Package] = true
+		}
 		if a.Exit != routing.ExitDirect {
 			ix.specific = true
 		}
@@ -135,10 +140,11 @@ func (ix *Index) Decide(c Conn) Decision {
 	default:
 		d.Wanted, d.Source = ix.appDefault(apps)
 	}
+	d.Strict = d.Source == SourceApp && slices.ContainsFunc(apps, ix.isStrict)
 	d.Exit = d.Wanted
 	if d.Exit != routing.ExitDirect && d.Exit != routing.ExitBlock && !ix.ok[d.Exit] {
 		d.Reason = ReasonMissing
-		d.Exit = ix.Unavailable()
+		d.Exit = ix.Refused(d, ReasonMissing)
 	}
 	return d
 }
@@ -156,6 +162,20 @@ func (ix *Index) AfterRefusal(reason string) string {
 		return ix.Unavailable()
 	}
 	return routing.ExitBlock
+}
+
+// Refused is where a connection goes when its exit did not take it. A strict app goes nowhere.
+func (ix *Index) Refused(d Decision, reason string) string {
+	if d.Strict {
+		return routing.ExitBlock
+	}
+	return ix.AfterRefusal(reason)
+}
+
+func (ix *Index) isStrict(p string) bool {
+	base, _, _ := deviceapi.ParseAppTarget(p)
+	_, own := ix.apps[p]
+	return ix.strict[p] || !own && ix.strict[base]
 }
 
 func (ix *Index) rulesDefault() string {

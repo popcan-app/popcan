@@ -23,7 +23,7 @@ func NeedScope(need string) string {
 		return "devices.control"
 	case need == "net":
 		return "net.fetch"
-	case need == "db" || need == "kv" || need == "artifacts":
+	case need == "db" || need == "kv" || need == "storage" || need == "artifacts":
 		return "data.write"
 	case need == "widgets":
 		return "widgets.write"

@@ -411,8 +411,8 @@ func (s *Service) checkOthers(l Landing) ([]CodeProblem, error) {
 }
 
 // landingReasons says why a landing needs the owner. forced is set for changes the rights the skills
-// ask for do not cover: instructions and dependencies steer more than one skill. So are a payment that would go unseen
-// and whatever an API client asked for.
+// ask for do not cover: instructions and dependencies steer more than one skill. So are a payment that would go unseen,
+// a declaration that widens and whatever an API client asked for.
 func (s *Service) landingReasons(ctx context.Context, c Caller, l Landing, mods []landedModule, alone bool) (reasons []string, forced bool, err error) {
 	for _, m := range mods {
 		why, err := s.widens(ctx, m.Slug, m.direct, m.files, m.meta, m.fns)
@@ -423,8 +423,12 @@ func (s *Service) landingReasons(ctx context.Context, c Caller, l Landing, mods 
 		if err != nil {
 			return nil, false, err
 		}
-		forced = forced || len(unmarked) > 0 && !s.autoPays(ctx)
-		for _, r := range append(why, unmarked...) {
+		declared, err := s.widensDeclared(ctx, m.Slug, m.meta.declared())
+		if err != nil {
+			return nil, false, err
+		}
+		forced = forced || len(unmarked) > 0 && !s.autoPays(ctx) || len(declared) > 0 && !c.owner()
+		for _, r := range slices.Concat(why, unmarked, declared) {
 			if !alone {
 				r = m.Slug + ": " + r
 			}
@@ -509,6 +513,7 @@ func (s *Service) diffOf(a SkillApply, l Landing) []FileDiff {
 
 func (s *Service) selfApply(ctx context.Context, a SkillApply, l Landing, scope string, mods []landedModule) (string, error) {
 	a.name(l, scope, mods)
+	defer s.declaredChanged(ctx)
 	err := func() error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -519,7 +524,7 @@ func (s *Service) selfApply(ctx context.Context, a SkillApply, l Landing, scope 
 			names := m.approved()
 			hosts, _ := json.Marshal(m.meta.Hosts)
 			list, _ := json.Marshal(names)
-			if err := s.q.ApproveSkillFunctions(ctx, db.ApproveSkillFunctionsParams{Slug: m.Slug, Names: string(list), TreeHash: m.To, Hosts: string(hosts), ApprovedAt: s.now().Unix()}); err != nil {
+			if err := s.q.ApproveSkillFunctions(ctx, db.ApproveSkillFunctionsParams{Slug: m.Slug, Names: string(list), TreeHash: m.To, Hosts: string(hosts), ApprovedAt: s.now().Unix(), Declared: m.meta.declared().Encode()}); err != nil {
 				return ErrStorage
 			}
 		}
@@ -646,6 +651,7 @@ func (s *Service) about(ctx context.Context, r db.SkillApply) (Skill, error) {
 // Revert takes a self-applied change back from main, approvals included, while every skill it
 // changed is still the version it made.
 func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
+	defer s.declaredChanged(ctx)
 	r, err := s.apply(ctx, id, ApplySelf, ApplyApplied)
 	if err != nil {
 		return Skill{}, err

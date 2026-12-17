@@ -1,6 +1,6 @@
 -- name: SignInInsert :exec
-INSERT INTO signin_requests (id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, created_at, expires_at, closed_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO signin_requests (id, caller, who, chat, run, app, site, label, signers, reason, fields, asked, sources, reference, reader, unattended, changed, status, public_key, sealed_key, nonce, item, created_at, expires_at, closed_at, slot)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: SignInGet :one
 SELECT * FROM signin_requests WHERE id = ?;
@@ -31,7 +31,7 @@ SELECT id FROM signin_requests WHERE status = 'pending' AND expires_at <= ? LIMI
 DELETE FROM signin_requests WHERE status != 'pending' AND closed_at < ?;
 
 -- name: SignInAfter :one
-SELECT * FROM signin_requests WHERE caller = sqlc.arg(caller) AND run = sqlc.arg(run) AND app = sqlc.arg(app) AND site = sqlc.arg(site) AND fields = sqlc.arg(fields)
+SELECT * FROM signin_requests WHERE caller = sqlc.arg(caller) AND run = sqlc.arg(run) AND app = sqlc.arg(app) AND site = sqlc.arg(site) AND fields = sqlc.arg(fields) AND slot = sqlc.arg(slot)
 AND status IN ('answered', 'denied') AND closed_at > sqlc.arg(since) ORDER BY closed_at DESC, id DESC LIMIT 1;
 
 -- name: SignInAdopt :exec

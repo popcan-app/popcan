@@ -13,21 +13,23 @@ type FootprintFile struct {
 
 // Footprint is everything Delete removes for a skill, shown before the owner confirms.
 type Footprint struct {
-	Slug        string          `json:"slug"`
-	App         string          `json:"app,omitempty"`
-	Code        bool            `json:"code" doc:"Whether the skill's code is on main; false for what a skill deleted earlier left behind"`
-	Functions   []string        `json:"functions"`
-	Drafts      int             `json:"drafts"`
-	Tasks       []string        `json:"tasks"`
-	WalletItems int             `json:"walletItems"`
-	SealedCodes int             `json:"sealedCodes" doc:"Wallet items whose code or secret is sealed in the Stash; deleted with them"`
-	Widgets     []string        `json:"widgets"`
-	Assets      int             `json:"assets"`
-	Data        []FootprintFile `json:"data"`
+	Slug         string          `json:"slug"`
+	App          string          `json:"app,omitempty"`
+	Code         bool            `json:"code" doc:"Whether the skill's code is on main; false for what a skill deleted earlier left behind"`
+	Functions    []string        `json:"functions"`
+	Drafts       int             `json:"drafts"`
+	Tasks        []string        `json:"tasks"`
+	WalletItems  int             `json:"walletItems"`
+	SealedCodes  int             `json:"sealedCodes" doc:"Wallet items whose code or secret is sealed in the Stash; deleted with them"`
+	Widgets      []string        `json:"widgets"`
+	Assets       int             `json:"assets"`
+	Data         []FootprintFile `json:"data"`
+	Storage      int             `json:"storage" doc:"Files in the skill's storage"`
+	StorageBytes int64           `json:"storageBytes"`
 }
 
 func (f Footprint) empty() bool {
-	return !f.Code && f.Drafts == 0 && len(f.Tasks) == 0 && f.WalletItems == 0 && len(f.Widgets) == 0 && f.Assets == 0 && len(f.Data) == 0
+	return !f.Code && f.Drafts == 0 && len(f.Tasks) == 0 && f.WalletItems == 0 && len(f.Widgets) == 0 && f.Assets == 0 && len(f.Data) == 0 && f.Storage == 0
 }
 
 // DeleteHook lets another package count and delete what it keeps for a skill (tasks, Wallet
@@ -108,6 +110,7 @@ func (s *Service) Delete(ctx context.Context, slug, author string) error {
 	if err != nil {
 		return err
 	}
+	defer s.declaredChanged(ctx)
 	for _, h := range s.deleteHooks() {
 		if h.Delete == nil {
 			continue

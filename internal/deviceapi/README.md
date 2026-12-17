@@ -35,3 +35,5 @@ The typed client of the device control protocol, version 1 (`device/docs/PROTOCO
 - `Selector.Validate` enforces the protocol's limits on nested selectors (3 deep, one positional key).
 
 Every decoder has a fuzz target in `fuzz_test.go`. The fake device server for tests and the fake provider is `deviceapitest`.
+
+`WriteAppDataFile` and `DeleteAppDataFile` write and remove one file of an app's data (restored backups, DECISIONS 150). Paths pass `ValidAppDataPath` before they are sent.

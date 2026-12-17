@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/askform"
+	"github.com/popcan-app/popcan/internal/declare"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -45,6 +46,8 @@ type AskRequest struct {
 	Details string
 	Fields  []askform.AskField
 	Payment askform.AskPayment
+	// OnlyOwner is never answered by the switch that lets payments go ahead.
+	OnlyOwner bool
 }
 
 // ErrRefused ends a run whose payment or change the owner did not allow.
@@ -152,6 +155,23 @@ func (st *runState) gate(ctx context.Context) error {
 		name = "the first change"
 	}
 	if _, err := st.ask(ctx, name, r); err != nil {
+		return err
+	}
+	st.mu.Lock()
+	st.open = true
+	st.mu.Unlock()
+	return nil
+}
+
+// card asks the owner before a card of Stash is typed, whatever the payment switch says. The yes covers the run.
+func (st *runState) card(ctx context.Context, sl declare.DeclaredSlot, place string) error {
+	if !st.has(riskPays) {
+		return askErr(`a card needs the risk "pays" on the function`)
+	}
+	if _, err := st.ask(ctx, wholeRun, AskRequest{
+		Kind: AskPay, Title: textcap.Line("Pay with "+sl.Title+" in "+place, maxAskTitle), Text: "The skill types this card. Your answer covers this whole run.",
+		Action: st.action("card " + sl.Key + " " + place), Details: st.paramText(), OnlyOwner: true,
+	}); err != nil {
 		return err
 	}
 	st.mu.Lock()

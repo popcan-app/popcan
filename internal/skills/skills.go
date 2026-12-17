@@ -21,9 +21,11 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/declare"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
 	"github.com/popcan-app/popcan/internal/sharpen"
+	"github.com/popcan-app/popcan/internal/skillfiles"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/wallet"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -48,7 +50,7 @@ const (
 	StatusPending  = "pending"
 )
 
-var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "calls", "codes", "traffic", "wallet.read", "wallet", "ai"}
+var Needs = []string{"devices", "devices.control", "devices.shell", "web", "net", "image", "db", "kv", "artifacts", "widgets", "notify", "sandbox", "storage", "keyboard", "camera", "mail", "mail.send", "sms", "sms.send", "calls", "codes", "traffic", "wallet.read", "wallet", "ai"}
 
 var stashSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
@@ -66,15 +68,16 @@ func ValidNeed(n string) bool {
 }
 
 type Meta struct {
-	Name        string   `json:"name"`
-	App         string   `json:"app,omitempty"`
-	Version     string   `json:"version,omitempty"`
-	Description string   `json:"description,omitempty"`
-	Hosts       []string `json:"hosts"`
-	Needs       []string `json:"needs"`
-	Repair      string   `json:"repair,omitempty" enum:",off,ask,auto" doc:"What happens when a run of a task, widget or Wallet action breaks: the agent repairs it (auto, the default), the owner is asked first, or nothing"`
-	Apps        []string `json:"apps,omitempty" doc:"Other apps the skill moves to (withApp, switchTo, open); every run holds them with the skill's app"`
-	Uses        []string `json:"uses,omitempty" doc:"Device resources the code uses (clipboard, keyboard), found when it is saved; every run holds them"`
+	Name        string            `json:"name"`
+	App         string            `json:"app,omitempty"`
+	Version     string            `json:"version,omitempty"`
+	Description string            `json:"description,omitempty"`
+	Hosts       []string          `json:"hosts"`
+	Needs       []string          `json:"needs"`
+	Repair      string            `json:"repair,omitempty" enum:",off,ask,auto" doc:"What happens when a run of a task, widget or Wallet action breaks: the agent repairs it (auto, the default), the owner is asked first, or nothing"`
+	Apps        []string          `json:"apps,omitempty" doc:"Other apps the skill moves to (withApp, switchTo, open); every run holds them with the skill's app"`
+	Uses        []string          `json:"uses,omitempty" doc:"Device resources the code uses (clipboard, keyboard), found when it is saved; every run holds them"`
+	Declared    *declare.Declared `json:"declared,omitempty" doc:"What stash.ts, network.ts, media.ts and backup.ts declare; in force once approved"`
 }
 
 type Function struct {
@@ -161,6 +164,10 @@ type Deps struct {
 	Calls   Calls
 	Codes   Codes
 	SignIns SignIns
+	// NetworkReady waits for the network a skill declared and says why a run cannot start, or nothing.
+	NetworkReady func(ctx context.Context, ns []declare.DeclaredNetwork) (why string)
+	// Storage keeps the files of skills outside git.
+	Storage *skillfiles.Store
 	// Asks reaches the owner, who agrees before a function pays, sends or deletes. Without it nothing is asked, as in tests.
 	Asks Asks
 	// Hide is applied to what a run leaves behind: its artifacts and its tape.
@@ -176,23 +183,24 @@ type Deps struct {
 }
 
 type Service struct {
-	mu      sync.RWMutex
-	repo    *Repo
-	q       *db.Queries
-	host    scripthost.Engine
-	deps    Deps
-	now     func() time.Time
-	limits  scripthost.Limits
-	arts    ArtifactStore
-	remote  *Remote
-	lives   lives
-	notices Notices
-	types   typecheck.Checker
-	onState []func(context.Context, StateChange)
-	hooks   []DeleteHook
-	rename  func(old, new string) error
-	leases  *workspace.Leases
-	relist  func(ctx context.Context)
+	mu         sync.RWMutex
+	repo       *Repo
+	q          *db.Queries
+	host       scripthost.Engine
+	deps       Deps
+	now        func() time.Time
+	limits     scripthost.Limits
+	arts       ArtifactStore
+	remote     *Remote
+	lives      lives
+	notices    Notices
+	types      typecheck.Checker
+	onState    []func(context.Context, StateChange)
+	onDeclared []func(context.Context)
+	hooks      []DeleteHook
+	rename     func(old, new string) error
+	leases     *workspace.Leases
+	relist     func(ctx context.Context)
 	// renaming is set while FinishRenames has not succeeded: the repo may still hold old folders.
 	renaming atomic.Bool
 }
@@ -236,7 +244,7 @@ func parseMeta(raw json.RawMessage, hint func(string) string) (Meta, error) {
 		}
 	}
 	m.Apps = slices.DeleteFunc(sortedSet(m.Apps), func(a string) bool { return a == m.App })
-	m.Uses = nil
+	m.Uses, m.Declared = nil, nil
 	m.Hosts = sortedSet(m.Hosts)
 	m.Needs = sortedSet(m.Needs)
 	return m, nil
@@ -306,6 +314,9 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 	}
 	if len(badNeeds) > 0 {
 		return Meta{}, nil, fmt.Errorf("%w: %s", ErrInvalid, strings.Join(badNeeds, "; and "))
+	}
+	if meta.Declared, err = s.declared(ctx, files, meta); err != nil {
+		return Meta{}, nil, err
 	}
 	return meta, d.Functions, s.lintApps(ctx, files, &meta, d.Functions)
 }
@@ -687,6 +698,7 @@ func (s *Service) ApproveAnyway(ctx context.Context, slug string, names []string
 }
 
 func (s *Service) approve(ctx context.Context, slug string, names []string, seen Shown, gated string) (Skill, error) {
+	defer s.declaredChanged(ctx)
 	if len(names) == 0 {
 		return Skill{}, fmt.Errorf("%w: no functions named", ErrInvalid)
 	}
@@ -713,13 +725,14 @@ func (s *Service) approve(ctx context.Context, slug string, names []string, seen
 	}
 	hosts, _ := json.Marshal(sk.Meta.Hosts)
 	list, _ := json.Marshal(names)
-	if err := s.q.ApproveSkillFunctions(ctx, db.ApproveSkillFunctionsParams{Slug: slug, Names: string(list), TreeHash: sk.TreeHash, Hosts: string(hosts), ApprovedAt: s.now().Unix()}); err != nil {
+	if err := s.q.ApproveSkillFunctions(ctx, db.ApproveSkillFunctionsParams{Slug: slug, Names: string(list), TreeHash: sk.TreeHash, Hosts: string(hosts), ApprovedAt: s.now().Unix(), Declared: sk.Meta.declared().Encode()}); err != nil {
 		return Skill{}, ErrStorage
 	}
 	return s.Get(ctx, slug)
 }
 
 func (s *Service) Revoke(ctx context.Context, slug, name string) (Skill, error) {
+	defer s.declaredChanged(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.q.DeleteSkillApproval(ctx, db.DeleteSkillApprovalParams{Slug: slug, Name: name}); err != nil {
@@ -851,6 +864,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if err := s.Ready(ctx, c, ref); err != nil {
 		return nil, err
 	}
+	if err := s.networkReady(ctx, slug); err != nil {
+		return nil, err
+	}
 	alive := s.lives.of(slug)
 	if files == nil {
 		var tree string
@@ -868,11 +884,14 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	mods := s.modules(slug, g.Needs, g.Hosts, h.Profile)
 	maps.Copy(mods["devices"], switchModule(s.switcher(), appScope{apps: runApps(g.Skill.Meta, g.Needs), display: h.Display, profile: h.Profile}))
 	mods["artifacts"] = s.runArtifacts(slug, g.Needs, h, alive)
-	mods["signin"] = signInModule(s.deps.SignIns, SignInCaller{Skill: slug, Run: h.RunID, After: h.ResumeOf, Draft: h.Draft, Codes: has(g.Needs, "codes")}, signInScope{apps: runApps(g.Skill.Meta, g.Needs), hosts: g.Hosts}, h.Display)
 	if h.DryRun {
 		s.dryWrites(mods, slug)
 	}
 	st := s.newRun(ctx, g, ref, h, params)
+	mods["signin"] = signInModule(s.deps.SignIns, SignInCaller{Skill: slug, Run: h.RunID, After: h.ResumeOf, Draft: h.Draft, Codes: has(g.Needs, "codes")}, signInScope{
+		apps: runApps(g.Skill.Meta, g.Needs), hosts: g.Hosts, profile: h.Profile, card: st.card,
+		slot: func(ctx context.Context, key string) (declare.DeclaredSlot, error) { return s.slotFor(ctx, slug, key) },
+	}, h.Display)
 	mods["ask"] = st.askModule()
 	st.wrap(mods)
 	env := scripthost.Env{

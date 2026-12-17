@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -27,8 +28,10 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/housekeeping"
+	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/permpolicy"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/shell"
@@ -66,6 +69,10 @@ type App struct {
 
 	watchNotifications func(context.Context, fleet.Device)
 	presence           atomic.Pointer[presence]
+	declared           atomic.Pointer[inForce]
+	declaredMu         sync.Mutex
+	netApply           atomic.Pointer[netapply.Applier]
+	perms              *permpolicy.Applier
 	closers            []func() error
 
 	scripts         scripthost.Engine

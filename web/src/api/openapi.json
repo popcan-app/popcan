@@ -778,6 +778,59 @@
         ],
         "type": "object"
       },
+      "BackupContent": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "files": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "database",
+              "storage",
+              "app",
+              "browser"
+            ],
+            "type": "string"
+          },
+          "missing": {
+            "description": "Why it is not in the backup",
+            "enum": [
+              "missing",
+              "phone-off",
+              "app-missing",
+              "too-large",
+              "newer-image",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "owner": {
+            "description": "Whose it is: skill:\u003cslug\u003e, task:\u003cid\u003e, agent:\u003cid\u003e or upload:\u003cid\u003e",
+            "type": "string"
+          },
+          "path": {
+            "description": "The database, the storage pattern, the file of the app or the browser slot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "owner",
+          "path",
+          "files",
+          "bytes"
+        ],
+        "type": "object"
+      },
       "BackupDeviceSnapshot": {
         "additionalProperties": false,
         "properties": {
@@ -805,6 +858,13 @@
       "BackupItem": {
         "additionalProperties": false,
         "properties": {
+          "contents": {
+            "description": "What the skills declared for backups, with sizes, and what could not be taken",
+            "items": {
+              "$ref": "#/components/schemas/BackupContent"
+            },
+            "type": "array"
+          },
           "created": {
             "format": "int64",
             "type": "integer"
@@ -878,7 +938,8 @@
           "parts",
           "devices",
           "pinned",
-          "encrypted"
+          "encrypted",
+          "contents"
         ],
         "type": "object"
       },
@@ -974,6 +1035,11 @@
       "BackupStatus": {
         "additionalProperties": false,
         "properties": {
+          "appFiles": {
+            "description": "Restored files of apps that wait for the phone",
+            "format": "int64",
+            "type": "integer"
+          },
           "bytes": {
             "format": "int64",
             "type": "integer"
@@ -3154,6 +3220,213 @@
         ],
         "type": "object"
       },
+      "Declared": {
+        "additionalProperties": false,
+        "properties": {
+          "backup": {
+            "$ref": "#/components/schemas/DeclaredBackup"
+          },
+          "media": {
+            "items": {
+              "$ref": "#/components/schemas/DeclaredMedia"
+            },
+            "type": "array"
+          },
+          "networks": {
+            "items": {
+              "$ref": "#/components/schemas/DeclaredNetwork"
+            },
+            "type": "array"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/DeclaredSlot"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "DeclaredAppFiles": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "app",
+          "paths"
+        ],
+        "type": "object"
+      },
+      "DeclaredBackup": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/DeclaredAppFiles"
+            },
+            "type": "array"
+          },
+          "browserSlots": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "noDatabases": {
+            "type": "boolean"
+          },
+          "storage": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "DeclaredDisplay": {
+        "additionalProperties": false,
+        "properties": {
+          "dpi": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "height": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "maxFps": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "width": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "dpi"
+        ],
+        "type": "object"
+      },
+      "DeclaredMedia": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "audio": {
+            "type": "string"
+          },
+          "camera": {
+            "type": "string"
+          },
+          "display": {
+            "$ref": "#/components/schemas/DeclaredDisplay"
+          },
+          "microphone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "type": "object"
+      },
+      "DeclaredNetwork": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "exitCountry": {
+            "type": "string"
+          },
+          "exitTag": {
+            "type": "string"
+          },
+          "inspect": {
+            "type": "boolean"
+          },
+          "operator": {
+            "type": "string"
+          },
+          "transport": {
+            "type": "string"
+          },
+          "whenUnavailable": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "app"
+        ],
+        "type": "object"
+      },
+      "DeclaredSlot": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "account",
+              "secret",
+              "card"
+            ],
+            "type": "string"
+          },
+          "perProfile": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "key",
+          "title",
+          "fields"
+        ],
+        "type": "object"
+      },
       "Device": {
         "additionalProperties": false,
         "properties": {
@@ -5327,6 +5600,9 @@
           "idleSince": {
             "format": "date-time",
             "type": "string"
+          },
+          "shape": {
+            "$ref": "#/components/schemas/Shape"
           }
         },
         "required": [
@@ -5579,6 +5855,10 @@
             },
             "type": "array"
           },
+          "country": {
+            "description": "Where the exit comes out, as the owner says: two capital letters, or empty",
+            "type": "string"
+          },
           "dns": {
             "items": {
               "type": "string"
@@ -5607,6 +5887,13 @@
           "status": {
             "type": "string"
           },
+          "tags": {
+            "description": "The owner's own words for the exit; skills name one to ask for it",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "username": {
             "type": "string"
           }
@@ -5620,7 +5907,9 @@
           "dns",
           "enabled",
           "status",
-          "login"
+          "login",
+          "country",
+          "tags"
         ],
         "type": "object"
       },
@@ -5655,6 +5944,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "country": {
+            "description": "Where the exit comes out, as the owner says: two capital letters, or empty",
+            "type": "string"
           },
           "dns": {
             "items": {
@@ -5715,6 +6008,13 @@
           "status": {
             "type": "string"
           },
+          "tags": {
+            "description": "The owner's own words for the exit; skills name one to ask for it",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "tx": {
             "format": "int64",
             "minimum": 0,
@@ -5738,7 +6038,9 @@
           "dns",
           "enabled",
           "status",
-          "login"
+          "login",
+          "country",
+          "tags"
         ],
         "type": "object"
       },
@@ -6863,6 +7165,15 @@
           "slug": {
             "type": "string"
           },
+          "storage": {
+            "description": "Files in the skill's storage",
+            "format": "int64",
+            "type": "integer"
+          },
+          "storageBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
           "tasks": {
             "items": {
               "type": "string"
@@ -6890,7 +7201,9 @@
           "sealedCodes",
           "widgets",
           "assets",
-          "data"
+          "data",
+          "storage",
+          "storageBytes"
         ],
         "type": "object"
       },
@@ -9836,6 +10149,10 @@
             },
             "type": "array"
           },
+          "declared": {
+            "$ref": "#/components/schemas/Declared",
+            "description": "What stash.ts, network.ts, media.ts and backup.ts declare; in force once approved"
+          },
           "description": {
             "type": "string"
           },
@@ -10280,6 +10597,11 @@
             "maxLength": 65536,
             "type": "string"
           },
+          "country": {
+            "description": "Where the exit comes out: two capital letters, or empty",
+            "maxLength": 2,
+            "type": "string"
+          },
           "enabled": {
             "type": "boolean"
           },
@@ -10291,6 +10613,14 @@
             "description": "OpenVPN connections only; empty keeps the stored one",
             "maxLength": 256,
             "type": "string"
+          },
+          "tags": {
+            "description": "Lowercase words skills may name to ask for this exit",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
           },
           "username": {
             "description": "OpenVPN connections only",
@@ -11398,6 +11728,9 @@
             },
             "type": "array"
           },
+          "shape": {
+            "$ref": "#/components/schemas/Shape"
+          },
           "surface": {
             "type": "string"
           }
@@ -12167,6 +12500,29 @@
         ],
         "type": "object"
       },
+      "Shape": {
+        "additionalProperties": false,
+        "properties": {
+          "dpi": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "height": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "width": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height",
+          "dpi"
+        ],
+        "type": "object"
+      },
       "Sign-inRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12738,6 +13094,10 @@
             },
             "type": "array"
           },
+          "declared": {
+            "$ref": "#/components/schemas/ReviewSet",
+            "description": "What stash.ts, network.ts, media.ts and backup.ts declare, in plain words, against what is in force"
+          },
           "files": {
             "items": {
               "$ref": "#/components/schemas/ReviewFile"
@@ -12753,6 +13113,13 @@
           },
           "hosts": {
             "$ref": "#/components/schemas/ReviewSet"
+          },
+          "missed": {
+            "description": "The declared things the phone's device image cannot do yet",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "needs": {
             "$ref": "#/components/schemas/ReviewSet",
@@ -12793,6 +13160,8 @@
           "files",
           "needs",
           "hosts",
+          "declared",
+          "missed",
           "treeHash",
           "reviewHash"
         ],
@@ -13400,6 +13769,41 @@
         ],
         "type": "object"
       },
+      "Stash-slot-linkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "entry": {
+            "description": "The id of the entry; empty empties the slot and leaves the entry in Stash",
+            "maxLength": 40,
+            "type": "string"
+          },
+          "profile": {
+            "format": "int64",
+            "maximum": 999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entry"
+        ],
+        "type": "object"
+      },
+      "Stash-slotsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/StashSlot"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "slots"
+        ],
+        "type": "object"
+      },
       "StashActor": {
         "additionalProperties": false,
         "properties": {
@@ -13980,6 +14384,107 @@
         "required": [
           "value",
           "resolved"
+        ],
+        "type": "object"
+      },
+      "StashSlot": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/StashSlotEntry",
+            "description": "What fills the slot; missing while it is empty"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "account",
+              "secret",
+              "card"
+            ],
+            "type": "string"
+          },
+          "profile": {
+            "description": "The Android profile the slot is for, 0 for the main one or for a slot all profiles share",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skills": {
+            "description": "The skills that use the slot now; empty when none declares it any more",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "profile",
+          "kind",
+          "title",
+          "fields",
+          "apps",
+          "sites",
+          "skills",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "StashSlotEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "password",
+              "otp",
+              "passkey",
+              "key",
+              "variable",
+              "persona",
+              "card"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind"
         ],
         "type": "object"
       },
@@ -34912,6 +35417,102 @@
           }
         ],
         "summary": "Create an entry",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash-slots": {
+      "get": {
+        "operationId": "stash-slots",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stash-slotsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.read"
+            ]
+          }
+        ],
+        "summary": "List the slots skills declared and what fills them (never values)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash-slots/{key}": {
+      "put": {
+        "operationId": "stash-slot-link",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Stash-slot-linkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Fill a slot with a saved entry or empty it (owner session only)",
         "tags": [
           "Stash"
         ]
