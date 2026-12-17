@@ -179,32 +179,40 @@ func (s *Service) fetchIndex(ctx context.Context, base string, wanted map[string
 	if apiURL, host, ok := parseGitHubRepo(base); ok {
 		return s.fetchGitHubIndex(ctx, apiURL, host, wanted)
 	}
+	out := map[string][]Version{}
+	if err := s.ReadIndex(ctx, base, versionSink(wanted, out)); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ReadIndex streams the checked index of an F-Droid repository into sink.
+func (s *Service) ReadIndex(ctx context.Context, base string, sink Sink) error {
 	body, _, err := s.get(ctx, base, "/entry.json", MaxEntryBytes)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	e, err := DecodeEntry(body)
 	_ = body.Close()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	body, _, err = s.get(ctx, base, e.Index.Name, e.Index.Size)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer body.Close()
 	h := sha256.New()
-	idx, err := DecodeIndex(io.TeeReader(io.LimitReader(body, e.Index.Size), h), wanted)
-	if err != nil {
-		return nil, err
+	if err := WalkIndex(io.TeeReader(io.LimitReader(body, e.Index.Size), h), sink); err != nil {
+		return err
 	}
 	if _, err := io.Copy(h, io.LimitReader(body, e.Index.Size)); err != nil {
-		return nil, ErrFetch
+		return ErrFetch
 	}
 	if hex.EncodeToString(h.Sum(nil)) != e.Index.SHA256 {
-		return nil, ErrIndex
+		return ErrIndex
 	}
-	return idx, nil
+	return nil
 }
 
 func errorCode(err error) string {
@@ -248,7 +256,7 @@ func (s *Service) Check(ctx context.Context) error {
 			if p.System || len(updates) >= maxUpdates {
 				continue
 			}
-			v, ok := Best(idx[p.Package], p.VersionCode, p.Signers)
+			v, ok := Best(running(s.Arch, idx[p.Package]), p.VersionCode, p.Signers)
 			if ok && (updates[p.Package].Version.VersionCode < v.VersionCode) {
 				updates[p.Package] = Update{Package: p.Package, InstalledCode: p.VersionCode, Source: src.ID, Version: v}
 			}

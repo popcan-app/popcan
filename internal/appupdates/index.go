@@ -6,7 +6,9 @@ import (
 	"errors"
 	"io"
 	"maps"
+	"math"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -24,6 +26,8 @@ const (
 	MaxAPKBytes     = 1 << 30
 	deviceSDK       = 36
 	maxFileNameSize = 1024
+	// MaxPackageBytes caps the entry of one package or of the repository, which is held in memory while it is read.
+	MaxPackageBytes = 8 << 20
 )
 
 var ErrIndex = errors.New("appupdates: malformed index")
@@ -45,6 +49,7 @@ type Version struct {
 	Size        int64    `json:"size"`
 	Signers     []string `json:"signers"`
 	Permissions []string `json:"permissions"`
+	ABIs        []string `json:"abis,omitempty" doc:"The processors the file has code for; empty runs everywhere"`
 }
 
 func DecodeEntry(r io.Reader) (Entry, error) {
@@ -100,6 +105,7 @@ type rawVersion struct {
 		UsesPermission []struct {
 			Name string `json:"name"`
 		} `json:"usesPermission"`
+		NativeCode []string `json:"nativecode"`
 	} `json:"manifest"`
 }
 
@@ -107,52 +113,132 @@ type rawPackage struct {
 	Versions map[string]rawVersion `json:"versions"`
 }
 
-func DecodeIndex(r io.Reader, wanted map[string]bool) (map[string][]Version, error) {
-	dec := json.NewDecoder(io.LimitReader(r, MaxIndexBytes))
-	out := map[string][]Version{}
+// Sink takes the index piece by piece. What it got counts only once ReadIndex returned without an error.
+type Sink struct {
+	Repo    func(raw json.RawMessage) error
+	Package func(name string, raw json.RawMessage) error
+	// Wants skips packages without holding them in memory.
+	Wants func(name string) bool
+}
+
+type meter struct {
+	r    io.Reader
+	left int64
+}
+
+func (m *meter) Read(p []byte) (int, error) {
+	if m.left <= 0 {
+		return 0, ErrIndex
+	}
+	if int64(len(p)) > m.left {
+		p = p[:m.left]
+	}
+	n, err := m.r.Read(p)
+	m.left -= int64(n)
+	return n, err
+}
+
+// WalkIndex reads an index v2 as a stream and holds one entry of at most MaxPackageBytes in memory at a time.
+func WalkIndex(r io.Reader, sink Sink) error {
+	const all = math.MaxInt64
+	m := &meter{r: io.LimitReader(r, MaxIndexBytes), left: all}
+	dec := json.NewDecoder(m)
+	value := func() (json.RawMessage, error) {
+		var raw json.RawMessage
+		m.left = MaxPackageBytes
+		err := dec.Decode(&raw)
+		m.left = all
+		if err != nil {
+			return nil, ErrIndex
+		}
+		return raw, nil
+	}
 	if err := expectDelim(dec, '{'); err != nil {
-		return nil, err
+		return err
 	}
 	for dec.More() {
 		key, err := dec.Token()
 		if err != nil {
-			return nil, ErrIndex
+			return ErrIndex
+		}
+		if key == "repo" && sink.Repo != nil {
+			raw, err := value()
+			if err == nil {
+				err = sink.Repo(raw)
+			}
+			if err != nil {
+				return err
+			}
+			continue
 		}
 		if key != "packages" {
 			if err := skip(dec); err != nil {
-				return nil, err
+				return err
 			}
 			continue
 		}
 		if err := expectDelim(dec, '{'); err != nil {
-			return nil, err
+			return err
 		}
 		for n := 0; dec.More(); n++ {
 			if n >= MaxPackages {
-				return nil, ErrIndex
+				return ErrIndex
 			}
 			tok, err := dec.Token()
 			name, ok := tok.(string)
 			if err != nil || !ok {
-				return nil, ErrIndex
+				return ErrIndex
 			}
-			if !wanted[name] || !deviceapi.ValidPackage(name) {
+			if !deviceapi.ValidPackage(name) || sink.Wants != nil && !sink.Wants(name) {
 				if err := skip(dec); err != nil {
-					return nil, err
+					return err
 				}
 				continue
 			}
-			var p rawPackage
-			if err := dec.Decode(&p); err != nil {
-				return nil, ErrIndex
+			raw, err := value()
+			if err == nil {
+				err = sink.Package(name, raw)
 			}
-			out[name] = versionsOf(name, p)
+			if err != nil {
+				return err
+			}
 		}
 		if err := expectDelim(dec, '}'); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return out, expectDelim(dec, '}')
+	return expectDelim(dec, '}')
+}
+
+func DecodeIndex(r io.Reader, wanted map[string]bool) (map[string][]Version, error) {
+	out := map[string][]Version{}
+	err := WalkIndex(r, versionSink(wanted, out))
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func versionSink(wanted map[string]bool, out map[string][]Version) Sink {
+	return Sink{
+		Wants: func(name string) bool { return wanted[name] },
+		Package: func(name string, raw json.RawMessage) error {
+			vs, err := Versions(name, raw)
+			if err == nil {
+				out[name] = vs
+			}
+			return err
+		},
+	}
+}
+
+// Versions reads the builds of one package entry, highest first.
+func Versions(pkg string, raw json.RawMessage) ([]Version, error) {
+	var p rawPackage
+	if json.Unmarshal(raw, &p) != nil {
+		return nil, ErrIndex
+	}
+	return versionsOf(pkg, p), nil
 }
 
 func versionsOf(pkg string, p rawPackage) []Version {
@@ -179,6 +265,12 @@ func versionsOf(pkg string, p rawPackage) []Version {
 				v.Permissions = append(v.Permissions, perm.Name)
 			}
 		}
+		for _, abi := range m.NativeCode {
+			if len(v.ABIs) < 8 && slices.Contains(KnownABIs, abi) && !slices.Contains(v.ABIs, abi) {
+				v.ABIs = append(v.ABIs, abi)
+			}
+		}
+		slices.Sort(v.ABIs)
 		slices.Sort(v.Permissions)
 		v.Permissions = slices.Compact(v.Permissions)
 		vs = append(vs, v)
@@ -232,6 +324,29 @@ func skip(dec *json.Decoder) error {
 			return nil
 		}
 	}
+}
+
+var KnownABIs = []string{"arm64-v8a", "armeabi", "armeabi-v7a", "mips", "mips64", "x86", "x86_64"}
+
+// Runs says whether a file runs on a phone with this server's processor. Files without native code run everywhere.
+func Runs(arch string, abis []string) bool {
+	if len(abis) == 0 {
+		return true
+	}
+	if arch == "" {
+		arch = runtime.GOARCH
+	}
+	switch arch {
+	case "arm64":
+		return slices.Contains(abis, "arm64-v8a")
+	case "amd64":
+		return slices.Contains(abis, "x86_64")
+	}
+	return true
+}
+
+func running(arch string, vs []Version) []Version {
+	return slices.DeleteFunc(slices.Clone(vs), func(v Version) bool { return !Runs(arch, v.ABIs) })
 }
 
 func Best(vs []Version, installedCode int64, signers []string) (Version, bool) {
