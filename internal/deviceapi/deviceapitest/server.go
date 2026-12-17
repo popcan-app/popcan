@@ -69,6 +69,7 @@ type State struct {
 	Logs          []deviceapi.LogEntry
 	Browsers      map[int]BrowserTab
 	System        SystemState
+	Services      ServicesState
 }
 
 type PeerPipe struct {
@@ -143,6 +144,7 @@ func New(st State) *Server {
 	s.logHandlers()
 	s.browserHandlers()
 	s.systemHandlers()
+	s.serviceHandlers()
 	s.boot()
 	return s
 }
