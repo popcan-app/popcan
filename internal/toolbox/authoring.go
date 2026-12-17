@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/cards"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -93,7 +94,7 @@ func authoringTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "skills_save", Scope: draftScope, Mutates: true,
-			Description: "Write files to your draft of a skill (a new skill too). Main and the approved functions keep running until skills_apply. Starts from your draft, or from main when you have none or pass fresh; files you do not send stay as they are, and edits change a few lines without resending a file. Answers the draft and its problems, the same as skills_check. A skill for an app is named after the app's package: pass app, never invent a slug; an app has one skill, so extend it (paused ones too) instead of making another, and set meta.app in index.ts. Only a skill that drives no app takes a slug of your choice.",
+			Description: "Write files to your draft of a skill (a new skill too). Main and the approved functions keep running until skills_apply. Starts from your draft, or from main when you have none or pass fresh; files you do not send stay as they are, and edits change a few lines without resending a file. Answers the draft, its problems, the same as skills_check, and the files it changes against main (skills_diff has the lines). A skill for an app is named after the app's package: pass app, never invent a slug; an app has one skill, so extend it (paused ones too) instead of making another, and set meta.app in index.ts. Only a skill that drives no app takes a slug of your choice.",
 			Schema: obj(map[string]prop{
 				"slug": slugProp(),
 				"app":  str("The package of the app the skill is for, e.g. lt.iki.app; the server names the skill after it", 255),
@@ -109,6 +110,7 @@ func authoringTools(d Deps) []Tool {
 				"message": str("What changed", 200),
 				"fresh":   {"type": "boolean", "description": "Drop your draft and start again from main"},
 			}, "files"),
+			Card: &CardSpec{Name: cards.SkillDiff},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Slug    string              `json:"slug"`
@@ -127,11 +129,7 @@ func authoringTools(d Deps) []Tool {
 				if err != nil && problems == nil {
 					return Result{}, err
 				}
-				return jsonText(struct {
-					Saved    bool                 `json:"saved"`
-					TreeHash string               `json:"treeHash,omitempty"`
-					Problems []skills.CodeProblem `json:"problems"`
-				}{err == nil, dr.Tree, problems})
+				return d.saved(ctx, in.Slug, dr, problems, err)
 			},
 		},
 		{
@@ -166,6 +164,7 @@ func authoringTools(d Deps) []Tool {
 			Name: "skills_apply", Scope: draftScope, Mutates: true,
 			Description: "Put your draft on main, a new skill too (a skill for an app is named after the app's package: pass app or that slug). When check and tests pass, it applies at once and its functions are approved when it needs nothing you do not hold yourself, or when it asks for no more than main (needs, hosts, app, risk, mutates, new functions) and keeps every checkpoint, assert and returns; the owner is told and can revert. Otherwise, or when the owner asked to review every change, the owner gets a review card and the draft waits.",
 			Schema:      obj(map[string]prop{"slug": slugProp(), "app": str("The package of the app the skill is for, instead of slug", 255), "note": str("Why, for the owner", 500)}),
+			Card:        &CardSpec{Name: cards.SkillDiff},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Slug string `json:"slug"`
@@ -178,11 +177,16 @@ func authoringTools(d Deps) []Tool {
 				if in.Slug, err = skills.SlugFor(in.Slug, in.App); err != nil {
 					return Result{}, err
 				}
+				var diff []skills.FileDiff
+				dr, _, err := d.Skills.Draft(c.Skills(), in.Slug)
+				if err == nil {
+					diff = d.draftDiff(dr)
+				}
 				res, err := d.Skills.ApplyDraft(ctx, c.Skills(), label(c), in.Slug, in.Note)
 				if err != nil {
 					return Result{}, err
 				}
-				return jsonText(res)
+				return d.applied(ctx, in.Slug, dr, diff, res)
 			},
 		},
 		{
@@ -440,6 +444,7 @@ func authoringTools(d Deps) []Tool {
 			Name: "skills_diff", Scope: draftScope, Group: GroupSkill,
 			Description: "What your draft of a skill changes against main, as patches.",
 			Schema:      obj(map[string]prop{"slug": slugProp()}, "slug"),
+			Card:        &CardSpec{Name: cards.SkillDiff},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Slug string `json:"slug"`
@@ -460,9 +465,9 @@ func authoringTools(d Deps) []Tool {
 					b.WriteString(f.Patch)
 				}
 				if b.Len() == 0 {
-					return Result{Text: "no changes"}, nil
+					b.WriteString("no changes")
 				}
-				return Result{Text: cut(b.String(), maxAuthorText)}, nil
+				return d.withSkillCard(ctx, Result{Text: cut(b.String(), maxAuthorText)}, in.Slug, diffShown, diff, nil)
 			},
 		},
 		{

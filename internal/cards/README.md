@@ -21,3 +21,13 @@ It shows fields only when the page has `crypto.subtle`, the host calls tools and
 ## The ask card
 
 A question, a confirmation or a payment (DECISIONS 139). Its buttons need the code beside the result and a host that calls tools; otherwise it shows the link to the Inbox. The amount and recipient come from the request; the title and text are quoted under the name of who asks. After a refused try the code is gone, so only the link stays.
+
+## The run card
+
+It reads its run again with `runs_card` (`web/src/cards/run-model.ts`: 3 s, then 10 s, not while the page is hidden, until the run ends, half an hour or three failures) and stops it with `runs_stop`. A state that may have changed is grey and says when it was read (DECISIONS 144).
+
+## The wallet and skill-diff cards
+
+They only show. A code appears only on a loyalty card; a diff is cut by the server and the card says so.
+
+Strings of a card are named whole (`t("cards.run.lost")`, a map for a set): the page carries only the keys found in its script.

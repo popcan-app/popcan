@@ -12,7 +12,10 @@ const licences = join(web, "../internal/webui/static/.vite/licenses.md")
 
 const CARDS = [
   { name: "ask", title: "Question" },
+  { name: "run", title: "Run" },
   { name: "sign-in", title: "Sign in" },
+  { name: "skill-diff", title: "Skill changes" },
+  { name: "wallet", title: "Wallet" },
   { name: "widget-preview", title: "Widget preview" },
 ]
 const MAX_BYTES = 1 << 20

@@ -85,6 +85,12 @@ func sameJSON(a, b json.RawMessage) bool {
 	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
 }
 
+// reads is whether a tool changes nothing.
+func (s *Service) reads(tool string) bool {
+	t, ok := s.d.Box.Find(tool)
+	return ok && !t.Mutates
+}
+
 // CardCall runs a tool for a card of this chat: only one the card names, with the scopes that both the agent
 // and whoever pressed the button hold.
 func (s *Service) CardCall(ctx context.Context, can func(scope string) bool, chat, item, tool string, args json.RawMessage) (toolbox.Result, error) {

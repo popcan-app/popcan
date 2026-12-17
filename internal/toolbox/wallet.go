@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/barcode"
+	"github.com/popcan-app/popcan/internal/cards"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/wallet"
 )
@@ -152,6 +153,7 @@ func walletTools(d Deps) []Tool {
 				"cursor": str("next from the previous page", 128),
 				"limit":  integer("At most this many, default 50", 1, 200),
 			}, "kind"),
+			Card: &CardSpec{Name: cards.Wallet},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Kind   string `json:"kind"`
@@ -173,13 +175,18 @@ func walletTools(d Deps) []Tool {
 				for i := range l.Items {
 					l.Items[i] = l.Items[i].SeenBy(c.widgetOwner())
 				}
-				return jsonText(l)
+				res, err := jsonText(l)
+				if err != nil {
+					return Result{}, err
+				}
+				return d.withWalletCard(ctx, res, l.Items, l.Next != "", "")
 			},
 		},
 		{
 			Name: "wallet_upsert", Scope: "wallet.write", Mutates: true,
 			Description: "Add or update one Wallet item by your key: a loyalty card with its balance, tier and logo, an offer of a card (parentKey or parentId), a promo code, an order, a ticket, a subscription, a receipt, a gift card or a pass. The same key updates the item: fields and data keys you send replace the stored ones, those you leave out keep their stored values (send an empty value to clear one), and a missing status keeps the owner's. Images are asset:<sha256> references from assets_save. To replace all offers of a card at once use wallet_offers_set. A card a skill will refresh is the skill's to fill: write the skill first (skills_guide) and let its run fill the Wallet; by hand, save at most the card.",
 			Schema:      obj(upsertProps, "key", "kind", "title"),
+			Card:        &CardSpec{Name: cards.Wallet},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[wallet.Keyed](args)
 				if err != nil {
@@ -190,13 +197,22 @@ func walletTools(d Deps) []Tool {
 					return Result{}, err
 				}
 				u.Item = u.Item.SeenBy(c.widgetOwner())
-				if in.Kind != wallet.KindOffer || c.Kind == "skill" || c.Kind == "owner" {
-					return jsonText(u)
+				hint := ""
+				if in.Kind == wallet.KindOffer && c.Kind != "skill" && c.Kind != "owner" {
+					hint = offerHint
 				}
-				return jsonText(struct {
+				res, err := jsonText(struct {
 					wallet.Upserted
-					Hint string `json:"hint"`
-				}{u, offerHint})
+					Hint string `json:"hint,omitempty"`
+				}{u, hint})
+				if err != nil {
+					return Result{}, err
+				}
+				saved := "updated"
+				if u.Created {
+					saved = "added"
+				}
+				return d.withWalletCard(ctx, res, []wallet.WalletItem{u.Item}, false, saved)
 			},
 		},
 		{

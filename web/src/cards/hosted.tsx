@@ -47,7 +47,7 @@ function setScheme(scheme: LookScheme) {
 async function callOrThrow(bridge: Bridge, tool: string, args: Record<string, unknown>) {
   const r = await bridge.call(tool, args)
   if (r.failed) throw new Error(r.text)
-  return { text: r.text }
+  return { text: r.text, data: r.data, images: cardImages(r.meta) }
 }
 
 function App({ card, name }: { card: ComponentType<CardProps>; name: string }) {

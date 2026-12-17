@@ -23,6 +23,11 @@ import { Unreadable } from "./unreadable"
 const SIZES = ["s", "m", "l", "w"] as const satisfies readonly WidgetSize[]
 const SCHEMES = ["light", "dark"] as const satisfies readonly LookScheme[]
 const PLATFORMS = ["web", "iphone", "android"] as const satisfies readonly FacePlatform[]
+const platformNames = {
+  web: "cards.widget.platforms.web",
+  iphone: "cards.widget.platforms.iphone",
+  android: "cards.widget.platforms.android",
+} as const satisfies Record<FacePlatform, string>
 const MAX_REASON = 300
 
 type Saving = { state: "idle" | "busy" | "done" } | { state: "failed"; reason: string }
@@ -88,7 +93,7 @@ function Preview({ data, scheme, call, note }: PreviewProps) {
           >
             {PLATFORMS.map((p) => (
               <SegmentedControlItem key={p} value={p}>
-                {t(`cards.widget.platforms.${p}`)}
+                {t(platformNames[p])}
               </SegmentedControlItem>
             ))}
           </SegmentedControl>

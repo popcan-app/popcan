@@ -1,11 +1,16 @@
 import type { ComponentType, ReactNode } from "react"
-import { agentChatCard, type ChatCard } from "../api/api.gen"
+import { agentChatCard, agentChatCardRead, type CardResult, type ChatCard } from "../api/api.gen"
+import { navigate } from "../lib/router"
 import { readAsk } from "./ask-model"
-import type { CardProps } from "./card-props"
+import { panelPath, type CardProps, type CardToolResult } from "./card-props"
 import { AskState } from "../pages/ask-panel"
 import { SignInState } from "../pages/sign-in-panel"
+import { RunCard } from "./run"
+import { RUN_READ } from "./run-model"
 import { readSignIn } from "./sign-in-model"
+import { SkillDiffCard } from "./skill-diff"
 import { Unreadable } from "./unreadable"
+import { WalletCard } from "./wallet"
 import { WidgetPreviewCard } from "./widget-preview"
 
 // The form itself stands under the chat with the other requests (pages/agent-approval.tsx).
@@ -27,13 +32,30 @@ function OwnAsk({ data }: CardProps) {
 
 const cards = new Map<string, ComponentType<CardProps>>([
   ["ask", OwnAsk],
+  ["run", RunCard],
   ["sign-in", OwnSignIn],
+  ["skill-diff", SkillDiffCard],
+  ["wallet", WalletCard],
   ["widget-preview", WidgetPreviewCard],
 ])
+
+const result = (r: CardResult): CardToolResult => ({ text: r.text, data: r.card?.data, images: r.images })
+
+function openInPanel(link: string) {
+  const path = panelPath(link)
+  if (path) navigate(path)
+}
 
 /** Draws a tool call's card in the panel's chat; undefined leaves the call as plain text. */
 export function chatCard(chat: string, item: string, card: ChatCard): ReactNode {
   const Card = cards.get(card.name)
   if (!Card) return undefined
-  return <Card data={card.data} call={(tool, args) => agentChatCard({ id: chat, item }, { tool, arguments: args })} />
+  // A card that watches something asks again and again, so its reads do not go through the route that writes to the audit log.
+  const call = async (tool: string, args: Record<string, unknown>) =>
+    result(
+      tool === RUN_READ
+        ? await agentChatCardRead({ id: chat, item, tool, arguments: JSON.stringify(args) })
+        : await agentChatCard({ id: chat, item }, { tool, arguments: args }),
+    )
+  return <Card data={card.data} call={call} panel open={openInPanel} />
 }

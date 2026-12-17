@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/cards"
 	"github.com/popcan-app/popcan/internal/digest"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -213,6 +214,7 @@ func runWaitTool(d Deps) Tool {
 			"timeoutMs": integer("How long to wait at most", 0, int(maxRunWait/time.Millisecond)),
 			"since":     integer("seq from your last answer about this run; only what came after it is returned", 0, maxSeq),
 		}, "run"),
+		Card: &CardSpec{Name: cards.Run, Calls: []string{RunCard, runStop}},
 		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 			in, err := decode[struct {
 				Run       string `json:"run"`
@@ -244,7 +246,11 @@ func runWaitTool(d Deps) Tool {
 			if r.ID != asked {
 				v.ContinuedFrom = asked
 			}
-			return jsonText(v)
+			res, err := jsonText(v)
+			if err != nil {
+				return Result{}, err
+			}
+			return d.withRunCard(ctx, c, r, res)
 		},
 	}
 }

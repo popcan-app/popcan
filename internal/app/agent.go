@@ -299,6 +299,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if a.Surfaces.Inbox != nil {
 		box.Notifications = a.Surfaces.Inbox
 	}
+	if dev, ok := ag.Devices.(agentDevices); ok {
+		box.RunScreen = dev.runScreen
+	}
 	ag.Box, err = toolbox.Default(box)
 	if err != nil {
 		return err
@@ -306,7 +309,10 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.API.Mux.Handle(mcp.Path, mcp.Handler(mcp.Config{
 		Auth: a.Auth, Box: ag.Box, Version: Version, Origin: api.OriginOf,
 		Enabled: func(ctx context.Context) bool { return a.Settings.Bool(ctx, "mcp.enabled") },
-		OnCall: func(ctx context.Context, c toolbox.Caller, _ string, _ bool) {
+		OnCall: func(ctx context.Context, c toolbox.Caller, tool string, _ bool) {
+			if tool == toolbox.RunCard {
+				return
+			}
 			_ = ag.Usage.RecordClient(ctx, c.ID, c.Label)
 		},
 	}))

@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/agenttools/terminal"
 	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/cards"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/sharpen"
@@ -33,6 +34,7 @@ type Runner interface {
 	Submit(ctx context.Context, req runs.Request) (runs.SkillRun, error)
 	Wait(ctx context.Context, id string, max time.Duration) (runs.SkillRun, error)
 	Get(ctx context.Context, id string) (runs.SkillRun, error)
+	Cancel(ctx context.Context, id string) (runs.SkillRun, error)
 	List(ctx context.Context, skill, task string, limit int) ([]runs.SkillRun, error)
 	ListCaller(ctx context.Context, callerID, skill string, limit int) ([]runs.SkillRun, error)
 }
@@ -69,6 +71,9 @@ type Deps struct {
 	Mask   *signin.Mask
 	// Notifications backs notifications_recent; the tool exists only when it is set.
 	Notifications Notifications
+	// RunScreen is a picture, free of secrets, of the display a work holds; an error when the work holds it no longer.
+	RunScreen func(ctx context.Context, work string, display int) (agenttools.Image, error)
+	pictures  *runPictures
 }
 
 func (d Deps) screenText(ctx context.Context) bool { return d.ScreenText == nil || d.ScreenText(ctx) }
@@ -87,11 +92,13 @@ func Default(d Deps) (*Box, error) {
 	if d.Wait <= 0 {
 		d.Wait = 2 * time.Minute
 	}
+	d.pictures = &runPictures{last: map[string]runPic{}}
 	var tools []Tool
 	if d.Skills != nil && d.Runs != nil {
 		tools = append(tools, skillTools(d)...)
 		tools = append(tools, authoringTools(d)...)
 		tools = append(tools, runWaitTool(d))
+		tools = append(tools, runCardTools(d)...)
 	}
 	if d.Owner != nil {
 		tools = append(tools, askTools(d)...)
@@ -259,6 +266,7 @@ func skillTools(d Deps) []Tool {
 				"display": display(),
 				"work":    str("Work id from lease_request to run inside; without it the run uses the work of yours that holds the display, else a lease of its own", 80),
 			}, "ref"),
+			Card: &CardSpec{Name: cards.Run, Calls: []string{RunCard, runStop}},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Ref     string          `json:"ref"`
@@ -291,23 +299,35 @@ func skillTools(d Deps) []Tool {
 					return Result{}, err
 				}
 				if active(r) {
-					return jsonText(d.waitView(ctx, r, 0))
+					res, err := jsonText(d.waitView(ctx, r, 0))
+					if err != nil {
+						return Result{}, err
+					}
+					return d.withRunCard(ctx, c, r, res)
 				}
 				if r.Status == runs.StatusWaiting && c.Unattended {
 					d.releasePhone(ctx, c)
 				}
 				logs, omitted := lastLogs(r)
-				return jsonText(struct {
+				seen := runProgress{}
+				seen.Steps = newer(r.Steps, 0, &seen.Omitted)
+				res, err := jsonText(struct {
 					Run     string            `json:"run"`
 					Status  string            `json:"status"`
 					Work    string            `json:"work,omitempty"`
 					Result  json.RawMessage   `json:"result,omitempty"`
 					Error   string            `json:"error,omitempty"`
+					Seconds int64             `json:"ranSeconds"`
+					Steps   []runs.RunStep    `json:"steps,omitempty"`
 					Logs    []scripthost.Line `json:"logs,omitempty"`
 					Omitted int               `json:"omitted,omitempty"`
 					Next    string            `json:"next,omitempty"`
 					Owner   []runRequest      `json:"requests,omitempty"`
-				}{r.ID, r.Status, r.Work, r.Result, r.Error, logs, omitted, d.waitingNext(ctx, r), d.requestsOf(ctx, r)})
+				}{r.ID, r.Status, r.Work, r.Result, r.Error, elapsed(r), seen.Steps, logs, omitted + seen.Omitted, d.waitingNext(ctx, r), d.requestsOf(ctx, r)})
+				if err != nil {
+					return Result{}, err
+				}
+				return d.withRunCard(ctx, c, r, res)
 			},
 		},
 	}

@@ -6,6 +6,9 @@ import (
 )
 
 func TestHTML(t *testing.T) {
+	if len(names) != 6 {
+		t.Fatal(names)
+	}
 	for _, n := range names {
 		html, ok := HTML(n)
 		if !ok || !strings.HasPrefix(strings.ToLower(html), "<!doctype html>") {

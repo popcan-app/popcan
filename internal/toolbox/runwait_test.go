@@ -81,6 +81,13 @@ func (f *slowRuns) Get(context.Context, string) (runs.SkillRun, error) {
 	return f.snapshot(), nil
 }
 
+func (f *slowRuns) Cancel(context.Context, string) (runs.SkillRun, error) {
+	f.mu.Lock()
+	f.run.Status, f.run.Error, f.run.FinishedAt = runs.StatusCancelled, "cancelled", time.Now().Unix()
+	f.mu.Unlock()
+	return f.snapshot(), nil
+}
+
 func (f *slowRuns) List(context.Context, string, string, int) ([]runs.SkillRun, error) {
 	return []runs.SkillRun{f.snapshot()}, nil
 }

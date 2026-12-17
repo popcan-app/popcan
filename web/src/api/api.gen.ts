@@ -420,6 +420,9 @@ export type Capture = {
 }
 
 export type CardResult = {
+  card?: ChatCard
+  /** Pictures the card shows, as data URLs */
+  images?: Record<string, string>
   text: string
 }
 
@@ -4112,6 +4115,11 @@ export function agentChatCancel(params: { id: string }, options?: RequestOptions
 /** Call a tool a card in the chat may call, with the agent's rights */
 export function agentChatCard(params: { id: string; item: string }, body: AgentChatCardRequest, options?: RequestOptions): Promise<CardResult> {
   return request<CardResult>("POST", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/items/${encodeURIComponent(String(params.item))}/card`, undefined, body, options)
+}
+
+/** Call a tool a card in the chat may call and that changes nothing, with the agent's rights */
+export function agentChatCardRead(params: { id: string; item: string; tool: string; arguments?: string }, options?: RequestOptions): Promise<CardResult> {
+  return request<CardResult>("GET", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}/items/${encodeURIComponent(String(params.item))}/card`, { "tool": params.tool, "arguments": params.arguments }, undefined, options)
 }
 
 /** Start a chat, optionally with a first message */

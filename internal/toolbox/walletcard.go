@@ -1,0 +1,172 @@
+package toolbox
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/popcan-app/popcan/internal/askform"
+	"github.com/popcan-app/popcan/internal/cards"
+	"github.com/popcan-app/popcan/internal/wallet"
+)
+
+const (
+	walletPath       = "/wallet"
+	maxWalletCard    = 12
+	maxWalletPairs   = 6
+	maxPrintedNumber = 40
+	minHiddenCode    = 3
+	hiddenCode       = "•••"
+	assetPrefix      = "asset:"
+	walletCardNote   = "The card shows the owner up to 12 of these items. Codes and numbers other than a loyalty card's are only in the text answer and in Popcan."
+)
+
+type walletCardPair struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+type walletCardItem struct {
+	ID           string             `json:"id"`
+	Key          string             `json:"key,omitempty"`
+	Kind         wallet.Kind        `json:"kind"`
+	Title        string             `json:"title"`
+	Subtitle     string             `json:"subtitle,omitempty"`
+	App          string             `json:"app,omitempty"`
+	Color        string             `json:"color,omitempty"`
+	Paint        string             `json:"paint,omitempty"`
+	Picture      string             `json:"picture,omitempty"`
+	Status       string             `json:"status"`
+	Balance      string             `json:"balance,omitempty"`
+	Unit         string             `json:"unit,omitempty"`
+	BalanceValue string             `json:"balanceValue,omitempty"`
+	Deadline     int64              `json:"deadline,omitempty"`
+	Tier         string             `json:"tier,omitempty"`
+	Badge        string             `json:"badge,omitempty"`
+	Headline     string             `json:"headline,omitempty"`
+	Total        string             `json:"total,omitempty"`
+	Price        string             `json:"price,omitempty"`
+	Note         string             `json:"note,omitempty"`
+	Stamps       []int              `json:"stamps,omitempty"`
+	Steps        []string           `json:"steps,omitempty"`
+	Step         int                `json:"step,omitempty"`
+	Fields       []walletCardPair   `json:"fields,omitempty"`
+	Number       string             `json:"number,omitempty"`
+	Code         *wallet.WalletCode `json:"code,omitempty"`
+	// InPopcan: the item has a code or a sealed value this data leaves out.
+	InPopcan bool `json:"inPopcan"`
+}
+
+type walletCardView struct {
+	Items  []walletCardItem `json:"items"`
+	Total  int              `json:"total"`
+	More   bool             `json:"more"`
+	Saved  string           `json:"saved,omitempty"`
+	ReadAt int64            `json:"readAt"`
+	Link   string           `json:"link"`
+	Next   string           `json:"next"`
+}
+
+func bare(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, s)
+}
+
+// codeHider takes an item's codes out of the rest of its words, where a careless writer may have repeated them.
+func codeHider(it wallet.WalletItem) func(string) string {
+	var codes []string
+	for _, c := range []string{it.Number, it.CodeValue} {
+		if b := bare(c); len([]rune(b)) >= minHiddenCode {
+			codes = append(codes, b)
+		}
+	}
+	return func(s string) string {
+		b := bare(s)
+		for _, c := range codes {
+			if strings.Contains(b, c) {
+				return hiddenCode
+			}
+		}
+		return s
+	}
+}
+
+func walletCardOf(it wallet.WalletItem) walletCardItem {
+	d := it.Data
+	out := walletCardItem{
+		ID: it.ID, Key: it.Key, Kind: it.Kind, Color: it.Color, Status: it.Status, Deadline: it.Deadline, Stamps: d.Stamps, Step: d.Step,
+		InPopcan: it.HasSecret || it.StashSlug != "",
+	}
+	if it.Look != nil {
+		out.Paint, out.Picture = it.Look.Color, it.Look.Icon
+	}
+	switch it.Kind {
+	case wallet.KindCard:
+		if d.Logo != "" {
+			out.Picture = d.Logo
+		}
+	case wallet.KindOffer, wallet.KindPromo:
+		if d.Image != "" {
+			out.Picture = d.Image
+		}
+	}
+	hide := func(s string) string { return s }
+	if it.Kind == wallet.KindCard {
+		if it.CodeFormat != "none" {
+			out.Code = wallet.WithCode(it).Code
+		}
+		if len([]rune(it.Number)) <= maxPrintedNumber {
+			out.Number = it.Number
+		}
+	} else {
+		hide = codeHider(it)
+		out.InPopcan = out.InPopcan || it.Number != "" || it.CodeValue != ""
+	}
+	out.Title, out.Subtitle, out.App = hide(it.Title), hide(it.Subtitle), hide(it.App)
+	out.Balance, out.Unit, out.BalanceValue = hide(it.Balance), hide(it.Unit), hide(it.BalanceValue)
+	out.Tier, out.Badge, out.Headline, out.Total, out.Price = hide(d.Tier), hide(d.Badge), hide(d.Headline), hide(d.Total), hide(d.Price)
+	out.Note, _, _ = strings.Cut(hide(d.Note), "\n")
+	for _, s := range d.Steps {
+		out.Steps = append(out.Steps, hide(s))
+	}
+	for _, f := range d.Fields {
+		if askform.Secret(f.Label) {
+			out.InPopcan = true
+			continue
+		}
+		if len(out.Fields) < maxWalletPairs {
+			out.Fields = append(out.Fields, walletCardPair{Label: hide(f.Label), Value: hide(f.Value)})
+		}
+	}
+	return out
+}
+
+func (d Deps) withWalletCard(ctx context.Context, res Result, items []wallet.WalletItem, more bool, saved string) (Result, error) {
+	origin, _ := ctx.Value(originKey{}).(string)
+	v := walletCardView{Items: []walletCardItem{}, Total: len(items), More: more, Saved: saved, ReadAt: time.Now().Unix(), Link: origin + walletPath, Next: walletCardNote}
+	var pics []string
+	for _, it := range items[:min(len(items), maxWalletCard)] {
+		x := walletCardOf(it)
+		if id, ok := strings.CutPrefix(x.Picture, assetPrefix); ok {
+			pics = append(pics, id)
+		}
+		v.Items = append(v.Items, x)
+	}
+	if len(items) == 1 {
+		v.Link += "?item=" + items[0].ID
+	}
+	data, err := json.Marshal(v)
+	if err != nil {
+		return Result{}, err
+	}
+	res.Card = &Card{Name: cards.Wallet, Data: data, Private: func(ctx context.Context) map[string]any {
+		return map[string]any{CardImages: d.cardImages(ctx, pics)}
+	}}
+	return res, nil
+}

@@ -746,6 +746,7 @@ export type MessageKey =
   | "callsp.users.removeConfirm"
   | "callsp.users.title"
   | "callsp.voicemail.description"
+  | "cards.asOf"
   | "cards.ask.allow"
   | "cards.ask.allowed"
   | "cards.ask.answered"
@@ -772,6 +773,48 @@ export type MessageKey =
   | "cards.ask.wrong"
   | "cards.ask.yes"
   | "cards.cancelled"
+  | "cards.diff.checks.clean"
+  | "cards.diff.checks.found"
+  | "cards.diff.file.added"
+  | "cards.diff.file.cut"
+  | "cards.diff.file.deleted"
+  | "cards.diff.file.empty"
+  | "cards.diff.file.label"
+  | "cards.diff.file.lines"
+  | "cards.diff.file.modified"
+  | "cards.diff.moreFiles"
+  | "cards.diff.noFiles"
+  | "cards.diff.review"
+  | "cards.diff.state.applied"
+  | "cards.diff.state.diff"
+  | "cards.diff.state.refused"
+  | "cards.diff.state.review"
+  | "cards.diff.state.saved"
+  | "cards.diff.state.unsaved"
+  | "cards.diff.tests.failed"
+  | "cards.diff.tests.notRun"
+  | "cards.diff.tests.passed"
+  | "cards.diff.title"
+  | "cards.open"
+  | "cards.run.again"
+  | "cards.run.cut"
+  | "cards.run.lost"
+  | "cards.run.noSteps"
+  | "cards.run.picture"
+  | "cards.run.pictureNote"
+  | "cards.run.ran"
+  | "cards.run.result"
+  | "cards.run.status.continued"
+  | "cards.run.status.done"
+  | "cards.run.status.failed"
+  | "cards.run.status.neverStarted"
+  | "cards.run.status.queued"
+  | "cards.run.status.running"
+  | "cards.run.status.stopped"
+  | "cards.run.status.waiting"
+  | "cards.run.stopFailed"
+  | "cards.run.title"
+  | "cards.run.waits"
   | "cards.signin.answered"
   | "cards.signin.asks"
   | "cards.signin.changed"
@@ -793,6 +836,13 @@ export type MessageKey =
   | "cards.signin.title"
   | "cards.unreadable"
   | "cards.waiting"
+  | "cards.wallet.added"
+  | "cards.wallet.empty"
+  | "cards.wallet.inPopcan"
+  | "cards.wallet.left"
+  | "cards.wallet.more"
+  | "cards.wallet.title"
+  | "cards.wallet.updated"
   | "cards.widget.actionsNote"
   | "cards.widget.draft"
   | "cards.widget.imagesNote"
@@ -5459,15 +5509,25 @@ export interface MessageArgs {
   "callsp.users.created": { name: string | number }
   "callsp.users.online": { count: number }
   "callsp.users.removeConfirm": { name: string | number }
+  "cards.asOf": { time: string | number }
   "cards.ask.asks": { who: string | number }
   "cards.ask.confirms": { who: string | number }
   "cards.ask.failed": { reason: string | number }
   "cards.ask.optional": { label: string | number }
+  "cards.diff.checks.found": { count: number }
+  "cards.diff.file.label": { name: string | number }
+  "cards.diff.file.lines": { added: number; removed: number }
+  "cards.diff.moreFiles": { count: number }
+  "cards.diff.title": { name: string | number }
+  "cards.run.ran": { time: string | number }
+  "cards.run.stopFailed": { reason: string | number }
+  "cards.run.title": { name: string | number }
   "cards.signin.asks": { who: string | number }
   "cards.signin.failed": { reason: string | number }
   "cards.signin.hide": { field: string | number }
   "cards.signin.show": { field: string | number }
   "cards.signin.title": { name: string | number }
+  "cards.wallet.left": { count: number }
   "cards.widget.replaces": { id: string | number }
   "cards.widget.saveFailed": { reason: string | number }
   "contacts.access.apps.chosen": { contacts: number; device: string | number; labels: number }

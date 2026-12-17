@@ -1611,6 +1611,16 @@
       "CardResult": {
         "additionalProperties": false,
         "properties": {
+          "card": {
+            "$ref": "#/components/schemas/ChatCard"
+          },
+          "images": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Pictures the card shows, as data URLs",
+            "type": "object"
+          },
           "text": {
             "type": "string"
           }
@@ -16493,6 +16503,87 @@
       }
     },
     "/api/v1/agent/chats/{id}/items/{item}/card": {
+      "get": {
+        "description": "For cards that show something that goes on. Takes only the tools the card names.",
+        "operationId": "agent-chat-card-read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "tool",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A JSON object",
+            "explode": false,
+            "in": "query",
+            "name": "arguments",
+            "schema": {
+              "description": "A JSON object",
+              "maxLength": 2000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "agent.chat"
+            ]
+          }
+        ],
+        "summary": "Call a tool a card in the chat may call and that changes nothing, with the agent's rights",
+        "tags": [
+          "Agent"
+        ]
+      },
       "post": {
         "description": "Takes only the tools the card names, with the scopes that both the agent and the caller hold.",
         "operationId": "agent-chat-card",
