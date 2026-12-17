@@ -20,14 +20,6 @@ func (b fileBody) Close() error {
 	return b.Closer.Close()
 }
 
-func (s *Service) Index(ctx context.Context, base string, wanted map[string]bool) (map[string][]Version, error) {
-	u, ok := CleanURL(base)
-	if !ok {
-		return nil, ErrInvalid
-	}
-	return s.fetchIndex(ctx, u, wanted)
-}
-
 func (s *Service) Fetch(ctx context.Context, base string, v Version) (io.ReadCloser, error) {
 	u, ok := CleanURL(base)
 	if !ok || v.Size <= 0 || v.Size > MaxAPKBytes {

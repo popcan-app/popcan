@@ -76,3 +76,7 @@ While a money limit is set, a newly connected service sends nothing until Popcan
 - **Copilot with a narrower sign-in.** GitHub gives the CLI's own sign-in access to the owner's repositories. The CLI also takes a fine-grained token with the one permission "Copilot Requests", but the owner would have to paste it, which DECISIONS 92 rules out for vendors' credentials. Recommended: keep the CLI's own sign-in with the note in the panel, and revisit if GitHub offers a device code with fewer scopes.
 - **OpenAI's plan in scheduled tasks.** OpenAI documents a plan's sign-in for automation on trusted private machines, wants one machine or one line of jobs per sign-in and recommends API keys; its general terms forbid programmatic extraction of output. Recommended: keep tasks on Codex allowed, since it is the owner's own server, and keep the feature experimental.
 - **Antigravity's hosts.** It is the one agent that may reach any public host. Recommended: record the hosts of a signed-in session through the gateway once the maintainer has an account to test with, then list them.
+
+## 22. Words of the agreements
+
+- **Legal wording.** The texts `microgV1` and `storeV1` were written by the developers of Popcan, not by a lawyer. Recommended: have them read before the first release that carries the services, and change them while nobody has accepted them; after that a change is a new version.

@@ -17,6 +17,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/apppolicy"
 
+	"github.com/popcan-app/popcan/internal/agreements"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/session"
 	"github.com/popcan-app/popcan/internal/api/settingsapi"
@@ -31,6 +32,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/gitssh"
+	"github.com/popcan-app/popcan/internal/googleaccounts"
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/housekeeping"
 	"github.com/popcan-app/popcan/internal/netapply"
@@ -67,6 +69,10 @@ type App struct {
 	Traces   *trace.Store
 	Signals  *signals.Service
 	Apps     *apppolicy.Service
+	// Agreements is the owner's word about the services in the phone's image, Services keeps the phone to it.
+	Agreements     *agreements.Service
+	Services       *agreements.Keeper
+	GoogleAccounts *googleaccounts.Service
 	// Workspaces, Installs and History are the Apps section.
 	Workspaces *apps.Service
 	Installs   *appinstall.Service

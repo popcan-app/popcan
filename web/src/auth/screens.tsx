@@ -1,13 +1,11 @@
-import { AuthLayout, Button, Field, Input, SidebarBrand, SignInForm } from "@popcan/ui"
-import { Cylinder } from "lucide-react"
+import { AuthLayout, Button, Field, Input, SignInForm } from "@popcan/ui"
 import { useState, type FormEvent } from "react"
 import { passkeySignInBegin, passkeySignInFinish, recover, setup, signIn } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { getPasskey, passkeysAvailable } from "../lib/webauthn"
 import { kitProps } from "../i18n/kit.gen"
-
-const brand = <SidebarBrand logo={<Cylinder />} name="popcan" />
+import { brand } from "./brand"
 
 function errorText(e: unknown): string {
   if (e instanceof ApiError) {

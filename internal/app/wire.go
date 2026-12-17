@@ -28,7 +28,7 @@ func (a *App) wire(ctx context.Context) error {
 	dev := agentDevices{m: a.Fleet, slots: a.Slots, works: a.Works, policy: a.Apps, record: func(wk, kind string, data any) {
 		_ = a.Traces.Add(context.WithoutCancel(ctx), wk, kind, data, nil)
 	}}
-	dev.enter = a.enterApp
+	dev.enter, dev.bundled = a.enterApp, bundledGuard{a.Services, a.GoogleAccounts}
 	dev.used, dev.updating = a.usedApps, a.Installs.Installing
 	dev.mask = a.Surfaces.Secrets
 	dev.agentData = func(ctx context.Context) bool { return a.Settings.Bool(ctx, "privacy.agentData") }
@@ -55,5 +55,6 @@ func (a *App) wire(ctx context.Context) error {
 		return err
 	}
 	a.startWorkspaces(ctx)
+	a.startServices(ctx)
 	return a.wireServerLate(ctx)
 }

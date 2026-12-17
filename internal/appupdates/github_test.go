@@ -59,7 +59,7 @@ func TestGitHubReleasesIndexAndFetch(t *testing.T) {
 
 	s := newService(t, srv)
 	s.Arch = "arm64"
-	idx, err := s.Index(t.Context(), srv.URL+"/github/popcan-app/services", map[string]bool{"com.google.android.gms": true, "com.android.vending": true})
+	idx, err := s.fetchIndex(t.Context(), srv.URL+"/github/popcan-app/services", map[string]bool{"com.google.android.gms": true, "com.android.vending": true})
 	if err != nil {
 		t.Fatal(err)
 	}

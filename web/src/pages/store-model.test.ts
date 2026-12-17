@@ -204,13 +204,15 @@ test("sources: the first that answers is shown, every reason has words", () => {
   const all = [source("play", false, "unsupported"), source("fdroid", false, "unreachable")]
   expect(offered(all, "").map((s) => s.id)).toEqual(["fdroid"])
   expect(offered(all, "play").map((s) => s.id)).toEqual(["play", "fdroid"])
-  const titles = ["loading", "unreachable", "broken", "phone-off", "unsupported", "signed-out", "refused"].map(
+  const titles = ["loading", "unreachable", "broken", "phone-off", "off", "unsupported", "signed-out", "refused"].map(
     (r) => unavailableText(r, "Shop").title,
   )
   expect(new Set(titles).size).toBe(titles.length)
   expect(titles.every((x) => x.includes("Shop"))).toBe(true)
   expect(unavailableText("toString", "Shop")).toEqual(unavailableText("refused", "Shop"))
+  expect(offered([source("play", false, "off")], "")).toEqual([])
   expect(canRetry("unsupported")).toBe(false)
+  expect(canRetry("off")).toBe(false)
   expect(canRetry("unreachable")).toBe(true)
   expect(sourceError(undefined)).toBeUndefined()
   expect(sourceError("bad_index")).not.toBe(sourceError("who-knows"))

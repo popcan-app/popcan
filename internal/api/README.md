@@ -11,3 +11,5 @@ The huma server every operation registers on, its OpenAPI document (`/api/openap
 `Server.Hide` is applied to every JSON answer that does not go to the owner's own session: it takes out secrets Popcan typed on the phone (DECISIONS 138).
 
 A `lite` token reaches only the operations in `lite.go` (Wallet, Calendar, Contacts), with their scopes, and no raw route; everything else answers 403, so a new operation starts refused (DECISIONS 145).
+
+`Server.Protect` is asked before every operation and raw route for everyone but the owner's own session, with the operation id and the path parameters. `internal/app/services.go` refuses there what belongs to the owner alone: microG, a store without the owner's word and the display of a Google sign-in (DECISIONS 162, 163).

@@ -49,6 +49,9 @@ func (d agentDevices) Shell(ctx context.Context, cmd agenttools.Command) (agentt
 			user = u
 		}
 		target := deviceapi.FormatAppTarget(arg(0), user)
+		if err := d.bundled.app(ctx, target); err != nil {
+			return agenttools.CommandResult{}, err
+		}
 		apps = []string{target}
 		if cmd.ID == "pm.clear" && d.policy != nil {
 			if ok, err := d.policy.AgentsAllowed(ctx, target); err != nil || !ok {

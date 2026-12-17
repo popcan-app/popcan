@@ -45,7 +45,6 @@ import {
 import { Columns, ErrorLine, Page, Title, useAct, useReloadOn } from "../parts"
 import { CameraInput } from "./camera"
 import { CopiesPage, copyTime } from "./copies"
-import { ExtrasPage } from "./extras"
 import { LogsPage } from "./logs"
 import { NewAppsPage } from "./new-apps"
 import { NotificationsPage } from "./notifications"
@@ -53,6 +52,7 @@ import { Confirm, type PhoneProps } from "./parts"
 import { PlaceDialog } from "./place"
 import { ProfilesPage } from "./profiles"
 import { ScreenPage } from "./screen"
+import { ServicesPage } from "./services"
 import { SleepPanel } from "./sleep"
 import { SpacePage } from "./space"
 
@@ -68,7 +68,7 @@ const profilesIcon = <Users />
 const rightsIcon = <KeyRound />
 const phoneIcon = <Smartphone />
 const bellIcon = <Bell />
-const extrasIcon = <Puzzle />
+const servicesIcon = <Puzzle />
 const logsIcon = <ScrollText />
 
 const ASKS = {
@@ -249,11 +249,11 @@ function Main({ device, overview, live, prefs, prefsError, setPrefs, reload }: P
                 href={phonePath("notifications")}
               />
               <LinkRow
-                icon={extrasIcon}
-                label={t("devices.extras.title")}
-                description={t("apps.phone.extras.line")}
+                icon={servicesIcon}
+                label={t("apps.phone.services.title")}
+                description={t("apps.phone.services.line")}
                 action={t("common.action.open")}
-                href={phonePath("extras")}
+                href={phonePath("services")}
               />
               <LinkRow
                 icon={logsIcon}
@@ -314,7 +314,7 @@ const PAGES = {
   profiles: ProfilesPage,
   "new-apps": NewAppsPage,
   notifications: NotificationsPage,
-  extras: ExtrasPage,
+  services: ServicesPage,
   logs: LogsPage,
 } as const
 

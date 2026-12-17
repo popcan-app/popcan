@@ -15,7 +15,7 @@ func TestIndexAndFetch(t *testing.T) {
 	defer srv.Close()
 	s := newService(t, srv)
 	ctx := t.Context()
-	idx, err := s.Index(ctx, srv.URL+"/repo/", map[string]bool{"com.example.notes": true})
+	idx, err := s.fetchIndex(ctx, srv.URL+"/repo", map[string]bool{"com.example.notes": true})
 	if err != nil || len(idx) != 1 || len(idx["com.example.notes"]) != 2 {
 		t.Fatal(idx, err)
 	}
@@ -51,11 +51,8 @@ func TestIndexAndFetch(t *testing.T) {
 			}
 		})
 	}
-	if _, err := s.Index(ctx, "ftp://example.com", nil); !errors.Is(err, ErrInvalid) {
-		t.Fatal(err)
-	}
 	r.entryOK = false
-	if _, err := s.Index(ctx, srv.URL+"/repo", map[string]bool{"com.example.notes": true}); !errors.Is(err, ErrIndex) {
+	if _, err := s.fetchIndex(ctx, srv.URL+"/repo", map[string]bool{"com.example.notes": true}); !errors.Is(err, ErrIndex) {
 		t.Fatal(err)
 	}
 }

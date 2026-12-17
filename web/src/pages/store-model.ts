@@ -46,6 +46,7 @@ const UNAVAILABLE: Record<Unavailable, { title: MessageKey; text: MessageKey }> 
   unreachable: { title: "apps.source.unreachable", text: "apps.source.unreachableText" },
   broken: { title: "apps.source.broken", text: "apps.source.brokenText" },
   "phone-off": { title: "apps.source.phoneOff", text: "apps.source.phoneOffText" },
+  off: { title: "apps.source.off", text: "apps.source.offText" },
   unsupported: { title: "apps.source.unsupported", text: "apps.source.unsupportedText" },
   "signed-out": { title: "apps.source.signedOut", text: "apps.source.signedOutText" },
   refused: { title: "apps.source.refused", text: "apps.source.refusedText" },
@@ -57,12 +58,12 @@ export function unavailableText(reason: string, name: string): { title: string; 
 }
 
 export function canRetry(reason: string): boolean {
-  return reason !== "loading" && reason !== "unsupported" && reason !== "phone-off"
+  return reason !== "loading" && reason !== "unsupported" && reason !== "phone-off" && reason !== "off"
 }
 
-/** The places to choose from: one this phone can not use yet is named only when an address asks for it. */
+/** The places to choose from: one this phone can not use yet, or that is off, is named only when an address asks for it. */
 export function offered(sources: readonly CatalogueInfo[], asked: string): CatalogueInfo[] {
-  return sources.filter((s) => s.reason !== "unsupported" || s.id === asked)
+  return sources.filter((s) => (s.reason !== "unsupported" && s.reason !== "off") || s.id === asked)
 }
 
 /** The source to look in when the address names none. */

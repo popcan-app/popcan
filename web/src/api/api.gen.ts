@@ -116,6 +116,47 @@ export type AgentStatus = {
   tools: string[]
 }
 
+export type AgreementChoice = {
+  on: boolean
+  service: "microg" | "store"
+  /** The version the owner has read; needed to turn a service on */
+  version?: number
+}
+
+export type AgreementOverview = {
+  /** The phone's older image still runs the Google services installed there before */
+  leftover: boolean
+  /** The panel asks before anything else */
+  pending: boolean
+  services: AgreementView[]
+}
+
+export type AgreementView = {
+  /** When, in Unix seconds */
+  acceptedAt?: number
+  /** The newest version the owner accepted */
+  acceptedVersion?: number
+  /** Version of the app in the phone's image */
+  app?: string
+  /** Why it failed */
+  code?: "failed" | "timeout"
+  /** What the owner chose */
+  on: boolean
+  /** The owner has to accept or decline the version in force; until then the service is off */
+  pending: boolean
+  service: "microg" | "store"
+  /** What the phone itself says: waiting for the phone, applying the choice, the image is too old for it, or the phone failed to switch */
+  state: "off" | "on" | "waiting" | "applying" | "old-image" | "failed"
+  /** Id of the text in force; the panel has its words */
+  text: string
+  /** Version of the agreement in force */
+  version: number
+}
+
+export type AgreementsDecideRequest = {
+  choices: AgreementChoice[]
+}
+
 export type AppAsk = {
   /** What an ask is about, such as a payment */
   about?: string
@@ -805,7 +846,7 @@ export type CatalogueInfo = {
   kind: "fdroid" | "play"
   name: string
   /** Why it cannot be used now */
-  reason?: "loading" | "unreachable" | "broken" | "phone-off" | "unsupported" | "signed-out" | "refused"
+  reason?: "loading" | "unreachable" | "broken" | "phone-off" | "off" | "unsupported" | "signed-out" | "refused"
   /** It has ratings and reviews */
   reviews: boolean
   /** Older versions can be chosen */
@@ -1980,66 +2021,6 @@ export type ExternalAgent = {
   version: string
 }
 
-export type ExtraCatalogEntry = {
-  /** The signer the repository's index lists for these packages, used only to choose versions from an F-Droid index */
-  indexSigner: string
-  name: "microg" | "aurora"
-  packages: string[]
-  /** The source repository Popcan downloads from */
-  repo: string
-  /** SHA-256 of the DER-encoded signing certificate as Android reports it; every download and installed package must be signed by it */
-  signer: string
-  /** Installed as a privileged system app, with the signature override */
-  system: boolean
-  /** Version of the warning the owner must accept */
-  warning: number
-}
-
-export type ExtraOverview = {
-  extras: ExtraStatus[]
-  /** Current warning version of every extra */
-  warnings: Record<string, number>
-}
-
-export type ExtraPackageState = {
-  installed: boolean
-  package: string
-  /** State of the package as a user system package */
-  system?: "pending-install" | "active" | "pending-remove"
-  updatedOnData?: boolean
-  versionCode?: number
-  versionName?: string
-}
-
-export type ExtraRequestBody = {
-  action: "install" | "update"
-  /** Version of the warning the owner accepted */
-  consent: number
-}
-
-export type ExtraStatus = {
-  /** Version of the warning the owner last accepted for this device */
-  consent: number
-  /** Code of the last failed attempt */
-  error?: "signer" | "sourceSigner" | "source" | "download" | "checksum" | "install" | "signatures" | "unsupported" | "restart" | "remove" | "backup" | "timeout" | "failed"
-  name: "microg" | "aurora"
-  packages: ExtraPackageState[]
-  problems: ("missing" | "notSystem" | "notPrivileged" | "signatureOff" | "notGranted" | "signer" | "systemDisabled" | "access")[]
-  state: "unknown" | "absent" | "pending" | "installing" | "removing" | "installed" | "needsRestart" | "broken"
-  /** A newer version by the pinned signer, from the last check of the source */
-  update?: ExtraVersion
-  versionCode?: number
-  versionName?: string
-  want?: "install" | "update" | "remove"
-  /** Version of the warning the owner must accept to install or update */
-  warning: number
-}
-
-export type ExtraVersion = {
-  versionCode: number
-  versionName?: string
-}
-
 export type Failure = {
   checkpoint?: string
   contractDrift?: Drift[]
@@ -2369,6 +2350,25 @@ export type GitState = {
   path: string
   port: number
   user: string
+}
+
+export type GoogleAccountsRemoveRequest = {
+  email: string
+}
+
+export type GoogleAccounts = {
+  /** Addresses of the Google accounts on the phone */
+  accounts: string[]
+  /** The sign-in that is open now */
+  signIn?: GoogleSignIn
+}
+
+export type GoogleSignIn = {
+  display: number
+  height: number
+  /** Popcan closes the sign-in then, in Unix seconds */
+  until: number
+  width: number
 }
 
 export type Holder = {
@@ -4541,7 +4541,7 @@ export type StoreApp = {
 
 export type StoreAppPage = {
   app?: StoreApp
-  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "unsupported" | "signed-out" | "refused"
+  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "off" | "unsupported" | "signed-out" | "refused"
 }
 
 export type StoreEntry = {
@@ -4578,13 +4578,13 @@ export type StorePage = {
   items: StoreEntry[]
   next?: string
   /** Why the source cannot answer now; there are no items then */
-  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "unsupported" | "signed-out" | "refused"
+  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "off" | "unsupported" | "signed-out" | "refused"
 }
 
 export type StoreReviews = {
   items: CatalogueReview[]
   next?: string
-  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "unsupported" | "signed-out" | "refused"
+  unavailable?: "loading" | "unreachable" | "broken" | "phone-off" | "off" | "unsupported" | "signed-out" | "refused"
 }
 
 export type StoreVersionState = {
@@ -5463,6 +5463,16 @@ export function agentdataUpload(params: { name?: string } = {}, options?: Reques
   return request<FileInfo>("PUT", `/api/v1/agentdata/upload`, { "name": params.name }, undefined, options)
 }
 
+/** Accept or decline agreements and switch the services (owner only) */
+export function agreementsDecide(body: AgreementsDecideRequest, options?: RequestOptions): Promise<AgreementOverview> {
+  return request<AgreementOverview>("POST", `/api/v1/agreements`, undefined, body, options)
+}
+
+/** The agreements of Google services and Popcan Store and what the phone does with them (owner only) */
+export function agreementsGet(options?: RequestOptions): Promise<AgreementOverview> {
+  return request<AgreementOverview>("GET", `/api/v1/agreements`, undefined, undefined, options)
+}
+
 /** Drop an uploaded app file */
 export function appsFilesDelete(params: { file: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/apps/files/${encodeURIComponent(String(params.file))}`, undefined, undefined, options)
@@ -5873,21 +5883,6 @@ export function contactsVisibilitySet(params: { package: string }, body: Contact
   return request<ContactAppAccess>("PUT", `/api/v1/contacts-apps/${encodeURIComponent(String(params.package))}`, undefined, body, options)
 }
 
-/** State of microG and Aurora Store on the phone */
-export function deviceExtras(options?: RequestOptions): Promise<ExtraOverview> {
-  return request<ExtraOverview>("GET", `/api/v1/device/extras`, undefined, undefined, options)
-}
-
-/** Remove microG or Aurora Store (owner only) */
-export function deviceExtrasRemove(params: { name: "microg" | "aurora" }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/device/extras/${encodeURIComponent(String(params.name))}`, undefined, undefined, options)
-}
-
-/** Install or update microG or Aurora Store (owner only) */
-export function deviceExtrasRun(params: { name: "microg" | "aurora" }, body: ExtraRequestBody, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/device/extras/${encodeURIComponent(String(params.name))}`, undefined, body, options)
-}
-
 /** Get the phone */
 export function deviceGet(options?: RequestOptions): Promise<Device> {
   return request<Device>("GET", `/api/v1/device`, undefined, undefined, options)
@@ -6193,11 +6188,6 @@ export function devicesUiTree(params: { display?: number; compact?: boolean } = 
   return request<DeviceTree>("GET", `/api/v1/device/ui`, { "display": params.display, "compact": params.compact }, undefined, options)
 }
 
-/** The services the phone can get from outside Popcan */
-export function extrasCatalog(options?: RequestOptions): Promise<ExtraCatalogEntry[]> {
-  return request<ExtraCatalogEntry[]>("GET", `/api/v1/extras`, undefined, undefined, options)
-}
-
 /** Download files and folders as one ZIP archive */
 export function filesArchive(params: { path: string[]; name?: string }, options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/files/archive`, { "path": params.path, "name": params.name }, undefined, options)
@@ -6276,6 +6266,26 @@ export function gitKeysAdd(body: GitKeysAddRequest, options?: RequestOptions): P
 /** Take a public key away and end what is connected with it (owner only) */
 export function gitKeysDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/git-access/keys/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Google accounts on the phone (owner only) */
+export function googleAccountsList(options?: RequestOptions): Promise<GoogleAccounts> {
+  return request<GoogleAccounts>("GET", `/api/v1/device/google-accounts`, undefined, undefined, options)
+}
+
+/** Remove a Google account from the phone (owner only) */
+export function googleAccountsRemove(body: GoogleAccountsRemoveRequest, options?: RequestOptions): Promise<GoogleAccounts> {
+  return request<GoogleAccounts>("POST", `/api/v1/device/google-accounts/remove`, undefined, body, options)
+}
+
+/** Open Google's sign-in on a display of its own; only the owner sees it (owner only) */
+export function googleAccountsSignIn(options?: RequestOptions): Promise<GoogleSignIn> {
+  return request<GoogleSignIn>("POST", `/api/v1/device/google-accounts/sign-in`, undefined, undefined, options)
+}
+
+/** Close Google's sign-in (owner only) */
+export function googleAccountsSignInEnd(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/device/google-accounts/sign-in`, undefined, undefined, options)
 }
 
 /** Save the order, sizes, tones and hidden widgets */

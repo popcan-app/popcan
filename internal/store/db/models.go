@@ -72,6 +72,20 @@ type AgentdataPolicy struct {
 	UpdatedAt   int64
 }
 
+type AgreementAcceptance struct {
+	Service    string
+	Version    int64
+	Text       string
+	AcceptedAt int64
+	AuditID    int64
+}
+
+type AgreementChoice struct {
+	Service  string
+	Wanted   int64
+	ChosenAt int64
+}
+
 type ApiToken struct {
 	ID         string
 	Name       string
@@ -436,16 +450,6 @@ type DeviceCa struct {
 	CertPem   []byte
 	KeyPem    []byte
 	CreatedAt int64
-}
-
-type DeviceExtra struct {
-	Device    string
-	Extra     string
-	Want      string
-	Consent   int64
-	Error     string
-	UpdatedAt int64
-	Seq       int64
 }
 
 type DeviceNet struct {

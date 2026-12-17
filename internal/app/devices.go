@@ -14,7 +14,6 @@ import (
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/devices/fake"
-	"github.com/popcan-app/popcan/internal/extras"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/permpolicy"
@@ -82,10 +81,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.perms = perms
 	a.Settings.Subscribe(perms.Setting)
 	a.background(ctx, func(ctx context.Context) { perms.Run(ctx, permpolicy.DefaultEvery) })
-	services := extras.New(extras.Options{Fleet: m, Repos: updates, Queries: a.Store.Q, Audit: a.Audit, Now: now, Log: a.Log, BeforeUpdate: a.backupBeforeUpdate})
-	a.closers = append(a.closers, services.Close)
-	extras.Register(a.API, services)
-	a.background(ctx, services.Run)
+	a.wireServices(ctx, m, now)
 	if err := a.wireWorkspaces(ctx, m, updates, perms); err != nil {
 		return err
 	}

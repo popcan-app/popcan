@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
-	"github.com/popcan-app/popcan/internal/extras"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -32,7 +31,7 @@ func (p *presence) list(ctx context.Context) ([]deviceapi.Package, deviceapi.Sig
 		if ps, err = c.Packages(ctx, false); err != nil {
 			return err
 		}
-		if c.Hello().Has(deviceapi.FeatureSignatures) && slices.ContainsFunc(ps, func(pk deviceapi.Package) bool { return extras.Spoofs(pk.Package) }) {
+		if c.Hello().Has(deviceapi.FeatureSignatures) && slices.ContainsFunc(ps, func(pk deviceapi.Package) bool { return spoofs(pk.Package) }) {
 			sig, err = c.Signatures(ctx)
 		}
 		return err
@@ -64,7 +63,7 @@ func (p *presence) record(ctx context.Context, ps []deviceapi.Package, sig devic
 			updated = append(updated, update{pk, was.VersionName, was.VersionCode})
 		}
 		g, ok := sig.Find(pk.Package)
-		signers := extras.Signers(pk.Package, pk.Signers, ok && g.Granted && sig.Active)
+		signers := realSigners(pk.Package, pk.Signers, ok && g.Granted && sig.Active)
 		if signers == nil {
 			signers = []string{}
 		}
@@ -99,7 +98,7 @@ func (p *presence) reconcile(ctx context.Context) {
 
 func (p *presence) event(ctx context.Context, ev deviceapi.Event) {
 	switch ev.Name {
-	case "packages.installed", "packages.removed", "packages.added", deviceapi.EventDeviceReady:
+	case "packages.installed", "packages.removed", "packages.added", deviceapi.EventServicesChanged, deviceapi.EventDeviceReady:
 		p.refresh(ctx)
 		if p.a.Workspaces != nil {
 			_ = p.a.Workspaces.Refresh(ctx)

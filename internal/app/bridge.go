@@ -84,6 +84,10 @@ func (b *bridge) watch(ctx context.Context, ch <-chan deviceapi.Event, tick <-ch
 }
 
 func (b *bridge) event(ctx context.Context, ev deviceapi.Event) {
+	if b.a.Services != nil {
+		b.a.Services.Event(ev)
+		b.a.GoogleAccounts.Event(ev)
+	}
 	if p := b.a.presence.Load(); p != nil {
 		if ev.Name == fleet.EventReconnected {
 			p.refresh(ctx)

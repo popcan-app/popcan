@@ -31,7 +31,7 @@ export const PHONE_PAGES = [
   "profiles",
   "new-apps",
   "notifications",
-  "extras",
+  "services",
   "logs",
 ] as const
 export type PhonePart = "main" | (typeof PHONE_PAGES)[number]

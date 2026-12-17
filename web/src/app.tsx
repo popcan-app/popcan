@@ -1,6 +1,7 @@
 import { Empty } from "@popcan/ui"
 import { Suspense, useEffect } from "react"
-import { sessionState } from "./api/api.gen"
+import { agreementsGet, sessionState } from "./api/api.gen"
+import { AgreementsGate } from "./auth/agreements"
 import { SetupOrRecover, SignIn } from "./auth/screens"
 import { t } from "./i18n"
 import { movedTo } from "./lib/moved"
@@ -43,12 +44,18 @@ function Router() {
 export function App() {
   const location = useLocation()
   const s = useQuery("session", () => sessionState())
+  const signedIn = s.data?.signedIn === true
+  const agreements = useQuery(`agreements:gate:${signedIn}`, () =>
+    signedIn ? agreementsGet() : Promise.resolve(undefined),
+  )
   if (!s.data) return <Loading />
   const path = location.split("?")[0]
   if (path === "/setup" || path === "/recover") {
     return <SetupOrRecover purpose={path === "/setup" ? "setup" : "recover"} onDone={s.reload} />
   }
   if (!s.data.signedIn) return <SignIn hasOwner={s.data.hasOwner} passkeys={s.data.passkeys} onDone={s.reload} />
+  if (agreements.loading && !agreements.data && !agreements.error) return <Loading />
+  if (agreements.data?.pending) return <AgreementsGate overview={agreements.data} onDone={agreements.reload} />
   return (
     <StatusProvider>
       <PhoneProvider>

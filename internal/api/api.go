@@ -86,6 +86,7 @@ type Server struct {
 	auth    Authenticator
 	observe func(ctx context.Context, e Event)
 	hide    func([]byte) []byte
+	protect Protection
 	log     *slog.Logger
 
 	prefixMu sync.Mutex
@@ -198,6 +199,10 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 				_ = huma.WriteErr(s.API, c, http.StatusForbidden, "token lacks scope "+scope)
 				return
 			}
+			if code, why := s.refused(c.Context(), p, op.OperationID, ctx.Param); why != "" {
+				_ = huma.WriteErr(s.API, c, code, why)
+				return
+			}
 			next(c)
 			if s.observe != nil && op != nil && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead {
 				s.observe(context.WithoutCancel(c.Context()), Event{Principal: p, Operation: op.OperationID, Target: firstParam(ctx, op), Status: ctx.Status()})
@@ -213,6 +218,19 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 }
 
 func (s *Server) Observe(f func(ctx context.Context, e Event)) { s.observe = f }
+
+// Protection answers a status and a reason to refuse a request, or no reason. Raw routes have no operation.
+type Protection func(ctx context.Context, operation string, param func(string) string) (int, string)
+
+// Protect is asked for everyone but the owner's own session.
+func (s *Server) Protect(f Protection) { s.protect = f }
+
+func (s *Server) refused(ctx context.Context, p auth.Principal, operation string, param func(string) string) (int, string) {
+	if s.protect == nil || p.Kind == "owner" {
+		return 0, ""
+	}
+	return s.protect(ctx, operation, param)
+}
 
 func (s *Server) SetLogger(l *slog.Logger) { s.log = l }
 

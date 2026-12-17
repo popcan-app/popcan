@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/agreements"
 	"github.com/popcan-app/popcan/internal/apphistory"
 	"github.com/popcan-app/popcan/internal/appinstall"
 	"github.com/popcan-app/popcan/internal/applook"
@@ -69,6 +70,9 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 		return fdroid.New(fdroid.Options{ID: id, Name: name, Base: base, Dir: filepath.Join(dir, id), Arch: updates.Arch, Repo: updates, Now: now, Log: a.Log})
 	}
 	play := missing.New(catalogue.Info{ID: appstore.Play, Kind: catalogue.KindPlay, Name: "Google Play", Reviews: true}, func(ctx context.Context) catalogue.Reason {
+		if a.Agreements.Allowed(ctx, agreements.Store) != nil {
+			return catalogue.ReasonOff
+		}
 		if !m.Running() {
 			return catalogue.ReasonPhoneOff
 		}

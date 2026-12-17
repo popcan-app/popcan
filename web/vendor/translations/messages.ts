@@ -340,6 +340,36 @@ export type MessageKey =
   | "agentp.tool.cut"
   | "agentp.tool.images"
   | "agentp.view"
+  | "agreements.again.text"
+  | "agreements.again.title"
+  | "agreements.dialog.accept"
+  | "agreements.dialog.title"
+  | "agreements.error.changed"
+  | "agreements.first.text"
+  | "agreements.first.title"
+  | "agreements.gate.accept"
+  | "agreements.gate.continue"
+  | "agreements.gate.phoneOff"
+  | "agreements.gate.phoneStopped"
+  | "agreements.microgV1.does"
+  | "agreements.microgV1.note"
+  | "agreements.microgV1.sends"
+  | "agreements.part.does"
+  | "agreements.part.note"
+  | "agreements.part.sends"
+  | "agreements.service.microg"
+  | "agreements.service.store"
+  | "agreements.state.applying"
+  | "agreements.state.failed"
+  | "agreements.state.off"
+  | "agreements.state.oldImage"
+  | "agreements.state.on"
+  | "agreements.state.onVersion"
+  | "agreements.state.timeout"
+  | "agreements.state.waiting"
+  | "agreements.storeV1.does"
+  | "agreements.storeV1.note"
+  | "agreements.storeV1.sends"
   | "app.error"
   | "app.external.mail.description"
   | "app.external.mail.subtitle"
@@ -653,10 +683,20 @@ export type MessageKey =
   | "apps.phone.copies.text"
   | "apps.phone.copies.title"
   | "apps.phone.details"
-  | "apps.phone.extras.line"
-  | "apps.phone.extras.needsPhone"
   | "apps.phone.failed"
   | "apps.phone.failedText"
+  | "apps.phone.google.add"
+  | "apps.phone.google.added"
+  | "apps.phone.google.closed"
+  | "apps.phone.google.empty"
+  | "apps.phone.google.emptyText"
+  | "apps.phone.google.needsOn"
+  | "apps.phone.google.removeText"
+  | "apps.phone.google.removeTitle"
+  | "apps.phone.google.screen"
+  | "apps.phone.google.signIn"
+  | "apps.phone.google.signInText"
+  | "apps.phone.google.title"
   | "apps.phone.image.busy"
   | "apps.phone.image.busyText"
   | "apps.phone.image.current"
@@ -729,6 +769,18 @@ export type MessageKey =
   | "apps.phone.screen.title"
   | "apps.phone.screen.web"
   | "apps.phone.see"
+  | "apps.phone.services.accepted"
+  | "apps.phone.services.leftover"
+  | "apps.phone.services.leftoverText"
+  | "apps.phone.services.line"
+  | "apps.phone.services.notAccepted"
+  | "apps.phone.services.oldImage"
+  | "apps.phone.services.oldImageText"
+  | "apps.phone.services.read"
+  | "apps.phone.services.restart"
+  | "apps.phone.services.text"
+  | "apps.phone.services.title"
+  | "apps.phone.services.toUpdate"
   | "apps.phone.silent"
   | "apps.phone.silentText"
   | "apps.phone.sleep.after"
@@ -798,6 +850,8 @@ export type MessageKey =
   | "apps.source.brokenText"
   | "apps.source.loading"
   | "apps.source.loadingText"
+  | "apps.source.off"
+  | "apps.source.offText"
   | "apps.source.phoneOff"
   | "apps.source.phoneOffText"
   | "apps.source.refused"
@@ -1637,56 +1691,6 @@ export type MessageKey =
   | "devices.display.label"
   | "devices.display.main"
   | "devices.display.popcan"
-  | "devices.extras.accept"
-  | "devices.extras.acceptNeeded"
-  | "devices.extras.aurora.grants"
-  | "devices.extras.aurora.removeWarning"
-  | "devices.extras.aurora.warning"
-  | "devices.extras.errors.backup"
-  | "devices.extras.errors.checksum"
-  | "devices.extras.errors.download"
-  | "devices.extras.errors.failed"
-  | "devices.extras.errors.install"
-  | "devices.extras.errors.remove"
-  | "devices.extras.errors.restart"
-  | "devices.extras.errors.signatures"
-  | "devices.extras.errors.signer"
-  | "devices.extras.errors.source"
-  | "devices.extras.errors.sourceSigner"
-  | "devices.extras.errors.timeout"
-  | "devices.extras.errors.unsupported"
-  | "devices.extras.hint"
-  | "devices.extras.install"
-  | "devices.extras.installTitle"
-  | "devices.extras.microg.grants"
-  | "devices.extras.microg.removeWarning"
-  | "devices.extras.microg.warning"
-  | "devices.extras.problems.access"
-  | "devices.extras.problems.missing"
-  | "devices.extras.problems.notGranted"
-  | "devices.extras.problems.notPrivileged"
-  | "devices.extras.problems.notSystem"
-  | "devices.extras.problems.signatureOff"
-  | "devices.extras.problems.signer"
-  | "devices.extras.problems.systemDisabled"
-  | "devices.extras.remove"
-  | "devices.extras.removeAccept"
-  | "devices.extras.removeTitle"
-  | "devices.extras.restartApps"
-  | "devices.extras.restartAppsAction"
-  | "devices.extras.restartAppsFailed"
-  | "devices.extras.risksTitle"
-  | "devices.extras.state.absent"
-  | "devices.extras.state.broken"
-  | "devices.extras.state.installed"
-  | "devices.extras.state.installing"
-  | "devices.extras.state.needsRestart"
-  | "devices.extras.state.pending"
-  | "devices.extras.state.removing"
-  | "devices.extras.state.unknown"
-  | "devices.extras.title"
-  | "devices.extras.update"
-  | "devices.extras.updateTitle"
   | "devices.location.denied"
   | "devices.logs.description"
   | "devices.logs.empty"
@@ -6263,6 +6267,8 @@ export interface MessageArgs {
   "agentp.screen.open": { name: string | number }
   "agentp.status": { model: string | number; ready: "yes" | (string & {}); running: number }
   "agentp.tool.images": { count: number }
+  "agreements.dialog.title": { name: string | number; version: string | number }
+  "agreements.state.onVersion": { version: string | number }
   "approvals.expire.value": { minutes: string | number }
   "approvals.send.count": { count: number }
   "approvals.send.mail.alwaysTask": { name: string | number }
@@ -6310,10 +6316,13 @@ export interface MessageArgs {
   "apps.phone.copies.deleteText": { time: string | number }
   "apps.phone.copies.last": { time: string | number }
   "apps.phone.copies.restoreText": { time: string | number }
+  "apps.phone.google.added": { email: string | number }
+  "apps.phone.google.removeTitle": { email: string | number }
   "apps.phone.onUsed": { total: string | number; used: string | number }
   "apps.phone.profiles.apps": { count: number }
   "apps.phone.profiles.deleteTitle": { name: string | number }
   "apps.phone.screen.removeTitle": { name: string | number }
+  "apps.phone.services.accepted": { date: string | number; version: string | number }
   "apps.phone.space.used": { total: string | number; used: string | number }
   "apps.phone.space.usedOnly": { used: string | number }
   "apps.profile.item": { id: string | number }
@@ -6321,6 +6330,7 @@ export interface MessageArgs {
   "apps.signIn.count": { count: number }
   "apps.source.broken": { name: string | number }
   "apps.source.loading": { name: string | number }
+  "apps.source.off": { name: string | number }
   "apps.source.phoneOff": { name: string | number }
   "apps.source.refused": { name: string | number }
   "apps.source.signedOut": { name: string | number }
@@ -6445,11 +6455,6 @@ export interface MessageArgs {
   "ddns.name.waiting": { name: string | number }
   "devices.details.resourcesValue": { cpu: string | number; memory: string | number }
   "devices.display.popcan": { id: string | number }
-  "devices.extras.installTitle": { name: string | number }
-  "devices.extras.removeTitle": { name: string | number }
-  "devices.extras.state.installed": { version: string | number }
-  "devices.extras.update": { version: string | number }
-  "devices.extras.updateTitle": { name: string | number }
   "devices.logs.label": { name: string | number }
   "devices.logs.truncated": { count: number }
   "devices.profiles.user": { id: string | number }

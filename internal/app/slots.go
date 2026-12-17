@@ -90,6 +90,9 @@ func (a *App) syncSlots(ctx context.Context) {
 			hasProfiles = c.Hello().Has(deviceapi.FeatureProfiles)
 			ds, err := c.Displays(ctx)
 			for _, x := range ds {
+				if a.GoogleAccounts != nil && a.GoogleAccounts.Private(x.ID) {
+					continue
+				}
 				present = append(present, x.ID)
 			}
 			return err

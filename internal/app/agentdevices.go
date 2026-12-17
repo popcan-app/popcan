@@ -55,12 +55,13 @@ type settleTimes struct {
 var defaultSettle = settleTimes{first: 700 * time.Millisecond, quiet: 400 * time.Millisecond, net: 500 * time.Millisecond, max: 3 * time.Second}
 
 type agentDevices struct {
-	m      *fleet.Manager
-	ring   *traffic.Ring
-	times  settleTimes
-	slots  *slots.Manager
-	works  *work.Service
-	policy appGate
+	m       *fleet.Manager
+	ring    *traffic.Ring
+	times   settleTimes
+	slots   *slots.Manager
+	works   *work.Service
+	policy  appGate
+	bundled bundledGuard
 	// enter asks the owner when the app's rule says to.
 	enter func(ctx context.Context, target string, act asks.Act) error
 	// used hears of every app an agent holds, and whether it is known to be there. updating says that an app is being installed.
@@ -123,6 +124,9 @@ func (d agentDevices) top(ctx context.Context, display int, all, need bool) (str
 }
 
 func (d agentDevices) may(ctx context.Context, target string) error {
+	if err := d.bundled.app(ctx, target); err != nil {
+		return err
+	}
 	if d.policy == nil {
 		return nil
 	}
@@ -195,6 +199,9 @@ func (d agentDevices) lease(ctx context.Context, display int, op string, apps []
 		return nil
 	}
 	apps = slices.DeleteFunc(slices.Clone(apps), func(a string) bool { return a == "" || a == deviceShell })
+	if err := d.bundled.display(display, slices.Contains(res, slots.Keyboard)); err != nil {
+		return err
+	}
 	if d.slots != nil {
 		d.slots.AddDisplay(display)
 	}
@@ -319,6 +326,9 @@ func (d agentDevices) Status(ctx context.Context) (agenttools.DeviceStatus, erro
 			st.Features = c.Hello().Features
 			if ds, err := c.Displays(ctx); err == nil {
 				for _, s := range ds {
+					if d.bundled.display(s.ID, false) != nil {
+						continue
+					}
 					st.Displays = append(st.Displays, agenttools.Display{ID: s.ID, Width: s.Width, Height: s.Height, Holder: holders[s.ID]})
 				}
 			}
@@ -375,6 +385,9 @@ func (d agentDevices) FreezeApp(ctx context.Context, pkg string, profile int, fr
 		return agenttools.ErrInvalid
 	}
 	target := deviceapi.FormatAppTarget(pkg, profile)
+	if err := d.bundled.app(ctx, target); err != nil {
+		return err
+	}
 	if err := d.lease(ctx, d.anyDisplay(ctx), "freeze", []string{target}, nil); err != nil {
 		return err
 	}
@@ -712,6 +725,9 @@ func (d agentDevices) StopApp(ctx context.Context, pkg string, profile int) erro
 		return agenttools.ErrInvalid
 	}
 	target := deviceapi.FormatAppTarget(pkg, profile)
+	if err := d.bundled.app(ctx, target); err != nil {
+		return err
+	}
 	if err := d.lease(ctx, d.anyDisplay(ctx), "stop", []string{target}, nil); err != nil {
 		return err
 	}

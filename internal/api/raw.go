@@ -44,6 +44,10 @@ func (s *Server) Raw(scope string, h http.HandlerFunc) http.Handler {
 			http.Error(w, "token lacks scope "+scope, http.StatusForbidden)
 			return
 		}
+		if code, why := s.refused(r.Context(), p, "", r.PathValue); why != "" {
+			http.Error(w, why, code)
+			return
+		}
 		ctx := context.WithValue(context.WithValue(r.Context(), requestKey, req), principalKey, p)
 		h(w, r.WithContext(ctx))
 	})

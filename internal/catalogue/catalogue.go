@@ -15,12 +15,13 @@ const (
 	ReasonUnreachable Reason = "unreachable"
 	ReasonBroken      Reason = "broken"
 	ReasonPhoneOff    Reason = "phone-off"
+	ReasonOff         Reason = "off"
 	ReasonUnsupported Reason = "unsupported"
 	ReasonSignedOut   Reason = "signed-out"
 	ReasonRefused     Reason = "refused"
 )
 
-var Reasons = []Reason{ReasonLoading, ReasonUnreachable, ReasonBroken, ReasonPhoneOff, ReasonUnsupported, ReasonSignedOut, ReasonRefused}
+var Reasons = []Reason{ReasonLoading, ReasonUnreachable, ReasonBroken, ReasonPhoneOff, ReasonOff, ReasonUnsupported, ReasonSignedOut, ReasonRefused}
 
 // UnavailableError is a source that cannot answer now. Nothing from the source itself is in it.
 type UnavailableError struct{ Reason Reason }
@@ -59,7 +60,7 @@ type Info struct {
 	Kind      Kind   `json:"kind" enum:"fdroid,play"`
 	Name      string `json:"name"`
 	Available bool   `json:"available"`
-	Reason    Reason `json:"reason,omitempty" enum:"loading,unreachable,broken,phone-off,unsupported,signed-out,refused" doc:"Why it cannot be used now"`
+	Reason    Reason `json:"reason,omitempty" enum:"loading,unreachable,broken,phone-off,off,unsupported,signed-out,refused" doc:"Why it cannot be used now"`
 	Apps      int    `json:"apps,omitempty" doc:"How many apps it lists, when known"`
 	CheckedAt int64  `json:"checkedAt,omitempty"`
 	Reviews   bool   `json:"reviews" doc:"It has ratings and reviews"`

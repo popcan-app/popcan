@@ -197,7 +197,7 @@ type StorePage struct {
 	Items       []StoreEntry     `json:"items"`
 	Next        string           `json:"next,omitempty"`
 	Found       *StoreFound      `json:"found,omitempty" doc:"The page a pasted store link leads to, maybe of another source"`
-	Unavailable catalogue.Reason `json:"unavailable,omitempty" enum:"loading,unreachable,broken,phone-off,unsupported,signed-out,refused" doc:"Why the source cannot answer now; there are no items then"`
+	Unavailable catalogue.Reason `json:"unavailable,omitempty" enum:"loading,unreachable,broken,phone-off,off,unsupported,signed-out,refused" doc:"Why the source cannot answer now; there are no items then"`
 }
 
 // link reads a pasted address of a store page.
@@ -295,7 +295,7 @@ type StoreApp struct {
 
 type StoreAppPage struct {
 	App         *StoreApp        `json:"app,omitempty"`
-	Unavailable catalogue.Reason `json:"unavailable,omitempty" enum:"loading,unreachable,broken,phone-off,unsupported,signed-out,refused"`
+	Unavailable catalogue.Reason `json:"unavailable,omitempty" enum:"loading,unreachable,broken,phone-off,off,unsupported,signed-out,refused"`
 }
 
 func stateOf(v catalogue.Version, p deviceapi.Package, there bool) string {
@@ -343,7 +343,7 @@ func (s *Service) App(ctx context.Context, source, id string) (StoreAppPage, err
 
 type StoreReviews struct {
 	catalogue.ReviewPage
-	Unavailable catalogue.Reason `json:"unavailable,omitempty" enum:"loading,unreachable,broken,phone-off,unsupported,signed-out,refused"`
+	Unavailable catalogue.Reason `json:"unavailable,omitempty" enum:"loading,unreachable,broken,phone-off,off,unsupported,signed-out,refused"`
 }
 
 func (s *Service) Reviews(ctx context.Context, source, id, page string) (StoreReviews, error) {

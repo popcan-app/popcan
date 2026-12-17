@@ -444,6 +444,147 @@
         ],
         "type": "object"
       },
+      "AgreementChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "on": {
+            "type": "boolean"
+          },
+          "service": {
+            "enum": [
+              "microg",
+              "store"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The version the owner has read; needed to turn a service on",
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "service",
+          "on"
+        ],
+        "type": "object"
+      },
+      "AgreementOverview": {
+        "additionalProperties": false,
+        "properties": {
+          "leftover": {
+            "description": "The phone's older image still runs the Google services installed there before",
+            "type": "boolean"
+          },
+          "pending": {
+            "description": "The panel asks before anything else",
+            "type": "boolean"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/AgreementView"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "services",
+          "pending",
+          "leftover"
+        ],
+        "type": "object"
+      },
+      "AgreementView": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptedAt": {
+            "description": "When, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "acceptedVersion": {
+            "description": "The newest version the owner accepted",
+            "format": "int64",
+            "type": "integer"
+          },
+          "app": {
+            "description": "Version of the app in the phone's image",
+            "type": "string"
+          },
+          "code": {
+            "description": "Why it failed",
+            "enum": [
+              "failed",
+              "timeout"
+            ],
+            "type": "string"
+          },
+          "on": {
+            "description": "What the owner chose",
+            "type": "boolean"
+          },
+          "pending": {
+            "description": "The owner has to accept or decline the version in force; until then the service is off",
+            "type": "boolean"
+          },
+          "service": {
+            "enum": [
+              "microg",
+              "store"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "What the phone itself says: waiting for the phone, applying the choice, the image is too old for it, or the phone failed to switch",
+            "enum": [
+              "off",
+              "on",
+              "waiting",
+              "applying",
+              "old-image",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "description": "Id of the text in force; the panel has its words",
+            "type": "string"
+          },
+          "version": {
+            "description": "Version of the agreement in force",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "service",
+          "version",
+          "text",
+          "on",
+          "pending",
+          "state"
+        ],
+        "type": "object"
+      },
+      "Agreements-decideRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/AgreementChoice"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "choices"
+        ],
+        "type": "object"
+      },
       "AppAsk": {
         "additionalProperties": false,
         "properties": {
@@ -3064,6 +3205,7 @@
               "unreachable",
               "broken",
               "phone-off",
+              "off",
               "unsupported",
               "signed-out",
               "refused"
@@ -7624,258 +7766,6 @@
         ],
         "type": "object"
       },
-      "ExtraCatalogEntry": {
-        "additionalProperties": false,
-        "properties": {
-          "indexSigner": {
-            "description": "The signer the repository's index lists for these packages, used only to choose versions from an F-Droid index",
-            "type": "string"
-          },
-          "name": {
-            "enum": [
-              "microg",
-              "aurora"
-            ],
-            "type": "string"
-          },
-          "packages": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "repo": {
-            "description": "The source repository Popcan downloads from",
-            "type": "string"
-          },
-          "signer": {
-            "description": "SHA-256 of the DER-encoded signing certificate as Android reports it; every download and installed package must be signed by it",
-            "type": "string"
-          },
-          "system": {
-            "description": "Installed as a privileged system app, with the signature override",
-            "type": "boolean"
-          },
-          "warning": {
-            "description": "Version of the warning the owner must accept",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "name",
-          "repo",
-          "packages",
-          "signer",
-          "indexSigner",
-          "system",
-          "warning"
-        ],
-        "type": "object"
-      },
-      "ExtraOverview": {
-        "additionalProperties": false,
-        "properties": {
-          "extras": {
-            "items": {
-              "$ref": "#/components/schemas/ExtraStatus"
-            },
-            "type": "array"
-          },
-          "warnings": {
-            "additionalProperties": {
-              "format": "int64",
-              "type": "integer"
-            },
-            "description": "Current warning version of every extra",
-            "type": "object"
-          }
-        },
-        "required": [
-          "extras",
-          "warnings"
-        ],
-        "type": "object"
-      },
-      "ExtraPackageState": {
-        "additionalProperties": false,
-        "properties": {
-          "installed": {
-            "type": "boolean"
-          },
-          "package": {
-            "type": "string"
-          },
-          "system": {
-            "description": "State of the package as a user system package",
-            "enum": [
-              "pending-install",
-              "active",
-              "pending-remove"
-            ],
-            "type": "string"
-          },
-          "updatedOnData": {
-            "type": "boolean"
-          },
-          "versionCode": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "versionName": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "package",
-          "installed"
-        ],
-        "type": "object"
-      },
-      "ExtraRequestBody": {
-        "additionalProperties": false,
-        "properties": {
-          "action": {
-            "enum": [
-              "install",
-              "update"
-            ],
-            "type": "string"
-          },
-          "consent": {
-            "description": "Version of the warning the owner accepted",
-            "format": "int64",
-            "maximum": 1000,
-            "minimum": 0,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "action",
-          "consent"
-        ],
-        "type": "object"
-      },
-      "ExtraStatus": {
-        "additionalProperties": false,
-        "properties": {
-          "consent": {
-            "description": "Version of the warning the owner last accepted for this device",
-            "format": "int64",
-            "type": "integer"
-          },
-          "error": {
-            "description": "Code of the last failed attempt",
-            "enum": [
-              "signer",
-              "sourceSigner",
-              "source",
-              "download",
-              "checksum",
-              "install",
-              "signatures",
-              "unsupported",
-              "restart",
-              "remove",
-              "backup",
-              "timeout",
-              "failed"
-            ],
-            "type": "string"
-          },
-          "name": {
-            "enum": [
-              "microg",
-              "aurora"
-            ],
-            "type": "string"
-          },
-          "packages": {
-            "items": {
-              "$ref": "#/components/schemas/ExtraPackageState"
-            },
-            "type": "array"
-          },
-          "problems": {
-            "items": {
-              "enum": [
-                "missing",
-                "notSystem",
-                "notPrivileged",
-                "signatureOff",
-                "notGranted",
-                "signer",
-                "systemDisabled",
-                "access"
-              ],
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "state": {
-            "enum": [
-              "unknown",
-              "absent",
-              "pending",
-              "installing",
-              "removing",
-              "installed",
-              "needsRestart",
-              "broken"
-            ],
-            "type": "string"
-          },
-          "update": {
-            "$ref": "#/components/schemas/ExtraVersion",
-            "description": "A newer version by the pinned signer, from the last check of the source"
-          },
-          "versionCode": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "versionName": {
-            "type": "string"
-          },
-          "want": {
-            "enum": [
-              "install",
-              "update",
-              "remove"
-            ],
-            "type": "string"
-          },
-          "warning": {
-            "description": "Version of the warning the owner must accept to install or update",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "name",
-          "state",
-          "packages",
-          "problems",
-          "warning",
-          "consent"
-        ],
-        "type": "object"
-      },
-      "ExtraVersion": {
-        "additionalProperties": false,
-        "properties": {
-          "versionCode": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "versionName": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "versionCode"
-        ],
-        "type": "object"
-      },
       "Failure": {
         "additionalProperties": false,
         "properties": {
@@ -9082,6 +8972,69 @@
           "path",
           "branch",
           "keys"
+        ],
+        "type": "object"
+      },
+      "Google-accounts-removeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
+      "GoogleAccounts": {
+        "additionalProperties": false,
+        "properties": {
+          "accounts": {
+            "description": "Addresses of the Google accounts on the phone",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "signIn": {
+            "$ref": "#/components/schemas/GoogleSignIn",
+            "description": "The sign-in that is open now"
+          }
+        },
+        "required": [
+          "accounts"
+        ],
+        "type": "object"
+      },
+      "GoogleSignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "display": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "height": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "until": {
+            "description": "Popcan closes the sign-in then, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "width": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "display",
+          "width",
+          "height",
+          "until"
         ],
         "type": "object"
       },
@@ -17474,6 +17427,7 @@
               "unreachable",
               "broken",
               "phone-off",
+              "off",
               "unsupported",
               "signed-out",
               "refused"
@@ -17592,6 +17546,7 @@
               "unreachable",
               "broken",
               "phone-off",
+              "off",
               "unsupported",
               "signed-out",
               "refused"
@@ -17622,6 +17577,7 @@
               "unreachable",
               "broken",
               "phone-off",
+              "off",
               "unsupported",
               "signed-out",
               "refused"
@@ -22361,6 +22317,76 @@
         "summary": "Change the data policy of an owner",
         "tags": [
           "Agent data"
+        ]
+      }
+    },
+    "/api/v1/agreements": {
+      "get": {
+        "operationId": "agreements-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgreementOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The agreements of Google services and Popcan Store and what the phone does with them (owner only)",
+        "tags": [
+          "Agreements"
+        ]
+      },
+      "post": {
+        "operationId": "agreements-decide",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Agreements-decideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgreementOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Accept or decline agreements and switch the services (owner only)",
+        "tags": [
+          "Agreements"
         ]
       }
     },
@@ -28210,15 +28236,15 @@
         ]
       }
     },
-    "/api/v1/device/extras": {
+    "/api/v1/device/google-accounts": {
       "get": {
-        "operationId": "device-extras",
+        "operationId": "google-accounts-list",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ExtraOverview"
+                  "$ref": "#/components/schemas/GoogleAccounts"
                 }
               }
             },
@@ -28235,112 +28261,35 @@
             "description": "Error"
           }
         },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "devices.read"
-            ]
-          }
-        ],
-        "summary": "State of microG and Aurora Store on the phone",
+        "summary": "Google accounts on the phone (owner only)",
         "tags": [
           "Devices"
         ]
       }
     },
-    "/api/v1/device/extras/{name}": {
-      "delete": {
-        "operationId": "device-extras-remove",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "enum": [
-                "microg",
-                "aurora"
-              ],
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExtraStatus"
-                }
-              }
-            },
-            "description": "Accepted"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "devices.write"
-            ]
-          }
-        ],
-        "summary": "Remove microG or Aurora Store (owner only)",
-        "tags": [
-          "Devices"
-        ]
-      },
+    "/api/v1/device/google-accounts/remove": {
       "post": {
-        "operationId": "device-extras-run",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "enum": [
-                "microg",
-                "aurora"
-              ],
-              "type": "string"
-            }
-          }
-        ],
+        "operationId": "google-accounts-remove",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ExtraRequestBody"
+                "$ref": "#/components/schemas/Google-accounts-removeRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "202": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ExtraStatus"
+                  "$ref": "#/components/schemas/GoogleAccounts"
                 }
               }
             },
-            "description": "Accepted"
+            "description": "OK"
           },
           "default": {
             "content": {
@@ -28353,17 +28302,60 @@
             "description": "Error"
           }
         },
-        "security": [
-          {
-            "session": []
+        "summary": "Remove a Google account from the phone (owner only)",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/device/google-accounts/sign-in": {
+      "delete": {
+        "operationId": "google-accounts-sign-in-end",
+        "responses": {
+          "204": {
+            "description": "No Content"
           },
-          {
-            "bearer": [
-              "devices.write"
-            ]
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
           }
-        ],
-        "summary": "Install or update microG or Aurora Store (owner only)",
+        },
+        "summary": "Close Google's sign-in (owner only)",
+        "tags": [
+          "Devices"
+        ]
+      },
+      "post": {
+        "operationId": "google-accounts-sign-in",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleSignIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open Google's sign-in on a display of its own; only the owner sees it (owner only)",
         "tags": [
           "Devices"
         ]
@@ -29892,50 +29884,6 @@
           }
         ],
         "summary": "Find elements by selector",
-        "tags": [
-          "Devices"
-        ]
-      }
-    },
-    "/api/v1/extras": {
-      "get": {
-        "operationId": "extras-catalog",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ExtraCatalogEntry"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "devices.read"
-            ]
-          }
-        ],
-        "summary": "The services the phone can get from outside Popcan",
         "tags": [
           "Devices"
         ]

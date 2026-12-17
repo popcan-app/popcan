@@ -815,6 +815,8 @@ Without Google Play services a device gets FCM pushes only through microG, and o
 
 ## 115. microG and Aurora Store are owner-installed extras from pinned repositories (2026-12-12)
 
+Superseded by 162: the image carries these services, and Popcan no longer installs them.
+
 Push notifications through Firebase need Google services, which Popcan does not ship. The owner can add microG and Aurora Store per device, at creation or later from the device's Services section; they stay off unless asked for.
 
 - **Pinned, not sources.** Each extra names one F-Droid repository and one signing certificate in `internal/extras/catalog.go` (microG `f0fd6c5b…60db83` from microG's repository, Aurora Store `5c83c767…15f532` from F-Droid's), checked against the live indexes on 2026-12-12. They are not added as `appupdates` sources: a source matches updates by the signer the device reports, and under the signature override microG reports a spoofed one. Extras fetch their repositories through `appupdates.Index`/`Fetch` and pick the highest version by the pinned signer; a mismatch installs nothing. F-Droid's main index is about 74 MiB, so the index cap went from 64 to 128 MiB.
@@ -924,6 +926,8 @@ An MCP agent asked to find a server rack in Vilnius gave up on Popcan's tools. `
 
 ## 127. Extras get the access they need, unless the owner chose otherwise (2026-12-13)
 
+Superseded by 162: the image carries these services, and Popcan no longer installs them.
+
 Aurora Store's onboarding still asked for two things after 115: all-files access ("External storage manager", required, for the expansion files of large apps and games) and "App links" (optional: it checks that `play.google.com` and `market.android.com` are selected for it, so store links open in it). Only "install unknown apps" was set for it, and only once after an install. The owner installed it on purpose and wants apps to get what they need up front, short of controlling the device (112).
 
 - **One `Access` per package in the catalog.** `Battery`, `InstallUnknown`, `AllFiles` and `Links` replace the one-off `Battery` and `InstallUnknown` lists. Aurora Store gets the last three, microG's services unrestricted battery as before. Links use the device's new `apps.access.set {links:true}` (device DECISIONS 80, feature `linkSelection`), which selects every web host the app declares; all-files access uses `allFiles` (feature `permissionPolicy`). An image without a feature simply doesn't get that access.
@@ -956,6 +960,8 @@ The owner saw agents name skill folders as they liked (`iki`, `greenleaf`), so t
 
 ## 130. Extras pin the certificate digest Android reports, apart from the index's signer (2026-12-13)
 
+Superseded by 162: the image carries these services, and Popcan no longer installs them.
+
 Supersedes the microG pin of 115. Installing microG failed on every device with `signer`: the catalog pinned `f0fd6c5b…60db83`, the `signer` that microG's F-Droid index lists for `com.google.android.gms` and `com.android.vending`, and the job used it both to choose a version from the index and to check the upload's `packages.info`. The APKs (gms 252432036, vending 84022636) carry one certificate (v1 `CERT.RSA` and the v2 block, `O=NOGAPPS Project`) whose SHA-256 over its DER bytes, what Android and the device report, is `9bd06727…d14165`; the index lists that value only for `com.google.android.gsf`. fdroidserver computes `signer` over a re-encoded certificate, and this old certificate is not in canonical DER, so the two hashes differ. The tests had the fake device report the index's value, so they could not see it.
 
 - **Two fields.** `Extra.Signer` is the Android digest and is the only value checked on the device: the upload's `packages.info` before an install and `packages.list` in the status. `Extra.IndexSigner` is the index's value, used only to pick versions; a version listed under either is picked, so a repository that fixes its index keeps working. Aurora Store needs no `IndexSigner`: the APK F-Droid serves (`com.aurora.store_77.apk`) has the same digest in the v2 and v3 blocks as its index lists (`5c83c767…15f532`), checked on 2026-12-13.
@@ -965,6 +971,8 @@ Supersedes the microG pin of 115. Installing microG failed on every device with 
 - Rejected: pinning only the index's value and trusting it on the device (Android never reports it), and recomputing fdroidserver's re-encoding on the server (it would parse untrusted APK certificates outside the device API).
 
 ## 131. Installed microG may report the certificate it spoofs; the status accepts it while the override is on (2026-12-13)
+
+Superseded by 162: the image carries these services, and Popcan no longer installs them.
 
 Corrects the cause given in 130. After 130 microG installed on the owner's device, but its status was `broken` with `signer`: `packages.list` reported `f0fd6c5b…60db83` for both packages, while `packages.info` of the same APKs had reported `9bd06727…d14165`. There is one certificate in each APK and no re-encoding: `f0fd6c5b…60db83` is the SHA-256 of a second certificate, Google's (`CN=Android, O=Google Inc.`), which microG declares in its `fake-signature` meta-data for the signature override (device DECISIONS 32), and microG's F-Droid index lists that digest as `signer`. With the override granted and active, the device image replaced `signingInfo` for every caller, its own system app included, so `packages.list` showed the spoofed certificate; an APK read with `packages.info` is not an installed package and kept the real one. `dumpsys package` on the device listed the NOGAPPS certificate with the permission granted. The device fixes it in its DECISIONS 84 (the system app sees the real certificate); until every device runs that image Popcan accepts both.
 
@@ -1449,3 +1457,27 @@ An app could be open to agents or closed. The Apps section lets the owner say mo
 - **Updates are always in the list,** also when there are none: how they install and where Popcan looks is chosen there. Updates are no filter of the list, so there is one place for them.
 - **Back goes where the owner came from:** from a store page to the search, or to the app whose page opened it.
 - **What needs the phone offers to start it** where it says so, not on another page.
+
+## 162. Google services and Popcan Store run on the owner's versioned word (2026-12-17)
+
+The phone's image now carries microG and Popcan Store, both off. Popcan turns them on only for an agreement the owner accepted. Replaces 115, 127, 130 and 131; `internal/extras` and its API are gone.
+
+- **Two facts, not one.** Which versions were accepted, with time, text id and audit entry, is a record that only grows. Whether a service is wanted is a switch. So turning a service off and on again needs no new acceptance, and the record survives the log's retention.
+- **Exactly the version in force.** An acceptance of an older or a newer version counts for nothing, so a rolled back Popcan asks for its own text. A raised version switches the service off on the phone at the next start and keeps it off until the owner answers.
+- **The words are pinned.** The server names a text id, the panel has the words, and a test holds the hash of every id. The owner's request carries the version the page showed; a page with an unknown text loads again instead of answering.
+- **A session, not a scope.** Accepting, declining and switching need the owner's panel session. No scope gives it, no tool leads to it and an agent has nothing to ask the owner to approve.
+- **One keeper.** Everything that could change the phone under Popcan (start, reconnect, restored copy, new image, new profile, its own change) leads to the same comparison of the wish with `services.state`. Each service is its own call, so a failing one does not hold back the other. The panel shows what the phone said, never what was wished.
+- **The gate asks before the panel, not before the server.** Agents, tasks and everything else go on while the owner has not answered; only the two services stand still. Turning off the phone and signing out work from the gate. If the agreements cannot be read, the panel opens and the services stay off.
+- **Declining is an answer.** Both are marked on at the first question, as the maintainer asked; switching one off there records that it was declined, and it is not asked again when its text changes.
+- **An earlier consent does not carry over.** The warning of 115 did not say what goes to Google, that microG runs in every Android profile and uses the location, or that Popcan is not affiliated with Google, and Aurora Store is another program. So everyone is asked; the old entries stay in the audit log.
+- **Earlier installs keep working.** An older image has no `services`: microG installed there stays as it is, the panel says so and asks for an update, and the new image replaces the staged copy. Aurora Store stays an ordinary app. The signature override for other apps is untouched on the phone; Popcan no longer sets it and only reads its state, to name who really signed such an older microG.
+- **Google Play in the store** answers `off` until Popcan Store is agreed to, and is not offered in the list then.
+
+## 163. A Google password stays between the owner and the phone (2026-12-17)
+
+- **microG's own window.** Popcan has no form for a Google account. The panel shows the sign-in live on a display of its own and passes the owner's keys on. They go through the server like any typing on a screen and are neither kept nor logged.
+- **That display is the owner's alone.** Its number is not given to agents as a place to work, and every way to see or touch it refuses everyone but the owner's session. Trees of all displays, selectors and typing into the focused field wait until it is closed, because they could reach it without naming it. Other work on other displays goes on.
+- **It does not stay.** It closes when the account is there, after 10 minutes, with the service and with Popcan. One left by a Popcan that died is closed at the next start.
+- **microG belongs to the owner.** Agents and tokens may not open it, stop it or read its data, which holds the keys of the accounts. Apps that show its windows are not affected.
+- **Never decrypted.** Popcan reads the traffic of all apps by default (117), and the sign-in of Google goes through microG. Its traffic, that of its Play stand-in and of Popcan Store is left alone with no way to change it.
+- **An address is personal.** It is in answers to the owner and in the body of a removal, not in a path, since paths reach the audit log.
