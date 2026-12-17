@@ -208,8 +208,11 @@ func TestOnlyTheOwnerChangesAnAppsRules(t *testing.T) {
 	if code, _ := e.send(all, http.MethodGet, path+"/history", ""); code != http.StatusForbidden {
 		t.Fatal(code)
 	}
-	if code, _ := e.send(all, http.MethodPatch, "/api/v1/settings", `{"apps.updates":"auto"}`); code < 400 {
+	if code, _ := e.send(all, http.MethodPut, "/api/v1/settings/apps.updates", `{"value":"auto"}`); code != http.StatusForbidden {
 		t.Fatal("a token changed the mode of updates", code)
+	}
+	if code, body := e.send(e.owner, http.MethodPut, "/api/v1/settings/apps.updates", `{"value":"auto"}`); code != http.StatusNoContent || e.a.Settings.Get(t.Context(), "apps.updates") != autoUpdates {
+		t.Fatal(code, body)
 	}
 	code, body := e.send(e.owner, http.MethodPut, path+"/rules", `{"act":"pay","level":"never"}`)
 	if code != http.StatusOK || !strings.Contains(body, `"gaps":["taps"]`) {
