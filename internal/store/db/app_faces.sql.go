@@ -9,6 +9,52 @@ import (
 	"context"
 )
 
+const appApprovalsPending = `-- name: AppApprovalsPending :many
+SELECT id, title, sender, chat, created_at FROM inbox_items WHERE kind = 'approval' AND status = 'pending' AND asker = ? AND chat != '' AND expires_at > ? ORDER BY created_at, id LIMIT 500
+`
+
+type AppApprovalsPendingParams struct {
+	Asker     string
+	ExpiresAt int64
+}
+
+type AppApprovalsPendingRow struct {
+	ID        string
+	Title     string
+	Sender    string
+	Chat      string
+	CreatedAt int64
+}
+
+func (q *Queries) AppApprovalsPending(ctx context.Context, arg AppApprovalsPendingParams) ([]AppApprovalsPendingRow, error) {
+	rows, err := q.db.QueryContext(ctx, appApprovalsPending, arg.Asker, arg.ExpiresAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AppApprovalsPendingRow{}
+	for rows.Next() {
+		var i AppApprovalsPendingRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Sender,
+			&i.Chat,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const appFaceColour = `-- name: AppFaceColour :exec
 UPDATE app_faces SET colour = ?, colour_code = ? WHERE app = ?
 `
@@ -173,7 +219,7 @@ func (q *Queries) AppFacePut(ctx context.Context, arg AppFacePutParams) error {
 }
 
 const appJobLastDone = `-- name: AppJobLastDone :one
-SELECT id, app, kind, source, ref, name, upload, version_code, version_name, sha256, size, signers, permissions, status, reason, auto, kind_by, actor, label, created_at, updated_at, finished_at FROM app_jobs WHERE app = ? AND status = 'done' AND reason = '' ORDER BY finished_at DESC, id DESC LIMIT 1
+SELECT id, app, kind, source, ref, name, upload, version_code, version_name, sha256, size, signers, permissions, status, reason, begun, auto, kind_by, actor, label, created_at, updated_at, finished_at FROM app_jobs WHERE app = ? AND status = 'done' AND reason = '' ORDER BY finished_at DESC, id DESC LIMIT 1
 `
 
 func (q *Queries) AppJobLastDone(ctx context.Context, app string) (AppJob, error) {
@@ -195,6 +241,7 @@ func (q *Queries) AppJobLastDone(ctx context.Context, app string) (AppJob, error
 		&i.Permissions,
 		&i.Status,
 		&i.Reason,
+		&i.Begun,
 		&i.Auto,
 		&i.KindBy,
 		&i.Actor,

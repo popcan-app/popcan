@@ -170,6 +170,7 @@ type AppJob struct {
 	Permissions string
 	Status      string
 	Reason      string
+	Begun       string
 	Auto        int64
 	KindBy      string
 	Actor       string

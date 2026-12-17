@@ -25,6 +25,9 @@ DELETE FROM app_faces WHERE package = ?;
 -- name: AppUnread :many
 SELECT sender_key, COUNT(*) AS n FROM inbox_items WHERE kind = 'notification' AND sender_key LIKE 'app:%' AND read_at = 0 AND done_at = 0 GROUP BY sender_key ORDER BY sender_key LIMIT 5000;
 
+-- name: AppApprovalsPending :many
+SELECT id, title, sender, chat, created_at FROM inbox_items WHERE kind = 'approval' AND status = 'pending' AND asker = ? AND chat != '' AND expires_at > ? ORDER BY created_at, id LIMIT 500;
+
 -- name: AppSignInsPending :many
 SELECT id, item, app, who, label, created_at FROM signin_requests WHERE app != '' AND status = 'pending' AND expires_at > ? ORDER BY created_at, id LIMIT 500;
 

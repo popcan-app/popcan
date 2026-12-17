@@ -319,7 +319,7 @@ func TestAnInstallThatEndedDuringTheRestartIsDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.st.DB.ExecContext(t.Context(), "UPDATE app_jobs SET status = 'installing'"); err != nil {
+	if _, err := e.st.DB.ExecContext(t.Context(), "UPDATE app_jobs SET status = 'installing', begun = 'over'"); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.st.Q.AppJobResume(t.Context()); err != nil {
@@ -632,5 +632,142 @@ func TestInspectRefusesBadSizesAndAnOffPhone(t *testing.T) {
 	}
 	if _, err := e.s.Inspect(t.Context(), "a", 1, "", strings.NewReader("a")); !errors.Is(err, ErrPhoneOff) {
 		t.Fatal(err)
+	}
+}
+
+func TestAnUpdateDoesNotBringARemovedAppBack(t *testing.T) {
+	e := newEnv(t)
+	e.offer("notes 3", 3)
+	e.busy = Agent
+	j, err := e.s.Update(t.Context(), notes, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.s.Pass(t.Context())
+	e.p.Device(fleet.PhoneID).Update(func(s *deviceapitest.State) {
+		s.Packages = slices.DeleteFunc(s.Packages, func(p deviceapi.Package) bool { return p.Package == notes })
+	})
+	e.busy = ""
+	e.s.Pass(t.Context())
+	if j = e.job(j.ID); j.Status != Failed || j.Reason != "removed" || e.installed(notes) != 0 {
+		t.Fatalf("%+v", j)
+	}
+}
+
+func TestAnInstallCutByARestartKeepsWhatTheOwnerChose(t *testing.T) {
+	const maps = "com.example.maps"
+	e := newEnv(t)
+	e.sources["shop"] = &shop{body: "maps 1", sha: sum("maps 1"), pkg: maps, v: catalogue.Version{Code: 1, Name: "1.0"}}
+	j, err := e.s.Install(t.Context(), "shop", "x", maps, "Maps", catalogue.Version{Code: 1, Name: "1.0"}, owner, map[string]string{"camera": "deny"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.DB.ExecContext(t.Context(), "UPDATE app_jobs SET status = 'installing', begun = 'new'"); err != nil {
+		t.Fatal(err)
+	}
+	e.p.Device(fleet.PhoneID).Update(func(s *deviceapitest.State) {
+		s.Packages = append(s.Packages, deviceapi.Package{Package: maps, VersionCode: 1, Enabled: true})
+	})
+	if err := e.st.Q.AppJobResume(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	e.busy = Agent
+	e.s.Pass(t.Context())
+	e.busy = ""
+	e.s.Pass(t.Context())
+	want := []string{"permit " + maps + " camera deny", "audit owner app-installed " + maps, "history owner installed " + maps + " 1.0"}
+	if j = e.job(j.ID); j.Status != Done || j.Reason != "" || !slices.Equal(e.log, want) {
+		t.Fatalf("%+v %v", j, e.log)
+	}
+}
+
+func TestCancelledJobsDoNotPileUp(t *testing.T) {
+	e := newEnv(t)
+	e.offer("notes 3", 3)
+	for range keepJobs + 5 {
+		j, err := e.s.Update(t.Context(), notes, owner)
+		if err == nil {
+			err = e.s.Cancel(t.Context(), j.ID)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	var n int
+	if err := e.st.DB.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM app_jobs").Scan(&n); err != nil || n != keepJobs {
+		t.Fatal(n, err)
+	}
+}
+
+func TestCancellingDoesNotCutABackup(t *testing.T) {
+	e := newEnv(t)
+	e.offer("notes 3", 3)
+	j, err := e.s.Update(t.Context(), notes, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cut error
+	e.s.o.BeforeUpdate = func(ctx context.Context, _ string) error {
+		if err := e.s.Cancel(t.Context(), j.ID); err != nil {
+			t.Error(err)
+		}
+		cut = ctx.Err()
+		return nil
+	}
+	e.s.Pass(t.Context())
+	if cut != nil || e.job(j.ID).Status != Cancelled || e.installed(notes) != 2 {
+		t.Fatal(cut, e.job(j.ID))
+	}
+}
+
+type pieces struct {
+	parts []string
+	seen  func()
+}
+
+func (p *pieces) Read(b []byte) (int, error) {
+	if len(p.parts) == 0 {
+		return 0, io.EOF
+	}
+	if len(p.parts) == 1 {
+		p.seen()
+	}
+	n := copy(b, p.parts[0])
+	p.parts = p.parts[1:]
+	return n, nil
+}
+
+type slowShop struct {
+	shop
+	seen func()
+}
+
+func (s *slowShop) Open(ctx context.Context, id string, code int64) (catalogue.Download, error) {
+	d, err := s.shop.Open(ctx, id, code)
+	d.Body = io.NopCloser(&pieces{parts: []string{"maps", " ", "1"}, seen: s.seen})
+	return d, err
+}
+
+func TestADownloadSaysHowFarItIs(t *testing.T) {
+	e := newEnv(t)
+	var at AppJob
+	e.sources["shop"] = &slowShop{shop{body: "maps 1", sha: sum("maps 1"), pkg: "com.example.maps", v: catalogue.Version{Code: 1}}, func() {
+		a, _, err := e.s.Jobs(t.Context())
+		if err != nil || len(a) != 1 {
+			t.Error(a, err)
+			return
+		}
+		at = a[0]
+	}}
+	j, err := e.s.Install(t.Context(), "shop", "x", "com.example.maps", "Maps", catalogue.Version{Code: 1}, owner, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.s.Pass(t.Context())
+	if at.Status != Downloading || at.Received != 5 || at.Size != 6 {
+		t.Fatalf("%+v", at)
+	}
+	if j = e.job(j.ID); j.Status != Done || j.Received != 0 {
+		t.Fatalf("%+v", j)
 	}
 }

@@ -15,6 +15,7 @@ CREATE TABLE app_jobs (
   permissions TEXT NOT NULL DEFAULT '{}',
   status TEXT NOT NULL CHECK (status IN ('queued', 'waiting', 'downloading', 'installing', 'done', 'failed', 'cancelled')),
   reason TEXT NOT NULL DEFAULT '',
+  begun TEXT NOT NULL DEFAULT '' CHECK (begun IN ('', 'new', 'over')),
   auto INTEGER NOT NULL DEFAULT 0,
   kind_by TEXT NOT NULL DEFAULT 'owner',
   actor TEXT NOT NULL DEFAULT '',

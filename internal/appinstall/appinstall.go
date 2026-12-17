@@ -11,6 +11,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/apphistory"
@@ -117,6 +118,8 @@ type Service struct {
 	stop    context.CancelFunc
 	backed  time.Time
 	holding string
+	// received counts the bytes of the download of the current job.
+	received atomic.Int64
 }
 
 func New(o Options) *Service {
@@ -139,6 +142,7 @@ type AppJob struct {
 	VersionCode int64  `json:"versionCode,omitempty"`
 	VersionName string `json:"versionName,omitempty"`
 	Size        int64  `json:"size,omitempty"`
+	Received    int64  `json:"received,omitempty" doc:"Bytes of size that came so far, only while downloading"`
 	Status      string `json:"status" enum:"queued,waiting,downloading,installing,done,failed,cancelled"`
 	Reason      string `json:"reason,omitempty" doc:"Why it waits (phone-off, agent, owner) or failed, as a code"`
 	Auto        bool   `json:"auto" doc:"Popcan started it by itself"`
@@ -314,8 +318,15 @@ func (s *Service) Jobs(ctx context.Context) (active, last []AppJob, err error) {
 		return nil, nil, err
 	}
 	active, last = make([]AppJob, 0, len(a)), make([]AppJob, 0, len(l))
+	s.mu.Lock()
+	current := s.current
+	s.mu.Unlock()
 	for _, r := range a {
-		active = append(active, view(r))
+		j := view(r)
+		if r.ID == current && r.Status == Downloading {
+			j.Received = min(s.received.Load(), r.Size)
+		}
+		active = append(active, j)
 	}
 	for _, r := range l {
 		last = append(last, view(r))
@@ -350,6 +361,7 @@ func (s *Service) Cancel(ctx context.Context, id string) error {
 	if row.Upload != "" && s.o.Phone.Running() {
 		s.discard(ctx, row.Upload)
 	}
+	_ = s.o.Queries.AppJobPrune(ctx, keepJobs)
 	s.changed()
 	return nil
 }
@@ -426,7 +438,7 @@ func (s *Service) one(ctx context.Context, r db.AppJob) {
 		s.current, s.stop = "", nil
 		s.mu.Unlock()
 	}()
-	fresh, err := s.install(run, &r)
+	fresh, err := s.install(run, ctx, &r)
 	if ctx.Err() != nil || errors.Is(err, errGone) {
 		return
 	}
@@ -448,6 +460,29 @@ func (s *Service) state(ctx context.Context, r *db.AppJob, status, reason string
 		return errGone
 	}
 	r.Status, r.Reason = status, reason
+	s.changed()
+	return nil
+}
+
+const (
+	begunNew  = "new"
+	begunOver = "over"
+)
+
+// begin remembers that the phone got the app from here on, for a server that is restarted before the phone answers.
+func (s *Service) begin(ctx context.Context, r *db.AppJob, fresh bool) error {
+	begun := begunOver
+	if fresh {
+		begun = begunNew
+	}
+	n, err := s.o.Queries.AppJobBegin(ctx, db.AppJobBeginParams{Begun: begun, Now: s.o.Now().Unix(), ID: r.ID})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return errGone
+	}
+	r.Status, r.Reason, r.Begun = Installing, "", begun
 	s.changed()
 	return nil
 }
@@ -523,8 +558,9 @@ func word(s string) string {
 	return s
 }
 
-// install takes one job as far as it goes now. fresh says the app was not there before.
-func (s *Service) install(ctx context.Context, r *db.AppJob) (fresh bool, err error) {
+// install takes one job as far as it goes now. fresh says the app was not there before. worker lives on when the job is
+// cancelled.
+func (s *Service) install(ctx, worker context.Context, r *db.AppJob) (fresh bool, err error) {
 	if r.Auto != 0 {
 		if !s.o.Auto(ctx) || !s.o.Quiet(ctx) {
 			return false, fails(Night)
@@ -536,23 +572,32 @@ func (s *Service) install(ctx context.Context, r *db.AppJob) (fresh bool, err er
 	if err := s.free(ctx, r.App); err != nil {
 		return false, err
 	}
-	resumed := r.Reason == "resumed"
 	old, err := s.installed(ctx, r.App)
 	if err != nil {
 		return false, phoneError(err)
 	}
 	fresh = old == nil
-	if old != nil && r.VersionCode > 0 && old.VersionCode == r.VersionCode && (resumed || r.Kind != File) {
-		if resumed {
-			return false, nil
+	if old != nil && r.VersionCode > 0 && old.VersionCode == r.VersionCode {
+		if r.Begun != "" {
+			fresh = r.Begun == begunNew
+			s.permit(ctx, r, fresh)
+			return fresh, nil
 		}
-		return false, errAlready
+		if r.Kind != File {
+			return false, errAlready
+		}
+	}
+	if r.Kind == Update && old == nil {
+		return false, fails("removed")
 	}
 	if r.Kind != File && old != nil && r.VersionCode > 0 && old.VersionCode > r.VersionCode {
 		return fresh, fails("older")
 	}
 	if old != nil && r.Kind != File {
-		if err := s.backup(ctx, r); err != nil {
+		if err := s.backup(worker, r); err != nil {
+			return fresh, err
+		}
+		if err := ctx.Err(); err != nil {
 			return fresh, err
 		}
 	}
@@ -601,7 +646,7 @@ func (s *Service) install(ctx context.Context, r *db.AppJob) (fresh bool, err er
 	if err := s.free(ctx, r.App); err != nil {
 		return fresh, err
 	}
-	if err := s.state(ctx, r, Installing, ""); err != nil {
+	if err := s.begin(ctx, r, old == nil); err != nil {
 		return fresh, err
 	}
 	if err := s.phoneInstall(ctx, r); err != nil {
@@ -699,6 +744,13 @@ func (s *Service) uploaded(ctx context.Context, upload string) (bool, error) {
 	return slices.ContainsFunc(us, func(u deviceapi.UploadEntry) bool { return u.ID == upload && u.Complete }), err
 }
 
+type counter struct{ n *atomic.Int64 }
+
+func (c counter) Write(b []byte) (int, error) {
+	c.n.Add(int64(len(b)))
+	return len(b), nil
+}
+
 type fetched struct {
 	body    io.ReadCloser
 	sha256  string
@@ -756,11 +808,20 @@ func (s *Service) download(ctx context.Context, r *db.AppJob) error {
 	if f.size < 1 || f.size > deviceapi.MaxUploadSize || f.sha256 == "" {
 		return fails("checksum")
 	}
+	s.received.Store(0)
+	if r.Size != f.size {
+		r.Size = f.size
+		if _, err := s.o.Queries.AppJobFound(ctx, db.AppJobFoundParams{
+			Upload: r.Upload, VersionCode: r.VersionCode, VersionName: r.VersionName, Sha256: r.Sha256, Size: r.Size, Signers: r.Signers, Now: s.o.Now().Unix(), ID: r.ID,
+		}); err != nil {
+			return err
+		}
+	}
 	if err := s.state(ctx, r, Downloading, ""); err != nil {
 		return err
 	}
 	upload := deviceapi.OwnUpload(r.ID)
-	res, err := s.o.Phone.Upload(ctx, deviceapi.UploadHeader{ID: upload, Name: r.App + ".apk", Size: f.size}, f.body)
+	res, err := s.o.Phone.Upload(ctx, deviceapi.UploadHeader{ID: upload, Name: r.App + ".apk", Size: f.size}, io.TeeReader(f.body, counter{&s.received}))
 	if err != nil {
 		if deviceapi.Code(err) != "" || ctx.Err() != nil {
 			return err
@@ -856,7 +917,7 @@ func (s *Service) byStore(ctx context.Context, r *db.AppJob, i catalogue.Install
 		return phoneError(err)
 	}
 	defer cancel()
-	if err := s.state(ctx, r, Installing, ""); err != nil {
+	if err := s.begin(ctx, r, old == nil); err != nil {
 		return err
 	}
 	err = i.Install(ctx, r.Ref)

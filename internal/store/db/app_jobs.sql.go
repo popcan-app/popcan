@@ -10,7 +10,7 @@ import (
 )
 
 const appJobActive = `-- name: AppJobActive :many
-SELECT id, app, kind, source, ref, name, upload, version_code, version_name, sha256, size, signers, permissions, status, reason, auto, kind_by, actor, label, created_at, updated_at, finished_at FROM app_jobs WHERE finished_at = 0 ORDER BY created_at, id LIMIT 500
+SELECT id, app, kind, source, ref, name, upload, version_code, version_name, sha256, size, signers, permissions, status, reason, begun, auto, kind_by, actor, label, created_at, updated_at, finished_at FROM app_jobs WHERE finished_at = 0 ORDER BY created_at, id LIMIT 500
 `
 
 func (q *Queries) AppJobActive(ctx context.Context) ([]AppJob, error) {
@@ -38,6 +38,7 @@ func (q *Queries) AppJobActive(ctx context.Context) ([]AppJob, error) {
 			&i.Permissions,
 			&i.Status,
 			&i.Reason,
+			&i.Begun,
 			&i.Auto,
 			&i.KindBy,
 			&i.Actor,
@@ -109,6 +110,24 @@ func (q *Queries) AppJobAdd(ctx context.Context, arg AppJobAddParams) (int64, er
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const appJobBegin = `-- name: AppJobBegin :execrows
+UPDATE app_jobs SET status = 'installing', reason = '', begun = ?1, updated_at = ?2 WHERE id = ?3 AND finished_at = 0
+`
+
+type AppJobBeginParams struct {
+	Begun string
+	Now   int64
+	ID    string
+}
+
+func (q *Queries) AppJobBegin(ctx context.Context, arg AppJobBeginParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, appJobBegin, arg.Begun, arg.Now, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -218,7 +237,7 @@ func (q *Queries) AppJobFound(ctx context.Context, arg AppJobFoundParams) (int64
 }
 
 const appJobGet = `-- name: AppJobGet :one
-SELECT id, app, kind, source, ref, name, upload, version_code, version_name, sha256, size, signers, permissions, status, reason, auto, kind_by, actor, label, created_at, updated_at, finished_at FROM app_jobs WHERE id = ?
+SELECT id, app, kind, source, ref, name, upload, version_code, version_name, sha256, size, signers, permissions, status, reason, begun, auto, kind_by, actor, label, created_at, updated_at, finished_at FROM app_jobs WHERE id = ?
 `
 
 func (q *Queries) AppJobGet(ctx context.Context, id string) (AppJob, error) {
@@ -240,6 +259,7 @@ func (q *Queries) AppJobGet(ctx context.Context, id string) (AppJob, error) {
 		&i.Permissions,
 		&i.Status,
 		&i.Reason,
+		&i.Begun,
 		&i.Auto,
 		&i.KindBy,
 		&i.Actor,
@@ -252,7 +272,7 @@ func (q *Queries) AppJobGet(ctx context.Context, id string) (AppJob, error) {
 }
 
 const appJobLast = `-- name: AppJobLast :many
-SELECT id, app, kind, source, ref, name, upload, version_code, version_name, sha256, size, signers, permissions, status, reason, auto, kind_by, actor, label, created_at, updated_at, finished_at FROM app_jobs WHERE finished_at > 0 ORDER BY finished_at DESC, id DESC LIMIT ?
+SELECT id, app, kind, source, ref, name, upload, version_code, version_name, sha256, size, signers, permissions, status, reason, begun, auto, kind_by, actor, label, created_at, updated_at, finished_at FROM app_jobs WHERE finished_at > 0 ORDER BY finished_at DESC, id DESC LIMIT ?
 `
 
 func (q *Queries) AppJobLast(ctx context.Context, limit int64) ([]AppJob, error) {
@@ -280,6 +300,7 @@ func (q *Queries) AppJobLast(ctx context.Context, limit int64) ([]AppJob, error)
 			&i.Permissions,
 			&i.Status,
 			&i.Reason,
+			&i.Begun,
 			&i.Auto,
 			&i.KindBy,
 			&i.Actor,
@@ -311,7 +332,7 @@ func (q *Queries) AppJobPrune(ctx context.Context, limit int64) error {
 }
 
 const appJobResume = `-- name: AppJobResume :exec
-UPDATE app_jobs SET reason = CASE status WHEN 'installing' THEN 'resumed' ELSE '' END, status = 'queued' WHERE finished_at = 0 AND status IN ('downloading', 'installing')
+UPDATE app_jobs SET reason = '', status = 'queued' WHERE finished_at = 0 AND status IN ('downloading', 'installing')
 `
 
 func (q *Queries) AppJobResume(ctx context.Context) error {
