@@ -1417,3 +1417,13 @@ An app could be open to agents or closed. The Apps section lets the owner say mo
 - **A request shows at the app it came from.** Most requests of agents name a step, not an app. The app the agent worked in is kept with the request, since a chat that waits gives the phone back.
 - **A use is a line from now on.** The audit log knew launches and changes through the API, not who worked in an app. Now each work of an agent, skill or client and each sitting of the owner is one line with its beginning and end. It holds ids, the name of the agent, skill or client, and a code. No titles, texts or screens (SEC-3). 180 days and 100000 lines. The history shows these lines and the audit log's entries about the package together; the past has only the latter.
 - **Not done, because the phone cannot:** an approximate place, a black picture or silence for one app only, chosen photos for one app, "important" notifications, and the list of apps of an Android profile. Nothing in the answers pretends otherwise.
+
+## 160. Rules, installs and history where hooks, pages and limits meet them (2026-12-17)
+
+- **An app for the owner only tells hooks nothing.** With `open: never` its notifications start no hook, end no wait of a run and are not given to a run or prompt that was queued before the rule; the task says `no-access`. With `open: ask` they do: the run then asks before it starts. An update of such an app still counts, since it says only a version. Login codes and the Inbox itself follow their own settings, as before.
+- **Nobody is asked about what a rule forbids.** A button of a widget or page whose function pays in an app with `pay: never` is refused at once. Otherwise its request names the app, so it shows there; so does a message above its sending limit.
+- **Rules hold after a wait.** Waiting for the phone can take a minute, so the rule and the app in front are checked again when the lease took longer than 100 ms. A tap meant for one app never lands in the next one.
+- **A run waits for the installer, a chat tries again.** The hook of an update starts while the install still ends, and a run cannot try again by itself. It waits up to 6 minutes.
+- **The history names what began a run:** a task, a hook, a widget, a page, the Wallet, an agent, a client or the owner, as a code. The skill stays the one who did it.
+- **A busy backup is a wait.** An update whose backup meets another backup, or files on their way back into an app, waits instead of failing. Restored files wait for an install of their app.
+- **A restored database installs nothing.** Installs that were waiting when the backup was made end as `restored`; the owner did not ask for them now. Automatic updates go on as their setting says.
