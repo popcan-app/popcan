@@ -325,6 +325,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Without the server the widgets stay, with the time of their data (not in the design, DECISIONS 141) | / | home-widgets | done |
 | panel: Show a code kept behind a tap (not in the design, DECISIONS 140) | / | widgets-reveal | done |
 | panel: A widget button with fields asks for them in a form that names the skill, and runs the function with them (not in the design) | / | widgets-tap | done |
+| panel: A widget drawn by a view offers only its declared sizes, says why it is not up to date and opens its big table with search, filters and child rows (not in the design, DECISIONS 149) | / | home-widgets, views-table | done |
 
 ## Pages/Hosting
 
@@ -626,6 +627,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Review: approve although a gate fails (not in the design) | /skills | skills-approve-anyway | done |
 | panel: Git mirror settings | /skills | skills-remote, skills-remote-put, skills-remote-rotate-key, skills-remote-reset-host-key, skills-remote-delete | done |
 | panel: Delete an integration after a confirmation that lists what goes with it (tasks, Wallet items, widgets, data) | /skills | skills-delete | done |
+| panel: Views of a skill, what they draw, when and why the last try failed (not in the design, DECISIONS 149) | /skills | views-list | done |
 | panel: A paused or held skill says why, with its app; Resume trusts the app's new signing key (not in the design) | /skills | skills-list, skills-resume | done |
 | panel: The kind of a skill, and who edits it now; take over or finish (not in the design, DECISIONS 142) | /skills | skills-list, skills-editing-take, skills-editing-end | done |
 | panel: Run trace: steps, checkpoints, flows as sketches, signals and leases (not in the design) | /skills | runs-list, traces-get | done |
@@ -762,3 +764,4 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: A card's code encodes its codeValue while its number is printed, and its balance's money value shows under the balance (not in the design) | /wallet | wallet-get, wallet-list | done |
 | panel: "Found by" names the agent connection that wrote the item (not in the design) | /wallet | wallet-get | done |
 | panel: Cards, their rows and offers without a picture take their app's launcher icon and colour, read by the server from the item's package (not in the design) | /wallet | wallet-get, wallet-list | done |
+| panel: The big table behind a Wallet item (not in the design, DECISIONS 149) | /wallet | views-table | done |

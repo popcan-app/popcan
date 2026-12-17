@@ -26,3 +26,7 @@ The Wallet: typed items agents and the owner collect — `card` (loyalty and pay
 `FuzzValidate` is the fuzz target.
 
 - Paused (DECISIONS 129): with `SetPaused`, `List` marks `paused` the items whose owner key is a paused or held skill (`skill:<slug>`), or whose `package` is not installed on the phone; the owner's own items (`by.kind` `you`) never pause. Paused items are left out of `Summary` needs and of the agent's Wallet tools, and `RunAction` refuses them with `ErrPaused` (`409 app_missing`). `OwnerCount` and `DeleteOwner` back Delete integration.
+
+## Drawn by a view
+
+`Publish` stores the items a view of a skill drew (DECISIONS 149), at most 100 with their offers: all are checked before one is written, and items of that view that it no longer draws are removed. A view carries no secret; a function gives it to `wallet.upsert`. `WalletItem.table` names the big table of an item, for the owner only.

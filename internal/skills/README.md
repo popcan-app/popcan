@@ -156,3 +156,10 @@ The module `signin` (need `devices.control`; DECISIONS 138): `request({app | sit
 - Asking after something that paid, sent or deleted in the same step, or outside steps, is an error: a run that goes on would do it again.
 - `ask.harmless(f)` lets `f` change things without being asked about, for a cart or a draft; mail and SMS are never harmless. Review shows it as code.
 - A run asks at most 20 times. A dry run stops at `confirm` and `payment`. Tests agree to everything and answer fields from `fixtures/answers.json` or with a fitting value.
+
+## Databases and views
+
+- `db.ts` declares a database with `defineDatabase` (DECISIONS 149): migrations, and the types of its tables, which are checked when the skill is saved. Migrations run before the first call or drawing that needs them.
+- `defineWidget` and `defineWallet` make views. Describe lists them among the functions with `view`, the owner approves them the same way, and only `internal/views` may call them (`CallerView`). A view gets `db` for reading and nothing else.
+- `db.from("<skill>")` reads the databases of another skill. It needs `db:read:<skill>`, which the owner approves; no wildcard and no other need covers it, and it never creates a file.
+- `widget-fit.gen.js` is the kit's own measuring of a widget (`scripts/widget-fit.ts`, made by `make gen`). `testWidget(widget)` runs it in a test for every declared size and fails on text that does not fit.
