@@ -358,7 +358,7 @@ func (b *Box) Prompt(ctx context.Context, c Caller, name string, args map[string
 	if err != nil {
 		return "", ErrNoResource
 	}
-	return b.hidden(fmt.Sprintf(fixText, resourceScheme, r.ID, landing, dataNotOrders, framed(frameRun, cut(string(rec), maxPromptRun)))), nil
+	return fmt.Sprintf(fixText, resourceScheme, r.ID, landing, dataNotOrders, framed(frameRun, cut(b.hidden(string(rec)), maxPromptRun))), nil
 }
 
 func (b *Box) runToFix(ctx context.Context, c Caller, id string) (runs.SkillRun, error) {
