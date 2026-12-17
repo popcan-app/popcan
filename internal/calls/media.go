@@ -53,7 +53,7 @@ func (s *Service) mediaPath(id string) string {
 }
 
 func (s *Service) newRecorder(id, kind string, limit time.Duration, apart bool) *recorder {
-	r := &recorder{kind: kind, path: s.mediaPath(id), sides: 1}
+	r := &recorder{kind: kind, sides: 1}
 	if apart {
 		r.sides = 2
 	}
@@ -67,12 +67,13 @@ func (s *Service) newRecorder(id, kind string, limit time.Duration, apart bool) 
 		r.err = err
 		return r
 	}
-	f, err := os.OpenFile(r.path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	path := s.mediaPath(id)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		r.err = err
 		return r
 	}
-	r.f = f
+	r.f, r.path = f, path
 	if apart {
 		r.wav, r.err = audio.NewStereoWAV(f, 2*max)
 	} else {

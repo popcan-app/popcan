@@ -51,6 +51,15 @@ func TestCreateListRestore(t *testing.T) {
 	if _, err := st.DB.ExecContext(ctx, "INSERT INTO settings (key, value, updated_at) VALUES ('server.name', 'before', 1)"); err != nil {
 		t.Fatal(err)
 	}
+	for _, q := range []string{
+		"INSERT INTO tel_accounts (id, provider, name, account, hook_id, created_at) VALUES ('ta_1', 'sip', 'Home', 'x', 'h', 1)",
+		"INSERT INTO tel_lines (id, account_id, number, label, accent, caps, created_at) VALUES ('tl_1', 'ta_1', '+15550101', 'Home', 'ok', '[]', 1)",
+		"INSERT INTO tel_calls (id, line_id, peer, direction, status, at, media) VALUES ('tc_old', 'tl_1', '+15550142', 'in', 'voicemail', 1, 'voicemail'), ('tc_gone', 'tl_1', '+15550142', 'in', 'missed', 1, '')",
+	} {
+		if _, err := st.DB.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
 	it, err := svc.Create(ctx, "manual")
 	if err != nil || it.Status != "done" || it.Size == 0 {
 		t.Fatalf("%+v %v", it, err)
@@ -90,9 +99,14 @@ func TestCreateListRestore(t *testing.T) {
 	}
 	_ = st.Close()
 	_ = os.WriteFile(filepath.Join(data, nameKey), []byte("new"), 0o600)
-	recording := filepath.Join(data, "calls", "tc_new.wav")
-	if err := errors.Join(os.MkdirAll(filepath.Dir(recording), 0o700), os.WriteFile(recording, []byte("RIFF"), 0o600)); err != nil {
-		t.Fatal(err)
+	audio := func(dir, name string) string {
+		b, _ := os.ReadFile(filepath.Join(data, dir, "calls", name))
+		return string(b)
+	}
+	for _, name := range []string{"tc_new.wav", "tc_old.wav", "tc_gone.wav", "notes.txt"} {
+		if err := errors.Join(os.MkdirAll(filepath.Join(data, "calls"), 0o700), os.WriteFile(filepath.Join(data, "calls", name), []byte(name), 0o600)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	id, err := ApplyPending(data)
 	if err != nil || id != it.ID {
@@ -104,11 +118,15 @@ func TestCreateListRestore(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(data, "restore.previous", nameKey)); string(b) != "new" {
 		t.Fatal("previous key not kept")
 	}
-	if err := os.Remove(recording); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"tc_new.wav", "tc_gone.wav"} {
+		if audio("restore.previous", name) != name || audio("", name) != "" {
+			t.Fatal("audio the restored database does not know is not with the previous one", name)
+		}
 	}
-	if b, _ := os.ReadFile(filepath.Join(data, "restore.previous", "calls", "tc_new.wav")); string(b) != "RIFF" {
-		t.Fatal("a recording of the previous state went with the sweep")
+	for _, name := range []string{"tc_old.wav", "notes.txt"} {
+		if audio("", name) != name || audio("restore.previous", name) != "" {
+			t.Fatal("a second copy would outlive the call", name)
+		}
 	}
 	st2, err := store.Open(ctx, filepath.Join(data, nameDB))
 	if err != nil {
@@ -356,25 +374,5 @@ func TestAPI(t *testing.T) {
 	}
 	if c, _ := e.Do(http.MethodGet, "/api/v1/backups/bk_nope", ""); c != 404 {
 		t.Fatalf("missing %d", c)
-	}
-}
-
-func TestCopyFileKeepsWhatIsThere(t *testing.T) {
-	dir := t.TempDir()
-	from, to := filepath.Join(dir, "a"), filepath.Join(dir, "b")
-	if err := os.WriteFile(from, []byte("RIFF"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := copyFile(from, to); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(to); string(b) != "RIFF" {
-		t.Fatalf("%q", b)
-	}
-	if err := copyFile(from, to); err == nil {
-		t.Fatal("wrote over a file")
-	}
-	if err := copyFile(filepath.Join(dir, "none"), filepath.Join(dir, "c")); err == nil {
-		t.Fatal("copied nothing")
 	}
 }

@@ -171,3 +171,23 @@ func TestTheSweepKeepsWhatItDoesNotKnow(t *testing.T) {
 		t.Fatal(len(pcm), err)
 	}
 }
+
+func TestARecorderRemovesOnlyItsOwnFile(t *testing.T) {
+	w := transcripts(t)
+	ctx := t.Context()
+	w.recorded(t, "tc_a", "voicemail", talk(2*second, 0.3))
+	outside := filepath.Join(filepath.Dir(w.svc.dir), "notes.wav")
+	if err := os.WriteFile(outside, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"tc_a", "../notes", "tc_/../../notes"} {
+		r := w.svc.newRecorder(id, "voicemail", MaxVoicemail, false)
+		r.add(0, talk(second, 0.3))
+		w.svc.saveMedia(ctx, id, r)
+		w.svc.newRecorder(id, "voicemail", MaxVoicemail, false).discard()
+		w.svc.removeMedia("../notes")
+	}
+	if _, err := os.Stat(outside); err != nil || !w.kept(t, "tc_a") {
+		t.Fatal("a recording that never started took a file of somebody else", err, w.kept(t, "tc_a"))
+	}
+}

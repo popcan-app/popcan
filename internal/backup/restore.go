@@ -2,11 +2,16 @@ package backup
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+
+	_ "modernc.org/sqlite"
 
 	"github.com/popcan-app/popcan/internal/fleet"
 )
@@ -232,7 +237,7 @@ func ApplyPending(dataDir string) (string, error) {
 	if err := os.MkdirAll(prev, 0o700); err != nil {
 		return "", err
 	}
-	if err := keepAudio(filepath.Join(dataDir, dirCalls), filepath.Join(prev, dirCalls)); err != nil {
+	if err := moveAudio(filepath.Join(staging, nameDB), filepath.Join(dataDir, dirCalls), filepath.Join(prev, dirCalls)); err != nil {
 		return "", err
 	}
 	for _, name := range []string{nameDB, nameDB + "-wal", nameDB + "-shm", nameKey, dirSkills} {
@@ -251,9 +256,8 @@ func ApplyPending(dataDir string) (string, error) {
 	return string(b), nil
 }
 
-// keepAudio links the recordings of calls next to the previous database: the restored one does not know the newer calls,
-// so their files are swept.
-func keepAudio(from, to string) error {
+// moveAudio puts the audio of calls the restored database does not know next to the previous one, before it is swept.
+func moveAudio(dbFile, from, to string) error {
 	files, err := os.ReadDir(from)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -264,33 +268,39 @@ func keepAudio(from, to string) error {
 	if err := os.MkdirAll(to, 0o700); err != nil {
 		return err
 	}
+	known := callsWithAudio(dbFile)
 	for _, f := range files {
-		if !f.Type().IsRegular() {
+		id, ok := strings.CutSuffix(f.Name(), ".wav")
+		if !ok || known[id] || !f.Type().IsRegular() {
 			continue
 		}
-		src, dst := filepath.Join(from, f.Name()), filepath.Join(to, f.Name())
-		if os.Link(src, dst) == nil {
-			continue
-		}
-		if err := copyFile(src, dst); err != nil {
+		if err := os.Rename(filepath.Join(from, f.Name()), filepath.Join(to, f.Name())); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func copyFile(from, to string) error {
-	in, err := os.Open(from)
+// callsWithAudio knows none in a database from before calls had audio.
+func callsWithAudio(dbFile string) map[string]bool {
+	out := map[string]bool{}
+	conn, err := sql.Open("sqlite", "file:"+(&url.URL{Path: dbFile}).EscapedPath()+"?mode=ro&immutable=1")
 	if err != nil {
-		return err
+		return out
 	}
-	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	defer func() { _ = conn.Close() }()
+	rows, err := conn.QueryContext(context.Background(), "SELECT id FROM tel_calls WHERE media != ''")
 	if err != nil {
-		return err
+		return out
 	}
-	_, err = io.Copy(out, in)
-	return errors.Join(err, out.Close())
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			out[id] = true
+		}
+	}
+	return out
 }
 
 func moveIfExists(from, to string) error {
