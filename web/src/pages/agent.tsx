@@ -634,7 +634,13 @@ function SettingsView({ status, onSaved }: { status: AgentStatus | undefined; on
 }
 
 export default function AgentPage({ match }: RouteProps) {
-  const [tab, setTab] = useState<AgentTab>("chats")
+  const asked = match.query.get("tab")
+  const [seen, setSeen] = useState(asked)
+  const [tab, setTab] = useState<AgentTab>(asked === "settings" ? "set" : "chats")
+  if (asked !== seen) {
+    setSeen(asked)
+    if (asked === "settings") setTab("set")
+  }
   const [error, setError] = useState<string>()
   const status = useQuery("agent-status", () => agentStatus(), 10_000)
   const connections = useQuery("agent-connections", () => agentConnections(), tab === "conn" ? 5000 : 30_000)

@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -16,12 +17,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/mailbox"
 	"github.com/popcan-app/popcan/internal/mailparse"
 	"github.com/popcan-app/popcan/internal/msgscan"
 	"github.com/popcan-app/popcan/internal/page"
 	"github.com/popcan-app/popcan/internal/secrets"
+	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -205,6 +208,9 @@ type Approval struct {
 	Title   string
 	Body    string
 	Details string
+	// Limit is the sending limit that stopped the message, Task the scheduled task it is sent for.
+	Limit *askform.AskLimit
+	Task  string
 }
 
 type Options struct {
@@ -217,8 +223,10 @@ type Options struct {
 	Images  ImageFetcher
 	Config  Config
 	Approve func(ctx context.Context, a Approval) (string, error)
-	// Auto says whether mail.agentSend auto lets a message go: it comes from a skill run that was agreed to as a whole.
+	// Auto says whether mail.agentSend auto lets a message go without asking, within the limits of Gate.
 	Auto func(ctx context.Context) bool
+	// Gate counts what goes out without asking. Without one there are no limits.
+	Gate sendlimits.Gate
 	Rand io.Reader
 	Now  func() time.Time
 	Log  *slog.Logger
@@ -235,6 +243,7 @@ type Service struct {
 	cfg       Config
 	approve   func(ctx context.Context, a Approval) (string, error)
 	auto      func(ctx context.Context) bool
+	gate      sendlimits.Gate
 	rand      io.Reader
 	now       func() time.Time
 	log       *slog.Logger
@@ -268,7 +277,7 @@ func New(o Options) *Service {
 	}
 	return &Service{
 		st: o.Store, secrets: o.Secrets, fetcher: o.Fetcher, sender: o.Sender, lister: o.Lister, watcher: o.Watcher,
-		images: o.Images, cfg: o.Config, approve: o.Approve, auto: o.Auto, rand: o.Rand, now: o.Now, log: o.Log, pushers: map[string]pusher{},
+		images: o.Images, cfg: o.Config, approve: o.Approve, auto: o.Auto, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Open{}), rand: o.Rand, now: o.Now, log: o.Log, pushers: map[string]pusher{},
 	}
 }
 

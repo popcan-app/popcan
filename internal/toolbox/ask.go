@@ -105,7 +105,11 @@ func (d Deps) askResult(ctx context.Context, c Caller, a asks.Ask, options, miss
 	if err != nil || a.Status != asks.StatusPending {
 		return res, err
 	}
-	card := askCard{askStatus: st, Who: a.Who, Text: a.Body, Options: options, Fields: a.Fields}
+	text := a.Body
+	if a.Limit != nil {
+		text = strings.TrimSpace(text + "\n\n" + a.Limit.Why())
+	}
+	card := askCard{askStatus: st, Who: a.Who, Text: text, Options: options, Fields: a.Fields}
 	card.Status = a.Status
 	if card.Options == nil {
 		card.Options = []string{}
@@ -304,6 +308,7 @@ type runRequest struct {
 	Kind    string              `json:"kind"`
 	Title   string              `json:"title"`
 	Payment *askform.AskPayment `json:"payment,omitempty"`
+	Why     string              `json:"why,omitempty"`
 	Link    string              `json:"link"`
 }
 
@@ -315,7 +320,11 @@ func (d Deps) requestsOf(ctx context.Context, r runs.SkillRun) []runRequest {
 	var out []runRequest
 	for _, a := range d.Owner.OfRun(ctx, r.ID) {
 		if a.Status == asks.StatusPending {
-			out = append(out, runRequest{ID: a.ID, Kind: a.Kind, Title: a.Title, Payment: a.Payment, Link: askLink(ctx, a)})
+			q := runRequest{ID: a.ID, Kind: a.Kind, Title: a.Title, Payment: a.Payment, Link: askLink(ctx, a)}
+			if a.Limit != nil {
+				q.Why = a.Limit.Note()
+			}
+			out = append(out, q)
 		}
 	}
 	return out

@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
+	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
@@ -230,7 +231,7 @@ func TestUnapprovedFunctionNeverRunsOnSchedule(t *testing.T) {
 	t.Cleanup(func() { _ = rs.Close() })
 	svc := tasks.New(e.Store.Q, rs, tasks.Access{Skills: sk, Tokens: e.Auth}, c.now, time.UTC)
 	rs.OnFinish(func(r runs.SkillRun) { svc.Report(context.WithoutCancel(t.Context()), r.TaskID, r.ID, r.Status) })
-	tasks.Register(e.API, svc)
+	tasks.Register(e.API, svc, nil)
 	e.Start()
 	e.Owner()
 	src := `import { fn, s } from "popcan"
@@ -312,5 +313,98 @@ func TestATaskWaitsForTheOwner(t *testing.T) {
 	}
 	if _, err := svc.CallerOf(ctx, "task_gone", ""); err == nil {
 		t.Fatal("a removed task still runs")
+	}
+}
+
+type anySkill struct{}
+
+func (anySkill) Authorize(context.Context, skills.Caller, string, string) (skills.Grant, error) {
+	return skills.Grant{}, nil
+}
+func (anySkill) Ready(context.Context, skills.Caller, string) error { return nil }
+
+type anyToken struct{}
+
+func (anyToken) TokenPrincipal(_ context.Context, id string) (auth.Principal, error) {
+	return auth.Principal{Kind: "token", TokenID: id, Scopes: []string{"*"}}, nil
+}
+
+type limitsFake map[string]sendlimits.SendLimitSet
+
+func (f limitsFake) Task(_ context.Context, id string) (sendlimits.SendLimitSet, error) {
+	return f[id], nil
+}
+
+func (f limitsFake) Tasks(context.Context) (map[string]sendlimits.SendLimitSet, error) { return f, nil }
+
+func (f limitsFake) SetTask(_ context.Context, id string, l sendlimits.SendLimitSet) error {
+	f[id] = l
+	return nil
+}
+func (f limitsFake) TaskGone(_ context.Context, id string) error { delete(f, id); return nil }
+
+func TestSendingLimitsAreTheOwners(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	s := tasks.New(st.Q, &fakeRuns{}, tasks.Access{Skills: anySkill{}, Tokens: anyToken{}, Agent: func(context.Context) []string { return []string{"*"} }}, time.Now, time.UTC)
+	f := limitsFake{}
+	s.SetLimits(f)
+	ctx := t.Context()
+	set := func(n int) *sendlimits.SendLimitSet {
+		return &sendlimits.SendLimitSet{SMS: sendlimits.SendLimits{Day: &n}}
+	}
+	in := tasks.Input{Name: "a", Kind: tasks.KindScript, Enabled: true, Cron: "0 8 * * *", Ref: "x#y"}
+	token := auth.Principal{Kind: "token", TokenID: "tok_1", Scopes: []string{"*"}}
+
+	with := in
+	with.Limits = set(3)
+	if _, err := s.Create(ctx, token, with); !errors.Is(err, tasks.ErrLimits) {
+		t.Fatal(err)
+	}
+	if _, err := s.AgentCreate(ctx, tasks.Maker{Key: "mcp:tok_1", Label: "Agent"}, with); !errors.Is(err, tasks.ErrLimits) {
+		t.Fatal(err)
+	}
+	a, err := s.Create(ctx, owner, with)
+	if err != nil || a.Limits == nil || *a.Limits.SMS.Day != 3 {
+		t.Fatalf("%+v %v", a, err)
+	}
+	for _, l := range []*sendlimits.SendLimitSet{set(9), set(1), {}} {
+		with.Limits = l
+		if _, err := s.Update(ctx, token, a.ID, with); !errors.Is(err, tasks.ErrLimits) {
+			t.Error(l, err)
+		}
+	}
+	for _, l := range []*sendlimits.SendLimitSet{nil, set(3)} {
+		with.Limits = l
+		if b, err := s.Update(ctx, token, a.ID, with); err != nil || b.Limits == nil || *b.Limits.SMS.Day != 3 {
+			t.Error("an edit by a token lost the limits", b, err)
+		}
+	}
+	for _, l := range []*sendlimits.SendLimitSet{set(4), {}} {
+		with.Limits = l
+		if _, err := s.Update(ctx, owner, a.ID, with); !errors.Is(err, tasks.ErrRecent) {
+			t.Error(l, err)
+		}
+	}
+	with.Limits = set(-1)
+	if _, err := s.Update(tasks.WithRecent(ctx), owner, a.ID, with); !errors.Is(err, tasks.ErrInvalid) {
+		t.Error(err)
+	}
+	with.Limits = set(2)
+	if b, err := s.Update(ctx, owner, a.ID, with); err != nil || *b.Limits.SMS.Day != 2 {
+		t.Error("lowering needs no fresh sign-in", b, err)
+	}
+	with.Limits = set(4)
+	if b, err := s.Update(tasks.WithRecent(ctx), owner, a.ID, with); err != nil || *b.Limits.SMS.Day != 4 {
+		t.Error(b, err)
+	}
+	if l, err := s.List(ctx); err != nil || len(l) != 1 || l[0].Limits == nil || *l[0].Limits.SMS.Day != 4 {
+		t.Error(l, err)
+	}
+	if err := s.Delete(ctx, a.ID); err != nil || len(f) != 0 {
+		t.Error(err, f)
 	}
 }

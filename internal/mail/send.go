@@ -53,36 +53,42 @@ func domainOf(addr string) string {
 }
 
 func (s *Service) Send(ctx context.Context, in MailSendInput) (MailMessage, error) {
+	m, _, err := s.send(ctx, in)
+	return m, err
+}
+
+// send also answers whether the message left, which is true as well when nobody can say.
+func (s *Service) send(ctx context.Context, in MailSendInput) (m MailMessage, left bool, err error) {
 	r, err := s.st.Q.MailAccountGet(ctx, in.Account)
 	if errors.Is(err, sql.ErrNoRows) {
-		return MailMessage{}, ErrNotFound
+		return MailMessage{}, false, ErrNotFound
 	}
 	if err != nil {
-		return MailMessage{}, err
+		return MailMessage{}, false, err
 	}
 	acc := s.toAccount(r, nil)
 	if !acc.CanSend || s.sender == nil {
-		return MailMessage{}, ErrNoSMTP
+		return MailMessage{}, false, ErrNoSMTP
 	}
 	from, err := fromAddress(acc, in.From)
 	if err != nil {
-		return MailMessage{}, err
+		return MailMessage{}, false, err
 	}
 	to, err := cleanRecipients(in.To)
 	if err != nil {
-		return MailMessage{}, err
+		return MailMessage{}, false, err
 	}
 	cc, err := cleanRecipients(in.Cc)
 	if err != nil {
-		return MailMessage{}, err
+		return MailMessage{}, false, err
 	}
 	if len(to) == 0 || len(to)+len(cc) > maxRecipients {
-		return MailMessage{}, ErrInvalid
+		return MailMessage{}, false, ErrInvalid
 	}
 	subject := textcap.Line(in.Subject, 1000)
 	body := textcap.Clean(in.Body, maxBody)
 	if body == "" && subject == "" {
-		return MailMessage{}, ErrInvalid
+		return MailMessage{}, false, ErrInvalid
 	}
 	if acc.Signature != "" {
 		body += "\n\n-- \n" + acc.Signature
@@ -92,7 +98,7 @@ func (s *Service) Send(ctx context.Context, in MailSendInput) (MailMessage, erro
 	if in.ReplyTo != "" {
 		orig, err := s.Message(ctx, in.ReplyTo)
 		if err != nil {
-			return MailMessage{}, err
+			return MailMessage{}, false, err
 		}
 		if orig.MessageID != "" {
 			inReplyTo = orig.MessageID
@@ -122,13 +128,13 @@ func (s *Service) Send(ctx context.Context, in MailSendInput) (MailMessage, erro
 	var buf bytes.Buffer
 	w, err := gomail.CreateSingleInlineWriter(&buf, h)
 	if err != nil {
-		return MailMessage{}, ErrInvalid
+		return MailMessage{}, false, ErrInvalid
 	}
 	if _, err := io.WriteString(w, body); err != nil {
-		return MailMessage{}, ErrInvalid
+		return MailMessage{}, false, ErrInvalid
 	}
 	if err := w.Close(); err != nil {
-		return MailMessage{}, ErrInvalid
+		return MailMessage{}, false, ErrInvalid
 	}
 	raw := buf.Bytes()
 	secID := r.SmtpSecretID
@@ -138,7 +144,7 @@ func (s *Service) Send(ctx context.Context, in MailSendInput) (MailMessage, erro
 	pw := ""
 	if acc.SMTP.Username != "" {
 		if pw, err = s.secrets.Value(ctx, secID, readerName); err != nil {
-			return MailMessage{}, ErrNoSMTP
+			return MailMessage{}, false, ErrNoSMTP
 		}
 	}
 	srv := mailbox.Server{Host: acc.SMTP.Host, Port: acc.SMTP.Port, Security: mailbox.Security(acc.SMTP.Security), Username: acc.SMTP.Username, Password: pw}
@@ -151,12 +157,25 @@ func (s *Service) Send(ctx context.Context, in MailSendInput) (MailMessage, erro
 		if errors.Is(err, mailbox.ErrAuth) {
 			_ = s.st.Q.MailAccountSetError(ctx, db.MailAccountSetErrorParams{Error: errAuth, SyncedAt: r.SyncedAt, ID: r.ID})
 		}
-		return MailMessage{}, ErrSend
+		return MailMessage{}, mayHaveLeft(err), ErrSend
 	}
 	id, err := s.ingest(ctx, r, raw, "sent", FolderSent, true)
 	if err != nil || id == "" {
-		return MailMessage{}, ErrSend
+		return MailMessage{}, true, ErrSend
 	}
 	s.log.Info("mail sent", "account", r.ID, "recipients", len(rcpt), "reply", inReplyTo != "")
-	return s.Message(ctx, id)
+	m, err = s.Message(ctx, id)
+	return m, true, err
+}
+
+func mayHaveLeft(err error) bool {
+	if errors.Is(err, mailbox.ErrUnsure) {
+		return true
+	}
+	for _, sure := range []error{mailbox.ErrAuth, mailbox.ErrRejected, mailbox.ErrInvalid, mailbox.ErrConnect} {
+		if errors.Is(err, sure) {
+			return false
+		}
+	}
+	return true
 }

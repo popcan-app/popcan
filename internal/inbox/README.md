@@ -6,6 +6,7 @@ The owner's inbox: approvals for risky agent steps, questions agents ask, notifi
 
 - `RequestApproval` (agent platform): creates a pending approval with a TTL (default 10 min, at most 24 h) and a random nonce. When a standing grant (`GrantKey`, created by "allow always") exists, it returns `AllowAlways` at once without creating an item.
 - Both take the agent chat that asks (`Chat`), or the chat of the context (`internal/chatref`) when empty; `PendingForChat` lists a chat's pending ones, oldest first (at most 20), for the chat view, and `SetChat` links an item to a chat that started after it (a repair the owner agreed to; only while it has none). A change card also names its skill (`Skill`). Chat and skill are display links and decide nothing (DECISIONS 97).
+- An approval may carry the sending limit that stopped a message (`limit`) and the task it is for (`taskId`), both for display only (DECISIONS 148).
 - `Withdraw` expires a pending approval or question whose asker stopped waiting and reports `expired` to its callback.
 - `Ask`: a question with up to 8 options (and optionally free text) and optional `Details` (a skill change card's patch; not with free text). `Question(id, asker, ref)` reads its status and answer back, only for the asker and ref that put it (`ask_owner` polls it).
 - `SignIn` (`internal/signin`): the copy of a sign-in request (`kind` `signin`, `signIn` is its id). Decisions, answers and replies do not apply to it; `CloseSignIn` closes it in the transaction that takes the answer.

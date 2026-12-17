@@ -99,6 +99,13 @@ type Request struct {
 	TTL time.Duration
 	// Grant lets the owner allow this kind of step always. Payments take none.
 	Grant string
+	// Once makes the owner's yes good for one call, also inside the run it was given to.
+	Once bool
+	// Limit is the sending limit that stopped a message: only the owner lets it go, whatever their switches say.
+	// It is shown and not part of what they agree to, since the count goes on.
+	Limit *askform.AskLimit
+	// Task is the scheduled task it is asked for.
+	Task string
 }
 
 type Ask struct {
@@ -109,6 +116,7 @@ type Ask struct {
 	Body       string
 	Fields     []askform.AskField
 	Payment    *askform.AskPayment
+	Limit      *askform.AskLimit
 	Answer     string
 	Who        string
 	Caller     string
@@ -181,6 +189,9 @@ func askOf(r db.OwnerAsk) Ask {
 		Item: r.Item, Auto: r.Auto == 1, Unattended: r.Unattended == 1, ExpiresAt: r.ExpiresAt, told: r.Told == 1,
 	}
 	_ = json.Unmarshal([]byte(r.Fields), &a.Fields)
+	if r.SendLimit != "" {
+		_ = json.Unmarshal([]byte(r.SendLimit), &a.Limit)
+	}
 	if r.Kind == KindPay {
 		a.Payment = &askform.AskPayment{Currency: r.Currency, To: r.Recipient}
 		if r.Known == 1 {
@@ -249,10 +260,14 @@ func (s *Service) row(c Caller, r Request, b string, now time.Time) db.AskInsert
 	if fields == nil {
 		fields = []askform.AskField{}
 	}
+	limit := ""
+	if r.Limit != nil {
+		limit = jsonOf(r.Limit)
+	}
 	return db.AskInsertParams{
 		ID: ids.New("ask_"), Kind: r.Kind, Caller: c.Key, Who: textcap.Line(c.Label, 80), Chat: c.Chat, Run: c.Run, Step: int64(r.Step), Bind: b,
 		Title: r.Title, Body: r.Body, Fields: jsonOf(fields), Amount: r.Amount, Known: b2i(r.Known), Currency: r.Currency, Recipient: r.To,
-		Status: StatusPending, Unattended: b2i(c.Unattended), CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl).Unix(),
+		Status: StatusPending, Unattended: b2i(c.Unattended), CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl).Unix(), SendLimit: limit,
 	}
 }
 
@@ -269,16 +284,16 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error)
 	s.policy.Lock()
 	defer s.policy.Unlock()
 	now, b := s.d.Now(), bind(r)
-	if a, ok := s.before(ctx, c, r.Kind, b, now); ok {
+	if a, ok := s.before(ctx, c, r, b, now); ok {
 		return a, nil
 	}
 	if old, err := s.d.Q.AskSame(ctx, db.AskSameParams{Caller: c.Key, Run: c.Run, Chat: c.Chat, Bind: b, Now: now.Unix()}); err == nil {
 		return askOf(old), nil
 	}
-	if r.Kind == KindConfirm && s.d.Inbox.Granted(ctx, r.Grant) {
+	if r.Limit == nil && r.Kind == KindConfirm && s.d.Inbox.Granted(ctx, r.Grant) {
 		return Ask{Kind: r.Kind, Status: StatusAllowed, Title: r.Title, Caller: c.Key, Chat: c.Chat}, nil
 	}
-	if r.Kind != KindQuestion {
+	if r.Limit == nil && r.Kind != KindQuestion {
 		why, err := s.allowed(ctx, r, now)
 		if err != nil {
 			return Ask{}, err
@@ -290,8 +305,20 @@ func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error)
 	return s.ask(ctx, c, r, b, now)
 }
 
+// Answered is what the owner already said to this very request, for the run or chat that goes on. It asks nothing.
+func (s *Service) Answered(ctx context.Context, c Caller, r Request) (Ask, bool) {
+	r, err := clean(r)
+	if err != nil || c.Key == "" {
+		return Ask{}, false
+	}
+	s.policy.Lock()
+	defer s.policy.Unlock()
+	return s.before(ctx, c, r, bind(r), s.d.Now())
+}
+
 // before finds the owner's own answer to this very request. It is moved to its new run, or marked used, so it counts once.
-func (s *Service) before(ctx context.Context, c Caller, kind, b string, now time.Time) (Ask, bool) {
+func (s *Service) before(ctx context.Context, c Caller, r Request, b string, now time.Time) (Ask, bool) {
+	kind := r.Kind
 	since := now.Add(-Fresh).Unix()
 	if kind == KindQuestion {
 		since = now.Add(-freshAnswer).Unix()
@@ -308,6 +335,11 @@ func (s *Service) before(ctx context.Context, c Caller, kind, b string, now time
 		}
 		if n, err := s.d.Q.AskAdopt(ctx, db.AskAdoptParams{Run: c.Run, ID: old.ID, After: c.After}); err != nil || n != 1 {
 			return Ask{}, false
+		}
+		if r.Once && old.Status == StatusAllowed {
+			if n, err := s.d.Q.AskUse(ctx, old.ID); err != nil || n != 1 {
+				return Ask{}, false
+			}
 		}
 		old.Run = c.Run
 		return askOf(old), true
@@ -452,7 +484,7 @@ func (s *Service) ask(ctx context.Context, c Caller, r Request, b string, now ti
 	} else {
 		var t inbox.Ticket
 		t, err = s.d.Inbox.RequestApproval(ctx, inbox.ApprovalRequest{
-			Asker: Asker, Ref: row.ID, Sender: row.Who, SenderKey: "agent:" + c.Key, Title: r.Title, Body: r.Body, Details: r.Details, TTL: ttl, Chat: c.Chat, GrantKey: r.Grant,
+			Asker: Asker, Ref: row.ID, Sender: row.Who, SenderKey: "agent:" + c.Key, Title: r.Title, Body: r.Body, Details: r.Details, TTL: ttl, Chat: c.Chat, GrantKey: r.Grant, Limit: r.Limit, TaskID: r.Task,
 			Payment: askOf(db.OwnerAsk{Kind: r.Kind, Known: row.Known, Amount: row.Amount, Currency: row.Currency, Recipient: row.Recipient}).Payment,
 		})
 		row.Item = t.ID

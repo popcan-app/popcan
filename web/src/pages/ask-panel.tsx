@@ -5,11 +5,13 @@ import { AskHead } from "../cards/ask"
 import { answerText, inboxItemOf, type AskCardData, type AskStatus } from "../cards/ask-model"
 import { t } from "../i18n"
 import { useQuery } from "../lib/use-query"
+import { LimitNote } from "./send-limits"
 
 /** What an approval would do: the payment first, then what it was called with. */
-export function ApprovalDetails({ item }: { item: Pick<InboxItem, "payment" | "details"> }) {
+export function ApprovalDetails({ item }: { item: Pick<InboxItem, "payment" | "details" | "limit"> }) {
   return (
     <div className="grid min-w-0 gap-2.5">
+      {item.limit && <LimitNote limit={item.limit} />}
       {item.payment && <PaymentRows payment={item.payment} />}
       {item.details && (
         <pre

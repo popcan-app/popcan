@@ -3,6 +3,7 @@ package mailbox
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -14,6 +15,8 @@ var (
 	ErrProtocol = errors.New("mailbox: server error")
 	ErrRejected = errors.New("mailbox: message rejected")
 	ErrInvalid  = errors.New("mailbox: invalid settings")
+	// ErrUnsure is an ErrConnect after the whole message was handed over: it may have been delivered.
+	ErrUnsure = fmt.Errorf("%w before it confirmed the message", ErrConnect)
 )
 
 type Security string

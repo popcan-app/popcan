@@ -331,6 +331,32 @@ export type MessageKey =
   | "approvals.pays.confirm.title"
   | "approvals.pays.description"
   | "approvals.pays.label"
+  | "approvals.send.change"
+  | "approvals.send.count"
+  | "approvals.send.description"
+  | "approvals.send.error"
+  | "approvals.send.link.description"
+  | "approvals.send.link.label"
+  | "approvals.send.mail.day"
+  | "approvals.send.mail.month"
+  | "approvals.send.mail.stopped"
+  | "approvals.send.mail.stoppedTask"
+  | "approvals.send.mail.week"
+  | "approvals.send.none"
+  | "approvals.send.once"
+  | "approvals.send.sms.day"
+  | "approvals.send.sms.month"
+  | "approvals.send.sms.stopped"
+  | "approvals.send.sms.stoppedTask"
+  | "approvals.send.sms.week"
+  | "approvals.send.title"
+  | "approvals.send.used.day"
+  | "approvals.send.used.month"
+  | "approvals.send.used.week"
+  | "approvals.send.usedFree.day"
+  | "approvals.send.usedFree.month"
+  | "approvals.send.usedFree.week"
+  | "approvals.send.warning"
   | "approvals.title"
   | "apps.action.disable"
   | "apps.action.enable"
@@ -3487,6 +3513,10 @@ export type MessageKey =
   | "tasks.script.timeout"
   | "tasks.script.timeoutValue"
   | "tasks.script.title"
+  | "tasks.send.description"
+  | "tasks.send.openRequest"
+  | "tasks.send.title"
+  | "tasks.send.waiting"
   | "tasks.when.title"
   | "ui.accessMatrix.cellLabel"
   | "ui.accessMatrix.empty"
@@ -5455,6 +5485,17 @@ export interface MessageArgs {
   "agentp.status": { model: string | number; ready: "yes" | (string & {}); running: number }
   "agentp.tool.images": { count: number }
   "approvals.expire.value": { minutes: string | number }
+  "approvals.send.count": { count: number }
+  "approvals.send.mail.stopped": { use: string | number }
+  "approvals.send.mail.stoppedTask": { name: string | number; use: string | number }
+  "approvals.send.sms.stopped": { use: string | number }
+  "approvals.send.sms.stoppedTask": { name: string | number; use: string | number }
+  "approvals.send.used.day": { limit: string | number; used: string | number }
+  "approvals.send.used.month": { limit: string | number; used: string | number }
+  "approvals.send.used.week": { limit: string | number; used: string | number }
+  "approvals.send.usedFree.day": { used: string | number }
+  "approvals.send.usedFree.month": { used: string | number }
+  "approvals.send.usedFree.week": { used: string | number }
   "apps.action.updateFailed": { code: string | number }
   "apps.contacts.chosen": { count: number }
   "apps.contacts.picked": { count: number }
@@ -5938,6 +5979,7 @@ export interface MessageArgs {
   "tasks.schedule.window": { every: string | number; from: string | number; to: string | number }
   "tasks.schedule.windowDays": { days: string | number; every: string | number; from: string | number; to: string | number }
   "tasks.script.timeoutValue": { minutes: string | number }
+  "tasks.send.waiting": { count: number }
   "ui.accessMatrix.cellLabel": { capability: string | number; description: "none" | (string & {}); row: string | number }
   "ui.accessMatrix.moreRows": { count: string | number }
   "ui.accountCard.menu": { name: string | number }

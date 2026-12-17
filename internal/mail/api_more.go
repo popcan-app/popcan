@@ -167,7 +167,7 @@ func registerMore(s *api.Server, svc *Service) {
 			}
 			return &struct{}{}, apiErr(svc.Unblock(ctx, in.Sender))
 		})
-	api.Register(s, op("mail-agent-send", http.MethodPost, "/api/v1/mail/agent-send", "Ask to send a message; it waits in the owner's Inbox and is sent only if the owner allows it", "mail.write"),
+	api.Register(s, op("mail-agent-send", http.MethodPost, "/api/v1/mail/agent-send", "Send a message within the owner's limits; above them, or when the owner wants to be asked, it waits in their Inbox (status pending, note says which limit). Do not send it again or split it up", "mail.write"),
 		func(ctx context.Context, in *struct{ Body MailSendInput }) (*struct{ Body MailAgentSend }, error) {
 			r, err := svc.RequestSend(ctx, in.Body)
 			if err != nil {

@@ -136,6 +136,7 @@ import {
   type ReadPolicy,
   type SendPolicy,
 } from "./sip-model"
+import { LimitsLink } from "./send-limits"
 
 type Tab = "sms" | "calls" | "lines"
 
@@ -1072,6 +1073,7 @@ function AgentsGroup({ overview }: { overview: NumbersOverview }) {
           onValueChange={(v) => put("numbers.agentsSendSms", v)}
         />
       </SettingsRow>
+      <LimitsLink />
       <SettingsRow label={t("inbox.calls.agents.answer.label")} description={laterReason()}>
         <SettingsSelect
           label={t("inbox.calls.agents.answer.aria")}

@@ -6,5 +6,6 @@ What a question to the owner is made of (DECISIONS 139): fields, the answer to t
 - `Decode` reads the owner's answer, which is untrusted: only the asked fields, each of its kind, within its options and range, at most 16 KiB.
 - `Missing` makes fields for the required parameters of a function that were not given, and names those no field fits.
 - `Amount` reads a decimal amount into thousandths without floating point: up to nine digits and three decimals, no sign or exponent.
+- `AskLimit` is the sending limit that stopped a message, with its words: `Text` ("5 of 5 SMS today"), `Note` for the agent and `Why` for the owner.
 
 Fuzz targets: `FuzzDecode`, `FuzzAmount`, `FuzzMissing`.

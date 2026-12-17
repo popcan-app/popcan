@@ -34,7 +34,7 @@ const (
 	SendNever   = "never"
 	SendAsk     = "ask"
 	SendReplies = "replies"
-	// SendAuto lets skills send once their run was agreed to, and asks about everybody else.
+	// SendAuto lets messages go within the limits, and asks above them.
 	SendAuto    = "auto"
 	LeaksAsk    = "ask"
 	LeaksAuto   = "auto"

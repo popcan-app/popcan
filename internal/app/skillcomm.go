@@ -138,7 +138,7 @@ func (s skillMail) send(ctx context.Context, c skills.CommCaller, in mail.MailSe
 	}
 	switch r.Status {
 	case mail.OutboxPending:
-		return skills.SendResult{Status: skills.SendPending, ID: r.ID}, nil
+		return skills.SendResult{Status: skills.SendPending, ID: r.ID, Note: r.Note}, nil
 	case mail.OutboxSent:
 		return skills.SendResult{Status: skills.SendSent, ID: r.Message}, nil
 	}
@@ -259,7 +259,7 @@ func (s skillSMS) Send(ctx context.Context, c skills.CommCaller, from, to, text 
 	}
 	switch r.Status {
 	case numbers.StatusPending:
-		return skills.SendResult{Status: skills.SendPending, ID: r.Approval}, nil
+		return skills.SendResult{Status: skills.SendPending, ID: r.Approval, Note: r.Note}, nil
 	case numbers.StatusSent:
 		id := ""
 		if r.Thread != nil && len(r.Thread.Messages) > 0 {

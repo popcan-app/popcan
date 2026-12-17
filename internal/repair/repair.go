@@ -418,7 +418,7 @@ func (s *Service) resume(ctx context.Context, r runs.SkillRun, w *work.Work) (ru
 	}
 	req := runs.Request{
 		Ref: r.Ref, Params: r.Params, Caller: skills.Caller{Kind: "agent", ID: agent.CallerID}, CallerLabel: agent.CallerLabel, Profile: r.Profile, Display: r.Display,
-		Resume: &skills.Resume{From: from, Steps: steps}, ResumeOf: r.ID, Work: w,
+		Resume: &skills.Resume{From: from, Steps: steps}, ResumeOf: r.ID, Work: w, ForTask: r.ForTask,
 	}
 	x, err := s.d.Runs.Submit(ctx, req)
 	if err != nil {

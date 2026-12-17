@@ -8,6 +8,7 @@ import (
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/exitspeed"
+	"github.com/popcan-app/popcan/internal/sendlimits"
 )
 
 // AgentsImage is the image skills run in. Its protocol must be runner.Version.
@@ -123,9 +124,20 @@ var Builtin = []Def{
 	{Key: "approvals.payLimit", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "approvals", Owner: true, Fresh: always},
 	{Key: "approvals.payDayLimit", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "approvals", Owner: true, Fresh: always},
 	{Key: "approvals.payCurrency", Kind: String, Default: "EUR", Group: "approvals", Owner: true, Check: currency, Fresh: always},
+	{Key: "approvals.smsDay", Kind: String, Default: "5", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
+	{Key: "approvals.smsWeek", Kind: String, Default: "20", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
+	{Key: "approvals.smsMonth", Kind: String, Default: "50", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
+	{Key: "approvals.mailDay", Kind: String, Default: "20", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
+	{Key: "approvals.mailWeek", Kind: String, Default: "60", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
+	{Key: "approvals.mailMonth", Kind: String, Default: "200", Group: "approvals", Owner: true, Check: sendLimit, Fresh: always},
 }
 
 func always(string) bool { return true }
+
+func sendLimit(v string) error {
+	_, err := sendlimits.Parse(v)
+	return err
+}
 
 func currency(v string) error {
 	if !askform.Currency(v) {

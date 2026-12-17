@@ -44,6 +44,7 @@ import {
   devicesProfilesList,
   runsCancel,
   runsList,
+  sendLimits,
   settingsList,
   skillsList,
   tasksCreate,
@@ -56,6 +57,7 @@ import {
   usageGet,
   type DeviceAndroidProfile,
   type Input as TaskInput,
+  type SendUsage,
   type Skill,
   type Task,
 } from "../api/api.gen"
@@ -66,7 +68,10 @@ import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import { needsReauth, Reauth } from "../shell/reauth"
 import { riskyLabel, riskyMode, settingMap, type RiskyMode } from "./agent-model"
+import { LimitFields, LimitNote } from "./send-limits"
+import { limitsDraft, limitsOf } from "./send-limits-model"
 import { money, tokens } from "./usage-model"
 import {
   budgetOf,
@@ -160,6 +165,7 @@ function TaskEditor({
   zone,
   budget,
   risky,
+  usage,
   onSaved,
 }: {
   task: Task
@@ -169,6 +175,7 @@ function TaskEditor({
   zone: { offsetMinutes: number; label?: string }
   budget?: TaskBudget
   risky?: RiskyMode
+  usage: SendUsage | undefined
   onSaved: (t: Task) => void
 }) {
   const [ref, setRef] = useState(task.ref ?? "")
@@ -180,12 +187,16 @@ function TaskEditor({
   const scheduleOk = validateSchedule(schedule, EVENTS).length === 0
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const [limits, setLimits] = useState(() => limitsDraft(task.sendLimits))
+  const [again, setAgain] = useState(false)
+  const sendSet = limitsOf(limits)
   const parsed = parseParams(params)
   const save = () => {
     if (!parsed.ok) {
       setError(t("tasks.edit.badParams"))
       return
     }
+    if (!sendSet) return
     const profileNum = Number(profile)
     const body: TaskInput = {
       ...inputOf(task),
@@ -195,12 +206,13 @@ function TaskEditor({
       profile: Number.isInteger(profileNum) && profileNum >= 0 && profileNum <= 999 ? profileNum : 0,
       cron: schedule.kind === "event" ? undefined : toCron(schedule),
       event: schedule.kind === "event" ? schedule.event : undefined,
+      sendLimits: sendSet,
     }
     setBusy(true)
     setError(undefined)
     tasksUpdate({ id: task.id }, body)
       .then(onSaved)
-      .catch((err: unknown) => setError(errText(err)))
+      .catch((err: unknown) => (needsReauth(err) ? setAgain(true) : setError(errText(err))))
       .finally(() => setBusy(false))
   }
   const refOptions = ref && !refs.includes(ref) ? [ref, ...refs] : refs
@@ -296,13 +308,17 @@ function TaskEditor({
           />
         </Section>
       </div>
+      <Section title={t("tasks.send.title")}>
+        <p className="text-sm text-muted-foreground">{t("tasks.send.description")}</p>
+        <LimitFields draft={limits} usage={usage} onChange={setLimits} />
+      </Section>
       {task.agent && (
         <p className="min-w-0 text-sm text-muted-foreground">
           {t("tasks.edit.agentNote", { name: madeBy(task) ?? "" })}
         </p>
       )}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Button variant="primary" disabled={busy || !parsed.ok || !scheduleOk} onClick={save}>
+        <Button variant="primary" disabled={busy || !parsed.ok || !scheduleOk || !sendSet} onClick={save}>
           {t("common.action.save")}
         </Button>
         {error && (
@@ -311,6 +327,7 @@ function TaskEditor({
           </p>
         )}
       </div>
+      <Reauth open={again} onOpenChange={setAgain} onDone={save} />
     </div>
   )
 }
@@ -517,6 +534,22 @@ function NewTaskDialog({
   )
 }
 
+function TaskWaiting({ waiting }: { waiting: SendUsage["waiting"] }) {
+  const first = waiting[0]
+  if (!first) return null
+  return (
+    <div className="mb-3 grid min-w-0 justify-items-start gap-2">
+      <LimitNote limit={first.limit} />
+      <Button size="sm" variant="primary" onClick={() => navigate(`/inbox/${encodeURIComponent(first.item)}`)}>
+        {t("tasks.send.openRequest")}
+      </Button>
+      {waiting.length > 1 && (
+        <p className="text-sm text-muted-foreground">{t("tasks.send.waiting", { count: waiting.length })}</p>
+      )}
+    </div>
+  )
+}
+
 const listIcon = <ListChecks aria-hidden />
 
 const setSelectedId = (id: string | undefined) => navigate(taskPath(id))
@@ -558,6 +591,11 @@ export default function TasksPage({ match }: RouteProps) {
         .map(runOfChat)
     },
     5000,
+  )
+  const send = useQuery(
+    `task-send:${task?.id ?? ""}`,
+    async () => (task ? sendLimits({ task: task.id }) : undefined),
+    10_000,
   )
   const runList = runs.data ?? []
   const run = runList.find((r) => r.id === runId) ?? runList[0]
@@ -703,6 +741,7 @@ export default function TasksPage({ match }: RouteProps) {
                   {actionError}
                 </p>
               )}
+              <TaskWaiting waiting={send.data?.waiting ?? []} />
               <TaskEditor
                 key={`${task.id}:${task.updatedAt}`}
                 task={task}
@@ -712,7 +751,11 @@ export default function TasksPage({ match }: RouteProps) {
                 zone={zone}
                 budget={task.kind === "agent" ? budgetOf(usage.data, task.id) : undefined}
                 risky={settings.data && riskyMode(settingMap(settings.data))}
-                onSaved={list.reload}
+                usage={send.data}
+                onSaved={() => {
+                  list.reload()
+                  send.reload()
+                }}
               />
               <section className="mt-3 grid min-w-0 gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">

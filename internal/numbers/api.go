@@ -201,7 +201,7 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 			}
 			return &struct{}{}, apiErr(svc.Block(ctx, in.Body.Number, in.Body.Blocked))
 		})
-	api.Register(s, op("numbers-send", http.MethodPost, "/api/v1/numbers/send", "Send an SMS from a line; an agent's send follows the owner's policy and may wait for approval", "numbers.write"),
+	api.Register(s, op("numbers-send", http.MethodPost, "/api/v1/numbers/send", "Send an SMS from a line; an agent's send follows the owner's policy and limits, and above a limit it waits in their Inbox (status pending, note says which limit). Do not send it again or split it up", "numbers.write"),
 		func(ctx context.Context, in *struct{ Body SmsSendInput }) (*struct{ Body SmsSendResult }, error) {
 			r, err := svc.Send(ctx, viewer(ctx), in.Body)
 			if err != nil {

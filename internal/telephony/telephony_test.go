@@ -2,6 +2,9 @@ package telephony
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -112,4 +115,25 @@ func FuzzParseMoney(f *testing.F) {
 			t.Fatalf("out of range: %d", m.Micros)
 		}
 	})
+}
+
+func TestOnlyAFailedDialIsCertain(t *testing.T) {
+	get := func(url string) error {
+		req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
+		_, _, err := Do(t.Context(), http.DefaultClient, req)
+		return err
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		c, _, err := http.NewResponseController(w).Hijack()
+		if err == nil {
+			_ = c.Close()
+		}
+	}))
+	if err := get(srv.URL); !errors.Is(err, ErrUnsure) || !errors.Is(err, ErrConnect) {
+		t.Fatal("the server had the request", err)
+	}
+	srv.Close()
+	if err := get(srv.URL); !errors.Is(err, ErrConnect) || errors.Is(err, ErrUnsure) {
+		t.Fatal("nobody answered the dial", err)
+	}
 }
