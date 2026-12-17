@@ -22,4 +22,4 @@ The adapter of the GitHub Copilot CLI, unmodified and signed in by the owner.
 - GitHub Enterprise with data residency (`ghe.com`) is not supported.
 - Not checked, because it needs an account: a real answer over `githubcopilot.com` and the words of every plan's limit.
 
-`testdata/` is output of the real CLI (1.0.128) through `start` against a scripted model, without its lists of skills and notices. To move to a new version change the version and all four checksums, record the files again and run `TestITWorkspaceIsData` (`internal/app`, tag `it`, `POPCAN_IT_AGENTS=1`).
+`testdata/` is output of the real CLI (1.0.128) through `start` against a scripted model, without its lists of skills and notices. `refused` is GitHub's own answer to a made-up token, and `offline` the same without a network. To move to a new version change the version and all four checksums, record the files again and run `TestITWorkspaceIsData` (`internal/app`, tag `it`, `POPCAN_IT_AGENTS=1`).
