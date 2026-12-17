@@ -170,7 +170,7 @@ function Detail({
   }
   const meta = metaOf(item, now)
   let body: ReactNode = (
-    <p dir="auto" className="min-w-0 text-base leading-relaxed [overflow-wrap:anywhere]">
+    <p dir="auto" className="min-w-0 text-base leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">
       {item.body}
     </p>
   )
