@@ -33,6 +33,7 @@ import (
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -110,7 +111,7 @@ func newSignInEnv(t *testing.T) *signInEnv {
 	}
 	_ = st.Close()
 	e := &signInEnv{t: t, dir: dir, log: &lockedBuffer{}, wire: &lockedBuffer{}}
-	if e.a, err = Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, db, slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug}))); err != nil {
+	if e.a, err = Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, db, slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})), WithScripts(runnertest.New(t))); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = e.a.Close() })
