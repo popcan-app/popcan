@@ -71,6 +71,7 @@ type State struct {
 	Browsers      map[int]BrowserTab
 	System        SystemState
 	Services      ServicesState
+	Store         StoreState
 }
 
 type PeerPipe struct {
@@ -146,6 +147,7 @@ func New(st State) *Server {
 	s.browserHandlers()
 	s.systemHandlers()
 	s.serviceHandlers()
+	s.storeHandlers()
 	s.boot()
 	return s
 }
@@ -636,9 +638,26 @@ func (s *Server) builtin() {
 	s.appControl()
 	s.appSettings()
 	s.handlers["packages.list"] = func(c *Call) (any, error) {
+		var p struct {
+			AllUsers bool `json:"allUsers"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, err
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		out := slices.Clone(s.st.Packages)
+		out := []deviceapi.Package{}
+		for _, x := range s.st.Packages {
+			switch {
+			case p.AllUsers:
+				x.Users = storeUsers(x)
+			case x.In(0):
+				x.Users = nil
+			default:
+				continue
+			}
+			out = append(out, x)
+		}
 		slices.SortFunc(out, func(a, b deviceapi.Package) int { return strings.Compare(a.Package, b.Package) })
 		return map[string]any{"packages": out}, nil
 	}
@@ -727,12 +746,19 @@ func (s *Server) builtin() {
 		var p struct {
 			Package  string `json:"package"`
 			KeepData bool   `json:"keepData"`
+			User     int    `json:"user"`
 		}
 		if err := decode(c, &p); err != nil {
 			return nil, err
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		if at := slices.IndexFunc(s.st.Packages, func(x deviceapi.Package) bool { return x.Package == p.Package }); at < 0 || !s.st.Packages[at].In(p.User) {
+			return nil, notFound()
+		} else if left := slices.DeleteFunc(storeUsers(s.st.Packages[at]), func(u int) bool { return u == p.User }); p.User > 0 && len(left) > 0 {
+			s.st.Packages[at].Users = left
+			return map[string]any{"package": p.Package, "keptData": p.KeepData, "user": p.User}, nil
+		}
 		n := len(s.st.Packages)
 		s.st.Packages = slices.DeleteFunc(s.st.Packages, func(x deviceapi.Package) bool { return x.Package == p.Package })
 		if len(s.st.Packages) == n {

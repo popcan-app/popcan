@@ -1,5 +1,7 @@
 package deviceapi
 
+import "slices"
+
 type Display struct {
 	ID     int    `json:"id"`
 	Name   string `json:"name,omitempty"`
@@ -181,6 +183,13 @@ type Package struct {
 	FirstInstall int64    `json:"firstInstall"`
 	LastUpdate   int64    `json:"lastUpdate"`
 	Signers      []string `json:"signers,omitempty" doc:"SHA-256 digests of the signing certificates, lower-case hex"`
+	Lineage      []string `json:"signerLineage,omitempty" doc:"Earlier certificates of the same signer, when it rotated its key"`
+	Users        []int    `json:"users,omitempty" doc:"The Android profiles that have the app, 0 for the main one; missing when only the main one was asked for"`
+}
+
+// In says whether an Android profile has the app.
+func (p Package) In(user int) bool {
+	return len(p.Users) == 0 && user == 0 || slices.Contains(p.Users, user)
 }
 
 type PackageInfo struct {

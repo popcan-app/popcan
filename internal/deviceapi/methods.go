@@ -187,13 +187,28 @@ func (c *Client) Tasks(ctx context.Context, display *int) ([]Task, error) {
 }
 
 func (c *Client) Packages(ctx context.Context, thirdParty bool) ([]Package, error) {
+	return c.packages(ctx, map[string]bool{"thirdParty": thirdParty})
+}
+
+// AllPackages counts in the apps only an Android profile has, where the phone can tell.
+func (c *Client) AllPackages(ctx context.Context, thirdParty bool) ([]Package, error) {
+	if !c.Hello().Has(FeaturePackageUsers) {
+		return c.Packages(ctx, thirdParty)
+	}
+	return c.packages(ctx, map[string]bool{"thirdParty": thirdParty, "allUsers": true})
+}
+
+func (c *Client) packages(ctx context.Context, p map[string]bool) ([]Package, error) {
 	var out struct {
 		Packages []Package `json:"packages"`
 	}
-	err := c.Call(ctx, "packages.list", map[string]bool{"thirdParty": thirdParty}, &out)
+	err := c.Call(ctx, "packages.list", p, &out)
 	ps := capSlice(out.Packages, 5000)
 	for i := range ps {
-		ps[i].Signers = cleanSigners(ps[i].Signers)
+		ps[i].Signers, ps[i].Lineage = cleanSigners(ps[i].Signers), cleanSigners(ps[i].Lineage)
+		if ps[i].Users != nil {
+			ps[i].Users = storeUsers(ps[i].Users)
+		}
 	}
 	return ps, err
 }
@@ -240,6 +255,17 @@ func (c *Client) PackageInfo(ctx context.Context, upload string) (PackageInfo, e
 
 func (c *Client) Uninstall(ctx context.Context, pkg string, keepData bool) error {
 	return c.Call(ctx, "packages.uninstall", map[string]any{"package": pkg, "keepData": keepData}, nil)
+}
+
+// UninstallUser removes an app from one Android profile and leaves it to the others.
+func (c *Client) UninstallUser(ctx context.Context, pkg string, user int) error {
+	if !ValidPackage(pkg) || user < 1 || user > MaxProfileUser {
+		return ErrInvalid
+	}
+	if !c.Hello().Has(FeaturePackageUsers) {
+		return &Error{Code: "unsupported"}
+	}
+	return c.Call(ctx, "packages.uninstall", map[string]any{"package": pkg, "user": user}, nil)
 }
 
 func (c *Client) Uploads(ctx context.Context) ([]UploadEntry, error) {
