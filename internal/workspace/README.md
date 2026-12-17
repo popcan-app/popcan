@@ -4,16 +4,16 @@ The rules of the one git repository that holds everything agents write (DECISION
 
 ## Layout (`paths.go`)
 
-| Path | What |
-|---|---|
-| `apps/<package>/`, `browser/<slug>/`, `workflows/<slug>/` | modules (skills), one folder each |
-| `shared/` | code several modules import |
-| `tasks/<slug>/TASK.md` | prompt tasks; the format is reserved, nothing runs them yet |
-| `widgets/`, `pages/` | reserved, refused for now |
-| `.agents/` | `rules/`, `skills/`, `workflows/`, `decisions.md` |
-| `AGENTS.local.md`, `package.json` | the owner's notes; the manifest |
-| `AGENTS.md`, `tsconfig.json`, `.popcan/` | written by Popcan when read, never committed |
-| `runs/`, `node_modules/`, `.popcan/` | ignored through the committed `.gitignore` |
+| Path                                                      | What                                                        |
+| --------------------------------------------------------- | ----------------------------------------------------------- |
+| `apps/<package>/`, `browser/<slug>/`, `workflows/<slug>/` | modules (skills), one folder each                           |
+| `shared/`                                                 | code several modules import                                 |
+| `tasks/<slug>/TASK.md`                                    | prompt tasks; the format is reserved, nothing runs them yet |
+| `widgets/`, `pages/`                                      | reserved, refused for now                                   |
+| `.agents/`                                                | `rules/`, `skills/`, `workflows/`, `decisions.md`           |
+| `AGENTS.local.md`, `package.json`                         | the owner's notes; the manifest                             |
+| `AGENTS.md`, `tsconfig.json`, `.popcan/`                  | written by Popcan when read, never committed                |
+| `runs/`, `node_modules/`, `.popcan/`                      | ignored through the committed `.gitignore`                  |
 
 Outside git a module keeps its slug (`com-vinted`). `AppSlug` turns a package into one, so `com.vinted#watch` and `com-vinted#watch` are the same function. No path may hold a symlink, a `.git` entry or a dot segment; `.agents` at the root is the one exception.
 
