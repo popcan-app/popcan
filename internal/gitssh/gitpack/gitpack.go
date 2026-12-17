@@ -357,10 +357,11 @@ func (p *reader) resolve(base Base) error {
 			}
 			if o, err := base(h); err == nil {
 				queue = append(queue, ready{h, -1, o})
+				// One at a time: the bases are not counted as what the push brought.
+				if err := run(); err != nil {
+					return err
+				}
 			}
-		}
-		if err := run(); err != nil {
-			return err
 		}
 	}
 	// What is left hangs on a file that was too big to keep; without one the pack is wrong.

@@ -448,3 +448,29 @@ func FuzzParseKey(f *testing.F) {
 		}
 	})
 }
+
+// TestStrangersTakeNoPlace: whoever opens connections and says nothing must not keep the owner out.
+func TestStrangersTakeNoPlace(t *testing.T) {
+	t.Parallel()
+	b := access(t, Limits{Conns: 2, Waiting: 3, PerMinute: 1000, Handshake: time.Minute}, &repo{})
+	b.open(t)
+	for range 10 {
+		c, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", b.a.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = c.Close() })
+	}
+	for range 2 {
+		b.must(t)
+	}
+	if _, err := b.dial(User, b.key); err == nil {
+		t.Error("more signed-in connections than allowed")
+	}
+	b.a.server.mu.Lock()
+	n := len(b.a.server.conns)
+	b.a.server.mu.Unlock()
+	if n > 5 {
+		t.Error("strangers have no limit:", n)
+	}
+}

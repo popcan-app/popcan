@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -19,7 +20,10 @@ const User = "git"
 
 // Limits bound what clients can take from the server. Zero fields get the defaults.
 type Limits struct {
-	Conns int
+	// Conns are the connections that signed in, Waiting the ones that have not yet. A new one takes the place of the
+	// oldest that waits, so strangers who say nothing cannot keep the owner out.
+	Conns   int
+	Waiting int
 	// PerMinute and Failed count the connections and the refused ones of one address in a minute.
 	PerMinute int
 	Failed    int
@@ -42,6 +46,7 @@ func (l Limits) filled() Limits {
 		}
 	}
 	num(&l.Conns, 8)
+	num(&l.Waiting, 16)
 	num(&l.PerMinute, 60)
 	num(&l.Failed, 20)
 	span(&l.Handshake, 10*time.Second)
@@ -70,7 +75,9 @@ type Server struct {
 	ln    net.Listener
 	stop  context.CancelFunc
 	conns map[*conn]bool
-	done  sync.WaitGroup
+	// waiting are those of conns that have not signed in, oldest first.
+	waiting []*conn
+	done    sync.WaitGroup
 
 	rateMu sync.Mutex
 	window int64
@@ -197,8 +204,6 @@ type conn struct {
 	net.Conn
 	key  string
 	end  time.Time
-	once sync.Once
-	free func()
 	mu   sync.Mutex
 	wait time.Duration
 }
@@ -236,9 +241,23 @@ func (c *conn) Write(p []byte) (int, error) {
 	return n, err
 }
 
-func (c *conn) Close() error {
-	c.once.Do(c.free)
-	return c.Conn.Close()
+// signIn gives a connection one of the places of the signed-in ones.
+func (s *Server) signIn(c *conn, key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.conns)-len(s.waiting) >= s.o.Limits.Conns {
+		return false
+	}
+	s.waiting = slices.DeleteFunc(s.waiting, func(w *conn) bool { return w == c })
+	c.key = key
+	return true
+}
+
+func (s *Server) forget(c *conn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.conns, c)
+	s.waiting = slices.DeleteFunc(s.waiting, func(w *conn) bool { return w == c })
 }
 
 func (s *Server) accept(ctx context.Context, ln net.Listener, key ssh.Signer) {
@@ -261,21 +280,25 @@ func (s *Server) accept(ctx context.Context, ln net.Listener, key ssh.Signer) {
 			return t.conns <= s.o.Limits.PerMinute && t.failed < s.o.Limits.Failed
 		})
 		c := &conn{Conn: nc, end: time.Now().Add(s.o.Limits.Total)}
-		c.free = func() {}
 		s.mu.Lock()
-		if !ok || ctx.Err() != nil || len(s.conns) >= s.o.Limits.Conns {
+		if !ok || ctx.Err() != nil {
 			s.mu.Unlock()
 			_ = nc.Close()
 			continue
 		}
+		if len(s.waiting) >= s.o.Limits.Waiting {
+			old := s.waiting[0]
+			s.waiting = s.waiting[1:]
+			delete(s.conns, old)
+			_ = old.Close()
+		}
 		s.conns[c] = true
+		s.waiting = append(s.waiting, c)
 		s.mu.Unlock()
 		s.done.Go(func() {
 			defer func() {
 				_ = c.Close()
-				s.mu.Lock()
-				delete(s.conns, c)
-				s.mu.Unlock()
+				s.forget(c)
 				if v := recover(); v != nil {
 					s.o.Log.Error("git over ssh: a connection failed")
 				}
@@ -291,9 +314,12 @@ const (
 	extRaw  = "raw"
 )
 
-var errKey = errors.New("gitssh: the key is not allowed")
+var (
+	errKey  = errors.New("gitssh: the key is not allowed")
+	errBusy = errors.New("gitssh: too many connections")
+)
 
-func (s *Server) config(ctx context.Context, key ssh.Signer) *ssh.ServerConfig {
+func (s *Server) config(ctx context.Context, c *conn, key ssh.Signer) *ssh.ServerConfig {
 	cfg := &ssh.ServerConfig{
 		MaxAuthTries:  6,
 		ServerVersion: "SSH-2.0-Popcan",
@@ -307,6 +333,12 @@ func (s *Server) config(ctx context.Context, key ssh.Signer) *ssh.ServerConfig {
 			}
 			return &ssh.Permissions{Extensions: map[string]string{extKey: id, extName: name, extRaw: string(k.Marshal())}}, nil
 		},
+		VerifiedPublicKeyCallback: func(_ ssh.ConnMetadata, _ ssh.PublicKey, p *ssh.Permissions, _ string) (*ssh.Permissions, error) {
+			if !s.signIn(c, p.Extensions[extKey]) {
+				return nil, errBusy
+			}
+			return p, nil
+		},
 	}
 	cfg.AddHostKey(key)
 	return cfg
@@ -317,9 +349,11 @@ func (s *Server) serve(ctx context.Context, c *conn, peer netip.Prefix, key ssh.
 	c.patience(l.Handshake)
 	// The deadline moves with every byte, so a slow handshake needs an end of its own.
 	guard := time.AfterFunc(l.Handshake, func() { _ = c.Close() })
-	sc, chans, reqs, err := ssh.NewServerConn(c, s.config(ctx, key))
+	sc, chans, reqs, err := ssh.NewServerConn(c, s.config(ctx, c, key))
 	if !guard.Stop() || err != nil {
-		s.tally(peer, func(t *tally) bool { t.failed++; return true })
+		if auth, ok := errors.AsType[*ssh.ServerAuthError](err); !ok || !slices.Contains(auth.Errors, errBusy) {
+			s.tally(peer, func(t *tally) bool { t.failed++; return true })
+		}
 		if sc != nil {
 			_ = sc.Close()
 		}
@@ -327,10 +361,7 @@ func (s *Server) serve(ctx context.Context, c *conn, peer netip.Prefix, key ssh.
 	}
 	defer func() { _ = sc.Close() }()
 	id, name := sc.Permissions.Extensions[extKey], sc.Permissions.Extensions[extName]
-	s.mu.Lock()
-	c.key = id
-	s.mu.Unlock()
-	// The key may have gone between the sign-in and the line above.
+	// The key may have gone after it was looked up and before Drop could find this connection.
 	if k, err := ssh.ParsePublicKey([]byte(sc.Permissions.Extensions[extRaw])); err != nil {
 		return
 	} else if _, _, ok := s.o.Allowed(ctx, k); !ok {
