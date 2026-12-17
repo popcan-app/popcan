@@ -481,11 +481,11 @@ func TestAClientIsToldWhyTheRunWaits(t *testing.T) {
 	s := e.mcp(token)
 	_, ran := e.call(s, "skills_call", map[string]any{"ref": "texts#text", "params": map[string]any{"texts": []string{"a"}}})
 	req := requestOf(t, ran)
-	if text := ran["text"].(string); !strings.Contains(text, "0 of 0 SMS today") || !strings.Contains(text, "split it up") {
+	if text := ran["text"].(string); !strings.Contains(text, "every SMS waits for a yes") || !strings.Contains(text, "split it up") {
 		t.Fatal(text)
 	}
 	res, _ := e.call(s, "ask_owner", map[string]any{"request": req})
-	if card, _ := json.Marshal(res.StructuredContent); !strings.Contains(string(card), "raises no limit") {
+	if card, _ := json.Marshal(res.StructuredContent); !strings.Contains(string(card), "every SMS waits for a yes") || !strings.Contains(string(card), "raises no limit") {
 		t.Fatalf("%s", card)
 	}
 	if res, out := e.call(s, "ask_answer", map[string]any{"id": req, "code": askCode(res.Meta)}); res.IsError || out["status"] != asks.StatusAllowed {

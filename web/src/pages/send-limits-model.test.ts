@@ -23,7 +23,8 @@ test("an empty field is no limit and 0 is one", () => {
 
 test("how much is used", () => {
   expect(usedText({ used: 3, limit: 5 }, "day")).toBe("3 of 5 today")
-  expect(usedText({ used: 3, limit: 0 }, "week")).toBe("3 of 0 in 7 days")
+  expect(usedText({ used: 3, limit: 0 }, "week")).toBe("Always asks")
+  expect(usedText({ used: 0, limit: 0 }, "day")).toBe("Always asks")
   expect(usedText({ used: 3 }, "month")).toBe("3 in 30 days")
   expect(usedText(undefined, "day")).toBeUndefined()
 })
@@ -45,6 +46,21 @@ test("a request says which limit stopped it and where to change it", () => {
     "The mail limit of the task Digest stopped this message: 190 of 200 in 30 days. This mail has 50 recipients.",
   )
   expect(limitPath(mail)).toBe("/tasks/task_1")
+})
+
+test("a limit of 0 is said in words", () => {
+  const zero = { period: "day", used: 0, limit: 0, count: 1 } as const
+  const task = { task: "task_1", taskName: "Digest" }
+  expect(stoppedText({ ...zero, channel: "sms" })).toBe("Your SMS limit is 0, so every SMS waits for you.")
+  expect(stoppedText({ ...zero, ...task, channel: "sms" })).toBe(
+    "The SMS limit of the task Digest is 0, so every SMS it sends waits for you.",
+  )
+  expect(stoppedText({ ...zero, channel: "mail", used: 4, count: 50 })).toBe(
+    "Your mail limit is 0, so every mail waits for you.",
+  )
+  expect(stoppedText({ ...zero, ...task, channel: "mail" })).toBe(
+    "The mail limit of the task Digest is 0, so every mail it sends waits for you.",
+  )
 })
 
 test("the limits of a task survive the editor", () => {
