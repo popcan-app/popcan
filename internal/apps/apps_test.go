@@ -102,7 +102,7 @@ func newEnv(t *testing.T) *env {
 		News: func(_ context.Context, source, pkg string, code int64) []catalogue.Block {
 			return []catalogue.Block{{Kind: "paragraph", Text: source + " " + pkg}}
 		},
-		Rules:  func(context.Context, string) ([]asks.AppRule, error) { return nil, nil },
+		Rules:     func(context.Context, string) ([]asks.AppRule, error) { return nil, nil },
 		Approvals: "agent", Colour: func([]byte) string { return "#112233" }, Auto: func(context.Context) bool { return false },
 	})
 	if err := e.s.Refresh(t.Context()); err != nil {

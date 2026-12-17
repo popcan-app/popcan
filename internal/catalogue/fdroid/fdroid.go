@@ -529,7 +529,9 @@ func choose(vs []catalogue.Version, code int64) int {
 		func(v catalogue.Version) bool { return v.Fits },
 		func(catalogue.Version) bool { return true },
 	} {
-		if i := slices.IndexFunc(vs, func(v catalogue.Version) bool { return (code == 0 && v.Suggested || code != 0 && v.Code == code) && good(v) }); i >= 0 {
+		if i := slices.IndexFunc(vs, func(v catalogue.Version) bool {
+			return (code == 0 && v.Suggested || code != 0 && v.Code == code) && good(v)
+		}); i >= 0 {
 			return i
 		}
 	}
