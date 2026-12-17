@@ -240,6 +240,46 @@ func TestAStoppedRestoreIsFinishedOnOpen(t *testing.T) {
 	}
 }
 
+func TestAServerStoppedInsideAMigration(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	if _, err := s.Migrate(ctx, shop, "main", []string{"CREATE TABLE t(a)"}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.conn(ctx, shop, "main", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.release(c)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.copyAside(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.control(ctx, "BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.control(context.WithoutCancel(ctx), "ROLLBACK") }()
+	if err := c.control(ctx, "CREATE TABLE half(a); PRAGMA user_version = 2"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, os.DirFS(s.dir)); err != nil {
+		t.Fatal(err)
+	}
+	again := New(dir, time.Now)
+	defer again.Close()
+	if n := one(t, again, "SELECT count(*) FROM sqlite_schema"); n != int64(1) {
+		t.Fatalf("%v tables after the stop", n)
+	}
+	if _, err := os.Stat(again.path(shop, "main") + copySuffix); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the copy of the stopped migration stays: %v", err)
+	}
+	if m, err := again.Migrate(ctx, shop, "main", []string{"CREATE TABLE t(a)", "CREATE TABLE half(a)"}); err != nil || m != (Migrated{From: 1, To: 2}) {
+		t.Fatalf("%+v %v", m, err)
+	}
+}
+
 func TestSearch(t *testing.T) {
 	s := newStore(t)
 	ctx := t.Context()

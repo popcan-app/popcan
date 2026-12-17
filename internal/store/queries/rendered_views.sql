@@ -24,6 +24,9 @@ DELETE FROM rendered_views WHERE skill = ? AND name = ? AND size = ?;
 -- name: DeleteRenderedView :exec
 DELETE FROM rendered_views WHERE skill = ? AND name = ?;
 
+-- name: RenameRenderedView :exec
+UPDATE rendered_views SET name = sqlc.arg(name) WHERE skill = sqlc.arg(skill) AND name = sqlc.arg(was);
+
 -- name: ListViewTables :many
 SELECT skill, name, tables FROM rendered_views WHERE kind = 'wallet' AND tables != '' ORDER BY skill, name;
 

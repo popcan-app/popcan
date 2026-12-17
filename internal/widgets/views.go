@@ -30,10 +30,9 @@ func (s *Service) Publish(ctx context.Context, owner, id string, drawn []Drawn, 
 	defer s.writes.Unlock()
 	var (
 		sizes []string
-		all   widgetdef.Blocks
+		all   []widgetdef.Blocks
 		trees = map[string]string{}
 		shown prepared
-		keys  = map[string]bool{}
 	)
 	for i, d := range drawn {
 		if !slices.Contains(Sizes, d.Size) || slices.Contains(sizes, d.Size) {
@@ -52,18 +51,13 @@ func (s *Service) Publish(ctx context.Context, owner, id string, drawn []Drawn, 
 		if i == 0 || p.cur != nil && p.cur.Size == d.Size {
 			shown = p
 		}
-		for j, k := range widgetdef.StateKeys(p.def.Blocks) {
-			if k == "" || !keys[k] {
-				all = append(all, p.def.Blocks[j])
-			}
-			keys[k] = true
-		}
+		all = append(all, p.def.Blocks)
 	}
 	def, now := shown.def, s.now().Unix()
 	defer s.forget(id)
 	return s.tx(ctx, func(q *db.Queries) error {
 		if cur := shown.cur; cur != nil {
-			kept := readState(cur.State).after(all, now)
+			kept := readState(cur.State).afterSizes(all, now)
 			if err := q.UpdateWidgetDefinition(ctx, db.UpdateWidgetDefinitionParams{Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Face: shown.face, Blocks: shown.blocks, State: kept.encode(), UpdatedAt: after(*cur, now), ID: id, Owner: owner}); err != nil {
 				return err
 			}

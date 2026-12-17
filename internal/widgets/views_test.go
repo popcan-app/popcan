@@ -129,3 +129,29 @@ func TestPublishIsAllOrNothing(t *testing.T) {
 		t.Fatal("a skill drew over the widget of another")
 	}
 }
+
+func TestATickOnlyTheLargeSizeShowsOutlivesANewDrawing(t *testing.T) {
+	b := newBench(t)
+	list := func(title, items string) string {
+		return `{"title":"List","face":{"title":"` + title + `"},"blocks":[{"type":"check","id":"todo","items":[` + items + `]}]}`
+	}
+	milk, eggs := `{"id":"milk","title":"Milk"}`, `{"id":"eggs","title":"Eggs"}`
+	if err := b.publish(map[string]string{"s": list("Small", milk), "l": list("Large", milk+","+eggs)}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	if _, err := b.svc.SetLayout(ctx, "glasses", widgets.Layout{Size: "l", Tone: "plain"}); err != nil {
+		t.Fatal(err)
+	}
+	shown, yes := b.glasses(), true
+	a, err := b.svc.Tap(ctx, "glasses", widgets.TapRequest{Action: shown.Taps["blocks.0#eggs"], Version: shown.UpdatedAt, Key: "key-000000000001", Size: "l", Done: &yes})
+	if err != nil || a.Outcome != "done" {
+		t.Fatalf("%+v %v", a, err)
+	}
+	if err := b.publish(map[string]string{"s": list("Small 2", milk), "l": list("Large 2", milk+","+eggs)}); err != nil {
+		t.Fatal(err)
+	}
+	if items := b.glasses().Definition.Blocks[0].(*widgetdef.Checklist).Items; len(items) != 2 || !items[1].Done {
+		t.Fatalf("the tick is gone: %+v", items)
+	}
+}

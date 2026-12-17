@@ -75,6 +75,7 @@ export const sync = fn({ why: "Sync", needs: ["db"] }, () => 1)
 `
 
 type env struct {
+	dir     string
 	st      *store.Store
 	svc     *skills.Service
 	data    *agentdata.Store
@@ -107,7 +108,8 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	e := &env{st: st, data: agentdata.New(t.TempDir(), now), widgets: widgets.New(st.Q, now), wallet: wallet.New(st, now), host: &gate{Engine: runnertest.New(t)}}
+	dir := t.TempDir()
+	e := &env{dir: dir, st: st, data: agentdata.New(dir, now), widgets: widgets.New(st.Q, now), wallet: wallet.New(st, now), host: &gate{Engine: runnertest.New(t)}}
 	t.Cleanup(func() { _ = e.data.Close() })
 	e.widgets.SetTx(st.Tx)
 	e.svc = skills.New(skills.MemoryRepo(now), st.Q, e.host, skills.Deps{Data: e.data, Widgets: e.widgets, Wallet: e.wallet}, now)
@@ -116,6 +118,9 @@ func newEnv(t *testing.T) *env {
 	}})
 	e.data.OnChange(e.views.DataChanged)
 	e.svc.OnCode(e.views.Touch)
+	e.svc.OnDelete(skills.DeleteHook{Delete: func(ctx context.Context, slug string) error {
+		return errors.Join(e.wallet.DeleteOwner(ctx, "skill:"+slug), e.widgets.RemoveOwner(ctx, "skill:"+slug), e.views.Forget(ctx, slug))
+	}})
 	return e
 }
 

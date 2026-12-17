@@ -315,6 +315,21 @@ func (q *Queries) PutRenderedView(ctx context.Context, arg PutRenderedViewParams
 	return err
 }
 
+const renameRenderedView = `-- name: RenameRenderedView :exec
+UPDATE rendered_views SET name = ?1 WHERE skill = ?2 AND name = ?3
+`
+
+type RenameRenderedViewParams struct {
+	Name  string
+	Skill string
+	Was   string
+}
+
+func (q *Queries) RenameRenderedView(ctx context.Context, arg RenameRenderedViewParams) error {
+	_, err := q.db.ExecContext(ctx, renameRenderedView, arg.Name, arg.Skill, arg.Was)
+	return err
+}
+
 const renderedAssetRefs = `-- name: RenderedAssetRefs :many
 SELECT tree FROM rendered_views WHERE instr(tree, 'asset:') > 0
 `

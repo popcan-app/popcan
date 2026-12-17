@@ -74,3 +74,20 @@ func TestDrawnReadsItsOffers(t *testing.T) {
 		t.Fatal("offers that are no list")
 	}
 }
+
+func TestPublishIntoAFullWalletLeavesNothingBehind(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	if _, err := s.Publish(ctx, skillOwner, []Drawn{drawn(card("old"))}, nil, skillActor); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.st.DB.ExecContext(ctx, "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x < ?) INSERT INTO wallet_items (id, kind, title, by_kind, created_at, updated_at) SELECT 'fill_' || x, 'pass', 'x', 'you', 1, 1 FROM n", maxItems-2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Publish(ctx, skillOwner, []Drawn{drawn(card("a")), drawn(card("b"))}, []string{"old"}, skillActor); !errors.Is(err, ErrFull) {
+		t.Fatal(err)
+	}
+	if l, err := s.List(ctx, KindCard, "", "", 0, false); err != nil || len(l.Items) != 1 || l.Items[0].Key != "old" {
+		t.Fatalf("%+v %v", l.Items, err)
+	}
+}

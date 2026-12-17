@@ -3,7 +3,9 @@ package sqlview
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -12,6 +14,8 @@ const (
 	MaxPage       = 200
 	maxPageNames  = 30
 	maxSearchText = 200
+	maxPageText   = 400
+	MaxSafeInt    = 1<<53 - 1
 )
 
 // Operators of a RowFilter. Their order is the one a panel offers them in.
@@ -39,7 +43,9 @@ type RowOrder struct {
 type PageQuery struct {
 	Table   string
 	Columns []string
-	Where   []RowFilter
+	// Key is read whole as one more column at the end. The others are cut to maxPageText characters.
+	Key   string
+	Where []RowFilter
 	// Search is looked for in every column of SearchIn.
 	Search   string
 	SearchIn []string
@@ -60,6 +66,9 @@ func Page(ctx context.Context, q Querier, p PageQuery) (PageResult, error) {
 		return PageResult{}, err
 	}
 	names := slices.Concat(p.Columns, p.SearchIn)
+	if p.Key != "" {
+		names = append(names, p.Key)
+	}
 	for _, m := range p.Where {
 		names = append(names, m.Column)
 	}
@@ -91,8 +100,28 @@ func Page(ctx context.Context, q Querier, p PageQuery) (PageResult, error) {
 	if limit <= 0 || limit > MaxPage {
 		limit = MaxPage
 	}
-	out.Result, err = q(ctx, "SELECT "+quoted(p.Columns)+from+ordering(p.Order)+fmt.Sprintf(" LIMIT %d OFFSET %d", limit, max(0, p.Offset)), args)
-	return out, err
+	cells := p.Columns
+	if p.Key != "" {
+		cells = append(slices.Clone(cells), p.Key)
+	}
+	// One result holds only so many bytes, so a page of long rows takes more than one.
+	for at := 0; ; at = len(out.Rows) {
+		r, err := q(ctx, "SELECT "+quoted(cells)+from+ordering(p.Order)+fmt.Sprintf(" LIMIT %d OFFSET %d", limit-at, max(0, p.Offset)+at), args)
+		if err != nil {
+			return PageResult{}, err
+		}
+		for _, row := range r.Rows {
+			for i := range row {
+				if row[i] = exact(row[i]); i < len(p.Columns) {
+					row[i] = shorten(row[i])
+				}
+			}
+		}
+		out.Columns, out.Rows = r.Columns, append(out.Rows, r.Rows...)
+		if !r.Truncated || len(r.Rows) == 0 {
+			return out, nil
+		}
+	}
 }
 
 func columnsOf(ctx context.Context, q Querier, table string) ([]string, error) {
@@ -115,6 +144,7 @@ func conditions(p PageQuery) (string, []any, error) {
 	var args []any
 	for _, m := range p.Where {
 		col := Quote(m.Column)
+		m.Value = bound(m.Value)
 		if m.Op != OpEmpty {
 			switch m.Value.(type) {
 			case string, bool, int, int64, float64:
@@ -132,7 +162,7 @@ func conditions(p PageQuery) (string, []any, error) {
 		case OpEmpty:
 			parts = append(parts, "("+col+" IS NULL OR "+col+" = '')")
 		case OpContains:
-			parts, args = append(parts, col+` LIKE ? ESCAPE '\'`), append(args, like(fmt.Sprint(m.Value)))
+			parts, args = append(parts, col+` LIKE ? ESCAPE '\'`), append(args, like(plain(m.Value)))
 		default:
 			return "", nil, fmt.Errorf("%w: no condition %s", ErrInvalid, label(m.Op))
 		}
@@ -152,6 +182,13 @@ func conditions(p PageQuery) (string, []any, error) {
 		return "", nil, nil
 	}
 	return " WHERE " + strings.Join(parts, " AND "), args, nil
+}
+
+func plain(v any) string {
+	if f, ok := v.(float64); ok {
+		return strconv.FormatFloat(f, 'f', -1, 64)
+	}
+	return fmt.Sprint(v)
 }
 
 func like(v string) string {
@@ -177,6 +214,38 @@ func quoted(names []string) string {
 		out[i] = Quote(n)
 	}
 	return strings.Join(out, ", ")
+}
+
+// shorten keeps the start of a long text: a page shows cells, not documents.
+func shorten(v any) any {
+	s, ok := v.(string)
+	if !ok || len(s) <= maxPageText {
+		return v
+	}
+	n := 0
+	for i := range s {
+		if n == maxPageText {
+			return s[:i] + "…"
+		}
+		n++
+	}
+	return s
+}
+
+// bound is a value from JSON as a column compares it: 5 there is a float, which a text column would hold as 5.0.
+func bound(v any) any {
+	if f, ok := v.(float64); ok && f == math.Trunc(f) && math.Abs(f) <= MaxSafeInt {
+		return int64(f)
+	}
+	return v
+}
+
+// exact keeps the digits of a whole number JSON readers would round, as text.
+func exact(v any) any {
+	if n, ok := v.(int64); ok && (n > MaxSafeInt || n < -MaxSafeInt) {
+		return strconv.FormatInt(n, 10)
+	}
+	return v
 }
 
 func label(v string) string {

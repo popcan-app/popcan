@@ -30,6 +30,8 @@ import (
 var (
 	ErrInvalid  = errors.New("views: invalid")
 	ErrNotFound = errors.New("views: not found")
+
+	errTaken = fmt.Errorf("%w item", ErrInvalid)
 )
 
 const (
@@ -114,6 +116,15 @@ func (s *Service) put(slug string, all bool) {
 	}
 }
 
+func (s *Service) putBack(dirty map[string]bool, all bool) {
+	for slug := range dirty {
+		s.put(slug, false)
+	}
+	if all {
+		s.put("", true)
+	}
+}
+
 func (s *Service) take() (map[string]bool, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -166,7 +177,7 @@ func (s *Service) quiet(ctx context.Context) bool {
 	}
 }
 
-// Flush draws everything touched by now. It answers whether scripts could not run, so that some of it has to wait.
+// Flush draws everything touched by now. It answers whether some of it has to wait, because scripts or the store are gone.
 func (s *Service) Flush(ctx context.Context) (away bool) {
 	s.work.Lock()
 	defer s.work.Unlock()
@@ -175,13 +186,16 @@ func (s *Service) Flush(ctx context.Context) (away bool) {
 		return false
 	}
 	list, err := s.Skills.List(ctx)
-	if err != nil {
-		s.Log.Warn("views could not be looked at", "err", err)
-		return false
+	var rows []db.RenderedView
+	if err == nil {
+		rows, err = s.Q.ListRenderedViews(ctx)
 	}
-	rows, err := s.Q.ListRenderedViews(ctx)
 	if err != nil {
-		return false
+		if ctx.Err() == nil {
+			s.Log.Warn("views could not be looked at", "err", err)
+		}
+		s.putBack(dirty, all)
+		return true
 	}
 	had := map[string][]db.RenderedView{}
 	for _, r := range rows {
@@ -201,6 +215,8 @@ func (s *Service) Flush(ctx context.Context) (away bool) {
 			s.put(sk.Slug, false)
 		} else if err != nil && ctx.Err() == nil {
 			s.Log.Warn("views of a skill could not be stored", "skill", sk.Slug, "err", err)
+			away = true
+			s.put(sk.Slug, false)
 		}
 	}
 	for slug, old := range had {
@@ -271,7 +287,7 @@ func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.Rend
 	}
 	if len(sk.Functions) == 0 {
 		for _, old := range byName {
-			if err := s.fail(ctx, view{Name: old[0].Name, View: &scripthost.ViewSpec{Kind: old[0].Kind}, slug: sk.Slug, id: old[0].Item, rows: old}, broken); err != nil {
+			if err := s.fail(ctx, stored(old), broken); err != nil {
 				return err
 			}
 		}
@@ -279,6 +295,7 @@ func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.Rend
 	}
 	var list []view
 	ids := map[string]string{}
+	pending := slices.ContainsFunc(sk.Functions, func(f skills.Function) bool { return f.View != nil && f.WaitsOwner() })
 	for _, f := range sk.Functions {
 		if f.View == nil {
 			continue
@@ -288,6 +305,9 @@ func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.Rend
 			v.id = skills.WidgetID(sk.Slug, f)
 		}
 		if old, ok := v.row(); ok && old.Kind != f.View.Kind {
+			if pending {
+				continue
+			}
 			if err := s.drop(ctx, v.rows); err != nil {
 				return err
 			}
@@ -296,11 +316,21 @@ func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.Rend
 		delete(byName, f.Name)
 		list = append(list, v)
 	}
-	if len(byName) > 0 {
-		for _, old := range byName {
-			if err := s.drop(ctx, old); err != nil {
-				return err
-			}
+	if !pending {
+		if err := s.adopt(ctx, list, byName); err != nil {
+			return err
+		}
+	}
+	for _, name := range sortedKeys(byName) {
+		old := byName[name]
+		var err error
+		if pending {
+			err = s.fail(ctx, stored(old), waiting)
+		} else {
+			err = s.drop(ctx, old)
+		}
+		if err != nil {
+			return err
 		}
 	}
 	if len(list) == 0 || sk.State != skills.StateActive {
@@ -308,7 +338,21 @@ func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.Rend
 	}
 	var away error
 	migrated, why := false, ""
-	for _, v := range list {
+	var later []int
+	draw := func(i int, last bool) error {
+		err := s.draw(ctx, list[i], list, last)
+		if errors.Is(err, scripthost.ErrUnavailable) {
+			away = err
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		now, err := s.Q.ListSkillViews(ctx, sk.Slug)
+		list[i].rows = slices.DeleteFunc(now, func(r db.RenderedView) bool { return r.Name != list[i].Name })
+		return err
+	}
+	for i, v := range list {
 		if other, taken := ids[v.id]; taken && v.id != "" {
 			if err := s.fail(ctx, v, fmt.Sprintf("its id %s is also the one of %s", v.id, other)); err != nil {
 				return err
@@ -332,13 +376,79 @@ func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.Rend
 			}
 			continue
 		}
-		if err := s.draw(ctx, v, list); errors.Is(err, scripthost.ErrUnavailable) {
-			away = err
+		if err := draw(i, false); errors.Is(err, errTaken) {
+			later = append(later, i)
 		} else if err != nil {
 			return err
 		}
 	}
+	// A key may have moved between two views, so the one that gave it up is drawn before this is called a failure.
+	for _, i := range later {
+		if err := draw(i, true); err != nil {
+			return err
+		}
+	}
 	return away
+}
+
+// stored is a view the code no longer has in that form, as far as its rows tell.
+func stored(rows []db.RenderedView) view {
+	r := rows[0]
+	v := view{slug: r.Skill, id: r.Item, rows: rows}
+	v.Name, v.View = r.Name, &scripthost.ViewSpec{Kind: r.Kind}
+	return v
+}
+
+// adopt gives what a view drew to the view that has another name in the new code, so that the owner's layout and edits
+// stay: a widget goes by its id, Wallet items by being the only such view that came and the only one that went.
+func (s *Service) adopt(ctx context.Context, list []view, gone map[string][]db.RenderedView) error {
+	undrawn := func(v view) bool { r, ok := v.row(); return !ok || r.RenderedAt == 0 }
+	var wallets, came []string
+	for _, name := range sortedKeys(gone) {
+		if gone[name][0].Kind == scripthost.ViewWallet {
+			wallets = append(wallets, name)
+		}
+	}
+	for _, v := range list {
+		if v.View.Kind == scripthost.ViewWallet && undrawn(v) {
+			came = append(came, v.Name)
+		}
+	}
+	for i := range list {
+		v := &list[i]
+		if !undrawn(*v) {
+			continue
+		}
+		was := ""
+		if v.View.Kind == scripthost.ViewWallet {
+			if len(wallets) == 1 && len(came) == 1 {
+				was = wallets[0]
+			}
+		} else {
+			for _, name := range sortedKeys(gone) {
+				if r := gone[name][0]; r.Kind == scripthost.ViewWidget && r.Item == v.id {
+					was = name
+				}
+			}
+		}
+		if was == "" {
+			continue
+		}
+		if err := s.Q.DeleteRenderedView(ctx, db.DeleteRenderedViewParams{Skill: v.slug, Name: v.Name}); err != nil {
+			return err
+		}
+		if err := s.Q.RenameRenderedView(ctx, db.RenameRenderedViewParams{Name: v.Name, Skill: v.slug, Was: was}); err != nil {
+			return err
+		}
+		v.rows = gone[was]
+		delete(gone, was)
+	}
+	return nil
+}
+
+// Forget drops what is stored of the views of a skill whose widgets and Wallet items were deleted with it.
+func (s *Service) Forget(ctx context.Context, slug string) error {
+	return s.Q.DeleteSkillViews(ctx, slug)
 }
 
 // migrate brings the databases to the version of the approved code, so that a view never reads tables of another one.
@@ -351,10 +461,14 @@ func (s *Service) migrate(ctx context.Context, sk skills.Skill) string {
 	return ""
 }
 
-func (s *Service) draw(ctx context.Context, v view, all []view) error {
+// draw answers errTaken when another view holds a key of this one, unless it is the last try.
+func (s *Service) draw(ctx context.Context, v view, all []view, last bool) error {
 	data, err := s.dataVersion(ctx, v)
 	if err != nil {
-		return err
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return s.fail(ctx, v, s.why(fmt.Errorf("the data cannot be read: %w", err)))
 	}
 	v.data = data
 	old, had := v.row()
@@ -371,7 +485,7 @@ func (s *Service) draw(ctx context.Context, v view, all []view) error {
 		return nil
 	case ctx.Err() != nil:
 		return ctx.Err()
-	case errors.Is(err, scripthost.ErrUnavailable):
+	case errors.Is(err, scripthost.ErrUnavailable), errors.Is(err, errTaken) && !last:
 		return err
 	case errors.Is(err, skills.ErrRenaming):
 		return scripthost.ErrUnavailable
@@ -482,7 +596,7 @@ func (s *Service) publishWallet(ctx context.Context, v view, raw json.RawMessage
 		if r, ok := o.row(); ok && o.Name != v.Name && o.View.Kind == scripthost.ViewWallet {
 			for _, k := range drawnKeys(r.Tree) {
 				if slices.ContainsFunc(items, func(d wallet.Drawn) bool { return d.Key == k }) {
-					return fmt.Errorf("%w: the key %q is drawn by the view %s", ErrInvalid, k, o.Name)
+					return fmt.Errorf("%w: the key %q is drawn by the view %s", errTaken, k, o.Name)
 				}
 			}
 		}

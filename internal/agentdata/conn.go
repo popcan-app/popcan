@@ -115,6 +115,10 @@ func (s *Store) conn(ctx context.Context, o Owner, file string, create bool) (*c
 	if err := finishRestore(p); err != nil {
 		return nil, ErrFailed
 	}
+	// Left by a migration that the server stopped in the middle of: SQLite itself takes that one back.
+	if err := os.Remove(p + copySuffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, ErrFailed
+	}
 	if _, err := os.Stat(p); err != nil {
 		if !create {
 			return nil, ErrNotFound

@@ -29,4 +29,4 @@ The Wallet: typed items agents and the owner collect — `card` (loyalty and pay
 
 ## Drawn by a view
 
-`Publish` stores the items a view of a skill drew (DECISIONS 149), at most 100 with their offers: all are checked before one is written, and items of that view that it no longer draws are removed. A view carries no secret; a function gives it to `wallet.upsert`. `WalletItem.table` names the big table of an item, for the owner only.
+`Publish` stores the items a view of a skill drew (DECISIONS 149), at most 100 with their offers: all are checked before one is written, and items of that view that it no longer draws are removed. When a write fails all the same (a full Wallet), the items it made are taken back. A view carries no secret; a function gives it to `wallet.upsert`. `WalletItem.table` names the big table of an item, for the owner only.

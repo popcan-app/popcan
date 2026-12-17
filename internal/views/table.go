@@ -273,10 +273,7 @@ func withSearch(q agentdata.PageQuery) agentdata.PageQuery {
 }
 
 func (t Table) query(order []agentdata.RowOrder) agentdata.PageQuery {
-	q := agentdata.PageQuery{Table: t.Table, Columns: names(t.Columns), SearchIn: t.Search, Order: order}
-	if t.Key != "" {
-		q.Columns = append(q.Columns, t.Key)
-	}
+	q := agentdata.PageQuery{Table: t.Table, Columns: names(t.Columns), Key: t.Key, SearchIn: t.Search, Order: order}
 	for _, c := range sortedKeys(t.Where) {
 		q.Where = append(q.Where, agentdata.RowFilter{Column: c, Op: "is", Value: t.Where[c]})
 	}

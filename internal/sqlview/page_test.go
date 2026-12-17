@@ -95,3 +95,54 @@ func FuzzPage(f *testing.F) {
 		}
 	})
 }
+
+func TestPageOfLongRowsIsWhole(t *testing.T) {
+	c := conn(t, sqlview.ModeWrite)
+	for _, q := range []string{
+		"CREATE TABLE mails (id INTEGER PRIMARY KEY, body TEXT)",
+		"WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x < 150) INSERT INTO mails SELECT x, replace(hex(zeroblob(30000)), '0', 'é') FROM n",
+	} {
+		if _, err := c.ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := sqlview.Page(t.Context(), querier(c, sqlview.Options{}), sqlview.PageQuery{Table: "mails", Columns: []string{"body"}, Key: "id", Order: []sqlview.RowOrder{{Column: "id"}}, Limit: 100, Offset: 10})
+	if err != nil || r.Total != 150 || len(r.Rows) != 100 || r.Truncated {
+		t.Fatalf("%d of %d rows, truncated %v, %v", len(r.Rows), r.Total, r.Truncated, err)
+	}
+	for i, row := range r.Rows {
+		if row[1] != int64(i+11) || len([]rune(row[0].(string))) != 401 {
+			t.Fatalf("row %d is %v with %d characters", i, row[1], len([]rune(row[0].(string))))
+		}
+	}
+}
+
+func TestPageComparesNumbersFromJSON(t *testing.T) {
+	c := conn(t, sqlview.ModeWrite)
+	for _, q := range []string{
+		"CREATE TABLE n (words TEXT, whole INTEGER, bare)",
+		"INSERT INTO n VALUES ('1000000', 1000000, 1000000), ('x', 9007199254740993, 0)",
+	} {
+		if _, err := c.ExecContext(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q := querier(c, sqlview.Options{})
+	for _, col := range []string{"words", "whole", "bare"} {
+		for _, op := range []string{sqlview.OpIs, sqlview.OpContains} {
+			r, err := sqlview.Page(t.Context(), q, sqlview.PageQuery{Table: "n", Columns: []string{col}, Where: []sqlview.RowFilter{{Column: col, Op: op, Value: 1e6}}})
+			if err != nil || r.Total != 1 {
+				t.Errorf("%s %s: %d %v", col, op, r.Total, err)
+			}
+		}
+	}
+	big := sqlview.PageQuery{Table: "n", Columns: []string{"words"}, Key: "whole", Where: []sqlview.RowFilter{{Column: "words", Op: sqlview.OpIs, Value: "x"}}}
+	r, err := sqlview.Page(t.Context(), q, big)
+	if err != nil || r.Rows[0][1] != "9007199254740993" {
+		t.Fatalf("%v %v", r.Rows, err)
+	}
+	big.Where = []sqlview.RowFilter{{Column: "whole", Op: sqlview.OpIs, Value: r.Rows[0][1]}}
+	if r, err = sqlview.Page(t.Context(), q, big); err != nil || r.Total != 1 {
+		t.Fatalf("a long key does not find its row: %d %v", r.Total, err)
+	}
+}

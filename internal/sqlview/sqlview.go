@@ -46,6 +46,10 @@ func Authorizer(mode func() Mode) sqlite.AuthorizerFn {
 		if m == ModeCopy {
 			return sqlite.AuthorizerOK
 		}
+		// The raw pages of the file, which hold what was deleted.
+		if strings.EqualFold(arg1, "sqlite_dbpage") || strings.EqualFold(arg1, "dbstat") {
+			return sqlite.AuthorizerDeny
+		}
 		switch action {
 		case sqlite.AuthSelect, sqlite.AuthRead, sqlite.AuthRecursive:
 			return sqlite.AuthorizerOK
@@ -145,7 +149,7 @@ func NormArgs(args []any) []any {
 func MapErr(err error) error {
 	msg := strings.ToLower(err.Error())
 	switch {
-	case strings.Contains(msg, "not authorized"):
+	case strings.Contains(msg, "not authorized"), strings.Contains(msg, "authorization denied"):
 		return ErrDenied
 	case strings.Contains(msg, "full") || strings.Contains(msg, "too big"):
 		return ErrTooLarge

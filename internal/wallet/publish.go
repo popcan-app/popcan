@@ -34,7 +34,7 @@ func (d *Drawn) UnmarshalJSON(b []byte) error {
 type DrawnIDs map[string]string
 
 // Publish stores the items a view drew, all or none by its checks, and removes those of was it no longer draws.
-func (s *Service) Publish(ctx context.Context, owner string, items []Drawn, was []string, by WalletActor) (DrawnIDs, error) {
+func (s *Service) Publish(ctx context.Context, owner string, items []Drawn, was []string, by WalletActor) (_ DrawnIDs, err error) {
 	if len(items) > MaxDrawn {
 		return nil, invalid(fmt.Sprintf("a view draws at most %d items", MaxDrawn))
 	}
@@ -45,12 +45,24 @@ func (s *Service) Publish(ctx context.Context, owner string, items []Drawn, was 
 		}
 	}
 	ids := DrawnIDs{}
+	var made []string
+	defer func() {
+		if err == nil {
+			return
+		}
+		// Nobody would know these as drawn, so nothing would ever take them away.
+		for _, k := range made {
+			_ = s.Remove(context.WithoutCancel(ctx), owner, k, by)
+		}
+	}()
 	for _, it := range items {
 		u, err := s.Upsert(ctx, owner, it.Keyed, by)
 		if err != nil {
 			return nil, fmt.Errorf("item %q: %w", it.Key, err)
 		}
-		ids[it.Key] = u.Item.ID
+		if ids[it.Key] = u.Item.ID; u.Created {
+			made = append(made, it.Key)
+		}
 		if it.Offers == nil {
 			continue
 		}

@@ -33,6 +33,7 @@ func (a *App) wireViews(ctx context.Context) {
 	ag.Data.OnChange(ag.Views.DataChanged)
 	ag.Skills.OnCode(ag.Views.Touch)
 	ag.Skills.OnState(func(_ context.Context, c skills.StateChange) { ag.Views.Touch(c.Slug) })
+	ag.Skills.OnDelete(skills.DeleteHook{Delete: ag.Views.Forget})
 	ag.Views.TouchAll()
 	a.background(ctx, ag.Views.Run)
 }
