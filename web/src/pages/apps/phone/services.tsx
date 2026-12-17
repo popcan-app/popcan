@@ -22,6 +22,7 @@ import { AgreementWords } from "../../agreement-text"
 import { decideError, mustRead, nameOfService, stateLine, textOf } from "../../agreements-model"
 import { phonePath } from "../../apps-model"
 import { ErrorLine, Page, useAct, useReloadOn } from "../parts"
+import { StoreAccessPart } from "./access"
 import { GoogleAccountsPart } from "./google"
 import { NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
@@ -97,6 +98,7 @@ export function ServicesPage({ overview, live, device, reload }: PhoneProps) {
   }
   const shown = services.find((s) => s.service === reading?.service)
   const google = services.find((s) => s.service === "microg")
+  const store = services.find((s) => s.service === "store")
   return (
     <>
       <PhoneHead title={t("apps.phone.services.title")} />
@@ -155,6 +157,12 @@ export function ServicesPage({ overview, live, device, reload }: PhoneProps) {
             {google?.state === "on" ? (
               <p className="text-sm text-muted-foreground">{t("apps.phone.services.restart")}</p>
             ) : null}
+            <StoreAccessPart
+              on={store?.state === "on" && live}
+              google={google?.state === "on"}
+              device={device}
+              overview={overview}
+            />
             <GoogleAccountsPart on={google?.state === "on" && live} device={device} overview={overview} />
           </>
         )}

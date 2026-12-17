@@ -1,14 +1,4 @@
-import {
-  Button,
-  Callout,
-  DeviceStage,
-  Empty,
-  LinkRow,
-  LinkRowList,
-  LoadError,
-  Skeleton,
-  StageOverlay,
-} from "@popcan/ui"
+import { Button, Callout, Empty, LinkRow, LinkRowList, LoadError, Skeleton } from "@popcan/ui"
 import { useState } from "react"
 import {
   googleAccountsList,
@@ -18,41 +8,16 @@ import {
   type AppOverview,
   type Device,
   type GoogleAccounts,
-  type GoogleSignIn,
 } from "../../../api/api.gen"
 import { t } from "../../../i18n"
 import { kitProps } from "../../../i18n/kit.gen"
-import { useDeviceStream } from "../../../lib/device-stream"
 import { useQuery } from "../../../lib/use-query"
 import { arrived } from "../../agreements-model"
-import { DeviceScreen } from "../../device-screen"
 import { ErrorLine, Title, useAct, useReloadOn } from "../parts"
 import { Confirm } from "./parts"
+import { SignInScreen } from "./sign-in-screen"
 
 const LOOK_MS = 3_000
-
-function SignInScreen({ signIn, device }: { signIn: GoogleSignIn; device: Device }) {
-  const stream = useDeviceStream(signIn.display, true, device.features.includes("screen"))
-  const label = t("apps.phone.google.screen")
-  return (
-    <div className="h-[min(44rem,75dvh)] min-w-0 overflow-hidden rounded-xl">
-      <DeviceStage
-        label={label}
-        aspectRatio={signIn.width / signIn.height}
-        overlay={
-          stream.status === "live" ? undefined : (
-            <StageOverlay
-              {...kitProps.stageOverlay}
-              state={stream.status === "closed" ? "reconnecting" : "connecting"}
-            />
-          )
-        }
-      >
-        <DeviceScreen stream={stream} label={t("apps.screen.touch", { name: label })} keys />
-      </DeviceStage>
-    </div>
-  )
-}
 
 /** Closes the sign-in itself once the account is there, or sees that Popcan closed it for the same reason. */
 async function look(before: readonly string[] | undefined): Promise<GoogleAccounts & { added?: string }> {
@@ -110,7 +75,7 @@ export function GoogleAccountsPart({ on, device, overview }: { on: boolean; devi
       ) : signIn ? (
         <>
           <p className="text-sm text-muted-foreground">{t("apps.phone.google.signInText")}</p>
-          <SignInScreen key={signIn.display} signIn={signIn} device={device} />
+          <SignInScreen key={signIn.display} signIn={signIn} device={device} label={t("apps.phone.google.screen")} />
           <div>
             <Button loading={busy === "end"} onClick={end}>
               {t("common.action.close")}

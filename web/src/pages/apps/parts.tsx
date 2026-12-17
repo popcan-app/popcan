@@ -4,6 +4,7 @@ import { deviceRestart, deviceStart, type AppPhone } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { navigate } from "../../lib/router"
 import { errorText, needsStart, phoneTrouble, troubleText } from "../apps-model"
+import { canRetry, unavailableText, wayOut } from "../store-model"
 
 export function Page({ children }: { children: ReactNode }) {
   return <div className="grid w-full max-w-5xl min-w-0 content-start gap-6 p-5">{children}</div>
@@ -113,6 +114,43 @@ export function PhoneNotice({ phone, text, reload }: { phone: AppPhone; text?: s
     >
       {(start && text) || said.text}
       <ErrorLine text={error} />
+    </Callout>
+  )
+}
+
+/** Why a store does not answer, with the way out of it. */
+export function StoreTrouble({
+  reason,
+  name,
+  title,
+  reload,
+}: {
+  reason: string
+  name: string
+  title?: string
+  reload?: () => void
+}) {
+  const said = unavailableText(reason, name)
+  const way = wayOut(reason)
+  const bad = reason === "unreachable" || reason === "broken"
+  return (
+    <Callout
+      tone={bad ? "danger" : "neutral"}
+      role={bad ? "alert" : "status"}
+      title={title ?? said.title}
+      actions={
+        way ? (
+          <Button size="sm" onClick={() => navigate(way.href)}>
+            {way.label}
+          </Button>
+        ) : reload && canRetry(reason) ? (
+          <Button size="sm" onClick={reload}>
+            {t("common.action.retry")}
+          </Button>
+        ) : undefined
+      }
+    >
+      {title ? `${said.title}. ${said.text}` : said.text}
     </Callout>
   )
 }

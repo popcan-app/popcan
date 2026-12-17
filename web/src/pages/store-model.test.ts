@@ -9,7 +9,8 @@ import {
   firstSource,
   installPath,
   levelsOf,
-  offered,
+  onMain,
+  openPath,
   otherSigner,
   pictureUrl,
   ratingBars,
@@ -23,7 +24,10 @@ import {
   storePath,
   storeState,
   storeVersions,
+  targetUser,
   unavailableText,
+  updateUsers,
+  wayOut,
 } from "./store-model"
 
 const NOW = 1_790_000_000
@@ -152,6 +156,7 @@ test("facts leave out what the store does not say", () => {
   expect(androidName(1)).toBeUndefined()
   expect(ratingBars({ ratings: { average: 4, count: 9, stars: [1, 2, 3, 4, 5] } })).toEqual([5, 4, 3, 2, 1])
   expect(ratingBars({ ratings: { average: 4, count: 9, stars: [] } })).toBeUndefined()
+  expect(ratingBars({ ratings: { average: 4, count: 9, stars: [0, 0, 0, 0, 0] } })).toBeUndefined()
 })
 
 test("declared data groups by kind and says when there is none", () => {
@@ -201,16 +206,17 @@ test("sources: the first that answers is shown, every reason has words", () => {
   expect(firstSource([source("play", false, "unsupported"), source("fdroid", true)])).toBe("fdroid")
   expect(firstSource([source("play", false, "unsupported"), source("fdroid", false, "loading")])).toBe("fdroid")
   expect(firstSource([source("play", false, "unsupported")])).toBe("file")
-  const all = [source("play", false, "unsupported"), source("fdroid", false, "unreachable")]
-  expect(offered(all, "").map((s) => s.id)).toEqual(["fdroid"])
-  expect(offered(all, "play").map((s) => s.id)).toEqual(["play", "fdroid"])
-  const titles = ["loading", "unreachable", "broken", "phone-off", "off", "unsupported", "signed-out", "refused"].map(
-    (r) => unavailableText(r, "Shop").title,
-  )
-  expect(new Set(titles).size).toBe(titles.length)
-  expect(titles.every((x) => x.includes("Shop"))).toBe(true)
+  expect(firstSource([source("play", true), source("fdroid", true)])).toBe("play")
+  expect(firstSource([source("play", false, "off"), source("fdroid", true)])).toBe("fdroid")
+  const reasons = ["loading", "unreachable", "broken", "phone-off", "off", "unsupported", "signed-out", "refused"]
+  const said = [...reasons, "rate-limited"].map((r) => unavailableText(r, "Shop"))
+  expect(new Set(said.map((x) => x.title)).size).toBe(said.length)
+  expect(said.every((x) => `${x.title}${x.text}`.includes("Shop") || x.text.includes("Popcan Store"))).toBe(true)
   expect(unavailableText("toString", "Shop")).toEqual(unavailableText("refused", "Shop"))
-  expect(offered([source("play", false, "off")], "")).toEqual([])
+  expect(wayOut("off")?.href).toBe("/apps/phone/services")
+  expect(wayOut("signed-out")?.href).toBe("/apps/phone/services")
+  expect(wayOut("toString")).toBeUndefined()
+  expect(canRetry("rate-limited")).toBe(true)
   expect(canRetry("unsupported")).toBe(false)
   expect(canRetry("off")).toBe(false)
   expect(canRetry("unreachable")).toBe(true)
@@ -254,4 +260,25 @@ test("the way back from a store page does not follow the pasted link again", () 
   expect(searchPath("fdroid", link)).toBe("/apps/install?source=fdroid")
   expect(searchPath("", "market://details?id=com.example.notes")).toBe("/apps/install")
   expect(searchPath("fdroid", " notes")).toBe(installPath("fdroid", " notes"))
+})
+
+test("an app of a profile only can still go to the main phone, and its update stays in the profile", () => {
+  const copy = { signers: [], versionCode: 3, users: [10] }
+  expect(kind(withState("new", { installed: copy }))).toEqual({ kind: "not-installed" })
+  expect(kind(withState("update", { installed: copy })).kind).toBe("update")
+  expect(onMain(app({ installed: copy }))).toBe(false)
+  expect(onMain(app({ installed: here }))).toBe(true)
+  expect(updateUsers(app({ installed: copy }))).toEqual([10])
+  expect(updateUsers(app({ installed: { ...copy, users: [0, 10] } }))).toBeUndefined()
+  expect(openPath(app({ installed: copy }))).toBe("/apps/com.example.notes@10")
+  expect(openPath(app({ installed: here }))).toBe("/apps/com.example.notes")
+  expect(openPath(app())).toBeUndefined()
+  expect(targetUser("main")).toBeUndefined()
+  expect(targetUser("new")).toBeUndefined()
+  expect(targetUser("10")).toEqual([10])
+})
+
+test("a paid app says its price", () => {
+  const paid = app({ installable: false, notInstallable: "paid", price: { free: false, amount: "4.99 EUR" } })
+  expect(kind(paid)).toMatchObject({ kind: "unavailable", reason: expect.stringContaining("4.99 EUR") })
 })

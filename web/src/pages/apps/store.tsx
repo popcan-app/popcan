@@ -40,12 +40,14 @@ import { shortDate } from "../../lib/format"
 import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
-import { appPath, askedGroups, canCancel, errorText, isGone, phoneTrouble, troubleText } from "../apps-model"
+import { askedGroups, canCancel, errorText, isGone, phoneTrouble, troubleText } from "../apps-model"
 import {
-  canRetry,
   dataRows,
   installPath,
   jobOf,
+  MAIN,
+  onMain,
+  openPath,
   otherSigner,
   pictureUrl,
   ratingBars,
@@ -57,10 +59,11 @@ import {
   storeState,
   storeVersions,
   suggested,
-  unavailableText,
+  updateUsers,
 } from "../store-model"
 import { BeforeItStarts, chosenLevels, saveAgents, useStartChoices } from "./before"
-import { ErrorLine, Page, Title, useAct, useReloadOn } from "./parts"
+import { ErrorLine, Page, StoreTrouble, Title, useAct, useReloadOn } from "./parts"
+import { Target, useTargets } from "./target"
 
 const READING_MS = 4_000
 const JOB_MS = 60_000
@@ -156,18 +159,25 @@ function StoreBody({
   const [version, setVersion] = useState<string>()
   const play = info?.kind === "play"
   const here = app.installed !== undefined
+  const targets = useTargets(play && !onMain(app), app.installed?.users ?? [])
+  const toProfile = targets.value !== MAIN
   const best = suggested(app)
   const state = storeState(app, jobs.data, now)
   const trouble = overview ? phoneTrouble(overview.phone) : undefined
-  const install = (code?: number) => {
+  const add = (code?: number) => {
     setVersion(code === undefined ? undefined : String(code))
     act("install", async () => {
       if (!here) await saveAgents(app.package, start.choices)
-      await appsStoreInstall(
-        { source: app.source },
-        { id: app.id, versionCode: code, permissions: here ? undefined : chosenLevels(start.choices) },
-      )
+      const users = await targets.users(app.name || app.package)
+      const permissions = here || toProfile ? undefined : chosenLevels(start.choices)
+      await appsStoreInstall({ source: app.source }, { id: app.id, versionCode: code, permissions, users })
     })
+  }
+  const update = (code?: number) => {
+    setVersion(code === undefined ? undefined : String(code))
+    act("install", () =>
+      appsStoreInstall({ source: app.source }, { id: app.id, versionCode: code, users: updateUsers(app) }),
+    )
   }
   const asks = best?.permissions ?? []
   const groups = askedGroups(asks)
@@ -176,7 +186,7 @@ function StoreBody({
   const maker = app.developer || app.by.name || t("apps.store.itsMaker")
   const pending = busy === "install"
   const shown = pending && !job ? ({ kind: here ? "updating" : "installing", progress: null } as const) : state
-  const fresh = !here && !job && (state.kind === "not-installed" || state.kind === "failed")
+  const fresh = !onMain(app) && !job && (state.kind === "not-installed" || state.kind === "failed")
   return (
     <>
       <StoreHeader
@@ -197,10 +207,10 @@ function StoreBody({
           ) : undefined
         }
         install={shown}
-        onInstall={() => install()}
-        onUpdate={() => install()}
+        onInstall={() => add()}
+        onUpdate={() => update()}
         onCancel={job && canCancel(job) ? () => act("cancel", () => appsJobsCancel({ job: job.id })) : undefined}
-        openHref={here ? appPath(app.package) : undefined}
+        openHref={openPath(app)}
       />
       <ErrorLine text={error} />
       {trouble && (fresh || state.kind === "update") ? (
@@ -241,19 +251,21 @@ function StoreBody({
                 {...kitProps.storeVersionList}
                 versions={storeVersions(app)}
                 installing={pending ? version : undefined}
-                onInstall={job || !app.installable ? undefined : (code) => install(Number(code))}
+                onInstall={job || !app.installable ? undefined : (code) => (here ? update : add)(Number(code))}
               />
             </section>
           ) : null}
         </div>
         <div className="grid min-w-0 gap-4">
-          {fresh ? (
+          {fresh ? <Target targets={targets} disabled={pending} /> : null}
+          {fresh && !here ? (
             <BeforeItStarts
               app={app.package}
               permissions={asks}
               choices={start.choices}
               onChange={start.onChange}
               disabled={pending}
+              profile={toProfile}
             />
           ) : null}
           {play ? (
@@ -349,17 +361,7 @@ export function StorePage({
   if (app) {
     body = <StoreBody key={app.package} app={app} info={info} overview={overview} reload={page.reload} />
   } else if (reason) {
-    const text = unavailableText(reason, name)
-    body = (
-      <Callout tone="neutral" role="status" title={text.title}>
-        {text.text}{" "}
-        {canRetry(reason) ? (
-          <Button size="sm" onClick={page.reload}>
-            {t("common.action.retry")}
-          </Button>
-        ) : null}
-      </Callout>
-    )
+    body = <StoreTrouble reason={reason} name={name} reload={page.reload} />
   } else if (page.error && isGone(page.error)) {
     body = (
       <Empty title={t("apps.store.gone")} description={t("apps.store.goneText")}>

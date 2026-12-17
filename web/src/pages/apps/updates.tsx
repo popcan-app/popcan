@@ -31,6 +31,7 @@ import {
   settingsPut,
   type AppOverview,
   type Source,
+  type StoreCheck,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
@@ -40,7 +41,7 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { appPath, canCancel, errorText, iconUrl, isRight, LIST_PATH, phoneTrouble, updateStatus } from "../apps-model"
 import { sourceError } from "../store-model"
-import { ErrorLine, Page, PhoneNotice, Title, useAct, useReloadOn } from "./parts"
+import { ErrorLine, Page, PhoneNotice, StoreTrouble, Title, useAct, useReloadOn } from "./parts"
 
 const upIcon = <ArrowUp />
 const sourceIcon = <Globe />
@@ -180,6 +181,17 @@ function Sources({ onChanged }: { onChanged: () => void }) {
   )
 }
 
+function PlayCheck({ check }: { check: StoreCheck }) {
+  const now = useNow(60_000)
+  if (check.reason && check.reason !== "loading")
+    return <StoreTrouble reason={check.reason} name={t("apps.updates.playName")} title={t("apps.updates.play")} />
+  return (
+    <p className="text-sm text-muted-foreground">
+      {check.at ? t("apps.updates.playChecked", { time: when(check.at, now) }) : t("apps.updates.playSoon")}
+    </p>
+  )
+}
+
 function Policy({ auto, onSaved }: { auto: boolean | undefined; onSaved: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
@@ -215,6 +227,7 @@ export function UpdatesPage({ overview, reload }: { overview: AppOverview | unde
   const data = updates.data
   const items = data?.items ?? []
   const open = items.filter((u) => !u.job)
+  const looks = data !== undefined && (data.sources > 0 || data.store !== undefined)
   const icons = overview ? phoneTrouble(overview.phone) === undefined : false
   return (
     <>
@@ -227,7 +240,7 @@ export function UpdatesPage({ overview, reload }: { overview: AppOverview | unde
           <>
             <Button
               loading={busy === "check"}
-              disabled={busy !== undefined || !data || data.sources === 0}
+              disabled={busy !== undefined || !looks}
               onClick={() => act("check", () => appsUpdatesCheck())}
             >
               {t("apps.updates.check")}
@@ -281,11 +294,12 @@ export function UpdatesPage({ overview, reload }: { overview: AppOverview | unde
                   })}
                 </AppUpdateList>
               </>
-            ) : data.sources === 0 ? (
+            ) : !looks ? (
               <Empty title={t("apps.updates.noSources")} description={t("apps.updates.noSourcesText")} />
             ) : (
               <Empty title={t("apps.empty.noUpdates")} description={t("apps.updates.howOften")} />
             )}
+            {data.store ? <PlayCheck check={data.store} /> : null}
             <Policy auto={data.auto} onSaved={updates.reload} />
             {data.files.length > 0 ? (
               <section className="grid min-w-0 gap-2">

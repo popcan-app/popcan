@@ -11,7 +11,7 @@ import type {
 import { locale, type MessageKey, t } from "../i18n"
 import type { Group, Level } from "../lib/app-settings"
 import { bytes, shortDate } from "../lib/format"
-import { failText, jobShare, jobText, lastFailure } from "./apps-model"
+import { appPath, failText, jobShare, jobText, lastFailure, phonePath } from "./apps-model"
 
 export const FILE_SOURCE = "file"
 export const INSTALL_PATH = "/apps/install"
@@ -50,6 +50,7 @@ const UNAVAILABLE: Record<Unavailable, { title: MessageKey; text: MessageKey }> 
   unsupported: { title: "apps.source.unsupported", text: "apps.source.unsupportedText" },
   "signed-out": { title: "apps.source.signedOut", text: "apps.source.signedOutText" },
   refused: { title: "apps.source.refused", text: "apps.source.refusedText" },
+  "rate-limited": { title: "apps.source.limited", text: "apps.source.limitedText" },
 }
 
 export function unavailableText(reason: string, name: string): { title: string; text: string } {
@@ -57,13 +58,21 @@ export function unavailableText(reason: string, name: string): { title: string; 
   return { title: t(known.title, { name }), text: t(known.text, { name }) }
 }
 
-export function canRetry(reason: string): boolean {
-  return reason !== "loading" && reason !== "unsupported" && reason !== "phone-off" && reason !== "off"
+const WAYS: Readonly<Record<string, { label: MessageKey; href: string }>> = {
+  off: { label: "apps.source.toSwitch", href: phonePath("services") },
+  "signed-out": { label: "apps.source.toAccess", href: phonePath("services") },
+  "phone-off": { label: "apps.phone.title", href: phonePath() },
+  unsupported: { label: "apps.source.toPhone", href: phonePath() },
 }
 
-/** The places to choose from: one this phone can not use yet, or that is off, is named only when an address asks for it. */
-export function offered(sources: readonly CatalogueInfo[], asked: string): CatalogueInfo[] {
-  return sources.filter((s) => (s.reason !== "unsupported" && s.reason !== "off") || s.id === asked)
+/** Where the owner can do something about it. */
+export function wayOut(reason: string): { label: string; href: string } | undefined {
+  const way = Object.hasOwn(WAYS, reason) ? WAYS[reason] : undefined
+  return way && { label: t(way.label), href: way.href }
+}
+
+export function canRetry(reason: string): boolean {
+  return reason !== "loading" && wayOut(reason) === undefined
 }
 
 /** The source to look in when the address names none. */
@@ -105,9 +114,11 @@ const NOT_OFFERED: Record<NonNullable<StoreApp["notInstallable"]>, MessageKey> =
   paid: "apps.store.no.paid",
   removed: "apps.store.no.removed",
   "no-version": "apps.store.no.version",
+  other: "apps.store.no.other",
 }
 
 function whyNot(app: StoreApp, state: StoreVersionState["state"] | undefined): string {
+  if (app.notInstallable === "paid" && app.price?.amount) return t("apps.store.no.paidFor", { price: app.price.amount })
   if (app.notInstallable && Object.hasOwn(NOT_OFFERED, app.notInstallable)) return t(NOT_OFFERED[app.notInstallable])
   return t(state === "unfit" ? "apps.store.no.device" : "apps.store.no.version")
 }
@@ -116,6 +127,29 @@ const SETTLES_S = 30
 
 export function jobOf(jobs: AppJobs | undefined, pkg: string): AppJob | undefined {
   return jobs?.active.find((j) => j.app === pkg)
+}
+
+export const MAIN = "main"
+export const NEW_PROFILE = "new"
+
+export function targetUser(value: string): number[] | undefined {
+  return /^[1-9]\d{0,2}$/.test(value) ? [Number(value)] : undefined
+}
+
+/** Whether the main phone has it, and not only an Android profile. */
+export function onMain(app: Pick<StoreApp, "installed">): boolean {
+  return app.installed !== undefined && (!app.installed.users?.length || app.installed.users.includes(0))
+}
+
+/** Where a new version goes when only Android profiles have the app. */
+export function updateUsers(app: Pick<StoreApp, "installed">): number[] | undefined {
+  return app.installed && !onMain(app) ? app.installed.users : undefined
+}
+
+export function openPath(app: Pick<StoreApp, "installed" | "package">): string | undefined {
+  if (!app.installed) return undefined
+  const user = onMain(app) ? 0 : (app.installed.users?.[0] ?? 0)
+  return appPath(user > 0 ? `${app.package}@${user}` : app.package)
 }
 
 /** What the button of a store page says. */
@@ -140,7 +174,7 @@ export function storeState(app: StoreApp, jobs: AppJobs | undefined, nowMs: numb
   const failed = can ? lastFailure(jobs, app.package, nowMs) : undefined
   if (failed) return { kind: "failed", reason: failText(failed.reason), installed: here }
   if (can && state === "update") return { kind: "update", version: best?.name || String(best?.code ?? "") }
-  if (here) return { kind: "installed" }
+  if (here && !(can && state === "new")) return { kind: "installed" }
   return can ? { kind: "not-installed" } : { kind: "unavailable", reason: whyNot(app, state) }
 }
 
@@ -192,7 +226,9 @@ export function storeFacts(app: StoreApp, kind: CatalogueInfo["kind"] | undefine
 }
 
 export function ratingBars(app: Pick<StoreApp, "ratings">): number[] | undefined {
-  return app.ratings && app.ratings.stars.length === 5 ? app.ratings.stars.toReversed() : undefined
+  return app.ratings && app.ratings.stars.length === 5 && app.ratings.stars.some((n) => n > 0)
+    ? app.ratings.stars.toReversed()
+    : undefined
 }
 
 export function storeVersions(app: StoreApp): StoreVersion[] {

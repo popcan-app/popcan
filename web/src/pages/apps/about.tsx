@@ -335,6 +335,23 @@ function StopOrRemove({
             }
           />
         ) : null}
+        {!main && !row.system && features.includes("packageUsers") ? (
+          <InlineConfirm
+            {...kitProps.inlineConfirm}
+            label={t("apps.stop.removeCopy")}
+            question={t("apps.stop.removeCopyQuestion")}
+            confirmLabel={t("common.action.remove")}
+            cancelLabel={t("apps.stop.keep")}
+            confirming={busy === "remove"}
+            disabled={off}
+            onConfirm={() =>
+              act("remove", async () => {
+                await devicesPackagesUninstall({ package: row.package, user: row.user })
+                goOn(LIST_PATH, true)
+              })
+            }
+          />
+        ) : null}
       </div>
       {inTheWay ? (
         <p id={laterId} className="text-xs text-muted-foreground">

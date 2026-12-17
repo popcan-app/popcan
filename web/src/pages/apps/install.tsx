@@ -28,19 +28,9 @@ import { bytes } from "../../lib/format"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { allRows, appPath, errorText, jobShare, LIST_PATH, phoneTrouble } from "../apps-model"
-import {
-  canRetry,
-  FILE_SOURCE,
-  firstSource,
-  installPath,
-  offered,
-  pictureUrl,
-  recents,
-  storePath,
-  unavailableText,
-} from "../store-model"
+import { FILE_SOURCE, firstSource, installPath, pictureUrl, recents, storePath } from "../store-model"
 import { AppFileInstall } from "./file"
-import { ErrorLine, Page, PhoneNotice, Title, useGoOn, useReloadOn } from "./parts"
+import { ErrorLine, Page, PhoneNotice, StoreTrouble, Title, useGoOn, useReloadOn } from "./parts"
 
 const TYPING_MS = 400
 const READING_MS = 4_000
@@ -66,7 +56,7 @@ function Entries({ items, rows }: { items: readonly StoreEntry[]; rows: readonly
           rating={e.rating}
           size={e.size ? bytes(e.size) : undefined}
           licence={e.license}
-          status={statusOf(rows.find((r) => r.user === 0 && r.package === e.package))}
+          status={statusOf(rows.find((r) => r.package === e.package))}
           href={storePath(e.source, e.id)}
         />
       ))}
@@ -143,28 +133,7 @@ function Results({
         </Button>
       </Callout>
     )
-  if (reason) {
-    const text = unavailableText(reason, source.name)
-    return (
-      <Callout
-        tone={reason === "unreachable" || reason === "broken" ? "danger" : "neutral"}
-        role={reason === "unreachable" || reason === "broken" ? "alert" : "status"}
-        title={text.title}
-      >
-        {text.text}{" "}
-        {canRetry(reason) ? (
-          <Button size="sm" onClick={first.reload}>
-            {t("common.action.retry")}
-          </Button>
-        ) : null}
-        {reason === "phone-off" ? (
-          <Button size="sm" onClick={() => navigate("/apps/phone")}>
-            {t("apps.phone.title")}
-          </Button>
-        ) : null}
-      </Callout>
-    )
-  }
+  if (reason) return <StoreTrouble reason={reason} name={source.name} reload={first.reload} />
   const seen = new Set<string>()
   const items = [...data.items, ...(more?.items ?? [])].filter((e) => !seen.has(e.id) && seen.add(e.id))
   if (items.length === 0)
@@ -223,7 +192,7 @@ export function InstallPage({
     setSeen(q)
     if (text.trim() !== q.trim()) setText(q)
   }
-  const list = offered(sources.data ?? [], asked)
+  const list = sources.data ?? []
   const source =
     asked === FILE_SOURCE || list.some((s) => s.id === asked) ? asked : sources.data ? firstSource(list) : ""
   const info = list.find((s) => s.id === source)

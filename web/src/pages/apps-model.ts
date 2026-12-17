@@ -164,8 +164,9 @@ export function packageOf(app: string): string {
 
 /** An app that installs now and is not on the phone yet, as a row of the list. */
 export function incomingRow(job: AppJob): AppRow {
+  const user = job.users && !job.users.includes(0) ? (job.users[0] ?? 0) : 0
   return {
-    app: job.app,
+    app: user > 0 ? `${job.app}@${user}` : job.app,
     asks: [],
     enabled: true,
     job,
@@ -174,7 +175,7 @@ export function incomingRow(job: AppJob): AppRow {
     state: "installing",
     system: false,
     unread: 0,
-    user: 0,
+    user,
     versionCode: job.versionCode ?? 0,
     versionName: job.versionName,
   }
@@ -199,7 +200,7 @@ export function packageRow(p: DevicePackage): AppRow {
 
 export function allRows(o: Pick<AppOverview, "apps" | "incoming">): AppRow[] {
   const here = new Set(o.apps.map((a) => a.app))
-  return [...o.apps, ...o.incoming.filter((j) => !here.has(j.app)).map(incomingRow)]
+  return [...o.apps, ...o.incoming.map(incomingRow).filter((r) => !here.has(r.app))]
 }
 
 const WORK: Record<NonNullable<AppUse["startedBy"]>, MessageKey> = {
@@ -263,7 +264,29 @@ const FAILS: Record<string, MessageKey> = {
   unreadable: "apps.job.failed.unreadable",
   "other-version": "apps.job.failed.otherVersion",
   expired: "apps.job.failed.expired",
-  gone: "apps.job.failed.expired",
+  gone: "apps.job.failed.gone",
+  not_found: "apps.job.failed.gone",
+  not_owned: "apps.job.failed.notOwned",
+  not_supported: "apps.job.failed.incompatible",
+  outdated: "apps.job.failed.otherVersion",
+  "other-source": "apps.job.failed.otherSource",
+  rate_limited: "apps.job.failed.rateLimited",
+  "rate-limited": "apps.job.failed.rateLimited",
+  network: "apps.job.failed.source",
+  upstream: "apps.job.failed.source",
+  unreachable: "apps.job.failed.source",
+  broken: "apps.job.failed.source",
+  off: "apps.job.failed.storeOff",
+  "signed-out": "apps.job.failed.signedOut",
+  mode_required: "apps.job.failed.signedOut",
+  account_required: "apps.job.failed.signedOut",
+  account_unknown: "apps.job.failed.signedOut",
+  consent_required: "apps.job.failed.signedOut",
+  sign_in_required: "apps.job.failed.signedOut",
+  integrity: "apps.job.failed.checksum",
+  interrupted: "apps.job.failed.stopped",
+  loading: "apps.job.failed.stopped",
+  busy: "apps.job.failed.stopped",
   night: "apps.job.failed.night",
   refused: "apps.job.failed.refused",
   "phone-off": "apps.job.failed.phoneOff",

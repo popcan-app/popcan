@@ -50,22 +50,27 @@ export function BeforeItStarts({
   choices,
   onChange,
   disabled,
+  profile,
 }: {
   app: string
   permissions: readonly string[]
   choices: StartChoices
   onChange: (next: StartChoices) => void
   disabled?: boolean
+  /** It goes to an Android profile, where permissions can not be set from here */
+  profile?: boolean
 }) {
   const grants = useGrants()
   const rules = useQuery(`apps:rules:${app}`, () => appsRules({ app }))
   const background = asksBackground(permissions)
+  const groups = profile ? [] : askedGroups(permissions)
   const closed = rules.data?.rules.find((r) => r.act === "open")?.effective === "never"
   return (
     <Panel as="section" padding="lg" className="gap-3" aria-disabled={disabled}>
       <Title>{t("apps.before.title")}</Title>
+      {profile ? <p className="text-sm text-muted-foreground">{t("apps.before.profileText")}</p> : null}
       <div>
-        {askedGroups(permissions).map((group) => (
+        {groups.map((group) => (
           <AppAccessRow
             {...kitProps.appAccessRow}
             key={group}

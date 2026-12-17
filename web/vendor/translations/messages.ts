@@ -461,6 +461,7 @@ export type MessageKey =
   | "apps.before.agentsText"
   | "apps.before.may"
   | "apps.before.me"
+  | "apps.before.profileText"
   | "apps.before.title"
   | "apps.board.busy"
   | "apps.board.first"
@@ -598,20 +599,27 @@ export type MessageKey =
   | "apps.job.failed.code"
   | "apps.job.failed.download"
   | "apps.job.failed.expired"
+  | "apps.job.failed.gone"
   | "apps.job.failed.incompatible"
   | "apps.job.failed.night"
   | "apps.job.failed.noSource"
+  | "apps.job.failed.notOwned"
   | "apps.job.failed.older"
   | "apps.job.failed.other"
   | "apps.job.failed.otherApp"
   | "apps.job.failed.otherSigner"
+  | "apps.job.failed.otherSource"
   | "apps.job.failed.otherVersion"
   | "apps.job.failed.phoneOff"
+  | "apps.job.failed.rateLimited"
   | "apps.job.failed.refused"
   | "apps.job.failed.removed"
   | "apps.job.failed.restored"
+  | "apps.job.failed.signedOut"
   | "apps.job.failed.source"
   | "apps.job.failed.space"
+  | "apps.job.failed.stopped"
+  | "apps.job.failed.storeOff"
   | "apps.job.failed.timeout"
   | "apps.job.failed.unreadable"
   | "apps.job.installing"
@@ -662,6 +670,28 @@ export type MessageKey =
   | "apps.permissions.origin.owner"
   | "apps.permissions.origin.popcan"
   | "apps.permissions.refused"
+  | "apps.phone.access.account"
+  | "apps.phone.access.accountText"
+  | "apps.phone.access.anonymous"
+  | "apps.phone.access.anonymousText"
+  | "apps.phone.access.close"
+  | "apps.phone.access.failed.account"
+  | "apps.phone.access.failed.consent"
+  | "apps.phone.access.failed.limited"
+  | "apps.phone.access.failed.network"
+  | "apps.phone.access.failed.other"
+  | "apps.phone.access.failed.refused"
+  | "apps.phone.access.label"
+  | "apps.phone.access.manual"
+  | "apps.phone.access.manualText"
+  | "apps.phone.access.needsOn"
+  | "apps.phone.access.none"
+  | "apps.phone.access.noneText"
+  | "apps.phone.access.screen"
+  | "apps.phone.access.signInText"
+  | "apps.phone.access.text"
+  | "apps.phone.access.title"
+  | "apps.phone.access.working"
   | "apps.phone.all"
   | "apps.phone.asleep"
   | "apps.phone.asleepText"
@@ -847,6 +877,8 @@ export type MessageKey =
   | "apps.skill.needsAnswers"
   | "apps.source.broken"
   | "apps.source.brokenText"
+  | "apps.source.limited"
+  | "apps.source.limitedText"
   | "apps.source.loading"
   | "apps.source.loadingText"
   | "apps.source.off"
@@ -857,6 +889,9 @@ export type MessageKey =
   | "apps.source.refusedText"
   | "apps.source.signedOut"
   | "apps.source.signedOutText"
+  | "apps.source.toAccess"
+  | "apps.source.toPhone"
+  | "apps.source.toSwitch"
   | "apps.source.unreachable"
   | "apps.source.unreachableText"
   | "apps.source.unsupported"
@@ -889,6 +924,8 @@ export type MessageKey =
   | "apps.stop.freeze"
   | "apps.stop.freezeText"
   | "apps.stop.keep"
+  | "apps.stop.removeCopy"
+  | "apps.stop.removeCopyQuestion"
   | "apps.stop.removeQuestion"
   | "apps.stop.restart"
   | "apps.stop.restartLater"
@@ -933,12 +970,18 @@ export type MessageKey =
   | "apps.store.newIn"
   | "apps.store.no.country"
   | "apps.store.no.device"
+  | "apps.store.no.other"
   | "apps.store.no.paid"
+  | "apps.store.no.paidFor"
   | "apps.store.no.removed"
   | "apps.store.no.version"
   | "apps.store.noReviewsNow"
   | "apps.store.ratings"
   | "apps.store.somebody"
+  | "apps.store.target.main"
+  | "apps.store.target.new"
+  | "apps.store.target.newText"
+  | "apps.store.target.title"
   | "apps.store.title"
   | "apps.store.versions"
   | "apps.store.waitsForPhone"
@@ -975,6 +1018,10 @@ export type MessageKey =
   | "apps.updates.needsPhone"
   | "apps.updates.noSources"
   | "apps.updates.noSourcesText"
+  | "apps.updates.play"
+  | "apps.updates.playChecked"
+  | "apps.updates.playName"
+  | "apps.updates.playSoon"
   | "apps.updates.source.add"
   | "apps.updates.source.address"
   | "apps.updates.source.addressHint"
@@ -6312,6 +6359,8 @@ export interface MessageArgs {
   "apps.off.title": { name: string | number }
   "apps.page.status": { apps: number; updates: number }
   "apps.permissions.notAskedFor": { list: string | number }
+  "apps.phone.access.account": { email: string | number }
+  "apps.phone.access.failed.other": { code: string | number }
   "apps.phone.copies.deleteText": { time: string | number }
   "apps.phone.copies.last": { time: string | number }
   "apps.phone.copies.restoreText": { time: string | number }
@@ -6328,6 +6377,7 @@ export interface MessageArgs {
   "apps.screen.touch": { name: string | number }
   "apps.signIn.count": { count: number }
   "apps.source.broken": { name: string | number }
+  "apps.source.limitedText": { name: string | number }
   "apps.source.loading": { name: string | number }
   "apps.source.off": { name: string | number }
   "apps.source.phoneOff": { name: string | number }
@@ -6350,6 +6400,7 @@ export interface MessageArgs {
   "apps.store.beta": { version: string | number }
   "apps.store.data.for": { name: string | number; purpose: string | number }
   "apps.store.newIn": { version: string | number }
+  "apps.store.no.paidFor": { price: string | number }
   "apps.tell.about": { name: string | number; package: string | number; text: string | number }
   "apps.tell.teach": { name: string | number; package: string | number }
   "apps.traffic.times": { count: number; size: string | number }
@@ -6357,6 +6408,7 @@ export interface MessageArgs {
   "apps.updates.checked": { time: string | number }
   "apps.updates.count": { count: number }
   "apps.updates.file": { name: string | number; version: string | number }
+  "apps.updates.playChecked": { time: string | number }
   "apps.work.after": { work: string | number }
   "apps.work.position": { position: string | number }
   "appsdata.skipped": { count: number }
