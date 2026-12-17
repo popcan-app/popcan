@@ -50,7 +50,8 @@ export interface Bridge {
 
 export function toolResult(raw: unknown): ToolResult {
   const r = isRecord(raw) ? raw : {}
-  const meta = isRecord(r._meta) ? r._meta : {}
+  const { _meta: beside } = r
+  const meta = isRecord(beside) ? beside : {}
   const parts: string[] = []
   for (const c of Array.isArray(r.content) ? (r.content as unknown[]) : []) {
     if (isRecord(c) && c.type === "text" && typeof c.text === "string") parts.push(c.text)

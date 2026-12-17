@@ -173,7 +173,7 @@ func (d Deps) runPicture(ctx context.Context, c Caller, r runs.SkillRun) string 
 	if !ok {
 		return ""
 	}
-	l := runPic{url: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), at: now}
+	l := runPic{url: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data), at: time.Now()}
 	d.pictures.put(r.ID, l)
 	return l.url
 }
