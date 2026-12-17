@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 )
 
 type env struct {
@@ -26,7 +26,7 @@ type env struct {
 
 func setup(t testing.TB) env {
 	t.Helper()
-	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "popcan.db"))
+	st, err := store.Open(t.Context(), storetest.File(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,6 +420,47 @@ func FuzzAnswer(f *testing.F) {
 			t.Fatalf("answered with %q: %+v", code, got)
 		}
 	})
+}
+
+func TestALimitIsTheOwnersWhateverTheSwitchesSay(t *testing.T) {
+	e := setup(t)
+	e.policy.Auto = true
+	limit := &askform.AskLimit{Channel: askform.ChannelSMS, Period: askform.PeriodDay, Used: 5, Limit: 5, Count: 1}
+	r := Request{Kind: KindConfirm, Action: "send sms\nx", Title: "Send an SMS", Once: true, Limit: limit, Task: "task_1"}
+	if _, ok := e.Answered(t.Context(), runOf("run_1", ""), r); ok {
+		t.Fatal("answered before it was asked")
+	}
+	a := e.req(t, runOf("run_1", ""), r)
+	if a.Status != StatusPending || a.Limit == nil || a.Limit.Text() != "5 of 5 SMS today" {
+		t.Fatalf("%+v", a)
+	}
+	it, err := e.in.Get(t.Context(), a.Item)
+	if err != nil || it.Limit == nil || *it.Limit != *limit || it.TaskID != "task_1" {
+		t.Fatalf("%+v %v", it, err)
+	}
+	if _, ok := e.Answered(t.Context(), runOf("run_1", ""), r); ok {
+		t.Fatal("a waiting request is no answer")
+	}
+	e.decide(t, a, inbox.AllowOnce)
+
+	other := r
+	other.Action = "send sms\ny"
+	if _, ok := e.Answered(t.Context(), runOf("run_2", "run_1"), other); ok {
+		t.Fatal("the yes covered another message")
+	}
+	if _, ok := e.Answered(t.Context(), runOf("run_9", ""), r); ok {
+		t.Fatal("the yes covered another run")
+	}
+	again := r
+	again.Limit = &askform.AskLimit{Channel: askform.ChannelSMS, Period: askform.PeriodDay, Used: 7, Limit: 5, Count: 1}
+	if got, ok := e.Answered(t.Context(), runOf("run_2", "run_1"), again); !ok || got.Status != StatusAllowed {
+		t.Fatal("the count went on and the yes was lost", got, ok)
+	}
+	for _, c := range []Caller{runOf("run_2", "run_1"), runOf("run_3", "run_2")} {
+		if _, ok := e.Answered(t.Context(), c, r); ok {
+			t.Fatal("one yes let two messages go")
+		}
+	}
 }
 
 func TestSomeRequestsOnlyTheOwnerAnswers(t *testing.T) {

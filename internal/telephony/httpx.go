@@ -2,7 +2,9 @@ package telephony
 
 import (
 	"context"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 )
 
@@ -12,12 +14,15 @@ func Do(ctx context.Context, c *http.Client, req *http.Request) (int, []byte, er
 	req = req.WithContext(ctx)
 	res, err := c.Do(req)
 	if err != nil {
-		return 0, nil, ErrConnect
+		if op, ok := errors.AsType[*net.OpError](err); ok && op.Op == "dial" {
+			return 0, nil, ErrConnect
+		}
+		return 0, nil, ErrUnsure
 	}
 	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(io.LimitReader(res.Body, MaxResponse+1))
 	if err != nil {
-		return res.StatusCode, nil, ErrConnect
+		return res.StatusCode, nil, ErrUnsure
 	}
 	if len(b) > MaxResponse {
 		return res.StatusCode, nil, ErrProvider

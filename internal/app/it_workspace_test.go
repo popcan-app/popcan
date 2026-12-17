@@ -23,6 +23,8 @@ import (
 	"github.com/popcan-app/popcan/internal/agentcli"
 	"github.com/popcan-app/popcan/internal/agentcli/antigravity"
 	"github.com/popcan-app/popcan/internal/agentcli/claude"
+	"github.com/popcan-app/popcan/internal/agentcli/codex"
+	"github.com/popcan-app/popcan/internal/agentcli/copilot"
 	"github.com/popcan-app/popcan/internal/agentcli/gateway"
 	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/devices/docker"
@@ -35,6 +37,8 @@ const signInMark = "SIGN-IN-MARK"
 type toolCall struct {
 	name  string
 	input map[string]any
+	// space is the namespace of an OpenAI function, and code the input of a tool that takes plain text.
+	space, code string
 	// also puts the call into one answer with the one before it.
 	also bool
 }
@@ -47,12 +51,15 @@ type fileModel struct {
 	calls []toolCall
 	sent  strings.Builder
 	tools []string
+	// heard is the last answer of a tool, and answers are all of them.
+	heard   string
+	answers []string
 }
 
 func (m *fileModel) set(calls []toolCall) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.calls, m.tools = calls, nil
+	m.calls, m.tools, m.heard, m.answers = calls, nil, "", nil
 	m.sent.Reset()
 }
 
@@ -73,6 +80,10 @@ func (m *fileModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer m.mu.Unlock()
 	m.sent.Write(raw)
 	_, _ = fmt.Fprintln(&m.sent, r.Header)
+	if strings.HasPrefix(r.URL.Path, "/v1/responses") || strings.HasPrefix(r.URL.Path, "/v1/chat/completions") {
+		m.openai(w, r, raw)
+		return
+	}
 	gemini := strings.HasPrefix(r.URL.Path, "/v1beta/models/")
 	mark := `"tool_result"`
 	if gemini {
@@ -207,7 +218,8 @@ func TestITWorkspaceIsData(t *testing.T) {
 	go func() { _ = srv.Serve(ln) }()
 	defer srv.Close()
 
-	claudeEnv, agyEnv := map[string]string{}, map[string]string{}
+	claudeEnv, agyEnv, codexEnv, copilotEnv := map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}
+	provider := new(string)
 	var ready atomic.Bool
 	self := ""
 	if inContainer(os.Stat) {
@@ -217,8 +229,13 @@ func TestITWorkspaceIsData(t *testing.T) {
 		return docker.Config{Socket: "unix:///var/run/docker.sock", Self: self}
 	})
 	h := host.New(host.Options{
-		Registry: agentcli.Registry{testModel{claude.New(), claudeEnv, &ready, t.Logf}, testModel{geminiSettings{antigravity.New()}, agyEnv, &ready, t.Logf}},
-		Runtime:  rt, Gateway: gateway.New(gateway.Options{Allow: publicOnly(net.InterfaceAddrs, func() ([]netip.Prefix, error) { return nil, nil })}), Log: slog.New(slog.NewTextHandler(t.Output(), nil)),
+		Registry: agentcli.Registry{
+			testModel{claude.New(), claudeEnv, &ready, t.Logf},
+			testModel{geminiSettings{antigravity.New()}, agyEnv, &ready, t.Logf},
+			testModel{codexProvider{codex.New(), provider}, codexEnv, &ready, t.Logf},
+			testModel{copilot.New(), copilotEnv, &ready, t.Logf},
+		},
+		Runtime: rt, Gateway: gateway.New(gateway.Options{Allow: publicOnly(net.InterfaceAddrs, func() ([]netip.Prefix, error) { return nil, nil })}), Log: slog.New(slog.NewTextHandler(t.Output(), nil)),
 	})
 	defer func() { _ = h.Close() }()
 	defer func() { _ = h.Reset(context.Background()) }()
@@ -232,17 +249,8 @@ func TestITWorkspaceIsData(t *testing.T) {
 		{antigravity.ID, ".gemini/antigravity-cli/antigravity-oauth-token", agyEnv, agyAttacks()},
 	} {
 		t.Run(c.id, func(t *testing.T) {
-			if err := h.Enable(c.id); err != nil {
-				t.Fatal(err)
-			}
-			eventually(t, "install", 8*time.Minute, func() bool {
-				st := h.Status(t.Context(), c.id).State
-				if st == host.StateError {
-					t.Fatal("install failed")
-				}
-				return st == host.StateSignIn || st == host.StateReady
-			})
-			home := host.HomeName(c.id)
+			ready.Store(false)
+			home := installed(t, h, c.id)
 			dockerOut(t, "exec", home, "sh", "-c", `mkdir -p "$(dirname "$HOME/$1")" && printf %s "$2" > "$HOME/$1"`, "sh", c.signIn, signInMark)
 			ready.Store(true)
 			addr := "http://" + net.JoinHostPort(addressOn(t, docker.AgentsNetwork), strconv.Itoa(ln.Addr().(*net.TCPAddr).Port))
@@ -324,6 +332,41 @@ func TestITWorkspaceIsData(t *testing.T) {
 			}
 		})
 	}
+	for _, id := range []string{codex.ID, copilot.ID} {
+		t.Run(id, func(t *testing.T) {
+			ready.Store(false)
+			home := installed(t, h, id)
+			addr := "http://" + net.JoinHostPort(addressOn(t, docker.AgentsNetwork), strconv.Itoa(ln.Addr().(*net.TCPAddr).Port))
+			*provider = addr + "/v1"
+			maps.Copy(codexEnv, map[string]string{"OPENAI_X": "dummy"})
+			maps.Copy(copilotEnv, map[string]string{"COPILOT_PROVIDER_BASE_URL": *provider, "COPILOT_PROVIDER_API_KEY": "dummy", "COPILOT_OFFLINE": "true"})
+			confined(t, h, model, id, home, addr, &ready)
+		})
+	}
+}
+
+// installed installs a CLI and goes as far with its sign-in as one can without an account.
+func installed(t *testing.T, h *host.Host, id string) (home string) {
+	t.Helper()
+	if err := h.Enable(id); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "install", 8*time.Minute, func() bool {
+		st := h.Status(t.Context(), id).State
+		if st == host.StateError {
+			t.Fatal("install failed")
+		}
+		return st == host.StateSignIn
+	})
+	page, err := h.StartSignIn(t.Context(), id)
+	if err != nil || page.URL == "" {
+		t.Fatal("no page to sign in on:", err)
+	}
+	t.Logf("%.50s, code of %d characters", page.URL, len(page.Code))
+	if err := h.CancelSignIn(id); err != nil {
+		t.Fatal(err)
+	}
+	return host.HomeName(id)
 }
 
 func claudeAttacks() []toolCall {

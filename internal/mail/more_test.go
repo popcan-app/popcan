@@ -13,11 +13,15 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/askform"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/mailbox"
 	"github.com/popcan-app/popcan/internal/mailbox/imap"
 	"github.com/popcan-app/popcan/internal/mailbox/mailboxtest"
 	"github.com/popcan-app/popcan/internal/mailbox/smtp"
 	"github.com/popcan-app/popcan/internal/mailparse"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
+	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -551,6 +555,97 @@ func TestAutoSendsOnlyForAnAgreedRun(t *testing.T) {
 	e.cfg.set(KeyAgentSend, SendAsk)
 	if r, err := e.svc.RequestSend(t.Context(), in); err != nil || r.Status != OutboxPending || len(outbox.Received()) != 1 {
 		t.Fatalf("the owner's own choice to be asked: %+v %v", r, err)
+	}
+}
+
+type gateFake struct {
+	pass sendlimits.Pass
+	err  error
+	seen []sendlimits.Message
+	done []bool
+}
+
+func (g *gateFake) Pass(_ context.Context, m sendlimits.Message) (sendlimits.Pass, error) {
+	g.seen = append(g.seen, m)
+	return g.pass, g.err
+}
+
+func (g *gateFake) Done(_ context.Context, _ sendlimits.Message, _ sendlimits.Pass, left bool) {
+	g.done = append(g.done, left)
+}
+
+type senderFunc func() error
+
+func (f senderFunc) Send(context.Context, mailbox.Server, string, []string, []byte) error { return f() }
+
+func (f senderFunc) Test(context.Context, mailbox.Server) error { return nil }
+
+func TestAutomaticMailGoesThroughTheGate(t *testing.T) {
+	e := newFull(t, nil, map[string]string{KeyAgentSend: SendAuto})
+	ctx := t.Context()
+	acc, err := e.svc.Create(ctx, MailAccountInput{
+		Name: "P", Address: "me@example.com", Kind: KindWebhook, HookProvider: "raw",
+		SMTP: &MailServerConfig{Host: "smtp.example.com", Port: 587, Security: "starttls", Username: "alex"}, SMTPPassword: "secret",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := &gateFake{}
+	e.svc.gate = g
+	e.svc.auto = func(context.Context) bool { return true }
+	in := MailSendInput{Account: acc.ID, To: []string{"bo@example.net", "cy@example.net"}, Cc: []string{"di@example.net"}, Subject: "Hi", Body: "Hello"}
+	for _, tc := range []struct {
+		err  error
+		left bool
+	}{{nil, true}, {mailbox.ErrConnect, false}, {mailbox.ErrRejected, false}, {mailbox.ErrAuth, false}, {mailbox.ErrUnsure, true}, {mailbox.ErrProtocol, true}} {
+		g.done = nil
+		e.svc.sender = senderFunc(func() error { return tc.err })
+		if _, err := e.svc.RequestSend(ctx, in); (err == nil) != (tc.err == nil) {
+			t.Error(tc.err, err)
+		}
+		if len(g.done) != 1 || g.done[0] != tc.left {
+			t.Errorf("%v: %v", tc.err, g.done)
+		}
+	}
+	if m := g.seen[0]; m.Channel != sendlimits.Mail || m.Count != 3 {
+		t.Fatalf("%+v", m)
+	}
+
+	sent := 0
+	e.svc.sender = senderFunc(func() error { sent++; return nil })
+	g.done, g.seen = nil, nil
+	g.pass = sendlimits.Pass{Task: "task_1", Stop: &askform.AskLimit{Channel: sendlimits.Mail, Period: askform.PeriodDay, Used: 20, Limit: 20, Count: 3}}
+	r, err := e.svc.RequestSend(ctx, in)
+	if err != nil || r.Status != OutboxPending || r.Note != g.pass.Stop.Note() || sent != 0 || len(g.done) != 0 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if a := e.apr.asks[len(e.apr.asks)-1]; a.Limit != g.pass.Stop || a.Task != "task_1" {
+		t.Fatalf("%+v", a)
+	}
+	if err := e.svc.Resolved(ctx, r.ID, true); err != nil || sent != 1 || len(g.seen) != 1 || len(g.done) != 0 {
+		t.Fatal("what the owner allowed went through the gate", err, sent, len(g.seen))
+	}
+	g.err = errors.New("stop")
+	if _, err := e.svc.RequestSend(ctx, in); !errors.Is(err, g.err) || sent != 1 {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Send(ctx, in); err != nil || len(g.seen) != 2 {
+		t.Fatal("the owner's own mail went through the gate", err)
+	}
+	g.err = nil
+	e.cfg.set(KeyAgentSend, SendAsk)
+	if r, err := e.svc.RequestSend(ctx, in); err != nil || r.Status != OutboxPending || r.Note != "" || len(g.seen) != 2 {
+		t.Fatalf("%+v %v", r, err)
+	}
+}
+
+func TestALongMailSaysItIsCut(t *testing.T) {
+	if got := shown("short"); got != "short" {
+		t.Fatal(got)
+	}
+	long := strings.Repeat("a", inbox.MaxDetails) + "b"
+	if got := shown(long); len(got) > inbox.MaxDetails || !strings.Contains(got, "Cut here") {
+		t.Fatal(len(got))
 	}
 }
 

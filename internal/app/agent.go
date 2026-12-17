@@ -233,7 +233,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 	})
 
-	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Leases: runLeases{works: a.Works, skills: ag.Skills}, Hide: a.hide})
+	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Leases: runLeases{works: a.Works, skills: ag.Skills}, Hide: a.hide, TaskOf: a.chatTask})
 	ag.Runs.Start(ctx)
 	a.closers = append(a.closers, ag.Runs.Close)
 	runs.Register(a.API, ag.Runs, ag.Skills)
@@ -253,7 +253,10 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.Shell.Add(ag.Runs)
 
 	ag.Tasks = tasks.New(q, ag.Runs, tasks.Access{Skills: ag.Skills, Tokens: a.Auth, Agent: a.agentScopes}, now, time.Local)
-	tasks.Register(a.API, ag.Tasks)
+	if a.Surfaces.SendLimits != nil {
+		ag.Tasks.SetLimits(a.Surfaces.SendLimits)
+	}
+	tasks.Register(a.API, ag.Tasks, a.recentOwner)
 	a.Shell.Add(ag.Tasks)
 	var follow *ownerFollow
 	ag.Runs.OnFinish(func(r runs.SkillRun) {

@@ -13,6 +13,7 @@ The adapter of the Antigravity CLI (`agy`), Google's own CLI, unmodified and sig
 
 ## Limits
 
+- Its container reaches any public host on port 443: no list of the hosts it needs is recorded yet.
 - Its web search, plans and subagents have no rule. They use the same Google service as the conversation.
 - It reports usage per step but no model name and no time when a limit resets; on a used-up limit it retries for some minutes first.
 - The CLI sends Google its own usage data. The owner can turn that off in the Antigravity account.

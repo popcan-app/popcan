@@ -1,0 +1,14 @@
+Error: Authentication token found but could not be validated.
+
+  Failed to fetch OAuth user login (401): GitHub returned: Bad credentials
+
+Your token may still be valid. Check your network connection and try again.
+
+To authenticate, you can use any of the following methods:
+  • Start 'copilot' and run the '/login' command
+  • Set the COPILOT_GITHUB_TOKEN, GH_TOKEN, or GITHUB_TOKEN environment variable
+  • Run 'gh auth login' to authenticate with the GitHub CLI
+{"type":"result","timestamp":"2026-12-17T12:09:32.247Z","sessionId":"8cce2046-dde1-4009-a50b-c69389556180","exitCode":1,"usage":{"premiumRequests":0,"totalApiDurationMs":0,"sessionDurationMs":428,"codeChanges":{"linesAdded":0,"linesRemoved":0,"filesModified":[]}}}
+{"type":"popcan.after"}
+
+{"type":"popcan.end","code":1}

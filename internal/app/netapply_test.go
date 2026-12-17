@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"net/netip"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 )
 
 func TestLocalGuardCoversTheEgressNetwork(t *testing.T) {
@@ -85,7 +85,7 @@ func TestSavedListsCheckTheHash(t *testing.T) {
 func TestBuiltServerAppliesThePlan(t *testing.T) {
 	ctx := context.Background()
 	cfg := config.Config{DataDir: t.TempDir(), Listen: ":0"}
-	db := filepath.Join(cfg.DataDir, "popcan.db")
+	db := storetest.In(t, cfg.DataDir)
 	a, err := Build(ctx, cfg, db, store.NopLogger())
 	if err != nil {
 		t.Fatal(err)
@@ -121,7 +121,7 @@ func TestBuiltServerAppliesThePlan(t *testing.T) {
 func TestAppliedPlanStaysQuiet(t *testing.T) {
 	ctx := context.Background()
 	cfg := config.Config{DataDir: t.TempDir(), Listen: ":0"}
-	db := filepath.Join(cfg.DataDir, "popcan.db")
+	db := storetest.In(t, cfg.DataDir)
 	a, err := Build(ctx, cfg, db, store.NopLogger())
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +163,7 @@ func TestAppliedPlanStaysQuiet(t *testing.T) {
 func TestBuiltServerCapturesEveryAppByDefault(t *testing.T) {
 	ctx := context.Background()
 	cfg := config.Config{DataDir: t.TempDir(), Listen: ":0"}
-	db := filepath.Join(cfg.DataDir, "popcan.db")
+	db := storetest.In(t, cfg.DataDir)
 	a, err := Build(ctx, cfg, db, store.NopLogger())
 	if err != nil {
 		t.Fatal(err)

@@ -704,6 +704,54 @@
         ],
         "type": "object"
       },
+      "AskLimit": {
+        "additionalProperties": false,
+        "properties": {
+          "channel": {
+            "enum": [
+              "sms",
+              "mail"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "description": "How many places this message takes: 1 for an SMS, the recipients of a mail",
+            "format": "int64",
+            "type": "integer"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "period": {
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "type": "string"
+          },
+          "task": {
+            "description": "The task whose own limit it is; empty for the limits of the whole server",
+            "type": "string"
+          },
+          "taskName": {
+            "type": "string"
+          },
+          "used": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel",
+          "period",
+          "used",
+          "limit",
+          "count"
+        ],
+        "type": "object"
+      },
       "AskPayment": {
         "additionalProperties": false,
         "properties": {
@@ -5748,6 +5796,13 @@
           "connected": {
             "type": "boolean"
           },
+          "hosts": {
+            "description": "The only hosts its container reaches; a leading dot means every host below, and an empty list any public host",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "id": {
             "type": "string"
           },
@@ -5781,6 +5836,7 @@
           "version",
           "termsUrl",
           "pickModel",
+          "hosts",
           "models",
           "connected"
         ],
@@ -7667,6 +7723,10 @@
             ],
             "type": "string"
           },
+          "limit": {
+            "$ref": "#/components/schemas/AskLimit",
+            "description": "The sending limit that stopped the message this approval is about"
+          },
           "needsYou": {
             "type": "boolean"
           },
@@ -7727,7 +7787,7 @@
             "type": "string"
           },
           "taskId": {
-            "description": "Scheduled task a notice is about",
+            "description": "Scheduled task a notice or an approval is about",
             "type": "string"
           },
           "thread": {
@@ -7896,6 +7956,10 @@
           "ref": {
             "maxLength": 130,
             "type": "string"
+          },
+          "sendLimits": {
+            "$ref": "#/components/schemas/SendLimitSet",
+            "description": "Left out, the limits stay as they are. Only the owner may change them, and raise them only soon after signing in"
           }
         },
         "required": [
@@ -9182,6 +9246,10 @@
           "message": {
             "type": "string"
           },
+          "note": {
+            "description": "Why the message waits for the owner, when a sending limit stopped it",
+            "type": "string"
+          },
           "status": {
             "enum": [
               "pending",
@@ -9996,6 +10064,10 @@
           "signInCommand": {
             "description": "Signs in to the external agent from a terminal on the server instead of the panel",
             "type": "string"
+          },
+          "signInFailed": {
+            "description": "The last sign-in of an external agent with a code for the vendor's page did not work or ran out of time",
+            "type": "boolean"
           },
           "state": {
             "description": "Of an external agent",
@@ -12125,6 +12197,130 @@
         ],
         "type": "object"
       },
+      "SendLimitSet": {
+        "additionalProperties": false,
+        "properties": {
+          "mail": {
+            "$ref": "#/components/schemas/SendLimits"
+          },
+          "sms": {
+            "$ref": "#/components/schemas/SendLimits"
+          }
+        },
+        "required": [
+          "sms",
+          "mail"
+        ],
+        "type": "object"
+      },
+      "SendLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "format": "int64",
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "month": {
+            "format": "int64",
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "week": {
+            "format": "int64",
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "SendUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "mail": {
+            "$ref": "#/components/schemas/SendUses"
+          },
+          "sms": {
+            "$ref": "#/components/schemas/SendUses"
+          },
+          "waiting": {
+            "description": "Messages of the task that wait for the owner because of a limit",
+            "items": {
+              "$ref": "#/components/schemas/SendWaiting"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sms",
+          "mail",
+          "waiting"
+        ],
+        "type": "object"
+      },
+      "SendUse": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "description": "Missing means no limit",
+            "format": "int64",
+            "type": "integer"
+          },
+          "used": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used"
+        ],
+        "type": "object"
+      },
+      "SendUses": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "$ref": "#/components/schemas/SendUse"
+          },
+          "month": {
+            "$ref": "#/components/schemas/SendUse"
+          },
+          "week": {
+            "$ref": "#/components/schemas/SendUse"
+          }
+        },
+        "required": [
+          "day",
+          "week",
+          "month"
+        ],
+        "type": "object"
+      },
+      "SendWaiting": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "item": {
+            "description": "The Inbox item that asks the owner",
+            "type": "string"
+          },
+          "limit": {
+            "$ref": "#/components/schemas/AskLimit"
+          }
+        },
+        "required": [
+          "item",
+          "limit",
+          "at"
+        ],
+        "type": "object"
+      },
       "ServerStats": {
         "additionalProperties": false,
         "properties": {
@@ -12329,12 +12525,16 @@
       "SignIn": {
         "additionalProperties": false,
         "properties": {
+          "code": {
+            "description": "The owner types it on that page, and the sign-in then ends by itself. Without it the page shows a one-time code for agent-sign-in-finish",
+            "type": "string"
+          },
           "expiresAt": {
             "format": "int64",
             "type": "integer"
           },
           "url": {
-            "description": "The vendor's own page; it shows a one-time code",
+            "description": "The vendor's own page",
             "type": "string"
           }
         },
@@ -13266,6 +13466,10 @@
         "additionalProperties": false,
         "properties": {
           "approval": {
+            "type": "string"
+          },
+          "note": {
+            "description": "Why the message waits for the owner, when a sending limit stopped it",
             "type": "string"
           },
           "status": {
@@ -14701,6 +14905,10 @@
           },
           "ref": {
             "type": "string"
+          },
+          "sendLimits": {
+            "$ref": "#/components/schemas/SendLimitSet",
+            "description": "The owner's limits on the SMS and mail this task sends without asking; missing means only the server's limits"
           },
           "tokenId": {
             "description": "The API token that last saved the task and whose scopes limit it; empty for the owner's tasks",
@@ -28729,7 +28937,7 @@
             ]
           }
         ],
-        "summary": "Ask to send a message; it waits in the owner's Inbox and is sent only if the owner allows it",
+        "summary": "Send a message within the owner's limits; above them, or when the owner wants to be asked, it waits in their Inbox (status pending, note says which limit). Do not send it again or split it up",
         "tags": [
           "Mail"
         ]
@@ -31487,7 +31695,7 @@
             ]
           }
         ],
-        "summary": "Send an SMS from a line; an agent's send follows the owner's policy and may wait for approval",
+        "summary": "Send an SMS from a line; an agent's send follows the owner's policy and limits, and above a limit it waits in their Inbox (status pending, note says which limit). Do not send it again or split it up",
         "tags": [
           "Numbers"
         ]
@@ -32091,6 +32299,58 @@
         "summary": "Ask the built-in agent to repair a run that failed at a checkpoint or check",
         "tags": [
           "Runs"
+        ]
+      }
+    },
+    "/api/v1/send-limits": {
+      "get": {
+        "operationId": "send-limits",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "task",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendUsage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "How many SMS and mail recipients agents used of their limits, for the server or for one task",
+        "tags": [
+          "Settings"
         ]
       }
     },

@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentcli/gateway"
 	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/toolbox"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 type tools struct{}
@@ -217,6 +218,61 @@ func TestRunWithoutCapabilities(t *testing.T) {
 	}
 }
 
+func TestRunWithoutItsOwnFileTools(t *testing.T) {
+	a := fake.New()
+	a.Caps.Files = false
+	b := setup(t, a, nil)
+	_ = b.h.Enable(fake.ID)
+	b.until(t, host.StateReady)
+	b.rt.Set(func(r *fake.Runtime) {
+		r.Script = func(c *fake.CLI) {
+			if c.Disk != nil || c.Turn.Workspace || strings.Contains(c.Turn.System, agentcli.WorkspaceDir) {
+				t.Error("it got the files")
+			}
+			c.End("done", 0)
+		}
+	})
+	if err := b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "hi", System: "sys", Files: noFiles{t}}, tools{}, collect(new([]agentcli.Event))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type noFiles struct{ t *testing.T }
+
+func (n noFiles) Open(context.Context) ([]workspace.File, error) {
+	n.t.Error("the draft was opened")
+	return nil, nil
+}
+
+func (noFiles) Take(context.Context, workspace.Listing, func(string) bool) (workspace.Changes, error) {
+	return workspace.Changes{}, nil
+}
+
+func (noFiles) Pushed() {}
+
+func TestEveryRoleHasItsOwnWayOut(t *testing.T) {
+	a := fake.New()
+	a.Network = agentcli.Network{Install: agentcli.Hosts{"registry.example"}, Run: agentcli.Hosts{"api.example", "example.com"}}
+	b := setup(t, a, nil)
+	_ = b.h.Enable(fake.ID)
+	b.until(t, host.StateReady)
+	b.rt.Set(func(r *fake.Runtime) { r.Script = func(c *fake.CLI) { c.End("done", 0) } })
+	if err := b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "hi"}, tools{}, collect(new([]agentcli.Event))); err != nil {
+		t.Fatal(err)
+	}
+	b.rt.Set(func(r *fake.Runtime) {
+		for _, c := range append(slices.Clone(r.Runs), r.Kept[host.HomeName(fake.ID)]) {
+			want := b.gw.ProxyURL(a.Network.Run)
+			if c.Role == agentcli.RoleInstall {
+				want = b.gw.ProxyURL(a.Network.Install)
+			}
+			if c.Env["HTTPS_PROXY"] != want || c.Env["https_proxy"] != want {
+				t.Errorf("%s goes another way", c.Role)
+			}
+		}
+	})
+}
+
 func TestRunEnds(t *testing.T) {
 	reset := time.Now().Add(time.Hour).Truncate(time.Second)
 	cases := []struct {
@@ -305,7 +361,7 @@ func TestLogsStayClean(t *testing.T) {
 	_ = b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "PROMPT-MARK"}, tools{}, collect(new([]agentcli.Event)))
 	b.rt.Set(func(r *fake.Runtime) { r.Down = errors.New("engine down") })
 	_ = b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "PROMPT-MARK"}, tools{}, collect(new([]agentcli.Event)))
-	proxy, _, _ := strings.Cut(strings.TrimPrefix(b.gw.ProxyURL(), "http://agent:"), "@")
+	proxy, _, _ := strings.Cut(strings.TrimPrefix(b.gw.ProxyURL(nil), "http://agent:"), "@")
 	for _, s := range []string{token, proxy, "VENDOR-WORDS", "PROMPT-MARK"} {
 		if s == "" || strings.Contains(buf.String(), s) {
 			t.Errorf("%q in the log: %s", s, buf.String())

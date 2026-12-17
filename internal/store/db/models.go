@@ -54,6 +54,15 @@ type AgentMessage struct {
 	CreatedAt int64
 }
 
+type AgentSend struct {
+	ID      string
+	Channel string
+	N       int64
+	Task    string
+	At      int64
+	BackAt  int64
+}
+
 type AgentdataPolicy struct {
 	Owner       string
 	OwnerWrites int64
@@ -684,6 +693,7 @@ type OwnerAsk struct {
 	CreatedAt  int64
 	ExpiresAt  int64
 	ClosedAt   int64
+	SendLimit  string
 }
 
 type Passkey struct {
@@ -761,6 +771,7 @@ type Run struct {
 	ResumeOf    string
 	Profile     int64
 	ContinuedAs string
+	ForTask     string
 }
 
 type Session struct {
@@ -986,6 +997,12 @@ type Task struct {
 	AgentLabel      string
 	AgentConnection string
 	Profile         int64
+}
+
+type TaskSendLimit struct {
+	Task   string
+	Limits string
+	GoneAt int64
 }
 
 type TelAccount struct {

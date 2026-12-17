@@ -27,6 +27,7 @@ import (
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/numbers"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
+	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/vault"
@@ -35,23 +36,24 @@ import (
 )
 
 type Surfaces struct {
-	Inbox    *inbox.Service
-	Stash    *vault.Service
-	Asks     *asks.Service
-	SignIn   *signin.Service
-	Secrets  *signin.Mask
-	Wallet   *wallet.Service
-	Backups  *backup.Service
-	Admin    *admin.Service
-	Contacts *contacts.Service
-	Calendar *calendar.Service
-	Link     *link.Service
-	Home     *home.Service
-	Mail     *mail.Service
-	Numbers  *numbers.Service
-	Calls    *calls.Service
-	Codes    *codes.Service
-	Webhooks *webhooks.Service
+	Inbox      *inbox.Service
+	Stash      *vault.Service
+	Asks       *asks.Service
+	SendLimits *sendlimits.Service
+	SignIn     *signin.Service
+	Secrets    *signin.Mask
+	Wallet     *wallet.Service
+	Backups    *backup.Service
+	Admin      *admin.Service
+	Contacts   *contacts.Service
+	Calendar   *calendar.Service
+	Link       *link.Service
+	Home       *home.Service
+	Mail       *mail.Service
+	Numbers    *numbers.Service
+	Calls      *calls.Service
+	Codes      *codes.Service
+	Webhooks   *webhooks.Service
 }
 
 func (a *App) wireSurfaces(ctx context.Context) error {
@@ -72,6 +74,8 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["vault"] = a.Surfaces.Stash.Count(ctx) }))
 
 	a.wireAsks(ctx, now)
+	a.Surfaces.SendLimits = sendlimits.New(a.Store.Q, a.sendLimits, now)
+	sendlimits.Register(a.API, a.Surfaces.SendLimits)
 	a.wireSignIn(ctx, now)
 
 	a.Surfaces.Webhooks = webhooks.New(a.Store.Q, stash.New(a.Surfaces.Stash), webhooks.NewHTTP(webhooks.AllowedAddr), now)

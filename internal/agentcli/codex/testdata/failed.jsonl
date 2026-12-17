@@ -1,0 +1,6 @@
+{"type":"popcan.start","before":{"input_tokens":0,"cached_input_tokens":0,"cache_write_input_tokens":0,"output_tokens":0}}
+{"type":"popcan.clock","now":1797506935}
+{"type":"thread.started","thread_id":"01a283c3-2ccb-7023-ad45-744f5b820fb6"}
+{"type":"turn.started"}
+{"type":"error","message":"We’re currently experiencing high demand, which may cause temporary errors."}
+{"type":"turn.failed","error":{"message":"We’re currently experiencing high demand, which may cause temporary errors."}}

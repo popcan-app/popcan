@@ -57,6 +57,7 @@ type ModelConnection struct {
 	CreatedAt int64  `json:"createdAt"`
 
 	State         string `json:"state,omitempty" enum:"off,installing,sign-in,ready,error" doc:"Of an external agent"`
+	SignInFailed  bool   `json:"signInFailed,omitempty" doc:"The last sign-in of an external agent with a code for the vendor's page did not work or ran out of time"`
 	SignInCommand string `json:"signInCommand,omitempty" doc:"Signs in to the external agent from a terminal on the server instead of the panel"`
 	LimitUntil    int64  `json:"limitUntil,omitempty" doc:"When the limit of the owner's plan resets"`
 }
@@ -89,7 +90,7 @@ func (s *Service) conn(ctx context.Context, r db.AgentConnection) ModelConnectio
 	}
 	if a, ok := s.d.External.Registry().Find(r.Provider); ok {
 		st := s.d.External.Status(ctx, r.Provider)
-		c.State, c.LimitUntil, c.SignInCommand = string(st.State), st.LimitUntil, host.SignInCommand(a)
+		c.State, c.LimitUntil, c.SignInFailed, c.SignInCommand = string(st.State), st.LimitUntil, st.SignInFailed, host.SignInCommand(a)
 	}
 	return c
 }

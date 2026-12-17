@@ -41,6 +41,7 @@ import (
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/traffic"
@@ -101,11 +102,11 @@ type signInEnv struct {
 	wire  *lockedBuffer
 }
 
-func newSignInEnv(t *testing.T) *signInEnv {
+func newSignInEnv(t *testing.T, opts ...Option) *signInEnv {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
-	db := filepath.Join(dir, "popcan.db")
+	db := storetest.In(t, dir)
 	st, err := store.Open(ctx, db)
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +116,7 @@ func newSignInEnv(t *testing.T) *signInEnv {
 	}
 	_ = st.Close()
 	e := &signInEnv{t: t, dir: dir, log: &lockedBuffer{}, wire: &lockedBuffer{}}
-	if e.a, err = Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, db, slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})), WithScripts(runnertest.New(t))); err != nil {
+	if e.a, err = Build(ctx, config.Config{DataDir: dir, Listen: ":0"}, db, slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})), append([]Option{WithScripts(runnertest.New(t))}, opts...)...); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = e.a.Close() })

@@ -24,12 +24,13 @@ import (
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 	"github.com/popcan-app/popcan/internal/vault"
 )
 
 func openStore(t *testing.T) *store.Store {
 	t.Helper()
-	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "popcan.db"))
+	st, err := store.Open(t.Context(), storetest.File(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +205,7 @@ func TestKeeperRefusesShortEntropy(t *testing.T) {
 func TestKeeperSealsThePhraseInStash(t *testing.T) {
 	ctx := t.Context()
 	dir := t.TempDir()
-	dbPath := filepath.Join(dir, "popcan.db")
+	dbPath := storetest.In(t, dir)
 	st, err := store.Open(ctx, dbPath)
 	if err != nil {
 		t.Fatal(err)

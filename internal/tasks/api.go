@@ -42,6 +42,10 @@ func errHTTP(err error) error {
 		return huma.Error403Forbidden("token lacks a scope this task needs")
 	case errors.Is(err, ErrNoToken):
 		return huma.Error409Conflict("the token that made this task is gone; save the task to make it yours")
+	case errors.Is(err, ErrLimits):
+		return huma.Error403Forbidden("only the owner's own session sets the sending limits of a task")
+	case errors.Is(err, ErrRecent):
+		return huma.NewError(http.StatusPreconditionRequired, "sign in again to continue")
 	case errors.Is(err, ErrTooMany):
 		return huma.Error409Conflict("too many tasks")
 	case errors.Is(err, ErrUnavailable):
@@ -70,7 +74,14 @@ type Preview struct {
 	Next []int64 `json:"next"`
 }
 
-func Register(s *api.Server, svc *Service) {
+// Register takes recent, which answers an error unless the owner signed in recently.
+func Register(s *api.Server, svc *Service, recent func(ctx context.Context) error) {
+	marked := func(ctx context.Context) context.Context {
+		if recent != nil && recent(ctx) == nil {
+			return WithRecent(ctx)
+		}
+		return ctx
+	}
 	tags := []string{"Tasks"}
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "tasks-list", Method: http.MethodGet, Path: "/api/v1/tasks", Summary: "Scheduled and triggered tasks", Tags: tags}, "tasks.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body []Task }, error) {
@@ -110,7 +121,7 @@ func Register(s *api.Server, svc *Service) {
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "tasks-create", Method: http.MethodPost, Path: "/api/v1/tasks", Summary: "Create a task", Tags: tags}, "tasks.write"),
 		func(ctx context.Context, in *struct{ Body Input }) (*taskOut, error) {
 			p, _ := api.PrincipalFrom(ctx)
-			t, err := svc.Create(ctx, p, in.Body)
+			t, err := svc.Create(marked(ctx), p, in.Body)
 			if err != nil {
 				return nil, errHTTP(err)
 			}
@@ -123,7 +134,7 @@ func Register(s *api.Server, svc *Service) {
 		},
 		) (*taskOut, error) {
 			p, _ := api.PrincipalFrom(ctx)
-			t, err := svc.Update(ctx, p, in.ID, in.Body)
+			t, err := svc.Update(marked(ctx), p, in.ID, in.Body)
 			if err != nil {
 				return nil, errHTTP(err)
 			}

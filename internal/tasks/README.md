@@ -14,6 +14,7 @@ Scheduled and triggered tasks. A task is either a `script` task (one skill funct
 - Script tasks run as a caller of kind `task`, never as the owner, so `skills.Authorize` lets them run only approved functions whose approval still matches the skill's tree hash; the owner editing a task never bypasses review. Agent tasks fail with `ErrUnavailable` until `SetAgent` is called.
 - `Report` (wired to `runs.OnFinish`) updates the last status only for the task's latest run; a finish that arrives before the launch recorded its run id is held in a bounded map (256).
 - `Repairing` sets a task's last status to `awaiting-repair` while `internal/repair` repairs its failed run; launches are skipped without changing it until `Repaired` records the resumed run and its status.
+- A task may carry the owner's own limits on the SMS and mail it sends (`sendLimits`, kept by `internal/sendlimits`, DECISIONS 148). Left out of an edit they stay. A token or agent that changes them gets `ErrLimits` (403), and the owner needs a recent sign-in to raise or drop one (`ErrRecent`, 428).
 - At most 500 tasks; names are one cleaned line of 120 runes, prompts 4000 runes, params 16 KiB of valid JSON.
 - While somebody edits the task's skill (DECISIONS 142) a scheduled or event run is skipped with the last status `skipped-editing`: it does not fail, retry or start a repair. Run now still runs main.
 - `Contribute` adds the next five enabled scheduled tasks to the shell's Scheduled activity.

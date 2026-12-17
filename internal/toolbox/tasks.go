@@ -114,7 +114,7 @@ func taskTools(d Deps) []Tool {
 		},
 		{
 			Name: "tasks_schedule", Scope: "tasks.write", Mutates: true,
-			Description: "Schedule a run, or change one you made (id). Give exactly one of skill (an approved function, slug#function, never a draft; it runs with the needs approved on main and your scopes) or prompt (you get it in a new chat on the same agent at that time; use it only when the refresh needs judgment), and exactly one of cron (five fields in the server's time zone, at most every 15 minutes, e.g. \"0 8 * * *\" daily at 08:00) or event. You keep at most 20 schedules. A skill function costs no tokens, so prefer it. The owner is told about each one and can change or remove it.",
+			Description: "Schedule a run, or change one you made (id). Give exactly one of skill (an approved function, slug#function, never a draft; it runs with the needs approved on main and your scopes) or prompt (you get it in a new chat on the same agent at that time; use it only when the refresh needs judgment), and exactly one of cron (five fields in the server's time zone, at most every 15 minutes, e.g. \"0 8 * * *\" daily at 08:00) or event. You keep at most 20 schedules. A skill function costs no tokens, so prefer it. The owner is told about each one and can change or remove it. Only they set sendLimits, the limits on the SMS and mail it sends without asking; your changes keep them.",
 			Schema: obj(map[string]prop{
 				"id":      str("A schedule you made, to change it", 40),
 				"name":    str("What the schedule does, one line", 120),
