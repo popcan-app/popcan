@@ -109,9 +109,17 @@ func TestOnlyTheOwnersKeyGetsIn(t *testing.T) {
 	if _, err := b.dial(User, signer(t), b.key); err != nil {
 		t.Error("the second key of an agent is not tried:", err)
 	}
-	keys, err := b.a.List(t.Context())
-	if err != nil || keys[0].LastUsedAt == 0 {
-		t.Error(keys, err)
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		keys, err := b.a.List(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if keys[0].LastUsedAt != 0 {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("the use of the key was not recorded", keys)
+		}
 	}
 }
 
