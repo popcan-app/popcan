@@ -48,14 +48,12 @@ type Handler struct {
 	uploads     *limiter
 	policy      Policy
 	forwarding  AppForwarding
-	updates     Updates
 	browsers    Browsers
 	perms       Permissions
 	uninstalled func(ctx context.Context, pkg string)
 	copied      func(ctx context.Context, pkg string, user int)
 	switched    func(ctx context.Context)
 	secrets     *signin.Mask
-	claim       func(ctx context.Context, pkg string) (release func(), err error)
 }
 
 type Options struct {
@@ -66,7 +64,6 @@ type Options struct {
 	Log           *slog.Logger
 	Policy        Policy
 	AppForwarding AppForwarding
-	Updates       Updates
 	BeforeUpdate  BeforeUpdate
 	Browsers      Browsers
 	Permissions   Permissions
@@ -74,8 +71,6 @@ type Options struct {
 	Copied func(ctx context.Context, pkg string, user int)
 	// Switched hears that an app was turned on or off, which the phone sends no event about.
 	Switched func(ctx context.Context)
-	// Claim keeps Popcan's own installs away from an app while this API updates it.
-	Claim func(ctx context.Context, pkg string) (release func(), err error)
 	// Secrets are hidden on screens that go to anyone but the owner's own session.
 	Secrets *signin.Mask
 	// Uninstalled hears of every package uninstalled through the API, so app presence is refreshed at once.
@@ -104,7 +99,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, updates: o.Updates, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, claim: o.Claim, copied: o.Copied, switched: o.Switched}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)
@@ -113,7 +108,6 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	h.registerInspector(s)
 	h.registerContacts(s)
 	h.registerPolicy(s)
-	h.registerUpdate(s)
 	h.registerLogs(s)
 	h.registerBrowser(s)
 	s.Mux.Handle("GET /api/v1/device/displays/{display}/stream", s.Raw(scopeWrite, h.stream))

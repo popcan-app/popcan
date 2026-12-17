@@ -116,7 +116,6 @@ type Service struct {
 
 	mu      sync.Mutex
 	files   map[string]AppFile
-	claims  map[string]bool
 	current string
 	stop    context.CancelFunc
 	backed  time.Time
@@ -126,7 +125,7 @@ type Service struct {
 }
 
 func New(o Options) *Service {
-	return &Service{o: o, wake: make(chan struct{}, 1), inspect: make(chan struct{}, 1), files: map[string]AppFile{}, claims: map[string]bool{}, started: o.Now()}
+	return &Service{o: o, wake: make(chan struct{}, 1), inspect: make(chan struct{}, 1), files: map[string]AppFile{}, started: o.Now()}
 }
 
 // By is who asked: the owner, a token's client, or Popcan itself for an automatic update.
@@ -176,25 +175,6 @@ func (s *Service) Wake() {
 	}
 }
 
-// Claim keeps the worker away from an app while something else installs it.
-func (s *Service) Claim(ctx context.Context, pkg string) (release func(), err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	active, err := s.o.Queries.AppJobActive(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if s.claims[pkg] || slices.ContainsFunc(active, func(r db.AppJob) bool { return r.App == pkg }) {
-		return nil, ErrActive
-	}
-	s.claims[pkg] = true
-	return func() {
-		s.mu.Lock()
-		delete(s.claims, pkg)
-		s.mu.Unlock()
-	}, nil
-}
-
 func (s *Service) add(ctx context.Context, r db.AppJobAddParams, by By, perms map[string]string) (AppJob, error) {
 	if !deviceapi.ValidPackage(r.App) || len(perms) > len(deviceapi.PermissionGroups) {
 		return AppJob{}, ErrInvalid
@@ -217,9 +197,6 @@ func (s *Service) add(ctx context.Context, r db.AppJobAddParams, by By, perms ma
 	r.VersionName, r.Signers = textcap.Line(r.VersionName, 64), cmp.Or(r.Signers, "[]")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.claims[r.App] {
-		return AppJob{}, ErrActive
-	}
 	n, err := s.o.Queries.AppJobCount(ctx)
 	if err != nil {
 		return AppJob{}, err

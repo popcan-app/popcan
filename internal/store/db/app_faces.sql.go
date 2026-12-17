@@ -253,6 +253,43 @@ func (q *Queries) AppJobLastDone(ctx context.Context, app string) (AppJob, error
 	return i, err
 }
 
+const appJobsFromFiles = `-- name: AppJobsFromFiles :many
+SELECT app, version_code FROM app_jobs AS j
+WHERE kind = 'file' AND status = 'done' AND reason = '' AND NOT EXISTS (
+    SELECT 1 FROM app_jobs AS n
+    WHERE n.app = j.app AND n.status = 'done' AND n.reason = '' AND (n.finished_at > j.finished_at OR (n.finished_at = j.finished_at AND n.id > j.id))
+)
+ORDER BY app LIMIT 500
+`
+
+type AppJobsFromFilesRow struct {
+	App         string
+	VersionCode int64
+}
+
+func (q *Queries) AppJobsFromFiles(ctx context.Context) ([]AppJobsFromFilesRow, error) {
+	rows, err := q.db.QueryContext(ctx, appJobsFromFiles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AppJobsFromFilesRow{}
+	for rows.Next() {
+		var i AppJobsFromFilesRow
+		if err := rows.Scan(&i.App, &i.VersionCode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const appSignInsPending = `-- name: AppSignInsPending :many
 SELECT id, item, app, who, label, created_at FROM signin_requests WHERE app != '' AND status = 'pending' AND expires_at > ? ORDER BY created_at, id LIMIT 500
 `

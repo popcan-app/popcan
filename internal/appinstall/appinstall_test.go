@@ -585,17 +585,9 @@ func TestSwappedBytesAreRefused(t *testing.T) {
 	}
 }
 
-func TestClaimsAndCancelling(t *testing.T) {
+func TestOneInstallAtATimeAndCancelling(t *testing.T) {
 	e := newEnv(t)
 	e.offer("notes 3", 3)
-	free, err := e.s.Claim(t.Context(), notes)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.s.Update(t.Context(), notes, owner); !errors.Is(err, ErrActive) {
-		t.Fatal(err)
-	}
-	free()
 	all, err := e.s.UpdateAll(t.Context(), owner)
 	if err != nil || len(all) != 1 {
 		t.Fatal(all, err)
@@ -603,7 +595,7 @@ func TestClaimsAndCancelling(t *testing.T) {
 	if again, err := e.s.UpdateAll(t.Context(), owner); err != nil || len(again) != 0 {
 		t.Fatal(again, err)
 	}
-	if _, err := e.s.Claim(t.Context(), notes); !errors.Is(err, ErrActive) {
+	if _, err := e.s.Update(t.Context(), notes, owner); !errors.Is(err, ErrActive) {
 		t.Fatal(err)
 	}
 	if err := e.s.Cancel(t.Context(), all[0].ID); err != nil {

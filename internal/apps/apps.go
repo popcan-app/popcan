@@ -595,6 +595,15 @@ type AppUpdates struct {
 	CheckedAt int64           `json:"checkedAt,omitempty"`
 	Sources   int             `json:"sources" doc:"How many sources are looked at; none means no updates can be found"`
 	Items     []AppUpdateView `json:"items"`
+	Files     []AppFromFile   `json:"files" doc:"Apps whose version came from a file and that no source has a newer one for, so the owner brings their updates"`
+}
+
+type AppFromFile struct {
+	Package     string `json:"package"`
+	Label       string `json:"label"`
+	Colour      string `json:"colour,omitempty"`
+	VersionCode int64  `json:"versionCode"`
+	VersionName string `json:"versionName,omitempty"`
 }
 
 func (s *Service) UpdateList(ctx context.Context) (AppUpdates, error) {
@@ -610,7 +619,7 @@ func (s *Service) UpdateList(ctx context.Context) (AppUpdates, error) {
 	if err != nil {
 		return AppUpdates{}, err
 	}
-	out := AppUpdates{Auto: s.o.Auto(ctx), Sources: len(sources), Items: []AppUpdateView{}}
+	out := AppUpdates{Auto: s.o.Auto(ctx), Sources: len(sources), Items: []AppUpdateView{}, Files: []AppFromFile{}}
 	names := map[string]string{}
 	for _, x := range sources {
 		names[x.ID] = x.Name
@@ -636,6 +645,17 @@ func (s *Service) UpdateList(ctx context.Context) (AppUpdates, error) {
 	slices.SortFunc(out.Items, func(a, b AppUpdateView) int {
 		return cmp.Or(strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)), strings.Compare(a.Package, b.Package))
 	})
+	files, err := s.o.Queries.AppJobsFromFiles(ctx)
+	if err != nil {
+		return AppUpdates{}, err
+	}
+	for _, x := range files {
+		f, ok := base[x.App]
+		if !ok || f.VersionCode != x.VersionCode || slices.ContainsFunc(out.Items, func(u AppUpdateView) bool { return u.Package == x.App }) {
+			continue
+		}
+		out.Files = append(out.Files, AppFromFile{Package: x.App, Label: cmp.Or(f.Label, x.App), Colour: f.Colour, VersionCode: f.VersionCode, VersionName: f.VersionName})
+	}
 	return out, nil
 }
 

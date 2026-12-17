@@ -54,9 +54,6 @@ func newEnvWith(t *testing.T, o Options) *env {
 	if o.AppForwarding == nil {
 		o.AppForwarding = &fakeForwarding{off: map[string]bool{}}
 	}
-	if o.Updates == nil {
-		o.Updates = &fakeUpdates{}
-	}
 	switch o.Browsers.(type) {
 	case nil:
 		w := browsers.New(browsers.Options{Fleet: m})

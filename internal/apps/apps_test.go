@@ -24,6 +24,7 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/work"
 )
 
@@ -324,6 +325,31 @@ func TestTheUpdateListSaysWhatIsNew(t *testing.T) {
 	e.jobs.Pass(t.Context())
 	if l, err = e.s.UpdateList(t.Context()); err != nil || l.Items[0].Job != nil || l.Items[0].Failed == nil || l.Items[0].Failed.Reason != "unreachable" {
 		t.Fatalf("%+v %v", l.Items, err)
+	}
+}
+
+func TestAppsFromAFileAreNamedUntilASourceHasANewerOne(t *testing.T) {
+	e := newEnv(t)
+	brought := func(id, app, kind string, code, at int64) {
+		t.Helper()
+		if _, err := e.st.Q.AppJobAdd(t.Context(), db.AppJobAddParams{ID: id, App: app, Kind: kind, VersionCode: code, Permissions: "{}", Signers: "[]", CreatedAt: at, UpdatedAt: at}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.st.Q.AppJobFinish(t.Context(), db.AppJobFinishParams{ID: id, Status: appinstall.Done, Now: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	brought("job_1", "com.example.zebra", "file", 2, 10)
+	brought("job_2", "com.example.ant", "file", 1, 10)
+	brought("job_3", "com.example.ant", "update", 1, 20)
+	brought("job_4", "com.example.gone", "file", 1, 10)
+	l, err := e.s.UpdateList(t.Context())
+	if err != nil || len(l.Files) != 1 || l.Files[0].Package != "com.example.zebra" || l.Files[0].VersionName != "2.0" {
+		t.Fatalf("%+v %v", l.Files, err)
+	}
+	e.up.all = []appupdates.Update{{Package: "com.example.zebra", Source: "src", Version: appupdates.Version{VersionCode: 3}}}
+	if l, err = e.s.UpdateList(t.Context()); err != nil || len(l.Files) != 0 || len(l.Items) != 1 {
+		t.Fatalf("%+v %v", l, err)
 	}
 }
 

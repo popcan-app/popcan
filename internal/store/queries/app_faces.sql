@@ -31,5 +31,13 @@ SELECT id, title, sender, chat, created_at FROM inbox_items WHERE kind = 'approv
 -- name: AppSignInsPending :many
 SELECT id, item, app, who, label, created_at FROM signin_requests WHERE app != '' AND status = 'pending' AND expires_at > ? ORDER BY created_at, id LIMIT 500;
 
+-- name: AppJobsFromFiles :many
+SELECT app, version_code FROM app_jobs AS j
+WHERE kind = 'file' AND status = 'done' AND reason = '' AND NOT EXISTS (
+    SELECT 1 FROM app_jobs AS n
+    WHERE n.app = j.app AND n.status = 'done' AND n.reason = '' AND (n.finished_at > j.finished_at OR (n.finished_at = j.finished_at AND n.id > j.id))
+)
+ORDER BY app LIMIT 500;
+
 -- name: AppJobLastDone :one
 SELECT * FROM app_jobs WHERE app = ? AND status = 'done' AND reason = '' ORDER BY finished_at DESC, id DESC LIMIT 1;

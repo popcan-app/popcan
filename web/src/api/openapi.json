@@ -830,6 +830,33 @@
         ],
         "type": "object"
       },
+      "AppFromFile": {
+        "additionalProperties": false,
+        "properties": {
+          "colour": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "versionCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "versionName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "package",
+          "label",
+          "versionCode"
+        ],
+        "type": "object"
+      },
       "AppHistoryPage": {
         "additionalProperties": false,
         "properties": {
@@ -1416,6 +1443,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "files": {
+            "description": "Apps whose version came from a file and that no source has a newer one for, so the owner brings their updates",
+            "items": {
+              "$ref": "#/components/schemas/AppFromFile"
+            },
+            "type": "array"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/AppUpdateView"
@@ -1431,7 +1465,8 @@
         "required": [
           "auto",
           "sources",
-          "items"
+          "items",
+          "files"
         ],
         "type": "object"
       },
@@ -23468,50 +23503,6 @@
         ]
       }
     },
-    "/api/v1/apps/updates": {
-      "get": {
-        "operationId": "apps-updates",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/Update"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "devices.read"
-            ]
-          }
-        ],
-        "summary": "Updates found for installed apps",
-        "tags": [
-          "Apps"
-        ]
-      }
-    },
     "/api/v1/apps/updates/check": {
       "post": {
         "operationId": "apps-updates-check",
@@ -27687,59 +27678,6 @@
           }
         ],
         "summary": "Force-stop an app",
-        "tags": [
-          "Devices"
-        ]
-      }
-    },
-    "/api/v1/device/apps/{package}/update": {
-      "post": {
-        "operationId": "devices-apps-update",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "package",
-            "required": true,
-            "schema": {
-              "maxLength": 256,
-              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeviceInstallResult"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "devices.write"
-            ]
-          }
-        ],
-        "summary": "Install the update found for an app",
         "tags": [
           "Devices"
         ]

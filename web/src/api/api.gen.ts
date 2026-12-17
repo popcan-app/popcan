@@ -221,6 +221,14 @@ export type AppFile = {
   versionName?: string
 }
 
+export type AppFromFile = {
+  colour?: string
+  label: string
+  package: string
+  versionCode: number
+  versionName?: string
+}
+
 export type AppHistoryPage = {
   items: AppEvent[]
   next?: string
@@ -378,6 +386,8 @@ export type AppUpdates = {
   /** The setting apps.updates: they install by themselves at night, or the owner is told */
   auto: boolean
   checkedAt?: number
+  /** Apps whose version came from a file and that no source has a newer one for, so the owner brings their updates */
+  files: AppFromFile[]
   items: AppUpdateView[]
   /** How many sources are looked at; none means no updates can be found */
   sources: number
@@ -5561,11 +5571,6 @@ export function appsUpdateSourcesDelete(params: { source: string }, options?: Re
   return request<void>("DELETE", `/api/v1/apps/update-sources/${encodeURIComponent(String(params.source))}`, undefined, undefined, options)
 }
 
-/** Updates found for installed apps */
-export function appsUpdates(options?: RequestOptions): Promise<Update[]> {
-  return request<Update[]>("GET", `/api/v1/apps/updates`, undefined, undefined, options)
-}
-
 /** Check every source now */
 export function appsUpdatesCheck(options?: RequestOptions): Promise<Update[]> {
   return request<Update[]>("POST", `/api/v1/apps/updates/check`, undefined, undefined, options)
@@ -6004,11 +6009,6 @@ export function devicesAppsSize(params: { package: string }, options?: RequestOp
 /** Force-stop an app */
 export function devicesAppsStop(params: { package: string; user?: number }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/stop`, { "user": params.user }, undefined, options)
-}
-
-/** Install the update found for an app */
-export function devicesAppsUpdate(params: { package: string }, options?: RequestOptions): Promise<DeviceInstallResult> {
-  return request<DeviceInstallResult>("POST", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/update`, undefined, undefined, options)
 }
 
 /** Close the display's Chromium window */

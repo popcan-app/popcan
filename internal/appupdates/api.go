@@ -56,10 +56,6 @@ func Register(s *api.Server, svc *Service) {
 		) (*struct{}, error) {
 			return nil, apiErr(svc.DeleteSource(ctx, in.Source))
 		})
-	api.Register(s, op("apps-updates", http.MethodGet, "/api/v1/apps/updates", "Updates found for installed apps", "devices.read"),
-		func(context.Context, *struct{}) (*struct{ Body []Update }, error) {
-			return &struct{ Body []Update }{Body: svc.Updates()}, nil
-		})
 	api.Register(s, op("apps-updates-check", http.MethodPost, "/api/v1/apps/updates/check", "Check every source now", "devices.write"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body []Update }, error) {
 			if err := svc.Check(ctx); err != nil {
