@@ -11,7 +11,10 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 )
 
-const pendingFile = "PENDING"
+const (
+	pendingFile = "PENDING"
+	dirCalls    = "calls"
+)
 
 type RestoreRequest struct {
 	PhoneOnly   bool   `json:"phoneOnly,omitempty" doc:"Restore only the phone snapshot from the backup"`
@@ -229,6 +232,9 @@ func ApplyPending(dataDir string) (string, error) {
 	if err := os.MkdirAll(prev, 0o700); err != nil {
 		return "", err
 	}
+	if err := keepAudio(filepath.Join(dataDir, dirCalls), filepath.Join(prev, dirCalls)); err != nil {
+		return "", err
+	}
 	for _, name := range []string{nameDB, nameDB + "-wal", nameDB + "-shm", nameKey, dirSkills} {
 		if err := moveIfExists(filepath.Join(dataDir, name), filepath.Join(prev, name)); err != nil {
 			return "", err
@@ -243,6 +249,48 @@ func ApplyPending(dataDir string) (string, error) {
 		return "", err
 	}
 	return string(b), nil
+}
+
+// keepAudio links the recordings of calls next to the previous database: the restored one does not know the newer calls,
+// so their files are swept.
+func keepAudio(from, to string) error {
+	files, err := os.ReadDir(from)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(to, 0o700); err != nil {
+		return err
+	}
+	for _, f := range files {
+		if !f.Type().IsRegular() {
+			continue
+		}
+		src, dst := filepath.Join(from, f.Name()), filepath.Join(to, f.Name())
+		if os.Link(src, dst) == nil {
+			continue
+		}
+		if err := copyFile(src, dst); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func copyFile(from, to string) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	return errors.Join(err, out.Close())
 }
 
 func moveIfExists(from, to string) error {

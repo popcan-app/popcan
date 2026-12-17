@@ -223,6 +223,7 @@ type Service struct {
 	now       func() time.Time
 	log       *slog.Logger
 	onNew     func(ctx context.Context, m NewSMS)
+	onGone    func(ctx context.Context)
 	sendMu    sync.Mutex
 }
 
@@ -252,6 +253,15 @@ type NewSMS struct {
 }
 
 func (s *Service) OnNew(f func(ctx context.Context, m NewSMS)) { s.onNew = f }
+
+// OnLinesGone is told after lines were deleted together with their calls.
+func (s *Service) OnLinesGone(f func(ctx context.Context)) { s.onGone = f }
+
+func (s *Service) linesGone(ctx context.Context) {
+	if s.onGone != nil {
+		s.onGone(context.WithoutCancel(ctx))
+	}
+}
 
 func b2i(b bool) int64 {
 	if b {
@@ -543,6 +553,7 @@ func (s *Service) Disconnect(ctx context.Context, id string) error {
 	if r.SecretID != "" {
 		_ = s.secrets.Delete(ctx, r.SecretID)
 	}
+	s.linesGone(ctx)
 	s.log.Info("numbers service removed", "account", id)
 	return nil
 }

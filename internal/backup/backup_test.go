@@ -90,6 +90,10 @@ func TestCreateListRestore(t *testing.T) {
 	}
 	_ = st.Close()
 	_ = os.WriteFile(filepath.Join(data, nameKey), []byte("new"), 0o600)
+	recording := filepath.Join(data, "calls", "tc_new.wav")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(recording), 0o700), os.WriteFile(recording, []byte("RIFF"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
 	id, err := ApplyPending(data)
 	if err != nil || id != it.ID {
 		t.Fatalf("apply %q %v", id, err)
@@ -99,6 +103,12 @@ func TestCreateListRestore(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(data, "restore.previous", nameKey)); string(b) != "new" {
 		t.Fatal("previous key not kept")
+	}
+	if err := os.Remove(recording); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(data, "restore.previous", "calls", "tc_new.wav")); string(b) != "RIFF" {
+		t.Fatal("a recording of the previous state went with the sweep")
 	}
 	st2, err := store.Open(ctx, filepath.Join(data, nameDB))
 	if err != nil {
@@ -346,5 +356,25 @@ func TestAPI(t *testing.T) {
 	}
 	if c, _ := e.Do(http.MethodGet, "/api/v1/backups/bk_nope", ""); c != 404 {
 		t.Fatalf("missing %d", c)
+	}
+}
+
+func TestCopyFileKeepsWhatIsThere(t *testing.T) {
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	if err := os.WriteFile(from, []byte("RIFF"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyFile(from, to); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(to); string(b) != "RIFF" {
+		t.Fatalf("%q", b)
+	}
+	if err := copyFile(from, to); err == nil {
+		t.Fatal("wrote over a file")
+	}
+	if err := copyFile(filepath.Join(dir, "none"), filepath.Join(dir, "c")); err == nil {
+		t.Fatal("copied nothing")
 	}
 }

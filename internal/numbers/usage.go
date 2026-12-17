@@ -240,6 +240,7 @@ func (s *Service) Release(ctx context.Context, id, confirm string) (NumbersRelea
 	if _, err := s.st.Q.TelLineDelete(ctx, l.ID); err != nil {
 		return NumbersRelease{}, err
 	}
+	s.linesGone(ctx)
 	s.log.Info("numbers line released", "line", l.ID, "atProvider", out.Released)
 	return out, nil
 }

@@ -63,6 +63,7 @@ func (a *App) wireCalls(ctx context.Context, phone voice.Phone) {
 		}
 	})
 	a.Surfaces.Calls = svc
+	a.Surfaces.Numbers.OnLinesGone(svc.Sweep)
 	calls.Register(a.API, svc)
 	a.background(ctx, func(ctx context.Context) {
 		svc.Run(ctx, 30*time.Second)
