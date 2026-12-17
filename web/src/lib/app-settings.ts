@@ -6,7 +6,6 @@ export type Battery = "unrestricted" | "optimized" | "restricted"
 
 export const LEVELS: readonly Level[] = ["allow", "use", "ask", "deny"]
 export const BATTERY: readonly Battery[] = ["unrestricted", "optimized", "restricted"]
-export const LEVEL_TONES = { allow: "ok", use: "primary", ask: "warn", deny: "neutral" } as const
 
 export function isLevel(v: string): v is Level {
   return LEVELS.some((l) => l === v)

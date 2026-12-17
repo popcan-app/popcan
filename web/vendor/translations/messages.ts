@@ -412,52 +412,82 @@ export type MessageKey =
   | "approvals.send.usedFree.week"
   | "approvals.send.warning"
   | "approvals.title"
-  | "apps.action.disable"
-  | "apps.action.enable"
-  | "apps.action.forceStop"
-  | "apps.action.forceStopDisabledReason"
-  | "apps.action.freeze"
-  | "apps.action.launch"
-  | "apps.action.noApi"
-  | "apps.action.openDisabledReason"
-  | "apps.action.unfreeze"
-  | "apps.action.uninstall"
-  | "apps.action.uninstallDisabledReason"
-  | "apps.action.update"
-  | "apps.action.updateFailed"
-  | "apps.action.updateNone"
+  | "apps.about.data"
+  | "apps.about.dataText"
+  | "apps.about.filesText"
+  | "apps.about.fromFile"
+  | "apps.about.fromPhone"
+  | "apps.about.fromSource"
+  | "apps.about.needsPhone"
+  | "apps.about.since"
+  | "apps.about.storePage"
+  | "apps.about.version"
+  | "apps.actor.agent"
+  | "apps.actor.client"
+  | "apps.actor.skill"
+  | "apps.ask.elsewhere"
+  | "apps.ask.noRight"
+  | "apps.ask.open"
+  | "apps.board.busy"
+  | "apps.board.first"
+  | "apps.board.link"
+  | "apps.board.quiet"
+  | "apps.board.ready"
   | "apps.contacts.chosen"
   | "apps.contacts.edit"
   | "apps.contacts.empty"
   | "apps.contacts.find"
   | "apps.contacts.picked"
   | "apps.contacts.unsupported"
-  | "apps.detail.empty.description"
-  | "apps.detail.empty.title"
-  | "apps.detail.notLaunchable"
-  | "apps.detail.tag.disabled"
-  | "apps.detail.tag.frozen"
-  | "apps.detail.tag.running"
-  | "apps.detail.tag.stopped"
-  | "apps.detail.tag.system"
-  | "apps.detail.tag.version"
+  | "apps.copy.add"
+  | "apps.copy.main"
+  | "apps.copy.mainName"
+  | "apps.copy.mainText"
+  | "apps.copy.name"
+  | "apps.copy.new"
+  | "apps.copy.newText"
+  | "apps.copy.notThere"
+  | "apps.copy.permissionsText"
+  | "apps.copy.permissionsTitle"
+  | "apps.copy.profileName"
+  | "apps.copy.spaceText"
+  | "apps.copy.text"
+  | "apps.copy.title"
+  | "apps.detail.label"
   | "apps.device.label"
-  | "apps.empty.noDevices"
-  | "apps.extras.agents.description"
-  | "apps.extras.agents.label"
-  | "apps.extras.agents.switchLabel"
+  | "apps.empty.noMatch"
+  | "apps.empty.noMatchText"
+  | "apps.empty.noUpdates"
+  | "apps.empty.noUpdatesText"
+  | "apps.empty.text"
+  | "apps.empty.title"
+  | "apps.error.other"
+  | "apps.error.right"
+  | "apps.event.cacheCleared"
+  | "apps.event.copied"
+  | "apps.event.dataCleared"
+  | "apps.event.installFailed"
+  | "apps.event.installed"
+  | "apps.event.opened"
+  | "apps.event.other"
+  | "apps.event.permissions"
+  | "apps.event.removed"
+  | "apps.event.rules"
+  | "apps.event.stopped"
+  | "apps.event.switched"
+  | "apps.event.until"
+  | "apps.event.updated"
+  | "apps.event.used"
+  | "apps.event.version"
   | "apps.extras.capture.always"
   | "apps.extras.capture.defaultOff"
   | "apps.extras.capture.defaultOffChoice"
   | "apps.extras.capture.defaultOn"
-  | "apps.extras.capture.label"
   | "apps.extras.capture.never"
   | "apps.extras.capture.noConsent"
   | "apps.extras.capture.on"
   | "apps.extras.capture.ownerOff"
-  | "apps.extras.capture.pinned"
   | "apps.extras.capture.restart"
-  | "apps.extras.capture.selectLabel"
   | "apps.extras.capture.task"
   | "apps.extras.capture.unsupported"
   | "apps.extras.capture.window"
@@ -466,45 +496,103 @@ export type MessageKey =
   | "apps.extras.contacts.favourites"
   | "apps.extras.contacts.label"
   | "apps.extras.contacts.none"
-  | "apps.extras.contacts.pick"
-  | "apps.extras.forward.description"
-  | "apps.extras.forward.label"
-  | "apps.extras.forward.switchLabel"
-  | "apps.extras.stash.description"
-  | "apps.extras.stash.label"
   | "apps.extras.stash.open"
-  | "apps.extras.title"
-  | "apps.extras.traffic.direct"
   | "apps.extras.traffic.exitLabel"
-  | "apps.extras.traffic.label"
-  | "apps.extras.traffic.routing"
-  | "apps.filter.installed"
+  | "apps.file.choose"
+  | "apps.file.error.bad"
+  | "apps.file.error.busy"
+  | "apps.file.error.other"
+  | "apps.file.error.phoneOff"
+  | "apps.file.error.right"
+  | "apps.file.fromFileText"
+  | "apps.file.incompatible"
+  | "apps.file.incompatibleText"
+  | "apps.file.linkText"
+  | "apps.file.otherSigner"
+  | "apps.file.text"
+  | "apps.file.title"
   | "apps.filter.label"
-  | "apps.filter.running"
-  | "apps.filter.system"
-  | "apps.holders.kind"
-  | "apps.holders.none"
-  | "apps.holders.paused"
-  | "apps.holders.title"
-  | "apps.holders.using"
-  | "apps.holders.waiting"
+  | "apps.filter.phoneOwn"
+  | "apps.filter.updates"
+  | "apps.filter.yours"
+  | "apps.gets.contactsPick"
+  | "apps.gets.forward"
+  | "apps.gets.forwardOff"
+  | "apps.gets.forwardOffText"
+  | "apps.gets.forwardOn"
+  | "apps.gets.forwardOnText"
+  | "apps.gets.internetText"
+  | "apps.gets.needsPhone"
+  | "apps.gets.title"
+  | "apps.gone.back"
+  | "apps.gone.text"
+  | "apps.gone.title"
+  | "apps.history.empty"
+  | "apps.history.emptyText"
+  | "apps.history.failed"
+  | "apps.history.noRight"
+  | "apps.history.noRightText"
+  | "apps.history.older"
+  | "apps.history.title"
   | "apps.install.device"
   | "apps.install.done"
   | "apps.install.failed"
+  | "apps.install.file"
   | "apps.install.noDevice"
+  | "apps.install.title"
   | "apps.install.uploading"
+  | "apps.job.done"
+  | "apps.job.downloading"
+  | "apps.job.downloadingOf"
+  | "apps.job.failed.already"
+  | "apps.job.failed.checksum"
+  | "apps.job.failed.code"
+  | "apps.job.failed.download"
+  | "apps.job.failed.expired"
+  | "apps.job.failed.incompatible"
+  | "apps.job.failed.night"
+  | "apps.job.failed.noSource"
+  | "apps.job.failed.older"
+  | "apps.job.failed.other"
+  | "apps.job.failed.otherApp"
+  | "apps.job.failed.otherSigner"
+  | "apps.job.failed.otherVersion"
+  | "apps.job.failed.phoneOff"
+  | "apps.job.failed.refused"
+  | "apps.job.failed.removed"
+  | "apps.job.failed.restored"
+  | "apps.job.failed.source"
+  | "apps.job.failed.space"
+  | "apps.job.failed.timeout"
+  | "apps.job.failed.unreadable"
+  | "apps.job.installing"
+  | "apps.job.leave"
+  | "apps.job.queued"
+  | "apps.job.title"
+  | "apps.job.waits.agent"
+  | "apps.job.waits.backup"
+  | "apps.job.waits.other"
+  | "apps.job.waits.owner"
+  | "apps.job.waits.phoneOff"
+  | "apps.job.waits.source"
   | "apps.level.allow"
   | "apps.level.ask"
   | "apps.level.deny"
   | "apps.level.use"
-  | "apps.list.empty.description"
-  | "apps.list.empty.title"
-  | "apps.list.label"
-  | "apps.list.update"
-  | "apps.others.title"
+  | "apps.line.agentWaits"
+  | "apps.line.ask"
+  | "apps.line.last"
+  | "apps.line.lastBy"
+  | "apps.line.lastYou"
+  | "apps.line.next"
+  | "apps.line.signIn"
+  | "apps.list.yours"
+  | "apps.load.text"
+  | "apps.load.title"
+  | "apps.off.text"
+  | "apps.off.title"
   | "apps.page.install"
   | "apps.page.status"
-  | "apps.page.subtitle"
   | "apps.page.title"
   | "apps.permission.activity"
   | "apps.permission.calendar"
@@ -518,26 +606,60 @@ export type MessageKey =
   | "apps.permission.phone"
   | "apps.permission.sensors"
   | "apps.permission.sms"
-  | "apps.permissions.askedFor"
+  | "apps.permissions.fixed"
   | "apps.permissions.none"
   | "apps.permissions.notAskedFor"
   | "apps.permissions.origin.app"
   | "apps.permissions.origin.owner"
   | "apps.permissions.origin.popcan"
   | "apps.permissions.refused"
-  | "apps.permissions.reset"
-  | "apps.permissions.resetLabel"
-  | "apps.permissions.rowLabel"
-  | "apps.permissions.title"
+  | "apps.phone.asleep"
+  | "apps.phone.asleepText"
+  | "apps.phone.back"
+  | "apps.phone.failed"
+  | "apps.phone.failedText"
+  | "apps.phone.missing"
+  | "apps.phone.missingText"
+  | "apps.phone.notReady"
+  | "apps.phone.on"
+  | "apps.phone.onUsed"
+  | "apps.phone.silent"
+  | "apps.phone.silentText"
+  | "apps.phone.start"
+  | "apps.phone.starting"
+  | "apps.phone.startingText"
+  | "apps.phone.stopped"
+  | "apps.phone.stoppedText"
+  | "apps.phone.title"
   | "apps.profile.all"
   | "apps.profile.item"
-  | "apps.profile.label"
-  | "apps.profile.main"
-  | "apps.profile.picker"
+  | "apps.rules.askGap"
+  | "apps.rules.delete"
+  | "apps.rules.deleteText"
+  | "apps.rules.every"
+  | "apps.rules.everyText"
+  | "apps.rules.limits"
+  | "apps.rules.line.closed"
+  | "apps.rules.line.payAllow"
+  | "apps.rules.line.payAsk"
+  | "apps.rules.line.payNever"
+  | "apps.rules.neverGap"
+  | "apps.rules.open"
+  | "apps.rules.openText"
+  | "apps.rules.pay"
+  | "apps.rules.payText"
+  | "apps.rules.paymentsOff"
+  | "apps.rules.seeAll"
+  | "apps.rules.send"
+  | "apps.rules.sendText"
+  | "apps.rules.title"
+  | "apps.screen.next"
+  | "apps.screen.ready"
+  | "apps.screen.touch"
   | "apps.search.label"
-  | "apps.search.placeholder"
-  | "apps.size.gb"
-  | "apps.size.mb"
+  | "apps.signIn.count"
+  | "apps.signIn.title"
+  | "apps.skill.needsAnswers"
   | "apps.special.allFiles"
   | "apps.special.backgroundData"
   | "apps.special.battery.label"
@@ -552,20 +674,78 @@ export type MessageKey =
   | "apps.special.overlay"
   | "apps.special.title"
   | "apps.special.unknownApps"
+  | "apps.started.agent"
+  | "apps.started.client"
+  | "apps.started.hook"
+  | "apps.started.owner"
+  | "apps.started.page"
+  | "apps.started.since"
+  | "apps.started.task"
+  | "apps.started.wallet"
+  | "apps.started.widget"
+  | "apps.stop.close"
+  | "apps.stop.copyText"
+  | "apps.stop.freeze"
+  | "apps.stop.freezeText"
+  | "apps.stop.keep"
+  | "apps.stop.removeQuestion"
+  | "apps.stop.restart"
+  | "apps.stop.systemText"
+  | "apps.stop.text"
+  | "apps.stop.title"
+  | "apps.stop.turnOff"
+  | "apps.stop.turnOn"
+  | "apps.stop.wake"
   | "apps.storage.app"
   | "apps.storage.cache"
   | "apps.storage.cacheEmpty"
-  | "apps.storage.chartLabel"
   | "apps.storage.clearCache"
   | "apps.storage.clearData"
-  | "apps.storage.clearDataConfirm"
+  | "apps.storage.clearText"
+  | "apps.storage.clearTitle"
   | "apps.storage.data"
   | "apps.storage.databasesNote"
   | "apps.storage.empty"
   | "apps.storage.noData"
   | "apps.storage.title"
   | "apps.storage.total"
-  | "apps.update.permissions"
+  | "apps.store.title"
+  | "apps.tab.app"
+  | "apps.tab.history"
+  | "apps.tab.now"
+  | "apps.tab.permissions"
+  | "apps.tell.about"
+  | "apps.tell.noAgent"
+  | "apps.tell.openChat"
+  | "apps.tell.sent"
+  | "apps.tell.setUp"
+  | "apps.tell.teach"
+  | "apps.traffic.blocked"
+  | "apps.traffic.lately"
+  | "apps.traffic.none"
+  | "apps.traffic.pinned"
+  | "apps.traffic.read"
+  | "apps.traffic.rules"
+  | "apps.traffic.rulesText"
+  | "apps.traffic.times"
+  | "apps.traffic.title"
+  | "apps.traffic.tryAgain"
+  | "apps.update.link"
+  | "apps.updates.count"
+  | "apps.updates.title"
+  | "apps.work.after"
+  | "apps.work.agent"
+  | "apps.work.client"
+  | "apps.work.hook"
+  | "apps.work.other"
+  | "apps.work.owner"
+  | "apps.work.page"
+  | "apps.work.paused"
+  | "apps.work.position"
+  | "apps.work.task"
+  | "apps.work.waits"
+  | "apps.work.wallet"
+  | "apps.work.widget"
   | "appsdata.asleepNoCopy"
   | "appsdata.asleepNote"
   | "appsdata.copied"
@@ -3820,7 +4000,16 @@ export type MessageKey =
   | "ui.actor.skill"
   | "ui.actor.task"
   | "ui.actor.you"
+  | "ui.addAppTile.description"
+  | "ui.addAppTile.label"
   | "ui.addWidgetTile.label"
+  | "ui.agentAccessRow.chosen"
+  | "ui.agentAccessRow.inherited"
+  | "ui.agentAccessRow.levels.allow"
+  | "ui.agentAccessRow.levels.ask"
+  | "ui.agentAccessRow.levels.never"
+  | "ui.agentAccessRow.reset"
+  | "ui.agentPointer.label"
   | "ui.agentStatusStrip.enabledLabel"
   | "ui.agentStatusStrip.queueLabel"
   | "ui.agentStatusStrip.stopConfirmLabel"
@@ -3860,7 +4049,110 @@ export type MessageKey =
   | "ui.aliasCard.menu"
   | "ui.aliasCard.remove"
   | "ui.answeredBanner.verb"
+  | "ui.apkCompare.cancel"
+  | "ui.apkCompare.inFile"
+  | "ui.apkCompare.install"
+  | "ui.apkCompare.made"
+  | "ui.apkCompare.morePermissions"
+  | "ui.apkCompare.newPermissions"
+  | "ui.apkCompare.newText"
+  | "ui.apkCompare.none"
+  | "ui.apkCompare.olderText"
+  | "ui.apkCompare.onPhone"
+  | "ui.apkCompare.other"
+  | "ui.apkCompare.packageName"
+  | "ui.apkCompare.packageText"
+  | "ui.apkCompare.replace"
+  | "ui.apkCompare.replaceText"
+  | "ui.apkCompare.signer"
+  | "ui.apkCompare.signerText"
+  | "ui.apkCompare.size"
+  | "ui.apkCompare.titles.new"
+  | "ui.apkCompare.titles.older"
+  | "ui.apkCompare.titles.package"
+  | "ui.apkCompare.titles.replace"
+  | "ui.apkCompare.titles.signer"
+  | "ui.apkCompare.titles.unreadable"
+  | "ui.apkCompare.unknown"
+  | "ui.apkCompare.unreadableText"
+  | "ui.apkCompare.version"
+  | "ui.apkDrop.activeTitle"
+  | "ui.apkDrop.button"
+  | "ui.apkDrop.description"
+  | "ui.apkDrop.failed"
+  | "ui.apkDrop.rejected.count"
+  | "ui.apkDrop.rejected.size"
+  | "ui.apkDrop.rejected.type"
+  | "ui.apkDrop.remove"
+  | "ui.apkDrop.retry"
+  | "ui.apkDrop.title"
+  | "ui.appAccessRow.chosen"
+  | "ui.appAccessRow.inherited"
+  | "ui.appAccessRow.reset"
+  | "ui.appCard.actions.agent"
+  | "ui.appCard.actions.installing"
+  | "ui.appCard.actions.needsYou"
+  | "ui.appCard.actions.next"
+  | "ui.appCard.actions.off"
+  | "ui.appCard.actions.ready"
+  | "ui.appCard.actions.you"
+  | "ui.appGroup.inUse"
+  | "ui.appGroup.installing"
+  | "ui.appGroup.needsYou"
+  | "ui.appGroup.next"
+  | "ui.appGroup.off"
+  | "ui.appGroup.ready"
+  | "ui.appHeader.back"
+  | "ui.appHistory.actors.agent"
+  | "ui.appHistory.actors.app"
+  | "ui.appHistory.actors.you"
+  | "ui.appListItem.progress"
   | "ui.appListItem.runningLabel"
+  | "ui.appListItem.unread"
+  | "ui.appListItem.update"
+  | "ui.appSkillCard.description"
+  | "ui.appSkillCard.empty"
+  | "ui.appSkillCard.emptyDescription"
+  | "ui.appSkillCard.run"
+  | "ui.appSkillCard.title"
+  | "ui.appState.agent"
+  | "ui.appState.installing"
+  | "ui.appState.needsYou"
+  | "ui.appState.next"
+  | "ui.appState.off"
+  | "ui.appState.ready"
+  | "ui.appState.you"
+  | "ui.appTaskCard.keep"
+  | "ui.appTaskCard.start"
+  | "ui.appTaskCard.stepStates.current"
+  | "ui.appTaskCard.stepStates.done"
+  | "ui.appTaskCard.stepStates.failed"
+  | "ui.appTaskCard.stepStates.pending"
+  | "ui.appTaskCard.stepStates.skipped"
+  | "ui.appTaskCard.steps"
+  | "ui.appTaskCard.stop"
+  | "ui.appTaskCard.stopConfirm"
+  | "ui.appTaskCard.stopQuestion"
+  | "ui.appTile.percent"
+  | "ui.appTile.unread"
+  | "ui.appTile.update"
+  | "ui.appTile.updating"
+  | "ui.appUpdateAction.cancel"
+  | "ui.appUpdateAction.done"
+  | "ui.appUpdateAction.downloading"
+  | "ui.appUpdateAction.installing"
+  | "ui.appUpdateAction.retry"
+  | "ui.appUpdateAction.update"
+  | "ui.appUpdateAction.updateApp"
+  | "ui.appUpdateAction.waiting"
+  | "ui.appUpdateCard.current"
+  | "ui.appUpdateCard.title"
+  | "ui.appUpdatePolicy.hints.auto"
+  | "ui.appUpdatePolicy.hints.tell"
+  | "ui.appUpdatePolicy.label"
+  | "ui.appUpdatePolicy.options.auto"
+  | "ui.appUpdatePolicy.options.tell"
+  | "ui.appUpdateRow.versions"
   | "ui.appWindow.inspectorLabel"
   | "ui.appWindow.resizeLabel"
   | "ui.appWindow.sidebarLabel"
@@ -4450,6 +4742,22 @@ export type MessageKey =
   | "ui.liveRunStack.lessLabel"
   | "ui.liveRunStack.moreLabel"
   | "ui.liveRunStack.overflowLabel"
+  | "ui.liveScreen.agentWaits"
+  | "ui.liveScreen.close"
+  | "ui.liveScreen.giveBack"
+  | "ui.liveScreen.screen"
+  | "ui.liveScreen.status.agent"
+  | "ui.liveScreen.status.installing"
+  | "ui.liveScreen.status.needsYou"
+  | "ui.liveScreen.status.next"
+  | "ui.liveScreen.status.off"
+  | "ui.liveScreen.status.ready"
+  | "ui.liveScreen.status.you"
+  | "ui.liveScreen.take.agent"
+  | "ui.liveScreen.take.needsYou"
+  | "ui.liveScreen.take.next"
+  | "ui.liveScreen.take.ready"
+  | "ui.liveScreen.turnOn"
   | "ui.loadError.retryLabel"
   | "ui.loadError.title"
   | "ui.loadMore.label"
@@ -4778,6 +5086,9 @@ export type MessageKey =
   | "ui.pushSettings.askTitle"
   | "ui.pushSettings.denied"
   | "ui.pushSettings.unsupported"
+  | "ui.ratingSummary.label"
+  | "ui.ratingSummary.ratings"
+  | "ui.ratingSummary.share"
   | "ui.receiptView.barcodeLabel"
   | "ui.receiptView.moreLinesText"
   | "ui.receiptView.returnLabel"
@@ -4803,6 +5114,9 @@ export type MessageKey =
   | "ui.renameDialog.tooLong"
   | "ui.replyComposer.assistLabel"
   | "ui.replyComposer.sendLabel"
+  | "ui.requestedPermissions.more"
+  | "ui.requestedPermissions.none"
+  | "ui.requestedPermissions.risky"
   | "ui.riskAcceptDialog.cancelLabel"
   | "ui.riskyPill.label"
   | "ui.routeTestForm.address"
@@ -4948,6 +5262,12 @@ export type MessageKey =
   | "ui.schemaCards.primaryKey"
   | "ui.schemaCards.rows"
   | "ui.schemaCards.unique"
+  | "ui.screenshotStrip.broken"
+  | "ui.screenshotStrip.close"
+  | "ui.screenshotStrip.label"
+  | "ui.screenshotStrip.next"
+  | "ui.screenshotStrip.previous"
+  | "ui.screenshotStrip.shot"
   | "ui.searchTrigger.label"
   | "ui.secretValue.copiedLabel"
   | "ui.secretValue.copyLabel"
@@ -4978,6 +5298,10 @@ export type MessageKey =
   | "ui.signInForm.usePasskeyLabel"
   | "ui.signInForm.usePasswordLabel"
   | "ui.signInForm.usernameLabel"
+  | "ui.signerNote.checked"
+  | "ui.signerNote.different"
+  | "ui.signerNote.unknown"
+  | "ui.signerNote.willCheck"
   | "ui.skillDetail.capabilities"
   | "ui.skillDetail.moreParams"
   | "ui.skillDetail.noCapabilities"
@@ -5038,6 +5362,7 @@ export type MessageKey =
   | "ui.stageOverlay.title.sleeping"
   | "ui.stageOverlay.title.waking"
   | "ui.stageOverlay.wakeLabel"
+  | "ui.starRating.label"
   | "ui.statusBar.label"
   | "ui.stepTrack.doneLabel"
   | "ui.stepTrack.label"
@@ -5058,6 +5383,56 @@ export type MessageKey =
   | "ui.storageTree.expandLabel"
   | "ui.storageTree.moreText"
   | "ui.storageTree.usageText"
+  | "ui.storeFacts.ads"
+  | "ui.storeFacts.age"
+  | "ui.storeFacts.android"
+  | "ui.storeFacts.downloads"
+  | "ui.storeFacts.inside"
+  | "ui.storeFacts.label"
+  | "ui.storeFacts.licence"
+  | "ui.storeFacts.noAds"
+  | "ui.storeFacts.noPurchases"
+  | "ui.storeFacts.purchases"
+  | "ui.storeFacts.rating"
+  | "ui.storeFacts.ratings"
+  | "ui.storeFacts.since"
+  | "ui.storeFacts.size"
+  | "ui.storeFacts.updated"
+  | "ui.storeHeader.cancel"
+  | "ui.storeHeader.install"
+  | "ui.storeHeader.installing"
+  | "ui.storeHeader.open"
+  | "ui.storeHeader.retry"
+  | "ui.storeHeader.update"
+  | "ui.storeHeader.updating"
+  | "ui.storeHeader.waiting"
+  | "ui.storeLinks.kinds.changelog"
+  | "ui.storeLinks.kinds.donate"
+  | "ui.storeLinks.kinds.email"
+  | "ui.storeLinks.kinds.issues"
+  | "ui.storeLinks.kinds.privacy"
+  | "ui.storeLinks.kinds.source"
+  | "ui.storeLinks.kinds.translate"
+  | "ui.storeLinks.kinds.website"
+  | "ui.storeNotes.none"
+  | "ui.storeNotes.noneDescription"
+  | "ui.storeResult.installed"
+  | "ui.storeResult.installing"
+  | "ui.storeResult.rating"
+  | "ui.storeResult.update"
+  | "ui.storeSearch.placeholder"
+  | "ui.storeSearch.search"
+  | "ui.storeSearch.source"
+  | "ui.storeSearch.sources.fDroid"
+  | "ui.storeSearch.sources.file"
+  | "ui.storeSearch.sources.googlePlay"
+  | "ui.storeText.less"
+  | "ui.storeText.more"
+  | "ui.storeVersionList.install"
+  | "ui.storeVersionList.installVersion"
+  | "ui.storeVersionList.installed"
+  | "ui.storeVersionList.newest"
+  | "ui.storeVersionList.older"
   | "ui.subscriptionView.amountHeader"
   | "ui.subscriptionView.cancelTrialLabel"
   | "ui.subscriptionView.chargesTitle"
@@ -5100,6 +5475,8 @@ export type MessageKey =
   | "ui.taskTimeline.statusLabels.pending"
   | "ui.taskTimeline.statusLabels.running"
   | "ui.taskTimeline.statusLabels.skipped"
+  | "ui.tellAgent.label"
+  | "ui.tellAgent.sendLabel"
   | "ui.textDiff.afterLabel"
   | "ui.textDiff.beforeLabel"
   | "ui.ticketView.codeLabel"
@@ -5765,29 +6142,57 @@ export interface MessageArgs {
   "approvals.send.usedFree.day": { used: string | number }
   "approvals.send.usedFree.month": { used: string | number }
   "approvals.send.usedFree.week": { used: string | number }
-  "apps.action.updateFailed": { code: string | number }
+  "apps.about.fromFile": { day: string | number }
+  "apps.about.fromSource": { day: string | number; source: string | number }
+  "apps.about.since": { day: string | number }
+  "apps.about.version": { version: string | number }
+  "apps.board.busy": { agents: number; asks: number }
+  "apps.board.quiet": { count: number }
   "apps.contacts.chosen": { count: number }
   "apps.contacts.picked": { count: number }
-  "apps.detail.tag.version": { version: string | number }
-  "apps.extras.agents.switchLabel": { name: string | number }
-  "apps.extras.capture.pinned": { hosts: string | number }
-  "apps.extras.capture.selectLabel": { name: string | number }
-  "apps.extras.forward.switchLabel": { name: string | number }
+  "apps.copy.name": { id: string | number; name: string | number }
+  "apps.event.until": { time: string | number }
+  "apps.event.version": { version: string | number }
   "apps.extras.traffic.exitLabel": { name: string | number }
-  "apps.holders.kind": { kind: "chat" | "mcp" | "run" | "task" | (string & {}) }
-  "apps.holders.waiting": { position: string | number }
+  "apps.file.fromFileText": { name: string | number }
+  "apps.file.otherSigner": { name: string | number }
+  "apps.file.text": { name: string | number }
+  "apps.gets.title": { name: string | number }
   "apps.install.done": { package: string | number }
   "apps.install.failed": { code: string | number }
   "apps.install.uploading": { name: string | number }
+  "apps.job.downloadingOf": { received: string | number; size: string | number }
+  "apps.job.failed.code": { code: string | number }
+  "apps.job.title": { name: string | number }
+  "apps.line.last": { time: string | number }
+  "apps.line.lastBy": { time: string | number; who: string | number }
+  "apps.line.lastYou": { time: string | number }
+  "apps.line.next": { position: string | number; work: string | number }
+  "apps.off.title": { name: string | number }
   "apps.page.status": { apps: number; updates: number }
   "apps.permissions.notAskedFor": { list: string | number }
-  "apps.permissions.resetLabel": { permission: string | number }
-  "apps.permissions.rowLabel": { level: string | number; permission: string | number }
+  "apps.phone.onUsed": { total: string | number; used: string | number }
   "apps.profile.item": { id: string | number }
-  "apps.size.gb": { value: number }
-  "apps.size.mb": { value: number }
-  "apps.storage.chartLabel": { app: string | number; cache: string | number; data: string | number }
+  "apps.screen.touch": { name: string | number }
+  "apps.signIn.count": { count: number }
+  "apps.started.agent": { time: "none" | (string & {}) }
+  "apps.started.client": { time: "none" | (string & {}) }
+  "apps.started.hook": { time: "none" | (string & {}) }
+  "apps.started.owner": { time: "none" | (string & {}) }
+  "apps.started.page": { time: "none" | (string & {}) }
+  "apps.started.since": { time: string | number }
+  "apps.started.task": { time: "none" | (string & {}) }
+  "apps.started.wallet": { time: "none" | (string & {}) }
+  "apps.started.widget": { time: "none" | (string & {}) }
+  "apps.storage.clearTitle": { name: string | number }
   "apps.storage.total": { size: string | number }
+  "apps.tell.about": { name: string | number; package: string | number; text: string | number }
+  "apps.tell.teach": { name: string | number; package: string | number }
+  "apps.traffic.times": { count: number; size: string | number }
+  "apps.update.link": { version: string | number }
+  "apps.updates.count": { count: number }
+  "apps.work.after": { work: string | number }
+  "apps.work.position": { position: string | number }
   "appsdata.skipped": { count: number }
   "backups.contents.declared": { time: string | number }
   "backups.devices.count": { count: number }
@@ -6291,6 +6696,23 @@ export interface MessageArgs {
   "ui.aliasCard.mails": { count: number }
   "ui.aliasCard.menu": { address: string | number }
   "ui.answeredBanner.verb": { outcome: "allowed" | "answered" | "denied" | (string & {}) }
+  "ui.apkCompare.install": { app: string | number }
+  "ui.apkCompare.morePermissions": { count: string | number }
+  "ui.apkCompare.olderText": { app: string | number; version: string | number }
+  "ui.apkCompare.packageText": { app: string | number }
+  "ui.apkCompare.replace": { version: string | number }
+  "ui.apkCompare.signerText": { app: string | number; signer: string | number }
+  "ui.apkDrop.remove": { name: string | number }
+  "ui.apkDrop.retry": { name: string | number }
+  "ui.appListItem.unread": { count: string | number }
+  "ui.appSkillCard.description": { app: string | number }
+  "ui.appSkillCard.run": { skill: string | number }
+  "ui.appTile.percent": { percent: string | number }
+  "ui.appTile.unread": { count: string | number }
+  "ui.appUpdateAction.updateApp": { app: string | number }
+  "ui.appUpdateCard.current": { version: string | number }
+  "ui.appUpdateCard.title": { version: string | number }
+  "ui.appUpdateRow.versions": { from: string | number; to: string | number }
   "ui.appWindow.resizeLabel": { pane: string | number }
   "ui.approvalCard.expiresLabel": { remaining: string | number }
   "ui.artifactList.downloadLabel": { name: string | number }
@@ -6410,6 +6832,7 @@ export interface MessageArgs {
   "ui.liveRunCard.stepCountLabel": { current: string | number; total: "none" | (string & {}) }
   "ui.liveRunStack.moreLabel": { count: string | number }
   "ui.liveRunStack.overflowLabel": { count: string | number }
+  "ui.liveScreen.screen": { app: string | number }
   "ui.loyaltyCardFace.stampsLabel": { have: string | number; of: string | number }
   "ui.mailAccountSettings.moreAliases": { count: number }
   "ui.mailAccountSettings.removeAlias": { alias: string | number }
@@ -6463,9 +6886,12 @@ export interface MessageArgs {
   "ui.promoCodesPane.copyLabel": { code: string | number }
   "ui.promoCodesPane.foundText": { where: string | number }
   "ui.promoCodesPane.untilText": { date: string | number }
+  "ui.ratingSummary.ratings": { count: string | number }
+  "ui.ratingSummary.share": { count: string | number; percent: string | number }
   "ui.receiptView.moreLinesText": { count: string | number }
   "ui.receiptView.returnLeftText": { days: number }
   "ui.receiptView.returnOfText": { days: string | number }
+  "ui.requestedPermissions.more": { count: string | number }
   "ui.routeTestForm.rule": { position: string | number }
   "ui.routingRuleEditor.enabled": { index: string | number }
   "ui.routingRuleEditor.menu": { index: string | number }
@@ -6478,15 +6904,20 @@ export interface MessageArgs {
   "ui.schemaCards.moreColumns": { hidden: string | number }
   "ui.schemaCards.moreTables": { hidden: string | number }
   "ui.schemaCards.rows": { count: string | number }
+  "ui.screenshotStrip.shot": { number: string | number; total: string | number }
   "ui.serverCard.cleanupTitle": { name: string | number }
   "ui.serverCard.cpuChartLabel": { name: string | number }
   "ui.serverCard.diskMeterLabel": { name: string | number }
   "ui.serverCard.memoryMeterLabel": { name: string | number }
   "ui.serverCard.uptimeLabel": { uptime: string | number }
+  "ui.signerNote.checked": { maker: string | number }
+  "ui.signerNote.different": { maker: string | number }
+  "ui.signerNote.willCheck": { maker: string | number }
   "ui.skillDetail.moreParams": { count: number }
   "ui.smsThreadList.unreadLabel": { count: number }
   "ui.spendBreakdown.freeLabel": { free: string | number }
   "ui.stageBadge.agent": { activity: string | number; agent: "none" | (string & {}) }
+  "ui.starRating.label": { rating: string | number }
   "ui.storageCleanup.confirm": { count: number; size: string | number }
   "ui.storageCleanup.done": { freed: string | number }
   "ui.storageCleanup.more": { count: string | number }
@@ -6494,6 +6925,10 @@ export interface MessageArgs {
   "ui.storageTree.expandLabel": { root: string | number }
   "ui.storageTree.moreText": { count: string | number }
   "ui.storageTree.usageText": { total: string | number; used: string | number }
+  "ui.storeFacts.ratings": { count: string | number }
+  "ui.storeHeader.update": { version: string | number }
+  "ui.storeResult.rating": { rating: string | number }
+  "ui.storeVersionList.installVersion": { version: string | number }
   "ui.subscriptionView.idleText": { spent: string | number }
   "ui.subscriptionView.idleTitle": { days: string | number }
   "ui.subscriptionView.inDaysText": { days: number }

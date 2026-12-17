@@ -1,16 +1,15 @@
 import {
   Button,
-  LevelSelect,
+  AppAccessRow,
   SegmentedControl,
   SegmentedControlItem,
   SettingsGroup,
   SettingsRow,
   SpendBreakdown,
+  Skeleton,
   Switch,
-  Tag,
   type SpendItem,
 } from "@popcan/ui"
-import { RotateCcw } from "lucide-react"
 import { useState } from "react"
 import {
   devicesAppsAccess,
@@ -22,19 +21,10 @@ import {
 } from "../api/api.gen"
 import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
-import {
-  allowedLevels,
-  BATTERY,
-  isBattery,
-  isLevel,
-  LEVEL_TONES,
-  sizeTotal,
-  toMiB,
-  type Group,
-} from "../lib/app-settings"
-import type { Entry } from "../lib/apps"
+import { allowedLevels, BATTERY, isBattery, isLevel, sizeTotal, toMiB, type Group } from "../lib/app-settings"
 import { bytes } from "../lib/format"
 import { useQuery } from "../lib/use-query"
+import { errorText } from "./apps-model"
 
 const SPECIAL_ROWS = [
   { key: "exactAlarm", requested: "exactAlarmRequested" },
@@ -43,8 +33,9 @@ const SPECIAL_ROWS = [
   { key: "allFiles", requested: "allFilesRequested" },
 ] as const
 
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : t("app.error")
+export interface AppEntry {
+  pkg: string
+  system: boolean
 }
 
 function Alert({ text }: { text: string | undefined }) {
@@ -61,7 +52,7 @@ export function AppSizeBreakdown({
   onClearData,
   onClearCache,
 }: {
-  entry: Entry
+  entry: AppEntry
   version: number
   onClearData: () => void
   onClearCache: () => void
@@ -122,89 +113,57 @@ export function AppSizeBreakdown({
   )
 }
 
-export function PermissionsGroup({ entry }: { entry: Entry }) {
+export function PermissionRows({ entry, lost }: { entry: AppEntry; lost: string | undefined }) {
   const perms = useQuery(`apps-perms:${entry.pkg}`, () => devicesAppsPermissions({ package: entry.pkg }))
-  const [error, setError] = useState<string>()
+  const [error, setError] = useState<{ group: Group; text: string }>()
+  const [busy, setBusy] = useState<Group>()
   const set = (group: Group, level: string) => {
     if (!isLevel(level) && level !== "default") return
     setError(undefined)
+    setBusy(group)
     devicesAppsPermissionsSet({ package: entry.pkg, group }, { level })
       .then(perms.reload)
-      .catch((err: unknown) => setError(errorText(err)))
+      .catch((err: unknown) => setError({ group, text: errorText(err) }))
+      .finally(() => setBusy(undefined))
   }
   const p = perms.data
-  const used = p?.permissions ?? []
-  const unused = p?.notRequested ?? []
+  if (!p) return perms.error ? <Alert text={errorText(perms.error)} /> : <Skeleton className="h-24 w-full" />
+  const used = p.permissions
+  const unused = p.notRequested ?? []
   return (
-    <SettingsGroup
-      title={t("apps.permissions.title")}
-      action={
-        used.length > 0 ? (
-          <span className="text-xs text-muted-foreground">{t("apps.permissions.askedFor")}</span>
-        ) : undefined
-      }
-    >
-      {p && used.length === 0 ? <SettingsRow label={t("apps.permissions.none")} /> : null}
-      {used.map((e) => {
-        const label = t(`apps.permission.${e.group}`)
-        return (
-          <SettingsRow
-            key={e.group}
-            label={label}
-            description={
-              e.origin || e.refused ? (
-                <>
-                  {e.origin ? (
-                    <Tag size="sm" tone={e.origin === "popcan" ? "primary" : "neutral"}>
-                      {t(`apps.permissions.origin.${e.origin}`)}
-                    </Tag>
-                  ) : null}
-                  {e.refused ? (
-                    <Tag size="sm" tone="warn">
-                      {t("apps.permissions.refused")}
-                    </Tag>
-                  ) : null}
-                </>
-              ) : undefined
-            }
-          >
-            {e.origin === "owner" && !e.fixed ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={t("apps.permissions.resetLabel", { permission: label })}
-                title={t("apps.permissions.reset")}
-                onClick={() => set(e.group, "default")}
-              >
-                <RotateCcw aria-hidden />
-              </Button>
-            ) : null}
-            <LevelSelect
-              {...kitProps.levelSelect}
-              label={label}
-              value={e.level}
-              options={allowedLevels(e.levels).map((l) => ({
-                value: l,
-                label: t(`apps.level.${l}`),
-                tone: LEVEL_TONES[l],
-              }))}
-              onValueChange={(level) => set(e.group, level)}
-              disabled={e.fixed}
-            />
-          </SettingsRow>
-        )
-      })}
+    <>
+      {used.length === 0 ? <p className="py-2.5 text-sm text-muted-foreground">{t("apps.permissions.none")}</p> : null}
+      {used.map((e) => (
+        <AppAccessRow
+          {...kitProps.appAccessRow}
+          key={e.group}
+          label={t(`apps.permission.${e.group}`)}
+          description={
+            e.refused
+              ? t("apps.permissions.refused")
+              : e.origin && e.origin !== "owner"
+                ? t(`apps.permissions.origin.${e.origin}`)
+                : undefined
+          }
+          options={allowedLevels(e.levels).map((l) => ({ value: l, label: t(`apps.level.${l}`) }))}
+          value={e.level}
+          onValueChange={(level) => set(e.group, level)}
+          onReset={e.origin === "owner" && !e.fixed && !lost ? () => set(e.group, "default") : undefined}
+          pending={busy === e.group}
+          disabledReason={lost ?? (e.fixed ? t("apps.permissions.fixed") : undefined)}
+          error={error?.group === e.group ? error.text : undefined}
+        />
+      ))}
       {unused.length > 0 ? (
-        <div className="min-w-0 px-3 py-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+        <p className="min-w-0 border-t border-border py-2.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           {t("apps.permissions.notAskedFor", { list: unused.map((g) => tOr(`apps.permission.${g}`, g)).join(", ") })}
-        </div>
+        </p>
       ) : null}
-      <Alert text={error ?? (perms.error ? t("app.error") : undefined)} />
-    </SettingsGroup>
+    </>
   )
 }
 
-export function SpecialAccessGroup({ entry }: { entry: Entry }) {
+export function SpecialAccessGroup({ entry }: { entry: AppEntry }) {
   const access = useQuery(`apps-access:${entry.pkg}`, () => devicesAppsAccess({ package: entry.pkg }))
   const [error, setError] = useState<string>()
   const set = (patch: DeviceAppAccessSet) => {

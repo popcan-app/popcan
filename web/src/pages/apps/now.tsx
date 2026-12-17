@@ -1,0 +1,495 @@
+import {
+  AppIcon,
+  AppSkillCard,
+  AppTaskCard,
+  Button,
+  Callout,
+  LinkRow,
+  LinkRowList,
+  LiveScreen,
+  Panel,
+  Progress,
+  Skeleton,
+  StageControls,
+  StageOverlay,
+  TellAgent,
+  TextButton,
+  type LiveScreenAction,
+  type RunStep,
+} from "@popcan/ui"
+import { ShieldCheck } from "lucide-react"
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react"
+import {
+  agentChatCancel,
+  agentChatCreate,
+  agentChatGet,
+  agentChatSend,
+  agentStatus,
+  appsJobsCancel,
+  appsRules,
+  deviceGet,
+  devicesAppsEnabledSet,
+  devicesAppsLaunch,
+  devicesPrefsGet,
+  devicesPrefsUpdate,
+  deviceStart,
+  inboxGet,
+  runsCancel,
+  runsGet,
+  runsStart,
+  skillsList,
+  slotsAction,
+  slotsPresence,
+  type AppAsk,
+  type AppPhone,
+  type AppRow,
+  type AppUse,
+} from "../../api/api.gen"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { rotateScreen } from "../../lib/device-rotate"
+import { KEY_BACK, KEY_HOME, useDeviceStream } from "../../lib/device-stream"
+import { forwardsKeys, streamFps } from "../../lib/devices-model"
+import { navigate } from "../../lib/router"
+import { useNow } from "../../lib/use-now"
+import { useQuery } from "../../lib/use-query"
+import { ChatRequest } from "../agent-approval"
+import { chatPath } from "../agent-model"
+import {
+  aboutApp,
+  appPath,
+  askText,
+  canCancel,
+  chatSteps,
+  isRight,
+  jobShare,
+  jobText,
+  liveDisplay,
+  needsStart,
+  phoneTrouble,
+  rulesLine,
+  runSteps,
+  screenState,
+  skillsFor,
+  startedText,
+  stateOf,
+  troubleText,
+  workTitle,
+} from "../apps-model"
+import { DeviceScreen } from "../device-screen"
+import { ScreenFrame } from "../screen-frame"
+import { skillPath } from "../skills-model"
+import { lookOf } from "./look"
+import { ErrorLine, Title, useAct, useReloadOn, type Act } from "./parts"
+
+const PRESENCE_MS = 30_000
+const STAY_MS = 60_000
+const WORK_MS = 5_000
+
+export interface TabProps {
+  row: AppRow
+  phone: AppPhone
+  /** An agent works on the main screen now */
+  held: boolean
+  stamp: unknown
+  reload: () => void
+}
+
+function Screen({ row, phone, held, reload }: Omit<TabProps, "stamp">) {
+  const { busy, error, act } = useAct(reload)
+  const trouble = phoneTrouble(phone)
+  const live = trouble === undefined
+  const state = screenState(row)
+  const display = liveDisplay(row)
+  const device = useQuery("device", () => deviceGet())
+  const prefs = useQuery("device-prefs:apps", () => devicesPrefsGet())
+  useReloadOn(phone.state, device.reload)
+  const stream = useDeviceStream(
+    display ?? 0,
+    live && display !== undefined && device.data !== undefined,
+    device.data?.features.includes("screen") ?? false,
+    streamFps(prefs.data?.mode),
+  )
+  const yours = state === "you" && display !== undefined
+  const told = useRef(0)
+  const present = () => {
+    if (display !== 0 || Date.now() - told.current < PRESENCE_MS) return
+    told.current = Date.now()
+    slotsPresence().catch(() => {
+      told.current = 0
+    })
+  }
+  const stay = useEffectEvent(() => {
+    if (document.visibilityState === "visible") present()
+  })
+  const staying = live && yours && display === 0
+  useEffect(() => {
+    if (!staying) return undefined
+    stay()
+    const id = setInterval(stay, STAY_MS)
+    return () => clearInterval(id)
+  }, [staying])
+  const open = async () => {
+    if (held) await slotsAction({ display: 0, action: "takeover" })
+    else await slotsPresence()
+    try {
+      await devicesAppsLaunch({ package: row.package }, { display: 0, user: row.user })
+    } catch (e) {
+      if (held) await slotsAction({ display: 0, action: "release" })
+      throw e
+    }
+  }
+  const close = async () => {
+    stream.send({ type: "key", code: KEY_HOME })
+    await slotsAction({ display: 0, action: "release" })
+  }
+  const onAction = (action: LiveScreenAction) => {
+    switch (action) {
+      case "take":
+        act(action, () => (row.use ? slotsAction({ display: row.use.display, action: "takeover" }) : open()))
+        break
+      case "give-back":
+        act(action, () => slotsAction({ display: display ?? 0, action: "release" }))
+        break
+      case "close":
+        act(action, close)
+        break
+      case "turn-on":
+        act(action, () => devicesAppsEnabledSet({ package: row.package }, { enabled: true }))
+        break
+    }
+  }
+  const start = () => act("start", () => deviceStart())
+  let overlay
+  if (trouble === "failed" || trouble === "missing") {
+    overlay = (
+      <StageOverlay
+        {...kitProps.stageOverlay}
+        state="failed"
+        description={troubleText(trouble).text}
+        onRetry={start}
+        retrying={busy === "start"}
+      />
+    )
+  } else if (needsStart(trouble)) {
+    overlay = (
+      <StageOverlay
+        {...kitProps.stageOverlay}
+        state="asleep"
+        description={trouble && troubleText(trouble).text}
+        onWake={start}
+      />
+    )
+  } else if (trouble === "starting") {
+    overlay = <StageOverlay {...kitProps.stageOverlay} state="waking" />
+  } else if (trouble === "silent") {
+    overlay = <StageOverlay {...kitProps.stageOverlay} state="reconnecting" />
+  } else if (display !== undefined && device.error && !device.data) {
+    overlay = <StageOverlay {...kitProps.stageOverlay} state="failed" onRetry={device.reload} />
+  } else if (display !== undefined && stream.status === "unsupported") {
+    overlay = <StageOverlay {...kitProps.stageOverlay} state="failed" description={t("devices.stage.unsupported")} />
+  } else if (display !== undefined && stream.status !== "live") {
+    overlay = (
+      <StageOverlay {...kitProps.stageOverlay} state={stream.status === "closed" ? "reconnecting" : "connecting"} />
+    )
+  }
+  const controls = yours ? (
+    <StageControls
+      {...kitProps.stageControls}
+      onBack={() => {
+        stream.send({ type: "key", code: KEY_BACK })
+        present()
+      }}
+      onRotate={() => act("rotate", rotateScreen)}
+      onScreenshot={() => window.open(`/api/v1/device/displays/${display}/screenshot`, "_blank", "noopener,noreferrer")}
+      keyboardMode={prefs.data?.keyboardMode ?? "device"}
+      onKeyboardModeChange={(keyboardMode) =>
+        act("keyboard", () => devicesPrefsUpdate({ keyboardMode }).then(prefs.reload))
+      }
+      disabledReason={live ? undefined : t("apps.phone.notReady")}
+    />
+  ) : undefined
+  const look = lookOf(row, live)
+  return (
+    <div className="grid w-full min-w-0 justify-items-center gap-2">
+      <LiveScreen
+        {...kitProps.liveScreen}
+        app={look.name}
+        state={state}
+        agentWaiting={row.use?.paused}
+        status={state === "ready" ? t("apps.screen.ready") : state === "next" ? t("apps.screen.next") : undefined}
+        aspectRatio={display !== undefined && stream.size ? stream.size.width / stream.size.height : undefined}
+        overlay={overlay}
+        controls={controls}
+        onAction={onAction}
+        pending={busy !== undefined && busy !== "start" && busy !== "keyboard" && busy !== "rotate"}
+        disabledReason={live ? undefined : t("apps.phone.notReady")}
+      >
+        {display === undefined || !live ? (
+          <div className="grid size-full place-items-center">
+            <AppIcon name={look.name} src={look.iconSrc} paint={look.paint} size="xl" />
+          </div>
+        ) : yours ? (
+          <DeviceScreen
+            stream={stream}
+            label={t("apps.screen.touch", { name: look.name })}
+            keys={forwardsKeys(prefs.data?.keyboardMode)}
+            onInput={present}
+          />
+        ) : (
+          <ScreenFrame stream={stream} />
+        )}
+      </LiveScreen>
+      <ErrorLine text={error} />
+    </div>
+  )
+}
+
+function Ask({ ask, stamp, reload }: { ask: AppAsk; stamp: unknown; reload: () => void }) {
+  const item = useQuery(`apps:ask:${ask.item ?? ""}`, () =>
+    ask.item ? inboxGet({ id: ask.item }) : Promise.resolve(undefined),
+  )
+  useReloadOn(stamp, item.reload)
+  const done = () => {
+    item.reload()
+    reload()
+  }
+  if (item.data) return <ChatRequest item={item.data} onDone={done} />
+  if (item.loading) return <Skeleton className="h-40 w-full rounded-xl" />
+  return (
+    <Callout tone="warn" title={askText(ask)}>
+      {t(isRight(item.error) ? "apps.ask.noRight" : "apps.ask.elsewhere")}{" "}
+      <TextButton onClick={() => navigate(ask.item ? `/inbox/${encodeURIComponent(ask.item)}` : "/inbox")}>
+        {t("apps.ask.open")}
+      </TextButton>
+    </Callout>
+  )
+}
+
+const noSteps: readonly RunStep[] = []
+
+function useWork(use: AppUse | undefined, stamp: unknown) {
+  const run = use?.run
+  const chat = run ? undefined : use?.chat
+  const steps = useQuery(
+    `apps:work:${run ?? ""}:${chat ?? ""}`,
+    async () => {
+      if (run) return runSteps(await runsGet({ id: run }))
+      if (!chat) return noSteps
+      const view = await agentChatGet({ id: chat })
+      return chatSteps(view.items, view.chat.status === "running")
+    },
+    run || chat ? WORK_MS : 0,
+  )
+  useReloadOn(stamp, steps.reload)
+  return steps.data ?? noSteps
+}
+
+function stopWork(use: AppUse, holds: boolean): (() => Promise<unknown>) | undefined {
+  const { run, chat, display } = use
+  if (run) return () => runsCancel({ id: run })
+  if (chat) return () => agentChatCancel({ id: chat })
+  return holds ? () => slotsAction({ display, action: "stop" }) : undefined
+}
+
+function Work({
+  use,
+  waits,
+  stamp,
+  work,
+  composer,
+}: {
+  use: AppUse
+  waits: boolean
+  stamp: unknown
+  work: Act
+  composer: ReactNode
+}) {
+  const now = useNow(30_000)
+  const steps = useWork(use, stamp)
+  const stop = stopWork(use, !waits)
+  const note = use.paused
+    ? t("apps.work.paused")
+    : waits
+      ? use.position
+        ? t("apps.work.position", { position: use.position })
+        : t("apps.work.waits")
+      : startedText(use, now)
+  return (
+    <AppTaskCard
+      {...kitProps.appTaskCard}
+      title={workTitle(use)}
+      note={note}
+      steps={steps}
+      composer={composer}
+      onStop={stop ? () => work.act("stop", stop) : undefined}
+      stopping={work.busy === "stop"}
+    />
+  )
+}
+
+export interface Draft {
+  text: string
+  onChange: (text: string) => void
+}
+
+function Side({ row, stamp, reload, draft }: Pick<TabProps, "row" | "stamp" | "reload"> & { draft: Draft }) {
+  const work = useAct(reload)
+  const state = stateOf(row)
+  const name = lookOf(row, false).name
+  const agent = useQuery("apps:agent", () => agentStatus())
+  const skills = useQuery("apps:skills", () => skillsList())
+  useReloadOn(stamp, skills.reload)
+  const [sent, setSent] = useState<string>()
+  const use = row.use?.kind === "owner" ? undefined : row.use
+  const chat = use?.kind === "agent" ? use.chat : undefined
+  const send = (text: string) =>
+    work.act("tell", async () => {
+      const c = chat
+        ? await agentChatSend({ id: chat }, { text })
+        : await agentChatCreate({ title: name.slice(0, 100), text: aboutApp(name, row.app, text) })
+      setSent(c.id)
+      draft.onChange("")
+    })
+  const teach = () =>
+    work.act("teach", async () => {
+      const c = await agentChatCreate({
+        title: name.slice(0, 100),
+        text: t("apps.tell.teach", { name, package: row.app }),
+      })
+      navigate(chatPath(c.id))
+    })
+  const noAgent = agent.data && !agent.data.ready ? t("apps.tell.noAgent") : undefined
+  const tell = (
+    <TellAgent
+      {...kitProps.tellAgent}
+      value={draft.text}
+      onValueChange={draft.onChange}
+      onSend={send}
+      sending={work.busy === "tell"}
+      disabled={noAgent !== undefined}
+      disabledReason={noAgent}
+      note={
+        noAgent ? (
+          <TextButton onClick={() => navigate("/agent")}>{t("apps.tell.setUp")}</TextButton>
+        ) : sent ? (
+          <>
+            {t("apps.tell.sent")}{" "}
+            <TextButton onClick={() => navigate(chatPath(sent))}>{t("apps.tell.openChat")}</TextButton>
+          </>
+        ) : undefined
+      }
+    />
+  )
+  if (state === "installing" && row.job) {
+    const job = row.job
+    const share = jobShare(job)
+    return (
+      <Panel as="section" padding="lg" className="gap-3">
+        <Title>{t("apps.job.title", { name })}</Title>
+        <Progress
+          value={share === null ? null : Math.round(share * 100)}
+          label={t("apps.job.title", { name })}
+          valueText={share === null ? undefined : `${Math.round(share * 100)}%`}
+        />
+        <p className="text-sm text-muted-foreground">
+          {jobText(job)} {t("apps.job.leave")}
+        </p>
+        {canCancel(job) ? (
+          <div>
+            <Button
+              size="sm"
+              loading={work.busy === "cancel"}
+              onClick={() => work.act("cancel", () => appsJobsCancel({ job: job.id }))}
+            >
+              {t("common.action.cancel")}
+            </Button>
+          </div>
+        ) : null}
+        <ErrorLine text={work.error} />
+      </Panel>
+    )
+  }
+  if (state === "off") {
+    return (
+      <Callout tone="neutral" title={t("apps.off.title", { name })}>
+        {t("apps.off.text")}
+      </Callout>
+    )
+  }
+  const shown = use ?? row.next
+  const runs = skillsFor(skills.data ?? [], row.package)
+  return (
+    <>
+      {row.asks.map((ask) => (
+        <Ask key={ask.id} ask={ask} stamp={stamp} reload={reload} />
+      ))}
+      {use && row.next ? (
+        <p className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]" dir="auto">
+          {t("apps.work.after", { work: workTitle(row.next) })}
+        </p>
+      ) : null}
+      {shown ? (
+        <Work
+          key={shown.run ?? shown.chat ?? shown.work}
+          use={shown}
+          waits={use === undefined}
+          stamp={stamp}
+          work={work}
+          composer={tell}
+        />
+      ) : (
+        <AppSkillCard
+          {...kitProps.appSkillCard}
+          app={name}
+          skills={runs.map((s) => ({
+            id: s.id,
+            label: s.label,
+            description: s.params ? t("apps.skill.needsAnswers") : s.description,
+          }))}
+          loading={skills.loading && !skills.data}
+          composer={tell}
+          running={work.busy?.startsWith("run:") ? work.busy.slice(4) : undefined}
+          onRun={(id) => {
+            const s = runs.find((r) => r.id === id)
+            if (!s) return
+            if (s.params) navigate(skillPath(s.slug))
+            else
+              work.act(`run:${id}`, () =>
+                runsStart({ slug: s.slug, fn: s.fn }, { params: {}, profile: row.user > 0 ? row.user : undefined }),
+              )
+          }}
+          onTeach={noAgent ? undefined : teach}
+        />
+      )}
+      <ErrorLine text={work.error} />
+    </>
+  )
+}
+
+const shieldIcon = <ShieldCheck />
+
+export function NowTab(props: TabProps & { draft: Draft }) {
+  const { row, stamp, draft, phone, held, reload } = props
+  const rules = useQuery(`apps:rules:${row.app}`, () => appsRules({ app: row.app }))
+  useReloadOn(stamp, rules.reload)
+  return (
+    <div className="grid min-w-0 items-start gap-6 p-5 @5xl/phone-layout:grid-cols-[21rem_minmax(0,1fr)]">
+      <Screen row={row} phone={phone} held={held} reload={reload} />
+      <div className="grid min-w-0 content-start gap-3">
+        <Side row={row} stamp={stamp} reload={reload} draft={draft} />
+        {stateOf(row) === "installing" ? null : (
+          <LinkRowList>
+            <LinkRow
+              icon={shieldIcon}
+              iconTone="ok"
+              label={rules.data ? rulesLine(rules.data.rules) : t("apps.rules.title")}
+              description={t("apps.rules.seeAll")}
+              href={appPath(row.app, "permissions")}
+            />
+          </LinkRowList>
+        )}
+      </div>
+    </div>
+  )
+}

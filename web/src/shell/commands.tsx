@@ -1,4 +1,5 @@
 import { CommandPalette, type PaletteCommand } from "@popcan/ui"
+import { ArrowUp, Plus, Smartphone } from "lucide-react"
 import { useEffect, useSyncExternalStore } from "react"
 import { deleteSession } from "./session"
 import { t } from "../i18n"
@@ -42,6 +43,13 @@ export function Commands() {
     const Icon = s.icon
     return { id: `go:${s.path}`, label: t(`shell.section.${s.id}`), icon: <Icon /> }
   })
+  go.splice(
+    go.findIndex((c) => c.id === "go:/apps") + 1,
+    0,
+    { id: "go:/apps/phone", label: t("apps.phone.title"), icon: <Smartphone /> },
+    { id: "go:/apps/updates", label: t("apps.updates.title"), icon: <ArrowUp /> },
+    { id: "go:/apps/install", label: t("apps.install.title"), icon: <Plus /> },
+  )
   const actions: PaletteCommand[] = [{ id: "signout", label: t("commands.signOut") }]
   return (
     <CommandPalette

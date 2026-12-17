@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import type { Holdings, LeaseView, SkillRun, TraceRecord, View } from "../api/api.gen"
-import { failingNames, healthOf, holdersOf, inRun, optionLabel, patchLines, traceSteps } from "./automation-model"
+import type { SkillRun, TraceRecord } from "../api/api.gen"
+import { failingNames, healthOf, inRun, optionLabel, patchLines, traceSteps } from "./automation-model"
 
 const run = (over: Partial<SkillRun> = {}): SkillRun =>
   ({
@@ -69,82 +69,6 @@ test("inRun leaves runs that are still going open-ended", () => {
   expect(inRun(rec(1, 5_000_000, "flow", {}), live)).toBe(true)
   expect(inRun(rec(1, 99_999, "flow", {}), live)).toBe(false)
   expect(inRun(rec(1, 5_000_000, "step", { run: "run_2" }), live)).toBe(false)
-})
-
-const lease = (apps: string[], paused = false): LeaseView => ({
-  display: 0,
-  apps,
-  resources: [],
-  paused,
-  preempted: false,
-  acquired: 1,
-})
-
-test("holdersOf lists who holds the app first, then waiters by place", () => {
-  const works: View[] = [
-    {
-      id: "wk_a",
-      kind: "run",
-      label: "Daily promos",
-      started: 1,
-      lastUsed: 1,
-      leases: [lease(["com.example.shop"])],
-      named: [],
-    },
-    {
-      id: "wk_b",
-      kind: "chat",
-      label: "Chat",
-      started: 1,
-      lastUsed: 1,
-      leases: [lease(["com.example.other"])],
-      named: [],
-    },
-    {
-      id: "wk_c",
-      kind: "task",
-      label: "Second",
-      started: 1,
-      lastUsed: 1,
-      leases: [],
-      named: [],
-      waiting: { need: [lease(["com.example.shop"])], keys: [], since: 1, position: 2, heldBy: [] },
-    },
-    {
-      id: "wk_d",
-      kind: "mcp",
-      label: "First",
-      started: 1,
-      lastUsed: 1,
-      leases: [],
-      named: [],
-      waiting: {
-        need: [lease(["com.example.shop", "com.example.auth"])],
-        keys: [],
-        since: 1,
-        position: 1,
-        heldBy: [],
-      },
-    },
-    {
-      id: "wk_e",
-      kind: "run",
-      label: "Paused",
-      started: 1,
-      lastUsed: 1,
-      leases: [lease(["com.example.shop"], true)],
-      named: [],
-    },
-  ]
-  const h = { works, named: { leases: [], queue: [] } } as unknown as Holdings
-  expect(holdersOf(h, "com.example.shop").map((x) => [x.id, x.state, x.position])).toEqual([
-    ["wk_a", "using", undefined],
-    ["wk_e", "paused", undefined],
-    ["wk_d", "waiting", 1],
-    ["wk_c", "waiting", 2],
-  ])
-  expect(holdersOf(h, "com.example.missing")).toEqual([])
-  expect(holdersOf(undefined, "x")).toEqual([])
 })
 
 test("patchLines reads a unified diff", () => {

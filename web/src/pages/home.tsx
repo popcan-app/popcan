@@ -428,7 +428,7 @@ function Summary() {
       icon: <Smartphone />,
       value: t(status?.running ? "devices.status.running" : "devices.status.stopped"),
       accent: "ok" as const,
-      to: "/devices",
+      to: "/apps/phone",
     },
     {
       id: "agents" as const,

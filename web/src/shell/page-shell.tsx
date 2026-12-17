@@ -106,7 +106,7 @@ function Activity({ live, queued, scheduled }: { live: Run[]; queued: Run[]; sch
               app={r.app ? { name: r.app, icon: runIcon(r) } : undefined}
               steps={r.steps}
               totalSteps={r.total || undefined}
-              onWatch={() => navigate(`/devices?display=${r.display}`)}
+              onWatch={() => navigate(`/apps?display=${r.display}`)}
             />
           ))}
         </LiveRunStack>

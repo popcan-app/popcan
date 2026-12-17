@@ -23,7 +23,7 @@ test("sidebarWidth and shortcuts", () => {
 test("startPath never leaves the panel", () => {
   expect(startPath(undefined, null)).toBeNull()
   expect(startPath({ "panel.openOn": "overview" }, "/inbox")).toBeNull()
-  expect(startPath({ "panel.openOn": "devices" }, null)).toBe("/devices")
+  expect(startPath({ "panel.openOn": "devices" }, null)).toBe("/apps")
   expect(startPath({ "panel.openOn": "inbox" }, null)).toBe("/inbox")
   expect(startPath({ "panel.openOn": "last" }, "/skills/a")).toBe("/skills/a")
   for (const hostile of ["//evil.example", "https://evil.example", "javascript:alert(1)", "/", "", null]) {

@@ -54,3 +54,35 @@ export function match(pattern: string, location: string): Match | null {
   }
   return { params, query: new URLSearchParams(search) }
 }
+
+export interface LinkClick {
+  button: number
+  metaKey: boolean
+  ctrlKey: boolean
+  shiftKey: boolean
+  altKey: boolean
+  defaultPrevented: boolean
+}
+
+export function ownPath(e: LinkClick, href: string, target: string, origin: string): string | undefined {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return undefined
+  if (target !== "" && target !== "_self") return undefined
+  let url: URL
+  try {
+    url = new URL(href)
+  } catch {
+    return undefined
+  }
+  if (url.origin !== origin || url.pathname.startsWith("/api/")) return undefined
+  return url.pathname + url.search
+}
+
+/** Opens links of the panel without loading it again. */
+export function followLink(e: LinkClick & { target: EventTarget; preventDefault: () => void }) {
+  const a = e.target instanceof Element ? e.target.closest("a") : null
+  if (!a || a.hasAttribute("download")) return
+  const to = ownPath(e, a.href, a.target, window.location.origin)
+  if (to === undefined) return
+  e.preventDefault()
+  navigate(to)
+}

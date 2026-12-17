@@ -30,7 +30,6 @@ import type { MessageKey } from "../i18n"
 export type SectionId =
   | "home"
   | "inbox"
-  | "devices"
   | "apps"
   | "files"
   | "network"
@@ -77,8 +76,7 @@ export const SECTION_GROUPS: readonly SectionGroup[] = [
   {
     labelKey: "shell.group.phones",
     sections: [
-      { id: "devices", path: "/devices", icon: Smartphone },
-      { id: "apps", path: "/apps", icon: Box, countKey: "shell.count.apps" },
+      { id: "apps", path: "/apps", icon: Smartphone },
       { id: "files", path: "/files", icon: Folder },
       { id: "network", path: "/internet", icon: Globe },
       { id: "backups", path: "/backups", icon: HardDriveDownload, countKey: "shell.count.backups" },

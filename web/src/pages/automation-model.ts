@@ -1,5 +1,5 @@
 import type { DiffLine, RunStep } from "@popcan/ui"
-import type { Holdings, RepairItem, SkillRun, TraceRecord } from "../api/api.gen"
+import type { RepairItem, SkillRun, TraceRecord } from "../api/api.gen"
 import { type MessageKey, t } from "../i18n"
 
 type Data = Record<string, unknown>
@@ -93,27 +93,6 @@ export function traceSteps(records: readonly TraceRecord[], run: SkillRun): RunS
     if (s) out.push({ ...s, id: String(r.id), startedAt: r.at })
   }
   return out
-}
-
-export interface Holding {
-  id: string
-  label: string
-  kind: string
-  state: "using" | "paused" | "waiting"
-  position?: number
-}
-
-export function holdersOf(h: Holdings | undefined, pkg: string): Holding[] {
-  if (!h) return []
-  const using: Holding[] = []
-  const waiting: Holding[] = []
-  for (const w of h.works) {
-    const lease = w.leases.find((l) => l.apps.includes(pkg))
-    if (lease) using.push({ id: w.id, label: w.label, kind: w.kind, state: lease.paused ? "paused" : "using" })
-    else if (w.waiting?.need.some((l) => l.apps.includes(pkg)))
-      waiting.push({ id: w.id, label: w.label, kind: w.kind, state: "waiting", position: w.waiting.position })
-  }
-  return [...using, ...waiting.toSorted((a, b) => (a.position ?? 0) - (b.position ?? 0))]
 }
 
 export function patchLines(patch: string): DiffLine[] {

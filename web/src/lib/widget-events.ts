@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent } from "react"
 
 export const EVENTS_PATH = "/api/v1/widgets/events"
+export const APPS_EVENTS_PATH = "/api/v1/apps/events"
 const QUIET_MS = 250
 const AGAIN_MS = 30_000
 
@@ -16,7 +17,7 @@ export interface Clock {
 
 const CLOSED = 2
 
-/** Calls onChange soon after a widget changed on the server, when the connection is lost and when it is back. */
+/** Calls onChange soon after something changed on the server, when the connection is lost and when it is back. */
 export function watchWidgets(open: () => Source, onChange: () => void, clock: Clock): () => void {
   let source: Source | undefined
   let soon: (() => void) | undefined
@@ -63,15 +64,19 @@ const timers: Clock = {
   },
 }
 
-export function useWidgetEvents(onChange: () => void) {
+export function useServerEvents(path: string, onChange: () => void) {
   const changed = useEffectEvent(onChange)
   useEffect(
     () =>
       watchWidgets(
-        () => new EventSource(EVENTS_PATH),
+        () => new EventSource(path),
         () => changed(),
         timers,
       ),
-    [],
+    [path],
   )
+}
+
+export function useWidgetEvents(onChange: () => void) {
+  useServerEvents(EVENTS_PATH, onChange)
 }

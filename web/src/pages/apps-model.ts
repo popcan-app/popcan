@@ -1,0 +1,598 @@
+import type { ApkVerdict, AppState, AppUpdateStatus, RunStep } from "@popcan/ui"
+import type {
+  AppAsk,
+  AppEvent,
+  AppFile,
+  AppJob,
+  AppOverview,
+  AppPhone,
+  AppRow,
+  AppRule,
+  AppUse,
+  ChatItem,
+  DeviceAppPermissions,
+  Skill,
+  SkillRun,
+} from "../api/api.gen"
+import { ApiError } from "../api/request"
+import { type MessageKey, t } from "../i18n"
+import { bytes, clock, when } from "../lib/format"
+import { match } from "../lib/router"
+
+export const TABS = ["now", "permissions", "history", "app"] as const
+export type Tab = (typeof TABS)[number]
+
+export type AppsView =
+  | { kind: "board"; all: boolean }
+  | { kind: "display"; display: number }
+  | { kind: "phone" }
+  | { kind: "updates" }
+  | { kind: "install" }
+  | { kind: "store"; source: string; id: string }
+  | { kind: "app"; app: string; tab: Tab }
+
+const TAB_PATHS: Readonly<Record<string, Tab>> = { permissions: "permissions", history: "history", app: "app" }
+const DISPLAY = /^\d{1,7}$/
+
+export function viewOf(location: string): AppsView {
+  const store = match("/apps/store/:source/:id", location)
+  if (store) return { kind: "store", source: store.params["source"] ?? "", id: store.params["id"] ?? "" }
+  const path = location.split("?")[0]
+  if (path === "/apps/phone") return { kind: "phone" }
+  if (path === "/apps/updates") return { kind: "updates" }
+  if (path === "/apps/install") return { kind: "install" }
+  const tab = match("/apps/:app/:tab", location)
+  const app = tab ?? match("/apps/:app", location)
+  if (app) return { kind: "app", app: app.params["app"] ?? "", tab: TAB_PATHS[tab?.params["tab"] ?? ""] ?? "now" }
+  const q = new URLSearchParams(location.split("?")[1] ?? "")
+  const display = q.get("display") ?? ""
+  if (DISPLAY.test(display)) return { kind: "display", display: Number(display) }
+  return { kind: "board", all: q.get("view") === "board" }
+}
+
+export const LIST_PATH = "/apps"
+export const BOARD_PATH = "/apps?view=board"
+
+export function appPath(app: string, tab: Tab = "now"): string {
+  const base = `/apps/${encodeURIComponent(app).replace("%40", "@")}`
+  return tab === "now" ? base : `${base}/${tab}`
+}
+
+/** Where to look at a display: the app somebody uses on it, or the whole phone. */
+export function displayPath(overview: Pick<AppOverview, "apps">, display: number): string {
+  const row = overview.apps.find((a) => a.use?.display === display)
+  return row ? appPath(row.app) : `/apps/phone?display=${display}`
+}
+
+/** Whether an agent works on the phone's main screen, where the owner opens apps. */
+export function mainHeld(apps: readonly Pick<AppRow, "use">[]): boolean {
+  return apps.some((a) => a.use?.display === 0 && a.use.kind !== "owner")
+}
+
+export function senderApp(senderKey: string): string | undefined {
+  const app = senderKey.startsWith("app:") ? senderKey.slice(4) : ""
+  return app.includes(".") ? app : undefined
+}
+
+export function iconUrl(pkg: string): string {
+  return `/api/v1/device/apps/${encodeURIComponent(pkg)}/icon`
+}
+
+export function nameOf(a: { label: string; package: string; user: number }): string {
+  const name = a.label || a.package
+  return a.user > 0 ? t("apps.copy.name", { name, id: a.user }) : name
+}
+
+const STATES: Record<AppRow["state"], AppState> = {
+  ask: "needs-you",
+  you: "you",
+  agent: "agent",
+  installing: "installing",
+  next: "next",
+  off: "off",
+  ready: "ready",
+}
+
+type Held = Pick<AppRow, "state" | "use">
+
+export function stateOf(row: Held): AppState {
+  return row.state === "agent" && row.use?.paused ? "you" : STATES[row.state]
+}
+
+/** Who holds the screen, which can be the owner while a request still waits. */
+export function screenState(row: Held): AppState {
+  return row.use?.paused ? "you" : stateOf(row)
+}
+
+/** The display to show, or undefined while the app is on none. */
+export function liveDisplay(row: Held): number | undefined {
+  const s = screenState(row)
+  return row.use && (s === "you" || s === "agent" || s === "needs-you") ? row.use.display : undefined
+}
+
+export type Filter = "yours" | "updates" | "system"
+export const FILTERS: readonly { value: Filter; label: MessageKey }[] = [
+  { value: "yours", label: "apps.filter.yours" },
+  { value: "updates", label: "apps.filter.updates" },
+  { value: "system", label: "apps.filter.phoneOwn" },
+]
+
+export function isFilter(v: string): v is Filter {
+  return FILTERS.some((f) => f.value === v)
+}
+
+const BUSY = new Set<AppRow["state"]>(["ask", "you", "agent", "next", "installing"])
+
+export function shownApps(apps: readonly AppRow[], filter: Filter, query: string): AppRow[] {
+  const q = query.trim().toLowerCase()
+  if (q) return apps.filter((a) => nameOf(a).toLowerCase().includes(q) || a.package.toLowerCase().includes(q))
+  if (filter === "updates") return apps.filter((a) => a.update !== undefined)
+  if (filter === "system") return apps.filter((a) => a.system)
+  return apps.filter((a) => !a.system || BUSY.has(a.state))
+}
+
+export function packageOf(app: string): string {
+  return app.split("@")[0] ?? app
+}
+
+/** An app that installs now and is not on the phone yet, as a row of the list. */
+export function incomingRow(job: AppJob): AppRow {
+  return {
+    app: job.app,
+    asks: [],
+    enabled: true,
+    job,
+    label: job.label || job.name || job.app,
+    package: packageOf(job.app),
+    state: "installing",
+    system: false,
+    unread: 0,
+    user: 0,
+    versionCode: job.versionCode ?? 0,
+    versionName: job.versionName,
+  }
+}
+
+export function allRows(o: Pick<AppOverview, "apps" | "incoming">): AppRow[] {
+  const here = new Set(o.apps.map((a) => a.app))
+  return [...o.apps, ...o.incoming.filter((j) => !here.has(j.app)).map(incomingRow)]
+}
+
+const WORK: Record<NonNullable<AppUse["startedBy"]>, MessageKey> = {
+  owner: "apps.work.owner",
+  agent: "apps.work.agent",
+  client: "apps.work.client",
+  task: "apps.work.task",
+  hook: "apps.work.hook",
+  widget: "apps.work.widget",
+  page: "apps.work.page",
+  wallet: "apps.work.wallet",
+}
+
+export function workTitle(u: AppUse): string {
+  if (u.title) return u.title
+  if (u.startedBy && u.startedBy !== "owner" && u.startedBy !== "agent" && u.startedBy !== "client")
+    return t(WORK[u.startedBy])
+  if (u.label) return u.label
+  return t(u.startedBy ? WORK[u.startedBy] : "apps.work.other")
+}
+
+const STARTED: Record<NonNullable<AppUse["startedBy"]>, MessageKey> = {
+  owner: "apps.started.owner",
+  agent: "apps.started.agent",
+  client: "apps.started.client",
+  task: "apps.started.task",
+  hook: "apps.started.hook",
+  widget: "apps.started.widget",
+  page: "apps.started.page",
+  wallet: "apps.started.wallet",
+}
+
+export function startedText(u: AppUse, nowMs: number): string | undefined {
+  const time = u.since ? when(u.since, nowMs) : "none"
+  if (u.startedBy) return t(STARTED[u.startedBy], { time })
+  return u.since ? t("apps.started.since", { time }) : undefined
+}
+
+const WAITS: Record<string, MessageKey> = {
+  "phone-off": "apps.job.waits.phoneOff",
+  agent: "apps.job.waits.agent",
+  owner: "apps.job.waits.owner",
+  source: "apps.job.waits.source",
+  backup: "apps.job.waits.backup",
+}
+
+const FAILS: Record<string, MessageKey> = {
+  removed: "apps.job.failed.removed",
+  restored: "apps.job.failed.restored",
+  checksum: "apps.job.failed.checksum",
+  download: "apps.job.failed.download",
+  timeout: "apps.job.failed.timeout",
+  source: "apps.job.failed.source",
+  "no-source": "apps.job.failed.noSource",
+  "other-app": "apps.job.failed.otherApp",
+  "other-signer": "apps.job.failed.otherSigner",
+  signature: "apps.job.failed.otherSigner",
+  older: "apps.job.failed.older",
+  already: "apps.job.failed.already",
+  incompatible: "apps.job.failed.incompatible",
+  unreadable: "apps.job.failed.unreadable",
+  "other-version": "apps.job.failed.otherVersion",
+  expired: "apps.job.failed.expired",
+  gone: "apps.job.failed.expired",
+  night: "apps.job.failed.night",
+  refused: "apps.job.failed.refused",
+  "phone-off": "apps.job.failed.phoneOff",
+  storage: "apps.job.failed.space",
+  invalid: "apps.job.failed.unreadable",
+  downgrade: "apps.job.failed.older",
+  conflict: "apps.job.failed.already",
+  blocked: "apps.job.failed.refused",
+  aborted: "apps.job.failed.refused",
+  unsupported: "apps.job.failed.refused",
+}
+
+function lookup(map: Record<string, MessageKey>, code: string | undefined): MessageKey | undefined {
+  return code && Object.hasOwn(map, code) ? map[code] : undefined
+}
+
+export function waitText(reason: string | undefined): string {
+  return t(lookup(WAITS, reason) ?? "apps.job.waits.other")
+}
+
+export function failText(reason: string | undefined): string {
+  const key = lookup(FAILS, reason)
+  if (key) return t(key)
+  return reason && reason !== "internal" && reason !== "failed"
+    ? t("apps.job.failed.code", { code: reason })
+    : t("apps.job.failed.other")
+}
+
+export function jobShare(job: AppJob): number | null {
+  return job.status === "downloading" && job.size && job.received !== undefined
+    ? Math.min(1, job.received / job.size)
+    : null
+}
+
+export function jobText(job: AppJob): string {
+  switch (job.status) {
+    case "queued":
+      return t("apps.job.queued")
+    case "waiting":
+      return waitText(job.reason)
+    case "downloading":
+      return job.size && job.received !== undefined
+        ? t("apps.job.downloadingOf", { received: bytes(job.received), size: bytes(job.size) })
+        : t("apps.job.downloading")
+    case "installing":
+      return t("apps.job.installing")
+    case "done":
+      return t("apps.job.done")
+    default:
+      return failText(job.reason)
+  }
+}
+
+export function updateStatus(job: AppJob | undefined, failed: AppJob | undefined): AppUpdateStatus {
+  switch (job?.status) {
+    case "queued":
+      return { kind: "waiting" }
+    case "waiting":
+      return { kind: "waiting", reason: waitText(job.reason) }
+    case "downloading":
+      return { kind: "downloading", progress: jobShare(job) }
+    case "installing":
+      return { kind: "installing" }
+    case "done":
+      return { kind: "done" }
+    case "failed":
+    case "cancelled":
+      return { kind: "failed", reason: failText(job.reason) }
+    default:
+      return failed ? { kind: "failed", reason: failText(failed.reason) } : { kind: "available" }
+  }
+}
+
+/** A job can be stopped until its file goes into the phone. */
+export function canCancel(job: AppJob | undefined): boolean {
+  return job?.status === "queued" || job?.status === "waiting" || job?.status === "downloading"
+}
+
+export function askText(a: AppAsk | undefined): string {
+  if (a?.title) return a.title
+  return t(a?.kind === "sign-in" ? "apps.line.signIn" : "apps.line.ask")
+}
+
+function lastText(row: Pick<AppRow, "lastUse">, nowMs: number): string | undefined {
+  const last = row.lastUse
+  if (!last) return undefined
+  const time = when(last.at, nowMs)
+  if (last.kind === "owner") return t("apps.line.lastYou", { time })
+  if (last.kind === "popcan") return t("apps.line.last", { time })
+  return t("apps.line.lastBy", { who: last.label || t(`apps.actor.${last.kind}`), time })
+}
+
+/** The one line under the name of an app. */
+export function lineOf(row: AppRow, nowMs: number): string | undefined {
+  if (row.state === "ask") return askText(row.asks[0])
+  if (row.use?.paused) return t("apps.line.agentWaits")
+  if (row.state === "agent" && row.use) return workTitle(row.use)
+  if (row.state === "installing" && row.job) return jobText(row.job)
+  if (row.state === "next" && row.next)
+    return row.next.position
+      ? t("apps.line.next", { work: workTitle(row.next), position: row.next.position })
+      : workTitle(row.next)
+  if (row.state === "ready") return lastText(row, nowMs)
+  return undefined
+}
+
+export type PhoneTrouble = "asleep" | "stopped" | "starting" | "failed" | "missing" | "silent"
+
+export function phoneTrouble(p: AppPhone): PhoneTrouble | undefined {
+  if (p.state !== "running") return p.state === "stopped" && p.asleep ? "asleep" : p.state
+  return p.connected ? undefined : "silent"
+}
+
+const TROUBLES: Record<PhoneTrouble, { title: MessageKey; text: MessageKey }> = {
+  asleep: { title: "apps.phone.asleep", text: "apps.phone.asleepText" },
+  stopped: { title: "apps.phone.stopped", text: "apps.phone.stoppedText" },
+  starting: { title: "apps.phone.starting", text: "apps.phone.startingText" },
+  failed: { title: "apps.phone.failed", text: "apps.phone.failedText" },
+  missing: { title: "apps.phone.missing", text: "apps.phone.missingText" },
+  silent: { title: "apps.phone.silent", text: "apps.phone.silentText" },
+}
+
+export function troubleText(p: PhoneTrouble): { title: string; text: string } {
+  return { title: t(TROUBLES[p].title), text: t(TROUBLES[p].text) }
+}
+
+export function needsStart(p: PhoneTrouble | undefined): boolean {
+  return p === "asleep" || p === "stopped" || p === "failed" || p === "missing"
+}
+
+export function phoneLine(p: AppPhone): string {
+  const trouble = phoneTrouble(p)
+  if (trouble) return troubleText(trouble).title
+  return p.usedBytes !== undefined && p.allBytes
+    ? t("apps.phone.onUsed", { used: bytes(p.usedBytes), total: bytes(p.allBytes) })
+    : t("apps.phone.on")
+}
+
+export function boardLine(apps: readonly AppRow[]): string | undefined {
+  if (apps.length === 0) return undefined
+  const agents = apps.filter((a) => a.state === "agent").length
+  const asks = apps.filter((a) => a.state === "ask").length
+  return agents + asks === 0 ? t("apps.board.quiet", { count: apps.length }) : t("apps.board.busy", { agents, asks })
+}
+
+const MAX_STEPS = 12
+
+export function runSteps(run: SkillRun): RunStep[] {
+  const ends = run.finishedAt !== undefined
+  const failed = run.status === "failed"
+  return run.steps.map((s, i, all) => {
+    const last = i === all.length - 1
+    return {
+      id: `${i}:${s.at}`,
+      label: s.label,
+      status: !last || (ends && !failed) ? "done" : failed ? "failed" : "current",
+    }
+  })
+}
+
+function words(tool: string): string {
+  const text = tool.replace(/[._-]+/g, " ").trim()
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** What an agent did since the last message of the chat, as steps. */
+export function chatSteps(items: readonly ChatItem[], running: boolean): RunStep[] {
+  const from = items.findLastIndex((i) => i.role === "you" || i.role === "client")
+  const tools = items.slice(from + 1).flatMap((i) => (i.tool ? [{ id: i.id, tool: i.tool }] : []))
+  return tools.slice(-MAX_STEPS).map(({ id, tool }, i, all) => ({
+    id,
+    label: tool.summary || words(tool.name),
+    status:
+      tool.status === "running"
+        ? running
+          ? "current"
+          : "skipped"
+        : tool.status === "error"
+          ? "failed"
+          : i === all.length - 1 && running
+            ? "current"
+            : "done",
+  }))
+}
+
+export interface AppSkillRun {
+  id: string
+  slug: string
+  fn: string
+  label: string
+  description?: string
+  params: boolean
+}
+
+function asksForParams(schema: unknown): boolean {
+  if (typeof schema !== "object" || schema === null) return false
+  const s = schema as { properties?: unknown; required?: unknown }
+  return Array.isArray(s.required) && s.required.length > 0
+}
+
+export function skillsFor(skills: readonly Skill[], pkg: string): AppSkillRun[] {
+  return skills
+    .filter((s) => s.state === "active" && (s.app === pkg || (s.meta.apps ?? []).includes(pkg)))
+    .flatMap((s) =>
+      s.functions
+        .filter((f) => f.status === "approved" && !f.view)
+        .map((f) => ({
+          id: `${s.slug}/${f.name}`,
+          slug: s.slug,
+          fn: f.name,
+          label: f.why || words(f.name),
+          description: s.meta.name || s.slug,
+          params: asksForParams(f.params),
+        })),
+    )
+}
+
+export function aboutApp(name: string, pkg: string, text: string): string {
+  return t("apps.tell.about", { name, package: pkg, text })
+}
+
+const ACTS: Record<AppRule["act"], { label: MessageKey; description: MessageKey }> = {
+  open: { label: "apps.rules.open", description: "apps.rules.openText" },
+  send: { label: "apps.rules.send", description: "apps.rules.sendText" },
+  pay: { label: "apps.rules.pay", description: "apps.rules.payText" },
+  delete: { label: "apps.rules.delete", description: "apps.rules.deleteText" },
+}
+
+export function ruleText(r: AppRule): { label: string; lines: string[] } {
+  const lines = [t(ACTS[r.act].description)]
+  if (r.why === "payments-off") lines.push(t("apps.rules.paymentsOff"))
+  if (r.why === "limits") lines.push(t("apps.rules.limits"))
+  if (!r.complete && r.effective !== "allow")
+    lines.push(t(r.effective === "never" ? "apps.rules.neverGap" : "apps.rules.askGap"))
+  return { label: t(ACTS[r.act].label), lines }
+}
+
+export function rulesLine(rules: readonly AppRule[]): string {
+  const level = (act: AppRule["act"]) => rules.find((r) => r.act === act)?.effective
+  if (level("open") === "never") return t("apps.rules.line.closed")
+  const pay = level("pay")
+  if (pay === "never") return t("apps.rules.line.payNever")
+  return t(pay === "allow" ? "apps.rules.line.payAllow" : "apps.rules.line.payAsk")
+}
+
+const PERMISSION_GROUPS: readonly (readonly [RegExp, DeviceAppPermissions["permissions"][number]["group"]])[] = [
+  [/CAMERA$/, "camera"],
+  [/RECORD_AUDIO$/, "mic"],
+  [/_LOCATION$/, "location"],
+  [/_CONTACTS$|GET_ACCOUNTS$/, "contacts"],
+  [/_CALENDAR$/, "calendar"],
+  [/_SMS$|RECEIVE_MMS$|RECEIVE_WAP_PUSH$/, "sms"],
+  [/CALL_PHONE$|READ_PHONE|ANSWER_PHONE|_CALL_LOG$/, "phone"],
+  [/READ_MEDIA_|_EXTERNAL_STORAGE$/, "files"],
+  [/POST_NOTIFICATIONS$/, "notifications"],
+  [/BLUETOOTH_|NEARBY_WIFI/, "nearby"],
+  [/ACTIVITY_RECOGNITION$/, "activity"],
+  [/BODY_SENSORS/, "sensors"],
+]
+
+/** What a file asks for that the app on the phone did not, in words. */
+export function newPermissions(asked: readonly string[], had: readonly string[]): string[] {
+  const groups = PERMISSION_GROUPS.filter(([re]) => asked.some((p) => re.test(p))).map(([, g]) => g)
+  return groups.filter((g) => !had.includes(g)).map((g) => t(`apps.permission.${g}`))
+}
+
+const VERDICTS: Record<Exclude<AppFile["verdict"], "incompatible">, ApkVerdict> = {
+  new: "new",
+  update: "replace",
+  same: "replace",
+  older: "older",
+  "other-signer": "signer",
+  "other-app": "package",
+  unreadable: "unreadable",
+}
+
+export function verdictOf(f: Pick<AppFile, "verdict">): ApkVerdict | undefined {
+  return f.verdict === "incompatible" ? undefined : VERDICTS[f.verdict]
+}
+
+export function fingerprint(signers: readonly string[]): string | undefined {
+  const hex = signers[0]?.replace(/[^0-9a-fA-F]/g, "").toUpperCase()
+  return hex ? [hex.slice(0, 4), hex.slice(4, 8), hex.slice(8, 12)].filter(Boolean).join(" ") : undefined
+}
+
+export function uploadError(err: unknown): string {
+  switch (err instanceof ApiError ? err.status : undefined) {
+    case 403:
+      return t("apps.file.error.right")
+    case 409:
+      return t("apps.file.error.phoneOff")
+    case 422:
+      return t("apps.file.error.bad")
+    case 503:
+      return t("apps.file.error.busy")
+    default:
+      return t("apps.file.error.other")
+  }
+}
+
+export function errorText(err: unknown): string {
+  if (err instanceof ApiError && err.status === 403) return t("apps.error.right")
+  if (err instanceof ApiError && err.status > 0 && err.message) return err.message
+  return t("apps.error.other")
+}
+
+export const isRight = (err: unknown): boolean => err instanceof ApiError && err.status === 403
+export const isGone = (err: unknown): boolean => err instanceof ApiError && (err.status === 404 || err.status === 422)
+
+const EVENTS: Record<AppEvent["action"], MessageKey> = {
+  used: "apps.event.used",
+  opened: "apps.event.opened",
+  stopped: "apps.event.stopped",
+  "data-cleared": "apps.event.dataCleared",
+  "cache-cleared": "apps.event.cacheCleared",
+  removed: "apps.event.removed",
+  installed: "apps.event.installed",
+  updated: "apps.event.updated",
+  "install-failed": "apps.event.installFailed",
+  copied: "apps.event.copied",
+  switched: "apps.event.switched",
+  permissions: "apps.event.permissions",
+  rules: "apps.event.rules",
+}
+
+export interface EventText {
+  actor: "agent" | "you" | "app"
+  title: string
+  detail?: string
+  link?: { chat: string } | { task: string }
+}
+
+export function eventText(e: AppEvent): EventText {
+  const detail: string[] = []
+  const actor = e.kind === "owner" ? "you" : e.kind === "popcan" ? "app" : "agent"
+  if (e.kind !== "owner" && e.kind !== "popcan") detail.push(e.label || t(`apps.actor.${e.kind}`))
+  if (e.startedBy) detail.push(t(STARTED[e.startedBy], { time: "none" }))
+  if (e.action === "install-failed") detail.push(failText(e.code))
+  else if (e.code && (e.action === "installed" || e.action === "updated"))
+    detail.push(t("apps.event.version", { version: e.code }))
+  if (e.action === "used" && e.until - e.at >= 60) detail.push(t("apps.event.until", { time: clock(e.until) }))
+  return {
+    actor,
+    title: t(Object.hasOwn(EVENTS, e.action) ? EVENTS[e.action] : "apps.event.other"),
+    detail: detail.length > 0 ? detail.join(" · ") : undefined,
+    link: e.chat ? { chat: e.chat } : e.task ? { task: e.task } : undefined,
+  }
+}
+
+export function mergeEvents(pages: readonly (readonly AppEvent[])[]): AppEvent[] {
+  const seen = new Set<string>()
+  return pages.flat().filter((e) => !seen.has(e.id) && seen.add(e.id))
+}
+
+export interface HostUse {
+  host: string
+  count: number
+  bytes: number
+  blocked: boolean
+}
+
+export function hostsOf(
+  flows: readonly { host: string; dst: string; reqSize: number; respSize: number; exit?: string }[],
+  limit = 8,
+): HostUse[] {
+  const by = new Map<string, HostUse>()
+  for (const f of flows) {
+    const host = f.host || f.dst
+    const have = by.get(host) ?? { host, count: 0, bytes: 0, blocked: false }
+    have.count++
+    have.bytes += Math.max(0, f.reqSize) + Math.max(0, f.respSize)
+    have.blocked ||= f.exit === "block"
+    by.set(host, have)
+  }
+  return [...by.values()].toSorted((a, b) => b.count - a.count || a.host.localeCompare(b.host)).slice(0, limit)
+}

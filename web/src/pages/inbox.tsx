@@ -59,6 +59,7 @@ import { chatPath } from "./agent-model"
 import { ApprovalDetails, FormAnswer, FormQuestion } from "./ask-panel"
 import { PatchView } from "./automation"
 import { optionLabel } from "./automation-model"
+import { appPath, senderApp } from "./apps-model"
 import { dayLabel, deviceFailure, metaOf, settingsPath } from "./inbox-model"
 import { SignInPage } from "./sign-in"
 import { SignInPanel } from "./sign-in-panel"
@@ -296,7 +297,8 @@ function Detail({
       </>
     )
   }
-  const open = () => run(inboxOpen({ id: item.id }).then(() => navigate("/devices")))
+  const app = senderApp(item.senderKey)
+  const open = () => run(inboxOpen({ id: item.id }).then(() => navigate(app ? appPath(app) : "/apps/phone")))
   const mutable = item.kind !== "approval" && item.kind !== "question" && item.kind !== "signin"
   return (
     <div className="grid max-w-190 min-w-0 gap-3 px-4.5 py-4">

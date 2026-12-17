@@ -36,8 +36,8 @@ import {
   type DeviceControl,
   type LauncherApp,
 } from "@popcan/ui"
-import { Camera, Ellipsis, Monitor, Power, RotateCw } from "lucide-react"
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react"
+import { ArrowLeft, Camera, Ellipsis, Monitor, Power, RotateCw } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   deviceGet,
   deviceRestart,
@@ -74,22 +74,12 @@ import {
   type DeviceDisplay,
   type DevicePrefs,
   type DevicePrefsPatch,
-} from "../api/api.gen"
-import { t } from "../i18n"
-import { kitProps } from "../i18n/kit.gen"
-import { startCameraFeed } from "../lib/camera-feed"
-import { audioAvailable, startDeviceAudio } from "../lib/device-audio"
-import {
-  gesture,
-  KEY_BACK,
-  KEY_HOME,
-  KEY_POWER,
-  KEY_RECENTS,
-  keyInput,
-  toDevice,
-  useDeviceStream,
-  type DeviceStream,
-} from "../lib/device-stream"
+} from "../../api/api.gen"
+import { t } from "../../i18n"
+import { kitProps } from "../../i18n/kit.gen"
+import { startCameraFeed } from "../../lib/camera-feed"
+import { audioAvailable, startDeviceAudio } from "../../lib/device-audio"
+import { KEY_BACK, KEY_HOME, KEY_POWER, KEY_RECENTS, useDeviceStream } from "../../lib/device-stream"
 import {
   CAMERA_TYPES,
   cameraFileProblem,
@@ -98,18 +88,19 @@ import {
   storagePercent,
   streamFps,
   type Driver,
-} from "../lib/devices-model"
-import { bytes, dateTime } from "../lib/format"
-import { useQuery } from "../lib/use-query"
-import type { RouteProps } from "../routes"
-import { PageShell } from "../shell/page-shell"
-import { DeviceBrowser } from "./device-browser"
-import { ExtrasSection } from "./device-extras"
-import { DeviceLogs } from "./device-logs"
-import { WakeInput } from "./device-wake"
-import { ScreenFrame } from "./screen-frame"
-
-const ROTATIONS = ["0", "1", "2", "3"] as const
+} from "../../lib/devices-model"
+import { bytes, dateTime } from "../../lib/format"
+import { rotateScreen } from "../../lib/device-rotate"
+import { navigate } from "../../lib/router"
+import { useQuery } from "../../lib/use-query"
+import type { RouteProps } from "../../routes"
+import { PageShell } from "../../shell/page-shell"
+import { LIST_PATH } from "../apps-model"
+import { DeviceBrowser } from "../device-browser"
+import { ExtrasSection } from "../device-extras"
+import { DeviceLogs } from "../device-logs"
+import { DeviceScreen } from "../device-screen"
+import { WakeInput } from "../device-wake"
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : t("app.error")
@@ -129,44 +120,6 @@ function statusDot(d: Device) {
 function pickDisplay(displays: readonly DeviceDisplay[] | undefined, chosen: number | undefined): number {
   if (chosen !== undefined && displays?.some((d) => d.id === chosen)) return chosen
   return displays?.find((d) => d.popcan)?.id ?? 0
-}
-
-function Screen({ stream, label, keys }: { stream: DeviceStream; label: string; keys: boolean }) {
-  const start = useRef<{ x: number; y: number; at: number } | null>(null)
-  const point = (e: PointerEvent<HTMLDivElement>) => {
-    if (!stream.size) return null
-    const r = e.currentTarget.getBoundingClientRect()
-    return toDevice(e.clientX, e.clientY, { left: r.left, top: r.top, width: r.width, height: r.height }, stream.size)
-  }
-  return (
-    <div
-      role="application"
-      aria-label={label}
-      tabIndex={0}
-      className="relative flex size-full min-h-0 min-w-0 touch-none items-center justify-center bg-stage outline-none select-none focus-visible:ring-2 focus-visible:ring-ring"
-      onPointerDown={(e) => {
-        const p = point(e)
-        if (!p) return
-        e.currentTarget.setPointerCapture(e.pointerId)
-        start.current = { ...p, at: e.timeStamp }
-      }}
-      onPointerUp={(e) => {
-        const s = start.current
-        start.current = null
-        const p = point(e)
-        if (s && p) stream.send(gesture(s, p, e.timeStamp - s.at))
-      }}
-      onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
-        if (!keys) return
-        const input = keyInput(e.key, e.ctrlKey, e.metaKey)
-        if (!input) return
-        e.preventDefault()
-        stream.send(input)
-      }}
-    >
-      <ScreenFrame stream={stream} />
-    </div>
-  )
 }
 
 async function readBase64(file: File): Promise<string> {
@@ -819,7 +772,13 @@ function Inspector({
   )
 }
 
-export default function DevicesPage({ match }: RouteProps) {
+const back = (
+  <IconButton label={t("apps.phone.back")} onClick={() => navigate(LIST_PATH)}>
+    <ArrowLeft aria-hidden className="rtl:-scale-x-100" />
+  </IconButton>
+)
+
+export function PhonePage({ match }: RouteProps) {
   const deviceQuery = useQuery("device", () => deviceGet(), 5_000)
   const [chosenDisplay, setChosenDisplay] = useState<number>()
   const [busy, setBusy] = useState(false)
@@ -893,17 +852,7 @@ export default function DevicesPage({ match }: RouteProps) {
       .catch((err: unknown) => setError(errorText(err)))
       .finally(() => setBusy(false))
   }
-  const rotate = () => {
-    act(
-      devicesState().then((st) => {
-        const i = Math.max(
-          0,
-          ROTATIONS.findIndex((r) => r === st.rotation),
-        )
-        return devicesSettings({ rotation: ROTATIONS[(i + 1) % ROTATIONS.length] })
-      }),
-    )
-  }
+  const rotate = () => act(rotateScreen())
   const screenshot = () => {
     window.open(`/api/v1/device/displays/${display}/screenshot`, "_blank", "noopener,noreferrer")
   }
@@ -928,7 +877,7 @@ export default function DevicesPage({ match }: RouteProps) {
 
   if (deviceQuery.error && !device) {
     return (
-      <PageShell section="devices" title={t("shell.section.devices")}>
+      <PageShell section="apps" title={t("shell.section.devices")} leading={back}>
         <LoadError {...kitProps.loadError} onRetry={deviceQuery.reload} />
       </PageShell>
     )
@@ -936,7 +885,7 @@ export default function DevicesPage({ match }: RouteProps) {
 
   if (!device) {
     return (
-      <PageShell section="devices" title={t("shell.section.devices")}>
+      <PageShell section="apps" title={t("shell.section.devices")} leading={back}>
         {null}
       </PageShell>
     )
@@ -1041,8 +990,9 @@ export default function DevicesPage({ match }: RouteProps) {
 
   return (
     <PageShell
-      section="devices"
+      section="apps"
       title={<bdi>{device.name}</bdi>}
+      leading={back}
       subtitle={error ?? t(`devices.status.${device.state}`)}
       actions={actions}
       inspector={
@@ -1090,7 +1040,7 @@ export default function DevicesPage({ match }: RouteProps) {
         controls={controls}
       >
         {running ? (
-          <Screen
+          <DeviceScreen
             stream={stream}
             label={t("devices.stage.label", { name: device.name })}
             keys={forwardsKeys(prefs.data?.keyboardMode)}

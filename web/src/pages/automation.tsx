@@ -1,22 +1,11 @@
-import {
-  Button,
-  DiffView,
-  InspectorGroup,
-  LoadError,
-  RunTimeline,
-  SettingsGroup,
-  SettingsRow,
-  Sheet,
-  SheetContent,
-  Tag,
-} from "@popcan/ui"
+import { Button, DiffView, InspectorGroup, LoadError, RunTimeline, Sheet, SheetContent, Tag } from "@popcan/ui"
 import { TriangleAlert, Wrench } from "lucide-react"
 import { useState } from "react"
-import { repairsList, runsRepair, tracesGet, worksList, type SkillRun, type TraceRecord } from "../api/api.gen"
+import { repairsList, runsRepair, tracesGet, type SkillRun, type TraceRecord } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { useQuery } from "../lib/use-query"
-import { healthOf, holdersOf, patchLines, traceSteps } from "./automation-model"
+import { healthOf, patchLines, traceSteps } from "./automation-model"
 import { skillError } from "./skills-model"
 
 const PAGE = 500
@@ -115,34 +104,6 @@ export function SkillHealth({ slug, runs }: { slug: string; runs: readonly Skill
         )}
       </div>
     </InspectorGroup>
-  )
-}
-
-export function AppHolders({ pkg }: { device?: string; pkg: string }) {
-  const q = useQuery("works", () => worksList(), 5000)
-  const list = holdersOf(q.data, pkg)
-  return (
-    <SettingsGroup title={t("apps.holders.title")}>
-      {list.length === 0 ? (
-        <SettingsRow label={t("apps.holders.none")} />
-      ) : (
-        list.map((h) => (
-          <SettingsRow
-            key={h.id}
-            label={<bdi>{h.label || t("apps.holders.kind", { kind: h.kind })}</bdi>}
-            description={t("apps.holders.kind", { kind: h.kind })}
-          >
-            <Tag tone={h.state === "using" ? "ok" : h.state === "paused" ? "warn" : undefined}>
-              {h.state === "waiting"
-                ? t("apps.holders.waiting", { position: h.position ?? 0 })
-                : h.state === "paused"
-                  ? t("apps.holders.paused")
-                  : t("apps.holders.using")}
-            </Tag>
-          </SettingsRow>
-        ))
-      )}
-    </SettingsGroup>
   )
 }
 

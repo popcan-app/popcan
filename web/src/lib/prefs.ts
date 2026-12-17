@@ -34,7 +34,7 @@ export function shortcutsOn(prefs: Prefs | undefined): boolean {
 export function startPath(prefs: Prefs | undefined, lastPage: string | null): string | null {
   switch (prefs?.["panel.openOn"]) {
     case "devices":
-      return "/devices"
+      return "/apps"
     case "inbox":
       return "/inbox"
     case "last":
