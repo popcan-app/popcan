@@ -54,12 +54,12 @@ function SignInScreen({ signIn, device }: { signIn: GoogleSignIn; device: Device
   )
 }
 
-/** Closes the sign-in itself once the account is there. Asking again reads the same screen when the page was left. */
+/** Closes the sign-in itself once the account is there, or sees that Popcan closed it for the same reason. */
 async function look(before: readonly string[] | undefined): Promise<GoogleAccounts & { added?: string }> {
   const now = await googleAccountsList()
-  const added = before && now.signIn ? arrived(before, now.accounts) : undefined
+  const added = before && arrived(before, now.accounts)
   if (!added) return now
-  await googleAccountsSignInEnd()
+  if (now.signIn) await googleAccountsSignInEnd()
   return { accounts: now.accounts, added }
 }
 

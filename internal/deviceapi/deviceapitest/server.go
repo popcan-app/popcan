@@ -3,6 +3,7 @@ package deviceapitest
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -438,7 +439,7 @@ func (s *Server) builtin() {
 		if len(s.st.Displays) > 8 {
 			return nil, &deviceapi.Error{Code: "busy"}
 		}
-		d := deviceapi.Display{ID: s.next, Name: fmt.Sprintf("popcan-%d", s.next), Width: or(p.Width, 1080), Height: or(p.Height, 2400), DPI: or(p.DPI, 420), State: 2, Popcan: true}
+		d := deviceapi.Display{ID: s.next, Name: cmp.Or(p.Name, fmt.Sprintf("popcan-%d", s.next)), Width: or(p.Width, 1080), Height: or(p.Height, 2400), DPI: or(p.DPI, 420), State: 2, Popcan: true}
 		s.next++
 		s.st.Displays = append(s.st.Displays, d)
 		return d, nil
@@ -457,6 +458,7 @@ func (s *Server) builtin() {
 			return nil, notFound()
 		}
 		s.st.Displays = slices.Delete(s.st.Displays, i, i+1)
+		s.st.Tasks = slices.DeleteFunc(s.st.Tasks, func(t deviceapi.Task) bool { return t.Display == p.ID })
 		return nil, nil
 	}
 	s.handlers["display.screenshot"] = func(c *Call) (any, error) {

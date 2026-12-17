@@ -208,3 +208,65 @@ func TestOnlyTheOwnerReachesTheAccounts(t *testing.T) {
 		t.Fatal(code)
 	}
 }
+
+func TestTheDisplayClosesWhateverIsInFront(t *testing.T) {
+	e := setup(t)
+	in := e.start()
+	e.p.srv.Update(func(s *deviceapitest.State) {
+		s.Tasks = append([]deviceapi.Task{{TaskID: 1, Display: in.Display, Package: "com.example.browser"}}, s.Tasks...)
+	})
+	e.s.End(t.Context())
+	if len(e.displays()) != 0 {
+		t.Fatal("the sign-in stays on the phone, open to everyone")
+	}
+}
+
+func TestAnAppsOwnGoogleWindowIsNotClosed(t *testing.T) {
+	e := setup(t)
+	d, err := e.p.c.CreateDisplay(t.Context(), deviceapi.DisplaySpec{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.p.srv.Update(func(s *deviceapitest.State) {
+		s.Tasks = append(s.Tasks, deviceapi.Task{TaskID: 1, Display: d.ID, Package: deviceapi.PackageGoogleServices})
+	})
+	e.s.Check(t.Context())
+	if !slices.Contains(e.displays(), d.ID) {
+		t.Fatal("closed the display an agent works on")
+	}
+}
+
+func TestTheDisplayIsPrivateWhileItIsMade(t *testing.T) {
+	e := setup(t)
+	old, err := e.p.c.CreateDisplay(t.Context(), deviceapi.DisplaySpec{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := e.p.srv.Handler("display.create")
+	seen := false
+	e.p.srv.Handle("display.create", func(c *deviceapitest.Call) (any, error) {
+		d, err := real(c)
+		if x, ok := d.(deviceapi.Display); ok {
+			seen = e.s.Private(x.ID) && e.s.Open() && !e.s.Private(old.ID) && !e.s.Private(0)
+		}
+		return d, err
+	})
+	e.start()
+	if !seen {
+		t.Fatal("somebody who guesses the number sees the sign-in")
+	}
+}
+
+func TestANewAccountClosesTheSignIn(t *testing.T) {
+	e := setup(t)
+	e.start()
+	e.s.Check(t.Context())
+	if !e.s.Open() {
+		t.Fatal("closed without an account")
+	}
+	e.p.srv.Update(func(s *deviceapitest.State) { s.Services.Accounts = append(s.Services.Accounts, "cat@example.com") })
+	e.s.Check(t.Context())
+	if e.s.Open() || len(e.displays()) != 0 {
+		t.Fatal("stays open when nobody looks at the panel")
+	}
+}

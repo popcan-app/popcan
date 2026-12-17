@@ -50,6 +50,8 @@ type Service struct {
 	mu      sync.Mutex
 	open    *SignIn
 	ending  []int
+	making  map[int]bool
+	before  []string
 	started bool
 }
 
@@ -67,14 +69,14 @@ func New(o Options) *Service {
 func (s *Service) Private(display int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return display > 0 && (s.open != nil && s.open.Display == display || slices.Contains(s.ending, display))
+	return display > 0 && (s.open != nil && s.open.Display == display || slices.Contains(s.ending, display) || s.making != nil && !s.making[display])
 }
 
 // Open says whether the keyboard and the focus may be the owner's sign-in now.
 func (s *Service) Open() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.open != nil || len(s.ending) > 0
+	return s.open != nil || s.making != nil || len(s.ending) > 0
 }
 
 func (s *Service) Current() *SignIn {
@@ -131,18 +133,13 @@ func (s *Service) Start(ctx context.Context) (SignIn, error) {
 		return *cur, nil
 	}
 	s.o.Phone.Touch()
-	var id int
-	err := s.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-		d, err := c.CreateDisplay(ctx, screen)
-		id = d.ID
-		return err
-	})
+	id, err := s.display(ctx)
 	if err != nil {
 		return SignIn{}, err
 	}
 	in := SignIn{Display: id, Width: screen.Width, Height: screen.Height, Until: s.o.Now().Add(signInFor).Unix()}
 	s.mu.Lock()
-	s.open = &in
+	s.open, s.making = &in, nil
 	s.mu.Unlock()
 	if err = s.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 		_, err := c.AddGoogleAccount(ctx, id)
@@ -155,6 +152,36 @@ func (s *Service) Start(ctx context.Context) (SignIn, error) {
 		return SignIn{}, err
 	}
 	return in, nil
+}
+
+// display makes the display. Until its number is known here, every number that is new on the phone counts as private.
+func (s *Service) display(ctx context.Context) (id int, err error) {
+	err = s.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
+		accounts, err := c.GoogleAccounts(ctx)
+		if err != nil {
+			return err
+		}
+		ds, err := c.Displays(ctx)
+		if err != nil {
+			return err
+		}
+		others := map[int]bool{}
+		for _, d := range ds {
+			others[d.ID] = true
+		}
+		s.mu.Lock()
+		s.making, s.before = others, accounts
+		s.mu.Unlock()
+		d, err := c.CreateDisplay(ctx, screen)
+		id = d.ID
+		return err
+	})
+	if err != nil {
+		s.mu.Lock()
+		s.making = nil
+		s.mu.Unlock()
+	}
+	return id, err
 }
 
 func (s *Service) End(ctx context.Context) {
@@ -179,12 +206,9 @@ func (s *Service) closing(ctx context.Context) {
 	s.mu.Unlock()
 	for _, id := range left {
 		err := s.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-			tasks, err := c.Tasks(ctx, &id)
-			if err != nil {
+			ds, err := c.Displays(ctx)
+			if err != nil || !slices.ContainsFunc(ds, func(d deviceapi.Display) bool { return d.ID == id && d.Name == screen.Name }) {
 				return err
-			}
-			if t, ok := deviceapi.Foreground(tasks, id); ok && t.Package != deviceapi.PackageGoogleServices {
-				return nil
 			}
 			return c.RemoveDisplay(ctx, id)
 		})
@@ -256,15 +280,15 @@ func (s *Service) orphans(ctx context.Context) {
 		return
 	}
 	err = s.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-		tasks, err := c.Tasks(ctx, nil)
+		ds, err := c.Displays(ctx)
 		if err != nil {
 			return err
 		}
-		for _, t := range tasks {
-			if t.Display == 0 || t.Package != deviceapi.PackageGoogleServices || s.Private(t.Display) {
+		for _, d := range ds {
+			if d.Name != screen.Name || s.Private(d.ID) {
 				continue
 			}
-			if err := c.RemoveDisplay(ctx, t.Display); err != nil && deviceapi.Code(err) != "not_found" {
+			if err := c.RemoveDisplay(ctx, d.ID); err != nil && deviceapi.Code(err) != "not_found" {
 				return err
 			}
 		}
@@ -289,6 +313,21 @@ func (s *Service) Check(ctx context.Context) {
 		return
 	}
 	s.sweep(ctx)
+	if s.arrived(ctx) {
+		s.end(ctx)
+	}
+}
+
+// arrived says that the account is there, so nobody has to look at the panel for the sign-in to close.
+func (s *Service) arrived(ctx context.Context) bool {
+	s.mu.Lock()
+	open, before := s.open != nil, s.before
+	s.mu.Unlock()
+	if !open {
+		return false
+	}
+	now, err := s.List(ctx)
+	return err == nil && slices.ContainsFunc(now, func(a string) bool { return !slices.Contains(before, a) })
 }
 
 func (s *Service) Run(ctx context.Context, every time.Duration) {
