@@ -39,7 +39,7 @@ UPDATE call_transcripts SET updated_at = ? WHERE call_id = ? AND state = 'waitin
 UPDATE call_transcripts SET problem = ?, tries = ?, next_at = ?, updated_at = ? WHERE call_id = ? AND state = 'waiting';
 
 -- name: TranscriptEnd :execrows
-UPDATE call_transcripts SET state = ?, problem = ?, text = ?, folded = ?, updated_at = ? WHERE call_id = ? AND state = 'waiting';
+UPDATE call_transcripts SET state = ?, told = 0, problem = ?, text = ?, folded = ?, updated_at = ? WHERE call_id = ? AND state = 'waiting';
 
 -- name: TranscriptStopAll :execrows
 UPDATE call_transcripts SET state = 'failed', problem = 'off', updated_at = ? WHERE state = 'waiting';

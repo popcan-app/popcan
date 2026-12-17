@@ -431,7 +431,7 @@ func (s *Service) Ask(ctx context.Context, id string) error {
 			return err
 		}
 		switch old.State {
-		case StateFailed, StateWaiting:
+		case StateFailed:
 			if err := q.TranscriptPartsReopen(ctx, id); err != nil {
 				return err
 			}

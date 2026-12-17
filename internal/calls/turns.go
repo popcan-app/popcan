@@ -20,6 +20,8 @@ const (
 	maxTurns = 600
 	turnGap  = framesPerSecond
 	turnEdge = framesPerSecond / 5
+	// Somebody who speaks alone may pause for this many gaps within a turn.
+	alone    = 3
 	minVoice = framesPerSecond / 4
 	cutFrom  = 5 * framesPerSecond
 )
@@ -55,7 +57,7 @@ func cutTurns(levels [][]int32) []turn {
 		last := map[int]int{}
 		for _, r := range runs {
 			i, ok := last[r.channel]
-			if ok && r.to-out[i].from <= maxTurn && (i == len(out)-1 || r.from-out[i].to <= gap) {
+			if ok && r.to-out[i].from <= maxTurn && (r.from-out[i].to <= gap || i == len(out)-1 && r.from-out[i].to <= alone*gap) {
 				out[i].to, out[i].voiced = r.to, out[i].voiced+r.voiced
 				continue
 			}
@@ -68,9 +70,7 @@ func cutTurns(levels [][]int32) []turn {
 	}
 }
 
-const (
-	fastestSpeech = 40
-)
+const fastestSpeech = 40
 
 // Speech models answer these to a recording without words: they learned them from subtitles of films.
 var subtitles = []string{

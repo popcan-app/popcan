@@ -163,6 +163,10 @@ func TestSpeech(t *testing.T) {
 	if got := Speech(levelsOf(noise(second, 100), Mix(voice(second), noise(second, 100)), noise(second, 100))); len(got) == 0 {
 		t.Fatal("a voice over a noisy line was missed")
 	}
+	hello := []int32{368, 1129, 4543, 6402, 6201, 5854, 5339, 4478, 4482, 4695, 6649, 6880, 6647, 6419, 6150, 6072, 4964, 3190, 1256, 291, 30, 9}
+	if got := Speech(slices.Concat(make([]int32, 50), hello, make([]int32, 50))); len(got) != 1 {
+		t.Fatal("a short hello of an even voice was missed", got)
+	}
 	if got := Speech(levelsOf(voice(5 * second))); len(got) != 1 || got[0].To-got[0].From < 240 {
 		t.Fatal("somebody who never pauses was missed", got)
 	}

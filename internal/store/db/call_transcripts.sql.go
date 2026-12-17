@@ -106,7 +106,7 @@ func (q *Queries) TranscriptDelete(ctx context.Context, callID string) error {
 }
 
 const transcriptEnd = `-- name: TranscriptEnd :execrows
-UPDATE call_transcripts SET state = ?, problem = ?, text = ?, folded = ?, updated_at = ? WHERE call_id = ? AND state = 'waiting'
+UPDATE call_transcripts SET state = ?, told = 0, problem = ?, text = ?, folded = ?, updated_at = ? WHERE call_id = ? AND state = 'waiting'
 `
 
 type TranscriptEndParams struct {

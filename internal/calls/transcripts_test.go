@@ -768,3 +768,52 @@ func TestPartsAreKeptInOrder(t *testing.T) {
 		t.Fatal("a kept part was written over", n, err)
 	}
 }
+
+func TestALongSilenceIsNeverSent(t *testing.T) {
+	w := transcripts(t)
+	var seconds float64
+	w.ear.say = func(n int, r ai.AudioCall) (string, error) {
+		seconds += float64(len(r.Audio)-44) / (2 * second)
+		return fmt.Sprint("Words ", n), nil
+	}
+	w.recorded(t, "tc_a", "voicemail", slices.Concat(talk(second, 0.3), quiet(9*second), talk(second, 0.3), quiet(25*second), talk(second, 0.3)))
+	w.drain(t)
+	if c := w.want(t, "tc_a", StateDone, ""); len(c.Parts) != 3 || seconds > 5 {
+		t.Fatalf("%d parts, %.1f seconds sent for 3 seconds of speech", len(c.Parts), seconds)
+	}
+}
+
+func TestAskingWhileItIsWrittenLosesNothing(t *testing.T) {
+	w := transcripts(t)
+	w.ear.say = func(n int, _ ai.AudioCall) (string, error) {
+		if n == 1 {
+			return "", ai.ErrRefused
+		}
+		if err := w.svc.Ask(t.Context(), "tc_a"); err != nil {
+			t.Error(err)
+		}
+		return "Words", nil
+	}
+	w.recorded(t, "tc_a", "voicemail", slices.Concat(talk(40*second, 0.3), quiet(2*second), talk(40*second, 0.3)))
+	w.drain(t)
+	if c := w.want(t, "tc_a", StateDone, ""); len(c.Parts) != 2 || !c.Parts[0].Missing {
+		t.Fatalf("the part the model refused is not marked any more: %+v", c.Parts)
+	}
+}
+
+func TestANewTextIsToldWhenAskedForDuringTheOldOne(t *testing.T) {
+	w := transcripts(t)
+	w.svc.written = func(_ context.Context, x Written) {
+		w.told = append(w.told, x)
+		if len(w.told) == 1 {
+			if err := w.svc.Ask(t.Context(), x.Call); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	w.recorded(t, "tc_a", "voicemail", talk(2*second, 0.3))
+	w.drain(t)
+	if c := w.want(t, "tc_a", StateDone, ""); c.Parts[0].Text != "Part 2" || len(w.told) != 2 {
+		t.Fatal("nobody heard of the second text", c.Parts, w.told)
+	}
+}

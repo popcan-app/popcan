@@ -15,7 +15,7 @@ const (
 	underLoudest = 4
 	shortestOn   = 6
 	steadyOver   = 3
-	steady       = 0.2
+	steady       = 0.1
 )
 
 // Span is a stretch of frames, To not included.
@@ -34,7 +34,7 @@ func Level(samples []int16) int32 {
 }
 
 // Speech finds where somebody may be speaking: louder than the line's own noise, longer than a click, and not as even
-// as a tone or a hiss. It errs towards speech; what it leaves out holds none.
+// as a tone or a hiss. It errs towards speech, but a voice buried in noise is left out.
 func Speech(levels []int32) []Span {
 	if len(levels) == 0 {
 		return nil
