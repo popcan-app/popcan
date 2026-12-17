@@ -169,6 +169,9 @@
           "autonomous": {
             "type": "boolean"
           },
+          "cards": {
+            "type": "boolean"
+          },
           "created": {
             "format": "int64",
             "type": "integer"
@@ -203,7 +206,8 @@
           "name",
           "scopes",
           "created",
-          "autonomous"
+          "autonomous",
+          "cards"
         ],
         "type": "object"
       },
@@ -629,6 +633,72 @@
         "required": [
           "sql"
         ],
+        "type": "object"
+      },
+      "AskField": {
+        "additionalProperties": false,
+        "properties": {
+          "hint": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "choice",
+              "size",
+              "text",
+              "address",
+              "date",
+              "number",
+              "integer",
+              "boolean"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "max": {
+            "format": "double",
+            "type": "number"
+          },
+          "min": {
+            "format": "double",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "optional": {
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "label"
+        ],
+        "type": "object"
+      },
+      "AskPayment": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "Decimal amount; empty when it is not known",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "AuditEntry": {
@@ -7243,7 +7313,7 @@
         "additionalProperties": false,
         "properties": {
           "answer": {
-            "maxLength": 2000,
+            "maxLength": 16384,
             "type": "string"
           },
           "nonce": {
@@ -7390,6 +7460,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "fields": {
+            "description": "A question that takes several values: its answer is a JSON object by field name",
+            "items": {
+              "$ref": "#/components/schemas/AskField"
+            },
+            "type": "array"
+          },
           "id": {
             "type": "string"
           },
@@ -7415,6 +7492,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "payment": {
+            "$ref": "#/components/schemas/AskPayment",
+            "description": "What an approval would pay"
           },
           "reply": {
             "type": "boolean"
@@ -14132,6 +14213,18 @@
         },
         "required": [
           "autonomous"
+        ],
+        "type": "object"
+      },
+      "Tokens-cardsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "cards": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cards"
         ],
         "type": "object"
       },
@@ -35152,6 +35245,51 @@
           }
         },
         "summary": "Say whether the token's client runs with nobody watching",
+        "tags": [
+          "Session"
+        ]
+      }
+    },
+    "/api/v1/tokens/{id}/cards": {
+      "put": {
+        "operationId": "tokens-cards",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tokens-cardsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say whether the token's client shows cards, so the owner may approve payments and confirmations in it",
         "tags": [
           "Session"
         ]

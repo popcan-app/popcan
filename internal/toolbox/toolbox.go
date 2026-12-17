@@ -45,6 +45,8 @@ type Caller struct {
 	Can   func(scope string) bool
 	// Unattended callers have no person at the other end: a schedule, or a token the owner marked autonomous.
 	Unattended bool
+	// ShowsCards is the owner's word that the client shows cards, for one that does not say so itself.
+	ShowsCards bool
 }
 
 func (c Caller) can(scope string) bool {
@@ -77,6 +79,8 @@ type Card struct {
 	Data json.RawMessage
 	// Private makes what only the card may see, never the model or the stored chat. It runs when a client shows the card.
 	Private func(ctx context.Context) map[string]any
+	// Confirms cards carry a code that allows something. They need a client known to show cards; a guess is not enough.
+	Confirms bool
 }
 
 type Result struct {
@@ -327,6 +331,9 @@ func Message(err error) string {
 		return m.text
 	}
 	if text, ok := signInMessage(err); ok {
+		return text
+	}
+	if text, ok := askMessage(err); ok {
 		return text
 	}
 	for _, lease := range []error{work.ErrNoLease, work.ErrNotFound, work.ErrEnded, slots.ErrRevoked, slots.ErrPreempted, slots.ErrDisplayLost, slots.ErrQueueFull} {

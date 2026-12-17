@@ -211,10 +211,11 @@ func TestPlaintextAndForeignCiphertextAreRefused(t *testing.T) {
 	other := e.ask(t, Caller{Key: "token:b", Label: "Other", Reader: "mcp"}, "login", "password")
 	plain, _ := json.Marshal(both)
 	flipped := sealFor(t, tk, both)
-	flipped.Ciphertext = "A" + flipped.Ciphertext[1:]
-	if flipped == sealFor(t, tk, both) {
-		flipped.Ciphertext = "B" + flipped.Ciphertext[1:]
+	first := "A"
+	if flipped.Ciphertext[0] == 'A' {
+		first = "B"
 	}
+	flipped.Ciphertext = first + flipped.Ciphertext[1:]
 	good := sealFor(t, tk, both)
 	for name, s := range map[string]Sealed{
 		"empty":             {},

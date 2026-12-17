@@ -134,20 +134,26 @@ type runWaitView struct {
 	runProgress
 	Screen []string `json:"screen,omitempty"`
 	Next   string   `json:"next,omitempty"`
-	// ContinuedFrom is the run the caller asked about, when it went on as this one after the owner signed in.
+	// ContinuedFrom is the run the caller asked about, when it went on as this one after the owner answered.
 	ContinuedFrom string `json:"continuedFrom,omitempty"`
+	// Requests are what the run waits for the owner to answer.
+	Requests []runRequest `json:"requests,omitempty"`
 }
 
 const (
 	ownerPoll   = 2 * time.Second
+	askedHint   = "the owner is asked (Inbox, or the link in requests); to show it as a card here call ask_owner with request; the phone is free, and the run goes on by itself after the answer without repeating finished steps: call runs_wait with run, do not call the function again"
 	waitingHint = "the owner is asked to sign in (Inbox); the phone is free, and the run goes on by itself after the answer without repeating finished steps: call runs_wait with run, do not call the function again"
 )
 
-func waitingNext(r runs.SkillRun) string {
-	if r.Status == runs.StatusWaiting {
-		return waitingHint
+func (d Deps) waitingNext(ctx context.Context, r runs.SkillRun) string {
+	if r.Status != runs.StatusWaiting {
+		return ""
 	}
-	return ""
+	if len(d.requestsOf(ctx, r)) > 0 {
+		return askedHint
+	}
+	return waitingHint
 }
 
 // follow waits for a run that waits for the owner, then for the one it goes on as.
@@ -188,7 +194,7 @@ func (d Deps) waitView(ctx context.Context, r runs.SkillRun, since int) runWaitV
 		Run: r.ID, Ref: r.Ref, Status: r.Status, Work: r.Work, Result: r.Result, Error: r.Error, Failure: r.Failure,
 		RanSeconds: elapsed(r), runProgress: d.progress(ctx, r, since),
 	}
-	v.Next = waitingNext(r)
+	v.Next, v.Requests = d.waitingNext(ctx, r), d.requestsOf(ctx, r)
 	if active(r) {
 		v.Next = waitHint
 		if r.Status == runs.StatusRunning {

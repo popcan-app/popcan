@@ -10,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/admin"
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/calendar"
@@ -36,6 +37,7 @@ import (
 type Surfaces struct {
 	Inbox    *inbox.Service
 	Stash    *vault.Service
+	Asks     *asks.Service
 	SignIn   *signin.Service
 	Secrets  *signin.Mask
 	Wallet   *wallet.Service
@@ -69,6 +71,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	}, now)
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["vault"] = a.Surfaces.Stash.Count(ctx) }))
 
+	a.wireAsks(ctx, now)
 	a.wireSignIn(ctx, now)
 
 	a.Surfaces.Webhooks = webhooks.New(a.Store.Q, stash.New(a.Surfaces.Stash), webhooks.NewHTTP(webhooks.AllowedAddr), now)

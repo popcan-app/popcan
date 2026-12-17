@@ -12,3 +12,5 @@ Guarantees:
 - Errors carry no content (SEC-3).
 
 A token may be marked autonomous: its client works with nobody watching and never waits for the owner (DECISIONS 138). Only the owner's session sets the mark (`tokens-create`, `tokens-autonomous`).
+
+`MarkCards` (owner only, `tokens-cards`) says that a token's client shows cards, for clients that do not say so. Such a client gets the codes that confirm payments (DECISIONS 139), so it is off for every new token.

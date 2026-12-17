@@ -651,6 +651,7 @@ func (s *Service) stubModules() map[string]scripthost.Module {
 	m := s.modules("describe", nil, nil, 0)
 	maps.Copy(m["devices"], switchModule(nil, appScope{}))
 	m["signin"] = signInModule(nil, SignInCaller{}, signInScope{}, 0)
+	m["ask"] = testAskModule(nil)
 	m["artifacts"] = s.runArtifacts("describe", nil, Hooks{}, &life{ended: true})
 	return m
 }

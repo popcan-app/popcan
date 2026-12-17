@@ -151,14 +151,18 @@ type Deps struct {
 	SMS        SMS
 	Codes      Codes
 	SignIns    SignIns
+	// Asks reaches the owner, who agrees before a function pays, sends or deletes. Without it nothing is asked, as in tests.
+	Asks Asks
 	// Hide is applied to what a run leaves behind: its artifacts and its tape.
 	Hide       func([]byte) []byte
 	Traffic    *traffic.Ring
 	Replay     Replayer
 	Traces     Traces
 	ScreenText func(ctx context.Context) bool
-	// ReviewDrafts makes every draft an agent applies wait for the owner, even one within the agent's own rights.
+	// ReviewDrafts makes every draft that widens a skill or weakens its checks wait for the owner, even one within the agent's own rights.
 	ReviewDrafts func(ctx context.Context) bool
+	// AutoPays says whether payments go ahead without the owner. While they do not, a draft may not take the mark off a payment by itself.
+	AutoPays func(ctx context.Context) bool
 }
 
 type Service struct {
@@ -834,6 +838,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		s.dryWrites(mods, slug)
 	}
 	st := s.newRun(ctx, g, ref, h, params)
+	mods["ask"] = st.askModule()
 	st.wrap(mods)
 	env := scripthost.Env{
 		Modules: mods,

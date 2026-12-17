@@ -32,6 +32,8 @@ Wallet: a card the skill keeps fresh is the skill's to fill. Write the skill bef
 
 Sign-ins: signin.request, then signin.fill, in a step; code never sees a password.
 
+Payments: risk ["pays"], ask.payment first in the step that pays, ask.harmless around the rest.
+
 skills_save answers the check; skills_apply runs the tests and names failures, so call skills_test while you fix tests.`
 
 var (

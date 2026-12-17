@@ -1,18 +1,9 @@
-import {
-  Button,
-  Field,
-  IconTile,
-  SegmentedControl,
-  SegmentedControlItem,
-  SettingsGroup,
-  SettingsRow,
-  Textarea,
-} from "@popcan/ui"
+import { Button, Field, IconTile, Textarea } from "@popcan/ui"
 import { Lock, SlidersHorizontal } from "lucide-react"
 import { useState } from "react"
 import { settingsPut, settingsReset, type AgentStatus, type Setting } from "../api/api.gen"
 import { t } from "../i18n"
-import { askOf, ruleCount } from "./agent-model"
+import { ruleCount } from "./agent-model"
 
 const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
 
@@ -102,52 +93,5 @@ export function PromptRules({
         </Field>
       </div>
     </section>
-  )
-}
-
-export function RiskySteps({
-  setting,
-  status,
-  onSaved,
-}: {
-  setting: Setting | undefined
-  status: AgentStatus | undefined
-  onSaved: () => void
-}) {
-  const [error, setError] = useState<string>()
-  return (
-    <SettingsGroup title={t("agent.risky.title")}>
-      <SettingsRow label={t("agent.risky.ask")} description={error ?? t("agentp.risky.hint")}>
-        <SegmentedControl
-          aria-label={t("agent.risky.ask")}
-          value={askOf(setting?.value)}
-          onValueChange={(value) => {
-            if (!value) return
-            setError(undefined)
-            settingsPut({ key: "agent.askRisky" }, { value })
-              .then(onSaved)
-              .catch((err: unknown) => setError(errText(err)))
-          }}
-        >
-          <SegmentedControlItem value="never" disabled={!setting}>
-            {t("agent.risky.never")}
-          </SegmentedControlItem>
-          <SegmentedControlItem value="inbox" disabled={!setting}>
-            {t("agent.risky.inbox")}
-          </SegmentedControlItem>
-          <SegmentedControlItem value="push" disabled={!setting}>
-            {t("agent.risky.push")}
-          </SegmentedControlItem>
-          <SegmentedControlItem value="block" disabled={!setting}>
-            {t("agent.risky.block")}
-          </SegmentedControlItem>
-        </SegmentedControl>
-      </SettingsRow>
-      <SettingsRow label={t("agent.risky.expire")}>
-        <span className="text-sm tabular-nums">
-          {t("agent.risky.expireValue", { minutes: status?.approvalMinutes ?? 0 })}
-        </span>
-      </SettingsRow>
-    </SettingsGroup>
   )
 }

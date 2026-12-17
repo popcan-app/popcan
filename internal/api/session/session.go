@@ -369,6 +369,24 @@ func Register(s *api.Server, a *auth.Service) {
 			return &struct{}{}, api.Err(err)
 		})
 
+	api.Register(s, huma.Operation{OperationID: "tokens-cards", Method: http.MethodPut, Path: "/api/v1/tokens/{id}/cards", Summary: "Say whether the token's client shows cards, so the owner may approve payments and confirmations in it", Tags: []string{tag}},
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"64"`
+			Body struct {
+				Cards bool `json:"cards"`
+			}
+		},
+		) (*struct{}, error) {
+			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
+				return nil, huma.Error403Forbidden("owner only")
+			}
+			err := a.MarkCards(ctx, in.ID, in.Body.Cards)
+			if errors.Is(err, auth.ErrBadToken) {
+				return nil, huma.Error404NotFound("not found")
+			}
+			return &struct{}{}, api.Err(err)
+		})
+
 	api.Register(s, huma.Operation{OperationID: "tokens-revoke", Method: http.MethodDelete, Path: "/api/v1/tokens/{id}", Summary: "Revoke an API token", Tags: []string{tag}},
 		func(ctx context.Context, in *struct {
 			ID string `path:"id" maxLength:"64"`

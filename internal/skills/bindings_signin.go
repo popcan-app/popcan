@@ -15,7 +15,7 @@ import (
 )
 
 // ErrWaiting ends a run that needs the owner: it lets go of the phone and goes on as a new run after the answer.
-var ErrWaiting = fmt.Errorf("%w: waiting for the owner to sign in", scripthost.ErrScript)
+var ErrWaiting = fmt.Errorf("%w: waiting for the owner", scripthost.ErrScript)
 
 const (
 	maxSignInFields = 8

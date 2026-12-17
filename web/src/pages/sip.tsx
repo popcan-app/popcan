@@ -1037,7 +1037,11 @@ function AgentsGroup({ overview }: { overview: NumbersOverview }) {
     ["nothing", "codes", "everything"],
     "codes",
   )
-  const send = policyValue<SendPolicy>(settings.value("numbers.agentsSendSms"), ["never", "ask", "replies"], "ask")
+  const send = policyValue<SendPolicy>(
+    settings.value("numbers.agentsSendSms"),
+    ["never", "auto", "ask", "replies"],
+    "auto",
+  )
   const answer = policyValue<AnswerPolicy>(settings.value("calls.agentsAnswer"), ["never", "unknown", "all"], "never")
   const place = policyValue<PlacePolicy>(settings.value("calls.agentsCall"), ["never", "ask", "contacts"], "never")
   return (
@@ -1061,6 +1065,7 @@ function AgentsGroup({ overview }: { overview: NumbersOverview }) {
           value={send}
           options={[
             { value: "never", label: t("inbox.calls.agents.sendSms.never") },
+            { value: "auto", label: t("inbox.calls.agents.sendSms.auto") },
             { value: "ask", label: t("inbox.calls.agents.sendSms.ask") },
             { value: "replies", label: t("inbox.calls.agents.sendSms.rules") },
           ]}

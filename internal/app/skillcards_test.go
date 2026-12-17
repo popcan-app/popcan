@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/audit"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -67,29 +68,30 @@ func TestSkillCards(t *testing.T) {
 		t.Fatalf("one click reverts to the approved version: %+v", after)
 	}
 
-	q := ownerAsk{in}
+	svc := asks.New(asks.Deps{Q: st.Q, Inbox: in, Policy: func(context.Context) asks.Policy { return asks.Policy{Auto: true, Pays: true} }, Now: now, Log: store.NopLogger()})
+	q := ownerAsk{svc}
 	c := toolbox.Caller{Kind: "token", ID: "tok_1", Label: "MCP client"}
-	id, err := q.Ask(ctx, c, "Which account?", nil)
+	asked, err := q.Ask(ctx, c, toolbox.Question{Title: "Which account?"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status, _, err := q.Answer(ctx, c, id); err != nil || status != inbox.StatusPending {
-		t.Fatal(status, err)
+	if got, err := q.Answer(ctx, c, asked.ID, 0); err != nil || got.Status != inbox.StatusPending {
+		t.Fatal(got, err)
 	}
-	if _, _, err := q.Answer(ctx, toolbox.Caller{Kind: "token", ID: "tok_2"}, id); !errors.Is(err, toolbox.ErrQuestion) {
+	if _, err := q.Answer(ctx, toolbox.Caller{Kind: "token", ID: "tok_2"}, asked.ID, 0); !errors.Is(err, toolbox.ErrQuestion) {
 		t.Fatal(err)
 	}
 
 	builtin := toolbox.Caller{Kind: "agent", ID: "builtin", Label: "Built-in agent"}
 	chatA := chatref.With(ctx, chatref.Ref{Chat: "chat_a", Agent: "Claude Code"})
 	chatB := chatref.With(ctx, chatref.Ref{Chat: "chat_b", Agent: "The built-in agent"})
-	qa, err := q.Ask(chatA, builtin, "Which card?", []string{"Gold", "Silver"})
+	qa, err := q.Ask(chatA, builtin, toolbox.Question{Title: "Which card?", Options: []string{"Gold", "Silver"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	asked, _ := in.Get(ctx, qa)
-	if asked.Chat != "chat_a" || asked.Sender != "Claude Code" || asked.SenderKey != "agent:agent:builtin" {
-		t.Fatalf("%+v", asked)
+	shown, _ := in.Get(ctx, qa.Item)
+	if shown.Chat != "chat_a" || shown.Sender != "Claude Code" || shown.SenderKey != "agent:agent:builtin" {
+		t.Fatalf("%+v", shown)
 	}
 	for _, tc := range []struct {
 		name string
@@ -100,7 +102,7 @@ func TestSkillCards(t *testing.T) {
 		{"another chat", chatB, false},
 		{"no chat", ctx, false},
 	} {
-		_, _, err := q.Answer(tc.ctx, builtin, qa)
+		_, err := q.Answer(tc.ctx, builtin, qa.ID, 0)
 		if (err == nil) != tc.ok || !tc.ok && !errors.Is(err, toolbox.ErrQuestion) {
 			t.Fatalf("%s: %v", tc.name, err)
 		}

@@ -1,0 +1,167 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/askform"
+	"github.com/popcan-app/popcan/internal/asks"
+	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/toolbox"
+	"github.com/popcan-app/popcan/internal/work"
+)
+
+const (
+	noAnswer      = "the owner did not answer in time"
+	refusedAnswer = "the owner did not allow it"
+)
+
+func (a *App) approvalPolicy(ctx context.Context) asks.Policy {
+	s := a.Settings
+	return asks.Policy{
+		Auto: s.Bool(ctx, "approvals.auto"), Pays: s.Bool(ctx, "approvals.pays"),
+		Limit: int64(s.Int(ctx, "approvals.payLimit")), DayLimit: int64(s.Int(ctx, "approvals.payDayLimit")), Currency: s.Get(ctx, "approvals.payCurrency"),
+	}
+}
+
+func (a *App) wireAsks(ctx context.Context, now func() time.Time) {
+	svc := asks.New(asks.Deps{
+		Q: a.Store.Q, Inbox: a.Surfaces.Inbox, Policy: a.approvalPolicy, Now: now, Log: a.Log,
+		Audit: func(ctx context.Context, actor, action, target string) {
+			if a.Audit != nil {
+				_ = a.Audit.Record(ctx, actor, action, target, http.StatusOK)
+			}
+		},
+	})
+	a.Surfaces.Asks = svc
+	a.Surfaces.Inbox.OnResolved(asks.Asker, inbox.CallbackFunc(svc.Resolved))
+	a.background(ctx, func(ctx context.Context) {
+		t := time.NewTicker(signInSweep)
+		defer t.Stop()
+		for {
+			svc.Sweep(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	})
+}
+
+// skillAsks puts what a skill run asks to the owner. A run never waits with the phone: it goes on as a new run after the answer.
+type skillAsks struct{ a *App }
+
+func (s skillAsks) Request(ctx context.Context, c skills.AskCaller, r skills.AskRequest) (json.RawMessage, error) {
+	caller := asks.Caller{Key: "skill:" + c.Skill, Label: "Skill " + c.Skill, Run: c.Run, After: c.After, Chat: chatref.Chat(ctx), Unattended: true}
+	if c.Draft {
+		caller.Run, caller.After, caller.Unattended = "draft:"+c.Skill, "draft:"+c.Skill, false
+	}
+	req := asks.Request{Kind: r.Kind, Action: r.Action, Step: r.Step, Title: r.Title, Body: r.Text, Details: r.Details, Fields: r.Fields, To: r.Payment.To}
+	if r.Payment.Amount != "" {
+		n, ok := askform.Amount(r.Payment.Amount)
+		if !ok {
+			return nil, scriptErr("the amount is not a number")
+		}
+		req.Amount, req.Known, req.Currency = n, true, r.Payment.Currency
+	}
+	t, err := s.a.Surfaces.Asks.Request(ctx, caller, req)
+	switch {
+	case err != nil:
+		return nil, scriptErr(toolbox.Message(err))
+	case t.Status == asks.StatusAllowed, t.Status == asks.StatusAnswered:
+		return json.RawMessage(t.Answer), nil
+	case t.Status == asks.StatusPending && c.Draft:
+		return nil, scriptErr("the owner is asked in the Inbox; run the draft again after they answer")
+	case t.Status == asks.StatusPending:
+		return nil, skills.ErrWaiting
+	}
+	return nil, skills.ErrRefused
+}
+
+type ownerAsk struct{ asks *asks.Service }
+
+func askerKey(c toolbox.Caller) string { return c.Kind + ":" + c.ID }
+
+// asker ties a request to the caller and, inside an agent chat, to that chat, so another chat cannot read its answer.
+func asker(ctx context.Context, c toolbox.Caller) asks.Caller {
+	return asks.Caller{Key: askerKey(c), Label: asking(ctx, c.Label), Chat: chatref.Chat(ctx), Unattended: c.Unattended}
+}
+
+func (o ownerAsk) Ask(ctx context.Context, c toolbox.Caller, q toolbox.Question) (asks.Ask, error) {
+	return o.asks.Request(ctx, asker(ctx, c), asks.Request{Kind: asks.KindQuestion, Title: q.Title, Body: q.Text, Options: q.Options, Fields: q.Fields})
+}
+
+func (o ownerAsk) Answer(ctx context.Context, c toolbox.Caller, id string, wait time.Duration) (asks.Ask, error) {
+	a, err := o.asks.Own(ctx, asker(ctx, c), id)
+	if errors.Is(err, asks.ErrNotFound) {
+		return a, toolbox.ErrQuestion
+	}
+	if err != nil || a.Status != asks.StatusPending || wait <= 0 {
+		return a, err
+	}
+	return o.asks.Wait(ctx, id, wait)
+}
+
+func (o ownerAsk) OfRun(ctx context.Context, run string) []asks.Ask { return o.asks.OfRun(ctx, run) }
+
+func (o ownerAsk) Get(ctx context.Context, id string) (asks.Ask, error) { return o.asks.Get(ctx, id) }
+
+func (o ownerAsk) Code(ctx context.Context, c toolbox.Caller, id string) string {
+	return o.asks.Code(ctx, askerKey(c), id)
+}
+
+func (o ownerAsk) Reply(ctx context.Context, c toolbox.Caller, id, code string, r asks.Reply) (asks.Ask, error) {
+	return o.asks.Answer(ctx, askerKey(c), id, code, r)
+}
+
+type agentApprovals struct {
+	in    *inbox.Service
+	asks  *asks.Service
+	works *work.Service
+}
+
+func (x agentApprovals) Request(ctx context.Context, r agent.Approval) (string, bool, error) {
+	sender := r.Sender
+	if sender == "" {
+		sender = agent.CallerLabel
+	}
+	t, err := x.in.RequestApproval(ctx, inbox.ApprovalRequest{
+		Asker: agent.ApprovalAsker, Ref: r.Ref, Sender: sender, SenderKey: "agent:" + agent.CallerID,
+		Title: r.Title, Body: r.Body, Details: r.Details, GrantKey: r.GrantKey, TTL: r.TTL, Chat: r.Chat,
+	})
+	return t.ID, t.Decision == inbox.AllowAlways, err
+}
+
+func (x agentApprovals) Withdraw(ctx context.Context, item string) { _ = x.in.Withdraw(ctx, item) }
+
+func (x agentApprovals) caller(r agent.Approval) asks.Caller {
+	return asks.Caller{Key: "agent:" + agent.CallerID, Label: r.Sender, Chat: r.Chat, Unattended: true}
+}
+
+func (x agentApprovals) Passed(ctx context.Context, r agent.Approval) {
+	x.asks.Passed(ctx, x.caller(r), r.Title, r.Tool)
+}
+
+func (x agentApprovals) Later(ctx context.Context, r agent.Approval) (agent.StepAnswer, error) {
+	t, err := x.asks.Request(ctx, x.caller(r), asks.Request{Kind: asks.KindConfirm, Action: r.Tool + " " + r.Details, Title: r.Title, Body: r.Body, Details: r.Details, Grant: r.GrantKey})
+	if err != nil {
+		return agent.StepDenied, err
+	}
+	switch t.Status {
+	case asks.StatusAllowed:
+		return agent.StepAllowed, nil
+	case asks.StatusPending:
+		if w, ok := work.From(ctx); ok && x.works != nil {
+			x.works.Release(w)
+		}
+		return agent.StepWaits, nil
+	}
+	return agent.StepDenied, nil
+}

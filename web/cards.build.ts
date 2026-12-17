@@ -11,6 +11,7 @@ const out = join(web, "../internal/cards/static")
 const licences = join(web, "../internal/webui/static/.vite/licenses.md")
 
 const CARDS = [
+  { name: "ask", title: "Question" },
   { name: "sign-in", title: "Sign in" },
   { name: "widget-preview", title: "Widget preview" },
 ]

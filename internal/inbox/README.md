@@ -23,3 +23,8 @@ Answers flow back through `Callback`s registered per asker with `OnResolved`; th
 - Approvals and questions cannot be muted or dismissed while pending.
 - Limits: 5000 items (oldest answered or done ones pruned first), 200 pending requests at once (`ErrFull`), title 200 runes, body 4000, details 8000, 8 options, 4 actions, 50 thread messages of 2000 runes; control characters are dropped. Text is display-only and never feeds a decision.
 - Lists are newest first (`created_at`, then id, descending) with keyset cursors and at most 200 items per page. Logs carry item ids and asker names only.
+
+## Forms, payments and the record
+
+- `QuestionRequest.Fields` makes a question a form (`internal/askform`): its answer is a JSON object checked by `askform.Decode` and stored in one form. `ApprovalRequest.Payment` is the amount and recipient the panel shows; a payment takes no `GrantKey`.
+- `Record` adds a line to one open item per key, or starts one, already read: what went ahead without asking (DECISIONS 139). It ignores mutes, and drops the oldest lines above 4000 characters.

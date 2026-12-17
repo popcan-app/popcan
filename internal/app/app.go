@@ -92,7 +92,9 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.API = api.New(a.Auth)
 	a.API.SetLogger(log)
 	session.Register(a.API, a.Auth)
-	settingsapi.Register(a.API, a.Settings)
+	settingsapi.Register(a.API, a.Settings, func(ctx context.Context) error {
+		return api.RecentOwner(ctx, a.Auth, time.Duration(a.Settings.Int(ctx, "stash.revealMinutes"))*time.Minute, now())
+	})
 	a.Shell = shell.New(cfg.DataDir, Version, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.name") })
 	shell.Register(a.API, a.Shell)
 	if err := a.wireNetwork(ctx); err != nil {

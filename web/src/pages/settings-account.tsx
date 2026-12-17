@@ -30,6 +30,7 @@ import {
   sessionsList,
   sessionsRevokeOthers,
   tokensAutonomous,
+  tokensCards,
   tokensCreate,
   tokensList,
   tokensRevoke,
@@ -368,6 +369,21 @@ export function Access({ s, now }: { s: Settings; now: number }) {
                 checked={x.autonomous}
                 onCheckedChange={(autonomous) =>
                   void tokensAutonomous({ id: x.id }, { autonomous }).then(tokens.reload, tokens.reload)
+                }
+              />
+            </SettingsRow>
+          ))}
+        </SettingsGroup>
+      )}
+      {mcp.length > 0 && (
+        <SettingsGroup title={t("settings.access.cards.title")}>
+          {mcp.map((x) => (
+            <SettingsRow key={x.id} label={<bdi>{x.name}</bdi>} description={t("settings.access.cards.description")}>
+              <Switch
+                aria-label={t("settings.access.cards.switchLabel", { name: x.name })}
+                checked={x.cards}
+                onCheckedChange={(cards) =>
+                  void tokensCards({ id: x.id }, { cards }).then(tokens.reload, tokens.reload)
                 }
               />
             </SettingsRow>

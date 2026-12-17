@@ -117,11 +117,18 @@ func (s *Service) RequestSend(ctx context.Context, in MailSendInput) (MailAgentS
 		title = "Reply to " + strings.Join(rcpt, ", ")
 	}
 	details := "From: " + from + "\nTo: " + strings.Join(rcpt, ", ") + "\nSubject: " + draft.Subject + "\n\n" + draft.Body
-	ticket, err := s.approve(ctx, Approval{
+	req := Approval{
 		Ref: id, Sender: sender, Title: title,
 		Body:    "An agent wants to send a message from " + acc.Name + " (" + strconv.Itoa(len(rcpt)) + " recipients). It is sent only if you allow it.",
 		Details: details,
-	})
+	}
+	if policy == SendAuto && s.auto != nil && s.auto(ctx) {
+		if err := s.Resolved(ctx, id, true); err != nil {
+			return MailAgentSend{}, err
+		}
+		return s.AgentSend(ctx, id)
+	}
+	ticket, err := s.approve(ctx, req)
 	if err != nil {
 		_, _ = s.st.Q.MailOutboxFinish(ctx, db.MailOutboxFinishParams{Status: OutboxFailed, UpdatedAt: now, ID: id})
 		return MailAgentSend{}, err

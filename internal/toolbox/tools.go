@@ -94,7 +94,7 @@ func Default(d Deps) (*Box, error) {
 		tools = append(tools, runWaitTool(d))
 	}
 	if d.Owner != nil {
-		tools = append(tools, askTool(d))
+		tools = append(tools, askTools(d)...)
 	}
 	if d.SignIn != nil {
 		tools = append(tools, signInTools(d)...)
@@ -306,7 +306,8 @@ func skillTools(d Deps) []Tool {
 					Logs    []scripthost.Line `json:"logs,omitempty"`
 					Omitted int               `json:"omitted,omitempty"`
 					Next    string            `json:"next,omitempty"`
-				}{r.ID, r.Status, r.Work, r.Result, r.Error, logs, omitted, waitingNext(r)})
+					Owner   []runRequest      `json:"requests,omitempty"`
+				}{r.ID, r.Status, r.Work, r.Result, r.Error, logs, omitted, d.waitingNext(ctx, r), d.requestsOf(ctx, r)})
 			},
 		},
 	}

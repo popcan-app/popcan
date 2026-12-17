@@ -7,20 +7,10 @@ import { kitProps } from "../i18n/kit.gen"
 import { useNow } from "../lib/use-now"
 import { PatchView } from "./automation"
 import { optionLabel } from "./automation-model"
+import { ApprovalDetails, FormQuestion } from "./ask-panel"
 import { SignInPanel } from "./sign-in-panel"
 
 type Choice = "allow-once" | "allow-always" | "deny"
-
-function Details({ text }: { text: string }) {
-  return (
-    <pre
-      dir="auto"
-      className="min-w-0 overflow-x-auto rounded-lg bg-muted px-3 py-2.5 font-mono text-xs leading-relaxed"
-    >
-      {text}
-    </pre>
-  )
-}
 
 export function ChatRequest({ item, onDone }: { item: InboxItem; onDone: () => void }) {
   if (item.status === "pending" && item.kind === "signin" && item.signIn)
@@ -41,8 +31,8 @@ function Decision({ item, onDone }: { item: InboxItem; onDone: () => void }) {
       .finally(() => setBusy(false))
   }
   const decide = (decision: Choice) => send(inboxDecide({ id: item.id }, { decision, nonce: item.nonce ?? "" }))
-  const answer = (a: PromptAnswer) =>
-    send(inboxAnswer({ id: item.id }, { answer: a.kind === "option" ? a.value : a.text, nonce: item.nonce ?? "" }))
+  const give = (answer: string) => send(inboxAnswer({ id: item.id }, { answer, nonce: item.nonce ?? "" }))
+  const answer = (a: PromptAnswer) => give(a.kind === "option" ? a.value : a.text)
   return (
     <div className="grid gap-2">
       {item.kind === "approval" ? (
@@ -50,8 +40,9 @@ function Decision({ item, onDone }: { item: InboxItem; onDone: () => void }) {
           <ApprovalCard
             {...kitProps.approvalCard}
             title={item.title}
+            description={item.payment ? item.body : undefined}
             requester={item.sender}
-            details={item.details ? <Details text={item.details} /> : undefined}
+            details={item.details || item.payment ? <ApprovalDetails item={item} /> : undefined}
             now={now}
             expiresAt={(item.expiresAt ?? 0) * 1000}
             footnote={t("inbox.approval.footnote")}
@@ -75,15 +66,24 @@ function Decision({ item, onDone }: { item: InboxItem; onDone: () => void }) {
             </p>
           ) : null}
           {item.details ? <PatchView patch={item.details} /> : null}
-          <OptionPrompt
-            {...kitProps.optionPrompt}
-            label={item.title}
-            variant="instant"
-            allowCustom={item.allowText}
-            submitting={busy}
-            options={item.options.map((o) => ({ value: o, label: optionLabel(o), icon: <KeyRound aria-hidden /> }))}
-            onSubmit={answer}
-          />
+          {item.fields?.length ? (
+            <>
+              <h3 dir="auto" className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
+                {item.title}
+              </h3>
+              <FormQuestion item={item} busy={busy} onAnswer={give} />
+            </>
+          ) : (
+            <OptionPrompt
+              {...kitProps.optionPrompt}
+              label={item.title}
+              variant="instant"
+              allowCustom={item.allowText}
+              submitting={busy}
+              options={item.options.map((o) => ({ value: o, label: optionLabel(o), icon: <KeyRound aria-hidden /> }))}
+              onSubmit={answer}
+            />
+          )}
         </>
       )}
       {error ? (

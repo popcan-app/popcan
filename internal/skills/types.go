@@ -8,6 +8,10 @@ const Declarations = `declare module "popcan" {
     returns?: Schema
     needs?: string[]
     mutates?: boolean
+    /**
+     * What a mistake would cost. Before the first change of a function that pays, the owner confirms the payment; one that
+     * sends or deletes asks too when the owner turned auto-approve off. Mark honestly: Popcan knows a payment only by this.
+     */
     risk?: ("pays" | "sends" | "deletes" | "signsIn")[]
     timeoutMs?: number
   }
@@ -28,7 +32,7 @@ const Declarations = `declare module "popcan" {
   }
   export function fn<P, R>(spec: FnSpec, impl: (params: P) => R | Promise<R>): (params: P) => Promise<R>
   export const s: {
-    string(o?: { minLength?: number; maxLength?: number; description?: string }): Schema
+    string(o?: { minLength?: number; maxLength?: number; description?: string; /** How the owner is asked for a missing value. */ format?: "date" | "address" | "size" }): Schema
     number(o?: { minimum?: number; maximum?: number; description?: string }): Schema
     integer(o?: { minimum?: number; maximum?: number; description?: string }): Schema
     boolean(o?: { description?: string }): Schema
@@ -340,6 +344,35 @@ const Declarations = `declare module "popcan" {
   export const signin: {
     request(ask: { app?: string; site?: string; fields: string[]; reason: string; again?: boolean }): { reference: string; fields: string[] }
     fill(reference: string, field: string, element?: { text?: string; id?: string; desc?: string; class?: string; index?: number }, display?: number): { ok: boolean; moved: boolean }
+  }
+  export interface AskField {
+    name: string
+    kind: "choice" | "size" | "text" | "address" | "date" | "number" | "integer" | "boolean"
+    label?: string
+    hint?: string
+    /** Needed by choice, allowed for size; at most 30. */
+    options?: string[]
+    /** For number and integer. */
+    min?: number
+    max?: number
+    optional?: boolean
+  }
+  /**
+   * Ask the owner. When they have to answer first, the run ends here with the status waiting, like signin.request, and
+   * goes on as a new run after the answer: the step that asked starts again from its beginning and gets the answer. So ask
+   * at the start of a step, before it changes anything; a call after something that paid, sent or deleted throws.
+   * question answers an object by field name, a date as YYYY-MM-DD; never ask for a password, code or card number.
+   * confirm goes on only when the owner agrees. payment is needed before every payment, in the step that pays: it opens
+   * that step only, for exactly this amount, currency and recipient; leave out amount and currency when you do not know
+   * them. Read the amount from the app right before. Without it a function that pays asks once for the whole run, without
+   * an amount. harmless marks changes that neither pay, send nor delete, such as filling a cart: they need no answer and
+   * may run again after a wait. A refusal throws and ends every later change of the run.
+   */
+  export const ask: {
+    question<T = Record<string, unknown>>(q: { title: string; text?: string; fields: AskField[] }): T
+    confirm(q: { title: string; text?: string }): void
+    payment(p: { amount?: number | string; currency?: string; to: string; for?: string }): void
+    harmless<R>(f: () => R): R
   }
   export interface Flow { id: number; method: string; url: string; host: string; path: string; endpoint: string; status: number; package: string; contentType: string; reqSize: number; respSize: number; decrypted: boolean; replay: boolean; ms: number }
   /** body is a substring of the decoded request body, at most 1000 bytes; "" matches only a request without a body. */

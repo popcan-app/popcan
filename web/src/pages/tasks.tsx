@@ -66,7 +66,7 @@ import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
-import { askLabel, askOf } from "./agent-model"
+import { riskyLabel, riskyMode, settingMap, type RiskyMode } from "./agent-model"
 import { money, tokens } from "./usage-model"
 import {
   budgetOf,
@@ -168,7 +168,7 @@ function TaskEditor({
   now: number
   zone: { offsetMinutes: number; label?: string }
   budget?: TaskBudget
-  risky?: string
+  risky?: RiskyMode
   onSaved: (t: Task) => void
 }) {
   const [ref, setRef] = useState(task.ref ?? "")
@@ -229,9 +229,7 @@ function TaskEditor({
               />
               <KeyValueList className="mt-0.5">
                 <KeyValueRow label={t("tasks.agent.agent")} value={t("tasks.agent.builtIn")} />
-                {risky !== undefined && (
-                  <KeyValueRow label={t("tasks.agent.risky")} value={t(askLabel[askOf(risky)])} />
-                )}
+                {risky !== undefined && <KeyValueRow label={t("tasks.agent.risky")} value={t(riskyLabel[risky])} />}
                 {budget && (
                   <KeyValueRow
                     label={t("tasks.budget.task")}
@@ -713,7 +711,7 @@ export default function TasksPage({ match }: RouteProps) {
                 now={now}
                 zone={zone}
                 budget={task.kind === "agent" ? budgetOf(usage.data, task.id) : undefined}
-                risky={settings.data?.find((x) => x.key === "agent.askRisky")?.value}
+                risky={settings.data && riskyMode(settingMap(settings.data))}
                 onSaved={list.reload}
               />
               <section className="mt-3 grid min-w-0 gap-2">

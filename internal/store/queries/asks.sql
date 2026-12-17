@@ -1,0 +1,57 @@
+-- name: AskInsert :exec
+INSERT INTO owner_asks (id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, unattended, item, created_at, expires_at, closed_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: AskGet :one
+SELECT * FROM owner_asks WHERE id = ?;
+
+-- name: AskClose :execrows
+UPDATE owner_asks SET status = sqlc.arg(status), answer = sqlc.arg(answer), closed_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND status = 'pending';
+
+-- name: AskTold :execrows
+UPDATE owner_asks SET told = 1 WHERE id = ? AND told = 0;
+
+-- name: AskAdopt :execrows
+UPDATE owner_asks SET run = sqlc.arg(run), told = 1 WHERE id = sqlc.arg(id) AND run = sqlc.arg(after) AND status IN ('allowed', 'answered', 'denied');
+
+-- name: AskUse :execrows
+UPDATE owner_asks SET used = 1, told = 1 WHERE id = ? AND used = 0 AND status = 'allowed';
+
+-- name: AskSame :one
+SELECT * FROM owner_asks
+WHERE caller = sqlc.arg(caller) AND run = sqlc.arg(run) AND chat = sqlc.arg(chat) AND bind = sqlc.arg(bind) AND status = 'pending' AND expires_at > sqlc.arg(now)
+ORDER BY created_at DESC, id DESC LIMIT 1;
+
+-- name: AskAnsweredIn :one
+SELECT * FROM owner_asks
+WHERE caller = sqlc.arg(caller) AND run = sqlc.arg(run) AND bind = sqlc.arg(bind) AND auto = 0 AND used = 0 AND status IN ('allowed', 'answered', 'denied') AND closed_at > sqlc.arg(since)
+ORDER BY closed_at DESC, id DESC LIMIT 1;
+
+-- name: AskAnsweredInChat :one
+SELECT * FROM owner_asks
+WHERE caller = sqlc.arg(caller) AND run = '' AND chat = sqlc.arg(chat) AND chat != '' AND bind = sqlc.arg(bind) AND auto = 0 AND used = 0 AND status = 'allowed' AND closed_at > sqlc.arg(since)
+ORDER BY closed_at DESC, id DESC LIMIT 1;
+
+-- name: AskRetireAuto :exec
+UPDATE owner_asks SET status = 'expired' WHERE caller = sqlc.arg(caller) AND run = sqlc.arg(run) AND bind = sqlc.arg(bind) AND auto = 1 AND status = 'allowed';
+
+-- name: AskPaidSince :one
+SELECT CAST(COALESCE(SUM(amount), 0) AS INTEGER) FROM owner_asks WHERE kind = 'pay' AND auto = 1 AND status = 'allowed' AND currency = ? AND closed_at > ?;
+
+-- name: AskOfRun :many
+SELECT * FROM owner_asks WHERE run = ? ORDER BY created_at DESC, id DESC LIMIT 50;
+
+-- name: AskPendingOf :one
+SELECT COUNT(*) FROM owner_asks WHERE caller = ? AND status = 'pending' AND expires_at > ?;
+
+-- name: AskPendingAll :many
+SELECT * FROM owner_asks WHERE status = 'pending' ORDER BY created_at, id LIMIT 1000;
+
+-- name: AskUntoldChats :many
+SELECT * FROM owner_asks WHERE unattended = 1 AND run = '' AND chat != '' AND told = 0 AND status != 'pending' AND auto = 0 AND closed_at > ? ORDER BY closed_at, id LIMIT 100;
+
+-- name: AskWaitingChat :one
+SELECT COUNT(*) FROM owner_asks WHERE chat = ? AND run = '' AND unattended = 1 AND status = 'pending' AND expires_at > ?;
+
+-- name: AskPrune :exec
+DELETE FROM owner_asks WHERE status != 'pending' AND closed_at < ?;

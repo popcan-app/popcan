@@ -28,6 +28,7 @@ const (
 	SendNever      = "never"
 	SendAsk        = "ask"
 	SendReplies    = "replies"
+	SendAuto       = "auto"
 
 	StatusSent    = "sent"
 	StatusPending = "pending"
@@ -43,7 +44,7 @@ const (
 
 var defaults = map[string]string{
 	KeyReadSMS:        ReadCodes,
-	KeySendSMS:        SendAsk,
+	KeySendSMS:        SendAuto,
 	KeySignupLine:     "",
 	KeyBlockSpam:      "true",
 	KeyStopAtCents:    "0",

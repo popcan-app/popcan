@@ -574,16 +574,17 @@ func (e *signInEnv) leaks(secret string) []string {
 	return out
 }
 
-const waitingSkill = `import { fn, kv, step, signin } from "popcan"
+const waitingSkill = `import { ask, fn, kv, step, signin } from "popcan"
 export const meta = { name: "Pay", app: "com.example.shop", needs: ["devices.control", "kv", "apps:com.example.shop"] }
 const count = (k) => kv.set(k, (kv.get(k) || 0) + 1)
 export const pay = fn({ why: "Pay", mutates: true, risk: ["pays"], needs: ["devices.control", "kv", "apps:com.example.shop"] }, () => {
-  step("pay first", () => { signin.fill("stash:shop", "password", { id: "password" }); count("paid"); return 1 })
+  step("pay first", () => { ask.payment({ amount: 1, currency: "EUR", to: "Shop" }); signin.fill("stash:shop", "password", { id: "password" }); count("paid"); return 1 })
   const code = step("sign in", () => signin.request({ app: "com.example.shop", fields: ["code"], reason: "To confirm" }))
   count("after")
   return { paid: kv.get("paid"), after: kv.get("after"), reference: code.reference }
 })
 export const outside = fn({ why: "Pay", mutates: true, risk: ["pays"], needs: ["devices.control", "kv", "apps:com.example.shop"] }, () => {
+  ask.payment({ amount: 1, currency: "EUR", to: "Shop" })
   signin.fill("stash:shop", "password", { id: "password" })
   try { signin.request({ app: "com.example.shop", fields: ["code"], reason: "To confirm" }) } catch (e) {}
   kv.set("swallowed", true)
@@ -598,6 +599,9 @@ func (e *signInEnv) waitingSkill() {
 		e.t.Fatal(err)
 	}
 	e.approve("com-example-shop")
+	if err := e.a.Settings.Set(ctx, "approvals.pays", "true"); err != nil {
+		e.t.Fatal(err)
+	}
 	c := skillSignIns{e.a}.caller(skillCaller("com-example-shop"))
 	tk, err := e.a.Surfaces.SignIn.Request(ctx, c, signin.Request{App: shopApp, Fields: []string{"password"}, Reason: "To pay"})
 	if err != nil {
@@ -790,15 +794,15 @@ func TestAScheduledChatGoesOnOnce(t *testing.T) {
 	nonce, _ := e.a.Surfaces.SignIn.Private(ctx, tk)
 	chats := &fakeChats{busy: 2}
 	failed := 0
-	f := &signInFollow{ctx: ctx, signIn: e.a.Surfaces.SignIn, agent: chats, retry: time.Millisecond, failed: func(context.Context, agent.Chat) { failed++ }}
+	f := &ownerFollow{ctx: ctx, signIn: e.a.Surfaces.SignIn, agent: chats, retry: time.Millisecond, failed: func(context.Context, agent.Chat) { failed++ }}
 	e.a.Surfaces.SignIn = signin.New(signin.Deps{Q: e.a.Store.Q, Stash: e.a.Surfaces.Stash, Inbox: e.a.Surfaces.Inbox, Mask: e.a.Surfaces.Secrets, Now: time.Now, Log: e.a.Log})
 	f.signIn = e.a.Surfaces.SignIn
 	done, err := e.a.Surfaces.SignIn.Answer(ctx, tk.ID, nonce, signin.Answer{Values: map[string]string{"password": typedOne}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.chat(ctx, done)
-	f.chat(ctx, done)
+	f.chat(ctx, f.signedIn(done))
+	f.chat(ctx, f.signedIn(done))
 	if len(chats.sent) != 1 || failed != 0 || !strings.Contains(chats.sent[0], done.Reference) || !strings.Contains(chats.sent[0], "do not repeat") || strings.Contains(chats.sent[0], typedOne) {
 		t.Fatalf("%q %d", chats.sent, failed)
 	}

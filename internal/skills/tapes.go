@@ -440,6 +440,8 @@ func (s *Service) Replay(ctx context.Context, files scripthost.Files, t *Tape) R
 	}
 	r := &replayer{tape: t}
 	mods := s.modules(slug, nil, nil, 0)
+	mods["signin"] = signInModule(nil, SignInCaller{}, signInScope{}, 0)
+	mods["ask"] = testAskModule(nil)
 	mods["artifacts"] = s.runArtifacts(slug, nil, Hooks{}, &life{ended: true})
 	for name, m := range mods {
 		for fname, f := range m {

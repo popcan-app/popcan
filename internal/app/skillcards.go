@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -11,12 +10,10 @@ import (
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/skills"
-	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
 const (
 	skillsAsker  = "skills"
-	toolboxAsker = "toolbox"
 	cardTTL      = 24 * time.Hour
 	answerKeep   = "Keep"
 	answerRevert = "Revert"
@@ -91,37 +88,4 @@ func resolveSkillCard(ctx context.Context, sk *skills.Service, r inbox.Resolutio
 		err = sk.DiscardProposal(ctx, r.Ref)
 	}
 	return err
-}
-
-type ownerAsk struct{ in *inbox.Service }
-
-func askerKey(c toolbox.Caller) string { return c.Kind + ":" + c.ID }
-
-// askRef ties a question to the caller and, inside an agent chat, to that chat, so another chat cannot read its answer.
-func askRef(ctx context.Context, c toolbox.Caller) string {
-	if chat := chatref.Chat(ctx); chat != "" {
-		return askerKey(c) + "@" + chat
-	}
-	return askerKey(c)
-}
-
-func (o ownerAsk) Ask(ctx context.Context, c toolbox.Caller, question string, options []string) (string, error) {
-	if o.in == nil {
-		return "", errors.New("toolbox: the Inbox is not available")
-	}
-	return o.in.Ask(ctx, inbox.QuestionRequest{
-		Asker: toolboxAsker, Ref: askRef(ctx, c), Sender: asking(ctx, c.Label), SenderKey: "agent:" + askerKey(c),
-		Title: question, Options: options, AllowText: len(options) == 0, TTL: time.Hour,
-	})
-}
-
-func (o ownerAsk) Answer(ctx context.Context, c toolbox.Caller, id string) (string, string, error) {
-	if o.in == nil {
-		return "", "", toolbox.ErrQuestion
-	}
-	status, answer, err := o.in.Question(ctx, id, toolboxAsker, askRef(ctx, c))
-	if errors.Is(err, inbox.ErrNotFound) {
-		return "", "", toolbox.ErrQuestion
-	}
-	return status, answer, err
 }

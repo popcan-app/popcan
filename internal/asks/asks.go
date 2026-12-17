@@ -1,0 +1,621 @@
+// Package asks decides what goes ahead by itself and what waits for the owner: questions, confirmations and payments.
+// The owner sees every request in the Inbox; a card in a chat is another way to answer the same request.
+package asks
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/askform"
+	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/textcap"
+)
+
+var (
+	ErrInvalid  = errors.New("asks: that request cannot be shown to the owner")
+	ErrNotFound = errors.New("asks: no such request of yours")
+	ErrClosed   = errors.New("asks: this request is already answered or has expired")
+	ErrCode     = errors.New("asks: the card's code is used up or not valid; show the card again or answer in the Inbox")
+	ErrFull     = errors.New("asks: too many requests wait for the owner already")
+	ErrStorage  = errors.New("asks: could not be saved")
+)
+
+const (
+	KindQuestion = "question"
+	KindConfirm  = "confirm"
+	KindPay      = "pay"
+
+	StatusPending  = "pending"
+	StatusAllowed  = "allowed"
+	StatusAnswered = "answered"
+	StatusDenied   = "denied"
+	StatusExpired  = "expired"
+
+	Asker = "asks"
+
+	TTL           = time.Hour
+	UnattendedTTL = 24 * time.Hour
+	// Fresh is how long an owner's yes waits for the run or chat it was given to.
+	Fresh         = time.Hour
+	freshAnswer   = 24 * time.Hour
+	keep          = 90 * 24 * time.Hour
+	day           = 24 * time.Hour
+	maxPendingOf  = 20
+	MaxTitle      = 200
+	MaxBody       = 4000
+	MaxDetails    = 8000
+	MaxTo         = 200
+	currencyUnits = askform.Milli
+)
+
+// Policy is what the owner lets go ahead without asking.
+type Policy struct {
+	// Auto covers what sends, deletes or weakens checks, and plain confirmations.
+	Auto bool
+	// Pays covers payments, within the limits. Limits are whole units of Currency; 0 is no limit.
+	Pays     bool
+	Limit    int64
+	DayLimit int64
+	Currency string
+}
+
+// Caller is who asks. Run is the skill run the request belongs to, and After the waiting run it goes on from.
+type Caller struct {
+	Key        string
+	Label      string
+	Chat       string
+	Run        string
+	After      string
+	Unattended bool
+}
+
+type Request struct {
+	Kind string
+	// Action is what exactly would happen; together with the rest of the request it is what the owner's yes is bound to.
+	Action  string
+	Step    int
+	Title   string
+	Body    string
+	Details string
+	Options []string
+	Fields  []askform.AskField
+	// Amount is in thousandths and means nothing unless Known.
+	Amount   int64
+	Known    bool
+	Currency string
+	To       string
+	// Grant lets the owner allow this kind of step always. Payments take none.
+	Grant string
+}
+
+type Ask struct {
+	ID         string
+	Kind       string
+	Status     string
+	Title      string
+	Body       string
+	Fields     []askform.AskField
+	Payment    *askform.AskPayment
+	Answer     string
+	Who        string
+	Caller     string
+	Chat       string
+	Run        string
+	Item       string
+	Auto       bool
+	Unattended bool
+	ExpiresAt  int64
+
+	told bool
+}
+
+func (a Ask) Told() bool { return a.told }
+
+type grantedKey struct{}
+
+// Granted marks calls of a skill run whose sends the owner, or the auto-approve switch, already let go.
+func Granted(ctx context.Context) context.Context { return context.WithValue(ctx, grantedKey{}, true) }
+
+func IsGranted(ctx context.Context) bool { v, _ := ctx.Value(grantedKey{}).(bool); return v }
+
+type Inbox interface {
+	RequestApproval(ctx context.Context, r inbox.ApprovalRequest) (inbox.Ticket, error)
+	Ask(ctx context.Context, r inbox.QuestionRequest) (string, error)
+	Get(ctx context.Context, id string) (inbox.InboxItem, error)
+	Decide(ctx context.Context, id, nonce string, d inbox.Decision) error
+	Answer(ctx context.Context, id, nonce, answer string) error
+	Record(ctx context.Context, l inbox.LogLine) error
+	Withdraw(ctx context.Context, id string) error
+	Granted(ctx context.Context, key string) bool
+}
+
+type Deps struct {
+	Q      *db.Queries
+	Inbox  Inbox
+	Policy func(ctx context.Context) Policy
+	Now    func() time.Time
+	Log    *slog.Logger
+	Audit  func(ctx context.Context, actor, action, target string)
+}
+
+type Service struct {
+	d Deps
+	// policy keeps two payments from passing the day's limit together.
+	policy sync.Mutex
+
+	mu     sync.Mutex
+	codes  map[string]code
+	wake   chan struct{}
+	closed []func(ctx context.Context, a Ask)
+}
+
+func New(d Deps) *Service {
+	return &Service{d: d, codes: map[string]code{}, wake: make(chan struct{})}
+}
+
+func (s *Service) OnClosed(f func(ctx context.Context, a Ask)) {
+	s.mu.Lock()
+	s.closed = append(s.closed, f)
+	s.mu.Unlock()
+}
+
+func askOf(r db.OwnerAsk) Ask {
+	a := Ask{
+		ID: r.ID, Kind: r.Kind, Status: r.Status, Title: r.Title, Body: r.Body, Answer: r.Answer, Who: r.Who, Caller: r.Caller, Chat: r.Chat, Run: r.Run,
+		Item: r.Item, Auto: r.Auto == 1, Unattended: r.Unattended == 1, ExpiresAt: r.ExpiresAt, told: r.Told == 1,
+	}
+	_ = json.Unmarshal([]byte(r.Fields), &a.Fields)
+	if r.Kind == KindPay {
+		a.Payment = &askform.AskPayment{Currency: r.Currency, To: r.Recipient}
+		if r.Known == 1 {
+			a.Payment.Amount = askform.FormatAmount(r.Amount)
+		}
+	}
+	return a
+}
+
+func b2i(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func jsonOf(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+func clean(r Request) (Request, error) {
+	r.Title, r.Body, r.To = textcap.Line(r.Title, MaxTitle), textcap.Clean(r.Body, MaxBody), textcap.Line(r.To, MaxTo)
+	if r.Title == "" || len(r.Details) > 4*MaxDetails {
+		return r, ErrInvalid
+	}
+	switch r.Kind {
+	case KindQuestion:
+		if len(r.Fields) > 0 {
+			f, err := askform.Clean(r.Fields)
+			if err != nil {
+				return r, err
+			}
+			r.Fields = f
+		}
+		if askform.Secret(r.Title) {
+			return r, fmt.Errorf("%w: ask for passwords, codes and card numbers with credentials_request", askform.ErrInvalid)
+		}
+	case KindConfirm:
+	case KindPay:
+		r.Grant = ""
+		if r.Known && (!askform.Currency(r.Currency) || r.Amount < 0) || !r.Known && (r.Amount != 0 || r.Currency != "") {
+			return r, fmt.Errorf("%w: an amount comes with a currency such as EUR", askform.ErrInvalid)
+		}
+	default:
+		return r, ErrInvalid
+	}
+	return r, nil
+}
+
+// bind names everything the owner agrees to, so that any change needs another request.
+func bind(r Request) string {
+	sum := sha256.Sum256([]byte(jsonOf([]any{r.Kind, r.Action, r.Step, r.Known, r.Amount, r.Currency, r.To, r.Title, r.Body, r.Details, r.Options, r.Fields})))
+	return hex.EncodeToString(sum[:])
+}
+
+func (s *Service) row(c Caller, r Request, b string, now time.Time) db.AskInsertParams {
+	ttl := TTL
+	if c.Unattended {
+		ttl = UnattendedTTL
+	}
+	fields := r.Fields
+	if fields == nil {
+		fields = []askform.AskField{}
+	}
+	return db.AskInsertParams{
+		ID: ids.New("ask_"), Kind: r.Kind, Caller: c.Key, Who: textcap.Line(c.Label, 80), Chat: c.Chat, Run: c.Run, Step: int64(r.Step), Bind: b,
+		Title: r.Title, Body: r.Body, Fields: jsonOf(fields), Amount: r.Amount, Known: b2i(r.Known), Currency: r.Currency, Recipient: r.To,
+		Status: StatusPending, Unattended: b2i(c.Unattended), CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl).Unix(),
+	}
+}
+
+// Request puts a question to the owner, or answers what they said to the same question of the run or chat this goes on from.
+// A confirmation or a payment goes ahead by itself when the owner's settings let it.
+func (s *Service) Request(ctx context.Context, c Caller, r Request) (Ask, error) {
+	r, err := clean(r)
+	if err != nil {
+		return Ask{}, err
+	}
+	if c.Key == "" {
+		return Ask{}, ErrInvalid
+	}
+	s.policy.Lock()
+	defer s.policy.Unlock()
+	now, b := s.d.Now(), bind(r)
+	if a, ok := s.before(ctx, c, r.Kind, b, now); ok {
+		return a, nil
+	}
+	if old, err := s.d.Q.AskSame(ctx, db.AskSameParams{Caller: c.Key, Run: c.Run, Chat: c.Chat, Bind: b, Now: now.Unix()}); err == nil {
+		return askOf(old), nil
+	}
+	if r.Kind == KindConfirm && s.d.Inbox.Granted(ctx, r.Grant) {
+		return Ask{Kind: r.Kind, Status: StatusAllowed, Title: r.Title, Caller: c.Key, Chat: c.Chat}, nil
+	}
+	if r.Kind != KindQuestion {
+		why, err := s.allowed(ctx, r, now)
+		if err != nil {
+			return Ask{}, err
+		}
+		if why != "" {
+			return s.auto(ctx, c, r, b, now)
+		}
+	}
+	return s.ask(ctx, c, r, b, now)
+}
+
+// before finds the owner's own answer to this very request. It is moved to its new run, or marked used, so it counts once.
+func (s *Service) before(ctx context.Context, c Caller, kind, b string, now time.Time) (Ask, bool) {
+	since := now.Add(-Fresh).Unix()
+	if kind == KindQuestion {
+		since = now.Add(-freshAnswer).Unix()
+	}
+	if c.Run != "" {
+		if c.After == "" {
+			return Ask{}, false
+		}
+		old, err := s.d.Q.AskAnsweredIn(ctx, db.AskAnsweredInParams{Caller: c.Key, Run: c.After, Bind: b, Since: since})
+		if err != nil {
+			// The approval this run's predecessor gave itself is asked for again, and must not count twice against the day's limit.
+			_ = s.d.Q.AskRetireAuto(ctx, db.AskRetireAutoParams{Caller: c.Key, Run: c.After, Bind: b})
+			return Ask{}, false
+		}
+		if n, err := s.d.Q.AskAdopt(ctx, db.AskAdoptParams{Run: c.Run, ID: old.ID, After: c.After}); err != nil || n != 1 {
+			return Ask{}, false
+		}
+		old.Run = c.Run
+		return askOf(old), true
+	}
+	if kind == KindQuestion {
+		return Ask{}, false
+	}
+	old, err := s.d.Q.AskAnsweredInChat(ctx, db.AskAnsweredInChatParams{Caller: c.Key, Chat: c.Chat, Bind: b, Since: since})
+	if err != nil {
+		return Ask{}, false
+	}
+	if n, err := s.d.Q.AskUse(ctx, old.ID); err != nil || n != 1 {
+		return Ask{}, false
+	}
+	return askOf(old), true
+}
+
+// allowed answers why a request goes ahead by itself, or nothing when the owner has to decide.
+func (s *Service) allowed(ctx context.Context, r Request, now time.Time) (string, error) {
+	p := s.d.Policy(ctx)
+	if r.Kind == KindConfirm {
+		if p.Auto {
+			return "auto-approve is on", nil
+		}
+		return "", nil
+	}
+	if !p.Pays || !r.Known {
+		return "", nil
+	}
+	if p.Limit <= 0 && p.DayLimit <= 0 {
+		return "automatic payments are on", nil
+	}
+	if r.Currency != p.Currency || p.Limit > 0 && r.Amount > units(p.Limit) {
+		return "", nil
+	}
+	if p.DayLimit > 0 {
+		spent, err := s.d.Q.AskPaidSince(ctx, db.AskPaidSinceParams{Currency: r.Currency, ClosedAt: now.Add(-day).Unix()})
+		if err != nil {
+			return "", ErrStorage
+		}
+		if spent > units(p.DayLimit)-r.Amount {
+			return "", nil
+		}
+	}
+	return "automatic payments are on, within the limits", nil
+}
+
+func units(n int64) int64 {
+	if n > math.MaxInt64/currencyUnits {
+		return math.MaxInt64
+	}
+	return n * currencyUnits
+}
+
+func (s *Service) auto(ctx context.Context, c Caller, r Request, b string, now time.Time) (Ask, error) {
+	row := s.row(c, r, b, now)
+	row.Status, row.Auto, row.ClosedAt = StatusAllowed, 1, now.Unix()
+	if s.d.Q.AskInsert(ctx, row) != nil {
+		return Ask{}, ErrStorage
+	}
+	a, err := s.get(ctx, row.ID)
+	if err != nil {
+		return Ask{}, err
+	}
+	s.record(ctx, a, r.Action)
+	return a, nil
+}
+
+// Passed records something that went ahead by itself under the auto-approve switch and needs no request of its own.
+func (s *Service) Passed(ctx context.Context, c Caller, title, action string) {
+	s.record(ctx, Ask{Kind: KindConfirm, Title: textcap.Line(title, MaxTitle), Who: textcap.Line(c.Label, 80), Caller: c.Key, Chat: c.Chat, Run: c.Run}, action)
+}
+
+func (s *Service) record(ctx context.Context, a Ask, action string) {
+	ctx = context.WithoutCancel(ctx)
+	now := s.d.Now()
+	verb, target := "auto-approve", a.ID
+	if a.Kind == KindPay {
+		verb = "auto-pay"
+	}
+	if target == "" {
+		target = action
+	}
+	s.audit(ctx, a.Caller, verb, auditTarget(target, a.Payment))
+	l := inbox.LogLine{Key: "auto:" + a.Caller + ":" + now.Format(time.DateOnly), Sender: a.Who, Title: "Went ahead without asking: " + a.Who, Line: now.Format("15:04") + " " + a.Title, Chat: a.Chat}
+	if a.Kind == KindPay {
+		l.Key, l.Title, l.Line = "auto-pay:"+a.ID, "Paid without asking: "+money(a.Payment), a.Title
+		if a.Run != "" {
+			l.Line += " (run " + a.Run + ")"
+		}
+	}
+	if err := s.d.Inbox.Record(ctx, l); err != nil {
+		s.d.Log.Warn("an automatic approval could not be shown in the Inbox", "err", err)
+	}
+}
+
+// auditTarget is made of what the audit keeps: ids, names and numbers, no free text.
+func auditTarget(id string, p *askform.AskPayment) string {
+	if p == nil {
+		return id
+	}
+	if p.Amount == "" {
+		return id + ":unknown"
+	}
+	return id + ":" + p.Amount + ":" + p.Currency
+}
+
+func money(p *askform.AskPayment) string {
+	if p == nil {
+		return ""
+	}
+	out := "unknown amount"
+	if p.Amount != "" {
+		out = p.Amount + " " + p.Currency
+	}
+	if p.To != "" {
+		out += " to " + p.To
+	}
+	return out
+}
+
+func (s *Service) audit(ctx context.Context, actor, action, target string) {
+	if s.d.Audit != nil {
+		s.d.Audit(ctx, actor, action, target)
+	}
+}
+
+func (s *Service) ask(ctx context.Context, c Caller, r Request, b string, now time.Time) (Ask, error) {
+	if n, err := s.d.Q.AskPendingOf(ctx, db.AskPendingOfParams{Caller: c.Key, ExpiresAt: now.Unix()}); err != nil {
+		return Ask{}, ErrStorage
+	} else if n >= maxPendingOf {
+		return Ask{}, ErrFull
+	}
+	row := s.row(c, r, b, now)
+	ttl := time.Unix(row.ExpiresAt, 0).Sub(now)
+	var err error
+	if r.Kind == KindQuestion {
+		row.Item, err = s.d.Inbox.Ask(ctx, inbox.QuestionRequest{
+			Asker: Asker, Ref: row.ID, Sender: row.Who, SenderKey: "agent:" + c.Key, Title: r.Title, Body: r.Body, Details: r.Details,
+			Options: r.Options, AllowText: len(r.Options) == 0 && len(r.Fields) == 0, Fields: r.Fields, TTL: ttl, Chat: c.Chat,
+		})
+	} else {
+		var t inbox.Ticket
+		t, err = s.d.Inbox.RequestApproval(ctx, inbox.ApprovalRequest{
+			Asker: Asker, Ref: row.ID, Sender: row.Who, SenderKey: "agent:" + c.Key, Title: r.Title, Body: r.Body, Details: r.Details, TTL: ttl, Chat: c.Chat, GrantKey: r.Grant,
+			Payment: askOf(db.OwnerAsk{Kind: r.Kind, Known: row.Known, Amount: row.Amount, Currency: row.Currency, Recipient: row.Recipient}).Payment,
+		})
+		row.Item = t.ID
+	}
+	switch {
+	case errors.Is(err, inbox.ErrFull):
+		return Ask{}, ErrFull
+	case errors.Is(err, inbox.ErrInvalid):
+		return Ask{}, ErrInvalid
+	case err != nil:
+		return Ask{}, ErrStorage
+	}
+	if s.d.Q.AskInsert(ctx, row) != nil {
+		_ = s.d.Inbox.Withdraw(context.WithoutCancel(ctx), row.Item)
+		return Ask{}, ErrStorage
+	}
+	return s.get(ctx, row.ID)
+}
+
+func (s *Service) get(ctx context.Context, id string) (Ask, error) {
+	r, err := s.d.Q.AskGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Ask{}, ErrNotFound
+	}
+	if err != nil {
+		return Ask{}, ErrStorage
+	}
+	return askOf(r), nil
+}
+
+func (s *Service) Get(ctx context.Context, id string) (Ask, error) { return s.get(ctx, id) }
+
+// Own is a request this caller made itself, in the same chat.
+func (s *Service) Own(ctx context.Context, c Caller, id string) (Ask, error) {
+	a, err := s.get(ctx, id)
+	if err != nil {
+		return Ask{}, err
+	}
+	if a.Run != "" || a.Caller != c.Key || a.Chat != c.Chat {
+		return Ask{}, ErrNotFound
+	}
+	return a, nil
+}
+
+// Wait answers the request once the owner did, or as it is after max.
+func (s *Service) Wait(ctx context.Context, id string, max time.Duration) (Ask, error) {
+	t := time.NewTimer(max)
+	defer t.Stop()
+	for {
+		s.mu.Lock()
+		wake := s.wake
+		s.mu.Unlock()
+		a, err := s.get(ctx, id)
+		if err != nil || a.Status != StatusPending || max <= 0 {
+			return a, err
+		}
+		select {
+		case <-ctx.Done():
+			return a, ctx.Err()
+		case <-t.C:
+			return a, nil
+		case <-wake:
+		}
+	}
+}
+
+// OfRun are the requests of one skill run, newest first.
+func (s *Service) OfRun(ctx context.Context, run string) []Ask {
+	if run == "" {
+		return nil
+	}
+	rows, err := s.d.Q.AskOfRun(ctx, run)
+	if err != nil {
+		return nil
+	}
+	out := make([]Ask, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, askOf(r))
+	}
+	return out
+}
+
+// Tell is true for the one caller that passes the outcome on.
+func (s *Service) Tell(ctx context.Context, id string) bool {
+	n, err := s.d.Q.AskTold(ctx, id)
+	return err == nil && n == 1
+}
+
+// Waiting says whether a chat nobody watches waits for the owner.
+func (s *Service) Waiting(ctx context.Context, chat string) bool {
+	n, err := s.d.Q.AskWaitingChat(ctx, db.AskWaitingChatParams{Chat: chat, ExpiresAt: s.d.Now().Unix()})
+	return err == nil && n > 0 && chat != ""
+}
+
+// Untold are the answers whose chats were not told yet, after a restart.
+func (s *Service) Untold(ctx context.Context) []Ask {
+	rows, err := s.d.Q.AskUntoldChats(ctx, s.d.Now().Add(-Fresh).Unix())
+	if err != nil {
+		return nil
+	}
+	out := make([]Ask, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, askOf(r))
+	}
+	return out
+}
+
+// Resolved takes the owner's answer from the Inbox, whichever way it got there.
+func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
+	status := StatusExpired
+	switch r.Decision {
+	case inbox.AllowOnce, inbox.AllowAlways:
+		status = StatusAllowed
+	case inbox.Answered:
+		status = StatusAnswered
+	case inbox.Deny:
+		status = StatusDenied
+	}
+	return s.settle(context.WithoutCancel(ctx), r.Ref, status, r.Answer)
+}
+
+func (s *Service) settle(ctx context.Context, id, status, answer string) error {
+	a, err := s.get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if a.Kind == KindQuestion && status == StatusAllowed || a.Kind != KindQuestion && status == StatusAnswered {
+		return ErrInvalid
+	}
+	n, err := s.d.Q.AskClose(ctx, db.AskCloseParams{Status: status, Answer: answer, Now: s.d.Now().Unix(), ID: id})
+	if err != nil {
+		return ErrStorage
+	}
+	if n != 1 {
+		return nil
+	}
+	a.Status, a.Answer = status, answer
+	s.mu.Lock()
+	delete(s.codes, id)
+	close(s.wake)
+	s.wake = make(chan struct{})
+	closed := s.closed
+	s.mu.Unlock()
+	for _, f := range closed {
+		f(ctx, a)
+	}
+	return nil
+}
+
+// Sweep settles what the Inbox already closed, such as an answer given right before the server stopped, and forgets old requests.
+func (s *Service) Sweep(ctx context.Context) {
+	now := s.d.Now()
+	rows, err := s.d.Q.AskPendingAll(ctx)
+	if err != nil {
+		return
+	}
+	for _, r := range rows {
+		it, err := s.d.Inbox.Get(ctx, r.Item)
+		switch {
+		case errors.Is(err, inbox.ErrNotFound):
+			_ = s.settle(ctx, r.ID, StatusExpired, "")
+		case err != nil:
+		case it.Status == inbox.StatusPending && r.ExpiresAt <= now.Unix():
+			_ = s.d.Inbox.Withdraw(ctx, r.Item)
+		case it.Status != inbox.StatusPending:
+			answer := ""
+			if it.Status == inbox.StatusAnswered {
+				answer = it.Answer
+			}
+			_ = s.settle(ctx, r.ID, it.Status, answer)
+		}
+	}
+	_ = s.d.Q.AskPrune(ctx, now.Add(-keep).Unix())
+}

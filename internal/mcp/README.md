@@ -23,3 +23,5 @@ MCP Apps (extension `io.modelcontextprotocol/ui`, specification 2026-01-26; DECI
 `RunHandler` serves one run of an external agent instead: `internal/agentcli/gateway` matches the run's token, the caller's `RunTools` decides what is listed and enforces every check, and tools that appear during the run are announced (`tools/list_changed`).
 
 A token marked as autonomous makes its caller `Unattended` (it never waits for the owner), and `Config.Origin` gives tools the address the client used, for links such as `/sign-in/<id>` (DECISIONS 138).
+
+A card that allows something (`toolbox.Card.Confirms`) gets its private part, with the one-time code, only when the request's capabilities list the extension or the owner marked the token (`auth.Principal.Cards`). For such a token the mark stands for the capabilities everywhere. The program that holds the token can read the code; DECISIONS 139 accepts that.

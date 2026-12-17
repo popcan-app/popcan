@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -158,23 +159,24 @@ func TestAuthoringFlow(t *testing.T) {
 }
 
 type fakeAsker struct {
+	toolbox.Asker
 	asked  []string
 	answer string
 }
 
-func (f *fakeAsker) Ask(_ context.Context, c toolbox.Caller, q string, _ []string) (string, error) {
-	f.asked = append(f.asked, c.ID+": "+q)
-	return "q1", nil
+func (f *fakeAsker) Ask(_ context.Context, c toolbox.Caller, q toolbox.Question) (asks.Ask, error) {
+	f.asked = append(f.asked, c.ID+": "+q.Title)
+	return asks.Ask{ID: "q1", Kind: asks.KindQuestion, Status: asks.StatusPending}, nil
 }
 
-func (f *fakeAsker) Answer(_ context.Context, c toolbox.Caller, id string) (string, string, error) {
+func (f *fakeAsker) Answer(_ context.Context, c toolbox.Caller, id string, _ time.Duration) (asks.Ask, error) {
 	if id != "q1" || c.ID != "builtin" {
-		return "", "", toolbox.ErrQuestion
+		return asks.Ask{}, toolbox.ErrQuestion
 	}
 	if f.answer == "" {
-		return "pending", "", nil
+		return asks.Ask{ID: id, Kind: asks.KindQuestion, Status: asks.StatusPending}, nil
 	}
-	return "answered", f.answer, nil
+	return asks.Ask{ID: id, Kind: asks.KindQuestion, Status: asks.StatusAnswered, Answer: f.answer}, nil
 }
 
 func TestAskOwner(t *testing.T) {

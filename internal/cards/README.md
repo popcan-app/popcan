@@ -17,3 +17,7 @@ The pages of the cards Popcan shows in a chat (MCP Apps, DECISIONS 137). `make w
 ## The sign-in card
 
 It shows fields only when the page has `crypto.subtle`, the host calls tools and the result brought an answer code; otherwise the link to the panel. `web/src/cards/hpke.ts` seals the values (DECISIONS 138). It uses no `<form>`: a host's sandbox may block forms, and a browser would offer to keep the password.
+
+## The ask card
+
+A question, a confirmation or a payment (DECISIONS 139). Its buttons need the code beside the result and a host that calls tools; otherwise it shows the link to the Inbox. The amount and recipient come from the request; the title and text are quoted under the name of who asks. After a refused try the code is gone, so only the link stays.

@@ -37,7 +37,7 @@ func CallerFor(p auth.Principal) toolbox.Caller {
 	if p.Kind == "owner" {
 		return toolbox.Caller{Kind: "owner", ID: "owner", Label: "You via MCP"}
 	}
-	return toolbox.Caller{Kind: "token", ID: p.TokenID, Label: "MCP client " + p.TokenID, Can: p.Can, Unattended: p.Autonomous}
+	return toolbox.Caller{Kind: "token", ID: p.TokenID, Label: "MCP client " + p.TokenID, Can: p.Can, Unattended: p.Autonomous, ShowsCards: p.Cards}
 }
 
 func Handler(cfg Config) http.Handler {
@@ -91,7 +91,7 @@ func server(cfg Config, c toolbox.Caller) *sdk.Server {
 		// What a caller sees depends on its token and on its client; the protocol's default is "public".
 		SetCacheable: func(_ context.Context, _ sdk.Request, c *sdk.Cacheable) { c.CacheScope = "private" },
 	})
-	s.AddReceivingMiddleware(plainTools)
+	s.AddReceivingMiddleware(plainTools(c))
 	shown := map[string]bool{}
 	for _, t := range cfg.Box.List(c, toolbox.GroupSkill, toolbox.GroupCard) {
 		name := t.Name
@@ -108,7 +108,7 @@ func server(cfg Config, c toolbox.Caller) *sdk.Server {
 			}
 			out := toResult(res, err)
 			if err == nil {
-				withCard(ctx, out, res.Card, SupportOf(req.ClientCapabilities()))
+				withCard(ctx, out, res.Card, supportFor(c, req.ClientCapabilities()))
 			}
 			return out, nil
 		})
