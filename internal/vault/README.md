@@ -37,6 +37,18 @@ Limits: 10 000 entries, 16 KiB per value, 32 fields, 32 site and app bindings (`
 
 `passkeys.go` makes Popcan the WebAuthn authenticator for the device (`device/docs/PROTOCOL.md`). A `passkey` entry holds, sealed with the value, the ES256 private key (PKCS#8), the credential id, relying party, user handle and name, and a sign counter; none of it is ever logged. `CreatePasskey` generates the key for a registration whose `pubKeyCredParams` offers ES256, refusing `excludeCredentials` the server already holds, and returns the attestation (`none`), authenticator data and SPKI public key. `SignPasskey` finds the credential for the request's relying party — a foreign `rpId` or an unknown credential is `ErrNotFound`, never a signature — then in one transaction bumps the sign counter, builds the authenticator data, signs `authenticatorData ‖ clientDataHash` and records the use in the history. `Passkeys` lists the credentials' metadata for `passkeys.sync` without any key. Removing a passkey entry fires `OnPasskeyChange` so the device's offered set is synced again. The owner's approval for each create and sign-in is enforced by `internal/passkeys`, not here.
 
+## Autofill (DECISIONS 166)
+
+`autofill.go` serves `internal/autofill`, the server half of the device autofill protocol. `AutofillRecords` lists the
+`password` and `otp` entries with their site and app bindings, without opening any sealed value; the list is bounded
+(2000, most recently updated first). Each app binding carries the signing certificate remembered for it: the owner's
+binding stores only a package name (`"com.pkg"` or `"com.pkg@<user>"`), so the certificate is empty until the first
+confirmed fill. `AutofillBindCert` writes the certificate (base64url SHA-256) for a binding that has none, into
+`stash_app_certs` (keyed by entry and binding target) with `INSERT ... ON CONFLICT DO NOTHING`, so a certificate once
+bound is never silently rebound — a repackaged app with a different certificate can never take over an entry.
+`AutofillReveal` resolves the picked entry's value (an `otp` entry yields the current code) and records the fill in the
+history; it never returns anything but the value to fill. The matching itself lives in `internal/autofill`.
+
 ## Sign-ins
 
 `signin.go` serves `internal/signin` (DECISIONS 138). `Bound` lists the entries bound to exactly one app or site without values, `SaveSignIn` stores an answered request in the transaction that closes it, and `Part` opens one value for the server to type: only `internal/signin` may call it. Answers that came through a client never change an entry with another password. A typed value beginning with `env:` or `file:` is stored as it is, never as a reference. `Typed` notes the use in the history. `SealFor` and `OpenFor` seal bytes kept outside Stash under its key, bound to an id.

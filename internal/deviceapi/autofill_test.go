@@ -1,0 +1,141 @@
+package deviceapi_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
+)
+
+func TestAutofillMethods(t *testing.T) {
+	srv := deviceapitest.New(deviceapitest.Default())
+	var offered deviceapi.AutofillOffer
+	var answered deviceapi.AutofillResponse
+	srv.Handle("autofill.offer", func(c *deviceapitest.Call) (any, error) {
+		_ = json.Unmarshal(c.Params, &offered)
+		return map[string]any{}, nil
+	})
+	srv.Handle("autofill.respond", func(c *deviceapitest.Call) (any, error) {
+		_ = json.Unmarshal(c.Params, &answered)
+		return map[string]bool{"answered": true}, nil
+	})
+	c, err := deviceapi.New(t.Context(), srv.Pipe(), deviceapi.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+
+	if err := c.AutofillOffer(t.Context(), deviceapi.AutofillOffer{RequestID: "r1", Entries: []deviceapi.AutofillEntry{{ID: "e1", Label: "Example", Username: "ada"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if offered.RequestID != "r1" || len(offered.Entries) != 1 || offered.Entries[0].ID != "e1" {
+		t.Fatalf("offered %+v", offered)
+	}
+	ok, err := c.AutofillRespond(t.Context(), deviceapi.AutofillResponse{RequestID: "r1", Username: "ada", Password: "pw"})
+	if err != nil || !ok {
+		t.Fatalf("respond ok=%v err=%v", ok, err)
+	}
+	if answered.Password != "pw" || answered.Username != "ada" {
+		t.Fatalf("answered %+v", answered)
+	}
+}
+
+func TestAutofillOfferNilIsEmptyArray(t *testing.T) {
+	srv := deviceapitest.New(deviceapitest.Default())
+	var raw json.RawMessage
+	srv.Handle("autofill.offer", func(c *deviceapitest.Call) (any, error) {
+		raw = c.Params
+		return map[string]any{}, nil
+	})
+	c, err := deviceapi.New(t.Context(), srv.Pipe(), deviceapi.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.AutofillOffer(t.Context(), deviceapi.AutofillOffer{RequestID: "r1"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"entries":[]`) {
+		t.Fatalf("want empty array, got %s", raw)
+	}
+}
+
+func TestDecodeAutofillQuery(t *testing.T) {
+	good := `{"requestId":"r1","package":"com.example","signers":["AAA","BBB"],"user":10,"webDomain":"https://example.com","fields":[{"hint":"username","type":"text","value":"typed"}]}`
+	q, err := deviceapi.DecodeAutofillQuery([]byte(good))
+	if err != nil || q.RequestID != "r1" || q.Package != "com.example" || q.WebDomain != "https://example.com" {
+		t.Fatalf("q=%+v err=%v", q, err)
+	}
+	if len(q.Signers) != 2 || q.Signers[0] != "AAA" || q.User != 10 || len(q.Fields) != 1 {
+		t.Fatalf("q=%+v", q)
+	}
+	for _, bad := range []string{``, `{}`, `{"package":"x"}`, `[1,2]`, `not json`} {
+		if _, err := deviceapi.DecodeAutofillQuery([]byte(bad)); err == nil {
+			t.Fatalf("want error for %q", bad)
+		}
+	}
+	big := `{"requestId":"r","webDomain":"` + strings.Repeat("a", 128<<10) + `"}`
+	if _, err := deviceapi.DecodeAutofillQuery([]byte(big)); err == nil {
+		t.Fatal("want oversize error")
+	}
+}
+
+func TestDecodeAutofillQueryCaps(t *testing.T) {
+	var signers []string
+	for range 40 {
+		signers = append(signers, "s")
+	}
+	var fields []map[string]string
+	for range 200 {
+		fields = append(fields, map[string]string{"hint": "h"})
+	}
+	b, _ := json.Marshal(map[string]any{"requestId": "r1", "package": strings.Repeat("p", 500), "signers": signers, "fields": fields, "user": -5})
+	q, err := deviceapi.DecodeAutofillQuery(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(q.Signers) > 16 || len(q.Fields) > 64 || len(q.Package) > 255 || q.User != 0 {
+		t.Fatalf("caps not applied: %+v", q)
+	}
+}
+
+func TestDecodeAutofillGet(t *testing.T) {
+	g, err := deviceapi.DecodeAutofillGet([]byte(`{"requestId":"r1","entryId":"stash_1"}`))
+	if err != nil || g.RequestID != "r1" || g.EntryID != "stash_1" {
+		t.Fatalf("g=%+v err=%v", g, err)
+	}
+	for _, bad := range []string{`{}`, `{"requestId":"r1"}`, `{"entryId":"e"}`, `not json`} {
+		if _, err := deviceapi.DecodeAutofillGet([]byte(bad)); err == nil {
+			t.Fatalf("want error for %q", bad)
+		}
+	}
+}
+
+func FuzzDecodeAutofillQuery(f *testing.F) {
+	f.Add([]byte(`{"requestId":"r1","package":"com.example","signers":["a"],"webDomain":"https://example.com","fields":[{"hint":"username"}]}`))
+	f.Add([]byte(`{}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		q, err := deviceapi.DecodeAutofillQuery(data)
+		if err != nil {
+			return
+		}
+		if len(q.Signers) > 16 || len(q.Fields) > 64 || len(q.Package) > 255 || len(q.WebDomain) > 2048 || q.User < 0 {
+			t.Fatal("caps exceeded")
+		}
+	})
+}
+
+func FuzzDecodeAutofillGet(f *testing.F) {
+	f.Add([]byte(`{"requestId":"r1","entryId":"e1"}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		g, err := deviceapi.DecodeAutofillGet(data)
+		if err != nil {
+			return
+		}
+		if len(g.EntryID) > 64 {
+			t.Fatal("entryId cap")
+		}
+	})
+}

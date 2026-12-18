@@ -1082,6 +1082,12 @@ type SkillTest struct {
 	RanAt    int64
 }
 
+type StashAppCert struct {
+	EntryID string
+	Target  string
+	Cert    string
+}
+
 type StashEntry struct {
 	ID        string
 	Kind      string
