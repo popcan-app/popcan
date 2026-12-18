@@ -92,6 +92,7 @@ type secret struct {
 	CVC     string        `json:"cvc,omitempty"`
 	Fields  []StashField  `json:"fields,omitempty"`
 	Persona *StashPersona `json:"persona,omitempty"`
+	Passkey *passkeyData  `json:"passkey,omitempty"`
 }
 
 type StashActor struct {
@@ -160,14 +161,25 @@ type StashInput struct {
 type Env func(string) string
 
 type Service struct {
-	st   *store.Store
-	keys *Keyring
-	now  func() time.Time
-	env  Env
+	st        *store.Store
+	keys      *Keyring
+	now       func() time.Time
+	env       Env
+	onPasskey func()
 }
 
 func New(st *store.Store, keys *Keyring, now func() time.Time, env Env) *Service {
 	return &Service{st: st, keys: keys, now: now, env: env}
+}
+
+// OnPasskeyChange registers a callback fired when a passkey entry is removed from the owner panel, so the device's
+// offered set can be synced again. It never carries a value.
+func (s *Service) OnPasskeyChange(f func()) { s.onPasskey = f }
+
+func (s *Service) notifyPasskey() {
+	if s.onPasskey != nil {
+		s.onPasskey()
+	}
 }
 
 func KeyPath(dataDir string) string { return filepath.Join(dataDir, "stash.key") }
@@ -686,12 +698,16 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {
+	row, _ := s.st.Q.StashGet(ctx, id)
 	n, err := s.st.Q.StashDelete(ctx, id)
 	if err != nil {
 		return err
 	}
 	if n == 0 {
 		return ErrNotFound
+	}
+	if row.Kind == string(KindPasskey) {
+		s.notifyPasskey()
 	}
 	return nil
 }

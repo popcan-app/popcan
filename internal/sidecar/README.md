@@ -37,6 +37,6 @@ Errors are `{"error":{"code"}}`: 401 `unauthorized`, 400 `bad_params`, 413 `too_
 
 ## Platform
 
-`AbstractDialer` dials `@popcan.device`, `@popcan.packages`, `@popcan.screen`, `@popcan.files`, `@popcan.logs` and `@popcan.appdata` (nothing else; `@popcan.web` is not tunnelled) on Linux through `net.Dial("unix", "@…")` and reads the server's uid with SO_PEERCRED (a connection whose credentials cannot be read is refused); elsewhere it returns `ErrUnsupported`. Tests use a `DialerFunc` over `deviceapitest`.
+`AbstractDialer` dials `@popcan.device`, `@popcan.packages`, `@popcan.screen`, `@popcan.files`, `@popcan.logs`, `@popcan.appdata`, `@popcan.camera.feed` and `@popcan.audio` (nothing else; `@popcan.web` is not tunnelled) on Linux through `net.Dial("unix", "@…")` and reads the server's uid with SO_PEERCRED (a connection whose credentials cannot be read is refused); elsewhere it returns `ErrUnsupported`. Tests use a `DialerFunc` over `deviceapitest`.
 
 `popcan sidecar copy [-clean] SRC DST` (package `volcopy`) is the snapshot helper and runs in a separate short-lived container.

@@ -1,0 +1,341 @@
+// Package passkeys is the server half of the device passkeys protocol: it keeps the credential keys in Stash, offers
+// their metadata to the device on connect and on change, and answers a WebAuthn create or sign-in only after the owner
+// approves. No private key, signature or client-data hash is ever logged.
+package passkeys
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"log/slog"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/asks"
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/vault"
+)
+
+const (
+	// Feature is the device feature that turns the passkeys protocol on.
+	Feature = "passkeys"
+
+	// requestWindow bounds one create or sign-in, under the device's 120 s before it cancels on its own.
+	requestWindow = 110 * time.Second
+	resyncEvery   = 5 * time.Minute
+
+	maxInflight = 16
+	maxRecent   = 256
+
+	// errCancelled and the rest are the closed set the device maps back to a WebAuthn error.
+	errCancelled    = "cancelled"
+	errNotAllowed   = "not_allowed"
+	errExcluded     = "excluded"
+	errNotSupported = "not_supported"
+
+	caller = "passkeys"
+)
+
+// Fleet is the device connection the engine syncs and answers over.
+type Fleet interface {
+	Do(ctx context.Context, f func(*deviceapi.Client) error) error
+	Subscribe(ctx context.Context) (<-chan deviceapi.Event, func(), error)
+}
+
+// Stash keeps the credential keys. It holds the private key and sign counter; the engine never sees them.
+type Stash interface {
+	Passkeys(ctx context.Context) ([]deviceapi.Passkey, error)
+	CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate, by vault.StashActor) (vault.PasskeyCreated, error)
+	SignPasskey(ctx context.Context, credentialID, rpID string, clientDataHash []byte, by vault.StashActor) (vault.PasskeyAssertion, error)
+}
+
+// Approvals is the owner's yes to a security action. The engine asks as an owner-only caller, so no standing grant,
+// automatic approval or client chat ever answers for the owner.
+type Approvals interface {
+	Request(ctx context.Context, c asks.Caller, r asks.Request) (asks.Ask, error)
+	Wait(ctx context.Context, id string, max time.Duration) (asks.Ask, error)
+}
+
+type Options struct {
+	Stash  Stash
+	Fleet  Fleet
+	Asks   Approvals
+	Log    *slog.Logger
+	Now    func() time.Time
+	Every  time.Duration
+	Window time.Duration
+}
+
+type Engine struct {
+	st     Stash
+	fl     Fleet
+	asks   Approvals
+	log    *slog.Logger
+	now    func() time.Time
+	every  time.Duration
+	window time.Duration
+	kick   chan struct{}
+
+	mu       sync.Mutex
+	watched  bool
+	inflight map[string]context.CancelFunc
+	recent   []string
+}
+
+func New(o Options) *Engine {
+	if o.Log == nil {
+		o.Log = slog.New(slog.DiscardHandler)
+	}
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	if o.Every <= 0 {
+		o.Every = resyncEvery
+	}
+	if o.Window <= 0 {
+		o.Window = requestWindow
+	}
+	return &Engine{
+		st: o.Stash, fl: o.Fleet, asks: o.Asks, log: o.Log, now: o.Now, every: o.Every, window: o.Window,
+		kick: make(chan struct{}, 1), inflight: map[string]context.CancelFunc{},
+	}
+}
+
+// Kick asks for a resync, after a passkey is removed or added from the owner panel.
+func (e *Engine) Kick() {
+	select {
+	case e.kick <- struct{}{}:
+	default:
+	}
+}
+
+func (e *Engine) Run(ctx context.Context) {
+	t := time.NewTicker(e.every)
+	defer t.Stop()
+	for {
+		e.watch(ctx)
+		e.sync(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		case <-e.kick:
+		}
+	}
+}
+
+func (e *Engine) watch(ctx context.Context) {
+	e.mu.Lock()
+	if e.watched {
+		e.mu.Unlock()
+		return
+	}
+	ch, stop, err := e.fl.Subscribe(ctx)
+	if err != nil {
+		e.mu.Unlock()
+		return
+	}
+	e.watched = true
+	e.mu.Unlock()
+	go e.listen(ctx, ch, stop)
+}
+
+func (e *Engine) unwatch() {
+	e.mu.Lock()
+	e.watched = false
+	e.mu.Unlock()
+}
+
+func (e *Engine) listen(ctx context.Context, ch <-chan deviceapi.Event, stop func()) {
+	defer e.unwatch()
+	defer stop()
+	defer func() { _ = recover() }()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case ev, ok := <-ch:
+			if !ok {
+				return
+			}
+			e.dispatch(ctx, ev)
+		}
+	}
+}
+
+func (e *Engine) dispatch(ctx context.Context, ev deviceapi.Event) {
+	switch ev.Name {
+	case fleet.EventReconnected:
+		e.sync(ctx)
+	case deviceapi.EventPasskeyCreate:
+		if p, err := deviceapi.DecodePasskeyCreate(ev.Data); err == nil {
+			e.begin(ctx, p.RequestID, func(hctx context.Context) { e.handleCreate(hctx, p) })
+		}
+	case deviceapi.EventPasskeyGet:
+		if p, err := deviceapi.DecodePasskeyGet(ev.Data); err == nil {
+			e.begin(ctx, p.RequestID, func(hctx context.Context) { e.handleGet(hctx, p) })
+		}
+	case deviceapi.EventPasskeyCancel:
+		if r, err := deviceapi.DecodeRequestRef(ev.Data); err == nil {
+			e.cancel(r.RequestID)
+		}
+	}
+}
+
+// begin starts a handler for one request. A requestId already in flight or lately answered is dropped (replay defence),
+// and the number of concurrent requests is bounded.
+func (e *Engine) begin(ctx context.Context, requestID string, run func(context.Context)) {
+	e.mu.Lock()
+	if _, ok := e.inflight[requestID]; ok || slices.Contains(e.recent, requestID) || len(e.inflight) >= maxInflight {
+		e.mu.Unlock()
+		return
+	}
+	hctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), e.window)
+	stop := context.AfterFunc(ctx, cancel)
+	e.inflight[requestID] = cancel
+	e.mu.Unlock()
+	go func() {
+		defer func() { _ = recover() }()
+		defer stop()
+		defer e.finish(requestID)
+		run(hctx)
+	}()
+}
+
+func (e *Engine) finish(requestID string) {
+	e.mu.Lock()
+	if cancel, ok := e.inflight[requestID]; ok {
+		cancel()
+		delete(e.inflight, requestID)
+	}
+	e.recent = append(e.recent, requestID)
+	if len(e.recent) > maxRecent {
+		e.recent = e.recent[len(e.recent)-maxRecent:]
+	}
+	e.mu.Unlock()
+}
+
+func (e *Engine) cancel(requestID string) {
+	e.mu.Lock()
+	cancel := e.inflight[requestID]
+	e.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (e *Engine) handleCreate(ctx context.Context, p deviceapi.PasskeyCreate) {
+	if ok := e.approve(ctx, p.RequestID, "Register a passkey", "An app asked to create a passkey for "+p.RP.ID+"."); !ok {
+		e.refuse(ctx, p.RequestID, reason(ctx))
+		return
+	}
+	res, err := e.st.CreatePasskey(ctx, p, actor())
+	if err != nil {
+		e.refuse(ctx, p.RequestID, createError(err))
+		return
+	}
+	e.respond(ctx, deviceapi.PasskeyResponse{
+		RequestID:          p.RequestID,
+		CredentialID:       res.CredentialID,
+		AttestationObject:  b64(res.AttestationObject),
+		AuthenticatorData:  b64(res.AuthenticatorData),
+		PublicKey:          b64(res.PublicKey),
+		PublicKeyAlgorithm: res.Alg,
+	})
+	e.sync(ctx)
+}
+
+func (e *Engine) handleGet(ctx context.Context, p deviceapi.PasskeyGet) {
+	hash, ok := p.Hash()
+	if !ok || len(hash) == 0 {
+		e.refuse(ctx, p.RequestID, errNotAllowed)
+		return
+	}
+	if ok := e.approve(ctx, p.RequestID, "Sign in with a passkey", "An app asked to sign in with a passkey for "+p.RPID+"."); !ok {
+		e.refuse(ctx, p.RequestID, reason(ctx))
+		return
+	}
+	a, err := e.st.SignPasskey(ctx, p.CredentialID, p.RPID, hash, actor())
+	if err != nil {
+		e.refuse(ctx, p.RequestID, errNotAllowed)
+		return
+	}
+	e.respond(ctx, deviceapi.PasskeyResponse{
+		RequestID:         p.RequestID,
+		AuthenticatorData: b64(a.AuthenticatorData),
+		Signature:         b64(a.Signature),
+		UserHandle:        a.UserHandle,
+	})
+}
+
+// approve asks the owner and waits for the answer. The caller is owner-only, so the request always waits for the owner:
+// an automatic approval, a standing grant, or a client chat never signs on their behalf.
+func (e *Engine) approve(ctx context.Context, key, title, body string) bool {
+	c := asks.Caller{Key: caller, Label: "Passkeys", OnlyOwner: true}
+	r := asks.Request{Kind: asks.KindConfirm, Action: title + "\n" + key, Title: title, Body: body, TTL: e.window, Once: true}
+	a, err := e.asks.Request(ctx, c, r)
+	if err != nil {
+		return false
+	}
+	if a.Status == asks.StatusPending {
+		a, err = e.asks.Wait(ctx, a.ID, e.window)
+		if err != nil {
+			return false
+		}
+	}
+	return a.Status == asks.StatusAllowed
+}
+
+func (e *Engine) sync(ctx context.Context) {
+	list, err := e.st.Passkeys(ctx)
+	if err != nil {
+		return
+	}
+	err = e.fl.Do(ctx, func(c *deviceapi.Client) error {
+		if !c.Hello().Has(Feature) {
+			return nil
+		}
+		_, err := c.PasskeysSync(ctx, deviceapi.Passkeys{Passkeys: list})
+		return err
+	})
+	if err != nil {
+		e.log.Debug("passkeys sync failed", "code", deviceapi.Code(err))
+	}
+}
+
+func (e *Engine) respond(ctx context.Context, resp deviceapi.PasskeyResponse) {
+	err := e.fl.Do(ctx, func(c *deviceapi.Client) error { return c.PasskeyRespond(ctx, resp) })
+	if err != nil {
+		e.log.Debug("passkey respond failed", "code", deviceapi.Code(err))
+	}
+}
+
+func (e *Engine) refuse(ctx context.Context, requestID, code string) {
+	e.respond(ctx, deviceapi.PasskeyResponse{RequestID: requestID, Error: code})
+}
+
+func actor() vault.StashActor { return vault.StashActor{Kind: "you"} }
+
+func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
+
+// reason maps a cancelled context to the device's error: a timeout or a passkey.cancel becomes cancelled, a refusal
+// becomes not_allowed.
+func reason(ctx context.Context) string {
+	if ctx.Err() != nil {
+		return errCancelled
+	}
+	return errNotAllowed
+}
+
+func createError(err error) string {
+	switch {
+	case errors.Is(err, vault.ErrExcluded):
+		return errExcluded
+	case errors.Is(err, vault.ErrUnsupported):
+		return errNotSupported
+	default:
+		return errNotAllowed
+	}
+}

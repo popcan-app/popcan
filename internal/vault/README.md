@@ -33,6 +33,10 @@ A value may be a reference instead: `env:NAME` (an environment variable of the s
 
 Limits: 10 000 entries, 16 KiB per value, 32 fields, 32 site and app bindings (`"com.pkg"` or `"com.pkg@<user>"`). Lists are sorted by name (case-insensitive), then id, with keyset cursors.
 
+## Passkeys
+
+`passkeys.go` makes Popcan the WebAuthn authenticator for the device (`device/docs/PROTOCOL.md`). A `passkey` entry holds, sealed with the value, the ES256 private key (PKCS#8), the credential id, relying party, user handle and name, and a sign counter; none of it is ever logged. `CreatePasskey` generates the key for a registration whose `pubKeyCredParams` offers ES256, refusing `excludeCredentials` the server already holds, and returns the attestation (`none`), authenticator data and SPKI public key. `SignPasskey` finds the credential for the request's relying party — a foreign `rpId` or an unknown credential is `ErrNotFound`, never a signature — then in one transaction bumps the sign counter, builds the authenticator data, signs `authenticatorData ‖ clientDataHash` and records the use in the history. `Passkeys` lists the credentials' metadata for `passkeys.sync` without any key. Removing a passkey entry fires `OnPasskeyChange` so the device's offered set is synced again. The owner's approval for each create and sign-in is enforced by `internal/passkeys`, not here.
+
 ## Sign-ins
 
 `signin.go` serves `internal/signin` (DECISIONS 138). `Bound` lists the entries bound to exactly one app or site without values, `SaveSignIn` stores an answered request in the transaction that closes it, and `Part` opens one value for the server to type: only `internal/signin` may call it. Answers that came through a client never change an entry with another password. A typed value beginning with `env:` or `file:` is stored as it is, never as a reference. `Typed` notes the use in the history. `SealFor` and `OpenFor` seal bytes kept outside Stash under its key, bound to an id.
