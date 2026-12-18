@@ -63,7 +63,7 @@ func build(t *testing.T, withHTTP bool) *env {
 		Names:  func(context.Context) map[string]string { return map[string]string{"+15550142": "Mira Okafor"} },
 		Notify: func(_ context.Context, n Notice) { e.notices <- n },
 	})
-	e.svc.ringFor = 300 * time.Millisecond
+	e.svc.ringFor.Store(int64(300 * time.Millisecond))
 	if withHTTP {
 		apiMu.Lock()
 		Register(e.a.API, e.svc)
@@ -478,7 +478,7 @@ func ringing(m PanelOut) bool {
 func TestPanelAnswersAndRecords(t *testing.T) {
 	t.Parallel()
 	e := setupHTTP(t)
-	e.svc.ringFor = 5 * time.Second
+	e.svc.ringFor.Store(int64(5 * time.Second))
 	e.set.set(KeyRecord, "true")
 	tr := e.trunk(t, SipTrunkInput{})
 	ws := dialWS(t, e)
@@ -630,7 +630,7 @@ func TestDialFromSMSOnlyLineRefused(t *testing.T) {
 func TestForwardToNumber(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
-	e.svc.ringFor = 5 * time.Second
+	e.svc.ringFor.Store(int64(5 * time.Second))
 	tr := e.trunk(t, SipTrunkInput{})
 	if _, err := e.svc.SetRoute(t.Context(), tr.Line, CallRouteInput{Forwarding: true, ForwardTo: "number:+15550199"}); err != nil {
 		t.Fatal(err)
@@ -666,7 +666,7 @@ func TestForwardToNumber(t *testing.T) {
 func TestRingsEndpointUsers(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
-	e.svc.ringFor = 5 * time.Second
+	e.svc.ringFor.Store(int64(5 * time.Second))
 	tr := e.trunk(t, SipTrunkInput{})
 	if _, err := e.svc.CreateUser(t.Context(), "desk"); err != nil {
 		t.Fatal(err)
@@ -722,7 +722,7 @@ func TestDeskPhoneCallsOut(t *testing.T) {
 func TestCallerHangsUpWhileRinging(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
-	e.svc.ringFor = 5 * time.Second
+	e.svc.ringFor.Store(int64(5 * time.Second))
 	tr := e.trunk(t, SipTrunkInput{})
 	o := newOffer(tr.ID, caller("+15550142"), "x")
 	e.phone.in <- o

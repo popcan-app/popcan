@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/ids"
@@ -103,7 +104,7 @@ type Service struct {
 	now      func() time.Time
 	log      *slog.Logger
 
-	ringFor time.Duration
+	ringFor atomic.Int64
 
 	cfgMu   sync.Mutex
 	lastCfg string

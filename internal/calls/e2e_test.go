@@ -71,7 +71,7 @@ func newE2E(t *testing.T, secure bool) *e2e {
 		Store: st, Secrets: memory.New(), Phone: phone, Softphone: e.soft, Settings: e.set, Dir: t.TempDir(),
 		Names: func(context.Context) map[string]string { return map[string]string{callerNum: "Mira Okafor"} },
 	})
-	e.svc.ringFor = 10 * time.Second
+	e.svc.ringFor.Store(int64(10 * time.Second))
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go e.svc.serve(ctx)
@@ -214,7 +214,7 @@ func abs(v int) int {
 func TestE2EVoicemail(t *testing.T) {
 	t.Parallel()
 	e := newE2E(t, false)
-	e.svc.ringFor = 300 * time.Millisecond
+	e.svc.ringFor.Store(int64(300 * time.Millisecond))
 	out := e.call(t, voicetest.Call{From: callerNum, Name: "Mira", To: ourNumber})
 	id := e.ringing(t)
 	far, code, err := out.Result(within(t))

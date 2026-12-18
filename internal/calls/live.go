@@ -195,8 +195,8 @@ func (s *Service) handleOffer(ctx context.Context, o voice.Offer) {
 	_ = o.Ring(ctx)
 
 	ring := time.Duration(atoiDefault(s.setting(ctx, KeyRingSeconds), 25)) * time.Second
-	if s.ringFor > 0 {
-		ring = s.ringFor
+	if d := time.Duration(s.ringFor.Load()); d > 0 {
+		ring = d
 	}
 	ringCtx, cancelRing := context.WithTimeout(ctx, ring)
 	defer cancelRing()
