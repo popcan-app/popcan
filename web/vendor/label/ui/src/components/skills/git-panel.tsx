@@ -134,7 +134,7 @@ function GitPanel({
                       type="button"
                       className={cn(
                         row,
-                        "outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring",
+                        "outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring",
                       )}
                       onClick={() => onOpenChange(change.path)}
                     >

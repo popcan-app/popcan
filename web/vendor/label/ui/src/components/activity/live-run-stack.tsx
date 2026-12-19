@@ -121,7 +121,7 @@ function LiveRunStack({
           aria-expanded={open}
           aria-controls={listId}
           onClick={() => setOpen(!open)}
-          className="mb-1.5 flex min-h-7 w-full min-w-0 items-center gap-2 rounded-lg px-1.5 text-start text-2xs font-medium text-muted-foreground outline-none not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="mb-1.5 flex min-h-7 w-full min-w-0 items-center gap-2 rounded-lg px-1.5 text-start text-2xs font-medium text-muted-foreground outline-hidden not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
           {!open && preview && (
             <span

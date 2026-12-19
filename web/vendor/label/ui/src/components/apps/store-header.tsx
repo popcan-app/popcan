@@ -119,7 +119,7 @@ function StoreHeader({
         role="group"
         aria-label={name}
         tabIndex={-1}
-        className="flex max-w-full rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring min-w-0 flex-wrap items-center gap-2 *:data-[slot=button]:px-5"
+        className="flex max-w-full rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring min-w-0 flex-wrap items-center gap-2 *:data-[slot=button]:px-5"
       >
         {(install.kind === "not-installed" || install.kind === "unavailable") && (
           <Button

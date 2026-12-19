@@ -185,6 +185,16 @@ export { normalizeSliderValue, Slider, sliderBounds, type SliderBounds, type Sli
 export { Separator, type SeparatorProps } from "./components/separator"
 export { ScrollArea, ScrollBar, type ScrollAreaProps, type ScrollBarProps } from "./components/scroll-area"
 export {
+  Announce,
+  LiveAnnouncer,
+  useAnnouncer,
+  type Announcer,
+  type AnnounceProps,
+  type LiveAnnouncerProps,
+  type Politeness,
+} from "./components/live-announcer"
+export { createAnnouncerQueue, maxAnnouncementLength, type AnnouncerQueue } from "./lib/announcer-queue"
+export {
   Toast,
   ToastProvider,
   ToastViewport,
@@ -294,6 +304,7 @@ export * from "./components/comms"
 export * from "./components/network"
 export * from "./components/portal"
 export * from "./components/wallet"
+export * from "./components/a11y"
 export { alertDialogContentLabels, type AlertDialogContentLabels } from "./components/alert-dialog"
 export { appWindowLabels, type AppWindowLabels } from "./components/app-window"
 export { appearancePanelLabels, type AppearancePanelLabels } from "./components/appearance-panel"

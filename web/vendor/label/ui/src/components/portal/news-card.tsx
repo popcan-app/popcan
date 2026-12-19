@@ -102,7 +102,7 @@ function NewsCard({
           <button
             type="button"
             onClick={onOpen}
-            className="rounded-sm text-start outline-none not-disabled:hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            className="rounded-sm text-start outline-hidden not-disabled:hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           >
             {shownTitle}
           </button>

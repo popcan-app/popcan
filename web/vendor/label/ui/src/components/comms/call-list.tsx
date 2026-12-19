@@ -143,7 +143,7 @@ function CallRow({
             dir="auto"
             title={name}
             onClick={() => onSelect(call.id)}
-            className={cn(nameClass, "outline-none after:absolute after:inset-0 after:content-['']")}
+            className={cn(nameClass, "outline-hidden after:absolute after:inset-0 after:content-['']")}
           >
             {name}
           </button>

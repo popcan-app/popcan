@@ -108,20 +108,20 @@ function DetailRow({
       <dt className="min-w-0 truncate text-xs text-muted-foreground" title={label}>
         {label}
       </dt>
-      <dd
-        dir={mono ? "ltr" : "auto"}
-        title={shown}
-        className={cn("min-w-0 truncate text-sm", mono && "font-mono text-xs tabular-nums")}
-      >
-        {shown}
+      <dd className="col-span-2 flex min-w-0 items-center gap-2.5">
+        <span
+          dir={mono ? "ltr" : "auto"}
+          title={shown}
+          className={cn("min-w-0 flex-1 truncate text-sm", mono && "font-mono text-xs tabular-nums")}
+        >
+          {shown}
+        </span>
+        {onCopyValue && (
+          <IconButton size="sm" label={copyLabel(shown)} onClick={() => onCopyValue(value)}>
+            <Copy aria-hidden />
+          </IconButton>
+        )}
       </dd>
-      {onCopyValue ? (
-        <IconButton size="sm" label={copyLabel(shown)} onClick={() => onCopyValue(value)}>
-          <Copy aria-hidden />
-        </IconButton>
-      ) : (
-        <span />
-      )}
     </div>
   )
 }

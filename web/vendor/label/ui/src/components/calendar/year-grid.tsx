@@ -119,7 +119,7 @@ function YearGrid({
             </>
           )
           const cardClass =
-            "squircle grid min-w-0 content-start gap-1.5 rounded-xl border border-border bg-surface p-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            "squircle grid min-w-0 content-start gap-1.5 rounded-xl border border-border bg-surface p-2.5 text-start outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           return onMonthSelect ? (
             <button
               key={month}

@@ -79,7 +79,7 @@ function SupportBanner({
             onClick={() => setOpen(!isOpen)}
             aria-label={toggleLabel}
             title={toggleLabel}
-            className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground outline-none not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground outline-hidden not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             <motion.span
               aria-hidden

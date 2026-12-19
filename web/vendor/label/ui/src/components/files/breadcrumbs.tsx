@@ -52,7 +52,7 @@ function Breadcrumbs({
                 title={segment.label}
                 dir="auto"
                 onClick={() => onNavigate(segment.id)}
-                className="min-h-6 max-w-full min-w-0 truncate rounded-md px-1.5 py-0.5 text-muted-foreground outline-none not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=location]:text-foreground"
+                className="min-h-6 max-w-full min-w-0 truncate rounded-md px-1.5 py-0.5 text-muted-foreground outline-hidden not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=location]:text-foreground"
               >
                 {segment.label}
               </button>

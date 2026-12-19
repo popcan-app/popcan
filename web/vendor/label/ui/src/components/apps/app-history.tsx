@@ -101,7 +101,7 @@ function AppHistory({
                       <a
                         href={entry.href}
                         dir="auto"
-                        className="rounded-xs underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        className="rounded-xs underline-offset-2 outline-hidden hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                       >
                         {entry.title}
                       </a>

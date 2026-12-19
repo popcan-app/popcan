@@ -22,7 +22,7 @@ function AppTileGrid({ className, ...props }: AppTileGridProps) {
 }
 
 const tileClass =
-  "grid w-full min-w-0 justify-items-center gap-0.5 rounded-2xl px-3 py-4 text-center outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45"
+  "grid w-full min-w-0 justify-items-center gap-0.5 rounded-2xl px-3 py-4 text-center outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45"
 
 export interface AppTileLabels {
   states: Record<AppState, string>

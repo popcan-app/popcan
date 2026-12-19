@@ -163,7 +163,7 @@ export interface AppSkillCardProps extends Omit<ComponentProps<"section">, "titl
 }
 
 const skillRow =
-  "flex w-full min-w-0 items-center gap-3 rounded-lg px-2.5 py-2 text-start outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0"
+  "flex w-full min-w-0 items-center gap-3 rounded-lg px-2.5 py-2 text-start outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0"
 
 function SkillText({ label, description }: { label: string; description?: string }) {
   return (

@@ -89,7 +89,7 @@ function BottomPanel({
             key={id}
             value={id}
             data-slot="bottom-panel-body"
-            className="min-h-0 flex-1 overflow-auto outline-none [scrollbar-width:thin] focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
+            className="min-h-0 flex-1 overflow-auto outline-hidden [scrollbar-width:thin] focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
           >
             {bodies[id]}
           </TabsContent>
@@ -283,7 +283,7 @@ function ProblemList({
                     type="button"
                     className={cn(
                       row,
-                      "outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring",
+                      "outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring",
                     )}
                     onClick={() => onSelect(problem)}
                   >

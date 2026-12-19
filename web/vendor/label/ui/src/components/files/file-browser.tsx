@@ -134,7 +134,7 @@ const listColumns: readonly { id: FileSortColumn; label: "name" | "size" | "modi
 ]
 
 const nameButton =
-  "flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-md text-start outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+  "flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-md text-start outline-hidden focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
 
 function FileList({
   label,
@@ -213,7 +213,7 @@ function FileList({
                       data-slot="file-list-sort"
                       onClick={() => onSortChange(nextSort(sort, column.id))}
                       className={cn(
-                        "-mx-1.5 inline-flex min-h-6 max-w-full min-w-0 items-center gap-1 rounded-sm px-1.5 outline-none not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+                        "-mx-1.5 inline-flex min-h-6 max-w-full min-w-0 items-center gap-1 rounded-sm px-1.5 outline-hidden not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
                         ariaSort !== "none" && "text-foreground",
                         column.end && "flex-row-reverse",
                       )}
@@ -490,59 +490,60 @@ function FileGrid({
             const isActive = entry.id === activeId
             const actions = entryActions(entry, fileActions, onAction)
             return (
-              <div
-                key={entry.id}
-                role="option"
-                data-slot="file-grid-cell"
-                data-kind={entry.kind}
-                data-state={isChecked ? "checked" : isSelected ? "selected" : undefined}
-                aria-selected={checkable ? isChecked : isSelected}
-                aria-current={(checkable && isSelected) || undefined}
-                aria-keyshortcuts={gridKeyShortcuts(actions)}
-                tabIndex={isActive ? 0 : -1}
-                onFocus={(event) => {
-                  if (event.target === event.currentTarget && focusedId !== entry.id) setFocusedId(entry.id)
-                }}
-                onClick={(event) => {
-                  if (!fromInside(event)) return
-                  setFocusedId(entry.id)
-                  onSelect?.(entry)
-                }}
-                onDoubleClick={(event) => {
-                  if (fromInside(event) && entry.kind === "folder") onOpen?.(entry)
-                }}
-                onContextMenu={(event) => {
-                  if (!fromInside(event) || actions.length === 0) return
-                  event.preventDefault()
-                  setFocusedId(entry.id)
-                  setMenuId(entry.id)
-                }}
-                className="group/cell relative grid min-w-0 gap-1 rounded-xl p-2 text-start text-sm outline-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring data-[state=checked]:bg-primary-soft data-[state=selected]:bg-selected"
-              >
-                {entry.kind === "image" ? (
-                  <FileThumb name={entry.name} src={entry.thumbnailSrc} shape="wide" />
-                ) : (
-                  <FileIcon
-                    name={entry.name}
-                    kind={entry.kind}
-                    size="lg"
-                    className="aspect-4/3 h-auto w-full rounded-lg-plus"
-                  />
-                )}
-                <span className="flex min-w-0 items-center gap-1">
-                  <span className="min-w-0 truncate" dir="auto" title={entry.name}>
-                    {entry.name}
+              <div key={entry.id} role="none" className="group/cell relative min-w-0">
+                <div
+                  role="option"
+                  data-slot="file-grid-cell"
+                  data-kind={entry.kind}
+                  data-state={isChecked ? "checked" : isSelected ? "selected" : undefined}
+                  aria-selected={checkable ? isChecked : isSelected}
+                  aria-current={(checkable && isSelected) || undefined}
+                  aria-keyshortcuts={gridKeyShortcuts(actions)}
+                  tabIndex={isActive ? 0 : -1}
+                  onFocus={(event) => {
+                    if (event.target === event.currentTarget && focusedId !== entry.id) setFocusedId(entry.id)
+                  }}
+                  onClick={(event) => {
+                    if (!fromInside(event)) return
+                    setFocusedId(entry.id)
+                    onSelect?.(entry)
+                  }}
+                  onDoubleClick={(event) => {
+                    if (fromInside(event) && entry.kind === "folder") onOpen?.(entry)
+                  }}
+                  onContextMenu={(event) => {
+                    if (!fromInside(event) || actions.length === 0) return
+                    event.preventDefault()
+                    setFocusedId(entry.id)
+                    setMenuId(entry.id)
+                  }}
+                  className="grid min-w-0 gap-1 rounded-xl p-2 text-start text-sm outline-hidden hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring data-[state=checked]:bg-primary-soft data-[state=selected]:bg-selected"
+                >
+                  {entry.kind === "image" ? (
+                    <FileThumb name={entry.name} src={entry.thumbnailSrc} shape="wide" />
+                  ) : (
+                    <FileIcon
+                      name={entry.name}
+                      kind={entry.kind}
+                      size="lg"
+                      className="aspect-4/3 h-auto w-full rounded-lg-plus"
+                    />
+                  )}
+                  <span className="flex min-w-0 items-center gap-1">
+                    <span className="min-w-0 truncate" dir="auto" title={entry.name}>
+                      {entry.name}
+                    </span>
+                    {entry.sensitive && <Tag tone="warn">{text.sensitive}</Tag>}
                   </span>
-                  {entry.sensitive && <Tag tone="warn">{text.sensitive}</Tag>}
-                </span>
-                <span className="truncate text-muted-foreground tabular-nums">
-                  {entry.kind === "folder" ? text.folder : formatSize(entry.size)}
-                </span>
+                  <span className="truncate text-muted-foreground tabular-nums">
+                    {entry.kind === "folder" ? text.folder : formatSize(entry.size)}
+                  </span>
+                </div>
                 {checkable && (
                   <span
                     aria-hidden
                     className={cn(
-                      "absolute start-2.5 top-2.5 grid size-6 place-items-center opacity-0 group-hover/cell:opacity-100 group-focus-visible/cell:opacity-100",
+                      "absolute start-2.5 top-2.5 grid size-6 place-items-center opacity-0 group-hover/cell:opacity-100 group-has-focus-visible/cell:opacity-100",
                       isChecked && "opacity-100",
                     )}
                   >

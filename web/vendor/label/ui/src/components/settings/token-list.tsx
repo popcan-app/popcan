@@ -435,6 +435,7 @@ function TokenList({
   if (!hasHeader) {
     return (
       <section
+        role="group"
         data-slot="token-list"
         aria-label={label}
         data-layout={layout}
@@ -449,6 +450,7 @@ function TokenList({
 
   return (
     <section
+      role="group"
       data-slot="token-list"
       data-layout={layout}
       aria-label={title ? undefined : label}

@@ -150,7 +150,7 @@ function UpdateCard({
             onClick={() => setOpen(!isOpen)}
             aria-label={toggleLabel}
             title={toggleLabel}
-            className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground outline-none not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground outline-hidden not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             <motion.span
               aria-hidden
@@ -183,7 +183,7 @@ function UpdateCard({
                 href={changelogHref}
                 target="_blank"
                 rel="noreferrer noopener"
-                className="inline-flex max-w-full min-w-0 items-center gap-1 justify-self-start rounded-xs text-xs font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                className="inline-flex max-w-full min-w-0 items-center gap-1 justify-self-start rounded-xs text-xs font-medium text-primary underline-offset-2 outline-hidden hover:underline focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <span className="min-w-0 truncate">{changelogLabel}</span>
                 <ExternalLink aria-hidden className="size-3 shrink-0 rtl:-scale-x-100" />

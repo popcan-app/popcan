@@ -222,7 +222,7 @@ function ReplyComposer({
           placeholder={placeholder}
           disabled={disabled}
           onChange={(event) => setText(event.target.value)}
-          className="min-h-8 min-w-0 flex-1 rounded-md-plus bg-hover px-2.5 text-sm transition-[background-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground/75 not-disabled:hover:bg-selected focus:bg-surface! focus:ring-3 focus:ring-primary-soft disabled:bg-transparent disabled:text-muted-foreground aria-invalid:focus:ring-danger-soft"
+          className="min-h-8 min-w-0 flex-1 rounded-md-plus bg-hover px-2.5 text-sm transition-[background-color,box-shadow] duration-150 outline-hidden placeholder:text-muted-foreground not-disabled:hover:bg-selected focus:bg-surface! focus:ring-3 focus:ring-primary-soft disabled:bg-transparent disabled:text-muted-foreground aria-invalid:focus:ring-danger-soft"
         />
         <Button
           type="submit"

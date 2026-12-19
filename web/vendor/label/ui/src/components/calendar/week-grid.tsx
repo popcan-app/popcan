@@ -75,7 +75,7 @@ function WeekEvent({
   const range = formatTimeRange(event.start, event.end, timeZone, clock)
   const startTime = formatTimeOf(event.start, timeZone, clock)
   const className = cn(
-    "absolute isolate grid min-h-4.5 content-start overflow-hidden rounded-md py-0.75 ps-2 pe-1.5 text-start text-2xs leading-snug text-foreground outline-none before:absolute before:inset-y-0 before:start-0 before:w-0.75 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring",
+    "absolute isolate grid min-h-4.5 content-start overflow-hidden rounded-md py-0.75 ps-2 pe-1.5 text-start text-2xs leading-snug text-foreground outline-hidden before:absolute before:inset-y-0 before:start-0 before:w-0.75 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring",
     toneSoft[tone],
     toneEdge[tone],
     progress.phase === "past" && "opacity-55",
@@ -129,7 +129,7 @@ function WeekEvent({
 function AllDayChip({ event, onSelect }: { event: CalendarEvent; onSelect?: (event: CalendarEvent) => void }) {
   const tone = event.tone ?? "primary"
   const className = cn(
-    "flex min-h-5 w-full min-w-0 items-center gap-1 rounded-sm px-1 text-start text-2xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    "flex min-h-5 w-full min-w-0 items-center gap-1 rounded-sm px-1 text-start text-2xs font-medium outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
     toneSoft[tone],
   )
   const content = (
@@ -245,7 +245,7 @@ function WeekGrid({
               data-slot="week-grid-day-header"
               {...shared}
               onClick={() => onDaySelect(day)}
-              className="grid min-w-0 justify-items-center gap-px rounded-md py-0.5 outline-none not-disabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
+              className="grid min-w-0 justify-items-center gap-px rounded-md py-0.5 outline-hidden not-disabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
             >
               {content}
             </button>

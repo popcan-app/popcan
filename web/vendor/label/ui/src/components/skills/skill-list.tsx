@@ -123,7 +123,7 @@ function SkillList({
                     aria-current={selected || undefined}
                     className={cn(
                       row,
-                      "outline-none not-disabled:hover:bg-hover aria-[current=true]:bg-selected focus-visible:outline-2 focus-visible:outline-ring",
+                      "outline-hidden not-disabled:hover:bg-hover aria-[current=true]:bg-selected focus-visible:outline-2 focus-visible:outline-ring",
                     )}
                     onClick={() => onSelect(skill.id)}
                   >

@@ -88,7 +88,7 @@ function AppListGroup({ label, tone = "neutral", count, className, children, ...
 }
 
 const rowClass =
-  "flex w-full min-w-0 items-center text-start outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45 aria-[current=page]:bg-selected"
+  "flex w-full min-w-0 items-center text-start outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45 aria-[current=page]:bg-selected"
 
 export interface UpdateMarkProps extends Omit<ComponentProps<"span">, "children"> {
   label?: string

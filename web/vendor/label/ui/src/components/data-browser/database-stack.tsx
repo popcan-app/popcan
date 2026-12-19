@@ -72,7 +72,7 @@ function DatabaseStack({
       aria-pressed={selected}
       aria-label={`${name}, ${countLabel(files.length)}`}
       className={cn(
-        "squircle group relative block w-full min-w-0 rounded-lg-plus text-start outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-45",
+        "squircle group relative block w-full min-w-0 rounded-lg-plus text-start outline-hidden focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-45",
         offsetClass[layers],
         className,
       )}

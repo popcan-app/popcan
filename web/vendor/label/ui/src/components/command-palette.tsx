@@ -2,11 +2,12 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react"
 import { filterCommands, maxQueryLength, type Command, type CommandGroup } from "../lib/match"
 import { dialogBox, menuLabel, scrim } from "../lib/overlay"
+import { useReturnFocus } from "../lib/return-focus"
 import { cn } from "../lib/utils"
 import { Kbd } from "./kbd"
 
 const paletteItem =
-  "group/palette-item flex min-h-8 min-w-0 items-center gap-2.5 rounded-md px-2.5 text-sm outline-none select-none data-highlighted:bg-primary data-highlighted:text-primary-foreground data-disabled:opacity-45 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground data-highlighted:[&>svg]:text-current"
+  "group/palette-item flex min-h-8 min-w-0 items-center gap-2.5 rounded-md px-2.5 text-sm outline-hidden select-none data-highlighted:bg-primary data-highlighted:text-primary-foreground data-disabled:opacity-45 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground data-highlighted:[&>svg]:text-current"
 
 export interface PaletteCommand extends Command {
   description?: string
@@ -59,8 +60,8 @@ function PaletteBody({ groups, onSelect, placeholder, emptyText, limit, label }:
         <input
           role="combobox"
           aria-label={label}
-          aria-expanded={flat.length > 0}
-          aria-controls={listId}
+          aria-expanded={visible.length > 0}
+          aria-controls={visible.length > 0 ? listId : undefined}
           aria-autocomplete="list"
           aria-activedescendant={activeItem ? optionId(activeItem.id) : undefined}
           autoComplete="off"
@@ -74,20 +75,21 @@ function PaletteBody({ groups, onSelect, placeholder, emptyText, limit, label }:
             setActive(0)
           }}
           onKeyDown={onKeyDown}
-          className="min-h-11.5 min-w-0 flex-1 bg-transparent px-4 text-[length:calc(var(--text-base)*1.07)] outline-none placeholder:text-muted-foreground/75"
+          className="min-h-11.5 min-w-0 flex-1 bg-transparent px-4 text-[length:calc(var(--text-base)*1.07)] outline-hidden placeholder:text-muted-foreground"
         />
       </div>
+      {visible.length === 0 && (
+        <p role="status" className="px-3 py-6 text-center text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          {emptyText}
+        </p>
+      )}
       <div
         id={listId}
         role="listbox"
         aria-label={label}
+        hidden={visible.length === 0}
         className="max-h-[min(60dvh,21.25rem)] min-h-0 overflow-y-auto p-1.5 [scrollbar-width:thin]"
       >
-        {visible.length === 0 && (
-          <p role="status" className="px-3 py-6 text-center text-sm text-muted-foreground [overflow-wrap:anywhere]">
-            {emptyText}
-          </p>
-        )}
         {visible.map((group) => (
           <div key={group.id} role="group" aria-labelledby={`${base}-group-${group.id}`}>
             <div id={`${base}-group-${group.id}`} className={menuLabel}>
@@ -179,6 +181,7 @@ function CommandPalette({
   limit = 50,
   className,
 }: CommandPaletteProps) {
+  const returnFocus = useReturnFocus()
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -186,6 +189,7 @@ function CommandPalette({
         <DialogPrimitive.Content
           data-slot="command-palette"
           aria-describedby={undefined}
+          {...returnFocus}
           className={cn(
             dialogBox,
             "mt-[14dvh] mb-auto max-w-140 rounded-2xl bg-popover/90 inset-ring-border/80 backdrop-blur-glass backdrop-saturate-150",

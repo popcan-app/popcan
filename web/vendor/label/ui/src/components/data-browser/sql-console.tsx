@@ -154,7 +154,7 @@ function SqlConsole({
                   title={capText(item, 2000).text}
                   disabled={!onHistorySelect}
                   onClick={() => onHistorySelect?.(item)}
-                  className="flex min-h-7 w-full min-w-0 items-center rounded-md px-2 text-start outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45"
+                  className="flex min-h-7 w-full min-w-0 items-center rounded-md px-2 text-start outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45"
                 >
                   <span className="min-w-0 truncate font-mono text-xs" dir="ltr">
                     {previewCellText(item, 200)}

@@ -85,7 +85,7 @@ function Thumb({ index, value, labelId, hiddenId, id, name, ownName, describedBy
         aria-invalid={invalid || undefined}
         aria-valuetext={valueText?.(value, index)}
         className={cn(
-          "relative block size-4 rounded-full bg-surface shadow-indicator inset-ring inset-ring-input outline-none before:absolute before:-inset-1",
+          "relative block size-4 rounded-full bg-surface shadow-indicator inset-ring inset-ring-input outline-hidden before:absolute before:-inset-1",
           "focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:inset-ring-ring",
           invalid && "inset-ring-danger",
         )}

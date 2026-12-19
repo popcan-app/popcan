@@ -47,7 +47,7 @@ function BackupDeviceRow({
       aria-pressed={selected}
       onClick={onSelect}
       className={cn(
-        "squircle grid w-full min-w-0 grid-cols-[minmax(8.75rem,13.75rem)_minmax(0,1fr)] items-center gap-3.5 rounded-lg bg-surface px-3 py-2.5 text-start inset-ring inset-ring-border outline-none",
+        "squircle grid w-full min-w-0 grid-cols-[minmax(8.75rem,13.75rem)_minmax(0,1fr)] items-center gap-3.5 rounded-lg bg-surface px-3 py-2.5 text-start inset-ring inset-ring-border outline-hidden",
         "not-disabled:hover:bg-hover focus-visible:ring-3 focus-visible:ring-ring/40 aria-pressed:inset-ring-2 aria-pressed:inset-ring-primary disabled:opacity-45",
         className,
       )}

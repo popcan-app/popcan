@@ -132,7 +132,7 @@ function DiffView({
           aria-label={label}
           tabIndex={0}
           className={cn(
-            "min-w-0 overflow-auto border-t border-border py-1 outline-none [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            "min-w-0 overflow-auto border-t border-border py-1 outline-hidden [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
             heights[maxHeight],
           )}
         >

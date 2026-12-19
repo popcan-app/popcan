@@ -285,7 +285,7 @@ function MessageView({
                 </>
               )
               const itemClass =
-                "flex max-w-64 min-w-0 items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-ring"
+                "flex max-w-64 min-w-0 items-center gap-2 rounded-lg bg-surface-2 px-2.5 py-1.5 outline-hidden focus-visible:outline-2 focus-visible:outline-ring"
               return (
                 <li key={file.id} className="min-w-0 max-w-full">
                   {onOpenAttachment ? (

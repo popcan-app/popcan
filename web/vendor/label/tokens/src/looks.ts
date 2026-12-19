@@ -14,6 +14,7 @@ export const looks = [
   { id: "cherry", name: "Cherry", scheme: "light" },
   { id: "tonic", name: "Tonic", scheme: "light" },
   { id: "grape", name: "Grape", scheme: "dark" },
+  { id: "contrast", name: "Contrast", scheme: "light" },
 ] as const satisfies readonly Look[]
 
 export type LookId = (typeof looks)[number]["id"]
@@ -31,4 +32,41 @@ export function lookAttributes(id: LookId): { "data-look": LookId; "data-scheme"
 
 export function applyLook(element: HTMLElement, id: LookId): void {
   for (const [name, value] of Object.entries(lookAttributes(id))) element.setAttribute(name, value)
+}
+
+export const densities = ["compact", "comfortable", "large"] as const
+
+export type Density = (typeof densities)[number]
+
+export const contrastModes = ["auto", "more", "normal"] as const
+
+export type ContrastMode = (typeof contrastModes)[number]
+
+export const transparencyModes = ["auto", "reduce"] as const
+
+export type TransparencyMode = (typeof transparencyModes)[number]
+
+export interface Appearance {
+  density?: Density
+  contrast?: ContrastMode
+  transparency?: TransparencyMode
+}
+
+export function appearanceAttributes({
+  density = "comfortable",
+  contrast = "auto",
+  transparency = "auto",
+}: Appearance): Record<"data-density" | "data-contrast" | "data-transparency", string | undefined> {
+  return {
+    "data-density": density === "comfortable" ? undefined : density,
+    "data-contrast": contrast === "auto" ? undefined : contrast,
+    "data-transparency": transparency === "auto" ? undefined : transparency,
+  }
+}
+
+export function applyAppearance(element: HTMLElement, appearance: Appearance): void {
+  for (const [name, value] of Object.entries(appearanceAttributes(appearance))) {
+    if (value === undefined) element.removeAttribute(name)
+    else element.setAttribute(name, value)
+  }
 }

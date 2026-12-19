@@ -141,6 +141,7 @@ function KpiTile({
   const DeltaIcon = delta ? directionIcons[delta.direction] : null
   return (
     <section
+      role="group"
       data-slot="kpi-tile"
       aria-label={label}
       aria-busy={loading || undefined}

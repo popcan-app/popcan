@@ -183,6 +183,7 @@ function PasskeyList({
 
   return (
     <section
+      role="group"
       data-slot="passkey-list"
       aria-label={label}
       aria-busy={loading || undefined}

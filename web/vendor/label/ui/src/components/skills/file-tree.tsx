@@ -144,7 +144,7 @@ function FileTree({
                   : `max(0.375rem, calc(${row.level - 2} * 1.25rem + 1.75rem))`,
               }}
               className={cn(
-                "flex min-h-6.5 min-w-0 items-center gap-1.5 rounded-md pe-1.5 text-sm outline-none select-none hover:bg-hover",
+                "flex min-h-6.5 min-w-0 items-center gap-1.5 rounded-md pe-1.5 text-sm outline-hidden select-none hover:bg-hover",
                 "focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring aria-selected:bg-selected",
                 "[&_svg]:size-3.5 [&_svg]:shrink-0",
               )}

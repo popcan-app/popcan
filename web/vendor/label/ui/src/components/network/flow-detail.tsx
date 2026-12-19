@@ -100,7 +100,7 @@ function FlowBody({ message, maxChars, labels }: BodyProps) {
         data-slot="flow-detail-body"
         dir="auto"
         tabIndex={0}
-        className="max-h-80 min-w-0 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-xs/5 whitespace-pre-wrap outline-none select-text [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring"
+        className="max-h-80 min-w-0 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-xs/5 whitespace-pre-wrap outline-hidden select-text [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring"
       >
         {preview.text}
       </pre>

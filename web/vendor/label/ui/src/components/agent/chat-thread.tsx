@@ -212,7 +212,7 @@ function ChatThread({
       tabIndex={0}
       onScroll={handleScroll}
       className={cn(
-        "min-h-0 min-w-0 overflow-y-auto outline-none [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        "min-h-0 min-w-0 overflow-y-auto outline-hidden [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         className,
       )}
       {...props}

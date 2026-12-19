@@ -95,7 +95,7 @@ function CodeView({
         aria-label={editable ? undefined : label}
         aria-describedby={!editable && marks.length > 0 ? summaryId : undefined}
         tabIndex={editable ? undefined : 0}
-        className="min-h-0 min-w-0 flex-1 overflow-auto font-mono text-xs leading-5 outline-none [scrollbar-width:thin] focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
+        className="min-h-0 min-w-0 flex-1 overflow-auto font-mono text-xs leading-5 outline-hidden [scrollbar-width:thin] focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
       >
         <div dir="ltr" className="relative grid min-h-full w-max min-w-full grid-cols-[auto_minmax(0,1fr)]">
           <div
@@ -149,7 +149,7 @@ function CodeView({
                 autoComplete="off"
                 autoCorrect="off"
                 dir="ltr"
-                className="relative block min-h-full w-full min-w-full resize-none overflow-hidden bg-transparent py-2.5 ps-3.5 pe-3.5 font-mono text-xs leading-5 whitespace-pre outline-none field-sizing-content focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
+                className="relative block min-h-full w-full min-w-full resize-none overflow-hidden bg-transparent py-2.5 ps-3.5 pe-3.5 font-mono text-xs leading-5 whitespace-pre outline-hidden field-sizing-content focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
                 onChange={(event) => onValueChange?.(event.currentTarget.value)}
                 onSelect={reportLine}
               />

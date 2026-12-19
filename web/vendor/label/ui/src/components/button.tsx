@@ -125,10 +125,13 @@ function IconButton({ label, size = "md", variant = "quiet", className, title, c
       title={title ?? label}
       variant={variant}
       tilt={5}
-      className={cn("px-0 [&_svg]:size-4", iconSizes[size], className)}
+      className={cn("px-0 [&_svg]:size-4 large:w-auto large:gap-1.5 large:px-2.5", iconSizes[size], className)}
       {...props}
     >
       {children}
+      <span data-slot="icon-button-label" aria-hidden className="hidden truncate large:inline">
+        {label}
+      </span>
     </Button>
   )
 }

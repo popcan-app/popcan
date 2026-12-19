@@ -89,12 +89,12 @@ export interface SkillDetailProps extends Omit<ComponentProps<"article">, "child
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId()
   return (
-    <section data-slot="skill-detail-section" aria-labelledby={id} className="grid min-w-0 gap-2">
+    <div role="group" data-slot="skill-detail-section" aria-labelledby={id} className="grid min-w-0 gap-2">
       <h3 id={id} className="mx-1 min-w-0 truncate text-2xs font-semibold text-muted-foreground">
         {title}
       </h3>
       {children}
-    </section>
+    </div>
   )
 }
 

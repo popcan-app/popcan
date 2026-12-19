@@ -78,7 +78,7 @@ function AppUpdateAction({
       aria-label={app}
       tabIndex={-1}
       className={cn(
-        "grid rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-w-44 min-w-0 shrink-0 justify-items-end gap-1 text-end",
+        "grid rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring max-w-44 min-w-0 shrink-0 justify-items-end gap-1 text-end",
         className,
       )}
       {...props}
@@ -306,7 +306,7 @@ function AppUpdateRow({
             <a
               href={href}
               dir="auto"
-              className="rounded-xs underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="rounded-xs underline-offset-2 outline-hidden hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               {name}
             </a>

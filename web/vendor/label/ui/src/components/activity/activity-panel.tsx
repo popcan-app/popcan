@@ -84,7 +84,7 @@ function ActivityPanel({
               aria-expanded={isOpen}
               aria-controls={isOpen ? bodyId : undefined}
               onClick={() => setOpen(!isOpen)}
-              className="-ms-1.5 flex min-h-6 max-w-full min-w-0 items-center gap-1 rounded-md px-1.5 text-start outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+              className="-ms-1.5 flex min-h-6 max-w-full min-w-0 items-center gap-1 rounded-md px-1.5 text-start outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
             >
               <span className={titleClass}>{title}</span>
               <motion.span
@@ -171,7 +171,7 @@ function ActivitySection({
             type="button"
             data-slot="activity-section-more"
             onClick={onShowAll}
-            className="flex min-h-6.5 min-w-0 items-center rounded-md px-1.5 text-start text-2xs font-medium text-muted-foreground outline-none not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="flex min-h-6.5 min-w-0 items-center rounded-md px-1.5 text-start text-2xs font-medium text-muted-foreground outline-hidden not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             <span className="min-w-0 truncate tabular-nums">{moreLabel(hidden)}</span>
           </button>

@@ -4,7 +4,7 @@ export const popover =
 export const menuContent = `${popover} rounded-lg-plus max-w-80 min-w-50 overflow-x-hidden overflow-y-auto p-1.25 [scrollbar-width:thin]`
 
 export const menuItem =
-  "relative flex min-h-7 min-w-0 items-center gap-2.5 rounded-sm-plus px-2.5 text-sm outline-none select-none data-highlighted:bg-primary data-highlighted:text-primary-foreground data-disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground data-highlighted:[&_svg]:text-current"
+  "relative flex min-h-7 min-w-0 items-center gap-2.5 rounded-sm-plus px-2.5 text-sm outline-hidden select-none data-highlighted:bg-primary data-highlighted:text-primary-foreground data-disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground data-highlighted:[&_svg]:text-current"
 
 export const menuItemDanger =
   "text-danger data-highlighted:bg-danger data-highlighted:text-danger-foreground [&_svg]:text-current"
@@ -28,7 +28,7 @@ export const scrim =
 export const dialogSizes = { sm: "max-w-sm", md: "max-w-115", lg: "max-w-2xl" } as const
 
 export const dialogBox =
-  "fixed inset-0 z-50 m-auto flex h-fit max-h-[85dvh] w-[calc(100%-1.5rem)] min-w-0 flex-col overflow-hidden rounded-2xl bg-popover text-popover-foreground shadow-overlay inset-ring inset-ring-border/70 outline-none animate-dialog-in data-[state=closed]:animate-dialog-out [--pop-y:8px]"
+  "fixed inset-0 z-50 m-auto flex h-fit max-h-[85dvh] w-[calc(100%-1.5rem)] min-w-0 flex-col overflow-hidden rounded-2xl bg-popover text-popover-foreground shadow-overlay inset-ring inset-ring-border/70 outline-hidden animate-dialog-in data-[state=closed]:animate-dialog-out [--pop-y:8px]"
 
 export const dialogPanel =
   "mt-[10dvh] mb-auto max-h-[80dvh] rounded-3xl squircle-strong bg-popover/96 shadow-dialog inset-ring-0 backdrop-blur-glass backdrop-saturate-150 [&_[data-variant=secondary]]:bg-hover [&_[data-variant=secondary]]:shadow-none"

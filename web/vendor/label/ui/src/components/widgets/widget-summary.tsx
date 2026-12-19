@@ -35,7 +35,7 @@ function WidgetSummary({
       data-accent={accent}
       type={type}
       className={cn(
-        "group/widget squircle relative isolate flex min-h-29.5 min-w-0 flex-col justify-between gap-0.5 overflow-hidden rounded-3xl p-3.5 text-start shadow-tile outline-none",
+        "group/widget squircle relative isolate flex min-h-29.5 min-w-0 flex-col justify-between gap-0.5 overflow-hidden rounded-3xl p-3.5 text-start shadow-tile outline-hidden",
         "transition-shadow not-disabled:hover:shadow-float focus-visible:ring-3 focus-visible:ring-ring/40 motion-reduce:transition-none",
         accentVars[accent],
         toneClasses[toneShown],

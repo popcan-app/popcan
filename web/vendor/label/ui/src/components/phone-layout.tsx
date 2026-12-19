@@ -111,7 +111,7 @@ function PhoneLayout({
           aria-label={listLabel}
           tabIndex={-1}
           className={cn(
-            "min-h-0 min-w-0 overflow-auto bg-background outline-none [scrollbar-width:thin]",
+            "min-h-0 min-w-0 overflow-auto bg-background outline-hidden [scrollbar-width:thin]",
             listByMode[mode],
             showingDetail && hiddenByMode[mode],
           )}
@@ -127,7 +127,7 @@ function PhoneLayout({
           animate={{ "--push": showingDetail ? 0 : 1 }}
           transition={showingDetail ? enter : leave}
           className={cn(
-            "flex min-h-0 min-w-0 flex-col bg-surface outline-none",
+            "flex min-h-0 min-w-0 flex-col bg-surface outline-hidden",
             pushByMode[mode],
             !showingDetail && hiddenByMode[mode],
           )}

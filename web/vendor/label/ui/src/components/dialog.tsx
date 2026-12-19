@@ -2,6 +2,7 @@ import { X } from "lucide-react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import type { ComponentProps, ReactNode } from "react"
 import { dialogActions, dialogBox, dialogPanel, dialogSizes, dialogTitle, scrim } from "../lib/overlay"
+import { useReturnFocus } from "../lib/return-focus"
 import { cn } from "../lib/utils"
 import { IconButton } from "./button"
 
@@ -35,8 +36,11 @@ function DialogContent({
   showClose = false,
   className,
   children,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: DialogContentProps) {
+  const returnFocus = useReturnFocus({ onOpenAutoFocus, onCloseAutoFocus })
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay data-slot="dialog-overlay" className={scrim} />
@@ -44,6 +48,7 @@ function DialogContent({
         data-slot="dialog"
         {...(description ? {} : { "aria-describedby": undefined })}
         className={cn(dialogBox, dialogSizes[size], dialogPanel, className)}
+        {...returnFocus}
         {...props}
       >
         <div data-slot="dialog-header" className="flex min-w-0 items-start gap-3 px-5 pt-5 last:pb-5">

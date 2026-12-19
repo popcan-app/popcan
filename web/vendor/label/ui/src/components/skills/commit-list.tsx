@@ -113,7 +113,7 @@ function CommitList({
                   {onSelect ? (
                     <button
                       type="button"
-                      className="flex min-w-0 flex-1 rounded-md outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+                      className="flex min-w-0 flex-1 rounded-md outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
                       onClick={() => onSelect(commit.hash)}
                     >
                       {body}

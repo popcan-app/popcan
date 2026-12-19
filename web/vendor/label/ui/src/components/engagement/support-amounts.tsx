@@ -129,7 +129,7 @@ function SupportAmounts({
                 "squircle grid min-h-14 min-w-0 content-center justify-items-center gap-px rounded-lg bg-surface px-1 py-2.5 shadow-raise",
                 "not-disabled:hover:bg-[color-mix(in_oklab,var(--color-brand)_4%,var(--color-surface))] disabled:opacity-45",
                 "data-[state=checked]:bg-[color-mix(in_oklab,var(--color-brand)_8%,var(--color-surface))] data-[state=checked]:ring-2 data-[state=checked]:ring-brand",
-                "focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none",
+                "focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-hidden",
               )}
             >
               <span

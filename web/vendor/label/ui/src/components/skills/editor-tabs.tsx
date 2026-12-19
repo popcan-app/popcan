@@ -99,7 +99,7 @@ function EditorTabs({
                 data-id={tab.id}
                 aria-current={current ? "page" : undefined}
                 title={tab.title ?? tab.label}
-                className="flex min-h-7.5 max-w-50 min-w-0 flex-1 items-center gap-1.5 rounded-t-md ps-2.5 pe-1 outline-none not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:size-3.5 [&_svg]:shrink-0"
+                className="flex min-h-7.5 max-w-50 min-w-0 flex-1 items-center gap-1.5 rounded-t-md ps-2.5 pe-1 outline-hidden not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:size-3.5 [&_svg]:shrink-0"
                 onClick={() => onValueChange?.(tab.id)}
                 onKeyDown={(event) => {
                   if (onClose && event.key === "Delete") {
@@ -125,7 +125,7 @@ function EditorTabs({
                   data-slot="editor-tab-close"
                   aria-label={closeLabel(tab.label)}
                   title={closeLabel(tab.label)}
-                  className="me-1 grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground outline-none not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-3.5"
+                  className="me-1 grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground outline-hidden not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-3.5"
                   onClick={() => onClose(tab.id)}
                 >
                   <X aria-hidden />

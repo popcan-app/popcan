@@ -94,7 +94,7 @@ function runColumns({ onOpen, openLabel, resultLabels, headers }: ColumnOptions)
           <button
             type="button"
             aria-label={openLabel(run.label)}
-            className="max-w-full truncate rounded-xs underline-offset-2 outline-none not-disabled:hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+            className="max-w-full truncate rounded-xs underline-offset-2 outline-hidden not-disabled:hover:underline focus-visible:outline-2 focus-visible:outline-ring"
             onClick={() => onOpen(run.id)}
           >
             {run.label}

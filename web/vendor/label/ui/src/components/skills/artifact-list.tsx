@@ -123,7 +123,7 @@ function ArtifactList({
                     type="button"
                     className={cn(
                       main,
-                      "outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring",
+                      "outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring",
                     )}
                     onClick={() => onOpen(artifact.id)}
                   >

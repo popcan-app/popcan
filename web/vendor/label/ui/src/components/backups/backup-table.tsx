@@ -143,7 +143,8 @@ function backupColumns({
   return [
     {
       id: "pinned",
-      header: "",
+      header: labels.pinned,
+      headerHidden: true,
       className: "w-7",
       cell: (row) =>
         row.pinned ? (

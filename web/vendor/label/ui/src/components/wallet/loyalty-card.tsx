@@ -111,7 +111,7 @@ function LoyaltyCardStackItem({ card }: { card: LoyaltyCard }) {
         onKeyUp={press.handlers.onKeyUp}
         onBlur={press.handlers.onBlur}
         className={cn(
-          "relative -mt-13 block w-full min-w-0 rounded-2xl text-start outline-none first:mt-0",
+          "relative -mt-13 block w-full min-w-0 rounded-2xl text-start outline-hidden first:mt-0",
           "transition-[translate] not-disabled:hover:-translate-y-1 motion-reduce:transition-none",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
           "data-[state=checked]:mb-14 data-[state=checked]:outline-2 data-[state=checked]:outline-offset-2 data-[state=checked]:outline-ring",

@@ -136,7 +136,7 @@ function LauncherTile({ app, variant, active, actions, labels, onFocusTile, onOp
       onFocus={() => onFocusTile(app.id)}
       onClick={() => onOpen?.(app)}
       className={cn(
-        "flex size-full min-w-0 flex-col items-center text-center outline-none focus-visible:outline-2 focus-visible:outline-ring",
+        "flex size-full min-w-0 flex-col items-center text-center outline-hidden focus-visible:outline-2 focus-visible:outline-ring",
         tileClasses[variant],
       )}
     >

@@ -40,7 +40,7 @@ function AppTabs({ label, tabs, value, onValueChange, className, ...props }: App
                 "data-slot": "app-tab",
                 "aria-current": current ? "page" : undefined,
                 className:
-                  "relative isolate inline-flex min-h-7 min-w-0 flex-auto shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:text-foreground",
+                  "relative isolate inline-flex min-h-7 min-w-0 flex-auto shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground outline-hidden hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=page]:text-foreground",
                 children: (
                   <>
                     <Indicator active={current} className="bg-surface shadow-indicator" />
@@ -116,7 +116,7 @@ function AppHeader({
           "aria-label": labels.back,
           "data-slot": "app-header-back",
           className: cn(
-            "-ms-1.5 grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-5",
+            "-ms-1.5 grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground outline-hidden hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-5",
             !back.always && "@3xl/phone-layout:hidden",
           ),
           children: <ArrowLeft aria-hidden className="rtl:-scale-x-100" />,
@@ -166,7 +166,7 @@ function AppUpdateLink({ label, href, onClick, className }: AppUpdateLinkProps) 
     onClick,
     "data-slot": "app-update-link",
     className: cn(
-      "inline-flex min-h-7.5 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-ok ps-2 pe-3 text-sm font-semibold text-surface outline-none hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:size-3.5 [&_svg]:shrink-0",
+      "inline-flex min-h-7.5 max-w-full min-w-0 items-center gap-1.5 rounded-full bg-ok ps-2 pe-3 text-sm font-semibold text-surface outline-hidden hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&_svg]:size-3.5 [&_svg]:shrink-0",
       className,
     ),
     children: (

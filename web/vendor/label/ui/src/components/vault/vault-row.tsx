@@ -43,7 +43,7 @@ function VaultRow({
       type={type}
       aria-current={selected || undefined}
       className={cn(
-        "flex min-h-11.5 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-start text-sm outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45 aria-[current=true]:bg-selected",
+        "flex min-h-11.5 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-start text-sm outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45 aria-[current=true]:bg-selected",
         className,
       )}
       {...props}

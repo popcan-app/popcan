@@ -11,6 +11,7 @@
   --surface: #ffffff;
   --surface-2: #efeeea;
   --border: #e4e2dc;
+  --control: #858586;
   --muted-foreground: #62615c;
   --primary: #3b4fd8;
   --primary-foreground: #ffffff;
@@ -20,7 +21,7 @@
   --agent: #ae4c0a;
   --agent-foreground: #ffffff;
   --agent-soft: #fbebdf;
-  --ok: #0e7a45;
+  --ok: #0b6f3e;
   --warn: #8f5c00;
   --danger: #bf2d2a;
   --danger-foreground: #ffffff;
@@ -37,6 +38,7 @@
   --surface: #1c1c1f;
   --surface-2: #26262a;
   --border: #2c2c31;
+  --control: #737373;
   --muted-foreground: #a3a19b;
   --primary: #8c9aff;
   --primary-foreground: #10143a;
@@ -63,6 +65,7 @@
   --surface: #211814;
   --surface-2: #2c211b;
   --border: #382a22;
+  --control: #79706a;
   --muted-foreground: #bfaa9b;
   --primary: #e3a14f;
   --primary-foreground: #2a1606;
@@ -89,6 +92,7 @@
   --surface: #fcfdf8;
   --surface-2: #e9eddd;
   --border: #dce2cb;
+  --control: #7e8478;
   --muted-foreground: #525d47;
   --primary: #3f7d12;
   --primary-foreground: #ffffff;
@@ -115,6 +119,7 @@
   --surface: #fffbfb;
   --surface-2: #f3e7e7;
   --border: #ead8d8;
+  --control: #8a7e80;
   --muted-foreground: #6b5155;
   --primary: #c2185b;
   --primary-foreground: #ffffff;
@@ -124,7 +129,7 @@
   --agent: #5b4bd1;
   --agent-foreground: #ffffff;
   --agent-soft: #e8e4fb;
-  --ok: #1d7a46;
+  --ok: #186f3f;
   --warn: #8a5a00;
   --danger: #b42318;
   --danger-foreground: #ffffff;
@@ -141,6 +146,7 @@
   --surface: #fafbfc;
   --surface-2: #e3e6ea;
   --border: #d5dae0;
+  --control: #7c7e81;
   --muted-foreground: #4d5560;
   --primary: #1b1f24;
   --primary-foreground: #ffffff;
@@ -150,7 +156,7 @@
   --agent: #b83d0b;
   --agent-foreground: #ffffff;
   --agent-soft: #fce9de;
-  --ok: #1b7a43;
+  --ok: #166f3c;
   --warn: #855a00;
   --danger: #c62828;
   --danger-foreground: #ffffff;
@@ -167,6 +173,7 @@
   --surface: #1b172b;
   --surface-2: #251f3a;
   --border: #2f2848;
+  --control: #726e82;
   --muted-foreground: #aaa3c6;
   --primary: #b9a2ff;
   --primary-foreground: #1a1036;
@@ -184,6 +191,51 @@
   --stage-foreground: #eeeaff;
   --shadow-tint: 0 0 0;
   --highlight: 0.05;
+}
+
+[data-look="contrast"] {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #000000;
+  --surface: #ffffff;
+  --surface-2: #ededed;
+  --border: #6b6b6b;
+  --control: #4d4d4d;
+  --muted-foreground: #383838;
+  --primary: #0030b8;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e3e9ff;
+  --brand: #001f80;
+  --brand-foreground: #ffffff;
+  --agent: #7a2d00;
+  --agent-foreground: #ffffff;
+  --agent-soft: #fff0e6;
+  --ok: #005c2a;
+  --warn: #663f00;
+  --danger: #a1000a;
+  --danger-foreground: #ffffff;
+  --stage: #000000;
+  --stage-foreground: #ffffff;
+  --shadow-tint: 0 0 0;
+  --highlight: 0;
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="normal"]),
+  :root:not([data-contrast="normal"]) [data-look] {
+    --muted-foreground: color-mix(in oklab, var(--foreground) 82%, var(--background));
+    --border: color-mix(in oklab, var(--foreground) 55%, var(--background));
+    --control: color-mix(in oklab, var(--foreground) 72%, var(--background));
+    --highlight: 0;
+  }
+}
+
+[data-contrast="more"],
+[data-contrast="more"] [data-look] {
+  --muted-foreground: color-mix(in oklab, var(--foreground) 82%, var(--background));
+  --border: color-mix(in oklab, var(--foreground) 55%, var(--background));
+  --control: color-mix(in oklab, var(--foreground) 72%, var(--background));
+  --highlight: 0;
 }
 
 :root,

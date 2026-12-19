@@ -14,6 +14,7 @@ const kit = {} as {
   eventStatus: typeof K.eventStatusLabels
   keyboardMode: typeof K.keyboardModeLabels
   vaultKind: typeof K.vaultKindLabels
+  a11yModeBadge: typeof K.a11yModeBadgeLabels
   accessMatrix: typeof K.accessMatrixLabels
   accountCard: typeof K.accountCardLabels
   achievementCan: typeof K.achievementCanLabels
@@ -69,6 +70,7 @@ const kit = {} as {
   callView: typeof K.callViewLabels
   cameraInputCard: typeof K.cameraInputCardLabels
   capabilityPicker: typeof K.capabilityPickerLabels
+  captionsPanel: typeof K.captionsPanelLabels
   captureWindow: typeof K.captureWindowLabels
   cardView: typeof K.cardViewLabels
   changeHistory: typeof K.changeHistoryLabels
@@ -94,6 +96,7 @@ const kit = {} as {
   dataGrid: typeof K.dataGridLabels
   dataTable: typeof K.dataTableLabels
   deleteFilesDialog: typeof K.deleteFilesDialogLabels
+  deviceA11yMirror: typeof K.deviceA11yMirrorLabels
   deviceCode: typeof K.deviceCodeLabels
   deviceInspector: typeof K.deviceInspectorLabels
   devicePicker: typeof K.devicePickerLabels
@@ -115,6 +118,7 @@ const kit = {} as {
   gitPanel: typeof K.gitPanelLabels
   gitStatusMark: typeof K.gitStatusMarkLabels
   goalMeter: typeof K.goalMeterLabels
+  gridOverlay: typeof K.gridOverlayLabels
   headersViewer: typeof K.headersViewerLabels
   hostList: typeof K.hostListLabels
   inlineConfirm: typeof K.inlineConfirmLabels
@@ -154,6 +158,7 @@ const kit = {} as {
   notesList: typeof K.notesListLabels
   notificationDetailHeader: typeof K.notificationDetailHeaderLabels
   notificationRow: typeof K.notificationRowLabels
+  numberOverlay: typeof K.numberOverlayLabels
   oauthConsent: typeof K.oauthConsentLabels
   observationList: typeof K.observationListLabels
   offerCard: typeof K.offerCardLabels
@@ -251,6 +256,7 @@ const kit = {} as {
   usageMeter: typeof K.usageMeterLabels
   valueViewer: typeof K.valueViewerLabels
   variablesForm: typeof K.variablesFormLabels
+  voiceControl: typeof K.voiceControlLabels
   voicemailPlayer: typeof K.voicemailPlayerLabels
   vpnConnectionCard: typeof K.vpnConnectionCardLabels
   walletFace: typeof K.walletFaceLabels
@@ -313,6 +319,10 @@ Object.assign(kit, widgetKit, {
 })
 
 Object.assign(kit, {
+  a11yModeBadge: {
+    on: t("ui.a11yModeBadge.on"),
+    paused: (app) => t("ui.a11yModeBadge.paused", { app: app == null ? "none" : String(app) }),
+  } satisfies typeof K.a11yModeBadgeLabels,
   accessMatrix: {
     who: t("ui.accessMatrix.who"),
     empty: t("ui.accessMatrix.empty"),
@@ -628,6 +638,7 @@ Object.assign(kit, {
     sidebarLabel: t("ui.appWindow.sidebarLabel"),
     inspectorLabel: t("ui.appWindow.inspectorLabel"),
     resizeLabel: (pane) => t("ui.appWindow.resizeLabel", { pane: pane }),
+    skipLabel: t("ui.appWindow.skipLabel"),
   } satisfies typeof K.appWindowLabels,
   artifactList: {
     emptyTitle: t("ui.artifactList.emptyTitle"),
@@ -838,6 +849,14 @@ Object.assign(kit, {
     groupLabel: (group) => t("ui.capabilityPicker.groupLabel", { group: group }),
     emptyText: t("ui.capabilityPicker.emptyText"),
   } satisfies typeof K.capabilityPickerLabels,
+  captionsPanel: {
+    title: t("ui.captionsPanel.title"),
+    history: t("ui.captionsPanel.history"),
+    live: t("ui.captionsPanel.live"),
+    paused: t("ui.captionsPanel.paused"),
+    empty: t("ui.captionsPanel.empty"),
+    partial: t("ui.captionsPanel.partial"),
+  } satisfies typeof K.captionsPanelLabels,
   captureWindow: {
     title: t("ui.captureWindow.title"),
     capturing: t("ui.captureWindow.capturing"),
@@ -1027,6 +1046,39 @@ Object.assign(kit, {
     cancel: t("ui.deleteFilesDialog.cancel"),
     more: (count) => t("ui.deleteFilesDialog.more", { count: count }),
   } satisfies typeof K.deleteFilesDialogLabels,
+  deviceA11yMirror: {
+    label: t("ui.deviceA11yMirror.label"),
+    empty: t("ui.deviceA11yMirror.empty"),
+    paused: (app) => t("ui.deviceA11yMirror.paused", { app: app == null ? "none" : String(app) }),
+    truncated: t("ui.deviceA11yMirror.truncated"),
+    unlabelled: t("ui.deviceA11yMirror.unlabelled"),
+    window: (app, title) => t("ui.deviceA11yMirror.window", { app: app, title: title }),
+    windowKinds: {
+      app: t("ui.deviceA11yMirror.windowKinds.app"),
+      dialog: t("ui.deviceA11yMirror.windowKinds.dialog"),
+      system: t("ui.deviceA11yMirror.windowKinds.system"),
+      keyboard: t("ui.deviceA11yMirror.windowKinds.keyboard"),
+    },
+    guessed: t("ui.deviceA11yMirror.guessed"),
+    guessedMark: t("ui.deviceA11yMirror.guessedMark"),
+    synthetic: t("ui.deviceA11yMirror.synthetic"),
+    syntheticMark: t("ui.deviceA11yMirror.syntheticMark"),
+    selected: t("ui.deviceA11yMirror.selected"),
+    image: t("ui.deviceA11yMirror.image"),
+    menu: (name) => t("ui.deviceA11yMirror.menu", { name: name == null ? "none" : String(name) }),
+    actions: {
+      longClick: t("ui.deviceA11yMirror.actions.longClick"),
+      expand: t("ui.deviceA11yMirror.actions.expand"),
+      collapse: t("ui.deviceA11yMirror.actions.collapse"),
+      dismiss: t("ui.deviceA11yMirror.actions.dismiss"),
+      copy: t("ui.deviceA11yMirror.actions.copy"),
+      cut: t("ui.deviceA11yMirror.actions.cut"),
+      paste: t("ui.deviceA11yMirror.actions.paste"),
+      scrollForward: t("ui.deviceA11yMirror.actions.scrollForward"),
+      scrollBackward: t("ui.deviceA11yMirror.actions.scrollBackward"),
+    },
+    fixLabel: t("ui.deviceA11yMirror.fixLabel"),
+  } satisfies typeof K.deviceA11yMirrorLabels,
   deviceCode: {
     instruction: t("ui.deviceCode.instruction"),
     waitingLabel: t("ui.deviceCode.waitingLabel"),
@@ -1265,6 +1317,12 @@ Object.assign(kit, {
   goalMeter: {
     valueText: (current, goal) => t("ui.goalMeter.valueText", { current: current, goal: goal }),
   } satisfies typeof K.goalMeterLabels,
+  gridOverlay: {
+    label: t("ui.gridOverlay.label"),
+    cell: (number) => t("ui.gridOverlay.cell", { number: number }),
+    zoomHint: t("ui.gridOverlay.zoomHint"),
+    tapHint: t("ui.gridOverlay.tapHint"),
+  } satisfies typeof K.gridOverlayLabels,
   headersViewer: {
     empty: t("ui.headersViewer.empty"),
     hiddenLabel: t("ui.headersViewer.hiddenLabel"),
@@ -1603,6 +1661,10 @@ Object.assign(kit, {
     expandLabel: t("ui.notificationRow.expandLabel"),
     collapseLabel: t("ui.notificationRow.collapseLabel"),
   } satisfies typeof K.notificationRowLabels,
+  numberOverlay: {
+    label: t("ui.numberOverlay.label"),
+    target: (number, name) => t("ui.numberOverlay.target", { name: name == null ? "none" : String(name), number: number }),
+  } satisfies typeof K.numberOverlayLabels,
   oauthConsent: {
     title: (client) => t("ui.oauthConsent.title", { client: prim(client) }),
     capabilitiesLabel: t("ui.oauthConsent.capabilitiesLabel"),
@@ -2531,6 +2593,26 @@ Object.assign(kit, {
       duplicate: t("ui.variablesForm.problemText.duplicate"),
     },
   } satisfies typeof K.variablesFormLabels,
+  voiceControl: {
+    label: t("ui.voiceControl.label"),
+    talk: t("ui.voiceControl.talk"),
+    pushToTalkHint: t("ui.voiceControl.pushToTalkHint"),
+    conversationHint: t("ui.voiceControl.conversationHint"),
+    stop: t("ui.voiceControl.stop"),
+    mode: t("ui.voiceControl.mode"),
+    modes: {
+      pushToTalk: t("ui.voiceControl.modes.pushToTalk"),
+      conversation: t("ui.voiceControl.modes.conversation"),
+    },
+    states: {
+      idle: t("ui.voiceControl.states.idle"),
+      listening: t("ui.voiceControl.states.listening"),
+      thinking: t("ui.voiceControl.states.thinking"),
+      speaking: t("ui.voiceControl.states.speaking"),
+    },
+    error: t("ui.voiceControl.error"),
+    transcript: t("ui.voiceControl.transcript"),
+  } satisfies typeof K.voiceControlLabels,
   voicemailPlayer: {
     transcriptLabel: t("ui.voicemailPlayer.transcriptLabel"),
     playLabel: t("ui.voicemailPlayer.playLabel"),
@@ -2562,6 +2644,7 @@ export { kit }
 
 export const kitProps = {
   ...widgetProps,
+  a11yModeBadge: { labels: kit.a11yModeBadge } satisfies Partial<ComponentProps<typeof K.A11yModeBadge>>,
   accessMatrix: { labels: kit.accessMatrix } satisfies Partial<ComponentProps<typeof K.AccessMatrix>>,
   accountCard: { labels: kit.accountCard } satisfies Partial<ComponentProps<typeof K.AccountCard>>,
   achievementCan: { labels: kit.achievementCan } satisfies Partial<ComponentProps<typeof K.AchievementCan>>,
@@ -2594,7 +2677,7 @@ export const kitProps = {
   appUpdateCard: { labels: kit.appUpdateCard } satisfies Partial<ComponentProps<typeof K.AppUpdateCard>>,
   appUpdatePolicy: { labels: kit.appUpdatePolicy } satisfies Partial<ComponentProps<typeof K.AppUpdatePolicy>>,
   appUpdateRow: { labels: kit.appUpdateRow } satisfies Partial<ComponentProps<typeof K.AppUpdateRow>>,
-  appWindow: { inspectorLabel: kit.appWindow.inspectorLabel, resizeLabel: kit.appWindow.resizeLabel, sidebarLabel: kit.appWindow.sidebarLabel } satisfies Partial<ComponentProps<typeof K.AppWindow>>,
+  appWindow: { inspectorLabel: kit.appWindow.inspectorLabel, resizeLabel: kit.appWindow.resizeLabel, sidebarLabel: kit.appWindow.sidebarLabel, skipLabel: kit.appWindow.skipLabel } satisfies Partial<ComponentProps<typeof K.AppWindow>>,
   artifactList: { downloadLabel: kit.artifactList.downloadLabel, emptyTitle: kit.artifactList.emptyTitle, moreItems: kit.artifactList.moreItems } satisfies Partial<ComponentProps<typeof K.ArtifactList>>,
   asyncView: { loadingLabel: kit.asyncView.loadingLabel } satisfies Partial<ComponentProps<typeof K.AsyncView>>,
   authLayout: { footerLabel: kit.authLayout.footerLabel } satisfies Partial<ComponentProps<typeof K.AuthLayout>>,
@@ -2614,6 +2697,7 @@ export const kitProps = {
   callView: { labels: kit.callView } satisfies Partial<ComponentProps<typeof K.CallView>>,
   cameraInputCard: { labels: kit.cameraInputCard } satisfies Partial<ComponentProps<typeof K.CameraInputCard>>,
   capabilityPicker: { emptyText: kit.capabilityPicker.emptyText, groupLabel: kit.capabilityPicker.groupLabel, riskyLabel: kit.capabilityPicker.riskyLabel, riskySummary: kit.capabilityPicker.riskySummary } satisfies Partial<ComponentProps<typeof K.CapabilityPicker>>,
+  captionsPanel: { labels: kit.captionsPanel } satisfies Partial<ComponentProps<typeof K.CaptionsPanel>>,
   captureWindow: { labels: kit.captureWindow } satisfies Partial<ComponentProps<typeof K.CaptureWindow>>,
   cardView: { labels: kit.cardView } satisfies Partial<ComponentProps<typeof K.CardView>>,
   changeHistory: { emptyLabel: kit.changeHistory.emptyLabel, label: kit.changeHistory.label, loadMoreLabel: kit.changeHistory.loadMoreLabel, showLessLabel: kit.changeHistory.showLessLabel, showMoreLabel: kit.changeHistory.showMoreLabel } satisfies Partial<ComponentProps<typeof K.ChangeHistory>>,
@@ -2639,6 +2723,7 @@ export const kitProps = {
   dataGrid: { columnMenuLabel: kit.dataGrid.columnMenuLabel, copiedLabel: kit.dataGrid.copiedLabel, copyLabel: kit.dataGrid.copyLabel, empty: kit.dataGrid.empty, narrowerLabel: kit.dataGrid.narrowerLabel, nextLabel: kit.dataGrid.nextLabel, previousLabel: kit.dataGrid.previousLabel, primaryKeyLabel: kit.dataGrid.primaryKeyLabel, rangeText: kit.dataGrid.rangeText, resetWidthLabel: kit.dataGrid.resetWidthLabel, resizeLabel: kit.dataGrid.resizeLabel, widerLabel: kit.dataGrid.widerLabel } satisfies Partial<ComponentProps<typeof K.DataGrid>>,
   dataTable: { nextLabel: kit.dataTable.nextLabel, previousLabel: kit.dataTable.previousLabel, rangeText: kit.dataTable.rangeText, selectAllLabel: kit.dataTable.selectAllLabel, selectRowLabel: kit.dataTable.selectRowLabel } satisfies Partial<ComponentProps<typeof K.DataTable>>,
   deleteFilesDialog: { labels: kit.deleteFilesDialog } satisfies Partial<ComponentProps<typeof K.DeleteFilesDialog>>,
+  deviceA11yMirror: { labels: kit.deviceA11yMirror } satisfies Partial<ComponentProps<typeof K.DeviceA11yMirror>>,
   deviceCode: { cancelLabel: kit.deviceCode.cancelLabel, codeLabel: kit.deviceCode.codeLabel, copiedLabel: kit.deviceCode.copiedLabel, copyLabel: kit.deviceCode.copyLabel, expiredLabel: kit.deviceCode.expiredLabel, expiresLabel: kit.deviceCode.expiresLabel, instruction: kit.deviceCode.instruction, restartLabel: kit.deviceCode.restartLabel, waitingLabel: kit.deviceCode.waitingLabel } satisfies Partial<ComponentProps<typeof K.DeviceCode>>,
   deviceInspector: { text: kit.deviceInspector } satisfies Partial<ComponentProps<typeof K.DeviceInspector>>,
   devicePicker: { empty: kit.devicePicker.empty, moreLabel: kit.devicePicker.moreLabel } satisfies Partial<ComponentProps<typeof K.DevicePicker>>,
@@ -2659,6 +2744,7 @@ export const kitProps = {
   giftCardView: { balanceMeterLabel: kit.giftCardView.balanceMeterLabel, leftOfText: kit.giftCardView.leftOfText, pinKeptText: kit.giftCardView.pinKeptText, pinLabel: kit.giftCardView.pinLabel, validUntilLabel: kit.giftCardView.validUntilLabel } satisfies Partial<ComponentProps<typeof K.GiftCardView>>,
   gitPanel: { labels: kit.gitPanel } satisfies Partial<ComponentProps<typeof K.GitPanel>>,
   goalMeter: { valueText: kit.goalMeter.valueText } satisfies Partial<ComponentProps<typeof K.GoalMeter>>,
+  gridOverlay: { labels: kit.gridOverlay } satisfies Partial<ComponentProps<typeof K.GridOverlay>>,
   headersViewer: { empty: kit.headersViewer.empty, hiddenLabel: kit.headersViewer.hiddenLabel, moreLabel: kit.headersViewer.moreLabel } satisfies Partial<ComponentProps<typeof K.HeadersViewer>>,
   hostList: { labels: kit.hostList } satisfies Partial<ComponentProps<typeof K.HostList>>,
   inlineConfirm: { cancelLabel: kit.inlineConfirm.cancelLabel } satisfies Partial<ComponentProps<typeof K.InlineConfirm>>,
@@ -2697,6 +2783,7 @@ export const kitProps = {
   notesList: { clearAllConfirmLabel: kit.notesList.clearAllConfirmLabel, clearAllLabel: kit.notesList.clearAllLabel, clearAllQuestion: kit.notesList.clearAllQuestion, clearedLabel: kit.notesList.clearedLabel, clearLabel: kit.notesList.clearLabel, label: kit.notesList.label, loadMoreLabel: kit.notesList.loadMoreLabel, pinLabel: kit.notesList.pinLabel, pinnedLabel: kit.notesList.pinnedLabel, restoreLabel: kit.notesList.restoreLabel } satisfies Partial<ComponentProps<typeof K.NotesList>>,
   notificationDetailHeader: { doneLabel: kit.notificationDetailHeader.doneLabel, muteLabel: kit.notificationDetailHeader.muteLabel } satisfies Partial<ComponentProps<typeof K.NotificationDetailHeader>>,
   notificationRow: { collapseLabel: kit.notificationRow.collapseLabel, expandLabel: kit.notificationRow.expandLabel, menuLabel: kit.notificationRow.menuLabel, muteLabel: kit.notificationRow.muteLabel, unreadLabel: kit.notificationRow.unreadLabel } satisfies Partial<ComponentProps<typeof K.NotificationRow>>,
+  numberOverlay: { labels: kit.numberOverlay } satisfies Partial<ComponentProps<typeof K.NumberOverlay>>,
   observationList: { hideChangesLabel: kit.observationList.hideChangesLabel, label: kit.observationList.label, loadMoreLabel: kit.observationList.loadMoreLabel, showChangesLabel: kit.observationList.showChangesLabel } satisfies Partial<ComponentProps<typeof K.ObservationList>>,
   offerCard: { activatedLabel: kit.offerCard.activatedLabel, activateLabel: kit.offerCard.activateLabel, activatingLabel: kit.offerCard.activatingLabel, detailsLabel: kit.offerCard.detailsLabel, kindLabels: kit.offerCard.kindLabels, laterLabel: kit.offerCard.laterLabel, openLabel: kit.offerCard.openLabel, showCodeLabel: kit.offerCard.showCodeLabel, showCouponLabel: kit.offerCard.showCouponLabel } satisfies Partial<ComponentProps<typeof K.OfferCard>>,
   offerDialog: { activateLabel: kit.offerDialog.activateLabel, closeLabel: kit.offerDialog.closeLabel, codeLabel: kit.offerDialog.codeLabel, copyLabel: kit.offerDialog.copyLabel, couponCodeLabel: kit.offerDialog.couponCodeLabel, couponHint: kit.offerDialog.couponHint, foundByLabel: kit.offerDialog.foundByLabel, kindLabels: kit.offerDialog.kindLabels, offerCodeLabel: kit.offerDialog.offerCodeLabel, openInAppLabel: kit.offerDialog.openInAppLabel, redeemLabel: kit.offerDialog.redeemLabel } satisfies Partial<ComponentProps<typeof K.OfferDialog>>,
@@ -2791,6 +2878,7 @@ export const kitProps = {
   usageMeter: { text: kit.usageMeter } satisfies Partial<ComponentProps<typeof K.UsageMeter>>,
   valueViewer: { labels: kit.valueViewer } satisfies Partial<ComponentProps<typeof K.ValueViewer>>,
   variablesForm: { addLabel: kit.variablesForm.addLabel, limitLabel: kit.variablesForm.limitLabel, nameLabel: kit.variablesForm.nameLabel, removeLabel: kit.variablesForm.removeLabel, saveLabel: kit.variablesForm.saveLabel, valueLabel: kit.variablesForm.valueLabel } satisfies Partial<ComponentProps<typeof K.VariablesForm>>,
+  voiceControl: { labels: kit.voiceControl } satisfies Partial<ComponentProps<typeof K.VoiceControl>>,
   voicemailPlayer: { pauseLabel: kit.voicemailPlayer.pauseLabel, playLabel: kit.voicemailPlayer.playLabel, positionText: kit.voicemailPlayer.positionText, transcriptLabel: kit.voicemailPlayer.transcriptLabel } satisfies Partial<ComponentProps<typeof K.VoicemailPlayer>>,
   vpnConnectionCard: { labels: kit.vpnConnectionCard } satisfies Partial<ComponentProps<typeof K.VpnConnectionCard>>,
   weekGrid: { allDayLabel: kit.weekGrid.allDayLabel, moreLabel: kit.weekGrid.moreLabel } satisfies Partial<ComponentProps<typeof K.WeekGrid>>,

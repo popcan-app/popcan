@@ -80,7 +80,7 @@ function RunStrip({
               aria-label={run.label}
               aria-pressed={selectedId === undefined ? undefined : selectedId === run.id}
               onClick={() => onSelect(run.id)}
-              className="grid size-6 shrink-0 items-end justify-center rounded-xs pb-1 outline-none not-disabled:hover:bg-hover aria-pressed:bg-selected focus-visible:outline-2 focus-visible:outline-ring"
+              className="grid size-6 shrink-0 items-end justify-center rounded-xs pb-1 outline-hidden not-disabled:hover:bg-hover aria-pressed:bg-selected focus-visible:outline-2 focus-visible:outline-ring"
             >
               <span aria-hidden className="flex h-4 items-end">
                 <span className={cn("block w-1.25 rounded-xs", barTone[run.status])} />

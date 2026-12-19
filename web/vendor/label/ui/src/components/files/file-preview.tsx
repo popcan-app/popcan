@@ -192,7 +192,7 @@ function FilePreview({
         value={textEditing.draft}
         disabled={textEditing.saving}
         onChange={(event) => textEditing.onDraftChange(event.target.value)}
-        className="block min-h-56 w-full min-w-0 resize-y rounded-xl bg-surface p-3 font-mono text-xs leading-relaxed inset-ring inset-ring-input outline-none focus-visible:inset-ring-ring focus-visible:ring-3 focus-visible:ring-ring/25 disabled:opacity-45"
+        className="block min-h-56 w-full min-w-0 resize-y rounded-xl bg-surface p-3 font-mono text-xs leading-relaxed inset-ring inset-ring-input outline-hidden focus-visible:inset-ring-ring focus-visible:ring-3 focus-visible:ring-ring/25 disabled:opacity-45"
       />
     ) : (
       <pre

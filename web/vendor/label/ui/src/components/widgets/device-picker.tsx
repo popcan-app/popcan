@@ -110,7 +110,7 @@ function DevicePicker({
               className={cn(
                 "group flex min-h-12 w-full min-w-0 items-center gap-3 rounded-xl bg-surface px-3 py-2 text-start inset-ring inset-ring-border",
                 "not-disabled:hover:bg-hover data-[state=checked]:bg-primary-soft data-[state=checked]:inset-ring-2 data-[state=checked]:inset-ring-primary",
-                "outline-none focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-45",
+                "outline-hidden focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-45",
               )}
             >
               <span

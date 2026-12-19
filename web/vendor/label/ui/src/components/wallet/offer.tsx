@@ -250,7 +250,7 @@ function OfferCard({
         onClick={open}
         aria-label={openLabel(offer.title)}
         aria-describedby={detailsId}
-        className="grid min-w-0 content-start text-start outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+        className="grid min-w-0 content-start text-start outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         <OfferArt tone={offer.tone} icon={offer.icon} badge={offer.badge} image={offer.image} paint={offer.paint} />
         <span id={detailsId} className="grid min-w-0 gap-0.75 px-3 pt-2.5 pb-1">

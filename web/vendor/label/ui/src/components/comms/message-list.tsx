@@ -106,7 +106,7 @@ function MessageListItem({
         data-unread={message.unread || undefined}
         aria-current={selected ? "true" : undefined}
         onClick={onSelect ? () => onSelect(message.id) : undefined}
-        className="flex w-full min-w-0 items-start gap-2.5 border-b border-border px-3 py-2.5 text-start outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=true]:bg-selected"
+        className="flex w-full min-w-0 items-start gap-2.5 border-b border-border px-3 py-2.5 text-start outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=true]:bg-selected"
       >
         {leading === "avatar" ? (
           <ContactAvatar name={from} seed={address || from} />

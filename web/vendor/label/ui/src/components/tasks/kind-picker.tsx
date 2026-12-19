@@ -71,7 +71,7 @@ function KindPicker({
             aria-labelledby={labelIdForKind}
             aria-describedby={descriptionId}
             className={cn(
-              "grid min-w-0 content-start justify-items-start gap-1.5 rounded-xl border border-border bg-surface p-3 text-start shadow-raise outline-none",
+              "grid min-w-0 content-start justify-items-start gap-1.5 rounded-xl border border-border bg-surface p-3 text-start shadow-raise outline-hidden",
               "data-[state=checked]:ring-2 data-[state=checked]:ring-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
               "not-disabled:hover:bg-hover disabled:opacity-45 aria-invalid:ring-2 aria-invalid:ring-danger",
             )}

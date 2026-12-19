@@ -43,8 +43,9 @@ function FileTabs({ label, files, value, defaultValue, onValueChange, className,
             data-slot="file-tabs-trigger"
             value={file.name}
             disabled={file.disabled}
+            {...(children === undefined && { "aria-controls": undefined })}
             title={file.description ? `${file.name} · ${file.description}` : file.name}
-            className="inline-flex min-h-7.5 max-w-56 min-w-0 shrink-0 items-center gap-1.5 rounded-t-md px-2.5 text-sm text-muted-foreground outline-none not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-45 data-[state=active]:bg-muted data-[state=active]:text-foreground"
+            className="inline-flex min-h-7.5 max-w-56 min-w-0 shrink-0 items-center gap-1.5 rounded-t-md px-2.5 text-sm text-muted-foreground outline-hidden not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-45 data-[state=active]:bg-muted data-[state=active]:text-foreground"
           >
             <Database aria-hidden className="size-3.5 shrink-0" />
             <span className="min-w-0 truncate font-mono text-xs">{file.name}</span>
@@ -52,7 +53,7 @@ function FileTabs({ label, files, value, defaultValue, onValueChange, className,
         ))}
       </TabsPrimitive.List>
       {children !== undefined && current !== "" && (
-        <TabsPrimitive.Content data-slot="file-tabs-content" value={current} className="min-w-0 outline-none">
+        <TabsPrimitive.Content data-slot="file-tabs-content" value={current} className="min-w-0 outline-hidden">
           {children}
         </TabsPrimitive.Content>
       )}

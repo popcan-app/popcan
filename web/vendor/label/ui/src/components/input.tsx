@@ -10,12 +10,12 @@ export interface InputProps extends ComponentProps<"input"> {
 
 const variants = {
   default: cn(
-    "min-h-8 rounded-md-plus bg-hover inset-ring inset-ring-transparent transition-[background-color,box-shadow] duration-150",
+    "min-h-8 rounded-md-plus border border-control bg-hover inset-ring inset-ring-transparent transition-[background-color,box-shadow] duration-150",
     "not-has-disabled:hover:bg-selected focus-within:bg-surface! focus-within:inset-ring-ring focus-within:ring-3 focus-within:ring-primary-soft",
-    "has-aria-invalid:inset-ring-danger has-aria-invalid:focus-within:ring-danger-soft",
+    "has-aria-invalid:border-danger has-aria-invalid:inset-ring-danger has-aria-invalid:focus-within:ring-danger-soft",
   ),
   search: cn(
-    "min-h-7 rounded-md bg-surface-2 focus-within:ring-2 focus-within:ring-ring",
+    "min-h-7 rounded-md border border-control bg-surface-2 focus-within:ring-2 focus-within:ring-ring",
     "has-aria-invalid:ring-2 has-aria-invalid:ring-danger",
   ),
 } as const
@@ -45,7 +45,7 @@ function Input({ className, start, end, variant = "default", ...props }: InputPr
         {...props}
         {...field}
         className={cn(
-          "min-w-0 flex-1 self-stretch bg-transparent outline-none placeholder:text-muted-foreground/75",
+          "min-w-0 flex-1 self-stretch bg-transparent outline-hidden placeholder:text-muted-foreground",
           variant === "search" ? "min-h-7 px-2" : "min-h-8 px-2.5",
           start && "ps-1.5",
           end && "pe-1",

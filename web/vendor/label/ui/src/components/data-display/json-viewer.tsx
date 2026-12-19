@@ -100,7 +100,7 @@ function Scalar({
       aria-setsize={position.setSize}
       aria-posinset={position.posInSet}
       tabIndex={state.focusPath === node.path ? 0 : -1}
-      className="min-w-0 outline-none"
+      className="min-w-0 outline-hidden"
     >
       <span className={cn(rowClass, "block ps-5 [overflow-wrap:anywhere]")}>
         <Key name={node.key} array={array} />
@@ -150,7 +150,7 @@ function Branch({
       aria-expanded={expandable ? isOpen : undefined}
       aria-disabled={expandable ? undefined : true}
       tabIndex={state.focusPath === node.path ? 0 : -1}
-      className="grid min-w-0 outline-none"
+      className="grid min-w-0 outline-hidden"
     >
       <span
         data-slot="json-viewer-toggle"
@@ -212,7 +212,7 @@ function Branch({
                     event.currentTarget.closest<HTMLElement>('[role="treeitem"][aria-expanded]')?.focus()
                   }
                 }}
-                className="min-w-0 ps-5 outline-none"
+                className="min-w-0 ps-5 outline-hidden"
               >
                 <span className={cn(rowClass, "inline-flex px-1 font-sans text-xs text-primary hover:bg-hover")}>
                   {state.showMoreLabel(pending)}
@@ -229,7 +229,7 @@ function Branch({
                 aria-posinset={childCount}
                 aria-disabled
                 tabIndex={state.focusPath === `${node.path}#omitted` ? 0 : -1}
-                className="min-w-0 ps-5 font-sans text-xs text-muted-foreground tabular-nums outline-none"
+                className="min-w-0 ps-5 font-sans text-xs text-muted-foreground tabular-nums outline-hidden"
               >
                 <span className={rowClass}>{state.omittedLabel(node.omitted)}</span>
               </li>

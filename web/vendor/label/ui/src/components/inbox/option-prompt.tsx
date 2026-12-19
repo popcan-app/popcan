@@ -111,7 +111,7 @@ function OptionPrompt({
   }
 
   const card =
-    "relative flex min-h-10 min-w-0 items-start gap-2.5 rounded-lg bg-surface px-3 py-2 text-start shadow-raise inset-ring inset-ring-border outline-none focus-visible:ring-3 focus-visible:ring-ring/40 data-[state=checked]:bg-primary-soft data-[state=checked]:inset-ring-2 data-[state=checked]:inset-ring-primary disabled:opacity-45 not-disabled:hover:bg-hover data-[state=checked]:not-disabled:hover:bg-primary-soft"
+    "relative flex min-h-10 min-w-0 items-start gap-2.5 rounded-lg bg-surface px-3 py-2 text-start shadow-raise inset-ring inset-ring-border outline-hidden focus-visible:ring-3 focus-visible:ring-ring/40 data-[state=checked]:bg-primary-soft data-[state=checked]:inset-ring-2 data-[state=checked]:inset-ring-primary disabled:opacity-45 not-disabled:hover:bg-hover data-[state=checked]:not-disabled:hover:bg-primary-soft"
 
   if (variant === "instant") {
     return (
@@ -142,7 +142,7 @@ function OptionPrompt({
                 data-slot="option-prompt-option"
                 disabled={disabled || submitting}
                 onClick={() => onSubmit({ kind: "option", value: option.value })}
-                className="squircle relative flex min-h-10 min-w-0 items-center gap-2 rounded-xl bg-surface px-3 py-2.5 text-start shadow-raise inset-ring inset-ring-border outline-none focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-45 not-disabled:hover:bg-hover [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
+                className="squircle relative flex min-h-10 min-w-0 items-center gap-2 rounded-xl bg-surface px-3 py-2.5 text-start shadow-raise inset-ring inset-ring-border outline-hidden focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-45 not-disabled:hover:bg-hover [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground"
               >
                 {option.icon}
                 <span className="grid min-w-0 gap-0.5">
@@ -278,7 +278,7 @@ function OptionPrompt({
             placeholder={customPlaceholder}
             disabled={disabled}
             onChange={(event) => setCustomText(event.target.value)}
-            className="min-h-7 min-w-0 flex-1 self-stretch bg-transparent px-2.5 outline-none placeholder:text-muted-foreground"
+            className="min-h-7 min-w-0 flex-1 self-stretch bg-transparent px-2.5 outline-hidden placeholder:text-muted-foreground"
           />
         </span>
       )}

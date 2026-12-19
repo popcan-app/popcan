@@ -213,7 +213,7 @@ function DataTable<Row>({
                         data-slot="data-table-sort"
                         onClick={() => onSortChange?.(nextSort(sort, column.id))}
                         className={cn(
-                          "-mx-1.5 inline-flex min-h-6 max-w-full min-w-0 items-center gap-1 rounded-sm px-1.5 outline-none not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+                          "-mx-1.5 inline-flex min-h-6 max-w-full min-w-0 items-center gap-1 rounded-sm px-1.5 outline-hidden not-disabled:hover:bg-hover not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
                           ariaSort !== "none" && "text-foreground",
                           column.align === "end" && "flex-row-reverse",
                         )}

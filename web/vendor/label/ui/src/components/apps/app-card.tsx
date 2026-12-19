@@ -71,7 +71,7 @@ function AppCard({
         "data-slot": "app-card",
         style: { ...rest.style, ...surface.style },
         className: cn(
-          "squircle-strong group/app-card relative isolate flex h-92 w-full min-w-0 flex-col overflow-hidden rounded-widget text-start outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-45",
+          "squircle-strong group/app-card relative isolate flex h-92 w-full min-w-0 flex-col overflow-hidden rounded-widget text-start outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-45",
           surface.className,
           className,
         ),

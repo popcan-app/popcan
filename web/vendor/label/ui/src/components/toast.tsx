@@ -1,6 +1,6 @@
 import { CircleAlert, CircleCheck, Sparkles, X } from "lucide-react"
 import { Toast as ToastPrimitive } from "radix-ui"
-import type { ComponentProps, MouseEvent, ReactNode } from "react"
+import { createContext, use, type ComponentProps, type MouseEvent, type ReactNode } from "react"
 import { cn } from "../lib/utils"
 import { Button, IconButton } from "./button"
 
@@ -12,7 +12,10 @@ export function toastSwipeDirection(dir: ToastDirection | undefined): "left" | "
 
 export interface ToastProviderProps extends ComponentProps<typeof ToastPrimitive.Provider> {
   dir?: ToastDirection
+  persistent?: boolean
 }
+
+const PersistentContext = createContext(false)
 
 export interface ToastProviderLabels {
   label: string
@@ -27,15 +30,18 @@ function ToastProvider({
   swipeDirection,
   label = toastProviderLabels.label,
   duration = 5000,
+  persistent = false,
   ...props
 }: ToastProviderProps) {
   return (
-    <ToastPrimitive.Provider
-      swipeDirection={swipeDirection ?? toastSwipeDirection(dir)}
-      label={label}
-      duration={duration}
-      {...props}
-    />
+    <PersistentContext value={persistent}>
+      <ToastPrimitive.Provider
+        swipeDirection={swipeDirection ?? toastSwipeDirection(dir)}
+        label={label}
+        duration={persistent ? Number.POSITIVE_INFINITY : duration}
+        {...props}
+      />
+    </PersistentContext>
   )
 }
 
@@ -44,7 +50,7 @@ function ToastViewport({ className, ...props }: ComponentProps<typeof ToastPrimi
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
       className={cn(
-        "pointer-events-none fixed inset-x-0 bottom-0 z-50 m-0 flex max-h-dvh min-w-0 list-none flex-col-reverse items-center gap-1.5 px-4 pt-4 pb-10 outline-none",
+        "pointer-events-none fixed inset-x-0 bottom-0 z-50 m-0 flex max-h-dvh min-w-0 list-none flex-col-reverse items-center gap-1.5 px-4 pt-4 pb-10 outline-hidden",
         className,
       )}
       {...props}
@@ -75,6 +81,7 @@ export interface ToastProps extends Omit<ComponentProps<typeof ToastPrimitive.Ro
   action?: ToastAction
   closeLabel?: string
   closable?: boolean
+  persistent?: boolean
 }
 
 export interface ToastLabels {
@@ -92,17 +99,24 @@ function Toast({
   icon,
   action,
   closeLabel = toastLabels.closeLabel,
-  closable = false,
+  closable,
+  persistent,
+  duration,
   className,
   children,
   ...props
 }: ToastProps) {
+  const providerStays = use(PersistentContext)
+  const stays = persistent ?? providerStays
+  const showClose = closable ?? stays
   const ToneIcon = toastTones[tone].icon
   const lead = icon ?? (ToneIcon ? <ToneIcon aria-hidden /> : null)
   return (
     <ToastPrimitive.Root
       data-slot="toast"
       data-tone={tone}
+      data-persistent={stays || undefined}
+      duration={stays ? Number.POSITIVE_INFINITY : duration}
       className={cn(
         "pointer-events-auto relative flex w-fit max-w-full min-w-0 items-center sm:max-w-md gap-2.5 rounded-lg-plus bg-popover/90 px-3 py-2 text-sm text-foreground shadow-float inset-ring inset-ring-border/80 backdrop-blur-glass backdrop-saturate-150 has-data-[slot=toast-close]:pe-1.5",
         "animate-pop-in [--pop-y:8px] data-[state=closed]:animate-pop-out",
@@ -137,7 +151,7 @@ function Toast({
           </Button>
         </ToastPrimitive.Action>
       )}
-      {closable && (
+      {showClose && (
         <ToastPrimitive.Close asChild>
           <IconButton data-slot="toast-close" label={closeLabel} size="sm">
             <X aria-hidden />

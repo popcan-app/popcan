@@ -188,7 +188,7 @@ function ColumnResizer({
       onPointerCancel={onDragEnd}
       onDoubleClick={() => onResize(index, clampWidth(columnWidth(column), limits))}
       onClick={(event) => event.stopPropagation()}
-      className="absolute inset-y-0 -end-1 z-10 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-1.5 after:start-1/2 after:w-px after:bg-border hover:after:w-0.5 hover:after:bg-primary focus-visible:after:w-0.5 focus-visible:after:bg-ring"
+      className="absolute inset-y-0 -end-1 z-10 w-2 cursor-col-resize touch-none outline-hidden after:absolute after:inset-y-1.5 after:start-1/2 after:w-px after:bg-border hover:after:w-0.5 hover:after:bg-primary focus-visible:after:w-0.5 focus-visible:after:bg-ring"
     />
   )
 }
@@ -428,7 +428,7 @@ function DataGrid({
             tabIndex={0}
             onKeyDown={onKeyDown}
             onClick={onClick}
-            className="table-fixed border-separate border-spacing-0 text-sm outline-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className="table-fixed border-separate border-spacing-0 text-sm outline-hidden select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             style={{ width }}
           >
             <colgroup>
@@ -509,7 +509,7 @@ function DataGrid({
               {loading && slice.length === 0
                 ? Array.from({ length: 6 }, (_, index) => (
                     <tr key={index} role="row" data-slot="data-grid-placeholder">
-                      <td role="rowheader" aria-colindex={1} className="h-8 border-b border-border px-2.5">
+                      <td role="gridcell" aria-colindex={1} className="h-8 border-b border-border px-2.5">
                         <Skeleton className="ms-auto w-5" />
                       </td>
                       {keyed.map(({ key }, col) => (

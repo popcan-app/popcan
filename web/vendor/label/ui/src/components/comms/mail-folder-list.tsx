@@ -90,11 +90,11 @@ function FolderBadge({ folder, labels }: { folder: MailFolder; labels: MailFolde
   if (count <= 0) return null
   return (
     <span
-      aria-label={folder.countLabel ?? labels.countLabel(count)}
       title={folder.countLabel ?? labels.countLabel(count)}
       className="shrink-0 text-2xs text-muted-foreground tabular-nums"
     >
       <span aria-hidden>{count}</span>
+      <span className="sr-only">{folder.countLabel ?? labels.countLabel(count)}</span>
     </span>
   )
 }
@@ -146,7 +146,7 @@ function FolderRow({
         aria-current={selected ? "page" : undefined}
         disabled={folder.disabled}
         onClick={onSelect ? () => onSelect(folder.id) : undefined}
-        className="flex min-h-11.5 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-start text-sm outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45 aria-[current=page]:bg-selected"
+        className="flex min-h-11.5 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-start text-sm outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45 aria-[current=page]:bg-selected"
       >
         <FolderLeading folder={folder} />
         <span className="grid min-w-0 flex-1 leading-snug">

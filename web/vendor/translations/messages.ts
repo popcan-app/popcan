@@ -56,6 +56,10 @@ export type MessageKey =
   | "a11y.time.more"
   | "a11y.time.noMore"
   | "a11y.video.fullResolution"
+  | "a11y.view.both"
+  | "a11y.view.label"
+  | "a11y.view.text"
+  | "a11y.view.video"
   | "achievements.category.agents"
   | "achievements.category.all"
   | "achievements.category.data"
@@ -4226,6 +4230,8 @@ export type MessageKey =
   | "tasks.when.mode"
   | "tasks.when.schedule"
   | "tasks.when.title"
+  | "ui.a11yModeBadge.on"
+  | "ui.a11yModeBadge.paused"
   | "ui.accessMatrix.cellLabel"
   | "ui.accessMatrix.empty"
   | "ui.accessMatrix.moreRows"
@@ -4458,6 +4464,7 @@ export type MessageKey =
   | "ui.appWindow.inspectorLabel"
   | "ui.appWindow.resizeLabel"
   | "ui.appWindow.sidebarLabel"
+  | "ui.appWindow.skipLabel"
   | "ui.appearancePanel.currentLabel"
   | "ui.appearancePanel.followSystemLabel"
   | "ui.appearancePanel.glassLabel"
@@ -4621,6 +4628,12 @@ export type MessageKey =
   | "ui.capabilityPicker.groupLabel"
   | "ui.capabilityPicker.riskyLabel"
   | "ui.capabilityPicker.riskySummary"
+  | "ui.captionsPanel.empty"
+  | "ui.captionsPanel.history"
+  | "ui.captionsPanel.live"
+  | "ui.captionsPanel.partial"
+  | "ui.captionsPanel.paused"
+  | "ui.captionsPanel.title"
   | "ui.captureWindow.capturing"
   | "ui.captureWindow.clear"
   | "ui.captureWindow.count"
@@ -4760,6 +4773,33 @@ export type MessageKey =
   | "ui.deleteFilesDialog.description"
   | "ui.deleteFilesDialog.more"
   | "ui.deleteFilesDialog.title"
+  | "ui.deviceA11yMirror.actions.collapse"
+  | "ui.deviceA11yMirror.actions.copy"
+  | "ui.deviceA11yMirror.actions.cut"
+  | "ui.deviceA11yMirror.actions.dismiss"
+  | "ui.deviceA11yMirror.actions.expand"
+  | "ui.deviceA11yMirror.actions.longClick"
+  | "ui.deviceA11yMirror.actions.paste"
+  | "ui.deviceA11yMirror.actions.scrollBackward"
+  | "ui.deviceA11yMirror.actions.scrollForward"
+  | "ui.deviceA11yMirror.empty"
+  | "ui.deviceA11yMirror.fixLabel"
+  | "ui.deviceA11yMirror.guessed"
+  | "ui.deviceA11yMirror.guessedMark"
+  | "ui.deviceA11yMirror.image"
+  | "ui.deviceA11yMirror.label"
+  | "ui.deviceA11yMirror.menu"
+  | "ui.deviceA11yMirror.paused"
+  | "ui.deviceA11yMirror.selected"
+  | "ui.deviceA11yMirror.synthetic"
+  | "ui.deviceA11yMirror.syntheticMark"
+  | "ui.deviceA11yMirror.truncated"
+  | "ui.deviceA11yMirror.unlabelled"
+  | "ui.deviceA11yMirror.window"
+  | "ui.deviceA11yMirror.windowKinds.app"
+  | "ui.deviceA11yMirror.windowKinds.dialog"
+  | "ui.deviceA11yMirror.windowKinds.keyboard"
+  | "ui.deviceA11yMirror.windowKinds.system"
   | "ui.deviceChip.installLabel"
   | "ui.deviceCode.cancelLabel"
   | "ui.deviceCode.codeLabel"
@@ -4957,6 +4997,10 @@ export type MessageKey =
   | "ui.gitStatusMark.statusLabels.renamed"
   | "ui.gitStatusMark.statusLabels.untracked"
   | "ui.goalMeter.valueText"
+  | "ui.gridOverlay.cell"
+  | "ui.gridOverlay.label"
+  | "ui.gridOverlay.tapHint"
+  | "ui.gridOverlay.zoomHint"
   | "ui.headersViewer.empty"
   | "ui.headersViewer.hiddenLabel"
   | "ui.headersViewer.moreLabel"
@@ -5199,6 +5243,8 @@ export type MessageKey =
   | "ui.notificationRow.menuLabel"
   | "ui.notificationRow.muteLabel"
   | "ui.notificationRow.unreadLabel"
+  | "ui.numberOverlay.label"
+  | "ui.numberOverlay.target"
   | "ui.oauthConsent.allowLabel"
   | "ui.oauthConsent.capabilitiesLabel"
   | "ui.oauthConsent.denyLabel"
@@ -5903,6 +5949,20 @@ export type MessageKey =
   | "ui.vaultKind.password"
   | "ui.vaultKind.persona"
   | "ui.vaultKind.variable"
+  | "ui.voiceControl.conversationHint"
+  | "ui.voiceControl.error"
+  | "ui.voiceControl.label"
+  | "ui.voiceControl.mode"
+  | "ui.voiceControl.modes.conversation"
+  | "ui.voiceControl.modes.pushToTalk"
+  | "ui.voiceControl.pushToTalkHint"
+  | "ui.voiceControl.states.idle"
+  | "ui.voiceControl.states.listening"
+  | "ui.voiceControl.states.speaking"
+  | "ui.voiceControl.states.thinking"
+  | "ui.voiceControl.stop"
+  | "ui.voiceControl.talk"
+  | "ui.voiceControl.transcript"
   | "ui.voicemailPlayer.pauseLabel"
   | "ui.voicemailPlayer.playLabel"
   | "ui.voicemailPlayer.positionText"
@@ -7015,6 +7075,7 @@ export interface MessageArgs {
   "tasks.schedule.windowDays": { days: string | number; every: string | number; from: string | number; to: string | number }
   "tasks.script.timeoutValue": { minutes: string | number }
   "tasks.send.waiting": { count: number }
+  "ui.a11yModeBadge.paused": { app: "none" | (string & {}) }
   "ui.accessMatrix.cellLabel": { capability: string | number; description: "none" | (string & {}); row: string | number }
   "ui.accessMatrix.moreRows": { count: string | number }
   "ui.accountCard.menu": { name: string | number }
@@ -7101,6 +7162,9 @@ export interface MessageArgs {
   "ui.deleteFilesDialog.description": { count: number }
   "ui.deleteFilesDialog.more": { count: string | number }
   "ui.deleteFilesDialog.title": { count: number }
+  "ui.deviceA11yMirror.menu": { name: "none" | (string & {}) }
+  "ui.deviceA11yMirror.paused": { app: "none" | (string & {}) }
+  "ui.deviceA11yMirror.window": { app: string | number; title: string | number }
   "ui.deviceChip.installLabel": { name: string | number }
   "ui.deviceCode.expiresLabel": { remaining: string | number }
   "ui.deviceInspector.idleHours": { hours: number }
@@ -7140,6 +7204,7 @@ export interface MessageArgs {
   "ui.gitPanel.behind": { count: string | number }
   "ui.gitPanel.moreItems": { count: number }
   "ui.goalMeter.valueText": { current: string | number; goal: string | number }
+  "ui.gridOverlay.cell": { number: string | number }
   "ui.headersViewer.moreLabel": { count: number }
   "ui.hostList.count": { count: string | number; max: string | number }
   "ui.hostList.remove": { host: string | number }
@@ -7181,6 +7246,7 @@ export interface MessageArgs {
   "ui.newToken.createdTitle": { name: string | number }
   "ui.newToken.nameTooLong": { max: string | number }
   "ui.newsList.postCount": { count: number }
+  "ui.numberOverlay.target": { name: "none" | (string & {}); number: string | number }
   "ui.oauthConsent.moreLabel": { count: number }
   "ui.oauthConsent.title": { client: string | number }
   "ui.offerCard.openLabel": { title: string | number }

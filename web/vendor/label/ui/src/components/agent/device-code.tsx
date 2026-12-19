@@ -95,7 +95,7 @@ function DeviceCode({
           target="_blank"
           rel="noreferrer noopener"
           dir="ltr"
-          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-xs font-medium text-primary underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-3.5 [&_svg]:shrink-0"
+          className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-xs font-medium text-primary underline-offset-2 outline-hidden hover:underline focus-visible:outline-2 focus-visible:outline-ring [&_svg]:size-3.5 [&_svg]:shrink-0"
         >
           <span className="min-w-0 [overflow-wrap:anywhere]">{url}</span>
           <ExternalLink aria-hidden />

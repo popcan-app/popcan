@@ -1,4 +1,5 @@
 @custom-variant dark (&:where([data-scheme="dark"], [data-scheme="dark"] *));
+@custom-variant large (&:where([data-density="large"], [data-density="large"] *));
 
 @utility squircle {
   --corner-shape: superellipse(var(--squircle, 2));
@@ -74,6 +75,7 @@
   --color-chart-5: var(--chart-5);
   --color-border: var(--border);
   --color-input: color-mix(in oklab, var(--border), var(--foreground) 10%);
+  --color-control: var(--control);
   --color-ring: var(--primary);
   --color-hover: color-mix(in oklab, var(--foreground) 6%, transparent);
   --color-selected: color-mix(in oklab, var(--foreground) 9%, transparent);

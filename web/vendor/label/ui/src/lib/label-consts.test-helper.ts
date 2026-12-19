@@ -19,7 +19,7 @@ function invalidKeys(value: Record<string, unknown>, path: string): string[] {
 
 export function labelConsts(module: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(module).filter(([name, value]) => /^[a-z][A-Za-z]*Labels$/.test(name) && isPlainObject(value)),
+    Object.entries(module).filter(([name, value]) => /^[a-z][A-Za-z0-9]*Labels$/.test(name) && isPlainObject(value)),
   )
 }
 

@@ -104,6 +104,7 @@ function SpendBreakdown({
   if (variant === "rows") {
     return (
       <section
+        role="group"
         data-slot="spend-breakdown"
         data-variant="rows"
         aria-label={label}
@@ -161,7 +162,13 @@ function SpendBreakdown({
         : valueText.join(", ")
   const anyAction = shown.some(({ action }) => action !== undefined && action !== null && action !== false)
   return (
-    <section data-slot="spend-breakdown" aria-label={label} className={cn("grid min-w-0 gap-3", className)} {...props}>
+    <section
+      role="group"
+      data-slot="spend-breakdown"
+      aria-label={label}
+      className={cn("grid min-w-0 gap-3", className)}
+      {...props}
+    >
       {summary !== undefined && summary !== null ? (
         <div data-slot="spend-breakdown-summary" className="min-w-0">
           {summary}

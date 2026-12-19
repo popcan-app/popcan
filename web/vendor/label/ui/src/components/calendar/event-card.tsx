@@ -95,7 +95,7 @@ function EventCard({
             title={event.title}
             aria-describedby={`${metaId} ${metaId}-status`}
             onClick={() => onSelect(event)}
-            className="block min-w-0 truncate text-start font-semibold outline-none after:absolute after:inset-0 after:content-['']"
+            className="block min-w-0 truncate text-start font-semibold outline-hidden after:absolute after:inset-0 after:content-['']"
           >
             {event.title}
           </button>

@@ -152,11 +152,14 @@ function RadioGroupItem({ label, description, icon, meta, end, className, id, ..
         aria-describedby={descriptionId}
         {...props}
         className={cn(
-          "relative mt-0.5 grid size-4 shrink-0 place-items-center rounded-full bg-surface inset-ring inset-ring-foreground/25 before:absolute before:-inset-1",
-          "data-[state=checked]:bg-primary data-[state=checked]:inset-ring-primary aria-invalid:inset-ring-danger",
+          "relative mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border border-control bg-surface before:absolute before:-inset-1",
+          "data-[state=checked]:border-primary data-[state=checked]:bg-primary aria-invalid:border-danger",
         )}
       >
-        <RadioGroupPrimitive.Indicator className="size-1.5 rounded-full bg-primary-foreground" />
+        <RadioGroupPrimitive.Indicator
+          data-slot="radio-indicator"
+          className="size-1.5 rounded-full bg-primary-foreground"
+        />
       </RadioGroupPrimitive.Item>
       <div className="grid min-w-0 gap-0.5">
         <label htmlFor={itemId} className="min-w-0 text-sm [overflow-wrap:anywhere]">

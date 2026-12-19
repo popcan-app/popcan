@@ -218,7 +218,7 @@ function PermissionsDelta({
             aria-expanded={open}
             aria-controls={`${baseId}-ub`}
             onClick={() => setOpen(!open)}
-            className="flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-md text-start text-xs font-semibold text-muted-foreground outline-none not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-md text-start text-xs font-semibold text-muted-foreground outline-hidden not-disabled:hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             <span aria-hidden className="flex shrink-0 rtl:-scale-x-100">
               <motion.span initial={false} animate={{ rotate: open ? 90 : 0 }} transition={spring.ui} className="flex">

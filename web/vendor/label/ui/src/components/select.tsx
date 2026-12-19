@@ -48,14 +48,14 @@ function SelectTrigger({
       {...props}
       {...field}
       className={cn(
-        "flex min-w-0 items-center text-start outline-none disabled:opacity-45 [&_svg]:size-3.5 [&_svg]:shrink-0",
+        "flex min-w-0 items-center text-start outline-hidden disabled:opacity-45 [&_svg]:size-3.5 [&_svg]:shrink-0",
         "focus-visible:ring-2 focus-visible:ring-ring aria-invalid:inset-ring aria-invalid:inset-ring-danger",
         pill
           ? cn(
               "inline-flex min-h-6.5 max-w-full justify-between gap-1 rounded-full ps-2.25 pe-1.5 text-xs font-medium",
               triggerTones[tone],
             )
-          : "min-h-7 w-full gap-1.5 rounded-md bg-muted ps-2.5 pe-2 text-body text-foreground data-[state=open]:bg-selected data-placeholder:text-muted-foreground",
+          : "min-h-7 w-full gap-1.5 rounded-md border border-control bg-muted ps-2.5 pe-2 text-body text-foreground data-[state=open]:bg-selected data-placeholder:text-muted-foreground",
         className,
       )}
     >

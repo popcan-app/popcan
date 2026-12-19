@@ -111,7 +111,7 @@ function PastDeck({
         aria-controls={isOpen ? listId : undefined}
         onClick={() => setOpen(!isOpen)}
         className={cn(
-          "inline-flex min-h-6 max-w-full min-w-0 items-center gap-1 justify-self-start rounded-sm px-1 text-start text-xs text-muted-foreground tabular-nums outline-none",
+          "inline-flex min-h-6 max-w-full min-w-0 items-center gap-1 justify-self-start rounded-sm px-1 text-start text-xs text-muted-foreground tabular-nums outline-hidden",
           isOpen
             ? "not-disabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             : "after:absolute after:inset-0 after:rounded-lg after:content-['']",

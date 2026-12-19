@@ -89,7 +89,7 @@ interface ItemContent {
 }
 
 const itemClass =
-  "group/source-list-item flex w-full min-w-0 items-center text-start text-sm text-foreground outline-none not-disabled:hover:bg-hover aria-[current=page]:bg-selected disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+  "group/source-list-item flex w-full min-w-0 items-center text-start text-sm text-foreground outline-hidden not-disabled:hover:bg-hover aria-[current=page]:bg-selected disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
 
 const sizeClasses: Record<SourceListItemSize, string> = {
   sm: "min-h-7 gap-2 rounded-md px-2",
@@ -160,7 +160,11 @@ function Content({ icon, iconTone, label, description, badge, count, countLabel,
           </span>
         ))}
       <span className={cn("grid min-w-0 flex-1", tall && "leading-[1.3]")}>
-        <span className={cn("truncate", tall && "font-medium")} dir="auto" title={label}>
+        <span
+          className={cn("truncate group-aria-[current=page]/source-list-item:font-semibold", tall && "font-medium")}
+          dir="auto"
+          title={label}
+        >
           {label}
         </span>
         {description && (

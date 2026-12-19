@@ -30,7 +30,7 @@ function ScrollArea({
         aria-label={label}
         tabIndex={label ? 0 : undefined}
         className={cn(
-          "size-full max-h-[inherit] rounded-[inherit] outline-none focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:ring-inset",
+          "size-full max-h-[inherit] rounded-[inherit] outline-hidden focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:ring-inset",
           orientation === "vertical" && "[&>div]:block!",
           viewportClassName,
         )}

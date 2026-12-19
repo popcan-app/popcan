@@ -128,7 +128,7 @@ function BackupStrip({
             title={text}
             disabled={disabled}
             onClick={onDayClick ? () => onDayClick(cell) : undefined}
-            className="relative flex min-h-6 min-w-0 items-center rounded-xs outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45 aria-pressed:bg-selected"
+            className="relative flex min-h-6 min-w-0 items-center rounded-xs outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-45 aria-pressed:bg-selected"
           >
             <span aria-hidden className={cn("block w-full rounded-xs", markOf(cell))} />
             {cell.daysAgo === 0 && (

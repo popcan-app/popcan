@@ -79,7 +79,7 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
 }
 
 const rowClass =
-  "flex w-full min-w-0 items-center gap-2.5 rounded-lg text-start outline-none not-disabled:hover:bg-hover aria-[current=page]:bg-selected focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring"
+  "flex w-full min-w-0 items-center gap-2.5 rounded-lg text-start outline-hidden not-disabled:hover:bg-hover aria-[current=page]:bg-selected focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring"
 
 const noRoots: readonly string[] = []
 
@@ -180,7 +180,7 @@ function StorageTree({
                     aria-label={expandLabel(root)}
                     title={expandLabel(root)}
                     onClick={() => toggle(root.id)}
-                    className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+                    className="grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <ChevronRight
                       aria-hidden

@@ -113,7 +113,11 @@
       "StoreLoading",
       "PhonePage",
       "PhoneOff",
-      "AndroidHomeScreen"
+      "AndroidHomeScreen",
+      "PhoneTextView",
+      "PhoneTextViewDialog",
+      "PhoneVideoAndText",
+      "PhoneNumbers"
     ],
     "controls": [
       "AddAppTile.onClick",
@@ -156,6 +160,10 @@
       "CameraInputCard.onStart",
       "CameraInputCard.onStop",
       "ChipGroup.onValueChange: Show",
+      "DeviceA.onAct",
+      "DeviceA.onFixLabel",
+      "DeviceA.onFocus",
+      "DeviceA.onNeedMore",
       "ExitPicker.onValueChange: Internet",
       "InlineConfirm.onConfirm: Remove",
       "Input.onChange: Find an app",
@@ -175,7 +183,9 @@
       "LinkRow.onClick: Space",
       "LinkRow.onClick: Traffic",
       "LiveScreen.onAction",
+      "NumberOverlay.onPick",
       "PhoneLayout.onBack",
+      "SegmentedControl.onValueChange: View",
       "StageControls.onBack",
       "StageControls.onHome",
       "StageControls.onKeyboardModeChange",
@@ -195,7 +205,10 @@
       "StoreSearch.onSubmit",
       "StoreVersionList.onInstall",
       "TellAgent.onSend",
-      "TellAgent.onValueChange"
+      "TellAgent.onValueChange",
+      "VoiceControl.onEnd",
+      "VoiceControl.onStart",
+      "VoiceControl.onStop"
     ]
   },
   {
@@ -549,7 +562,9 @@
       "SignInAndSecurity",
       "ApiAndMcpAccess",
       "StorageAndRetention",
-      "NothingMatches"
+      "NothingMatches",
+      "AccessibilityPage",
+      "VoicePage"
     ],
     "controls": [
       "AppearancePanel.onFollowSystemChange",
@@ -562,6 +577,7 @@
       "Button.onClick: Open",
       "Button.onClick: Open Internet",
       "Button.onClick: Open log",
+      "Button.onClick: Remove",
       "Button.onClick: Reset appearance",
       "Button.onClick: Reset…",
       "Button.onClick: Rotate now",
@@ -584,22 +600,31 @@
       "SettingsSelect.onValueChange: Captured traffic",
       "SettingsSelect.onValueChange: Cleanup threshold",
       "SettingsSelect.onValueChange: Failed tasks and backups",
+      "SettingsSelect.onValueChange: Give the keyboard back",
       "SettingsSelect.onValueChange: Language",
       "SettingsSelect.onValueChange: Logcat",
       "SettingsSelect.onValueChange: New devices go to",
       "SettingsSelect.onValueChange: Open on start",
+      "SettingsSelect.onValueChange: Passing messages stay",
       "SettingsSelect.onValueChange: Session recordings",
       "SettingsSelect.onValueChange: Skill artifacts",
+      "SettingsSelect.onValueChange: Speech-to-text model",
       "SettingsSelect.onValueChange: Stay signed in for",
       "SettingsSelect.onValueChange: Task run history",
+      "SettingsSelect.onValueChange: Text-to-speech model",
       "SettingsSelect.onValueChange: Time zone",
       "SettingsSelect.onValueChange: Token lifetime",
+      "SettingsSelect.onValueChange: Voice",
       "Slider.onValueChange",
       "StorageCleanup.onCleanUp",
       "Switch.onCheckedChange",
+      "Switch.onCheckedChange: Accessibility mode",
       "Switch.onCheckedChange: Frosted glass",
       "TokenList.onRevoke",
-      "TokenList.onRevoke: MCP clients"
+      "TokenList.onRevoke: MCP clients",
+      "VoiceControl.onEnd",
+      "VoiceControl.onStart",
+      "VoiceControl.onStop"
     ]
   },
   {

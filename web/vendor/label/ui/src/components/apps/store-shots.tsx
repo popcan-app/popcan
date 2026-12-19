@@ -129,7 +129,7 @@ function ScreenshotStrip({
               data-slot="screenshot"
               aria-haspopup="dialog"
               aria-label={[labels.shot(at + 1, shots.length), shot.alt].filter(Boolean).join(": ")}
-              className="squircle block h-80 max-w-[85vw] min-w-20 overflow-hidden rounded-3xl bg-muted outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+              className="squircle block h-80 max-w-[85vw] min-w-20 overflow-hidden rounded-3xl bg-muted outline-hidden focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
               style={{ aspectRatio: shotRatio(shot) }}
               onClick={() => show(at)}
             >
@@ -147,7 +147,7 @@ function ScreenshotStrip({
           <DialogPrimitive.Content
             data-slot="screenshot-viewer"
             aria-describedby={undefined}
-            className="fixed inset-0 z-50 grid animate-fade-in grid-cols-[1fr_auto_1fr] grid-rows-[minmax(0,1fr)] items-center gap-3 p-4 outline-none data-[state=closed]:animate-fade-out max-sm:grid-cols-2 max-sm:grid-rows-[minmax(0,1fr)_auto]"
+            className="fixed inset-0 z-50 grid animate-fade-in grid-cols-[1fr_auto_1fr] grid-rows-[minmax(0,1fr)] items-center gap-3 p-4 outline-hidden data-[state=closed]:animate-fade-out max-sm:grid-cols-2 max-sm:grid-rows-[minmax(0,1fr)_auto]"
             onKeyDown={(event) => {
               const next = viewerStep(event.key, index, shots.length, isRtl(event.currentTarget))
               if (next === null) return

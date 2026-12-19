@@ -48,7 +48,7 @@ function LinkRow({
         ...rest,
         "data-slot": "link-row",
         className: cn(
-          "flex min-h-13 w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-start outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45",
+          "flex min-h-13 w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-start outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45",
           className,
         ),
         children: (

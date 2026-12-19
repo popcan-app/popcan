@@ -169,7 +169,7 @@ function NotificationRow({
             onClick={onSelect}
             title={safeTitle}
             className={cn(
-              "min-w-0 flex-1 truncate rounded-xs text-start text-sm font-semibold outline-none after:absolute after:inset-0 after:rounded-lg-plus focus-visible:after:outline-2 focus-visible:after:outline-ring",
+              "min-w-0 flex-1 truncate rounded-xs text-start text-sm font-semibold outline-hidden after:absolute after:inset-0 after:rounded-lg-plus focus-visible:after:outline-2 focus-visible:after:outline-ring",
             )}
             dir="auto"
           >
@@ -223,7 +223,7 @@ function NotificationRow({
               aria-expanded={isExpanded}
               aria-controls={bodyId}
               onClick={() => setExpanded(!isExpanded)}
-              className="relative z-10 min-h-6 min-w-0 truncate rounded-xs px-1 text-2xs font-medium text-primary outline-none not-disabled:hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              className="relative z-10 min-h-6 min-w-0 truncate rounded-xs px-1 text-2xs font-medium text-primary outline-hidden not-disabled:hover:underline focus-visible:outline-2 focus-visible:outline-ring"
             >
               {isExpanded ? collapseLabel : expandLabel}
             </button>

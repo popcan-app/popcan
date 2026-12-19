@@ -50,7 +50,7 @@ function MonthEvent({
   const tone = event.tone ?? "primary"
   const { phase } = eventProgress(event.start, event.end, now)
   const className = cn(
-    "flex min-h-4.5 w-full min-w-0 items-center gap-1.5 rounded-xs px-1 text-start text-2xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    "flex min-h-4.5 w-full min-w-0 items-center gap-1.5 rounded-xs px-1 text-start text-2xs outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
     onSelect && "not-disabled:hover:bg-hover",
     phase === "past" && "opacity-55",
     phase === "now" && cn("font-semibold", toneSoft[tone]),
@@ -166,7 +166,7 @@ function MonthGrid({
                   onClick={() => onDaySelect(day)}
                   className={cn(
                     numberClass,
-                    "min-h-6 outline-none not-disabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring",
+                    "min-h-6 outline-hidden not-disabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring",
                     isToday && "not-disabled:hover:bg-primary",
                   )}
                 >
@@ -192,7 +192,7 @@ function MonthGrid({
                     type="button"
                     data-slot="month-grid-more"
                     onClick={() => onDaySelect(day)}
-                    className="min-h-4.5 min-w-0 justify-self-start truncate rounded-xs px-1 text-start text-2xs text-muted-foreground tabular-nums outline-none not-disabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
+                    className="min-h-4.5 min-w-0 justify-self-start truncate rounded-xs px-1 text-start text-2xs text-muted-foreground tabular-nums outline-hidden not-disabled:hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {moreLabel(hidden)}
                   </button>

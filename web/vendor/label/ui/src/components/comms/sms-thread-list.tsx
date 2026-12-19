@@ -125,7 +125,7 @@ function SmsThreadList({
                     data-unread={unread > 0 || undefined}
                     aria-current={thread.id === selectedId ? "true" : undefined}
                     onClick={onSelect ? () => onSelect(thread.id) : undefined}
-                    className="flex w-full min-w-0 items-start gap-2.5 border-b border-border px-3 py-2.5 text-start outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=true]:bg-selected"
+                    className="flex w-full min-w-0 items-start gap-2.5 border-b border-border px-3 py-2.5 text-start outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-[current=true]:bg-selected"
                   >
                     <ContactAvatar name={contact} seed={number || contact} />
                     <span className="grid min-w-0 flex-1 gap-px leading-snug">

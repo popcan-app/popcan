@@ -81,7 +81,7 @@ function CopyField({
         dir="auto"
         title={hidden ? undefined : value}
         className={cn(
-          "min-h-7 min-w-0 flex-1 truncate bg-transparent px-2.5 outline-none",
+          "min-h-7 min-w-0 flex-1 truncate bg-transparent px-2.5 outline-hidden",
           mono && "font-mono text-xs",
           hidden && "tracking-widest",
         )}

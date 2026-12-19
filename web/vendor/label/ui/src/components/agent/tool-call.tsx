@@ -101,7 +101,7 @@ function ToolCall({
         aria-expanded={open}
         aria-controls={bodyId}
         onClick={() => setOpen(!open)}
-        className="flex min-h-7.5 w-full min-w-0 items-center gap-2 bg-background px-2.5 py-1 text-start text-xs outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:size-3.5 [&_svg]:shrink-0"
+        className="flex min-h-7.5 w-full min-w-0 items-center gap-2 bg-background px-2.5 py-1 text-start text-xs outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:size-3.5 [&_svg]:shrink-0"
       >
         <Zap aria-hidden className="text-agent" />
         <span data-slot="tool-call-name" className="max-w-1/2 min-w-0 shrink-0 truncate font-mono" title={name}>

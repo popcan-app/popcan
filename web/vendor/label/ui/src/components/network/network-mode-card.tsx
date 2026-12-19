@@ -111,7 +111,7 @@ function NetworkModeCard({
               data-mode={mode}
               data-pending={pending === mode || undefined}
               className={cn(
-                "group grid min-w-0 content-start gap-1.5 rounded-2xl bg-surface p-3 text-start shadow-raise outline-none",
+                "group grid min-w-0 content-start gap-1.5 rounded-2xl bg-surface p-3 text-start shadow-raise outline-hidden",
                 "data-[state=checked]:shadow-card data-[state=checked]:ring-2 data-[state=checked]:ring-primary",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-45 not-disabled:hover:bg-hover",
               )}

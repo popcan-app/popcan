@@ -66,7 +66,7 @@ function CodeLines({ code, lineNumbers, wrap, maxLines, moreLines, label, height
       aria-label={label}
       tabIndex={0}
       className={cn(
-        "min-w-0 overflow-auto bg-surface-2 py-2 outline-none [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        "min-w-0 overflow-auto bg-surface-2 py-2 outline-hidden [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         height,
       )}
     >

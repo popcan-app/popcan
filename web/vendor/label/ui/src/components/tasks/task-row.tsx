@@ -47,7 +47,7 @@ function TaskRow({
       aria-current={selected ? "true" : undefined}
       type={type}
       className={cn(
-        "flex min-h-13 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-start outline-none",
+        "flex min-h-13 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-start outline-hidden",
         "not-disabled:hover:bg-hover data-[state=selected]:bg-selected disabled:opacity-45",
         "focus-visible:outline-2 focus-visible:outline-ring",
         className,

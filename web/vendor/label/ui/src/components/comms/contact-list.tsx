@@ -63,7 +63,7 @@ function ContactItem({
         data-slot="contact-list-item"
         aria-current={selected ? "true" : undefined}
         onClick={onSelect ? () => onSelect(contact.id) : undefined}
-        className="flex min-h-11.5 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-start outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring aria-[current=true]:bg-selected"
+        className="flex min-h-11.5 w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-start outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring aria-[current=true]:bg-selected"
       >
         <ContactAvatar name={name} seed={contact.id} />
         <span className="grid min-w-0 flex-1 leading-snug">

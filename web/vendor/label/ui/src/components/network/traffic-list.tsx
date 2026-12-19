@@ -182,7 +182,7 @@ function TrafficList({
                 aria-current={selected || undefined}
                 onClick={() => onSelect?.(flow.id)}
                 className={cn(
-                  "grid w-full min-w-0 items-center gap-x-3 px-2 py-1.5 text-start text-xs outline-none",
+                  "grid w-full min-w-0 items-center gap-x-3 px-2 py-1.5 text-start text-xs outline-hidden",
                   "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset not-disabled:hover:bg-hover aria-current:bg-selected",
                   columns,
                 )}

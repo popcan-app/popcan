@@ -122,6 +122,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: PhonePage | /apps/phone | device-get, devices-prefs-get, devices-state, devices-snapshots-list | done |
 | story: PhoneOff | /apps/phone | device-get, device-start | done |
 | story: AndroidHomeScreen | /apps/phone/:part | device-get, devices-displays-list, slots-get | done |
+| story: PhoneTextView |  |  | planned |
+| story: PhoneTextViewDialog |  |  | planned |
+| story: PhoneVideoAndText |  |  | planned |
+| story: PhoneNumbers |  |  | planned |
 | control: AddAppTile.onClick | /apps | client | done |
 | control: AgentAccessRow.onReset | /apps/:app/:tab | apps-rules-set | done |
 | control: AgentAccessRow.onValueChange | /apps/:app/:tab | apps-rules-set | done |
@@ -162,6 +166,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: CameraInputCard.onStart | /apps/phone | devices-camera-set | done |
 | control: CameraInputCard.onStop | /apps/phone | devices-camera-set | done |
 | control: ChipGroup.onValueChange: Show | /apps | apps-overview | done |
+| control: DeviceA.onAct |  |  | planned |
+| control: DeviceA.onFixLabel |  |  | planned |
+| control: DeviceA.onFocus |  |  | planned |
+| control: DeviceA.onNeedMore |  |  | planned |
 | control: ExitPicker.onValueChange: Internet | /apps/:app/:tab | net-app-exit-get, net-app-exit-put, net-exits | done |
 | control: InlineConfirm.onConfirm: Remove | /apps/:app/:tab | devices-packages-uninstall | done |
 | control: Input.onChange: Find an app | /apps | apps-overview | done |
@@ -181,7 +189,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: LinkRow.onClick: Space | /apps/:app/:tab | devices-apps-size, devices-apps-clear-cache, devices-apps-clear-data | done |
 | control: LinkRow.onClick: Traffic | /apps/:app/:tab | traffic-flows, traffic-pins | done |
 | control: LiveScreen.onAction | /apps/:app | slots-action, devices-apps-launch, devices-apps-enabled-set | done |
+| control: NumberOverlay.onPick |  |  | planned |
 | control: PhoneLayout.onBack | /apps | client | done |
+| control: SegmentedControl.onValueChange: View |  |  | planned |
 | control: StageControls.onBack | /apps/:app | client | done |
 | control: StageControls.onHome | /apps/phone/:part | client | done |
 | control: StageControls.onKeyboardModeChange | /apps/:app | devices-prefs-update | done |
@@ -202,6 +212,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: StoreVersionList.onInstall | /apps/store/:source/:id | apps-store-install | done |
 | control: TellAgent.onSend | /apps/:app | agent-chat-create, agent-chat-send, agent-status | done |
 | control: TellAgent.onValueChange | /apps/:app | client | done |
+| control: VoiceControl.onEnd |  |  | planned |
+| control: VoiceControl.onStart |  |  | planned |
+| control: VoiceControl.onStop |  |  | planned |
 | panel: Special access: battery, background data, over other apps, unknown apps, alarms, hibernation, full screen, all files, links (not in the design) | /apps/:app/:tab | devices-apps-access, devices-apps-access-set | done |
 | panel: Who granted each permission (Popcan, you, the device) and a note when Android refused it (not in the design, DECISIONS 112) | /apps/:app/:tab | devices-apps-permissions | done |
 | panel: Read what the app sends: the default, Always or Never, why it is not read, the sites that refuse and where it went lately (not in the design) | /apps/:app/:tab | traffic-capture, traffic-policy-put, traffic-pins, traffic-pin-forget, traffic-flows | done |
@@ -571,6 +584,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: ApiAndMcpAccess | /settings/:tab | tokens-list, tokens-create, tokens-revoke, settings-put | done |
 | story: StorageAndRetention | /settings/:tab | storage-usage, cleanup-plan, cleanup-run, settings-list, settings-put | done |
 | story: NothingMatches | /settings | client | done |
+| story: AccessibilityPage |  |  | planned |
+| story: VoicePage |  |  | planned |
 | control: AppearancePanel.onFollowSystemChange | /settings/:tab | settings-put | done |
 | control: AppearancePanel.onLookChange | /settings/:tab | settings-put | done |
 | control: Button.onClick | /settings/:tab | tokens-create, system-export | done |
@@ -581,6 +596,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Open | /settings/:tab | client | done |
 | control: Button.onClick: Open Internet | /settings/:tab | client | done |
 | control: Button.onClick: Open log | /settings/:tab | audit-list, audit-export | done |
+| control: Button.onClick: Remove |  |  | planned |
 | control: Button.onClick: Reset appearance | /settings/:tab | settings-reset | done |
 | control: Button.onClick: Reset… | /settings/:tab | system-reset | done |
 | control: Button.onClick: Rotate now |  |  | planned |
@@ -603,22 +619,31 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SettingsSelect.onValueChange: Captured traffic | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Cleanup threshold | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Failed tasks and backups | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Give the keyboard back |  |  | planned |
 | control: SettingsSelect.onValueChange: Language | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Logcat | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: New devices go to | - | - | dropped |
 | control: SettingsSelect.onValueChange: Open on start | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Passing messages stay |  |  | planned |
 | control: SettingsSelect.onValueChange: Session recordings | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Skill artifacts | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Speech-to-text model |  |  | planned |
 | control: SettingsSelect.onValueChange: Stay signed in for | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Task run history | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Text-to-speech model |  |  | planned |
 | control: SettingsSelect.onValueChange: Time zone | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Token lifetime | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Voice |  |  | planned |
 | control: Slider.onValueChange | /settings/:tab | settings-put | done |
 | control: StorageCleanup.onCleanUp | /settings/:tab | cleanup-plan, cleanup-run | done |
 | control: Switch.onCheckedChange | /settings/:tab | settings-put | done |
+| control: Switch.onCheckedChange: Accessibility mode |  |  | planned |
 | control: Switch.onCheckedChange: Frosted glass | /settings/:tab | settings-put | done |
 | control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
 | control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
+| control: VoiceControl.onEnd |  |  | planned |
+| control: VoiceControl.onStart |  |  | planned |
+| control: VoiceControl.onStop |  |  | planned |
 | panel: Agents see traffic and app data switch (not in the design) | /settings/:tab | settings-put | done |
 | panel: Capture app traffic switch for every app without a choice of its own (not in the design) | /settings/:tab | settings-put | done |
 | panel: phone that captures apps only after a restart (Restart) or an image update, under the capture switch (not in the design) | /settings/:tab | device-get, traffic-capture-device, device-restart | done |

@@ -188,7 +188,7 @@ function StoreResult({
         ...rest,
         "data-slot": "store-result",
         className: cn(
-          "flex w-full min-w-0 items-center gap-3.5 rounded-2xl p-2.5 text-start outline-none not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45",
+          "flex w-full min-w-0 items-center gap-3.5 rounded-2xl p-2.5 text-start outline-hidden not-disabled:hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:opacity-45",
           className,
         ),
         children: (

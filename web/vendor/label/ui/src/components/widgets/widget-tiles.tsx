@@ -71,7 +71,7 @@ function WidgetCta({ icon, text, action, onAction, className, ...props }: Widget
       <button
         type="button"
         onClick={onAction}
-        className="inline-flex min-h-7.5 max-w-full items-center justify-center gap-1 self-start rounded-full bg-(--on-wa) px-3 text-sm font-semibold text-(--wa) shadow-raise outline-none focus-visible:ring-3 focus-visible:ring-(--on-wa)/50 [&_svg]:size-3.5 [&_svg]:shrink-0 rtl:[&_svg]:-scale-x-100"
+        className="inline-flex min-h-7.5 max-w-full items-center justify-center gap-1 self-start rounded-full bg-(--on-wa) px-3 text-sm font-semibold text-(--wa) shadow-raise outline-hidden focus-visible:ring-3 focus-visible:ring-(--on-wa)/50 [&_svg]:size-3.5 [&_svg]:shrink-0 rtl:[&_svg]:-scale-x-100"
       >
         <span className="min-w-0 truncate">{action}</span>
         <ChevronRight aria-hidden />
@@ -109,7 +109,7 @@ function WidgetShortcuts({ items, onRun, maxItems = 4, className, ...props }: Wi
           title={item.title}
           onClick={() => onRun?.(item.id)}
           className={cn(
-            "group/shortcut grid min-w-0 justify-items-center gap-1.5 rounded-xl py-1 text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/40",
+            "group/shortcut grid min-w-0 justify-items-center gap-1.5 rounded-xl py-1 text-xs font-medium outline-hidden focus-visible:ring-3 focus-visible:ring-ring/40",
             item.accent && accentVars[item.accent],
           )}
         >
@@ -174,7 +174,7 @@ function WidgetGallery({
           type="button"
           aria-label={item.failed ? `${item.label}, ${failedLabel}` : item.label}
           onClick={() => onOpen?.(item.id)}
-          className="squircle relative block min-h-0 min-w-0 overflow-hidden rounded-2xl bg-surface-2 outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
+          className="squircle relative block min-h-0 min-w-0 overflow-hidden rounded-2xl bg-surface-2 outline-hidden focus-visible:ring-3 focus-visible:ring-ring/40"
         >
           {item.src && (
             <img

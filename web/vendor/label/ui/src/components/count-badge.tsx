@@ -30,7 +30,6 @@ function CountBadge({ count, label, text, max = 99, tone = "primary", className,
   return (
     <span
       data-slot="count-badge"
-      aria-label={label}
       title={label}
       className={cn(
         "inline-flex min-h-4 min-w-4.5 shrink-0 items-center justify-center rounded-full px-1.25 text-2xs leading-4 font-semibold whitespace-nowrap tabular-nums",
@@ -40,6 +39,7 @@ function CountBadge({ count, label, text, max = 99, tone = "primary", className,
       {...props}
     >
       <span aria-hidden>{shown}</span>
+      <span className="sr-only">{label}</span>
     </span>
   )
 }

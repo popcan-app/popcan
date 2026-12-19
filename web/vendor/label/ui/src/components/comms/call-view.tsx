@@ -217,7 +217,7 @@ function CallView({
             autoComplete="off"
             value={dial}
             onChange={(event) => onDialValueChange?.(sanitizeDial(event.target.value))}
-            className="min-h-10 w-full min-w-0 bg-transparent text-center text-base font-semibold tracking-wider tabular-nums outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-h-10 w-full min-w-0 bg-transparent text-center text-base font-semibold tracking-wider tabular-nums outline-hidden focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring"
             dir="ltr"
           />
           <IconButton

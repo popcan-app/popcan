@@ -21,7 +21,7 @@ function TextButton({ tone = "primary", truncate = false, type = "button", class
       data-tone={tone}
       type={type}
       className={cn(
-        "inline-flex max-w-full min-w-0 items-center gap-0.5 rounded-xs text-start underline-offset-2 outline-none not-disabled:hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-45 [&_svg]:size-3.5 [&_svg]:shrink-0 rtl:[&_svg]:-scale-x-100",
+        "inline-flex max-w-full min-w-0 items-center gap-0.5 rounded-xs text-start underline-offset-2 outline-hidden not-disabled:hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-45 [&_svg]:size-3.5 [&_svg]:shrink-0 rtl:[&_svg]:-scale-x-100",
         truncate && "block truncate",
         tones[tone],
         className,
