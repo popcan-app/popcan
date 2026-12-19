@@ -398,6 +398,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.closers = append(a.closers, ext.Close, ag.Agent.Close)
 	ext.Start(ag.Agent.ExternalEnabled(ctx))
 	agent.Register(a.API, ag.Agent)
+	a.wireVoice(ctx)
 	a.Shell.Add(ag.Agent)
 	ag.Tasks.SetAgent(ag.Agent)
 	ag.Agent.OnFinish(func(c agent.Chat) {

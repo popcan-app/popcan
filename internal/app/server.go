@@ -24,6 +24,7 @@ var panelPrefs = []string{
 	"a11y.keys.recents", "a11y.keys.view", "a11y.mode", "a11y.reduceMotion", "a11y.releaseKey", "a11y.toastTimeout", "a11y.view",
 	"appearance.blur", "appearance.glass", "appearance.sidebarWidth",
 	"panel.language", "panel.openOn", "panel.shortcuts", "panel.timeFormat", "panel.weekStart", "server.timeZone",
+	"voice.keys.stop", "voice.keys.talk", "voice.mode", "voice.noiseSuppression", "voice.speakReplies",
 }
 
 type serverPolicy struct{ s *settings.Store }
