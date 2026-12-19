@@ -129,7 +129,7 @@ func memory(p Probe) Result {
 	detail := fmt.Sprintf("%d MiB available, %s: about %d MiB of headroom", avail/1024, swap, headroom/1024)
 	switch {
 	case headroom < headroomFloorKB:
-		return Result{Status: Warn, Detail: detail + "; a phone needs about 1.5 GiB, plus 450 MiB per extra display" + zramHint(hasZram)}
+		return Result{Status: Warn, Detail: detail + "; a phone needs about 1.5 GiB, and each extra display more" + zramHint(hasZram)}
 	case total > 0 && total < cleanRAMKB:
 		return Result{Status: Warn, Detail: detail + "; the phone runs, but below 4 GiB of RAM Android closes background apps under load" + zramHint(hasZram)}
 	}

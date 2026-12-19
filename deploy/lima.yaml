@@ -87,28 +87,33 @@ provision:
       for u in $(awk -F: '$3 >= 500 && $3 < 60000 && $1 != "nobody" {print $1}' /etc/passwd); do
         addgroup "$u" docker || true
       done
-      mkdir -p /etc/containers/registries.conf.d /etc/conf.d /usr/local/bin /usr/local/sbin
+      mkdir -p /etc/containers/registries.conf.d /etc/containers/containers.conf.d /etc/conf.d /usr/local/bin /usr/local/sbin
       : >/etc/containers/nodocker
       cat >/etc/containers/registries.conf.d/popcan.conf <<'CONF'
       unqualified-search-registries = ["docker.io"]
       short-name-mode = "permissive"
       CONF
-      cat >/etc/containers/containers.conf <<'CONF'
+      cat >/etc/containers/containers.conf.d/popcan-engine.conf <<'ENGINE'
       [containers]
       log_driver = "k8s-file"
-      log_size_max = 1048576
       netns = "bridge"
 
       [engine]
       runtime = "crun"
       events_logger = "file"
-      events_logfile_max_size = "1m"
       num_locks = 2048
 
       [network]
       network_backend = "netavark"
       firewall_driver = "nftables"
-      CONF
+      ENGINE
+      cat >/etc/containers/containers.conf.d/popcan-logs.conf <<'PODLOGS'
+      [containers]
+      log_size_max = 1048576
+
+      [engine]
+      events_logfile_max_size = "1m"
+      PODLOGS
       cat >/etc/conf.d/podman <<'CONF'
       podman_opts="--time 0"
       podman_uri="unix:///run/podman/podman.sock"

@@ -33,14 +33,15 @@ wait_socket() {
 }
 
 configure_podman_common() {
-	mkdir -p /etc/containers/registries.conf.d
-	: >/etc/containers/nodocker
-	[ -f /etc/containers/registries.conf.d/popcan.conf ] || cat >/etc/containers/registries.conf.d/popcan.conf <<'CONF'
+	etc="${1:-/etc/containers}"
+	mkdir -p "$etc/registries.conf.d"
+	: >"$etc/nodocker"
+	[ -f "$etc/registries.conf.d/popcan.conf" ] || cat >"$etc/registries.conf.d/popcan.conf" <<'CONF'
 unqualified-search-registries = ["docker.io"]
 short-name-mode = "permissive"
 CONF
-	write_podman_engine /etc/containers/containers.conf.d
-	write_podman_log_caps /etc/containers/containers.conf.d
+	write_podman_engine "$etc/containers.conf.d"
+	write_podman_log_caps "$etc/containers.conf.d"
 }
 
 write_podman_engine() {

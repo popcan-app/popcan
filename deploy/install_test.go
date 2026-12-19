@@ -461,12 +461,17 @@ func TestPodmanDropIn(t *testing.T) {
 }
 
 func TestPodmanEngineDropInIsWrittenBesideTheDistributionFile(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "containers.conf.d")
-	write(t, filepath.Join(filepath.Dir(dir), "containers.conf"), "[network]\nnetwork_backend = \"netavark\"\n")
-	if code, out := run(t, "write_podman_engine", dir); code != 0 {
+	etc := t.TempDir()
+	distribution := "[network]\nnetwork_backend = \"netavark\"\n"
+	write(t, filepath.Join(etc, "containers.conf"), distribution)
+	if code, out := run(t, "configure_podman_common", etc); code != 0 {
 		t.Fatal(out)
 	}
-	golden(t, "podman-engine.conf", read(t, filepath.Join(dir, "popcan-engine.conf")))
+	golden(t, "podman-engine.conf", read(t, filepath.Join(etc, "containers.conf.d", "popcan-engine.conf")))
+	golden(t, "podman-logs.conf", read(t, filepath.Join(etc, "containers.conf.d", "popcan-logs.conf")))
+	if got := read(t, filepath.Join(etc, "containers.conf")); got != distribution {
+		t.Fatalf("the distribution's containers.conf changed:\n%s", got)
+	}
 }
 
 func TestSystemdTimers(t *testing.T) {
@@ -759,6 +764,8 @@ func TestLimaVM(t *testing.T) {
 			t.Errorf("a VM provisioned before keeps what %q removes", want)
 		}
 	}
+	golden(t, "podman-engine.conf", read(t, heredoc(t, script, "cat >/etc/containers/containers.conf.d/popcan-engine.conf <<'ENGINE'", "ENGINE")))
+	golden(t, "podman-logs.conf", read(t, heredoc(t, script, "cat >/etc/containers/containers.conf.d/popcan-logs.conf <<'PODLOGS'", "PODLOGS")))
 	checkLogs(t, heredoc(t, script, "cat >/etc/periodic/hourly/popcan-logs <<'LOGS'", "LOGS"))
 	clean := heredoc(t, script, "cat >/etc/periodic/daily/popcan-clean <<'CLEAN'", "CLEAN")
 	if !strings.Contains(read(t, clean), "fstrim /") {

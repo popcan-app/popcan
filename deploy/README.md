@@ -4,11 +4,11 @@ How a host gets ready for Popcan: `install.sh` for a Linux server, `lima.yaml` f
 
 ## Podman's engine settings are a drop-in
 
-On Podman the installer writes `/etc/containers/containers.conf.d/popcan-engine.conf` (`netavark` with the `nftables` firewall driver, `crun`, `k8s-file` logs, `bridge` networking) every time it runs, whether or not the distribution ships its own `containers.conf`; Alpine 3.24's `podman` package does, and without the drop-in netavark falls back to `iptables`, which is not installed (DECISIONS 174). `uninstall --purge` removes it.
+On Podman the installer writes `/etc/containers/containers.conf.d/popcan-engine.conf` (`netavark` with the `nftables` firewall driver, `crun`, `k8s-file` logs, `bridge` networking) every time it runs, whether or not the distribution ships its own `containers.conf`; Alpine 3.24's `podman` package does, and without the drop-in netavark falls back to `iptables`, which is not installed (DECISIONS 174). `uninstall --purge` removes it. `lima.yaml` writes the same two drop-ins, `popcan-engine.conf` and `popcan-logs.conf`, and `go test ./deploy` checks both against the installer's golden files; a VM provisioned before still has the combined `/etc/containers/containers.conf` it wrote then, which the drop-ins override.
 
 ## Memory
 
-`popcan-memory` gives zram 150 % of the RAM (`POPCAN_ZRAM_PERCENT`, zstd first), sets `vm.swappiness` to 180 while zram is the only swap and 100 with a disk swapfile beside it, and `vm.page-cluster` to 0; all of it stays configurable in `/etc/popcan-memory.conf` (DECISIONS 175). With half the RAM as zram, a phone on a 2 GiB host kept 200-380 MiB in it, compressed into about 100 MiB; from 4 GiB almost nothing. `popcan doctor` fails a host whose RAM plus swap is under 1792 MiB, where Android cannot reserve the 1.5 GiB it asks for at boot (DECISIONS 174, [docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md)).
+`popcan-memory` gives zram 150 % of the RAM (`POPCAN_ZRAM_PERCENT`, zstd first), sets `vm.swappiness` to 180 while zram is the only swap and 100 with a disk swapfile beside it, and `vm.page-cluster` to 0; all of it stays configurable in `/etc/popcan-memory.conf` (DECISIONS 175). With half the RAM as zram, a phone's swap on 2 GiB hosts peaked at 270-380 MiB (44-190 MiB at the lowest), compressed into 45-103 MiB; from 4 GiB almost nothing. A disk swapfile (`POPCAN_SWAPFILE`) is skipped on a disk that reports itself rotational unless `POPCAN_SWAPFILE_FORCE=1`, and the virtual disks measured all did. `popcan doctor` fails a host whose RAM plus swap is under 1792 MiB, where Android cannot reserve the 1.5 GiB it asks for at boot (DECISIONS 174, [docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md)).
 
 ## Logs: at most about 8 MiB, emptied after 3 quiet days
 

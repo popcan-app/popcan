@@ -63,9 +63,9 @@ func TestMemoryBootFloor(t *testing.T) {
 		want                      Status
 	}{
 		{"1 GiB with half of it as zram never boots", "MemTotal: 988496 kB\nMemAvailable: 637660 kB\nSwapTotal: 494244 kB\n", "0", Fail},
-		{"1 GiB with overcommit always is only short", "MemTotal: 988496 kB\nMemAvailable: 637660 kB\nSwapTotal: 494244 kB\n", "1", Warn},
+		{"1 GiB with overcommit always passes the floor, unmeasured", "MemTotal: 988496 kB\nMemAvailable: 637660 kB\nSwapTotal: 494244 kB\n", "1", Warn},
 		{"2 GiB with zram runs with a warning", "MemTotal: 2018912 kB\nMemAvailable: 1607492 kB\nSwapTotal: 1009452 kB\n", "0", Warn},
-		{"2 GiB without swap still boots", "MemTotal: 2018912 kB\nMemAvailable: 1607492 kB\nSwapTotal: 0 kB\n", "0", Warn},
+		{"2 GiB without swap passes the doctor", "MemTotal: 2018912 kB\nMemAvailable: 1607492 kB\nSwapTotal: 0 kB\n", "0", Warn},
 		{"4 GiB is fine", "MemTotal: 4002584 kB\nMemAvailable: 3248024 kB\nSwapTotal: 2001288 kB\n", "0", OK},
 		{"no meminfo", "", "0", Warn},
 	}

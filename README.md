@@ -9,7 +9,7 @@ curl -fsSLO https://raw.githubusercontent.com/popcan-app/popcan/main/deploy/inst
 sudo bash install.sh   # prints the one-time setup link
 ```
 
-What a machine needs for one phone, measured: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) (minimum 1 vCPU, 2 GiB, 10 GB; recommended 2 vCPU, 4 GiB, 20 GB). [docs/INSTALL.md](docs/INSTALL.md) explains what it changes, the Docker Compose equivalent, upgrades and `install.sh uninstall`.
+What a machine needs for one phone, measured: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) (minimum 1 vCPU, 2 GiB, 10 GB on Alpine or 20 GB on Ubuntu; recommended 2 vCPU, 4 GiB, 20 GB). [docs/INSTALL.md](docs/INSTALL.md) explains what it changes, the Docker Compose equivalent, upgrades and `install.sh uninstall`.
 
 Configuration is two environment variables, `POPCAN_DATA` (default `/var/lib/popcan`; `/data` in the image) and `POPCAN_LISTEN` (default `:8080`); everything else is set in the panel. `popcan doctor` checks the host (binder, Docker, cgroups, memory). Lost the password? `popcan recover-link` on the server prints a one-time link.
 
