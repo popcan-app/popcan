@@ -1,0 +1,299 @@
+// Package help lets the owner ask a sighted person for one step: a link that shows the phone's screen, with or without
+// control, to whoever opens it first, until it expires or the owner takes it back. There is no second account.
+package help
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/ids"
+)
+
+const (
+	ModeView    = "view"
+	ModeControl = "control"
+
+	StateWaiting = "waiting"
+	StateOpen    = "open"
+	StateEnded   = "ended"
+
+	DefaultMinutes = 15
+	MaxMinutes     = 60
+	// maxInputsLogged keeps a helper who taps a lot from flooding the audit log.
+	maxInputsLogged = 200
+	maxRecent       = 10
+	privateCheck    = 2 * time.Second
+	tokenBytes      = 32
+)
+
+var (
+	ErrInvalid = errors.New("help: invalid request")
+	ErrGone    = errors.New("help: this link was used already, has expired or was taken back")
+	ErrPrivate = errors.New("help: the owner is signing in on this screen")
+)
+
+// Link is what the owner sees of a help link. Its secret is shown once, when it is made.
+type Link struct {
+	ID       string `json:"id"`
+	Mode     string `json:"mode" enum:"view,control"`
+	Display  int    `json:"display"`
+	Created  int64  `json:"created"`
+	Expires  int64  `json:"expires"`
+	Opened   int64  `json:"opened,omitempty" doc:"When the helper opened it; nobody else can after that"`
+	State    string `json:"state" enum:"waiting,open,ended"`
+	Ended    string `json:"ended,omitempty" enum:"revoked,expired,replaced"`
+	Watching bool   `json:"watching" doc:"The helper's screen is connected now"`
+	Inputs   int    `json:"inputs" doc:"Taps, swipes, keys and text the helper sent"`
+}
+
+// Recorder writes what a helper did into the audit log; audit.Log is one.
+type Recorder interface {
+	Record(ctx context.Context, actor, action, target string, status int) error
+}
+
+// Screen shows a display to a helper; devicesapi.Handler is one.
+type Screen interface {
+	Helper(ctx context.Context, w http.ResponseWriter, r *http.Request, display int, control bool, acted func())
+}
+
+type Deps struct {
+	Screen Screen
+	Audit  Recorder
+	// Private says whether a display shows the owner's own sign-in, which nobody else may see.
+	Private func(display int) bool
+	Now     func() time.Time
+}
+
+type link struct {
+	Link
+	token   [32]byte
+	helper  [32]byte
+	claimed bool
+	ctx     context.Context
+	cancel  context.CancelFunc
+	timer   *time.Timer
+	conns   int
+}
+
+// Service holds at most one help link; making another ends the one before. Links live in memory: a restart ends them.
+type Service struct {
+	d      Deps
+	mu     sync.Mutex
+	cur    *link
+	recent []Link
+}
+
+func New(d Deps) *Service {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	if d.Private == nil {
+		d.Private = func(int) bool { return false }
+	}
+	return &Service{d: d}
+}
+
+func secret() (string, [32]byte) {
+	b := make([]byte, tokenBytes)
+	_, _ = rand.Read(b)
+	s := base64.RawURLEncoding.EncodeToString(b)
+	return s, sha256.Sum256([]byte(s))
+}
+
+func (s *Service) record(id, action string) {
+	if s.d.Audit != nil {
+		_ = s.d.Audit.Record(context.Background(), "helper:"+id, action, id, http.StatusOK)
+	}
+}
+
+// Create makes a new link and ends the one before. It answers the link and its secret, which only the owner gets, once.
+func (s *Service) Create(mode string, minutes, display int) (Link, string, error) {
+	if mode == "" {
+		mode = ModeView
+	}
+	if minutes == 0 {
+		minutes = DefaultMinutes
+	}
+	if (mode != ModeView && mode != ModeControl) || minutes < 1 || minutes > MaxMinutes || display < 0 {
+		return Link{}, "", ErrInvalid
+	}
+	tok, hash := secret()
+	now := s.d.Now()
+	l := &link{Link: Link{ID: ids.New("hl_"), Mode: mode, Display: display, Created: now.Unix(), Expires: now.Add(time.Duration(minutes) * time.Minute).Unix(), State: StateWaiting}, token: hash}
+	l.ctx, l.cancel = context.WithCancel(context.Background())
+	s.mu.Lock()
+	old := s.cur
+	s.cur = l
+	l.timer = time.AfterFunc(time.Duration(minutes)*time.Minute, func() { s.end(l, "expired") })
+	s.mu.Unlock()
+	if old != nil {
+		why := "replaced"
+		if now.Unix() >= old.Expires {
+			why = "expired"
+		}
+		s.end(old, why)
+	}
+	return l.Link, tok, nil
+}
+
+func (s *Service) end(l *link, why string) {
+	s.mu.Lock()
+	if l.State == StateEnded {
+		s.mu.Unlock()
+		return
+	}
+	l.State, l.Ended, l.Watching = StateEnded, why, false
+	l.timer.Stop()
+	if s.cur == l {
+		s.cur = nil
+	}
+	s.recent = append([]Link{l.Link}, s.recent...)
+	if len(s.recent) > maxRecent {
+		s.recent = s.recent[:maxRecent]
+	}
+	s.mu.Unlock()
+	l.cancel()
+	s.record(l.ID, "help-"+why)
+}
+
+// Revoke ends a link at once, and the helper's screen with it.
+func (s *Service) Revoke(id string) error {
+	s.mu.Lock()
+	l := s.cur
+	s.mu.Unlock()
+	if l == nil || l.ID != id {
+		return ErrGone
+	}
+	s.end(l, "revoked")
+	return nil
+}
+
+// Links is the current link, if any, and the ones that ended lately.
+func (s *Service) Links() (*Link, []Link) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var cur *Link
+	if s.cur != nil {
+		c := s.cur.Link
+		cur = &c
+	}
+	return cur, append([]Link(nil), s.recent...)
+}
+
+// Helping says how a helper sees the phone now: view, control or nobody ("").
+func (s *Service) Helping() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cur == nil || !s.cur.Watching {
+		return ""
+	}
+	return s.cur.Mode
+}
+
+func (s *Service) live(now time.Time) *link {
+	if s.cur == nil || s.cur.State == StateEnded || now.Unix() >= s.cur.Expires {
+		return nil
+	}
+	return s.cur
+}
+
+// Claim opens the link for the first person who brings its secret, and gives them their own key for the screen. Anyone
+// after them, with the same secret, gets ErrGone.
+func (s *Service) Claim(token string) (Link, string, error) {
+	h := sha256.Sum256([]byte(token))
+	s.mu.Lock()
+	l := s.live(s.d.Now())
+	if l == nil || subtle.ConstantTimeCompare(h[:], l.token[:]) != 1 || l.claimed {
+		s.mu.Unlock()
+		return Link{}, "", ErrGone
+	}
+	key, kh := secret()
+	l.claimed, l.helper, l.Opened, l.State = true, kh, s.d.Now().Unix(), StateOpen
+	out := l.Link
+	s.mu.Unlock()
+	s.record(l.ID, "help-opened")
+	return out, key, nil
+}
+
+// Helper finds the link of a helper's key.
+func (s *Service) Helper(key string) (Link, bool) {
+	l := s.byKey(key)
+	if l == nil {
+		return Link{}, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return l.Link, true
+}
+
+func (s *Service) byKey(key string) *link {
+	if key == "" {
+		return nil
+	}
+	h := sha256.Sum256([]byte(key))
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l := s.live(s.d.Now())
+	if l == nil || !l.claimed || subtle.ConstantTimeCompare(h[:], l.helper[:]) != 1 {
+		return nil
+	}
+	return l
+}
+
+// Watch shows the screen to the helper with this key until the link ends or they leave.
+func (s *Service) Watch(w http.ResponseWriter, r *http.Request, key string) error {
+	l := s.byKey(key)
+	if l == nil {
+		return ErrGone
+	}
+	if s.d.Private(l.Display) {
+		return ErrPrivate
+	}
+	s.mu.Lock()
+	l.conns++
+	l.Watching = true
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		l.conns--
+		l.Watching = l.conns > 0 && l.State != StateEnded
+		s.mu.Unlock()
+	}()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	stop := context.AfterFunc(l.ctx, cancel)
+	defer stop()
+	go func() {
+		t := time.NewTicker(privateCheck)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if s.d.Private(l.Display) {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	acted := func() {
+		s.mu.Lock()
+		l.Inputs++
+		n := l.Inputs
+		s.mu.Unlock()
+		if n <= maxInputsLogged {
+			s.record(l.ID, "help-input")
+		}
+	}
+	s.d.Screen.Helper(ctx, w, r, l.Display, l.Mode == ModeControl, acted)
+	return nil
+}
