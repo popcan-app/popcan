@@ -100,6 +100,8 @@ type Options struct {
 	// Auto says whether updates install by themselves, Quiet whether now is the time for it.
 	Auto  func(ctx context.Context) bool
 	Quiet func(ctx context.Context) bool
+	// Held says that no job may start now, because the phone is about to restart.
+	Held func() bool
 	// BeforeUpdate makes a backup, which stops the phone, so Backs says whether one is made and Anyone who would lose
 	// their work to it.
 	BeforeUpdate func(ctx context.Context, what string) error
@@ -451,7 +453,7 @@ func (s *Service) Pass(ctx context.Context) {
 
 // plan starts updates by itself when the owner chose that. A version that failed is left alone for a day.
 func (s *Service) plan(ctx context.Context) {
-	if !s.o.Phone.Running() || !s.o.Auto(ctx) || !s.o.Quiet(ctx) {
+	if s.paused() || !s.o.Phone.Running() || !s.o.Auto(ctx) || !s.o.Quiet(ctx) {
 		return
 	}
 	for _, u := range s.o.Updates.Updates() {
@@ -493,10 +495,19 @@ var (
 	errAlready = errors.New("appinstall: this version is installed")
 )
 
+// Plan starts the automatic updates that are due now, before the next pass would.
+func (s *Service) Plan(ctx context.Context) { s.plan(ctx) }
+
+func (s *Service) paused() bool { return s.o.Held != nil && s.o.Held() }
+
 func (s *Service) one(ctx context.Context, r db.AppJob) {
 	run, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	s.mu.Lock()
+	if s.paused() {
+		s.mu.Unlock()
+		return
+	}
 	s.current, s.stop = r.ID, cancel
 	s.mu.Unlock()
 	defer func() {
@@ -774,11 +785,23 @@ func (s *Service) hold(app string) func() {
 	return func() { set("") }
 }
 
-// Working says that a job is being done now, not that some wait.
+// Working says that a job is being done now, not that some wait. Once Held is on, a false answer stays false.
 func (s *Service) Working() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.current != ""
+}
+
+// Pending says that a job is being done or comes next; jobs that wait for an app in use or the phone do not count.
+func (s *Service) Pending(ctx context.Context) bool {
+	if s.Working() {
+		return true
+	}
+	rows, err := s.o.Queries.AppJobActive(ctx)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(rows, func(r db.AppJob) bool { return r.Status != Waiting })
 }
 
 func (s *Service) Installing(pkg string) bool {

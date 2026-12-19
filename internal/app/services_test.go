@@ -22,9 +22,9 @@ import (
 	"github.com/popcan-app/popcan/internal/work"
 )
 
-func servicesEnv(t *testing.T) *signInEnv {
+func servicesEnv(t *testing.T, opts ...Option) *signInEnv {
 	t.Helper()
-	e := newSignInEnv(t)
+	e := newSignInEnv(t, opts...)
 	e.dev.Update(func(s *deviceapitest.State) {
 		for _, p := range deviceapi.BundledPackages {
 			s.Packages = append(s.Packages, deviceapi.Package{Package: p, System: true, Enabled: true})

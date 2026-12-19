@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -31,6 +32,9 @@ type Fetcher struct {
 	Client   *http.Client
 	Sources  []Source
 	Previous func(id string) int
+
+	mu     sync.Mutex
+	failed map[string]bool
 }
 
 type Schedule struct {
@@ -115,6 +119,7 @@ type scheduler struct {
 	f    *Fetcher
 	s    Schedule
 	next map[string]time.Time
+	seen map[string]time.Time
 }
 
 func (f *Fetcher) schedule(s Schedule) *scheduler {
@@ -124,15 +129,36 @@ func (f *Fetcher) schedule(s Schedule) *scheduler {
 	s.Every = positive(s.Every, 24*time.Hour)
 	s.Retry = positive(s.Retry, time.Hour)
 	s.Poll = positive(s.Poll, time.Minute)
-	sc := &scheduler{f: f, s: s, next: map[string]time.Time{}}
+	sc := &scheduler{f: f, s: s, next: map[string]time.Time{}, seen: map[string]time.Time{}}
 	for _, src := range f.Sources {
 		if s.Fetched != nil {
 			if at := s.Fetched(src.ID); !at.IsZero() {
-				sc.next[src.ID] = at.Add(s.Every)
+				sc.next[src.ID], sc.seen[src.ID] = at.Add(s.Every), at
 			}
 		}
 	}
 	return sc
+}
+
+func (f *Fetcher) mark(id string, failed bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failed == nil {
+		f.failed = map[string]bool{}
+	}
+	if failed {
+		f.failed[id] = true
+	} else {
+		delete(f.failed, id)
+	}
+}
+
+func (f *Fetcher) takeFailed(id string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	failed := f.failed[id]
+	delete(f.failed, id)
+	return failed
 }
 
 // Refresh fetches the enabled sources now, whenever they were fetched last.
@@ -148,6 +174,7 @@ func (f *Fetcher) Refresh(ctx context.Context, enabled []string, sink func(id st
 		if ctx.Err() != nil {
 			return
 		}
+		f.mark(src.ID, err != nil)
 		sink(src.ID, l, err)
 	}
 }
@@ -164,9 +191,12 @@ func (sc *scheduler) poll(ctx context.Context, sink func(id string, l List, err 
 			return
 		}
 		if sc.s.Fetched != nil {
-			if at := sc.s.Fetched(src.ID); !at.IsZero() && at.Add(sc.s.Every).After(sc.next[src.ID]) {
-				sc.next[src.ID] = at.Add(sc.s.Every)
+			if at := sc.s.Fetched(src.ID); at.After(sc.seen[src.ID]) {
+				sc.next[src.ID], sc.seen[src.ID] = at.Add(sc.s.Every), at
 			}
+		}
+		if sc.f.takeFailed(src.ID) {
+			sc.next[src.ID] = sc.s.Now().Add(sc.s.Retry)
 		}
 		if !on[src.ID] || sc.s.Now().Before(sc.next[src.ID]) {
 			continue

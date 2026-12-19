@@ -21,6 +21,6 @@ Google Play as an `internal/catalogue` source, through Popcan Store on the phone
 **Updates**
 
 - Only apps whose installer on record is Google Play are asked about, whichever profile has them. An app from F-Droid or a file is never in the list.
-- Once in each service time (`Quiet`, `internal/upkeep`), at least 18 hours and at most 22 after the last look, so a daily window never misses a day, in batches of 50 with a pause between; outside it, only when the owner asks. "Check now" asks again after 15 minutes at the earliest, also when Google limits. After a failure it waits an hour, six when Google limits, and longer each time up to two days.
+- Once in each service time (`Quiet`, `internal/upkeep`), at least 18 hours and at most 22 after the last look, so a daily window never misses a day, in batches of 50 with a pause between; outside it, only when the owner asks. "Check now" asks again after 15 minutes at the earliest, also when Google limits, and never puts the next look in service time off. After a failure it waits an hour, six when Google limits, and longer each time up to two days.
 - What was found is in `play_updates` and the last look in `play_checks`, so a restart asks nothing.
 - `go test` runs against `deviceapitest`.

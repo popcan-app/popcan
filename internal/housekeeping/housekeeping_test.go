@@ -278,3 +278,30 @@ func TestRelieveOnlyWhenFull(t *testing.T) {
 		t.Fatal("a full disk was not relieved", err, f.pr.n)
 	}
 }
+
+func TestRetentionDoesNotWaitAWeekForTheWindow(t *testing.T) {
+	f := newFixture(t)
+	old := f.file(t, "logs/old", 10, 8*day)
+	f.now = f.now.Add(23 * time.Hour)
+	if _, err := f.svc.Relieve(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); err != nil {
+		t.Fatal("cleaned up within a day of the last clean-up", err)
+	}
+	f.now = f.now.Add(time.Hour)
+	if _, err := f.svc.Relieve(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatal("a day without a clean-up kept a log past its days", err)
+	}
+	again := f.file(t, "logs/again", 10, 8*day)
+	f.now = f.now.Add(time.Hour)
+	if _, err := f.svc.Relieve(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(again); err != nil {
+		t.Fatal("cleaned up again an hour later", err)
+	}
+}

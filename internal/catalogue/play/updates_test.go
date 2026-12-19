@@ -155,6 +155,26 @@ func TestUpdatesAreAskedInBatchesAndSeldomAfterARefusal(t *testing.T) {
 	}
 }
 
+func TestALookByTheOwnerDoesNotPutOffTheNextWindow(t *testing.T) {
+	e := newEnv(t, func(st *deviceapitest.State) {
+		st.Packages = append(st.Packages, installed("com.example.shop0", deviceapi.PackagePlayStandIn, cert))
+	})
+	u := e.updates(t, database(t))
+	if err := u.Check(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	e.set(func() { e.now = e.now.Add(11 * time.Hour) })
+	asked := e.lookups()
+	if err := u.Check(t.Context(), true); err != nil || e.lookups() == asked {
+		t.Fatal("the owner's look did not ask", err)
+	}
+	e.set(func() { e.now = e.now.Add(13 * time.Hour) })
+	asked = e.lookups()
+	if err := u.Check(t.Context(), false); err != nil || e.lookups() == asked {
+		t.Fatal("the next window skipped a day after a look by the owner", err)
+	}
+}
+
 func TestADailyWindowNeverMissesADay(t *testing.T) {
 	e := newEnv(t, func(st *deviceapitest.State) {
 		st.Packages = append(st.Packages, installed("com.example.shop0", deviceapi.PackagePlayStandIn, cert))

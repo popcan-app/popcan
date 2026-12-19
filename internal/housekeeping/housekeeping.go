@@ -51,13 +51,19 @@ type Options struct {
 type Service struct {
 	o  Options
 	mu sync.Mutex
+
+	fullMu sync.Mutex
+	full   time.Time
 }
+
+// fullEvery is how long the time-based rules may wait for a Tick before Relieve applies them.
+const fullEvery = 24 * time.Hour
 
 func New(o Options) *Service {
 	if o.Disk == nil {
 		o.Disk = statDisk
 	}
-	return &Service{o: o}
+	return &Service{o: o, full: o.Now()}
 }
 
 type StoragePart struct {
@@ -327,6 +333,9 @@ func (s *Service) Tick(ctx context.Context) (int64, error) {
 	if err != nil {
 		return freed, err
 	}
+	s.fullMu.Lock()
+	s.full = s.o.Now()
+	s.fullMu.Unlock()
 	if !s.overThreshold(ctx) {
 		return freed, nil
 	}
@@ -356,9 +365,12 @@ func (s *Service) Tick(ctx context.Context) (int64, error) {
 	return freed, nil
 }
 
-// Relieve cleans up as Tick does, but only while the disk is fuller than the owner allows.
+// Relieve cleans up as Tick does, but only while the disk is fuller than the owner allows or no Tick ran for a day.
 func (s *Service) Relieve(ctx context.Context) (int64, error) {
-	if !s.overThreshold(ctx) {
+	s.fullMu.Lock()
+	due := s.o.Now().Sub(s.full) >= fullEvery
+	s.fullMu.Unlock()
+	if !due && !s.overThreshold(ctx) {
 		return 0, nil
 	}
 	return s.Tick(ctx)

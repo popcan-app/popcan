@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { jobKey, resultKey, startTimes, statusTone } from "./upkeep-model"
+import { jobKey, resultKey, runError, startTimes, statusTone } from "./upkeep-model"
 
 describe("service time", () => {
   test("start times are every half hour in the server's form", () => {
@@ -11,6 +11,20 @@ describe("service time", () => {
     expect(all.every((v) => /^\d{2}:\d{2}$/.test(v))).toBe(true)
   })
 
+  test("a start set off the half hour is still offered", () => {
+    const all = startTimes("03:15")
+    expect(all).toHaveLength(49)
+    expect(all.slice(6, 9)).toEqual(["03:00", "03:15", "03:30"])
+    expect(startTimes("03:30")).toHaveLength(48)
+    expect(startTimes("nonsense")).toHaveLength(48)
+  })
+
+  test("a refused run says why", () => {
+    expect(runError(409)).toBe("settings.upkeep.run.busy")
+    expect(runError(500)).toBe("settings.upkeep.run.failed")
+    expect(runError(undefined)).toBe("settings.upkeep.run.failed")
+  })
+
   test("a code wins over the status", () => {
     expect(resultKey({ job: "phoneImage", status: "failed", code: "rolled-back" })?.key).toBe(
       "settings.upkeep.result.rolledBack",
@@ -19,6 +33,7 @@ describe("service time", () => {
       "settings.upkeep.result.unsupported",
     )
     expect(resultKey({ job: "apps", status: "failed", code: "nosuch" })?.key).toBe("settings.upkeep.result.error")
+    expect(resultKey({ job: "phoneImage", status: "skipped", code: "busy" })?.key).toBe("settings.upkeep.result.busy")
   })
 
   test("only the clean-up counts bytes", () => {

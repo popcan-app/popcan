@@ -16,7 +16,7 @@ The phone manager of `popcan server`. It keeps the single-phone row (`PhoneID = 
 
 ## Sleep and wake
 
-- `Touch` and `Watch` track panel/lease activity; `SleepIdle` stops the phone in `eco` or `on-demand` mode after `IdleMinutes`.
+- `Touch` and `Watch` track panel/lease activity (`Viewers` counts open watches, `Ready` says the device API answers); `SleepIdle` stops the phone in `eco` or `on-demand` mode after `IdleMinutes`.
 - `WakeForPush` wakes the phone on schedule (`WakeOff`, `WakeEvery15`, `WakeEvery30`, `WakeEvery60`) while asleep and stops it after quiet notification windows unless held (`Hold`) or leased. `Asleep` checks desired and cached state without a provider call.
 - `Apart` gives a connection of its own for calls that wait long, at most 4 at once, so that nothing waits behind them on the shared one.
 

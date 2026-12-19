@@ -172,6 +172,13 @@ func (m *Manager) Watch() func() {
 	}
 }
 
+// Viewers counts who watches the phone's screen now.
+func (m *Manager) Viewers() int {
+	m.act.Lock()
+	defer m.act.Unlock()
+	return m.activity[PhoneID].viewers
+}
+
 func IdleExpired(p Prefs, last time.Time, viewers, leases int, now time.Time) bool {
 	if p.Mode == ModeAlwaysOn || p.IdleMinutes <= 0 || viewers > 0 || leases > 0 {
 		return false

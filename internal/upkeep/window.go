@@ -13,7 +13,7 @@ const (
 	Daily  = "daily"
 	Weekly = "weekly"
 
-	MaxLength = 12 * time.Hour
+	MaxLength = 6 * time.Hour
 )
 
 var Days = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}

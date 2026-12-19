@@ -1,7 +1,12 @@
 package app
 
 import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
@@ -76,5 +81,160 @@ func TestServiceTimeWindowFollowsSettings(t *testing.T) {
 	}
 	if err := e.a.Settings.Set(ctx, "upkeep.start", "25:00"); err == nil {
 		t.Fatal("a start that is no time of day was taken")
+	}
+}
+
+func TestTheEndOfTheWindowDoesNotRollBackAGoodUpdate(t *testing.T) {
+	e := newSignInEnv(t)
+	ctx, cancel := upkeep.JobContext(t.Context(), time.Hour, false)
+	defer cancel()
+	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0042", true)
+	e.a.fakePhone.OnUpdateImage(cancel)
+	out, err := e.a.upkeepPhoneImage(ctx)
+	if err != nil || out.Code == codeRolledBack {
+		t.Fatalf("the window ended during the boot: %+v %v", out, err)
+	}
+	if d, _ := e.a.Fleet.Get(t.Context()); d.ImageID != "sha256:fake0042" {
+		t.Fatalf("image %s", d.ImageID)
+	}
+}
+
+func withUpkeepPoll(d time.Duration) Option { return func(a *App) { a.upkeepPoll = d } }
+
+func TestThePhoneRestartsOnlyWhenNobodyUsesIt(t *testing.T) {
+	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
+	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0042", true)
+	stop := e.a.Fleet.Watch()
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	out, err := e.a.upkeepPhoneImage(ctx)
+	cancel()
+	if d, _ := e.a.Fleet.Get(t.Context()); err != nil || out.Status != upkeep.Skipped || out.Code != codeBusy || d.ImageID == "sha256:fake0042" {
+		t.Fatalf("restarted under a viewer: %+v %v %s", out, err, d.ImageID)
+	}
+	if e.a.Upkeep.Holding() {
+		t.Fatal("still holding after giving up")
+	}
+	stop()
+	if out, err := e.a.upkeepPhoneImage(t.Context()); err != nil || out.Status != "" {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if d, _ := e.a.Fleet.Get(t.Context()); d.ImageID != "sha256:fake0042" {
+		t.Fatalf("image %s", d.ImageID)
+	}
+}
+
+func TestAScheduledPassWaitsForAPhoneThatIsStarting(t *testing.T) {
+	e := newSignInEnv(t)
+	ctx := t.Context()
+	if !e.a.phoneSettled(ctx) {
+		t.Fatal("a running phone is not settled")
+	}
+	if err := e.a.Fleet.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !e.a.phoneSettled(ctx) {
+		t.Fatal("a phone the owner stopped is waited for")
+	}
+	if err := e.a.Fleet.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.a.Fleet.Ready() || e.a.phoneSettled(ctx) {
+		t.Fatal("a phone that is starting is settled")
+	}
+}
+
+func TestAutomaticInstallsFollowServiceTime(t *testing.T) {
+	e := storeEnv(t, withUpkeepPoll(time.Millisecond))
+	ctx := t.Context()
+	s := e.mcp(e.fullToken("*"))
+	if res, j := e.call(s, "store_install", map[string]any{"source": "play", "id": newsApp}); res.IsError {
+		t.Fatalf("%v", j)
+	}
+	e.until("the install", func() bool { return !e.a.Installs.Pending(ctx) })
+	e.dev.Update(func(s *deviceapitest.State) { s.Store.Apps[0]["versionCode"] = int64(9) })
+	if err := e.a.PlayUpdates.Check(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.a.Settings.Set(ctx, "apps.updates", autoUpdates); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().In(e.a.Settings.Location(ctx))
+	for k, v := range map[string]string{"upkeep.start": now.Add(4 * time.Hour).Format("15:00"), "upkeep.hours": "1"} {
+		if err := e.a.Settings.Set(ctx, k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.a.Installs.Plan(ctx)
+	if e.a.Installs.Pending(ctx) {
+		t.Fatal("an automatic update started outside service time")
+	}
+	if err := e.a.Settings.Set(ctx, "upkeep.start", now.Format("15:00")); err != nil {
+		t.Fatal(err)
+	}
+	release := e.a.Upkeep.Hold()
+	e.a.Installs.Plan(ctx)
+	if e.a.Installs.Pending(ctx) {
+		t.Fatal("an automatic update started while the phone was held")
+	}
+	release()
+	out, err := e.a.upkeepApps(ctx)
+	if err != nil || out.Status != "" || out.Count != 1 {
+		t.Fatalf("the log does not say what was found: %+v %v", out, err)
+	}
+	if e.a.Installs.Pending(ctx) || len(allUpdates{e.a.appUpdates, e.a.PlayUpdates}.Updates()) != 0 {
+		t.Fatal("the update was not installed in service time")
+	}
+}
+
+func TestAppUpdatesAreReadOnceThePhoneIsUp(t *testing.T) {
+	var ready bool
+	checks, waits := 0, 0
+	tick := make(chan time.Time)
+	close(tick)
+	checkWhenUp(t.Context(), func() bool { return ready }, func(context.Context) error {
+		checks++
+		if checks == 1 {
+			return errors.New("not running")
+		}
+		return nil
+	}, func(d time.Duration) <-chan time.Time {
+		if d != phoneUpPoll {
+			t.Fatalf("waits %v", d)
+		}
+		waits++
+		ready = waits >= 2
+		return tick
+	})
+	if checks != 2 || waits != 3 {
+		t.Fatalf("checks %d waits %d", checks, waits)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	checkWhenUp(ctx, func() bool { return false }, func(context.Context) error { return nil }, func(time.Duration) <-chan time.Time { return nil })
+}
+
+func TestServiceTimeCleansUp(t *testing.T) {
+	e := newSignInEnv(t)
+	ctx := t.Context()
+	p := filepath.Join(e.dir, "logs", "old.log")
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, make([]byte, 4096), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-400 * 24 * time.Hour)
+	if err := os.Chtimes(p, old, old); err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.a.upkeepCleanup(ctx)
+	if err != nil || out.Status != "" || out.Count < 4096 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Fatal("the old log is still there", err)
+	}
+	if out, err := e.a.upkeepCleanup(ctx); err != nil || out.Status != upkeep.Nothing {
+		t.Fatalf("again: %+v %v", out, err)
 	}
 }

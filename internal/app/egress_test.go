@@ -2,17 +2,20 @@ package app
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/blocklist"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/upkeep"
 )
 
 type noTokens struct{}
@@ -76,5 +79,51 @@ func TestWireEgress(t *testing.T) {
 	}
 	if len(e.Pool.Health()) != 0 {
 		t.Fatal("pool not empty")
+	}
+}
+
+func TestServiceTimeCountsTheListsItRefreshed(t *testing.T) {
+	ctx := context.Background()
+	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	lists := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/down" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, "0.0.0.0 ads.example.com\n")
+	}))
+	defer lists.Close()
+	var mu sync.Mutex
+	on := []string{"ads", "malware"}
+	a.wireEgress(ctx, EgressDeps{
+		Tokens:  noTokens{},
+		sources: []blocklist.Source{{ID: "ads", URL: lists.URL}, {ID: "malware", URL: lists.URL + "/down"}},
+		enabled: func(context.Context) []string {
+			mu.Lock()
+			defer mu.Unlock()
+			return slices.Clone(on)
+		},
+		client: lists.Client(),
+		port:   -1,
+	})
+	out, err := a.upkeepBlocklists(ctx)
+	if !errors.Is(err, errBlocklists) || out.Count != 1 {
+		t.Fatalf("one list failed: %+v %v", out, err)
+	}
+	mu.Lock()
+	on = on[:1]
+	mu.Unlock()
+	if out, err := a.upkeepBlocklists(ctx); err != nil || out.Status != "" || out.Count != 1 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	mu.Lock()
+	on = nil
+	mu.Unlock()
+	if out, err := a.upkeepBlocklists(ctx); err != nil || out.Status != upkeep.Nothing {
+		t.Fatalf("nothing enabled: %+v %v", out, err)
 	}
 }

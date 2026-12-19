@@ -342,7 +342,7 @@ export interface AppUpdatePolicyLabels {
 export const appUpdatePolicyLabels: AppUpdatePolicyLabels = {
   label: "New versions",
   options: { tell: "Tell me", auto: "Install by themselves" },
-  hints: { tell: "You press Update yourself", auto: "At night, when nobody uses the app" },
+  hints: { tell: "You press Update yourself", auto: "In service time, when nobody uses the app" },
 }
 
 export interface AppUpdatePolicyProps extends Omit<ComponentProps<"div">, "children" | "onChange" | "onReset"> {

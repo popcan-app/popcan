@@ -75,6 +75,7 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 		Busy:   func(ctx context.Context, pkg string) string { return a.Workspaces.Busy(ctx, pkg) },
 		Auto:   auto,
 		Quiet:  a.Upkeep.Open,
+		Held:   a.Upkeep.Holding,
 		BeforeUpdate: func(ctx context.Context, what string) error {
 			err := a.backupBeforeUpdate(ctx, what)
 			if errors.Is(err, backup.ErrBusy) {

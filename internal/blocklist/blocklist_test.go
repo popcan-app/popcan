@@ -267,6 +267,49 @@ func TestSchedule(t *testing.T) {
 	}
 }
 
+func TestAFailedRefreshIsRetriedHourly(t *testing.T) {
+	down := true
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if down {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, "a.example.com\n")
+	}))
+	defer srv.Close()
+	now := time.Unix(1_800_000_000, 0)
+	saved := now.Add(-24 * time.Hour)
+	f := &Fetcher{Client: srv.Client(), Sources: []Source{{"ads", srv.URL + "/ads"}}}
+	sc := f.schedule(Schedule{
+		Every:   7 * 24 * time.Hour,
+		Retry:   time.Hour,
+		Enabled: func(context.Context) []string { return []string{"ads"} },
+		Fetched: func(string) time.Time { return saved },
+		Now:     func() time.Time { return now },
+	})
+	poll := func(d time.Duration) {
+		now = now.Add(d)
+		sc.poll(t.Context(), func(string, List, error) {})
+	}
+	poll(0)
+	f.Refresh(t.Context(), []string{"ads"}, func(string, List, error) {})
+	if hits != 1 {
+		t.Fatal(hits)
+	}
+	poll(0)
+	poll(59 * time.Minute)
+	if hits != 1 {
+		t.Fatal("retried at once", hits)
+	}
+	down = false
+	poll(time.Minute)
+	if hits != 2 {
+		t.Fatal("a failed refresh waited for the weekly fetch", hits)
+	}
+}
+
 func TestDir(t *testing.T) {
 	d := Dir{Path: t.TempDir() + "/lists"}
 	l, _ := Parse(strings.NewReader("a.example.com\nb.example.com\n"))

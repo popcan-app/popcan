@@ -140,6 +140,9 @@ func (m *Manager) WakeStatus() WakeStatus {
 	return s
 }
 
+// Ready says that the phone answers its device API.
+func (m *Manager) Ready() bool { return m.ready(PhoneID) }
+
 func (m *Manager) ready(id string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()

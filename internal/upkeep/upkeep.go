@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -28,6 +29,8 @@ const (
 	maxEntries = 32
 	maxFile    = 64 << 10
 	lookAgain  = 10 * time.Minute
+	readyPoll  = 30 * time.Second
+	readyWait  = 15 * time.Minute
 )
 
 type Clock interface {
@@ -87,6 +90,8 @@ type Options struct {
 	// File keeps the last passes across restarts; empty keeps them in memory only.
 	File string
 	Log  *slog.Logger
+	// Ready says whether what the jobs work on is up; a scheduled pass waits for it, at most readyWait.
+	Ready func(ctx context.Context) bool
 }
 
 // Service runs its jobs once in every window, one after another, and when the owner asks.
@@ -101,6 +106,36 @@ type Service struct {
 	job     string
 	holds   int
 	passes  []ServicePass
+
+	notReady time.Time
+}
+
+type passKey struct{}
+
+type passInfo struct {
+	base    context.Context
+	byOwner bool
+}
+
+// JobContext is what a job runs with: it ends after left, and Beyond and ByOwner read it.
+func JobContext(ctx context.Context, left time.Duration, byOwner bool) (context.Context, context.CancelFunc) {
+	info := &passInfo{byOwner: byOwner}
+	info.base = context.WithValue(ctx, passKey{}, info)
+	return context.WithTimeout(info.base, left)
+}
+
+// Beyond is a job's context without the end of the window, for work that must not be cut off once begun.
+func Beyond(ctx context.Context) context.Context {
+	if p, ok := ctx.Value(passKey{}).(*passInfo); ok {
+		return p.base
+	}
+	return ctx
+}
+
+// ByOwner says whether the job runs in a pass the owner started.
+func ByOwner(ctx context.Context) bool {
+	p, ok := ctx.Value(passKey{}).(*passInfo)
+	return ok && p.byOwner
 }
 
 func New(o Options) *Service {
@@ -225,7 +260,9 @@ func (s *Service) Run(ctx context.Context) {
 		now := s.o.Clock.Now().In(loc)
 		start, end := s.upcoming(w, now)
 		if !start.After(now) {
-			s.pass(ctx, false, end)
+			if !s.waitReady(ctx, now) {
+				s.pass(ctx, false, end)
+			}
 			continue
 		}
 		wait := min(start.Sub(now), lookAgain)
@@ -240,6 +277,41 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
+// waitReady sleeps a little when what the jobs need is not up yet, and says whether it did.
+func (s *Service) waitReady(ctx context.Context, now time.Time) bool {
+	if s.o.Ready == nil || s.o.Ready(ctx) {
+		s.notReady = time.Time{}
+		return false
+	}
+	if s.notReady.IsZero() {
+		s.notReady = now
+	}
+	if now.Sub(s.notReady) >= readyWait {
+		s.notReady = time.Time{}
+		return false
+	}
+	select {
+	case <-ctx.Done():
+	case <-s.kick:
+	case <-s.o.Clock.After(readyPoll):
+	case d := <-s.now:
+		s.pass(ctx, true, s.o.Clock.Now().Add(d))
+	}
+	return true
+}
+
+// trim drops the oldest passes beyond maxPasses but keeps the newest scheduled one, which says what window was served.
+func trim(ps []ServicePass) []ServicePass {
+	for len(ps) > maxPasses {
+		drop := 0
+		if !ps[0].ByOwner && !slices.ContainsFunc(ps[1:], func(p ServicePass) bool { return !p.ByOwner }) {
+			drop = 1
+		}
+		ps = slices.Delete(ps, drop, drop+1)
+	}
+	return ps
+}
+
 func (s *Service) pass(ctx context.Context, byOwner bool, end time.Time) {
 	s.mu.Lock()
 	if s.running {
@@ -249,11 +321,9 @@ func (s *Service) pass(ctx context.Context, byOwner bool, end time.Time) {
 	s.running = true
 	jobs := append([]Job(nil), s.jobs...)
 	p := ServicePass{Started: s.o.Clock.Now().Unix(), ByOwner: byOwner}
-	s.passes = append(s.passes, p)
-	if len(s.passes) > maxPasses {
-		s.passes = s.passes[len(s.passes)-maxPasses:]
-	}
+	s.passes = trim(append(s.passes, p))
 	s.mu.Unlock()
+	s.save()
 	defer func() {
 		s.mu.Lock()
 		s.running, s.job = false, ""
@@ -265,15 +335,16 @@ func (s *Service) pass(ctx context.Context, byOwner bool, end time.Time) {
 		if ctx.Err() != nil || i >= maxEntries {
 			return
 		}
-		e := s.one(ctx, j, end)
+		e := s.one(ctx, j, end, byOwner)
 		s.mu.Lock()
 		last := &s.passes[len(s.passes)-1]
 		last.Entries = append(last.Entries, e)
 		s.mu.Unlock()
+		s.save()
 	}
 }
 
-func (s *Service) one(ctx context.Context, j Job, end time.Time) ServiceJob {
+func (s *Service) one(ctx context.Context, j Job, end time.Time, byOwner bool) ServiceJob {
 	started := s.o.Clock.Now()
 	e := ServiceJob{Job: j.Name, Started: started.Unix()}
 	left := end.Sub(started)
@@ -284,7 +355,7 @@ func (s *Service) one(ctx context.Context, j Job, end time.Time) ServiceJob {
 	s.mu.Lock()
 	s.job = j.Name
 	s.mu.Unlock()
-	jctx, cancel := context.WithTimeout(ctx, left)
+	jctx, cancel := JobContext(ctx, left, byOwner)
 	out, err := j.Run(jctx)
 	cancel()
 	e.Ended = s.o.Clock.Now().Unix()
@@ -319,12 +390,16 @@ func (s *Service) load() {
 	if json.NewDecoder(io.LimitReader(f, maxFile)).Decode(&ps) != nil {
 		return
 	}
-	if len(ps) > maxPasses {
-		ps = ps[len(ps)-maxPasses:]
-	}
+	ps = trim(ps)
 	for i := range ps {
 		if len(ps[i].Entries) > maxEntries {
 			ps[i].Entries = ps[i].Entries[:maxEntries]
+		}
+		if ps[i].Ended == 0 {
+			ps[i].Ended = ps[i].Started
+			for _, e := range ps[i].Entries {
+				ps[i].Ended = max(ps[i].Ended, e.Ended)
+			}
 		}
 	}
 	s.passes = ps

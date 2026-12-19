@@ -46,6 +46,7 @@ type Provider struct {
 	usage   map[string]int64
 	imgUse  []devices.ImageDisk
 	ca      func(ctx context.Context, device string) []byte
+	onSwap  func()
 }
 
 const (
@@ -385,7 +386,20 @@ func (p *Provider) PullImage(_ context.Context, id string) (devices.ImageChange,
 	return devices.ImageChange{From: d.d.ImageID, To: to, Changed: to != d.d.ImageID}, nil
 }
 
+// OnUpdateImage calls f each time an image is swapped, before the swap.
+func (p *Provider) OnUpdateImage(f func()) {
+	p.mu.Lock()
+	p.onSwap = f
+	p.mu.Unlock()
+}
+
 func (p *Provider) UpdateImage(_ context.Context, id, ref string) (devices.ImageChange, error) {
+	p.mu.Lock()
+	f := p.onSwap
+	p.mu.Unlock()
+	if f != nil {
+		f()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	d, err := p.get(id)

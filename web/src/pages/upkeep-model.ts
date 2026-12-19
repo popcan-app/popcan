@@ -44,6 +44,7 @@ const codeLabel: Record<string, MessageKey> = {
   off: "settings.upkeep.result.off",
   unsupported: "settings.upkeep.result.unsupported",
   "phone-off": "settings.upkeep.result.phoneOff",
+  busy: "settings.upkeep.result.busy",
 }
 
 export const statusLabel: Record<"done" | "nothing" | "skipped" | "failed" | "late", MessageKey> = {
@@ -83,11 +84,20 @@ export function resultKey(e: UpkeepEntry): { key: MessageKey; bytes: boolean } |
   return undefined
 }
 
-/** Every half hour of the day as HH:MM, the form `upkeep.start` takes. */
-export function startTimes(): string[] {
+/** Every half hour of the day as HH:MM, the form `upkeep.start` takes, with the current start in its place. */
+export function startTimes(current?: string): string[] {
   const out: string[] = []
   for (let m = 0; m < 24 * 60; m += 30) {
     out.push(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`)
   }
+  if (current && /^\d{2}:\d{2}$/.test(current) && !out.includes(current)) {
+    out.push(current)
+    out.sort()
+  }
   return out
+}
+
+/** What the panel says when Run now is refused: already running (409) or anything else. */
+export function runError(status: number | undefined): MessageKey {
+  return status === 409 ? "settings.upkeep.run.busy" : "settings.upkeep.run.failed"
 }

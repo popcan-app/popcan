@@ -113,12 +113,18 @@ func TestSleepIdle(t *testing.T) {
 	leases := 0
 	count := func() int { return leases }
 	stop := m.Watch()
+	if m.Viewers() != 1 {
+		t.Fatal("a viewer is not seen")
+	}
 	c.add(time.Hour)
 	if m.SleepIdle(ctx, count) {
 		t.Fatal("stopped a watched device")
 	}
 	stop()
 	stop()
+	if m.Viewers() != 0 {
+		t.Fatal("a stopped watch still counts")
+	}
 	leases = 1
 	c.add(time.Hour)
 	if m.SleepIdle(ctx, count) {

@@ -224,7 +224,11 @@ func (u *Updates) Check(ctx context.Context, byOwner bool) error {
 	last.Apps = int64(len(p.apps))
 	if p.err == nil {
 		p.err = u.tell(ctx)
-		last.CheckedAt, last.Reason, last.Fails, last.NextAt = now.Unix(), "", 0, now.Add(every+rand.N(spread)).Unix()
+		next := now.Add(every + rand.N(spread)).Unix()
+		if byOwner && last.Reason == "" {
+			next = min(next, last.NextAt)
+		}
+		last.CheckedAt, last.Reason, last.Fails, last.NextAt = now.Unix(), "", 0, next
 	}
 	if p.err != nil {
 		why := catalogue.ReasonUnreachable

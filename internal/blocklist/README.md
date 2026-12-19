@@ -21,7 +21,8 @@ A SEC-2 package: list bodies are untrusted.
   source to the sink in order.
 - `Run(ctx, Schedule, sink)` polls every `Poll` (default 1 min) and fetches only the sources `Enabled` names, each when
   `Every` (default 24 h) has passed since its last success or `Retry` (default 1 h) since its last failure, until the
-  context ends. `Fetched` is asked at every poll, so a copy saved by a restart or by `Refresh` moves the next fetch out.
+  context ends. `Fetched` is asked at every poll, so a newer copy saved by a restart or by `Refresh` moves the next fetch
+  out; a source `Refresh` failed on is fetched by `Run` `Retry` after the next poll, also when its saved copy is recent.
 - `Refresh(ctx, enabled, sink)` fetches the named sources now, in order; the server calls it in service time
   (`internal/upkeep`) and runs `Run` with `Every` a week, so a new list is fetched at once and a failed one is retried,
   but a refresh waits for the window.

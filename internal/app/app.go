@@ -97,6 +97,7 @@ type App struct {
 	appUpdates        *appupdates.Service
 	assets            *assets.Service
 	refreshBlocklists func(ctx context.Context) (int, error)
+	upkeepPoll        time.Duration
 
 	watchNotifications func(context.Context, fleet.Device)
 	hooks              *hooks.Hub

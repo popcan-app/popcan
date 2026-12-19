@@ -114,6 +114,7 @@ type env struct {
 	anyone  string
 	auto    bool
 	quiet   bool
+	held    atomic.Bool
 	sources map[string]catalogue.Source
 	log     []string
 	backup  error
@@ -169,6 +170,7 @@ func (e *env) service() *Service {
 		},
 		Auto:   func(context.Context) bool { return e.auto },
 		Quiet:  func(context.Context) bool { return e.quiet },
+		Held:   e.held.Load,
 		Backs:  func(context.Context) bool { return true },
 		Anyone: func() string { return e.anyone },
 		BeforeUpdate: func(_ context.Context, what string) error {
@@ -392,6 +394,34 @@ func TestUpdatesInstallByThemselvesOnlyAtNight(t *testing.T) {
 	e.s.Pass(t.Context())
 	if e.installed(notes) != 3 {
 		t.Fatal("not updated the next night")
+	}
+}
+
+func TestNothingStartsWhileHeld(t *testing.T) {
+	e := newEnv(t)
+	e.offer("notes 3", 3)
+	e.auto, e.quiet = true, true
+	e.held.Store(true)
+	e.s.Plan(t.Context())
+	if a, _, _ := e.s.Jobs(t.Context()); len(a) != 0 {
+		t.Fatal("planned while held", a)
+	}
+	if _, err := e.s.Update(t.Context(), notes, By{Kind: apphistory.KindOwner}); err != nil {
+		t.Fatal(err)
+	}
+	e.s.Pass(t.Context())
+	if e.installed(notes) != 2 || e.s.Working() || !e.s.Pending(t.Context()) {
+		t.Fatal("a job started while held, or the queued one is not pending")
+	}
+	e.held.Store(false)
+	e.s.Pass(t.Context())
+	if e.installed(notes) != 3 || e.s.Pending(t.Context()) {
+		t.Fatal("the job did not run after the hold")
+	}
+	e.offer("notes 3", 4)
+	e.s.Plan(t.Context())
+	if a, _, _ := e.s.Jobs(t.Context()); len(a) != 1 || !a[0].Auto {
+		t.Fatal("plan did not start the automatic update", a)
 	}
 }
 

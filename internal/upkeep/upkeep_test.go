@@ -32,6 +32,7 @@ func TestParse(t *testing.T) {
 		{"daily", "sun", "03:60", "2"},
 		{"daily", "sun", "03:00", "0"},
 		{"daily", "sun", "03:00", "13"},
+		{"daily", "sun", "03:00", "7"},
 		{"daily", "sun", "03:00", "x"},
 		{"daily", "sun", "", "2"},
 	} {
@@ -357,5 +358,121 @@ func TestAPI(t *testing.T) {
 	e.Token = tok
 	if code, _ := e.Do(http.MethodPost, "/api/v1/upkeep/run", ""); code != http.StatusForbidden {
 		t.Fatalf("read-only token %d", code)
+	}
+}
+
+func TestAScheduledPassWaitsForThePhone(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		upAt  int
+		waits int
+	}{{"up after a minute", 2, 2}, {"never up", -1, 30}} {
+		t.Run(c.name, func(t *testing.T) {
+			f := &fixture{clk: newClock(at(16, 3, 0)), ran: make(chan string, 64)}
+			var mu sync.Mutex
+			asked := 0
+			f.svc = upkeep.New(upkeep.Options{Clock: f.clk, Window: func(context.Context) (upkeep.Window, *time.Location) { return upkeep.Default(), zone }, Ready: func(context.Context) bool {
+				mu.Lock()
+				defer mu.Unlock()
+				asked++
+				return asked-1 == c.upAt
+			}})
+			f.svc.Add(f.job("apps", upkeep.Outcome{}, nil, 0))
+			f.start(t)
+			for range c.waits {
+				if d := f.clk.wake(t); d != 30*time.Second {
+					t.Fatalf("waited %v for the phone", d)
+				}
+			}
+			f.got(t, "apps")
+			if f.clk.Now().Sub(at(16, 3, 0)) > 15*time.Minute {
+				t.Fatalf("waited until %v", f.clk.Now())
+			}
+		})
+	}
+}
+
+func TestBeyondOutlivesTheWindowButNotTheServer(t *testing.T) {
+	parent, stop := context.WithCancel(t.Context())
+	ctx, cancel := upkeep.JobContext(parent, time.Hour, true)
+	if !upkeep.ByOwner(ctx) || upkeep.ByOwner(t.Context()) {
+		t.Fatal("by owner")
+	}
+	cancel()
+	beyond := upkeep.Beyond(ctx)
+	if ctx.Err() == nil || beyond.Err() != nil {
+		t.Fatal("the end of the window reached past it")
+	}
+	if _, ok := beyond.Deadline(); ok {
+		t.Fatal("beyond has the window's deadline")
+	}
+	stop()
+	if beyond.Err() == nil {
+		t.Fatal("beyond outlived the server")
+	}
+	if upkeep.Beyond(t.Context()) != t.Context() {
+		t.Fatal("outside a job")
+	}
+}
+
+func TestOwnerPassesDoNotForgetTheServedWindow(t *testing.T) {
+	f := newFixture(t, at(16, 3, 0), upkeep.Default())
+	f.svc.Add(f.job("apps", upkeep.Outcome{}, nil, time.Minute))
+	f.start(t)
+	f.got(t, "apps")
+	f.clk.sleeping(t)
+	for range 6 {
+		if err := f.svc.RunNow(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		f.clk.fire <- f.clk.Now()
+		f.got(t, "apps")
+		f.clk.sleeping(t)
+	}
+	for _, svc := range []*upkeep.Service{f.svc, upkeep.New(upkeep.Options{Clock: f.clk, File: f.file, Window: func(context.Context) (upkeep.Window, *time.Location) { return upkeep.Default(), zone }})} {
+		if st := svc.Status(t.Context()); st.NextStart != at(17, 3, 0).Unix() || !st.Last.ByOwner {
+			t.Fatalf("the window counts as not served after owner passes: %+v", st)
+		}
+	}
+	select {
+	case j := <-f.ran:
+		t.Fatalf("%s ran again", j)
+	default:
+	}
+}
+
+func TestAnOwnerPassBeforeTheWindowDoesNotServeIt(t *testing.T) {
+	f := newFixture(t, at(16, 2, 50), upkeep.Default())
+	f.svc.Add(f.job("apps", upkeep.Outcome{}, nil, 20*time.Minute))
+	f.start(t)
+	f.clk.sleeping(t)
+	if err := f.svc.RunNow(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.clk.fire <- f.clk.Now()
+	f.got(t, "apps", "apps")
+	f.clk.sleeping(t)
+	st := f.svc.Status(t.Context())
+	if st.Last == nil || st.Last.ByOwner || st.NextStart != at(17, 3, 0).Unix() {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestAPassCutOffByARestartCountsAsServed(t *testing.T) {
+	f := newFixture(t, at(16, 3, 0), upkeep.Default())
+	gate := make(chan struct{})
+	f.svc.Add(f.job("apps", upkeep.Outcome{Count: 2}, nil, time.Minute))
+	f.svc.Add(upkeep.Job{Name: "image", Run: func(ctx context.Context) (upkeep.Outcome, error) {
+		f.ran <- "image"
+		<-gate
+		return upkeep.Outcome{}, nil
+	}})
+	f.start(t)
+	f.got(t, "apps", "image")
+	again := upkeep.New(upkeep.Options{Clock: f.clk, File: f.file, Window: func(context.Context) (upkeep.Window, *time.Location) { return upkeep.Default(), zone }})
+	st := again.Status(t.Context())
+	close(gate)
+	if st.NextStart != at(17, 3, 0).Unix() || st.Last == nil || len(st.Last.Entries) != 1 || st.Last.Entries[0].Count != 2 || st.Last.Ended == 0 {
+		t.Fatalf("after a restart in the middle of a pass: %+v", st)
 	}
 }

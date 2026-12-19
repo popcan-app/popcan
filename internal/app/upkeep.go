@@ -14,13 +14,19 @@ import (
 
 const (
 	relieveEvery   = time.Hour
-	installsPoll   = 15 * time.Second
+	upkeepPoll     = 15 * time.Second
 	imageRoom      = 20 * time.Minute
 	codeOff        = "off"
 	codePhoneOff   = "phone-off"
 	codeNoSupport  = "unsupported"
 	codeRolledBack = "rolled-back"
+	codeBusy       = "busy"
 )
+
+type wallClock struct{}
+
+func (wallClock) Now() time.Time                         { return time.Now() }
+func (wallClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
 
 func (a *App) upkeepWindow(ctx context.Context) (upkeep.Window, *time.Location) {
 	g := a.Settings.Get
@@ -32,7 +38,10 @@ func (a *App) upkeepWindow(ctx context.Context) (upkeep.Window, *time.Location) 
 }
 
 func (a *App) wireUpkeep() {
-	a.Upkeep = upkeep.New(upkeep.Options{Window: a.upkeepWindow, File: filepath.Join(a.Config.DataDir, "upkeep.json"), Log: a.Log})
+	if a.upkeepPoll == 0 {
+		a.upkeepPoll = upkeepPoll
+	}
+	a.Upkeep = upkeep.New(upkeep.Options{Clock: wallClock{}, Window: a.upkeepWindow, File: filepath.Join(a.Config.DataDir, "upkeep.json"), Log: a.Log, Ready: a.phoneSettled})
 	upkeep.Register(a.API, a.Upkeep)
 	a.Settings.Subscribe(func(key, _ string) {
 		if strings.HasPrefix(key, "upkeep.") || key == "server.timeZone" {
@@ -52,17 +61,27 @@ func (a *App) startUpkeep(ctx context.Context) {
 	a.background(ctx, u.Run)
 }
 
+// phoneSettled says that a scheduled pass need not wait for the phone: it answers, or nobody wants it on.
+func (a *App) phoneSettled(ctx context.Context) bool {
+	if a.Fleet == nil || a.Fleet.Ready() {
+		return true
+	}
+	d, err := a.Fleet.Get(ctx)
+	return err != nil || d.Desired != "running"
+}
+
+// upkeepApps counts the updates found, before the automatic ones install.
 func (a *App) upkeepApps(ctx context.Context) (upkeep.Outcome, error) {
 	if a.appUpdates == nil || a.PlayUpdates == nil || a.Installs == nil {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
 	}
 	errRepos := a.appUpdates.Check(ctx)
-	errPlay := a.PlayUpdates.Check(ctx, false)
-	a.Installs.Wake()
-	if err := a.settleInstalls(ctx); err != nil {
-		return upkeep.Outcome{}, err
-	}
+	errPlay := a.PlayUpdates.Check(ctx, upkeep.ByOwner(ctx))
 	n := len(allUpdates{a.appUpdates, a.PlayUpdates}.Updates())
+	a.Installs.Plan(ctx)
+	if !a.until(ctx, func() bool { return !a.Installs.Pending(ctx) }) {
+		return upkeep.Outcome{Count: int64(n)}, ctx.Err()
+	}
 	if err := errors.Join(errRepos, errPlay); err != nil {
 		return upkeep.Outcome{Count: int64(n)}, err
 	}
@@ -72,18 +91,29 @@ func (a *App) upkeepApps(ctx context.Context) (upkeep.Outcome, error) {
 	return upkeep.Outcome{Count: int64(n)}, nil
 }
 
-// settleInstalls waits while an install is being done; installs that wait for an app in use stay waiting.
-func (a *App) settleInstalls(ctx context.Context) error {
-	for {
+// until asks done every upkeepPoll and says whether it became true before ctx ended.
+func (a *App) until(ctx context.Context, done func() bool) bool {
+	for !done() {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(installsPoll):
-		}
-		if !a.Installs.Working() {
-			return nil
+			return false
+		case <-time.After(a.upkeepPoll):
 		}
 	}
+	return true
+}
+
+// phoneInUse says that restarting the phone now would cut off someone: a viewer, a lease, an install, a run or a chat.
+func (a *App) phoneInUse() bool {
+	if a.phoneUses() > 0 || a.Fleet.Viewers() > 0 {
+		return true
+	}
+	if r := a.Agents.Runs; r != nil {
+		if running, _ := r.Active(); len(running) > 0 {
+			return true
+		}
+	}
+	return a.Agents.Agent != nil && len(a.Agents.Agent.Live()) > 0
 }
 
 func (a *App) upkeepDexopt(ctx context.Context) (upkeep.Outcome, error) {
@@ -137,7 +167,8 @@ func (a *App) upkeepBlocklists(ctx context.Context) (upkeep.Outcome, error) {
 	return upkeep.Outcome{Count: int64(n)}, nil
 }
 
-// upkeepPhoneImage restarts the phone only when a newer image is there, and holds automations meanwhile.
+// upkeepPhoneImage restarts the phone only when a newer image is there and nobody uses the phone, and holds automations
+// and installs meanwhile. Once the restart begins, the end of the window no longer cuts it off.
 func (a *App) upkeepPhoneImage(ctx context.Context) (upkeep.Outcome, error) {
 	if !a.Settings.Bool(ctx, "upkeep.phoneImage") {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeOff}, nil
@@ -155,17 +186,21 @@ func (a *App) upkeepPhoneImage(ctx context.Context) (upkeep.Outcome, error) {
 	if !pending {
 		return upkeep.Outcome{Status: upkeep.Nothing}, nil
 	}
-	if a.Installs != nil && a.Installs.Working() {
-		if err := a.settleInstalls(ctx); err != nil {
-			return upkeep.Outcome{}, err
-		}
-	}
 	release := a.Upkeep.Hold()
-	defer release()
-	if err := a.backupBeforeUpdate(ctx, "image"); err != nil {
+	defer func() {
+		release()
+		if a.Installs != nil {
+			a.Installs.Wake()
+		}
+	}()
+	if !a.until(ctx, func() bool { return !a.phoneInUse() }) {
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
+	}
+	restart := upkeep.Beyond(ctx)
+	if err := a.backupBeforeUpdate(restart, "image"); err != nil {
 		return upkeep.Outcome{}, err
 	}
-	if _, err := a.Fleet.UpdateImage(ctx, 0); err != nil {
+	if _, err := a.Fleet.UpdateImage(restart, 0); err != nil {
 		if errors.Is(err, fleet.ErrUpdateFailed) {
 			return upkeep.Outcome{Code: codeRolledBack}, err
 		}

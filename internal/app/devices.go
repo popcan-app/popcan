@@ -103,13 +103,29 @@ func (a *App) wireDevices(ctx context.Context) error {
 	devicesapi.Register(a.API, m, o)
 	a.wireDiskUse(m)
 	a.appUpdates = updates
-	a.background(ctx, func(ctx context.Context) { _ = updates.Check(ctx) })
+	a.background(ctx, func(ctx context.Context) { checkWhenUp(ctx, m.Ready, updates.Check, time.After) })
 	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log})
 	a.Shell.Add(shell.SourceFunc(func(_ context.Context, s *shell.Status) {
 		s.Running = m.Running()
 	}))
 	a.background(ctx, m.Run)
 	return nil
+}
+
+const phoneUpPoll = 30 * time.Second
+
+// checkWhenUp checks once, as soon as the phone answers and its apps can be read.
+func checkWhenUp(ctx context.Context, ready func() bool, check func(context.Context) error, after func(time.Duration) <-chan time.Time) {
+	for {
+		if ready() && check(ctx) == nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-after(phoneUpPoll):
+		}
+	}
 }
 
 func installedPackages(m *fleet.Manager) appupdates.Installed {

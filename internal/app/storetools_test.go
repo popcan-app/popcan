@@ -32,9 +32,9 @@ const (
 	newsCert = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 )
 
-func storeEnv(t *testing.T) *signInEnv {
+func storeEnv(t *testing.T, opts ...Option) *signInEnv {
 	t.Helper()
-	e := servicesEnv(t)
+	e := servicesEnv(t, opts...)
 	e.dev.Update(func(s *deviceapitest.State) {
 		s.Features = append(s.Features, deviceapi.FeatureStore)
 		s.Store.Mode = deviceapi.StoreAnonymous

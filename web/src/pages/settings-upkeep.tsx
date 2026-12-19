@@ -2,7 +2,8 @@ import { Button, SettingsGroup, SettingsNote, SettingsRow, Tag } from "@popcan/u
 import { Moon, Play } from "lucide-react"
 import { useState } from "react"
 import { upkeepRun, upkeepStatus, type ServiceJob } from "../api/api.gen"
-import { t } from "../i18n"
+import { ApiError } from "../api/request"
+import { t, type MessageKey } from "../i18n"
 import { bytes, dateTime } from "../lib/format"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
@@ -13,6 +14,7 @@ import {
   dayLabel,
   jobKey,
   resultKey,
+  runError,
   startTimes,
   statusLabel,
   statusTone,
@@ -41,6 +43,7 @@ function JobRow({ e }: { e: ServiceJob }) {
 function Status() {
   const status = useQuery("settings-upkeep", () => upkeepStatus(), 15_000)
   const [asked, setAsked] = useState(false)
+  const [refused, setRefused] = useState<MessageKey>()
   const st = status.data
   const running = st?.running ?? false
   const last = st?.last
@@ -64,14 +67,27 @@ function Status() {
             </span>
           ) : undefined
         }
+      />
+      <SettingsRow
+        label={t("settings.upkeep.run.label")}
+        description={
+          refused ? (
+            <span role="alert" className="text-danger">
+              {t(refused)}
+            </span>
+          ) : (
+            t("settings.upkeep.run.description")
+          )
+        }
       >
         <Button
           size="sm"
           disabled={!st || running || asked}
           onClick={() => {
             setAsked(true)
+            setRefused(undefined)
             upkeepRun()
-              .catch(() => undefined)
+              .catch((e: unknown) => setRefused(runError(e instanceof ApiError ? e.status : undefined)))
               .finally(() => {
                 setAsked(false)
                 status.reload()
@@ -134,7 +150,7 @@ export function Upkeep({ s }: { s: Settings }) {
             s={s}
             k="upkeep.start"
             label={t("settings.upkeep.start.label")}
-            options={startTimes().map((v) => [v, v] as const)}
+            options={startTimes(s.get("upkeep.start")).map((v) => [v, v] as const)}
           />
         </SettingsRow>
         <SettingsRow label={t("settings.upkeep.hours.label")}>
