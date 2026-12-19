@@ -278,26 +278,32 @@ func TestVideoFrameCaps(t *testing.T) {
 }
 
 func TestVideoAsksTheDeviceForTheCappedRate(t *testing.T) {
-	e := newEnvWith(t, Options{MaxStreams: 1, FrameRates: func(context.Context) FrameRates { return FrameRates{Viewer: 15, Agent: 5} }})
-	e.p.SetInitial(withScreen)
-	id := e.running()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	requests := make(chan string, 16)
-	e.p.Device(id).HandleSocket("screen", screenDevice(requests, func(c net.Conn) {
-		_, _ = c.Write([]byte(videoHeader))
-		<-ctx.Done()
-	}))
 	for _, c := range []struct{ q, want string }{{"?maxFps=30", `"maxFps":15`}, {"?use=agent", `"maxFps":5`}} {
-		ws, err := dialStream(t, e, "/api/v1/device/displays/0/video"+c.q, http.Header{"Authorization": {"Bearer " + e.Token}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if r := <-requests; !strings.Contains(r, c.want) {
-			t.Errorf("%s: request %s", c.q, r)
-		}
-		_ = ws.Close(websocket.StatusNormalClosure, "")
-		_ = ws.CloseNow()
+		t.Run(c.q, func(t *testing.T) {
+			e := newEnvWith(t, Options{MaxStreams: 1, FrameRates: func(context.Context) FrameRates { return FrameRates{Viewer: 15, Agent: 5} }})
+			e.p.SetInitial(withScreen)
+			id := e.running()
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			requests := make(chan string, 16)
+			e.p.Device(id).HandleSocket("screen", screenDevice(requests, func(c net.Conn) {
+				_, _ = c.Write([]byte(videoHeader))
+				<-ctx.Done()
+			}))
+			ws, err := dialStream(t, e, "/api/v1/device/displays/0/video"+c.q, http.Header{"Authorization": {"Bearer " + e.Token}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = ws.CloseNow() }()
+			select {
+			case r := <-requests:
+				if !strings.Contains(r, c.want) {
+					t.Errorf("request %s", r)
+				}
+			case <-ctx.Done():
+				t.Fatal("no request reached the device")
+			}
+		})
 	}
 }
 
