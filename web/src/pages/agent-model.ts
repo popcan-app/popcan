@@ -289,3 +289,12 @@ export function chatSaid(status: Chat["status"], pending: number): ChatSaid {
   if (status === "running") return "working"
   return status === "failed" ? "failed" : "replied"
 }
+
+/** The agent's latest reply with words in it, which voice reads aloud when it is new. */
+export function lastReply(items: readonly ChatItem[]): { id: string; text: string } | undefined {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i]
+    if (it?.role === "agent" && it.text?.trim()) return { id: it.id, text: it.text }
+  }
+  return undefined
+}

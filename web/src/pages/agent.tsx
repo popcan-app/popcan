@@ -89,6 +89,7 @@ import { ModelRoles } from "./agent-roles"
 import { PromptRules } from "./agent-rules"
 import { ScreenFrame } from "./screen-frame"
 import { NEW_TOKEN_MODE } from "./settings-model"
+import { ChatVoice, useSpeakReplies } from "./voice-bar"
 import { modeHint, modeOf, tokenModes } from "./settings-tokens"
 import { kitProps } from "../i18n/kit.gen"
 
@@ -326,6 +327,9 @@ function Chats({
     view.data && chat ? chatSaid(chat.status, view.data.pending.length) : undefined,
     conn?.name ?? t("agentp.builtIn"),
   )
+  useSpeakReplies(id, view.data?.items)
+  const [draft, setDraft] = useState("")
+  const canSend = chats.ready && !byClient
   return (
     <div className="grid h-full min-h-0 grid-cols-[minmax(0,16.25rem)_minmax(0,1fr)]">
       <div className="flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
@@ -386,8 +390,19 @@ function Chats({
               {error}
             </p>
           )}
+          {canSend ? (
+            <ChatVoice
+              onDraft={(text) => setDraft((d) => (d.trim() ? `${d.trimEnd()} ${text}` : text))}
+              onSend={(text) => {
+                if (!live) chats.send(text)
+              }}
+              onStop={chat && live ? () => chats.act(agentChatCancel({ id: chat.id })) : undefined}
+            />
+          ) : null}
           <ChatComposer
             {...kitProps.chatComposer}
+            value={draft}
+            onValueChange={setDraft}
             placeholder={t("agent.chats.placeholder")}
             context={
               <PickChip

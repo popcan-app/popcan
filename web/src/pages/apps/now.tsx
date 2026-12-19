@@ -88,6 +88,7 @@ import { ScreenFrame } from "../screen-frame"
 import { ScreenGestures } from "../screen-gestures"
 import { stageSaid, type StageSaid } from "../stage-said"
 import { skillPath } from "../skills-model"
+import { ChatVoice } from "../voice-bar"
 import { lookOf } from "./look"
 import { ErrorLine, startPhone, Title, useAct, useGoOn, useReloadOn, type Act } from "./parts"
 
@@ -432,25 +433,33 @@ function Side({ row, stamp, reload, draft }: Pick<TabProps, "row" | "stamp" | "r
     })
   const noAgent = agent.data && !agent.data.ready ? t("apps.tell.noAgent") : undefined
   const tell = (
-    <TellAgent
-      {...kitProps.tellAgent}
-      value={draft.text}
-      onValueChange={draft.onChange}
-      onSend={send}
-      sending={work.busy === "tell"}
-      disabled={noAgent !== undefined}
-      disabledReason={noAgent}
-      note={
-        noAgent ? (
-          <TextButton onClick={() => navigate("/agent")}>{t("apps.tell.setUp")}</TextButton>
-        ) : sent ? (
-          <>
-            {t("apps.tell.sent")}{" "}
-            <TextButton onClick={() => navigate(chatPath(sent))}>{t("apps.tell.openChat")}</TextButton>
-          </>
-        ) : undefined
-      }
-    />
+    <div className="grid min-w-0 gap-2">
+      <TellAgent
+        {...kitProps.tellAgent}
+        value={draft.text}
+        onValueChange={draft.onChange}
+        onSend={send}
+        sending={work.busy === "tell"}
+        disabled={noAgent !== undefined}
+        disabledReason={noAgent}
+        note={
+          noAgent ? (
+            <TextButton onClick={() => navigate("/agent")}>{t("apps.tell.setUp")}</TextButton>
+          ) : sent ? (
+            <>
+              {t("apps.tell.sent")}{" "}
+              <TextButton onClick={() => navigate(chatPath(sent))}>{t("apps.tell.openChat")}</TextButton>
+            </>
+          ) : undefined
+        }
+      />
+      {noAgent ? null : (
+        <ChatVoice
+          onDraft={(text) => draft.onChange(draft.text.trim() ? `${draft.text.trimEnd()} ${text}` : text)}
+          onSend={send}
+        />
+      )}
+    </div>
   )
   if (state === "installing" && row.job) {
     const job = row.job
