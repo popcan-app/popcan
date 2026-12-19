@@ -4,6 +4,7 @@ The phone manager of `popcan server`. It keeps the single-phone row (`PhoneID = 
 
 ## Guarantees
 
+- `ImagePending` pulls the configured image and says whether `UpdateImage` would change the phone, without stopping it (false while the phone has no container yet: its first start takes the current image).
 - `EnsurePhone` creates the `phone` row lazily in SQLite (with a random `pcs_` sidecar token that is never logged or returned by the API) without touching the provider, while `Start`, `CreateSnapshot` and `UpdateImage` create the container if the provider does not have one yet.
 - `state` in the table is the desired state (`running` or `stopped`). `Run` starts the phone when its desired state is `running` and the provider reports it stopped, then reconciles every 10 s and on provider events.
 - When the provider reports `starting` (Android up, sidecar down) while desired state is `running`, `Run` starts it again in the background with exponential backoff (10 s to 5 min; resets after 10 min up).

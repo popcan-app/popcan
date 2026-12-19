@@ -120,3 +120,22 @@ func TestUpdateImageGuards(t *testing.T) {
 		t.Fatal(u, err)
 	}
 }
+
+func TestImagePending(t *testing.T) {
+	ctx := context.Background()
+	m, p, _ := clocked(t)
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if pending, err := m.ImagePending(ctx); err != nil || pending {
+		t.Fatal(pending, err)
+	}
+	p.PublishImage(fake.DefaultImage, "sha256:fake0009", true)
+	if pending, err := m.ImagePending(ctx); err != nil || !pending {
+		t.Fatal(pending, err)
+	}
+	got, _ := m.Get(ctx)
+	if got.State != devices.Running || got.ImageID != fake.DefaultImageID {
+		t.Fatalf("looking changed the phone: %+v", got)
+	}
+}

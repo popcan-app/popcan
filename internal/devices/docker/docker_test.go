@@ -386,6 +386,12 @@ func TestImageUpdateAndUsage(t *testing.T) {
 	f.mu.Lock()
 	f.published["ghcr.io/popcan-app/device:16"] = "sha256:new"
 	f.mu.Unlock()
+	if ch, err := p.PullImage(ctx, "dimg"); err != nil || !ch.Changed || ch.From != old || ch.To != "sha256:new" {
+		t.Fatalf("pull: %+v %v", ch, err)
+	}
+	if got, _ := p.Get(ctx, "dimg"); got.ImageID != old {
+		t.Fatal("a pull changed the container")
+	}
 	for _, tc := range []struct {
 		name    string
 		ref     string

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"time"
 )
 
@@ -134,6 +135,23 @@ func (f *Fetcher) schedule(s Schedule) *scheduler {
 	return sc
 }
 
+// Refresh fetches the enabled sources now, whenever they were fetched last.
+func (f *Fetcher) Refresh(ctx context.Context, enabled []string, sink func(id string, l List, err error)) {
+	for _, src := range f.Sources {
+		if ctx.Err() != nil {
+			return
+		}
+		if !slices.Contains(enabled, src.ID) {
+			continue
+		}
+		l, err := f.Fetch(ctx, src)
+		if ctx.Err() != nil {
+			return
+		}
+		sink(src.ID, l, err)
+	}
+}
+
 func (sc *scheduler) poll(ctx context.Context, sink func(id string, l List, err error)) {
 	on := map[string]bool{}
 	if sc.s.Enabled != nil {
@@ -144,6 +162,11 @@ func (sc *scheduler) poll(ctx context.Context, sink func(id string, l List, err 
 	for _, src := range sc.f.Sources {
 		if ctx.Err() != nil {
 			return
+		}
+		if sc.s.Fetched != nil {
+			if at := sc.s.Fetched(src.ID); !at.IsZero() && at.Add(sc.s.Every).After(sc.next[src.ID]) {
+				sc.next[src.ID] = at.Add(sc.s.Every)
+			}
 		}
 		if !on[src.ID] || sc.s.Now().Before(sc.next[src.ID]) {
 			continue

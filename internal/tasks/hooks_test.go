@@ -482,3 +482,18 @@ func TestARepairTheRestartEndedBlocksNothing(t *testing.T) {
 		t.Fatal("the event that waited is lost")
 	}
 }
+
+func TestHeldEventsWait(t *testing.T) {
+	e := newHookEnv(t, ":memory:", noon)
+	held := true
+	e.svc.SetHeld(func() bool { return held })
+	e.sync(t, invoice("read", "@shop.example"))
+	e.svc.Event(t.Context(), e.mail("m1", "Order 1"), true)
+	if n := e.svc.Pump(t.Context()); n != 0 || len(e.runs.got) != 0 {
+		t.Fatal("an event started a run while service time held the phone")
+	}
+	held = false
+	if n := e.svc.Pump(t.Context()); n != 1 || !strings.Contains(string(e.runs.got[0].Params), "Order 1") {
+		t.Fatal("the event that waited is lost", n)
+	}
+}

@@ -356,6 +356,14 @@ func (s *Service) Tick(ctx context.Context) (int64, error) {
 	return freed, nil
 }
 
+// Relieve cleans up as Tick does, but only while the disk is fuller than the owner allows.
+func (s *Service) Relieve(ctx context.Context) (int64, error) {
+	if !s.overThreshold(ctx) {
+		return 0, nil
+	}
+	return s.Tick(ctx)
+}
+
 func (s *Service) Run(ctx context.Context, every time.Duration, tick func(context.Context)) {
 	t := time.NewTicker(every)
 	defer t.Stop()

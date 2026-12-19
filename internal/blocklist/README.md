@@ -20,8 +20,11 @@ A SEC-2 package: list bodies are untrusted.
   copy's count) is `ErrShrunk`, which is also `ErrFetch`, so the caller keeps its saved list. `FetchAll` reports every
   source to the sink in order.
 - `Run(ctx, Schedule, sink)` polls every `Poll` (default 1 min) and fetches only the sources `Enabled` names, each when
-  `Every` (default 24 h) has passed since its last success (`Fetched` seeds that from the saved copy, so a restart
-  does not fetch again) or `Retry` (default 1 h) since its last failure, until the context ends.
+  `Every` (default 24 h) has passed since its last success or `Retry` (default 1 h) since its last failure, until the
+  context ends. `Fetched` is asked at every poll, so a copy saved by a restart or by `Refresh` moves the next fetch out.
+- `Refresh(ctx, enabled, sink)` fetches the named sources now, in order; the server calls it in service time
+  (`internal/upkeep`) and runs `Run` with `Every` a week, so a new list is fetched at once and a failed one is retried,
+  but a refresh waits for the window.
 - `Dir` keeps the latest normalized list per id as `<id>.txt` (written to a temporary file and renamed, mode 0600
   directory 0700) and loads it back through `Decode`; `Fetched(id)` is the file's modification time and `Count(id)` its
   number of domains (zero for both when there is none).

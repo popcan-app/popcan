@@ -3948,6 +3948,35 @@ export type ServerStats = {
   uptimeSec: number
 }
 
+export type ServiceJob = {
+  code?: string
+  count?: number
+  ended: number
+  job: string
+  started: number
+  status: "done" | "nothing" | "skipped" | "failed" | "late"
+}
+
+export type ServicePass = {
+  byOwner?: boolean
+  ended?: number
+  entries: ServiceJob[]
+  started: number
+}
+
+export type ServiceTime = {
+  /** Automations wait while a job restarts the phone */
+  holding: boolean
+  /** The job running now */
+  job?: string
+  last?: ServicePass
+  nextEnd: number
+  nextStart: number
+  /** Now is inside the window or service time runs */
+  open: boolean
+  running: boolean
+}
+
 export type SessionsRevokeOthersResponse = {
   revoked: number
 }
@@ -7538,6 +7567,16 @@ export function trafficWindowOpen(body: TrafficWindowOpenRequest, options?: Requ
 /** Open decrypt windows */
 export function trafficWindows(options?: RequestOptions): Promise<Window[]> {
   return request<Window[]>("GET", `/api/v1/traffic/windows`, undefined, undefined, options)
+}
+
+/** Start service time now, for as long as the window lasts */
+export function upkeepRun(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/upkeep/run`, undefined, undefined, options)
+}
+
+/** When service time comes next and what it did last time */
+export function upkeepStatus(options?: RequestOptions): Promise<ServiceTime> {
+  return request<ServiceTime>("GET", `/api/v1/upkeep`, undefined, undefined, options)
 }
 
 /** Token, run and client usage per day */

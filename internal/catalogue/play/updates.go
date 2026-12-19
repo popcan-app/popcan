@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	every        = 22 * time.Hour
+	every        = 18 * time.Hour
 	spread       = 4 * time.Hour
 	byHand       = 15 * time.Minute
 	askAgain     = time.Hour
@@ -40,6 +40,8 @@ type UpdateOptions struct {
 	Now       func() time.Time
 	Log       *slog.Logger
 	Changed   func()
+	// Quiet says whether now is service time; Updates asks Google by itself only then.
+	Quiet func(ctx context.Context) bool
 	// Pause comes between two questions to Google.
 	Pause time.Duration
 }
@@ -163,6 +165,9 @@ func (u *Updates) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			if u.o.Quiet != nil && !u.o.Quiet(ctx) {
+				continue
+			}
 		case <-u.wake:
 			byOwner = true
 		}

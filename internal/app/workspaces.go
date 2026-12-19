@@ -36,8 +36,6 @@ import (
 
 const (
 	autoUpdates = "auto"
-	quietFrom   = 1
-	quietUntil  = 6
 )
 
 func (a *App) tokenName(ctx context.Context, id string) string {
@@ -47,8 +45,6 @@ func (a *App) tokenName(ctx context.Context, id string) string {
 	}
 	return n
 }
-
-func quietHour(t time.Time) bool { return t.Hour() >= quietFrom && t.Hour() < quietUntil }
 
 // wireWorkspaces builds what the Apps section needs: the list, the catalogues, the installs and the history.
 func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *appupdates.Service, perms *permpolicy.Applier) error {
@@ -78,7 +74,7 @@ func (a *App) wireWorkspaces(ctx context.Context, m *fleet.Manager, updates *app
 		Source: func(ctx context.Context, id string) (catalogue.Source, bool) { return store.Open(ctx, id) },
 		Busy:   func(ctx context.Context, pkg string) string { return a.Workspaces.Busy(ctx, pkg) },
 		Auto:   auto,
-		Quiet:  func(ctx context.Context) bool { return quietHour(now().In(a.Settings.Location(ctx))) },
+		Quiet:  a.Upkeep.Open,
 		BeforeUpdate: func(ctx context.Context, what string) error {
 			err := a.backupBeforeUpdate(ctx, what)
 			if errors.Is(err, backup.ErrBusy) {

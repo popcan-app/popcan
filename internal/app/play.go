@@ -55,7 +55,7 @@ func (a *App) wirePlay(ctx context.Context, m *fleet.Manager) error {
 	a.Play = play.New(play.Options{Phone: m, Ready: a.storeReady, Now: time.Now, Log: a.Log})
 	var err error
 	a.PlayUpdates, err = play.NewUpdates(ctx, play.UpdateOptions{
-		Source: a.Play, Queries: a.Store.Q, Now: time.Now, Log: a.Log,
+		Source: a.Play, Queries: a.Store.Q, Now: time.Now, Log: a.Log, Quiet: a.Upkeep.Open,
 		Installed: func(ctx context.Context) ([]deviceapi.Package, error) {
 			var out []deviceapi.Package
 			err := m.Do(ctx, func(c *deviceapi.Client) error {

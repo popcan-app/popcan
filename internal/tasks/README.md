@@ -19,6 +19,7 @@ With `SetFiles`, a prompt is kept in `tasks/<slug>/TASK.md` (`source` `file:<slu
 
 - Times are evaluated in the location passed to `New` and later to `SetLocation` (wiring passes the `server.timeZone` setting, the host's zone when unset); `SetLocation` recomputes the next time of every enabled scheduled task. Stored times are Unix seconds.
 - `Tick` runs each due, enabled cron task once and moves `next_at` to the next time after now: missed runs during downtime are not replayed, and turning a task on never back-fills.
+- While `SetHeld` says so (service time restarts the phone, `internal/upkeep`), `Tick` and `Pump` start nothing and leave due tasks and queued events as they are: each starts once when the hold ends. Run now, `Fire` and the owner's own runs are not held.
 - A task never overlaps itself: if a run with its id is queued or running, the new run is recorded as `skipped`. A full run queue also records `skipped`.
 - Script tasks run as a caller of kind `task`, never as the owner, so `skills.Authorize` lets them run only approved functions whose approval still matches the skill's tree hash; the owner editing a task never bypasses review. Agent tasks fail with `ErrUnavailable` until `SetAgent` is called.
 - `Report` (wired to `runs.OnFinish`) updates the last status only for the task's latest run; a finish that arrives before the launch recorded its run id is held in a bounded map (256).

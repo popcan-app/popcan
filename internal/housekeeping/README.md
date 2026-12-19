@@ -15,7 +15,7 @@ Guarantees:
 
 - Only regular files are removed; symbolic links are never followed or removed, so nothing outside the data directory is touched. A walk stops after 200,000 entries and reports `incomplete`.
 - One clean-up runs at a time; a second gets `ErrBusy` (409). Unknown items are refused before anything is removed.
-- `Tick` (hourly from `internal/app`) applies every rule, then, while the disk holding the data directory is fuller than `retention.diskPercent`, removes recordings oldest first.
+- `Tick` (in service time, `internal/upkeep`) applies every rule, then, while the disk holding the data directory is fuller than `retention.diskPercent`, removes recordings oldest first. `Relieve` (hourly from `internal/app`) does the same, but only while the disk is that full, so a full disk does not wait for the window.
 - Sizes of runs and artifacts are the bytes of their stored JSON; the database file shrinks only when SQLite reuses or vacuums the pages.
 
 API: `storage-usage` and `cleanup-plan` (scope `settings.read`), `cleanup-run` (`settings.write`).

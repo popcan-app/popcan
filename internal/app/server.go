@@ -15,9 +15,8 @@ import (
 )
 
 const (
-	housekeepingEvery = time.Hour
-	digestEvery       = 5 * time.Minute
-	webhookEvery      = 15 * time.Second
+	digestEvery  = 5 * time.Minute
+	webhookEvery = 15 * time.Second
 )
 
 var panelPrefs = []string{
@@ -72,11 +71,12 @@ func (a *App) wireServer(ctx context.Context) {
 			}
 		}
 	})
+	a.wireUpkeep()
 	a.Housekeeping = housekeeping.New(housekeeping.Options{Q: a.Store.Q, DataDir: a.Config.DataDir, Values: intValues{a.Settings}, Audit: a.Audit, Now: now})
 	housekeeping.Register(a.API, a.Housekeeping)
 	a.background(ctx, func(ctx context.Context) {
-		a.Housekeeping.Run(ctx, housekeepingEvery, func(ctx context.Context) {
-			if freed, err := a.Housekeeping.Tick(ctx); err != nil {
+		a.Housekeeping.Run(ctx, relieveEvery, func(ctx context.Context) {
+			if freed, err := a.Housekeeping.Relieve(ctx); err != nil {
 				a.Log.Warn("housekeeping failed", "error", err)
 			} else if freed > 0 {
 				a.Log.Info("housekeeping freed space", "bytes", freed)

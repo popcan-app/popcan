@@ -304,16 +304,3 @@ func (s *Service) Done(pkg string) {
 	delete(s.updates, pkg)
 	s.mu.Unlock()
 }
-
-func (s *Service) Run(ctx context.Context, every time.Duration) {
-	t := time.NewTicker(every)
-	defer t.Stop()
-	for {
-		_ = s.Check(ctx)
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
-}

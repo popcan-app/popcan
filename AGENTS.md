@@ -19,6 +19,7 @@ Status: see the phase list in [docs/PLAN.md](docs/PLAN.md). Run `make check` bef
 - `internal/gitssh`: the SSH server for the owner's git, and `gitpack`, its decoder of packs; what a push may do is decided in `internal/skills/push.go` (DECISIONS 155)
 - `internal/apps`, `internal/appinstall`, `internal/appstore`, `internal/catalogue`, `internal/apphistory`: the Apps section, its installs, stores and history (DECISIONS 156 to 161, 164, 165); its pages are in `web/src/pages/apps`
 - `internal/agreements`, `internal/googleaccounts`: the owner's word for Google services and Popcan Store in the phone's image, the keeper that holds the phone to it, and the Google accounts (DECISIONS 162, 163)
+- `internal/upkeep`: service time, the owner's window in which app updates, compilation, clean-ups, block lists and the phone's system update run, and automations wait while the phone restarts (DECISIONS 179)
 - `internal/*`: one package per job; each has a `README.md`
 - `web/`: the panel (React 19, Vite, Tailwind 4); `web/vendor/label` and `web/vendor/translations` are vendored by `scripts/label.sh` and `scripts/translations.sh`; `web/src/api/api.gen.ts` and `openapi.json` are generated
 - `images/popcan`: the Dockerfile of the server and sidecar image

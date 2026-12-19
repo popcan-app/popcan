@@ -94,6 +94,8 @@ type ImageChange struct {
 
 type ImageUpdater interface {
 	UpdateImage(ctx context.Context, id, ref string) (ImageChange, error)
+	// PullImage fetches the configured image and says whether it differs from the device's, touching no container.
+	PullImage(ctx context.Context, id string) (ImageChange, error)
 }
 
 type ImageRemover interface {

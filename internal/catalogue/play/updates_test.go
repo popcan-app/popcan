@@ -154,3 +154,22 @@ func TestUpdatesAreAskedInBatchesAndSeldomAfterARefusal(t *testing.T) {
 		t.Fatal(c, err)
 	}
 }
+
+func TestADailyWindowNeverMissesADay(t *testing.T) {
+	e := newEnv(t, func(st *deviceapitest.State) {
+		st.Packages = append(st.Packages, installed("com.example.shop0", deviceapi.PackagePlayStandIn, cert))
+	})
+	u := e.updates(t, database(t))
+	for range 20 {
+		asked := e.lookups()
+		if err := u.Check(t.Context(), false); err != nil || e.lookups() == asked {
+			t.Fatal("a look a day after the last one did not ask", err)
+		}
+		e.set(func() { e.now = e.now.Add(17 * time.Hour) })
+		asked = e.lookups()
+		if err := u.Check(t.Context(), false); err != nil || e.lookups() != asked {
+			t.Fatal("asked again within 17 hours", err)
+		}
+		e.set(func() { e.now = e.now.Add(7 * time.Hour) })
+	}
+}

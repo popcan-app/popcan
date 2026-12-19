@@ -22,6 +22,7 @@ Everything carries the labels `app.popcan.device` and `app.popcan.role`; the And
 - Containers are removed with `v=1`, so the anonymous volume the Popcan image's `VOLUME /data` gives every sidecar and copy helper goes with them; the named data, token and snapshot volumes are never anonymous and stay.
 - The Android and sidecar containers log to `json-file` with `max-size=512k` and `max-file=2`, whatever the engine's default, so each keeps at most 1 MiB (one file of 512 KiB on Podman, which reads `json-file` as `k8s-file`); the copy helper, agents and runners keep no log. Containers made before keep what they had until they are made again (deploy/README.md, DECISIONS 168).
 - Images are pulled on first use (`Create` can take minutes then).
+- `PullImage` pulls `devices.image` (not an image id) and compares its id with the Android container's.
 - `Start` of a stopped device whose container lacks the current CA (created before DECISIONS 117, or after `RotateCA`) recreates the containers on the image the device runs, volumes kept, so it boots trusting the CA.
 - If the host has no `/dev/dma_heap/system`, the first start fails; the provider then recreates the containers without it (label `app.popcan.dmaheap=off`) and starts again.
 - `Start` starts Android, then (re)starts the sidecar, which must join a fresh namespace; a sidecar created with older limits gets the current ones first. With Android up and only the sidecar dead, `Start` starts the sidecar alone. `Stop` stops the sidecar, then Android (30 s grace).

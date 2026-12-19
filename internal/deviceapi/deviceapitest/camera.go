@@ -89,6 +89,15 @@ func (s *Server) cameraHandlers() {
 		}
 		return *s.st.Storage, nil
 	}
+	s.handlers["packages.dexopt"] = func(*Call) (any, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !slices.Contains(s.st.Features, deviceapi.FeatureDexopt) {
+			return nil, &deviceapi.Error{Code: "unknown_method"}
+		}
+		s.st.Dexopts++
+		return map[string]bool{"started": true}, nil
+	}
 	s.sockets["camera.feed"] = s.serveFeed
 	s.sockets["audio"] = s.serveAudio
 }

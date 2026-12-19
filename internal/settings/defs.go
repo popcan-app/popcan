@@ -9,6 +9,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/exitspeed"
 	"github.com/popcan-app/popcan/internal/sendlimits"
+	"github.com/popcan-app/popcan/internal/upkeep"
 	"github.com/popcan-app/popcan/internal/weather"
 )
 
@@ -82,6 +83,11 @@ var Builtin = []Def{
 	{Key: "git.port", Kind: Int, Default: "2222", Min: 1024, Max: 65535, Group: "access", Owner: true},
 	{Key: "notify.apps", Kind: Enum, Default: "inbox", Options: []string{"push", "inbox", "off"}, Group: "notify"},
 	{Key: "notify.failed", Kind: Enum, Default: "push", Options: []string{"push", "inbox", "digest"}, Group: "notify"},
+	{Key: "upkeep.every", Kind: Enum, Default: upkeep.Daily, Options: []string{upkeep.Daily, upkeep.Weekly}, Group: "upkeep", Owner: true},
+	{Key: "upkeep.day", Kind: Enum, Default: "sun", Options: upkeep.Days, Group: "upkeep", Owner: true},
+	{Key: "upkeep.start", Kind: String, Default: "03:00", Group: "upkeep", Owner: true, Check: upkeep.CheckStart},
+	{Key: "upkeep.hours", Kind: Enum, Default: "2", Options: []string{"1", "2", "3", "4", "6"}, Group: "upkeep", Owner: true},
+	{Key: "upkeep.phoneImage", Kind: Bool, Default: "true", Group: "upkeep", Owner: true},
 	{Key: "retention.recordingsDays", Kind: Enum, Default: "14", Options: []string{"3", "14", "30", "0"}, Group: "storage"},
 	{Key: "retention.logcatDays", Kind: Enum, Default: "7", Options: []string{"1", "7", "30"}, Group: "storage"},
 	{Key: "retention.artifactRuns", Kind: Enum, Default: "20", Options: []string{"5", "20", "100"}, Group: "storage"},

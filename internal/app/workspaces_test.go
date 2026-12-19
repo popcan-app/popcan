@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -277,14 +276,6 @@ func TestAnUploadedFileGoesThroughTheServer(t *testing.T) {
 		code, body := e.send(e.owner, http.MethodGet, "/api/v1/apps/workspaces/"+f.Package, "")
 		return code == http.StatusOK && strings.Contains(body, `"kind":"file"`)
 	})
-}
-
-func TestQuietHours(t *testing.T) {
-	for h, want := range map[int]bool{0: false, 1: true, 5: true, 6: false, 13: false} {
-		if quietHour(time.Date(2030, 1, 2, h, 30, 0, 0, time.UTC)) != want {
-			t.Fatal(h)
-		}
-	}
 }
 
 func TestCopiesAreRemembered(t *testing.T) {

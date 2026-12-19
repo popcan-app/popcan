@@ -15099,6 +15099,112 @@
         ],
         "type": "object"
       },
+      "ServiceJob": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ended": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "job": {
+            "type": "string"
+          },
+          "started": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "done",
+              "nothing",
+              "skipped",
+              "failed",
+              "late"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "job",
+          "status",
+          "started",
+          "ended"
+        ],
+        "type": "object"
+      },
+      "ServicePass": {
+        "additionalProperties": false,
+        "properties": {
+          "byOwner": {
+            "type": "boolean"
+          },
+          "ended": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceJob"
+            },
+            "type": "array"
+          },
+          "started": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "started",
+          "entries"
+        ],
+        "type": "object"
+      },
+      "ServiceTime": {
+        "additionalProperties": false,
+        "properties": {
+          "holding": {
+            "description": "Automations wait while a job restarts the phone",
+            "type": "boolean"
+          },
+          "job": {
+            "description": "The job running now",
+            "type": "string"
+          },
+          "last": {
+            "$ref": "#/components/schemas/ServicePass"
+          },
+          "nextEnd": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "nextStart": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "open": {
+            "description": "Now is inside the window or service time runs",
+            "type": "boolean"
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "nextStart",
+          "nextEnd",
+          "open",
+          "running",
+          "holding"
+        ],
+        "type": "object"
+      },
       "Sessions-revoke-othersResponse": {
         "additionalProperties": false,
         "properties": {
@@ -42840,6 +42946,81 @@
         "summary": "Close a decrypt window",
         "tags": [
           "Traffic"
+        ]
+      }
+    },
+    "/api/v1/upkeep": {
+      "get": {
+        "operationId": "upkeep-status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceTime"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "When service time comes next and what it did last time",
+        "tags": [
+          "Service time"
+        ]
+      }
+    },
+    "/api/v1/upkeep/run": {
+      "post": {
+        "operationId": "upkeep-run",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Start service time now, for as long as the window lasts",
+        "tags": [
+          "Service time"
         ]
       }
     },

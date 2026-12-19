@@ -25,6 +25,7 @@ import (
 	"github.com/popcan-app/popcan/internal/appinstall"
 	"github.com/popcan-app/popcan/internal/apps"
 	"github.com/popcan-app/popcan/internal/appstore"
+	"github.com/popcan-app/popcan/internal/appupdates"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/audit"
 	"github.com/popcan-app/popcan/internal/auth"
@@ -49,6 +50,7 @@ import (
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/trace"
+	"github.com/popcan-app/popcan/internal/upkeep"
 	"github.com/popcan-app/popcan/internal/webui"
 	"github.com/popcan-app/popcan/internal/work"
 )
@@ -89,6 +91,12 @@ type App struct {
 	fakePhone    *fake.Provider
 	Notify       *notify.Router
 	Housekeeping *housekeeping.Service
+	// Upkeep is service time: the owner's window for heavy work.
+	Upkeep *upkeep.Service
+
+	appUpdates        *appupdates.Service
+	assets            *assets.Service
+	refreshBlocklists func(ctx context.Context) (int, error)
 
 	watchNotifications func(context.Context, fleet.Device)
 	hooks              *hooks.Hub
@@ -139,6 +147,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		return nil, err
 	}
 	a.wireNetApply(ctx)
+	a.startUpkeep(ctx)
 	return a, nil
 }
 

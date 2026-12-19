@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/netip"
 	"os"
@@ -20,11 +21,13 @@ import (
 
 const (
 	egressRebind   = 30 * time.Second
-	blocklistEvery = 24 * time.Hour
+	blocklistEvery = 7 * 24 * time.Hour
 	blocklistRetry = time.Hour
 	blocklistPoll  = time.Minute
 	blocklistFetch = 2 * time.Minute
 )
+
+var errBlocklists = errors.New("app: a block list could not be fetched")
 
 var fakeEgressAddr = netip.MustParseAddr("192.0.2.1")
 
@@ -104,19 +107,35 @@ func (a *App) wireEgress(ctx context.Context, d EgressDeps) *Egress {
 		enabled = a.enabledBlocklists
 	}
 	f := &blocklist.Fetcher{Client: client, Sources: sources, Previous: dir.Count}
-	sched := blocklist.Schedule{Every: blocklistEvery, Retry: blocklistRetry, Poll: blocklistPoll, Enabled: enabled, Fetched: dir.Fetched}
-	a.background(ctx, func(ctx context.Context) {
-		f.Run(ctx, sched, func(id string, l blocklist.List, err error) {
-			if err == nil {
-				err = dir.Save(id, l)
-			}
+	save := func(id string, l blocklist.List, err error) {
+		if err == nil {
+			err = dir.Save(id, l)
+		}
+		if err != nil {
+			a.Log.Warn("block list fetch failed", "list", id, "err", err)
+		}
+		if d.OnList != nil {
+			d.OnList(id, l, err)
+		}
+	}
+	a.refreshBlocklists = func(ctx context.Context) (int, error) {
+		n, failed := 0, 0
+		f.Refresh(ctx, enabled(ctx), func(id string, l blocklist.List, err error) {
+			save(id, l, err)
 			if err != nil {
-				a.Log.Warn("block list fetch failed", "list", id, "err", err)
-			}
-			if d.OnList != nil {
-				d.OnList(id, l, err)
+				failed++
+			} else {
+				n++
 			}
 		})
+		if failed > 0 {
+			return n, errBlocklists
+		}
+		return n, ctx.Err()
+	}
+	sched := blocklist.Schedule{Every: blocklistEvery, Retry: blocklistRetry, Poll: blocklistPoll, Enabled: enabled, Fetched: dir.Fetched}
+	a.background(ctx, func(ctx context.Context) {
+		f.Run(ctx, sched, save)
 	})
 	return &Egress{Pool: pool, Server: srv, Addr: advertise, Blocklists: dir}
 }

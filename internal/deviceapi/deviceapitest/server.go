@@ -26,6 +26,7 @@ import (
 
 type State struct {
 	Features      []string
+	Dexopts       int
 	Displays      []deviceapi.Display
 	Windows       []deviceapi.Window
 	Apps          []deviceapi.App

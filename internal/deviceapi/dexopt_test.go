@@ -1,0 +1,30 @@
+package deviceapi_test
+
+import (
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
+)
+
+func TestDexoptAgainstFake(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		st := deviceapitest.Default()
+		if on {
+			st.Features = append(st.Features, deviceapi.FeatureDexopt)
+		}
+		srv := deviceapitest.New(st)
+		c, err := deviceapi.New(t.Context(), srv.Pipe(), deviceapi.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = c.Dexopt(t.Context())
+		_ = c.Close()
+		if on && (err != nil || srv.State().Dexopts != 1) {
+			t.Fatal(err, srv.State().Dexopts)
+		}
+		if !on && deviceapi.Code(err) != "unknown_method" {
+			t.Fatal(err)
+		}
+	}
+}

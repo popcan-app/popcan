@@ -462,3 +462,30 @@ func TestSendingLimitsAreTheOwners(t *testing.T) {
 		t.Error(err, f)
 	}
 }
+
+func TestHeldTasksWaitForTheEnd(t *testing.T) {
+	svc, fr, c := setup(t)
+	ctx := t.Context()
+	held := true
+	svc.SetHeld(func() bool { return held })
+	task, err := svc.Create(ctx, owner, tasks.Input{Name: "Promos", Kind: "script", Enabled: true, Ref: "greenleaf#activate", Cron: "0 14 * * *"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.t = c.t.Add(time.Hour)
+	if n := svc.Tick(ctx); n != 0 || len(fr.got) != 0 {
+		t.Fatal("a task started while service time held the phone")
+	}
+	c.t = c.t.Add(30 * time.Minute)
+	held = false
+	if n := svc.Tick(ctx); n != 1 {
+		t.Fatal("the task that waited did not start", n)
+	}
+	got, _ := svc.Get(ctx, task.ID)
+	if got.NextAt != time.Date(2026, 12, 5, 14, 0, 0, 0, time.UTC).Unix() {
+		t.Fatalf("%+v", got)
+	}
+	if n := svc.Tick(ctx); n != 0 {
+		t.Fatal("it ran twice", n)
+	}
+}

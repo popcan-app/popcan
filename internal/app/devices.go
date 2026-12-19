@@ -100,7 +100,8 @@ func (a *App) wireDevices(ctx context.Context) error {
 	}
 	devicesapi.Register(a.API, m, o)
 	a.wireDiskUse(m)
-	a.background(ctx, func(ctx context.Context) { updates.Run(ctx, appUpdatesEvery) })
+	a.appUpdates = updates
+	a.background(ctx, func(ctx context.Context) { _ = updates.Check(ctx) })
 	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log})
 	a.Shell.Add(shell.SourceFunc(func(_ context.Context, s *shell.Status) {
 		s.Running = m.Running()
@@ -108,8 +109,6 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.background(ctx, m.Run)
 	return nil
 }
-
-const appUpdatesEvery = 6 * time.Hour
 
 func installedPackages(m *fleet.Manager) appupdates.Installed {
 	return func(ctx context.Context) ([]deviceapi.Package, error) {

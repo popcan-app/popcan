@@ -231,6 +231,9 @@ func (s *Service) overRate(ctx context.Context, t Task) bool {
 
 // Pump starts the events whose tasks are free: one at a time for each task, in the order they came. It answers how many started.
 func (s *Service) Pump(ctx context.Context) int {
+	if s.holding() {
+		return 0
+	}
 	s.pumpMu.Lock()
 	defer s.pumpMu.Unlock()
 	now := s.now()

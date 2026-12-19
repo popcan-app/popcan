@@ -371,6 +371,20 @@ func (p *Provider) RemovedImages() []string {
 	return slices.Clone(p.removed)
 }
 
+func (p *Provider) PullImage(_ context.Context, id string) (devices.ImageChange, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err != nil {
+		return devices.ImageChange{}, err
+	}
+	to, ok := p.images[DefaultImage]
+	if !ok {
+		return devices.ImageChange{}, devices.ErrUnavailable
+	}
+	return devices.ImageChange{From: d.d.ImageID, To: to, Changed: to != d.d.ImageID}, nil
+}
+
 func (p *Provider) UpdateImage(_ context.Context, id, ref string) (devices.ImageChange, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

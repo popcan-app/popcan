@@ -123,6 +123,22 @@ func errorKind(err error) string {
 	return "unavailable"
 }
 
+// ImagePending fetches the configured image and says whether UpdateImage would change the phone. It stops nothing.
+func (m *Manager) ImagePending(ctx context.Context) (bool, error) {
+	u, ok := m.p.(devices.ImageUpdater)
+	if !ok {
+		return false, ErrUnsupported
+	}
+	if _, err := m.row(ctx); err != nil {
+		return false, err
+	}
+	ch, err := u.PullImage(ctx, PhoneID)
+	if errors.Is(err, devices.ErrNotFound) {
+		return false, nil
+	}
+	return ch.Changed, err
+}
+
 func (m *Manager) healthy(ctx context.Context, wait time.Duration) bool {
 	return m.StartReady(ctx, wait) == nil
 }

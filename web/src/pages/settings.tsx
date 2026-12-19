@@ -27,6 +27,7 @@ import {
   HardDriveDownload,
   KeyRound,
   Link,
+  Moon,
   Plug,
   Search,
   Settings as SettingsGlyph,
@@ -59,6 +60,7 @@ import { Choice, Mono, Muted, Seg, TextSetting, Toggle, type Guarded } from "./s
 import { supportedZones, timeZones } from "./settings-model"
 import { Weather } from "./settings-weather"
 import { Network, Notify, PopcanLink, Privacy, Storage } from "./settings-system"
+import { Upkeep } from "./settings-upkeep"
 
 type CategoryId =
   | "general"
@@ -68,6 +70,7 @@ type CategoryId =
   | "network"
   | "notify"
   | "storage"
+  | "upkeep"
   | "privacy"
   | "integrations"
   | "link"
@@ -145,6 +148,12 @@ function categories(): Category[] {
       label: t("settings.nav.storage.label"),
       icon: <Box />,
       keywords: t("settings.nav.storage.keywords"),
+    },
+    {
+      id: "upkeep",
+      label: t("settings.nav.upkeep.label"),
+      icon: <Moon />,
+      keywords: t("settings.nav.upkeep.keywords"),
     },
     {
       id: "privacy",
@@ -554,6 +563,8 @@ function Body({ id, s, now, guarded }: { id: CategoryId; s: Settings; now: numbe
       return <PopcanLink s={s} guarded={guarded} />
     case "storage":
       return <Storage s={s} />
+    case "upkeep":
+      return <Upkeep s={s} />
     case "privacy":
       return <Privacy s={s} guarded={guarded} />
     case "integrations":

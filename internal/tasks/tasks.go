@@ -173,6 +173,7 @@ type Service struct {
 	onDeleted func(ctx context.Context, id string)
 	ended     map[string]time.Time
 	readable  func(ctx context.Context, kind, id, app string) bool
+	held      func() bool
 	files     Files
 	filesMu   sync.Mutex
 	pumpMu    sync.Mutex
@@ -223,6 +224,11 @@ func (s *Service) SetAgent(a Agent) {
 	s.agent = a
 	s.mu.Unlock()
 }
+
+// SetHeld is called once, before Start. While held says so, scheduled tasks and events wait.
+func (s *Service) SetHeld(held func() bool) { s.held = held }
+
+func (s *Service) holding() bool { return s.held != nil && s.held() }
 
 // SetLimits is called once, before the first task is read.
 func (s *Service) SetLimits(l Limits) { s.limits = l }
@@ -845,6 +851,9 @@ func (s *Service) Report(ctx context.Context, taskID, runID, status string) {
 }
 
 func (s *Service) Tick(ctx context.Context) int {
+	if s.holding() {
+		return 0
+	}
 	now := s.now()
 	due, err := s.q.DueTasks(ctx, now.Unix())
 	if err != nil {

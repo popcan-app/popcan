@@ -260,3 +260,21 @@ func TestUsageCountsSkillArtifacts(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestRelieveOnlyWhenFull(t *testing.T) {
+	f := newFixture(t)
+	old := f.file(t, "logs/old", 10, 30*day)
+	if _, err := f.svc.Relieve(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); err != nil || f.pr.n != 0 {
+		t.Fatal("cleaned up with room on the disk", err, f.pr.n)
+	}
+	f.disk.free = 100
+	if _, err := f.svc.Relieve(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) || f.pr.n != 1 {
+		t.Fatal("a full disk was not relieved", err, f.pr.n)
+	}
+}

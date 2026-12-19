@@ -408,6 +408,30 @@ func dropImage(ctx context.Context, e *engine, ref string) error {
 	return mapErr(err)
 }
 
+func (p *Provider) PullImage(ctx context.Context, id string) (devices.ImageChange, error) {
+	if !devices.ValidID(id) {
+		return devices.ImageChange{}, devices.ErrNotFound
+	}
+	c, e := p.config(ctx)
+	a, err := p.inspect(ctx, e, androidName(id))
+	if err != nil {
+		return devices.ImageChange{}, err
+	}
+	if !validImageRef(c.Image) {
+		return devices.ImageChange{}, devices.ErrInvalid
+	}
+	if !strings.HasPrefix(c.Image, "sha256:") {
+		if err := p.pull(ctx, e, c.Image); err != nil {
+			return devices.ImageChange{}, err
+		}
+	}
+	to, err := p.imageID(ctx, e, c.Image)
+	if err != nil {
+		return devices.ImageChange{}, err
+	}
+	return devices.ImageChange{From: a.ImageID, To: to, Changed: !sameImage(to, a.ImageID)}, nil
+}
+
 func (p *Provider) DataUsage(ctx context.Context, id string) (int64, error) {
 	if !devices.ValidID(id) {
 		return 0, devices.ErrNotFound

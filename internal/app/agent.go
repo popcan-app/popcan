@@ -434,6 +434,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.wireViews(ctx)
 
 	a.gate.start()
+	ag.Tasks.SetHeld(a.Upkeep.Holding)
 	ag.Tasks.Start(ctx, 20*time.Second)
 	a.closers = append(a.closers, ag.Tasks.Close)
 	ag.Tasks.Fire(ctx, "server-started")

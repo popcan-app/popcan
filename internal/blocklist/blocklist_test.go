@@ -190,6 +190,7 @@ func TestSchedule(t *testing.T) {
 	defer srv.Close()
 	now := time.Unix(1_800_000_000, 0)
 	var on []string
+	seeded := now.Add(-time.Hour)
 	f := &Fetcher{Client: srv.Client(), Sources: []Source{{"ads", srv.URL + "/ads"}, {"malware", srv.URL + "/malware"}, {"adult", srv.URL + "/adult"}}}
 	sc := f.schedule(Schedule{
 		Every:   24 * time.Hour,
@@ -197,7 +198,7 @@ func TestSchedule(t *testing.T) {
 		Enabled: func(context.Context) []string { return on },
 		Fetched: func(id string) time.Time {
 			if id == "adult" {
-				return now.Add(-time.Hour)
+				return seeded
 			}
 			return time.Time{}
 		},
@@ -232,6 +233,27 @@ func TestSchedule(t *testing.T) {
 	poll(time.Hour, "ads")
 	if hits["/ads"] != 2 {
 		t.Fatal(hits)
+	}
+	fresh := now.Add(time.Minute)
+	sc.s.Fetched = func(id string) time.Time {
+		if id == "ads" {
+			return fresh
+		}
+		return time.Time{}
+	}
+	poll(24*time.Hour, "ads")
+	if hits["/ads"] != 2 {
+		t.Fatal("a list another fetch saved was fetched again", hits)
+	}
+	poll(2*time.Minute, "ads")
+	if hits["/ads"] != 3 {
+		t.Fatal(hits)
+	}
+
+	clear(sunk)
+	f.Refresh(t.Context(), []string{"adult", "nosuch"}, func(id string, _ List, err error) { sunk[id] = err })
+	if hits["/adult"] != 2 || hits["/ads"] != 3 || len(sunk) != 1 || sunk["adult"] != nil {
+		t.Fatal(hits, sunk)
 	}
 
 	ctx, cancel := context.WithCancel(t.Context())
