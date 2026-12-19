@@ -238,14 +238,66 @@ func TestVideoSlowClient(t *testing.T) {
 
 func TestParseVideoParams(t *testing.T) {
 	p, err := ParseVideoParams(url.Values{})
-	if err != nil || p.MaxSize != 1280 || p.MaxFPS != 30 || p.BitRate != 4_000_000 {
+	if err != nil || p.MaxSize != 1280 || p.MaxFPS != 0 || p.BitRate != 4_000_000 || p.Use != UseViewer {
 		t.Fatal(p, err)
 	}
-	for _, q := range []string{"maxFps=61", "maxSize=-1", "bitRate=99999", "bitRate=20000001", "maxFps=x"} {
+	for _, q := range []string{"maxFps=61", "use=other", "maxSize=-1", "bitRate=99999", "bitRate=20000001", "maxFps=x"} {
 		v, _ := url.ParseQuery(q)
 		if _, err := ParseVideoParams(v); err == nil {
 			t.Errorf("%s accepted", q)
 		}
+	}
+}
+
+func TestVideoFrameCaps(t *testing.T) {
+	rates := FrameRates{Viewer: 24, Agent: 10}
+	for _, c := range []struct {
+		q    string
+		r    FrameRates
+		want int
+	}{
+		{"", rates, 24},
+		{"maxFps=15", rates, 15},
+		{"maxFps=60", rates, 24},
+		{"use=agent", rates, 10},
+		{"use=agent&maxFps=30", rates, 10},
+		{"use=agent&maxFps=5", rates, 5},
+		{"", FrameRates{}, DefaultViewerFPS},
+		{"use=agent", FrameRates{}, DefaultAgentFPS},
+		{"maxFps=60", FrameRates{Viewer: 60}, 30},
+	} {
+		v, _ := url.ParseQuery(c.q)
+		p, err := ParseVideoParams(v)
+		if err != nil {
+			t.Fatal(c.q, err)
+		}
+		if got := p.Capped(c.r).MaxFPS; got != c.want {
+			t.Errorf("%q %+v: %d, want %d", c.q, c.r, got, c.want)
+		}
+	}
+}
+
+func TestVideoAsksTheDeviceForTheCappedRate(t *testing.T) {
+	e := newEnvWith(t, Options{MaxStreams: 1, FrameRates: func(context.Context) FrameRates { return FrameRates{Viewer: 15, Agent: 5} }})
+	e.p.SetInitial(withScreen)
+	id := e.running()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	requests := make(chan string, 16)
+	e.p.Device(id).HandleSocket("screen", screenDevice(requests, func(c net.Conn) {
+		_, _ = c.Write([]byte(videoHeader))
+		<-ctx.Done()
+	}))
+	for _, c := range []struct{ q, want string }{{"?maxFps=30", `"maxFps":15`}, {"?use=agent", `"maxFps":5`}} {
+		ws, err := dialStream(t, e, "/api/v1/device/displays/0/video"+c.q, http.Header{"Authorization": {"Bearer " + e.Token}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := <-requests; !strings.Contains(r, c.want) {
+			t.Errorf("%s: request %s", c.q, r)
+		}
+		_ = ws.Close(websocket.StatusNormalClosure, "")
+		_ = ws.CloseNow()
 	}
 }
 

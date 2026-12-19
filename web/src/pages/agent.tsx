@@ -125,7 +125,7 @@ function ProblemNote({
 
 function ChatScreen({ device, display }: { device: Device; display: number }) {
   const live = device.state === "running" && device.connected
-  const stream = useDeviceStream(display, live, device.features.includes("screen"), streamFps("eco"))
+  const stream = useDeviceStream(display, live, device.features.includes("screen"), streamFps("eco"), "agent")
   const state = !live
     ? device.state === "running"
       ? t("devices.status.connecting")

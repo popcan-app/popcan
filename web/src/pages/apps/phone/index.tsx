@@ -53,6 +53,7 @@ import { PlaceDialog } from "./place"
 import { ProfilesPage } from "./profiles"
 import { ScreenPage } from "./screen"
 import { ServicesPage } from "./services"
+import { LiveScreenPanel } from "./live"
 import { SleepPanel } from "./sleep"
 import { SpacePage } from "./space"
 
@@ -231,6 +232,7 @@ function Main({ device, overview, live, prefs, prefsError, setPrefs, reload }: P
             </LinkRowList>
           </section>
           <SleepPanel prefs={prefs} setPrefs={setPrefs} prefsError={prefsError} />
+          <LiveScreenPanel />
           <section className="grid min-w-0 gap-2">
             <Title>{t("apps.phone.rest")}</Title>
             <LinkRowList>

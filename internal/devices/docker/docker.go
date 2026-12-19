@@ -218,7 +218,7 @@ func bootArgs(k devices.Kind) []string {
 	}
 	return []string{
 		"qemu=1", "androidboot.hardware=redroid", "androidboot.redroid_gpu_mode=guest", "androidboot.use_memfd=true",
-		"androidboot.redroid_width=" + w, "androidboot.redroid_height=" + h, "androidboot.redroid_dpi=" + dpi, "androidboot.redroid_fps=60",
+		"androidboot.redroid_width=" + w, "androidboot.redroid_height=" + h, "androidboot.redroid_dpi=" + dpi, "androidboot.redroid_fps=30",
 	}
 }
 

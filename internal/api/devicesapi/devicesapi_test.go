@@ -475,10 +475,16 @@ func TestErrMapping(t *testing.T) {
 
 func TestParseStreamParams(t *testing.T) {
 	p, err := ParseStreamParams(url.Values{})
-	if err != nil || p.FPS != 5 {
+	if err != nil || p.FPS != 5 || p.Use != UseViewer {
 		t.Fatal(p, err)
 	}
-	for _, q := range []string{"fps=0", "fps=16", "maxSize=-1", "maxSize=5000", "quality=5", "fps=x"} {
+	if p, _ := ParseStreamParams(url.Values{"fps": {"15"}, "use": {"agent"}}); p.Capped(FrameRates{Agent: 5}).FPS != 5 {
+		t.Fatal(p)
+	}
+	if p.Capped(FrameRates{Viewer: 24}).FPS != 5 {
+		t.Fatal(p)
+	}
+	for _, q := range []string{"fps=0", "use=x", "fps=16", "maxSize=-1", "maxSize=5000", "quality=5", "fps=x"} {
 		v, _ := url.ParseQuery(q)
 		if _, err := ParseStreamParams(v); err == nil {
 			t.Errorf("%s accepted", q)
@@ -501,7 +507,7 @@ func FuzzDecodeInput(f *testing.F) {
 }
 
 func FuzzParseStreamParams(f *testing.F) {
-	for _, s := range []string{"fps=5", "maxSize=0&quality=95", "fps=-1", "fps=99999999999999999999"} {
+	for _, s := range []string{"fps=5", "use=agent", "maxSize=0&quality=95", "fps=-1", "fps=99999999999999999999"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
@@ -510,7 +516,7 @@ func FuzzParseStreamParams(f *testing.F) {
 			return
 		}
 		p, err := ParseStreamParams(v)
-		if err == nil && (p.FPS < 1 || p.FPS > maxFPS || p.MaxSize < 0 || p.Quality < 10 || p.Quality > 95) {
+		if err == nil && (p.FPS < 1 || p.FPS > maxFPS || p.MaxSize < 0 || p.Quality < 10 || p.Quality > 95 || (p.Use != UseViewer && p.Use != UseAgent) || p.Capped(FrameRates{}).FPS > p.FPS) {
 			t.Fatalf("%+v", p)
 		}
 	})

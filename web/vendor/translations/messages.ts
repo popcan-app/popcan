@@ -738,6 +738,13 @@ export type MessageKey =
   | "apps.phone.image.title"
   | "apps.phone.image.update"
   | "apps.phone.image.updated"
+  | "apps.phone.live.agent"
+  | "apps.phone.live.agentText"
+  | "apps.phone.live.fps"
+  | "apps.phone.live.text"
+  | "apps.phone.live.title"
+  | "apps.phone.live.viewer"
+  | "apps.phone.live.viewerText"
   | "apps.phone.logs.line"
   | "apps.phone.logs.needsPhone"
   | "apps.phone.missing"
@@ -6441,6 +6448,7 @@ export interface MessageArgs {
   "apps.phone.copies.restoreText": { time: string | number }
   "apps.phone.google.added": { email: string | number }
   "apps.phone.google.removeTitle": { email: string | number }
+  "apps.phone.live.fps": { count: number }
   "apps.phone.onUsed": { total: string | number; used: string | number }
   "apps.phone.profiles.apps": { count: number }
   "apps.phone.profiles.deleteTitle": { name: string | number }

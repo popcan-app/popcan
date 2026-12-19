@@ -27,10 +27,20 @@ type StreamParams struct {
 	FPS     int
 	MaxSize int
 	Quality int
+	Use     StreamUse
+}
+
+func (p StreamParams) Capped(r FrameRates) StreamParams {
+	p.FPS = min(p.FPS, r.For(p.Use))
+	return p
 }
 
 func ParseStreamParams(q map[string][]string) (StreamParams, error) {
-	p := StreamParams{FPS: 5, MaxSize: 1280, Quality: 70}
+	use, ok := parseUse(q)
+	if !ok {
+		return StreamParams{}, devices.ErrInvalid
+	}
+	p := StreamParams{FPS: 5, MaxSize: 1280, Quality: 70, Use: use}
 	get := func(k string, lo, hi int, dst *int) error {
 		v := q[k]
 		if len(v) == 0 || v[0] == "" {
@@ -136,6 +146,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid stream parameters", http.StatusBadRequest)
 		return
 	}
+	p = p.Capped(h.frameRates(r.Context()))
 	if !h.streams.try() {
 		http.Error(w, "too many streams", http.StatusServiceUnavailable)
 		return

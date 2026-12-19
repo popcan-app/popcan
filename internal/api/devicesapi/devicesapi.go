@@ -55,6 +55,7 @@ type Handler struct {
 	touch       func(ctx context.Context, display int, text bool) error
 	switched    func(ctx context.Context)
 	secrets     *signin.Mask
+	rates       func(ctx context.Context) FrameRates
 }
 
 type Options struct {
@@ -78,6 +79,8 @@ type Options struct {
 	Secrets *signin.Mask
 	// Uninstalled hears of every package uninstalled through the API, so app presence is refreshed at once.
 	Uninstalled func(ctx context.Context, pkg string)
+	// FrameRates caps the frames a second of live screens, read when a stream opens.
+	FrameRates func(ctx context.Context) FrameRates
 }
 
 func (h *Handler) beforeUpdate(ctx context.Context, what string) error {
@@ -102,7 +105,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, rates: o.FrameRates}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)

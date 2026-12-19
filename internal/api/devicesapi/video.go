@@ -33,10 +33,23 @@ type VideoParams struct {
 	MaxSize int
 	MaxFPS  int
 	BitRate int
+	Use     StreamUse
+}
+
+func (p VideoParams) Capped(r FrameRates) VideoParams {
+	c := r.For(p.Use)
+	if p.MaxFPS == 0 || p.MaxFPS > c {
+		p.MaxFPS = c
+	}
+	return p
 }
 
 func ParseVideoParams(q map[string][]string) (VideoParams, error) {
-	p := VideoParams{MaxSize: 1280, MaxFPS: 30, BitRate: 4_000_000}
+	use, ok := parseUse(q)
+	if !ok {
+		return VideoParams{}, devices.ErrInvalid
+	}
+	p := VideoParams{MaxSize: 1280, BitRate: 4_000_000, Use: use}
 	get := func(k string, lo, hi int, dst *int) error {
 		v := q[k]
 		if len(v) == 0 || v[0] == "" {
@@ -88,6 +101,7 @@ func (h *Handler) video(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid stream parameters", http.StatusBadRequest)
 		return
 	}
+	p = p.Capped(h.frameRates(r.Context()))
 	if !h.streams.try() {
 		http.Error(w, "too many streams", http.StatusServiceUnavailable)
 		return

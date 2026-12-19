@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/devicesapi"
@@ -94,6 +95,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 		a.Workspaces.Removed(ctx, pkg)
 		a.PlayUpdates.Done(pkg)
 	}}
+	o.FrameRates = a.frameRates
 	if a.Surfaces.Inbox != nil {
 		o.Forwarding = phoneForwarding{a.Surfaces.Inbox}
 		o.AppForwarding = a.Surfaces.Inbox
@@ -120,4 +122,12 @@ func installedPackages(m *fleet.Manager) appupdates.Installed {
 		})
 		return ps, err
 	}
+}
+
+func (a *App) frameRates(ctx context.Context) devicesapi.FrameRates {
+	n := func(k string) int {
+		v, _ := strconv.Atoi(a.Settings.Get(ctx, k))
+		return v
+	}
+	return devicesapi.FrameRates{Viewer: n("screen.viewerFps"), Agent: n("screen.agentFps")}
 }

@@ -23,13 +23,17 @@ HTTP operations for the single phone, under `/api/v1/device`. Reads need the sco
 
 ## Display stream
 
-`GET /api/v1/device/displays/{display}/stream` is a WebSocket. It needs `devices.write` and is authenticated like every raw handler (`api.Server.Raw`): a bearer token, or the session cookie plus a same-origin `Origin`. Query: `fps` 1–15 (default 5), `maxSize` 0–4096 (default 1280), `quality` 10–95 (default 70).
+`GET /api/v1/device/displays/{display}/stream` is a WebSocket. It needs `devices.write` and is authenticated like every raw handler (`api.Server.Raw`): a bearer token, or the session cookie plus a same-origin `Origin`. Query: `fps` 1–15 (default 5), `maxSize` 0–4096 (default 1280), `quality` 10–95 (default 70), `use` empty or `agent` (see Frame rates).
 
 The server polls `display.screenshot` at that rate and sends each frame as a binary JPEG message. A text message `{"type":"size","width","height"}` precedes the first frame and every size change; the width and height are display pixels, the coordinates input uses. The client sends text messages: `{"type":"tap","x","y"}`, `{"type":"swipe","x","y","x2","y2","ms"}`, `{"type":"key","code","meta"}`, `{"type":"text","text"}`, `{"type":"touch","touch":[...]}`; each is decoded by `DecodeInput` with caps (coordinates 0–100000, 64 touch events, 10 pointers, 64 KiB text) and a bad one answers `{"type":"error","code":"bad_input"}` without closing. A display the device cannot capture ends the stream with `{"type":"error","code":"unsupported"}`. At most 4 streams run at once; each holds one pooled device connection.
 
+## Frame rates
+
+Both streams are capped when they open by `Options.FrameRates`, which the server reads from the settings `screen.viewerFps` (15, 24 or 30, default 30) and `screen.agentFps` (5, 10 or 15, default 10). A stream with `use=agent`, the panel's small screen beside an agent's chat, gets the agent rate; every other stream gets the viewer rate. A lower `fps` or `maxFps` in the query is kept, a higher one is lowered, and nothing goes above 30, the most the phone's compositor draws (device DECISIONS 108). A changed setting applies to streams opened after it. Screenshots, which agents act on, have no rate: each is taken when asked (DECISIONS 180).
+
 ## Video stream
 
-`GET /api/v1/device/displays/{display}/video` is a WebSocket carrying the device's H.264 screen stream (`@popcan.screen`), authenticated and limited like the display stream (the two share the 4-stream cap). Query: `maxSize` 0–4096 (default 1280), `maxFps` 1–60 (default 30), `bitRate` 100000–20000000 (default 4000000); keyframes every 10 s.
+`GET /api/v1/device/displays/{display}/video` is a WebSocket carrying the device's H.264 screen stream (`@popcan.screen`), authenticated and limited like the display stream (the two share the 4-stream cap). Query: `maxSize` 0–4096 (default 1280), `maxFps` 1–60 (default and ceiling: the frame rate below), `bitRate` 100000–20000000 (default 4000000), `use` empty or `agent`; keyframes every 10 s.
 
 A device without the `screen` feature, or a display it refuses to mirror, ends the stream with `{"type":"error","code":"unsupported"}`; clients then use the display stream above. Otherwise the server sends two text messages, `{"type":"video","width","height","codec":"h264"}` (the encoded size from the device) and `{"type":"size","width","height"}` (display pixels, the coordinates input uses), then one binary message per access unit:
 

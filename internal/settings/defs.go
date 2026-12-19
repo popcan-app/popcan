@@ -38,6 +38,8 @@ var Builtin = []Def{
 	{Key: "agents.image", Kind: String, Default: AgentsImage, Group: "devices", Owner: true},
 	{Key: "devices.sidecarImage", Kind: String, Default: "", Group: "devices"},
 	{Key: "devices.network", Kind: String, Default: "popcan-devices", Group: "devices"},
+	{Key: "screen.viewerFps", Kind: Enum, Default: "30", Options: []string{"15", "24", "30"}, Group: "devices"},
+	{Key: "screen.agentFps", Kind: Enum, Default: "10", Options: []string{"5", "10", "15"}, Group: "devices"},
 	{Key: "devices.uplinkNetwork", Kind: String, Default: "popcan-uplink", Group: "devices"},
 	{Key: "apps.grantAll", Kind: Bool, Default: "true", Group: "apps", Owner: true},
 	{Key: "apps.grantSpecial", Kind: String, Default: "exactAlarm,noHibernation,battery", Group: "apps", Check: listOf(deviceapi.PermissionSpecials), Owner: true},

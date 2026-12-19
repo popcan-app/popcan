@@ -463,3 +463,11 @@ func FuzzDecodeEvent(f *testing.F) {
 		}
 	})
 }
+
+func TestBootArgsKeepTheCompositorAtThirtyFrames(t *testing.T) {
+	for _, k := range []devices.Kind{devices.Phone, devices.Tablet} {
+		if !slices.Contains(bootArgs(k), "androidboot.redroid_fps=30") {
+			t.Errorf("%v: %v", k, bootArgs(k))
+		}
+	}
+}

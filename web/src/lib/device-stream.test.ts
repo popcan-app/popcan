@@ -13,6 +13,12 @@ test("streamPath picks the endpoint for the display", () => {
   expect(streamPath(2, "jpeg", 8)).toBe("/api/v1/device/displays/2/stream?fps=8")
 })
 
+test("streamPath asks for the agent's frame rate when watching an agent", () => {
+  expect(streamPath(1, "video", 3, "agent")).toBe("/api/v1/device/displays/1/video?use=agent")
+  expect(streamPath(1, "jpeg", 3, "agent")).toBe("/api/v1/device/displays/1/stream?fps=3&use=agent")
+  expect(streamPath(1, "video", 3, "viewer")).toBe("/api/v1/device/displays/1/video")
+})
+
 test("toDevice maps letterboxed clicks to display pixels", () => {
   const size = { width: 1080, height: 2400 }
   const box = { left: 100, top: 0, width: 600, height: 1200 }
