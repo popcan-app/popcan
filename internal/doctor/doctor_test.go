@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -56,7 +57,7 @@ func TestEvaluateBuiltinBinder(t *testing.T) {
 	}
 }
 
-func TestMemory(t *testing.T) {
+func TestMemoryBootFloor(t *testing.T) {
 	cases := []struct {
 		name, meminfo, overcommit string
 		want                      Status
@@ -79,4 +80,48 @@ func TestMemory(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestMemoryHeadroom(t *testing.T) {
+	const swapHeader = "Filename\tType\tSize\tUsed\tPriority\n"
+	cases := []struct {
+		name, meminfo, swaps string
+		want                 Status
+		says                 string
+	}{
+		{"8 GiB is clean", "MemTotal: 8388608 kB\nMemAvailable: 7340032 kB\n", "", OK, "no zram"},
+		{"4 GiB with zram is clean", "MemTotal: 4026532 kB\nMemAvailable: 3355443 kB\n", swapHeader + "/dev/zram0 partition 6039796 0 100\n", OK, "MiB of zram free"},
+		{"2 GiB with zram runs with lmkd kills", "MemTotal: 2014252 kB\nMemAvailable: 1572864 kB\n", swapHeader + "/dev/zram0 partition 3021376 0 100\n", Warn, "below 4 GiB"},
+		{"zram headroom lifts a busy big host over the floor", "MemTotal: 16777216 kB\nMemAvailable: 1048576 kB\n", swapHeader + "/dev/zram0 partition 1572864 0 100\n", OK, "headroom"},
+		{"a busy big host without swap warns", "MemTotal: 16777216 kB\nMemAvailable: 1048576 kB\n", "", Warn, "zram (popcan-memory)"},
+		{"used zram does not count", "MemTotal: 16777216 kB\nMemAvailable: 1048576 kB\n", swapHeader + "/dev/zram0 partition 1572864 1572864 100\n", Warn, "0 MiB of zram"},
+		{"disk swap counts half", "MemTotal: 16777216 kB\nMemAvailable: 1048576 kB\n", swapHeader + "/swapfile file 2097152 0 -2\n", OK, "disk swap"},
+		{"a garbled swaps line is skipped", "MemTotal: 16777216 kB\nMemAvailable: 1048576 kB\n", swapHeader + "/dev/zram0 partition 10 99999999 100\n/x y\n", Warn, "no zram"},
+		{"no meminfo", "", "", Warn, "cannot read"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			files := map[string]string{}
+			if c.meminfo != "" {
+				files["/proc/meminfo"] = c.meminfo
+			}
+			if c.swaps != "" {
+				files["/proc/swaps"] = c.swaps
+			}
+			r := memory(fake{files: files})
+			if r.Status != c.want || !strings.Contains(r.Detail, c.says) {
+				t.Fatalf("%s %q, want %s with %q", r.Status, r.Detail, c.want, c.says)
+			}
+		})
+	}
+}
+
+func FuzzMemory(f *testing.F) {
+	f.Add("MemTotal: 2014252 kB\nMemAvailable: 1572864 kB\n", "Filename\tType\tSize\tUsed\tPriority\n/dev/zram0 partition 3021376 0 100\n")
+	f.Fuzz(func(t *testing.T, meminfo, swaps string) {
+		r := memory(fake{files: map[string]string{"/proc/meminfo": meminfo, "/proc/swaps": swaps}})
+		if r.Status == "" || r.Detail == "" {
+			t.Fatal("empty result")
+		}
+	})
 }

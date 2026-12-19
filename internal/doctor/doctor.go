@@ -67,18 +67,7 @@ func Checks() []Check {
 			}
 			return Result{Status: Warn, Detail: "nft_tproxy is not loaded; UDP routes and QUIC interception are off"}
 		}},
-		{ID: "memory", Run: func(p Probe) Result {
-			total, swap, kb := meminfoKB(p, "MemTotal:"), meminfoKB(p, "SwapTotal:"), meminfoKB(p, "MemAvailable:")
-			switch {
-			case kb == 0:
-				return Result{Status: Warn, Detail: "cannot read /proc/meminfo"}
-			case total > 0 && total+swap < bootFloorKB && !overcommitAlways(p):
-				return Result{Status: Fail, Detail: fmt.Sprintf("%d MiB of RAM and %d MiB of swap; Android reserves 1.5 GiB at boot and never starts below %d MiB of RAM plus swap: use at least 2 GiB of RAM", total/1024, swap/1024, bootFloorKB/1024)}
-			case kb < 3*1024*1024:
-				return Result{Status: Warn, Detail: fmt.Sprintf("%d MiB available; one phone runs from 2 GiB of RAM, but below about 3 GiB Android closes background apps under load; each extra display adds about 450 MiB", kb/1024)}
-			}
-			return Result{Status: OK, Detail: fmt.Sprintf("%d MiB available", kb/1024)}
-		}},
+		{ID: "memory", Run: memory},
 	}
 }
 
@@ -109,11 +98,49 @@ func procHas(p Probe, path, name string) bool {
 	return false
 }
 
-const bootFloorKB = 1792 * 1024
-
 func overcommitAlways(p Probe) bool {
 	b, err := p.ReadFile("/proc/sys/vm/overcommit_memory")
 	return err == nil && strings.TrimSpace(string(b)) == "1"
+}
+
+const (
+	bootFloorKB     = 1792 * 1024
+	headroomFloorKB = 1536 * 1024
+	cleanRAMKB      = 3584 * 1024
+)
+
+func memory(p Probe) Result {
+	total, swapTotal, avail := meminfoKB(p, "MemTotal:"), meminfoKB(p, "SwapTotal:"), meminfoKB(p, "MemAvailable:")
+	if avail == 0 {
+		return Result{Status: Warn, Detail: "cannot read /proc/meminfo"}
+	}
+	if total > 0 && total+swapTotal < bootFloorKB && !overcommitAlways(p) {
+		return Result{Status: Fail, Detail: fmt.Sprintf("%d MiB of RAM and %d MiB of swap; Android reserves 1.5 GiB at boot and never starts below %d MiB of RAM plus swap: use at least 2 GiB of RAM", total/1024, swapTotal/1024, bootFloorKB/1024)}
+	}
+	hasZram, zramFree, diskFree := swapFreeKB(p)
+	headroom := avail + zramFree*2/3 + diskFree/2
+	swap := "no zram"
+	if hasZram {
+		swap = fmt.Sprintf("%d MiB of zram free", zramFree/1024)
+	}
+	if diskFree > 0 {
+		swap += fmt.Sprintf(", %d MiB of disk swap free", diskFree/1024)
+	}
+	detail := fmt.Sprintf("%d MiB available, %s: about %d MiB of headroom", avail/1024, swap, headroom/1024)
+	switch {
+	case headroom < headroomFloorKB:
+		return Result{Status: Warn, Detail: detail + "; a phone needs about 1.5 GiB, plus 450 MiB per extra display" + zramHint(hasZram)}
+	case total > 0 && total < cleanRAMKB:
+		return Result{Status: Warn, Detail: detail + "; the phone runs, but below 4 GiB of RAM Android closes background apps under load" + zramHint(hasZram)}
+	}
+	return Result{Status: OK, Detail: detail}
+}
+
+func zramHint(hasZram bool) string {
+	if hasZram {
+		return ""
+	}
+	return "; zram (popcan-memory) adds headroom"
 }
 
 func meminfoKB(p Probe, key string) int {
@@ -129,6 +156,30 @@ func meminfoKB(p Probe, key string) int {
 		}
 	}
 	return 0
+}
+
+func swapFreeKB(p Probe) (hasZram bool, zram, disk int) {
+	b, err := p.ReadFile("/proc/swaps")
+	if err != nil {
+		return false, 0, 0
+	}
+	for line := range strings.SplitSeq(string(b), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 4 || !strings.HasPrefix(f[0], "/") {
+			continue
+		}
+		var size, used int
+		if _, err := fmt.Sscanf(f[2]+" "+f[3], "%d %d", &size, &used); err != nil || used > size || size < 0 || used < 0 {
+			continue
+		}
+		if strings.HasPrefix(f[0], "/dev/zram") {
+			hasZram = true
+			zram += size - used
+		} else {
+			disk += size - used
+		}
+	}
+	return hasZram, zram, disk
 }
 
 func Evaluate(p Probe) []Result {

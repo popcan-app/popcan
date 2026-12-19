@@ -8,7 +8,7 @@ On Podman the installer writes `/etc/containers/containers.conf.d/popcan-engine.
 
 ## Memory
 
-`popcan-memory` turns half of the RAM into zram (`POPCAN_ZRAM_PERCENT`, default 50). On 2 GiB hosts a phone keeps 200-380 MiB in it, compressed into about 100 MiB; from 4 GiB almost nothing. `popcan doctor` fails a host whose RAM plus swap is under 1792 MiB, where Android cannot reserve the 1.5 GiB it asks for at boot (DECISIONS 174, [docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md)).
+`popcan-memory` gives zram 150 % of the RAM (`POPCAN_ZRAM_PERCENT`, zstd first), sets `vm.swappiness` to 180 while zram is the only swap and 100 with a disk swapfile beside it, and `vm.page-cluster` to 0; all of it stays configurable in `/etc/popcan-memory.conf` (DECISIONS 175). With half the RAM as zram, a phone on a 2 GiB host kept 200-380 MiB in it, compressed into about 100 MiB; from 4 GiB almost nothing. `popcan doctor` fails a host whose RAM plus swap is under 1792 MiB, where Android cannot reserve the 1.5 GiB it asks for at boot (DECISIONS 174, [docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md)).
 
 ## Logs: at most about 8 MiB, emptied after 3 quiet days
 

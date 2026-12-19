@@ -70,7 +70,7 @@ The device image pull came on top: 48-143 s, depending on the provider's network
 
 ## zram and swap
 
-The installer's default, zram of 50 % of RAM with `zstd`, is right from 2 GiB up: on 2 GiB hosts 200-380 MiB was swapped into it all the time, compressed into 44-103 MiB of RAM; on 4 GiB and 8 GiB hosts at most 11 MiB. Do not turn zram off on a 2 GiB host: RAM plus swap is what lets the phone reserve its 1.5 GiB at boot with room to spare. A disk swapfile is not needed from 2 GiB; on spinning disks the installer skips it anyway.
+These runs used zram of 50 % of RAM with `zstd`: on 2 GiB hosts 200-380 MiB was swapped into it all the time, compressed into 44-103 MiB of RAM; on 4 GiB and 8 GiB hosts at most 11 MiB. The installer now gives zram 150 % of RAM with swappiness 180 (DECISIONS 175), so a 2 GiB host can push more of the phone's cold memory there before lmkd kills apps; that default has not been measured with this table yet. Do not turn zram off on a 2 GiB host: RAM plus swap is what lets the phone reserve its 1.5 GiB at boot with room to spare. A disk swapfile is not needed from 2 GiB; on spinning disks the installer skips it anyway.
 
 ## Disk
 

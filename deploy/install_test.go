@@ -766,3 +766,63 @@ func TestLimaVM(t *testing.T) {
 	}
 	checkClean(t, clean)
 }
+
+func memoryScript(t *testing.T) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "popcan-memory")
+	if code, out := run(t, "write_memory_script", p); code != 0 {
+		t.Fatal(out)
+	}
+	return read(t, p)
+}
+
+func TestLimaRunsTheInstallersMemoryScript(t *testing.T) {
+	lima := read(t, heredoc(t, limaScript(t), "cat >/usr/local/sbin/popcan-memory <<'MEM'", "MEM"))
+	if want := strings.ReplaceAll(memoryScript(t), "\t", "  "); lima != want {
+		t.Fatalf("the Lima VM's popcan-memory differs from the installer's:\n%s", lima)
+	}
+}
+
+func TestMemoryTuning(t *testing.T) {
+	src := strings.TrimRight(memoryScript(t), "\n")
+	if last := src[strings.LastIndex(src, "\n")+1:]; last != mainLine {
+		t.Fatalf("the last line of popcan-memory is %q, want %q", last, mainLine)
+	}
+	lib := filepath.Join(t.TempDir(), "memory-lib.sh")
+	write(t, lib, strings.TrimSuffix(src, mainLine))
+	dir := t.TempDir()
+	meminfo := filepath.Join(dir, "meminfo")
+	write(t, meminfo, "MemTotal:        2014252 kB\nMemFree:          102400 kB\n")
+	const header = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n"
+	cases := []struct {
+		name, swaps, setting, want string
+	}{
+		{"only zram swaps eagerly", header + "/dev/zram0 partition 3021376 0 100\n", "auto", "180"},
+		{"a disk swapfile beside zram swaps less", header + "/dev/zram0 partition 3021376 0 100\n/var/lib/popcan-swapfile file 2097148 0 10\n", "auto", "100"},
+		{"a disk swap alone is left to the kernel", header + "/dev/sda2 partition 2097148 0 -2\n", "auto", ""},
+		{"no swap is left to the kernel", header, "auto", ""},
+		{"the owner's value wins", header + "/dev/zram0 partition 3021376 0 100\n", "60", "60"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			swaps := filepath.Join(t.TempDir(), "swaps")
+			write(t, swaps, c.swaps)
+			cmd := exec.Command(shell(t), "-c", `. "$0"; swappiness_for "$1"`, lib, swaps)
+			cmd.Env = append(os.Environ(), "POPCAN_SWAPPINESS="+c.setting)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v %s", err, out)
+			}
+			if got := strings.TrimSpace(string(out)); got != c.want {
+				t.Fatalf("swappiness %q, want %q", got, c.want)
+			}
+		})
+	}
+	out, err := exec.Command(shell(t), "-c", `. "$0"; zram_bytes "$1"`, lib, meminfo).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if got, want := strings.TrimSpace(string(out)), strconv.Itoa(2014252*1024*150/100); got != want {
+		t.Fatalf("zram of %s bytes, want %s (150%% of RAM)", got, want)
+	}
+}

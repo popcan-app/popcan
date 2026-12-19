@@ -8,7 +8,7 @@ DATA="${POPCAN_DATA:-/var/lib/popcan}"
 LISTEN="${POPCAN_LISTEN:-:8080}"
 ENGINE="${POPCAN_ENGINE:-auto}"
 ZRAM_MODE="${POPCAN_ZRAM:-auto}"
-ZRAM_PERCENT="${POPCAN_ZRAM_PERCENT:-50}"
+ZRAM_PERCENT="${POPCAN_ZRAM_PERCENT:-150}"
 SWAPFILE_SIZE="${POPCAN_SWAPFILE:-0}"
 SWAPFILE_PATH="${POPCAN_SWAPFILE_PATH:-/var/lib/popcan-swapfile}"
 SWAPFILE_FORCE="${POPCAN_SWAPFILE_FORCE:-0}"
@@ -528,25 +528,52 @@ POPCAN_ZRAM_PERCENT=$ZRAM_PERCENT
 POPCAN_SWAPFILE=$SWAPFILE_SIZE
 POPCAN_SWAPFILE_PATH=$SWAPFILE_PATH
 POPCAN_SWAPFILE_FORCE=$SWAPFILE_FORCE
+POPCAN_SWAPPINESS=auto
+POPCAN_PAGE_CLUSTER=0
 EOF
 	chmod 0644 /etc/popcan-memory.conf
-	cat >/usr/local/sbin/popcan-memory <<'MEM'
+	write_memory_script /usr/local/sbin/popcan-memory
+	if command -v rc-update >/dev/null 2>&1; then
+		mkdir -p /etc/local.d
+		cat >/etc/local.d/popcan-memory.start <<'SH'
+#!/bin/sh
+exec /usr/local/sbin/popcan-memory start
+SH
+		chmod 0755 /etc/local.d/popcan-memory.start
+		rc-update add local default >/dev/null 2>&1 || true
+	elif command -v systemctl >/dev/null 2>&1; then
+		cat >/etc/systemd/system/popcan-memory.service <<'UNIT'
+[Unit]
+Description=Configure zram and optional swapfile for Popcan
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/popcan-memory start
+ExecStop=/usr/local/sbin/popcan-memory stop
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+		systemctl daemon-reload >/dev/null 2>&1 || true
+		systemctl enable popcan-memory.service >/dev/null 2>&1 || true
+	fi
+	/usr/local/sbin/popcan-memory start || say "zram setup skipped or failed"
+}
+
+write_memory_script() {
+	cat >"$1" <<'MEM'
 #!/bin/sh
 set -eu
 [ -r /etc/popcan-memory.conf ] && . /etc/popcan-memory.conf
 ZRAM_MODE="${POPCAN_ZRAM:-auto}"
-ZRAM_PCT="${POPCAN_ZRAM_PERCENT:-50}"
+ZRAM_PCT="${POPCAN_ZRAM_PERCENT:-150}"
 SWAP_SIZE="${POPCAN_SWAPFILE:-0}"
 SWAP_PATH="${POPCAN_SWAPFILE_PATH:-/var/lib/popcan-swapfile}"
 SWAP_FORCE="${POPCAN_SWAPFILE_FORCE:-0}"
-if [ "${1:-start}" = stop ]; then
-	[ -f "$SWAP_PATH" ] && swapoff "$SWAP_PATH" 2>/dev/null || true
-	if [ -f /run/popcan-zram.active ]; then
-		swapoff /dev/zram0 2>/dev/null || true
-		rm -f /run/popcan-zram.active
-	fi
-	exit 0
-fi
+SWAPPINESS="${POPCAN_SWAPPINESS:-auto}"
+PAGE_CLUSTER="${POPCAN_PAGE_CLUSTER:-0}"
 setup_zram() {
 	case "$ZRAM_MODE" in
 	0|off|false) return 0 ;;
@@ -573,22 +600,44 @@ setup_zram() {
 	fi
 	[ -e /sys/block/zram0/disksize ] || return 0
 	[ "$(cat /sys/block/zram0/disksize 2>/dev/null || echo 0)" = 0 ] || echo 1 >/sys/block/zram0/reset 2>/dev/null || true
-	mem_kb="$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo)"
-	[ -n "$mem_kb" ] && [ "$mem_kb" -gt 0 ] || return 0
-	bytes="$((mem_kb * 1024 * ZRAM_PCT / 100))"
-	[ "$bytes" -gt 0 ] || return 0
+	bytes="$(zram_bytes /proc/meminfo)"
+	[ "${bytes:-0}" -gt 0 ] || return 0
 	if [ -w /sys/block/zram0/comp_algorithm ]; then
 		algos="$(cat /sys/block/zram0/comp_algorithm 2>/dev/null || true)"
 		case " $algos " in
-		*" zstd "*) echo zstd >/sys/block/zram0/comp_algorithm 2>/dev/null || true ;;
-		*" lz4 "*) echo lz4 >/sys/block/zram0/comp_algorithm 2>/dev/null || true ;;
+		*" zstd "* | *" [zstd] "*) echo zstd >/sys/block/zram0/comp_algorithm 2>/dev/null || true ;;
+		*" lz4 "* | *" [lz4] "*) echo lz4 >/sys/block/zram0/comp_algorithm 2>/dev/null || true ;;
 		esac
 	fi
 	echo "$bytes" >/sys/block/zram0/disksize
 	mkswap /dev/zram0 >/dev/null 2>&1
 	swapon -p 100 /dev/zram0
 	touch /run/popcan-zram.active
-	sysctl -w vm.page-cluster=0 >/dev/null 2>&1 || true
+}
+zram_bytes() {
+	mem_kb="$(awk '/^MemTotal:/ {print $2; exit}' "$1")"
+	[ -n "$mem_kb" ] && [ "$mem_kb" -gt 0 ] || return 0
+	echo "$((mem_kb * 1024 * ZRAM_PCT / 100))"
+}
+swappiness_for() {
+	case "$SWAPPINESS" in
+	auto) ;;
+	*) echo "$SWAPPINESS"; return 0 ;;
+	esac
+	grep -q '^/dev/zram' "$1" 2>/dev/null || return 0
+	if awk 'NR > 1 && $1 !~ /^\/dev\/zram/ {found = 1} END {exit !found}' "$1"; then
+		echo 100
+	else
+		echo 180
+	fi
+}
+tune_vm() {
+	if grep -q '^/dev/zram' /proc/swaps 2>/dev/null; then
+		sysctl -w vm.page-cluster="$PAGE_CLUSTER" >/dev/null 2>&1 || true
+	fi
+	s="$(swappiness_for /proc/swaps)"
+	[ -n "$s" ] || return 0
+	sysctl -w vm.swappiness="$s" >/dev/null 2>&1 || sysctl -w vm.swappiness=100 >/dev/null 2>&1 || true
 }
 is_rotational_disk() {
 	if [ -n "${POPCAN_TEST_ROTATIONAL:-}" ]; then
@@ -654,37 +703,22 @@ setup_swapfile() {
 	mkswap "$SWAP_PATH" >/dev/null 2>&1
 	swapon -p 10 "$SWAP_PATH"
 }
-setup_zram
-setup_swapfile
-MEM
-	chmod 0755 /usr/local/sbin/popcan-memory
-	if command -v rc-update >/dev/null 2>&1; then
-		mkdir -p /etc/local.d
-		cat >/etc/local.d/popcan-memory.start <<'SH'
-#!/bin/sh
-exec /usr/local/sbin/popcan-memory start
-SH
-		chmod 0755 /etc/local.d/popcan-memory.start
-		rc-update add local default >/dev/null 2>&1 || true
-	elif command -v systemctl >/dev/null 2>&1; then
-		cat >/etc/systemd/system/popcan-memory.service <<'UNIT'
-[Unit]
-Description=Configure zram and optional swapfile for Popcan
-After=local-fs.target
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-ExecStart=/usr/local/sbin/popcan-memory start
-ExecStop=/usr/local/sbin/popcan-memory stop
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-		systemctl daemon-reload >/dev/null 2>&1 || true
-		systemctl enable popcan-memory.service >/dev/null 2>&1 || true
+main() {
+	if [ "${1:-start}" = stop ]; then
+		[ -f "$SWAP_PATH" ] && swapoff "$SWAP_PATH" 2>/dev/null || true
+		if [ -f /run/popcan-zram.active ]; then
+			swapoff /dev/zram0 2>/dev/null || true
+			rm -f /run/popcan-zram.active
+		fi
+		return 0
 	fi
-	/usr/local/sbin/popcan-memory start || say "zram setup skipped or failed"
+	setup_zram
+	setup_swapfile
+	tune_vm
+}
+main "$@"
+MEM
+	chmod 0755 "$1"
 }
 
 write_log_script() {

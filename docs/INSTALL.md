@@ -28,15 +28,17 @@ Read the script first; it is short. It
 
 Two variables change where it puts things; everything else is set in the panel:
 
-| Variable               | Default                    | Meaning                                                                                            |
-| ---------------------- | -------------------------- | -------------------------------------------------------------------------------------------------- |
-| `POPCAN_DATA`          | `/var/lib/popcan`          | the host directory with the database, backups and files                                            |
-| `POPCAN_LISTEN`        | `:8080`                    | the host address the panel is published on, for example `127.0.0.1:8080`                           |
-| `POPCAN_ENGINE`        | `auto`                     | `auto`, `podman` or `docker` when no active container socket exists yet                            |
-| `POPCAN_ZRAM`          | `auto`                     | `auto` (enables `zram` unless `zram` or `zswap` is already active), `1` to force, `0` to disable   |
-| `POPCAN_ZRAM_PERCENT`  | `50`                       | percentage of total RAM allocated to `/dev/zram0`                                                  |
-| `POPCAN_SWAPFILE`      | `0`                        | `0` (off), `auto` (2 GiB when RAM &lt; 6 GiB and free SSD &gt; 8 GiB), or size like `2G` / `2048M` |
-| `POPCAN_SWAPFILE_PATH` | `/var/lib/popcan-swapfile` | path for the optional disk swapfile (skipped on rotational HDDs unless `POPCAN_SWAPFILE_FORCE=1`)  |
+| Variable               | Default                    | Meaning                                                                                                   |
+| ---------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `POPCAN_DATA`          | `/var/lib/popcan`          | the host directory with the database, backups and files                                                   |
+| `POPCAN_LISTEN`        | `:8080`                    | the host address the panel is published on, for example `127.0.0.1:8080`                                  |
+| `POPCAN_ENGINE`        | `auto`                     | `auto`, `podman` or `docker` when no active container socket exists yet                                   |
+| `POPCAN_ZRAM`          | `auto`                     | `auto` (enables `zram` unless `zram` or `zswap` is already active), `1` to force, `0` to disable          |
+| `POPCAN_ZRAM_PERCENT`  | `150`                      | size of `/dev/zram0` (zstd) as a percentage of total RAM; it holds compressed pages, so it can exceed RAM |
+| `POPCAN_SWAPFILE`      | `0`                        | `0` (off), `auto` (2 GiB when RAM &lt; 6 GiB and free SSD &gt; 8 GiB), or size like `2G` / `2048M`        |
+| `POPCAN_SWAPFILE_PATH` | `/var/lib/popcan-swapfile` | path for the optional disk swapfile (skipped on rotational HDDs unless `POPCAN_SWAPFILE_FORCE=1`)         |
+
+These go to `/etc/popcan-memory.conf`, which `popcan-memory` reads at every boot; edit it and run `popcan-memory start` again (or reboot) to change them later. The same file holds `POPCAN_SWAPPINESS` (`auto`: 180 while zram is the only swap, 100 when a disk swap is on as well, the kernel's own value without zram; or a number) and `POPCAN_PAGE_CLUSTER` (`0`, read one page at a time from zram). Running the installer again writes the file anew.
 
 `POPCAN_TLS=1` also publishes port 443 for the relay with DDNS. `POPCAN_IMAGE` picks another image (a version tag such as `ghcr.io/popcan-app/popcan:0.1.0`, or a local build); the default is `ghcr.io/popcan-app/popcan:latest`.
 
