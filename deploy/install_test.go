@@ -4,13 +4,20 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"flag"
+	"fmt"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
+
+var update = flag.Bool("update", false, "rewrite golden files")
 
 func shell(t *testing.T) string {
 	t.Helper()
@@ -21,10 +28,28 @@ func shell(t *testing.T) string {
 	return sh
 }
 
-func run(t *testing.T, fn string, args ...string) (int, string) {
+const mainLine = `main "$@"`
+
+func lib(t *testing.T) string {
 	t.Helper()
-	cmd := exec.Command(shell(t), append([]string{"-c", `. "$0"; "$@"`, "./install.sh", fn}, args...)...)
-	cmd.Env = append(os.Environ(), "POPCAN_INSTALL_LIB=1")
+	src := strings.TrimRight(read(t, "install.sh"), "\n")
+	if last := src[strings.LastIndex(src, "\n")+1:]; last != mainLine {
+		t.Fatalf("the last line of install.sh is %q, want %q", last, mainLine)
+	}
+	f := filepath.Join(t.TempDir(), "install-lib.sh")
+	if err := os.WriteFile(f, []byte(strings.TrimSuffix(src, mainLine)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func runWith(t *testing.T, env []string, prelude, fn string, args ...string) (int, string) {
+	t.Helper()
+	cmd := exec.Command(shell(t), append([]string{"-c", `. "$0"; ` + prelude + "\n" + `"$@"`, lib(t), fn}, args...)...)
+	cmd.Env = env
+	if env == nil {
+		cmd.Env = os.Environ()
+	}
 	out, err := cmd.CombinedOutput()
 	if ee, ok := errors.AsType[*exec.ExitError](err); ok {
 		return ee.ExitCode(), string(out)
@@ -33,6 +58,11 @@ func run(t *testing.T, fn string, args ...string) (int, string) {
 		t.Fatal(err)
 	}
 	return 0, string(out)
+}
+
+func run(t *testing.T, fn string, args ...string) (int, string) {
+	t.Helper()
+	return runWith(t, nil, "", fn, args...)
 }
 
 func read(t *testing.T, path string) string {
@@ -44,69 +74,372 @@ func read(t *testing.T, path string) string {
 	return string(b)
 }
 
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func golden(t *testing.T, name, got string) {
+	t.Helper()
+	p := filepath.Join("testdata", name)
+	if *update {
+		write(t, p, got)
+		return
+	}
+	if want := read(t, p); got != want {
+		t.Fatalf("%s differs from the golden file (go test ./deploy -update):\n%s", name, got)
+	}
+}
+
 func TestSourcingRunsNothing(t *testing.T) {
 	if code, out := run(t, "true"); code != 0 || out != "" {
 		t.Fatalf("%d %q", code, out)
+	}
+	if strings.Contains(read(t, "install.sh"), "POPCAN_INSTALL_LIB") {
+		t.Fatal("install.sh reads a variable only tests need")
 	}
 }
 
 func TestDaemonJSONMerge(t *testing.T) {
 	cases := []struct {
-		name    string
-		before  string
-		changed bool
-		keep    map[string]any
+		name   string
+		before string
+		code   int
+		golden string
+		keep   map[string]any
 	}{
-		{name: "absent", changed: true},
-		{name: "empty", before: "\n", changed: true},
-		{name: "empty object", before: "{ }\n", changed: true},
-		{name: "other keys", before: `{"data-root": "/srv/docker", "features": {"buildkit": true}}`, changed: true, keep: map[string]any{"data-root": "/srv/docker", "features": map[string]any{"buildkit": true}}},
-		{name: "pretty", before: "{\n  \"live-restore\": true,\n  \"dns\": [\"192.0.2.53\"]\n}\n", changed: true, keep: map[string]any{"live-restore": true, "dns": []any{"192.0.2.53"}}},
-		{name: "own driver", before: `{"log-driver": "journald"}`},
-		{name: "own options", before: `{"log-opts": {"max-size": "50m"}}`},
-		{name: "not an object", before: `["x"]`},
+		{name: "absent", golden: "daemon.json.golden"},
+		{name: "empty", before: "\n", golden: "daemon.json.golden"},
+		{name: "empty object", before: "{ }\n", golden: "daemon.json.golden"},
+		{name: "other keys", before: `{"data-root": "/srv/docker", "features": {"buildkit": true}}`, keep: map[string]any{"data-root": "/srv/docker", "features": map[string]any{"buildkit": true}}},
+		{name: "pretty", before: "{\n  \"live-restore\": true,\n  \"dns\": [\"192.0.2.53\"]\n}\n", golden: "daemon-pretty.json.golden", keep: map[string]any{"live-restore": true, "dns": []any{"192.0.2.53"}}},
+		{name: "own driver", before: `{"log-driver": "journald"}`, code: 1},
+		{name: "own options", before: `{"log-opts": {"max-size": "50m"}}`, code: 1},
+		{name: "not an object", before: `["x"]`, code: 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := filepath.Join(t.TempDir(), "docker", "daemon.json")
 			if c.name != "absent" {
-				if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(f, []byte(c.before), 0o644); err != nil {
-					t.Fatal(err)
-				}
+				write(t, f, c.before)
 			}
 			code, out := run(t, "merge_daemon_json", f)
-			if (code == 0) != c.changed {
-				t.Fatalf("exit %d %s", code, out)
+			if code != c.code {
+				t.Fatalf("exit %d, want %d: %s", code, c.code, out)
 			}
 			got := read(t, f)
-			if !c.changed {
+			if c.code != 0 {
 				if got != c.before {
 					t.Fatalf("changed a file it should keep: %q", got)
 				}
 				return
 			}
-			var m map[string]any
-			if err := json.Unmarshal([]byte(got), &m); err != nil {
-				t.Fatalf("not JSON: %v\n%s", err, got)
+			checkMerged(t, got, c.keep)
+			if c.golden != "" {
+				golden(t, c.golden, got)
 			}
-			opts, _ := m["log-opts"].(map[string]any)
-			if m["log-driver"] != "json-file" || opts["max-size"] != "512k" || opts["max-file"] != "2" {
-				t.Fatalf("no caps: %s", got)
-			}
-			for k, v := range c.keep {
-				a, _ := json.Marshal(m[k])
-				b, _ := json.Marshal(v)
-				if !bytes.Equal(a, b) {
-					t.Fatalf("lost %s: %s", k, got)
-				}
-			}
-			if code, _ := run(t, "merge_daemon_json", f); code == 0 || read(t, f) != got {
-				t.Fatal("second run changed the file again")
+			if code, _ := run(t, "merge_daemon_json", f); code != 2 || read(t, f) != got {
+				t.Fatalf("second run: exit %d, want 2 and the file as it was", code)
 			}
 		})
+	}
+}
+
+func checkMerged(t *testing.T, got string, keep map[string]any) {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal([]byte(got), &m); err != nil {
+		t.Fatalf("not JSON: %v\n%s", err, got)
+	}
+	opts, _ := m["log-opts"].(map[string]any)
+	if m["log-driver"] != "json-file" || opts["max-size"] != "512k" || opts["max-file"] != "2" || len(opts) != 2 {
+		t.Fatalf("no caps: %s", got)
+	}
+	if len(m) != len(keep)+2 {
+		t.Fatalf("keys added or lost: %s", got)
+	}
+	for k, v := range keep {
+		a, _ := json.Marshal(m[k])
+		b, _ := json.Marshal(v)
+		if !bytes.Equal(a, b) {
+			t.Fatalf("lost %s: %s", k, got)
+		}
+	}
+}
+
+func randomValue(r *rand.Rand, depth int) any {
+	switch n := r.IntN(7); {
+	case n == 0:
+		return r.IntN(2) == 0
+	case n == 1:
+		return float64(r.IntN(100000))
+	case n == 2 && depth < 3:
+		a := make([]any, r.IntN(4))
+		for i := range a {
+			a[i] = randomValue(r, depth+1)
+		}
+		return a
+	case n == 3 && depth < 3:
+		return randomObject(r, depth+1, false)
+	default:
+		return randomString(r)
+	}
+}
+
+func randomString(r *rand.Rand) string {
+	const alphabet = "abc-_./:{}[], \t\"\\é"
+	b := make([]rune, r.IntN(12))
+	runes := []rune(alphabet)
+	for i := range b {
+		b[i] = runes[r.IntN(len(runes))]
+	}
+	return string(b)
+}
+
+func randomObject(r *rand.Rand, depth int, top bool) map[string]any {
+	m := map[string]any{}
+	for range r.IntN(6) {
+		k := randomString(r)
+		if top && strings.HasPrefix(k, "log-") {
+			continue
+		}
+		m[k] = randomValue(r, depth)
+	}
+	return m
+}
+
+func TestDaemonJSONMergeKeepsEveryKey(t *testing.T) {
+	r := rand.New(rand.NewPCG(168, 1))
+	dir := t.TempDir()
+	for i := range 60 {
+		m := randomObject(r, 0, true)
+		var b []byte
+		switch i % 3 {
+		case 0:
+			b, _ = json.Marshal(m)
+		case 1:
+			b, _ = json.MarshalIndent(m, "", "  ")
+		default:
+			b, _ = json.MarshalIndent(m, "", "\t")
+		}
+		owned := r.IntN(5) == 0
+		if owned {
+			b = append([]byte(`{"log-driver": "local", `), bytes.TrimPrefix(bytes.TrimSpace(b), []byte("{"))...)
+			if bytes.Equal(b, []byte(`{"log-driver": "local", }`)) {
+				b = []byte(`{"log-driver": "local"}`)
+			}
+		}
+		f := filepath.Join(dir, strconv.Itoa(i)+".json")
+		write(t, f, string(b)+"\n")
+		code, out := run(t, "merge_daemon_json", f)
+		got := read(t, f)
+		if owned || code != 0 {
+			if code == 0 || got != string(b)+"\n" {
+				t.Fatalf("case %d: exit %d %s, changed %q", i, code, out, got)
+			}
+			if !owned && !strings.Contains(string(b), `log-`) {
+				t.Fatalf("case %d: left a plain object alone: %s", i, b)
+			}
+			continue
+		}
+		checkMerged(t, got, m)
+	}
+}
+
+type dockerCase struct {
+	name     string
+	before   string
+	dockerd  string
+	ps       string
+	valid    bool
+	restarts []int
+	code     int
+	merged   bool
+	calls    int
+	says     string
+}
+
+func TestCapDockerLogs(t *testing.T) {
+	plain := "/usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock"
+	owner := "{\"data-root\": \"/srv/docker\"}\n"
+	cases := []dockerCase{
+		{name: "idle docker", before: owner, dockerd: plain, valid: true, restarts: []int{0}, merged: true, calls: 1},
+		{name: "no file", dockerd: plain, valid: true, restarts: []int{0}, merged: true, calls: 1},
+		{name: "containers running", before: owner, dockerd: plain, ps: "abc123", valid: true, merged: true, says: "next restart"},
+		{name: "driver flag", before: owner, dockerd: plain + " --log-driver=local", valid: true, says: "flags"},
+		{name: "log option flag", before: owner, dockerd: plain + " --log-opt max-size=5m", valid: true, says: "flags"},
+		{name: "other config file", before: owner, dockerd: plain + " --config-file /srv/docker.json", valid: true, says: "flags"},
+		{name: "snap", before: owner, dockerd: "/snap/docker/2915/bin/dockerd --group docker", valid: true, says: "snap"},
+		{name: "no local dockerd", before: owner, valid: true, says: "own containers"},
+		{name: "validation fails", before: owner, dockerd: plain, valid: false, says: "as it was"},
+		{name: "no service manager", before: owner, dockerd: plain, valid: true, restarts: []int{2}, merged: true, calls: 1, says: "next start"},
+		{name: "restart fails, old file starts", before: owner, dockerd: plain, valid: true, restarts: []int{1, 0}, calls: 2, says: "as it was"},
+		{name: "restart fails, no file before", dockerd: plain, valid: true, restarts: []int{1, 0}, calls: 2, says: "as it was"},
+		{name: "docker stays down", before: owner, dockerd: plain, valid: true, restarts: []int{1, 1}, code: 1, calls: 2, says: "did not come back"},
+		{name: "already capped", before: "{\n  \"log-driver\": \"json-file\", \"log-opts\": {\"max-size\": \"512k\", \"max-file\": \"2\"}\n}\n", dockerd: plain, valid: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { checkCapDocker(t, c) })
+	}
+}
+
+func checkCapDocker(t *testing.T, c dockerCase) {
+	t.Helper()
+	dir := t.TempDir()
+	f := filepath.Join(dir, "docker", "daemon.json")
+	if c.before != "" {
+		write(t, f, c.before)
+	}
+	bin := filepath.Join(dir, "bin")
+	write(t, filepath.Join(bin, "docker"), "#!/bin/sh\n[ \"$1 $2\" = \"ps -q\" ] && printf '%s' \"$PS_OUT\"\nexit 0\n")
+	if err := os.Chmod(filepath.Join(bin, "docker"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	count := filepath.Join(dir, "restarts")
+	results := make([]string, len(c.restarts))
+	for i, r := range c.restarts {
+		results[i] = strconv.Itoa(r)
+	}
+	prelude := `dockerd_line() { [ -n "$DOCKERD" ] || return 1; printf '%s\n' "$DOCKERD"; }
+validate_daemon_json() { [ "$VALID" = 1 ]; }
+restart_docker() {
+	n=$(($(cat "$COUNT" 2>/dev/null || echo 0) + 1))
+	echo "$n" >"$COUNT"
+	set -- $RESULTS
+	shift $((n - 1)) 2>/dev/null || return 1
+	return "${1:-1}"
+}`
+	valid := "0"
+	if c.valid {
+		valid = "1"
+	}
+	env := append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "DOCKERD="+c.dockerd, "PS_OUT="+c.ps,
+		"VALID="+valid, "COUNT="+count, "RESULTS="+strings.Join(results, " "))
+	code, out := runWith(t, env, prelude, "cap_docker_logs", f)
+	if code != c.code {
+		t.Fatalf("exit %d, want %d: %s", code, c.code, out)
+	}
+	if !strings.Contains(out, c.says) {
+		t.Errorf("said %q, want it to mention %q", out, c.says)
+	}
+	calls := 0
+	if b, err := os.ReadFile(count); err == nil {
+		calls, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+	}
+	if calls != c.calls {
+		t.Errorf("%d restarts, want %d", calls, c.calls)
+	}
+	got, err := os.ReadFile(f)
+	switch {
+	case c.merged:
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if json.Unmarshal(got, &m) != nil || m["log-driver"] != "json-file" {
+			t.Fatalf("not merged: %s", got)
+		}
+	case c.before == "":
+		if err == nil {
+			t.Fatalf("left a file behind: %s", got)
+		}
+	default:
+		if string(got) != c.before {
+			t.Fatalf("the file changed: %s", got)
+		}
+	}
+	left, _ := filepath.Glob(filepath.Join(dir, "docker", "*.popcan*"))
+	if len(left) != 0 {
+		t.Error("backups left behind", left)
+	}
+}
+
+func TestCapLogsPicksTheEngine(t *testing.T) {
+	cases := []struct {
+		name                    string
+		podman, systemd, openrc bool
+		want                    []string
+	}{
+		{name: "alpine podman", podman: true, openrc: true, want: []string{"podman", "syslog"}},
+		{name: "alpine docker", openrc: true, want: []string{"docker", "syslog"}},
+		{name: "debian docker", systemd: true, want: []string{"docker", "journald"}},
+		{name: "debian podman", podman: true, systemd: true, want: []string{"podman", "journald"}},
+		{name: "plain docker", want: []string{"docker"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			calls := filepath.Join(t.TempDir(), "calls")
+			yes := func(b bool) string {
+				if b {
+					return "true"
+				}
+				return "false"
+			}
+			prelude := fmt.Sprintf(`engine_is_podman() { %s; }
+has_systemd() { %s; }
+has_openrc_syslog() { %s; }
+write_podman_log_caps() { echo podman >>"$CALLS"; }
+cap_docker_logs() { echo docker >>"$CALLS"; }
+cap_journald() { echo journald >>"$CALLS"; }
+cap_openrc_syslog() { echo syslog >>"$CALLS"; }`, yes(c.podman), yes(c.systemd), yes(c.openrc))
+			if code, out := runWith(t, append(os.Environ(), "CALLS="+calls), prelude, "cap_logs"); code != 0 {
+				t.Fatal(out)
+			}
+			b, _ := os.ReadFile(calls)
+			if got := strings.Fields(string(b)); !slices.Equal(got, c.want) {
+				t.Fatalf("%v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestServerLogCaps(t *testing.T) {
+	dir := t.TempDir()
+	args := filepath.Join(dir, "args")
+	write(t, filepath.Join(dir, "bin", "docker"), "#!/bin/sh\nprintf '%s\\n' \"$@\" >\""+args+"\"\n")
+	if err := os.Chmod(filepath.Join(dir, "bin", "docker"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if code, out := runWith(t, env, "", "start_server", "8080:8080", "", "999"); code != 0 {
+		t.Fatal(out)
+	}
+	got := "\n" + read(t, args)
+	for _, want := range []string{"\nrun\n", "\n--log-driver\njson-file\n", "\n--log-opt\nmax-size=512k\n", "\n--log-opt\nmax-file=2\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("docker run lacks %q:%s", want, got)
+		}
+	}
+}
+
+func TestPurgeRemovesWhatTheInstallerWrote(t *testing.T) {
+	code, out := run(t, "purge_paths")
+	if code != 0 {
+		t.Fatal(out)
+	}
+	paths := strings.Fields(out)
+	for _, want := range []string{
+		"/etc/containers/containers.conf.d/popcan-logs.conf",
+		"/etc/systemd/journald.conf.d/popcan.conf",
+		"/etc/periodic/hourly/popcan-logs",
+		"/etc/periodic/daily/popcan-clean",
+		"/etc/cron.hourly/popcan-logs",
+		"/etc/cron.daily/popcan-clean",
+		"/usr/local/sbin/popcan-logs",
+		"/usr/local/sbin/popcan-clean",
+		"/etc/systemd/system/popcan-logs.service",
+		"/etc/systemd/system/popcan-logs.timer",
+		"/etc/systemd/system/popcan-clean.service",
+		"/etc/systemd/system/popcan-clean.timer",
+	} {
+		if !slices.Contains(paths, want) {
+			t.Errorf("purge keeps %s", want)
+		}
 	}
 }
 
@@ -115,12 +448,7 @@ func TestJournaldDropIn(t *testing.T) {
 	if code, out := run(t, "write_journald_caps", dir); code != 0 {
 		t.Fatal(out)
 	}
-	got := read(t, filepath.Join(dir, "popcan.conf"))
-	for _, want := range []string{"[Journal]\n", "SystemMaxUse=3M\n", "RuntimeMaxUse=3M\n", "SystemMaxFileSize=1M\n", "RuntimeMaxFileSize=1M\n", "MaxRetentionSec=3day\n"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in\n%s", want, got)
-		}
-	}
+	golden(t, "journald-popcan.conf", read(t, filepath.Join(dir, "popcan.conf")))
 }
 
 func TestPodmanDropIn(t *testing.T) {
@@ -128,32 +456,43 @@ func TestPodmanDropIn(t *testing.T) {
 	if code, out := run(t, "write_podman_log_caps", dir); code != 0 {
 		t.Fatal(out)
 	}
-	got := read(t, filepath.Join(dir, "popcan-logs.conf"))
-	if !strings.Contains(got, "[containers]\nlog_size_max = 1048576\n") || !strings.Contains(got, "[engine]\nevents_logfile_max_size = \"1m\"\n") {
-		t.Fatal(got)
+	golden(t, "podman-logs.conf", read(t, filepath.Join(dir, "popcan-logs.conf")))
+}
+
+func TestSystemdTimers(t *testing.T) {
+	dir := t.TempDir()
+	if code, out := run(t, "write_timers", dir); code != 0 {
+		t.Fatal(out)
 	}
+	var b strings.Builder
+	for _, name := range []string{"popcan-logs.service", "popcan-logs.timer", "popcan-clean.service", "popcan-clean.timer"} {
+		fmt.Fprintf(&b, "# %s\n%s", name, read(t, filepath.Join(dir, name)))
+	}
+	golden(t, "systemd-units", b.String())
 }
 
 func TestBusyboxSyslog(t *testing.T) {
+	const capped = `SYSLOGD_OPTS="-t -s 200 -b 1"` + "\n"
 	cases := []struct {
 		name, before, after string
 		changed             bool
 	}{
-		{name: "absent", after: "SYSLOGD_OPTS=\"-t -s 512 -b 1\"\n", changed: true},
-		{name: "alpine default", before: "# options\nSYSLOGD_OPTS=\"-t\"\n", after: "# options\nSYSLOGD_OPTS=\"-t -s 512 -b 1\"\n", changed: true},
-		{name: "no options line", before: "# options\n", after: "# options\nSYSLOGD_OPTS=\"-t -s 512 -b 1\"\n", changed: true},
+		{name: "absent", after: capped, changed: true},
+		{name: "alpine default", before: "# options\nSYSLOGD_OPTS=\"-t\"\n", after: "# options\n" + capped, changed: true},
+		{name: "single quotes", before: "SYSLOGD_OPTS='-t'\n", after: capped, changed: true},
+		{name: "unquoted", before: "SYSLOGD_OPTS=-t\n", after: capped, changed: true},
+		{name: "empty", before: "SYSLOGD_OPTS=\"\"\n", after: "SYSLOGD_OPTS=\"-s 200 -b 1\"\n", changed: true},
+		{name: "other file", before: "SYSLOGD_OPTS=\"-t -O /var/log/my-syslog\"\n", after: "SYSLOGD_OPTS=\"-t -O /var/log/my-syslog -s 200 -b 1\"\n", changed: true},
+		{name: "own rotations", before: "SYSLOGD_OPTS=\"-t -b 3\"\n", after: "SYSLOGD_OPTS=\"-t -b 3 -s 200\"\n", changed: true},
+		{name: "no options line", before: "# options\n", after: "# options\n" + capped, changed: true},
 		{name: "own size", before: "SYSLOGD_OPTS=\"-t -s 2048 -b 3\"\n", after: "SYSLOGD_OPTS=\"-t -s 2048 -b 3\"\n"},
+		{name: "own size, no space", before: "SYSLOGD_OPTS='-s2048'\n", after: "SYSLOGD_OPTS='-s2048'\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			f := filepath.Join(t.TempDir(), "conf.d", "syslog")
 			if c.before != "" {
-				if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(f, []byte(c.before), 0o644); err != nil {
-					t.Fatal(err)
-				}
+				write(t, f, c.before)
 			}
 			code, out := run(t, "cap_busybox_syslog", f)
 			if (code == 0) != c.changed {
@@ -162,8 +501,12 @@ func TestBusyboxSyslog(t *testing.T) {
 			if got := read(t, f); got != c.after {
 				t.Fatalf("%q", got)
 			}
-			if _, err := os.Stat(f + ".popcan"); err == nil {
-				t.Fatal("backup left behind")
+			left, _ := filepath.Glob(f + ".*")
+			if len(left) != 0 {
+				t.Fatal("backup left behind", left)
+			}
+			if code, _ := run(t, "cap_busybox_syslog", f); code == 0 || read(t, f) != c.after {
+				t.Fatal("second run changed the file")
 			}
 		})
 	}
@@ -180,66 +523,123 @@ func stubs(t *testing.T) []string {
 	return append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-func checkCleanup(t *testing.T, script string) {
+func fill(t *testing.T, path string, size int, at time.Time) {
+	t.Helper()
+	b := bytes.Repeat([]byte("a"), size)
+	if size > 0 {
+		b[size-1] = 'z'
+	}
+	write(t, path, string(b))
+	if !at.IsZero() {
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func usedKiB(t *testing.T, root string) int {
+	t.Helper()
+	out, err := exec.Command("du", "-sk", "--", root).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kb, err := strconv.Atoi(strings.Fields(string(out))[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return kb
+}
+
+func checkLogs(t *testing.T, script string) {
 	t.Helper()
 	logs := t.TempDir()
 	old := time.Now().Add(-4 * 24 * time.Hour)
-	files := map[string]int{
-		"messages":                 900 << 10,
-		"lima-guestagent.log":      2 << 20,
-		"small.log":                10 << 10,
-		"messages.0":               10,
-		"syslog.1":                 10,
-		"dpkg.log.2.gz":            10,
-		"apt/history.log":          10,
-		"journal/x/system.journal": 2 << 20,
-		"wtmp":                     10,
+	for _, name := range []string{"syslog", "kern.log", "auth.log", "messages", "cloud-init.log", "cloud-init-output.log", "dpkg.log", "apt/term.log", "apt/history.log", "unattended-upgrades/unattended-upgrades.log", "lima-guestagent.log", "daemon.log"} {
+		fill(t, filepath.Join(logs, name), 600<<10, time.Time{})
 	}
-	for name, size := range files {
-		p := filepath.Join(logs, name)
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		b := bytes.Repeat([]byte("a"), size-1)
-		b = append(b, 'z')
-		if err := os.WriteFile(p, b, 0o644); err != nil {
-			t.Fatal(err)
-		}
+	fill(t, filepath.Join(logs, "btmp"), 1<<20, time.Time{})
+	fill(t, filepath.Join(logs, "sysstat/sa19"), 300<<10, time.Time{})
+	fill(t, filepath.Join(logs, "lastlog"), 10, old)
+	fill(t, filepath.Join(logs, "docker.log"), 100<<10, old)
+	fill(t, filepath.Join(logs, "wtmp"), 10<<10, old)
+	for _, name := range []string{"messages.0", "syslog.1", "dpkg.log.2.gz", "kern.log.old"} {
+		fill(t, filepath.Join(logs, name), 10, time.Time{})
 	}
-	for _, name := range []string{"apt/history.log", "journal/x/system.journal", "wtmp"} {
-		if err := os.Chtimes(filepath.Join(logs, name), old, old); err != nil {
-			t.Fatal(err)
-		}
+	fill(t, filepath.Join(logs, "journal/x/system.journal"), 2<<20, old)
+	quiet, err := os.Stat(filepath.Join(logs, "docker.log"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	tmp := t.TempDir()
-	for name, at := range map[string]time.Time{"stale": old, "fresh": time.Now()} {
-		p := filepath.Join(tmp, name)
-		if err := os.WriteFile(p, nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Chtimes(p, at, at); err != nil {
-			t.Fatal(err)
-		}
-	}
-	cmd := exec.Command(shell(t), script, logs, tmp)
+	cmd := exec.Command(shell(t), script, logs)
 	cmd.Env = stubs(t)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	for _, gone := range []string{"messages.0", "syslog.1", "dpkg.log.2.gz", "apt/history.log"} {
+	for _, gone := range []string{"messages.0", "syslog.1", "dpkg.log.2.gz", "kern.log.old"} {
 		if _, err := os.Stat(filepath.Join(logs, gone)); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("%s stayed", gone)
 		}
 	}
-	want := map[string]int{"messages": 256 << 10, "lima-guestagent.log": 256 << 10, "small.log": 10 << 10, "journal/x/system.journal": 2 << 20, "wtmp": 10}
-	for name, size := range want {
-		b, err := os.ReadFile(filepath.Join(logs, name))
+	for _, emptied := range []string{"docker.log", "wtmp"} {
+		st, err := os.Stat(filepath.Join(logs, emptied))
 		if err != nil {
-			t.Fatalf("%s: %v", name, err)
+			t.Fatalf("%s was deleted, not emptied in place: %v", emptied, err)
 		}
-		if len(b) != size || b[len(b)-1] != 'z' {
-			t.Errorf("%s: %d bytes, want the newest %d", name, len(b), size)
+		if st.Size() != 0 {
+			t.Errorf("%s untouched for 3 days kept %d bytes", emptied, st.Size())
 		}
+	}
+	if st, _ := os.Stat(filepath.Join(logs, "docker.log")); !os.SameFile(quiet, st) {
+		t.Error("docker.log is a new file; a daemon holding the old one writes into a deleted inode")
+	}
+	if b := read(t, filepath.Join(logs, "lastlog")); len(b) != 10 {
+		t.Error("lastlog changed")
+	}
+	if b := read(t, filepath.Join(logs, "journal/x/system.journal")); len(b) != 2<<20 {
+		t.Error("the journal was cut by hand")
+	}
+	if used := usedKiB(t, logs) - usedKiB(t, filepath.Join(logs, "journal")); used > 2048 {
+		t.Errorf("%d KiB of logs outside the journal, want at most 2048", used)
+	}
+	cut := 0
+	for _, name := range []string{"syslog", "kern.log", "auth.log", "messages"} {
+		b := read(t, filepath.Join(logs, name))
+		if len(b) > 0 && b[len(b)-1] != 'z' {
+			t.Errorf("%s lost its newest lines", name)
+		}
+		if len(b) > 0 && len(b) < 600<<10 {
+			cut++
+		}
+	}
+	if cut == 0 {
+		t.Error("no text log kept its newest lines")
+	}
+	if matches, _ := filepath.Glob(filepath.Join(logs, "*.trim")); len(matches) != 0 {
+		t.Error("temporary files left", matches)
+	}
+
+	small := t.TempDir()
+	fill(t, filepath.Join(small, "messages"), 900<<10, time.Time{})
+	cmd = exec.Command(shell(t), script, small)
+	cmd.Env = stubs(t)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if b := read(t, filepath.Join(small, "messages")); len(b) != 900<<10 {
+		t.Error("cut a log while all logs fit")
+	}
+}
+
+func checkClean(t *testing.T, script string) {
+	t.Helper()
+	tmp := t.TempDir()
+	old := time.Now().Add(-4 * 24 * time.Hour)
+	fill(t, filepath.Join(tmp, "stale"), 0, old)
+	fill(t, filepath.Join(tmp, "fresh"), 0, time.Now())
+	cmd := exec.Command(shell(t), script, tmp)
+	cmd.Env = stubs(t)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
 	}
 	if _, err := os.Stat(filepath.Join(tmp, "stale")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("stale temporary file stayed")
@@ -247,18 +647,22 @@ func checkCleanup(t *testing.T, script string) {
 	if _, err := os.Stat(filepath.Join(tmp, "fresh")); err != nil {
 		t.Error("fresh temporary file went")
 	}
-	matches, _ := filepath.Glob(filepath.Join(logs, "*.trim"))
-	if len(matches) != 0 {
-		t.Error("temporary files left", matches)
-	}
 }
 
-func TestCleanupScript(t *testing.T) {
-	script := filepath.Join(t.TempDir(), "popcan-clean")
-	if code, out := run(t, "write_cleanup_script", script); code != 0 {
+func TestLogJob(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "popcan-logs")
+	if code, out := run(t, "write_log_script", script); code != 0 {
 		t.Fatal(out)
 	}
-	checkCleanup(t, script)
+	checkLogs(t, script)
+}
+
+func TestCleanJob(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "popcan-clean")
+	if code, out := run(t, "write_clean_script", script); code != 0 {
+		t.Fatal(out)
+	}
+	checkClean(t, script)
 }
 
 func limaScript(t *testing.T) string {
@@ -276,6 +680,23 @@ func limaScript(t *testing.T) string {
 		b.WriteString(strings.TrimPrefix(line, "      "))
 	}
 	return b.String()
+}
+
+func heredoc(t *testing.T, script, open, end string) string {
+	t.Helper()
+	_, body, ok := strings.Cut(script, open+"\n")
+	if !ok {
+		t.Fatalf("no %q", open)
+	}
+	body, _, ok = strings.Cut(body, "\n"+end+"\n")
+	if !ok {
+		t.Fatalf("%q is not closed", open)
+	}
+	p := filepath.Join(t.TempDir(), "script")
+	if err := os.WriteFile(p, []byte(body+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 func TestLimaVM(t *testing.T) {
@@ -300,7 +721,7 @@ func TestLimaVM(t *testing.T) {
 		"linux-firmware-none",
 		"log_size_max = 1048576\n",
 		"events_logfile_max_size = \"1m\"\n",
-		`SYSLOGD_OPTS="-t -s 512 -b 1"`,
+		`SYSLOGD_OPTS="-t -s 200 -b 1"`,
 		"nft_tproxy",
 		"mount -t binder binder /dev/binderfs",
 		"psi=1",
@@ -312,21 +733,26 @@ func TestLimaVM(t *testing.T) {
 		}
 	}
 	for _, unwanted := range []string{" git ", " curl "} {
-		if strings.Contains(script, unwanted) {
+		_, after, _ := strings.Cut(script, "apk add --no-cache linux-lts")
+		line, _, _ := strings.Cut(after, "\n")
+		if strings.Contains(line+" ", unwanted) {
 			t.Errorf("provision installs%s", unwanted)
 		}
 	}
-	_, clean, ok := strings.Cut(script, "cat >/etc/periodic/daily/popcan-clean <<'CLEAN'\n")
+	_, kernel, _ := strings.Cut(script, "if ! command -v podman")
+	_, afterKernel, ok := strings.Cut(kernel, "\nfi\n")
 	if !ok {
-		t.Fatal("no cleanup job")
+		t.Fatal("no first-install block")
 	}
-	clean, _, ok = strings.Cut(clean, "\nCLEAN\n")
-	if !ok || !strings.Contains(clean, "fstrim /") {
+	for _, want := range []string{"apk add --no-cache linux-firmware-none", "apk del --no-cache git curl", "/etc/popcan-slim"} {
+		if !strings.Contains(afterKernel, want) {
+			t.Errorf("a VM provisioned before keeps what %q removes", want)
+		}
+	}
+	checkLogs(t, heredoc(t, script, "cat >/etc/periodic/hourly/popcan-logs <<'LOGS'", "LOGS"))
+	clean := heredoc(t, script, "cat >/etc/periodic/daily/popcan-clean <<'CLEAN'", "CLEAN")
+	if !strings.Contains(read(t, clean), "fstrim /") {
 		t.Fatal("cleanup job without fstrim")
 	}
-	p := filepath.Join(t.TempDir(), "popcan-clean")
-	if err := os.WriteFile(p, []byte(clean+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	checkCleanup(t, p)
+	checkClean(t, clean)
 }

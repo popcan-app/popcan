@@ -1,0 +1,5 @@
+{
+  "log-driver": "json-file", "log-opts": {"max-size": "512k", "max-file": "2"},
+  "live-restore": true,
+  "dns": ["192.0.2.53"]
+}

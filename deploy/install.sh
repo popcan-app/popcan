@@ -69,7 +69,7 @@ events_logfile_max_size = "1m"
 CONF
 }
 
-# merge_daemon_json adds capped json-file defaults to a daemon.json, keeping every other key; it returns 1 when it left the file alone.
+# merge_daemon_json adds capped json-file defaults to a daemon.json, keeping every other key; it returns 1 when it left the owner's settings alone and 2 when they are Popcan's already.
 merge_daemon_json() {
 	f="$1"
 	want="\"log-driver\": \"json-file\", \"log-opts\": {\"max-size\": \"$LOG_MAX_SIZE\", \"max-file\": \"$LOG_MAX_FILE\"}"
@@ -84,8 +84,11 @@ merge_daemon_json() {
 	"{"*"}") ;;
 	*) return 1 ;;
 	esac
+	case "$flat" in
+	*"$(printf '%s' "$want" | tr -d ' ')"*) return 2 ;;
+	esac
 	grep -Eq '"log-(driver|opts)"' "$f" && return 1
-	awk -v want="$want" 'done != 1 { i = index($0, "{"); if (i > 0) { $0 = substr($0, 1, i) "\n  " want ",\n" substr($0, i + 1); done = 1 } } { print }' "$f" >"$f.popcan" || {
+	awk -v want="$want" 'done != 1 { i = index($0, "{"); if (i > 0) { r = substr($0, i + 1); $0 = substr($0, 1, i) "\n  " want "," (r ~ /^[ \t]*$/ ? "" : "\n" r); done = 1 } } { print }' "$f" >"$f.popcan" || {
 		rm -f "$f.popcan"
 		return 1
 	}
@@ -105,16 +108,32 @@ MaxRetentionSec=3day
 CONF
 }
 
-# cap_busybox_syslog makes busybox syslogd rotate at 512 KiB with one old file, unless its options already set a size; it returns 1 when it left the file alone.
+# cap_busybox_syslog makes busybox syslogd rotate at 200 KiB with one old file, unless its options already set a size; it returns 1 when it left the file alone.
 cap_busybox_syslog() {
 	f="$1"
 	if [ ! -f "$f" ] || ! grep -q '^SYSLOGD_OPTS=' "$f"; then
 		mkdir -p "$(dirname "$f")"
-		printf 'SYSLOGD_OPTS="-t -s 512 -b 1"\n' >>"$f"
+		printf 'SYSLOGD_OPTS="-t -s 200 -b 1"\n' >>"$f"
 		return 0
 	fi
-	grep -Eq '^SYSLOGD_OPTS=.*-s' "$f" && return 1
-	sed -i.popcan 's/^SYSLOGD_OPTS="\(.*\)"/SYSLOGD_OPTS="\1 -s 512 -b 1"/' "$f"
+	grep -Eq "^SYSLOGD_OPTS=(.*[[:space:]\"'])?-s[[:space:]]*[0-9]" "$f" && return 1
+	awk '/^SYSLOGD_OPTS=/ {
+		v = substr($0, 14)
+		q = substr(v, 1, 1)
+		if (q == "\"" || q == "\047") {
+			v = substr(v, 2)
+			i = index(v, q)
+			if (i > 0) v = substr(v, 1, i - 1)
+		} else {
+			sub(/[[:space:]].*/, "", v)
+		}
+		add = (v ~ /(^|[[:space:]])-b/) ? "-s 200" : "-s 200 -b 1"
+		$0 = "SYSLOGD_OPTS=\"" (v == "" ? "" : v " ") add "\""
+	} { print }' "$f" >"$f.popcan" || {
+		rm -f "$f.popcan"
+		return 1
+	}
+	cat "$f.popcan" >"$f"
 	rm -f "$f.popcan"
 }
 
@@ -122,44 +141,107 @@ engine_is_podman() {
 	docker version 2>/dev/null | grep -qi podman
 }
 
+has_systemd() {
+	[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1
+}
+
+has_openrc_syslog() {
+	[ -x /etc/init.d/syslog ] && command -v rc-service >/dev/null 2>&1
+}
+
+dockerd_line() {
+	for p in $(pidof dockerd 2>/dev/null); do
+		[ -r "/proc/$p/cmdline" ] || continue
+		printf '%s %s\n' "$(readlink "/proc/$p/exe" 2>/dev/null)" "$(tr '\0' ' ' <"/proc/$p/cmdline")"
+		return 0
+	done
+	return 1
+}
+
+validate_daemon_json() {
+	command -v dockerd >/dev/null 2>&1 && dockerd --help 2>&1 | grep -q -- '--validate' || return 0
+	dockerd --validate --config-file "$1" >/dev/null 2>&1
+}
+
+# restart_docker returns 2 when no service manager it knows runs Docker.
 restart_docker() {
-	if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+	if has_systemd; then
 		systemctl restart docker >/dev/null 2>&1 || return 1
-	elif command -v rc-service >/dev/null 2>&1; then
+	elif command -v rc-service >/dev/null 2>&1 && [ -x /etc/init.d/docker ]; then
 		rc-service docker restart >/dev/null 2>&1 || return 1
 	else
-		return 1
+		return 2
 	fi
 	wait_socket
 }
 
-cap_docker_logs() {
-	f=/etc/docker/daemon.json
-	had=0
-	if [ -f "$f" ]; then
-		had=1
-		cp -p "$f" "$f.popcan-old"
+restore_daemon_json() {
+	if [ -f "$1.popcan-old" ]; then
+		mv -f "$1.popcan-old" "$1"
+	else
+		rm -f "$1"
 	fi
-	if ! merge_daemon_json "$f"; then
-		rm -f "$f.popcan-old"
-		say "kept the log settings of $f; Popcan caps the logs of its own containers"
+}
+
+cap_docker_logs() {
+	f="${1:-/etc/docker/daemon.json}"
+	if ! line="$(dockerd_line)"; then
+		say "no local dockerd; Popcan caps the logs of its own containers"
 		return 0
 	fi
-	if command -v dockerd >/dev/null 2>&1 && dockerd --help 2>&1 | grep -q -- '--validate' && ! dockerd --validate --config-file "$f" >/dev/null 2>&1; then
-		if [ "$had" = 1 ]; then
-			mv -f "$f.popcan-old" "$f"
-		else
-			rm -f "$f"
-		fi
+	case " $line " in
+	*/snap/*)
+		say "Docker from snap keeps its own log settings; Popcan caps the logs of its own containers"
+		return 0
+		;;
+	*" --log-driver"* | *" --log-opt"* | *" --config-file"*)
+		say "dockerd's flags set its logs or its configuration file; Popcan caps the logs of its own containers"
+		return 0
+		;;
+	esac
+	rm -f "$f.popcan-old"
+	[ -f "$f" ] && cp -p "$f" "$f.popcan-old"
+	rc=0
+	merge_daemon_json "$f" || rc=$?
+	if [ "$rc" != 0 ]; then
+		rm -f "$f.popcan-old"
+		[ "$rc" = 1 ] && say "kept the owner's log settings in $f; Popcan caps the logs of its own containers"
+		return 0
+	fi
+	if ! validate_daemon_json "$f"; then
+		restore_daemon_json "$f"
 		say "Docker refused capped log defaults in $f; it stays as it was"
 		return 0
 	fi
-	rm -f "$f.popcan-old"
 	if [ -n "$(docker ps -q 2>/dev/null)" ]; then
+		rm -f "$f.popcan-old"
 		say "capped Docker's default logs in $f; they apply after Docker's next restart"
 		return 0
 	fi
-	restart_docker || die "docker did not come back after capping its logs; check $f"
+	rc=0
+	restart_docker || rc=$?
+	case "$rc" in
+	0) rm -f "$f.popcan-old" ;;
+	2)
+		rm -f "$f.popcan-old"
+		say "capped Docker's default logs in $f; they apply at Docker's next start"
+		;;
+	*)
+		restore_daemon_json "$f"
+		restart_docker || die "docker did not come back after capping its logs, nor with $f as it was"
+		say "Docker did not start with capped log defaults; $f stays as it was"
+		;;
+	esac
+}
+
+cap_journald() {
+	write_journald_caps /etc/systemd/journald.conf.d
+	systemctl restart systemd-journald >/dev/null 2>&1 || true
+	journalctl --vacuum-size=3M --vacuum-time=3d >/dev/null 2>&1 || true
+}
+
+cap_openrc_syslog() {
+	cap_busybox_syslog /etc/conf.d/syslog && rc-service syslog restart >/dev/null 2>&1 || true
 }
 
 cap_logs() {
@@ -168,13 +250,11 @@ cap_logs() {
 	else
 		cap_docker_logs
 	fi
-	if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-		write_journald_caps /etc/systemd/journald.conf.d
-		systemctl restart systemd-journald >/dev/null 2>&1 || true
-		journalctl --vacuum-size=3M --vacuum-time=3d >/dev/null 2>&1 || true
+	if has_systemd; then
+		cap_journald
 	fi
-	if [ -x /etc/init.d/syslog ] && command -v rc-service >/dev/null 2>&1; then
-		cap_busybox_syslog /etc/conf.d/syslog && rc-service syslog restart >/dev/null 2>&1 || true
+	if has_openrc_syslog; then
+		cap_openrc_syslog
 	fi
 }
 
@@ -604,42 +684,110 @@ UNIT
 	/usr/local/sbin/popcan-memory start || say "zram setup skipped or failed"
 }
 
-write_cleanup_script() {
-	cat >"$1" <<'CLEAN'
+write_log_script() {
+	cat >"$1" <<'LOGS'
 #!/bin/sh
 logs="${1:-/var/log}"
-tmp="${2:-/var/tmp}"
+budget="${2:-2048}"
+command -v journalctl >/dev/null 2>&1 && journalctl --vacuum-size=3M --vacuum-time=3d >/dev/null 2>&1
+find "$logs" -xdev -type f ! -path "$logs/journal/*" \( -name '*.[0-9]' -o -name '*.[0-9].log' -o -name '*.gz' -o -name '*.xz' -o -name '*.old' \) -delete 2>/dev/null
+find "$logs" -xdev -type f ! -path "$logs/journal/*" ! -name lastlog ! -name faillog -mtime +2 -size +0 2>/dev/null | while IFS= read -r f; do
+	: >"$f"
+done
+list="$(mktemp)" || exit 0
+find "$logs" -xdev -type f ! -path "$logs/journal/*" ! -name lastlog ! -name faillog -exec du -k {} + 2>/dev/null | sort -rn >"$list"
+total="$(awk '{ s += $1 } END { print s + 0 }' "$list")"
+for keep in 64 0; do
+	[ "$total" -le "$budget" ] && break
+	while IFS='	' read -r kb f; do
+		[ "$total" -le "$budget" ] && break
+		[ -f "$f" ] || continue
+		now="$(du -k "$f" | cut -f1)"
+		[ "$now" -gt "$keep" ] || continue
+		case "$keep:$f" in
+		64:*.log | 64:*/messages | 64:*/syslog | 64:*/kern* | 64:*/auth* | 64:*/daemon* | 64:*/debug* | 64:*/user* | 64:*/mail* | 64:*/cron*)
+			tail -c 65536 "$f" >"$f.trim" && cat "$f.trim" >"$f"
+			rm -f "$f.trim"
+			;;
+		*) : >"$f" ;;
+		esac
+		total=$((total - now + $(du -k "$f" | cut -f1)))
+	done <"$list"
+done
+rm -f "$list"
+LOGS
+	chmod 0755 "$1"
+}
+
+write_clean_script() {
+	cat >"$1" <<'CLEAN'
+#!/bin/sh
+tmp="${1:-/var/tmp}"
 if command -v podman >/dev/null 2>&1 && [ -S /run/podman/podman.sock ]; then
 	podman image prune -f --filter until=24h >/dev/null 2>&1 || true
 elif command -v docker >/dev/null 2>&1 && [ -S /var/run/docker.sock ]; then
 	docker image prune -f --filter until=24h >/dev/null 2>&1 || true
 	docker builder prune -f --filter until=72h >/dev/null 2>&1 || true
 fi
-command -v journalctl >/dev/null 2>&1 && journalctl --vacuum-size=3M --vacuum-time=3d >/dev/null 2>&1
-find "$logs" -xdev -type f ! -path "$logs/journal/*" \( -name '*.[0-9]' -o -name '*.[0-9].log' -o -name '*.gz' -o -name '*.xz' -o -name '*.old' \) -delete 2>/dev/null
-find "$logs" -xdev -type f ! -path "$logs/journal/*" ! -name wtmp ! -name btmp ! -name lastlog ! -name faillog -mtime +2 -delete 2>/dev/null
-find "$logs" -xdev -type f ! -path "$logs/journal/*" \( -name '*.log' -o -name messages -o -name syslog \) -size +512k 2>/dev/null | while IFS= read -r f; do
-	tail -c 262144 "$f" >"$f.trim" && cat "$f.trim" >"$f"
-	rm -f "$f.trim"
-done
 [ -d /var/cache/apk ] && rm -rf /var/cache/apk/*
 find "$tmp" -mindepth 1 -mtime +2 -delete >/dev/null 2>&1 || true
 CLEAN
 	chmod 0755 "$1"
 }
 
-install_cleanup_job() {
-	cron_script=""
-	if [ -d /etc/periodic/daily ]; then
-		cron_script=/etc/periodic/daily/popcan-clean
+write_timers() {
+	mkdir -p "$1"
+	for job in logs clean; do
+		case "$job" in
+		logs) what="Keep the host's logs within Popcan's caps" when=hourly ;;
+		*) what="Prune Popcan's old images and temporary files" when=daily ;;
+		esac
+		cat >"$1/popcan-$job.service" <<UNIT
+[Unit]
+Description=$what
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/popcan-$job
+UNIT
+		cat >"$1/popcan-$job.timer" <<UNIT
+[Unit]
+Description=$what, $when
+
+[Timer]
+OnCalendar=$when
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+	done
+}
+
+install_jobs() {
+	if has_systemd; then
+		mkdir -p /usr/local/sbin
+		write_log_script /usr/local/sbin/popcan-logs
+		write_clean_script /usr/local/sbin/popcan-clean
+		write_timers /etc/systemd/system
+		rm -f /etc/cron.daily/popcan-clean /etc/cron.hourly/popcan-logs
+		systemctl daemon-reload >/dev/null 2>&1 || true
+		systemctl enable --now popcan-logs.timer popcan-clean.timer >/dev/null 2>&1 || say "could not start the timers that cap the logs"
+	elif [ -d /etc/periodic/daily ]; then
+		mkdir -p /etc/periodic/hourly
+		write_log_script /etc/periodic/hourly/popcan-logs
+		write_clean_script /etc/periodic/daily/popcan-clean
+		if command -v rc-update >/dev/null 2>&1; then
+			rc-update add crond default >/dev/null 2>&1 || true
+			rc-service crond start >/dev/null 2>&1 || true
+		fi
 	elif [ -d /etc/cron.daily ]; then
-		cron_script=/etc/cron.daily/popcan-clean
-	fi
-	[ -n "$cron_script" ] || return 0
-	write_cleanup_script "$cron_script"
-	if command -v rc-update >/dev/null 2>&1; then
-		rc-update add crond default >/dev/null 2>&1 || true
-		rc-service crond start >/dev/null 2>&1 || true
+		mkdir -p /etc/cron.hourly
+		write_log_script /etc/cron.hourly/popcan-logs
+		write_clean_script /etc/cron.daily/popcan-clean
+	else
+		say "no cron or systemd: the logs outside containers are not trimmed"
 	fi
 }
 
@@ -779,6 +927,21 @@ setup_link() {
 	printf '  %s\n' "$link"
 }
 
+start_server() {
+	publish="$1"
+	git="$2"
+	gid="$3"
+	set -- -d --name "$NAME" --restart unless-stopped -p "$publish" \
+		--log-driver json-file --log-opt "max-size=$LOG_MAX_SIZE" --log-opt "max-file=$LOG_MAX_FILE"
+	[ "${POPCAN_TLS:-0}" = 1 ] && set -- "$@" -p 443:443
+	[ -n "$git" ] && set -- "$@" -p "$git:$git" --label "app.popcan.git-port=$git"
+	docker run "$@" \
+		--group-add "$gid" \
+		-v /var/run/docker.sock:/var/run/docker.sock \
+		-v "$DATA:/data" \
+		"$IMAGE" >/dev/null
+}
+
 install() {
 	case "$1" in
 	--git-port) [ -n "${2:-}" ] || die "--git-port needs a port" ;;
@@ -790,7 +953,7 @@ install() {
 	load_modules
 	install_popcan_memory
 	cap_logs
-	install_cleanup_job
+	install_jobs
 	publish="$(publish_flag)"
 	git="$(git_port "${2:-}")"
 	gid="$(stat -Lc %g /var/run/docker.sock)"
@@ -803,15 +966,7 @@ install() {
 		say "replacing the running server (data in $DATA stays)"
 		docker rm -f "$NAME" >/dev/null
 	fi
-	set -- -d --name "$NAME" --restart unless-stopped -p "$publish" \
-		--log-driver json-file --log-opt "max-size=$LOG_MAX_SIZE" --log-opt "max-file=$LOG_MAX_FILE"
-	[ "${POPCAN_TLS:-0}" = 1 ] && set -- "$@" -p 443:443
-	[ -n "$git" ] && set -- "$@" -p "$git:$git" --label "app.popcan.git-port=$git"
-	docker run "$@" \
-		--group-add "$gid" \
-		-v /var/run/docker.sock:/var/run/docker.sock \
-		-v "$DATA:/data" \
-		"$IMAGE" >/dev/null
+	start_server "$publish" "$git" "$gid"
 	docker image prune -f >/dev/null 2>&1 || true
 	setup_link
 	docker exec "$NAME" popcan doctor || true
@@ -822,6 +977,18 @@ install() {
 	if ! docker image inspect "$AGENTS_IMAGE" >/dev/null 2>&1; then
 		nohup docker pull -q "$AGENTS_IMAGE" >/dev/null 2>&1 &
 	fi
+}
+
+purge_paths() {
+	printf '%s\n' /etc/modprobe.d/popcan.conf /etc/modules-load.d/popcan.conf \
+		/etc/local.d/popcan-binderfs.start /etc/local.d/popcan-memory.start \
+		/etc/systemd/system/popcan-memory.service /etc/popcan-memory.conf \
+		/etc/periodic/hourly/popcan-logs /etc/periodic/daily/popcan-clean \
+		/etc/cron.hourly/popcan-logs /etc/cron.daily/popcan-clean \
+		/usr/local/sbin/popcan-logs /usr/local/sbin/popcan-clean \
+		/etc/systemd/system/popcan-logs.service /etc/systemd/system/popcan-logs.timer \
+		/etc/systemd/system/popcan-clean.service /etc/systemd/system/popcan-clean.timer \
+		/etc/containers/containers.conf.d/popcan-logs.conf /etc/systemd/journald.conf.d/popcan.conf
 }
 
 uninstall() {
@@ -837,13 +1004,10 @@ uninstall() {
 		docker image rm "$IMAGE" "$DEVICE_IMAGE" "$AGENTS_IMAGE" >/dev/null 2>&1 || true
 		[ -x /usr/local/sbin/popcan-memory ] && /usr/local/sbin/popcan-memory stop >/dev/null 2>&1 || true
 		if command -v systemctl >/dev/null 2>&1; then
-			systemctl disable --now popcan-memory.service >/dev/null 2>&1 || true
+			systemctl disable --now popcan-memory.service popcan-logs.timer popcan-clean.timer >/dev/null 2>&1 || true
 		fi
-		rm -rf "$DATA" "$SWAPFILE_PATH" /etc/modprobe.d/popcan.conf /etc/modules-load.d/popcan.conf \
-			/etc/local.d/popcan-binderfs.start /etc/local.d/popcan-memory.start \
-			/etc/systemd/system/popcan-memory.service /etc/popcan-memory.conf \
-			/etc/periodic/daily/popcan-clean /etc/cron.daily/popcan-clean \
-			/etc/containers/containers.conf.d/popcan-logs.conf /etc/systemd/journald.conf.d/popcan.conf
+		purge_paths | xargs rm -rf
+		rm -rf "$DATA" "$SWAPFILE_PATH"
 		[ -f /etc/local.d/lima-memory.start ] || rm -f /usr/local/sbin/popcan-memory
 		say "removed the server, the phone with its data, external agents with their sign-in, $DATA and the module settings"
 	else
@@ -861,4 +1025,4 @@ main() {
 	esac
 }
 
-[ "${POPCAN_INSTALL_LIB:-0}" = 1 ] || main "$@"
+main "$@"

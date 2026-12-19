@@ -2,38 +2,46 @@
 
 How a host gets ready for Popcan: `install.sh` for a Linux server, `lima.yaml` for a VM on macOS. The steps for owners are in [docs/INSTALL.md](../docs/INSTALL.md); this file says what both leave on the host and what they guarantee.
 
-## Logs: at most about 10 MB, none older than 3 days
+## Logs: at most about 8 MiB, emptied after 3 quiet days
 
-Every log Popcan's host writes is capped where it is written, and a daily job (`popcan-clean` in `/etc/periodic/daily` or `/etc/cron.daily`) removes what is left over (DECISIONS 168).
+Every log Popcan's host writes is capped where it is written, and an hourly job (`popcan-logs`: a systemd timer on systemd hosts, else `/etc/periodic/hourly` or `/etc/cron.hourly`) holds the rest of `/var/log` to a budget (DECISIONS 168, 170). A daily job (`popcan-clean`) prunes old images and temporary files.
 
-| Log                                        | Cap                                                                                                                                  | Size      |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | --------- |
-| Popcan's server, the phone and its sidecar | set on each container: `json-file`, `max-size=512k`, `max-file=2` (on Podman one `k8s-file` of 512 KiB)                              | 3 × 1 MiB |
-| copy helper, agents, skill runners         | no log (`none`)                                                                                                                      | 0         |
-| Podman events (`/run`, in memory)          | `events_logfile_max_size = "1m"`                                                                                                     | 1 MiB     |
-| busybox `syslogd` (Alpine)                 | `-s 512 -b 1`: 512 KiB and one older file                                                                                            | 1 MiB     |
-| journald (systemd hosts)                   | `/etc/systemd/journald.conf.d/popcan.conf`: `SystemMaxUse=3M`, `RuntimeMaxUse=3M`, files of 1 MiB, `MaxRetentionSec=3day`            | 3 MiB     |
-| other files in `/var/log`                  | daily: rotated files (`*.1`, `*.gz`, `*.old`, ...) and files untouched for 3 days go; text logs over 512 KiB keep the newest 256 KiB | ~2 MiB    |
+| Log                                        | Cap                                                                                                                           | Size      |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Popcan's server, the phone and its sidecar | set on each container: `json-file`, `max-size=512k`, `max-file=2` (on Podman one `k8s-file` of 512 KiB)                       | 3 × 1 MiB |
+| copy helper, agents, skill runners         | no log (`none`)                                                                                                               | 0         |
+| Podman events (`/run`, in memory)          | `events_logfile_max_size = "1m"`                                                                                              | 1 MiB     |
+| journald (systemd hosts)                   | `/etc/systemd/journald.conf.d/popcan.conf`: `SystemMaxUse=3M`, `RuntimeMaxUse=3M`, files of 1 MiB, `MaxRetentionSec=3day`     | 3 MiB     |
+| everything else in `/var/log`              | `popcan-logs`, hourly: a budget of 2 MiB for all files together, `syslog`, `kern.log`, `auth.log`, `wtmp` and `btmp` included | 2 MiB     |
 
-The totals, with the other files counted at four text logs of at most 512 KiB at the daily run:
+`popcan-logs` deletes rotated files (`*.1`, `*.gz`, `*.old`, ...), empties in place every file untouched for 3 days, and then, largest first, cuts text logs to their newest 64 KiB and empties other files until the whole of `/var/log` outside the journal fits 2 MiB; if cutting is not enough, it empties text logs too. Files are emptied or cut in place, never deleted, so a daemon that holds one open keeps writing to it and its space comes back. `lastlog` and `faillog` (indexed by user, a few KiB) and the journal (capped by journald) are left alone. Busybox `syslogd` on Alpine rotates at 200 KiB with one older file (`-s 200 -b 1`, busybox's default size), inside the same budget.
 
-- Lima VM and Alpine with Podman: 1.5 (containers) + 1 (events) + 1 (syslog) + 2 = 5.5 MiB.
-- Alpine with Docker: 3 + 1 + 2 = 6 MiB.
+The totals at the end of each hourly run:
+
+- Lima VM and Alpine with Podman: 1.5 (containers) + 1 (events) + 2 (`/var/log`) = 4.5 MiB.
+- Alpine with Docker: 3 + 2 = 5 MiB.
 - Debian and Ubuntu with Docker: 3 + 3 (journald) + 2 = 8 MiB; with Podman: 1.5 + 1 + 3 + 2 = 7.5 MiB.
 
-All stay under 10 MB. The container caps are hard; the "other files" line is soft, since a file can grow for a day between two runs of the job.
+10 MB is 9.54 MiB, so the largest leaves 1.5 MiB for what `/var/log` gains within one hour; the container, events and journald caps are hard. Without systemd or cron (a bare container host) no job runs and only the hard caps hold; the installer says so.
 
-The engine's defaults cap containers Popcan does not start too: on Podman a drop-in `/etc/containers/containers.conf.d/popcan-logs.conf` (`log_size_max` 1 MiB), on Docker `log-driver` `json-file` with the same `log-opts` merged into `/etc/docker/daemon.json`. The merge keeps every other key, leaves a file alone when it already names a `log-driver` or `log-opts` or is not a JSON object, is checked with `dockerd --validate` where Docker has it (and undone when that fails), and restarts Docker only when no container runs; otherwise the defaults apply at Docker's next restart. Those containers are the owner's and are not counted above. Busybox `syslogd` options that already set a size are kept too. `uninstall --purge` removes the Podman and journald drop-ins; `daemon.json` keeps the merged keys.
+The engine's defaults cap containers Popcan does not start too, without taking a setting from the owner. On Podman a drop-in `/etc/containers/containers.conf.d/popcan-logs.conf` (`log_size_max` 1 MiB). On Docker `log-driver` `json-file` with the same `log-opts` is merged into `/etc/docker/daemon.json`, keeping every other key, and only when:
+
+- a local `dockerd` runs, not from snap, and its own flags name no `--log-driver`, `--log-opt` or `--config-file` (`dockerd` refuses to start when a flag and the file both set one);
+- the file is a JSON object without `log-driver` or `log-opts`, and `dockerd --validate` accepts it where Docker has that flag.
+
+Docker is restarted only when no container runs. When it does not come back, the file is put back as it was and Docker restarted again; only if that fails too does the installer stop. A host without systemd or OpenRC gets the file and the caps apply at Docker's next start. Containers Popcan does not start are the owner's and are not counted above.
+
+`uninstall --purge` removes the drop-ins, the jobs and their timers. The keys merged into `daemon.json` and the `-s 200 -b 1` added to `SYSLOGD_OPTS` in `/etc/conf.d/syslog` stay, since the owner may have come to rely on them.
 
 The containers of a phone created before these caps keep their old log settings until they are made again (the sidecar on its next image update); running the installer again recreates the server.
 
 ## The Lima VM is small
 
-- Alpine's cloud image with `linux-lts` and `linux-firmware-none` (a VM needs no firmware), Podman, `crun`, `netavark`, `nftables` and what `popcan-memory` uses. No containerd, no `git` or `curl`, no documentation: `-doc` packages are removed and `/usr/share/{man,doc,info}` emptied at each boot, with the apk caches.
-- It mounts nothing from the Mac (`mounts: []`): Popcan reaches it only through the forwarded Docker socket and the published port. Copy files in with `limactl copy`.
+- Alpine's cloud image with `linux-lts` and `linux-firmware-none` (a VM needs no firmware), Podman, `crun`, `netavark`, `nftables` and what `popcan-memory` uses. No containerd, no `git` or `curl`, no documentation: `-doc` packages are removed and `/usr/share/{man,doc,info}` emptied at each boot, with the apk caches. A VM provisioned before this swaps its firmware for `linux-firmware-none` and drops the `git` and `curl` Popcan used to install, once (`/etc/popcan-slim` marks it done).
+- It mounts nothing from the Mac (`mounts: []`): Popcan reaches it only through the forwarded Docker socket and the published port. Copy files in with `limactl copy`. A VM for device's `make it`, which runs the checkout from the Mac's path inside the VM, is started with the home directory mounted read-only, as Lima does by default: `limactl start --set '.mounts=[{"location":"~"}]' deploy/lima.yaml`; device's `make network` also needs `limactl shell <vm> sudo apk add curl`.
 - The daily job also prunes images unused for a day and runs `fstrim /`, so the VM's disk file shrinks on the Mac.
 - Binder, PSI, zram, cgroup v2 and `nft_tproxy` stay; the two probes check them at every start.
 
 ## Tests
 
-`go test ./deploy` sources `install.sh` with `POPCAN_INSTALL_LIB=1`, which defines its functions and runs nothing, and checks the `daemon.json` merge, the journald and Podman drop-ins, the `syslogd` options and the cleanup job against files in a temporary directory, with stubs for `docker`, `podman`, `journalctl` and `fstrim`. It checks `lima.yaml` too: no mounts, the provision script parses, the caps and the probes are there, and its own cleanup job behaves like the installer's. Booting the VM and running the installer on a host are steps of [docs/RELEASE.md](../docs/RELEASE.md).
+`go test ./deploy` sources a copy of `install.sh` without its last line (`main "$@"`), so it defines the functions and runs nothing, and checks them against files in a temporary directory with stubs for `docker`, `dockerd`, `podman`, `journalctl` and `fstrim`: the `daemon.json` merge (cases, golden files and a property test over generated objects), when `cap_docker_logs` merges, validates, restarts, puts the file back or stops, which caps `cap_logs` picks per engine and init system, the log options of the server's `docker run`, what `uninstall --purge` removes, the journald and Podman drop-ins and the systemd units (golden files in `testdata/`, rewritten with `-update`), the `syslogd` options, and the log budget and cleanup jobs. It checks `lima.yaml` too: no mounts, the provision script parses, the caps, the one-time slimming and the probes are there, and its own jobs behave like the installer's. Booting the VM and running the installer on a host are steps of [docs/RELEASE.md](../docs/RELEASE.md).
