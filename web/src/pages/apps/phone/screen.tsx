@@ -38,10 +38,15 @@ import { audioAvailable, startDeviceAudio } from "../../../lib/device-audio"
 import { rotateScreen } from "../../../lib/device-rotate"
 import { KEY_BACK, KEY_HOME, KEY_POWER, KEY_RECENTS, useDeviceStream } from "../../../lib/device-stream"
 import { canGiveBack, driverOf, forwardsKeys, streamFps } from "../../../lib/devices-model"
+import { fullResolution } from "../../../lib/prefs"
 import { navigate } from "../../../lib/router"
 import { useQuery } from "../../../lib/use-query"
+import { useAnnounceChange } from "../../../shell/announcer"
+import { useShellStatus } from "../../../shell/status"
 import { iconUrl, nameOf, phonePath } from "../../apps-model"
 import { DeviceScreen } from "../../device-screen"
+import { ScreenGestures } from "../../screen-gestures"
+import { stageSaid, type StageSaid } from "../../stage-said"
 import { ErrorLine, Page, Title, useAct, useGoOn, useReloadOn } from "../parts"
 import { DeviceBrowser } from "./browser"
 import { Confirm, PhoneHead, type PhoneProps } from "./parts"
@@ -108,7 +113,14 @@ export function ScreenPage({
   const sound = useSound(setSoundProblem)
   const [removing, setRemoving] = useState<LauncherApp>()
   const features = device.features
-  const stream = useDeviceStream(display, live && known, features.includes("screen"), streamFps(prefs?.mode))
+  const panel = useShellStatus().data?.prefs
+  const stream = useDeviceStream(
+    display,
+    live && known,
+    features.includes("screen"),
+    streamFps(prefs?.mode),
+    fullResolution(panel),
+  )
   const told = useRef(0)
   const present = () => {
     if (display !== 0 || !yours || Date.now() - told.current < PRESENCE_MS) return
@@ -140,8 +152,10 @@ export function ScreenPage({
     [overview.apps],
   )
   const start = () => act("start", () => (device.state === "failed" ? deviceRestart() : deviceStart()))
+  let said: StageSaid = "live"
   let overlay
   if (device.state === "stopped") {
+    said = "asleep"
     overlay = (
       <StageOverlay
         {...kitProps.stageOverlay}
@@ -151,8 +165,10 @@ export function ScreenPage({
       />
     )
   } else if (device.state === "starting") {
+    said = "waking"
     overlay = <StageOverlay {...kitProps.stageOverlay} state="waking" />
   } else if (device.state === "failed" || device.state === "missing") {
+    said = "failed"
     overlay = (
       <StageOverlay
         {...kitProps.stageOverlay}
@@ -163,8 +179,10 @@ export function ScreenPage({
       />
     )
   } else if (!live) {
+    said = "reconnecting"
     overlay = <StageOverlay {...kitProps.stageOverlay} state="reconnecting" />
   } else if (stream.status === "unsupported") {
+    said = "failed"
     overlay = (
       <StageOverlay
         {...kitProps.stageOverlay}
@@ -176,10 +194,20 @@ export function ScreenPage({
       />
     )
   } else if (stream.status !== "live") {
+    said = stream.status === "closed" ? "reconnecting" : "connecting"
     overlay = (
       <StageOverlay {...kitProps.stageOverlay} state={stream.status === "closed" ? "reconnecting" : "connecting"} />
     )
   }
+  useAnnounceChange(said, stageSaid(said))
+  useAnnounceChange(
+    live ? `${driver.driver}:${driver.agent ?? ""}` : undefined,
+    yours
+      ? t("a11y.driver.you")
+      : driver.agent
+        ? t("a11y.driver.agent", { agent: driver.agent })
+        : t("a11y.driver.someone"),
+  )
   const label = t("apps.phone.screen.title")
   return (
     <>
@@ -300,6 +328,7 @@ export function ScreenPage({
         <ErrorLine text={error ?? soundProblem ?? prefsError} />
         {live ? (
           <>
+            <ScreenGestures stream={stream} disabled={!yours} onInput={present} />
             {list.length > 1 ? (
               <SegmentedControl
                 aria-label={t("devices.display.label")}

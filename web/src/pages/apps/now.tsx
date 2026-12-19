@@ -49,9 +49,12 @@ import { kitProps } from "../../i18n/kit.gen"
 import { rotateScreen } from "../../lib/device-rotate"
 import { KEY_BACK, KEY_HOME, useDeviceStream } from "../../lib/device-stream"
 import { forwardsKeys, streamFps } from "../../lib/devices-model"
+import { accessibilityOn, fullResolution } from "../../lib/prefs"
 import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
+import { useAnnounceChange } from "../../shell/announcer"
+import { useShellStatus } from "../../shell/status"
 import { ChatRequest } from "../agent-approval"
 import { chatPath } from "../agent-model"
 import {
@@ -79,6 +82,8 @@ import {
 } from "../apps-model"
 import { DeviceScreen } from "../device-screen"
 import { ScreenFrame } from "../screen-frame"
+import { ScreenGestures } from "../screen-gestures"
+import { stageSaid, type StageSaid } from "../stage-said"
 import { skillPath } from "../skills-model"
 import { lookOf } from "./look"
 import { ErrorLine, startPhone, Title, useAct, useGoOn, useReloadOn, type Act } from "./parts"
@@ -107,11 +112,13 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
   const device = useQuery("device", () => deviceGet())
   const prefs = useQuery("device-prefs:apps", () => devicesPrefsGet())
   useReloadOn(phone.state, device.reload)
+  const panel = useShellStatus().data?.prefs
   const stream = useDeviceStream(
     display ?? 0,
     live && display !== undefined && device.data !== undefined,
     device.data?.features.includes("screen") ?? false,
     streamFps(prefs.data?.mode),
+    fullResolution(panel),
   )
   const yours = state === "you" && display !== undefined
   const told = useRef(0)
@@ -165,8 +172,10 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
     }
   }
   const start = () => act("start", () => startPhone(phone.state))
+  let said: StageSaid | undefined = display === undefined ? undefined : "live"
   let overlay
   if (trouble === "failed" || trouble === "missing") {
+    said = "failed"
     overlay = (
       <StageOverlay
         {...kitProps.stageOverlay}
@@ -177,6 +186,7 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
       />
     )
   } else if (needsStart(trouble)) {
+    said = "asleep"
     overlay = (
       <StageOverlay
         {...kitProps.stageOverlay}
@@ -186,18 +196,33 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
       />
     )
   } else if (trouble === "starting") {
+    said = "waking"
     overlay = <StageOverlay {...kitProps.stageOverlay} state="waking" />
   } else if (trouble === "silent") {
+    said = "reconnecting"
     overlay = <StageOverlay {...kitProps.stageOverlay} state="reconnecting" />
   } else if (display !== undefined && device.error && !device.data) {
+    said = "failed"
     overlay = <StageOverlay {...kitProps.stageOverlay} state="failed" onRetry={device.reload} />
   } else if (display !== undefined && stream.status === "unsupported") {
+    said = "failed"
     overlay = <StageOverlay {...kitProps.stageOverlay} state="failed" description={t("devices.stage.unsupported")} />
   } else if (display !== undefined && stream.status !== "live") {
+    said = stream.status === "closed" ? "reconnecting" : "connecting"
     overlay = (
       <StageOverlay {...kitProps.stageOverlay} state={stream.status === "closed" ? "reconnecting" : "connecting"} />
     )
   }
+  useAnnounceChange(said, said && stageSaid(said))
+  const agentName = row.use && row.use.kind !== "owner" ? row.use.label : undefined
+  useAnnounceChange(
+    state === "you" || state === "agent" ? state : undefined,
+    state === "you"
+      ? t("a11y.driver.you")
+      : agentName
+        ? t("a11y.driver.agent", { agent: agentName })
+        : t("a11y.driver.someone"),
+  )
   const controls = yours ? (
     <StageControls
       {...kitProps.stageControls}
@@ -245,6 +270,7 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
           <ScreenFrame stream={stream} />
         )}
       </LiveScreen>
+      {yours && live && accessibilityOn(panel) ? <ScreenGestures stream={stream} onInput={present} /> : null}
       <ErrorLine text={error} />
     </div>
   )
