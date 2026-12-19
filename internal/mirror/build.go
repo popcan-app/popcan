@@ -19,6 +19,7 @@ type Excluded func(pkg string) bool
 type builder struct {
 	count     int
 	truncated bool
+	seen      map[string]int
 }
 
 // FromTree builds the mirror of one display from ui.tree, where refs name the nodes.
@@ -39,7 +40,7 @@ func FromTree(t deviceapi.Tree, display int, labels Labels, excluded Excluded) S
 
 func fromNode(n deviceapi.Node, window, depth int) *src {
 	s := &src{
-		NodeID: n.Ref, WindowID: window, Role: n.Role, Class: n.Class, Name: n.Name, Text: n.Text, Desc: n.Desc, Hint: n.Hint,
+		NodeID: n.Ref, WindowID: window, ViewID: n.ID, Role: n.Role, Class: n.Class, Name: n.Name, Text: n.Text, Desc: n.Desc, Hint: n.Hint,
 		Package: n.Package, Bounds: n.Bounds, Clickable: n.Clickable, LongClickable: n.LongClickable, Checked: n.Checked,
 		Enabled: n.Enabled, Visible: n.Visible, Focused: n.Focused, Selected: n.Selected, Scrollable: n.Scrollable,
 		Editable: n.Editable, Password: n.Password,
@@ -73,8 +74,9 @@ func build(ws []deviceapi.Window, roots map[int][]*src, truncated bool, labels L
 			continue
 		}
 		mw := Window{ID: "w" + strconv.Itoa(w.WindowID), Kind: kind, Title: textcap.Line(w.Title, maxWindow), Nodes: []Node{}}
+		b.seen = map[string]int{}
 		if w.Package != "" {
-			mw.App = w.Package
+			mw.App, mw.Package = w.Package, w.Package
 			if labels != nil {
 				if l := textcap.Line(labels(w.Package), maxWindow); l != "" {
 					mw.App = l
@@ -176,8 +178,33 @@ func (b *builder) node(s *src, depth int) []Node {
 	if !isLeaf(role) {
 		n.Children = kids
 	}
+	n.Key = b.key(s, role, n.Name)
 	fill(&n, s)
 	return []Node{n}
+}
+
+// key names an element the same way on the next screen and after an update of its app: by its view id, else by its
+// role and name, else by where it is. A second element with the same key in the window gets a number.
+func (b *builder) key(s *src, role, name string) string {
+	k := ""
+	switch v := textcap.Line(s.ViewID, 200); {
+	case v != "":
+		k = "v:" + v
+	case name != "":
+		k = "t:" + role + ":" + name
+	case len(s.Bounds) == 4:
+		k = "b:" + strconv.Itoa(s.Bounds[0]) + "," + strconv.Itoa(s.Bounds[1]) + "," + strconv.Itoa(s.Bounds[2]) + "," + strconv.Itoa(s.Bounds[3])
+	default:
+		return ""
+	}
+	if b.seen == nil {
+		b.seen = map[string]int{}
+	}
+	b.seen[k]++
+	if n := b.seen[k]; n > 1 {
+		k += "#" + strconv.Itoa(n)
+	}
+	return k
 }
 
 func folded(ns []Node) string {

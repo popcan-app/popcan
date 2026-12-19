@@ -61,10 +61,10 @@ func TestTheTreeBecomesADocument(t *testing.T) {
 		t.Fatalf("window: %+v", s.Windows)
 	}
 	b, _ := json.Marshal(s.Windows[0].Nodes)
-	want := `[{"id":"w7:0.0","role":"text","name":"Mom"},` +
-		`{"id":"w7:0.1","role":"button","name":"Send"},` +
-		`{"id":"w7:0.2","role":"textbox","name":"Message","value":"On my way"},` +
-		`{"id":"w7:0.3","role":"checkbox","name":"Silent","checked":false,"disabled":true}]`
+	want := `[{"id":"w7:0.0","key":"t:text:Mom","role":"text","name":"Mom"},` +
+		`{"id":"w7:0.1","key":"t:button:Send","role":"button","name":"Send"},` +
+		`{"id":"w7:0.2","key":"t:textbox:Message","role":"textbox","name":"Message","value":"On my way"},` +
+		`{"id":"w7:0.3","key":"t:checkbox:Silent","role":"checkbox","name":"Silent","checked":false,"disabled":true}]`
 	if string(b) != want {
 		t.Fatalf("nodes:\n%s\nwant\n%s", b, want)
 	}
@@ -90,14 +90,14 @@ func TestSemanticsReachTheMirror(t *testing.T) {
 	}
 	got, _ := json.Marshal(s.Windows[0].Nodes)
 	want := `[{"id":"w3:1","role":"list","actions":["scrollForward"],"children":[` +
-		`{"id":"w3:2","role":"button","name":"Invoice","setSize":40,"posInSet":1,"actions":["longClick"],"customActions":[{"id":9,"label":"Archive"}]},` +
-		`{"id":"w3:3","role":"slider","name":"Volume","state":"Loud","range":{"min":0,"max":10,"value":10}}]}]`
+		`{"id":"w3:2","key":"t:button:Invoice","role":"button","name":"Invoice","setSize":40,"posInSet":1,"actions":["longClick"],"customActions":[{"id":9,"label":"Archive"}]},` +
+		`{"id":"w3:3","key":"t:slider:Volume","role":"slider","name":"Volume","state":"Loud","range":{"min":0,"max":10,"value":10}}]}]`
 	if string(got) != want {
 		t.Fatalf("app:\n%s\nwant\n%s", got, want)
 	}
 	got, _ = json.Marshal(s.Windows[1].Nodes)
-	want = `[{"id":"w4:1","role":"textbox","name":"PIN","required":true,"invalid":true,"error":"Too short","password":true,"textLength":4},` +
-		`{"id":"w4:2","role":"button","name":"More","expanded":false,"actions":["expand"]}]`
+	want = `[{"id":"w4:1","key":"t:textbox:PIN","role":"textbox","name":"PIN","required":true,"invalid":true,"error":"Too short","password":true,"textLength":4},` +
+		`{"id":"w4:2","key":"t:button:More","role":"button","name":"More","expanded":false,"actions":["expand"]}]`
 	if string(got) != want {
 		t.Fatalf("dialog:\n%s\nwant\n%s", got, want)
 	}

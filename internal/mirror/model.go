@@ -7,6 +7,11 @@ import (
 )
 
 const (
+	OriginGuessed   = "guessed"
+	OriginSynthetic = "synthetic"
+)
+
+const (
 	MaxNodes  = 1500
 	maxName   = 500
 	maxValue  = 4000
@@ -37,6 +42,7 @@ type CustomAction struct {
 // Node is one element of the mirror, shaped like the kit's MirrorNode.
 type Node struct {
 	ID            string         `json:"id"`
+	Key           string         `json:"key,omitempty"`
 	Role          string         `json:"role"`
 	Name          string         `json:"name,omitempty"`
 	Description   string         `json:"description,omitempty"`
@@ -59,15 +65,17 @@ type Node struct {
 	PosInSet      int            `json:"posInSet,omitempty"`
 	Actions       []string       `json:"actions,omitempty"`
 	CustomActions []CustomAction `json:"customActions,omitempty"`
+	Origin        string         `json:"origin,omitempty"`
 	Children      []Node         `json:"children,omitempty"`
 }
 
 type Window struct {
-	ID    string `json:"id"`
-	Kind  string `json:"kind"`
-	App   string `json:"app,omitempty"`
-	Title string `json:"title,omitempty"`
-	Nodes []Node `json:"nodes"`
+	ID      string `json:"id"`
+	Kind    string `json:"kind"`
+	App     string `json:"app,omitempty"`
+	Package string `json:"package,omitempty"`
+	Title   string `json:"title,omitempty"`
+	Nodes   []Node `json:"nodes"`
 }
 
 // Screen is what the panel draws: the windows of one display, or why there are none.

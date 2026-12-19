@@ -78,6 +78,7 @@ type BridgeNode struct {
 	Text                    string                `json:"text,omitempty"`
 	Desc                    string                `json:"desc,omitempty"`
 	Hint                    string                `json:"hint,omitempty"`
+	ViewID                  string                `json:"id,omitempty"`
 	Package                 string                `json:"package,omitempty"`
 	Bounds                  []int                 `json:"bounds,omitempty"`
 	Clickable               bool                  `json:"clickable,omitempty"`
@@ -435,6 +436,7 @@ func cleanBridgeNode(n BridgeNode) BridgeNode {
 	for _, s := range []*string{&n.Role, &n.Class, &n.InputType, &n.CheckedState, &n.LiveRegion} {
 		*s = truncate(*s, 64)
 	}
+	n.ViewID = truncate(n.ViewID, 256)
 	for _, s := range []*string{&n.Name, &n.Text, &n.Desc, &n.Hint, &n.StateDescription, &n.SupplementalDescription, &n.Tooltip, &n.PaneTitle, &n.Error} {
 		*s = truncate(*s, maxBridgeText)
 	}
@@ -471,4 +473,34 @@ func cleanBridgeNode(n BridgeNode) BridgeNode {
 		n.TextLength = nil
 	}
 	return n
+}
+
+// Capture is the screen cut to one element, PNG.
+type Capture struct {
+	Bounds []int  `json:"bounds"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	PNG    []byte `json:"png"`
+}
+
+// MaxCapture is the most a picture of one element may weigh.
+const MaxCapture = 4 << 20
+
+// Capture cuts the screen to the element a bridge id or a ref names, its longer side at most maxSize.
+func (c *Client) Capture(ctx context.Context, bridge bool, id string, maxSize int) (Capture, error) {
+	if !ValidNodeID(id) || maxSize <= 0 || maxSize > 4096 {
+		return Capture{}, ErrInvalid
+	}
+	p := map[string]any{"maxSize": maxSize}
+	if bridge {
+		p["nodeId"] = id
+	} else {
+		p["ref"] = id
+	}
+	var out Capture
+	err := c.Call(ctx, "ui.capture", p, &out)
+	if err == nil && (len(out.PNG) == 0 || len(out.PNG) > MaxCapture) {
+		err = ErrProtocol
+	}
+	return out, err
 }
