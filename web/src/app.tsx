@@ -4,6 +4,7 @@ import { agreementsGet, sessionState } from "./api/api.gen"
 import { AgreementsGate } from "./auth/agreements"
 import { SetupOrRecover, SignIn } from "./auth/screens"
 import { t } from "./i18n"
+import { useDocumentTitle } from "./lib/document-title"
 import { movedTo } from "./lib/moved"
 import { match, navigate, useLocation } from "./lib/router"
 import { useQuery } from "./lib/use-query"
@@ -13,7 +14,11 @@ import { PhoneProvider } from "./shell/phone"
 import { StatusProvider } from "./shell/status"
 
 function Loading() {
-  return <div className="grid h-dvh place-items-center text-sm text-muted-foreground">{t("app.loading")}</div>
+  return (
+    <main aria-busy className="grid h-dvh place-items-center text-sm text-muted-foreground">
+      {t("app.loading")}
+    </main>
+  )
 }
 
 function Router() {
@@ -35,9 +40,9 @@ function Router() {
     }
   }
   return (
-    <div className="grid h-dvh place-items-center">
+    <main className="grid h-dvh place-items-center">
       <Empty title={t("app.notFound")} />
-    </div>
+    </main>
   )
 }
 
@@ -48,14 +53,37 @@ export function App() {
   const agreements = useQuery(`agreements:gate:${signedIn}`, () =>
     signedIn ? agreementsGet() : Promise.resolve(undefined),
   )
-  if (!s.data) return <Loading />
   const path = location.split("?")[0]
+  useDocumentTitle(
+    !s.data || s.data.signedIn
+      ? undefined
+      : path === "/setup"
+        ? t("auth.setup.title")
+        : path === "/recover"
+          ? t("auth.recover.title")
+          : t("auth.signIn.title"),
+  )
+  if (!s.data) return <Loading />
   if (path === "/setup" || path === "/recover") {
-    return <SetupOrRecover purpose={path === "/setup" ? "setup" : "recover"} onDone={s.reload} />
+    return (
+      <main>
+        <SetupOrRecover purpose={path === "/setup" ? "setup" : "recover"} onDone={s.reload} />
+      </main>
+    )
   }
-  if (!s.data.signedIn) return <SignIn hasOwner={s.data.hasOwner} passkeys={s.data.passkeys} onDone={s.reload} />
+  if (!s.data.signedIn)
+    return (
+      <main>
+        <SignIn hasOwner={s.data.hasOwner} passkeys={s.data.passkeys} onDone={s.reload} />
+      </main>
+    )
   if (agreements.loading && !agreements.data && !agreements.error) return <Loading />
-  if (agreements.data?.pending) return <AgreementsGate overview={agreements.data} onDone={agreements.reload} />
+  if (agreements.data?.pending)
+    return (
+      <main>
+        <AgreementsGate overview={agreements.data} onDone={agreements.reload} />
+      </main>
+    )
   return (
     <StatusProvider>
       <PhoneProvider>

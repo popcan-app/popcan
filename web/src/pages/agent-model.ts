@@ -2,6 +2,7 @@ import type { BackendStatus, ChatMessage, ToolCallProps } from "@popcan/ui"
 import type { ReactNode } from "react"
 import type {
   AgentStatus,
+  Chat,
   ChatCard,
   ChatItem,
   ChatToolCall,
@@ -278,4 +279,13 @@ export function chatRoute(param: string | undefined): string | undefined {
 export function chatPath(id: string | undefined): string {
   if (id === undefined) return "/agent"
   return `/agent/${id === "" ? NEW_CHAT : encodeURIComponent(id)}`
+}
+
+export type ChatSaid = "working" | "waits" | "failed" | "replied"
+
+/** What a screen reader hears about a chat: whether the agent works, waits for the owner, failed or is done. */
+export function chatSaid(status: Chat["status"], pending: number): ChatSaid {
+  if (pending > 0) return "waits"
+  if (status === "running") return "working"
+  return status === "failed" ? "failed" : "replied"
 }

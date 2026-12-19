@@ -4,6 +4,7 @@ import { MotionProvider } from "@popcan/ui/motion"
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { App } from "./app"
+import { Announcements } from "./shell/announcer"
 import { applyInitialLook } from "./lib/look"
 
 registerCorners()
@@ -15,6 +16,7 @@ if (root) {
     <StrictMode>
       <MotionProvider>
         <App />
+        <Announcements />
       </MotionProvider>
     </StrictMode>,
   )

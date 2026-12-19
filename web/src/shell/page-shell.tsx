@@ -22,9 +22,10 @@ import {
   Toolbar,
 } from "@popcan/ui"
 import { Cylinder, Search } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { settingsPut, type Run } from "../api/api.gen"
 import { t } from "../i18n"
+import { useDocumentTitle } from "../lib/document-title"
 import { sidebarWidth as prefSidebarWidth } from "../lib/prefs"
 import { navigate } from "../lib/router"
 import { useDebounced } from "../lib/use-debounced"
@@ -125,6 +126,22 @@ function Activity({ live, queued, scheduled }: { live: Run[]; queued: Run[]; sch
   )
 }
 
+let shownSection: SectionId | undefined
+
+function useHeadingFocus(section: SectionId) {
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const before = shownSection
+    shownSection = section
+    if (before === undefined || before === section) return
+    const h1 = root.current?.querySelector<HTMLElement>('[data-slot="toolbar-title"] h1')
+    if (!h1) return
+    h1.tabIndex = -1
+    h1.focus({ preventScroll: true })
+  }, [section])
+  return root
+}
+
 const sidebarHeader = (
   <>
     <SidebarBrand logo={<Cylinder />} name="popcan" tagline={t("shell.sidebar.tagline")} />
@@ -165,6 +182,8 @@ export function PageShell({
   const queued = st?.activity.queued ?? []
   const scheduled = st?.activity.scheduled ?? []
   const info = sectionOf(section)
+  const root = useHeadingFocus(section)
+  useDocumentTitle(typeof title === "string" && title ? title : t(`shell.section.${info.id}`), st?.serverName)
   const sidebar = (
     <Sidebar
       header={sidebarHeader}
@@ -213,7 +232,7 @@ export function PageShell({
     </StatusBar>
   )
   return (
-    <div className="h-dvh min-h-0">
+    <div ref={root} className="h-dvh min-h-0">
       <AppWindow
         {...kitProps.appWindow}
         sidebar={sidebar}

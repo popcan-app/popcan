@@ -34,7 +34,7 @@ import {
   TokenList,
 } from "@popcan/ui"
 import { Bot, ChevronDown, KeyRound, MessageSquare, Plus, Square, Trash2 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
   agentChatCancel,
   agentChatCreate,
@@ -59,6 +59,7 @@ import {
 } from "../api/api.gen"
 import { chatCard } from "../cards/chat-cards"
 import { type MessageKey, t, tIf, tOr } from "../i18n"
+import { announce } from "../lib/announcer"
 import { useDeviceStream } from "../lib/device-stream"
 import { streamFps } from "../lib/devices-model"
 import { clock, when } from "../lib/format"
@@ -72,6 +73,8 @@ import { Connections } from "./agent-connections"
 import {
   chatPath,
   chatPick,
+  chatSaid,
+  type ChatSaid,
   chatRoute,
   MCP_SCOPE,
   mcpScopes,
@@ -287,6 +290,16 @@ function PickChip({
   )
 }
 
+function useChatSaid(id: string | undefined, said: ChatSaid | undefined, agent: string) {
+  const last = useRef<{ id?: string; said?: ChatSaid }>({})
+  useEffect(() => {
+    const before = last.current
+    last.current = { id, said }
+    if (!id || !said || before.id !== id || !before.said || before.said === said) return
+    announce(t(`a11y.chat.${said}`, { agent }), said === "waits" ? "assertive" : "polite")
+  }, [id, said, agent])
+}
+
 const outputNotes = () => ({
   cut: t("agentp.tool.cut"),
   images: (count: number) => t("agentp.tool.images", { count }),
@@ -308,6 +321,11 @@ function Chats({
   const byClient = chat?.source === "client"
   const { pick, setPick } = chats
   const conn = chatPick(connections, pick.connection)
+  useChatSaid(
+    id,
+    view.data && chat ? chatSaid(chat.status, view.data.pending.length) : undefined,
+    conn?.name ?? t("agentp.builtIn"),
+  )
   return (
     <div className="grid h-full min-h-0 grid-cols-[minmax(0,16.25rem)_minmax(0,1fr)]">
       <div className="flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
