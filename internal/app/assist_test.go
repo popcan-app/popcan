@@ -1,0 +1,28 @@
+package app
+
+import (
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
+)
+
+func TestAssistTargetIsTheSmallestElementUnderTheTap(t *testing.T) {
+	tree := deviceapi.Tree{Windows: []deviceapi.Window{
+		{WindowID: 1, Display: 0, Type: "application", Layer: 1, Package: "com.whatsapp", Nodes: []deviceapi.Node{
+			{Ref: "w1:0", Text: "Chat with Mom", Bounds: []int{0, 0, 1080, 2400}, Children: []deviceapi.Node{
+				{Ref: "w1:0.0", Desc: "Send", Bounds: []int{900, 2200, 1080, 2400}},
+				{Ref: "w1:0.1", Text: "hunter22", Password: true, Bounds: []int{0, 2200, 900, 2400}},
+			}},
+		}},
+		{WindowID: 2, Display: 1, Type: "application", Layer: 5, Package: "org.other"},
+	}}
+	if name, pkg := TargetIn(tree, 0, "device_tap", 950, 2300); name != "Send" || pkg != "com.whatsapp" {
+		t.Fatalf("%q %q", name, pkg)
+	}
+	if name, _ := TargetIn(tree, 0, "device_tap", 100, 2300); name != "" {
+		t.Fatalf("a password field named %q", name)
+	}
+	if name, pkg := TargetIn(tree, 0, "device_act", 950, 2300); name != "" || pkg != "com.whatsapp" {
+		t.Fatalf("%q %q", name, pkg)
+	}
+}

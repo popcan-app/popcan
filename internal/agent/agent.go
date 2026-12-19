@@ -124,6 +124,8 @@ type Deps struct {
 	Token func(ctx context.Context, id string) (auth.Principal, error)
 	// External runs agent CLIs with their own loop and sign-in; nil when this server cannot.
 	External External
+	// Target names what a device step of an assist chat touches, so a risky one waits for the owner.
+	Target AssistTarget
 	// Workspace gives external agents their drafts as files; nil runs them without.
 	Workspace Workspace
 }
@@ -138,7 +140,7 @@ type Workspace interface {
 type Chat struct {
 	ID           string `json:"id"`
 	Title        string `json:"title"`
-	Source       string `json:"source" enum:"chat,task,repair,client"`
+	Source       string `json:"source" enum:"chat,task,repair,client,assist"`
 	Client       string `json:"client,omitempty" doc:"The API client that opened the chat with its token and the only one that writes in it"`
 	Token        string `json:"-"`
 	TaskID       string `json:"taskId,omitempty"`
@@ -634,7 +636,7 @@ func (j *job) used(ctx context.Context, t usage.Tokens) {
 // perform runs one tool call: the step shown live, the owner's approval, then the tool with its scope, lease and skill checks.
 // The error is only the run's own end; everything the agent should read is a failed result.
 func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (res toolbox.Result, failed bool, err error) {
-	ctx = chatref.With(ctx, chatref.Ref{Chat: j.l.chat.ID, Agent: j.l.name, Connection: j.l.conn, External: j.l.external, Client: j.caller.Client, Event: j.l.chat.steeredBy()})
+	ctx = chatref.With(ctx, chatref.Ref{Chat: j.l.chat.ID, Agent: j.l.name, Connection: j.l.conn, External: j.l.external, Client: j.caller.Client, Event: j.l.chat.steeredBy(), Assist: j.l.chat.Source == SourceAssist})
 	j.s.step(j.l, name)
 	if t, ok := j.s.d.Box.Find(name); ok && t.Group == toolbox.GroupCard || j.l.chat.byClient() && slices.Contains(clientTools, name) {
 		return toolbox.Result{Text: toolbox.Message(toolbox.ErrUnknownTool)}, true, nil
@@ -660,6 +662,9 @@ func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (r
 func (j *job) builtin(ctx context.Context, history []Message) error {
 	s, id, p := j.s, j.l.chat.ID, j.p
 	system := SystemPrompt(j.st.Rules)
+	if j.l.chat.Source == SourceAssist {
+		system += assistPrompt
+	}
 	if j.l.chat.byClient() {
 		system += clientPrompt(j.l.chat.Client)
 	}

@@ -134,6 +134,8 @@ type InboxItem struct {
 	Asleep bool `json:"deviceAsleep,omitempty" doc:"The phone is stopped; a reply or action starts it first"`
 
 	CanExtend bool `json:"canExtend,omitempty" doc:"The owner may give this pending request more time"`
+
+	VoiceCode string `json:"voiceCode,omitempty" doc:"Two digits shown on a pending approval: saying \"confirm\" and them allows it by voice"`
 }
 
 type Resolution struct {
@@ -655,6 +657,9 @@ func toItem(r db.InboxItem) InboxItem {
 	if r.Status == StatusPending {
 		it.Nonce = r.Nonce
 		it.NeedsYou = true
+		if it.Kind == KindApproval {
+			it.VoiceCode = VoiceCode(r.Nonce)
+		}
 	}
 	if it.Reply && r.AnsweredAt == 0 {
 		it.NeedsYou = true
@@ -1274,4 +1279,15 @@ func (s *Service) Run(ctx context.Context, every time.Duration) {
 			s.Sweep(ctx)
 		}
 	}
+}
+
+// VoiceCode is the two digits, 1 to 9 so that no "oh" or "zero" is misheard, that the owner says with "confirm" to
+// allow a pending approval by voice. They come from the request's nonce, so a new request gets new digits; the panel
+// matches them in its fixed grammar, never through a model.
+func VoiceCode(nonce string) string {
+	if nonce == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("voice\x00" + nonce))
+	return string([]byte{'1' + sum[0]%9, '1' + sum[1]%9})
 }

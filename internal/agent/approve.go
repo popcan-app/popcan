@@ -129,7 +129,11 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	t, ok := s.d.Box.Find(name)
 	// A schedule and an app outlive the chat, so a message may not plant one.
 	plants := chat.Event != "" && outlives(t.Name, args)
-	if !ok || !caller.Can(t.Scope) || !plants && !Risky(t, caller, args) {
+	title, assisted := "", false
+	if ok && chat.Source == SourceAssist && caller.Can(t.Scope) {
+		title, assisted = s.assistStep(ctx, t, args)
+	}
+	if !ok || !caller.Can(t.Scope) || !plants && !assisted && !Risky(t, caller, args) {
 		return nil
 	}
 	a := Approval{
@@ -149,6 +153,16 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	if chat.Event != "" {
 		// Whoever sent what started this chat had a say in its steps, so no standing answer covers them.
 		a.Body, a.GrantKey, a.OnlyOwner = "Task: "+chat.Title+", started by "+eventName(chat.Event), "", true
+		if ask == AskNever {
+			ask = AskInbox
+		}
+	}
+	if chat.Source == SourceAssist {
+		// The owner said this goal aloud and may not see the screen: each risky step is theirs to allow, every time.
+		a.Body, a.GrantKey, a.OnlyOwner = "Assist: "+chat.Title, "", true
+		if title != "" {
+			a.Title = title
+		}
 		if ask == AskNever {
 			ask = AskInbox
 		}

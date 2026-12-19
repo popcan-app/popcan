@@ -170,6 +170,7 @@ func Register(s *api.Server, svc *Service) {
 				Title      string `json:"title,omitempty" maxLength:"120"`
 				Text       string `json:"text,omitempty" maxLength:"16000"`
 				Connection string `json:"connection,omitempty" maxLength:"40"`
+				Assist     bool   `json:"assist,omitempty" doc:"A goal the owner said aloud: the agent reports each step in a sentence, and every risky step waits for the owner in the Inbox, whatever is automatic elsewhere (owner only)"`
 			}
 		},
 		) (*chatOut, error) {
@@ -188,7 +189,14 @@ func Register(s *api.Server, svc *Service) {
 			if title == "" {
 				title = in.Body.Text
 			}
-			c, err := svc.Create(ctx, title, SourceChat, "")
+			source := SourceChat
+			if in.Body.Assist {
+				if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" {
+					return nil, huma.Error403Forbidden("assist is for the owner's panel session")
+				}
+				source = SourceAssist
+			}
+			c, err := svc.Create(ctx, title, source, "")
 			if err != nil {
 				return nil, errHTTP(err)
 			}

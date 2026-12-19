@@ -33,6 +33,7 @@ import (
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/ddns"
 	"github.com/popcan-app/popcan/internal/devices/fake"
+	"github.com/popcan-app/popcan/internal/fixes"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/gitssh"
 	"github.com/popcan-app/popcan/internal/googleaccounts"
@@ -108,6 +109,7 @@ type App struct {
 	netApply           atomic.Pointer[netapply.Applier]
 	perms              *permpolicy.Applier
 	closers            []func() error
+	fixes              *fixes.Service
 
 	// telephony are providers that take the place of the built-in ones of their kind.
 	telephony       []telephony.Provider

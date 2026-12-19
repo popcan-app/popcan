@@ -1006,3 +1006,17 @@ func TestAPaymentNeverGetsAStandingYes(t *testing.T) {
 		t.Fatal("a payment got a standing yes")
 	}
 }
+
+func TestVoiceCodesAreTwoDigitsFromOneToNine(t *testing.T) {
+	seen := map[string]bool{}
+	for i := range 500 {
+		c := VoiceCode(strings.Repeat("n", i+1))
+		if len(c) != 2 || c[0] < '1' || c[0] > '9' || c[1] < '1' || c[1] > '9' {
+			t.Fatalf("%q", c)
+		}
+		seen[c] = true
+	}
+	if len(seen) < 60 || VoiceCode("") != "" || VoiceCode("nonce") != "18" {
+		t.Fatalf("spread %d", len(seen))
+	}
+}

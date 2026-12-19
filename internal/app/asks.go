@@ -152,7 +152,7 @@ func askerKey(c toolbox.Caller) string { return c.Kind + ":" + c.ID }
 
 // asker ties a request to the caller and, inside an agent chat, to that chat, so another chat cannot read its answer.
 func asker(ctx context.Context, c toolbox.Caller) asks.Caller {
-	return asks.Caller{Key: askerKey(c), Label: asking(ctx, c.Label), Chat: chatref.Chat(ctx), Unattended: c.Unattended, OnlyOwner: c.Client != ""}
+	return asks.Caller{Key: askerKey(c), Label: asking(ctx, c.Label), Chat: chatref.Chat(ctx), Unattended: c.Unattended, OnlyOwner: c.Client != "" || chatref.Assist(ctx)}
 }
 
 func (o ownerAsk) Ask(ctx context.Context, c toolbox.Caller, q toolbox.Question) (asks.Ask, error) {

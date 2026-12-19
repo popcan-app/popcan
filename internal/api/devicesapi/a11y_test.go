@@ -14,19 +14,22 @@ import (
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
+	"github.com/popcan-app/popcan/internal/fixes"
+	"github.com/popcan-app/popcan/internal/mirror"
 )
 
 type a11yMsg struct {
-	Type     string `json:"type"`
-	Source   string `json:"source"`
-	ReadOnly bool   `json:"readOnly"`
-	Agent    string `json:"agent"`
-	Seq      int    `json:"seq"`
-	Code     string `json:"code"`
-	Paused   string `json:"paused"`
-	App      string `json:"app"`
-	Text     string `json:"text"`
-	ID       string `json:"id"`
+	Type     string               `json:"type"`
+	Source   string               `json:"source"`
+	ReadOnly bool                 `json:"readOnly"`
+	Agent    string               `json:"agent"`
+	Seq      int                  `json:"seq"`
+	Code     string               `json:"code"`
+	Paused   string               `json:"paused"`
+	App      string               `json:"app"`
+	Text     string               `json:"text"`
+	ID       string               `json:"id"`
+	Commands []fixes.VoiceCommand `json:"commands"`
 	Windows  []struct {
 		Kind  string `json:"kind"`
 		App   string `json:"app"`
@@ -244,5 +247,60 @@ func TestA11yInputIsChecked(t *testing.T) {
 	m, err := DecodeA11yIn([]byte(`{"type":"act","id":"w1:2","role":"slider","name":"Volume","action":"setProgress","value":1}`))
 	if err != nil || m.Value == nil || *m.Value != v {
 		t.Fatalf("%+v %v", m, err)
+	}
+}
+
+type fakeRepair struct {
+	fixes []fixes.Fix
+}
+
+func (f fakeRepair) Of(context.Context, string) ([]fixes.Fix, error) { return f.fixes, nil }
+func (fakeRepair) Guesses(context.Context, string, int64) map[string]string {
+	return nil
+}
+func (fakeRepair) Guess(context.Context, fixes.GuessRequest) {}
+func (fakeRepair) Recognize(_ context.Context, _ []byte, w, h int) ([]mirror.Node, error) {
+	return []mirror.Node{{ID: "s:1", Role: "button", Name: "Play", Bounds: []int{0, 0, w / 2, h / 2}, Origin: mirror.OriginSynthetic}}, nil
+}
+func (fakeRepair) Guessing(context.Context) bool    { return true }
+func (fakeRepair) Recognizing(context.Context) bool { return true }
+
+func TestA11yRepairsScreensTheOwnerFixed(t *testing.T) {
+	r := fakeRepair{fixes: []fixes.Fix{
+		{ID: "fix_1", Kind: fixes.Rename, Target: "t:button:Notes", Name: "My notes"},
+		{ID: "fix_2", Kind: fixes.Command, Phrase: "next", Gesture: &fixes.Gesture{Kind: "swipe", X: 0.9, Y: 0.5, X2: 0.1, Y2: 0.5}},
+	}}
+	e, id := a11yEnv(t, Options{Repair: r})
+	c := dialA11y(t, e)
+	s := c.until("screen")
+	if s.Windows[0].Nodes[0].Name != "My notes" || len(s.Commands) != 1 || s.Commands[0].Phrase != "next" {
+		t.Fatalf("screen %+v", s)
+	}
+	c.send(`{"type":"act","seq":1,"id":"w1:0.0","role":"button","name":"My notes","action":"click"}`)
+	if m := c.until("done"); m.Seq != 1 {
+		t.Fatalf("%+v", m)
+	}
+	c.send(`{"type":"gesture","seq":2,"gesture":{"kind":"swipe","x":0.9,"y":0.5,"x2":0.1,"y2":0.5}}`)
+	if m := c.until("done"); m.Seq != 2 || !slices.Contains(e.p.Device(id).Calls(), "input.swipe") {
+		t.Fatalf("%+v", m)
+	}
+	c.send(`{"type":"recognize","seq":3}`)
+	if m := c.until("done"); m.Seq != 3 {
+		t.Fatalf("%+v", m)
+	}
+	for {
+		s = c.until("screen")
+		if n := s.Windows[0].Nodes; len(n) > 2 && n[len(n)-1].ID == "s:1" {
+			break
+		}
+	}
+	c.send(`{"type":"act","seq":4,"id":"s:1","role":"button","name":"Play","action":"click"}`)
+	if m := c.until("done"); m.Seq != 4 || !slices.Contains(e.p.Device(id).Calls(), "input.tap") {
+		t.Fatalf("%+v", m)
+	}
+	for _, bad := range []string{`{"type":"gesture","gesture":{"kind":"tap","x":3,"y":0}}`, `{"type":"gesture"}`} {
+		if _, err := DecodeA11yIn([]byte(bad)); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
 	}
 }

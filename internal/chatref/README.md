@@ -5,3 +5,5 @@ The agent chat a piece of work belongs to, carried in a `context.Context`. `inte
 `Client` is the API token that opened the chat with `agent_chat`, empty for the owner's chats. It can only take rights away: what carries it waits for the owner (DECISIONS 145).
 
 `Event` is the kind of event a hook started the chat on, empty elsewhere and in repairs. It can only take rights away too: payments, sends, deletes and changes of skills asked for there wait for the owner (DECISIONS 151).
+
+`Assist` marks an assist chat (DECISIONS 188). It can only take rights away too: every risky step of such a chat waits for the owner, drafts are reviewed and no approval can be granted for always.

@@ -1,0 +1,180 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/api/devicesapi"
+	"github.com/popcan-app/popcan/internal/assist"
+	"github.com/popcan-app/popcan/internal/codes"
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/fixes"
+	"github.com/popcan-app/popcan/internal/mirror"
+	"github.com/popcan-app/popcan/internal/webcontent"
+)
+
+const targetWait = 10 * time.Second
+
+// lateRepair is the mirror's repair before the models are wired: the device API is registered first.
+type lateRepair struct{ a *App }
+
+func (r lateRepair) f() *fixes.Service { return r.a.fixes }
+
+func (r lateRepair) Of(ctx context.Context, pkg string) ([]fixes.Fix, error) {
+	if f := r.f(); f != nil {
+		return f.Of(ctx, pkg)
+	}
+	return nil, nil
+}
+
+func (r lateRepair) Guesses(ctx context.Context, pkg string, version int64) map[string]string {
+	if f := r.f(); f != nil {
+		return f.Guesses(ctx, pkg, version)
+	}
+	return nil
+}
+
+func (r lateRepair) Guess(ctx context.Context, g fixes.GuessRequest) {
+	if f := r.f(); f != nil {
+		f.Guess(ctx, g)
+	}
+}
+
+func (r lateRepair) Recognize(ctx context.Context, pic []byte, w, h int) ([]mirror.Node, error) {
+	if f := r.f(); f != nil {
+		return f.Recognize(ctx, pic, w, h)
+	}
+	return nil, fixes.ErrUnset
+}
+
+func (r lateRepair) Guessing(ctx context.Context) bool {
+	return r.f() != nil && r.a.Settings.Bool(ctx, "a11y.guessLabels")
+}
+
+func (r lateRepair) Recognizing(ctx context.Context) bool {
+	return r.f() != nil && r.a.Settings.Bool(ctx, "a11y.recognize")
+}
+
+func (a *App) repairOptions(o *devicesapi.Options) {
+	o.Repair = lateRepair{a}
+	o.Reader = func(ctx context.Context, display int) (devicesapi.ReaderPage, error) {
+		w := webcontent.New(a.Fleet)
+		p, err := w.Page(ctx, display, agenttools.PageOptions{Format: "markdown", MaxBytes: 256 << 10})
+		if err != nil {
+			return devicesapi.ReaderPage{}, err
+		}
+		f, err := w.Page(ctx, display, agenttools.PageOptions{Page: p.ID, Format: "forms"})
+		if err != nil {
+			f = agenttools.Page{}
+		}
+		return devicesapi.ReaderOf(p, f.Forms), nil
+	}
+	o.Code = func(ctx context.Context) (string, string, bool) {
+		if a.Surfaces.Codes == nil {
+			return "", "", false
+		}
+		l, err := a.Surfaces.Codes.List(ctx, codes.Access{Allowed: true})
+		if err != nil || len(l.Items) == 0 {
+			return "", "", false
+		}
+		c := l.Items[0]
+		return c.Code, c.Sender, true
+	}
+}
+
+// wireA11y gives the accessibility features their models: the owner's fixes, guessed labels and recognised screens
+// through the role vision, and spoken requests through the role fast.
+func (a *App) wireA11y(ctx context.Context) {
+	ag := &a.Agents
+	a.fixes = fixes.New(fixes.Deps{Store: a.Store, AI: ag.Models, Roles: ag.Models, Settings: a.Settings, Log: a.Log})
+	fixes.Register(a.API, a.fixes)
+	as := assist.New(assist.Deps{AI: ag.Models, Settings: a.Settings, Store: a.Store, Log: a.Log, Apps: func(ctx context.Context) ([]assist.App, error) {
+		var out []assist.App
+		err := a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
+			apps, err := c.Apps(ctx, false)
+			for _, x := range apps {
+				out = append(out, assist.App{Package: x.Package, Label: x.Label})
+			}
+			return err
+		})
+		return out, err
+	}})
+	assist.Register(a.API, as)
+}
+
+// assistTarget names what a tap of an assist chat lands on and its app, from the screen as it stands: the text of the
+// smallest element under the point. An act names its element by selector, so only the app is looked up.
+func (a *App) assistTarget(ctx context.Context, tool string, args json.RawMessage) (string, string) {
+	var in struct {
+		Display *int `json:"display"`
+		X       int  `json:"x"`
+		Y       int  `json:"y"`
+		X1      *int `json:"x1"`
+		Y1      *int `json:"y1"`
+	}
+	if json.Unmarshal(args, &in) != nil || a.Fleet == nil {
+		return "", ""
+	}
+	if in.X1 != nil && in.Y1 != nil {
+		in.X, in.Y = *in.X1, *in.Y1
+	}
+	display := 0
+	if in.Display != nil {
+		display = *in.Display
+	}
+	ctx, cancel := context.WithTimeout(ctx, targetWait)
+	defer cancel()
+	var t deviceapi.Tree
+	if a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
+		var err error
+		t, err = c.Tree(ctx, &display, true)
+		return err
+	}) != nil {
+		return "", ""
+	}
+	return TargetIn(t, display, tool, in.X, in.Y)
+}
+
+// TargetIn finds the element under a point and the app of the topmost application window of the display.
+func TargetIn(t deviceapi.Tree, display int, tool string, x, y int) (string, string) {
+	pkg, layer := "", -1
+	for _, w := range t.Windows {
+		if w.Display == display && w.Type == "application" && w.Layer > layer {
+			pkg, layer = w.Package, w.Layer
+		}
+	}
+	if tool == "device_act" || tool == "device_key" {
+		return "", pkg
+	}
+	best, area := "", -1
+	var walk func(ns []deviceapi.Node)
+	walk = func(ns []deviceapi.Node) {
+		for _, n := range ns {
+			b := n.Bounds
+			if len(b) == 4 && x >= b[0] && x < b[2] && y >= b[1] && y < b[3] {
+				text := n.Name
+				if text == "" {
+					text = n.Text
+				}
+				if text == "" {
+					text = n.Desc
+				}
+				if a := (b[2] - b[0]) * (b[3] - b[1]); text != "" && (area < 0 || a <= area) {
+					best, area = text, a
+				}
+				if n.Password {
+					best = ""
+				}
+			}
+			walk(n.Children)
+		}
+	}
+	for _, w := range t.Windows {
+		if w.Display == display {
+			walk(w.Nodes)
+		}
+	}
+	return best, pkg
+}

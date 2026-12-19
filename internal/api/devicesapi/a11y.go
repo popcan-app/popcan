@@ -7,13 +7,17 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
 	"github.com/coder/websocket"
 
+	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/fixes"
 	"github.com/popcan-app/popcan/internal/mirror"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -33,16 +37,17 @@ var a11yGlobals = []string{"back", "home", "recents", "notifications"}
 
 // A11yIn is a message of the panel on the accessibility socket.
 type A11yIn struct {
-	Type     string   `json:"type"`
-	Seq      int      `json:"seq"`
-	ID       string   `json:"id"`
-	Role     string   `json:"role"`
-	Name     string   `json:"name"`
-	Action   string   `json:"action"`
-	Text     string   `json:"text"`
-	Value    *float64 `json:"value"`
-	CustomID *int     `json:"customId"`
-	Focused  bool     `json:"focused"`
+	Type     string         `json:"type"`
+	Seq      int            `json:"seq"`
+	ID       string         `json:"id"`
+	Role     string         `json:"role"`
+	Name     string         `json:"name"`
+	Action   string         `json:"action"`
+	Text     string         `json:"text"`
+	Value    *float64       `json:"value"`
+	CustomID *int           `json:"customId"`
+	Focused  bool           `json:"focused"`
+	Gesture  *fixes.Gesture `json:"gesture"`
 }
 
 var mirrorActions = []string{"click", "setText", "commit", "setProgress", "focus", "custom", "longClick", "expand", "collapse", "dismiss", "copy", "cut", "paste", "scrollForward", "scrollBackward"}
@@ -53,7 +58,14 @@ func DecodeA11yIn(b []byte) (A11yIn, error) {
 		return A11yIn{}, errInvalidA11y
 	}
 	switch m.Type {
-	case "presence":
+	case "presence", "recognize":
+	case "gesture":
+		if m.Gesture == nil {
+			return A11yIn{}, errInvalidA11y
+		}
+		if _, err := fixes.Check(fixes.Fix{Package: "a.b", Kind: fixes.Command, Phrase: "x", Gesture: m.Gesture}); err != nil {
+			return A11yIn{}, errInvalidA11y
+		}
 	case "global":
 		if !slices.Contains(a11yGlobals, m.Action) {
 			return A11yIn{}, errInvalidA11y
@@ -86,12 +98,14 @@ const (
 )
 
 type a11yScreen struct {
-	Type      string          `json:"type"`
-	Source    string          `json:"source"`
-	Windows   []mirror.Window `json:"windows"`
-	Truncated bool            `json:"truncated,omitempty"`
-	Paused    string          `json:"paused,omitempty"`
-	App       string          `json:"app,omitempty"`
+	Type      string               `json:"type"`
+	Source    string               `json:"source"`
+	Windows   []mirror.Window      `json:"windows"`
+	Truncated bool                 `json:"truncated,omitempty"`
+	Paused    string               `json:"paused,omitempty"`
+	App       string               `json:"app,omitempty"`
+	Package   string               `json:"package,omitempty"`
+	Commands  []fixes.VoiceCommand `json:"commands,omitempty"`
 }
 
 type a11yState struct {
@@ -117,16 +131,24 @@ type a11ySession struct {
 	display int
 	bridge  bool
 	mask    *signin.Mask
+	owner   bool
+	dirty   chan struct{}
 
 	mu     sync.Mutex
 	screen mirror.Screen
 	state  *mirror.Bridge
 	labels map[string]string
 	asked  time.Time
-	agent  string
-	held   bool
-	sent   []byte
-	stop   func()
+	cmds   []fixes.VoiceCommand
+	synth  *synthetic
+
+	versions    map[string]int64
+	versioned   time.Time
+	recognizing atomic.Bool
+	agent       string
+	held        bool
+	sent        []byte
+	stop        func()
 }
 
 func (h *Handler) a11y(w http.ResponseWriter, r *http.Request) {
@@ -164,7 +186,8 @@ func (h *Handler) a11y(w http.ResponseWriter, r *http.Request) {
 	ws.SetReadLimit(maxA11yIn)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	s := &a11ySession{h: h, ws: ws, c: client, display: display, bridge: client.Hello().Has(deviceapi.FeatureUIBridge), mask: h.hidden(ctx), state: mirror.NewBridge(display)}
+	p, _ := api.PrincipalFrom(ctx)
+	s := &a11ySession{h: h, ws: ws, c: client, display: display, bridge: client.Hello().Has(deviceapi.FeatureUIBridge), mask: h.hidden(ctx), owner: p.Kind == "owner", dirty: make(chan struct{}, 1), state: mirror.NewBridge(display)}
 	defer s.away()
 	if s.bridge {
 		h.subscribeUI(ctx, client, display, true)
@@ -261,6 +284,16 @@ func (s *a11ySession) run(ctx context.Context, acts <-chan A11yIn) {
 		case <-ctx.Done():
 			return
 		case m := <-acts:
+			if m.Type == "recognize" {
+				go func() {
+					note := a11yNote{Type: "done", Seq: m.Seq}
+					if err := s.recognize(ctx); err != nil {
+						note = a11yNote{Type: "error", Seq: m.Seq, Code: a11yCode(err)}
+					}
+					_ = writeJSON(ctx, s.ws, note)
+				}()
+				continue
+			}
 			err := s.act(ctx, m)
 			note := a11yNote{Type: "done", Seq: m.Seq}
 			if err != nil {
@@ -291,6 +324,9 @@ func (s *a11ySession) act(ctx context.Context, m A11yIn) error {
 		return errRejected
 	}
 	s.h.m.Touch()
+	if m.Type == "gesture" {
+		return s.gesture(ctx, *m.Gesture)
+	}
 	if m.Type == "global" {
 		if s.bridge {
 			_, err := s.c.UIGlobal(ctx, m.Action, s.display)
@@ -298,8 +334,15 @@ func (s *a11ySession) act(ctx context.Context, m A11yIn) error {
 		}
 		return s.c.Key(ctx, s.display, map[string]int{"back": 4, "home": 3, "recents": 187, "notifications": 83}[m.Action], 0, false)
 	}
-	if err := s.check(ctx, m); err != nil {
+	n, err := s.check(ctx, m)
+	if err != nil {
 		return err
+	}
+	if n.Origin == mirror.OriginSynthetic {
+		return s.actSynthetic(ctx, m, n)
+	}
+	if strings.HasPrefix(n.ID, "g:") {
+		return errUnsupported
 	}
 	a := deviceapi.BridgeAct{Action: m.Action}
 	if s.bridge {
@@ -329,12 +372,12 @@ func (s *a11ySession) act(ctx context.Context, m A11yIn) error {
 	if !s.bridge && !slices.Contains([]string{"click", "longClick", "setText", "scrollForward", "scrollBackward"}, a.Action) {
 		return errUnsupported
 	}
-	_, err := s.c.BridgeAct(ctx, a)
+	_, err = s.c.BridgeAct(ctx, a)
 	return err
 }
 
 // check refuses an act on an element that is no longer what the panel showed.
-func (s *a11ySession) check(ctx context.Context, m A11yIn) error {
+func (s *a11ySession) check(ctx context.Context, m A11yIn) (mirror.Node, error) {
 	var screen mirror.Screen
 	if s.bridge {
 		s.mu.Lock()
@@ -343,25 +386,25 @@ func (s *a11ySession) check(ctx context.Context, m A11yIn) error {
 	} else {
 		t, err := s.c.Tree(ctx, &s.display, true)
 		if err != nil {
-			return err
+			return mirror.Node{}, err
 		}
-		screen = s.build(ctx, func(l mirror.Labels, ex mirror.Excluded) mirror.Screen {
+		screen, _ = s.build(ctx, func(l mirror.Labels, ex mirror.Excluded) mirror.Screen {
 			return mirror.FromTree(s.mask.Tree(t), s.display, l, ex)
 		})
 	}
 	if screen.Paused != "" {
-		return errReadOnly
+		return mirror.Node{}, errReadOnly
 	}
 	n, ok := screen.Find(m.ID)
 	switch {
 	case !ok:
-		return errGone
+		return mirror.Node{}, errGone
 	case !mirror.Same(n, mirror.Expect{Role: m.Role, Name: m.Name}):
-		return errStale
+		return mirror.Node{}, errStale
 	case n.Disabled && m.Action != "focus":
-		return errRejected
+		return mirror.Node{}, errRejected
 	}
-	return nil
+	return n, nil
 }
 
 func (s *a11ySession) holder() (string, bool) {
@@ -371,7 +414,7 @@ func (s *a11ySession) holder() (string, bool) {
 	return s.h.holder(s.display)
 }
 
-func (s *a11ySession) build(ctx context.Context, f func(mirror.Labels, mirror.Excluded) mirror.Screen) mirror.Screen {
+func (s *a11ySession) build(ctx context.Context, f func(mirror.Labels, mirror.Excluded) mirror.Screen) (mirror.Screen, []fixes.VoiceCommand) {
 	excluded := map[string]bool{}
 	if s.h.excluded != nil {
 		for _, p := range s.h.excluded(ctx) {
@@ -379,10 +422,14 @@ func (s *a11ySession) build(ctx context.Context, f func(mirror.Labels, mirror.Ex
 		}
 	}
 	out := f(s.label(ctx), func(p string) bool { return excluded[p] })
+	cmds := s.repair(ctx, &out)
 	if s.mask.Active() {
 		maskScreen(s.mask, out.Windows)
+		for i := range cmds {
+			cmds[i].Name = maskField(s.mask, cmds[i].Name)
+		}
 	}
-	return out
+	return out, cmds
 }
 
 func (s *a11ySession) label(ctx context.Context) mirror.Labels {
@@ -465,6 +512,8 @@ func (s *a11ySession) loop(ctx context.Context, events <-chan deviceapi.Event) {
 					cancel()
 				}
 			}
+		case <-s.dirty:
+			dirty = true
 		case <-driver.C:
 			s.sendState(ctx, false)
 			if s.bridge {
@@ -549,6 +598,7 @@ func (s *a11ySession) say(ctx context.Context, text, politeness string) {
 
 func (s *a11ySession) refresh(ctx context.Context) bool {
 	var screen mirror.Screen
+	var cmds []fixes.VoiceCommand
 	if s.bridge {
 		s.mu.Lock()
 		ready := s.state.Ready()
@@ -563,7 +613,7 @@ func (s *a11ySession) refresh(ctx context.Context) bool {
 		for _, p := range pkgs {
 			label(p)
 		}
-		screen = s.build(ctx, func(_ mirror.Labels, ex mirror.Excluded) mirror.Screen {
+		screen, cmds = s.build(ctx, func(_ mirror.Labels, ex mirror.Excluded) mirror.Screen {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			return s.state.Screen(func(p string) string { return s.labels[p] }, ex)
@@ -575,15 +625,22 @@ func (s *a11ySession) refresh(ctx context.Context) bool {
 		if err != nil {
 			return s.c.Err() == nil
 		}
-		screen = s.build(ctx, func(l mirror.Labels, ex mirror.Excluded) mirror.Screen {
+		screen, cmds = s.build(ctx, func(l mirror.Labels, ex mirror.Excluded) mirror.Screen {
 			return mirror.FromTree(s.mask.Tree(t), s.display, l, ex)
 		})
 	}
-	return s.send(ctx, screen)
+	ok := s.send(ctx, screen, cmds)
+	if ok {
+		s.guess(ctx, screen)
+	}
+	return ok
 }
 
-func (s *a11ySession) send(ctx context.Context, screen mirror.Screen) bool {
-	msg := a11yScreen{Type: "screen", Source: s.source(), Windows: screen.Windows, Truncated: screen.Truncated, Paused: screen.Paused}
+func (s *a11ySession) send(ctx context.Context, screen mirror.Screen, cmds []fixes.VoiceCommand) bool {
+	msg := a11yScreen{Type: "screen", Source: s.source(), Windows: screen.Windows, Truncated: screen.Truncated, Paused: screen.Paused, Commands: cmds}
+	if screen.Paused == "" {
+		msg.Package = screen.Package
+	}
 	if screen.Paused != "" && screen.Package != "" {
 		msg.App = screen.Package
 		if l := textcap.Line(s.label(ctx)(screen.Package), 200); l != "" {
@@ -595,7 +652,7 @@ func (s *a11ySession) send(ctx context.Context, screen mirror.Screen) bool {
 		return false
 	}
 	s.mu.Lock()
-	s.screen = screen
+	s.screen, s.cmds = screen, cmds
 	same := slices.Equal(b, s.sent)
 	if !same {
 		s.sent = b

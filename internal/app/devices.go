@@ -101,6 +101,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 		o.AppForwarding = a.Surfaces.Inbox
 	}
 	a.a11yOptions(&o)
+	a.repairOptions(&o)
 	devicesapi.Register(a.API, m, o)
 	a.wireA11ySync(ctx, m)
 	a.wireDiskUse(m)

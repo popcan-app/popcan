@@ -207,7 +207,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Hide:       a.hide,
 		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		ReviewDrafts: func(ctx context.Context) bool {
-			return chatref.Client(ctx) != "" || chatref.Event(ctx) != "" || !a.Settings.Bool(ctx, "approvals.auto")
+			return chatref.Client(ctx) != "" || chatref.Event(ctx) != "" || chatref.Assist(ctx) || !a.Settings.Bool(ctx, "approvals.auto")
 		},
 		AutoPays: func(ctx context.Context) bool { return a.Settings.Bool(ctx, "approvals.pays") },
 	}, now)
@@ -365,7 +365,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		},
 	}))
 
-	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers}
+	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget}
 	if a.Surfaces.Stash != nil {
 		deps.Secrets = stash.New(a.Surfaces.Stash)
 	}
@@ -399,6 +399,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ext.Start(ag.Agent.ExternalEnabled(ctx))
 	agent.Register(a.API, ag.Agent)
 	a.wireVoice(ctx)
+	a.wireA11y(ctx)
 	a.Shell.Add(ag.Agent)
 	ag.Tasks.SetAgent(ag.Agent)
 	ag.Agent.OnFinish(func(c agent.Chat) {

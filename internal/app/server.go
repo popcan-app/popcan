@@ -21,10 +21,10 @@ const (
 
 var panelPrefs = []string{
 	"a11y.contrast", "a11y.density", "a11y.forwardTab", "a11y.fullResolution", "a11y.keys.back", "a11y.keys.home", "a11y.keys.notifications",
-	"a11y.keys.recents", "a11y.keys.view", "a11y.mode", "a11y.reduceMotion", "a11y.releaseKey", "a11y.toastTimeout", "a11y.view",
+	"a11y.keys.recents", "a11y.keys.view", "a11y.mode", "a11y.recognize", "a11y.reduceMotion", "a11y.releaseKey", "a11y.toastTimeout", "a11y.view",
 	"appearance.blur", "appearance.glass", "appearance.sidebarWidth",
 	"panel.language", "panel.openOn", "panel.shortcuts", "panel.timeFormat", "panel.weekStart", "server.timeZone",
-	"voice.keys.stop", "voice.keys.talk", "voice.mode", "voice.noiseSuppression", "voice.speakReplies",
+	"voice.intent", "voice.keys.stop", "voice.keys.talk", "voice.mode", "voice.noiseSuppression", "voice.speakReplies",
 }
 
 type serverPolicy struct{ s *settings.Store }
