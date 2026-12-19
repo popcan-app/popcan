@@ -3,6 +3,7 @@ package fleet
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -59,7 +60,45 @@ func TestUpdateImage(t *testing.T) {
 			if s, _ := m.Snapshots(ctx); len(s) != tc.snapshots {
 				t.Fatalf("snapshots %v", s)
 			}
+			removed := p.RemovedImages()
+			if tc.changed && !tc.rolledBack && (len(removed) != 1 || removed[0] != fake.DefaultImageID) {
+				t.Fatalf("old image left: removed %v", removed)
+			}
+			if (!tc.changed || tc.rolledBack) && len(removed) != 0 {
+				t.Fatalf("removed %v", removed)
+			}
 		})
+	}
+}
+
+func TestUpdatesKeepOneSnapshotOfTheirOwn(t *testing.T) {
+	ctx := context.Background()
+	m, p, _ := clocked(t)
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mine, err := m.CreateSnapshot(ctx, "Mine")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last string
+	for _, id := range []string{"sha256:fake0005", "sha256:fake0006", "sha256:fake0007"} {
+		p.PublishImage(fake.DefaultImage, id, true)
+		u, err := m.UpdateImage(ctx, 5*time.Second)
+		if err != nil || !u.Changed || u.Snapshot == "" {
+			t.Fatalf("%+v %v", u, err)
+		}
+		last = u.Snapshot
+	}
+	s, err := m.Snapshots(ctx)
+	if err != nil || len(s) != 2 || !slices.ContainsFunc(s, func(x devices.Snapshot) bool { return x.ID == mine.ID }) || !slices.ContainsFunc(s, func(x devices.Snapshot) bool { return x.ID == last }) {
+		t.Fatalf("%+v %v", s, err)
+	}
+	if got := p.RemovedImages(); !slices.Equal(got, []string{fake.DefaultImageID, "sha256:fake0005", "sha256:fake0006"}) {
+		t.Fatalf("removed %v", got)
 	}
 }
 

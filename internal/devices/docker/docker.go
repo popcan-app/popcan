@@ -389,6 +389,25 @@ func (p *Provider) UpdateImage(ctx context.Context, id, ref string) (devices.Ima
 	return ch, nil
 }
 
+func (p *Provider) RemoveImage(ctx context.Context, ref string) error {
+	if !validImageRef(ref) {
+		return devices.ErrInvalid
+	}
+	_, e := p.config(ctx)
+	return dropImage(ctx, e, ref)
+}
+
+func dropImage(ctx context.Context, e *engine, ref string) error {
+	err := e.do(ctx, http.MethodDelete, "/images/"+url.PathEscape(ref), nil, nil, nil)
+	switch {
+	case errors.Is(err, errMissing):
+		return nil
+	case errors.Is(err, errConflict):
+		return devices.ErrState
+	}
+	return mapErr(err)
+}
+
 func (p *Provider) DataUsage(ctx context.Context, id string) (int64, error) {
 	if !devices.ValidID(id) {
 		return 0, devices.ErrNotFound

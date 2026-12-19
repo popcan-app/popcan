@@ -172,6 +172,28 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, r.Method+" "+path)
 	switch {
+	case strings.HasPrefix(path, "/images/") && r.Method == http.MethodDelete:
+		if q.Get("force") != "" {
+			fail(w, 500, "test: an image is removed by force")
+			return
+		}
+		id, ok := f.image(strings.TrimPrefix(path, "/images/"))
+		if !ok {
+			fail(w, 404, "no such image")
+			return
+		}
+		for _, c := range f.containers {
+			if c.Image == id || f.idOf(c.Image) == id {
+				fail(w, 409, "image is being used by a container")
+				return
+			}
+		}
+		for ref := range f.images {
+			if ref == id || f.idOf(ref) == id {
+				delete(f.images, ref)
+			}
+		}
+		writeJSON(w, 200, []map[string]string{{"Deleted": id}})
 	case strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/json"):
 		id, ok := f.image(strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json"))
 		if !ok {

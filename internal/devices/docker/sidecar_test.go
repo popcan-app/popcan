@@ -198,3 +198,36 @@ func TestInterruptedReplacementIsFinishedByStart(t *testing.T) {
 		}
 	}
 }
+
+func TestReplacedSidecarLeavesNoOldImage(t *testing.T) {
+	f, p := outdated(t, true, nil)
+	was := *f.containers["popcan-dold-sidecar"]
+	f.retag(sidecarTag, newSidecar)
+	if changed, err := p.UpdateSidecar(t.Context(), "dold"); !changed || err != nil {
+		t.Fatal(changed, err)
+	}
+	replaced(t, f, p, was, newSidecar)
+	if !slices.Contains(f.requests, "DELETE /images/"+was.Image) {
+		t.Fatal("the old sidecar image stayed", f.requests)
+	}
+	if _, ok := f.image(was.Image); ok {
+		t.Fatal("the old sidecar image is still there")
+	}
+}
+
+func TestRemoveImageSparesImagesInUse(t *testing.T) {
+	f, p := outdated(t, false, nil)
+	android := f.containers["popcan-dold"].Image
+	if err := p.RemoveImage(t.Context(), android); !errors.Is(err, devices.ErrState) {
+		t.Fatalf("removed the image of a stopped device: %v", err)
+	}
+	if _, ok := f.image(android); !ok {
+		t.Fatal("image gone")
+	}
+	if err := p.RemoveImage(t.Context(), "sha256:"+strings.Repeat("0", 64)); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.RemoveImage(t.Context(), "../x"); !errors.Is(err, devices.ErrInvalid) {
+		t.Fatal(err)
+	}
+}

@@ -96,6 +96,10 @@ type ImageUpdater interface {
 	UpdateImage(ctx context.Context, id, ref string) (ImageChange, error)
 }
 
+type ImageRemover interface {
+	RemoveImage(ctx context.Context, ref string) error
+}
+
 type SidecarUpdater interface {
 	PullSidecar(ctx context.Context) error
 	UpdateSidecar(ctx context.Context, id string) (bool, error)

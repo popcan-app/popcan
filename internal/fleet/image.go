@@ -77,6 +77,7 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 	}
 	if m.healthy(ctx, health) {
 		m.log.Info("device image updated", "device", PhoneID)
+		m.tidyAfterUpdate(context.WithoutCancel(ctx), ch.From, snap.ID)
 		if !wasRunning {
 			return out, m.Stop(ctx)
 		}
@@ -96,6 +97,30 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 	m.log.Warn("device image update rolled back", "device", PhoneID)
 	out.RolledBack = true
 	return out, ErrUpdateFailed
+}
+
+func (m *Manager) tidyAfterUpdate(ctx context.Context, oldImage, keep string) {
+	if r, ok := m.p.(devices.ImageRemover); ok && oldImage != "" {
+		if err := r.RemoveImage(ctx, oldImage); err != nil {
+			m.log.Info("old device image kept", "device", PhoneID, "reason", errorKind(err))
+		}
+	}
+	snaps, err := m.p.ListSnapshots(ctx, PhoneID)
+	if err != nil {
+		return
+	}
+	for _, s := range snaps {
+		if s.Name == updateSnapshotName && s.ID != keep {
+			_ = m.p.DeleteSnapshot(ctx, PhoneID, s.ID)
+		}
+	}
+}
+
+func errorKind(err error) string {
+	if errors.Is(err, devices.ErrState) {
+		return "in use"
+	}
+	return "unavailable"
 }
 
 func (m *Manager) healthy(ctx context.Context, wait time.Duration) bool {

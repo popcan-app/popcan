@@ -42,6 +42,7 @@ type Provider struct {
 	initial func() deviceapitest.State
 	images  map[string]string
 	broken  map[string]bool
+	removed []string
 	usage   map[string]int64
 	imgUse  []devices.ImageDisk
 	ca      func(ctx context.Context, device string) []byte
@@ -340,6 +341,34 @@ func (p *Provider) DeleteSnapshot(_ context.Context, id, snap string) error {
 	}
 	delete(d.snaps, snap)
 	return nil
+}
+
+func (p *Provider) RemoveImage(_ context.Context, ref string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	id, ok := p.images[ref]
+	if !ok {
+		id = ref
+	}
+	for _, d := range p.devs {
+		if d.d.ImageID == id {
+			return devices.ErrState
+		}
+	}
+	for r, i := range p.images {
+		if i == id {
+			delete(p.images, r)
+		}
+	}
+	delete(p.broken, id)
+	p.removed = append(p.removed, id)
+	return nil
+}
+
+func (p *Provider) RemovedImages() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.Clone(p.removed)
 }
 
 func (p *Provider) UpdateImage(_ context.Context, id, ref string) (devices.ImageChange, error) {

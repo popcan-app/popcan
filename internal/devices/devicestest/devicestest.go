@@ -269,6 +269,14 @@ func RunWith(t *testing.T, factory func(t *testing.T) devices.Provider, o Option
 				t.Fatal(err)
 			}
 			waitState(t, p, s.ID, devices.Stopped)
+			if r, ok := p.(devices.ImageRemover); ok {
+				if err := r.RemoveImage(c, d.ImageID); !errors.Is(err, devices.ErrState) {
+					t.Fatalf("removed the image a device uses: %v", err)
+				}
+				if err := r.RemoveImage(c, "sha256:"+strings.Repeat("0", 64)); err != nil {
+					t.Fatalf("an image that is gone: %v", err)
+				}
+			}
 		}
 		if r, ok := p.(devices.StorageReader); ok {
 			n, err := r.DataUsage(c, s.ID)

@@ -143,5 +143,11 @@ func (p *Provider) UpdateSidecar(ctx context.Context, id string) (bool, error) {
 	}
 	start, stop := context.WithTimeout(context.WithoutCancel(ctx), sidecarReplaceWait)
 	defer stop()
-	return true, mapErr(p.startContainer(start, e, sidecarName(id)))
+	if err := mapErr(p.startContainer(start, e, sidecarName(id))); err != nil {
+		return true, err
+	}
+	if s.ImageID != "" && !sameImage(s.ImageID, image.id) {
+		_ = dropImage(start, e, s.ImageID)
+	}
+	return true, nil
 }
