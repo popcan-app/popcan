@@ -133,14 +133,13 @@ func develop(px []rgb, w, h int, clear bool) (Glass, error) {
 
 // Glass is the glass of a stored photo, made once and kept in memory.
 func (s *Service) Glass(ctx context.Context, id string) (Glass, error) {
-	a, err := s.Get(ctx, id)
-	if err != nil {
+	if _, err := s.Get(ctx, id); err != nil {
 		return Glass{}, err
 	}
 	s.glassMu.Lock()
 	defer s.glassMu.Unlock()
-	if g, ok := s.glasses[id]; ok && g.upgrade == a.Upgrade {
-		return g.Glass, nil
+	if g, ok := s.glasses[id]; ok {
+		return g, nil
 	}
 	_, raw, err := s.Read(ctx, id)
 	if err != nil {
@@ -151,13 +150,8 @@ func (s *Service) Glass(ctx context.Context, id string) (Glass, error) {
 		return Glass{}, err
 	}
 	if s.glasses == nil || len(s.glasses) >= maxGlasses {
-		s.glasses = map[string]keptGlass{}
+		s.glasses = map[string]Glass{}
 	}
-	s.glasses[id] = keptGlass{g, a.Upgrade}
+	s.glasses[id] = g
 	return g, nil
-}
-
-type keptGlass struct {
-	Glass
-	upgrade string
 }

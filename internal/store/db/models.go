@@ -155,26 +155,6 @@ type AppHeld struct {
 	CreatedAt int64
 }
 
-type AppImageIndex struct {
-	Package string
-	UserID  int64
-	Path    string
-	Size    int64
-	Mtime   int64
-	Format  string
-	Width   int64
-	Height  int64
-	Start   int64
-	Hashes  []byte
-}
-
-type AppImageScan struct {
-	Package  string
-	UserID   int64
-	ListedAt int64
-	FullAt   int64
-}
-
 type AppJob struct {
 	ID          string
 	App         string
@@ -231,18 +211,14 @@ type AppUpdateSource struct {
 }
 
 type Asset struct {
-	ID                 string
-	Mime               string
-	Size               int64
-	Width              int64
-	Height             int64
-	Owner              string
-	CreatedAt          int64
-	LastUsed           int64
-	Upgrade            string
-	UpgradedFromWidth  int64
-	UpgradedFromHeight int64
-	UpgradeMatcher     int64
+	ID        string
+	Mime      string
+	Size      int64
+	Width     int64
+	Height    int64
+	Owner     string
+	CreatedAt int64
+	LastUsed  int64
 }
 
 type Audit struct {

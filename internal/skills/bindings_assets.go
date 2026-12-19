@@ -15,7 +15,6 @@ import (
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/barcode"
 	"github.com/popcan-app/popcan/internal/scripthost"
-	"github.com/popcan-app/popcan/internal/sharpen"
 )
 
 func imageBytes(args []any, i int) ([]byte, error) {
@@ -101,7 +100,7 @@ func imageFetcher(granted []string, c httpDoer) func(ctx context.Context, url st
 	}
 }
 
-func assetsModule(svc *assets.Service, sh *sharpen.Service, owner string, tr *trail, fetchImage func(ctx context.Context, url string) ([]byte, error)) scripthost.Module {
+func assetsModule(svc *assets.Service, owner string, fetchImage func(ctx context.Context, url string) ([]byte, error)) scripthost.Module {
 	return scripthost.Module{
 		"save": {Need: "widgets", Call: func(ctx context.Context, a []any) (any, error) {
 			var (
@@ -126,9 +125,6 @@ func assetsModule(svc *assets.Service, sh *sharpen.Service, owner string, tr *tr
 			saved, err := svc.Save(ctx, owner, raw)
 			if err != nil {
 				return nil, toolErr(err)
-			}
-			if !isURL {
-				tr.sharpen(ctx, sh, owner, b64Arg(a, 0), saved)
 			}
 			return saved.Ref, nil
 		}},

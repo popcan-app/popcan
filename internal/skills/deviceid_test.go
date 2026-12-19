@@ -51,7 +51,7 @@ func TestDeviceIDIsDropped(t *testing.T) {
 
 func TestDeviceIDGrantsNothing(t *testing.T) {
 	d := fake.New()
-	m := deviceModule(d, fake.WebContent{}, []string{"devices.control", "apps:com.mine.app"}, nil, 0)
+	m := deviceModule(d, fake.WebContent{}, []string{"devices.control", "apps:com.mine.app"}, 0)
 	data := appDataModule(&liveRows{}, []string{"appdata:com.mine.app"}, 0)
 	for name, run := range map[string]func() (any, error){
 		"launch": func() (any, error) {

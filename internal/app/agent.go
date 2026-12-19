@@ -28,7 +28,6 @@ import (
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
-	"github.com/popcan-app/popcan/internal/sharpen"
 	"github.com/popcan-app/popcan/internal/skillfiles"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/tasks"
@@ -61,7 +60,6 @@ type Agents struct {
 	Repairs  *repair.Service
 	Widgets  *widgets.Service
 	Assets   *assets.Service
-	Sharpen  *sharpen.Service
 	Data     *agentdata.Store
 	Storage  *skillfiles.Store
 	Views    *views.Service
@@ -133,11 +131,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if err := a.wireAssets(ctx); err != nil {
 		return err
 	}
-	a.wireSharpen(ctx)
 	if a.Surfaces.Wallet != nil && ag.Assets != nil {
 		a.Surfaces.Wallet.SetAssets(ag.Assets)
 		a.wireWalletLooks(ctx, ag.Assets)
-		ag.Assets.OnUpgrade(a.Surfaces.Wallet.AssetUpgraded)
 	}
 	ag.Widgets = widgets.New(q, now)
 	ag.Widgets.SetAssets(func(ctx context.Context, id string) bool {
@@ -195,7 +191,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	})
 	a.wireModels(now)
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
-		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Sharpen: ag.Sharpen, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(), Readable: a.readable,
+		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(), Readable: a.readable,
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		AI:           ag.Models,
 		Traces:       a.Traces,
@@ -330,7 +326,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	box := toolbox.Deps{
 		Owner:   asker,
 		Traffic: agentNet, Settle: settle,
-		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Wallet: a.Surfaces.Wallet, Assets: ag.Assets, Sharpen: ag.Sharpen, Data: ag.Data, Sandbox: sb, Works: a.Works, AppData: ag.AppData,
+		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Wallet: a.Surfaces.Wallet, Assets: ag.Assets, Data: ag.Data, Sandbox: sb, Works: a.Works, AppData: ag.AppData,
 		SignIn: a.Surfaces.SignIn, Mask: a.Surfaces.Secrets,
 		Signals: a.Signals, CodeAccess: a.toolCodeAccess,
 		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },

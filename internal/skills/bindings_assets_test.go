@@ -44,7 +44,7 @@ func codePNG(t *testing.T, format barcode.Format, text string) string {
 
 func TestImageCodes(t *testing.T) {
 	data := codePNG(t, barcode.EAN13, "4006381333931")
-	codes := imageModule(nil)["codes"]
+	codes := imageModule()["codes"]
 	if codes.Need != "image" {
 		t.Fatal(codes.Need)
 	}
@@ -76,7 +76,7 @@ func TestAssetsModule(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := codePNG(t, barcode.Code128, "PROMO-1")
-	save := assetsModule(svc, nil, "skill:greenleaf", nil, nil)["save"]
+	save := assetsModule(svc, "skill:greenleaf", nil)["save"]
 	if save.Need != "widgets" {
 		t.Fatal(save.Need)
 	}
@@ -98,7 +98,7 @@ func TestAssetsModule(t *testing.T) {
 	if _, err := save.Call(t.Context(), []any{base64.StdEncoding.EncodeToString([]byte("<svg/>"))}); err == nil || !strings.Contains(err.Error(), "not a supported image") {
 		t.Fatal(err)
 	}
-	if _, err := assetsModule(nil, nil, "skill:x", nil, nil)["save"].Call(t.Context(), []any{data}); !errors.Is(err, scripthost.ErrScript) {
+	if _, err := assetsModule(nil, "skill:x", nil)["save"].Call(t.Context(), []any{data}); !errors.Is(err, scripthost.ErrScript) {
 		t.Fatal(err)
 	}
 }
@@ -130,11 +130,11 @@ func TestAssetsSaveTakesAnImageURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	doer := &imageDoer{body: codePNG(t, barcode.Code128, "PROMO-1")}
-	denied := assetsModule(svc, nil, "skill:greenleaf", nil, imageFetcher([]string{"widgets"}, doer))["save"]
+	denied := assetsModule(svc, "skill:greenleaf", imageFetcher([]string{"widgets"}, doer))["save"]
 	if _, err := denied.Call(t.Context(), []any{"https://shop.example/a.png"}); !errors.Is(err, scripthost.ErrCapability) || !strings.Contains(err.Error(), "needs net") || doer.calls != 0 {
 		t.Fatalf("a URL without net: %v, %d fetches", err, doer.calls)
 	}
-	save := assetsModule(svc, nil, "skill:greenleaf", nil, imageFetcher([]string{"widgets", "net"}, doer))["save"]
+	save := assetsModule(svc, "skill:greenleaf", imageFetcher([]string{"widgets", "net"}, doer))["save"]
 	ref, err := save.Call(t.Context(), []any{"https://shop.example/a.png"})
 	if err != nil {
 		t.Fatal(err)

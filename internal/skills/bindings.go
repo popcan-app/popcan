@@ -244,7 +244,7 @@ func appDataModule(a agenttools.AppData, granted []string, defProfile int) scrip
 	})
 }
 
-func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []string, tr *trail, defProfile int) scripthost.Module {
+func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []string, defProfile int) scripthost.Module {
 	d = agenttools.DevicesOr(d)
 	wc = agenttools.WebContentOr(wc)
 	read := func(f func(ctx context.Context, args []any) (any, error)) scripthost.Func {
@@ -262,14 +262,7 @@ func deviceModule(d agenttools.Devices, wc agenttools.WebContent, granted []stri
 			if err != nil {
 				return nil, err
 			}
-			out, err := encodeImage(img)
-			if err == nil {
-				if w, _ := out["width"].(int); w > 0 && img.Width > 0 {
-					data, _ := out["data"].(string)
-					tr.note(data, origin{display: display, scale: float64(img.Width) / float64(w)})
-				}
-			}
-			return out, err
+			return encodeImage(img)
 		}),
 		"tree": read(func(ctx context.Context, a []any) (any, error) {
 			return d.UITree(ctx, optNum(a, 0))
@@ -409,7 +402,7 @@ func decodeB64Image(args []any, i int) (agenttools.Image, error) {
 	return agenttools.Image{Data: b}, nil
 }
 
-func imageModule(tr *trail) scripthost.Module {
+func imageModule() scripthost.Module {
 	op := func(f func(a []any) (any, error)) scripthost.Func {
 		return scripthost.Func{Need: "image", Call: func(_ context.Context, a []any) (any, error) { v, err := f(a); return v, toolErr(err) }}
 	}
@@ -443,11 +436,7 @@ func imageModule(tr *trail) scripthost.Module {
 				return nil, err
 			}
 			b, err := images.Encode(c, "png", 0)
-			out := base64.StdEncoding.EncodeToString(b)
-			if err == nil {
-				tr.cropped(b64Arg(a, 0), out, c.Bounds().Dx(), c.Bounds().Dy())
-			}
-			return out, err
+			return base64.StdEncoding.EncodeToString(b), err
 		}),
 		"resize": op(func(a []any) (any, error) {
 			raw, err := load(a)
@@ -617,13 +606,12 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 		p.Allow, p.Lists = hosts, "the skill's hosts"
 		return p
 	}
-	tr := newTrail()
 	client := fetch.New(policy)
 	m := map[string]scripthost.Module{
-		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, granted, tr, defProfile),
+		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, granted, defProfile),
 		"appdata": appDataModule(s.deps.AppData, granted, defProfile),
 		"http":    httpModule(client),
-		"image":   imageModule(tr),
+		"image":   imageModule(),
 		"notify":  notifyModule(s.deps.Notify, owner),
 	}
 	if s.deps.Data != nil {
@@ -634,7 +622,7 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 	if w := widgetModule(s.deps.Widgets, owner); w != nil {
 		m["widgets"] = w
 	}
-	m["assets"] = assetsModule(s.deps.Assets, s.deps.Sharpen, owner, tr, imageFetcher(granted, client))
+	m["assets"] = assetsModule(s.deps.Assets, owner, imageFetcher(granted, client))
 	m["wallet"] = walletModule(s.deps.Wallet, slug)
 	m["ai"] = aiModule(s.deps.AI, s.deps.Assets, slug, owner)
 	maps.Copy(m, declareModules())
@@ -699,7 +687,7 @@ func testDevices(files scripthost.Files) *fake.Devices {
 }
 
 func testDeviceModule(devs *fake.Devices) scripthost.Module {
-	m := deviceModule(devs, fake.WebContent{}, []string{"*"}, nil, 0)
+	m := deviceModule(devs, fake.WebContent{}, []string{"*"}, 0)
 	maps.Copy(m, switchModule(devs, appScope{any: true}))
 	return m
 }
@@ -727,7 +715,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 		"appdata": appDataModule(nil, []string{"*"}, 0),
 		"traffic": testTrafficModule(files),
 		"http":    httpModule(fx),
-		"image":   imageModule(nil),
+		"image":   imageModule(),
 		"assets":  testAssetsModule(),
 		"wallet":  testWalletModule(),
 		"ai":      testAIModule(files),

@@ -22,7 +22,6 @@ import (
 	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
-	"github.com/popcan-app/popcan/internal/sharpen"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -52,7 +51,6 @@ type Deps struct {
 	Widgets *widgets.Service
 	Wallet  *wallet.Service
 	Assets  *assets.Service
-	Sharpen *sharpen.Service
 	Data    *agentdata.Store
 	Sandbox agenttools.Sandbox
 	Notify  func(ctx context.Context, c Caller, title, body string) error

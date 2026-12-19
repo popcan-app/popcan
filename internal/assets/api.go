@@ -55,16 +55,7 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	h := w.Header()
 	safeHeaders(h, a.MIME)
-	etag := a.ID
-	switch a.Upgrade {
-	case UpgradePending:
-		h.Set("Cache-Control", "private, no-cache")
-	case UpgradeDone:
-		etag += "-u"
-		h.Set("Cache-Control", "private, max-age=31536000, immutable")
-	default:
-		h.Set("Cache-Control", "private, max-age=31536000, immutable")
-	}
-	h.Set("ETag", `"`+etag+`"`)
+	h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	h.Set("ETag", `"`+a.ID+`"`)
 	http.ServeContent(w, r, "", time.Time{}, f)
 }

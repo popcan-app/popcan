@@ -28,18 +28,5 @@ SELECT CAST(coalesce(sum(size), 0) AS INTEGER) FROM assets;
 -- name: ListOwnerAssetsUnusedSince :many
 SELECT id FROM assets WHERE owner = ? AND last_used < ? ORDER BY last_used, id;
 
--- name: SetAssetUpgrade :exec
-UPDATE assets SET upgrade = sqlc.arg(state) WHERE id = sqlc.arg(id) AND upgrade = sqlc.arg(from_state);
-
--- name: MarkAssetPending :exec
-UPDATE assets SET upgrade = 'pending', upgrade_matcher = sqlc.arg(matcher)
-WHERE id = sqlc.arg(id) AND (upgrade = '' OR (upgrade = 'kept' AND upgrade_matcher < sqlc.arg(matcher)));
-
--- name: SettlePendingAssets :exec
-UPDATE assets SET upgrade = 'kept' WHERE upgrade = 'pending';
-
--- name: UpgradeAsset :exec
-UPDATE assets SET mime = ?, size = ?, width = ?, height = ?, upgrade = 'upgraded', upgraded_from_width = ?, upgraded_from_height = ? WHERE id = ?;
-
 -- name: ListAssetsByOwner :many
 SELECT id, size FROM assets WHERE owner = ? ORDER BY id;

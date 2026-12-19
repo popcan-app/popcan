@@ -21,7 +21,6 @@ The Wallet: typed items agents and the owner collect — `card` (loyalty and pay
 - `FakeRunner` and `FakeLauncher` record calls for tests.
 
 - Health: with `SetHealth`, `Get` and `List` name the actions whose function's last run failed (`failingActions`).
-- Sharper pictures: with `SetAssets`, `Get` and `List` name in `sharpened` which of `data.image` and `data.logo` the server has since replaced with the app's original (`internal/sharpen`); `AssetUpgraded` bumps the change stamp when that happens.
 
 `FuzzValidate` is the fuzz target.
 

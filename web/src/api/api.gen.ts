@@ -5179,8 +5179,6 @@ export type WalletItem = {
   /** The skill that keeps the item is paused, or its app is not installed: the item is shown apart and its actions are off */
   paused?: boolean
   profile?: number
-  /** Which of data.image and data.logo the server has since replaced with a sharper copy of the picture */
-  sharpened?: ("image" | "logo")[]
   sourceRef?: string
   stashSlug?: string
   status: "active" | "done" | "later" | "expired" | "archived"

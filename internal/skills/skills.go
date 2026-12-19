@@ -24,7 +24,6 @@ import (
 	"github.com/popcan-app/popcan/internal/declare"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
-	"github.com/popcan-app/popcan/internal/sharpen"
 	"github.com/popcan-app/popcan/internal/skillfiles"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/wallet"
@@ -160,7 +159,6 @@ type Deps struct {
 	Data       *agentdata.Store
 	Widgets    *widgets.Service
 	Assets     *assets.Service
-	Sharpen    *sharpen.Service
 	Wallet     *wallet.Service
 	// AI makes the calls of the ai module; the keys stay behind it.
 	AI     ai.Service
