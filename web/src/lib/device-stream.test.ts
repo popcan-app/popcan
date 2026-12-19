@@ -11,6 +11,8 @@ test("pickMode uses H.264 only with the screen feature and WebCodecs, and falls 
 test("streamPath picks the endpoint for the display", () => {
   expect(streamPath(0, "video", 8)).toBe("/api/v1/device/displays/0/video")
   expect(streamPath(2, "jpeg", 8)).toBe("/api/v1/device/displays/2/stream?fps=8")
+  expect(streamPath(0, "video", 8, "viewer", true)).toBe("/api/v1/device/displays/0/video?maxSize=0&bitRate=8000000")
+  expect(streamPath(2, "jpeg", 8, "viewer", true)).toBe("/api/v1/device/displays/2/stream?fps=8&maxSize=0")
 })
 
 test("streamPath asks for the agent's frame rate when watching an agent", () => {

@@ -108,11 +108,21 @@ export interface DeviceStream {
 
 export type StreamUse = "viewer" | "agent"
 
-export function streamPath(display: number, mode: StreamMode, fps: number, use: StreamUse = "viewer"): string {
+export const FULL_BIT_RATE = 8_000_000
+
+export function streamPath(
+  display: number,
+  mode: StreamMode,
+  fps: number,
+  use: StreamUse = "viewer",
+  full = false,
+): string {
   const base = `/api/v1/device/displays/${display}`
-  const agent = use === "agent" ? "use=agent" : ""
-  if (mode === "video") return agent ? `${base}/video?${agent}` : `${base}/video`
-  return agent ? `${base}/stream?fps=${fps}&${agent}` : `${base}/stream?fps=${fps}`
+  const query: string[] = mode === "video" ? [] : [`fps=${fps}`]
+  if (full) query.push(mode === "video" ? `maxSize=0&bitRate=${FULL_BIT_RATE}` : "maxSize=0")
+  if (use === "agent") query.push("use=agent")
+  const path = `${base}/${mode === "video" ? "video" : "stream"}`
+  return query.length ? `${path}?${query.join("&")}` : path
 }
 
 export function pickMode(screenFeature: boolean, webCodecs: boolean, fellBack: boolean): StreamMode {
@@ -134,6 +144,7 @@ export function useDeviceStream(
   screenFeature: boolean,
   fps = 8,
   use: StreamUse = "viewer",
+  full = false,
 ): DeviceStream {
   const [frame, setFrame] = useState<string>()
   const [size, setSize] = useState<Size>()
@@ -142,7 +153,7 @@ export function useDeviceStream(
   const ws = useRef<WebSocket | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const mode = pickMode(screenFeature, webCodecsAvailable(), fellBack === display)
-  const url = enabled ? streamPath(display, mode, fps, use) : ""
+  const url = enabled ? streamPath(display, mode, fps, use, full) : ""
   const [shown, setShown] = useState(url)
   if (shown !== url) {
     setShown(url)
