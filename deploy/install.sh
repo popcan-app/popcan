@@ -262,6 +262,33 @@ cap_logs() {
 	fi
 }
 
+has_podman_sock_service() {
+	[ -f /etc/init.d/podman-sock ]
+}
+
+write_podman_sock() {
+	cat >"$1" <<'INIT'
+#!/sbin/openrc-run
+description="Configure Podman Docker-compatible socket permissions"
+depend() {
+	need podman
+}
+start() {
+	i=0
+	while [ "$i" -lt 15 ] && [ ! -S /run/podman/podman.sock ]; do
+		i=$((i + 1))
+		sleep 1
+	done
+	[ -S /run/podman/podman.sock ] || return 1
+	chgrp docker /run/podman /run/podman/podman.sock
+	chmod 2755 /run/podman
+	chmod 0660 /run/podman/podman.sock
+	ln -sfn /run/podman/podman.sock /var/run/docker.sock
+}
+INIT
+	chmod 0755 "$1"
+}
+
 setup_podman_alpine() {
 	say "installing Podman from Alpine"
 	sed -i 's|^#\(https\?://.*/community\)|\1|' /etc/apk/repositories
@@ -282,26 +309,7 @@ podman_opts="--time 0"
 podman_uri="unix:///run/podman/podman.sock"
 podman_user="root"
 CONF
-	cat >/etc/init.d/podman-sock <<'INIT'
-#!/sbin/openrc-run
-description="Configure Podman Docker-compatible socket permissions"
-depend() {
-	after podman
-}
-start() {
-	i=0
-	while [ "$i" -lt 15 ] && [ ! -S /run/podman/podman.sock ]; do
-		i=$((i + 1))
-		sleep 1
-	done
-	[ -S /run/podman/podman.sock ] || return 1
-	chgrp docker /run/podman /run/podman/podman.sock
-	chmod 2755 /run/podman
-	chmod 0660 /run/podman/podman.sock
-	ln -sfn /run/podman/podman.sock /var/run/docker.sock
-}
-INIT
-	chmod 0755 /etc/init.d/podman-sock
+	write_podman_sock /etc/init.d/podman-sock
 	rc-update add cgroups boot >/dev/null 2>&1 || true
 	rc-update add podman default >/dev/null 2>&1 || true
 	rc-update add podman-sock default >/dev/null 2>&1 || true
@@ -402,6 +410,7 @@ setup_docker_alpine() {
 
 setup_container_engine() {
 	if [ -S /var/run/docker.sock ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+		has_podman_sock_service && write_podman_sock /etc/init.d/podman-sock
 		return
 	fi
 	if command -v apk >/dev/null 2>&1; then
@@ -984,9 +993,13 @@ start_server() {
 		--log-driver json-file --log-opt "max-size=$LOG_MAX_SIZE" --log-opt "max-file=$LOG_MAX_FILE"
 	[ "${POPCAN_TLS:-0}" = 1 ] && set -- "$@" -p 443:443
 	[ -n "$git" ] && set -- "$@" -p "$git:$git" --label "app.popcan.git-port=$git"
+	if engine_is_podman && has_podman_sock_service; then
+		set -- "$@" -v /run/podman:/run/podman
+	else
+		set -- "$@" -v /var/run/docker.sock:/var/run/docker.sock
+	fi
 	docker run "$@" \
 		--group-add "$gid" \
-		-v /var/run/docker.sock:/var/run/docker.sock \
 		-v "$DATA:/data" \
 		"$IMAGE" >/dev/null
 }

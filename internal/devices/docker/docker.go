@@ -91,7 +91,7 @@ func New(cfg func(context.Context) Config, now func() time.Time) *Provider {
 func (p *Provider) config(ctx context.Context) (Config, *engine) {
 	c := p.cfg(ctx)
 	if c.Socket == "" {
-		c.Socket = "/var/run/docker.sock"
+		c.Socket = defaultSocket
 	}
 	if c.Network == "" {
 		c.Network = "popcan-devices"

@@ -50,7 +50,7 @@ func Checks() []Check {
 			return Result{Status: Warn, Detail: "/dev/dma_heap/system is missing; graphics fall back to slower paths"}
 		}},
 		{ID: "docker", Run: func(p Probe) Result {
-			if p.Exists("/var/run/docker.sock") {
+			if p.Exists("/var/run/docker.sock") || p.Exists("/run/podman/podman.sock") {
 				return Result{Status: OK, Detail: "docker socket found"}
 			}
 			return Result{Status: Fail, Detail: "no /var/run/docker.sock; mount it into the server container or set the socket in Settings"}

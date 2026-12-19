@@ -123,7 +123,7 @@ provision:
       #!/sbin/openrc-run
       description="Configure Podman Docker-compatible socket permissions"
       depend() {
-        after podman
+        need podman
       }
       start() {
         i=0

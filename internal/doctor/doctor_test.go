@@ -57,6 +57,16 @@ func TestEvaluateBuiltinBinder(t *testing.T) {
 	}
 }
 
+func TestPodmansSocketDirectoryCountsAsTheEngine(t *testing.T) {
+	for _, path := range []string{"/var/run/docker.sock", "/run/podman/podman.sock"} {
+		for _, r := range Evaluate(fake{paths: map[string]bool{path: true}}) {
+			if r.ID == "docker" && r.Status != OK {
+				t.Errorf("%s: %+v", path, r)
+			}
+		}
+	}
+}
+
 func TestMemoryBootFloor(t *testing.T) {
 	cases := []struct {
 		name, meminfo, overcommit string

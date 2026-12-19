@@ -417,6 +417,56 @@ func TestServerLogCaps(t *testing.T) {
 	}
 }
 
+func serverArgs(t *testing.T, prelude string) string {
+	t.Helper()
+	dir := t.TempDir()
+	args := filepath.Join(dir, "args")
+	write(t, filepath.Join(dir, "bin", "docker"), "#!/bin/sh\n[ \"$1\" = run ] && printf '%s\\n' \"$@\" >\""+args+"\"\nexit 0\n")
+	if err := os.Chmod(filepath.Join(dir, "bin", "docker"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if code, out := runWith(t, env, prelude, "start_server", "8080:8080", "", "999"); code != 0 {
+		t.Fatal(out)
+	}
+	return "\n" + read(t, args)
+}
+
+func TestPodmanServerMountsTheRuntimeDirectory(t *testing.T) {
+	got := serverArgs(t, "engine_is_podman() { true; }\nhas_podman_sock_service() { true; }")
+	if want := "\n-v\n/run/podman:/run/podman\n"; !strings.Contains(got, want) {
+		t.Errorf("docker run lacks %q:%s", want, got)
+	}
+	if strings.Contains(got, "/var/run/docker.sock") {
+		t.Errorf("a Podman server still mounts the docker.sock symlink, which is gone when Podman starts it at boot:%s", got)
+	}
+	for _, prelude := range []string{
+		"engine_is_podman() { false; }\nhas_podman_sock_service() { true; }",
+		"engine_is_podman() { true; }\nhas_podman_sock_service() { false; }",
+	} {
+		got = serverArgs(t, prelude)
+		if want := "\n-v\n/var/run/docker.sock:/var/run/docker.sock\n"; !strings.Contains(got, want) {
+			t.Errorf("%s: docker run lacks %q:%s", prelude, want, got)
+		}
+	}
+}
+
+func TestPodmanSockService(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "podman-sock")
+	if code, out := run(t, "write_podman_sock", p); code != 0 {
+		t.Fatal(out)
+	}
+	got := read(t, p)
+	golden(t, "podman-sock", got)
+	if !strings.Contains(got, "\tneed podman\n") {
+		t.Error("podman-sock does not need podman, so restarting podman leaves the socket 0600 root:root")
+	}
+	lima := read(t, heredoc(t, limaScript(t), "cat >/etc/init.d/podman-sock <<'INIT'", "INIT"))
+	if want := strings.ReplaceAll(got, "\t", "  "); lima != want {
+		t.Fatalf("the Lima VM's podman-sock differs from the installer's:\n%s", lima)
+	}
+}
+
 func TestPurgeRemovesWhatTheInstallerWrote(t *testing.T) {
 	code, out := run(t, "purge_paths")
 	if code != 0 {
