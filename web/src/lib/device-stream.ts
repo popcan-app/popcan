@@ -6,6 +6,7 @@ export const KEY_BACK = 4
 export const KEY_HOME = 3
 export const KEY_POWER = 26
 export const KEY_RECENTS = 187
+export const KEY_NOTIFICATIONS = 83
 
 export type StreamInput =
   | { type: "tap"; x: number; y: number }

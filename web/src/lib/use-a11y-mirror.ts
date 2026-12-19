@@ -1,0 +1,127 @@
+import type { MirrorAction, MirrorActArgs, MirrorNode } from "@popcan/ui"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { wsUrl } from "../api/request"
+import { t } from "../i18n"
+import {
+  a11yPath,
+  failureOf,
+  initialMirror,
+  parseMessage,
+  reduceMirror,
+  windowChange,
+  type FailureCode,
+  type GlobalAction,
+  type MirrorState,
+} from "./a11y-mirror"
+import { announce } from "./announcer"
+
+const PRESENCE_MS = 30_000
+
+export interface A11yMirror extends MirrorState {
+  failure?: FailureCode
+  act: (node: MirrorNode, action: MirrorAction, args?: MirrorActArgs) => void
+  global: (action: GlobalAction) => void
+}
+
+const password = (count: number) => t("a11y.mirror.password", { count })
+
+function focused(): boolean {
+  return document.visibilityState === "visible" && document.hasFocus()
+}
+
+/** The phone's screen as the server's accessibility socket streams it, for the kit's DeviceA11yMirror. */
+export function useA11yMirror(display: number, enabled: boolean): A11yMirror {
+  const [state, setState] = useState<MirrorState>(initialMirror)
+  const last = useRef<MirrorState>(initialMirror)
+  const [failure, setFailure] = useState<FailureCode>()
+  const ws = useRef<WebSocket | null>(null)
+  const seq = useRef(0)
+  const url = enabled ? a11yPath(display) : ""
+  useEffect(() => {
+    if (!url) return () => undefined
+    let stopped = false
+    let attempt = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let beat: ReturnType<typeof setInterval> | undefined
+    const presence = () => {
+      const s = ws.current
+      if (s?.readyState === WebSocket.OPEN) s.send(JSON.stringify({ type: "presence", focused: focused() }))
+    }
+    const open = () => {
+      const sock = new WebSocket(wsUrl(url))
+      ws.current = sock
+      last.current = initialMirror
+      setState(initialMirror)
+      sock.addEventListener("open", presence)
+      sock.addEventListener("message", (ev: MessageEvent<unknown>) => {
+        if (typeof ev.data !== "string") return
+        const m = parseMessage(ev.data)
+        if (!m) return
+        attempt = 0
+        switch (m.type) {
+          case "announce":
+            announce(m.text, m.politeness)
+            return
+          case "error":
+            if (m.seq !== undefined || m.code === "busy") {
+              const f = failureOf(m.code)
+              setFailure(f)
+              announce(t(`a11y.mirror.error.${f}`), "assertive")
+            }
+            return
+          case "done":
+            setFailure(undefined)
+            return
+        }
+        const before = last.current
+        const next = reduceMirror(before, m, password)
+        const moved = before.status === "live" ? windowChange(before.windows, next.windows) : undefined
+        if (moved) {
+          announce(
+            moved.app && moved.title && moved.app !== moved.title
+              ? t("a11y.mirror.window", { app: moved.app, title: moved.title })
+              : moved.app || moved.title,
+          )
+        }
+        last.current = next
+        setState(next)
+      })
+      sock.addEventListener("close", () => {
+        if (ws.current === sock) ws.current = null
+        if (stopped) return
+        last.current = { ...last.current, status: "closed" }
+        setState(last.current)
+        attempt++
+        timer = setTimeout(open, Math.min(500 * 2 ** attempt, 15_000))
+      })
+    }
+    open()
+    beat = setInterval(presence, PRESENCE_MS)
+    window.addEventListener("focus", presence)
+    window.addEventListener("blur", presence)
+    document.addEventListener("visibilitychange", presence)
+    return () => {
+      stopped = true
+      if (timer) clearTimeout(timer)
+      if (beat) clearInterval(beat)
+      window.removeEventListener("focus", presence)
+      window.removeEventListener("blur", presence)
+      document.removeEventListener("visibilitychange", presence)
+      ws.current?.close()
+      ws.current = null
+    }
+  }, [url])
+  const send = useCallback((msg: Record<string, unknown>) => {
+    const s = ws.current
+    if (s?.readyState !== WebSocket.OPEN) return
+    seq.current++
+    s.send(JSON.stringify({ ...msg, seq: seq.current }))
+  }, [])
+  const act = useCallback(
+    (node: MirrorNode, action: MirrorAction, args?: MirrorActArgs) =>
+      send({ type: "act", id: node.id, role: node.role, name: node.name ?? "", action, ...args }),
+    [send],
+  )
+  const global = useCallback((action: GlobalAction) => send({ type: "global", action }), [send])
+  return { ...(url ? state : { ...initialMirror, status: "off" }), failure, act, global }
+}

@@ -47,10 +47,12 @@ import {
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { rotateScreen } from "../../lib/device-rotate"
-import { KEY_BACK, KEY_HOME, useDeviceStream } from "../../lib/device-stream"
+import type { GlobalAction } from "../../lib/a11y-mirror"
+import { KEY_BACK, KEY_HOME, KEY_NOTIFICATIONS, KEY_RECENTS, useDeviceStream } from "../../lib/device-stream"
 import { forwardsKeys, streamFps } from "../../lib/devices-model"
 import { accessibilityOn, fullResolution } from "../../lib/prefs"
 import { navigate } from "../../lib/router"
+import { useA11yMirror } from "../../lib/use-a11y-mirror"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { useAnnounceChange } from "../../shell/announcer"
@@ -81,6 +83,7 @@ import {
   type MainHolder,
 } from "../apps-model"
 import { DeviceScreen } from "../device-screen"
+import { MirrorNotes, PhoneButtons, PhoneMirror, ScreenViewBar, usePhoneShortcuts, useScreenView } from "../phone-text"
 import { ScreenFrame } from "../screen-frame"
 import { ScreenGestures } from "../screen-gestures"
 import { stageSaid, type StageSaid } from "../stage-said"
@@ -113,15 +116,17 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
   const prefs = useQuery("device-prefs:apps", () => devicesPrefsGet())
   useReloadOn(phone.state, device.reload)
   const panel = useShellStatus().data?.prefs
+  const { on: a11yOn, view, setView } = useScreenView()
   const stream = useDeviceStream(
     display ?? 0,
-    live && display !== undefined && device.data !== undefined,
+    live && display !== undefined && device.data !== undefined && view !== "text",
     device.data?.features.includes("screen") ?? false,
     streamFps(prefs.data?.mode),
     "viewer",
     fullResolution(panel),
   )
   const yours = state === "you" && display !== undefined
+  const mirror = useA11yMirror(display ?? 0, live && display !== undefined && a11yOn && view !== "video")
   const told = useRef(0)
   const present = () => {
     if (display !== 0 || Date.now() - told.current < PRESENCE_MS) return
@@ -172,6 +177,18 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
         break
     }
   }
+  const pressGlobal = (a: GlobalAction) => {
+    if (view !== "video" && mirror.status === "live") mirror.global(a)
+    else
+      stream.send({
+        type: "key",
+        code: { back: KEY_BACK, home: KEY_HOME, recents: KEY_RECENTS, notifications: KEY_NOTIFICATIONS }[a],
+      })
+    present()
+  }
+  usePhoneShortcuts(a11yOn && live && yours, (a) =>
+    a === "view" ? setView(view === "text" ? "video" : "text") : pressGlobal(a),
+  )
   const start = () => act("start", () => startPhone(phone.state))
   let said: StageSaid | undefined = display === undefined ? undefined : "live"
   let overlay
@@ -205,6 +222,8 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
   } else if (display !== undefined && device.error && !device.data) {
     said = "failed"
     overlay = <StageOverlay {...kitProps.stageOverlay} state="failed" onRetry={device.reload} />
+  } else if (display !== undefined && view === "text") {
+    said = mirror.status === "live" ? "live" : mirror.status === "closed" ? "reconnecting" : "connecting"
   } else if (display !== undefined && stream.status === "unsupported") {
     said = "failed"
     overlay = <StageOverlay {...kitProps.stageOverlay} state="failed" description={t("devices.stage.unsupported")} />
@@ -241,8 +260,13 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
     />
   ) : undefined
   const look = lookOf(row, live)
+  const canAct = yours && !mirror.readOnly
+  const text = a11yOn && view === "text" && display !== undefined && live
   return (
     <div className="grid w-full min-w-0 justify-items-center gap-2">
+      {a11yOn && display !== undefined ? (
+        <ScreenViewBar view={view} onView={setView} paused={mirror.paused} app={mirror.pausedApp} />
+      ) : null}
       <LiveScreen
         {...kitProps.liveScreen}
         app={look.name}
@@ -250,13 +274,18 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
         agentWaiting={row.use?.paused}
         status={state === "ready" ? t("apps.screen.ready") : state === "next" ? t("apps.screen.next") : undefined}
         aspectRatio={display !== undefined && stream.size ? stream.size.width / stream.size.height : undefined}
-        overlay={overlay}
+        overlay={
+          overlay ??
+          (view === "both" && mirror.status === "live" ? (
+            <PhoneMirror mirror={mirror} layout="overlay" size={stream.size} canAct={canAct} />
+          ) : undefined)
+        }
         controls={controls}
         onAction={onAction}
         pending={busy !== undefined && busy !== "start" && busy !== "keyboard" && busy !== "rotate"}
         disabledReason={trouble && troubleText(trouble).title}
       >
-        {display === undefined || !live ? (
+        {display === undefined || !live || text ? (
           <div className="grid size-full place-items-center">
             <AppIcon name={look.name} src={look.iconSrc} paint={look.paint} size="xl" />
           </div>
@@ -271,7 +300,16 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
           <ScreenFrame stream={stream} />
         )}
       </LiveScreen>
-      {yours && live && accessibilityOn(panel) ? <ScreenGestures stream={stream} onInput={present} /> : null}
+      {text ? (
+        <div className="grid w-full min-w-0 gap-3">
+          <MirrorNotes mirror={mirror} yours={yours} agent={agentName} />
+          <PhoneButtons onPress={pressGlobal} disabled={!canAct} />
+          <Panel padding="lg">
+            <PhoneMirror mirror={mirror} layout="text" canAct={canAct} />
+          </Panel>
+        </div>
+      ) : null}
+      {yours && live && !text && accessibilityOn(panel) ? <ScreenGestures stream={stream} onInput={present} /> : null}
       <ErrorLine text={error} />
     </div>
   )

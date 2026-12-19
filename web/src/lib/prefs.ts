@@ -74,6 +74,12 @@ export function accessibilityOn(prefs: Prefs | undefined): boolean {
   return prefs?.["a11y.mode"] === "on"
 }
 
+export type ScreenView = "video" | "text" | "both"
+
+export function screenView(prefs: Prefs | undefined): ScreenView {
+  return pick(prefs?.["a11y.view"], ["video", "text", "both"], "video")
+}
+
 export function forwardsTab(prefs: Prefs | undefined): boolean {
   return prefs?.["a11y.forwardTab"] === "true"
 }

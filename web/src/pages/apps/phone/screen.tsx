@@ -17,7 +17,7 @@ import {
   type LauncherApp,
 } from "@popcan/ui"
 import { Camera, Ellipsis, Monitor, RotateCw, Trash2 } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
   deviceRestart,
   devicesAppsLaunch,
@@ -34,17 +34,36 @@ import {
 } from "../../../api/api.gen"
 import { t } from "../../../i18n"
 import { kitProps } from "../../../i18n/kit.gen"
+import type { GlobalAction } from "../../../lib/a11y-mirror"
 import { audioAvailable, startDeviceAudio } from "../../../lib/device-audio"
 import { rotateScreen } from "../../../lib/device-rotate"
-import { KEY_BACK, KEY_HOME, KEY_POWER, KEY_RECENTS, useDeviceStream } from "../../../lib/device-stream"
+import {
+  KEY_BACK,
+  KEY_HOME,
+  KEY_NOTIFICATIONS,
+  KEY_POWER,
+  KEY_RECENTS,
+  useDeviceStream,
+} from "../../../lib/device-stream"
 import { canGiveBack, driverOf, forwardsKeys, streamFps } from "../../../lib/devices-model"
 import { fullResolution } from "../../../lib/prefs"
 import { navigate } from "../../../lib/router"
+import { useA11yMirror } from "../../../lib/use-a11y-mirror"
 import { useQuery } from "../../../lib/use-query"
 import { useAnnounceChange } from "../../../shell/announcer"
 import { useShellStatus } from "../../../shell/status"
 import { iconUrl, nameOf, phonePath } from "../../apps-model"
 import { DeviceScreen } from "../../device-screen"
+import {
+  MirrorNotes,
+  NotificationFeed,
+  PhoneButtons,
+  PhoneMirror,
+  ScreenViewBar,
+  ShortcutList,
+  usePhoneShortcuts,
+  useScreenView,
+} from "../../phone-text"
 import { ScreenGestures } from "../../screen-gestures"
 import { stageSaid, type StageSaid } from "../../stage-said"
 import { ErrorLine, Page, Title, useAct, useGoOn, useReloadOn } from "../parts"
@@ -52,6 +71,12 @@ import { DeviceBrowser } from "./browser"
 import { Confirm, PhoneHead, type PhoneProps } from "./parts"
 
 const PRESENCE_MS = 30_000
+const GLOBAL_KEYS: Record<GlobalAction, number> = {
+  back: KEY_BACK,
+  home: KEY_HOME,
+  recents: KEY_RECENTS,
+  notifications: KEY_NOTIFICATIONS,
+}
 const SAFETY_MS = 15_000
 
 function displayName(d: DeviceDisplay): string {
@@ -114,14 +139,16 @@ export function ScreenPage({
   const [removing, setRemoving] = useState<LauncherApp>()
   const features = device.features
   const panel = useShellStatus().data?.prefs
+  const { on: a11yOn, view, setView } = useScreenView()
   const stream = useDeviceStream(
     display,
-    live && known,
+    live && known && view !== "text",
     features.includes("screen"),
     streamFps(prefs?.mode),
     "viewer",
     fullResolution(panel),
   )
+  const mirror = useA11yMirror(display, live && known && a11yOn && view !== "video")
   const told = useRef(0)
   const present = () => {
     if (display !== 0 || !yours || Date.now() - told.current < PRESENCE_MS) return
@@ -134,6 +161,14 @@ export function ScreenPage({
     stream.send({ type: "key", code })
     present()
   }
+  const pressGlobal = (a: GlobalAction) => {
+    if (view !== "video" && mirror.status === "live") mirror.global(a)
+    else stream.send({ type: "key", code: GLOBAL_KEYS[a] })
+    present()
+  }
+  usePhoneShortcuts(a11yOn && live, (a) =>
+    a === "view" ? setView(view === "text" ? "video" : "text") : pressGlobal(a),
+  )
   const rotate = () => act("rotate", rotateScreen)
   const screenshot = () => {
     window.open(`/api/v1/device/displays/${display}/screenshot`, "_blank", "noopener,noreferrer")
@@ -182,6 +217,8 @@ export function ScreenPage({
   } else if (!live) {
     said = "reconnecting"
     overlay = <StageOverlay {...kitProps.stageOverlay} state="reconnecting" />
+  } else if (view === "text") {
+    said = mirror.status === "live" ? "live" : mirror.status === "closed" ? "reconnecting" : "connecting"
   } else if (stream.status === "unsupported") {
     said = "failed"
     overlay = (
@@ -210,6 +247,31 @@ export function ScreenPage({
         : t("a11y.driver.someone"),
   )
   const label = t("apps.phone.screen.title")
+  const canAct = yours && !mirror.readOnly
+  let stage: ReactNode
+  if (view === "text") {
+    stage = (
+      <Page>
+        <ScreenViewBar view={view} onView={setView} paused={mirror.paused} app={mirror.pausedApp} />
+        {overlay ? (
+          <Callout tone="neutral" title={stageSaid(said)}>
+            {said === "asleep" || said === "failed" ? (
+              <Button size="sm" loading={busy === "start"} disabled={busy !== undefined} onClick={start}>
+                {kitProps.stageOverlay.wakeLabel}
+              </Button>
+            ) : null}
+          </Callout>
+        ) : null}
+        <MirrorNotes mirror={mirror} yours={yours} agent={driver.agent} />
+        <PhoneButtons onPress={pressGlobal} disabled={!live || !canAct} />
+        <Panel padding="lg">
+          <PhoneMirror mirror={mirror} layout="text" canAct={canAct} />
+        </Panel>
+        {live ? <NotificationFeed live={live} /> : null}
+        <ShortcutList prefs={panel} />
+      </Page>
+    )
+  }
   return (
     <>
       <PhoneHead
@@ -252,79 +314,91 @@ export function ScreenPage({
           </DropdownMenu>
         }
       />
-      <div className="h-[calc(100%-3.75rem)] min-h-120 min-w-0">
-        <DeviceStage
-          key={display}
-          label={label}
-          kind={device.kind}
-          aspectRatio={stream.size ? stream.size.width / stream.size.height : undefined}
-          overlay={overlay}
-          badge={
-            live ? (
-              <StageBadge
-                {...kitProps.stageBadge}
-                driver={driver.driver}
-                agent={driver.agent}
-                action={
-                  yours ? (
-                    canGiveBack(slots.data, display) ? (
+      {a11yOn && view !== "text" ? (
+        <div className="px-4 pb-3">
+          <ScreenViewBar view={view} onView={setView} paused={mirror.paused} app={mirror.pausedApp} />
+        </div>
+      ) : null}
+      {stage ?? (
+        <div className="h-[calc(100%-3.75rem)] min-h-120 min-w-0">
+          <DeviceStage
+            key={display}
+            label={label}
+            kind={device.kind}
+            aspectRatio={stream.size ? stream.size.width / stream.size.height : undefined}
+            overlay={
+              overlay ??
+              (view === "both" && mirror.status === "live" ? (
+                <PhoneMirror mirror={mirror} layout="overlay" size={stream.size} canAct={canAct} />
+              ) : undefined)
+            }
+            badge={
+              live ? (
+                <StageBadge
+                  {...kitProps.stageBadge}
+                  driver={driver.driver}
+                  agent={driver.agent}
+                  action={
+                    yours ? (
+                      canGiveBack(slots.data, display) ? (
+                        <Button
+                          size="sm"
+                          variant="flat"
+                          disabled={busy !== undefined}
+                          onClick={() => act("slot", () => slotsAction({ display, action: "release" }))}
+                        >
+                          {t("apps.phone.screen.giveBack")}
+                        </Button>
+                      ) : undefined
+                    ) : (
                       <Button
                         size="sm"
                         variant="flat"
                         disabled={busy !== undefined}
-                        onClick={() => act("slot", () => slotsAction({ display, action: "release" }))}
+                        onClick={() => act("slot", () => slotsAction({ display, action: "takeover" }))}
                       >
-                        {t("apps.phone.screen.giveBack")}
+                        {t("devices.stage.takeOver")}
                       </Button>
-                    ) : undefined
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="flat"
-                      disabled={busy !== undefined}
-                      onClick={() => act("slot", () => slotsAction({ display, action: "takeover" }))}
-                    >
-                      {t("devices.stage.takeOver")}
-                    </Button>
-                  )
-                }
+                    )
+                  }
+                />
+              ) : undefined
+            }
+            controls={
+              <StageControls
+                {...kitProps.stageControls}
+                onBack={press(KEY_BACK)}
+                onHome={press(KEY_HOME)}
+                onRecents={press(KEY_RECENTS)}
+                onPower={press(KEY_POWER)}
+                onRotate={rotate}
+                onScreenshot={screenshot}
+                sound={sound.on}
+                onSoundChange={sound.set}
+                disabledReasons={{
+                  sound: !features.includes("audioOut")
+                    ? t("devices.sound.unsupported")
+                    : audioAvailable()
+                      ? undefined
+                      : t("devices.sound.browser"),
+                }}
+                keyboardMode={prefs?.keyboardMode ?? "device"}
+                onKeyboardModeChange={(keyboardMode) => setPrefs({ keyboardMode })}
+                disabledReason={live ? undefined : t("apps.phone.notReady")}
               />
-            ) : undefined
-          }
-          controls={
-            <StageControls
-              {...kitProps.stageControls}
-              onBack={press(KEY_BACK)}
-              onHome={press(KEY_HOME)}
-              onRecents={press(KEY_RECENTS)}
-              onPower={press(KEY_POWER)}
-              onRotate={rotate}
-              onScreenshot={screenshot}
-              sound={sound.on}
-              onSoundChange={sound.set}
-              disabledReasons={{
-                sound: !features.includes("audioOut")
-                  ? t("devices.sound.unsupported")
-                  : audioAvailable()
-                    ? undefined
-                    : t("devices.sound.browser"),
-              }}
-              keyboardMode={prefs?.keyboardMode ?? "device"}
-              onKeyboardModeChange={(keyboardMode) => setPrefs({ keyboardMode })}
-              disabledReason={live ? undefined : t("apps.phone.notReady")}
-            />
-          }
-        >
-          {live ? (
-            <DeviceScreen
-              stream={stream}
-              label={t("apps.screen.touch", { name: label })}
-              keys={forwardsKeys(prefs?.keyboardMode)}
-              onInput={present}
-            />
-          ) : null}
-        </DeviceStage>
-      </div>
+            }
+          >
+            {live ? (
+              <DeviceScreen
+                stream={stream}
+                label={t("apps.screen.touch", { name: label })}
+                keys={forwardsKeys(prefs?.keyboardMode)}
+                onInput={present}
+              />
+            ) : null}
+          </DeviceStage>
+        </div>
+      )}
       <Page>
         <ErrorLine text={error ?? soundProblem ?? prefsError} />
         {live ? (
