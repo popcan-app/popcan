@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -24,6 +25,30 @@ func packageList(v string) error {
 		if n++; n > maxPackages || len(p) > 255 || !packageName.MatchString(p) {
 			return errors.New("not a list of package names")
 		}
+	}
+	return nil
+}
+
+var modifiers = []string{"Ctrl", "Alt", "Shift", "Meta"}
+
+// shortcut is empty (off) or modifiers in this order and one letter or digit: "Alt+Shift+B". Shift alone is not
+// enough, since it only types a capital.
+func shortcut(v string) error {
+	if v == "" {
+		return nil
+	}
+	parts := strings.Split(v, "+")
+	key, mods := parts[len(parts)-1], parts[:len(parts)-1]
+	next, strong := 0, false
+	for _, m := range mods {
+		i := slices.Index(modifiers, m)
+		if i < next {
+			return errors.New("not a shortcut")
+		}
+		next, strong = i+1, strong || m != "Shift"
+	}
+	if !strong || len(key) != 1 || !(key[0] >= 'A' && key[0] <= 'Z' || key[0] >= '0' && key[0] <= '9') {
+		return errors.New("not a shortcut")
 	}
 	return nil
 }
