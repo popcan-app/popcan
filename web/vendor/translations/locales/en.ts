@@ -5337,6 +5337,8 @@ const messages: Messages = {
   "ui.gitStatusMark.statusLabels.renamed": "Renamed",
   "ui.gitStatusMark.statusLabels.untracked": "Untracked",
   "ui.goalMeter.valueText": "{current} of {goal}",
+  "ui.gridOverlay.back": "Larger squares",
+  "ui.gridOverlay.backHint": "Backspace shows larger squares",
   "ui.gridOverlay.cell": "Square {number}",
   "ui.gridOverlay.label": "Grid",
   "ui.gridOverlay.tapHint": "Enter taps",

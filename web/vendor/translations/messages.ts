@@ -5352,6 +5352,8 @@ export type MessageKey =
   | "ui.gitStatusMark.statusLabels.renamed"
   | "ui.gitStatusMark.statusLabels.untracked"
   | "ui.goalMeter.valueText"
+  | "ui.gridOverlay.back"
+  | "ui.gridOverlay.backHint"
   | "ui.gridOverlay.cell"
   | "ui.gridOverlay.label"
   | "ui.gridOverlay.tapHint"
