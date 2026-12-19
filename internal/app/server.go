@@ -21,6 +21,7 @@ const (
 )
 
 var panelPrefs = []string{
+	"a11y.contrast", "a11y.density", "a11y.forwardTab", "a11y.fullResolution", "a11y.mode", "a11y.reduceMotion", "a11y.releaseKey", "a11y.toastTimeout",
 	"appearance.blur", "appearance.glass", "appearance.sidebarWidth",
 	"panel.language", "panel.openOn", "panel.shortcuts", "panel.timeFormat", "panel.weekStart", "server.timeZone",
 }
