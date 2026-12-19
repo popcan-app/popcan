@@ -38,7 +38,7 @@ Two variables change where it puts things; everything else is set in the panel:
 | `POPCAN_SWAPFILE`      | `0`                        | `0` (off), `auto` (2 GiB when RAM &lt; 6 GiB and free SSD &gt; 8 GiB), or size like `2G` / `2048M`        |
 | `POPCAN_SWAPFILE_PATH` | `/var/lib/popcan-swapfile` | path for the optional disk swapfile (skipped on rotational HDDs unless `POPCAN_SWAPFILE_FORCE=1`)         |
 
-These go to `/etc/popcan-memory.conf`, which `popcan-memory` reads at every boot; edit it and run `popcan-memory start` again (or reboot) to change them later. The same file holds `POPCAN_SWAPPINESS` (`auto`: 180 while zram is the only swap, 100 when a disk swap is on as well, the kernel's own value without zram; or a number) and `POPCAN_PAGE_CLUSTER` (`0`, read one page at a time from zram). Running the installer again writes the file anew.
+These go to `/etc/popcan-memory.conf`, which `popcan-memory` reads at every boot; edit it and run `popcan-memory start` again (or reboot) to change them later. The same file holds `POPCAN_SWAPPINESS` (`auto`: 180 while zram is the only swap, 100 when a disk swap is on as well, the kernel's own value without zram; or a number) and `POPCAN_PAGE_CLUSTER` (`0`, read one page at a time from zram). Running the installer again writes the file anew from its own settings, but keeps the `POPCAN_SWAPPINESS` and `POPCAN_PAGE_CLUSTER` already there; a swappiness that is neither `auto` nor a number is reported by `popcan-memory` and taken as `auto`.
 
 `POPCAN_TLS=1` also publishes port 443 for the relay with DDNS. `POPCAN_IMAGE` picks another image (a version tag such as `ghcr.io/popcan-app/popcan:0.1.0`, or a local build); the default is `ghcr.io/popcan-app/popcan:latest`.
 

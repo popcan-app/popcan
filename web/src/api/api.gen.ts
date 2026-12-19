@@ -1906,6 +1906,7 @@ export type DevicesProfilesInstallRequest = {
 }
 
 export type DevicesSnapshotsCreateRequest = {
+  /** Any name but Before image update, which only the server's own update snapshots carry */
   name: string
 }
 

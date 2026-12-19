@@ -81,7 +81,7 @@ func (h *Handler) registerDevices(s *api.Server) {
 	api.Register(s, op("devices-snapshots-create", http.MethodPost, "/api/v1/device/snapshots", "Snapshot the stopped phone", scopeWrite),
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Name string `json:"name" minLength:"1" maxLength:"64"`
+				Name string `json:"name" minLength:"1" maxLength:"64" doc:"Any name but Before image update, which only the server's own update snapshots carry"`
 			}
 		},
 		) (*struct{ Body Snapshot }, error) {

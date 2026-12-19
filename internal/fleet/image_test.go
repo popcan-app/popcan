@@ -84,6 +84,9 @@ func TestUpdatesKeepOneSnapshotOfTheirOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := m.CreateSnapshot(ctx, " "+updateSnapshotName+" "); !errors.Is(err, devices.ErrInvalid) {
+		t.Fatalf("the owner took the update snapshots' name: %v", err)
+	}
 	var last string
 	for _, id := range []string{"sha256:fake0005", "sha256:fake0006", "sha256:fake0007"} {
 		p.PublishImage(fake.DefaultImage, id, true)

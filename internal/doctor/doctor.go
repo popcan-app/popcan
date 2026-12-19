@@ -106,6 +106,7 @@ func overcommitAlways(p Probe) bool {
 const (
 	bootFloorKB     = 1792 * 1024
 	headroomFloorKB = 1536 * 1024
+	ramFloorKB      = 1536 * 1024
 	cleanRAMKB      = 3584 * 1024
 )
 
@@ -118,7 +119,7 @@ func memory(p Probe) Result {
 		return Result{Status: Fail, Detail: fmt.Sprintf("%d MiB of RAM and %d MiB of swap; Android reserves 1.5 GiB at boot and never starts below %d MiB of RAM plus swap: use at least 2 GiB of RAM", total/1024, swapTotal/1024, bootFloorKB/1024)}
 	}
 	hasZram, zramFree, diskFree := swapFreeKB(p)
-	headroom := avail + zramFree*2/3 + diskFree/2
+	headroom := avail + min(zramFree*2/3, avail*2) + diskFree/2
 	swap := "no zram"
 	if hasZram {
 		swap = fmt.Sprintf("%d MiB of zram free", zramFree/1024)
@@ -128,6 +129,8 @@ func memory(p Probe) Result {
 	}
 	detail := fmt.Sprintf("%d MiB available, %s: about %d MiB of headroom", avail/1024, swap, headroom/1024)
 	switch {
+	case total > 0 && total < ramFloorKB:
+		return Result{Status: Warn, Detail: detail + "; 1 GiB hosts are not supported, a phone needs at least 2 GiB of RAM"}
 	case headroom < headroomFloorKB:
 		return Result{Status: Warn, Detail: detail + "; a phone needs about 1.5 GiB, and each extra display more" + zramHint(hasZram)}
 	case total > 0 && total < cleanRAMKB:

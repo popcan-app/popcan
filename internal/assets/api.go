@@ -56,6 +56,6 @@ func (s *Service) serve(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	safeHeaders(h, a.MIME)
 	h.Set("Cache-Control", "private, max-age=31536000, immutable")
-	h.Set("ETag", `"`+a.ID+`"`)
+	h.Set("ETag", `"`+a.ID+`.1"`)
 	http.ServeContent(w, r, "", time.Time{}, f)
 }

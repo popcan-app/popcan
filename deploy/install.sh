@@ -521,16 +521,26 @@ SH
 	modprobe nft_tproxy 2>/dev/null || say "nft_tproxy is missing: UDP routes are off"
 }
 
+memory_conf_value() {
+	v="$(sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -n 1)"
+	case "$v" in
+	auto|[0-9]|[0-9][0-9]|[0-9][0-9][0-9]) echo "$v" ;;
+	*) echo "$3" ;;
+	esac
+}
+
 install_popcan_memory() {
 	mkdir -p /usr/local/sbin
+	swappiness="$(memory_conf_value /etc/popcan-memory.conf POPCAN_SWAPPINESS auto)"
+	page_cluster="$(memory_conf_value /etc/popcan-memory.conf POPCAN_PAGE_CLUSTER 0)"
 	cat >/etc/popcan-memory.conf <<EOF
 POPCAN_ZRAM=$ZRAM_MODE
 POPCAN_ZRAM_PERCENT=$ZRAM_PERCENT
 POPCAN_SWAPFILE=$SWAPFILE_SIZE
 POPCAN_SWAPFILE_PATH=$SWAPFILE_PATH
 POPCAN_SWAPFILE_FORCE=$SWAPFILE_FORCE
-POPCAN_SWAPPINESS=auto
-POPCAN_PAGE_CLUSTER=0
+POPCAN_SWAPPINESS=$swappiness
+POPCAN_PAGE_CLUSTER=$page_cluster
 EOF
 	chmod 0644 /etc/popcan-memory.conf
 	write_memory_script /usr/local/sbin/popcan-memory
@@ -623,7 +633,8 @@ zram_bytes() {
 swappiness_for() {
 	case "$SWAPPINESS" in
 	auto) ;;
-	*) echo "$SWAPPINESS"; return 0 ;;
+	[0-9]|[0-9][0-9]|[0-9][0-9][0-9]) echo "$SWAPPINESS"; return 0 ;;
+	*) printf 'popcan-memory: POPCAN_SWAPPINESS=%s is not a number, using auto\n' "$SWAPPINESS" >&2 ;;
 	esac
 	grep -q '^/dev/zram' "$1" 2>/dev/null || return 0
 	if awk 'NR > 1 && $1 !~ /^\/dev\/zram/ {found = 1} END {exit !found}' "$1"; then

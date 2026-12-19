@@ -803,12 +803,14 @@ func TestMemoryTuning(t *testing.T) {
 	const header = "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n"
 	cases := []struct {
 		name, swaps, setting, want string
+		warns                      bool
 	}{
-		{"only zram swaps eagerly", header + "/dev/zram0 partition 3021376 0 100\n", "auto", "180"},
-		{"a disk swapfile beside zram swaps less", header + "/dev/zram0 partition 3021376 0 100\n/var/lib/popcan-swapfile file 2097148 0 10\n", "auto", "100"},
-		{"a disk swap alone is left to the kernel", header + "/dev/sda2 partition 2097148 0 -2\n", "auto", ""},
-		{"no swap is left to the kernel", header, "auto", ""},
-		{"the owner's value wins", header + "/dev/zram0 partition 3021376 0 100\n", "60", "60"},
+		{"only zram swaps eagerly", header + "/dev/zram0 partition 3021376 0 100\n", "auto", "180", false},
+		{"a disk swapfile beside zram swaps less", header + "/dev/zram0 partition 3021376 0 100\n/var/lib/popcan-swapfile file 2097148 0 10\n", "auto", "100", false},
+		{"a disk swap alone is left to the kernel", header + "/dev/sda2 partition 2097148 0 -2\n", "auto", "", false},
+		{"no swap is left to the kernel", header, "auto", "", false},
+		{"the owner's value wins", header + "/dev/zram0 partition 3021376 0 100\n", "60", "60", false},
+		{"a mistyped value is said and taken as auto", header + "/dev/zram0 partition 3021376 0 100\n", "6O", "180", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -816,12 +818,17 @@ func TestMemoryTuning(t *testing.T) {
 			write(t, swaps, c.swaps)
 			cmd := exec.Command(shell(t), "-c", `. "$0"; swappiness_for "$1"`, lib, swaps)
 			cmd.Env = append(os.Environ(), "POPCAN_SWAPPINESS="+c.setting)
-			out, err := cmd.CombinedOutput()
+			var stderr strings.Builder
+			cmd.Stderr = &stderr
+			out, err := cmd.Output()
 			if err != nil {
-				t.Fatalf("%v %s", err, out)
+				t.Fatalf("%v %s", err, stderr.String())
 			}
 			if got := strings.TrimSpace(string(out)); got != c.want {
 				t.Fatalf("swappiness %q, want %q", got, c.want)
+			}
+			if said := strings.Contains(stderr.String(), "POPCAN_SWAPPINESS"); said != c.warns {
+				t.Fatalf("stderr %q", stderr.String())
 			}
 		})
 	}
@@ -831,5 +838,31 @@ func TestMemoryTuning(t *testing.T) {
 	}
 	if got, want := strings.TrimSpace(string(out)), strconv.Itoa(2014252*1024*150/100); got != want {
 		t.Fatalf("zram of %s bytes, want %s (150%% of RAM)", got, want)
+	}
+}
+
+func TestRerunKeepsTheOwnersMemoryTuning(t *testing.T) {
+	conf := filepath.Join(t.TempDir(), "popcan-memory.conf")
+	cases := []struct {
+		name, conf, key, fallback, want string
+	}{
+		{"no file", "", "POPCAN_SWAPPINESS", "auto", "auto"},
+		{"the owner's swappiness", "POPCAN_ZRAM=auto\nPOPCAN_SWAPPINESS=60\n", "POPCAN_SWAPPINESS", "auto", "60"},
+		{"auto stays auto", "POPCAN_SWAPPINESS=auto\n", "POPCAN_SWAPPINESS", "auto", "auto"},
+		{"the owner's page cluster", "POPCAN_PAGE_CLUSTER=3\n", "POPCAN_PAGE_CLUSTER", "0", "3"},
+		{"anything but a number or auto is dropped", "POPCAN_SWAPPINESS=$(reboot)\n", "POPCAN_SWAPPINESS", "auto", "auto"},
+		{"a missing key falls back", "POPCAN_ZRAM=auto\n", "POPCAN_PAGE_CLUSTER", "0", "0"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_ = os.Remove(conf)
+			if c.conf != "" {
+				write(t, conf, c.conf)
+			}
+			code, out := run(t, "memory_conf_value", conf, c.key, c.fallback)
+			if code != 0 || strings.TrimSpace(out) != c.want {
+				t.Fatalf("%d %q, want %q", code, out, c.want)
+			}
+		})
 	}
 }

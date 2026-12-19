@@ -7268,6 +7268,7 @@
         "additionalProperties": false,
         "properties": {
           "name": {
+            "description": "Any name but Before image update, which only the server's own update snapshots carry",
             "maxLength": 64,
             "minLength": 1,
             "type": "string"

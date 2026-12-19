@@ -160,7 +160,7 @@ func Default() State {
 		UID:       &uid,
 		SocketUID: &uid,
 		Ready:     &t,
-		Features:  []string{"ime", "recents", "apps", "notifications", "displays", "input", "camera", "sensors", "location", "device", "ui", "browser", "packages", "isolation", "peerUid", "ready", "files", "appdata", "appImages", "net", "dnsSteering", "caCerts", "mitmWindows"},
+		Features:  []string{"ime", "recents", "apps", "notifications", "displays", "input", "camera", "sensors", "location", "device", "ui", "browser", "packages", "isolation", "peerUid", "ready", "files", "appdata", "net", "dnsSteering", "caCerts", "mitmWindows"},
 		Displays:  []deviceapi.Display{{ID: 0, Name: "Built-in Screen", Width: 1080, Height: 2400, DPI: 420, State: 2}},
 		Windows: []deviceapi.Window{{
 			WindowID: 1, Display: 0, Type: "application", Layer: 1, Bounds: []int{0, 0, 1080, 2400}, Package: "app.popcan.device", Focused: true, Active: true,

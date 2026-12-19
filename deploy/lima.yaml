@@ -281,7 +281,8 @@ provision:
       swappiness_for() {
         case "$SWAPPINESS" in
         auto) ;;
-        *) echo "$SWAPPINESS"; return 0 ;;
+        [0-9]|[0-9][0-9]|[0-9][0-9][0-9]) echo "$SWAPPINESS"; return 0 ;;
+        *) printf 'popcan-memory: POPCAN_SWAPPINESS=%s is not a number, using auto\n' "$SWAPPINESS" >&2 ;;
         esac
         grep -q '^/dev/zram' "$1" 2>/dev/null || return 0
         if awk 'NR > 1 && $1 !~ /^\/dev\/zram/ {found = 1} END {exit !found}' "$1"; then

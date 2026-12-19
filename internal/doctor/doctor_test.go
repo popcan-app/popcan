@@ -97,6 +97,9 @@ func TestMemoryHeadroom(t *testing.T) {
 		{"used zram does not count", "MemTotal: 16777216 kB\nMemAvailable: 1048576 kB\n", swapHeader + "/dev/zram0 partition 1572864 1572864 100\n", Warn, "0 MiB of zram"},
 		{"disk swap counts half", "MemTotal: 16777216 kB\nMemAvailable: 1048576 kB\n", swapHeader + "/swapfile file 2097152 0 -2\n", OK, "disk swap"},
 		{"a garbled swaps line is skipped", "MemTotal: 16777216 kB\nMemAvailable: 1048576 kB\n", swapHeader + "/dev/zram0 partition 10 99999999 100\n/x y\n", Warn, "no zram"},
+		{"1 GiB with 150% zram and a lot available still does not fit", "MemTotal: 1004000 kB\nMemAvailable: 768000 kB\nSwapTotal: 1506000 kB\n", swapHeader + "/dev/zram0 partition 1506000 0 100\n", Warn, "needs at least 2 GiB of RAM"},
+		{"1 GiB with 150% zram and little available does not fit", "MemTotal: 1004000 kB\nMemAvailable: 512000 kB\nSwapTotal: 1506000 kB\n", swapHeader + "/dev/zram0 partition 1506000 0 100\n", Warn, "needs at least 2 GiB of RAM"},
+		{"zram counts only as far as available RAM can hold it compressed", "MemTotal: 16777216 kB\nMemAvailable: 262144 kB\n", swapHeader + "/dev/zram0 partition 6291456 0 100\n", Warn, "about 768 MiB of headroom"},
 		{"no meminfo", "", "", Warn, "cannot read"},
 	}
 	for _, c := range cases {

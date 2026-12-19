@@ -330,6 +330,10 @@ func (m *Manager) Snapshots(ctx context.Context) ([]devices.Snapshot, error) {
 }
 
 func (m *Manager) CreateSnapshot(ctx context.Context, name string) (devices.Snapshot, error) {
+	name = strings.TrimSpace(name)
+	if name == updateSnapshotName {
+		return devices.Snapshot{}, devices.ErrInvalid
+	}
 	r, err := m.row(ctx)
 	if err != nil {
 		return devices.Snapshot{}, err
@@ -337,7 +341,7 @@ func (m *Manager) CreateSnapshot(ctx context.Context, name string) (devices.Snap
 	if err := m.ensureContainer(ctx, r); err != nil {
 		return devices.Snapshot{}, err
 	}
-	return m.p.CreateSnapshot(ctx, PhoneID, strings.TrimSpace(name))
+	return m.p.CreateSnapshot(ctx, PhoneID, name)
 }
 
 func (m *Manager) RestoreSnapshot(ctx context.Context, snap string) error {
