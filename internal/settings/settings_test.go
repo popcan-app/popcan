@@ -92,7 +92,7 @@ func TestForget(t *testing.T) {
 		t.Fatal("cache kept after Forget")
 	}
 	withSecret := New(st.Q, time.Now, append(slices.Clone(Builtin), Def{Key: "test.secret", Kind: String, Secret: true}))
-	if keys := withSecret.SecretKeys(); !slices.Equal(keys, []string{"test.secret", "voice.apiKey"}) {
+	if keys := withSecret.SecretKeys(); !slices.Equal(keys, []string{"test.secret"}) {
 		t.Fatalf("secret keys %v", keys)
 	}
 }

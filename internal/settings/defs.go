@@ -13,6 +13,9 @@ import (
 	"github.com/popcan-app/popcan/internal/weather"
 )
 
+// VoiceImage is the speech server that "Install local voice" runs next to Popcan.
+const VoiceImage = "ghcr.io/speaches-ai/speaches:latest-cpu"
+
 // AgentsImage is the image skills run in. Its protocol must be runner.Version.
 const AgentsImage = "ghcr.io/popcan-app/agents@sha256:a10040df203275a839b1d7e14384aa71db7a88637895eb81d402a18968b78bdb"
 
@@ -47,15 +50,17 @@ var Builtin = []Def{
 	{Key: "a11y.keys.recents", Kind: String, Default: "Alt+Shift+R", Group: "accessibility", Check: shortcut},
 	{Key: "a11y.keys.view", Kind: String, Default: "Alt+Shift+T", Group: "accessibility", Check: shortcut},
 	{Key: "a11y.excludePackages", Kind: String, Default: "", Group: "accessibility", Owner: true, Check: packageList},
-	{Key: "voice.endpoint", Kind: String, Default: "", Group: "voice", Owner: true, Check: voiceEndpoint},
-	{Key: "voice.apiKey", Kind: String, Default: "", Group: "voice", Owner: true, Secret: true, Check: oneLine},
-	{Key: "voice.sttModel", Kind: String, Default: "", Group: "voice", Check: modelName},
-	{Key: "voice.ttsModel", Kind: String, Default: "", Group: "voice", Check: modelName},
-	{Key: "voice.ttsVoice", Kind: String, Default: "", Group: "voice", Check: modelName},
+	{Key: "voice.cloud", Kind: Bool, Default: "false", Group: "voice", Owner: true, Fresh: func(v string) bool { return v != "false" }},
+	{Key: "voice.image", Kind: String, Default: VoiceImage, Group: "voice", Owner: true, Check: imageRef},
+	{Key: "voice.connection", Kind: String, Default: "", Group: "voice", Owner: true, Check: connectionID},
+	{Key: "voice.language", Kind: Enum, Default: "en", Options: []string{"en", "auto"}, Group: "voice"},
+	{Key: "voice.ttsVoice", Kind: String, Default: "", Group: "voice", Check: voiceName},
 	{Key: "voice.mode", Kind: Enum, Default: "pushToTalk", Options: []string{"pushToTalk", "conversation"}, Group: "voice"},
 	{Key: "voice.speakReplies", Kind: Bool, Default: "false", Group: "voice"},
 	{Key: "voice.endOfSpeechMs", Kind: Int, Default: "700", Min: 250, Max: 1500, Group: "voice"},
 	{Key: "voice.noiseSuppression", Kind: Bool, Default: "true", Group: "voice"},
+	{Key: "voice.keys.talk", Kind: String, Default: "Alt+Shift+V", Group: "voice", Check: shortcut},
+	{Key: "voice.keys.stop", Kind: String, Default: "Alt+Shift+X", Group: "voice", Check: shortcut},
 	{Key: "devices.provider", Kind: Enum, Default: "docker", Options: []string{"docker", "fake"}, Group: "devices"},
 	{Key: "docker.socket", Kind: String, Default: "/var/run/docker.sock", Group: "devices"},
 	{Key: "devices.image", Kind: String, Default: "ghcr.io/popcan-app/device:16", Group: "devices"},

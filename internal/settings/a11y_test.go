@@ -50,17 +50,21 @@ func TestAccessibilityAndVoiceValues(t *testing.T) {
 		{"a11y.keys.view", "Alt+Shift+Tab", false},
 		{"a11y.keys.view", "Alt+Shift+b", false},
 		{"a11y.keys.view", "Hyper+B", false},
-		{"voice.endpoint", "", true},
-		{"voice.endpoint", "http://voice.example:8000/v1", true},
-		{"voice.endpoint", "https://api.example.com/v1", true},
-		{"voice.endpoint", "ftp://voice.example/v1", false},
-		{"voice.endpoint", "https://user:pw@voice.example/v1", false},
-		{"voice.endpoint", "https://voice.example/v1?key=x", false},
-		{"voice.endpoint", "voice.example/v1", false},
-		{"voice.apiKey", "sk-test-not-real", true},
-		{"voice.apiKey", "sk-test\nx", false},
-		{"voice.sttModel", "Systran/faster-whisper-small", true},
-		{"voice.sttModel", "two words", false},
+		{"voice.cloud", "true", true},
+		{"voice.image", VoiceImage, true},
+		{"voice.image", "ghcr.io/speaches-ai/speaches@sha256:abc", true},
+		{"voice.image", "ghcr.io/../x", false},
+		{"voice.image", "Speaches latest", false},
+		{"voice.connection", "", true},
+		{"voice.connection", "conn_01abc", true},
+		{"voice.connection", "conn 1", false},
+		{"voice.language", "auto", true},
+		{"voice.language", "de", false},
+		{"voice.ttsVoice", "", true},
+		{"voice.ttsVoice", "Systran/faster", false},
+		{"voice.ttsVoice", "two words", false},
+		{"voice.keys.talk", "Alt+Shift+V", true},
+		{"voice.keys.stop", "Shift+X", false},
 		{"voice.ttsVoice", "af_heart", true},
 		{"voice.mode", "conversation", true},
 		{"voice.mode", "always", false},
@@ -84,19 +88,16 @@ func TestTooManyExcludedPackages(t *testing.T) {
 	}
 }
 
-func TestVoiceKeyIsSecretAndOwnerOnly(t *testing.T) {
-	for _, k := range []string{"voice.apiKey", "voice.endpoint", "a11y.excludePackages"} {
+func TestWhereVoiceGoesIsTheOwners(t *testing.T) {
+	for _, k := range []string{"voice.cloud", "voice.image", "voice.connection", "a11y.excludePackages"} {
 		if !def(t, k).Owner {
 			t.Errorf("%s can be changed by an API token", k)
 		}
 	}
-	if !def(t, "voice.apiKey").Secret {
-		t.Fatal("the voice key would be returned by the API")
-	}
 }
 
 func TestAccessibilityIsOffByDefault(t *testing.T) {
-	for k, want := range map[string]string{"a11y.mode": "off", "a11y.forwardTab": "false", "a11y.fullResolution": "false", "a11y.excludePackages": "", "voice.endpoint": ""} {
+	for k, want := range map[string]string{"a11y.mode": "off", "a11y.forwardTab": "false", "a11y.fullResolution": "false", "a11y.excludePackages": "", "voice.cloud": "false", "voice.connection": ""} {
 		if got := def(t, k).Default; got != want {
 			t.Errorf("%s = %q, want %q", k, got, want)
 		}
@@ -104,13 +105,13 @@ func TestAccessibilityIsOffByDefault(t *testing.T) {
 }
 
 func FuzzAccessibilityChecks(f *testing.F) {
-	for _, s := range []string{"", "com.example.bank", "https://voice.example/v1", "a\x00b", "http://[::1"} {
+	for _, s := range []string{"", "com.example.bank", "ghcr.io/speaches-ai/speaches:latest-cpu", "a\x00b", "conn_1"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, v string) {
 		_ = packageList(v)
-		_ = voiceEndpoint(v)
-		_ = modelName(v)
-		_ = oneLine(v)
+		_ = imageRef(v)
+		_ = connectionID(v)
+		_ = voiceName(v)
 	})
 }

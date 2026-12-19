@@ -2,11 +2,9 @@ package settings
 
 import (
 	"errors"
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 )
 
 var ReleaseKeys = []string{"ctrlBracket", "ctrlBackquote", "ctrlPeriod"}
@@ -53,27 +51,30 @@ func shortcut(v string) error {
 	return errors.New("not a shortcut")
 }
 
-func voiceEndpoint(v string) error {
-	if v == "" {
-		return nil
-	}
-	u, err := url.Parse(v)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(v, " \t\r\n") {
-		return errors.New("not an http or https base address")
+var (
+	imagePattern      = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:@-]{0,254}$`)
+	connectionPattern = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
+	voicePattern      = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+)
+
+func imageRef(v string) error {
+	if !imagePattern.MatchString(v) || strings.Contains(v, "..") {
+		return errors.New("not an image reference")
 	}
 	return nil
 }
 
-func oneLine(v string) error {
-	if strings.ContainsFunc(v, unicode.IsControl) {
-		return errors.New("not one line")
+func connectionID(v string) error {
+	if v != "" && !connectionPattern.MatchString(v) {
+		return errors.New("not a connection id")
 	}
 	return nil
 }
 
-func modelName(v string) error {
-	if len(v) > 200 || strings.ContainsFunc(v, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) {
-		return errors.New("not a model name")
+// voiceName is what the router lets through to a speech model: letters, digits, '-' and '_'.
+func voiceName(v string) error {
+	if v != "" && !voicePattern.MatchString(v) {
+		return errors.New("not a voice name")
 	}
 	return nil
 }
