@@ -719,7 +719,8 @@ func (s *Service) extender(r db.InboxItem) Extender {
 	return e
 }
 
-// Extend adds the span a pending approval or question was first given to its deadline, up to a week after it was asked.
+// Extend adds the whole time a pending approval or question has been given so far to its deadline, at least ten
+// minutes and at most a day at once, up to a week after it was asked.
 func (s *Service) Extend(ctx context.Context, id string) (int64, error) {
 	r, err := s.q.InboxGet(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
