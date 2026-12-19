@@ -16,7 +16,7 @@ import {
   StageOverlay,
   type LauncherApp,
 } from "@popcan/ui"
-import { Camera, Ellipsis, Monitor, RotateCw, Trash2 } from "lucide-react"
+import { Camera, Ellipsis, Mic, MicOff, Monitor, RotateCw, Trash2 } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
   deviceRestart,
@@ -32,7 +32,7 @@ import {
   slotsPresence,
   type DeviceDisplay,
 } from "../../../api/api.gen"
-import { t } from "../../../i18n"
+import { t, type MessageKey } from "../../../i18n"
 import { kitProps } from "../../../i18n/kit.gen"
 import type { GlobalAction } from "../../../lib/a11y-mirror"
 import { audioAvailable, startDeviceAudio } from "../../../lib/device-audio"
@@ -46,7 +46,8 @@ import {
   useDeviceStream,
 } from "../../../lib/device-stream"
 import { canGiveBack, driverOf, forwardsKeys, streamFps } from "../../../lib/devices-model"
-import { fullResolution } from "../../../lib/prefs"
+import { microphoneAvailable, startPhoneMicrophone, type MicrophoneEnd } from "../../../lib/phone-microphone"
+import { fullResolution, noiseSuppression } from "../../../lib/prefs"
 import { navigate } from "../../../lib/router"
 import { useA11yMirror } from "../../../lib/use-a11y-mirror"
 import { useQuery } from "../../../lib/use-query"
@@ -64,8 +65,10 @@ import {
   usePhoneShortcuts,
   useScreenView,
 } from "../../phone-text"
+import { usePhoneVoice } from "../../phone-voice"
 import { ScreenGestures } from "../../screen-gestures"
 import { stageSaid, type StageSaid } from "../../stage-said"
+import { useVoiceReady, VoiceBar, VoiceSetUp } from "../../voice-bar"
 import { ErrorLine, Page, Title, useAct, useGoOn, useReloadOn } from "../parts"
 import { DeviceBrowser } from "./browser"
 import { Confirm, PhoneHead, type PhoneProps } from "./parts"
@@ -99,6 +102,34 @@ function useSound(onProblem: (text: string | undefined) => void) {
       setOn(false)
       if (why === "error") onProblem(t("devices.sound.failed"))
       if (why === "unsupported") onProblem(t("devices.sound.unsupported"))
+    })
+  }
+  return { on, set }
+}
+
+const MICROPHONE_PROBLEMS: Partial<Record<MicrophoneEnd, MessageKey>> = {
+  denied: "devices.microphone.denied",
+  unsupported: "devices.microphone.unsupported",
+  busy: "devices.microphone.busy",
+  failed: "devices.microphone.failed",
+  closed: "devices.microphone.failed",
+}
+
+function useMicrophone(suppress: boolean, onProblem: (text: string | undefined) => void) {
+  const [on, setOn] = useState(false)
+  const stop = useRef<(() => void) | null>(null)
+  useEffect(() => () => stop.current?.(), [])
+  const set = (next: boolean) => {
+    stop.current?.()
+    stop.current = null
+    onProblem(undefined)
+    setOn(next)
+    if (!next) return
+    stop.current = startPhoneMicrophone(suppress, (why) => {
+      stop.current = null
+      setOn(false)
+      const key = MICROPHONE_PROBLEMS[why]
+      if (key) onProblem(t(key))
     })
   }
   return { on, set }
@@ -148,7 +179,9 @@ export function ScreenPage({
     "viewer",
     fullResolution(panel),
   )
-  const mirror = useA11yMirror(display, live && known && a11yOn && view !== "video")
+  const voiceReady = useVoiceReady()
+  const mirror = useA11yMirror(display, live && known && a11yOn && (view !== "video" || voiceReady.ready))
+  const microphone = useMicrophone(noiseSuppression(panel), setSoundProblem)
   const told = useRef(0)
   const present = () => {
     if (display !== 0 || !yours || Date.now() - told.current < PRESENCE_MS) return
@@ -248,6 +281,21 @@ export function ScreenPage({
   )
   const label = t("apps.phone.screen.title")
   const canAct = yours && !mirror.readOnly
+  const phoneVoice = usePhoneVoice({
+    mirror,
+    mirrored: a11yOn && mirror.status === "live",
+    size: stream.size,
+    canAct: live && canAct,
+    send: stream.send,
+    onGlobal: pressGlobal,
+    onInput: present,
+  })
+  const voiceBar =
+    !live || !phoneVoice.known ? null : phoneVoice.ready ? (
+      <VoiceBar voice={phoneVoice.voice} disabled={!canAct} />
+    ) : a11yOn ? (
+      <VoiceSetUp />
+    ) : null
   let stage: ReactNode
   if (view === "text") {
     stage = (
@@ -296,6 +344,15 @@ export function ScreenPage({
                 <Monitor aria-hidden />
                 {t("apps.phone.screen.new")}
               </DropdownMenuItem>
+              {features.includes("microphone") ? (
+                <DropdownMenuItem
+                  disabled={!live || !yours || !microphoneAvailable()}
+                  onSelect={() => microphone.set(!microphone.on)}
+                >
+                  {microphone.on ? <MicOff aria-hidden /> : <Mic aria-hidden />}
+                  {microphone.on ? t("devices.microphone.off") : t("devices.microphone.on")}
+                </DropdownMenuItem>
+              ) : null}
               {current?.popcan && display !== 0 ? (
                 <DropdownMenuItem
                   disabled={!live || !yours}
@@ -328,6 +385,7 @@ export function ScreenPage({
             aspectRatio={stream.size ? stream.size.width / stream.size.height : undefined}
             overlay={
               overlay ??
+              phoneVoice.overlay ??
               (view === "both" && mirror.status === "live" ? (
                 <PhoneMirror mirror={mirror} layout="overlay" size={stream.size} canAct={canAct} />
               ) : undefined)
@@ -403,6 +461,7 @@ export function ScreenPage({
         <ErrorLine text={error ?? soundProblem ?? prefsError} />
         {live ? (
           <>
+            {voiceBar}
             <ScreenGestures stream={stream} disabled={!yours} onInput={present} />
             {list.length > 1 ? (
               <SegmentedControl
