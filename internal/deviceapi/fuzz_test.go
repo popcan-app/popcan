@@ -370,3 +370,34 @@ func FuzzDecodePackageInfo(f *testing.F) {
 		}
 	})
 }
+
+func FuzzDecodeBridge(f *testing.F) {
+	for _, s := range []string{
+		`{"display":0,"seq":1,"windows":[{"windowId":1,"display":0}],"nodes":[{"nodeId":"w1:1","windowId":1,"childIds":["w1:2"]}]}`,
+		`{"display":0,"seq":2,"added":[],"changed":[],"removed":["w1:1"]}`,
+		`{"display":0,"kind":"toast","politeness":"polite","text":"x"}`,
+		`{"mode":"apps","packages":["a.b"],"excludePackages":[]}`,
+	} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, b []byte) {
+		if s, err := deviceapi.DecodeUISnapshot(b); err == nil {
+			for _, n := range s.Nodes {
+				if !deviceapi.ValidNodeID(n.NodeID) || len(n.Name) > 4096 || (n.Password && n.Text != "") {
+					t.Fatalf("snapshot node %+v", n)
+				}
+			}
+		}
+		if d, err := deviceapi.DecodeUIDelta(b); err == nil && len(d.Added)+len(d.Changed) > 2*deviceapi.MaxBridgeNodes {
+			t.Fatal("delta cap")
+		}
+		if a, err := deviceapi.DecodeUIAnnounce(b); err == nil && len(a.Text) > 4096 {
+			t.Fatal("announce text")
+		}
+		_, _ = deviceapi.DecodeUIFocus(b)
+		_, _ = deviceapi.DecodeUIPaneTitle(b)
+		if s, err := deviceapi.DecodeA11yState(b); err == nil && len(s.ExcludePackages) > deviceapi.MaxA11yPackages {
+			t.Fatal("package cap")
+		}
+	})
+}
