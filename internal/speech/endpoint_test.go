@@ -118,7 +118,7 @@ func FuzzEndpointer(f *testing.F) {
 		for i := range pcm {
 			pcm[i] = int16(b[2*i]) | int16(b[2*i+1])<<8
 		}
-		for i := 0; i < 50; i++ {
+		for range 50 {
 			for _, p := range e.Push(pcm).Ended {
 				if len(p) > MaxPhrase+FrameSamples {
 					t.Fatal(len(p))
