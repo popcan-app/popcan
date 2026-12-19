@@ -101,7 +101,7 @@ func TestMemoryHeadroom(t *testing.T) {
 	}{
 		{"8 GiB is clean", "MemTotal: 8388608 kB\nMemAvailable: 7340032 kB\n", "", OK, "no zram"},
 		{"4 GiB with zram is clean", "MemTotal: 4026532 kB\nMemAvailable: 3355443 kB\n", swapHeader + "/dev/zram0 partition 6039796 0 100\n", OK, "MiB of zram free"},
-		{"2 GiB with zram runs with lmkd kills", "MemTotal: 2014252 kB\nMemAvailable: 1572864 kB\n", swapHeader + "/dev/zram0 partition 3021376 0 100\n", Warn, "below 4 GiB"},
+		{"2 GiB with zram runs with memory stalls", "MemTotal: 2014252 kB\nMemAvailable: 1572864 kB\n", swapHeader + "/dev/zram0 partition 3021376 0 100\n", Warn, "below 4 GiB of RAM memory stalls for seconds when a page opens"},
 		{"zram headroom lifts a busy big host over the floor", "MemTotal: 16777216 kB\nMemAvailable: 1048576 kB\n", swapHeader + "/dev/zram0 partition 1572864 0 100\n", OK, "headroom"},
 		{"a busy big host without swap warns", "MemTotal: 16777216 kB\nMemAvailable: 1048576 kB\n", "", Warn, "zram (popcan-memory)"},
 		{"used zram does not count", "MemTotal: 16777216 kB\nMemAvailable: 1048576 kB\n", swapHeader + "/dev/zram0 partition 1572864 1572864 100\n", Warn, "0 MiB of zram"},

@@ -32,12 +32,12 @@ Each machine ran one phone for 10 minutes after it was ready. Times are seconds 
 
 "Degraded" is the benchmark's own label for a phone that stayed running and ready but crossed a threshold (more than 5 lmkd kills, memory-full or I/O-full pressure above 5 % / 20 %). The API saw nothing wrong on any of them. The same 8 GiB machine on Ubuntu 26.04 was ready in 21.9 s in a 60 s check.
 
-The screenshot taken right after the page text showed up in the UI tree was a blank white page on some slower machines (both 1 vCPU, 2 GiB machines here). That is a timing artefact of the benchmark, not a rendering fault: the page paints a moment after its text reaches the UI tree, and the benchmark does not wait for that. In the re-bench below the same blank screenshot came up on four of five machines, and a screenshot taken about 12 minutes later showed example.com rendered on all five.
+The one screenshot taken right after the page text showed up in the UI tree was a blank white page (address bar, no content) on both 1 vCPU, 2 GiB machines in the first runs, and in the re-bench below on four of five machines: both 1 vCPU, 2 GiB machines, the 2 vCPU Alpine one (where the text showed after 3.76 s) and the 1 GiB one; only the Ubuntu machine showed the page. A screenshot of the same tab about 12 minutes later showed example.com rendered on all five, so the page did render, but when it painted was not measured: the benchmark takes no screenshot between those two. Treat a blank first screenshot as "not painted yet", not as a failure, and do not read a paint time from these runs.
 
-Other measurements, the same on every machine that booted:
+Other measurements from the first runs, the same on every machine that booted then (the 1 GiB machine booted only in the re-bench and is described below):
 
 - The phone's cgroup uses more page cache when RAM is free (at most 1.2-1.4 GiB on 2 GiB hosts, 1.7-2.3 GiB on 4 GiB hosts and 1.6 GiB on the 8 GiB host, which still had about 6 GiB free), but its anonymous memory peaked at only 0.44-1.05 GiB. The server used at most 70-154 MiB, the sidecar 24-46 MiB, a skill runner 8-68 MiB.
-- Idle CPU with the phone running: 3.4-7.8 % of the host on average. The peaks come at boot and when a page opens: 34-53 % on 2+ vCPU, 61 % on 1 vCPU with 4 GiB, 99-100 % on 1 vCPU with 2 GiB.
+- Host CPU with the phone running, averaged over the whole 10 minutes with its one page open: 3.4-7.8 %. The peaks come at boot and when a page opens: 34-53 % on 2+ vCPU, 61 % on 1 vCPU with 4 GiB, 99-100 % on 1 vCPU with 2 GiB.
 - 10 of 10 screenshots succeeded everywhere, median 0.16-0.32 s, max 0.38 s.
 
 ## What fails below the minimum, and how
@@ -69,10 +69,11 @@ The four 2 GiB machines and the 1 GiB machine above were measured again on 2026-
 
 - **Kills became stalls on 2 GiB.** lmkd kills over the whole boot and run fell from 6, 16, 8 and 3 to 1, 0, 0 and 0; the one kill was `.adservices`, for direct reclaim and thrashing. Memory-full pressure rose instead on three of the four: up to 6-10 % on 2 vCPU and 19-21 % on 1 vCPU, almost all of it around the page open. On 2 vCPU the full stall stayed at 2 s or less in total and the page text showed in about 4 s; on the shared 1 vCPU machine it came 2.9 s later than before (9.5 s).
 - **More memory goes to zram, for little RAM.** Swapped-out data peaked at 399-452 MiB (269-370 MiB before) in 57-80 MiB of RAM (45-103 MiB before). `MemAvailable` was flat or slightly better: the minimum 13-146 MiB higher, the average 11 MiB lower to 86 MiB higher. The phone's cgroup peaked at 1188-1343 MiB (1213-1453 MiB before).
-- **Unchanged on 2 GiB:** idle CPU over the first 5 minutes, before the page, was 1.9-5.1 % (2.5-5.9 % before); screenshots were 0.156-0.334 s at the median with 10 of 10 succeeding; boot to ready was the same on 1 vCPU and 2-3 s faster on 2 vCPU, within what one run can tell apart.
-- **No hard failures:** no kernel OOM kill, no container restart, and the phone was ready at the end on all five.
+- **Unchanged on 2 GiB:** idle CPU over the first 5 minutes, before the page, was 1.9-5.1 % (2.5-5.9 % before); averaged over the whole 10 minutes, page included, it was 3.1-8.5 % (3.5-7.8 % before, the figure in the list above). Screenshots were 0.156-0.334 s at the median and at most 0.39 s, with 10 of 10 succeeding; boot to ready was the same on 1 vCPU and 2-3 s faster on 2 vCPU, within what one run can tell apart.
+- **No hard failures during the run:** no kernel OOM kill, no container restart, and the phone was ready at the end on all five.
+- **But Popcan did not come back after the reboot on the four Alpine machines.** Podman's own boot service starts containers with an `unless-stopped` policy before the installer's `podman-sock` service recreates the `/var/run/docker.sock` link in `/run`, so the server failed on that missing bind-mount source and the `podman` service was left stopped. The server was started by hand there for the re-bench; Ubuntu with Docker came back by itself. The installer has since been fixed (DECISIONS 193): on Alpine with Podman the server mounts Podman's runtime directory `/run/podman`, which exists before Podman starts containers. With that installer and server, a reboot of the 2 vCPU, 2 GiB Alpine machine brought the server and the phone back by themselves. A host installed before the fix needs `install.sh` run again.
 
-Caveats: each machine ran once before and once after, so a few seconds or a few percent is noise. Before was the phone's first boot on fresh data right after install; after was the first boot of the new image on the existing data, after a host reboot. No apps were installed beyond the image's own. Only x86_64 was measured.
+Caveats: each machine ran once before and once after, so a few seconds or a few percent is noise. Before was the phone's first boot on fresh data right after install; after was the first boot of the new image on the existing data, after a host reboot and, on Alpine, a manual start of the server. No apps were installed beyond the image's own. Only x86_64 was measured.
 
 ## Operating system
 
