@@ -1,3 +1,4 @@
+import { applyAppearance, type ContrastMode } from "@popcan/tokens/looks"
 import { setHourCycle } from "./format"
 
 export type Prefs = Record<string, string>
@@ -54,7 +55,7 @@ function pick<T extends string>(v: string | undefined, options: readonly T[], fa
 }
 
 export function density(prefs: Prefs | undefined): Density {
-  return pick(prefs?.["a11y.density"], ["compact", "comfortable", "large"], "compact")
+  return pick(prefs?.["a11y.density"], ["compact", "comfortable", "large"], "comfortable")
 }
 
 export function contrast(prefs: Prefs | undefined): Contrast {
@@ -87,11 +88,12 @@ export function toastDuration(prefs: Prefs | undefined): number {
   return v === "never" ? Infinity : Number(v) * 1000
 }
 
+const KIT_CONTRAST: Record<Contrast, ContrastMode> = { system: "auto", standard: "normal", more: "more" }
+
 export function applyPrefs(root: HTMLElement, prefs: Prefs | undefined): void {
   if (!prefs) return
   root.style.setProperty("--blur-glass", glassBlur(prefs))
-  root.setAttribute("data-density", density(prefs))
-  root.setAttribute("data-contrast", contrast(prefs))
+  applyAppearance(root, { density: density(prefs), contrast: KIT_CONTRAST[contrast(prefs)] })
   root.setAttribute("data-reduce-motion", reduceMotion(prefs))
   setHourCycle(prefs["panel.timeFormat"] === "12" ? "h12" : "h23")
 }

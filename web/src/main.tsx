@@ -15,8 +15,9 @@ if (root) {
   createRoot(root).render(
     <StrictMode>
       <MotionProvider>
-        <App />
-        <Announcements />
+        <Announcements>
+          <App />
+        </Announcements>
       </MotionProvider>
     </StrictMode>,
   )

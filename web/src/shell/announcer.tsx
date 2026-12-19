@@ -1,23 +1,20 @@
-import { useEffect, useRef, useState } from "react"
-import { announce, announcer, type Politeness, type Spoken } from "../lib/announcer"
+import { LiveAnnouncer, useAnnouncer } from "@popcan/ui"
+import { useEffect, useRef, type ReactNode } from "react"
+import { announce, announcer, type Politeness } from "../lib/announcer"
 
-function Region({ politeness, spoken }: { politeness: Politeness; spoken: Spoken | undefined }) {
-  return (
-    <div aria-live={politeness} aria-atomic className="sr-only" data-slot={`announcer-${politeness}`}>
-      {spoken ? <p key={spoken.id}>{spoken.text}</p> : null}
-    </div>
-  )
+function Relay() {
+  const kit = useAnnouncer()
+  useEffect(() => announcer.subscribe((s) => kit.announce(s.text, s.politeness)), [kit])
+  return null
 }
 
-export function Announcements() {
-  const [polite, setPolite] = useState<Spoken>()
-  const [assertive, setAssertive] = useState<Spoken>()
-  useEffect(() => announcer.subscribe((s) => (s.politeness === "assertive" ? setAssertive(s) : setPolite(s))), [])
+/** The kit's live regions, fed by every announce() of the panel. */
+export function Announcements({ children }: { children?: ReactNode }) {
   return (
-    <>
-      <Region politeness="polite" spoken={polite} />
-      <Region politeness="assertive" spoken={assertive} />
-    </>
+    <LiveAnnouncer>
+      <Relay />
+      {children}
+    </LiveAnnouncer>
   )
 }
 

@@ -50,6 +50,7 @@ test("applyPrefs sets the blur variable and the clock", () => {
   const root = {
     style: { setProperty: (k: string, v: string) => (set[k] = v) },
     setAttribute: (k: string, v: string) => (set[k] = v),
+    removeAttribute: (k: string) => delete set[k],
   } as unknown as HTMLElement
   applyPrefs(root, { "appearance.glass": "false", "panel.timeFormat": "12" })
   expect(set["--blur-glass"]).toBe("0px")
@@ -61,7 +62,7 @@ test("applyPrefs sets the blur variable and the clock", () => {
 
 test("accessibility preferences fall back to the defaults on anything unknown", () => {
   expect([density(undefined), contrast(undefined), reduceMotion(undefined), releaseKey(undefined)]).toEqual([
-    "compact",
+    "comfortable",
     "system",
     "system",
     "ctrlBracket",
@@ -74,7 +75,7 @@ test("accessibility preferences fall back to the defaults on anything unknown", 
     "a11y.toastTimeout": "0",
   }
   expect([density(odd), contrast(odd), reduceMotion(odd), releaseKey(odd)]).toEqual([
-    "compact",
+    "comfortable",
     "system",
     "system",
     "ctrlBracket",
@@ -88,12 +89,15 @@ test("accessibility preferences fall back to the defaults on anything unknown", 
   expect(fullResolution({})).toBe(false)
 })
 
-test("applyPrefs marks the root for density, contrast and motion", () => {
+test("applyPrefs marks the root for density, contrast and motion through the kit's attributes", () => {
   const set: Record<string, string> = {}
   const root = {
     style: { setProperty: () => undefined },
     setAttribute: (k: string, v: string) => (set[k] = v),
+    removeAttribute: (k: string) => delete set[k],
   } as unknown as HTMLElement
   applyPrefs(root, { "a11y.density": "large", "a11y.contrast": "more", "a11y.reduceMotion": "on" })
   expect(set).toEqual({ "data-density": "large", "data-contrast": "more", "data-reduce-motion": "on" })
+  applyPrefs(root, { "a11y.contrast": "standard" })
+  expect(set).toEqual({ "data-contrast": "normal", "data-reduce-motion": "system" })
 })
