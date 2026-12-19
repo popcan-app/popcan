@@ -12,7 +12,7 @@ import { t } from "../i18n"
 import { announce } from "../lib/announcer"
 import { useQuery } from "../lib/use-query"
 import type { PersonalPhrase } from "../lib/voice-grammar"
-import { byVoiceCode, spokenCode } from "./repair-model"
+import { allWaiting, byVoiceCode, spokenCode, WAITING_PAGE } from "./repair-model"
 
 /** The owner's own ways of saying commands. */
 export function usePersonalPhrases(): readonly PersonalPhrase[] {
@@ -27,8 +27,8 @@ export function usePersonalPhrases(): readonly PersonalPhrase[] {
 export async function answerByVoice(code: string, allow: boolean): Promise<void> {
   const shown = spokenCode(code)
   try {
-    const list = await inboxList({ filter: "needs", limit: 100 })
-    const item = byVoiceCode(list.items, code)
+    const items = await allWaiting((cursor) => inboxList({ filter: "needs", cursor, limit: WAITING_PAGE }))
+    const item = byVoiceCode(items, code)
     if (item === "none") return announce(t("a11y.voice.confirm.none", { code: shown }), "assertive")
     if (item === "many") return announce(t("a11y.voice.confirm.many", { code: shown }), "assertive")
     await inboxDecide({ id: item.id }, { decision: allow ? "allow-once" : "deny", nonce: item.nonce ?? "" })

@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/speech/hear"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 const (
@@ -298,9 +299,11 @@ func (h *Handler) runCaptions(ctx context.Context, ws *websocket.Conn, c *device
 	defer a.Close()
 	stop := context.AfterFunc(ctx, func() { _ = a.Close() })
 	defer stop()
+	top := &topApp{c: c}
 	send := func(o hear.Out) {
 		if o.Type == "transcript" {
 			o.Text = cutText(o.Text, maxCaption)
+			o.App = top.name(ctx)
 		}
 		b, err := json.Marshal(o)
 		if err != nil {
@@ -322,6 +325,49 @@ func (h *Handler) runCaptions(ctx context.Context, ws *websocket.Conn, c *device
 		}
 		sess.Audio(buf)
 	}
+}
+
+// topApp names the app on top of the main display, which is the best guess Android leaves at whose sound is heard.
+type topApp struct {
+	c      *deviceapi.Client
+	mu     sync.Mutex
+	labels map[string]string
+	asked  time.Time
+}
+
+func (t *topApp) name(ctx context.Context) string {
+	ctx, cancel := context.WithTimeout(ctx, callWait)
+	defer cancel()
+	main := 0
+	tasks, err := t.c.Tasks(ctx, &main)
+	if err != nil {
+		return ""
+	}
+	pkg := ""
+	for _, k := range tasks {
+		if k.Display == main && k.Package != "" {
+			pkg = k.Package
+			break
+		}
+	}
+	if pkg == "" {
+		return ""
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if _, ok := t.labels[pkg]; !ok && time.Since(t.asked) > a11yLabelsEvery {
+		t.asked = time.Now()
+		if apps, err := t.c.Apps(ctx, true); err == nil {
+			t.labels = make(map[string]string, len(apps))
+			for _, a := range apps {
+				t.labels[a.Package] = a.Label
+			}
+		}
+	}
+	if l := t.labels[pkg]; l != "" {
+		return textcap.Line(l, 100)
+	}
+	return pkg
 }
 
 func cutText(s string, n int) string {

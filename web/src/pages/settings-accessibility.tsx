@@ -16,11 +16,11 @@ import { PROFILES, profileSettings, type Profile } from "../lib/a11y-profiles"
 import { announce } from "../lib/announcer"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
+import { captureBlock, capturePage } from "../lib/secure-context"
 import { useShellStatus } from "../shell/status"
 import { Choice, Seg, Toggle, type Guarded } from "./settings-parts"
 import { Phrases, Repair } from "./settings-repair"
 
-const TOAST_SECONDS = [5, 10, 30] as const
 const RELEASE_KEYS = ["ctrlBracket", "ctrlBackquote", "ctrlPeriod"] as const
 
 function Text({
@@ -126,7 +126,7 @@ function ShortcutField({ s, k, label, guarded }: { s: Settings; k: string; label
   )
 }
 
-const LIMITS = ["tree", "olderImage", "visible", "voice", "gestures", "motion", "tested"] as const
+const LIMITS = ["tree", "olderImage", "visible", "voice", "captions", "gestures", "motion", "tested"] as const
 
 function Statement() {
   return (
@@ -258,25 +258,6 @@ export function Accessibility({ s, guarded }: { s: Settings; guarded: Guarded })
             k="a11y.visualAlerts"
             label={t("settings.accessibility.visualAlerts.label")}
             onChange={panel("a11y.visualAlerts")}
-          />
-        </SettingsRow>
-      </SettingsGroup>
-      <SettingsGroup title={t("settings.accessibility.time.title")}>
-        <SettingsRow
-          label={t("settings.accessibility.toastTimeout.label")}
-          description={t("settings.accessibility.toastTimeout.description")}
-        >
-          <Choice
-            s={s}
-            k="a11y.toastTimeout"
-            label={t("settings.accessibility.toastTimeout.label")}
-            onChange={panel("a11y.toastTimeout")}
-            options={[
-              ...TOAST_SECONDS.map(
-                (n) => [String(n), t("settings.accessibility.toastTimeout.seconds", { count: n })] as const,
-              ),
-              ["never", t("settings.accessibility.toastTimeout.never")],
-            ]}
           />
         </SettingsRow>
       </SettingsGroup>
@@ -455,8 +436,14 @@ function LocalVoice({ status, onChanged }: { status: VoiceStatus | undefined; on
 export function Voice({ s, guarded }: { s: Settings; guarded: Guarded }) {
   const q = useQuery("voice-settings-status", () => voiceStatus(), 3000)
   const status = q.data
+  const insecure = captureBlock(capturePage()) === "insecure"
   return (
     <>
+      {insecure ? (
+        <Callout tone="warn" role="status" title={t("a11y.voice.error.insecure")}>
+          {t("settings.voice.insecure")}
+        </Callout>
+      ) : null}
       <SettingsGroup title={t("settings.voice.server.title")}>
         <SettingsNote icon={<Mic />}>{t("settings.voice.roles")}</SettingsNote>
         {status ? (

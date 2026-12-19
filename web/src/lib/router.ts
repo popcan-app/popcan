@@ -77,7 +77,8 @@ export interface LinkClick {
   defaultPrevented: boolean
 }
 
-export function ownPath(e: LinkClick, href: string, target: string, origin: string): string | undefined {
+/** The panel's path a plain click on a link opens in place; a jump within the page it is on stays the browser's. */
+export function ownPath(e: LinkClick, href: string, target: string, origin: string, here = ""): string | undefined {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return undefined
   if (target !== "" && target !== "_self") return undefined
   let url: URL
@@ -87,14 +88,16 @@ export function ownPath(e: LinkClick, href: string, target: string, origin: stri
     return undefined
   }
   if (url.origin !== origin || url.pathname.startsWith("/api/")) return undefined
-  return url.pathname + url.search
+  const to = url.pathname + url.search
+  if (url.hash !== "" && to === here) return undefined
+  return to
 }
 
 /** Opens links of the panel without loading it again. */
 export function followLink(e: LinkClick & { target: EventTarget; preventDefault: () => void }) {
   const a = e.target instanceof Element ? e.target.closest("a") : null
   if (!a || a.hasAttribute("download")) return
-  const to = ownPath(e, a.href, a.target, window.location.origin)
+  const to = ownPath(e, a.href, a.target, window.location.origin, window.location.pathname + window.location.search)
   if (to === undefined) return
   e.preventDefault()
   navigate(to)

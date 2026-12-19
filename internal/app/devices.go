@@ -102,7 +102,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 	}
 	a.a11yOptions(&o)
 	a.repairOptions(&o)
-	a.wireHelp(devicesapi.Register(a.API, m, o))
+	a.wireHelp(ctx, devicesapi.Register(a.API, m, o))
 	a.wireA11ySync(ctx, m)
 	a.wireDiskUse(m)
 	a.appUpdates = updates

@@ -1,4 +1,4 @@
-import { LayoutGroup, motion, useReducedMotion, type HTMLMotionProps } from "motion/react"
+import { LayoutGroup, motion, useReducedMotionConfig, type HTMLMotionProps } from "motion/react"
 import { useId, type ReactNode } from "react"
 import { cn } from "../lib/utils"
 import { instant } from "./presets"
@@ -18,7 +18,7 @@ export interface IndicatorProps extends Omit<HTMLMotionProps<"span">, "layoutId"
 }
 
 function Indicator({ active, name = "indicator", transition, className, ...props }: IndicatorProps) {
-  const reduced = useReducedMotion() ?? false
+  const reduced = useReducedMotionConfig() ?? false
   if (!active) return null
   return (
     <motion.span

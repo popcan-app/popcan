@@ -41,6 +41,8 @@ type Deps struct {
 	AI       ai.Service
 	Roles    Roles
 	Settings Settings
+	// Usage keeps the captions' daily count; nil keeps it in memory.
+	Usage Usage
 }
 
 // Service turns what the owner says into text and text into sound, through the roles stt and tts. Popcan is the
@@ -52,7 +54,11 @@ type Service struct {
 	captioned minutes
 }
 
-func New(d Deps) *Service { return &Service{d: d} }
+func New(d Deps) *Service {
+	s := &Service{d: d}
+	s.captioned.q = d.Usage
+	return s
+}
 
 // consent lets audio and text reach a model on this server or the home network, and others only with voice.cloud.
 func (s *Service) consent(ctx context.Context, local bool) bool {
@@ -131,8 +137,8 @@ type Status struct {
 	Speak   Side    `json:"speak"`
 	Cloud   bool    `json:"cloud" doc:"voice.cloud: audio and text may go to models outside this server and the home network"`
 	Install Install `json:"install"`
-	// CaptionSeconds is the sound sent for captions today, while the server ran.
-	CaptionSeconds int `json:"captionSeconds" doc:"Seconds of sound sent to the role stt for captions today, since the server started"`
+	// CaptionSeconds is the sound sent for captions today, of the phone and of calls.
+	CaptionSeconds int `json:"captionSeconds" doc:"Seconds of sound sent to the role stt for captions today, of the phone and of calls"`
 }
 
 func (s *Service) side(ctx context.Context, roles []models.ModelRole, role ai.Role, ours string) Side {

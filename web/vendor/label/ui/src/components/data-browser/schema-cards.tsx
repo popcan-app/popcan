@@ -53,6 +53,7 @@ export interface SchemaCardsProps extends Omit<ComponentProps<"div">, "children"
   columnLimit?: number
   empty?: ReactNode
   labels?: Partial<SchemaCardsLabels>
+  headingAs?: "h2" | "h3" | "h4"
 }
 
 const emptyIcon = <ListTree />
@@ -65,10 +66,12 @@ function SchemaCard({
   table,
   columnLimit,
   labels,
+  Heading,
 }: {
   table: SchemaTable
   columnLimit: number
   labels: SchemaCardsLabels
+  Heading: "h2" | "h3" | "h4"
 }) {
   const columns = table.columns.slice(0, columnLimit)
   const hiddenColumns = table.columns.length - columns.length
@@ -81,9 +84,9 @@ function SchemaCard({
     >
       <header className="flex min-w-0 items-center gap-2 border-b border-border bg-background px-2.5 py-2">
         <Table2 aria-hidden className="size-3.5 shrink-0" />
-        <h3 className="min-w-0 flex-1 truncate font-mono text-xs font-bold" title={table.name}>
+        <Heading className="min-w-0 flex-1 truncate font-mono text-xs font-bold" title={table.name}>
           {table.name}
-        </h3>
+        </Heading>
         {table.rowCount !== undefined && (
           <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
             {labels.rows(formatCount(table.rowCount))}
@@ -161,6 +164,7 @@ function SchemaCards({
   columnLimit = 200,
   empty,
   labels: labelOverrides,
+  headingAs = "h3",
   className,
   ...props
 }: SchemaCardsProps) {
@@ -177,7 +181,13 @@ function SchemaCards({
         <Empty className="col-span-full" icon={emptyIcon} title={empty === undefined ? labels.empty : empty} />
       )}
       {shown.map((table) => (
-        <SchemaCard key={table.name} table={table} columnLimit={cap(columnLimit, 200)} labels={labels} />
+        <SchemaCard
+          key={table.name}
+          table={table}
+          columnLimit={cap(columnLimit, 200)}
+          labels={labels}
+          Heading={headingAs}
+        />
       ))}
       {hidden > 0 && (
         <p className="col-span-full text-xs text-muted-foreground tabular-nums">{labels.moreTables(hidden)}</p>

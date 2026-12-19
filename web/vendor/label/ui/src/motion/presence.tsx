@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps } from "motion/react"
+import { AnimatePresence, motion, useReducedMotionConfig, type HTMLMotionProps } from "motion/react"
 import { cn } from "../lib/utils"
 import { presenceMotion, type PresencePreset } from "./presets"
 
@@ -9,7 +9,7 @@ export interface PresenceProps extends Omit<HTMLMotionProps<"div">, "initial" | 
 }
 
 function Presence({ show, preset = "fade", animateOnMount = false, className, children, ...props }: PresenceProps) {
-  const motionProps = presenceMotion(preset, useReducedMotion() ?? false)
+  const motionProps = presenceMotion(preset, useReducedMotionConfig() ?? false)
   return (
     <AnimatePresence initial={animateOnMount}>
       {show && (

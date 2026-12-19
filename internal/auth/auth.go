@@ -27,6 +27,8 @@ var (
 	ErrUnauthorized   = errors.New("auth: unauthorized")
 	ErrRateLimited    = errors.New("auth: too many attempts")
 	ErrPasskey        = errors.New("auth: passkey ceremony failed")
+	// ErrSessionNotExtendable: the session is not in its last minutes, or has had its extra day.
+	ErrSessionNotExtendable = errors.New("auth: session cannot be extended now")
 )
 
 const (
@@ -37,7 +39,11 @@ const (
 	APIPrefix     = "pc_"
 	SetupPrefix   = "pcu_"
 
-	sessionTTL   = 30 * 24 * time.Hour
+	sessionTTL = 30 * 24 * time.Hour
+	// A session may be stretched by an hour at a time in its last minutes, a day past its length at most (WCAG 2.2.1).
+	ExtendWindow = 15 * time.Minute
+	extendStep   = time.Hour
+	extendCap    = 24 * time.Hour
 	ceremonyTTL  = 5 * time.Minute
 	maxCeremony  = 64
 	failWindow   = 10 * time.Minute
@@ -622,6 +628,53 @@ func (s *Service) DeletePasskey(ctx context.Context, id string) error {
 		return ErrBadCredentials
 	}
 	return s.q.DeletePasskey(ctx, id)
+}
+
+// SessionExpiry says when a session ends and whether ExtendSession would stretch it now.
+func (s *Service) SessionExpiry(ctx context.Context, token string) (time.Time, bool, error) {
+	if !strings.HasPrefix(token, SessionPrefix) {
+		return time.Time{}, false, ErrUnauthorized
+	}
+	ss, err := s.q.GetSession(ctx, HashToken(token))
+	now := s.now()
+	if err != nil || ss.ExpiresAt <= now.Unix() {
+		return time.Time{}, false, ErrUnauthorized
+	}
+	expires := time.Unix(ss.ExpiresAt, 0)
+	return expires, s.extended(ctx, ss).After(expires) && expires.Sub(now) <= ExtendWindow, nil
+}
+
+func (s *Service) extended(ctx context.Context, ss db.Session) time.Time {
+	limit := time.Unix(ss.CreatedAt, 0).Add(s.SessionTTL(ctx) + extendCap)
+	next := time.Unix(ss.ExpiresAt, 0).Add(extendStep)
+	if next.After(limit) {
+		return limit
+	}
+	return next
+}
+
+// ExtendSession gives a session in its last minutes another hour, so a sign-in never ends under the owner's hands.
+func (s *Service) ExtendSession(ctx context.Context, token string) (time.Time, error) {
+	_, ok, err := s.SessionExpiry(ctx, token)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if !ok {
+		return time.Time{}, ErrSessionNotExtendable
+	}
+	ss, err := s.q.GetSession(ctx, HashToken(token))
+	if err != nil {
+		return time.Time{}, ErrUnauthorized
+	}
+	next := s.extended(ctx, ss)
+	n, err := s.q.ExtendSession(ctx, db.ExtendSessionParams{ExpiresAt: next.Unix(), TokenHash: ss.TokenHash, ExpiresAt_2: s.now().Unix()})
+	if err != nil {
+		return time.Time{}, err
+	}
+	if n == 0 {
+		return time.Time{}, ErrUnauthorized
+	}
+	return next, nil
 }
 
 func (s *Service) SignedInAt(ctx context.Context, token string) (time.Time, error) {

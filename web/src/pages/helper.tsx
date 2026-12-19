@@ -104,14 +104,14 @@ export default function HelperPage({ token }: { token: string }) {
           <p className="text-muted-foreground">{t("a11y.helper.ends", { time: clock(v.expires) })}</p>
         </div>
       ) : null}
-      {state === "gone" ? <Callout tone="neutral" role="status" title={t("a11y.helper.gone")} /> : null}
-      {state === "ended" ? <Callout tone="neutral" role="status" title={t("a11y.helper.ended")} /> : null}
-      {state === "private" ? <Callout tone="warn" role="status" title={t("a11y.helper.private")} /> : null}
-      {state === "connecting" && v ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t("a11y.helper.connecting")}
-        </p>
-      ) : null}
+      <div role="status" className="empty:hidden">
+        {state === "gone" ? <Callout tone="neutral" title={t("a11y.helper.gone")} /> : null}
+        {state === "ended" ? <Callout tone="neutral" title={t("a11y.helper.ended")} /> : null}
+        {state === "private" ? <Callout tone="warn" title={t("a11y.helper.private")} /> : null}
+        {state === "connecting" && v ? (
+          <p className="text-sm text-muted-foreground">{t("a11y.helper.connecting")}</p>
+        ) : null}
+      </div>
       {frame && (state === "live" || state === "connecting") ? (
         <Panel padding="sm" className="justify-items-center">
           <img

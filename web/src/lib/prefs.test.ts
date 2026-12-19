@@ -8,12 +8,12 @@ import {
   forwardsTab,
   fullResolution,
   glassBlur,
+  kitReducedMotion,
   reduceMotion,
   releaseKey,
   shortcutsOn,
   sidebarWidth,
   startPath,
-  toastDuration,
 } from "./prefs"
 
 test("glassBlur follows the switch and clamps", () => {
@@ -72,7 +72,6 @@ test("accessibility preferences fall back to the defaults on anything unknown", 
     "a11y.contrast": "max",
     "a11y.reduceMotion": "yes",
     "a11y.releaseKey": "ctrlEscape",
-    "a11y.toastTimeout": "0",
   }
   expect([density(odd), contrast(odd), reduceMotion(odd), releaseKey(odd)]).toEqual([
     "comfortable",
@@ -80,9 +79,9 @@ test("accessibility preferences fall back to the defaults on anything unknown", 
     "system",
     "ctrlBracket",
   ])
-  expect(toastDuration(odd)).toBe(10_000)
-  expect(toastDuration({ "a11y.toastTimeout": "30" })).toBe(30_000)
-  expect(toastDuration({ "a11y.toastTimeout": "never" })).toBe(Infinity)
+  expect(kitReducedMotion(odd)).toBe("user")
+  expect(kitReducedMotion({ "a11y.reduceMotion": "on" })).toBe("always")
+  expect(kitReducedMotion({ "a11y.reduceMotion": "off" })).toBe("never")
   expect(accessibilityOn({ "a11y.mode": "on" })).toBe(true)
   expect(accessibilityOn({})).toBe(false)
   expect(forwardsTab({ "a11y.forwardTab": "true" })).toBe(true)

@@ -14,6 +14,7 @@ export interface ProviderPromo {
 }
 
 export interface ProviderCardProps extends Omit<ComponentProps<"article">, "title"> {
+  headingAs?: "h2" | "h3" | "h4"
   name: string
   logo?: ReactNode
   description?: string
@@ -56,6 +57,7 @@ function ProviderCard({
   disabledReason,
   unavailableText = providerCardLabels.unavailableText,
   maxRegions = 8,
+  headingAs: Heading = "h3",
   className,
   children,
   ...props
@@ -96,9 +98,9 @@ function ProviderCard({
         )}
         <div className="grid min-w-0 flex-1 basis-48 gap-0.5">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <h3 id={headingId} dir="auto" className="min-w-0 truncate text-base font-semibold" title={shownName}>
+            <Heading id={headingId} dir="auto" className="min-w-0 truncate text-base font-semibold" title={shownName}>
               {shownName}
-            </h3>
+            </Heading>
             {badge && (
               <Tag size="sm" tone="primary" shape="pill">
                 {badge}

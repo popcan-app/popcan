@@ -67,7 +67,7 @@ Some steps need eyes: a CAPTCHA, a screen that blocks accessibility, an app that
 
 1. Choose **View** (they only see) or **Control** (they can tap and type), and for how long (5 to 60 minutes).
 2. Send them the link. It works once: after they open it, the link itself is worth nothing.
-3. A banner shows while they watch or act. **Revoke** ends it at once; it also ends when its time is up, when you make a new link, or when the server restarts.
+3. A banner shows while they watch or act. **Revoke** ends it at once; it also ends when its time is up or when you make a new link. A restart of the server does not end it.
 
 The helper sees only that phone's screen, with your saved passwords masked as in the panel; no apps list, files, settings or history. Every visit and every input is in the audit log. A protected screen (banking, some password fields) is black for the helper too: then only your physical phone helps.
 

@@ -27,6 +27,11 @@ type Speaker interface {
 	SpeakPCM(ctx context.Context, text string, rate int) ([]int16, error)
 }
 
+// captionCounter adds a call's captioned sound to the day's count of the panel's captions; speech.Service is one.
+type captionCounter interface {
+	CountCaption(samples int)
+}
+
 // SetSpeaker hands over the voice of the panel, which starts after the calls.
 func (s *Service) SetSpeaker(sp Speaker) {
 	s.speakMu.Lock()
@@ -134,6 +139,9 @@ func (e callEars) Transcribe(ctx context.Context, pcm []int16) (string, error) {
 			return "", hear.ErrCloud
 		}
 		return "", err
+	}
+	if c, ok := e.s.speakerOf().(captionCounter); ok {
+		c.CountCaption(len(pcm))
 	}
 	text, ok := spoken(text, len(pcm)/(hear.Rate/50))
 	if !ok {

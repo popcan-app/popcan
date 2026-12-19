@@ -15,6 +15,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/help"
+	"github.com/popcan-app/popcan/internal/store"
 )
 
 type screen struct {
@@ -185,4 +186,65 @@ func TestTheHelperSeesTheScreenUntilTheOwnerTakesItBack(t *testing.T) {
 		t.Fatal(r.StatusCode)
 	}
 	_ = r.Body.Close()
+}
+
+func TestALinkOutlivesARestartAndKeepsOnlyHashes(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	now := time.Unix(1_800_000_000, 0)
+	var mu sync.Mutex
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	a := &audit{}
+	h := help.New(help.Deps{Screen: &screen{}, Audit: a, Now: clock, Q: st.Q})
+	l, tok, err := h.Create(help.ModeControl, 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, key, err := h.Claim(tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := st.Q.ListHelpLinks(t.Context())
+	if len(rows) != 1 || strings.Contains(string(rows[0].TokenHash), tok) || strings.Contains(string(rows[0].HelperHash), key) {
+		t.Fatalf("%+v", rows)
+	}
+
+	again := help.New(help.Deps{Screen: &screen{}, Audit: a, Now: clock, Q: st.Q})
+	if err := again.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := again.Helper(key); !ok || got.ID != l.ID || got.State != help.StateOpen {
+		t.Fatalf("the helper lost the link: %+v", got)
+	}
+	if _, _, err := again.Claim(tok); err == nil {
+		t.Fatal("a used link opened again after a restart")
+	}
+	if err := again.Revoke(l.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	mu.Lock()
+	now = now.Add(time.Minute)
+	mu.Unlock()
+	next, _, _ := again.Create(help.ModeView, 5, 0)
+	mu.Lock()
+	now = now.Add(6 * time.Minute)
+	mu.Unlock()
+	third := help.New(help.Deps{Screen: &screen{}, Audit: a, Now: clock, Q: st.Q})
+	if err := third.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	cur, recent := third.Links()
+	if cur != nil || len(recent) != 2 || recent[0].ID != next.ID || recent[0].Ended != "expired" || recent[1].Ended != "revoked" {
+		t.Fatalf("%+v %+v", cur, recent)
+	}
+	rows, _ = st.Q.ListHelpLinks(t.Context())
+	for _, r := range rows {
+		if len(r.TokenHash) != 0 || len(r.HelperHash) != 0 {
+			t.Fatalf("an ended link kept its hashes: %+v", r)
+		}
+	}
 }

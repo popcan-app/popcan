@@ -595,6 +595,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick: Connect |  |  | todo-external |
 | control: Button.onClick: Edit | /settings/:tab | webhooks-list, webhooks-create, webhooks-update, webhooks-delete, webhooks-test | done |
 | control: Button.onClick: Edit list | /settings/:tab | settings-put | done |
+| control: Button.onClick: Install local voice | /settings/:tab | voice-install, voice-status | done |
 | control: Button.onClick: Open | /settings/:tab | client | done |
 | control: Button.onClick: Open Internet | /settings/:tab | client | done |
 | control: Button.onClick: Open log | /settings/:tab | audit-list, audit-export | done |

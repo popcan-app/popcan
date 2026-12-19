@@ -206,3 +206,37 @@ func TestTokensWhoseClientShowsCards(t *testing.T) {
 		}
 	}
 }
+
+func TestASessionStretchesAnHourAtATimeInItsLastMinutesUpToADay(t *testing.T) {
+	ctx := context.Background()
+	s, now := newSvc(t)
+	tok, _ := s.NewSetupToken(ctx, PurposeSetup, time.Hour)
+	sess, err := s.Setup(ctx, tok, "Me", "correct horse battery", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := now.Add(sessionTTL)
+	if exp, can, err := s.SessionExpiry(ctx, sess); err != nil || can || !exp.Equal(end) {
+		t.Fatalf("%v %v %v", exp, can, err)
+	}
+	if _, err := s.ExtendSession(ctx, sess); !errors.Is(err, ErrSessionNotExtendable) {
+		t.Fatalf("stretched early: %v", err)
+	}
+	for i := range 30 {
+		*now = end.Add(-time.Minute)
+		exp, err := s.ExtendSession(ctx, sess)
+		if i >= 24 {
+			if !errors.Is(err, ErrSessionNotExtendable) {
+				t.Fatalf("stretched past a day: %d %v", i, err)
+			}
+			break
+		}
+		if err != nil || !exp.Equal(end.Add(time.Hour)) {
+			t.Fatalf("%d: %v %v", i, exp, err)
+		}
+		end = exp
+	}
+	if _, err := s.ExtendSession(ctx, "pc_token"); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal("a token stretched a session")
+	}
+}

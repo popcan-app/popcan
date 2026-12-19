@@ -8,6 +8,7 @@ import { isShortcut, parseShortcut } from "./a11y-keys"
 import { announce } from "./announcer"
 import { Chunker, level, LISTEN_RATE, Resampler, toPCM16 } from "./pcm"
 import { noiseSuppression, voiceKeys, voiceMode, type VoiceMode } from "./prefs"
+import { captureBlock, capturePage } from "./secure-context"
 import { captureAvailable, startCapture, type CaptureEnd } from "./voice-capture"
 import { LISTEN_PATH, parseVoiceMessage, type VoiceError } from "./voice-socket"
 import { stopSpeaking, watchSpeaking } from "./voice-speak"
@@ -24,6 +25,8 @@ export interface Voice {
   error?: string
   level: number
   available: boolean
+  /** Why the microphone cannot be used on this page, when it cannot. */
+  blocked?: "insecure" | "unsupported"
   shortcut: string
   setMode: (m: VoiceMode) => void
   start: () => void
@@ -58,6 +61,8 @@ export function problemText(p: VoiceProblem): string {
       return t("a11y.voice.error.denied")
     case "unsupported":
       return t("a11y.voice.error.unsupported")
+    case "insecure":
+      return t("a11y.voice.error.insecure")
   }
   return t("a11y.voice.error.failed")
 }
@@ -281,6 +286,7 @@ export function useVoice(o: VoiceOptions): Voice {
     error,
     level: loudness,
     available: captureAvailable(),
+    blocked: captureBlock(capturePage()),
     shortcut: keys.talk,
     setMode,
     start,

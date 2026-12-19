@@ -16,7 +16,7 @@ import {
   lineNumbers as lineNumberGutter,
   placeholder as placeholderText,
 } from "@codemirror/view"
-import { useReducedMotion } from "motion/react"
+import { useReducedMotionConfig } from "motion/react"
 import { useEffect, useEffectEvent, useId, useRef, type ComponentProps } from "react"
 import { cn } from "../../lib/utils"
 import {
@@ -104,7 +104,7 @@ function CodeEditor({
   const slotsRef = useRef<Slots | null>(null)
   const noteId = useId()
   const hintId = useId()
-  const reduced = useReducedMotion() ?? false
+  const reduced = useReducedMotionConfig() ?? false
   const tooLong = value.length > maxLength
   const writable = editorWritable(readOnly, onChange !== undefined, value.length, maxLength)
   const wrapLines = wrap ?? language === "markdown"

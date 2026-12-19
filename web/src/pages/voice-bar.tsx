@@ -7,7 +7,7 @@ import { announce } from "../lib/announcer"
 import { speaksReplies } from "../lib/prefs"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
-import { useVoice, type Voice } from "../lib/use-voice"
+import { problemText, useVoice, type Voice } from "../lib/use-voice"
 import {
   grammarOf,
   match,
@@ -95,7 +95,7 @@ export function VoiceBar({ voice, disabled }: { voice: Voice; disabled?: boolean
         onStop={voice.stop}
         onModeChange={voice.setMode}
       />
-      {voice.available ? null : <p className="text-xs text-muted-foreground">{t("a11y.voice.error.unsupported")}</p>}
+      {voice.blocked ? <p className="text-xs text-muted-foreground">{problemText(voice.blocked)}</p> : null}
     </div>
   )
 }

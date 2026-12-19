@@ -39,7 +39,6 @@ var Builtin = []Def{
 	{Key: "a11y.density", Kind: Enum, Default: "comfortable", Options: []string{"compact", "comfortable", "large"}, Group: "accessibility"},
 	{Key: "a11y.contrast", Kind: Enum, Default: "system", Options: []string{"system", "standard", "more"}, Group: "accessibility"},
 	{Key: "a11y.reduceMotion", Kind: Enum, Default: "system", Options: []string{"system", "on", "off"}, Group: "accessibility"},
-	{Key: "a11y.toastTimeout", Kind: Enum, Default: "10", Options: []string{"5", "10", "30", "never"}, Group: "accessibility"},
 	{Key: "a11y.releaseKey", Kind: Enum, Default: "ctrlBracket", Options: ReleaseKeys, Group: "accessibility"},
 	{Key: "a11y.forwardTab", Kind: Bool, Default: "false", Group: "accessibility"},
 	{Key: "a11y.fullResolution", Kind: Bool, Default: "false", Group: "accessibility"},

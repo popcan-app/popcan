@@ -2,8 +2,8 @@ export const PROFILES = ["screenReader", "switch", "voice", "largeText"] as cons
 export type Profile = (typeof PROFILES)[number]
 
 const SETTINGS: Record<Profile, Readonly<Record<string, string>>> = {
-  screenReader: { "a11y.mode": "on", "a11y.view": "text", "a11y.toastTimeout": "never" },
-  switch: { "a11y.mode": "on", "a11y.density": "large", "a11y.reduceMotion": "on", "a11y.toastTimeout": "never" },
+  screenReader: { "a11y.mode": "on", "a11y.view": "text" },
+  switch: { "a11y.mode": "on", "a11y.density": "large", "a11y.reduceMotion": "on" },
   voice: { "a11y.mode": "on", "a11y.density": "large" },
   largeText: { "a11y.density": "large", "a11y.contrast": "more" },
 }

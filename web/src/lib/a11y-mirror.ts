@@ -81,7 +81,8 @@ export type ServerMessage =
       package?: string
       commands?: AppCommand[]
     }
-  | { type: "state"; source: MirrorSource; readOnly: boolean; agent?: string }
+  | { type: "state"; source: MirrorSource; readOnly: boolean; agent?: string; notifications?: boolean }
+  | { type: "notifications" }
   | { type: "announce"; text: string; politeness?: Politeness }
   | { type: "focus"; id: string }
   | { type: "done"; seq: number }
@@ -104,6 +105,10 @@ export interface MirrorState {
   commands: readonly AppCommand[]
   /** The key of each element, by id: what a fix of the owner names it by. */
   keys: Readonly<Record<string, string>>
+  /** The socket says when the phone's notifications change, so the feed need not poll. */
+  notifications: boolean
+  /** Counts the changes to the phone's notifications the socket reported. */
+  notificationChanges: number
 }
 
 export const initialMirror: MirrorState = {
@@ -114,9 +119,11 @@ export const initialMirror: MirrorState = {
   readOnly: false,
   commands: [],
   keys: {},
+  notifications: false,
+  notificationChanges: 0,
 }
 
-const TYPES = new Set(["screen", "state", "announce", "focus", "done", "error"])
+const TYPES = new Set(["screen", "state", "announce", "focus", "done", "error", "notifications"])
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v)
@@ -249,6 +256,18 @@ export function keysOf(ws: readonly WireWindow[]): Record<string, string> {
   return out
 }
 
+export const USER_FOCUS_HOLD_MS = 1500
+
+export interface UserFocus {
+  id: string
+  at: number
+}
+
+/** The phone's focus moves the panel's only when the user has not just moved it elsewhere themselves. */
+export function followsDeviceFocus(id: string, user: UserFocus | undefined, now: number): boolean {
+  return !user || user.id === id || now - user.at >= USER_FOCUS_HOLD_MS
+}
+
 export function reduceMirror(s: MirrorState, m: ServerMessage, password: (count: number) => string): MirrorState {
   switch (m.type) {
     case "screen": {
@@ -267,9 +286,17 @@ export function reduceMirror(s: MirrorState, m: ServerMessage, password: (count:
       }
     }
     case "state":
-      return { ...s, source: m.source, readOnly: m.readOnly, agent: m.agent || undefined }
+      return {
+        ...s,
+        source: m.source,
+        readOnly: m.readOnly,
+        agent: m.agent || undefined,
+        notifications: m.notifications === true,
+      }
     case "focus":
       return { ...s, focusId: m.id }
+    case "notifications":
+      return { ...s, notificationChanges: s.notificationChanges + 1 }
     default:
       return s
   }

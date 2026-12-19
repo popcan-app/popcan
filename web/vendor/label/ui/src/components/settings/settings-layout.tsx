@@ -215,9 +215,18 @@ export interface SettingsGroupProps extends Omit<ComponentProps<"section">, "tit
   title?: ReactNode
   action?: ReactNode
   tone?: "default" | "danger"
+  headingAs?: "h2" | "h3" | "h4"
 }
 
-function SettingsGroup({ title, action, tone = "default", className, children, ...props }: SettingsGroupProps) {
+function SettingsGroup({
+  title,
+  action,
+  tone = "default",
+  headingAs: Heading = "h3",
+  className,
+  children,
+  ...props
+}: SettingsGroupProps) {
   const titleId = useId()
   return (
     <section
@@ -230,7 +239,7 @@ function SettingsGroup({ title, action, tone = "default", className, children, .
       {(title || action) && (
         <div className="flex min-w-0 flex-wrap items-baseline gap-2 px-1">
           {title && (
-            <h3
+            <Heading
               id={titleId}
               className={cn(
                 "min-w-0 flex-1 truncate text-2xs leading-snug font-semibold",
@@ -238,7 +247,7 @@ function SettingsGroup({ title, action, tone = "default", className, children, .
               )}
             >
               {title}
-            </h3>
+            </Heading>
           )}
           {action && <div className="ms-auto flex max-w-full min-w-0 items-center gap-2">{action}</div>}
         </div>

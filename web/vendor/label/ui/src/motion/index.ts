@@ -3,7 +3,7 @@ export { Collapse, type CollapseProps } from "./collapse"
 export { composeHandlers } from "./compose"
 export { Crossfade, type CrossfadeProps } from "./crossfade"
 export { Indicator, IndicatorGroup, type IndicatorGroupProps, type IndicatorProps } from "./indicator"
-export { MotionProvider, type MotionProviderProps } from "./motion-provider"
+export { MotionProvider, reducedMotionModes, type MotionProviderProps, type ReducedMotion } from "./motion-provider"
 export { Pop, popStart, type PopProps } from "./pop"
 export { Presence, type PresenceProps } from "./presence"
 export {

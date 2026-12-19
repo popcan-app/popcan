@@ -164,6 +164,7 @@ type UISubscribed struct {
 	Displays   []int    `json:"displays"`
 	ThrottleMs int      `json:"throttleMs,omitempty"`
 	Paused     *UIPause `json:"paused,omitempty"`
+	LeaseMs    int      `json:"leaseMs,omitempty"`
 }
 
 type A11yState struct {
@@ -228,16 +229,29 @@ func (c *Client) BridgeAct(ctx context.Context, a BridgeAct) (ActResult, error) 
 }
 
 func (c *Client) UISubscribe(ctx context.Context, display int, on bool, throttleMs int) (UISubscribed, error) {
+	return c.uiSubscribe(ctx, display, on, false, throttleMs)
+}
+
+// UIRenew extends a subscription's lease; a phone that no longer holds it subscribes again and sends a snapshot.
+func (c *Client) UIRenew(ctx context.Context, display int, throttleMs int) (UISubscribed, error) {
+	return c.uiSubscribe(ctx, display, true, true, throttleMs)
+}
+
+func (c *Client) uiSubscribe(ctx context.Context, display int, on, renew bool, throttleMs int) (UISubscribed, error) {
 	if display < 0 || display > MaxDisplayID {
 		return UISubscribed{}, ErrInvalid
 	}
 	p := map[string]any{"display": display, "on": on}
+	if renew {
+		p["renew"] = true
+	}
 	if throttleMs > 0 {
 		p["throttleMs"] = min(max(throttleMs, 100), 300)
 	}
 	var out UISubscribed
 	err := c.Call(ctx, "ui.subscribe", p, &out)
 	out.Displays = capSlice(out.Displays, MaxBridgeWindows)
+	out.LeaseMs = min(max(out.LeaseMs, 0), 600_000)
 	if out.Paused != nil {
 		out.Paused = cleanPause(*out.Paused)
 	}

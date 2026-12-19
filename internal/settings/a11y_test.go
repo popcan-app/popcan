@@ -26,8 +26,6 @@ func TestAccessibilityAndVoiceValues(t *testing.T) {
 		{"a11y.density", "huge", false},
 		{"a11y.contrast", "more", true},
 		{"a11y.reduceMotion", "on", true},
-		{"a11y.toastTimeout", "never", true},
-		{"a11y.toastTimeout", "0", false},
 		{"a11y.releaseKey", "ctrlBracket", true},
 		{"a11y.releaseKey", "ctrlEscape", false},
 		{"a11y.releaseKey", "shiftEscape", false},

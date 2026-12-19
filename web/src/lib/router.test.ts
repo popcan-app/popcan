@@ -22,6 +22,8 @@ test("only plain clicks on links of the panel stay in it", () => {
   expect(ownPath(click, `${home}/api/v1/files`, "", home)).toBeUndefined()
   expect(ownPath(click, "javascript:alert(1)", "", home)).toBeUndefined()
   expect(ownPath(click, "", "", home)).toBeUndefined()
+  expect(ownPath(click, `${home}/docs?p=1#usage`, "", home, "/docs?p=1")).toBeUndefined()
+  expect(ownPath(click, `${home}/docs#usage`, "", home, "/inbox")).toBe("/docs")
 })
 
 test("a broken address is no page instead of an error", () => {

@@ -3,6 +3,7 @@ package calls
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,6 +18,13 @@ func (f speakerFunc) SpeakPCM(ctx context.Context, text string, rate int) ([]int
 	return f(ctx, text, rate)
 }
 
+type countingSpeaker struct {
+	speakerFunc
+	samples atomic.Int64
+}
+
+func (c *countingSpeaker) CountCaption(samples int) { c.samples.Add(int64(samples)) }
+
 func TestTheOwnerReadsCaptionsAndTypesIntoACall(t *testing.T) {
 	t.Parallel()
 	e := setupHTTP(t)
@@ -24,7 +32,7 @@ func TestTheOwnerReadsCaptionsAndTypesIntoACall(t *testing.T) {
 	e.set.set(KeyCaptions, "true")
 	e.set.set(KeyTranscribe, TranscribeAny)
 	e.svc.SetListener(listenerFunc(func(context.Context) (string, error) { return "please hold the line", nil }))
-	e.svc.SetSpeaker(speakerFunc(func(_ context.Context, text string, rate int) ([]int16, error) {
+	sp := &countingSpeaker{speakerFunc: func(_ context.Context, text string, rate int) ([]int16, error) {
 		if text == "fail" {
 			return nil, hear.ErrCloud
 		}
@@ -33,7 +41,8 @@ func TestTheOwnerReadsCaptionsAndTypesIntoACall(t *testing.T) {
 			out[i] = 8000
 		}
 		return out, nil
-	}))
+	}}
+	e.svc.SetSpeaker(sp)
 	tr := e.trunk(t, SipTrunkInput{})
 	ws := dialWS(t, e)
 	readUntil(t, ws, func(m PanelOut) bool { return m.Type == "state" })
@@ -63,6 +72,9 @@ func TestTheOwnerReadsCaptionsAndTypesIntoACall(t *testing.T) {
 	}()
 	if m := readUntil(t, ws, func(m PanelOut) bool { return m.Type == "caption" }); m.Text != "please hold the line" || m.Call != call.ID {
 		t.Fatalf("%+v", m)
+	}
+	if sp.samples.Load() == 0 {
+		t.Fatal("the call's captions were not counted")
 	}
 	send(t, ws, PanelIn{Type: "say", Call: call.ID, Text: "I cannot hear, I will type"})
 	silent := audio.Silence(audio.PCMU, voice.FrameSamples)

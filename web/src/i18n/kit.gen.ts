@@ -1322,6 +1322,8 @@ Object.assign(kit, {
     cell: (number) => t("ui.gridOverlay.cell", { number: number }),
     zoomHint: t("ui.gridOverlay.zoomHint"),
     tapHint: t("ui.gridOverlay.tapHint"),
+    backHint: t("ui.gridOverlay.backHint"),
+    back: t("ui.gridOverlay.back"),
   } satisfies typeof K.gridOverlayLabels,
   headersViewer: {
     empty: t("ui.headersViewer.empty"),

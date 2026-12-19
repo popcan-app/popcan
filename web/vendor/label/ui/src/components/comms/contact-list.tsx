@@ -39,6 +39,7 @@ export interface ContactListProps extends Omit<ComponentProps<"nav">, "onSelect"
   summary?: string
   loadingLabel?: string
   maxItems?: number
+  headingAs?: "h2" | "h3" | "h4"
 }
 
 const itemSelector = '[data-slot="contact-list-item"]'
@@ -87,21 +88,23 @@ function ContactGroupSection({
   contacts,
   selectedId,
   onSelect,
+  Heading,
 }: {
   heading: string
   contacts: readonly ContactSummary[]
   selectedId?: string
   onSelect?: (id: string) => void
+  Heading: "h2" | "h3" | "h4"
 }) {
   const headingId = useId()
   return (
     <div data-slot="contact-list-group" className="group/contacts grid min-w-0 gap-px">
-      <h3
+      <Heading
         id={headingId}
         className="min-w-0 truncate px-1 pt-3.5 pb-1.5 text-2xs font-semibold text-muted-foreground group-first/contacts:pt-0.5"
       >
         {heading}
-      </h3>
+      </Heading>
       <ul aria-labelledby={headingId} className="grid min-w-0 gap-px">
         {contacts.map((contact) => (
           <ContactItem key={contact.id} contact={contact} selected={contact.id === selectedId} onSelect={onSelect} />
@@ -143,6 +146,7 @@ function ContactList({
   summary,
   loadingLabel = contactListLabels.loadingLabel,
   maxItems = 500,
+  headingAs = "h3",
   className,
   onKeyDown,
   ...props
@@ -184,6 +188,7 @@ function ContactList({
               contacts={group.items}
               selectedId={selectedId}
               onSelect={onSelect}
+              Heading={headingAs}
             />
           ))}
           <LoadMore

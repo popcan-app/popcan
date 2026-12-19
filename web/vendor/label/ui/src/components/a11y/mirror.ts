@@ -255,3 +255,10 @@ export function findNode(windows: readonly MirrorWindow[], id: string): MirrorNo
   }
   return undefined
 }
+
+export type MirrorDomPart = "error" | "pane" | "window"
+
+export function mirrorDomId(prefix: string, id: string, part: MirrorDomPart): string {
+  const safe = id.replace(/[^A-Za-z0-9-]/gu, (char) => `_${char.codePointAt(0)?.toString(16)}_`)
+  return `${prefix}-${safe}-${part}`
+}

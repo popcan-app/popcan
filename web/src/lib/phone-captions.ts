@@ -4,6 +4,7 @@ import { ApiError, wsUrl } from "../api/request"
 export const CAPTIONS_PATH = "/api/v1/device/captions"
 export const MAX_LINES = 200
 const MAX_TEXT = 2000
+const MAX_APP = 100
 
 export type CaptionsProblem = "off" | "unsupported" | "busy" | "failed" | "unset" | "cloud" | "slow"
 export type CaptionsStatus = "connecting" | "live" | "closed"
@@ -12,12 +13,14 @@ export interface Caption {
   id: string
   text: string
   at: number
+  /** The app on the phone's screen when it was heard. */
+  app?: string
 }
 
 export type CaptionsEvent =
   | { type: "ready" }
   | { type: "speech" }
-  | { type: "caption"; text: string }
+  | { type: "caption"; text: string; app?: string }
   | { type: "problem"; problem: CaptionsProblem; ends: boolean }
 
 const ENDS = new Set(["off", "unsupported", "busy", "failed", "ended"])
@@ -39,9 +42,10 @@ export function parseCaptions(raw: unknown, ready: boolean): CaptionsEvent | nul
     case "speech":
       return { type: "speech" }
     case "transcript":
-      return typeof o.text === "string" && o.text.trim() !== ""
-        ? { type: "caption", text: o.text.trim().slice(0, MAX_TEXT) }
-        : null
+      if (typeof o.text !== "string" || o.text.trim() === "") return null
+      return typeof o.app === "string" && o.app.trim() !== ""
+        ? { type: "caption", text: o.text.trim().slice(0, MAX_TEXT), app: o.app.trim().slice(0, MAX_APP) }
+        : { type: "caption", text: o.text.trim().slice(0, MAX_TEXT) }
     case "error": {
       const code = typeof o.code === "string" ? o.code : "failed"
       if (!ready && ENDS.has(code)) {
@@ -64,8 +68,8 @@ export function parseCaptions(raw: unknown, ready: boolean): CaptionsEvent | nul
 }
 
 /** Adds a caption at the end and keeps the newest MAX_LINES. */
-export function addCaption(lines: readonly Caption[], text: string, at: number, id: string): Caption[] {
-  const next = [...lines, { id, text, at }]
+export function addCaption(lines: readonly Caption[], text: string, at: number, id: string, app?: string): Caption[] {
+  const next = [...lines, app ? { id, text, at, app } : { id, text, at }]
   return next.length > MAX_LINES ? next.slice(next.length - MAX_LINES) : next
 }
 
@@ -113,7 +117,7 @@ export function usePhoneCaptions(on: boolean): PhoneCaptions {
               ...s,
               hearing: false,
               problem: undefined,
-              lines: addCaption(s.lines, m.text, Date.now(), `c${++n}`),
+              lines: addCaption(s.lines, m.text, Date.now(), `c${++n}`, m.app),
             }))
             return
           case "problem":

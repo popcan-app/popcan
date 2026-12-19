@@ -337,7 +337,7 @@ func Err(err error) error {
 		return huma.Error429TooManyRequests(err.Error())
 	case errors.Is(err, auth.ErrBadToken), errors.Is(err, auth.ErrWeakPassword), errors.Is(err, auth.ErrPasskey):
 		return huma.Error400BadRequest(err.Error())
-	case errors.Is(err, auth.ErrOwnerExists):
+	case errors.Is(err, auth.ErrOwnerExists), errors.Is(err, auth.ErrSessionNotExtendable):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, auth.ErrNoOwner):
 		return huma.Error412PreconditionFailed(err.Error())

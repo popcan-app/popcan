@@ -265,6 +265,7 @@ await Bun.write(target, text)
 await Bun.write(widgetTarget, widgets)
 if (missing.length) {
   console.error(missing.join("\n"))
-  console.error(`${missing.length} kit labels without a message keep the kit default`)
+  console.error(`${missing.length} kit labels have no message in translations`)
+  process.exit(1)
 }
 console.log(`${target}: ${entries.length} label sets, ${props.length} components`)

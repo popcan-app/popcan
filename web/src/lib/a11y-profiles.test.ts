@@ -5,7 +5,6 @@ test("every profile changes only accessibility settings, with values the server 
   const allowed: Record<string, string[]> = {
     "a11y.mode": ["on"],
     "a11y.view": ["text"],
-    "a11y.toastTimeout": ["never"],
     "a11y.density": ["large"],
     "a11y.reduceMotion": ["on"],
     "a11y.contrast": ["more"],

@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "motion/react"
+import { motion, useReducedMotionConfig } from "motion/react"
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui"
 import { useMemo, type ComponentProps, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
@@ -92,7 +92,7 @@ function LoyaltyCardFace({
 
 function LoyaltyCardStackItem({ card }: { card: LoyaltyCard }) {
   const press = usePress<HTMLButtonElement>({ tilt: 1.5, scale: 0.985, lift: 0 })
-  const reduced = useReducedMotion() ?? false
+  const reduced = useReducedMotionConfig() ?? false
   return (
     <RadioGroupPrimitive.Item value={card.id} asChild>
       <motion.button

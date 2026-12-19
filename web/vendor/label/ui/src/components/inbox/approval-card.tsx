@@ -28,6 +28,7 @@ export const approvalCardLabels: ApprovalCardLabels = {
 }
 
 export interface ApprovalCardProps extends Omit<ComponentProps<"section">, "title"> {
+  headingAs?: "h2" | "h3" | "h4"
   title: string
   description?: string
   requester: string
@@ -73,6 +74,7 @@ function ApprovalCard({
   disabled = false,
   disabledReason,
   footnote,
+  headingAs: Heading = "h3",
   className,
   ...props
 }: ApprovalCardProps) {
@@ -116,9 +118,9 @@ function ApprovalCard({
           <ShieldAlert />
         </span>
         <div className="grid min-w-0 flex-1">
-          <h3 id={ids.title} className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]" dir="auto">
+          <Heading id={ids.title} className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]" dir="auto">
             {safeTitle}
-          </h3>
+          </Heading>
           <p data-slot="approval-card-requester" className="flex min-w-0 items-center text-xs text-muted-foreground">
             <span className="min-w-0 truncate" title={who} dir="auto">
               {who}

@@ -30,6 +30,8 @@ const (
 	a11yDriverEvery = 2 * time.Second
 	a11yLabelsEvery = time.Minute
 	a11yResubscribe = time.Second
+	a11yRenewMin    = time.Second
+	a11yRenewMax    = 10 * time.Second
 	keyEnter        = 66
 )
 
@@ -109,10 +111,11 @@ type a11yScreen struct {
 }
 
 type a11yState struct {
-	Type     string `json:"type"`
-	Source   string `json:"source"`
-	ReadOnly bool   `json:"readOnly"`
-	Agent    string `json:"agent,omitempty"`
+	Type          string `json:"type"`
+	Source        string `json:"source"`
+	ReadOnly      bool   `json:"readOnly"`
+	Agent         string `json:"agent,omitempty"`
+	Notifications bool   `json:"notifications,omitempty"`
 }
 
 type a11yNote struct {
@@ -149,6 +152,7 @@ type a11ySession struct {
 	held        bool
 	sent        []byte
 	stop        func()
+	lease       time.Duration
 }
 
 func (h *Handler) a11y(w http.ResponseWriter, r *http.Request) {
@@ -190,7 +194,7 @@ func (h *Handler) a11y(w http.ResponseWriter, r *http.Request) {
 	s := &a11ySession{h: h, ws: ws, c: client, display: display, bridge: client.Hello().Has(deviceapi.FeatureUIBridge), mask: h.hidden(ctx), owner: p.Kind == "owner", dirty: make(chan struct{}, 1), state: mirror.NewBridge(display)}
 	defer s.away()
 	if s.bridge {
-		h.subscribeUI(ctx, client, display, true)
+		s.lease = h.subscribeUI(ctx, client, display, true)
 		defer h.subscribeUI(context.WithoutCancel(ctx), client, display, false)
 	} else {
 		_ = client.UIWatch(ctx)
@@ -205,7 +209,7 @@ func (h *Handler) a11y(w http.ResponseWriter, r *http.Request) {
 	_ = ws.Close(websocket.StatusNormalClosure, "")
 }
 
-func (h *Handler) subscribeUI(ctx context.Context, c *deviceapi.Client, display int, on bool) {
+func (h *Handler) subscribeUI(ctx context.Context, c *deviceapi.Client, display int, on bool) time.Duration {
 	h.a11yMu.Lock()
 	n := h.a11ySubs[display]
 	switch {
@@ -218,11 +222,19 @@ func (h *Handler) subscribeUI(ctx context.Context, c *deviceapi.Client, display 
 	}
 	h.a11yMu.Unlock()
 	if !on && n > 1 {
-		return
+		return 0
 	}
 	cctx, cancel := context.WithTimeout(ctx, callWait)
 	defer cancel()
-	_, _ = c.UISubscribe(cctx, display, on || n > 1, 200)
+	out, _ := c.UISubscribe(cctx, display, on || n > 1, 200)
+	return time.Duration(out.LeaseMs) * time.Millisecond
+}
+
+func renewEvery(lease time.Duration) time.Duration {
+	if lease <= 0 {
+		return 0
+	}
+	return min(max(lease/3, a11yRenewMin), a11yRenewMax)
 }
 
 func (s *a11ySession) source() string {
@@ -363,6 +375,12 @@ func (s *a11ySession) act(ctx context.Context, m A11yIn) error {
 			return nil
 		}
 		a.Action = "accessibilityFocus"
+		if _, err := s.c.BridgeAct(ctx, a); err != nil {
+			return err
+		}
+		a.Action = "showOnScreen"
+		_, _ = s.c.BridgeAct(ctx, a)
+		return nil
 	case "setProgress":
 		a.Progress = m.Value
 	case "custom":
@@ -491,17 +509,29 @@ func (s *a11ySession) loop(ctx context.Context, events <-chan deviceapi.Event) {
 	defer tick.Stop()
 	driver := time.NewTicker(a11yDriverEvery)
 	defer driver.Stop()
-	dirty, fetched, resubscribed := true, time.Time{}, time.Time{}
+	dirty, fetched, resubscribed, notes := true, time.Time{}, time.Time{}, false
+	var renew <-chan time.Time
+	if every := renewEvery(s.lease); s.bridge && every > 0 {
+		t := time.NewTicker(every)
+		defer t.Stop()
+		renew = t.C
+	}
 	s.sendState(ctx, true)
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-renew:
+			cctx, cancel := context.WithTimeout(ctx, callWait)
+			_, _ = s.c.UIRenew(cctx, s.display, 200)
+			cancel()
 		case ev, ok := <-events:
 			if !ok {
 				return
 			}
 			switch s.event(ctx, ev) {
+			case eventNotifications:
+				notes = true
 			case eventDirty:
 				dirty = true
 			case eventGap:
@@ -520,6 +550,10 @@ func (s *a11ySession) loop(ctx context.Context, events <-chan deviceapi.Event) {
 				dirty = true
 			}
 		case <-tick.C:
+			if notes {
+				notes = false
+				_ = writeJSON(ctx, s.ws, a11yNote{Type: "notifications"})
+			}
 			if !dirty || time.Since(fetched) < a11yGap {
 				continue
 			}
@@ -537,10 +571,13 @@ const (
 	eventNone eventResult = iota
 	eventDirty
 	eventGap
+	eventNotifications
 )
 
 func (s *a11ySession) event(ctx context.Context, ev deviceapi.Event) eventResult {
 	switch ev.Name {
+	case "notification.posted", "notification.removed":
+		return eventNotifications
 	case deviceapi.EventUIChanged:
 		if u, err := deviceapi.DecodeUIChanged(ev.Data); err == nil && u.Display == s.display && !s.bridge {
 			return eventDirty
@@ -673,6 +710,6 @@ func (s *a11ySession) sendState(ctx context.Context, always bool) {
 	s.agent, s.held = agent, held
 	s.mu.Unlock()
 	if changed || always {
-		_ = writeJSON(ctx, s.ws, a11yState{Type: "state", Source: s.source(), ReadOnly: held, Agent: textcap.Line(agent, 200)})
+		_ = writeJSON(ctx, s.ws, a11yState{Type: "state", Source: s.source(), ReadOnly: held, Agent: textcap.Line(agent, 200), Notifications: s.c.Hello().Has("notifications")})
 	}
 }

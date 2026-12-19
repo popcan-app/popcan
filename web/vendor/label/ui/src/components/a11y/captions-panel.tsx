@@ -87,15 +87,16 @@ function CaptionsPanel({
         ref={scroller}
         data-slot="captions-panel-scroll"
         tabIndex={0}
+        role="log"
         aria-label={l.history}
-        role="group"
+        aria-live="polite"
         className="min-h-24 min-w-0 overflow-y-auto rounded-md outline-hidden focus-visible:outline-2 focus-visible:outline-primary"
         onScroll={(event) => {
           const element = event.currentTarget
           stick.current = element.scrollHeight - element.scrollTop - element.clientHeight < nearBottom
         }}
       >
-        <div role="log" aria-label={l.history} aria-live="polite" className="grid min-w-0 content-start gap-1.5">
+        <div className="grid min-w-0 content-start gap-1.5">
           {lines.map((line) => (
             <p key={line.id} data-slot="captions-panel-line" className="min-w-0 text-base [overflow-wrap:anywhere]">
               {(line.source || line.time) && (

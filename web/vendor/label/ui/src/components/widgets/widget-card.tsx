@@ -22,6 +22,7 @@ const sizes = {
 export type WidgetSize = keyof typeof sizes
 
 export interface WidgetCardProps extends Omit<ComponentProps<"article">, "title"> {
+  headingAs?: "h2" | "h3" | "h4"
   title: string
   icon?: ReactNode
   tone?: WidgetTone
@@ -71,6 +72,7 @@ function WidgetCard({
   loading = false,
   error,
   footer,
+  headingAs: Heading = "h3",
   className,
   children,
   ...props
@@ -138,13 +140,13 @@ function WidgetCard({
               {icon}
             </span>
           )}
-          <h3
+          <Heading
             className={cn("min-w-0 truncate font-semibold text-(--wa-title)", mono && "font-mono")}
             title={title}
             dir="auto"
           >
             {title}
-          </h3>
+          </Heading>
           {aside && <span className="flex min-w-0 shrink-0 items-center gap-1">{aside}</span>}
         </header>
       )}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 const (
@@ -69,6 +70,8 @@ type Deps struct {
 	// Private says whether a display shows the owner's own sign-in, which nobody else may see.
 	Private func(display int) bool
 	Now     func() time.Time
+	// Q keeps links across a restart: only hashes of their secrets, never the secrets. Nil keeps them in memory.
+	Q *db.Queries
 }
 
 type link struct {
@@ -82,7 +85,7 @@ type link struct {
 	conns   int
 }
 
-// Service holds at most one help link; making another ends the one before. Links live in memory: a restart ends them.
+// Service holds at most one help link; making another ends the one before. A link outlives a restart of the server.
 type Service struct {
 	d      Deps
 	mu     sync.Mutex
@@ -105,6 +108,65 @@ func secret() (string, [32]byte) {
 	_, _ = rand.Read(b)
 	s := base64.RawURLEncoding.EncodeToString(b)
 	return s, sha256.Sum256([]byte(s))
+}
+
+func (s *Service) save(l Link, token, helper [32]byte) {
+	if s.d.Q == nil {
+		return
+	}
+	p := db.SaveHelpLinkParams{ID: l.ID, Mode: l.Mode, Display: int64(l.Display), CreatedAt: l.Created, ExpiresAt: l.Expires, OpenedAt: l.Opened, TokenHash: []byte{}, HelperHash: []byte{}, State: l.State, Ended: l.Ended, Inputs: int64(l.Inputs)}
+	if l.State != StateEnded {
+		p.TokenHash, p.HelperHash = token[:], helper[:]
+	}
+	ctx := context.Background()
+	_ = s.d.Q.SaveHelpLink(ctx, p)
+	_ = s.d.Q.PruneHelpLinks(ctx)
+}
+
+// Load takes up the links of the last run: one still in time goes on, with the helper who opened it; the rest end.
+func (s *Service) Load(ctx context.Context) error {
+	if s.d.Q == nil {
+		return nil
+	}
+	rows, err := s.d.Q.ListHelpLinks(ctx)
+	if err != nil {
+		return err
+	}
+	now := s.d.Now()
+	var ended []Link
+	for _, r := range rows {
+		l := Link{ID: r.ID, Mode: r.Mode, Display: int(r.Display), Created: r.CreatedAt, Expires: r.ExpiresAt, Opened: r.OpenedAt, State: r.State, Ended: r.Ended, Inputs: int(r.Inputs)}
+		if l.State == StateEnded {
+			ended = append(ended, l)
+			continue
+		}
+		var token, helper [32]byte
+		if copy(token[:], r.TokenHash) != len(token) || now.Unix() >= l.Expires || s.cur != nil {
+			why := "expired"
+			if s.cur != nil && now.Unix() < l.Expires {
+				why = "replaced"
+			}
+			l.State, l.Ended = StateEnded, why
+			s.save(l, token, helper)
+			s.record(l.ID, "help-"+why)
+			ended = append(ended, l)
+			continue
+		}
+		claimed := copy(helper[:], r.HelperHash) == len(helper) && helper != [32]byte{}
+		c := &link{Link: l, token: token, helper: helper, claimed: claimed}
+		c.ctx, c.cancel = context.WithCancel(context.Background())
+		s.mu.Lock()
+		s.cur = c
+		c.timer = time.AfterFunc(time.Unix(l.Expires, 0).Sub(now), func() { s.end(c, "expired") })
+		s.mu.Unlock()
+	}
+	s.mu.Lock()
+	s.recent = append(s.recent, ended...)
+	if len(s.recent) > maxRecent {
+		s.recent = s.recent[:maxRecent]
+	}
+	s.mu.Unlock()
+	return nil
 }
 
 func (s *Service) record(id, action string) {
@@ -132,7 +194,9 @@ func (s *Service) Create(mode string, minutes, display int) (Link, string, error
 	old := s.cur
 	s.cur = l
 	l.timer = time.AfterFunc(time.Duration(minutes)*time.Minute, func() { s.end(l, "expired") })
+	out := l.Link
 	s.mu.Unlock()
+	s.save(out, hash, [32]byte{})
 	if old != nil {
 		why := "replaced"
 		if now.Unix() >= old.Expires {
@@ -140,7 +204,7 @@ func (s *Service) Create(mode string, minutes, display int) (Link, string, error
 		}
 		s.end(old, why)
 	}
-	return l.Link, tok, nil
+	return out, tok, nil
 }
 
 func (s *Service) end(l *link, why string) {
@@ -158,7 +222,9 @@ func (s *Service) end(l *link, why string) {
 	if len(s.recent) > maxRecent {
 		s.recent = s.recent[:maxRecent]
 	}
+	out := l.Link
 	s.mu.Unlock()
+	s.save(out, [32]byte{}, [32]byte{})
 	l.cancel()
 	s.record(l.ID, "help-"+why)
 }
@@ -216,8 +282,9 @@ func (s *Service) Claim(token string) (Link, string, error) {
 	}
 	key, kh := secret()
 	l.claimed, l.helper, l.Opened, l.State = true, kh, s.d.Now().Unix(), StateOpen
-	out := l.Link
+	out, th := l.Link, l.token
 	s.mu.Unlock()
+	s.save(out, th, kh)
 	s.record(l.ID, "help-opened")
 	return out, key, nil
 }
@@ -290,6 +357,9 @@ func (s *Service) Watch(w http.ResponseWriter, r *http.Request, key string) erro
 		l.Inputs++
 		n := l.Inputs
 		s.mu.Unlock()
+		if s.d.Q != nil {
+			_ = s.d.Q.SetHelpLinkInputs(context.Background(), db.SetHelpLinkInputsParams{Inputs: int64(n), ID: l.ID})
+		}
 		if n <= maxInputsLogged {
 			s.record(l.ID, "help-input")
 		}

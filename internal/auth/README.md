@@ -4,7 +4,7 @@ The single owner's sign-in: password (argon2id, 10–1024 bytes) and passkeys (W
 
 Guarantees:
 
-- Sessions (`pcs_…`) and API tokens (`pc_…`) are random 256-bit values stored only as SHA-256 hashes; sessions last 30 days.
+- Sessions (`pcs_…`) and API tokens (`pc_…`) are random 256-bit values stored only as SHA-256 hashes; sessions last `security.sessionDays` (30 by default). In its last 15 minutes `ExtendSession` (`session-extend`) gives a session another hour, up to a day past its length (DECISIONS 192).
 - API tokens carry scopes (`devices.read`, `devices.*`, `*`); the owner session can do everything. `TokenPrincipal(id)` gives a token's current scopes to code that acts for it later, and fails once the token is revoked or expired.
 - At most 20 failed sign-ins per 10 minutes, then every sign-in fails with `ErrRateLimited` until the window passes.
 - Pending WebAuthn ceremonies are kept in memory, at most 64, for 5 minutes, each usable once.

@@ -1,4 +1,4 @@
-import { animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react"
+import { animate, motion, useMotionValue, useReducedMotionConfig, useTransform } from "motion/react"
 import { useEffect, type ComponentProps } from "react"
 import { cn } from "../lib/utils"
 import { enterFade, formatTick, type TickFormat } from "./presets"
@@ -14,7 +14,7 @@ export interface TickProps extends Omit<ComponentProps<"span">, "children">, Tic
 function Tick({ value, format, decimals, group, className, ...props }: TickProps) {
   const show = (next: number) => (format ? format(next) : formatTick(next, { decimals, group }))
   const current = useMotionValue(value)
-  const reduced = useReducedMotion() ?? false
+  const reduced = useReducedMotionConfig() ?? false
   const display = useTransform(current, show)
 
   useEffect(() => {

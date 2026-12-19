@@ -177,6 +177,12 @@ function AppWindow({
       <a
         data-slot="app-window-skip"
         href={`#${mainId}`}
+        onClick={(event) => {
+          const main = document.getElementById(mainId)
+          if (!main) return
+          event.preventDefault()
+          main.focus()
+        }}
         className="sr-only z-50 rounded-md bg-surface px-3 py-2 font-medium text-foreground shadow-float focus:not-sr-only focus:absolute focus:start-2 focus:top-2"
       >
         {skipLabel}

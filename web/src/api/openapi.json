@@ -18004,6 +18004,13 @@
       "StateOutBody": {
         "additionalProperties": false,
         "properties": {
+          "canExtend": {
+            "type": "boolean"
+          },
+          "expires": {
+            "format": "int64",
+            "type": "integer"
+          },
           "hasOwner": {
             "type": "boolean"
           },
@@ -20213,7 +20220,7 @@
         "additionalProperties": false,
         "properties": {
           "captionSeconds": {
-            "description": "Seconds of sound sent to the role stt for captions today, since the server started",
+            "description": "Seconds of sound sent to the role stt for captions today, of the phone and of calls",
             "format": "int64",
             "type": "integer"
           },
@@ -39038,6 +39045,44 @@
           }
         },
         "summary": "Sign-in state",
+        "tags": [
+          "Session"
+        ]
+      }
+    },
+    "/api/v1/session/extend": {
+      "post": {
+        "operationId": "session-extend",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CookieOutBody"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Give the panel's sign-in another hour in its last minutes",
         "tags": [
           "Session"
         ]

@@ -348,6 +348,11 @@ type CallUser struct {
 	CreatedAt int64
 }
 
+type CaptionUsage struct {
+	Day     string
+	Seconds float64
+}
+
 type Code struct {
 	ID        string
 	Code      string
@@ -522,6 +527,20 @@ type GitKey struct {
 	PublicKey   string
 	CreatedAt   int64
 	LastUsedAt  int64
+}
+
+type HelpLink struct {
+	ID         string
+	Mode       string
+	Display    int64
+	CreatedAt  int64
+	ExpiresAt  int64
+	OpenedAt   int64
+	TokenHash  []byte
+	HelperHash []byte
+	State      string
+	Ended      string
+	Inputs     int64
 }
 
 type HomeLayout struct {

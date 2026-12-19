@@ -30,6 +30,7 @@ export interface NewsListProps extends Omit<ComponentProps<"div">, "onSelect"> {
   loadingLabel?: string
   maxItems?: number
   cardLabels?: Partial<NewsCardLabels>
+  headingAs?: "h2" | "h3" | "h4"
 }
 
 export interface NewsListLabels {
@@ -65,6 +66,7 @@ function NewsList({
   loadingLabel = newsListLabels.loadingLabel,
   maxItems = 100,
   cardLabels,
+  headingAs = "h3",
   className,
   ...props
 }: NewsListProps) {
@@ -102,6 +104,7 @@ function NewsList({
             {shown.map((item) => (
               <li key={item.id} className="grid min-w-0">
                 <NewsCard
+                  headingAs={headingAs}
                   title={item.title}
                   date={item.date}
                   dateTime={item.dateTime}

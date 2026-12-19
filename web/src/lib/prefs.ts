@@ -1,4 +1,5 @@
 import { applyAppearance, type ContrastMode } from "@popcan/tokens/looks"
+import type { ReducedMotion } from "@popcan/ui/motion"
 import { setHourCycle } from "./format"
 
 export type Prefs = Record<string, string>
@@ -66,6 +67,12 @@ export function reduceMotion(prefs: Prefs | undefined): ReduceMotion {
   return pick(prefs?.["a11y.reduceMotion"], ["system", "on", "off"], "system")
 }
 
+const KIT_MOTION: Record<ReduceMotion, ReducedMotion> = { system: "user", on: "always", off: "never" }
+
+export function kitReducedMotion(prefs: Prefs | undefined): ReducedMotion {
+  return KIT_MOTION[reduceMotion(prefs)]
+}
+
 export function releaseKey(prefs: Prefs | undefined): ReleaseKey {
   return pick(prefs?.["a11y.releaseKey"], ["ctrlBracket", "ctrlBackquote", "ctrlPeriod"], "ctrlBracket")
 }
@@ -86,12 +93,6 @@ export function forwardsTab(prefs: Prefs | undefined): boolean {
 
 export function fullResolution(prefs: Prefs | undefined): boolean {
   return prefs?.["a11y.fullResolution"] === "true"
-}
-
-/** How long a message that hides by itself stays, in ms; Infinity keeps it until it is closed. */
-export function toastDuration(prefs: Prefs | undefined): number {
-  const v = pick(prefs?.["a11y.toastTimeout"], ["5", "10", "30", "never"], "10")
-  return v === "never" ? Infinity : Number(v) * 1000
 }
 
 const KIT_CONTRAST: Record<Contrast, ContrastMode> = { system: "auto", standard: "normal", more: "more" }

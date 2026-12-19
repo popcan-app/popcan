@@ -48,7 +48,7 @@ export function parseVoiceMessage(raw: string): VoiceMessage | null {
   return null
 }
 
-export type MicrophoneEnd = "denied" | "unsupported" | "busy" | "failed" | "closed" | "stopped"
+export type MicrophoneEnd = "denied" | "insecure" | "unsupported" | "busy" | "failed" | "closed" | "stopped"
 
 /** Why the server closed the phone's microphone, from its error notice. */
 export function microphoneEnd(data: unknown): MicrophoneEnd | undefined {

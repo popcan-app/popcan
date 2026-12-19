@@ -36,6 +36,7 @@ export const newsCardLabels: NewsCardLabels = {
 }
 
 export interface NewsCardProps extends Omit<ComponentProps<"article">, "title" | "onSelect">, Omit<NewsItem, "id"> {
+  headingAs?: "h2" | "h3" | "h4"
   onOpen?: () => void
   selected?: boolean
   labels?: Partial<NewsCardLabels>
@@ -53,6 +54,7 @@ function NewsCard({
   onOpen,
   selected = false,
   labels: labelOverrides,
+  headingAs: Heading = "h3",
   className,
   ...props
 }: NewsCardProps) {
@@ -91,7 +93,7 @@ function NewsCard({
           </Tag>
         )}
       </div>
-      <h3
+      <Heading
         dir="auto"
         className={cn(
           "min-w-0 text-sm leading-snug [overflow-wrap:anywhere]",
@@ -109,7 +111,7 @@ function NewsCard({
         ) : (
           shownTitle
         )}
-      </h3>
+      </Heading>
       {shownSummary && (
         <p dir="auto" className="line-clamp-3 min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           {shownSummary}

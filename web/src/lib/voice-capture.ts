@@ -1,7 +1,8 @@
 // oxlint-disable-next-line import/default
 import workletUrl from "./capture.worklet.ts?worker&url"
+import { captureBlock, capturePage } from "./secure-context"
 
-export type CaptureEnd = "denied" | "unsupported" | "error" | "stopped"
+export type CaptureEnd = "denied" | "insecure" | "unsupported" | "error" | "stopped"
 
 export interface CaptureOptions {
   noiseSuppression: boolean
@@ -9,14 +10,8 @@ export interface CaptureOptions {
   onEnd: (why: CaptureEnd) => void
 }
 
-/** Whether this page may use the microphone at all: browsers allow it only over HTTPS or on this computer. */
 export function captureAvailable(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.isSecureContext &&
-    typeof navigator.mediaDevices?.getUserMedia === "function" &&
-    typeof AudioWorkletNode === "function"
-  )
+  return captureBlock(capturePage()) === undefined
 }
 
 /** Records this computer's microphone until it is stopped, also while the browser still asks for it. */
@@ -29,8 +24,9 @@ export function startCapture(o: CaptureOptions): () => void {
     close?.()
     o.onEnd(why)
   }
-  if (!captureAvailable()) {
-    queueMicrotask(() => end("unsupported"))
+  const blocked = captureBlock(capturePage())
+  if (blocked) {
+    queueMicrotask(() => end(blocked))
     return () => end("stopped")
   }
   const open = async () => {

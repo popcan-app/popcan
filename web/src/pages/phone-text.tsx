@@ -39,6 +39,7 @@ import { FixDialog } from "./phone-repair"
 
 const VIEWS: readonly ScreenView[] = ["video", "text", "both"]
 const NOTES_MS = 10_000
+const NOTES_STREAMED_MS = 60_000
 
 /** Video, Text or Both for a phone screen, kept in the panel's settings; Video while Accessibility mode is off. */
 export function useScreenView(): { on: boolean; view: ScreenView; setView: (v: ScreenView) => void } {
@@ -283,15 +284,22 @@ function Reply({ n, action, onDone }: { n: DeviceNotification; action: DeviceNot
   )
 }
 
-/** The phone's notifications as a feed, with their actions and replies as ordinary buttons and fields. */
-export function NotificationFeed({ live }: { live: boolean }) {
+/**
+ * The phone's notifications as a feed, with their actions and replies as ordinary buttons and fields. It reloads when
+ * the accessibility socket says they changed, and polls when that socket is closed or the phone does not say.
+ */
+export function NotificationFeed({ live, streamed, changes }: { live: boolean; streamed: boolean; changes: number }) {
   const titleId = useId()
   const now = useNow(60_000)
   const notes = useQuery(
     `a11y-notes:${live}`,
     () => (live ? devicesNotificationsList() : Promise.resolve([])),
-    live ? NOTES_MS : 0,
+    live ? (streamed ? NOTES_STREAMED_MS : NOTES_MS) : 0,
   )
+  const { reload } = notes
+  useEffect(() => {
+    if (changes > 0) reload()
+  }, [changes, reload])
   const [busy, setBusy] = useState<string>()
   const run = (id: string, f: () => Promise<void>) => {
     setBusy(id)

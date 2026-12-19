@@ -124,6 +124,7 @@ function useSound(onProblem: (text: string | undefined) => void) {
 
 const MICROPHONE_PROBLEMS: Partial<Record<MicrophoneEnd, MessageKey>> = {
   denied: "devices.microphone.denied",
+  insecure: "a11y.voice.error.insecure",
   unsupported: "devices.microphone.unsupported",
   busy: "devices.microphone.busy",
   failed: "devices.microphone.failed",
@@ -367,7 +368,13 @@ export function ScreenPage({
             </div>
           )}
         </Panel>
-        {live ? <NotificationFeed live={live} /> : null}
+        {live ? (
+          <NotificationFeed
+            live={live}
+            streamed={mirror.status === "live" && mirror.notifications}
+            changes={mirror.notificationChanges}
+          />
+        ) : null}
         <ShortcutList prefs={panel} />
       </Page>
     )

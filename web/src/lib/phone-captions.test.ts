@@ -9,6 +9,11 @@ test("captions are read from the socket", () => {
     type: "caption",
     text: "the bus is late",
   })
+  expect(parseCaptions(`{"type":"transcript","id":1,"text":"hi","app":" Notes "}`, true)).toEqual({
+    type: "caption",
+    text: "hi",
+    app: "Notes",
+  })
   expect(parseCaptions(`{"type":"transcript","id":1,"text":"  "}`, true)).toBeNull()
   expect(parseCaptions(new ArrayBuffer(2), true)).toBeNull()
   expect(parseCaptions("{", true)).toBeNull()
@@ -44,6 +49,7 @@ test("the history keeps the newest lines", () => {
   for (let i = 0; i < MAX_LINES + 5; i++) lines = addCaption(lines, `l${i}`, i, `k${i}`)
   expect(lines).toHaveLength(MAX_LINES)
   expect(lines.at(-1)?.text).toBe(`l${MAX_LINES + 4}`)
+  expect(addCaption([], "two", 2, "b", "Notes")).toEqual([{ id: "b", text: "two", at: 2, app: "Notes" }])
 })
 
 test("reconnecting waits longer each time, up to half a minute", () => {

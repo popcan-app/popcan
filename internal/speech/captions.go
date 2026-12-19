@@ -8,6 +8,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/audio"
 	"github.com/popcan-app/popcan/internal/speech/hear"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 const (
@@ -16,38 +17,67 @@ const (
 	MaxSaidSeconds = 120
 )
 
-// minutes counts the seconds of sound sent for captions on each day, in the server's time zone, while it runs.
+// Usage keeps the seconds of sound written down for captions per day, so the count outlives a restart.
+type Usage interface {
+	AddCaptionSeconds(ctx context.Context, arg db.AddCaptionSecondsParams) error
+	GetCaptionSeconds(ctx context.Context, day string) (float64, error)
+	PruneCaptionUsage(ctx context.Context, day string) error
+}
+
+const usageDays = 31
+
+// minutes counts the seconds of sound sent for captions, of the phone and of calls, on each day.
 type minutes struct {
-	mu   sync.Mutex
-	day  string
-	secs float64
-	now  func() time.Time
+	mu     sync.Mutex
+	day    string
+	secs   float64
+	loaded bool
+	now    func() time.Time
+	q      Usage
 }
 
 func (m *minutes) add(samples int) {
+	secs := float64(samples) / hear.Rate
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if d := m.today(); d != m.day {
-		m.day, m.secs = d, 0
+	m.roll()
+	m.secs += secs
+	day := m.day
+	m.mu.Unlock()
+	if m.q != nil {
+		_ = m.q.AddCaptionSeconds(context.Background(), db.AddCaptionSecondsParams{Day: day, Seconds: secs})
 	}
-	m.secs += float64(samples) / hear.Rate
 }
 
 func (m *minutes) seconds() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.today() != m.day {
-		return 0
-	}
+	m.roll()
 	return int(m.secs)
 }
 
-func (m *minutes) today() string {
-	now := time.Now
-	if m.now != nil {
-		now = m.now
+// roll starts a new day, from what the store kept of it; m.mu is held.
+func (m *minutes) roll() {
+	now := m.clock()
+	d := now.Format(time.DateOnly)
+	if d == m.day && m.loaded {
+		return
 	}
-	return now().Format(time.DateOnly)
+	m.day, m.secs, m.loaded = d, 0, true
+	if m.q == nil {
+		return
+	}
+	ctx := context.Background()
+	if v, err := m.q.GetCaptionSeconds(ctx, d); err == nil {
+		m.secs = v
+	}
+	_ = m.q.PruneCaptionUsage(ctx, now.AddDate(0, 0, -usageDays).Format(time.DateOnly))
+}
+
+func (m *minutes) clock() time.Time {
+	if m.now != nil {
+		return m.now()
+	}
+	return time.Now()
 }
 
 type captioner struct{ s *Service }
@@ -63,8 +93,11 @@ func (c captioner) Transcribe(ctx context.Context, pcm []int16) (string, error) 
 // Captioner writes down phrases for captions through the role stt and counts their sound.
 func (s *Service) Captioner() hear.Transcriber { return captioner{s} }
 
-// CaptionSeconds is how much sound went to the role stt for captions today.
+// CaptionSeconds is how much sound went to the role stt for captions today, of the phone and of calls.
 func (s *Service) CaptionSeconds() int { return s.captioned.seconds() }
+
+// CountCaption adds sound written down for captions elsewhere, such as a call's, to today's count.
+func (s *Service) CountCaption(samples int) { s.captioned.add(min(samples, hear.MaxPhrase)) }
 
 // SpeakPCM reads text aloud through the role tts and returns it as mono samples at rate, for the phone's microphone or
 // a call. The model is asked for WAV; any other answer is refused.

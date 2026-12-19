@@ -10,6 +10,7 @@ import { movedTo } from "./lib/moved"
 import { match, navigate, useLocation } from "./lib/router"
 import { useQuery } from "./lib/use-query"
 import { ROUTES } from "./routes"
+import { SessionEndWarning } from "./shell/session-end"
 import { AlertsLayer } from "./shell/alerts"
 import { Commands } from "./shell/commands"
 import { PhoneProvider } from "./shell/phone"
@@ -103,6 +104,7 @@ export function App() {
         <Router />
         <Commands />
         <AlertsLayer />
+        <SessionEndWarning expires={s.data.expires} onChanged={s.reload} />
       </PhoneProvider>
     </StatusProvider>
   )

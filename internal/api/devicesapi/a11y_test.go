@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -236,6 +237,81 @@ func TestA11yUsesTheBridgeWhenThePhoneHasIt(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("the subscription was not ended")
+}
+
+func TestA11yFocusMovesTheAccessibilityFocusAndShowsTheElement(t *testing.T) {
+	e, id := a11yEnv(t, Options{}, deviceapi.FeatureUIBridge)
+	dev := e.p.Device(id)
+	dev.Handle("ui.subscribe", func(call *deviceapitest.Call) (any, error) {
+		var p struct {
+			On bool `json:"on"`
+		}
+		_ = json.Unmarshal(call.Params, &p)
+		if p.On {
+			call.After(func() {
+				dev.Emit("ui.snapshot", map[string]any{
+					"display": 0, "seq": 1, "truncated": false,
+					"windows": []any{map[string]any{"windowId": 1, "display": 0, "type": "application", "layer": 1, "package": "com.example.notes"}},
+					"nodes":   []any{map[string]any{"nodeId": "w1:b", "windowId": 1, "role": "button", "name": "Send"}},
+				})
+			})
+		}
+		return map[string]any{"displays": []int{0}}, nil
+	})
+	var mu sync.Mutex
+	var acts []string
+	dev.Handle("ui.act", func(call *deviceapitest.Call) (any, error) {
+		var p struct {
+			NodeID string `json:"nodeId"`
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(call.Params, &p)
+		mu.Lock()
+		acts = append(acts, p.NodeID+" "+p.Action)
+		mu.Unlock()
+		return map[string]string{"nodeId": p.NodeID, "via": "accessibility"}, nil
+	})
+	c := dialA11y(t, e)
+	c.until("screen")
+	c.send(`{"type":"act","seq":1,"id":"w1:b","role":"button","name":"Send","action":"focus"}`)
+	c.until("done")
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(acts, []string{"w1:b accessibilityFocus", "w1:b showOnScreen"}) {
+		t.Fatalf("%v", acts)
+	}
+}
+
+func TestA11yRenewsTheLeaseAndPassesNotificationChanges(t *testing.T) {
+	if renewEvery(0) != 0 || renewEvery(30*time.Second) != 10*time.Second || renewEvery(time.Hour) != a11yRenewMax || renewEvery(time.Millisecond) != a11yRenewMin {
+		t.Fatal("renew interval")
+	}
+	e, id := a11yEnv(t, Options{}, deviceapi.FeatureUIBridge)
+	dev := e.p.Device(id)
+	var renewed atomic.Int32
+	dev.Handle("ui.subscribe", func(call *deviceapitest.Call) (any, error) {
+		var p struct {
+			On    bool `json:"on"`
+			Renew bool `json:"renew"`
+		}
+		_ = json.Unmarshal(call.Params, &p)
+		if p.Renew {
+			renewed.Add(1)
+		}
+		return map[string]any{"displays": []int{0}, "leaseMs": 3000}, nil
+	})
+	c := dialA11y(t, e)
+	c.until("state")
+	deadline := time.Now().Add(5 * time.Second)
+	for renewed.Load() < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("renewed %d times", renewed.Load())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	dev.Emit("notification.posted", map[string]any{"key": "k1", "package": "com.example.chat", "postTime": 1})
+	c.until("notifications")
+	_ = c.ws.Close(websocket.StatusNormalClosure, "")
 }
 
 func TestA11yInputIsChecked(t *testing.T) {

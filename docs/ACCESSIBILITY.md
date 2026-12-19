@@ -24,10 +24,11 @@ How to use all of this is in [ACCESSIBILITY-GUIDE.md](ACCESSIBILITY-GUIDE.md).
 - Voice commands are matched in English only, and naming what to tap, or showing numbers over it, needs Accessibility mode; the grid works without it. Commands have not been tried with speakers of other accents, and the local speech models have not been measured on slow machines (DECISIONS 187).
 - Guessed names and recognised screens come from a vision model and can be wrong; they are marked as guessed or as from the image. Recognised elements are tapped at the centre of their box, which can miss. A protected screen (banking, passwords) cannot be read at all; a helper with a link sees it black too, so the physical phone is the only way there.
 - Assist decides by words which steps are risky and asks before those; a button with an unusual name can slip through, and anything it does is in the chat.
-- Captions come from a speech model and can be wrong; they cover speech, not music or other sounds, run a little behind, and only one tab can show them at a time. The minutes count starts again when the server restarts. Call captions cover the other side only and are not kept.
+- Captions come from a speech model and can be wrong; they cover speech, not music or other sounds, run a little behind, and only one tab can show them at a time. The app named beside a caption is the one on the screen, not always the one playing. Call captions cover the other side only and are not kept.
 - Visual alerts need a phone image that reports a notification's importance; older ones alert only for calls and alarms. An alert reaches the panel within the five seconds it asks for the shell's status.
 - Typed text said aloud needs a speech model that answers with WAV.
-- The kit's animations follow the system's reduced motion setting; the panel's setting stops only the panel's own.
+- Turning reduced motion off in the panel does not bring back the CSS animations the system's own setting stops.
+- Voice needs the panel on HTTPS or on localhost; over plain HTTP the browser gives no microphone, and the panel says so.
 - The default shortcuts use Alt+Shift, which some browsers and ChromeOS use too; they can be changed.
 - The screen reader view has been checked by its tests, not with real assistive technology on a real phone.
 

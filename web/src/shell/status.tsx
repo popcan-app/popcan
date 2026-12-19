@@ -1,7 +1,8 @@
+import { MotionProvider } from "@popcan/ui/motion"
 import { createContext, use, useEffect, type ReactNode } from "react"
 import { shellStatus, type Status } from "../api/api.gen"
 import { syncLook } from "../lib/look"
-import { applyPrefs, readLastPage, rememberPage, startPath, type Prefs } from "../lib/prefs"
+import { applyPrefs, kitReducedMotion, readLastPage, rememberPage, startPath, type Prefs } from "../lib/prefs"
 import { navigate, useLocation } from "../lib/router"
 import { useQuery, type Query } from "../lib/use-query"
 
@@ -13,7 +14,7 @@ export function StatusProvider({ children }: { children: ReactNode }) {
     <StatusContext value={q}>
       <LookSync look={q.data?.look} />
       <PrefsSync prefs={q.data?.prefs} />
-      {children}
+      <MotionProvider reducedMotion={kitReducedMotion(q.data?.prefs)}>{children}</MotionProvider>
     </StatusContext>
   )
 }

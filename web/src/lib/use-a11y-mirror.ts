@@ -5,6 +5,7 @@ import { t } from "../i18n"
 import {
   a11yPath,
   failureOf,
+  followsDeviceFocus,
   initialMirror,
   parseMessage,
   reduceMirror,
@@ -13,6 +14,7 @@ import {
   type FailureCode,
   type GlobalAction,
   type MirrorState,
+  type UserFocus,
 } from "./a11y-mirror"
 import { announce } from "./announcer"
 
@@ -55,6 +57,8 @@ export function useA11yMirror(display: number, enabled: boolean): A11yMirror {
   const ws = useRef<WebSocket | null>(null)
   const seq = useRef(0)
   const recognizeSeq = useRef(0)
+  const userFocus = useRef<UserFocus>(undefined)
+  const quiet = useRef(new Set<number>())
   const [recognizing, setRecognizing] = useState(false)
   const url = enabled ? a11yPath(display) : ""
   useEffect(() => {
@@ -78,6 +82,8 @@ export function useA11yMirror(display: number, enabled: boolean): A11yMirror {
         const m = parseMessage(ev.data)
         if (!m) return
         attempt = 0
+        if ((m.type === "done" || m.type === "error") && m.seq !== undefined && quiet.current.delete(m.seq)) return
+        if (m.type === "focus" && !followsDeviceFocus(m.id, userFocus.current, Date.now())) return
         switch (m.type) {
           case "announce":
             announce(m.text, m.politeness)
@@ -148,8 +154,13 @@ export function useA11yMirror(display: number, enabled: boolean): A11yMirror {
     return seq.current
   }, [])
   const act = useCallback(
-    (node: MirrorNode, action: MirrorAction, args?: MirrorActArgs) =>
-      void send({ type: "act", id: node.id, role: node.role, name: node.name ?? "", action, ...args }),
+    (node: MirrorNode, action: MirrorAction, args?: MirrorActArgs) => {
+      const n = send({ type: "act", id: node.id, role: node.role, name: node.name ?? "", action, ...args })
+      if (action !== "focus" || n === undefined) return
+      userFocus.current = { id: node.id, at: Date.now() }
+      quiet.current.add(n)
+      if (quiet.current.size > 64) quiet.current.delete(quiet.current.values().next().value ?? 0)
+    },
     [send],
   )
   const global = useCallback((action: GlobalAction) => void send({ type: "global", action }), [send])

@@ -4712,6 +4712,8 @@ export type StashSummary = {
 }
 
 export type StateOutBody = {
+  canExtend?: boolean
+  expires?: number
   hasOwner: boolean
   hasPassword: boolean
   name?: string
@@ -5309,7 +5311,7 @@ export type VoiceSide = {
 }
 
 export type VoiceStatus = {
-  /** Seconds of sound sent to the role stt for captions today, since the server started */
+  /** Seconds of sound sent to the role stt for captions today, of the phone and of calls */
   captionSeconds: number
   /** voice.cloud: audio and text may go to models outside this server and the home network */
   cloud: boolean
@@ -7389,6 +7391,11 @@ export function runsStart(params: { slug: string; fn: string }, body: StartBody,
 /** How many SMS and mail recipients agents used of their limits, for the server or for one task */
 export function sendLimits(params: { task?: string } = {}, options?: RequestOptions): Promise<SendUsage> {
   return request<SendUsage>("GET", `/api/v1/send-limits`, { "task": params.task }, undefined, options)
+}
+
+/** Give the panel's sign-in another hour in its last minutes */
+export function sessionExtend(options?: RequestOptions): Promise<CookieOutBody> {
+  return request<CookieOutBody>("POST", `/api/v1/session/extend`, undefined, undefined, options)
 }
 
 /** Sign out another browser */

@@ -27,7 +27,7 @@ func (r voiceRuntime) Remove(ctx context.Context, models bool) error { return r.
 // containers.
 func (a *App) wireVoice(ctx context.Context) {
 	ag := &a.Agents
-	v := speech.New(speech.Deps{AI: ag.Models, Roles: ag.Models, Settings: a.Settings})
+	v := speech.New(speech.Deps{AI: ag.Models, Roles: ag.Models, Settings: a.Settings, Usage: a.Store.Q})
 	a.speech = v
 	if a.Surfaces.Calls != nil {
 		a.Surfaces.Calls.SetSpeaker(v)

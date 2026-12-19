@@ -1,4 +1,5 @@
-import type { ComponentProps, KeyboardEvent, MouseEvent } from "react"
+import { ZoomOut } from "lucide-react"
+import { useEffect, useEffectEvent, useState, type ComponentProps, type KeyboardEvent, type MouseEvent } from "react"
 import { cn } from "../../lib/utils"
 
 export interface GridArea {
@@ -34,6 +35,8 @@ export interface GridOverlayLabels {
   cell: (number: number) => string
   zoomHint: string
   tapHint: string
+  backHint: string
+  back: string
 }
 
 export const gridOverlayLabels: GridOverlayLabels = {
@@ -41,6 +44,8 @@ export const gridOverlayLabels: GridOverlayLabels = {
   cell: (number) => `Square ${number}`,
   zoomHint: "Enter shows smaller squares, Shift+Enter taps",
   tapHint: "Enter taps",
+  backHint: "Backspace shows larger squares",
+  back: "Larger squares",
 }
 
 export interface GridOverlayProps extends Omit<ComponentProps<"div">, "children"> {
@@ -48,6 +53,7 @@ export interface GridOverlayProps extends Omit<ComponentProps<"div">, "children"
   columns?: number
   path?: readonly number[]
   maxDepth?: number
+  entryDelay?: number
   onZoom: (path: number[]) => void
   onTap: (path: number[]) => void
   labels?: Partial<GridOverlayLabels>
@@ -56,11 +62,18 @@ export interface GridOverlayProps extends Omit<ComponentProps<"div">, "children"
 const percent = (value: number) => `${value * 100}%`
 const noPath: readonly number[] = []
 
+export function gridEntry(typed: string, count: number): "wait" | "pick" | "drop" {
+  const value = Number(typed)
+  if (!/^[1-9]\d*$/.test(typed) || value > count) return "drop"
+  return value * 10 > count ? "pick" : "wait"
+}
+
 function GridOverlay({
   rows = 3,
   columns = 3,
   path = noPath,
   maxDepth = 3,
+  entryDelay = 1000,
   onZoom,
   onTap,
   labels,
@@ -72,11 +85,39 @@ function GridOverlay({
   const area = gridArea(path, rows, columns)
   const last = path.length + 1 >= maxDepth
   const count = rows * columns
+  const pathKey = `${path.join(".")}/${count}`
+  const [entry, setEntry] = useState({ key: pathKey, typed: "", tap: false })
+  const current = entry.key === pathKey ? entry : { key: pathKey, typed: "", tap: false }
+  const typed = current.typed
   const pick = (cell: number, tap: boolean) => {
     const next = [...path, cell]
     if (tap || last) onTap(next)
     else onZoom(next)
   }
+  const clear = () => setEntry({ key: pathKey, typed: "", tap: false })
+  const commit = (digits: string, tap: boolean) => {
+    clear()
+    if (digits && gridEntry(digits, count) !== "drop") pick(Number(digits), tap)
+  }
+  const expire = useEffectEvent(() => commit(current.typed, current.tap))
+  useEffect(() => {
+    if (!typed) return undefined
+    const timer = setTimeout(expire, entryDelay)
+    return () => clearTimeout(timer)
+  }, [typed, entryDelay])
+  const type = (digit: string, shift: boolean) => {
+    const digits = typed + digit
+    const tap = current.tap || shift
+    const state = gridEntry(digits, count)
+    if (state === "drop") clear()
+    else if (state === "pick") commit(digits, tap)
+    else setEntry({ key: pathKey, typed: digits, tap })
+  }
+  const back = () => {
+    clear()
+    if (path.length > 0) onZoom(path.slice(0, -1))
+  }
+  const hint = path.length > 0 ? `${last ? l.tapHint : l.zoomHint}. ${l.backHint}` : last ? l.tapHint : l.zoomHint
   const shades = [
     { left: 0, top: 0, width: 1, height: area.y },
     { left: 0, top: area.y + area.height, width: 1, height: 1 - area.y - area.height },
@@ -93,10 +134,34 @@ function GridOverlay({
       onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
         onKeyDown?.(event)
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
-        const digit = /^[1-9]$/.test(event.key) ? Number(event.key) : 0
-        if (digit < 1 || digit > count) return
+        const pending = typed !== ""
+        if (event.key === "Enter") {
+          const cell = Number((event.target as HTMLElement).closest<HTMLElement>("[data-cell]")?.dataset.cell ?? 0)
+          if (pending) {
+            event.preventDefault()
+            commit(typed, current.tap || event.shiftKey)
+          } else if (event.shiftKey && cell > 0) {
+            event.preventDefault()
+            pick(cell, true)
+          }
+          return
+        }
+        if (event.key === "Escape" && pending) {
+          event.preventDefault()
+          clear()
+          return
+        }
+        if (event.key === "Backspace") {
+          if (!pending && path.length === 0) return
+          event.preventDefault()
+          if (pending) setEntry({ ...current, typed: typed.slice(0, -1), tap: typed.length > 1 && current.tap })
+          else back()
+          return
+        }
+        const digit = /^[0-9]$/.exec(event.key)?.[0] ?? /^(?:Digit|Numpad)([0-9])$/.exec(event.code)?.[1]
+        if (digit === undefined) return
         event.preventDefault()
-        pick(digit, event.shiftKey)
+        type(digit, event.shiftKey)
       }}
       {...props}
     >
@@ -131,15 +196,11 @@ function GridOverlay({
             type="button"
             data-slot="grid-overlay-cell"
             data-cell={cell}
+            data-typed={typed && String(cell).startsWith(typed) ? "" : undefined}
             aria-label={l.cell(cell)}
-            aria-description={last ? l.tapHint : l.zoomHint}
-            className="group/cell relative grid min-h-6 min-w-6 place-items-center border border-dashed border-stage-foreground/70 bg-transparent outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+            aria-description={hint}
+            className="group/cell relative grid min-h-6 min-w-6 place-items-center border border-dashed border-stage-foreground/70 bg-transparent outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary data-typed:bg-primary/25"
             onClick={(event: MouseEvent) => pick(cell, event.shiftKey)}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" || !event.shiftKey) return
-              event.preventDefault()
-              pick(cell, true)
-            }}
           >
             <span
               aria-hidden
@@ -150,6 +211,27 @@ function GridOverlay({
           </button>
         ))}
       </div>
+      {typed && (
+        <span
+          data-slot="grid-overlay-typed"
+          aria-hidden
+          className="absolute start-2 top-2 rounded-md bg-primary px-2 text-base font-semibold text-primary-foreground tabular-nums shadow-float"
+        >
+          {typed}
+        </span>
+      )}
+      {path.length > 0 && (
+        <button
+          type="button"
+          data-slot="grid-overlay-back"
+          aria-keyshortcuts="Backspace"
+          className="absolute end-2 top-2 inline-flex min-h-8 items-center gap-1.5 rounded-md bg-foreground px-2.5 text-sm font-medium text-background shadow-float outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          onClick={back}
+        >
+          <ZoomOut aria-hidden className="size-4" />
+          {l.back}
+        </button>
+      )}
     </div>
   )
 }

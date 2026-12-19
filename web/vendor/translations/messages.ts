@@ -50,14 +50,25 @@ export type MessageKey =
   | "a11y.driver.agent"
   | "a11y.driver.someone"
   | "a11y.driver.you"
+  | "a11y.fix.across"
   | "a11y.fix.cancel"
   | "a11y.fix.command"
   | "a11y.fix.commandHint"
   | "a11y.fix.description"
+  | "a11y.fix.does"
+  | "a11y.fix.doesOf.element"
+  | "a11y.fix.doesOf.longPress"
+  | "a11y.fix.doesOf.swipe"
+  | "a11y.fix.doesOf.tap"
+  | "a11y.fix.down"
   | "a11y.fix.failed"
+  | "a11y.fix.group"
+  | "a11y.fix.groupHint"
+  | "a11y.fix.groupName"
   | "a11y.fix.hide"
   | "a11y.fix.name"
   | "a11y.fix.noKey"
+  | "a11y.fix.placeHint"
   | "a11y.fix.role"
   | "a11y.fix.roleOf.button"
   | "a11y.fix.roleOf.checkbox"
@@ -79,6 +90,11 @@ export type MessageKey =
   | "a11y.fix.save"
   | "a11y.fix.saved"
   | "a11y.fix.title"
+  | "a11y.fix.way"
+  | "a11y.fix.wayOf.down"
+  | "a11y.fix.wayOf.left"
+  | "a11y.fix.wayOf.right"
+  | "a11y.fix.wayOf.up"
   | "a11y.gestures.label"
   | "a11y.gestures.longPress"
   | "a11y.gestures.scrollDown"
@@ -252,6 +268,7 @@ export type MessageKey =
   | "a11y.voice.error.denied"
   | "a11y.voice.error.dictate"
   | "a11y.voice.error.failed"
+  | "a11y.voice.error.insecure"
   | "a11y.voice.error.refused"
   | "a11y.voice.error.speak"
   | "a11y.voice.error.timeout"
@@ -1365,6 +1382,11 @@ export type MessageKey =
   | "auth.recover.description"
   | "auth.recover.submit"
   | "auth.recover.title"
+  | "auth.session.ending"
+  | "auth.session.failed"
+  | "auth.session.final"
+  | "auth.session.hint"
+  | "auth.session.stay"
   | "auth.setup.description"
   | "auth.setup.mismatch"
   | "auth.setup.short"
@@ -3403,6 +3425,7 @@ export type MessageKey =
   | "settings.accessibility.repair.description"
   | "settings.accessibility.repair.title"
   | "settings.accessibility.statement.intro"
+  | "settings.accessibility.statement.limit.captions"
   | "settings.accessibility.statement.limit.gestures"
   | "settings.accessibility.statement.limit.motion"
   | "settings.accessibility.statement.limit.olderImage"
@@ -3411,11 +3434,6 @@ export type MessageKey =
   | "settings.accessibility.statement.limit.visible"
   | "settings.accessibility.statement.limit.voice"
   | "settings.accessibility.statement.title"
-  | "settings.accessibility.time.title"
-  | "settings.accessibility.toastTimeout.description"
-  | "settings.accessibility.toastTimeout.label"
-  | "settings.accessibility.toastTimeout.never"
-  | "settings.accessibility.toastTimeout.seconds"
   | "settings.accessibility.view.description"
   | "settings.accessibility.view.label"
   | "settings.accessibility.visualAlerts.description"
@@ -3855,6 +3873,7 @@ export type MessageKey =
   | "settings.voice.endOfSpeech.description"
   | "settings.voice.endOfSpeech.label"
   | "settings.voice.endOfSpeech.value"
+  | "settings.voice.insecure"
   | "settings.voice.install.again"
   | "settings.voice.install.button"
   | "settings.voice.install.description"
@@ -6994,6 +7013,7 @@ export interface MessageArgs {
   "apps.work.after": { work: string | number }
   "apps.work.position": { position: string | number }
   "appsdata.skipped": { count: number }
+  "auth.session.ending": { time: string | number }
   "backups.contents.declared": { time: string | number }
   "backups.devices.count": { count: number }
   "backups.empty.description": { time: string | number }
@@ -7302,7 +7322,6 @@ export interface MessageArgs {
   "settings.accessibility.fixes.role": { role: string | number; target: string | number }
   "settings.accessibility.models.leaves": { host: string | number }
   "settings.accessibility.profile.applied": { profile: string | number }
-  "settings.accessibility.toastTimeout.seconds": { count: number }
   "settings.appearance.sidebarWidth.value": { width: string | number }
   "settings.appearance.unit.degrees": { value: string | number }
   "settings.appearance.unit.percent": { value: string | number }

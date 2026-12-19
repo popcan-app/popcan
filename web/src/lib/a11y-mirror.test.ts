@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test"
 import {
   failureOf,
+  followsDeviceFocus,
   initialMirror,
   parseMessage,
   reduceMirror,
   shareNodes,
+  USER_FOCUS_HOLD_MS,
   toMirror,
   windowChange,
   type ServerMessage,
@@ -157,4 +159,26 @@ test("messages from the socket are checked", () => {
     "notFound",
     "failed",
   ])
+})
+
+test("the socket's notification changes are counted and the state says whether it sends them", () => {
+  const on = reduceMirror(
+    initialMirror,
+    { type: "state", source: "bridge", readOnly: false, notifications: true },
+    password,
+  )
+  expect(on.notifications).toBe(true)
+  const m = parseMessage(`{"type":"notifications"}`)
+  expect(m).toEqual({ type: "notifications" })
+  const changed = reduceMirror(reduceMirror(on, m!, password), m!, password)
+  expect(changed.notificationChanges).toBe(2)
+  expect(reduceMirror(changed, { type: "state", source: "tree", readOnly: false }, password).notifications).toBe(false)
+})
+
+test("the phone's focus does not pull the panel's away from where the user just moved it", () => {
+  expect(followsDeviceFocus("a", undefined, 0)).toBe(true)
+  const user = { id: "b", at: 10_000 }
+  expect(followsDeviceFocus("a", user, 10_000 + USER_FOCUS_HOLD_MS - 1)).toBe(false)
+  expect(followsDeviceFocus("b", user, 10_001)).toBe(true)
+  expect(followsDeviceFocus("a", user, 10_000 + USER_FOCUS_HOLD_MS)).toBe(true)
 })

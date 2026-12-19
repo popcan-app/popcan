@@ -574,6 +574,7 @@
       "Button.onClick: Connect",
       "Button.onClick: Edit",
       "Button.onClick: Edit list",
+      "Button.onClick: Install local voice",
       "Button.onClick: Open",
       "Button.onClick: Open Internet",
       "Button.onClick: Open log",

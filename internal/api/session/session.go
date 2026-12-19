@@ -22,6 +22,9 @@ type StateOut struct {
 		Passkeys    int    `json:"passkeys"`
 		SignedIn    bool   `json:"signedIn"`
 		Name        string `json:"name,omitempty"`
+		// Expires is when the panel's own sign-in ends, in Unix seconds; CanExtend says another hour can be had now.
+		Expires   int64 `json:"expires,omitempty"`
+		CanExtend bool  `json:"canExtend,omitempty"`
 	}
 }
 
@@ -86,8 +89,26 @@ func Register(s *api.Server, a *auth.Service) {
 			if _, ok := api.PrincipalFrom(ctx); ok {
 				o.Body.SignedIn = true
 				o.Body.Name = st.Name
+				if r := api.RequestFrom(ctx); r.Session != "" {
+					if exp, can, err := a.SessionExpiry(ctx, r.Session); err == nil {
+						o.Body.Expires, o.Body.CanExtend = exp.Unix(), can
+					}
+				}
 			}
 			return o, nil
+		})
+
+	api.Register(s, huma.Operation{OperationID: "session-extend", Method: http.MethodPost, Path: "/api/v1/session/extend", Summary: "Give the panel's sign-in another hour in its last minutes", Tags: []string{tag}},
+		func(ctx context.Context, _ *struct{}) (*cookieOut, error) {
+			r := api.RequestFrom(ctx)
+			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" || r.Session == "" {
+				return nil, huma.Error403Forbidden("the panel's session only")
+			}
+			exp, err := a.ExtendSession(ctx, r.Session)
+			if err != nil {
+				return nil, api.Err(err)
+			}
+			return signedIn(r, r.Session, time.Until(exp)), nil
 		})
 
 	api.Register(s, api.Public(huma.Operation{OperationID: "setup-check", Method: http.MethodPost, Path: "/api/v1/session/setup/check", Summary: "Check a setup or recovery link", Tags: []string{tag}}),

@@ -1,4 +1,4 @@
-import { animate, motion, useMotionValue, useReducedMotion, type HTMLMotionProps } from "motion/react"
+import { animate, motion, useMotionValue, useReducedMotionConfig, type HTMLMotionProps } from "motion/react"
 import { useEffect, useRef, type Key } from "react"
 import { cn } from "../lib/utils"
 import { spring } from "./tokens"
@@ -15,7 +15,7 @@ export function popStart(from: number | undefined): number {
 
 function Pop({ popKey, from, className, style, ...props }: PopProps) {
   const scale = useMotionValue(1)
-  const reduced = useReducedMotion() ?? false
+  const reduced = useReducedMotionConfig() ?? false
   const last = useRef(popKey)
   const start = popStart(from)
 

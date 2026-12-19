@@ -64,6 +64,7 @@ func TestCaptionsWriteDownWhatThePhonePlays(t *testing.T) {
 		s := deviceapitest.Default()
 		s.Features = append(s.Features, deviceapi.FeatureAudioOut)
 		s.AudioPCM = spoken()
+		s.Tasks = []deviceapi.Task{{TaskID: 2, Display: 0, Package: "com.example.notes"}}
 		return s
 	})
 	e.running()
@@ -107,7 +108,7 @@ func TestCaptionsWriteDownWhatThePhonePlays(t *testing.T) {
 	if o := read(second, "error"); o.Code != "busy" {
 		t.Fatalf("a second stream: %+v", o)
 	}
-	if o := read(ws, "transcript"); o.Text != "the bus is late" {
+	if o := read(ws, "transcript"); o.Text != "the bus is late" || o.App != "Notes" {
 		t.Fatalf("%+v", o)
 	}
 	_, tok, err := e.Auth.CreateAPIToken(t.Context(), "writer", []string{"devices.write"})

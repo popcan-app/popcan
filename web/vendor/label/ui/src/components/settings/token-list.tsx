@@ -98,6 +98,7 @@ export const tokenListLabels: TokenListText = {
 export type TokenListLayout = "list" | "table"
 
 export interface TokenListProps extends Omit<ComponentProps<"section">, "title"> {
+  headingAs?: "h2" | "h3" | "h4"
   tokens: readonly TokenItem[]
   capabilities: readonly CapabilityDef[]
   now: number
@@ -171,6 +172,7 @@ function TokenList({
   maxItems = 100,
   text: overrides,
   relativeText,
+  headingAs: Heading = "h3",
   className,
   ...props
 }: TokenListProps) {
@@ -461,9 +463,9 @@ function TokenList({
     >
       <div data-slot="token-list-header" className="flex min-w-0 flex-wrap items-center gap-2">
         {title && (
-          <h3 id={titleId} className="min-w-0 flex-1 truncate text-label font-semibold text-muted-foreground">
+          <Heading id={titleId} className="min-w-0 flex-1 truncate text-label font-semibold text-muted-foreground">
             {title}
-          </h3>
+          </Heading>
         )}
         {action && <div className="ms-auto flex max-w-full min-w-0 flex-wrap items-center gap-1.5">{action}</div>}
       </div>

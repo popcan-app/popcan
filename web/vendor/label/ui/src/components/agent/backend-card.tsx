@@ -40,6 +40,7 @@ export const backendCardLabels: BackendCardLabels = {
 }
 
 export interface BackendCardProps extends Omit<ComponentProps<"article">, "title"> {
+  headingAs?: "h2" | "h3" | "h4"
   name: string
   via?: string
   status: BackendStatus
@@ -67,6 +68,7 @@ function BackendCard({
   usage,
   note,
   actions,
+  headingAs: Heading = "h3",
   className,
   children,
   ...props
@@ -96,9 +98,9 @@ function BackendCard({
         </span>
         <div className="grid min-w-0 flex-1">
           <span className="flex min-w-0 items-center gap-1.5">
-            <h3 id={titleId} className="min-w-0 truncate text-sm font-semibold" dir="auto" title={name}>
+            <Heading id={titleId} className="min-w-0 truncate text-sm font-semibold" dir="auto" title={name}>
               {name}
-            </h3>
+            </Heading>
             {isDefault && (
               <Tag size="sm" tone="primary">
                 {defaultLabel}

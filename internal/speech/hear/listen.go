@@ -38,6 +38,8 @@ type Out struct {
 	Code          string `json:"code,omitempty"`
 	Rate          int    `json:"rate,omitempty"`
 	EndOfSpeechMs int    `json:"endOfSpeechMs,omitempty"`
+	// App names the app on the phone's screen when a caption was heard: a guess at where the sound came from.
+	App string `json:"app,omitempty"`
 }
 
 type phrase struct {

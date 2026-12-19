@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useIsPresent, useReducedMotion, type HTMLMotionProps } from "motion/react"
+import { AnimatePresence, motion, useIsPresent, useReducedMotionConfig, type HTMLMotionProps } from "motion/react"
 import { cn } from "../lib/utils"
 import { collapsed, collapseMotion } from "./presets"
 
@@ -10,7 +10,7 @@ export interface CollapseProps extends Omit<HTMLMotionProps<"div">, "initial" | 
 type PanelProps = Omit<CollapseProps, "keepMounted"> & Pick<HTMLMotionProps<"div">, "initial" | "exit">
 
 function Panel({ open, className, initial = false, ...props }: PanelProps) {
-  const { animate, transition } = collapseMotion(open, useReducedMotion() ?? false)
+  const { animate, transition } = collapseMotion(open, useReducedMotionConfig() ?? false)
   return (
     <motion.div
       data-slot="collapse"

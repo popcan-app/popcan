@@ -187,6 +187,24 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash string) error {
 	return err
 }
 
+const extendSession = `-- name: ExtendSession :execrows
+UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at > ?
+`
+
+type ExtendSessionParams struct {
+	ExpiresAt   int64
+	TokenHash   string
+	ExpiresAt_2 int64
+}
+
+func (q *Queries) ExtendSession(ctx context.Context, arg ExtendSessionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, extendSession, arg.ExpiresAt, arg.TokenHash, arg.ExpiresAt_2)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getAPIToken = `-- name: GetAPIToken :one
 SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards, mode, chat_rights FROM api_tokens WHERE id = ? AND revoked_at IS NULL
 `

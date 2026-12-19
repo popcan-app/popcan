@@ -2,7 +2,7 @@ import {
   animate,
   motion,
   useMotionValue,
-  useReducedMotion,
+  useReducedMotionConfig,
   type AnimationPlaybackControls,
   type HTMLMotionProps,
 } from "motion/react"
@@ -26,7 +26,7 @@ export function measuredHeight(
 function AutoHeight({ children, className, contentClassName, style, ...props }: AutoHeightProps) {
   const height = useMotionValue<number | string>("auto")
   const content = useRef<HTMLDivElement>(null)
-  const reduced = useReducedMotion() ?? false
+  const reduced = useReducedMotionConfig() ?? false
 
   useEffect(() => {
     const node = content.current

@@ -93,3 +93,6 @@ DELETE FROM recovery_codes WHERE code_hash = ? RETURNING code_hash;
 
 -- name: SetAPITokenCards :execrows
 UPDATE api_tokens SET cards = ? WHERE id = ? AND revoked_at IS NULL;
+
+-- name: ExtendSession :execrows
+UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at > ?;

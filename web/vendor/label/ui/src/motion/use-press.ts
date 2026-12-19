@@ -1,4 +1,4 @@
-import { animate, useMotionValue, useReducedMotion, type MotionValue } from "motion/react"
+import { animate, useMotionValue, useReducedMotionConfig, type MotionValue } from "motion/react"
 import { useRef, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react"
 import { press, spring } from "./tokens"
 
@@ -43,7 +43,7 @@ export function usePress<T extends HTMLElement>({
   const size = useMotionValue(1)
   const perspective = useMotionValue(600)
   const elevation = useMotionValue(lift)
-  const reduced = useReducedMotion()
+  const reduced = useReducedMotionConfig()
   const state = useRef({ down: false, hover: false })
 
   const to = (value: MotionValue<number>, target: number) => {

@@ -57,7 +57,7 @@ export function PhoneCaptions({ onClose }: { onClose: () => void }) {
       ) : null}
       <CaptionsPanel
         {...kitProps.captionsPanel}
-        lines={c.lines.map((l) => ({ id: l.id, text: l.text, time: preciseClock(l.at) }))}
+        lines={c.lines.map((l) => ({ id: l.id, text: l.text, time: preciseClock(l.at), source: l.app }))}
         status={c.status === "live" ? "live" : "paused"}
         action={
           <IconButton label={t("a11y.captions.close")} onClick={onClose}>
