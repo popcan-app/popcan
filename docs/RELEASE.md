@@ -18,7 +18,7 @@ Copy this list into the tracking issue or the tag message and tick it off for th
 
 1. **Main is green.** The latest `CI` and `Image` runs on the commit are green: `make check`, govulncheck, both image builds with their smoke tests, sign and attest.
 2. **Siblings are current.** `siblings.toml` pins the formula and label commits the release ships; `make label` and `make translations` produce no change; `docs/RULES.md` is formula's latest (`formula check` passes).
-3. **Integration suites.** In the Lima VM, with the image of the commit built locally (`docker build -f images/popcan/Dockerfile -t popcan:rc .`):
+3. **Integration suites.** In the Lima VM (it mounts nothing from the Mac: copy the checkout in with `limactl copy -r . <vm>:popcan`), with the image of the commit built locally (`docker build -f images/popcan/Dockerfile -t popcan:rc .`):
    - popcan: `make link-it` (on any machine) and `go test -tags it -race -count=1 ./...` on the Docker host with `POPCAN_IT_SIDECAR_IMAGE=popcan:rc`, `POPCAN_IT_PROBE_APK` (device `make probe`) and `POPCAN_IT_APK` and `POPCAN_IT_AGENTS_IMAGE` (the agents image) set, so nothing is skipped;
    - device: `IMAGE=ghcr.io/popcan-app/device:16@<digest> make it` for the device digest the release names.
 4. **Fuzzing.** Run the `CI` workflow by hand (`gh workflow run CI -f minutes=30`) and wait for the six fuzz shards; any crasher blocks the release until fixed with its input under `testdata/fuzz`.

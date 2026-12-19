@@ -277,7 +277,12 @@ type ulimit struct {
 }
 
 type logConfig struct {
-	Type string `json:"Type"`
+	Type   string            `json:"Type"`
+	Config map[string]string `json:"Config,omitempty"`
+}
+
+func cappedLog() *logConfig {
+	return &logConfig{Type: "json-file", Config: map[string]string{"max-size": "512k", "max-file": "2"}}
 }
 
 type containerConfig struct {

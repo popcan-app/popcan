@@ -22,8 +22,7 @@ images:
     arch: "aarch64"
     digest: "sha512:a30a4f096adcdc193f27f15b3b6f3e84ec42aa1bc2b98042baa36f48bd9ae9b3175b4f18b8825992eea18304ed90e92d25f74fa6584d4267a4f5bcf8d6defb0d"
 
-mounts:
-  - location: "~"
+mounts: []
 
 hostResolver:
   hosts:
@@ -57,7 +56,7 @@ provision:
         fi
         rm -rf /boot/*-virt /boot/dtbs-virt
         apk update
-        apk add --no-cache linux-lts podman podman-openrc podman-docker crun netavark aardvark-dns bash curl git iproute2 nftables iptables e2fsprogs-extra util-linux-misc
+        apk add --no-cache linux-lts linux-firmware-none podman podman-openrc podman-docker crun netavark aardvark-dns bash iproute2 nftables iptables e2fsprogs-extra util-linux-misc
         rm -rf /var/cache/apk/*
         [ -s /boot/vmlinuz-lts ] && [ -s /boot/initramfs-lts ] && gzip -t /boot/initramfs-lts
       fi
@@ -90,12 +89,13 @@ provision:
       cat >/etc/containers/containers.conf <<'CONF'
       [containers]
       log_driver = "k8s-file"
-      log_size_max = 10485760
+      log_size_max = 1048576
       netns = "bridge"
 
       [engine]
       runtime = "crun"
       events_logger = "file"
+      events_logfile_max_size = "1m"
       num_locks = 2048
 
       [network]
@@ -346,19 +346,23 @@ provision:
       rc-update add local default || true
       cat >/etc/periodic/daily/popcan-clean <<'CLEAN'
       #!/bin/sh
+      logs="${1:-/var/log}"
+      tmp="${2:-/var/tmp}"
       podman image prune -f --filter until=24h >/dev/null 2>&1 || true
-      for f in /var/log/*.log; do
-        [ -f "$f" ] || continue
-        sz="$(stat -c %s "$f" 2>/dev/null || echo 0)"
-        if [ "$sz" -gt 10485760 ]; then
-          tail -c 1048576 "$f" >"$f.tmp" && mv "$f.tmp" "$f" || rm -f "$f.tmp"
-        fi
+      find "$logs" -xdev -type f ! -path "$logs/journal/*" \( -name '*.[0-9]' -o -name '*.[0-9].log' -o -name '*.gz' -o -name '*.xz' -o -name '*.old' \) -delete 2>/dev/null
+      find "$logs" -xdev -type f ! -path "$logs/journal/*" ! -name wtmp ! -name btmp ! -name lastlog ! -name faillog -mtime +2 -delete 2>/dev/null
+      find "$logs" -xdev -type f ! -path "$logs/journal/*" \( -name '*.log' -o -name messages -o -name syslog \) -size +512k 2>/dev/null | while IFS= read -r f; do
+        tail -c 262144 "$f" >"$f.trim" && cat "$f.trim" >"$f"
+        rm -f "$f.trim"
       done
-      rm -rf /var/cache/apk/*
-      find /var/tmp -mindepth 1 -mtime +3 -delete >/dev/null 2>&1 || true
+      [ -d /var/cache/apk ] && rm -rf /var/cache/apk/*
+      find "$tmp" -mindepth 1 -mtime +2 -delete >/dev/null 2>&1 || true
+      fstrim / >/dev/null 2>&1 || true
       CLEAN
       chmod 0755 /etc/periodic/daily/popcan-clean
-      printf 'SYSLOGD_OPTS="-t -s 200 -b 1"\n' >/etc/conf.d/syslog
+      apk info 2>/dev/null | grep -- '-doc$' | xargs -r apk del --no-cache >/dev/null 2>&1 || true
+      rm -rf /usr/share/man/* /usr/share/doc/* /usr/share/info/* /var/cache/apk/* /var/cache/misc/*
+      printf 'SYSLOGD_OPTS="-t -s 512 -b 1"\n' >/etc/conf.d/syslog
       rc-update add crond default || true
       rc-service cloud-init-hotplugd stop >/dev/null 2>&1 || true
       rc-update del cloud-init-hotplugd default >/dev/null 2>&1 || true

@@ -49,6 +49,7 @@ type fakeEngine struct {
 	copyStatus        int
 	seq               int
 	requests          []string
+	created           []containerConfig
 }
 
 func newFakeEngine() *fakeEngine {
@@ -249,6 +250,7 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		var cc containerConfig
 		_ = json.NewDecoder(r.Body).Decode(&cc)
+		f.created = append(f.created, cc)
 		if f.failCreate != "" && strings.HasSuffix(name, f.failCreate) {
 			fail(w, 500, "test: create refused")
 			return

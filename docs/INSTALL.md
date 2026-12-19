@@ -23,7 +23,7 @@ Read the script first; it is short. It
 1. configures a container engine when `/var/run/docker.sock` is not already active (Podman on Alpine with OpenRC `cgroups` unified mode, `crun` and `netavark`, or Docker/Podman on Debian and Ubuntu),
 2. ensures binder is active (mounts `/dev/binderfs` or loads `binder_linux`) along with `loop`, `tun`, `fuse`, `nf_tables`, `nft_masq` and `nft_tproxy`, and configures kernel `psi=1` on Alpine `linux-lts`,
 3. enables `zram` compressed swap (`POPCAN_ZRAM=auto`, skipped automatically if `zram` or `zswap` compression is already active) and optional SSD/NVMe swapfile (`POPCAN_SWAPFILE`, skipped automatically on rotational HDDs),
-4. installs a daily maintenance cron job (`popcan-clean`) that prunes dangling images after upgrades/migrations and trims oversized system logs,
+4. caps every log on the host to about 10 MB in total and 3 days (the container engine's defaults, journald or busybox `syslogd`, and the server's and the phone's containers; the arithmetic is in [deploy/README.md](../deploy/README.md)) and installs a daily maintenance cron job (`popcan-clean`) that prunes dangling images after upgrades/migrations and removes or trims old system logs,
 5. creates the data directory owned by the image's non-root user (uid 65532), starts the `popcan` server container, prints the setup link (using multi-provider route and interface fallbacks in `detect_host_ip`), runs `popcan doctor`, and pulls the device image and the image skills run in (`ghcr.io/popcan-app/agents`) in the background.
 
 Two variables change where it puts things; everything else is set in the panel:
@@ -63,6 +63,9 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /var/lib/popcan:/data
+    logging:
+      driver: json-file
+      options: { max-size: 512k, max-file: "2" }
 ```
 
 Load the kernel modules as above, `sudo install -d -o 65532 -g 65532 -m 0700 /var/lib/popcan`, then `DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d` and `docker compose logs popcan` for the setup link.
@@ -81,7 +84,7 @@ Keep the port on your home network or behind a VPN such as WireGuard. Do not for
 
 ## macOS and lightweight Linux VMs (Lima on Alpine)
 
-On macOS, `deploy/lima.yaml` boots a lightweight Alpine Linux 3.24 (`linux-lts`) Lima VM with built-in `binderfs`, `psi=1`, unified cgroup v2, `zram`, `nf_tables`/`nft_tproxy` and rootful Podman (Docker API on `/var/run/docker.sock`):
+On macOS, `deploy/lima.yaml` boots a lightweight Alpine Linux 3.24 (`linux-lts`) Lima VM with built-in `binderfs`, `psi=1`, unified cgroup v2, `zram`, `nf_tables`/`nft_tproxy` and rootful Podman (Docker API on `/var/run/docker.sock`). It mounts nothing from the Mac, carries no firmware, documentation or package caches, keeps its logs as small as `install.sh` does and trims its disk daily ([deploy/README.md](../deploy/README.md)); copy files in with `limactl copy`:
 
 ```bash
 limactl start --yes --name=popcan deploy/lima.yaml

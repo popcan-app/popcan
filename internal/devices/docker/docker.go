@@ -260,6 +260,7 @@ func (p *Provider) androidConfig(c Config, m meta, binder int) containerConfig {
 		hc.Memory = int64(m.Res.MemoryMiB) << 20
 		hc.MemorySwap = hc.Memory
 	}
+	hc.LogConfig = cappedLog()
 	hc.RestartPolicy.Name = "no"
 	return cc
 }
@@ -284,6 +285,7 @@ func (p *Provider) sidecarConfig(c Config, image sidecarImage, m meta) container
 	hc.Memory = sidecar.ContainerMemory
 	hc.MemorySwap = hc.Memory
 	hc.Mounts = []mount{{Type: "volume", Source: runVolume(m.ID), Target: "/run/popcan"}}
+	hc.LogConfig = cappedLog()
 	hc.RestartPolicy.Name = "no"
 	return cc
 }
@@ -909,6 +911,7 @@ func (p *Provider) copyVolume(ctx context.Context, c Config, e *engine, id, from
 	hc.ReadonlyRootfs = true
 	hc.PidsLimit = 64
 	hc.Mounts = []mount{{Type: "volume", Source: from, Target: "/from", ReadOnly: true}, {Type: "volume", Source: to, Target: "/to"}}
+	hc.LogConfig = &logConfig{Type: "none"}
 	hc.RestartPolicy.Name = "no"
 	name := helperName(id)
 	_ = p.removeContainer(ctx, e, name)

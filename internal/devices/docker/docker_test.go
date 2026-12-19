@@ -63,6 +63,11 @@ func TestContainerSpec(t *testing.T) {
 	if s.Config.User != "0:0" || !sh.ReadonlyRootfs || !slices.Equal(sh.CapDrop, []string{"ALL"}) || len(sh.CapAdd) != 0 || sh.NetworkMode != "container:popcan-dspec" || sh.PidsLimit == 0 || sh.Memory == 0 || sh.Tmpfs["/tmp"] == "" {
 		t.Fatalf("sidecar host config %+v", sh)
 	}
+	for _, l := range []*logConfig{hc.LogConfig, sh.LogConfig} {
+		if l == nil || l.Type != "json-file" || l.Config["max-size"] != "512k" || l.Config["max-file"] != "2" {
+			t.Fatalf("log not capped: %+v", l)
+		}
+	}
 	files := untar(t, s.Archive["/run/popcan"])
 	h := files["token"]
 	if h == nil || h.Mode != 0o400 || h.Uid != 0 || h.Linkname != testToken {
@@ -355,6 +360,10 @@ func TestSnapshotCopiesData(t *testing.T) {
 	helper := slices.ContainsFunc(f.requests, func(r string) bool { return r == "POST /containers/popcan-dsnap-copy/start" })
 	if !helper {
 		t.Fatal("no helper container")
+	}
+	cc := f.created[len(f.created)-1]
+	if cc.Labels[labelRole] != roleHelper || cc.HostConfig.LogConfig == nil || cc.HostConfig.LogConfig.Type != "none" {
+		t.Fatalf("helper log %+v", cc.HostConfig.LogConfig)
 	}
 	f.content["popcan-dsnap-data"] = map[string]string{"app": "v2", "junk": "x"}
 	if err := p.RestoreSnapshot(ctx, "dsnap", s.ID); err != nil {
