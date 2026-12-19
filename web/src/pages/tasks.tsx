@@ -29,7 +29,9 @@ import {
   TextButton,
   Textarea,
   formatRunDuration,
+  formatTimeInput,
   toCron,
+  parseTimeInput,
   validateSchedule,
   type DataTableColumn,
   type Schedule,
@@ -75,12 +77,17 @@ import { LimitFields, LimitNote } from "./send-limits"
 import { limitsDraft, limitsOf } from "./send-limits-model"
 import { money, tokens } from "./usage-model"
 import {
+  anchored,
   budgetOf,
+  describeEvery,
   describeHook,
   describeSchedule,
   describeStart,
   HOOK_KINDS,
   eventLabel,
+  everyDraft,
+  everyOf,
+  everyPeriods,
   hookDraft,
   hookLabel,
   hookOf,
@@ -88,6 +95,7 @@ import {
   newTask,
   ofApp,
   parseParams,
+  periodLabel,
   profileLabel,
   rowSchedule,
   runOfChat,
@@ -100,7 +108,11 @@ import {
   statusNote,
   taskStatus,
   took,
+  weekdayLabel,
   zoneLabel,
+  type EveryAnchor,
+  type EveryDraft,
+  type EveryPeriod,
   type HookDraft,
   type HookKind,
   type RunView,
@@ -134,6 +146,7 @@ function inputOf(task: Task): TaskInput {
     kind: task.kind,
     enabled: task.enabled,
     cron: task.cron,
+    every: task.every,
     event: task.event,
     hook: task.hook,
     model: task.model === "fast" ? "fast" : undefined,
@@ -220,6 +233,76 @@ function HookEditor({ value, onChange }: { value: HookDraft; onChange: (d: HookD
   )
 }
 
+function EveryEditor({
+  value,
+  kind,
+  onChange,
+}: {
+  value: EveryDraft
+  kind: Task["kind"]
+  onChange: (d: EveryDraft) => void
+}) {
+  const set = (part: Partial<EveryDraft>) => onChange({ ...value, ...part })
+  return (
+    <div className="grid min-w-0 gap-2">
+      <Field label={t("tasks.every.periodLabel")}>
+        <Select value={value.period} onValueChange={(p) => set({ period: p as EveryPeriod })}>
+          <SelectTrigger />
+          <SelectContent>
+            {everyPeriods(kind).map((p) => (
+              <SelectItem key={p} value={p}>
+                {periodLabel(p)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      {anchored(value.period) && (
+        <Field label={t("tasks.every.anchorLabel")}>
+          <Select value={value.anchor} onValueChange={(a) => set({ anchor: a as EveryAnchor })}>
+            <SelectTrigger />
+            <SelectContent>
+              <SelectItem value="spread">{t("tasks.every.anchor.spread")}</SelectItem>
+              <SelectItem value="around">{t("tasks.every.anchor.around")}</SelectItem>
+              <SelectItem value="window">{t("tasks.every.anchor.window")}</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
+      {anchored(value.period) && value.anchor === "around" && (
+        <div className="grid min-w-0 grid-cols-2 gap-2">
+          {value.period === "weekly" && (
+            <Field label={t("tasks.every.day")}>
+              <Select value={String(value.day)} onValueChange={(d) => set({ day: Number(d) })}>
+                <SelectTrigger />
+                <SelectContent>
+                  {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+                    <SelectItem key={d} value={String(d)}>
+                      {weekdayLabel(d)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+          <Field label={t("tasks.every.time")}>
+            <Input
+              type="time"
+              value={formatTimeInput(value.at)}
+              onChange={(e) => {
+                const at = parseTimeInput(e.target.value)
+                if (Number.isFinite(at)) set({ at })
+              }}
+            />
+          </Field>
+        </div>
+      )}
+      <p className="text-sm text-muted-foreground">{describeEvery(value)}</p>
+      <p className="text-sm text-muted-foreground">{t("tasks.every.note")}</p>
+    </div>
+  )
+}
+
 function SkillHook({ task, slug, hook }: { task: Task; slug: string; hook?: HookFilter }) {
   return (
     <div className="grid min-w-0 gap-3">
@@ -260,12 +343,13 @@ function TaskEditor({
   const [schedule, setSchedule] = useState<Schedule>(() => scheduleOf(task))
   const events = scheduleEvents()
   const [start, setStart] = useState<Start>(() => startOf(task))
+  const [every, setEvery] = useState<EveryDraft>(() => everyDraft(task.every))
   const [hook, setHook] = useState(() => hookDraft(task.hook))
   const [model, setModel] = useState(task.model === "fast" ? "fast" : "agent")
   const startOk =
     start === "schedule"
       ? validateSchedule(schedule, EVENTS).length === 0
-      : start === "hand" || hookOf(hook) !== undefined
+      : start === "every" || start === "hand" || hookOf(hook) !== undefined
   const file = sourceOf(task)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -287,6 +371,10 @@ function TaskEditor({
       prompt: task.kind === "agent" ? prompt : undefined,
       profile: Number.isInteger(profileNum) && profileNum >= 0 && profileNum <= 999 ? profileNum : 0,
       cron: start !== "schedule" || schedule.kind === "event" ? undefined : toCron(schedule),
+      every:
+        start === "every"
+          ? everyOf(task.kind === "agent" && every.period === "10m" ? { ...every, period: "15m" } : every)
+          : undefined,
       event: start === "schedule" && schedule.kind === "event" ? schedule.event : undefined,
       hook: start === "hook" ? hookOf(hook) : undefined,
       model: task.kind === "agent" && model === "fast" ? "fast" : undefined,
@@ -390,6 +478,7 @@ function TaskEditor({
         <Section title={t("tasks.when.title")}>
           <SegmentedControl aria-label={t("tasks.when.mode")} value={start} onValueChange={(v) => setStart(v as Start)}>
             <SegmentedControlItem value="schedule">{t("tasks.when.schedule")}</SegmentedControlItem>
+            <SegmentedControlItem value="every">{t("tasks.when.every")}</SegmentedControlItem>
             <SegmentedControlItem value="hook">{t("tasks.when.hook")}</SegmentedControlItem>
             {task.kind === "agent" && <SegmentedControlItem value="hand">{t("tasks.when.hand")}</SegmentedControlItem>}
           </SegmentedControl>
@@ -406,6 +495,7 @@ function TaskEditor({
               summary={describeSchedule(schedule)}
             />
           )}
+          {start === "every" && <EveryEditor value={every} kind={task.kind} onChange={setEvery} />}
           {start === "hook" && <HookEditor value={hook} onChange={setHook} />}
           {start === "hand" && <p className="text-sm text-muted-foreground">{t("tasks.when.handNote")}</p>}
         </Section>

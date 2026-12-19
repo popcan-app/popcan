@@ -20,10 +20,13 @@ const (
 	TaskRemoved = "removed"
 )
 
+const everyHelp = "15m, 30m, hourly, 2h, 6h, daily or weekly; daily and weekly may add around 07:00 (weekly: around mon 07:00) or window service (the owner's service time)"
+
 type taskArgs struct {
 	ID      string          `json:"id"`
 	Name    string          `json:"name"`
 	Cron    string          `json:"cron"`
+	Every   string          `json:"every"`
 	Event   string          `json:"event"`
 	Skill   string          `json:"skill"`
 	Params  json.RawMessage `json:"params"`
@@ -34,7 +37,7 @@ type taskArgs struct {
 }
 
 func (a taskArgs) input() (tasks.Input, error) {
-	in := tasks.Input{Name: a.Name, Cron: a.Cron, Event: a.Event, Profile: a.Profile, Display: a.Display, Enabled: a.Enabled == nil || *a.Enabled}
+	in := tasks.Input{Name: a.Name, Cron: a.Cron, Every: a.Every, Event: a.Event, Profile: a.Profile, Display: a.Display, Enabled: a.Enabled == nil || *a.Enabled}
 	switch {
 	case a.Skill != "" && strings.TrimSpace(a.Prompt) == "":
 		in.Kind, in.Ref, in.Params = tasks.KindScript, a.Skill, a.Params
@@ -96,7 +99,7 @@ func taskTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "tasks_list", Scope: "tasks.write",
-			Description: "List the schedules you made: each runs an approved skill function or a prompt for you in a new chat, on a cron schedule or an event, with its next and last run.",
+			Description: "List the schedules you made: each runs an approved skill function or a prompt for you in a new chat, on a schedule (every or cron) or an event, with its next and last run.",
 			Schema:      obj(nil),
 			Call: func(ctx context.Context, c Caller, _ json.RawMessage) (Result, error) {
 				all, err := svc.List(ctx)
@@ -114,11 +117,12 @@ func taskTools(d Deps) []Tool {
 		},
 		{
 			Name: "tasks_schedule", Scope: "tasks.write", Mutates: true,
-			Description: "Schedule a run, or change one you made (id). Give exactly one of skill (an approved function, slug#function, never a draft; it runs with the needs approved on main and your scopes) or prompt (you get it in a new chat on the same agent at that time; use it only when the refresh needs judgment), and exactly one of cron (five fields in the server's time zone, at most every 15 minutes, e.g. \"0 8 * * *\" daily at 08:00) or event. You keep at most 20 schedules. A skill function costs no tokens, so prefer it. The owner is told about each one and can change or remove it. Only they set sendLimits, the limits on the SMS and mail it sends without asking; your changes keep them.",
+			Description: "Schedule a run, or change one you made (id). Give exactly one of skill (an approved function, slug#function, never a draft; it runs with the needs approved on main and your scopes) or prompt (you get it in a new chat on the same agent at that time; use it only when the refresh needs judgment), and exactly one of every (preferred: a period the server spreads out so runs do not all start at once), cron (five fields in the server's time zone, at most every 15 minutes, only when an exact minute matters) or event. You keep at most 20 schedules. A skill function costs no tokens, so prefer it. The owner is told about each one and can change or remove it. Only they set sendLimits, the limits on the SMS and mail it sends without asking; your changes keep them.",
 			Schema: obj(map[string]prop{
 				"id":      str("A schedule you made, to change it", 40),
 				"name":    str("What the schedule does, one line", 120),
 				"cron":    str("Five-field cron expression or @hourly, @daily, @weekly, @monthly", tasks.MaxCronLen),
+				"every":   str(everyHelp, 40),
 				"event":   enum("Run on an event instead of a time", tasks.Events...),
 				"skill":   str("An approved skill function, slug#function", 130),
 				"params":  anyValue("Parameters for the skill function"),

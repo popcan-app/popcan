@@ -948,6 +948,11 @@ type Run struct {
 	Event       string
 }
 
+type ScheduleSeed struct {
+	ID   int64
+	Seed string
+}
+
 type Session struct {
 	TokenHash string
 	CreatedAt int64
@@ -1197,6 +1202,7 @@ type Task struct {
 	SourceKey       string
 	Model           string
 	RestUntil       int64
+	Every           string
 }
 
 type TaskEvent struct {

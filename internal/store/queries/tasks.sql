@@ -1,9 +1,9 @@
 -- name: InsertTask :exec
-INSERT INTO tasks (id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO tasks (id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, every)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateTask :execrows
-UPDATE tasks SET name = ?, kind = ?, enabled = ?, cron = ?, event = ?, ref = ?, params = ?, prompt = ?, device = ?, display = ?, next_at = ?, updated_at = ?, token_id = ?, agent = ?, agent_label = ?, agent_connection = ?, profile = ?, hook = ?, model = ?
+UPDATE tasks SET name = ?, kind = ?, enabled = ?, cron = ?, event = ?, ref = ?, params = ?, prompt = ?, device = ?, display = ?, next_at = ?, updated_at = ?, token_id = ?, agent = ?, agent_label = ?, agent_connection = ?, profile = ?, hook = ?, model = ?, every = ?
 WHERE id = ?;
 
 -- name: GetTask :one
@@ -22,7 +22,7 @@ SELECT COUNT(*) FROM tasks WHERE agent = ?;
 DELETE FROM tasks WHERE id = ?;
 
 -- name: DueTasks :many
-SELECT * FROM tasks WHERE enabled = 1 AND cron != '' AND next_at > 0 AND next_at <= ? ORDER BY next_at, id LIMIT 100;
+SELECT * FROM tasks WHERE enabled = 1 AND (cron != '' OR every != '') AND next_at > 0 AND next_at <= ? ORDER BY next_at, id LIMIT 100;
 
 -- name: UpcomingTasks :many
 SELECT * FROM tasks WHERE enabled = 1 AND next_at > 0 ORDER BY next_at, id LIMIT ?;
@@ -104,3 +104,6 @@ DELETE FROM task_snapshots WHERE substr(owner, 1, length(CAST(sqlc.arg(prefix) A
 
 -- name: EndTaskRepairs :exec
 UPDATE tasks SET last_status = 'failed' WHERE last_status = 'awaiting-repair';
+
+-- name: ScheduleSeed :one
+SELECT seed FROM schedule_seed WHERE id = 1;

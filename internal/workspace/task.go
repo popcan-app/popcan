@@ -31,8 +31,9 @@ var TaskEvents = []string{"server-started", "device-started", "apk-installed"}
 // PromptTask is a tasks/<slug>/TASK.md: a header between two --- lines and the instruction below it.
 type PromptTask struct {
 	Title string
-	// A task has one of Cron, Event and Hook, or none when it is started by hand.
+	// A task has one of Cron, Every, Event and Hook, or none when it is started by hand.
 	Cron    string
+	Every   string
 	Event   string
 	Hook    *hooks.Filter
 	Enabled bool
@@ -65,7 +66,7 @@ func listOf(v string) []string {
 	return out
 }
 
-// ParseTask reads a TASK.md. The header takes title, enabled, model, profile and one of cron, event and hook with app, from and words, one a line.
+// ParseTask reads a TASK.md. The header takes title, enabled, model, profile and one of cron, every with around or window, event and hook with app, from and words, one a line.
 func ParseTask(src string) (PromptTask, error) {
 	if len(src) > MaxTaskBytes || !utf8.ValidString(src) {
 		return PromptTask{}, taskErr("must be UTF-8 text of at most %d bytes", MaxTaskBytes)
@@ -77,6 +78,7 @@ func ParseTask(src string) (PromptTask, error) {
 	t := PromptTask{Enabled: true, Prompt: strings.TrimSpace(body)}
 	seen := map[string]bool{}
 	var f hooks.Filter
+	var every, around, window string
 	for i, line := range strings.Split(head, "\n") {
 		if i >= maxTaskHeader {
 			return PromptTask{}, taskErr("the header has over %d lines", maxTaskHeader)
@@ -102,6 +104,12 @@ func ParseTask(src string) (PromptTask, error) {
 				return PromptTask{}, taskErr("cron must have five fields, like 0 9 * * 1; leave it out for a task started by hand")
 			}
 			t.Cron = c.String()
+		case "every":
+			every = val
+		case "around":
+			around = val
+		case "window":
+			window = val
 		case "event":
 			if !slices.Contains(TaskEvents, val) {
 				return PromptTask{}, taskErr("event is one of %s", strings.Join(TaskEvents, ", "))
@@ -134,7 +142,7 @@ func ParseTask(src string) (PromptTask, error) {
 				t.Model = val
 			}
 		default:
-			return PromptTask{}, taskErr("the header takes title, cron, event, hook, app, from, words, enabled, model and profile")
+			return PromptTask{}, taskErr("the header takes title, cron, every, around, window, event, hook, app, from, words, enabled, model and profile")
 		}
 	}
 	if f.On != "" {
@@ -144,8 +152,25 @@ func ParseTask(src string) (PromptTask, error) {
 		}
 		t.Hook = &f
 	}
+	if every != "" || around != "" || window != "" {
+		spec := every
+		if around != "" {
+			spec += " around " + around
+		}
+		if window != "" {
+			spec += " window " + window
+		}
+		e, err := schedule.ParseEvery(spec)
+		if err != nil || every == "" {
+			return PromptTask{}, taskErr("every is one of %s; daily and weekly may add around: HH:MM or window: service", strings.Join(schedule.Periods[1:], ", "))
+		}
+		if e.Gap() < schedule.MinAgentGap {
+			return PromptTask{}, taskErr("a prompt runs at most every 15 minutes")
+		}
+		t.Every = e.String()
+	}
 	starts := 0
-	for _, on := range []bool{t.Cron != "", t.Event != "", t.Hook != nil} {
+	for _, on := range []bool{t.Cron != "", t.Every != "", t.Event != "", t.Hook != nil} {
 		if on {
 			starts++
 		}
@@ -156,7 +181,7 @@ func ParseTask(src string) (PromptTask, error) {
 	case f.On == "" && (f.App != "" || f.From != nil || f.Words != nil):
 		return PromptTask{}, taskErr("app, from and words go with hook: one of %s", strings.Join(hooks.Kinds, ", "))
 	case starts > 1:
-		return PromptTask{}, taskErr("give one of cron, event and hook")
+		return PromptTask{}, taskErr("give one of cron, every, event and hook")
 	case utf8.RuneCountInString(t.Prompt) > MaxTaskPrompt:
 		return PromptTask{}, taskErr("the instruction has over %d characters", MaxTaskPrompt)
 	case t.Prompt == "":
@@ -177,6 +202,16 @@ func (t PromptTask) Encode() (string, error) {
 		}
 	}
 	line("cron", t.Cron)
+	if t.Every != "" {
+		period, rest, _ := strings.Cut(t.Every, " ")
+		line("every", period)
+		if v, ok := strings.CutPrefix(rest, "around "); ok {
+			line("around", v)
+		}
+		if v, ok := strings.CutPrefix(rest, "window "); ok {
+			line("window", v)
+		}
+	}
 	line("event", t.Event)
 	if t.Hook != nil {
 		line("hook", t.Hook.On)

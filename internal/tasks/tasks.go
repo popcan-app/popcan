@@ -52,6 +52,8 @@ const (
 	MaxCronLen   = schedule.MaxCronLen
 	MaxParams    = 16 << 10
 	MaxScheduled = 5
+	// MaxEveryPerTick: due tasks with every start in the order of their phase, a few on each tick.
+	MaxEveryPerTick = 4
 
 	MaxAgentTasks = 20
 	MinAgentGap   = schedule.MinAgentGap
@@ -95,6 +97,7 @@ type Task struct {
 	Kind       string          `json:"kind" enum:"script,agent"`
 	Enabled    bool            `json:"enabled"`
 	Cron       string          `json:"cron,omitempty"`
+	Every      string          `json:"every,omitempty" doc:"A period with a phase of the task's own, like 30m, hourly, daily around 07:00 or daily window service"`
 	Event      string          `json:"event,omitempty"`
 	Hook       *hooks.Filter   `json:"hook,omitempty" doc:"The events that start the task, narrowed to what it may read"`
 	Ref        string          `json:"ref,omitempty"`
@@ -127,6 +130,7 @@ type Input struct {
 	Kind    string          `json:"kind" enum:"script,agent"`
 	Enabled bool            `json:"enabled"`
 	Cron    string          `json:"cron,omitempty" maxLength:"120"`
+	Every   string          `json:"every,omitempty" maxLength:"40" doc:"10m, 15m, 30m, hourly, 2h, 6h, daily or weekly; daily and weekly take around HH:MM (weekly also a day: around mon 07:00) or window service. Prompts run at most every 15 minutes"`
 	Event   string          `json:"event,omitempty" maxLength:"40"`
 	Hook    *hooks.Filter   `json:"hook,omitempty"`
 	Ref     string          `json:"ref,omitempty" maxLength:"130"`
@@ -174,6 +178,9 @@ type Service struct {
 	ended     map[string]time.Time
 	readable  func(ctx context.Context, kind, id, app string) bool
 	held      func() bool
+	window    schedule.Window
+	seedOnce  sync.Once
+	seed      string
 	files     Files
 	filesMu   sync.Mutex
 	pumpMu    sync.Mutex
@@ -209,10 +216,10 @@ func (s *Service) SetLocation(ctx context.Context, loc *time.Location) error {
 	}
 	now := s.now()
 	for _, r := range rows {
-		if r.Enabled == 0 || r.Cron == "" {
+		if r.Enabled == 0 || r.Cron == "" && r.Every == "" {
 			continue
 		}
-		if err := s.q.SetTaskNext(ctx, db.SetTaskNextParams{ID: r.ID, NextAt: s.nextAt(true, r.Cron, now)}); err != nil {
+		if err := s.q.SetTaskNext(ctx, db.SetTaskNextParams{ID: r.ID, NextAt: s.nextAt(true, r.Cron, r.Every, r.ID, now)}); err != nil {
 			return err
 		}
 	}
@@ -223,6 +230,18 @@ func (s *Service) SetAgent(a Agent) {
 	s.mu.Lock()
 	s.agent = a
 	s.mu.Unlock()
+}
+
+// SetWindow is called once, before SetLocation: the service window tasks with "window service" run in.
+func (s *Service) SetWindow(w schedule.Window) { s.window = w }
+
+func (s *Service) scheduleSeed() string {
+	s.seedOnce.Do(func() {
+		if seed, err := s.q.ScheduleSeed(context.Background()); err == nil {
+			s.seed = seed
+		}
+	})
+	return s.seed
 }
 
 // SetHeld is called once, before Start. While held says so, scheduled tasks and events wait.
@@ -327,7 +346,7 @@ func (s *Service) Validate(in Input) (Input, error) {
 		return in, ErrInvalid
 	}
 	starts := 0
-	for _, on := range []bool{in.Cron != "", in.Event != "", in.Hook != nil} {
+	for _, on := range []bool{in.Cron != "", in.Every != "", in.Event != "", in.Hook != nil} {
 		if on {
 			starts++
 		}
@@ -349,6 +368,16 @@ func (s *Service) Validate(in Input) (Input, error) {
 		}
 		in.Cron = c.String()
 	}
+	if in.Every != "" {
+		e, err := schedule.ParseEvery(in.Every)
+		if err != nil {
+			return in, ErrInvalid
+		}
+		if in.Kind == KindAgent && e.Gap() < MinAgentGap {
+			return in, ErrTooOften
+		}
+		in.Every = e.String()
+	}
 	if in.Event != "" && !slices.Contains(Events, in.Event) {
 		return in, ErrInvalid
 	}
@@ -358,8 +387,18 @@ func (s *Service) Validate(in Input) (Input, error) {
 	return in, nil
 }
 
-func (s *Service) nextAt(enabled bool, expr string, after time.Time) int64 {
-	if !enabled || expr == "" {
+func (s *Service) nextAt(enabled bool, expr, every, id string, after time.Time) int64 {
+	if !enabled {
+		return 0
+	}
+	if every != "" {
+		e, err := schedule.ParseEvery(every)
+		if err != nil {
+			return 0
+		}
+		return e.Next(after.In(s.location()), s.scheduleSeed(), id, s.window).Unix()
+	}
+	if expr == "" {
 		return 0
 	}
 	c, err := ParseCron(expr)
@@ -454,8 +493,9 @@ func (s *Service) insert(ctx context.Context, by saver, in Input, source, key st
 	err = s.q.InsertTask(ctx, db.InsertTaskParams{
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
 		Params: string(in.Params), Prompt: in.Prompt, Profile: int64(in.Profile), Display: int64(in.Display),
-		NextAt: s.nextAt(in.Enabled, in.Cron, now), CreatedAt: now.Unix(), UpdatedAt: now.Unix(), TokenID: by.token,
+		NextAt: s.nextAt(in.Enabled, in.Cron, in.Every, id, now), CreatedAt: now.Unix(), UpdatedAt: now.Unix(), TokenID: by.token,
 		Agent: by.agent, AgentLabel: by.label, AgentConnection: by.connection, Hook: hookText(in.Hook), Model: in.Model, Source: source, SourceKey: key,
+		Every: in.Every,
 	})
 	if err != nil {
 		if limits != nil {
@@ -536,8 +576,8 @@ func (s *Service) replace(ctx context.Context, by saver, old Task, in Input, sou
 	n, err := s.q.UpdateTask(ctx, db.UpdateTaskParams{
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
 		Params: string(in.Params), Prompt: in.Prompt, Profile: int64(in.Profile), Display: int64(in.Display),
-		NextAt: s.nextAt(in.Enabled, in.Cron, now), UpdatedAt: now.Unix(), TokenID: by.token, Agent: by.agent, AgentLabel: by.label,
-		AgentConnection: by.connection, Hook: hookText(in.Hook), Model: in.Model,
+		NextAt: s.nextAt(in.Enabled, in.Cron, in.Every, id, now), UpdatedAt: now.Unix(), TokenID: by.token, Agent: by.agent, AgentLabel: by.label,
+		AgentConnection: by.connection, Hook: hookText(in.Hook), Model: in.Model, Every: in.Every,
 	})
 	if err != nil {
 		return Task{}, ErrStorage
@@ -565,7 +605,7 @@ func sameRun(old Task, in Input) bool {
 
 // sameStart: nothing changed in when the task runs, on which model and in which profile.
 func sameStart(old Task, in Input) bool {
-	return old.Cron == in.Cron && old.Event == in.Event && old.Model == in.Model && old.Profile == in.Profile
+	return old.Cron == in.Cron && old.Every == in.Every && old.Event == in.Event && old.Model == in.Model && old.Profile == in.Profile
 }
 
 func compactJSON(raw json.RawMessage) string {
@@ -619,7 +659,7 @@ func (s *Service) SetEnabled(ctx context.Context, by auth.Principal, id string, 
 		_ = s.q.DropTaskEvents(ctx, id)
 	}
 	now := s.now()
-	if _, err := s.q.SetTaskEnabled(ctx, db.SetTaskEnabledParams{ID: id, Enabled: b2i(on), NextAt: s.nextAt(on, t.Cron, now), UpdatedAt: now.Unix()}); err != nil {
+	if _, err := s.q.SetTaskEnabled(ctx, db.SetTaskEnabledParams{ID: id, Enabled: b2i(on), NextAt: s.nextAt(on, t.Cron, t.Every, t.ID, now), UpdatedAt: now.Unix()}); err != nil {
 		return Task{}, ErrStorage
 	}
 	return s.Get(ctx, id)
@@ -859,10 +899,16 @@ func (s *Service) Tick(ctx context.Context) int {
 	if err != nil {
 		return 0
 	}
-	n := 0
+	n, spread := 0, 0
 	for _, r := range due {
 		t := fromRow(r)
-		_ = s.q.SetTaskNext(ctx, db.SetTaskNextParams{ID: t.ID, NextAt: s.nextAt(true, t.Cron, now)})
+		if t.Every != "" {
+			if spread >= MaxEveryPerTick {
+				continue
+			}
+			spread++
+		}
+		_ = s.q.SetTaskNext(ctx, db.SetTaskNextParams{ID: t.ID, NextAt: s.nextAt(true, t.Cron, t.Every, t.ID, now)})
 		if s.trigger(ctx, t) == nil {
 			n++
 		}
@@ -936,7 +982,7 @@ func (s *Service) Upcoming(ctx context.Context, limit int) []Task {
 
 func fromRow(r db.Task) Task {
 	t := Task{
-		ID: r.ID, Name: r.Name, Kind: r.Kind, Enabled: r.Enabled != 0, Cron: r.Cron, Event: r.Event, Ref: r.Ref, Prompt: r.Prompt,
+		ID: r.ID, Name: r.Name, Kind: r.Kind, Enabled: r.Enabled != 0, Cron: r.Cron, Every: r.Every, Event: r.Event, Ref: r.Ref, Prompt: r.Prompt,
 		Profile: int(r.Profile), Display: int(r.Display), NextAt: r.NextAt, LastAt: r.LastAt, LastStatus: r.LastStatus, LastRunID: r.LastRunID, TokenID: r.TokenID,
 		Agent: r.Agent, AgentLabel: r.AgentLabel, Connection: r.AgentConnection,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Model: r.Model, Source: r.Source, RestUntil: r.RestUntil, key: r.SourceKey,

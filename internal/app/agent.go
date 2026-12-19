@@ -447,6 +447,10 @@ func (a *App) wireAgent(ctx context.Context) error {
 
 	a.gate.start()
 	ag.Tasks.SetHeld(a.Upkeep.Holding)
+	ag.Tasks.SetWindow(func(t time.Time) (time.Time, time.Time) {
+		w, loc := a.upkeepWindow(context.WithoutCancel(ctx))
+		return w.Next(t.In(loc))
+	})
 	ag.Tasks.Start(ctx, 20*time.Second)
 	a.closers = append(a.closers, ag.Tasks.Close)
 	ag.Tasks.Fire(ctx, "server-started")
@@ -487,6 +491,10 @@ func (a *App) taskNotice(ctx context.Context, c toolbox.Caller, t tasks.Task, ch
 		when = "on " + t.Event
 	case t.Hook != nil:
 		when = "on " + t.Hook.Text()
+	case t.Every != "" && t.Every[0] >= '0' && t.Every[0] <= '9':
+		when = "every " + t.Every
+	case t.Every != "":
+		when = t.Every
 	case when == "":
 		when = "only when somebody starts it"
 	}

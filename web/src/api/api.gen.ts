@@ -2853,6 +2853,8 @@ export type Input = {
   display?: number
   enabled: boolean
   event?: string
+  /** 10m, 15m, 30m, hourly, 2h, 6h, daily or weekly; daily and weekly take around HH:MM (weekly also a day: around mon 07:00) or window service. Prompts run at most every 15 minutes */
+  every?: string
   hook?: Filter
   kind: "script" | "agent"
   model?: "agent" | "fast"
@@ -5055,6 +5057,8 @@ export type Task = {
   display: number
   enabled: boolean
   event?: string
+  /** A period with a phase of the task's own, like 30m, hourly, daily around 07:00 or daily window service */
+  every?: string
   /** The events that start the task, narrowed to what it may read */
   hook?: Filter
   id: string

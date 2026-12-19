@@ -18,13 +18,14 @@ func liteViews() map[string]Lite {
 		"wallet_upsert":     {Description: "Add or update one item of the owner's Wallet by your key: a loyalty card, an offer of a card (parentKey or parentId), a promo code, an order, a ticket, a subscription, a receipt, a gift card or a pass. The same key updates the item: fields you send replace the stored ones, those you leave out stay.", Schema: walletUpsertSchema(plainWalletProps())},
 		"wallet_offers_set": {Description: "Replace the active offers you keep on one loyalty card in one call: new keys are added, known keys updated, and yours missing from the list end. Offers the owner or others added stay.", Schema: walletOffersSchema(plainWalletProps())},
 		"wallet_remove":     {},
-		"tasks_list":        {Description: "List the schedules you made: each runs an approved skill function on a cron schedule or an event, with its next and last run."},
+		"tasks_list":        {Description: "List the schedules you made: each runs an approved skill function on a schedule (every or cron) or an event, with its next and last run."},
 		"tasks_schedule": {
-			Description: "Schedule an approved skill function, or change a schedule you made (id). Give skill and exactly one of cron (five fields in the server's time zone, at most every 15 minutes, e.g. \"0 8 * * *\" daily at 08:00) or event. You keep at most 20 schedules. The owner is told about each one and can change or remove it.",
+			Description: "Schedule an approved skill function, or change a schedule you made (id). Give skill and exactly one of every (preferred: a period the server spreads out so runs do not all start at once), cron (five fields in the server's time zone, at most every 15 minutes, only when an exact minute matters) or event. You keep at most 20 schedules. The owner is told about each one and can change or remove it.",
 			Schema: obj(map[string]prop{
 				"id":      str("A schedule you made, to change it", 40),
 				"name":    str("What the schedule does, one line", 120),
 				"cron":    str("Five-field cron expression or @hourly, @daily, @weekly, @monthly", tasks.MaxCronLen),
+				"every":   str(everyHelp, 40),
 				"event":   enum("Run on an event instead of a time", tasks.Events...),
 				"skill":   str("An approved skill function, slug#function", 130),
 				"params":  anyValue("Parameters for the skill function"),

@@ -269,7 +269,20 @@ func TestParseTask(t *testing.T) {
 	if err != nil || got.Hook == nil || got.Profile != 10 || got.Model != "" || !slices.Equal(got.Hook.From, []string{"@shop.example", "bills@bank.example"}) || !slices.Equal(got.Hook.Words, []string{"invoice"}) {
 		t.Fatalf("%+v %v", got, err)
 	}
+	got, err = ParseTask("---\ntitle: Weather\nevery: Daily\naround: 07:00\n---\nCheck it")
+	if err != nil || got.Every != "daily around 07:00" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if out, err := got.Encode(); err != nil || !strings.Contains(out, "every: daily\naround: 07:00\n") {
+		t.Fatalf("%q %v", out, err)
+	}
+	if got, err = ParseTask("---\ntitle: Clean\nevery: weekly\nwindow: service\n---\nTidy"); err != nil || got.Every != "weekly window service" {
+		t.Fatalf("%+v %v", got, err)
+	}
 	for name, src := range map[string]string{
+		"every 10 minutes": "---\ntitle: x\nevery: 10m\n---\nx", "around alone": "---\ntitle: x\naround: 07:00\n---\nx",
+		"hourly around": "---\ntitle: x\nevery: hourly\naround: 07:00\n---\nx", "every and cron": "---\ntitle: x\nevery: daily\ncron: 0 9 * * 1\n---\nx",
+		"around and window": "---\ntitle: x\nevery: daily\naround: 07:00\nwindow: service\n---\nx", "every month": "---\ntitle: x\nevery: monthly\n---\nx",
 		"everything by mail": "---\ntitle: x\nhook: mail\n---\nx", "a filter alone": "---\ntitle: x\nwords: invoice\n---\nx", "two starts": "---\ntitle: x\ncron: 0 9 * * 1\nevent: server-started\n---\nx",
 		"no such event": "---\ntitle: x\nevent: rain\n---\nx", "a model by name": "---\ntitle: x\nmodel: some-model\n---\nx", "profile": "---\ntitle: x\nprofile: -1\n---\nx",
 		"too much to ask": "---\ntitle: x\n---\n" + strings.Repeat("x", MaxTaskPrompt+1),
@@ -286,6 +299,8 @@ func TestParseTask(t *testing.T) {
 func FuzzParseTask(f *testing.F) {
 	f.Add("---\ntitle: x\ncron: 0 9 * * 1\n---\nDo it")
 	f.Add("---\n---\n---\n")
+	f.Add("---\ntitle: x\nevery: weekly\naround: mon 07:00\n---\nDo it")
+	f.Add("---\ntitle: x\nevery: daily\nwindow: service\n---\nDo it")
 	f.Add("---\ntitle: 'a'\nhook: notification\napp: com.shop.example\nfrom: Anna, Bob\nwords: parcel\nenabled: false\n---\n---\nx")
 	f.Fuzz(func(t *testing.T, src string) {
 		p, err := ParseTask(src)

@@ -147,16 +147,87 @@ export function hookOf(d: HookDraft): Filter | undefined {
   return from.length + words.length > 0 ? { on: d.on, from, words } : undefined
 }
 
-export type Start = "schedule" | "hook" | "hand"
+export type Start = "schedule" | "every" | "hook" | "hand"
 
-export function startOf(task: Pick<Task, "cron" | "event" | "hook">): Start {
+export function startOf(task: Pick<Task, "cron" | "every" | "event" | "hook">): Start {
   if (task.hook) return "hook"
+  if (task.every) return "every"
   return task.cron || task.event ? "schedule" : "hand"
 }
 
-export function describeStart(task: Pick<Task, "cron" | "event" | "hook">): string {
+export function describeStart(task: Pick<Task, "cron" | "every" | "event" | "hook">): string {
   if (task.hook) return describeHook(task.hook)
+  if (task.every) return describeEvery(everyDraft(task.every))
   return startOf(task) === "hand" ? t("tasks.schedule.hand") : describeSchedule(scheduleOf(task))
+}
+
+export const EVERY_PERIODS = ["10m", "15m", "30m", "hourly", "2h", "6h", "daily", "weekly"] as const
+export type EveryPeriod = (typeof EVERY_PERIODS)[number]
+export type EveryAnchor = "spread" | "around" | "window"
+
+export type EveryDraft = { period: EveryPeriod; anchor: EveryAnchor; at: number; day: number }
+
+const periodKeys: Readonly<Record<EveryPeriod, MessageKey>> = {
+  "10m": "tasks.every.period.m10",
+  "15m": "tasks.every.period.m15",
+  "30m": "tasks.every.period.m30",
+  hourly: "tasks.every.period.hourly",
+  "2h": "tasks.every.period.h2",
+  "6h": "tasks.every.period.h6",
+  daily: "tasks.every.period.daily",
+  weekly: "tasks.every.period.weekly",
+}
+
+const dayCodes = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const
+
+export const periodLabel = (p: EveryPeriod): string => t(periodKeys[p])
+
+/** The periods a task may repeat on: a prompt runs at most every 15 minutes. */
+export function everyPeriods(kind: Task["kind"]): EveryPeriod[] {
+  return kind === "agent" ? EVERY_PERIODS.filter((p) => p !== "10m") : [...EVERY_PERIODS]
+}
+
+export const anchored = (p: EveryPeriod): boolean => p === "daily" || p === "weekly"
+
+/** Reads the server's written form back; anything it cannot read becomes a plain hourly. */
+export function everyDraft(spec: string | undefined): EveryDraft {
+  const out: EveryDraft = { period: "hourly", anchor: "spread", at: 9 * 60, day: 1 }
+  const f = (spec ?? "").trim().toLowerCase().split(/\s+/)
+  const period = EVERY_PERIODS.find((p) => p === f[0])
+  if (!period) return out
+  out.period = period
+  if (!anchored(period)) return out
+  if (f[1] === "window" && f[2] === "service" && f.length === 3) return { ...out, anchor: "window" }
+  if (f[1] !== "around") return out
+  let rest = f.slice(2)
+  if (period === "weekly" && rest.length === 2) {
+    const d = dayCodes.indexOf(rest[0] as (typeof dayCodes)[number])
+    if (d < 0) return out
+    out.day = d
+    rest = rest.slice(1)
+  }
+  const m = rest.length === 1 ? /^(\d{2}):(\d{2})$/.exec(rest[0] ?? "") : null
+  const at = m ? num(m[1] ?? "", 0, 23) : undefined
+  const minute = m ? num(m[2] ?? "", 0, 59) : undefined
+  if (at === undefined || minute === undefined) return out
+  return { ...out, anchor: "around", at: at * 60 + minute }
+}
+
+/** The written form the server takes. */
+export function everyOf(d: EveryDraft): string {
+  if (!anchored(d.period) || d.anchor === "spread") return d.period
+  if (d.anchor === "window") return `${d.period} window service`
+  const day = d.period === "weekly" ? `${dayCodes[d.day] ?? "mon"} ` : ""
+  return `${d.period} around ${day}${formatTimeInput(d.at)}`
+}
+
+export function describeEvery(d: EveryDraft): string {
+  const period = periodLabel(d.period)
+  if (!anchored(d.period) || d.anchor === "spread") return period
+  if (d.anchor === "window") return t("tasks.every.summary.window", { period })
+  const time = formatTimeInput(d.at)
+  if (d.period === "weekly") return t("tasks.every.summary.aroundDay", { period, day: weekdayLabel(d.day), time })
+  return t("tasks.every.summary.around", { period, time })
 }
 
 /** The skill or the file a task is kept in. */
@@ -209,6 +280,8 @@ const weekdayNames = (() => {
   const f = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" })
   return ALL_DAYS.map((d) => f.format(new Date(Date.UTC(1970, 0, 4 + d))))
 })()
+
+export const weekdayLabel = (d: number): string => weekdayNames[d] ?? ""
 
 function dayList(days: readonly number[]): string {
   return days.map((d) => weekdayNames[d] ?? "").join(", ")

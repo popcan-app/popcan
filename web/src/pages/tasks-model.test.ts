@@ -6,6 +6,9 @@ import {
   describeHook,
   describeSchedule,
   describeStart,
+  everyDraft,
+  everyOf,
+  everyPeriods,
   fromCron,
   hookDraft,
   hookLabel,
@@ -274,4 +277,38 @@ test("a task says where it is kept and why nothing ran", () => {
   expect(statusNote("no-access")).toBe("Settings keep this from skills and agents")
   expect(statusNote("toString")).toBeUndefined()
   expect(statusNote(undefined)).toBeUndefined()
+})
+
+test("every reads back what it writes and refuses what the server would", () => {
+  for (const spec of [
+    "10m",
+    "hourly",
+    "6h",
+    "daily",
+    "daily around 07:30",
+    "weekly around fri 18:00",
+    "daily window service",
+    "weekly window service",
+  ]) {
+    expect(everyOf(everyDraft(spec))).toBe(spec)
+  }
+  expect(everyOf(everyDraft("hourly around 07:00"))).toBe("hourly")
+  expect(everyOf(everyDraft("monthly"))).toBe("hourly")
+  expect(everyOf(everyDraft("daily around 24:00"))).toBe("daily")
+  expect(everyOf(everyDraft("weekly around xyz 07:00"))).toBe("weekly")
+  expect(everyOf({ period: "2h", anchor: "around", at: 60, day: 1 })).toBe("2h")
+  expect(everyOf({ period: "weekly", anchor: "around", at: 7 * 60, day: 0 })).toBe("weekly around sun 07:00")
+})
+
+test("a prompt never repeats every 10 minutes", () => {
+  expect(everyPeriods("agent")).not.toContain("10m")
+  expect(everyPeriods("script")).toContain("10m")
+})
+
+test("a repeating task starts and reads as every", () => {
+  expect(startOf({ every: "daily around 07:00" })).toBe("every")
+  expect(describeStart({ every: "daily around 07:00" })).toBe("Every day, around 07:00")
+  expect(describeStart({ every: "30m" })).toBe("Every 30 minutes")
+  expect(describeStart({ every: "daily window service" })).toBe("Every day, in service time")
+  expect(describeStart({ every: "weekly around mon 09:00" })).toMatch(/^Every week, .+ around 09:00$/)
 })

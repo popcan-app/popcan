@@ -101,7 +101,7 @@ func (a *App) wireServerLate(ctx context.Context) error {
 		return err
 	}
 	a.Settings.Subscribe(func(key, _ string) {
-		if key == "server.timeZone" {
+		if key == "server.timeZone" || strings.HasPrefix(key, "upkeep.") {
 			bg := context.WithoutCancel(ctx)
 			if err := tasks.SetLocation(bg, a.Settings.Location(bg)); err != nil {
 				a.Log.Warn("rescheduling tasks failed", "error", err)

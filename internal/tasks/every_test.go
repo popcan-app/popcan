@@ -1,0 +1,140 @@
+package tasks_test
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/tasks"
+)
+
+func TestEveryValidate(t *testing.T) {
+	svc, _, _ := setup(t)
+	in, err := svc.Validate(tasks.Input{Name: "x", Kind: "script", Ref: "a#b", Every: " Daily  around 07:00 "})
+	if err != nil || in.Every != "daily around 07:00" {
+		t.Fatal(in.Every, err)
+	}
+	if _, err := svc.Validate(tasks.Input{Name: "x", Kind: "script", Ref: "a#b", Every: "10m"}); err != nil {
+		t.Fatal("a script may run every 10 minutes:", err)
+	}
+	if _, err := svc.Validate(tasks.Input{Name: "x", Kind: "agent", Prompt: "p", Every: "10m"}); !errors.Is(err, tasks.ErrTooOften) {
+		t.Fatal("a prompt every 10 minutes:", err)
+	}
+	for _, in := range []tasks.Input{
+		{Name: "x", Kind: "script", Ref: "a#b", Every: "5m"},
+		{Name: "x", Kind: "script", Ref: "a#b", Every: "hourly", Cron: "@daily"},
+		{Name: "x", Kind: "script", Ref: "a#b", Every: "hourly", Event: "apk-installed"},
+		{Name: "x", Kind: "script", Ref: "a#b", Every: "hourly around 07:00"},
+	} {
+		if _, err := svc.Validate(in); !errors.Is(err, tasks.ErrInvalid) {
+			t.Errorf("%+v: %v", in, err)
+		}
+	}
+}
+
+func TestEveryTasksSpreadAndCollapse(t *testing.T) {
+	svc, fr, c := setup(t)
+	ctx := t.Context()
+	c.t = time.Date(2026, 12, 4, 12, 59, 59, 0, time.UTC)
+	var made []tasks.Task
+	for range 12 {
+		task, err := svc.Create(ctx, owner, tasks.Input{Name: "Feed", Kind: "script", Enabled: true, Ref: "news#pull", Every: "hourly"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := time.Unix(task.NextAt, 0).UTC()
+		if at.Hour() != 13 || at.Minute() >= 10 {
+			t.Fatalf("next at %v, outside the first 10 minutes of the hour", at)
+		}
+		made = append(made, task)
+	}
+	c.t = time.Date(2026, 12, 4, 18, 30, 0, 0, time.UTC)
+	var ticks []int
+	for {
+		n := svc.Tick(ctx)
+		if n == 0 {
+			break
+		}
+		if n > tasks.MaxEveryPerTick {
+			t.Fatalf("%d started in one tick", n)
+		}
+		ticks = append(ticks, n)
+	}
+	if len(fr.got) != len(made) || len(ticks) < 3 {
+		t.Fatalf("%d runs in ticks %v, want each of %d once", len(fr.got), ticks, len(made))
+	}
+	slices.SortFunc(made, func(a, b tasks.Task) int { return int(a.NextAt - b.NextAt) })
+	for i, r := range fr.got[:tasks.MaxEveryPerTick] {
+		if r.TaskID != made[i].ID {
+			t.Fatalf("run %d is %s, want the earliest phase %s", i, r.TaskID, made[i].ID)
+		}
+	}
+	for _, m := range made {
+		got, _ := svc.Get(ctx, m.ID)
+		if !time.Unix(got.NextAt, 0).After(c.t) || got.NextAt-c.t.Unix() > 3600 || (got.NextAt-m.NextAt)%3600 != 0 {
+			t.Fatalf("missed runs did not collapse into one: %d then %d at %d", m.NextAt, got.NextAt, c.t.Unix())
+		}
+	}
+}
+
+func TestEveryIsTheSameAfterARestart(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	seed, err := st.Q.ScheduleSeed(ctx)
+	if err != nil || len(seed) != 32 {
+		t.Fatalf("an empty database has no seed: %q %v", seed, err)
+	}
+	c := &clock{t: time.Date(2026, 12, 4, 13, 20, 0, 0, time.UTC)}
+	first := tasks.New(st.Q, &fakeRuns{}, tasks.Access{}, c.now, time.UTC)
+	task, err := first.Create(ctx, owner, tasks.Input{Name: "Feed", Kind: "script", Enabled: true, Ref: "news#pull", Every: "6h"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := tasks.New(st.Q, &fakeRuns{}, tasks.Access{}, c.now, time.UTC)
+	if err := again.SetLocation(ctx, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := again.Get(ctx, task.ID)
+	if got.NextAt != task.NextAt || got.Every != "6h" {
+		t.Fatalf("%d then %d", task.NextAt, got.NextAt)
+	}
+	off, _ := again.SetEnabled(ctx, owner, task.ID, false)
+	on, _ := again.SetEnabled(ctx, owner, task.ID, true)
+	if off.NextAt != 0 || on.NextAt != task.NextAt {
+		t.Fatal(off.NextAt, on.NextAt, task.NextAt)
+	}
+}
+
+func TestEveryInTheServiceWindow(t *testing.T) {
+	svc, _, _ := setup(t)
+	ctx := t.Context()
+	svc.SetWindow(func(t time.Time) (time.Time, time.Time) {
+		s := time.Date(t.Year(), t.Month(), t.Day(), 3, 0, 0, 0, t.Location())
+		if !t.Before(s.Add(2 * time.Hour)) {
+			s = s.AddDate(0, 0, 1)
+		}
+		return s, s.Add(2 * time.Hour)
+	})
+	task, err := svc.Create(ctx, owner, tasks.Input{Name: "Tidy", Kind: "agent", Enabled: true, Prompt: "Tidy up", Every: "daily window service"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at := time.Unix(task.NextAt, 0).UTC(); at.Day() != 5 || at.Hour() != 3 || at.Minute() >= 30 {
+		t.Fatalf("next at %v", at)
+	}
+}
+
+func TestAnAgentsEveryKeepsItsGap(t *testing.T) {
+	svc, _, _ := setup(t)
+	ctx := t.Context()
+	m := tasks.Maker{Key: "agent:builtin", Label: "Agent"}
+	if _, err := svc.AgentCreate(ctx, m, tasks.Input{Name: "x", Kind: "script", Ref: "a#b", Every: "10m"}); !errors.Is(err, tasks.ErrTooOften) {
+		t.Fatal(err)
+	}
+}

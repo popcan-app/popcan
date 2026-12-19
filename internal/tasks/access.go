@@ -9,6 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/hooks"
+	"github.com/popcan-app/popcan/internal/schedule"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
@@ -148,6 +149,15 @@ func (s *Service) allowed(ctx context.Context, by saver, in Input) error {
 			return err
 		}
 		if c.Gap() < MinAgentGap {
+			return ErrTooOften
+		}
+	}
+	if by.agent != "" && in.Every != "" {
+		e, err := schedule.ParseEvery(in.Every)
+		if err != nil {
+			return ErrInvalid
+		}
+		if e.Gap() < MinAgentGap {
 			return ErrTooOften
 		}
 	}
