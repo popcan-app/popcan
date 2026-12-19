@@ -22,10 +22,13 @@ export const PHRASES = [
   "deleteWord",
   "newLine",
   "send",
+  "fillCode",
+  "recognize",
+  "reader",
 ] as const
 export type Phrase = (typeof PHRASES)[number]
 
-export const PREFIXES = ["tap", "longPress", "type"] as const
+export const PREFIXES = ["tap", "longPress", "type", "confirm", "deny", "assist"] as const
 export type Prefix = (typeof PREFIXES)[number]
 
 export interface Grammar {
@@ -46,6 +49,8 @@ export interface Screen {
   /** What can be tapped, in the order of the numbers it would get. */
   targets: readonly Target[]
   grid: boolean
+  /** The owner's own voice commands for the app on the screen. */
+  commands?: readonly string[]
 }
 
 export type Command =
@@ -55,6 +60,9 @@ export type Command =
   | { kind: "ambiguous"; ids: string[]; long: boolean }
   | { kind: "gridCell"; cell: number }
   | { kind: "type"; text: string }
+  | { kind: "confirm"; code: string; allow: boolean }
+  | { kind: "assist"; goal: string }
+  | { kind: "appCommand"; index: number }
   | { kind: "none" }
 
 /** Splits a translated list such as "go back | back" into its phrases. */
@@ -205,6 +213,51 @@ function byName(rest: string, screen: Screen, long: boolean): Command {
   return { kind: "tapName", id: top.t.id, name: top.t.name, long }
 }
 
+const digit = (n: number | undefined) => (n !== undefined && n >= 1 && n <= 9 ? String(n) : undefined)
+
+/** The two digits of an approval's voice code, 1 to 9 each: "4 2", "four two", "42". */
+export function codeOf(text: string, g: Grammar): string | undefined {
+  const t = normalize(text)
+  if (/^[1-9] ?[1-9]$/.test(t)) return t.replace(" ", "")
+  const words = t.split(" ")
+  if (words.length === 2) {
+    const a = digit(numberOf(words[0] ?? "", g))
+    const b = digit(numberOf(words[1] ?? "", g))
+    if (a && b) return a + b
+  }
+  const n = numberOf(t, g)
+  if (n !== undefined && n >= 11 && n <= 99 && n % 10 !== 0) return String(n)
+  return undefined
+}
+
+export interface PersonalPhrase {
+  said: string
+  means: string
+}
+
+const PERSONAL = 0.86
+
+/** What the owner means by a phrase they taught Popcan, or the phrase itself when it is none of theirs. */
+export function personal(said: string, phrases: readonly PersonalPhrase[]): string {
+  const text = normalize(said)
+  let top: { means: string; score: number } | undefined
+  for (const p of phrases) {
+    const score = similarity(text, normalize(p.said))
+    if (score >= PERSONAL && (!top || score > top.score)) top = { means: p.means, score }
+  }
+  return top ? top.means : said
+}
+
+/** The words after a prefix, as they were said. */
+function restOf(said: string, n: number): string {
+  return said
+    .trim()
+    .split(/\s+/)
+    .filter((w) => normalize(w) !== "")
+    .slice(n)
+    .join(" ")
+}
+
 /**
  * What a phrase asks for. Stop comes first, always. While asleep only wake counts; the caller keeps that state and
  * drops everything but wake.
@@ -215,15 +268,18 @@ export function match(said: string, g: Grammar, screen: Screen): Command {
   const scored = PHRASES.map((p) => ({ p, score: best(text, g.phrases[p]) })).toSorted((a, b) => b.score - a.score)
   const stop = scored.find((x) => x.p === "stop")
   if (stop && stop.score >= FIXED) return { kind: "stop" }
+  const own = (screen.commands ?? [])
+    .map((c, index) => ({ index, score: similarity(text, normalize(c)) }))
+    .toSorted((a, b) => b.score - a.score)[0]
+  if (own && own.score >= FIXED) return { kind: "appCommand", index: own.index }
   const top = scored[0]
   if (top && top.score >= FIXED && top.score > (scored[1]?.score ?? 0)) return { kind: top.p }
   const found = split(text, g)
-  if (found?.prefix === "type") {
-    const words = said
-      .trim()
-      .split(/\s+/)
-      .filter((w) => normalize(w) !== "")
-    return { kind: "type", text: words.slice(found.n).join(" ") }
+  if (found?.prefix === "type") return { kind: "type", text: restOf(said, found.n) }
+  if (found?.prefix === "assist") return { kind: "assist", goal: restOf(said, found.n) }
+  if (found?.prefix === "confirm" || found?.prefix === "deny") {
+    const code = codeOf(found.rest, g)
+    return code ? { kind: "confirm", code, allow: found.prefix === "confirm" } : { kind: "none" }
   }
   if (found) {
     const long = found.prefix === "longPress"

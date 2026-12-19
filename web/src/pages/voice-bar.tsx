@@ -8,10 +8,20 @@ import { speaksReplies } from "../lib/prefs"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { useVoice, type Voice } from "../lib/use-voice"
-import { grammarOf, match, PHRASES, PREFIXES, type Grammar, type Phrase, type Prefix } from "../lib/voice-grammar"
+import {
+  grammarOf,
+  match,
+  personal,
+  PHRASES,
+  PREFIXES,
+  type Grammar,
+  type Phrase,
+  type Prefix,
+} from "../lib/voice-grammar"
 import { speak } from "../lib/voice-speak"
 import { useShellStatus } from "../shell/status"
 import { lastReply } from "./agent-model"
+import { answerByVoice, fillCode, usePersonalPhrases } from "./voice-actions"
 
 const PHRASE_KEYS = {
   stop: "a11y.voice.command.stop",
@@ -32,12 +42,18 @@ const PHRASE_KEYS = {
   deleteWord: "a11y.voice.command.deleteWord",
   newLine: "a11y.voice.command.newLine",
   send: "a11y.voice.command.send",
+  fillCode: "a11y.voice.command.fillCode",
+  recognize: "a11y.voice.command.recognize",
+  reader: "a11y.voice.command.reader",
 } as const satisfies Record<Phrase, string>
 
 const PREFIX_KEYS = {
   tap: "a11y.voice.prefix.tap",
   longPress: "a11y.voice.prefix.longPress",
   type: "a11y.voice.prefix.type",
+  confirm: "a11y.voice.prefix.confirm",
+  deny: "a11y.voice.prefix.deny",
+  assist: "a11y.voice.prefix.assist",
 } as const satisfies Record<Prefix, string>
 
 let grammar: Grammar | undefined
@@ -111,9 +127,11 @@ export function ChatVoice({
   disabled?: boolean
 }) {
   const { ready, known } = useVoiceReady()
+  const phrases = usePersonalPhrases()
   const voice = useVoice({
     keys: ready,
-    onPhrase: (text) => {
+    onPhrase: (said) => {
+      const text = personal(said, phrases)
       const c = match(text, voiceGrammar(), { targets: [], grid: false })
       if (c.kind === "stop") {
         voice.stop()
@@ -125,7 +143,9 @@ export function ChatVoice({
         voice.stop()
         return
       }
-      if (voice.mode === "conversation") onSend(text)
+      if (c.kind === "confirm") void answerByVoice(c.code, c.allow)
+      else if (c.kind === "fillCode") void fillCode()
+      else if (voice.mode === "conversation") onSend(text)
       else onDraft(text)
     },
   })

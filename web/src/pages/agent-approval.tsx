@@ -11,6 +11,7 @@ import { optionLabel } from "./automation-model"
 import { ApprovalDetails, FormQuestion } from "./ask-panel"
 import { MoreTime } from "./more-time"
 import { SignInPanel } from "./sign-in-panel"
+import { spokenCode } from "./repair-model"
 
 type Choice = "allow-once" | "allow-always" | "deny"
 
@@ -51,7 +52,11 @@ function Decision({ item, onDone }: { item: InboxItem; onDone: () => void }) {
             details={item.details || item.payment || item.limit ? <ApprovalDetails item={item} /> : undefined}
             now={now}
             expiresAt={(item.expiresAt ?? 0) * 1000}
-            footnote={t("inbox.approval.footnote")}
+            footnote={
+              item.voiceCode
+                ? `${t("inbox.approval.footnote")} ${t("a11y.voice.confirm.hint", { code: spokenCode(item.voiceCode) })}`
+                : t("inbox.approval.footnote")
+            }
             disabled={busy}
             onAllow={() => decide("allow-once")}
             onDeny={() => decide("deny")}

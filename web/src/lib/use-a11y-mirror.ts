@@ -9,6 +9,7 @@ import {
   parseMessage,
   reduceMirror,
   windowChange,
+  type AppGesture,
   type FailureCode,
   type GlobalAction,
   type MirrorState,
@@ -18,9 +19,26 @@ import { announce } from "./announcer"
 const PRESENCE_MS = 30_000
 
 export interface A11yMirror extends MirrorState {
+  display: number
   failure?: FailureCode
+  recognizing: boolean
   act: (node: MirrorNode, action: MirrorAction, args?: MirrorActArgs) => void
   global: (action: GlobalAction) => void
+  gesture: (g: AppGesture) => void
+  /** Asks the server's vision model what is on a screen with no elements. */
+  recognize: () => void
+}
+
+function synthetic(s: MirrorState): number {
+  let n = 0
+  const walk = (ns: readonly MirrorNode[]) => {
+    for (const x of ns) {
+      if (x.origin === "synthetic") n++
+      if (x.children) walk(x.children)
+    }
+  }
+  for (const w of s.windows) walk(w.nodes)
+  return n
 }
 
 const password = (count: number) => t("a11y.mirror.password", { count })
@@ -36,6 +54,8 @@ export function useA11yMirror(display: number, enabled: boolean): A11yMirror {
   const [failure, setFailure] = useState<FailureCode>()
   const ws = useRef<WebSocket | null>(null)
   const seq = useRef(0)
+  const recognizeSeq = useRef(0)
+  const [recognizing, setRecognizing] = useState(false)
   const url = enabled ? a11yPath(display) : ""
   useEffect(() => {
     if (!url) return () => undefined
@@ -63,6 +83,10 @@ export function useA11yMirror(display: number, enabled: boolean): A11yMirror {
             announce(m.text, m.politeness)
             return
           case "error":
+            if (m.seq !== undefined && m.seq === recognizeSeq.current) {
+              recognizeSeq.current = 0
+              setRecognizing(false)
+            }
             if (m.seq !== undefined || m.code === "busy") {
               const f = failureOf(m.code)
               setFailure(f)
@@ -71,6 +95,11 @@ export function useA11yMirror(display: number, enabled: boolean): A11yMirror {
             return
           case "done":
             setFailure(undefined)
+            if (m.seq === recognizeSeq.current) {
+              recognizeSeq.current = 0
+              setRecognizing(false)
+              setTimeout(() => announce(t("a11y.mirror.recognized", { count: synthetic(last.current) })), 600)
+            }
             return
         }
         const before = last.current
@@ -113,15 +142,33 @@ export function useA11yMirror(display: number, enabled: boolean): A11yMirror {
   }, [url])
   const send = useCallback((msg: Record<string, unknown>) => {
     const s = ws.current
-    if (s?.readyState !== WebSocket.OPEN) return
+    if (s?.readyState !== WebSocket.OPEN) return undefined
     seq.current++
     s.send(JSON.stringify({ ...msg, seq: seq.current }))
+    return seq.current
   }, [])
   const act = useCallback(
     (node: MirrorNode, action: MirrorAction, args?: MirrorActArgs) =>
-      send({ type: "act", id: node.id, role: node.role, name: node.name ?? "", action, ...args }),
+      void send({ type: "act", id: node.id, role: node.role, name: node.name ?? "", action, ...args }),
     [send],
   )
-  const global = useCallback((action: GlobalAction) => send({ type: "global", action }), [send])
-  return { ...(url ? state : { ...initialMirror, status: "off" }), failure, act, global }
+  const global = useCallback((action: GlobalAction) => void send({ type: "global", action }), [send])
+  const gesture = useCallback((g: AppGesture) => void send({ type: "gesture", gesture: g }), [send])
+  const recognize = useCallback(() => {
+    const n = send({ type: "recognize" })
+    if (n === undefined) return
+    recognizeSeq.current = n
+    setRecognizing(true)
+    announce(t("a11y.mirror.recognizing"))
+  }, [send])
+  return {
+    ...(url ? state : { ...initialMirror, status: "off" }),
+    display,
+    failure,
+    recognizing,
+    act,
+    global,
+    gesture,
+    recognize,
+  }
 }

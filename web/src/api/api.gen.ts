@@ -2,6 +2,63 @@
 
 import { request, type RequestOptions } from "./request"
 
+export type A11yFixesImportResponse = {
+  added: number
+}
+
+export type A11yBundle = {
+  fixes: A11yFix[]
+  format: "popcan.a11y-fixes"
+  package: string
+  version: number
+}
+
+export type A11yFix = {
+  createdAt: number
+  /** The touch of a command that has no element */
+  gesture?: A11yGesture
+  id: string
+  kind: "rename" | "hide" | "role" | "group" | "command"
+  /** The new name, or the group's */
+  name?: string
+  package: string
+  /** What the owner says for a command */
+  phrase?: string
+  role?: string
+  /** The element's key: rename, hide, role, and the element a command activates */
+  target?: string
+  /** The elements a group holds */
+  targets?: string[]
+}
+
+export type A11yGesture = {
+  kind: "tap" | "longPress" | "swipe"
+  x: number
+  x2?: number
+  y: number
+  y2?: number
+}
+
+export type A11ySide = {
+  /** The host that gets the screen contents */
+  address?: string
+  connection?: string
+  local: boolean
+  model?: string
+  /** Why the role cannot be used now: unset, external (an agent CLI), key, or cloud (not local while a11y.cloud is off) */
+  problem?: "unset" | "external" | "key" | "cloud"
+  ready: boolean
+}
+
+export type A11yStatus = {
+  /** a11y.cloud: screen contents and spoken requests may go to models outside this server and the home network */
+  cloud: boolean
+  /** Voice requests the commands do not cover */
+  fast: A11ySide
+  /** Guessed labels and recognised screens */
+  vision: A11ySide
+}
+
 export type Activity = {
   live: Run[]
   queued: Run[]
@@ -63,6 +120,8 @@ export type AgentChatCardRequest = {
 }
 
 export type AgentChatCreateRequest = {
+  /** A goal the owner said aloud: the agent reports each step in a sentence, and every risky step waits for the owner in the Inbox, whatever is automatic elsewhere (owner only) */
+  assist?: boolean
   connection?: string
   text?: string
   title?: string
@@ -933,7 +992,7 @@ export type Chat = {
   /** What the agent is told after each device action: a brief report (the default), a full one or nothing */
   observe: "brief" | "full" | "none"
   outputTokens: number
-  source: "chat" | "task" | "repair" | "client"
+  source: "chat" | "task" | "repair" | "client" | "assist"
   status: "idle" | "running" | "failed"
   taskId?: string
   title: string
@@ -1721,6 +1780,25 @@ export type DevicePrefsPatch = {
   wakeMinutes?: number
 }
 
+export type DeviceReaderField = {
+  label?: string
+  required?: boolean
+  type?: string
+}
+
+export type DeviceReaderForm = {
+  fields: DeviceReaderField[]
+  name?: string
+}
+
+export type DeviceReaderPage = {
+  forms: DeviceReaderForm[]
+  markdown: string
+  title: string
+  truncated?: boolean
+  url: string
+}
+
 export type DeviceSelector = {
   above?: DeviceSelector
   below?: DeviceSelector
@@ -1864,6 +1942,13 @@ export type DevicesInputDictateRequest = {
   action: "type" | "deleteWord" | "newLine" | "send"
   /** For type: the words; a space goes before them when the text before the cursor needs one */
   text?: string
+}
+
+export type DevicesInputFillCodeResponse = {
+  /** Whether there was a code to type */
+  found: boolean
+  /** Who sent it; the code itself never comes back */
+  from?: string
 }
 
 export type DevicesInputKeyRequest = {
@@ -2240,6 +2325,10 @@ export type Filter = {
   on: "notification" | "mail" | "sms" | "call" | "app-updated"
   /** Text the subject, title or message has, without regard to case */
   words?: string[]
+}
+
+export type FixesOutBody = {
+  fixes: A11yFix[]
 }
 
 export type Flow = {
@@ -2625,6 +2714,8 @@ export type InboxItem = {
   thread: InboxMessage[]
   title: string
   unread: boolean
+  /** Two digits shown on a pending approval: saying "confirm" and them allows it by voice */
+  voiceCode?: string
 }
 
 export type InboxListOutBody = {
@@ -3629,6 +3720,10 @@ export type PasskeyOut = {
 export type PasswordChangeRequest = {
   current: string
   next: string
+}
+
+export type PhrasesOutBody = {
+  phrases: VoicePhrase[]
 }
 
 export type Pin = {
@@ -5065,8 +5160,25 @@ export type ViewsConfigSetRequest = {
   values: Record<string, unknown>
 }
 
+export type VoicePhraseAddRequest = {
+  /** The command it stands for, as the panel's grammar reads it */
+  means: string
+  /** What speech writes down when the owner says it */
+  said: string
+}
+
 export type VoiceSpeakRequest = {
   text: string
+}
+
+export type VoiceApp = {
+  label: string
+  package: string
+}
+
+export type VoiceChoice = {
+  app?: VoiceApp
+  node?: VoiceNode
 }
 
 export type VoiceInstall = {
@@ -5076,6 +5188,35 @@ export type VoiceInstall = {
   state: "none" | "installing" | "ready" | "stopped" | "failed" | "unavailable"
   /** While installing: the image and container, waiting for it to answer, downloading the models, giving it the roles */
   step?: "server" | "start" | "models" | "connect"
+}
+
+export type VoiceIntent = {
+  action?: "click" | "longClick"
+  app?: VoiceApp
+  choices?: VoiceChoice[]
+  direction?: "up" | "down" | "left" | "right"
+  kind: "app" | "act" | "type" | "scroll" | "choose" | "goal" | "none"
+  node?: VoiceNode
+  text?: string
+}
+
+export type VoiceNode = {
+  id: string
+  name: string
+  role: string
+}
+
+export type VoicePhrase = {
+  createdAt: number
+  id: string
+  means: string
+  said: string
+}
+
+export type VoiceRequest = {
+  /** The elements of the screen in the mirror, so the model can pick one */
+  nodes: VoiceNode[]
+  phrase: string
 }
 
 export type VoiceSide = {
@@ -5432,6 +5573,46 @@ export type Window = {
 export type Zone = {
   name: string
   offsetMinutes: number
+}
+
+/** Keep a fix of an app's screens: rename, hide, group, set a role or bind a voice command (owner only) */
+export function a11yFixAdd(body: A11yFix, options?: RequestOptions): Promise<A11yFix> {
+  return request<A11yFix>("POST", `/api/v1/a11y/fixes`, undefined, body, options)
+}
+
+/** Drop one fix (owner only) */
+export function a11yFixDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/a11y/fixes/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** The owner's fixes of apps' screens, of one app or all */
+export function a11yFixes(params: { package?: string } = {}, options?: RequestOptions): Promise<FixesOutBody> {
+  return request<FixesOutBody>("GET", `/api/v1/a11y/fixes`, { "package": params.package }, undefined, options)
+}
+
+/** Drop every fix of one app (owner only) */
+export function a11yFixesDelete(params: { package: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/a11y/fixes`, { "package": params.package }, undefined, options)
+}
+
+/** The fixes of one app as a file another owner can import */
+export function a11yFixesExport(params: { package: string }, options?: RequestOptions): Promise<A11yBundle> {
+  return request<A11yBundle>("GET", `/api/v1/a11y/fixes/export`, { "package": params.package }, undefined, options)
+}
+
+/** Add the fixes of a file to its app (owner only) */
+export function a11yFixesImport(body: A11yBundle, options?: RequestOptions): Promise<A11yFixesImportResponse> {
+  return request<A11yFixesImportResponse>("POST", `/api/v1/a11y/fixes/import`, undefined, body, options)
+}
+
+/** Forget every guessed label, so the model is asked again (owner only) */
+export function a11yGuessesForget(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/a11y/guesses`, undefined, undefined, options)
+}
+
+/** Whether the models for voice requests, guessed labels and recognised screens can be used, and where screen contents go */
+export function a11yStatus(options?: RequestOptions): Promise<A11yStatus> {
+  return request<A11yStatus>("GET", `/api/v1/a11y/status`, undefined, undefined, options)
 }
 
 /** Stop a running chat */
@@ -6049,6 +6230,11 @@ export function deviceUpdate(body: DeviceUpdateRequest, options?: RequestOptions
   return request<Device>("PATCH", `/api/v1/device`, undefined, body, options)
 }
 
+/** The web page a display shows, as a document for the Reader of the text view */
+export function devicesA11yReader(params: { display: number }, options?: RequestOptions): Promise<DeviceReaderPage> {
+  return request<DeviceReaderPage>("GET", `/api/v1/device/displays/${encodeURIComponent(String(params.display))}/reader`, undefined, undefined, options)
+}
+
 /** Battery use, background data, overlay, unknown sources and links of an app */
 export function devicesAppsAccess(params: { package: string }, options?: RequestOptions): Promise<DeviceAppAccess> {
   return request<DeviceAppAccess>("GET", `/api/v1/device/apps/${encodeURIComponent(String(params.package))}/access`, undefined, undefined, options)
@@ -6182,6 +6368,11 @@ export function devicesImageUpdate(options?: RequestOptions): Promise<ImageUpdat
 /** Edit the focused field the way dictation does: type, delete the last word, start a new line or send */
 export function devicesInputDictate(body: DevicesInputDictateRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/device/text/dictate`, undefined, body, options)
+}
+
+/** Type the newest one-time code the owner got into the focused field (owner only) */
+export function devicesInputFillCode(options?: RequestOptions): Promise<DevicesInputFillCodeResponse> {
+  return request<DevicesInputFillCodeResponse>("POST", `/api/v1/device/text/fill-code`, undefined, undefined, options)
 }
 
 /** Press a key */
@@ -7667,6 +7858,31 @@ export function viewsTable(body: TableRequest, options?: RequestOptions): Promis
 /** Install local voice: a speech server next to Popcan with the roles stt and tts (owner only) */
 export function voiceInstall(options?: RequestOptions): Promise<VoiceInstall> {
   return request<VoiceInstall>("POST", `/api/v1/voice/local`, undefined, undefined, options)
+}
+
+/** What a spoken request the commands do not cover asks for, read by the model of the role fast (owner only) */
+export function voiceIntent(body: VoiceRequest, options?: RequestOptions): Promise<VoiceIntent> {
+  return request<VoiceIntent>("POST", `/api/v1/voice/intent`, undefined, body, options)
+}
+
+/** Keep one way the owner says a command: a synonym or what speech made of a recording (owner only) */
+export function voicePhraseAdd(body: VoicePhraseAddRequest, options?: RequestOptions): Promise<VoicePhrase> {
+  return request<VoicePhrase>("POST", `/api/v1/voice/phrases`, undefined, body, options)
+}
+
+/** Forget one phrase (owner only) */
+export function voicePhraseDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/voice/phrases/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** The owner's own ways of saying commands (owner only) */
+export function voicePhrases(options?: RequestOptions): Promise<PhrasesOutBody> {
+  return request<PhrasesOutBody>("GET", `/api/v1/voice/phrases`, undefined, undefined, options)
+}
+
+/** Forget every phrase and recording the owner kept (owner only) */
+export function voicePhrasesForget(options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/voice/phrases`, undefined, undefined, options)
 }
 
 /** Remove the local voice, its connection and the roles it had (owner only) */

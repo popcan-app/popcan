@@ -137,3 +137,11 @@ export function noiseSuppression(prefs: Prefs | undefined): boolean {
 export function voiceKeys(prefs: Prefs | undefined): { talk: string; stop: string } {
   return { talk: prefs?.["voice.keys.talk"] ?? "Alt+Shift+V", stop: prefs?.["voice.keys.stop"] ?? "Alt+Shift+X" }
 }
+
+export function recognizesScreens(prefs: Prefs | undefined): boolean {
+  return prefs?.["a11y.recognize"] === "true"
+}
+
+export function understandsRequests(prefs: Prefs | undefined): boolean {
+  return prefs?.["voice.intent"] !== "false"
+}

@@ -17,6 +17,7 @@ export type GlobalAction = "back" | "home" | "recents" | "notifications"
 
 export interface WireNode {
   id: string
+  key?: string
   role: string
   name?: string
   description?: string
@@ -39,6 +40,7 @@ export interface WireNode {
   posInSet?: number
   actions?: string[]
   customActions?: MirrorCustomAction[]
+  origin?: string
   children?: WireNode[]
 }
 
@@ -46,12 +48,39 @@ export interface WireWindow {
   id: string
   kind: string
   app?: string
+  package?: string
   title?: string
   nodes: WireNode[]
 }
 
+/** A voice command of the owner's for the app on the screen: an element to activate, or a touch in fractions of the screen. */
+export interface AppCommand {
+  phrase: string
+  id?: string
+  role?: string
+  name?: string
+  gesture?: AppGesture
+}
+
+export interface AppGesture {
+  kind: "tap" | "longPress" | "swipe"
+  x: number
+  y: number
+  x2?: number
+  y2?: number
+}
+
 export type ServerMessage =
-  | { type: "screen"; source: MirrorSource; windows: WireWindow[]; truncated?: boolean; paused?: string; app?: string }
+  | {
+      type: "screen"
+      source: MirrorSource
+      windows: WireWindow[]
+      truncated?: boolean
+      paused?: string
+      app?: string
+      package?: string
+      commands?: AppCommand[]
+    }
   | { type: "state"; source: MirrorSource; readOnly: boolean; agent?: string }
   | { type: "announce"; text: string; politeness?: Politeness }
   | { type: "focus"; id: string }
@@ -70,6 +99,11 @@ export interface MirrorState {
   readOnly: boolean
   agent?: string
   focusId?: string
+  /** The package of the app on the screen. */
+  package?: string
+  commands: readonly AppCommand[]
+  /** The key of each element, by id: what a fix of the owner names it by. */
+  keys: Readonly<Record<string, string>>
 }
 
 export const initialMirror: MirrorState = {
@@ -78,6 +112,8 @@ export const initialMirror: MirrorState = {
   truncated: false,
   paused: false,
   readOnly: false,
+  commands: [],
+  keys: {},
 }
 
 const TYPES = new Set(["screen", "state", "announce", "focus", "done", "error"])
@@ -147,6 +183,7 @@ export function toMirror(n: WireNode, password: (count: number) => string): Mirr
     posInSet: n.posInSet,
     actions: actions.length ? actions : undefined,
     customActions: n.customActions?.length ? n.customActions : undefined,
+    origin: n.origin === "guessed" || n.origin === "synthetic" ? n.origin : undefined,
     children: n.children?.map((c) => toMirror(c, password)),
   }
   for (const k of Object.keys(out) as (keyof MirrorNode)[]) if (out[k] === undefined) delete out[k]
@@ -199,6 +236,19 @@ export function shareWindows(prev: readonly MirrorWindow[], next: readonly Mirro
   return same ? prev : out
 }
 
+/** The key of every element the server named one for, by id. */
+export function keysOf(ws: readonly WireWindow[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  const walk = (ns: readonly WireNode[]) => {
+    for (const n of ns) {
+      if (n.key) out[n.id] = n.key
+      if (n.children) walk(n.children)
+    }
+  }
+  for (const w of ws) walk(w.nodes)
+  return out
+}
+
 export function reduceMirror(s: MirrorState, m: ServerMessage, password: (count: number) => string): MirrorState {
   switch (m.type) {
     case "screen": {
@@ -211,6 +261,9 @@ export function reduceMirror(s: MirrorState, m: ServerMessage, password: (count:
         truncated: m.truncated ?? false,
         paused: !!m.paused,
         pausedApp: m.paused ? m.app : undefined,
+        package: m.paused ? undefined : m.package,
+        commands: m.paused ? [] : (m.commands ?? []),
+        keys: m.paused ? {} : keysOf(m.windows),
       }
     }
     case "state":
@@ -235,7 +288,18 @@ export function windowChange(
   return { app: b.app ?? "", title: b.title ?? "" }
 }
 
-export type FailureCode = "stale" | "readOnly" | "notFound" | "unsupported" | "rejected" | "busy" | "failed"
+export type FailureCode =
+  | "stale"
+  | "readOnly"
+  | "notFound"
+  | "unsupported"
+  | "rejected"
+  | "busy"
+  | "failed"
+  | "secure"
+  | "unset"
+  | "cloud"
+  | "nothing"
 
 export function failureOf(code: string): FailureCode {
   switch (code) {
@@ -243,6 +307,10 @@ export function failureOf(code: string): FailureCode {
     case "unsupported":
     case "rejected":
     case "busy":
+    case "secure":
+    case "unset":
+    case "cloud":
+    case "nothing":
       return code
     case "read_only":
       return "readOnly"

@@ -1,6 +1,213 @@
 {
   "components": {
     "schemas": {
+      "A11y-fixes-importResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "added"
+        ],
+        "type": "object"
+      },
+      "A11yBundle": {
+        "additionalProperties": false,
+        "properties": {
+          "fixes": {
+            "items": {
+              "$ref": "#/components/schemas/A11yFix"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "format": {
+            "enum": [
+              "popcan.a11y-fixes"
+            ],
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "maximum": 1,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "format",
+          "version",
+          "package",
+          "fixes"
+        ],
+        "type": "object"
+      },
+      "A11yFix": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "gesture": {
+            "$ref": "#/components/schemas/A11yGesture",
+            "description": "The touch of a command that has no element"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "rename",
+              "hide",
+              "role",
+              "group",
+              "command"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The new name, or the group's",
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "phrase": {
+            "description": "What the owner says for a command",
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "target": {
+            "description": "The element's key: rename, hide, role, and the element a command activates",
+            "type": "string"
+          },
+          "targets": {
+            "description": "The elements a group holds",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "package",
+          "kind",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "A11yGesture": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "tap",
+              "longPress",
+              "swipe"
+            ],
+            "type": "string"
+          },
+          "x": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "x2": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "y2": {
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
+      "A11ySide": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The host that gets the screen contents",
+            "type": "string"
+          },
+          "connection": {
+            "type": "string"
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why the role cannot be used now: unset, external (an agent CLI), key, or cloud (not local while a11y.cloud is off)",
+            "enum": [
+              "unset",
+              "external",
+              "key",
+              "cloud"
+            ],
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ready",
+          "local"
+        ],
+        "type": "object"
+      },
+      "A11yStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "cloud": {
+            "description": "a11y.cloud: screen contents and spoken requests may go to models outside this server and the home network",
+            "type": "boolean"
+          },
+          "fast": {
+            "$ref": "#/components/schemas/A11ySide",
+            "description": "Voice requests the commands do not cover"
+          },
+          "vision": {
+            "$ref": "#/components/schemas/A11ySide",
+            "description": "Guessed labels and recognised screens"
+          }
+        },
+        "required": [
+          "fast",
+          "vision",
+          "cloud"
+        ],
+        "type": "object"
+      },
       "Activity": {
         "additionalProperties": false,
         "properties": {
@@ -249,6 +456,10 @@
       "Agent-chat-createRequest": {
         "additionalProperties": false,
         "properties": {
+          "assist": {
+            "description": "A goal the owner said aloud: the agent reports each step in a sentence, and every risky step waits for the owner in the Inbox, whatever is automatic elsewhere (owner only)",
+            "type": "boolean"
+          },
           "connection": {
             "maxLength": 40,
             "type": "string"
@@ -3507,7 +3718,8 @@
               "chat",
               "task",
               "repair",
-              "client"
+              "client",
+              "assist"
             ],
             "type": "string"
           },
@@ -6578,6 +6790,69 @@
         },
         "type": "object"
       },
+      "DeviceReaderField": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DeviceReaderForm": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceReaderField"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "type": "object"
+      },
+      "DeviceReaderPage": {
+        "additionalProperties": false,
+        "properties": {
+          "forms": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceReaderForm"
+            },
+            "type": "array"
+          },
+          "markdown": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url",
+          "markdown",
+          "forms"
+        ],
+        "type": "object"
+      },
       "DeviceSelector": {
         "additionalProperties": false,
         "properties": {
@@ -7102,6 +7377,23 @@
         },
         "required": [
           "action"
+        ],
+        "type": "object"
+      },
+      "Devices-input-fill-codeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "found": {
+            "description": "Whether there was a code to type",
+            "type": "boolean"
+          },
+          "from": {
+            "description": "Who sent it; the code itself never comes back",
+            "type": "string"
+          }
+        },
+        "required": [
+          "found"
         ],
         "type": "object"
       },
@@ -8581,6 +8873,21 @@
         ],
         "type": "object"
       },
+      "FixesOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "fixes": {
+            "items": {
+              "$ref": "#/components/schemas/A11yFix"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "fixes"
+        ],
+        "type": "object"
+      },
       "Flow": {
         "additionalProperties": false,
         "properties": {
@@ -9993,6 +10300,10 @@
           },
           "unread": {
             "type": "boolean"
+          },
+          "voiceCode": {
+            "description": "Two digits shown on a pending approval: saying \"confirm\" and them allows it by voice",
+            "type": "string"
           }
         },
         "required": [
@@ -13892,6 +14203,21 @@
         "required": [
           "current",
           "next"
+        ],
+        "type": "object"
+      },
+      "PhrasesOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "phrases": {
+            "items": {
+              "$ref": "#/components/schemas/VoicePhrase"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "phrases"
         ],
         "type": "object"
       },
@@ -19351,6 +19677,28 @@
         ],
         "type": "object"
       },
+      "Voice-phrase-addRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "means": {
+            "description": "The command it stands for, as the panel's grammar reads it",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "said": {
+            "description": "What speech writes down when the owner says it",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "said",
+          "means"
+        ],
+        "type": "object"
+      },
       "Voice-speakRequest": {
         "additionalProperties": false,
         "properties": {
@@ -19363,6 +19711,34 @@
         "required": [
           "text"
         ],
+        "type": "object"
+      },
+      "VoiceApp": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "package",
+          "label"
+        ],
+        "type": "object"
+      },
+      "VoiceChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/VoiceApp"
+          },
+          "node": {
+            "$ref": "#/components/schemas/VoiceNode"
+          }
+        },
         "type": "object"
       },
       "VoiceInstall": {
@@ -19403,6 +19779,130 @@
         },
         "required": [
           "state"
+        ],
+        "type": "object"
+      },
+      "VoiceIntent": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "click",
+              "longClick"
+            ],
+            "type": "string"
+          },
+          "app": {
+            "$ref": "#/components/schemas/VoiceApp"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceChoice"
+            },
+            "type": "array"
+          },
+          "direction": {
+            "enum": [
+              "up",
+              "down",
+              "left",
+              "right"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "app",
+              "act",
+              "type",
+              "scroll",
+              "choose",
+              "goal",
+              "none"
+            ],
+            "type": "string"
+          },
+          "node": {
+            "$ref": "#/components/schemas/VoiceNode"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "VoiceNode": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "role": {
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "name"
+        ],
+        "type": "object"
+      },
+      "VoicePhrase": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "means": {
+            "type": "string"
+          },
+          "said": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "said",
+          "means",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "VoiceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "nodes": {
+            "description": "The elements of the screen in the mirror, so the model can pick one",
+            "items": {
+              "$ref": "#/components/schemas/VoiceNode"
+            },
+            "maxItems": 300,
+            "type": "array"
+          },
+          "phrase": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "phrase",
+          "nodes"
         ],
         "type": "object"
       },
@@ -20846,6 +21346,379 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/a11y/fixes": {
+      "delete": {
+        "operationId": "a11y-fixes-delete",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Drop every fix of one app (owner only)",
+        "tags": [
+          "Accessibility"
+        ]
+      },
+      "get": {
+        "operationId": "a11y-fixes",
+        "parameters": [
+          {
+            "description": "Only this app's",
+            "explode": false,
+            "in": "query",
+            "name": "package",
+            "schema": {
+              "description": "Only this app's",
+              "maxLength": 255,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixesOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.a11y"
+            ]
+          }
+        ],
+        "summary": "The owner's fixes of apps' screens, of one app or all",
+        "tags": [
+          "Accessibility"
+        ]
+      },
+      "post": {
+        "operationId": "a11y-fix-add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/A11yFix"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/A11yFix"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Keep a fix of an app's screens: rename, hide, group, set a role or bind a voice command (owner only)",
+        "tags": [
+          "Accessibility"
+        ]
+      }
+    },
+    "/api/v1/a11y/fixes/export": {
+      "get": {
+        "operationId": "a11y-fixes-export",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/A11yBundle"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.a11y"
+            ]
+          }
+        ],
+        "summary": "The fixes of one app as a file another owner can import",
+        "tags": [
+          "Accessibility"
+        ]
+      }
+    },
+    "/api/v1/a11y/fixes/import": {
+      "post": {
+        "operationId": "a11y-fixes-import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/A11yBundle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/A11y-fixes-importResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Add the fixes of a file to its app (owner only)",
+        "tags": [
+          "Accessibility"
+        ]
+      }
+    },
+    "/api/v1/a11y/fixes/{id}": {
+      "delete": {
+        "operationId": "a11y-fix-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Drop one fix (owner only)",
+        "tags": [
+          "Accessibility"
+        ]
+      }
+    },
+    "/api/v1/a11y/guesses": {
+      "delete": {
+        "operationId": "a11y-guesses-forget",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Forget every guessed label, so the model is asked again (owner only)",
+        "tags": [
+          "Accessibility"
+        ]
+      }
+    },
+    "/api/v1/a11y/status": {
+      "get": {
+        "operationId": "a11y-status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/A11yStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.a11y"
+            ]
+          }
+        ],
+        "summary": "Whether the models for voice requests, guessed labels and recognised screens can be used, and where screen contents go",
+        "tags": [
+          "Accessibility"
+        ]
+      }
+    },
     "/api/v1/agent/chats": {
       "get": {
         "operationId": "agent-chats",
@@ -28535,6 +29408,60 @@
         ]
       }
     },
+    "/api/v1/device/displays/{display}/reader": {
+      "get": {
+        "operationId": "devices-a11y-reader",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "display",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceReaderPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.a11y"
+            ]
+          }
+        ],
+        "summary": "The web page a display shows, as a document for the Reader of the text view",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/api/v1/device/displays/{display}/screenshot": {
       "get": {
         "operationId": "devices-screenshot",
@@ -30379,6 +31306,47 @@
           }
         ],
         "summary": "Edit the focused field the way dictation does: type, delete the last word, start a new line or send",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/device/text/fill-code": {
+      "post": {
+        "operationId": "devices-input-fill-code",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Devices-input-fill-codeResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Type the newest one-time code the owner got into the focused field (owner only)",
         "tags": [
           "Devices"
         ]
@@ -43598,6 +44566,57 @@
         ]
       }
     },
+    "/api/v1/voice/intent": {
+      "post": {
+        "operationId": "voice-intent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceIntent"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "voice.use"
+            ]
+          }
+        ],
+        "summary": "What a spoken request the commands do not cover asks for, read by the model of the role fast (owner only)",
+        "tags": [
+          "Voice"
+        ]
+      }
+    },
     "/api/v1/voice/local": {
       "delete": {
         "operationId": "voice-remove",
@@ -43686,6 +44705,173 @@
           }
         ],
         "summary": "Install local voice: a speech server next to Popcan with the roles stt and tts (owner only)",
+        "tags": [
+          "Voice"
+        ]
+      }
+    },
+    "/api/v1/voice/phrases": {
+      "delete": {
+        "operationId": "voice-phrases-forget",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "voice.use"
+            ]
+          }
+        ],
+        "summary": "Forget every phrase and recording the owner kept (owner only)",
+        "tags": [
+          "Voice"
+        ]
+      },
+      "get": {
+        "operationId": "voice-phrases",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhrasesOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "voice.use"
+            ]
+          }
+        ],
+        "summary": "The owner's own ways of saying commands (owner only)",
+        "tags": [
+          "Voice"
+        ]
+      },
+      "post": {
+        "operationId": "voice-phrase-add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Voice-phrase-addRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoicePhrase"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "voice.use"
+            ]
+          }
+        ],
+        "summary": "Keep one way the owner says a command: a synonym or what speech made of a recording (owner only)",
+        "tags": [
+          "Voice"
+        ]
+      }
+    },
+    "/api/v1/voice/phrases/{id}": {
+      "delete": {
+        "operationId": "voice-phrase-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "voice.use"
+            ]
+          }
+        ],
+        "summary": "Forget one phrase (owner only)",
         "tags": [
           "Voice"
         ]

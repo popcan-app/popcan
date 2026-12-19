@@ -18,6 +18,7 @@ import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { useShellStatus } from "../shell/status"
 import { Choice, Seg, Toggle, type Guarded } from "./settings-parts"
+import { Phrases, Repair } from "./settings-repair"
 
 const TOAST_SECONDS = [5, 10, 30] as const
 const RELEASE_KEYS = ["ctrlBracket", "ctrlBackquote", "ctrlPeriod"] as const
@@ -303,6 +304,7 @@ export function Accessibility({ s, guarded }: { s: Settings; guarded: Guarded })
           />
         </SettingsRow>
       </SettingsGroup>
+      <Repair s={s} guarded={guarded} />
       <Statement />
     </>
   )
@@ -499,6 +501,7 @@ export function Voice({ s, guarded }: { s: Settings; guarded: Guarded }) {
           <ShortcutField s={s} k="voice.keys.stop" label={t("settings.voice.keys.stop")} guarded={guarded} />
         </SettingsRow>
       </SettingsGroup>
+      <Phrases s={s} />
     </>
   )
 }

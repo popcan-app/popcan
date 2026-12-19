@@ -18,6 +18,15 @@ export const localeInfo: Readonly<Record<Locale, LocaleInfo>> = {
 }
 
 export type MessageKey =
+  | "a11y.assist.done"
+  | "a11y.assist.failed"
+  | "a11y.assist.off"
+  | "a11y.assist.started"
+  | "a11y.assist.stop"
+  | "a11y.assist.stopped"
+  | "a11y.assist.title"
+  | "a11y.assist.waits"
+  | "a11y.assist.working"
   | "a11y.chat.failed"
   | "a11y.chat.replied"
   | "a11y.chat.waits"
@@ -26,6 +35,35 @@ export type MessageKey =
   | "a11y.driver.agent"
   | "a11y.driver.someone"
   | "a11y.driver.you"
+  | "a11y.fix.cancel"
+  | "a11y.fix.command"
+  | "a11y.fix.commandHint"
+  | "a11y.fix.description"
+  | "a11y.fix.failed"
+  | "a11y.fix.hide"
+  | "a11y.fix.name"
+  | "a11y.fix.noKey"
+  | "a11y.fix.role"
+  | "a11y.fix.roleOf.button"
+  | "a11y.fix.roleOf.checkbox"
+  | "a11y.fix.roleOf.group"
+  | "a11y.fix.roleOf.heading"
+  | "a11y.fix.roleOf.image"
+  | "a11y.fix.roleOf.link"
+  | "a11y.fix.roleOf.list"
+  | "a11y.fix.roleOf.listitem"
+  | "a11y.fix.roleOf.pane"
+  | "a11y.fix.roleOf.progressbar"
+  | "a11y.fix.roleOf.radio"
+  | "a11y.fix.roleOf.slider"
+  | "a11y.fix.roleOf.switch"
+  | "a11y.fix.roleOf.tab"
+  | "a11y.fix.roleOf.tablist"
+  | "a11y.fix.roleOf.text"
+  | "a11y.fix.roleOf.textbox"
+  | "a11y.fix.save"
+  | "a11y.fix.saved"
+  | "a11y.fix.title"
   | "a11y.gestures.label"
   | "a11y.gestures.longPress"
   | "a11y.gestures.scrollDown"
@@ -43,11 +81,15 @@ export type MessageKey =
   | "a11y.key.ctrlPeriod"
   | "a11y.mirror.connecting"
   | "a11y.mirror.error.busy"
+  | "a11y.mirror.error.cloud"
   | "a11y.mirror.error.failed"
   | "a11y.mirror.error.notFound"
+  | "a11y.mirror.error.nothing"
   | "a11y.mirror.error.readOnly"
   | "a11y.mirror.error.rejected"
+  | "a11y.mirror.error.secure"
   | "a11y.mirror.error.stale"
+  | "a11y.mirror.error.unset"
   | "a11y.mirror.error.unsupported"
   | "a11y.mirror.excluded"
   | "a11y.mirror.failed"
@@ -55,6 +97,13 @@ export type MessageKey =
   | "a11y.mirror.olderImage"
   | "a11y.mirror.password"
   | "a11y.mirror.readOnly"
+  | "a11y.mirror.recognize"
+  | "a11y.mirror.recognizeHint"
+  | "a11y.mirror.recognized"
+  | "a11y.mirror.recognizing"
+  | "a11y.mirror.tab.reader"
+  | "a11y.mirror.tab.screen"
+  | "a11y.mirror.tabs"
   | "a11y.mirror.window"
   | "a11y.notifications.dismiss"
   | "a11y.notifications.empty"
@@ -64,6 +113,15 @@ export type MessageKey =
   | "a11y.notifications.sent"
   | "a11y.notifications.title"
   | "a11y.phone.buttons"
+  | "a11y.reader.again"
+  | "a11y.reader.failed"
+  | "a11y.reader.field"
+  | "a11y.reader.form"
+  | "a11y.reader.forms"
+  | "a11y.reader.loading"
+  | "a11y.reader.none"
+  | "a11y.reader.required"
+  | "a11y.reader.truncated"
   | "a11y.screen.hint.active"
   | "a11y.screen.hint.activeTab"
   | "a11y.screen.hint.idle"
@@ -92,16 +150,22 @@ export type MessageKey =
   | "a11y.voice.ambiguous"
   | "a11y.voice.asleep"
   | "a11y.voice.awake"
+  | "a11y.voice.code.failed"
+  | "a11y.voice.code.filled"
+  | "a11y.voice.code.none"
   | "a11y.voice.command.back"
   | "a11y.voice.command.deleteWord"
   | "a11y.voice.command.fewerSquares"
+  | "a11y.voice.command.fillCode"
   | "a11y.voice.command.hideGrid"
   | "a11y.voice.command.hideNumbers"
   | "a11y.voice.command.home"
   | "a11y.voice.command.moreSquares"
   | "a11y.voice.command.newLine"
   | "a11y.voice.command.notifications"
+  | "a11y.voice.command.reader"
   | "a11y.voice.command.recents"
+  | "a11y.voice.command.recognize"
   | "a11y.voice.command.scrollDown"
   | "a11y.voice.command.scrollUp"
   | "a11y.voice.command.send"
@@ -110,6 +174,12 @@ export type MessageKey =
   | "a11y.voice.command.sleep"
   | "a11y.voice.command.stop"
   | "a11y.voice.command.wake"
+  | "a11y.voice.confirm.allowed"
+  | "a11y.voice.confirm.denied"
+  | "a11y.voice.confirm.failed"
+  | "a11y.voice.confirm.hint"
+  | "a11y.voice.confirm.many"
+  | "a11y.voice.confirm.none"
   | "a11y.voice.error.busy"
   | "a11y.voice.error.cloud"
   | "a11y.voice.error.denied"
@@ -121,6 +191,14 @@ export type MessageKey =
   | "a11y.voice.error.unset"
   | "a11y.voice.error.unsupported"
   | "a11y.voice.gone"
+  | "a11y.voice.intent.choose"
+  | "a11y.voice.intent.cloud"
+  | "a11y.voice.intent.failed"
+  | "a11y.voice.intent.none"
+  | "a11y.voice.intent.opening"
+  | "a11y.voice.intent.option"
+  | "a11y.voice.intent.thinking"
+  | "a11y.voice.intent.unset"
   | "a11y.voice.needsMirror"
   | "a11y.voice.noNumber"
   | "a11y.voice.noSquare"
@@ -129,6 +207,11 @@ export type MessageKey =
   | "a11y.voice.nothing"
   | "a11y.voice.numbers"
   | "a11y.voice.numbersShown"
+  | "a11y.voice.phrase.record"
+  | "a11y.voice.phrase.recorded"
+  | "a11y.voice.prefix.assist"
+  | "a11y.voice.prefix.confirm"
+  | "a11y.voice.prefix.deny"
   | "a11y.voice.prefix.longPress"
   | "a11y.voice.prefix.tap"
   | "a11y.voice.prefix.type"
@@ -3161,6 +3244,8 @@ export type MessageKey =
   | "settings.access.tokens.new"
   | "settings.access.tokens.title"
   | "settings.accessibility.apps.title"
+  | "settings.accessibility.cloud.description"
+  | "settings.accessibility.cloud.label"
   | "settings.accessibility.contrast.description"
   | "settings.accessibility.contrast.label"
   | "settings.accessibility.contrast.more"
@@ -3174,10 +3259,33 @@ export type MessageKey =
   | "settings.accessibility.display.title"
   | "settings.accessibility.excludePackages.description"
   | "settings.accessibility.excludePackages.label"
+  | "settings.accessibility.fixes.app"
+  | "settings.accessibility.fixes.command"
+  | "settings.accessibility.fixes.delete"
+  | "settings.accessibility.fixes.deleteApp"
+  | "settings.accessibility.fixes.description"
+  | "settings.accessibility.fixes.empty"
+  | "settings.accessibility.fixes.export"
+  | "settings.accessibility.fixes.gesture"
+  | "settings.accessibility.fixes.gestureOf.longPress"
+  | "settings.accessibility.fixes.gestureOf.swipe"
+  | "settings.accessibility.fixes.gestureOf.tap"
+  | "settings.accessibility.fixes.group"
+  | "settings.accessibility.fixes.hide"
+  | "settings.accessibility.fixes.import"
+  | "settings.accessibility.fixes.importFailed"
+  | "settings.accessibility.fixes.imported"
+  | "settings.accessibility.fixes.rename"
+  | "settings.accessibility.fixes.role"
+  | "settings.accessibility.fixes.title"
   | "settings.accessibility.forwardTab.description"
   | "settings.accessibility.forwardTab.label"
   | "settings.accessibility.fullResolution.description"
   | "settings.accessibility.fullResolution.label"
+  | "settings.accessibility.guessLabels.description"
+  | "settings.accessibility.guessLabels.label"
+  | "settings.accessibility.guesses.forget"
+  | "settings.accessibility.guesses.forgotten"
   | "settings.accessibility.keyboard.title"
   | "settings.accessibility.keys.description"
   | "settings.accessibility.keys.invalid"
@@ -3185,6 +3293,9 @@ export type MessageKey =
   | "settings.accessibility.mode.description"
   | "settings.accessibility.mode.label"
   | "settings.accessibility.mode.title"
+  | "settings.accessibility.models.fast"
+  | "settings.accessibility.models.leaves"
+  | "settings.accessibility.models.vision"
   | "settings.accessibility.profile.applied"
   | "settings.accessibility.profile.description"
   | "settings.accessibility.profile.largeText.description"
@@ -3196,6 +3307,8 @@ export type MessageKey =
   | "settings.accessibility.profile.title"
   | "settings.accessibility.profile.voice.description"
   | "settings.accessibility.profile.voice.label"
+  | "settings.accessibility.recognize.description"
+  | "settings.accessibility.recognize.label"
   | "settings.accessibility.reduceMotion.description"
   | "settings.accessibility.reduceMotion.label"
   | "settings.accessibility.reduceMotion.off"
@@ -3203,6 +3316,8 @@ export type MessageKey =
   | "settings.accessibility.reduceMotion.system"
   | "settings.accessibility.releaseKey.description"
   | "settings.accessibility.releaseKey.label"
+  | "settings.accessibility.repair.description"
+  | "settings.accessibility.repair.title"
   | "settings.accessibility.statement.intro"
   | "settings.accessibility.statement.limit.gestures"
   | "settings.accessibility.statement.limit.motion"
@@ -3676,6 +3791,8 @@ export type MessageKey =
   | "settings.voice.install.stepName.models"
   | "settings.voice.install.stepName.server"
   | "settings.voice.install.stepName.start"
+  | "settings.voice.intent.description"
+  | "settings.voice.intent.label"
   | "settings.voice.keys.description"
   | "settings.voice.keys.stop"
   | "settings.voice.keys.talk"
@@ -3692,6 +3809,19 @@ export type MessageKey =
   | "settings.voice.mode.pushToTalk"
   | "settings.voice.noiseSuppression.description"
   | "settings.voice.noiseSuppression.label"
+  | "settings.voice.phrases.add"
+  | "settings.voice.phrases.delete"
+  | "settings.voice.phrases.description"
+  | "settings.voice.phrases.empty"
+  | "settings.voice.phrases.entry"
+  | "settings.voice.phrases.failed"
+  | "settings.voice.phrases.forget"
+  | "settings.voice.phrases.forgotten"
+  | "settings.voice.phrases.means"
+  | "settings.voice.phrases.record"
+  | "settings.voice.phrases.recording"
+  | "settings.voice.phrases.said"
+  | "settings.voice.phrases.title"
   | "settings.voice.problem.cloud"
   | "settings.voice.problem.external"
   | "settings.voice.problem.key"
@@ -6575,25 +6705,40 @@ export type MessageKey =
   | "weather.credit"
 
 export interface MessageArgs {
+  "a11y.assist.working": { goal: string | number }
   "a11y.chat.failed": { agent: string | number }
   "a11y.chat.replied": { agent: string | number }
   "a11y.chat.waits": { agent: string | number }
   "a11y.chat.working": { agent: string | number }
   "a11y.documentTitle": { page: string | number; server: string | number }
   "a11y.driver.agent": { agent: string | number }
+  "a11y.fix.description": { app: string | number }
   "a11y.mirror.excluded": { app: "none" | (string & {}) }
   "a11y.mirror.password": { count: number }
   "a11y.mirror.readOnly": { agent: "none" | (string & {}) }
+  "a11y.mirror.recognized": { count: number }
   "a11y.mirror.window": { app: string | number; title: string | number }
   "a11y.notifications.meta": { app: string | number; time: string | number }
+  "a11y.reader.field": { label: string | number; type: string | number }
+  "a11y.reader.form": { name: "none" | (string & {}) }
   "a11y.screen.hint.active": { key: string | number }
   "a11y.screen.hint.activeTab": { key: string | number }
   "a11y.screen.hint.idle": { key: string | number }
   "a11y.time.extended": { time: string | number }
   "a11y.voice.ambiguous": { count: number }
+  "a11y.voice.code.filled": { from: "none" | (string & {}) }
+  "a11y.voice.confirm.allowed": { title: string | number }
+  "a11y.voice.confirm.denied": { title: string | number }
+  "a11y.voice.confirm.hint": { code: string | number }
+  "a11y.voice.confirm.many": { code: string | number }
+  "a11y.voice.confirm.none": { code: string | number }
+  "a11y.voice.intent.choose": { options: string | number }
+  "a11y.voice.intent.opening": { app: string | number }
+  "a11y.voice.intent.option": { name: string | number; number: string | number }
   "a11y.voice.noNumber": { number: string | number }
   "a11y.voice.noSquare": { number: string | number }
   "a11y.voice.numbersShown": { count: number }
+  "a11y.voice.phrase.recorded": { said: string | number }
   "achievements.level.text": { earned: string | number; points: number; total: string | number }
   "achievements.page.subtitle": { max: string | number; points: string | number }
   "agent.backend.usageValue": { max: string | number; used: string | number }
@@ -7049,6 +7194,17 @@ export interface MessageArgs {
   "settings.access.cards.switchLabel": { name: string | number }
   "settings.access.chatRights.selectLabel": { name: string | number }
   "settings.access.mode.selectLabel": { name: string | number }
+  "settings.accessibility.fixes.app": { app: string | number; count: number }
+  "settings.accessibility.fixes.command": { phrase: string | number; target: string | number }
+  "settings.accessibility.fixes.deleteApp": { app: string | number }
+  "settings.accessibility.fixes.export": { app: string | number }
+  "settings.accessibility.fixes.gesture": { gesture: string | number; phrase: string | number }
+  "settings.accessibility.fixes.group": { count: number; name: string | number }
+  "settings.accessibility.fixes.hide": { target: string | number }
+  "settings.accessibility.fixes.imported": { count: number }
+  "settings.accessibility.fixes.rename": { name: string | number; target: string | number }
+  "settings.accessibility.fixes.role": { role: string | number; target: string | number }
+  "settings.accessibility.models.leaves": { host: string | number }
   "settings.accessibility.profile.applied": { profile: string | number }
   "settings.accessibility.toastTimeout.seconds": { count: number }
   "settings.appearance.sidebarWidth.value": { width: string | number }
@@ -7106,6 +7262,7 @@ export interface MessageArgs {
   "settings.voice.endOfSpeech.value": { ms: string | number }
   "settings.voice.leaves.audio": { host: string | number }
   "settings.voice.leaves.text": { host: string | number }
+  "settings.voice.phrases.entry": { means: string | number; said: string | number }
   "settings.voice.side.uses": { connection: string | number; model: string | number }
   "shell.activity.queue.position": { position: number }
   "shell.count.achievements": { earned: number; total: number }

@@ -38,6 +38,8 @@ export interface VoiceOptions {
   onSpeech?: () => void
   /** Whether the shortcuts for talking and stopping work here. */
   keys?: boolean
+  /** The stop shortcut was pressed: what the page runs for voice stops too. */
+  onStopKey?: () => void
 }
 
 export function problemText(p: VoiceProblem): string {
@@ -234,9 +236,9 @@ export function useVoice(o: VoiceOptions): Voice {
   }
 
   const keys = voiceKeys(prefs)
-  const handlers = useRef({ start, end, stop, keys })
+  const handlers = useRef({ start, end, stop, keys, onStopKey: o.onStopKey })
   useEffect(() => {
-    handlers.current = { start, end, stop, keys }
+    handlers.current = { start, end, stop, keys, onStopKey: o.onStopKey }
   })
   useEffect(() => {
     if (!o.keys) return () => undefined
@@ -246,6 +248,7 @@ export function useVoice(o: VoiceOptions): Voice {
       if (isShortcut(e, h.keys.stop)) {
         e.preventDefault()
         h.stop()
+        h.onStopKey?.()
         return
       }
       if (!isShortcut(e, h.keys.talk) || e.repeat) return

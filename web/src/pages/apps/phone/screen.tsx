@@ -47,7 +47,7 @@ import {
 } from "../../../lib/device-stream"
 import { canGiveBack, driverOf, forwardsKeys, streamFps } from "../../../lib/devices-model"
 import { microphoneAvailable, startPhoneMicrophone, type MicrophoneEnd } from "../../../lib/phone-microphone"
-import { fullResolution, noiseSuppression } from "../../../lib/prefs"
+import { fullResolution, noiseSuppression, recognizesScreens, understandsRequests } from "../../../lib/prefs"
 import { navigate } from "../../../lib/router"
 import { useA11yMirror } from "../../../lib/use-a11y-mirror"
 import { useQuery } from "../../../lib/use-query"
@@ -65,7 +65,9 @@ import {
   usePhoneShortcuts,
   useScreenView,
 } from "../../phone-text"
+import { AssistPanel, MirrorTabs, ReaderView, RecognizeHint, type MirrorTab } from "../../phone-repair"
 import { usePhoneVoice } from "../../phone-voice"
+import { stopAssist } from "../../voice-actions"
 import { ScreenGestures } from "../../screen-gestures"
 import { stageSaid, type StageSaid } from "../../stage-said"
 import { useVoiceReady, VoiceBar, VoiceSetUp } from "../../voice-bar"
@@ -171,6 +173,8 @@ export function ScreenPage({
   const features = device.features
   const panel = useShellStatus().data?.prefs
   const { on: a11yOn, view, setView } = useScreenView()
+  const [tab, setTab] = useState<MirrorTab>("screen")
+  const [assist, setAssist] = useState<{ chat: string; goal: string }>()
   const stream = useDeviceStream(
     display,
     live && known && view !== "text",
@@ -289,7 +293,21 @@ export function ScreenPage({
     send: stream.send,
     onGlobal: pressGlobal,
     onInput: present,
+    display,
+    intent: understandsRequests(panel),
+    onReader: () => {
+      setView("text")
+      setTab("reader")
+    },
+    onAssist: (chat, goal) => setAssist({ chat, goal }),
+    onStopAssist: () => {
+      if (assist) stopAssist(assist.chat)
+      setAssist(undefined)
+    },
   })
+  const assistPanel = assist ? (
+    <AssistPanel chat={assist.chat} goal={assist.goal} onClose={() => setAssist(undefined)} />
+  ) : null
   const voiceBar =
     !live || !phoneVoice.known ? null : phoneVoice.ready ? (
       <VoiceBar voice={phoneVoice.voice} disabled={!canAct} />
@@ -311,9 +329,18 @@ export function ScreenPage({
           </Callout>
         ) : null}
         <MirrorNotes mirror={mirror} yours={yours} agent={driver.agent} />
+        {assistPanel}
         <PhoneButtons onPress={pressGlobal} disabled={!live || !canAct} />
+        <MirrorTabs tab={tab} onTab={setTab} />
         <Panel padding="lg">
-          <PhoneMirror mirror={mirror} layout="text" canAct={canAct} />
+          {tab === "reader" ? (
+            <ReaderView display={display} />
+          ) : (
+            <div className="grid gap-3">
+              <RecognizeHint mirror={mirror} canAct={canAct} allowed={recognizesScreens(panel)} />
+              <PhoneMirror mirror={mirror} layout="text" canAct={canAct} />
+            </div>
+          )}
         </Panel>
         {live ? <NotificationFeed live={live} /> : null}
         <ShortcutList prefs={panel} />
@@ -462,6 +489,7 @@ export function ScreenPage({
         {live ? (
           <>
             {voiceBar}
+            {view === "text" ? null : assistPanel}
             <ScreenGestures stream={stream} disabled={!yours} onInput={present} />
             {list.length > 1 ? (
               <SegmentedControl

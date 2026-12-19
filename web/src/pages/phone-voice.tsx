@@ -1,19 +1,31 @@
 import { findNode, GridOverlay, NumberOverlay, projectInto } from "@popcan/ui"
 import { useState, type ReactNode } from "react"
-import { devicesInputDictate, type DevicesInputDictateRequest } from "../api/api.gen"
+import {
+  a11yStatus,
+  devicesAppsLaunch,
+  devicesInputDictate,
+  voiceIntent,
+  type DevicesInputDictateRequest,
+  type VoiceChoice,
+  type VoiceIntent,
+} from "../api/api.gen"
+import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
-import type { GlobalAction } from "../lib/a11y-mirror"
+import type { AppCommand, GlobalAction } from "../lib/a11y-mirror"
 import { announce } from "../lib/announcer"
 import type { Size, StreamInput } from "../lib/device-stream"
 import { gestureInput } from "../lib/gestures"
 import { GRID_DEPTH, gridPoint, hasCell, resized, voiceTargets, type Grid } from "../lib/phone-voice"
 import type { A11yMirror } from "../lib/use-a11y-mirror"
 import { useVoice, type Voice } from "../lib/use-voice"
-import { match, type Command } from "../lib/voice-grammar"
+import { match, personal, type Command } from "../lib/voice-grammar"
+import { speak } from "../lib/voice-speak"
 import { useVoiceReady, voiceGrammar } from "./voice-bar"
+import { answerByVoice, fillCode, startAssist, usePersonalPhrases } from "./voice-actions"
 
 const GLOBALS = new Set<Command["kind"]>(["back", "home", "recents", "notifications"])
+const FREE = new Set<Command["kind"]>(["stop", "sleep", "wake", "none", "confirm", "assist", "recognize", "reader"])
 
 export interface PhoneVoiceOptions {
   mirror: A11yMirror
@@ -24,6 +36,14 @@ export interface PhoneVoiceOptions {
   send: (input: StreamInput) => void
   onGlobal: (a: GlobalAction) => void
   onInput: () => void
+  display: number
+  /** voice.intent: a phrase no command fits goes to the model of the fast role. */
+  intent: boolean
+  onReader?: () => void
+  /** An assist run started on a goal the owner said. */
+  onAssist?: (chat: string, goal: string) => void
+  /** Stops the running assist, when there is one. */
+  onStopAssist?: () => void
 }
 
 export interface PhoneVoice {
@@ -33,12 +53,19 @@ export interface PhoneVoice {
   overlay: ReactNode
 }
 
+function say(text: string) {
+  announce(text, "assertive")
+  void speak(text).catch(() => undefined)
+}
+
 /** Voice commands for the phone's screen: the panel matches each phrase itself, no model is asked what it means. */
 export function usePhoneVoice(o: PhoneVoiceOptions): PhoneVoice {
   const { ready, known } = useVoiceReady()
   const [numbers, setNumbers] = useState(false)
   const [grid, setGrid] = useState<Grid>()
   const [asleep, setAsleep] = useState(false)
+  const [choices, setChoices] = useState<VoiceChoice[]>()
+  const phrases = usePersonalPhrases()
   const targets = voiceTargets(o.mirror.windows)
 
   const dictate = (action: DevicesInputDictateRequest["action"], text?: string) => {
@@ -58,10 +85,83 @@ export function usePhoneVoice(o: PhoneVoiceOptions): PhoneVoice {
     o.onInput()
     setNumbers(false)
   }
-  const run = (c: Command) => {
+  const launch = (pkg: string, label: string) => {
+    announce(t("a11y.voice.intent.opening", { app: label }))
+    devicesAppsLaunch({ package: pkg }, { display: o.display }).then(o.onInput, () =>
+      announce(t("a11y.mirror.error.failed")),
+    )
+  }
+  const choose = (c: VoiceChoice) => {
+    setChoices(undefined)
+    if (c.app) return launch(c.app.package, c.app.label)
+    if (c.node) return tapTarget(c.node.id, false)
+  }
+  const command = (c: AppCommand) => {
+    if (c.id) return tapTarget(c.id, false)
+    if (c.gesture) {
+      o.mirror.gesture(c.gesture)
+      o.onInput()
+    }
+  }
+  const assist = (goal: string) => {
+    if (!goal.trim()) return announce(t("a11y.voice.nothing"))
+    void startAssist(goal).then((chat) => chat && o.onAssist?.(chat, goal))
+  }
+  const perform = (i: VoiceIntent, phrase: string) => {
+    switch (i.kind) {
+      case "app":
+        return i.app ? launch(i.app.package, i.app.label) : announce(t("a11y.voice.intent.none"))
+      case "act":
+        if (!i.node) return announce(t("a11y.voice.intent.none"))
+        return tapTarget(i.node.id, i.action === "longClick")
+      case "type":
+        return i.text ? dictate("type", i.text) : undefined
+      case "scroll": {
+        const dir = i.direction ?? "down"
+        const kind =
+          dir === "up" ? "scrollUp" : dir === "down" ? "scrollDown" : dir === "left" ? "scrollLeft" : "scrollRight"
+        const input = o.size ? gestureInput(kind, o.size) : null
+        if (input) {
+          o.send(input)
+          o.onInput()
+        }
+        return
+      }
+      case "choose": {
+        const list = (i.choices ?? []).slice(0, 5)
+        if (list.length === 0) return announce(t("a11y.voice.intent.none"))
+        setChoices(list)
+        const options = list
+          .map((c, n) => t("a11y.voice.intent.option", { number: n + 1, name: c.app?.label ?? c.node?.name ?? "" }))
+          .join(", ")
+        return say(t("a11y.voice.intent.choose", { options }))
+      }
+      case "goal":
+        return assist(phrase)
+      default:
+        return announce(t("a11y.voice.intent.none"))
+    }
+  }
+  const understand = (phrase: string) => {
+    announce(t("a11y.voice.intent.thinking"))
+    const nodes = targets.slice(0, 300).map((x) => {
+      const n = findNode(o.mirror.windows, x.id)
+      return { id: x.id, name: (x.name ?? "").slice(0, 500), role: n?.role ?? "button" }
+    })
+    voiceIntent({ phrase: phrase.slice(0, 500), nodes }).then(
+      (i) => perform(i, phrase),
+      async (e: unknown) => {
+        if (e instanceof ApiError && e.status === 409) {
+          const s = await a11yStatus().catch(() => undefined)
+          return announce(t(s?.fast.problem === "cloud" ? "a11y.voice.intent.cloud" : "a11y.voice.intent.unset"))
+        }
+        announce(t("a11y.voice.intent.failed"))
+      },
+    )
+  }
+  const run = (c: Command, phrase: string) => {
     if (asleep && c.kind !== "wake") return
-    if (!o.canAct && c.kind !== "stop" && c.kind !== "sleep" && c.kind !== "wake" && c.kind !== "none")
-      return announce(t("a11y.voice.notYours"))
+    if (!o.canAct && !FREE.has(c.kind)) return announce(t("a11y.voice.notYours"))
     if (GLOBALS.has(c.kind)) {
       o.onGlobal(c.kind as GlobalAction)
       return
@@ -71,6 +171,8 @@ export function usePhoneVoice(o: PhoneVoiceOptions): PhoneVoice {
         voice.stop()
         setNumbers(false)
         setGrid(undefined)
+        setChoices(undefined)
+        o.onStopAssist?.()
         return announce(t("a11y.voice.stopped"))
       case "sleep":
         setAsleep(true)
@@ -110,9 +212,27 @@ export function usePhoneVoice(o: PhoneVoiceOptions): PhoneVoice {
         return dictate("send")
       case "type":
         return c.text ? dictate("type", c.text) : undefined
+      case "fillCode":
+        return void fillCode()
+      case "recognize":
+        return o.mirror.recognize()
+      case "reader":
+        return o.onReader?.()
+      case "confirm":
+        return void answerByVoice(c.code, c.allow)
+      case "assist":
+        return assist(c.goal)
+      case "appCommand": {
+        const own = o.mirror.commands[c.index]
+        return own ? command(own) : announce(t("a11y.voice.gone"))
+      }
       case "gridCell":
       case "tapNumber": {
         const n = c.kind === "gridCell" ? c.cell : c.number
+        if (choices && !grid) {
+          const picked = choices[n - 1]
+          return picked ? choose(picked) : announce(t("a11y.voice.noNumber", { number: n }))
+        }
         if (grid) {
           if (!hasCell(grid.rows, n)) return announce(t("a11y.voice.noSquare", { number: n }))
           const path = [...grid.path, n]
@@ -130,15 +250,22 @@ export function usePhoneVoice(o: PhoneVoiceOptions): PhoneVoice {
         setNumbers(true)
         return announce(t("a11y.voice.ambiguous", { count: c.ids.length }))
       default:
+        if (o.intent && o.canAct && phrase.trim()) return understand(phrase)
         return announce(t("a11y.voice.nothing"))
     }
   }
 
   const voice = useVoice({
     keys: ready,
-    onPhrase: (text) => {
-      const screen = { targets: targets.map((x) => ({ id: x.id, name: x.name ?? "" })), grid: grid !== undefined }
-      run(match(text, voiceGrammar(), screen))
+    onStopKey: o.onStopAssist,
+    onPhrase: (said) => {
+      const text = personal(said, phrases)
+      const screen = {
+        targets: targets.map((x) => ({ id: x.id, name: x.name ?? "" })),
+        grid: grid !== undefined,
+        commands: o.mirror.commands.map((x) => x.phrase),
+      }
+      run(match(text, voiceGrammar(), screen), text)
     },
   })
 

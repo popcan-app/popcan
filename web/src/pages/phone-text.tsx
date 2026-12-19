@@ -35,6 +35,7 @@ import type { A11yMirror } from "../lib/use-a11y-mirror"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { useShellStatus } from "../shell/status"
+import { FixDialog } from "./phone-repair"
 
 const VIEWS: readonly ScreenView[] = ["video", "text", "both"]
 const NOTES_MS = 10_000
@@ -99,34 +100,39 @@ export function PhoneMirror({
   canAct: boolean
 }) {
   const node = (id: string) => findNode(mirror.windows, id)
+  const [fixing, setFixing] = useState<string>()
   return (
-    <DeviceA11yMirror
-      {...kitProps.deviceA11yMirror}
-      labels={{
-        ...kitProps.deviceA11yMirror.labels,
-        paused: (app) => t("a11y.mirror.excluded", { app: app || "none" }),
-      }}
-      windows={mirror.windows}
-      layout={layout}
-      project={size ? projectInto(size) : undefined}
-      focusId={mirror.focusId}
-      paused={mirror.paused}
-      pausedApp={mirror.pausedApp}
-      truncated={mirror.truncated}
-      onAct={(id, action, args) => {
-        const n = node(id)
-        if (n && canAct) mirror.act(n, action, args)
-        else if (!canAct) announce(t("a11y.mirror.error.readOnly"), "assertive")
-      }}
-      onFocus={(id) => {
-        const n = node(id)
-        if (n && canAct && mirror.source === "bridge") mirror.act(n, "focus")
-      }}
-      onNeedMore={(direction, scroller) => {
-        const n = node(scroller)
-        if (n && canAct) mirror.act(n, direction === "forward" ? "scrollForward" : "scrollBackward")
-      }}
-    />
+    <>
+      {fixing ? <FixDialog mirror={mirror} id={fixing} onClose={() => setFixing(undefined)} /> : null}
+      <DeviceA11yMirror
+        {...kitProps.deviceA11yMirror}
+        labels={{
+          ...kitProps.deviceA11yMirror.labels,
+          paused: (app) => t("a11y.mirror.excluded", { app: app || "none" }),
+        }}
+        windows={mirror.windows}
+        layout={layout}
+        project={size ? projectInto(size) : undefined}
+        focusId={mirror.focusId}
+        paused={mirror.paused}
+        pausedApp={mirror.pausedApp}
+        truncated={mirror.truncated}
+        onAct={(id, action, args) => {
+          const n = node(id)
+          if (n && canAct) mirror.act(n, action, args)
+          else if (!canAct) announce(t("a11y.mirror.error.readOnly"), "assertive")
+        }}
+        onFocus={(id) => {
+          const n = node(id)
+          if (n && canAct && mirror.source === "bridge") mirror.act(n, "focus")
+        }}
+        onNeedMore={(direction, scroller) => {
+          const n = node(scroller)
+          if (n && canAct) mirror.act(n, direction === "forward" ? "scrollForward" : "scrollBackward")
+        }}
+        onFixLabel={setFixing}
+      />
+    </>
   )
 }
 

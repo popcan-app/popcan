@@ -67,6 +67,7 @@ import { SignInPanel } from "./sign-in-panel"
 import { skillPath } from "./skills-model"
 import { taskPath } from "./tasks-model"
 import { kitProps } from "../i18n/kit.gen"
+import { spokenCode } from "./repair-model"
 
 type Filter = "all" | "needs" | "app" | "agent"
 
@@ -189,7 +190,11 @@ function Detail({
             details={item.details || item.payment || item.limit ? <ApprovalDetails item={item} /> : undefined}
             now={now}
             expiresAt={(item.expiresAt ?? 0) * 1000}
-            footnote={t("inbox.approval.footnote")}
+            footnote={
+              item.voiceCode
+                ? `${t("inbox.approval.footnote")} ${t("a11y.voice.confirm.hint", { code: spokenCode(item.voiceCode) })}`
+                : t("inbox.approval.footnote")
+            }
             disabled={busy}
             onAllow={() => run(inboxDecide({ id: item.id }, { decision: "allow-once", nonce: item.nonce ?? "" }))}
             onDeny={() => run(inboxDecide({ id: item.id }, { decision: "deny", nonce: item.nonce ?? "" }))}

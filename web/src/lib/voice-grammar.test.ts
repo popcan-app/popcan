@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test"
 import {
+  codeOf,
   grammarOf,
   match,
   normalize,
   numberOf,
+  personal,
   phonetic,
   similarity,
   type Phrase,
@@ -30,9 +32,15 @@ const english: Record<Phrase | Prefix, string> = {
   deleteWord: "delete word | delete that",
   newLine: "new line",
   send: "send | send it",
+  fillCode: "fill code | enter the code",
+  recognize: "recognize screen",
+  reader: "reader | read page",
   tap: "tap | click | press | open",
   longPress: "long press | press and hold",
   type: "type | write",
+  confirm: "confirm | allow",
+  deny: "deny | refuse",
+  assist: "assist | help me",
 }
 
 const g = grammarOf({
@@ -148,4 +156,43 @@ test("a hundred phrases take far less than the budget", () => {
   const start = performance.now()
   for (let i = 0; i < 100; i++) match("tap item number 250", g, big)
   expect((performance.now() - start) / 100).toBeLessThan(50)
+})
+
+test("an approval is confirmed only by its two digits after the fixed word", () => {
+  expect(match("confirm 4 2", g, screen)).toEqual({ kind: "confirm", code: "42", allow: true })
+  expect(match("Confirm four two.", g, screen)).toEqual({ kind: "confirm", code: "42", allow: true })
+  expect(match("deny forty two", g, screen)).toEqual({ kind: "confirm", code: "42", allow: false })
+  expect(match("confirm it", g, screen)).toEqual({ kind: "none" })
+  expect(match("confirm 4 0", g, screen)).toEqual({ kind: "none" })
+  expect(codeOf("9 9", g)).toBe("99")
+  expect(codeOf("ten", g)).toBeUndefined()
+  expect(codeOf("1 2 3", g)).toBeUndefined()
+})
+
+test("assist takes the goal as it was said", () => {
+  expect(match("Help me book a table for two", g, screen)).toEqual({ kind: "assist", goal: "book a table for two" })
+})
+
+test("the new fixed commands are commands", () => {
+  expect(match("fill code", g, screen)).toEqual({ kind: "fillCode" })
+  expect(match("recognize screen", g, screen)).toEqual({ kind: "recognize" })
+  expect(match("read page", g, screen)).toEqual({ kind: "reader" })
+})
+
+test("an app's own voice command wins over a name on the screen, never over stop", () => {
+  const own: Screen = { ...screen, commands: ["fire", "jump"] }
+  expect(match("fire", g, own)).toEqual({ kind: "appCommand", index: 0 })
+  expect(match("Jump!", g, own)).toEqual({ kind: "appCommand", index: 1 })
+  expect(match("stop", g, { ...screen, commands: ["stop"] })).toEqual({ kind: "stop" })
+})
+
+test("the owner's own phrases stand for what they mean", () => {
+  const mine = [
+    { said: "gow bak", means: "go back" },
+    { said: "nex", means: "scroll down" },
+  ]
+  expect(personal("Gow bak", mine)).toBe("go back")
+  expect(personal("nex", mine)).toBe("scroll down")
+  expect(personal("open the door", mine)).toBe("open the door")
+  expect(match(personal("gow bak", mine), g, screen)).toEqual({ kind: "back" })
 })
