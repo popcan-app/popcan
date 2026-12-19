@@ -68,12 +68,14 @@ func Checks() []Check {
 			return Result{Status: Warn, Detail: "nft_tproxy is not loaded; UDP routes and QUIC interception are off"}
 		}},
 		{ID: "memory", Run: func(p Probe) Result {
-			kb := memAvailableKB(p)
+			total, swap, kb := meminfoKB(p, "MemTotal:"), meminfoKB(p, "SwapTotal:"), meminfoKB(p, "MemAvailable:")
 			switch {
 			case kb == 0:
 				return Result{Status: Warn, Detail: "cannot read /proc/meminfo"}
+			case total > 0 && total+swap < bootFloorKB && !overcommitAlways(p):
+				return Result{Status: Fail, Detail: fmt.Sprintf("%d MiB of RAM and %d MiB of swap; Android reserves 1.5 GiB at boot and never starts below %d MiB of RAM plus swap: use at least 2 GiB of RAM", total/1024, swap/1024, bootFloorKB/1024)}
 			case kb < 3*1024*1024:
-				return Result{Status: Warn, Detail: fmt.Sprintf("%d MiB available; a device needs about 2 GiB plus 450 MiB per extra display", kb/1024)}
+				return Result{Status: Warn, Detail: fmt.Sprintf("%d MiB available; one phone runs from 2 GiB of RAM, but below about 3 GiB Android closes background apps under load; each extra display adds about 450 MiB", kb/1024)}
 			}
 			return Result{Status: OK, Detail: fmt.Sprintf("%d MiB available", kb/1024)}
 		}},
@@ -107,13 +109,20 @@ func procHas(p Probe, path, name string) bool {
 	return false
 }
 
-func memAvailableKB(p Probe) int {
+const bootFloorKB = 1792 * 1024
+
+func overcommitAlways(p Probe) bool {
+	b, err := p.ReadFile("/proc/sys/vm/overcommit_memory")
+	return err == nil && strings.TrimSpace(string(b)) == "1"
+}
+
+func meminfoKB(p Probe, key string) int {
 	b, err := p.ReadFile("/proc/meminfo")
 	if err != nil {
 		return 0
 	}
 	for line := range strings.SplitSeq(string(b), "\n") {
-		if rest, ok := strings.CutPrefix(line, "MemAvailable:"); ok {
+		if rest, ok := strings.CutPrefix(line, key); ok {
 			var kb int
 			_, _ = fmt.Sscanf(strings.TrimSpace(rest), "%d", &kb)
 			return kb

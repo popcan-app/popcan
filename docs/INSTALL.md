@@ -7,7 +7,7 @@ Popcan runs as one container next to the phone it starts on the same Docker host
 - Linux on amd64 or arm64 with Docker 24+ or Podman 5+ (on Alpine Linux, the installer sets up lightweight Podman with a Docker-compatible socket at `/var/run/docker.sock` by default; on Debian and Ubuntu, it installs `docker.io` unless `POPCAN_ENGINE=podman` is set).
 - binder in the kernel: built-in `CONFIG_ANDROID_BINDER_IPC=y` / `CONFIG_ANDROID_BINDERFS=y` (present in Alpine's `linux-lts`, which the installer switches to if running `linux-virt`) or the `binder_linux` module (on Ubuntu from `linux-modules-extra-$(uname -r)`, which the installer adds). Without binder Android cannot start; `popcan doctor` says so.
 - cgroup v2 unified hierarchy (`rc_cgroup_mode="unified"` on Alpine OpenRC), PSI (`/proc/pressure`; `psi=1` on Alpine `linux-lts`, enabled automatically by `install.sh` and `deploy/lima.yaml`), and `nft_tproxy` for UDP routes.
-- About 2 GiB of memory per running phone (plus ~450 MiB per extra active display) and ~3 GiB of disk for the device image.
+- At least 2 GiB of RAM and 10 GB of disk for one phone, 4 GiB and 20 GB recommended (plus ~450 MiB per extra active display); the measurements behind these numbers are in [REQUIREMENTS.md](REQUIREMENTS.md).
 
 Nothing else on the host changes: the phone runs unprivileged with only the capabilities Android needs.
 

@@ -1,6 +1,14 @@
 # deploy
 
-How a host gets ready for Popcan: `install.sh` for a Linux server, `lima.yaml` for a VM on macOS. The steps for owners are in [docs/INSTALL.md](../docs/INSTALL.md); this file says what both leave on the host and what they guarantee.
+How a host gets ready for Popcan: `install.sh` for a Linux server, `lima.yaml` for a VM on macOS. The steps for owners are in [docs/INSTALL.md](../docs/INSTALL.md), the machine one phone needs, measured, in [docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md); this file says what both leave on the host and what they guarantee.
+
+## Podman's engine settings are a drop-in
+
+On Podman the installer writes `/etc/containers/containers.conf.d/popcan-engine.conf` (`netavark` with the `nftables` firewall driver, `crun`, `k8s-file` logs, `bridge` networking) every time it runs, whether or not the distribution ships its own `containers.conf`; Alpine 3.24's `podman` package does, and without the drop-in netavark falls back to `iptables`, which is not installed (DECISIONS 174). `uninstall --purge` removes it.
+
+## Memory
+
+`popcan-memory` turns half of the RAM into zram (`POPCAN_ZRAM_PERCENT`, default 50). On 2 GiB hosts a phone keeps 200-380 MiB in it, compressed into about 100 MiB; from 4 GiB almost nothing. `popcan doctor` fails a host whose RAM plus swap is under 1792 MiB, where Android cannot reserve the 1.5 GiB it asks for at boot (DECISIONS 174, [docs/REQUIREMENTS.md](../docs/REQUIREMENTS.md)).
 
 ## Logs: at most about 8 MiB, emptied after 3 quiet days
 

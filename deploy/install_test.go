@@ -425,6 +425,7 @@ func TestPurgeRemovesWhatTheInstallerWrote(t *testing.T) {
 	paths := strings.Fields(out)
 	for _, want := range []string{
 		"/etc/containers/containers.conf.d/popcan-logs.conf",
+		"/etc/containers/containers.conf.d/popcan-engine.conf",
 		"/etc/systemd/journald.conf.d/popcan.conf",
 		"/etc/periodic/hourly/popcan-logs",
 		"/etc/periodic/daily/popcan-clean",
@@ -457,6 +458,15 @@ func TestPodmanDropIn(t *testing.T) {
 		t.Fatal(out)
 	}
 	golden(t, "podman-logs.conf", read(t, filepath.Join(dir, "popcan-logs.conf")))
+}
+
+func TestPodmanEngineDropInIsWrittenBesideTheDistributionFile(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "containers.conf.d")
+	write(t, filepath.Join(filepath.Dir(dir), "containers.conf"), "[network]\nnetwork_backend = \"netavark\"\n")
+	if code, out := run(t, "write_podman_engine", dir); code != 0 {
+		t.Fatal(out)
+	}
+	golden(t, "podman-engine.conf", read(t, filepath.Join(dir, "popcan-engine.conf")))
 }
 
 func TestSystemdTimers(t *testing.T) {

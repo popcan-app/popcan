@@ -39,23 +39,26 @@ configure_podman_common() {
 unqualified-search-registries = ["docker.io"]
 short-name-mode = "permissive"
 CONF
-	[ -f /etc/containers/containers.conf ] || cat >/etc/containers/containers.conf <<'CONF'
+	write_podman_engine /etc/containers/containers.conf.d
+	write_podman_log_caps /etc/containers/containers.conf.d
+}
+
+write_podman_engine() {
+	mkdir -p "$1"
+	cat >"$1/popcan-engine.conf" <<'CONF'
 [containers]
 log_driver = "k8s-file"
-log_size_max = 1048576
 netns = "bridge"
 
 [engine]
 runtime = "crun"
 events_logger = "file"
-events_logfile_max_size = "1m"
 num_locks = 2048
 
 [network]
 network_backend = "netavark"
 firewall_driver = "nftables"
 CONF
-	write_podman_log_caps /etc/containers/containers.conf.d
 }
 
 write_podman_log_caps() {
@@ -988,7 +991,8 @@ purge_paths() {
 		/usr/local/sbin/popcan-logs /usr/local/sbin/popcan-clean \
 		/etc/systemd/system/popcan-logs.service /etc/systemd/system/popcan-logs.timer \
 		/etc/systemd/system/popcan-clean.service /etc/systemd/system/popcan-clean.timer \
-		/etc/containers/containers.conf.d/popcan-logs.conf /etc/systemd/journald.conf.d/popcan.conf
+		/etc/containers/containers.conf.d/popcan-logs.conf /etc/containers/containers.conf.d/popcan-engine.conf \
+		/etc/systemd/journald.conf.d/popcan.conf
 }
 
 uninstall() {
