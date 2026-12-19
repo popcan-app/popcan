@@ -19,6 +19,7 @@ import {
 } from "@popcan/ui"
 import type { LookId } from "@popcan/tokens/looks"
 import {
+  Accessibility as AccessibilityGlyph,
   Bell,
   Box,
   Download,
@@ -27,6 +28,7 @@ import {
   HardDriveDownload,
   KeyRound,
   Link,
+  Mic,
   Plug,
   Search,
   Settings as SettingsGlyph,
@@ -54,6 +56,7 @@ import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { useShellStatus } from "../shell/status"
 import { Access, Security } from "./settings-account"
+import { Accessibility, Voice } from "./settings-accessibility"
 import { Integrations } from "./settings-integrations"
 import { Choice, Mono, Muted, Seg, TextSetting, Toggle, type Guarded } from "./settings-parts"
 import { supportedZones, timeZones } from "./settings-model"
@@ -63,6 +66,8 @@ import { Network, Notify, PopcanLink, Privacy, Storage } from "./settings-system
 type CategoryId =
   | "general"
   | "appearance"
+  | "accessibility"
+  | "voice"
   | "security"
   | "access"
   | "network"
@@ -108,6 +113,20 @@ function categories(): Category[] {
       icon: <Wand />,
       keywords: t("settings.nav.appearance.keywords"),
       intro: t("settings.panel.appearance.intro"),
+    },
+    {
+      id: "accessibility",
+      label: t("settings.nav.accessibility.label"),
+      icon: <AccessibilityGlyph />,
+      keywords: t("settings.nav.accessibility.keywords"),
+      intro: t("settings.nav.accessibility.intro"),
+    },
+    {
+      id: "voice",
+      label: t("settings.nav.voice.label"),
+      icon: <Mic />,
+      keywords: t("settings.nav.voice.keywords"),
+      intro: t("settings.nav.voice.intro"),
     },
     {
       id: "security",
@@ -542,6 +561,10 @@ function Body({ id, s, now, guarded }: { id: CategoryId; s: Settings; now: numbe
       return <General s={s} />
     case "appearance":
       return <Appearance s={s} />
+    case "accessibility":
+      return <Accessibility s={s} guarded={guarded} />
+    case "voice":
+      return <Voice s={s} guarded={guarded} />
     case "security":
       return <Security s={s} now={now} guarded={guarded} />
     case "access":
