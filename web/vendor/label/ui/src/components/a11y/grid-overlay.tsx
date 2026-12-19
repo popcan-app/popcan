@@ -1,5 +1,13 @@
 import { ZoomOut } from "lucide-react"
-import { useEffect, useEffectEvent, useState, type ComponentProps, type KeyboardEvent, type MouseEvent } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ComponentProps,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react"
 import { cn } from "../../lib/utils"
 
 export interface GridArea {
@@ -113,9 +121,20 @@ function GridOverlay({
     else if (state === "pick") commit(digits, tap)
     else setEntry({ key: pathKey, typed: digits, tap })
   }
-  const back = () => {
+  const refocus = useRef<{ root: HTMLElement; cell: number; from: string }>(undefined)
+  useEffect(() => {
+    const target = refocus.current
+    if (!target || target.from === pathKey) return
+    refocus.current = undefined
+    target.root.querySelector<HTMLElement>(`[data-cell="${target.cell}"]`)?.focus()
+  }, [pathKey])
+  const back = (from: EventTarget | null) => {
     clear()
-    if (path.length > 0) onZoom(path.slice(0, -1))
+    if (path.length === 0) return
+    const button = from instanceof HTMLElement ? from.closest<HTMLElement>('[data-slot="grid-overlay-back"]') : null
+    const root = button?.closest<HTMLElement>('[data-slot="grid-overlay"]')
+    if (root && path.length === 1) refocus.current = { root, cell: path[0] ?? 1, from: pathKey }
+    onZoom(path.slice(0, -1))
   }
   const hint = path.length > 0 ? `${last ? l.tapHint : l.zoomHint}. ${l.backHint}` : last ? l.tapHint : l.zoomHint
   const shades = [
@@ -155,7 +174,7 @@ function GridOverlay({
           if (!pending && path.length === 0) return
           event.preventDefault()
           if (pending) setEntry({ ...current, typed: typed.slice(0, -1), tap: typed.length > 1 && current.tap })
-          else back()
+          else back(event.target)
           return
         }
         const digit = /^[0-9]$/.exec(event.key)?.[0] ?? /^(?:Digit|Numpad)([0-9])$/.exec(event.code)?.[1]
@@ -226,7 +245,7 @@ function GridOverlay({
           data-slot="grid-overlay-back"
           aria-keyshortcuts="Backspace"
           className="absolute end-2 top-2 inline-flex min-h-8 items-center gap-1.5 rounded-md bg-foreground px-2.5 text-sm font-medium text-background shadow-float outline-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          onClick={back}
+          onClick={(event) => back(event.currentTarget)}
         >
           <ZoomOut aria-hidden className="size-4" />
           {l.back}
