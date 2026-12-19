@@ -629,6 +629,16 @@ function CallsTab({
           />
         </SettingsRow>
         <CallsToText mode={settings.value("calls.transcribe")} onChange={(v) => put("calls.transcribe", v)} />
+        <SettingsRow
+          label={t("inbox.calls.settings.captions.label")}
+          description={t("inbox.calls.settings.captions.description")}
+        >
+          <Switch
+            aria-label={t("inbox.calls.settings.captions.label")}
+            checked={on("calls.captions")}
+            onCheckedChange={(v) => put("calls.captions", String(v))}
+          />
+        </SettingsRow>
         <SettingsRow label={t("inbox.calls.settings.spam")} description={t("numbersp.spam.description")}>
           <Switch
             aria-label={t("inbox.calls.settings.spam")}

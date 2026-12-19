@@ -16,7 +16,19 @@ import {
   StageOverlay,
   type LauncherApp,
 } from "@popcan/ui"
-import { Camera, Ellipsis, Mic, MicOff, Monitor, RotateCw, Trash2 } from "lucide-react"
+import {
+  Camera,
+  Captions,
+  CaptionsOff,
+  Ellipsis,
+  HandHelping,
+  Keyboard,
+  Mic,
+  MicOff,
+  Monitor,
+  RotateCw,
+  Trash2,
+} from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
   deviceRestart,
@@ -65,6 +77,7 @@ import {
   usePhoneShortcuts,
   useScreenView,
 } from "../../phone-text"
+import { HelpDialog, HelperBanner, PhoneCaptions, SayAloud } from "../../phone-hearing"
 import { AssistPanel, MirrorTabs, ReaderView, RecognizeHint, type MirrorTab } from "../../phone-repair"
 import { usePhoneVoice } from "../../phone-voice"
 import { stopAssist } from "../../voice-actions"
@@ -175,6 +188,9 @@ export function ScreenPage({
   const { on: a11yOn, view, setView } = useScreenView()
   const [tab, setTab] = useState<MirrorTab>("screen")
   const [assist, setAssist] = useState<{ chat: string; goal: string }>()
+  const [captions, setCaptions] = useState(false)
+  const [saying, setSaying] = useState(false)
+  const [helping, setHelping] = useState(false)
   const stream = useDeviceStream(
     display,
     live && known && view !== "text",
@@ -308,6 +324,13 @@ export function ScreenPage({
   const assistPanel = assist ? (
     <AssistPanel chat={assist.chat} goal={assist.goal} onClose={() => setAssist(undefined)} />
   ) : null
+  const hearing =
+    live && (captions || saying) ? (
+      <>
+        {captions ? <PhoneCaptions onClose={() => setCaptions(false)} /> : null}
+        {saying ? <SayAloud disabled={!yours} onClose={() => setSaying(false)} /> : null}
+      </>
+    ) : null
   const voiceBar =
     !live || !phoneVoice.known ? null : phoneVoice.ready ? (
       <VoiceBar voice={phoneVoice.voice} disabled={!canAct} />
@@ -328,7 +351,9 @@ export function ScreenPage({
             ) : null}
           </Callout>
         ) : null}
-        <MirrorNotes mirror={mirror} yours={yours} agent={driver.agent} />
+        <HelperBanner />
+        <MirrorNotes mirror={mirror} yours={yours} agent={driver.agent} onHelp={() => setHelping(true)} />
+        {hearing}
         {assistPanel}
         <PhoneButtons onPress={pressGlobal} disabled={!live || !canAct} />
         <MirrorTabs tab={tab} onTab={setTab} />
@@ -380,6 +405,22 @@ export function ScreenPage({
                   {microphone.on ? t("devices.microphone.off") : t("devices.microphone.on")}
                 </DropdownMenuItem>
               ) : null}
+              {features.includes("audioOut") ? (
+                <DropdownMenuItem disabled={!live} onSelect={() => setCaptions(!captions)}>
+                  {captions ? <CaptionsOff aria-hidden /> : <Captions aria-hidden />}
+                  {captions ? t("devices.menu.captions.off") : t("devices.menu.captions.on")}
+                </DropdownMenuItem>
+              ) : null}
+              {features.includes("microphone") ? (
+                <DropdownMenuItem disabled={!live || !yours} onSelect={() => setSaying(true)}>
+                  <Keyboard aria-hidden />
+                  {t("devices.menu.say")}
+                </DropdownMenuItem>
+              ) : null}
+              <DropdownMenuItem disabled={!live} onSelect={() => setHelping(true)}>
+                <HandHelping aria-hidden />
+                {t("devices.menu.help")}
+              </DropdownMenuItem>
               {current?.popcan && display !== 0 ? (
                 <DropdownMenuItem
                   disabled={!live || !yours}
@@ -486,6 +527,8 @@ export function ScreenPage({
       )}
       <Page>
         <ErrorLine text={error ?? soundProblem ?? prefsError} />
+        {view === "text" ? null : <HelperBanner />}
+        {view === "text" ? null : hearing}
         {live ? (
           <>
             {voiceBar}
@@ -528,6 +571,7 @@ export function ScreenPage({
           </>
         ) : null}
       </Page>
+      {helping ? <HelpDialog display={display} onClose={() => setHelping(false)} /> : null}
       {removing ? (
         <Confirm
           danger

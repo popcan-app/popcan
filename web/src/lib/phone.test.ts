@@ -23,6 +23,17 @@ const call = {
 }
 
 describe("parsePhoneMessage", () => {
+  test("reads captions of a call", () => {
+    expect(parsePhoneMessage(JSON.stringify({ type: "caption", call: "tc_1", text: "hi" }))).toEqual({
+      type: "caption",
+      call: "tc_1",
+      text: "hi",
+      code: undefined,
+    })
+    expect(parsePhoneMessage(JSON.stringify({ type: "caption", call: "tc_1" }))).toBeUndefined()
+    expect(parsePhoneMessage(JSON.stringify({ type: "caption", text: "hi" }))).toBeUndefined()
+  })
+
   test("accepts state, answer and error", () => {
     expect(parsePhoneMessage(JSON.stringify({ type: "state", calls: [call] }))).toEqual({
       type: "state",
@@ -224,6 +235,26 @@ describe("PhoneClient", () => {
     expect(e.sockets).toHaveLength(2)
     e.c.stop()
     expect(e.timers).toHaveLength(1)
+  })
+
+  test("keeps the captions of live calls and says typed text", async () => {
+    const e = setup()
+    const ws = e.sockets[0]!
+    ws.push({ type: "state", calls: [{ ...call, status: "active", mine: true }] })
+    ws.push({ type: "caption", call: "tc_1", text: "please hold" })
+    await flush()
+    expect(e.c.snapshot().captions.map((c) => c.text)).toEqual(["please hold"])
+    ws.push({ type: "caption", call: "tc_1", code: "consent" })
+    await flush()
+    expect(e.c.snapshot().captionProblem).toEqual({ call: "tc_1", code: "consent" })
+    expect(e.c.say("tc_1", "  I will type  ")).toBe(true)
+    expect(ws.sent.at(-1)).toEqual({ type: "say", call: "tc_1", text: "I will type" })
+    expect(e.c.say("tc_1", " ")).toBe(false)
+    expect(e.c.say("tc_1", "x".repeat(1001))).toBe(false)
+    ws.push({ type: "state", calls: [{ ...call, id: "tc_2" }] })
+    ws.push({ type: "caption", call: "tc_2", text: "hello" })
+    await flush()
+    expect(e.c.snapshot().captions.map((c) => c.call)).toEqual(["tc_2"])
   })
 
   test("ignores garbage from the server", () => {

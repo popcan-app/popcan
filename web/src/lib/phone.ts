@@ -10,6 +10,7 @@ export type PhoneOut =
   | { type: "state"; calls: LiveCall[] }
   | { type: "answer"; call: string; sdp: string }
   | { type: "error"; call?: string; code: string }
+  | { type: "caption"; call: string; text?: string; code?: string }
 
 export type PhoneIn =
   | { type: "dial"; line: string; to: string; sdp: string }
@@ -17,6 +18,18 @@ export type PhoneIn =
   | { type: "decline" | "hangup"; call: string }
   | { type: "hold"; call: string; held: boolean }
   | { type: "dtmf"; call: string; digit: string }
+  | { type: "say"; call: string; text: string }
+
+export const MAX_SAY = 1000
+const MAX_CAPTION = 2000
+const MAX_CAPTIONS = 100
+
+export interface CallCaption {
+  id: string
+  call: string
+  text: string
+  at: number
+}
 
 const statuses = new Set(["ringing", "connecting", "active", "held", "ended"])
 
@@ -72,6 +85,13 @@ export function parsePhoneMessage(text: string): PhoneOut | undefined {
     case "answer":
       if (!str(o["call"], 64) || !str(o["sdp"], MAX_SDP) || o["sdp"] === "") return undefined
       return { type: "answer", call: o["call"], sdp: o["sdp"] }
+    case "caption": {
+      const { call, text: said, code } = o
+      if (!str(call, 64) || (said !== undefined && !str(said, MAX_CAPTION)) || (code !== undefined && !str(code, 32)))
+        return undefined
+      if (said === undefined && code === undefined) return undefined
+      return { type: "caption", call, text: said, code }
+    }
     case "error": {
       if (!str(o["code"], 32)) return undefined
       const call = o["call"]
@@ -144,13 +164,23 @@ export interface PhoneSnapshot {
   muted: boolean
   error?: string
   pending?: "dial" | "answer"
+  captions: CallCaption[]
+  captionProblem?: { call: string; code: string }
+}
+
+/** Adds a caption of a call and keeps the newest of the calls still listed. */
+export function withCaption(list: readonly CallCaption[], c: CallCaption, live: readonly LiveCall[]): CallCaption[] {
+  const ids = new Set(live.map((l) => l.id))
+  const next = [...list.filter((x) => ids.has(x.call)), c]
+  return next.length > MAX_CAPTIONS ? next.slice(next.length - MAX_CAPTIONS) : next
 }
 
 export class PhoneClient {
   private ws: SocketLike | undefined
   private pc: PeerLike | undefined
   private mic: MediaStream | undefined
-  private snap: PhoneSnapshot = { connected: false, calls: [], muted: false }
+  private snap: PhoneSnapshot = { connected: false, calls: [], muted: false, captions: [] }
+  private captionCount = 0
   private listeners = new Set<() => void>()
   private attempt = 0
   private timer: unknown
@@ -204,7 +234,7 @@ export class PhoneClient {
         if (this.ws !== ws) return
         this.ws = undefined
         this.endMedia()
-        this.set({ connected: false, calls: [], pending: undefined })
+        this.set({ connected: false, calls: [], pending: undefined, captions: [], captionProblem: undefined })
         if (this.closed) return
         this.timer = this.deps.setTimeout(() => this.connect(), reconnectDelay(this.attempt++))
       },
@@ -234,6 +264,12 @@ export class PhoneClient {
         } catch {
           this.fail("media")
         }
+        return
+      case "caption":
+        if (m.text) {
+          const c = { id: `k${++this.captionCount}`, call: m.call, text: m.text, at: Date.now() }
+          this.set({ captions: withCaption(this.snap.captions, c, this.snap.calls), captionProblem: undefined })
+        } else if (m.code) this.set({ captionProblem: { call: m.call, code: m.code } })
         return
       case "error":
         if (this.snap.pending) this.fail(m.code)
@@ -325,6 +361,12 @@ export class PhoneClient {
 
   digit(call: string, digit: string) {
     if (/^[0-9*#A-D]$/.test(digit)) this.send({ type: "dtmf", call, digit })
+  }
+
+  say(call: string, text: string): boolean {
+    const words = text.trim()
+    if (!words || words.length > MAX_SAY) return false
+    return this.send({ type: "say", call, text: words })
   }
 
   mute(muted: boolean) {

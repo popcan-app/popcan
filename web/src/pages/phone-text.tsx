@@ -137,7 +137,17 @@ export function PhoneMirror({
 }
 
 /** Notes above the text view: why it cannot act, what an older image leaves out, and the last failure. */
-export function MirrorNotes({ mirror, yours, agent }: { mirror: A11yMirror; yours: boolean; agent?: string }) {
+export function MirrorNotes({
+  mirror,
+  yours,
+  agent,
+  onHelp,
+}: {
+  mirror: A11yMirror
+  yours: boolean
+  agent?: string
+  onHelp?: () => void
+}) {
   const notes: ReactNode[] = []
   if (mirror.status === "connecting") notes.push(<p key="c">{t("a11y.mirror.connecting")}</p>)
   if (mirror.status === "closed") notes.push(<p key="f">{t("a11y.mirror.failed")}</p>)
@@ -151,9 +161,14 @@ export function MirrorNotes({ mirror, yours, agent }: { mirror: A11yMirror; your
   if (mirror.source === "tree") notes.push(<p key="o">{t("a11y.mirror.olderImage")}</p>)
   if (mirror.failure) {
     notes.push(
-      <p key="e" className="text-destructive">
-        {t(`a11y.mirror.error.${mirror.failure}`)}
-      </p>,
+      <div key="e" className="flex min-w-0 flex-wrap items-center gap-2">
+        <p className="text-destructive">{t(`a11y.mirror.error.${mirror.failure}`)}</p>
+        {mirror.failure === "secure" && onHelp ? (
+          <Button size="sm" variant="flat" onClick={onHelp}>
+            {t("a11y.help.open")}
+          </Button>
+        ) : null}
+      </div>,
     )
   }
   return notes.length ? <div className="grid min-w-0 gap-2 text-sm text-muted-foreground">{notes}</div> : null

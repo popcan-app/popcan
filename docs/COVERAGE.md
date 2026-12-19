@@ -676,6 +676,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Fix label in the mirror's context menu: name, role, hide and a voice command of one element (not in the design, DECISIONS 189) | /apps/phone/:part | a11y-fix-add | done |
 | panel: the Reader tab of the text view and Recognize screen (DECISIONS 189); recognition goes through the raw accessibility socket | /apps/phone/:part | devices-a11y-reader | done |
 | panel: the panel's microphone as the phone's microphone (More menu on the phone's screen); the microphone socket is raw | /apps/phone/:part | client, device-get | done |
+| panel: captions of the phone's sound under its screen with their history, and typed text said into the phone's microphone (not in the design, DECISIONS 190); the captions socket is raw | /apps/phone/:part | voice-status, devices-microphone-say | done |
+| panel: Accessibility, Hearing: captions of the phone's sound and visual alerts; visual alerts over every page from the shell's status (not in the design, DECISIONS 190) | /settings/:tab | settings-put, shell-status | done |
+| panel: Ask for help from the phone's menu and the text view's protected screen: mode, time, the link, its state, revoke and the last links; the helper's page at /help/<token> sits outside the panel's routes and its screen socket is raw (not in the design, DECISIONS 191) | /apps/phone/:part | help-create, help-list, help-revoke, help-visit, help-claim | done |
 
 ## Pages/Numbers
 

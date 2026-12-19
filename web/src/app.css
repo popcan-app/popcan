@@ -23,3 +23,21 @@
     --motion-k: 1;
   }
 }
+
+@keyframes popcan-alert-flash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+[data-slot="alert-frame"] {
+  animation: popcan-alert-flash 1s ease-in-out 3;
+}
+
+[data-slot="alert-frame"][data-still] {
+  animation: none;
+}

@@ -1,12 +1,23 @@
-import { Button, CallView, Callout, LineTag } from "@popcan/ui"
+import { Button, CallView, Callout, CaptionsPanel, Field, Input, LineTag } from "@popcan/ui"
 import { TriangleExclamationPoint } from "lucide-react"
-import { createContext, use, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
+import {
+  createContext,
+  use,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from "react"
 import { numbersOverview, type LiveCall } from "../api/api.gen"
 import { wsUrl } from "../api/request"
 import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { preciseClock } from "../lib/format"
 import {
   LIVE_PATH,
+  MAX_SAY,
   myCall,
   PhoneClient,
   preferG711,
@@ -121,6 +132,14 @@ const errorKeys: Readonly<Record<string, MessageKey>> = {
   paused: "callsp.dock.error.paused",
   invalid: "callsp.dock.error.invalid",
   media: "callsp.dock.error.media",
+  speakUnset: "callsp.dock.error.speakUnset",
+  speakCloud: "callsp.dock.error.speakCloud",
+  speakFailed: "callsp.dock.error.speakFailed",
+}
+
+const captionKeys: Readonly<Record<string, MessageKey>> = {
+  consent: "callsp.dock.captions.consent",
+  unset: "callsp.dock.captions.unset",
 }
 
 function errorText(code: string): string {
@@ -168,22 +187,60 @@ function DockCall({ client, call, snapshot }: { client: PhoneClient; call: LiveC
   const status = viewStatus(call, snapshot.pending !== undefined)
   const elapsed = call.answered ? Math.max(0, Math.floor(now / 1000) - call.answered) : 0
   return (
-    <CallView
-      {...kitProps.callView}
-      status={status}
-      name={call.name}
-      number={call.peer === "anonymous" ? t("callsp.anonymous") : call.peer}
-      line={line ? <LineTag accent={line.accent} label={line.label || line.number} /> : undefined}
-      elapsedSeconds={elapsed}
-      onAnswer={status === "ringing" ? () => void client.answer(call.id) : undefined}
-      onDecline={status === "ringing" ? () => client.decline(call.id) : undefined}
-      onHangUp={call.mine ? () => client.hangup(call.id) : undefined}
-      onDigit={call.mine && status === "active" ? (d) => client.digit(call.id, d) : undefined}
-      muted={snapshot.muted}
-      onMutedChange={call.mine ? (m) => client.mute(m) : undefined}
-      onHeldChange={
-        call.mine && (status === "active" || status === "held") ? (h) => client.hold(call.id, h) : undefined
-      }
-    />
+    <div className="grid min-w-0 gap-2">
+      <CallView
+        {...kitProps.callView}
+        status={status}
+        name={call.name}
+        number={call.peer === "anonymous" ? t("callsp.anonymous") : call.peer}
+        line={line ? <LineTag accent={line.accent} label={line.label || line.number} /> : undefined}
+        elapsedSeconds={elapsed}
+        onAnswer={status === "ringing" ? () => void client.answer(call.id) : undefined}
+        onDecline={status === "ringing" ? () => client.decline(call.id) : undefined}
+        onHangUp={call.mine ? () => client.hangup(call.id) : undefined}
+        onDigit={call.mine && status === "active" ? (d) => client.digit(call.id, d) : undefined}
+        muted={snapshot.muted}
+        onMutedChange={call.mine ? (m) => client.mute(m) : undefined}
+        onHeldChange={
+          call.mine && (status === "active" || status === "held") ? (h) => client.hold(call.id, h) : undefined
+        }
+      />
+      {status === "active" ? <CallHearing client={client} call={call} snapshot={snapshot} /> : null}
+    </div>
+  )
+}
+
+function CallHearing({ client, call, snapshot }: { client: PhoneClient; call: LiveCall; snapshot: PhoneSnapshot }) {
+  const [text, setText] = useState("")
+  const lines = snapshot.captions.filter((c) => c.call === call.id)
+  const problem = snapshot.captionProblem?.call === call.id ? snapshot.captionProblem.code : undefined
+  const say = (e: FormEvent) => {
+    e.preventDefault()
+    if (client.say(call.id, text)) setText("")
+  }
+  return (
+    <div className="grid min-w-0 gap-2 px-2 pb-2">
+      {lines.length > 0 || problem ? (
+        <CaptionsPanel
+          {...kitProps.captionsPanel}
+          lines={lines.map((l) => ({ id: l.id, text: l.text, time: preciseClock(l.at) }))}
+          status="live"
+          footer={
+            problem
+              ? t(Object.hasOwn(captionKeys, problem) ? captionKeys[problem]! : "callsp.dock.captions.failed")
+              : undefined
+          }
+          className="max-h-48"
+        />
+      ) : null}
+      <form className="flex min-w-0 items-end gap-2" onSubmit={say}>
+        <Field label={t("callsp.dock.say.label")} className="min-w-0 flex-1">
+          <Input value={text} maxLength={MAX_SAY} onChange={(e) => setText(e.target.value)} />
+        </Field>
+        <Button type="submit" size="sm" disabled={text.trim() === ""}>
+          {t("callsp.dock.say.send")}
+        </Button>
+      </form>
+    </div>
   )
 }

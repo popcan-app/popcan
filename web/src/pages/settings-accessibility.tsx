@@ -237,6 +237,30 @@ export function Accessibility({ s, guarded }: { s: Settings; guarded: Guarded })
           />
         </SettingsRow>
       </SettingsGroup>
+      <SettingsGroup title={t("settings.accessibility.hearing.title")}>
+        <SettingsRow
+          label={t("settings.accessibility.captions.label")}
+          description={t("settings.accessibility.captions.description")}
+        >
+          <Toggle
+            s={s}
+            k="a11y.captions"
+            label={t("settings.accessibility.captions.label")}
+            onChange={panel("a11y.captions")}
+          />
+        </SettingsRow>
+        <SettingsRow
+          label={t("settings.accessibility.visualAlerts.label")}
+          description={t("settings.accessibility.visualAlerts.description")}
+        >
+          <Toggle
+            s={s}
+            k="a11y.visualAlerts"
+            label={t("settings.accessibility.visualAlerts.label")}
+            onChange={panel("a11y.visualAlerts")}
+          />
+        </SettingsRow>
+      </SettingsGroup>
       <SettingsGroup title={t("settings.accessibility.time.title")}>
         <SettingsRow
           label={t("settings.accessibility.toastTimeout.label")}
