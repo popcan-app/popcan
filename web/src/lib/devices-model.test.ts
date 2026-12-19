@@ -13,8 +13,6 @@ import {
   readPlace,
   storagePercent,
   streamFps,
-  fpsChoices,
-  VIEWER_FPS,
 } from "./devices-model"
 
 function lease(over: Partial<Lease>): Lease {
@@ -161,12 +159,4 @@ test("only http and https URLs open in a browser window", () => {
   ]) {
     expect(browserURL(bad)).toBeNull()
   }
-})
-
-test("fpsChoices lists the options in order and keeps a value set elsewhere", () => {
-  expect(fpsChoices(VIEWER_FPS, "30")).toEqual([15, 24, 30])
-  expect(fpsChoices(VIEWER_FPS, "")).toEqual([15, 24, 30])
-  expect(fpsChoices(VIEWER_FPS, "20")).toEqual([15, 20, 24, 30])
-  expect(fpsChoices(VIEWER_FPS, "x")).toEqual([15, 24, 30])
-  expect(fpsChoices(VIEWER_FPS, "-1")).toEqual([15, 24, 30])
 })

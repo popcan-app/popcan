@@ -1,7 +1,7 @@
 import { AppAccessRow, Panel, SettingsSelect } from "@popcan/ui"
 import { t } from "../../../i18n"
 import { kitProps } from "../../../i18n/kit.gen"
-import { AGENT_FPS, fpsChoices, VIEWER_FPS } from "../../../lib/devices-model"
+import { AGENT_FPS, VIEWER_FPS } from "../../../lib/devices-model"
 import { useSettings } from "../../../lib/settings"
 import { ErrorLine, Title, useAct } from "../parts"
 
@@ -30,7 +30,7 @@ export function LiveScreenPanel() {
                 value={s.get(r.key) || undefined}
                 disabled={!s.ready || busy !== undefined}
                 onValueChange={(v) => act(r.key, () => s.put(r.key, v))}
-                options={fpsChoices(r.list, s.get(r.key)).map((n) => ({
+                options={r.list.map((n) => ({
                   value: String(n),
                   label: t("apps.phone.live.fps", { count: n }),
                 }))}

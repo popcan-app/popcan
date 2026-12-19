@@ -1690,3 +1690,12 @@ A review of 179 found ways the window could hurt the phone or keep its promises 
 - **A block list that failed in the window is retried hourly.** The scheduler took the age of the last saved copy and waited a week from it; a source `Refresh` failed on is now fetched `Retry` after the scheduler's next poll, and only a newer saved copy moves its next fetch out.
 - **Smaller ones.** The apps job counts the updates found, before installing them (it showed "Nothing to do" after installing five). The window is 1 to 6 hours in code as in 179. The panel says why Run now was refused, describes it, offers a start set off the half hour, and its strings no longer speak of the night. `internal/app` passes the clock.
 - **Kept as is.** The system update still boots a phone that was off to check the new image and stops it again: the owner's `upkeep.phoneImage` is the consent, and the panel's own update does the same. App compilation, stopping Android's idle compilation, moving the host's `popcan-clean` prune and updating the server's own image are still not done (179, "Not yet").
+
+## 184. The live screen's caps after review (2026-12-19, amends 182)
+
+A review of 180 and 182 found the panel and the docs still promising what 182 measured did not happen.
+
+- **The panel's texts.** "Fewer frames leave more of the server for apps and agents" and "nothing is drawn while nobody watches" are gone: a lower cap means less to encode and send while apps on the phone keep their pace, and with nobody watching the phone encodes and sends no picture (translations `apps.phone.live.*`).
+- **The devicesapi README** says what a lower cap saves and that it saves little of the phone's processor, and that a keyframe asked for on a still screen comes only with the next frame the phone draws, so the client keeps its last picture until then. Forcing a frame on a still screen is not attempted; it needs an image change nobody has measured.
+- **No option the server refuses.** The panel's frame-rate pickers listed a stored value outside their options too, but the server only stores values from `Options`, so they now list exactly the options.
+- **The device side** of 182 changed with it: the compositor no longer follows the slowest stream and the owner's touches boost it again (device DECISIONS 116). Nothing here depends on either.

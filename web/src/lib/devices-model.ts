@@ -34,12 +34,6 @@ export function streamFps(mode: DevicePrefs["mode"] | undefined): number {
 export const VIEWER_FPS = [15, 24, 30] as const
 export const AGENT_FPS = [5, 10, 15] as const
 
-export function fpsChoices(list: readonly number[], current: string): number[] {
-  const n = Number(current)
-  const all = Number.isInteger(n) && n > 0 && !list.includes(n) ? [...list, n] : [...list]
-  return all.toSorted((a, b) => a - b)
-}
-
 export function forwardsKeys(keyboard: DevicePrefs["keyboardMode"] | undefined): boolean {
   return keyboard === "passthrough"
 }
