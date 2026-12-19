@@ -48,7 +48,7 @@ export function DeviceScreen({
       aria-label={label}
       aria-describedby={keys ? hintId : undefined}
       tabIndex={0}
-      className="group relative flex size-full min-h-0 min-w-0 touch-none items-center justify-center bg-stage outline-none select-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group relative flex size-full min-h-0 min-w-0 touch-none items-center justify-center bg-stage outline-hidden select-none focus-visible:ring-2 focus-visible:ring-ring"
       onBlur={() => setActive(false)}
       onPointerDown={(e) => {
         const p = point(e)

@@ -57,7 +57,7 @@ function PageCard({ page, now }: { page: PageInfo; now: number }) {
         {page.icon ? iconOf(page.icon) : <PanelsTopLeft aria-hidden />}
         <button
           type="button"
-          className="min-w-0 flex-1 truncate text-start text-sm font-semibold outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-ring"
+          className="min-w-0 flex-1 truncate text-start text-sm font-semibold outline-hidden after:absolute after:inset-0 after:rounded-xl focus-visible:after:outline-2 focus-visible:after:outline-ring"
           dir="auto"
           onClick={() => navigate(pagePath(page))}
         >
