@@ -40,6 +40,8 @@ func apiErr(err error) error {
 		return huma.Error410Gone("the notification is no longer on the phone")
 	case errors.Is(err, ErrNoAction):
 		return huma.Error409Conflict("the notification no longer offers this action")
+	case errors.Is(err, ErrNoMoreTime):
+		return huma.Error409Conflict("this request cannot wait any longer")
 	}
 	return api.Err(err)
 }
@@ -118,6 +120,28 @@ func Register(s *api.Server, svc *Service) {
 				return nil, err
 			}
 			return &struct{}{}, apiErr(svc.Answer(ctx, in.ID, in.Body.Nonce, in.Body.Answer))
+		})
+	api.Register(s, op("inbox-extend", http.MethodPost, "/api/v1/inbox/{id}/extend", "Give a pending approval or question more time (owner session only)", "inbox.write"),
+		func(ctx context.Context, in *idIn) (*struct {
+			Body struct {
+				ExpiresAt int64 `json:"expiresAt" doc:"Unix time the request now waits until"`
+			}
+		}, error,
+		) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			until, err := svc.Extend(ctx, in.ID)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			out := &struct {
+				Body struct {
+					ExpiresAt int64 `json:"expiresAt" doc:"Unix time the request now waits until"`
+				}
+			}{}
+			out.Body.ExpiresAt = until
+			return out, nil
 		})
 	api.Register(s, op("inbox-reply", http.MethodPost, "/api/v1/inbox/{id}/reply", "Reply through the notification's reply action (owner session only)", "inbox.write"),
 		func(ctx context.Context, in *struct {

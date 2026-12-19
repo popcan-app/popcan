@@ -23,7 +23,7 @@ Questions, confirmations and payments for the owner (DECISIONS 139). One request
 
 `sendlimits` and `agent.blockRisky` are asked on their own and no rule here loosens them. A raw tap says nothing about what it does, so `send`, `pay` and `delete` cannot see it; `AppRules` says so in `complete` and `gaps`.
 
-A request lives an hour, or a day when nobody watches. At most 20 of one caller wait at once.
+A request lives an hour, or a day when nobody watches. The owner can give it more time from the Inbox (`Extend`, called by `inbox.Service.Extend`), the same span again each time, up to a week after it was asked; only the deadline moves, never what the owner agrees to. At most 20 of one caller wait at once.
 
 ## Guarantees
 

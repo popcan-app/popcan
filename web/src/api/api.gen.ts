@@ -2550,6 +2550,11 @@ export type InboxDecideRequest = {
   nonce: string
 }
 
+export type InboxExtendResponse = {
+  /** Unix time the request now waits until */
+  expiresAt: number
+}
+
 export type InboxPhoneMuteGetResponse = {
   muted: boolean
 }
@@ -2576,6 +2581,8 @@ export type InboxItem = {
   answer?: string
   body: string
   canAlways: boolean
+  /** The owner may give this pending request more time */
+  canExtend?: boolean
   /** Agent chat the request was made in */
   chat?: string
   color?: string
@@ -6418,6 +6425,11 @@ export function inboxDecide(params: { id: string }, body: InboxDecideRequest, op
 /** Mark an item as done */
 export function inboxDone(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/done`, undefined, undefined, options)
+}
+
+/** Give a pending approval or question more time (owner session only) */
+export function inboxExtend(params: { id: string }, options?: RequestOptions): Promise<InboxExtendResponse> {
+  return request<InboxExtendResponse>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/extend`, undefined, undefined, options)
 }
 
 /** Get one inbox item */

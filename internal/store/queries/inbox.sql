@@ -161,3 +161,6 @@ SELECT * FROM inbox_items WHERE kind = 'info' AND source = 'system' AND ref = ? 
 
 -- name: InboxLogAppend :exec
 UPDATE inbox_items SET title = ?, body = ?, created_at = ? WHERE id = ?;
+
+-- name: InboxExtend :execrows
+UPDATE inbox_items SET expires_at = sqlc.arg(until) WHERE id = sqlc.arg(id) AND status = 'pending' AND expires_at > sqlc.arg(now) AND expires_at < sqlc.arg(until);
