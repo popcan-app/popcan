@@ -41,11 +41,40 @@ export type MessageKey =
   | "a11y.key.ctrlBackquote"
   | "a11y.key.ctrlBracket"
   | "a11y.key.ctrlPeriod"
+  | "a11y.mirror.connecting"
+  | "a11y.mirror.error.busy"
+  | "a11y.mirror.error.failed"
+  | "a11y.mirror.error.notFound"
+  | "a11y.mirror.error.readOnly"
+  | "a11y.mirror.error.rejected"
+  | "a11y.mirror.error.stale"
+  | "a11y.mirror.error.unsupported"
+  | "a11y.mirror.excluded"
+  | "a11y.mirror.failed"
+  | "a11y.mirror.off"
+  | "a11y.mirror.olderImage"
+  | "a11y.mirror.password"
+  | "a11y.mirror.readOnly"
+  | "a11y.mirror.window"
+  | "a11y.notifications.dismiss"
+  | "a11y.notifications.empty"
+  | "a11y.notifications.meta"
+  | "a11y.notifications.open"
+  | "a11y.notifications.send"
+  | "a11y.notifications.sent"
+  | "a11y.notifications.title"
+  | "a11y.phone.buttons"
   | "a11y.screen.hint.active"
   | "a11y.screen.hint.activeTab"
   | "a11y.screen.hint.idle"
   | "a11y.screen.released"
   | "a11y.screen.started"
+  | "a11y.shortcut.back"
+  | "a11y.shortcut.home"
+  | "a11y.shortcut.notifications"
+  | "a11y.shortcut.recents"
+  | "a11y.shortcut.title"
+  | "a11y.shortcut.view"
   | "a11y.stage.asleep"
   | "a11y.stage.connecting"
   | "a11y.stage.failed"
@@ -3098,9 +3127,23 @@ export type MessageKey =
   | "settings.accessibility.fullResolution.description"
   | "settings.accessibility.fullResolution.label"
   | "settings.accessibility.keyboard.title"
+  | "settings.accessibility.keys.description"
+  | "settings.accessibility.keys.invalid"
+  | "settings.accessibility.keys.title"
   | "settings.accessibility.mode.description"
   | "settings.accessibility.mode.label"
   | "settings.accessibility.mode.title"
+  | "settings.accessibility.profile.applied"
+  | "settings.accessibility.profile.description"
+  | "settings.accessibility.profile.largeText.description"
+  | "settings.accessibility.profile.largeText.label"
+  | "settings.accessibility.profile.screenReader.description"
+  | "settings.accessibility.profile.screenReader.label"
+  | "settings.accessibility.profile.switch.description"
+  | "settings.accessibility.profile.switch.label"
+  | "settings.accessibility.profile.title"
+  | "settings.accessibility.profile.voice.description"
+  | "settings.accessibility.profile.voice.label"
   | "settings.accessibility.reduceMotion.description"
   | "settings.accessibility.reduceMotion.label"
   | "settings.accessibility.reduceMotion.off"
@@ -3108,11 +3151,22 @@ export type MessageKey =
   | "settings.accessibility.reduceMotion.system"
   | "settings.accessibility.releaseKey.description"
   | "settings.accessibility.releaseKey.label"
+  | "settings.accessibility.statement.intro"
+  | "settings.accessibility.statement.limit.gestures"
+  | "settings.accessibility.statement.limit.motion"
+  | "settings.accessibility.statement.limit.olderImage"
+  | "settings.accessibility.statement.limit.tested"
+  | "settings.accessibility.statement.limit.tree"
+  | "settings.accessibility.statement.limit.visible"
+  | "settings.accessibility.statement.limit.voice"
+  | "settings.accessibility.statement.title"
   | "settings.accessibility.time.title"
   | "settings.accessibility.toastTimeout.description"
   | "settings.accessibility.toastTimeout.label"
   | "settings.accessibility.toastTimeout.never"
   | "settings.accessibility.toastTimeout.seconds"
+  | "settings.accessibility.view.description"
+  | "settings.accessibility.view.label"
   | "settings.appearance.blur"
   | "settings.appearance.controlCorners"
   | "settings.appearance.damping"
@@ -6442,6 +6496,11 @@ export interface MessageArgs {
   "a11y.chat.working": { agent: string | number }
   "a11y.documentTitle": { page: string | number; server: string | number }
   "a11y.driver.agent": { agent: string | number }
+  "a11y.mirror.excluded": { app: "none" | (string & {}) }
+  "a11y.mirror.password": { count: number }
+  "a11y.mirror.readOnly": { agent: "none" | (string & {}) }
+  "a11y.mirror.window": { app: string | number; title: string | number }
+  "a11y.notifications.meta": { app: string | number; time: string | number }
   "a11y.screen.hint.active": { key: string | number }
   "a11y.screen.hint.activeTab": { key: string | number }
   "a11y.screen.hint.idle": { key: string | number }
@@ -6901,6 +6960,7 @@ export interface MessageArgs {
   "settings.access.cards.switchLabel": { name: string | number }
   "settings.access.chatRights.selectLabel": { name: string | number }
   "settings.access.mode.selectLabel": { name: string | number }
+  "settings.accessibility.profile.applied": { profile: string | number }
   "settings.accessibility.toastTimeout.seconds": { count: number }
   "settings.appearance.sidebarWidth.value": { width: string | number }
   "settings.appearance.unit.degrees": { value: string | number }
