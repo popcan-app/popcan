@@ -1,6 +1,6 @@
 # devices/docker
 
-The `devices` contract over the Docker Engine API (v1.43, Docker 24 or newer; when the daemon's minimum API version is newer, as with Docker 29 builds that refuse 1.43, the engine speaks that minimum, read once per socket from `/version`) on the unix socket, with plain `net/http` and no Docker SDK; no Docker type leaves the package (MOD-6). Settings are read on every call (`docker.socket`, `devices.image`, `devices.sidecarImage`, `devices.network`, `devices.uplinkNetwork`), so changes apply without a restart.
+The `devices` contract over the Docker Engine API (v1.43, Docker 24 or newer; when the daemon's minimum API version is newer, as with Docker 29 builds that refuse 1.43, the engine speaks that minimum, read once per socket from `/version`, a probe that gives up after 10 s so an engine that stops answering reads as unavailable instead of holding every caller) on the unix socket, with plain `net/http` and no Docker SDK; no Docker type leaves the package (MOD-6). Settings are read on every call (`docker.socket`, `devices.image`, `devices.sidecarImage`, `devices.network`, `devices.uplinkNetwork`), so changes apply without a restart.
 
 ## What a device is
 

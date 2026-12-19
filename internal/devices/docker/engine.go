@@ -40,6 +40,8 @@ func (e *engineError) Error() string { return "docker: engine error" }
 
 const libpodVersion = "/v4.0.0"
 
+var probeTimeout = 10 * time.Second
+
 type engine struct {
 	hc       *http.Client
 	root     string
@@ -67,11 +69,14 @@ func newEngine(socket string) *engine {
 
 func (e *engine) base(ctx context.Context) (string, error) {
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.version != "" {
-		return e.root + e.version, nil
+	version := e.version
+	e.mu.Unlock()
+	if version != "" {
+		return e.root + version, nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.root+"/version", nil)
+	pctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(pctx, http.MethodGet, e.root+"/version", nil)
 	if err != nil {
 		return "", devices.ErrInvalid
 	}
@@ -90,6 +95,8 @@ func (e *engine) base(ctx context.Context) (string, error) {
 	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, maxJSON)).Decode(&v) != nil {
 		return "", devices.ErrUnavailable
 	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	e.version = negotiate(v.MinAPIVersion)
 	for _, c := range v.Components {
 		if c.Name == "Podman Engine" {
