@@ -1,7 +1,11 @@
-import { Button, Input, SettingsGroup, SettingsNote, SettingsRow, Slider } from "@popcan/ui"
-import { Mic } from "lucide-react"
-import { useState } from "react"
+import { A11yModeBadge, Button, Input, SettingsGroup, SettingsNote, SettingsRow, Slider } from "@popcan/ui"
+import { Accessibility as AccessibilityIcon, Ear, Eye, Keyboard, Mic, Type } from "lucide-react"
+import { useId, useState, type ReactNode } from "react"
 import { t } from "../i18n"
+import { kitProps } from "../i18n/kit.gen"
+import { parseShortcut, SHORTCUT_ACTIONS } from "../lib/a11y-keys"
+import { PROFILES, profileSettings, type Profile } from "../lib/a11y-profiles"
+import { announce } from "../lib/announcer"
 import type { Settings } from "../lib/settings"
 import { useShellStatus } from "../shell/status"
 import { Choice, Seg, Toggle, type Guarded } from "./settings-parts"
@@ -44,17 +48,122 @@ function Text({
   )
 }
 
+const PROFILE_ICONS: Record<Profile, ReactNode> = {
+  screenReader: <Ear aria-hidden />,
+  switch: <Eye aria-hidden />,
+  voice: <Mic aria-hidden />,
+  largeText: <Type aria-hidden />,
+}
+
+function Profiles({ s, guarded, done }: { s: Settings; guarded: Guarded; done: () => void }) {
+  const id = useId()
+  const use = (p: Profile) =>
+    void guarded(async () => {
+      for (const [k, v] of Object.entries(profileSettings(p))) await s.put(k, v)
+      done()
+      announce(t("settings.accessibility.profile.applied", { profile: t(`settings.accessibility.profile.${p}.label`) }))
+    })
+  return (
+    <SettingsGroup title={t("settings.accessibility.profile.title")}>
+      <SettingsNote icon={<AccessibilityIcon />}>{t("settings.accessibility.profile.description")}</SettingsNote>
+      <ul className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(14rem,100%),1fr))] gap-3 p-3">
+        {PROFILES.map((p) => (
+          <li key={p} className="grid min-w-0 content-start gap-1.5">
+            <Button variant="flat" disabled={!s.ready} aria-describedby={`${id}-${p}`} onClick={() => use(p)}>
+              {PROFILE_ICONS[p]}
+              {t(`settings.accessibility.profile.${p}.label`)}
+            </Button>
+            <p id={`${id}-${p}`} className="text-xs text-muted-foreground">
+              {t(`settings.accessibility.profile.${p}.description`)}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </SettingsGroup>
+  )
+}
+
+function ShortcutField({ s, k, label, guarded }: { s: Settings; k: string; label: string; guarded: Guarded }) {
+  const value = s.get(k)
+  const [bad, setBad] = useState(false)
+  const errorId = useId()
+  return (
+    <div className="grid min-w-0 justify-items-end gap-1">
+      <Input
+        aria-label={label}
+        aria-invalid={bad || undefined}
+        aria-describedby={bad ? errorId : undefined}
+        key={value}
+        defaultValue={value}
+        disabled={!s.ready}
+        dir="ltr"
+        spellCheck={false}
+        autoComplete="off"
+        className="w-40 max-w-full font-mono"
+        onBlur={(e) => {
+          const next = e.currentTarget.value.trim()
+          const ok = next === "" || parseShortcut(next) !== undefined
+          setBad(!ok)
+          if (ok && next !== value) void guarded(() => s.put(k, next))
+        }}
+      />
+      {bad ? (
+        <p id={errorId} className="text-xs text-destructive">
+          {t("settings.accessibility.keys.invalid")}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+const LIMITS = ["tree", "olderImage", "visible", "voice", "gestures", "motion", "tested"] as const
+
+function Statement() {
+  return (
+    <SettingsGroup title={t("settings.accessibility.statement.title")}>
+      <div className="grid min-w-0 gap-2 px-3 py-2 text-sm">
+        <p>{t("settings.accessibility.statement.intro")}</p>
+        <ul className="grid list-disc gap-1 ps-5 text-muted-foreground">
+          {LIMITS.map((l) => (
+            <li key={l}>{t(`settings.accessibility.statement.limit.${l}`)}</li>
+          ))}
+        </ul>
+      </div>
+    </SettingsGroup>
+  )
+}
+
 export function Accessibility({ s, guarded }: { s: Settings; guarded: Guarded }) {
   const shell = useShellStatus()
   const panel = (k: string) => (v: string) => void guarded(() => s.put(k, v).then(shell.reload))
   return (
     <>
+      <Profiles s={s} guarded={guarded} done={shell.reload} />
       <SettingsGroup title={t("settings.accessibility.mode.title")}>
         <SettingsRow
           label={t("settings.accessibility.mode.label")}
           description={t("settings.accessibility.mode.description")}
         >
-          <Toggle s={s} k="a11y.mode" label={t("settings.accessibility.mode.label")} onChange={panel("a11y.mode")} />
+          <span className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+            {s.get("a11y.mode") === "on" ? <A11yModeBadge {...kitProps.a11yModeBadge} /> : null}
+            <Toggle s={s} k="a11y.mode" label={t("settings.accessibility.mode.label")} onChange={panel("a11y.mode")} />
+          </span>
+        </SettingsRow>
+        <SettingsRow
+          label={t("settings.accessibility.view.label")}
+          description={t("settings.accessibility.view.description")}
+        >
+          <Choice
+            s={s}
+            k="a11y.view"
+            label={t("settings.accessibility.view.label")}
+            onChange={panel("a11y.view")}
+            options={[
+              ["video", t("a11y.view.video")],
+              ["text", t("a11y.view.text")],
+              ["both", t("a11y.view.both")],
+            ]}
+          />
         </SettingsRow>
       </SettingsGroup>
       <SettingsGroup title={t("settings.accessibility.display.title")}>
@@ -106,6 +215,17 @@ export function Accessibility({ s, guarded }: { s: Settings; guarded: Guarded })
             ]}
           />
         </SettingsRow>
+        <SettingsRow
+          label={t("settings.accessibility.fullResolution.label")}
+          description={t("settings.accessibility.fullResolution.description")}
+        >
+          <Toggle
+            s={s}
+            k="a11y.fullResolution"
+            label={t("settings.accessibility.fullResolution.label")}
+            onChange={panel("a11y.fullResolution")}
+          />
+        </SettingsRow>
       </SettingsGroup>
       <SettingsGroup title={t("settings.accessibility.time.title")}>
         <SettingsRow
@@ -150,17 +270,14 @@ export function Accessibility({ s, guarded }: { s: Settings; guarded: Guarded })
             onChange={panel("a11y.forwardTab")}
           />
         </SettingsRow>
-        <SettingsRow
-          label={t("settings.accessibility.fullResolution.label")}
-          description={t("settings.accessibility.fullResolution.description")}
-        >
-          <Toggle
-            s={s}
-            k="a11y.fullResolution"
-            label={t("settings.accessibility.fullResolution.label")}
-            onChange={panel("a11y.fullResolution")}
-          />
-        </SettingsRow>
+      </SettingsGroup>
+      <SettingsGroup title={t("settings.accessibility.keys.title")}>
+        <SettingsNote icon={<Keyboard />}>{t("settings.accessibility.keys.description")}</SettingsNote>
+        {SHORTCUT_ACTIONS.map((a) => (
+          <SettingsRow key={a} label={t(`a11y.shortcut.${a}`)}>
+            <ShortcutField s={s} k={`a11y.keys.${a}`} label={t(`a11y.shortcut.${a}`)} guarded={guarded} />
+          </SettingsRow>
+        ))}
       </SettingsGroup>
       <SettingsGroup title={t("settings.accessibility.apps.title")}>
         <SettingsRow
@@ -177,6 +294,7 @@ export function Accessibility({ s, guarded }: { s: Settings; guarded: Guarded })
           />
         </SettingsRow>
       </SettingsGroup>
+      <Statement />
     </>
   )
 }
