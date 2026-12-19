@@ -44,9 +44,55 @@ export function startPath(prefs: Prefs | undefined, lastPage: string | null): st
   }
 }
 
+export type Density = "compact" | "comfortable" | "large"
+export type Contrast = "system" | "standard" | "more"
+export type ReduceMotion = "system" | "on" | "off"
+export type ReleaseKey = "ctrlBracket" | "ctrlBackquote" | "ctrlPeriod"
+
+function pick<T extends string>(v: string | undefined, options: readonly T[], fallback: T): T {
+  return options.find((o) => o === v) ?? fallback
+}
+
+export function density(prefs: Prefs | undefined): Density {
+  return pick(prefs?.["a11y.density"], ["compact", "comfortable", "large"], "compact")
+}
+
+export function contrast(prefs: Prefs | undefined): Contrast {
+  return pick(prefs?.["a11y.contrast"], ["system", "standard", "more"], "system")
+}
+
+export function reduceMotion(prefs: Prefs | undefined): ReduceMotion {
+  return pick(prefs?.["a11y.reduceMotion"], ["system", "on", "off"], "system")
+}
+
+export function releaseKey(prefs: Prefs | undefined): ReleaseKey {
+  return pick(prefs?.["a11y.releaseKey"], ["ctrlBracket", "ctrlBackquote", "ctrlPeriod"], "ctrlBracket")
+}
+
+export function accessibilityOn(prefs: Prefs | undefined): boolean {
+  return prefs?.["a11y.mode"] === "on"
+}
+
+export function forwardsTab(prefs: Prefs | undefined): boolean {
+  return prefs?.["a11y.forwardTab"] === "true"
+}
+
+export function fullResolution(prefs: Prefs | undefined): boolean {
+  return prefs?.["a11y.fullResolution"] === "true"
+}
+
+/** How long a message that hides by itself stays, in ms; Infinity keeps it until it is closed. */
+export function toastDuration(prefs: Prefs | undefined): number {
+  const v = pick(prefs?.["a11y.toastTimeout"], ["5", "10", "30", "never"], "10")
+  return v === "never" ? Infinity : Number(v) * 1000
+}
+
 export function applyPrefs(root: HTMLElement, prefs: Prefs | undefined): void {
   if (!prefs) return
   root.style.setProperty("--blur-glass", glassBlur(prefs))
+  root.setAttribute("data-density", density(prefs))
+  root.setAttribute("data-contrast", contrast(prefs))
+  root.setAttribute("data-reduce-motion", reduceMotion(prefs))
   setHourCycle(prefs["panel.timeFormat"] === "12" ? "h12" : "h23")
 }
 

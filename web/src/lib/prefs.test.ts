@@ -1,6 +1,20 @@
 import { expect, test } from "bun:test"
 import { currentHourCycle } from "./format"
-import { applyPrefs, glassBlur, shortcutsOn, sidebarWidth, startPath } from "./prefs"
+import {
+  accessibilityOn,
+  applyPrefs,
+  contrast,
+  density,
+  forwardsTab,
+  fullResolution,
+  glassBlur,
+  reduceMotion,
+  releaseKey,
+  shortcutsOn,
+  sidebarWidth,
+  startPath,
+  toastDuration,
+} from "./prefs"
 
 test("glassBlur follows the switch and clamps", () => {
   expect(glassBlur(undefined)).toBe("28px")
@@ -33,11 +47,53 @@ test("startPath never leaves the panel", () => {
 
 test("applyPrefs sets the blur variable and the clock", () => {
   const set: Record<string, string> = {}
-  const root = { style: { setProperty: (k: string, v: string) => (set[k] = v) } } as unknown as HTMLElement
+  const root = {
+    style: { setProperty: (k: string, v: string) => (set[k] = v) },
+    setAttribute: (k: string, v: string) => (set[k] = v),
+  } as unknown as HTMLElement
   applyPrefs(root, { "appearance.glass": "false", "panel.timeFormat": "12" })
   expect(set["--blur-glass"]).toBe("0px")
   expect(currentHourCycle()).toBe("h12")
   applyPrefs(root, { "panel.timeFormat": "24" })
   expect(currentHourCycle()).toBe("h23")
   applyPrefs(root, undefined)
+})
+
+test("accessibility preferences fall back to the defaults on anything unknown", () => {
+  expect([density(undefined), contrast(undefined), reduceMotion(undefined), releaseKey(undefined)]).toEqual([
+    "compact",
+    "system",
+    "system",
+    "ctrlBracket",
+  ])
+  const odd = {
+    "a11y.density": "huge",
+    "a11y.contrast": "max",
+    "a11y.reduceMotion": "yes",
+    "a11y.releaseKey": "ctrlEscape",
+    "a11y.toastTimeout": "0",
+  }
+  expect([density(odd), contrast(odd), reduceMotion(odd), releaseKey(odd)]).toEqual([
+    "compact",
+    "system",
+    "system",
+    "ctrlBracket",
+  ])
+  expect(toastDuration(odd)).toBe(10_000)
+  expect(toastDuration({ "a11y.toastTimeout": "30" })).toBe(30_000)
+  expect(toastDuration({ "a11y.toastTimeout": "never" })).toBe(Infinity)
+  expect(accessibilityOn({ "a11y.mode": "on" })).toBe(true)
+  expect(accessibilityOn({})).toBe(false)
+  expect(forwardsTab({ "a11y.forwardTab": "true" })).toBe(true)
+  expect(fullResolution({})).toBe(false)
+})
+
+test("applyPrefs marks the root for density, contrast and motion", () => {
+  const set: Record<string, string> = {}
+  const root = {
+    style: { setProperty: () => undefined },
+    setAttribute: (k: string, v: string) => (set[k] = v),
+  } as unknown as HTMLElement
+  applyPrefs(root, { "a11y.density": "large", "a11y.contrast": "more", "a11y.reduceMotion": "on" })
+  expect(set).toEqual({ "data-density": "large", "data-contrast": "more", "data-reduce-motion": "on" })
 })

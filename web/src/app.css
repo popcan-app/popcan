@@ -4,3 +4,42 @@
 
 @source "./";
 @source "../vendor/label/*/src/**/*.{ts,tsx}";
+
+:root[data-density="comfortable"] {
+  font-size: 112.5%;
+}
+
+:root[data-density="large"] {
+  font-size: 125%;
+}
+
+:root[data-contrast="more"] {
+  --muted-foreground: color-mix(in oklab, var(--foreground) 85%, var(--background));
+  --border: color-mix(in oklab, var(--foreground) 55%, var(--background));
+}
+
+@media (prefers-contrast: more) {
+  :root[data-contrast="system"] {
+    --muted-foreground: color-mix(in oklab, var(--foreground) 85%, var(--background));
+    --border: color-mix(in oklab, var(--foreground) 55%, var(--background));
+  }
+}
+
+:root[data-reduce-motion="on"] {
+  --motion-k: 0;
+}
+
+:root[data-reduce-motion="on"] *,
+:root[data-reduce-motion="on"] *::before,
+:root[data-reduce-motion="on"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-reduce-motion="off"] {
+    --motion-k: 1;
+  }
+}
