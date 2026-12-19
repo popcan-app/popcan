@@ -47,10 +47,10 @@ func shortcut(v string) error {
 		}
 		next, strong = i+1, strong || m != "Shift"
 	}
-	if !strong || len(key) != 1 || !(key[0] >= 'A' && key[0] <= 'Z' || key[0] >= '0' && key[0] <= '9') {
-		return errors.New("not a shortcut")
+	if strong && len(key) == 1 && (key[0] >= 'A' && key[0] <= 'Z' || key[0] >= '0' && key[0] <= '9') {
+		return nil
 	}
-	return nil
+	return errors.New("not a shortcut")
 }
 
 func voiceEndpoint(v string) error {
