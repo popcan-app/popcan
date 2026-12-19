@@ -357,6 +357,23 @@ func TestExternalLimits(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+	t.Run("a tool call past the budget is refused", func(t *testing.T) {
+		x := external(t)
+		var last string
+		x.script(func(c *fake.CLI) {
+			for range 50 {
+				if last, _ = c.Use("device_status", "{}"); last == agent.ErrBudget.Error() {
+					break
+				}
+				c.Usage(300, 0)
+			}
+			c.End("done", 0)
+		})
+		x.send(t, x.chat(t).ID, "go")
+		if last != agent.ErrBudget.Error() {
+			t.Fatal(last)
+		}
+	})
 	t.Run("steps", func(t *testing.T) {
 		x := external(t)
 		x.script(loop(0))

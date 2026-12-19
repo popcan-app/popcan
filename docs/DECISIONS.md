@@ -1571,3 +1571,12 @@ A review of DECISIONS 169 found parts of the disk that went to "System and other
 - **Popcan's data counts only on the disk shown.** With the phone's numbers, the data directory joins the parts only when its disk has the same total, within 0.1%; Docker's data on another disk than `/var/lib/popcan` leaves it out instead of shrinking "System and other". The data directory is read once per answer.
 - **One read at a time, really.** A caller that missed the cache just as a read ended started a second `/system/df`; the shared read now looks at the cache first.
 - **The panel asks once.** The Space page holds the breakdown's query itself, so it is not asked again when the meter's panel appears, and the bar waits as a skeleton beside the meter instead of pushing the page down when it arrives.
+
+## 172. External agents lose the rest of their own features, and a call past the budget is refused (2026-12-19)
+
+An audit of Claude Code 2.1.332 and Antigravity 1.5.29 against the pinned binaries found switches the adapters did not use.
+
+- **Claude Code.** `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` does not stop remote feature flags, which can turn features on without a CLI update (claude.ai organisation memory among them), so every role gets `CLAUDE_CODE_DISABLE_FEATURE_FLAGS` and `CLAUDE_CODE_DISABLE_ORG_MEMORY`. A run also sets the CLI's own kill switches for artifacts, cron, workflows, bundled skills, fast mode, agent view, WebFetch, MCP tasks, the advisor tool, built-in subagents and the bug and feedback commands; `--tools ""` already hides those tools, the switches keep a later version from bringing them back. `--system-prompt-snapshot off`: by default a resumed session replays its first system prompt, so the owner's rules never reached an existing chat. `XDG_CACHE_HOME` is in the run's `/tmp`, so the CLI's MCP and error logs no longer stay in the home volume, and Forget removes the logs, backups, plans and paste cache older runs left.
+- **Antigravity.** `download_url(*)` is denied, so a download is a refusal instead of a silent end of the run; the deprecated `unsandboxed(*)` rule is gone.
+- **Budget before a call.** An MCP call reaches Popcan independently of the output line with its usage, so a call could run after the budget was used up. `runTools.Call` checks the budget first and refuses.
+- **Not yet.** Antigravity's admin policy file, its `agentMode`, a hook against `run_workflow` and `notebook_execution`, and the rest of its Forget list need a recorded run first.

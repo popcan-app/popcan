@@ -125,7 +125,7 @@ func TestTurnKeepsTheCLIToPopcansTools(t *testing.T) {
 	if err := json.Unmarshal(c.Files[settingsFile], &set); err != nil || !slices.Equal(set.Permissions.Allow, []string{"mcp(popcan/*)"}) {
 		t.Fatal(set, err)
 	}
-	for _, want := range []string{"command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "read_file(/run)", "read_file(/tmp)", "read_file(/proc)"} {
+	for _, want := range []string{"command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "read_file(/run)", "read_file(/tmp)", "read_file(/proc)"} {
 		if !slices.Contains(set.Permissions.Deny, want) {
 			t.Errorf("%s is not denied", want)
 		}
@@ -159,7 +159,7 @@ func TestTurnWithFiles(t *testing.T) {
 	if err := json.Unmarshal(c.Files[settingsFile], &set); err != nil || !slices.Equal(set.Permissions.Allow, []string{"mcp(popcan/*)", "read_file(/workspace)", "write_file(/workspace)"}) {
 		t.Fatal(set, err)
 	}
-	for _, want := range []string{"command(*)", "unsandboxed(*)", "read_url(*)", "execute_url(*)", "write_file(/home)", "write_file(/tmp)", "write_file(/workspace/.popcan)", "read_file(/run)", "read_file(/proc)", "read_file(/tmp)"} {
+	for _, want := range []string{"command(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "write_file(/home)", "write_file(/tmp)", "write_file(/workspace/.popcan)", "read_file(/run)", "read_file(/proc)", "read_file(/tmp)"} {
 		if !slices.Contains(set.Permissions.Deny, want) {
 			t.Errorf("%s is not denied", want)
 		}

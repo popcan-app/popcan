@@ -67,8 +67,14 @@ func (Adapter) Recipe() agentcli.Recipe {
 		Program:  binary,
 		Programs: map[string]string{"x86_64": sumX64, "aarch64": sumARM},
 		Path:     "bin",
-		Env:      map[string]string{"DISABLE_UPDATES": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"},
-		History:  []string{".claude/projects", ".claude/todos", ".claude/sessions", ".claude/debug", ".claude/history.jsonl"},
+		Env: map[string]string{
+			"DISABLE_UPDATES": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+			"CLAUDE_CODE_DISABLE_FEATURE_FLAGS": "1", "CLAUDE_CODE_DISABLE_ORG_MEMORY": "1",
+		},
+		History: []string{
+			".claude/projects", ".claude/todos", ".claude/sessions", ".claude/debug", ".claude/history.jsonl",
+			".claude/backups", ".claude/plans", ".claude/paste-cache", ".cache/claude-cli-nodejs",
+		},
 	}
 }
 
@@ -105,7 +111,7 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	}
 	files := map[string][]byte{promptFile: []byte(literal(t.Prompt)), mcpFile: conf}
 	tools, allowed, dir := "", []string{"mcp__" + agentcli.ServerName}, ""
-	argv := []string{"claude", "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"}
+	argv := []string{"claude", "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--system-prompt-snapshot", "off"}
 	if t.Workspace {
 		if files[settingsFile], err = json.Marshal(settings()); err != nil {
 			return agentcli.Command{}, agentcli.ErrTurn
@@ -129,18 +135,31 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 		argv = append(argv, "--resume", t.Session)
 	}
 	return agentcli.Command{Argv: argv, Files: files, Stdin: promptFile, Dir: dir, Env: map[string]string{
-		"CLAUDE_CODE_DISABLE_ATTACHMENTS":        "1",
-		"CLAUDE_CODE_DISABLE_AUTO_MEMORY":        "1",
-		"CLAUDE_CODE_DISABLE_CLAUDE_MDS":         "1",
-		"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS":   "1",
-		"CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS":     "0",
-		"CLAUDE_CODE_MAX_RETRIES":                "3",
-		"ENABLE_CLAUDEAI_MCP_SERVERS":            "false",
-		"ENABLE_TOOL_SEARCH":                     "false",
-		"MAX_MCP_OUTPUT_TOKENS":                  strconv.Itoa(maxChar / 3),
-		"CLAUDE_CODE_DISABLE_TERMINAL_TITLE":     "1",
-		"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY":    "1",
-		"CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING": "1",
+		"CLAUDE_CODE_DISABLE_ATTACHMENTS":         "1",
+		"CLAUDE_CODE_DISABLE_AUTO_MEMORY":         "1",
+		"CLAUDE_CODE_DISABLE_CLAUDE_MDS":          "1",
+		"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS":    "1",
+		"CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS":      "0",
+		"CLAUDE_CODE_MAX_RETRIES":                 "3",
+		"ENABLE_CLAUDEAI_MCP_SERVERS":             "false",
+		"ENABLE_TOOL_SEARCH":                      "false",
+		"MAX_MCP_OUTPUT_TOKENS":                   strconv.Itoa(maxChar / 3),
+		"CLAUDE_CODE_DISABLE_TERMINAL_TITLE":      "1",
+		"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY":     "1",
+		"CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING":  "1",
+		"CLAUDE_CODE_DISABLE_ARTIFACT":            "1",
+		"CLAUDE_CODE_DISABLE_CRON":                "1",
+		"CLAUDE_CODE_DISABLE_WORKFLOWS":           "1",
+		"CLAUDE_CODE_DISABLE_BUNDLED_SKILLS":      "1",
+		"CLAUDE_CODE_DISABLE_FAST_MODE":           "1",
+		"CLAUDE_CODE_DISABLE_AGENT_VIEW":          "1",
+		"CLAUDE_CODE_DISABLE_WEB_FETCH":           "1",
+		"CLAUDE_CODE_DISABLE_MCP_TASKS":           "1",
+		"CLAUDE_CODE_DISABLE_ADVISOR_TOOL":        "1",
+		"CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS": "1",
+		"DISABLE_BUG_COMMAND":                     "1",
+		"DISABLE_FEEDBACK_COMMAND":                "1",
+		"XDG_CACHE_HOME":                          "/tmp/.cache",
 	}}, nil
 }
 

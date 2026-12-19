@@ -97,7 +97,7 @@ type permissions struct {
 func rules(files bool) permissions {
 	p := permissions{
 		Allow: []string{"mcp(" + agentcli.ServerName + "/*)"},
-		Deny:  []string{"command(*)", "unsandboxed(*)", "read_url(*)", "execute_url(*)"},
+		Deny:  []string{"command(*)", "read_url(*)", "execute_url(*)", "download_url(*)"},
 	}
 	system := []string{"/bin", "/boot", "/dev", "/etc", "/lib", "/media", "/mnt", "/opt", "/proc", "/root", "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/var"}
 	if files {

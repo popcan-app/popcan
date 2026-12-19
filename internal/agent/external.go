@@ -102,6 +102,9 @@ func (r *runTools) Call(ctx context.Context, name string, args json.RawMessage) 
 	if run.Err() != nil {
 		return toolbox.Result{Text: "the run has ended"}, true
 	}
+	if r.j.s.overBudget(run, r.j.st) {
+		return toolbox.Result{Text: ErrBudget.Error()}, true
+	}
 	res, failed, err := r.j.perform(run, name, args)
 	if err != nil {
 		return toolbox.Result{Text: "the run has ended"}, true

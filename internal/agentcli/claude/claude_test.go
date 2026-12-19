@@ -103,7 +103,7 @@ func TestTurnKeepsTheCLIToPopcansTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := strings.Join(c.Argv, " ")
-	for _, want := range []string{"--tools  --setting-sources  ", "--strict-mcp-config", "--permission-mode dontAsk", "--allowedTools mcp__popcan", "--disable-slash-commands", "--resume abc"} {
+	for _, want := range []string{"--tools  --setting-sources  ", "--strict-mcp-config", "--permission-mode dontAsk", "--allowedTools mcp__popcan", "--disable-slash-commands", "--system-prompt-snapshot off", "--resume abc"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("no %q in %s", want, args)
 		}
@@ -115,6 +115,17 @@ func TestTurnKeepsTheCLIToPopcansTools(t *testing.T) {
 	}
 	if c.Env["CLAUDE_CODE_DISABLE_ATTACHMENTS"] != "1" || c.Env["CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS"] != "0" {
 		t.Error(c.Env)
+	}
+	for _, k := range []string{"CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_CODE_DISABLE_ARTIFACT", "CLAUDE_CODE_DISABLE_WEB_FETCH", "CLAUDE_CODE_DISABLE_MCP_TASKS"} {
+		if c.Env[k] != "1" {
+			t.Errorf("%s is not set", k)
+		}
+	}
+	if !strings.HasPrefix(c.Env["XDG_CACHE_HOME"], "/tmp/") {
+		t.Error("the CLI's logs would stay in the home volume")
+	}
+	if r := New().Recipe(); r.Env["CLAUDE_CODE_DISABLE_FEATURE_FLAGS"] != "1" || r.Env["CLAUDE_CODE_DISABLE_ORG_MEMORY"] != "1" {
+		t.Error(r.Env)
 	}
 	if p := string(c.Files["prompt"]); strings.HasPrefix(strings.TrimSpace(p), "/") || !strings.HasSuffix(p, " /usage") {
 		t.Errorf("%q would run as a command", p)
