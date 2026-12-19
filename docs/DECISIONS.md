@@ -1580,3 +1580,7 @@ An audit of Claude Code 2.1.332 and Antigravity 1.5.29 against the pinned binari
 - **Antigravity.** `download_url(*)` is denied, so a download is a refusal instead of a silent end of the run; the deprecated `unsandboxed(*)` rule is gone.
 - **Budget before a call.** An MCP call reaches Popcan independently of the output line with its usage, so a call could run after the budget was used up. `runTools.Call` checks the budget first and refuses.
 - **Not yet.** Antigravity's admin policy file, its `agentMode`, a hook against `run_workflow` and `notebook_execution`, and the rest of its Forget list need a recorded run first.
+
+## 173. Podman's own API is called under its own version (2026-12-19)
+
+The network create of 167 went to `/v1.41/libpod/networks/create`, the Docker version the engine negotiated. Podman 5.8 reads that prefix as a libpod version and answers 400 (`given version is not supported`), and without a prefix it answers 404, so `popcan-devices` was never made and the phone could not start (the panel showed "device is unavailable"). The server now learns from `/version` whether the engine is Podman (a component named `Podman Engine`) and calls libpod only then, under `/v4.0.0`, the oldest libpod with these fields; a Docker engine never gets a libpod request and makes its networks through the compatible API as before. The test fakes answer the way the real engines do, and the earlier tests failed on the old code with them.

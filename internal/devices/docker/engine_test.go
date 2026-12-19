@@ -128,11 +128,35 @@ func fail(w http.ResponseWriter, status int, msg string) {
 
 func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/version" {
-		writeJSON(w, 200, map[string]string{"ApiVersion": "1.52", "MinAPIVersion": f.minAPI})
+		v := map[string]any{"ApiVersion": "1.52", "MinAPIVersion": f.minAPI}
+		if f.podman {
+			v["Components"] = []map[string]string{{"Name": "Podman Engine"}}
+		}
+		writeJSON(w, 200, v)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/libpod/") {
+		fail(w, 404, "page not found")
+		return
+	}
+	if p, ok := strings.CutPrefix(r.URL.Path, "/v4.0.0/libpod/"); ok {
+		if !f.podman {
+			fail(w, 400, "client version 4.0.0 is too new")
+			return
+		}
+		f.libpod(w, r, "/libpod/"+p)
 		return
 	}
 	version, path, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	path = "/" + path
+	if strings.HasPrefix(path, "/libpod/") {
+		if f.podman {
+			fail(w, 400, "given version is not supported")
+		} else {
+			fail(w, 404, "page not found")
+		}
+		return
+	}
 	f.mu.Lock()
 	if f.versions == nil {
 		f.versions = map[string]int{}
@@ -214,25 +238,6 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.internal[b.Name] = b.Internal
 		f.dns[b.Name] = true
 		writeJSON(w, 201, map[string]string{"Id": b.Name})
-	case path == "/libpod/networks/create" && r.Method == http.MethodPost:
-		if !f.podman {
-			fail(w, 404, "page not found")
-			return
-		}
-		var b struct {
-			Name     string `json:"name"`
-			Internal bool   `json:"internal"`
-			DNS      bool   `json:"dns_enabled"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&b)
-		if f.networks[b.Name] {
-			fail(w, 409, "network already exists")
-			return
-		}
-		f.networks[b.Name] = true
-		f.internal[b.Name] = b.Internal
-		f.dns[b.Name] = b.DNS
-		writeJSON(w, 200, map[string]string{"name": b.Name})
 	case strings.HasPrefix(path, "/networks/") && strings.HasSuffix(path, "/connect"):
 		n := strings.TrimSuffix(strings.TrimPrefix(path, "/networks/"), "/connect")
 		var b struct{ Container string }
@@ -480,4 +485,32 @@ func startFake(t *testing.T) (*fakeEngine, *httptest.Server) {
 	hs := httptest.NewServer(f)
 	t.Cleanup(hs.Close)
 	return f, hs
+}
+
+func (f *fakeEngine) libpod(w http.ResponseWriter, r *http.Request, path string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.requests = append(f.requests, r.Method+" "+path)
+	if path != "/libpod/networks/create" || r.Method != http.MethodPost {
+		fail(w, 404, "page not found")
+		return
+	}
+	if !f.podman {
+		fail(w, 404, "page not found")
+		return
+	}
+	var b struct {
+		Name     string `json:"name"`
+		Internal bool   `json:"internal"`
+		DNS      bool   `json:"dns_enabled"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&b)
+	if f.networks[b.Name] {
+		fail(w, 409, "network already exists")
+		return
+	}
+	f.networks[b.Name] = true
+	f.internal[b.Name] = b.Internal
+	f.dns[b.Name] = b.DNS
+	writeJSON(w, 200, map[string]string{"name": b.Name})
 }

@@ -38,11 +38,14 @@ type engineError struct {
 
 func (e *engineError) Error() string { return "docker: engine error" }
 
+const libpodVersion = "/v4.0.0"
+
 type engine struct {
 	hc      *http.Client
 	root    string
 	mu      sync.Mutex
 	version string
+	libpod  string
 }
 
 func newEngine(socket string) *engine {
@@ -81,11 +84,17 @@ func (e *engine) base(ctx context.Context) (string, error) {
 	defer res.Body.Close()
 	var v struct {
 		MinAPIVersion string
+		Components    []struct{ Name string }
 	}
 	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, maxJSON)).Decode(&v) != nil {
 		return "", devices.ErrUnavailable
 	}
 	e.version = negotiate(v.MinAPIVersion)
+	for _, c := range v.Components {
+		if c.Name == "Podman Engine" {
+			e.libpod = libpodVersion
+		}
+	}
 	return e.root + e.version, nil
 }
 
@@ -103,6 +112,15 @@ func (e *engine) request(ctx context.Context, method, path string, q url.Values,
 	base, err := e.base(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if strings.HasPrefix(path, "/libpod/") {
+		e.mu.Lock()
+		prefix := e.libpod
+		e.mu.Unlock()
+		if prefix == "" {
+			return nil, errMissing
+		}
+		base = e.root + prefix
 	}
 	u := base + path
 	if len(q) > 0 {

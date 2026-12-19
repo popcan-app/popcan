@@ -44,14 +44,31 @@ func frame(kind byte, s string) []byte {
 
 func (f *agentEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
-	path := strings.TrimPrefix(r.URL.Path, apiVersion)
+	path := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, apiVersion), "/v4.0.0")
 	f.mu.Lock()
 	f.calls = append(f.calls, call{r.Method, path, r.URL.RawQuery, string(body)})
 	known := f.networks[strings.TrimPrefix(path, "/networks/")]
 	f.mu.Unlock()
 	switch {
+	case r.URL.Path == "/version" && f.podman:
+		_, _ = w.Write([]byte(`{"MinAPIVersion":"1.24","Components":[{"Name":"Podman Engine"}]}`))
 	case r.URL.Path == "/version":
 		_, _ = w.Write([]byte(`{"MinAPIVersion":"1.24"}`))
+	case r.URL.Path == "/v4.0.0/libpod/networks/create":
+		if !f.podman {
+			fail(w, 400, "client version 4.0.0 is too new")
+			return
+		}
+		f.mu.Lock()
+		f.networks[AgentsNetwork] = true
+		f.mu.Unlock()
+		writeJSON(w, 200, map[string]string{"name": AgentsNetwork})
+	case path == "/libpod/networks/create" && r.URL.Path != path:
+		if f.podman {
+			fail(w, 400, "given version is not supported")
+		} else {
+			fail(w, 404, "page not found")
+		}
 	case path == "/libpod/networks/create":
 		if !f.podman {
 			fail(w, 404, "page not found")
@@ -195,7 +212,7 @@ func TestAgentsNetwork(t *testing.T) {
 				}
 			}
 			pod := f.find(http.MethodPost, "/libpod/networks/create")
-			if len(pod) != 1 {
+			if want := map[bool]int{true: 1}[c.podman]; len(pod) != want {
 				t.Fatal(pod)
 			}
 			if c.podman && (!strings.Contains(pod[0].body, `"internal":true`) || !strings.Contains(pod[0].body, `"dns_enabled":false`) || !strings.Contains(pod[0].body, `"name":"popcan-agents"`)) {
