@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { toolJson } from "@popcan/ui"
 import type { AgentStatus, ChatToolCall, ModelConnection, Setting } from "../api/api.gen"
 import {
+  chatSaid,
   agentsToAdd,
   chatPath,
   chatPick,
@@ -313,4 +314,11 @@ test("the hosts of an agent read as a sentence", () => {
     "github.com, api.github.com, and *.githubcopilot.com",
   )
   expect(hostList(["chatgpt.com"], "en")).toBe("chatgpt.com")
+})
+
+test("chatSaid puts waiting for the owner first", () => {
+  expect(chatSaid("running", 1)).toBe("waits")
+  expect(chatSaid("running", 0)).toBe("working")
+  expect(chatSaid("failed", 0)).toBe("failed")
+  expect(chatSaid("idle", 0)).toBe("replied")
 })
