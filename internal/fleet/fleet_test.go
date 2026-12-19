@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -310,6 +311,50 @@ func TestRunResumesDesired(t *testing.T) {
 	}
 	cancel()
 	wg.Wait()
+}
+
+type unreachable struct {
+	*fake.Provider
+	down atomic.Bool
+}
+
+func (u *unreachable) Get(ctx context.Context, id string) (devices.Device, error) {
+	if u.down.Load() {
+		return devices.Device{}, errors.New("permission denied")
+	}
+	return u.Provider.Get(ctx, id)
+}
+
+func TestRunResumesOnceTheEngineAnswers(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	d := e.create(t)
+	if err := e.m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.p.Stop(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	u := &unreachable{Provider: e.p}
+	u.down.Store(true)
+	e.m.p, e.m.tick = u, 10*time.Millisecond
+	rctx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Go(func() { e.m.Run(rctx) })
+	defer func() { cancel(); wg.Wait() }()
+	time.Sleep(50 * time.Millisecond)
+	u.down.Store(false)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		got, _ := e.m.Get(ctx)
+		if got.State == devices.Running {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the phone stayed down after the engine came back: %+v", got)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func TestPinsPeerAndIsolatesSidecarPort(t *testing.T) {

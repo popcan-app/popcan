@@ -73,6 +73,7 @@ type Manager struct {
 	log  *slog.Logger
 	dial func(endpoint, token string) (*sidecar.Client, error)
 	lim  PoolLimits
+	tick time.Duration
 
 	mu    sync.Mutex
 	conns map[string]*conn
@@ -112,7 +113,7 @@ func New(o Options) *Manager {
 	if o.Pool.EventsBuf <= 0 {
 		o.Pool.EventsBuf = 64
 	}
-	return &Manager{p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}, wake: newWakeState()}
+	return &Manager{p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}, wake: newWakeState()}
 }
 
 func (m *Manager) newToken() (string, error) {
@@ -537,9 +538,9 @@ func (m *Manager) Run(ctx context.Context) {
 	if err != nil {
 		events = nil
 	}
-	m.resume(ctx)
+	resumed := m.resume(ctx)
 	m.reconcile(ctx)
-	t := time.NewTicker(10 * time.Second)
+	t := time.NewTicker(m.tick)
 	defer t.Stop()
 	defer m.closeAll()
 	defer m.reviving.Wait()
@@ -556,29 +557,39 @@ func (m *Manager) Run(ctx context.Context) {
 				m.refresh(ctx, PhoneID)
 			}
 		case <-t.C:
+			if !resumed {
+				resumed = m.resume(ctx)
+			}
 			m.reconcile(ctx)
 		}
 	}
 }
 
-func (m *Manager) resume(ctx context.Context) {
+func (m *Manager) resume(ctx context.Context) bool {
 	r, err := m.EnsurePhone(ctx)
-	if err != nil || r.State != desiredRunning {
-		return
+	if err != nil {
+		return false
+	}
+	if r.State != desiredRunning {
+		return true
 	}
 	d, err := m.p.Get(ctx, PhoneID)
 	if errors.Is(err, devices.ErrNotFound) {
 		if err := m.ensureContainer(ctx, r); err != nil {
 			m.log.Warn("device container not created", "device", PhoneID)
-			return
+			return false
 		}
 		d, err = m.p.Get(ctx, PhoneID)
 	}
-	if err == nil && d.State == devices.Stopped {
+	if err != nil {
+		return false
+	}
+	if d.State == devices.Stopped {
 		if err := m.p.Start(ctx, PhoneID); err != nil {
 			m.log.Warn("device did not resume", "device", PhoneID)
 		}
 	}
+	return true
 }
 
 func (m *Manager) reconcile(ctx context.Context) {
