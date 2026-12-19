@@ -3,6 +3,7 @@ package app
 import (
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
@@ -24,5 +25,18 @@ func TestAssistTargetIsTheSmallestElementUnderTheTap(t *testing.T) {
 	}
 	if name, pkg := TargetIn(tree, 0, "device_act", 950, 2300); name != "" || pkg != "com.whatsapp" {
 		t.Fatalf("%q %q", name, pkg)
+	}
+}
+
+func TestTheReaderReadsTheVisiblePage(t *testing.T) {
+	if _, ok := ReaderPick(nil); ok {
+		t.Fatal("picked a page from none")
+	}
+	pages := []agenttools.WebPage{{ID: "p1", Package: "com.android.chrome"}, {ID: "p2", Package: "com.bank", Visible: true}}
+	if p, ok := ReaderPick(pages); !ok || p.ID != "p2" || p.Package != "com.bank" {
+		t.Fatalf("%+v", p)
+	}
+	if p, _ := ReaderPick(pages[:1]); p.ID != "p1" {
+		t.Fatalf("%+v", p)
 	}
 }

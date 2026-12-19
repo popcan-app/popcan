@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -62,7 +63,18 @@ func (a *App) repairOptions(o *devicesapi.Options) {
 	o.Voice = lateVoice{a}
 	o.Reader = func(ctx context.Context, display int) (devicesapi.ReaderPage, error) {
 		w := webcontent.New(a.Fleet)
-		p, err := w.Page(ctx, display, agenttools.PageOptions{Format: "markdown", MaxBytes: 256 << 10})
+		pages, err := w.Pages(ctx, &display)
+		if err != nil {
+			return devicesapi.ReaderPage{}, err
+		}
+		page, ok := ReaderPick(pages)
+		if !ok {
+			return devicesapi.ReaderPage{}, agenttools.ErrNotFound
+		}
+		if slices.Contains(packageList(a.Settings.Get(ctx, "a11y.excludePackages")), page.Package) {
+			return devicesapi.ReaderPage{}, devicesapi.ErrReaderExcluded
+		}
+		p, err := w.Page(ctx, display, agenttools.PageOptions{Page: page.ID, Format: "markdown", MaxBytes: 256 << 10})
 		if err != nil {
 			return devicesapi.ReaderPage{}, err
 		}
@@ -83,6 +95,19 @@ func (a *App) repairOptions(o *devicesapi.Options) {
 		c := l.Items[0]
 		return c.Code, c.Sender, true
 	}
+}
+
+// ReaderPick is the page the Reader reads: the visible one, or the first.
+func ReaderPick(pages []agenttools.WebPage) (agenttools.WebPage, bool) {
+	for _, p := range pages {
+		if p.Visible {
+			return p, true
+		}
+	}
+	if len(pages) == 0 {
+		return agenttools.WebPage{}, false
+	}
+	return pages[0], true
 }
 
 // wireA11y gives the accessibility features their models: the owner's fixes, guessed labels and recognised screens

@@ -66,8 +66,13 @@ func ReaderOf(p agenttools.Page, forms []agenttools.Form) ReaderPage {
 	return out
 }
 
+// ErrReaderExcluded is a page shown by an app of a11y.excludePackages: the Reader shows nothing of it.
+var ErrReaderExcluded = errors.New("this app is excluded from accessibility")
+
 func readerErr(err error) error {
 	switch {
+	case errors.Is(err, ErrReaderExcluded):
+		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, agenttools.ErrNotFound):
 		return huma.Error404NotFound("this screen shows no web page")
 	case errors.Is(err, agenttools.ErrUnsupported):

@@ -162,7 +162,7 @@ func TestA11yOnlyReadsWhileAnAgentHoldsTheDisplay(t *testing.T) {
 }
 
 func TestA11yShowsNothingOfExcludedAppsAndNeedsTheMode(t *testing.T) {
-	e, _ := a11yEnv(t, Options{Excluded: func(context.Context) []string { return []string{"app.popcan.device"} }})
+	e, _ := a11yEnv(t, Options{Excluded: func(context.Context) []string { return []string{"app.popcan.device"} }, Repair: fakeRepair{}})
 	c := dialA11y(t, e)
 	if s := c.until("screen"); s.Paused != "excluded" || s.App != "app.popcan.device" || len(s.Windows) != 0 {
 		t.Fatalf("%+v", s)
@@ -170,6 +170,10 @@ func TestA11yShowsNothingOfExcludedAppsAndNeedsTheMode(t *testing.T) {
 	c.send(`{"type":"act","seq":1,"id":"w1:0.0","role":"button","name":"Notes","action":"click"}`)
 	if m := c.until("error"); m.Code != "read_only" {
 		t.Fatalf("%+v", m)
+	}
+	c.send(`{"type":"recognize","seq":2}`)
+	if m := c.until("error"); m.Seq != 2 || m.Code != "read_only" {
+		t.Fatalf("an excluded app's screen went to a model: %+v", m)
 	}
 
 	off, _ := a11yEnv(t, Options{A11yOn: func(context.Context) bool { return false }})

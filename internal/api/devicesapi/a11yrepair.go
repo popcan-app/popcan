@@ -119,7 +119,7 @@ func (s *a11ySession) repair(ctx context.Context, out *mirror.Screen) []fixes.Vo
 // guess asks for labels of the unnamed controls of the screen just sent; only the owner's own session spends on it.
 func (s *a11ySession) guess(ctx context.Context, screen mirror.Screen) {
 	r := s.h.repair
-	if r == nil || !s.owner || screen.Package == "" || screen.Paused != "" || !r.Guessing(ctx) {
+	if r == nil || !s.owner || screen.Package == "" || screen.Paused != "" || s.h.secrets.Active() || !r.Guessing(ctx) {
 		return
 	}
 	cands := fixes.Unnamed(screen, screen.Package, maxGuessed)
@@ -174,8 +174,11 @@ func (s *a11ySession) recognize(ctx context.Context) error {
 	}
 	defer s.recognizing.Store(false)
 	s.mu.Lock()
-	pkg := s.screen.Package
+	pkg, paused := s.screen.Package, s.screen.Paused != ""
 	s.mu.Unlock()
+	if paused {
+		return errReadOnly
+	}
 	if pkg == "" {
 		return errGone
 	}
@@ -185,7 +188,7 @@ func (s *a11ySession) recognize(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	shot, err := s.c.Screenshot(ctx, s.display, fixes.ShotSide)
+	shot, err := s.h.secrets.Shot(ctx, s.c, s.display, fixes.ShotSide)
 	if err != nil {
 		return err
 	}
