@@ -142,5 +142,5 @@ func (m *Manager) DiskUsage(ctx context.Context) (devices.DiskUsage, error) {
 	if !ok {
 		return devices.DiskUsage{}, ErrUnsupported
 	}
-	return r.DiskUsage(ctx)
+	return r.DiskUsage(ctx, PhoneID)
 }

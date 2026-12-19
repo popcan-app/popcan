@@ -50,3 +50,12 @@ export function diskSegments(b: DiskBreakdown): StorageSegment[] {
     tone: parts[part.id].tone,
   }))
 }
+
+export function diskState(
+  b: DiskBreakdown | undefined,
+  loading: boolean,
+  besideMeter: boolean,
+): "loading" | "hidden" | "shown" {
+  if (showsBreakdown(b)) return "shown"
+  return loading && b === undefined && besideMeter ? "loading" : "hidden"
+}

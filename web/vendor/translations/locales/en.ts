@@ -829,7 +829,7 @@ const messages: Messages = {
   "apps.phone.space.part.phones": "Other phones",
   "apps.phone.space.part.phonesText": "{count, plural, one {# more phone on this server} other {# more phones on this server}}",
   "apps.phone.space.part.popcan": "Popcan's data",
-  "apps.phone.space.part.popcanText": "Settings, backups, recordings and logs",
+  "apps.phone.space.part.popcanText": "Settings, backups, recordings, logs and agents' files",
   "apps.phone.space.part.snapshots": "Copies of the phone",
   "apps.phone.space.part.system": "System and other",
   "apps.phone.space.part.systemText": "The server's own system and everything else on this disk",

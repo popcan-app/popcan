@@ -139,18 +139,18 @@ function StorageBar({
         data-slot="storage-bar-track"
         role="img"
         aria-label={`${label}: ${barText}`}
-        className="flex h-3 w-full min-w-0 gap-px overflow-hidden rounded-full bg-muted"
+        className="flex h-3 w-full min-w-0 overflow-hidden rounded-full bg-muted"
       >
-        {shown.map(({ segment, tone, width }) =>
-          width > 0 ? (
+        {shown
+          .filter(({ width }) => width > 0)
+          .map(({ segment, tone, width }, drawn) => (
             <span
               key={segment.id}
               data-slot="storage-bar-segment"
-              className={cn("h-full shrink-0", tone)}
+              className={cn("h-full shrink-0", drawn > 0 && "border-s border-background", tone)}
               style={{ width: `${width}%` }}
             />
-          ) : null,
-        )}
+          ))}
       </div>
       {shown.length === 0 && !hasFree ? (
         <p data-slot="storage-bar-empty" className="text-sm text-muted-foreground">

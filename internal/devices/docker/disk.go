@@ -2,7 +2,6 @@ package docker
 
 import (
 	"context"
-	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -27,7 +26,8 @@ type dfReport struct {
 		SizeRw  int64             `json:"SizeRw"`
 	} `json:"Containers"`
 	Volumes []struct {
-		Name      string `json:"Name"`
+		Name      string            `json:"Name"`
+		Labels    map[string]string `json:"Labels"`
 		UsageData struct {
 			Size int64 `json:"Size"`
 		} `json:"UsageData"`
@@ -42,6 +42,10 @@ type imageLayers struct {
 
 type historyEntry struct {
 	Size int64 `json:"Size"`
+}
+
+func agentVolume(name string, labels map[string]string) bool {
+	return labels[labelAgent] != "" || strings.HasPrefix(name, "popcan-agent-")
 }
 
 func volumeOwner(name string) (id string, snapshot, ok bool) {
@@ -74,7 +78,7 @@ func sameID(a, b string) bool {
 	return a != "" && b != "" && (strings.HasPrefix(a, b) || strings.HasPrefix(b, a))
 }
 
-func (p *Provider) DiskUsage(ctx context.Context) (devices.DiskUsage, error) {
+func (p *Provider) DiskUsage(ctx context.Context, keep string) (devices.DiskUsage, error) {
 	c, e := p.config(ctx)
 	var df dfReport
 	q := url.Values{"type": {"image", "container", "volume"}}
@@ -97,15 +101,22 @@ func (p *Provider) DiskUsage(ctx context.Context) (devices.DiskUsage, error) {
 		}
 		return d
 	}
+	var out devices.DiskUsage
 	for _, v := range df.Volumes {
-		id, snap, ok := volumeOwner(v.Name)
-		if !ok || v.UsageData.Size <= 0 {
+		size := max(v.UsageData.Size, 0)
+		if agentVolume(v.Name, v.Labels) {
+			out.Agents += size
 			continue
 		}
-		if snap {
-			disk(id).Snapshots += v.UsageData.Size
-		} else {
-			disk(id).Data += v.UsageData.Size
+		id, snap, ok := volumeOwner(v.Name)
+		if !ok {
+			continue
+		}
+		switch {
+		case snap:
+			disk(id).Snapshots += size
+		default:
+			disk(id).Data += size
 		}
 	}
 
@@ -135,6 +146,9 @@ func (p *Provider) DiskUsage(ctx context.Context) (devices.DiskUsage, error) {
 		if id := l[labelDevice]; devices.ValidID(id) && ct.SizeRw > 0 && (l[labelRole] == roleAndroid || l[labelRole] == roleSidecar) {
 			disk(id).Containers += ct.SizeRw
 		}
+		if (l[labelAgent] != "" || l[labelRunner] != "") && ct.SizeRw > 0 {
+			out.Agents += ct.SizeRw
+		}
 	}
 	claim(selfImage, devices.ImageServer)
 
@@ -160,19 +174,19 @@ func (p *Provider) DiskUsage(ctx context.Context) (devices.DiskUsage, error) {
 		}
 		return strings.Compare(a, b)
 	})
-	if len(ids) > maxDiskImages {
-		ids = ids[:maxDiskImages]
-	}
-
 	seen := map[string]bool{}
 	perRole := map[devices.ImageRole]int64{}
-	for _, id := range ids {
-		layers, ok := p.layerSizes(ctx, e, id)
+	for i, id := range ids {
+		var layers []layerSize
+		ok := false
+		if i < maxDiskImages {
+			layers, ok = p.layerSizes(ctx, e, id)
+		}
 		if !ok {
 			perRole[roles[id]] += sizes[id]
 			continue
 		}
-		for _, l := range layers {
+		for _, l := range scaleLayers(layers, sizes[id]) {
 			if !seen[l.digest] {
 				seen[l.digest] = true
 				perRole[roles[id]] += l.size
@@ -180,13 +194,11 @@ func (p *Provider) DiskUsage(ctx context.Context) (devices.DiskUsage, error) {
 		}
 	}
 
-	var out devices.DiskUsage
-	for _, id := range slices.Sorted(maps.Keys(byDevice)) {
-		if len(out.Devices) == devices.MaxDiskDevices {
-			break
-		}
-		out.Devices = append(out.Devices, *byDevice[id])
+	all := make([]devices.DeviceDisk, 0, len(byDevice))
+	for _, d := range byDevice {
+		all = append(all, *d)
 	}
+	out.Devices, out.MoreDevices, out.MoreBytes = devices.CapDevices(all, keep)
 	for _, r := range devices.ImageRoles {
 		if n, ok := perRole[r]; ok {
 			out.Images = append(out.Images, devices.ImageDisk{Role: r, Bytes: n})
@@ -210,6 +222,31 @@ func (p *Provider) layerSizes(ctx context.Context, e *engine, id string) ([]laye
 		return nil, false
 	}
 	return matchLayers(info.RootFS.Layers, history)
+}
+
+func scaleLayers(layers []layerSize, size int64) []layerSize {
+	var sum int64
+	last := -1
+	for i, l := range layers {
+		sum += l.size
+		if l.size > 0 {
+			last = i
+		}
+	}
+	if sum <= 0 || size <= sum {
+		return layers
+	}
+	ratio := float64(size) / float64(sum)
+	var given int64
+	for i := range layers {
+		if i == last {
+			layers[i].size = size - given
+			continue
+		}
+		layers[i].size = int64(float64(layers[i].size) * ratio)
+		given += layers[i].size
+	}
+	return layers
 }
 
 func matchLayers(layers []string, history []historyEntry) ([]layerSize, bool) {

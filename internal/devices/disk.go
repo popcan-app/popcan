@@ -1,6 +1,9 @@
 package devices
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 const MaxDiskDevices = 64
 
@@ -14,8 +17,32 @@ func (u DiskUsage) ImageBytes() int64 {
 
 func (d DeviceDisk) Bytes() int64 { return d.Data + d.Snapshots + d.Containers }
 
+func CapDevices(all []DeviceDisk, keep string) (list []DeviceDisk, more int, moreBytes int64) {
+	sorted := slices.SortedFunc(slices.Values(all), func(a, b DeviceDisk) int { return strings.Compare(a.ID, b.ID) })
+	room := MaxDiskDevices
+	if slices.ContainsFunc(sorted, func(d DeviceDisk) bool { return d.ID == keep }) {
+		room--
+	}
+	for _, d := range sorted {
+		switch {
+		case d.ID == keep:
+			list = append(list, d)
+		case room > 0:
+			list = append(list, d)
+			room--
+		default:
+			more++
+			moreBytes += d.Bytes()
+		}
+	}
+	return list, more, moreBytes
+}
+
 func (u DiskUsage) Valid() bool {
-	if len(u.Devices) > MaxDiskDevices || len(u.Images) > len(ImageRoles) {
+	if len(u.Devices) > MaxDiskDevices || len(u.Images) > len(ImageRoles) || u.MoreDevices < 0 || u.MoreBytes < 0 || u.Agents < 0 {
+		return false
+	}
+	if u.MoreDevices == 0 && u.MoreBytes != 0 {
 		return false
 	}
 	for i, d := range u.Devices {

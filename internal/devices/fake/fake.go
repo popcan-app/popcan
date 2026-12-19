@@ -381,17 +381,19 @@ func (p *Provider) DataUsage(_ context.Context, id string) (int64, error) {
 	return 1 << 30, nil
 }
 
-func (p *Provider) DiskUsage(context.Context) (devices.DiskUsage, error) {
+func (p *Provider) DiskUsage(_ context.Context, keep string) (devices.DiskUsage, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	out := devices.DiskUsage{Images: slices.Clone(p.imgUse)}
-	for _, id := range slices.Sorted(maps.Keys(p.devs)) {
+	all := make([]devices.DeviceDisk, 0, len(p.devs))
+	for id, d := range p.devs {
 		data, ok := p.usage[id]
 		if !ok {
 			data = 1 << 30
 		}
-		out.Devices = append(out.Devices, devices.DeviceDisk{ID: id, Data: data, Snapshots: int64(len(p.devs[id].snaps)) * data})
+		all = append(all, devices.DeviceDisk{ID: id, Data: data, Snapshots: int64(len(d.snaps)) * data})
 	}
+	out.Devices, out.MoreDevices, out.MoreBytes = devices.CapDevices(all, keep)
 	return out, nil
 }
 

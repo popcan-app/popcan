@@ -280,12 +280,18 @@ func RunWith(t *testing.T, factory func(t *testing.T) devices.Provider, o Option
 			}
 		}
 		if r, ok := p.(devices.DiskReader); ok {
-			u, err := r.DiskUsage(c)
+			u, err := r.DiskUsage(c, s.ID)
 			if errors.Is(err, devices.ErrUnavailable) {
 				return
 			}
 			if err != nil || !u.Valid() {
 				t.Fatalf("disk: %+v %v", u, err)
+			}
+			if !slices.ContainsFunc(u.Devices, func(d devices.DeviceDisk) bool { return d.ID == s.ID }) {
+				t.Fatalf("disk lists no %s: %+v", s.ID, u.Devices)
+			}
+			if u, err := r.DiskUsage(c, o.Prefix+"nosuch"); err != nil || !u.Valid() {
+				t.Fatalf("disk keeping an unknown id: %+v %v", u, err)
 			}
 		}
 	})

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { DiskBreakdown } from "../api/api.gen"
-import { diskSegments, showsBreakdown } from "./disk-model"
+import { diskSegments, diskState, showsBreakdown } from "./disk-model"
 
 const GB = 1024 ** 3
 
@@ -54,4 +54,13 @@ test("the breakdown hides when the server cannot tell", () => {
   expect(showsBreakdown(breakdown({ total: 0 }))).toBe(false)
   expect(showsBreakdown(breakdown({ parts: [] }))).toBe(false)
   expect(showsBreakdown(breakdown())).toBe(true)
+})
+
+test("the breakdown waits as a skeleton only beside the meter and hides when unavailable", () => {
+  expect(diskState(undefined, true, true)).toBe("loading")
+  expect(diskState(undefined, true, false)).toBe("hidden")
+  expect(diskState(undefined, false, true)).toBe("hidden")
+  expect(diskState(breakdown({ available: false }), false, true)).toBe("hidden")
+  expect(diskState(breakdown(), true, true)).toBe("shown")
+  expect(diskState(breakdown(), false, false)).toBe("shown")
 })

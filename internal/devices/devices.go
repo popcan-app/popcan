@@ -128,10 +128,13 @@ type ImageDisk struct {
 }
 
 type DiskUsage struct {
-	Devices []DeviceDisk
-	Images  []ImageDisk
+	Devices     []DeviceDisk
+	MoreDevices int
+	MoreBytes   int64
+	Images      []ImageDisk
+	Agents      int64
 }
 
 type DiskReader interface {
-	DiskUsage(ctx context.Context) (DiskUsage, error)
+	DiskUsage(ctx context.Context, keep string) (DiskUsage, error)
 }

@@ -2,7 +2,9 @@ package docker
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -43,17 +45,28 @@ func TestDiskUsage(t *testing.T) {
 	}
 	f.sizeRw["popcan-dsize"] = 4096
 	f.sizeRw["popcan-server"] = 1 << 30
+	f.volumes["popcan-agent-a1-home"] = map[string]string{labelAgent: "a1"}
+	f.content["popcan-agent-a1-home"] = map[string]string{"a": "1", "b": "2"}
+	f.volumes["popcan-agent-a2-program"] = map[string]string{}
+	f.content["popcan-agent-a2-program"] = map[string]string{"a": "1"}
+	f.volumes["labelled-elsewhere"] = map[string]string{labelAgent: "a3"}
+	f.content["labelled-elsewhere"] = map[string]string{"a": "1"}
+	f.containers["agent"] = &fakeContainer{ID: "cagent", Name: "agent", Image: agents, Config: containerConfig{Labels: map[string]string{labelAgent: "a1"}}}
+	f.sizeRw["agent"] = 500
+	f.sizeRw["runner"] = 20
+	f.volumes["popcan-empty-data"] = map[string]string{}
 	f.mu.Unlock()
 
-	u, err := p.DiskUsage(ctx)
+	u, err := p.DiskUsage(ctx, "dsize")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := devices.DiskUsage{
-		Devices: []devices.DeviceDisk{{ID: "dsize", Data: 3072, Snapshots: 2048, Containers: 4096}},
+		Devices: []devices.DeviceDisk{{ID: "dsize", Data: 3072, Snapshots: 2048, Containers: 4096}, {ID: "empty"}},
+		Agents:  4*1024 + 500 + 20,
 		Images: []devices.ImageDisk{
-			{Role: devices.ImageDevice, Bytes: 2500},
-			{Role: devices.ImageServer, Bytes: 100},
+			{Role: devices.ImageDevice, Bytes: 2600},
+			{Role: devices.ImageServer, Bytes: 109},
 			{Role: devices.ImageAgents, Bytes: 7000},
 		},
 	}
@@ -67,7 +80,7 @@ func TestDiskUsage(t *testing.T) {
 
 func TestDiskUsageUnavailable(t *testing.T) {
 	p := provider("/nonexistent/docker.sock", nil)
-	if _, err := p.DiskUsage(t.Context()); !errors.Is(err, devices.ErrUnavailable) {
+	if _, err := p.DiskUsage(t.Context(), ""); !errors.Is(err, devices.ErrUnavailable) {
 		t.Fatalf("err %v", err)
 	}
 }
@@ -107,10 +120,97 @@ func TestVolumeOwner(t *testing.T) {
 		{"popcan--data", "", false, false},
 		{"other-phone-data", "", false, false},
 		{"popcan-a-b-data", "", false, false},
+		{"popcan-agent-a1-home", "", false, false},
 	} {
 		id, snap, ok := volumeOwner(tc.name)
 		if id != tc.id || snap != tc.snap || ok != tc.ok {
 			t.Errorf("%s: %q %v %v", tc.name, id, snap, ok)
 		}
+	}
+}
+
+func TestDiskUsageScalesLayersUpToTheImageSize(t *testing.T) {
+	f, hs := startFake(t)
+	p := provider(hs.URL, nil)
+	ctx := t.Context()
+	if _, err := p.Create(ctx, devices.Spec{ID: "dsize", Name: "Size", Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	device := f.idOf("ghcr.io/popcan-app/device:16")
+	server := f.idOf("ghcr.io/popcan-app/popcan:test")
+	f.imageSize[device] = 3750
+	f.imageLayers[device] = []string{"sha256:base", "sha256:android"}
+	f.imageHistory[device] = []int64{2000, 500}
+	f.imageSize[server] = 300
+	f.imageLayers[server] = []string{"sha256:base", "sha256:popcan"}
+	f.imageHistory[server] = []int64{100, 2000}
+	f.mu.Unlock()
+	u, err := p.DiskUsage(ctx, "dsize")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []devices.ImageDisk{{Role: devices.ImageDevice, Bytes: 3750}, {Role: devices.ImageServer, Bytes: 100}}
+	if !reflect.DeepEqual(u.Images, want) {
+		t.Fatalf("%+v", u.Images)
+	}
+}
+
+func TestDiskUsageCountsImagesPastTheCapWhole(t *testing.T) {
+	f, hs := startFake(t)
+	p := provider(hs.URL, nil)
+	ctx := t.Context()
+	f.mu.Lock()
+	for i := range maxDiskImages + 3 {
+		ref := fmt.Sprintf("example.test/agent%02d:1", i)
+		f.images[ref] = true
+		id := f.idOf(ref)
+		f.images[id] = true
+		f.containers[ref] = &fakeContainer{ID: fmt.Sprintf("c%02d", i), Name: fmt.Sprintf("r%02d", i), Image: id, Config: containerConfig{Labels: map[string]string{labelRunner: "owner"}}}
+		f.imageSize[id] = 10
+		f.imageLayers[id] = []string{"sha256:shared"}
+		f.imageHistory[id] = []int64{10}
+	}
+	f.mu.Unlock()
+	u, err := p.DiskUsage(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []devices.ImageDisk{{Role: devices.ImageAgents, Bytes: 10 + 3*10}}; !reflect.DeepEqual(u.Images, want) {
+		t.Fatalf("%+v", u.Images)
+	}
+}
+
+func TestScaleLayers(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   []layerSize
+		size int64
+		want []layerSize
+	}{
+		{"image size matches", []layerSize{{"a", 5}, {"b", 7}}, 12, []layerSize{{"a", 5}, {"b", 7}}},
+		{"image size below layers", []layerSize{{"a", 5}, {"b", 7}}, 10, []layerSize{{"a", 5}, {"b", 7}}},
+		{"blobs beside snapshots", []layerSize{{"a", 1}, {"b", 2}}, 10, []layerSize{{"a", 3}, {"b", 7}}},
+		{"empty layers stay empty", []layerSize{{"a", 0}, {"b", 4}}, 9, []layerSize{{"a", 0}, {"b", 9}}},
+		{"no sized layer", []layerSize{{"a", 0}}, 9, []layerSize{{"a", 0}}},
+		{"huge", []layerSize{{"a", 1 << 40}, {"b", 1 << 40}}, 3 << 40, []layerSize{{"a", 3 << 39}, {"b", 3 << 39}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := scaleLayers(slices.Clone(tc.in), tc.size)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("%+v", got)
+			}
+			var sum int64
+			for _, l := range got {
+				sum += l.size
+			}
+			var had int64
+			for _, l := range tc.in {
+				had += l.size
+			}
+			if had > 0 && sum != max(had, tc.size) {
+				t.Fatalf("sum %d", sum)
+			}
+		})
 	}
 }

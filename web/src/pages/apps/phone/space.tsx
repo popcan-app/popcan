@@ -7,14 +7,15 @@ import {
   storageBreakdown,
   type AppRow,
   type DeviceAppSize,
+  type DiskBreakdown as DiskBreakdownData,
 } from "../../../api/api.gen"
 import { t } from "../../../i18n"
 import { kitProps } from "../../../i18n/kit.gen"
-import { diskSegments, showsBreakdown } from "../../../lib/disk-model"
+import { diskSegments, diskState } from "../../../lib/disk-model"
 import { sizeTotal } from "../../../lib/app-settings"
 import { storagePercent } from "../../../lib/devices-model"
 import { bytes } from "../../../lib/format"
-import { useQuery } from "../../../lib/use-query"
+import { useQuery, type Query } from "../../../lib/use-query"
 import { appPath, errorText, iconless, nameOf, readAll } from "../../apps-model"
 import { ErrorLine, Page, Title, useReloadOn } from "../parts"
 import { NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
@@ -106,11 +107,10 @@ function Iconless({ apps, stamp }: { apps: readonly AppRow[]; stamp: string }) {
   )
 }
 
-function DiskBreakdown({ stamp, framed }: { stamp: unknown; framed: boolean }) {
-  const disk = useQuery("storage-breakdown", () => storageBreakdown())
-  useReloadOn(stamp, disk.reload)
+function DiskBreakdown({ disk, framed }: { disk: Query<DiskBreakdownData>; framed: boolean }) {
   const b = disk.data
-  if (!showsBreakdown(b)) return null
+  const state = diskState(b, disk.loading, !framed)
+  if (state === "hidden") return null
   const body = (
     <section className={framed ? "grid min-w-0 gap-2" : "grid min-w-0 gap-2 border-t pt-3"}>
       <Title>{t("apps.phone.space.disk")}</Title>
@@ -118,8 +118,9 @@ function DiskBreakdown({ stamp, framed }: { stamp: unknown; framed: boolean }) {
       <StorageBar
         {...kitProps.storageBar}
         label={t("apps.phone.space.disk")}
-        total={b.total}
-        segments={diskSegments(b)}
+        loading={state === "loading"}
+        total={b?.total ?? 0}
+        segments={b ? diskSegments(b) : []}
         format={bytes}
       />
     </section>
@@ -130,6 +131,8 @@ function DiskBreakdown({ stamp, framed }: { stamp: unknown; framed: boolean }) {
 export function SpacePage({ device, overview, live, reload }: PhoneProps) {
   const storage = useQuery(`device-storage:${live}`, () => devicesStorage())
   useReloadOn(overview.phone.usedBytes, storage.reload)
+  const disk = useQuery("storage-breakdown", () => storageBreakdown())
+  useReloadOn(overview.phone.usedBytes, disk.reload)
   const st = storage.data
   const percent = st ? storagePercent(st.dataBytes, st.dataTotal) : undefined
   const used =
@@ -153,7 +156,7 @@ export function SpacePage({ device, overview, live, reload }: PhoneProps) {
               thresholds={{ warn: 0.8, danger: 0.95 }}
             />
             {percent >= 95 ? <p className="text-sm text-danger">{t("apps.phone.space.full")}</p> : null}
-            <DiskBreakdown stamp={overview.phone.usedBytes} framed={false} />
+            <DiskBreakdown disk={disk} framed={false} />
           </Panel>
         ) : storage.loading && !st ? (
           <Skeleton className="h-20 w-full rounded-xl" />
@@ -167,7 +170,7 @@ export function SpacePage({ device, overview, live, reload }: PhoneProps) {
             }
           />
         )}
-        {st && percent !== undefined ? null : <DiskBreakdown stamp={overview.phone.usedBytes} framed />}
+        {(st && percent !== undefined) || (storage.loading && !st) ? null : <DiskBreakdown disk={disk} framed />}
         {!live ? (
           <NeedsPhone overview={overview} reload={reload} text={t("apps.phone.space.needsPhone")} />
         ) : (

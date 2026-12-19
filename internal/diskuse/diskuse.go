@@ -21,6 +21,11 @@ type Disk struct {
 	Free  int64
 }
 
+type DataDir struct {
+	Disk
+	Bytes int64
+}
+
 type Part struct {
 	ID    string `json:"id" enum:"phone,snapshots,phones,images,popcan,system"`
 	Bytes int64  `json:"bytes"`
@@ -45,8 +50,7 @@ type Breakdown struct {
 type Options struct {
 	Phone     string
 	PhoneDisk func(ctx context.Context) (Disk, bool)
-	DataDisk  func(ctx context.Context) (Disk, bool)
-	Popcan    func(ctx context.Context) (int64, error)
+	Data      func(ctx context.Context) (DataDir, error)
 	Provider  func(ctx context.Context) (devices.DiskUsage, error)
 	Now       func() time.Time
 	TTL       time.Duration
@@ -72,15 +76,21 @@ func New(o Options) *Service {
 	return &Service{o: o}
 }
 
-func (s *Service) Breakdown(ctx context.Context) Breakdown {
+func (s *Service) cached() (Breakdown, bool) {
+	now := s.o.Now()
 	s.mu.Lock()
-	if s.held && s.o.Now().Before(s.until) {
-		b := s.last
-		s.mu.Unlock()
+	defer s.mu.Unlock()
+	return s.last, s.held && now.Before(s.until)
+}
+
+func (s *Service) Breakdown(ctx context.Context) Breakdown {
+	if b, ok := s.cached(); ok {
 		return b
 	}
-	s.mu.Unlock()
 	ch := s.group.DoChan("breakdown", func() (any, error) {
+		if b, ok := s.cached(); ok {
+			return b, nil
+		}
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), readWait)
 		defer cancel()
 		b := s.read(rctx)
@@ -101,7 +111,27 @@ func (s *Service) Breakdown(ctx context.Context) Breakdown {
 	}
 }
 
+func sameDisk(a, b Disk) bool {
+	if a.Total <= 0 || b.Total <= 0 {
+		return false
+	}
+	return abs(a.Total-b.Total) <= max(a.Total, b.Total)/1000
+}
+
+func abs(n int64) int64 {
+	if n < 0 {
+		return -n
+	}
+	return n
+}
+
 func (s *Service) read(ctx context.Context) Breakdown {
+	var data DataDir
+	dataOK := false
+	if s.o.Data != nil {
+		d, err := s.o.Data(ctx)
+		data, dataOK = d, err == nil
+	}
 	source := "none"
 	var disk Disk
 	if s.o.PhoneDisk != nil {
@@ -109,10 +139,8 @@ func (s *Service) read(ctx context.Context) Breakdown {
 			disk, source = d, "phone"
 		}
 	}
-	if source == "none" && s.o.DataDisk != nil {
-		if d, ok := s.o.DataDisk(ctx); ok && d.Total > 0 {
-			disk, source = d, "server"
-		}
+	if source == "none" && dataOK && data.Total > 0 {
+		disk, source = data.Disk, "server"
 	}
 	var usage devices.DiskUsage
 	ok := false
@@ -122,10 +150,8 @@ func (s *Service) read(ctx context.Context) Breakdown {
 		usage = u
 	}
 	var popcan int64
-	if s.o.Popcan != nil {
-		if n, err := s.o.Popcan(ctx); err == nil {
-			popcan = n
-		}
+	if dataOK && (source == "server" || sameDisk(disk, data.Disk)) {
+		popcan = data.Bytes
 	}
 	return Compose(s.o.Phone, source, disk, usage, ok, popcan)
 }
@@ -153,6 +179,8 @@ func Compose(phone, source string, disk Disk, usage devices.DiskUsage, known boo
 		others += d.Bytes()
 		b.OtherPhones++
 	}
+	others += usage.MoreBytes
+	b.OtherPhones += usage.MoreDevices
 	for _, i := range usage.Images {
 		b.Images = append(b.Images, Image{Role: string(i.Role), Bytes: i.Bytes})
 	}
@@ -161,7 +189,7 @@ func Compose(phone, source string, disk Disk, usage devices.DiskUsage, known boo
 		{ID: "snapshots", Bytes: snaps},
 		{ID: "phones", Bytes: others},
 		{ID: "images", Bytes: usage.ImageBytes()},
-		{ID: "popcan", Bytes: max(popcan, 0)},
+		{ID: "popcan", Bytes: max(popcan, 0) + usage.Agents},
 	}
 	var known64 int64
 	for _, p := range parts {

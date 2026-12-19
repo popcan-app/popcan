@@ -185,7 +185,7 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		vols := []map[string]any{}
 		if !f.dfMissing {
 			for _, n := range slices.Sorted(maps.Keys(f.volumes)) {
-				vols = append(vols, map[string]any{"Name": n, "UsageData": map[string]int64{"Size": int64(len(f.content[n])) * 1024}})
+				vols = append(vols, map[string]any{"Name": n, "Labels": f.volumes[n], "UsageData": map[string]int64{"Size": int64(len(f.content[n])) * 1024}})
 			}
 		}
 		imgs := []map[string]any{}

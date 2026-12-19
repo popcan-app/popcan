@@ -2,6 +2,7 @@ package fake_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -144,11 +145,28 @@ func TestDiskUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.SetImageUsage([]devices.ImageDisk{{Role: devices.ImageDevice, Bytes: 7}})
-	u, err := p.DiskUsage(ctx)
+	u, err := p.DiskUsage(ctx, "devb")
 	if err != nil || !u.Valid() {
 		t.Fatalf("%+v %v", u, err)
 	}
 	if len(u.Devices) != 2 || u.Devices[0] != (devices.DeviceDisk{ID: "deva", Data: 100, Snapshots: 100}) || u.Devices[1].ID != "devb" || u.ImageBytes() != 7 {
 		t.Fatalf("%+v", u)
+	}
+}
+
+func TestDiskUsageListsTheAskedDevice(t *testing.T) {
+	p := fake.New(nil)
+	t.Cleanup(func() { _ = p.Close() })
+	ctx := t.Context()
+	for i := range devices.MaxDiskDevices {
+		id := fmt.Sprintf("d%03d", i)
+		if _, err := p.Create(ctx, devices.Spec{ID: id, Name: "Phone", Kind: devices.Phone, SidecarToken: strings.Repeat("z", 40)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keep := fmt.Sprintf("d%03d", devices.MaxDiskDevices-1)
+	u, err := p.DiskUsage(ctx, keep)
+	if err != nil || !u.Valid() || u.MoreDevices != 0 || len(u.Devices) != devices.MaxDiskDevices || u.Devices[len(u.Devices)-1].ID != keep {
+		t.Fatalf("%d %d %v %v", len(u.Devices), u.MoreDevices, u.Valid(), err)
 	}
 }
