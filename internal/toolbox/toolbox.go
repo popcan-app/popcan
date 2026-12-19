@@ -173,6 +173,8 @@ type Tool struct {
 	Function string
 	// Lite offers the tool to lite callers. A tool without it does not exist for them, so a new tool starts hidden.
 	Lite *Lite
+	// Asks tools wait for the owner's yes before every call.
+	Asks bool
 }
 
 // Lite is a tool as lite callers get it: never leased, and in other words or with fewer arguments where set.
@@ -190,6 +192,7 @@ type Box struct {
 	works     *work.Service
 	obs       *observer
 	mask      *signin.Mask
+	external  External
 }
 
 func New(tools ...Tool) (*Box, error) {
@@ -303,13 +306,20 @@ func (b *Box) List(c Caller, groups ...string) []Tool {
 			out = append(out, v)
 		}
 	}
+	if slices.Contains(groups, GroupExternal) && c.external() {
+		for _, t := range b.externalTools() {
+			if c.allowed(t) {
+				out = append(out, t)
+			}
+		}
+	}
 	return out
 }
 
 func (b *Box) Find(name string) (Tool, bool) {
 	i := slices.IndexFunc(b.tools, func(t Tool) bool { return t.Name == name })
 	if i < 0 {
-		return Tool{}, false
+		return b.findExternal(name)
 	}
 	return b.tools[i], true
 }
@@ -337,9 +347,12 @@ func (e *maskedError) Error() string { return e.text }
 
 func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMessage) (res Result, err error) {
 	t, ok := b.Find(name)
-	if ok {
+	switch {
+	case ok && t.Group == GroupExternal:
+		ok = c.external()
+	case ok:
 		t, ok = c.offered(t)
-	} else if c.Lite {
+	case c.Lite:
 		t, ok = b.function(ctx, c, name)
 	}
 	if !ok {

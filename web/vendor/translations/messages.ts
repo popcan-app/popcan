@@ -551,6 +551,40 @@ export type MessageKey =
   | "agentp.mcp.scopesHintLite"
   | "agentp.mcp.tokenName"
   | "agentp.mcp.tokenOnce"
+  | "agentp.mcpServers.add"
+  | "agentp.mcpServers.auth.bearer"
+  | "agentp.mcpServers.auth.none"
+  | "agentp.mcpServers.check"
+  | "agentp.mcpServers.checked"
+  | "agentp.mcpServers.delete"
+  | "agentp.mcpServers.empty"
+  | "agentp.mcpServers.enabled"
+  | "agentp.mcpServers.error"
+  | "agentp.mcpServers.intro"
+  | "agentp.mcpServers.name"
+  | "agentp.mcpServers.nameHint"
+  | "agentp.mcpServers.neverChecked"
+  | "agentp.mcpServers.noTools"
+  | "agentp.mcpServers.private"
+  | "agentp.mcpServers.privateHint"
+  | "agentp.mcpServers.reach.both"
+  | "agentp.mcpServers.reach.chat"
+  | "agentp.mcpServers.reach.runtime"
+  | "agentp.mcpServers.signIn"
+  | "agentp.mcpServers.title"
+  | "agentp.mcpServers.token"
+  | "agentp.mcpServers.tokenHint"
+  | "agentp.mcpServers.tool.allow"
+  | "agentp.mcpServers.tool.ask"
+  | "agentp.mcpServers.tool.enabled"
+  | "agentp.mcpServers.tool.mutates"
+  | "agentp.mcpServers.tool.state.changed"
+  | "agentp.mcpServers.tool.state.new"
+  | "agentp.mcpServers.tool.stateHint"
+  | "agentp.mcpServers.tools"
+  | "agentp.mcpServers.url"
+  | "agentp.mcpServers.urlHint"
+  | "agentp.mcpServers.who"
   | "agentp.problem.budget"
   | "agentp.problem.consent"
   | "agentp.problem.disabled"
@@ -3499,6 +3533,12 @@ export type MessageKey =
   | "settings.general.owner.aria"
   | "settings.general.owner.description"
   | "settings.general.owner.label"
+  | "settings.general.parallel.auto"
+  | "settings.general.parallel.backoff"
+  | "settings.general.parallel.description"
+  | "settings.general.parallel.label"
+  | "settings.general.parallel.now"
+  | "settings.general.parallel.title"
   | "settings.general.region.title"
   | "settings.general.server.title"
   | "settings.general.shortcuts.description"
@@ -4583,6 +4623,25 @@ export type MessageKey =
   | "tasks.event.apkInstalled"
   | "tasks.event.deviceStarted"
   | "tasks.event.serverStarted"
+  | "tasks.every.anchor.around"
+  | "tasks.every.anchor.spread"
+  | "tasks.every.anchor.window"
+  | "tasks.every.anchorLabel"
+  | "tasks.every.day"
+  | "tasks.every.note"
+  | "tasks.every.period.daily"
+  | "tasks.every.period.h2"
+  | "tasks.every.period.h6"
+  | "tasks.every.period.hourly"
+  | "tasks.every.period.m10"
+  | "tasks.every.period.m15"
+  | "tasks.every.period.m30"
+  | "tasks.every.period.weekly"
+  | "tasks.every.periodLabel"
+  | "tasks.every.summary.around"
+  | "tasks.every.summary.aroundDay"
+  | "tasks.every.summary.window"
+  | "tasks.every.time"
   | "tasks.filter.agents"
   | "tasks.filter.label"
   | "tasks.filter.scripts"
@@ -4665,6 +4724,7 @@ export type MessageKey =
   | "tasks.send.openRequest"
   | "tasks.send.title"
   | "tasks.send.waiting"
+  | "tasks.when.every"
   | "tasks.when.hand"
   | "tasks.when.handNote"
   | "tasks.when.hook"
@@ -5111,6 +5171,7 @@ export type MessageKey =
   | "ui.chatComposer.stopLabel"
   | "ui.chatThread.agentLabel"
   | "ui.chatThread.clippedLabel"
+  | "ui.chatThread.codeLabel"
   | "ui.chatThread.label"
   | "ui.chatThread.loadEarlierLabel"
   | "ui.chatThread.typingLabel"
@@ -5293,8 +5354,11 @@ export type MessageKey =
   | "ui.dialpad.label"
   | "ui.diffView.addedLabel"
   | "ui.diffView.empty"
+  | "ui.diffView.modeLabel"
   | "ui.diffView.moreLines"
   | "ui.diffView.removedLabel"
+  | "ui.diffView.splitLabel"
+  | "ui.diffView.unifiedLabel"
   | "ui.dnsRuleList.add"
   | "ui.dnsRuleList.address"
   | "ui.dnsRuleList.addressErrors.empty"
@@ -5596,6 +5660,7 @@ export type MessageKey =
   | "ui.mailComposer.tooManyRecipientsText"
   | "ui.mailFolderList.countLabel"
   | "ui.mailFolderList.unreadLabel"
+  | "ui.markdownView.codeLabel"
   | "ui.mcpEndpoint.snippetsLabel"
   | "ui.mcpEndpoint.urlLabel"
   | "ui.messageList.attachmentsLabel"
@@ -6968,6 +7033,9 @@ export interface MessageArgs {
   "agentp.ext.terms": { vendor: string | number }
   "agentp.ext.version": { version: string | number }
   "agentp.ext.via": { vendor: string | number }
+  "agentp.mcpServers.checked": { time: string | number }
+  "agentp.mcpServers.error": { error: string | number }
+  "agentp.mcpServers.tools": { count: number }
   "agentp.problem.external": { name: string | number }
   "agentp.role.changeTitle": { role: string | number }
   "agentp.role.goesTo": { address: string | number }
@@ -7394,6 +7462,8 @@ export interface MessageArgs {
   "settings.appearance.unit.degrees": { value: string | number }
   "settings.appearance.unit.percent": { value: string | number }
   "settings.appearance.unit.px": { value: string | number }
+  "settings.general.parallel.auto": { count: number }
+  "settings.general.parallel.now": { count: number }
   "settings.git.key.lastUsed": { when: string | number }
   "settings.git.key.question": { name: string | number }
   "settings.integrations.webhooks.events": { failures: number }
@@ -7553,6 +7623,9 @@ export interface MessageArgs {
   "tasks.edit.agentNote": { name: string | number }
   "tasks.edit.fileNote": { path: string | number }
   "tasks.edit.skillNote": { slug: string | number }
+  "tasks.every.summary.around": { period: string | number; time: string | number }
+  "tasks.every.summary.aroundDay": { day: string | number; period: string | number; time: string | number }
+  "tasks.every.summary.window": { period: string | number }
   "tasks.hook.text.appUpdated": { app: string | number }
   "tasks.hook.text.from": { from: string | number; what: string | number }
   "tasks.hook.text.notification": { app: string | number }

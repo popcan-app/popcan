@@ -70,6 +70,7 @@ import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { ChatRequests } from "./agent-approval"
 import { Connections } from "./agent-connections"
+import { McpServers } from "./agent-mcp-servers"
 import {
   chatPath,
   chatPick,
@@ -582,6 +583,7 @@ function ConnectionsView({
         )}
         {list.data ? <ModelRoles connections={list.data} onChanged={onChanged} /> : null}
         <McpClients />
+        <McpServers />
       </div>
     </ScrollArea>
   )

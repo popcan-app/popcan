@@ -22,6 +22,7 @@ import (
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mcp"
+	"github.com/popcan-app/popcan/internal/mcpclient"
 	"github.com/popcan-app/popcan/internal/models"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/pages"
@@ -66,11 +67,13 @@ type Agents struct {
 	Pages    *pages.Service
 	Weather  *weather.Service
 	Box      *toolbox.Box
+	// MCPServers are the MCP servers the owner added for chats.
+	MCPServers *mcpclient.Service
 	// CloseStreams ends what MCP clients keep open, so a server that stops does not wait for them.
 	CloseStreams context.CancelFunc
 }
 
-var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "wallet.read", "wallet.write", "data.read", "data.write", "inbox.write", "tasks.write", "models.use"}
+var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "wallet.read", "wallet.write", "data.read", "data.write", "inbox.write", "tasks.write", "models.use", toolbox.ExternalScope}
 
 func splitList(s string) []string {
 	var out []string
@@ -351,6 +354,12 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Box, err = toolbox.Default(box)
 	if err != nil {
 		return err
+	}
+	if a.Surfaces.Stash != nil {
+		ag.MCPServers = mcpclient.New(q, stash.New(a.Surfaces.Stash), Version, now)
+		mcpclient.Register(a.API, ag.MCPServers)
+		ag.Box.SetExternal(ag.MCPServers)
+		a.background(ctx, ag.MCPServers.Run)
 	}
 	var streams context.Context
 	streams, ag.CloseStreams = context.WithCancel(context.WithoutCancel(ctx))

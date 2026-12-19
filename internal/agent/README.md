@@ -20,6 +20,8 @@ A model connection is a name, a provider (`anthropic`, `openai`, `gemini` or `co
 
 ## External agents
 
+The tools of the owner's MCP servers (`toolbox.GroupExternal`, DECISIONS 195) are listed for the owner's own chats, tasks and repairs, never for a client's chat or a lite token, so an agent CLI sees them as tools of Popcan's one run endpoint. `perform` checks the daily budget before each such call and allows `MaxExternalCalls` of them per run; a tool the owner wants to be asked about is `Risky`, and in a chat an event started a tool marked as changing things always asks the owner.
+
 A connection of kind `external` runs a published agent CLI in its own container instead of the built-in loop (`internal/agentcli`, DECISIONS 92). Both engines share one `job`: `next` checks the step limit and the daily budget, `used` records tokens, `perform` runs a tool with the same caller, scopes, approvals, leases and deadline. The CLI calls tools through a token of that one run; what it says about its tools is display only, what ran is decided by `perform`.
 
 - Owner only: `AsOwner` marks the owner's own session, a task that runs on its own schedule or by the owner's hand, and repairs of either. Anything without the mark (API tokens, MCP clients) gets `ErrOwnerOnly`, and may not pick, test, change or remove such a connection.

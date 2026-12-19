@@ -8300,6 +8300,111 @@
         ],
         "type": "object"
       },
+      "ExternalServer": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "enum": [
+              "none",
+              "bearer"
+            ],
+            "type": "string"
+          },
+          "checkedAt": {
+            "description": "Unix seconds of the last listing that worked; 0 before the first",
+            "format": "int64",
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Short name agents see in tool names",
+            "type": "string"
+          },
+          "private": {
+            "description": "The server's own address may be on the home network or this machine",
+            "type": "boolean"
+          },
+          "reach": {
+            "enum": [
+              "chat",
+              "runtime",
+              "both"
+            ],
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalTool"
+            },
+            "type": "array"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "auth",
+          "private",
+          "reach",
+          "enabled",
+          "checkedAt",
+          "tools"
+        ],
+        "type": "object"
+      },
+      "ExternalTool": {
+        "additionalProperties": false,
+        "properties": {
+          "ask": {
+            "description": "Every call waits for the owner's yes in the Inbox",
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "mutates": {
+            "description": "The owner's word that the tool changes something; Popcan cannot know",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "schema": {},
+          "state": {
+            "description": "new and changed tools are offered to nobody until the owner allows them",
+            "enum": [
+              "ok",
+              "new",
+              "changed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "schema",
+          "enabled",
+          "mutates",
+          "ask",
+          "state"
+        ],
+        "type": "object"
+      },
       "Failure": {
         "additionalProperties": false,
         "properties": {
@@ -12723,6 +12828,91 @@
         "required": [
           "items"
         ],
+        "type": "object"
+      },
+      "Mcp-server-addRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "enum": [
+              "none",
+              "bearer"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 12,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9-]{0,11}$",
+            "type": "string"
+          },
+          "private": {
+            "description": "Let the server's own address be on the home network",
+            "type": "boolean"
+          },
+          "reach": {
+            "enum": [
+              "chat",
+              "runtime",
+              "both"
+            ],
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "auth",
+          "reach"
+        ],
+        "type": "object"
+      },
+      "Mcp-server-toolRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allow": {
+            "description": "Take the tool as the server describes it now",
+            "type": "boolean"
+          },
+          "ask": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "mutates": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "Mcp-server-updateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "reach": {
+            "enum": [
+              "chat",
+              "runtime",
+              "both"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Meta": {
@@ -23144,6 +23334,327 @@
         "summary": "Install an external agent in its own container and connect it (owner only, experimental)",
         "tags": [
           "Agent"
+        ]
+      }
+    },
+    "/api/v1/agent/mcp-servers": {
+      "get": {
+        "operationId": "mcp-servers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExternalServer"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "MCP servers the owner added for chats, with their tools; tokens are never returned",
+        "tags": [
+          "MCP servers"
+        ]
+      },
+      "post": {
+        "operationId": "mcp-server-add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mcp-server-addRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalServer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Add an MCP server over streamable HTTP; its token goes to Stash (owner only)",
+        "tags": [
+          "MCP servers"
+        ]
+      }
+    },
+    "/api/v1/agent/mcp-servers/{id}": {
+      "delete": {
+        "operationId": "mcp-server-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Remove an MCP server and its token from Stash (owner only)",
+        "tags": [
+          "MCP servers"
+        ]
+      },
+      "patch": {
+        "operationId": "mcp-server-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mcp-server-updateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalServer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Switch an MCP server on or off, or change who reaches it (owner only)",
+        "tags": [
+          "MCP servers"
+        ]
+      }
+    },
+    "/api/v1/agent/mcp-servers/{id}/check": {
+      "post": {
+        "operationId": "mcp-server-check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalServer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "List an MCP server's tools again; changed tools stay off until allowed (owner only)",
+        "tags": [
+          "MCP servers"
+        ]
+      }
+    },
+    "/api/v1/agent/mcp-servers/{id}/tools/{name}": {
+      "patch": {
+        "operationId": "mcp-server-tool",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mcp-server-toolRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalServer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Allow a tool as it is now, switch it, mark it as changing things, or ask before each call (owner only)",
+        "tags": [
+          "MCP servers"
         ]
       }
     },

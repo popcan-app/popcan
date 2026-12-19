@@ -2173,6 +2173,35 @@ export type ExternalAgent = {
   version: string
 }
 
+export type ExternalServer = {
+  auth: "none" | "bearer"
+  /** Unix seconds of the last listing that worked; 0 before the first */
+  checkedAt: number
+  enabled: boolean
+  error?: string
+  id: string
+  /** Short name agents see in tool names */
+  name: string
+  /** The server's own address may be on the home network or this machine */
+  private: boolean
+  reach: "chat" | "runtime" | "both"
+  tools: ExternalTool[]
+  url: string
+}
+
+export type ExternalTool = {
+  /** Every call waits for the owner's yes in the Inbox */
+  ask: boolean
+  description: string
+  enabled: boolean
+  /** The owner's word that the tool changes something; Popcan cannot know */
+  mutates: boolean
+  name: string
+  schema: unknown
+  /** new and changed tools are offered to nobody until the owner allows them */
+  state: "ok" | "new" | "changed"
+}
+
 export type Failure = {
   checkpoint?: string
   contractDrift?: Drift[]
@@ -3309,6 +3338,30 @@ export type MailServerFolder = {
 
 export type MailServerFolderList = {
   items: MailServerFolder[]
+}
+
+export type McpServerAddRequest = {
+  auth: "none" | "bearer"
+  name: string
+  /** Let the server's own address be on the home network */
+  private?: boolean
+  reach: "chat" | "runtime" | "both"
+  token?: string
+  url: string
+}
+
+export type McpServerToolRequest = {
+  /** Take the tool as the server describes it now */
+  allow?: boolean
+  ask?: boolean
+  enabled?: boolean
+  mutates?: boolean
+}
+
+export type McpServerUpdateRequest = {
+  enabled?: boolean
+  private?: boolean
+  reach?: "chat" | "runtime" | "both"
 }
 
 export type Meta = {
@@ -7066,6 +7119,36 @@ export function mailMessagesUpdate(params: { id: string }, body: MailMessagePatc
 /** Send a message or a reply through the mailbox's outgoing server */
 export function mailSend(body: MailSendInput, options?: RequestOptions): Promise<MailMessage> {
   return request<MailMessage>("POST", `/api/v1/mail/send`, undefined, body, options)
+}
+
+/** Add an MCP server over streamable HTTP; its token goes to Stash (owner only) */
+export function mcpServerAdd(body: McpServerAddRequest, options?: RequestOptions): Promise<ExternalServer> {
+  return request<ExternalServer>("POST", `/api/v1/agent/mcp-servers`, undefined, body, options)
+}
+
+/** List an MCP server's tools again; changed tools stay off until allowed (owner only) */
+export function mcpServerCheck(params: { id: string }, options?: RequestOptions): Promise<ExternalServer> {
+  return request<ExternalServer>("POST", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}/check`, undefined, undefined, options)
+}
+
+/** Remove an MCP server and its token from Stash (owner only) */
+export function mcpServerDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Allow a tool as it is now, switch it, mark it as changing things, or ask before each call (owner only) */
+export function mcpServerTool(params: { id: string; name: string }, body: McpServerToolRequest, options?: RequestOptions): Promise<ExternalServer> {
+  return request<ExternalServer>("PATCH", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}/tools/${encodeURIComponent(String(params.name))}`, undefined, body, options)
+}
+
+/** Switch an MCP server on or off, or change who reaches it (owner only) */
+export function mcpServerUpdate(params: { id: string }, body: McpServerUpdateRequest, options?: RequestOptions): Promise<ExternalServer> {
+  return request<ExternalServer>("PATCH", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** MCP servers the owner added for chats, with their tools; tokens are never returned */
+export function mcpServers(options?: RequestOptions): Promise<ExternalServer[]> {
+  return request<ExternalServer[]>("GET", `/api/v1/agent/mcp-servers`, undefined, undefined, options)
 }
 
 /** Take a kind of work back (owner only) */

@@ -41,6 +41,8 @@ var (
 	ErrSteps      = errors.New("agent: the step limit was reached")
 	ErrRefused    = errors.New("agent: the model declined")
 	ErrStorage    = errors.New("agent: storage failure")
+	// ErrExternalCalls ends calls of the owner's MCP servers for the rest of a run.
+	ErrExternalCalls = errors.New("agent: this run has called the owner's MCP servers too often; finish without them")
 )
 
 const (
@@ -62,6 +64,8 @@ const (
 	RepairTokens  = 400_000
 	CallerID      = "builtin"
 	CallerLabel   = "Built-in agent"
+	// MaxExternalCalls is how often one run may call the owner's MCP servers.
+	MaxExternalCalls = 100
 )
 
 const PopcanRules = `You are the built-in agent of Popcan, running an Android phone for its owner via tools. Where things live:
@@ -603,6 +607,8 @@ type job struct {
 	steps    int
 	spent    int64
 	skill    atomic.Bool
+	// external counts the calls of the owner's MCP servers in this run.
+	mcpCalls atomic.Int32
 }
 
 // next says whether the agent may call its model once more.
@@ -649,6 +655,14 @@ func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (r
 			return toolbox.Result{}, true, ctx.Err()
 		}
 		return toolbox.Result{Text: err.Error()}, true, nil
+	}
+	if t, ok := j.s.d.Box.Find(name); ok && t.Group == toolbox.GroupExternal {
+		if j.s.overBudget(ctx, j.st) {
+			return toolbox.Result{Text: ErrBudget.Error()}, true, nil
+		}
+		if j.mcpCalls.Add(1) > MaxExternalCalls {
+			return toolbox.Result{Text: ErrExternalCalls.Error()}, true, nil
+		}
 	}
 	tctx, cancel := context.WithTimeout(ctx, ToolTimeout)
 	defer cancel()
@@ -740,6 +754,9 @@ func (s *Service) tools(caller toolbox.Caller, skill bool) []toolbox.Tool {
 	var groups []string
 	if skill {
 		groups = append(groups, toolbox.GroupSkill)
+	}
+	if caller.Client == "" && !caller.Lite {
+		groups = append(groups, toolbox.GroupExternal)
 	}
 	tools := s.d.Box.List(caller, groups...)
 	if caller.Client != "" {

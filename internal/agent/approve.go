@@ -68,7 +68,7 @@ type Approvals interface {
 }
 
 func Risky(t toolbox.Tool, c toolbox.Caller, args json.RawMessage) bool {
-	if slices.Contains(riskyScopes, t.Scope) {
+	if slices.Contains(riskyScopes, t.Scope) || t.Asks {
 		return true
 	}
 	can := func(scope string) bool { return c.Can != nil && c.Can(scope) }
@@ -127,8 +127,8 @@ func outlives(tool string, args json.RawMessage) bool {
 func (s *Service) approve(ctx context.Context, st Settings, l *live, caller toolbox.Caller, name string, args json.RawMessage) error {
 	chat := l.chat
 	t, ok := s.d.Box.Find(name)
-	// A schedule and an app outlive the chat, so a message may not plant one.
-	plants := chat.Event != "" && outlives(t.Name, args)
+	// A schedule and an app outlive the chat, so a message may not plant one, nor change something through the owner's MCP servers.
+	plants := chat.Event != "" && (outlives(t.Name, args) || t.Group == toolbox.GroupExternal && t.Mutates)
 	title, assisted := "", false
 	if ok && chat.Source == SourceAssist && caller.Can(t.Scope) {
 		title, assisted = s.assistStep(ctx, t, args)

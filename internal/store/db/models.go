@@ -737,6 +737,33 @@ type MailOutbox struct {
 	UpdatedAt int64
 }
 
+type McpServer struct {
+	ID        string
+	Name      string
+	Url       string
+	Auth      string
+	SecretID  string
+	Private   int64
+	Reach     string
+	Enabled   int64
+	CheckedAt int64
+	Error     string
+	CreatedAt int64
+	UpdatedAt int64
+}
+
+type McpServerTool struct {
+	ServerID     string
+	Name         string
+	Description  string
+	Schema       string
+	Hash         string
+	ApprovedHash string
+	Enabled      int64
+	Mutates      int64
+	Ask          int64
+}
+
 type ModelRole struct {
 	Role       string
 	Connection string
