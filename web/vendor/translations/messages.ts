@@ -1022,6 +1022,13 @@ export type MessageKey =
   | "apps.phone.image.title"
   | "apps.phone.image.update"
   | "apps.phone.image.updated"
+  | "apps.phone.live.agent"
+  | "apps.phone.live.agentText"
+  | "apps.phone.live.fps"
+  | "apps.phone.live.text"
+  | "apps.phone.live.title"
+  | "apps.phone.live.viewer"
+  | "apps.phone.live.viewerText"
   | "apps.phone.logs.line"
   | "apps.phone.logs.needsPhone"
   | "apps.phone.missing"
@@ -3576,6 +3583,8 @@ export type MessageKey =
   | "settings.nav.storage.label"
   | "settings.nav.updates.keywords"
   | "settings.nav.updates.label"
+  | "settings.nav.upkeep.keywords"
+  | "settings.nav.upkeep.label"
   | "settings.nav.voice.intro"
   | "settings.nav.voice.keywords"
   | "settings.nav.voice.label"
@@ -3868,6 +3877,64 @@ export type MessageKey =
   | "settings.updates.images.title"
   | "settings.updates.images.updateReady"
   | "settings.updates.upToDate"
+  | "settings.upkeep.day.fri"
+  | "settings.upkeep.day.label"
+  | "settings.upkeep.day.mon"
+  | "settings.upkeep.day.sat"
+  | "settings.upkeep.day.sun"
+  | "settings.upkeep.day.thu"
+  | "settings.upkeep.day.tue"
+  | "settings.upkeep.day.wed"
+  | "settings.upkeep.every.daily"
+  | "settings.upkeep.every.label"
+  | "settings.upkeep.every.weekly"
+  | "settings.upkeep.holding"
+  | "settings.upkeep.hours.label"
+  | "settings.upkeep.hours.value"
+  | "settings.upkeep.job.apps"
+  | "settings.upkeep.job.blocklists"
+  | "settings.upkeep.job.cleanup"
+  | "settings.upkeep.job.dexopt"
+  | "settings.upkeep.job.phoneImage"
+  | "settings.upkeep.last.byOwner"
+  | "settings.upkeep.last.empty"
+  | "settings.upkeep.last.label"
+  | "settings.upkeep.next.label"
+  | "settings.upkeep.next.value"
+  | "settings.upkeep.note"
+  | "settings.upkeep.phoneImage.description"
+  | "settings.upkeep.phoneImage.label"
+  | "settings.upkeep.result.apps"
+  | "settings.upkeep.result.blocklists"
+  | "settings.upkeep.result.busy"
+  | "settings.upkeep.result.cleanup"
+  | "settings.upkeep.result.dexopt"
+  | "settings.upkeep.result.error"
+  | "settings.upkeep.result.late"
+  | "settings.upkeep.result.nothing"
+  | "settings.upkeep.result.off"
+  | "settings.upkeep.result.phoneImage"
+  | "settings.upkeep.result.phoneOff"
+  | "settings.upkeep.result.rolledBack"
+  | "settings.upkeep.result.timeout"
+  | "settings.upkeep.result.unsupported"
+  | "settings.upkeep.run.busy"
+  | "settings.upkeep.run.button"
+  | "settings.upkeep.run.description"
+  | "settings.upkeep.run.failed"
+  | "settings.upkeep.run.label"
+  | "settings.upkeep.running"
+  | "settings.upkeep.runningJob"
+  | "settings.upkeep.start.description"
+  | "settings.upkeep.start.label"
+  | "settings.upkeep.status.done"
+  | "settings.upkeep.status.failed"
+  | "settings.upkeep.status.late"
+  | "settings.upkeep.status.nothing"
+  | "settings.upkeep.status.skipped"
+  | "settings.upkeep.status.title"
+  | "settings.upkeep.what.title"
+  | "settings.upkeep.when.title"
   | "settings.voice.cloud.description"
   | "settings.voice.cloud.label"
   | "settings.voice.endOfSpeech.description"
@@ -6963,6 +7030,7 @@ export interface MessageArgs {
   "apps.phone.copies.restoreText": { time: string | number }
   "apps.phone.google.added": { email: string | number }
   "apps.phone.google.removeTitle": { email: string | number }
+  "apps.phone.live.fps": { count: number }
   "apps.phone.onUsed": { total: string | number; used: string | number }
   "apps.phone.profiles.apps": { count: number }
   "apps.phone.profiles.deleteTitle": { name: string | number }
@@ -7374,6 +7442,12 @@ export interface MessageArgs {
   "settings.updates.checked": { time: string | number; version: string | number }
   "settings.updates.images.agentDescription": { version: string | number }
   "settings.updates.images.deviceDescription": { hash: string | number }
+  "settings.upkeep.hours.value": { count: number }
+  "settings.upkeep.next.value": { end: string | number; start: string | number }
+  "settings.upkeep.result.apps": { count: number }
+  "settings.upkeep.result.blocklists": { count: number }
+  "settings.upkeep.result.cleanup": { size: string | number }
+  "settings.upkeep.runningJob": { job: string | number }
   "settings.voice.endOfSpeech.value": { ms: string | number }
   "settings.voice.leaves.audio": { host: string | number }
   "settings.voice.leaves.text": { host: string | number }
