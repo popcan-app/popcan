@@ -86,7 +86,7 @@ func TestITRunnerContainment(t *testing.T) {
 	if err := e.do(t.Context(), http.MethodGet, "/containers/"+ids[0]+"/json", nil, nil, &ci); err != nil {
 		t.Fatal(err)
 	}
-	if hc := ci.HostConfig; hc.NetworkMode != "none" || !hc.ReadonlyRootfs || len(ci.Mounts) != 0 || hc.PidsLimit != runnerPids || hc.Memory != runnerMemory || !strings.HasPrefix(ci.Config.User, "65532") {
+	if hc := ci.HostConfig; hc.NetworkMode != "none" || !hc.ReadonlyRootfs || len(ci.Mounts) != 0 || hc.PidsLimit != runnerPids || hc.Memory < runnerMemoryFloor || hc.Memory > runnerMemoryCeil || !strings.HasPrefix(ci.Config.User, "65532") {
 		t.Errorf("%+v %+v", ci.Config, hc)
 	}
 	if err := p.Close(); err != nil {

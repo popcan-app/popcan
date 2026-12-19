@@ -15,12 +15,11 @@ import (
 const (
 	labelRunner = "app.popcan.runner"
 
-	runnerUser   = "65532:65532"
-	runnerMemory = 2 << 30
-	runnerPids   = 1024
-	runnerCPUs   = 2_000_000_000
-	runnerTmp    = "rw,nosuid,nodev,noexec,mode=1777,size=256m"
-	runnerStop   = 30 * time.Second
+	runnerUser = "65532:65532"
+	runnerPids = 1024
+	runnerCPUs = 2_000_000_000
+	runnerTmp  = "rw,nosuid,nodev,noexec,mode=1777,size=256m"
+	runnerStop = 30 * time.Second
 )
 
 // Runners starts the container skills run in and links the server to its standard streams.
@@ -38,7 +37,7 @@ func NewRunners(owner string, cfg func(context.Context) Config) *Runners {
 	return &Runners{p: New(cfg, time.Now), owner: owner, live: map[string]bool{}}
 }
 
-func runnerConfig(image, owner string) containerConfig {
+func runnerConfig(image, owner string, hostRAM int64) containerConfig {
 	cc := containerConfig{Image: image, User: runnerUser, WorkingDir: "/tmp", Labels: map[string]string{labelRunner: owner}, OpenStdin: true, StdinOnce: true}
 	hc := &cc.HostConfig
 	hc.NetworkMode = "none"
@@ -47,7 +46,7 @@ func runnerConfig(image, owner string) containerConfig {
 	hc.ReadonlyRootfs = true
 	hc.Tmpfs = map[string]string{"/tmp": runnerTmp}
 	hc.PidsLimit = runnerPids
-	hc.Memory = runnerMemory
+	hc.Memory = runnerLimit(hostRAM)
 	hc.MemorySwap = hc.Memory
 	hc.NanoCpus = runnerCPUs
 	hc.AutoRemove = true
@@ -78,7 +77,7 @@ func (r *Runners) Dial(ctx context.Context) (io.ReadWriteCloser, error) {
 	r.mu.Lock()
 	r.live[name] = true
 	r.mu.Unlock()
-	if err := r.p.createContainer(ctx, e, name, runnerConfig(c.Image, r.owner)); err != nil {
+	if err := r.p.createContainer(ctx, e, name, runnerConfig(c.Image, r.owner, e.hostMemory(ctx))); err != nil {
 		r.drop(e, name)
 		return nil, errRunnerStart
 	}

@@ -36,7 +36,9 @@ Everything carries the labels `app.popcan.device` and `app.popcan.role`; the And
 
 ## Skill runners
 
-`Runners` is the `runner.Link`: `Dial` starts one container of the agents image and hands over its attached stdin and stdout. The container is non-root, with no network, no mounts, no capabilities, `no-new-privileges`, a read-only root, a 256 MiB `noexec` tmpfs at `/tmp`, 2 GiB of memory, 1024 pids, 2 CPUs and no log. It is removed when the connection closes, by Docker when its stdin ends, and by `Sweep` at the next start. The label `app.popcan.runner` holds the `owner` given to `NewRunners`, so `Sweep` leaves the containers of another server on the same host alone, and the server's own live ones too. Errors are texts for the owner: wrong image name, a failed download, a Docker that does not answer.
+An agent's container gets three eighths of the host's RAM, between 768 MiB and 2 GiB, and a `/tmp` of half that, between 256 MiB and 1 GiB, which counts against the same limit; the RAM is the engine's `MemTotal` from `/info`, asked once per engine, and when the engine does not say, the ceilings hold. A 2 GiB host gives 768 MiB and 384 MiB, a 4 GiB host 1.5 GiB and 768 MiB, 8 GiB and more 2 GiB and 1 GiB.
+
+`Runners` is the `runner.Link`: `Dial` starts one container of the agents image and hands over its attached stdin and stdout. The container is non-root, with no network, no mounts, no capabilities, `no-new-privileges`, a read-only root, a 256 MiB `noexec` tmpfs at `/tmp`, a quarter of the host's RAM (between 512 MiB and 2 GiB), 1024 pids, 2 CPUs and no log. It is removed when the connection closes, by Docker when its stdin ends, and by `Sweep` at the next start. The label `app.popcan.runner` holds the `owner` given to `NewRunners`, so `Sweep` leaves the containers of another server on the same host alone, and the server's own live ones too. Errors are texts for the owner: wrong image name, a failed download, a Docker that does not answer.
 
 ## Tests
 

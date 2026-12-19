@@ -41,11 +41,12 @@ func (e *engineError) Error() string { return "docker: engine error" }
 const libpodVersion = "/v4.0.0"
 
 type engine struct {
-	hc      *http.Client
-	root    string
-	mu      sync.Mutex
-	version string
-	libpod  string
+	hc       *http.Client
+	root     string
+	mu       sync.Mutex
+	version  string
+	libpod   string
+	memTotal int64
 }
 
 func newEngine(socket string) *engine {

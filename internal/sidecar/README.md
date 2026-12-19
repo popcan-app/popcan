@@ -32,7 +32,7 @@ Errors are `{"error":{"code"}}`: 401 `unauthorized`, 400 `bad_params`, 413 `too_
 - Uploads up to 4 GiB (`MaxUpload`, the device's own cap), never buffered: the body is copied straight into the socket.
 - Messages from the server through a tunnel are capped at 1 MiB; the device's output is not parsed here, the server's `deviceapi` client parses it (SEC-2).
 - The data plane's ports (7310 to 7313) are bound when the sidecar starts, before the API answers.
-- The container is expected to allow 256 MiB of memory and 256 pids (`ContainerMemory`, `ContainerPids`). The Go memory limit is three quarters of the container's own limit, read from the cgroup (192 MiB when there is none), and at most 8 processors are used. The caps add up to about 200 MiB when all are reached at once: three full block lists 72 MiB, 768 connections 50 MiB, 48 decrypted ones 48 MiB, the event queue 16 MiB and the name cache 16 MiB.
+- The container is expected to allow 256 MiB of memory and 256 pids (`ContainerMemory`, `ContainerPids`). The Go memory limit is three quarters of the container's own limit, read from the cgroup through `internal/memlimit` (192 MiB when there is none), and at most 8 processors are used. The caps add up to about 200 MiB when all are reached at once: three full block lists 72 MiB, 768 connections 50 MiB, 48 decrypted ones 48 MiB, the event queue 16 MiB and the name cache 16 MiB.
 - Besides the token, the sidecar holds only the network config and block lists the server pushes, in memory; the pinned uid comes from the server with each request.
 
 ## Platform

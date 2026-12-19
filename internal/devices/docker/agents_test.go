@@ -30,6 +30,7 @@ type agentEngine struct {
 	networks map[string]bool
 	isolated bool
 	podman   bool
+	mem      int64
 	hang     chan struct{}
 	stdin    string
 	// files is the tar of /workspace, and paused whether the container is.
@@ -78,6 +79,8 @@ func (f *agentEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.networks[AgentsNetwork] = true
 		f.mu.Unlock()
 		writeJSON(w, 200, map[string]string{"name": AgentsNetwork})
+	case path == "/info" && f.mem > 0:
+		writeJSON(w, 200, map[string]int64{"MemTotal": f.mem})
 	case path == "/networks/create":
 		if strings.Contains(string(body), "isolated") && !f.isolated {
 			fail(w, 400, "unknown gateway mode")

@@ -28,9 +28,8 @@ const (
 	labelAgentStamp = "app.popcan.agent.stamp"
 	labelAgentOwner = "app.popcan.agent.owner"
 
-	agentMemory = 2 << 30
-	agentPids   = 512
-	agentCPUs   = 2_000_000_000
+	agentPids = 512
+	agentCPUs = 2_000_000_000
 	// agentFile is the largest file a CLI with a workspace may write.
 	agentFile = 256 << 20
 )
@@ -84,7 +83,7 @@ func (a *Agents) network(ctx context.Context, c Config, e *engine) error {
 	return mapErr(err)
 }
 
-func agentConfig(c agentcli.Container, owner, network string) containerConfig {
+func agentConfig(c agentcli.Container, owner, network string, hostRAM int64) containerConfig {
 	cc := containerConfig{
 		Image: c.Image, Cmd: c.Cmd, User: c.User, WorkingDir: cmp.Or(c.Dir, "/tmp"),
 		Labels: map[string]string{labelAgent: c.Agent, labelAgentRole: string(c.Role), labelAgentOwner: owner}, OpenStdin: c.Input != nil, StdinOnce: c.Input != nil,
@@ -100,9 +99,10 @@ func agentConfig(c agentcli.Container, owner, network string) containerConfig {
 	hc.CapDrop = []string{"ALL"}
 	hc.SecurityOpt = []string{"no-new-privileges"}
 	hc.ReadonlyRootfs = true
-	hc.Tmpfs = map[string]string{"/tmp": "rw,nosuid,nodev,mode=1777,size=1g"}
+	memory, tmp := agentLimits(hostRAM)
+	hc.Tmpfs = map[string]string{"/tmp": tmp}
 	hc.PidsLimit = agentPids
-	hc.Memory = agentMemory
+	hc.Memory = memory
 	hc.MemorySwap = hc.Memory
 	hc.NanoCpus = agentCPUs
 	hc.Init = true
@@ -154,7 +154,7 @@ func (a *Agents) create(ctx context.Context, c agentcli.Container) (*engine, err
 	if err := a.p.removeContainer(ctx, e, c.Name); err != nil {
 		return nil, err
 	}
-	if err := a.p.createContainer(ctx, e, c.Name, agentConfig(c, a.owner, conf.Network)); err != nil {
+	if err := a.p.createContainer(ctx, e, c.Name, agentConfig(c, a.owner, conf.Network, e.hostMemory(ctx))); err != nil {
 		return nil, err
 	}
 	var err error

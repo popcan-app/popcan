@@ -4,15 +4,14 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
-	"strconv"
-	"strings"
+
+	"github.com/popcan-app/popcan/internal/memlimit"
 )
 
 const (
 	ContainerMemory = 256 << 20
 	ContainerPids   = 256
 	maxProcs        = 8
-	noMemoryLimit   = 1 << 40
 )
 
 func limitRuntime() {
@@ -23,16 +22,9 @@ func limitRuntime() {
 }
 
 func memoryLimit(files ...string) int64 {
-	limit := int64(ContainerMemory)
-	for _, f := range files {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			continue
-		}
-		if n, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64); err == nil && n > 0 && n < noMemoryLimit {
-			limit = n
-		}
-		break
+	limit := memlimit.Cgroup(os.ReadFile, files...)
+	if limit == 0 {
+		limit = ContainerMemory
 	}
 	return limit / 4 * 3
 }

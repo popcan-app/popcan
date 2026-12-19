@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	_ "time/tzdata"
 
@@ -20,6 +21,8 @@ import (
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/exits/openvpn"
+	"github.com/popcan-app/popcan/internal/home/host"
+	"github.com/popcan-app/popcan/internal/memlimit"
 	"github.com/popcan-app/popcan/internal/sidecar"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/volcopy"
@@ -112,6 +115,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 	if cmd == "server" {
 		opts = append(opts, app.WithScriptContainer(os.Getenv("TZ")))
+		limitServerMemory(log)
 	}
 	a, err := app.Build(ctx, cfg, cfg.DatabasePath(), log, opts...)
 	if err != nil {
@@ -171,4 +175,16 @@ func decryptBackup(args []string, in io.Reader, out io.Writer) error {
 		return err
 	}
 	return backup.Decrypt(out, in, string(key))
+}
+
+func limitServerMemory(log *slog.Logger) {
+	var ram int64
+	if b, err := os.ReadFile("/proc/meminfo"); err == nil {
+		ram, _, _ = host.ParseMem(b)
+	}
+	limit := memlimit.Server(ram, memlimit.Cgroup(os.ReadFile, "/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"))
+	if limit > 0 {
+		debug.SetMemoryLimit(limit)
+		log.Info("go memory limit", "mib", limit>>20)
+	}
 }
