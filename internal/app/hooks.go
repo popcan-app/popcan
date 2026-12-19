@@ -13,12 +13,12 @@ import (
 
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/calls"
+	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/numbers"
-	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -30,9 +30,7 @@ import (
 
 const (
 	updatesEvery = 10 * time.Minute
-	// maxWaits leaves most workers of the run queue to runs that do something.
-	maxWaits = runs.DefaultWorkers / 2
-	maxEarly = 200
+	maxEarly     = 200
 )
 
 var hookNames = map[string]string{
@@ -282,20 +280,19 @@ func (a *App) wireHooks(ctx context.Context) {
 
 // arrivals lets a run wait for an event. It holds the phone meanwhile only when the run asks for that, or when the run
 // is on a display of its own, which would be gone afterwards.
+// arrivals lets at most half the runs that may run at once wait for an event, so most go to runs that do something.
 type arrivals struct {
 	a     *App
-	waits chan struct{}
+	waits *capacity.Sem
 }
 
 var errPhoneBusy = fmt.Errorf("%w: the event came, but the phone is busy with something else now", scripthost.ErrScript)
 
 func (x arrivals) Await(ctx context.Context, _ skills.CommCaller, w skills.Await) (hooks.Event, error) {
-	select {
-	case x.waits <- struct{}{}:
-		defer func() { <-x.waits }()
-	default:
+	if !x.waits.TryAcquire() {
 		return hooks.Event{}, skills.ErrTooManyWaits
 	}
+	defer x.waits.Release()
 	if !x.a.readable(ctx, w.Filter.On, "", w.Filter.App) {
 		return hooks.Event{}, skills.ErrCommDenied
 	}
@@ -390,7 +387,7 @@ func poll(ctx context.Context, f func()) {
 	}
 }
 
-func (a *App) arrivals() skills.Arrivals { return arrivals{a: a, waits: make(chan struct{}, maxWaits)} }
+func (a *App) arrivals() skills.Arrivals { return arrivals{a: a, waits: a.Capacity.Sem(capacity.Half)} }
 
 func startedOn(kind string) string {
 	if kind == "" {

@@ -158,11 +158,22 @@ func QueueTimeout(display int, q *work.Queued) error {
 		ErrQueueWait, display, q.HeldBy.Kind, textcap.Line(q.HeldBy.Name, 80), q.HeldBy.ID, held, q.HeldBy.ID)
 }
 
+// Units are what a run takes once it holds its leases and before it starts (capacity.Sem): a run never holds one while it
+// waits for a lease.
+type Units interface {
+	Acquire(ctx context.Context) error
+	Release()
+}
+
 type Config struct {
+	// Workers is how many runs may start at once; Units, when set, decides how many do.
 	Workers int
-	Queue   int
-	Keep    int
-	Leases  Leases
+	Units   Units
+	// UnitWait bounds how long a run that holds its leases waits for a unit; 0 waits as long as the run lives.
+	UnitWait time.Duration
+	Queue    int
+	Keep     int
+	Leases   Leases
 	// Hide is applied to what a run answers and logs before it is kept.
 	Hide func([]byte) []byte
 	// TaskOf answers the task whose agent chat makes this call.
@@ -233,7 +244,7 @@ func (s *Service) Start(ctx context.Context) {
 				case <-s.base.Done():
 					return
 				case l := <-s.queue:
-					s.execute(l)
+					s.work(l)
 				}
 			}
 		})
@@ -333,6 +344,54 @@ func (s *Service) admit(l *live) {
 	select {
 	case s.queue <- l:
 	case <-s.base.Done():
+		release()
+	}
+}
+
+func (s *Service) work(l *live) {
+	u := s.cfg.Units
+	if u == nil {
+		s.execute(l)
+		return
+	}
+	l.mu.Lock()
+	ctx := l.ctx
+	l.mu.Unlock()
+	wait := ctx
+	if s.cfg.UnitWait > 0 {
+		var cancel context.CancelFunc
+		wait, cancel = context.WithTimeout(ctx, s.cfg.UnitWait)
+		defer cancel()
+	}
+	if err := u.Acquire(wait); err != nil {
+		switch {
+		case s.base.Err() != nil:
+			s.letGo(l)
+		case ctx.Err() == nil:
+			s.letGo(l)
+			l.mu.Lock()
+			if l.run.Status != StatusCancelled {
+				l.run.Status, l.run.Error = StatusTimedOut, fmt.Sprintf("%v: every place for a run was taken for %s; call again later", ErrQueueWait, s.cfg.UnitWait)
+			}
+			l.run.FinishedAt = s.now().Unix()
+			l.mu.Unlock()
+			l.cancel()
+			s.finish(l)
+		default:
+			s.execute(l)
+		}
+		return
+	}
+	defer u.Release()
+	s.execute(l)
+}
+
+func (s *Service) letGo(l *live) {
+	l.mu.Lock()
+	release := l.release
+	l.release = nil
+	l.mu.Unlock()
+	if release != nil {
 		release()
 	}
 }

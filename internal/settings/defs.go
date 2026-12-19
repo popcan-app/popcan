@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/askform"
+	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/exitspeed"
 	"github.com/popcan-app/popcan/internal/sendlimits"
@@ -124,6 +125,7 @@ var Builtin = []Def{
 	{Key: "upkeep.start", Kind: String, Default: "03:00", Group: "upkeep", Owner: true, Check: upkeep.CheckStart},
 	{Key: "upkeep.hours", Kind: Enum, Default: "2", Options: []string{"1", "2", "3", "4", "6"}, Group: "upkeep", Owner: true},
 	{Key: "upkeep.phoneImage", Kind: Bool, Default: "true", Group: "upkeep", Owner: true},
+	{Key: capacity.Setting, Kind: Enum, Default: capacity.Auto, Options: capacity.Settings, Group: "server", Owner: true},
 	{Key: "retention.recordingsDays", Kind: Enum, Default: "14", Options: []string{"3", "14", "30", "0"}, Group: "storage"},
 	{Key: "retention.logcatDays", Kind: Enum, Default: "7", Options: []string{"1", "7", "30"}, Group: "storage"},
 	{Key: "retention.artifactRuns", Kind: Enum, Default: "20", Options: []string{"5", "20", "100"}, Group: "storage"},

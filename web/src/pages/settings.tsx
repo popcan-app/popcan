@@ -59,6 +59,7 @@ import { useShellStatus } from "../shell/status"
 import { Access, Security } from "./settings-account"
 import { Accessibility, Voice } from "./settings-accessibility"
 import { Integrations } from "./settings-integrations"
+import { ParallelJobs } from "./settings-parallel"
 import { Choice, Mono, Muted, Seg, TextSetting, Toggle, type Guarded } from "./settings-parts"
 import { supportedZones, timeZones } from "./settings-model"
 import { Weather } from "./settings-weather"
@@ -303,6 +304,7 @@ function General({ s }: { s: Settings }) {
           />
         </SettingsRow>
       </SettingsGroup>
+      <ParallelJobs s={s} />
     </>
   )
 }

@@ -75,6 +75,7 @@ func (a *App) wireServer(ctx context.Context) {
 		}
 	})
 	a.wireUpkeep()
+	a.wireCapacity(ctx)
 	a.Housekeeping = housekeeping.New(housekeeping.Options{Q: a.Store.Q, DataDir: a.Config.DataDir, Values: intValues{a.Settings}, Audit: a.Audit, Now: now})
 	housekeeping.Register(a.API, a.Housekeeping)
 	a.background(ctx, func(ctx context.Context) {

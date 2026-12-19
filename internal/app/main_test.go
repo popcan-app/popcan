@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"testing"
+
+	"github.com/popcan-app/popcan/internal/capacity"
 )
 
 var errOutside = errors.New("tests stay on loopback")
@@ -23,6 +25,7 @@ func loopbackOnly(ctx context.Context, network, addr string) (net.Conn, error) {
 }
 
 func TestMain(m *testing.M) {
+	hostProbe = capacity.Fixed{CPUs: capacity.Unknown + 1}
 	if t, ok := http.DefaultTransport.(*http.Transport); ok {
 		t.DialContext, t.Proxy = loopbackOnly, nil
 	}

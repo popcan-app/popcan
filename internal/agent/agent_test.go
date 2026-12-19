@@ -679,3 +679,41 @@ func TestNothingCutsTheFrameOfAnEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestTheLimitOfChatsFollowsTheHostAndTheOwnerMayGoOneAbove(t *testing.T) {
+	limit := 2
+	e := bareWith(t, false, func(d *agent.Deps) { d.Limit = func() int { return limit } })
+	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key-main"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	e.model.gate = make(chan struct{})
+	send := func() error {
+		c, err := e.svc.Create(ctx, "Busy", agent.SourceChat, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = e.svc.Send(ctx, c.ID, "think")
+		return err
+	}
+	for range 2 {
+		if err := send(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fired := hooks.Event{Kind: hooks.Mail, ID: "m1", Text: "x"}
+	if _, err := e.svc.RunTask(ctx, tasks.Task{ID: "task_a", Name: "Read mail", Prompt: "Note it", Fired: &fired}, true); !errors.Is(err, tasks.ErrBusy) {
+		t.Fatalf("a task above the limit: %v", err)
+	}
+	if err := send(); err != nil {
+		t.Fatalf("the owner's own chat one above the limit: %v", err)
+	}
+	if err := send(); !errors.Is(err, agent.ErrBusy) {
+		t.Fatalf("two above the limit: %v", err)
+	}
+	limit = 4
+	if err := send(); err != nil {
+		t.Fatalf("a raised limit: %v", err)
+	}
+	close(e.model.gate)
+}

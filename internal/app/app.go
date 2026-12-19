@@ -29,6 +29,7 @@ import (
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/audit"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/catalogue/play"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/ddns"
@@ -95,6 +96,8 @@ type App struct {
 	Housekeeping *housekeeping.Service
 	// Upkeep is service time: the owner's window for heavy work.
 	Upkeep *upkeep.Service
+	// Capacity is how many jobs run at once.
+	Capacity *capacity.Service
 
 	appUpdates        *appupdates.Service
 	assets            *assets.Service

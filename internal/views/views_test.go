@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/home"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
@@ -111,6 +112,11 @@ func newEnv(t *testing.T) *env {
 
 func newEnvAt(t *testing.T, now func() time.Time) *env {
 	t.Helper()
+	return newEnvWith(t, now, nil)
+}
+
+func newEnvWith(t *testing.T, now func() time.Time, lanes *capacity.Sem) *env {
+	t.Helper()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +129,7 @@ func newEnvAt(t *testing.T, now func() time.Time) *env {
 	e.svc = skills.New(skills.MemoryRepo(now), st.Q, e.host, skills.Deps{Data: e.data, Widgets: e.widgets, Wallet: e.wallet}, now)
 	e.views = views.New(views.Deps{Q: st.Q, Skills: e.svc, Data: e.data, Widgets: e.widgets, Wallet: e.wallet, Now: now, Hide: func(b []byte) []byte {
 		return []byte(strings.ReplaceAll(string(b), "s3cret", "***"))
-	}})
+	}, Lanes: lanes})
 	e.data.OnChange(e.views.DataChanged)
 	e.svc.OnCode(e.views.Touch)
 	e.svc.OnDelete(skills.DeleteHook{Delete: func(ctx context.Context, slug string) error {

@@ -2722,6 +2722,13 @@ export type HomeWidgets = {
   items: HomeWidget[]
 }
 
+export type HostPressure = {
+  /** Processor PSI some avg10, in percent */
+  cpu: number
+  /** Memory PSI some avg10, in percent */
+  memory: number
+}
+
 export type ImageUpdate = {
   changed: boolean
   from: string
@@ -2864,6 +2871,13 @@ export type InstalledVersion = {
   users?: number[]
   versionCode: number
   versionName?: string
+}
+
+export type JobsInUse = {
+  /** Skill runs going on now */
+  runs: number
+  /** Views being drawn now */
+  views: number
 }
 
 export type LAN = {
@@ -3817,6 +3831,25 @@ export type PageShown = {
 export type PageTab = {
   blocks: PageBlock[]
   label: string
+}
+
+export type ParallelJobs = {
+  /** What the host's memory and processors allow */
+  auto: number
+  /** One job fewer runs while the host is under pressure */
+  backoff: boolean
+  cpus: number
+  inUse: JobsInUse
+  /** Jobs that run at once now */
+  limit: number
+  /** The host's memory; 0 when unknown */
+  memoryMiB: number
+  /** Memory left for the phone */
+  phoneMiB: number
+  /** Missing where the kernel keeps no pressure figures */
+  pressure?: HostPressure
+  /** The owner's choice; auto follows the host */
+  setting: "auto" | "1" | "2" | "3" | "4" | "5"
 }
 
 export type PasskeyAddBeginRequest = {
@@ -7839,6 +7872,11 @@ export function systemExport(options?: RequestOptions): Promise<void> {
 /** The licence of Popcan and the Go modules built into it */
 export function systemLicences(options?: RequestOptions): Promise<AdminLicences> {
   return request<AdminLicences>("GET", `/api/v1/system/licences`, undefined, undefined, options)
+}
+
+/** How many jobs run at once and why */
+export function systemParallel(options?: RequestOptions): Promise<ParallelJobs> {
+  return request<ParallelJobs>("GET", `/api/v1/system/parallel`, undefined, undefined, options)
 }
 
 /** Erase every setting, secret and record and start over (owner session signed in recently) */

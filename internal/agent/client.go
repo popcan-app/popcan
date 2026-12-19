@@ -24,7 +24,7 @@ var (
 const (
 	// SourceClient chats are opened by a lite API token with agent_chat.
 	SourceClient = "client"
-	// MaxClientRunning is how many client chats run at once; a token runs one. The rest of MaxRunning stays the owner's.
+	// MaxClientRunning is how many client chats run at once; a token runs one. The rest of the limit (Deps.Limit) stays the owner's.
 	MaxClientRunning = 2
 	MaxClientChats   = 50
 	maxClientAnswer  = 16000

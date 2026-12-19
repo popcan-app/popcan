@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/mail"
@@ -198,7 +199,7 @@ func TestOnlyAFewRunsWait(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	w := skills.Await{Filter: hooks.Filter{On: hooks.Notification, App: shopApp}, Since: time.Now(), Timeout: time.Minute, Seen: func(string) bool { return false }}
-	for range maxWaits {
+	for range capacity.Half(e.a.Capacity.Limit()) {
 		go func() {
 			for ctx.Err() == nil {
 				_, _ = x.Await(ctx, skills.CommCaller{}, w)

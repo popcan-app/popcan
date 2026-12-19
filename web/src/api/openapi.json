@@ -10342,6 +10342,26 @@
         ],
         "type": "object"
       },
+      "HostPressure": {
+        "additionalProperties": false,
+        "properties": {
+          "cpu": {
+            "description": "Processor PSI some avg10, in percent",
+            "format": "double",
+            "type": "number"
+          },
+          "memory": {
+            "description": "Memory PSI some avg10, in percent",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "memory",
+          "cpu"
+        ],
+        "type": "object"
+      },
       "ImageUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -10860,6 +10880,26 @@
         "required": [
           "versionCode",
           "signers"
+        ],
+        "type": "object"
+      },
+      "JobsInUse": {
+        "additionalProperties": false,
+        "properties": {
+          "runs": {
+            "description": "Skill runs going on now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "views": {
+            "description": "Views being drawn now",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "views"
         ],
         "type": "object"
       },
@@ -14552,6 +14592,69 @@
         "required": [
           "label",
           "blocks"
+        ],
+        "type": "object"
+      },
+      "ParallelJobs": {
+        "additionalProperties": false,
+        "properties": {
+          "auto": {
+            "description": "What the host's memory and processors allow",
+            "format": "int64",
+            "type": "integer"
+          },
+          "backoff": {
+            "description": "One job fewer runs while the host is under pressure",
+            "type": "boolean"
+          },
+          "cpus": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inUse": {
+            "$ref": "#/components/schemas/JobsInUse"
+          },
+          "limit": {
+            "description": "Jobs that run at once now",
+            "format": "int64",
+            "type": "integer"
+          },
+          "memoryMiB": {
+            "description": "The host's memory; 0 when unknown",
+            "format": "int64",
+            "type": "integer"
+          },
+          "phoneMiB": {
+            "description": "Memory left for the phone",
+            "format": "int64",
+            "type": "integer"
+          },
+          "pressure": {
+            "$ref": "#/components/schemas/HostPressure",
+            "description": "Missing where the kernel keeps no pressure figures"
+          },
+          "setting": {
+            "description": "The owner's choice; auto follows the host",
+            "enum": [
+              "auto",
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "limit",
+          "auto",
+          "setting",
+          "backoff",
+          "memoryMiB",
+          "cpus",
+          "phoneMiB",
+          "inUse"
         ],
         "type": "object"
       },
@@ -43541,6 +43644,47 @@
           }
         ],
         "summary": "The licence of Popcan and the Go modules built into it",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/system/parallel": {
+      "get": {
+        "operationId": "system-parallel",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParallelJobs"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "How many jobs run at once and why",
         "tags": [
           "Admin"
         ]

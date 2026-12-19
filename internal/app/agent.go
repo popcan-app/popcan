@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/sandbox"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/gitssh"
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -250,7 +251,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 	})
 
-	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Leases: runLeases{works: a.Works, skills: ag.Skills, begun: a.runBegun}, Hide: a.hide, TaskOf: a.chatTask})
+	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Workers: capacity.Max, Units: a.Capacity.Runs(), UnitWait: runLeaseWait, Leases: runLeases{works: a.Works, skills: ag.Skills, begun: a.runBegun}, Hide: a.hide, TaskOf: a.chatTask})
 	ag.Runs.Start(ctx)
 	a.closers = append(a.closers, ag.Runs.Close)
 	runs.Register(a.API, ag.Runs, ag.Skills)
@@ -374,7 +375,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		},
 	}))
 
-	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget}
+	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, Limit: a.Capacity.Limit}
 	if a.Surfaces.Stash != nil {
 		deps.Secrets = stash.New(a.Surfaces.Stash)
 	}

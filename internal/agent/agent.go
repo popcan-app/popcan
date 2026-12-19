@@ -132,6 +132,8 @@ type Deps struct {
 	Target AssistTarget
 	// Workspace gives external agents their drafts as files; nil runs them without.
 	Workspace Workspace
+	// Limit is how many jobs run at once (capacity.Service.Limit); nil keeps MaxRunning.
+	Limit func() int
 }
 
 // Workspace keeps the drafts of chats.
@@ -470,7 +472,7 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 		s.mu.Unlock()
 		return Chat{}, ErrRunning
 	}
-	if len(s.live) >= MaxRunning {
+	if !s.fits(chat, p.External != "") {
 		s.mu.Unlock()
 		return Chat{}, ErrBusy
 	}
@@ -495,6 +497,34 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 	_ = s.d.Q.SetAgentChatStatus(ctx, db.SetAgentChatStatusParams{ID: id, Status: StatusRunning, Error: "", UpdatedAt: s.d.Now().Unix()})
 	s.wg.Go(func() { s.loop(rctx, l, st, p) })
 	return s.Get(ctx, id)
+}
+
+// fits says whether one more chat may run. The caller holds s.mu.
+func (s *Service) fits(c Chat, external bool) bool {
+	limit := MaxRunning
+	if s.d.Limit != nil {
+		limit = s.d.Limit()
+	}
+	busy := 0
+	for _, l := range s.live {
+		busy += weight(l.external)
+	}
+	return fits(busy, limit, c.Source == SourceChat || c.Source == SourceAssist, external)
+}
+
+// fits: an external agent's chat counts twice, the owner's own chat may go one above the limit, and one chat always runs.
+func fits(busy, limit int, owner, external bool) bool {
+	if owner {
+		limit++
+	}
+	return busy == 0 || busy+weight(external) <= limit
+}
+
+func weight(external bool) int {
+	if external {
+		return 2
+	}
+	return 1
 }
 
 func (s *Service) release(id string, l *live) {

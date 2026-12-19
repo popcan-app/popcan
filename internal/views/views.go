@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -75,6 +76,8 @@ type Deps struct {
 	Weather func(ctx context.Context) string
 	// Changed is called when a page was drawn again, failed or went.
 	Changed func()
+	// Lanes is how many skills are drawn at once (capacity.Service.Views); nil draws atOnce.
+	Lanes *capacity.Sem
 }
 
 type Service struct {
@@ -90,8 +93,8 @@ type Service struct {
 	work sync.Mutex
 	jobs sync.WaitGroup
 	busy map[string]bool
-	fast chan struct{}
-	slow chan struct{}
+	fast *capacity.Sem
+	slow *capacity.Sem
 	// parked holds the skills whose slow views wait for the slow lane, as dirty does.
 	parked map[string]bool
 
@@ -112,9 +115,12 @@ func New(d Deps) *Service {
 	if d.Changed == nil {
 		d.Changed = func() {}
 	}
+	if d.Lanes == nil {
+		d.Lanes = capacity.NewSem(func() int { return atOnce })
+	}
 	return &Service{
 		Deps: d, dirty: map[string]bool{}, bell: make(chan struct{}, 1), busy: map[string]bool{}, parked: map[string]bool{}, tickCap: perTick,
-		fast: make(chan struct{}, atOnce), slow: make(chan struct{}, slowAtOnce), use: newUse(),
+		fast: d.Lanes, slow: capacity.NewSem(func() int { return slowAtOnce }), use: newUse(),
 	}
 }
 
@@ -351,21 +357,19 @@ type turn struct {
 	slug  string
 	moved bool
 	wait  bool
-	in    chan struct{}
+	in    *capacity.Sem
 }
 
-func (t *turn) enter(lane chan struct{}) bool {
+func (t *turn) enter(lane *capacity.Sem) bool {
 	if t.in == lane {
 		return true
 	}
 	t.leave()
-	select {
-	case lane <- struct{}{}:
-		t.in = lane
-		return true
-	case <-t.ctx.Done():
+	if lane.Acquire(t.ctx) != nil {
 		return false
 	}
+	t.in = lane
+	return true
 }
 
 // enterSlow takes the slow lane. While another skill has it, this one is parked until the lane is free, so that its other
@@ -378,22 +382,20 @@ func (t *turn) enterSlow() bool {
 		return true
 	}
 	t.s.park(t.slug, t.moved)
-	select {
-	case t.s.slow <- struct{}{}:
-		t.s.unpark(t.slug)
-		t.leave()
-		t.in = t.s.slow
-		return true
-	default:
+	if !t.s.slow.TryAcquire() {
 		return false
 	}
+	t.s.unpark(t.slug)
+	t.leave()
+	t.in = t.s.slow
+	return true
 }
 
 func (t *turn) leave() {
 	if t.in == nil {
 		return
 	}
-	<-t.in
+	t.in.Release()
 	if t.in == t.s.slow {
 		t.s.slowFree()
 	}
