@@ -100,7 +100,9 @@ func (a *App) wireDevices(ctx context.Context) error {
 		o.Forwarding = phoneForwarding{a.Surfaces.Inbox}
 		o.AppForwarding = a.Surfaces.Inbox
 	}
+	a.a11yOptions(&o)
 	devicesapi.Register(a.API, m, o)
+	a.wireA11ySync(ctx, m)
 	a.wireDiskUse(m)
 	a.appUpdates = updates
 	a.background(ctx, func(ctx context.Context) { checkWhenUp(ctx, m.Ready, updates.Check, time.After) })

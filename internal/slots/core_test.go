@@ -332,3 +332,25 @@ func TestShapesDoNotShareADisplay(t *testing.T) {
 		t.Fatal("a one pixel display")
 	}
 }
+
+func TestDriverIsWhoeverHoldsTheDisplayButTheOwner(t *testing.T) {
+	agent := Holder{Kind: KindAgent, ID: "a", Name: "Helper"}
+	s := Snapshot{Leases: []Lease{
+		{Holder: agent, Display: 0},
+		{Holder: Holder{Kind: KindOwner}, Display: 1},
+		{Holder: agent, Display: 2, Paused: true},
+		{Holder: agent, Display: 3, Revoked: true},
+	}}
+	if h, ok := s.Driver(0); !ok || h.Name != "Helper" {
+		t.Fatalf("%+v %v", h, ok)
+	}
+	for _, d := range []int{1, 2, 3, 4} {
+		if _, ok := s.Driver(d); ok {
+			t.Errorf("display %d driven", d)
+		}
+	}
+	s.OwnerPinned = true
+	if _, ok := s.Driver(0); ok {
+		t.Fatal("pinned display 0 driven by an agent")
+	}
+}

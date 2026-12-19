@@ -724,3 +724,16 @@ func (c *Core) Snapshot(now time.Time) Snapshot {
 	}
 	return s
 }
+
+// Driver is who uses a display other than the owner, the way the panel shows it: nobody while the owner keeps display 0.
+func (s Snapshot) Driver(display int) (Holder, bool) {
+	if display == MainDisplay && s.OwnerPinned {
+		return Holder{}, false
+	}
+	for _, l := range s.Leases {
+		if l.Display == display && !l.Revoked && !l.Lost && !l.Paused && l.Holder.Kind != KindOwner {
+			return l.Holder, true
+		}
+	}
+	return Holder{}, false
+}

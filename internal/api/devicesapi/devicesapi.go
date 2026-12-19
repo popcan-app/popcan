@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -56,6 +57,12 @@ type Handler struct {
 	switched    func(ctx context.Context)
 	secrets     *signin.Mask
 	rates       func(ctx context.Context) FrameRates
+	holder      func(display int) (string, bool)
+	present     func(display int)
+	excluded    func(ctx context.Context) []string
+	a11yOn      func(ctx context.Context) bool
+	a11yMu      sync.Mutex
+	a11ySubs    map[int]int
 }
 
 type Options struct {
@@ -81,6 +88,14 @@ type Options struct {
 	Uninstalled func(ctx context.Context, pkg string)
 	// FrameRates caps the frames a second of live screens, read when a stream opens.
 	FrameRates func(ctx context.Context) FrameRates
+	// Holder names the agent that holds a display; the accessibility socket only reads while one does.
+	Holder func(display int) (string, bool)
+	// Present hears that the owner is at the accessibility socket of a display in a focused tab.
+	Present func(display int)
+	// Excluded lists the apps the accessibility socket shows nothing of (a11y.excludePackages).
+	Excluded func(ctx context.Context) []string
+	// A11yOn says whether the owner turned Accessibility mode on; the socket opens only then.
+	A11yOn func(ctx context.Context) bool
 }
 
 func (h *Handler) beforeUpdate(ctx context.Context, what string) error {
@@ -105,7 +120,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, rates: o.FrameRates}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, holder: o.Holder, present: o.Present, excluded: o.Excluded, a11yOn: o.A11yOn, a11ySubs: map[int]int{}, rates: o.FrameRates}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)
@@ -118,6 +133,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	h.registerBrowser(s)
 	s.Mux.Handle("GET /api/v1/device/displays/{display}/stream", s.Raw(scopeWrite, h.stream))
 	s.Mux.Handle("GET /api/v1/device/displays/{display}/video", s.Raw(scopeWrite, h.video))
+	s.Mux.Handle("GET /api/v1/device/displays/{display}/a11y", s.Raw(scopeA11y, h.a11y))
 	s.Mux.Handle("GET /api/v1/device/camera/feed", s.Raw(scopeWrite, h.cameraFeed))
 	s.Mux.Handle("GET /api/v1/device/audio", s.Raw(scopeWrite, h.audio))
 	s.Mux.Handle("PUT /api/v1/device/packages/uploads/{upload}", s.Raw(scopeWrite, h.upload))
