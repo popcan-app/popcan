@@ -222,6 +222,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Space: how full the phone is, what takes the server's disk (the phone, its copies, other phones, Popcan's images and data, the system), which apps take the most, and packages without an icon, each with its own page (not in the design) | /apps/phone/:part | devices-storage, storage-breakdown, devices-apps-size, devices-packages-list, devices-packages-uninstall | done |
 | panel: Sources of updates: add, remove, why one does not answer; apps that came from files (not in the design) | /apps/updates | apps-update-sources, apps-update-sources-add, apps-update-sources-delete, apps-updates-list | done |
 | panel: Installing: added repositories, pasted links, recently looked at, why a store cannot answer (not in the design) | /apps/install | apps-store-sources, apps-store-search | done |
+| panel: Gesture buttons beside the phone's screen and the Full resolution switch (not in the design, DECISIONS 185) | /apps/phone/:part | client, settings-put | done |
 
 ## Pages/Backups
 
@@ -446,6 +447,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Questions with a form, and the amount and recipient of a payment (not in the design, DECISIONS 139) | /inbox/:id | inbox-list, inbox-answer, inbox-decide | done |
 | panel: The limit that stopped an SMS or mail, with a link to where it is changed (not in the design, DECISIONS 148) | /inbox/:id | inbox-list, inbox-decide | done |
 | panel: Notifications gone from the device, "Open on the device" or "Open the app", and replies and actions that start a stopped device first (not in the design) | /inbox/:id | inbox-list, inbox-open, inbox-reply, inbox-action | done |
+| panel: More time for a pending approval or question (not in the design, DECISIONS 185) | /inbox/:id | inbox-extend | done |
 
 ## Pages/Mail
 
@@ -635,6 +637,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: popcan.app ID delete with a typed word (not in the design) | /settings/:tab | link-id-delete | done |
 | panel: popcan.app ID export request, pending since and download (not in the design) | /settings/:tab | link-id-export-request, link-id-export-download, link-status | done |
 | panel: Place for the weather, typed or from the browser, and off (not in the design, DECISIONS 154) | /settings/:tab | settings-put, settings-reset | done |
+| panel: Accessibility: accessibility mode, size, contrast, motion, how long passing messages stay, the key that gives the keyboard back, Tab to the phone, full resolution and apps that refuse accessibility (not in the design, DECISIONS 185) | /settings/:tab | settings-list, settings-put | done |
+| panel: Voice: speech server, its key, models, how you talk, the pause that ends a phrase, noise suppression and spoken replies, kept for voice input that comes later (not in the design, DECISIONS 185) | /settings/:tab | settings-list, settings-put, settings-reset | partial |
 
 ## Pages/Numbers
 
