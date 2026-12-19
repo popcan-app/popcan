@@ -1663,13 +1663,13 @@ The phone composed at 60 frames a second whenever somebody watched, and the pane
 
 180 said a lower cap lowers what the phone draws. Measured on the published images (2-vCPU Ubuntu server, one phone, Chromium on a simple page, 60 s each, CPU of the phone's container in % of one core, host busy in % of both cores), it does not:
 
-| Case | Before (device and server images of the morning) | After (device DECISIONS 108, 111, 112; this server) |
-|---|---|---|
-| Idle, nobody watching | 1.0 % (host 0.9 %) | 2.1 % (host 1.4 %) |
-| Live screen open, nothing changes | 2.2 % (host 1.6 %), 0.18 frames a second sent | 4.1 % (host 2.6 %), 0.08 frames a second |
-| Scrolling with the live screen open, cap 30 | 133.2 % (host 68.1 %), 14.8 frames a second | 135.6 % (host 69.5 %), 14.8 |
-| Same, agent cap (`use=agent`, 10) | not available | 129.8 % (host 66.6 %), 10.0 |
-| Same, `screen.viewerFps` 15 | not available | 137.6 % (host 70.6 %), 14.5 |
+| Case                                        | Before (device and server images of the morning) | After (device DECISIONS 108, 111, 112; this server) |
+| ------------------------------------------- | ------------------------------------------------ | --------------------------------------------------- |
+| Idle, nobody watching                       | 1.0 % (host 0.9 %)                               | 2.1 % (host 1.4 %)                                  |
+| Live screen open, nothing changes           | 2.2 % (host 1.6 %), 0.18 frames a second sent    | 4.1 % (host 2.6 %), 0.08 frames a second            |
+| Scrolling with the live screen open, cap 30 | 133.2 % (host 68.1 %), 14.8 frames a second      | 135.6 % (host 69.5 %), 14.8                         |
+| Same, agent cap (`use=agent`, 10)           | not available                                    | 129.8 % (host 66.6 %), 10.0                         |
+| Same, `screen.viewerFps` 15                 | not available                                    | 137.6 % (host 70.6 %), 14.5                         |
 
 The server's own container stayed at 0.1 to 1.6 % throughout. Idle figures of a few percent move with whatever Android does in the background in that minute and are within noise; the before runs were on a phone that had been up for an hour, the after runs a few minutes after a recreate.
 
