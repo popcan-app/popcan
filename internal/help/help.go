@@ -126,7 +126,7 @@ func (s *Service) Create(mode string, minutes, display int) (Link, string, error
 	}
 	tok, hash := secret()
 	now := s.d.Now()
-	l := &link{Link: Link{ID: ids.New("hl_"), Mode: mode, Display: display, Created: now.Unix(), Expires: now.Add(time.Duration(minutes) * time.Minute).Unix(), State: StateWaiting}, token: hash}
+	l := &link{ID: ids.New("hl_"), Mode: mode, Display: display, Created: now.Unix(), Expires: now.Add(time.Duration(minutes) * time.Minute).Unix(), State: StateWaiting, token: hash}
 	l.ctx, l.cancel = context.WithCancel(context.Background())
 	s.mu.Lock()
 	old := s.cur
