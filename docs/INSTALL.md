@@ -72,6 +72,8 @@ services:
 
 Load the kernel modules as above, `sudo install -d -o 65532 -g 65532 -m 0700 /var/lib/popcan`, then `DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d` and `docker compose logs popcan` for the setup link.
 
+On Alpine with Podman set up by the installer or by `deploy/lima.yaml`, mount `/run/podman:/run/podman` instead of `/var/run/docker.sock:/var/run/docker.sock` and take the group from `/run/podman/podman.sock`. The symlink lives in `/run` and is recreated only after Podman has started the containers at boot, so a server that mounts it does not come back after a reboot ([deploy/README.md](../deploy/README.md)).
+
 ## Git access to your skills
 
 You can clone the skills to your computer, edit them in your own editor and push them back. It works over SSH on a port of its own and is off until you turn it on.
@@ -92,6 +94,8 @@ On macOS, `deploy/lima.yaml` boots a lightweight Alpine Linux 3.24 (`linux-lts`)
 limactl start --yes --name=popcan deploy/lima.yaml
 docker context create lima-popcan --docker "host=unix://$HOME/.lima/popcan/sock/docker.sock"
 ```
+
+Start the server in the VM with the Compose file above and its `/run/podman:/run/podman` mount, so it comes back after the VM restarts.
 
 ## Day to day
 

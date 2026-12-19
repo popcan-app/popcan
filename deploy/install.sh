@@ -269,24 +269,38 @@ has_podman_sock_service() {
 write_podman_sock() {
 	cat >"$1" <<'INIT'
 #!/sbin/openrc-run
-description="Configure Podman Docker-compatible socket permissions"
+description="Keep Podman's Docker-compatible socket open to the docker group"
+supervisor=supervise-daemon
+command=/usr/local/sbin/popcan-podman-sock
 depend() {
-	need podman
-}
-start() {
-	i=0
-	while [ "$i" -lt 15 ] && [ ! -S /run/podman/podman.sock ]; do
-		i=$((i + 1))
-		sleep 1
-	done
-	[ -S /run/podman/podman.sock ] || return 1
-	chgrp docker /run/podman /run/podman/podman.sock
-	chmod 2755 /run/podman
-	chmod 0660 /run/podman/podman.sock
-	ln -sfn /run/podman/podman.sock /var/run/docker.sock
+	after podman
 }
 INIT
 	chmod 0755 "$1"
+}
+
+write_podman_sock_watch() {
+	cat >"$1" <<'SOCK'
+#!/bin/sh
+dir="${1:-/run/podman}"
+link="${2:-/var/run/docker.sock}"
+group="${3:-docker}"
+sock="$dir/podman.sock"
+while :; do
+	if [ -S "$sock" ]; then
+		chgrp "$group" "$dir" "$sock" && chmod 2755 "$dir" && chmod 0660 "$sock"
+		[ "$(readlink "$link")" = "$sock" ] || ln -sfn "$sock" "$link"
+	fi
+	sleep 2
+done
+SOCK
+	chmod 0755 "$1"
+}
+
+install_podman_sock() {
+	mkdir -p /usr/local/sbin
+	write_podman_sock_watch /usr/local/sbin/popcan-podman-sock
+	write_podman_sock /etc/init.d/podman-sock
 }
 
 setup_podman_alpine() {
@@ -309,7 +323,7 @@ podman_opts="--time 0"
 podman_uri="unix:///run/podman/podman.sock"
 podman_user="root"
 CONF
-	write_podman_sock /etc/init.d/podman-sock
+	install_podman_sock
 	rc-update add cgroups boot >/dev/null 2>&1 || true
 	rc-update add podman default >/dev/null 2>&1 || true
 	rc-update add podman-sock default >/dev/null 2>&1 || true
@@ -410,7 +424,10 @@ setup_docker_alpine() {
 
 setup_container_engine() {
 	if [ -S /var/run/docker.sock ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-		has_podman_sock_service && write_podman_sock /etc/init.d/podman-sock
+		if has_podman_sock_service; then
+			install_podman_sock
+			rc-service podman-sock restart >/dev/null 2>&1 || true
+		fi
 		return
 	fi
 	if command -v apk >/dev/null 2>&1; then

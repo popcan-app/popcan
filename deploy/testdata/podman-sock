@@ -1,17 +1,7 @@
 #!/sbin/openrc-run
-description="Configure Podman Docker-compatible socket permissions"
+description="Keep Podman's Docker-compatible socket open to the docker group"
+supervisor=supervise-daemon
+command=/usr/local/sbin/popcan-podman-sock
 depend() {
-	need podman
-}
-start() {
-	i=0
-	while [ "$i" -lt 15 ] && [ ! -S /run/podman/podman.sock ]; do
-		i=$((i + 1))
-		sleep 1
-	done
-	[ -S /run/podman/podman.sock ] || return 1
-	chgrp docker /run/podman /run/podman/podman.sock
-	chmod 2755 /run/podman
-	chmod 0660 /run/podman/podman.sock
-	ln -sfn /run/podman/podman.sock /var/run/docker.sock
+	after podman
 }

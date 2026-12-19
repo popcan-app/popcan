@@ -7,8 +7,10 @@ import (
 	"flag"
 	"fmt"
 	"math/rand/v2"
+	"net"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -458,13 +460,90 @@ func TestPodmanSockService(t *testing.T) {
 	}
 	got := read(t, p)
 	golden(t, "podman-sock", got)
-	if !strings.Contains(got, "\tneed podman\n") {
-		t.Error("podman-sock does not need podman, so restarting podman leaves the socket 0600 root:root")
+	if strings.Contains(got, "need podman") {
+		t.Error("podman-sock needs podman, so one container that fails in podman's start_post keeps the socket 0600 root:root")
+	}
+	for _, want := range []string{"\tafter podman\n", "supervisor=supervise-daemon\n", "command=/usr/local/sbin/popcan-podman-sock\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("podman-sock lacks %q", want)
+		}
 	}
 	lima := read(t, heredoc(t, limaScript(t), "cat >/etc/init.d/podman-sock <<'INIT'", "INIT"))
 	if want := strings.ReplaceAll(got, "\t", "  "); lima != want {
 		t.Fatalf("the Lima VM's podman-sock differs from the installer's:\n%s", lima)
 	}
+	lima = read(t, heredoc(t, limaScript(t), "cat >/usr/local/sbin/popcan-podman-sock <<'SOCK'", "SOCK"))
+	if want := strings.ReplaceAll(podmanSockWatch(t), "\t", "  "); lima != want {
+		t.Fatalf("the Lima VM's popcan-podman-sock differs from the installer's:\n%s", lima)
+	}
+}
+
+func podmanSockWatch(t *testing.T) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "popcan-podman-sock")
+	if code, out := run(t, "write_podman_sock_watch", p); code != 0 {
+		t.Fatal(out)
+	}
+	return read(t, p)
+}
+
+func TestPodmanSockKeepsEveryNewSocketOpenToTheGroup(t *testing.T) {
+	src := podmanSockWatch(t)
+	golden(t, "popcan-podman-sock", src)
+	script := filepath.Join(t.TempDir(), "popcan-podman-sock")
+	write(t, script, src)
+	g, err := user.LookupGroupId(strconv.Itoa(os.Getgid()))
+	if err != nil {
+		t.Skip(err)
+	}
+	dir, err := os.MkdirTemp("", "pc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	rundir := filepath.Join(dir, "podman")
+	if err := os.Mkdir(rundir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sock, link := filepath.Join(rundir, "podman.sock"), filepath.Join(dir, "docker.sock")
+	listen := func() net.Listener {
+		ln, err := net.Listen("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(sock, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return ln
+	}
+	ln := listen()
+	cmd := exec.Command(shell(t), script, rundir, link, g.Name)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	opened := func(what string) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			st, err := os.Stat(sock)
+			target, _ := os.Readlink(link)
+			if err == nil && st.Mode().Perm() == 0o660 && target == sock {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: socket %v %v, link %q", what, st.Mode(), err, target)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	opened("first start")
+	ln.Close()
+	os.Remove(sock)
+	os.Remove(link)
+	ln = listen()
+	defer ln.Close()
+	opened("after Podman made a new socket")
 }
 
 func TestPurgeRemovesWhatTheInstallerWrote(t *testing.T) {

@@ -26,6 +26,7 @@ type Result struct {
 type Probe interface {
 	Exists(path string) bool
 	ReadFile(path string) ([]byte, error)
+	Dial(path string) error
 }
 
 type Check struct {
@@ -50,10 +51,16 @@ func Checks() []Check {
 			return Result{Status: Warn, Detail: "/dev/dma_heap/system is missing; graphics fall back to slower paths"}
 		}},
 		{ID: "docker", Run: func(p Probe) Result {
-			if p.Exists("/var/run/docker.sock") || p.Exists("/run/podman/podman.sock") {
-				return Result{Status: OK, Detail: "docker socket found"}
+			for _, s := range []string{"/var/run/docker.sock", "/run/podman/podman.sock"} {
+				if !p.Exists(s) {
+					continue
+				}
+				if err := p.Dial(s); err != nil {
+					return Result{Status: Fail, Detail: fmt.Sprintf("%s cannot be opened (%v); give the server's group access to it", s, err)}
+				}
+				return Result{Status: OK, Detail: s + " answers"}
 			}
-			return Result{Status: Fail, Detail: "no /var/run/docker.sock; mount it into the server container or set the socket in Settings"}
+			return Result{Status: Fail, Detail: "no /var/run/docker.sock or /run/podman/podman.sock; mount one into the server container or set the socket in Settings"}
 		}},
 		{ID: "cgroup-v2", Run: func(p Probe) Result {
 			if p.Exists("/sys/fs/cgroup/cgroup.controllers") {

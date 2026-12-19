@@ -3,6 +3,7 @@ package doctor
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -11,7 +12,10 @@ import (
 type fake struct {
 	paths map[string]bool
 	files map[string]string
+	dial  map[string]error
 }
+
+func (f fake) Dial(p string) error { return f.dial[p] }
 
 func (f fake) Exists(p string) bool { return f.paths[p] }
 
@@ -63,6 +67,22 @@ func TestPodmansSocketDirectoryCountsAsTheEngine(t *testing.T) {
 			if r.ID == "docker" && r.Status != OK {
 				t.Errorf("%s: %+v", path, r)
 			}
+		}
+	}
+}
+
+func TestASocketTheServerCannotOpenIsNoEngine(t *testing.T) {
+	denied := errors.New("permission denied")
+	for _, path := range []string{"/var/run/docker.sock", "/run/podman/podman.sock"} {
+		for _, r := range Evaluate(fake{paths: map[string]bool{path: true}, dial: map[string]error{path: denied}}) {
+			if r.ID == "docker" && (r.Status != Fail || !strings.Contains(r.Detail, path) || !strings.Contains(r.Detail, denied.Error())) {
+				t.Errorf("%s: %+v", path, r)
+			}
+		}
+	}
+	for _, r := range Evaluate(fake{}) {
+		if r.ID == "docker" && !strings.Contains(r.Detail, "/run/podman/podman.sock") {
+			t.Errorf("the missing engine names only one socket: %+v", r)
 		}
 	}
 }
