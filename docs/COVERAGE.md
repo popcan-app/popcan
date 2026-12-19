@@ -666,7 +666,10 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: popcan.app ID export request, pending since and download (not in the design) | /settings/:tab | link-id-export-request, link-id-export-download, link-status | done |
 | panel: Place for the weather, typed or from the browser, and off (not in the design, DECISIONS 154) | /settings/:tab | settings-put, settings-reset | done |
 | panel: Accessibility: accessibility mode, size, contrast, motion, how long passing messages stay, the key that gives the keyboard back, Tab to the phone, full resolution and apps that refuse accessibility (not in the design, DECISIONS 185) | /settings/:tab | settings-list, settings-put | done |
-| panel: Voice: speech server, its key, models, how you talk, the pause that ends a phrase, noise suppression and spoken replies, kept for voice input that comes later (not in the design, DECISIONS 185) | /settings/:tab | settings-list, settings-put, settings-reset | partial |
+| panel: Voice: what listens and speaks (the roles stt and tts), where audio goes, local voice install and removal, cloud voice, language, voice name, how you talk, the pause that ends a phrase, noise suppression, spoken replies and the talk and stop shortcuts (not in the design, DECISIONS 187) | /settings/:tab | voice-status, voice-install, voice-remove, settings-list, settings-put, settings-reset | done |
+| panel: voice bar (VoiceControl) in the Agent chat and app work chats: push to talk drafts, conversation sends, stop and sleep handled first, replies read aloud | /agent, /apps/:id | voice listen socket, voice-speak | done |
+| panel: voice commands on the phone's screen: global commands, scrolling, numbers (NumberOverlay), names, grid (GridOverlay) and dictation | /apps/phone/screen | voice listen socket, devices a11y socket, devices-input-dictate | done |
+| panel: the panel's microphone as the phone's microphone (More menu on the phone's screen) | /apps/phone/screen | devices microphone socket | done |
 
 ## Pages/Numbers
 

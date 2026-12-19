@@ -15,7 +15,8 @@ Popcan is meant to be usable with a keyboard alone, a screen reader, switches or
 - Apps that draw their own screens (games, maps, canvas and some cross-platform apps) expose little or nothing to the text view.
 - Some apps refuse to work while accessibility is on. They can be listed in Settings → Accessibility, which pauses the text view for them; Popcan never hides that accessibility is on.
 - Pinch, gestures on a chosen element and drawing are not available without the picture.
-- Voice input and captions of the phone's sound are not there yet, nor numbers or a grid over the screen for voice control.
+- Voice commands are matched in English only, and naming what to tap, or showing numbers over it, needs Accessibility mode; the grid works without it. Commands have not been tried with speakers of other accents, and the local speech models have not been measured on slow machines (DECISIONS 187).
+- Captions of the phone's sound are not there yet.
 - The kit's animations follow the system's reduced motion setting; the panel's setting stops only the panel's own.
 - The default shortcuts use Alt+Shift, which some browsers and ChromeOS use too; they can be changed.
 - The screen reader view has been checked by its tests, not with real assistive technology on a real phone.

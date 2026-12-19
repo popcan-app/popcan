@@ -43,6 +43,12 @@ Both streams are capped when they open by `Options.FrameRates`, which the server
 - An app in `a11y.excludePackages` (`Options.Excluded`) in front of the display, or a snapshot the phone paused for one, sends `paused: "excluded"` with the app's name and no windows; the panel says that the app refuses to work while accessibility is on.
 - A socket whose tab has focus (`presence`) counts as a viewer for the idle stop (`fleet.Manager.Watch`) and as the owner's presence on display 0 (`Options.Present`), so listening to a screen is not mistaken for absence.
 
+## Microphone and dictation
+
+`GET /api/v1/device/microphone` is a WebSocket that feeds the panel's microphone to the phone, where apps record it as theirs (DECISIONS 187). It needs `devices.write`, opens only for the owner's panel session (403 for tokens, since a voice is not something a token should be able to put into the phone), counts against the 4 streams and needs the device feature `microphone`. After `{"type":"microphone"}` the panel sends binary PCM16 little-endian, 48 kHz, mono, at most 48000 bytes a message; an odd length or a text message answers `bad_input` without closing. It ends with `{"type":"error","code"}`: `unsupported`, `busy` (the phone's microphone socket is taken), `failed` or `disconnected`.
+
+`POST /api/v1/device/text/dictate` (`devices-input-dictate`, `devices.write`) types for voice dictation through the phone's keyboard API: `type` puts the words at the cursor with a space before them when the text before the cursor needs one, `deleteWord` deletes the word before the cursor with the spaces after it, `newLine` commits a line break and `send` the field's action (`ime.action`). Without a focused editor it answers 409.
+
 ## Video stream
 
 `GET /api/v1/device/displays/{display}/video` is a WebSocket carrying the device's H.264 screen stream (`@popcan.screen`), authenticated and limited like the display stream (the two share the 4-stream cap). Query: `maxSize` 0–4096 (default 1280), `maxFps` 1–60 (default and ceiling: the frame rate below), `bitRate` 100000–20000000 (default 4000000), `use` empty or `agent`; keyframes every 10 s.
