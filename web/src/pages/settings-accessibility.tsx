@@ -1,12 +1,21 @@
-import { A11yModeBadge, Button, Input, SettingsGroup, SettingsNote, SettingsRow, Slider } from "@popcan/ui"
+import { A11yModeBadge, Button, Callout, Input, SettingsGroup, SettingsNote, SettingsRow, Slider } from "@popcan/ui"
 import { Accessibility as AccessibilityIcon, Ear, Eye, Keyboard, Mic, Type } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
-import { t } from "../i18n"
+import {
+  voiceInstall,
+  voiceRemove,
+  voiceStatus,
+  type VoiceInstall,
+  type VoiceSide,
+  type VoiceStatus,
+} from "../api/api.gen"
+import { t, type MessageKey } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { parseShortcut, SHORTCUT_ACTIONS } from "../lib/a11y-keys"
 import { PROFILES, profileSettings, type Profile } from "../lib/a11y-profiles"
 import { announce } from "../lib/announcer"
 import type { Settings } from "../lib/settings"
+import { useQuery } from "../lib/use-query"
 import { useShellStatus } from "../shell/status"
 import { Choice, Seg, Toggle, type Guarded } from "./settings-parts"
 
@@ -299,35 +308,6 @@ export function Accessibility({ s, guarded }: { s: Settings; guarded: Guarded })
   )
 }
 
-function ApiKey({ s, guarded }: { s: Settings; guarded: Guarded }) {
-  const [draft, setDraft] = useState("")
-  const saved = s.def("voice.apiKey")?.isSet ?? false
-  const label = t("settings.voice.apiKey.label")
-  return (
-    <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
-      <Input
-        aria-label={label}
-        type="password"
-        autoComplete="off"
-        value={draft}
-        placeholder={saved ? t("settings.voice.apiKey.saved") : undefined}
-        disabled={!s.ready}
-        className="w-60 max-w-full"
-        onChange={(e) => setDraft(e.currentTarget.value)}
-        onBlur={() => {
-          const next = draft.trim()
-          if (next) void guarded(() => s.put("voice.apiKey", next).then(() => setDraft("")))
-        }}
-      />
-      {saved ? (
-        <Button size="sm" disabled={!s.ready} onClick={() => void guarded(() => s.reset("voice.apiKey"))}>
-          {t("settings.voice.apiKey.remove")}
-        </Button>
-      ) : null}
-    </div>
-  )
-}
-
 const ms = (value: number) => t("settings.voice.endOfSpeech.value", { ms: value })
 
 function EndOfSpeech({ s, guarded }: { s: Settings; guarded: Guarded }) {
@@ -359,31 +339,131 @@ function EndOfSpeech({ s, guarded }: { s: Settings; guarded: Guarded }) {
   )
 }
 
+const INSTALL_STEPS = ["server", "start", "models", "connect"] as const
+const PROBLEM_KEYS = {
+  unset: "settings.voice.problem.unset",
+  external: "settings.voice.problem.external",
+  key: "settings.voice.problem.key",
+  cloud: "settings.voice.problem.cloud",
+} as const satisfies Record<NonNullable<VoiceSide["problem"]>, MessageKey>
+
+function sideText(side: VoiceSide): string {
+  if (side.problem) return t(PROBLEM_KEYS[side.problem])
+  return t("settings.voice.side.uses", { model: side.model ?? "", connection: side.connection ?? "" })
+}
+
+function VoiceSideRow({ side, label, leaves }: { side: VoiceSide; label: string; leaves: MessageKey }) {
+  return (
+    <div className="grid min-w-0 gap-1 px-3 py-2">
+      <span className="text-sm leading-snug font-medium">{label}</span>
+      <p className="text-xs text-muted-foreground">{sideText(side)}</p>
+      {side.ready && !side.local && side.address ? (
+        <Callout tone="warn" title={t(leaves, { host: side.address })} />
+      ) : null}
+    </div>
+  )
+}
+
+function installText(i: VoiceInstall): string {
+  if (i.state === "installing") return t(`settings.voice.install.step.${i.step ?? "server"}`)
+  if (i.state === "failed") return t(`settings.voice.install.failed.${i.error ?? "server"}`)
+  return t(`settings.voice.install.state.${i.state}`)
+}
+
+function LocalVoice({ status, onChanged }: { status: VoiceStatus | undefined; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const install = status?.install
+  const run = (f: () => Promise<unknown>) => {
+    setBusy(true)
+    setError(undefined)
+    f()
+      .then(onChanged, (err: unknown) => setError(err instanceof Error ? err.message : String(err)))
+      .finally(() => setBusy(false))
+  }
+  const installing = install?.state === "installing"
+  const there = install !== undefined && install.state !== "none" && install.state !== "unavailable"
+  return (
+    <div className="grid min-w-0 gap-2 px-3 py-2">
+      <span className="text-sm leading-snug font-medium">{t("settings.voice.install.label")}</span>
+      <p className="text-xs text-muted-foreground">{t("settings.voice.install.description")}</p>
+      {install ? (
+        <p className="text-sm" role="status">
+          {installText(install)}
+        </p>
+      ) : null}
+      {installing ? (
+        <ol className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+          {INSTALL_STEPS.map((step) => (
+            <li key={step} aria-current={install.step === step ? "step" : undefined}>
+              {t(`settings.voice.install.stepName.${step}`)}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          loading={busy || installing}
+          disabled={busy || installing || install === undefined || install.state === "unavailable"}
+          onClick={() => run(() => voiceInstall())}
+        >
+          {there ? t("settings.voice.install.again") : t("settings.voice.install.button")}
+        </Button>
+        {there && !installing ? (
+          <>
+            <Button size="sm" variant="flat" disabled={busy} onClick={() => run(() => voiceRemove())}>
+              {t("settings.voice.install.remove")}
+            </Button>
+            <Button size="sm" variant="flat" disabled={busy} onClick={() => run(() => voiceRemove({ models: true }))}>
+              {t("settings.voice.install.removeModels")}
+            </Button>
+          </>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
 export function Voice({ s, guarded }: { s: Settings; guarded: Guarded }) {
+  const q = useQuery("voice-settings-status", () => voiceStatus(), 3000)
+  const status = q.data
   return (
     <>
-      <SettingsNote icon={<Mic />}>{t("settings.voice.note")}</SettingsNote>
       <SettingsGroup title={t("settings.voice.server.title")}>
-        <SettingsRow label={t("settings.voice.endpoint.label")} description={t("settings.voice.endpoint.description")}>
-          <Text
+        <SettingsNote icon={<Mic />}>{t("settings.voice.roles")}</SettingsNote>
+        {status ? (
+          <>
+            <VoiceSideRow
+              side={status.listen}
+              label={t("settings.voice.listen")}
+              leaves="settings.voice.leaves.audio"
+            />
+            <VoiceSideRow side={status.speak} label={t("settings.voice.speak")} leaves="settings.voice.leaves.text" />
+          </>
+        ) : null}
+        <LocalVoice status={status} onChanged={q.reload} />
+        <SettingsRow label={t("settings.voice.cloud.label")} description={t("settings.voice.cloud.description")}>
+          <Toggle
             s={s}
-            k="voice.endpoint"
-            label={t("settings.voice.endpoint.label")}
-            guarded={guarded}
-            placeholder="http://localhost:8000/v1"
-            wide
+            k="voice.cloud"
+            label={t("settings.voice.cloud.label")}
+            onChange={(v) => void guarded(() => s.put("voice.cloud", v)).then(q.reload)}
           />
         </SettingsRow>
-        <SettingsRow label={t("settings.voice.apiKey.label")} description={t("settings.voice.apiKey.description")}>
-          <ApiKey s={s} guarded={guarded} />
+        <SettingsRow label={t("settings.voice.language.label")} description={t("settings.voice.language.description")}>
+          <Seg
+            s={s}
+            k="voice.language"
+            label={t("settings.voice.language.label")}
+            options={[
+              ["en", t("settings.voice.language.en")],
+              ["auto", t("settings.voice.language.auto")],
+            ]}
+          />
         </SettingsRow>
-        <SettingsRow label={t("settings.voice.sttModel.label")}>
-          <Text s={s} k="voice.sttModel" label={t("settings.voice.sttModel.label")} guarded={guarded} />
-        </SettingsRow>
-        <SettingsRow label={t("settings.voice.ttsModel.label")}>
-          <Text s={s} k="voice.ttsModel" label={t("settings.voice.ttsModel.label")} guarded={guarded} />
-        </SettingsRow>
-        <SettingsRow label={t("settings.voice.ttsVoice.label")}>
+        <SettingsRow label={t("settings.voice.ttsVoice.label")} description={t("settings.voice.ttsVoice.description")}>
           <Text s={s} k="voice.ttsVoice" label={t("settings.voice.ttsVoice.label")} guarded={guarded} />
         </SettingsRow>
       </SettingsGroup>
@@ -411,6 +491,12 @@ export function Voice({ s, guarded }: { s: Settings; guarded: Guarded }) {
           description={t("settings.voice.speakReplies.description")}
         >
           <Toggle s={s} k="voice.speakReplies" label={t("settings.voice.speakReplies.label")} />
+        </SettingsRow>
+        <SettingsRow label={t("settings.voice.keys.talk")} description={t("settings.voice.keys.description")}>
+          <ShortcutField s={s} k="voice.keys.talk" label={t("settings.voice.keys.talk")} guarded={guarded} />
+        </SettingsRow>
+        <SettingsRow label={t("settings.voice.keys.stop")}>
+          <ShortcutField s={s} k="voice.keys.stop" label={t("settings.voice.keys.stop")} guarded={guarded} />
         </SettingsRow>
       </SettingsGroup>
     </>
