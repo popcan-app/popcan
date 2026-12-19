@@ -2,6 +2,7 @@ package settings
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -64,10 +65,7 @@ func TestAccessibilityAndVoiceValues(t *testing.T) {
 }
 
 func TestTooManyExcludedPackages(t *testing.T) {
-	list := "com.example.a0"
-	for range maxPackages {
-		list += ",com.example.b"
-	}
+	list := "com.example.a0" + strings.Repeat(",com.example.b", maxPackages)
 	if def(t, "a11y.excludePackages").Validate(list) == nil {
 		t.Fatal("an unbounded list was taken")
 	}
