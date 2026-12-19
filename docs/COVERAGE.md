@@ -122,9 +122,9 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: PhonePage | /apps/phone | device-get, devices-prefs-get, devices-state, devices-snapshots-list | done |
 | story: PhoneOff | /apps/phone | device-get, device-start | done |
 | story: AndroidHomeScreen | /apps/phone/:part | device-get, devices-displays-list, slots-get | done |
-| story: PhoneTextView |  |  | planned |
-| story: PhoneTextViewDialog |  |  | planned |
-| story: PhoneVideoAndText |  |  | planned |
+| story: PhoneTextView | /apps/phone/:part | settings-put, devices-notifications-list, devices-notifications-action | partial |
+| story: PhoneTextViewDialog | /apps/phone/:part | settings-put, devices-notifications-list | partial |
+| story: PhoneVideoAndText | /apps/phone/:part | settings-put | partial |
 | story: PhoneNumbers |  |  | planned |
 | control: AddAppTile.onClick | /apps | client | done |
 | control: AgentAccessRow.onReset | /apps/:app/:tab | apps-rules-set | done |
@@ -191,7 +191,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: LiveScreen.onAction | /apps/:app | slots-action, devices-apps-launch, devices-apps-enabled-set | done |
 | control: NumberOverlay.onPick |  |  | planned |
 | control: PhoneLayout.onBack | /apps | client | done |
-| control: SegmentedControl.onValueChange: View |  |  | planned |
+| control: SegmentedControl.onValueChange: View | /apps/phone/:part | settings-put | done |
 | control: StageControls.onBack | /apps/:app | client | done |
 | control: StageControls.onHome | /apps/phone/:part | client | done |
 | control: StageControls.onKeyboardModeChange | /apps/:app | devices-prefs-update | done |
@@ -215,6 +215,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: VoiceControl.onEnd |  |  | planned |
 | control: VoiceControl.onStart |  |  | planned |
 | control: VoiceControl.onStop |  |  | planned |
+| panel: Notifications of the phone as a feed with actions and replies in the text view (not in the design, DECISIONS 186) | /apps/phone/:part | devices-notifications-list, devices-notifications-open, devices-notifications-action, devices-notifications-dismiss | done |
+| panel: Remappable phone shortcuts Back, Home, Notifications, Recent apps and Video or text (not in the design, DECISIONS 186) | /apps/phone/:part | settings-put | done |
 | panel: Special access: battery, background data, over other apps, unknown apps, alarms, hibernation, full screen, all files, links (not in the design) | /apps/:app/:tab | devices-apps-access, devices-apps-access-set | done |
 | panel: Who granted each permission (Popcan, you, the device) and a note when Android refused it (not in the design, DECISIONS 112) | /apps/:app/:tab | devices-apps-permissions | done |
 | panel: Read what the app sends: the default, Always or Never, why it is not read, the sites that refuse and where it went lately (not in the design) | /apps/:app/:tab | traffic-capture, traffic-policy-put, traffic-pins, traffic-pin-forget, traffic-flows | done |
@@ -584,8 +586,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: ApiAndMcpAccess | /settings/:tab | tokens-list, tokens-create, tokens-revoke, settings-put | done |
 | story: StorageAndRetention | /settings/:tab | storage-usage, cleanup-plan, cleanup-run, settings-list, settings-put | done |
 | story: NothingMatches | /settings | client | done |
-| story: AccessibilityPage |  |  | planned |
-| story: VoicePage |  |  | planned |
+| story: AccessibilityPage | /settings/:tab | settings-list, settings-put | done |
+| story: VoicePage | /settings/:tab | settings-list, settings-put, settings-reset | partial |
 | control: AppearancePanel.onFollowSystemChange | /settings/:tab | settings-put | done |
 | control: AppearancePanel.onLookChange | /settings/:tab | settings-put | done |
 | control: Button.onClick | /settings/:tab | tokens-create, system-export | done |
@@ -627,23 +629,24 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SettingsSelect.onValueChange: Passing messages stay |  |  | planned |
 | control: SettingsSelect.onValueChange: Session recordings | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Skill artifacts | /settings/:tab | settings-put | done |
-| control: SettingsSelect.onValueChange: Speech-to-text model |  |  | planned |
+| control: SettingsSelect.onValueChange: Speech-to-text model | /settings/:tab | settings-put | partial |
 | control: SettingsSelect.onValueChange: Stay signed in for | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Task run history | /settings/:tab | settings-put | done |
-| control: SettingsSelect.onValueChange: Text-to-speech model |  |  | planned |
+| control: SettingsSelect.onValueChange: Text-to-speech model | /settings/:tab | settings-put | partial |
 | control: SettingsSelect.onValueChange: Time zone | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Token lifetime | /settings/:tab | settings-put | done |
-| control: SettingsSelect.onValueChange: Voice |  |  | planned |
+| control: SettingsSelect.onValueChange: Voice | /settings/:tab | settings-put | partial |
 | control: Slider.onValueChange | /settings/:tab | settings-put | done |
 | control: StorageCleanup.onCleanUp | /settings/:tab | cleanup-plan, cleanup-run | done |
 | control: Switch.onCheckedChange | /settings/:tab | settings-put | done |
-| control: Switch.onCheckedChange: Accessibility mode |  |  | planned |
+| control: Switch.onCheckedChange: Accessibility mode | /settings/:tab | settings-put | done |
 | control: Switch.onCheckedChange: Frosted glass | /settings/:tab | settings-put | done |
 | control: TokenList.onRevoke | /settings/:tab | tokens-revoke | done |
 | control: TokenList.onRevoke: MCP clients | /settings/:tab | tokens-revoke | done |
 | control: VoiceControl.onEnd |  |  | planned |
 | control: VoiceControl.onStart |  |  | planned |
 | control: VoiceControl.onStop |  |  | planned |
+| panel: How do you use your computer, shortcut keys and the accessibility statement on the Accessibility page (not in the design, DECISIONS 186) | /settings/:tab | settings-put | done |
 | panel: Agents see traffic and app data switch (not in the design) | /settings/:tab | settings-put | done |
 | panel: Capture app traffic switch for every app without a choice of its own (not in the design) | /settings/:tab | settings-put | done |
 | panel: phone that captures apps only after a restart (Restart) or an image update, under the capture switch (not in the design) | /settings/:tab | device-get, traffic-capture-device, device-restart | done |
