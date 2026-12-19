@@ -1,6 +1,6 @@
-// Package speech is the voice of the panel: what the owner says, through the role stt, as text, and replies through
-// the role tts as sound. It decides where a phrase ends and never what it means.
-package speech
+// Package hear finds the phrases in sound and has them written down one after another: the listening of the panel's
+// voice, of captions and of calls. It decides where a phrase ends and never what it means.
+package hear
 
 import (
 	"math"
@@ -34,6 +34,8 @@ const (
 // in a loud room may never start one.
 type Endpointer struct {
 	EndMs int
+	// MaxMs cuts a phrase that goes on longer; 0 is MaxPhrase.
+	MaxMs int
 
 	part     []int16
 	pre      []int16
@@ -118,8 +120,11 @@ func (e *Endpointer) frame(frame []int16, r *Result) {
 	} else {
 		e.quietMs += frameMs
 	}
-	end := max(e.EndMs, 100)
-	if e.quietMs >= end || len(e.phrase) >= MaxPhrase {
+	end, longest := max(e.EndMs, 100), MaxPhrase
+	if e.MaxMs > 0 {
+		longest = min(e.MaxMs*Rate/1000, MaxPhrase)
+	}
+	if e.quietMs >= end || len(e.phrase) >= longest {
 		if e.spoken >= shortest {
 			r.Ended = append(r.Ended, append([]int16(nil), e.phrase...))
 		}

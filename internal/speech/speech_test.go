@@ -26,6 +26,7 @@ import (
 	"github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/speech"
+	"github.com/popcan-app/popcan/internal/speech/hear"
 	"github.com/popcan-app/popcan/internal/usage"
 )
 
@@ -177,9 +178,9 @@ func (b *bench) installed(t *testing.T) {
 }
 
 func voice(ms int) []int16 {
-	out := make([]int16, ms*speech.Rate/1000)
+	out := make([]int16, ms*hear.Rate/1000)
 	for i := range out {
-		out[i] = int16(7000 * math.Sin(2*math.Pi*200*float64(i)/speech.Rate) * (0.6 + 0.4*math.Sin(2*math.Pi*4*float64(i)/speech.Rate)))
+		out[i] = int16(7000 * math.Sin(2*math.Pi*200*float64(i)/hear.Rate) * (0.6 + 0.4*math.Sin(2*math.Pi*4*float64(i)/hear.Rate)))
 	}
 	return out
 }
@@ -207,7 +208,7 @@ func TestInstallLocalVoice(t *testing.T) {
 	}
 
 	text, err := b.voice.Transcribe(ctx, voice(500))
-	if err != nil || text != "tap send" || b.fake.rate != speech.Rate || b.fake.language != "en" || b.fake.model != speech.LocalSTT {
+	if err != nil || text != "tap send" || b.fake.rate != hear.Rate || b.fake.language != "en" || b.fake.model != speech.LocalSTT {
 		t.Fatal(text, err, b.fake.rate, b.fake.language)
 	}
 	a, err := b.voice.Speak(ctx, "Opening WhatsApp")
@@ -286,6 +287,25 @@ func TestAudioStaysHomeUnlessTheOwnerSaysSo(t *testing.T) {
 	}
 }
 
+func TestSpokenTextComesBackAsSamples(t *testing.T) {
+	b := newBench(t)
+	b.installed(t)
+	ctx := t.Context()
+	pcm, err := b.voice.SpeakPCM(ctx, "hello", 48000)
+	if err != nil || len(pcm) != 4800 {
+		t.Fatalf("%d %v", len(pcm), err)
+	}
+	if _, err := b.voice.SpeakPCM(ctx, "", 8000); !errors.Is(err, speech.ErrEmpty) {
+		t.Fatal(err)
+	}
+	if _, err := b.voice.Captioner().Transcribe(ctx, voice(2000)); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := b.voice.Status(ctx); st.CaptionSeconds != 2 {
+		t.Fatalf("%+v", st)
+	}
+}
+
 func TestTheAPIIsTheOwners(t *testing.T) {
 	b := newBench(t)
 	speech.Register(b.env.API, b.voice)
@@ -340,7 +360,7 @@ func TestTheAPIIsTheOwners(t *testing.T) {
 			}
 		}
 	}
-	if m := read("ready"); m["endOfSpeechMs"] != float64(700) || m["rate"] != float64(speech.Rate) {
+	if m := read("ready"); m["endOfSpeechMs"] != float64(700) || m["rate"] != float64(hear.Rate) {
 		t.Fatal(m)
 	}
 	_ = ws.Write(t.Context(), websocket.MessageText, []byte(`{"type":"start","mode":"pushToTalk"}`))

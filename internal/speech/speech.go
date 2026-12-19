@@ -1,3 +1,5 @@
+// Package speech is the voice of the panel: what the owner says, through the role stt, as text, and replies through
+// the role tts as sound.
 package speech
 
 import (
@@ -9,16 +11,17 @@ import (
 	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/audio"
 	"github.com/popcan-app/popcan/internal/models"
+	"github.com/popcan-app/popcan/internal/speech/hear"
 )
 
 const caller = "voice"
 
 var (
-	ErrUnset   = errors.New("speech: no model is set for this kind of work")
-	ErrCloud   = errors.New("speech: the model is not on this server or the home network, and voice may not leave it")
-	ErrEmpty   = errors.New("speech: nothing to say")
-	ErrFailed  = errors.New("speech: the speech model failed")
-	ErrRefused = errors.New("speech: the speech model cannot do this")
+	ErrUnset   = hear.ErrUnset
+	ErrCloud   = hear.ErrCloud
+	ErrEmpty   = hear.ErrEmpty
+	ErrFailed  = hear.ErrFailed
+	ErrRefused = hear.ErrRefused
 )
 
 // Settings is the part of the settings store voice reads and writes.
@@ -44,8 +47,9 @@ type Deps struct {
 // caller: the owner's word for voice is voice.cloud, asked before every request, so audio leaves the server only
 // when the owner said so.
 type Service struct {
-	d       Deps
-	install *Installer
+	d         Deps
+	install   *Installer
+	captioned minutes
 }
 
 func New(d Deps) *Service { return &Service{d: d} }
@@ -83,10 +87,10 @@ func (s *Service) Transcribe(ctx context.Context, pcm []int16) (string, error) {
 	if len(pcm) == 0 {
 		return "", ErrEmpty
 	}
-	if len(pcm) > MaxPhrase {
-		pcm = pcm[:MaxPhrase]
+	if len(pcm) > hear.MaxPhrase {
+		pcm = pcm[:hear.MaxPhrase]
 	}
-	text, _, err := s.d.AI.Transcribe(ctx, ai.Caller{Popcan: caller, Consent: s.consent}, ai.AudioCall{Audio: audio.EncodedAt(Rate, pcm), Language: s.language(ctx)})
+	text, _, err := s.d.AI.Transcribe(ctx, ai.Caller{Popcan: caller, Consent: s.consent}, ai.AudioCall{Audio: audio.EncodedAt(hear.Rate, pcm), Language: s.language(ctx)})
 	return text, mapErr(err)
 }
 
@@ -127,6 +131,8 @@ type Status struct {
 	Speak   Side    `json:"speak"`
 	Cloud   bool    `json:"cloud" doc:"voice.cloud: audio and text may go to models outside this server and the home network"`
 	Install Install `json:"install"`
+	// CaptionSeconds is the sound sent for captions today, while the server ran.
+	CaptionSeconds int `json:"captionSeconds" doc:"Seconds of sound sent to the role stt for captions today, since the server started"`
 }
 
 func (s *Service) side(ctx context.Context, roles []models.ModelRole, role ai.Role, ours string) Side {
@@ -153,7 +159,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 		return Status{}, err
 	}
 	ours := s.d.Settings.Get(ctx, "voice.connection")
-	out := Status{Listen: s.side(ctx, roles, ai.STT, ours), Speak: s.side(ctx, roles, ai.TTS, ours), Cloud: s.d.Settings.Get(ctx, "voice.cloud") == "true"}
+	out := Status{Listen: s.side(ctx, roles, ai.STT, ours), Speak: s.side(ctx, roles, ai.TTS, ours), Cloud: s.d.Settings.Get(ctx, "voice.cloud") == "true", CaptionSeconds: s.CaptionSeconds()}
 	if s.install != nil {
 		out.Install = s.install.State(ctx)
 	} else {

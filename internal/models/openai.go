@@ -336,7 +336,7 @@ func decodeOpenAITranscript(raw []byte) (string, agent.Usage, error) {
 // Speak asks a compatible server for WAV, the one format they all have.
 func (o *OpenAI) Speak(ctx context.Context, model string, r ai.SpeechCall) (ai.Audio, agent.Usage, error) {
 	format := "mp3"
-	if o.Compatible {
+	if o.Compatible || r.WAV {
 		format = "wav"
 	}
 	raw, err := o.postJSON(ctx, "/audio/speech", map[string]any{"model": model, "input": r.Text, "voice": cmp.Or(r.Voice, "alloy"), "response_format": format}, ai.MaxAudio, false)

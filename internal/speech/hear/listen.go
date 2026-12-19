@@ -1,4 +1,4 @@
-package speech
+package hear
 
 import (
 	"context"
@@ -7,6 +7,14 @@ import (
 	"errors"
 	"strings"
 	"sync"
+)
+
+var (
+	ErrUnset   = errors.New("speech: no model is set for this kind of work")
+	ErrCloud   = errors.New("speech: the model is not on this server or the home network, and voice may not leave it")
+	ErrEmpty   = errors.New("speech: nothing to say")
+	ErrFailed  = errors.New("speech: the speech model failed")
+	ErrRefused = errors.New("speech: the speech model cannot do this")
 )
 
 const (

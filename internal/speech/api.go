@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/speech/hear"
 )
 
 const (
@@ -139,13 +140,13 @@ func listen(w http.ResponseWriter, r *http.Request, v *Service) {
 		return
 	}
 	defer func() { _ = ws.CloseNow() }()
-	ws.SetReadLimit(MaxMessage + 1)
+	ws.SetReadLimit(hear.MaxMessage + 1)
 	ctx := r.Context()
 	end := defaultEnd
 	if n, err := strconv.Atoi(v.d.Settings.Get(ctx, "voice.endOfSpeechMs")); err == nil && n > 0 {
 		end = n
 	}
-	send := func(o Out) {
+	send := func(o hear.Out) {
 		b, err := json.Marshal(o)
 		if err != nil {
 			return
@@ -154,7 +155,7 @@ func listen(w http.ResponseWriter, r *http.Request, v *Service) {
 		defer cancel()
 		_ = ws.Write(wctx, websocket.MessageText, b)
 	}
-	s := NewSession(ctx, v, end, send)
+	s := hear.NewSession(ctx, v, end, send)
 	defer s.Close()
 	for {
 		typ, b, err := ws.Read(ctx)

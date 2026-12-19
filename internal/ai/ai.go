@@ -107,6 +107,8 @@ type AudioCall struct {
 type SpeechCall struct {
 	Text  string
 	Voice string
+	// WAV asks for 16-bit PCM WAV, for a caller that plays the sound itself instead of handing it to a browser.
+	WAV bool
 }
 
 type Audio struct {
