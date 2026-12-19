@@ -104,3 +104,34 @@ type SidecarUpdater interface {
 type StorageReader interface {
 	DataUsage(ctx context.Context, id string) (int64, error)
 }
+
+type ImageRole string
+
+const (
+	ImageDevice ImageRole = "device"
+	ImageServer ImageRole = "server"
+	ImageAgents ImageRole = "agents"
+)
+
+var ImageRoles = []ImageRole{ImageDevice, ImageServer, ImageAgents}
+
+type DeviceDisk struct {
+	ID         string
+	Data       int64
+	Snapshots  int64
+	Containers int64
+}
+
+type ImageDisk struct {
+	Role  ImageRole
+	Bytes int64
+}
+
+type DiskUsage struct {
+	Devices []DeviceDisk
+	Images  []ImageDisk
+}
+
+type DiskReader interface {
+	DiskUsage(ctx context.Context) (DiskUsage, error)
+}

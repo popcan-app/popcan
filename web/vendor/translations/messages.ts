@@ -827,12 +827,27 @@ export type MessageKey =
   | "apps.phone.sleep.title"
   | "apps.phone.space.apps"
   | "apps.phone.space.appsText"
+  | "apps.phone.space.disk"
+  | "apps.phone.space.diskText"
   | "apps.phone.space.full"
   | "apps.phone.space.iconless"
   | "apps.phone.space.iconlessAll"
   | "apps.phone.space.iconlessText"
+  | "apps.phone.space.image.agents"
+  | "apps.phone.space.image.device"
+  | "apps.phone.space.image.server"
   | "apps.phone.space.needsPhone"
   | "apps.phone.space.none"
+  | "apps.phone.space.part.images"
+  | "apps.phone.space.part.phone"
+  | "apps.phone.space.part.phoneText"
+  | "apps.phone.space.part.phones"
+  | "apps.phone.space.part.phonesText"
+  | "apps.phone.space.part.popcan"
+  | "apps.phone.space.part.popcanText"
+  | "apps.phone.space.part.snapshots"
+  | "apps.phone.space.part.system"
+  | "apps.phone.space.part.systemText"
   | "apps.phone.space.title"
   | "apps.phone.space.unknown"
   | "apps.phone.space.used"
@@ -5553,6 +5568,8 @@ export type MessageKey =
   | "ui.statusBar.label"
   | "ui.stepTrack.doneLabel"
   | "ui.stepTrack.label"
+  | "ui.storageBar.emptyText"
+  | "ui.storageBar.freeLabel"
   | "ui.storageCleanup.cancel"
   | "ui.storageCleanup.cleanUp"
   | "ui.storageCleanup.confirm"
@@ -6373,6 +6390,10 @@ export interface MessageArgs {
   "apps.phone.profiles.deleteTitle": { name: string | number }
   "apps.phone.screen.removeTitle": { name: string | number }
   "apps.phone.services.accepted": { date: string | number; version: string | number }
+  "apps.phone.space.image.agents": { size: string | number }
+  "apps.phone.space.image.device": { size: string | number }
+  "apps.phone.space.image.server": { size: string | number }
+  "apps.phone.space.part.phonesText": { count: number }
   "apps.phone.space.used": { total: string | number; used: string | number }
   "apps.phone.space.usedOnly": { used: string | number }
   "apps.profile.item": { id: string | number }

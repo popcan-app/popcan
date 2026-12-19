@@ -27,6 +27,9 @@ Import `tailwindcss` before `index.css`. `src/exports.test.ts` checks that every
   (small buttons and icon squares), `rounded-md` 7px, `rounded-md-plus` 8px (inputs, segmented controls, thumbnails),
   `rounded-lg` 9px, `rounded-lg-plus` 10px (menus, toasts, grouped boxes), `rounded-xl` 12px, `rounded-2xl` 14px,
   `rounded-3xl` 20px, `rounded-4xl` 40px, `rounded-widget` for a widget with a face.
+- **Chart colours:** `chart-1` to `chart-5` (`bg-chart-1`…), a categorical set for parts of a whole (`StorageBar`).
+  One set for light looks (`:root`, `[data-scheme="light"]`) and one for dark (`[data-scheme="dark"]`); each colour
+  reaches 3:1 on `surface` and `surface-2` of every look of its scheme (`src/chart.test.ts`).
 - **Glass:** `backdrop-blur-glass` 28px.
 - **Focus:** a 2px ring in `ring`, offset 1px.
 - **Live pulse:** `animate-live-pulse` (1.6s, ease-in-out, forever; opacity down to .35 halfway). Under reduced

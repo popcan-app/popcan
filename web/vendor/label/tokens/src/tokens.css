@@ -185,3 +185,20 @@
   --shadow-tint: 0 0 0;
   --highlight: 0.05;
 }
+
+:root,
+[data-scheme="light"] {
+  --chart-1: #2860c4;
+  --chart-2: #0f766e;
+  --chart-3: #b25205;
+  --chart-4: #7a3ce0;
+  --chart-5: #b8255f;
+}
+
+[data-scheme="dark"] {
+  --chart-1: #6fa6ff;
+  --chart-2: #3cc4b0;
+  --chart-3: #f0a14a;
+  --chart-4: #b59bff;
+  --chart-5: #f47ca8;
+}

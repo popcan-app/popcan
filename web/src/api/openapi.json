@@ -7296,6 +7296,113 @@
         ],
         "type": "object"
       },
+      "DiskBreakdown": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "False when the devices provider cannot tell what takes the disk or the disk's size is unknown; the panel then hides the breakdown",
+            "type": "boolean"
+          },
+          "free": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "images": {
+            "description": "Popcan's images by role; a layer shared by several counts once, for the first role",
+            "items": {
+              "$ref": "#/components/schemas/DiskImage"
+            },
+            "type": "array"
+          },
+          "otherPhones": {
+            "description": "Other devices on the same engine whose data is in the phones part",
+            "format": "int64",
+            "type": "integer"
+          },
+          "parts": {
+            "description": "In a fixed order; system is used minus the rest, never negative",
+            "items": {
+              "$ref": "#/components/schemas/DiskPart"
+            },
+            "type": "array"
+          },
+          "source": {
+            "description": "phone: total and free from the phone's own report on its data partition; server: from the disk of Popcan's data directory",
+            "enum": [
+              "phone",
+              "server",
+              "none"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "used": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "source",
+          "total",
+          "free",
+          "used",
+          "parts",
+          "images",
+          "otherPhones"
+        ],
+        "type": "object"
+      },
+      "DiskImage": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "role": {
+            "enum": [
+              "device",
+              "server",
+              "agents"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "DiskPart": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "enum": [
+              "phone",
+              "snapshots",
+              "phones",
+              "images",
+              "popcan",
+              "system"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "bytes"
+        ],
+        "type": "object"
+      },
       "Display": {
         "additionalProperties": false,
         "properties": {
@@ -40792,6 +40899,47 @@
           }
         ],
         "summary": "Remove what the plan lists for the chosen items",
+        "tags": [
+          "Storage"
+        ]
+      }
+    },
+    "/api/v1/storage/disk": {
+      "get": {
+        "operationId": "storage-breakdown",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskBreakdown"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "What takes the disk the phone lives on: the phone, Popcan's images and data, and the rest",
         "tags": [
           "Storage"
         ]

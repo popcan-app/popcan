@@ -43,6 +43,7 @@ type Provider struct {
 	images  map[string]string
 	broken  map[string]bool
 	usage   map[string]int64
+	imgUse  []devices.ImageDisk
 	ca      func(ctx context.Context, device string) []byte
 }
 
@@ -55,7 +56,17 @@ func New(now func() time.Time) *Provider {
 	if now == nil {
 		now = time.Now
 	}
-	return &Provider{devs: map[string]*device{}, subs: map[chan devices.Event]struct{}{}, now: now, initial: deviceapitest.Default, images: map[string]string{DefaultImage: DefaultImageID}, broken: map[string]bool{DefaultImageID: false}, usage: map[string]int64{}}
+	return &Provider{devs: map[string]*device{}, subs: map[chan devices.Event]struct{}{}, now: now, initial: deviceapitest.Default, images: map[string]string{DefaultImage: DefaultImageID}, broken: map[string]bool{DefaultImageID: false}, usage: map[string]int64{}, imgUse: DefaultImageUsage()}
+}
+
+func DefaultImageUsage() []devices.ImageDisk {
+	return []devices.ImageDisk{{Role: devices.ImageDevice, Bytes: 3 << 30}, {Role: devices.ImageServer, Bytes: 150 << 20}}
+}
+
+func (p *Provider) SetImageUsage(images []devices.ImageDisk) {
+	p.mu.Lock()
+	p.imgUse = slices.Clone(images)
+	p.mu.Unlock()
 }
 
 func (p *Provider) SetInitial(f func() deviceapitest.State) {
@@ -368,6 +379,20 @@ func (p *Provider) DataUsage(_ context.Context, id string) (int64, error) {
 		return n, nil
 	}
 	return 1 << 30, nil
+}
+
+func (p *Provider) DiskUsage(context.Context) (devices.DiskUsage, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := devices.DiskUsage{Images: slices.Clone(p.imgUse)}
+	for _, id := range slices.Sorted(maps.Keys(p.devs)) {
+		data, ok := p.usage[id]
+		if !ok {
+			data = 1 << 30
+		}
+		out.Devices = append(out.Devices, devices.DeviceDisk{ID: id, Data: data, Snapshots: int64(len(p.devs[id].snaps)) * data})
+	}
+	return out, nil
 }
 
 func (p *Provider) Events(ctx context.Context) (<-chan devices.Event, error) {

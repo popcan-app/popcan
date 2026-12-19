@@ -1,0 +1,8 @@
+# diskuse
+
+What takes the disk the phone lives on, for the Space page: `storage-breakdown` (`GET /api/v1/storage/disk`, scope `settings.read`).
+
+- **Total and free** come from the phone's own report on its data partition (`deviceStorage`, the same numbers the Space page shows as "used of total") while the phone runs; otherwise from the disk of Popcan's data directory (`source: server`). Inside a container both are the host's disk the Docker or Podman data lives on. No size at all is `source: none`.
+- **Parts**, always in this order: `phone` (this phone's data volume and the writable layers of its Android and sidecar containers), `snapshots` (its snapshot volumes), `phones` (data, snapshots and layers of every other device on the engine, counted in `otherPhones`), `images` (Popcan's images, deduplicated by the provider, see `devices/docker`), `popcan` (Popcan's data directory as `housekeeping` counts it), then `system` = used − the rest, never negative. A part of 0 bytes is left out, except `phone` and `system`. Parts measured at different moments may add up past `used`; then `system` is 0.
+- `available` is false when the devices provider does not implement `devices.DiskReader`, answers with an error or with a `DiskUsage` that fails `Valid`, or when no total is known; the panel then hides the breakdown and keeps "used of total".
+- **Cost bounds:** one answer is cached for 30 s (5 s when unavailable); concurrent callers share one read (singleflight), which runs detached from any one request for at most 20 s. A caller whose request ends first gets an empty, unavailable answer, and the read still fills the cache. The cache holds one answer.

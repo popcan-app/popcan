@@ -1914,6 +1914,32 @@ export type DevicesUiFindRequest = {
   selector: DeviceSelector
 }
 
+export type DiskBreakdown = {
+  /** False when the devices provider cannot tell what takes the disk or the disk's size is unknown; the panel then hides the breakdown */
+  available: boolean
+  free: number
+  /** Popcan's images by role; a layer shared by several counts once, for the first role */
+  images: DiskImage[]
+  /** Other devices on the same engine whose data is in the phones part */
+  otherPhones: number
+  /** In a fixed order; system is used minus the rest, never negative */
+  parts: DiskPart[]
+  /** phone: total and free from the phone's own report on its data partition; server: from the disk of Popcan's data directory */
+  source: "phone" | "server" | "none"
+  total: number
+  used: number
+}
+
+export type DiskImage = {
+  bytes: number
+  role: "device" | "server" | "agents"
+}
+
+export type DiskPart = {
+  bytes: number
+  id: "phone" | "snapshots" | "phones" | "images" | "popcan" | "system"
+}
+
 export type Display = {
   created: boolean
   id: number
@@ -7294,6 +7320,11 @@ export function stashSlots(options?: RequestOptions): Promise<StashSlotsResponse
 /** Change an entry; the value changes only when sent */
 export function stashUpdate(params: { id: string }, body: StashInput, options?: RequestOptions): Promise<StashEntry> {
   return request<StashEntry>("PUT", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** What takes the disk the phone lives on: the phone, Popcan's images and data, and the rest */
+export function storageBreakdown(options?: RequestOptions): Promise<DiskBreakdown> {
+  return request<DiskBreakdown>("GET", `/api/v1/storage/disk`, undefined, undefined, options)
 }
 
 /** Disk use of the data directory by kind */

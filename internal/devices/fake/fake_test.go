@@ -129,3 +129,26 @@ func TestSidecarServesTheFakeDevice(t *testing.T) {
 		t.Fatal("state not kept across restarts", pk)
 	}
 }
+
+func TestDiskUsage(t *testing.T) {
+	p := fake.New(nil)
+	t.Cleanup(func() { _ = p.Close() })
+	ctx := t.Context()
+	for _, id := range []string{"devb", "deva"} {
+		if _, err := p.Create(ctx, devices.Spec{ID: id, Name: "Phone", Kind: devices.Phone, SidecarToken: strings.Repeat("z", 40)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.SetDataUsage("deva", 100)
+	if _, err := p.CreateSnapshot(ctx, "deva", "one"); err != nil {
+		t.Fatal(err)
+	}
+	p.SetImageUsage([]devices.ImageDisk{{Role: devices.ImageDevice, Bytes: 7}})
+	u, err := p.DiskUsage(ctx)
+	if err != nil || !u.Valid() {
+		t.Fatalf("%+v %v", u, err)
+	}
+	if len(u.Devices) != 2 || u.Devices[0] != (devices.DeviceDisk{ID: "deva", Data: 100, Snapshots: 100}) || u.Devices[1].ID != "devb" || u.ImageBytes() != 7 {
+		t.Fatalf("%+v", u)
+	}
+}

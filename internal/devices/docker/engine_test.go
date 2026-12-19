@@ -50,10 +50,24 @@ type fakeEngine struct {
 	seq               int
 	requests          []string
 	created           []containerConfig
+	imageSize         map[string]int64
+	imageLayers       map[string][]string
+	imageHistory      map[string][]int64
+	sizeRw            map[string]int64
 }
 
 func newFakeEngine() *fakeEngine {
-	return &fakeEngine{images: map[string]bool{}, imageIDs: map[string]string{}, published: map[string]string{}, networks: map[string]bool{}, internal: map[string]bool{}, dns: map[string]bool{}, volumes: map[string]map[string]string{}, content: map[string]map[string]string{}, containers: map[string]*fakeContainer{}}
+	return &fakeEngine{images: map[string]bool{}, imageIDs: map[string]string{}, published: map[string]string{}, networks: map[string]bool{}, internal: map[string]bool{}, dns: map[string]bool{}, volumes: map[string]map[string]string{}, content: map[string]map[string]string{}, containers: map[string]*fakeContainer{}, imageSize: map[string]int64{}, imageLayers: map[string][]string{}, imageHistory: map[string][]int64{}, sizeRw: map[string]int64{}}
+}
+
+func (f *fakeEngine) image(name string) (string, bool) {
+	if f.images[name] {
+		return f.idOf(name), true
+	}
+	if f.images["sha256:"+name] {
+		return "sha256:" + name, true
+	}
+	return "", false
 }
 
 func (f *fakeEngine) idOf(ref string) string {
@@ -135,11 +149,23 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.requests = append(f.requests, r.Method+" "+path)
 	switch {
 	case strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/json"):
-		if !f.images[strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json")] {
+		id, ok := f.image(strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json"))
+		if !ok {
 			fail(w, 404, "no such image")
 			return
 		}
-		writeJSON(w, 200, map[string]string{"Id": f.idOf(strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json"))})
+		writeJSON(w, 200, map[string]any{"Id": id, "RootFS": map[string]any{"Layers": f.imageLayers[id]}})
+	case strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/history"):
+		id, ok := f.image(strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/history"))
+		if !ok {
+			fail(w, 404, "no such image")
+			return
+		}
+		out := []map[string]int64{}
+		for _, n := range f.imageHistory[id] {
+			out = append(out, map[string]int64{"Size": n})
+		}
+		writeJSON(w, 200, out)
 	case path == "/images/create":
 		ref := q.Get("fromImage")
 		if strings.Contains(ref, "missing") {
@@ -162,7 +188,22 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				vols = append(vols, map[string]any{"Name": n, "UsageData": map[string]int64{"Size": int64(len(f.content[n])) * 1024}})
 			}
 		}
-		writeJSON(w, 200, map[string]any{"Volumes": vols})
+		imgs := []map[string]any{}
+		for _, id := range slices.Sorted(maps.Keys(f.imageSize)) {
+			tags := []string{}
+			for _, ref := range slices.Sorted(maps.Keys(f.images)) {
+				if !strings.HasPrefix(ref, "sha256:") && f.idOf(ref) == id {
+					tags = append(tags, ref)
+				}
+			}
+			imgs = append(imgs, map[string]any{"Id": id, "RepoTags": tags, "Size": f.imageSize[id]})
+		}
+		cts := []map[string]any{}
+		for _, n := range slices.Sorted(maps.Keys(f.containers)) {
+			c := f.containers[n]
+			cts = append(cts, map[string]any{"Id": c.ID, "Names": []string{"/" + c.Name}, "ImageID": c.Image, "Labels": c.Config.Labels, "SizeRw": f.sizeRw[c.Name]})
+		}
+		writeJSON(w, 200, map[string]any{"Volumes": vols, "Images": imgs, "Containers": cts})
 	case path == "/networks/create":
 		var b struct {
 			Name     string

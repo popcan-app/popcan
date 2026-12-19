@@ -7,3 +7,4 @@ An in-process implementation of the `devices` contract for tests and for `popcan
 - At most 64 devices and 32 snapshots per device (`ErrLimit`). Events go to bounded subscriber channels (64) and are dropped when full.
 - `SetCA` gives each device its CA as Docker's `POPCAN_CA_CERTS` would: from the next start `ca.list` shows it with source `boot`, so capture by default (DECISIONS 117) can be tried without Docker.
 - `Device(id)` returns the running fake device for scripting in tests. `Close` stops every device.
+- `DiskUsage` lists every device with its `SetDataUsage` bytes (1 GiB by default) as data and that much again per snapshot; images are `DefaultImageUsage` (device 3 GiB, server 150 MiB) until `SetImageUsage`.

@@ -77,4 +77,7 @@ func TestUpdateImageGuards(t *testing.T) {
 	if n, err := m.DataUsage(ctx); err != nil || n <= 0 {
 		t.Fatal(n, err)
 	}
+	if u, err := m.DiskUsage(ctx); err != nil || len(u.Devices) != 1 || u.Devices[0].ID != PhoneID || u.ImageBytes() <= 0 {
+		t.Fatal(u, err)
+	}
 }

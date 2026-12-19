@@ -219,6 +219,7 @@ const kit = {} as {
   starRating: typeof K.starRatingLabels
   statusBar: typeof K.statusBarLabels
   stepTrack: typeof K.stepTrackLabels
+  storageBar: typeof K.storageBarLabels
   storageCleanup: typeof K.storageCleanupLabels
   storageTree: typeof K.storageTreeLabels
   storeFacts: typeof K.storeFactsLabels
@@ -2216,6 +2217,10 @@ Object.assign(kit, {
     label: t("ui.stepTrack.label"),
     doneLabel: t("ui.stepTrack.doneLabel"),
   } satisfies typeof K.stepTrackLabels,
+  storageBar: {
+    freeLabel: t("ui.storageBar.freeLabel"),
+    emptyText: t("ui.storageBar.emptyText"),
+  } satisfies typeof K.storageBarLabels,
   storageCleanup: {
     list: t("ui.storageCleanup.list"),
     selectAll: t("ui.storageCleanup.selectAll"),
@@ -2755,6 +2760,7 @@ export const kitProps = {
   starRating: { labels: kit.starRating } satisfies Partial<ComponentProps<typeof K.StarRating>>,
   statusBar: { label: kit.statusBar.label } satisfies Partial<ComponentProps<typeof K.StatusBar>>,
   stepTrack: { doneLabel: kit.stepTrack.doneLabel, label: kit.stepTrack.label } satisfies Partial<ComponentProps<typeof K.StepTrack>>,
+  storageBar: { emptyText: kit.storageBar.emptyText, freeLabel: kit.storageBar.freeLabel } satisfies Partial<ComponentProps<typeof K.StorageBar>>,
   storageCleanup: { labels: kit.storageCleanup } satisfies Partial<ComponentProps<typeof K.StorageCleanup>>,
   storageTree: { expandLabel: kit.storageTree.expandLabel, moreText: kit.storageTree.moreText, usageText: kit.storageTree.usageText } satisfies Partial<ComponentProps<typeof K.StorageTree>>,
   storeFacts: { labels: kit.storeFacts } satisfies Partial<ComponentProps<typeof K.StoreFacts>>,

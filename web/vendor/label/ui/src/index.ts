@@ -226,6 +226,17 @@ export {
   type StorageCleanupProps,
 } from "./components/storage-cleanup"
 export {
+  defaultMinSegmentPercent,
+  StorageBar,
+  storageBarLabels,
+  storageLayout,
+  type StorageBarLabels,
+  type StorageBarProps,
+  type StorageLayout,
+  type StorageSegment,
+  type StorageTone,
+} from "./components/storage-bar"
+export {
   PermissionsDelta,
   permissionsDeltaLabels,
   type HeadingLevel,

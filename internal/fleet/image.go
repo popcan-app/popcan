@@ -136,3 +136,11 @@ func (m *Manager) DataUsage(ctx context.Context) (int64, error) {
 	}
 	return r.DataUsage(ctx, PhoneID)
 }
+
+func (m *Manager) DiskUsage(ctx context.Context) (devices.DiskUsage, error) {
+	r, ok := m.p.(devices.DiskReader)
+	if !ok {
+		return devices.DiskUsage{}, ErrUnsupported
+	}
+	return r.DiskUsage(ctx)
+}

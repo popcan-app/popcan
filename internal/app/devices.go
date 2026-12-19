@@ -99,6 +99,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 		o.AppForwarding = a.Surfaces.Inbox
 	}
 	devicesapi.Register(a.API, m, o)
+	a.wireDiskUse(m)
 	a.background(ctx, func(ctx context.Context) { updates.Run(ctx, appUpdatesEvery) })
 	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log})
 	a.Shell.Add(shell.SourceFunc(func(_ context.Context, s *shell.Status) {

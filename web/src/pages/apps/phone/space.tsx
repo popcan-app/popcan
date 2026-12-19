@@ -1,13 +1,16 @@
-import { Button, Callout, Empty, LinkRow, LinkRowList, Meter, Panel, Skeleton } from "@popcan/ui"
+import { Button, Callout, Empty, LinkRow, LinkRowList, Meter, Panel, Skeleton, StorageBar } from "@popcan/ui"
 import { useEffect, useState } from "react"
 import {
   devicesAppsSize,
   devicesPackagesList,
   devicesStorage,
+  storageBreakdown,
   type AppRow,
   type DeviceAppSize,
 } from "../../../api/api.gen"
 import { t } from "../../../i18n"
+import { kitProps } from "../../../i18n/kit.gen"
+import { diskSegments, showsBreakdown } from "../../../lib/disk-model"
 import { sizeTotal } from "../../../lib/app-settings"
 import { storagePercent } from "../../../lib/devices-model"
 import { bytes } from "../../../lib/format"
@@ -103,6 +106,27 @@ function Iconless({ apps, stamp }: { apps: readonly AppRow[]; stamp: string }) {
   )
 }
 
+function DiskBreakdown({ stamp, framed }: { stamp: unknown; framed: boolean }) {
+  const disk = useQuery("storage-breakdown", () => storageBreakdown())
+  useReloadOn(stamp, disk.reload)
+  const b = disk.data
+  if (!showsBreakdown(b)) return null
+  const body = (
+    <section className={framed ? "grid min-w-0 gap-2" : "grid min-w-0 gap-2 border-t pt-3"}>
+      <Title>{t("apps.phone.space.disk")}</Title>
+      <p className="text-sm text-muted-foreground">{t("apps.phone.space.diskText")}</p>
+      <StorageBar
+        {...kitProps.storageBar}
+        label={t("apps.phone.space.disk")}
+        total={b.total}
+        segments={diskSegments(b)}
+        format={bytes}
+      />
+    </section>
+  )
+  return framed ? <Panel padding="lg">{body}</Panel> : body
+}
+
 export function SpacePage({ device, overview, live, reload }: PhoneProps) {
   const storage = useQuery(`device-storage:${live}`, () => devicesStorage())
   useReloadOn(overview.phone.usedBytes, storage.reload)
@@ -129,6 +153,7 @@ export function SpacePage({ device, overview, live, reload }: PhoneProps) {
               thresholds={{ warn: 0.8, danger: 0.95 }}
             />
             {percent >= 95 ? <p className="text-sm text-danger">{t("apps.phone.space.full")}</p> : null}
+            <DiskBreakdown stamp={overview.phone.usedBytes} framed={false} />
           </Panel>
         ) : storage.loading && !st ? (
           <Skeleton className="h-20 w-full rounded-xl" />
@@ -142,6 +167,7 @@ export function SpacePage({ device, overview, live, reload }: PhoneProps) {
             }
           />
         )}
+        {st && percent !== undefined ? null : <DiskBreakdown stamp={overview.phone.usedBytes} framed />}
         {!live ? (
           <NeedsPhone overview={overview} reload={reload} text={t("apps.phone.space.needsPhone")} />
         ) : (
