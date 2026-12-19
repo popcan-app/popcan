@@ -61,18 +61,23 @@ type State struct {
 	Cameras       map[string]string
 	CameraImages  int
 	FeedFrames    int
-	AudioPackets  int
-	Suppressed    *bool
-	Storage       *deviceapi.Storage
-	Permissions   map[string]deviceapi.AppPermissions
-	Access        map[string]deviceapi.AppAccess
-	Policy        *deviceapi.PermissionPolicy
-	PolicySets    int
-	Logs          []deviceapi.LogEntry
-	Browsers      map[int]BrowserTab
-	System        SystemState
-	Services      ServicesState
-	Store         StoreState
+	// Editor is the text of the focused field, with the cursor at its end; EditorActions counts its action key.
+	Editor        string
+	EditorActions int
+	// MicrophoneBytes is the sound fed through @popcan.microphone.
+	MicrophoneBytes int
+	AudioPackets    int
+	Suppressed      *bool
+	Storage         *deviceapi.Storage
+	Permissions     map[string]deviceapi.AppPermissions
+	Access          map[string]deviceapi.AppAccess
+	Policy          *deviceapi.PermissionPolicy
+	PolicySets      int
+	Logs            []deviceapi.LogEntry
+	Browsers        map[int]BrowserTab
+	System          SystemState
+	Services        ServicesState
+	Store           StoreState
 }
 
 type PeerPipe struct {
@@ -423,7 +428,40 @@ func decode(c *Call, v any) error {
 
 func (s *Server) builtin() {
 	ok := func(*Call) (any, error) { return nil, nil }
-	for _, m := range []string{"input.tap", "input.swipe", "input.touch", "input.key", "ime.commit", "recents.show", "device.batteryReset", "location.clear", "camera.clear"} {
+	s.handlers["ime.commit"] = func(c *Call) (any, error) {
+		var p struct {
+			Text string `json:"text"`
+		}
+		if err := decode(c, &p); err != nil {
+			return nil, err
+		}
+		s.Update(func(st *State) { st.Editor += p.Text })
+		return nil, nil
+	}
+	s.handlers["ime.text"] = func(*Call) (any, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		n := len([]rune(s.st.Editor))
+		return map[string]any{"text": s.st.Editor, "selectionStart": n, "selectionEnd": n}, nil
+	}
+	s.handlers["ime.delete"] = func(c *Call) (any, error) {
+		var p struct {
+			Before int `json:"before"`
+		}
+		if err := decode(c, &p); err != nil || p.Before < 0 {
+			return nil, bad()
+		}
+		s.Update(func(st *State) {
+			r := []rune(st.Editor)
+			st.Editor = string(r[:max(0, len(r)-p.Before)])
+		})
+		return nil, nil
+	}
+	s.handlers["ime.action"] = func(*Call) (any, error) {
+		s.Update(func(st *State) { st.EditorActions++ })
+		return nil, nil
+	}
+	for _, m := range []string{"input.tap", "input.swipe", "input.touch", "input.key", "recents.show", "device.batteryReset", "location.clear", "camera.clear"} {
 		s.handlers[m] = ok
 	}
 	s.handlers["ping"] = func(*Call) (any, error) { return map[string]int{"version": deviceapi.Version}, nil }

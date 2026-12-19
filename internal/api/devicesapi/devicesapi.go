@@ -131,11 +131,13 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	h.registerPolicy(s)
 	h.registerLogs(s)
 	h.registerBrowser(s)
+	h.registerDictation(s)
 	s.Mux.Handle("GET /api/v1/device/displays/{display}/stream", s.Raw(scopeWrite, h.stream))
 	s.Mux.Handle("GET /api/v1/device/displays/{display}/video", s.Raw(scopeWrite, h.video))
 	s.Mux.Handle("GET /api/v1/device/displays/{display}/a11y", s.Raw(scopeA11y, h.a11y))
 	s.Mux.Handle("GET /api/v1/device/camera/feed", s.Raw(scopeWrite, h.cameraFeed))
 	s.Mux.Handle("GET /api/v1/device/audio", s.Raw(scopeWrite, h.audio))
+	s.Mux.Handle("GET /api/v1/device/microphone", s.Raw(scopeWrite, h.microphone))
 	s.Mux.Handle("PUT /api/v1/device/packages/uploads/{upload}", s.Raw(scopeWrite, h.upload))
 	return h
 }

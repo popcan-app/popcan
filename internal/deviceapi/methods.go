@@ -108,6 +108,39 @@ func (c *Client) Commit(ctx context.Context, text string) error {
 	return c.Call(ctx, "ime.commit", map[string]string{"text": text}, nil)
 }
 
+// ImeText is the text around the cursor of the focused editor: the whole text with the selection, or only the text
+// before and after it when the editor is long.
+type ImeText struct {
+	Text           string `json:"text"`
+	SelectionStart int    `json:"selectionStart"`
+	SelectionEnd   int    `json:"selectionEnd"`
+	Before         string `json:"before"`
+	After          string `json:"after"`
+}
+
+// BeforeCursor is the text in front of the cursor, whichever shape the device sent.
+func (t ImeText) BeforeCursor() string {
+	if t.Before != "" || t.Text == "" {
+		return t.Before
+	}
+	r := []rune(t.Text)
+	return string(r[:max(0, min(t.SelectionStart, len(r)))])
+}
+
+func (c *Client) ImeText(ctx context.Context, maxChars int) (ImeText, error) {
+	var out ImeText
+	err := c.Call(ctx, "ime.text", map[string]int{"max": maxChars}, &out)
+	return out, err
+}
+
+func (c *Client) ImeDelete(ctx context.Context, before int) error {
+	return c.Call(ctx, "ime.delete", map[string]int{"before": before}, nil)
+}
+
+func (c *Client) ImeAction(ctx context.Context) error {
+	return c.Call(ctx, "ime.action", map[string]any{}, nil)
+}
+
 func (c *Client) RecentsShow(ctx context.Context) error {
 	return c.Call(ctx, "recents.show", nil, nil)
 }

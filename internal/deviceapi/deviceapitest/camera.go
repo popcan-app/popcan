@@ -100,6 +100,38 @@ func (s *Server) cameraHandlers() {
 	}
 	s.sockets["camera.feed"] = s.serveFeed
 	s.sockets["audio"] = s.serveAudio
+	s.sockets["microphone"] = s.serveMicrophone
+}
+
+// serveMicrophone counts the bytes of sound a client feeds, as the device plays them to the apps that record.
+func (s *Server) serveMicrophone(c net.Conn) {
+	r := bufio.NewReader(c)
+	line, err := r.ReadBytes('\n')
+	if err != nil {
+		return
+	}
+	var h struct {
+		Format   string `json:"format"`
+		Rate     int    `json:"rate"`
+		Channels int    `json:"channels"`
+	}
+	if json.Unmarshal(line, &h) != nil || h.Format != "s16le" || h.Rate != deviceapi.MicrophoneRate || h.Channels != 1 && h.Channels != 2 || !s.has(deviceapi.FeatureMicrophone) {
+		_, _ = c.Write([]byte(`{"ok":false,"error":{"code":"bad_params"}}` + "\n"))
+		return
+	}
+	if _, err := c.Write([]byte(`{"ok":true}` + "\n")); err != nil {
+		return
+	}
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := r.Read(buf)
+		if n > 0 {
+			s.Update(func(st *State) { st.MicrophoneBytes += n })
+		}
+		if err != nil {
+			return
+		}
+	}
 }
 
 func (s *Server) has(feature string) bool {
