@@ -7082,6 +7082,29 @@
         },
         "type": "object"
       },
+      "Devices-input-dictateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "type",
+              "deleteWord",
+              "newLine",
+              "send"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "description": "For type: the words; a space goes before them when the text before the cursor needs one",
+            "maxLength": 4000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
       "Devices-input-keyRequest": {
         "additionalProperties": false,
         "properties": {
@@ -19328,6 +19351,129 @@
         ],
         "type": "object"
       },
+      "Voice-speakRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "VoiceInstall": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "description": "The step that failed",
+            "enum": [
+              "server",
+              "start",
+              "models",
+              "connect"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "unavailable: this server cannot run containers",
+            "enum": [
+              "none",
+              "installing",
+              "ready",
+              "stopped",
+              "failed",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "description": "While installing: the image and container, waiting for it to answer, downloading the models, giving it the roles",
+            "enum": [
+              "server",
+              "start",
+              "models",
+              "connect"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "VoiceSide": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The host that gets the audio or the text",
+            "type": "string"
+          },
+          "connection": {
+            "description": "The name of the connection",
+            "type": "string"
+          },
+          "installed": {
+            "description": "The role goes to the speech server Popcan installed",
+            "type": "boolean"
+          },
+          "local": {
+            "description": "The host is on this server or the home network",
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why voice cannot use the role now: unset, external (an agent CLI), key, or cloud (not local while voice.cloud is off)",
+            "enum": [
+              "unset",
+              "external",
+              "key",
+              "cloud"
+            ],
+            "type": "string"
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ready",
+          "local",
+          "installed"
+        ],
+        "type": "object"
+      },
+      "VoiceStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "cloud": {
+            "description": "voice.cloud: audio and text may go to models outside this server and the home network",
+            "type": "boolean"
+          },
+          "install": {
+            "$ref": "#/components/schemas/VoiceInstall"
+          },
+          "listen": {
+            "$ref": "#/components/schemas/VoiceSide"
+          },
+          "speak": {
+            "$ref": "#/components/schemas/VoiceSide"
+          }
+        },
+        "required": [
+          "listen",
+          "speak",
+          "cloud",
+          "install"
+        ],
+        "type": "object"
+      },
       "WaitView": {
         "additionalProperties": false,
         "properties": {
@@ -30189,6 +30335,50 @@
           }
         ],
         "summary": "Type text into the focused field",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/api/v1/device/text/dictate": {
+      "post": {
+        "operationId": "devices-input-dictate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Devices-input-dictateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Edit the focused field the way dictation does: type, delete the last word, start a new line or send",
         "tags": [
           "Devices"
         ]
@@ -43364,6 +43554,201 @@
         "summary": "Change the settings of a skill's views (owner session only)",
         "tags": [
           "Skills"
+        ]
+      }
+    },
+    "/api/v1/voice": {
+      "get": {
+        "operationId": "voice-status",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "voice.use"
+            ]
+          }
+        ],
+        "summary": "Whether voice can listen and speak, where the sound goes, and the local voice (owner only)",
+        "tags": [
+          "Voice"
+        ]
+      }
+    },
+    "/api/v1/voice/local": {
+      "delete": {
+        "operationId": "voice-remove",
+        "parameters": [
+          {
+            "description": "Also delete the downloaded models",
+            "explode": false,
+            "in": "query",
+            "name": "models",
+            "schema": {
+              "description": "Also delete the downloaded models",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceInstall"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Remove the local voice, its connection and the roles it had (owner only)",
+        "tags": [
+          "Voice"
+        ]
+      },
+      "post": {
+        "description": "Runs in the background; voice-status follows it. Downloads the server's image and its models the first time.",
+        "operationId": "voice-install",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceInstall"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Install local voice: a speech server next to Popcan with the roles stt and tts (owner only)",
+        "tags": [
+          "Voice"
+        ]
+      }
+    },
+    "/api/v1/voice/speak": {
+      "post": {
+        "operationId": "voice-speak",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Voice-speakRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "audio/mpeg": {},
+              "audio/ogg": {},
+              "audio/wav": {}
+            },
+            "description": "The sound",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "voice.use"
+            ]
+          }
+        ],
+        "summary": "Read a text aloud through the role tts (owner only)",
+        "tags": [
+          "Voice"
         ]
       }
     },

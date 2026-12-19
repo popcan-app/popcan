@@ -119,3 +119,21 @@ export function rememberPage(path: string): void {
     // storage is off; "last page" then opens the Overview
   }
 }
+
+export type VoiceMode = "pushToTalk" | "conversation"
+
+export function voiceMode(prefs: Prefs | undefined): VoiceMode {
+  return pick(prefs?.["voice.mode"], ["pushToTalk", "conversation"], "pushToTalk")
+}
+
+export function speaksReplies(prefs: Prefs | undefined): boolean {
+  return prefs?.["voice.speakReplies"] === "true"
+}
+
+export function noiseSuppression(prefs: Prefs | undefined): boolean {
+  return prefs?.["voice.noiseSuppression"] !== "false"
+}
+
+export function voiceKeys(prefs: Prefs | undefined): { talk: string; stop: string } {
+  return { talk: prefs?.["voice.keys.talk"] ?? "Alt+Shift+V", stop: prefs?.["voice.keys.stop"] ?? "Alt+Shift+X" }
+}

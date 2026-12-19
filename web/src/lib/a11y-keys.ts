@@ -71,3 +71,16 @@ export function shortcutAction(e: KeyLike, prefs: Prefs | undefined): ShortcutAc
     )
   })
 }
+
+/** Whether a key press is the shortcut v, by the key's place. */
+export function isShortcut(e: KeyLike, v: string | undefined): boolean {
+  const s = parseShortcut(v)
+  return (
+    s !== undefined &&
+    s.code === e.code &&
+    s.ctrl === e.ctrlKey &&
+    s.alt === e.altKey &&
+    s.shift === e.shiftKey &&
+    s.meta === e.metaKey
+  )
+}

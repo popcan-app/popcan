@@ -1860,6 +1860,12 @@ export type DevicesDisplaysCreateRequest = {
   width?: number
 }
 
+export type DevicesInputDictateRequest = {
+  action: "type" | "deleteWord" | "newLine" | "send"
+  /** For type: the words; a space goes before them when the text before the cursor needs one */
+  text?: string
+}
+
 export type DevicesInputKeyRequest = {
   /** Android KEYCODE_* value */
   code: number
@@ -5059,6 +5065,42 @@ export type ViewsConfigSetRequest = {
   values: Record<string, unknown>
 }
 
+export type VoiceSpeakRequest = {
+  text: string
+}
+
+export type VoiceInstall = {
+  /** The step that failed */
+  error?: "server" | "start" | "models" | "connect"
+  /** unavailable: this server cannot run containers */
+  state: "none" | "installing" | "ready" | "stopped" | "failed" | "unavailable"
+  /** While installing: the image and container, waiting for it to answer, downloading the models, giving it the roles */
+  step?: "server" | "start" | "models" | "connect"
+}
+
+export type VoiceSide = {
+  /** The host that gets the audio or the text */
+  address?: string
+  /** The name of the connection */
+  connection?: string
+  /** The role goes to the speech server Popcan installed */
+  installed: boolean
+  /** The host is on this server or the home network */
+  local: boolean
+  model?: string
+  /** Why voice cannot use the role now: unset, external (an agent CLI), key, or cloud (not local while voice.cloud is off) */
+  problem?: "unset" | "external" | "key" | "cloud"
+  ready: boolean
+}
+
+export type VoiceStatus = {
+  /** voice.cloud: audio and text may go to models outside this server and the home network */
+  cloud: boolean
+  install: VoiceInstall
+  listen: VoiceSide
+  speak: VoiceSide
+}
+
 export type WaitView = {
   heldBy: Holder[]
   keys: string[]
@@ -6135,6 +6177,11 @@ export function devicesHealth(options?: RequestOptions): Promise<DeviceHealth> {
 /** Snapshot the phone, pull the configured image, recreate it on the same data and roll back if it does not come up */
 export function devicesImageUpdate(options?: RequestOptions): Promise<ImageUpdate> {
   return request<ImageUpdate>("POST", `/api/v1/device/image/update`, undefined, undefined, options)
+}
+
+/** Edit the focused field the way dictation does: type, delete the last word, start a new line or send */
+export function devicesInputDictate(body: DevicesInputDictateRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/device/text/dictate`, undefined, body, options)
 }
 
 /** Press a key */
@@ -7615,6 +7662,26 @@ export function viewsList(params: { skill?: string } = {}, options?: RequestOpti
 /** A page of the table a view names, searched and filtered by the server */
 export function viewsTable(body: TableRequest, options?: RequestOptions): Promise<TablePage> {
   return request<TablePage>("POST", `/api/v1/views/table`, undefined, body, options)
+}
+
+/** Install local voice: a speech server next to Popcan with the roles stt and tts (owner only) */
+export function voiceInstall(options?: RequestOptions): Promise<VoiceInstall> {
+  return request<VoiceInstall>("POST", `/api/v1/voice/local`, undefined, undefined, options)
+}
+
+/** Remove the local voice, its connection and the roles it had (owner only) */
+export function voiceRemove(params: { models?: boolean } = {}, options?: RequestOptions): Promise<VoiceInstall> {
+  return request<VoiceInstall>("DELETE", `/api/v1/voice/local`, { "models": params.models }, undefined, options)
+}
+
+/** Read a text aloud through the role tts (owner only) */
+export function voiceSpeak(body: VoiceSpeakRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/voice/speak`, undefined, body, options)
+}
+
+/** Whether voice can listen and speak, where the sound goes, and the local voice (owner only) */
+export function voiceStatus(options?: RequestOptions): Promise<VoiceStatus> {
+  return request<VoiceStatus>("GET", `/api/v1/voice`, undefined, undefined, options)
 }
 
 /** Run one of the item's actions (a skill function, 403 until the owner approved it; owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here */
