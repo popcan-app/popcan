@@ -1,0 +1,10 @@
+# fixes
+
+Fixing apps' screens in the panel's mirror (DECISIONS 189): the owner's own fixes, names a vision model guesses for unnamed controls, and screens a vision model recognises from a picture. `internal/api/devicesapi/a11yrepair.go` applies them to every screen it sends.
+
+- `Fix` is one fix of one app, naming elements by `mirror.Node.Key`: `rename`, `hide`, `role`, `group` (siblings wrapped into one element) and `command` (a phrase that activates an element or makes a `Gesture` at fractions of the screen). `Check` cleans one; `Service.Add` replaces a fix of the same kind for the same element, at most `MaxPerApp` (200) per app and `MaxFixes` (5000) in all. `Export` and `Import` move an app's fixes as a `popcan.a11y-fixes` bundle through the same checks.
+- `Apply` puts guesses and fixes on a screen: a guessed name only on an unnamed control and marked `guessed`, the owner's name over anything (and the mark gone), hidden elements dropped, groups as `g:<fix id>`. It answers the app's voice commands for the panel's grammar. `Unnamed` lists what may be guessed.
+- `Guess` runs in the background, one batch of at most eight crops at a time per server, and keeps answers by package, `versionCode` and key in `a11y_guesses`, an empty one too, pruned past 20000 rows. `Recognize` refuses a black screenshot (`ErrSecure`, what FLAG_SECURE gives) and turns the model's boxes into `synthetic` nodes `s:<n>`.
+- Both use `ai.Service.Extract` with a JSON schema as the caller `a11y`; `a11y.cloud` is the consent for a model that is not local. `a11y.guessLabels` and `a11y.recognize` turn them on. `Status` says which model each role uses and why it cannot.
+- What the models answer is untrusted: `ParseGuesses` and `ParseElements` cap counts and lengths and drop control and bidi characters.
+- API: `a11y-status`, `a11y-fixes`, `a11y-fix-add`, `a11y-fix-delete`, `a11y-fixes-delete`, `a11y-fixes-export`, `a11y-fixes-import`, `a11y-guesses-forget`; reading needs `devices.a11y`, changes `settings.write` and the owner's session.

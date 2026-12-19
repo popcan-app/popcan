@@ -8,6 +8,23 @@ import (
 	"database/sql"
 )
 
+type A11yFix struct {
+	ID        string
+	Package   string
+	Kind      string
+	Target    string
+	Value     string
+	CreatedAt int64
+}
+
+type A11yGuess struct {
+	Package   string
+	Version   int64
+	Target    string
+	Label     string
+	CreatedAt int64
+}
+
 type AgentChat struct {
 	ID                string
 	Title             string
@@ -1306,6 +1323,13 @@ type Usage struct {
 	Cost       int64
 	Saved      int64
 	PlanTokens int64
+}
+
+type VoicePhrase struct {
+	ID        string
+	Said      string
+	Means     string
+	CreatedAt int64
 }
 
 type VpnExit struct {
