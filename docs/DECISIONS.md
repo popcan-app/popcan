@@ -1658,3 +1658,21 @@ The phone composed at 60 frames a second whenever somebody watched, and the pane
 - **A rerun of the installer keeps `POPCAN_SWAPPINESS` and `POPCAN_PAGE_CLUSTER`** from `/etc/popcan-memory.conf` (only `auto` or a number up to three digits is taken, anything else falls back to the default), and `popcan-memory` reports a swappiness that is not a number and uses `auto`, where it silently became 100.
 - **The fake device no longer advertises `appImages`,** retired by device DECISIONS 109.
 - **Not changed:** the agent and runner floors of 177 (768 MiB, `/tmp` within it) were not measured on a 2 GiB host with a real agent; REQUIREMENTS.md measures only the server, sidecar and runner. They stay until such a run says otherwise.
+
+## 182. The live screen's caps save encoding and sending, not rendering (2026-12-19, corrects 180)
+
+180 said a lower cap lowers what the phone draws. Measured on the published images (2-vCPU Ubuntu server, one phone, Chromium on a simple page, 60 s each, CPU of the phone's container in % of one core, host busy in % of both cores), it does not:
+
+| Case | Before (device and server images of the morning) | After (device DECISIONS 108, 111, 112; this server) |
+|---|---|---|
+| Idle, nobody watching | 1.0 % (host 0.9 %) | 2.1 % (host 1.4 %) |
+| Live screen open, nothing changes | 2.2 % (host 1.6 %), 0.18 frames a second sent | 4.1 % (host 2.6 %), 0.08 frames a second |
+| Scrolling with the live screen open, cap 30 | 133.2 % (host 68.1 %), 14.8 frames a second | 135.6 % (host 69.5 %), 14.8 |
+| Same, agent cap (`use=agent`, 10) | not available | 129.8 % (host 66.6 %), 10.0 |
+| Same, `screen.viewerFps` 15 | not available | 137.6 % (host 70.6 %), 14.5 |
+
+The server's own container stayed at 0.1 to 1.6 % throughout. Idle figures of a few percent move with whatever Android does in the background in that minute and are within noise; the before runs were on a phone that had been up for an hour, the after runs a few minutes after a recreate.
+
+- **What the caps do.** They lower the frames the encoder takes and the server sends (the encoder took about 16 % of a core at 10 a second), and they keep anything above 30 out. On this server the phone renders only about 15 frames a second while scrolling, so neither the old 60 nor the new 30 binds.
+- **What they don't.** Chromium's GPU process (about 68 %) and SurfaceFlinger (about 44 %) render at the display's own pace whatever the stream asks (device DECISIONS 113). Rendering less for a slow viewer is open in device QUESTIONS 9; the settings stay, so the owner's choice applies once the device can honour it.
+- **Still true.** A still screen sends almost nothing, nothing is encoded while nobody watches, and agents' screenshots are taken on demand and fresh.
