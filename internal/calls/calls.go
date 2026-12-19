@@ -117,6 +117,9 @@ type Service struct {
 	mu     sync.Mutex
 	live   map[string]*liveCall
 	panels map[*Panel]struct{}
+
+	speakMu sync.Mutex
+	speaker Speaker
 }
 
 func New(o Options) *Service {

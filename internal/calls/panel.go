@@ -27,6 +27,7 @@ type PanelIn struct {
 	SDP   string `json:"sdp,omitempty"`
 	Held  bool   `json:"held,omitempty"`
 	Digit string `json:"digit,omitempty"`
+	Text  string `json:"text,omitempty"`
 }
 
 type PanelOut struct {
@@ -35,6 +36,7 @@ type PanelOut struct {
 	Call  string     `json:"call,omitempty"`
 	SDP   string     `json:"sdp,omitempty"`
 	Code  string     `json:"code,omitempty"`
+	Text  string     `json:"text,omitempty"`
 }
 
 func (s *Service) Attach() (*Panel, error) {
@@ -148,6 +150,12 @@ func (s *Service) Handle(ctx context.Context, p *Panel, raw []byte) {
 	case "dtmf":
 		r, _ := utf8.DecodeRuneInString(m.Digit)
 		err = s.Digit(p, m.Call, r)
+	case "say":
+		go func() {
+			if err := s.Say(ctx, m.Call, m.Text); err != nil {
+				p.send(PanelOut{Type: "error", Call: m.Call, Code: sayCode(err)})
+			}
+		}()
 	default:
 		err = ErrInvalid
 	}

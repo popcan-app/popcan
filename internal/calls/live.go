@@ -46,6 +46,7 @@ type liveCall struct {
 	hangup                    chan struct{}
 	hangOnce                  sync.Once
 	dtmf                      chan rune
+	said                      said
 }
 
 func (c *liveCall) end() { c.hangOnce.Do(func() { close(c.hangup) }) }
@@ -558,18 +559,39 @@ func (s *Service) bridge(ctx context.Context, c *liveCall, far, near voice.Leg) 
 	done := make(chan struct{})
 	var once sync.Once
 	stop := func() { once.Do(func() { close(done) }) }
+	var heard chan []int16
+	if s.on(ctx, KeyCaptions) {
+		heard = make(chan []int16, heardLag)
+		go s.captions(ctx, c, heard, done)
+	}
 	pump := func(from, to voice.Leg, side int) {
 		defer stop()
-		silence := audio.Silence(audio.Codec(to.Codec()), voice.FrameSamples)
+		fromC, toC := audio.Codec(from.Codec()), audio.Codec(to.Codec())
+		silence := audio.Silence(toC, voice.FrameSamples)
 		for {
 			f, err := from.ReadFrame(ctx)
 			if err != nil {
 				return
 			}
-			if rec != nil {
-				rec.add(side, audio.Decode(audio.Codec(from.Codec()), f, nil))
+			var pcm []int16
+			if rec != nil || (side == 0 && heard != nil) {
+				pcm = audio.Decode(fromC, f, nil)
 			}
-			out := audio.Convert(audio.Codec(from.Codec()), audio.Codec(to.Codec()), f)
+			if rec != nil {
+				rec.add(side, pcm)
+			}
+			if side == 0 && heard != nil {
+				select {
+				case heard <- pcm:
+				default:
+				}
+			}
+			out := audio.Convert(fromC, toC, f)
+			if side == 1 {
+				if typed := c.said.take(len(f)); typed != nil {
+					out = audio.Encode(toC, audio.Mix(audio.Decode(fromC, f, nil), typed), nil)
+				}
+			}
 			if c.held.Load() {
 				out = silence
 			}
