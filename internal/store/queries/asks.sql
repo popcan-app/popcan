@@ -63,3 +63,6 @@ ORDER BY closed_at DESC, id DESC LIMIT 1;
 
 -- name: AskPendingApps :many
 SELECT id, item, kind, title, app, who, created_at FROM owner_asks WHERE app != '' AND status = 'pending' AND expires_at > ? ORDER BY created_at, id LIMIT 500;
+
+-- name: AskExtend :execrows
+UPDATE owner_asks SET expires_at = sqlc.arg(until) WHERE id = sqlc.arg(id) AND status = 'pending' AND expires_at < sqlc.arg(until);

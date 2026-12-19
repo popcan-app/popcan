@@ -157,6 +157,23 @@ func (q *Queries) AskClose(ctx context.Context, arg AskCloseParams) (int64, erro
 	return result.RowsAffected()
 }
 
+const askExtend = `-- name: AskExtend :execrows
+UPDATE owner_asks SET expires_at = ?1 WHERE id = ?2 AND status = 'pending' AND expires_at < ?1
+`
+
+type AskExtendParams struct {
+	Until int64
+	ID    string
+}
+
+func (q *Queries) AskExtend(ctx context.Context, arg AskExtendParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, askExtend, arg.Until, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const askGet = `-- name: AskGet :one
 SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at, send_limit, app FROM owner_asks WHERE id = ?
 `

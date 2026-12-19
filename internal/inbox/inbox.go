@@ -33,6 +33,7 @@ var (
 	ErrUnavailable = errors.New("inbox: phone actions are not connected")
 	ErrGone        = errors.New("inbox: the notification is no longer on the phone")
 	ErrNoAction    = errors.New("inbox: the notification no longer offers this action")
+	ErrNoMoreTime  = errors.New("inbox: the request cannot wait any longer")
 )
 
 type Kind string
@@ -83,6 +84,7 @@ const (
 	maxChatItems  = 20
 	defaultTTL    = 10 * time.Minute
 	maxTTL        = 24 * time.Hour
+	maxLife       = 7 * 24 * time.Hour
 	seenTTL       = 7 * 24 * time.Hour
 	seenRefresh   = 24 * time.Hour
 	maxResync     = 500
@@ -130,6 +132,8 @@ type InboxItem struct {
 	Limit   *askform.AskLimit   `json:"limit,omitempty" doc:"The sending limit that stopped the message this approval is about"`
 
 	Asleep bool `json:"deviceAsleep,omitempty" doc:"The phone is stopped; a reply or action starts it first"`
+
+	CanExtend bool `json:"canExtend,omitempty" doc:"The owner may give this pending request more time"`
 }
 
 type Resolution struct {
@@ -147,6 +151,11 @@ type Callback interface {
 type CallbackFunc func(ctx context.Context, r Resolution) error
 
 func (f CallbackFunc) Resolved(ctx context.Context, r Resolution) error { return f(ctx, r) }
+
+// Extender is a Callback whose requests can wait longer for the owner: it moves its own deadline to until first.
+type Extender interface {
+	Extend(ctx context.Context, ref string, until time.Time) error
+}
 
 type Devices interface {
 	Reply(ctx context.Context, ref, text string) error
@@ -683,10 +692,61 @@ func (s *Service) List(ctx context.Context, f Filter, cursor string, limit int) 
 	}
 	out := make([]InboxItem, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, toItem(r))
+		out = append(out, s.item(r))
 	}
 	s.asleep(ctx, out)
 	return out, next, nil
+}
+
+func (s *Service) item(r db.InboxItem) InboxItem {
+	it := toItem(r)
+	it.CanExtend = it.Status == StatusPending && s.extender(r) != nil
+	return it
+}
+
+func (s *Service) extender(r db.InboxItem) Extender {
+	if r.Kind != string(KindApproval) && r.Kind != string(KindQuestion) {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	e, _ := s.callbacks[r.Asker].(Extender)
+	return e
+}
+
+// Extend adds the span a pending approval or question was first given to its deadline, up to a week after it was asked.
+func (s *Service) Extend(ctx context.Context, id string) (int64, error) {
+	r, err := s.q.InboxGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	now := s.now()
+	if r.Status != StatusPending || r.ExpiresAt <= now.Unix() {
+		return 0, ErrNotPending
+	}
+	e := s.extender(r)
+	if e == nil {
+		return 0, ErrInvalid
+	}
+	span := min(max(time.Duration(r.ExpiresAt-r.CreatedAt)*time.Second, defaultTTL), maxTTL)
+	until := min(r.ExpiresAt+int64(span/time.Second), time.Unix(r.CreatedAt, 0).Add(maxLife).Unix())
+	if until <= r.ExpiresAt {
+		return 0, ErrNoMoreTime
+	}
+	if err := e.Extend(ctx, r.Ref, time.Unix(until, 0)); err != nil {
+		return 0, ErrNotPending
+	}
+	n, err := s.q.InboxExtend(ctx, db.InboxExtendParams{Until: until, ID: id, Now: now.Unix()})
+	if err != nil {
+		return 0, err
+	}
+	if n != 1 {
+		return 0, ErrNotPending
+	}
+	return until, nil
 }
 
 func (s *Service) asleep(ctx context.Context, items []InboxItem) {
@@ -715,7 +775,7 @@ func (s *Service) Get(ctx context.Context, id string) (InboxItem, error) {
 	if err != nil {
 		return InboxItem{}, err
 	}
-	out := []InboxItem{toItem(r)}
+	out := []InboxItem{s.item(r)}
 	s.asleep(ctx, out)
 	return out[0], nil
 }
@@ -731,7 +791,7 @@ func (s *Service) PendingForChat(ctx context.Context, chat string) ([]InboxItem,
 		return nil, err
 	}
 	for _, r := range rows {
-		out = append(out, toItem(r))
+		out = append(out, s.item(r))
 	}
 	return out, nil
 }

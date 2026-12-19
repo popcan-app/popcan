@@ -220,6 +220,24 @@ func (q *Queries) InboxExpired(ctx context.Context, arg InboxExpiredParams) ([]I
 	return items, nil
 }
 
+const inboxExtend = `-- name: InboxExtend :execrows
+UPDATE inbox_items SET expires_at = ?1 WHERE id = ?2 AND status = 'pending' AND expires_at > ?3 AND expires_at < ?1
+`
+
+type InboxExtendParams struct {
+	Until int64
+	ID    string
+	Now   int64
+}
+
+func (q *Queries) InboxExtend(ctx context.Context, arg InboxExtendParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, inboxExtend, arg.Until, arg.ID, arg.Now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const inboxGet = `-- name: InboxGet :one
 SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at, ask FROM inbox_items WHERE id = ?
 `

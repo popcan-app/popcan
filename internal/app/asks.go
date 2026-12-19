@@ -48,7 +48,7 @@ func (a *App) wireAsks(ctx context.Context, now func() time.Time) {
 		},
 	})
 	a.Surfaces.Asks = svc
-	a.Surfaces.Inbox.OnResolved(asks.Asker, inbox.CallbackFunc(svc.Resolved))
+	a.Surfaces.Inbox.OnResolved(asks.Asker, svc)
 	a.background(ctx, func(ctx context.Context) {
 		t := time.NewTicker(signInSweep)
 		defer t.Stop()

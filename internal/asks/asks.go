@@ -644,6 +644,25 @@ func (s *Service) Resolved(ctx context.Context, r inbox.Resolution) error {
 	return s.settle(context.WithoutCancel(ctx), r.Ref, status, r.Answer)
 }
 
+// Extend lets a pending request wait for the owner until then; the Inbox decides how long.
+func (s *Service) Extend(ctx context.Context, id string, until time.Time) error {
+	n, err := s.d.Q.AskExtend(ctx, db.AskExtendParams{Until: until.Unix(), ID: id})
+	if err != nil {
+		return ErrStorage
+	}
+	if n == 1 {
+		return nil
+	}
+	a, err := s.get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if a.Status != StatusPending {
+		return ErrClosed
+	}
+	return nil
+}
+
 func (s *Service) settle(ctx context.Context, id, status, answer string) error {
 	a, err := s.get(ctx, id)
 	if err != nil {
