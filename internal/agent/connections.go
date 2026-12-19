@@ -68,6 +68,8 @@ type NewConnection struct {
 	Model    string
 	BaseURL  string
 	APIKey   string
+	// Aside never becomes the default, even as the first connection: a server for one kind of work, such as speech.
+	Aside bool
 }
 
 // Target is what a chat runs on: a model behind the built-in loop, or an external agent.
@@ -194,10 +196,10 @@ func (s *Service) Connect(ctx context.Context, n NewConnection) (ModelConnection
 	if count >= MaxConnections {
 		return ModelConnection{}, ErrConnLimit
 	}
-	return s.insertConnection(ctx, name, n.Provider, n.Model, base, key)
+	return s.insertConnection(ctx, name, n.Provider, n.Model, base, key, n.Aside)
 }
 
-func (s *Service) insertConnection(ctx context.Context, name, provider, model, base, key string) (ModelConnection, error) {
+func (s *Service) insertConnection(ctx context.Context, name, provider, model, base, key string, aside bool) (ModelConnection, error) {
 	secretID := ""
 	if key != "" {
 		var err error
@@ -205,7 +207,7 @@ func (s *Service) insertConnection(ctx context.Context, name, provider, model, b
 			return ModelConnection{}, ErrNoKey
 		}
 	}
-	id, err := s.insertRow(ctx, db.InsertAgentConnectionParams{Name: name, Kind: KindModel, Provider: provider, Model: model, BaseUrl: base, SecretID: secretID}, "conn_")
+	id, err := s.insertRow(ctx, db.InsertAgentConnectionParams{Name: name, Kind: KindModel, Provider: provider, Model: model, BaseUrl: base, SecretID: secretID}, "conn_", aside)
 	if err != nil {
 		if secretID != "" {
 			_ = s.d.Secrets.Delete(ctx, secretID)
@@ -216,14 +218,14 @@ func (s *Service) insertConnection(ctx context.Context, name, provider, model, b
 }
 
 // insertRow makes the first connection the default; later ones never take that over.
-func (s *Service) insertRow(ctx context.Context, p db.InsertAgentConnectionParams, prefix string) (string, error) {
+func (s *Service) insertRow(ctx context.Context, p db.InsertAgentConnectionParams, prefix string, aside bool) (string, error) {
 	n, err := s.d.Q.CountDefaultAgentConnections(ctx)
 	if err != nil {
 		return "", ErrStorage
 	}
 	p.ID, p.CreatedAt = ids.New(prefix), s.d.Now().Unix()
 	p.UpdatedAt = p.CreatedAt
-	if n == 0 {
+	if n == 0 && !aside {
 		p.IsDefault = 1
 	}
 	if err := s.d.Q.InsertAgentConnection(ctx, p); err != nil {
@@ -374,7 +376,7 @@ func (s *Service) ImportLegacy(ctx context.Context) error {
 			if !ValidBaseURL(base) {
 				base = ""
 			}
-			if _, err := s.insertConnection(ctx, "Anthropic API", ProviderAnthropic, model, base, strings.TrimSpace(key)); err != nil {
+			if _, err := s.insertConnection(ctx, "Anthropic API", ProviderAnthropic, model, base, strings.TrimSpace(key), false); err != nil {
 				return err
 			}
 		}

@@ -241,7 +241,9 @@ func newWAV(w io.WriteSeeker, channels int, maxSamples int64) (*WAV, error) {
 	return v, nil
 }
 
-func header(channels int, samples int64) []byte {
+func header(channels int, samples int64) []byte { return headerAt(SampleRate, channels, samples) }
+
+func headerAt(rate, channels int, samples int64) []byte {
 	data := uint32(samples * 2)
 	h := make([]byte, wavHeader)
 	copy(h[0:], "RIFF")
@@ -250,8 +252,8 @@ func header(channels int, samples int64) []byte {
 	binary.LittleEndian.PutUint32(h[16:], 16)
 	binary.LittleEndian.PutUint16(h[20:], 1)
 	binary.LittleEndian.PutUint16(h[22:], uint16(channels))
-	binary.LittleEndian.PutUint32(h[24:], SampleRate)
-	binary.LittleEndian.PutUint32(h[28:], uint32(SampleRate*2*channels))
+	binary.LittleEndian.PutUint32(h[24:], uint32(rate))
+	binary.LittleEndian.PutUint32(h[28:], uint32(rate*2*channels))
 	binary.LittleEndian.PutUint16(h[32:], uint16(2*channels))
 	binary.LittleEndian.PutUint16(h[34:], 16)
 	copy(h[36:], "data")
@@ -260,8 +262,11 @@ func header(channels int, samples int64) []byte {
 }
 
 // Encoded is a whole mono WAV file of the samples.
-func Encoded(samples []int16) []byte {
-	out := header(1, int64(len(samples)))
+func Encoded(samples []int16) []byte { return EncodedAt(SampleRate, samples) }
+
+// EncodedAt is a whole mono WAV file of samples taken rate times a second.
+func EncodedAt(rate int, samples []int16) []byte {
+	out := headerAt(rate, 1, int64(len(samples)))
 	for _, s := range samples {
 		out = binary.LittleEndian.AppendUint16(out, uint16(s))
 	}

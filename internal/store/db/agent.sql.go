@@ -574,6 +574,24 @@ func (q *Queries) SetAgentChatStatus(ctx context.Context, arg SetAgentChatStatus
 	return err
 }
 
+const setAgentConnectionBaseURL = `-- name: SetAgentConnectionBaseURL :execrows
+UPDATE agent_connections SET base_url = ?, updated_at = ? WHERE id = ? AND kind = 'model' AND provider = 'compatible' AND secret_id = ''
+`
+
+type SetAgentConnectionBaseURLParams struct {
+	BaseUrl   string
+	UpdatedAt int64
+	ID        string
+}
+
+func (q *Queries) SetAgentConnectionBaseURL(ctx context.Context, arg SetAgentConnectionBaseURLParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAgentConnectionBaseURL, arg.BaseUrl, arg.UpdatedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setAgentConnectionDefault = `-- name: SetAgentConnectionDefault :execrows
 UPDATE agent_connections SET is_default = CASE WHEN agent_connections.id = ?1 THEN 1 ELSE 0 END, updated_at = ?2 WHERE EXISTS (SELECT 1 FROM agent_connections AS c WHERE c.id = ?1)
 `

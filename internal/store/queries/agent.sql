@@ -85,6 +85,9 @@ SELECT COUNT(*) FROM agent_connections WHERE is_default = 1;
 -- name: SetAgentConnectionModel :execrows
 UPDATE agent_connections SET model = ?, updated_at = ? WHERE id = ?;
 
+-- name: SetAgentConnectionBaseURL :execrows
+UPDATE agent_connections SET base_url = ?, updated_at = ? WHERE id = ? AND kind = 'model' AND provider = 'compatible' AND secret_id = '';
+
 -- name: SetAgentChatSession :exec
 UPDATE agent_chats SET session = sqlc.arg(session), session_connection = sqlc.arg(connection),
   session_seq = (SELECT CAST(COALESCE(MAX(m.seq), 0) AS INTEGER) FROM agent_messages AS m WHERE m.chat_id = sqlc.arg(id))

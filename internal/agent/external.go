@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentcli"
 	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/mcp"
+	"github.com/popcan-app/popcan/internal/modelhttp"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -407,7 +408,7 @@ func (s *Service) ConnectExternal(ctx context.Context, agentID, model string) (M
 			return ModelConnection{}, ErrConnExists
 		}
 	}
-	id, err := s.insertRow(ctx, db.InsertAgentConnectionParams{Name: a.Info().Name, Kind: KindExternal, Provider: agentID, Model: model}, externalPrefix)
+	id, err := s.insertRow(ctx, db.InsertAgentConnectionParams{Name: a.Info().Name, Kind: KindExternal, Provider: agentID, Model: model}, externalPrefix, false)
 	if err != nil {
 		return ModelConnection{}, err
 	}
@@ -491,6 +492,23 @@ func (s *Service) SetModel(ctx context.Context, id, model string) (ModelConnecti
 	}
 	if _, err := s.d.Q.SetAgentConnectionModel(ctx, db.SetAgentConnectionModelParams{Model: model, UpdatedAt: s.d.Now().Unix(), ID: id}); err != nil {
 		return ModelConnection{}, ErrStorage
+	}
+	return s.Connection(ctx, id)
+}
+
+// SetBaseURL moves a keyless connection to a server of the owner to a new local address, such as the speech server
+// Popcan runs after its container got another one.
+func (s *Service) SetBaseURL(ctx context.Context, id, base string) (ModelConnection, error) {
+	base = strings.TrimRight(strings.TrimSpace(base), "/")
+	if base == "" || !ValidBaseURL(base) || !modelhttp.Local(base) {
+		return ModelConnection{}, ErrConnInvalid
+	}
+	n, err := s.d.Q.SetAgentConnectionBaseURL(ctx, db.SetAgentConnectionBaseURLParams{BaseUrl: base, UpdatedAt: s.d.Now().Unix(), ID: id})
+	if err != nil {
+		return ModelConnection{}, ErrStorage
+	}
+	if n == 0 {
+		return ModelConnection{}, ErrConnNotFound
 	}
 	return s.Connection(ctx, id)
 }
