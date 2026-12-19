@@ -15,15 +15,15 @@ Everything below is turned on in **Settings → Accessibility** unless it says o
 
 All of them can be changed or turned off in Settings → Accessibility and Settings → Voice.
 
-| Action | Default |
-| --- | --- |
-| Back | Alt+Shift+B |
-| Home | Alt+Shift+H |
-| Notifications | Alt+Shift+N |
-| Recent apps | Alt+Shift+R |
-| Switch picture and text view | Alt+Shift+T |
+| Action                                  | Default     |
+| --------------------------------------- | ----------- |
+| Back                                    | Alt+Shift+B |
+| Home                                    | Alt+Shift+H |
+| Notifications                           | Alt+Shift+N |
+| Recent apps                             | Alt+Shift+R |
+| Switch picture and text view            | Alt+Shift+T |
 | Talk (push to talk, or start listening) | Alt+Shift+V |
-| Stop speaking or listening | Alt+Shift+X |
+| Stop speaking or listening              | Alt+Shift+X |
 
 Some browsers and ChromeOS use Alt+Shift for their own shortcuts; change ours if they clash.
 
@@ -31,26 +31,26 @@ Some browsers and ChromeOS use Alt+Shift for their own shortcuts; change ours if
 
 Voice needs a speech model (Settings → Voice): the local voice Popcan installs on this server, or a model elsewhere if you allow audio to leave the server. Commands are matched in English, by Popcan itself, without a model.
 
-| Say | What happens |
-| --- | --- |
-| "go back", "back" | Back |
-| "go home", "home" | Home |
-| "recent apps", "recents" | Recent apps |
-| "notifications" | Opens the notifications list |
-| "scroll down", "scroll up" | Scrolls |
-| "tap Send", "open Settings", "click 3" | Activates an element by its name or number |
-| "long press Photo", "hold 3" | Long-presses it |
-| "show numbers", "hide numbers" | Numbers over every element you can act on |
-| "show grid", "hide grid", "more squares", "fewer squares" | A grid for apps without elements; then say a square's number |
-| "type hello there", "dictate …" | Types at the cursor |
-| "new line", "send", "delete word" | Dictation commands |
-| "fill code" | Types the newest one-time code into the focused field |
-| "reader" | Opens the Reader |
-| "recognize screen" | Asks the vision model what is on a screen without elements |
-| "assist book a table for two" | Hands a goal of several steps to your agent, which says each step and asks before risky ones |
-| "confirm 4 2", "deny 4 2" | Answers the approval whose card shows those two digits |
-| "stop" | Stops speaking, listening or an assist |
-| "go to sleep", "wake up" | Pauses listening and starts it again |
+| Say                                                       | What happens                                                                                 |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| "go back", "back"                                         | Back                                                                                         |
+| "go home", "home"                                         | Home                                                                                         |
+| "recent apps", "recents"                                  | Recent apps                                                                                  |
+| "notifications"                                           | Opens the notifications list                                                                 |
+| "scroll down", "scroll up"                                | Scrolls                                                                                      |
+| "tap Send", "open Settings", "click 3"                    | Activates an element by its name or number                                                   |
+| "long press Photo", "hold 3"                              | Long-presses it                                                                              |
+| "show numbers", "hide numbers"                            | Numbers over every element you can act on                                                    |
+| "show grid", "hide grid", "more squares", "fewer squares" | A grid for apps without elements; then say a square's number                                 |
+| "type hello there", "dictate …"                           | Types at the cursor                                                                          |
+| "new line", "send", "delete word"                         | Dictation commands                                                                           |
+| "fill code"                                               | Types the newest one-time code into the focused field                                        |
+| "reader"                                                  | Opens the Reader                                                                             |
+| "recognize screen"                                        | Asks the vision model what is on a screen without elements                                   |
+| "assist book a table for two"                             | Hands a goal of several steps to your agent, which says each step and asks before risky ones |
+| "confirm 4 2", "deny 4 2"                                 | Answers the approval whose card shows those two digits                                       |
+| "stop"                                                    | Stops speaking, listening or an assist                                                       |
+| "go to sleep", "wake up"                                  | Pauses listening and starts it again                                                         |
 
 A phrase no command fits goes to the `fast` model as one request when **Understand other requests** is on (Settings → Voice). If the speech model mishears you, record your own way of saying a command there.
 
