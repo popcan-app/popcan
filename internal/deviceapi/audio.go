@@ -151,4 +151,16 @@ func (a *Audio) Next() (AudioPacket, error) {
 	return ReadAudioPacket(a.r)
 }
 
+// Read reads raw samples of a pcm stream.
+func (a *Audio) Read(p []byte) (int, error) {
+	if a.Header.Format != AudioPCM {
+		return 0, ErrInvalid
+	}
+	n, err := a.r.Read(p)
+	if err != nil {
+		return n, ErrClosed
+	}
+	return n, nil
+}
+
 func (a *Audio) Close() error { return a.conn.Close() }

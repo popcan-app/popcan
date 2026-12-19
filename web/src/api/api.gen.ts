@@ -216,6 +216,17 @@ export type AgreementsDecideRequest = {
   choices: AgreementChoice[]
 }
 
+export type Alert = {
+  /** The app's name, display text only */
+  app?: string
+  /** Unix milliseconds */
+  at: number
+  id: string
+  kind: "call" | "alarm" | "important"
+  /** The title of the notification, untrusted display text */
+  title?: string
+}
+
 export type AppAsk = {
   /** What an ask is about, such as a payment */
   about?: string
@@ -1691,8 +1702,12 @@ export type DeviceNotification = {
   clearable?: boolean
   color?: string
   conversationTitle?: string
+  /** It opens a screen of its own, as calls and alarms do */
+  fullScreen?: boolean
   hasContentIntent?: boolean
   id: number
+  /** Android's importance: 4 is high (heads-up), 5 urgent */
+  importance?: number
   key: string
   messages?: DeviceNotificationMessage[]
   ongoing?: boolean
@@ -1797,6 +1812,11 @@ export type DeviceReaderPage = {
   title: string
   truncated?: boolean
   url: string
+}
+
+export type DeviceSaidOut = {
+  /** How long the phone's microphone heard the text */
+  seconds: number
 }
 
 export type DeviceSelector = {
@@ -1974,6 +1994,10 @@ export type DevicesInputTapRequest = {
 }
 
 export type DevicesInputTextRequest = {
+  text: string
+}
+
+export type DevicesMicrophoneSayRequest = {
   text: string
 }
 
@@ -2512,6 +2536,52 @@ export type GoogleStoreAccess = {
   mode: "none" | "anonymous" | "microg" | "manual"
   /** A page that waits for the owner on a display of its own */
   signIn?: GoogleSignIn
+}
+
+export type HelpClaimRequest = {
+  token: string
+}
+
+export type HelpCreateRequest = {
+  display?: number
+  /** How long the link works; 15 when not given */
+  minutes?: number
+  /** view shows the screen; control also takes the helper's taps and typing */
+  mode: "view" | "control"
+}
+
+export type HelpCreated = {
+  link: HelpLink
+  /** The page to send to the helper, with the link's secret; shown only now */
+  path: string
+}
+
+export type HelpLink = {
+  created: number
+  display: number
+  ended?: "revoked" | "expired" | "replaced"
+  expires: number
+  id: string
+  /** Taps, swipes, keys and text the helper sent */
+  inputs: number
+  mode: "view" | "control"
+  /** When the helper opened it; nobody else can after that */
+  opened?: number
+  state: "waiting" | "open" | "ended"
+  /** The helper's screen is connected now */
+  watching: boolean
+}
+
+export type HelpLinks = {
+  current?: HelpLink
+  /** Links that ended lately, newest first */
+  recent: HelpLink[]
+}
+
+export type HelpVisit = {
+  display: number
+  expires: number
+  mode: "view" | "control"
 }
 
 export type Holder = {
@@ -4652,8 +4722,12 @@ export type StateOutBody = {
 export type Status = {
   activity: Activity
   agents: number
+  /** Calls, alarms and important notifications of the last two minutes, while a11y.visualAlerts is on (owner only) */
+  alerts?: Alert[]
   counts: Record<string, number>
   freeBytes: number
+  /** A helper sees the phone now through a help link, and whether they can act (owner only) */
+  helper?: "view" | "control"
   host: string
   look: string
   prefs?: Record<string, string>
@@ -5235,6 +5309,8 @@ export type VoiceSide = {
 }
 
 export type VoiceStatus = {
+  /** Seconds of sound sent to the role stt for captions today, since the server started */
+  captionSeconds: number
   /** voice.cloud: audio and text may go to models outside this server and the home network */
   cloud: boolean
   install: VoiceInstall
@@ -6400,6 +6476,11 @@ export function devicesLogs(params: { package?: string; level?: "V" | "D" | "I" 
   return request<DeviceLogs>("GET", `/api/v1/device/logs`, { "package": params.package, "level": params.level, "tags": params.tags, "buffers": params.buffers, "since": params.since, "max": params.max }, undefined, options)
 }
 
+/** Say typed text into the phone's microphone through the role tts (owner only) */
+export function devicesMicrophoneSay(body: DevicesMicrophoneSayRequest, options?: RequestOptions): Promise<DeviceSaidOut> {
+  return request<DeviceSaidOut>("POST", `/api/v1/device/microphone/say`, undefined, body, options)
+}
+
 /** Run a notification action */
 export function devicesNotificationsAction(params: { key: string }, body: DevicesNotificationsActionRequest, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/device/notifications/${encodeURIComponent(String(params.key))}/action`, undefined, body, options)
@@ -6623,6 +6704,31 @@ export function googleAccountsSignIn(options?: RequestOptions): Promise<GoogleSi
 /** Close Google's sign-in (owner only) */
 export function googleAccountsSignInEnd(options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/device/google-accounts/sign-in`, undefined, undefined, options)
+}
+
+/** Open a help link: the first visitor gets a key for the screen in a cookie, anyone after them nothing */
+export function helpClaim(body: HelpClaimRequest, options?: RequestOptions): Promise<HelpVisit> {
+  return request<HelpVisit>("POST", `/api/v1/help/claim`, undefined, body, options)
+}
+
+/** Make a one-time link that shows the phone's screen to a helper, with or without control; it ends the link before (owner only) */
+export function helpCreate(body: HelpCreateRequest, options?: RequestOptions): Promise<HelpCreated> {
+  return request<HelpCreated>("POST", `/api/v1/help`, undefined, body, options)
+}
+
+/** The help link and the ones that ended lately (owner only) */
+export function helpList(options?: RequestOptions): Promise<HelpLinks> {
+  return request<HelpLinks>("GET", `/api/v1/help`, undefined, undefined, options)
+}
+
+/** Take a help link back and close the helper's screen (owner only) */
+export function helpRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/help/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** What the helper's key opens, while its link works */
+export function helpVisit(options?: RequestOptions): Promise<HelpVisit> {
+  return request<HelpVisit>("GET", `/api/v1/help/visit`, undefined, undefined, options)
 }
 
 /** Save the order, sizes, tones and hidden widgets */

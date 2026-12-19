@@ -796,6 +796,41 @@
         ],
         "type": "object"
       },
+      "Alert": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "description": "The app's name, display text only",
+            "type": "string"
+          },
+          "at": {
+            "description": "Unix milliseconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "call",
+              "alarm",
+              "important"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "description": "The title of the notification, untrusted display text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "at"
+        ],
+        "type": "object"
+      },
       "AppAsk": {
         "additionalProperties": false,
         "properties": {
@@ -6405,10 +6440,19 @@
           "conversationTitle": {
             "type": "string"
           },
+          "fullScreen": {
+            "description": "It opens a screen of its own, as calls and alarms do",
+            "type": "boolean"
+          },
           "hasContentIntent": {
             "type": "boolean"
           },
           "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "importance": {
+            "description": "Android's importance: 4 is high (heads-up), 5 urgent",
             "format": "int64",
             "type": "integer"
           },
@@ -6850,6 +6894,20 @@
           "url",
           "markdown",
           "forms"
+        ],
+        "type": "object"
+      },
+      "DeviceSaidOut": {
+        "additionalProperties": false,
+        "properties": {
+          "seconds": {
+            "description": "How long the phone's microphone heard the text",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "seconds"
         ],
         "type": "object"
       },
@@ -7497,6 +7555,20 @@
         "properties": {
           "text": {
             "maxLength": 65536,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "Devices-microphone-sayRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 1000,
             "minLength": 1,
             "type": "string"
           }
@@ -9549,6 +9621,179 @@
         "required": [
           "mode",
           "accounts"
+        ],
+        "type": "object"
+      },
+      "Help-claimRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "Help-createRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "display": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minutes": {
+            "description": "How long the link works; 15 when not given",
+            "format": "int64",
+            "maximum": 60,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "mode": {
+            "description": "view shows the screen; control also takes the helper's taps and typing",
+            "enum": [
+              "view",
+              "control"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "HelpCreated": {
+        "additionalProperties": false,
+        "properties": {
+          "link": {
+            "$ref": "#/components/schemas/HelpLink"
+          },
+          "path": {
+            "description": "The page to send to the helper, with the link's secret; shown only now",
+            "type": "string"
+          }
+        },
+        "required": [
+          "link",
+          "path"
+        ],
+        "type": "object"
+      },
+      "HelpLink": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "display": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ended": {
+            "enum": [
+              "revoked",
+              "expired",
+              "replaced"
+            ],
+            "type": "string"
+          },
+          "expires": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inputs": {
+            "description": "Taps, swipes, keys and text the helper sent",
+            "format": "int64",
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "view",
+              "control"
+            ],
+            "type": "string"
+          },
+          "opened": {
+            "description": "When the helper opened it; nobody else can after that",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "open",
+              "ended"
+            ],
+            "type": "string"
+          },
+          "watching": {
+            "description": "The helper's screen is connected now",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "mode",
+          "display",
+          "created",
+          "expires",
+          "state",
+          "watching",
+          "inputs"
+        ],
+        "type": "object"
+      },
+      "HelpLinks": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/HelpLink"
+          },
+          "recent": {
+            "description": "Links that ended lately, newest first",
+            "items": {
+              "$ref": "#/components/schemas/HelpLink"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "recent"
+        ],
+        "type": "object"
+      },
+      "HelpVisit": {
+        "additionalProperties": false,
+        "properties": {
+          "display": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "expires": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "view",
+              "control"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "display",
+          "expires"
         ],
         "type": "object"
       },
@@ -17794,6 +18039,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "alerts": {
+            "description": "Calls, alarms and important notifications of the last two minutes, while a11y.visualAlerts is on (owner only)",
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            },
+            "type": "array"
+          },
           "counts": {
             "additionalProperties": {
               "format": "int64",
@@ -17804,6 +18056,14 @@
           "freeBytes": {
             "format": "int64",
             "type": "integer"
+          },
+          "helper": {
+            "description": "A helper sees the phone now through a help link, and whether they can act (owner only)",
+            "enum": [
+              "view",
+              "control"
+            ],
+            "type": "string"
           },
           "host": {
             "type": "string"
@@ -19952,6 +20212,11 @@
       "VoiceStatus": {
         "additionalProperties": false,
         "properties": {
+          "captionSeconds": {
+            "description": "Seconds of sound sent to the role stt for captions today, since the server started",
+            "format": "int64",
+            "type": "integer"
+          },
           "cloud": {
             "description": "voice.cloud: audio and text may go to models outside this server and the home network",
             "type": "boolean"
@@ -19970,7 +20235,8 @@
           "listen",
           "speak",
           "cloud",
-          "install"
+          "install",
+          "captionSeconds"
         ],
         "type": "object"
       },
@@ -30016,6 +30282,57 @@
         ]
       }
     },
+    "/api/v1/device/microphone/say": {
+      "post": {
+        "operationId": "devices-microphone-say",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Devices-microphone-sayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceSaidOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Say typed text into the phone's microphone through the role tts (owner only)",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
     "/api/v1/device/notifications": {
       "delete": {
         "operationId": "devices-notifications-clear",
@@ -32379,6 +32696,229 @@
         "summary": "Take a public key away and end what is connected with it (owner only)",
         "tags": [
           "Git access"
+        ]
+      }
+    },
+    "/api/v1/help": {
+      "get": {
+        "operationId": "help-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelpLinks"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "The help link and the ones that ended lately (owner only)",
+        "tags": [
+          "Help"
+        ]
+      },
+      "post": {
+        "operationId": "help-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Help-createRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelpCreated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Make a one-time link that shows the phone's screen to a helper, with or without control; it ends the link before (owner only)",
+        "tags": [
+          "Help"
+        ]
+      }
+    },
+    "/api/v1/help/claim": {
+      "post": {
+        "operationId": "help-claim",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Help-claimRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelpVisit"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open a help link: the first visitor gets a key for the screen in a cookie, anyone after them nothing",
+        "tags": [
+          "Help"
+        ]
+      }
+    },
+    "/api/v1/help/visit": {
+      "get": {
+        "operationId": "help-visit",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "popcan_help",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelpVisit"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What the helper's key opens, while its link works",
+        "tags": [
+          "Help"
+        ]
+      }
+    },
+    "/api/v1/help/{id}": {
+      "delete": {
+        "operationId": "help-revoke",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Take a help link back and close the helper's screen (owner only)",
+        "tags": [
+          "Help"
         ]
       }
     },

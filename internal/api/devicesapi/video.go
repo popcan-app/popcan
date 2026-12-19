@@ -166,7 +166,7 @@ func (h *Handler) runVideo(ctx context.Context, cancel context.CancelFunc, ws *w
 	v := &videoPump{scr: scr, c: c, display: display, width: width, height: height, out: make(chan outMsg, videoQueue), start: time.Now(), waitKey: true}
 	go func() {
 		defer cancel()
-		h.readInput(ctx, ws, c, display, v.keyframe)
+		h.readInput(ctx, ws, c, display, v.keyframe, nil)
 	}()
 	go v.run(ctx)
 	for m := range v.out {

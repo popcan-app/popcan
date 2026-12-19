@@ -48,6 +48,7 @@ import (
 	"github.com/popcan-app/popcan/internal/shell"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/slots"
+	"github.com/popcan-app/popcan/internal/speech"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/trace"
@@ -104,6 +105,8 @@ type App struct {
 	hooks              *hooks.Hub
 	gate               hookGate
 	presence           atomic.Pointer[presence]
+	alerts             *alerts
+	speech             *speech.Service
 	declared           atomic.Pointer[inForce]
 	declaredMu         sync.Mutex
 	netApply           atomic.Pointer[netapply.Applier]

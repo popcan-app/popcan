@@ -65,6 +65,8 @@ func (h *Handler) runMicrophone(ctx context.Context, ws *websocket.Conn, c *devi
 		return "failed"
 	}
 	defer mic.Close()
+	h.said.open(true)
+	defer h.said.open(false)
 	if writeJSON(ctx, ws, streamNotice{Type: "microphone"}) != nil {
 		return ""
 	}
@@ -77,7 +79,7 @@ func (h *Handler) runMicrophone(ctx context.Context, ws *websocket.Conn, c *devi
 			_ = writeJSON(ctx, ws, streamNotice{Type: "error", Code: "bad_input"})
 			continue
 		}
-		if err := mic.Write(b); err != nil {
+		if err := mic.Write(h.said.mix(b)); err != nil {
 			return "disconnected"
 		}
 	}

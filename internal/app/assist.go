@@ -59,6 +59,7 @@ func (r lateRepair) Recognizing(ctx context.Context) bool {
 
 func (a *App) repairOptions(o *devicesapi.Options) {
 	o.Repair = lateRepair{a}
+	o.Voice = lateVoice{a}
 	o.Reader = func(ctx context.Context, display int) (devicesapi.ReaderPage, error) {
 		w := webcontent.New(a.Fleet)
 		p, err := w.Page(ctx, display, agenttools.PageOptions{Format: "markdown", MaxBytes: 256 << 10})

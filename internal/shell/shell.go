@@ -52,6 +52,17 @@ type Status struct {
 	Version    string            `json:"version"`
 	Look       string            `json:"look"`
 	Prefs      map[string]string `json:"prefs,omitempty"`
+	Helper     string            `json:"helper,omitempty" enum:"view,control" doc:"A helper sees the phone now through a help link, and whether they can act (owner only)"`
+	Alerts     []Alert           `json:"alerts,omitempty" doc:"Calls, alarms and important notifications of the last two minutes, while a11y.visualAlerts is on (owner only)"`
+}
+
+// Alert is something on the phone that wants to be seen at once: the panel flashes and shows a banner.
+type Alert struct {
+	ID    string `json:"id"`
+	Kind  string `json:"kind" enum:"call,alarm,important"`
+	App   string `json:"app,omitempty" doc:"The app's name, display text only"`
+	Title string `json:"title,omitempty" doc:"The title of the notification, untrusted display text"`
+	At    int64  `json:"at" doc:"Unix milliseconds"`
 }
 
 type Source interface {

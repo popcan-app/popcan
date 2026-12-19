@@ -273,6 +273,8 @@ type Notification struct {
 	ID                int                   `json:"id"`
 	PostTime          int64                 `json:"postTime"`
 	Category          string                `json:"category,omitempty"`
+	Importance        int                   `json:"importance,omitempty" doc:"Android's importance: 4 is high (heads-up), 5 urgent"`
+	FullScreen        bool                  `json:"fullScreen,omitempty" doc:"It opens a screen of its own, as calls and alarms do"`
 	Ongoing           bool                  `json:"ongoing,omitempty"`
 	Clearable         bool                  `json:"clearable,omitempty"`
 	Color             string                `json:"color,omitempty"`

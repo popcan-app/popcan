@@ -97,12 +97,21 @@ func (b *bridge) event(ctx context.Context, ev deviceapi.Event) {
 	switch ev.Name {
 	case "notification.posted":
 		n, err := deviceapi.DecodeNotification(ev.Data)
-		if err != nil || n.Ongoing {
+		if err != nil {
+			return
+		}
+		if b.a.alerts != nil && b.a.Settings.Bool(ctx, "a11y.visualAlerts") {
+			b.a.alerts.notice(n)
+		}
+		if n.Ongoing {
 			return
 		}
 		b.post(ctx, n, true)
 	case removedReason:
 		if key, err := deviceapi.DecodeNotificationRemoved(ev.Data); err == nil {
+			if b.a.alerts != nil {
+				b.a.alerts.removed(key)
+			}
 			b.a.Surfaces.Inbox.Removed(ctx, key)
 		}
 	case fleet.EventReconnected, deviceapi.EventDeviceReady, deviceapi.EventNotificationReady:

@@ -64,6 +64,8 @@ type State struct {
 	// Editor is the text of the focused field, with the cursor at its end; EditorActions counts its action key.
 	Editor        string
 	EditorActions int
+	// AudioPCM is what @popcan.audio plays once to a pcm client before silence.
+	AudioPCM []byte
 	// MicrophoneBytes is the sound fed through @popcan.microphone.
 	MicrophoneBytes int
 	AudioPackets    int

@@ -14,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/signin"
 )
 
 const (
@@ -169,9 +170,9 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	go func() {
 		defer cancel()
-		h.readInput(ctx, ws, client, display, nil)
+		h.readInput(ctx, ws, client, display, nil, nil)
 	}()
-	code := h.frames(ctx, ws, client, display, p)
+	code := h.frames(ctx, ws, client, display, p, nil)
 	if code != "" {
 		_ = writeJSON(ctx, ws, streamNotice{Type: "error", Code: code})
 		_ = ws.Close(websocket.StatusNormalClosure, code)
@@ -180,14 +181,14 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 	_ = ws.Close(websocket.StatusNormalClosure, "")
 }
 
-func (h *Handler) frames(ctx context.Context, ws *websocket.Conn, c *deviceapi.Client, display int, p StreamParams) string {
+func (h *Handler) frames(ctx context.Context, ws *websocket.Conn, c *deviceapi.Client, display int, p StreamParams, mask *signin.Mask) string {
 	interval := time.Second / time.Duration(p.FPS)
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	w, hgt, fails := 0, 0, 0
 	for {
 		fctx, cancel := context.WithTimeout(ctx, frameWait)
-		f, err := c.Screenshot(fctx, display, p.MaxSize)
+		f, err := mask.Shot(fctx, c, display, p.MaxSize)
 		cancel()
 		switch {
 		case ctx.Err() != nil:
@@ -237,7 +238,7 @@ func (h *Handler) frames(ctx context.Context, ws *websocket.Conn, c *deviceapi.C
 	}
 }
 
-func (h *Handler) readInput(ctx context.Context, ws *websocket.Conn, c *deviceapi.Client, display int, keyframe func()) {
+func (h *Handler) readInput(ctx context.Context, ws *websocket.Conn, c *deviceapi.Client, display int, keyframe, acted func()) {
 	for {
 		typ, b, err := ws.Read(ctx)
 		if err != nil {
@@ -262,6 +263,9 @@ func (h *Handler) readInput(ctx context.Context, ws *websocket.Conn, c *deviceap
 			cancel()
 			_ = writeJSON(ctx, ws, streamNotice{Type: "error", Code: "rejected"})
 			continue
+		}
+		if acted != nil && starts(m) {
+			acted()
 		}
 		err = runInput(ictx, c, display, m)
 		cancel()
@@ -334,4 +338,44 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(res)
+}
+
+// Helper shows a display to someone the owner sent a help link, as pictures at a few frames a second with sign-in
+// secrets hidden as for anyone but the owner. With control it takes their taps, swipes, keys and text through the same
+// checks as the owner's stream, and tells acted of each. The stream ends with ctx.
+func (h *Handler) Helper(ctx context.Context, w http.ResponseWriter, r *http.Request, display int, control bool, acted func()) {
+	if !h.streams.try() {
+		http.Error(w, "too many streams", http.StatusServiceUnavailable)
+		return
+	}
+	defer h.streams.done()
+	client, release, err := h.m.Acquire(ctx)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	defer release()
+	defer h.m.Watch()()
+	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	if err != nil {
+		return
+	}
+	defer func() { _ = ws.CloseNow() }()
+	ws.SetReadLimit(maxInputMsg)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if control {
+		go func() {
+			defer cancel()
+			h.readInput(ctx, ws, client, display, nil, acted)
+		}()
+	} else {
+		ctx = ws.CloseRead(ctx)
+	}
+	code := h.frames(ctx, ws, client, display, StreamParams{FPS: 4, MaxSize: 1280, Quality: 70}, h.secrets)
+	if code == "" && ctx.Err() != nil {
+		code = "ended"
+	}
+	_ = writeJSON(context.WithoutCancel(ctx), ws, streamNotice{Type: "error", Code: code})
+	_ = ws.Close(websocket.StatusNormalClosure, code)
 }

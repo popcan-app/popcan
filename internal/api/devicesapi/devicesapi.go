@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -66,6 +67,9 @@ type Handler struct {
 	code        func(ctx context.Context) (code, from string, ok bool)
 	a11yMu      sync.Mutex
 	a11ySubs    map[int]int
+	voice       Voice
+	said        saying
+	captioning  atomic.Bool
 }
 
 type Options struct {
@@ -105,6 +109,8 @@ type Options struct {
 	Reader func(ctx context.Context, display int) (ReaderPage, error)
 	// Code is the newest one-time code the owner got and where it came from, for "fill code".
 	Code func(ctx context.Context) (code, from string, ok bool)
+	// Voice writes down what the phone plays as captions and says typed text into its microphone.
+	Voice Voice
 }
 
 func (h *Handler) beforeUpdate(ctx context.Context, what string) error {
@@ -129,7 +135,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, holder: o.Holder, present: o.Present, excluded: o.Excluded, a11yOn: o.A11yOn, repair: o.Repair, reader: o.Reader, code: o.Code, a11ySubs: map[int]int{}, rates: o.FrameRates}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, holder: o.Holder, present: o.Present, excluded: o.Excluded, a11yOn: o.A11yOn, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, a11ySubs: map[int]int{}, rates: o.FrameRates}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)
@@ -142,6 +148,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	h.registerBrowser(s)
 	h.registerDictation(s)
 	h.registerReader(s)
+	h.registerHearing(s)
 	s.Mux.Handle("GET /api/v1/device/displays/{display}/stream", s.Raw(scopeWrite, h.stream))
 	s.Mux.Handle("GET /api/v1/device/displays/{display}/video", s.Raw(scopeWrite, h.video))
 	s.Mux.Handle("GET /api/v1/device/displays/{display}/a11y", s.Raw(scopeA11y, h.a11y))
