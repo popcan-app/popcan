@@ -61,6 +61,7 @@ import { PatchView } from "./automation"
 import { optionLabel } from "./automation-model"
 import { appPath, senderApp } from "./apps-model"
 import { dayLabel, deviceFailure, metaOf, settingsPath } from "./inbox-model"
+import { MoreTime } from "./more-time"
 import { SignInPage } from "./sign-in"
 import { SignInPanel } from "./sign-in-panel"
 import { skillPath } from "./skills-model"
@@ -193,14 +194,19 @@ function Detail({
             onAllow={() => run(inboxDecide({ id: item.id }, { decision: "allow-once", nonce: item.nonce ?? "" }))}
             onDeny={() => run(inboxDecide({ id: item.id }, { decision: "deny", nonce: item.nonce ?? "" }))}
           />
-          {item.canAlways ? (
-            <div>
-              <Button
-                disabled={busy}
-                onClick={() => run(inboxDecide({ id: item.id }, { decision: "allow-always", nonce: item.nonce ?? "" }))}
-              >
-                {t("inbox.approval.allowAlways")}
-              </Button>
+          {item.canAlways || item.canExtend ? (
+            <div className="flex flex-wrap gap-2">
+              {item.canAlways ? (
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    run(inboxDecide({ id: item.id }, { decision: "allow-always", nonce: item.nonce ?? "" }))
+                  }
+                >
+                  {t("inbox.approval.allowAlways")}
+                </Button>
+              ) : null}
+              <MoreTime item={item} busy={busy} run={run} />
             </div>
           ) : null}
         </>
@@ -269,6 +275,7 @@ function Detail({
             answer={optionLabel(item.answer ?? "")}
           />
         )}
+        <MoreTime item={item} busy={busy} run={run} block />
       </>
     )
   }
