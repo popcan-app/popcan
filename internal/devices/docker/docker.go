@@ -431,12 +431,19 @@ func (p *Provider) ensureNetwork(ctx context.Context, c Config, e *engine) error
 
 func (p *Provider) network(ctx context.Context, e *engine, name string, internal bool) error {
 	err := e.do(ctx, http.MethodGet, "/networks/"+url.PathEscape(name), nil, nil, nil)
-	if errors.Is(err, errMissing) {
-		body := map[string]any{"Name": name, "Driver": "bridge", "Internal": internal, "CheckDuplicate": true, "Labels": map[string]string{labelRole: "network"}}
-		err = e.do(ctx, http.MethodPost, "/networks/create", nil, body, nil)
-		if errors.Is(err, errConflict) {
-			err = nil
+	if !errors.Is(err, errMissing) {
+		return mapErr(err)
+	}
+	labels := map[string]string{labelRole: "network"}
+	if internal {
+		if err = e.createInternal(ctx, name, labels); !errors.Is(err, errMissing) {
+			return mapErr(err)
 		}
+	}
+	body := map[string]any{"Name": name, "Driver": "bridge", "Internal": internal, "CheckDuplicate": true, "Labels": labels}
+	err = e.do(ctx, http.MethodPost, "/networks/create", nil, body, nil)
+	if errors.Is(err, errConflict) {
+		err = nil
 	}
 	return mapErr(err)
 }

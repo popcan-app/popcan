@@ -194,6 +194,15 @@ func (e *engine) do(ctx context.Context, method, path string, q url.Values, in, 
 	return nil
 }
 
+func (e *engine) createInternal(ctx context.Context, name string, labels map[string]string) error {
+	body := map[string]any{"name": name, "driver": "bridge", "internal": true, "dns_enabled": false, "labels": labels}
+	err := e.do(ctx, http.MethodPost, "/libpod/networks/create", nil, body, nil)
+	if errors.Is(err, errConflict) {
+		return nil
+	}
+	return err
+}
+
 func (e *engine) stream(ctx context.Context, method, path string, q url.Values, opened func(), each func(line []byte) error) error {
 	res, err := e.request(ctx, method, path, q, nil, "")
 	if err != nil {

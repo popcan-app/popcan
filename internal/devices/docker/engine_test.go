@@ -37,6 +37,8 @@ type fakeEngine struct {
 	dfMissing         bool
 	networks          map[string]bool
 	internal          map[string]bool
+	dns               map[string]bool
+	podman            bool
 	volumes           map[string]map[string]string
 	content           map[string]map[string]string
 	containers        map[string]*fakeContainer
@@ -50,7 +52,7 @@ type fakeEngine struct {
 }
 
 func newFakeEngine() *fakeEngine {
-	return &fakeEngine{images: map[string]bool{}, imageIDs: map[string]string{}, published: map[string]string{}, networks: map[string]bool{}, internal: map[string]bool{}, volumes: map[string]map[string]string{}, content: map[string]map[string]string{}, containers: map[string]*fakeContainer{}}
+	return &fakeEngine{images: map[string]bool{}, imageIDs: map[string]string{}, published: map[string]string{}, networks: map[string]bool{}, internal: map[string]bool{}, dns: map[string]bool{}, volumes: map[string]map[string]string{}, content: map[string]map[string]string{}, containers: map[string]*fakeContainer{}}
 }
 
 func (f *fakeEngine) idOf(ref string) string {
@@ -168,7 +170,27 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&b)
 		f.networks[b.Name] = true
 		f.internal[b.Name] = b.Internal
+		f.dns[b.Name] = true
 		writeJSON(w, 201, map[string]string{"Id": b.Name})
+	case path == "/libpod/networks/create" && r.Method == http.MethodPost:
+		if !f.podman {
+			fail(w, 404, "page not found")
+			return
+		}
+		var b struct {
+			Name     string `json:"name"`
+			Internal bool   `json:"internal"`
+			DNS      bool   `json:"dns_enabled"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		if f.networks[b.Name] {
+			fail(w, 409, "network already exists")
+			return
+		}
+		f.networks[b.Name] = true
+		f.internal[b.Name] = b.Internal
+		f.dns[b.Name] = b.DNS
+		writeJSON(w, 200, map[string]string{"name": b.Name})
 	case strings.HasPrefix(path, "/networks/") && strings.HasSuffix(path, "/connect"):
 		n := strings.TrimSuffix(strings.TrimPrefix(path, "/networks/"), "/connect")
 		var b struct{ Container string }

@@ -84,6 +84,23 @@ func TestContainerSpec(t *testing.T) {
 	}
 }
 
+func TestInternalNetworkHasNoDNSOnPodman(t *testing.T) {
+	for _, podman := range []bool{false, true} {
+		f, hs := startFake(t)
+		f.podman = podman
+		spec := devices.Spec{ID: "ddns", Name: "DNS", Kind: devices.Phone, SidecarToken: testToken}
+		if _, err := provider(hs.URL, nil).Create(t.Context(), spec); err != nil {
+			t.Fatal(podman, err)
+		}
+		if !f.internal["popcan-devices"] || f.dns["popcan-devices"] == podman {
+			t.Fatal("podman", podman, "internal", f.internal["popcan-devices"], "dns", f.dns["popcan-devices"])
+		}
+		if f.internal["popcan-uplink"] || !f.dns["popcan-uplink"] {
+			t.Fatal("uplink", podman, f.internal["popcan-uplink"], f.dns["popcan-uplink"])
+		}
+	}
+}
+
 func TestUplinkJoinsOlderDevicesAndSingleNetworkMode(t *testing.T) {
 	f, hs := startFake(t)
 	ctx := t.Context()

@@ -29,6 +29,7 @@ type agentEngine struct {
 	calls    []call
 	networks map[string]bool
 	isolated bool
+	podman   bool
 	hang     chan struct{}
 	stdin    string
 	// files is the tar of /workspace, and paused whether the container is.
@@ -51,6 +52,15 @@ func (f *agentEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/version":
 		_, _ = w.Write([]byte(`{"MinAPIVersion":"1.24"}`))
+	case path == "/libpod/networks/create":
+		if !f.podman {
+			fail(w, 404, "page not found")
+			return
+		}
+		f.mu.Lock()
+		f.networks[AgentsNetwork] = true
+		f.mu.Unlock()
+		writeJSON(w, 200, map[string]string{"name": AgentsNetwork})
 	case path == "/networks/create":
 		if strings.Contains(string(body), "isolated") && !f.isolated {
 			fail(w, 400, "unknown gateway mode")
@@ -159,15 +169,16 @@ func runContainer() agentcli.Container {
 func TestAgentsNetwork(t *testing.T) {
 	for _, c := range []struct {
 		name, self, want string
-		isolated         bool
+		isolated, podman bool
 		creates          int
 	}{
-		{"on the host", "", "172.40.0.1", true, 1},
-		{"in a container", "server", "172.40.0.2", true, 1},
-		{"an engine without the isolated mode", "server", "172.40.0.2", false, 2},
+		{"on the host", "", "172.40.0.1", true, false, 1},
+		{"in a container", "server", "172.40.0.2", true, false, 1},
+		{"an engine without the isolated mode", "server", "172.40.0.2", false, false, 2},
+		{"podman", "server", "172.40.0.2", false, true, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			f := &agentEngine{isolated: c.isolated}
+			f := &agentEngine{isolated: c.isolated, podman: c.podman}
 			a := agentsOn(t, f, c.self)
 			for range 2 {
 				if got, err := a.Addr(t.Context()); err != nil || got.String() != c.want {
@@ -182,6 +193,13 @@ func TestAgentsNetwork(t *testing.T) {
 				if !strings.Contains(m.body, `"Internal":true`) || !strings.Contains(m.body, `"Name":"popcan-agents"`) {
 					t.Fatal(m.body)
 				}
+			}
+			pod := f.find(http.MethodPost, "/libpod/networks/create")
+			if len(pod) != 1 {
+				t.Fatal(pod)
+			}
+			if c.podman && (!strings.Contains(pod[0].body, `"internal":true`) || !strings.Contains(pod[0].body, `"dns_enabled":false`) || !strings.Contains(pod[0].body, `"name":"popcan-agents"`)) {
+				t.Fatal(pod[0].body)
 			}
 		})
 	}

@@ -66,7 +66,11 @@ func (a *Agents) network(ctx context.Context, c Config, e *engine) error {
 	if !errors.Is(err, errMissing) {
 		return mapErr(err)
 	}
-	body := map[string]any{"Name": c.Network, "Driver": "bridge", "Internal": true, "Labels": map[string]string{labelAgent: "network"}}
+	labels := map[string]string{labelAgent: "network"}
+	if err = e.createInternal(ctx, c.Network, labels); !errors.Is(err, errMissing) {
+		return mapErr(err)
+	}
+	body := map[string]any{"Name": c.Network, "Driver": "bridge", "Internal": true, "Labels": labels}
 	if c.Self != "" {
 		body["Options"] = map[string]string{"com.docker.network.bridge.gateway_mode_ipv4": "isolated"}
 		if err = e.do(ctx, http.MethodPost, "/networks/create", nil, body, nil); err == nil || errors.Is(err, errConflict) {
