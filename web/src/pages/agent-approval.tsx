@@ -9,6 +9,7 @@ import { useNow } from "../lib/use-now"
 import { PatchView } from "./automation"
 import { optionLabel } from "./automation-model"
 import { ApprovalDetails, FormQuestion } from "./ask-panel"
+import { MoreTime } from "./more-time"
 import { SignInPanel } from "./sign-in-panel"
 
 type Choice = "allow-once" | "allow-always" | "deny"
@@ -55,11 +56,14 @@ function Decision({ item, onDone }: { item: InboxItem; onDone: () => void }) {
             onAllow={() => decide("allow-once")}
             onDeny={() => decide("deny")}
           />
-          {item.canAlways ? (
-            <div>
-              <Button size="sm" disabled={busy} onClick={() => decide("allow-always")}>
-                {t("inbox.approval.allowAlways")}
-              </Button>
+          {item.canAlways || item.canExtend ? (
+            <div className="flex flex-wrap gap-2">
+              {item.canAlways ? (
+                <Button size="sm" disabled={busy} onClick={() => decide("allow-always")}>
+                  {t("inbox.approval.allowAlways")}
+                </Button>
+              ) : null}
+              <MoreTime item={item} busy={busy} run={send} />
             </div>
           ) : null}
         </>
@@ -89,6 +93,7 @@ function Decision({ item, onDone }: { item: InboxItem; onDone: () => void }) {
               onSubmit={answer}
             />
           )}
+          <MoreTime item={item} busy={busy} run={send} block />
         </>
       )}
       {error ? (
