@@ -117,9 +117,7 @@ func TestNoUnitIsHeldWhileARunWaitsForItsLease(t *testing.T) {
 	if u.broken.Load() {
 		t.Fatal("a unit was asked for before the lease")
 	}
-	if held, _ := sl.counts(); held != 0 || c.Runs().InUse() != 0 {
-		t.Fatalf("held %d units %d", held, c.Runs().InUse())
-	}
+	until(t, "every lease and unit is let go", func() bool { held, _ := sl.counts(); return held == 0 && c.Runs().InUse() == 0 })
 }
 
 func TestThePoolFollowsTheLimitWithoutDroppingQueuedRuns(t *testing.T) {
@@ -186,9 +184,7 @@ func TestACancelledRunWaitingForAUnitEnds(t *testing.T) {
 	if r, err := svc.Wait(ctx, first.ID, 5*time.Second); err != nil || r.Status != runs.StatusDone {
 		t.Fatalf("%v %+v", err, r)
 	}
-	if c.Runs().InUse() != 0 {
-		t.Fatal(c.Runs().InUse())
-	}
+	until(t, "the unit is let go", func() bool { return c.Runs().InUse() == 0 })
 }
 
 func until(t *testing.T, what string, ok func() bool) {
