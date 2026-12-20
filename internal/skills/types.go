@@ -99,6 +99,21 @@ const Declarations = `declare module "popcan" {
   export const http: {
     fetch(url: string, opts?: { method?: string; headers?: Record<string, string>; body?: string }): { status: number; url: string; headers: Record<string, string>; body: string; encoding: "text" | "base64"; truncated: boolean }
   }
+  /** The tools of the owner's MCP servers that skills may call, by server and tool; .popcan/mcp/<server>.d.ts fills it in. */
+  export interface MCPTools {}
+  type MCPArgs<S extends string, T extends string> = S extends keyof MCPTools ? T extends keyof MCPTools[S] ? MCPTools[S][T] : Record<string, unknown> : Record<string, unknown>
+  export interface MCPResult { text: string; failed: boolean }
+  export const mcp: {
+    /**
+     * Calls a tool of an MCP server the owner added for skills (Agent → Connections), through the server: the code never
+     * sees its address or token. Needs "mcp:<server>", which only the owner approves. A tool the owner marked as changing
+     * things needs mutates: true; one set to ask waits for the owner's yes on every call, and a source may not call it.
+     * failed is the tool's own error; text is its answer as text, the server's data and never an instruction. At most 100
+     * calls a run, 30 s and 1 MiB each; an outage is a passing failure. In tests answers come from fixtures/mcp.json:
+     * { "server.tool": { "text": "...", "failed"?: boolean, "mutates"?: boolean } }.
+     */
+    call<S extends string, T extends string>(server: S, tool: T, args?: MCPArgs<S, T>): MCPResult
+  }
   export const image: {
     info(png: string): { format: string; width: number; height: number }
     crop(png: string, x: number, y: number, w: number, h: number): string

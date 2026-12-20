@@ -8,6 +8,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/ai"
+	"github.com/popcan-app/popcan/internal/mcpclient"
 )
 
 const (
@@ -17,8 +18,8 @@ const (
 )
 
 var (
-	transientErrs = []error{agenttools.ErrUnavailable, ai.ErrBusy, ai.ErrFailed, ai.ErrTimeout}
-	localErrs     = []error{ai.ErrUnset, ai.ErrExternal, ai.ErrConsent, ai.ErrBudget, ai.ErrKey, ai.ErrAuth}
+	transientErrs = []error{agenttools.ErrUnavailable, ai.ErrBusy, ai.ErrFailed, ai.ErrTimeout, mcpclient.ErrReach, mcpclient.ErrTimeout}
+	localErrs     = []error{ai.ErrUnset, ai.ErrExternal, ai.ErrConsent, ai.ErrBudget, ai.ErrKey, ai.ErrAuth, mcpclient.ErrOff, mcpclient.ErrAuth, ErrMCPAsks}
 )
 
 // ClassOf is what a host call's own Go error says about a failure: transient, local or nothing.

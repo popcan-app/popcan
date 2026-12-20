@@ -1,6 +1,6 @@
 # mcpclient
 
-MCP servers the owner adds so that agents in the owner's own chats can use their tools (DECISIONS 195). The official Go SDK's client over streamable HTTP; no stdio, no process is ever started.
+MCP servers the owner adds so that agents in the owner's own chats, and skills the owner allows, can use their tools (DECISIONS 195, 199 and 215). The official Go SDK's client over streamable HTTP; no stdio, no process is ever started.
 
 ## Guarantees
 
@@ -10,11 +10,12 @@ MCP servers the owner adds so that agents in the owner's own chats can use their
 - A listing takes at most `MaxTools` (128) tools with names of `[A-Za-z0-9_-]{1,64}`, capped descriptions and schemas, in at most 4 MiB for the whole listing, every page and the handshake together, and 30 s. A call is capped at 30 s and 1 MiB. Answers are cleaned in `CleanTools` and `CleanResult` (SEC-2, fuzzed through `DecodeTools` and `DecodeResult`): text parts and text resources only, pictures, sound and blobs left out with a note, structured content as JSON when there is no text. Errors are fixed sentences of this package, never what a server said; a refused token is told by the HTTP status (401 or 403) alone. A failed check is stored as a code (`address`, `url`, `reach`, `auth`, `too-large`, `answer`, `timeout`, `failed`) the panel names in its own words.
 - `Hash` pins a tool's name, title, description and schema, and the panel shows all four. Only the listing made while the owner adds the server is allowed as it is; a tool that is new or changed later, also in a first listing that works only later, is offered to nobody until the owner allows it (`allow` with the `hash` of the version the panel showed; another version gets `ErrChanged`), so a server cannot change what a tool claims after the owner said yes.
 - Each tool has the owner's `enabled`, `mutates` (default on; Popcan cannot know) and `ask` (default on: every call waits for the owner in the Inbox, past the automatic approvals and any standing grant).
-- `Offers` are the tools of switched-on servers, switched on and allowed, at most `MaxOffered` (32) tools and `MaxOfferedBytes` (64 KiB of descriptions and schemas) across all servers, by server and tool name; `offered` tells the panel which ones chats get. A new server's `reach` is `chat` only: skills cannot call a server until `mcp.call` lands (T14).
+- `Offers` are the tools of switched-on servers, switched on and allowed, at most `MaxOffered` (32) tools and `MaxOfferedBytes` (64 KiB of descriptions and schemas) across all servers, by server and tool name; `offered` tells the panel which ones chats get. `reach` is `chat`, `runtime` or `both`; a server for `runtime` only is offered to no chat.
 - `Run` checks every switched-on server every 30 minutes.
+- Skills reach a server through `RuntimeTools`, `RuntimeTool` and `CallRuntime` (`internal/skills`, `mcp.call`): only switched-on servers with `reach` `runtime` or `both`, only tools switched on and allowed in their current version, looked up again on every call, so the chats' limit of 32 tools does not apply. `CallRuntime` refuses a tool marked `mutates` unless the caller took it as one (`ErrMutates`). `Declarations` writes `.popcan/mcp/<server>.d.ts` from the allowed schemas (SEC-2, `FuzzDeclarations`): the server's words only inside one-line comments with `*/` broken, names and literals JSON-quoted, at most 6 levels, 2000 schema nodes per tool and 64 KiB per server; past a cap a tool takes any object.
 
 ## Limits
 
-16 servers, names of `[a-z][a-z0-9-]{0,11}`. Per run of an agent: 100 calls (`agent.MaxExternalCalls`), the daily budget checked before each.
+16 servers, names of `[a-z][a-z0-9-]{0,11}`. Per run of an agent: 100 calls (`agent.MaxExternalCalls`), the daily budget checked before each. Per run of a skill: 100 calls (`skills.MaxMCPCallsPerRun`); a skill spends no model tokens, so no budget is checked.
 
-Tests: `mcpclient_test.go` and `review_test.go` (a real SDK server on loopback: listing, calls, a refused token, rug pull, new tools, a late first listing, allowing only the version shown, reach, private addresses, a flood, a paged listing past the cap, a result at the cap, the offer limit), `api_test.go` (owner only), `FuzzDecodeTools`, `FuzzDecodeResult`.
+Tests: `mcpclient_test.go` and `review_test.go` (a real SDK server on loopback: listing, calls, a refused token, rug pull, new tools, a late first listing, allowing only the version shown, reach, private addresses, a flood, a paged listing past the cap, a result at the cap, the offer limit), `runtime_test.go` (reach, switching off, mutating, a changed tool), `dts_test.go` (types, comments, bounds), `api_test.go` (owner only), `FuzzDecodeTools`, `FuzzDecodeResult`, `FuzzDeclarations`.

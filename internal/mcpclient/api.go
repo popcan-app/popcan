@@ -37,7 +37,7 @@ type serverOut struct{ Body ExternalServer }
 
 func Register(s *api.Server, svc *Service) {
 	tags := []string{"MCP servers"}
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-servers", Method: http.MethodGet, Path: "/api/v1/agent/mcp-servers", Summary: "MCP servers the owner added for chats, with their tools; tokens are never returned (owner only: addresses may hold secrets)", Tags: tags}, "settings.read"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-servers", Method: http.MethodGet, Path: "/api/v1/agent/mcp-servers", Summary: "MCP servers the owner added for chats and skills, with their tools; tokens are never returned (owner only: addresses may hold secrets)", Tags: tags}, "settings.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body []ExternalServer }, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
@@ -53,7 +53,7 @@ func Register(s *api.Server, svc *Service) {
 				Auth    string `json:"auth" enum:"none,bearer"`
 				Token   string `json:"token,omitempty" maxLength:"4096"`
 				Private bool   `json:"private,omitempty" doc:"Let the server's own address be on the home network"`
-				Reach   string `json:"reach" enum:"chat" doc:"Skills cannot use MCP servers yet"`
+				Reach   string `json:"reach" enum:"chat,runtime,both" doc:"chat: the owner's chats; runtime: skills that hold the need mcp:<name>; both"`
 			}
 		},
 		) (*serverOut, error) {
@@ -72,7 +72,7 @@ func Register(s *api.Server, svc *Service) {
 			ID   string `path:"id" maxLength:"40"`
 			Body struct {
 				Enabled *bool   `json:"enabled,omitempty"`
-				Reach   *string `json:"reach,omitempty" enum:"chat"`
+				Reach   *string `json:"reach,omitempty" enum:"chat,runtime,both"`
 				Private *bool   `json:"private,omitempty"`
 			}
 		},

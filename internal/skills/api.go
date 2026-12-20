@@ -57,6 +57,8 @@ func NeedScope(need string) string {
 		return "codes.read"
 	case strings.HasPrefix(need, "stash.otp:"):
 		return "stash.read"
+	case strings.HasPrefix(need, MCPNeed):
+		return "never"
 	}
 	return "never"
 }

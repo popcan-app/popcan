@@ -12969,9 +12969,11 @@
             "type": "boolean"
           },
           "reach": {
-            "description": "Skills cannot use MCP servers yet",
+            "description": "chat: the owner's chats; runtime: skills that hold the need mcp:\u003cname\u003e; both",
             "enum": [
-              "chat"
+              "chat",
+              "runtime",
+              "both"
             ],
             "type": "string"
           },
@@ -13028,7 +13030,9 @@
           },
           "reach": {
             "enum": [
-              "chat"
+              "chat",
+              "runtime",
+              "both"
             ],
             "type": "string"
           }
@@ -23905,7 +23909,7 @@
             ]
           }
         ],
-        "summary": "MCP servers the owner added for chats, with their tools; tokens are never returned (owner only: addresses may hold secrets)",
+        "summary": "MCP servers the owner added for chats and skills, with their tools; tokens are never returned (owner only: addresses may hold secrets)",
         "tags": [
           "MCP servers"
         ]

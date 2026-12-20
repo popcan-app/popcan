@@ -201,8 +201,11 @@ func TestReachAndSwitch(t *testing.T) {
 	if err != nil || len(svc.Offers()) != 1 {
 		t.Fatal(err)
 	}
-	if _, err := svc.Update(ctx, s.ID, mcpclient.ServerPatch{Reach: new(mcpclient.ReachRuntime)}); !errors.Is(err, mcpclient.ErrInvalid) {
-		t.Fatal(err)
+	if _, err := svc.Update(ctx, s.ID, mcpclient.ServerPatch{Reach: new(mcpclient.ReachRuntime)}); err != nil || len(svc.Offers()) != 0 {
+		t.Fatal("a server for skills only is offered to chats", err)
+	}
+	if _, err := svc.Update(ctx, s.ID, mcpclient.ServerPatch{Reach: new(mcpclient.ReachBoth)}); err != nil || len(svc.Offers()) != 1 {
+		t.Fatal("a server for both is not offered to chats", err)
 	}
 	if _, err := svc.Update(ctx, s.ID, mcpclient.ServerPatch{Enabled: new(false)}); err != nil || len(svc.Offers()) != 0 {
 		t.Fatal("a switched-off server is offered", err)

@@ -66,6 +66,9 @@ func ValidNeed(n string) bool {
 	if slug, ok := strings.CutPrefix(n, DBReadNeed); ok {
 		return ValidSlug(slug)
 	}
+	if server, ok := strings.CutPrefix(n, MCPNeed); ok {
+		return mcpServerName.MatchString(server)
+	}
 	return slices.Contains(Needs, n)
 }
 
@@ -128,7 +131,7 @@ type Caller struct {
 func (c Caller) owner() bool { return c.Kind == "owner" }
 
 // covers says whether the caller holds every need and host of the code itself, so running or applying it gives the caller nothing new.
-// Reading another skill's database is never covered: only the owner opens it.
+// Reading another skill's database or calling an MCP server is never covered: only the owner opens them.
 func (c Caller) covers(meta Meta, fns []scripthost.FnSpec) bool {
 	if c.owner() {
 		return true
@@ -138,7 +141,7 @@ func (c Caller) covers(meta Meta, fns []scripthost.FnSpec) bool {
 	}
 	for _, f := range fns {
 		for _, n := range f.Needs {
-			if !c.Allow(n) || strings.HasPrefix(n, DBReadNeed) {
+			if !c.Allow(n) || strings.HasPrefix(n, DBReadNeed) || strings.HasPrefix(n, MCPNeed) {
 				return false
 			}
 		}
@@ -223,6 +226,7 @@ type Service struct {
 	reach    atomic.Pointer[func(host string, ok bool)]
 	titles   sync.Map
 	sources  atomic.Pointer[Sources]
+	mcp      atomic.Pointer[MCP]
 }
 
 func New(repo *Repo, q *db.Queries, host scripthost.Engine, deps Deps, now func() time.Time) *Service {
@@ -369,7 +373,7 @@ func needHint(n string, mods map[string]scripthost.Module) string {
 			other = append(other, fmt.Sprintf("%s.* needs %s", m, strings.Join(ns, " or ")))
 		}
 	}
-	return fmt.Sprintf("use %s, apps:<package>, appdata:<package>, stash.otp:<slug> or db:read:<skill>; some modules need another one: %s", strings.Join(Needs, ", "), strings.Join(other, ", "))
+	return fmt.Sprintf("use %s, apps:<package>, appdata:<package>, stash.otp:<slug>, db:read:<skill> or mcp:<server>; other modules: %s", strings.Join(Needs, ", "), strings.Join(other, ", "))
 }
 
 func moduleNeeds(mods map[string]scripthost.Module) map[string][]string {
@@ -980,6 +984,10 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	mods["hooks"] = s.hooksModule(slug, runApps(g.Skill.Meta, g.Needs), s.now())
 	mods["task"] = s.snapshotModule(slug, name, h)
 	mods["agent"] = agentModule(st.handoff)
+	mods["mcp"] = (&mcpRun{
+		mcp: s.mcpServers(), granted: g.Needs, mutates: g.Function.Mutates, source: g.Function.Source != nil,
+		ask: st.ask, action: st.action, hide: s.deps.Hide,
+	}).module()
 	st.wrap(mods)
 	env := scripthost.Env{
 		Modules: mods,

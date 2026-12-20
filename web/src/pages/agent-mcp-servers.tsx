@@ -39,15 +39,23 @@ import {
   overLimit,
   schemaText,
   SERVER_AUTHS,
+  SERVER_REACHES,
   serverNameOk,
   serverStatus,
   serverUrlOk,
   STATUS_DOT,
   type ServerAuth,
   type ServerDraft,
+  type ServerReach,
 } from "./agent-mcp-servers-model"
 
 const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
+
+const reachOptions = () =>
+  SERVER_REACHES.map((value) => ({
+    value,
+    label: t(`agentp.mcpServers.reach.${value}`),
+  }))
 
 function AddServer({ onDone }: { onDone: () => void }) {
   const [d, setD] = useState<ServerDraft>(EMPTY_DRAFT)
@@ -68,7 +76,7 @@ function AddServer({ onDone }: { onDone: () => void }) {
           auth: d.auth,
           token: d.auth === "bearer" ? d.token : undefined,
           private: d.private,
-          reach: "chat",
+          reach: d.reach,
         })
           .then(onDone)
           .catch((err: unknown) => setError(errText(err)))
@@ -136,6 +144,14 @@ function AddServer({ onDone }: { onDone: () => void }) {
           />
         </Field>
       )}
+      <SettingsRow label={t("agentp.mcpServers.who")} description={t("agentp.mcpServers.whoHint")} className="px-0">
+        <SettingsSelect
+          label={t("agentp.mcpServers.who")}
+          value={d.reach}
+          options={reachOptions()}
+          onValueChange={(v) => set({ reach: v as ServerReach })}
+        />
+      </SettingsRow>
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -281,6 +297,15 @@ function ServerCard({ server, now, onChanged }: { server: ExternalServer; now: n
           checked={server.enabled}
           disabled={busy}
           onCheckedChange={(on) => act(mcpServerUpdate({ id: server.id }, { enabled: on }))}
+        />
+      </SettingsRow>
+      <SettingsRow label={t("agentp.mcpServers.who")} description={t("agentp.mcpServers.whoHint")}>
+        <SettingsSelect
+          label={t("agentp.mcpServers.who")}
+          value={server.reach}
+          options={reachOptions()}
+          disabled={busy}
+          onValueChange={(v) => act(mcpServerUpdate({ id: server.id }, { reach: v as ServerReach }))}
         />
       </SettingsRow>
       {server.checkedAt > 0 && server.tools.length === 0 && <SettingsRow label={t("agentp.mcpServers.noTools")} />}

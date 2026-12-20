@@ -575,6 +575,9 @@ export type MessageKey =
   | "agentp.mcpServers.noTools"
   | "agentp.mcpServers.private"
   | "agentp.mcpServers.privateHint"
+  | "agentp.mcpServers.reach.both"
+  | "agentp.mcpServers.reach.chat"
+  | "agentp.mcpServers.reach.runtime"
   | "agentp.mcpServers.signIn"
   | "agentp.mcpServers.title"
   | "agentp.mcpServers.token"
@@ -591,6 +594,8 @@ export type MessageKey =
   | "agentp.mcpServers.tools"
   | "agentp.mcpServers.url"
   | "agentp.mcpServers.urlHint"
+  | "agentp.mcpServers.who"
+  | "agentp.mcpServers.whoHint"
   | "agentp.problem.budget"
   | "agentp.problem.consent"
   | "agentp.problem.disabled"
@@ -4272,6 +4277,7 @@ export type MessageKey =
   | "skillsp.need.kv"
   | "skillsp.need.mail"
   | "skillsp.need.mailSend"
+  | "skillsp.need.mcp"
   | "skillsp.need.net"
   | "skillsp.need.notifications"
   | "skillsp.need.notify"
@@ -7640,6 +7646,7 @@ export interface MessageArgs {
   "skillsp.need.appData": { app: string | number }
   "skillsp.need.dbRead": { skill: string | number }
   "skillsp.need.host": { host: string | number }
+  "skillsp.need.mcp": { server: string | number }
   "skillsp.need.stashOtp": { entry: string | number }
   "skillsp.need.subdomains": { host: string | number }
   "skillsp.newSinceApproval": { hosts: string | number; needs: string | number }

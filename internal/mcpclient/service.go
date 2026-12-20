@@ -26,6 +26,7 @@ var (
 	ErrOff      = errors.New("mcpclient: this tool is off or changed since the owner allowed it")
 	ErrStorage  = errors.New("mcpclient: storage failed")
 	ErrChanged  = errors.New("mcpclient: the tool changed since it was shown; read it again")
+	ErrMutates  = errors.New("mcpclient: the owner marked this tool as changing things")
 )
 
 const (
@@ -80,6 +81,16 @@ type ExternalTool struct {
 type Offer struct {
 	Server      string
 	Tool        string
+	Description string
+	Schema      json.RawMessage
+	Mutates     bool
+	Ask         bool
+}
+
+type RuntimeTool struct {
+	Server      string
+	Tool        string
+	Title       string
 	Description string
 	Schema      json.RawMessage
 	Mutates     bool
@@ -208,7 +219,7 @@ func (s *Service) Get(ctx context.Context, id string) (ExternalServer, error) {
 }
 
 func validReach(r string) bool {
-	return r == ReachChat
+	return r == ReachChat || r == ReachRuntime || r == ReachBoth
 }
 
 func (s *Service) Add(ctx context.Context, in NewServer) (ExternalServer, error) {
@@ -480,6 +491,79 @@ func (s *Service) Call(ctx context.Context, server, tool string, args json.RawMe
 		return "", ErrOff
 	}
 	e, err := s.endpoint(ctx, rows[i])
+	if err != nil {
+		return "", err
+	}
+	return s.client.Call(ctx, e, tool, args)
+}
+
+func runtimeReach(r db.McpServer) bool {
+	return r.Enabled != 0 && (r.Reach == ReachRuntime || r.Reach == ReachBoth)
+}
+
+func (s *Service) RuntimeTools(ctx context.Context) ([]RuntimeTool, error) {
+	rows, err := s.q.ListMCPServers(ctx)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	var out []RuntimeTool
+	for _, r := range rows {
+		if !runtimeReach(r) {
+			continue
+		}
+		tools, err := s.q.ListMCPServerTools(ctx, r.ID)
+		if err != nil {
+			return nil, ErrStorage
+		}
+		for _, t := range tools {
+			if t.Enabled != 0 && state(t) == StateOK {
+				out = append(out, RuntimeTool{Server: r.Name, Tool: t.Name, Title: t.Title, Description: t.Description, Schema: json.RawMessage(t.Schema), Mutates: t.Mutates != 0, Ask: t.Ask != 0})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b RuntimeTool) int {
+		return cmp.Or(strings.Compare(a.Server, b.Server), strings.Compare(a.Tool, b.Tool))
+	})
+	return out, nil
+}
+
+func (s *Service) runtime(ctx context.Context, server, tool string) (db.McpServer, RuntimeTool, error) {
+	rows, err := s.q.ListMCPServers(ctx)
+	if err != nil {
+		return db.McpServer{}, RuntimeTool{}, ErrStorage
+	}
+	i := slices.IndexFunc(rows, func(r db.McpServer) bool { return r.Name == server })
+	if i < 0 || !runtimeReach(rows[i]) {
+		return db.McpServer{}, RuntimeTool{}, ErrOff
+	}
+	tools, err := s.q.ListMCPServerTools(ctx, rows[i].ID)
+	if err != nil {
+		return db.McpServer{}, RuntimeTool{}, ErrStorage
+	}
+	j := slices.IndexFunc(tools, func(t db.McpServerTool) bool { return t.Name == tool })
+	if j < 0 || tools[j].Enabled == 0 || state(tools[j]) != StateOK {
+		return db.McpServer{}, RuntimeTool{}, ErrOff
+	}
+	t := tools[j]
+	return rows[i], RuntimeTool{Server: server, Tool: tool, Title: t.Title, Description: t.Description, Schema: json.RawMessage(t.Schema), Mutates: t.Mutates != 0, Ask: t.Ask != 0}, nil
+}
+
+func (s *Service) RuntimeTool(ctx context.Context, server, tool string) (RuntimeTool, error) {
+	_, t, err := s.runtime(ctx, server, tool)
+	return t, err
+}
+
+// CallRuntime calls a tool for skill code. The tool is looked up again, so one switched off or changed since
+// RuntimeTool answered is refused; mutating says the caller took the tool as one that changes things.
+func (s *Service) CallRuntime(ctx context.Context, server, tool string, args json.RawMessage, mutating bool) (string, error) {
+	r, t, err := s.runtime(ctx, server, tool)
+	if err != nil {
+		return "", err
+	}
+	if t.Mutates && !mutating {
+		return "", ErrMutates
+	}
+	e, err := s.endpoint(ctx, r)
 	if err != nil {
 		return "", err
 	}

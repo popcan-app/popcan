@@ -651,6 +651,7 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 	m["task"] = s.snapshotModule(slug, "", Hooks{DryRun: true})
 	m["agent"] = agentModule(func(string) error { return ErrWaiting })
 	m["storage"] = s.livingStorage(storageModule(s.deps.Storage, slug, s.deps.Hide), slug)
+	m["mcp"] = (&mcpRun{mcp: s.mcpServers(), granted: granted, hide: s.deps.Hide}).module()
 	if t := trafficModule(trafficSource{ring: s.deps.Traffic, work: runWork, mark: s.trafficMark, replay: s.deps.Replay, granted: granted, hosts: hosts}); t != nil {
 		m["traffic"] = t
 	}
@@ -741,6 +742,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 		"wallet":  testWalletModule(),
 		"ai":      testAIModule(files),
 		"notify":  {"send": {Call: func(context.Context, []any) (any, error) { return nil, nil }}},
+		"mcp":     testMCPModule(files),
 		"kv": {
 			"get": {Call: func(_ context.Context, a []any) (any, error) {
 				k, _ := str(a, 0)

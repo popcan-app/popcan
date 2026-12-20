@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/mcpclient"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/workspace"
@@ -312,7 +313,7 @@ func (s *Service) WorkspaceGrep(ctx context.Context, c Caller, pattern, dir stri
 
 const workspaceGuide = `# The workspace
 
-Everything agents write for this server is in one git repository. This file, AGENTS.md in each skill's folder, tsconfig.json and .popcan/ are written by Popcan when they are read: they are always current and cannot be edited. Keep notes for other agents in AGENTS.local.md.
+Everything agents write for this server is in one git repository. This file, AGENTS.md in each skill's folder, tsconfig.json and .popcan/ (with .popcan/mcp/<server>.d.ts for each MCP server skills may call) are written by Popcan when they are read: they are always current and cannot be edited. Keep notes for other agents in AGENTS.local.md.
 
 - apps/<package>/, browser/<site>/, workflows/<name>/: one skill each, an index.ts and the files it loads, with db.ts, wallet.ts, widgets.tsx, widgets/ and pages/ beside it for what Popcan draws from the skill's database. skills_list, skills_save, skills_check, skills_test and skills_apply work on one of them; skills_guide says how to write it. Its slug in those tools is the package with dots as dashes, or the folder's name.
 - shared/: code more than one skill uses. A skill loads it with import { x } from "../../shared/x"; it cannot load another skill's files. A change here changes every skill that loads it: their checks and tests run on it, and they are approved under the same rules as after a change of their own.
@@ -340,7 +341,7 @@ const workspaceTSConfig = `{
     "jsx": "react-jsx",
     "jsxImportSource": "popcan"
   },
-  "include": ["apps", "browser", "workflows", "shared", ".popcan/*.d.ts"]
+  "include": ["apps", "browser", "workflows", "widgets", "shared", ".popcan/**/*.d.ts"]
 }
 `
 
@@ -362,6 +363,29 @@ func (s *Service) generated(ctx context.Context, mods []workspace.Module) map[st
 	}
 	for _, m := range mods {
 		out[m.Dir()+"/"+workspace.Guide] = func() string { return s.passport(ctx, m) }
+	}
+	maps.Copy(out, s.mcpDeclarations(ctx))
+	return out
+}
+
+// mcpDeclarations type the tools of every MCP server skills may call now, one file a server.
+func (s *Service) mcpDeclarations(ctx context.Context) map[string]func() string {
+	m := s.mcpServers()
+	if m == nil {
+		return nil
+	}
+	tools, err := m.RuntimeTools(ctx)
+	if err != nil {
+		return nil
+	}
+	by := map[string][]mcpclient.RuntimeTool{}
+	for _, t := range tools {
+		by[t.Server] = append(by[t.Server], t)
+	}
+	out := map[string]func() string{}
+	for server, list := range by {
+		text := mcpclient.Declarations(server, list)
+		out[workspace.Generated+"/"+mcpclient.DeclarationsFile(server)] = func() string { return text }
 	}
 	return out
 }

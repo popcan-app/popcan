@@ -131,12 +131,10 @@ func TestTheTitleAndSchemaAreShown(t *testing.T) {
 	}
 }
 
-func TestSkillsCannotReachAServerYet(t *testing.T) {
+func TestReachTakesOnlyItsThreeValues(t *testing.T) {
 	svc := open(t)
-	for _, reach := range []string{mcpclient.ReachRuntime, mcpclient.ReachBoth} {
-		if _, err := svc.Add(t.Context(), mcpclient.NewServer{Name: "echo", URL: "https://example.com", Auth: mcpclient.AuthNone, Reach: reach}); !errors.Is(err, mcpclient.ErrInvalid) {
-			t.Errorf("%s: %v", reach, err)
-		}
+	if _, err := svc.Add(t.Context(), mcpclient.NewServer{Name: "echo", URL: "https://example.com", Auth: mcpclient.AuthNone, Reach: "everyone"}); !errors.Is(err, mcpclient.ErrInvalid) {
+		t.Fatal(err)
 	}
 }
 

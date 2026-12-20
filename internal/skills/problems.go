@@ -190,10 +190,11 @@ func (s *Service) lintSpec(meta Meta, fns []scripthost.FnSpec) scripthost.LintSp
 		Packages: map[string]scripthost.LintPackage{
 			"devices.launch": {Arg: 1, Need: "apps:"}, "devices.stop": {Arg: 0, Need: "apps:"},
 			"appdata.query": {Arg: 0, Need: "appdata:"}, "appdata.summary": {Arg: 0, Need: "appdata:"},
-			"db.from": {Arg: 0, Need: DBReadNeed},
+			"db.from":  {Arg: 0, Need: DBReadNeed},
+			"mcp.call": {Arg: 0, Need: MCPNeed},
 		},
 		Sources:   []string{"codes"},
-		Sinks:     []string{"log", "warn", "step", "artifacts.*", "widgets.*", "notify.*", "ai.*"},
+		Sinks:     []string{"log", "warn", "step", "artifacts.*", "widgets.*", "notify.*", "ai.*", "mcp.*"},
 		Actions:   []string{"devices"},
 		MetaNeeds: meta.Needs,
 	}

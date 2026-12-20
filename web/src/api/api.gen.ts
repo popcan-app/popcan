@@ -3384,8 +3384,8 @@ export type McpServerAddRequest = {
   name: string
   /** Let the server's own address be on the home network */
   private?: boolean
-  /** Skills cannot use MCP servers yet */
-  reach: "chat"
+  /** chat: the owner's chats; runtime: skills that hold the need mcp:<name>; both */
+  reach: "chat" | "runtime" | "both"
   token?: string
   url: string
 }
@@ -3403,7 +3403,7 @@ export type McpServerToolRequest = {
 export type McpServerUpdateRequest = {
   enabled?: boolean
   private?: boolean
-  reach?: "chat"
+  reach?: "chat" | "runtime" | "both"
 }
 
 export type Meta = {
@@ -7304,7 +7304,7 @@ export function mcpServerUpdate(params: { id: string }, body: McpServerUpdateReq
   return request<ExternalServer>("PATCH", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
-/** MCP servers the owner added for chats, with their tools; tokens are never returned (owner only: addresses may hold secrets) */
+/** MCP servers the owner added for chats and skills, with their tools; tokens are never returned (owner only: addresses may hold secrets) */
 export function mcpServers(options?: RequestOptions): Promise<ExternalServer[]> {
   return request<ExternalServer[]>("GET", `/api/v1/agent/mcp-servers`, undefined, undefined, options)
 }

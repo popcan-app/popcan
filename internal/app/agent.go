@@ -358,6 +358,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		ag.MCPServers = mcpclient.New(q, stash.New(a.Surfaces.Stash), Version, now)
 		mcpclient.Register(a.API, ag.MCPServers)
 		ag.Box.SetExternal(ag.MCPServers)
+		ag.Skills.SetMCP(ag.MCPServers)
 		a.background(ctx, ag.MCPServers.Run)
 	}
 	var streams context.Context

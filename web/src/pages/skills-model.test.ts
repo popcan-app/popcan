@@ -449,6 +449,7 @@ test("every need the server knows has a readable label", async () => {
         "apps:com.example.a",
         "appdata:com.example.a",
         "db:read:parcels",
+        "mcp:notes",
         "odd",
         "stash.otp:bank",
       ],
@@ -463,11 +464,12 @@ test("every need the server knows has a readable label", async () => {
     "Open and stop com.example.a",
     "Read the databases of com.example.a",
     "Read the database of parcels",
+    "Call the tools of your MCP server notes",
     "odd",
     "Generate codes from the Stash entry bank",
     "Connect to any subdomain of example.com",
   ])
-  expect(p.added.map((x) => x.risky ?? false)).toEqual([true, true, false, true, true, false, true, false])
+  expect(p.added.map((x) => x.risky ?? false)).toEqual([true, true, false, true, true, true, false, true, false])
   expect(p.removed.map((x) => x.id)).toEqual(["need:kv"])
   expect(p.unchanged.map((x) => x.label)).toEqual(["Connect to api.example.com"])
 })

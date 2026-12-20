@@ -78,6 +78,8 @@ describe("MCP servers", () => {
     expect(overLimit(server({ enabled: false }), { ...tool, offered: false })).toBe(false)
     expect(overLimit(server({}), { ...tool, enabled: false, offered: false })).toBe(false)
     expect(overLimit(server({}), { ...tool, state: "new", offered: false })).toBe(false)
+    expect(overLimit(server({ reach: "runtime" }), { ...tool, offered: false })).toBe(false)
+    expect(overLimit(server({ reach: "both" }), { ...tool, offered: false })).toBe(true)
   })
 
   test("shows the schema the owner allows", () => {
