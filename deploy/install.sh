@@ -3,7 +3,7 @@ set -eu
 
 IMAGE="${POPCAN_IMAGE:-ghcr.io/popcan-app/popcan:latest}"
 DEVICE_IMAGE="ghcr.io/popcan-app/device:16"
-AGENTS_IMAGE="ghcr.io/popcan-app/agents@sha256:81b8d78cf49bf4583c265a7429c93fc3932dd33c37a871d2fdbe2bcc20f686dd"
+AGENTS_IMAGE="ghcr.io/popcan-app/agents@sha256:931dfa42b40a8911de1d61e180d52e31f50c88ab9ad5ec36426f96e5bb46b2aa"
 DATA="${POPCAN_DATA:-/var/lib/popcan}"
 LISTEN="${POPCAN_LISTEN:-:8080}"
 ENGINE="${POPCAN_ENGINE:-auto}"

@@ -13,6 +13,8 @@ const (
 	typeOpen  = 0
 	typeData  = 1
 	typeClose = 2
+	// typeBundle opens a session of the supervisor's bundler instead of a runner.
+	typeBundle = 3
 
 	headerBytes = 9
 	maxData     = 1 << 20
@@ -101,7 +103,9 @@ func (m *mux) send(id uint32, kind byte, data []byte) error {
 	return nil
 }
 
-func (m *mux) open(zone string) (Conn, error) {
+func (m *mux) open(zone string) (Conn, error) { return m.openAs(typeOpen, []byte(zone)) }
+
+func (m *mux) openAs(kind byte, data []byte) (Conn, error) {
 	m.mu.Lock()
 	if m.err != nil {
 		m.mu.Unlock()
@@ -118,7 +122,7 @@ func (m *mux) open(zone string) (Conn, error) {
 	m.streams[s.id] = s
 	m.idle.Stop()
 	m.mu.Unlock()
-	if err := m.send(s.id, typeOpen, []byte(zone)); err != nil {
+	if err := m.send(s.id, kind, data); err != nil {
 		return nil, err
 	}
 	return s, nil

@@ -77,7 +77,7 @@ func TestSettingsAPI(t *testing.T) {
 	}
 	_, tok, _ := e.Auth.CreateAPIToken(context.Background(), "admin", []string{"settings.write", "settings.read"})
 	e.Token = tok
-	for _, key := range []string{"agent.consent", "agent.deviceControl", "test.secret", "agent.rules", "agent.blockRisky", "approvals.auto", "approvals.pays", "approvals.payLimit", "approvals.payDayLimit", "approvals.payCurrency", "sandbox.enabled"} {
+	for _, key := range []string{"agent.consent", "agent.deviceControl", "test.secret", "agent.rules", "agent.blockRisky", "approvals.auto", "approvals.pays", "approvals.payLimit", "approvals.payDayLimit", "approvals.payCurrency", "sandbox.enabled", "npm.enabled", "npm.registry"} {
 		if c, _ := e.Do(http.MethodPut, "/api/v1/settings/"+key, `{"value":"false"}`); c != 403 {
 			t.Fatalf("token changed %s: %d", key, c)
 		}

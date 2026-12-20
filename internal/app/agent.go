@@ -27,6 +27,7 @@ import (
 	"github.com/popcan-app/popcan/internal/mcpclient"
 	"github.com/popcan-app/popcan/internal/models"
 	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -198,6 +199,13 @@ func (a *App) wireAgent(ctx context.Context) error {
 		},
 	})
 	a.wireModels(now)
+	bundler, _ := engine.(npmget.Bundler)
+	packages := npmget.New(npmget.Options{
+		Dir: filepath.Join(a.Config.DataDir, "npm"), Q: q, Bundler: bundler, Now: now,
+		Settings: func(ctx context.Context) npmget.Settings {
+			return npmget.Settings{Enabled: a.Settings.Bool(ctx, npmget.Enabled), Registry: a.Settings.Get(ctx, npmget.Registry)}
+		},
+	})
 	ag.Skills = skills.New(repo, q, engine, skills.Deps{
 		Traffic: ring, Replay: replay, Devices: ag.Devices, WebContent: ag.WebContent, AppData: ag.SkillAppData, Data: ag.Data, Widgets: ag.Widgets, Assets: ag.Assets, Wallet: a.Surfaces.Wallet, Notify: post, Mail: a.skillMail(), SMS: a.skillSMS(), Calls: a.skillCalls(), Codes: a.skillCodes(), Arrivals: a.arrivals(), Readable: a.readable,
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
@@ -218,6 +226,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 			return chatref.Client(ctx) != "" || chatref.Event(ctx) != "" || chatref.Assist(ctx) || !a.Settings.Bool(ctx, "approvals.auto")
 		},
 		AutoPays: func(ctx context.Context) bool { return a.Settings.Bool(ctx, "approvals.pays") },
+		Packages: packages,
 	}, now)
 	a.findTypeScript(ag.Skills)
 	ag.Skills.SetRenamer(func(old, new string) error {

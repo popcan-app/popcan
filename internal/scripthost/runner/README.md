@@ -25,7 +25,11 @@ Skills are written by agents, so a runner is **never trusted**: it may be taken 
 
 ## Wire format
 
-Supervisor stream, both ways: session id (uint32, big-endian), type (0 open, 1 data, 2 close), length (uint32), payload of at most 1 MiB. Open carries the time zone; close from the supervisor carries the reason (`done`, `crash`, `memory`, `busy`, `failed`). Inside a session, protocol `Version` (2; the request also carries `slug` from `Env.Slug` and `layout` from `Env.Layout`, or `module` for `Lint`, `Checks` and `Analyze` of files with an `index.tsx` and no `index.ts`): frames of a uint32 length and a JSON document of at most `MaxFrame` (32 MiB). The server sends one request; the runner sends `log`, `step` and `stepEnd` (no answer), `host`, `now`, `rand`, `checkpoint` and `stepBegin` (one answer each) and ends with `done`.
+Supervisor stream, both ways: session id (uint32, big-endian), type (0 open, 1 data, 2 close, 3 open a bundle session), length (uint32), payload of at most 1 MiB. Open carries the time zone; close from the supervisor carries the reason (`done`, `crash`, `memory`, `busy`, `failed`). Inside a session, protocol `Version` (2; the request also carries `slug` from `Env.Slug` and `layout` from `Env.Layout`, or `module` for `Lint`, `Checks` and `Analyze` of files with an `index.tsx` and no `index.ts`): frames of a uint32 length and a JSON document of at most `MaxFrame` (32 MiB). The server sends one request; the runner sends `log`, `step` and `stepEnd` (no answer), `host`, `now`, `rand`, `checkpoint` and `stepBegin` (one answer each) and ends with `done`.
+
+## Packages (DECISIONS 216)
+
+`Host.Bundle` opens a session of type 3 (`StartBundle`): the supervisor starts itself inside the same walls as a runner and runs `Bun.build` over the files of vetted packages it is sent (`node_modules/<name>/...`, base64), with no network and no install, macro or addon; nothing of the packages runs. It answers one ES module of at most `MaxBundleCode` (4 MiB) that exports each requested name, or a refusal (`ErrBundle`, also `ErrInvalid`) when a package imports a closed built-in (`fs`, `child_process`, `net` and the like, `bun:*`) or a native file. A lost or slow session (`MaxBundle`, 2 minutes) is `ErrUnavailable`. `Env.Packages` sends the imports and the code in the request (`npm`); the runner lets the module import those names only, and loads the code lazily, after its lockdown. The supervisor's side is in `popcan-app/agents` (its DECISIONS 14).
 
 ## The bundle
 

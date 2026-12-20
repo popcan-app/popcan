@@ -97,6 +97,14 @@ type Env struct {
 	// Slug names whose files these are, so the runner can write refs and page links; Layout is LayoutModule for a widget module.
 	Slug   string
 	Layout string
+	// Packages are a widget module's vetted npm packages, when it has any (internal/npmget).
+	Packages *Packages
+}
+
+// Packages are the names a module's lock lets its code import and the bundle made of them.
+type Packages struct {
+	Imports []string
+	Code    string
 }
 
 const (

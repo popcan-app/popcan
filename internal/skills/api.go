@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
@@ -59,6 +60,8 @@ func NeedScope(need string) string {
 		return "stash.read"
 	case strings.HasPrefix(need, MCPNeed):
 		return "never"
+	case npmget.ValidNeed(need):
+		return ""
 	}
 	return "never"
 }

@@ -33,6 +33,14 @@ func TestTypeCheck(t *testing.T) {
 import { n } from "./lib/n"
 import data from "./fixtures/d.json"
 tap(n + data.a)`, "lib/n.ts": "export const n = 1", "fixtures/d.json": `{"a": 2}`}},
+		"pinned packages": {files: scripthost.Files{"index.ts": `import { tap } from "popcan"
+import { fetchWeatherApi } from "openmeteo"
+import def from "@scope/pkg"
+tap(fetchWeatherApi(def))`, "package.json": `{"dependencies":{"openmeteo":"1.2.3","@scope/pkg":"2.0.0"}}`}},
+		"unpinned package": {files: scripthost.Files{"index.ts": `import x from "openmeteo"
+x()`, "package.json": `{"dependencies":{"openmeteo":"^1.2.3"}}`}, want: []string{
+			"index.ts:1:15 TS2307: Cannot find module 'openmeteo' or its corresponding type declarations.",
+		}},
 		"errors": {files: scripthost.Files{"index.ts": "import { tap } from \"popcan\"\nconst s: string = 1\ntap(\"x\")"}, want: []string{
 			"index.ts:2:7 TS2322: Type 'number' is not assignable to type 'string'.",
 			"index.ts:3:5 TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.",

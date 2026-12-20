@@ -74,6 +74,15 @@ func NewPool(l Link, o Options) *Pool {
 }
 
 func (p *Pool) Start(ctx context.Context) (Conn, error) {
+	return p.start(ctx, func(m *mux) (Conn, error) { return m.open(p.o.Zone) })
+}
+
+// StartBundle opens a session of the supervisor's bundler (Bundle).
+func (p *Pool) StartBundle(ctx context.Context) (Conn, error) {
+	return p.start(ctx, func(m *mux) (Conn, error) { return m.openAs(typeBundle, nil) })
+}
+
+func (p *Pool) start(ctx context.Context, open func(*mux) (Conn, error)) (Conn, error) {
 	late := time.NewTimer(p.o.Wait)
 	defer late.Stop()
 	for {
@@ -91,7 +100,7 @@ func (p *Pool) Start(ctx context.Context) (Conn, error) {
 			}
 			m = d.m
 		}
-		c, err := m.open(p.o.Zone)
+		c, err := open(m)
 		if err == nil {
 			return c, nil
 		}

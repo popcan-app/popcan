@@ -10515,7 +10515,7 @@ function fetchShim(http) {
 }
 
 // src/session.ts
-var PAGES = "popcan/pages", WIDGETS = "popcan/widgets", SDK = /* @__PURE__ */ new Set(["popcan", "popcan/test", WIDGETS, PAGES, "popcan/jsx-runtime", "popcan/jsx-dev-runtime"]), FIT = "fit", DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js", INDEX2 = ["index.tsx", "index.ts"], WRITES2 = /* @__PURE__ */ new Set(["db.exec", "db.batch"]);
+var PAGES = "popcan/pages", WIDGETS = "popcan/widgets", SDK = /* @__PURE__ */ new Set(["popcan", "popcan/test", WIDGETS, PAGES, "popcan/jsx-runtime", "popcan/jsx-dev-runtime"]), FIT = "fit", DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js", NPM_FILE = ".popcan/npm.js", MAX_NPM = 4194304, NPM_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/, INDEX2 = ["index.tsx", "index.ts"], WRITES2 = /* @__PURE__ */ new Set(["db.exec", "db.batch"]);
 
 class Session {
   #wire;
@@ -10528,8 +10528,9 @@ class Session {
   });
   #calls = 0;
   #lines = 0;
+  #npm;
   constructor(wire, req, root) {
-    this.#wire = wire, this.#req = req, this.#root = root;
+    this.#wire = wire, this.#req = req, this.#root = root, this.#npm = packages(req);
   }
   async run() {
     let entry = this.#prepare();
@@ -10625,7 +10626,7 @@ class Session {
       if (problems.length > 0)
         throw compileFailure(name, problems);
       for (let spec of importsOf(name, src))
-        if (!SDK.has(spec))
+        if (!SDK.has(spec) && !this.#npm.has(spec))
           seen.add(resolveImport(spec, name, has));
     }
     for (let name of seen)
@@ -10676,9 +10677,27 @@ class Session {
           build.module(name, () => ({ loader: "object", exports }));
         }
       }
-    });
+    }), this.#packages();
     let http = modules.http?.fetch;
     lockdown((level, args) => this.#log(level, args), fetchShim(() => http));
+  }
+  #packages() {
+    if (this.#npm.size === 0)
+      return;
+    this.#write(NPM_FILE, this.#req.npm?.code ?? "");
+    let file = join(this.#root, NPM_FILE), all, load = () => all ??= import(file).then((m) => m.default ?? {}), names = this.#npm;
+    Bun.plugin({
+      name: "popcan-npm",
+      setup(build) {
+        for (let name of names)
+          build.module(name, async () => {
+            let exports = (await load())[name];
+            if (exports === void 0)
+              throw failure("notFound", `the bundle has no ${clip(name, MAX_NAME)}`);
+            return { loader: "object", exports };
+          });
+      }
+    });
   }
   async#modules() {
     let out = {};
@@ -10817,6 +10836,18 @@ class Session {
     }
     return out;
   }
+}
+function packages(req) {
+  let npm = req.npm;
+  if (npm === void 0)
+    return /* @__PURE__ */ new Set;
+  if (!Array.isArray(npm.imports) || typeof npm.code !== "string" || Buffer.byteLength(npm.code) > MAX_NPM)
+    throw failure("tooLarge", "packages");
+  let names = new Set(npm.imports);
+  for (let name of names)
+    if (typeof name !== "string" || name.length > 214 || !NPM_NAME.test(name) || SDK.has(name) || name.startsWith("popcan"))
+      throw failure("badPath", "package name");
+  return names;
 }
 function shown(v) {
   if (typeof v === "object" && v !== null && !(v instanceof Error))

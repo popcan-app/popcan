@@ -91,8 +91,12 @@ func placedProblems(ps []scripthost.Problem, back func(string) string) []scripth
 	return ps
 }
 
-// engine runs skills that load files of shared/ through an engine that knows one folder.
-type engine struct{ scripthost.Engine }
+// engine runs skills that load files of shared/ through an engine that knows one folder, and gives widget
+// modules their packages.
+type engine struct {
+	scripthost.Engine
+	pkgs Packages
+}
 
 // isModule tells the files of a widget module, whose entry is index.tsx, from a skill's.
 func isModule(files scripthost.Files) bool {
@@ -123,13 +127,24 @@ func (e engine) env(env scripthost.Env, back func(string) string) scripthost.Env
 
 func (e engine) Describe(ctx context.Context, files scripthost.Files, entry string, env scripthost.Env) (scripthost.Description, error) {
 	entry, env = start(files, entry, env)
+	env, needs, err := e.packages(ctx, files, env, false)
+	if err != nil {
+		return scripthost.Description{}, err
+	}
 	out, at, back := laidOut(files)
 	d, err := e.Engine.Describe(ctx, out, at(entry), env)
+	if err == nil && isModule(files) {
+		d.Functions = withPackages(d.Functions, needs)
+	}
 	return d, placed(err, back)
 }
 
 func (e engine) Call(ctx context.Context, files scripthost.Files, entry, fn string, params json.RawMessage, mutates bool, env scripthost.Env) (json.RawMessage, error) {
 	entry, env = start(files, entry, env)
+	env, _, err := e.packages(ctx, files, env, true)
+	if err != nil {
+		return nil, err
+	}
 	out, at, back := laidOut(files)
 	v, err := e.Engine.Call(ctx, out, at(entry), fn, params, mutates, e.env(env, back))
 	return v, placed(err, back)
@@ -138,6 +153,10 @@ func (e engine) Call(ctx context.Context, files scripthost.Files, entry, fn stri
 func (e engine) Test(ctx context.Context, files scripthost.Files, testFile string, env scripthost.Env) ([]scripthost.TestOutcome, error) {
 	if isModule(files) {
 		env.Layout = scripthost.LayoutModule
+	}
+	env, _, err := e.packages(ctx, files, env, false)
+	if err != nil {
+		return nil, err
 	}
 	out, at, back := laidOut(files)
 	res, err := e.Engine.Test(ctx, out, at(testFile), e.env(env, back))

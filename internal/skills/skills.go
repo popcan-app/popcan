@@ -22,6 +22,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/declare"
+	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
 	"github.com/popcan-app/popcan/internal/skillfiles"
@@ -70,6 +71,11 @@ func ValidNeed(n string) bool {
 		return mcpServerName.MatchString(server)
 	}
 	return slices.Contains(Needs, n)
+}
+
+// ownNeeds are the needs a function asks for itself; those of its module's packages come from the lock.
+func ownNeeds(needs []string) []string {
+	return slices.DeleteFunc(slices.Clone(needs), func(n string) bool { return strings.HasPrefix(n, npmget.NeedPrefix) })
 }
 
 type Meta struct {
@@ -131,7 +137,8 @@ type Caller struct {
 func (c Caller) owner() bool { return c.Kind == "owner" }
 
 // covers says whether the caller holds every need and host of the code itself, so running or applying it gives the caller nothing new.
-// Reading another skill's database or calling an MCP server is never covered: only the owner opens them.
+// Reading another skill's database, calling an MCP server and an npm package are never covered: only the owner
+// opens or allows them.
 func (c Caller) covers(meta Meta, fns []scripthost.FnSpec) bool {
 	if c.owner() {
 		return true
@@ -141,7 +148,7 @@ func (c Caller) covers(meta Meta, fns []scripthost.FnSpec) bool {
 	}
 	for _, f := range fns {
 		for _, n := range f.Needs {
-			if !c.Allow(n) || strings.HasPrefix(n, DBReadNeed) || strings.HasPrefix(n, MCPNeed) {
+			if !c.Allow(n) || strings.HasPrefix(n, DBReadNeed) || strings.HasPrefix(n, MCPNeed) || strings.HasPrefix(n, npmget.NeedPrefix) {
 				return false
 			}
 		}
@@ -196,6 +203,8 @@ type Deps struct {
 	ReviewDrafts func(ctx context.Context) bool
 	// AutoPays says whether payments go ahead without the owner. While they do not, a draft may not take the mark off a payment by itself.
 	AutoPays func(ctx context.Context) bool
+	// Packages gives widget modules their npm packages; without it a module that pins any cannot be read.
+	Packages Packages
 }
 
 type Service struct {
@@ -230,7 +239,7 @@ type Service struct {
 }
 
 func New(repo *Repo, q *db.Queries, host scripthost.Engine, deps Deps, now func() time.Time) *Service {
-	return &Service{repo: repo, q: q, host: engine{host}, deps: deps, now: now, limits: scripthost.DefaultLimits(), arts: SQLArtifacts(q), leases: workspace.NewLeases(now)}
+	return &Service{repo: repo, q: q, host: engine{Engine: host, pkgs: deps.Packages}, deps: deps, now: now, limits: scripthost.DefaultLimits(), arts: SQLArtifacts(q), leases: workspace.NewLeases(now)}
 }
 
 func (s *Service) Repo() *Repo { return s.repo }
@@ -321,10 +330,10 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 	meta.Databases = d.Databases
 	var badNeeds []string
 	for _, f := range d.Functions {
-		if !validFnName(f.Name) || len(f.Why) > 500 || len(f.Needs) > 32 || len(f.Risk) > 8 {
+		if !validFnName(f.Name) || len(f.Why) > 500 || len(ownNeeds(f.Needs)) > 32 || len(f.Risk) > 8 {
 			return Meta{}, nil, fmt.Errorf("%w: function %s", ErrInvalid, truncate(f.Name, 64))
 		}
-		for _, n := range f.Needs {
+		for _, n := range ownNeeds(f.Needs) {
 			if !ValidNeed(n) {
 				if len(badNeeds) < 8 {
 					badNeeds = append(badNeeds, fmt.Sprintf("function %s needs %s, which is not a capability; %s", f.Name, truncate(n, 64), needHint(n, s.allModules())))

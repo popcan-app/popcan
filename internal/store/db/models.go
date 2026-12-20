@@ -807,6 +807,15 @@ type NotificationSeen struct {
 	SeenAt   int64
 }
 
+type NpmLock struct {
+	Pins      string
+	Lock      string
+	Bundle    string
+	Size      int64
+	CreatedAt int64
+	UsedAt    int64
+}
+
 type Owner struct {
 	ID           int64
 	Name         string

@@ -299,6 +299,11 @@ func (h *Host) run(ctx context.Context, files scripthost.Files, env scripthost.E
 	if r.Layout == "" {
 		r.Layout = env.Layout
 	}
+	if p := env.Packages; p != nil {
+		imports := append([]string{}, p.Imports...)
+		slices.Sort(imports)
+		r.NPM = &npmRequest{Imports: imports, Code: p.Code}
+	}
 	r.Limits = limits{HostCalls: lim.MaxHostCalls, ValueBytes: lim.MaxValueBytes, SourceBytes: lim.MaxSourceBytes, Files: lim.MaxFiles, LogLines: lim.MaxLogLines}
 	r.Now, r.Rand, r.Run = env.Now != nil, env.Rand != nil, env.Run != nil
 	r.Modules, r.JS = map[string][]string{}, map[string]map[string]string{}

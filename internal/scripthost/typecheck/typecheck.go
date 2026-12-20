@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
@@ -77,6 +78,9 @@ func (t Checker) Check(ctx context.Context, files scripthost.Files) ([]scripthos
 		return nil, ErrUnavailable
 	}
 	if err := write(".popcan/popcan.d.ts", t.Decls); err != nil {
+		return nil, ErrUnavailable
+	}
+	if err := write(".popcan/npm.d.ts", packageDecls(files)); err != nil {
 		return nil, ErrUnavailable
 	}
 	for name, src := range files {
@@ -166,4 +170,21 @@ func Find(exe, dir string) string {
 		}
 	}
 	return ""
+}
+
+// packageDecls declares the packages a module pins as modules of any type: their own types are not read.
+func packageDecls(files scripthost.Files) string {
+	src, ok := files["package.json"]
+	if !ok {
+		return ""
+	}
+	pins, err := npmget.ParsePins([]byte(src))
+	if err != nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, name := range pins.Names() {
+		fmt.Fprintf(&b, "declare module %q;\n", name)
+	}
+	return b.String()
 }

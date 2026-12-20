@@ -452,6 +452,7 @@ test("every need the server knows has a readable label", async () => {
         "mcp:notes",
         "odd",
         "stash.otp:bank",
+        "npm:date-fns@4.1.0",
       ],
       removed: ["kv"],
       unchanged: [],
@@ -467,9 +468,10 @@ test("every need the server knows has a readable label", async () => {
     "Call the tools of your MCP server notes",
     "odd",
     "Generate codes from the Stash entry bank",
+    "Run the npm package date-fns@4.1.0",
     "Connect to any subdomain of example.com",
   ])
-  expect(p.added.map((x) => x.risky ?? false)).toEqual([true, true, false, true, true, true, false, true, false])
+  expect(p.added.map((x) => x.risky ?? false)).toEqual([true, true, false, true, true, true, false, true, true, false])
   expect(p.removed.map((x) => x.id)).toEqual(["need:kv"])
   expect(p.unchanged.map((x) => x.label)).toEqual(["Connect to api.example.com"])
 })

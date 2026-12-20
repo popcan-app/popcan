@@ -68,6 +68,12 @@ type request struct {
 	Spec    *scripthost.LintSpec         `json:"spec,omitempty"`
 	Slug    string                       `json:"slug,omitempty"`
 	Layout  string                       `json:"layout,omitempty"`
+	NPM     *npmRequest                  `json:"npm,omitempty"`
+}
+
+type npmRequest struct {
+	Imports []string `json:"imports"`
+	Code    string   `json:"code"`
 }
 
 type reply struct {
