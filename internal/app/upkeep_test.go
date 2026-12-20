@@ -126,6 +126,7 @@ func TestThePhoneRestartsOnlyWhenNobodyUsesIt(t *testing.T) {
 func TestAScheduledPassWaitsForAPhoneThatIsStarting(t *testing.T) {
 	e := newSignInEnv(t)
 	ctx := t.Context()
+	e.until("the phone is ready", e.a.Fleet.Ready)
 	if !e.a.phoneSettled(ctx) {
 		t.Fatal("a running phone is not settled")
 	}
