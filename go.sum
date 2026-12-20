@@ -149,6 +149,8 @@ github.com/pkg/errors v0.9.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINE
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/popcan-app/contracts v0.0.0-20261220063754-3dacae091b86 h1:twCo+INUbbcigNzhtRxj4nkWMw10cNH6C6d+rxNz+AI=
 github.com/popcan-app/contracts v0.0.0-20261220063754-3dacae091b86/go.mod h1:KhfKQhgWl9/JOkJqNfkmJ7tK/7Z8X04aL5B5yzWyCQ8=
+github.com/popcan-app/contracts v0.0.0-20261220071534-08a4c1d95e17 h1:YMYEwbofmM0G8k3iHjwd5OCN9jUrio56SgYwGssWCh8=
+github.com/popcan-app/contracts v0.0.0-20261220071534-08a4c1d95e17/go.mod h1:KhfKQhgWl9/JOkJqNfkmJ7tK/7Z8X04aL5B5yzWyCQ8=
 github.com/pressly/goose/v3 v3.30.2 h1:BybLz+oUOSFZcyEa5J8Mn8CCafx9/9pG7ga9bAHCgM4=
 github.com/pressly/goose/v3 v3.30.2/go.mod h1:zyvw7RV7IZ56Q7Rh0uk59I45vy/RYbsUnbXZd87kMmk=
 github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec h1:W09IVJc94icq4NjY3clb7Lk8O1qJ8BdBEF8z0ibU0rE=

@@ -25,6 +25,8 @@ func apiErr(err error) error {
 		return huma.Error409Conflict("the key belongs to another tap")
 	case errors.Is(err, ErrTooMany):
 		return huma.Error409Conflict("too many widgets")
+	case errors.Is(err, ErrPaused):
+		return huma.Error409Conflict("the widget's skill is paused")
 	}
 	return api.Err(err)
 }

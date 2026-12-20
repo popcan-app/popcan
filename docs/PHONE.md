@@ -3,7 +3,9 @@
 What a phone app needs to draw Popcan widgets on its home screen and open their pages (DECISIONS 207). There is no
 phone app yet: this is the contract one will be built against. The wire types and their checks are the `phone`
 package of [contracts](https://github.com/popcan-app/contracts) (`phone.Decode`, `phone.ParsePath`,
-`phone.DecodeResolved`); `internal/widgets/phone_test.go` decodes what the server answers with it, field for field.
+`phone.DecodeResolved`); `internal/widgets/phone_test.go` decodes what the server answers with it, field for field,
+and draws the widget of the contract's `phone.Example()` to compare places and links; `internal/pages` tests read
+every resolve answer with `phone.DecodeResolved`.
 
 ## Signing in
 
@@ -25,13 +27,18 @@ never press anything (`widgets-tap` is the owner's session only). Lite tokens ge
 - `tree` is the widget as the panel draws it (label widget schema version 1): codes encoded, pictures under `/media/`,
   without the secret of a reveal block. Drawing it never runs the skill; a widget a view draws answers what the view
   last stored.
+- A widget the Overview leaves out is not drawn: a hidden (removed) widget is `404`, and a widget of a paused skill is
+  `409` until the skill runs again; neither keeps its view being drawn. A phone keeps its slot and asks again after
+  the last `ttl`.
 - `size` is what was drawn. A widget a view draws in fixed sizes answers the nearest size it has (`m`, then `l`, then
   `s` for `m`); one drawn only wide (`w`) is `422`.
 - `frame` is the box of that size on that platform, from the kit's `facePlatforms`.
 - `rev` is the first 8 bytes of the SHA-256 of the tree in hex: it changes exactly when the tree does.
 - `ttl` is 1800 seconds, or 900 for a widget a view draws with the clock or the weather (the shortest period Android
   runs background work at).
-- `taps` names the action id of everything that can be pressed, by its place in the tree, as `home-widgets` does.
+- `taps` names the action id of everything that can be pressed, by its place in the tree, as `home-widgets` does:
+  a dotted path with list indexes as numbers (`face.buttons.0`, `blocks.3`) and `#<item id>` for an item. A widget
+  with more than 256 presses (`phone.MaxTaps`), or whose answer the contract would refuse otherwise, is `422`.
 
 ## Presses
 
@@ -40,7 +47,7 @@ never press anything (`widgets-tap` is the owner's session only). Lite tokens ge
   is now; the phone asks for a new snapshot when it says something changed.
 - **With a page**: every press whose action is an `open:` link is in `links` with the panel's path. The phone opens
   `https://<the server it is paired with><path>` as an Android App Link or an iOS Universal Link, never another host.
-  A link to a page its skill no longer declares is left out, as a tap on it would be refused.
+  A link to a page its skill no longer declares is left out, as a tap on it would be refused. At most 64 links.
   `/.well-known/assetlinks.json` and `apple-app-site-association` are served only once a phone app is registered;
   the `popcan://` scheme is reserved and unused.
 - **Opened from outside**: a phone opened by an App Link checks its path with `phone.ParsePath` (one of the panel's 9

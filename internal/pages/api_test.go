@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/contracts/phone"
+
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/auth"
@@ -146,8 +148,12 @@ func TestTheCaptureEndpoint(t *testing.T) {
 		"open:page:shop/page_a": http.StatusOK,
 		"open:page:shop/b":      http.StatusNotFound,
 	} {
-		if c, body := e.Do(http.MethodGet, "/api/v1/open/resolve?t="+url.QueryEscape(target), ""); c != want || strings.Contains(body, "example.com") {
+		c, body := e.Do(http.MethodGet, "/api/v1/open/resolve?t="+url.QueryEscape(target), "")
+		if c != want || strings.Contains(body, "example.com") {
 			t.Errorf("%s: %d %s", target, c, body)
+		}
+		if _, err := phone.DecodeResolved([]byte(body)); c == http.StatusOK && err != nil {
+			t.Errorf("%s: the phone contract refuses %s: %v", target, body, err)
 		}
 	}
 	e.Token = ""

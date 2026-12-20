@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/contracts/phone"
+
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/barcode"
 	"github.com/popcan-app/popcan/internal/pages"
@@ -233,6 +235,13 @@ func TestResolve(t *testing.T) {
 		got, err := e.Resolve(t.Context(), target)
 		if err != nil || got.Kind != want.Kind || got.Path != want.Path || len(got.Params) != len(want.Params) {
 			t.Errorf("%s: %v %+v", target, err, got)
+		}
+		raw, err := json.Marshal(got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if read, err := phone.DecodeResolved(raw); err != nil || read.Path != got.Path || len(read.Params) != len(got.Params) {
+			t.Errorf("%s: the phone contract reads %s as %+v: %v", target, raw, read, err)
 		}
 		for k, v := range want.Params {
 			if got.Params[k] != v {

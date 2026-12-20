@@ -56,7 +56,9 @@ type PhoneSnapshot struct {
 var nearer = map[string][]string{"s": {"s", "m", "l"}, "m": {"m", "l", "s"}, "l": {"l", "m", "s"}}
 
 // Render is a widget drawn for a phone's home screen in one size. Drawing never runs the skill: a widget a view draws
-// answers what the view last stored.
+// answers what the view last stored. A widget the Overview leaves out is not drawn: a hidden one is not found, and one
+// of a paused skill answers ErrPaused. A widget whose snapshot the contract refuses, as one with more than
+// phone.MaxTaps presses, is invalid.
 func (s *Service) Render(ctx context.Context, id, platform, size string) (PhoneSnapshot, error) {
 	if _, ok := phone.FrameOf(platform, size); !ok {
 		return PhoneSnapshot{}, invalid("size", "enum")
@@ -64,6 +66,13 @@ func (s *Service) Render(ctx context.Context, id, platform, size string) (PhoneS
 	w, err := s.get(ctx, id)
 	if err != nil {
 		return PhoneSnapshot{}, err
+	}
+	if w.Hidden {
+		return PhoneSnapshot{}, ErrNotFound
+	}
+	slug, bySkill := strings.CutPrefix(w.Owner, "skill:")
+	if bySkill && s.paused != nil && s.paused(ctx, slug) {
+		return PhoneSnapshot{}, ErrPaused
 	}
 	v, ttl, err := s.phoneSize(ctx, w, size)
 	if err != nil {
@@ -88,7 +97,15 @@ func (s *Service) Render(ctx context.Context, id, platform, size string) (PhoneS
 		V: phone.Version, ID: w.ID, Rev: hex.EncodeToString(sum[:8]), Version: w.UpdatedAt, TTL: ttl, Platform: platform, Size: v.Size,
 		Frame: PhoneFrame(f), Tree: tree, Taps: widgetdef.TapIDs(tree), Links: s.phoneLinks(ctx, tree),
 	}
-	if slug, ok := strings.CutPrefix(w.Owner, "skill:"); ok && len(w.Sizes) > 0 && s.seen != nil {
+	if len(out.Taps) > phone.MaxTaps {
+		return PhoneSnapshot{}, invalid("taps", "maxItems")
+	}
+	if raw, err := json.Marshal(out); err != nil {
+		return PhoneSnapshot{}, err
+	} else if _, err := phone.Decode(raw); err != nil {
+		return PhoneSnapshot{}, invalid("snapshot", "contract")
+	}
+	if bySkill && len(w.Sizes) > 0 && s.seen != nil {
 		s.seen(slug, w.ID)
 	}
 	return out, nil

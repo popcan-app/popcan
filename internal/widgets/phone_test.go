@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -246,5 +247,132 @@ func TestTheRenderEndpoint(t *testing.T) {
 	e.Token = ""
 	if c, _ := e.Do(http.MethodGet, "/api/v1/widgets/docs/render?platform=ios&size=s", ""); c != http.StatusUnauthorized {
 		t.Errorf("a stranger: %d", c)
+	}
+}
+
+func shortcuts(n int) string {
+	var bs []string
+	for b := range (n + widgetdef.MaxShortcuts - 1) / widgetdef.MaxShortcuts {
+		var items []string
+		for i := b * widgetdef.MaxShortcuts; i < min(n, (b+1)*widgetdef.MaxShortcuts); i++ {
+			items = append(items, fmt.Sprintf(`{"id":"i%d","label":"Go","icon":"play","action":"docs#f%d"}`, i, i))
+		}
+		bs = append(bs, `{"type":"shortcuts","items":[`+strings.Join(items, ",")+`]}`)
+	}
+	return `{"title":"Many","blocks":[` + strings.Join(bs, ",") + `]}`
+}
+
+func TestAWidgetWithMorePressesThanAPhoneTakesIsNotDrawn(t *testing.T) {
+	svc, e := phoneService(t)
+	ctx := t.Context()
+	if _, err := svc.Define(ctx, "skill:docs", "most", def(t, shortcuts(phone.MaxTaps))); err != nil {
+		t.Fatal(err)
+	}
+	s, err := svc.Render(ctx, "most", "android", "l")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := snapshotOf(t, s); len(got.Taps) != phone.MaxTaps {
+		t.Fatalf("%d taps", len(got.Taps))
+	}
+	if _, err := svc.Define(ctx, "skill:docs", "many", def(t, shortcuts(phone.MaxTaps+8))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Render(ctx, "many", "android", "l"); !errors.Is(err, widgets.ErrInvalid) {
+		t.Fatalf("a snapshot the contract refuses: %v", err)
+	}
+	widgets.Register(e.API, svc)
+	e.Start()
+	e.Owner()
+	if c, body := e.Do(http.MethodGet, "/api/v1/widgets/many/render?platform=ios&size=l", ""); c != http.StatusUnprocessableEntity {
+		t.Fatal(c, body)
+	}
+}
+
+func TestAPhoneGetsNoWidgetTheOverviewLeavesOut(t *testing.T) {
+	b := newBench(t)
+	if err := b.publish(map[string]string{"s": smallDef}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	seen := 0
+	b.svc.SetSeen(func(string, string) { seen++ })
+	paused := false
+	b.svc.SetPaused(func(_ context.Context, slug string) bool { return paused && slug == "shop" })
+	if _, err := b.svc.Render(ctx, "glasses", "android", "s"); err != nil || seen != 1 {
+		t.Fatalf("%v, seen %d", err, seen)
+	}
+	paused = true
+	if _, err := b.svc.Render(ctx, "glasses", "android", "s"); !errors.Is(err, widgets.ErrPaused) {
+		t.Fatalf("a paused skill's widget: %v", err)
+	}
+	paused = false
+	w, err := b.svc.Get(ctx, "glasses")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.svc.SetLayout(ctx, "glasses", widgets.Layout{Size: w.Size, Tone: w.Tone, Position: w.Position, Hidden: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.svc.Render(ctx, "glasses", "android", "s"); !errors.Is(err, widgets.ErrNotFound) {
+		t.Fatalf("a removed widget: %v", err)
+	}
+	if seen != 1 {
+		t.Fatalf("the view was told of %d looks", seen)
+	}
+	widgets.Register(b.env.API, b.svc)
+	b.env.Start()
+	b.env.Owner()
+	if c, _ := b.env.Do(http.MethodGet, "/api/v1/widgets/glasses/render?platform=ios&size=s", ""); c != http.StatusNotFound {
+		t.Errorf("a removed widget: %d", c)
+	}
+	if _, err := b.svc.SetLayout(ctx, "glasses", widgets.Layout{Size: w.Size, Tone: w.Tone, Position: w.Position}); err != nil {
+		t.Fatal(err)
+	}
+	paused = true
+	if c, _ := b.env.Do(http.MethodGet, "/api/v1/widgets/glasses/render?platform=ios&size=s", ""); c != http.StatusConflict {
+		t.Errorf("a paused skill's widget: %d", c)
+	}
+	if seen != 1 {
+		t.Fatalf("the view was told of %d looks", seen)
+	}
+}
+
+func TestTheServerDrawsTheContractsExample(t *testing.T) {
+	want, err := phone.Decode(phone.Example())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, _ := phoneService(t)
+	ctx := t.Context()
+	var tree map[string]any
+	if err := json.Unmarshal(want.Tree, &tree); err != nil {
+		t.Fatal(err)
+	}
+	delete(tree, "version")
+	delete(tree, "id")
+	raw, _ := json.Marshal(tree)
+	links := func(context.Context, widgetdef.Link) error { return nil }
+	svc.SetLinks(links)
+	if _, err := svc.Define(ctx, "skill:scan-docs", want.ID, def(t, string(raw))); err != nil {
+		t.Fatal(err)
+	}
+	s, err := svc.Render(ctx, want.ID, want.Platform, want.Size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := snapshotOf(t, s)
+	if got.Frame != want.Frame || len(got.Taps) != len(want.Taps) || len(got.Links) != len(want.Links) {
+		t.Fatalf("got %+v, the example %+v", got, want)
+	}
+	for place, id := range want.Taps {
+		if _, ok := got.Taps[place]; !ok {
+			t.Fatalf("the example names %s, the server %v", place, got.Taps)
+		}
+		for i, l := range want.Links {
+			if l.ActionID == id && (got.Links[i].ActionID != got.Taps[place] || got.Links[i].Kind != l.Kind || got.Links[i].Path != l.Path) {
+				t.Fatalf("link %+v, the example %+v", got.Links[i], l)
+			}
+		}
 	}
 }
