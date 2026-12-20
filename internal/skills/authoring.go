@@ -81,6 +81,11 @@ func (s *Service) EditWorkspace(ctx context.Context, c Caller, author string, ch
 	return s.draftState(ctx, c)
 }
 
+// WorkspaceDiff is what the caller's draft changes in these files against main.
+func (s *Service) WorkspaceDiff(c Caller, paths []string) ([]FileDiff, error) {
+	return s.repo.DraftFiles(ActorOf(c), paths)
+}
+
 // changeFile applies one change to a file and answers its new text; false deletes it.
 func changeFile(ch FileChange, src string, exists bool) (string, bool, error) {
 	switch {

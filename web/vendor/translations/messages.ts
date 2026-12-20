@@ -1750,6 +1750,11 @@ export type MessageKey =
   | "cards.ask.wrong"
   | "cards.ask.yes"
   | "cards.cancelled"
+  | "cards.code.cut"
+  | "cards.code.draft"
+  | "cards.code.from"
+  | "cards.code.main"
+  | "cards.code.title"
   | "cards.diff.checks.clean"
   | "cards.diff.checks.found"
   | "cards.diff.file.added"
@@ -1772,7 +1777,21 @@ export type MessageKey =
   | "cards.diff.tests.notRun"
   | "cards.diff.tests.passed"
   | "cards.diff.title"
+  | "cards.edit.changed"
+  | "cards.edit.conflicts"
+  | "cards.edit.note"
+  | "cards.edit.title"
   | "cards.open"
+  | "cards.repair.cause"
+  | "cards.repair.decides"
+  | "cards.repair.evidence"
+  | "cards.repair.next"
+  | "cards.repair.open"
+  | "cards.repair.regressed"
+  | "cards.repair.status"
+  | "cards.repair.title"
+  | "cards.repair.tried"
+  | "cards.repair.verdict"
   | "cards.run.again"
   | "cards.run.cut"
   | "cards.run.lost"
@@ -4220,6 +4239,7 @@ export type MessageKey =
   | "skillsp.kind.app"
   | "skillsp.kind.browser"
   | "skillsp.kind.label"
+  | "skillsp.kind.widget"
   | "skillsp.kind.workflow"
   | "skillsp.name"
   | "skillsp.need.ai"
@@ -7226,11 +7246,17 @@ export interface MessageArgs {
   "cards.ask.confirms": { who: string | number }
   "cards.ask.failed": { reason: string | number }
   "cards.ask.optional": { label: string | number }
+  "cards.code.from": { line: number }
+  "cards.code.title": { path: string | number }
   "cards.diff.checks.found": { count: number }
   "cards.diff.file.label": { name: string | number }
   "cards.diff.file.lines": { added: number; removed: number }
   "cards.diff.moreFiles": { count: number }
   "cards.diff.title": { name: string | number }
+  "cards.edit.changed": { count: number }
+  "cards.repair.status": { status: "asked" | "declined" | "fixed" | "flaky" | "running" | "unfixed" | (string & {}) }
+  "cards.repair.title": { ref: string | number }
+  "cards.repair.verdict": { verdict: "fixed" | "owner" | "unfixed" | "upstream" | (string & {}) }
   "cards.run.ran": { time: string | number }
   "cards.run.stopFailed": { reason: string | number }
   "cards.run.title": { name: string | number }

@@ -2,6 +2,10 @@ import type { ComponentType, ReactNode } from "react"
 import { agentChatCard, agentChatCardRead, type CardResult, type ChatCard } from "../api/api.gen"
 import { navigate } from "../lib/router"
 import { readAsk } from "./ask-model"
+import { CodeCard } from "./code"
+import { DiffCard } from "./diff"
+import { RepairCard } from "./repair"
+import { REPAIR_READ } from "./repair-model"
 import { panelPath, type CardProps, type CardToolResult } from "./card-props"
 import { AskState } from "../pages/ask-panel"
 import { SignInState } from "../pages/sign-in-panel"
@@ -32,6 +36,9 @@ function OwnAsk({ data }: CardProps) {
 
 const cards = new Map<string, ComponentType<CardProps>>([
   ["ask", OwnAsk],
+  ["code", CodeCard],
+  ["diff", DiffCard],
+  ["repair", RepairCard],
   ["run", RunCard],
   ["sign-in", OwnSignIn],
   ["skill-diff", SkillDiffCard],
@@ -53,7 +60,7 @@ export function chatCard(chat: string, item: string, card: ChatCard): ReactNode 
   // A card that watches something asks again and again, so its reads do not go through the route that writes to the audit log.
   const call = async (tool: string, args: Record<string, unknown>) =>
     result(
-      tool === RUN_READ
+      tool === RUN_READ || tool === REPAIR_READ
         ? await agentChatCardRead({ id: chat, item, tool, arguments: JSON.stringify(args) })
         : await agentChatCard({ id: chat, item }, { tool, arguments: args }),
     )

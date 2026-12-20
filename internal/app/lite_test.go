@@ -595,7 +595,7 @@ func TestALiteTokenReachesOnlyTheListedOperations(t *testing.T) {
 	if code, body := ask(dev, "GET", "/api/v1/skills"); code != http.StatusOK {
 		t.Fatalf("a developer's token lost an operation: %d %s", code, body)
 	}
-	for _, path := range []string{"/api/v1/device/displays/0/stream", "/api/v1/widgets/events"} {
+	for _, path := range []string{"/api/v1/device/displays/0/stream", "/api/v1/widgets/events", "/api/v1/agent/chats/1/events"} {
 		if code, _ := ask(token, "GET", path); code != http.StatusForbidden {
 			t.Errorf("%s: %d", path, code)
 		}

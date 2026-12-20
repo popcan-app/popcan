@@ -182,6 +182,14 @@ func (v verdicts) Verdict(ctx context.Context, chat string, x toolbox.RepairVerd
 	return v.b.rep.Verdict(ctx, chat, repair.Verdict(x))
 }
 
+func (v verdicts) State(ctx context.Context, chat string) (toolbox.RepairState, error) {
+	it, skill, err := v.b.rep.ByChat(ctx, chat)
+	if err != nil {
+		return toolbox.RepairState{}, toolbox.ErrNoRepair
+	}
+	return toolbox.RepairState{ID: it.ID, Skill: skill, Ref: it.Ref, Run: it.Run, Status: it.Status}, nil
+}
+
 func newBenchFrom(t *testing.T, src, policy string, ext agent.External, files bool) *bench {
 	t.Helper()
 	return newBenchWith(t, src, policy, ext, files, options{})

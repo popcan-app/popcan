@@ -137,3 +137,60 @@ func FuzzWorkspaceRead(f *testing.F) {
 		}
 	})
 }
+
+func TestWorkspaceCardsShowTheCodeAndTheLines(t *testing.T) {
+	e := setup(t, false)
+	ctx := t.Context()
+	callJSON(t, e, author, "workspace_edit", `{"files":[{"path":"shared/money.ts","content":"export const rate = 2\n"}]}`)
+	res, err := e.box.Call(ctx, author, "workspace_edit", json.RawMessage(`{"files":[{"path":"shared/money.ts","edits":[{"old":"rate = 2","new":"rate = 3"}]},{"path":"shared/other.ts","content":"export const x = 1\n"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var diff struct {
+		Card struct {
+			Files []struct {
+				Path, Status, Patch string
+				Added, Removed      int
+			} `json:"files"`
+			Changed int `json:"changed"`
+		} `json:"card"`
+	}
+	if res.Card == nil || res.Card.Name != "diff" || json.Unmarshal(res.Card.Data, &diff) != nil || len(diff.Card.Files) != 2 || diff.Card.Changed != 2 {
+		t.Fatalf("%+v", res.Card)
+	}
+	money := diff.Card.Files[0]
+	if money.Path != "shared/money.ts" || money.Status != "added" || !strings.Contains(money.Patch, "+export const rate = 3") || money.Added != 1 {
+		t.Fatalf("the card shows the draft against main: %+v", money)
+	}
+	if strings.Contains(string(res.Card.Brief), "rate = 3") || !strings.Contains(string(res.Card.Brief), `"shared/other.ts"`) {
+		t.Fatalf("the brief keeps patches: %s", res.Card.Brief)
+	}
+	long := strings.Repeat("export const line = 1\n", 3000)
+	body, _ := json.Marshal(map[string]any{"files": []map[string]string{{"path": "shared/long.ts", "content": long}}})
+	callJSON(t, e, author, "workspace_edit", string(body))
+	read, err := e.box.Call(ctx, author, "workspace_read", json.RawMessage(`{"path":"shared/long.ts","line":2}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var code struct {
+		Card struct {
+			Path      string `json:"path"`
+			Code      string `json:"code"`
+			FirstLine int    `json:"firstLine"`
+			NextLine  int    `json:"nextLine"`
+			Cut       bool   `json:"cut"`
+		} `json:"card"`
+	}
+	if read.Card == nil || read.Card.Name != "code" || json.Unmarshal(read.Card.Data, &code) != nil {
+		t.Fatalf("%+v", read.Card)
+	}
+	if c := code.Card; c.Path != "shared/long.ts" || c.FirstLine != 2 || c.NextLine == 0 || !c.Cut || len(c.Code) > 24<<10 || !strings.HasPrefix(c.Code, "export const line = 1\n") || strings.Contains(c.Code, "truncated") {
+		t.Fatalf("%+v", c)
+	}
+	if !strings.Contains(read.Text, "[truncated; nextLine ") {
+		t.Fatal(read.Text[len(read.Text)-80:])
+	}
+	if !strings.HasPrefix(string(read.Card.Data), `{"card"`) || strings.Contains(string(read.Card.Data), `"text"`) {
+		t.Fatal("the card holds the code once")
+	}
+}

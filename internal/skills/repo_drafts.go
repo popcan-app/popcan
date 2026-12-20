@@ -453,6 +453,33 @@ func (r *Repo) DiffTrees(from, to string) ([]FileDiff, error) {
 	return r.diffVersions(from, to)
 }
 
+// DraftFiles compares these files of an actor's draft with main.
+func (r *Repo) DraftFiles(actor string, paths []string) ([]FileDiff, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	d, err := r.loadDraft(actor)
+	if err != nil {
+		return nil, err
+	}
+	var trees [2]*object.Tree
+	for i, t := range []workspace.Tree{d.main, d.merged} {
+		picked := workspace.Tree{}
+		for _, p := range paths {
+			if b, ok := t[p]; ok {
+				picked[p] = b
+			}
+		}
+		h, err := r.writeTree(picked)
+		if err != nil {
+			return nil, err
+		}
+		if trees[i], err = r.r.TreeObject(h); err != nil {
+			return nil, ErrStorage
+		}
+	}
+	return diffTrees(trees[0], trees[1], "")
+}
+
 // EditDraft changes files outside skills in the actor's draft. edit gets the draft's file and answers
 // the new one; ok false deletes it. fresh first takes the named files back to main.
 func (r *Repo) EditDraft(actor string, paths []string, fresh bool, msg, author string, edit func(p, src string, exists bool) (string, bool, error)) error {

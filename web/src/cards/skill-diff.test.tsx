@@ -55,7 +55,7 @@ test("the card shows the lines, the checks and the tests, and grants nothing", (
     "As of",
   ])
     expect(html).toContain(text)
-  expect(html).not.toContain("<button")
+  expect(html).not.toMatch(/<button(?![^>]*role="radio")/)
 })
 
 test("states, cuts and an empty change", () => {

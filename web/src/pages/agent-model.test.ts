@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { toolJson } from "@popcan/ui"
 import type { AgentStatus, ChatToolCall, ModelConnection, Setting } from "../api/api.gen"
 import {
+  chatPollMs,
   chatSaid,
   agentsToAdd,
   chatPath,
@@ -321,4 +322,13 @@ test("chatSaid puts waiting for the owner first", () => {
   expect(chatSaid("running", 0)).toBe("working")
   expect(chatSaid("failed", 0)).toBe("failed")
   expect(chatSaid("idle", 0)).toBe("replied")
+})
+
+test("a chat is read often only while no stream tells that it changed", () => {
+  expect(chatPollMs(false, false, false)).toBe(0)
+  expect(chatPollMs(false, false, true)).toBe(0)
+  expect(chatPollMs(true, false, false)).toBe(1500)
+  expect(chatPollMs(false, true, false)).toBe(5000)
+  expect(chatPollMs(true, true, true)).toBe(15_000)
+  expect(chatPollMs(true, false, true)).toBe(15_000)
 })

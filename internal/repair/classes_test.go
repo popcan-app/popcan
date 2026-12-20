@@ -374,6 +374,15 @@ func TestTheVerdictNeverSetsTheStatus(t *testing.T) {
 	if err := b.rep.Verdict(t.Context(), rep.Chat, repair.Verdict{Verdict: "fixed", Cause: "late"}); err == nil {
 		t.Fatal("a finished repair took a verdict")
 	}
+	item, skill, err := b.rep.ByChat(t.Context(), rep.Chat)
+	if err != nil || skill != "promo" || item.ID != l[0].ID || item.Status != repair.StatusUnfixed || item.Verdict == nil || item.Verdict.Cause != "The tab is gone" {
+		t.Fatalf("by chat: %+v %q %v", item, skill, err)
+	}
+	for _, chat := range []string{"", "chat_none"} {
+		if _, _, err := b.rep.ByChat(t.Context(), chat); !errors.Is(err, repair.ErrNoRepair) {
+			t.Fatalf("%q: %v", chat, err)
+		}
+	}
 }
 
 func TestVerdictsAreChecked(t *testing.T) {

@@ -397,6 +397,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 			ag.Agent.Resolved(r.Ref, r.Decision == inbox.AllowOnce || r.Decision == inbox.AllowAlways)
 			return nil
 		}))
+		a.Surfaces.Inbox.OnChat(ag.Agent.Ring)
 	}
 	ag.Agent.Start(ctx)
 	a.closers = append(a.closers, ext.Close, ag.Agent.Close)
@@ -569,6 +570,23 @@ func (x repairVerdicts) Verdict(ctx context.Context, chat string, v toolbox.Repa
 		return fmt.Errorf("%w: verdict must be fixed, unfixed, upstream or needs-owner, with a cause, in at most 4 KiB", toolbox.ErrArgs)
 	}
 	return err
+}
+
+func (x repairVerdicts) State(ctx context.Context, chat string) (toolbox.RepairState, error) {
+	reps := x.a.Agents.Repairs
+	if reps == nil {
+		return toolbox.RepairState{}, toolbox.ErrNoRepair
+	}
+	it, skill, err := reps.ByChat(ctx, chat)
+	if err != nil {
+		return toolbox.RepairState{}, toolbox.ErrNoRepair
+	}
+	st := toolbox.RepairState{ID: it.ID, Skill: skill, Ref: it.Ref, Run: it.Run, Status: it.Status, CreatedAt: it.CreatedAt, FinishedAt: it.FinishedAt, RegressedAt: it.RegressedAt}
+	if it.Verdict != nil {
+		v := toolbox.RepairVerdict(*it.Verdict)
+		st.Verdict = &v
+	}
+	return st, nil
 }
 
 // repairReports puts the end of a repair in the Inbox. A fix that broke again asks first about taking it back.

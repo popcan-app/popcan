@@ -497,6 +497,8 @@ func TestChatItems(t *testing.T) {
 	s, c := newSvc(t)
 	rec := &recorder{}
 	s.OnResolved("agent", rec)
+	var heard []string
+	s.OnChat(func(chat string) { heard = append(heard, chat) })
 	inChat := chatref.With(ctx, chatref.Ref{Chat: "chat_a", Agent: "Claude"})
 	long := strings.Repeat("x", maxChatID+1)
 	cases := []struct {
@@ -588,6 +590,9 @@ func TestChatItems(t *testing.T) {
 	}
 	if got, _ := s.Get(ctx, ids["no chat"]); got.Chat != "chat_r" {
 		t.Fatalf("%+v", got)
+	}
+	if want := "chat_a chat_b chat_c chat_a chat_a chat_a chat_b chat_r"; strings.Join(heard, " ") != want {
+		t.Fatalf("chats told: %v, want %s", heard, want)
 	}
 }
 

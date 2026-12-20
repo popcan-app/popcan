@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { watchWidgets, type Source } from "./widget-events"
+import { chatEventsPath, watchWidgets, type Source } from "./widget-events"
 
 class Fake implements Source {
   readyState = 1
@@ -21,6 +21,7 @@ function bench() {
   const timers = new Map<number, { ms: number; f: () => void }>()
   let n = 0
   let calls = 0
+  const live: boolean[] = []
   const stop = watchWidgets(
     () => {
       const s = new Fake()
@@ -35,13 +36,14 @@ function bench() {
         return () => timers.delete(id)
       },
     },
+    (up) => live.push(up),
   )
   const run = () => {
     const all = [...timers.values()]
     timers.clear()
     for (const x of all) x.f()
   }
-  return { sources, timers, run, stop, calls: () => calls }
+  return { sources, timers, run, stop, calls: () => calls, live }
 }
 
 test("many changes at once load the widgets once", () => {
@@ -81,4 +83,18 @@ test("after a refusal it connects again later, and not after it was stopped", ()
   b.stop()
   expect(b.sources[1]?.closed).toBe(true)
   expect(b.timers.size).toBe(0)
+})
+
+test("it says when the stream is up and when it is lost", () => {
+  const b = bench()
+  expect(b.live).toEqual([])
+  b.sources[0]?.fire("open")
+  b.sources[0]?.fire("error")
+  b.sources[0]?.fire("open")
+  expect(b.live).toEqual([true, false, true])
+})
+
+test("a chat's events have a path of their own", () => {
+  expect(chatEventsPath("chat_1")).toBe("/api/v1/agent/chats/chat_1/events")
+  expect(chatEventsPath("a/b")).toBe("/api/v1/agent/chats/a%2Fb/events")
 })

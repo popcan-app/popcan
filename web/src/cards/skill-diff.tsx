@@ -1,15 +1,10 @@
-import { DiffView, Tag } from "@popcan/ui"
+import { Tag } from "@popcan/ui"
 import { useMemo } from "react"
 import { t, type MessageKey } from "../i18n"
 import { AsOf, CardLink } from "./card-link"
+import { ChangedFileView, Lines, ProblemList } from "./diff-file"
 import type { CardProps } from "./card-props"
-import {
-  readSkillDiff,
-  type ChangedFile,
-  type FileState,
-  type SkillDiffData,
-  type SkillDiffState,
-} from "./skill-diff-model"
+import { readSkillDiff, type SkillDiffData, type SkillDiffState } from "./skill-diff-model"
 import { Unreadable } from "./unreadable"
 
 const OPEN_FILES = 3
@@ -32,53 +27,6 @@ const tones = {
   diff: "neutral",
 } as const
 
-const fileStates: Record<FileState, MessageKey> = {
-  added: "cards.diff.file.added",
-  modified: "cards.diff.file.modified",
-  deleted: "cards.diff.file.deleted",
-}
-
-const moreLines = (count: number) => t("ui.diffView.moreLines", { count })
-
-function File({ file, open }: { file: ChangedFile; open: boolean }) {
-  return (
-    <details open={open} className="min-w-0">
-      <summary className="min-w-0 cursor-pointer py-1 text-sm">
-        <span dir="ltr" className="font-mono text-xs [overflow-wrap:anywhere]">
-          {file.path}
-        </span>{" "}
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {t(fileStates[file.status])} · {t("cards.diff.file.lines", { added: file.added, removed: file.removed })}
-        </span>
-      </summary>
-      <div className="grid min-w-0 gap-1">
-        <DiffView
-          label={t("cards.diff.file.label", { name: file.path })}
-          lines={file.lines}
-          maxHeight="lg"
-          empty={t("cards.diff.file.empty")}
-          addedLabel={t("ui.diffView.addedLabel")}
-          removedLabel={t("ui.diffView.removedLabel")}
-          moreLines={moreLines}
-        />
-        {file.cut && <p className="text-xs text-muted-foreground">{t("cards.diff.file.cut")}</p>}
-      </div>
-    </details>
-  )
-}
-
-function Lines({ items }: { items: readonly string[] }) {
-  return (
-    <ul className="grid min-w-0 list-disc gap-0.5 ps-5 text-sm">
-      {[...new Set(items)].map((x) => (
-        <li key={x} dir="auto" className="min-w-0 [overflow-wrap:anywhere]">
-          {x}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 function Checks({ data }: { data: SkillDiffData }) {
   if (!data.checked) return null
   return (
@@ -97,20 +45,7 @@ function Checks({ data }: { data: SkillDiffData }) {
               : t("cards.diff.tests.notRun")}
         </Tag>
       </p>
-      {data.problems.length > 0 && (
-        <ul className="grid min-w-0 gap-1 text-sm">
-          {data.problems.map((p) => (
-            <li key={p.id} className="min-w-0 [overflow-wrap:anywhere]">
-              {p.where && (
-                <code dir="ltr" className="font-mono text-xs text-muted-foreground">
-                  {p.where}{" "}
-                </code>
-              )}
-              <bdi className={p.error ? "text-danger" : undefined}>{p.message}</bdi>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ProblemList problems={data.problems} />
       {data.failedTests.length > 0 && <Lines items={data.failedTests} />}
     </div>
   )
@@ -132,7 +67,7 @@ export function SkillDiffCard({ data, open, panel }: CardProps) {
       {read.reasons.length > 0 && <Lines items={read.reasons} />}
       <Checks data={read} />
       {read.files.map((f, i) => (
-        <File key={f.path} file={f} open={i < OPEN_FILES} />
+        <ChangedFileView key={f.path} file={f} open={i < OPEN_FILES} />
       ))}
       {read.files.length === 0 && read.state !== "unsaved" && (
         <p className="text-sm text-muted-foreground">{t("cards.diff.noFiles")}</p>

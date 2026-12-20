@@ -94,3 +94,26 @@ func (s *Service) Verdict(ctx context.Context, chat string, v Verdict) error {
 	}
 	return nil
 }
+
+// ByChat is the repair a chat makes or made, with its skill; the status is the server's own.
+func (s *Service) ByChat(ctx context.Context, chat string) (RepairItem, string, error) {
+	if chat == "" {
+		return RepairItem{}, "", ErrNoRepair
+	}
+	s.mu.Lock()
+	id := s.chats[chat]
+	s.mu.Unlock()
+	var (
+		row db.Repair
+		err error
+	)
+	if id != "" {
+		row, err = s.d.Q.GetRepair(ctx, id)
+	} else {
+		row, err = s.d.Q.RepairByChat(ctx, chat)
+	}
+	if err != nil {
+		return RepairItem{}, "", ErrNoRepair
+	}
+	return itemOf(row), row.Skill, nil
+}

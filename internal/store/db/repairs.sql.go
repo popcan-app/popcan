@@ -229,6 +229,33 @@ func (q *Queries) PutRepairRetry(ctx context.Context, arg PutRepairRetryParams) 
 	return err
 }
 
+const repairByChat = `-- name: RepairByChat :one
+SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at FROM repairs WHERE chat = ? ORDER BY created_at DESC LIMIT 1
+`
+
+func (q *Queries) RepairByChat(ctx context.Context, chat string) (Repair, error) {
+	row := q.db.QueryRowContext(ctx, repairByChat, chat)
+	var i Repair
+	err := row.Scan(
+		&i.ID,
+		&i.Skill,
+		&i.Ref,
+		&i.Signature,
+		&i.Tree,
+		&i.Run,
+		&i.Status,
+		&i.Chat,
+		&i.FixedTree,
+		&i.Resumed,
+		&i.CreatedAt,
+		&i.FinishedAt,
+		&i.Verdict,
+		&i.Watch,
+		&i.RegressedAt,
+	)
+	return i, err
+}
+
 const repairsSince = `-- name: RepairsSince :many
 SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at FROM repairs WHERE skill = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 50
 `

@@ -134,6 +134,7 @@ type sendBody struct {
 }
 
 func Register(s *api.Server, svc *Service) {
+	RegisterStream(s, svc)
 	tags := []string{"Agent"}
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-status", Method: http.MethodGet, Path: "/api/v1/agent/status", Summary: "Whether the built-in agent can run, its model, budget and tools", Tags: tags}, "agent.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body AgentStatus }, error) {

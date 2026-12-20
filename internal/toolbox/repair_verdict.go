@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
+	"github.com/popcan-app/popcan/internal/cards"
 	"github.com/popcan-app/popcan/internal/chatref"
 )
 
@@ -19,13 +21,56 @@ type RepairVerdict struct {
 	Next     string `json:"next,omitempty"`
 }
 
-type Repairs interface {
-	Verdict(ctx context.Context, chat string, v RepairVerdict) error
+// RepairState is a repair as the server keeps it: Status is the server's own, Verdict only what the agent said.
+type RepairState struct {
+	ID          string         `json:"id"`
+	Skill       string         `json:"skill"`
+	Ref         string         `json:"ref"`
+	Run         string         `json:"run"`
+	Status      string         `json:"status"`
+	Verdict     *RepairVerdict `json:"verdict,omitempty"`
+	CreatedAt   int64          `json:"createdAt"`
+	FinishedAt  int64          `json:"finishedAt,omitempty"`
+	RegressedAt int64          `json:"regressedAt,omitempty"`
 }
 
-const maxVerdictText = 1200
+type Repairs interface {
+	Verdict(ctx context.Context, chat string, v RepairVerdict) error
+	// State is the repair the chat makes or made; ErrNoRepair when it made none.
+	State(ctx context.Context, chat string) (RepairState, error)
+}
+
+const (
+	maxVerdictText = 1200
+	RepairCard     = "repair_card"
+)
+
+type repairCardView struct {
+	RepairState
+	Link   string `json:"link,omitempty"`
+	ReadAt int64  `json:"readAt"`
+}
+
+func (d Deps) repairCard(ctx context.Context, res Result, chat string) Result {
+	st, err := d.Repairs.State(ctx, chat)
+	if err != nil {
+		return res
+	}
+	origin, _ := ctx.Value(originKey{}).(string)
+	v := repairCardView{RepairState: st, ReadAt: time.Now().Unix()}
+	if st.Skill != "" {
+		v.Link = origin + skillsPath + st.Skill
+	}
+	data, err := json.Marshal(map[string]any{"text": res.Text, "card": v})
+	if err != nil {
+		return res
+	}
+	res.Card = &Card{Name: cards.Repair, Data: data}
+	return res
+}
 
 func repairTools(d Deps) []Tool {
+	spec := &CardSpec{Name: cards.Repair, Calls: []string{RepairCard}}
 	return []Tool{{
 		Name: "repair_verdict", Scope: draftScope,
 		Description: "Only in a chat that repairs a failed run: say what you found before you finish. verdict is fixed, unfixed, upstream (the app or the site changed or is down and no code change helps) or needs-owner (only the owner can clear it). cause is one sentence; evidence, tried and next are short. The owner reads it on the repair's Inbox card. It never changes whether the repair counts as fixed: the server decides that from the new version and the resumed run.",
@@ -36,6 +81,7 @@ func repairTools(d Deps) []Tool {
 			"tried":    str("What you changed or tried", maxVerdictText),
 			"next":     str("What should happen next, if anything", maxVerdictText),
 		}, "verdict", "cause"),
+		Card: spec,
 		Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 			in, err := decode[RepairVerdict](args)
 			if err != nil {
@@ -48,7 +94,23 @@ func repairTools(d Deps) []Tool {
 			if err := d.Repairs.Verdict(ctx, chat, in); err != nil {
 				return Result{}, err
 			}
-			return Result{Text: "Recorded. The owner sees it with the repair."}, nil
+			return d.repairCard(ctx, Result{Text: "Recorded. The owner sees it with the repair."}, chat), nil
+		},
+	}, {
+		Name: RepairCard, Scope: "skills.read", Group: GroupCard, Card: spec,
+		Description: "The repair this chat made, as the server keeps it: its status, the agent's verdict and whether the fix broke again. For the repair card.",
+		Schema:      obj(nil),
+		Call: func(ctx context.Context, _ Caller, _ json.RawMessage) (Result, error) {
+			chat := chatref.Chat(ctx)
+			st, err := d.Repairs.State(ctx, chat)
+			if chat == "" || err != nil {
+				return Result{}, ErrNoRepair
+			}
+			res, err := jsonText(st)
+			if err != nil {
+				return Result{}, err
+			}
+			return d.repairCard(ctx, res, chat), nil
 		},
 	}}
 }

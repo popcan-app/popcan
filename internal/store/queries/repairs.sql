@@ -44,3 +44,6 @@ DELETE FROM repair_retries WHERE first_at < ?;
 
 -- name: GetRepair :one
 SELECT * FROM repairs WHERE id = ?;
+
+-- name: RepairByChat :one
+SELECT * FROM repairs WHERE chat = ? ORDER BY created_at DESC LIMIT 1;

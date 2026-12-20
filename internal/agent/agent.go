@@ -187,6 +187,7 @@ type Service struct {
 	live        map[string]*live
 	waits       map[string]chan bool
 	finished    []func(Chat)
+	bells       bells
 	base        context.Context
 	stop        context.CancelFunc
 	wg          sync.WaitGroup
@@ -304,6 +305,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		return ErrNotFound
 	}
 	s.forget(ctx, id)
+	s.Ring(id)
 	return nil
 }
 
@@ -391,6 +393,7 @@ func (s *Service) Pick(ctx context.Context, id, connection, observe string) (Cha
 			return Chat{}, ErrStorage
 		}
 	}
+	s.Ring(id)
 	return s.Get(ctx, id)
 }
 
@@ -432,6 +435,7 @@ func (s *Service) append(ctx context.Context, id string, m Message) error {
 		return ErrStorage
 	}
 	_ = s.d.Q.AddAgentChatBytes(ctx, db.AddAgentChatBytesParams{Bytes: int64(len(b)), ID: id})
+	s.Ring(id)
 	return nil
 }
 
@@ -495,6 +499,7 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 		return Chat{}, err
 	}
 	_ = s.d.Q.SetAgentChatStatus(ctx, db.SetAgentChatStatusParams{ID: id, Status: StatusRunning, Error: "", UpdatedAt: s.d.Now().Unix()})
+	s.Ring(id)
 	s.wg.Go(func() { s.loop(rctx, l, st, p) })
 	return s.Get(ctx, id)
 }
@@ -570,6 +575,7 @@ func (s *Service) loop(ctx context.Context, l *live, st Settings, p Target) {
 		bg := context.WithoutCancel(ctx)
 		_ = s.d.Q.SetAgentChatStatus(bg, db.SetAgentChatStatusParams{ID: id, Status: status, Error: errText, UpdatedAt: s.d.Now().Unix()})
 		s.release(id, l)
+		s.Ring(id)
 		chat, err := s.Get(bg, id)
 		if err != nil {
 			return

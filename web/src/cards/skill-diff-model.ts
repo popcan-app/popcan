@@ -23,13 +23,33 @@ export interface ChangedFile {
   cut: boolean
 }
 
+export interface CardProblem {
+  id: string
+  where: string
+  error: boolean
+  message: string
+}
+
+export function readProblems(v: unknown): CardProblem[] {
+  return records(v, MAX_LIST).map((p, i) => ({
+    id: String(i),
+    where: [clip(p.file, MAX_TEXT), whole(p.line) || ""].filter(Boolean).join(":"),
+    error: p.error === true,
+    message: clip(p.message, MAX_TEXT),
+  }))
+}
+
+export function readChangedFiles(v: unknown): ChangedFile[] {
+  return records(v, MAX_FILES).flatMap((f) => readChangedFile(f) ?? [])
+}
+
 export interface SkillDiffData {
   slug: string
   state: SkillDiffState
   files: readonly ChangedFile[]
   moreFiles: number
   checked: boolean
-  problems: readonly { id: string; where: string; error: boolean; message: string }[]
+  problems: readonly CardProblem[]
   moreProblems: number
   tests: (typeof TESTS)[number]
   failedTests: readonly string[]
@@ -62,7 +82,7 @@ export function patchLines(patch: string): DiffLine[] {
   return out
 }
 
-function readFile(raw: Record<string, unknown>): ChangedFile | undefined {
+export function readChangedFile(raw: Record<string, unknown>): ChangedFile | undefined {
   const path = clip(raw.path, MAX_TEXT)
   const status = FILE_STATES.find((s) => s === raw.status)
   if (!path || !status) return undefined
@@ -84,15 +104,10 @@ export function readSkillDiff(raw: unknown): SkillDiffData | undefined {
   return {
     slug,
     state,
-    files: records(r.files, MAX_FILES).flatMap((f) => readFile(f) ?? []),
+    files: readChangedFiles(r.files),
     moreFiles: whole(r.moreFiles),
     checked: r.checked === true,
-    problems: records(r.problems, MAX_LIST).map((p, i) => ({
-      id: String(i),
-      where: [clip(p.file, MAX_TEXT), whole(p.line) || ""].filter(Boolean).join(":"),
-      error: p.error === true,
-      message: clip(p.message, MAX_TEXT),
-    })),
+    problems: readProblems(r.problems),
     moreProblems: whole(r.moreProblems),
     tests: TESTS.find((x) => x === r.tests) ?? "not-run",
     failedTests: texts(r.failedTests, MAX_LIST, MAX_TEXT),

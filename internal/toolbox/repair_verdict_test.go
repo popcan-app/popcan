@@ -17,6 +17,17 @@ type heardVerdicts struct {
 	got  toolbox.RepairVerdict
 }
 
+func (h *heardVerdicts) State(_ context.Context, chat string) (toolbox.RepairState, error) {
+	if chat != "chat_1" {
+		return toolbox.RepairState{}, toolbox.ErrNoRepair
+	}
+	st := toolbox.RepairState{ID: "rep_1", Skill: "promo", Ref: "promo#offers", Run: "run_1", Status: "running"}
+	if h.chat != "" {
+		st.Verdict = &h.got
+	}
+	return st, nil
+}
+
 func (h *heardVerdicts) Verdict(_ context.Context, chat string, v toolbox.RepairVerdict) error {
 	if chat != "chat_1" {
 		return toolbox.ErrNoRepair
@@ -52,5 +63,43 @@ func TestRepairVerdict(t *testing.T) {
 	}
 	if _, err := box.Call(t.Context(), toolbox.Caller{Kind: "agent", ID: "builtin", Can: func(string) bool { return false }}, "repair_verdict", args); err == nil {
 		t.Fatal("a caller without skills.draft gave a verdict")
+	}
+	var card struct {
+		Card struct {
+			ID      string                 `json:"id"`
+			Skill   string                 `json:"skill"`
+			Status  string                 `json:"status"`
+			Verdict *toolbox.RepairVerdict `json:"verdict"`
+			Link    string                 `json:"link"`
+		} `json:"card"`
+	}
+	if r.Card == nil || r.Card.Name != "repair" || json.Unmarshal(r.Card.Data, &card) != nil {
+		t.Fatalf("no repair card: %+v", r.Card)
+	}
+	if c := card.Card; c.ID != "rep_1" || c.Skill != "promo" || c.Status != "running" || c.Verdict == nil || c.Verdict.Verdict != "upstream" || c.Link != "/skills/promo" {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestTheRepairCardReadsOnlyItsOwnChat(t *testing.T) {
+	reader := toolbox.Caller{Kind: "agent", ID: "builtin", Can: func(s string) bool { return s == "skills.read" }}
+	box, err := toolbox.Default(toolbox.Deps{Repairs: &heardVerdicts{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(box.List(reader), func(x toolbox.Tool) bool { return x.Name == toolbox.RepairCard }) {
+		t.Fatal("a model is offered the card's own tool")
+	}
+	for _, ctx := range []context.Context{t.Context(), chatref.With(t.Context(), chatref.Ref{Chat: "chat_2"})} {
+		if _, err := box.Call(ctx, reader, toolbox.RepairCard, json.RawMessage(`{}`)); !errors.Is(err, toolbox.ErrNoRepair) {
+			t.Fatalf("another chat read a repair: %v", err)
+		}
+	}
+	r, err := box.Call(chatref.With(t.Context(), chatref.Ref{Chat: "chat_1"}), reader, toolbox.RepairCard, json.RawMessage(`{}`))
+	if err != nil || r.Card == nil || !strings.Contains(string(r.Card.Data), `"status":"running"`) || !strings.Contains(r.Text, "rep_1") {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if _, err := box.Call(chatref.With(t.Context(), chatref.Ref{Chat: "chat_1"}), toolbox.Caller{Kind: "agent", ID: "builtin", Can: func(string) bool { return false }}, toolbox.RepairCard, json.RawMessage(`{}`)); err == nil {
+		t.Fatal("a caller without skills.read read a repair")
 	}
 }

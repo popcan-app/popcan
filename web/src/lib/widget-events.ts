@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 
 export const EVENTS_PATH = "/api/v1/widgets/events"
 export const APPS_EVENTS_PATH = "/api/v1/apps/events"
@@ -17,8 +17,13 @@ export interface Clock {
 
 const CLOSED = 2
 
-/** Calls onChange soon after something changed on the server, when the connection is lost and when it is back. */
-export function watchWidgets(open: () => Source, onChange: () => void, clock: Clock): () => void {
+/** Calls onChange soon after something changed on the server, when the connection is lost and when it is back; onLive says whether the stream is up. */
+export function watchWidgets(
+  open: () => Source,
+  onChange: () => void,
+  clock: Clock,
+  onLive?: (live: boolean) => void,
+): () => void {
   let source: Source | undefined
   let soon: (() => void) | undefined
   let again: (() => void) | undefined
@@ -36,10 +41,12 @@ export function watchWidgets(open: () => Source, onChange: () => void, clock: Cl
     s.addEventListener("open", () => {
       if (down) change()
       down = false
+      onLive?.(true)
     })
     s.addEventListener("error", () => {
       if (!down) change()
       down = true
+      onLive?.(false)
       // The browser comes back by itself after a lost connection, but not after a refusal.
       if (s.readyState === CLOSED) again ??= clock.after(AGAIN_MS, reconnect)
     })
@@ -64,17 +71,24 @@ const timers: Clock = {
   },
 }
 
-export function useServerEvents(path: string, onChange: () => void) {
+/** Listens while path is set; answers whether the stream is up, so polling can slow down. */
+export function useServerEvents(path: string | undefined, onChange: () => void): boolean {
   const changed = useEffectEvent(onChange)
-  useEffect(
-    () =>
-      watchWidgets(
-        () => new EventSource(path),
-        () => changed(),
-        timers,
-      ),
-    [path],
-  )
+  const [live, setLive] = useState<{ path?: string; up: boolean }>({ up: false })
+  useEffect(() => {
+    if (!path) return undefined
+    return watchWidgets(
+      () => new EventSource(path),
+      () => changed(),
+      timers,
+      (up) => setLive({ path, up }),
+    )
+  }, [path])
+  return live.path === path && live.up
+}
+
+export function chatEventsPath(chat: string): string {
+  return `/api/v1/agent/chats/${encodeURIComponent(chat)}/events`
 }
 
 export function useWidgetEvents(onChange: () => void) {

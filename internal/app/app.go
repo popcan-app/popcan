@@ -212,6 +212,7 @@ func (a *App) Serve(ctx context.Context) error {
 	srv := &http.Server{Addr: a.Config.Listen, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	srv.RegisterOnShutdown(a.Agents.Widgets.CloseStreams)
 	srv.RegisterOnShutdown(a.Agents.CloseStreams)
+	srv.RegisterOnShutdown(a.Agents.Agent.CloseStreams)
 	srv.RegisterOnShutdown(a.Workspaces.CloseStreams)
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.Config.Listen)
 	if err != nil {

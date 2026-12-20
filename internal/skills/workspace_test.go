@@ -742,3 +742,29 @@ func TestFirstSkillOfAnEmptyWorkspace(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestWorkspaceDiffShowsOnlyTheNamedFiles(t *testing.T) {
+	e, _ := squad(t)
+	draftFiles(t, e, agent, map[string]string{"shared/deep/base.ts": "export const base = 3\n", "shared/new.ts": "export const x = 1\n"})
+	if _, err := e.svc.EditWorkspace(t.Context(), agent, "Agent", []skills.FileChange{{Path: "shared/money.ts", Delete: true}}, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	diff, err := e.svc.WorkspaceDiff(agent, []string{"shared/deep/base.ts", "shared/money.ts", "shared/none.ts"})
+	if err != nil || len(diff) != 2 {
+		t.Fatalf("%+v %v", diff, err)
+	}
+	got := map[string]skills.FileDiff{}
+	for _, f := range diff {
+		got[f.Path] = f
+	}
+	base, money := got["shared/deep/base.ts"], got["shared/money.ts"]
+	if base.Status != "modified" || !strings.Contains(base.Patch, "-export const base = 2") || !strings.Contains(base.Patch, "+export const base = 3") {
+		t.Fatalf("%+v", base)
+	}
+	if money.Status != "deleted" || !strings.Contains(money.Patch, "-export const rate") {
+		t.Fatalf("%+v", money)
+	}
+	if _, err := e.svc.WorkspaceDiff(owner, []string{"shared/deep/base.ts"}); err != nil {
+		t.Fatalf("a caller without a draft: %v", err)
+	}
+}

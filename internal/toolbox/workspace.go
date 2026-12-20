@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/cards"
 	"github.com/popcan-app/popcan/internal/skills"
 )
 
@@ -79,6 +80,7 @@ func workspaceTools(d Deps) []Tool {
 		},
 		{
 			Name: "workspace_read", Scope: "skills.read", Group: GroupSkill,
+			Card:        &CardSpec{Name: cards.Code},
 			Description: "Read one file of the workspace by its path from the root, the virtual ones too (AGENTS.md, .popcan/popcan.d.ts). A long file is cut: go on with line nextLine.",
 			Schema: obj(map[string]prop{
 				"path": str("Path from the root, e.g. shared/money.ts", 200),
@@ -101,11 +103,13 @@ func workspaceTools(d Deps) []Tool {
 				if !utf8.ValidString(text) {
 					return Result{Text: fmt.Sprintf("%s is not text (%d bytes)", in.Path, len(text))}, nil
 				}
-				out, next := lines(text, max(in.Line, 1), maxReadBytes)
+				first := max(in.Line, 1)
+				out, next := lines(text, first, maxReadBytes)
+				code := out
 				if next > 0 {
 					out += fmt.Sprintf("\n[truncated; nextLine %d]", next)
 				}
-				return Result{Text: out}, nil
+				return withCodeCard(Result{Text: out}, in.Path, code, first, next, in.Ref == "main"), nil
 			},
 		},
 		{
@@ -146,6 +150,7 @@ func workspaceTools(d Deps) []Tool {
 		},
 		{
 			Name: "workspace_edit", Scope: draftScope, Mutates: true, Group: GroupSkill,
+			Card:        &CardSpec{Name: cards.Diff},
 			Description: "Change files outside skills in your draft: shared/, AGENTS.local.md, .agents/, tasks/<slug>/TASK.md, package.json. A skill's own files go through skills_save into the same draft. Answers everything the draft changes, the skills whose code changes with it, and problems. Nothing runs differently until you apply.",
 			Schema: obj(map[string]prop{
 				"files": array("Files to write or delete", object("", map[string]prop{
@@ -184,7 +189,18 @@ func workspaceTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				return jsonText(out)
+				res, err := jsonText(out)
+				if err != nil {
+					return Result{}, err
+				}
+				paths := make([]string, 0, len(in.Files))
+				for _, f := range in.Files {
+					paths = append(paths, f.Path)
+				}
+				if diff, err := d.Skills.WorkspaceDiff(c.Skills(), paths); err == nil {
+					return withDiffCard(res, diff, out)
+				}
+				return res, nil
 			},
 		},
 		{

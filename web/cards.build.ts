@@ -12,6 +12,9 @@ const licences = join(web, "../internal/webui/static/.vite/licenses.md")
 
 const CARDS = [
   { name: "ask", title: "Question" },
+  { name: "code", title: "Code" },
+  { name: "diff", title: "Changes" },
+  { name: "repair", title: "Repair" },
   { name: "run", title: "Run" },
   { name: "sign-in", title: "Sign in" },
   { name: "skill-diff", title: "Skill changes" },

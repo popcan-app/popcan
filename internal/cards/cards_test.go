@@ -6,7 +6,7 @@ import (
 )
 
 func TestHTML(t *testing.T) {
-	if len(names) != 6 {
+	if len(names) != 9 {
 		t.Fatal(names)
 	}
 	for _, n := range names {

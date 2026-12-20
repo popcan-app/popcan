@@ -298,3 +298,14 @@ export function lastReply(items: readonly ChatItem[]): { id: string; text: strin
   }
   return undefined
 }
+
+const POLL_RUNNING = 1500
+const POLL_WAITING = 5000
+const POLL_SAFETY = 15_000
+
+/** How often the open chat is read again: while it runs or waits, often without a stream of its events and rarely with one. */
+export function chatPollMs(running: boolean, waiting: boolean, live: boolean): number {
+  if (!running && !waiting) return 0
+  if (live) return POLL_SAFETY
+  return running ? POLL_RUNNING : POLL_WAITING
+}

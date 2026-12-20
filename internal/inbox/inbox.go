@@ -279,6 +279,7 @@ type Service struct {
 	mu        sync.RWMutex
 	callbacks map[string]Callback
 	devices   Devices
+	chats     []func(chat string)
 }
 
 func New(q *db.Queries, now func() time.Time, log *slog.Logger) *Service {
@@ -289,6 +290,25 @@ func (s *Service) OnResolved(asker string, cb Callback) {
 	s.mu.Lock()
 	s.callbacks[asker] = cb
 	s.mu.Unlock()
+}
+
+// OnChat hears that the approvals and questions a chat waits on changed: one was put, answered, withdrawn, expired or linked.
+func (s *Service) OnChat(f func(chat string)) {
+	s.mu.Lock()
+	s.chats = append(s.chats, f)
+	s.mu.Unlock()
+}
+
+func (s *Service) chatChanged(chat string) {
+	if chat == "" {
+		return
+	}
+	s.mu.RLock()
+	fs := slices.Clone(s.chats)
+	s.mu.RUnlock()
+	for _, f := range fs {
+		f(chat)
+	}
 }
 
 func (s *Service) SetDevices(d Devices) {
@@ -325,6 +345,7 @@ func (s *Service) insert(ctx context.Context, it db.InboxInsertParams) error {
 	if err := s.q.InboxInsert(ctx, it); err != nil {
 		return err
 	}
+	defer s.chatChanged(it.Chat)
 	n, err := s.q.InboxCount(ctx)
 	if err == nil && n > maxItems {
 		_ = s.q.InboxPrune(ctx, n-maxItems)
@@ -814,6 +835,7 @@ func (s *Service) SetChat(ctx context.Context, id, chat string) error {
 	if n != 1 {
 		return ErrNotFound
 	}
+	s.chatChanged(chat)
 	return nil
 }
 
@@ -929,6 +951,7 @@ func (s *Service) Answer(ctx context.Context, id, nonce, answer string) error {
 }
 
 func (s *Service) resolve(ctx context.Context, r db.InboxItem, res Resolution) {
+	defer s.chatChanged(r.Chat)
 	s.mu.RLock()
 	cb := s.callbacks[r.Asker]
 	s.mu.RUnlock()

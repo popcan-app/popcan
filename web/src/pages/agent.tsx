@@ -66,6 +66,7 @@ import { clock, when } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery, type Query } from "../lib/use-query"
+import { chatEventsPath, useServerEvents } from "../lib/widget-events"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { ChatRequests } from "./agent-approval"
@@ -74,6 +75,7 @@ import { McpServers } from "./agent-mcp-servers"
 import {
   chatPath,
   chatPick,
+  chatPollMs,
   chatSaid,
   type ChatSaid,
   chatRoute,
@@ -220,11 +222,17 @@ function useChats(
   const id = selected ?? list.data?.[0]?.id
   const running = list.data?.find((c) => c.id === id)?.status === "running"
   const [waiting, setWaiting] = useState(false)
+  const [live, setLive] = useState(false)
   const view = useQuery(
     `agent-chat:${id ?? ""}`,
     () => (id ? agentChatGet({ id }) : Promise.resolve(undefined)),
-    running ? 1500 : waiting ? 5000 : 0,
+    chatPollMs(running, waiting, live),
   )
+  const streaming = useServerEvents(id ? chatEventsPath(id) : undefined, () => {
+    view.reload()
+    list.reload()
+  })
+  if (streaming !== live) setLive(streaming)
   const pending = (view.data?.pending.length ?? 0) > 0
   if (pending !== waiting) setWaiting(pending)
   const reload = () => {
@@ -302,6 +310,22 @@ function useChatSaid(id: string | undefined, said: ChatSaid | undefined, agent: 
   }, [id, said, agent])
 }
 
+const COPIED_MS = 2000
+
+function useCopiedCode() {
+  const [copied, setCopied] = useState<string>()
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const onCopy = (code: string) => {
+    void navigator.clipboard.writeText(code).then(() => {
+      setCopied(code)
+      clearTimeout(timer.current)
+      timer.current = setTimeout(() => setCopied(undefined), COPIED_MS)
+    })
+  }
+  return { copied, onCopy }
+}
+
 const outputNotes = () => ({
   cut: t("agentp.tool.cut"),
   images: (count: number) => t("agentp.tool.images", { count }),
@@ -330,6 +354,7 @@ function Chats({
   )
   useSpeakReplies(id, view.data?.items)
   const [draft, setDraft] = useState("")
+  const copy = useCopiedCode()
   const canSend = chats.ready && !byClient
   return (
     <div className="grid h-full min-h-0 grid-cols-[minmax(0,16.25rem)_minmax(0,1fr)]">
@@ -380,6 +405,8 @@ function Chats({
             }
             {...(chat?.client ? { youLabel: chat.client } : {})}
             typing={live}
+            onCopyCode={copy.onCopy}
+            copiedCode={copy.copied}
             agentLabel={conn?.name ?? t("agentp.builtIn")}
             empty={<Empty icon={<Bot />} title={t("agentp.chat.empty")} description={t("agentp.chat.emptyHint")} />}
           />

@@ -2,6 +2,7 @@ import { Button, DiffView, InspectorGroup, LoadError, RunTimeline, Sheet, SheetC
 import { TriangleAlert, Wrench } from "lucide-react"
 import { useState } from "react"
 import { repairsList, runsRepair, tracesGet, type SkillRun, type TraceRecord } from "../api/api.gen"
+import { keepDiffMode, readDiffMode } from "../cards/diff-mode"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { useQuery } from "../lib/use-query"
@@ -108,7 +109,18 @@ export function SkillHealth({ slug, runs }: { slug: string; runs: readonly Skill
 }
 
 export function PatchView({ patch }: { patch: string }) {
-  return <DiffView {...kitProps.diffView} label={t("inbox.changes")} lines={patchLines(patch)} wrap maxHeight="lg" />
+  return (
+    <DiffView
+      {...kitProps.diffView}
+      label={t("inbox.changes")}
+      lines={patchLines(patch)}
+      wrap
+      maxHeight="lg"
+      words
+      defaultMode={readDiffMode()}
+      onModeChange={(mode) => keepDiffMode(mode)}
+    />
+  )
 }
 
 export function FailingNote({ names }: { names: string | undefined }) {
