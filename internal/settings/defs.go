@@ -19,7 +19,7 @@ import (
 const VoiceImage = "ghcr.io/speaches-ai/speaches:latest-cpu"
 
 // AgentsImage is the image skills run in. Its protocol must be runner.Version.
-const AgentsImage = "ghcr.io/popcan-app/agents@sha256:931dfa42b40a8911de1d61e180d52e31f50c88ab9ad5ec36426f96e5bb46b2aa"
+const AgentsImage = "ghcr.io/popcan-app/agents@sha256:1f5d3cf9ccf3ab57fd56a2cec8eb0860317b5479f4c30bcab6c143b81b323b9c"
 
 var Builtin = []Def{
 	{Key: "server.name", Kind: String, Default: "Popcan", Group: "server"},
@@ -108,8 +108,7 @@ var Builtin = []Def{
 	{Key: "traces.maxMiB", Kind: Int, Default: "512", Min: 16, Max: 1 << 16, Group: "agent", Owner: true},
 	{Key: "sandbox.enabled", Kind: Bool, Default: "false", Group: "agent", Owner: true},
 	{Key: "sandbox.image", Kind: String, Default: "", Group: "agent"},
-	{Key: "npm.enabled", Kind: Bool, Default: "false", Group: "agent", Owner: true, Fresh: func(v string) bool { return v != "false" }},
-	{Key: "npm.registry", Kind: String, Default: npmget.DefaultRegistry, Group: "agent", Owner: true, Check: npmget.CheckRegistry},
+	{Key: "npm.registry", Kind: String, Default: npmget.DefaultRegistry, Group: "agent", Owner: true, Check: npmget.CheckRegistry, Fresh: func(v string) bool { return v != npmget.DefaultRegistry }},
 	{Key: "backups.schedule", Kind: String, Default: "0 18 * * *", Group: "backups"},
 	{Key: "backups.keep", Kind: Int, Default: "7", Min: 1, Max: 365, Group: "backups"},
 	{Key: "backups.beforeUpdates", Kind: Bool, Default: "false", Group: "backups", Owner: true},

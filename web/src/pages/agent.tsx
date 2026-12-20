@@ -677,7 +677,7 @@ const GROUPS: readonly { title: MessageKey; keys: readonly string[] }[] = [
       "mcp.enabled",
     ],
   },
-  { title: "agentp.group.packages", keys: ["npm.enabled", "npm.registry"] },
+  { title: "agentp.group.packages", keys: ["npm.registry"] },
   { title: "agent.budget.title", keys: ["agent.dailyTokenBudget"] },
 ]
 

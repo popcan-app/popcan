@@ -19,8 +19,6 @@ const (
 	// MaxManifest is the largest package.json of a module that is read.
 	MaxManifest = 64 << 10
 	maxName     = 214
-	// NeedPrefix starts the need every function of a module gets for each package of its lock: npm:<name>@<version>.
-	NeedPrefix = "npm:"
 	// rules names the vet rules; a change of them makes every lock new.
 	rules = "npmget/1"
 )
@@ -37,6 +35,21 @@ type Pins map[string]string
 func ValidName(s string) bool {
 	return len(s) <= maxName && nameRe.MatchString(s) && !strings.HasPrefix(s, "popcan")
 }
+
+// builtins are the modules Node and Bun bring themselves (Bun's builtinModules, without node: and subpaths): Bun
+// always loads its own, so a pin of one could never be imported. A package of the tree may still carry such a name.
+var builtins = map[string]bool{
+	"assert": true, "async_hooks": true, "buffer": true, "bun": true, "child_process": true, "cluster": true,
+	"console": true, "constants": true, "crypto": true, "dgram": true, "diagnostics_channel": true, "dns": true,
+	"domain": true, "events": true, "fs": true, "http": true, "http2": true, "https": true, "inspector": true,
+	"module": true, "net": true, "os": true, "path": true, "perf_hooks": true, "process": true, "punycode": true,
+	"querystring": true, "readline": true, "repl": true, "sqlite": true, "stream": true, "string_decoder": true,
+	"sys": true, "test": true, "timers": true, "tls": true, "trace_events": true, "tty": true, "undici": true,
+	"url": true, "util": true, "v8": true, "vm": true, "wasi": true, "worker_threads": true, "ws": true, "zlib": true,
+}
+
+// Builtin says whether name is a module of Node or Bun, which a module may not pin.
+func Builtin(name string) bool { return builtins[name] }
 
 // ParsePins reads the dependencies of a module's package.json. Only exact versions are pins; every other
 // field is ignored and nothing of it runs.
@@ -59,6 +72,9 @@ func ParsePins(src []byte) (Pins, error) {
 		if !ValidName(name) {
 			return nil, fmt.Errorf("%w: %q is not a package of the registry", ErrManifest, clipText(name))
 		}
+		if Builtin(name) {
+			return nil, fmt.Errorf("%w: %s is a module of Node or Bun, which Bun always loads itself; import it without a pin", ErrManifest, name)
+		}
 		var v string
 		if json.Unmarshal(m.Dependencies[name], &v) != nil {
 			return nil, fmt.Errorf("%w: the version of %s must be text", ErrManifest, name)
@@ -80,23 +96,6 @@ func (p Pins) Key() string {
 
 // Names are the pinned packages in order: what a module may import.
 func (p Pins) Names() []string { return slices.Sorted(maps.Keys(p)) }
-
-// Need is the need a function gets for one package of its module's lock.
-func Need(name, version string) string { return NeedPrefix + name + "@" + version }
-
-// ValidNeed says whether n is a need for a package: npm:<name>@<exact version>.
-func ValidNeed(n string) bool {
-	rest, ok := strings.CutPrefix(n, NeedPrefix)
-	if !ok {
-		return false
-	}
-	at := strings.LastIndexByte(rest, '@')
-	if at <= 0 {
-		return false
-	}
-	_, err := ParseVersion(rest[at+1:])
-	return ValidName(rest[:at]) && err == nil
-}
 
 func clipText(s string) string {
 	if len(s) > 80 {

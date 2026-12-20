@@ -76,3 +76,25 @@ func TestAnEngineWithoutABundlerIsUnavailable(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestAPinNamedLikeAModuleOfBunIsRefusedAtBothEnds(t *testing.T) {
+	h := bundler(t)
+	for _, name := range []string{"bun", "events", "buffer"} {
+		files := map[string][]byte{
+			"node_modules/" + name + "/package.json": []byte(`{"main":"i.js"}`),
+			"node_modules/" + name + "/i.js":         []byte("exports.x = 1\n"),
+		}
+		if _, err := h.Bundle(t.Context(), []string{name}, files); !errors.Is(err, runner.ErrBundle) || !strings.Contains(err.Error(), "module of Node or Bun") {
+			t.Fatalf("bundle %s: %v", name, err)
+		}
+		src := scripthost.Files{"index.ts": `import { fn } from "popcan"
+import x from "` + name + `"
+export const run = fn({}, async () => typeof x)
+`}
+		env := scripthost.Env{Limits: scripthost.Limits{Timeout: 10 * time.Second}, Packages: &scripthost.Packages{Imports: []string{name}, Code: "export default {}"}}
+		_, err := h.Call(t.Context(), src, "index.ts", "run", nil, false, env)
+		if err == nil || !strings.Contains(err.Error(), "module of Node or Bun") || errors.Is(err, scripthost.ErrPanic) {
+			t.Fatalf("call %s: %v", name, err)
+		}
+	}
+}

@@ -478,7 +478,6 @@ function needItem(need: string): PermissionItem {
   if (need.startsWith("appdata:")) return { id, label: t("skillsp.need.appData", { app: need.slice(8) }), risky: true }
   if (need.startsWith("db:read:")) return { id, label: t("skillsp.need.dbRead", { skill: need.slice(8) }), risky: true }
   if (need.startsWith("mcp:")) return { id, label: t("skillsp.need.mcp", { server: need.slice(4) }), risky: true }
-  if (need.startsWith("npm:")) return { id, label: t("skillsp.need.npm", { package: need.slice(4) }), risky: true }
   if (need.startsWith("stash.otp:"))
     return { id, label: t("skillsp.need.stashOtp", { entry: need.slice(10) }), risky: true }
   const key = Object.hasOwn(needKeys, need) ? needKeys[need] : undefined

@@ -21,7 +21,7 @@ func FuzzParsePins(f *testing.F) {
 			t.Fatal("too many pins")
 		}
 		for name, v := range pins {
-			if _, err := ParseVersion(v); err != nil || !ValidName(name) || !ValidNeed(Need(name, v)) {
+			if _, err := ParseVersion(v); err != nil || !ValidName(name) || Builtin(name) {
 				t.Fatalf("bad pin %q %q", name, v)
 			}
 		}

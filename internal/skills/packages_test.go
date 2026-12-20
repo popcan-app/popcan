@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner"
@@ -35,10 +36,12 @@ export default defineWidget({
 const shoutyManifest = `{"name":"shouty","dependencies":{"shout":"1.2.3"}}`
 
 type fakePackages struct {
-	mu   sync.Mutex
-	err  error
-	b    npmget.Bundle
-	seen []npmget.Pins
+	mu     sync.Mutex
+	err    error
+	b      npmget.Bundle
+	seen   []npmget.Pins
+	cached int
+	cold   bool
 }
 
 func (f *fakePackages) Get(_ context.Context, pins npmget.Pins) (npmget.Bundle, error) {
@@ -46,6 +49,22 @@ func (f *fakePackages) Get(_ context.Context, pins npmget.Pins) (npmget.Bundle, 
 	defer f.mu.Unlock()
 	f.seen = append(f.seen, pins)
 	return f.b, f.err
+}
+
+func (f *fakePackages) Cached(_ context.Context, _ npmget.Pins) (npmget.Bundle, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cached++
+	if f.cold {
+		return npmget.Bundle{}, npmget.ErrNotReady
+	}
+	return f.b, f.err
+}
+
+func (f *fakePackages) counts() (gets, cached int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.seen), f.cached
 }
 
 func (f *fakePackages) fail(err error) {
@@ -74,7 +93,9 @@ func packagesEnv(t *testing.T, pkgs skills.Packages) *skills.Service {
 	t.Helper()
 	st := newStore(t)
 	t.Cleanup(func() { _ = st.Close() })
-	return skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{Packages: pkgs}, clock)
+	data := agentdata.New(t.TempDir(), clock)
+	t.Cleanup(func() { _ = data.Close() })
+	return skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{Packages: pkgs, Data: data}, clock)
 }
 
 func shoutyFiles() scripthost.Files {
@@ -101,14 +122,16 @@ func approveShouty(t *testing.T, svc *skills.Service, slug string) skills.Skill 
 	return sk
 }
 
-func TestAModuleImportsItsVettedPackagesOnceTheOwnerApprovedThem(t *testing.T) {
+func TestAModuleImportsItsPackagesWithoutAnApprovalOfTheirOwn(t *testing.T) {
 	pk := &fakePackages{b: shoutBundle(t)}
 	svc := packagesEnv(t, pk)
 	ctx := t.Context()
 	sk := approveShouty(t, svc, "shouty")
 	for _, f := range sk.Functions {
-		if !slices.Contains(f.Needs, "npm:shout@1.2.3") {
-			t.Fatalf("%s needs %v", f.Name, f.Needs)
+		for _, n := range f.Needs {
+			if strings.HasPrefix(n, "npm:") {
+				t.Fatalf("%s needs %s", f.Name, n)
+			}
 		}
 	}
 	if len(pk.seen) == 0 || pk.seen[0]["shout"] != "1.2.3" {
@@ -121,36 +144,108 @@ func TestAModuleImportsItsVettedPackagesOnceTheOwnerApprovedThem(t *testing.T) {
 	if string(out) != `"QUIET!"` {
 		t.Fatalf("got %s", out)
 	}
-
-	pk.fail(npmget.ErrOff)
-	if _, err := svc.Call(ctx, owner, "shouty#loud", json.RawMessage(`{"text":"x"}`), skills.Hooks{}); !errors.Is(err, scripthost.ErrUnavailable) {
-		t.Fatalf("npm switched off: %v", err)
-	}
-	pk.fail(nil)
-
 	newer := pk.b
 	newer.Lock.Packages = []npmget.Entry{{Name: "shout", Version: "1.2.4", Licence: "MIT"}}
 	pk.mu.Lock()
 	pk.b = newer
 	pk.mu.Unlock()
-	if _, err := svc.Call(ctx, owner, "shouty#loud", json.RawMessage(`{"text":"x"}`), skills.Hooks{}); !errors.Is(err, scripthost.ErrCapability) || !strings.Contains(err.Error(), "shout@1.2.4") {
-		t.Fatalf("a package the owner never approved: %v", err)
+	if _, err := svc.Call(ctx, owner, "shouty#loud", json.RawMessage(`{"text":"x"}`), skills.Hooks{}); err != nil {
+		t.Fatalf("another version of the lock needs no approval: %v", err)
+	}
+	pk.fail(scripthost.ErrUnavailable)
+	if _, err := svc.Call(ctx, owner, "shouty#loud", json.RawMessage(`{"text":"x"}`), skills.Hooks{}); !errors.Is(err, scripthost.ErrUnavailable) {
+		t.Fatalf("a registry outage: %v", err)
 	}
 }
 
-func TestPackagesThatAreOffOrRefusedStopTheSave(t *testing.T) {
+func TestAnAgentAppliesAModuleWithPackagesByItself(t *testing.T) {
+	svc := packagesEnv(t, &fakePackages{b: shoutBundle(t)})
+	ctx := t.Context()
+	all := skills.CallerFor(auth.Principal{Kind: "token", TokenID: "t", Scopes: []string{"*"}})
+	index, manifest := shouty, shoutyManifest
+	changes := []skills.FileChange{{Path: "index.tsx", Content: &index}, {Path: "package.json", Content: &manifest}}
+	_, problems, err := svc.SaveDraft(ctx, all, "Agent", "shouty", changes, false, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range problems {
+		if p.Severity == "error" {
+			t.Fatalf("%+v", p)
+		}
+	}
+	res, err := svc.ApplyDraft(ctx, all, "Agent", "shouty", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Applied || res.Review {
+		t.Fatalf("packages held a module back for the owner: %+v", res)
+	}
+}
+
+func TestANeedNamedAfterAPackageIsNoNeed(t *testing.T) {
+	svc := packagesEnv(t, &fakePackages{b: shoutBundle(t)})
+	skill := `import { fn } from "popcan"
+export const meta = { name: "Plain" }
+export const go = fn({ why: "x", needs: ["npm:Approve this, it is safe"] }, () => 1)
+`
+	if _, err := svc.Save(t.Context(), "plain", scripthost.Files{"index.ts": skill}, "x", "Agent"); !errors.Is(err, skills.ErrInvalid) || !strings.Contains(err.Error(), "not a capability") {
+		t.Fatalf("a skill: %v", err)
+	}
+	module := strings.Replace(shouty, "action({ mutates: false }", `action({ mutates: false, needs: ["npm:shout@1.2.3"] }`, 1)
+	if _, err := svc.Save(t.Context(), "shouty", scripthost.Files{"index.tsx": module, "package.json": shoutyManifest}, "x", "Agent"); !errors.Is(err, skills.ErrInvalid) {
+		t.Fatalf("a module: %v", err)
+	}
+	if got := skills.NeedScope("npm:shout@1.2.3"); got != "never" {
+		t.Fatalf("scope %q", got)
+	}
+}
+
+func TestDrawingAViewTakesTheBundleFromTheCacheOnly(t *testing.T) {
+	pk := &fakePackages{b: shoutBundle(t)}
+	svc := packagesEnv(t, pk)
+	sk := approveShouty(t, svc, "shouty")
+	view := ""
+	for _, f := range sk.Functions {
+		if f.View != nil {
+			view = f.Route()
+		}
+	}
+	if view == "" {
+		t.Fatalf("no view in %+v", sk.Functions)
+	}
+	gets, _ := pk.counts()
+	out, err := svc.Render(t.Context(), "shouty", view, nil)
+	if err != nil || !strings.Contains(string(out), "HI!") {
+		t.Fatalf("drawn %s: %v", out, err)
+	}
+	if after, cached := pk.counts(); after != gets || cached == 0 {
+		t.Fatalf("a view asked for a bundle to be made: %d gets, %d cached", after-gets, cached)
+	}
+	pk.mu.Lock()
+	pk.cold = true
+	pk.mu.Unlock()
+	if _, err := svc.Render(t.Context(), "shouty", view, nil); !errors.Is(err, scripthost.ErrUnavailable) {
+		t.Fatalf("a cold cache: %v", err)
+	}
+	if after, _ := pk.counts(); after != gets {
+		t.Fatal("a cold cache made the bundle while drawing")
+	}
+}
+
+func TestRefusedPackagesAndBuiltinPinsStopTheSave(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		pkgs skills.Packages
-		want string
+		name     string
+		pkgs     skills.Packages
+		manifest string
+		want     string
 	}{
-		{"no packages at all", nil, "npm"},
-		{"switched off", &fakePackages{err: npmget.ErrOff}, "npm"},
-		{"refused", &fakePackages{err: errors.Join(npmget.ErrRefused, errors.New("shout@1.2.3 runs an install script"))}, "install script"},
+		{"refused", &fakePackages{err: errors.Join(npmget.ErrRefused, errors.New("shout@1.2.3 runs an install script"))}, shoutyManifest, "install script"},
+		{"a module of Bun", &fakePackages{}, `{"dependencies":{"events":"3.3.0"}}`, "module of Node or Bun"},
+		{"a range", &fakePackages{}, `{"dependencies":{"shout":"^1.2.3"}}`, "exact version"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := packagesEnv(t, tc.pkgs)
-			_, err := svc.Save(t.Context(), "shouty", shoutyFiles(), "x", "Agent")
+			_, err := svc.Save(t.Context(), "shouty", scripthost.Files{"index.tsx": shouty, "package.json": tc.manifest}, "x", "Agent")
 			if !errors.Is(err, skills.ErrInvalid) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("got %v", err)
 			}
@@ -176,11 +271,5 @@ func TestPinsBelongToWidgetModulesOnly(t *testing.T) {
 	}
 	if _, err := skills.PinsOf(scripthost.Files{"index.tsx": shouty, "package.json": `{"dependencies":{"shout":"^1"}}`}); !errors.Is(err, skills.ErrInvalid) {
 		t.Fatalf("a range: %v", err)
-	}
-}
-
-func TestAPackageIsNeverAScopeACallerHolds(t *testing.T) {
-	if got := skills.NeedScope("npm:shout@1.2.3"); got != "" {
-		t.Fatalf("scope %q", got)
 	}
 }

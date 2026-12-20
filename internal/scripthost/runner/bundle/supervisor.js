@@ -29,6 +29,9 @@ var refuse = (text) => {
 function validName(name) {
   return name.length <= 214 && NAME.test(name) && !name.startsWith("popcan");
 }
+function builtin(name) {
+  return name === "bun" || name.startsWith("bun:") || BUILTIN.has(name.replace(/^node:/, ""));
+}
 function packageOf(path) {
   if (!path.startsWith(MODULES) || path.length > MAX_PATH || /[\\\0:]/.test(path) || path.split("/").some((s) => s === "" || s === "." || s === ".."))
     return;
@@ -49,9 +52,12 @@ function checkRequest(req) {
     refuse("bundle: between 1 and 40 imports");
   if (new Set(imports).size !== imports.length)
     refuse("bundle: an import is named twice");
-  for (let name of imports)
+  for (let name of imports) {
     if (typeof name !== "string" || !validName(name))
       refuse(`bundle: ${JSON.stringify(name)} is not a package name`);
+    if (builtin(name))
+      refuse(`bundle: ${name} is a module of Node or Bun, not a package to pin`);
+  }
   let files = Object.entries(req.files ?? {});
   if (files.length > MAX_FILES)
     refuse("bundle: too many files");
@@ -130,17 +136,15 @@ var vet = {
 function shown(log, dir) {
   return String(log).replaceAll(`${dir}/`, "").replaceAll(dir, "").slice(0, 400);
 }
-async function readFrame() {
-  let buf = new Uint8Array;
-  for await (let chunk of Bun.stdin.stream()) {
-    let next = new Uint8Array(buf.length + chunk.length);
-    if (next.set(buf), next.set(chunk, buf.length), buf = next, buf.length < 4)
-      continue;
-    let size = new DataView(buf.buffer).getUint32(0);
-    if (size > MAX_FRAME)
-      refuse("bundle: frame too large");
-    if (buf.length >= 4 + size)
-      return JSON.parse((/* @__PURE__ */ new TextDecoder()).decode(buf.subarray(4, 4 + size)));
+async function readFrame(input) {
+  let chunks = [], total = 0, size = -1;
+  for await (let chunk of input) {
+    if (chunks.push(chunk), total += chunk.length, size < 0 && total >= 4) {
+      if (size = Buffer.concat(chunks, 4).readUInt32BE(0), size > MAX_FRAME)
+        refuse("bundle: frame too large");
+    }
+    if (size >= 0 && total >= 4 + size)
+      return JSON.parse((/* @__PURE__ */ new TextDecoder()).decode(Buffer.concat(chunks, total).subarray(4, 4 + size)));
   }
   return refuse("bundle: no request");
 }
@@ -151,7 +155,7 @@ function frame(v) {
 async function serve(dir) {
   let done;
   try {
-    done = { kind: "done", value: { code: await bundle(await readFrame(), dir) } };
+    done = { kind: "done", value: { code: await bundle(await readFrame(Bun.stdin.stream()), dir) } };
   } catch (e) {
     done = { kind: "done", err: { text: e instanceof Refusal ? e.message : `bundle: ${String(e?.message ?? e).slice(0, MAX_TEXT)}`, kinds: [e instanceof Refusal ? "invalid" : "panic"] } };
   }

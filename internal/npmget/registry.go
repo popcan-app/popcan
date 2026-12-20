@@ -3,16 +3,21 @@ package npmget
 import (
 	"context"
 	"crypto/sha512"
+	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
@@ -45,11 +50,29 @@ func newRegistry(raw string, client *http.Client) (registry, error) {
 	}
 	u, _ := url.Parse(strings.TrimSuffix(raw, "/"))
 	if client == nil {
-		client = &http.Client{Timeout: requestTimeout}
+		client = publicClient()
 	}
 	c := *client
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return registry{base: u, client: &c}, nil
+}
+
+var errPrivate = errors.New("the registry resolves to a private, loopback, link-local or reserved address, which is never reached")
+
+// publicClient reaches public addresses only, like agents' fetch: a registry the owner sets cannot point the server
+// at its own network.
+func publicClient() *http.Client {
+	d := &net.Dialer{Timeout: 10 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
+		ap, err := netip.ParseAddrPort(address)
+		if err != nil || network != "tcp4" && network != "tcp6" || fetch.PrivateAddr(ap.Addr()) {
+			return errPrivate
+		}
+		return nil
+	}}
+	return &http.Client{Timeout: requestTimeout, Transport: &http.Transport{
+		DialContext: d.DialContext, Proxy: nil, TLSHandshakeTimeout: 10 * time.Second,
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, MaxResponseHeaderBytes: 64 << 10, ForceAttemptHTTP2: true,
+	}}
 }
 
 func (g registry) open(ctx context.Context, u string) (*http.Response, error) {
@@ -59,7 +82,10 @@ func (g registry) open(ctx context.Context, u string) (*http.Response, error) {
 	}
 	req.Header.Set("Accept", "application/json")
 	resp, err := g.client.Do(req)
-	if err != nil {
+	switch {
+	case errors.Is(err, errPrivate):
+		return nil, fmt.Errorf("%w: %w", ErrRefused, errPrivate)
+	case err != nil:
 		return nil, fmt.Errorf("%w: the registry does not answer", scripthost.ErrUnavailable)
 	}
 	return resp, nil

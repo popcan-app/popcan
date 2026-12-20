@@ -246,7 +246,7 @@ func (s *Service) drawWith(ctx context.Context, slug string, g Grant, files scri
 	}
 	lim := s.limits
 	lim.Timeout, lim.MaxHostCalls, lim.MaxValueBytes = ViewTimeout, maxViewCalls, maxViewBytes
-	out, err := s.host.Call(ctx, files, "index.ts", g.Function.Name, in, false, scripthost.Env{
+	out, err := s.host.Call(cachedOnly(ctx), files, "index.ts", g.Function.Name, in, false, scripthost.Env{
 		Modules: map[string]scripthost.Module{"db": data}, Granted: g.Needs, Now: s.now, Limits: lim, Slug: slug,
 	})
 	if err != nil {

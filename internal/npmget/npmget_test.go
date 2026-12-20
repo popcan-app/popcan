@@ -24,6 +24,7 @@ import (
 	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/store/storetest"
 )
 
@@ -162,7 +163,7 @@ type env struct {
 	b   *bundler
 	svc *npmget.Service
 	dir string
-	on  *bool
+	q   *db.Queries
 }
 
 func newEnv(t *testing.T, cache int64) env {
@@ -173,7 +174,6 @@ func newEnv(t *testing.T, cache int64) env {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	reg := newRegistry(t)
-	on := true
 	b := &bundler{}
 	dir := filepath.Join(t.TempDir(), "npm")
 	var clock sync.Mutex
@@ -186,23 +186,73 @@ func newEnv(t *testing.T, cache int64) env {
 			tick = tick.Add(time.Second)
 			return tick
 		},
-		Settings: func(context.Context) npmget.Settings { return npmget.Settings{Enabled: on, Registry: reg.srv.URL} },
+		Registry: func(context.Context) string { return reg.srv.URL },
 	})
-	return env{reg: reg, b: b, svc: svc, dir: dir, on: &on}
+	return env{reg: reg, b: b, svc: svc, dir: dir, q: st.Q}
 }
 
-func TestPackagesAreOffUnlessTheOwnerTurnsThemOn(t *testing.T) {
-	if _, err := npmget.New(npmget.Options{}).Get(t.Context(), npmget.Pins{"a": "1.0.0"}); !errors.Is(err, npmget.ErrOff) {
-		t.Fatalf("got %v", err)
-	}
+func TestPackagesNeedNoSwitch(t *testing.T) {
 	e := newEnv(t, 0)
-	*e.on = false
 	e.reg.add("a", "1.0.0", nil)
-	if _, err := e.svc.Get(t.Context(), npmget.Pins{"a": "1.0.0"}); !errors.Is(err, npmget.ErrOff) {
-		t.Fatalf("got %v", err)
+	if _, err := e.svc.Get(t.Context(), npmget.Pins{"a": "1.0.0"}); err != nil {
+		t.Fatal(err)
 	}
-	if hits := e.reg.taken(); len(hits) != 0 {
-		t.Fatalf("the registry was asked while off: %v", hits)
+}
+
+func TestCachedNeverReachesTheRegistryOrTheBundler(t *testing.T) {
+	e := newEnv(t, 0)
+	e.reg.add("a", "1.0.0", nil)
+	pins := npmget.Pins{"a": "1.0.0"}
+	if _, err := e.svc.Cached(t.Context(), pins); !errors.Is(err, npmget.ErrNotReady) || !errors.Is(err, scripthost.ErrUnavailable) {
+		t.Fatalf("a bundle never made: %v", err)
+	}
+	if hits := e.reg.taken(); len(hits) != 0 || len(e.b.calls) != 0 {
+		t.Fatalf("Cached reached out: %v, %d bundles", hits, len(e.b.calls))
+	}
+	made, err := e.svc.Get(t.Context(), pins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.reg.taken()
+	got, err := e.svc.Cached(t.Context(), pins)
+	if err != nil || got.Code != made.Code || got.SHA256 != made.SHA256 {
+		t.Fatalf("a kept bundle: %v", err)
+	}
+	if err := os.Remove(filepath.Join(e.dir, made.SHA256+".js")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Cached(t.Context(), pins); !errors.Is(err, npmget.ErrNotReady) {
+		t.Fatalf("a dropped bundle: %v", err)
+	}
+	if hits := e.reg.taken(); len(hits) != 0 || len(e.b.calls) != 1 {
+		t.Fatalf("Cached made a dropped bundle again: %v, %d bundles", hits, len(e.b.calls))
+	}
+}
+
+func TestAKeptBundleIsReadFromMemoryAndItsUseWrittenSeldom(t *testing.T) {
+	e := newEnv(t, 0)
+	e.reg.add("a", "1.0.0", nil)
+	pins := npmget.Pins{"a": "1.0.0"}
+	made, err := e.svc.Get(t.Context(), pins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, err := e.q.GetNpmLock(t.Context(), pins.Key())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.dir, made.SHA256+".js"), []byte(strings.Repeat("x", len(made.Code))), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 5 {
+		got, err := e.svc.Cached(t.Context(), pins)
+		if err != nil || got.Code != made.Code {
+			t.Fatalf("the bundle was not read from memory: %v", err)
+		}
+	}
+	again, err := e.q.GetNpmLock(t.Context(), pins.Key())
+	if err != nil || again.UsedAt != row.UsedAt {
+		t.Fatalf("a use within the hour was written: %v, %d -> %d", err, row.UsedAt, again.UsedAt)
 	}
 }
 
@@ -224,9 +274,9 @@ func TestPinsResolveToAVettedLockAndOneBundle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := strings.Join(b.Lock.Needs(), " ")
-	if got != "npm:@x/peer@1.4.0 npm:units@2.1.0 npm:weather@1.0.0" {
-		t.Fatalf("needs %s", got)
+	got := strings.Join(b.Lock.Versions(), " ")
+	if got != "@x/peer@1.4.0 units@2.1.0 weather@1.0.0" {
+		t.Fatalf("versions %s", got)
 	}
 	if strings.Join(b.Lock.Imports, ",") != "weather" || b.Lock.Packages[2].Dependencies["units"] != "2.1.0" {
 		t.Fatalf("lock %+v", b.Lock)
@@ -270,8 +320,8 @@ func TestALockIsMadeOnceAndKeptBundlesNeedNoRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(made.Lock.Needs(), " ") != "npm:a@1.0.0 npm:b@1.0.0" || len(e.b.calls) != 2 {
-		t.Fatalf("the lock changed when its bundle was made again: %v", made.Lock.Needs())
+	if strings.Join(made.Lock.Versions(), " ") != "a@1.0.0 b@1.0.0" || len(e.b.calls) != 2 {
+		t.Fatalf("the lock changed when its bundle was made again: %v", made.Lock.Versions())
 	}
 	for _, h := range e.reg.taken() {
 		if !strings.HasSuffix(h, ".tgz") {
@@ -395,8 +445,8 @@ func TestTwoRangesSettleOnAVersionBothAllow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(b.Lock.Needs(), "npm:x@1.2.5") {
-		t.Fatalf("got %v", b.Lock.Needs())
+	if !slices.Contains(b.Lock.Versions(), "x@1.2.5") {
+		t.Fatalf("got %v", b.Lock.Versions())
 	}
 }
 

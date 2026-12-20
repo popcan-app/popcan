@@ -63,6 +63,9 @@ func TestSettingsAPI(t *testing.T) {
 		{http.MethodDelete, "approvals.payLimit", "", 428},
 		{http.MethodDelete, "approvals.payDayLimit", "", 428},
 		{http.MethodPut, "approvals.payCurrency", "USD", 428},
+		{http.MethodPut, "npm.registry", "https://mirror.example", 428},
+		{http.MethodPut, "npm.registry", "https://registry.npmjs.org", 204},
+		{http.MethodPut, "npm.enabled", "true", 404},
 	} {
 		if c, b := e.Do(tc.method, "/api/v1/settings/"+tc.key, `{"value":"`+tc.value+`"}`); c != tc.want {
 			t.Errorf("%s %s %q: %d %s", tc.method, tc.key, tc.value, c, b)
@@ -77,7 +80,7 @@ func TestSettingsAPI(t *testing.T) {
 	}
 	_, tok, _ := e.Auth.CreateAPIToken(context.Background(), "admin", []string{"settings.write", "settings.read"})
 	e.Token = tok
-	for _, key := range []string{"agent.consent", "agent.deviceControl", "test.secret", "agent.rules", "agent.blockRisky", "approvals.auto", "approvals.pays", "approvals.payLimit", "approvals.payDayLimit", "approvals.payCurrency", "sandbox.enabled", "npm.enabled", "npm.registry"} {
+	for _, key := range []string{"agent.consent", "agent.deviceControl", "test.secret", "agent.rules", "agent.blockRisky", "approvals.auto", "approvals.pays", "approvals.payLimit", "approvals.payDayLimit", "approvals.payCurrency", "sandbox.enabled", "npm.registry"} {
 		if c, _ := e.Do(http.MethodPut, "/api/v1/settings/"+key, `{"value":"false"}`); c != 403 {
 			t.Fatalf("token changed %s: %d", key, c)
 		}

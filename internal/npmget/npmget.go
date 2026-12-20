@@ -1,5 +1,5 @@
-// Package npmget gives widget modules npm packages the owner allowed: resolved from exact pins, vetted, fetched
-// with their integrity checked and bundled without a network by the supervisor of popcan-app/agents (DECISIONS 216).
+// Package npmget gives widget modules the packages they pin, always: resolved from exact pins, vetted, fetched
+// with their integrity checked and bundled by Bun without a network in popcan-app/agents (DECISIONS 216, 219).
 package npmget
 
 import (
@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -28,16 +29,20 @@ const (
 	MaxCache = 512 << 20
 	// MaxPrepare is how long resolving and downloading a module's packages may take.
 	MaxPrepare = 5 * time.Minute
-	// Enabled and Registry are the settings: npm packages are off until the owner turns them on.
-	Enabled  = "npm.enabled"
+	// Registry is the setting that names the registry or mirror packages come from.
 	Registry = "npm.registry"
+	// MaxMemory is how many bytes of checked bundles stay in memory, so drawing a view reads no file.
+	MaxMemory = 32 << 20
+	// touchEvery is how stale the last use of a lock may get before it is written again.
+	touchEvery = time.Hour
 
 	lockVersion = 1
 )
 
 var (
-	ErrOff       = errors.New("npmget: npm packages are off; the owner turns them on in Settings, Agent")
-	ErrRefused   = errors.New("npmget: refused")
+	ErrRefused = errors.New("npmget: refused")
+	// ErrNotReady is a bundle that is not made yet where none may be made, as when a view is drawn.
+	ErrNotReady  = fmt.Errorf("%w: the packages of this module are not bundled yet", scripthost.ErrUnavailable)
 	ErrNotFound  = fmt.Errorf("%w", ErrRefused)
 	ErrYoung     = fmt.Errorf("%w", ErrRefused)
 	ErrConflict  = fmt.Errorf("%w", ErrRefused)
@@ -53,19 +58,16 @@ type Bundler interface {
 	Bundle(ctx context.Context, imports []string, files map[string][]byte) (string, error)
 }
 
-type Settings struct {
-	Enabled  bool
-	Registry string
-}
-
 type Options struct {
 	// Dir keeps the bundles, $POPCAN_DATA/npm.
-	Dir      string
-	Q        *db.Queries
-	Settings func(context.Context) Settings
+	Dir string
+	Q   *db.Queries
+	// Registry names the registry the owner set, DefaultRegistry when empty.
+	Registry func(context.Context) string
 	Bundler  Bundler
-	Client   *http.Client
-	Now      func() time.Time
+	// Client is for tests; without it the registry is reached on public addresses only.
+	Client *http.Client
+	Now    func() time.Time
 	// Cache is how many bytes of bundles are kept, MaxCache when 0.
 	Cache int64
 }
@@ -87,12 +89,11 @@ type Lock struct {
 	Packages []Entry  `json:"packages"`
 }
 
-// Needs are what every function of the module needs for the lock: npm:<name>@<version> of each package, so a
-// new package or version waits for the owner like any new need.
-func (l Lock) Needs() []string {
+// Versions are the packages of the lock as name@version, in order.
+func (l Lock) Versions() []string {
 	out := make([]string, 0, len(l.Packages))
 	for _, e := range l.Packages {
-		out = append(out, Need(e.Name, e.Version))
+		out = append(out, e.Name+"@"+e.Version)
 	}
 	slices.Sort(out)
 	return out
@@ -105,11 +106,17 @@ type Bundle struct {
 	SHA256 string
 }
 
+type held struct {
+	mu sync.Mutex
+	n  int
+}
+
 type Service struct {
 	o     Options
 	mu    sync.Mutex
-	keys  map[string]*sync.Mutex
+	keys  map[string]*held
 	build chan struct{}
+	mem   memory
 }
 
 func New(o Options) *Service {
@@ -119,65 +126,110 @@ func New(o Options) *Service {
 	if o.Cache <= 0 {
 		o.Cache = MaxCache
 	}
-	return &Service{o: o, keys: map[string]*sync.Mutex{}, build: make(chan struct{}, 1)}
+	return &Service{o: o, keys: map[string]*held{}, build: make(chan struct{}, 1), mem: memory{most: MaxMemory, code: map[string]string{}}}
 }
 
-func (s *Service) Settings(ctx context.Context) Settings {
-	if s == nil || s.o.Settings == nil {
-		return Settings{}
+func (s *Service) registry(ctx context.Context) string {
+	if s.o.Registry == nil {
+		return ""
 	}
-	return s.o.Settings(ctx)
+	return s.o.Registry(ctx)
 }
 
+// hold lets one caller at a time work on the pins of key; the entry goes when nobody holds or waits for it.
 func (s *Service) hold(key string) func() {
 	s.mu.Lock()
-	m := s.keys[key]
-	if m == nil {
-		m = &sync.Mutex{}
-		s.keys[key] = m
+	h := s.keys[key]
+	if h == nil {
+		h = &held{}
+		s.keys[key] = h
 	}
+	h.n++
 	s.mu.Unlock()
-	m.Lock()
-	return m.Unlock
+	h.mu.Lock()
+	return func() {
+		h.mu.Unlock()
+		s.mu.Lock()
+		if h.n--; h.n == 0 {
+			delete(s.keys, key)
+		}
+		s.mu.Unlock()
+	}
 }
 
 // Get gives the bundle of pins: from the cache, else made again from its lock, else resolved, vetted, fetched and
 // bundled for the first time. Only one bundle is made at a time.
 func (s *Service) Get(ctx context.Context, pins Pins) (Bundle, error) {
-	set := s.Settings(ctx)
-	if !set.Enabled {
-		return Bundle{}, ErrOff
-	}
 	if len(pins) == 0 {
 		return Bundle{}, fmt.Errorf("%w: no packages", ErrRefused)
 	}
 	key := pins.Key()
 	defer s.hold(key)()
-	row, err := s.o.Q.GetNpmLock(ctx, key)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-	case err != nil:
+	lock, row, found, err := s.kept(ctx, key)
+	if err != nil {
 		return Bundle{}, err
-	default:
-		var lock Lock
-		if err := json.Unmarshal([]byte(row.Lock), &lock); err != nil || lock.Version != lockVersion {
-			return Bundle{}, fmt.Errorf("%w: the kept lock cannot be read", ErrRefused)
+	}
+	if found {
+		if b, ok := s.cached(ctx, key, lock, row); ok {
+			return b, nil
 		}
-		if code, ok := s.read(row.Bundle); ok {
-			_ = s.o.Q.TouchNpmLock(ctx, db.TouchNpmLockParams{UsedAt: s.o.Now().UnixMilli(), Pins: key})
-			return Bundle{Lock: lock, Code: code, SHA256: row.Bundle}, nil
-		}
-		return s.make(ctx, set, key, lock, row.CreatedAt)
+		return s.make(ctx, key, lock, row.CreatedAt)
 	}
 	if err := s.wait(ctx); err != nil {
 		return Bundle{}, err
 	}
-	lock, err := s.lock(ctx, set, pins)
+	lock, err = s.lock(ctx, pins)
 	<-s.build
 	if err != nil {
 		return Bundle{}, err
 	}
-	return s.make(ctx, set, key, lock, s.o.Now().UnixMilli())
+	return s.make(ctx, key, lock, s.o.Now().UnixMilli())
+}
+
+// Cached gives the bundle of pins only when it is made and kept: it never reaches the registry or the bundler and
+// never waits for a bundle being made. Anything else is ErrNotReady, an outage of the caller.
+func (s *Service) Cached(ctx context.Context, pins Pins) (Bundle, error) {
+	if len(pins) == 0 {
+		return Bundle{}, fmt.Errorf("%w: no packages", ErrRefused)
+	}
+	key := pins.Key()
+	lock, row, found, err := s.kept(ctx, key)
+	if err != nil {
+		return Bundle{}, err
+	}
+	if !found {
+		return Bundle{}, ErrNotReady
+	}
+	if b, ok := s.cached(ctx, key, lock, row); ok {
+		return b, nil
+	}
+	return Bundle{}, ErrNotReady
+}
+
+func (s *Service) kept(ctx context.Context, key string) (Lock, db.NpmLock, bool, error) {
+	row, err := s.o.Q.GetNpmLock(ctx, key)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return Lock{}, row, false, nil
+	case err != nil:
+		return Lock{}, row, false, err
+	}
+	var lock Lock
+	if err := json.Unmarshal([]byte(row.Lock), &lock); err != nil || lock.Version != lockVersion {
+		return Lock{}, row, false, fmt.Errorf("%w: the kept lock cannot be read", ErrRefused)
+	}
+	return lock, row, true, nil
+}
+
+func (s *Service) cached(ctx context.Context, key string, lock Lock, row db.NpmLock) (Bundle, bool) {
+	code, ok := s.read(row.Bundle)
+	if !ok {
+		return Bundle{}, false
+	}
+	if now := s.o.Now(); now.Sub(time.UnixMilli(row.UsedAt)) >= touchEvery {
+		_ = s.o.Q.TouchNpmLock(ctx, db.TouchNpmLockParams{UsedAt: now.UnixMilli(), Pins: key})
+	}
+	return Bundle{Lock: lock, Code: code, SHA256: row.Bundle}, true
 }
 
 func (s *Service) wait(ctx context.Context) error {
@@ -190,10 +242,10 @@ func (s *Service) wait(ctx context.Context) error {
 }
 
 // lock resolves and vets pins without downloading anything.
-func (s *Service) lock(ctx context.Context, set Settings, pins Pins) (Lock, error) {
+func (s *Service) lock(ctx context.Context, pins Pins) (Lock, error) {
 	ctx, cancel := context.WithTimeout(ctx, MaxPrepare)
 	defer cancel()
-	reg, err := newRegistry(set.Registry, s.o.Client)
+	reg, err := newRegistry(s.registry(ctx), s.o.Client)
 	if err != nil {
 		return Lock{}, err
 	}
@@ -217,7 +269,7 @@ func (s *Service) lock(ctx context.Context, set Settings, pins Pins) (Lock, erro
 }
 
 // make downloads the packages of a lock, checks every file and has them bundled, then keeps the bundle.
-func (s *Service) make(ctx context.Context, set Settings, key string, lock Lock, created int64) (Bundle, error) {
+func (s *Service) make(ctx context.Context, key string, lock Lock, created int64) (Bundle, error) {
 	if s.o.Bundler == nil {
 		return Bundle{}, fmt.Errorf("%w: nothing here can bundle packages", ErrRefused)
 	}
@@ -225,7 +277,7 @@ func (s *Service) make(ctx context.Context, set Settings, key string, lock Lock,
 		return Bundle{}, err
 	}
 	defer func() { <-s.build }()
-	files, err := s.fetch(ctx, set, lock)
+	files, err := s.fetch(ctx, lock)
 	if err != nil {
 		return Bundle{}, err
 	}
@@ -241,6 +293,7 @@ func (s *Service) make(ctx context.Context, set Settings, key string, lock Lock,
 	if err := s.write(hash, code); err != nil {
 		return Bundle{}, err
 	}
+	s.mem.put(hash, code)
 	lb, _ := json.Marshal(lock)
 	now := s.o.Now().UnixMilli()
 	if err := s.o.Q.PutNpmLock(ctx, db.PutNpmLockParams{Pins: key, Lock: string(lb), Bundle: hash, Size: int64(len(code)), CreatedAt: created, UsedAt: now}); err != nil {
@@ -250,10 +303,10 @@ func (s *Service) make(ctx context.Context, set Settings, key string, lock Lock,
 	return Bundle{Lock: lock, Code: code, SHA256: hash}, nil
 }
 
-func (s *Service) fetch(ctx context.Context, set Settings, lock Lock) (map[string][]byte, error) {
+func (s *Service) fetch(ctx context.Context, lock Lock) (map[string][]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, MaxPrepare)
 	defer cancel()
-	reg, err := newRegistry(set.Registry, s.o.Client)
+	reg, err := newRegistry(s.registry(ctx), s.o.Client)
 	if err != nil {
 		return nil, err
 	}
@@ -280,12 +333,22 @@ func (s *Service) read(hash string) (string, bool) {
 	if len(hash) != 64 {
 		return "", false
 	}
+	if code, ok := s.mem.get(hash); ok {
+		if st, err := os.Stat(s.path(hash)); err == nil && st.Size() == int64(len(code)) {
+			return code, true
+		}
+		s.mem.drop(hash)
+	}
 	b, err := os.ReadFile(s.path(hash))
 	if err != nil {
 		return "", false
 	}
 	sum := sha256.Sum256(b)
-	return string(b), hex.EncodeToString(sum[:]) == hash
+	if hex.EncodeToString(sum[:]) != hash {
+		return "", false
+	}
+	s.mem.put(hash, string(b))
+	return string(b), true
 }
 
 func (s *Service) write(hash, code string) error {
@@ -321,7 +384,53 @@ func (s *Service) evict(ctx context.Context) {
 		}
 		_ = s.o.Q.DropNpmBundle(ctx, r.Pins)
 		if !keep[r.Bundle] {
+			s.mem.drop(r.Bundle)
 			_ = os.Remove(s.path(r.Bundle))
 		}
+	}
+}
+
+// memory keeps checked bundles by hash, the least recently used going first past most bytes.
+type memory struct {
+	mu    sync.Mutex
+	most  int
+	size  int
+	code  map[string]string
+	order []string
+}
+
+func (m *memory) get(hash string) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	code, ok := m.code[hash]
+	if ok {
+		m.order = append(slices.DeleteFunc(m.order, func(h string) bool { return h == hash }), hash)
+	}
+	return code, ok
+}
+
+func (m *memory) put(hash, code string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.code[hash]; ok || len(code) > m.most {
+		return
+	}
+	m.code[hash], m.size = code, m.size+len(code)
+	m.order = append(m.order, hash)
+	for m.size > m.most && len(m.order) > 0 {
+		old := m.order[0]
+		m.order = m.order[1:]
+		m.size -= len(m.code[old])
+		delete(m.code, old)
+	}
+}
+
+func (m *memory) drop(hash string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if code, ok := m.code[hash]; ok {
+		m.size -= len(code)
+		delete(m.code, hash)
+		m.order = slices.DeleteFunc(m.order, func(h string) bool { return h == hash })
 	}
 }

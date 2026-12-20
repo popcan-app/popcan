@@ -101,6 +101,9 @@ func TestLifecycle(t *testing.T) {
 		if home.ProgramWritable || home.Home == "" || home.Env["HTTPS_PROXY"] == "" || home.Stamp == "" {
 			t.Errorf("home %+v", home)
 		}
+		if !strings.Contains(in.Cmd[2], host.Shim) || !strings.HasPrefix(home.Env["PATH"], agentcli.ProgramDir+"/"+host.ShimDir+":") {
+			t.Errorf("no shims to bun first: %s", home.Env["PATH"])
+		}
 		if len(r.Swept) != 1 || !slices.Equal(r.Swept[0], []agentcli.Role{agentcli.RoleRun, agentcli.RoleInstall, agentcli.RoleSignIn}) {
 			t.Errorf("sweeps %v", r.Swept)
 		}

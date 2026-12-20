@@ -14,7 +14,7 @@ Status: see the phase list in [docs/PLAN.md](docs/PLAN.md). Run `make check` bef
 - `internal/store`: SQLite, goose migrations, sqlc queries (`db/` is generated)
 - `internal/views`: draws the widgets, Wallet items and pages that skills declare over their databases and stores them; it alone calls a view, and whatever shows one only reads what is stored (DECISIONS 149, 154)
 - `internal/sources`: runs the sources of widget modules (`widgets/<slug>/`) on their `every` and keeps what they answer for the views (DECISIONS 210)
-- `internal/npmget`: npm packages that widget modules pin, off by default (`npm.enabled`): resolved, vetted, fetched from one registry and bundled without a network by the agents image, locks in `npm_locks`, bundles under `$POPCAN_DATA/npm` (DECISIONS 216)
+- `internal/npmget`: packages that widget modules pin, always on and approved with the code, not one by one: resolved, vetted, fetched from one public registry and bundled by Bun without a network in the agents image, locks in `npm_locks`, bundles under `$POPCAN_DATA/npm`; views take bundles from the cache only (DECISIONS 216, 219)
 - `internal/examples`: the embedded catalogue of example modules and the docs agents read, each example checked, tested and drawn in `make check` (DECISIONS 217)
 - `internal/pagedef`, `internal/pages`: the form of a page a skill draws, and the Pages section with its buttons and questions (DECISIONS 154)
 - `internal/weather`: the weather for views, from one source, only for a place the owner chose (DECISIONS 154)

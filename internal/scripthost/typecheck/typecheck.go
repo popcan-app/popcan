@@ -17,6 +17,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 var ErrUnavailable = errors.New("typecheck: no TypeScript compiler")
@@ -172,10 +173,13 @@ func Find(exe, dir string) string {
 	return ""
 }
 
-// packageDecls declares the packages a module pins as modules of any type: their own types are not read.
+// packageDecls declares the packages a widget module pins as modules of any type: their own types are not read.
+// A skill's package.json pins nothing, as at run time.
 func packageDecls(files scripthost.Files) string {
-	src, ok := files["package.json"]
-	if !ok {
+	src, ok := files[workspace.Manifest]
+	_, skill := files[workspace.Entry]
+	_, module := files[workspace.WidgetEntry]
+	if !ok || skill || !module {
 		return ""
 	}
 	pins, err := npmget.ParsePins([]byte(src))

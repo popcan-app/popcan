@@ -127,21 +127,18 @@ func (e engine) env(env scripthost.Env, back func(string) string) scripthost.Env
 
 func (e engine) Describe(ctx context.Context, files scripthost.Files, entry string, env scripthost.Env) (scripthost.Description, error) {
 	entry, env = start(files, entry, env)
-	env, needs, err := e.packages(ctx, files, env, false)
+	env, err := e.packages(ctx, files, env, forCheck)
 	if err != nil {
 		return scripthost.Description{}, err
 	}
 	out, at, back := laidOut(files)
 	d, err := e.Engine.Describe(ctx, out, at(entry), env)
-	if err == nil && isModule(files) {
-		d.Functions = withPackages(d.Functions, needs)
-	}
 	return d, placed(err, back)
 }
 
 func (e engine) Call(ctx context.Context, files scripthost.Files, entry, fn string, params json.RawMessage, mutates bool, env scripthost.Env) (json.RawMessage, error) {
 	entry, env = start(files, entry, env)
-	env, _, err := e.packages(ctx, files, env, true)
+	env, err := e.packages(ctx, files, env, forRun)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +151,7 @@ func (e engine) Test(ctx context.Context, files scripthost.Files, testFile strin
 	if isModule(files) {
 		env.Layout = scripthost.LayoutModule
 	}
-	env, _, err := e.packages(ctx, files, env, false)
+	env, err := e.packages(ctx, files, env, forCheck)
 	if err != nil {
 		return nil, err
 	}

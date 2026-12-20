@@ -241,21 +241,21 @@ func (h *Host) container(g *agent, role agentcli.Role) agentcli.Container {
 		c.Name, c.ProgramPath, c.ProgramWritable = HomeName(id)+"-install", r.Home, true
 		return c
 	}
-	env["PATH"] = path.Join(agentcli.ProgramDir, r.Path) + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+	env["PATH"] = shimPath() + ":" + path.Join(agentcli.ProgramDir, r.Path) + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 	c.Name, c.ProgramPath, c.Home, c.HomePath = HomeName(id), agentcli.ProgramDir, homeVolume(id), r.Home
 	return c
 }
 
 func recipeStamp(r agentcli.Recipe) string {
 	b, _ := json.Marshal(r)
-	sum := sha256.Sum256(b)
+	sum := sha256.Sum256(append(b, Shim...))
 	return hex.EncodeToString(sum[:8])
 }
 
 // verify fails the install unless the program has the publisher's checksum for this machine.
 func verify(r agentcli.Recipe) string {
 	var b strings.Builder
-	b.WriteString("set -e\n" + r.Install + "\ncase \"$(uname -m)\" in\n")
+	b.WriteString("set -e\n" + r.Install + "\n" + shimInstall() + "case \"$(uname -m)\" in\n")
 	for _, m := range slices.Sorted(maps.Keys(r.Programs)) {
 		fmt.Fprintf(&b, "%s) sum=%s ;;\n", m, r.Programs[m])
 	}

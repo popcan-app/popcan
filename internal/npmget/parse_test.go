@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -65,13 +66,37 @@ func TestPinsKeyFollowsThePinsOnly(t *testing.T) {
 	}
 }
 
-func TestNeedsNameOnePackageAtOneVersion(t *testing.T) {
-	for n, want := range map[string]bool{
-		"npm:a@1.0.0": true, "npm:@s/a@1.0.0-rc.1": true, Need("@s/a", "2.0.0"): true,
-		"npm:a@^1.0.0": false, "npm:a": false, "npm:@1.0.0": false, "npm:A@1.0.0": false, "net": false, "npm:popcan@1.0.0": false,
-	} {
-		if ValidNeed(n) != want {
-			t.Errorf("%s: want %v", n, want)
+func TestModulesOfNodeAndBunCannotBePinned(t *testing.T) {
+	for _, name := range []string{"bun", "events", "buffer", "punycode", "ws", "undici", "fs", "string_decoder"} {
+		_, err := ParsePins([]byte(`{"dependencies":{"` + name + `":"1.0.0"}}`))
+		if !errors.Is(err, ErrManifest) || !strings.Contains(err.Error(), "module of Node or Bun") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if !ValidName(name) {
+			t.Errorf("%s is no longer a name the tree may carry", name)
+		}
+	}
+	if _, err := ParsePins([]byte(`{"dependencies":{"eventemitter3":"5.0.1","@scope/events":"1.0.0","bunyan":"1.8.15"}}`)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheBuiltinsAreBunsOwn(t *testing.T) {
+	bun, err := exec.LookPath("bun")
+	if err != nil {
+		t.Skip("no bun")
+	}
+	out, err := exec.CommandContext(t.Context(), bun, "-e", `console.log(require("node:module").builtinModules.join("\n"))`).Output()
+	if err != nil {
+		t.Skip("bun did not run")
+	}
+	for m := range strings.FieldsSeq(string(out)) {
+		m = strings.TrimPrefix(m, "node:")
+		if strings.ContainsAny(m, "/:") || !ValidName(m) {
+			continue
+		}
+		if !Builtin(m) {
+			t.Errorf("Bun has %s, which is not in builtins", m)
 		}
 	}
 }

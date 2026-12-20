@@ -8205,7 +8205,7 @@ function toTsx(src, check) {
 }
 
 // src/natives.ts
-var { mkdirSync, readSync, writeFileSync, writeSync } = process.getBuiltinModule("node:fs");
+var { mkdirSync, readSync, writeFileSync, writeSync } = process.getBuiltinModule("node:fs"), { builtinModules } = process.getBuiltinModule("node:module");
 
 // src/wire.ts
 var VERSION = 2, MIN_VERSION = 1, MAX_FRAME = 33554432;
@@ -10515,7 +10515,7 @@ function fetchShim(http) {
 }
 
 // src/session.ts
-var PAGES = "popcan/pages", WIDGETS = "popcan/widgets", SDK = /* @__PURE__ */ new Set(["popcan", "popcan/test", WIDGETS, PAGES, "popcan/jsx-runtime", "popcan/jsx-dev-runtime"]), FIT = "fit", DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js", NPM_FILE = ".popcan/npm.js", MAX_NPM = 4194304, NPM_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/, INDEX2 = ["index.tsx", "index.ts"], WRITES2 = /* @__PURE__ */ new Set(["db.exec", "db.batch"]);
+var PAGES = "popcan/pages", WIDGETS = "popcan/widgets", SDK = /* @__PURE__ */ new Set(["popcan", "popcan/test", WIDGETS, PAGES, "popcan/jsx-runtime", "popcan/jsx-dev-runtime"]), FIT = "fit", DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js", NPM_FILE = ".popcan/npm.js", MAX_NPM = 4194304, NPM_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/, INDEX2 = ["index.tsx", "index.ts"], BUILTIN = /* @__PURE__ */ new Set(["bun", ...builtinModules.map((m) => m.replace(/^node:/, ""))]), WRITES2 = /* @__PURE__ */ new Set(["db.exec", "db.batch"]);
 
 class Session {
   #wire;
@@ -10844,9 +10844,12 @@ function packages(req) {
   if (!Array.isArray(npm.imports) || typeof npm.code !== "string" || Buffer.byteLength(npm.code) > MAX_NPM)
     throw failure("tooLarge", "packages");
   let names = new Set(npm.imports);
-  for (let name of names)
+  for (let name of names) {
     if (typeof name !== "string" || name.length > 214 || !NPM_NAME.test(name) || SDK.has(name) || name.startsWith("popcan"))
       throw failure("badPath", "package name");
+    if (BUILTIN.has(name))
+      throw failure("badPath", `${name} is a module of Node or Bun, not a package`);
+  }
   return names;
 }
 function shown(v) {
