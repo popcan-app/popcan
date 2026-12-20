@@ -16,6 +16,7 @@ import { SkillDiffCard } from "./skill-diff"
 import { Unreadable } from "./unreadable"
 import { WalletCard } from "./wallet"
 import { WidgetPreviewCard } from "./widget-preview"
+import { OwnPage, OwnWidget } from "./live-panel"
 
 // The form itself stands under the chat with the other requests (pages/agent-approval.tsx).
 function OwnSignIn({ data }: CardProps) {
@@ -44,6 +45,8 @@ const cards = new Map<string, ComponentType<CardProps>>([
   ["skill-diff", SkillDiffCard],
   ["wallet", WalletCard],
   ["widget-preview", WidgetPreviewCard],
+  ["widget", OwnWidget],
+  ["page", OwnPage],
 ])
 
 const result = (r: CardResult): CardToolResult => ({ text: r.text, data: r.card?.data, images: r.images })

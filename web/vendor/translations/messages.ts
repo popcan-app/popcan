@@ -1781,6 +1781,14 @@ export type MessageKey =
   | "cards.edit.conflicts"
   | "cards.edit.note"
   | "cards.edit.title"
+  | "cards.live.imagesNote"
+  | "cards.live.inPanel"
+  | "cards.live.openPage"
+  | "cards.live.openWidget"
+  | "cards.live.ownerOnly"
+  | "cards.live.page"
+  | "cards.live.stopped"
+  | "cards.live.widget"
   | "cards.open"
   | "cards.repair.cause"
   | "cards.repair.decides"
@@ -7254,6 +7262,9 @@ export interface MessageArgs {
   "cards.diff.moreFiles": { count: number }
   "cards.diff.title": { name: string | number }
   "cards.edit.changed": { count: number }
+  "cards.live.inPanel": { name: string | number }
+  "cards.live.page": { title: string | number }
+  "cards.live.widget": { title: string | number }
   "cards.repair.status": { status: "asked" | "declined" | "fixed" | "flaky" | "running" | "unfixed" | (string & {}) }
   "cards.repair.title": { ref: string | number }
   "cards.repair.verdict": { verdict: "fixed" | "owner" | "unfixed" | "upstream" | (string & {}) }

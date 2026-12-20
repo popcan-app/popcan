@@ -46,6 +46,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Live, read-only screen of the phone beside the chat; a click opens the phone (not in the design) | /agent/:id | agent-chat-get, device-get | done |
 | panel: Cards of tools under their call, a widget draft with Save and a switch between web, iPhone and Android sizes (not in the design, DECISIONS 137, 140) | /agent/:id | agent-chat-get, agent-chat-card | done |
 | panel: Cards of a run with its steps, last picture and Stop, of Wallet items and of a skill's changes (not in the design, DECISIONS 144) | /agent/:id | agent-chat-get, agent-chat-card, agent-chat-card-read | done |
+| panel: Live widget and page cards in a chat, read again while open and pressed with the owner's session; tables, questions and captures link to Pages (not in the design, DECISIONS 212) | /agent/:id | agent-chat-get, widgets-render, widgets-tap, pages-get, pages-tap | done |
 | panel: Chats API clients open with agent_chat: who opened it, read-only, Stop (not in the design, DECISIONS 145) | /agent/:id | agent-chats, agent-chat-get, agent-chat-cancel | done |
 | panel: Mode and scopes of a new MCP client (not in the design, DECISIONS 145) | /agent | tokens-create, tokens-list | done |
 | panel: Tool output under each tool call of the history (not in the design) | /agent/:id | agent-chat-get | done |

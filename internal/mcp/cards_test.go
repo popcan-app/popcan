@@ -18,11 +18,13 @@ import (
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/toolbox"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
 const (
 	previewURI = mcp.CardURI + "widget-preview"
+	liveURI    = mcp.CardURI + "widget"
 	draft      = `{"id":"card","definition":{"title":"Card","blocks":[{"type":"code","format":"qr","value":"GL-1","label":"Card"}]}}`
 )
 
@@ -224,8 +226,13 @@ func TestCardResources(t *testing.T) {
 	e := cardSetup(t)
 	cs := e.client(t, e.token(t, "widgets.read"), showsCards)
 	l, err := cs.ListResources(t.Context(), nil)
-	if err != nil || len(l.Resources) != 1 || l.Resources[0].URI != previewURI || l.Resources[0].MIMEType != mcp.CardMIME {
+	if err != nil || len(l.Resources) != 2 {
 		t.Fatalf("%+v %v", l, err)
+	}
+	for _, r := range l.Resources {
+		if r.URI != previewURI && r.URI != liveURI || r.MIMEType != mcp.CardMIME {
+			t.Fatalf("%+v", r)
+		}
 	}
 	res, err := cs.ReadResource(t.Context(), &sdk.ReadResourceParams{URI: previewURI})
 	if err != nil || len(res.Contents) != 1 || res.Contents[0].MIMEType != mcp.CardMIME || !strings.HasPrefix(strings.ToLower(res.Contents[0].Text), "<!doctype html>") {
@@ -356,5 +363,54 @@ func TestABriefCardKeepsItsDataFromTheModel(t *testing.T) {
 	}
 	if got := call(nil); got != `[null,null]` {
 		t.Fatal(got)
+	}
+}
+
+func TestALiveWidgetIsForDevTokensAndPressedOnlyByTheOwner(t *testing.T) {
+	e := cardSetup(t)
+	if _, err := e.widgets.Define(t.Context(), "skill:shop", "orders", widgets.Definition{Title: "Orders", Blocks: widgetdef.Blocks{&widgetdef.Text{Text: "Two open"}}}); err != nil {
+		t.Fatal(err)
+	}
+	dev := e.client(t, e.token(t, "widgets.read", "widgets.write"), showsCards)
+	show, tap := toolNamed(t, dev, toolbox.WidgetShow), toolNamed(t, dev, "widget_tap")
+	if show == nil || tap == nil {
+		t.Fatal("not listed")
+	}
+	if ui, _ := show.Meta["ui"].(map[string]any); ui["resourceUri"] != liveURI {
+		t.Fatalf("%+v", show.Meta)
+	}
+	if ui, _ := tap.Meta["ui"].(map[string]any); !slices.Equal(ui["visibility"].([]any), []any{"app"}) {
+		t.Fatalf("%+v", tap)
+	}
+	res, err := dev.CallTool(t.Context(), &sdk.CallToolParams{Name: toolbox.WidgetShow, Arguments: map[string]any{"id": "orders"}})
+	if err != nil || res.IsError {
+		t.Fatalf("%v %+v", err, res)
+	}
+	card, _ := res.StructuredContent.(map[string]any)
+	if card["id"] != "orders" || card["canPress"] != false || !strings.Contains(res.Content[0].(*sdk.TextContent).Text, "Two open") {
+		t.Fatalf("%+v", card)
+	}
+	page, err := dev.ReadResource(t.Context(), &sdk.ReadResourceParams{URI: liveURI})
+	if err != nil || len(page.Contents) != 1 || page.Contents[0].MIMEType != mcp.CardMIME {
+		t.Fatal(page, err)
+	}
+	pressed, err := dev.CallTool(t.Context(), &sdk.CallToolParams{Name: "widget_tap", Arguments: map[string]any{"id": "orders", "action": "abcdefghijklmnop", "version": 1, "key": "0123456789abcdef"}})
+	if err != nil || !pressed.IsError || pressed.Content[0].(*sdk.TextContent).Text != toolbox.ErrOwnerPresses.Error() {
+		t.Fatalf("a token pressed: %v %+v", err, pressed)
+	}
+
+	_, token, _, err := e.auth.CreateOwnerToken(t.Context(), "Lite", []string{mcp.Scope, "widgets.read", "widgets.write"}, 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lite := e.client(t, token, showsCards)
+	if toolNamed(t, lite, toolbox.WidgetShow) != nil || toolNamed(t, lite, "widget_tap") != nil {
+		t.Fatal("a lite token is offered a live widget")
+	}
+	if _, err := lite.ReadResource(t.Context(), &sdk.ReadResourceParams{URI: liveURI}); err == nil {
+		t.Fatal("a lite token read the widget card")
+	}
+	if res, err := lite.CallTool(t.Context(), &sdk.CallToolParams{Name: toolbox.WidgetShow, Arguments: map[string]any{"id": "orders"}}); err == nil && !res.IsError {
+		t.Fatalf("a lite token was shown a widget: %+v", res)
 	}
 }

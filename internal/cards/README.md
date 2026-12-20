@@ -10,7 +10,7 @@ The pages of the cards Popcan shows in a chat (MCP Apps, DECISIONS 137). `make w
 
 ## Adding a card
 
-1. A React component over `CardProps` in `web/src/cards`, its `<name>.entry.tsx`, a line in `CARDS` of `web/cards.build.ts` and one in `web/src/cards/chat-cards.tsx`, so the panel's chat draws it too.
+1. A React component over `CardProps` in `web/src/cards`, its `<name>.entry.tsx`, a line in `CARDS` of `web/cards.build.ts` (`plain: true` to show Markdown's code without grammars) and one in `web/src/cards/chat-cards.tsx`, so the panel's chat draws it too.
 2. Its name in this package.
 3. `Card: &toolbox.CardSpec{Name, Calls}` on the tool and `Result.Card` in its answer; the text must say everything the card shows. A tool only the card may call gets `Group: toolbox.GroupCard` and, like any tool, its own scope.
 
@@ -37,5 +37,16 @@ They only show (DECISIONS 209).
 - `code` (`workspace_read`): the file as text, at most 24 KiB of it, from the line it was read at, and whether it came from main or the agent's draft. The panel highlights it with the kit's grammars and can copy it where the browser has a clipboard (not on plain HTTP); `nextLine` is where the card's lines stop, which is before the read's own end when the card cut them; the page for hosts shows it plain, because highlighting does not fit 1 MiB.
 - `diff` (`workspace_edit`): the files that call named, as patches against main, word by word, unified or side by side as the owner last picked (kept in the browser when the host allows it), with the draft's problems and conflicts. Hosts get the same card without the patches (`Brief`).
 - `repair` (`repair_verdict`, and `repair_card` that only the card calls, `skills.read`): the repair of the chat the card is in, with the server's status apart from the agent's verdict and whether the fix broke again. `repair_card` answers only in that chat (`chatref`), so a host outside it sees the card as it was.
+
+## The widget and page cards
+
+Live views of what exists (DECISIONS 212), for the owner's session and `dev` tokens: a lite token or a client chat is never offered their tools, so it has neither the tools nor the pages.
+
+- `widget` (`widget_show`, `widgets.read`): a widget as the Overview draws it now, in one size, from `widgets.Render` (the phone snapshot: the tree without secrets, the ids of its taps, its version). Who sees which widget is `widget_preview`'s rule: the maker, the owner, and agents of the owner for a widget a skill draws.
+- `page` (`page_show`, `data.read`): a page a skill draws, with its params, from `pages.Get`; a set never drawn answers `waiting`. Text, headings, pictures, buttons, grids, tabs and widgets are drawn; tables, questions to the agent, captures and buttons that take fields or picked rows say to open the page in Popcan.
+- Both read themselves again every 15 s while they can be seen, for half an hour or until three reads fail (`watchLive`), and say when they were read.
+- Presses: `widget_tap` and `page_press` (`GroupCard`, `widgets.write` and `data.write`) call `widgets.Tap` and `pages.Press` only for the owner's own session (`ErrOwnerPresses` for anyone else, DECISIONS 141), with a key per press; a press that opens a page answers its address. The panel's chat draws the same components (`LiveWidgetView`, `LivePageView`) but reads and presses through `widgets-render`, `widgets-tap`, `pages-get` and `pages-tap` with the panel's session, since a card's tool there runs as the agent.
+- Pictures under `/media/` come as `data:` URLs beside the answer, as for `widget_preview`.
+- Size: the page card's Markdown shows code plain, without the grammars and the code block's tabs (`plain` in `CARDS`), or it would not fit 1 MiB beside the widget kit; its tabs are plain buttons for the same reason.
 
 Strings of a card are named whole (`t("cards.run.lost")`, a map for a set): the page carries only the keys found in its script.

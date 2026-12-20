@@ -19,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mcpclient"
+	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/signin"
@@ -76,7 +77,7 @@ func (c Caller) holds(scope string) bool {
 
 // offered is the tool as this caller gets it. False is the same as no such tool.
 func (c Caller) offered(t Tool) (Tool, bool) {
-	if t.OfTask && (c.Task == "" || c.Lite || c.Client != "") {
+	if t.OfTask && (c.Task == "" || c.Lite || c.Client != "") || t.NoClients && c.Client != "" {
 		return Tool{}, false
 	}
 	if !c.Lite {
@@ -177,6 +178,8 @@ type Tool struct {
 	Lite *Lite
 	// Asks tools wait for the owner's yes before every call.
 	Asks bool
+	// NoClients tools do not exist in the chat of a client: they show the owner's widgets and pages (DECISIONS 145).
+	NoClients bool
 }
 
 // Lite is a tool as lite callers get it: never leased, and in other words or with fewer arguments where set.
@@ -458,6 +461,7 @@ func Message(err error) string {
 		tasks.ErrNotFound, tasks.ErrInvalid, tasks.ErrTooMany, tasks.ErrTooOften, tasks.ErrPromptTooOften, tasks.ErrDenied, tasks.ErrAgentDenied, tasks.ErrNoToken, tasks.ErrCron, tasks.ErrOwned, tasks.ErrFile,
 		calendar.ErrInvalid, calendar.ErrNotFound, calendar.ErrFull, contacts.ErrInvalid, contacts.ErrNotFound, contacts.ErrFull, contacts.ErrForbidden,
 		inbox.ErrInvalid, inbox.ErrNotFound, inbox.ErrNotPending, errClientButton, ErrNoChat, ErrChatBusy, ErrNoRepair,
+		ErrOwnerPresses, widgets.ErrPaused, widgets.ErrKeyUsed, pages.ErrNotFound, pages.ErrParams, pages.ErrLink, pages.ErrInvalid, pages.ErrKeyUsed,
 		agentdata.ErrInvalid, agentdata.ErrDenied, agentdata.ErrTooLarge, agentdata.ErrNotFound, agentdata.ErrFailed,
 	} {
 		if errors.Is(err, known) {

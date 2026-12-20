@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"image"
 	"slices"
-	"strings"
 
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/cards"
@@ -112,7 +111,7 @@ func (d Deps) storedWidget(ctx context.Context, c Caller, id string) (Result, er
 		return Result{}, err
 	}
 	// A widget of a skill holds what its functions read for the owner, which the caller of a lite or client chat does not.
-	if w.Owner != c.widgetOwner() && c.Kind != "owner" && (!strings.HasPrefix(w.Owner, "skill:") || c.Lite || c.Client != "") {
+	if !mayShow(c, w.Owner) {
 		return Result{}, widgets.ErrNotFound
 	}
 	res, err := jsonText(struct {

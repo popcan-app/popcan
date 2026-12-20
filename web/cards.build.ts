@@ -10,7 +10,7 @@ const web = fileURLToPath(new URL("./", import.meta.url))
 const out = join(web, "../internal/cards/static")
 const licences = join(web, "../internal/webui/static/.vite/licenses.md")
 
-const CARDS = [
+const CARDS: { name: string; title: string; plain?: boolean }[] = [
   { name: "ask", title: "Question" },
   { name: "code", title: "Code" },
   { name: "diff", title: "Changes" },
@@ -20,6 +20,8 @@ const CARDS = [
   { name: "skill-diff", title: "Skill changes" },
   { name: "wallet", title: "Wallet" },
   { name: "widget-preview", title: "Widget preview" },
+  { name: "widget", title: "Widget" },
+  { name: "page", title: "Page", plain: true },
 ]
 const MAX_BYTES = 1 << 20
 
@@ -33,6 +35,31 @@ const ownMessages: Plugin = {
       : null,
 }
 
+// Grammars and the code block's tabs do not fit beside the widget kit in 1 MiB, so such a card's Markdown shows code as
+// plain text, as the code card does for hosts.
+const plainParts: Record<string, string> = {
+  "/components/data-display/highlight.ts": [
+    "export const highlightLanguages = []",
+    "export function resolveLanguage() { return undefined }",
+    "export function highlightCode() { return undefined }",
+  ].join("\n"),
+  "/components/data-display/code-block.tsx": [
+    'import { createElement } from "react"',
+    'export const codeBlockLabels = { label: "Code", moreLines: (count) => `${count} more lines` }',
+    "export function CodeBlock({ code = '', label }) {",
+    '  return createElement("pre", { dir: "ltr", "aria-label": label, tabIndex: 0, className: "max-h-96 min-w-0 overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-xs/5 whitespace-pre" }, code)',
+    "}",
+  ].join("\n"),
+}
+const plainCode: Plugin = {
+  name: "popcan-card-plain-code",
+  enforce: "pre",
+  transform: (_, id) => {
+    const part = Object.keys(plainParts).find((end) => id.endsWith(end))
+    return part ? { code: plainParts[part] ?? "", map: null } : null
+  },
+}
+
 const known = new Set(
   [...(await Bun.file(licences).text()).matchAll(/^## (\S+) - (\S+) \(/gm)].map((m) => `${m[1]} ${m[2]}`),
 )
@@ -44,7 +71,7 @@ for (const card of CARDS) {
     configFile: false,
     logLevel: "warn",
     publicDir: false,
-    plugins: [ownMessages, react(), tailwindcss()],
+    plugins: [ownMessages, ...(card.plain ? [plainCode] : []), react(), tailwindcss()],
     build: {
       write: false,
       cssCodeSplit: false,

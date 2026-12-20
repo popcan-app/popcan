@@ -90,6 +90,8 @@ type Deps struct {
 	Store AppStore
 	// Repairs backs repair_verdict; the tool exists only when it is set.
 	Repairs Repairs
+	// Pages backs page_show and page_press; they exist only when it is set.
+	Pages Pages
 }
 
 func (d Deps) screenText(ctx context.Context) bool { return d.ScreenText == nil || d.ScreenText(ctx) }
@@ -143,6 +145,9 @@ func Default(d Deps) (*Box, error) {
 	if d.Repairs != nil {
 		tools = append(tools, repairTools(d)...)
 	}
+	if d.Pages != nil {
+		tools = append(tools, livePageTools(d)...)
+	}
 	tools = append(tools, webTools(d)...)
 	tools = append(tools, appDataTools(d)...)
 	if d.Traffic != nil {
@@ -194,6 +199,7 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Widgets != nil {
 		tools = append(tools, widgetTools(d)...)
+		tools = append(tools, liveWidgetTools(d)...)
 	}
 	if d.Wallet != nil {
 		tools = append(tools, walletTools(d)...)

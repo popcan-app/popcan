@@ -30,7 +30,7 @@ const idRe = /^[a-z0-9][a-z0-9-]{0,47}$/
 const dataImage = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/
 
 // Outside the panel /media/ is closed, so a picture is swapped for the data URL that came with the card or left out.
-function withImages(
+export function withImages(
   value: unknown,
   images: Readonly<Record<string, string>>,
   left: { out: boolean },

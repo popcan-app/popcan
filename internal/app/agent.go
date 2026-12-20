@@ -349,6 +349,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		box.Calls = a.Surfaces.Calls
 	}
 	box.Repairs = repairVerdicts{a}
+	box.Pages = livePages{a}
 	ag.Box, err = toolbox.Default(box)
 	if err != nil {
 		return err
@@ -558,6 +559,23 @@ func repairAnswered(in *inbox.Service, reps repairAnswerer) inbox.CallbackFunc {
 }
 
 // repairVerdicts reaches the repairs, which are made after the tools their chats use.
+// livePages reaches the pages, which are made after the tools.
+type livePages struct{ a *App }
+
+func (x livePages) Get(ctx context.Context, slug, name, query string) (pages.PageShown, error) {
+	if x.a.Agents.Pages == nil {
+		return pages.PageShown{}, pages.ErrNotFound
+	}
+	return x.a.Agents.Pages.Get(ctx, slug, name, query)
+}
+
+func (x livePages) Press(ctx context.Context, slug, name string, in pages.PagePress) (pages.PageAnswer, error) {
+	if x.a.Agents.Pages == nil {
+		return pages.PageAnswer{}, pages.ErrNotFound
+	}
+	return x.a.Agents.Pages.Press(ctx, slug, name, in)
+}
+
 type repairVerdicts struct{ a *App }
 
 func (x repairVerdicts) Verdict(ctx context.Context, chat string, v toolbox.RepairVerdict) error {

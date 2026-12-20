@@ -52,7 +52,7 @@ export function picture(v: unknown): string | undefined {
   return typeof v === "string" && PICTURE.test(v) ? v : undefined
 }
 
-const PANEL_PATH = /^\/(?:wallet|inbox|skills)(?:[/?]|$)/
+const PANEL_PATH = /^\/(?:(?:wallet|inbox|skills|pages)(?:[/?]|$)|$)/
 
 /** A page of the panel from a link of the server, whatever address it was made for. */
 export function panelPath(link: string): string {
