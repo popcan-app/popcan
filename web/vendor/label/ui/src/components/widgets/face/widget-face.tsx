@@ -29,7 +29,7 @@ import {
   type FaceValues,
 } from "./context"
 import { layoutFace } from "./engine"
-import { faceIconPaths } from "./icons"
+import { faceIconPath } from "./icons"
 import { faceInput } from "./input"
 import type { FaceInputNode, FaceNode, FaceRole, FaceShape, FaceTapNode, FaceTapTarget, FaceTapValue } from "./nodes"
 import { countLines } from "./text"
@@ -216,7 +216,7 @@ function Nodes({ nodes, handlers }: { nodes: readonly FaceNode[]; handlers: Hand
             key={key}
             data-slot="widget-face-drawing"
             {...(n.label ? { role: "img", "aria-label": n.label } : { "aria-hidden": true })}
-            viewBox={`0 0 ${Math.max(1, n.w)} ${Math.max(1, n.h)}`}
+            viewBox={n.grid ? `0 0 ${n.grid} ${n.grid}` : `0 0 ${Math.max(1, n.w)} ${Math.max(1, n.h)}`}
             shapeRendering={n.crisp ? "crispEdges" : undefined}
             className="pointer-events-none absolute block overflow-hidden"
             style={place(n)}
@@ -234,7 +234,7 @@ function Nodes({ nodes, handlers }: { nodes: readonly FaceNode[]; handlers: Hand
             className="pointer-events-none absolute block"
             style={{ ...place(n), ...(n.turn ? { transform: `rotate(${n.turn}deg)` } : {}) }}
           >
-            <path d={faceIconPaths[n.icon]} fill={color(n.color)} />
+            <path d={faceIconPath(n.icon)} fill={color(n.color)} />
           </svg>
         )
       case "art": {

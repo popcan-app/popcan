@@ -27,6 +27,7 @@ import { cartonPrints, sceneNodes, stampNodes, stickerInks, stickerNodes } from 
 import type {
   FaceArtDef,
   FaceButtonDef,
+  FaceDrawDef,
   FaceFigureDef,
   FaceIconDef,
   FaceImageDef,
@@ -39,6 +40,7 @@ import type {
   WidgetFaceBlock,
   WidgetFaceDef,
 } from "./schema"
+import { faceDrawGrid } from "./schema"
 import { countLines, faceType, measure, type FaceKind } from "./text"
 
 const pad = 16
@@ -362,15 +364,25 @@ function artNodes(
 
 const floor = (c: FaceContext, h: number, y: number) => box(0, y, c.w, h + 2, 0, "panel")
 
-type Picture = FaceFigureDef | FaceIconDef | FaceArtDef
+type Picture = FaceFigureDef | FaceIconDef | FaceArtDef | FaceDrawDef
+type Mark = FaceIconDef | FaceDrawDef
 
-const isInset = (p: Face["picture"]): p is Picture =>
-  p !== undefined && (p.kind === "figure" || p.kind === "icon" || p.kind === "art")
+const isMark = (p: Face["picture"]): p is Mark => p?.kind === "icon" || p?.kind === "draw"
+
+const isInset = (p: Face["picture"]): p is Picture => p?.kind === "figure" || p?.kind === "art" || isMark(p)
 
 const isFull = (p: Face["picture"]) => p?.kind === "figure" && fullFigures.has(p.figure)
 
-const bigIcon = (def: FaceIconDef, x: number, y: number, size: number): FaceNode[] =>
-  size < 24 ? [] : slot("picture", [icon(def.icon, x, y, size, cardInks[def.tone ?? "accent"])])
+function bigIcon(def: Mark, x: number, y: number, size: number): FaceNode[] {
+  if (size < 24) return []
+  if (def.kind === "icon") return slot("picture", [icon(def.icon, x, y, size, cardInks[def.tone ?? "accent"])])
+  const shapes = def.shapes.map((s) => ({
+    d: s.d,
+    ...(s.fill ? { fill: cardInks[s.fill] } : {}),
+    ...(s.stroke ? { stroke: cardInks[s.stroke], width: s.width ?? 12 } : {}),
+  }))
+  return slot("picture", [{ ...draw(x, y, size, size, shapes, def.label), grid: faceDrawGrid }])
+}
 
 function figureIn(def: FaceFigureDef, x: number, y: number, w: number, h: number, full: boolean): FaceNode[] {
   const limit = full ? h : Math.min(h, figureLimit[def.figure] ?? 240)
@@ -603,7 +615,7 @@ function small(d: Face, c: FaceContext): FaceNode[] {
       ...onTop(hd),
     ]
   }
-  if (mode === "picture" && picture?.kind === "icon") {
+  if (mode === "picture" && isMark(picture)) {
     const hd = head(d, k, w, inner - (tall ? 110 : 60), c, { bare: true })
     const size = Math.min(inner - hd.h + 20, c.w * 0.72)
     return [...bigIcon(picture, c.w - size + 6, c.h - size + 8, size), ...onTop(hd)]
@@ -788,7 +800,7 @@ function medium(d: Face, c: FaceContext): FaceNode[] {
       ...left(c.w - 32 - aw - 12, ground > 16 ? ground - 12 : 0),
     ]
   }
-  if (mode === "picture" && picture?.kind === "icon") {
+  if (mode === "picture" && isMark(picture)) {
     const size = Math.min(c.h * 0.86, 150)
     return [...bigIcon(picture, c.w - size + 4, (c.h - size) / 2 + 8, size), ...left(c.w - size - 34)]
   }
@@ -890,7 +902,7 @@ function large(d: Face, c: FaceContext): FaceNode[] {
       ? 90
       : picture.kind === "art"
         ? 96
-        : picture.kind === "icon"
+        : isMark(picture)
           ? 104
           : 70
     : 0
@@ -964,7 +976,7 @@ function large(d: Face, c: FaceContext): FaceNode[] {
           card: c,
         }),
       )
-    } else if (picture.kind === "icon") {
+    } else if (isMark(picture)) {
       const size = mid < 96 || panel > 0 ? 0 : Math.min(mid - 8, 170)
       nodes.push(...bigIcon(picture, c.w - size - 16, top + (mid - size) / 2, size))
     } else if (picture.kind === "figure") {

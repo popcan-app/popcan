@@ -23,7 +23,8 @@ import {
   type Dict,
 } from "../parse-core"
 import type { WidgetCodeDef, WidgetFieldDef } from "../schema"
-import { faceIconPaths } from "./icons"
+import { faceIconPaths, materialIcons } from "./icons"
+import { cleanPath } from "./path"
 import {
   faceFigures,
   faceLayouts,
@@ -32,6 +33,9 @@ import {
   faceShows,
   faceTones,
   faceWordCaps,
+  maxDrawChars,
+  maxDrawShapes,
+  maxDrawWidth,
   maxFaceButtons,
   maxFaceChecks,
   maxFaceGridColumns,
@@ -52,6 +56,8 @@ import {
   maxFaceValues,
   type FaceBlockType,
   type FaceButtonDef,
+  type FaceDrawDef,
+  type FaceDrawShape,
   type FaceFigureDef,
   type FaceFigureName,
   type FaceFocus,
@@ -74,7 +80,7 @@ import {
   type WidgetTimerBlock,
 } from "./schema"
 
-export const faceIcons = Object.keys(faceIconPaths) as FaceIconName[]
+export const faceIcons = [...(Object.keys(faceIconPaths) as FaceIconName[]), ...materialIcons]
 export const faceArts = Object.keys(widgetArt) as WidgetArtName[]
 export const facePalettes = widgetPaletteNames
 
@@ -339,9 +345,54 @@ function picture(ctx: Ctx, obj: Dict, path: string): FacePictureDef | undefined 
     }
     case "map":
       return map(ctx, obj, path)
+    case "draw":
+      return drawing(ctx, obj, path)
     default:
       return undefined
   }
+}
+
+function drawShape(ctx: Ctx, obj: Dict, path: string): FaceDrawShape | undefined {
+  const raw = get(obj, "d")
+  const where = at(path, "d")
+  if (typeof raw !== "string") {
+    ctx.add(where, raw === undefined || raw === null ? "required" : "type")
+    return undefined
+  }
+  const d = cleanPath(raw, { chars: maxDrawChars, commands: maxDrawChars / 2 })
+  if (d === undefined) {
+    ctx.add(where, raw.length > maxDrawChars ? "too_long" : "invalid")
+    return undefined
+  }
+  const out: FaceDrawShape = { d }
+  put(out, "fill", oneOf(ctx, obj, "fill", path, faceTones))
+  put(out, "stroke", oneOf(ctx, obj, "stroke", path, faceTones))
+  put(out, "width", num(ctx, obj, "width", path, { min: 0.5, max: maxDrawWidth }))
+  for (const key of ["fill", "stroke", "width"] as const) {
+    const given = get(obj, key)
+    if (given !== undefined && given !== null && out[key] === undefined) return undefined
+  }
+  if (out.fill === undefined && out.stroke === undefined) out.fill = "accent"
+  return out
+}
+
+function drawing(ctx: Ctx, obj: Dict, path: string): FaceDrawDef | undefined {
+  const raw = get(obj, "shapes")
+  if (Array.isArray(raw) && raw.length > maxDrawShapes) {
+    ctx.add(at(path, "shapes"), "too_many")
+    return undefined
+  }
+  const list = array(ctx, obj, "shapes", path, maxDrawShapes, true)
+  if (!list) return undefined
+  const shapes = each(ctx, list, at(path, "shapes"), (item, where) => drawShape(ctx, item, where))
+  if (shapes.length !== list.length || shapes.length === 0) return undefined
+  if (shapes.reduce((n, shape) => n + shape.d.length, 0) > maxDrawChars) {
+    ctx.add(at(path, "shapes"), "too_long")
+    return undefined
+  }
+  const out: FaceDrawDef = { kind: "draw", shapes }
+  put(out, "label", str(ctx, obj, "label", path, { cap: maxFaceName }))
+  return out
 }
 
 function faceRow(ctx: Ctx, obj: Dict, path: string): FaceRowDef | undefined {

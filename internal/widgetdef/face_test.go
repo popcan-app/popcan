@@ -171,6 +171,14 @@ func TestFaceErrorsTeach(t *testing.T) {
 		{picture(`{"kind":"map","source":"google","label":"x","streets":[]}`), "face.picture.source", "enum", "openstreetmap"},
 		{picture(`{"kind":"map","source":"openstreetmap","label":"x","streets":[{"line":[52.1,4.1,52.2]}]}`), "face.picture.streets.0.line", "invalid", "got 3 numbers"},
 		{picture(`{"kind":"map","source":"openstreetmap","label":"x","streets":[{"line":[152.1,4.1,52.2,4.2]}]}`), "face.picture.streets.0.line.0", "range", "-85 to 85"},
+		{picture(`{"kind":"draw","shapes":[]}`), "face.picture.shapes", "required", "1 to 16 shapes"},
+		{picture(`{"kind":"draw","shapes":[` + strings.TrimSuffix(strings.Repeat(`{"d":"M0 0L1 1"},`, 17), ",") + `]}`), "face.picture.shapes", "too_many", "at most 16; got 17"},
+		{picture(`{"kind":"draw","shapes":[{"d":"L0 0"}]}`), "face.picture.shapes.0.d", "invalid", "starts with M"},
+		{picture(`{"kind":"draw","shapes":[{"d":"M0 0","fill":"#ff0000"}]}`), "face.picture.shapes.0.fill", "enum", "accent"},
+		{picture(`{"kind":"draw","shapes":[{"d":"M0 0","stroke":"ink","width":40}]}`), "face.picture.shapes.0.width", "range", "0.5 to 32"},
+		{picture(`{"kind":"draw","shapes":[{"d":"M0 0"}],"icon":"ms:home"}`), "face.picture.icon", "unknown_field", "shapes, label"},
+		{picture(`{"kind":"draw","shapes":[{"d":"M0 0` + strings.Repeat(" ", 4096) + `"}]}`), "face.picture.shapes.0.d", "too_long", "at most 4096"},
+		{picture(`{"kind":"draw","shapes":[` + strings.TrimSuffix(strings.Repeat(`{"d":"M0 0`+strings.Repeat("L100 100", 60)+`"},`, 9), ",") + `]}`), "face.picture.shapes", "too_long", "in all"},
 		{face(`{}`, `{"type":"stat","value":"1"}`), "blocks.0.type", "enum", "go into the face"},
 		{face(`{}`, `{"type":"counter","label":"x","value":1,"step":0,"action":"a#b"}`), "blocks.0.step", "range", "above 0"},
 		{face(`{}`, `{"type":"counter","label":"x","value":"1","action":"a#b"}`), "blocks.0.value", "type", "expected a number; got a string"},
@@ -190,6 +198,31 @@ func TestFaceErrorsTeach(t *testing.T) {
 		if !errors.As(err, &e) || e.Path != c.path || e.Code != c.code || !strings.Contains(e.Hint, c.hint) {
 			t.Errorf("%s\n want %s: %s (%s)\n got %v", c.js, c.path, c.code, c.hint, err)
 		}
+	}
+}
+
+func TestDrawAndMaterialIcons(t *testing.T) {
+	for _, p := range []string{
+		`{"kind":"draw","shapes":[{"d":"M128 24a104 104 0 1 0 0 208a104 104 0 1 0 0-208z","fill":"soft"},{"d":"M80 128h96","stroke":"ink","width":12}],"label":"A dial"}`,
+		`{"kind":"icon","icon":"ms:document_scanner","tone":"accent"}`,
+	} {
+		w, err := widgetdef.Parse(stored(t, face(`{"picture":`+p+`}`, "")))
+		if err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		again, err := json.Marshal(w.Face.Picture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want, got any
+		_ = json.Unmarshal([]byte(p), &want)
+		_ = json.Unmarshal(again, &got)
+		if !reflect.DeepEqual(want, got) {
+			t.Errorf("round trip: %s, got %s", p, again)
+		}
+	}
+	if !slices.Contains(widgetdef.FaceIcons(), "ms:document_scanner") || !slices.Contains(widgetdef.FaceIcons(), "truck") {
+		t.Error("the face icons miss a family")
 	}
 }
 

@@ -82,6 +82,7 @@ export interface FaceDrawNode extends Placed {
   shapes: FaceShape[]
   label?: string
   crisp?: boolean
+  grid?: number
 }
 
 export interface FaceIconNode extends Placed {

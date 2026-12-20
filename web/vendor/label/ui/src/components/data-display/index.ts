@@ -11,8 +11,24 @@ export {
   type DataTablePaging,
   type DataTableProps,
 } from "./data-table"
-export { diffLines, diffStats, toLines, type DiffKind, type DiffLine, type LineDiff } from "./diff"
-export { DiffView, diffViewLabels, type DiffViewLabels, type DiffViewProps } from "./diff-view"
+export { CodeHighlight, type CodeHighlightProps } from "./code-highlight"
+export {
+  diffLines,
+  diffStats,
+  diffWords,
+  splitRows,
+  toLines,
+  wordMarks,
+  type DiffKind,
+  type DiffLine,
+  type LineDiff,
+  type SplitRow,
+  type SplitSide,
+  type WordDiffLimits,
+  type WordMarkLimits,
+  type WordRange,
+} from "./diff"
+export { DiffView, diffViewLabels, type DiffViewLabels, type DiffViewMode, type DiffViewProps } from "./diff-view"
 export {
   DropZone,
   dropZoneLabels,
@@ -33,6 +49,16 @@ export {
   type Rejection,
 } from "./files"
 export { isSensitiveHeader, sensitiveHeaders, sortHeaders, type HeaderEntry } from "./headers"
+export {
+  highlightCode,
+  highlightLanguages,
+  resolveLanguage,
+  type HighlightedLines,
+  type HighlightLanguage,
+  type HighlightLimits,
+  type HighlightTone,
+  type HighlightToken,
+} from "./highlight"
 export { HeadersViewer, headersViewerLabels, type HeadersViewerLabels, type HeadersViewerProps } from "./headers-viewer"
 export {
   isBranch,

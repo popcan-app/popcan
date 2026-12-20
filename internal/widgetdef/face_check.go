@@ -236,6 +236,39 @@ func (c *checker) picture(path string, p *Picture) {
 		}
 	case "map":
 		c.streetMap(path, p)
+	case "draw":
+		c.drawing(path, p)
+	}
+}
+
+func (c *checker) drawing(path string, p *Picture) {
+	c.line(at(path, "label"), p.Label, MaxFaceLabel, false)
+	shapes := at(path, "shapes")
+	if len(p.Shapes) == 0 {
+		c.refuse(shapes, "required", "expected 1 to 16 shapes, each with d, SVG path data on the 256 grid")
+	}
+	if !c.count(shapes, len(p.Shapes), MaxDrawShapes) {
+		return
+	}
+	total := 0
+	for i, s := range p.Shapes {
+		q := idx(shapes, i)
+		d, ok := CleanPath(s.D)
+		switch {
+		case s.D == "":
+			c.fail(at(q, "d"), "required")
+		case len(s.D) > MaxDrawChars:
+			c.refuse(at(q, "d"), "too_long", fmt.Sprintf("at most %d characters; got %d", MaxDrawChars, len(s.D)))
+		case !ok:
+			c.refuse(at(q, "d"), "invalid", "expected SVG path data that starts with M and uses only M L H V C S Q T A Z, numbers up to 10000 and arc flags 0 or 1")
+		}
+		total += len(d)
+		c.enum(at(q, "fill"), s.Fill, FaceTones, false)
+		c.enum(at(q, "stroke"), s.Stroke, FaceTones, false)
+		c.optBetween(at(q, "width"), s.Width, 0.5, MaxDrawWidth)
+	}
+	if total > MaxDrawChars {
+		c.refuse(shapes, "too_long", fmt.Sprintf("at most %d characters of path data in all, written with two decimals; got %d", MaxDrawChars, total))
 	}
 }
 

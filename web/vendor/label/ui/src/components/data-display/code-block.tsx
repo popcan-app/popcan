@@ -1,10 +1,12 @@
-import type { ComponentProps, ReactNode } from "react"
+import { useMemo, type ComponentProps, type ReactNode } from "react"
 import { useControllable } from "../../lib/use-controllable"
 import { cn } from "../../lib/utils"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../tabs"
 import { Tag } from "../tag"
+import { HighlightedLine } from "./code-highlight"
 import { CopyButton } from "./copy-button"
-import { revealInvisibles, splitLines } from "./text"
+import { highlightCode, type HighlightToken } from "./highlight"
+import { splitLines } from "./text"
 
 export interface CodeSnippet {
   id: string
@@ -47,6 +49,7 @@ export interface CodeBlockProps extends Omit<ComponentProps<"div">, "title" | "o
 
 interface CodeLinesProps {
   code: string
+  language?: string
   lineNumbers: boolean
   wrap: boolean
   maxLines: number
@@ -55,10 +58,17 @@ interface CodeLinesProps {
   height: string
 }
 
-function CodeLines({ code, lineNumbers, wrap, maxLines, moreLines, label, height }: CodeLinesProps) {
+function codeRows(code: string, language: string | undefined, maxLines: number) {
+  const highlighted = highlightCode(code, language, { maxLines })
+  if (highlighted) return { tokens: highlighted.lines, hidden: highlighted.hidden }
   const { lines, hidden } = splitLines(code, { maxLines })
-  const rows = lines.map((line, position) => ({ number: position + 1, line }))
-  const gutter = `${String(lines.length).length + 1}ch`
+  return { tokens: lines.map((line): HighlightToken[] => [{ text: line }]), hidden }
+}
+
+function CodeLines({ code, language, lineNumbers, wrap, maxLines, moreLines, label, height }: CodeLinesProps) {
+  const { tokens, hidden } = useMemo(() => codeRows(code, language, maxLines), [code, language, maxLines])
+  const rows = tokens.map((line, position) => ({ number: position + 1, line }))
+  const gutter = `${String(tokens.length).length + 1}ch`
   return (
     <div
       data-slot="code-block-body"
@@ -93,20 +103,7 @@ function CodeLines({ code, lineNumbers, wrap, maxLines, moreLines, label, height
                   wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre",
                 )}
               >
-                {revealInvisibles(line).map((segment) =>
-                  segment.hidden ? (
-                    <span
-                      key={segment.start}
-                      data-slot="code-invisible"
-                      title={segment.hidden}
-                      className="mx-px rounded-xs bg-warn-soft px-0.5 text-2xs text-warn"
-                    >
-                      {segment.hidden}
-                    </span>
-                  ) : (
-                    segment.text
-                  ),
-                )}
+                <HighlightedLine tokens={line} />
               </span>
             </span>
           ))}
@@ -194,14 +191,14 @@ function CodeBlock({
           {header}
           {list.map((snippet) => (
             <TabsContent key={snippet.id} value={snippet.id}>
-              <CodeLines code={snippet.code} label={snippet.label} {...lines} />
+              <CodeLines code={snippet.code} language={snippet.language} label={snippet.label} {...lines} />
             </TabsContent>
           ))}
         </Tabs>
       ) : (
         <>
           {header}
-          <CodeLines code={active?.code ?? ""} label={label} {...lines} />
+          <CodeLines code={active?.code ?? ""} language={shownLanguage} label={label} {...lines} />
         </>
       )}
     </div>

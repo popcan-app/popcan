@@ -71,6 +71,7 @@ const kit = {} as {
   cameraInputCard: typeof K.cameraInputCardLabels
   capabilityPicker: typeof K.capabilityPickerLabels
   captionsPanel: typeof K.captionsPanelLabels
+  capture: typeof K.captureLabels
   captureWindow: typeof K.captureWindowLabels
   cardView: typeof K.cardViewLabels
   changeHistory: typeof K.changeHistoryLabels
@@ -143,6 +144,7 @@ const kit = {} as {
   mailAccountSettings: typeof K.mailAccountSettingsLabels
   mailComposer: typeof K.mailComposerLabels
   mailFolderList: typeof K.mailFolderListLabels
+  markdownView: typeof K.markdownViewLabels
   mcpEndpoint: typeof K.mcpEndpointLabels
   messageList: typeof K.messageListLabels
   messageThread: typeof K.messageThreadLabels
@@ -857,6 +859,33 @@ Object.assign(kit, {
     empty: t("ui.captionsPanel.empty"),
     partial: t("ui.captionsPanel.partial"),
   } satisfies typeof K.captionsPanelLabels,
+  capture: {
+    titles: {
+      document: t("ui.capture.titles.document"),
+      qr: t("ui.capture.titles.qr"),
+      photo: t("ui.capture.titles.photo"),
+    },
+    descriptions: {
+      document: t("ui.capture.descriptions.document"),
+      qr: t("ui.capture.descriptions.qr"),
+      photo: t("ui.capture.descriptions.photo"),
+    },
+    buttons: {
+      document: t("ui.capture.buttons.document"),
+      qr: t("ui.capture.buttons.qr"),
+      photo: t("ui.capture.buttons.photo"),
+    },
+    again: {
+      document: t("ui.capture.again.document"),
+      qr: t("ui.capture.again.qr"),
+      photo: t("ui.capture.again.photo"),
+    },
+    sending: t("ui.capture.sending"),
+    done: t("ui.capture.done"),
+    failed: t("ui.capture.failed"),
+    notPicture: t("ui.capture.notPicture"),
+    tooLarge: t("ui.capture.tooLarge"),
+  } satisfies typeof K.captureLabels,
   captureWindow: {
     title: t("ui.captureWindow.title"),
     capturing: t("ui.captureWindow.capturing"),
@@ -908,6 +937,10 @@ Object.assign(kit, {
     agentLabel: t("ui.chatThread.agentLabel"),
     youLabel: t("ui.chatThread.youLabel"),
     clippedLabel: t("ui.chatThread.clippedLabel"),
+    codeLabel: t("ui.chatThread.codeLabel"),
+    copyCodeLabel: t("ui.chatThread.copyCodeLabel"),
+    copiedCodeLabel: t("ui.chatThread.copiedCodeLabel"),
+    codeMoreLines: (count) => t("ui.chatThread.codeMoreLines", { count: count }),
   } satisfies typeof K.chatThreadLabels,
   cleanupNotice: {
     actionLabel: t("ui.cleanupNotice.actionLabel"),
@@ -1142,6 +1175,9 @@ Object.assign(kit, {
     addedLabel: t("ui.diffView.addedLabel"),
     removedLabel: t("ui.diffView.removedLabel"),
     moreLines: (count) => t("ui.diffView.moreLines", { count: count }),
+    modeLabel: t("ui.diffView.modeLabel"),
+    unifiedLabel: t("ui.diffView.unifiedLabel"),
+    splitLabel: t("ui.diffView.splitLabel"),
   } satisfies typeof K.diffViewLabels,
   dnsRuleList: {
     list: t("ui.dnsRuleList.list"),
@@ -1537,6 +1573,12 @@ Object.assign(kit, {
     unreadLabel: (count) => t("ui.mailFolderList.unreadLabel", { count: count }),
     countLabel: (count) => t("ui.mailFolderList.countLabel", { count: count }),
   } satisfies typeof K.mailFolderListLabels,
+  markdownView: {
+    codeLabel: t("ui.markdownView.codeLabel"),
+    copyLabel: t("ui.markdownView.copyLabel"),
+    copiedLabel: t("ui.markdownView.copiedLabel"),
+    moreLines: (count) => t("ui.markdownView.moreLines", { count: count }),
+  } satisfies typeof K.markdownViewLabels,
   mcpEndpoint: {
     urlLabel: t("ui.mcpEndpoint.urlLabel"),
     snippetsLabel: t("ui.mcpEndpoint.snippetsLabel"),
@@ -2700,12 +2742,13 @@ export const kitProps = {
   cameraInputCard: { labels: kit.cameraInputCard } satisfies Partial<ComponentProps<typeof K.CameraInputCard>>,
   capabilityPicker: { emptyText: kit.capabilityPicker.emptyText, groupLabel: kit.capabilityPicker.groupLabel, riskyLabel: kit.capabilityPicker.riskyLabel, riskySummary: kit.capabilityPicker.riskySummary } satisfies Partial<ComponentProps<typeof K.CapabilityPicker>>,
   captionsPanel: { labels: kit.captionsPanel } satisfies Partial<ComponentProps<typeof K.CaptionsPanel>>,
+  capture: { labels: kit.capture } satisfies Partial<ComponentProps<typeof K.Capture>>,
   captureWindow: { labels: kit.captureWindow } satisfies Partial<ComponentProps<typeof K.CaptureWindow>>,
   cardView: { labels: kit.cardView } satisfies Partial<ComponentProps<typeof K.CardView>>,
   changeHistory: { emptyLabel: kit.changeHistory.emptyLabel, label: kit.changeHistory.label, loadMoreLabel: kit.changeHistory.loadMoreLabel, showLessLabel: kit.changeHistory.showLessLabel, showMoreLabel: kit.changeHistory.showMoreLabel } satisfies Partial<ComponentProps<typeof K.ChangeHistory>>,
   changeItem: { labels: kit.changeItem } satisfies Partial<ComponentProps<typeof K.ChangeItem>>,
   chatComposer: { attachLabel: kit.chatComposer.attachLabel, label: kit.chatComposer.label, sendLabel: kit.chatComposer.sendLabel, stopLabel: kit.chatComposer.stopLabel } satisfies Partial<ComponentProps<typeof K.ChatComposer>>,
-  chatThread: { agentLabel: kit.chatThread.agentLabel, clippedLabel: kit.chatThread.clippedLabel, label: kit.chatThread.label, loadEarlierLabel: kit.chatThread.loadEarlierLabel, typingLabel: kit.chatThread.typingLabel, youLabel: kit.chatThread.youLabel } satisfies Partial<ComponentProps<typeof K.ChatThread>>,
+  chatThread: { agentLabel: kit.chatThread.agentLabel, clippedLabel: kit.chatThread.clippedLabel, codeLabel: kit.chatThread.codeLabel, codeMoreLines: kit.chatThread.codeMoreLines, copiedCodeLabel: kit.chatThread.copiedCodeLabel, copyCodeLabel: kit.chatThread.copyCodeLabel, label: kit.chatThread.label, loadEarlierLabel: kit.chatThread.loadEarlierLabel, typingLabel: kit.chatThread.typingLabel, youLabel: kit.chatThread.youLabel } satisfies Partial<ComponentProps<typeof K.ChatThread>>,
   cleanupNotice: { actionLabel: kit.cleanupNotice.actionLabel } satisfies Partial<ComponentProps<typeof K.CleanupNotice>>,
   codeBlock: { label: kit.codeBlock.label, moreLines: kit.codeBlock.moreLines } satisfies Partial<ComponentProps<typeof K.CodeBlock>>,
   codeCard: { codeLabel: kit.codeCard.codeLabel, copiedLabel: kit.codeCard.copiedLabel, copyLabel: kit.codeCard.copyLabel, expiredLabel: kit.codeCard.expiredLabel, expiresLabel: kit.codeCard.expiresLabel } satisfies Partial<ComponentProps<typeof K.CodeCard>>,
@@ -2732,7 +2775,7 @@ export const kitProps = {
   deviceScopePicker: { text: kit.deviceScopePicker } satisfies Partial<ComponentProps<typeof K.DeviceScopePicker>>,
   dialogContent: { closeLabel: kit.dialogContent.closeLabel } satisfies Partial<ComponentProps<typeof K.DialogContent>>,
   dialpad: { label: kit.dialpad.label } satisfies Partial<ComponentProps<typeof K.Dialpad>>,
-  diffView: { addedLabel: kit.diffView.addedLabel, empty: kit.diffView.empty, moreLines: kit.diffView.moreLines, removedLabel: kit.diffView.removedLabel } satisfies Partial<ComponentProps<typeof K.DiffView>>,
+  diffView: { addedLabel: kit.diffView.addedLabel, empty: kit.diffView.empty, modeLabel: kit.diffView.modeLabel, moreLines: kit.diffView.moreLines, removedLabel: kit.diffView.removedLabel, splitLabel: kit.diffView.splitLabel, unifiedLabel: kit.diffView.unifiedLabel } satisfies Partial<ComponentProps<typeof K.DiffView>>,
   dnsRuleList: { labels: kit.dnsRuleList } satisfies Partial<ComponentProps<typeof K.DnsRuleList>>,
   dnsStats: { labels: kit.dnsStats } satisfies Partial<ComponentProps<typeof K.DnsStats>>,
   dropZone: { activeTitle: kit.dropZone.activeTitle, buttonLabel: kit.dropZone.buttonLabel, doneLabel: kit.dropZone.doneLabel, failedLabel: kit.dropZone.failedLabel, moreLabel: kit.dropZone.moreLabel, queuedLabel: kit.dropZone.queuedLabel, removeLabel: kit.dropZone.removeLabel, retryLabel: kit.dropZone.retryLabel, title: kit.dropZone.title } satisfies Partial<ComponentProps<typeof K.DropZone>>,
@@ -2771,6 +2814,7 @@ export const kitProps = {
   mailAccountSettings: { labels: kit.mailAccountSettings } satisfies Partial<ComponentProps<typeof K.MailAccountSettings>>,
   mailComposer: { attachLabel: kit.mailComposer.attachLabel, bodyLabel: kit.mailComposer.bodyLabel, ccLabel: kit.mailComposer.ccLabel, discardLabel: kit.mailComposer.discardLabel, fromLabel: kit.mailComposer.fromLabel, invalidRecipientsText: kit.mailComposer.invalidRecipientsText, recipientsRequiredText: kit.mailComposer.recipientsRequiredText, removeAttachmentLabel: kit.mailComposer.removeAttachmentLabel, sendLabel: kit.mailComposer.sendLabel, subjectLabel: kit.mailComposer.subjectLabel, toLabel: kit.mailComposer.toLabel, tooManyRecipientsText: kit.mailComposer.tooManyRecipientsText } satisfies Partial<ComponentProps<typeof K.MailComposer>>,
   mailFolderList: { countLabel: kit.mailFolderList.countLabel, unreadLabel: kit.mailFolderList.unreadLabel } satisfies Partial<ComponentProps<typeof K.MailFolderList>>,
+  markdownView: { codeLabel: kit.markdownView.codeLabel, copiedLabel: kit.markdownView.copiedLabel, copyLabel: kit.markdownView.copyLabel, moreLines: kit.markdownView.moreLines } satisfies Partial<ComponentProps<typeof K.MarkdownView>>,
   mcpEndpoint: { snippetsLabel: kit.mcpEndpoint.snippetsLabel, urlLabel: kit.mcpEndpoint.urlLabel } satisfies Partial<ComponentProps<typeof K.McpEndpoint>>,
   messageList: { attachmentsLabel: kit.messageList.attachmentsLabel, emptyTitle: kit.messageList.emptyTitle, loadingLabel: kit.messageList.loadingLabel, noSubjectLabel: kit.messageList.noSubjectLabel, unreadLabel: kit.messageList.unreadLabel } satisfies Partial<ComponentProps<typeof K.MessageList>>,
   messageThread: { clippedLabel: kit.messageThread.clippedLabel, inLabel: kit.messageThread.inLabel, loadEarlierLabel: kit.messageThread.loadEarlierLabel, outLabel: kit.messageThread.outLabel } satisfies Partial<ComponentProps<typeof K.MessageThread>>,

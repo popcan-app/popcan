@@ -19,7 +19,8 @@
     "./contrast": "./src/contrast.ts",
     "./widgets": "./src/widgets.ts",
     "./widget-art": "./src/widget-art.ts",
-    "./widget-samples": "./src/widget-samples.ts"
+    "./widget-samples": "./src/widget-samples.ts",
+    "./hct": "./src/hct.ts"
   },
   "dependencies": {
     "@fontsource/geist": "5.3.0",

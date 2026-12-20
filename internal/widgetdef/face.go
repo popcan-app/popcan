@@ -44,7 +44,7 @@ var (
 	FaceTones        = []string{"accent", "mid", "soft", "ink", "pill"}
 	FaceShows        = []string{"picture", "block", "rows", "buttons", "text"}
 	FacePalettes     = []string{"rust", "blue", "yellow", "lavender", "green", "black", "paper", "night", "sky", "berry", "rain", "sunny", "ice", "peach", "mint", "teal", "plum", "sand", "rose", "white", "snow", "sea", "kraft", "lime"}
-	FacePictureKinds = []string{"figure", "icon", "art", "scene", "photo", "images", "map"}
+	FacePictureKinds = []string{"figure", "icon", "art", "scene", "photo", "images", "map", "draw"}
 	FaceBlockTypes   = []string{"scroll", "prompt", "check", "counter", "choice", "reveal", "timer", "steps", "heatmap", "split"}
 )
 
@@ -210,6 +210,16 @@ type Picture struct {
 	Done    *float64    `json:"done,omitempty"`
 	Here    string      `json:"here,omitempty"`
 	End     string      `json:"end,omitempty"`
+
+	Shapes []DrawShape `json:"shapes,omitempty"`
+}
+
+// DrawShape is one path of a draw picture on the 256 grid, coloured by face tones only.
+type DrawShape struct {
+	D      string   `json:"d"`
+	Fill   string   `json:"fill,omitempty"`
+	Stroke string   `json:"stroke,omitempty"`
+	Width  *float64 `json:"width,omitempty"`
 }
 
 var pictureFields = map[string][]string{
@@ -220,6 +230,7 @@ var pictureFields = map[string][]string{
 	"photo":  {"src", "alt", "focus", "zoom", "chip"},
 	"images": {"images"},
 	"map":    {"source", "label", "streets", "parks", "route", "done", "here", "end"},
+	"draw":   {"shapes", "label"},
 }
 
 var glassFields = []string{"blur", "light", "dark", "average"}

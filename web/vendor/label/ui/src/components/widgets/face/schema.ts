@@ -2,8 +2,10 @@ import type { WidgetArtName } from "@popcan/tokens/widget-art"
 import type { WidgetPaletteName } from "@popcan/tokens/widgets"
 import type { WidgetCodeDef, WidgetFieldDef } from "../schema"
 import type { faceIconPaths } from "./icons"
+import type { materialIconPaths } from "./material-icons"
 
-export type FaceIconName = keyof typeof faceIconPaths
+export type MaterialIconName = `ms:${keyof typeof materialIconPaths}`
+export type FaceIconName = keyof typeof faceIconPaths | MaterialIconName
 export type { WidgetArtName, WidgetPaletteName }
 
 export const faceLayouts = ["plain", "scene", "split", "side", "stack", "tiles", "code"] as const
@@ -157,6 +159,21 @@ export interface FaceMapDef {
   label: string
 }
 
+export interface FaceDrawShape {
+  /** SVG path data on a 256 by 256 grid. */
+  d: string
+  fill?: FaceTone
+  stroke?: FaceTone
+  /** Stroke width on the 256 grid. */
+  width?: number
+}
+
+export interface FaceDrawDef {
+  kind: "draw"
+  shapes: FaceDrawShape[]
+  label?: string
+}
+
 export type FacePictureDef =
   | FaceFigureDef
   | FaceIconDef
@@ -165,8 +182,9 @@ export type FacePictureDef =
   | FacePhotoDef
   | FaceImagesDef
   | FaceMapDef
+  | FaceDrawDef
 
-export const facePictureKinds = ["figure", "icon", "art", "scene", "photo", "images", "map"] as const
+export const facePictureKinds = ["figure", "icon", "art", "scene", "photo", "images", "map", "draw"] as const
 
 export interface FaceRowDef {
   title: string
@@ -383,6 +401,10 @@ export const maxFaceOptions = 6
 export const maxFaceSteps = 10
 export const maxFaceScroll = 50
 export const maxFaceChecks = 30
+export const maxDrawShapes = 16
+export const maxDrawChars = 4096
+export const maxDrawWidth = 32
+export const faceDrawGrid = 256
 
 export const faceWordCaps = { label: 80, big: 24, title: 120, detail: 160, note: 160 } as const
 export const maxFaceShort = 24
