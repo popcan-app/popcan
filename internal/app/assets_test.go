@@ -11,6 +11,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/home"
 	"github.com/popcan-app/popcan/internal/store"
@@ -109,5 +110,35 @@ func TestWidgetMakersHaveNames(t *testing.T) {
 		if !got[name] {
 			t.Errorf("%s is not shown as %q: %+v", owner, name, ws)
 		}
+	}
+}
+
+func TestAPictureASkillsDatabaseNamesIsInUse(t *testing.T) {
+	ctx := context.Background()
+	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	var ids []string
+	for side := range 2 {
+		var b bytes.Buffer
+		_ = png.Encode(&b, image.NewGray(image.Rect(0, 0, 4+side, 4)))
+		pic, err := a.Agents.Assets.Save(ctx, "skill:docs", b.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, pic.Ref)
+	}
+	docs := agentdata.Owner{Kind: "skill", ID: "docs"}
+	if _, err := a.Agents.Data.Exec(ctx, docs, "main", "CREATE TABLE docs (id INTEGER PRIMARY KEY, asset TEXT NOT NULL)", nil, agentdata.ModeWrite); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Agents.Data.Exec(ctx, docs, "main", "INSERT INTO docs (asset) VALUES (?)", []any{ids[0]}, agentdata.ModeWrite); err != nil {
+		t.Fatal(err)
+	}
+	sw, err := a.Agents.Assets.Sweep(ctx)
+	if err != nil || sw.Kept != 1 {
+		t.Fatalf("the picture a skill keeps in its database is not in use: %+v %v", sw, err)
 	}
 }

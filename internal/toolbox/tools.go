@@ -921,7 +921,7 @@ func imageTools() []Tool {
 	}
 }
 
-const widgetHelp = "Best is a face with its blocks: read widgets_guide, it is short and has examples. Without a face, blocks follow the label kit's widget schema v1, discriminated by type: text, stat (value, unit, delta, caption, ring; with a spark chart after it, a counter), progress, tier, list (items with id, title, detail, value, status ok|busy|warn|error|off, image), chart (kind line|spark|bar with values and labels, or stacked-bar with series), code (format qr|aztec|pdf417|datamatrix|code128|code39|code93|ean13|ean8|upca|upce|itf|codabar, value, label; qr takes ecLevel L|M|Q|H and version 1-40; the server draws it), image (src asset:<sha256> from assets_save, alt), button and cta (action slug#function, optional fields the owner fills in), row (nested blocks), divider, updated, caption, ring, shortcuts, gallery (src asset:..., action slug#function or a run id) and wallet (a pass). Web addresses are never shown. widgets_schema returns the exact JSON Schema; a refusal names the path and the rule that failed."
+const widgetHelp = "Best is a face with its blocks: read widgets_guide, it is short and has examples. Without a face, blocks follow the label kit's widget schema v1, discriminated by type: text, stat (value, unit, delta, caption, ring; with a spark chart after it, a counter), progress, tier, list (items with id, title, detail, value, status ok|busy|warn|error|off, image), chart (kind line|spark|bar with values and labels, or stacked-bar with series), code (format qr|aztec|pdf417|datamatrix|code128|code39|code93|ean13|ean8|upca|upce|itf|codabar, value, label; qr takes ecLevel L|M|Q|H and version 1-40; the server draws it), image (src asset:<sha256> from assets_save, alt), button and cta (action slug#function, optional fields the owner fills in), row (nested blocks), divider, updated, caption, ring, shortcuts, gallery (src asset:..., action slug#function or a run id) and wallet (a pass). Web addresses are never shown. widgets_schema returns the exact JSON Schema; a refusal names the path and the rule that failed. The answer's advice lists taps whose function needs words, a picture or a choice a tap cannot give: give those buttons fields or link them to a page."
 
 func widgetBlocks() prop {
 	return array("Blocks, at most 64 counted across rows", prop{
@@ -1002,7 +1002,7 @@ func widgetTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				return jsonText(w)
+				return jsonText(advised{w, d.tapAdvice(ctx, in.Definition.Face, in.Definition.Blocks)})
 			},
 		},
 		{
@@ -1024,7 +1024,7 @@ func widgetTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				return jsonText(w)
+				return jsonText(advised{w, d.tapAdvice(ctx, w.Face, w.Blocks)})
 			},
 		},
 		{

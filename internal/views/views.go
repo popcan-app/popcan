@@ -99,7 +99,9 @@ type Service struct {
 	parked map[string]bool
 
 	// wanted are the params pages were asked for and are not drawn with yet.
-	wanted map[pageKey]map[string]bool
+	wanted map[pageKey]map[string]time.Time
+	// asks are when sets of params a page was never drawn with were asked for, in the last hour.
+	asks map[pageKey][]time.Time
 
 	use     use
 	tickCap int
@@ -831,7 +833,7 @@ func (s *Service) publish(ctx context.Context, v view, raw json.RawMessage, all 
 }
 
 func (s *Service) row(v view, size, tree, tables string) db.PutRenderedViewParams {
-	return db.PutRenderedViewParams{Skill: v.slug, Name: v.Name, Size: size, Kind: v.View.Kind, Item: v.id, Tree: tree, Tables: tables, DataVersion: v.data, CodeVersion: v.code, Signals: v.signals, RenderedAt: s.Now().Unix()}
+	return db.PutRenderedViewParams{Skill: v.slug, Name: v.Name, Size: size, Kind: v.View.Kind, Item: v.id, Tree: tree, Tables: tables, DataVersion: v.data, CodeVersion: v.code, Signals: v.signals, RenderedAt: s.Now().Unix(), SeenAt: s.Now().Unix()}
 }
 
 func (s *Service) publishWallet(ctx context.Context, v view, raw json.RawMessage, all []view) error {
@@ -888,7 +890,7 @@ func (s *Service) fail(ctx context.Context, v view, why string) error {
 	}
 	if old, ok := v.row(); !ok || old.Error != why || old.Tried != tried {
 		for _, size := range sizes {
-			if err := s.Q.PutFailedView(ctx, db.PutFailedViewParams{Skill: v.slug, Name: v.Name, Size: size, Kind: v.View.Kind, Error: why, ErrorAt: s.Now().Unix(), Tried: tried}); err != nil {
+			if err := s.Q.PutFailedView(ctx, db.PutFailedViewParams{Skill: v.slug, Name: v.Name, Size: size, Kind: v.View.Kind, Error: why, ErrorAt: s.Now().Unix(), Tried: tried, SeenAt: s.Now().Unix()}); err != nil {
 				return err
 			}
 		}

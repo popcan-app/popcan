@@ -61,7 +61,12 @@ func checkSignals(v *scripthost.ViewSpec) string {
 }
 
 func checkViews(fns []scripthost.FnSpec) error {
-	n, routes := 0, map[string]bool{}
+	n, routes, pages := 0, map[string]bool{}, map[string]bool{}
+	for _, f := range fns {
+		if f.View != nil && f.View.Kind == scripthost.ViewPage {
+			pages[f.Name] = true
+		}
+	}
 	for _, f := range fns {
 		v := f.View
 		if v == nil {
@@ -97,7 +102,7 @@ func checkViews(fns []scripthost.FnSpec) error {
 		}
 		if v.Kind == scripthost.ViewPage {
 			route := routeOf(f.Name, v)
-			if routes[route] {
+			if routes[route] || route != f.Name && pages[route] {
 				return bad("another page is also named " + truncate(route, 64))
 			}
 			routes[route] = true
@@ -361,4 +366,21 @@ func (sk Skill) PageLink(l widgetdef.Link) (Function, error) {
 		return Function{}, fmt.Errorf("%w: %w", ErrNoPage, err)
 	}
 	return f, nil
+}
+
+// TapNeeds is what the function a tap on a widget runs requires that the tap cannot give: words, a picture or a
+// choice the owner makes first, which belong on a page or in a button's fields.
+func TapNeeds(f Function, t widgetdef.Tap) []string {
+	var s struct {
+		Required []string `json:"required"`
+	}
+	if len(f.Params) == 0 || json.Unmarshal(f.Params, &s) != nil {
+		return nil
+	}
+	return slices.DeleteFunc(s.Required, func(k string) bool { return slices.Contains(t.Gives(), k) })
+}
+
+// TapAdvice tells an agent what to do about a tap whose function needs what the tap cannot give.
+func TapAdvice(fn string, needs []string) string {
+	return fmt.Sprintf("%s needs %s, which a tap on the widget cannot give; link the tap to a page that asks for it (open:page:<skill>/<page>), or give the button fields", fn, strings.Join(needs, ", "))
 }

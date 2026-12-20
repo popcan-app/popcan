@@ -91,7 +91,11 @@ func validKey(k string) bool {
 	return len(k) >= 16 && len(k) <= 64 && strings.Trim(k, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == ""
 }
 
-func sumOf(v any) string {
+// sumOf names what a press asks for. A press on a page opened with params is another one than the same press without.
+func sumOf(query string, v ...any) string {
+	if query != "" {
+		v = append(v, query)
+	}
 	sum := sha256.Sum256(mustJSON(v))
 	return hex.EncodeToString(sum[:])
 }
@@ -152,7 +156,7 @@ func (s *Service) Press(ctx context.Context, slug, name string, in PagePress) (P
 	if err != nil {
 		return PageAnswer{}, err
 	}
-	sum := sumOf([]any{in.Action, in.Rows, in.Fields})
+	sum := sumOf(query, in.Action, in.Rows, in.Fields)
 	info, t, _, early, err := s.begin(ctx, slug, name, query, in.Action, in.Key, sum, false, in.Rows)
 	if err != nil || early != nil {
 		return valueOf(early), err
@@ -173,7 +177,7 @@ func (s *Service) Press(ctx context.Context, slug, name string, in PagePress) (P
 	if t.From != "" {
 		params[pagedef.PickedParam] = in.Rows
 	}
-	return s.start(ctx, info, t, db.InsertPageTapParams{Skill: slug, Page: name, Key: in.Key, Sum: sum}, params)
+	return s.start(ctx, info, t, db.InsertPageTapParams{Skill: slug, Page: name, Key: in.Key, Sum: sum, Query: query}, params)
 }
 
 // start runs the function of a tap with params, or asks the owner first when it pays. row names the press.
@@ -404,7 +408,7 @@ func (s *Service) Ask(ctx context.Context, slug, name string, in PageQuestion) (
 	if err != nil {
 		return PageAnswer{}, err
 	}
-	sum := sumOf([]any{in.Action, in.Rows, text})
+	sum := sumOf(query, in.Action, in.Rows, text)
 	info, t, rows, early, err := s.begin(ctx, slug, name, query, in.Action, in.Key, sum, true, in.Rows)
 	if err != nil || early != nil {
 		return valueOf(early), err
@@ -416,7 +420,7 @@ func (s *Service) Ask(ctx context.Context, slug, name string, in PageQuestion) (
 	if !ok {
 		return refused(widgets.ReasonLimit), nil
 	}
-	row := db.InsertPageTapParams{ID: ids.New("ptap_"), Skill: slug, Page: name, Key: in.Key, Action: t.ID, Sum: sum, Status: tapAsked, At: s.Now().Unix()}
+	row := db.InsertPageTapParams{ID: ids.New("ptap_"), Skill: slug, Page: name, Key: in.Key, Action: t.ID, Sum: sum, Status: tapAsked, At: s.Now().Unix(), Query: query}
 	if err := s.record(ctx, row); err != nil {
 		return PageAnswer{}, err
 	}

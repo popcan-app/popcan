@@ -48,7 +48,9 @@ type CapturedCode struct {
 
 // Capture keeps the owner's picture as an asset of the skill, reads the codes in it and runs the function of the capture
 // block with {asset, code?}, once for a key. The picture is checked by its bytes, never by what the browser said it is.
+// Presses on other pages go on while it is decoded; the key is checked again before the function runs.
 func (s *Service) Capture(ctx context.Context, slug, name string, in PageCapture, picture []byte) (PageAnswer, error) {
+	wait := ctx
 	ctx = context.WithoutCancel(ctx)
 	name, query, err := s.Open(ctx, slug, name, in.Params)
 	if err != nil {
@@ -57,11 +59,11 @@ func (s *Service) Capture(ctx context.Context, slug, name string, in PageCapture
 	if len(picture) == 0 || len(picture) > assets.MaxBytes {
 		return refused(ReasonPicture), nil
 	}
-	s.writes.Lock()
-	defer s.writes.Unlock()
 	pic := sha256.Sum256(picture)
-	sum := sumOf([]any{in.Action, "capture", hex.EncodeToString(pic[:])})
-	info, t, _, early, err := s.begin(ctx, slug, name, query, in.Action, in.Key, sum, false, nil)
+	sum := sumOf(query, in.Action, "capture", hex.EncodeToString(pic[:]))
+	s.writes.Lock()
+	_, t, _, early, err := s.begin(ctx, slug, name, query, in.Action, in.Key, sum, false, nil)
+	s.writes.Unlock()
 	if err != nil || early != nil {
 		return valueOf(early), err
 	}
@@ -71,7 +73,18 @@ func (s *Service) Capture(ctx context.Context, slug, name string, in PageCapture
 	if s.Pictures == nil {
 		return refused(widgets.ReasonGone), nil
 	}
+	select {
+	case s.decoding <- struct{}{}:
+	case <-wait.Done():
+		return PageAnswer{}, wait.Err()
+	}
 	a, err := s.Pictures.Save(ctx, "skill:"+slug, picture)
+	var code CapturedCode
+	found := false
+	if err == nil {
+		code, found = s.code(ctx, a.ID)
+	}
+	<-s.decoding
 	switch {
 	case errors.Is(err, assets.ErrInvalid), errors.Is(err, assets.ErrTooLarge):
 		return refused(ReasonPicture), nil
@@ -81,12 +94,21 @@ func (s *Service) Capture(ctx context.Context, slug, name string, in PageCapture
 		return PageAnswer{}, err
 	}
 	params := map[string]any{"asset": a.Ref}
-	if code, ok := s.code(ctx, a.ID); ok {
+	if found {
 		params["code"] = code
 	} else if t.Capture == captureQR {
 		return refused(ReasonNoCode), nil
 	}
-	return s.start(ctx, info, t, db.InsertPageTapParams{Skill: slug, Page: name, Key: in.Key, Sum: sum}, params)
+	s.writes.Lock()
+	defer s.writes.Unlock()
+	info, t, _, early, err := s.begin(ctx, slug, name, query, in.Action, in.Key, sum, false, nil)
+	if err != nil || early != nil {
+		return valueOf(early), err
+	}
+	if t.Capture == "" {
+		return refused(widgets.ReasonInput), nil
+	}
+	return s.start(ctx, info, t, db.InsertPageTapParams{Skill: slug, Page: name, Key: in.Key, Sum: sum, Query: query}, params)
 }
 
 // code is the first code in a stored picture, read from what the server kept rather than what came.
@@ -123,7 +145,7 @@ type Resolved struct {
 func (s *Service) Resolve(ctx context.Context, target string) (Resolved, error) {
 	l, err := widgetdef.ParseLink(target)
 	if err != nil {
-		return Resolved{}, fmt.Errorf("%w: %w", ErrParams, err)
+		return Resolved{}, fmt.Errorf("%w: %w", ErrLink, err)
 	}
 	if !l.IsPage() {
 		return Resolved{Kind: "route", Path: l.Route}, nil

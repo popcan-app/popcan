@@ -846,6 +846,7 @@ type PageTap struct {
 	Params string
 	Tree   string
 	At     int64
+	Query  string
 }
 
 type Passkey struct {
@@ -897,6 +898,7 @@ type RenderedView struct {
 	Error       string
 	ErrorAt     int64
 	Tried       string
+	SeenAt      int64
 }
 
 type Repair struct {

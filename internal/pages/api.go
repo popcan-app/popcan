@@ -9,6 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 )
 
 func errHTTP(err error) error {
@@ -17,6 +18,11 @@ func errHTTP(err error) error {
 		return nil
 	case errors.Is(err, ErrNotFound):
 		return huma.Error404NotFound("page not found")
+	case errors.Is(err, ErrLink):
+		if le, ok := errors.AsType[*widgetdef.LinkError](err); ok {
+			return huma.Error422UnprocessableEntity("not a link a widget may carry: " + le.Hint)
+		}
+		return huma.Error422UnprocessableEntity("not a link a widget may carry")
 	case errors.Is(err, ErrParams):
 		return huma.Error422UnprocessableEntity("the page does not take these params")
 	case errors.Is(err, ErrInvalid):

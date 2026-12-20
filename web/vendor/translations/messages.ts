@@ -4374,12 +4374,12 @@ export type MessageKey =
   | "skillsp.trace.title"
   | "skillsp.tree"
   | "skillsp.version"
+  | "skillsp.view.advice"
   | "skillsp.view.drawnAt"
   | "skillsp.view.error"
   | "skillsp.view.never"
   | "skillsp.view.page"
   | "skillsp.view.wallet"
-  | "skillsp.view.warning"
   | "skillsp.view.widget"
   | "stash.bindings.add"
   | "stash.bindings.site"
@@ -7628,9 +7628,9 @@ export interface MessageArgs {
   "skillsp.trace.step": { name: string | number }
   "skillsp.trace.stepFailed": { name: string | number }
   "skillsp.trace.stepReplayed": { name: string | number }
+  "skillsp.view.advice": { function: string | number; needs: string | number }
   "skillsp.view.drawnAt": { time: string | number }
   "skillsp.view.error": { reason: string | number }
-  "skillsp.view.warning": { text: string | number }
   "stash.card.ariaLabel": { brand: string | number; last: string | number }
   "stash.card.numberEnding": { last: string | number }
   "stash.copy.field": { label: string | number }

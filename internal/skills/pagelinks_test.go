@@ -22,13 +22,15 @@ func TestAPageDeclaresItsNameAndParams(t *testing.T) {
 	}
 	widget := scripthost.FnSpec{Name: "w", Needs: []string{"db", "widgets"}, View: &scripthost.ViewSpec{Kind: scripthost.ViewWidget, Sizes: []string{"s"}, Params: modes}}
 	for name, fns := range map[string][]scripthost.FnSpec{
-		"a widget with params": {widget},
-		"a bad name":           {pageFn("p", "a b", nil)},
-		"a bad param":          {pageFn("p", "", scripthost.PageParams{"Mode": {Any: true}})},
-		"an empty list":        {pageFn("p", "", scripthost.PageParams{"mode": {}})},
-		"a bad value":          {pageFn("p", "", scripthost.PageParams{"mode": {Values: []string{"a/b"}}})},
-		"nine params":          {pageFn("p", "", scripthost.PageParams{"a": {Any: true}, "b": {Any: true}, "c": {Any: true}, "d": {Any: true}, "e": {Any: true}, "f": {Any: true}, "g": {Any: true}, "h": {Any: true}, "i": {Any: true}})},
-		"two pages, one name":  {pageFn("page_scan", "", nil), pageFn("other", "scan", nil)},
+		"a widget with params":              {widget},
+		"a bad name":                        {pageFn("p", "a b", nil)},
+		"a bad param":                       {pageFn("p", "", scripthost.PageParams{"Mode": {Any: true}})},
+		"an empty list":                     {pageFn("p", "", scripthost.PageParams{"mode": {}})},
+		"a bad value":                       {pageFn("p", "", scripthost.PageParams{"mode": {Values: []string{"a/b"}}})},
+		"nine params":                       {pageFn("p", "", scripthost.PageParams{"a": {Any: true}, "b": {Any: true}, "c": {Any: true}, "d": {Any: true}, "e": {Any: true}, "f": {Any: true}, "g": {Any: true}, "h": {Any: true}, "i": {Any: true}})},
+		"two pages, one name":               {pageFn("page_scan", "", nil), pageFn("other", "scan", nil)},
+		"a name of another page's function": {pageFn("page_scan", "", nil), pageFn("scan", "other", nil)},
+		"the same, the other way round":     {pageFn("scan", "other", nil), pageFn("page_scan", "", nil)},
 	} {
 		if err := skills.CheckViews(fns); !errors.Is(err, skills.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)

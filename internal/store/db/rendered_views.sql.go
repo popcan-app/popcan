@@ -48,7 +48,7 @@ func (q *Queries) DropRenderedSize(ctx context.Context, arg DropRenderedSizePara
 }
 
 const getPageView = `-- name: GetPageView :one
-SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried FROM rendered_views WHERE kind = 'page' AND skill = ? AND name = ? AND size = ?
+SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried, seen_at FROM rendered_views WHERE kind = 'page' AND skill = ? AND name = ? AND size = ?
 `
 
 type GetPageViewParams struct {
@@ -75,12 +75,13 @@ func (q *Queries) GetPageView(ctx context.Context, arg GetPageViewParams) (Rende
 		&i.Error,
 		&i.ErrorAt,
 		&i.Tried,
+		&i.SeenAt,
 	)
 	return i, err
 }
 
 const itemViews = `-- name: ItemViews :many
-SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried FROM rendered_views WHERE kind = ? AND item = ? ORDER BY size
+SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried, seen_at FROM rendered_views WHERE kind = ? AND item = ? ORDER BY size
 `
 
 type ItemViewsParams struct {
@@ -112,6 +113,7 @@ func (q *Queries) ItemViews(ctx context.Context, arg ItemViewsParams) ([]Rendere
 			&i.Error,
 			&i.ErrorAt,
 			&i.Tried,
+			&i.SeenAt,
 		); err != nil {
 			return nil, err
 		}
@@ -127,7 +129,7 @@ func (q *Queries) ItemViews(ctx context.Context, arg ItemViewsParams) ([]Rendere
 }
 
 const listPageViews = `-- name: ListPageViews :many
-SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried FROM rendered_views WHERE kind = 'page' AND size = '' ORDER BY skill, name
+SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried, seen_at FROM rendered_views WHERE kind = 'page' AND size = '' ORDER BY skill, name
 `
 
 func (q *Queries) ListPageViews(ctx context.Context) ([]RenderedView, error) {
@@ -154,6 +156,7 @@ func (q *Queries) ListPageViews(ctx context.Context) ([]RenderedView, error) {
 			&i.Error,
 			&i.ErrorAt,
 			&i.Tried,
+			&i.SeenAt,
 		); err != nil {
 			return nil, err
 		}
@@ -169,7 +172,7 @@ func (q *Queries) ListPageViews(ctx context.Context) ([]RenderedView, error) {
 }
 
 const listRenderedViews = `-- name: ListRenderedViews :many
-SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried FROM rendered_views ORDER BY skill, name, size
+SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried, seen_at FROM rendered_views ORDER BY skill, name, size
 `
 
 func (q *Queries) ListRenderedViews(ctx context.Context) ([]RenderedView, error) {
@@ -196,6 +199,7 @@ func (q *Queries) ListRenderedViews(ctx context.Context) ([]RenderedView, error)
 			&i.Error,
 			&i.ErrorAt,
 			&i.Tried,
+			&i.SeenAt,
 		); err != nil {
 			return nil, err
 		}
@@ -211,7 +215,7 @@ func (q *Queries) ListRenderedViews(ctx context.Context) ([]RenderedView, error)
 }
 
 const listSkillViews = `-- name: ListSkillViews :many
-SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried FROM rendered_views WHERE skill = ? ORDER BY name, size
+SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried, seen_at FROM rendered_views WHERE skill = ? ORDER BY name, size
 `
 
 func (q *Queries) ListSkillViews(ctx context.Context, skill string) ([]RenderedView, error) {
@@ -238,6 +242,7 @@ func (q *Queries) ListSkillViews(ctx context.Context, skill string) ([]RenderedV
 			&i.Error,
 			&i.ErrorAt,
 			&i.Tried,
+			&i.SeenAt,
 		); err != nil {
 			return nil, err
 		}
@@ -354,7 +359,7 @@ func (q *Queries) ListWidgetTrees(ctx context.Context) ([]ListWidgetTreesRow, er
 }
 
 const putFailedView = `-- name: PutFailedView :exec
-INSERT INTO rendered_views (skill, name, size, kind, item, error, error_at, tried) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO rendered_views (skill, name, size, kind, item, error, error_at, tried, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(skill, name, size) DO UPDATE SET error = excluded.error, error_at = excluded.error_at, tried = excluded.tried
 `
 
@@ -367,6 +372,7 @@ type PutFailedViewParams struct {
 	Error   string
 	ErrorAt int64
 	Tried   string
+	SeenAt  int64
 }
 
 func (q *Queries) PutFailedView(ctx context.Context, arg PutFailedViewParams) error {
@@ -379,12 +385,13 @@ func (q *Queries) PutFailedView(ctx context.Context, arg PutFailedViewParams) er
 		arg.Error,
 		arg.ErrorAt,
 		arg.Tried,
+		arg.SeenAt,
 	)
 	return err
 }
 
 const putRenderedView = `-- name: PutRenderedView :exec
-INSERT INTO rendered_views (skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, tried) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO rendered_views (skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, tried, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(skill, name, size) DO UPDATE SET kind = excluded.kind, item = excluded.item, tree = excluded.tree, tables = excluded.tables, data_version = excluded.data_version, code_version = excluded.code_version, signals = excluded.signals, rendered_at = excluded.rendered_at, tried = excluded.tried, error = '', error_at = 0
 `
 
@@ -401,6 +408,7 @@ type PutRenderedViewParams struct {
 	Signals     string
 	RenderedAt  int64
 	Tried       string
+	SeenAt      int64
 }
 
 func (q *Queries) PutRenderedView(ctx context.Context, arg PutRenderedViewParams) error {
@@ -417,6 +425,7 @@ func (q *Queries) PutRenderedView(ctx context.Context, arg PutRenderedViewParams
 		arg.Signals,
 		arg.RenderedAt,
 		arg.Tried,
+		arg.SeenAt,
 	)
 	return err
 }
@@ -461,4 +470,27 @@ func (q *Queries) RenderedAssetRefs(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const seePageVariant = `-- name: SeePageVariant :exec
+UPDATE rendered_views SET seen_at = ?1 WHERE kind = 'page' AND skill = ?2 AND name = ?3 AND size = ?4 AND size != '' AND seen_at < ?5
+`
+
+type SeePageVariantParams struct {
+	SeenAt int64
+	Skill  string
+	Name   string
+	Size   string
+	Before int64
+}
+
+func (q *Queries) SeePageVariant(ctx context.Context, arg SeePageVariantParams) error {
+	_, err := q.db.ExecContext(ctx, seePageVariant,
+		arg.SeenAt,
+		arg.Skill,
+		arg.Name,
+		arg.Size,
+		arg.Before,
+	)
+	return err
 }

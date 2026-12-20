@@ -15108,6 +15108,13 @@
       "RenderedView": {
         "additionalProperties": false,
         "properties": {
+          "advice": {
+            "description": "Taps of what it drew whose function needs words, a picture or a choice first, which a tap cannot give",
+            "items": {
+              "$ref": "#/components/schemas/ViewAdvice"
+            },
+            "type": "array"
+          },
           "clock": {
             "description": "It shows the time, drawn again every so many minutes while it is in use",
             "format": "int64",
@@ -15156,13 +15163,6 @@
           },
           "skill": {
             "type": "string"
-          },
-          "warnings": {
-            "description": "Advice on what it drew, such as a tap whose function needs words or a picture first",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
           },
           "weather": {
             "description": "It shows the weather",
@@ -20277,6 +20277,27 @@
           "lastUsed",
           "leases",
           "named"
+        ],
+        "type": "object"
+      },
+      "ViewAdvice": {
+        "additionalProperties": false,
+        "properties": {
+          "function": {
+            "description": "The function of the skill the tap runs",
+            "type": "string"
+          },
+          "needs": {
+            "description": "The params it requires that the tap cannot give",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "function",
+          "needs"
         ],
         "type": "object"
       },

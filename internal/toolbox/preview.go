@@ -71,8 +71,9 @@ func widgetPreviewTool(d Deps) Tool {
 				ID         string             `json:"id"`
 				Replaces   bool               `json:"replaces"`
 				Definition widgets.Definition `json:"definition"`
+				Advice     []string           `json:"advice,omitempty"`
 				Next       string             `json:"next"`
-			}{true, false, p.ID, p.Replaces, p.Draft, next})
+			}{true, false, p.ID, p.Replaces, p.Draft, d.tapAdvice(ctx, p.Draft.Face, p.Draft.Blocks), next})
 			if err != nil {
 				return Result{}, err
 			}
@@ -120,7 +121,8 @@ func (d Deps) storedWidget(ctx context.Context, c Caller, id string) (Result, er
 		Definition widgets.Definition `json:"definition"`
 		Sizes      []string           `json:"sizes,omitempty"`
 		Stale      string             `json:"stale,omitempty"`
-	}{id, true, w.Draft, w.In, w.Stale})
+		Advice     []string           `json:"advice,omitempty"`
+	}{id, true, w.Draft, w.In, w.Stale, d.tapAdvice(ctx, w.Draft.Face, w.Draft.Blocks)})
 	if err != nil {
 		return Result{}, err
 	}

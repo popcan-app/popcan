@@ -17,6 +17,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/barcode"
 	"github.com/popcan-app/popcan/internal/pagedef"
+	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/views"
@@ -28,9 +29,14 @@ var (
 	ErrNotFound = errors.New("pages: not found")
 	// ErrParams is a page opened with params it does not declare.
 	ErrParams = errors.New("pages: the page does not take these params")
+	// ErrLink is a target that is not a link a widget may carry.
+	ErrLink = errors.New("pages: not a link a widget may carry")
 )
 
-const stateFor = 10 * time.Minute
+const (
+	stateFor    = 10 * time.Minute
+	maxDecoding = 2
+)
 
 // Skills is what pages need of the skills.
 type Skills interface {
@@ -63,8 +69,10 @@ type Deps struct {
 type Service struct {
 	Deps
 	writes sync.Mutex // one tap at a time
-	runner widgets.Runner
-	pay    widgets.Payments
+	// decoding holds the captures whose pictures are being read, a few at a time.
+	decoding chan struct{}
+	runner   widgets.Runner
+	pay      widgets.Payments
 }
 
 func New(d Deps) *Service {
@@ -74,7 +82,7 @@ func New(d Deps) *Service {
 	if d.Changed == nil {
 		d.Changed = func() {}
 	}
-	return &Service{Deps: d}
+	return &Service{Deps: d, decoding: make(chan struct{}, maxDecoding)}
 }
 
 func (s *Service) SetRunner(r widgets.Runner)     { s.runner = r }
@@ -165,21 +173,26 @@ func (s *Service) Get(ctx context.Context, slug, name, query string) (PageShown,
 	info, page, _, err := s.shown(ctx, slug, name, query)
 	waiting := false
 	if errors.Is(err, ErrNotFound) && query != "" {
-		if info, _, _, err = s.shown(ctx, slug, name, ""); err != nil {
-			return PageShown{}, err
+		if info, _, _, err = s.shown(ctx, slug, name, ""); errors.Is(err, ErrNotFound) {
+			info, _ = s.info(ctx, db.RenderedView{Skill: slug, Name: name, Kind: scripthost.ViewPage}, map[string]skills.Skill{})
+			err = nil
 		}
 		info.RenderedAt, info.Error, info.ErrorAt = 0, "", 0
 		if waiting = s.Views.WantPage(ctx, slug, name, query); !waiting {
-			info.Error = fmt.Sprintf("this page is kept drawn with at most %d sets of params", views.MaxVariants)
+			info.Error = fmt.Sprintf("this page was asked for with more than %d new sets of params in the last hour; try again later", views.MaxAsks)
 		}
 	}
 	if err != nil {
 		return PageShown{}, err
 	}
-	s.Views.SeenPage(slug, name)
+	if waiting {
+		s.Views.SeenPage(slug, name)
+	} else {
+		s.Views.SeenPageWith(ctx, slug, name, query)
+	}
 	out := PageShown{PageInfo: info, Page: page, Params: query, Waiting: waiting}
 	now := s.Now()
-	rows, err := s.Q.RecentPageTaps(ctx, db.RecentPageTapsParams{Skill: slug, Page: name, At: now.Add(-24 * time.Hour).Unix()})
+	rows, err := s.Q.RecentPageTaps(ctx, db.RecentPageTapsParams{Skill: slug, Page: name, Query: query, At: now.Add(-24 * time.Hour).Unix()})
 	if err != nil {
 		return PageShown{}, err
 	}

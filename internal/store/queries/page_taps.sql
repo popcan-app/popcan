@@ -1,5 +1,5 @@
 -- name: InsertPageTap :execrows
-INSERT INTO page_taps (id, skill, page, key, action, sum, status, ref, chat, params, tree, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (skill, page, key) DO NOTHING;
+INSERT INTO page_taps (id, skill, page, key, action, sum, status, ref, chat, params, tree, at, query) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (skill, page, key) DO NOTHING;
 
 -- name: GetPageTap :one
 SELECT * FROM page_taps WHERE skill = ? AND page = ? AND key = ?;
@@ -17,7 +17,7 @@ SELECT * FROM page_taps WHERE status = 'waiting' AND skill = ? AND page = ? AND 
 SELECT * FROM page_taps WHERE status = 'started' ORDER BY at, id;
 
 -- name: RecentPageTaps :many
-SELECT * FROM page_taps WHERE skill = ? AND page = ? AND at >= ? AND status != 'asked' ORDER BY at DESC, id DESC LIMIT 200;
+SELECT * FROM page_taps WHERE skill = ? AND page = ? AND query = ? AND at >= ? AND status != 'asked' ORDER BY at DESC, id DESC LIMIT 200;
 
 -- name: ForgetUnaskedPageTaps :exec
 DELETE FROM page_taps WHERE status = 'waiting' AND item = '';

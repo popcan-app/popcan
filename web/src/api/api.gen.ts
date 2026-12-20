@@ -3984,6 +3984,8 @@ export type RemoteStatus = {
 }
 
 export type RenderedView = {
+  /** Taps of what it drew whose function needs words, a picture or a choice first, which a tap cannot give */
+  advice?: ViewAdvice[]
   /** It shows the time, drawn again every so many minutes while it is in use */
   clock?: number
   /** Why the last try failed; what was drawn before stays */
@@ -3997,8 +3999,6 @@ export type RenderedView = {
   renderedAt?: number
   sizes?: ("s" | "m" | "l" | "w")[]
   skill: string
-  /** Advice on what it drew, such as a tap whose function needs words or a picture first */
-  warnings?: string[]
   /** It shows the weather */
   weather?: boolean
   /** The widget the view draws */
@@ -5332,6 +5332,13 @@ export type View = {
   named: string[]
   started: number
   waiting?: WaitView
+}
+
+export type ViewAdvice = {
+  /** The function of the skill the tap runs */
+  function: string
+  /** The params it requires that the tap cannot give */
+  needs: string[]
 }
 
 export type ViewConfig = {

@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/pagedef"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/views"
 )
 
@@ -98,6 +99,20 @@ func TestAPageIsDrawnWithTheParamsItIsAskedFor(t *testing.T) {
 	if err != nil || len(list) != 1 || len(list[0].Sizes) != 0 {
 		t.Fatalf("%v %+v", err, list)
 	}
+	for _, c := range [][2]string{{"mode=qr", ""}, {"", "broken"}} {
+		size, want := c[0], c[1]
+		if err := e.st.Q.PutFailedView(t.Context(), db.PutFailedViewParams{Skill: "shop", Name: "page_all", Size: size, Kind: "page", Error: "broken", ErrorAt: 1}); err != nil {
+			t.Fatal(err)
+		}
+		if list, err := v.List(t.Context(), "shop"); err != nil || list[0].Error != want {
+			t.Fatalf("after %q failed the page says %q", size, list[0].Error)
+		}
+	}
+	for _, size := range []string{"", "mode=qr"} {
+		if err := e.st.Q.PutFailedView(t.Context(), db.PutFailedViewParams{Skill: "shop", Name: "page_all", Size: size, Kind: "page"}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	d.drawn = nil
 	e.exec(t, "shop", addOrder, "0a", "Baker", 1.5, 1)
 	v.Touch("shop")
@@ -116,26 +131,64 @@ func TestAPageIsDrawnWithTheParamsItIsAskedFor(t *testing.T) {
 	}
 }
 
-func TestAPageKeepsAtMostSoManySetsOfParams(t *testing.T) {
+func TestAPageKeepsTheSetsOfParamsLastOpened(t *testing.T) {
 	e := newEnv(t)
 	e.save(t, "shop", files(scripthost.Files{"pages/all.mdx": pageFile}))
 	e.approve(t, "shop")
 	d := &declaring{Service: e.svc, params: scripthost.PageParams{"id": {Any: true}}}
-	v := views.New(views.Deps{Q: e.st.Q, Skills: d, Data: e.data, Widgets: e.widgets, Wallet: e.wallet, Now: func() time.Time { return time.Unix(1_800_000_000, 0) }})
+	now := time.Unix(1_800_000_000, 0)
+	v := views.New(views.Deps{Q: e.st.Q, Skills: d, Data: e.data, Widgets: e.widgets, Wallet: e.wallet, Now: func() time.Time { return now }})
 	v.TouchAll()
 	v.Flush(t.Context())
-	n := 0
-	for i := range views.MaxVariants + 4 {
-		if v.WantPage(t.Context(), "shop", "page_all", "id="+string(rune('a'+i))) {
-			n++
+	kept := func() []string {
+		t.Helper()
+		var out []string
+		for i := range 26 {
+			q := "id=" + string(rune('a'+i))
+			if _, err := v.PageRow(t.Context(), "shop", "page_all", q); err == nil {
+				out = append(out, q)
+			}
+		}
+		return out
+	}
+	for i := range views.MaxVariants {
+		if !v.WantPage(t.Context(), "shop", "page_all", "id="+string(rune('a'+i))) {
+			t.Fatal(i)
 		}
 	}
-	v.Flush(t.Context())
-	if n != views.MaxVariants || len(d.drawn) != views.MaxVariants {
-		t.Fatalf("%d asked, %d drawn", n, len(d.drawn))
-	}
 	if v.WantPage(t.Context(), "shop", "page_all", "id=z") {
-		t.Fatal("a page took one more set of params")
+		t.Fatal("a reader asked for more new sets of params in an hour than a page is kept drawn with")
+	}
+	v.Flush(t.Context())
+	if len(d.drawn) != views.MaxVariants || len(kept()) != views.MaxVariants {
+		t.Fatalf("%q %q", d.drawn, kept())
+	}
+	now = now.Add(time.Hour)
+	v.SeenPageWith(t.Context(), "shop", "page_all", "id=a")
+	now = now.Add(time.Minute)
+	if !v.WantPage(t.Context(), "shop", "page_all", "id=z") {
+		t.Fatal("a full page refused a new set of params for good")
+	}
+	v.Flush(t.Context())
+	got := kept()
+	if len(got) != views.MaxVariants || !slices.Contains(got, "id=a") || !slices.Contains(got, "id=z") {
+		t.Fatalf("the set opened last or the one seen lately went: %q", got)
+	}
+	d.drawn = nil
+	e.exec(t, "shop", addOrder, "0a", "Baker", 1.5, 1)
+	v.Touch("shop")
+	v.Flush(t.Context())
+	if len(d.drawn) != views.MaxVariants {
+		t.Fatalf("new data drew %d sets", len(d.drawn))
+	}
+	now = now.Add(views.VariantIdle + time.Minute)
+	v.TouchAll()
+	v.Flush(t.Context())
+	if got := kept(); len(got) != 0 {
+		t.Fatalf("sets nobody opened for a week are still drawn: %q", got)
+	}
+	if _, err := v.PageRow(t.Context(), "shop", "page_all", ""); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -154,7 +207,7 @@ export const sync = fn({ why: "Sync", needs: ["db"], params: s.object({ note: s.
 	if err != nil || len(list) != 1 {
 		t.Fatal(err, list)
 	}
-	if w := list[0].Warnings; len(w) != 1 || !strings.Contains(w[0], "sync needs note") || !strings.Contains(w[0], "openPage") {
-		t.Fatalf("%q", w)
+	if a := list[0].Advice; len(a) != 1 || a[0].Function != "sync" || !slices.Equal(a[0].Needs, []string{"note"}) {
+		t.Fatalf("%+v", a)
 	}
 }

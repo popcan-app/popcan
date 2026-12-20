@@ -155,9 +155,9 @@ function ViewState({ view }: { view: RenderedView | undefined }) {
           {t("skillsp.view.error", { reason: view.error })}
         </p>
       )}
-      {view?.warnings?.map((text) => (
-        <p key={text} className="text-xs text-muted-foreground [overflow-wrap:anywhere]" dir="auto">
-          {t("skillsp.view.warning", { text })}
+      {view?.advice?.map((a) => (
+        <p key={a.function} className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          {t("skillsp.view.advice", { function: a.function, needs: a.needs.join(", ") })}
         </p>
       ))}
     </>

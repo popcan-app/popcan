@@ -423,6 +423,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: A page: text, tables with search, filters, sorting and picked rows, grids, widgets, tabs, pictures (not in the design, DECISIONS 154) | /pages/:skill/:name | pages-get, views-table | done |
 | panel: Buttons of a page, with fields and picked rows, and what became of a press (not in the design, DECISIONS 154) | /pages/:skill/:name | pages-tap | done |
 | panel: Ask the agent about picked rows of a page in a new chat (not in the design, DECISIONS 154) | /pages/:skill/:name | pages-ask | done |
+| panel: A capture block of a page takes a photo, a scanned document or a code and gives it to the skill's function (not in the design, DECISIONS 204) | /pages/:skill/:name | pages-capture | done |
+| panel: A widget or page link opens a page of a skill with the params it declares; a set never drawn is drawn within a minute (not in the design, DECISIONS 204) | /pages/:skill/:name | pages-get, open-resolve | done |
 
 ## Pages/Hosting
 

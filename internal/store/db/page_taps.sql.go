@@ -37,7 +37,7 @@ func (q *Queries) ForgetUnaskedPageTaps(ctx context.Context) error {
 }
 
 const getPageTap = `-- name: GetPageTap :one
-SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at FROM page_taps WHERE skill = ? AND page = ? AND key = ?
+SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at, "query" FROM page_taps WHERE skill = ? AND page = ? AND key = ?
 `
 
 type GetPageTapParams struct {
@@ -64,12 +64,13 @@ func (q *Queries) GetPageTap(ctx context.Context, arg GetPageTapParams) (PageTap
 		&i.Params,
 		&i.Tree,
 		&i.At,
+		&i.Query,
 	)
 	return i, err
 }
 
 const getPageTapByID = `-- name: GetPageTapByID :one
-SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at FROM page_taps WHERE id = ?
+SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at, "query" FROM page_taps WHERE id = ?
 `
 
 func (q *Queries) GetPageTapByID(ctx context.Context, id string) (PageTap, error) {
@@ -90,12 +91,13 @@ func (q *Queries) GetPageTapByID(ctx context.Context, id string) (PageTap, error
 		&i.Params,
 		&i.Tree,
 		&i.At,
+		&i.Query,
 	)
 	return i, err
 }
 
 const getPageTapByRun = `-- name: GetPageTapByRun :one
-SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at FROM page_taps WHERE run_id = ? AND run_id != ''
+SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at, "query" FROM page_taps WHERE run_id = ? AND run_id != ''
 `
 
 func (q *Queries) GetPageTapByRun(ctx context.Context, runID string) (PageTap, error) {
@@ -116,12 +118,13 @@ func (q *Queries) GetPageTapByRun(ctx context.Context, runID string) (PageTap, e
 		&i.Params,
 		&i.Tree,
 		&i.At,
+		&i.Query,
 	)
 	return i, err
 }
 
 const insertPageTap = `-- name: InsertPageTap :execrows
-INSERT INTO page_taps (id, skill, page, key, action, sum, status, ref, chat, params, tree, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (skill, page, key) DO NOTHING
+INSERT INTO page_taps (id, skill, page, key, action, sum, status, ref, chat, params, tree, at, query) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (skill, page, key) DO NOTHING
 `
 
 type InsertPageTapParams struct {
@@ -137,6 +140,7 @@ type InsertPageTapParams struct {
 	Params string
 	Tree   string
 	At     int64
+	Query  string
 }
 
 func (q *Queries) InsertPageTap(ctx context.Context, arg InsertPageTapParams) (int64, error) {
@@ -153,6 +157,7 @@ func (q *Queries) InsertPageTap(ctx context.Context, arg InsertPageTapParams) (i
 		arg.Params,
 		arg.Tree,
 		arg.At,
+		arg.Query,
 	)
 	if err != nil {
 		return 0, err
@@ -193,17 +198,23 @@ func (q *Queries) PrunePageTaps(ctx context.Context, arg PrunePageTapsParams) er
 }
 
 const recentPageTaps = `-- name: RecentPageTaps :many
-SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at FROM page_taps WHERE skill = ? AND page = ? AND at >= ? AND status != 'asked' ORDER BY at DESC, id DESC LIMIT 200
+SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at, "query" FROM page_taps WHERE skill = ? AND page = ? AND query = ? AND at >= ? AND status != 'asked' ORDER BY at DESC, id DESC LIMIT 200
 `
 
 type RecentPageTapsParams struct {
 	Skill string
 	Page  string
+	Query string
 	At    int64
 }
 
 func (q *Queries) RecentPageTaps(ctx context.Context, arg RecentPageTapsParams) ([]PageTap, error) {
-	rows, err := q.db.QueryContext(ctx, recentPageTaps, arg.Skill, arg.Page, arg.At)
+	rows, err := q.db.QueryContext(ctx, recentPageTaps,
+		arg.Skill,
+		arg.Page,
+		arg.Query,
+		arg.At,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -226,6 +237,7 @@ func (q *Queries) RecentPageTaps(ctx context.Context, arg RecentPageTapsParams) 
 			&i.Params,
 			&i.Tree,
 			&i.At,
+			&i.Query,
 		); err != nil {
 			return nil, err
 		}
@@ -283,7 +295,7 @@ func (q *Queries) SetPageTapRun(ctx context.Context, arg SetPageTapRunParams) er
 }
 
 const startedPageTaps = `-- name: StartedPageTaps :many
-SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at FROM page_taps WHERE status = 'started' ORDER BY at, id
+SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at, "query" FROM page_taps WHERE status = 'started' ORDER BY at, id
 `
 
 func (q *Queries) StartedPageTaps(ctx context.Context) ([]PageTap, error) {
@@ -310,6 +322,7 @@ func (q *Queries) StartedPageTaps(ctx context.Context) ([]PageTap, error) {
 			&i.Params,
 			&i.Tree,
 			&i.At,
+			&i.Query,
 		); err != nil {
 			return nil, err
 		}
@@ -325,7 +338,7 @@ func (q *Queries) StartedPageTaps(ctx context.Context) ([]PageTap, error) {
 }
 
 const waitingPageTap = `-- name: WaitingPageTap :one
-SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at FROM page_taps WHERE status = 'waiting' AND skill = ? AND page = ? AND sum = ? LIMIT 1
+SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at, "query" FROM page_taps WHERE status = 'waiting' AND skill = ? AND page = ? AND sum = ? LIMIT 1
 `
 
 type WaitingPageTapParams struct {
@@ -352,6 +365,7 @@ func (q *Queries) WaitingPageTap(ctx context.Context, arg WaitingPageTapParams) 
 		&i.Params,
 		&i.Tree,
 		&i.At,
+		&i.Query,
 	)
 	return i, err
 }

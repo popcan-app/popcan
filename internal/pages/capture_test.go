@@ -7,6 +7,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/png"
 	"strings"
 	"testing"
@@ -141,7 +142,7 @@ func TestWhatACaptureRefuses(t *testing.T) {
 	e, scan := captureEnv(t, "photo")
 	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="8" height="8"/></svg>`)
 	html := []byte("<!doctype html><script>alert(1)</script>")
-	polyglot := append([]byte("GIF89a"), html...)
+	broken := append([]byte("GIF89a"), html...)
 	for name, c := range map[string]struct {
 		in      pages.PageCapture
 		picture []byte
@@ -149,7 +150,7 @@ func TestWhatACaptureRefuses(t *testing.T) {
 	}{
 		"an svg":             {pages.PageCapture{Action: e.tap["Scan"]}, svg, pages.ReasonPicture},
 		"a web page":         {pages.PageCapture{Action: e.tap["Scan"]}, html, pages.ReasonPicture},
-		"a broken gif":       {pages.PageCapture{Action: e.tap["Scan"]}, polyglot, pages.ReasonPicture},
+		"a broken gif":       {pages.PageCapture{Action: e.tap["Scan"]}, broken, pages.ReasonPicture},
 		"nothing":            {pages.PageCapture{Action: e.tap["Scan"]}, nil, pages.ReasonPicture},
 		"too much":           {pages.PageCapture{Action: e.tap["Scan"]}, make([]byte, assets.MaxBytes+1), pages.ReasonPicture},
 		"a button's tap":     {pages.PageCapture{Action: e.tap["Pay"]}, pngBytes(t), "input"},
@@ -244,9 +245,10 @@ func TestResolve(t *testing.T) {
 		"open:page:shop/orders?x=1":             pages.ErrParams,
 		"open:page:shop/other":                  pages.ErrNotFound,
 		"open:page:bank/orders":                 pages.ErrNotFound,
-		"open:/home":                            pages.ErrParams,
-		"https://example.com":                   pages.ErrParams,
-		"open:page:shop/orders?mode=qr&mode=qr": pages.ErrParams,
+		"open:/home":                            pages.ErrLink,
+		"https://example.com":                   pages.ErrLink,
+		"open:page:shop":                        pages.ErrLink,
+		"open:page:shop/orders?mode=qr&mode=qr": pages.ErrLink,
 	} {
 		if _, err := e.Resolve(t.Context(), target); !errors.Is(err, want) {
 			t.Errorf("%s: %v", target, err)
@@ -254,5 +256,28 @@ func TestResolve(t *testing.T) {
 	}
 	if _, err := widgetdef.ParseLink("open:page:shop/orders"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAPictureWithAPageAppendedIsKeptWithoutIt(t *testing.T) {
+	e, _ := captureEnv(t, "document")
+	var b bytes.Buffer
+	if err := gif.Encode(&b, image.NewPaletted(image.Rect(0, 0, 8, 8), color.Palette{color.Black, color.White}), nil); err != nil {
+		t.Fatal(err)
+	}
+	polyglot := append(b.Bytes(), "<!doctype html><script>alert(1)</script>"...)
+	if a := e.capture(t, pages.PageCapture{Action: e.tap["Scan"]}, polyglot); a.Outcome != "started" {
+		t.Fatalf("%+v", a)
+	}
+	var got struct {
+		Asset string `json:"asset"`
+	}
+	if err := json.Unmarshal([]byte(e.f.runs[0].params), &got); err != nil {
+		t.Fatal(err)
+	}
+	id, _ := assets.ParseRef(got.Asset)
+	_, kept, err := e.Pictures.Read(t.Context(), id)
+	if err != nil || bytes.Contains(kept, []byte("<script")) || bytes.Equal(kept, polyglot) {
+		t.Fatalf("%v: the picture was kept as it came", err)
 	}
 }

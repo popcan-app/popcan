@@ -19,18 +19,18 @@ import (
 
 // RenderedView says how fresh what a view of a skill drew is.
 type RenderedView struct {
-	Skill      string   `json:"skill"`
-	Name       string   `json:"name"`
-	Kind       string   `json:"kind" enum:"widget,wallet,page"`
-	Sizes      []string `json:"sizes,omitempty" enum:"s,m,l,w"`
-	Widget     string   `json:"widget,omitempty" doc:"The widget the view draws"`
-	Items      int      `json:"items,omitempty" doc:"How many Wallet items the view drew"`
-	RenderedAt int64    `json:"renderedAt,omitempty" doc:"Absent when it was never drawn"`
-	Error      string   `json:"error,omitempty" doc:"Why the last try failed; what was drawn before stays"`
-	ErrorAt    int64    `json:"errorAt,omitempty"`
-	Clock      int      `json:"clock,omitempty" doc:"It shows the time, drawn again every so many minutes while it is in use"`
-	Weather    bool     `json:"weather,omitempty" doc:"It shows the weather"`
-	Warnings   []string `json:"warnings,omitempty" doc:"Advice on what it drew, such as a tap whose function needs words or a picture first"`
+	Skill      string       `json:"skill"`
+	Name       string       `json:"name"`
+	Kind       string       `json:"kind" enum:"widget,wallet,page"`
+	Sizes      []string     `json:"sizes,omitempty" enum:"s,m,l,w"`
+	Widget     string       `json:"widget,omitempty" doc:"The widget the view draws"`
+	Items      int          `json:"items,omitempty" doc:"How many Wallet items the view drew"`
+	RenderedAt int64        `json:"renderedAt,omitempty" doc:"Absent when it was never drawn"`
+	Error      string       `json:"error,omitempty" doc:"Why the last try failed; what was drawn before stays"`
+	ErrorAt    int64        `json:"errorAt,omitempty"`
+	Clock      int          `json:"clock,omitempty" doc:"It shows the time, drawn again every so many minutes while it is in use"`
+	Weather    bool         `json:"weather,omitempty" doc:"It shows the weather"`
+	Advice     []ViewAdvice `json:"advice,omitempty" doc:"Taps of what it drew whose function needs words, a picture or a choice first, which a tap cannot give"`
 }
 
 // List is the state of every view, of one skill when slug is given.
@@ -57,6 +57,9 @@ func (s *Service) List(ctx context.Context, slug string) ([]RenderedView, error)
 		if r.Kind == scripthost.ViewWallet {
 			v.Items = len(drawnKeys(r.Tree))
 		}
+		if r.Kind == scripthost.ViewPage && r.Size != "" {
+			continue
+		}
 		v.RenderedAt, v.Error, v.ErrorAt = max(v.RenderedAt, r.RenderedAt), r.Error, r.ErrorAt
 	}
 	known := map[string]*skills.Skill{}
@@ -75,7 +78,7 @@ func (s *Service) List(ctx context.Context, slug string) ([]RenderedView, error)
 		if sk == nil {
 			continue
 		}
-		v.Warnings = needsUI(*sk, slices.DeleteFunc(slices.Clone(rows), func(r db.RenderedView) bool { return r.Skill != v.Skill || r.Name != v.Name }))
+		v.Advice = needsUI(*sk, slices.DeleteFunc(slices.Clone(rows), func(r db.RenderedView) bool { return r.Skill != v.Skill || r.Name != v.Name }))
 	}
 	return out, nil
 }

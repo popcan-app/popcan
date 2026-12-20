@@ -4,6 +4,9 @@ import { ApiError } from "./request"
 /** The largest picture the server keeps, as assets.MaxBytes. */
 export const MAX_PICTURE = 8 << 20
 
+/** The largest picture the panel reads to scale it down before it is sent. */
+export const MAX_SOURCE = 64 << 20
+
 export interface CaptureTarget {
   skill: string
   name: string

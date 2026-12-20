@@ -27,6 +27,7 @@ import {
   type PageShown,
 } from "../api/api.gen"
 import { sendCapture } from "../api/page-capture"
+import { shrinkForUpload } from "../lib/shrink-picture"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { ActionDialog } from "../lib/action-dialog"
@@ -218,8 +219,9 @@ function Content({ page, rev, onChange }: { page: PageShown; rev: number; onChan
     const at = location.pathname
     setCaptures((old) => ({ ...old, [tap]: "sending" }))
     const key = newKey()
+    const ready = await shrinkForUpload(picture)
     const out = await send(tap, label, undefined, () =>
-      sendCapture({ skill, name, params, action: tap, key }, picture, AbortSignal.timeout(CAPTURE_MS)),
+      sendCapture({ skill, name, params, action: tap, key }, ready, AbortSignal.timeout(CAPTURE_MS)),
     )
     const ok = out?.kind === "answer" && ["done", "started", "confirm"].includes(out.answer.outcome)
     setCaptures((old) => ({ ...old, [tap]: ok ? "done" : "error" }))
@@ -351,7 +353,7 @@ function OnePage({ skill, name, params }: { skill: string; name: string; params:
                 <span dir="auto">{t("skillsp.view.error", { reason: page.error })}</span>
               </Callout>
             )}
-            <Content page={page} rev={rev} onChange={changed} />
+            <Content key={`${page.skill}/${page.name}?${page.params ?? ""}`} page={page} rev={rev} onChange={changed} />
           </>
         )}
       </div>

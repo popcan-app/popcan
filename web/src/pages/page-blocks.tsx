@@ -29,7 +29,7 @@ import {
   type RowFilter,
   type TablePage,
 } from "../api/api.gen"
-import { MAX_PICTURE } from "../api/page-capture"
+import { MAX_SOURCE } from "../api/page-capture"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { clock } from "../lib/format"
@@ -411,7 +411,7 @@ function CaptureBlock({ block, scope }: { block: PageBlock; scope: PageScope }) 
       mode={mode}
       title={block.label ? <bdi>{block.label}</bdi> : undefined}
       labels={kitProps.capture.labels}
-      maxSize={MAX_PICTURE}
+      maxSize={MAX_SOURCE}
       status={status}
       disabled={scope.paused}
       onPicture={(picture) => scope.onCapture(tap, block.label || kitProps.capture.labels.titles[mode], picture)}
