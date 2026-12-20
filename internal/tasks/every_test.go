@@ -68,9 +68,13 @@ func TestEveryTasksSpreadAndCollapse(t *testing.T) {
 		t.Fatalf("%d runs in ticks %v, want each of %d once", len(fr.got), ticks, len(made))
 	}
 	slices.SortFunc(made, func(a, b tasks.Task) int { return int(a.NextAt - b.NextAt) })
+	phase := map[string]int64{}
+	for _, m := range made {
+		phase[m.ID] = m.NextAt
+	}
 	for i, r := range fr.got[:tasks.MaxEveryPerTick] {
-		if r.TaskID != made[i].ID {
-			t.Fatalf("run %d is %s, want the earliest phase %s", i, r.TaskID, made[i].ID)
+		if phase[r.TaskID] != made[i].NextAt {
+			t.Fatalf("run %d is %s at %d, want the earliest phase %d", i, r.TaskID, phase[r.TaskID], made[i].NextAt)
 		}
 	}
 	for _, m := range made {
