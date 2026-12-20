@@ -78,6 +78,8 @@ type Deps struct {
 	Changed func()
 	// Lanes is how many skills are drawn at once (capacity.Service.Views); nil draws atOnce.
 	Lanes *capacity.Sem
+	// Sources names the state of what the sources of a widget module answered (sources.Service.Version).
+	Sources func(ctx context.Context, slug string) (string, error)
 }
 
 type Service struct {
@@ -777,6 +779,15 @@ func (s *Service) dataVersion(ctx context.Context, v view) (string, error) {
 	}
 	slices.Sort(read)
 	h := sha256.New()
+	if s.Sources != nil {
+		ver, err := s.Sources(ctx, v.slug)
+		if err != nil {
+			return "", err
+		}
+		if ver != "" {
+			_, _ = fmt.Fprintf(h, "sources=%s\n", ver)
+		}
+	}
 	for _, slug := range slices.Compact(read) {
 		files, err := s.Data.Versions(ctx, agentdata.Owner{Kind: "skill", ID: slug})
 		if err != nil {

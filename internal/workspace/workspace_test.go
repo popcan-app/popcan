@@ -14,7 +14,7 @@ import (
 var goodPaths = []string{
 	"apps/com.vinted/index.ts", "apps/com.vinted/.agents/rules/style.md", "apps/com.vinted/.agents/decisions.md", "apps/com.vinted/AGENTS.local.md",
 	"browser/vinted/lib/parse.ts", "workflows/daily/fixtures/a.json", "shared/money.ts", "shared/deep/x.test.ts", "tasks/daily/TASK.md",
-	"widgets/spend/index.ts", "pages/home/index.ts", "AGENTS.local.md", "package.json", ".agents/skills/mail/SKILL.md", ".agents/workflows/x.md", ".agents/decisions.md",
+	"widgets/spend/index.ts", "widgets/spend/index.tsx", "widgets/spend/pages/scan.tsx", "pages/home/index.ts", "AGENTS.local.md", "package.json", ".agents/skills/mail/SKILL.md", ".agents/workflows/x.md", ".agents/decisions.md",
 }
 
 var badPaths = []string{
@@ -23,6 +23,7 @@ var badPaths = []string{
 	"apps/com.vinted/node_modules/x.js", "shared/Node_Modules/x.js", "apps/com.vinted/lib/.agents/rules/x.md", "apps/com.vinted/.agents/x.md", "apps/com.vinted/.agents/rules", ".agents/rules/.agents/x.md",
 	"browser/UPPER/index.ts", "workflows/types/index.ts", "tasks/Daily/TASK.md", "AGENTS.md", "tsconfig.json", "README.md", "other/x.ts", ".popcan/popcan.d.ts", ".agents", ".agents/x.md",
 	"shared/a\\b.ts", "shared/a:b.ts", "shared/a\x00.ts", "shared/\u202ea.ts", "shared/a.", "shared/a /b.ts", "shared/" + strings.Repeat("a", 200), "APPS/com.vinted/index.ts",
+	"widgets/spend.tsx", "widgets/Spend/index.tsx", "widgets/types/index.tsx", "widgets/spend/runs/x.json", "widgets/spend/AGENTS.md",
 }
 
 func TestCheckPath(t *testing.T) {
@@ -72,10 +73,10 @@ func FuzzCheckPath(f *testing.F) {
 
 func TestModules(t *testing.T) {
 	tree := Tree{}
-	for _, p := range []string{"apps/lt.iki.app/index.ts", "apps/nodots/index.ts", "apps/com.x.y/lib/index.ts", "browser/vinted/index.ts", "workflows/daily/index.ts", "shared/index.ts", "index.ts"} {
+	for _, p := range []string{"apps/lt.iki.app/index.ts", "apps/nodots/index.ts", "apps/com.x.y/lib/index.ts", "browser/vinted/index.ts", "workflows/daily/index.ts", "shared/index.ts", "index.ts", "widgets/scan-docs/index.tsx", "widgets/half/index.ts"} {
 		tree[p] = Blob{Hash: p}
 	}
-	want := []Module{{Workflow, "daily", "daily"}, {App, "lt.iki.app", "lt-iki-app"}, {Browser, "vinted", "vinted"}}
+	want := []Module{{Workflow, "daily", "daily"}, {App, "lt.iki.app", "lt-iki-app"}, {Widget, "scan-docs", "scan-docs"}, {Browser, "vinted", "vinted"}}
 	if got := tree.Modules(); !slices.Equal(got, want) {
 		t.Fatal(got)
 	}

@@ -251,7 +251,7 @@ func (r *Repo) folder(root plumbing.Hash, slug string) (dir, shared plumbing.Has
 		return dir, plumbing.ZeroHash, ok, nil
 	}
 	shared, _ = subtree(t, workspace.Shared)
-	for _, top := range []string{workspace.Apps, workspace.Sites, workspace.Workflows} {
+	for _, top := range []string{workspace.Apps, workspace.Sites, workspace.Workflows, workspace.Widgets} {
 		h, found := subtree(t, top)
 		if !found {
 			continue
@@ -536,7 +536,8 @@ func (r *Repo) layout(c *object.Commit) error {
 	return err
 }
 
-// Layout brings a repository from before the workspace to its folders and its one draft per actor.
+// Layout brings a repository from before the workspace to its folders and its one draft per actor,
+// and what lies loose in widgets/ into widget modules.
 // apps names the app of each skill that has one. It does nothing the second time, and goes on where
 // a run cut short stopped.
 func (r *Repo) Layout(apps map[string]string) error {
@@ -556,6 +557,9 @@ func (r *Repo) Layout(apps map[string]string) error {
 			if err := r.layout(c); err != nil {
 				return err
 			}
+		}
+		if err := r.looseWidgets(); err != nil {
+			return err
 		}
 	}
 	return r.importDrafts()

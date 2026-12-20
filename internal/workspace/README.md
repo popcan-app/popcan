@@ -9,11 +9,14 @@ The rules of the one git repository that holds everything agents write (DECISION
 | `apps/<package>/`, `browser/<slug>/`, `workflows/<slug>/` | modules (skills), one folder each                         |
 | `shared/`                                                 | code several modules import                               |
 | `tasks/<slug>/TASK.md`                                    | prompt tasks, in step with the Tasks page (DECISIONS 151) |
-| `widgets/`, `pages/`                                      | reserved, refused for now                                 |
+| `widgets/<slug>/`                                         | widget modules, `index.tsx` as entry (DECISIONS 210)      |
+| `pages/`                                                  | reserved, kept but unused                                 |
 | `.agents/`                                                | `rules/`, `skills/`, `workflows/`, `decisions.md`         |
 | `AGENTS.local.md`, `package.json`                         | the owner's notes; the manifest                           |
 | `AGENTS.md`, `tsconfig.json`, `.popcan/`                  | written by Popcan when read, never committed              |
 | `runs/`, `node_modules/`, `.popcan/`                      | ignored through the committed `.gitignore`                |
+
+A widget module is `Module{Kind: Widget}`; `EntryFile` is `index.tsx` for it and `index.ts` for the rest, and `Tree.Modules` finds a module by its entry. A file loose in `widgets/` is refused: a widget is a folder (`internal/skills` moves loose ones once, `repo_widgets.go`).
 
 Outside git a module keeps its slug (`com-vinted`). `AppSlug` turns a package into one, so `com.vinted#watch` and `com-vinted#watch` are the same function. No path may hold a symlink, a `.git` entry or a dot segment; `.agents` at the root is the one exception.
 

@@ -227,8 +227,10 @@ func CheckFiles(files scripthost.Files) error {
 			return fmt.Errorf("%w (files it loads from shared/)", err)
 		}
 	}
-	if _, ok := own["index.ts"]; !ok {
-		return fmt.Errorf("%w: index.ts missing", ErrInvalid)
+	_, skill := own[workspace.Entry]
+	_, module := own[workspace.WidgetEntry]
+	if !skill && !module {
+		return fmt.Errorf("%w: index.ts missing (index.tsx for a widget module)", ErrInvalid)
 	}
 	return hiddenIn(files)
 }
@@ -381,15 +383,18 @@ func (r *Repo) change(op, msg, author string, edit func(t workspace.Tree) error)
 	return r.commitTree(op, want, msg, author)
 }
 
-// guessDir is the folder of a skill: the app's when the code (or a hint) names the app the skill is
+// guessDir is the folder of a skill: widgets/ for a widget module, the app's when the code (or a hint) names the app the skill is
 // called after, else the one it has, else browser/ for a skill that uses web and workflows/.
 func (r *Repo) guessDir(t workspace.Tree, slug string, files scripthost.Files) string {
+	if isModule(files) {
+		return workspace.Module{Kind: workspace.Widget, Name: slug, Slug: slug}.Dir()
+	}
 	for _, pkg := range append(appLiterals(files), r.apps[slug]) {
 		if workspace.ValidPackage(pkg) && workspace.AppSlug(pkg) == slug {
 			return workspace.AppModule(pkg).Dir()
 		}
 	}
-	if dir, ok := dirOf(t, slug); ok {
+	if dir, ok := dirOf(t, slug); ok && !strings.HasPrefix(dir, workspace.Widgets+"/") {
 		return dir
 	}
 	kind := workspace.Workflow

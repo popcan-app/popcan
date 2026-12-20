@@ -123,7 +123,7 @@ func (t Tree) Under(dir string) Tree {
 func (t Tree) Modules() []Module {
 	var out []Module
 	for p := range t {
-		if m, rest, ok := Split(p); ok && rest == Entry {
+		if m, rest, ok := Split(p); ok && rest == m.EntryFile() {
 			out = append(out, m)
 		}
 	}
@@ -133,7 +133,7 @@ func (t Tree) Modules() []Module {
 	return out
 }
 
-// Folders are the folders with files of the module slug, also without an index.ts.
+// Folders are the folders with files of the module slug, also without an entry.
 func (t Tree) Folders(slug string) []string {
 	seen := map[string]bool{}
 	var out []string

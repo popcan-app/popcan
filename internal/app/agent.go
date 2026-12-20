@@ -33,6 +33,7 @@ import (
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/skillfiles"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/sources"
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/usage"
@@ -66,9 +67,11 @@ type Agents struct {
 	Data     *agentdata.Store
 	Storage  *skillfiles.Store
 	Views    *views.Service
-	Pages    *pages.Service
-	Weather  *weather.Service
-	Box      *toolbox.Box
+	// Sources runs the sources of widget modules and keeps what they answer.
+	Sources *sources.Service
+	Pages   *pages.Service
+	Weather *weather.Service
+	Box     *toolbox.Box
 	// MCPServers are the MCP servers the owner added for chats.
 	MCPServers *mcpclient.Service
 	// CloseStreams ends what MCP clients keep open, so a server that stops does not wait for them.

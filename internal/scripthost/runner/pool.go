@@ -25,7 +25,7 @@ const (
 
 var (
 	errStarting = fmt.Errorf("%w: they are still starting (the first start downloads their image); try again in a minute", scripthost.ErrUnavailable)
-	errVersion  = fmt.Errorf("%w: the scripts image was made for another version of Popcan; pull the image named in the setting agents.image again, or set it back to the default", scripthost.ErrUnavailable)
+	errVersion  = fmt.Errorf("%w: the scripts image was made for another version of Popcan (this one speaks protocol %d, which widget modules need); pull the image named in the setting agents.image again, or set it back to the default", scripthost.ErrUnavailable, Version)
 	errGreeting = fmt.Errorf("%w: the scripts image did not answer as expected; check the setting agents.image", scripthost.ErrUnavailable)
 	errStopped  = fmt.Errorf("%w: the script runtime stopped; try again", scripthost.ErrUnavailable)
 	errCut      = fmt.Errorf("%w: the script runtime stopped while the script ran; what the script did before that stays done", scripthost.ErrUnavailable)

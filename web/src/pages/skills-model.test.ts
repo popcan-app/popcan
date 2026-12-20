@@ -559,8 +559,8 @@ test("footprintLines lists only what the delete removes", () => {
 })
 
 test("every kind of module has its own name", () => {
-  const names = (["app", "browser", "workflow"] as const).map((kind) => kindLabel({ kind }))
-  expect(names).toEqual(["App skill", "Browser skill", "Workflow"])
+  const names = (["app", "browser", "workflow", "widget"] as const).map((kind) => kindLabel({ kind }))
+  expect(names).toEqual(["App skill", "Browser skill", "Workflow", "Widget module"])
 })
 
 test("editingNotice offers the owner to take over or to finish", () => {

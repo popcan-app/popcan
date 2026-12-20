@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	Version  = 1
+	Version  = 2
 	MaxFrame = 32 << 20
 
 	maxItems = 10_000
@@ -66,6 +66,8 @@ type request struct {
 	Rand    bool                         `json:"rand,omitempty"`
 	Run     bool                         `json:"run,omitempty"`
 	Spec    *scripthost.LintSpec         `json:"spec,omitempty"`
+	Slug    string                       `json:"slug,omitempty"`
+	Layout  string                       `json:"layout,omitempty"`
 }
 
 type reply struct {

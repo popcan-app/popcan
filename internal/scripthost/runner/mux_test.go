@@ -357,7 +357,7 @@ func TestGreeting(t *testing.T) {
 		handle func(net.Conn, muxFrame) bool
 		want   string
 	}{
-		"another version": {answer(message{Kind: kindDone, Err: &wireError{Text: "scripthost: internal failure: protocol version", Kinds: []string{"panic"}}}), "another version of Popcan"},
+		"another version": {answer(message{Kind: kindDone, Err: &wireError{Text: "scripthost: internal failure: protocol version", Kinds: []string{"panic"}}}), "protocol 2, which widget modules need"},
 		"another error":   {answer(message{Kind: kindDone, Err: &wireError{Text: "x"}}), "did not answer as expected"},
 		"a host call":     {answer(message{Kind: kindHost}), "did not answer as expected"},
 		"dies": {func(peer net.Conn, f muxFrame) bool {

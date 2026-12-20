@@ -123,7 +123,7 @@ func (b *Box) Resources(ctx context.Context, c Caller) ([]Resource, error) {
 		case guidance(f.Path):
 			r.Title, r.MIME = "Notes and rules of the owner's workspace", markdown
 			rules = append(rules, r)
-		case inModule && inner == workspace.Entry:
+		case inModule && inner == m.EntryFile():
 			r.Title = "Skill " + m.Slug
 			code = append(code, r)
 		}

@@ -105,3 +105,86 @@ export const a = defineWidget({ sizes: ["s"], render: () => ` + c[0] + ` })
 		}
 	}
 }
+
+func TestTheSDKTypesKnowWidgetModules(t *testing.T) {
+	wd, _ := os.Getwd()
+	bin := typecheck.Find("", wd)
+	if bin == "" {
+		t.Skip("no TypeScript compiler in node_modules")
+	}
+	tc := typecheck.Checker{Bin: bin, Decls: Declarations}
+	good := scripthost.Files{"index.tsx": `import { defineDatabase, defineWidget, definePage, source, action, useSource, useRows, useAction, openPage, Face, Figure, Draw, Picture, Button, Row, Heading, Capture } from "popcan/widgets"
+
+export const meta = { name: "Weather and documents", hosts: ["api.open-meteo.com"] }
+
+export const db = defineDatabase([` + "`create table docs (id integer primary key, asset text not null, code text)`" + `])
+
+export const forecast = source({ every: "30m", retry: "transient" }, async ({ config }) => {
+  const r = await fetch(` + "`https://api.open-meteo.com/v1/forecast?latitude=${config.lat}`" + `).then((x) => x.json())
+  return { temp: Math.round(r.current.temperature_2m as number), hours: r.hourly.temperature_2m as number[] }
+})
+
+export const save = action({ mutates: true }, async ({ db }, { asset, code }: { asset: string; code?: { value: string } }) => {
+  db.exec("insert into docs (asset, code) values (?, ?)", [asset, code?.value ?? null])
+})
+
+export const scan = definePage({
+  name: "scan",
+  params: { mode: ["document", "qr"] },
+  render({ params }) {
+    return (
+      <>
+        <Heading>{params.mode === "qr" ? "Scan a code" : "Scan a document"}</Heading>
+        <Capture mode={params.mode ?? "document"} onResult={save} />
+      </>
+    )
+  },
+})
+
+export default defineWidget({
+  title: "Weather now",
+  sizes: ["s", "m"],
+  config: { lat: 52.52 },
+  render({ size }) {
+    const { data, stale } = useSource(forecast)
+    const [{ n }] = useRows<{ n: number }>(db, "select count(*) n from docs")
+    return (
+      <Face layout="scene" big={data ? ` + "`${data.temp}°`" + ` : String(n)} note={stale ? "earlier" : undefined}
+        picture={size === "m" ? <Figure kind="curve" label="Next hours" values={data?.hours ?? []} /> : { icon: "ms:document_scanner" }}>
+        <Picture kind="scene" scene="rain" />
+        <Draw shapes={[{ d: "M0 0L256 256", stroke: "ink", width: 4 }]} />
+        <Button label="Scan" action={openPage("scan", { mode: "document" })} />
+        <Button label="Save" action={useAction(save)} />
+        <Row title="Saved" action={save} />
+      </Face>
+    )
+  },
+})
+`}
+	ps, err := tc.Check(t.Context(), good)
+	if err != nil || len(ps) > 0 {
+		t.Fatalf("%v %+v", err, ps)
+	}
+	for name, src := range map[string]string{
+		"a figure without label": `import { Face, Figure, defineWidget } from "popcan/widgets"
+export default defineWidget({ sizes: ["s"], render: () => <Face><Figure kind="ring" value={1} /></Face> })
+`,
+		"a tap on the face": `import { Face, defineWidget } from "popcan/widgets"
+export default defineWidget({ sizes: ["s"], render: () => <Face onTap="x#y" /> })
+`,
+		"a draw with paths": `import { Face, Draw, defineWidget } from "popcan/widgets"
+export default defineWidget({ sizes: ["s"], render: () => <Face><Draw paths={["M0 0"]} /></Face> })
+`,
+		"a source every 5m": `import { source } from "popcan/widgets"
+export const s = source({ every: "5m" }, () => 1)
+`,
+		"a capture of a text": `import { Capture, definePage } from "popcan/widgets"
+export const p = definePage({ name: "p", render: () => <Capture mode="qr" onResult="x#y" /> })
+`,
+	} {
+		ps, err := tc.Check(t.Context(), scripthost.Files{"index.tsx": src})
+		if err != nil || len(ps) == 0 {
+			t.Errorf("%s passed the type check: %v", name, err)
+		}
+	}
+}

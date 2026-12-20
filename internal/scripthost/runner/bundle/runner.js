@@ -8053,6 +8053,7 @@ var MAX_PAGE = 131072, MAX_PARTS = 2000, MAX_BLOCKS = 40, PAGE_PARTS = [
   "Ask",
   "Blocks",
   "Button",
+  "Capture",
   "Chart",
   "Grid",
   "Heading",
@@ -8064,7 +8065,7 @@ var MAX_PAGE = 131072, MAX_PARTS = 2000, MAX_BLOCKS = 40, PAGE_PARTS = [
   "Table",
   "Tabs",
   "Text"
-], WIDGET_PARTS = ["Widget", "Face", "Picture", "Code", "Row", "Size"], JSX = Parser.extend(tsPlugin({ jsx: {} }));
+], WIDGET_PARTS = ["Widget", "Face", "Picture", "Figure", "Draw", "Code", "Row", "Size"], JSX = Parser.extend(tsPlugin({ jsx: {} }));
 
 class PageError extends Error {
   problems;
@@ -8199,7 +8200,7 @@ function toTsx(src, check) {
   let head = p.head(check);
   if (!/\bexport\s+const\s+page\b/.test(head))
     p.fail(0, "a page starts with: export const page = definePage({ title })");
-  let body = p.body(), open = `;export default $page(page, ({ data, config, clock, weather }) => { const { ${[...PAGE_PARTS, ...WIDGET_PARTS].filter((name) => !new RegExp(`\\b${name}\\b`).test(head)).join(", ")} } = $ui; return <>`;
+  let body = p.body(), open = `;export default $page(page, ({ data, config, clock, weather, params }) => { const { ${[...PAGE_PARTS, ...WIDGET_PARTS].filter((name) => !new RegExp(`\\b${name}\\b`).test(head)).join(", ")} } = $ui; return <>`;
   return `import { $page, $md, $lit, $ui } from "popcan/pages";${head}${open}${body}</>})`;
 }
 
@@ -8207,7 +8208,7 @@ function toTsx(src, check) {
 var { mkdirSync, readSync, writeFileSync, writeSync } = process.getBuiltinModule("node:fs");
 
 // src/wire.ts
-var VERSION = 1, MAX_FRAME = 33554432;
+var VERSION = 2, MIN_VERSION = 1, MAX_FRAME = 33554432;
 
 class Failure extends Error {
   wire;
@@ -8485,14 +8486,27 @@ function parseFiles(files, limits) {
   }
   return out;
 }
-function parse2(name, src) {
+function commentsOf(name, src) {
+  let out = [];
+  try {
+    parse2(name, src, (_block, body, _start, _end, at) => {
+      out.push({ line: at?.line ?? 1, lines: body.split(`
+`).filter((r) => r.trim() !== "").length || 1 });
+    });
+  } catch {
+    return [];
+  }
+  return out;
+}
+function parse2(name, src, onComment) {
   let parser = hasElements(name) ? TypeScriptJSX : TypeScript;
   try {
     return parser.parse(src, {
       ecmaVersion: "latest",
       sourceType: "module",
       locations: !0,
-      allowHashBang: !0
+      allowHashBang: !0,
+      ...onComment === void 0 ? {} : { onComment }
     });
   } catch (e) {
     let at = e.loc, message = e.message.replace(/ \(\d+:\d+\)$/, "");
@@ -8624,7 +8638,7 @@ function hostOf(address) {
 }
 
 // src/lint.ts
-var MAX_PROBLEMS = 100, MAX_NODES = 2000000, order = (a, b) => a < b ? -1 : a > b ? 1 : 0, rank = (p) => p.severity === "error" ? 0 : 1;
+var MAX_PROBLEMS = 100, MAX_NODES = 2000000, VIEWS = /* @__PURE__ */ new Set(["defineWidget", "definePage", "defineWallet"]), PURE = /* @__PURE__ */ new Set(["render", "load"]), WRITES = /* @__PURE__ */ new Set(["exec", "batch", "run"]), ASCII = /^[\x20-\x7e]*$/, MIN_COMMENTS = 3, LINES_PER_COMMENT = 20, INDEX = /^index\.tsx?$/, order = (a, b) => a < b ? -1 : a > b ? 1 : 0, rank = (p) => p.severity === "error" ? 0 : 1;
 function sortProblems(problems) {
   return problems.toSorted((a, b) => rank(a) - rank(b) || order(a.file, b.file) || a.line - b.line || a.column - b.column || order(a.message, b.message)).slice(0, MAX_PROBLEMS);
 }
@@ -8642,7 +8656,90 @@ function duplicateKeys(file, object) {
   }
   return out;
 }
-function lint(files, limits) {
+var DB = /^db$|Db$|_db$/;
+function bindings(program, budget) {
+  let functions = /* @__PURE__ */ new Map, names = /* @__PURE__ */ new Set;
+  return walk(program, budget, (n) => {
+    let id = n.type === "FunctionDeclaration" || n.type === "VariableDeclarator" ? nameOf(n.id) : void 0;
+    if (id !== void 0)
+      names.add(id);
+    if (n.type === "FunctionDeclaration" && id !== void 0)
+      functions.set(id, n);
+    let init = unwrap(n.init);
+    if (n.type === "VariableDeclarator" && id !== void 0 && isFunction(init) && init)
+      functions.set(id, init);
+    if (n.type === "ImportSpecifier" || n.type === "ImportDefaultSpecifier") {
+      let local = nameOf(n.local);
+      if (local !== void 0)
+        names.add(local);
+    }
+    return !0;
+  }), { functions, names };
+}
+var writer = (object) => {
+  let own = nameOf(object) ?? member(object)?.property;
+  return own !== void 0 && DB.test(own);
+};
+function impure(file, program, budget) {
+  let out = [], { functions, names } = bindings(program, budget), checked = /* @__PURE__ */ new Set, check = (body) => {
+    if (checked.has(body))
+      return;
+    checked.add(body), walk(body, budget, (n) => {
+      let callee = calleeOf(n);
+      if (n.type !== "CallExpression" || !callee)
+        return !0;
+      let name = nameOf(callee), m = member(callee), at = { file, ...position(n) };
+      if (name === "fetch" && !names.has("fetch") || m && nameOf(m.object) === "http")
+        out.push({ ...at, severity: "error", message: "a render only reads; fetch in a source and use its data" });
+      else if (m && !m.literal && WRITES.has(m.property) && writer(m.object))
+        out.push({ ...at, severity: "warning", message: "a render only reads; write in an action" });
+      return !0;
+    });
+  };
+  return walk(program, budget, (n) => {
+    let callee = calleeOf(n), spec = unwrap(nodes(n.arguments)[0]);
+    if (n.type !== "CallExpression" || !VIEWS.has(nameOf(callee) ?? "") || spec?.type !== "ObjectExpression")
+      return !0;
+    for (let p of nodes(spec.properties)) {
+      if (!PURE.has(keyOf(p) ?? ""))
+        continue;
+      let value = unwrap(p.type === "Property" ? p.value : void 0), fn = isFunction(value) ? value : functions.get(nameOf(value) ?? "");
+      if (fn)
+        check(fn);
+      else if (p.method === !0)
+        check(p);
+    }
+    return !0;
+  }), out;
+}
+function houseStyle(file, src, program, budget) {
+  let out = [], top = nodes(program.body);
+  if (INDEX.test(file) && !top.some((n) => n.type === "ExportDefaultDeclaration"))
+    out.push({
+      file,
+      line: 1,
+      column: 1,
+      severity: "warning",
+      message: "a module's index exports its widget as default: export default defineWidget({ \u2026 })"
+    });
+  let named = !1;
+  walk(program, budget, (n) => {
+    if (named || n.type !== "Identifier" || ASCII.test(String(n.name)))
+      return !0;
+    return named = !0, out.push({ file, ...position(n), severity: "warning", message: "names in code are English words in ASCII" }), !1;
+  });
+  let comments = commentsOf(file, src), allowed = Math.max(MIN_COMMENTS, Math.floor(src.split(`
+`).length / LINES_PER_COMMENT)), lines = 0;
+  for (let c of comments) {
+    if (lines += c.lines, lines <= allowed)
+      continue;
+    let message = "almost no comments: say it with names; keep a comment only where the code cannot";
+    out.push({ file, line: c.line, column: 1, severity: "warning", message });
+    break;
+  }
+  return out;
+}
+function lint(files, limits, layout) {
   let out = [];
   for (let name of Object.keys(files).toSorted()) {
     let src = files[name] ?? "";
@@ -8652,12 +8749,15 @@ function lint(files, limits) {
     if (out.push(...problems), problems.length > 0 || name.endsWith(".json"))
       continue;
     try {
-      let program = parseFiles({ [name.replace(/\.test(\.\w+)$/, "$1")]: src }, limits).values().next().value?.program;
-      walk(program, new Budget(MAX_NODES), (n) => {
+      let program = parseFiles({ [name.replace(/\.test(\.\w+)$/, "$1")]: src }, limits).values().next().value?.program, budget = new Budget(MAX_NODES);
+      if (walk(program, budget, (n) => {
         if (n.type === "ObjectExpression")
           out.push(...duplicateKeys(name, n));
         return !0;
-      });
+      }), program)
+        out.push(...impure(name, program, budget));
+      if (layout === "module" && program && !/(^|\/|\.)test\.\w+$/.test(name))
+        out.push(...houseStyle(name, codeOf(name, src), program, budget));
     } catch {
       continue;
     }
@@ -8666,7 +8766,7 @@ function lint(files, limits) {
 }
 
 // src/modules.ts
-var MAX_DEPTH = 32, nameIn = (v) => {
+var MAX_DEPTH = 32, DEFINES = { defineWidget: "widget", definePage: "page", defineWallet: "wallet" }, WORK = /* @__PURE__ */ new Set(["source", "action"]), nameIn = (v) => {
   let n = v;
   return String(n.type === "Identifier" ? n.name : n.value);
 };
@@ -8686,7 +8786,7 @@ class Unit {
     for (let st of nodes(file.program.body))
       this.#statement(st, has);
     for (let [name, impl] of this.fns) {
-      let helper = this.helpers.get(nameOf(impl) ?? "");
+      let helper = this.helpers.get(nameOf(impl) ?? "") ?? this.objects.get(nameOf(impl) ?? "");
       if (helper)
         this.fns.set(name, helper);
     }
@@ -8717,7 +8817,9 @@ class Unit {
         break;
       }
       case "ExportDefaultDeclaration": {
-        let node = unwrap(st.declaration) ?? st.declaration, local = nameOf(node) ?? this.#declare(node)[0];
+        let node = unwrap(st.declaration) ?? st.declaration;
+        this.#defaultImpl(node);
+        let local = nameOf(node) ?? this.#declare(node)[0];
         this.exports.set("default", local === void 0 ? { unit: this, node } : { local });
         break;
       }
@@ -8765,16 +8867,38 @@ class Unit {
       let name = nameOf(d.id), init = unwrap(d.init);
       if (name === void 0 || !init)
         continue;
-      names.push(name);
-      let args = nodes(init.arguments);
-      if (isFunction(init))
+      if (names.push(name), isFunction(init))
         this.helpers.set(name, init);
       else if (init.type === "ObjectExpression")
         this.objects.set(name, init);
-      else if (init.type === "CallExpression" && this.sdkName(init.callee) === "fn" && args.length > 0)
-        this.fns.set(name, unwrap(args[1] ?? args[0]));
+      else if (init.type === "CallExpression") {
+        let impl = this.#impl(init);
+        if (impl)
+          this.fns.set(name, impl);
+      }
     }
     return names;
+  }
+  #impl(call) {
+    let sdk = this.sdkName(call.callee), args = nodes(call.arguments);
+    if (sdk === "fn" && args.length > 0)
+      return unwrap(args[1] ?? args[0]);
+    if (sdk !== void 0 && WORK.has(sdk))
+      return unwrap(args[1]);
+    if (sdk !== void 0 && DEFINES[sdk] !== void 0)
+      return unwrap(args[0]);
+    return;
+  }
+  #defaultImpl(node) {
+    if (node.type !== "CallExpression")
+      return;
+    let impl = this.#impl(node);
+    if (!impl)
+      return;
+    let kind = DEFINES[this.sdkName(node.callee) ?? ""], base = this.file.name.replace(/^.*\//, "").replace(/\.\w+$/, "");
+    for (let name of ["default", base === "index" ? kind : base])
+      if (name !== void 0 && !this.fns.has(name))
+        this.fns.set(name, impl);
   }
   sdkName(callee) {
     let name = nameOf(callee);
@@ -8913,7 +9037,10 @@ class Analyzer {
     this.#seen.add(key), this.problems.push(p);
   }
   #callee(unit, v) {
-    let direct = unit.sdkName(v) ?? nameOf(v);
+    let own = nameOf(v);
+    if (own === "fetch" && unit.sdkName(v) === void 0 && !unit.helpers.has(own) && !unit.links.has(own))
+      return { module: "http", name: "fetch" };
+    let direct = unit.sdkName(v) ?? own;
     if (direct !== void 0)
       return { module: "", name: direct };
     let m = member(v);
@@ -9312,7 +9439,32 @@ function isMarked(v) {
 function isView(v) {
   return isMarked(v) && v[SPEC].view !== void 0;
 }
-var texts = (v) => Array.isArray(v) ? v.map(String) : [];
+function isWork(v) {
+  return isMarked(v) && (v[SPEC].source !== void 0 || v[SPEC].action !== void 0);
+}
+function specOf(v) {
+  return isMarked(v) ? v[SPEC] : void 0;
+}
+var names = /* @__PURE__ */ new WeakMap;
+function nameAll(exports) {
+  for (let [name, v] of Object.entries(exports))
+    if (isMarked(v) && !names.has(v))
+      names.set(v, name);
+}
+var exportName = (v) => typeof v === "function" ? names.get(v) : void 0, texts = (v) => Array.isArray(v) ? v.map(String) : [];
+function hostsIn(meta, name, spec) {
+  let kind = spec.source !== void 0 ? "source" : spec.action !== void 0 ? "action" : void 0;
+  if (kind === void 0)
+    return {};
+  let work = spec[kind], allowed = texts(meta?.hosts), covered = (h) => h.startsWith("*.") ? allowed.some((p) => p === "*" || p === h || p.startsWith("*.") && h.slice(1).endsWith(p.slice(1))) : hostAllowed(allowed, h), outside = work.hosts.find((h) => !covered(h));
+  if (outside !== void 0)
+    throw failure("script", `${name} names ${outside}, which is not in meta.hosts`);
+  let hosts = work.hosts.length > 0 ? work.hosts : allowed, needs = texts(spec.needs);
+  return {
+    needs: hosts.length > 0 && !needs.includes("net") ? [...needs, "net"] : needs,
+    [kind]: { ...work, hosts }
+  };
+}
 function describeModule(exports) {
   let functions = [];
   for (let name of Object.keys(exports).toSorted()) {
@@ -9329,7 +9481,10 @@ function describeModule(exports) {
       mutates: Boolean(spec.mutates),
       risk: texts(spec.risk),
       timeoutMs: Math.trunc(Number(spec.timeoutMs ?? 0)) || 0,
-      ...spec.view === void 0 ? {} : { view: spec.view }
+      ...spec.view === void 0 ? {} : { view: spec.view },
+      ...spec.source === void 0 ? {} : { source: spec.source },
+      ...spec.action === void 0 ? {} : { action: spec.action },
+      ...hostsIn(exports.meta, name, spec)
     });
   }
   return { meta: exports.meta ?? {}, functions };
@@ -9340,6 +9495,211 @@ function invoke(exports, name, params) {
     throw failure("notFound", "function");
   return f(JSON.parse(params === "" ? "{}" : params));
 }
+
+// src/hooks.ts
+var KEY = /^[A-Za-z0-9._-]{1,64}$/, PARAM = /^[a-z][A-Za-z0-9_]{0,31}$/, SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/, PAGE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/, MAX_PARAMS = 8, MAX_CHOICES = 32, MAX_STATE = 1024, isBag = (v) => typeof v === "object" && v !== null && !Array.isArray(v), frame, work = 0, viewed = !1, place = {};
+function locate(slug, pages) {
+  if (slug !== void 0 && !SLUG.test(slug))
+    throw TypeError("the module's slug is not lowercase words");
+  place.slug = slug, place.pages = pages;
+}
+var slugged = () => place.slug !== void 0, pure = () => frame !== void 0 || viewed;
+function onlyViews() {
+  viewed = !0;
+}
+var atWork = () => work > 0 && frame === void 0;
+async function rendering(f, run) {
+  let before = frame;
+  frame = f;
+  try {
+    return await run();
+  } finally {
+    frame = before;
+  }
+}
+async function working(run) {
+  work++;
+  try {
+    return await run();
+  } finally {
+    work--;
+  }
+}
+function frameOf(params, db, config) {
+  let p = isBag(params) ? params : {};
+  return {
+    db,
+    config,
+    ...p.clock === void 0 ? {} : { clock: p.clock },
+    ...p.weather === void 0 ? {} : { weather: p.weather },
+    sources: isBag(p.sources) ? p.sources : {},
+    state: isBag(p.state) ? p.state : {}
+  };
+}
+function current(hook) {
+  if (frame === void 0)
+    throw TypeError(`${hook} works only inside render`);
+  return frame;
+}
+function useSource(src) {
+  let f = current("useSource");
+  if (specOf(src)?.source === void 0)
+    throw TypeError("useSource takes a source made with source()");
+  let name = exportName(src);
+  if (name === void 0)
+    throw TypeError("useSource: export the source, so the server can run it");
+  let got = f.sources[name], s = isBag(got) ? got : {}, at = typeof s.updatedAt === "number" || typeof s.updatedAt === "string" ? { updatedAt: s.updatedAt } : {};
+  return {
+    data: s.data ?? void 0,
+    ...at,
+    stale: s.stale === !0,
+    ...typeof s.error === "string" ? { error: s.error } : {}
+  };
+}
+function rowsOf(result) {
+  if (Array.isArray(result))
+    return result.filter(isBag);
+  if (!isBag(result) || !Array.isArray(result.columns) || !Array.isArray(result.rows))
+    return [];
+  let columns = result.columns.map(String);
+  return result.rows.map((r) => Object.fromEntries(columns.map((c, i) => [c, Array.isArray(r) ? r[i] : void 0])));
+}
+function useRows(a, b, c) {
+  let f = current("useRows"), [db, sql, args] = typeof a === "string" ? [f.db, a, b] : [a, b, c];
+  if (typeof sql !== "string")
+    throw TypeError("useRows takes SQL text, after the database if you name one");
+  if (args !== void 0 && !Array.isArray(args))
+    throw TypeError("useRows: the arguments are a list");
+  if (!isBag(db) || typeof db.query !== "function")
+    throw TypeError("useRows: there is no database here; declare one with defineDatabase");
+  return rowsOf(db.query(sql, args));
+}
+var useRow = (a, b, c) => useRows(a, b, c)[0], useConfig = () => current("useConfig").config;
+function useClock() {
+  let f = current("useClock");
+  if (f.clock === void 0)
+    throw TypeError('useClock needs dependsOn: { clock: "5m" } in the view');
+  return f.clock;
+}
+function useWeather() {
+  let f = current("useWeather");
+  if (f.weather === void 0)
+    throw TypeError("useWeather needs dependsOn: { weather: true } in the view");
+  return f.weather;
+}
+function useState(key, initial) {
+  let f = current("useState");
+  if (typeof key !== "string" || !KEY.test(key))
+    throw TypeError("useState needs a key of letters, digits, dots, dashes and underscores");
+  return [Object.hasOwn(f.state, key) ? f.state[key] : initial, (next) => {
+    let text = JSON.stringify(next ?? null);
+    if (Buffer.byteLength(text) > MAX_STATE)
+      throw TypeError(`useState: a value is at most ${MAX_STATE} bytes`);
+    return `state:${key}=${text}`;
+  }];
+}
+function refOf(v, what) {
+  if (place.slug === void 0)
+    throw TypeError(`${what} needs the slug of the module; the server sent none`);
+  let spec = specOf(v);
+  if (spec === void 0 || spec.view !== void 0 || spec.source !== void 0)
+    throw TypeError(`${what} takes an action or a function made with fn`);
+  let name = exportName(v);
+  if (name === void 0)
+    throw TypeError(`${what}: export the action, so a tap can call it`);
+  return `${place.slug}#${name}`;
+}
+var useAction = (v) => refOf(v, "useAction");
+function tapOf(v, what) {
+  if (typeof v === "string")
+    return v;
+  return refOf(v, what);
+}
+function actionOf(v, what) {
+  if (typeof v !== "function" || specOf(v)?.action === void 0)
+    throw TypeError(`${what} takes an action of this module made with action()`);
+  return refOf(v, what);
+}
+function checkParams(params, given, page) {
+  for (let [k, v] of Object.entries(given)) {
+    let allowed = params?.[k];
+    if (allowed === void 0)
+      throw TypeError(`the page ${page} has no param ${k}`);
+    if (allowed !== "text" && !allowed.includes(String(v)))
+      throw TypeError(`the page ${page} takes ${k} as one of ${allowed.join(", ")}`);
+  }
+}
+function paramValue(k, v) {
+  let s = typeof v === "number" && Number.isFinite(v) ? String(v) : v;
+  if (typeof s !== "string" || !KEY.test(s))
+    throw TypeError(`openPage: ${k} is 1 to 64 letters, digits, dots, dashes or underscores`);
+  return s;
+}
+function openPage(name, params) {
+  if (typeof name !== "string" || !PAGE.test(name))
+    throw TypeError("openPage needs the name of a page");
+  if (place.slug === void 0)
+    throw TypeError("openPage works in widget modules and skills only");
+  if (params !== void 0 && !isBag(params))
+    throw TypeError("openPage: params is an object");
+  let given = Object.fromEntries(Object.entries(params ?? {}).filter(([, v]) => v !== void 0 && v !== null)), keys = Object.keys(given);
+  if (keys.length > MAX_PARAMS)
+    throw TypeError(`openPage takes at most ${MAX_PARAMS} params`);
+  let query = keys.toSorted().map((k) => {
+    if (!PARAM.test(k))
+      throw TypeError(`openPage: ${k} is not a param name`);
+    return `${k}=${paramValue(k, given[k])}`;
+  });
+  if (place.pages === void 0)
+    throw TypeError("openPage works in a render of a widget module's widget or page, where its pages are known");
+  if (!place.pages.has(name))
+    throw TypeError(`openPage: this module has no page named ${name}`);
+  return checkParams(place.pages.get(name), given, name), `open:page:${place.slug}/${name}${query.length > 0 ? `?${query.join("&")}` : ""}`;
+}
+function paramsOf(v) {
+  if (v === void 0)
+    return;
+  if (!isBag(v))
+    throw TypeError('definePage: params is an object, such as { mode: ["document", "qr"] }');
+  let keys = Object.keys(v);
+  if (keys.length > MAX_PARAMS)
+    throw TypeError(`definePage takes at most ${MAX_PARAMS} params`);
+  let out = {};
+  for (let k of keys) {
+    if (!PARAM.test(k))
+      throw TypeError(`definePage: ${k} is not a param name`);
+    let list = v[k];
+    if (list === "text") {
+      out[k] = "text";
+      continue;
+    }
+    if (!Array.isArray(list) || list.length === 0 || list.length > MAX_CHOICES || list.some((x) => typeof x !== "string" || !KEY.test(x)))
+      throw TypeError(`definePage: ${k} is "text" or a list of up to ${MAX_CHOICES} short values`);
+    out[k] = [...new Set(list)];
+  }
+  return out;
+}
+function pageParams(declared, given, page) {
+  if (given === void 0 || given === null)
+    return {};
+  if (!isBag(given))
+    throw TypeError("the params of a page are an object");
+  let out = {};
+  for (let [k, v] of Object.entries(given))
+    out[k] = paramValue(k, v);
+  return checkParams(declared, out, page), out;
+}
+var hooks = {
+  useSource,
+  useRows,
+  useRow,
+  useConfig,
+  useClock,
+  useWeather,
+  useState,
+  useAction,
+  openPage
+};
 
 // src/lockdown.ts
 var CLOSED = [
@@ -9417,7 +9777,7 @@ function quietConsole(write) {
       write("warn", ["Assertion failed", ...args]);
   }, out;
 }
-function lockdown(write) {
+function lockdown(write, fetch) {
   let stream = {
     write: (chunk) => (write("info", [typeof chunk === "string" ? chunk.trimEnd() : "[bytes]"]), !0)
   }, quiet = quietConsole(write), modules = CLOSED.map((name) => process.getBuiltinModule(name));
@@ -9430,14 +9790,14 @@ function lockdown(write) {
     Reflect.deleteProperty(globalThis, name);
   Object.assign(globalThis, {
     console: quiet,
-    fetch: () => Promise.reject(Error('there is no network here; use http from "popcan"'))
+    fetch
   });
 }
 
 // src/views.ts
-var NODE = Symbol("popcan.node"), SIZES = ["s", "m", "l", "w"], VIEW_FILE = /^(db|wallet|widgets)\.(ts|tsx)$|^widgets\/[^/]+\.(ts|tsx)$|^pages\/[^/]+\.(mdx|ts|tsx)$/, DECLARES = /\bdefine(Widget|Wallet|Database|Page)\b/, MAX_DEPTH2 = 50, SPAN = /^(\d{1,4})(m|h|d)$/, MINUTES = { m: 1, h: 60, d: 1440 }, isBag = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-function declaresViews(name, src) {
-  return VIEW_FILE.test(name) && (name.endsWith(".mdx") || DECLARES.test(src));
+var NODE = Symbol("popcan.node"), SIZES = ["s", "m", "l", "w"], VIEW_FILE = /^(db|wallet|widgets)\.(ts|tsx)$|^widgets\/[^/]+\.(ts|tsx)$|^pages\/[^/]+\.(mdx|ts|tsx)$/, MODULE_FILE = /^[^/]+\.(ts|tsx)$|^pages\/[^/]+\.(mdx|ts|tsx)$/, TEST_FILE = /(^|\/|\.)test\.\w+$/, DECLARES = /\bdefine(Widget|Wallet|Database|Page)\b|\b(source|action)\s*\(/, MAX_DEPTH2 = 50, SPAN = /^(\d{1,4})(m|h|d)$/, MINUTES = { m: 1, h: 60, d: 1440 }, TONES = ["accent", "mid", "soft", "ink", "pill"], MAX_SHAPES = 16, MAX_PATH_CHARS = 4096, MIN_WIDTH = 0.5, MAX_WIDTH = 32, PATH = /^\s*[Mm][MLHVCSQTAZmlhvcsqtaz0-9eE \t\n,.+-]*$/, SHAPE_KEYS = ["d", "fill", "stroke", "width"], TAPS = ["onTap", "onResult"], isBag2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+function declaresViews(name, src, module = !1) {
+  return (module ? MODULE_FILE.test(name) && !TEST_FILE.test(name) : VIEW_FILE.test(name)) && (name.endsWith(".mdx") || DECLARES.test(src));
 }
 
 class Databases {
@@ -9446,8 +9806,13 @@ class Databases {
   constructor(host) {
     this.#host = host;
   }
-  define = (spec) => {
-    if (!isBag(spec))
+  #handles = /* @__PURE__ */ new Map;
+  primary() {
+    return this.#handles.get("main") ?? (this.#handles.size === 1 ? [...this.#handles.values()][0] : void 0);
+  }
+  define = (input) => {
+    let spec = Array.isArray(input) ? { migrations: input } : input;
+    if (!isBag2(spec))
       throw TypeError("defineDatabase needs { migrations, tables }");
     let file = spec.file ?? "main";
     if (typeof file !== "string")
@@ -9463,13 +9828,15 @@ class Databases {
     });
     if (migrations.length === 0)
       throw TypeError("defineDatabase needs at least one migration");
-    let specs = isBag(spec.tables) ? spec.tables : {}, tables = {};
+    let specs = isBag2(spec.tables) ? spec.tables : {}, tables = {};
     for (let [name, table] of Object.entries(specs)) {
-      if (!isBag(table) || !isBag(table.columns))
+      if (!isBag2(table) || !isBag2(table.columns))
         throw TypeError(`defineDatabase: table ${name} needs columns`);
       tables[name] = Object.fromEntries(Object.entries(table.columns).map(([c, t]) => [c, String(t)]));
     }
-    return this.all.push({ file, migrations, tables }), this.#handle(file, migrations, specs);
+    this.all.push({ file, migrations, tables });
+    let handle = this.#handle(file, migrations, specs);
+    return this.#handles.set(file, handle), handle;
   };
   #handle(file, migrations, specs) {
     let ready = !1, host = () => {
@@ -9495,6 +9862,7 @@ class Databases {
       tables: Object.freeze(tables),
       query: (sql, params) => ensure().query(file, sql, params),
       exec: (sql, params) => ensure().exec(file, sql, params),
+      run: (sql, params) => ensure().exec(file, sql, params),
       batch: (stmts) => ensure().batch(file, stmts)
     });
   }
@@ -9507,7 +9875,7 @@ function span(what, v) {
 }
 function signalsOf(spec) {
   let on = spec.dependsOn ?? {};
-  if (!isBag(on))
+  if (!isBag2(on))
     throw TypeError('dependsOn is an object, such as { clock: "5m", weather: true }');
   let other = Object.keys(on).find((k) => k !== "clock" && k !== "weather");
   if (other !== void 0)
@@ -9525,9 +9893,9 @@ var signals = (params) => {
   return { ...clock === void 0 ? {} : { clock }, ...weather === void 0 ? {} : { weather } };
 };
 function viewOf(what, spec) {
-  if (!isBag(spec) || typeof spec.render !== "function")
+  if (!isBag2(spec) || typeof spec.render !== "function")
     throw TypeError(`${what} needs { render }`);
-  if (spec.config !== void 0 && !isBag(spec.config))
+  if (spec.config !== void 0 && !isBag2(spec.config))
     throw TypeError(`${what}: config must be an object`);
   return { spec, render: spec.render };
 }
@@ -9542,25 +9910,27 @@ function declared(spec, kind, sizes) {
 }
 var configOf = (spec, given) => ({
   ...spec.config,
-  ...isBag(given) ? given : void 0
+  ...isBag2(given) ? given : void 0
 });
-function views(db) {
+function views(db, primary) {
   return { defineWidget: (input) => {
     let { spec, render } = viewOf("defineWidget", input), sizes = Array.isArray(spec.sizes) ? spec.sizes.map(String) : [];
     if (sizes.length === 0 || sizes.some((s) => !SIZES.includes(s)) || new Set(sizes).size !== sizes.length)
       throw TypeError(`defineWidget needs sizes, some of ${SIZES.join(", ")}`);
     return fn(declared(spec, "widget", sizes), async (params) => {
-      let config = configOf(spec, params.config), out = [];
+      let config = configOf(spec, params.config), frame = frameOf(params, spec.db ?? primary() ?? db(), config), out = [];
       for (let size of sizes) {
-        let shown = await render({ db: spec.db ?? db(), size, config, ...signals(params) });
-        out.push({ size, ...widgetOf(shown) });
+        let shown = await rendering(frame, () => render({ db: spec.db ?? db(), size, config, ...signals(params) })), made = widgetOf(shown), def = made.definition;
+        if (def.title === void 0 && typeof spec.title === "string")
+          def.title = spec.title;
+        out.push({ size, ...made });
       }
       return out;
     });
   }, defineWallet: (input) => {
     let { spec, render } = viewOf("defineWallet", input);
     return fn(declared(spec, "wallet", []), async (params) => {
-      let config = configOf(spec, params.config), items = await render({ db: spec.db ?? db(), config, ...signals(params) });
+      let config = configOf(spec, params.config), frame = frameOf(params, spec.db ?? primary() ?? db(), config), items = await rendering(frame, () => render({ db: spec.db ?? db(), config, ...signals(params) }));
       if (!Array.isArray(items))
         throw TypeError("render of defineWallet must return a list of items");
       return items;
@@ -9579,7 +9949,33 @@ var jsxRuntime = {
   jsx: (type, props) => element(type, props ?? {}),
   jsxs: (type, props) => element(type, props ?? {}),
   jsxDEV: (type, props) => element(type, props ?? {})
-}, part = (kind) => ({ children, ...props }) => ({ [NODE]: kind, props, children }), BLOCKS = {
+};
+function propsOf(kind, props) {
+  if (kind === "Capture")
+    return captureProps(props);
+  if (!slugged())
+    return props;
+  let out = {};
+  for (let [k, v] of Object.entries(props))
+    if (TAPS.includes(k)) {
+      if (v === void 0 || v === null)
+        continue;
+      if (props.action !== void 0 || TAPS.some((t) => t !== k && props[t] !== void 0))
+        throw TypeError(`<${kind}> takes one of action, onTap and onResult`);
+      out.action = tapOf(v, `<${kind} ${k}>`);
+    } else if (typeof v === "function" && specOf(v) !== void 0)
+      out[k] = tapOf(v, `<${kind} ${k}>`);
+    else
+      out[k] = v;
+  return out;
+}
+function captureProps(props) {
+  let { onResult, action, ...rest } = props;
+  if (action !== void 0)
+    throw TypeError("<Capture> takes onResult, an action of this module, not action");
+  return { ...rest, action: actionOf(onResult, "<Capture onResult>") };
+}
+var part = (kind) => ({ children, ...props }) => ({ [NODE]: kind, props: propsOf(kind, props), children }), BLOCKS = {
   Scroll: "scroll",
   Prompt: "prompt",
   Check: "check",
@@ -9590,7 +9986,7 @@ var jsxRuntime = {
   Steps: "steps",
   Heatmap: "heatmap",
   Split: "split"
-}, PARTS = ["Widget", "Face", "Picture", "Code", "Row", "Button", "Size"], kindOf = (n) => n[NODE], components = Object.fromEntries([...PARTS, ...Object.keys(BLOCKS)].map((name) => [name, part(name)])), isPart = (v) => typeof v === "object" && v !== null && (NODE in v);
+}, PARTS = ["Widget", "Face", "Picture", "Figure", "Draw", "Code", "Row", "Button", "Size"], PICTURES = /* @__PURE__ */ new Set(["Picture", "Figure", "Draw"]), kindOf = (n) => n[NODE], components = Object.fromEntries([...PARTS, ...Object.keys(BLOCKS)].map((name) => [name, part(name)])), isPart = (v) => typeof v === "object" && v !== null && (NODE in v);
 function flat(v, where, out = [], depth = 0) {
   if (depth > MAX_DEPTH2)
     throw TypeError(`${where} is nested too deeply`);
@@ -9618,11 +10014,74 @@ function lists(n, into, other) {
       into[key] = [...into[key] ?? [], leaf(c)];
   }
 }
+function toneOf(v, what) {
+  if (v === void 0)
+    return;
+  if (typeof v !== "string" || !TONES.includes(v))
+    throw TypeError(`<Draw>: ${what} is one of ${TONES.join(", ")}; colours come from the palette`);
+  return v;
+}
+function shapeOf(p) {
+  if (!isBag2(p) || typeof p.d !== "string" || !PATH.test(p.d))
+    throw TypeError("<Draw>: a shape is { d, fill?, stroke?, width? } with d in path commands on a 256 grid");
+  let other = Object.keys(p).find((k) => !SHAPE_KEYS.includes(k));
+  if (other !== void 0)
+    throw TypeError(`<Draw>: a shape takes ${SHAPE_KEYS.join(", ")}, not ${other}`);
+  let fill = toneOf(p.fill, "fill"), stroke = toneOf(p.stroke, "stroke");
+  if (p.width !== void 0 && (typeof p.width !== "number" || !(p.width >= MIN_WIDTH && p.width <= MAX_WIDTH)))
+    throw TypeError(`<Draw>: width is ${MIN_WIDTH} to ${MAX_WIDTH} on the 256 grid`);
+  return {
+    d: p.d,
+    ...fill === void 0 ? {} : { fill },
+    ...stroke === void 0 ? {} : { stroke },
+    ...p.width === void 0 ? {} : { width: p.width }
+  };
+}
+function drawOf(props) {
+  let { shapes, label, ...rest } = props, odd = Object.keys(rest)[0];
+  if (odd !== void 0)
+    throw TypeError(`<Draw> takes shapes and label, not ${odd}`);
+  if (label !== void 0 && typeof label !== "string")
+    throw TypeError("<Draw>: label is text");
+  if (!Array.isArray(shapes) || shapes.length === 0 || shapes.length > MAX_SHAPES)
+    throw TypeError(`<Draw> needs 1 to ${MAX_SHAPES} shapes`);
+  let out = shapes.map(shapeOf);
+  if (out.reduce((n, p) => n + p.d.length, 0) > MAX_PATH_CHARS)
+    throw TypeError(`<Draw>: at most ${MAX_PATH_CHARS} characters of path data`);
+  return { kind: "draw", shapes: out, ...label === void 0 ? {} : { label } };
+}
+function figureOf(props) {
+  let { kind, label, ...rest } = props;
+  if (typeof kind !== "string" || kind === "")
+    throw TypeError('<Figure> needs kind, such as "ring" or "curve"');
+  if (typeof label !== "string" || label.trim() === "")
+    throw TypeError("<Figure> needs label, the words a screen reader says for it");
+  return { kind: "figure", figure: kind, label, ...rest };
+}
+function pictureOf(v) {
+  if (isPart(v)) {
+    if (!PICTURES.has(v[NODE]))
+      throw TypeError(`<${v[NODE]}> is not a picture`);
+    let props = leaf(v);
+    if (v[NODE] === "Draw")
+      return drawOf(props);
+    if (v[NODE] === "Figure")
+      return figureOf(props);
+    return props;
+  }
+  if (isBag2(v) && v.kind === void 0 && typeof v.icon === "string")
+    return { kind: "icon", ...v };
+  return v;
+}
 function faceOf(n) {
   let face = { ...n.props };
+  if (slugged() && face.action !== void 0)
+    throw TypeError("<Face> has no tap of its own; put the tap on a <Button> or a <Row> inside it");
+  if (face.picture !== void 0)
+    face.picture = pictureOf(face.picture);
   return lists(n, face, (c) => {
-    if (c[NODE] === "Picture")
-      face.picture = leaf(c);
+    if (PICTURES.has(c[NODE]))
+      face.picture = pictureOf(c);
     else if (c[NODE] === "Code")
       face.code = leaf(c);
     else if (c[NODE] === "Size") {
@@ -9638,12 +10097,14 @@ function faceOf(n) {
 function widgetOf(shown) {
   let [root, ...more] = isPart(shown) || Array.isArray(shown) ? flat(shown, "the widget") : [], def;
   if (root === void 0) {
-    if (!isBag(shown))
+    if (!isBag2(shown))
       throw TypeError("render of defineWidget must return a <Widget> or a definition");
     def = { ...shown };
-  } else {
+  } else if (root[NODE] === "Face" && more.length === 0)
+    def = { face: faceOf(root), blocks: [] };
+  else {
     if (root[NODE] !== "Widget" || more.length > 0)
-      throw TypeError("render must return one <Widget>");
+      throw TypeError("render must return one <Widget> or <Face>");
     def = { ...root.props };
     let blocks = [];
     for (let c of flat(root.children, "<Widget>")) {
@@ -9664,8 +10125,8 @@ function widgetTester(fitting) {
   return async (widget, options) => {
     if (typeof widget !== "function")
       throw TypeError("testWidget takes a widget made with defineWidget");
-    let shown = await widget(isBag(options) ? options : {}), host = fitting();
-    if (!Array.isArray(shown) || shown.some((v) => !isBag(v) || typeof v.size !== "string"))
+    let shown = await widget(isBag2(options) ? options : {}), host = fitting();
+    if (!Array.isArray(shown) || shown.some((v) => !isBag2(v) || typeof v.size !== "string"))
       throw TypeError("testWidget takes a widget made with defineWidget");
     if (!host?.check || !host.problems)
       throw Error("testWidget works in tests only");
@@ -9680,7 +10141,7 @@ function widgetTester(fitting) {
 }
 
 // src/pages.ts
-var PAGE = Symbol("popcan.page"), LITERAL = Symbol("popcan.literal"), MAX_DEPTH3 = 50, isLiteral = (v) => typeof v === "object" && v !== null && (LITERAL in v);
+var PAGE2 = Symbol("popcan.page"), LITERAL = Symbol("popcan.literal"), MAX_DEPTH3 = 50, MODES = ["document", "qr", "photo"], NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/, isLiteral = (v) => typeof v === "object" && v !== null && (LITERAL in v);
 function escaped(v) {
   return String(v).replaceAll(/\s+/g, " ").replaceAll(/[\\`*_[\]<>~|#]/g, "\\$&").replace(/^(\s*)([-+]|\d+(?=[.)]))(\s|[.)])/, (_, gap, mark, next) => /\d/.test(mark) ? `${gap}${mark}\\${next}` : `${gap}\\${mark}${next}`);
 }
@@ -9716,7 +10177,7 @@ function md(...parts) {
     add(p, 0);
   return flush(), out;
 }
-var make = (kind, props) => part(kind)(props), components2 = Object.fromEntries(PAGE_PARTS.map((name) => [name, part(name)]));
+var make = (kind, props) => part(kind)(props), pageComponents = Object.fromEntries(PAGE_PARTS.map((name) => [name, part(name)]));
 function inside(v, where, out = [], depth = 0) {
   if (depth > MAX_DEPTH3)
     throw TypeError(`${where} is nested too deeply`);
@@ -9795,7 +10256,17 @@ var bare = (title, blocks) => ({
   }),
   Image: (n) => ({ type: "image", ...leaf(n) }),
   Button: (n) => ({ type: "button", ...buttonOf(n) }),
-  Ask: (n) => ({ type: "ask", ...buttonOf(n) })
+  Ask: (n) => ({ type: "ask", ...buttonOf(n) }),
+  Capture: (n) => {
+    let { mode, action, label } = leaf(n), odd = Object.keys(n.props).find((k) => !["mode", "action", "label"].includes(k));
+    if (odd !== void 0)
+      throw TypeError(`<Capture> takes mode, onResult and label, not ${odd}`);
+    if (!MODES.includes(String(mode)))
+      throw TypeError(`<Capture> needs mode, one of ${MODES.join(", ")}`);
+    if (typeof action !== "string")
+      throw TypeError("<Capture> needs onResult, the action that gets the picture");
+    return { type: "capture", mode, action, ...label === void 0 ? {} : { label } };
+  }
 };
 function blocksOf(v, where) {
   return inside(v, where).map((n) => {
@@ -9805,47 +10276,64 @@ function blocksOf(v, where) {
     return build(n);
   });
 }
+var captures = (blocks) => blocks.reduce((n, b) => n + (b.type === "capture" ? 1 : 0) + (Array.isArray(b.tabs) ? b.tabs.reduce((m, t) => m + captures(t.blocks), 0) : 0), 0);
 function pageOf(spec, shown) {
-  let { title, icon, description } = spec;
-  return { title, icon, description, blocks: blocksOf(shown, "the page") };
+  let { icon, description } = spec, blocks = blocksOf(shown, "the page");
+  if (captures(blocks) > 1)
+    throw TypeError("a page holds at most one <Capture>");
+  return { title: spec.title ?? spec.name, icon, description, blocks };
 }
 function checked(input) {
-  if (!isBag(input) || typeof input.title !== "string" || input.title.trim() === "")
+  if (!isBag2(input))
+    throw TypeError("definePage needs { title }");
+  if (input.name !== void 0 && (typeof input.name !== "string" || !NAME.test(input.name)))
+    throw TypeError("definePage: name is letters, digits, dashes and underscores");
+  if (!(typeof input.title === "string" && input.title.trim() !== "") && (input.title !== void 0 || input.name === void 0))
     throw TypeError("definePage needs { title }");
   if (input.load !== void 0 && typeof input.load !== "function")
     throw TypeError("definePage: load must be a function");
   return input;
 }
-function pages(db) {
-  let view = (spec, render, load) => fn(declared(spec, "page", []), async (params) => {
-    let input = { db: spec.db ?? db(), config: configOf(spec, params.config), ...signals(params) }, data = load === void 0 ? void 0 : await load(input);
-    return pageOf(spec, await render({ ...input, data }));
-  });
+function pages(db, primary) {
+  let view = (spec, render, load) => {
+    let declaredParams = paramsOf(spec.params), described = declared(spec, "page", []), shape = described.view;
+    if (typeof spec.name === "string")
+      shape.name = spec.name;
+    if (declaredParams !== void 0)
+      shape.params = declaredParams;
+    return fn(described, async (params) => {
+      let config = configOf(spec, params.config), given = pageParams(declaredParams, params.params, String(spec.name ?? spec.title)), input = { db: spec.db ?? db(), config, ...signals(params), params: given };
+      return rendering(frameOf(params, spec.db ?? primary() ?? db(), config), async () => {
+        let data = load === void 0 ? void 0 : await load(input);
+        return pageOf(spec, await render({ ...input, data }));
+      });
+    });
+  };
   return { definePage: (input) => {
     let spec = checked(input), load = spec.load;
     if (spec.render === void 0)
-      return { [PAGE]: spec };
+      return { [PAGE2]: spec };
     return view(spec, viewOf("definePage", spec).render, load);
   }, $page: (page, render) => {
-    if (!isBag(page) || !(PAGE in page))
+    if (!isBag2(page) || !(PAGE2 in page))
       throw TypeError("a page starts with: export const page = definePage({ title }), without render");
-    let spec = page[PAGE];
-    if (spec.config !== void 0 && !isBag(spec.config))
+    let spec = page[PAGE2];
+    if (spec.config !== void 0 && !isBag2(spec.config))
       throw TypeError("definePage: config must be an object");
     return view(spec, render, spec.load);
   } };
 }
 var pageParts = (widgetParts) => ({
-  ...components2,
+  ...pageComponents,
   $md: md,
   $lit: (text) => ({ [LITERAL]: text }),
-  $ui: { ...widgetParts, ...components2 }
+  $ui: { ...widgetParts, ...pageComponents }
 });
 function pageTester(host) {
   return async (page, options) => {
     if (typeof page !== "function")
       throw TypeError("testPage takes a page made with definePage");
-    let tree = await page(isBag(options) ? options : {}), check = host()?.page;
+    let tree = await page(isBag2(options) ? options : {}), check = host()?.page;
     if (!check)
       throw Error("testPage works in tests only");
     return check(tree);
@@ -9878,14 +10366,163 @@ var OPTIONAL = Symbol("optional"), typed = (type) => (o) => ({ type, ...o }), s 
   literal: (value) => ({ const: value })
 };
 
+// src/work.ts
+var isBag3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v), EVERY = {
+  "10m": 10,
+  "15m": 15,
+  "30m": 30,
+  hourly: 60,
+  "2h": 120,
+  "6h": 360,
+  daily: 1440,
+  weekly: 10080
+}, AROUND = /^([01]\d|2[0-3]):[0-5]\d$/, HOST = /^(\*\.)?[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z]{2,63}$/, MAX_HOSTS = 20, MAX_SOURCE_BYTES = 262144, NO_BODY = /* @__PURE__ */ new Set([101, 204, 205, 304]), texts2 = (v, what) => {
+  if (v === void 0)
+    return [];
+  if (!Array.isArray(v) || v.some((x) => typeof x !== "string"))
+    throw TypeError(`${what} is a list of names`);
+  return v;
+};
+function hostsOf(v, what) {
+  let hosts = texts2(v, `${what}: hosts`);
+  if (hosts.length > MAX_HOSTS)
+    throw TypeError(`${what}: at most ${MAX_HOSTS} hosts`);
+  let bad = hosts.find((h) => !HOST.test(h));
+  if (bad !== void 0)
+    throw TypeError(`${what}: ${bad} is not a host name such as api.example.com`);
+  return hosts;
+}
+function needsOf(opts, hosts, what) {
+  return [.../* @__PURE__ */ new Set(["db", ...hosts.length > 0 ? ["net"] : [], ...texts2(opts.needs, `${what}: needs`)])];
+}
+function every(opts) {
+  let period = opts.every;
+  if (typeof period !== "string" || EVERY[period] === void 0)
+    throw TypeError(`source needs every, one of ${Object.keys(EVERY).join(", ")}`);
+  if (opts.around !== void 0 && opts.window !== void 0)
+    throw TypeError("source takes around or window, not both");
+  if (opts.around !== void 0) {
+    if (typeof opts.around !== "string" || !AROUND.test(opts.around))
+      throw TypeError('source: around is a time such as "07:30"');
+    if (period !== "daily" && period !== "weekly")
+      throw TypeError("source: around goes with daily or weekly");
+  }
+  if (opts.window !== void 0 && opts.window !== "service")
+    throw TypeError('source: window is "service", the upkeep window');
+  let retry = opts.retry ?? "transient";
+  if (retry !== "transient" && retry !== "none")
+    throw TypeError('source: retry is "transient" or "none"');
+  return {
+    every: period,
+    minutes: EVERY[period],
+    ...opts.around === void 0 ? {} : { around: opts.around },
+    ...opts.window === void 0 ? {} : { window: opts.window },
+    retry
+  };
+}
+var KEYS = {
+  source: /* @__PURE__ */ new Set(["every", "around", "window", "retry", "hosts", "needs", "why", "timeoutMs", "mutates"]),
+  action: /* @__PURE__ */ new Set(["mutates", "pays", "hosts", "needs", "why", "timeoutMs"])
+};
+function options(what, opts, impl) {
+  if (!isBag3(opts) || typeof impl !== "function")
+    throw TypeError(`${what} needs options and a function`);
+  let odd = Object.keys(opts).find((k) => !KEYS[what].has(k));
+  if (odd !== void 0)
+    throw TypeError(`${what} does not take ${odd}`);
+  return opts;
+}
+var common = (opts, needs) => ({
+  why: typeof opts.why === "string" ? opts.why : "",
+  needs,
+  ...opts.timeoutMs === void 0 ? {} : { timeoutMs: opts.timeoutMs }
+});
+function work2(context) {
+  return { source: (opts, impl) => {
+    let o = options("source", opts, impl);
+    if (o.mutates !== void 0 && typeof o.mutates !== "boolean")
+      throw TypeError("source: mutates is true or false");
+    let hosts = hostsOf(o.hosts, "source"), spec = {
+      ...common(o, needsOf(o, hosts, "source")),
+      mutates: o.mutates === !0,
+      source: { ...every(o), hosts }
+    };
+    return fn(spec, async (params) => {
+      let data = await working(() => impl(context(params))), text = JSON.stringify(data ?? null);
+      if (Buffer.byteLength(text) > MAX_SOURCE_BYTES)
+        throw failure("tooLarge", "source data over 256 KiB");
+      return data ?? null;
+    });
+  }, action: (opts, impl) => {
+    let o = options("action", opts, impl);
+    if (typeof o.mutates !== "boolean")
+      throw TypeError("action needs mutates: true or false");
+    if (o.pays !== void 0 && typeof o.pays !== "boolean")
+      throw TypeError("action: pays is true or false");
+    let hosts = hostsOf(o.hosts, "action"), spec = {
+      ...common(o, needsOf(o, hosts, "action")),
+      mutates: o.mutates,
+      ...o.pays === !0 ? { risk: ["pays"] } : {},
+      action: { pays: o.pays === !0, hosts }
+    };
+    return fn(spec, (params) => working(() => impl(context(params), params.input)));
+  } };
+}
+function headersOf(v) {
+  if (v === void 0 || v === null)
+    return {};
+  if (v instanceof Headers)
+    return Object.fromEntries(v.entries());
+  if (Array.isArray(v))
+    return Object.fromEntries(v.map((p) => [String(p[0]), String(p[1])]));
+  if (isBag3(v))
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, String(x)]));
+  throw TypeError("fetch: headers are an object");
+}
+function bodyOf(v) {
+  if (v === void 0 || v === null)
+    return;
+  if (typeof v === "string")
+    return v;
+  if (v instanceof URLSearchParams)
+    return v.toString();
+  throw TypeError("fetch: the body is text; JSON.stringify an object first");
+}
+function responseOf(a, asked) {
+  let status = Number(a.status);
+  if (!Number.isInteger(status) || status < 200 || status > 599)
+    throw TypeError("fetch: the server gave no answer");
+  let text = typeof a.body === "string" ? a.body : "", bytes = a.encoding === "base64" ? Buffer.from(text, "base64") : text, headers = isBag3(a.headers) ? Object.fromEntries(Object.entries(a.headers).map(([k, v]) => [k, String(v)])) : {}, res = new Response(NO_BODY.has(status) ? null : bytes, { status, headers });
+  return Object.defineProperty(res, "url", { value: typeof a.url === "string" ? a.url : asked }), res;
+}
+function fetchShim(http) {
+  return async (input, init) => {
+    if (!atWork())
+      throw Error('fetch works in a source or an action of a widget module; elsewhere use http from "popcan"');
+    let call = http();
+    if (call === void 0)
+      throw Error('fetch needs "net" and the host in meta.hosts');
+    let req = input instanceof Request ? input : void 0, url = typeof input === "string" ? input : input instanceof URL ? input.href : req?.url;
+    if (url === void 0)
+      throw TypeError("fetch takes an address");
+    let o = isBag3(init) ? init : {}, method = typeof o.method === "string" ? o.method.toUpperCase() : req?.method ?? "GET", headers = { ...headersOf(req?.headers), ...headersOf(o.headers) }, body = bodyOf(o.body ?? (req && req.body !== null ? await req.text() : void 0)), opts = {
+      ...method === "GET" ? {} : { method },
+      ...Object.keys(headers).length === 0 ? {} : { headers },
+      ...body === void 0 ? {} : { body }
+    };
+    return responseOf(call(url, opts), url);
+  };
+}
+
 // src/session.ts
-var PAGES = "popcan/pages", SDK = /* @__PURE__ */ new Set(["popcan", "popcan/test", "popcan/widgets", PAGES, "popcan/jsx-runtime", "popcan/jsx-dev-runtime"]), FIT = "fit", DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js";
+var PAGES = "popcan/pages", WIDGETS = "popcan/widgets", SDK = /* @__PURE__ */ new Set(["popcan", "popcan/test", WIDGETS, PAGES, "popcan/jsx-runtime", "popcan/jsx-dev-runtime"]), FIT = "fit", DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js", INDEX2 = ["index.tsx", "index.ts"], WRITES2 = /* @__PURE__ */ new Set(["db.exec", "db.batch"]);
 
 class Session {
   #wire;
   #req;
   #root;
   #views = [];
+  #index;
   #databases = new Databases(() => {
     return;
   });
@@ -9897,19 +10534,55 @@ class Session {
   async run() {
     let entry = this.#prepare();
     this.#clock(), await this.#install();
-    let exports = await this.#load(entry), name = this.#req.fn ?? "";
+    let exports = this.#own(await this.#load(entry)), name = this.#req.fn ?? "";
     switch (this.#req.op) {
       case "describe": {
-        let all = await this.#withViews(exports);
+        let all = await this.#all(exports);
         return this.#json({ ...describeModule(all), databases: this.#databases.all });
       }
       case "call": {
-        let all = Object.hasOwn(exports, name) ? exports : await this.#withViews(exports);
+        let all = Object.hasOwn(exports, name) && !this.#module ? this.#placed(exports) : await this.#all(exports);
+        if (Object.hasOwn(all, name) && isView(all[name]))
+          onlyViews();
         return { value: this.#json(await invoke(all, name, this.#req.params ?? "")) };
       }
       default:
+        if (this.#index === void 0)
+          this.#placed(exports);
+        else
+          await this.#all(this.#own(await this.#load(this.#index)));
         return { outcomes: await this.#tests() };
     }
+  }
+  get #module() {
+    return this.#req.layout === "module";
+  }
+  #own(exports) {
+    let kind = specOf(exports.default)?.view?.kind;
+    if (!this.#module || kind === void 0)
+      return exports;
+    let { default: main, ...rest } = exports;
+    if (Object.hasOwn(rest, kind))
+      throw failure("script", `two exports are named ${kind}`);
+    return { ...rest, [kind]: main };
+  }
+  #placed(all) {
+    return nameAll(all), locate(this.#req.slug), all;
+  }
+  async#all(exports) {
+    let all = await this.#withViews(exports);
+    nameAll(all);
+    let named = /* @__PURE__ */ new Map;
+    for (let v of Object.values(all)) {
+      let view = specOf(v)?.view;
+      if (view?.kind !== "page")
+        continue;
+      let route = view.name ?? (exportName(v) ?? "").replace(/^page_/, "");
+      if (named.has(route))
+        throw failure("script", `two pages are named ${clip(route, MAX_NAME)}`);
+      named.set(route, view.params);
+    }
+    return locate(this.#req.slug, named), all;
   }
   async#load(file) {
     return await import(join(this.#root, writtenAs(file))).catch((e) => {
@@ -9921,7 +10594,7 @@ class Session {
     for (let file of this.#views)
       for (let [name, v] of Object.entries(await this.#load(file))) {
         let base = posix2.basename(file, extname2(file)).replaceAll(/\W/g, "_"), as = name !== "default" ? name : extname2(file) === ".mdx" ? `page_${base}` : base;
-        if (!isView(v) || out[as] === v)
+        if (!(isView(v) || isWork(v)) || out[as] === v)
           continue;
         if (Object.hasOwn(out, as))
           throw failure("script", `two exports are named ${clip(as, MAX_NAME)}`);
@@ -9937,9 +10610,13 @@ class Session {
       if (cleanPath(name), Buffer.byteLength(files[name] ?? "") > limits.sourceBytes)
         throw failure("tooLarge", "file too large");
     let has = (name) => Object.hasOwn(files, name), entry = resolveEntry(this.#req.entry ?? "", has), seen = /* @__PURE__ */ new Set([entry]);
-    if (this.#req.op !== "test") {
+    if (this.#module && this.#req.op === "test")
+      this.#index = INDEX2.find((n) => n !== entry && has(n));
+    if (this.#index !== void 0)
+      seen.add(this.#index);
+    if (this.#req.op !== "test" || this.#index !== void 0) {
       let dir = dirname(entry) === "." ? "" : `${dirname(entry)}/`;
-      this.#views = names.filter((n) => n !== entry && n.startsWith(dir) && declaresViews(n.slice(dir.length), files[n] ?? "")).toSorted();
+      this.#views = names.filter((n) => n !== entry && n.startsWith(dir) && declaresViews(n.slice(dir.length), files[n] ?? "", this.#module)).toSorted();
       for (let name of this.#views)
         seen.add(name);
     }
@@ -9973,7 +10650,12 @@ class Session {
     let checkpoint = (name, opts) => this.#checkpoint(name, opts, !1);
     checkpoint.soft = (name, opts) => this.#checkpoint(name, opts, !0);
     let globals = { step: this.#stepper(), checkpoint, assert: this.#assert.bind(this) }, { [FIT]: fit, ...modules } = await this.#modules();
-    this.#databases = new Databases(() => modules.db), Object.assign(sdk, views(() => modules.db), pages(() => modules.db), components, {
+    this.#databases = new Databases(() => modules.db);
+    let primary = () => this.#databases.primary(), context = (params) => ({
+      db: primary() ?? modules.db,
+      config: isBag2(params.config) ? params.config : {}
+    });
+    Object.assign(sdk, views(() => modules.db, primary), pages(() => modules.db, primary), work2(context), hooks, components, {
       testPage: pageTester(() => fit),
       defineDatabase: this.#databases.define,
       testWidget: widgetTester(() => fit)
@@ -9990,11 +10672,13 @@ class Session {
       name: "popcan",
       setup(build) {
         for (let name of SDK) {
-          let all = name === PAGES ? { ...sdk, ...pageParts(components) } : sdk, exports = name.startsWith("popcan/jsx-") ? jsxRuntime : { ...all, default: all };
+          let all = name === PAGES ? { ...sdk, ...pageParts(components) } : name === WIDGETS ? { ...sdk, ...pageComponents } : sdk, exports = name.startsWith("popcan/jsx-") ? jsxRuntime : { ...all, default: all };
           build.module(name, () => ({ loader: "object", exports }));
         }
       }
-    }), lockdown((level, args) => this.#log(level, args));
+    });
+    let http = modules.http?.fetch;
+    lockdown((level, args) => this.#log(level, args), fetchShim(() => http));
   }
   async#modules() {
     let out = {};
@@ -10034,6 +10718,8 @@ class Session {
     return JSON.parse(text);
   }
   #host(module, name, args) {
+    if (pure() && (module === "http" || WRITES2.has(`${module}.${name}`)))
+      throw failure("capability", `a render only reads; ${module}.${name} belongs in a source or an action`);
     return this.#spend(`${module}.${name}`), this.#wire.ask({ kind: "host", module, fn: name, args: args.map((a) => this.#json(a)) }).value ?? null;
   }
   #log(level, args) {
@@ -10173,11 +10859,11 @@ function finish(m) {
   process.exit(0);
 }
 async function execute(req) {
-  if (req.version !== VERSION)
+  if (!Number.isInteger(req.version) || req.version < MIN_VERSION || req.version > VERSION)
     throw failure("panic", "protocol version");
   switch (req.op) {
     case "lint":
-      return { problems: lint(req.files, req.limits) };
+      return { problems: lint(req.files, req.limits, req.layout) };
     case "checks":
       return { checks: findChecks(req.files, req.limits) };
     case "analyze":

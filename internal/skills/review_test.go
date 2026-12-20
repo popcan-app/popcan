@@ -111,7 +111,7 @@ func TestProblems(t *testing.T) {
 			{ID: "p1", File: "index.ts", Line: 1, Column: 1, Severity: "error", Message: "invalid skill: function a needs root, which is not a capability; use " + strings.Join(skills.Needs, ", ") + `, apps:<package>, appdata:<package>, stash.otp:<slug> or db:read:<skill>; some modules need another one: assets.* needs "widgets", http.* needs "net", signin.* needs "devices.control", task.* needs "db"`},
 		}, false},
 		{"no index", scripthost.Files{"main.ts": "export const a = 1"}, []skills.CodeProblem{
-			{ID: "p1", File: "index.ts", Line: 1, Column: 1, Severity: "error", Message: "invalid skill: index.ts missing"},
+			{ID: "p1", File: "index.ts", Line: 1, Column: 1, Severity: "error", Message: "invalid skill: index.ts missing (index.tsx for a widget module)"},
 		}, false},
 	}
 	for _, c := range cases {

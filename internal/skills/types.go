@@ -684,19 +684,59 @@ declare module "popcan/pages" {
   export function Ask(props: Words & { text?: string; from?: string }): WidgetElement
 }
 declare module "popcan/widgets" {
-  import type { FaceBlock, FaceButton, FacePicture, FaceRow, FaceSize, ViewTable, WidgetCode, WidgetDefinition, WidgetElement, WidgetFace, WidgetNode } from "popcan"
+  import type { Clock, ClockStep, Database, FaceBlock, FaceButton, FaceIcon, FacePicture, FaceRow, FaceSize, View, ViewTable, Weather, WidgetCode, WidgetDefinition, WidgetElement, WidgetFace, WidgetIcon, WidgetNode, WidgetOpen } from "popcan"
+  export { defineWallet, testWidget, testPage } from "popcan"
+  export { Text, Heading, Table, Grid, Item, Chart, Stats, Stat, Blocks, Tabs, Tab, Image, Ask } from "popcan/pages"
   type Words = { children?: WidgetNode }
   type Part<T extends FaceBlock["type"]> = Extract<FaceBlock, { type: T }> extends infer B ? Omit<B, "type"> : never
+  type Config = Record<string, any>
+  type Tap = WidgetOpen | Action<any>
+  type Figured = Extract<FacePicture, { kind: "figure" }>
+  global {
+    /** In a source or an action of a widget module only: one call of the host's http.fetch, for hosts in meta.hosts. Elsewhere it fails; skills use http from popcan. */
+    function fetch(input: string | { href: string }, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<FetchResponse>
+    interface FetchResponse { readonly status: number; readonly ok: boolean; readonly url: string; readonly headers: { get(name: string): string | null }; json(): Promise<any>; text(): Promise<string> }
+  }
+  /** widgets/<name>/index.tsx: a widget module. Its database: defineDatabase(["CREATE TABLE docs (...)"]), or the spec form of popcan. */
+  export const defineDatabase: ((migrations: (string | string[])[]) => Database<{}>) & typeof import("popcan").defineDatabase
+  /** Loads data on the server's schedule, as a run (one place of the host's limit of jobs); what it answers (at most 256 KiB) is kept and read by render with useSource. Export it. fetch works here, for hosts in meta.hosts (hosts narrows them). A passing failure (an outage, 429, 5xx) is tried again sooner and the widget shows the last data as stale. every is at least 10m; around "HH:MM" or window "service" go with daily and weekly. */
+  export function source<T>(opts: { every: "10m" | "15m" | "30m" | "hourly" | "2h" | "6h" | "daily" | "weekly"; around?: string; window?: "service"; retry?: "transient" | "none"; hosts?: string[]; needs?: string[]; mutates?: boolean; why?: string; timeoutMs?: number }, load: (ctx: { db: Database<any>; config: Config }) => T | Promise<T>): Source<T>
+  export interface Source<T> { readonly __source: T }
+  /** Runs on a tap of a button, a row or a capture, as the caller widget or page, with what the tap gives as input. Export it. mutates says it writes; pays asks the owner first. fetch works here too. */
+  export function action<I = any, R = unknown>(opts: { mutates: boolean; pays?: boolean; hosts?: string[]; needs?: string[]; why?: string; timeoutMs?: number }, run: (ctx: { db: Database<any>; config: Config }, input: I) => R | Promise<R>): Action<I>
+  export interface Action<I> { readonly __action: I }
+  /** The default export of index.tsx. render is pure: it reads what it is given, the database and the sources, never the network. */
+  export function defineWidget<C extends object = Config>(spec: { title?: string; id?: string; sizes: ("s" | "m" | "l" | "w")[]; config?: C; dependsOn?: { clock?: ClockStep; weather?: boolean }; ttl?: ClockStep; render(input: { size: "s" | "m" | "l" | "w"; config: C; clock?: Clock; weather?: Weather | null }): WidgetNode | WidgetDefinition }): View
+  /** A page of the module, opened by openPage(name, params). params lists the values each key takes, or "text". */
+  export function definePage<const P extends Record<string, readonly string[] | "text"> = {}>(spec: { name?: string; title?: string; icon?: WidgetIcon; description?: string; params?: P; config?: Config; render(input: { params: { [K in keyof P]?: P[K] extends readonly (infer V)[] ? V : string }; config: Config }): WidgetNode }): View
+  /** What a source last answered: data is undefined until it first did; stale when its last try failed or it is older than two periods. updatedAt is in milliseconds. */
+  export function useSource<T>(src: Source<T>): { data: T | undefined; updatedAt?: number; stale: boolean; error?: string }
+  export function useRows<R = Config>(db: Database<any>, sql: string, args?: unknown[]): R[]
+  export function useRows<R = Config>(sql: string, args?: unknown[]): R[]
+  export function useRow<R = Config>(db: Database<any>, sql: string, args?: unknown[]): R | undefined
+  export function useRow<R = Config>(sql: string, args?: unknown[]): R | undefined
+  export function useConfig<C = Config>(): C
+  export function useClock(): Clock
+  export function useWeather(): Weather | null
+  export function useAction(a: Action<any>): string
+  /** A link to a page of this module with params it declares: open:page:<module>/<name>?k=v. A tap that needs words, a choice or a picture opens a page. */
+  export function openPage(name: string, params?: Record<string, string>): WidgetOpen
   /** The whole widget: one Face and up to four blocks. table is the big table behind it. */
   export function Widget(props: Omit<WidgetDefinition, "blocks" | "size"> & Words & { table?: ViewTable }): WidgetElement
-  /** Words go in props; inside go Picture, Code, Row, Button and Size. */
-  export function Face(props: WidgetFace & Words): WidgetElement
+  /** Words go in props; inside go Picture, Figure, Draw, Code, Row, Button and Size. A face has no tap of its own: put it on a Button or a Row. */
+  export function Face(props: Omit<WidgetFace, "picture"> & Words & { picture?: FacePicture | WidgetElement | { icon: FaceIcon } }): WidgetElement
   /** Words, rows and buttons for one size in place of those of the Face. */
   export function Size(props: FaceSize & Words & { at: "s" | "m" | "l" }): WidgetElement
   export function Picture(props: FacePicture): WidgetElement
+  /** A figure drawn from your numbers; label is what a screen reader says. */
+  export function Figure(props: Omit<Figured, "kind" | "figure"> & { kind: Figured["figure"] }): WidgetElement
+  /** Up to 16 SVG paths on a 256 grid, 4096 characters in all, coloured by face tones. */
+  export function Draw(props: Omit<Extract<FacePicture, { kind: "draw" }>, "kind">): WidgetElement
+  /** On a page: takes a picture (a document, a code or a photo) and runs onResult, an action of this module, with { asset, code? }. One per page. */
+  export function Capture(props: { mode: "document" | "qr" | "photo"; onResult: Action<any>; label?: string }): WidgetElement
   export function Code(props: WidgetCode): WidgetElement
-  export function Row(props: FaceRow): WidgetElement
-  export function Button(props: FaceButton): WidgetElement
+  export function Row(props: Omit<FaceRow, "action"> & { action?: Tap }): WidgetElement
+  export function Button(props: Omit<FaceButton, "action"> & { action: Tap }): WidgetElement
   export function Scroll(props: Part<"scroll">): WidgetElement
   export function Prompt(props: Part<"prompt">): WidgetElement
   export function Check(props: Part<"check">): WidgetElement

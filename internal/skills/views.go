@@ -220,7 +220,8 @@ func (s *Service) drawWith(ctx context.Context, slug string, g Grant, files scri
 		Clock   *Clock            `json:"clock,omitempty"`
 		Weather any               `json:"weather,omitempty"`
 		Params  map[string]string `json:"params,omitempty"`
-	}{Params: page}
+		Sources map[string]any    `json:"sources,omitempty"`
+	}{Params: page, Sources: s.sourceFrame(ctx, slug, g.Skill)}
 	if v := g.Function.View; v != nil {
 		if v.Clock > 0 {
 			params.Clock = ClockAt(s.now().In(s.location(ctx)))
@@ -244,7 +245,7 @@ func (s *Service) drawWith(ctx context.Context, slug string, g Grant, files scri
 	lim := s.limits
 	lim.Timeout, lim.MaxHostCalls, lim.MaxValueBytes = ViewTimeout, maxViewCalls, maxViewBytes
 	out, err := s.host.Call(ctx, files, "index.ts", g.Function.Name, in, false, scripthost.Env{
-		Modules: map[string]scripthost.Module{"db": data}, Granted: g.Needs, Now: s.now, Limits: lim,
+		Modules: map[string]scripthost.Module{"db": data}, Granted: g.Needs, Now: s.now, Limits: lim, Slug: slug,
 	})
 	if err != nil {
 		return nil, err

@@ -111,7 +111,7 @@ type Skill struct {
 	App       string     `json:"app,omitempty" doc:"The app the skill is bound to and named after"`
 	State     string     `json:"state" enum:"active,paused,held" doc:"paused while the app is not installed on the phone, held while it came back with another signing key"`
 	Installed bool       `json:"installed" doc:"Whether the skill's app is installed on the phone"`
-	Kind      string     `json:"kind" enum:"app,browser,workflow" doc:"What the skill is for: an app, a site in the browser, or neither"`
+	Kind      string     `json:"kind" enum:"app,browser,workflow,widget" doc:"What the skill is for: an app, a site in the browser, a widget module in widgets/, or neither"`
 	Editing   *Editing   `json:"editing,omitempty" doc:"Who is editing the skill now; its scheduled tasks are skipped meanwhile"`
 }
 
@@ -156,10 +156,12 @@ type Deps struct {
 	WebContent agenttools.WebContent
 	AppData    agenttools.AppData
 	HTTPPolicy func(ctx context.Context) fetch.Policy
-	Data       *agentdata.Store
-	Widgets    *widgets.Service
-	Assets     *assets.Service
-	Wallet     *wallet.Service
+	// Fetch answers the HTTP requests of runs in place of the network, after the same check of scheme and hosts; tests give it fixtures.
+	Fetch   func(ctx context.Context, req fetch.Request) (fetch.Response, error)
+	Data    *agentdata.Store
+	Widgets *widgets.Service
+	Assets  *assets.Service
+	Wallet  *wallet.Service
 	// AI makes the calls of the ai module; the keys stay behind it.
 	AI     ai.Service
 	Notify func(ctx context.Context, owner, title, body string) error
@@ -220,6 +222,7 @@ type Service struct {
 	renaming atomic.Bool
 	reach    atomic.Pointer[func(host string, ok bool)]
 	titles   sync.Map
+	sources  atomic.Pointer[Sources]
 }
 
 func New(repo *Repo, q *db.Queries, host scripthost.Engine, deps Deps, now func() time.Time) *Service {
@@ -303,6 +306,9 @@ func (s *Service) describe(ctx context.Context, files scripthost.Files) (Meta, [
 		return Meta{}, nil, fmt.Errorf("%w: too many functions", ErrInvalid)
 	}
 	if err := checkViews(d.Functions); err != nil {
+		return Meta{}, nil, err
+	}
+	if err := checkWork(meta, d.Functions); err != nil {
 		return Meta{}, nil, err
 	}
 	if err := checkDatabases(d.Databases); err != nil {
@@ -949,7 +955,11 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if g.Function.Timeout > 0 {
 		lim.Timeout = min(time.Duration(g.Function.Timeout)*time.Millisecond, 10*time.Minute)
 	}
-	mods := s.modules(slug, g.Needs, g.Hosts, h.Profile)
+	call, err := s.workParams(ctx, slug, g.Skill, g.Function.FnSpec, params)
+	if err != nil {
+		return nil, err
+	}
+	mods := s.modules(slug, g.Needs, workHosts(g.Function.FnSpec, g.Hosts), h.Profile)
 	if s.deps.Data != nil {
 		data, sd := dbModule(s.deps.Data, agentdata.Owner{Kind: "skill", ID: slug}, g.Needs)
 		sd.trial = h.Draft || h.DryRun
@@ -979,11 +989,12 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		Step:    h.Step,
 		Log:     st.log(h.Log),
 		Run:     st.env(),
+		Slug:    slug,
 	}
 	if err := st.enter(ctx); err != nil {
 		return nil, err
 	}
-	out, err := s.host.Call(withRun(ctx, c, g.Function.Risk, h.Event), files, "index.ts", name, params, g.Function.Mutates, env)
+	out, err := s.host.Call(withRun(ctx, c, g.Function.Risk, h.Event), files, "index.ts", name, call, g.Function.Mutates, env)
 	switch stopped := st.stoppedBefore(); {
 	case stopped != "":
 		out, err = json.Marshal(map[string]any{"dryRun": true, "stoppedBefore": stopped})
@@ -998,6 +1009,13 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	}
 	if ctx.Err() == nil {
 		st.finish(ctx, err)
+	}
+	if g.Function.Source != nil {
+		class := ""
+		if err != nil {
+			class, _ = st.class("")
+		}
+		s.keepSource(ctx, slug, g, h, out, err, class)
 	}
 	return out, err
 }

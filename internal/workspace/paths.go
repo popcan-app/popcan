@@ -19,6 +19,7 @@ const (
 	App      Kind = "app"
 	Browser  Kind = "browser"
 	Workflow Kind = "workflow"
+	Widget   Kind = "widget"
 
 	MaxSlug = 64
 	MaxPath = 180
@@ -37,8 +38,10 @@ const (
 	Manifest  = "package.json"
 	Decisions = "decisions.md"
 	Entry     = "index.ts"
-	TaskFile  = "TASK.md"
-	Ignore    = ".gitignore"
+	// WidgetEntry is the entry of a widget module, widgets/<slug>/index.tsx.
+	WidgetEntry = "index.tsx"
+	TaskFile    = "TASK.md"
+	Ignore      = ".gitignore"
 
 	// SharedUp is how a module's own files reach shared/: every module folder is two levels deep.
 	SharedUp = "../../" + Shared + "/"
@@ -74,7 +77,7 @@ func AppSlug(pkg string) string {
 	return strings.TrimRight(s, "-")
 }
 
-// Module is one folder of code under apps/, browser/ or workflows/. Slug is its name everywhere
+// Module is one folder of code under apps/, browser/, workflows/ or widgets/. Slug is its name everywhere
 // outside git: in function references, approvals, data and tools.
 type Module struct {
 	Kind Kind
@@ -88,8 +91,18 @@ func (m Module) Dir() string {
 		return Apps + "/" + m.Name
 	case Browser:
 		return Sites + "/" + m.Name
+	case Widget:
+		return Widgets + "/" + m.Name
 	}
 	return Workflows + "/" + m.Name
+}
+
+// EntryFile is the file a module starts from: index.tsx for a widget module, index.ts for the rest.
+func (m Module) EntryFile() string {
+	if m.Kind == Widget {
+		return WidgetEntry
+	}
+	return Entry
 }
 
 func AppModule(pkg string) Module { return Module{App, pkg, AppSlug(pkg)} }
@@ -107,6 +120,8 @@ func ModuleAt(dir string) (Module, bool) {
 		return Module{Browser, name, name}, true
 	case top == Workflows && ValidSlug(name):
 		return Module{Workflow, name, name}, true
+	case top == Widgets && ValidSlug(name):
+		return Module{Widget, name, name}, true
 	}
 	return Module{}, false
 }
@@ -213,12 +228,17 @@ func CheckPath(p string) error {
 			return refuse(p, "is not in a module: apps/<package>/, browser/<site>/ or workflows/<name>/")
 		}
 		return inner(p, segs[2:])
+	case Widgets:
+		if _, _, ok := Split(p); !ok {
+			return refuse(p, "is not in a widget module: widgets/<name>/index.tsx")
+		}
+		return inner(p, segs[2:])
 	case Tasks:
 		if !ValidSlug(segs[1]) {
 			return refuse(p, "is not in tasks/<slug>/")
 		}
 		return inner(p, segs[2:])
-	case Shared, Widgets, Pages:
+	case Shared, Pages:
 		if slices.Contains(segs, Agents) || segs[len(segs)-1] == Guide {
 			return refuse(p, "is not a file this folder may have")
 		}

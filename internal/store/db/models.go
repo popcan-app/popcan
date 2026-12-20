@@ -772,6 +772,19 @@ type ModelRole struct {
 	UpdatedAt  int64
 }
 
+type ModuleSource struct {
+	Skill     string
+	Source    string
+	Data      string
+	UpdatedAt int64
+	Tree      string
+	Error     string
+	Class     string
+	Attempts  int64
+	TriedAt   int64
+	NextAt    int64
+}
+
 type NetDaily struct {
 	Day         string
 	Device      string

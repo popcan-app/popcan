@@ -59,6 +59,12 @@ export type A11yStatus = {
   vision: A11ySide
 }
 
+export type ActionSpec = {
+  /** The hosts it may reach, a part of meta.hosts */
+  hosts: string[]
+  pays: boolean
+}
+
 export type Activity = {
   live: Run[]
   queued: Run[]
@@ -2451,12 +2457,16 @@ export type FlowDetail = {
 }
 
 export type FnSpec = {
+  /** Set when the function is an action of a widget module, run by a tap */
+  action?: ActionSpec
   mutates: boolean
   name: string
   needs: string[]
   params?: unknown
   returns?: unknown
   risk: string[]
+  /** Set when the function loads data for a widget module's views; Popcan runs it on its schedule */
+  source?: SourceSpec
   timeoutMs?: number
   /** Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself */
   view?: ViewSpec
@@ -2494,6 +2504,8 @@ export type Forgotten = {
 }
 
 export type Function = {
+  /** Set when the function is an action of a widget module, run by a tap */
+  action?: ActionSpec
   approvedAt?: number
   approvedNeeds: string[]
   mutates: boolean
@@ -2504,6 +2516,8 @@ export type Function = {
   params?: unknown
   returns?: unknown
   risk: string[]
+  /** Set when the function loads data for a widget module's views; Popcan runs it on its schedule */
+  source?: SourceSpec
   status: "approved" | "pending"
   timeoutMs?: number
   /** Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself */
@@ -4463,8 +4477,8 @@ export type Skill = {
   functions: Function[]
   /** Whether the skill's app is installed on the phone */
   installed: boolean
-  /** What the skill is for: an app, a site in the browser, or neither */
-  kind: "app" | "browser" | "workflow"
+  /** What the skill is for: an app, a site in the browser, a widget module in widgets/, or neither */
+  kind: "app" | "browser" | "workflow" | "widget"
   meta: Meta
   slug: string
   /** paused while the app is not installed on the phone, held while it came back with another signing key */
@@ -4674,6 +4688,18 @@ export type Source = {
   id: string
   name: string
   url: string
+}
+
+export type SourceSpec = {
+  /** HH:MM, with daily or weekly */
+  around?: string
+  /** 10m, 15m, 30m, hourly, 2h, 6h, daily or weekly */
+  every: string
+  /** The hosts it may reach, a part of meta.hosts */
+  hosts: string[]
+  minutes: number
+  retry: "transient" | "none"
+  window?: "" | "service"
 }
 
 export type StartBody = {

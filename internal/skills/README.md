@@ -31,6 +31,17 @@ Database: `db.exec`, `db.query` and `db.batch` (up to 1000 statements in one tra
 
 Needs: `devices`, `devices.control`, `devices.shell`, `web`, `net`, `image`, `db`, `kv`, `artifacts`, `widgets`, `notify`, `sandbox`, `keyboard`, `camera`, `mail`, `mail.send`, `sms`, `sms.send`, `calls`, `codes`, `traffic`, `wallet.read`, `wallet`, `ai`, `apps:<package>`, `appdata:<package>`, `stash.otp:<entry slug>`; `NeedScope` maps each to the API token scope a caller must hold (`mail` to `mail.read`, `mail.send` to `mail.write`, `sms` to `numbers.read`, `sms.send` to `numbers.write`, `calls` to `numbers.read`, `appdata:<package>` to `devices.read`, `codes` to `codes.read`, `wallet.read` to `wallet.read`, `wallet` to `wallet.write`, `stash.otp:<entry>` to `stash.read`).
 
+## Widget modules (DECISIONS 210)
+
+A widget module is a skill in `widgets/<slug>/` whose entry is `index.tsx` (`Skill.Kind` `widget`); everything else about it (slug, versions, approvals, drafts, pushes, delete) is a skill's. Files with an `index.tsx` and no `index.ts` are a module wherever they are saved, and `guessDir` puts them in `widgets/`. The engine (`engine.go`) points a call of `index.ts` at `index.tsx` and sends `layout: "module"`; every describe, call and render also sends the slug (`scripthost.Env.Slug`), so the runner writes refs `<slug>#<fn>` and page links. Its parts come from `popcan/widgets` (typed in `types.go`):
+
+- **Sources** (`sources.go`): functions with `FnSpec.Source` (`every`, `around` or `window`, `retry`, `hosts`). `checkWork` checks them again on describe: a period `schedule.ParseEvery` reads and at least `schedule.MinSourceGap`, minutes that match it, no params, at most `MaxSources` (16), hosts within `meta.hosts`, and `net` when they reach any. A call gives the runner `{config}` (the defaults of the module's views with what the owner set) and hands what it answered, at most `MaxSourceData` (256 KiB), or why it failed with its class, to `Sources` (`internal/sources`), unless it was a draft or a dry run. `CallerSource` is the caller of a scheduled run; it never starts a repair.
+- **Actions**: functions with `FnSpec.Action` (`pays` goes with the risk `pays`). A tap calls them as usual; the runner gets `{config, input}` with the tap's params as `input`.
+- **Hosts per function**: a source or an action reaches only the approved hosts that its own `hosts` name (`workHosts`), so `fetch` in it (the runner's shim over `http.fetch`) is checked against that list.
+- **Views** get `sources` with every source's `{data, updatedAt, stale, error}` (`Sources.Frame`), read by `useSource`.
+- **Loose widgets** (`repo_widgets.go`): `Layout` moves what lies loose in `widgets/` once, in one commit by Popcan (`LooseWidgets`): `widgets/<name>.tsx` becomes `widgets/<slug>/index.tsx` (the name as a slug, `-2` and so on when taken), anything else, and folders without an `index.tsx`, go to `shared/widgets/`.
+- `Deps.Fetch`, when set, answers `http.fetch` in place of the network after the same check of scheme and hosts; tests give it fixtures.
+
 ## Artifacts
 
 Small files a skill keeps between runs so an agent can see what changed when the skill breaks (`ArtifactStore`; `SQLArtifacts` in the `skill_artifacts` table, `MemoryArtifacts` for tests). The host module `artifacts` (need `artifacts`, scope `data.write`) has `save(name, value)` (JSON), `json(name, fallback)` (the stored JSON, or `fallback` when missing or of another kind), `text(name, text)` to write and `text(name)` to read (`null` when missing), `screenshot(name, display?)` and `list()`.

@@ -25,7 +25,7 @@ Skills are written by agents, so a runner is **never trusted**: it may be taken 
 
 ## Wire format
 
-Supervisor stream, both ways: session id (uint32, big-endian), type (0 open, 1 data, 2 close), length (uint32), payload of at most 1 MiB. Open carries the time zone; close from the supervisor carries the reason (`done`, `crash`, `memory`, `busy`, `failed`). Inside a session, protocol `Version` (1): frames of a uint32 length and a JSON document of at most `MaxFrame` (32 MiB). The server sends one request; the runner sends `log`, `step` and `stepEnd` (no answer), `host`, `now`, `rand`, `checkpoint` and `stepBegin` (one answer each) and ends with `done`.
+Supervisor stream, both ways: session id (uint32, big-endian), type (0 open, 1 data, 2 close), length (uint32), payload of at most 1 MiB. Open carries the time zone; close from the supervisor carries the reason (`done`, `crash`, `memory`, `busy`, `failed`). Inside a session, protocol `Version` (2; the request also carries `slug` from `Env.Slug` and `layout` from `Env.Layout`, or `module` for `Lint`, `Checks` and `Analyze` of files with an `index.tsx` and no `index.ts`): frames of a uint32 length and a JSON document of at most `MaxFrame` (32 MiB). The server sends one request; the runner sends `log`, `step` and `stepEnd` (no answer), `host`, `now`, `rand`, `checkpoint` and `stepBegin` (one answer each) and ends with `done`.
 
 ## The bundle
 

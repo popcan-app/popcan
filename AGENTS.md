@@ -13,6 +13,7 @@ Status: see the phase list in [docs/PLAN.md](docs/PLAN.md). Run `make check` bef
 - `internal/api`: the huma server, auth middleware and error mapping; `internal/api/*`: operations per area
 - `internal/store`: SQLite, goose migrations, sqlc queries (`db/` is generated)
 - `internal/views`: draws the widgets, Wallet items and pages that skills declare over their databases and stores them; it alone calls a view, and whatever shows one only reads what is stored (DECISIONS 149, 154)
+- `internal/sources`: runs the sources of widget modules (`widgets/<slug>/`) on their `every` and keeps what they answer for the views (DECISIONS 210)
 - `internal/pagedef`, `internal/pages`: the form of a page a skill draws, and the Pages section with its buttons and questions (DECISIONS 154)
 - `internal/weather`: the weather for views, from one source, only for a place the owner chose (DECISIONS 154)
 - `internal/workspace`: layout, imports, merge and editing rules of the git repository agents write in; `internal/skills` stores it (DECISIONS 142)

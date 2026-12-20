@@ -25,9 +25,10 @@ func (a *App) wireViews(ctx context.Context) {
 		},
 		Wanted: func() bool { return ag.Views.WantsWeather() },
 	})
+	a.wireSources(ctx)
 	ag.Views = views.New(views.Deps{
 		Q: a.Store.Q, Skills: ag.Skills, Data: ag.Data, Widgets: ag.Widgets, Wallet: w, Now: time.Now, Log: a.Log, Hide: a.hide,
-		Zone: a.Settings.Location, Weather: ag.Weather.Version, Changed: ag.Widgets.Ring, Lanes: a.Capacity.Views(),
+		Zone: a.Settings.Location, Weather: ag.Weather.Version, Changed: ag.Widgets.Ring, Lanes: a.Capacity.Views(), Sources: ag.Sources.Version,
 		Assets: func(ctx context.Context, id string) bool {
 			_, err := ag.Assets.Get(ctx, id)
 			return err == nil

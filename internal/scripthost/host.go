@@ -94,7 +94,16 @@ type Env struct {
 	Log     func(Line)
 	Step    func(label string)
 	Run     *Run
+	// Slug names whose files these are, so the runner can write refs and page links; Layout is LayoutModule for a widget module.
+	Slug   string
+	Layout string
 }
+
+const (
+	LayoutModule = "module"
+	// ModuleEntry is the entry of a widget module; a skill's is index.ts.
+	ModuleEntry = "index.tsx"
+)
 
 // Granted reports whether the grants cover need: the need itself, "*", or a wildcard like "apps:*".
 func Granted(granted []string, need string) bool {
@@ -149,6 +158,24 @@ type FnSpec struct {
 	Risk    []string        `json:"risk"`
 	Timeout int             `json:"timeoutMs,omitempty"`
 	View    *ViewSpec       `json:"view,omitempty" doc:"Set when the function draws a widget or a page or fills the Wallet from its database; Popcan calls it itself"`
+	Source  *SourceSpec     `json:"source,omitempty" doc:"Set when the function loads data for a widget module's views; Popcan runs it on its schedule"`
+	Action  *ActionSpec     `json:"action,omitempty" doc:"Set when the function is an action of a widget module, run by a tap"`
+}
+
+// SourceSpec makes a function a source: the server runs it every so often and keeps what it answers for the views.
+type SourceSpec struct {
+	Every   string   `json:"every" doc:"10m, 15m, 30m, hourly, 2h, 6h, daily or weekly"`
+	Minutes int      `json:"minutes"`
+	Around  string   `json:"around,omitempty" doc:"HH:MM, with daily or weekly"`
+	Window  string   `json:"window,omitempty" enum:",service"`
+	Retry   string   `json:"retry" enum:"transient,none"`
+	Hosts   []string `json:"hosts" doc:"The hosts it may reach, a part of meta.hosts"`
+}
+
+// ActionSpec makes a function an action of a widget module.
+type ActionSpec struct {
+	Pays  bool     `json:"pays"`
+	Hosts []string `json:"hosts" doc:"The hosts it may reach, a part of meta.hosts"`
 }
 
 const (

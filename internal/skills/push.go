@@ -433,8 +433,8 @@ func (p *pushed) strip(next workspace.Tree) error {
 	for path := range next {
 		if was, had := p.served[path]; !had || was != next[path] {
 			if m, _, in := workspace.Split(path); in {
-				if _, whole := next[m.Dir()+"/"+workspace.Entry]; !whole {
-					refused[path] = "is in the folder of a skill that has no " + workspace.Entry
+				if _, whole := next[m.Dir()+"/"+m.EntryFile()]; !whole {
+					refused[path] = "is in the folder of a skill that has no " + m.EntryFile()
 				}
 			}
 		}

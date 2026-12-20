@@ -601,6 +601,7 @@ const kindKeys: Readonly<Record<Skill["kind"], MessageKey>> = {
   app: "skillsp.kind.app",
   browser: "skillsp.kind.browser",
   workflow: "skillsp.kind.workflow",
+  widget: "skillsp.kind.widget",
 }
 
 export function kindLabel(s: Pick<Skill, "kind">): string {

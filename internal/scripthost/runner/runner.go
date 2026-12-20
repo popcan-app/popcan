@@ -293,6 +293,12 @@ func (h *Host) run(ctx context.Context, files scripthost.Files, env scripthost.E
 		return message{}, fmt.Errorf("%w: too many files", scripthost.ErrTooLarge)
 	}
 	r.Version, r.Files = Version, files
+	if r.Slug == "" {
+		r.Slug = env.Slug
+	}
+	if r.Layout == "" {
+		r.Layout = env.Layout
+	}
 	r.Limits = limits{HostCalls: lim.MaxHostCalls, ValueBytes: lim.MaxValueBytes, SourceBytes: lim.MaxSourceBytes, Files: lim.MaxFiles, LogLines: lim.MaxLogLines}
 	r.Now, r.Rand, r.Run = env.Now != nil, env.Rand != nil, env.Run != nil
 	r.Modules, r.JS = map[string][]string{}, map[string]map[string]string{}
@@ -342,6 +348,15 @@ func (h *Host) run(ctx context.Context, files scripthost.Files, env scripthost.E
 		}
 	}()
 	return (&session{env: env, lim: lim, op: r.Op, mutates: mutates}).talk(ctx, c, r)
+}
+
+// layoutOf tells a widget module by its files, for the operations that get no Env.
+func layoutOf(files scripthost.Files) string {
+	_, skill := files["index.ts"]
+	if _, module := files[scripthost.ModuleEntry]; module && !skill {
+		return scripthost.LayoutModule
+	}
+	return ""
 }
 
 func (h *Host) check(ctx context.Context) (func(), error) {
@@ -415,7 +430,7 @@ func (h *Host) static(ctx context.Context, files scripthost.Files, limit time.Du
 		return message{}, err
 	}
 	defer release()
-	return h.run(ctx, files, scripthost.Env{Limits: scripthost.Limits{Timeout: limit}}, false, r)
+	return h.run(ctx, files, scripthost.Env{Limits: scripthost.Limits{Timeout: limit}, Layout: layoutOf(files)}, false, r)
 }
 
 // Lint checks all files in one session. When a file ends it, each file gets a session of its own.

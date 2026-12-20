@@ -18,7 +18,7 @@ import (
 const VoiceImage = "ghcr.io/speaches-ai/speaches:latest-cpu"
 
 // AgentsImage is the image skills run in. Its protocol must be runner.Version.
-const AgentsImage = "ghcr.io/popcan-app/agents@sha256:a10040df203275a839b1d7e14384aa71db7a88637895eb81d402a18968b78bdb"
+const AgentsImage = "ghcr.io/popcan-app/agents@sha256:81b8d78cf49bf4583c265a7429c93fc3932dd33c37a871d2fdbe2bcc20f686dd"
 
 var Builtin = []Def{
 	{Key: "server.name", Kind: String, Default: "Popcan", Group: "server"},

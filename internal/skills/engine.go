@@ -94,6 +94,21 @@ func placedProblems(ps []scripthost.Problem, back func(string) string) []scripth
 // engine runs skills that load files of shared/ through an engine that knows one folder.
 type engine struct{ scripthost.Engine }
 
+// isModule tells the files of a widget module, whose entry is index.tsx, from a skill's.
+func isModule(files scripthost.Files) bool {
+	_, skill := files[workspace.Entry]
+	_, module := files[workspace.WidgetEntry]
+	return module && !skill
+}
+
+// start points a call of index.ts at a widget module's index.tsx and lays it out as a module.
+func start(files scripthost.Files, entry string, env scripthost.Env) (string, scripthost.Env) {
+	if entry == workspace.Entry && isModule(files) {
+		entry, env.Layout = workspace.WidgetEntry, scripthost.LayoutModule
+	}
+	return entry, env
+}
+
 func (e engine) env(env scripthost.Env, back func(string) string) scripthost.Env {
 	if env.Run != nil && env.Run.Checkpoint != nil {
 		run, inner := *env.Run, env.Run.Checkpoint
@@ -107,18 +122,23 @@ func (e engine) env(env scripthost.Env, back func(string) string) scripthost.Env
 }
 
 func (e engine) Describe(ctx context.Context, files scripthost.Files, entry string, env scripthost.Env) (scripthost.Description, error) {
+	entry, env = start(files, entry, env)
 	out, at, back := laidOut(files)
 	d, err := e.Engine.Describe(ctx, out, at(entry), env)
 	return d, placed(err, back)
 }
 
 func (e engine) Call(ctx context.Context, files scripthost.Files, entry, fn string, params json.RawMessage, mutates bool, env scripthost.Env) (json.RawMessage, error) {
+	entry, env = start(files, entry, env)
 	out, at, back := laidOut(files)
 	v, err := e.Engine.Call(ctx, out, at(entry), fn, params, mutates, e.env(env, back))
 	return v, placed(err, back)
 }
 
 func (e engine) Test(ctx context.Context, files scripthost.Files, testFile string, env scripthost.Env) ([]scripthost.TestOutcome, error) {
+	if isModule(files) {
+		env.Layout = scripthost.LayoutModule
+	}
 	out, at, back := laidOut(files)
 	res, err := e.Engine.Test(ctx, out, at(testFile), e.env(env, back))
 	for i := range res {

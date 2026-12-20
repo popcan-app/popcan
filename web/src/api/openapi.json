@@ -208,6 +208,26 @@
         ],
         "type": "object"
       },
+      "ActionSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "hosts": {
+            "description": "The hosts it may reach, a part of meta.hosts",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pays": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pays",
+          "hosts"
+        ],
+        "type": "object"
+      },
       "Activity": {
         "additionalProperties": false,
         "properties": {
@@ -9319,6 +9339,10 @@
       "FnSpec": {
         "additionalProperties": false,
         "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ActionSpec",
+            "description": "Set when the function is an action of a widget module, run by a tap"
+          },
           "mutates": {
             "type": "boolean"
           },
@@ -9338,6 +9362,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceSpec",
+            "description": "Set when the function loads data for a widget module's views; Popcan runs it on its schedule"
           },
           "timeoutMs": {
             "format": "int64",
@@ -9483,6 +9511,10 @@
       "Function": {
         "additionalProperties": false,
         "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ActionSpec",
+            "description": "Set when the function is an action of a widget module, run by a tap"
+          },
           "approvedAt": {
             "format": "int64",
             "type": "integer"
@@ -9524,6 +9556,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceSpec",
+            "description": "Set when the function loads data for a widget module's views; Popcan runs it on its schedule"
           },
           "status": {
             "enum": [
@@ -16914,11 +16950,12 @@
             "type": "boolean"
           },
           "kind": {
-            "description": "What the skill is for: an app, a site in the browser, or neither",
+            "description": "What the skill is for: an app, a site in the browser, a widget module in widgets/, or neither",
             "enum": [
               "app",
               "browser",
-              "workflow"
+              "workflow",
+              "widget"
             ],
             "type": "string"
           },
@@ -17732,6 +17769,51 @@
           "url",
           "createdAt",
           "checkedAt"
+        ],
+        "type": "object"
+      },
+      "SourceSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "around": {
+            "description": "HH:MM, with daily or weekly",
+            "type": "string"
+          },
+          "every": {
+            "description": "10m, 15m, 30m, hourly, 2h, 6h, daily or weekly",
+            "type": "string"
+          },
+          "hosts": {
+            "description": "The hosts it may reach, a part of meta.hosts",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "minutes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "retry": {
+            "enum": [
+              "transient",
+              "none"
+            ],
+            "type": "string"
+          },
+          "window": {
+            "enum": [
+              "",
+              "service"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "every",
+          "minutes",
+          "retry",
+          "hosts"
         ],
         "type": "object"
       },

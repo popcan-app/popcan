@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -366,6 +367,23 @@ type httpDoer interface {
 	Do(ctx context.Context, req fetch.Request) (fetch.Response, error)
 }
 
+// fixedFetch is Deps.Fetch behind the policy's check of scheme and hosts.
+type fixedFetch struct {
+	policy func(ctx context.Context) fetch.Policy
+	do     func(ctx context.Context, req fetch.Request) (fetch.Response, error)
+}
+
+func (f fixedFetch) Do(ctx context.Context, req fetch.Request) (fetch.Response, error) {
+	u, err := url.Parse(req.URL)
+	switch {
+	case err != nil || u.Scheme != "https":
+		return fetch.Response{}, fmt.Errorf("%w: only https URLs are fetched", agenttools.ErrDenied)
+	case !fetch.HostAllowed(f.policy(ctx), u.Hostname()):
+		return fetch.Response{}, fmt.Errorf("%w: %s is not in the allowed hosts", agenttools.ErrDenied, u.Hostname())
+	}
+	return f.do(ctx, req)
+}
+
 func httpModule(c httpDoer) scripthost.Module {
 	var count atomic.Int32
 	return scripthost.Module{
@@ -606,7 +624,10 @@ func (s *Service) modules(slug string, granted, hosts []string, defProfile int) 
 		p.Allow, p.Lists = hosts, "the skill's hosts"
 		return p
 	}
-	client := fetch.New(policy)
+	var client httpDoer = fetch.New(policy)
+	if s.deps.Fetch != nil {
+		client = fixedFetch{policy: policy, do: s.deps.Fetch}
+	}
 	m := map[string]scripthost.Module{
 		"devices": deviceModule(s.deps.Devices, s.deps.WebContent, granted, defProfile),
 		"appdata": appDataModule(s.deps.AppData, granted, defProfile),
