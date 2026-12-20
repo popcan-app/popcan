@@ -23,6 +23,8 @@ const (
 	codeBusy       = "busy"
 )
 
+var scheduledUpkeep = true
+
 type wallClock struct{}
 
 func (wallClock) Now() time.Time                         { return time.Now() }
@@ -58,7 +60,9 @@ func (a *App) startUpkeep(ctx context.Context) {
 	u.Add(upkeep.Job{Name: "cleanup", Run: a.upkeepCleanup})
 	u.Add(upkeep.Job{Name: "blocklists", Run: a.upkeepBlocklists})
 	u.Add(upkeep.Job{Name: "phoneImage", Room: imageRoom, Run: a.upkeepPhoneImage})
-	a.background(ctx, u.Run)
+	if scheduledUpkeep {
+		a.background(ctx, u.Run)
+	}
 }
 
 // phoneSettled says that a scheduled pass need not wait for the phone: it answers, or nobody wants it on.

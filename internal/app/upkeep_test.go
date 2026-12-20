@@ -130,6 +130,7 @@ func TestAScheduledPassWaitsForAPhoneThatIsStarting(t *testing.T) {
 	if !e.a.phoneSettled(ctx) {
 		t.Fatal("a running phone is not settled")
 	}
+	e.dev.Update(func(s *deviceapitest.State) { s.Ready = new(false) })
 	if err := e.a.Fleet.Stop(ctx); err != nil {
 		t.Fatal(err)
 	}

@@ -425,8 +425,9 @@ func TestOwnerPassesDoNotForgetTheServedWindow(t *testing.T) {
 		if err := f.svc.RunNow(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		f.clk.fire <- f.clk.Now()
 		f.got(t, "apps")
+		f.clk.sleeping(t)
+		f.clk.fire <- f.clk.Now()
 		f.clk.sleeping(t)
 	}
 	for _, svc := range []*upkeep.Service{f.svc, upkeep.New(upkeep.Options{Clock: f.clk, File: f.file, Window: func(context.Context) (upkeep.Window, *time.Location) { return upkeep.Default(), zone }})} {

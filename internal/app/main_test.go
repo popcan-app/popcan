@@ -26,6 +26,7 @@ func loopbackOnly(ctx context.Context, network, addr string) (net.Conn, error) {
 
 func TestMain(m *testing.M) {
 	hostProbe = capacity.Fixed{CPUs: capacity.Unknown + 1}
+	scheduledUpkeep = false
 	if t, ok := http.DefaultTransport.(*http.Transport); ok {
 		t.DialContext, t.Proxy = loopbackOnly, nil
 	}
