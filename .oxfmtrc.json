@@ -18,6 +18,7 @@
     "web/vendor/**",
     "internal/scripthost/runner/bundle/**",
     "web/src/api/openapi.json",
+    "internal/widgetdef/testdata/path-vectors.json",
     "docs/COVERAGE.md"
   ]
 }

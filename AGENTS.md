@@ -37,7 +37,7 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 ## Commands
 
 - `make check`: the gate (generated code fresh, Go lint/vet/tests/cross/build, TS fmt/lint/types/tests, vendored copies intact, `formula check`)
-- `make gen`: sqlc, the OpenAPI document, the TypeScript client, `web/src/i18n/kit.gen.ts` and `kit-widgets.gen.ts`
+- `make gen`: sqlc, the OpenAPI document, the TypeScript client, `web/src/i18n/kit.gen.ts`, `kit-widgets.gen.ts`, `internal/skills/widget-fit.gen.js` and the kit path vectors in `internal/widgetdef/testdata/path-vectors.json`
 - `make web`: build the panel into `internal/webui/static` and the chat cards into `internal/cards/static`; `make release` builds the panel and the binary
 - `make label`, `make translations`: re-vendor the kit and the strings from the sibling checkouts
 - `make agents`: rebuild the skill runner's bundle for tests from a commit of the sibling `agents` checkout (skills run in `ghcr.io/popcan-app/agents`; `go test` needs the `bun` of `mise.toml`)

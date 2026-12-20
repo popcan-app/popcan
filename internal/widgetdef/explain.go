@@ -159,8 +159,9 @@ func enumHint(got string, list []string) string {
 }
 
 func alike(got, want string) bool {
-	for g := range strings.FieldsFuncSeq(got, func(r rune) bool { return r == '-' || r == '_' || r == ' ' }) {
-		for w := range strings.SplitSeq(want, "-") {
+	split := func(r rune) bool { return r == '-' || r == '_' || r == ' ' || r == ':' }
+	for g := range strings.FieldsFuncSeq(strings.TrimPrefix(got, "ms:"), split) {
+		for w := range strings.FieldsFuncSeq(strings.TrimPrefix(want, "ms:"), split) {
 			if len(g) > 2 && (strings.HasPrefix(w, g) || len(w) > 2 && strings.HasPrefix(g, w)) {
 				return true
 			}

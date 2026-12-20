@@ -116,7 +116,7 @@ func TestFaceSchemaMatchesKit(t *testing.T) {
 			t.Errorf("%s differs", name)
 		}
 	}
-	for _, name := range []string{"face", "faceSize", "faceGrid", "faceLine", "faceRows", "faceButtons", "faceFocus"} {
+	for _, name := range []string{"face", "faceSize", "faceGrid", "faceLine", "faceRows", "faceButtons", "faceFocus", "faceDrawShape"} {
 		a, b := kit["$defs"].(node)[name].(node), ours["$defs"].(node)[name].(node)
 		delete(a, "description")
 		delete(b, "description")
@@ -164,6 +164,9 @@ func TestFaceErrorsTeach(t *testing.T) {
 		{picture(`{"kind":"figure","figure":"pills","label":"Use","value":3}`), "face.picture.max", "required", "value and max"},
 		{picture(`{"kind":"scene","scene":"rain","icon":"umbrella"}`), "face.picture.icon", "unknown_field", "scene, stamp"},
 		{picture(`{"kind":"icon","icon":"truck-fast"}`), "face.picture.icon", "enum", "close to it: truck"},
+		{picture(`{"kind":"icon","icon":"document_scanner"}`), "face.picture.icon", "enum", "ms:document_scanner"},
+		{picture(`{"kind":"icon","icon":"home"}`), "face.picture.icon", "enum", "ms:home"},
+		{picture(`{"kind":"icon","icon":"ms:truck"}`), "face.picture.icon", "enum", "close to it: truck"},
 		{picture(`{"kind":"photo","src":"https://example.com/a.jpg","alt":"x"}`), "face.picture.src", "url", "assets_save"},
 		{picture(`{"kind":"photo","src":"asset:` + sha + `","alt":"x","blur":"asset:` + sha + `"}`), "face.picture.blur", "unknown_field", "the server makes the glass"},
 		{picture(`{"kind":"figure","figure":"grid","label":"x","grid":[[1,2],[1]]}`), "face.picture.grid.1", "invalid", "as long as the first, 2; got 1"},
@@ -198,6 +201,16 @@ func TestFaceErrorsTeach(t *testing.T) {
 		if !errors.As(err, &e) || e.Path != c.path || e.Code != c.code || !strings.Contains(e.Hint, c.hint) {
 			t.Errorf("%s\n want %s: %s (%s)\n got %v", c.js, c.path, c.code, c.hint, err)
 		}
+	}
+}
+
+func TestDrawCountsCleanedPathData(t *testing.T) {
+	padded := `{"d":"M0 0` + strings.Repeat("L100.0000 100.0000 ", 150) + `"}`
+	if raw := 2 * (4 + 19*150); raw <= widgetdef.MaxDrawChars || raw > 2*widgetdef.MaxDrawChars {
+		t.Fatalf("raw %d", raw)
+	}
+	if _, err := widgetdef.Parse(stored(t, face(`{"picture":{"kind":"draw","shapes":[`+padded+`,`+padded+`]}}`, ""))); err != nil {
+		t.Fatalf("2 shapes that clean to 1204 characters each: %v", err)
 	}
 }
 

@@ -1,6 +1,8 @@
 package widgetdef
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -25,6 +27,32 @@ func TestCleanPathMatchesTheKit(t *testing.T) {
 		if !ok || got != want {
 			t.Errorf("CleanPath(%q) = %q, %v; want %q", in, got, ok, want)
 		}
+	}
+}
+
+func TestCleanPathAgreesWithTheKitVectors(t *testing.T) {
+	raw, err := os.ReadFile("testdata/path-vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vectors [][2]*string
+	if err := json.Unmarshal(raw, &vectors); err != nil {
+		t.Fatal(err)
+	}
+	accepted := 0
+	for _, v := range vectors {
+		got, ok := CleanPath(*v[0])
+		switch {
+		case v[1] == nil && ok:
+			t.Errorf("CleanPath(%q) = %q; the kit refuses it", *v[0], got)
+		case v[1] != nil && (!ok || got != *v[1]):
+			t.Errorf("CleanPath(%q) = %q, %v; the kit gives %q", *v[0], got, ok, *v[1])
+		case ok:
+			accepted++
+		}
+	}
+	if len(vectors) < 2000 || accepted < 400 {
+		t.Errorf("%d vectors, %d accepted", len(vectors), accepted)
 	}
 }
 

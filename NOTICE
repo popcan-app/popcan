@@ -70,6 +70,17 @@ under the MIT License:
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
 
+The icon outlines in web/vendor/label/ui/src/components/widgets/face/material-icons.ts
+are taken from Material Symbols (https://github.com/google/material-design-icons,
+Rounded, filled, weight 400, through the @material-symbols/svg-400 package) and
+scaled to a 256 grid. Material Symbols are Copyright Google LLC and licensed under
+the Apache License 2.0 (LICENSES/Apache-2.0.txt).
+
+The HCT colour conversion in web/vendor/label/tokens/src/hct.ts is ported from Material
+Color Utilities (https://github.com/material-foundation/material-color-utilities),
+Copyright 2021 Google LLC, licensed under the Apache License 2.0
+(LICENSES/Apache-2.0.txt).
+
 The drawings in web/vendor/label/tokens/src/widget-art.ts are Popcan's own: generated
 from the maintainer's prompts, cut into shapes and traced to outlines.
 
