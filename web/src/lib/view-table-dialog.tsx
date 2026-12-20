@@ -16,6 +16,8 @@ export interface ViewTableRef {
   title: string
   size?: "s" | "m" | "l" | "w"
   item?: string
+  /** The params of the page the table is on, as the server keeps them. */
+  params?: string
   /** The row whose child table is shown at once. */
   parent?: { key: unknown }
 }
@@ -32,6 +34,7 @@ function Table({ of, parent, onOpen }: { of: ViewTableRef; parent?: unknown; onO
     view: of.view,
     size: of.size,
     item: of.item,
+    params: of.params || undefined,
     parent,
     search,
     filter,

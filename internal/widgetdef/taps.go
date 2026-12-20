@@ -4,7 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base32"
 	"encoding/json"
-	"slices"
+	"errors"
 	"strconv"
 	"strings"
 )
@@ -20,10 +20,10 @@ const (
 // Pages are the pages of the panel a widget may open.
 var Pages = []string{"/achievements", "/backups", "/calendar", "/contacts", "/inbox", "/settings", "/stash", "/support", "/wallet"}
 
-// OpenPage is the page an open: action leads to.
+// OpenPage is the path of the panel an open: action leads to: a page of the panel, or a skill's page with its params.
 func OpenPage(action string) (string, bool) {
-	page, ok := strings.CutPrefix(action, openPrefix)
-	return page, ok && slices.Contains(Pages, page)
+	l, err := ParseLink(action)
+	return l.Path(), err == nil
 }
 
 func IsOpen(action string) bool { return strings.HasPrefix(action, openPrefix) }
@@ -35,15 +35,23 @@ func (c *checker) faceAction(path, a string, m may) {
 	if a == "" && m.none || a == ActionAnswer && m.answer || ValidRef(a) {
 		return
 	}
-	if _, ok := OpenPage(a); ok && m.open {
-		return
+	if m.open && IsOpen(a) {
+		_, err := ParseLink(a)
+		var le *LinkError
+		switch {
+		case err == nil:
+			return
+		case strings.HasPrefix(a, pagePrefix) && errors.As(err, &le):
+			c.refuse(path, "invalid", le.Hint)
+			return
+		}
 	}
 	want := "expected a skill function as slug#function"
 	if m.answer {
 		want += ", or answer to get it yourself"
 	}
 	if m.open {
-		want += ", or open: with one of " + strings.Join(Pages, ", ")
+		want += ", or open: with one of " + strings.Join(Pages, ", ") + ", or open:page:<module>/<page>?k=v"
 	}
 	if a == "" {
 		c.refuse(path, "required", want)
@@ -256,6 +264,27 @@ func TapIDs(w WidgetDefinition) map[string]string {
 		if _, taken := out[t.At]; !taken {
 			out[t.At] = t.ID
 		}
+	}
+	return out
+}
+
+// Gives names the params a tap hands its function, as the server builds them.
+func (t Tap) Gives() []string {
+	switch t.Kind {
+	case TapCheck:
+		return []string{"id", "done"}
+	case TapCount:
+		return []string{"delta", "undo"}
+	case TapChoice:
+		return []string{"chosen"}
+	case TapPrompt:
+		return []string{"text"}
+	case TapItem:
+		return []string{"id"}
+	}
+	out := make([]string, 0, len(t.Fields))
+	for _, f := range t.Fields {
+		out = append(out, f.Name)
 	}
 	return out
 }

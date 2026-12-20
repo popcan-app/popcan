@@ -48,16 +48,17 @@ func (q *Queries) DropRenderedSize(ctx context.Context, arg DropRenderedSizePara
 }
 
 const getPageView = `-- name: GetPageView :one
-SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried FROM rendered_views WHERE kind = 'page' AND skill = ? AND name = ?
+SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried FROM rendered_views WHERE kind = 'page' AND skill = ? AND name = ? AND size = ?
 `
 
 type GetPageViewParams struct {
 	Skill string
 	Name  string
+	Size  string
 }
 
 func (q *Queries) GetPageView(ctx context.Context, arg GetPageViewParams) (RenderedView, error) {
-	row := q.db.QueryRowContext(ctx, getPageView, arg.Skill, arg.Name)
+	row := q.db.QueryRowContext(ctx, getPageView, arg.Skill, arg.Name, arg.Size)
 	var i RenderedView
 	err := row.Scan(
 		&i.Skill,
@@ -126,7 +127,7 @@ func (q *Queries) ItemViews(ctx context.Context, arg ItemViewsParams) ([]Rendere
 }
 
 const listPageViews = `-- name: ListPageViews :many
-SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried FROM rendered_views WHERE kind = 'page' ORDER BY skill, name
+SELECT skill, name, size, kind, item, tree, tables, data_version, code_version, signals, rendered_at, error, error_at, tried FROM rendered_views WHERE kind = 'page' AND size = '' ORDER BY skill, name
 `
 
 func (q *Queries) ListPageViews(ctx context.Context) ([]RenderedView, error) {

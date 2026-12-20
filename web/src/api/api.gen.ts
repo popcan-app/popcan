@@ -3705,7 +3705,7 @@ export type PageAnswer = {
   open?: string
   outcome: "done" | "started" | "confirm" | "open" | "asked" | "stale" | "refused"
   /** Why nothing was done */
-  reason?: "changed" | "input" | "limit" | "not_approved" | "paused" | "busy" | "gone" | "failed" | "lost" | "denied" | "agent"
+  reason?: "changed" | "input" | "limit" | "not_approved" | "paused" | "busy" | "gone" | "failed" | "lost" | "denied" | "agent" | "picture" | "no_code"
   /** This press had already come; it was not done again */
   repeated?: boolean
   /** The run the press started */
@@ -3713,7 +3713,7 @@ export type PageAnswer = {
 }
 
 export type PageBlock = {
-  /** The skill function a button runs */
+  /** The skill function a button runs, or the one a capture gives the picture to */
   action?: string
   alt?: string
   caption?: string
@@ -3727,6 +3727,8 @@ export type PageBlock = {
   label?: string
   /** 2 or 3, for a heading */
   level?: number
+  /** What a capture asks for */
+  mode?: "document" | "qr" | "photo"
   params?: Record<string, unknown>
   /** Whether rows can be picked */
   select?: boolean
@@ -3740,7 +3742,7 @@ export type PageBlock = {
   text?: string
   /** Of a table */
   title?: string
-  type: "text" | "heading" | "table" | "grid" | "widget" | "tabs" | "image" | "button" | "ask"
+  type: "text" | "heading" | "table" | "grid" | "widget" | "tabs" | "image" | "button" | "ask" | "capture"
   variant?: "primary" | "secondary" | "brand" | "agent" | "danger" | "ghost"
   widget?: WidgetDefinition
 }
@@ -3792,6 +3794,8 @@ export type PagePress = {
   fields?: Record<string, unknown>
   /** Made anew for every press and sent again with a retry */
   key: string
+  /** The params the page was opened with, as k=v&k=v sorted by key */
+  params?: string
   /** The keys of the picked rows, for a button with from */
   rows?: unknown[]
 }
@@ -3809,6 +3813,8 @@ export type PageQuestion = {
   action: string
   /** Made anew for every question and sent again with a retry */
   key: string
+  /** The params the page was opened with, as k=v&k=v sorted by key */
+  params?: string
   /** The keys of the picked rows, for an ask with from */
   rows?: unknown[]
   /** The owner's own words */
@@ -3826,6 +3832,8 @@ export type PageShown = {
   name: string
   /** Absent when it was never drawn */
   page?: Page
+  /** The params it was opened with, as k=v&k=v sorted by key */
+  params?: string
   /** Its skill is paused: the page is not drawn again and its buttons do nothing */
   paused?: boolean
   /** What became of the buttons pressed in the last minutes, by tap */
@@ -3838,6 +3846,8 @@ export type PageShown = {
   skillName: string
   /** The page's own, or its name while it was never drawn */
   title: string
+  /** It was never drawn with these params; the server draws it soon and says so like for any page drawn again */
+  waiting?: boolean
   /** It shows the weather */
   weather?: boolean
 }
@@ -3987,6 +3997,8 @@ export type RenderedView = {
   renderedAt?: number
   sizes?: ("s" | "m" | "l" | "w")[]
   skill: string
+  /** Advice on what it drew, such as a tap whose function needs words or a picture first */
+  warnings?: string[]
   /** It shows the weather */
   weather?: boolean
   /** The widget the view draws */
@@ -4023,6 +4035,13 @@ export type Request = {
   resources?: string[]
   shape?: Shape
   surface: string
+}
+
+export type Resolved = {
+  kind: "page" | "route"
+  params?: Record<string, string>
+  /** The panel's path, without the params */
+  path: string
 }
 
 export type Resolver = {
@@ -5017,6 +5036,8 @@ export type TableRequest = {
   offset?: number
   /** Absent for the order of the view */
   order?: RowOrder
+  /** For a page opened with params: them as k=v&k=v, sorted by key */
+  params?: string
   /** The key of the row whose child table is opened */
   parent?: unknown
   search?: string
@@ -5338,6 +5359,10 @@ export type ViewSpec = {
   config?: unknown
   id?: string
   kind: "widget" | "wallet" | "page"
+  /** For a page: the name links open it by, when it is not the function's */
+  name?: string
+  /** For a page: the params links may carry, each "text" or a list of values */
+  params?: Record<string, "text" | string[]>
   sizes: string[]
   /** Drawn again after so many minutes at the latest */
   ttl?: number
@@ -7427,14 +7452,24 @@ export function numbersUsage(options?: RequestOptions): Promise<NumbersUsage> {
   return request<NumbersUsage>("GET", `/api/v1/numbers/usage`, undefined, undefined, options)
 }
 
+/** Where a link of a widget leads: a page of a skill with its params, or a page of the panel */
+export function openResolve(params: { t: string }, options?: RequestOptions): Promise<Resolved> {
+  return request<Resolved>("GET", `/api/v1/open/resolve`, { "t": params.t }, undefined, options)
+}
+
 /** Open a chat with the agent about picked rows of a page (owner session only) */
 export function pagesAsk(params: { skill: string; name: string }, body: PageQuestion, options?: RequestOptions): Promise<PageAnswer> {
   return request<PageAnswer>("POST", `/api/v1/pages/${encodeURIComponent(String(params.skill))}/${encodeURIComponent(String(params.name))}/ask`, undefined, body, options)
 }
 
+/** Give a picture to the capture block of a page: it is kept as an asset of the skill, its codes are read and the block's function gets them (owner session only) */
+export function pagesCapture(params: { skill: string; name: string; params?: string; action: string; key: string }, options?: RequestOptions): Promise<PageAnswer> {
+  return request<PageAnswer>("POST", `/api/v1/pages/${encodeURIComponent(String(params.skill))}/${encodeURIComponent(String(params.name))}/capture`, { "params": params.params, "action": params.action, "key": params.key }, undefined, options)
+}
+
 /** A page as it was drawn last; reading it draws nothing */
-export function pagesGet(params: { skill: string; name: string }, options?: RequestOptions): Promise<PageShown> {
-  return request<PageShown>("GET", `/api/v1/pages/${encodeURIComponent(String(params.skill))}/${encodeURIComponent(String(params.name))}`, undefined, undefined, options)
+export function pagesGet(params: { skill: string; name: string; params?: string }, options?: RequestOptions): Promise<PageShown> {
+  return request<PageShown>("GET", `/api/v1/pages/${encodeURIComponent(String(params.skill))}/${encodeURIComponent(String(params.name))}`, { "params": params.params }, undefined, options)
 }
 
 /** Pages that skills draw from their data */

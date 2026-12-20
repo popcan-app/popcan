@@ -14,6 +14,7 @@ import {
   Textarea,
 } from "@popcan/ui"
 import { ArrowLeft, Code, PanelsTopLeft, Settings2, Sparkles } from "lucide-react"
+import type { CaptureStatus } from "@popcan/ui"
 import { useState } from "react"
 import {
   pagesAsk,
@@ -25,6 +26,7 @@ import {
   type PageInfo,
   type PageShown,
 } from "../api/api.gen"
+import { sendCapture } from "../api/page-capture"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { ActionDialog } from "../lib/action-dialog"
@@ -36,6 +38,7 @@ import { ViewSettingsDialog } from "../lib/view-settings-dialog"
 import { ViewTableDialog, type ViewTableRef } from "../lib/view-table-dialog"
 import { WeatherCredit } from "../lib/weather-credit"
 import { useWidgetEvents } from "../lib/widget-events"
+import { pageQuery } from "../lib/links"
 import { iconOf } from "../lib/widget-icons"
 import { deliver, newKey, type Delivered } from "../lib/widget-taps"
 import type { RouteProps } from "../routes"
@@ -46,6 +49,7 @@ import { PageBlocks, type PageScope } from "./page-blocks"
 import { MAX_QUESTION, livePicks, pageNotice, pagePath, took, type Picked, type Picks } from "./pages-model"
 
 const SEND_MS = 20_000
+const CAPTURE_MS = 60_000
 const LOOK_MS = 60_000
 
 const askForPage = () => navigate(agentPath(`${t("pages.ask.new")} `))
@@ -165,6 +169,8 @@ function AskForm({
 
 function Content({ page, rev, onChange }: { page: PageShown; rev: number; onChange: () => void }) {
   const { skill, name } = page
+  const params = page.params || undefined
+  const [captures, setCaptures] = useState<Readonly<Record<string, CaptureStatus>>>({})
   const [picked, setPicked] = useState<Picks>({})
   const [sending, setSending] = useState<ReadonlySet<string>>(new Set())
   const [notice, setNotice] = useState<TapNotice>()
@@ -190,7 +196,7 @@ function Content({ page, rev, onChange }: { page: PageShown; rev: number; onChan
     const at = location.pathname
     const key = newKey()
     const rows = from ? (picks[from] ?? []).map((p) => p.key) : undefined
-    const body = { action: tap, key, rows, fields: Object.keys(fields).length > 0 ? fields : undefined }
+    const body = { action: tap, key, params, rows, fields: Object.keys(fields).length > 0 ? fields : undefined }
     const out = await send(tap, target.label, from, () =>
       pagesTap({ skill, name }, body, { signal: AbortSignal.timeout(SEND_MS) }),
     )
@@ -200,7 +206,7 @@ function Content({ page, rev, onChange }: { page: PageShown; rev: number; onChan
   }
   const ask = async ({ tap, block, rows }: Asking, text: string) => {
     const at = location.pathname
-    const body = { action: tap, key: newKey(), rows: block.from ? rows.map((p) => p.key) : undefined, text }
+    const body = { action: tap, key: newKey(), params, rows: block.from ? rows.map((p) => p.key) : undefined, text }
     const out = await send(tap, block.label ?? "", block.from, () =>
       pagesAsk({ skill, name }, body, { signal: AbortSignal.timeout(SEND_MS) }),
     )
@@ -208,9 +214,26 @@ function Content({ page, rev, onChange }: { page: PageShown; rev: number; onChan
     if (out?.kind === "answer" && out.answer.chat && location.pathname === at) navigate(chatPath(out.answer.chat))
   }
 
+  const capture = async (tap: string, label: string, picture: File) => {
+    const at = location.pathname
+    setCaptures((old) => ({ ...old, [tap]: "sending" }))
+    const key = newKey()
+    const out = await send(tap, label, undefined, () =>
+      sendCapture({ skill, name, params, action: tap, key }, picture, AbortSignal.timeout(CAPTURE_MS)),
+    )
+    const ok = out?.kind === "answer" && ["done", "started", "confirm"].includes(out.answer.outcome)
+    setCaptures((old) => ({ ...old, [tap]: ok ? "done" : "error" }))
+    if (out?.kind !== "answer") return
+    const open = openedPage(out.answer)
+    if (open && location.pathname === at) navigate(open)
+  }
+
   const scope: PageScope = {
     skill,
     name,
+    params,
+    captures,
+    onCapture: (tap, label, picture) => void capture(tap, label, picture),
     rev,
     paused: page.paused === true,
     picks,
@@ -240,7 +263,9 @@ function Content({ page, rev, onChange }: { page: PageShown; rev: number; onChan
         <Empty
           icon={<PanelsTopLeft />}
           title={t("pages.waiting.title")}
-          description={t(page.error ? "pages.waiting.failed" : "pages.waiting.description")}
+          description={t(
+            page.error ? "pages.waiting.failed" : page.waiting ? "pages.waiting.params" : "pages.waiting.description",
+          )}
         />
       )}
       {page.weather && page.page && <WeatherCredit />}
@@ -271,9 +296,13 @@ function Content({ page, rev, onChange }: { page: PageShown; rev: number; onChan
   )
 }
 
-function OnePage({ skill, name }: { skill: string; name: string }) {
+function OnePage({ skill, name, params }: { skill: string; name: string; params: string }) {
   const now = useNow(LOOK_MS)
-  const q = useQuery(`page:${skill}/${name}`, () => pagesGet({ skill, name }), LOOK_MS)
+  const q = useQuery(
+    `page:${skill}/${name}?${params}`,
+    () => pagesGet({ skill, name, params: params || undefined }),
+    LOOK_MS,
+  )
   const [rev, setRev] = useState(0)
   const [settings, setSettings] = useState(false)
   const changed = () => {
@@ -336,7 +365,20 @@ function OnePage({ skill, name }: { skill: string; name: string }) {
   )
 }
 
+function BadLink() {
+  return (
+    <PageShell section="pages">
+      <div className="px-4.5 py-4">
+        <Callout tone="warn">{t("pages.params.bad")}</Callout>
+      </div>
+    </PageShell>
+  )
+}
+
 export default function Page({ match }: RouteProps) {
   const { skill, name } = match.params
-  return skill && name ? <OnePage key={`${skill}/${name}`} skill={skill} name={name} /> : <PageList />
+  if (!skill || !name) return <PageList />
+  const params = pageQuery(match.query)
+  if (params === undefined) return <BadLink />
+  return <OnePage key={`${skill}/${name}?${params}`} skill={skill} name={name} params={params} />
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/pagedef"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 )
 
 func (s *Service) publishPage(ctx context.Context, v view, raw json.RawMessage) error {
@@ -23,6 +24,9 @@ func (s *Service) publishPage(ctx context.Context, v view, raw json.RawMessage) 
 		if err := tables[id].check(ctx, s.Data, v.slug); err != nil {
 			return fmt.Errorf("table %s: %w", id, err)
 		}
+	}
+	if err := s.pageLinks(ctx, v.slug, page); err != nil {
+		return err
 	}
 	if s.Assets != nil {
 		for _, id := range page.Assets() {
@@ -39,7 +43,7 @@ func (s *Service) publishPage(ctx context.Context, v view, raw json.RawMessage) 
 	if err != nil {
 		return err
 	}
-	if err := s.Q.PutRenderedView(ctx, s.row(v, "", string(tree), stored)); err != nil {
+	if err := s.Q.PutRenderedView(ctx, s.row(v, v.variant, string(tree), stored)); err != nil {
 		return err
 	}
 	s.Changed()
@@ -78,9 +82,9 @@ func (t *Table) source() string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// PageRow is what is stored of a page.
-func (s *Service) PageRow(ctx context.Context, slug, name string) (db.RenderedView, error) {
-	r, err := s.Q.GetPageView(ctx, db.GetPageViewParams{Skill: slug, Name: name})
+// PageRow is what is stored of a page, drawn with the params of query.
+func (s *Service) PageRow(ctx context.Context, slug, name, query string) (db.RenderedView, error) {
+	r, err := s.Q.GetPageView(ctx, db.GetPageViewParams{Skill: slug, Name: name, Size: query})
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -89,8 +93,8 @@ func (s *Service) PageRow(ctx context.Context, slug, name string) (db.RenderedVi
 
 // Picked are the rows of a table with these keys, with whole texts, in the order of the keys. A key the table does
 // not show is ErrNotFound.
-func (s *Service) Picked(ctx context.Context, slug, name, item string, keys []any) ([]TableColumn, [][]any, error) {
-	t, err := s.table(ctx, TableRequest{Skill: slug, View: name, Item: item})
+func (s *Service) Picked(ctx context.Context, slug, name, query, item string, keys []any) ([]TableColumn, [][]any, error) {
+	t, err := s.table(ctx, TableRequest{Skill: slug, View: name, Item: item, Params: query})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -117,4 +121,32 @@ func (s *Service) Picked(ctx context.Context, slug, name, item string, keys []an
 		out = append(out, r.Rows[0][:len(t.Columns)])
 	}
 	return t.Columns, out, nil
+}
+
+// pageLinks refuses a link on a page's widget to a page its skill does not declare, or with params it does not take.
+func (s *Service) pageLinks(ctx context.Context, slug string, page pagedef.Page) error {
+	var links []widgetdef.Link
+	page.Walk(func(b *pagedef.PageBlock) {
+		if b.Widget == nil {
+			return
+		}
+		for _, a := range widgetdef.Actions(b.Widget.Face, b.Widget.Blocks) {
+			if l, err := widgetdef.ParseLink(a); err == nil && l.IsPage() {
+				links = append(links, l)
+			}
+		}
+	})
+	if len(links) == 0 {
+		return nil
+	}
+	sk, err := s.Skills.Get(ctx, slug)
+	if err != nil {
+		return err
+	}
+	for _, l := range links {
+		if _, err := sk.PageLink(l); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalid, err)
+		}
+	}
+	return nil
 }

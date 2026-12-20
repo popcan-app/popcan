@@ -28,7 +28,7 @@ func TestOnlyTheOwnersSessionPresses(t *testing.T) {
 	}
 	e.Start()
 	e.Owner()
-	p, err := s.Get(t.Context(), "shop", "page_a")
+	p, err := s.Get(t.Context(), "shop", "page_a", "")
 	if err != nil {
 		t.Fatal(err)
 	}

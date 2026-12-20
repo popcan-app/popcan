@@ -19,6 +19,8 @@ const scope = (over: Partial<PageScope> = {}): PageScope => ({
   onPress: never,
   onAsk: never,
   onTable: never,
+  captures: {},
+  onCapture: never,
   ...over,
 })
 const draw = (blocks: PageBlock[], over?: Partial<PageScope>) =>
@@ -87,4 +89,19 @@ test("every block type is drawn, tables and widgets too", () => {
   ])
   for (const part of ["Today", "<strong>Two</strong>", "Orders", "The cup", "first", "Balance"])
     expect(html).toContain(part)
+})
+
+test("a capture takes a picture from the camera and shows what became of it", () => {
+  const tap = "e".repeat(16)
+  const block: PageBlock = { type: "capture", mode: "qr", action: "leaf#scan", label: "Ticket", tap }
+  const html = draw([block])
+  expect(html).toContain('data-mode="qr"')
+  expect(html).toContain('capture="environment"')
+  expect(html).toContain('accept="image/*"')
+  expect(html).toContain("Ticket")
+  expect(draw([block], { captures: { [tap]: "sending" } })).toContain('data-status="sending"')
+  expect(draw([block], { captures: { [tap]: "error" } })).toContain('data-status="error"')
+  expect(draw([block], { paused: true })).toContain("disabled")
+  expect(draw([{ type: "capture", mode: "video" as "qr", tap }])).toContain("newer panel")
+  expect(draw([{ type: "capture", mode: "qr" }])).toContain("newer panel")
 })

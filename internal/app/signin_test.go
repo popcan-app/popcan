@@ -639,7 +639,7 @@ func (e *signInEnv) chat(ref string) string {
 	if !seen {
 		e.t.Fatalf("the chat did not read the screen: %s", last[max(0, len(last)-3000):])
 	}
-	page, err := e.a.Agents.Pages.Get(ctx, "com-example-shop", "page_seen")
+	page, err := e.a.Agents.Pages.Get(ctx, "com-example-shop", "page_seen", "")
 	if err != nil || page.Page == nil {
 		e.t.Fatalf("%+v %v", page, err)
 	}

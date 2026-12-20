@@ -107,6 +107,8 @@ export function pageNotice(out: Delivered<PageAnswer>, name: string): TapNotice 
   if (outcome === "stale" || reason === "changed") return { ok: false, text: t("pages.press.stale", { name }) }
   if (outcome === "asked") return undefined
   if (reason === "agent") return { ok: false, text: t("pages.press.agent") }
+  if (reason === "picture") return { ok: false, text: t("pages.capture.picture") }
+  if (reason === "no_code") return { ok: false, text: t("pages.capture.noCode") }
   if (outcome === "done") return { ok: true, text: t("pages.press.done", { name }) }
   return tapNotice({ kind: "answer", answer: { outcome, reason, inbox } }, name, false)
 }

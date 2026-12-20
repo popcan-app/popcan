@@ -40,7 +40,7 @@ You have **{data.n}** orders, the first from {data.first}, top {config.top}.
 
 func (e *env) page(t *testing.T, slug, name string) (pagedef.Page, db.RenderedView) {
 	t.Helper()
-	r, err := e.views.PageRow(t.Context(), slug, name)
+	r, err := e.views.PageRow(t.Context(), slug, name, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,11 +82,11 @@ func TestAPageIsDrawnAndKept(t *testing.T) {
 	if _, err := e.views.Page(t.Context(), views.TableRequest{Skill: "shop", View: "page_all", Item: "none"}); err == nil {
 		t.Fatal("a table the page does not have")
 	}
-	_, rows, err := e.views.Picked(t.Context(), "shop", "page_all", "all", []any{got.Keys[1]})
+	_, rows, err := e.views.Picked(t.Context(), "shop", "page_all", "", "all", []any{got.Keys[1]})
 	if err != nil || len(rows) != 1 || len(rows[0]) != 2 {
 		t.Fatalf("%v %v", err, rows)
 	}
-	if _, _, err := e.views.Picked(t.Context(), "shop", "page_all", "all", []any{"nobody"}); err == nil {
+	if _, _, err := e.views.Picked(t.Context(), "shop", "page_all", "", "all", []any{"nobody"}); err == nil {
 		t.Fatal("a row that is not there was picked")
 	}
 	if e.host.calls != calls {
@@ -106,7 +106,7 @@ func TestAPageIsDrawnAndKept(t *testing.T) {
 	}
 	e.save(t, "shop", files(nil))
 	e.flush(t)
-	if _, err := e.views.PageRow(t.Context(), "shop", "page_all"); err == nil {
+	if _, err := e.views.PageRow(t.Context(), "shop", "page_all", ""); err == nil {
 		t.Fatal("a page stayed after its file went")
 	}
 }
@@ -385,7 +385,7 @@ func TestASlowSkillDoesNotDelayAnother(t *testing.T) {
 	e.approve(t, "shop")
 	until := time.Now().Add(30 * time.Second)
 	for {
-		if r, err := e.views.PageRow(ctx, "shop", "page_all"); err == nil && r.Tree != "" {
+		if r, err := e.views.PageRow(ctx, "shop", "page_all", ""); err == nil && r.Tree != "" {
 			break
 		}
 		if time.Now().After(until) {
@@ -393,7 +393,7 @@ func TestASlowSkillDoesNotDelayAnother(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if r, err := e.views.PageRow(ctx, "slow", "page_slow"); err == nil && r.Error != "waiting for your approval of the new version" && r.Error != "" {
+	if r, err := e.views.PageRow(ctx, "slow", "page_slow", ""); err == nil && r.Error != "waiting for your approval of the new version" && r.Error != "" {
 		t.Fatalf("the slow one was over: %q", r.Error)
 	}
 	close(slow.hold)

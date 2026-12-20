@@ -74,7 +74,7 @@ func (e *signInEnv) payPage() (press func(key string) pages.PageAnswer) {
 	}
 	e.approve("com-example-shop")
 	e.a.Agents.Views.Flush(ctx)
-	page, err := e.a.Agents.Pages.Get(ctx, "com-example-shop", "page_seen")
+	page, err := e.a.Agents.Pages.Get(ctx, "com-example-shop", "page_seen", "")
 	if err != nil || page.Page == nil {
 		e.t.Fatalf("%+v %v", page, err)
 	}

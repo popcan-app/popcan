@@ -100,6 +100,12 @@ func TestRefusals(t *testing.T) {
 		"too many blocks":         {block(many), "at most 200 blocks"},
 		"a table without a name":  {block(`{"type":"table"}`), "name of one"},
 		"two values":              {block(``) + `{}`, "more than one"},
+		"two captures":            {block(`{"type":"capture","mode":"qr","action":"shop#a"},{"type":"tabs","tabs":[{"label":"A","blocks":[{"type":"capture","mode":"photo","action":"shop#b"}]}]}`), "at most one capture"},
+		"a capture of nothing":    {block(`{"type":"capture","mode":"video","action":"shop#a"}`), "document, qr, photo"},
+		"a capture for another":   {block(`{"type":"capture","mode":"qr","action":"bank#a"}`), "its own skill"},
+		"a capture without one":   {block(`{"type":"capture","mode":"qr"}`), "slug#function"},
+		"a capture with a field":  {block(`{"type":"capture","mode":"qr","action":"shop#a","fields":[]}`), `not "fields"`},
+		"a link to another skill": {block(`{"type":"widget","widget":{"title":"W","face":{"big":"1","buttons":[{"label":"Open","action":"open:page:bank/pay"}]}}}`), "pages of its own skill"},
 	} {
 		_, _, err := Decode(json.RawMessage(c[0]), "shop")
 		if err == nil || !strings.Contains(err.Error(), c[1]) {
@@ -211,8 +217,35 @@ func TestStatefulBlocksInARow(t *testing.T) {
 	}
 }
 
+func TestACapture(t *testing.T) {
+	page := block(`{"type":"heading","text":"Scan"},{"type":"capture","mode":"document","action":"shop#save","label":"Receipt"},{"type":"widget","widget":{"title":"W","face":{"big":"1","buttons":[{"label":"QR","action":"open:page:shop/scan?mode=qr"}]}}}`)
+	p, _, err := Decode(json.RawMessage(page), "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown, taps, err := p.Show("Shop", nil)
+	if err != nil || len(taps) != 2 {
+		t.Fatal(err, taps)
+	}
+	if c := taps[0]; c.Capture != "document" || c.Action != "shop#save" || shown.Blocks[1].Tap != c.ID {
+		t.Fatalf("%+v", c)
+	}
+	if o := taps[1]; o.Open != "/pages/shop/scan?mode=qr" || o.Action != "" {
+		t.Fatalf("%+v", o)
+	}
+	button := tapOf(t, block(`{"type":"heading","text":"Scan"},{"type":"button","label":"Receipt","action":"shop#save"}`), 0)
+	if button == taps[0].ID {
+		t.Fatal("a capture and a button of the same words share a tap")
+	}
+	raw, _ := json.Marshal(p)
+	if again, err := Parse(string(raw)); err != nil || again.Blocks[1].Mode != "document" {
+		t.Fatal(err)
+	}
+}
+
 func FuzzDecode(f *testing.F) {
 	f.Add(full)
+	f.Add(block(`{"type":"capture","mode":"qr","action":"shop#a","label":"Scan"}`))
 	f.Add(block(`{"type":"tabs","tabs":[{"label":"a","blocks":[{"type":"ask","label":"b"}]}]}`))
 	f.Add(`{"title":"a","blocks":null}`)
 	f.Fuzz(func(t *testing.T, raw string) {

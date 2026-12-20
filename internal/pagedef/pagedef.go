@@ -46,6 +46,7 @@ const (
 	TypeImage   = "image"
 	TypeButton  = "button"
 	TypeAsk     = "ask"
+	TypeCapture = "capture"
 
 	tapRows   = "rows"
 	tapAsk    = "ask"
@@ -73,9 +74,13 @@ var (
 		TypeImage:   {"src", "alt", "caption"},
 		TypeButton:  {"label", "action", "params", "fields", "variant", "from"},
 		TypeAsk:     {"label", "text", "from"},
+		TypeCapture: {"mode", "action", "label"},
 	}
 	// stored are the members the server adds before it keeps a page.
 	stored = map[string][]string{TypeTable: {"title", "source"}}
+
+	// CaptureModes are what a capture block asks the owner for: a page of paper, a code, or any photo.
+	CaptureModes = []string{"document", "qr", "photo"}
 
 	// Their values are kept for a card of the home panel, so a page has buttons with fields instead.
 	stateful = []string{"check", "counter", "choice", "prompt", "reveal"}
@@ -91,7 +96,7 @@ type Page struct {
 
 // PageBlock is one part of a page; type says which of the other members it has.
 type PageBlock struct {
-	Type    string                      `json:"type" enum:"text,heading,table,grid,widget,tabs,image,button,ask"`
+	Type    string                      `json:"type" enum:"text,heading,table,grid,widget,tabs,image,button,ask,capture"`
 	ID      string                      `json:"id,omitempty" doc:"Names a table or a grid: its rows are read and picked by it"`
 	Text    string                      `json:"text,omitempty" doc:"Markdown in a text, plain words in a heading, the suggested question in an ask"`
 	Level   int                         `json:"level,omitempty" doc:"2 or 3, for a heading"`
@@ -106,7 +111,8 @@ type PageBlock struct {
 	Alt     string                      `json:"alt,omitempty"`
 	Caption string                      `json:"caption,omitempty"`
 	Label   string                      `json:"label,omitempty"`
-	Action  string                      `json:"action,omitempty" doc:"The skill function a button runs"`
+	Action  string                      `json:"action,omitempty" doc:"The skill function a button runs, or the one a capture gives the picture to"`
+	Mode    string                      `json:"mode,omitempty" enum:"document,qr,photo" doc:"What a capture asks for"`
 	Params  map[string]any              `json:"params,omitempty"`
 	Fields  []widgetdef.Field           `json:"fields,omitempty"`
 	Variant string                      `json:"variant,omitempty" enum:"primary,secondary,brand,agent,danger,ghost"`
@@ -228,7 +234,7 @@ func (r *reader) block(path string, raw json.RawMessage, depth int) (PageBlock, 
 	_ = json.Unmarshal(keys["type"], &kind)
 	allowed, known := members[kind]
 	if !known {
-		return PageBlock{}, bad(path, "its type is not one of text, heading, table, grid, widget, tabs, image, button, ask")
+		return PageBlock{}, bad(path, "its type is not one of text, heading, table, grid, widget, tabs, image, button, ask, capture")
 	}
 	if r.kept {
 		allowed = slices.Concat(allowed, stored[kind])
@@ -311,6 +317,7 @@ type checker struct {
 	slug    string
 	words   int
 	cards   int
+	shots   int
 	unnamed int
 	taken   map[string]bool
 	// sources are the tables and grids by id, true when their rows can be picked.
@@ -406,6 +413,8 @@ func (c *checker) block(path string, b *PageBlock) error {
 		return c.line(path+".caption", b.Caption, maxDetail, false)
 	case TypeButton:
 		return c.button(path, b)
+	case TypeCapture:
+		return c.capture(path, b)
 	}
 	if err := c.line(path+".label", b.Label, maxLabel, true); err != nil {
 		return err
@@ -486,7 +495,10 @@ func (c *checker) widget(path string, w *widgetdef.WidgetDefinition) error {
 		}
 	}
 	for _, a := range widgetdef.Actions(w.Face, w.Blocks) {
-		if _, page := widgetdef.OpenPage(a); page {
+		if l, err := widgetdef.ParseLink(a); err == nil {
+			if l.IsPage() && c.slug != "" && l.Module != c.slug {
+				return bad(path, "a page's widget opens only pages of its own skill")
+			}
 			continue
 		}
 		if err := c.own(path, a); err != nil {
@@ -494,6 +506,20 @@ func (c *checker) widget(path string, w *widgetdef.WidgetDefinition) error {
 		}
 	}
 	return nil
+}
+
+// capture is the one block of a page that takes a picture from the owner and gives it to a function of the skill.
+func (c *checker) capture(path string, b *PageBlock) error {
+	if c.shots++; c.shots > 1 {
+		return bad(path, "a page holds at most one capture")
+	}
+	if !slices.Contains(CaptureModes, b.Mode) {
+		return bad(path+".mode", "one of %s", strings.Join(CaptureModes, ", "))
+	}
+	if err := c.line(path+".label", b.Label, maxLabel, false); err != nil {
+		return err
+	}
+	return c.own(path+".action", b.Action)
 }
 
 func (c *checker) own(path, action string) error {

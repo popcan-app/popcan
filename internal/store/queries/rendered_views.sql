@@ -37,10 +37,10 @@ DELETE FROM rendered_views WHERE skill = ?;
 SELECT tree FROM rendered_views WHERE instr(tree, 'asset:') > 0;
 
 -- name: ListPageViews :many
-SELECT * FROM rendered_views WHERE kind = 'page' ORDER BY skill, name;
+SELECT * FROM rendered_views WHERE kind = 'page' AND size = '' ORDER BY skill, name;
 
 -- name: GetPageView :one
-SELECT * FROM rendered_views WHERE kind = 'page' AND skill = ? AND name = ?;
+SELECT * FROM rendered_views WHERE kind = 'page' AND skill = ? AND name = ? AND size = ?;
 
 -- name: ListViewSkills :many
 SELECT DISTINCT skill FROM rendered_views;

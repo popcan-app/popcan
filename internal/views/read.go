@@ -30,6 +30,7 @@ type RenderedView struct {
 	ErrorAt    int64    `json:"errorAt,omitempty"`
 	Clock      int      `json:"clock,omitempty" doc:"It shows the time, drawn again every so many minutes while it is in use"`
 	Weather    bool     `json:"weather,omitempty" doc:"It shows the weather"`
+	Warnings   []string `json:"warnings,omitempty" doc:"Advice on what it drew, such as a tap whose function needs words or a picture first"`
 }
 
 // List is the state of every view, of one skill when slug is given.
@@ -50,13 +51,31 @@ func (s *Service) List(ctx context.Context, slug string) ([]RenderedView, error)
 			out[n-1].Clock, out[n-1].Weather = s.use.shows(r.Skill, r.Name)
 		}
 		v := &out[n-1]
-		if r.Size != "" && r.Tree != "" {
+		if r.Size != "" && r.Tree != "" && r.Kind != scripthost.ViewPage {
 			v.Sizes = append(v.Sizes, r.Size)
 		}
 		if r.Kind == scripthost.ViewWallet {
 			v.Items = len(drawnKeys(r.Tree))
 		}
 		v.RenderedAt, v.Error, v.ErrorAt = max(v.RenderedAt, r.RenderedAt), r.Error, r.ErrorAt
+	}
+	known := map[string]*skills.Skill{}
+	for i := range out {
+		v := &out[i]
+		if v.Kind != scripthost.ViewWidget || s.Skills == nil {
+			continue
+		}
+		sk, ok := known[v.Skill]
+		if !ok {
+			if got, err := s.Skills.Get(ctx, v.Skill); err == nil {
+				sk = &got
+			}
+			known[v.Skill] = sk
+		}
+		if sk == nil {
+			continue
+		}
+		v.Warnings = needsUI(*sk, slices.DeleteFunc(slices.Clone(rows), func(r db.RenderedView) bool { return r.Skill != v.Skill || r.Name != v.Name }))
 	}
 	return out, nil
 }
@@ -67,6 +86,7 @@ type TableRequest struct {
 	View   string                `json:"view" maxLength:"64"`
 	Size   string                `json:"size,omitempty" enum:"s,m,l,w" doc:"For a widget: the size it is shown in"`
 	Item   string                `json:"item,omitempty" maxLength:"100" doc:"For a Wallet view the key of the item, for a page the id of the table"`
+	Params string                `json:"params,omitempty" maxLength:"1024" doc:"For a page opened with params: them as k=v&k=v, sorted by key"`
 	Parent any                   `json:"parent,omitempty" doc:"The key of the row whose child table is opened"`
 	Search string                `json:"search,omitempty" maxLength:"200"`
 	Filter []agentdata.RowFilter `json:"filter,omitempty" maxItems:"12"`
@@ -95,6 +115,9 @@ func (s *Service) table(ctx context.Context, in TableRequest) (*Table, error) {
 	var found *Table
 	for _, r := range rows {
 		if r.Name != in.View || r.Tables == "" {
+			continue
+		}
+		if r.Kind == scripthost.ViewPage && r.Size != in.Params {
 			continue
 		}
 		if r.Kind != scripthost.ViewWidget {

@@ -85,3 +85,5 @@ func BreakClone(t *testing.T, r *Repo) {
 		t.Fatal(err)
 	}
 }
+
+var CheckViews = checkViews

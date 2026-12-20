@@ -9,6 +9,7 @@ import {
 } from "@popcan/ui"
 import type { HomeWidget, InboxItem, ServerStats, TapAnswer } from "../api/api.gen"
 import { type MessageKey, t } from "../i18n"
+import { linkPath, panelPath } from "../lib/links"
 import type { TapOutcome } from "../lib/widget-taps"
 
 export const MAX_PROMPT = 2000
@@ -82,7 +83,6 @@ export function skillOf(rest: string | undefined): string | undefined {
   return slug && slugRe.test(slug) ? slug : undefined
 }
 
-const pageRe = /^\/[a-z]+$/
 const runRe = /^run_[a-z2-7]{16}$/
 
 export function widgetOf(w: HomeWidget): KitWidget | undefined {
@@ -159,7 +159,7 @@ function faceAction(widget: KitWidget, action: string, path: string) {
 /** What an action may be; a web address never is. */
 function known(action: string): boolean {
   if (action === "" || action === "answer" || runRe.test(action) || refOf(action)) return true
-  return action.startsWith("open:") && pageRe.test(action.slice(5))
+  return linkPath(action) !== undefined
 }
 
 export function actionTarget(widget: KitWidget, action: string, path: string): WidgetTarget | undefined {
@@ -178,7 +178,7 @@ export interface TapNotice {
 }
 
 export function openedPage(answer: { outcome: string; open?: string }): string | undefined {
-  return answer.outcome === "open" && answer.open && pageRe.test(answer.open) ? answer.open : undefined
+  return answer.outcome === "open" && answer.open && panelPath(answer.open) ? answer.open : undefined
 }
 
 export function openedRun(answer: TapAnswer): string | undefined {

@@ -1,6 +1,7 @@
 import {
   Button,
   Callout,
+  Capture,
   Checkbox,
   DataTable,
   IconButton,
@@ -12,8 +13,10 @@ import {
   Tag,
   TextButton,
   WidgetView,
+  type CaptureStatus,
   type DataTableColumn,
   type SortState,
+  MarkdownView,
 } from "@popcan/ui"
 import { ListTree, MessageCircle } from "lucide-react"
 import { useDeferredValue, useState } from "react"
@@ -26,10 +29,10 @@ import {
   type RowFilter,
   type TablePage,
 } from "../api/api.gen"
+import { MAX_PICTURE } from "../api/page-capture"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { clock } from "../lib/format"
-import { MarkdownView } from "../lib/markdown-view"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
@@ -59,6 +62,8 @@ const ROWS = 50
 export interface PageScope {
   skill: string
   name: string
+  /** The params the page was opened with, as the server keeps them. */
+  params?: string
   /** Grows when the data may have changed. */
   rev: number
   /** Nothing can be pressed: the skill is paused. */
@@ -70,6 +75,9 @@ export interface PageScope {
   onPress: (tap: string, target: WidgetTarget, from?: string) => void
   onAsk: (tap: string, block: PageBlock) => void
   onTable: (table: ViewTableRef) => void
+  /** The state of each capture by its tap, after the owner gave it a picture. */
+  captures: Readonly<Record<string, CaptureStatus>>
+  onCapture: (tap: string, label: string, picture: File) => void
 }
 
 const variants = {
@@ -191,6 +199,7 @@ function TableBlock({ block, scope }: { block: PageBlock; scope: PageScope }) {
     skill: scope.skill,
     view: scope.name,
     item: id,
+    params: scope.params || undefined,
     search,
     filter,
     order: orderOf(sort),
@@ -208,7 +217,7 @@ function TableBlock({ block, scope }: { block: PageBlock; scope: PageScope }) {
   })
   const title = block.title || page?.title || t("pages.table.label")
   const columns = columnsOf(page, (key) =>
-    scope.onTable({ skill: scope.skill, view: scope.name, item: id, title, parent: { key } }),
+    scope.onTable({ skill: scope.skill, view: scope.name, item: id, params: scope.params, title, parent: { key } }),
   )
   const pickable = rows.filter((r) => r.key !== undefined && r.key !== null)
   return (
@@ -389,11 +398,32 @@ function TabsBlock({ block, scope }: { block: PageBlock; scope: PageScope }) {
   )
 }
 
+const captureModes = ["document", "qr", "photo"] as const
+
+function CaptureBlock({ block, scope }: { block: PageBlock; scope: PageScope }) {
+  const mode = captureModes.find((m) => m === block.mode)
+  const tap = block.tap
+  if (!mode || !tap) return <Callout tone="warn">{t("pages.unknown")}</Callout>
+  const state = scope.pressed[tap]
+  const status = scope.captures[tap] ?? (state?.status === "started" ? "sending" : "idle")
+  return (
+    <Capture
+      mode={mode}
+      title={block.label ? <bdi>{block.label}</bdi> : undefined}
+      labels={kitProps.capture.labels}
+      maxSize={MAX_PICTURE}
+      status={status}
+      disabled={scope.paused}
+      onPicture={(picture) => scope.onCapture(tap, block.label || kitProps.capture.labels.titles[mode], picture)}
+    />
+  )
+}
+
 function Block({ block, scope }: { block: PageBlock; scope: PageScope }) {
   const count = block.from ? (scope.picks[block.from]?.length ?? 0) : undefined
   switch (block.type) {
     case "text":
-      return <MarkdownView text={block.text ?? ""} />
+      return <MarkdownView {...kitProps.markdownView} headingAs="h2" text={block.text ?? ""} />
     case "heading":
       return block.level === 3 ? (
         <h3 className="text-sm font-semibold" dir="auto">
@@ -459,6 +489,8 @@ function Block({ block, scope }: { block: PageBlock; scope: PageScope }) {
           <MessageCircle aria-hidden />
         </PressButton>
       )
+    case "capture":
+      return <CaptureBlock block={block} scope={scope} />
     default:
       return <Callout tone="warn">{t("pages.unknown")}</Callout>
   }

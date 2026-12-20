@@ -27,6 +27,8 @@ type Tap struct {
 	From   string
 	// Text is the suggested question of an ask.
 	Text string
+	// Capture is the mode of a capture block, whose function gets the picture.
+	Capture string
 }
 
 func short(parts ...any) string {
@@ -67,7 +69,11 @@ type shower struct {
 }
 
 func (s *shower) add(t Tap, parts ...any) string {
-	t.ID = short(append([]any{t.Ask, t.Action, t.Label, t.Params, t.Fields, t.From, t.Text}, parts...)...)
+	head := []any{t.Ask, t.Action, t.Label, t.Params, t.Fields, t.From, t.Text}
+	if t.Capture != "" {
+		head = append(head, "capture", t.Capture)
+	}
+	t.ID = short(append(head, parts...)...)
 	s.taps = append(s.taps, t)
 	return t.ID
 }
@@ -125,6 +131,8 @@ func (s *shower) blocks(bs []PageBlock, near []string) error {
 			b.Tap = s.add(Tap{Action: b.Action, Label: b.Label, Params: b.Params, Fields: b.Fields, From: b.From}, b.Variant, near, s.sources[b.From])
 		case TypeAsk:
 			b.Tap = s.add(Tap{Ask: true, Label: b.Label, From: b.From, Text: b.Text}, near)
+		case TypeCapture:
+			b.Tap = s.add(Tap{Action: b.Action, Label: b.Label, Capture: b.Mode}, near)
 		}
 	}
 	return nil

@@ -84,7 +84,7 @@ func TestAViewIsRenderedFromItsDatabase(t *testing.T) {
 	if len(sk.Meta.Databases) != 1 || len(sk.Meta.Databases[0].Migrations) != 1 {
 		t.Fatalf("%+v", sk.Meta.Databases)
 	}
-	out, err := e.svc.Render(ctx, "shop", "orders")
+	out, err := e.svc.Render(ctx, "shop", "orders", nil)
 	if err != nil || !strings.Contains(string(out), `"big":"0"`) {
 		t.Fatalf("over no database: %s %v", out, err)
 	}
@@ -94,7 +94,7 @@ func TestAViewIsRenderedFromItsDatabase(t *testing.T) {
 	if _, err := e.svc.Call(ctx, owner, "shop#sync", nil, skills.Hooks{}); err != nil {
 		t.Fatal(err)
 	}
-	if out, err = e.svc.Render(ctx, "shop", "orders"); err != nil {
+	if out, err = e.svc.Render(ctx, "shop", "orders", nil); err != nil {
 		t.Fatal(err)
 	}
 	var shown []struct {
@@ -107,7 +107,7 @@ func TestAViewIsRenderedFromItsDatabase(t *testing.T) {
 	if err := e.data.KVSet(ctx, agentdata.Owner{Kind: "skill", ID: "shop"}, skills.ViewConfig, json.RawMessage(`{"title":"Open"}`), "x"); err != nil {
 		t.Fatal(err)
 	}
-	if out, err = e.svc.Render(ctx, "shop", "orders"); err != nil || !strings.Contains(string(out), `"title":"Open"`) {
+	if out, err = e.svc.Render(ctx, "shop", "orders", nil); err != nil || !strings.Contains(string(out), `"title":"Open"`) {
 		t.Fatalf("%s %v", out, err)
 	}
 	if _, err := e.svc.Call(ctx, owner, "shop#orders", nil, skills.Hooks{}); !errors.Is(err, skills.ErrInvalid) {
@@ -137,7 +137,7 @@ func TestAViewCannotWriteOrReach(t *testing.T) {
 			if _, err := e.svc.Call(t.Context(), owner, "shop#sync", nil, skills.Hooks{}); err != nil {
 				t.Fatal(err)
 			}
-			if out, err := e.svc.Render(t.Context(), "shop", "orders"); err == nil {
+			if out, err := e.svc.Render(t.Context(), "shop", "orders", nil); err == nil {
 				t.Fatalf("it ran: %s", out)
 			}
 			r, err := e.data.Query(t.Context(), agentdata.Owner{Kind: "skill", ID: "shop"}, "main", "SELECT count(*) FROM orders", nil, agentdata.ModeRead)
@@ -153,7 +153,7 @@ func TestAViewWaitsForTheOwner(t *testing.T) {
 	if _, err := e.svc.Save(t.Context(), "shop", viewSkill(nil), "x", "Agent"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Render(t.Context(), "shop", "orders"); !errors.Is(err, skills.ErrNotApproved) {
+	if _, err := e.svc.Render(t.Context(), "shop", "orders", nil); !errors.Is(err, skills.ErrNotApproved) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -189,7 +189,7 @@ export const write = fn({ why: "x", needs: ["db:read:shop"] }, () => db.from("sh
 	if _, err := e.svc.Call(ctx, owner, "sums#write", nil, skills.Hooks{}); err == nil {
 		t.Fatal("a skill wrote into another one's data")
 	}
-	out, err := e.svc.Render(ctx, "sums", "sum")
+	out, err := e.svc.Render(ctx, "sums", "sum", nil)
 	if err != nil || !strings.Contains(string(out), `"big":"4.5null"`) {
 		t.Fatalf("%s %v", out, err)
 	}

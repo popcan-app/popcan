@@ -3321,12 +3321,15 @@ export type MessageKey =
   | "pages.ask.send"
   | "pages.ask.withRows"
   | "pages.back"
+  | "pages.capture.noCode"
+  | "pages.capture.picture"
   | "pages.card.drawn"
   | "pages.card.failing"
   | "pages.card.never"
   | "pages.empty.description"
   | "pages.empty.title"
   | "pages.gone"
+  | "pages.params.bad"
   | "pages.paused.description"
   | "pages.paused.tag"
   | "pages.pick.clear"
@@ -3350,6 +3353,7 @@ export type MessageKey =
   | "pages.unknown"
   | "pages.waiting.description"
   | "pages.waiting.failed"
+  | "pages.waiting.params"
   | "pages.waiting.title"
   | "settings.about.details.title"
   | "settings.about.licences.button"
@@ -4375,6 +4379,7 @@ export type MessageKey =
   | "skillsp.view.never"
   | "skillsp.view.page"
   | "skillsp.view.wallet"
+  | "skillsp.view.warning"
   | "skillsp.view.widget"
   | "stash.bindings.add"
   | "stash.bindings.site"
@@ -7599,7 +7604,7 @@ export interface MessageArgs {
   "skillsp.newSinceApproval": { hosts: string | number; needs: string | number }
   "skillsp.remote.pushed": { time: string | number }
   "skillsp.repair.lastFailed": { fn: string | number }
-  "skillsp.repair.status": { status: "asked" | "declined" | "fixed" | "running" | "unfixed" | (string & {}) }
+  "skillsp.repair.status": { status: "asked" | "declined" | "fixed" | "flaky" | "running" | "unfixed" | (string & {}) }
   "skillsp.review.by": { author: string | number; time: string | number }
   "skillsp.review.first": { count: number }
   "skillsp.review.for": { functions: string | number }
@@ -7625,6 +7630,7 @@ export interface MessageArgs {
   "skillsp.trace.stepReplayed": { name: string | number }
   "skillsp.view.drawnAt": { time: string | number }
   "skillsp.view.error": { reason: string | number }
+  "skillsp.view.warning": { text: string | number }
   "stash.card.ariaLabel": { brand: string | number; last: string | number }
   "stash.card.numberEnding": { last: string | number }
   "stash.copy.field": { label: string | number }

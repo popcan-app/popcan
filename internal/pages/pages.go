@@ -8,11 +8,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"image"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/barcode"
 	"github.com/popcan-app/popcan/internal/pagedef"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -21,7 +24,11 @@ import (
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
-var ErrNotFound = errors.New("pages: not found")
+var (
+	ErrNotFound = errors.New("pages: not found")
+	// ErrParams is a page opened with params it does not declare.
+	ErrParams = errors.New("pages: the page does not take these params")
+)
 
 const stateFor = 10 * time.Minute
 
@@ -47,6 +54,10 @@ type Deps struct {
 	Now    func() time.Time
 	// Changed tells the open panels to look again.
 	Changed func()
+	// Pictures keeps what capture blocks bring; without it a capture is refused.
+	Pictures Pictures
+	// Scan reads the codes in a picture; barcode.Scan without it.
+	Scan func(image.Image) ([]barcode.Found, error)
 }
 
 type Service struct {
@@ -97,6 +108,8 @@ type PagePressed struct {
 // PageShown is a page as it is stored, ready to draw.
 type PageShown struct {
 	PageInfo
+	Params  string                 `json:"params,omitempty" doc:"The params it was opened with, as k=v&k=v sorted by key"`
+	Waiting bool                   `json:"waiting,omitempty" doc:"It was never drawn with these params; the server draws it soon and says so like for any page drawn again"`
 	Page    *pagedef.Page          `json:"page,omitempty" doc:"Absent when it was never drawn"`
 	Pressed map[string]PagePressed `json:"pressed,omitempty" doc:"What became of the buttons pressed in the last minutes, by tap"`
 }
@@ -142,14 +155,29 @@ func (s *Service) List(ctx context.Context) ([]PageInfo, error) {
 	return out, nil
 }
 
-// Get is a page as it is stored. It draws nothing.
-func (s *Service) Get(ctx context.Context, slug, name string) (PageShown, error) {
-	info, page, _, err := s.shown(ctx, slug, name)
+// Get is a page as it is stored, drawn with the params of query. It draws nothing: a page never drawn with these params
+// is asked of the views, which draw it on their next pass.
+func (s *Service) Get(ctx context.Context, slug, name, query string) (PageShown, error) {
+	name, query, err := s.Open(ctx, slug, name, query)
+	if err != nil {
+		return PageShown{}, err
+	}
+	info, page, _, err := s.shown(ctx, slug, name, query)
+	waiting := false
+	if errors.Is(err, ErrNotFound) && query != "" {
+		if info, _, _, err = s.shown(ctx, slug, name, ""); err != nil {
+			return PageShown{}, err
+		}
+		info.RenderedAt, info.Error, info.ErrorAt = 0, "", 0
+		if waiting = s.Views.WantPage(ctx, slug, name, query); !waiting {
+			info.Error = fmt.Sprintf("this page is kept drawn with at most %d sets of params", views.MaxVariants)
+		}
+	}
 	if err != nil {
 		return PageShown{}, err
 	}
 	s.Views.SeenPage(slug, name)
-	out := PageShown{PageInfo: info, Page: page}
+	out := PageShown{PageInfo: info, Page: page, Params: query, Waiting: waiting}
 	now := s.Now()
 	rows, err := s.Q.RecentPageTaps(ctx, db.RecentPageTapsParams{Skill: slug, Page: name, At: now.Add(-24 * time.Hour).Unix()})
 	if err != nil {
@@ -168,8 +196,41 @@ func (s *Service) Get(ctx context.Context, slug, name string) (PageShown, error)
 	return out, nil
 }
 
-func (s *Service) shown(ctx context.Context, slug, name string) (PageInfo, *pagedef.Page, []pagedef.Tap, error) {
-	r, err := s.Q.GetPageView(ctx, db.GetPageViewParams{Skill: slug, Name: name})
+// Open finds the page a link or the panel names, by the name of its function or the one links use, and checks the params
+// of query against the ones it declares. It answers the function's name and the query in its one form.
+func (s *Service) Open(ctx context.Context, slug, name, query string) (string, string, error) {
+	if !widgetdef.ValidSlug(slug) || !widgetdef.ValidPageName(name) {
+		return "", "", ErrNotFound
+	}
+	link := "open:page:" + slug + "/" + name
+	if query != "" {
+		link += "?" + query
+	}
+	l, err := widgetdef.ParseLink(link)
+	if err != nil {
+		return "", "", fmt.Errorf("%w: %w", ErrParams, err)
+	}
+	if _, err := s.Q.GetPageView(ctx, db.GetPageViewParams{Skill: slug, Name: name}); err == nil && query == "" {
+		return name, "", nil
+	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", "", err
+	}
+	sk, err := s.Skills.Get(ctx, slug)
+	if err != nil {
+		return "", "", ErrNotFound
+	}
+	f, ok := sk.Page(name)
+	if !ok {
+		return "", "", ErrNotFound
+	}
+	if !views.Variant(sk, f, l.Query()) {
+		return "", "", ErrParams
+	}
+	return f.Name, l.Query(), nil
+}
+
+func (s *Service) shown(ctx context.Context, slug, name, query string) (PageInfo, *pagedef.Page, []pagedef.Tap, error) {
+	r, err := s.Q.GetPageView(ctx, db.GetPageViewParams{Skill: slug, Name: name, Size: query})
 	if errors.Is(err, sql.ErrNoRows) {
 		return PageInfo{}, nil, nil, ErrNotFound
 	}
@@ -192,7 +253,7 @@ func (s *Service) shown(ctx context.Context, slug, name string) (PageInfo, *page
 }
 
 // picked checks the rows that go along with a press and answers them as the page shows them.
-func (s *Service) picked(ctx context.Context, info PageInfo, page *pagedef.Page, from string, keys []any) (rows []map[string]any, reason string, err error) {
+func (s *Service) picked(ctx context.Context, info PageInfo, query string, page *pagedef.Page, from string, keys []any) (rows []map[string]any, reason string, err error) {
 	if from == "" {
 		if len(keys) > 0 {
 			return nil, widgets.ReasonInput, nil
@@ -234,7 +295,7 @@ func (s *Service) picked(ctx context.Context, info PageInfo, page *pagedef.Page,
 		}
 		return rows, "", nil
 	}
-	cols, found, err := s.Views.Picked(ctx, info.Skill, info.Name, from, keys)
+	cols, found, err := s.Views.Picked(ctx, info.Skill, info.Name, query, from, keys)
 	if errors.Is(err, views.ErrNotFound) {
 		return nil, widgets.ReasonChanged, nil
 	}

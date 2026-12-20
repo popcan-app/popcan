@@ -171,7 +171,8 @@ test("actions have a name, a form and the skill it goes to, or are nothing", () 
 
 test("only a page of the panel or a run is opened", () => {
   expect(openedPage({ outcome: "open", open: "/wallet" })).toBe("/wallet")
-  for (const open of ["https://example.com", "//example.com", "/a/../b", "", undefined])
+  expect(openedPage({ outcome: "open", open: "/pages/docs/scan?mode=qr" })).toBe("/pages/docs/scan?mode=qr")
+  for (const open of ["https://example.com", "//example.com", "/a/../b", "", undefined, "/pages/docs/scan?b=1&a=2"])
     expect(openedPage({ outcome: "open", open })).toBeUndefined()
   expect(openedPage({ outcome: "refused", open: "/wallet" })).toBeUndefined()
   expect(openedRun({ outcome: "open", run: "run_abcdefghijklmnop" })).toBe("run_abcdefghijklmnop")

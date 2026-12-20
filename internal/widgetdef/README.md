@@ -11,7 +11,7 @@ The label kit's widget schema version 1 (`web/vendor/label/ui/src/components/wid
 - `Actions` and `Assets` list the actions and asset ids blocks refer to, nested rows included.
 - `Schema()` is the JSON Schema of the stored form (`schema.json`, the kit's schema with codes, images and actions as above), which `widgets_schema` returns to agents. Tests check its enums, block types and properties against the vendored kit schema, that it and `Parse` agree on valid and invalid samples, and that rendered samples validate against the kit's schema.
 
-`FuzzParse` and `FuzzParseBlocks` are the fuzz targets.
+`FuzzParse`, `FuzzParseBlocks` and `FuzzParseLink` are the fuzz targets.
 
 ## Face
 
@@ -33,4 +33,8 @@ The label kit's widget schema version 1 (`web/vendor/label/ui/src/components/wid
 
 `taps.go` (DECISIONS 141) says what can be pressed on a widget in `View` form. `Taps` lists it, each with its place, its id, its function and what input it takes; `TapIDs` is the same by place for the panel. The id is a hash of what the thing does and says, so it changes when the owner would read something else. `StateKeys` names the blocks whose value the server keeps.
 
-An `action` is a skill function; on rows, buttons and scroll items also `open:` with one of `Pages`; on a choice or a prompt also `answer`; on a check, a counter or a choice it may be left out. `check`, `counter` and `choice` take an `id`, unique among them. `undo` of a counter exists only in `View`.
+An `action` is a skill function; on rows, buttons and scroll items also a link (`open.go`); on a choice or a prompt also `answer`; on a check, a counter or a choice it may be left out. `Tap.Gives` names the params a tap hands its function (`id`, `done`, `delta`, `chosen`, `text` or the names of its fields).
+
+## Links
+
+`ParseLink` is the one reader of `open:` actions, for taps, the resolve API, pages and the panel's own check (`web/src/lib/links.ts` mirrors it). A link is `open:/<page>` with one of the 9 `Pages` of the panel, unchanged, or `open:page:<module>/<page>?k=v&k=v`: a slug, a page name of 1 to 64 letters, digits, `_` and `-`, and at most 8 params, keys `[a-z][A-Za-z0-9_]{0,31}` sorted and each once, values `[A-Za-z0-9._-]{1,64}`, 1024 characters in all. Nothing is decoded, so a link has one spelling (`Link.String` gives it back) and never holds an address, a scheme, `/`, `%` or `#` in a value. `Link.Path` is the panel's path, `/pages/<module>/<page>?k=v`. Whether the page exists and takes the params is the server's question (`skills.Skill.PageLink`, `CheckParams` against a page's declared `scripthost.PageParams`: each `"text"` or a list of up to 32 values). Refusals are `*LinkError` with a hint that never repeats the link. `FuzzParseLink` checks that whatever it takes is canonical and opens a path of the panel. `check`, `counter` and `choice` take an `id`, unique among them. `undo` of a counter exists only in `View`.

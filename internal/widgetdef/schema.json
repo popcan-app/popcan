@@ -1455,8 +1455,8 @@
     },
     "openAction": {
       "type": "string",
-      "pattern": "^(?:open:/(?:achievements|backups|calendar|contacts|inbox|settings|stash|support|wallet)|[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?#[A-Za-z_][A-Za-z0-9_]{0,63})$",
-      "description": "A skill function as slug#function, or open: and a page of the panel, like open:/wallet."
+      "pattern": "^(?:open:/(?:achievements|backups|calendar|contacts|inbox|settings|stash|support|wallet)|open:page:[a-z](?:[a-z0-9-]{0,62}[a-z0-9])?/[A-Za-z0-9_][A-Za-z0-9_-]{0,63}(?:\\?[a-z][A-Za-z0-9_]{0,31}=[A-Za-z0-9._-]{1,64}(?:&[a-z][A-Za-z0-9_]{0,31}=[A-Za-z0-9._-]{1,64}){0,7})?|[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?#[A-Za-z_][A-Za-z0-9_]{0,63})$",
+      "description": "A skill function as slug#function, open: and a page of the panel, like open:/wallet, or open:page:<module>/<page>?k=v, a page the module declares with params sorted by key (at most 8, values of letters, digits, dots, dashes and underscores)."
     },
     "shotAction": {
       "type": "string",

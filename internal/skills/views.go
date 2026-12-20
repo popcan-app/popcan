@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -59,7 +61,7 @@ func checkSignals(v *scripthost.ViewSpec) string {
 }
 
 func checkViews(fns []scripthost.FnSpec) error {
-	n := 0
+	n, routes := 0, map[string]bool{}
 	for _, f := range fns {
 		v := f.View
 		if v == nil {
@@ -84,6 +86,21 @@ func checkViews(fns []scripthost.FnSpec) error {
 			return bad("only a widget has sizes")
 		case v.Kind == scripthost.ViewWidget && (len(v.Sizes) == 0 || len(sortedSet(v.Sizes)) != len(v.Sizes) || len(minus(v.Sizes, widgetdef.Sizes)) > 0):
 			return bad("its sizes are some of s, m, l and w, each once")
+		case v.Kind != scripthost.ViewPage && (v.Name != "" || v.Params != nil):
+			return bad("only a page has a name and params")
+		case v.Name != "" && !widgetdef.ValidPageName(v.Name):
+			return bad("its name is 1 to 64 letters, digits, dashes and underscores")
+		}
+		var le *widgetdef.LinkError
+		if err := widgetdef.ValidParams(v.Params); errors.As(err, &le) {
+			return bad("its params: " + le.Hint)
+		}
+		if v.Kind == scripthost.ViewPage {
+			route := routeOf(f.Name, v)
+			if routes[route] {
+				return bad("another page is also named " + truncate(route, 64))
+			}
+			routes[route] = true
 		}
 		if why := checkSignals(v); why != "" {
 			return bad(why)
@@ -146,8 +163,9 @@ func (s *Service) codeMoved(slug string) {
 // CallerView is Popcan drawing a view. It has no rights of its own: the view runs when the owner approved it.
 const CallerView = "view"
 
-// Render calls an approved view of main with nothing but reading the database and answers what it returned.
-func (s *Service) Render(ctx context.Context, slug, name string) (json.RawMessage, error) {
+// Render calls an approved view of main with nothing but reading the database and answers what it returned. A page
+// gets the params it is drawn with, which must be ones it declares.
+func (s *Service) Render(ctx context.Context, slug, name string, params map[string]string) (json.RawMessage, error) {
 	g, err := s.Authorize(ctx, Caller{Kind: CallerView}, slug, name)
 	if err != nil {
 		return nil, err
@@ -162,10 +180,29 @@ func (s *Service) Render(ctx context.Context, slug, name string) (json.RawMessag
 	if tree != g.Skill.TreeHash {
 		return nil, errUnread
 	}
-	return s.draw(ctx, slug, g, files, nil)
+	if len(params) > 0 {
+		if g.Function.View.Kind != scripthost.ViewPage {
+			return nil, fmt.Errorf("%w: only a page takes params", ErrInvalid)
+		}
+		l := widgetdef.Link{Module: slug, Page: g.Function.Route()}
+		for _, k := range slices.Sorted(maps.Keys(params)) {
+			l.Params = append(l.Params, widgetdef.Param{Key: k, Value: params[k]})
+		}
+		if _, err := widgetdef.ParseLink(l.String()); err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
+		}
+		if err := widgetdef.CheckParams(g.Function.View.Params, l); err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
+		}
+	}
+	return s.drawWith(ctx, slug, g, files, nil, params)
 }
 
 func (s *Service) draw(ctx context.Context, slug string, g Grant, files scripthost.Files, data scripthost.Module) (json.RawMessage, error) {
+	return s.drawWith(ctx, slug, g, files, data, nil)
+}
+
+func (s *Service) drawWith(ctx context.Context, slug string, g Grant, files scripthost.Files, data scripthost.Module, page map[string]string) (json.RawMessage, error) {
 	if s.deps.Data == nil {
 		return nil, scripthost.ErrUnavailable
 	}
@@ -174,10 +211,11 @@ func (s *Service) draw(ctx context.Context, slug string, g Grant, files scriptho
 		data = (&skillData{st: s.deps.Data, owner: owner, granted: g.Needs}).viewModule()
 	}
 	params := struct {
-		Config  json.RawMessage `json:"config,omitempty"`
-		Clock   *Clock          `json:"clock,omitempty"`
-		Weather any             `json:"weather,omitempty"`
-	}{}
+		Config  json.RawMessage   `json:"config,omitempty"`
+		Clock   *Clock            `json:"clock,omitempty"`
+		Weather any               `json:"weather,omitempty"`
+		Params  map[string]string `json:"params,omitempty"`
+	}{Params: page}
 	if v := g.Function.View; v != nil {
 		if v.Clock > 0 {
 			params.Clock = ClockAt(s.now().In(s.location(ctx)))
@@ -273,4 +311,54 @@ func WidgetID(slug string, f Function) string {
 
 func errIsView(name string) error {
 	return fmt.Errorf("%w: %s is a view: Popcan calls it when the skill's data or code changed; skills_dryrun shows what it answers", ErrInvalid, name)
+}
+
+func routeOf(name string, v *scripthost.ViewSpec) string {
+	if v.Name != "" {
+		return v.Name
+	}
+	return strings.TrimPrefix(name, "page_")
+}
+
+// Route is the name links open a page by: its own name, or the function's without page_.
+func (f Function) Route() string {
+	if f.View == nil {
+		return ""
+	}
+	return routeOf(f.Name, f.View)
+}
+
+// Page is the page a link or the panel names, by the name of its function or the one links use.
+func (sk Skill) Page(name string) (Function, bool) {
+	var byRoute *Function
+	for i, f := range sk.Functions {
+		if f.View == nil || f.View.Kind != scripthost.ViewPage {
+			continue
+		}
+		if f.Name == name {
+			return f, true
+		}
+		if byRoute == nil && f.Route() == name {
+			byRoute = &sk.Functions[i]
+		}
+	}
+	if byRoute == nil {
+		return Function{}, false
+	}
+	return *byRoute, true
+}
+
+// ErrNoPage is a link to a page the skill does not declare, or with params it does not take.
+var ErrNoPage = errors.New("skills: no such page")
+
+// PageLink finds the page a link opens and checks its params against the ones the page declares.
+func (sk Skill) PageLink(l widgetdef.Link) (Function, error) {
+	f, ok := sk.Page(l.Page)
+	if !ok || sk.Slug != l.Module {
+		return Function{}, fmt.Errorf("%w: %s has no page %s", ErrNoPage, l.Module, l.Page)
+	}
+	if err := widgetdef.CheckParams(f.View.Params, l); err != nil {
+		return Function{}, fmt.Errorf("%w: %w", ErrNoPage, err)
+	}
+	return f, nil
 }

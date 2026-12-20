@@ -156,7 +156,13 @@ func ownRefs(owner string, face *widgetdef.Face, blocks widgetdef.Blocks) error 
 		return nil
 	}
 	for _, a := range widgetdef.Actions(face, blocks) {
-		if _, page := widgetdef.OpenPage(a); page || a == widgetdef.ActionAnswer || widgetdef.ValidRun(a) {
+		if l, err := widgetdef.ParseLink(a); err == nil {
+			if l.IsPage() && l.Module != slug {
+				return fmt.Errorf("%w: a skill's widget opens only its own pages", ErrInvalid)
+			}
+			continue
+		}
+		if a == widgetdef.ActionAnswer || widgetdef.ValidRun(a) {
 			continue
 		}
 		if !strings.HasPrefix(a, slug+"#") {
@@ -191,6 +197,7 @@ func (w Widget) withoutSecrets() Widget {
 }
 
 type Service struct {
+	links  Links
 	writes sync.Mutex // one change of widgets and taps at a time
 	gone   map[string]int64
 	bell   bell
@@ -245,6 +252,28 @@ func (s *Service) SetPaused(p func(ctx context.Context, slug string) bool) { s.p
 
 func (s *Service) SetAssets(a AssetCheck) { s.assets = a }
 
+// Links checks that a link to a page names one its skill declares, with params the page takes.
+type Links func(ctx context.Context, l widgetdef.Link) error
+
+// SetLinks makes links to pages that no skill declares, or with params a page does not take, refused when saved.
+func (s *Service) SetLinks(l Links) { s.links = l }
+
+func (s *Service) checkLinks(ctx context.Context, face *widgetdef.Face, blocks widgetdef.Blocks) error {
+	if s.links == nil {
+		return nil
+	}
+	for _, a := range widgetdef.Actions(face, blocks) {
+		l, err := widgetdef.ParseLink(a)
+		if err != nil || !l.IsPage() {
+			continue
+		}
+		if err := s.links(ctx, l); err != nil {
+			return fmt.Errorf("%w: %w", ErrInvalid, err)
+		}
+	}
+	return nil
+}
+
 func New(q *db.Queries, now func() time.Time) *Service {
 	return &Service{q: q, now: now, gone: map[string]int64{}, tx: func(_ context.Context, fn func(*db.Queries) error) error { return fn(q) }}
 }
@@ -281,6 +310,9 @@ func (s *Service) checkParts(ctx context.Context, owner string, face *widgetdef.
 		return err
 	}
 	if err := ownRefs(owner, face, blocks); err != nil {
+		return err
+	}
+	if err := s.checkLinks(ctx, face, blocks); err != nil {
 		return err
 	}
 	if s.assets != nil {

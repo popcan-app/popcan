@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/views"
 	"github.com/popcan-app/popcan/internal/wallet"
 	"github.com/popcan-app/popcan/internal/weather"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 )
 
 // wireViews keeps what skills draw from their databases fresh (DECISIONS 149, 154). The panel reads only what is stored.
@@ -54,7 +56,15 @@ func (a *App) wireViews(ctx context.Context) {
 			}
 		})
 	}
-	ag.Pages = pages.New(pages.Deps{Q: a.Store.Q, Views: ag.Views, Skills: ag.Skills, Chats: pageChats{a}, Look: ag.Widgets.Look, Hide: a.hide, Now: time.Now, Changed: ag.Widgets.Ring})
+	ag.Pages = pages.New(pages.Deps{Q: a.Store.Q, Views: ag.Views, Skills: ag.Skills, Chats: pageChats{a}, Look: ag.Widgets.Look, Hide: a.hide, Now: time.Now, Changed: ag.Widgets.Ring, Pictures: ag.Assets})
+	ag.Widgets.SetLinks(func(ctx context.Context, l widgetdef.Link) error {
+		sk, err := ag.Skills.Get(ctx, l.Module)
+		if err != nil {
+			return fmt.Errorf("%w: %s has no page %s", skills.ErrNoPage, l.Module, l.Page)
+		}
+		_, err = sk.PageLink(l)
+		return err
+	})
 	a.wirePresses(ctx, onPage, ag.Pages)
 	pages.Register(a.API, ag.Pages)
 	ag.Data.OnChange(ag.Views.DataChanged)

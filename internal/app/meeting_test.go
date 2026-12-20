@@ -187,7 +187,7 @@ func TestAHookWritesAndTheViewsFollow(t *testing.T) {
 	}
 	e.until("the widget and the page show what the hook wrote", func() bool { return shows("Private words") })
 
-	page, err := e.a.Agents.Pages.Get(ctx, "com-example-shop", "page_seen")
+	page, err := e.a.Agents.Pages.Get(ctx, "com-example-shop", "page_seen", "")
 	if err != nil || page.Page == nil {
 		t.Fatalf("%+v %v", page, err)
 	}

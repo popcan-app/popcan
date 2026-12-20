@@ -14,13 +14,13 @@ import {
   SelectTrigger,
   SegmentedControl,
   SegmentedControlItem,
+  MarkdownView,
 } from "@popcan/ui"
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { a11yFixAdd, devicesA11yReader, type DeviceReaderForm } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { announce } from "../lib/announcer"
-import { MarkdownView } from "../lib/markdown-view"
 import type { A11yMirror } from "../lib/use-a11y-mirror"
 import { useQuery } from "../lib/use-query"
 import { speak } from "../lib/voice-speak"
@@ -272,7 +272,7 @@ export function ReaderView({ display }: { display: number }) {
         </Button>
       </div>
       {page.truncated ? <p className="text-xs text-muted-foreground">{t("a11y.reader.truncated")}</p> : null}
-      <MarkdownView text={page.markdown} />
+      <MarkdownView {...kitProps.markdownView} headingAs="h2" text={page.markdown} />
       {page.forms.length > 0 ? (
         <section className="grid gap-2" aria-label={t("a11y.reader.forms")}>
           <h3 className="text-sm font-semibold">{t("a11y.reader.forms")}</h3>

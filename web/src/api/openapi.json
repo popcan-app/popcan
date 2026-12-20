@@ -14197,7 +14197,9 @@
               "failed",
               "lost",
               "denied",
-              "agent"
+              "agent",
+              "picture",
+              "no_code"
             ],
             "type": "string"
           },
@@ -14219,7 +14221,7 @@
         "additionalProperties": false,
         "properties": {
           "action": {
-            "description": "The skill function a button runs",
+            "description": "The skill function a button runs, or the one a capture gives the picture to",
             "type": "string"
           },
           "alt": {
@@ -14258,6 +14260,15 @@
             "description": "2 or 3, for a heading",
             "format": "int64",
             "type": "integer"
+          },
+          "mode": {
+            "description": "What a capture asks for",
+            "enum": [
+              "document",
+              "qr",
+              "photo"
+            ],
+            "type": "string"
           },
           "params": {
             "additionalProperties": {},
@@ -14305,7 +14316,8 @@
               "tabs",
               "image",
               "button",
-              "ask"
+              "ask",
+              "capture"
             ],
             "type": "string"
           },
@@ -14466,6 +14478,11 @@
             "pattern": "^[A-Za-z0-9_-]+$",
             "type": "string"
           },
+          "params": {
+            "description": "The params the page was opened with, as k=v\u0026k=v sorted by key",
+            "maxLength": 1024,
+            "type": "string"
+          },
           "rows": {
             "description": "The keys of the picked rows, for a button with from",
             "items": {},
@@ -14528,6 +14545,11 @@
             "pattern": "^[A-Za-z0-9_-]+$",
             "type": "string"
           },
+          "params": {
+            "description": "The params the page was opened with, as k=v\u0026k=v sorted by key",
+            "maxLength": 1024,
+            "type": "string"
+          },
           "rows": {
             "description": "The keys of the picked rows, for an ask with from",
             "items": {},
@@ -14577,6 +14599,10 @@
             "$ref": "#/components/schemas/Page",
             "description": "Absent when it was never drawn"
           },
+          "params": {
+            "description": "The params it was opened with, as k=v\u0026k=v sorted by key",
+            "type": "string"
+          },
           "paused": {
             "description": "Its skill is paused: the page is not drawn again and its buttons do nothing",
             "type": "boolean"
@@ -14606,6 +14632,10 @@
           "title": {
             "description": "The page's own, or its name while it was never drawn",
             "type": "string"
+          },
+          "waiting": {
+            "description": "It was never drawn with these params; the server draws it soon and says so like for any page drawn again",
+            "type": "boolean"
           },
           "weather": {
             "description": "It shows the weather",
@@ -15127,6 +15157,13 @@
           "skill": {
             "type": "string"
           },
+          "warnings": {
+            "description": "Advice on what it drew, such as a tap whose function needs words or a picture first",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "weather": {
             "description": "It shows the weather",
             "type": "boolean"
@@ -15265,6 +15302,33 @@
         "required": [
           "holder",
           "surface"
+        ],
+        "type": "object"
+      },
+      "Resolved": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "page",
+              "route"
+            ],
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "path": {
+            "description": "The panel's path, without the params",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "path"
         ],
         "type": "object"
       },
@@ -19114,6 +19178,11 @@
             "$ref": "#/components/schemas/RowOrder",
             "description": "Absent for the order of the view"
           },
+          "params": {
+            "description": "For a page opened with params: them as k=v\u0026k=v, sorted by key",
+            "maxLength": 1024,
+            "type": "string"
+          },
           "parent": {
             "description": "The key of the row whose child table is opened"
           },
@@ -20293,6 +20362,31 @@
               "page"
             ],
             "type": "string"
+          },
+          "name": {
+            "description": "For a page: the name links open it by, when it is not the function's",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "description": "\"text\" for any short value, or the values it takes",
+              "oneOf": [
+                {
+                  "enum": [
+                    "text"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              ]
+            },
+            "description": "For a page: the params links may carry, each \"text\" or a list of values",
+            "type": "object"
           },
           "sizes": {
             "items": {
@@ -39104,6 +39198,61 @@
         ]
       }
     },
+    "/api/v1/open/resolve": {
+      "get": {
+        "operationId": "open-resolve",
+        "parameters": [
+          {
+            "description": "An open: action, like open:page:docs/scan?mode=qr or open:/wallet",
+            "explode": false,
+            "in": "query",
+            "name": "t",
+            "required": true,
+            "schema": {
+              "description": "An open: action, like open:page:docs/scan?mode=qr or open:/wallet",
+              "maxLength": 1024,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Resolved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.read"
+            ]
+          }
+        ],
+        "summary": "Where a link of a widget leads: a page of a skill with its params, or a page of the panel",
+        "tags": [
+          "Pages"
+        ]
+      }
+    },
     "/api/v1/pages": {
       "get": {
         "operationId": "pages-list",
@@ -39167,6 +39316,17 @@
             "required": true,
             "schema": {
               "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The params it is opened with, as k=v\u0026k=v sorted by key",
+            "explode": false,
+            "in": "query",
+            "name": "params",
+            "schema": {
+              "description": "The params it is opened with, as k=v\u0026k=v sorted by key",
+              "maxLength": 1024,
               "type": "string"
             }
           }
@@ -39275,6 +39435,118 @@
           }
         ],
         "summary": "Open a chat with the agent about picked rows of a page (owner session only)",
+        "tags": [
+          "Pages"
+        ]
+      }
+    },
+    "/api/v1/pages/{skill}/{name}/capture": {
+      "post": {
+        "operationId": "pages-capture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "skill",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The params the page was opened with, as k=v\u0026k=v sorted by key",
+            "explode": false,
+            "in": "query",
+            "name": "params",
+            "schema": {
+              "description": "The params the page was opened with, as k=v\u0026k=v sorted by key",
+              "maxLength": 1024,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The tap of the capture block",
+            "explode": false,
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "description": "The tap of the capture block",
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[a-z2-7]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Made anew for every picture and sent again with a retry",
+            "explode": false,
+            "in": "query",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "Made anew for every picture and sent again with a retry",
+              "maxLength": 64,
+              "minLength": 16,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageAnswer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "data.write"
+            ]
+          }
+        ],
+        "summary": "Give a picture to the capture block of a page: it is kept as an asset of the skill, its codes are read and the block's function gets them (owner session only)",
         "tags": [
           "Pages"
         ]

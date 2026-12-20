@@ -166,6 +166,9 @@ type ViewSpec struct {
 	Weather bool            `json:"weather,omitempty" doc:"Given the weather and drawn again when it changes"`
 	TTL     int             `json:"ttl,omitempty" doc:"Drawn again after so many minutes at the latest"`
 	Config  json.RawMessage `json:"config,omitempty" doc:"The settings of the view with their defaults"`
+	Name    string          `json:"name,omitempty" doc:"For a page: the name links open it by, when it is not the function's"`
+	// Params are what a page may be opened with; links that carry others are refused.
+	Params PageParams `json:"params,omitempty" doc:"For a page: the params links may carry, each \"text\" or a list of values"`
 }
 
 // Database is what defineDatabase declares: the file, its migrations in order and the columns the code expects.

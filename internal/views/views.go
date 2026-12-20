@@ -55,7 +55,7 @@ const (
 type Skills interface {
 	Get(ctx context.Context, slug string) (skills.Skill, error)
 	List(ctx context.Context) ([]skills.Skill, error)
-	Render(ctx context.Context, slug, name string) (json.RawMessage, error)
+	Render(ctx context.Context, slug, name string, params map[string]string) (json.RawMessage, error)
 }
 
 type Deps struct {
@@ -97,6 +97,9 @@ type Service struct {
 	slow *capacity.Sem
 	// parked holds the skills whose slow views wait for the slow lane, as dirty does.
 	parked map[string]bool
+
+	// wanted are the params pages were asked for and are not drawn with yet.
+	wanted map[pageKey]map[string]bool
 
 	use     use
 	tickCap int
@@ -479,6 +482,8 @@ type view struct {
 	code string
 	// signals are the clock and the weather it is drawn with, empty for a view that declares none.
 	signals string
+	// variant is the params of a page as a query, the size its row is kept under; empty for none.
+	variant string
 }
 
 func (v view) key() string { return v.code + ":" + v.data }
@@ -526,6 +531,14 @@ func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.Rend
 			v.rows = nil
 		}
 		delete(byName, f.Name)
+		if f.View.Kind == scripthost.ViewPage {
+			pages, stale := s.variants(sk, v)
+			if err := s.dropVariants(ctx, stale); err != nil {
+				return err
+			}
+			list = append(list, pages...)
+			continue
+		}
 		list = append(list, v)
 	}
 	if !pending {
@@ -568,7 +581,9 @@ func (s *Service) drawSkill(ctx context.Context, sk skills.Skill, rows []db.Rend
 			return err
 		}
 		now, err := s.Q.ListSkillViews(ctx, sk.Slug)
-		list[i].rows = slices.DeleteFunc(now, func(r db.RenderedView) bool { return r.Name != list[i].Name })
+		list[i].rows = slices.DeleteFunc(now, func(r db.RenderedView) bool {
+			return r.Name != list[i].Name || list[i].View.Kind == scripthost.ViewPage && r.Size != list[i].variant
+		})
 		return err
 	}
 	for i, v := range list {
@@ -709,7 +724,7 @@ func (s *Service) draw(ctx context.Context, v view, all []view, moved, last bool
 		}
 		return errParked
 	}
-	raw, err := s.Skills.Render(ctx, v.slug, v.Name)
+	raw, err := s.Skills.Render(ctx, v.slug, v.Name, v.params())
 	if err == nil {
 		// What was read may be newer than the version taken before it, and then the next pass draws it once more.
 		err = s.publish(ctx, v, raw, all)
@@ -743,7 +758,7 @@ func (s *Service) sameSizes(v view) bool {
 	}
 	want := slices.Clone(v.View.Sizes)
 	if len(want) == 0 {
-		want = []string{""}
+		want = []string{v.variant}
 	}
 	slices.Sort(have)
 	slices.Sort(want)
@@ -862,7 +877,7 @@ func (s *Service) fail(ctx context.Context, v view, why string) error {
 		sizes = append(sizes, r.Size)
 	}
 	if len(sizes) == 0 {
-		sizes = append(sizes, "")
+		sizes = append(sizes, v.variant)
 		if len(v.View.Sizes) > 0 {
 			sizes[0] = v.View.Sizes[0]
 		}

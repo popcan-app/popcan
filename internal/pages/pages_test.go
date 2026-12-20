@@ -97,6 +97,7 @@ func (c chats) Start(_ context.Context, _, text string) (string, error) { return
 
 type env struct {
 	*pages.Service
+	st    *store.Store
 	f     *fakes
 	now   time.Time
 	views *views.Service
@@ -113,7 +114,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	e := &env{f: &fakes{}, now: time.Unix(1_800_000_000, 0)}
+	e := &env{st: st, f: &fakes{}, now: time.Unix(1_800_000_000, 0)}
 	now := func() time.Time { return e.now }
 	e.data = agentdata.New(t.TempDir(), now)
 	t.Cleanup(func() { _ = e.data.Close() })
@@ -155,7 +156,7 @@ func (e *env) order(t *testing.T, id, shop string) {
 
 func (e *env) look(t *testing.T) pages.PageShown {
 	t.Helper()
-	p, err := e.Get(t.Context(), "shop", "page_orders")
+	p, err := e.Get(t.Context(), "shop", "page_orders", "")
 	if err != nil || p.Page == nil {
 		t.Fatalf("%v %+v", err, p)
 	}

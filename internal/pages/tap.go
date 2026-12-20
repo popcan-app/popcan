@@ -53,6 +53,7 @@ var (
 
 // PagePress is one press of a button, as its viewer saw it, with a key of its own, so that the same one sent twice acts once.
 type PagePress struct {
+	Params string                     `json:"params,omitempty" maxLength:"1024" doc:"The params the page was opened with, as k=v&k=v sorted by key"`
 	Action string                     `json:"action" minLength:"16" maxLength:"16" pattern:"^[a-z2-7]+$" doc:"The tap of the button"`
 	Key    string                     `json:"key" minLength:"16" maxLength:"64" pattern:"^[A-Za-z0-9_-]+$" doc:"Made anew for every press and sent again with a retry"`
 	Rows   []any                      `json:"rows,omitempty" maxItems:"50" doc:"The keys of the picked rows, for a button with from"`
@@ -61,6 +62,7 @@ type PagePress struct {
 
 // PageQuestion is what the owner asks the agent about picked rows.
 type PageQuestion struct {
+	Params string `json:"params,omitempty" maxLength:"1024" doc:"The params the page was opened with, as k=v&k=v sorted by key"`
 	Action string `json:"action" minLength:"16" maxLength:"16" pattern:"^[a-z2-7]+$" doc:"The tap of the ask block"`
 	Key    string `json:"key" minLength:"16" maxLength:"64" pattern:"^[A-Za-z0-9_-]+$" doc:"Made anew for every question and sent again with a retry"`
 	Rows   []any  `json:"rows,omitempty" maxItems:"50" doc:"The keys of the picked rows, for an ask with from"`
@@ -70,7 +72,7 @@ type PageQuestion struct {
 // PageAnswer says what a press or a question did. The page is read again for how it is now.
 type PageAnswer struct {
 	Outcome  string `json:"outcome" enum:"done,started,confirm,open,asked,stale,refused"`
-	Reason   string `json:"reason,omitempty" enum:"changed,input,limit,not_approved,paused,busy,gone,failed,lost,denied,agent" doc:"Why nothing was done"`
+	Reason   string `json:"reason,omitempty" enum:"changed,input,limit,not_approved,paused,busy,gone,failed,lost,denied,agent,picture,no_code" doc:"Why nothing was done"`
 	Repeated bool   `json:"repeated,omitempty" doc:"This press had already come; it was not done again"`
 	Run      string `json:"run,omitempty" doc:"The run the press started"`
 	Inbox    string `json:"inbox,omitempty" doc:"The Inbox item where the owner confirms the payment"`
@@ -95,7 +97,7 @@ func sumOf(v any) string {
 }
 
 // begin finds what was pressed. It answers early when the same key came before, or when nothing can be done.
-func (s *Service) begin(ctx context.Context, slug, name, action, key, sum string, ask bool, rows []any) (PageInfo, pagedef.Tap, []map[string]any, *PageAnswer, error) {
+func (s *Service) begin(ctx context.Context, slug, name, query, action, key, sum string, ask bool, rows []any) (PageInfo, pagedef.Tap, []map[string]any, *PageAnswer, error) {
 	fail := func(a *PageAnswer, err error) (PageInfo, pagedef.Tap, []map[string]any, *PageAnswer, error) {
 		return PageInfo{}, pagedef.Tap{}, nil, a, err
 	}
@@ -113,7 +115,11 @@ func (s *Service) begin(ctx context.Context, slug, name, action, key, sum string
 	if !errors.Is(err, sql.ErrNoRows) {
 		return fail(nil, err)
 	}
-	info, page, taps, err := s.shown(ctx, slug, name)
+	info, page, taps, err := s.shown(ctx, slug, name, query)
+	if errors.Is(err, ErrNotFound) && query != "" {
+		a := refused(widgets.ReasonChanged)
+		return fail(&a, nil)
+	}
 	if err != nil {
 		return fail(nil, err)
 	}
@@ -126,7 +132,7 @@ func (s *Service) begin(ctx context.Context, slug, name, action, key, sum string
 		a := refused(widgets.ReasonChanged)
 		return fail(&a, nil)
 	}
-	picked, reason, err := s.picked(ctx, info, page, taps[i].From, rows)
+	picked, reason, err := s.picked(ctx, info, query, page, taps[i].From, rows)
 	if err != nil {
 		return fail(nil, err)
 	}
@@ -142,13 +148,20 @@ func (s *Service) Press(ctx context.Context, slug, name string, in PagePress) (P
 	ctx = context.WithoutCancel(ctx)
 	s.writes.Lock()
 	defer s.writes.Unlock()
+	name, query, err := s.Open(ctx, slug, name, in.Params)
+	if err != nil {
+		return PageAnswer{}, err
+	}
 	sum := sumOf([]any{in.Action, in.Rows, in.Fields})
-	info, t, _, early, err := s.begin(ctx, slug, name, in.Action, in.Key, sum, false, in.Rows)
+	info, t, _, early, err := s.begin(ctx, slug, name, query, in.Action, in.Key, sum, false, in.Rows)
 	if err != nil || early != nil {
 		return valueOf(early), err
 	}
 	if t.Open != "" {
 		return PageAnswer{Outcome: widgets.OutcomeOpen, Open: t.Open}, nil
+	}
+	if t.Capture != "" {
+		return refused(widgets.ReasonInput), nil
 	}
 	fields, ok := widgets.FieldValues(t.Fields, in.Fields)
 	if !ok {
@@ -160,8 +173,13 @@ func (s *Service) Press(ctx context.Context, slug, name string, in PagePress) (P
 	if t.From != "" {
 		params[pagedef.PickedParam] = in.Rows
 	}
-	raw, err := json.Marshal(params)
-	if err != nil || len(raw) > maxInput {
+	return s.start(ctx, info, t, db.InsertPageTapParams{Skill: slug, Page: name, Key: in.Key, Sum: sum}, params)
+}
+
+// start runs the function of a tap with params, or asks the owner first when it pays. row names the press.
+func (s *Service) start(ctx context.Context, info PageInfo, t pagedef.Tap, row db.InsertPageTapParams, params map[string]any) (PageAnswer, error) {
+	raw, _ := json.Marshal(params)
+	if raw == nil || len(raw) > maxInput {
 		return refused(widgets.ReasonInput), nil
 	}
 	if s.runner == nil {
@@ -171,7 +189,7 @@ func (s *Service) Press(ctx context.Context, slug, name string, in PagePress) (P
 	if err != nil {
 		return refused(widgets.ReasonOf(err)), nil
 	}
-	row := db.InsertPageTapParams{ID: ids.New("ptap_"), Skill: slug, Page: name, Key: in.Key, Action: t.ID, Sum: sum, Status: tapStarted, Ref: t.Action, At: s.Now().Unix()}
+	row.ID, row.Action, row.Status, row.Ref, row.At = ids.New("ptap_"), t.ID, tapStarted, t.Action, s.Now().Unix()
 	if fn.Pays {
 		return s.askToPay(ctx, info, t, row, fn, raw)
 	}
@@ -382,8 +400,12 @@ func (s *Service) Ask(ctx context.Context, slug, name string, in PageQuestion) (
 	}
 	s.writes.Lock()
 	defer s.writes.Unlock()
+	name, query, err := s.Open(ctx, slug, name, in.Params)
+	if err != nil {
+		return PageAnswer{}, err
+	}
 	sum := sumOf([]any{in.Action, in.Rows, text})
-	info, t, rows, early, err := s.begin(ctx, slug, name, in.Action, in.Key, sum, true, in.Rows)
+	info, t, rows, early, err := s.begin(ctx, slug, name, query, in.Action, in.Key, sum, true, in.Rows)
 	if err != nil || early != nil {
 		return valueOf(early), err
 	}

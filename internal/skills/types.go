@@ -211,7 +211,7 @@ const Declarations = `declare module "popcan" {
   export type WidgetAccent = "primary" | "brand" | "agent" | "ok" | "warn" | "danger"
   /** A skill function as "slug#function". */
   export type WidgetAction = string
-  /** A skill function, or open: and a page of the panel. */
+  /** A skill function, open: and a page of the panel, or open:page:<slug>/<page>?k=v with a page of the same skill and params it declares, sorted by key. */
   export type WidgetOpen = WidgetAction | "open:/achievements" | "open:/backups" | "open:/calendar" | "open:/contacts" | "open:/inbox" | "open:/settings" | "open:/stash" | "open:/support" | "open:/wallet"
   /** A skill function, or "answer": what the owner says is kept in answers of list(). */
   export type WidgetAsk = WidgetAction | "answer"
