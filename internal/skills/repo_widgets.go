@@ -7,6 +7,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/object"
+
 	"github.com/popcan-app/popcan/internal/workspace"
 )
 
@@ -42,18 +45,26 @@ func (r *Repo) looseWidgets() error {
 
 // moveLoose is the tree with widgets/ holding only widget modules.
 func moveLoose(t workspace.Tree) (workspace.Tree, bool) {
+	return movePlanned(t, planLoose(t))
+}
+
+// planLoose says where each loose path of widgets/ in t goes.
+func planLoose(t workspace.Tree) map[string]string {
 	taken := map[string]bool{}
 	for _, m := range t.Modules() {
 		taken[m.Slug] = true
 	}
-	next := maps.Clone(t)
-	moved := false
+	used := map[string]bool{}
+	for p := range t {
+		used[p] = true
+	}
+	plan := map[string]string{}
 	away := func(p, rest string) {
 		to := workspace.Shared + "/" + workspace.Widgets + "/" + rest
-		for n := 2; next[to] != (workspace.Blob{}); n++ {
+		for n := 2; used[to]; n++ {
 			to = workspace.Shared + "/" + workspace.Widgets + "/" + strconv.Itoa(n) + "-" + rest
 		}
-		next[to] = t[p]
+		used[to], plan[p] = true, to
 	}
 	for _, p := range slices.Sorted(maps.Keys(t)) {
 		rest, ok := strings.CutPrefix(p, workspace.Widgets+"/")
@@ -67,22 +78,91 @@ func moveLoose(t workspace.Tree) (workspace.Tree, bool) {
 					continue
 				}
 			}
-			delete(next, p)
 			away(p, rest)
-			moved = true
 			continue
 		}
-		delete(next, p)
-		moved = true
 		if stem, ok := strings.CutSuffix(rest, ".tsx"); ok && !strings.HasSuffix(stem, ".test") {
 			slug := freeSlug(stem, taken)
 			taken[slug] = true
-			next[workspace.Widgets+"/"+slug+"/"+workspace.WidgetEntry] = t[p]
+			plan[p] = workspace.Widgets + "/" + slug + "/" + workspace.WidgetEntry
 			continue
 		}
 		away(p, rest)
 	}
+	return plan
+}
+
+// movePlanned moves the paths of plan that t has.
+func movePlanned(t workspace.Tree, plan map[string]string) (workspace.Tree, bool) {
+	next := maps.Clone(t)
+	moved := false
+	for from, to := range plan {
+		if b, ok := t[from]; ok {
+			delete(next, from)
+			next[to], moved = b, true
+		}
+	}
 	return next, moved
+}
+
+// looseDrafts moves what lies loose in widgets/ in every draft the same way, on both of its sides, so that a draft
+// begun before the move still stands on main. Paths both sides have go to the same place.
+func (r *Repo) looseDrafts() error {
+	actors, err := r.draftActors()
+	if err != nil {
+		return err
+	}
+	for _, actor := range actors {
+		ref, err := r.r.Storer.Reference(draftRefName(actor))
+		if err != nil {
+			return ErrStorage
+		}
+		c, err := r.r.CommitObject(ref.Hash())
+		if err != nil || c.NumParents() != 1 {
+			continue
+		}
+		p, err := c.Parent(0)
+		if err != nil {
+			return ErrStorage
+		}
+		base, err := r.tree(p.TreeHash)
+		if err != nil {
+			return err
+		}
+		mine, err := r.tree(c.TreeHash)
+		if err != nil {
+			return err
+		}
+		both := maps.Clone(base)
+		maps.Copy(both, mine)
+		plan := planLoose(both)
+		nextBase, a := movePlanned(base, plan)
+		nextMine, b := movePlanned(mine, plan)
+		if !a && !b {
+			continue
+		}
+		from, err := r.rewrite(p, nextBase)
+		if err != nil {
+			return err
+		}
+		h, err := r.rewrite(c, nextMine, from)
+		if err != nil {
+			return err
+		}
+		if err := r.r.Storer.SetReference(plumbing.NewHashReference(ref.Name(), h)); err != nil {
+			return ErrStorage
+		}
+	}
+	return nil
+}
+
+// rewrite is c with tree t and parents, as its author wrote it.
+func (r *Repo) rewrite(c *object.Commit, t workspace.Tree, parents ...plumbing.Hash) (plumbing.Hash, error) {
+	h, err := r.writeTree(t)
+	if err != nil {
+		return h, err
+	}
+	return r.writeObject(&object.Commit{Author: c.Author, Committer: c.Committer, Message: c.Message, TreeHash: h, ParentHashes: parents}, plumbing.CommitObject)
 }
 
 // freeSlug is a slug for a loose widget named name that no module has yet.

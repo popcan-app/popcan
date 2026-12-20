@@ -296,7 +296,7 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 	run := TestRun{Results: []scripthost.TestOutcome{}, RanAt: s.now().Unix()}
 	names := make([]string, 0)
 	for n := range files {
-		if (strings.HasSuffix(n, ".test.ts") || strings.HasSuffix(n, ".test.tsx")) && !strings.HasPrefix(n, workspace.SharedUp) {
+		if isTestFile(files, n) {
 			names = append(names, n)
 		}
 	}
@@ -315,7 +315,7 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 		maps.Copy(mods, declareModules())
 		mods["hooks"], mods["task"], mods["agent"] = testHooksModule(files), testTaskModule(files), testAgentModule()
 		maps.Copy(mods, testCommModules(files))
-		env := scripthost.Env{Modules: mods, Granted: []string{"*"}, Now: fixedTestClock, Limits: scripthost.Limits{Timeout: testTimeout}, Run: testRun(files)}
+		env := scripthost.Env{Modules: mods, Granted: []string{"*"}, Now: fixedTestClock, Limits: scripthost.Limits{Timeout: testTimeout}, Run: testRun(files), Slug: slug}
 		res, err := s.host.Test(ctx, files, n, env)
 		done()
 		cleared()
@@ -333,6 +333,14 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 	}
 	run.Results = append(run.Results, s.tapeOutcomes(ctx, slug, files)...)
 	return run, nil
+}
+
+// isTestFile picks the tests of a skill, *.test.ts(x), and in a widget module also its test.ts(x).
+func isTestFile(files scripthost.Files, n string) bool {
+	if strings.HasPrefix(n, workspace.SharedUp) {
+		return false
+	}
+	return strings.HasSuffix(n, ".test.ts") || strings.HasSuffix(n, ".test.tsx") || isModule(files) && (n == "test.ts" || n == "test.tsx")
 }
 
 func failedTests(r TestRun) []string {

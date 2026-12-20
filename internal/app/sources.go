@@ -23,7 +23,7 @@ func (a *App) wireSources(ctx context.Context) {
 			w, loc := a.upkeepWindow(bg)
 			return w.Next(t.In(loc))
 		},
-		Held: a.Upkeep.Holding, Retry: repair.RetryDelay,
+		Held: a.Upkeep.Holding, Retry: repair.RetryDelay, Limit: a.Capacity.Limit,
 		Changed: func(slug string) {
 			if ag.Views != nil {
 				ag.Views.Touch(slug)
@@ -31,6 +31,7 @@ func (a *App) wireSources(ctx context.Context) {
 		},
 	})
 	ag.Skills.SetSources(ag.Sources)
+	ag.Runs.OnFinish(ag.Sources.Finished)
 	ag.Skills.OnDelete(skills.DeleteHook{Delete: ag.Sources.Forget})
 	ag.Sources.Start(ctx, sourceTick)
 	a.closers = append(a.closers, ag.Sources.Close)

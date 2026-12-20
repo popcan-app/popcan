@@ -44,6 +44,14 @@ func problemText(err error) string {
 	return scripthost.ProblemMessage(msg)
 }
 
+// entryOf is the file a problem of the whole code is shown at: index.tsx of a widget module, else index.ts.
+func entryOf(files scripthost.Files) string {
+	if isModule(files) {
+		return workspace.WidgetEntry
+	}
+	return workspace.Entry
+}
+
 func numbered(ps []scripthost.Problem) []CodeProblem {
 	ps = scripthost.SortProblems(ps)
 	out := make([]CodeProblem, 0, len(ps))
@@ -63,7 +71,7 @@ func (s *Service) problems(ctx context.Context, files scripthost.Files, err erro
 		return he.Problems
 	}
 	if cerr != nil {
-		return []scripthost.Problem{{File: "index.ts", Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: problemText(cerr)}}
+		return []scripthost.Problem{{File: entryOf(files), Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: problemText(cerr)}}
 	}
 	ps := s.host.Lint(ctx, files)
 	if err != nil {
@@ -78,7 +86,7 @@ func (s *Service) problems(ctx context.Context, files scripthost.Files, err erro
 		case errors.Is(err, scripthost.ErrCompile) && !hasError:
 			ps = append(ps, scripthost.ProblemsOf(err)...)
 		case !errors.Is(err, scripthost.ErrCompile):
-			ps = append(ps, scripthost.Problem{File: "index.ts", Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: problemText(err)})
+			ps = append(ps, scripthost.Problem{File: entryOf(files), Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: problemText(err)})
 		}
 	}
 	return ps
@@ -99,7 +107,7 @@ func (s *Service) CheckProblems(ctx context.Context, files scripthost.Files) (Me
 			found, terr := s.types.Check(ctx, out)
 			found = placedProblems(found, back)
 			if terr != nil {
-				found = []scripthost.Problem{{File: "index.ts", Line: 1, Column: 1, Severity: scripthost.SeverityWarning, Message: "The type check did not run: " + problemText(terr)}}
+				found = []scripthost.Problem{{File: entryOf(files), Line: 1, Column: 1, Severity: scripthost.SeverityWarning, Message: "The type check did not run: " + problemText(terr)}}
 			}
 			ps = append(ps, hintImports(found)...)
 		}
@@ -163,7 +171,7 @@ func (s *Service) SetTypeScript(bin string) {
 func (s *Service) lint(ctx context.Context, files scripthost.Files, meta Meta, fns []scripthost.FnSpec) []scripthost.Problem {
 	found, err := s.host.Analyze(ctx, files, s.lintSpec(meta, fns))
 	if err != nil {
-		return []scripthost.Problem{{File: "index.ts", Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: "The code could not be analyzed: " + problemText(err)}}
+		return []scripthost.Problem{{File: entryOf(files), Line: 1, Column: 1, Severity: scripthost.SeverityError, Message: "The code could not be analyzed: " + problemText(err)}}
 	}
 	return found
 }

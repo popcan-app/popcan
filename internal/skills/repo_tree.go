@@ -579,7 +579,7 @@ func (r *Repo) layout(c *object.Commit) error {
 }
 
 // Layout brings a repository from before the workspace to its folders and its one draft per actor,
-// and what lies loose in widgets/ into widget modules.
+// and what lies loose in widgets/ into widget modules, on main and in every draft.
 // apps names the app of each skill that has one. It does nothing the second time, and goes on where
 // a run cut short stopped.
 func (r *Repo) Layout(apps map[string]string) error {
@@ -604,5 +604,8 @@ func (r *Repo) Layout(apps map[string]string) error {
 			return err
 		}
 	}
-	return r.importDrafts()
+	if err := r.importDrafts(); err != nil {
+		return err
+	}
+	return r.looseDrafts()
 }

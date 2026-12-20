@@ -470,7 +470,7 @@ func (s *Service) Replay(ctx context.Context, files scripthost.Files, t *Tape) R
 	if len(params) == 0 {
 		params = json.RawMessage("{}")
 	}
-	env := scripthost.Env{Modules: mods, Granted: []string{"*"}, Now: r.now, Limits: scripthost.Limits{Timeout: testTimeout}, Run: r.run()}
+	env := scripthost.Env{Modules: mods, Granted: []string{"*"}, Now: r.now, Limits: scripthost.Limits{Timeout: testTimeout}, Run: r.run(), Slug: slug}
 	_, cerr := s.host.Call(ctx, files, "index.ts", fn, params, true, env)
 	if cerr == nil {
 		r.finished()

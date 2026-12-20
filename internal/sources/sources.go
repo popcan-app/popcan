@@ -8,8 +8,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"sync"
@@ -26,6 +28,8 @@ import (
 const (
 	// MaxPerTick is how many sources start in one pass, the earliest first; the rest wait for the next pass.
 	MaxPerTick = 8
+	// InFlight is how many runs of sources wait or run at once when Deps.Limit is not set; with it, that many.
+	InFlight = 2
 	// Busy is the wait before a source that found the queue full is tried again.
 	Busy     = time.Minute
 	maxError = 400
@@ -33,6 +37,8 @@ const (
 
 type Skills interface {
 	List(ctx context.Context) ([]skills.Skill, error)
+	// SourceConfig names the settings the sources of a module get (skills.Service.SourceConfig).
+	SourceConfig(ctx context.Context, sk skills.Skill) string
 }
 
 type Runs interface {
@@ -58,8 +64,10 @@ type Deps struct {
 	Retry func(seed, key string, attempt int) time.Duration
 	// Changed is called when what a module's views read changed (views.Service.Touch).
 	Changed func(slug string)
-	// Hide masks the values of the Stash in the reason a source failed for.
+	// Hide masks the values of the Stash in what a source answered and in the reason it failed for.
 	Hide func([]byte) []byte
+	// Limit is how many jobs the host runs at once (capacity.Service.Limit): sources never take more of the run queue.
+	Limit func() int
 }
 
 type Service struct {
@@ -67,6 +75,13 @@ type Service struct {
 	mu   sync.Mutex
 	stop context.CancelFunc
 	wg   sync.WaitGroup
+
+	state sync.Mutex
+	// kept are the runs whose end Keep already stored; Finished stores the others.
+	kept map[string]bool
+	// specs are the specs of the sources by ref, as the last pass or drawing saw them.
+	specs map[string]scripthost.SourceSpec
+	last  time.Time
 }
 
 func New(d Deps) *Service {
@@ -85,16 +100,16 @@ func New(d Deps) *Service {
 	if d.Changed == nil {
 		d.Changed = func(string) {}
 	}
-	return &Service{d: d}
+	return &Service{d: d, kept: map[string]bool{}, specs: map[string]scripthost.SourceSpec{}}
 }
 
 // Ref is how a run names a source.
 func Ref(slug, name string) string { return slug + "#" + name }
 
 type due struct {
-	slug, name string
-	spec       scripthost.SourceSpec
-	at         int64
+	slug, name, ranWith string
+	spec                scripthost.SourceSpec
+	at                  int64
 }
 
 // Next is the regular time of a source after t: its every with the phase of its ref.
@@ -106,8 +121,9 @@ func (s *Service) Next(spec scripthost.SourceSpec, ref string, t time.Time) time
 	return e.Next(t.In(s.d.Zone()), s.d.Seed(), ref, s.d.Window)
 }
 
-// Tick starts the sources that are due: approved sources of active modules never run, whose code changed since
-// their last try, or whose time came. It answers how many started.
+// Tick starts the sources that are due: approved sources of active modules nobody edits now that never ran, whose
+// code or settings changed since their last try, or whose time came. The earliest go first, and never more than
+// the host's limit of jobs of them wait or run at once. It answers how many started.
 func (s *Service) Tick(ctx context.Context) int {
 	if s.d.Held != nil && s.d.Held() {
 		return 0
@@ -129,25 +145,47 @@ func (s *Service) Tick(ctx context.Context) int {
 	now := s.d.Now()
 	var list []due
 	live := map[string]bool{}
+	specs := map[string]scripthost.SourceSpec{}
+	ranWith := map[string]string{}
+	turned := map[string]bool{}
+	s.state.Lock()
+	last := s.last
+	s.state.Unlock()
 	for _, sk := range all {
 		for _, f := range sk.Functions {
 			if f.Source == nil {
 				continue
 			}
 			ref := Ref(sk.Slug, f.Name)
-			live[ref] = true
-			if sk.State != skills.StateActive || f.Status != skills.StatusApproved {
+			live[ref], specs[ref] = true, *f.Source
+			r, had := kept[ref]
+			if had && r.UpdatedAt > 0 {
+				if at := staleAt(r, *f.Source); at > last.Unix() && at <= now.Unix() {
+					turned[sk.Slug] = true
+				}
+			}
+			if sk.State != skills.StateActive || f.Status != skills.StatusApproved || sk.Editing != nil {
 				continue
 			}
-			r, had := kept[ref]
+			with, ok := ranWith[sk.Slug]
+			if !ok {
+				with = sk.TreeHash + "/" + s.d.Skills.SourceConfig(ctx, sk)
+				ranWith[sk.Slug] = with
+			}
 			at := r.NextAt
-			if !had || at == 0 || r.TriedAt < sk.UpdatedAt {
+			if !had || at == 0 || r.RanWith != with {
 				at = now.Unix()
 			}
 			if at <= now.Unix() {
-				list = append(list, due{slug: sk.Slug, name: f.Name, spec: *f.Source, at: at})
+				list = append(list, due{slug: sk.Slug, name: f.Name, spec: *f.Source, at: at, ranWith: with})
 			}
 		}
+	}
+	s.state.Lock()
+	s.specs, s.last = specs, now
+	s.state.Unlock()
+	for _, slug := range slices.Sorted(maps.Keys(turned)) {
+		s.d.Changed(slug)
 	}
 	for _, r := range rows {
 		if !live[Ref(r.Skill, r.Source)] {
@@ -159,12 +197,19 @@ func (s *Service) Tick(ctx context.Context) int {
 	})
 	busy := map[string]bool{}
 	running, queued := s.d.Runs.Active()
+	room := InFlight
+	if s.d.Limit != nil {
+		room = max(1, s.d.Limit())
+	}
 	for _, r := range slices.Concat(running, queued) {
 		busy[r.Ref] = true
+		if r.CallerKind == skills.CallerSource {
+			room--
+		}
 	}
 	n := 0
 	for _, d := range list {
-		if n == MaxPerTick {
+		if n == MaxPerTick || n >= room {
 			break
 		}
 		ref := Ref(d.slug, d.name)
@@ -172,7 +217,7 @@ func (s *Service) Tick(ctx context.Context) int {
 			continue
 		}
 		next := s.Next(d.spec, ref, now).Unix()
-		if err := s.d.Q.PlanModuleSource(ctx, db.PlanModuleSourceParams{Skill: d.slug, Source: d.name, TriedAt: now.Unix(), NextAt: next}); err != nil {
+		if err := s.d.Q.PlanModuleSource(ctx, db.PlanModuleSourceParams{Skill: d.slug, Source: d.name, TriedAt: now.Unix(), NextAt: next, RanWith: d.ranWith}); err != nil {
 			continue
 		}
 		_, err := s.d.Runs.Submit(context.WithoutCancel(ctx), runs.Request{
@@ -192,6 +237,11 @@ func (s *Service) Tick(ctx context.Context) int {
 // Keep stores what a run of a source answered, or why it failed. A passing failure is tried again sooner, never later
 // than its regular time; what the source answered before stays and is shown as stale.
 func (s *Service) Keep(ctx context.Context, r skills.SourceResult) {
+	if r.Run != "" {
+		s.state.Lock()
+		s.kept[r.Run] = true
+		s.state.Unlock()
+	}
 	now := s.d.Now()
 	ref := Ref(r.Slug, r.Name)
 	next := s.Next(r.Spec, ref, now).Unix()
@@ -199,7 +249,11 @@ func (s *Service) Keep(ctx context.Context, r skills.SourceResult) {
 		next = old.NextAt
 	}
 	if r.Err == nil {
-		if err := s.d.Q.PutModuleSourceData(ctx, db.PutModuleSourceDataParams{Skill: r.Slug, Source: r.Name, Data: string(r.Data), UpdatedAt: now.Unix(), Tree: r.Tree, NextAt: next}); err != nil {
+		data := r.Data
+		if s.d.Hide != nil {
+			data = s.d.Hide(data)
+		}
+		if err := s.d.Q.PutModuleSourceData(ctx, db.PutModuleSourceDataParams{Skill: r.Slug, Source: r.Name, Data: string(data), UpdatedAt: now.Unix(), Tree: r.Tree, NextAt: next}); err != nil {
 			s.d.Log.Warn("sources: could not keep", "ref", ref, "err", err)
 			return
 		}
@@ -225,6 +279,36 @@ func (s *Service) Keep(ctx context.Context, r skills.SourceResult) {
 	s.d.Changed(r.Slug)
 }
 
+// Finished keeps why a run of a source ended before it could answer: it was refused, the module was paused, or it
+// waited too long for its place. Keep stored every other end already.
+func (s *Service) Finished(r runs.SkillRun) {
+	s.state.Lock()
+	done := s.kept[r.ID]
+	delete(s.kept, r.ID)
+	spec, known := s.specs[r.Ref]
+	s.state.Unlock()
+	if done || r.CallerKind != skills.CallerSource || r.Status != runs.StatusFailed && r.Status != runs.StatusTimedOut {
+		return
+	}
+	slug, name, err := skills.ParseRef(r.Ref)
+	if err != nil {
+		return
+	}
+	class := skills.ClassLocal
+	if r.Failure != nil && r.Failure.Class != "" {
+		class = r.Failure.Class
+	}
+	if !known {
+		spec = scripthost.SourceSpec{Retry: "none"}
+	}
+	s.Keep(context.Background(), skills.SourceResult{Slug: slug, Name: name, Spec: spec, Err: errors.New(cmp.Or(r.Error, r.Status)), Class: class})
+}
+
+// staleAt is when what a source answered gets older than two of its periods.
+func staleAt(r db.ModuleSource, spec scripthost.SourceSpec) int64 {
+	return r.UpdatedAt + 2*int64(spec.Minutes)*60
+}
+
 func clip(s string) string {
 	if len(s) <= maxError {
 		return s
@@ -245,9 +329,9 @@ type Loaded struct {
 	Error     string `json:"error,omitempty"`
 }
 
-// Frame is the data of every source of a module, by name: stale when the last try failed, or when the data is older
-// than two periods.
-func (s *Service) Frame(ctx context.Context, slug string, specs map[string]scripthost.SourceSpec) map[string]any {
+// Frame is the data of every source of a module, by name: stale when the last try failed, when the data is older
+// than two periods, or when other code than tree answered it.
+func (s *Service) Frame(ctx context.Context, slug, tree string, specs map[string]scripthost.SourceSpec) map[string]any {
 	rows, err := s.d.Q.ListModuleSources(ctx, slug)
 	if err != nil {
 		return nil
@@ -262,23 +346,29 @@ func (s *Service) Frame(ctx context.Context, slug string, specs map[string]scrip
 		l := Loaded{Data: json.RawMessage("null"), Error: r.Error}
 		if r.UpdatedAt > 0 && r.Data != "" {
 			l.Data, l.UpdatedAt = json.RawMessage(r.Data), r.UpdatedAt*1000
-			old := now.Sub(time.Unix(r.UpdatedAt, 0)) > 2*time.Duration(spec.Minutes)*time.Minute
-			l.Stale = r.Error != "" || old
+			l.Stale = r.Error != "" || staleAt(r, spec) <= now.Unix() || tree != "" && r.Tree != tree
 		}
 		out[r.Source] = l
 	}
 	return out
 }
 
-// Version names what the views of a module read of its sources, so that they are drawn again when it changes.
+// Version names what the views of a module read of its sources, so that they are drawn again when it changes,
+// also when what a source answered got stale by its age; Tick tells the views when that happens.
 func (s *Service) Version(ctx context.Context, slug string) (string, error) {
 	rows, err := s.d.Q.ListModuleSources(ctx, slug)
 	if err != nil || len(rows) == 0 {
 		return "", err
 	}
+	now := s.d.Now().Unix()
+	s.state.Lock()
+	specs := s.specs
+	s.state.Unlock()
 	h := sha256.New()
 	for _, r := range rows {
-		_, _ = fmt.Fprintf(h, "%s=%s/%s/%s\n", r.Source, strconv.FormatInt(r.UpdatedAt, 10), r.Error, strconv.FormatInt(r.Attempts, 10))
+		spec, known := specs[Ref(r.Skill, r.Source)]
+		old := known && r.UpdatedAt > 0 && staleAt(r, spec) <= now
+		_, _ = fmt.Fprintf(h, "%s=%s/%s/%s/%t\n", r.Source, strconv.FormatInt(r.UpdatedAt, 10), r.Error, strconv.FormatInt(r.Attempts, 10), old)
 	}
 	return hex.EncodeToString(h.Sum(nil)[:12]), nil
 }

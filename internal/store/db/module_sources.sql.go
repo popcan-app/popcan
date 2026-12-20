@@ -33,7 +33,7 @@ func (q *Queries) DeleteModuleSources(ctx context.Context, skill string) error {
 }
 
 const getModuleSource = `-- name: GetModuleSource :one
-SELECT skill, source, data, updated_at, tree, error, class, attempts, tried_at, next_at FROM module_sources WHERE skill = ? AND source = ?
+SELECT skill, source, data, updated_at, tree, error, class, attempts, tried_at, next_at, ran_with FROM module_sources WHERE skill = ? AND source = ?
 `
 
 type GetModuleSourceParams struct {
@@ -55,12 +55,13 @@ func (q *Queries) GetModuleSource(ctx context.Context, arg GetModuleSourceParams
 		&i.Attempts,
 		&i.TriedAt,
 		&i.NextAt,
+		&i.RanWith,
 	)
 	return i, err
 }
 
 const listAllModuleSources = `-- name: ListAllModuleSources :many
-SELECT skill, source, data, updated_at, tree, error, class, attempts, tried_at, next_at FROM module_sources ORDER BY skill, source
+SELECT skill, source, data, updated_at, tree, error, class, attempts, tried_at, next_at, ran_with FROM module_sources ORDER BY skill, source
 `
 
 func (q *Queries) ListAllModuleSources(ctx context.Context) ([]ModuleSource, error) {
@@ -83,6 +84,7 @@ func (q *Queries) ListAllModuleSources(ctx context.Context) ([]ModuleSource, err
 			&i.Attempts,
 			&i.TriedAt,
 			&i.NextAt,
+			&i.RanWith,
 		); err != nil {
 			return nil, err
 		}
@@ -98,7 +100,7 @@ func (q *Queries) ListAllModuleSources(ctx context.Context) ([]ModuleSource, err
 }
 
 const listModuleSources = `-- name: ListModuleSources :many
-SELECT skill, source, data, updated_at, tree, error, class, attempts, tried_at, next_at FROM module_sources WHERE skill = ? ORDER BY source
+SELECT skill, source, data, updated_at, tree, error, class, attempts, tried_at, next_at, ran_with FROM module_sources WHERE skill = ? ORDER BY source
 `
 
 func (q *Queries) ListModuleSources(ctx context.Context, skill string) ([]ModuleSource, error) {
@@ -121,6 +123,7 @@ func (q *Queries) ListModuleSources(ctx context.Context, skill string) ([]Module
 			&i.Attempts,
 			&i.TriedAt,
 			&i.NextAt,
+			&i.RanWith,
 		); err != nil {
 			return nil, err
 		}
@@ -136,8 +139,8 @@ func (q *Queries) ListModuleSources(ctx context.Context, skill string) ([]Module
 }
 
 const planModuleSource = `-- name: PlanModuleSource :exec
-INSERT INTO module_sources (skill, source, tried_at, next_at) VALUES (?, ?, ?, ?)
-ON CONFLICT(skill, source) DO UPDATE SET tried_at = excluded.tried_at, next_at = excluded.next_at
+INSERT INTO module_sources (skill, source, tried_at, next_at, ran_with) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(skill, source) DO UPDATE SET tried_at = excluded.tried_at, next_at = excluded.next_at, ran_with = excluded.ran_with
 `
 
 type PlanModuleSourceParams struct {
@@ -145,6 +148,7 @@ type PlanModuleSourceParams struct {
 	Source  string
 	TriedAt int64
 	NextAt  int64
+	RanWith string
 }
 
 func (q *Queries) PlanModuleSource(ctx context.Context, arg PlanModuleSourceParams) error {
@@ -153,6 +157,7 @@ func (q *Queries) PlanModuleSource(ctx context.Context, arg PlanModuleSourcePara
 		arg.Source,
 		arg.TriedAt,
 		arg.NextAt,
+		arg.RanWith,
 	)
 	return err
 }

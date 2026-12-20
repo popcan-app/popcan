@@ -2039,3 +2039,19 @@ Track T13 of the widgets rework plan (D-17). Decided by the agent; the maintaine
 - **The panel's chat draws the same components** (`LiveWidgetView`, `LivePageView`) but reads and presses with the panel's session through `widgets-render`, `widgets-tap`, `pages-get` and `pages-tap`, since a card's tool call in the panel runs as the agent, never as the owner.
 - **1 MiB.** The widget card is 0.96 MiB. The page card needs Markdown and the widget kit together, 1.19 MiB as is; its build swaps the kit's highlighter and code block for plain ones (`plain` in `CARDS`), so code in a page's text shows plain, and draws tabs as plain buttons: 0.98 MiB. The panel's own Pages section is unchanged.
 - **Not done.** The `variants` card is track T12's; once it exists with its tool, the existing card machinery serves it as `ui://popcan/variants` and its size is checked by the same build. No migration.
+
+## 213. The review of T11: sources keep every failure, age into stale, rerun on new settings, stay within the limit; module tests send the slug (2026-12-20, amends 210)
+
+Fixes from the review of track T11. Decided by the agent; the maintainer may revisit.
+
+- **Every failed run of a source is kept.** A run that ended before the call reached the code (refused, paused, offline, a changed tree, no place in the queue) used to leave the last data as fresh. `sources.Service.Finished` (on `runs.Service.OnFinish`) keeps those as `local` failures (or the run's own class) and tells the views; `SourceResult.Run` makes sure a run `Keep` already stored is not counted twice.
+- **Data that gets old is drawn again.** `Version` now says for each source whether its data is older than two periods, and `Tick` touches a module's views once when one of its sources crosses that line, so a widget without `ttl` shows `stale` too. Data answered by other code than the module's tree is stale as well.
+- **New settings run the sources again.** A source gets `{config}`, so a try records what it ran with (`ran_with`, migration 00320: the module's tree and a hash of the settings) and a source whose code or settings differ is due at once. This replaces the comparison of whole seconds with the skill's `updated_at`.
+- **Sources keep within the host's limit.** Runs of sources that wait or run never number more than `capacity.Service.Limit()`; the rest stay due for the next pass, the earliest first. Owner taps, tasks and agent runs keep the rest of the queue (D-12).
+- **Sources wait while a module is edited**, as its scheduled tasks are skipped.
+- **Hosts.** A source's or an action's `hosts` may be under a `*.` pattern of `meta.hosts`; the run reaches its own hosts the approved ones cover.
+- **Kept data is masked** with the Stash values before it is stored, as run results are.
+- **Module tests.** `skills_test` and tape replays send the slug, so `openPage`, `useAction`, `<Capture onResult>` and function props work in a module's tests; a module's `test.ts(x)` runs as well as its `*.test.ts(x)`. Problems of a module's whole code point at `index.tsx`.
+- **Drafts move too.** `Layout` moves loose `widgets/` files in every draft, on both of its sides with one plan, so a draft begun before the move lands without a conflict and brings back no loose file. A moved file that does not describe stays a broken skill with its problems, as any code that fails to describe.
+- **Protocol 2, said plainly.** Every session speaks protocol 2, skills included, and an image of another protocol fails every script with `errVersion`, as at every earlier bump. The plan's fallback (refuse only modules) was for an image not released by morning; the image is released and pinned, so it is not built. The message no longer says only widget modules need it.
+- **Tests.** The view session gets only `db` (a spy on the engine); the render that calls `fetch` reaches nothing; each fix above has its own test in `internal/sources` or `internal/skills`.

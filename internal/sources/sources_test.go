@@ -3,8 +3,11 @@ package sources_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -107,29 +110,77 @@ func (c *clockT) add(d time.Duration) {
 	c.mu.Unlock()
 }
 
-// directRuns runs each source at once, as the run pool would.
+// directRuns runs each source at once and tells the sources how it ended, as the run pool would.
 type directRuns struct {
 	svc  *skills.Service
+	src  *sources.Service
 	mu   sync.Mutex
 	refs []string
 	busy bool
+	// timeout ends each run as one that waited too long for its place, before it is called.
+	timeout bool
+	// before runs before each call.
+	before func()
+	queued []runs.SkillRun
 }
 
 func (d *directRuns) Submit(ctx context.Context, req runs.Request) (runs.SkillRun, error) {
 	d.mu.Lock()
 	d.refs = append(d.refs, req.Ref)
-	busy := d.busy
+	busy, timeout, before := d.busy, d.timeout, d.before
+	id := fmt.Sprintf("run_%d", len(d.refs))
 	d.mu.Unlock()
 	if busy {
 		return runs.SkillRun{}, runs.ErrQueueFull
 	}
-	_, _ = d.svc.Call(ctx, req.Caller, req.Ref, req.Params, skills.Hooks{})
-	return runs.SkillRun{Ref: req.Ref}, nil
+	r := runs.SkillRun{ID: id, Ref: req.Ref, CallerKind: req.Caller.Kind, Status: runs.StatusDone}
+	if timeout {
+		r.Status, r.Error = runs.StatusTimedOut, "every place for a run was taken"
+		d.src.Finished(r)
+		return r, nil
+	}
+	if before != nil {
+		before()
+	}
+	if _, err := d.svc.Call(ctx, req.Caller, req.Ref, req.Params, skills.Hooks{RunID: id}); err != nil {
+		r.Status, r.Error = runs.StatusFailed, err.Error()
+	}
+	d.src.Finished(r)
+	return r, nil
 }
 
-func (d *directRuns) Active() (running, queued []runs.SkillRun) { return nil, nil }
+func (d *directRuns) Active() (running, queued []runs.SkillRun) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return nil, slices.Clone(d.queued)
+}
+
+// spy notes which host modules each call of a function got.
+type spy struct {
+	scripthost.Engine
+	mu      sync.Mutex
+	modules map[string][]string
+}
+
+func (s *spy) Call(ctx context.Context, files scripthost.Files, entry, fn string, params json.RawMessage, mutates bool, env scripthost.Env) (json.RawMessage, error) {
+	s.mu.Lock()
+	for name := range env.Modules {
+		if !slices.Contains(s.modules[fn], name) {
+			s.modules[fn] = append(s.modules[fn], name)
+		}
+	}
+	s.mu.Unlock()
+	return s.Engine.Call(ctx, files, entry, fn, params, mutates, env)
+}
+
+func (s *spy) of(fn string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Sorted(slices.Values(s.modules[fn]))
+}
 
 type env struct {
+	spy     *spy
 	svc     *skills.Service
 	src     *sources.Service
 	runs    *directRuns
@@ -138,6 +189,7 @@ type env struct {
 	fetched *[]string
 	fail    *error
 	touched *[]string
+	limit   *atomic.Int32
 }
 
 func newEnv(t *testing.T) env {
@@ -156,7 +208,8 @@ func newEnv(t *testing.T) env {
 		fail    error
 		touched []string
 	)
-	svc := skills.New(skills.MemoryRepo(c.now), st.Q, runnertest.New(t), skills.Deps{
+	sp := &spy{Engine: runnertest.New(t), modules: map[string][]string{}}
+	svc := skills.New(skills.MemoryRepo(c.now), st.Q, sp, skills.Deps{
 		Devices: fake.New(), WebContent: fake.WebContent{}, Data: data, Widgets: widgets.New(st.Q, c.now),
 		HTTPPolicy: func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		Fetch: func(_ context.Context, req fetch.Request) (fetch.Response, error) {
@@ -170,13 +223,18 @@ func newEnv(t *testing.T) env {
 		},
 	}, c.now)
 	r := &directRuns{svc: svc}
+	limit := &atomic.Int32{}
+	limit.Store(4)
 	src := sources.New(sources.Deps{
-		Q: st.Q, Skills: svc, Runs: r, Now: c.now, Seed: func() string { return "seed" },
+		Limit: func() int { return int(limit.Load()) },
+		Hide:  func(b []byte) []byte { return []byte(strings.ReplaceAll(string(b), "s3cret", "[hidden]")) },
+		Q:     st.Q, Skills: svc, Runs: r, Now: c.now, Seed: func() string { return "seed" },
 		Retry:   func(string, string, int) time.Duration { return 2 * time.Minute },
 		Changed: func(slug string) { mu.Lock(); touched = append(touched, slug); mu.Unlock() },
 	})
+	r.src = src
 	svc.SetSources(src)
-	return env{svc: svc, src: src, runs: r, clock: c, data: data, fetched: &fetched, fail: &fail, touched: &touched}
+	return env{spy: sp, svc: svc, src: src, runs: r, clock: c, data: data, fetched: &fetched, fail: &fail, touched: &touched, limit: limit}
 }
 
 func saveAndApprove(t *testing.T, e env, slug string, files scripthost.Files) skills.Skill {
@@ -322,12 +380,171 @@ func TestARenderNeverFetches(t *testing.T) {
 	e := newEnv(t)
 	bad := strings.Replace(weather, "const { data, stale } = useSource(forecast)", `fetch("https://api.open-meteo.com/x")
     const { data, stale } = useSource(forecast)`, 1)
-	if _, err := e.svc.Save(t.Context(), "weather-now", scripthost.Files{"index.tsx": bad}, "x", "Agent"); err == nil {
+	_, err := e.svc.Save(t.Context(), "weather-now", scripthost.Files{"index.tsx": bad}, "x", "Agent")
+	if err == nil {
 		saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": bad})
-		_, _ = e.svc.Render(t.Context(), "weather-now", "widget", nil)
+		_, err = e.svc.Render(t.Context(), "weather-now", "widget", nil)
 	}
 	if len(*e.fetched) != 0 {
 		t.Fatalf("fetched %v", *e.fetched)
+	}
+	if got := e.spy.of("widget"); err == nil && strings.Join(got, ",") != "db" {
+		t.Fatalf("a view session got %v", got)
+	}
+}
+
+func TestAViewSessionGetsOnlyItsDatabase(t *testing.T) {
+	e := newEnv(t)
+	saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": weather})
+	if n := e.src.Tick(t.Context()); n != 1 {
+		t.Fatalf("started %d", n)
+	}
+	render(t, e, "weather-now", "widget", nil)
+	if got := e.spy.of("widget"); strings.Join(got, ",") != "db" {
+		t.Fatalf("a view session got %v", got)
+	}
+	if got := e.spy.of("forecast"); !slices.Contains(got, "http") {
+		t.Fatalf("a source session got %v", got)
+	}
+}
+
+func TestASourceThatCannotRunShowsWhy(t *testing.T) {
+	for name, stop := range map[string]func(e env){
+		"revoked before its run": func(e env) {
+			e.runs.before = func() {
+				if _, err := e.svc.Revoke(context.Background(), "weather-now", "forecast"); err != nil {
+					t.Error(err)
+				}
+			}
+		},
+		"no place for its run": func(e env) { e.runs.timeout = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			ctx := t.Context()
+			saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": weather})
+			e.src.Tick(ctx)
+			before, _ := e.src.Version(ctx, "weather-now")
+			e.clock.add(31 * time.Minute)
+			stop(e)
+			if n := e.src.Tick(ctx); n != 1 {
+				t.Fatalf("started %d", n)
+			}
+			st, err := e.src.List(ctx, "weather-now")
+			if err != nil || len(st) != 1 || st[0].Error == "" || st[0].Class != skills.ClassLocal || st[0].Attempts != 1 {
+				t.Fatalf("%+v %v", st, err)
+			}
+			if after, _ := e.src.Version(ctx, "weather-now"); after == before {
+				t.Fatal("the views were not told")
+			}
+			if name == "no place for its run" {
+				if w := render(t, e, "weather-now", "widget", nil); !strings.Contains(string(w[0].Definition), "updated earlier") {
+					t.Fatalf("shown as fresh: %s", w[0].Definition)
+				}
+			}
+		})
+	}
+}
+
+func TestDataGrownOldIsDrawnAgainAsStale(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": weather})
+	e.src.Tick(ctx)
+	fresh, _ := e.src.Version(ctx, "weather-now")
+	e.runs.busy = true
+	e.clock.add(59 * time.Minute)
+	e.src.Tick(ctx)
+	if v, _ := e.src.Version(ctx, "weather-now"); v != fresh || len(*e.touched) != 1 {
+		t.Fatalf("stale too early: %v", *e.touched)
+	}
+	e.clock.add(2 * time.Minute)
+	e.src.Tick(ctx)
+	if v, _ := e.src.Version(ctx, "weather-now"); v == fresh || len(*e.touched) != 2 {
+		t.Fatalf("the views were not told: %v", *e.touched)
+	}
+	e.src.Tick(ctx)
+	if len(*e.touched) != 2 {
+		t.Fatalf("told on every pass: %v", *e.touched)
+	}
+	if w := render(t, e, "weather-now", "widget", nil); !strings.Contains(string(w[0].Definition), "updated earlier") {
+		t.Fatalf("shown as fresh: %s", w[0].Definition)
+	}
+}
+
+func TestNewSettingsRunTheSourcesAgain(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": weather})
+	e.src.Tick(ctx)
+	e.clock.add(time.Minute)
+	if n := e.src.Tick(ctx); n != 0 {
+		t.Fatalf("started %d", n)
+	}
+	if err := e.data.KVSet(ctx, agentdata.Owner{Kind: "skill", ID: "weather-now"}, skills.ViewConfig, json.RawMessage(`{"lat":48.1,"lon":11.6}`), "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.src.Tick(ctx); n != 1 {
+		t.Fatalf("started %d after the settings changed", n)
+	}
+	if got := (*e.fetched)[len(*e.fetched)-1]; !strings.Contains(got, "latitude=48.1&longitude=11.6") {
+		t.Fatalf("fetched %s", got)
+	}
+	if n := e.src.Tick(ctx); n != 0 {
+		t.Fatalf("started %d again", n)
+	}
+}
+
+func TestSourcesNeverTakeMoreOfTheQueueThanTheLimit(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": weather})
+	e.limit.Store(1)
+	e.runs.queued = []runs.SkillRun{{Ref: "other#load", CallerKind: skills.CallerSource}}
+	if n := e.src.Tick(ctx); n != 0 {
+		t.Fatalf("started %d past the limit", n)
+	}
+	e.limit.Store(4)
+	e.runs.queued = []runs.SkillRun{{Ref: "weather-now#forecast", CallerKind: skills.CallerWidget}}
+	if n := e.src.Tick(ctx); n != 0 {
+		t.Fatalf("started %d while it ran", n)
+	}
+	e.runs.queued = []runs.SkillRun{{Ref: "other#load", CallerKind: skills.CallerSource}}
+	if n := e.src.Tick(ctx); n != 1 {
+		t.Fatalf("started %d with room", n)
+	}
+}
+
+func TestSourcesWaitWhileTheModuleIsEdited(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": weather})
+	if err := e.svc.Hold(ctx, skills.Caller{Kind: "agent", ID: "a1"}, "Agent", "weather-now"); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.src.Tick(ctx); n != 0 {
+		t.Fatalf("started %d while edited", n)
+	}
+	if _, err := e.svc.EndEditing(ctx, "weather-now"); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.src.Tick(ctx); n != 1 {
+		t.Fatalf("started %d after", n)
+	}
+}
+
+func TestKeptDataIsMaskedAndOldCodeIsStale(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	spec := scripthost.SourceSpec{Every: "30m", Minutes: 30, Retry: "transient"}
+	e.src.Keep(ctx, skills.SourceResult{Slug: "m", Name: "s", Tree: "t1", Spec: spec, Data: json.RawMessage(`{"token":"s3cret"}`)})
+	f := e.src.Frame(ctx, "m", "t1", map[string]scripthost.SourceSpec{"s": spec})
+	l, ok := f["s"].(sources.Loaded)
+	if !ok || string(l.Data) != `{"token":"[hidden]"}` || l.Stale {
+		t.Fatalf("%+v", f)
+	}
+	if l = e.src.Frame(ctx, "m", "t2", map[string]scripthost.SourceSpec{"s": spec})["s"].(sources.Loaded); !l.Stale {
+		t.Fatalf("data of other code is fresh: %+v", l)
 	}
 }
 
@@ -440,5 +657,34 @@ func TestADeletedModuleForgetsItsSources(t *testing.T) {
 	}
 	if v, err := e.src.Version(t.Context(), "weather-now"); err != nil || v != "" {
 		t.Fatalf("%q %v", v, err)
+	}
+}
+
+func TestAModuleTestDrawsItsWidgetAndPageWithTheirLinks(t *testing.T) {
+	e := newEnv(t)
+	for _, name := range []string{"index.test.tsx", "test.ts"} {
+		t.Run(name, func(t *testing.T) {
+			files := scripthost.Files{"index.tsx": scan, name: `import { test, expect, testWidget, testPage } from "popcan/test"
+import widget, { scan } from "./index.tsx"
+
+test("fits", () => testWidget(widget))
+test("draws the page", async () => {
+  const p = await testPage(scan)
+  expect(p.blocks.some((b) => b.type === "capture")).toBe(true)
+})
+`}
+			run := e.svc.TestFiles(t.Context(), "scan-docs", files)
+			if run.Error != "" || len(run.Results) != 2 || slices.ContainsFunc(run.Results, func(o scripthost.TestOutcome) bool { return !o.OK }) {
+				t.Fatalf("%+v", run)
+			}
+		})
+	}
+}
+
+func TestProblemsOfAModuleNameItsEntry(t *testing.T) {
+	e := newEnv(t)
+	ps := e.svc.Problems(t.Context(), scripthost.Files{"index.tsx": weather}, fmt.Errorf("%w: broken", skills.ErrInvalid))
+	if len(ps) == 0 || slices.ContainsFunc(ps, func(p skills.CodeProblem) bool { return p.File == "index.ts" }) {
+		t.Fatalf("%+v", ps)
 	}
 }

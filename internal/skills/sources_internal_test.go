@@ -128,3 +128,74 @@ func TestLooseWidgetsBecomeModulesInOneCommit(t *testing.T) {
 		}
 	}
 }
+
+func TestLooseWidgetsMoveInDraftsToo(t *testing.T) {
+	r := MemoryRepo(func() time.Time { return time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC) })
+	put := func(tr workspace.Tree, files map[string]string) {
+		for p, src := range files {
+			b, err := r.putBlob(src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tr[p] = b
+		}
+	}
+	r.mu.Lock()
+	if _, err := r.change("test", "x", "Owner", func(tr workspace.Tree) error {
+		put(tr, map[string]string{workspace.Ignore: workspace.IgnoreText, "widgets/foo.tsx": "a", "widgets/bar.tsx": "b"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	main, err := r.main()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &draft{actor: "agent-1", notes: map[string]draftNote{"": note("Edit", "Agent", 1)}, main: main, base: maps.Clone(main), merged: maps.Clone(main)}
+	put(d.merged, map[string]string{"widgets/foo.tsx": "a2", "widgets/baz.tsx": "z"})
+	if err := r.storeDraft(d); err != nil {
+		t.Fatal(err)
+	}
+	r.mu.Unlock()
+	for range 2 {
+		if err := r.Layout(nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	got, err := r.loadDraft("agent-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.conflicts) != 0 {
+		t.Fatalf("conflicts %v", got.conflicts)
+	}
+	if ch := workspace.Changed(got.base, got.merged); strings.Join(ch, ",") != "widgets/baz/index.tsx,widgets/foo/index.tsx" {
+		t.Fatalf("changed %v", ch)
+	}
+	want := map[string]string{workspace.Ignore: workspace.IgnoreText, "widgets/foo/index.tsx": "a2", "widgets/bar/index.tsx": "b", "widgets/baz/index.tsx": "z"}
+	for p, b := range got.merged {
+		src, err := r.blob(b)
+		if err != nil || want[p] != src {
+			t.Errorf("%s: %q %v", p, src, err)
+		}
+	}
+	if len(got.merged) != len(want) || got.notes[""].Message != "Edit" {
+		t.Fatalf("%v %+v", got.merged, got.notes)
+	}
+}
+
+func TestSourceHostsMayBeUnderAPatternOfMeta(t *testing.T) {
+	meta := Meta{Hosts: []string{"*.example.com", "api.other.com"}}
+	for h, ok := range map[string]bool{"api.example.com": true, "*.a.example.com": true, "*.example.com": true, "api.other.com": true, "example.com": false, "*.other.com": false, "evil.com": false} {
+		fns := []scripthost.FnSpec{{Name: "load", Needs: []string{"db", "net"}, Source: &scripthost.SourceSpec{Every: "30m", Minutes: 30, Retry: "transient", Hosts: []string{h}}}}
+		if err := checkWork(meta, fns); (err == nil) != ok {
+			t.Errorf("%s: %v", h, err)
+		}
+	}
+	got := workHosts(scripthost.FnSpec{Source: &scripthost.SourceSpec{Hosts: []string{"api.example.com", "evil.com"}}}, meta.Hosts)
+	if strings.Join(got, ",") != "api.example.com" {
+		t.Fatalf("%v", got)
+	}
+}

@@ -783,6 +783,7 @@ type ModuleSource struct {
 	Attempts  int64
 	TriedAt   int64
 	NextAt    int64
+	RanWith   string
 }
 
 type NetDaily struct {

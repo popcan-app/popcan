@@ -2,14 +2,18 @@ package skills
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/schedule"
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
@@ -29,16 +33,18 @@ var aroundTime = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 // SourceResult is what a run of a source left: its data, or why it failed and the class of that failure.
 type SourceResult struct {
 	Slug, Name, Tree string
-	Spec             scripthost.SourceSpec
-	Data             json.RawMessage
-	Err              error
-	Class            string
+	// Run is the run that answered, so that its end is not kept twice.
+	Run   string
+	Spec  scripthost.SourceSpec
+	Data  json.RawMessage
+	Err   error
+	Class string
 }
 
 // Sources keeps what sources answer and gives it to the views of their module (internal/sources).
 type Sources interface {
 	Keep(ctx context.Context, r SourceResult)
-	Frame(ctx context.Context, slug string, specs map[string]scripthost.SourceSpec) map[string]any
+	Frame(ctx context.Context, slug, tree string, specs map[string]scripthost.SourceSpec) map[string]any
 }
 
 // SetSources is called once, before anything runs.
@@ -97,7 +103,7 @@ func checkWork(meta Meta, fns []scripthost.FnSpec) error {
 			return bad(fmt.Sprintf("at most %d hosts", maxWorkHosts))
 		}
 		for _, h := range hosts {
-			if !slices.Contains(meta.Hosts, h) {
+			if !coveredHost(meta.Hosts, h) {
 				return bad(truncate(h, 64) + " is not in meta.hosts")
 			}
 		}
@@ -134,7 +140,20 @@ func workHosts(f scripthost.FnSpec, granted []string) []string {
 	default:
 		return granted
 	}
-	return slices.DeleteFunc(slices.Clone(granted), func(h string) bool { return !slices.Contains(own, h) })
+	return slices.DeleteFunc(slices.Clone(own), func(h string) bool { return !coveredHost(granted, h) })
+}
+
+// coveredHost says whether the host patterns pats reach every host h names, h being a host or a *. pattern itself.
+func coveredHost(pats []string, h string) bool {
+	return slices.ContainsFunc(pats, func(p string) bool {
+		switch {
+		case p == h || p == "*":
+			return true
+		case strings.HasPrefix(h, "*."):
+			return strings.HasPrefix(p, "*.") && strings.HasSuffix(h[1:], "."+p[2:])
+		}
+		return fetch.MatchHost(p, h)
+	})
 }
 
 // workParams are what the runner gives a source ({config}) or an action ({config, input}).
@@ -183,6 +202,13 @@ func (s *Service) workConfig(ctx context.Context, slug string, sk Skill) map[str
 	return out
 }
 
+// SourceConfig names the settings the sources of a module get, so that they run again when the owner changes them.
+func (s *Service) SourceConfig(ctx context.Context, sk Skill) string {
+	b, _ := json.Marshal(s.workConfig(ctx, sk.Slug, sk))
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:12])
+}
+
 // keepSource hands what a run of a source answered to the keeper; a draft or a dry run keeps nothing.
 func (s *Service) keepSource(ctx context.Context, slug string, g Grant, h Hooks, out json.RawMessage, err error, class string) {
 	k := s.keeper()
@@ -195,7 +221,7 @@ func (s *Service) keepSource(ctx context.Context, slug string, g Grant, h Hooks,
 	if errors.Is(err, scripthost.ErrUnavailable) {
 		class = ClassTransient
 	}
-	k.Keep(context.WithoutCancel(ctx), SourceResult{Slug: slug, Name: g.Function.Name, Tree: g.Skill.TreeHash, Spec: *g.Function.Source, Data: out, Err: err, Class: class})
+	k.Keep(context.WithoutCancel(ctx), SourceResult{Slug: slug, Name: g.Function.Name, Tree: g.Skill.TreeHash, Run: h.RunID, Spec: *g.Function.Source, Data: out, Err: err, Class: class})
 }
 
 // sourceFrame is what useSource reads in a render: the data of every source of the module.
@@ -210,5 +236,5 @@ func (s *Service) sourceFrame(ctx context.Context, slug string, sk Skill) map[st
 	if k == nil || len(specs) == 0 {
 		return nil
 	}
-	return k.Frame(ctx, slug, specs)
+	return k.Frame(ctx, slug, sk.TreeHash, specs)
 }

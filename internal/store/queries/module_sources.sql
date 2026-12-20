@@ -8,8 +8,8 @@ SELECT * FROM module_sources ORDER BY skill, source;
 SELECT * FROM module_sources WHERE skill = ? AND source = ?;
 
 -- name: PlanModuleSource :exec
-INSERT INTO module_sources (skill, source, tried_at, next_at) VALUES (?, ?, ?, ?)
-ON CONFLICT(skill, source) DO UPDATE SET tried_at = excluded.tried_at, next_at = excluded.next_at;
+INSERT INTO module_sources (skill, source, tried_at, next_at, ran_with) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT(skill, source) DO UPDATE SET tried_at = excluded.tried_at, next_at = excluded.next_at, ran_with = excluded.ran_with;
 
 -- name: SetModuleSourceNext :exec
 UPDATE module_sources SET next_at = ? WHERE skill = ? AND source = ?;
