@@ -323,6 +323,8 @@ Everything agents write for this server is in one git repository. This file, AGE
 - pages/ at the top: reserved; kept but does nothing. A page or widget over several skills belongs to a workflow: workflows/<name>/pages/<page>.mdx, with reads naming the skills.
 - .agents/rules/, .agents/skills/, .agents/workflows/, .agents/decisions.md: what agents should know, here and in each skill's folder. The owner reviews every change to them, to AGENTS.local.md, to tasks/ and to package.json.
 
+Local checks: tsconfig.json and .popcan/ hold the same types the server checks with, so where you can run commands, bunx tsc and bun test check plain logic quickly. They are a convenience only: skills_check, skills_test, workspace_test and skills_dryrun run in the real runner and decide.
+
 How to work: workspace_tree, workspace_read and workspace_grep read any file. workspace_edit changes files outside skills in your draft, skills_save those of a skill; both go to the same draft, nobody else sees it, and main keeps running until you apply. workspace_test checks and tests all it changes; skills_apply lands one skill with the files of shared/ it loads, workspace_apply everything. What others landed meanwhile is merged in; a file both changed is refused and named: save it again with fresh. While you edit a skill it is yours: others are told so, and its scheduled tasks are skipped until you apply, discard or stop for 15 minutes.
 `
 

@@ -21,6 +21,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentcli"
 	"github.com/popcan-app/popcan/internal/agentcli/gateway"
+	"github.com/popcan-app/popcan/internal/agentcli/npm"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/workspace"
@@ -82,6 +83,8 @@ type Options struct {
 	Now      func() time.Time
 	Log      *slog.Logger
 	Silence  time.Duration
+	// Packages names the owner's npm registry, the one Bun uses in a run; npm.Registry when nil or empty.
+	Packages func(context.Context) string
 }
 
 type Host struct {
@@ -228,7 +231,7 @@ func (h *Host) container(g *agent, role agentcli.Role) agentcli.Container {
 	id, r := g.a.Info().ID, g.a.Recipe()
 	hosts := g.a.Info().Network.Run
 	if role == agentcli.RoleInstall {
-		hosts = g.a.Info().Network.Install
+		hosts = withHost(g.a.Info().Network.Install, npm.Registry)
 	}
 	proxy := h.o.Gateway.ProxyURL(hosts)
 	env := map[string]string{"HOME": r.Home, "HTTPS_PROXY": proxy, "https_proxy": proxy}
@@ -241,21 +244,21 @@ func (h *Host) container(g *agent, role agentcli.Role) agentcli.Container {
 		c.Name, c.ProgramPath, c.ProgramWritable = HomeName(id)+"-install", r.Home, true
 		return c
 	}
-	env["PATH"] = shimPath() + ":" + path.Join(agentcli.ProgramDir, r.Path) + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+	env["PATH"] = runPath(agentcli.ProgramDir, r)
 	c.Name, c.ProgramPath, c.Home, c.HomePath = HomeName(id), agentcli.ProgramDir, homeVolume(id), r.Home
 	return c
 }
 
 func recipeStamp(r agentcli.Recipe) string {
 	b, _ := json.Marshal(r)
-	sum := sha256.Sum256(append(b, Shim...))
+	sum := sha256.Sum256(append(append(b, Shim...), bunInstall(Bun)...))
 	return hex.EncodeToString(sum[:8])
 }
 
 // verify fails the install unless the program has the publisher's checksum for this machine.
 func verify(r agentcli.Recipe) string {
 	var b strings.Builder
-	b.WriteString("set -e\n" + r.Install + "\n" + shimInstall() + "case \"$(uname -m)\" in\n")
+	b.WriteString("set -e\n" + r.Install + "\n" + shimInstall() + bunInstall(Bun) + "case \"$(uname -m)\" in\n")
 	for _, m := range slices.Sorted(maps.Keys(r.Programs)) {
 		fmt.Fprintf(&b, "%s) sum=%s ;;\n", m, r.Programs[m])
 	}
@@ -296,10 +299,37 @@ func (h *Host) install(ctx context.Context, g *agent) error {
 			return err
 		}
 		if code != 0 {
+			_ = rt.RemoveVolume(ctx, home.Program)
 			return fmt.Errorf("%w: installer exit code %d", ErrFailed, code)
 		}
 	}
-	return rt.Keep(ctx, home)
+	if err := rt.Keep(ctx, home); err != nil {
+		return err
+	}
+	if code, err := rt.Exec(ctx, home.Name, bunfigCopy(r)); err != nil || code != 0 {
+		return fmt.Errorf("%w: the settings of Bun were not written", ErrFailed)
+	}
+	return nil
+}
+
+func (h *Host) registry(ctx context.Context) string {
+	if h.o.Packages != nil {
+		if v := h.o.Packages(ctx); v != "" {
+			return v
+		}
+	}
+	return "https://" + npm.Registry
+}
+
+// packages lets a run that edits modules reach the owner's registry, through Bun's settings and the way out.
+func (h *Host) packages(ctx context.Context, g *agent, c *agentcli.Container) {
+	reg := h.registry(ctx)
+	name := registryHost(reg)
+	if name == "" {
+		return
+	}
+	proxy := h.o.Gateway.ProxyURL(withHost(g.a.Info().Network.Run, name))
+	c.Env["HTTPS_PROXY"], c.Env["https_proxy"], c.Env["BUN_CONFIG_REGISTRY"] = proxy, proxy, reg
 }
 
 type discard struct{}
@@ -484,6 +514,7 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 		} else {
 			tools = deskTools{tools, d}
 			t.System += filesPrompt
+			h.packages(ctx, g, &c)
 		}
 	}
 	token, end := h.o.Gateway.Open(tools, g.a.ToolMeta())

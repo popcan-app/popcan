@@ -101,8 +101,13 @@ func TestLifecycle(t *testing.T) {
 		if home.ProgramWritable || home.Home == "" || home.Env["HTTPS_PROXY"] == "" || home.Stamp == "" {
 			t.Errorf("home %+v", home)
 		}
-		if !strings.Contains(in.Cmd[2], host.Shim) || !strings.HasPrefix(home.Env["PATH"], agentcli.ProgramDir+"/"+host.ShimDir+":") {
-			t.Errorf("no shims to bun first: %s", home.Env["PATH"])
+		if !strings.Contains(in.Cmd[2], host.Shim) || !strings.HasPrefix(home.Env["PATH"], agentcli.ProgramDir+"/"+host.ShimDir+":"+agentcli.ProgramDir+"/"+host.BunDir+"/bin:") {
+			t.Errorf("no shims to bun first, then Bun: %s", home.Env["PATH"])
+		}
+		if !strings.Contains(in.Cmd[2], host.BunConfig()) || !slices.ContainsFunc(r.Execs, func(argv []string) bool {
+			return slices.Equal(argv, []string{"cp", "--", "/opt/agent/" + host.BunDir + "/" + host.Bunfig, "/home/fake/" + host.Bunfig})
+		}) {
+			t.Errorf("Bun's settings are not in the home: %v", r.Execs)
 		}
 		if len(r.Swept) != 1 || !slices.Equal(r.Swept[0], []agentcli.Role{agentcli.RoleRun, agentcli.RoleInstall, agentcli.RoleSignIn}) {
 			t.Errorf("sweeps %v", r.Swept)
@@ -151,8 +156,8 @@ func TestInstallFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.rt.Set(func(r *fake.Runtime) {
-		if len(r.Kept) != 0 {
-			t.Error("an agent that failed its checksum is kept")
+		if len(r.Kept) != 0 || len(r.Volumes) != 0 {
+			t.Error("an agent that failed its checksum is kept", r.Kept, r.Volumes)
 		}
 		r.InstallExit = 0
 	})
@@ -256,22 +261,35 @@ func (noFiles) Pushed() {}
 func TestEveryRoleHasItsOwnWayOut(t *testing.T) {
 	a := fake.New()
 	a.Network = agentcli.Network{Install: agentcli.Hosts{"registry.example"}, Run: agentcli.Hosts{"api.example", "example.com"}}
-	b := setup(t, a, nil)
+	b := setup(t, a, func(o *host.Options) {
+		o.Packages = func(context.Context) string { return "https://mirror.example.org/npm/" }
+	})
 	_ = b.h.Enable(fake.ID)
 	b.until(t, host.StateReady)
 	b.rt.Set(func(r *fake.Runtime) { r.Script = func(c *fake.CLI) { c.End("done", 0) } })
 	if err := b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "hi"}, tools{}, collect(new([]agentcli.Event))); err != nil {
 		t.Fatal(err)
 	}
+	if err := b.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "hi", Files: newDraft()}, tools{}, collect(new([]agentcli.Event))); err != nil {
+		t.Fatal(err)
+	}
 	b.rt.Set(func(r *fake.Runtime) {
+		edits := 0
 		for _, c := range append(slices.Clone(r.Runs), r.Kept[host.HomeName(fake.ID)]) {
-			want := b.gw.ProxyURL(a.Network.Run)
-			if c.Role == agentcli.RoleInstall {
-				want = b.gw.ProxyURL(a.Network.Install)
+			want, registry := b.gw.ProxyURL(a.Network.Run), ""
+			switch {
+			case c.Role == agentcli.RoleInstall:
+				want = b.gw.ProxyURL(agentcli.Hosts{"registry.example", "registry.npmjs.org"})
+			case c.Workspace != nil:
+				edits++
+				want, registry = b.gw.ProxyURL(agentcli.Hosts{"api.example", "example.com", "mirror.example.org"}), "https://mirror.example.org/npm/"
 			}
-			if c.Env["HTTPS_PROXY"] != want || c.Env["https_proxy"] != want {
-				t.Errorf("%s goes another way", c.Role)
+			if c.Env["HTTPS_PROXY"] != want || c.Env["https_proxy"] != want || c.Env["BUN_CONFIG_REGISTRY"] != registry {
+				t.Errorf("%s goes another way: %v", c.Role, c.Env)
 			}
+		}
+		if edits != 1 {
+			t.Errorf("%d runs with files", edits)
 		}
 	})
 }

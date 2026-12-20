@@ -1,11 +1,6 @@
 package host
 
-import (
-	"path"
-	"strings"
-
-	"github.com/popcan-app/popcan/internal/agentcli"
-)
+import "strings"
 
 // ShimDir holds npm, npx, pnpm, pnpx and yarn in the program volume; it comes first in a run's PATH.
 const ShimDir = ".popcan-shims"
@@ -77,5 +72,3 @@ func shimInstall() string {
 	}
 	return b.String()
 }
-
-func shimPath() string { return path.Join(agentcli.ProgramDir, ShimDir) }

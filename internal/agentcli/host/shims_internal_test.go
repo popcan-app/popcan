@@ -119,13 +119,16 @@ func TestShimsSayWhenThereIsNoBun(t *testing.T) {
 	}
 }
 
-func TestEveryAgentContainerFindsTheShimsFirst(t *testing.T) {
-	r := agentcli.Recipe{Install: "true", Programs: map[string]string{"x86_64": "0"}, Program: "bin/x"}
-	if script := verify(r); !strings.Contains(script, shimInstall()) || strings.Index(script, shimInstall()) > strings.Index(script, "sha256sum") {
-		t.Fatalf("the install does not write the shims: %s", script)
+func TestEveryAgentContainerFindsTheShimsThenBun(t *testing.T) {
+	r := agentcli.Recipe{Install: "true", Programs: map[string]string{"x86_64": "0"}, Program: "bin/x", Path: "bin"}
+	script := verify(r)
+	shims, bun, check := strings.Index(script, shimInstall()), strings.Index(script, bunInstall(Bun)), strings.LastIndex(script, "sha256sum")
+	if shims < 0 || bun < shims || check < bun {
+		t.Fatalf("the install does not write the shims, then Bun, before the program's check: %s", script)
 	}
-	if !strings.HasPrefix(shimPath(), agentcli.ProgramDir+"/") || !slices.Equal(Shims, []string{"npm", "npx", "pnpm", "pnpx", "yarn"}) {
-		t.Fatal(shimPath())
+	want := "/opt/agent/.popcan-shims:/opt/agent/.popcan-bun/bin:/opt/agent/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+	if got := runPath(agentcli.ProgramDir, r); got != want || !slices.Equal(Shims, []string{"npm", "npx", "pnpm", "pnpx", "yarn"}) {
+		t.Fatal(got)
 	}
 	if recipeStamp(r) == "" {
 		t.Fatal("no stamp")

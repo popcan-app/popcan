@@ -400,7 +400,7 @@ func (r *Runtime) Exec(_ context.Context, name string, argv []string) (int, erro
 		r.SignedIn = false
 		return 0, nil
 	}
-	if path.Base(argv[0]) == "rm" || r.SignedIn {
+	if path.Base(argv[0]) == "rm" || argv[0] == "cp" || r.SignedIn {
 		return 0, nil
 	}
 	return 1, nil
