@@ -5,12 +5,16 @@ import (
 	"io"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api"
 )
 
-var chatStreamLife = 15 * time.Minute
+// chatStreamLife is how long a chat stream lasts; tests shorten it while streams of the test before may still read it.
+var chatStreamLife atomic.Int64
+
+func init() { chatStreamLife.Store(int64(15 * time.Minute)) }
 
 const (
 	maxChatListeners = 64
@@ -144,7 +148,7 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request) {
 	if !send("retry: 2000\n\n") {
 		return
 	}
-	end := time.NewTimer(chatStreamLife)
+	end := time.NewTimer(time.Duration(chatStreamLife.Load()))
 	defer end.Stop()
 	beat := time.NewTicker(chatStreamBeat)
 	defer beat.Stop()
