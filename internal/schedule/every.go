@@ -163,7 +163,7 @@ func (e Every) weekday(h uint64) time.Weekday {
 	if e.hasDay {
 		return e.day
 	}
-	if e.window {
+	if e.window || e.around < 0 {
 		return time.Weekday((h >> 32) % 7)
 	}
 	return time.Monday
@@ -181,30 +181,37 @@ func (e Every) Next(after time.Time, seed, ref string, w Window) time.Time {
 		n := floorDiv(u-ph, p)*p + p + ph
 		return time.Unix(n-int64(off), 0).In(loc)
 	}
-	if e.window && w != nil {
-		if t, ok := e.inWindow(after, h, w); ok {
-			return t
-		}
-	}
 	anchor := max(e.around, 0)
 	off := e.offset(h, spread)
+	switch {
+	case e.window && w != nil:
+		if t, start, ok := e.inWindow(after, h, w); ok {
+			if e.period == week || t.Sub(after) <= e.period+e.period/2 {
+				return t
+			}
+			s := start.In(loc)
+			anchor = s.Hour()*60 + s.Minute()
+		}
+	case !e.window && e.around < 0:
+		off = time.Duration(h%uint64(day/time.Second)) * time.Second
+	}
 	target := e.weekday(h)
 	local := after.In(loc)
 	for d := -1; d <= 8; d++ {
-		at := time.Date(local.Year(), local.Month(), local.Day()+d, anchor/60, anchor%60, 0, 0, loc)
-		if e.period == week && at.Weekday() != target {
+		if e.period == week && time.Date(local.Year(), local.Month(), local.Day()+d, 0, 0, 0, 0, loc).Weekday() != target {
 			continue
 		}
-		if t := at.Add(off); t.After(after) {
+		t := time.Date(local.Year(), local.Month(), local.Day()+d, anchor/60, anchor%60, int(off/time.Second), 0, loc)
+		if t.After(after) {
 			return t
 		}
 	}
 	return after.Add(e.period)
 }
 
-func (e Every) inWindow(after time.Time, h uint64, w Window) (time.Time, bool) {
+func (e Every) inWindow(after time.Time, h uint64, w Window) (time.Time, time.Time, bool) {
 	target := e.weekday(h)
-	var first time.Time
+	var first, firstStart time.Time
 	cur := after
 	for range 16 {
 		start, end := w(cur)
@@ -217,15 +224,15 @@ func (e Every) inWindow(after time.Time, h uint64, w Window) (time.Time, bool) {
 		}
 		if t.After(after) {
 			if e.period != week || start.In(after.Location()).Weekday() == target {
-				return t, true
+				return t, start, true
 			}
 			if first.IsZero() {
-				first = t
+				first, firstStart = t, start
 			}
 		}
 		cur = end.Add(time.Second)
 	}
-	return first, !first.IsZero()
+	return first, firstStart, !first.IsZero()
 }
 
 func floorDiv(a, b int64) int64 {

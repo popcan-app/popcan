@@ -41,6 +41,8 @@ var (
 	// ErrRecent: the owner has to sign in again before they raise a sending limit.
 	ErrRecent   = errors.New("tasks: raising a sending limit needs a recent sign-in")
 	ErrTooOften = errors.New("tasks: an agent's schedule may not run more often than every 15 minutes")
+	// ErrPromptTooOften: a prompt task repeats at most every 15 minutes, whoever makes it.
+	ErrPromptTooOften = errors.New("tasks: a prompt task may not repeat more often than every 15 minutes")
 )
 
 const (
@@ -52,8 +54,9 @@ const (
 	MaxCronLen   = schedule.MaxCronLen
 	MaxParams    = 16 << 10
 	MaxScheduled = 5
-	// MaxEveryPerTick: due tasks with every start in the order of their phase, a few on each tick.
+	// MaxEveryPerTick: tasks with every that are late by more than everyLate start in the order of their phase, a few on each tick.
 	MaxEveryPerTick = 4
+	everyLate       = time.Minute
 
 	MaxAgentTasks = 20
 	MinAgentGap   = schedule.MinAgentGap
@@ -216,7 +219,7 @@ func (s *Service) SetLocation(ctx context.Context, loc *time.Location) error {
 	}
 	now := s.now()
 	for _, r := range rows {
-		if r.Enabled == 0 || r.Cron == "" && r.Every == "" {
+		if r.Enabled == 0 || r.Cron == "" && r.Every == "" || r.Every != "" && r.NextAt > 0 && r.NextAt <= now.Unix() {
 			continue
 		}
 		if err := s.q.SetTaskNext(ctx, db.SetTaskNextParams{ID: r.ID, NextAt: s.nextAt(true, r.Cron, r.Every, r.ID, now)}); err != nil {
@@ -374,7 +377,7 @@ func (s *Service) Validate(in Input) (Input, error) {
 			return in, ErrInvalid
 		}
 		if in.Kind == KindAgent && e.Gap() < MinAgentGap {
-			return in, ErrTooOften
+			return in, ErrPromptTooOften
 		}
 		in.Every = e.String()
 	}
@@ -899,15 +902,17 @@ func (s *Service) Tick(ctx context.Context) int {
 	if err != nil {
 		return 0
 	}
-	n, spread := 0, 0
-	for _, r := range due {
+	late, err := s.q.DueEveryTasks(ctx, db.DueEveryTasksParams{From: 0, To: now.Add(-everyLate).Unix(), Limit: MaxEveryPerTick})
+	if err != nil {
+		return 0
+	}
+	fresh, err := s.q.DueEveryTasks(ctx, db.DueEveryTasksParams{From: now.Add(-everyLate).Unix(), To: now.Unix(), Limit: MaxTasks})
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, r := range slices.Concat(late, fresh, due) {
 		t := fromRow(r)
-		if t.Every != "" {
-			if spread >= MaxEveryPerTick {
-				continue
-			}
-			spread++
-		}
 		_ = s.q.SetTaskNext(ctx, db.SetTaskNextParams{ID: t.ID, NextAt: s.nextAt(true, t.Cron, t.Every, t.ID, now)})
 		if s.trigger(ctx, t) == nil {
 			n++

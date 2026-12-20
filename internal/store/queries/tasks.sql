@@ -22,7 +22,10 @@ SELECT COUNT(*) FROM tasks WHERE agent = ?;
 DELETE FROM tasks WHERE id = ?;
 
 -- name: DueTasks :many
-SELECT * FROM tasks WHERE enabled = 1 AND (cron != '' OR every != '') AND next_at > 0 AND next_at <= ? ORDER BY next_at, id LIMIT 100;
+SELECT * FROM tasks WHERE enabled = 1 AND cron != '' AND next_at > 0 AND next_at <= ? ORDER BY next_at, id LIMIT 100;
+
+-- name: DueEveryTasks :many
+SELECT * FROM tasks WHERE enabled = 1 AND every != '' AND next_at > sqlc.arg(from) AND next_at <= sqlc.arg(to) ORDER BY next_at, id LIMIT sqlc.arg(limit);
 
 -- name: UpcomingTasks :many
 SELECT * FROM tasks WHERE enabled = 1 AND next_at > 0 ORDER BY next_at, id LIMIT ?;

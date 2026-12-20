@@ -47,6 +47,8 @@ func errHTTP(err error) error {
 		return huma.Error422UnprocessableEntity("the task is not valid")
 	case errors.Is(err, ErrAgentDenied):
 		return huma.Error403Forbidden("the agent that made this task is off or lacks a scope it needs; save the task to make it yours")
+	case errors.Is(err, ErrPromptTooOften):
+		return huma.Error422UnprocessableEntity("a prompt task may not repeat more often than every 15 minutes")
 	case errors.Is(err, ErrTooOften):
 		return huma.Error422UnprocessableEntity("an agent's schedule may not run more often than every 15 minutes")
 	case errors.Is(err, ErrDenied):

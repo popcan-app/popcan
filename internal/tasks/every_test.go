@@ -3,9 +3,11 @@ package tasks_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/tasks"
 )
@@ -19,7 +21,7 @@ func TestEveryValidate(t *testing.T) {
 	if _, err := svc.Validate(tasks.Input{Name: "x", Kind: "script", Ref: "a#b", Every: "10m"}); err != nil {
 		t.Fatal("a script may run every 10 minutes:", err)
 	}
-	if _, err := svc.Validate(tasks.Input{Name: "x", Kind: "agent", Prompt: "p", Every: "10m"}); !errors.Is(err, tasks.ErrTooOften) {
+	if _, err := svc.Validate(tasks.Input{Name: "x", Kind: "agent", Prompt: "p", Every: "10m"}); !errors.Is(err, tasks.ErrPromptTooOften) {
 		t.Fatal("a prompt every 10 minutes:", err)
 	}
 	for _, in := range []tasks.Input{
@@ -135,6 +137,92 @@ func TestAnAgentsEveryKeepsItsGap(t *testing.T) {
 	ctx := t.Context()
 	m := tasks.Maker{Key: "agent:builtin", Label: "Agent"}
 	if _, err := svc.AgentCreate(ctx, m, tasks.Input{Name: "x", Kind: "script", Ref: "a#b", Every: "10m"}); !errors.Is(err, tasks.ErrTooOften) {
+		t.Fatal(err)
+	}
+}
+
+func TestEveryRunsOnceAfterARestartThatMissedIt(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	c := &clock{t: time.Date(2026, 12, 4, 12, 50, 0, 0, time.UTC)}
+	first := tasks.New(st.Q, &fakeRuns{}, tasks.Access{}, c.now, time.UTC)
+	task, err := first.Create(ctx, owner, tasks.Input{Name: "Feed", Kind: "script", Enabled: true, Ref: "news#pull", Every: "hourly"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.t = time.Date(2026, 12, 4, 18, 30, 0, 0, time.UTC)
+	fr := &fakeRuns{}
+	again := tasks.New(st.Q, fr, tasks.Access{}, c.now, time.UTC)
+	if err := again.SetLocation(ctx, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := again.Get(ctx, task.ID); got.NextAt != task.NextAt {
+		t.Fatalf("the missed run moved from %d to %d", task.NextAt, got.NextAt)
+	}
+	if n := again.Tick(ctx); n != 1 || len(fr.got) != 1 {
+		t.Fatalf("%d runs after the restart, want one", len(fr.got))
+	}
+	if n := again.Tick(ctx); n != 0 {
+		t.Fatalf("%d more runs", n)
+	}
+	got, _ := again.Get(ctx, task.ID)
+	if !time.Unix(got.NextAt, 0).After(c.t) || (got.NextAt-task.NextAt)%3600 != 0 {
+		t.Fatalf("next at %d", got.NextAt)
+	}
+}
+
+func TestCronIsNotHeldUpByABacklogOfEvery(t *testing.T) {
+	svc, fr, c := setup(t)
+	ctx := t.Context()
+	c.t = time.Date(2026, 12, 4, 12, 30, 0, 0, time.UTC)
+	for range 120 {
+		if _, err := svc.Create(ctx, owner, tasks.Input{Name: "Feed", Kind: "script", Enabled: true, Ref: "news#pull", Every: "hourly"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cron, err := svc.Create(ctx, owner, tasks.Input{Name: "Daily", Kind: "script", Enabled: true, Ref: "news#digest", Cron: "15 18 * * *"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.t = time.Date(2026, 12, 4, 18, 30, 0, 0, time.UTC)
+	svc.Tick(ctx)
+	if !slices.ContainsFunc(fr.got, func(r runs.Request) bool { return r.TaskID == cron.ID }) {
+		t.Fatalf("the cron task waits behind %d every tasks", len(fr.got))
+	}
+}
+
+func TestOnTimeEveryTasksKeepUp(t *testing.T) {
+	svc, fr, c := setup(t)
+	ctx := t.Context()
+	c.t = time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	for range 60 {
+		if _, err := svc.Create(ctx, owner, tasks.Input{Name: "Poll", Kind: "script", Enabled: true, Ref: "news#pull", Every: "10m"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 3 * 30 {
+		c.t = c.t.Add(20 * time.Second)
+		svc.Tick(ctx)
+		all, _ := svc.List(ctx)
+		for _, task := range all {
+			if task.NextAt <= c.t.Unix() {
+				t.Fatalf("%s due at %d still waits at %d", task.ID, task.NextAt, c.t.Unix())
+			}
+		}
+	}
+	if len(fr.got) != 3*60 {
+		t.Fatalf("%d runs in 30 minutes, want %d", len(fr.got), 3*60)
+	}
+}
+
+func TestAPromptTooOftenIsNotBlamedOnAnAgent(t *testing.T) {
+	svc, _, _ := setup(t)
+	_, err := svc.Validate(tasks.Input{Name: "x", Kind: "agent", Prompt: "p", Every: "10m"})
+	if !errors.Is(err, tasks.ErrPromptTooOften) || strings.Contains(err.Error(), "agent's") {
 		t.Fatal(err)
 	}
 }

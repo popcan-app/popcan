@@ -162,8 +162,70 @@ func (q *Queries) DropTaskEvents(ctx context.Context, taskID string) error {
 	return err
 }
 
+const dueEveryTasks = `-- name: DueEveryTasks :many
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every FROM tasks WHERE enabled = 1 AND every != '' AND next_at > ?1 AND next_at <= ?2 ORDER BY next_at, id LIMIT ?3
+`
+
+type DueEveryTasksParams struct {
+	From  int64
+	To    int64
+	Limit int64
+}
+
+func (q *Queries) DueEveryTasks(ctx context.Context, arg DueEveryTasksParams) ([]Task, error) {
+	rows, err := q.db.QueryContext(ctx, dueEveryTasks, arg.From, arg.To, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Task{}
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.Enabled,
+			&i.Cron,
+			&i.Event,
+			&i.Ref,
+			&i.Params,
+			&i.Prompt,
+			&i.Device,
+			&i.Display,
+			&i.NextAt,
+			&i.LastAt,
+			&i.LastStatus,
+			&i.LastRunID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.TokenID,
+			&i.Agent,
+			&i.AgentLabel,
+			&i.AgentConnection,
+			&i.Profile,
+			&i.Hook,
+			&i.Source,
+			&i.SourceKey,
+			&i.Model,
+			&i.RestUntil,
+			&i.Every,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dueTasks = `-- name: DueTasks :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every FROM tasks WHERE enabled = 1 AND (cron != '' OR every != '') AND next_at > 0 AND next_at <= ? ORDER BY next_at, id LIMIT 100
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every FROM tasks WHERE enabled = 1 AND cron != '' AND next_at > 0 AND next_at <= ? ORDER BY next_at, id LIMIT 100
 `
 
 func (q *Queries) DueTasks(ctx context.Context, nextAt int64) ([]Task, error) {

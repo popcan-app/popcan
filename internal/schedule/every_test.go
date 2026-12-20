@@ -196,3 +196,58 @@ func FuzzParseEvery(f *testing.F) {
 		}
 	})
 }
+
+func TestUnanchoredDailyAndWeeklySpreadOverTheWholePeriod(t *testing.T) {
+	after := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	d := mustEvery(t, "daily")
+	hours := map[int]int{}
+	for i := range 240 {
+		n := d.Next(after, "s", strconv.Itoa(i), nil)
+		if n.Sub(after) > 24*time.Hour {
+			t.Fatalf("job %d at %v", i, n)
+		}
+		hours[n.Hour()]++
+	}
+	for h := range 24 {
+		if hours[h] == 0 || hours[h] > 20 {
+			t.Fatalf("daily jobs by hour: %v", hours)
+		}
+	}
+	w := mustEvery(t, "weekly")
+	days := map[time.Weekday]int{}
+	for i := range 140 {
+		n := w.Next(after, "s", strconv.Itoa(i), nil)
+		if again := w.Next(n, "s", strconv.Itoa(i), nil); again.Sub(n) != 7*24*time.Hour {
+			t.Fatalf("job %d weekly gap %v", i, again.Sub(n))
+		}
+		days[n.Weekday()]++
+	}
+	if len(days) != 7 {
+		t.Fatalf("weekly jobs by day: %v", days)
+	}
+}
+
+func TestDailyServiceTimeAmongWeeklyWindows(t *testing.T) {
+	window := func(t time.Time) (time.Time, time.Time) {
+		s := time.Date(t.Year(), t.Month(), t.Day(), 3, 0, 0, 0, t.Location())
+		for s.Weekday() != time.Sunday || !t.Before(s.Add(2*time.Hour)) {
+			s = s.AddDate(0, 0, 1)
+		}
+		return s, s.Add(2 * time.Hour)
+	}
+	e := mustEvery(t, "daily window service")
+	for i := range 50 {
+		ref := strconv.Itoa(i)
+		at := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+		for range 10 {
+			n := e.Next(at, "s", ref, window)
+			if gap := n.Sub(at); gap > 24*time.Hour {
+				t.Fatalf("job %d: %v then %v", i, at, n)
+			}
+			if n.Hour() != 3 || n.Minute() >= 30 {
+				t.Fatalf("job %d at %v, away from the window's time", i, n)
+			}
+			at = n
+		}
+	}
+}
