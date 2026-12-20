@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import { chatCard } from "./chat-cards"
 import { SkillDiffCard } from "./skill-diff"
-import { patchLines, readSkillDiff } from "./skill-diff-model"
+import { patchLines, readChangedFiles, readSkillDiff } from "./skill-diff-model"
 import { mutate } from "./testkit"
 
 const patch =
@@ -90,4 +90,16 @@ test("the panel's chat draws it with a way to the skill", () => {
   const html = renderToStaticMarkup(<>{chatCard("c", "1.0", { name: "skill-diff", data: { card: card() } })}</>)
   expect(html).toContain("Open in Popcan")
   expect(html).not.toContain("phone.example")
+})
+
+test("a path named twice is shown once", () => {
+  const files = readChangedFiles([
+    { path: "a.ts", status: "added", patch: "" },
+    { path: "a.ts", status: "deleted", patch: "" },
+    { path: "b.ts", status: "modified", patch: "" },
+  ])
+  expect(files.map((f) => [f.path, f.status])).toEqual([
+    ["a.ts", "added"],
+    ["b.ts", "modified"],
+  ])
 })

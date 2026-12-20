@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import { chatCard } from "./chat-cards"
 import { RepairCard } from "./repair"
-import { nextRead, readRepair, repairTone } from "./repair-model"
+import { nextRead, readRepair, repairTone, watchRepair, type RepairView } from "./repair-model"
 import { mutate } from "./testkit"
 
 const card = (over: Record<string, unknown> = {}) => ({
@@ -73,4 +73,88 @@ test("the panel's chat draws it with a way to the skill", () => {
 test("each verdict has its words", () => {
   expect(draw({ verdict: { verdict: "needs-owner", cause: "Sign in" } })).toContain("only you can clear it")
   expect(draw({ verdict: { verdict: "unfixed", cause: "x" } })).toContain("it is not fixed")
+})
+
+function watchBench(answers: (() => Promise<RepairView | undefined>)[], hidden = () => false) {
+  let now = 0
+  const timers: { ms: number; f: () => void }[] = []
+  const seen: string[] = []
+  let reads = 0
+  const stop = watchRepair("rep_1", {
+    read: () => {
+      const a = answers[Math.min(reads, answers.length - 1)]
+      reads += 1
+      return a ? a() : Promise.resolve(undefined)
+    },
+    after: (ms, f) => {
+      const t = { ms, f }
+      timers.push(t)
+      return () => timers.splice(timers.indexOf(t) >>> 0, 1)
+    },
+    hidden,
+    now: () => now,
+    onView: (v) => seen.push(v.status),
+  })
+  const tick = async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+    const t = timers.shift()
+    if (!t) return undefined
+    now += t.ms
+    t.f()
+    await Promise.resolve()
+    await Promise.resolve()
+    return t.ms
+  }
+  return { stop, tick, seen, reads: () => reads, timers }
+}
+
+const answer =
+  (status: string, id = "rep_1") =>
+  () =>
+    Promise.resolve(readRepair({ card: card({ status, id }) }))
+
+test("the card reads its repair again every 15 s until it is settled", async () => {
+  const b = watchBench([answer("running"), answer("running"), answer("fixed")])
+  expect(b.reads()).toBe(1)
+  expect(await b.tick()).toBe(15_000)
+  expect(await b.tick()).toBe(15_000)
+  expect(await b.tick()).toBeUndefined()
+  expect(b.seen).toEqual(["running", "running", "fixed"])
+  expect(b.reads()).toBe(3)
+})
+
+test("the card waits while the tab is hidden", async () => {
+  let hidden = true
+  const b = watchBench([answer("fixed")], () => hidden)
+  expect(b.reads()).toBe(0)
+  expect(await b.tick()).toBe(1000)
+  expect(b.reads()).toBe(0)
+  hidden = false
+  await b.tick()
+  expect(b.reads()).toBe(1)
+  expect(b.seen).toEqual(["fixed"])
+})
+
+test("the card gives up after three failed reads", async () => {
+  const b = watchBench([
+    () => Promise.reject(new Error("down")),
+    answer("running", "rep_other"),
+    () => Promise.resolve(undefined),
+  ])
+  while ((await b.tick()) !== undefined);
+  expect(b.reads()).toBe(3)
+  expect(b.seen).toEqual([])
+})
+
+test("the card stops reading after two hours and after it is gone", async () => {
+  const b = watchBench([answer("running")])
+  let n = 0
+  while ((await b.tick()) !== undefined) n++
+  expect(n).toBe(2 * 60 * 4)
+  const c = watchBench([answer("running")])
+  c.stop()
+  await c.tick()
+  expect(c.seen).toEqual([])
+  expect(c.timers).toHaveLength(0)
 })

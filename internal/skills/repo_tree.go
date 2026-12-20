@@ -11,6 +11,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/plumbing/storer"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/workspace"
@@ -40,10 +41,7 @@ func splitShared(files scripthost.Files) (own, shared scripthost.Files) {
 	return own, shared
 }
 
-func (r *Repo) writeObject(o interface {
-	Encode(plumbing.EncodedObject) error
-}, t plumbing.ObjectType,
-) (plumbing.Hash, error) {
+func (r *Repo) writeObject(o encoder, t plumbing.ObjectType) (plumbing.Hash, error) {
 	obj := r.r.Storer.NewEncodedObject()
 	obj.SetType(t)
 	if err := o.Encode(obj); err != nil {
@@ -141,7 +139,51 @@ func (r *Repo) tree(h plumbing.Hash) (workspace.Tree, error) {
 	return out, nil
 }
 
+type encoder interface {
+	Encode(plumbing.EncodedObject) error
+}
+
 func (r *Repo) writeTree(t workspace.Tree) (plumbing.Hash, error) {
+	return r.putTree(t, r.writeObject)
+}
+
+// scratch keeps trees built only to be compared in memory, and reads every other object from the repository.
+type scratch struct {
+	storer.EncodedObjectStorer
+	objs map[plumbing.Hash]plumbing.EncodedObject
+}
+
+func (s *scratch) put(o encoder, t plumbing.ObjectType) (plumbing.Hash, error) {
+	obj := &plumbing.MemoryObject{}
+	obj.SetType(t)
+	if err := o.Encode(obj); err != nil {
+		return plumbing.ZeroHash, ErrStorage
+	}
+	s.objs[obj.Hash()] = obj
+	return obj.Hash(), nil
+}
+
+func (s *scratch) EncodedObject(t plumbing.ObjectType, h plumbing.Hash) (plumbing.EncodedObject, error) {
+	if o, ok := s.objs[h]; ok && (t == plumbing.AnyObject || t == o.Type()) {
+		return o, nil
+	}
+	return s.EncodedObjectStorer.EncodedObject(t, h)
+}
+
+// memTree builds t as a tree that is never written to the repository.
+func (r *Repo) memTree(sc *scratch, t workspace.Tree) (*object.Tree, error) {
+	h, err := r.putTree(t, sc.put)
+	if err != nil {
+		return nil, err
+	}
+	tr, err := object.GetTree(sc, h)
+	if err != nil {
+		return nil, ErrStorage
+	}
+	return tr, nil
+}
+
+func (r *Repo) putTree(t workspace.Tree, write func(encoder, plumbing.ObjectType) (plumbing.Hash, error)) (plumbing.Hash, error) {
 	dirs := map[string]workspace.Tree{}
 	entries := make([]object.TreeEntry, 0, len(t))
 	for p, b := range t {
@@ -162,7 +204,7 @@ func (r *Repo) writeTree(t workspace.Tree) (plumbing.Hash, error) {
 		if _, file := t[dir]; file {
 			return plumbing.ZeroHash, fmt.Errorf("%w: %s is both a file and a folder", ErrInvalid, dir)
 		}
-		h, err := r.writeTree(sub)
+		h, err := r.putTree(sub, write)
 		if err != nil {
 			return plumbing.ZeroHash, err
 		}
@@ -175,7 +217,7 @@ func (r *Repo) writeTree(t workspace.Tree) (plumbing.Hash, error) {
 		return e.Name
 	}
 	slices.SortFunc(entries, func(a, b object.TreeEntry) int { return strings.Compare(key(a), key(b)) })
-	return r.writeObject(&object.Tree{Entries: entries}, plumbing.TreeObject)
+	return write(&object.Tree{Entries: entries}, plumbing.TreeObject)
 }
 
 // marked says whether the .gitignore with this hash is the one Popcan lays a workspace out with.

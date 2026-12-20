@@ -17,7 +17,7 @@ export interface Clock {
 
 const CLOSED = 2
 
-/** Calls onChange soon after something changed on the server, when the connection is lost and when it is back; onLive says whether the stream is up. */
+/** Calls onChange soon after something changed on the server, when the stream first opens, when the connection is lost and when it is back; onLive says whether the stream is up. */
 export function watchWidgets(
   open: () => Source,
   onChange: () => void,
@@ -28,6 +28,7 @@ export function watchWidgets(
   let soon: (() => void) | undefined
   let again: (() => void) | undefined
   let down = false
+  let opened = false
   const change = () => {
     soon ??= clock.after(QUIET_MS, () => {
       soon = undefined
@@ -39,8 +40,9 @@ export function watchWidgets(
     source = s
     s.addEventListener("changed", change)
     s.addEventListener("open", () => {
-      if (down) change()
+      if (down || !opened) change()
       down = false
+      opened = true
       onLive?.(true)
     })
     s.addEventListener("error", () => {

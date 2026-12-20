@@ -40,7 +40,13 @@ export function readProblems(v: unknown): CardProblem[] {
 }
 
 export function readChangedFiles(v: unknown): ChangedFile[] {
-  return records(v, MAX_FILES).flatMap((f) => readChangedFile(f) ?? [])
+  const seen = new Set<string>()
+  return records(v, MAX_FILES).flatMap((raw) => {
+    const f = readChangedFile(raw)
+    if (!f || seen.has(f.path)) return []
+    seen.add(f.path)
+    return [f]
+  })
 }
 
 export interface SkillDiffData {

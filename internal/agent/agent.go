@@ -279,6 +279,7 @@ func (s *Service) CreateOn(ctx context.Context, title, source, taskID, event str
 		if old, err := s.d.Q.OldestAgentChat(ctx); err == nil {
 			if _, err := s.d.Q.DeleteAgentChat(ctx, old); err == nil {
 				s.forget(ctx, old)
+				s.gone(old)
 			}
 		}
 	}
@@ -305,7 +306,7 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		return ErrNotFound
 	}
 	s.forget(ctx, id)
-	s.Ring(id)
+	s.gone(id)
 	return nil
 }
 
@@ -848,9 +849,11 @@ func (s *Service) RunTask(ctx context.Context, t tasks.Task, owner bool) (string
 	if _, err := s.Send(ctx, c.ID, prompt); err != nil {
 		if errors.Is(err, ErrBusy) {
 			_, _ = s.d.Q.DeleteAgentChat(ctx, c.ID)
+			s.gone(c.ID)
 			return "", fmt.Errorf("%w: %w", tasks.ErrBusy, err)
 		}
 		_ = s.d.Q.SetAgentChatStatus(ctx, db.SetAgentChatStatusParams{ID: c.ID, Status: StatusFailed, Error: publicError(err), UpdatedAt: s.d.Now().Unix()})
+		s.Ring(c.ID)
 		return "", err
 	}
 	return c.ID, nil

@@ -44,9 +44,23 @@ test("a part of a file says where it starts and that it is cut", () => {
   expect(readCode({ card: card({ code: "x".repeat(40_000) }) })?.cut).toBe(true)
 })
 
-test("only the panel offers to copy", () => {
-  expect(draw({}, { panel: true })).toContain("<button")
-  expect(draw({}, { panel: false })).not.toContain("<button")
+test("only the panel offers to copy, and only where there is a clipboard", () => {
+  expect(draw({}, { panel: true })).not.toContain("<button")
+  const g = globalThis as { isSecureContext?: boolean }
+  g.isSecureContext = true
+  const nav = Object.getOwnPropertyDescriptor(globalThis.navigator, "clipboard")
+  Object.defineProperty(globalThis.navigator, "clipboard", {
+    value: { writeText: () => Promise.resolve() },
+    configurable: true,
+  })
+  try {
+    expect(draw({}, { panel: true })).toContain("<button")
+    expect(draw({}, { panel: false })).not.toContain("<button")
+  } finally {
+    Reflect.deleteProperty(g, "isSecureContext")
+    if (nav) Object.defineProperty(globalThis.navigator, "clipboard", nav)
+    else Reflect.deleteProperty(globalThis.navigator, "clipboard")
+  }
 })
 
 test("no data breaks the card", () => {

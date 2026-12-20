@@ -292,7 +292,8 @@ func (s *Service) OnResolved(asker string, cb Callback) {
 	s.mu.Unlock()
 }
 
-// OnChat hears that the approvals and questions a chat waits on changed: one was put, answered, withdrawn, expired or linked.
+// OnChat hears that the approvals and questions a chat waits on changed: one was put, answered, withdrawn, expired,
+// extended or linked.
 func (s *Service) OnChat(f func(chat string)) {
 	s.mu.Lock()
 	s.chats = append(s.chats, f)
@@ -773,6 +774,7 @@ func (s *Service) Extend(ctx context.Context, id string) (int64, error) {
 	if n != 1 {
 		return 0, ErrNotPending
 	}
+	s.chatChanged(r.Chat)
 	return until, nil
 }
 

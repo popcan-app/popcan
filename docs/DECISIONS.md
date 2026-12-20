@@ -2015,3 +2015,15 @@ Decided by the agent; the maintainer may revisit. Plan track T11 of the widgets 
 - **Params of work.** A source gets `{config}` and an action `{config, input}` with the tap's params as `input`, `config` being the defaults of the module's views with what the owner set; a skill's plain functions keep their params as they were.
 - **Deviations from the plan's examples, following the code.** A face has no `scene` prop: the weather example draws its scene with `<Picture kind="scene">`. A face has no tap (agents DECISIONS 13): the scan widget opens its page from a `<Button>`. `<Figure>` needs `label`.
 - **Not done here:** `useState` sends no kept state and `state:` taps are not parsed by `widgetdef` yet, so a module that uses its setter fails to publish; no panel or tool shows the state of sources beyond the widget itself (`sources.Service.List` is ready for one).
+
+## 211. The review of T8: the code card says where it stops, deleted chats end their streams, a stream that opens reads the chat (2026-12-20, amends 209)
+
+Fixes from the review of track T8. Decided by the agent; the maintainer may revisit.
+
+- **The code card's `nextLine` is where its own lines stop.** A read gives up to 48 KiB and the card keeps 24 KiB, so when the card cuts it sets `nextLine` to the first line it leaves out, not the read's.
+- **A stream that opens reads the chat once.** A change rung between the panel's first read and the stream being up was lost for up to 15 s once polling slowed down. `watchWidgets` now calls back on the first `open` too, for widgets and chats alike.
+- **What rings a chat, exactly.** Besides DECISIONS 209: a task chat that fails to start, and an Inbox request whose deadline is extended. A chat that goes away (owner delete, the 500-chat rotation, room made for a client, a task that could not start) rings once more and ends its streams, so a stream on it no longer holds one of the 64 slots for 15 minutes. Pruning the Inbox removes only settled items, which a chat does not show, so it rings nothing.
+- **Copying needs a clipboard.** The chat's and the code card's copy buttons are offered only where the browser has one (a secure context); a refused copy shows nothing. The code card's "Copied" now ends after two seconds like the chat's. Other copy buttons of the panel keep their old way for now.
+- **The workspace diff writes nothing.** `Repo.DraftFiles` builds the two trees it compares in memory over the repository's objects, so an edit leaves no loose tree objects behind.
+- **A diff card shows a path once.** `readChangedFiles` drops a path it has already read.
+- **Tests.** The repair card's re-reading moved into `watchRepair` and is tested with a fake clock (15 s, hidden tab, three failures, two hours, stopped); the chat stream's cap of 64 and its lifetime are tested, and an app test checks that an Inbox request rings its chat through `OnChat`.

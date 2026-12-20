@@ -34,7 +34,7 @@ They only show. A code appears only on a loyalty card; a diff is cut by the serv
 
 They only show (DECISIONS 209).
 
-- `code` (`workspace_read`): the file as text, at most 24 KiB of it, from the line it was read at, and whether it came from main or the agent's draft. The panel highlights it with the kit's grammars and can copy it; the page for hosts shows it plain, because highlighting does not fit 1 MiB.
+- `code` (`workspace_read`): the file as text, at most 24 KiB of it, from the line it was read at, and whether it came from main or the agent's draft. The panel highlights it with the kit's grammars and can copy it where the browser has a clipboard (not on plain HTTP); `nextLine` is where the card's lines stop, which is before the read's own end when the card cut them; the page for hosts shows it plain, because highlighting does not fit 1 MiB.
 - `diff` (`workspace_edit`): the files that call named, as patches against main, word by word, unified or side by side as the owner last picked (kept in the browser when the host allows it), with the draft's problems and conflicts. Hosts get the same card without the patches (`Brief`).
 - `repair` (`repair_verdict`, and `repair_card` that only the card calls, `skills.read`): the repair of the chat the card is in, with the server's status apart from the agent's verdict and whether the fix broke again. `repair_card` answers only in that chat (`chatref`), so a host outside it sees the card as it was.
 

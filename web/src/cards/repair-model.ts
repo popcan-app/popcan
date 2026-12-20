@@ -90,3 +90,52 @@ export function repairTone(v: RepairView): RepairTone {
       return "neutral"
   }
 }
+
+export interface RepairWatch {
+  read: () => Promise<RepairView | undefined>
+  after: (ms: number, f: () => void) => () => void
+  hidden: () => boolean
+  now: () => number
+  onView: (v: RepairView) => void
+}
+
+const TRIES = 3
+const HIDDEN_MS = 1000
+
+/** Reads a repair again while it goes on; waits while the page is hidden and gives up after three failed reads. */
+export function watchRepair(id: string, w: RepairWatch): () => void {
+  const started = w.now()
+  let failed = 0
+  let cancel: (() => void) | undefined
+  let closed = false
+  const later = (ms: number) => {
+    cancel = w.after(ms, check)
+  }
+  const check = () => {
+    cancel = undefined
+    if (w.hidden()) {
+      later(HIDDEN_MS)
+      return
+    }
+    w.read().then(
+      (v) => {
+        if (closed) return
+        if (v?.id === id) {
+          failed = 0
+          w.onView(v)
+        } else failed += 1
+        const ms = v ? nextRead(v.status, w.now() - started) : READ_MS
+        if (ms !== undefined && failed < TRIES) later(ms)
+      },
+      () => {
+        failed += 1
+        if (!closed && failed < TRIES) later(READ_MS)
+      },
+    )
+  }
+  check()
+  return () => {
+    closed = true
+    cancel?.()
+  }
+}

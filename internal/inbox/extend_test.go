@@ -111,3 +111,21 @@ func TestAPIOnlyOwnerExtends(t *testing.T) {
 		t.Fatalf("owner: %d %s", c, body)
 	}
 }
+
+func TestExtendTellsTheChatThatWaits(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newSvc(t)
+	s.OnResolved("asks", &waiter{until: map[string]time.Time{}})
+	tk, err := s.RequestApproval(ctx, ApprovalRequest{Asker: "asks", Ref: "ask_1", Title: "Pay?", Chat: "chat_1", TTL: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var heard []string
+	s.OnChat(func(chat string) { heard = append(heard, chat) })
+	if _, err := s.Extend(ctx, tk.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(heard) != 1 || heard[0] != "chat_1" {
+		t.Fatalf("heard %v", heard)
+	}
+}

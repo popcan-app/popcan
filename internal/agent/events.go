@@ -10,9 +10,10 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 )
 
+var chatStreamLife = 15 * time.Minute
+
 const (
 	maxChatListeners = 64
-	chatStreamLife   = 15 * time.Minute
 	chatStreamBeat   = 25 * time.Second
 	chatStreamQuiet  = 100 * time.Millisecond
 	chatStreamWrite  = 10 * time.Second
@@ -71,6 +72,14 @@ func (b *bells) drop(chat string, c chan struct{}) {
 	close(c)
 }
 
+func (b *bells) end(chat string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for c := range b.subs[chat] {
+		b.drop(chat, c)
+	}
+}
+
 func (b *bells) close() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -87,6 +96,12 @@ func (s *Service) Ring(chat string) {
 	if chat != "" {
 		s.bells.ring(chat)
 	}
+}
+
+// gone rings a chat that no longer exists one last time and ends its streams.
+func (s *Service) gone(chat string) {
+	s.bells.ring(chat)
+	s.bells.end(chat)
 }
 
 // CloseStreams ends every open stream of chats, so a server that stops does not wait for the panels.

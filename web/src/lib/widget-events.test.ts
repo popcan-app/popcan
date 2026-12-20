@@ -46,16 +46,26 @@ function bench() {
   return { sources, timers, run, stop, calls: () => calls, live }
 }
 
+test("the first open loads once, for changes made before the stream was up", () => {
+  const b = bench()
+  b.sources[0]?.fire("open")
+  b.run()
+  expect(b.calls()).toBe(1)
+  b.sources[0]?.fire("open")
+  b.run()
+  expect(b.calls()).toBe(1)
+})
+
 test("many changes at once load the widgets once", () => {
   const b = bench()
   b.sources[0]?.fire("open")
-  expect(b.timers.size).toBe(0)
+  b.run()
   for (let i = 0; i < 5; i++) b.sources[0]?.fire("changed")
   b.run()
-  expect(b.calls()).toBe(1)
+  expect(b.calls()).toBe(2)
   b.sources[0]?.fire("changed")
   b.run()
-  expect(b.calls()).toBe(2)
+  expect(b.calls()).toBe(3)
 })
 
 test("a lost connection is noticed once and again when it is back", () => {

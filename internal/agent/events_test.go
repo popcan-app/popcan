@@ -2,7 +2,10 @@ package agent_test
 
 import (
 	"bufio"
+	"errors"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,7 +13,52 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 )
 
-func listen(t *testing.T, e env, chat, token string) (*http.Response, func() (string, bool)) {
+type stream struct {
+	t     *testing.T
+	lines chan string
+}
+
+func (s stream) wait(d time.Duration) (line string, ok, came bool) {
+	select {
+	case l, ok := <-s.lines:
+		return l, ok, true
+	case <-time.After(d):
+		return "", false, false
+	}
+}
+
+func (s stream) next() (string, bool) {
+	s.t.Helper()
+	l, ok, came := s.wait(10 * time.Second)
+	if !came {
+		s.t.Fatal("nothing came")
+	}
+	return l, ok
+}
+
+func (s stream) quiet() {
+	s.t.Helper()
+	for {
+		_, ok, came := s.wait(500 * time.Millisecond)
+		if !came {
+			return
+		}
+		if !ok {
+			s.t.Fatal("the stream ended")
+		}
+	}
+}
+
+func (s stream) ends() {
+	s.t.Helper()
+	for {
+		if _, ok := s.next(); !ok {
+			return
+		}
+	}
+}
+
+func listen(t *testing.T, e env, chat, token string) (*http.Response, stream) {
 	t.Helper()
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, e.api.Server.URL+"/api/v1/agent/chats/"+chat+"/events", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -28,15 +76,7 @@ func listen(t *testing.T, e env, chat, token string) (*http.Response, func() (st
 			}
 		}
 	}()
-	return res, func() (string, bool) {
-		select {
-		case l, ok := <-lines:
-			return l, ok
-		case <-time.After(10 * time.Second):
-			t.Fatal("nothing came")
-		}
-		return "", false
-	}
+	return res, stream{t: t, lines: lines}
 }
 
 func TestChatEventsSayOnlyThatTheChatChanged(t *testing.T) {
@@ -51,35 +91,110 @@ func TestChatEventsSayOnlyThatTheChatChanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, next := listen(t, e, c.ID, tok)
+	res, st := listen(t, e, c.ID, tok)
 	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "text/event-stream" {
 		t.Fatal(res.StatusCode, res.Header)
 	}
-	if l, _ := next(); l != "retry: 2000" {
+	if l, _ := st.next(); l != "retry: 2000" {
 		t.Fatal(l)
 	}
 	if _, err := e.svc.Send(t.Context(), c.ID, "Hello"); err != nil {
 		t.Fatal(err)
 	}
-	if l, _ := next(); l != "event: changed" {
+	if l, _ := st.next(); l != "event: changed" {
 		t.Fatal(l)
 	}
-	if l, _ := next(); l != "data: 1" {
+	if l, _ := st.next(); l != "data: 1" {
 		t.Fatal("the event says more than that the chat changed: ", l)
 	}
 	if _, err := e.svc.Wait(t.Context(), c.ID, 5*time.Second); err != nil {
 		t.Fatal(err)
 	}
+	st.quiet()
 	e.svc.Ring(c.ID)
-	if l, _ := next(); l != "event: changed" {
+	if l, _ := st.next(); l != "event: changed" {
 		t.Fatal(l)
 	}
 	e.svc.CloseStreams()
-	for {
-		if _, ok := next(); !ok {
-			break
+	st.ends()
+}
+
+func reader(t *testing.T, e env) string {
+	t.Helper()
+	agent.Register(e.api.API, e.svc)
+	e.api.Start()
+	_, tok, err := e.api.Auth.CreateAPIToken(t.Context(), "reader", []string{"agent.read"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tok
+}
+
+func TestAChatThatIsGoneEndsItsStreams(t *testing.T) {
+	e := setup(t)
+	tok := reader(t, e)
+	deleted, err := e.svc.Create(t.Context(), "", agent.SourceChat, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, st := listen(t, e, deleted.ID, tok)
+	st.next()
+	if err := e.svc.Delete(t.Context(), deleted.ID); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := st.next(); l != "event: changed" {
+		t.Fatal(l)
+	}
+	st.ends()
+
+	for range agent.MaxChats {
+		if _, err := e.svc.Create(t.Context(), "", agent.SourceChat, ""); err != nil {
+			t.Fatal(err)
 		}
 	}
+	all, err := e.svc.List(t.Context(), agent.MaxChats)
+	if err != nil || len(all) != agent.MaxChats {
+		t.Fatal(len(all), err)
+	}
+	oldest := slices.MinFunc(all, func(a, b agent.Chat) int { return strings.Compare(a.ID, b.ID) })
+	_, st = listen(t, e, oldest.ID, tok)
+	st.next()
+	if _, err := e.svc.Create(t.Context(), "", agent.SourceChat, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Get(t.Context(), oldest.ID); !errors.Is(err, agent.ErrNotFound) {
+		t.Fatal("the oldest chat was kept", err)
+	}
+	if l, _ := st.next(); l != "event: changed" {
+		t.Fatal(l)
+	}
+	st.ends()
+}
+
+func TestChatStreamsAreFewAndShort(t *testing.T) {
+	agent.SetChatStreamLife(t, 300*time.Millisecond)
+	e := setup(t)
+	tok := reader(t, e)
+	c, err := e.svc.Create(t.Context(), "", agent.SourceChat, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, st := listen(t, e, c.ID, tok)
+	st.next()
+	st.ends()
+
+	agent.SetChatStreamLife(t, time.Hour)
+	for range agent.MaxChatListeners {
+		if res, st := listen(t, e, c.ID, tok); res.StatusCode != http.StatusOK {
+			t.Fatal(res.StatusCode)
+		} else {
+			st.next()
+		}
+	}
+	if res, _ := listen(t, e, c.ID, tok); res.StatusCode != http.StatusServiceUnavailable {
+		t.Fatal("one stream too many was let in", res.StatusCode)
+	}
+	e.svc.CloseStreams()
 }
 
 func TestChatEventsAreForReadersOfThatChat(t *testing.T) {

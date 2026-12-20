@@ -184,11 +184,25 @@ func TestWorkspaceCardsShowTheCodeAndTheLines(t *testing.T) {
 	if read.Card == nil || read.Card.Name != "code" || json.Unmarshal(read.Card.Data, &code) != nil {
 		t.Fatalf("%+v", read.Card)
 	}
-	if c := code.Card; c.Path != "shared/long.ts" || c.FirstLine != 2 || c.NextLine == 0 || !c.Cut || len(c.Code) > 24<<10 || !strings.HasPrefix(c.Code, "export const line = 1\n") || strings.Contains(c.Code, "truncated") {
+	if c := code.Card; c.Path != "shared/long.ts" || c.FirstLine != 2 || c.NextLine != 2+strings.Count(c.Code, "\n") || !c.Cut || len(c.Code) > 24<<10 || !strings.HasPrefix(c.Code, "export const line = 1\n") || strings.Contains(c.Code, "truncated") {
 		t.Fatalf("%+v", c)
 	}
 	if !strings.Contains(read.Text, "[truncated; nextLine ") {
 		t.Fatal(read.Text[len(read.Text)-80:])
+	}
+	mid := strings.Repeat("export const line = 1\n", 1500)
+	body, _ = json.Marshal(map[string]any{"files": []map[string]string{{"path": "shared/mid.ts", "content": mid}}})
+	callJSON(t, e, author, "workspace_edit", string(body))
+	whole, err := e.box.Call(ctx, author, "workspace_read", json.RawMessage(`{"path":"shared/mid.ts"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code.Card.NextLine, code.Card.Cut = 0, false
+	if json.Unmarshal(whole.Card.Data, &code) != nil || strings.Contains(whole.Text, "truncated") {
+		t.Fatalf("%+v", whole.Card)
+	}
+	if c := code.Card; !c.Cut || c.NextLine != 1+strings.Count(c.Code, "\n") || len(c.Code) > 24<<10 {
+		t.Fatalf("a read that fits the text but not the card says where the card stops: %+v", c)
 	}
 	if !strings.HasPrefix(string(read.Card.Data), `{"card"`) || strings.Contains(string(read.Card.Data), `"text"`) {
 		t.Fatal("the card holds the code once")

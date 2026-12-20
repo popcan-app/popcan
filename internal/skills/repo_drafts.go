@@ -461,6 +461,7 @@ func (r *Repo) DraftFiles(actor string, paths []string) ([]FileDiff, error) {
 	if err != nil {
 		return nil, err
 	}
+	sc := &scratch{EncodedObjectStorer: r.r.Storer, objs: map[plumbing.Hash]plumbing.EncodedObject{}}
 	var trees [2]*object.Tree
 	for i, t := range []workspace.Tree{d.main, d.merged} {
 		picked := workspace.Tree{}
@@ -469,12 +470,8 @@ func (r *Repo) DraftFiles(actor string, paths []string) ([]FileDiff, error) {
 				picked[p] = b
 			}
 		}
-		h, err := r.writeTree(picked)
-		if err != nil {
+		if trees[i], err = r.memTree(sc, picked); err != nil {
 			return nil, err
-		}
-		if trees[i], err = r.r.TreeObject(h); err != nil {
-			return nil, ErrStorage
 		}
 	}
 	return diffTrees(trees[0], trees[1], "")

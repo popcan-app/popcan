@@ -188,6 +188,7 @@ func (s *Service) dropClientChat(ctx context.Context, token string) error {
 	if _, err := s.d.Q.DeleteAgentChat(ctx, old); err != nil {
 		return ErrStorage
 	}
+	s.gone(old)
 	return nil
 }
 

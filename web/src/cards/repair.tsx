@@ -3,10 +3,8 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import { t } from "../i18n"
 import { AsOf, CardLink } from "./card-link"
 import type { CardProps } from "./card-props"
-import { nextRead, readRepair, repairTone, REPAIR_READ, type RepairView } from "./repair-model"
+import { readRepair, repairTone, REPAIR_READ, watchRepair, type RepairView } from "./repair-model"
 import { Unreadable } from "./unreadable"
-
-const TRIES = 3
 
 function useLatest(first: RepairView | undefined, call: CardProps["call"]): RepairView | undefined {
   const [latest, setLatest] = useState<RepairView>()
@@ -15,37 +13,16 @@ function useLatest(first: RepairView | undefined, call: CardProps["call"]): Repa
   const canCall = call !== undefined
   useEffect(() => {
     if (!id || !canCall) return undefined
-    const started = Date.now()
-    let failed = 0
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let closed = false
-    const check = () => {
-      timer = undefined
-      if (document.hidden) {
-        timer = setTimeout(check, 1000)
-        return
-      }
-      read().then(
-        (v) => {
-          if (closed) return
-          if (v?.id === id) {
-            failed = 0
-            setLatest(v)
-          } else failed += 1
-          const ms = v ? nextRead(v.status, Date.now() - started) : failed < TRIES ? 15_000 : undefined
-          if (ms !== undefined && failed < TRIES) timer = setTimeout(check, ms)
-        },
-        () => {
-          failed += 1
-          if (!closed && failed < TRIES) timer = setTimeout(check, 15_000)
-        },
-      )
-    }
-    check()
-    return () => {
-      closed = true
-      clearTimeout(timer)
-    }
+    return watchRepair(id, {
+      read: () => read(),
+      after: (ms, f) => {
+        const timer = setTimeout(f, ms)
+        return () => clearTimeout(timer)
+      },
+      hidden: () => document.hidden,
+      now: () => Date.now(),
+      onView: setLatest,
+    })
   }, [id, canCall])
   return latest?.id === id ? latest : first
 }

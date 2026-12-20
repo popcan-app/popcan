@@ -26,8 +26,9 @@ func withCodeCard(res Result, path, code string, first, next int, main bool) Res
 	v := codeCardView{Path: path, FirstLine: first, NextLine: next, Main: main, ReadAt: time.Now().Unix()}
 	v.Code, v.Cut = code, next > 0
 	if len(code) > maxCardCode {
-		v.Code, _ = lines(code, 1, maxCardCode)
-		v.Cut = true
+		var more int
+		v.Code, more = lines(code, 1, maxCardCode)
+		v.NextLine, v.Cut = first+more-1, true
 	}
 	data, err := json.Marshal(map[string]any{"card": v})
 	if err != nil {
