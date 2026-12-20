@@ -23,15 +23,19 @@ const (
 
 	MaxVariants    = 3
 	maxVariantSets = 100
-	maxDrawnBytes  = 320 << 10
 	variantsKept   = 7 * 24 * time.Hour
 )
 
+// maxDrawnBytes is the most a variant's drawing takes where it is kept; one larger is no choice.
+var maxDrawnBytes = 384 << 10
+
 // variantNote is what a variant's commit says besides its files.
 type variantNote struct {
-	Note  string          `json:"note"`
-	Base  string          `json:"base"`
-	N     int             `json:"n"`
+	Note string `json:"note"`
+	Base string `json:"base"`
+	N    int    `json:"n"`
+	// Work is the actor's module as it was when the variants were proposed; a choice is refused once it moved on.
+	Work  string          `json:"work"`
 	Drawn json.RawMessage `json:"drawn,omitempty"`
 }
 
@@ -42,6 +46,7 @@ type StoredVariant struct {
 	Base   string `json:"base"`
 	Commit string `json:"commit"`
 	At     int64  `json:"at"`
+	work   string
 	// Drawn is what the variant looked like when it was proposed, a Variant.
 	Drawn json.RawMessage `json:"-"`
 }
@@ -52,25 +57,55 @@ func variantRef(actor, slug, name string) plumbing.ReferenceName {
 
 func variantName(n int) string { return "v" + strconv.Itoa(n) }
 
-// PutVariants replaces the actor's variants of a module, and its record of a choice, with these. base is the version
-// of the module they started from.
-func (r *Repo) PutVariants(actor, slug, base string, notes []string, files []scripthost.Files, drawn []json.RawMessage) ([]StoredVariant, error) {
-	if !ValidActor(actor) || !ValidSlug(slug) || len(files) == 0 || len(files) > MaxVariants || len(notes) != len(files) || len(drawn) != len(files) || base != "" && !validTreeHash(base) {
+// WorkingTree names the module's files as the actor has them now: its draft, else main.
+func (r *Repo) WorkingTree(actor, slug string) (string, error) {
+	if !ValidActor(actor) || !ValidSlug(slug) {
+		return "", ErrInvalid
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.workingTree(actor, slug)
+}
+
+func (r *Repo) workingTree(actor, slug string) (string, error) {
+	d, err := r.loadDraft(actor)
+	if err != nil {
+		return "", err
+	}
+	ref, err := r.draftRef(d, slug)
+	return ref.Tree, err
+}
+
+func (r *Repo) fresh(at int64) bool { return !time.Unix(at, 0).Before(r.now().Add(-variantsKept)) }
+
+// PutVariants replaces the actor's variants of a module with these and keeps the record of the last choice. base is
+// the version of the module they started from and work names the actor's files then: when those moved on meanwhile,
+// the variants are refused.
+func (r *Repo) PutVariants(actor, slug, base, work string, notes []string, files []scripthost.Files, drawn []json.RawMessage) ([]StoredVariant, error) {
+	if !ValidActor(actor) || !ValidSlug(slug) || len(files) == 0 || len(files) > MaxVariants || len(notes) != len(files) || len(drawn) != len(files) || base != "" && !validTreeHash(base) || work != "" && !validTreeHash(work) {
 		return nil, ErrInvalid
 	}
-	for _, f := range files {
+	for i, f := range files {
 		if err := ownFiles(f); err != nil {
 			return nil, err
+		}
+		if len(drawn[i]) > maxDrawnBytes {
+			return nil, fmt.Errorf("%w: a drawing is at most %d KiB", ErrInvalid, maxDrawnBytes>>10)
 		}
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if now, err := r.workingTree(actor, slug); err != nil {
+		return nil, err
+	} else if now != work {
+		return nil, fmt.Errorf("%w: your draft of the module changed while the variants were drawn; propose them again", ErrVariantChanged)
+	}
 	sets, err := r.variantSets()
 	if err != nil {
 		return nil, err
 	}
 	for key, at := range sets {
-		if time.Unix(at, 0).Before(r.now().Add(-variantsKept)) {
+		if !r.fresh(at) {
 			a, s, _ := strings.Cut(key, "/")
 			if err := r.dropVariants(a, s, true); err != nil {
 				return nil, err
@@ -81,7 +116,7 @@ func (r *Repo) PutVariants(actor, slug, base string, notes []string, files []scr
 	if _, mine := sets[actor+"/"+slug]; !mine && len(sets) >= maxVariantSets {
 		return nil, fmt.Errorf("%w: too many sets of variants wait for the owner", ErrInvalid)
 	}
-	if err := r.dropVariants(actor, slug, true); err != nil {
+	if err := r.dropVariants(actor, slug, false); err != nil {
 		return nil, err
 	}
 	out := make([]StoredVariant, 0, len(files))
@@ -98,10 +133,7 @@ func (r *Repo) PutVariants(actor, slug, base string, notes []string, files []scr
 		if err != nil {
 			return nil, err
 		}
-		v := variantNote{Note: truncate(notes[i], 200), Base: base, N: i + 1, Drawn: drawn[i]}
-		if len(v.Drawn) > maxDrawnBytes {
-			v.Drawn = nil
-		}
+		v := variantNote{Note: truncate(notes[i], 200), Base: base, N: i + 1, Work: work, Drawn: drawn[i]}
 		msg, err := json.Marshal(v)
 		if err != nil {
 			return nil, ErrStorage
@@ -114,12 +146,12 @@ func (r *Repo) PutVariants(actor, slug, base string, notes []string, files []scr
 		if err := r.r.Storer.SetReference(plumbing.NewHashReference(variantRef(actor, slug, variantName(v.N)), c)); err != nil {
 			return nil, ErrStorage
 		}
-		out = append(out, StoredVariant{N: v.N, Note: v.Note, Base: base, Commit: c.String(), At: r.now().Unix(), Drawn: v.Drawn})
+		out = append(out, StoredVariant{N: v.N, Note: v.Note, Base: base, Commit: c.String(), At: r.now().Unix(), work: work, Drawn: v.Drawn})
 	}
 	return out, nil
 }
 
-// variantSets are the actor/slug pairs that have variants, with when they were made.
+// variantSets are the actor/slug pairs that have variants or a record of a choice, with when they were made.
 func (r *Repo) variantSets() (map[string]int64, error) {
 	it, err := r.r.Storer.IterReferences()
 	if err != nil {
@@ -184,10 +216,11 @@ func (r *Repo) readVariant(actor, slug, name string) (StoredVariant, *object.Com
 	if json.Unmarshal([]byte(c.Message), &v) != nil || v.Base != "" && !validTreeHash(v.Base) {
 		return StoredVariant{}, nil, ErrStorage
 	}
-	return StoredVariant{N: v.N, Note: v.Note, Base: v.Base, Commit: c.Hash.String(), At: c.Committer.When.Unix(), Drawn: v.Drawn}, c, nil
+	return StoredVariant{N: v.N, Note: v.Note, Base: v.Base, Commit: c.Hash.String(), At: c.Committer.When.Unix(), work: v.Work, Drawn: v.Drawn}, c, nil
 }
 
-// Variants lists the actor's variants of a module that wait, and the one the owner chose, if any.
+// Variants lists the actor's variants of a module that wait, and the one the owner chose last, if any. Variants older
+// than a week wait no more.
 func (r *Repo) Variants(actor, slug string) (waiting []StoredVariant, chosen *StoredVariant, err error) {
 	if !ValidActor(actor) || !ValidSlug(slug) {
 		return nil, nil, ErrNotFound
@@ -202,7 +235,9 @@ func (r *Repo) Variants(actor, slug string) (waiting []StoredVariant, chosen *St
 		if err != nil {
 			return nil, nil, err
 		}
-		waiting = append(waiting, v)
+		if r.fresh(v.At) {
+			waiting = append(waiting, v)
+		}
 	}
 	if v, _, err := r.readVariant(actor, slug, variantChosen); err == nil {
 		chosen = &v
@@ -223,6 +258,9 @@ func (r *Repo) VariantFiles(actor, slug string, n int) (StoredVariant, scripthos
 	if err != nil {
 		return StoredVariant{}, nil, err
 	}
+	if !r.fresh(v.At) {
+		return StoredVariant{}, nil, ErrNotFound
+	}
 	t, err := r.r.TreeObject(c.TreeHash)
 	if err != nil {
 		return StoredVariant{}, nil, ErrStorage
@@ -232,16 +270,31 @@ func (r *Repo) VariantFiles(actor, slug string, n int) (StoredVariant, scripthos
 }
 
 // ChooseVariant makes variant n the actor's draft of the module, from the version the variants started from, then
-// drops every variant and records the choice.
-func (r *Repo) ChooseVariant(actor, slug string, n int, author string) (DraftRef, error) {
+// drops every variant and records the choice. commit is the variant the owner saw: a choice of one that was proposed
+// again since, or made after the actor's draft moved on, is refused rather than drop that work.
+func (r *Repo) ChooseVariant(actor, slug string, n int, commit, author string) (DraftRef, error) {
 	if !ValidActor(actor) || !ValidSlug(slug) || n < 1 || n > MaxVariants {
 		return DraftRef{}, ErrNotFound
+	}
+	if !validTreeHash(commit) {
+		return DraftRef{}, fmt.Errorf("%w: name the variant shown by its commit", ErrInvalid)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	v, c, err := r.readVariant(actor, slug, variantName(n))
 	if err != nil {
 		return DraftRef{}, err
+	}
+	if !r.fresh(v.At) {
+		return DraftRef{}, ErrNotFound
+	}
+	if v.Commit != commit {
+		return DraftRef{}, fmt.Errorf("%w: the agent proposed other variants since; look at them again", ErrVariantChanged)
+	}
+	if now, err := r.workingTree(actor, slug); err != nil {
+		return DraftRef{}, err
+	} else if now != v.work {
+		return DraftRef{}, fmt.Errorf("%w: the agent changed its draft of the module since it proposed them; ask it to propose them again", ErrVariantChanged)
 	}
 	t, err := r.r.TreeObject(c.TreeHash)
 	if err != nil {
@@ -290,8 +343,8 @@ func (r *Repo) VariantActors(slug string) ([]string, error) {
 		return nil, err
 	}
 	var out []string
-	for key := range sets {
-		if a, s, _ := strings.Cut(key, "/"); s == slug {
+	for key, at := range sets {
+		if a, s, _ := strings.Cut(key, "/"); s == slug && r.fresh(at) {
 			out = append(out, a)
 		}
 	}

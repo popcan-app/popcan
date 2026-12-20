@@ -52,6 +52,6 @@ Live views of what exists (DECISIONS 212), for the owner's session and `dev` tok
 
 ## The variants card
 
-`variants` (`variants_propose`, `variants_list`, DECISIONS 217): each variant's note and every size it drew from the fixture, or its problems. Its buttons call `variants_choose` and appear only when the result says the caller is the owner's session (`canChoose`) and never on a broken variant; otherwise it says to open the module in Skills. The panel's chat chooses through `skills-variant-choose`, and Skills shows every waiting set of a module above its History.
+`variants` (`variants_propose`, `variants_list`, DECISIONS 217, 220): each variant's note, every size of its widgets and its pages (drawn still, nothing to press) from the fixture, or its problems. Its buttons call `variants_choose` with the variant's commit and appear only when the result says the caller is the owner's session (`canChoose`) and never on a broken or unnamed variant; otherwise it says to open the module in Skills. After a choice the card tells the model through `ui/message`. The panel's chat chooses through `skills-variant-choose` and then sends the chat a message as the owner, so the agent goes on; Skills shows every waiting set of a module above its History and says whose draft the choice became.
 
 Strings of a card are named whole (`t("cards.run.lost")`, a map for a set): the page carries only the keys found in its script.

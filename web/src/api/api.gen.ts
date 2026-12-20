@@ -2094,6 +2094,12 @@ export type DraftRef = {
   treeHash: string
 }
 
+export type DrawnPage = {
+  name: string
+  page: Page
+  title: string
+}
+
 export type DrawnWidget = {
   name: string
   sizes: Record<string, WidgetDefinition>
@@ -4610,6 +4616,8 @@ export type SkillsSaveRequest = {
 export type SkillsVariantChooseRequest = {
   /** Who proposed the variants, as the card says */
   actor: string
+  /** The variant as it was shown; 409 when the agent proposed others or changed its draft since */
+  commit: string
   n: number
 }
 
@@ -5381,9 +5389,11 @@ export type UsageRow = {
 }
 
 export type Variant = {
+  commit?: string
   error?: string
   n: number
   note: string
+  pages: DrawnPage[]
   problems: CodeProblem[]
   widgets: DrawnWidget[]
 }
@@ -7920,7 +7930,7 @@ export function skillsTypes(options?: RequestOptions): Promise<string> {
   return request<string>("GET", `/api/v1/skills/types`, undefined, undefined, options)
 }
 
-/** Choose one of the variants an agent proposed for a widget module: it becomes that agent's draft and the others are deleted (owner only) */
+/** Choose one of the variants an agent proposed for a widget module, as it was shown: it becomes that agent's draft and the others are deleted; 409 when the variants or the agent's draft changed since (owner only) */
 export function skillsVariantChoose(params: { slug: string }, body: SkillsVariantChooseRequest, options?: RequestOptions): Promise<DraftRef> {
   return request<DraftRef>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/variants/choose`, undefined, body, options)
 }

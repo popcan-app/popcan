@@ -560,7 +560,7 @@ function GitSide({
         </div>
         <RemoteDialog open={remoteOpen} onOpenChange={setRemoteOpen} onChanged={remoteChanged} />
       </InspectorGroup>
-      <SkillVariants slug={skill.slug} onChosen={onRemoteChanged} />
+      <SkillVariants key={skill.slug} slug={skill.slug} onChosen={onRemoteChanged} />
       <InspectorGroup title={t("skillsp.history")}>
         <CommitList
           {...kitProps.commitList}
@@ -610,18 +610,26 @@ function GitSide({
 /** Variants agents proposed for a widget module, for the owner to choose one; the choice becomes that agent's draft. */
 function SkillVariants({ slug, onChosen }: { slug: string; onChosen: () => void }) {
   const sets = useQuery(`skills-variants:${slug}`, () => skillsVariants({ slug }))
+  const [chosen, setChosen] = useState<{ n: number; actor: string }>()
   const read = (sets.data ?? []).map(readVariantSet).filter((v) => v !== undefined)
-  if (read.length === 0) return null
+  if (read.length === 0 && !chosen) return null
   return (
     <InspectorGroup title={t("skillsp.variants")}>
       <div className="grid min-w-0 gap-4">
+        {chosen && (
+          <p role="status" className="text-sm">
+            {t("skillsp.variantChosen", { n: chosen.n, actor: chosen.actor })}
+          </p>
+        )}
         {read.map((set) => (
           <div key={set.actor} className="grid min-w-0 gap-2">
             <p className="text-xs text-muted-foreground">{t("skillsp.variantsBy", { actor: set.actor })}</p>
             <VariantsView
               set={set}
-              choose={(n) =>
-                skillsVariantChoose({ slug }, { actor: set.actor, n }).then(() => {
+              panel
+              choose={(v) =>
+                skillsVariantChoose({ slug }, { actor: set.actor, n: v.n, commit: v.commit }).then(() => {
+                  setChosen({ n: v.n, actor: set.actor })
                   sets.reload()
                   onChosen()
                 })

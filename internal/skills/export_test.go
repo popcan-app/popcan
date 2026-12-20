@@ -2,6 +2,7 @@ package skills
 
 import (
 	"testing"
+	"time"
 
 	"github.com/go-git/go-git/v5/plumbing"
 
@@ -87,3 +88,15 @@ func BreakClone(t *testing.T, r *Repo) {
 }
 
 var CheckViews = checkViews
+
+func SetFixtureTime(t *testing.T, d time.Duration) {
+	was := fixtureSQLTime
+	fixtureSQLTime = d
+	t.Cleanup(func() { fixtureSQLTime = was })
+}
+
+func SetMaxDrawn(t *testing.T, n int) {
+	was := maxDrawnBytes
+	maxDrawnBytes = n
+	t.Cleanup(func() { maxDrawnBytes = was })
+}

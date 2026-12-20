@@ -94,6 +94,7 @@ func TestVariantsAreShownAndOnlyTheOwnerChooses(t *testing.T) {
 			Variants    []struct {
 				N       int
 				Error   string
+				Commit  string
 				Widgets []struct {
 					Sizes map[string]struct {
 						Face struct{ Big string }
@@ -109,9 +110,16 @@ func TestVariantsAreShownAndOnlyTheOwnerChooses(t *testing.T) {
 	if v.Slug != "cups" || v.CanChoose || len(v.Variants) != 2 || v.Variants[1].Error != "" || v.Variants[1].Widgets[0].Sizes["m"].Face.Big != "5" {
 		t.Fatalf("%+v", v)
 	}
-	choose := json.RawMessage(`{"module":"cups","actor":"` + v.Actor + `","n":2}`)
+	if len(v.Variants[1].Commit) != 40 {
+		t.Fatalf("the card does not name the variant it shows: %+v", v.Variants[1])
+	}
+	choose := json.RawMessage(`{"module":"cups","actor":"` + v.Actor + `","n":2,"commit":"` + v.Variants[1].Commit + `"}`)
 	if _, err := e.box.Call(ctx, agent, "variants_choose", choose); !errors.Is(err, skills.ErrOwnerChooses) {
 		t.Fatalf("the agent chose: %v", err)
+	}
+	stale := json.RawMessage(`{"module":"cups","actor":"` + v.Actor + `","n":2,"commit":"` + v.Variants[0].Commit + `"}`)
+	if _, err := e.box.Call(ctx, owner, "variants_choose", stale); !errors.Is(err, skills.ErrVariantChanged) {
+		t.Fatalf("a variant not shown was chosen: %v", err)
 	}
 	if _, err := e.box.Call(ctx, owner, "variants_choose", choose); err != nil {
 		t.Fatal(err)

@@ -224,6 +224,9 @@ function readItem(v: unknown, at: Pictures): PageItem | undefined {
   }
 }
 
+/** The blocks of a page drawn once, with no images of its own, as a card draws them. */
+export const readPageBlocks = (raw: unknown): PageBlock[] => readBlocks(raw, { left: { out: false } })
+
 /** The blocks of a page with only the members the card draws, each of the type it draws. */
 function readBlocks(raw: unknown, at: Pictures, depth = 0): PageBlock[] {
   if (!Array.isArray(raw) || depth > 2) return []

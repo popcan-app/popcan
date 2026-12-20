@@ -71,12 +71,21 @@ func TestEveryExampleCompilesTestsAndDrawsFromItsFixture(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, w := range drawn {
+			for _, w := range drawn.Widgets {
 				for _, f := range fns {
 					if f.Name == w.Name && len(w.Sizes) != len(f.View.Sizes) {
 						t.Errorf("%s drew %d of %d sizes", w.Name, len(w.Sizes), len(f.View.Sizes))
 					}
 				}
+			}
+			pages := 0
+			for _, f := range fns {
+				if f.View != nil && f.View.Kind == scripthost.ViewPage {
+					pages++
+				}
+			}
+			if len(drawn.Pages) != min(pages, 4) {
+				t.Errorf("drew %d of %d pages", len(drawn.Pages), pages)
 			}
 			if e.Kind == examples.KindPage && !slices.ContainsFunc(fns, func(f scripthost.FnSpec) bool { return f.View != nil && f.View.Kind == scripthost.ViewPage }) {
 				t.Error("a page example has no page")

@@ -139,7 +139,7 @@ func moduleTools(d Deps) []Tool {
 		},
 		{
 			Name: VariantsPropose, Scope: draftScope, Mutates: true, Group: GroupSkill, NoClients: true,
-			Description: "Show the owner 2 or 3 variants of a widget module to choose from, for a new widget or page or a new look of one. Each variant is the files you change against your draft (or main), kept apart from your draft; each is checked and drawn in every size from the fixture alone (yours, else the variant's fixture.json): no source runs, nothing is fetched. Make them differ in layout or picture, not only colour. The owner picks one on the card; it becomes your draft of the module and the others are deleted; variants_list tells you which. Never pick one yourself.",
+			Description: "Show the owner 2 or 3 variants of a widget module to choose from, for a new widget or page or a new look of one. Each variant is the files you change against your draft (or main), kept apart from your draft; each is checked, and its widgets in every size and its pages are drawn from the fixture alone (yours, else the variant's fixture.json): no source runs, nothing is fetched. Make them differ in layout or picture, not only colour. The owner picks one on the card; it becomes your draft of the module and the others are deleted; variants_list tells you which. Do not change the module's draft until the owner chose: a choice made after that is refused. Never pick one yourself.",
 			Schema: obj(map[string]prop{
 				"module": moduleProp(),
 				"variants": array("The variants, each the whole change of the module's files", object("", map[string]prop{
@@ -154,7 +154,7 @@ func moduleTools(d Deps) []Tool {
 						"delete": {"type": "boolean", "description": "Delete the file"},
 					}, "path"), skills.MaxSkillFiles*2),
 				}, "files"), skills.MaxVariants),
-				"fixture": freeObject("Data to draw every variant with: { config, sources: { <source>: { data } }, sql: [statements], clock }"),
+				"fixture": freeObject("Data to draw every variant with: { config, sources: { <source>: { data } }, sql: [statements], clock, params: { <page>: { <param>: value } } }"),
 			}, "module", "variants"),
 			Card: &CardSpec{Name: cards.Variants, Calls: []string{variantsChoose}},
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
@@ -180,7 +180,8 @@ func moduleTools(d Deps) []Tool {
 				"module": moduleProp(),
 				"actor":  str("Who proposed the variants, as the card says", 48),
 				"n":      integer("The variant", 1, skills.MaxVariants),
-			}, "module", "actor", "n"),
+				"commit": str("The variant as the card shows it", 40),
+			}, "module", "actor", "n", "commit"),
 			Call: func(_ context.Context, c Caller, args json.RawMessage) (Result, error) {
 				if c.Kind != "owner" {
 					return Result{}, skills.ErrOwnerChooses
@@ -189,11 +190,12 @@ func moduleTools(d Deps) []Tool {
 					Module string `json:"module"`
 					Actor  string `json:"actor"`
 					N      int    `json:"n"`
+					Commit string `json:"commit"`
 				}](args)
 				if err != nil {
 					return Result{}, err
 				}
-				dr, err := d.Skills.ChooseVariant(c.Skills(), in.Actor, moduleSlug(in.Module), in.N)
+				dr, err := d.Skills.ChooseVariant(c.Skills(), in.Actor, moduleSlug(in.Module), in.N, in.Commit)
 				if err != nil {
 					return Result{}, err
 				}
@@ -313,7 +315,7 @@ type variantCard struct {
 	CanChoose bool `json:"canChoose"`
 }
 
-const variantsNext = "The owner sees the variants side by side and picks one on the card; it then becomes your draft of the module. Call variants_list to learn which, then test and apply it. Never pick one yourself."
+const variantsNext = "The owner sees the variants side by side and picks one on the card; it then becomes your draft of the module. Leave the module's draft alone until then: a choice made after you changed it is refused. Call variants_list to learn which, then test and apply it. Never pick one yourself."
 
 func variantsResult(set skills.VariantSet, owner bool) (Result, error) {
 	type brief struct {

@@ -7926,6 +7926,26 @@
         ],
         "type": "object"
       },
+      "DrawnPage": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "page": {
+            "$ref": "#/components/schemas/Page"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "page"
+        ],
+        "type": "object"
+      },
       "DrawnWidget": {
         "additionalProperties": false,
         "properties": {
@@ -17454,6 +17474,11 @@
             "maxLength": 48,
             "type": "string"
           },
+          "commit": {
+            "description": "The variant as it was shown; 409 when the agent proposed others or changed its draft since",
+            "pattern": "^[0-9a-f]{40}$",
+            "type": "string"
+          },
           "n": {
             "format": "int64",
             "maximum": 3,
@@ -17463,7 +17488,8 @@
         },
         "required": [
           "actor",
-          "n"
+          "n",
+          "commit"
         ],
         "type": "object"
       },
@@ -20411,6 +20437,9 @@
       "Variant": {
         "additionalProperties": false,
         "properties": {
+          "commit": {
+            "type": "string"
+          },
           "error": {
             "type": "string"
           },
@@ -20420,6 +20449,12 @@
           },
           "note": {
             "type": "string"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/DrawnPage"
+            },
+            "type": "array"
           },
           "problems": {
             "items": {
@@ -20438,6 +20473,7 @@
           "n",
           "note",
           "widgets",
+          "pages",
           "problems"
         ],
         "type": "object"
@@ -43369,7 +43405,7 @@
             ]
           }
         ],
-        "summary": "Choose one of the variants an agent proposed for a widget module: it becomes that agent's draft and the others are deleted (owner only)",
+        "summary": "Choose one of the variants an agent proposed for a widget module, as it was shown: it becomes that agent's draft and the others are deleted; 409 when the variants or the agent's draft changed since (owner only)",
         "tags": [
           "Skills"
         ]

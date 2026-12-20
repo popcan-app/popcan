@@ -1,5 +1,12 @@
 import type { ComponentType, ReactNode } from "react"
-import { agentChatCard, agentChatCardRead, skillsVariantChoose, type CardResult, type ChatCard } from "../api/api.gen"
+import {
+  agentChatCard,
+  agentChatCardRead,
+  agentChatSend,
+  skillsVariantChoose,
+  type CardResult,
+  type ChatCard,
+} from "../api/api.gen"
 import { navigate } from "../lib/router"
 import { readAsk } from "./ask-model"
 import { CodeCard } from "./code"
@@ -18,7 +25,7 @@ import { WalletCard } from "./wallet"
 import { WidgetPreviewCard } from "./widget-preview"
 import { OwnPage, OwnWidget } from "./live-panel"
 import { VariantsView } from "./variants"
-import { readVariants } from "./variants-model"
+import { chooseArgs, chosenNote, readVariants, type DrawnVariant, type VariantSet } from "./variants-model"
 
 // The form itself stands under the chat with the other requests (pages/agent-approval.tsx).
 function OwnSignIn({ data }: CardProps) {
@@ -37,14 +44,23 @@ function OwnAsk({ data }: CardProps) {
   return read ? <AskState asked={read} /> : <Unreadable />
 }
 
-/** Variants in the panel's chat: whoever looks is the owner, so the choice goes with the panel's session. */
-function OwnVariants({ data }: CardProps) {
+/** Variants in the panel's chat: whoever looks is the owner, so the choice goes with the panel's session, and the
+ * chat is told so the agent goes on with it. */
+export function panelChoose(set: VariantSet, note: CardProps["note"], send = skillsVariantChoose) {
+  return async (v: DrawnVariant) => {
+    const { module: slug, ...body } = chooseArgs(set, v)
+    await send({ slug }, body)
+    note?.(chosenNote(v.n, slug))
+  }
+}
+
+function OwnVariants({ data, note }: CardProps) {
   const read = readVariants(data)
   if (!read) return <Unreadable />
-  const choose = (n: number) => skillsVariantChoose({ slug: read.slug }, { actor: read.actor, n })
+  const choose = panelChoose(read, note)
   return (
     <div className="p-3">
-      <VariantsView set={read} choose={choose} />
+      <VariantsView set={read} choose={choose} panel />
     </div>
   )
 }
@@ -64,6 +80,9 @@ const cards = new Map<string, ComponentType<CardProps>>([
   ["variants", OwnVariants],
 ])
 
+// Cards whose choice the agent has to hear of, told through the chat as the owner's message.
+const told = new Set(["variants"])
+
 const result = (r: CardResult): CardToolResult => ({ text: r.text, data: r.card?.data, images: r.images })
 
 function openInPanel(link: string) {
@@ -82,5 +101,8 @@ export function chatCard(chat: string, item: string, card: ChatCard): ReactNode 
         ? await agentChatCardRead({ id: chat, item, tool, arguments: JSON.stringify(args) })
         : await agentChatCard({ id: chat, item }, { tool, arguments: args }),
     )
-  return <Card data={card.data} call={call} panel open={openInPanel} />
+  const note = told.has(card.name)
+    ? (text: string) => void agentChatSend({ id: chat }, { text }).catch(() => undefined)
+    : undefined
+  return <Card data={card.data} call={call} note={note} panel open={openInPanel} />
 }

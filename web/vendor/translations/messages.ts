@@ -1856,6 +1856,7 @@ export type MessageKey =
   | "cards.variants.chosen"
   | "cards.variants.elsewhere"
   | "cards.variants.label"
+  | "cards.variants.page"
   | "cards.variants.sample"
   | "cards.variants.sizes"
   | "cards.variants.variant"
@@ -4422,6 +4423,7 @@ export type MessageKey =
   | "skillsp.trace.tape"
   | "skillsp.trace.title"
   | "skillsp.tree"
+  | "skillsp.variantChosen"
   | "skillsp.variants"
   | "skillsp.variantsBy"
   | "skillsp.version"
@@ -7303,6 +7305,7 @@ export interface MessageArgs {
   "cards.variants.broken": { reason: string | number }
   "cards.variants.chooseFailed": { reason: string | number }
   "cards.variants.label": { module: string | number }
+  "cards.variants.page": { title: string | number }
   "cards.variants.sizes": { n: string | number }
   "cards.variants.variant": { n: string | number }
   "cards.wallet.left": { count: number }
@@ -7695,6 +7698,7 @@ export interface MessageArgs {
   "skillsp.trace.step": { name: string | number }
   "skillsp.trace.stepFailed": { name: string | number }
   "skillsp.trace.stepReplayed": { name: string | number }
+  "skillsp.variantChosen": { actor: string | number; n: string | number }
   "skillsp.variantsBy": { actor: string | number }
   "skillsp.view.advice": { function: string | number; needs: string | number }
   "skillsp.view.drawnAt": { time: string | number }

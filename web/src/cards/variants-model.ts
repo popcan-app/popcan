@@ -1,19 +1,29 @@
 import { parseWidget, type WidgetDefinition, type WidgetSize } from "@popcan/ui"
+import type { PageBlock } from "../api/api.gen"
 import { clip, isRecord, records } from "./card-props"
+import { readPageBlocks } from "./live-model"
 
 export const VARIANTS_CHOOSE = "variants_choose"
 
 const SIZES = ["s", "m", "l", "w"] as const satisfies readonly WidgetSize[]
 const MAX_VARIANTS = 3
 const MAX_WIDGETS = 4
+const MAX_PAGES = 4
 const MAX_PROBLEMS = 10
 const slugRe = /^[a-z0-9][a-z0-9-]{0,47}$/
 const actorRe = /^[a-z0-9][a-z0-9-]{0,47}$/
+const commitRe = /^[0-9a-f]{40}$/
 
 export interface DrawnWidget {
   name: string
   title: string
   sizes: Partial<Record<WidgetSize, WidgetDefinition>>
+}
+
+export interface DrawnPage {
+  name: string
+  title: string
+  blocks: PageBlock[]
 }
 
 export interface DrawnVariant {
@@ -22,6 +32,9 @@ export interface DrawnVariant {
   error: string
   problems: string[]
   widgets: DrawnWidget[]
+  pages: DrawnPage[]
+  /** The variant as it is kept; a choice names it, and is refused once the variant is no longer the one shown. */
+  commit: string
 }
 
 export interface VariantSet {
@@ -46,6 +59,15 @@ function readWidget(raw: Record<string, unknown>): DrawnWidget | undefined {
   return { name: clip(raw.name, 64), title: clip(raw.title, 80), sizes }
 }
 
+function readPage(raw: Record<string, unknown>): DrawnPage | undefined {
+  if (!isRecord(raw.page) || typeof raw.name !== "string" || raw.name === "") return undefined
+  return {
+    name: clip(raw.name, 64),
+    title: clip(raw.title, 200) || clip(raw.page.title, 200) || clip(raw.name, 64),
+    blocks: readPageBlocks(raw.page.blocks),
+  }
+}
+
 function readVariant(raw: Record<string, unknown>): DrawnVariant | undefined {
   const n = raw.n
   if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > MAX_VARIANTS) return undefined
@@ -60,6 +82,10 @@ function readVariant(raw: Record<string, unknown>): DrawnVariant | undefined {
       .map((p) => clip(p.message, 300))
       .filter((m) => m !== ""),
     widgets,
+    pages: records(raw.pages, MAX_PAGES)
+      .map(readPage)
+      .filter((p) => p !== undefined),
+    commit: typeof raw.commit === "string" && commitRe.test(raw.commit) ? raw.commit : "",
   }
 }
 
@@ -83,5 +109,18 @@ export function readVariants(data: unknown): VariantsCardData | undefined {
   return { ...set, canChoose: card.canChoose === true }
 }
 
-/** A variant can be chosen only when it was drawn. */
-export const choosable = (v: DrawnVariant): boolean => v.error === "" && v.widgets.length > 0
+/** A variant can be chosen only when it was drawn and the server named it. */
+export const choosable = (v: DrawnVariant): boolean =>
+  v.error === "" && v.commit !== "" && (v.widgets.length > 0 || v.pages.length > 0)
+
+/** What a choice sends: the variant as it was shown, so a card that went stale is refused. */
+export const chooseArgs = (set: VariantSet, v: DrawnVariant) => ({
+  module: set.slug,
+  actor: set.actor,
+  n: v.n,
+  commit: v.commit,
+})
+
+/** What the agent is told when the owner chose. */
+export const chosenNote = (n: number, slug: string) =>
+  `The owner chose variant ${n} of ${slug}; it is now your draft of the module. Call variants_list, then test and apply it.`

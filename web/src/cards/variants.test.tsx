@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
-import { chatCard } from "./chat-cards"
+import { chatCard, panelChoose } from "./chat-cards"
 import { mutate } from "./testkit"
 import { VariantsCard } from "./variants"
-import { choosable, readVariantSet, readVariants } from "./variants-model"
+import { choosable, chooseArgs, chosenNote, readVariantSet, readVariants } from "./variants-model"
 
 const face = (big: string) => ({
   version: 1,
@@ -20,6 +20,7 @@ const set = {
     {
       n: 1,
       note: "Ring <script>",
+      commit: "a".repeat(40),
       widgets: [{ name: "widget", title: "Cups", sizes: { s: face("3"), m: face("3 of 8") } }],
     },
     {
@@ -28,6 +29,7 @@ const set = {
       widgets: [],
       problems: [{ message: "TS2304: Cannot find name 'missing'." }],
       error: "the code has errors",
+      commit: "b".repeat(40),
     },
   ],
 }
@@ -87,4 +89,64 @@ test("hostile data never breaks the card", () => {
     const html = renderToStaticMarkup(<VariantsCard data={data} />)
     expect(html).not.toContain("<script")
   }
+})
+
+const refused = () => Promise.reject(new Error("the agent proposed other variants since"))
+
+test("a choice in the panel's chat names the variant shown and tells the agent", async () => {
+  const read = readVariants({ card: { ...set, canChoose: false } })
+  const one = read?.variants[0]
+  if (!read || !one) throw new Error("unread")
+  expect(chooseArgs(read, one)).toEqual({ module: "cups", actor: "mcp-tok-1", n: 1, commit: "a".repeat(40) })
+  const sent: unknown[] = []
+  const notes: string[] = []
+  const send = (params: { slug: string }, body: { actor: string; n: number; commit: string }) => {
+    sent.push({ params, body })
+    return Promise.resolve({} as never)
+  }
+  await panelChoose(read, (text) => notes.push(text), send)(one)
+  expect(sent).toEqual([{ params: { slug: "cups" }, body: { actor: "mcp-tok-1", n: 1, commit: "a".repeat(40) } }])
+  expect(notes).toEqual([chosenNote(1, "cups")])
+  const quiet: string[] = []
+  const failed = await panelChoose(
+    read,
+    (text) => quiet.push(text),
+    refused,
+  )(one).then(
+    () => "",
+    (err: unknown) => String(err),
+  )
+  expect(failed).toContain("other variants")
+  expect(quiet).toEqual([])
+})
+
+test("a variant the server did not name cannot be chosen", () => {
+  const read = readVariantSet({ ...set, variants: [{ ...set.variants[0], commit: "not a commit" }] })
+  const one = read?.variants[0]
+  expect(one?.commit).toBe("")
+  expect(one && choosable(one)).toBe(false)
+})
+
+test("the pages of a variant are drawn, with nothing to press", () => {
+  const page = {
+    name: "all",
+    title: "All cups",
+    page: {
+      title: "All cups",
+      blocks: [
+        { type: "heading", text: "Every <b>cup</b>" },
+        { type: "grid", items: [{ id: "1", title: "Cup 1" }] },
+        { type: "button", label: "Add", tap: "abcdefghijklmnop" },
+      ],
+    },
+  }
+  const withPage = { ...set, variants: [{ n: 1, note: "Pages", commit: "c".repeat(40), widgets: [], pages: [page] }] }
+  const read = readVariantSet(withPage)
+  const one = read?.variants[0]
+  expect(one?.pages[0]?.title).toBe("All cups")
+  expect(one && choosable(one)).toBe(true)
+  const html = renderToStaticMarkup(<VariantsCard data={{ card: { ...withPage, canChoose: true } }} call={call} />)
+  for (const text of ["Page All cups", "Every &lt;b&gt;cup&lt;/b&gt;", "Cup 1", "Add"]) expect(html).toContain(text)
+  expect(html).not.toContain("<b>cup")
+  expect(html).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>).)*Add/)
 })

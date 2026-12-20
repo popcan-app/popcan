@@ -100,6 +100,8 @@ func ErrToHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "editing", strings.TrimPrefix(err.Error(), "workspace: "))
 	case errors.Is(err, ErrStale):
 		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, ErrVariantChanged):
+		return huma.Error409Conflict(strings.TrimPrefix(err.Error(), "skills: "))
 	case errors.Is(err, ErrChanged):
 		return huma.Error409Conflict("the skill changed since it was shown; look at it again")
 	case errors.Is(err, ErrUnconfirmed):
@@ -341,19 +343,20 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body []VariantSet }{Body: sets}, nil
 		})
-	api.Register(s, op("skills-variant-choose", http.MethodPost, "/api/v1/skills/{slug}/variants/choose", "Choose one of the variants an agent proposed for a widget module: it becomes that agent's draft and the others are deleted (owner only)", "skills.write"),
+	api.Register(s, op("skills-variant-choose", http.MethodPost, "/api/v1/skills/{slug}/variants/choose", "Choose one of the variants an agent proposed for a widget module, as it was shown: it becomes that agent's draft and the others are deleted; 409 when the variants or the agent's draft changed since (owner only)", "skills.write"),
 		func(ctx context.Context, in *struct {
 			Slug string `path:"slug" maxLength:"64"`
 			Body struct {
-				Actor string `json:"actor" maxLength:"48" doc:"Who proposed the variants, as the card says"`
-				N     int    `json:"n" minimum:"1" maximum:"3"`
+				Actor  string `json:"actor" maxLength:"48" doc:"Who proposed the variants, as the card says"`
+				N      int    `json:"n" minimum:"1" maximum:"3"`
+				Commit string `json:"commit" pattern:"^[0-9a-f]{40}$" doc:"The variant as it was shown; 409 when the agent proposed others or changed its draft since"`
 			}
 		},
 		) (*struct{ Body DraftRef }, error) {
 			if err := OwnerOnly(ctx); err != nil {
 				return nil, err
 			}
-			d, err := svc.ChooseVariant(Caller{Kind: "owner"}, in.Body.Actor, in.Slug, in.Body.N)
+			d, err := svc.ChooseVariant(Caller{Kind: "owner"}, in.Body.Actor, in.Slug, in.Body.N, in.Body.Commit)
 			if err != nil {
 				return nil, ErrToHTTP(err)
 			}

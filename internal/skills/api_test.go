@@ -130,3 +130,38 @@ func TestAPIEditing(t *testing.T) {
 		t.Fatal("no lease on a skill that is not there")
 	}
 }
+
+func TestChoosingAVariantNamesTheOneShown(t *testing.T) {
+	e := apitest.New(t)
+	svc := skills.New(skills.MemoryRepo(clock), e.Store.Q, runnertest.New(t), skills.Deps{Devices: fake.New()}, clock)
+	skills.Register(e.API, svc)
+	e.Start()
+	e.Owner()
+	ring := variant("Ring", `<Figure kind="ring" label="Cups" value={n} max={8} />`)
+	bars := variant("Bars", `<Figure kind="bars" label="Cups" values={[1, n]} />`)
+	first, err := svc.ProposeVariants(t.Context(), agent, "cups", []skills.VariantInput{ring, bars}, cupsFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.ProposeVariants(t.Context(), agent, "cups", []skills.VariantInput{bars, ring}, cupsFixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := skills.ActorOf(agent)
+	c, b := e.Do(http.MethodGet, "/api/v1/skills/cups/variants", "")
+	if c != 200 || !strings.Contains(b, second.Variants[1].Commit) {
+		t.Fatal(c, b)
+	}
+	choose := func(commit string) (int, string) {
+		return e.Do(http.MethodPost, "/api/v1/skills/cups/variants/choose", `{"actor":"`+actor+`","n":2,"commit":"`+commit+`"}`)
+	}
+	if c, b := e.Do(http.MethodPost, "/api/v1/skills/cups/variants/choose", `{"actor":"`+actor+`","n":2}`); c != 422 {
+		t.Fatalf("a choice without the variant shown: %d %s", c, b)
+	}
+	if c, b := choose(first.Variants[1].Commit); c != 409 || !strings.Contains(b, "proposed other variants") {
+		t.Fatalf("a stale card chose: %d %s", c, b)
+	}
+	if c, b := choose(second.Variants[1].Commit); c != 200 {
+		t.Fatal(c, b)
+	}
+}

@@ -44,6 +44,11 @@ func newStore(t *testing.T) *store.Store {
 
 func newEnv(t *testing.T) env {
 	t.Helper()
+	return newEnvWith(t, nil)
+}
+
+func newEnvWith(t *testing.T, change func(*skills.Deps)) env {
+	t.Helper()
 	st := newStore(t)
 	t.Cleanup(func() { _ = st.Close() })
 	d := fake.New()
@@ -51,12 +56,16 @@ func newEnv(t *testing.T) env {
 	data := agentdata.New(t.TempDir(), clock)
 	t.Cleanup(func() { _ = data.Close() })
 	review, asksPay := &atomic.Bool{}, &atomic.Bool{}
-	svc := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{
+	deps := skills.Deps{
 		Devices: d, WebContent: fake.WebContent{}, Data: data, Widgets: w,
 		HTTPPolicy:   func(context.Context) fetch.Policy { return fetch.Policy{HTTPSOnly: true} },
 		ReviewDrafts: func(context.Context) bool { return review.Load() },
 		AutoPays:     func(context.Context) bool { return !asksPay.Load() },
-	}, clock)
+	}
+	if change != nil {
+		change(&deps)
+	}
+	svc := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), deps, clock)
 	return env{svc: svc, devices: d, widgets: w, data: data, review: review, asksPay: asksPay}
 }
 
