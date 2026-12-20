@@ -57,6 +57,8 @@ const (
 	// MaxEveryPerTick: tasks with every that are late by more than everyLate start in the order of their phase, a few on each tick.
 	MaxEveryPerTick = 4
 	everyLate       = time.Minute
+	// BusyRetry: a scheduled prompt that found every place for a chat taken tries again this much later, never past its next time.
+	BusyRetry = time.Minute
 
 	MaxAgentTasks = 20
 	MinAgentGap   = schedule.MinAgentGap
@@ -913,9 +915,15 @@ func (s *Service) Tick(ctx context.Context) int {
 	n := 0
 	for _, r := range slices.Concat(late, fresh, due) {
 		t := fromRow(r)
-		_ = s.q.SetTaskNext(ctx, db.SetTaskNextParams{ID: t.ID, NextAt: s.nextAt(true, t.Cron, t.Every, t.ID, now)})
-		if s.trigger(ctx, t) == nil {
+		next := s.nextAt(true, t.Cron, t.Every, t.ID, now)
+		_ = s.q.SetTaskNext(ctx, db.SetTaskNextParams{ID: t.ID, NextAt: next})
+		switch err := s.trigger(ctx, t); {
+		case err == nil:
 			n++
+		case errors.Is(err, ErrBusy):
+			if retry := now.Add(BusyRetry).Unix(); next == 0 || retry < next {
+				_ = s.q.SetTaskNext(ctx, db.SetTaskNextParams{ID: t.ID, NextAt: retry})
+			}
 		}
 	}
 	s.Pump(ctx)

@@ -2,9 +2,12 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/capacity"
 )
+
+const phoneReadWait = 2 * time.Second
 
 // hostProbe tells what the host has; tests put a fixed host here.
 var hostProbe capacity.Probe = capacity.OS{}
@@ -26,9 +29,7 @@ func (a *App) phoneMiB(ctx context.Context) int {
 	if a.Fleet == nil {
 		return 0
 	}
-	d, err := a.Fleet.Get(ctx)
-	if err != nil {
-		return 0
-	}
-	return d.Resources.MemoryMiB
+	ctx, cancel := context.WithTimeout(ctx, phoneReadWait)
+	defer cancel()
+	return a.Fleet.MemoryMiB(ctx)
 }

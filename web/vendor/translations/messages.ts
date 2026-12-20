@@ -3540,6 +3540,7 @@ export type MessageKey =
   | "settings.general.owner.description"
   | "settings.general.owner.label"
   | "settings.general.parallel.auto"
+  | "settings.general.parallel.autoPending"
   | "settings.general.parallel.backoff"
   | "settings.general.parallel.description"
   | "settings.general.parallel.label"

@@ -63,6 +63,8 @@ func errHTTP(err error) error {
 		return huma.Error409Conflict("too many tasks")
 	case errors.Is(err, ErrUnavailable):
 		return huma.Error409Conflict("the built-in agent is not configured")
+	case errors.Is(err, ErrBusy):
+		return huma.Error409Conflict("every place for an agent chat is taken; try again shortly")
 	case errors.Is(err, ErrStorage):
 		return api.Fail(err, "storage failure")
 	}

@@ -85,6 +85,12 @@ func TestSettingsAPI(t *testing.T) {
 			t.Fatalf("token reset %s: %d", key, c)
 		}
 	}
+	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/limits.parallel", `{"value":"5"}`); c != 403 {
+		t.Fatalf("token changed the jobs at once: %d", c)
+	}
+	if c, _ := e.Do(http.MethodDelete, "/api/v1/settings/limits.parallel", ""); c != 403 {
+		t.Fatalf("token reset the jobs at once: %d", c)
+	}
 	if c, _ := e.Do(http.MethodPut, "/api/v1/settings/link.news", `{"value":"false"}`); c != 204 {
 		t.Fatalf("token put: %d", c)
 	}

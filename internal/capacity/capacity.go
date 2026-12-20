@@ -98,6 +98,7 @@ type Service struct {
 	press  *HostPressure
 	back   bool
 	calm   time.Time
+	read   time.Time
 	sems   []*Sem
 	runs   *Sem
 	views  *Sem
@@ -149,11 +150,13 @@ func (s *Service) Check(ctx context.Context) {
 	s.press = nil
 	switch {
 	case !ok:
-		s.back = false
+		if s.back && now.Sub(s.read) >= Calm {
+			s.back = false
+		}
 	case p.High():
-		s.press, s.back, s.calm = &p, true, time.Time{}
+		s.press, s.back, s.calm, s.read = &p, true, time.Time{}, now
 	default:
-		s.press = &p
+		s.press, s.read = &p, now
 		if s.back && s.calm.IsZero() {
 			s.calm = now
 		}

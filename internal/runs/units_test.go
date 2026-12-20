@@ -2,6 +2,8 @@ package runs_test
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -172,6 +174,7 @@ func TestACancelledRunWaitingForAUnitEnds(t *testing.T) {
 	svc, f := newUnitService(t, runs.Config{Workers: capacity.Max, Units: c.Runs()})
 	ctx := t.Context()
 	first, _ := svc.Submit(ctx, runs.Request{Ref: "demo#block", Caller: skills.Caller{Kind: "owner"}})
+	until(t, "the first runs", func() bool { r, _ := svc.Get(ctx, first.ID); return r.Status == runs.StatusRunning })
 	second, _ := svc.Submit(ctx, runs.Request{Ref: "demo#block", Caller: skills.Caller{Kind: "owner"}})
 	until(t, "the second waits for a unit", func() bool { return c.Runs().Waiting() == 1 })
 	if _, err := svc.Cancel(ctx, second.ID); err != nil {
@@ -218,5 +221,112 @@ func TestARunWithItsLeaseWaitsForAUnitOnlySoLong(t *testing.T) {
 	close(f.gate)
 	if r, err := svc.Wait(ctx, first.ID, 5*time.Second); err != nil || r.Status != runs.StatusDone {
 		t.Fatalf("%v %+v", err, r)
+	}
+}
+
+// awaitSkills lets a run set its unit aside while it waits for an event, as hooks.waitNotification does.
+type awaitSkills struct {
+	aside  chan struct{}
+	event  chan struct{}
+	gate   chan struct{}
+	backed chan error
+}
+
+func (a *awaitSkills) Call(ctx context.Context, _ skills.Caller, ref string, _ json.RawMessage, _ skills.Hooks) (json.RawMessage, error) {
+	if strings.HasSuffix(ref, "#block") {
+		select {
+		case <-a.gate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		return json.RawMessage(`1`), nil
+	}
+	back, ok := runs.SetAside(ctx)
+	if !ok {
+		return nil, errors.New("no unit to set aside")
+	}
+	close(a.aside)
+	<-a.event
+	err := back(ctx)
+	a.backed <- err
+	return json.RawMessage(`2`), err
+}
+
+func newAwaitService(t *testing.T, cfg runs.Config) (*runs.Service, *awaitSkills) {
+	t.Helper()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	a := &awaitSkills{aside: make(chan struct{}), event: make(chan struct{}), gate: make(chan struct{}), backed: make(chan error, 1)}
+	svc := runs.New(st.Q, a, time.Now, cfg)
+	svc.Start(t.Context())
+	t.Cleanup(func() { _ = svc.Close() })
+	return svc, a
+}
+
+func TestARunWaitingForAnEventLetsItsUnitGo(t *testing.T) {
+	c := capacity.New(capacity.Options{Probe: capacity.Fixed{CPUs: 64}})
+	c.Set("1")
+	sl := &fakeSlots{open: make(chan struct{})}
+	close(sl.open)
+	u := &checkedUnits{Sem: c.Runs(), slots: sl}
+	svc, a := newAwaitService(t, runs.Config{Workers: capacity.Max, Units: u, Leases: sl, UnitWait: 5 * time.Second})
+	ctx := t.Context()
+	waiting, _ := svc.Submit(ctx, runs.Request{Ref: "demo#await", Caller: skills.Caller{Kind: "owner"}})
+	<-a.aside
+	if n := c.Runs().InUse(); n != 0 {
+		t.Fatalf("a run waiting for an event holds %d units", n)
+	}
+	other, _ := svc.Submit(ctx, runs.Request{Ref: "demo#block", Caller: skills.Caller{Kind: "owner"}})
+	until(t, "another run starts at a limit of one", func() bool {
+		r, _ := svc.Get(ctx, other.ID)
+		return r.Status == runs.StatusRunning && c.Runs().InUse() == 1
+	})
+	close(a.event)
+	until(t, "the waiting run asks for its unit back", func() bool { return c.Runs().Waiting() == 1 })
+	close(a.gate)
+	if r, err := svc.Wait(ctx, other.ID, 5*time.Second); err != nil || r.Status != runs.StatusDone {
+		t.Fatalf("%v %+v", err, r)
+	}
+	if err := <-a.backed; err != nil {
+		t.Fatal(err)
+	}
+	if r, err := svc.Wait(ctx, waiting.ID, 5*time.Second); err != nil || r.Status != runs.StatusDone {
+		t.Fatalf("%v %+v", err, r)
+	}
+	if u.broken.Load() {
+		t.Fatal("a unit was asked for before the lease")
+	}
+	until(t, "every unit is let go", func() bool { return c.Runs().InUse() == 0 })
+}
+
+func TestAUnitTakenBackOnlySoLong(t *testing.T) {
+	c := capacity.New(capacity.Options{Probe: capacity.Fixed{CPUs: 64}})
+	c.Set("1")
+	svc, a := newAwaitService(t, runs.Config{Workers: capacity.Max, Units: c.Runs(), UnitWait: 100 * time.Millisecond})
+	ctx := t.Context()
+	waiting, _ := svc.Submit(ctx, runs.Request{Ref: "demo#await", Caller: skills.Caller{Kind: "owner"}})
+	<-a.aside
+	other, _ := svc.Submit(ctx, runs.Request{Ref: "demo#block", Caller: skills.Caller{Kind: "owner"}})
+	until(t, "another run starts", func() bool { r, _ := svc.Get(ctx, other.ID); return r.Status == runs.StatusRunning })
+	close(a.event)
+	if err := <-a.backed; !errors.Is(err, runs.ErrQueueWait) {
+		t.Fatalf("%v", err)
+	}
+	if r, err := svc.Wait(ctx, waiting.ID, 5*time.Second); err != nil || r.Status != runs.StatusFailed {
+		t.Fatalf("%v %+v", err, r)
+	}
+	if n := c.Runs().InUse(); n != 1 {
+		t.Fatalf("%d units in use with one run going", n)
+	}
+	close(a.gate)
+	until(t, "every unit is let go", func() bool { return c.Runs().InUse() == 0 })
+}
+
+func TestNothingToSetAsideOutsideARun(t *testing.T) {
+	if back, ok := runs.SetAside(context.Background()); ok || back != nil {
+		t.Fatal("a unit set aside outside a run")
 	}
 }

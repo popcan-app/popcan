@@ -98,7 +98,7 @@ func TestForget(t *testing.T) {
 }
 
 func TestProtectionsAreOwnerOnly(t *testing.T) {
-	keys := []string{"agent.rules", "agent.blockRisky", "approvals.auto", "approvals.pays", "approvals.payLimit", "approvals.payDayLimit", "approvals.payCurrency", "numbers.agentsSendSms", "mail.aliasLeaks", "mail.agentRead", "mail.agentSend", "mail.agentCodes", "mail.agentMailboxes", "mail.remoteImages", "apps.grantAll", "apps.grantSpecial", "apps.grantExclude"}
+	keys := []string{"agent.rules", "agent.blockRisky", "approvals.auto", "approvals.pays", "approvals.payLimit", "approvals.payDayLimit", "approvals.payCurrency", "numbers.agentsSendSms", "mail.aliasLeaks", "mail.agentRead", "mail.agentSend", "mail.agentCodes", "mail.agentMailboxes", "mail.remoteImages", "apps.grantAll", "apps.grantSpecial", "apps.grantExclude", "limits.parallel"}
 	for _, k := range keys {
 		i := slices.IndexFunc(Builtin, func(d Def) bool { return d.Key == k })
 		if i < 0 || !Builtin[i].Owner {

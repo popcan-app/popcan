@@ -382,8 +382,78 @@ func (s *Service) work(l *live) {
 		}
 		return
 	}
-	defer u.Release()
+	h := &heldUnit{u: u, held: true, wait: s.cfg.UnitWait}
+	l.mu.Lock()
+	l.ctx = context.WithValue(l.ctx, unitKey{}, h)
+	l.mu.Unlock()
+	defer h.finish()
 	s.execute(l)
+}
+
+type unitKey struct{}
+
+type heldUnit struct {
+	mu   sync.Mutex
+	u    Units
+	held bool
+	done bool
+	wait time.Duration
+}
+
+func (h *heldUnit) finish() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.done = true
+	if h.held {
+		h.held = false
+		h.u.Release()
+	}
+}
+
+// SetAside lets the unit of the run in ctx go while the run waits for something that is no work, such as an event. back
+// takes it again, waiting at most as long as a run waits for a unit; call it after any lease is back, never before.
+func SetAside(ctx context.Context) (back func(context.Context) error, ok bool) {
+	h, _ := ctx.Value(unitKey{}).(*heldUnit)
+	if h == nil {
+		return nil, false
+	}
+	h.mu.Lock()
+	if !h.held || h.done {
+		h.mu.Unlock()
+		return nil, false
+	}
+	h.held = false
+	h.u.Release()
+	h.mu.Unlock()
+	var once sync.Once
+	var err error
+	return func(ctx context.Context) error {
+		once.Do(func() { err = h.take(ctx) })
+		return err
+	}, true
+}
+
+func (h *heldUnit) take(ctx context.Context) error {
+	wait := ctx
+	if h.wait > 0 {
+		var cancel context.CancelFunc
+		wait, cancel = context.WithTimeout(ctx, h.wait)
+		defer cancel()
+	}
+	if err := h.u.Acquire(wait); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("%w: every place for a run was taken for %s after the wait; call again later", ErrQueueWait, h.wait)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.done {
+		h.u.Release()
+		return context.Canceled
+	}
+	h.held = true
+	return nil
 }
 
 func (s *Service) letGo(l *live) {

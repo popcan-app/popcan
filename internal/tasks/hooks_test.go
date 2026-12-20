@@ -373,6 +373,49 @@ func TestABusyAgentKeepsTheEvent(t *testing.T) {
 	}
 }
 
+func TestAScheduledPromptTriesAgainSoonWhenTheAgentIsBusy(t *testing.T) {
+	e := newHookEnv(t, ":memory:", noon)
+	ctx := t.Context()
+	a := &busyAgent{busy: true}
+	e.svc.SetAgent(a)
+	task, err := e.svc.Create(ctx, owner, tasks.Input{Name: "Digest", Kind: "agent", Enabled: true, Prompt: "Summarise", Cron: "0 * * * *"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	regular := task.NextAt
+	e.c.t = time.Unix(regular, 0).Add(5 * time.Second)
+	if n := e.svc.Tick(ctx); n != 0 {
+		t.Fatal(n)
+	}
+	got, _ := e.svc.Get(ctx, task.ID)
+	if want := e.c.t.Add(tasks.BusyRetry).Unix(); got.NextAt != want {
+		t.Fatalf("next %d, want %d", got.NextAt, want)
+	}
+	a.busy = false
+	e.c.t = e.c.t.Add(tasks.BusyRetry)
+	if n := e.svc.Tick(ctx); n != 1 || a.got.ID != task.ID {
+		t.Fatalf("the busy task did not run later: %d", n)
+	}
+	if got, _ := e.svc.Get(ctx, task.ID); got.NextAt != regular+3600 {
+		t.Fatalf("next %d, want the regular %d", got.NextAt, regular+3600)
+	}
+}
+
+func TestABusyRetryNeverPassesTheNextRegularTime(t *testing.T) {
+	e := newHookEnv(t, ":memory:", noon)
+	ctx := t.Context()
+	e.svc.SetAgent(&busyAgent{busy: true})
+	task, err := e.svc.Create(ctx, owner, tasks.Input{Name: "Ping", Kind: "agent", Enabled: true, Prompt: "Ping", Cron: "* * * * *"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.c.t = time.Unix(task.NextAt, 0).Add(30 * time.Second)
+	e.svc.Tick(ctx)
+	if got, _ := e.svc.Get(ctx, task.ID); got.NextAt != task.NextAt+60 {
+		t.Fatalf("next %d, want %d", got.NextAt, task.NextAt+60)
+	}
+}
+
 func TestARightTakenBackWhileAnEventWaits(t *testing.T) {
 	e := newHookEnv(t, ":memory:", noon)
 	ctx := t.Context()

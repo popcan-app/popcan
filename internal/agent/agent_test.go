@@ -688,7 +688,7 @@ func TestTheLimitOfChatsFollowsTheHostAndTheOwnerMayGoOneAbove(t *testing.T) {
 	}
 	ctx := t.Context()
 	e.model.gate = make(chan struct{})
-	send := func() error {
+	sendAs := func(ctx context.Context) error {
 		c, err := e.svc.Create(ctx, "Busy", agent.SourceChat, "")
 		if err != nil {
 			t.Fatal(err)
@@ -696,14 +696,25 @@ func TestTheLimitOfChatsFollowsTheHostAndTheOwnerMayGoOneAbove(t *testing.T) {
 		_, err = e.svc.Send(ctx, c.ID, "think")
 		return err
 	}
+	send := func() error { return sendAs(agent.AsOwner(ctx)) }
 	for range 2 {
-		if err := send(); err != nil {
+		if err := sendAs(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
 	fired := hooks.Event{Kind: hooks.Mail, ID: "m1", Text: "x"}
 	if _, err := e.svc.RunTask(ctx, tasks.Task{ID: "task_a", Name: "Read mail", Prompt: "Note it", Fired: &fired}, true); !errors.Is(err, tasks.ErrBusy) {
 		t.Fatalf("a task above the limit: %v", err)
+	}
+	before, _ := e.svc.List(ctx, 50)
+	if _, err := e.svc.RunTask(ctx, tasks.Task{ID: "task_b", Name: "Digest", Prompt: "Summarise", Cron: "0 9 * * *"}, true); !errors.Is(err, tasks.ErrBusy) {
+		t.Fatalf("a scheduled task above the limit: %v", err)
+	}
+	if after, _ := e.svc.List(ctx, 50); len(after) != len(before) {
+		t.Fatalf("a scheduled task that found no place left a chat: %d %d", len(before), len(after))
+	}
+	if err := sendAs(ctx); !errors.Is(err, agent.ErrBusy) {
+		t.Fatalf("a chat of an API token above the limit: %v", err)
 	}
 	if err := send(); err != nil {
 		t.Fatalf("the owner's own chat one above the limit: %v", err)

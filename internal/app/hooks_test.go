@@ -30,6 +30,10 @@ export const confirm = fn({ why: "Wait for the order", mutates: true, needs: ["n
   devices.tap(0, 2, 2)
   return n.title
 })
+export const poke = fn({ why: "Tap the shop", mutates: true, needs: ["devices", "devices.control", "apps:com.example.shop"] }, () => {
+  devices.tap(0, 3, 3)
+  return "poked"
+})
 `
 
 const hookedTasks = `import { hooks } from "popcan"
@@ -193,25 +197,97 @@ func TestARunWaitsWithoutThePhone(t *testing.T) {
 	}
 }
 
-func TestOnlyAFewRunsWait(t *testing.T) {
+func TestAtALimitOfOneAWaitingRunHoldsUpNoOtherRun(t *testing.T) {
 	e := newSignInEnv(t)
-	x := e.a.arrivals()
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	w := skills.Await{Filter: hooks.Filter{On: hooks.Notification, App: shopApp}, Since: time.Now(), Timeout: time.Minute, Seen: func(string) bool { return false }}
-	for range capacity.Half(e.a.Capacity.Limit()) {
-		go func() {
-			for ctx.Err() == nil {
-				_, _ = x.Await(ctx, skills.CommCaller{}, w)
-			}
-		}()
+	ctx := t.Context()
+	e.hookedSkill()
+	if err := e.a.Settings.Set(ctx, capacity.Setting, "1"); err != nil {
+		t.Fatal(err)
 	}
-	e.until("one more is refused", func() bool {
-		short := w
-		short.Timeout = 20 * time.Millisecond
-		_, err := x.Await(ctx, skills.CommCaller{}, short)
-		return errors.Is(err, skills.ErrTooManyWaits)
+	r, err := e.a.Agents.Runs.Submit(ctx, runs.Request{Ref: "com-example-shop#confirm", Caller: skills.Caller{Kind: "owner"}, CallerLabel: "Owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.until("the run waits without the phone and its unit", func() bool {
+		x, _ := e.a.Agents.Runs.Get(ctx, r.ID)
+		i := slices.IndexFunc(e.a.Works.List(), func(v work.View) bool { return v.ID == x.Work })
+		return x.Status == runs.StatusRunning && i >= 0 && len(e.a.Works.List()[i].Leases) == 0 && e.a.Capacity.Runs().InUse() == 0
 	})
+	other, err := e.a.Agents.Runs.Submit(ctx, runs.Request{Ref: "com-example-shop#poke", Caller: skills.Caller{Kind: "owner"}, CallerLabel: "Owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if x, err := e.a.Agents.Runs.Wait(ctx, other.ID, 20*time.Second); err != nil || x.Status != runs.StatusDone {
+		t.Fatalf("another run behind a waiting one: %+v %v", x, err)
+	}
+	(&bridge{a: e.a, now: time.Now}).post(ctx, shopNotice("k9", "Shipped today", "x"), true)
+	if x, err := e.a.Agents.Runs.Wait(ctx, r.ID, 20*time.Second); err != nil || x.Status != runs.StatusDone || string(x.Result) != `"Shipped today"` {
+		t.Fatalf("%+v %v", x, err)
+	}
+	e.until("every unit is let go", func() bool { return e.a.Capacity.Runs().InUse() == 0 })
+}
+
+func TestAtALimitOfOneTheRunBackFromAWaitTakesItsUnitAfterThePhone(t *testing.T) {
+	e := newSignInEnv(t)
+	ctx := t.Context()
+	e.hookedSkill()
+	if err := e.a.Settings.Set(ctx, capacity.Setting, "1"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.a.Agents.Runs.Submit(ctx, runs.Request{Ref: "com-example-shop#confirm", Caller: skills.Caller{Kind: "owner"}, CallerLabel: "Owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.until("the run waits without its unit", func() bool {
+		x, _ := e.a.Agents.Runs.Get(ctx, r.ID)
+		return x.Status == runs.StatusRunning && x.Work != "" && e.a.Capacity.Runs().InUse() == 0 && len(e.a.Works.List()) == 1 && len(e.a.Works.List()[0].Leases) == 0
+	})
+	if !e.a.Capacity.Runs().TryAcquire() {
+		t.Fatal("the unit is held")
+	}
+	(&bridge{a: e.a, now: time.Now}).post(ctx, shopNotice("k9", "Shipped today", "x"), true)
+	e.until("the run takes the phone back and waits for a unit", func() bool {
+		l := e.a.Works.List()
+		return e.a.Capacity.Runs().Waiting() == 1 && len(l) == 1 && len(l[0].Leases) > 0
+	})
+	e.a.Capacity.Runs().Release()
+	if x, err := e.a.Agents.Runs.Wait(ctx, r.ID, 20*time.Second); err != nil || x.Status != runs.StatusDone {
+		t.Fatalf("%+v %v", x, err)
+	}
+}
+
+func TestOnlyAFewRunsWait(t *testing.T) {
+	for _, c := range []struct {
+		setting string
+		waits   int
+	}{{"1", 1}, {"2", 1}, {"auto", 2}, {"5", 2}} {
+		t.Run(c.setting, func(t *testing.T) {
+			e := newSignInEnv(t)
+			if err := e.a.Settings.Set(t.Context(), capacity.Setting, c.setting); err != nil {
+				t.Fatal(err)
+			}
+			x := e.a.arrivals()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			w := skills.Await{Filter: hooks.Filter{On: hooks.Notification, App: shopApp}, Since: time.Now(), Timeout: time.Minute, Seen: func(string) bool { return false }}
+			if got := capacity.Half(e.a.Capacity.Limit()); got != c.waits {
+				t.Fatalf("%d may wait", got)
+			}
+			for range c.waits {
+				go func() {
+					for ctx.Err() == nil {
+						_, _ = x.Await(ctx, skills.CommCaller{}, w)
+					}
+				}()
+			}
+			e.until("one more is refused", func() bool {
+				short := w
+				short.Timeout = 20 * time.Millisecond
+				_, err := x.Await(ctx, skills.CommCaller{}, short)
+				return errors.Is(err, skills.ErrTooManyWaits)
+			})
+		})
+	}
 }
 
 func TestThePromptFileIsTheTask(t *testing.T) {

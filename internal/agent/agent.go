@@ -472,7 +472,7 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 		s.mu.Unlock()
 		return Chat{}, ErrRunning
 	}
-	if !s.fits(chat, p.External != "") {
+	if !s.fits(chat, byOwner(ctx), p.External != "") {
 		s.mu.Unlock()
 		return Chat{}, ErrBusy
 	}
@@ -499,8 +499,8 @@ func (s *Service) Send(ctx context.Context, id, text string) (Chat, error) {
 	return s.Get(ctx, id)
 }
 
-// fits says whether one more chat may run. The caller holds s.mu.
-func (s *Service) fits(c Chat, external bool) bool {
+// fits says whether one more chat may run; owner says that the owner's own session sends. The caller holds s.mu.
+func (s *Service) fits(c Chat, owner, external bool) bool {
 	limit := MaxRunning
 	if s.d.Limit != nil {
 		limit = s.d.Limit()
@@ -509,7 +509,7 @@ func (s *Service) fits(c Chat, external bool) bool {
 	for _, l := range s.live {
 		busy += weight(l.external)
 	}
-	return fits(busy, limit, c.Source == SourceChat || c.Source == SourceAssist, external)
+	return fits(busy, limit, owner && (c.Source == SourceChat || c.Source == SourceAssist), external)
 }
 
 // fits: an external agent's chat counts twice, the owner's own chat may go one above the limit, and one chat always runs.
@@ -840,7 +840,7 @@ func (s *Service) RunTask(ctx context.Context, t tasks.Task, owner bool) (string
 	}
 	prompt := TaskPrompt(t)
 	if _, err := s.Send(ctx, c.ID, prompt); err != nil {
-		if errors.Is(err, ErrBusy) && t.Fired != nil {
+		if errors.Is(err, ErrBusy) {
 			_, _ = s.d.Q.DeleteAgentChat(ctx, c.ID)
 			return "", fmt.Errorf("%w: %w", tasks.ErrBusy, err)
 		}

@@ -223,6 +223,15 @@ func (m *Manager) Get(ctx context.Context) (Device, error) {
 	return Device{}, err
 }
 
+// MemoryMiB is the phone's memory limit as stored, 0 when it has none; it never asks the container engine.
+func (m *Manager) MemoryMiB(ctx context.Context) int {
+	r, err := m.q.GetDevice(ctx, PhoneID)
+	if err != nil {
+		return 0
+	}
+	return int(r.MemoryMib)
+}
+
 func (m *Manager) Running() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()

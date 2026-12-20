@@ -119,6 +119,40 @@ func TestPressureNeverGoesBelowOne(t *testing.T) {
 	}
 }
 
+func TestAFailedReadKeepsTheBackOffUntilTwoMinutesWithoutFigures(t *testing.T) {
+	ctx := t.Context()
+	f := &probe{host: capacity.Host{MemMiB: 16 << 10, CPUs: 4}}
+	c := &clock{t: time.Unix(1_800_000_000, 0)}
+	s := newService(f, c)
+	f.set(capacity.HostPressure{Memory: 50})
+	s.Check(ctx)
+	if s.Limit() != 2 {
+		t.Fatal(s.Limit())
+	}
+	lost := func() {
+		f.mu.Lock()
+		f.psi = false
+		f.mu.Unlock()
+	}
+	lost()
+	c.t = c.t.Add(10 * time.Second)
+	if s.Check(ctx); s.Limit() != 2 || !s.Status().Backoff {
+		t.Fatalf("one failed read ended the back-off: %d", s.Limit())
+	}
+	f.set(capacity.HostPressure{Memory: 50})
+	c.t = c.t.Add(10 * time.Second)
+	s.Check(ctx)
+	lost()
+	c.t = c.t.Add(119 * time.Second)
+	if s.Check(ctx); s.Limit() != 2 {
+		t.Fatal(s.Limit())
+	}
+	c.t = c.t.Add(time.Second)
+	if s.Check(ctx); s.Limit() != 3 || s.Status().Backoff {
+		t.Fatalf("figures gone for good keep the back-off: %d", s.Limit())
+	}
+}
+
 func TestHostsWithoutPressureFiguresKeepTheStaticValue(t *testing.T) {
 	f := &probe{host: capacity.Host{MemMiB: 9 << 10, CPUs: 8}}
 	s := newService(f, &clock{t: time.Unix(1, 0)})
@@ -280,6 +314,16 @@ func TestAPI(t *testing.T) {
 	var st capacity.ParallelJobs
 	if code != 200 || json.Unmarshal([]byte(body), &st) != nil || st.Limit != 3 || st.Auto != 3 || st.Setting != "auto" || st.InUse.Runs != 1 || st.MemMiB != 9<<10 || st.CPUs != 4 {
 		t.Fatalf("%d %s", code, body)
+	}
+	for scopes, want := range map[string]int{"settings.read": 200, "agent.chat": http.StatusForbidden} {
+		_, tok, err := e.Auth.CreateAPIToken(t.Context(), scopes, []string{scopes})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.Token = tok
+		if code, _ := e.Do(http.MethodGet, "/api/v1/system/parallel", ""); code != want {
+			t.Errorf("a token with %s: %d", scopes, code)
+		}
 	}
 }
 

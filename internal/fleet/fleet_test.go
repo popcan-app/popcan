@@ -482,3 +482,32 @@ func TestSideSocketsAreBounded(t *testing.T) {
 		_ = c.Close()
 	}
 }
+
+type stalled struct {
+	*fake.Provider
+}
+
+func (stalled) Get(ctx context.Context, _ string) (devices.Device, error) {
+	<-ctx.Done()
+	return devices.Device{}, ctx.Err()
+}
+
+func TestTheMemoryLimitIsReadWithoutTheEngine(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.create(t)
+	if _, err := e.m.Update(ctx, UpdateInput{Resources: &devices.Resources{CPUMillis: 2000, MemoryMiB: 3072}}); err != nil {
+		t.Fatal(err)
+	}
+	e.m.p = stalled{Provider: e.p}
+	done := make(chan int, 1)
+	go func() { done <- e.m.MemoryMiB(ctx) }()
+	select {
+	case n := <-done:
+		if n != 3072 {
+			t.Fatal(n)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("a stalled engine holds up the memory limit")
+	}
+}

@@ -32,7 +32,10 @@ export function ParallelJobs({ s }: { s: Settings }) {
           k={PARALLEL_KEY}
           label={t("settings.general.parallel.label")}
           onChange={(v) => void s.put(PARALLEL_KEY, v).then(status.reload)}
-          options={parallelOptions(st?.auto, { auto: (count) => t("settings.general.parallel.auto", { count }) })}
+          options={parallelOptions(st?.auto, {
+            auto: (count) => t("settings.general.parallel.auto", { count }),
+            pending: t("settings.general.parallel.autoPending"),
+          })}
         />
       </SettingsRow>
     </SettingsGroup>

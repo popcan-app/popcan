@@ -19,6 +19,7 @@ import (
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/numbers"
+	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -279,14 +280,17 @@ func (a *App) wireHooks(ctx context.Context) {
 }
 
 // arrivals lets a run wait for an event. It holds the phone meanwhile only when the run asks for that, or when the run
-// is on a display of its own, which would be gone afterwards.
-// arrivals lets at most half the runs that may run at once wait for an event, so most go to runs that do something.
+// is on a display of its own, which would be gone afterwards. The run lets its unit go meanwhile and takes it back after
+// the phone (DECISIONS 200); at most half the runs that may run at once wait.
 type arrivals struct {
 	a     *App
 	waits *capacity.Sem
 }
 
-var errPhoneBusy = fmt.Errorf("%w: the event came, but the phone is busy with something else now", scripthost.ErrScript)
+var (
+	errPhoneBusy = fmt.Errorf("%w: the event came, but the phone is busy with something else now", scripthost.ErrScript)
+	errNoPlace   = fmt.Errorf("%w: the event came, but every place for a run is taken now", scripthost.ErrScript)
+)
 
 func (x arrivals) Await(ctx context.Context, _ skills.CommCaller, w skills.Await) (hooks.Event, error) {
 	if !x.waits.TryAcquire() {
@@ -296,6 +300,17 @@ func (x arrivals) Await(ctx context.Context, _ skills.CommCaller, w skills.Await
 	if !x.a.readable(ctx, w.Filter.On, "", w.Filter.App) {
 		return hooks.Event{}, skills.ErrCommDenied
 	}
+	unit, aside := runs.SetAside(ctx)
+	e, err := x.await(ctx, w)
+	if aside {
+		if back := unit(ctx); back != nil && ctx.Err() == nil {
+			return hooks.Event{}, cmp.Or(err, errNoPlace)
+		}
+	}
+	return e, err
+}
+
+func (x arrivals) await(ctx context.Context, w skills.Await) (hooks.Event, error) {
 	if !w.KeepPhone {
 		resume, held := x.pause(ctx)
 		if resume != nil {
