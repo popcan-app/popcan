@@ -36,20 +36,14 @@ const ownMessages: Plugin = {
 }
 
 // Grammars and the code block's tabs do not fit beside the widget kit in 1 MiB, so such a card's Markdown shows code as
-// plain text, as the code card does for hosts.
+// plain text, still capped, as the code card does for hosts.
 const plainParts: Record<string, string> = {
   "/components/data-display/highlight.ts": [
     "export const highlightLanguages = []",
     "export function resolveLanguage() { return undefined }",
     "export function highlightCode() { return undefined }",
   ].join("\n"),
-  "/components/data-display/code-block.tsx": [
-    'import { createElement } from "react"',
-    'export const codeBlockLabels = { label: "Code", moreLines: (count) => `${count} more lines` }',
-    "export function CodeBlock({ code = '', label }) {",
-    '  return createElement("pre", { dir: "ltr", "aria-label": label, tabIndex: 0, className: "max-h-96 min-w-0 overflow-auto rounded-lg bg-surface-2 p-3 font-mono text-xs/5 whitespace-pre" }, code)',
-    "}",
-  ].join("\n"),
+  "/components/data-display/code-block.tsx": `export { CodeBlock, codeBlockLabels } from ${JSON.stringify(join(web, "src/cards/plain-code.tsx"))}`,
 }
 const plainCode: Plugin = {
   name: "popcan-card-plain-code",

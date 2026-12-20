@@ -1781,7 +1781,10 @@ export type MessageKey =
   | "cards.edit.conflicts"
   | "cards.edit.note"
   | "cards.edit.title"
+  | "cards.live.ask"
+  | "cards.live.capture"
   | "cards.live.imagesNote"
+  | "cards.live.inOverview"
   | "cards.live.inPanel"
   | "cards.live.openPage"
   | "cards.live.openWidget"
@@ -7262,6 +7265,7 @@ export interface MessageArgs {
   "cards.diff.moreFiles": { count: number }
   "cards.diff.title": { name: string | number }
   "cards.edit.changed": { count: number }
+  "cards.live.inOverview": { name: string | number }
   "cards.live.inPanel": { name: string | number }
   "cards.live.page": { title: string | number }
   "cards.live.widget": { title: string | number }

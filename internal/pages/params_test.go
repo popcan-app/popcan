@@ -3,12 +3,14 @@ package pages_test
 import (
 	"errors"
 	"image"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/barcode"
 	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/views"
 )
 
 // drawnWith stores the page as drawn with the params of query, as the views do for a page of protocol 2.
@@ -94,5 +96,25 @@ func TestAPressGoesOnWhileACapturedPictureIsRead(t *testing.T) {
 	}
 	if a, _ := e.Capture(t.Context(), "shop", "page_orders", in, pngBytes(t)); !a.Repeated {
 		t.Fatalf("the same capture ran twice: %+v", a)
+	}
+}
+
+func TestAPeekNeverAsksForNewParams(t *testing.T) {
+	e := newEnv(t)
+	withParams(e, "orders")
+	e.drawnWith(t, "id=1")
+	if p, err := e.Peek(t.Context(), "shop", "orders", "id=1"); err != nil || p.Page == nil || p.Params != "id=1" {
+		t.Fatalf("%v %+v", err, p)
+	}
+	for i := range views.MaxAsks + 1 {
+		if _, err := e.Peek(t.Context(), "shop", "orders", "id="+strconv.Itoa(i+2)); !errors.Is(err, pages.ErrNotDrawn) {
+			t.Fatalf("%d: %v", i, err)
+		}
+	}
+	if _, err := e.Peek(t.Context(), "shop", "orders", "mode=photo"); !errors.Is(err, pages.ErrParams) {
+		t.Fatal(err)
+	}
+	if p, err := e.Get(t.Context(), "shop", "orders", "id=99"); err != nil || !p.Waiting || p.Error != "" {
+		t.Fatalf("peeks used up the hourly asks: %v %+v", err, p)
 	}
 }

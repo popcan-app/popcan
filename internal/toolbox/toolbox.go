@@ -461,7 +461,7 @@ func Message(err error) string {
 		tasks.ErrNotFound, tasks.ErrInvalid, tasks.ErrTooMany, tasks.ErrTooOften, tasks.ErrPromptTooOften, tasks.ErrDenied, tasks.ErrAgentDenied, tasks.ErrNoToken, tasks.ErrCron, tasks.ErrOwned, tasks.ErrFile,
 		calendar.ErrInvalid, calendar.ErrNotFound, calendar.ErrFull, contacts.ErrInvalid, contacts.ErrNotFound, contacts.ErrFull, contacts.ErrForbidden,
 		inbox.ErrInvalid, inbox.ErrNotFound, inbox.ErrNotPending, errClientButton, ErrNoChat, ErrChatBusy, ErrNoRepair,
-		ErrOwnerPresses, widgets.ErrPaused, widgets.ErrKeyUsed, pages.ErrNotFound, pages.ErrParams, pages.ErrLink, pages.ErrInvalid, pages.ErrKeyUsed,
+		ErrOwnerPresses, widgets.ErrPaused, widgets.ErrKeyUsed, pages.ErrNotFound, pages.ErrParams, pages.ErrLink, pages.ErrNotDrawn, pages.ErrInvalid, pages.ErrKeyUsed,
 		agentdata.ErrInvalid, agentdata.ErrDenied, agentdata.ErrTooLarge, agentdata.ErrNotFound, agentdata.ErrFailed,
 	} {
 		if errors.Is(err, known) {

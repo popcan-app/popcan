@@ -1,7 +1,8 @@
 import { parseWidget, type FaceTapValue, type WidgetDefinition } from "@popcan/ui"
-import type { PageAnswer, PageBlock, PageItem, PagePressed, TapAnswer, TapRequest } from "../api/api.gen"
-import { tapID, type Press } from "../lib/widget-taps"
+import type { HomeWidget, PageAnswer, PageBlock, PageItem, PagePressed, TapAnswer, TapRequest } from "../api/api.gen"
+import { aligned, tapID, type Press } from "../lib/widget-taps"
 import type { Delivered } from "../lib/widget-taps"
+import { actionTarget } from "../pages/home-model"
 import { clip, isRecord, whole, type CardProps } from "./card-props"
 import { withImages } from "./preview-model"
 
@@ -77,6 +78,23 @@ export function widgetTapBody(w: LiveWidget, press: Press, key: string): TapRequ
   if (value?.kind === "count" && value.undo) body.undo = true
   if (value?.kind === "prompt") body.text = value.text
   return body
+}
+
+/** A press on a widget a card draws: sent, only usable in Popcan because it takes fields, or nothing to send. */
+export type CardPress = { kind: "send"; tap: string; label: string } | { kind: "panel"; label: string } | undefined
+
+/** What a press on a widget drawn from the server's tree does in a card; taps are the ids the server gave its places. */
+export function cardPress(
+  kit: WidgetDefinition,
+  tree: unknown,
+  taps: Readonly<Record<string, string>> | undefined,
+  press: Press,
+): CardPress {
+  const target = actionTarget(kit, press.action, press.path)
+  if (!target || !aligned({ definition: tree as HomeWidget["definition"] }, kit, press.path)) return undefined
+  if (target.fields.length > 0) return { kind: "panel", label: target.label }
+  const tap = tapID(taps, press)
+  return tap ? { kind: "send", tap, label: target.label } : undefined
 }
 
 const TAP_OUTCOMES = ["done", "started", "confirm", "answered", "open", "stale", "refused"] as const
@@ -177,7 +195,20 @@ const MAX_TABS = 12
 const text = (v: unknown, max = MAX_TITLE) => clip(v, max) || undefined
 const tapOf = (v: unknown) => (typeof v === "string" && tapRe.test(v) ? v : undefined)
 
-function readItem(v: unknown): PageItem | undefined {
+interface Pictures {
+  /** Undefined in the panel, which loads /media/ itself. */
+  images?: Readonly<Record<string, string>>
+  left: { out: boolean }
+}
+
+function picture(v: unknown, at: Pictures, key: "src" | "image"): string | undefined {
+  const src = text(v, MAX_TEXT)
+  if (!at.images || src === undefined) return src
+  const swapped = withImages({ [key]: src }, at.images, at.left) as Record<string, unknown>
+  return typeof swapped[key] === "string" ? swapped[key] : undefined
+}
+
+function readItem(v: unknown, at: Pictures): PageItem | undefined {
   if (!isRecord(v) || typeof v.id !== "string" || typeof v.title !== "string") return undefined
   const button = isRecord(v.button)
     ? { label: clip(v.button.label, MAX_TITLE), tap: tapOf(v.button.tap), action: "" }
@@ -188,13 +219,13 @@ function readItem(v: unknown): PageItem | undefined {
     detail: text(v.detail, MAX_REASON),
     value: text(v.value),
     tag: text(v.tag),
-    image: text(v.image, MAX_TEXT),
+    image: picture(v.image, at, "image"),
     button,
   }
 }
 
 /** The blocks of a page with only the members the card draws, each of the type it draws. */
-function readBlocks(raw: unknown, depth = 0): PageBlock[] {
+function readBlocks(raw: unknown, at: Pictures, depth = 0): PageBlock[] {
   if (!Array.isArray(raw) || depth > 2) return []
   const out: PageBlock[] = []
   for (const b of (raw as unknown[]).slice(0, MAX_BLOCKS)) {
@@ -206,7 +237,7 @@ function readBlocks(raw: unknown, depth = 0): PageBlock[] {
       title: text(b.title),
       empty: text(b.empty),
       label: text(b.label),
-      src: text(b.src, MAX_TEXT),
+      src: picture(b.src, at, "src"),
       alt: text(b.alt),
       caption: text(b.caption, MAX_REASON),
       variant: text(b.variant) as PageBlock["variant"],
@@ -216,16 +247,18 @@ function readBlocks(raw: unknown, depth = 0): PageBlock[] {
       items: Array.isArray(b.items)
         ? (b.items as unknown[])
             .slice(0, MAX_ITEMS)
-            .map(readItem)
+            .map((i) => readItem(i, at))
             .filter((i) => i !== undefined)
         : undefined,
-      widget: isRecord(b.widget) ? (b.widget as PageBlock["widget"]) : undefined,
+      widget: isRecord(b.widget)
+        ? ((at.images ? withImages(b.widget, at.images, at.left) : b.widget) as PageBlock["widget"])
+        : undefined,
       taps: isRecord(b.taps) ? readTaps(b.taps) : undefined,
       tabs: Array.isArray(b.tabs)
         ? (b.tabs as unknown[])
             .slice(0, MAX_TABS)
             .filter(isRecord)
-            .map((tab) => ({ label: clip(tab.label, MAX_TITLE), blocks: readBlocks(tab.blocks, depth + 1) }))
+            .map((tab) => ({ label: clip(tab.label, MAX_TITLE), blocks: readBlocks(tab.blocks, at, depth + 1) }))
         : undefined,
     })
   }
@@ -237,9 +270,8 @@ export function readLivePage(data: unknown, images?: Readonly<Record<string, str
   if (!isRecord(data) || !isRecord(data.page)) return undefined
   const p = data.page
   if (typeof p.skill !== "string" || !slugRe.test(p.skill) || typeof p.name !== "string" || !p.name) return undefined
-  const left = { out: false }
-  const drawn = isRecord(p.page) ? (images ? withImages(p.page, images, left) : p.page) : undefined
-  const page = isRecord(drawn) ? drawn : undefined
+  const at: Pictures = { images, left: { out: false } }
+  const page = isRecord(p.page) ? p.page : undefined
   return {
     skill: p.skill,
     name: clip(p.name, 64),
@@ -250,12 +282,12 @@ export function readLivePage(data: unknown, images?: Readonly<Record<string, str
     paused: p.paused === true,
     waiting: p.waiting === true,
     drawn: page !== undefined,
-    blocks: readBlocks(page?.blocks),
+    blocks: readBlocks(page?.blocks, at),
     pressed: readPressed(p.pressed),
     canPress: data.canPress === true,
     link: clip(data.link, MAX_LINK),
     readAt: whole(data.readAt),
-    imagesLeftOut: left.out,
+    imagesLeftOut: at.left.out,
   }
 }
 
@@ -290,6 +322,10 @@ export function watchLive<V>(w: LiveWatch<V>): () => void {
   }
   const check = () => {
     cancel = undefined
+    if (w.now() - started >= LIVE_FOR_MS) {
+      w.onStop()
+      return
+    }
     if (w.hidden()) {
       later(HIDDEN_MS)
       return

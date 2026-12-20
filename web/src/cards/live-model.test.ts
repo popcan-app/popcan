@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test"
+import { parseWidget, type WidgetDefinition } from "@popcan/ui"
 import {
+  cardPress,
   LIVE_FOR_MS,
   LIVE_MS,
   pressThrough,
@@ -66,6 +68,42 @@ test("answers of presses are read by their known words", () => {
   expect(readTapAnswer({ outcome: "refused", reason: "nope" })?.reason).toBeUndefined()
   expect(readPageAnswer({ outcome: "refused", reason: "no_code" })?.reason).toBe("no_code")
   expect(readPageAnswer({ outcome: "answered" })).toBeUndefined()
+})
+
+test("a widget deep in a page's tabs keeps its values and pictures in a host", () => {
+  const spend = {
+    version: 1,
+    id: "spend",
+    title: "Spend",
+    size: "m",
+    blocks: [
+      { type: "image", src: `/media/${sha}`, alt: "shop" },
+      {
+        type: "chart",
+        kind: "stacked-bar",
+        label: "Spend",
+        labels: ["Mon", "Tue", "Wed"],
+        series: [{ id: "food", label: "Food", values: [1, 2, 3] }],
+      },
+    ],
+  }
+  const inner = { type: "tabs", tabs: [{ label: "In", blocks: [{ type: "widget", widget: spend }] }] }
+  const deep = page(
+    {},
+    { page: { title: "Deep", blocks: [{ type: "tabs", tabs: [{ label: "Out", blocks: [inner] }] }] } },
+  )
+  for (const images of [{}, { [sha]: png }]) {
+    const p = readLivePage(deep, images)
+    const w: unknown = p?.blocks[0]?.tabs?.[0]?.blocks[0]?.tabs?.[0]?.blocks[0]?.widget
+    const blocks = (w as { blocks?: { series?: { values?: number[] }[] }[] } | undefined)?.blocks
+    expect(blocks?.[1]?.series?.[0]?.values).toEqual([1, 2, 3])
+    const image: unknown = blocks?.[0]
+    const want: unknown = Object.hasOwn(images, sha)
+      ? { type: "image", src: png, alt: "shop" }
+      : { type: "image", alt: "shop" }
+    expect(image).toEqual(want)
+    expect(p?.imagesLeftOut).toBe(!Object.hasOwn(images, sha))
+  }
 })
 
 test("a page card reads its blocks, presses and state", () => {
@@ -150,6 +188,27 @@ test("a live card reads again every 15 s while it is seen, for half an hour", as
   stop()
 })
 
+test("a card hidden past its half hour stops without one more read", async () => {
+  const c = clock()
+  let reads = 0
+  let hidden = true
+  let stopped = false
+  watchLive({
+    read: async () => ++reads,
+    after: c.after,
+    hidden: () => hidden,
+    now: c.now,
+    onView: () => undefined,
+    onStop: () => (stopped = true),
+  })
+  await c.run(LIVE_FOR_MS + LIVE_MS)
+  expect(stopped).toBe(true)
+  expect(c.pending()).toBe(0)
+  hidden = false
+  await c.run(LIVE_MS * 4)
+  expect(reads).toBe(0)
+})
+
 test("a live card stops after three failed reads, or when it goes away", async () => {
   const c = clock()
   let reads = 0
@@ -203,4 +262,36 @@ test("a press through a card's tool is failed when the tool refuses or answers n
   expect(refused.kind).toBe("failed")
   const odd = await pressThrough(async () => ({ text: "", data: { outcome: "won" } }), "page_press", {}, readPageAnswer)
   expect(odd.kind).toBe("failed")
+})
+
+test("a widget button that takes fields is only usable in Popcan, and says so", () => {
+  const tree = {
+    version: 1,
+    id: "card",
+    title: "Card",
+    size: "m",
+    blocks: [
+      { type: "button", label: "Top up", action: "card#topup", fields: [{ kind: "number", name: "n", label: "N" }] },
+      { type: "button", label: "Claim", action: "card#claim" },
+    ],
+  }
+  const parsed = parseWidget(tree)
+  if (!parsed.ok) throw new Error("the widget does not parse")
+  const kit: WidgetDefinition = parsed.value
+  const taps = { "blocks.0": "abcdefghijklmnop", "blocks.1": "bcdefghijklmnopq" }
+  expect(cardPress(kit, tree, taps, { path: "blocks.0", action: "card#topup" })).toEqual({
+    kind: "panel",
+    label: "Top up",
+  })
+  expect(cardPress(kit, tree, {}, { path: "blocks.0", action: "card#topup" })).toEqual({
+    kind: "panel",
+    label: "Top up",
+  })
+  expect(cardPress(kit, tree, taps, { path: "blocks.1", action: "card#claim" })).toEqual({
+    kind: "send",
+    tap: "bcdefghijklmnopq",
+    label: "Claim",
+  })
+  expect(cardPress(kit, tree, {}, { path: "blocks.1", action: "card#claim" })).toBeUndefined()
+  expect(cardPress(kit, { ...tree, blocks: [] }, taps, { path: "blocks.1", action: "card#claim" })).toBeUndefined()
 })

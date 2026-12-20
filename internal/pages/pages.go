@@ -31,6 +31,8 @@ var (
 	ErrParams = errors.New("pages: the page does not take these params")
 	// ErrLink is a target that is not a link a widget may carry.
 	ErrLink = errors.New("pages: not a link a widget may carry")
+	// ErrNotDrawn is a look at a page with params it is not kept drawn with.
+	ErrNotDrawn = errors.New("pages: the page is not drawn with these params; only the owner opening it asks for it to be drawn")
 )
 
 const (
@@ -166,11 +168,24 @@ func (s *Service) List(ctx context.Context) ([]PageInfo, error) {
 // Get is a page as it is stored, drawn with the params of query. It draws nothing: a page never drawn with these params
 // is asked of the views, which draw it on their next pass.
 func (s *Service) Get(ctx context.Context, slug, name, query string) (PageShown, error) {
+	return s.get(ctx, slug, name, query, true)
+}
+
+// Peek is Get for a caller who may not ask for params to be drawn: a page not kept drawn with the params of query
+// answers ErrNotDrawn, and looking keeps no set of params drawn longer.
+func (s *Service) Peek(ctx context.Context, slug, name, query string) (PageShown, error) {
+	return s.get(ctx, slug, name, query, false)
+}
+
+func (s *Service) get(ctx context.Context, slug, name, query string, ask bool) (PageShown, error) {
 	name, query, err := s.Open(ctx, slug, name, query)
 	if err != nil {
 		return PageShown{}, err
 	}
 	info, page, _, err := s.shown(ctx, slug, name, query)
+	if errors.Is(err, ErrNotFound) && query != "" && !ask {
+		return PageShown{}, ErrNotDrawn
+	}
 	waiting := false
 	if errors.Is(err, ErrNotFound) && query != "" {
 		if info, _, _, err = s.shown(ctx, slug, name, ""); errors.Is(err, ErrNotFound) {
@@ -185,7 +200,7 @@ func (s *Service) Get(ctx context.Context, slug, name, query string) (PageShown,
 	if err != nil {
 		return PageShown{}, err
 	}
-	if waiting {
+	if waiting || !ask {
 		s.Views.SeenPage(slug, name)
 	} else {
 		s.Views.SeenPageWith(ctx, slug, name, query)

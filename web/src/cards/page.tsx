@@ -5,12 +5,13 @@ import { t } from "../i18n"
 import { widgetProps } from "../i18n/kit-widgets.gen"
 import { clock } from "../lib/format"
 import { blockLabels } from "../lib/widget-labels"
-import { aligned, newKey, tapID, type Delivered } from "../lib/widget-taps"
-import { actionTarget, type TapNotice } from "../pages/home-model"
+import { newKey, type Delivered } from "../lib/widget-taps"
+import type { TapNotice } from "../pages/home-model"
 import { namesOf, pageNotice, partsOf, widgetIn } from "../pages/pages-model"
 import { AsOf, CardLink } from "./card-link"
 import type { CardProps } from "./card-props"
 import {
+  cardPress,
   PAGE_PRESS,
   PAGE_READ,
   pressThrough,
@@ -55,6 +56,7 @@ interface Scope {
   page: LivePage
   sending: string | undefined
   onPress?: (tap: string, label: string) => void
+  onPanelOnly?: (label: string) => void
 }
 
 const pictureOf = (src: string | undefined, panel: boolean) =>
@@ -134,11 +136,9 @@ function WidgetBlock({ block, scope }: { block: PageBlock; scope: Scope }) {
       blockLabels={blockLabels}
       className="h-full"
       onAction={(action, path, value) => {
-        const target = actionTarget(kit, action, path)
-        const tap = tapID(block.taps, { path, action, value })
-        if (!target || !tap || !aligned({ definition: block.widget }, kit, path)) return
-        if (target.fields.length > 0) return
-        scope.onPress?.(tap, target.label)
+        const press = cardPress(kit, block.widget, block.taps, { path, action, value })
+        if (press?.kind === "send") scope.onPress?.(press.tap, press.label)
+        else if (press?.kind === "panel") scope.onPanelOnly?.(press.label)
       }}
     />
   )
@@ -216,8 +216,9 @@ function Block({ block, scope, panel }: { block: PageBlock; scope: Scope; panel:
     case "table":
       return <InPanel label={block.title || t("pages.table.label")} />
     case "ask":
+      return <InPanel label={block.label || t("cards.live.ask")} />
     case "capture":
-      return <InPanel label={block.label || block.type} />
+      return <InPanel label={block.label || t("cards.live.capture")} />
     default:
       return <Callout tone="warn">{t("pages.unknown")}</Callout>
   }
@@ -282,7 +283,12 @@ export function LivePageView({ first, read, press, follow, open, panel }: LivePa
         if (fresh) setPage(fresh)
       }
     : undefined
-  const scope: Scope = { page, sending, onPress: onPress && ((tap, label) => void onPress(tap, label)) }
+  const scope: Scope = {
+    page,
+    sending,
+    onPress: onPress && ((tap, label) => void onPress(tap, label)),
+    onPanelOnly: (label) => setNotice({ ok: false, text: t("cards.live.inPanel", { name: label }) }),
+  }
   return (
     <section className="grid min-w-0 gap-3 p-3" aria-label={t("cards.live.page", { title: page.title })}>
       <h3 className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]" dir="auto">

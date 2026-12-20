@@ -115,10 +115,26 @@ func TestAWidgetIsShownLiveAndOnlyTheOwnerPressesIt(t *testing.T) {
 			t.Errorf("%s: %v", c.name, err)
 		}
 	}
-	for _, c := range []toolbox.Caller{lite, client} {
+	ownerClient := owner
+	ownerClient.Client = "cl_1"
+	for _, c := range []toolbox.Caller{lite, client, ownerClient} {
 		if _, err := box.Call(ctx, c, "widget_tap", press); !errors.Is(err, toolbox.ErrUnknownTool) {
 			t.Errorf("%+v pressed: %v", c, err)
 		}
+		if _, err := box.Call(ctx, c, toolbox.WidgetShow, json.RawMessage(`{"id":"list"}`)); !errors.Is(err, toolbox.ErrUnknownTool) {
+			t.Errorf("%+v was shown it: %v", c, err)
+		}
+	}
+
+	w.SetPaused(func(_ context.Context, slug string) bool { return slug == "shop" })
+	if _, err := box.Call(ctx, owner, toolbox.WidgetShow, json.RawMessage(`{"id":"orders"}`)); toolbox.Message(err) != widgets.ErrPaused.Error() {
+		t.Errorf("a widget of a paused skill: %v", err)
+	}
+	if _, err := w.SetLayout(ctx, "list", widgets.Layout{Size: "m", Tone: "plain", Hidden: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := box.Call(ctx, owner, toolbox.WidgetShow, json.RawMessage(`{"id":"list"}`)); !errors.Is(err, widgets.ErrNotFound) {
+		t.Errorf("a hidden widget: %v", err)
 	}
 }
 
@@ -131,6 +147,7 @@ type fakePages struct {
 	shown   pages.PageShown
 	err     error
 	pressed []pages.PagePress
+	looked  []string
 }
 
 func (f *fakePages) Get(_ context.Context, slug, name, query string) (pages.PageShown, error) {
@@ -140,6 +157,11 @@ func (f *fakePages) Get(_ context.Context, slug, name, query string) (pages.Page
 	p := f.shown
 	p.Skill, p.Name, p.Params = slug, name, query
 	return p, nil
+}
+
+func (f *fakePages) Peek(ctx context.Context, slug, name, query string) (pages.PageShown, error) {
+	f.looked = append(f.looked, query)
+	return f.Get(ctx, slug, name, query)
 }
 
 func (f *fakePages) Press(_ context.Context, _, _ string, in pages.PagePress) (pages.PageAnswer, error) {
@@ -215,6 +237,26 @@ func TestAPageIsShownLiveAndOnlyTheOwnerPressesIt(t *testing.T) {
 			}
 		}
 	}
+	if len(fp.looked) != 1 || fp.looked[0] != "mode=qr" {
+		t.Fatalf("a caller but the owner asked for params to be drawn: %v", fp.looked)
+	}
+	mine, err := box.Call(ctx, owner, toolbox.PageShow, json.RawMessage(`{"skill":"docs","page":"scan","params":"mode=document"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(mine.Card.Data, &v); err != nil {
+		t.Fatal(err)
+	}
+	if !v.CanPress || len(fp.looked) != 1 {
+		t.Fatalf("the owner: %+v %v", v, fp.looked)
+	}
+	ownerClient := owner
+	ownerClient.Client = "cl_1"
+	for _, tool := range []string{toolbox.PageShow, "page_press"} {
+		if _, err := box.Call(ctx, ownerClient, tool, press); !errors.Is(err, toolbox.ErrUnknownTool) {
+			t.Errorf("%s for the owner in a client chat: %v", tool, err)
+		}
+	}
 	fp.err = pages.ErrParams
 	if _, err := box.Call(ctx, reader, toolbox.PageShow, json.RawMessage(`{"skill":"docs","page":"scan","params":"x=1"}`)); toolbox.Message(err) != pages.ErrParams.Error() {
 		t.Fatalf("%v", err)
@@ -222,14 +264,19 @@ func TestAPageIsShownLiveAndOnlyTheOwnerPressesIt(t *testing.T) {
 }
 
 func TestPressesAreForCardsOnly(t *testing.T) {
-	box, _, _ := previewBox(t)
-	for _, name := range []string{"widget_tap"} {
+	box, err := toolbox.Default(toolbox.Deps{Devices: fake.New(), Widgets: widgets.New(nil, nil), Pages: &fakePages{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"widget_tap", "page_press"} {
 		tool, ok := box.Find(name)
 		if !ok || tool.Group != toolbox.GroupCard || !tool.Mutates || !tool.NoClients {
 			t.Errorf("%s: %+v", name, tool)
 		}
 	}
-	if tool, ok := box.Find(toolbox.WidgetShow); !ok || tool.Group != "" || tool.Card == nil || tool.Card.Name != cards.Widget {
-		t.Errorf("%+v", tool)
+	for name, card := range map[string]string{toolbox.WidgetShow: cards.Widget, toolbox.PageShow: cards.Page} {
+		if tool, ok := box.Find(name); !ok || tool.Group != "" || tool.Card == nil || tool.Card.Name != card || !tool.NoClients {
+			t.Errorf("%s: %+v", name, tool)
+		}
 	}
 }

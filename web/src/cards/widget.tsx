@@ -1,16 +1,17 @@
 import { WidgetView } from "@popcan/ui"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
-import type { HomeWidget, TapAnswer, TapRequest } from "../api/api.gen"
+import type { TapAnswer, TapRequest } from "../api/api.gen"
 import { t } from "../i18n"
 import { widgetProps } from "../i18n/kit-widgets.gen"
 import { hasTimer } from "../lib/widget-face"
 import { blockLabels } from "../lib/widget-labels"
-import { aligned, newKey, type Delivered } from "../lib/widget-taps"
+import { newKey, type Delivered } from "../lib/widget-taps"
 import { useNow } from "../lib/use-now"
-import { actionTarget, tapNotice, type TapNotice } from "../pages/home-model"
+import { tapNotice, type TapNotice } from "../pages/home-model"
 import { AsOf, CardLink } from "./card-link"
 import type { CardProps } from "./card-props"
 import {
+  cardPress,
   pressThrough,
   readLiveWidget,
   readTapAnswer,
@@ -64,13 +65,12 @@ export function LiveWidgetView({ first, read, tap, follow, open, panel }: LiveWi
 
   const press = async (action: string, path: string, value: Parameters<typeof widgetTapBody>[1]["value"]) => {
     if (!tap || sending) return
-    const target = actionTarget(w.widget, action, path)
-    if (!target || !aligned({ definition: w.tree as HomeWidget["definition"] }, w.widget, path)) return
-    if (target.fields.length > 0) {
-      setNotice({ ok: false, text: t("cards.live.inPanel", { name: target.label }) })
+    const target = cardPress(w.widget, w.tree, w.taps, { path, action, value })
+    if (target?.kind === "panel") {
+      setNotice({ ok: false, text: t("cards.live.inOverview", { name: target.label }) })
       return
     }
-    const body = widgetTapBody(w, { path, action, value }, newKey())
+    const body = target && widgetTapBody(w, { path, action, value }, newKey())
     if (!body) return
     setSending(true)
     setNotice(undefined)

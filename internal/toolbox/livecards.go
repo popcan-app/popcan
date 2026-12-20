@@ -30,6 +30,8 @@ const (
 // Pages is what the page card needs of the pages skills draw.
 type Pages interface {
 	Get(ctx context.Context, slug, name, query string) (pages.PageShown, error)
+	// Peek is Get that never asks for a set of params to be drawn, for callers but the owner.
+	Peek(ctx context.Context, slug, name, query string) (pages.PageShown, error)
 	Press(ctx context.Context, slug, name string, in pages.PagePress) (pages.PageAnswer, error)
 }
 
@@ -179,7 +181,7 @@ func livePageTools(d Deps) []Tool {
 	params := str("The page's params as k=v&k=v, only those the page declares", 1024)
 	return []Tool{{
 		Name: PageShow, Scope: "data.read", NoClients: true, Card: spec,
-		Description: "Show the owner a page a skill draws, live, as the Pages section shows it now; with params when the page declares them. Nothing is drawn for it: a set of params never drawn answers waiting and is drawn soon. The answer says everything it shows. In a chat that shows cards the card reads it again while it is open, and the owner can press its buttons there; nobody else can, you neither. Tables, questions to the agent and pictures to take are used in the panel.",
+		Description: "Show the owner a page a skill draws, live, as the Pages section shows it now; with params when the page declares them. Nothing is drawn for it: only params the page is kept drawn with are shown; a new set is drawn once the owner opens it. The answer says everything it shows. In a chat that shows cards the card reads it again while it is open, and the owner can press its buttons there; nobody else can, you neither. Tables, questions to the agent and pictures to take are used in the panel.",
 		Schema:      obj(map[string]prop{"skill": skill, "page": page, "params": params}, "skill", "page"),
 		Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 			in, err := decode[struct {
@@ -232,7 +234,11 @@ func livePageTools(d Deps) []Tool {
 }
 
 func (d Deps) livePage(ctx context.Context, c Caller, skill, name, params string) (Result, error) {
-	p, err := d.Pages.Get(ctx, skill, name, params)
+	get := d.Pages.Peek
+	if c.Kind == "owner" {
+		get = d.Pages.Get
+	}
+	p, err := get(ctx, skill, name, params)
 	if err != nil {
 		return Result{}, err
 	}

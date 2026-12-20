@@ -27,6 +27,8 @@ test("a live page draws what a card can and points to the panel for the rest", (
     { type: "table", title: "Bills" } as never,
     { type: "capture", label: "Take a photo", tap: "abcdefghijklmnoq" },
     { type: "button", label: "Pick", tap: "abcdefghijklmnor", from: "bills" } as never,
+    { type: "ask", text: "Which?" },
+    { type: "capture", tap: "abcdefghijklmnos" } as never,
   )
   const html = renderToStaticMarkup(<PageCard data={data} images={{ [sha]: png }} call={call} />)
   for (const text of [
@@ -40,6 +42,8 @@ test("a live page draws what a card can and points to the panel for the rest", (
     "Bills: open the page in Popcan to use this.",
     "Take a photo: open the page in Popcan to use this.",
     "Pick: open the page in Popcan to use this.",
+    "A question for your agent: open the page in Popcan to use this.",
+    "A picture to take: open the page in Popcan to use this.",
     'href="https://phone.example/pages/docs/scan?mode=qr"',
     "Only you, signed in as the owner",
   ])
