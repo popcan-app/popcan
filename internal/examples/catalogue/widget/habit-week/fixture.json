@@ -1,0 +1,17 @@
+{
+  "clock": {
+    "now": 1797757200000,
+    "zone": "UTC",
+    "date": "2026-12-20",
+    "time": "09:00",
+    "weekday": "sun",
+    "hour": 9,
+    "minute": 0
+  },
+  "sql": [
+    "insert into days (day) values ('2026-12-15')",
+    "insert into days (day) values ('2026-12-17')",
+    "insert into days (day) values ('2026-12-18')",
+    "insert into days (day) values ('2026-12-20')"
+  ]
+}

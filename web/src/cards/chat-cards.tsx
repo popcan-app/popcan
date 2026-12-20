@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react"
-import { agentChatCard, agentChatCardRead, type CardResult, type ChatCard } from "../api/api.gen"
+import { agentChatCard, agentChatCardRead, skillsVariantChoose, type CardResult, type ChatCard } from "../api/api.gen"
 import { navigate } from "../lib/router"
 import { readAsk } from "./ask-model"
 import { CodeCard } from "./code"
@@ -17,6 +17,8 @@ import { Unreadable } from "./unreadable"
 import { WalletCard } from "./wallet"
 import { WidgetPreviewCard } from "./widget-preview"
 import { OwnPage, OwnWidget } from "./live-panel"
+import { VariantsView } from "./variants"
+import { readVariants } from "./variants-model"
 
 // The form itself stands under the chat with the other requests (pages/agent-approval.tsx).
 function OwnSignIn({ data }: CardProps) {
@@ -35,6 +37,18 @@ function OwnAsk({ data }: CardProps) {
   return read ? <AskState asked={read} /> : <Unreadable />
 }
 
+/** Variants in the panel's chat: whoever looks is the owner, so the choice goes with the panel's session. */
+function OwnVariants({ data }: CardProps) {
+  const read = readVariants(data)
+  if (!read) return <Unreadable />
+  const choose = (n: number) => skillsVariantChoose({ slug: read.slug }, { actor: read.actor, n })
+  return (
+    <div className="p-3">
+      <VariantsView set={read} choose={choose} />
+    </div>
+  )
+}
+
 const cards = new Map<string, ComponentType<CardProps>>([
   ["ask", OwnAsk],
   ["code", CodeCard],
@@ -47,6 +61,7 @@ const cards = new Map<string, ComponentType<CardProps>>([
   ["widget-preview", WidgetPreviewCard],
   ["widget", OwnWidget],
   ["page", OwnPage],
+  ["variants", OwnVariants],
 ])
 
 const result = (r: CardResult): CardToolResult => ({ text: r.text, data: r.card?.data, images: r.images })

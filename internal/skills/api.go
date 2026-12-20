@@ -333,6 +333,35 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body Skill }{Body: sk}, nil
 		})
+	api.Register(s, op("skills-variants", http.MethodGet, "/api/v1/skills/{slug}/variants", "Variants of a widget module that agents proposed and wait for the owner to choose, as they were drawn from their fixture", "skills.read"),
+		func(ctx context.Context, in *slugIn) (*struct{ Body []VariantSet }, error) {
+			if err := OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			sets, err := svc.VariantSets(in.Slug)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &struct{ Body []VariantSet }{Body: sets}, nil
+		})
+	api.Register(s, op("skills-variant-choose", http.MethodPost, "/api/v1/skills/{slug}/variants/choose", "Choose one of the variants an agent proposed for a widget module: it becomes that agent's draft and the others are deleted (owner only)", "skills.write"),
+		func(ctx context.Context, in *struct {
+			Slug string `path:"slug" maxLength:"64"`
+			Body struct {
+				Actor string `json:"actor" maxLength:"48" doc:"Who proposed the variants, as the card says"`
+				N     int    `json:"n" minimum:"1" maximum:"3"`
+			}
+		},
+		) (*struct{ Body DraftRef }, error) {
+			if err := OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			d, err := svc.ChooseVariant(Caller{Kind: "owner"}, in.Body.Actor, in.Slug, in.Body.N)
+			if err != nil {
+				return nil, ErrToHTTP(err)
+			}
+			return &struct{ Body DraftRef }{Body: d}, nil
+		})
 	type approveIn struct {
 		Slug string `path:"slug" maxLength:"64"`
 		Body SkillsApproveRequest

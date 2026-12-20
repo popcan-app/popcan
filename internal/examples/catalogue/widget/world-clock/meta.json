@@ -1,0 +1,5 @@
+{
+  "title": "World clock",
+  "summary": "Times in a few cities from fixed offsets in the settings, drawn as rows; shows how a widget turns its settings into a list.",
+  "tags": ["clock", "time", "zones", "rows", "config", "list"]
+}

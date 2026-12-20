@@ -116,6 +116,7 @@ func Default(d Deps) (*Box, error) {
 		tools = append(tools, skillTools(d)...)
 		tools = append(tools, authoringTools(d)...)
 		tools = append(tools, workspaceTools(d)...)
+		tools = append(tools, moduleTools(d)...)
 		tools = append(tools, runWaitTool(d))
 		tools = append(tools, runCardTools(d)...)
 		tools = append(tools, functionTools(d)...)

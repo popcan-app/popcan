@@ -1,0 +1,5 @@
+{
+  "title": "Photo notes",
+  "summary": "A capture page in its own file under pages/ keeps photos with a caption, and a second page shows them as a grid of cards.",
+  "tags": ["photo", "capture", "grid", "pages", "images", "action", "database"]
+}

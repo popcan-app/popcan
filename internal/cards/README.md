@@ -50,4 +50,8 @@ Live views of what exists (DECISIONS 212), for the owner's session and `dev` tok
 - Pictures under `/media/` come as `data:` URLs beside the answer, as for `widget_preview`.
 - Size: the page card's Markdown shows code plain, without the grammars and the code block's tabs (`plain` in `CARDS`, `web/src/cards/plain-code.tsx`, which keeps the kit's line cap and takes its words from the page), or it would not fit 1 MiB beside the widget kit; its tabs are plain buttons for the same reason. The page card is about 22 KiB under the cap, so growth of the widget kit or of Markdown breaks its build first (DECISIONS 214).
 
+## The variants card
+
+`variants` (`variants_propose`, `variants_list`, DECISIONS 217): each variant's note and every size it drew from the fixture, or its problems. Its buttons call `variants_choose` and appear only when the result says the caller is the owner's session (`canChoose`) and never on a broken variant; otherwise it says to open the module in Skills. The panel's chat chooses through `skills-variant-choose`, and Skills shows every waiting set of a module above its History.
+
 Strings of a card are named whole (`t("cards.run.lost")`, a map for a set): the page carries only the keys found in its script.

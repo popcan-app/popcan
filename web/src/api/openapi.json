@@ -7926,6 +7926,29 @@
         ],
         "type": "object"
       },
+      "DrawnWidget": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sizes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WidgetDefinition"
+            },
+            "type": "object"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "sizes"
+        ],
+        "type": "object"
+      },
       "Drift": {
         "additionalProperties": false,
         "properties": {
@@ -17423,6 +17446,27 @@
         ],
         "type": "object"
       },
+      "Skills-variant-chooseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "description": "Who proposed the variants, as the card says",
+            "maxLength": 48,
+            "type": "string"
+          },
+          "n": {
+            "format": "int64",
+            "maximum": 3,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "actor",
+          "n"
+        ],
+        "type": "object"
+      },
       "SkillsApproveRequest": {
         "additionalProperties": false,
         "properties": {
@@ -20361,6 +20405,63 @@
           "saved",
           "seconds",
           "plan"
+        ],
+        "type": "object"
+      },
+      "Variant": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "n": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "problems": {
+            "items": {
+              "$ref": "#/components/schemas/CodeProblem"
+            },
+            "type": "array"
+          },
+          "widgets": {
+            "items": {
+              "$ref": "#/components/schemas/DrawnWidget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "n",
+          "note",
+          "widgets",
+          "problems"
+        ],
+        "type": "object"
+      },
+      "VariantSet": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/Variant"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "slug",
+          "actor",
+          "variants"
         ],
         "type": "object"
       },
@@ -43152,6 +43253,123 @@
           }
         ],
         "summary": "Run a skill's tests against fakes and fixtures",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills/{slug}/variants": {
+      "get": {
+        "operationId": "skills-variants",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VariantSet"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "Variants of a widget module that agents proposed and wait for the owner to choose, as they were drawn from their fixture",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills/{slug}/variants/choose": {
+      "post": {
+        "operationId": "skills-variant-choose",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Skills-variant-chooseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftRef"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.write"
+            ]
+          }
+        ],
+        "summary": "Choose one of the variants an agent proposed for a widget module: it becomes that agent's draft and the others are deleted (owner only)",
         "tags": [
           "Skills"
         ]

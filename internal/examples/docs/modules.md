@@ -1,0 +1,21 @@
+# Widget modules
+
+A widget module is one folder, `widgets/<slug>/`, with `index.tsx` as its entry. Everything comes from `"popcan/widgets"`. skills_save, skills_test and skills_apply take it like a skill, with `index.tsx` in place of `index.ts`; its slug is the folder's name.
+
+```
+widgets/<slug>/
+  index.tsx        meta, the database, sources, actions, pages and the widget as the default export
+  pages/<name>.tsx optional pages, each exporting definePage, re-exported from index.tsx
+  test.ts          tests: testWidget measures the widget in every frame, testPage draws a page
+  fixture.json     optional data to draw it with: what its sources answer, settings, rows
+```
+
+Three kinds of code live in one file:
+
+- **render** (`defineWidget`, `definePage`): pure. It reads its settings, the clock, the weather, the module's database (`useRows`, `useRow`) and what sources kept (`useSource`). It never fetches, writes or reaches the phone, and opening a widget never runs anything on the server.
+- **source** (`source({ every }, load)`): runs on the server's schedule as a run, may `fetch` hosts in `meta.hosts`, and returns at most 256 KiB, which the render reads with `useSource(src)` as `{ data, updatedAt, stale, error }`.
+- **action** (`action({ mutates }, run)`): runs when the owner taps a button, a row, a check block or a capture, as the caller `widget` or `page`, with what the tap gives as input. `mutates: true` lets it write the database.
+
+Links: `openPage(name, params)` makes the link `open:page:<slug>/<name>?k=v` to a page of the module. A page declares its params (`params: { mode: ["document", "qr"] }` or `"text"`); a link with another key or value is refused. A tap that needs words, a choice or a picture opens a page; a plain tap runs an action.
+
+Before you write a module, find one close to it: examples_search with a few words, then examples_get. Copy its files into `widgets/<slug>/` and change them. For a new widget or page, propose two or three variants with variants_propose and let the owner pick one.

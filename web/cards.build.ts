@@ -22,6 +22,7 @@ const CARDS: { name: string; title: string; plain?: boolean }[] = [
   { name: "widget-preview", title: "Widget preview" },
   { name: "widget", title: "Widget" },
   { name: "page", title: "Page", plain: true },
+  { name: "variants", title: "Variants" },
 ]
 const MAX_BYTES = 1 << 20
 

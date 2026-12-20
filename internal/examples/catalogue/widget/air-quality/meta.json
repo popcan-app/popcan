@@ -1,0 +1,5 @@
+{
+  "title": "Air quality",
+  "summary": "An hourly source reads the European air quality index for a place and the widget draws it on a gauge with a word for the level.",
+  "tags": ["air", "quality", "pollution", "source", "fetch", "hourly", "gauge"]
+}

@@ -236,6 +236,7 @@ type Service struct {
 	titles   sync.Map
 	sources  atomic.Pointer[Sources]
 	mcp      atomic.Pointer[MCP]
+	drawLane atomic.Pointer[DrawLane]
 }
 
 func New(repo *Repo, q *db.Queries, host scripthost.Engine, deps Deps, now func() time.Time) *Service {

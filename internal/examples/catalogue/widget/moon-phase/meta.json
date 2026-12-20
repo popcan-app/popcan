@@ -1,0 +1,5 @@
+{
+  "title": "Moon phase",
+  "summary": "The phase of the moon worked out from the date alone and drawn with the moon figure; a pure widget with a helper function and no data.",
+  "tags": ["moon", "figure", "clock", "math", "pure"]
+}

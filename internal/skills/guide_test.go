@@ -43,6 +43,10 @@ func TestStyleWarnings(t *testing.T) {
 			"index.ts":    head + strings.Replace(meta, `"db"`, `"db", "widgets"`, 1) + `export const go = fn({ why: "Go" }, () => 1)` + "\n",
 			"widgets.tsx": `import { defineWidget } from "popcan"` + "\n" + `import { Face, Widget } from "popcan/widgets"` + "\n" + `export const a = defineWidget({ sizes: ["s"], render: () => <Widget title="A"><Face big="1" /></Widget> })` + "\n",
 		}, []string{"widgets.tsx: No test measures the widgets of widgets.tsx"}},
+		{"a widget module its test.ts measures", scripthost.Files{
+			"index.tsx": `import { defineWidget, Face } from "popcan/widgets"` + "\n" + `export default defineWidget({ sizes: ["s"], render: () => <Face big="1" /> })` + "\n",
+			"test.ts":   `import { test, testWidget } from "popcan/test"` + "\n" + `import widget from "./index.tsx"` + "\n" + `test("fits", () => testWidget(widget))` + "\n",
+		}, nil},
 		{"types in index.ts", scripthost.Files{
 			"index.ts": "interface Row { id: string }\n" + head + meta + `export const go = fn({ why: "Go" }, () => 1)` + "\n",
 		}, []string{"index.ts: Types belong in types.ts"}},

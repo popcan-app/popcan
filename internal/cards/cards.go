@@ -17,9 +17,10 @@ const (
 	Repair        = "repair"
 	Widget        = "widget"
 	Page          = "page"
+	Variants      = "variants"
 )
 
-var names = []string{WidgetPreview, SignIn, Ask, Run, Wallet, SkillDiff, Code, Diff, Repair, Widget, Page}
+var names = []string{WidgetPreview, SignIn, Ask, Run, Wallet, SkillDiff, Code, Diff, Repair, Widget, Page, Variants}
 
 const notBuilt = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Popcan</title></head><body><p>This card is not built. Run <code>make web</code>.</p></body></html>`
 

@@ -1,0 +1,5 @@
+{
+  "title": "Weather now",
+  "summary": "Current temperature with a scene on small, and the next 12 hours as a curve on medium, loaded every 30 minutes by a source.",
+  "tags": ["weather", "source", "fetch", "scene", "curve", "stale"]
+}

@@ -2094,6 +2094,12 @@ export type DraftRef = {
   treeHash: string
 }
 
+export type DrawnWidget = {
+  name: string
+  sizes: Record<string, WidgetDefinition>
+  title: string
+}
+
 export type Drift = {
   added?: string[]
   endpoint: string
@@ -4601,6 +4607,12 @@ export type SkillsSaveRequest = {
   message?: string
 }
 
+export type SkillsVariantChooseRequest = {
+  /** Who proposed the variants, as the card says */
+  actor: string
+  n: number
+}
+
 export type SkillsApproveRequest = {
   /** The functions to approve; each must wait for approval */
   functions: string[]
@@ -5366,6 +5378,20 @@ export type UsageRow = {
   seconds: number
   subject: string
   written: number
+}
+
+export type Variant = {
+  error?: string
+  n: number
+  note: string
+  problems: CodeProblem[]
+  widgets: DrawnWidget[]
+}
+
+export type VariantSet = {
+  actor: string
+  slug: string
+  variants: Variant[]
 }
 
 export type Verdict = {
@@ -7892,6 +7918,16 @@ export function skillsTest(params: { slug: string }, options?: RequestOptions): 
 /** TypeScript declarations of the popcan module */
 export function skillsTypes(options?: RequestOptions): Promise<string> {
   return request<string>("GET", `/api/v1/skills/types`, undefined, undefined, options)
+}
+
+/** Choose one of the variants an agent proposed for a widget module: it becomes that agent's draft and the others are deleted (owner only) */
+export function skillsVariantChoose(params: { slug: string }, body: SkillsVariantChooseRequest, options?: RequestOptions): Promise<DraftRef> {
+  return request<DraftRef>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/variants/choose`, undefined, body, options)
+}
+
+/** Variants of a widget module that agents proposed and wait for the owner to choose, as they were drawn from their fixture */
+export function skillsVariants(params: { slug: string }, options?: RequestOptions): Promise<VariantSet[]> {
+  return request<VariantSet[]>("GET", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/variants`, undefined, undefined, options)
 }
 
 /** Pause, resume, stop, take over or release a display */

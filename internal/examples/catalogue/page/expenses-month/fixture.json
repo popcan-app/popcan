@@ -1,0 +1,17 @@
+{
+  "clock": {
+    "now": 1797757200000,
+    "zone": "UTC",
+    "date": "2026-12-20",
+    "time": "09:00",
+    "weekday": "sun",
+    "hour": 9,
+    "minute": 0
+  },
+  "sql": [
+    "insert into expenses (day, amount, what) values ('2026-12-02', 42.5, 'Groceries')",
+    "insert into expenses (day, amount, what) values ('2026-12-09', 18, 'Cinema')",
+    "insert into expenses (day, amount, what) values ('2026-12-11', 64.2, 'Groceries')",
+    "insert into expenses (day, amount, what) values ('2026-12-18', 120, 'Train tickets')"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "title": "Focus timer",
+  "summary": "Starts a 25 minute focus session with a tap; the timer block counts down on the owner's screen from the end time the action stored.",
+  "tags": ["timer", "focus", "pomodoro", "action", "database", "clock"]
+}

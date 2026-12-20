@@ -1,0 +1,5 @@
+{
+  "title": "Reading list",
+  "summary": "Books being read on the widget, and a page with tabs for what is being read and what is done, each a table of the database.",
+  "tags": ["books", "reading", "page", "tabs", "table", "rows", "openPage", "database"]
+}

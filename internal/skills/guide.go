@@ -76,7 +76,7 @@ func isTest(p string) bool {
 func tested(files scripthost.Files) map[string]bool {
 	out := map[string]bool{}
 	for p, src := range files {
-		if !isTest(p) {
+		if !isTestFile(files, p) {
 			continue
 		}
 		for _, m := range importFrom.FindAllStringSubmatch(src, -1) {
@@ -103,11 +103,11 @@ func styleProblems(files scripthost.Files) []scripthost.Problem {
 	covered := tested(files)
 	hasTests := false
 	for p := range files {
-		hasTests = hasTests || isTest(p)
+		hasTests = hasTests || isTestFile(files, p)
 	}
 	var untested []string
 	for p, src := range files {
-		if !isCode(p) || isTest(p) || p == "types.ts" {
+		if !isCode(p) || isTestFile(files, p) || p == "types.ts" {
 			continue
 		}
 		if m := createTable.FindStringIndex(src); m != nil {

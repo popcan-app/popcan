@@ -1,0 +1,7 @@
+{
+  "sql": [
+    "insert into books (title, author) values ('The Left Hand of Darkness', 'Ursula K. Le Guin')",
+    "insert into books (title, author) values ('Middlemarch', 'George Eliot')",
+    "insert into books (title, author, done) values ('Dune', 'Frank Herbert', 1)"
+  ]
+}

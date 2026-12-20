@@ -1,0 +1,6 @@
+{
+  "sql": [
+    "insert into docs (asset, code, at) values ('asset:1', null, 1766221200000)",
+    "insert into docs (asset, code, at) values ('asset:2', 'INV-2041', 1766224800000)"
+  ]
+}

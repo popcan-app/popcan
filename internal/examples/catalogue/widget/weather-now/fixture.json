@@ -1,0 +1,8 @@
+{
+  "sources": {
+    "forecast": {
+      "data": { "temp": 4, "code": 63, "hours": [3, 4, 5, 4, 3, 2, 2, 1, 1, 0, 0, 1] },
+      "updatedAt": 1797755400000
+    }
+  }
+}

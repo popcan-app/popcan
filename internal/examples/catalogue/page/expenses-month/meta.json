@@ -1,0 +1,5 @@
+{
+  "title": "Expenses this month",
+  "summary": "Spending per week as bars on the widget, and a page with totals, a chart and the table of expenses, which a button with fields adds to.",
+  "tags": ["expenses", "money", "budget", "bars", "chart", "stats", "page", "table", "fields", "action"]
+}

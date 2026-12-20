@@ -58,8 +58,11 @@ func TestWorkspaceResources(t *testing.T) {
 		t.Error("a file that does not exist was read")
 	}
 	temps, err := cs.ListResourceTemplates(t.Context(), nil)
-	if err != nil || len(temps.ResourceTemplates) != 2 {
+	if err != nil || len(temps.ResourceTemplates) != 3 {
 		t.Errorf("%+v %v", temps, err)
+	}
+	if res, err := cs.ReadResource(t.Context(), &sdk.ReadResourceParams{URI: "popcan://examples/weather-now"}); err != nil || !strings.Contains(res.Contents[0].Text, "## index.tsx") {
+		t.Errorf("%+v %v", res, err)
 	}
 	ps, err := cs.ListPrompts(t.Context(), nil)
 	if err != nil || len(ps.Prompts) != 2 {

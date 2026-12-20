@@ -1,0 +1,5 @@
+{
+  "title": "Scanned documents",
+  "summary": "A widget counts scanned documents and opens a scanner page by a link with params; the page's capture block runs an action that stores the picture and its code.",
+  "tags": ["capture", "scan", "qr", "page", "openPage", "action", "database", "table"]
+}

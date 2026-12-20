@@ -1,0 +1,5 @@
+{
+  "title": "Glasses of water",
+  "summary": "A counter of glasses drunk today: a button runs an action that writes the database, and the ring fills towards a goal from the settings.",
+  "tags": ["counter", "action", "button", "database", "ring", "clock", "config", "goal"]
+}

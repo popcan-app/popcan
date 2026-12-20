@@ -96,7 +96,11 @@ func TestResourcesOfTheWorkspace(t *testing.T) {
 			t.Errorf("%s: %v", r.URI, err)
 		}
 	}
-	if len(uris) != 5 || !slices.Contains(uris, "popcan://workspace/AGENTS.md") || !slices.Contains(uris, "popcan://workspace/AGENTS.local.md") || uris[4] != "popcan://workspace/workflows/demo/index.ts" {
+	shown := slices.DeleteFunc(slices.Clone(uris), func(u string) bool { return strings.HasPrefix(u, "popcan://examples/") })
+	if len(uris)-len(shown) < 15 || !slices.Contains(uris, "popcan://examples/weather-now") {
+		t.Fatal("the examples are not listed", uris)
+	}
+	if len(shown) != 5 || !slices.Contains(uris, "popcan://workspace/AGENTS.md") || !slices.Contains(uris, "popcan://workspace/AGENTS.local.md") || uris[4] != "popcan://workspace/workflows/demo/index.ts" {
 		t.Fatal(uris)
 	}
 	text, mime, err := box.ReadResource(ctx, c, uris[4])
@@ -144,7 +148,7 @@ func TestResourcesAreForFullTokensOnly(t *testing.T) {
 		if err != nil || len(list)+len(box.Templates(c))+len(box.Prompts(c)) != 0 {
 			t.Errorf("%s is offered something", name)
 		}
-		for _, uri := range []string{"popcan://workspace/AGENTS.md", "popcan://runs/" + runMine + "/trace"} {
+		for _, uri := range []string{"popcan://workspace/AGENTS.md", "popcan://runs/" + runMine + "/trace", "popcan://examples/weather-now"} {
 			if _, _, err := box.ReadResource(ctx, c, uri); !errors.Is(err, toolbox.ErrNoResource) {
 				t.Errorf("%s read %s: %v", name, uri, err)
 			}
@@ -156,17 +160,34 @@ func TestResourcesAreForFullTokensOnly(t *testing.T) {
 		}
 	}
 	reader := token("skills.read")
-	if len(box.Templates(reader)) != 1 || len(box.Prompts(reader)) != 0 {
-		t.Error("a reader is offered more than files")
+	if len(box.Templates(reader)) != 2 || len(box.Prompts(reader)) != 0 {
+		t.Error("a reader is offered more than files and examples")
 	}
 	for _, uri := range []string{
 		"", "popcan://workspace/", "popcan://workspace/nothing.ts", "popcan://workspace/../../etc/passwd", "popcan://workspace/AGENTS.md?line=x", "popcan://workspace/AGENTS.md?after=1",
 		"popcan://workspace/AGENTS.md?line=1&line=2", "popcan://workspace/AGENTS.md#a", "popcan://u@workspace/AGENTS.md", "http://workspace/AGENTS.md", "popcan://other/x",
 		"popcan://runs/" + runMine, "popcan://runs/x/trace", "popcan://runs/" + runMine + "/trace", "popcan://workspace/%ff",
+		"popcan://examples/", "popcan://examples/nothing", "popcan://examples/weather-now/index.tsx", "popcan://examples/weather-now?line=1",
 	} {
 		if _, _, err := box.ReadResource(ctx, reader, uri); !errors.Is(err, toolbox.ErrNoResource) {
 			t.Errorf("%q: %v", uri, err)
 		}
+	}
+}
+
+func TestAnExampleIsOneText(t *testing.T) {
+	box, _, _ := texts(t)
+	text, mime, err := box.ReadResource(t.Context(), token("skills.read"), "popcan://examples/weather-now")
+	if err != nil || mime != "text/markdown" || !strings.HasPrefix(text, "# Weather now") {
+		t.Fatal(mime, err, text)
+	}
+	for _, want := range []string{"## index.tsx", "## test.ts", "## fixture.json", "export default defineWidget"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q", want)
+		}
+	}
+	if strings.Contains(text, "## README.md") || strings.Contains(text, "## meta.json") {
+		t.Error("the catalogue's own files are in it")
 	}
 }
 

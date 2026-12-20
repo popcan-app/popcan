@@ -1,0 +1,5 @@
+{
+  "title": "Repository stars",
+  "summary": "A source reads a public GitHub repository every six hours and the widget shows its stars with rows for forks and open issues.",
+  "tags": ["github", "repository", "stars", "source", "fetch", "rows"]
+}

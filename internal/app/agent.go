@@ -229,6 +229,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Packages: packages,
 	}, now)
 	a.findTypeScript(ag.Skills)
+	ag.Skills.SetDrawLane(a.Capacity.Views())
 	ag.Skills.SetRenamer(func(old, new string) error {
 		return errors.Join(ag.Data.Rename(agentdata.Owner{Kind: "skill", ID: old}, agentdata.Owner{Kind: "skill", ID: new}), ag.Storage.Rename(old, new))
 	})

@@ -72,6 +72,8 @@ import {
   skillsSave,
   skillsStatus,
   skillsTest,
+  skillsVariantChoose,
+  skillsVariants,
   type File as SkillFile,
   type FilesOut,
   type Footprint,
@@ -91,7 +93,9 @@ import { ViewSettingsDialog } from "../lib/view-settings-dialog"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { kit, kitProps } from "../i18n/kit.gen"
-import { RepairButton, RunTraceSheet, SkillHealth } from "./automation"
+import { VariantsView } from "../cards/variants"
+import { readVariantSet } from "../cards/variants-model"
+import { PatchView, RepairButton, RunTraceSheet, SkillHealth } from "./automation"
 import { SkillArtifacts } from "./skills-artifacts"
 import {
   afterFailedSave,
@@ -556,6 +560,7 @@ function GitSide({
         </div>
         <RemoteDialog open={remoteOpen} onOpenChange={setRemoteOpen} onChanged={remoteChanged} />
       </InspectorGroup>
+      <SkillVariants slug={skill.slug} onChosen={onRemoteChanged} />
       <InspectorGroup title={t("skillsp.history")}>
         <CommitList
           {...kitProps.commitList}
@@ -573,9 +578,7 @@ function GitSide({
                 <summary className="truncate font-mono text-xs">
                   {d.status} {d.path}
                 </summary>
-                <pre className="max-h-60 overflow-auto rounded-md bg-muted p-2 font-mono text-2xs whitespace-pre">
-                  {d.patch}
-                </pre>
+                <PatchView patch={d.patch} />
               </details>
             ))}
             <Button
@@ -601,6 +604,33 @@ function GitSide({
         </InspectorGroup>
       )}
     </>
+  )
+}
+
+/** Variants agents proposed for a widget module, for the owner to choose one; the choice becomes that agent's draft. */
+function SkillVariants({ slug, onChosen }: { slug: string; onChosen: () => void }) {
+  const sets = useQuery(`skills-variants:${slug}`, () => skillsVariants({ slug }))
+  const read = (sets.data ?? []).map(readVariantSet).filter((v) => v !== undefined)
+  if (read.length === 0) return null
+  return (
+    <InspectorGroup title={t("skillsp.variants")}>
+      <div className="grid min-w-0 gap-4">
+        {read.map((set) => (
+          <div key={set.actor} className="grid min-w-0 gap-2">
+            <p className="text-xs text-muted-foreground">{t("skillsp.variantsBy", { actor: set.actor })}</p>
+            <VariantsView
+              set={set}
+              choose={(n) =>
+                skillsVariantChoose({ slug }, { actor: set.actor, n }).then(() => {
+                  sets.reload()
+                  onChosen()
+                })
+              }
+            />
+          </div>
+        ))}
+      </div>
+    </InspectorGroup>
   )
 }
 

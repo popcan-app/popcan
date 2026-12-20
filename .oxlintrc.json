@@ -32,6 +32,14 @@
   ],
   "overrides": [
     {
+      "files": ["internal/examples/catalogue/**/*.tsx"],
+      "rules": {
+        "react-hooks/rules-of-hooks": "off",
+        "unicorn/no-array-sort": "off",
+        "react-perf/jsx-no-jsx-as-prop": "off"
+      }
+    },
+    {
       "files": ["web/src/**/*.tsx"],
       "rules": {
         "react-perf/jsx-no-jsx-as-prop": "off"

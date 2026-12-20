@@ -1,0 +1,5 @@
+{
+  "title": "Shopping list",
+  "summary": "A check list from the database: ticking an item runs an action with its id and state, and a page with a field adds new items.",
+  "tags": ["list", "check", "shopping", "action", "useAction", "database", "page", "openPage"]
+}

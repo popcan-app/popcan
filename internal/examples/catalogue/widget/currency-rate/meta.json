@@ -1,0 +1,5 @@
+{
+  "title": "Exchange rate",
+  "summary": "A daily source loads a week of exchange rates from the ECB's reference rates and the widget shows the last one with a curve and the change.",
+  "tags": ["currency", "exchange", "rate", "source", "fetch", "daily", "curve", "trend"]
+}

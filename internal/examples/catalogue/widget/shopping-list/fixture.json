@@ -1,0 +1,8 @@
+{
+  "sql": [
+    "insert into items (title) values ('Oat milk')",
+    "insert into items (title) values ('Bread')",
+    "insert into items (title, done) values ('Apples', 1)",
+    "insert into items (title) values ('Coffee beans')"
+  ]
+}

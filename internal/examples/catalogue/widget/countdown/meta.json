@@ -1,0 +1,5 @@
+{
+  "title": "Countdown to a day",
+  "summary": "Days left until a date from the settings, with a different word on the day itself; no database and no source, only the server's clock.",
+  "tags": ["countdown", "clock", "config", "date", "days", "icon"]
+}

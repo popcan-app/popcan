@@ -665,10 +665,12 @@ declare module "popcan/test" {
     toHaveLength(n: number): void
     toThrow(): void
   }
+  /** What useSource reads for a source of a widget module, by the name it is exported as. */
+  type Loaded = { data?: unknown; updatedAt?: number; stale?: boolean; error?: string }
   /** Measures every declared size of a widget in the look of the web, iPhone and Android and fails on words that do not fit. */
-  export function testWidget(widget: import("popcan").View, options?: { config?: object; clock?: import("popcan").Clock; weather?: import("popcan").Weather | null }): Promise<void>
+  export function testWidget(widget: import("popcan").View, options?: { config?: object; clock?: import("popcan").Clock; weather?: import("popcan").Weather | null; sources?: Record<string, Loaded> }): Promise<void>
   /** Draws a page, fails on what a page may not hold and returns what the panel would show. */
-  export function testPage(page: import("popcan").View, options?: { config?: object; clock?: import("popcan").Clock; weather?: import("popcan").Weather | null }): Promise<{ title: string; blocks: { type: string; [k: string]: unknown }[] }>
+  export function testPage(page: import("popcan").View, options?: { config?: object; clock?: import("popcan").Clock; weather?: import("popcan").Weather | null; sources?: Record<string, Loaded>; params?: Record<string, string> }): Promise<{ title: string; blocks: { type: string; [k: string]: unknown }[] }>
 }
 declare module "*.mdx" {
   export const page: import("popcan").View
