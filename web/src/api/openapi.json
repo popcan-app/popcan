@@ -14818,6 +14818,142 @@
         ],
         "type": "object"
       },
+      "PhoneFrame": {
+        "additionalProperties": false,
+        "properties": {
+          "h": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paged": {
+            "type": "boolean"
+          },
+          "pill": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tap": {
+            "description": "The smallest target a finger presses",
+            "format": "int64",
+            "type": "integer"
+          },
+          "w": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "w",
+          "h",
+          "tap",
+          "pill",
+          "paged"
+        ],
+        "type": "object"
+      },
+      "PhoneLink": {
+        "additionalProperties": false,
+        "properties": {
+          "actionId": {
+            "description": "The tap's action id, as in taps",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "page",
+              "route"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "The panel's path with the page's params, like /pages/docs/scan?mode=qr; never a web address",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actionId",
+          "kind",
+          "path"
+        ],
+        "type": "object"
+      },
+      "PhoneSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "frame": {
+            "$ref": "#/components/schemas/PhoneFrame"
+          },
+          "id": {
+            "type": "string"
+          },
+          "links": {
+            "description": "The presses that open a page",
+            "items": {
+              "$ref": "#/components/schemas/PhoneLink"
+            },
+            "type": "array"
+          },
+          "platform": {
+            "enum": [
+              "android",
+              "ios"
+            ],
+            "type": "string"
+          },
+          "rev": {
+            "description": "Changes whenever the tree does; compare it for equality only",
+            "type": "string"
+          },
+          "size": {
+            "description": "The size drawn: a widget a view draws in fixed sizes answers the nearest one it has",
+            "enum": [
+              "s",
+              "m",
+              "l"
+            ],
+            "type": "string"
+          },
+          "taps": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The action id of everything that can be pressed, by its place in the tree; widgets-tap takes it",
+            "type": "object"
+          },
+          "tree": {
+            "$ref": "#/components/schemas/WidgetDefinition",
+            "description": "The widget as the panel draws it, without secrets"
+          },
+          "ttl": {
+            "description": "Seconds the phone may keep the snapshot before it asks again",
+            "format": "int64",
+            "type": "integer"
+          },
+          "v": {
+            "description": "1",
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "description": "The widget's updatedAt: a press sends it back as its version, with this size",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "v",
+          "id",
+          "rev",
+          "version",
+          "ttl",
+          "platform",
+          "size",
+          "frame",
+          "tree",
+          "links"
+        ],
+        "type": "object"
+      },
       "PhrasesOutBody": {
         "additionalProperties": false,
         "properties": {
@@ -47734,6 +47870,92 @@
           }
         ],
         "summary": "Change a widget's size, tone, position or visibility",
+        "tags": [
+          "Widgets"
+        ]
+      }
+    },
+    "/api/v1/widgets/{id}/render": {
+      "get": {
+        "operationId": "widgets-render",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 48,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "enum": [
+                "android",
+                "ios"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "size",
+            "required": true,
+            "schema": {
+              "enum": [
+                "s",
+                "m",
+                "l"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneSnapshot"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "widgets.read"
+            ]
+          }
+        ],
+        "summary": "A widget drawn for a phone's home screen in one size, with the links its presses open",
         "tags": [
           "Widgets"
         ]

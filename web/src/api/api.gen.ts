@@ -3902,6 +3902,45 @@ export type PasswordChangeRequest = {
   next: string
 }
 
+export type PhoneFrame = {
+  h: number
+  paged: boolean
+  pill: number
+  /** The smallest target a finger presses */
+  tap: number
+  w: number
+}
+
+export type PhoneLink = {
+  /** The tap's action id, as in taps */
+  actionId: string
+  kind: "page" | "route"
+  /** The panel's path with the page's params, like /pages/docs/scan?mode=qr; never a web address */
+  path: string
+}
+
+export type PhoneSnapshot = {
+  frame: PhoneFrame
+  id: string
+  /** The presses that open a page */
+  links: PhoneLink[]
+  platform: "android" | "ios"
+  /** Changes whenever the tree does; compare it for equality only */
+  rev: string
+  /** The size drawn: a widget a view draws in fixed sizes answers the nearest one it has */
+  size: "s" | "m" | "l"
+  /** The action id of everything that can be pressed, by its place in the tree; widgets-tap takes it */
+  taps?: Record<string, string>
+  /** The widget as the panel draws it, without secrets */
+  tree: WidgetDefinition
+  /** Seconds the phone may keep the snapshot before it asks again */
+  ttl: number
+  /** 1 */
+  v: number
+  /** The widget's updatedAt: a press sends it back as its version, with this size */
+  version: number
+}
+
 export type PhrasesOutBody = {
   phrases: VoicePhrase[]
 }
@@ -8312,6 +8351,11 @@ export function widgetsLayout(params: { id: string }, body: Layout, options?: Re
 /** Widgets made by skills and agents, with the owner's layout */
 export function widgetsList(options?: RequestOptions): Promise<Widget[]> {
   return request<Widget[]>("GET", `/api/v1/widgets`, undefined, undefined, options)
+}
+
+/** A widget drawn for a phone's home screen in one size, with the links its presses open */
+export function widgetsRender(params: { id: string; platform: "android" | "ios"; size: "s" | "m" | "l" }, options?: RequestOptions): Promise<PhoneSnapshot> {
+  return request<PhoneSnapshot>("GET", `/api/v1/widgets/${encodeURIComponent(String(params.id))}/render`, { "platform": params.platform, "size": params.size }, undefined, options)
 }
 
 /** Show the secret of a widget's reveal block (owner session only) */

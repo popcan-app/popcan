@@ -1,0 +1,59 @@
+# Phone home-screen contract
+
+What a phone app needs to draw Popcan widgets on its home screen and open their pages (DECISIONS 207). There is no
+phone app yet: this is the contract one will be built against. The wire types and their checks are the `phone`
+package of [contracts](https://github.com/popcan-app/contracts) (`phone.Decode`, `phone.ParsePath`,
+`phone.DecodeResolved`); `internal/widgets/phone_test.go` decodes what the server answers with it, field for field.
+
+## Signing in
+
+The phone app uses the owner's session, as the panel does. A token with `widgets.read` may read snapshots too; it can
+never press anything (`widgets-tap` is the owner's session only). Lite tokens get no widgets.
+
+## Snapshot
+
+`GET /api/v1/widgets/{id}/render?platform=android|ios&size=s|m|l` (`widgets-render`, `widgets.read`, `no-store`):
+
+```json
+{"v":1,"id":"scan-docs","rev":"4f0c2a9d1b7e3c55","version":1766212800,"ttl":1800,"platform":"android","size":"s",
+ "frame":{"w":172,"h":234,"tap":48,"pill":40,"paged":false},
+ "tree":{"version":1,"title":"Documents","face":{…},"blocks":[…]},
+ "taps":{"face.buttons.0":"m3xq5n2k7p4r6s2t"},
+ "links":[{"actionId":"m3xq5n2k7p4r6s2t","kind":"page","path":"/pages/scan-docs/scan?mode=document"}]}
+```
+
+- `tree` is the widget as the panel draws it (label widget schema version 1): codes encoded, pictures under `/media/`,
+  without the secret of a reveal block. Drawing it never runs the skill; a widget a view draws answers what the view
+  last stored.
+- `size` is what was drawn. A widget a view draws in fixed sizes answers the nearest size it has (`m`, then `l`, then
+  `s` for `m`); one drawn only wide (`w`) is `422`.
+- `frame` is the box of that size on that platform, from the kit's `facePlatforms`.
+- `rev` is the first 8 bytes of the SHA-256 of the tree in hex: it changes exactly when the tree does.
+- `ttl` is 1800 seconds, or 900 for a widget a view draws with the clock or the weather (the shortest period Android
+  runs background work at).
+- `taps` names the action id of everything that can be pressed, by its place in the tree, as `home-widgets` does.
+
+## Presses
+
+- **Without a page**: `POST /api/v1/widgets/{id}/tap` with `{action, version, key, size}` and the owner's session
+  (DECISIONS 141): `action` from `taps`, `version` and `size` from the snapshot. The answer carries the widget as it
+  is now; the phone asks for a new snapshot when it says something changed.
+- **With a page**: every press whose action is an `open:` link is in `links` with the panel's path. The phone opens
+  `https://<the server it is paired with><path>` as an Android App Link or an iOS Universal Link, never another host.
+  A link to a page its skill no longer declares is left out, as a tap on it would be refused.
+  `/.well-known/assetlinks.json` and `apple-app-site-association` are served only once a phone app is registered;
+  the `popcan://` scheme is reserved and unused.
+- **Opened from outside**: a phone opened by an App Link checks its path with `phone.ParsePath` (one of the panel's 9
+  pages, or `/pages/<module>/<page>` with at most 8 sorted params) before it shows anything.
+
+## Resolve
+
+`GET /api/v1/open/resolve?t=<open: action>` (`open-resolve`, `data.read`) answers `{kind: page|route, path, params}`:
+the page found by its function's name and the params apart (DECISIONS 204, 206). A target that is not a link, or a
+page or params the skill does not declare, is `422`; a skill or page that does not exist is `404`.
+
+## Not built
+
+- Push: a payload-free "rev changed" through the portal is an open question for the maintainer.
+- Fallback pictures (`render.png` for KWGT or Scriptable) would open the same links.
+- Presses that open a run (`run:`) are not in `links`; a phone opens them in the panel.
