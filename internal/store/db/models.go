@@ -900,18 +900,32 @@ type RenderedView struct {
 }
 
 type Repair struct {
-	ID         string
-	Skill      string
-	Ref        string
-	Signature  string
-	Tree       string
-	Run        string
-	Status     string
-	Chat       string
-	FixedTree  string
-	Resumed    string
-	CreatedAt  int64
-	FinishedAt int64
+	ID          string
+	Skill       string
+	Ref         string
+	Signature   string
+	Tree        string
+	Run         string
+	Status      string
+	Chat        string
+	FixedTree   string
+	Resumed     string
+	CreatedAt   int64
+	FinishedAt  int64
+	Verdict     string
+	Watch       int64
+	RegressedAt int64
+}
+
+type RepairRetry struct {
+	TaskID   string
+	Skill    string
+	Ref      string
+	Run      string
+	Host     string
+	Attempts int64
+	FirstAt  int64
+	NextAt   int64
 }
 
 type RuleDaily struct {

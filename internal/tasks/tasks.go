@@ -1088,3 +1088,20 @@ func (s *Service) DeleteSkill(ctx context.Context, slug string) error {
 	}
 	return nil
 }
+
+// Seed is the server's own seed of spread-out times, the same for every restart.
+func (s *Service) Seed() string { return s.scheduleSeed() }
+
+// RetryAt brings the next run of a scheduled task forward to at; a task without a schedule, or switched off, is not tried again.
+func (s *Service) RetryAt(ctx context.Context, id string, at time.Time) bool {
+	t, err := s.Get(ctx, id)
+	if err != nil || !t.Enabled || t.Cron == "" && t.Every == "" {
+		return false
+	}
+	if t.NextAt == 0 || at.Unix() < t.NextAt {
+		if err := s.q.SetTaskNext(ctx, db.SetTaskNextParams{ID: id, NextAt: at.Unix()}); err != nil {
+			return false
+		}
+	}
+	return true
+}

@@ -48,6 +48,8 @@ type model struct {
 	turn    map[string]int
 	// stuck makes the model think until its chat is stopped; it says so on it.
 	stuck chan struct{}
+	// verdict, when set, is all the model does: it gives that verdict and changes nothing.
+	verdict string
 }
 
 func (m *model) Name() string { return "fake" }
@@ -76,6 +78,12 @@ func (m *model) Complete(ctx context.Context, req agent.Request) (agent.Response
 	}
 	fixed := strings.Replace(strings.Replace(m.src, "REPAIR", "", 1), "Promoz", "Promos", 1)
 	files, _ := json.Marshal([]map[string]string{{"path": "index.ts", "content": fixed}})
+	if m.verdict != "" {
+		if n == 0 {
+			return use("v1", "repair_verdict", `{"verdict":"`+m.verdict+`","cause":"The tab is gone","evidence":"The screen shows Offers"}`), nil
+		}
+		return agent.Response{StopReason: agent.StopEnd, Content: []agent.Block{{Type: agent.BlockText, Text: "Done."}}, Usage: agent.Usage{Input: 1, Output: 1}}, nil
+	}
 	steps := []agent.Response{
 		use("t1", "runs_get", `{"run":"`+id+`","part":"bundle"}`),
 		use("t2", "skills_save", `{"slug":"promo","files":`+string(files)+`,"message":"The tab is called Promos now"}`),
@@ -140,6 +148,7 @@ type bench struct {
 	drafts agent.Workspace
 
 	confirmed string
+	st        *store.Store
 }
 
 // drafts gives external agents their files as the server does.
@@ -161,7 +170,24 @@ func newBenchOn(t *testing.T, policy string, ext agent.External, files bool) *be
 	return newBenchFrom(t, promo, policy, ext, files)
 }
 
+// options change what newBenchWith builds: the phone the skill sees and the repair's own dependencies.
+type options struct {
+	phone func(*fake.Devices) agenttools.Devices
+	deps  func(*repair.Deps)
+}
+
+type verdicts struct{ b *bench }
+
+func (v verdicts) Verdict(ctx context.Context, chat string, x toolbox.RepairVerdict) error {
+	return v.b.rep.Verdict(ctx, chat, repair.Verdict(x))
+}
+
 func newBenchFrom(t *testing.T, src, policy string, ext agent.External, files bool) *bench {
+	t.Helper()
+	return newBenchWith(t, src, policy, ext, files, options{})
+}
+
+func newBenchWith(t *testing.T, src, policy string, ext agent.External, files bool, o options) *bench {
 	t.Helper()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
@@ -174,7 +200,11 @@ func newBenchFrom(t *testing.T, src, policy string, ext agent.External, files bo
 	works := work.New(work.Options{Slots: m})
 	dev := fake.New()
 	dev.SetTree(agenttools.UINode{Package: "com.greenleaf.example", Children: []agenttools.UINode{{Text: "Promos", Package: "com.greenleaf.example"}}})
-	sk := skills.New(skills.MemoryRepo(now), st.Q, runnertest.New(t), skills.Deps{Devices: dev, Traces: trace.New(st.Q, t.TempDir(), now)}, now)
+	var phone agenttools.Devices = dev
+	if o.phone != nil {
+		phone = o.phone(dev)
+	}
+	sk := skills.New(skills.MemoryRepo(now), st.Q, runnertest.New(t), skills.Deps{Devices: phone, Traces: trace.New(st.Q, t.TempDir(), now)}, now)
 	meta := ""
 	if policy != "" {
 		meta = `, repair: "` + policy + `"`
@@ -196,15 +226,17 @@ func newBenchFrom(t *testing.T, src, policy string, ext agent.External, files bo
 	rs := runs.New(st.Q, sk, now, runs.Config{Leases: leases{works}})
 	rs.Start(t.Context())
 	t.Cleanup(func() { _ = rs.Close() })
-	box, err := toolbox.Default(toolbox.Deps{Skills: sk, Runs: rs, Devices: dev, Works: works, Wait: 10 * time.Second})
+	b := &bench{}
+	box, err := toolbox.Default(toolbox.Deps{Skills: sk, Runs: rs, Devices: dev, Works: works, Wait: 10 * time.Second, Repairs: verdicts{b}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &bench{t: t, sk: sk, runs: rs, dev: dev, works: works, model: &model{src: src, turn: map[string]int{}}, asks: &asks{}, done: make(chan repair.Repair, 4), caller: skills.Caller{Kind: "widget", ID: "widget"}}
+	*b = bench{t: t, sk: sk, runs: rs, dev: dev, works: works, model: &model{src: src, turn: map[string]int{}}, asks: &asks{}, done: make(chan repair.Repair, 4), caller: skills.Caller{Kind: "widget", ID: "widget"}}
 	if files {
 		b.drafts = drafts{sk}
 	}
 	settings := agent.Settings{Enabled: true, Consent: true, DailyBudget: 1_000_000, Scopes: []string{"devices.read", "skills.read", "skills.run", "skills.draft"}, Ask: agent.AskNever}
+	b.st = st
 	ag := agent.New(agent.Deps{
 		Q: st.Q, Box: box, Now: now, Secrets: memory.New(), External: ext, Workspace: b.drafts,
 		Settings:  func(context.Context) agent.Settings { return settings },
@@ -229,7 +261,11 @@ func newBenchFrom(t *testing.T, src, policy string, ext agent.External, files bo
 		t.Fatal(err)
 	}
 	b.agent = ag
-	b.rep = repair.New(repair.Deps{Q: st.Q, Runs: rs, Skills: sk, Agent: ag, Works: works, Asks: b.asks, Wait: 20 * time.Second})
+	rd := repair.Deps{Q: st.Q, Runs: rs, Skills: sk, Agent: ag, Works: works, Asks: b.asks, Wait: 20 * time.Second}
+	if o.deps != nil {
+		o.deps(&rd)
+	}
+	b.rep = repair.New(rd)
 	sk.OnYield(b.rep.Yield)
 	b.rep.OnDone(func(r repair.Repair) { b.done <- r })
 	b.rep.Start(t.Context())

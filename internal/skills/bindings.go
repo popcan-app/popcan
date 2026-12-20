@@ -107,10 +107,10 @@ func toolErr(err error) error {
 		assets.ErrInvalid, assets.ErrTooLarge, assets.ErrNotFound, assets.ErrTooMany,
 	} {
 		if errors.Is(err, k) {
-			return fmt.Errorf("%w: %s", scripthost.ErrScript, k.Error())
+			return withCause(fmt.Errorf("%w: %s", scripthost.ErrScript, k.Error()), err)
 		}
 	}
-	return fmt.Errorf("%w: host call failed", scripthost.ErrScript)
+	return withCause(fmt.Errorf("%w: host call failed", scripthost.ErrScript), err)
 }
 
 func appGranted(granted []string, pkg string) bool {

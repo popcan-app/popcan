@@ -8435,6 +8435,15 @@
           "checkpoint": {
             "type": "string"
           },
+          "class": {
+            "description": "What the server's own errors say: transient (an outage, tried again later), local (needs the owner) or break (the code needs a repair); empty in failures older than it",
+            "enum": [
+              "transient",
+              "local",
+              "break"
+            ],
+            "type": "string"
+          },
           "contractDrift": {
             "items": {
               "$ref": "#/components/schemas/Drift"
@@ -8446,6 +8455,10 @@
             "type": "string"
           },
           "hint": {
+            "type": "string"
+          },
+          "host": {
+            "description": "The host that did not answer, for a transient failure of a request",
             "type": "string"
           },
           "kind": {
@@ -15151,7 +15164,8 @@
               "running",
               "fixed",
               "unfixed",
-              "declined"
+              "declined",
+              "flaky"
             ],
             "type": "string"
           }
@@ -15183,6 +15197,11 @@
           "ref": {
             "type": "string"
           },
+          "regressedAt": {
+            "description": "A run after the fix failed the same way",
+            "format": "int64",
+            "type": "integer"
+          },
           "resumed": {
             "type": "string"
           },
@@ -15195,9 +15214,14 @@
               "running",
               "fixed",
               "unfixed",
-              "declined"
+              "declined",
+              "flaky"
             ],
             "type": "string"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict",
+            "description": "What the agent said it found; the status is the server's own"
           }
         },
         "required": [
@@ -20046,6 +20070,41 @@
           "saved",
           "seconds",
           "plan"
+        ],
+        "type": "object"
+      },
+      "Verdict": {
+        "additionalProperties": false,
+        "properties": {
+          "cause": {
+            "maxLength": 600,
+            "type": "string"
+          },
+          "evidence": {
+            "maxLength": 1200,
+            "type": "string"
+          },
+          "next": {
+            "maxLength": 1200,
+            "type": "string"
+          },
+          "tried": {
+            "maxLength": 1200,
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "fixed",
+              "unfixed",
+              "upstream",
+              "needs-owner"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict",
+          "cause"
         ],
         "type": "object"
       },

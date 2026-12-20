@@ -80,7 +80,7 @@ func aiErr(err error) error {
 	}
 	for _, k := range ai.Public {
 		if errors.Is(err, k) {
-			return fmt.Errorf("%w: %s", scripthost.ErrScript, k.Error())
+			return withCause(fmt.Errorf("%w: %s", scripthost.ErrScript, k.Error()), err)
 		}
 	}
 	return toolErr(err)

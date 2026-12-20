@@ -2209,10 +2209,14 @@ export type ExternalTool = {
 
 export type Failure = {
   checkpoint?: string
+  /** What the server's own errors say: transient (an outage, tried again later), local (needs the owner) or break (the code needs a repair); empty in failures older than it */
+  class?: "transient" | "local" | "break"
   contractDrift?: Drift[]
   expected?: unknown
   file?: string
   hint?: string
+  /** The host that did not answer, for a transient failure of a request */
+  host?: string
   /** A checkpoint kind (ui-timeout, flow-missing, flow-status, shape, sql, page, code, app, assert, returns), handoff when the code gave the problem to the agent, or error */
   kind: string
   line?: number
@@ -3994,7 +3998,7 @@ export type Repair = {
   id: string
   resumed?: string
   run: string
-  status: "asked" | "running" | "fixed" | "unfixed" | "declined"
+  status: "asked" | "running" | "fixed" | "unfixed" | "declined" | "flaky"
 }
 
 export type RepairItem = {
@@ -4003,9 +4007,13 @@ export type RepairItem = {
   finishedAt?: number
   id: string
   ref: string
+  /** A run after the fix failed the same way */
+  regressedAt?: number
   resumed?: string
   run: string
-  status: "asked" | "running" | "fixed" | "unfixed" | "declined"
+  status: "asked" | "running" | "fixed" | "unfixed" | "declined" | "flaky"
+  /** What the agent said it found; the status is the server's own */
+  verdict?: Verdict
 }
 
 export type Request = {
@@ -5272,6 +5280,14 @@ export type UsageRow = {
   seconds: number
   subject: string
   written: number
+}
+
+export type Verdict = {
+  cause: string
+  evidence?: string
+  next?: string
+  tried?: string
+  verdict: "fixed" | "unfixed" | "upstream" | "needs-owner"
 }
 
 export type Version = {

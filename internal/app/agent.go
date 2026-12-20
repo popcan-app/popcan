@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -291,11 +292,14 @@ func (a *App) wireAgent(ctx context.Context) error {
 		_ = ag.Usage.RecordRun(bg, r.Skill, r.Status == runs.StatusFailed, secs)
 		ag.Tasks.Report(bg, r.TaskID, r.ID, r.Status)
 		if r.TaskID != "" && r.Status == runs.StatusFailed {
-			name := r.TaskID
+			name, retried := r.TaskID, false
 			if t, err := ag.Tasks.Get(bg, r.TaskID); err == nil {
 				name = t.Name
+				retried = t.Enabled && (t.Cron != "" || t.Every != "") && repair.Classify(r) == skills.ClassTransient
 			}
-			_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + name, Body: "Run " + r.ID + " of " + r.Skill + startedOn(r.Event) + " failed. Open Tasks to see its steps."})
+			if !retried {
+				_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + name, Body: "Run " + r.ID + " of " + r.Skill + startedOn(r.Event) + " failed. Open Tasks to see its steps."})
+			}
 			a.emit(bg, webhooks.EventTaskFailed, map[string]string{"task": r.TaskID, "name": name, "run": r.ID, "skill": r.Skill})
 		}
 	})
@@ -352,6 +356,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	if a.Surfaces.Calls != nil {
 		box.Calls = a.Surfaces.Calls
 	}
+	box.Repairs = repairVerdicts{a}
 	ag.Box, err = toolbox.Default(box)
 	if err != nil {
 		return err
@@ -425,9 +430,11 @@ func (a *App) wireAgent(ctx context.Context) error {
 		ag.Tasks.Report(context.WithoutCancel(ctx), c.TaskID, c.ID, status)
 	})
 
-	rd := repair.Deps{Q: q, Runs: ag.Runs, Skills: ag.Skills, Agent: ag.Agent, Works: a.Works, Tasks: ag.Tasks, Now: now}
+	rd := repair.Deps{Q: q, Runs: ag.Runs, Skills: ag.Skills, Agent: ag.Agent, Works: a.Works, Tasks: ag.Tasks, Now: now, Retry: ag.Tasks, Offline: repair.NewOffline(now)}
+	ag.Skills.OnReach(rd.Offline.Reach)
 	if a.Surfaces.Inbox != nil {
 		rd.Asks = repairAsk{a.Surfaces.Inbox}
+		rd.Reports = repairReports{a.Surfaces.Inbox}
 	}
 	ag.Repairs = repair.New(rd)
 	if a.Surfaces.Inbox != nil {
@@ -539,6 +546,42 @@ func repairAnswered(in *inbox.Service, reps repairAnswerer) inbox.CallbackFunc {
 		}
 		return err
 	}
+}
+
+// repairVerdicts reaches the repairs, which are made after the tools their chats use.
+type repairVerdicts struct{ a *App }
+
+func (x repairVerdicts) Verdict(ctx context.Context, chat string, v toolbox.RepairVerdict) error {
+	reps := x.a.Agents.Repairs
+	if reps == nil {
+		return toolbox.ErrNoRepair
+	}
+	err := reps.Verdict(ctx, chat, repair.Verdict(v))
+	switch {
+	case errors.Is(err, repair.ErrNoRepair):
+		return toolbox.ErrNoRepair
+	case errors.Is(err, repair.ErrVerdict):
+		return fmt.Errorf("%w: verdict must be fixed, unfixed, upstream or needs-owner, with a cause, in at most 4 KiB", toolbox.ErrArgs)
+	}
+	return err
+}
+
+// repairReports puts the end of a repair in the Inbox. A fix that broke again asks first about taking it back.
+type repairReports struct{ in *inbox.Service }
+
+func (r repairReports) Report(ctx context.Context, rep repair.Report) {
+	if rep.Regressed && rep.Apply != "" {
+		_, _ = r.in.Ask(ctx, inbox.QuestionRequest{
+			Asker: skillsAsker, Ref: rep.Apply, Sender: agent.CallerLabel, SenderKey: "agent:" + agent.CallerID,
+			Title: rep.Title, Body: rep.Body, Details: rep.Patch, Options: []string{answerRevert, answerKeep}, TTL: cardTTL,
+			Skill: rep.Skill, Chat: rep.Repair.Chat,
+		})
+		return
+	}
+	_, _ = r.in.Post(ctx, inbox.Message{
+		Kind: inbox.KindInfo, Source: "agent", Sender: agent.CallerLabel, SenderKey: "agent:" + agent.CallerID,
+		Title: rep.Title, Body: rep.Body, Chat: rep.Repair.Chat,
+	})
 }
 
 type repairAsk struct{ in *inbox.Service }

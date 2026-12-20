@@ -66,6 +66,8 @@ type Failure struct {
 	StepName   string          `json:"stepName,omitempty"`
 	Near       []NearMatch     `json:"nearMatches,omitempty"`
 	Drift      []Drift         `json:"contractDrift,omitempty"`
+	Class      string          `json:"class,omitempty" enum:"transient,local,break" doc:"What the server's own errors say: transient (an outage, tried again later), local (needs the owner) or break (the code needs a repair); empty in failures older than it"`
+	Host       string          `json:"host,omitempty" doc:"The host that did not answer, for a transient failure of a request"`
 }
 
 func (f Failure) Signature() string {
@@ -171,6 +173,10 @@ type runState struct {
 	harmless int
 	asked    int
 	refused  bool
+	// lost is the module, and host, whose last call failed for a passing reason; local is a call that needs the owner.
+	lost     string
+	lostHost string
+	local    bool
 }
 
 func (s *Service) newRun(ctx context.Context, g Grant, ref string, h Hooks, params json.RawMessage) *runState {
@@ -278,11 +284,48 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 					st.mu.Unlock()
 				}
 				st.tape.call(module, fn, a, v, err, step)
+				st.observe(module, fn, a, v, err)
 				return v, err
 			}
 			m[name] = f
 		}
 	}
+}
+
+func (st *runState) observe(module, fn string, a []any, v any, err error) {
+	host := fetchHost(module, fn, a)
+	key := module + "\x00" + host
+	class := callClass(err, v)
+	st.mu.Lock()
+	switch class {
+	case ClassTransient:
+		st.lost, st.lostHost = key, host
+	case ClassLocal:
+		st.local = true
+	case "ok":
+		if st.lost == key {
+			st.lost, st.lostHost = "", ""
+		}
+	}
+	st.mu.Unlock()
+	if host != "" && (class == ClassTransient || class == "ok") {
+		st.s.reached(host, class == "ok")
+	}
+}
+
+// class is what the run's own calls say about its failure; the script's words never count.
+func (st *runState) class(kind string) (string, string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	switch {
+	case kind == FailedHandoff:
+		return ClassBreak, ""
+	case st.local:
+		return ClassLocal, ""
+	case st.lost != "":
+		return ClassTransient, st.lostHost
+	}
+	return ClassBreak, ""
 }
 
 func (st *runState) nowFunc(now func() time.Time) func() time.Time {
@@ -478,6 +521,7 @@ func (st *runState) finish(ctx context.Context, err error) {
 		return
 	}
 	b := st.bundle(ctx, err)
+	b.Class, b.Host = st.class(b.Kind)
 	st.writeTape(ctx, "", true, b.Step)
 	if blob, merr := json.Marshal(b); merr == nil {
 		st.record(ctx, TraceFailure, b.Failure, blob)

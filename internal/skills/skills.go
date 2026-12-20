@@ -218,6 +218,8 @@ type Service struct {
 	zone       atomic.Pointer[func(ctx context.Context) *time.Location]
 	// renaming is set while FinishRenames has not succeeded: the repo may still hold old folders.
 	renaming atomic.Bool
+	reach    atomic.Pointer[func(host string, ok bool)]
+	titles   sync.Map
 }
 
 func New(repo *Repo, q *db.Queries, host scripthost.Engine, deps Deps, now func() time.Time) *Service {

@@ -1,0 +1,127 @@
+package skills
+
+import (
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/ai"
+	"github.com/popcan-app/popcan/internal/scripthost"
+)
+
+func TestHostErrorsKeepTheirClassAndText(t *testing.T) {
+	for _, c := range []struct {
+		err   error
+		class string
+		text  string
+	}{
+		{fmt.Errorf("%w: api.example.com did not answer in time", agenttools.ErrUnavailable), ClassTransient, "agenttools: unavailable"},
+		{errors.Join(agenttools.ErrUnavailable, errors.New("slots: display lost")), ClassTransient, "agenttools: unavailable"},
+		{agenttools.ErrNotFound, "", "agenttools: not found"},
+		{agenttools.ErrDenied, "", ""},
+		{errors.New("something else"), "", "host call failed"},
+	} {
+		got := toolErr(c.err)
+		if !errors.Is(got, scripthost.ErrScript) {
+			t.Fatalf("%v: %v is no script error", c.err, got)
+		}
+		if ClassOf(causeOf(got)) != c.class {
+			t.Errorf("%v: class %q, want %q", c.err, ClassOf(causeOf(got)), c.class)
+		}
+		if c.text != "" && got.Error() != scripthost.ErrScript.Error()+": "+c.text {
+			t.Errorf("%v: the script reads %q", c.err, got.Error())
+		}
+	}
+	for _, c := range []struct {
+		err   error
+		class string
+	}{
+		{ai.ErrBusy, ClassTransient},
+		{ai.ErrFailed, ClassTransient},
+		{ai.ErrTimeout, ClassTransient},
+		{ai.ErrBudget, ClassLocal},
+		{ai.ErrConsent, ClassLocal},
+		{ai.ErrUnset, ClassLocal},
+		{ai.ErrAuth, ClassLocal},
+		{ai.ErrShape, ""},
+		{ai.ErrRefused, ""},
+	} {
+		got := aiErr(fmt.Errorf("provider: %w", c.err))
+		if ClassOf(causeOf(got)) != c.class || got.Error() != scripthost.ErrScript.Error()+": "+c.err.Error() {
+			t.Errorf("%v: %q class %q, want %q", c.err, got, ClassOf(causeOf(got)), c.class)
+		}
+	}
+}
+
+func TestTransientStatus(t *testing.T) {
+	for code, want := range map[int]bool{200: false, 302: false, 400: false, 401: false, 404: false, 408: true, 429: true, 500: true, 502: true, 503: true, 599: true, 600: false} {
+		if TransientStatus(code) != want {
+			t.Errorf("%d: %v", code, !want)
+		}
+	}
+}
+
+func TestARunIsClassedByItsLastCalls(t *testing.T) {
+	fetchArgs := func(u string) []any { return []any{u} }
+	down := fmt.Errorf("%w: refused", agenttools.ErrUnavailable)
+	type call struct {
+		module, fn string
+		args       []any
+		v          any
+		err        error
+	}
+	for _, c := range []struct {
+		name  string
+		calls []call
+		kind  string
+		class string
+		host  string
+	}{
+		{"nothing failed", []call{{"devices", "tap", nil, nil, nil}}, "assert", ClassBreak, ""},
+		{"a 503", []call{{"http", "fetch", fetchArgs("https://API.example.com/x"), fetch.Response{Status: 503}, nil}}, "error", ClassTransient, "api.example.com"},
+		{"a 404 is the code's", []call{{"http", "fetch", fetchArgs("https://api.example.com/x"), fetch.Response{Status: 404}, nil}}, "error", ClassBreak, ""},
+		{"the host answered later", []call{
+			{"http", "fetch", fetchArgs("https://api.example.com/x"), nil, toolErr(down)},
+			{"http", "fetch", fetchArgs("https://api.example.com/y"), fetch.Response{Status: 200}, nil},
+		}, "shape", ClassBreak, ""},
+		{"another host answered", []call{
+			{"http", "fetch", fetchArgs("https://api.example.com/x"), nil, toolErr(down)},
+			{"http", "fetch", fetchArgs("https://cdn.example.com/y"), fetch.Response{Status: 200}, nil},
+		}, "shape", ClassTransient, "api.example.com"},
+		{"the phone went away", []call{{"devices", "tap", nil, nil, toolErr(down)}}, "ui-timeout", ClassTransient, ""},
+		{"the phone came back", []call{{"devices", "tap", nil, nil, toolErr(down)}, {"devices", "tap", nil, nil, nil}}, "ui-timeout", ClassBreak, ""},
+		{"the budget is spent", []call{{"http", "fetch", fetchArgs("https://api.example.com/x"), nil, toolErr(down)}, {"ai", "ask", nil, nil, aiErr(ai.ErrBudget)}}, "error", ClassLocal, ""},
+		{"a handoff is always a break", []call{{"devices", "tap", nil, nil, toolErr(down)}}, FailedHandoff, ClassBreak, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var heard []string
+			s := &Service{}
+			s.OnReach(func(host string, ok bool) { heard = append(heard, fmt.Sprint(host, ok)) })
+			st := &runState{s: s}
+			for _, x := range c.calls {
+				st.observe(x.module, x.fn, x.args, x.v, x.err)
+			}
+			if class, host := st.class(c.kind); class != c.class || host != c.host {
+				t.Fatalf("%s %q, want %s %q (heard %v)", class, host, c.class, c.host, heard)
+			}
+		})
+	}
+}
+
+func TestReachHearsHostsOnly(t *testing.T) {
+	var heard []string
+	s := &Service{}
+	s.OnReach(func(host string, ok bool) { heard = append(heard, fmt.Sprint(host, " ", ok)) })
+	st := &runState{s: s}
+	st.observe("http", "fetch", []any{"https://a.example.com/"}, nil, toolErr(agenttools.ErrUnavailable))
+	st.observe("http", "fetch", []any{"https://b.example.com/"}, fetch.Response{Status: 429}, nil)
+	st.observe("http", "fetch", []any{"https://c.example.com/"}, fetch.Response{Status: 404}, nil)
+	st.observe("http", "fetch", []any{"https://d.example.com/"}, nil, toolErr(agenttools.ErrDenied))
+	st.observe("devices", "tap", nil, nil, toolErr(agenttools.ErrUnavailable))
+	want := []string{"a.example.com false", "b.example.com false", "c.example.com true"}
+	if fmt.Sprint(heard) != fmt.Sprint(want) {
+		t.Fatalf("%v", heard)
+	}
+}

@@ -234,6 +234,7 @@ func (s *Service) tryApply(ctx context.Context, c Caller, label, slug, note stri
 	if err != nil {
 		return ApplyResult{}, err
 	}
+	l.Message = s.titled(actor, l.Message)
 	if slug == "" && len(l.Paths) == 0 {
 		return ApplyResult{}, ErrNotFound
 	}

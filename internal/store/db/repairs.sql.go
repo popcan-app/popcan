@@ -9,6 +9,15 @@ import (
 	"context"
 )
 
+const deleteRepairRetry = `-- name: DeleteRepairRetry :exec
+DELETE FROM repair_retries WHERE task_id = ?
+`
+
+func (q *Queries) DeleteRepairRetry(ctx context.Context, taskID string) error {
+	_, err := q.db.ExecContext(ctx, deleteRepairRetry, taskID)
+	return err
+}
+
 const failInterruptedRepairs = `-- name: FailInterruptedRepairs :exec
 UPDATE repairs SET status = 'unfixed', finished_at = ? WHERE status = 'running'
 `
@@ -19,7 +28,7 @@ func (q *Queries) FailInterruptedRepairs(ctx context.Context, finishedAt int64) 
 }
 
 const finishRepair = `-- name: FinishRepair :exec
-UPDATE repairs SET status = ?, chat = ?, fixed_tree = ?, resumed = ?, finished_at = ? WHERE id = ?
+UPDATE repairs SET status = ?, chat = ?, fixed_tree = ?, resumed = ?, finished_at = ?, watch = ? WHERE id = ?
 `
 
 type FinishRepairParams struct {
@@ -28,6 +37,7 @@ type FinishRepairParams struct {
 	FixedTree  string
 	Resumed    string
 	FinishedAt int64
+	Watch      int64
 	ID         string
 }
 
@@ -38,9 +48,57 @@ func (q *Queries) FinishRepair(ctx context.Context, arg FinishRepairParams) erro
 		arg.FixedTree,
 		arg.Resumed,
 		arg.FinishedAt,
+		arg.Watch,
 		arg.ID,
 	)
 	return err
+}
+
+const getRepair = `-- name: GetRepair :one
+SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at FROM repairs WHERE id = ?
+`
+
+func (q *Queries) GetRepair(ctx context.Context, id string) (Repair, error) {
+	row := q.db.QueryRowContext(ctx, getRepair, id)
+	var i Repair
+	err := row.Scan(
+		&i.ID,
+		&i.Skill,
+		&i.Ref,
+		&i.Signature,
+		&i.Tree,
+		&i.Run,
+		&i.Status,
+		&i.Chat,
+		&i.FixedTree,
+		&i.Resumed,
+		&i.CreatedAt,
+		&i.FinishedAt,
+		&i.Verdict,
+		&i.Watch,
+		&i.RegressedAt,
+	)
+	return i, err
+}
+
+const getRepairRetry = `-- name: GetRepairRetry :one
+SELECT task_id, skill, ref, run, host, attempts, first_at, next_at FROM repair_retries WHERE task_id = ?
+`
+
+func (q *Queries) GetRepairRetry(ctx context.Context, taskID string) (RepairRetry, error) {
+	row := q.db.QueryRowContext(ctx, getRepairRetry, taskID)
+	var i RepairRetry
+	err := row.Scan(
+		&i.TaskID,
+		&i.Skill,
+		&i.Ref,
+		&i.Run,
+		&i.Host,
+		&i.Attempts,
+		&i.FirstAt,
+		&i.NextAt,
+	)
+	return i, err
 }
 
 const insertRepair = `-- name: InsertRepair :exec
@@ -72,6 +130,65 @@ func (q *Queries) InsertRepair(ctx context.Context, arg InsertRepairParams) erro
 	return err
 }
 
+const listRepairRetries = `-- name: ListRepairRetries :many
+SELECT task_id, skill, ref, run, host, attempts, first_at, next_at FROM repair_retries ORDER BY next_at, task_id LIMIT 500
+`
+
+func (q *Queries) ListRepairRetries(ctx context.Context) ([]RepairRetry, error) {
+	rows, err := q.db.QueryContext(ctx, listRepairRetries)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RepairRetry{}
+	for rows.Next() {
+		var i RepairRetry
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.Skill,
+			&i.Ref,
+			&i.Run,
+			&i.Host,
+			&i.Attempts,
+			&i.FirstAt,
+			&i.NextAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markRepairRegressed = `-- name: MarkRepairRegressed :exec
+UPDATE repairs SET watch = 0, regressed_at = ? WHERE id = ?
+`
+
+type MarkRepairRegressedParams struct {
+	RegressedAt int64
+	ID          string
+}
+
+func (q *Queries) MarkRepairRegressed(ctx context.Context, arg MarkRepairRegressedParams) error {
+	_, err := q.db.ExecContext(ctx, markRepairRegressed, arg.RegressedAt, arg.ID)
+	return err
+}
+
+const pruneRepairRetries = `-- name: PruneRepairRetries :exec
+DELETE FROM repair_retries WHERE first_at < ?
+`
+
+func (q *Queries) PruneRepairRetries(ctx context.Context, firstAt int64) error {
+	_, err := q.db.ExecContext(ctx, pruneRepairRetries, firstAt)
+	return err
+}
+
 const pruneRepairs = `-- name: PruneRepairs :exec
 DELETE FROM repairs WHERE created_at < ?
 `
@@ -81,8 +198,39 @@ func (q *Queries) PruneRepairs(ctx context.Context, createdAt int64) error {
 	return err
 }
 
+const putRepairRetry = `-- name: PutRepairRetry :exec
+INSERT INTO repair_retries (task_id, skill, ref, run, host, attempts, first_at, next_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (task_id) DO UPDATE SET skill = excluded.skill, ref = excluded.ref, run = excluded.run, host = excluded.host,
+  attempts = excluded.attempts, first_at = excluded.first_at, next_at = excluded.next_at
+`
+
+type PutRepairRetryParams struct {
+	TaskID   string
+	Skill    string
+	Ref      string
+	Run      string
+	Host     string
+	Attempts int64
+	FirstAt  int64
+	NextAt   int64
+}
+
+func (q *Queries) PutRepairRetry(ctx context.Context, arg PutRepairRetryParams) error {
+	_, err := q.db.ExecContext(ctx, putRepairRetry,
+		arg.TaskID,
+		arg.Skill,
+		arg.Ref,
+		arg.Run,
+		arg.Host,
+		arg.Attempts,
+		arg.FirstAt,
+		arg.NextAt,
+	)
+	return err
+}
+
 const repairsSince = `-- name: RepairsSince :many
-SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at FROM repairs WHERE skill = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 50
+SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at FROM repairs WHERE skill = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 50
 `
 
 type RepairsSinceParams struct {
@@ -112,6 +260,9 @@ func (q *Queries) RepairsSince(ctx context.Context, arg RepairsSinceParams) ([]R
 			&i.Resumed,
 			&i.CreatedAt,
 			&i.FinishedAt,
+			&i.Verdict,
+			&i.Watch,
+			&i.RegressedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -124,4 +275,62 @@ func (q *Queries) RepairsSince(ctx context.Context, arg RepairsSinceParams) ([]R
 		return nil, err
 	}
 	return items, nil
+}
+
+const setRepairVerdict = `-- name: SetRepairVerdict :execrows
+UPDATE repairs SET verdict = ? WHERE id = ? AND status = 'running'
+`
+
+type SetRepairVerdictParams struct {
+	Verdict string
+	ID      string
+}
+
+func (q *Queries) SetRepairVerdict(ctx context.Context, arg SetRepairVerdictParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setRepairVerdict, arg.Verdict, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setRepairWatch = `-- name: SetRepairWatch :exec
+UPDATE repairs SET watch = ? WHERE id = ?
+`
+
+type SetRepairWatchParams struct {
+	Watch int64
+	ID    string
+}
+
+func (q *Queries) SetRepairWatch(ctx context.Context, arg SetRepairWatchParams) error {
+	_, err := q.db.ExecContext(ctx, setRepairWatch, arg.Watch, arg.ID)
+	return err
+}
+
+const watchedRepair = `-- name: WatchedRepair :one
+SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at FROM repairs WHERE ref = ? AND status = 'fixed' AND watch > 0 ORDER BY created_at DESC LIMIT 1
+`
+
+func (q *Queries) WatchedRepair(ctx context.Context, ref string) (Repair, error) {
+	row := q.db.QueryRowContext(ctx, watchedRepair, ref)
+	var i Repair
+	err := row.Scan(
+		&i.ID,
+		&i.Skill,
+		&i.Ref,
+		&i.Signature,
+		&i.Tree,
+		&i.Run,
+		&i.Status,
+		&i.Chat,
+		&i.FixedTree,
+		&i.Resumed,
+		&i.CreatedAt,
+		&i.FinishedAt,
+		&i.Verdict,
+		&i.Watch,
+		&i.RegressedAt,
+	)
+	return i, err
 }

@@ -35,6 +35,8 @@ const (
 	StatusFixed    = "fixed"
 	StatusUnfixed  = "unfixed"
 	StatusDeclined = "declined"
+	// StatusFlaky: the failed run went on without a change of its code when the repair tried it again, so no agent was asked.
+	StatusFlaky = "flaky"
 
 	PolicyOff  = "off"
 	PolicyAsk  = "ask"
@@ -65,6 +67,9 @@ type Skills interface {
 	EditedBy(slug string) (workspace.Lease, bool)
 	Hold(ctx context.Context, c skills.Caller, label, slug string) error
 	ReleaseBackground(c skills.Caller, slug string)
+	TitleFixes(c skills.Caller, title string)
+	Untitle(c skills.Caller)
+	FixApplied(ctx context.Context, slug, tree string) (skills.SkillApply, []skills.FileDiff, bool)
 }
 
 type Agent interface {
@@ -98,20 +103,28 @@ type Deps struct {
 	Asks   Asks
 	Now    func() time.Time
 	Wait   time.Duration
+	// Retry tries tasks again after a transient failure; without it they are only left alone.
+	Retry   Retrier
+	Reports Reports
+	Offline *Offline
 }
 
 type Repair struct {
 	ID      string `json:"id"`
 	Run     string `json:"run"`
-	Status  string `json:"status" enum:"asked,running,fixed,unfixed,declined"`
+	Status  string `json:"status" enum:"asked,running,fixed,unfixed,declined,flaky"`
 	Chat    string `json:"chat,omitempty"`
 	Resumed string `json:"resumed,omitempty"`
+
+	probe string
 }
 
 type Service struct {
 	d       Deps
 	mu      sync.Mutex
 	running map[string]string
+	chats   map[string]string
+	offline *Offline
 	handed  map[string]*work.Work
 	done    []func(Repair)
 	base    context.Context
@@ -126,14 +139,26 @@ func New(d Deps) *Service {
 	if d.Wait <= 0 {
 		d.Wait = DefaultWait
 	}
+	if d.Offline == nil {
+		d.Offline = NewOffline(d.Now)
+	}
 	base, stop := context.WithCancel(context.Background())
-	return &Service{d: d, running: map[string]string{}, handed: map[string]*work.Work{}, base: base, stop: stop}
+	return &Service{d: d, running: map[string]string{}, chats: map[string]string{}, offline: d.Offline, handed: map[string]*work.Work{}, base: base, stop: stop}
 }
+
+// Offline is the server's own view of its network, shared with whatever pauses network work.
+func (s *Service) Offline() *Offline { return s.offline }
 
 func (s *Service) Start(ctx context.Context) {
 	now := s.d.Now()
 	_ = s.d.Q.FailInterruptedRepairs(ctx, now.Unix())
 	_ = s.d.Q.PruneRepairs(ctx, now.Add(-keep).Unix())
+	s.restore(ctx)
+	s.offline.OnBack(func() {
+		if s.base.Err() == nil {
+			go s.catchUp(s.base)
+		}
+	})
 	s.d.Runs.OnFinish(s.finished)
 }
 
@@ -165,8 +190,20 @@ func policy(sk skills.Skill) string {
 }
 
 func (s *Service) finished(r runs.SkillRun) {
+	s.watch(s.base, r)
+	if r.Status == runs.StatusDone && r.TaskID != "" {
+		s.recovered(s.base, r.TaskID)
+	}
 	if r.Status != runs.StatusFailed || r.Failure == nil || r.ResumeOf != "" || !slices.Contains(callers, r.CallerKind) {
 		return
+	}
+	switch Classify(r) {
+	case skills.ClassLocal:
+		return
+	case skills.ClassTransient:
+		if !s.transient(s.base, r) {
+			return
+		}
 	}
 	ctx := s.base
 	if ownersRun(r) {
@@ -192,13 +229,64 @@ func (s *Service) finished(r runs.SkillRun) {
 		}
 		title := "Repair " + r.Ref + "?"
 		if err := s.d.Asks.Ask(ctx, r.ID, title, question(r)); err != nil {
-			s.close(ctx, Repair{ID: id, Run: r.ID, Status: StatusDeclined}, "")
+			s.close(ctx, Repair{ID: id, Run: r.ID, Status: StatusDeclined}, "", r)
 		}
 		return
 	}
 	release, _ := s.d.Runs.TakeLease(r.ID)
-	if _, err := s.start(ctx, r, release); err != nil && release != nil {
+	if r.Failure.Kind != skills.FailedHandoff && !agent.ForClient(r.CallerKind, r.CallerID) {
+		s.wg.Go(func() { s.confirm(ctx, r, release) })
+		return
+	}
+	if _, err := s.start(ctx, r, release, ""); err != nil && release != nil {
 		release()
+	}
+}
+
+// confirm tries the failed run again from its failed step before an agent is asked: when it goes on, the failure was flaky.
+func (s *Service) confirm(ctx context.Context, r runs.SkillRun, release func()) {
+	s.mu.Lock()
+	if _, busy := s.running[r.Skill]; busy {
+		s.mu.Unlock()
+		if release != nil {
+			release()
+		}
+		return
+	}
+	s.running[r.Skill] = ""
+	s.mu.Unlock()
+	var w *work.Work
+	if release != nil && r.Work != "" {
+		w, _ = s.d.Works.Get(r.Work, r.CallerKind+":"+r.CallerID)
+	}
+	tasks := s.d.Tasks != nil && r.TaskID != ""
+	if tasks {
+		s.d.Tasks.Repairing(ctx, r.TaskID, r.ID)
+	}
+	bg := context.WithoutCancel(ctx)
+	x, ok := s.resume(bg, r, w)
+	s.mu.Lock()
+	delete(s.running, r.Skill)
+	s.mu.Unlock()
+	if ok && x.Status == runs.StatusDone {
+		if release != nil {
+			release()
+		}
+		if tasks {
+			s.d.Tasks.Repaired(bg, r.TaskID, r.ID, x.ID, x.Status)
+		}
+		if id := s.record(bg, r, StatusRunning); id != "" {
+			s.close(bg, Repair{ID: id, Run: r.ID, Status: StatusFlaky, Resumed: x.ID}, "", r)
+		}
+		return
+	}
+	if _, err := s.start(ctx, r, release, x.ID); err != nil {
+		if release != nil {
+			release()
+		}
+		if tasks {
+			s.d.Tasks.Repaired(bg, r.TaskID, r.ID, "", runs.StatusFailed)
+		}
 	}
 }
 
@@ -222,11 +310,11 @@ func (s *Service) Answer(ctx context.Context, runID string, yes bool) (Repair, e
 			continue
 		}
 		declined := Repair{ID: row.ID, Run: runID, Status: StatusDeclined}
-		s.close(ctx, declined, "")
+		s.close(ctx, declined, "", r)
 		if !yes || r.Failure == nil {
 			return declined, nil
 		}
-		return s.start(agent.AsOwner(s.base), r, nil)
+		return s.start(agent.AsOwner(s.base), r, nil, "")
 	}
 	return Repair{}, ErrNotFailed
 }
@@ -238,14 +326,23 @@ func ownersRun(r runs.SkillRun) bool {
 
 // Repair repairs a failed run on the owner's request: no lease is kept, the agent takes its own.
 type RepairItem struct {
-	ID         string `json:"id"`
-	Run        string `json:"run"`
-	Ref        string `json:"ref"`
-	Status     string `json:"status" enum:"asked,running,fixed,unfixed,declined"`
-	Chat       string `json:"chat,omitempty"`
-	Resumed    string `json:"resumed,omitempty"`
-	CreatedAt  int64  `json:"createdAt"`
-	FinishedAt int64  `json:"finishedAt,omitempty"`
+	ID          string   `json:"id"`
+	Run         string   `json:"run"`
+	Ref         string   `json:"ref"`
+	Status      string   `json:"status" enum:"asked,running,fixed,unfixed,declined,flaky"`
+	Chat        string   `json:"chat,omitempty"`
+	Resumed     string   `json:"resumed,omitempty"`
+	CreatedAt   int64    `json:"createdAt"`
+	FinishedAt  int64    `json:"finishedAt,omitempty"`
+	Verdict     *Verdict `json:"verdict,omitempty" doc:"What the agent said it found; the status is the server's own"`
+	RegressedAt int64    `json:"regressedAt,omitempty" doc:"A run after the fix failed the same way"`
+}
+
+func itemOf(r db.Repair) RepairItem {
+	return RepairItem{
+		ID: r.ID, Run: r.Run, Ref: r.Ref, Status: r.Status, Chat: r.Chat, Resumed: r.Resumed, CreatedAt: r.CreatedAt, FinishedAt: r.FinishedAt,
+		Verdict: verdictOf(r.Verdict), RegressedAt: r.RegressedAt,
+	}
 }
 
 // List returns a skill's repairs of the last 30 days, newest first, at most 50.
@@ -256,7 +353,7 @@ func (s *Service) List(ctx context.Context, skill string) ([]RepairItem, error) 
 	}
 	out := make([]RepairItem, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, RepairItem{ID: r.ID, Run: r.Run, Ref: r.Ref, Status: r.Status, Chat: r.Chat, Resumed: r.Resumed, CreatedAt: r.CreatedAt, FinishedAt: r.FinishedAt})
+		out = append(out, itemOf(r))
 	}
 	return out, nil
 }
@@ -272,7 +369,7 @@ func (s *Service) Repair(ctx context.Context, runID string) (Repair, error) {
 	if s.d.Agent.Check(agent.AsOwner(ctx), "") != nil {
 		return Repair{}, ErrOff
 	}
-	return s.start(agent.AsOwner(s.base), r, nil)
+	return s.start(agent.AsOwner(s.base), r, nil, "")
 }
 
 func (s *Service) limited(ctx context.Context, r runs.SkillRun) error {
@@ -288,7 +385,7 @@ func (s *Service) limited(ctx context.Context, r runs.SkillRun) error {
 	}
 	sig, same, all := r.Failure.Signature(), 0, 0
 	for _, row := range rows {
-		if row.Status == StatusDeclined {
+		if row.Status == StatusDeclined || row.Status == StatusFlaky {
 			continue
 		}
 		all++
@@ -316,7 +413,7 @@ func (s *Service) record(ctx context.Context, r runs.SkillRun, status string) st
 	return id
 }
 
-func (s *Service) start(ctx context.Context, r runs.SkillRun, release func()) (Repair, error) {
+func (s *Service) start(ctx context.Context, r runs.SkillRun, release func(), probe string) (Repair, error) {
 	s.mu.Lock()
 	if _, busy := s.running[r.Skill]; busy {
 		s.mu.Unlock()
@@ -328,7 +425,7 @@ func (s *Service) start(ctx context.Context, r runs.SkillRun, release func()) (R
 		s.free(r.Skill, "")
 		return Repair{}, err
 	}
-	rep := Repair{ID: s.record(ctx, r, StatusRunning), Run: r.ID, Status: StatusRunning}
+	rep := Repair{ID: s.record(ctx, r, StatusRunning), Run: r.ID, Status: StatusRunning, probe: probe}
 	if rep.ID == "" {
 		s.free(r.Skill, "")
 		return Repair{}, ErrLimit
@@ -340,18 +437,20 @@ func (s *Service) start(ctx context.Context, r runs.SkillRun, release func()) (R
 	chat, err := s.d.Agent.CreateOn(ctx, "Repair "+r.Ref, agent.SourceRepair, r.TaskID, r.Event)
 	if err != nil {
 		s.free(r.Skill, "")
-		s.close(ctx, Repair{ID: rep.ID, Run: r.ID, Status: StatusUnfixed}, "")
+		s.close(ctx, Repair{ID: rep.ID, Run: r.ID, Status: StatusUnfixed}, "", r)
 		return Repair{}, err
 	}
 	rep.Chat = chat.ID
 	s.d.Skills.ReleaseBackground(caller(), r.Skill)
 	if err := s.d.Skills.Hold(skills.AsBackground(ctx), editor(chat.ID), "the repair of "+r.Ref, r.Skill); err != nil {
 		s.free(r.Skill, chat.ID)
-		s.close(ctx, Repair{ID: rep.ID, Run: r.ID, Status: StatusUnfixed, Chat: chat.ID}, "")
+		s.close(ctx, Repair{ID: rep.ID, Run: r.ID, Status: StatusUnfixed, Chat: chat.ID}, "", r)
 		return Repair{}, err
 	}
+	s.d.Skills.TitleFixes(editor(chat.ID), FixTitle(r))
 	s.mu.Lock()
 	s.running[r.Skill] = chat.ID
+	s.chats[chat.ID] = rep.ID
 	if w != nil {
 		s.handed[chat.ID] = w
 	}
@@ -384,8 +483,12 @@ func (s *Service) Yield(skill string) {
 
 func (s *Service) free(skill, chat string) {
 	s.d.Skills.ReleaseBackground(editor(chat), skill)
+	if chat != "" {
+		s.d.Skills.Untitle(editor(chat))
+	}
 	s.mu.Lock()
 	delete(s.running, skill)
+	delete(s.chats, chat)
 	s.mu.Unlock()
 }
 
@@ -402,7 +505,7 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 			s.d.Tasks.Repaired(context.WithoutCancel(ctx), r.TaskID, r.ID, rep.Resumed, status)
 		}
 		s.free(r.Skill, rep.Chat)
-		s.close(context.WithoutCancel(ctx), rep, fixedTree)
+		s.close(context.WithoutCancel(ctx), rep, fixedTree, r)
 	}()
 	rep.Status = StatusUnfixed
 	if l, held := s.d.Skills.EditedBy(r.Skill); held && !l.Background {
@@ -423,7 +526,7 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 	fixed := err == nil && sk.TreeHash != r.Failure.TreeHash
 	// A problem a step handed over may be out of the way without a change of the code.
 	handed := r.Failure.Kind == skills.FailedHandoff
-	resumed, ok := s.resumedBy(bg, r)
+	resumed, ok := s.resumedBy(bg, r, rep.probe)
 	if fixed && !ok && !once {
 		resumed, ok = s.resume(bg, r, w)
 	}
@@ -438,13 +541,13 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 	}
 }
 
-func (s *Service) resumedBy(ctx context.Context, r runs.SkillRun) (runs.SkillRun, bool) {
+func (s *Service) resumedBy(ctx context.Context, r runs.SkillRun, probe string) (runs.SkillRun, bool) {
 	list, err := s.d.Runs.List(ctx, r.Skill, "", 50)
 	if err != nil {
 		return runs.SkillRun{}, false
 	}
 	for _, x := range list {
-		if x.ResumeOf == r.ID && x.Status != runs.StatusQueued && x.Status != runs.StatusRunning {
+		if x.ResumeOf == r.ID && x.ID != probe && x.Status != runs.StatusQueued && x.Status != runs.StatusRunning {
 			return x, true
 		}
 	}
@@ -472,11 +575,16 @@ func (s *Service) resume(ctx context.Context, r runs.SkillRun, w *work.Work) (ru
 	return x, err == nil
 }
 
-func (s *Service) close(ctx context.Context, rep Repair, fixedTree string) {
-	_ = s.d.Q.FinishRepair(ctx, db.FinishRepairParams{ID: rep.ID, Status: rep.Status, Chat: rep.Chat, FixedTree: fixedTree, Resumed: rep.Resumed, FinishedAt: s.d.Now().Unix()})
+func (s *Service) close(ctx context.Context, rep Repair, fixedTree string, r runs.SkillRun) {
+	watch := int64(0)
+	if rep.Status == StatusFixed {
+		watch = Watch
+	}
+	_ = s.d.Q.FinishRepair(ctx, db.FinishRepairParams{ID: rep.ID, Status: rep.Status, Chat: rep.Chat, FixedTree: fixedTree, Resumed: rep.Resumed, FinishedAt: s.d.Now().Unix(), Watch: watch})
 	if rep.Status == StatusDeclined {
 		return
 	}
+	s.report(ctx, rep, r)
 	s.mu.Lock()
 	fs := slices.Clone(s.done)
 	s.mu.Unlock()
@@ -530,7 +638,7 @@ func summary(r runs.SkillRun) string {
 	} else {
 		rules.WriteString("Read runs_get with part bundle, ")
 	}
-	rules.WriteString("fix the skill with skills_save (it answers the check), apply it with skills_apply, then call runs_resume for the run. You hold its lease until you finish.")
+	rules.WriteString("fix the skill with skills_save (it answers the check), apply it with skills_apply, then call runs_resume for the run. You hold its lease until you finish. Last, call repair_verdict with what you found.")
 	out := b.String()
 	if n := maxSummary - rules.Len() - 1; len(out) > n {
 		for n > 0 && !utf8.RuneStart(out[n]) {
