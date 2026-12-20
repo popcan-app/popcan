@@ -8,9 +8,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agentcli/fake"
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/mcpclient"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
@@ -129,5 +131,58 @@ func TestAnAgentCLIReachesTheServersThroughPopcanAlone(t *testing.T) {
 	x.send(t, x.chat(t).ID, "find")
 	if !slices.Contains(listed, "ext__notes__find") || !strings.Contains(text, "found 3 notes") || servers.count() != 1 {
 		t.Fatalf("listed %v, text %q, %d calls", listed, text, servers.count())
+	}
+}
+
+func TestAskMeansEveryCallEvenWithAutoApproval(t *testing.T) {
+	e, x := withServers(t, true)
+	e.set.Ask = agent.AskNever
+	e.asks.always = true
+	e.model.turns = []agent.Response{toolUse("tu_1", "ext__notes__find", `{}`)}
+	run(t, e, "Find my notes")
+	if len(e.asks.asked) != 1 || len(e.asks.passed) != 0 {
+		t.Fatalf("auto-approval passed an ask tool: asked %+v, passed %+v", e.asks.asked, e.asks.passed)
+	}
+	if a := e.asks.asked[0]; !a.OnlyOwner || a.GrantKey != "" {
+		t.Fatalf("a standing grant could cover it: %+v", a)
+	}
+	if x.count() != 1 {
+		t.Fatalf("%d calls", x.count())
+	}
+}
+
+func TestWithoutAskAutoApprovalStillWorks(t *testing.T) {
+	e, x := withServers(t, false)
+	e.set.Ask = agent.AskNever
+	e.model.turns = []agent.Response{toolUse("tu_1", "ext__notes__find", `{}`)}
+	run(t, e, "Find my notes")
+	if len(e.asks.asked) != 0 || x.count() != 1 {
+		t.Fatalf("asked %+v, %d calls", e.asks.asked, x.count())
+	}
+}
+
+func TestAClientChatGuessingAnMCPToolAsksNobody(t *testing.T) {
+	x := &mcpServers{offers: []mcpclient.Offer{{Server: "notes", Tool: "find", Schema: json.RawMessage(`{"type":"object","properties":{}}`), Mutates: true, Ask: true}}}
+	tok := &tokens{live: map[string]auth.Principal{"tok_a": {Kind: "token", TokenID: "tok_a", Name: "Client", Mode: auth.ModeLite, ChatRights: auth.ChatAgent, Scopes: []string{"agent.chat"}}}}
+	e := bareWith(t, false, func(d *agent.Deps) { d.Token = tok.get; d.Box.SetExternal(x) })
+	if _, err := e.svc.Connect(t.Context(), agent.NewConnection{Name: "Main", Provider: agent.ProviderAnthropic, Model: "claude-sonnet-5-5", APIKey: "test-key-main"}); err != nil {
+		t.Fatal(err)
+	}
+	e.set.Scopes = append(e.set.Scopes, toolbox.ExternalScope)
+	e.model.turns = []agent.Response{toolUse("tu_1", "ext__notes__find", `{}`)}
+	cl := agent.Clients{S: e.svc}
+	c := toolbox.Caller{Kind: "token", ID: "tok_a", Lite: true, Can: tok.live["tok_a"].Can, Holds: tok.live["tok_a"].Holds}
+	v, err := cl.Send(t.Context(), c, "", "Find my notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cl.Status(t.Context(), c, v.Chat, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.asks.asked)+len(e.asks.later) != 0 || x.count() != 0 {
+		t.Fatalf("asked %+v %+v, %d calls", e.asks.asked, e.asks.later, x.count())
+	}
+	if slices.ContainsFunc(e.model.seen[0].Tools, func(d agent.ToolDef) bool { return strings.HasPrefix(d.Name, "ext__") }) {
+		t.Fatal("offered to a client's chat")
 	}
 }

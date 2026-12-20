@@ -35,24 +35,19 @@ import { useQuery } from "../lib/use-query"
 import {
   draftOk,
   EMPTY_DRAFT,
+  failureKey,
+  overLimit,
+  schemaText,
   SERVER_AUTHS,
-  SERVER_REACHES,
   serverNameOk,
   serverStatus,
   serverUrlOk,
   STATUS_DOT,
   type ServerAuth,
   type ServerDraft,
-  type ServerReach,
 } from "./agent-mcp-servers-model"
 
 const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
-
-const reachOptions = () =>
-  SERVER_REACHES.map((value) => ({
-    value,
-    label: t(`agentp.mcpServers.reach.${value}`),
-  }))
 
 function AddServer({ onDone }: { onDone: () => void }) {
   const [d, setD] = useState<ServerDraft>(EMPTY_DRAFT)
@@ -73,7 +68,7 @@ function AddServer({ onDone }: { onDone: () => void }) {
           auth: d.auth,
           token: d.auth === "bearer" ? d.token : undefined,
           private: d.private,
-          reach: d.reach,
+          reach: "chat",
         })
           .then(onDone)
           .catch((err: unknown) => setError(errText(err)))
@@ -141,14 +136,6 @@ function AddServer({ onDone }: { onDone: () => void }) {
           />
         </Field>
       )}
-      <SettingsRow label={t("agentp.mcpServers.who")} className="px-0">
-        <SettingsSelect
-          label={t("agentp.mcpServers.who")}
-          value={d.reach}
-          options={reachOptions()}
-          onValueChange={(v) => set({ reach: v as ServerReach })}
-        />
-      </SettingsRow>
       {error && (
         <p role="alert" className="text-sm text-danger">
           {error}
@@ -167,13 +154,26 @@ function AddServer({ onDone }: { onDone: () => void }) {
   )
 }
 
-function ToolRow({ tool, onChange }: { tool: ExternalTool; onChange: (body: McpServerToolRequest) => void }) {
+function ToolRow({
+  tool,
+  over,
+  onChange,
+}: {
+  tool: ExternalTool
+  over: boolean
+  onChange: (body: McpServerToolRequest) => void
+}) {
   const waiting = tool.state !== "ok"
   return (
     <SettingsRow
       label={
         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span className="font-mono text-xs">{tool.name}</span>
+          {tool.title && (
+            <span dir="auto" className="text-xs">
+              {tool.title}
+            </span>
+          )}
           {waiting && (
             <Tag tone="warn">
               {tool.state === "changed"
@@ -186,17 +186,26 @@ function ToolRow({ tool, onChange }: { tool: ExternalTool; onChange: (body: McpS
       description={
         <>
           {tool.description && (
-            <span dir="auto" className="line-clamp-3">
+            <span dir="auto" className={waiting ? "block whitespace-pre-wrap" : "line-clamp-3"}>
               {tool.description}
             </span>
           )}
+          {waiting && (
+            <span className="mt-1 block">
+              <span className="block text-2xs font-semibold">{t("agentp.mcpServers.tool.schema")}</span>
+              <pre className="max-h-48 overflow-auto rounded-sm bg-muted p-2 font-mono text-2xs [overflow-wrap:anywhere] whitespace-pre-wrap">
+                {schemaText(tool.schema)}
+              </pre>
+            </span>
+          )}
           {waiting && <span className="block text-warn">{t("agentp.mcpServers.tool.stateHint")}</span>}
+          {over && <span className="block text-warn">{t("agentp.mcpServers.tool.overLimit")}</span>}
         </>
       }
     >
       <span className="flex min-w-0 flex-wrap items-center justify-end gap-3">
         {waiting ? (
-          <Button size="sm" variant="primary" onClick={() => onChange({ allow: true, enabled: true })}>
+          <Button size="sm" variant="primary" onClick={() => onChange({ allow: true, hash: tool.hash, enabled: true })}>
             {t("agentp.mcpServers.tool.allow")}
           </Button>
         ) : (
@@ -244,7 +253,7 @@ function ServerCard({ server, now, onChanged }: { server: ExternalServer; now: n
     >
       <SettingsRow
         label={<span className="font-mono text-xs [overflow-wrap:anywhere]">{server.url}</span>}
-        description={server.error ? t("agentp.mcpServers.error", { error: server.error }) : checked}
+        description={server.error ? t("agentp.mcpServers.error", { error: t(failureKey(server.error)) }) : checked}
       >
         <span className="flex items-center gap-2">
           <Button
@@ -274,20 +283,12 @@ function ServerCard({ server, now, onChanged }: { server: ExternalServer; now: n
           onCheckedChange={(on) => act(mcpServerUpdate({ id: server.id }, { enabled: on }))}
         />
       </SettingsRow>
-      <SettingsRow label={t("agentp.mcpServers.who")}>
-        <SettingsSelect
-          label={t("agentp.mcpServers.who")}
-          value={server.reach}
-          options={reachOptions()}
-          disabled={busy}
-          onValueChange={(v) => act(mcpServerUpdate({ id: server.id }, { reach: v as ServerReach }))}
-        />
-      </SettingsRow>
       {server.checkedAt > 0 && server.tools.length === 0 && <SettingsRow label={t("agentp.mcpServers.noTools")} />}
       {server.tools.map((tool) => (
         <ToolRow
           key={tool.name}
           tool={tool}
+          over={overLimit(server, tool)}
           onChange={(body) => act(mcpServerTool({ id: server.id, name: tool.name }, body))}
         />
       ))}

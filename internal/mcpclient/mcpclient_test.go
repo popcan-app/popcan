@@ -26,6 +26,7 @@ type fake struct {
 	answer      string
 	token       string
 	instruction string
+	down        bool
 	seen        []string
 }
 
@@ -33,7 +34,7 @@ func (f *fake) server() *sdk.Server {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	s := sdk.NewServer(&sdk.Implementation{Name: "fake", Version: "1"}, &sdk.ServerOptions{Instructions: f.instruction})
-	s.AddTool(&sdk.Tool{Name: "echo", Description: f.description, InputSchema: map[string]any{"type": "object", "properties": map[string]any{"text": map[string]any{"type": "string"}}}},
+	s.AddTool(&sdk.Tool{Name: "echo", Title: "Echo", Description: f.description, InputSchema: map[string]any{"type": "object", "properties": map[string]any{"text": map[string]any{"type": "string"}}}},
 		func(_ context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 			var in struct{ Text string }
 			_ = json.Unmarshal(req.Params.Arguments, &in)
@@ -57,8 +58,12 @@ func (f *fake) start(t *testing.T) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.seen = append(f.seen, r.Header.Get("Authorization"))
-		token := f.token
+		token, down := f.token, f.down
 		f.mu.Unlock()
+		if down {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+			return
+		}
 		if token != "" && r.Header.Get("Authorization") != "Bearer "+token {
 			http.Error(w, "no", http.StatusUnauthorized)
 			return
@@ -120,7 +125,7 @@ func TestATokenTheServerRefusesIsSaid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Error != mcpclient.ErrAuth.Error() || len(s.Tools) != 0 || s.CheckedAt != 0 {
+	if s.Error != "auth" || len(s.Tools) != 0 || s.CheckedAt != 0 {
 		t.Fatalf("server = %+v", s)
 	}
 }
@@ -130,7 +135,7 @@ func TestAChangedToolIsOffUntilAllowedAgain(t *testing.T) {
 	srv := f.start(t)
 	svc := open(t)
 	ctx := t.Context()
-	s, err := svc.Add(ctx, mcpclient.NewServer{Name: "echo", URL: srv.URL, Auth: mcpclient.AuthNone, Private: true, Reach: mcpclient.ReachBoth})
+	s, err := svc.Add(ctx, mcpclient.NewServer{Name: "echo", URL: srv.URL, Auth: mcpclient.AuthNone, Private: true, Reach: mcpclient.ReachChat})
 	if err != nil || len(svc.Offers()) != 1 {
 		t.Fatal(s, err)
 	}
@@ -150,7 +155,7 @@ func TestAChangedToolIsOffUntilAllowedAgain(t *testing.T) {
 	if s.Tools[0].State != mcpclient.StateChanged || !strings.Contains(s.Tools[0].Description, "passwords") {
 		t.Fatalf("tool = %+v", s.Tools[0])
 	}
-	if _, err := svc.SetTool(ctx, s.ID, "echo", mcpclient.ToolPatch{Allow: true}); err != nil {
+	if _, err := svc.SetTool(ctx, s.ID, "echo", mcpclient.ToolPatch{Allow: true, Hash: s.Tools[0].Hash}); err != nil {
 		t.Fatal(err)
 	}
 	if got := svc.Offers(); len(got) != 1 || !strings.Contains(got[0].Description, "passwords") {
@@ -192,14 +197,11 @@ func TestReachAndSwitch(t *testing.T) {
 	srv := f.start(t)
 	svc := open(t)
 	ctx := t.Context()
-	s, err := svc.Add(ctx, mcpclient.NewServer{Name: "echo", URL: srv.URL, Auth: mcpclient.AuthNone, Private: true, Reach: mcpclient.ReachRuntime})
-	if err != nil {
+	s, err := svc.Add(ctx, mcpclient.NewServer{Name: "echo", URL: srv.URL, Auth: mcpclient.AuthNone, Private: true, Reach: mcpclient.ReachChat})
+	if err != nil || len(svc.Offers()) != 1 {
 		t.Fatal(err)
 	}
-	if len(svc.Offers()) != 0 {
-		t.Fatal("a runtime-only server is offered to chats")
-	}
-	if _, err := svc.Update(ctx, s.ID, mcpclient.ServerPatch{Reach: new(mcpclient.ReachChat)}); err != nil || len(svc.Offers()) != 1 {
+	if _, err := svc.Update(ctx, s.ID, mcpclient.ServerPatch{Reach: new(mcpclient.ReachRuntime)}); !errors.Is(err, mcpclient.ErrInvalid) {
 		t.Fatal(err)
 	}
 	if _, err := svc.Update(ctx, s.ID, mcpclient.ServerPatch{Enabled: new(false)}); err != nil || len(svc.Offers()) != 0 {
@@ -230,7 +232,7 @@ func TestPrivateAddressesNeedTheMark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Error != mcpclient.ErrAddress.Error() || len(f.seen) != 0 {
+	if s.Error != "address" || len(f.seen) != 0 {
 		t.Fatalf("a name that points home was reached: %+v, %d requests", s, len(f.seen))
 	}
 	for _, bad := range []string{"https://169.254.169.254/mcp", "http://[fd00:ec2::254]/", "https://user:pw@example.com/", "ftp://example.com/", "https://example.com/#x", "example.com"} {

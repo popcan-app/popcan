@@ -637,7 +637,6 @@ type job struct {
 	steps    int
 	spent    int64
 	skill    atomic.Bool
-	// external counts the calls of the owner's MCP servers in this run.
 	mcpCalls atomic.Int32
 }
 
@@ -686,7 +685,7 @@ func (j *job) perform(ctx context.Context, name string, args json.RawMessage) (r
 		}
 		return toolbox.Result{Text: err.Error()}, true, nil
 	}
-	if t, ok := j.s.d.Box.Find(name); ok && t.Group == toolbox.GroupExternal {
+	if t, ok := j.s.d.Box.Find(name); ok && t.Group == toolbox.GroupExternal && j.caller.ReachesExternal() {
 		if j.s.overBudget(ctx, j.st) {
 			return toolbox.Result{Text: ErrBudget.Error()}, true, nil
 		}

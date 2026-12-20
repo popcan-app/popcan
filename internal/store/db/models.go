@@ -762,6 +762,7 @@ type McpServerTool struct {
 	Enabled      int64
 	Mutates      int64
 	Ask          int64
+	Title        string
 }
 
 type ModelRole struct {

@@ -8319,6 +8319,16 @@
             "type": "boolean"
           },
           "error": {
+            "enum": [
+              "address",
+              "url",
+              "reach",
+              "auth",
+              "too-large",
+              "answer",
+              "timeout",
+              "failed"
+            ],
             "type": "string"
           },
           "id": {
@@ -8376,12 +8386,20 @@
           "enabled": {
             "type": "boolean"
           },
+          "hash": {
+            "description": "Send it back with allow: only this version is allowed",
+            "type": "string"
+          },
           "mutates": {
             "description": "The owner's word that the tool changes something; Popcan cannot know",
             "type": "boolean"
           },
           "name": {
             "type": "string"
+          },
+          "offered": {
+            "description": "Chats get it now; false for a tool that is off, waits for the owner, or is past the limit of tools chats get",
+            "type": "boolean"
           },
           "schema": {},
           "state": {
@@ -8392,16 +8410,22 @@
               "changed"
             ],
             "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         },
         "required": [
           "name",
+          "title",
           "description",
           "schema",
+          "hash",
           "enabled",
           "mutates",
           "ask",
-          "state"
+          "state",
+          "offered"
         ],
         "type": "object"
       },
@@ -12896,10 +12920,9 @@
             "type": "boolean"
           },
           "reach": {
+            "description": "Skills cannot use MCP servers yet",
             "enum": [
-              "chat",
-              "runtime",
-              "both"
+              "chat"
             ],
             "type": "string"
           },
@@ -12925,7 +12948,7 @@
         "additionalProperties": false,
         "properties": {
           "allow": {
-            "description": "Take the tool as the server describes it now",
+            "description": "Take the tool in the version hash names",
             "type": "boolean"
           },
           "ask": {
@@ -12933,6 +12956,11 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "hash": {
+            "description": "The hash of the version the owner read; needed with allow",
+            "maxLength": 64,
+            "type": "string"
           },
           "mutates": {
             "type": "boolean"
@@ -12951,9 +12979,7 @@
           },
           "reach": {
             "enum": [
-              "chat",
-              "runtime",
-              "both"
+              "chat"
             ],
             "type": "string"
           }
@@ -23487,7 +23513,7 @@
             ]
           }
         ],
-        "summary": "MCP servers the owner added for chats, with their tools; tokens are never returned",
+        "summary": "MCP servers the owner added for chats, with their tools; tokens are never returned (owner only: addresses may hold secrets)",
         "tags": [
           "MCP servers"
         ]

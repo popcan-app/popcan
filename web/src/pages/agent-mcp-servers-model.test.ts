@@ -1,6 +1,28 @@
 import { describe, expect, test } from "bun:test"
 import type { ExternalServer } from "../api/api.gen"
-import { draftOk, EMPTY_DRAFT, serverNameOk, serverStatus, serverUrlOk } from "./agent-mcp-servers-model"
+import {
+  draftOk,
+  EMPTY_DRAFT,
+  failureKey,
+  overLimit,
+  schemaText,
+  serverNameOk,
+  serverStatus,
+  serverUrlOk,
+} from "./agent-mcp-servers-model"
+
+const tool = {
+  name: "find",
+  title: "",
+  description: "",
+  schema: {},
+  hash: "h1",
+  enabled: true,
+  mutates: true,
+  ask: true,
+  state: "ok" as const,
+  offered: true,
+}
 
 const server = (over: Partial<ExternalServer>): ExternalServer => ({
   id: "mcps_1",
@@ -37,18 +59,31 @@ describe("MCP servers", () => {
   })
 
   test("says what a server needs", () => {
-    const tool = {
-      name: "find",
-      description: "",
-      schema: {},
-      enabled: true,
-      mutates: true,
-      ask: true,
-    }
-    expect(serverStatus(server({ enabled: false, error: "x" }))).toBe("off")
-    expect(serverStatus(server({ error: "the MCP server cannot be reached" }))).toBe("error")
+    expect(serverStatus(server({ enabled: false, error: "reach" }))).toBe("off")
+    expect(serverStatus(server({ error: "reach" }))).toBe("error")
     expect(serverStatus(server({ checkedAt: 0 }))).toBe("never")
     expect(serverStatus(server({ tools: [{ ...tool, state: "changed" }] }))).toBe("waiting")
     expect(serverStatus(server({ tools: [{ ...tool, state: "ok" }] }))).toBe("ok")
+  })
+
+  test("names every failure with a string of its own", () => {
+    expect(failureKey("auth")).toBe("agentp.mcpServers.failure.auth")
+    expect(failureKey("too-large")).toBe("agentp.mcpServers.failure.tooLarge")
+    expect(failureKey(undefined)).toBe("agentp.mcpServers.failure.failed")
+  })
+
+  test("says when chats do not get a tool past the limit", () => {
+    expect(overLimit(server({}), { ...tool, offered: false })).toBe(true)
+    expect(overLimit(server({}), tool)).toBe(false)
+    expect(overLimit(server({ enabled: false }), { ...tool, offered: false })).toBe(false)
+    expect(overLimit(server({}), { ...tool, enabled: false, offered: false })).toBe(false)
+    expect(overLimit(server({}), { ...tool, state: "new", offered: false })).toBe(false)
+  })
+
+  test("shows the schema the owner allows", () => {
+    expect(schemaText({ type: "object", properties: { q: { type: "string" } } })).toBe(
+      '{\n  "type": "object",\n  "properties": {\n    "q": {\n      "type": "string"\n    }\n  }\n}',
+    )
+    expect(schemaText(undefined)).toBe("{}")
   })
 })

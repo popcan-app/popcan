@@ -20,7 +20,7 @@ A model connection is a name, a provider (`anthropic`, `openai`, `gemini` or `co
 
 ## External agents
 
-The tools of the owner's MCP servers (`toolbox.GroupExternal`, DECISIONS 195) are listed for the owner's own chats, tasks and repairs, never for a client's chat or a lite token, so an agent CLI sees them as tools of Popcan's one run endpoint. `perform` checks the daily budget before each such call and allows `MaxExternalCalls` of them per run; a tool the owner wants to be asked about is `Risky`, and in a chat an event started a tool marked as changing things always asks the owner.
+The tools of the owner's MCP servers (`toolbox.GroupExternal`, DECISIONS 195) are listed for the owner's own chats, tasks and repairs, never for a client's chat or a lite token, so an agent CLI sees them as tools of Popcan's one run endpoint. `perform` checks the daily budget before each such call and allows `MaxExternalCalls` of them per run; a tool the owner wants to be asked about is `Risky` and asks on every call, past the automatic approvals and without a standing grant (`OnlyOwner`, DECISIONS 199); in a chat an event started a tool marked as changing things always asks the owner. A chat whose caller cannot reach these tools (a client's chat) is never asked about one and spends none of the run's calls.
 
 A connection of kind `external` runs a published agent CLI in its own container instead of the built-in loop (`internal/agentcli`, DECISIONS 92). Both engines share one `job`: `next` checks the step limit and the daily budget, `used` records tokens, `perform` runs a tool with the same caller, scopes, approvals, leases and deadline. The CLI calls tools through a token of that one run; what it says about its tools is display only, what ran is decided by `perform`.
 

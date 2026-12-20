@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
@@ -17,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/calls"
 	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/mcpclient"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/signin"
@@ -193,6 +195,9 @@ type Box struct {
 	obs       *observer
 	mask      *signin.Mask
 	external  External
+	extMu     sync.Mutex
+	extOffers []mcpclient.Offer
+	extTools  []Tool
 }
 
 func New(tools ...Tool) (*Box, error) {
@@ -306,7 +311,7 @@ func (b *Box) List(c Caller, groups ...string) []Tool {
 			out = append(out, v)
 		}
 	}
-	if slices.Contains(groups, GroupExternal) && c.external() {
+	if slices.Contains(groups, GroupExternal) && c.ReachesExternal() {
 		for _, t := range b.externalTools() {
 			if c.allowed(t) {
 				out = append(out, t)
@@ -349,7 +354,7 @@ func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMess
 	t, ok := b.Find(name)
 	switch {
 	case ok && t.Group == GroupExternal:
-		ok = c.external()
+		ok = c.ReachesExternal()
 	case ok:
 		t, ok = c.offered(t)
 	case c.Lite:
@@ -367,7 +372,7 @@ func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMess
 	if len(args) > MaxArgsBytes {
 		return Result{}, ErrArgs
 	}
-	if t.Function == "" {
+	if t.Function == "" && t.Group != GroupExternal {
 		if c.Lite || !b.takesWork[t.Name] {
 			args = withoutWork(args)
 		}

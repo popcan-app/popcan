@@ -1875,3 +1875,19 @@ A review of 197 found that its promises did not hold in four places. This entry 
 - **Plain daily and weekly use the whole period.** 197's formula put every `daily` without a time between 00:00 and 00:30, and every `weekly` on Monday in that half hour, while the panel calls it "Any time, spread out". A plain `daily` now takes its time of day from the hash, and a plain `weekly` its weekday and time of day. `around` and `window service` keep 197's spread. This departs from the plan's `spread = min(period/6, 30m)` for these two cases only.
 - **Daily service time among weekly windows.** With `upkeep.every` weekly, a `daily window service` task ran once a week. It now runs each day at the window's time of day, and inside the window on the window's day.
 - **Messages.** A prompt task with `every` under 15 minutes is refused with `ErrPromptTooOften` ("a prompt task may not repeat more often than every 15 minutes"), not with the agents' message, since the owner gets it too. The agent's rules say "on a schedule" instead of "on a cron schedule".
+
+## 199. External MCP tools: what the review of 195 changed (2026-12-20, amends 195)
+
+A review of 195 found places where the owner's word or the stated limits did not hold. Each is fixed with a test first.
+
+- **`ask` means every call.** A tool set to ask waits for the owner in the Inbox on every call: the automatic approvals (`approvals.auto`) do not pass it, and it takes no standing grant (`OnlyOwner`, no grant key), so "Allow always" for a tool name cannot carry over to another server later added under the same name.
+- **Only what the owner added is allowed by itself.** The listing made while the owner adds a server is allowed as it is; a first listing that works only later (the server was down, the token wrong) waits for the owner like a new tool. This keeps §1.4 of the plan: widening never applies itself.
+- **The owner allows the version they read.** The panel shows a waiting tool's name, title, description and schema, and `allow` carries the hash of that version; any other version is refused (`ErrChanged`, 409). The title is stored (migration 00315). Before, `allow` took whatever the last listing held and the schema was never shown.
+- **Addresses are owner only.** `mcp-servers` (GET) now needs the owner session too: hosted servers often carry a secret in the address.
+- **Bounded tool set.** Chats get at most 32 external tools and 64 KiB of their descriptions and schemas, by server and tool name; the panel marks a tool past the limit. Some model APIs take at most 128 tools per request, and every tool is paid for on every step. The toolbox builds the tools again only when the offers change.
+- **Arguments reach the server whole.** `device` and `work`, which the toolbox strips from Popcan's own tools, pass to an external tool unchanged.
+- **A client's chat is never asked about an external tool.** `approve` and the per-run call count skip a caller that cannot reach them (`Caller.ReachesExternal`); before, a client chat with the agent's rights could post Inbox items by guessing a name. 195 wrongly said only the built-in agent's caller holds `mcp.external`: client chats with the agent's rights hold it too, and the caller check is what keeps them out.
+- **Limits as stated.** The 4 MiB listing cap and the 1 MiB call cap count every response of one session together, not each page. A result of exactly the cap no longer panics in `CleanResult`. A refused token is told by HTTP 401 or 403 alone, never by words in an error.
+- **Errors in the panel's words.** A failed check is stored as a code the panel names through translations.
+- **Skills cannot be picked yet.** `reach` takes `chat` only until `mcp.call` lands (T14); the panel no longer offers "Skills", which would have hidden a server from everything.
+- **Numbers.** 195 used migration 00313 and was placed in Agent → Connections, not a separate Settings page; it did not say so.

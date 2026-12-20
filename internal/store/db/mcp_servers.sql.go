@@ -102,7 +102,7 @@ func (q *Queries) InsertMCPServer(ctx context.Context, arg InsertMCPServerParams
 }
 
 const listAllMCPServerTools = `-- name: ListAllMCPServerTools :many
-SELECT server_id, name, description, schema, hash, approved_hash, enabled, mutates, ask FROM mcp_server_tools ORDER BY server_id, name
+SELECT server_id, name, description, schema, hash, approved_hash, enabled, mutates, ask, title FROM mcp_server_tools ORDER BY server_id, name
 `
 
 func (q *Queries) ListAllMCPServerTools(ctx context.Context) ([]McpServerTool, error) {
@@ -124,6 +124,7 @@ func (q *Queries) ListAllMCPServerTools(ctx context.Context) ([]McpServerTool, e
 			&i.Enabled,
 			&i.Mutates,
 			&i.Ask,
+			&i.Title,
 		); err != nil {
 			return nil, err
 		}
@@ -139,7 +140,7 @@ func (q *Queries) ListAllMCPServerTools(ctx context.Context) ([]McpServerTool, e
 }
 
 const listMCPServerTools = `-- name: ListMCPServerTools :many
-SELECT server_id, name, description, schema, hash, approved_hash, enabled, mutates, ask FROM mcp_server_tools WHERE server_id = ? ORDER BY name
+SELECT server_id, name, description, schema, hash, approved_hash, enabled, mutates, ask, title FROM mcp_server_tools WHERE server_id = ? ORDER BY name
 `
 
 func (q *Queries) ListMCPServerTools(ctx context.Context, serverID string) ([]McpServerTool, error) {
@@ -161,6 +162,7 @@ func (q *Queries) ListMCPServerTools(ctx context.Context, serverID string) ([]Mc
 			&i.Enabled,
 			&i.Mutates,
 			&i.Ask,
+			&i.Title,
 		); err != nil {
 			return nil, err
 		}
@@ -279,9 +281,10 @@ func (q *Queries) UpdateMCPServer(ctx context.Context, arg UpdateMCPServerParams
 }
 
 const upsertMCPServerTool = `-- name: UpsertMCPServerTool :exec
-INSERT INTO mcp_server_tools (server_id, name, description, schema, hash, approved_hash, enabled, mutates, ask)
-VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1)
+INSERT INTO mcp_server_tools (server_id, name, title, description, schema, hash, approved_hash, enabled, mutates, ask)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1)
 ON CONFLICT (server_id, name) DO UPDATE SET
+  title = excluded.title,
   description = excluded.description,
   schema = excluded.schema,
   hash = excluded.hash
@@ -290,6 +293,7 @@ ON CONFLICT (server_id, name) DO UPDATE SET
 type UpsertMCPServerToolParams struct {
 	ServerID     string
 	Name         string
+	Title        string
 	Description  string
 	Schema       string
 	Hash         string
@@ -301,6 +305,7 @@ func (q *Queries) UpsertMCPServerTool(ctx context.Context, arg UpsertMCPServerTo
 	_, err := q.db.ExecContext(ctx, upsertMCPServerTool,
 		arg.ServerID,
 		arg.Name,
+		arg.Title,
 		arg.Description,
 		arg.Schema,
 		arg.Hash,

@@ -1,10 +1,8 @@
-import type { ExternalServer } from "../api/api.gen"
+import type { ExternalServer, ExternalTool } from "../api/api.gen"
 
 export type ServerAuth = ExternalServer["auth"]
-export type ServerReach = ExternalServer["reach"]
 
 export const SERVER_AUTHS: readonly ServerAuth[] = ["none", "bearer"]
-export const SERVER_REACHES: readonly ServerReach[] = ["chat", "runtime", "both"]
 
 export interface ServerDraft {
   name: string
@@ -12,7 +10,6 @@ export interface ServerDraft {
   auth: ServerAuth
   token: string
   private: boolean
-  reach: ServerReach
 }
 
 export const EMPTY_DRAFT: ServerDraft = {
@@ -21,7 +18,6 @@ export const EMPTY_DRAFT: ServerDraft = {
   auth: "none",
   token: "",
   private: false,
-  reach: "chat",
 }
 
 export function serverNameOk(name: string): boolean {
@@ -60,4 +56,29 @@ export const STATUS_DOT: Record<ServerStatus, "ok" | "warn" | "error" | "off"> =
   error: "error",
   waiting: "warn",
   ok: "ok",
+}
+
+const FAILURES = {
+  address: "address",
+  url: "url",
+  reach: "reach",
+  auth: "auth",
+  "too-large": "tooLarge",
+  answer: "answer",
+  timeout: "timeout",
+  failed: "failed",
+} as const
+
+type Failure = (typeof FAILURES)[keyof typeof FAILURES]
+
+export function failureKey(code: ExternalServer["error"]): `agentp.mcpServers.failure.${Failure}` {
+  return `agentp.mcpServers.failure.${code ? FAILURES[code] : "failed"}`
+}
+
+export function overLimit(s: Pick<ExternalServer, "enabled">, tool: ExternalTool): boolean {
+  return s.enabled && tool.enabled && tool.state === "ok" && !tool.offered
+}
+
+export function schemaText(schema: unknown): string {
+  return JSON.stringify(schema ?? {}, null, 2)
 }

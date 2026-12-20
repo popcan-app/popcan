@@ -1,6 +1,7 @@
 package toolbox
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -14,19 +15,16 @@ import (
 )
 
 const (
-	// GroupExternal holds the tools of MCP servers the owner added. Only the owner's own agent chats ask for it.
 	GroupExternal  = "external"
 	ExternalScope  = "mcp.external"
 	ExternalPrefix = "ext__"
 )
 
-// External is where the tools of the owner's MCP servers come from.
 type External interface {
 	Offers() []mcpclient.Offer
 	Call(ctx context.Context, server, tool string, args json.RawMessage) (string, error)
 }
 
-// SetExternal adds the tools of the owner's MCP servers.
 func (b *Box) SetExternal(x External) { b.external = x }
 
 // ExternalName is the tool name of a server's tool, at most MaxFunctionName long and the same while both names are.
@@ -40,8 +38,7 @@ func ExternalName(server, tool string) string {
 	return ExternalPrefix + server + functionSep + tool[:keep] + "-" + hex.EncodeToString(sum[:])[:nameHash]
 }
 
-// external says whether the caller is the owner's own agent, the only one that reaches the owner's MCP servers.
-func (c Caller) external() bool {
+func (c Caller) ReachesExternal() bool {
 	return c.Kind == "agent" && !c.Lite && c.Client == ""
 }
 
@@ -50,12 +47,22 @@ func (b *Box) externalTools() []Tool {
 		return nil
 	}
 	offers := b.external.Offers()
+	b.extMu.Lock()
+	defer b.extMu.Unlock()
+	if b.extTools != nil && slices.EqualFunc(offers, b.extOffers, sameOffer) {
+		return b.extTools
+	}
 	out := make([]Tool, 0, len(offers))
 	for _, o := range offers {
 		out = append(out, externalTool(b.external, o))
 	}
 	slices.SortFunc(out, func(a, b Tool) int { return strings.Compare(a.Name, b.Name) })
-	return slices.CompactFunc(out, func(a, b Tool) bool { return a.Name == b.Name })
+	b.extOffers, b.extTools = offers, slices.CompactFunc(out, func(a, b Tool) bool { return a.Name == b.Name })
+	return b.extTools
+}
+
+func sameOffer(a, b mcpclient.Offer) bool {
+	return a.Server == b.Server && a.Tool == b.Tool && a.Description == b.Description && a.Mutates == b.Mutates && a.Ask == b.Ask && bytes.Equal(a.Schema, b.Schema)
 }
 
 func (b *Box) findExternal(name string) (Tool, bool) {

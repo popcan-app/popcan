@@ -133,3 +133,29 @@ func TestAWithdrawnToolIsGone(t *testing.T) {
 		t.Fatalf("withdrawn tool: %v", err)
 	}
 }
+
+func TestExternalArgumentsReachTheServerWhole(t *testing.T) {
+	x := &fakeExternal{offers: []mcpclient.Offer{{Server: "home", Tool: "turn_on", Schema: json.RawMessage(`{"type":"object","properties":{"device":{"type":"string"},"work":{"type":"string"}},"required":["device"]}`)}}}
+	b := externalBox(t, x)
+	agent := toolbox.Caller{Kind: "agent", ID: "builtin", Can: all}
+	if _, err := b.Call(t.Context(), agent, "ext__home__turn_on", json.RawMessage(`{"device":"porch","work":"lights"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if len(x.calls) != 1 || x.calls[0] != `home/turn_on {"device":"porch","work":"lights"}` {
+		t.Fatalf("calls = %v", x.calls)
+	}
+}
+
+func TestOnlyTheOwnersAgentReachesExternalTools(t *testing.T) {
+	for c, want := range map[*toolbox.Caller]bool{
+		{Kind: "agent", ID: "builtin"}:                true,
+		{Kind: "agent", ID: "builtin", Lite: true}:    false,
+		{Kind: "agent", ID: "tok_1", Client: "tok_1"}: false,
+		{Kind: "token", ID: "tok_1"}:                  false,
+		{Kind: "owner"}:                               false,
+	} {
+		if c.ReachesExternal() != want {
+			t.Errorf("%+v: %v", *c, !want)
+		}
+	}
+}

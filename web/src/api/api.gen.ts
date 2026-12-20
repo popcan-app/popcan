@@ -2178,7 +2178,7 @@ export type ExternalServer = {
   /** Unix seconds of the last listing that worked; 0 before the first */
   checkedAt: number
   enabled: boolean
-  error?: string
+  error?: "address" | "url" | "reach" | "auth" | "too-large" | "answer" | "timeout" | "failed"
   id: string
   /** Short name agents see in tool names */
   name: string
@@ -2194,12 +2194,17 @@ export type ExternalTool = {
   ask: boolean
   description: string
   enabled: boolean
+  /** Send it back with allow: only this version is allowed */
+  hash: string
   /** The owner's word that the tool changes something; Popcan cannot know */
   mutates: boolean
   name: string
+  /** Chats get it now; false for a tool that is off, waits for the owner, or is past the limit of tools chats get */
+  offered: boolean
   schema: unknown
   /** new and changed tools are offered to nobody until the owner allows them */
   state: "ok" | "new" | "changed"
+  title: string
 }
 
 export type Failure = {
@@ -3361,23 +3366,26 @@ export type McpServerAddRequest = {
   name: string
   /** Let the server's own address be on the home network */
   private?: boolean
-  reach: "chat" | "runtime" | "both"
+  /** Skills cannot use MCP servers yet */
+  reach: "chat"
   token?: string
   url: string
 }
 
 export type McpServerToolRequest = {
-  /** Take the tool as the server describes it now */
+  /** Take the tool in the version hash names */
   allow?: boolean
   ask?: boolean
   enabled?: boolean
+  /** The hash of the version the owner read; needed with allow */
+  hash?: string
   mutates?: boolean
 }
 
 export type McpServerUpdateRequest = {
   enabled?: boolean
   private?: boolean
-  reach?: "chat" | "runtime" | "both"
+  reach?: "chat"
 }
 
 export type Meta = {
@@ -7183,7 +7191,7 @@ export function mcpServerUpdate(params: { id: string }, body: McpServerUpdateReq
   return request<ExternalServer>("PATCH", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 
-/** MCP servers the owner added for chats, with their tools; tokens are never returned */
+/** MCP servers the owner added for chats, with their tools; tokens are never returned (owner only: addresses may hold secrets) */
 export function mcpServers(options?: RequestOptions): Promise<ExternalServer[]> {
   return request<ExternalServer[]>("GET", `/api/v1/agent/mcp-servers`, undefined, undefined, options)
 }

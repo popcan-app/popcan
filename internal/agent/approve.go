@@ -127,6 +127,9 @@ func outlives(tool string, args json.RawMessage) bool {
 func (s *Service) approve(ctx context.Context, st Settings, l *live, caller toolbox.Caller, name string, args json.RawMessage) error {
 	chat := l.chat
 	t, ok := s.d.Box.Find(name)
+	if ok && t.Group == toolbox.GroupExternal && !caller.ReachesExternal() {
+		return nil
+	}
 	// A schedule and an app outlive the chat, so a message may not plant one, nor change something through the owner's MCP servers.
 	plants := chat.Event != "" && (outlives(t.Name, args) || t.Group == toolbox.GroupExternal && t.Mutates)
 	title, assisted := "", false
@@ -149,6 +152,12 @@ func (s *Service) approve(ctx context.Context, st Settings, l *live, caller tool
 	}
 	if chat.Source == SourceTask {
 		a.Body = "Task: " + chat.Title
+	}
+	if t.Asks {
+		a.GrantKey, a.OnlyOwner = "", true
+		if ask == AskNever {
+			ask = AskInbox
+		}
 	}
 	if chat.Event != "" {
 		// Whoever sent what started this chat had a say in its steps, so no standing answer covers them.

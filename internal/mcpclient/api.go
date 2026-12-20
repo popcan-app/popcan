@@ -18,7 +18,7 @@ func errHTTP(err error) error {
 		return huma.Error404NotFound(err.Error())
 	case errors.Is(err, ErrInvalid), errors.Is(err, ErrURL), errors.Is(err, ErrAddress):
 		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, ErrTooMany), errors.Is(err, ErrTaken):
+	case errors.Is(err, ErrTooMany), errors.Is(err, ErrTaken), errors.Is(err, ErrChanged):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, ErrReach), errors.Is(err, ErrAuth), errors.Is(err, ErrTooLarge), errors.Is(err, ErrAnswer), errors.Is(err, ErrTimeout):
 		return huma.Error502BadGateway(err.Error())
@@ -37,8 +37,11 @@ type serverOut struct{ Body ExternalServer }
 
 func Register(s *api.Server, svc *Service) {
 	tags := []string{"MCP servers"}
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-servers", Method: http.MethodGet, Path: "/api/v1/agent/mcp-servers", Summary: "MCP servers the owner added for chats, with their tools; tokens are never returned", Tags: tags}, "settings.read"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-servers", Method: http.MethodGet, Path: "/api/v1/agent/mcp-servers", Summary: "MCP servers the owner added for chats, with their tools; tokens are never returned (owner only: addresses may hold secrets)", Tags: tags}, "settings.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body []ExternalServer }, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
 			l, err := svc.List(ctx)
 			return &struct{ Body []ExternalServer }{Body: l}, errHTTP(err)
 		})
@@ -50,7 +53,7 @@ func Register(s *api.Server, svc *Service) {
 				Auth    string `json:"auth" enum:"none,bearer"`
 				Token   string `json:"token,omitempty" maxLength:"4096"`
 				Private bool   `json:"private,omitempty" doc:"Let the server's own address be on the home network"`
-				Reach   string `json:"reach" enum:"chat,runtime,both"`
+				Reach   string `json:"reach" enum:"chat" doc:"Skills cannot use MCP servers yet"`
 			}
 		},
 		) (*serverOut, error) {
@@ -69,7 +72,7 @@ func Register(s *api.Server, svc *Service) {
 			ID   string `path:"id" maxLength:"40"`
 			Body struct {
 				Enabled *bool   `json:"enabled,omitempty"`
-				Reach   *string `json:"reach,omitempty" enum:"chat,runtime,both"`
+				Reach   *string `json:"reach,omitempty" enum:"chat"`
 				Private *bool   `json:"private,omitempty"`
 			}
 		},
@@ -115,10 +118,11 @@ func Register(s *api.Server, svc *Service) {
 			ID   string `path:"id" maxLength:"40"`
 			Name string `path:"name" maxLength:"64"`
 			Body struct {
-				Enabled *bool `json:"enabled,omitempty"`
-				Mutates *bool `json:"mutates,omitempty"`
-				Ask     *bool `json:"ask,omitempty"`
-				Allow   bool  `json:"allow,omitempty" doc:"Take the tool as the server describes it now"`
+				Enabled *bool  `json:"enabled,omitempty"`
+				Mutates *bool  `json:"mutates,omitempty"`
+				Ask     *bool  `json:"ask,omitempty"`
+				Allow   bool   `json:"allow,omitempty" doc:"Take the tool in the version hash names"`
+				Hash    string `json:"hash,omitempty" maxLength:"64" doc:"The hash of the version the owner read; needed with allow"`
 			}
 		},
 		) (*serverOut, error) {
@@ -126,7 +130,7 @@ func Register(s *api.Server, svc *Service) {
 				return nil, err
 			}
 			b := in.Body
-			out, err := svc.SetTool(ctx, in.ID, in.Name, ToolPatch{Enabled: b.Enabled, Mutates: b.Mutates, Ask: b.Ask, Allow: b.Allow})
+			out, err := svc.SetTool(ctx, in.ID, in.Name, ToolPatch{Enabled: b.Enabled, Mutates: b.Mutates, Ask: b.Ask, Allow: b.Allow, Hash: b.Hash})
 			if err != nil {
 				return nil, errHTTP(err)
 			}

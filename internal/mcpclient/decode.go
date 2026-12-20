@@ -22,7 +22,6 @@ const (
 
 var toolName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
-// Tool is what a server says about one of its tools, cleaned. Hash pins all of it.
 type Tool struct {
 	Name        string          `json:"name"`
 	Title       string          `json:"title,omitempty"`
@@ -33,7 +32,6 @@ type Tool struct {
 
 var openObject = json.RawMessage(`{"type":"object","properties":{}}`)
 
-// CleanTools keeps tools with a name every model takes, once each, at most MaxTools, with capped words and schemas.
 func CleanTools(in []*sdk.Tool) []Tool {
 	out := make([]Tool, 0, min(len(in), MaxTools))
 	seen := map[string]bool{}
@@ -67,7 +65,6 @@ func cleanTool(t *sdk.Tool) Tool {
 	return out
 }
 
-// Hash changes whenever a tool's name, title, description or schema does.
 func Hash(t Tool) string {
 	h := sha256.New()
 	for _, part := range []string{t.Name, t.Title, t.Description, string(t.Schema)} {
@@ -77,21 +74,22 @@ func Hash(t Tool) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// CleanResult is the text of a tool's answer: text parts and text resources, capped. Pictures, sound and blobs are
-// left out with a note, and structured content stands in when there is no text.
 func CleanResult(r *sdk.CallToolResult) (text string, failed bool) {
 	if r == nil {
 		return "", true
 	}
 	var b strings.Builder
 	add := func(s string) {
-		if b.Len() >= MaxResult {
+		sep := ""
+		if b.Len() > 0 {
+			sep = "\n\n"
+		}
+		room := MaxResult - b.Len() - len(sep)
+		if room <= 0 {
 			return
 		}
-		if b.Len() > 0 {
-			b.WriteString("\n\n")
-		}
-		b.WriteString(s[:min(len(s), MaxResult-b.Len())])
+		b.WriteString(sep)
+		b.WriteString(s[:min(len(s), room)])
 	}
 	left := 0
 	for _, c := range r.Content {
@@ -121,7 +119,6 @@ func CleanResult(r *sdk.CallToolResult) (text string, failed bool) {
 	return textcap.Clean(b.String(), MaxResult), r.IsError
 }
 
-// DecodeTools reads a tools/list result as the client would.
 func DecodeTools(raw []byte) ([]Tool, error) {
 	if len(raw) > MaxListBytes {
 		return nil, ErrTooLarge
@@ -133,7 +130,6 @@ func DecodeTools(raw []byte) ([]Tool, error) {
 	return CleanTools(r.Tools), nil
 }
 
-// DecodeResult reads a tools/call result as the client would.
 func DecodeResult(raw []byte) (string, bool, error) {
 	if len(raw) > MaxResult+64<<10 {
 		return "", false, ErrTooLarge

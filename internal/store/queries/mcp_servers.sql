@@ -27,9 +27,10 @@ SELECT * FROM mcp_server_tools WHERE server_id = ? ORDER BY name;
 SELECT * FROM mcp_server_tools ORDER BY server_id, name;
 
 -- name: UpsertMCPServerTool :exec
-INSERT INTO mcp_server_tools (server_id, name, description, schema, hash, approved_hash, enabled, mutates, ask)
-VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1)
+INSERT INTO mcp_server_tools (server_id, name, title, description, schema, hash, approved_hash, enabled, mutates, ask)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1)
 ON CONFLICT (server_id, name) DO UPDATE SET
+  title = excluded.title,
   description = excluded.description,
   schema = excluded.schema,
   hash = excluded.hash;

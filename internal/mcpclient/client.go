@@ -41,13 +41,10 @@ const (
 	maxPages     = 8
 )
 
-// Endpoint is one server as the client dials it.
 type Endpoint struct {
-	URL string
-	// Private lets this server's own address be on the home network or this machine.
+	URL     string
 	Private bool
-	// Token is sent as a bearer token when set.
-	Token string
+	Token   string
 }
 
 var metadata = []netip.Addr{netip.MustParseAddr("169.254.169.254"), netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("100.100.100.200")}
@@ -86,7 +83,6 @@ func guard(private bool, refused *atomic.Bool) func(network, address string, _ s
 	}
 }
 
-// CheckURL is the address of a server as it may be saved: https, or plain http only for a private one.
 func CheckURL(raw string, private bool) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || len(raw) > MaxURL {
@@ -111,13 +107,13 @@ func CheckURL(raw string, private bool) (string, error) {
 	return u.String(), nil
 }
 
-// capped sends the token and stops reading an answer past max bytes.
 type capped struct {
 	base    http.RoundTripper
 	token   string
-	max     int64
+	left    atomic.Int64
 	over    atomic.Bool
 	refused atomic.Bool
+	auth    atomic.Bool
 }
 
 func (c *capped) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -130,33 +126,37 @@ func (c *capped) RoundTrip(r *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	res.Body = &limited{r: res.Body, left: c.max, over: &c.over}
+	if res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden {
+		c.auth.Store(true)
+	}
+	res.Body = &limited{r: res.Body, c: c}
 	return res, nil
 }
 
 type limited struct {
-	r    io.ReadCloser
-	left int64
-	over *atomic.Bool
+	r io.ReadCloser
+	c *capped
 }
 
 func (l *limited) Read(p []byte) (int, error) {
-	if l.left <= 0 {
-		l.over.Store(true)
+	left := l.c.left.Load()
+	if left <= 0 {
+		l.c.over.Store(true)
 		return 0, ErrTooLarge
 	}
-	if int64(len(p)) > l.left {
-		p = p[:l.left]
+	if int64(len(p)) > left {
+		p = p[:left]
 	}
 	n, err := l.r.Read(p)
-	l.left -= int64(n)
+	l.c.left.Add(-int64(n))
 	return n, err
 }
 
 func (l *limited) Close() error { return l.r.Close() }
 
 func httpClient(e Endpoint, max int64) (*http.Client, *capped) {
-	cp := &capped{token: e.Token, max: max}
+	cp := &capped{token: e.Token}
+	cp.left.Store(max)
 	d := &net.Dialer{Timeout: 10 * time.Second, Control: guard(e.Private, &cp.refused)}
 	cp.base = &http.Transport{
 		DialContext: d.DialContext, TLSHandshakeTimeout: 10 * time.Second, MaxResponseHeaderBytes: 64 << 10,
@@ -168,12 +168,10 @@ func httpClient(e Endpoint, max int64) (*http.Client, *capped) {
 	}, cp
 }
 
-// Client opens one session per request: nothing of a server is kept between calls but what Popcan stored.
 type Client struct {
 	Version string
 }
 
-// session is one connection to a server and what its transport saw.
 type session struct {
 	*sdk.ClientSession
 	cp *capped
@@ -185,6 +183,8 @@ func (s session) failure(ctx context.Context, err error) error {
 		return ErrTooLarge
 	case s.cp.refused.Load():
 		return ErrAddress
+	case s.cp.auth.Load():
+		return ErrAuth
 	}
 	return failure(ctx, err)
 }
@@ -219,15 +219,12 @@ func failure(ctx context.Context, err error) error {
 		return ErrTooLarge
 	case errors.Is(err, ErrAddress):
 		return ErrAddress
-	case strings.Contains(err.Error(), "401") || strings.Contains(err.Error(), "403") || strings.Contains(strings.ToLower(err.Error()), "unauthorized"):
-		return ErrAuth
 	case errors.Is(err, context.Canceled):
 		return context.Canceled
 	}
 	return ErrReach
 }
 
-// List reads every tool a server offers, cleaned. Server instructions are never read.
 func (c *Client) List(ctx context.Context, e Endpoint) ([]Tool, error) {
 	ctx, cancel := context.WithTimeout(ctx, ListTimeout)
 	defer cancel()
@@ -252,7 +249,6 @@ func (c *Client) List(ctx context.Context, e Endpoint) ([]Tool, error) {
 	return CleanTools(all), nil
 }
 
-// Call runs one tool. A tool that reports an error answers its text with ErrToolError.
 func (c *Client) Call(ctx context.Context, e Endpoint, tool string, args []byte) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
 	defer cancel()

@@ -1,12 +1,15 @@
 package mcpclient
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,6 +25,7 @@ var (
 	ErrTaken    = errors.New("mcpclient: a server with this name exists")
 	ErrOff      = errors.New("mcpclient: this tool is off or changed since the owner allowed it")
 	ErrStorage  = errors.New("mcpclient: storage failed")
+	ErrChanged  = errors.New("mcpclient: the tool changed since it was shown; read it again")
 )
 
 const (
@@ -40,11 +44,13 @@ const (
 	StateChanged = "changed"
 
 	CheckEvery = 30 * time.Minute
+
+	MaxOffered      = 32
+	MaxOfferedBytes = 64 << 10
 )
 
 var serverName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,11}$`)
 
-// ExternalServer is one MCP server as the panel shows it. Its token never leaves the Stash but to the server itself.
 type ExternalServer struct {
 	ID        string         `json:"id"`
 	Name      string         `json:"name" doc:"Short name agents see in tool names"`
@@ -54,22 +60,23 @@ type ExternalServer struct {
 	Reach     string         `json:"reach" enum:"chat,runtime,both"`
 	Enabled   bool           `json:"enabled"`
 	CheckedAt int64          `json:"checkedAt" doc:"Unix seconds of the last listing that worked; 0 before the first"`
-	Error     string         `json:"error,omitempty"`
+	Error     string         `json:"error,omitempty" enum:"address,url,reach,auth,too-large,answer,timeout,failed"`
 	Tools     []ExternalTool `json:"tools"`
 }
 
-// ExternalTool is one tool of a server with the owner's choices for it.
 type ExternalTool struct {
 	Name        string          `json:"name"`
+	Title       string          `json:"title"`
 	Description string          `json:"description"`
 	Schema      json.RawMessage `json:"schema"`
+	Hash        string          `json:"hash" doc:"Send it back with allow: only this version is allowed"`
 	Enabled     bool            `json:"enabled"`
 	Mutates     bool            `json:"mutates" doc:"The owner's word that the tool changes something; Popcan cannot know"`
 	Ask         bool            `json:"ask" doc:"Every call waits for the owner's yes in the Inbox"`
 	State       string          `json:"state" enum:"ok,new,changed" doc:"new and changed tools are offered to nobody until the owner allows them"`
+	Offered     bool            `json:"offered" doc:"Chats get it now; false for a tool that is off, waits for the owner, or is past the limit of tools chats get"`
 }
 
-// Offer is a tool agents may call now.
 type Offer struct {
 	Server      string
 	Tool        string
@@ -98,8 +105,8 @@ type ToolPatch struct {
 	Enabled *bool
 	Mutates *bool
 	Ask     *bool
-	// Allow takes the tool as the server describes it now.
-	Allow bool
+	Allow   bool
+	Hash    string
 }
 
 type Service struct {
@@ -108,9 +115,8 @@ type Service struct {
 	client  *Client
 	now     func() time.Time
 
-	mu     sync.RWMutex
-	offers []Offer
-	// checking serialises listings, so two never write the same rows.
+	mu       sync.RWMutex
+	offers   []Offer
 	checking sync.Mutex
 }
 
@@ -138,10 +144,34 @@ func state(t db.McpServerTool) string {
 	return StateChanged
 }
 
-func toServer(r db.McpServer, tools []db.McpServerTool) ExternalServer {
-	out := ExternalServer{ID: r.ID, Name: r.Name, URL: r.Url, Auth: r.Auth, Private: r.Private != 0, Reach: r.Reach, Enabled: r.Enabled != 0, CheckedAt: r.CheckedAt, Error: r.Error, Tools: []ExternalTool{}}
+var errCodes = map[error]string{ErrAddress: "address", ErrURL: "url", ErrReach: "reach", ErrAuth: "auth", ErrTooLarge: "too-large", ErrAnswer: "answer", ErrTimeout: "timeout"}
+
+func errCode(err error) string {
+	for e, code := range errCodes {
+		if errors.Is(err, e) {
+			return code
+		}
+	}
+	return "failed"
+}
+
+func (s *Service) offered(server, tool string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return slices.ContainsFunc(s.offers, func(o Offer) bool { return o.Server == server && o.Tool == tool })
+}
+
+func (s *Service) toServer(r db.McpServer, tools []db.McpServerTool) ExternalServer {
+	code := r.Error
+	if code != "" && !slices.Contains(slices.Collect(maps.Values(errCodes)), code) {
+		code = "failed"
+	}
+	out := ExternalServer{ID: r.ID, Name: r.Name, URL: r.Url, Auth: r.Auth, Private: r.Private != 0, Reach: r.Reach, Enabled: r.Enabled != 0, CheckedAt: r.CheckedAt, Error: code, Tools: []ExternalTool{}}
 	for _, t := range tools {
-		out.Tools = append(out.Tools, ExternalTool{Name: t.Name, Description: t.Description, Schema: json.RawMessage(t.Schema), Enabled: t.Enabled != 0, Mutates: t.Mutates != 0, Ask: t.Ask != 0, State: state(t)})
+		out.Tools = append(out.Tools, ExternalTool{
+			Name: t.Name, Title: t.Title, Description: t.Description, Schema: json.RawMessage(t.Schema), Hash: t.Hash, Enabled: t.Enabled != 0,
+			Mutates: t.Mutates != 0, Ask: t.Ask != 0, State: state(t), Offered: s.offered(r.Name, t.Name),
+		})
 	}
 	return out
 }
@@ -157,7 +187,7 @@ func (s *Service) List(ctx context.Context) ([]ExternalServer, error) {
 		if err != nil {
 			return nil, ErrStorage
 		}
-		out = append(out, toServer(r, tools))
+		out = append(out, s.toServer(r, tools))
 	}
 	return out, nil
 }
@@ -174,15 +204,13 @@ func (s *Service) Get(ctx context.Context, id string) (ExternalServer, error) {
 	if err != nil {
 		return ExternalServer{}, ErrStorage
 	}
-	return toServer(r, tools), nil
+	return s.toServer(r, tools), nil
 }
 
 func validReach(r string) bool {
-	return slices.Contains([]string{ReachChat, ReachRuntime, ReachBoth}, r)
+	return r == ReachChat
 }
 
-// Add saves a server and lists its tools. The tools of the first listing that works are allowed: the owner adds the
-// server to use them. Every call asks the owner until they say otherwise per tool.
 func (s *Service) Add(ctx context.Context, in NewServer) (ExternalServer, error) {
 	if !serverName.MatchString(in.Name) || !validReach(in.Reach) {
 		return ExternalServer{}, ErrInvalid
@@ -225,7 +253,7 @@ func (s *Service) Add(ctx context.Context, in NewServer) (ExternalServer, error)
 		}
 		return ExternalServer{}, ErrStorage
 	}
-	_ = s.Check(ctx, id)
+	_ = s.check(ctx, id, true)
 	return s.Get(ctx, id)
 }
 
@@ -297,6 +325,9 @@ func (s *Service) SetTool(ctx context.Context, id, name string, p ToolPatch) (Ex
 		t.Ask = b2i(*p.Ask)
 	}
 	if p.Allow {
+		if p.Hash != t.Hash {
+			return ExternalServer{}, ErrChanged
+		}
 		t.ApprovedHash = t.Hash
 	}
 	if err := s.q.SetMCPServerTool(ctx, db.SetMCPServerToolParams{Enabled: t.Enabled, Mutates: t.Mutates, Ask: t.Ask, ApprovedHash: t.ApprovedHash, ServerID: id, Name: name}); err != nil {
@@ -318,9 +349,11 @@ func (s *Service) endpoint(ctx context.Context, r db.McpServer) (Endpoint, error
 	return e, nil
 }
 
-// Check lists a server's tools again. A tool whose words or schema changed stays off until the owner allows it again;
-// a new one waits for the owner, except in the first listing that works.
 func (s *Service) Check(ctx context.Context, id string) error {
+	return s.check(ctx, id, false)
+}
+
+func (s *Service) check(ctx context.Context, id string, adding bool) error {
 	s.checking.Lock()
 	defer s.checking.Unlock()
 	defer s.reload(ctx)
@@ -337,20 +370,19 @@ func (s *Service) Check(ctx context.Context, id string) error {
 		tools, err = s.client.List(ctx, e)
 	}
 	if err != nil {
-		_ = s.q.SetMCPServerCheck(ctx, db.SetMCPServerCheckParams{CheckedAt: r.CheckedAt, Error: err.Error(), ID: id})
+		_ = s.q.SetMCPServerCheck(ctx, db.SetMCPServerCheckParams{CheckedAt: r.CheckedAt, Error: errCode(err), ID: id})
 		return err
 	}
 	old, err := s.q.ListMCPServerTools(ctx, id)
 	if err != nil {
 		return ErrStorage
 	}
-	first := r.CheckedAt == 0
 	for _, t := range tools {
 		approved, on := "", int64(0)
-		if first {
+		if adding {
 			approved, on = t.Hash, 1
 		}
-		if err := s.q.UpsertMCPServerTool(ctx, db.UpsertMCPServerToolParams{ServerID: id, Name: t.Name, Description: t.Description, Schema: string(t.Schema), Hash: t.Hash, ApprovedHash: approved, Enabled: on}); err != nil {
+		if err := s.q.UpsertMCPServerTool(ctx, db.UpsertMCPServerToolParams{ServerID: id, Name: t.Name, Title: t.Title, Description: t.Description, Schema: string(t.Schema), Hash: t.Hash, ApprovedHash: approved, Enabled: on}); err != nil {
 			return ErrStorage
 		}
 	}
@@ -362,7 +394,6 @@ func (s *Service) Check(ctx context.Context, id string) error {
 	return s.q.SetMCPServerCheck(ctx, db.SetMCPServerCheckParams{CheckedAt: s.now().Unix(), ID: id})
 }
 
-// CheckAll lists every switched-on server again.
 func (s *Service) CheckAll(ctx context.Context) {
 	rows, err := s.q.ListMCPServers(ctx)
 	if err != nil {
@@ -375,7 +406,6 @@ func (s *Service) CheckAll(ctx context.Context) {
 	}
 }
 
-// Run loads the offers and checks every server now and then until ctx ends.
 func (s *Service) Run(ctx context.Context) {
 	s.reload(ctx)
 	t := time.NewTicker(CheckEvery)
@@ -403,27 +433,37 @@ func (s *Service) reload(ctx context.Context) {
 	for _, r := range rows {
 		names[r.ID] = r
 	}
-	var out []Offer
+	var all []Offer
 	for _, t := range tools {
 		r, ok := names[t.ServerID]
 		if !ok || r.Enabled == 0 || r.Reach == ReachRuntime || t.Enabled == 0 || state(t) != StateOK {
 			continue
 		}
-		out = append(out, Offer{Server: r.Name, Tool: t.Name, Description: t.Description, Schema: json.RawMessage(t.Schema), Mutates: t.Mutates != 0, Ask: t.Ask != 0})
+		all = append(all, Offer{Server: r.Name, Tool: t.Name, Description: t.Description, Schema: json.RawMessage(t.Schema), Mutates: t.Mutates != 0, Ask: t.Ask != 0})
+	}
+	slices.SortFunc(all, func(a, b Offer) int {
+		return cmp.Or(strings.Compare(a.Server, b.Server), strings.Compare(a.Tool, b.Tool))
+	})
+	var out []Offer
+	size := 0
+	for _, o := range all {
+		n := len(o.Description) + len(o.Schema)
+		if len(out) == MaxOffered || size+n > MaxOfferedBytes {
+			continue
+		}
+		out, size = append(out, o), size+n
 	}
 	s.mu.Lock()
 	s.offers = out
 	s.mu.Unlock()
 }
 
-// Offers are the tools chats may call now.
 func (s *Service) Offers() []Offer {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return slices.Clone(s.offers)
 }
 
-// Call runs a tool that is offered now. Its answer is the server's, untrusted.
 func (s *Service) Call(ctx context.Context, server, tool string, args json.RawMessage) (string, error) {
 	s.mu.RLock()
 	ok := slices.ContainsFunc(s.offers, func(o Offer) bool { return o.Server == server && o.Tool == tool })
