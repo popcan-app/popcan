@@ -102,6 +102,7 @@ const Declarations = `declare module "popcan" {
   /** The tools of the owner's MCP servers that skills may call, by server and tool; .popcan/mcp/<server>.d.ts fills it in. */
   export interface MCPTools {}
   type MCPArgs<S extends string, T extends string> = S extends keyof MCPTools ? T extends keyof MCPTools[S] ? MCPTools[S][T] : Record<string, unknown> : Record<string, unknown>
+  type MCPCallArgs<S extends string, T extends string> = {} extends MCPArgs<S, T> ? [args?: MCPArgs<S, T>] : [args: MCPArgs<S, T>]
   export interface MCPResult { text: string; failed: boolean }
   export const mcp: {
     /**
@@ -112,7 +113,7 @@ const Declarations = `declare module "popcan" {
      * calls a run, 30 s and 1 MiB each; an outage is a passing failure. In tests answers come from fixtures/mcp.json:
      * { "server.tool": { "text": "...", "failed"?: boolean, "mutates"?: boolean } }.
      */
-    call<S extends string, T extends string>(server: S, tool: T, args?: MCPArgs<S, T>): MCPResult
+    call<S extends string, T extends string>(server: S, tool: T, ...args: MCPCallArgs<S, T>): MCPResult
   }
   export const image: {
     info(png: string): { format: string; width: number; height: number }

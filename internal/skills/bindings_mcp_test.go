@@ -23,8 +23,13 @@ type mcpCall struct {
 type fakeMCP struct {
 	mu    sync.Mutex
 	tools []mcpclient.RuntimeTool
+	off   map[string]bool
 	calls []mcpCall
 	err   error
+	// later runs after each call, as the owner or the server would between two calls.
+	later func(*fakeMCP)
+	// turn changes a tool between the lookup and the call.
+	turn func(*mcpclient.RuntimeTool)
 }
 
 func (f *fakeMCP) RuntimeTools(context.Context) ([]mcpclient.RuntimeTool, error) {
@@ -36,25 +41,44 @@ func (f *fakeMCP) RuntimeTools(context.Context) ([]mcpclient.RuntimeTool, error)
 func (f *fakeMCP) RuntimeTool(_ context.Context, server, tool string) (mcpclient.RuntimeTool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.lookup(server, tool)
+}
+
+func (f *fakeMCP) lookup(server, tool string) (mcpclient.RuntimeTool, error) {
+	if f.off[server+"."+tool] {
+		return mcpclient.RuntimeTool{}, mcpclient.ErrOff
+	}
 	for _, t := range f.tools {
 		if t.Server == server && t.Tool == tool {
 			return t, nil
 		}
 	}
+	if slices.ContainsFunc(f.tools, func(t mcpclient.RuntimeTool) bool { return t.Server == server }) {
+		return mcpclient.RuntimeTool{}, mcpclient.ErrNoTool
+	}
 	return mcpclient.RuntimeTool{}, mcpclient.ErrOff
 }
 
-func (f *fakeMCP) CallRuntime(ctx context.Context, server, tool string, args json.RawMessage, mutating bool) (string, error) {
-	t, err := f.RuntimeTool(ctx, server, tool)
+func (f *fakeMCP) CallRuntime(_ context.Context, server, tool string, args json.RawMessage, c mcpclient.RuntimeCall) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t, err := f.lookup(server, tool)
 	if err != nil {
 		return "", err
 	}
-	if t.Mutates && !mutating {
+	if f.turn != nil {
+		f.turn(&t)
+	}
+	if t.Mutates && !c.Mutating {
 		return "", mcpclient.ErrMutates
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.calls = append(f.calls, mcpCall{server, tool, string(args), mutating})
+	if t.Ask && !c.Asked {
+		return "", mcpclient.ErrAsks
+	}
+	f.calls = append(f.calls, mcpCall{server, tool, string(args), c.Mutating})
+	if f.later != nil {
+		defer f.later(f)
+	}
 	if f.err != nil {
 		return "", f.err
 	}
@@ -78,6 +102,9 @@ export const sneak = fn({ why: "Add", needs: ["mcp:notes"] }, () => mcp.call("no
 export const other = fn({ why: "Other", needs: ["mcp:notes"], params: s.object({ server: s.string() }) }, (p: { server: string }) => mcp.call(p.server, "search", {}))
 export const drop = fn({ why: "Drop", mutates: true, risk: ["deletes"], needs: ["mcp:notes"] }, () => mcp.call("notes", "add", { text: "gone" }))
 export const asks = fn({ why: "Ask", mutates: true, needs: ["mcp:notes"] }, () => mcp.call("notes", "wipe"))
+export const purge = fn({ why: "Purge", mutates: true, risk: ["deletes"], needs: ["mcp:notes"] }, () => mcp.call("notes", "wipe", { all: true }))
+export const twice = fn({ why: "Twice", needs: ["mcp:notes"] }, () => [mcp.call("notes", "search", { q: "a" }), mcp.call("notes", "search", { q: "b" })])
+export const typo = fn({ why: "Typo", needs: ["mcp:notes"] }, () => mcp.call("notes", "serach", { q: "a" }))
 `
 
 func mcpService(t *testing.T, m *fakeMCP, o skills.Asks) *skills.Service {
@@ -96,6 +123,7 @@ func notesTools() *fakeMCP {
 		{Server: "notes", Tool: "search", Title: "Search", Description: "Finds notes", Schema: json.RawMessage(`{"type":"object","properties":{"q":{"type":"string"}},"required":["q"]}`)},
 		{Server: "notes", Tool: "add", Mutates: true},
 		{Server: "notes", Tool: "wipe", Mutates: true, Ask: true},
+		{Server: "notes", Tool: "peek", Ask: true},
 		{Server: "other", Tool: "search"},
 	}}
 }
@@ -174,7 +202,7 @@ func TestAnOutageOfTheServerIsAPassingFailure(t *testing.T) {
 		t.Fatalf("err = %v, class %q", err, skills.ClassOf(err))
 	}
 	m.err = nil
-	m.tools = m.tools[1:]
+	m.off = map[string]bool{"notes.search": true}
 	_, err = svc.Call(t.Context(), owner, "notes#find", json.RawMessage(`{"q":"x"}`), skills.Hooks{})
 	if !errors.Is(err, scripthost.ErrScript) || skills.ClassOf(err) != skills.ClassLocal {
 		t.Fatalf("a tool the owner switched off: %v, class %q", err, skills.ClassOf(err))
@@ -227,17 +255,20 @@ func TestAViewCannotCallAServer(t *testing.T) {
 	svc := askService(t, &owns{})
 	m := notesTools()
 	svc.SetMCP(m)
-	files := scripthost.Files{"index.ts": `import { fn } from "popcan"
+	index := `import { fn } from "popcan"
 export const meta = { name: "Board" }
 export const noop = fn({ why: "x" }, () => 1)
-`, "widgets.tsx": `import { defineWidget, mcp } from "popcan"
+`
+	view := func(needs string) scripthost.Files {
+		return scripthost.Files{"index.ts": index, "widgets.tsx": `import { defineWidget, mcp } from "popcan"
 import { Widget, Face } from "popcan/widgets"
-export const board = defineWidget({ sizes: ["s"], needs: ["mcp:notes"], render: () => {
+export const board = defineWidget({ sizes: ["s"], needs: [` + needs + `], render: () => {
   const r = mcp.call("notes", "search", { q: "x" })
   return <Widget title="Notes"><Face title="Notes" big={r.text} /></Widget>
 } })
 `}
-	if _, err := svc.Save(t.Context(), "board", files, "Start", "Owner"); err != nil {
+	}
+	if _, err := svc.Save(t.Context(), "board", view(`"mcp:notes"`), "Start", "Owner"); err != nil {
 		t.Fatal(err)
 	}
 	approveAll(t, svc, "board")
@@ -246,6 +277,123 @@ export const board = defineWidget({ sizes: ["s"], needs: ["mcp:notes"], render: 
 	}
 	if len(m.called()) != 0 {
 		t.Fatalf("calls = %+v", m.called())
+	}
+}
+
+func TestARiskyFunctionCallsAToolThatAsks(t *testing.T) {
+	m := notesTools()
+	o := &owns{answers: map[string]error{skills.AskConfirm: skills.ErrWaiting}}
+	svc := mcpService(t, m, o)
+	ctx := t.Context()
+	if _, err := svc.Call(ctx, owner, "notes#purge", nil, skills.Hooks{}); !errors.Is(err, skills.ErrWaiting) || len(m.called()) != 0 {
+		t.Fatalf("before the owner answered: %v %+v", err, m.called())
+	}
+	o.answers, o.asked = nil, nil
+	if _, err := svc.Call(ctx, owner, "notes#purge", nil, skills.Hooks{}); err != nil {
+		t.Fatalf("after a yes to everything: %v (asked %+v)", err, o.asked)
+	}
+	if calls := m.called(); len(calls) != 1 || calls[0].tool != "wipe" || !calls[0].mutating || calls[0].args != `{"all":true}` {
+		t.Fatalf("calls = %+v", calls)
+	}
+	if len(o.asked) != 2 || !strings.Contains(o.asked[0].Action, "mcp notes wipe ") || !o.asked[0].OnlyOwner {
+		t.Fatalf("asked = %+v", o.asked)
+	}
+	o.answers = map[string]error{skills.AskConfirm: skills.ErrRefused}
+	if _, err := svc.Call(ctx, owner, "notes#purge", nil, skills.Hooks{}); !errors.Is(err, skills.ErrRefused) || len(m.called()) != 1 {
+		t.Fatalf("after a no: %v %+v", err, m.called())
+	}
+	o.answers, o.asked = nil, nil
+	if out, err := svc.Call(ctx, owner, "notes#purge", nil, skills.Hooks{DryRun: true}); err != nil || !strings.Contains(string(out), "stoppedBefore") || len(o.asked) != 0 || len(m.called()) != 1 {
+		t.Fatalf("a dry run: %s %v %+v", out, err, o.asked)
+	}
+}
+
+func TestAToolSwitchedToAskJustBeforeTheCallDoesNotRun(t *testing.T) {
+	m := notesTools()
+	m.turn = func(t *mcpclient.RuntimeTool) { t.Ask = true }
+	o := &owns{}
+	svc := mcpService(t, m, o)
+	_, err := svc.Call(t.Context(), owner, "notes#find", json.RawMessage(`{"q":"x"}`), skills.Hooks{})
+	if !errors.Is(err, scripthost.ErrScript) || skills.ClassOf(err) != skills.ClassTransient || len(m.called()) != 0 {
+		t.Fatalf("err = %v, class %q, calls %+v", err, skills.ClassOf(err), m.called())
+	}
+}
+
+func TestAToolTheServerChangesDuringARunStopsIt(t *testing.T) {
+	m := notesTools()
+	m.later = func(f *fakeMCP) { f.off = map[string]bool{"notes.search": true} }
+	svc := mcpService(t, m, &owns{})
+	_, err := svc.Call(t.Context(), owner, "notes#twice", nil, skills.Hooks{})
+	if !errors.Is(err, scripthost.ErrScript) || skills.ClassOf(err) != skills.ClassLocal || len(m.called()) != 1 {
+		t.Fatalf("err = %v, class %q, calls %+v", err, skills.ClassOf(err), m.called())
+	}
+}
+
+func TestServerFailuresGoWhereTheyCanBeFixed(t *testing.T) {
+	for _, tc := range []struct {
+		err   error
+		class string
+	}{
+		{mcpclient.ErrReach, skills.ClassTransient},
+		{mcpclient.ErrTimeout, skills.ClassTransient},
+		{mcpclient.ErrAnswer, skills.ClassTransient},
+		{mcpclient.ErrStorage, skills.ClassTransient},
+		{mcpclient.ErrAddress, skills.ClassLocal},
+		{mcpclient.ErrURL, skills.ClassLocal},
+		{mcpclient.ErrAuth, skills.ClassLocal},
+		{mcpclient.ErrTooLarge, ""},
+	} {
+		m := notesTools()
+		m.err = tc.err
+		svc := mcpService(t, m, &owns{})
+		_, err := svc.Call(t.Context(), owner, "notes#find", json.RawMessage(`{"q":"x"}`), skills.Hooks{})
+		if !errors.Is(err, scripthost.ErrScript) || skills.ClassOf(err) != tc.class {
+			t.Errorf("%v: err = %v, class %q, want %q", tc.err, err, skills.ClassOf(err), tc.class)
+		}
+	}
+	m := notesTools()
+	svc := mcpService(t, m, &owns{})
+	_, err := svc.Call(t.Context(), owner, "notes#typo", nil, skills.Hooks{})
+	if !errors.Is(err, scripthost.ErrScript) || skills.ClassOf(err) != "" || !strings.Contains(err.Error(), "serach") {
+		t.Fatalf("a tool name the code got wrong: %v, class %q", err, skills.ClassOf(err))
+	}
+}
+
+const mcpModule = `import { mcp } from "popcan"
+import { defineWidget, source, useSource, Face } from "popcan/widgets"
+
+export const meta = { name: "Notes board" }
+
+export const load = source({ every: "30m", needs: ["mcp:notes"] }, () => mcp.call("notes", "search", { q: "x" }).text)
+
+export const peek = source({ every: "30m", needs: ["mcp:notes"] }, () => mcp.call("notes", "peek").text)
+
+export default defineWidget({
+  title: "Notes",
+  sizes: ["s"],
+  render() {
+    const { data } = useSource(load)
+    return <Face layout="plain" big={data ?? "-"} label="Notes" />
+  },
+})
+`
+
+func TestAModuleSourceCannotCallAToolThatAsks(t *testing.T) {
+	m := notesTools()
+	o := &owns{}
+	svc := askService(t, o)
+	svc.SetMCP(m)
+	if _, err := svc.Save(t.Context(), "notes-board", scripthost.Files{"index.tsx": mcpModule}, "Start", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	approveAll(t, svc, "notes-board")
+	src := skills.Caller{Kind: skills.CallerSource}
+	if out, err := svc.Call(t.Context(), src, "notes-board#load", nil, skills.Hooks{}); err != nil || !strings.Contains(string(out), "found") {
+		t.Fatalf("%s %v", out, err)
+	}
+	_, err := svc.Call(t.Context(), src, "notes-board#peek", nil, skills.Hooks{})
+	if !errors.Is(err, skills.ErrMCPAsks) || skills.ClassOf(err) != skills.ClassLocal || len(o.asked) != 0 || len(m.called()) != 1 {
+		t.Fatalf("err = %v, class %q, asked %+v, calls %+v", err, skills.ClassOf(err), o.asked, m.called())
 	}
 }
 
@@ -284,7 +432,7 @@ func TestTheWorkspaceTypesEachServerSkillsMayCall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, `"search": { "q": string }`) || strings.Contains(text, `"other"`) {
+	if !strings.Contains(text, `"search": { "q": string }`) || strings.Contains(text, `"other"`) || strings.Contains(text, "Finds notes") {
 		t.Fatalf("declarations:\n%s", text)
 	}
 	if _, err := svc.WorkspaceRead(t.Context(), owner, ".popcan/mcp/other.d.ts", true); err != nil {

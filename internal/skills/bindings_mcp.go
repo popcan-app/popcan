@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/popcan-app/popcan/internal/mcpclient"
@@ -23,9 +23,6 @@ const (
 )
 
 var (
-	mcpServerName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,11}$`)
-	mcpToolName   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-
 	ErrMCPAsks = errors.New("skills: this MCP tool asks the owner before every call, and a source runs on its own; switch ask off for it or call it from an action")
 	errNoMCP   = fmt.Errorf("%w: MCP servers are not available on this server", scripthost.ErrScript)
 )
@@ -33,7 +30,7 @@ var (
 type MCP interface {
 	RuntimeTools(ctx context.Context) ([]mcpclient.RuntimeTool, error)
 	RuntimeTool(ctx context.Context, server, tool string) (mcpclient.RuntimeTool, error)
-	CallRuntime(ctx context.Context, server, tool string, args json.RawMessage, mutating bool) (string, error)
+	CallRuntime(ctx context.Context, server, tool string, args json.RawMessage, c mcpclient.RuntimeCall) (string, error)
 }
 
 func (s *Service) SetMCP(m MCP) { s.mcp.Store(&m) }
@@ -60,6 +57,9 @@ type mcpRun struct {
 	action  func(what string) string
 	hide    func([]byte) []byte
 	calls   atomic.Int32
+	mu      sync.Mutex
+	// asked are the owner's yeses for calls of mutating tools, given in the reading half before any change of the run.
+	asked map[string]int
 }
 
 func (r *mcpRun) module() scripthost.Module {
@@ -71,10 +71,10 @@ func (r *mcpRun) module() scripthost.Module {
 }
 
 func mcpArgs(a []any) (server, tool string, args json.RawMessage, err error) {
-	if server, err = str(a, 0); err != nil || !mcpServerName.MatchString(server) {
+	if server, err = str(a, 0); err != nil || !mcpclient.ValidServerName(server) {
 		return "", "", nil, fmt.Errorf("%w: mcp.call takes the name of an MCP server the owner added, like \"notes\"", scripthost.ErrScript)
 	}
-	if tool, err = str(a, 1); err != nil || !mcpToolName.MatchString(tool) {
+	if tool, err = str(a, 1); err != nil || !mcpclient.ValidToolName(tool) {
 		return "", "", nil, fmt.Errorf("%w: mcp.call takes the name of one of the server's tools", scripthost.ErrScript)
 	}
 	args = json.RawMessage("{}")
@@ -102,50 +102,87 @@ func (r *mcpRun) call(ctx context.Context, a []any, mutating bool) (any, error) 
 	}
 	t, err := r.mcp.RuntimeTool(ctx, server, tool)
 	if err != nil {
-		return nil, mcpErr(err)
+		return nil, mcpErr(err, server, tool)
 	}
+	key := mcpKey(server, tool, args)
 	if t.Mutates && !mutating {
 		if !r.mutates {
 			return nil, fmt.Errorf("%w: mcp.call %s.%s: the owner marked this tool as changing things; add mutates: true to the function", scripthost.ErrMutates, server, tool)
+		}
+		if t.Ask {
+			if err := r.askOwner(ctx, server, tool, args, key); err != nil {
+				return nil, err
+			}
+			r.mu.Lock()
+			if r.asked == nil {
+				r.asked = map[string]int{}
+			}
+			r.asked[key]++
+			r.mu.Unlock()
 		}
 		return map[string]any{"mutates": true}, nil
 	}
 	if r.calls.Add(1) > MaxMCPCallsPerRun {
 		return nil, fmt.Errorf("%w: MCP calls per run", scripthost.ErrTooLarge)
 	}
-	if t.Ask {
-		if r.source || r.ask == nil {
-			return nil, withCause(fmt.Errorf("%w: %s", scripthost.ErrScript, strings.TrimPrefix(ErrMCPAsks.Error(), "skills: ")), ErrMCPAsks)
-		}
-		sum := sha256.Sum256(args)
-		details := args
-		if r.hide != nil {
-			details = r.hide(details)
-		}
-		if _, err := r.ask(ctx, "mcp.call", AskRequest{
-			Kind: AskConfirm, OnlyOwner: true,
-			Title:   textcap.Line("Call "+tool+" of the MCP server "+server, maxAskTitle),
-			Text:    "A skill calls a tool you set to ask before every call. Your answer covers this call with these arguments.",
-			Action:  r.action("mcp " + server + " " + tool + " " + hex.EncodeToString(sum[:])),
-			Details: textcap.Clean(string(details), maxAskParams),
-		}); err != nil {
+	if t.Ask && (!mutating || !r.takeAsked(key)) {
+		if err := r.askOwner(ctx, server, tool, args, key); err != nil {
 			return nil, err
 		}
 	}
-	text, err := r.mcp.CallRuntime(ctx, server, tool, args, mutating)
+	text, err := r.mcp.CallRuntime(ctx, server, tool, args, mcpclient.RuntimeCall{Mutating: mutating, Asked: t.Ask})
 	switch {
 	case errors.Is(err, mcpclient.ErrToolError):
 		return map[string]any{"text": text, "failed": true}, nil
-	case errors.Is(err, mcpclient.ErrMutates):
-		return nil, fmt.Errorf("%w: mcp.call %s.%s: the owner marked this tool as changing things just now; run it again", scripthost.ErrScript, server, tool)
+	case errors.Is(err, mcpclient.ErrMutates), errors.Is(err, mcpclient.ErrAsks):
+		return nil, withCause(fmt.Errorf("%w: mcp.call %s.%s: the owner changed how this tool may be called just now; run it again", scripthost.ErrScript, server, tool), errMCPTurned)
 	case err != nil:
-		return nil, mcpErr(err)
+		return nil, mcpErr(err, server, tool)
 	}
 	return map[string]any{"text": text, "failed": false}, nil
 }
 
-func mcpErr(err error) error {
-	for _, k := range []error{mcpclient.ErrOff, mcpclient.ErrAddress, mcpclient.ErrURL, mcpclient.ErrReach, mcpclient.ErrAuth, mcpclient.ErrTooLarge, mcpclient.ErrAnswer, mcpclient.ErrTimeout} {
+func mcpKey(server, tool string, args json.RawMessage) string {
+	sum := sha256.Sum256(args)
+	return server + " " + tool + " " + hex.EncodeToString(sum[:])
+}
+
+func (r *mcpRun) takeAsked(key string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.asked[key] == 0 {
+		return false
+	}
+	r.asked[key]--
+	return true
+}
+
+func (r *mcpRun) askOwner(ctx context.Context, server, tool string, args json.RawMessage, key string) error {
+	if r.source || r.ask == nil {
+		return withCause(fmt.Errorf("%w: %s", scripthost.ErrScript, strings.TrimPrefix(ErrMCPAsks.Error(), "skills: ")), ErrMCPAsks)
+	}
+	details := args
+	if r.hide != nil {
+		details = r.hide(details)
+	}
+	_, err := r.ask(ctx, "mcp.call", AskRequest{
+		Kind: AskConfirm, OnlyOwner: true,
+		Title:   textcap.Line("Call "+tool+" of the MCP server "+server, maxAskTitle),
+		Text:    "A skill calls a tool you set to ask before every call. Your answer covers this call with these arguments.",
+		Action:  r.action("mcp " + key),
+		Details: textcap.Clean(string(details), maxAskParams),
+	})
+	return err
+}
+
+// errMCPTurned is a tool the owner switched to ask or to changing things between its lookup and its call.
+var errMCPTurned = errors.New("skills: the MCP tool changed during the call")
+
+func mcpErr(err error, server, tool string) error {
+	if errors.Is(err, mcpclient.ErrNoTool) {
+		return fmt.Errorf("%w: mcp.call: the server %s has no tool %s; see .popcan/mcp/%s.d.ts", scripthost.ErrScript, server, tool, server)
+	}
+	for _, k := range []error{mcpclient.ErrOff, mcpclient.ErrAddress, mcpclient.ErrURL, mcpclient.ErrReach, mcpclient.ErrAuth, mcpclient.ErrTooLarge, mcpclient.ErrAnswer, mcpclient.ErrTimeout, mcpclient.ErrStorage} {
 		if errors.Is(err, k) {
 			return withCause(fmt.Errorf("%w: %s", scripthost.ErrScript, strings.TrimPrefix(k.Error(), "mcpclient: ")), err)
 		}

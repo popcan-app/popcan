@@ -85,6 +85,8 @@ func checkViews(fns []scripthost.FnSpec) error {
 			return bad("a view takes no parameters and changes nothing")
 		case !slices.Contains(f.Needs, "db") || !slices.Contains(f.Needs, viewNeed(v.Kind)):
 			return bad("its needs are not those of a view")
+		case slices.ContainsFunc(f.Needs, func(n string) bool { return strings.HasPrefix(n, MCPNeed) }):
+			return bad("a view cannot call an MCP server; call it from a source and read the answer with useSource")
 		case v.ID != "" && !widgets.ValidID(v.ID):
 			return bad("its id takes 1-48 characters a-z, 0-9 and -")
 		case v.Kind != scripthost.ViewWidget && len(v.Sizes) > 0:

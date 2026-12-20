@@ -23,7 +23,7 @@ func (o oneTool) RuntimeTool(_ context.Context, server, tool string) (mcpclient.
 	return o.tool, nil
 }
 
-func (o oneTool) CallRuntime(context.Context, string, string, json.RawMessage, bool) (string, error) {
+func (o oneTool) CallRuntime(context.Context, string, string, json.RawMessage, mcpclient.RuntimeCall) (string, error) {
 	return "ok", nil
 }
 
@@ -43,7 +43,7 @@ func TestASourceCannotCallAToolThatAsks(t *testing.T) {
 }
 
 func TestARunCallsServersAtMostAHundredTimes(t *testing.T) {
-	r := &mcpRun{mcp: oneTool{mcpclient.RuntimeTool{Server: "notes", Tool: "search"}}, granted: []string{"mcp:*"}}
+	r := &mcpRun{mcp: oneTool{mcpclient.RuntimeTool{Server: "notes", Tool: "search"}}, granted: []string{"mcp:notes"}}
 	for i := range MaxMCPCallsPerRun {
 		if _, err := r.call(t.Context(), []any{"notes", "search"}, false); err != nil {
 			t.Fatalf("call %d: %v", i, err)
@@ -64,5 +64,16 @@ func TestMCPCallTakesNamesAndAnObject(t *testing.T) {
 	none := &mcpRun{granted: []string{"mcp:notes"}}
 	if _, err := none.call(t.Context(), []any{"notes", "search"}, false); !errors.Is(err, errNoMCP) {
 		t.Fatalf("without servers: %v", err)
+	}
+}
+
+func TestAViewNeverHoldsTheNeedOfAServer(t *testing.T) {
+	view := scripthost.FnSpec{Name: "board", Needs: []string{"db", "widgets", "mcp:notes"}, View: &scripthost.ViewSpec{Kind: scripthost.ViewWidget, Sizes: []string{"s"}}}
+	if err := checkViews([]scripthost.FnSpec{view}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v", err)
+	}
+	view.Needs = view.Needs[:2]
+	if err := checkViews([]scripthost.FnSpec{view}); err != nil {
+		t.Fatal(err)
 	}
 }

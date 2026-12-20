@@ -22,6 +22,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/declare"
+	"github.com/popcan-app/popcan/internal/mcpclient"
 	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
@@ -68,7 +69,7 @@ func ValidNeed(n string) bool {
 		return ValidSlug(slug)
 	}
 	if server, ok := strings.CutPrefix(n, MCPNeed); ok {
-		return mcpServerName.MatchString(server)
+		return mcpclient.ValidServerName(server)
 	}
 	return slices.Contains(Needs, n)
 }

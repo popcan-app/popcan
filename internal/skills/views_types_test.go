@@ -1,10 +1,12 @@
 package skills
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/mcpclient"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
 )
@@ -185,6 +187,34 @@ export const p = definePage({ name: "p", render: () => <Capture mode="qr" onResu
 		ps, err := tc.Check(t.Context(), scripthost.Files{"index.tsx": src})
 		if err != nil || len(ps) == 0 {
 			t.Errorf("%s passed the type check: %v", name, err)
+		}
+	}
+}
+
+func TestMCPCallTypesTheArgumentsOfKnownTools(t *testing.T) {
+	wd, _ := os.Getwd()
+	bin := typecheck.Find("", wd)
+	if bin == "" {
+		t.Skip("no TypeScript compiler in node_modules")
+	}
+	decls := mcpclient.Declarations("notes", []mcpclient.RuntimeTool{
+		{Server: "notes", Tool: "search", Schema: json.RawMessage(`{"type":"object","properties":{"q":{"type":"string"},"n":{"type":"number"}},"required":["q"]}`)},
+		{Server: "notes", Tool: "list", Schema: json.RawMessage(`{"type":"object","properties":{"n":{"type":"number"}}}`)},
+	})
+	tc := typecheck.Checker{Bin: bin, Decls: Declarations + "\n" + decls}
+	head := "import { fn, mcp } from \"popcan\"\nexport const meta = { name: \"N\" }\nexport const f = fn({ why: \"x\", needs: [\"mcp:notes\"] }, () => "
+	for call, ok := range map[string]bool{
+		`mcp.call("notes", "search", { q: "milk" })`: true,
+		`mcp.call("notes", "list")`:                  true,
+		`mcp.call("other", "any")`:                   true,
+		`mcp.call("notes", "unknown", { x: 1 })`:     true,
+		`mcp.call("notes", "search")`:                false,
+		`mcp.call("notes", "search", { q: 1 })`:      false,
+		`mcp.call("notes", "list", { n: "two" })`:    false,
+	} {
+		ps, err := tc.Check(t.Context(), scripthost.Files{"index.ts": head + call + ".text)\n"})
+		if err != nil || (len(ps) == 0) != ok {
+			t.Errorf("%s: %v %+v", call, err, ps)
 		}
 	}
 }

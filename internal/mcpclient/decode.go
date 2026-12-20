@@ -22,6 +22,8 @@ const (
 
 var toolName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
+func ValidToolName(s string) bool { return toolName.MatchString(s) }
+
 type Tool struct {
 	Name        string          `json:"name"`
 	Title       string          `json:"title,omitempty"`

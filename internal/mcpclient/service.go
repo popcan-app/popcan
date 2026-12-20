@@ -27,6 +27,8 @@ var (
 	ErrStorage  = errors.New("mcpclient: storage failed")
 	ErrChanged  = errors.New("mcpclient: the tool changed since it was shown; read it again")
 	ErrMutates  = errors.New("mcpclient: the owner marked this tool as changing things")
+	ErrAsks     = errors.New("mcpclient: the owner set this tool to ask before every call")
+	ErrNoTool   = errors.New("mcpclient: the server has no tool by this name")
 )
 
 const (
@@ -51,6 +53,8 @@ const (
 )
 
 var serverName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,11}$`)
+
+func ValidServerName(s string) bool { return serverName.MatchString(s) }
 
 type ExternalServer struct {
 	ID        string         `json:"id"`
@@ -541,7 +545,10 @@ func (s *Service) runtime(ctx context.Context, server, tool string) (db.McpServe
 		return db.McpServer{}, RuntimeTool{}, ErrStorage
 	}
 	j := slices.IndexFunc(tools, func(t db.McpServerTool) bool { return t.Name == tool })
-	if j < 0 || tools[j].Enabled == 0 || state(tools[j]) != StateOK {
+	if j < 0 {
+		return db.McpServer{}, RuntimeTool{}, ErrNoTool
+	}
+	if tools[j].Enabled == 0 || state(tools[j]) != StateOK {
 		return db.McpServer{}, RuntimeTool{}, ErrOff
 	}
 	t := tools[j]
@@ -553,15 +560,24 @@ func (s *Service) RuntimeTool(ctx context.Context, server, tool string) (Runtime
 	return t, err
 }
 
-// CallRuntime calls a tool for skill code. The tool is looked up again, so one switched off or changed since
-// RuntimeTool answered is refused; mutating says the caller took the tool as one that changes things.
-func (s *Service) CallRuntime(ctx context.Context, server, tool string, args json.RawMessage, mutating bool) (string, error) {
+// RuntimeCall is how skill code took the tool: as one that changes things, and asked the owner about.
+type RuntimeCall struct {
+	Mutating bool
+	Asked    bool
+}
+
+// CallRuntime calls a tool for skill code. The tool is looked up again, so one switched off, changed, marked as
+// changing things or set to ask since RuntimeTool answered is refused.
+func (s *Service) CallRuntime(ctx context.Context, server, tool string, args json.RawMessage, c RuntimeCall) (string, error) {
 	r, t, err := s.runtime(ctx, server, tool)
 	if err != nil {
 		return "", err
 	}
-	if t.Mutates && !mutating {
+	if t.Mutates && !c.Mutating {
 		return "", ErrMutates
+	}
+	if t.Ask && !c.Asked {
+		return "", ErrAsks
 	}
 	e, err := s.endpoint(ctx, r)
 	if err != nil {
