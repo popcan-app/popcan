@@ -173,10 +173,9 @@ type runState struct {
 	harmless int
 	asked    int
 	refused  bool
-	// lost is the module, and host, whose last call failed for a passing reason; local is a call that needs the owner.
-	lost     string
-	lostHost string
-	local    bool
+	// last is what the run's last host call said (transient, local, ok or nothing); lastHost is the host it asked.
+	last     string
+	lastHost string
 }
 
 func (s *Service) newRun(ctx context.Context, g Grant, ref string, h Hooks, params json.RawMessage) *runState {
@@ -294,36 +293,33 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 
 func (st *runState) observe(module, fn string, a []any, v any, err error) {
 	host := fetchHost(module, fn, a)
-	key := module + "\x00" + host
 	class := callClass(err, v)
 	st.mu.Lock()
-	switch class {
-	case ClassTransient:
-		st.lost, st.lostHost = key, host
-	case ClassLocal:
-		st.local = true
-	case "ok":
-		if st.lost == key {
-			st.lost, st.lostHost = "", ""
-		}
-	}
+	st.last, st.lastHost = class, host
 	st.mu.Unlock()
-	if host != "" && (class == ClassTransient || class == "ok") {
-		st.s.reached(host, class == "ok")
+	if host == "" {
+		return
+	}
+	switch {
+	case err == nil:
+		st.s.reached(host, true)
+	case class == ClassTransient:
+		st.s.reached(host, false)
 	}
 }
 
-// class is what the run's own calls say about its failure; the script's words never count.
+// class is what the run's last host call says about its failure; a call that answered after an outage or a
+// refusal makes the failure the code's own. The script's words never count.
 func (st *runState) class(kind string) (string, string) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	switch {
 	case kind == FailedHandoff:
 		return ClassBreak, ""
-	case st.local:
+	case st.last == ClassLocal:
 		return ClassLocal, ""
-	case st.lost != "":
-		return ClassTransient, st.lostHost
+	case st.last == ClassTransient:
+		return ClassTransient, st.lastHost
 	}
 	return ClassBreak, ""
 }

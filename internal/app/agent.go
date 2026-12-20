@@ -291,17 +291,6 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 		_ = ag.Usage.RecordRun(bg, r.Skill, r.Status == runs.StatusFailed, secs)
 		ag.Tasks.Report(bg, r.TaskID, r.ID, r.Status)
-		if r.TaskID != "" && r.Status == runs.StatusFailed {
-			name, retried := r.TaskID, false
-			if t, err := ag.Tasks.Get(bg, r.TaskID); err == nil {
-				name = t.Name
-				retried = t.Enabled && (t.Cron != "" || t.Every != "") && repair.Classify(r) == skills.ClassTransient
-			}
-			if !retried {
-				_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + name, Body: "Run " + r.ID + " of " + r.Skill + startedOn(r.Event) + " failed. Open Tasks to see its steps."})
-			}
-			a.emit(bg, webhooks.EventTaskFailed, map[string]string{"task": r.TaskID, "name": name, "run": r.ID, "skill": r.Skill})
-		}
 	})
 
 	ag.Tasks.OnRefused(func(t tasks.Task, reason string) {
@@ -441,7 +430,23 @@ func (a *App) wireAgent(ctx context.Context) error {
 		a.Surfaces.Inbox.OnResolved(repair.Asker, repairAnswered(a.Surfaces.Inbox, ag.Repairs))
 	}
 	ag.Skills.OnYield(ag.Repairs.Yield)
+	ag.Tasks.OnRescheduled(ag.Repairs.Restore)
 	ag.Repairs.Start(ctx)
+	// After the repair's own hook: only a retry it booked keeps the notice back.
+	ag.Runs.OnFinish(func(r runs.SkillRun) {
+		if r.TaskID == "" || r.Status != runs.StatusFailed {
+			return
+		}
+		bg := context.WithoutCancel(ctx)
+		name := r.TaskID
+		if t, err := ag.Tasks.Get(bg, r.TaskID); err == nil {
+			name = t.Name
+		}
+		if !ag.Repairs.Retrying(bg, r) {
+			_ = a.Notify.Failed(bg, notify.Failure{Sender: "Tasks", Title: "A task failed: " + name, Body: "Run " + r.ID + " of " + r.Skill + startedOn(r.Event) + " failed. Open Tasks to see its steps."})
+		}
+		a.emit(bg, webhooks.EventTaskFailed, map[string]string{"task": r.TaskID, "name": name, "run": r.ID, "skill": r.Skill})
+	})
 	a.closers = append(a.closers, ag.Repairs.Close)
 	repair.Register(a.API, ag.Repairs)
 

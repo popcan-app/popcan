@@ -649,10 +649,10 @@ func TestAHandoffDoesNotLoop(t *testing.T) {
 }
 
 func TestALongReasonLeavesTheRules(t *testing.T) {
-	b := newBenchFrom(t, strings.Replace(handed, "The tab Promoz is gone", strings.Repeat("Кнопка пропала ", 60), 1), "", nil, false)
+	b := newBenchFrom(t, strings.Replace(handed, "The tab Promoz is gone", strings.Repeat("Le bouton à côté disparu ", 40), 1), "", nil, false)
 	b.claim()
 	b.repaired()
-	if p := b.model.prompts[0]; !strings.Contains(p, "Кнопка") || !strings.Contains(p, "without paying, sending or deleting") || !strings.Contains(p, "You hold its lease until you finish.") {
+	if p := b.model.prompts[0]; !strings.Contains(p, "bouton à côté") || !strings.Contains(p, "without paying, sending or deleting") || !strings.Contains(p, "You hold its lease until you finish.") {
 		t.Fatalf("the reason pushed the rules out: %q", p)
 	}
 }

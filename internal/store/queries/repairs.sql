@@ -19,8 +19,8 @@ UPDATE repairs SET verdict = ? WHERE id = ? AND status = 'running';
 -- name: WatchedRepair :one
 SELECT * FROM repairs WHERE ref = ? AND status = 'fixed' AND watch > 0 ORDER BY created_at DESC LIMIT 1;
 
--- name: SetRepairWatch :exec
-UPDATE repairs SET watch = ? WHERE id = ?;
+-- name: TickRepairWatch :exec
+UPDATE repairs SET watch = watch - 1 WHERE id = ? AND watch > 0;
 
 -- name: MarkRepairRegressed :exec
 UPDATE repairs SET watch = 0, regressed_at = ? WHERE id = ?;

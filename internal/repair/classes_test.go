@@ -337,13 +337,21 @@ func TestAFailureThatGoesOnWhenTriedAgainIsFlaky(t *testing.T) {
 	if len(got) != 1 || got[0].Repair.Status != repair.StatusFlaky || !strings.Contains(got[0].Title, "passed when tried again") {
 		t.Fatalf("%+v", got)
 	}
-	for range repair.MaxPerSignature + 1 {
+	for range repair.MaxFlaky - 1 {
 		b.dev.SetTree(agenttools.UINode{Children: []agenttools.UINode{{Text: "Offers"}}})
 		b.task()
 		b.dev.SetTree(agenttools.UINode{Children: []agenttools.UINode{{Text: "Promoz"}}})
 		if rep := b.repaired(); rep.Status != repair.StatusFlaky {
 			t.Fatalf("flaky repairs spent the limit: %+v", rep)
 		}
+	}
+	if got := b.reports.list(); len(got) != repair.MaxFlaky {
+		t.Fatalf("%d reports", len(got))
+	}
+	b.dev.SetTree(agenttools.UINode{Children: []agenttools.UINode{{Text: "Offers"}}})
+	b.task()
+	if rep := b.repaired(); rep.Status == repair.StatusFlaky || rep.Chat == "" || len(b.model.prompts) != 1 {
+		t.Fatalf("a failure that is flaky every time was tried again without end: %+v", rep)
 	}
 }
 
@@ -382,7 +390,7 @@ func TestVerdictsAreChecked(t *testing.T) {
 	if err := b.rep.Verdict(t.Context(), "chat_1", repair.Verdict{Verdict: "fixed", Cause: "x"}); !errors.Is(err, repair.ErrNoRepair) {
 		t.Fatal(err)
 	}
-	long := strings.Repeat("Кнопка ", 400)
+	long := strings.Repeat("Bouton à côté ", 300)
 	if err := b.rep.Verdict(t.Context(), "chat_1", repair.Verdict{Verdict: "fixed", Cause: long, Evidence: long, Tried: long, Next: long}); !errors.Is(err, repair.ErrNoRepair) {
 		t.Fatalf("long texts are cut to fit, not refused: %v", err)
 	}

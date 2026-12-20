@@ -45,9 +45,11 @@ const (
 	DefaultWait     = 15 * time.Minute
 	MaxPerSignature = 2
 	MaxPerSkill     = 3
-	window          = 24 * time.Hour
-	maxSummary      = 1500
-	keep            = 30 * 24 * time.Hour
+	// MaxFlaky failures of one signature in a day are tried again before an agent is asked; flaky repairs spend no other limit.
+	MaxFlaky   = 3
+	window     = 24 * time.Hour
+	maxSummary = 1500
+	keep       = 30 * 24 * time.Hour
 )
 
 var callers = []string{"task", "wallet", "widget", "page"}
@@ -130,6 +132,7 @@ type Service struct {
 	base    context.Context
 	stop    context.CancelFunc
 	wg      sync.WaitGroup
+	closed  bool
 }
 
 func New(d Deps) *Service {
@@ -153,16 +156,21 @@ func (s *Service) Start(ctx context.Context) {
 	now := s.d.Now()
 	_ = s.d.Q.FailInterruptedRepairs(ctx, now.Unix())
 	_ = s.d.Q.PruneRepairs(ctx, now.Add(-keep).Unix())
-	s.restore(ctx)
+	s.Restore(ctx)
 	s.offline.OnBack(func() {
-		if s.base.Err() == nil {
-			go s.catchUp(s.base)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !s.closed {
+			s.wg.Go(func() { s.catchUp(s.base) })
 		}
 	})
 	s.d.Runs.OnFinish(s.finished)
 }
 
 func (s *Service) Close() error {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
 	s.stop()
 	s.wg.Wait()
 	return nil
@@ -191,7 +199,7 @@ func policy(sk skills.Skill) string {
 
 func (s *Service) finished(r runs.SkillRun) {
 	s.watch(s.base, r)
-	if r.Status == runs.StatusDone && r.TaskID != "" {
+	if r.TaskID != "" && (r.Status == runs.StatusDone || r.Status == runs.StatusFailed && Classify(r) != skills.ClassTransient) {
 		s.recovered(s.base, r.TaskID)
 	}
 	if r.Status != runs.StatusFailed || r.Failure == nil || r.ResumeOf != "" || !slices.Contains(callers, r.CallerKind) {
@@ -234,7 +242,7 @@ func (s *Service) finished(r runs.SkillRun) {
 		return
 	}
 	release, _ := s.d.Runs.TakeLease(r.ID)
-	if r.Failure.Kind != skills.FailedHandoff && !agent.ForClient(r.CallerKind, r.CallerID) {
+	if r.Failure.Kind != skills.FailedHandoff && !agent.ForClient(r.CallerKind, r.CallerID) && !s.oftenFlaky(ctx, r) {
 		s.wg.Go(func() { s.confirm(ctx, r, release) })
 		return
 	}
@@ -401,6 +409,21 @@ func (s *Service) limited(ctx context.Context, r runs.SkillRun) error {
 		return ErrLimit
 	}
 	return nil
+}
+
+// oftenFlaky is a failure that passed when tried again MaxFlaky times within a day: an agent looks at it instead.
+func (s *Service) oftenFlaky(ctx context.Context, r runs.SkillRun) bool {
+	rows, err := s.d.Q.RepairsSince(ctx, db.RepairsSinceParams{Skill: r.Skill, CreatedAt: s.d.Now().Add(-window).Unix()})
+	if err != nil {
+		return true
+	}
+	sig, n := r.Failure.Signature(), 0
+	for _, row := range rows {
+		if row.Status == StatusFlaky && row.Signature == sig {
+			n++
+		}
+	}
+	return n >= MaxFlaky
 }
 
 func (s *Service) record(ctx context.Context, r runs.SkillRun, status string) string {

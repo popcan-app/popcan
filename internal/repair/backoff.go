@@ -16,7 +16,9 @@ const (
 	// EscalateAfter and EscalateAttempts: a transient failure is a break only after both, and never while the server is offline.
 	EscalateAfter    = 6 * time.Hour
 	EscalateAttempts = 4
-	keepRetries      = 7 * 24 * time.Hour
+	// EscalateOffline: a server offline for this long since the first failure escalates anyway, as hosts that never answer may look like its own outage.
+	EscalateOffline = 24 * time.Hour
+	keepRetries     = 7 * 24 * time.Hour
 )
 
 // Delays are the waits before the next try of a task that failed for a passing reason; the last one repeats.
@@ -52,7 +54,7 @@ func (s *Service) transient(ctx context.Context, r runs.SkillRun) bool {
 		_ = s.d.Q.DeleteRepairRetry(ctx, r.TaskID)
 		return false
 	}
-	if escalates(attempts, time.Unix(first, 0), now) && !s.offline.Offline() {
+	if escalates(attempts, time.Unix(first, 0), now) && (!s.offline.Offline() || now.Sub(time.Unix(first, 0)) >= EscalateOffline) {
 		_ = s.d.Q.DeleteRepairRetry(ctx, r.TaskID)
 		return true
 	}
@@ -73,6 +75,15 @@ func (s *Service) transient(ctx context.Context, r runs.SkillRun) bool {
 func (s *Service) changedSomething(ctx context.Context, r runs.SkillRun) bool {
 	steps, outside, err := s.d.Skills.RunSteps(ctx, r.Work, r.ID)
 	return err != nil || outside || slices.ContainsFunc(steps, func(x skills.RecordedStep) bool { return x.Effect })
+}
+
+// Retrying is true when r's failure booked a try of its task: the owner hears of it only if it escalates.
+func (s *Service) Retrying(ctx context.Context, r runs.SkillRun) bool {
+	if r.TaskID == "" {
+		return false
+	}
+	row, err := s.d.Q.GetRepairRetry(ctx, r.TaskID)
+	return err == nil && row.Run == r.ID
 }
 
 func (s *Service) recovered(ctx context.Context, taskID string) {
@@ -123,8 +134,8 @@ func (s *Service) Retries(ctx context.Context) ([]Retry, error) {
 	return out, nil
 }
 
-// restore brings the retries back into the schedule after a restart, which recomputed it.
-func (s *Service) restore(ctx context.Context) {
+// Restore brings the retries back into the schedule after a restart or a change of time zone, which recompute it.
+func (s *Service) Restore(ctx context.Context) {
 	if s.d.Retry == nil {
 		return
 	}

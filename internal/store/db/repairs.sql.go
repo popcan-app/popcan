@@ -294,17 +294,12 @@ func (q *Queries) SetRepairVerdict(ctx context.Context, arg SetRepairVerdictPara
 	return result.RowsAffected()
 }
 
-const setRepairWatch = `-- name: SetRepairWatch :exec
-UPDATE repairs SET watch = ? WHERE id = ?
+const tickRepairWatch = `-- name: TickRepairWatch :exec
+UPDATE repairs SET watch = watch - 1 WHERE id = ? AND watch > 0
 `
 
-type SetRepairWatchParams struct {
-	Watch int64
-	ID    string
-}
-
-func (q *Queries) SetRepairWatch(ctx context.Context, arg SetRepairWatchParams) error {
-	_, err := q.db.ExecContext(ctx, setRepairWatch, arg.Watch, arg.ID)
+func (q *Queries) TickRepairWatch(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, tickRepairWatch, id)
 	return err
 }
 

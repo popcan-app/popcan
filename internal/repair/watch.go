@@ -38,7 +38,7 @@ func (s *Service) watch(ctx context.Context, r runs.SkillRun) {
 		return
 	}
 	row, err := s.d.Q.WatchedRepair(ctx, r.Ref)
-	if err != nil || row.Run == r.ID {
+	if err != nil || row.Run == r.ID || !ranTheFix(r, row) {
 		return
 	}
 	if r.Status == runs.StatusFailed && r.Failure != nil && r.Failure.Signature() == row.Signature {
@@ -47,7 +47,15 @@ func (s *Service) watch(ctx context.Context, r runs.SkillRun) {
 		}
 		return
 	}
-	_ = s.d.Q.SetRepairWatch(ctx, db.SetRepairWatchParams{Watch: row.Watch - 1, ID: row.ID})
+	_ = s.d.Q.TickRepairWatch(ctx, row.ID)
+}
+
+// ranTheFix is a run of the fixed code: a failure names its tree, a run that went on started after the repair ended.
+func ranTheFix(r runs.SkillRun, row db.Repair) bool {
+	if r.Failure != nil && r.Failure.TreeHash != "" {
+		return r.Failure.TreeHash == row.FixedTree
+	}
+	return r.StartedAt >= row.FinishedAt
 }
 
 func (s *Service) regressed(ctx context.Context, row db.Repair, r runs.SkillRun) {

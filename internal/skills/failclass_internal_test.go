@@ -89,7 +89,27 @@ func TestARunIsClassedByItsLastCalls(t *testing.T) {
 		{"another host answered", []call{
 			{"http", "fetch", fetchArgs("https://api.example.com/x"), nil, toolErr(down)},
 			{"http", "fetch", fetchArgs("https://cdn.example.com/y"), fetch.Response{Status: 200}, nil},
-		}, "shape", ClassTransient, "api.example.com"},
+		}, "shape", ClassBreak, ""},
+		{"a swallowed 503, then the phone answered", []call{
+			{"http", "fetch", fetchArgs("https://api.example.com/x"), fetch.Response{Status: 503}, nil},
+			{"devices", "tap", nil, nil, nil},
+		}, "ui-timeout", ClassBreak, ""},
+		{"no model, then a fallback that broke", []call{
+			{"ai", "ask", nil, nil, aiErr(ai.ErrUnset)},
+			{"devices", "tap", nil, nil, nil},
+		}, "ui-timeout", ClassBreak, ""},
+		{"an outage, then a refusal of the code's", []call{
+			{"http", "fetch", fetchArgs("https://api.example.com/x"), nil, toolErr(down)},
+			{"devices", "tap", nil, nil, toolErr(agenttools.ErrNotFound)},
+		}, "error", ClassBreak, ""},
+		{"an answer, then an outage", []call{
+			{"devices", "tap", nil, nil, nil},
+			{"http", "fetch", fetchArgs("https://api.example.com/x"), nil, toolErr(down)},
+		}, "error", ClassTransient, "api.example.com"},
+		{"an answer, then no model", []call{
+			{"devices", "tap", nil, nil, nil},
+			{"ai", "ask", nil, nil, aiErr(ai.ErrUnset)},
+		}, "error", ClassLocal, ""},
 		{"the phone went away", []call{{"devices", "tap", nil, nil, toolErr(down)}}, "ui-timeout", ClassTransient, ""},
 		{"the phone came back", []call{{"devices", "tap", nil, nil, toolErr(down)}, {"devices", "tap", nil, nil, nil}}, "ui-timeout", ClassBreak, ""},
 		{"the budget is spent", []call{{"http", "fetch", fetchArgs("https://api.example.com/x"), nil, toolErr(down)}, {"ai", "ask", nil, nil, aiErr(ai.ErrBudget)}}, "error", ClassLocal, ""},
@@ -120,7 +140,7 @@ func TestReachHearsHostsOnly(t *testing.T) {
 	st.observe("http", "fetch", []any{"https://c.example.com/"}, fetch.Response{Status: 404}, nil)
 	st.observe("http", "fetch", []any{"https://d.example.com/"}, nil, toolErr(agenttools.ErrDenied))
 	st.observe("devices", "tap", nil, nil, toolErr(agenttools.ErrUnavailable))
-	want := []string{"a.example.com false", "b.example.com false", "c.example.com true"}
+	want := []string{"a.example.com false", "b.example.com true", "c.example.com true"}
 	if fmt.Sprint(heard) != fmt.Sprint(want) {
 		t.Fatalf("%v", heard)
 	}

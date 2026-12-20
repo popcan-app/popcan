@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/auth"
@@ -167,32 +168,33 @@ type Agent interface {
 }
 
 type Service struct {
-	q         *db.Queries
-	runs      Runs
-	access    Access
-	now       func() time.Time
-	locMu     sync.RWMutex
-	loc       *time.Location
-	limits    Limits
-	mu        sync.Mutex
-	agent     Agent
-	onRefused func(Task, string)
-	early     map[string]string
-	onEvent   func(Task, Notice)
-	onDeleted func(ctx context.Context, id string)
-	ended     map[string]time.Time
-	readable  func(ctx context.Context, kind, id, app string) bool
-	held      func() bool
-	window    schedule.Window
-	seedOnce  sync.Once
-	seed      string
-	files     Files
-	filesMu   sync.Mutex
-	pumpMu    sync.Mutex
-	wake      chan struct{}
-	boot      int64
-	stop      context.CancelFunc
-	wg        sync.WaitGroup
+	q           *db.Queries
+	runs        Runs
+	access      Access
+	now         func() time.Time
+	locMu       sync.RWMutex
+	rescheduled atomic.Pointer[func(context.Context)]
+	loc         *time.Location
+	limits      Limits
+	mu          sync.Mutex
+	agent       Agent
+	onRefused   func(Task, string)
+	early       map[string]string
+	onEvent     func(Task, Notice)
+	onDeleted   func(ctx context.Context, id string)
+	ended       map[string]time.Time
+	readable    func(ctx context.Context, kind, id, app string) bool
+	held        func() bool
+	window      schedule.Window
+	seedOnce    sync.Once
+	seed        string
+	files       Files
+	filesMu     sync.Mutex
+	pumpMu      sync.Mutex
+	wake        chan struct{}
+	boot        int64
+	stop        context.CancelFunc
+	wg          sync.WaitGroup
 }
 
 func New(q *db.Queries, r Runs, a Access, now func() time.Time, loc *time.Location) *Service {
@@ -228,8 +230,14 @@ func (s *Service) SetLocation(ctx context.Context, loc *time.Location) error {
 			return err
 		}
 	}
+	if f := s.rescheduled.Load(); f != nil {
+		(*f)(ctx)
+	}
 	return nil
 }
+
+// OnRescheduled runs after SetLocation recomputed the schedule, for whoever brought times forward on its own.
+func (s *Service) OnRescheduled(f func(context.Context)) { s.rescheduled.Store(&f) }
 
 func (s *Service) SetAgent(a Agent) {
 	s.mu.Lock()
