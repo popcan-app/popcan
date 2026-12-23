@@ -433,7 +433,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		ag.Tasks.Report(context.WithoutCancel(ctx), c.TaskID, c.ID, status)
 	})
 
-	rd := repair.Deps{Q: q, Runs: ag.Runs, Skills: ag.Skills, Agent: ag.Agent, Works: a.Works, Tasks: ag.Tasks, Now: now, Retry: ag.Tasks, Offline: repair.NewOffline(now)}
+	rd := repair.Deps{Q: q, Runs: ag.Runs, Skills: ag.Skills, Agent: ag.Agent, Works: a.Works, Tasks: ag.Tasks, Now: now, Retry: ag.Tasks, Offline: repair.NewOffline(now), Shown: a.moduleShown}
 	ag.Skills.OnReach(rd.Offline.Reach)
 	if a.Surfaces.Inbox != nil {
 		rd.Asks = repairAsk{a.Surfaces.Inbox}

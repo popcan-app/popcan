@@ -4710,6 +4710,10 @@ export type Source = {
   url: string
 }
 
+export type SourceRun = {
+  run: string
+}
+
 export type SourceSpec = {
   /** HH:MM, with daily or weekly */
   around?: string
@@ -4720,6 +4724,28 @@ export type SourceSpec = {
   minutes: number
   retry: "transient" | "none"
   window?: "" | "service"
+}
+
+export type SourceStatus = {
+  /** Failed tries in a row */
+  attempts: number
+  /** The module is active, the source approved and nobody edits it */
+  canRun: boolean
+  /** Its schedule, such as 30m, daily around 07:00 or daily window service */
+  every: string
+  /** When it runs next; missing while the module does not run it */
+  nextAt?: number
+  /** It waits until the server is online again */
+  paused: boolean
+  /** Why the last try failed */
+  reason?: "unreachable" | "owner" | "not-started" | "too-large" | "timeout" | "unexpected" | "code"
+  /** A run of it waits or runs now */
+  running: boolean
+  source: string
+  /** waiting: never answered nor failed; offline: what it asks does not answer and it is tried again; broken: its code needs a repair */
+  state: "waiting" | "fresh" | "stale" | "offline" | "broken" | "repairing"
+  /** When it last answered */
+  updatedAt?: number
 }
 
 export type StartBody = {
@@ -7913,6 +7939,16 @@ export function skillsRevoke(params: { slug: string }, body: SkillsRevokeRequest
 /** Save a skill as a new commit; changed functions need review again */
 export function skillsSave(params: { slug: string }, body: SkillsSaveRequest, options?: RequestOptions): Promise<Skill> {
   return request<Skill>("PUT", `/api/v1/skills/${encodeURIComponent(String(params.slug))}`, undefined, body, options)
+}
+
+/** Run a source of a widget module now (owner session only) */
+export function skillsSourceRun(params: { slug: string; source: string }, options?: RequestOptions): Promise<SourceRun> {
+  return request<SourceRun>("POST", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/sources/${encodeURIComponent(String(params.source))}/run`, undefined, undefined, options)
+}
+
+/** The sources of a widget module: when each last answered, when it runs next, and its state */
+export function skillsSources(params: { slug: string }, options?: RequestOptions): Promise<SourceStatus[]> {
+  return request<SourceStatus[]>("GET", `/api/v1/skills/${encodeURIComponent(String(params.slug))}/sources`, undefined, undefined, options)
 }
 
 /** Branch of the git mirror and how many commits are not pushed yet */

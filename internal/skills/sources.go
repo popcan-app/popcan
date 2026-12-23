@@ -215,9 +215,6 @@ func (s *Service) keepSource(ctx context.Context, slug string, g Grant, h Hooks,
 	if k == nil || g.Function.Source == nil || h.Draft || h.DryRun || errors.Is(err, ErrWaiting) {
 		return
 	}
-	if err == nil && len(out) > MaxSourceData {
-		err = fmt.Errorf("%w: a source answers at most %d KiB", scripthost.ErrTooLarge, MaxSourceData>>10)
-	}
 	if errors.Is(err, scripthost.ErrUnavailable) {
 		class = ClassTransient
 	}

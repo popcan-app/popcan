@@ -4394,6 +4394,31 @@ export type MessageKey =
   | "skillsp.side.git"
   | "skillsp.side.info"
   | "skillsp.source"
+  | "skillsp.sources.error.code"
+  | "skillsp.sources.error.notStarted"
+  | "skillsp.sources.error.owner"
+  | "skillsp.sources.error.timeout"
+  | "skillsp.sources.error.tooLarge"
+  | "skillsp.sources.error.unexpected"
+  | "skillsp.sources.error.unreachable"
+  | "skillsp.sources.failed"
+  | "skillsp.sources.last"
+  | "skillsp.sources.never"
+  | "skillsp.sources.next"
+  | "skillsp.sources.nextOnline"
+  | "skillsp.sources.nextSoon"
+  | "skillsp.sources.notRunning"
+  | "skillsp.sources.runNow"
+  | "skillsp.sources.running"
+  | "skillsp.sources.start.conflict"
+  | "skillsp.sources.start.full"
+  | "skillsp.sources.state.broken"
+  | "skillsp.sources.state.fresh"
+  | "skillsp.sources.state.offline"
+  | "skillsp.sources.state.repairing"
+  | "skillsp.sources.state.stale"
+  | "skillsp.sources.state.waiting"
+  | "skillsp.sources.title"
   | "skillsp.state.held"
   | "skillsp.state.paused"
   | "skillsp.status.approved"
@@ -7683,6 +7708,9 @@ export interface MessageArgs {
   "skillsp.review.since": { count: number }
   "skillsp.review.unseen": { count: number }
   "skillsp.source": { file: string | number }
+  "skillsp.sources.last": { time: string | number }
+  "skillsp.sources.next": { time: string | number }
+  "skillsp.sources.runNow": { source: string | number }
   "skillsp.state.held": { app: string | number }
   "skillsp.state.paused": { app: string | number }
   "skillsp.summary": { count: number; pending: number }

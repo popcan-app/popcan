@@ -44,6 +44,8 @@ func TestLocalAndUnscheduledTransientFailuresStayWithTheOwner(t *testing.T) {
 	for _, r := range []runs.SkillRun{
 		{ID: "run_1", Ref: "promo#claim", Skill: "promo", CallerKind: "task", CallerID: "task_1", TaskID: "task_1", Status: runs.StatusFailed, Failure: &skills.Failure{Kind: "error", Class: skills.ClassLocal}},
 		{ID: "run_2", Ref: "promo#claim", Skill: "promo", CallerKind: "widget", CallerID: "w", Status: runs.StatusFailed, Failure: &skills.Failure{Kind: "error", Class: skills.ClassTransient}},
+		{ID: "run_3", Ref: "promo#load", Skill: "promo", CallerKind: skills.CallerSource, CallerID: "promo#load", Status: runs.StatusFailed, Failure: &skills.Failure{Kind: "error", Class: skills.ClassTransient}},
+		{ID: "run_4", Ref: "promo#load", Skill: "promo", CallerKind: skills.CallerSource, CallerID: "promo#load", Status: runs.StatusFailed, Failure: &skills.Failure{Kind: "error", Class: skills.ClassLocal}},
 	} {
 		s.finished(r)
 	}

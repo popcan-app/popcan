@@ -190,6 +190,9 @@ type env struct {
 	fail    *error
 	touched *[]string
 	limit   *atomic.Int32
+	offline *atomic.Bool
+	repairs *atomic.Bool
+	body    *atomic.Pointer[string]
 }
 
 func newEnv(t *testing.T) env {
@@ -208,6 +211,7 @@ func newEnv(t *testing.T) env {
 		fail    error
 		touched []string
 	)
+	body, offline, repairs := &atomic.Pointer[string]{}, &atomic.Bool{}, &atomic.Bool{}
 	sp := &spy{Engine: runnertest.New(t), modules: map[string][]string{}}
 	svc := skills.New(skills.MemoryRepo(c.now), st.Q, sp, skills.Deps{
 		Devices: fake.New(), WebContent: fake.WebContent{}, Data: data, Widgets: widgets.New(st.Q, c.now),
@@ -219,22 +223,28 @@ func newEnv(t *testing.T) env {
 			if fail != nil {
 				return fetch.Response{}, fail
 			}
-			return fetch.Response{Status: 200, URL: req.URL, Headers: map[string]string{"Content-Type": "application/json"}, Body: forecastBody, Encoding: "text"}, nil
+			answer := forecastBody
+			if b := body.Load(); b != nil {
+				answer = *b
+			}
+			return fetch.Response{Status: 200, URL: req.URL, Headers: map[string]string{"Content-Type": "application/json"}, Body: answer, Encoding: "text"}, nil
 		},
 	}, c.now)
 	r := &directRuns{svc: svc}
 	limit := &atomic.Int32{}
 	limit.Store(4)
 	src := sources.New(sources.Deps{
-		Limit: func() int { return int(limit.Load()) },
-		Hide:  func(b []byte) []byte { return []byte(strings.ReplaceAll(string(b), "s3cret", "[hidden]")) },
-		Q:     st.Q, Skills: svc, Runs: r, Now: c.now, Seed: func() string { return "seed" },
+		Limit:     func() int { return int(limit.Load()) },
+		Offline:   offline.Load,
+		Repairing: func(_ context.Context, ref string) bool { return repairs.Load() && ref == "weather-now#forecast" },
+		Hide:      func(b []byte) []byte { return []byte(strings.ReplaceAll(string(b), "s3cret", "[hidden]")) },
+		Q:         st.Q, Skills: svc, Runs: r, Now: c.now, Seed: func() string { return "seed" },
 		Retry:   func(string, string, int) time.Duration { return 2 * time.Minute },
 		Changed: func(slug string) { mu.Lock(); touched = append(touched, slug); mu.Unlock() },
 	})
 	r.src = src
 	svc.SetSources(src)
-	return env{spy: sp, svc: svc, src: src, runs: r, clock: c, data: data, fetched: &fetched, fail: &fail, touched: &touched, limit: limit}
+	return env{spy: sp, svc: svc, src: src, runs: r, clock: c, data: data, fetched: &fetched, fail: &fail, touched: &touched, limit: limit, offline: offline, repairs: repairs, body: body}
 }
 
 func saveAndApprove(t *testing.T, e env, slug string, files scripthost.Files) skills.Skill {
@@ -325,7 +335,7 @@ func TestTheWeatherModuleRunsItsSourceAndDrawsWhatItAnswered(t *testing.T) {
 		t.Fatalf("started %d after its period", n)
 	}
 	st, err := e.src.List(ctx, "weather-now")
-	if err != nil || len(st) != 1 || st[0].Class != skills.ClassTransient || st[0].Attempts != 1 || st[0].NextAt != e.clock.now().Add(2*time.Minute).Unix() {
+	if err != nil || len(st) != 1 || st[0].State != sources.StateOffline || st[0].Reason != sources.ReasonUnreachable || st[0].Attempts != 1 || st[0].NextAt != e.clock.now().Add(2*time.Minute).Unix() {
 		t.Fatalf("after an outage: %+v %v", st, err)
 	}
 	stale := render(t, e, "weather-now", "widget", nil)
@@ -337,7 +347,7 @@ func TestTheWeatherModuleRunsItsSourceAndDrawsWhatItAnswered(t *testing.T) {
 	if n := e.src.Tick(ctx); n != 1 {
 		t.Fatalf("the retry did not start: %d", n)
 	}
-	if st, _ = e.src.List(ctx, "weather-now"); st[0].Error != "" || st[0].Attempts != 0 {
+	if st, _ = e.src.List(ctx, "weather-now"); st[0].State != sources.StateFresh || st[0].Reason != "" || st[0].Attempts != 0 {
 		t.Fatalf("after the retry: %+v", st)
 	}
 }
@@ -352,7 +362,7 @@ func TestASourceReachesOnlyItsOwnHosts(t *testing.T) {
 		t.Fatalf("started %d", n)
 	}
 	st, err := e.src.List(t.Context(), "weather-now")
-	if err != nil || len(st) != 1 || !strings.Contains(st[0].Error, "denied") || st[0].UpdatedAt != 0 {
+	if err != nil || len(st) != 1 || st[0].State != sources.StateBroken || st[0].Reason != sources.ReasonCode || st[0].UpdatedAt != 0 {
 		t.Fatalf("a host outside the source's own list was reached: %+v %v", st, err)
 	}
 	if len(*e.fetched) != 0 {
@@ -431,7 +441,7 @@ func TestASourceThatCannotRunShowsWhy(t *testing.T) {
 				t.Fatalf("started %d", n)
 			}
 			st, err := e.src.List(ctx, "weather-now")
-			if err != nil || len(st) != 1 || st[0].Error == "" || st[0].Class != skills.ClassLocal || st[0].Attempts != 1 {
+			if err != nil || len(st) != 1 || st[0].State != sources.StateStale || st[0].Reason != sources.ReasonNotStarted || st[0].Attempts != 1 {
 				t.Fatalf("%+v %v", st, err)
 			}
 			if after, _ := e.src.Version(ctx, "weather-now"); after == before {
@@ -652,7 +662,7 @@ func TestADeletedModuleForgetsItsSources(t *testing.T) {
 	if err := e.src.Forget(t.Context(), "weather-now"); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := e.src.List(t.Context(), "weather-now"); err != nil || len(st) != 0 {
+	if st, err := e.src.List(t.Context(), "weather-now"); err != nil || len(st) != 1 || st[0].State != sources.StateWaiting || st[0].UpdatedAt != 0 {
 		t.Fatalf("%+v %v", st, err)
 	}
 	if v, err := e.src.Version(t.Context(), "weather-now"); err != nil || v != "" {

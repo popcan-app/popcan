@@ -52,7 +52,7 @@ const (
 	keep       = 30 * 24 * time.Hour
 )
 
-var callers = []string{"task", "wallet", "widget", "page"}
+var callers = []string{"task", "wallet", "widget", "page", skills.CallerSource}
 
 type Runs interface {
 	OnFinish(func(runs.SkillRun))
@@ -109,6 +109,8 @@ type Deps struct {
 	Retry   Retrier
 	Reports Reports
 	Offline *Offline
+	// Shown tells whether the owner sees what the sources of a module feed; without it no source is repaired.
+	Shown func(ctx context.Context, slug string) bool
 }
 
 type Repair struct {
@@ -224,30 +226,34 @@ func (s *Service) finished(r runs.SkillRun) {
 	if l, held := s.d.Skills.EditedBy(r.Skill); held && !l.Background {
 		return
 	}
-	if s.limited(ctx, r) != nil {
+	if s.limited(ctx, r) != nil || ofSource(r) && (s.seen(ctx, r) || !s.shown(ctx, r)) {
 		return
 	}
-	if policy(sk) == PolicyAsk {
-		if s.d.Asks == nil {
-			return
-		}
-		id := s.record(ctx, r, StatusAsked)
-		if id == "" {
-			return
-		}
-		title := "Repair " + r.Ref + "?"
-		if err := s.d.Asks.Ask(ctx, r.ID, title, question(r)); err != nil {
-			s.close(ctx, Repair{ID: id, Run: r.ID, Status: StatusDeclined}, "", r)
-		}
+	if policy(sk) == PolicyAsk && !ofSource(r) {
+		s.ask(ctx, r)
 		return
 	}
 	release, _ := s.d.Runs.TakeLease(r.ID)
-	if r.Failure.Kind != skills.FailedHandoff && !agent.ForClient(r.CallerKind, r.CallerID) && !s.oftenFlaky(ctx, r) {
+	if ofSource(r) || r.Failure.Kind != skills.FailedHandoff && !agent.ForClient(r.CallerKind, r.CallerID) && !s.oftenFlaky(ctx, r) {
 		s.wg.Go(func() { s.confirm(ctx, r, release) })
 		return
 	}
 	if _, err := s.start(ctx, r, release, ""); err != nil && release != nil {
 		release()
+	}
+}
+
+func (s *Service) ask(ctx context.Context, r runs.SkillRun) {
+	if s.d.Asks == nil {
+		return
+	}
+	id := s.record(ctx, r, StatusAsked)
+	if id == "" {
+		return
+	}
+	title := "Repair " + r.Ref + "?"
+	if err := s.d.Asks.Ask(ctx, r.ID, title, question(r)); err != nil {
+		s.close(ctx, Repair{ID: id, Run: r.ID, Status: StatusDeclined}, "", r)
 	}
 }
 
@@ -283,10 +289,26 @@ func (s *Service) confirm(ctx context.Context, r runs.SkillRun, release func()) 
 		if tasks {
 			s.d.Tasks.Repaired(bg, r.TaskID, r.ID, x.ID, x.Status)
 		}
+		if ofSource(r) && s.oftenFlaky(bg, r) {
+			return
+		}
 		if id := s.record(bg, r, StatusRunning); id != "" {
 			s.close(bg, Repair{ID: id, Run: r.ID, Status: StatusFlaky, Resumed: x.ID}, "", r)
 		}
 		return
+	}
+	if ofSource(r) {
+		p := s.confirmed(ctx, r, x, ok)
+		if p != PolicyAuto && release != nil {
+			release()
+		}
+		switch p {
+		case PolicyOff:
+			return
+		case PolicyAsk:
+			s.ask(ctx, r)
+			return
+		}
 	}
 	if _, err := s.start(ctx, r, release, x.ID); err != nil {
 		if release != nil {
@@ -327,9 +349,9 @@ func (s *Service) Answer(ctx context.Context, runID string, yes bool) (Repair, e
 	return Repair{}, ErrNotFailed
 }
 
-// ownersRun is true for the owner's own tasks and Wallet passes. A task an API token made or started runs as that token.
+// ownersRun is true for the owner's own tasks, Wallet passes and the sources of approved modules, which only the schedule and the owner start. A task an API token made or started runs as that token.
 func ownersRun(r runs.SkillRun) bool {
-	return r.CallerKind == "wallet" || r.CallerKind == "task" && r.CallerID == r.TaskID
+	return r.CallerKind == "wallet" || ofSource(r) || r.CallerKind == "task" && r.CallerID == r.TaskID
 }
 
 // Repair repairs a failed run on the owner's request: no lease is kept, the agent takes its own.
@@ -405,7 +427,11 @@ func (s *Service) limited(ctx context.Context, r runs.SkillRun) error {
 			return ErrLimit
 		}
 	}
-	if same >= MaxPerSignature || all >= MaxPerSkill {
+	most := MaxPerSignature
+	if ofSource(r) {
+		most = 1
+	}
+	if same >= most || all >= MaxPerSkill {
 		return ErrLimit
 	}
 	return nil

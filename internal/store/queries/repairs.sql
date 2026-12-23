@@ -47,3 +47,9 @@ SELECT * FROM repairs WHERE id = ?;
 
 -- name: RepairByChat :one
 SELECT * FROM repairs WHERE chat = ? ORDER BY created_at DESC LIMIT 1;
+
+-- name: CountRepairsOfTree :one
+SELECT count(*) FROM repairs WHERE skill = ? AND signature = ? AND tree = ? AND status != 'flaky';
+
+-- name: CountRunningRepairs :one
+SELECT count(*) FROM repairs WHERE ref = ? AND status = 'running';

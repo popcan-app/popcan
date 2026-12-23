@@ -425,6 +425,21 @@ func (s *Service) Widgets(ctx context.Context) (HomeWidgets, error) {
 	return out, nil
 }
 
+// Hidden are the ids of the widgets the owner hid on the Overview.
+func (s *Service) Hidden(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.st.Q.HomeLayoutList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, r := range rows {
+		if r.Hidden != 0 {
+			out[r.WidgetID] = true
+		}
+	}
+	return out, nil
+}
+
 type HomeLayoutEntry struct {
 	ID     string `json:"id" maxLength:"130"`
 	Size   string `json:"size,omitempty" enum:"s,m,l,w"`

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -33,10 +34,13 @@ const (
 	// Busy is the wait before a source that found the queue full is tried again.
 	Busy     = time.Minute
 	maxError = 400
+	// Probe is how often one source that needs the network still runs while the server is offline.
+	Probe = 2 * time.Minute
 )
 
 type Skills interface {
 	List(ctx context.Context) ([]skills.Skill, error)
+	Get(ctx context.Context, slug string) (skills.Skill, error)
 	// SourceConfig names the settings the sources of a module get (skills.Service.SourceConfig).
 	SourceConfig(ctx context.Context, sk skills.Skill) string
 }
@@ -68,6 +72,10 @@ type Deps struct {
 	Hide func([]byte) []byte
 	// Limit is how many jobs the host runs at once (capacity.Service.Limit): sources never take more of the run queue.
 	Limit func() int
+	// Offline says that the server lost its network (repair.Offline): sources that need it wait, but for one probe at a time.
+	Offline func() bool
+	// Repairing says that an agent repairs the source ref now (repair.Service.Repairing).
+	Repairing func(ctx context.Context, ref string) bool
 }
 
 type Service struct {
@@ -82,6 +90,9 @@ type Service struct {
 	// specs are the specs of the sources by ref, as the last pass or drawing saw them.
 	specs map[string]scripthost.SourceSpec
 	last  time.Time
+
+	back   atomic.Bool
+	probed time.Time
 }
 
 func New(d Deps) *Service {
@@ -100,6 +111,12 @@ func New(d Deps) *Service {
 	if d.Changed == nil {
 		d.Changed = func(string) {}
 	}
+	if d.Offline == nil {
+		d.Offline = func() bool { return false }
+	}
+	if d.Repairing == nil {
+		d.Repairing = func(context.Context, string) bool { return false }
+	}
 	return &Service{d: d, kept: map[string]bool{}, specs: map[string]scripthost.SourceSpec{}}
 }
 
@@ -110,6 +127,7 @@ type due struct {
 	slug, name, ranWith string
 	spec                scripthost.SourceSpec
 	at                  int64
+	net                 bool
 }
 
 // Next is the regular time of a source after t: its every with the phase of its ref.
@@ -120,6 +138,11 @@ func (s *Service) Next(spec scripthost.SourceSpec, ref string, t time.Time) time
 	}
 	return e.Next(t.In(s.d.Zone()), s.d.Seed(), ref, s.d.Window)
 }
+
+// Back makes the next pass try every source that failed for a passing reason once: the server is online again.
+func (s *Service) Back() { s.back.Store(true) }
+
+func needsNet(f skills.Function) bool { return slices.Contains(f.Needs, "net") }
 
 // Tick starts the sources that are due: approved sources of active modules nobody edits now that never ran, whose
 // code or settings changed since their last try, or whose time came. The earliest go first, and never more than
@@ -143,6 +166,7 @@ func (s *Service) Tick(ctx context.Context) int {
 		kept[Ref(r.Skill, r.Source)] = r
 	}
 	now := s.d.Now()
+	back, offline := s.back.Swap(false), s.d.Offline()
 	var list []due
 	live := map[string]bool{}
 	specs := map[string]scripthost.SourceSpec{}
@@ -164,20 +188,24 @@ func (s *Service) Tick(ctx context.Context) int {
 					turned[sk.Slug] = true
 				}
 			}
-			if sk.State != skills.StateActive || f.Status != skills.StatusApproved || sk.Editing != nil {
+			if !ready(sk, f) {
 				continue
 			}
 			with, ok := ranWith[sk.Slug]
 			if !ok {
-				with = sk.TreeHash + "/" + s.d.Skills.SourceConfig(ctx, sk)
+				with = s.ranWith(ctx, sk)
 				ranWith[sk.Slug] = with
+			}
+			if back && r.Class == skills.ClassTransient && f.Source.Retry != "none" && r.NextAt > now.Unix() {
+				r.NextAt = now.Unix()
+				_ = s.d.Q.SetModuleSourceNext(ctx, db.SetModuleSourceNextParams{Skill: sk.Slug, Source: f.Name, NextAt: r.NextAt})
 			}
 			at := r.NextAt
 			if !had || at == 0 || r.RanWith != with {
 				at = now.Unix()
 			}
 			if at <= now.Unix() {
-				list = append(list, due{slug: sk.Slug, name: f.Name, spec: *f.Source, at: at, ranWith: with})
+				list = append(list, due{slug: sk.Slug, name: f.Name, spec: *f.Source, at: at, ranWith: with, net: needsNet(f)})
 			}
 		}
 	}
@@ -216,17 +244,14 @@ func (s *Service) Tick(ctx context.Context) int {
 		if busy[ref] {
 			continue
 		}
-		next := s.Next(d.spec, ref, now).Unix()
-		if err := s.d.Q.PlanModuleSource(ctx, db.PlanModuleSourceParams{Skill: d.slug, Source: d.name, TriedAt: now.Unix(), NextAt: next, RanWith: d.ranWith}); err != nil {
-			continue
+		if offline && d.net {
+			if now.Sub(s.probed) < Probe {
+				continue
+			}
+			s.probed = now
 		}
-		_, err := s.d.Runs.Submit(context.WithoutCancel(ctx), runs.Request{
-			Ref: ref, Params: json.RawMessage("{}"), CallerLabel: "Source " + d.name,
-			Caller: skills.Caller{Kind: skills.CallerSource, ID: ref, Unattended: true},
-		})
-		if err != nil {
+		if _, err := s.start(ctx, d, now); err != nil {
 			s.d.Log.Warn("sources: could not start", "ref", ref, "err", err)
-			_ = s.d.Q.SetModuleSourceNext(ctx, db.SetModuleSourceNextParams{Skill: d.slug, Source: d.name, NextAt: min(next, now.Add(Busy).Unix())})
 			continue
 		}
 		n++
@@ -234,9 +259,29 @@ func (s *Service) Tick(ctx context.Context) int {
 	return n
 }
 
+func (s *Service) start(ctx context.Context, d due, now time.Time) (runs.SkillRun, error) {
+	ref := Ref(d.slug, d.name)
+	next := s.Next(d.spec, ref, now).Unix()
+	if err := s.d.Q.PlanModuleSource(ctx, db.PlanModuleSourceParams{Skill: d.slug, Source: d.name, TriedAt: now.Unix(), NextAt: next, RanWith: d.ranWith}); err != nil {
+		return runs.SkillRun{}, err
+	}
+	r, err := s.d.Runs.Submit(context.WithoutCancel(ctx), runs.Request{
+		Ref: ref, Params: json.RawMessage("{}"), CallerLabel: "Source " + d.name,
+		Caller: skills.Caller{Kind: skills.CallerSource, ID: ref, Unattended: true},
+	})
+	if err != nil {
+		_ = s.d.Q.SetModuleSourceNext(ctx, db.SetModuleSourceNextParams{Skill: d.slug, Source: d.name, NextAt: min(next, now.Add(Busy).Unix())})
+	}
+	return r, err
+}
+
 // Keep stores what a run of a source answered, or why it failed. A passing failure is tried again sooner, never later
 // than its regular time; what the source answered before stays and is shown as stale.
 func (s *Service) Keep(ctx context.Context, r skills.SourceResult) {
+	s.keep(ctx, r, reasonOf(r.Err, cmp.Or(r.Class, skills.ClassBreak)))
+}
+
+func (s *Service) keep(ctx context.Context, r skills.SourceResult, reason string) {
 	if r.Run != "" {
 		s.state.Lock()
 		s.kept[r.Run] = true
@@ -272,7 +317,7 @@ func (s *Service) Keep(ctx context.Context, r skills.SourceResult) {
 	if s.d.Hide != nil {
 		why = s.d.Hide(why)
 	}
-	if err := s.d.Q.PutModuleSourceFailure(ctx, db.PutModuleSourceFailureParams{Skill: r.Slug, Source: r.Name, Error: clip(string(why)), Class: class, Attempts: attempts, NextAt: next}); err != nil {
+	if err := s.d.Q.PutModuleSourceFailure(ctx, db.PutModuleSourceFailureParams{Skill: r.Slug, Source: r.Name, Error: clip(string(why)), Reason: reason, Class: class, Attempts: attempts, NextAt: next}); err != nil {
 		s.d.Log.Warn("sources: could not keep the failure", "ref", ref, "err", err)
 		return
 	}
@@ -294,14 +339,15 @@ func (s *Service) Finished(r runs.SkillRun) {
 	if err != nil {
 		return
 	}
-	class := skills.ClassLocal
+	class, reason := skills.ClassLocal, ReasonNotStarted
 	if r.Failure != nil && r.Failure.Class != "" {
 		class = r.Failure.Class
+		reason = reasonOf(nil, class)
 	}
 	if !known {
 		spec = scripthost.SourceSpec{Retry: "none"}
 	}
-	s.Keep(context.Background(), skills.SourceResult{Slug: slug, Name: name, Spec: spec, Err: errors.New(cmp.Or(r.Error, r.Status)), Class: class})
+	s.keep(context.Background(), skills.SourceResult{Slug: slug, Name: name, Spec: spec, Err: errors.New(cmp.Or(r.Error, r.Status)), Class: class}, reason)
 }
 
 // staleAt is when what a source answered gets older than two of its periods.
@@ -371,29 +417,6 @@ func (s *Service) Version(ctx context.Context, slug string) (string, error) {
 		_, _ = fmt.Fprintf(h, "%s=%s/%s/%s/%t\n", r.Source, strconv.FormatInt(r.UpdatedAt, 10), r.Error, strconv.FormatInt(r.Attempts, 10), old)
 	}
 	return hex.EncodeToString(h.Sum(nil)[:12]), nil
-}
-
-// Status is the state of one source, for the panel and the agent.
-type Status struct {
-	Source    string `json:"source"`
-	UpdatedAt int64  `json:"updatedAt,omitempty"`
-	Error     string `json:"error,omitempty"`
-	Class     string `json:"class,omitempty" enum:",transient,local,break"`
-	Attempts  int64  `json:"attempts"`
-	NextAt    int64  `json:"nextAt,omitempty"`
-}
-
-// List is the state of the sources of a module.
-func (s *Service) List(ctx context.Context, slug string) ([]Status, error) {
-	rows, err := s.d.Q.ListModuleSources(ctx, slug)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Status, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, Status{Source: r.Source, UpdatedAt: r.UpdatedAt, Error: r.Error, Class: r.Class, Attempts: r.Attempts, NextAt: r.NextAt})
-	}
-	return out, nil
 }
 
 // Forget drops what the sources of a deleted module kept.

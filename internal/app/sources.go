@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/sources"
+	"github.com/popcan-app/popcan/internal/widgets"
 )
 
 // sourceTick is how often due sources of widget modules are looked for, as tasks are.
@@ -24,15 +26,37 @@ func (a *App) wireSources(ctx context.Context) {
 			return w.Next(t.In(loc))
 		},
 		Held: a.Upkeep.Holding, Retry: repair.RetryDelay, Limit: a.Capacity.Limit,
+		Offline: ag.Repairs.Offline().Offline, Repairing: ag.Repairs.Repairing,
 		Changed: func(slug string) {
 			if ag.Views != nil {
 				ag.Views.Touch(slug)
 			}
 		},
 	})
+	ag.Repairs.Offline().OnBack(ag.Sources.Back)
+	sources.Register(a.API, ag.Sources)
 	ag.Skills.SetSources(ag.Sources)
 	ag.Runs.OnFinish(ag.Sources.Finished)
 	ag.Skills.OnDelete(skills.DeleteHook{Delete: ag.Sources.Forget})
 	ag.Sources.Start(ctx, sourceTick)
 	a.closers = append(a.closers, ag.Sources.Close)
+}
+
+// moduleShown tells whether the Overview shows a widget of an active module: only then may its sources start repairs.
+func (a *App) moduleShown(ctx context.Context, slug string) bool {
+	if a.Surfaces.Home == nil {
+		return false
+	}
+	sk, err := a.Agents.Skills.Get(ctx, slug)
+	if err != nil || sk.State != skills.StateActive {
+		return false
+	}
+	hidden, err := a.Surfaces.Home.Hidden(ctx)
+	if err != nil {
+		return false
+	}
+	list, err := a.Agents.Widgets.List(ctx, "skill:"+slug)
+	return err == nil && slices.ContainsFunc(list, func(w widgets.Widget) bool {
+		return !w.Hidden && !hidden[widgets.HomeSource+":"+w.ID]
+	})
 }

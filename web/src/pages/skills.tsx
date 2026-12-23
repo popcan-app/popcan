@@ -140,6 +140,7 @@ import {
 } from "./skills-model"
 import { RemoteDialog } from "./skills-remote"
 import { ReviewPane } from "./skills-review"
+import { SkillSources } from "./skills-sources"
 import { parseParams } from "./tasks-model"
 
 type Side = "info" | "art" | "git"
@@ -424,6 +425,7 @@ function SkillInfo({
           onChange={onChange}
         />
       </InspectorGroup>
+      {skill.functions.some((f) => f.source) && <SkillSources skill={skill} onRan={onRan} />}
       <SkillHealth slug={skill.slug} runs={runs} />
       <InspectorGroup title={t("skillsp.runTitle")}>
         <RunBox key={skill.treeHash} skill={skill} onStarted={onRan} />

@@ -1015,7 +1015,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	case st.waits():
 		out, err = nil, ErrWaiting
 	case err == nil:
-		err = checkReturns(g.Function.Returns, out)
+		if err = checkReturns(g.Function.Returns, out); err == nil && g.Function.Source != nil && len(out) > MaxSourceData {
+			out, err = nil, fmt.Errorf("%w: a source answers at most %d KiB", scripthost.ErrTooLarge, MaxSourceData>>10)
+		}
 	default:
 		err = s.goneDuringRun(ctx, runApps(g.Skill.Meta, g.Needs), err)
 	}
@@ -1025,7 +1027,11 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	if g.Function.Source != nil {
 		class := ""
 		if err != nil {
-			class, _ = st.class("")
+			kind := ""
+			if st.handedOff() != "" {
+				kind = FailedHandoff
+			}
+			class, _ = st.class(kind)
 		}
 		s.keepSource(ctx, slug, g, h, out, err, class)
 	}

@@ -9,6 +9,34 @@ import (
 	"context"
 )
 
+const countRepairsOfTree = `-- name: CountRepairsOfTree :one
+SELECT count(*) FROM repairs WHERE skill = ? AND signature = ? AND tree = ? AND status != 'flaky'
+`
+
+type CountRepairsOfTreeParams struct {
+	Skill     string
+	Signature string
+	Tree      string
+}
+
+func (q *Queries) CountRepairsOfTree(ctx context.Context, arg CountRepairsOfTreeParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRepairsOfTree, arg.Skill, arg.Signature, arg.Tree)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countRunningRepairs = `-- name: CountRunningRepairs :one
+SELECT count(*) FROM repairs WHERE ref = ? AND status = 'running'
+`
+
+func (q *Queries) CountRunningRepairs(ctx context.Context, ref string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countRunningRepairs, ref)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteRepairRetry = `-- name: DeleteRepairRetry :exec
 DELETE FROM repair_retries WHERE task_id = ?
 `

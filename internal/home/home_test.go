@@ -56,6 +56,9 @@ func TestOrderAndLayout(t *testing.T) {
 	if got.Items[0].Size != "l" || got.Items[0].Tone != "solid" || len(got.Hidden) != 1 || got.Hidden[0].ID != "alpha:b" || !got.Hidden[0].Hidden {
 		t.Fatalf("looks %+v hidden %+v", got.Items[0], got.Hidden)
 	}
+	if hidden, err := s.Hidden(ctx); err != nil || len(hidden) != 1 || !hidden["alpha:b"] {
+		t.Fatalf("hidden %v %v", hidden, err)
+	}
 	if err := s.Reset(ctx); err != nil {
 		t.Fatal(err)
 	}

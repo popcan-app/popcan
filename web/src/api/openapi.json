@@ -17846,6 +17846,18 @@
         ],
         "type": "object"
       },
+      "SourceRun": {
+        "additionalProperties": false,
+        "properties": {
+          "run": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run"
+        ],
+        "type": "object"
+      },
       "SourceSpec": {
         "additionalProperties": false,
         "properties": {
@@ -17888,6 +17900,80 @@
           "minutes",
           "retry",
           "hosts"
+        ],
+        "type": "object"
+      },
+      "SourceStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "description": "Failed tries in a row",
+            "format": "int64",
+            "type": "integer"
+          },
+          "canRun": {
+            "description": "The module is active, the source approved and nobody edits it",
+            "type": "boolean"
+          },
+          "every": {
+            "description": "Its schedule, such as 30m, daily around 07:00 or daily window service",
+            "type": "string"
+          },
+          "nextAt": {
+            "description": "When it runs next; missing while the module does not run it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "paused": {
+            "description": "It waits until the server is online again",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why the last try failed",
+            "enum": [
+              "unreachable",
+              "owner",
+              "not-started",
+              "too-large",
+              "timeout",
+              "unexpected",
+              "code"
+            ],
+            "type": "string"
+          },
+          "running": {
+            "description": "A run of it waits or runs now",
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "description": "waiting: never answered nor failed; offline: what it asks does not answer and it is tried again; broken: its code needs a repair",
+            "enum": [
+              "waiting",
+              "fresh",
+              "stale",
+              "offline",
+              "broken",
+              "repairing"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "When it last answered",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "every",
+          "state",
+          "attempts",
+          "running",
+          "canRun",
+          "paused"
         ],
         "type": "object"
       },
@@ -43237,6 +43323,122 @@
           }
         ],
         "summary": "Withdraw the approval of a function (owner only)",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills/{slug}/sources": {
+      "get": {
+        "operationId": "skills-sources",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SourceStatus"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.read"
+            ]
+          }
+        ],
+        "summary": "The sources of a widget module: when each last answered, when it runs next, and its state",
+        "tags": [
+          "Skills"
+        ]
+      }
+    },
+    "/api/v1/skills/{slug}/sources/{source}/run": {
+      "post": {
+        "operationId": "skills-source-run",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "source",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceRun"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "skills.run"
+            ]
+          }
+        ],
+        "summary": "Run a source of a widget module now (owner session only)",
         "tags": [
           "Skills"
         ]
