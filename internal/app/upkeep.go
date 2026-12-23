@@ -16,6 +16,9 @@ const (
 	relieveEvery   = time.Hour
 	upkeepPoll     = 15 * time.Second
 	imageRoom      = 20 * time.Minute
+	dexoptLimit    = 30 * time.Minute
+	dexoptCancel   = 15 * time.Second
+	dexoptMisses   = 5
 	codeOff        = "off"
 	codePhoneOff   = "phone-off"
 	codeNoSupport  = "unsupported"
@@ -24,6 +27,8 @@ const (
 )
 
 var scheduledUpkeep = true
+
+var errDexopt = errors.New("app compilation did not finish")
 
 type wallClock struct{}
 
@@ -137,6 +142,44 @@ func (a *App) upkeepDexopt(ctx context.Context) (upkeep.Outcome, error) {
 	}
 	if !supported {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
+	}
+	return a.awaitDexopt(ctx)
+}
+
+// awaitDexopt waits for the compilation and stops it when dexoptLimit or the window ends, so it never runs outside service time.
+func (a *App) awaitDexopt(ctx context.Context) (upkeep.Outcome, error) {
+	wait, cancel := context.WithTimeout(ctx, dexoptLimit)
+	defer cancel()
+	var st deviceapi.DexoptState
+	var err error
+	misses := 0
+	ended := a.until(wait, func() bool {
+		if !a.Fleet.Running() {
+			return true
+		}
+		err = a.Fleet.Do(wait, func(c *deviceapi.Client) (err error) {
+			st, err = c.DexoptState(wait)
+			return err
+		})
+		if err != nil {
+			misses++
+			return misses >= dexoptMisses
+		}
+		misses = 0
+		return !st.Running
+	})
+	switch {
+	case !ended:
+		sctx, stop := context.WithTimeout(context.WithoutCancel(ctx), dexoptCancel)
+		defer stop()
+		_ = a.Fleet.Do(sctx, func(c *deviceapi.Client) error { return c.CancelDexopt(sctx) })
+		return upkeep.Outcome{}, wait.Err()
+	case !a.Fleet.Running():
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codePhoneOff}, nil
+	case err != nil:
+		return upkeep.Outcome{}, err
+	case st.Result != deviceapi.DexoptDone:
+		return upkeep.Outcome{}, errDexopt
 	}
 	return upkeep.Outcome{}, nil
 }

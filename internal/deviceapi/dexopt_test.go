@@ -18,13 +18,25 @@ func TestDexoptAgainstFake(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() { _ = c.Close() })
 		err = c.Dexopt(t.Context())
-		_ = c.Close()
-		if on && (err != nil || srv.State().Dexopts != 1) {
+		if !on {
+			if deviceapi.Code(err) != "unknown_method" {
+				t.Fatal(err)
+			}
+			continue
+		}
+		if err != nil || srv.State().Dexopts != 1 {
 			t.Fatal(err, srv.State().Dexopts)
 		}
-		if !on && deviceapi.Code(err) != "unknown_method" {
+		if got, err := c.DexoptState(t.Context()); err != nil || !got.Running {
+			t.Fatalf("%+v %v", got, err)
+		}
+		if err := c.CancelDexopt(t.Context()); err != nil {
 			t.Fatal(err)
+		}
+		if got, err := c.DexoptState(t.Context()); err != nil || got.Running || got.Result != deviceapi.DexoptCancelled {
+			t.Fatalf("%+v %v", got, err)
 		}
 	}
 }

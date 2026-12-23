@@ -16,7 +16,7 @@ import (
 )
 
 func TestServiceTimeDexopt(t *testing.T) {
-	e := newSignInEnv(t)
+	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
 	ctx := t.Context()
 	out, err := e.a.upkeepDexopt(ctx)
 	if err != nil || out.Status != upkeep.Skipped || out.Code != codeNoSupport || e.dev.State().Dexopts != 0 {
@@ -33,9 +33,47 @@ func TestServiceTimeDexopt(t *testing.T) {
 		t.Fatal(err)
 	}
 	dev := e.a.fakePhone.Device(fleet.PhoneID)
-	out, err = e.a.upkeepDexopt(ctx)
-	if err != nil || out.Status != "" || dev.State().Dexopts != 1 {
-		t.Fatalf("%+v %v %d", out, err, dev.State().Dexopts)
+	type result struct {
+		out upkeep.Outcome
+		err error
+	}
+	run := func(ctx context.Context) chan result {
+		n := dev.State().Dexopts
+		done := make(chan result, 1)
+		go func() {
+			out, err := e.a.upkeepDexopt(ctx)
+			done <- result{out, err}
+		}()
+		e.until("the compilation started", func() bool { return dev.State().Dexopts == n+1 })
+		return done
+	}
+	end := func(st deviceapi.DexoptState) { dev.Update(func(s *deviceapitest.State) { s.Dexopt = st }) }
+
+	done := run(ctx)
+	select {
+	case r := <-done:
+		t.Fatalf("the job ended before the compilation: %+v", r)
+	case <-time.After(20 * time.Millisecond):
+	}
+	end(deviceapi.DexoptState{Result: deviceapi.DexoptDone})
+	if r := <-done; r.err != nil || r.out != (upkeep.Outcome{}) {
+		t.Fatalf("done: %+v", r)
+	}
+
+	done = run(ctx)
+	end(deviceapi.DexoptState{Result: deviceapi.DexoptFailed})
+	if r := <-done; !errors.Is(r.err, errDexopt) {
+		t.Fatalf("failed: %+v", r)
+	}
+
+	window, stop := upkeep.JobContext(ctx, 300*time.Millisecond, false)
+	defer stop()
+	done = run(window)
+	if r := <-done; !errors.Is(r.err, context.DeadlineExceeded) {
+		t.Fatalf("the window ended: %+v", r)
+	}
+	if st := dev.State().Dexopt; st.Running || st.Result != deviceapi.DexoptCancelled {
+		t.Fatalf("the compilation runs on after the window: %+v", st)
 	}
 }
 

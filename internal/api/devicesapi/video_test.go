@@ -236,6 +236,97 @@ func TestVideoSlowClient(t *testing.T) {
 	}
 }
 
+func TestVideoAsksAgainWhenTheKeyframeItAskedForIsDropped(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	a, b := net.Pipe()
+	defer a.Close()
+	requests := make(chan string, 16)
+	answered := make(chan struct{})
+	go screenDevice(requests, func(c net.Conn) {
+		_, _ = c.Write([]byte(videoHeader))
+		_, _ = c.Write(nals(vSPS, vPPS, vIDR))
+		for range videoQueue + 1 {
+			_, _ = c.Write(nals(vP))
+		}
+		for n := 0; n < 2; {
+			select {
+			case r := <-requests:
+				if r != "{\"keyframe\":true}\n" {
+					continue
+				}
+				_, _ = c.Write(nals(vSPS, vPPS, vIDR))
+				if n++; n == 2 {
+					close(answered)
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+		<-ctx.Done()
+	})(b)
+	scr, err := deviceapi.OpenScreen(ctx, a, deviceapi.ScreenRequest{}, deviceapi.ScreenOptions{FlushAfter: time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := &videoPump{scr: scr, out: make(chan outMsg, videoQueue), start: time.Now(), waitKey: true}
+	go v.run(ctx)
+	select {
+	case <-answered:
+	case <-ctx.Done():
+		t.Fatal("the keyframe a full queue dropped was never asked for again")
+	}
+}
+
+func TestVideoRequestsAreSpacedAndDropWhatAKeyframeAnswered(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	a, b := net.Pipe()
+	defer a.Close()
+	requests := make(chan string, 16)
+	go screenDevice(requests, func(c net.Conn) {
+		_, _ = c.Write([]byte(videoHeader))
+		<-ctx.Done()
+	})(b)
+	scr, err := deviceapi.OpenScreen(ctx, a, deviceapi.ScreenRequest{}, deviceapi.ScreenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	more := func(limit time.Duration) bool {
+		select {
+		case r := <-requests:
+			return r == "{\"keyframe\":true}\n"
+		case <-time.After(limit):
+			return false
+		}
+	}
+	for more(100 * time.Millisecond) {
+	}
+	v := &videoPump{scr: scr}
+	for range 5 {
+		v.keyframe()
+	}
+	for range 2 {
+		if !more(3 * time.Second) {
+			t.Fatal("a burst is one request now and one after the gap")
+		}
+	}
+	if more(2 * keyframeGap) {
+		t.Fatal("a burst sent more than two requests")
+	}
+	v.mu.Lock()
+	v.lastKey = time.Now().Add(time.Hour)
+	v.mu.Unlock()
+	v.keyframe()
+	v.mu.Lock()
+	late := v.askKey
+	v.mu.Unlock()
+	v.keyframeSent()
+	if late == nil || late.Stop() || v.askKey != nil {
+		t.Fatal("a late request outlived the keyframe that answered it")
+	}
+}
+
 func TestParseVideoParams(t *testing.T) {
 	p, err := ParseVideoParams(url.Values{})
 	if err != nil || p.MaxSize != 1280 || p.MaxFPS != 0 || p.BitRate != 4_000_000 || p.Use != UseViewer {

@@ -219,20 +219,45 @@ type videoPump struct {
 	config  []byte
 	mu      sync.Mutex
 	lastKey time.Time
+	askKey  *time.Timer
 }
 
 func (v *videoPump) keyframe() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if time.Since(v.lastKey) < keyframeGap {
+	if v.askKey != nil {
+		return
+	}
+	if wait := keyframeGap - time.Since(v.lastKey); wait > 0 {
+		v.askKey = time.AfterFunc(wait, v.askAgain)
 		return
 	}
 	v.lastKey = time.Now()
 	_ = v.scr.RequestKeyframe()
 }
 
+func (v *videoPump) askAgain() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.askKey == nil {
+		return
+	}
+	v.askKey, v.lastKey = nil, time.Now()
+	_ = v.scr.RequestKeyframe()
+}
+
+func (v *videoPump) keyframeSent() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.askKey != nil {
+		v.askKey.Stop()
+		v.askKey = nil
+	}
+}
+
 func (v *videoPump) run(ctx context.Context) {
 	defer close(v.out)
+	defer v.keyframeSent()
 	for {
 		u, err := v.scr.Next(ctx)
 		if err != nil {
@@ -265,6 +290,9 @@ func (v *videoPump) run(ctx context.Context) {
 			continue
 		}
 		v.waitKey = false
+		if u.Keyframe {
+			v.keyframeSent()
+		}
 		v.queued.Add(size)
 		v.out <- outMsg{frame: EncodeFrame(u.Keyframe, time.Since(v.start), data)}
 	}

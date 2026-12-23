@@ -96,7 +96,27 @@ func (s *Server) cameraHandlers() {
 			return nil, &deviceapi.Error{Code: "unknown_method"}
 		}
 		s.st.Dexopts++
-		return map[string]bool{"started": true}, nil
+		s.st.Dexopt = deviceapi.DexoptState{Running: true}
+		return map[string]bool{"started": true, "running": true}, nil
+	}
+	s.handlers["packages.dexopt.state"] = func(*Call) (any, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !slices.Contains(s.st.Features, deviceapi.FeatureDexopt) {
+			return nil, &deviceapi.Error{Code: "unknown_method"}
+		}
+		return s.st.Dexopt, nil
+	}
+	s.handlers["packages.dexopt.cancel"] = func(*Call) (any, error) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !slices.Contains(s.st.Features, deviceapi.FeatureDexopt) {
+			return nil, &deviceapi.Error{Code: "unknown_method"}
+		}
+		if s.st.Dexopt.Running {
+			s.st.Dexopt = deviceapi.DexoptState{Result: deviceapi.DexoptCancelled}
+		}
+		return s.st.Dexopt, nil
 	}
 	s.sockets["camera.feed"] = s.serveFeed
 	s.sockets["audio"] = s.serveAudio

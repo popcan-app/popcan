@@ -2210,3 +2210,11 @@ The maintainer asked for a real shell for the agent CLIs, with a light Python, a
 - **A table column's default label is cut** to the 60 characters the API promises; the column name may have 63.
 - **TASK.md goes back whole.** `from` and `words` are sorted, so a value that starts with an apostrophe could come first and read as an open quote. `Encode` then starts the list with an empty item, which `ParseTask` skips. The file format is unchanged.
 - **The property of `FuzzDecodePackage` was wrong.** It refused any `..` in a picture's path; `/0..` is a plain file name. It now refuses a `..` segment, which is what `picture` keeps out.
+
+## 227. Service time waits for the compilation of apps, and a keyframe request is never lost (2026-12-23, amends 179 and 184)
+
+The device image now has what both entries waited for (device DECISIONS 117).
+
+- **Compilation inside the window.** The `dexopt` job started the compilation and ended at once, so it could run on after service time, and the phone image job could restart the phone in the middle of it. The job now asks `packages.dexopt.state` until the compilation ends, and cancels it after 30 minutes or when the window closes, logged as `timeout`. Android keeps what is compiled, so the next pass goes on from there. The panel says "Apps compiled" instead of "Started". An image without the feature is still logged `skipped` with `unsupported`, and Android's own idle compilation is off in the image.
+- **A keyframe on a still screen** comes from the phone within about a second. The server does not replay a cached keyframe with the units after it: that needs up to 10 s of video kept for every stream, only helps a client that is behind, and the phone's answer is right for every case.
+- **The request the server dropped.** Requests within 250 ms of the last one were thrown away. When the keyframe that answered the first request fell to a full queue too, nothing asked again on a still screen. Such a request is now sent when the 250 ms are over, unless a keyframe went out by then.
