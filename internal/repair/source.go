@@ -14,8 +14,8 @@ func (s *Service) shown(ctx context.Context, r runs.SkillRun) bool {
 	return s.d.Shown != nil && s.d.Shown(ctx, r.Skill)
 }
 
-// seen is a failure of a source that was already repaired or left alone on this version of the code: the next try of its
-// schedule would only fail the same way.
+// seen is a failure of a source that an agent already looked at or the owner left alone on this version of the code: the
+// next try of its schedule would only fail the same way. A repair that was cut short does not count.
 func (s *Service) seen(ctx context.Context, r runs.SkillRun) bool {
 	n, err := s.d.Q.CountRepairsOfTree(ctx, db.CountRepairsOfTreeParams{Skill: r.Skill, Signature: r.Failure.Signature(), Tree: r.Failure.TreeHash})
 	return err != nil || n > 0

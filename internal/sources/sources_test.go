@@ -193,6 +193,8 @@ type env struct {
 	offline *atomic.Bool
 	repairs *atomic.Bool
 	body    *atomic.Pointer[string]
+	// down is the one host that answers 503.
+	down *atomic.Pointer[string]
 }
 
 func newEnv(t *testing.T) env {
@@ -212,6 +214,7 @@ func newEnv(t *testing.T) env {
 		touched []string
 	)
 	body, offline, repairs := &atomic.Pointer[string]{}, &atomic.Bool{}, &atomic.Bool{}
+	down := &atomic.Pointer[string]{}
 	sp := &spy{Engine: runnertest.New(t), modules: map[string][]string{}}
 	svc := skills.New(skills.MemoryRepo(c.now), st.Q, sp, skills.Deps{
 		Devices: fake.New(), WebContent: fake.WebContent{}, Data: data, Widgets: widgets.New(st.Q, c.now),
@@ -222,6 +225,9 @@ func newEnv(t *testing.T) env {
 			fetched = append(fetched, req.URL)
 			if fail != nil {
 				return fetch.Response{}, fail
+			}
+			if h := down.Load(); h != nil && strings.Contains(req.URL, *h) {
+				return fetch.Response{Status: 503, URL: req.URL}, nil
 			}
 			answer := forecastBody
 			if b := body.Load(); b != nil {
@@ -244,7 +250,7 @@ func newEnv(t *testing.T) env {
 	})
 	r.src = src
 	svc.SetSources(src)
-	return env{spy: sp, svc: svc, src: src, runs: r, clock: c, data: data, fetched: &fetched, fail: &fail, touched: &touched, limit: limit, offline: offline, repairs: repairs, body: body}
+	return env{spy: sp, svc: svc, src: src, runs: r, clock: c, data: data, fetched: &fetched, fail: &fail, touched: &touched, limit: limit, offline: offline, repairs: repairs, body: body, down: down}
 }
 
 func saveAndApprove(t *testing.T, e env, slug string, files scripthost.Files) skills.Skill {

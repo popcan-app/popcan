@@ -83,6 +83,16 @@ func fetchHost(module, fn string, args []any) string {
 	return strings.ToLower(u.Hostname())
 }
 
+// asked names what a host call asked: the address of a request, the server of an MCP call, or else the module.
+func asked(module string, args []any, host string) string {
+	if (host != "" || module == "mcp") && len(args) > 0 {
+		if s, ok := args[0].(string); ok {
+			return module + " " + s
+		}
+	}
+	return module
+}
+
 // callClass is what one host call says: transient, local, ok (it answered) or nothing.
 func callClass(err error, v any) string {
 	if err != nil {

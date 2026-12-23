@@ -34,6 +34,7 @@ func (a *App) wireSources(ctx context.Context) {
 		},
 	})
 	ag.Repairs.Offline().OnBack(ag.Sources.Back)
+	ag.Repairs.OnDone(func(r repair.Repair) { ag.Sources.Recheck(bg, r.Ref) })
 	sources.Register(a.API, ag.Sources)
 	ag.Skills.SetSources(ag.Sources)
 	ag.Runs.OnFinish(ag.Sources.Finished)

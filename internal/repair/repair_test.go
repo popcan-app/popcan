@@ -50,6 +50,8 @@ type model struct {
 	stuck chan struct{}
 	// verdict, when set, is all the model does: it gives that verdict and changes nothing.
 	verdict string
+	// fail, when set, is how every call of the model ends.
+	fail error
 }
 
 func (m *model) Name() string { return "fake" }
@@ -62,6 +64,9 @@ func (m *model) Complete(ctx context.Context, req agent.Request) (agent.Response
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.fail != nil {
+		return agent.Response{}, m.fail
+	}
 	var sb strings.Builder
 	for _, b := range req.Messages[0].Content {
 		sb.WriteString(b.Text)

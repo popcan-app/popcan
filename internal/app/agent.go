@@ -555,10 +555,14 @@ const repairYes = "Repair"
 
 type repairAnswerer interface {
 	Answer(ctx context.Context, runID string, yes bool) (repair.Repair, error)
+	Expired(ctx context.Context, runID string) error
 }
 
 func repairAnswered(in *inbox.Service, reps repairAnswerer) inbox.CallbackFunc {
 	return func(ctx context.Context, r inbox.Resolution) error {
+		if r.Decision == inbox.Expired {
+			return reps.Expired(ctx, r.Ref)
+		}
 		rep, err := reps.Answer(ctx, r.Ref, r.Answer == repairYes)
 		if err == nil && rep.Chat != "" {
 			_ = in.SetChat(ctx, r.ItemID, rep.Chat)

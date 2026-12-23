@@ -142,6 +142,31 @@ func (s *Service) Next(spec scripthost.SourceSpec, ref string, t time.Time) time
 // Back makes the next pass try every source that failed for a passing reason once: the server is online again.
 func (s *Service) Back() { s.back.Store(true) }
 
+// Recheck makes the next pass try the other broken sources of the module whose ref was just repaired: they may have
+// failed meanwhile, when one repair of a module at a time left no place for them.
+func (s *Service) Recheck(ctx context.Context, ref string) {
+	slug, _, err := skills.ParseRef(ref)
+	if err != nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.d.Q.ListModuleSources(ctx, slug)
+	if err != nil {
+		return
+	}
+	now := s.d.Now().Unix()
+	s.state.Lock()
+	specs := s.specs
+	s.state.Unlock()
+	for _, r := range rows {
+		own := Ref(r.Skill, r.Source)
+		if own != ref && r.Error != "" && r.Class == skills.ClassBreak && r.NextAt > now && specs[own].Retry != "none" {
+			_ = s.d.Q.SetModuleSourceNext(ctx, db.SetModuleSourceNextParams{Skill: r.Skill, Source: r.Source, NextAt: now})
+		}
+	}
+}
+
 func needsNet(f skills.Function) bool { return slices.Contains(f.Needs, "net") }
 
 // Tick starts the sources that are due: approved sources of active modules nobody edits now that never ran, whose
@@ -248,11 +273,13 @@ func (s *Service) Tick(ctx context.Context) int {
 			if now.Sub(s.probed) < Probe {
 				continue
 			}
-			s.probed = now
 		}
 		if _, err := s.start(ctx, d, now); err != nil {
 			s.d.Log.Warn("sources: could not start", "ref", ref, "err", err)
 			continue
+		}
+		if offline && d.net {
+			s.probed = now
 		}
 		n++
 	}

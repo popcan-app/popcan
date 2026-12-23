@@ -2,7 +2,7 @@
 INSERT INTO repairs (id, skill, ref, signature, tree, run, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: FinishRepair :exec
-UPDATE repairs SET status = ?, chat = ?, fixed_tree = ?, resumed = ?, finished_at = ?, watch = ? WHERE id = ?;
+UPDATE repairs SET status = ?, chat = ?, fixed_tree = ?, resumed = ?, finished_at = ?, watch = ?, settled = ? WHERE id = ?;
 
 -- name: RepairsSince :many
 SELECT * FROM repairs WHERE skill = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 50;
@@ -49,7 +49,10 @@ SELECT * FROM repairs WHERE id = ?;
 SELECT * FROM repairs WHERE chat = ? ORDER BY created_at DESC LIMIT 1;
 
 -- name: CountRepairsOfTree :one
-SELECT count(*) FROM repairs WHERE skill = ? AND signature = ? AND tree = ? AND status != 'flaky';
+SELECT count(*) FROM repairs WHERE skill = ? AND signature = ? AND tree = ? AND (settled = 1 OR verdict != '' OR status IN ('asked', 'running'));
+
+-- name: AskedRepair :one
+SELECT * FROM repairs WHERE run = ? AND status = 'asked' ORDER BY created_at DESC LIMIT 1;
 
 -- name: CountRunningRepairs :one
 SELECT count(*) FROM repairs WHERE ref = ? AND status = 'running';

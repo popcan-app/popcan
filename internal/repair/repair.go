@@ -2,6 +2,7 @@ package repair
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -119,8 +120,11 @@ type Repair struct {
 	Status  string `json:"status" enum:"asked,running,fixed,unfixed,declined,flaky"`
 	Chat    string `json:"chat,omitempty"`
 	Resumed string `json:"resumed,omitempty"`
+	Ref     string `json:"-"`
 
 	probe string
+	// settled: the agent did its work or the owner said no, so the same failure of the same code is not taken up again.
+	settled bool
 }
 
 type Service struct {
@@ -331,22 +335,34 @@ func (s *Service) Answer(ctx context.Context, runID string, yes bool) (Repair, e
 	if err != nil {
 		return Repair{}, err
 	}
-	rows, err := s.d.Q.RepairsSince(ctx, db.RepairsSinceParams{Skill: r.Skill, CreatedAt: s.d.Now().Add(-window).Unix()})
+	declined, err := s.decline(ctx, r, !yes)
+	if err != nil || !yes || r.Failure == nil {
+		return declined, err
+	}
+	return s.start(agent.AsOwner(s.base), r, nil, "")
+}
+
+// Expired closes the question about a run that nobody answered: a source that fails the same way asks again.
+func (s *Service) Expired(ctx context.Context, runID string) error {
+	r, err := s.d.Runs.Get(ctx, runID)
+	if err != nil {
+		return err
+	}
+	_, err = s.decline(ctx, r, false)
+	return err
+}
+
+func (s *Service) decline(ctx context.Context, r runs.SkillRun, settled bool) (Repair, error) {
+	row, err := s.d.Q.AskedRepair(ctx, r.ID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Repair{}, ErrNotFailed
+	}
 	if err != nil {
 		return Repair{}, err
 	}
-	for _, row := range rows {
-		if row.Run != runID || row.Status != StatusAsked {
-			continue
-		}
-		declined := Repair{ID: row.ID, Run: runID, Status: StatusDeclined}
-		s.close(ctx, declined, "", r)
-		if !yes || r.Failure == nil {
-			return declined, nil
-		}
-		return s.start(agent.AsOwner(s.base), r, nil, "")
-	}
-	return Repair{}, ErrNotFailed
+	rep := Repair{ID: row.ID, Run: r.ID, Status: StatusDeclined, settled: settled}
+	s.close(ctx, rep, "", r)
+	return rep, nil
 }
 
 // ownersRun is true for the owner's own tasks, Wallet passes and the sources of approved modules, which only the schedule and the owner start. A task an API token made or started runs as that token.
@@ -416,6 +432,9 @@ func (s *Service) limited(ctx context.Context, r runs.SkillRun) error {
 	sig, same, all := r.Failure.Signature(), 0, 0
 	for _, row := range rows {
 		if row.Status == StatusDeclined || row.Status == StatusFlaky {
+			if ofSource(r) && row.Status == StatusDeclined && row.Signature == sig {
+				same++
+			}
 			continue
 		}
 		all++
@@ -565,6 +584,7 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 	once := err != nil || paidFromWidget(r, old) || agent.ForClient(r.CallerKind, r.CallerID)
 	if _, err := s.d.Agent.Send(ctx, rep.Chat, summary(r)); err == nil {
 		c, err := s.d.Agent.Wait(ctx, rep.Chat, s.d.Wait)
+		rep.settled = err == nil && worked(c)
 		if err != nil || c.Status == agent.StatusRunning {
 			s.d.Agent.Cancel(rep.Chat)
 			_, _ = s.d.Agent.Wait(context.WithoutCancel(ctx), rep.Chat, 10*time.Second)
@@ -588,6 +608,12 @@ func (s *Service) run(ctx context.Context, r runs.SkillRun, rep Repair, w *work.
 			rep.Status = StatusFixed
 		}
 	}
+}
+
+// worked tells whether the agent had its turn, rather than being stopped or cut off by its provider. One that used up
+// the time, steps or tokens of a repair had it.
+func worked(c agent.Chat) bool {
+	return c.Error == "" || c.Error == agent.ErrSteps.Error() || c.InputTokens+c.OutputTokens >= agent.RepairTokens
 }
 
 func (s *Service) resumedBy(ctx context.Context, r runs.SkillRun, probe string) (runs.SkillRun, bool) {
@@ -625,11 +651,15 @@ func (s *Service) resume(ctx context.Context, r runs.SkillRun, w *work.Work) (ru
 }
 
 func (s *Service) close(ctx context.Context, rep Repair, fixedTree string, r runs.SkillRun) {
-	watch := int64(0)
+	rep.Ref = r.Ref
+	watch, settled := int64(0), int64(0)
+	if rep.settled || rep.Status == StatusFixed {
+		settled = 1
+	}
 	if rep.Status == StatusFixed {
 		watch = Watch
 	}
-	_ = s.d.Q.FinishRepair(ctx, db.FinishRepairParams{ID: rep.ID, Status: rep.Status, Chat: rep.Chat, FixedTree: fixedTree, Resumed: rep.Resumed, FinishedAt: s.d.Now().Unix(), Watch: watch})
+	_ = s.d.Q.FinishRepair(ctx, db.FinishRepairParams{ID: rep.ID, Status: rep.Status, Chat: rep.Chat, FixedTree: fixedTree, Resumed: rep.Resumed, FinishedAt: s.d.Now().Unix(), Watch: watch, Settled: settled})
 	if rep.Status == StatusDeclined {
 		return
 	}

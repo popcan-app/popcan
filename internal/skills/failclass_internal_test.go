@@ -145,3 +145,42 @@ func TestReachHearsHostsOnly(t *testing.T) {
 		t.Fatalf("%v", heard)
 	}
 }
+
+func TestASourceIsClassedByEveryCallThatStillFails(t *testing.T) {
+	down := toolErr(fmt.Errorf("%w: refused", agenttools.ErrUnavailable))
+	ok, busy := fetch.Response{Status: 200}, fetch.Response{Status: 503}
+	type call struct {
+		module, fn string
+		arg        string
+		v          any
+		err        error
+	}
+	get := func(u string, v any, err error) call { return call{"http", "fetch", u, v, err} }
+	for _, c := range []struct {
+		name  string
+		calls []call
+		kind  string
+		class string
+		host  string
+	}{
+		{"another host answered after a 503", []call{get("https://a.example.com/x", busy, nil), get("https://b.example.com/y", ok, nil)}, "error", ClassTransient, "a.example.com"},
+		{"another host answered before a refusal", []call{get("https://b.example.com/y", ok, nil), get("https://a.example.com/x", nil, down)}, "error", ClassTransient, "a.example.com"},
+		{"another address of the host answered", []call{get("https://a.example.com/x", busy, nil), get("https://a.example.com/y", ok, nil)}, "error", ClassTransient, "a.example.com"},
+		{"the address answered when tried again", []call{get("https://a.example.com/x", busy, nil), get("https://b.example.com/y", ok, nil), get("https://a.example.com/x", ok, nil)}, "error", ClassBreak, ""},
+		{"all answered", []call{get("https://a.example.com/x", ok, nil), get("https://b.example.com/y", ok, nil)}, "error", ClassBreak, ""},
+		{"an MCP server is down, a host is not", []call{{"mcp", "__read", "notes", nil, down}, get("https://b.example.com/y", ok, nil)}, "error", ClassTransient, ""},
+		{"the phone came back", []call{{"devices", "tap", "", nil, down}, {"devices", "uiTree", "", nil, nil}}, "ui-timeout", ClassBreak, ""},
+		{"a handoff during an outage", []call{get("https://a.example.com/x", busy, nil), get("https://b.example.com/y", ok, nil)}, FailedHandoff, ClassTransient, "a.example.com"},
+		{"the owner is needed", []call{get("https://a.example.com/x", busy, nil), {"ai", "ask", "", nil, aiErr(ai.ErrBudget)}}, "error", ClassLocal, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			st := &runState{s: &Service{}, source: true}
+			for _, x := range c.calls {
+				st.observe(x.module, x.fn, []any{x.arg}, x.v, x.err)
+			}
+			if class, host := st.class(c.kind); class != c.class || host != c.host {
+				t.Fatalf("%s %q, want %s %q", class, host, c.class, c.host)
+			}
+		})
+	}
+}

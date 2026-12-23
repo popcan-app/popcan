@@ -160,7 +160,11 @@ func (s *Service) Run(ctx context.Context, slug, name string) (string, error) {
 	case s.busy(Ref(slug, name)):
 		return "", ErrRunning
 	}
+	old, oldErr := s.d.Q.GetModuleSource(ctx, db.GetModuleSourceParams{Skill: slug, Source: name})
 	r, err := s.start(ctx, due{slug: slug, name: name, spec: *f.Source, ranWith: s.ranWith(ctx, sk)}, s.d.Now())
+	if err != nil && oldErr == nil {
+		_ = s.d.Q.PlanModuleSource(context.WithoutCancel(ctx), db.PlanModuleSourceParams{Skill: slug, Source: name, TriedAt: old.TriedAt, NextAt: old.NextAt, RanWith: old.RanWith})
+	}
 	return r.ID, err
 }
 

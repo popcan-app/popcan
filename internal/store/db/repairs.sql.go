@@ -9,8 +9,36 @@ import (
 	"context"
 )
 
+const askedRepair = `-- name: AskedRepair :one
+SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at, settled FROM repairs WHERE run = ? AND status = 'asked' ORDER BY created_at DESC LIMIT 1
+`
+
+func (q *Queries) AskedRepair(ctx context.Context, run string) (Repair, error) {
+	row := q.db.QueryRowContext(ctx, askedRepair, run)
+	var i Repair
+	err := row.Scan(
+		&i.ID,
+		&i.Skill,
+		&i.Ref,
+		&i.Signature,
+		&i.Tree,
+		&i.Run,
+		&i.Status,
+		&i.Chat,
+		&i.FixedTree,
+		&i.Resumed,
+		&i.CreatedAt,
+		&i.FinishedAt,
+		&i.Verdict,
+		&i.Watch,
+		&i.RegressedAt,
+		&i.Settled,
+	)
+	return i, err
+}
+
 const countRepairsOfTree = `-- name: CountRepairsOfTree :one
-SELECT count(*) FROM repairs WHERE skill = ? AND signature = ? AND tree = ? AND status != 'flaky'
+SELECT count(*) FROM repairs WHERE skill = ? AND signature = ? AND tree = ? AND (settled = 1 OR verdict != '' OR status IN ('asked', 'running'))
 `
 
 type CountRepairsOfTreeParams struct {
@@ -56,7 +84,7 @@ func (q *Queries) FailInterruptedRepairs(ctx context.Context, finishedAt int64) 
 }
 
 const finishRepair = `-- name: FinishRepair :exec
-UPDATE repairs SET status = ?, chat = ?, fixed_tree = ?, resumed = ?, finished_at = ?, watch = ? WHERE id = ?
+UPDATE repairs SET status = ?, chat = ?, fixed_tree = ?, resumed = ?, finished_at = ?, watch = ?, settled = ? WHERE id = ?
 `
 
 type FinishRepairParams struct {
@@ -66,6 +94,7 @@ type FinishRepairParams struct {
 	Resumed    string
 	FinishedAt int64
 	Watch      int64
+	Settled    int64
 	ID         string
 }
 
@@ -77,13 +106,14 @@ func (q *Queries) FinishRepair(ctx context.Context, arg FinishRepairParams) erro
 		arg.Resumed,
 		arg.FinishedAt,
 		arg.Watch,
+		arg.Settled,
 		arg.ID,
 	)
 	return err
 }
 
 const getRepair = `-- name: GetRepair :one
-SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at FROM repairs WHERE id = ?
+SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at, settled FROM repairs WHERE id = ?
 `
 
 func (q *Queries) GetRepair(ctx context.Context, id string) (Repair, error) {
@@ -105,6 +135,7 @@ func (q *Queries) GetRepair(ctx context.Context, id string) (Repair, error) {
 		&i.Verdict,
 		&i.Watch,
 		&i.RegressedAt,
+		&i.Settled,
 	)
 	return i, err
 }
@@ -258,7 +289,7 @@ func (q *Queries) PutRepairRetry(ctx context.Context, arg PutRepairRetryParams) 
 }
 
 const repairByChat = `-- name: RepairByChat :one
-SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at FROM repairs WHERE chat = ? ORDER BY created_at DESC LIMIT 1
+SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at, settled FROM repairs WHERE chat = ? ORDER BY created_at DESC LIMIT 1
 `
 
 func (q *Queries) RepairByChat(ctx context.Context, chat string) (Repair, error) {
@@ -280,12 +311,13 @@ func (q *Queries) RepairByChat(ctx context.Context, chat string) (Repair, error)
 		&i.Verdict,
 		&i.Watch,
 		&i.RegressedAt,
+		&i.Settled,
 	)
 	return i, err
 }
 
 const repairsSince = `-- name: RepairsSince :many
-SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at FROM repairs WHERE skill = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 50
+SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at, settled FROM repairs WHERE skill = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 50
 `
 
 type RepairsSinceParams struct {
@@ -318,6 +350,7 @@ func (q *Queries) RepairsSince(ctx context.Context, arg RepairsSinceParams) ([]R
 			&i.Verdict,
 			&i.Watch,
 			&i.RegressedAt,
+			&i.Settled,
 		); err != nil {
 			return nil, err
 		}
@@ -359,7 +392,7 @@ func (q *Queries) TickRepairWatch(ctx context.Context, id string) error {
 }
 
 const watchedRepair = `-- name: WatchedRepair :one
-SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at FROM repairs WHERE ref = ? AND status = 'fixed' AND watch > 0 ORDER BY created_at DESC LIMIT 1
+SELECT id, skill, ref, signature, tree, run, status, chat, fixed_tree, resumed, created_at, finished_at, verdict, watch, regressed_at, settled FROM repairs WHERE ref = ? AND status = 'fixed' AND watch > 0 ORDER BY created_at DESC LIMIT 1
 `
 
 func (q *Queries) WatchedRepair(ctx context.Context, ref string) (Repair, error) {
@@ -381,6 +414,7 @@ func (q *Queries) WatchedRepair(ctx context.Context, ref string) (Repair, error)
 		&i.Verdict,
 		&i.Watch,
 		&i.RegressedAt,
+		&i.Settled,
 	)
 	return i, err
 }

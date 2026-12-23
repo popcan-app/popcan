@@ -193,3 +193,104 @@ func TestTheReasonOfAFailureIsTheServersOwnWord(t *testing.T) {
 		})
 	}
 }
+
+func twoHosts(body string) string {
+	a, b := strings.Index(weather, "  const url = "), strings.Index(weather, "})\n\nconst sceneOf")
+	return strings.Replace(weather[:a]+body+weather[b:], `hosts: ["api.open-meteo.com"]`, `hosts: ["a.example.com", "b.example.com"]`, 1)
+}
+
+func TestAnOutageOfOneHostIsNoBreakWhenAnotherAnswers(t *testing.T) {
+	for name, body := range map[string]string{
+		"together": `  const [a, b] = await Promise.all([fetch("https://a.example.com/x"), fetch("https://b.example.com/y")])
+  if (!a.ok || !b.ok) throw new Error("no answer")
+  return {}
+`,
+		"one after the other": `  const a = await fetch("https://a.example.com/x")
+  const b = await fetch("https://b.example.com/y")
+  if (!a.ok || !b.ok) throw new Error("no answer")
+  return {}
+`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, host := range []string{"a.example.com", "b.example.com"} {
+				e := newEnv(t)
+				saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": twoHosts(body)})
+				e.down.Store(&host)
+				e.src.Tick(t.Context())
+				if st := e.status(t); st.State != sources.StateOffline || st.Reason != sources.ReasonUnreachable || st.NextAt != e.clock.now().Add(2*time.Minute).Unix() {
+					t.Fatalf("%s is down: %+v", host, st)
+				}
+			}
+		})
+	}
+}
+
+func TestARunNowThatCannotStartLeavesTheSchedule(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": weather})
+	e.src.Tick(ctx)
+	before := e.status(t)
+	if before.NextAt <= e.clock.now().Add(sources.Busy).Unix() {
+		t.Fatalf("the regular time is too near to tell: %+v", before)
+	}
+	e.runs.busy = true
+	if _, err := e.src.Run(ctx, "weather-now", "forecast"); !errors.Is(err, runs.ErrQueueFull) {
+		t.Fatal(err)
+	}
+	if st := e.status(t); st.NextAt != before.NextAt {
+		t.Fatalf("next run moved from %d to %d", before.NextAt, st.NextAt)
+	}
+	saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": weather + "\n"})
+	e.runs.busy = true
+	if _, err := e.src.Run(ctx, "weather-now", "forecast"); !errors.Is(err, runs.ErrQueueFull) {
+		t.Fatal(err)
+	}
+	e.runs.busy = false
+	if n := e.src.Tick(ctx); n != 1 {
+		t.Fatalf("the new code did not run at once: %d", n)
+	}
+}
+
+func TestAProbeThatCannotStartIsNotSpent(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": weather})
+	e.offline.Store(true)
+	e.runs.busy = true
+	e.src.Tick(ctx)
+	e.runs.busy = false
+	e.clock.add(sources.Busy)
+	if n := e.src.Tick(ctx); n != 1 {
+		t.Fatalf("the probe waits although none ran: %d", n)
+	}
+}
+
+func TestTheOtherBrokenSourcesRunAgainAfterARepair(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": weather})
+	saveAndApprove(t, e, "weather-two", scripthost.Files{"index.tsx": weather})
+	broken := `{}`
+	e.body.Store(&broken)
+	e.src.Tick(ctx)
+	next := e.status(t).NextAt
+	for _, ref := range []string{"weather-now#forecast", "weather-two#other", "nonsense"} {
+		e.src.Recheck(ctx, ref)
+		if st := e.status(t); st.State != sources.StateBroken || st.NextAt != next {
+			t.Fatalf("after %s: %+v", ref, st)
+		}
+	}
+	e.src.Recheck(ctx, "weather-now#other")
+	if st := e.status(t); st.NextAt != e.clock.now().Unix() {
+		t.Fatalf("%+v", st)
+	}
+	e.clock.add(31 * time.Minute)
+	*e.fail = agenttools.ErrUnavailable
+	e.src.Tick(ctx)
+	next = e.status(t).NextAt
+	e.src.Recheck(ctx, "weather-now#other")
+	if st := e.status(t); st.State != sources.StateOffline || st.NextAt != next {
+		t.Fatalf("an outage lost its back-off: %+v", st)
+	}
+}

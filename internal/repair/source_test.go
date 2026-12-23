@@ -7,11 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/repair"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 type sourceBench struct {
@@ -246,4 +248,104 @@ func TestAskingAboutASourceComesAfterTheConfirmationAndOnce(t *testing.T) {
 	if len(b.asks.got) != 1 {
 		t.Fatalf("asked again: %v", b.asks.got)
 	}
+}
+
+func (b sourceBench) again(status string) {
+	b.t.Helper()
+	b.clock.add(time.Hour)
+	b.claim()
+	b.quiet("another repair within a day")
+	b.clock.add(24 * time.Hour)
+	b.claim()
+	if rep := b.repaired(); rep.Status != status {
+		b.t.Fatalf("the failure stays blocked: %+v", rep)
+	}
+}
+
+func TestARepairThatDidNotDoItsWorkIsTriedAgainAfterADay(t *testing.T) {
+	t.Run("an editor took over", func(t *testing.T) {
+		b := newSourceBench(t, "")
+		b.model.stuck = make(chan struct{})
+		b.claim()
+		<-b.model.stuck
+		live := skills.Caller{Kind: "token", ID: "tok_1"}
+		if _, _, err := b.sk.SaveDraft(t.Context(), live, "Editor", "promo", notes, false, "Notes"); err != nil {
+			t.Fatal(err)
+		}
+		if rep := b.repaired(); rep.Status != repair.StatusUnfixed {
+			t.Fatalf("%+v", rep)
+		}
+		if err := b.sk.DiscardDraft(live, "promo"); err != nil {
+			t.Fatal(err)
+		}
+		b.model.stuck = nil
+		b.again(repair.StatusFixed)
+	})
+	t.Run("the model's provider was down", func(t *testing.T) {
+		b := newSourceBench(t, "")
+		b.model.fail = agent.ErrProvider
+		b.claim()
+		if rep := b.repaired(); rep.Status != repair.StatusUnfixed {
+			t.Fatalf("%+v", rep)
+		}
+		b.model.fail = nil
+		b.again(repair.StatusFixed)
+	})
+	t.Run("the server restarted", func(t *testing.T) {
+		b := newSourceBench(t, "")
+		b.shown.Store(false)
+		failed := b.claim()
+		b.shown.Store(true)
+		if err := b.st.Q.InsertRepair(t.Context(), db.InsertRepairParams{
+			ID: "rep_cut", Skill: "promo", Ref: failed.Ref, Signature: failed.Failure.Signature(), Tree: failed.Failure.TreeHash, Run: failed.ID, Status: repair.StatusRunning, CreatedAt: b.clock.now().Unix(),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.st.Q.FailInterruptedRepairs(t.Context(), b.clock.now().Unix()); err != nil {
+			t.Fatal(err)
+		}
+		b.again(repair.StatusFixed)
+	})
+}
+
+func (b sourceBench) asked(n int) string {
+	b.t.Helper()
+	for range 500 {
+		b.asks.mu.Lock()
+		got := append([]string(nil), b.asks.got...)
+		b.asks.mu.Unlock()
+		if len(got) == n {
+			return got[n-1]
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	b.t.Fatalf("not asked %d times", n)
+	return ""
+}
+
+func TestAQuestionNobodyAnsweredIsAskedAgain(t *testing.T) {
+	b := newSourceBench(t, "ask")
+	failed := b.claim()
+	if got := b.asked(1); got != failed.ID {
+		t.Fatalf("asked about %s", got)
+	}
+	b.clock.add(24*time.Hour + time.Minute)
+	if err := b.rep.Expired(t.Context(), failed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := b.rep.List(t.Context(), "promo"); len(l) != 1 || l[0].Status != repair.StatusDeclined {
+		t.Fatalf("%+v", l)
+	}
+	second := b.claim()
+	if got := b.asked(2); got != second.ID {
+		t.Fatalf("asked about %s", got)
+	}
+	b.clock.add(48 * time.Hour)
+	if _, err := b.rep.Answer(t.Context(), second.ID, false); err != nil {
+		t.Fatalf("a late answer: %v", err)
+	}
+	b.clock.add(25 * time.Hour)
+	b.claim()
+	b.quiet("the owner left it alone")
+	b.asked(2)
 }

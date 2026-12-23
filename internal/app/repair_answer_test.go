@@ -20,6 +20,26 @@ func (f fakeRepairs) Answer(_ context.Context, runID string, yes bool) (repair.R
 	return repair.Repair{Run: runID, Status: repair.StatusRunning, Chat: f.chat}, nil
 }
 
+type heardRepairs struct {
+	fakeRepairs
+	expired *[]string
+}
+
+func (h heardRepairs) Expired(_ context.Context, runID string) error {
+	*h.expired = append(*h.expired, runID)
+	return nil
+}
+
+func (fakeRepairs) Expired(context.Context, string) error { return nil }
+
+func TestAnExpiredRepairQuestionIsNoAnswer(t *testing.T) {
+	var got []string
+	f := repairAnswered(nil, heardRepairs{expired: &got})
+	if err := f(t.Context(), inbox.Resolution{Ref: "run_1", Decision: inbox.Expired}); err != nil || !slices.Equal(got, []string{"run_1"}) {
+		t.Fatalf("%v %v", got, err)
+	}
+}
+
 func TestRepairAnswerLinksTheRepairChat(t *testing.T) {
 	ctx := t.Context()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())

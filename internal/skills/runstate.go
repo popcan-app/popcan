@@ -176,12 +176,15 @@ type runState struct {
 	// last is what the run's last host call said (transient, local, ok or nothing); lastHost is the host it asked.
 	last     string
 	lastHost string
+	// source marks the run of a source; failing are the addresses, servers and modules it asked whose latest answer was an outage.
+	source  bool
+	failing map[string]string
 }
 
 func (s *Service) newRun(ctx context.Context, g Grant, ref string, h Hooks, params json.RawMessage) *runState {
 	st := &runState{
 		s: s, traces: s.deps.Traces, run: h.RunID, ref: ref, tree: g.Skill.TreeHash, resume: h.Resume, hooks: h, params: params, replay: h.Resume != nil,
-		risk: g.Function.Risk, apps: runTargets(g.Skill.Meta, g.Needs, h.Profile), why: g.Function.Why, paid: map[int]bool{},
+		risk: g.Function.Risk, apps: runTargets(g.Skill.Meta, g.Needs, h.Profile), why: g.Function.Why, paid: map[int]bool{}, source: g.Function.Source != nil,
 		risky: slices.ContainsFunc(g.Function.Risk, func(r string) bool { return r == "pays" || r == "sends" || r == "deletes" }),
 		check: checker{
 			devices: s.deps.Devices, web: s.deps.WebContent, appdata: s.deps.AppData, codes: s.deps.Codes, granted: g.Needs, slug: g.Skill.Slug,
@@ -296,6 +299,16 @@ func (st *runState) observe(module, fn string, a []any, v any, err error) {
 	class := callClass(err, v)
 	st.mu.Lock()
 	st.last, st.lastHost = class, host
+	if st.source {
+		k := asked(module, a, host)
+		delete(st.failing, k)
+		if class == ClassTransient {
+			if st.failing == nil {
+				st.failing = map[string]string{}
+			}
+			st.failing[k] = host
+		}
+	}
 	st.mu.Unlock()
 	if host == "" {
 		return
@@ -309,11 +322,17 @@ func (st *runState) observe(module, fn string, a []any, v any, err error) {
 }
 
 // class is what the run's last host call says about its failure; a call that answered after an outage or a
-// refusal makes the failure the code's own. The script's words never count.
+// refusal makes the failure the code's own. The script's words never count. A source, whose outages never reach an
+// agent, fails for an outage while anything it asked still does not answer, also when it asked something else since.
 func (st *runState) class(kind string) (string, string) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	switch {
+	case len(st.failing) > 0 && st.last != ClassLocal:
+		if st.last == ClassTransient {
+			return ClassTransient, st.lastHost
+		}
+		return ClassTransient, st.failing[slices.Min(slices.Collect(maps.Keys(st.failing)))]
 	case kind == FailedHandoff:
 		return ClassBreak, ""
 	case st.last == ClassLocal:

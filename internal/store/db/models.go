@@ -941,6 +941,7 @@ type Repair struct {
 	Verdict     string
 	Watch       int64
 	RegressedAt int64
+	Settled     int64
 }
 
 type RepairRetry struct {
