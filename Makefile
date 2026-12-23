@@ -6,7 +6,7 @@ TRANSLATIONS_DIR ?= ../translations
 AGENTS_DIR ?= ../agents
 
 .PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula \
-	install fmt-check ts-lint typecheck ts-test vendor-check label translations agents gen gen-check web it \
+	install fmt-check ts-lint typecheck ts-test vendor-check label translations agents gen gen-check web it network \
 	go-licences web-licences licence-check e2e load
 
 check: clean-web gen-check go-check ts-check licence-check vendor-check formula
@@ -70,6 +70,9 @@ licence-check: web
 
 it:
 	$(GO) test -tags it -race -count=1 ./...
+
+network:
+	$(GO) test -tags network -run '^TestTheReal' -count=1 -timeout 15m ./...
 
 e2e:
 	$(GO) test -tags e2e -count=1 -v -timeout 30m ./internal/e2e

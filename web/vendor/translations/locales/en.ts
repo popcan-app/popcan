@@ -2854,6 +2854,7 @@ const messages: Messages = {
   "internetp.dns.custom.missing": "Enter at least one server, or pick another resolver. Nothing changes until then.",
   "internetp.dns.custom.more": "Server {number, number}",
   "internetp.dns.list.failed": "Last update failed",
+  "internetp.dns.list.failedOld": "Last update failed, still using the copy of {date}",
   "internetp.dns.list.pending": "Not downloaded yet",
   "internetp.dns.list.updatedOn": "Updated {date}",
   "internetp.dns.log.blockedOnly": "Blocked only",

@@ -109,8 +109,12 @@ export function listsPending(lists: readonly Blocklist[]): boolean {
 
 export function listDescription(list: Blocklist | undefined, nowMs: number): string {
   if (!list || !list.enabled) return t("internet.dns.blocking.adult.description")
-  if (list.error) return t("internetp.dns.list.failed")
   const at = updatedAt(list)
+  if (list.error) {
+    return at !== undefined && list.domains > 0
+      ? t("internetp.dns.list.failedOld", { date: shortDate(at / 1000) })
+      : t("internetp.dns.list.failed")
+  }
   if (at === undefined) return t("internetp.dns.list.pending")
   const day = new Date(nowMs)
   day.setHours(0, 0, 0, 0)

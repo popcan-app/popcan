@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
@@ -335,6 +336,8 @@ func TestAFailingViewRestsAndHoldsNobodyUp(t *testing.T) {
 	}
 }
 
+const lostRunner = 10 * time.Second
+
 // slowEngine hangs on one skill until it is let go.
 type slowEngine struct {
 	scripthost.Engine
@@ -370,13 +373,33 @@ func (g *slowEngine) Call(ctx context.Context, files scripthost.Files, entry, na
 	}
 	// On a busy machine the other views neither become slow ones nor wait half a minute for a runner that was gone.
 	e.Limits.Timeout = time.Minute
-	for {
+	for until := time.Now().Add(lostRunner); ; time.Sleep(20 * time.Millisecond) {
 		v, err := g.Engine.Call(ctx, files, entry, name, params, mutates, e)
-		if !errors.Is(err, scripthost.ErrUnavailable) || ctx.Err() != nil {
+		if !errors.Is(err, scripthost.ErrUnavailable) || ctx.Err() != nil || time.Now().After(until) {
 			return v, err
 		}
-		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+type goneEngine struct {
+	scripthost.Engine
+	calls int
+}
+
+func (g *goneEngine) Call(context.Context, scripthost.Files, string, string, json.RawMessage, bool, scripthost.Env) (json.RawMessage, error) {
+	g.calls++
+	return nil, fmt.Errorf("%w: another protocol", scripthost.ErrUnavailable)
+}
+
+func TestSlowEngineGivesUpOnARunnerThatStaysAway(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gone := &goneEngine{}
+		start := time.Now()
+		_, err := (&slowEngine{Engine: gone}).Call(t.Context(), nil, "", "page_good", nil, false, scripthost.Env{})
+		if d := time.Since(start); !errors.Is(err, scripthost.ErrUnavailable) || !strings.Contains(err.Error(), "another protocol") || gone.calls < 2 || d > lostRunner+time.Second {
+			t.Fatalf("%v after %v and %d calls", err, d, gone.calls)
+		}
+	})
 }
 
 func TestASlowSkillDoesNotDelayAnother(t *testing.T) {

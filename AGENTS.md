@@ -45,6 +45,7 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 - `make label`, `make translations`: re-vendor the kit and the strings from the sibling checkouts
 - `make agents`: rebuild the skill runner's bundle for tests from a commit of the sibling `agents` checkout (skills run in `ghcr.io/popcan-app/agents`; `go test` needs the `bun` of `mise.toml`)
 - `make it`: integration tests against Docker and the device image (Lima VM)
+- `make network`: tests against real services (block lists, the F-Droid index), all named `TestTheReal...`; CI runs them nightly, never on a push
 
 ## Rules for this repository
 

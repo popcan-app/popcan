@@ -216,18 +216,63 @@ func TestNoEnvironmentIsInherited(t *testing.T) {
 
 func children(t *testing.T, of int) []int {
 	t.Helper()
-	b, err := exec.Command("ps", "-A", "-o", "pid=,ppid=").Output()
+	ps := exec.Command("ps", "-A", "-o", "pid=,ppid=")
+	b, err := ps.Output()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out []int
 	for line := range strings.Lines(string(b)) {
 		var pid, parent int
-		if _, err := fmt.Sscan(line, &pid, &parent); err == nil && parent == of {
+		if _, err := fmt.Sscan(line, &pid, &parent); err == nil && parent == of && pid != ps.Process.Pid {
 			out = append(append(out, pid), children(t, pid)...)
 		}
 	}
 	return out
+}
+
+func TestACancelledLintEndsItsProcess(t *testing.T) {
+	const slack = 10 * time.Second
+	p := runner.NewPool(runner.Local{Command: runnertest.Command(t)}, runner.Options{})
+	defer p.Close()
+	h := runner.New(p)
+	before := children(t, os.Getpid())
+	h.Lint(t.Context(), scripthost.Files{"a.ts": "export const a = 1"})
+	mine := slices.DeleteFunc(children(t, os.Getpid()), func(pid int) bool { return slices.Contains(before, pid) })
+	if len(mine) == 0 {
+		t.Fatal("no supervisor")
+	}
+	supervisor := mine[0]
+	runners := func(want int) []int {
+		t.Helper()
+		for until := time.Now().Add(slack); ; time.Sleep(20 * time.Millisecond) {
+			got := children(t, supervisor)
+			if len(got) == want {
+				return got
+			}
+			if time.Now().After(until) {
+				t.Fatalf("%d runners, want %d", len(got), want)
+			}
+		}
+	}
+	runners(0)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan struct{})
+	go func() { h.Lint(ctx, scripthost.Files{"a.ts": "const a=1;" + fill("a=1;")}); close(done) }()
+	busy := runners(1)[0]
+	time.Sleep(500 * time.Millisecond)
+	if got := children(t, supervisor); !slices.Contains(got, busy) {
+		t.Fatalf("the check is not running: %d, then %v", busy, got)
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(slack):
+		t.Fatal("a cancelled check went on")
+	}
+	runners(0)
 }
 
 func TestScriptsEndWithTheirParent(t *testing.T) {

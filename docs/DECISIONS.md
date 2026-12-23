@@ -2253,3 +2253,8 @@ The first CI run of `TestITShell` on ext4 ended a shell during an ordinary `bun 
 
 - **ext4 and xfs know at once** what is taken, also before it is written, so there the watch believes them, writes are not counted and nothing is synced.
 - **Elsewhere** the helper syncs again, up to four times, until less than 32 MiB were written meanwhile. The same install then counts as 800 MiB on btrfs, and 1 to 64 parallel writers still end between 2.1 and 2.6 GiB for a limit of 2.
+
+## 232. Tests against real services run every night, and a dead block list shows its age (2026-12-24, amends 226)
+
+- **`make network`** runs the tests behind the `network` tag, all named `TestTheReal...`: the three block lists and the F-Droid index. RULES TEST-3 named the target, but it did not exist and nothing ran the tests, so a publisher that answers `410 Gone` was noticed only by owners. CI runs it with the nightly schedule of `make check` and on a manual run, never on a push or a pull request: somebody else's outage must not block a change.
+- **A list that fails names the date of the copy in use.** "Last update failed" also replaced that date, so a list dead for two months looked like one that failed an hour ago. The error stays one code: 226 stands in that nothing tells a gone address from a brief failure, the age does.

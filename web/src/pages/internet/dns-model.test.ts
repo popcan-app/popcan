@@ -183,6 +183,9 @@ describe("block lists", () => {
     expect(listDescription({ id: "a", enabled: true, domains: 0, updatedAt: today, error: "x" }, now)).toBe(
       "Last update failed",
     )
+    expect(listDescription({ id: "a", enabled: true, domains: 9, updatedAt: earlier, error: "x" }, now)).toMatch(
+      /^Last update failed, still using the copy of Dec/,
+    )
     expect(listDescription({ id: "a", enabled: true, domains: 0, updatedAt: "0001-01-01T00:00:00Z" }, now)).toBe(
       "Not downloaded yet",
     )

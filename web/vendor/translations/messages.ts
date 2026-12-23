@@ -2869,6 +2869,7 @@ export type MessageKey =
   | "internetp.dns.custom.missing"
   | "internetp.dns.custom.more"
   | "internetp.dns.list.failed"
+  | "internetp.dns.list.failedOld"
   | "internetp.dns.list.pending"
   | "internetp.dns.list.updatedOn"
   | "internetp.dns.log.blockedOnly"
@@ -7492,6 +7493,7 @@ export interface MessageArgs {
   "internetp.dns.allow.invalid": { domain: string | number }
   "internetp.dns.allow.tooMany": { count: number; max: number }
   "internetp.dns.custom.more": { number: number }
+  "internetp.dns.list.failedOld": { date: string | number }
   "internetp.dns.list.updatedOn": { date: string | number }
   "internetp.lan.description.auto": { subnets: string | number }
   "internetp.lan.subnets.invalid": { value: string | number }
