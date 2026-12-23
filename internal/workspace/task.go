@@ -66,6 +66,15 @@ func listOf(v string) []string {
 	return out
 }
 
+// joined starts with an empty item where the first one starts with a quote, which would read as a quoted list.
+func joined(v []string) string {
+	s := strings.Join(v, ", ")
+	if strings.HasPrefix(s, "'") {
+		s = ", " + s
+	}
+	return s
+}
+
 // ParseTask reads a TASK.md. The header takes title, enabled, model, profile and one of cron, every with around or window, event and hook with app, from and words, one a line.
 func ParseTask(src string) (PromptTask, error) {
 	if len(src) > MaxTaskBytes || !utf8.ValidString(src) {
@@ -216,8 +225,8 @@ func (t PromptTask) Encode() (string, error) {
 	if t.Hook != nil {
 		line("hook", t.Hook.On)
 		line("app", t.Hook.App)
-		line("from", strings.Join(t.Hook.From, ", "))
-		line("words", strings.Join(t.Hook.Words, ", "))
+		line("from", joined(t.Hook.From))
+		line("words", joined(t.Hook.Words))
 	}
 	b.WriteString("enabled: " + strconv.FormatBool(t.Enabled) + "\n")
 	line("model", t.Model)

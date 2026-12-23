@@ -21,6 +21,7 @@ func TestBlocks(t *testing.T) {
 		"links go":       {`<a href="javascript:alert(1)" onclick="x()">press</a>`, []catalogue.Block{p("paragraph", "press")}},
 		"escaped markup": {"&lt;img src=x onerror=alert(1)&gt;", []catalogue.Block{p("paragraph", "<img src=x onerror=alert(1)>")}},
 		"controls go":    {"a\x00b\u202ec", []catalogue.Block{p("paragraph", "abc")}},
+		"control item":   {"* \x01 a", []catalogue.Block{p("item", "a")}},
 		"nothing":        {" <p> </p>\n", []catalogue.Block{}},
 	} {
 		if got := Blocks(tc.in, 1000); !reflect.DeepEqual(got, tc.want) {

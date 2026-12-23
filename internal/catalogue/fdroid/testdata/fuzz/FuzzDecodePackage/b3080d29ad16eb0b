@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"metAdAtA\":{\"sCreenshots\":{\"phone\":{\"\":[{\"nAme\":\"/0..\"}]}}},\"versions\":{\"\":{\"file\":{\"nAme\":\"/\",\"shA256\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"siZe\":1},\"mAnifest\":{\"versionCode\":1}}}}")

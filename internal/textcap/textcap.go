@@ -23,7 +23,13 @@ func Clean(s string, maxRunes int) string {
 }
 
 func Line(s string, maxRunes int) string {
-	return Clean(strings.Join(strings.Fields(strings.ToValidUTF8(s, "�")), " "), maxRunes)
+	s = strings.Map(func(r rune) rune {
+		if !unicode.IsSpace(r) && (unicode.IsControl(r) || bidiControl(r)) {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, "�"))
+	return Clean(strings.Join(strings.Fields(s), " "), maxRunes)
 }
 
 func List(in []string, maxItems, maxRunes int) []string {

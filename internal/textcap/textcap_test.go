@@ -29,6 +29,9 @@ func TestLineAndList(t *testing.T) {
 	if got := Line(" a \n b\tc ", 10); got != "a b c" {
 		t.Fatal(got)
 	}
+	if got := Line("a \x01 \u202e b\x00c\rd", 10); got != "a bc d" {
+		t.Fatalf("%q", got)
+	}
 	got := List([]string{"x", "", " y ", "z"}, 2, 5)
 	if strings.Join(got, ",") != "x,y" {
 		t.Fatal(got)
@@ -46,6 +49,9 @@ func FuzzClean(f *testing.F) {
 		out := Clean(s, n)
 		if !utf8.ValidString(out) || utf8.RuneCountInString(out) > n {
 			t.Fatalf("bad output for %q", s)
+		}
+		if l := Line(s, n); utf8.RuneCountInString(l) > n || strings.Join(strings.Fields(l), " ") != l || Line(l, n) != l {
+			t.Fatalf("%q is not one line of single spaces: %q", s, l)
 		}
 	})
 }

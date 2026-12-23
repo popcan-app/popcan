@@ -351,7 +351,7 @@ func FuzzDecodePackage(f *testing.F) {
 			t.Fatal("caps")
 		}
 		for _, p := range append(slices.Clone(r.Shots), r.Icon) {
-			if p != "" && (!strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.Contains(p, "..")) {
+			if p != "" && (!strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || slices.Contains(strings.Split(p, "/"), "..")) {
 				t.Fatal(p)
 			}
 		}

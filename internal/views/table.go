@@ -199,7 +199,7 @@ func checkPart(name string, cols []TableColumn, order Sort, search, filter []str
 		}
 		seen[c.Name] = true
 		if c.Label = textcap.Line(c.Label, maxLabel); c.Label == "" {
-			c.Label = c.Name
+			c.Label = textcap.Line(c.Name, maxLabel)
 		}
 		if c.Kind == "" {
 			c.Kind = kinds[0]

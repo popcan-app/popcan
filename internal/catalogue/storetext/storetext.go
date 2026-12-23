@@ -32,7 +32,7 @@ func Blocks(src string, most int) []catalogue.Block {
 	var b strings.Builder
 	kind := "paragraph"
 	flush := func(next string) {
-		text := textcap.Clean(strings.Join(strings.Fields(b.String()), " "), most)
+		text := textcap.Line(b.String(), most)
 		if k, ok := strings.CutPrefix(text, "* "); ok && kind == "paragraph" {
 			kind, text = "item", k
 		} else if k, ok := strings.CutPrefix(text, "• "); ok && kind == "paragraph" {

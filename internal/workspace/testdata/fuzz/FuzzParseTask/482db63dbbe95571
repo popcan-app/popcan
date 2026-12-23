@@ -1,0 +1,2 @@
+go test fuzz v1
+string("---\ntitle: xa'\nhook: notification\napp: com.shop.example\nfrom: Anna,'00000000000000000000000000000000000\n---\n0")
