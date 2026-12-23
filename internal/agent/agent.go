@@ -772,7 +772,7 @@ func (j *job) builtin(ctx context.Context, history []Message) error {
 	}
 }
 
-var skillWork = []string{"skills_guide", "skills_save", "skills_check", "skills_apply", "skills_dryrun", "runs_resume"}
+var skillWork = []string{"skills_guide", "skills_save", "skills_check", "skills_apply", "skills_dryrun", "runs_resume", host.ShellTool}
 
 // SkillMode is true once the chat used an authoring tool: then the skill group is listed and the step limit is higher.
 func SkillMode(history []Message) bool {

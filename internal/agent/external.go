@@ -125,6 +125,7 @@ func (r *runTools) command(ctx context.Context) error {
 		return ErrBudget
 	}
 	r.j.s.step(r.j.l, host.ShellTool)
+	r.j.skill.Store(true)
 	return nil
 }
 

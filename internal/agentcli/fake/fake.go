@@ -315,10 +315,13 @@ func (r *Runtime) Output(ctx context.Context, name string, x agentcli.Exec, out 
 	if d == nil || down != nil {
 		return 0, agentcli.ErrTurn
 	}
-	script := x.Argv[len(x.Argv)-1]
+	script, argv := x.Argv[len(x.Argv)-1], x.Argv
+	if path.Base(argv[0]) == "hold" {
+		argv = argv[1:]
+	}
 	switch {
-	case x.Argv[0] == "rm":
-		for _, p := range x.Argv[3:] {
+	case argv[0] == "rm":
+		for _, p := range argv[3:] {
 			d.remove(p)
 		}
 		return 0, nil
@@ -332,7 +335,7 @@ func (r *Runtime) Output(ctx context.Context, name string, x agentcli.Exec, out 
 	case strings.Contains(script, "tar --null"):
 		_, err := out.Write(d.pack(installed, "."))
 		return 0, err
-	case strings.HasPrefix(script, "rm -rf -- "+agentcli.PackagesDir):
+	case strings.HasPrefix(script, "find "+agentcli.PackagesDir+" "):
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		d.packages = nil

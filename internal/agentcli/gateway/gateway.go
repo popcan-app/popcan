@@ -3,6 +3,7 @@
 package gateway
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -28,12 +29,14 @@ import (
 )
 
 const (
-	Port        = 7330
-	MaxTunnels  = 64
-	dialTimeout = 15 * time.Second
-	headTimeout = 10 * time.Second
-	idleTimeout = 10 * time.Minute
-	proxyUser   = "agent"
+	Port = 7330
+	// MaxTunnels is for all CLIs together. A shell has ShellTunnels of its own: Bun opens 64 at once.
+	MaxTunnels   = 64
+	ShellTunnels = 80
+	dialTimeout  = 15 * time.Second
+	headTimeout  = 10 * time.Second
+	idleTimeout  = 10 * time.Minute
+	proxyUser    = "agent"
 )
 
 var errAddress = errors.New("gateway: address not allowed")
@@ -48,13 +51,22 @@ type Options struct {
 	dial func(ctx context.Context, address string) (net.Conn, error)
 }
 
+// door is what one password of the proxy opens.
+type door struct {
+	hosts agentcli.Hosts
+	slots chan struct{}
+	// only is the host whose name TLS has to ask for in a shell's door, where nobody vouches for the program that calls.
+	only string
+	shut chan struct{}
+}
+
 type Server struct {
 	o     Options
 	key   []byte
 	slots chan struct{}
 
 	mu    sync.Mutex
-	doors map[string]agentcli.Hosts
+	doors map[string]*door
 	runs  map[[sha256.Size]byte]http.Handler
 	srv   *http.Server
 	addr  netip.AddrPort
@@ -67,7 +79,7 @@ func New(o Options) *Server {
 	if o.Port == 0 {
 		o.Port = Port
 	}
-	s := &Server{o: o, key: []byte(random()), doors: map[string]agentcli.Hosts{}, slots: make(chan struct{}, MaxTunnels), runs: map[[sha256.Size]byte]http.Handler{}}
+	s := &Server{o: o, key: []byte(random()), doors: map[string]*door{}, slots: make(chan struct{}, MaxTunnels), runs: map[[sha256.Size]byte]http.Handler{}}
 	if s.o.dial == nil {
 		d := &net.Dialer{Timeout: dialTimeout, Control: func(_, address string, _ syscall.RawConn) error {
 			ap, err := netip.ParseAddrPort(address)
@@ -140,9 +152,35 @@ func (s *Server) ProxyURL(hosts agentcli.Hosts) string {
 	}
 	password := hex.EncodeToString(m.Sum(nil))
 	s.mu.Lock()
-	s.doors[password] = slices.Clone(hosts)
+	if s.doors[password] == nil {
+		s.doors[password] = &door{hosts: slices.Clone(hosts), slots: s.slots}
+	}
 	s.mu.Unlock()
+	return s.proxyURL(password)
+}
+
+func (s *Server) proxyURL(password string) string {
 	return (&url.URL{Scheme: "http", User: url.UserPassword(proxyUser, password), Host: s.host()}).String()
+}
+
+// ShellURL is the way out of one shell to one host, given as Hosts take it. A tunnel must open with a TLS handshake that
+// asks for that host by name, since other sites answer at the same addresses. end closes the door and its tunnels.
+func (s *Server) ShellURL(host string) (proxy string, end func()) {
+	name := host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		name = h
+	}
+	password := random()
+	d := &door{hosts: agentcli.Hosts{host}, slots: make(chan struct{}, ShellTunnels), only: strings.ToLower(name), shut: make(chan struct{})}
+	s.mu.Lock()
+	s.doors[password] = d
+	s.mu.Unlock()
+	return s.proxyURL(password), sync.OnceFunc(func() {
+		s.mu.Lock()
+		delete(s.doors, password)
+		s.mu.Unlock()
+		close(d.shut)
+	})
 }
 
 // Open mints the token of one run. Only its hash is kept, and end makes it worthless.
@@ -179,7 +217,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) door(r *http.Request) (agentcli.Hosts, bool) {
+func (s *Server) door(r *http.Request) (*door, bool) {
 	enc, ok := strings.CutPrefix(r.Header.Get("Proxy-Authorization"), "Basic ")
 	if !ok {
 		return nil, false
@@ -191,37 +229,40 @@ func (s *Server) door(r *http.Request) (agentcli.Hosts, bool) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	hosts, ok := s.doors[password]
-	return hosts, ok
+	d, ok := s.doors[password]
+	return d, ok
 }
 
 func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
-	hosts, ok := s.door(r)
+	d, ok := s.door(r)
 	if !ok {
 		w.Header().Set("Proxy-Authenticate", `Basic realm="popcan"`)
 		http.Error(w, "the proxy needs its password", http.StatusProxyAuthRequired)
 		return
 	}
 	host, port, err := net.SplitHostPort(r.Host)
-	named := err == nil && slices.Contains(hosts, net.JoinHostPort(strings.ToLower(strings.TrimSuffix(host, ".")), port))
+	named := err == nil && slices.Contains(d.hosts, net.JoinHostPort(strings.ToLower(strings.TrimSuffix(host, ".")), port))
 	if err != nil || host == "" || port != "443" && !named {
 		http.Error(w, "only HTTPS is allowed", http.StatusForbidden)
 		return
 	}
-	if !named && !hosts.Allow(host) {
+	if !named && !d.hosts.Allow(host) {
 		http.Error(w, "this agent has no need for that host", http.StatusForbidden)
 		return
 	}
 	select {
-	case s.slots <- struct{}{}:
-		defer func() { <-s.slots }()
+	case d.slots <- struct{}{}:
+		defer func() { <-d.slots }()
 	default:
 		http.Error(w, "too many connections", http.StatusServiceUnavailable)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), dialTimeout)
-	up, err := s.o.dial(ctx, net.JoinHostPort(host, port))
-	cancel()
+	address := net.JoinHostPort(host, port)
+	if d.only != "" {
+		s.checked(w, r, d, address)
+		return
+	}
+	up, err := s.dial(r.Context(), address)
 	if err != nil {
 		code := http.StatusBadGateway
 		if errors.Is(err, errAddress) {
@@ -231,24 +272,67 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer up.Close()
-	hj, ok := w.(http.Hijacker)
-	if !ok {
-		http.Error(w, "no tunnel", http.StatusInternalServerError)
-		return
-	}
-	c, buf, err := hj.Hijack()
+	c, in, err := accept(w)
 	if err != nil {
 		return
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Time{})
-	if _, err := io.WriteString(c, "HTTP/1.1 200 Connection established\r\n\r\n"); err != nil {
+	join(c, up, in, d.shut)
+}
+
+func (s *Server) dial(ctx context.Context, address string) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel()
+	return s.o.dial(ctx, address)
+}
+
+// checked opens a tunnel only after its first bytes asked for the door's host.
+func (s *Server) checked(w http.ResponseWriter, r *http.Request, d *door, address string) {
+	c, in, err := accept(w)
+	if err != nil {
 		return
 	}
+	defer c.Close()
+	ctx := context.WithoutCancel(r.Context())
+	hello, err := readHello(ctx, c, in, d.only)
+	if err != nil {
+		s.o.Log.Debug("external agent: a shell's tunnel was refused", "err", err)
+		return
+	}
+	up, err := s.dial(ctx, address)
+	if err != nil {
+		return
+	}
+	defer up.Close()
+	join(c, up, io.MultiReader(bytes.NewReader(hello), in), d.shut)
+}
+
+func accept(w http.ResponseWriter) (net.Conn, io.Reader, error) {
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		http.Error(w, "no tunnel", http.StatusInternalServerError)
+		return nil, nil, http.ErrNotSupported
+	}
+	c, buf, err := hj.Hijack()
+	if err != nil {
+		return nil, nil, err
+	}
+	_ = c.SetDeadline(time.Time{})
+	if _, err := io.WriteString(c, "HTTP/1.1 200 Connection established\r\n\r\n"); err != nil {
+		_ = c.Close()
+		return nil, nil, err
+	}
+	return c, buf.Reader, nil
+}
+
+func join(c, up net.Conn, in io.Reader, shut <-chan struct{}) {
 	done := make(chan struct{}, 2)
-	go func() { pipe(up, c, buf.Reader); done <- struct{}{} }()
+	go func() { pipe(up, c, in); done <- struct{}{} }()
 	go func() { pipe(c, up, up); done <- struct{}{} }()
-	<-done
+	select {
+	case <-done:
+	case <-shut:
+	}
 }
 
 func pipe(dst, src net.Conn, r io.Reader) {

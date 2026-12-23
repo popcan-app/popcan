@@ -3,6 +3,8 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
@@ -38,6 +40,9 @@ const (
 	settleTime = 2 * time.Second
 	settleStep = 10 * time.Millisecond
 )
+
+// errDraft says that the container's files were read and the draft did not take them.
+var errDraft = errors.New("external agent: the draft failed")
 
 // box is the container a desk keeps in step.
 type box interface {
@@ -150,7 +155,7 @@ func (d *desk) take(ctx context.Context, got workspace.Listing) ([]byte, []strin
 	}
 	ch, err := d.files.Take(ctx, got, d.skip())
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("%w: %w", errDraft, err)
 	}
 	d.synced = time.Now()
 	if d.given != nil {

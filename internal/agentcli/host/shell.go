@@ -39,10 +39,10 @@ const (
 	// maxFlood is how much a command may print before it is stopped.
 	maxFlood = 64 << 20
 
-	// shellDisk is how much of the host's disk may go while a shell is up, diskFloor how much always stays free, and
-	// shellNodes how many files may be made.
+	// shellDisk is how much of the host's disk may go while a shell is up, whoever takes it, diskFloor how much always
+	// stays free, and shellNodes how many files may be made.
 	shellDisk  = 2 << 30
-	diskFloor  = 1 << 30
+	diskFloor  = 2 << 30
 	shellNodes = 400_000
 )
 
@@ -55,21 +55,61 @@ type Shell struct {
 }
 
 // watch ends the container, and with it every process and both volumes' growth, when the disk under it runs full or the
-// longest run is over. It asks the file system itself, so a deleted file that is still open counts.
-const watch = `disk=$1 floor=$2 nodes=$3 left=$4
-room() {
-	set -- $(stat -f -c '%a %S %d' ` + agentcli.WorkspaceDir + `)
-	free=$(($1 * $2)) inodes=$3
-}
-room
-free0=$free inodes0=$inodes
-while [ "$left" -gt 0 ]; do
-	[ "$free" -ge "$floor" ] && [ $((free0 - free)) -le "$disk" ] && [ $((inodes0 - inodes)) -le "$nodes" ] || exit 3
-	sleep 1
-	left=$((left - 1))
-	room
-done
-exit 4`
+// longest run is over. It asks the file system itself, so a deleted file that is still open counts. Some, such as btrfs,
+// say late what was taken: what the container wrote since the last sync counts as taken, and a helper syncs when that
+// grows. The watch starts no process later on and hold runs commands at the lowest priority, so they cannot keep it from
+// its turn.
+const watch = `import ctypes, os, struct, sys, time
+floor, disk, nodes, left = map(int, sys.argv[1:])
+here = os.open("` + agentcli.WorkspaceDir + `", os.O_RDONLY)
+syncfs = ctypes.CDLL(None).syncfs
+def room():
+    s = os.fstatvfs(here)
+    return s.f_bavail * s.f_frsize, s.f_ffree
+def written():
+    disks, waiting = [0], 0
+    try:
+        with open("/sys/fs/cgroup/io.stat") as f:
+            disks += [int(x[7:]) for x in f.read().split() if x.startswith("wbytes=")]
+        with open("/sys/fs/cgroup/memory.stat") as f:
+            for line in f:
+                if line.startswith(("file_dirty ", "file_writeback ")):
+                    waiting += int(line.split()[1])
+    except OSError:
+        pass
+    return max(disks) + waiting
+free0, nodes0 = room()
+base, mark, asked = free0, written(), False
+ask, asks = os.pipe()
+answers, answer = os.pipe()
+if os.fork() == 0:
+    while os.read(ask, 1):
+        at = written()
+        if syncfs(here) == 0:
+            os.write(answer, struct.pack("qq", at, room()[0]))
+    os._exit(0)
+os.set_blocking(answers, False)
+end = time.monotonic() + left
+while time.monotonic() < end:
+    try:
+        mark, base = struct.unpack("qq", os.read(answers, 16))
+        asked = False
+    except BlockingIOError:
+        pass
+    late = max(0, written() - mark)
+    free, inodes = room()
+    free = min(free, base - late)
+    if free < floor or free0 - free > disk or nodes0 - inodes > nodes:
+        os._exit(3)
+    if late > 256 << 20 and not asked:
+        os.write(asks, b"x")
+        asked = True
+    time.sleep(0.02)
+os._exit(4)`
+
+// hold is in the image: it keeps what it starts from taking disk space without writing it (agents DECISIONS 18). Whatever
+// runs as shellUser starts with it, or a process a command left could use one that is not held.
+const hold = "/usr/local/bin/hold"
 
 const (
 	runCommand = `cd -- "$1" || exit 1
@@ -86,7 +126,7 @@ find . -name node_modules -prune -type d -print0 2>/dev/null | xargs -0 -r -I{} 
 find . -name node_modules -prune -type d -print0 2>/dev/null | tar --null -T - --hard-dereference -cf - 2>/dev/null`
 	// nothingInstalled is what installed prints without a node_modules.
 	nothingInstalled = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  -\n"
-	dropPackages     = `rm -rf -- ` + agentcli.PackagesDir + `/*`
+	dropPackages     = `find ` + agentcli.PackagesDir + ` -mindepth 1 -delete`
 )
 
 var (
@@ -99,8 +139,12 @@ type shellBox struct {
 	name string
 }
 
-func (b shellBox) script(ctx context.Context, user, script string, out io.Writer) (int, error) {
-	return b.rt.Output(ctx, b.name, agentcli.Exec{User: user, Argv: []string{"bash", "-c", script}}, out)
+func (b shellBox) exec(ctx context.Context, out io.Writer, argv ...string) (int, error) {
+	return b.rt.Output(ctx, b.name, agentcli.Exec{User: shellUser, Argv: append([]string{hold}, argv...)}, out)
+}
+
+func (b shellBox) script(ctx context.Context, script string, out io.Writer) (int, error) {
+	return b.exec(ctx, out, "bash", "-c", script)
 }
 
 func (b shellBox) swap(ctx context.Context, change func(got workspace.Listing) ([]byte, error)) error {
@@ -114,7 +158,7 @@ func (b shellBox) swap(ctx context.Context, change func(got workspace.Listing) (
 		_ = r.CloseWithError(workspace.ErrArchive)
 	}()
 	out := &noted{w: w}
-	code, err := b.script(ctx, shellUser, gather, out)
+	code, err := b.script(ctx, gather, out)
 	_ = w.CloseWithError(err)
 	<-done
 	switch {
@@ -145,7 +189,7 @@ func (n *noted) Write(p []byte) (int, error) {
 }
 
 func (b shellBox) remove(ctx context.Context, argv []string) (int, error) {
-	_, err := b.rt.Output(ctx, b.name, agentcli.Exec{User: shellUser, Argv: argv}, io.Discard)
+	_, err := b.exec(ctx, io.Discard, argv...)
 	return 0, err
 }
 
@@ -166,7 +210,11 @@ type shell struct {
 	lane chan struct{}
 	once sync.Once
 
-	d        *desk
+	d *desk
+	// shut closes the container's way out.
+	shut func()
+	// owed says that the draft has not taken what the last command changed.
+	owed     bool
 	packages string
 }
 
@@ -180,6 +228,9 @@ func (s *shell) close() {
 	s.once.Do(func() {
 		s.stop()
 		s.lane <- struct{}{}
+		if s.d != nil && s.owed {
+			_, _ = s.step()
+		}
 		s.drop()
 	})
 }
@@ -189,6 +240,7 @@ func (s *shell) drop() {
 		return
 	}
 	s.d = nil
+	s.shut()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(s.ctx), syncTimeout)
 	defer cancel()
 	if err := s.box.rt.Remove(ctx, s.box.name); err != nil {
@@ -222,12 +274,12 @@ func (s *shell) start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	proxy := s.h.o.Gateway.ProxyURL(agentcli.Hosts{name})
+	proxy, shut := s.h.o.Gateway.ShellURL(name)
 	num := func(n int64) string { return strconv.FormatInt(n, 10) }
-	s.d = d
+	s.d, s.shut, s.owed = d, shut, false
 	if err := s.box.rt.Keep(ctx, agentcli.Container{
 		Agent: s.agent, Role: agentcli.RoleShell, Name: s.box.name, Image: s.h.o.ShellImage, User: watchUser,
-		Cmd: []string{"sh", "-c", watch, "watch", num(shellDisk), num(diskFloor), num(shellNodes), num(int64((runTimeout + shellStartTime).Seconds()))},
+		Cmd: []string{"python3", "-IS", "-c", watch, num(diskFloor), num(shellDisk), num(shellNodes), num(int64((runTimeout + shellStartTime).Seconds()))},
 		Env: map[string]string{
 			"HOME": shellHome, "HTTPS_PROXY": proxy, "https_proxy": proxy, "BUN_CONFIG_REGISTRY": registry, "NO_COLOR": "1", "TERM": "dumb",
 		},
@@ -318,7 +370,11 @@ func (s *shell) call(ctx context.Context, args json.RawMessage) (string, bool) {
 		}
 	}
 	if s.d != nil {
-		if _, err := s.d.step(); err != nil && !errors.Is(err, workspace.ErrArchive) {
+		_, err := s.step()
+		switch {
+		case errors.Is(err, errDraft):
+			return "The draft could not be read or changed, so the command did not run. The shell is as it was: try again.", true
+		case err != nil && !errors.Is(err, workspace.ErrArchive):
 			s.drop()
 		}
 	}
@@ -331,13 +387,30 @@ func (s *shell) call(ctx context.Context, args json.RawMessage) (string, bool) {
 	return s.run(run, in)
 }
 
+// step is the desk's, tried again when only the draft failed.
+func (s *shell) step() (refused []string, err error) {
+	for try := range lastTries {
+		if try > 0 {
+			select {
+			case <-s.ctx.Done():
+			case <-time.After(lastPause):
+			}
+		}
+		if refused, err = s.d.step(); !errors.Is(err, errDraft) {
+			break
+		}
+	}
+	s.owed = errors.Is(err, errDraft)
+	return refused, err
+}
+
 func (s *shell) run(ctx context.Context, in shellArgs) (string, bool) {
 	limit := time.Duration(in.Timeout) * time.Second
 	cctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	out := &clip{}
 	began := time.Now()
-	code, err := s.box.rt.Output(cctx, s.box.name, agentcli.Exec{User: shellUser, Argv: []string{"bash", "-c", runCommand, "bash", in.Cwd, in.Command}}, out)
+	code, err := s.box.exec(cctx, out, "bash", "-c", runCommand, "bash", in.Cwd, in.Command)
 	took := time.Since(began)
 	how := fmt.Sprintf("[exit code %d, %.1f s]", code, took.Seconds())
 	switch {
@@ -351,14 +424,21 @@ func (s *shell) run(ctx context.Context, in shellArgs) (string, bool) {
 		how = "[stopped]"
 	}
 	text := strings.TrimLeft(out.text()+"\n"+how, "\n")
-	refused, serr := s.d.step()
+	refused, serr := s.step()
 	switch {
 	case errors.Is(serr, workspace.ErrArchive):
 		text += "\n\nWhat it changed is not in the draft: " + strings.TrimPrefix(serr.Error(), workspace.ErrArchive.Error()+": ") + ". Delete what does not belong in " + agentcli.WorkspaceDir + "; node_modules does not count."
+	case errors.Is(serr, errDraft):
+		s.h.o.Log.Warn("external agent: the draft did not take a shell's files", "agent", s.agent, "err", serr)
+		text += "\n\nPopcan could not bring the draft and the shell in line, so what the command changed may not be in the draft yet. The shell keeps it with its packages, and the next command brings it over."
 	case serr != nil:
 		s.h.o.Log.Debug("external agent: a shell stopped", "agent", s.agent, "err", serr)
+		lost := "What the command changed is lost and installed packages are gone; the draft is as it was before."
+		if s.d.synced.After(began) {
+			lost = "What the command changed is in the draft; installed packages are gone."
+		}
 		s.drop()
-		return text + "\n\nThe shell has stopped, most likely because the command used up its disk space, memory or processes. What the command changed is lost and installed packages are gone; the draft is as it was before. The next command gets a new shell.", true
+		return text + "\n\nThe shell has stopped. The command may have used up its memory, processes or disk space, or the server's disk is filling up for another reason. " + lost + " The next command gets a new shell.", true
 	case len(refused) > 0:
 		text += "\n\nThese files are not in the draft as they are here:\n" + strings.Join(refused, "\n")
 	}
@@ -373,7 +453,7 @@ func (s *shell) share(ctx context.Context) string {
 	ctx, cancel := context.WithTimeout(ctx, syncTimeout)
 	defer cancel()
 	var sum bytes.Buffer
-	if code, err := s.box.script(ctx, shellUser, installed, &limited{w: &sum, left: 256}); err != nil || code != 0 || sum.String() == s.packages {
+	if code, err := s.box.script(ctx, installed, &limited{w: &sum, left: 256}); err != nil || code != 0 || sum.String() == s.packages {
 		return ""
 	}
 	failed := "\n\n" + agentcli.PackagesDir + " could not be filled: read the packages with " + ShellTool + "."
@@ -384,7 +464,7 @@ func (s *shell) share(ctx context.Context) string {
 	fromR, fromW := io.Pipe()
 	toR, toW := io.Pipe()
 	go func() {
-		_, err := s.box.script(ctx, shellUser, packageFiles, fromW)
+		_, err := s.box.script(ctx, packageFiles, fromW)
 		_ = fromW.CloseWithError(err)
 	}()
 	var n int

@@ -23,7 +23,7 @@ const AgentsImage = "ghcr.io/popcan-app/agents@sha256:1f5d3cf9ccf3ab57fd56a2cec8
 
 // ShellImage is where external agents run commands, built from images/shell of the same repository. It is pulled for the
 // first command, so a server without external agents never has it.
-const ShellImage = "ghcr.io/popcan-app/agents@sha256:85b7fa67d85d6b35f89234f3f4f65dfa2160fa6d164abb3d538473959706eca4"
+const ShellImage = "ghcr.io/popcan-app/agents@sha256:ba4608c6ba3389532f8cd94b2d4dcca3d312acc9214c5a331b599b63341c83cd"
 
 var Builtin = []Def{
 	{Key: "server.name", Kind: String, Default: "Popcan", Group: "server"},

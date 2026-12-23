@@ -3,6 +3,7 @@ package agent_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -170,6 +171,32 @@ func TestTheOwnersAgentHasAShell(t *testing.T) {
 	x.send(t, id, "go")
 	if d.all[id]["shared/a.ts"] != "x" {
 		t.Fatal(d.all)
+	}
+}
+
+func TestWorkInTheShellHasTheStepsOfSkillWork(t *testing.T) {
+	x, _ := withFiles(t, "skills.read", "skills.draft")
+	x.rt.Set(func(r *fake.Runtime) {
+		r.Shell = func(_ context.Context, _ agentcli.Exec, _ *fake.Disk, out io.Writer) (int, error) {
+			_, _ = io.WriteString(out, "ran")
+			return 0, nil
+		}
+	})
+	x.script(func(c *fake.CLI) {
+		c.Use(host.ShellTool, `{"command":"true"}`)
+		for i := range agent.MaxSteps + 8 {
+			id := fmt.Sprintf("t%d", i)
+			c.Raw(`{"type":"use","id":"` + id + `","name":"think","input":{}}` + "\n")
+			c.Usage(0, 0)
+			c.Raw(`{"type":"result","id":"` + id + `","text":"x"}` + "\n")
+		}
+		if text, _ := c.Use(host.ShellTool, `{"command":"true"}`); !strings.Contains(text, "ran") {
+			t.Error(text)
+		}
+		c.End("done", 0)
+	})
+	if v := x.send(t, x.chat(t).ID, "go"); v.Chat.Error != "" {
+		t.Fatal(v.Chat.Error)
 	}
 }
 

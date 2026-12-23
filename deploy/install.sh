@@ -4,7 +4,7 @@ set -eu
 IMAGE="${POPCAN_IMAGE:-ghcr.io/popcan-app/popcan:latest}"
 DEVICE_IMAGE="ghcr.io/popcan-app/device:16"
 AGENTS_IMAGE="ghcr.io/popcan-app/agents@sha256:1f5d3cf9ccf3ab57fd56a2cec8eb0860317b5479f4c30bcab6c143b81b323b9c"
-SHELL_IMAGE="ghcr.io/popcan-app/agents@sha256:85b7fa67d85d6b35f89234f3f4f65dfa2160fa6d164abb3d538473959706eca4"
+SHELL_IMAGE="ghcr.io/popcan-app/agents@sha256:ba4608c6ba3389532f8cd94b2d4dcca3d312acc9214c5a331b599b63341c83cd"
 DATA="${POPCAN_DATA:-/var/lib/popcan}"
 LISTEN="${POPCAN_LISTEN:-:8080}"
 ENGINE="${POPCAN_ENGINE:-auto}"

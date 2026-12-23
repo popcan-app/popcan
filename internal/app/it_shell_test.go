@@ -269,6 +269,30 @@ func (b *shellBench) inCLI(script string) string {
 	return dockerOut(b.t, "exec", "-u", "1000:1000", b.cli, "sh", "-c", script)
 }
 
+// lowestFree watches the engine's disk from a container of its own, until what it answers is called.
+func (b *shellBench) lowestFree() func() (first, low int64) {
+	b.t.Helper()
+	id := strings.TrimSpace(dockerOut(b.t, "run", "-d", "--rm", "-v", "/seen", itShellImage(b.t), "python3", "-c", `
+import os, signal, sys, time
+free = lambda: (lambda s: s.f_bavail * s.f_frsize)(os.statvfs("/seen"))
+first = low = free()
+open("/tmp/ready", "w")
+while not os.path.exists("/tmp/stop"):
+    low = min(low, free())
+    time.sleep(0.005)
+open("/tmp/seen", "w").write(f"{first} {low}")
+time.sleep(600)`))
+	dockerOut(b.t, "exec", id, "sh", "-c", "until [ -e /tmp/ready ]; do sleep 0.1; done")
+	return func() (first, low int64) {
+		out := dockerOut(b.t, "exec", id, "sh", "-c", "touch /tmp/stop; until [ -s /tmp/seen ]; do sleep 0.1; done; cat /tmp/seen")
+		dockerOut(b.t, "rm", "-f", "-v", id)
+		if _, err := fmt.Sscan(out, &first, &low); err != nil {
+			b.t.Fatal(out, err)
+		}
+		return first, low
+	}
+}
+
 func TestITShellWorks(t *testing.T) {
 	b := itShell(t, map[string]string{"tsconfig.json": skills.WorkspaceTSConfig, ".popcan/popcan.d.ts": skills.Declarations})
 	b.want("cat a.ts; echo x > scratch", "No such file", "[exit code 0")
@@ -298,6 +322,15 @@ func TestITShellWorks(t *testing.T) {
 	if got := b.inCLI("ls /packages"); got != "" {
 		t.Error("removed packages stay", got)
 	}
+	b.want("mkdir -p .x/node_modules/a && echo 1 > .x/node_modules/a/i.js", agentcli.PackagesDir)
+	if got := b.inCLI("cat /packages/.x/node_modules/a/i.js"); got != "1\n" {
+		t.Error("packages below a dot folder are not there", got)
+	}
+	b.want("rm -rf .x", "[exit code 0")
+	if got := b.inCLI("ls -A /packages"); got != "" {
+		t.Error("removed packages below a dot folder stay", got)
+	}
+	b.want("bun add react-email@4.0.0 webpack eslint", "packages installed", "[exit code 0")
 	b.want("cat /etc/popcan/.bunfig.toml", "minimumReleaseAge = 604800", "ignoreScripts = true")
 }
 
@@ -367,6 +400,34 @@ P`)
 		t.Error("it reaches more than the registry")
 	}
 
+	got = b.sh(`python3 - <<'P'
+import base64, os, socket, ssl, urllib.parse
+proxy = urllib.parse.urlsplit(os.environ["HTTPS_PROXY"])
+auth = base64.b64encode(f"{proxy.username}:{proxy.password}".encode()).decode()
+def ask(name, host):
+    s = socket.create_connection((proxy.hostname, proxy.port), 10)
+    s.sendall(f"CONNECT registry.npmjs.org:443 HTTP/1.1\r\nHost: registry.npmjs.org:443\r\nProxy-Authorization: Basic {auth}\r\n\r\n".encode())
+    assert b" 200 " in s.recv(4096)
+    try:
+        c = ssl._create_unverified_context().wrap_socket(s, server_hostname=name)
+        c.sendall(f"GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
+        print(name, host, "STATUS", c.recv(4096).split()[1].decode())
+    except OSError as e:
+        print(name, host, "CLOSED")
+for host in ["registry.npmjs.org", "www.cloudflare.com", "unpkg.com"]:
+    ask(host, host)
+ask("registry.npmjs.org", "www.cloudflare.com")
+ask(None, "www.cloudflare.com")
+P`)
+	for _, line := range []string{
+		"registry.npmjs.org registry.npmjs.org STATUS 200", "www.cloudflare.com www.cloudflare.com CLOSED", "unpkg.com unpkg.com CLOSED",
+		"registry.npmjs.org www.cloudflare.com STATUS 403", "None www.cloudflare.com CLOSED",
+	} {
+		if !strings.Contains(got, line) {
+			t.Errorf("not %q", line)
+		}
+	}
+
 	got = b.sh(`cd shared
 ln -s /home/bun/.claude/.credentials.json link.ts
 ln -s /home/bun home
@@ -417,7 +478,45 @@ func TestITShellHoldsItsLimits(t *testing.T) {
 	b.sh("python3 -c 'x = bytearray(8 << 30); print(len(x))'")
 	b.want("echo alive", "alive\n[exit code 0")
 
+	b.want(`python3 - <<'P'
+import os
+for i in range(400):
+    with open(os.path.expanduser(f"~/a{i}"), "wb") as f:
+        try:
+            os.posix_fallocate(f.fileno(), 0, 256 << 20)
+            print("TAKEN")
+        except OSError as e:
+            err = e.errno
+print("refused", err)
+P`, "refused 95\n[exit code 0")
 	before := b.container()
+	lowest := b.lowestFree()
+	if got := b.sh(`python3 - <<'P'
+import os
+for p in range(64):
+    if os.fork() == 0:
+        block = b"x" * (1 << 20)
+        for i in range(1000):
+            with open(os.path.expanduser(f"~/w{p}-{i}"), "wb") as f:
+                for _ in range(200):
+                    f.write(block)
+        os._exit(0)
+for p in range(64):
+    os.wait()
+P`, "timeout", 300); !strings.Contains(got, "The shell has stopped") {
+		t.Error("many writers fill the disk")
+	}
+	if first, low := lowest(); first-low > 4<<30 || low < 1<<30 {
+		t.Errorf("the watch let %d MiB go and left %d", (first-low)>>20, low>>20)
+	} else {
+		t.Logf("%d MiB went, %d were left", (first-low)>>20, low>>20)
+	}
+	b.want("echo alive", "alive")
+	if after := b.container(); after == before {
+		t.Error("the stopped shell stays")
+	}
+
+	before = b.container()
 	got := b.sh("i=0; while [ $i -lt 40 ]; do head -c 200000000 /dev/urandom > ~/f$i || exit 9; i=$((i+1)); done", "timeout", 120)
 	if !strings.Contains(got, "The shell has stopped") {
 		t.Error("the disk can be filled")

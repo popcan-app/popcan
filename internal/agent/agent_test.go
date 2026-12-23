@@ -579,6 +579,7 @@ func TestSkillModeLoadsTheSkillGroup(t *testing.T) {
 		{"device only", []string{"device_tap"}, false},
 		{"save", []string{"device_tap", "skills_save"}, true},
 		{"resume", []string{"runs_resume"}, true},
+		{"shell", []string{"workspace_shell"}, true},
 	} {
 		var h []agent.Message
 		for _, u := range tc.uses {

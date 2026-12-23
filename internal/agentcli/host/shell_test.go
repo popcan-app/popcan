@@ -1,11 +1,16 @@
 package host_test
 
 import (
+	"bufio"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
+	"net"
+	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -189,32 +194,39 @@ func TestTheShellHasNothingOfTheSignIn(t *testing.T) {
 		o.Packages = func(context.Context) string { return "https://Mirror.example.org:8443/npm/" }
 	})
 	var token string
+	var during, elsewhere int
 	if err := r.run(t, commands{"true": func(*fake.Disk, io.Writer) (int, error) { return 0, nil }}, func(c *fake.CLI) {
 		token = c.Turn.MCP.Token
 		sh(t, c, `{"command":"true"}`, false)
+		var proxy string
+		r.rt.Set(func(rt *fake.Runtime) { proxy = rt.Shells[0].Env["HTTPS_PROXY"] })
+		during, elsewhere = connect(t, proxy, "mirror.example.org:8443"), connect(t, proxy, "vendor.example:443")
 	}); err != nil {
 		t.Fatal(err)
 	}
 	r.rt.Set(func(rt *fake.Runtime) {
 		c := rt.Shells[0]
+		if after := connect(t, c.Env["HTTPS_PROXY"], "mirror.example.org:8443"); during != http.StatusOK || elsewhere != http.StatusForbidden || after != http.StatusProxyAuthRequired {
+			t.Error("the way out", during, elsewhere, after)
+		}
 		if c.Role != agentcli.RoleShell || c.Home != "" || c.HomePath != "" || c.Program != "" || c.ProgramPath != "" || len(c.Files) != 0 || c.Input != nil || c.After != nil {
 			t.Errorf("%+v", c)
 		}
 		if c.User == "1000:1000" || !strings.Contains(c.Image, "@sha256:") || !slices.Equal(c.Empty, []string{"/home/bun"}) {
 			t.Errorf("%s %s %v", c.User, c.Image, c.Empty)
 		}
-		proxy := r.gw.ProxyURL(agentcli.Hosts{"mirror.example.org:8443"})
-		if c.Env["HTTPS_PROXY"] != proxy || c.Env["https_proxy"] != proxy || c.Env["BUN_CONFIG_REGISTRY"] != "https://Mirror.example.org:8443/npm/" {
+		proxy := c.Env["HTTPS_PROXY"]
+		if proxy == "" || c.Env["https_proxy"] != proxy || c.Env["BUN_CONFIG_REGISTRY"] != "https://Mirror.example.org:8443/npm/" {
 			t.Errorf("%v", c.Env)
 		}
 		all := fmt.Sprint(c.Env, c.Cmd)
-		for _, bad := range []string{token, r.gw.MCPURL(), "vendor.example", r.gw.ProxyURL(agentcli.Hosts{"vendor.example"}), r.gw.ProxyURL(nil)} {
+		for _, bad := range []string{token, r.gw.MCPURL(), "vendor.example", r.gw.ProxyURL(agentcli.Hosts{"vendor.example"}), r.gw.ProxyURL(nil), r.gw.ProxyURL(agentcli.Hosts{"mirror.example.org:8443"})} {
 			if strings.Contains(all, bad) {
 				t.Errorf("the shell gets %s", bad)
 			}
 		}
 		for _, x := range rt.Outputs {
-			if x.User != "1000:1000" && (x.User != "0:0" || !strings.HasPrefix(x.Argv[2], "rm -rf -- /packages")) {
+			if x.User != "0:0" && x.Argv[0] != "/usr/local/bin/hold" || x.User == "0:0" && !strings.HasPrefix(x.Argv[2], "find /packages ") || x.User != "0:0" && x.User != "1000:1000" {
 				t.Errorf("%+v", x)
 			}
 		}
@@ -341,6 +353,106 @@ func TestAShellThatDiesIsReplaced(t *testing.T) {
 			t.Error(len(rt.Shells))
 		}
 	})
+}
+
+func TestADraftThatFailsKeepsTheShell(t *testing.T) {
+	r := shelled(t, true, nil)
+	fail := func(n int) { r.d.mu.Lock(); r.d.fail = n; r.d.mu.Unlock() }
+	left := func(want int) {
+		t.Helper()
+		r.d.mu.Lock()
+		defer r.d.mu.Unlock()
+		if r.d.fail != want {
+			t.Errorf("%d failures left, want %d", r.d.fail, want)
+		}
+		r.d.fail = 0
+	}
+	writes := func(p string, failures int) func(*fake.Disk, io.Writer) (int, error) {
+		return func(d *fake.Disk, _ io.Writer) (int, error) {
+			fail(failures)
+			_ = d.Write("node_modules/zod/index.d.ts", "types")
+			return 0, d.Write(p, "x")
+		}
+	}
+	if err := r.run(t, commands{
+		"once": writes("shared/once.ts", 1),
+		"thrice": func(d *fake.Disk, out io.Writer) (int, error) {
+			return writes("shared/thrice.ts", 3)(d, out)
+		},
+		"look": func(d *fake.Disk, _ io.Writer) (int, error) {
+			if !slices.Contains(d.Files(), "shared/thrice.ts") || !slices.Contains(d.Files(), "node_modules/zod/index.d.ts") {
+				t.Error("the shell lost its files", d.Files())
+			}
+			return 0, nil
+		},
+		"last": writes("shared/last.ts", 4),
+	}, func(c *fake.CLI) {
+		if text := sh(t, c, `{"command":"once"}`, false, "exit code 0"); strings.Contains(text, "may not be in the draft") || strings.Contains(text, "has stopped") {
+			t.Error(text)
+		}
+		left(0)
+		if r.d.get("shared/once.ts") != "x" {
+			t.Error("one failure loses the work")
+		}
+		if text := sh(t, c, `{"command":"thrice"}`, false, "exit code 0", "may not be in the draft yet"); strings.Contains(text, "has stopped") {
+			t.Error(text)
+		}
+		left(0)
+		sh(t, c, `{"command":"look"}`, false, "exit code 0")
+		if r.d.get("shared/thrice.ts") != "x" {
+			t.Error("the next command does not bring it over")
+		}
+		sh(t, c, `{"command":"last"}`, false, "may not be in the draft yet")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r.d.get("shared/last.ts") != "x" {
+		t.Error("the end of the run loses what the draft did not take")
+	}
+	r.rt.Set(func(rt *fake.Runtime) {
+		if len(rt.Shells) != 1 {
+			t.Error("a healthy shell was thrown away", len(rt.Shells))
+		}
+	})
+}
+
+func TestADraftThatFailsBeforeACommand(t *testing.T) {
+	r := shelled(t, false, nil)
+	ran := 0
+	if err := r.run(t, commands{"count": func(*fake.Disk, io.Writer) (int, error) { ran++; return 0, nil }}, func(c *fake.CLI) {
+		sh(t, c, `{"command":"count"}`, false)
+		r.d.mu.Lock()
+		r.d.fail = 3
+		r.d.mu.Unlock()
+		sh(t, c, `{"command":"count"}`, true, "did not run")
+		sh(t, c, `{"command":"count"}`, false)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.rt.Set(func(rt *fake.Runtime) {
+		if ran != 2 || len(rt.Shells) != 1 {
+			t.Error(ran, len(rt.Shells))
+		}
+	})
+}
+
+func connect(t *testing.T, proxy, target string) int {
+	t.Helper()
+	u, err := url.Parse(proxy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := (&net.Dialer{}).DialContext(context.WithoutCancel(t.Context()), "tcp", u.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_, _ = io.WriteString(c, "CONNECT "+target+" HTTP/1.1\r\nHost: "+target+"\r\nProxy-Authorization: Basic "+base64.StdEncoding.EncodeToString([]byte(u.User.String()))+"\r\n\r\n")
+	res, err := http.ReadResponse(bufio.NewReader(c), &http.Request{Method: http.MethodConnect})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode
 }
 
 func TestAShellThatCannotStart(t *testing.T) {
