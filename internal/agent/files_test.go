@@ -3,12 +3,14 @@ package agent_test
 import (
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/agentcli"
 	"github.com/popcan-app/popcan/internal/agentcli/fake"
 	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/toolbox"
@@ -134,6 +136,49 @@ func TestFilesNeedTheScopesOfADraft(t *testing.T) {
 		x.script(func(c *fake.CLI) {
 			if c.Disk != nil || c.Turn.Workspace {
 				t.Errorf("%v gave it files", scopes)
+			}
+			c.End("done", 0)
+		})
+		x.send(t, x.chat(t).ID, "go")
+	}
+}
+
+func TestTheOwnersAgentHasAShell(t *testing.T) {
+	x, d := withFiles(t, "skills.read", "skills.draft")
+	x.rt.Set(func(r *fake.Runtime) {
+		r.Shell = func(_ context.Context, _ agentcli.Exec, d *fake.Disk, out io.Writer) (int, error) {
+			_, _ = io.WriteString(out, "ran")
+			return 0, d.Write("shared/a.ts", "x")
+		}
+	})
+	x.script(func(c *fake.CLI) {
+		if !slices.Contains(c.Tools(), host.ShellTool) {
+			t.Error(c.Tools())
+		}
+		if text, failed := c.Use(host.ShellTool, `{"command":"true"}`); failed || !strings.Contains(text, "ran") {
+			t.Error(text)
+		}
+		for range 50 {
+			c.Usage(300, 0)
+		}
+		if text, failed := c.Use(host.ShellTool, `{"command":"true"}`); !failed || text != agent.ErrBudget.Error() && text != "the run has ended" {
+			t.Error("a command runs past the budget: ", text)
+		}
+		c.End("done", 0)
+	})
+	id := x.chat(t).ID
+	x.send(t, id, "go")
+	if d.all[id]["shared/a.ts"] != "x" {
+		t.Fatal(d.all)
+	}
+}
+
+func TestNoShellWithoutTheScopesOfADraft(t *testing.T) {
+	for _, scopes := range [][]string{{"devices.read"}, {"skills.read"}, {"skills.draft"}} {
+		x, _ := withFiles(t, scopes...)
+		x.script(func(c *fake.CLI) {
+			if slices.Contains(c.Tools(), host.ShellTool) {
+				t.Errorf("%v gave it a shell", scopes)
 			}
 			c.End("done", 0)
 		})

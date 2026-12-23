@@ -101,8 +101,8 @@ func rules(files bool) permissions {
 	}
 	system := []string{"/bin", "/boot", "/dev", "/etc", "/lib", "/media", "/mnt", "/opt", "/proc", "/root", "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/var"}
 	if files {
-		p.Allow = append(p.Allow, "read_file("+agentcli.WorkspaceDir+")", "write_file("+agentcli.WorkspaceDir+")")
-		for _, dir := range append(system, "/home", path.Join(agentcli.WorkspaceDir, workspace.Generated)) {
+		p.Allow = append(p.Allow, "read_file("+agentcli.WorkspaceDir+")", "write_file("+agentcli.WorkspaceDir+")", "read_file("+agentcli.PackagesDir+")")
+		for _, dir := range append(system, "/home", agentcli.PackagesDir, path.Join(agentcli.WorkspaceDir, workspace.Generated)) {
 			p.Deny = append(p.Deny, "write_file("+dir+")")
 		}
 	} else {

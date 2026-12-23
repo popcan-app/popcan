@@ -10,7 +10,7 @@ The adapter of the GitHub Copilot CLI, unmodified and signed in by the owner.
 - The model is offered Popcan's tools and no others (`--available-tools`), and every other kind is denied as well. `COPILOT_ALLOW_PROCESS_SPAWN=0` keeps the CLI from starting any process.
 - The program unpacks about 325 MB of code before it runs. That happens once, at install, beside the checked program (`COPILOT_PKG_CACHE_HOME`), where runs can only read.
 - Before every run `start` deletes what could configure the CLI from its home: MCP servers, hooks, skills, agents, extensions, plugins and instructions. No run can write them; this holds if one ever could.
-- It starts in the empty `/srv`, with custom instructions, GitHub's own MCP servers, updates, session sync and telemetry off. It has no workspace: `--add-dir` would also load skills, agents and hooks from there, so it edits with Popcan's tools.
+- It starts in the empty `/srv`, with custom instructions, GitHub's own MCP servers, updates, session sync and telemetry off. It has no workspace: `--add-dir` would also load skills, agents and hooks from there, so it edits with Popcan's tools, among them `workspace_shell`, whose container has the draft and no sign-in.
 - `@path`, `!command` and `/command` in a message are text. The CLI adds the size of a file named with `@`, never what is in it.
 - Its container reaches `github.com`, `api.github.com` and `*.githubcopilot.com` only; GitHub's telemetry and experiment hosts are refused.
 

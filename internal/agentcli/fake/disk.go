@@ -33,6 +33,30 @@ type Disk struct {
 	m   map[string]entry
 	// Broken cuts the archives the server gets.
 	Broken bool
+	// open lets the user make files at the top, as in a shell.
+	open     bool
+	packages *Disk
+}
+
+// Packages are the paths of /packages that are files, and Package reads one.
+func (d *Disk) Packages() []string {
+	d.mu.Lock()
+	p := d.packages
+	d.mu.Unlock()
+	if p == nil {
+		return nil
+	}
+	return p.Files()
+}
+
+func (d *Disk) Package(name string) (string, bool) {
+	d.mu.Lock()
+	p := d.packages
+	d.mu.Unlock()
+	if p == nil {
+		return "", false
+	}
+	return p.Read(name)
 }
 
 func newDisk(user string) *Disk {
@@ -62,13 +86,19 @@ func (d *Disk) extract(b []byte) error {
 }
 
 func (d *Disk) archive() []byte {
+	return d.pack(func(string) bool { return true }, path.Base(agentcli.WorkspaceDir))
+}
+
+func (d *Disk) pack(with func(p string) bool, base string) []byte {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
-	base := path.Base(agentcli.WorkspaceDir)
 	_ = tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: base + "/", Mode: 0o755})
 	for _, p := range slices.Sorted(maps.Keys(d.m)) {
+		if !with(p) {
+			continue
+		}
 		e := d.m[p]
 		h := &tar.Header{Typeflag: e.kind, Name: base + "/" + p, Linkname: e.link, Mode: 0o644, Uid: e.owner, Size: int64(len(e.text)), ModTime: time.Unix(0, 0)}
 		if e.kind == tar.TypeDir {
@@ -91,6 +121,9 @@ func (d *Disk) remove(abs string) {
 		delete(d.m, p)
 	}
 }
+
+// Delete removes a file as the agent's user.
+func (d *Disk) Delete(p string) { d.remove(path.Join(agentcli.WorkspaceDir, p)) }
 
 // Files are the paths of the plain files, sorted.
 func (d *Disk) Files() []string {
@@ -136,6 +169,9 @@ func (d *Disk) add(p string, e entry) error {
 
 func (d *Disk) mkdir(dir string) error {
 	if dir == "." {
+		if d.open {
+			return nil
+		}
 		return ErrDenied
 	}
 	if e, ok := d.m[dir]; ok {

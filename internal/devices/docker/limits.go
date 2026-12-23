@@ -11,6 +11,9 @@ const (
 	agentMemoryCeil   = 2 << 30
 	agentTmpFloor     = 256 << 20
 	agentTmpCeil      = 1 << 30
+	shellMemoryFloor  = 384 << 20
+	shellMemoryCeil   = 1536 << 20
+	shellTmpFloor     = 64 << 20
 	runnerMemoryFloor = 512 << 20
 	runnerMemoryCeil  = 2 << 30
 )
@@ -20,8 +23,20 @@ func agentLimits(hostRAM int64) (memory int64, tmp string) {
 	if hostRAM > 0 {
 		memory = min(max(hostRAM*3/8, agentMemoryFloor), agentMemoryCeil)
 	}
-	size := min(max(memory/2, agentTmpFloor), agentTmpCeil)
-	return memory, "rw,nosuid,nodev,mode=1777,size=" + strconv.FormatInt(size>>20, 10) + "m"
+	return memory, tmpfs(min(max(memory/2, agentTmpFloor), agentTmpCeil))
+}
+
+func tmpfs(size int64) string {
+	return "rw,nosuid,nodev,mode=1777,size=" + strconv.FormatInt(size>>20, 10) + "m"
+}
+
+// shellLimits stand beside those of the run the shell belongs to.
+func shellLimits(hostRAM int64) (memory int64, tmp string) {
+	memory = shellMemoryCeil
+	if hostRAM > 0 {
+		memory = min(max(hostRAM/5, shellMemoryFloor), shellMemoryCeil)
+	}
+	return memory, tmpfs(max(memory/8, shellTmpFloor))
 }
 
 func runnerLimit(hostRAM int64) int64 {

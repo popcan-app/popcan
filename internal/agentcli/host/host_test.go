@@ -39,7 +39,7 @@ type bench struct {
 func setup(t *testing.T, a fake.Adapter, edit func(*host.Options)) bench {
 	t.Helper()
 	b := bench{rt: &fake.Runtime{SignedIn: true}, gw: gateway.New(gateway.Options{Port: -1})}
-	o := host.Options{Registry: agentcli.Registry{a}, Runtime: b.rt, Gateway: b.gw}
+	o := host.Options{Registry: agentcli.Registry{a}, Runtime: b.rt, Gateway: b.gw, ShellImage: "example.com/shell@sha256:" + strings.Repeat("cd", 32)}
 	if edit != nil {
 		edit(&o)
 	}
@@ -101,15 +101,10 @@ func TestLifecycle(t *testing.T) {
 		if home.ProgramWritable || home.Home == "" || home.Env["HTTPS_PROXY"] == "" || home.Stamp == "" {
 			t.Errorf("home %+v", home)
 		}
-		if !strings.Contains(in.Cmd[2], host.Shim) || !strings.HasPrefix(home.Env["PATH"], agentcli.ProgramDir+"/"+host.ShimDir+":"+agentcli.ProgramDir+"/"+host.BunDir+"/bin:") {
-			t.Errorf("no shims to bun first, then Bun: %s", home.Env["PATH"])
+		if strings.Contains(strings.ToLower(in.Cmd[2]), "bun") || !strings.HasPrefix(home.Env["PATH"], agentcli.ProgramDir+"/bin:/usr/local/sbin:") {
+			t.Errorf("the CLI's container has more than the CLI: %s %s", home.Env["PATH"], in.Cmd[2])
 		}
-		if !strings.Contains(in.Cmd[2], host.BunConfig()) || !slices.ContainsFunc(r.Execs, func(argv []string) bool {
-			return slices.Equal(argv, []string{"cp", "--", "/opt/agent/" + host.BunDir + "/" + host.Bunfig, "/home/fake/" + host.Bunfig})
-		}) {
-			t.Errorf("Bun's settings are not in the home: %v", r.Execs)
-		}
-		if len(r.Swept) != 1 || !slices.Equal(r.Swept[0], []agentcli.Role{agentcli.RoleRun, agentcli.RoleInstall, agentcli.RoleSignIn}) {
+		if len(r.Swept) != 1 || !slices.Equal(r.Swept[0], []agentcli.Role{agentcli.RoleRun, agentcli.RoleInstall, agentcli.RoleSignIn, agentcli.RoleShell}) {
 			t.Errorf("sweeps %v", r.Swept)
 		}
 	})
@@ -274,22 +269,14 @@ func TestEveryRoleHasItsOwnWayOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.rt.Set(func(r *fake.Runtime) {
-		edits := 0
 		for _, c := range append(slices.Clone(r.Runs), r.Kept[host.HomeName(fake.ID)]) {
-			want, registry := b.gw.ProxyURL(a.Network.Run), ""
-			switch {
-			case c.Role == agentcli.RoleInstall:
-				want = b.gw.ProxyURL(agentcli.Hosts{"registry.example", "registry.npmjs.org"})
-			case c.Workspace != nil:
-				edits++
-				want, registry = b.gw.ProxyURL(agentcli.Hosts{"api.example", "example.com", "mirror.example.org"}), "https://mirror.example.org/npm/"
+			want := b.gw.ProxyURL(a.Network.Run)
+			if c.Role == agentcli.RoleInstall {
+				want = b.gw.ProxyURL(a.Network.Install)
 			}
-			if c.Env["HTTPS_PROXY"] != want || c.Env["https_proxy"] != want || c.Env["BUN_CONFIG_REGISTRY"] != registry {
+			if c.Env["HTTPS_PROXY"] != want || c.Env["https_proxy"] != want || c.Env["BUN_CONFIG_REGISTRY"] != "" {
 				t.Errorf("%s goes another way: %v", c.Role, c.Env)
 			}
-		}
-		if edits != 1 {
-			t.Errorf("%d runs with files", edits)
 		}
 	})
 }

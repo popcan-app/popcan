@@ -30,10 +30,23 @@ const (
 // CheckRegistry says whether s may be the registry: an https address without user, query or fragment.
 func CheckRegistry(s string) error {
 	u, err := url.Parse(s)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || len(s) > 256 {
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || len(s) > 256 {
 		return errors.New("the registry must be an https address such as " + DefaultRegistry)
 	}
 	return nil
+}
+
+// RegistryHost is the host of a registry address CheckRegistry takes, in lower case, with its port unless that is 443.
+func RegistryHost(s string) (string, error) {
+	if err := CheckRegistry(s); err != nil {
+		return "", err
+	}
+	u, _ := url.Parse(s)
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if p := u.Port(); p != "" && p != "443" {
+		return net.JoinHostPort(host, p), nil
+	}
+	return host, nil
 }
 
 type registry struct {

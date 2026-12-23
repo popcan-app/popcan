@@ -1,0 +1,455 @@
+package host_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/agentcli"
+	"github.com/popcan-app/popcan/internal/agentcli/fake"
+	"github.com/popcan-app/popcan/internal/agentcli/host"
+	"github.com/popcan-app/popcan/internal/workspace"
+)
+
+type shellRun struct {
+	bench
+	d     *draft
+	allow func(context.Context) error
+}
+
+func shelled(t *testing.T, files bool, edit func(*host.Options)) shellRun {
+	t.Helper()
+	a := fake.New()
+	a.Caps.Files = files
+	a.Network = agentcli.Network{Run: agentcli.Hosts{"vendor.example"}}
+	b := setup(t, a, edit)
+	if err := b.h.Enable(fake.ID); err != nil {
+		t.Fatal(err)
+	}
+	b.until(t, host.StateReady)
+	return shellRun{bench: b, d: newDraft()}
+}
+
+// copyOf is another container's copy of the same draft.
+type copyOf struct {
+	d    *draft
+	seen map[string]string
+}
+
+func (d *draft) copy() host.Files { return &copyOf{d: d} }
+
+func (c *copyOf) own() func() {
+	c.d.mu.Lock()
+	c.d.seen, c.seen = c.seen, c.d.seen
+	c.d.mu.Unlock()
+	return func() {
+		c.d.mu.Lock()
+		c.d.seen, c.seen = c.seen, c.d.seen
+		c.d.mu.Unlock()
+	}
+}
+
+func (c *copyOf) Open(ctx context.Context) ([]workspace.File, error) {
+	defer c.own()()
+	return c.d.Open(ctx)
+}
+
+func (c *copyOf) Take(ctx context.Context, got workspace.Listing, skip func(string) bool) (workspace.Changes, error) {
+	defer c.own()()
+	return c.d.Take(ctx, got, skip)
+}
+
+func (c *copyOf) Pushed() {}
+
+func (r *shellRun) run(t *testing.T, commands map[string]func(d *fake.Disk, out io.Writer) (int, error), script func(c *fake.CLI)) error {
+	t.Helper()
+	r.rt.Set(func(rt *fake.Runtime) {
+		rt.Script = func(c *fake.CLI) { script(c); c.End("done", 0) }
+		rt.Shell = func(ctx context.Context, x agentcli.Exec, d *fake.Disk, out io.Writer) (int, error) {
+			command := x.Argv[len(x.Argv)-1]
+			f, ok := commands[command]
+			if !ok {
+				<-ctx.Done()
+				return 0, ctx.Err()
+			}
+			return f(d, out)
+		}
+	})
+	return r.h.Run(t.Context(), fake.ID, host.Turn{Prompt: "hi", System: "sys", Files: r.d, Shell: &host.Shell{Files: r.d.copy(), Allow: r.allow}}, &draftTools{d: r.d}, collect(new([]agentcli.Event)))
+}
+
+type commands = map[string]func(d *fake.Disk, out io.Writer) (int, error)
+
+func sh(t *testing.T, c *fake.CLI, args string, failed bool, parts ...string) string {
+	t.Helper()
+	text, bad := c.Use(host.ShellTool, args)
+	if bad != failed {
+		t.Errorf("%s: failed %v: %s", args, bad, text)
+	}
+	for _, p := range parts {
+		if !strings.Contains(text, p) {
+			t.Errorf("%s: no %q in %q", args, p, text)
+		}
+	}
+	return text
+}
+
+func TestShellAndFilesAreOneDraft(t *testing.T) {
+	r := shelled(t, true, nil)
+	err := r.run(t, commands{
+		"edit": func(d *fake.Disk, out io.Writer) (int, error) {
+			if got, _ := d.Read("shared/a.ts"); got != "by the CLI" {
+				t.Errorf("the command sees %q", got)
+			}
+			_ = d.Write("shared/a.ts", "by the shell")
+			_ = d.Write("shared/new.ts", "new")
+			_, _ = io.WriteString(out, "edited\n")
+			return 0, nil
+		},
+		"install": func(d *fake.Disk, _ io.Writer) (int, error) {
+			_ = d.Write("node_modules/zod/index.d.ts", "types")
+			_ = d.Write("node_modules/zod/native.node", "elf")
+			_ = d.Symlink("node_modules/.bin/zod.js", "/home/fake/.credentials.json")
+			_ = d.Write("bun.lock", "{}")
+			_ = d.Write("shared/bun.lock", "{}")
+			_ = d.Write("scratch.txt", "x")
+			_ = d.Symlink("shared/link.ts", "/home/fake/.credentials.json")
+			return 0, nil
+		},
+		"look": func(d *fake.Disk, _ io.Writer) (int, error) {
+			if !slices.Contains(d.Files(), "scratch.txt") || !slices.Contains(d.Files(), "bun.lock") {
+				t.Error("what the draft cannot hold was deleted in the shell", d.Files())
+			}
+			if got, _ := d.Read("shared/tool.ts"); got != "by the tool" {
+				t.Errorf("the shell does not have what a tool changed: %q", got)
+			}
+			return 0, nil
+		},
+	}, func(c *fake.CLI) {
+		if !slices.Contains(c.Tools(), host.ShellTool) || !strings.Contains(c.Turn.System, host.ShellTool) || !strings.Contains(c.Turn.System, agentcli.PackagesDir) || strings.Contains(c.Turn.System, "no shell") {
+			t.Error(c.Tools(), c.Turn.System)
+		}
+		r.rt.Set(func(rt *fake.Runtime) {
+			if len(rt.Shells) != 0 {
+				t.Error("a shell was started before the first command")
+			}
+		})
+		_ = c.Write("shared/a.ts", "by the CLI")
+		sh(t, c, `{"command":"edit"}`, false, "edited", "exit code 0")
+		if got, _ := c.Disk.Read("shared/a.ts"); got != "by the shell" {
+			t.Errorf("the CLI has %q", got)
+		}
+		sh(t, c, `{"command":"install"}`, false, agentcli.PackagesDir)
+		if got := c.Disk.Packages(); !slices.Equal(got, []string{"node_modules/zod/index.d.ts"}) {
+			t.Error("packages", got)
+		}
+		for _, p := range c.Disk.Files() {
+			if strings.Contains(p, "node_modules") || strings.Contains(p, "lock") || strings.Contains(p, "link") {
+				t.Error("it reached the CLI's files: ", p)
+			}
+		}
+		c.Use("workspace_test", "{}")
+		if text := sh(t, c, `{"command":"look"}`, false); strings.Contains(text, agentcli.PackagesDir) {
+			t.Error("the same packages were copied again", text)
+		}
+		c.Finish(c.Begin("Read", agentcli.PackagesDir+"/node_modules/zod/index.d.ts", false), "types", false)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"shared/a.ts": "by the shell", "shared/new.ts": "new", "shared/tool.ts": "by the tool"}; !maps.Equal(r.d.files, want) {
+		t.Fatal(r.d.files)
+	}
+	r.rt.Set(func(rt *fake.Runtime) {
+		if len(rt.Shells) != 1 || rt.Kept[rt.Shells[0].Name].Name != "" {
+			t.Error("one shell a run, gone with it", len(rt.Shells), rt.Kept)
+		}
+	})
+}
+
+func TestAWriteToThePackagesEndsTheRun(t *testing.T) {
+	r := shelled(t, true, nil)
+	err := r.run(t, nil, func(c *fake.CLI) {
+		c.Finish(c.Begin("Write", agentcli.PackagesDir+"/node_modules/x.ts", true), "written", false)
+		<-c.Context().Done()
+	})
+	if !errors.Is(err, host.ErrFailed) {
+		t.Fatal(err)
+	}
+}
+
+func TestTheShellHasNothingOfTheSignIn(t *testing.T) {
+	r := shelled(t, true, func(o *host.Options) {
+		o.Packages = func(context.Context) string { return "https://Mirror.example.org:8443/npm/" }
+	})
+	var token string
+	if err := r.run(t, commands{"true": func(*fake.Disk, io.Writer) (int, error) { return 0, nil }}, func(c *fake.CLI) {
+		token = c.Turn.MCP.Token
+		sh(t, c, `{"command":"true"}`, false)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.rt.Set(func(rt *fake.Runtime) {
+		c := rt.Shells[0]
+		if c.Role != agentcli.RoleShell || c.Home != "" || c.HomePath != "" || c.Program != "" || c.ProgramPath != "" || len(c.Files) != 0 || c.Input != nil || c.After != nil {
+			t.Errorf("%+v", c)
+		}
+		if c.User == "1000:1000" || !strings.Contains(c.Image, "@sha256:") || !slices.Equal(c.Empty, []string{"/home/bun"}) {
+			t.Errorf("%s %s %v", c.User, c.Image, c.Empty)
+		}
+		proxy := r.gw.ProxyURL(agentcli.Hosts{"mirror.example.org:8443"})
+		if c.Env["HTTPS_PROXY"] != proxy || c.Env["https_proxy"] != proxy || c.Env["BUN_CONFIG_REGISTRY"] != "https://Mirror.example.org:8443/npm/" {
+			t.Errorf("%v", c.Env)
+		}
+		all := fmt.Sprint(c.Env, c.Cmd)
+		for _, bad := range []string{token, r.gw.MCPURL(), "vendor.example", r.gw.ProxyURL(agentcli.Hosts{"vendor.example"}), r.gw.ProxyURL(nil)} {
+			if strings.Contains(all, bad) {
+				t.Errorf("the shell gets %s", bad)
+			}
+		}
+		for _, x := range rt.Outputs {
+			if x.User != "1000:1000" && (x.User != "0:0" || !strings.HasPrefix(x.Argv[2], "rm -rf -- /packages")) {
+				t.Errorf("%+v", x)
+			}
+		}
+	})
+}
+
+func TestARegistryThatIsNoneStartsNoShell(t *testing.T) {
+	r := shelled(t, true, func(o *host.Options) {
+		o.Packages = func(context.Context) string { return "http://mirror.example.org" }
+	})
+	if err := r.run(t, nil, func(c *fake.CLI) { sh(t, c, `{"command":"true"}`, true, "could not be started") }); err != nil {
+		t.Fatal(err)
+	}
+	r.rt.Set(func(rt *fake.Runtime) {
+		if len(rt.Shells) != 0 {
+			t.Error("it got a shell that may reach every host")
+		}
+	})
+}
+
+func TestShellArguments(t *testing.T) {
+	r := shelled(t, true, nil)
+	dirs := commands{"true": func(*fake.Disk, io.Writer) (int, error) { return 0, nil }}
+	if err := r.run(t, dirs, func(c *fake.CLI) {
+		for _, args := range []string{
+			`{"command":"true","cwd":"/"}`, `{"command":"true","cwd":"/workspace/../etc"}`, `{"command":"true","cwd":"../etc"}`, `{"command":"true","cwd":"/workspace2"}`,
+			`{"command":"true","timeout":601}`, `{"command":"true","timeout":-1}`, `{"command":" "}`, `{}`, `{"command":"a\u0000b"}`,
+			`{"command":"` + strings.Repeat("x", 33<<10) + `"}`,
+		} {
+			text, failed := c.Use(host.ShellTool, args)
+			if !failed || strings.Contains(text, "exit code") {
+				t.Errorf("%.60s: %s", args, text)
+			}
+		}
+		r.rt.Set(func(rt *fake.Runtime) {
+			if len(rt.Shells) != 0 {
+				t.Error("a refused command started a shell")
+			}
+		})
+		for _, cwd := range []string{"", "shared", "/workspace", "/workspace/shared/"} {
+			sh(t, c, `{"command":"true","cwd":"`+cwd+`"}`, false)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	r.rt.Set(func(rt *fake.Runtime) {
+		for _, x := range rt.Outputs {
+			if x.Argv[len(x.Argv)-1] == "true" {
+				got = append(got, x.Argv[len(x.Argv)-2])
+			}
+		}
+	})
+	if !slices.Equal(got, []string{"/workspace", "/workspace/shared", "/workspace", "/workspace/shared"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestShellCommandsEnd(t *testing.T) {
+	r := shelled(t, true, nil)
+	flood := func(_ *fake.Disk, out io.Writer) (int, error) {
+		for range 1 << 20 {
+			if _, err := io.WriteString(out, strings.Repeat("x", 1023)+"\n"); err != nil {
+				return 0, err
+			}
+		}
+		t.Error("the flood was read to its end")
+		return 0, nil
+	}
+	if err := r.run(t, commands{
+		"flood": flood,
+		"long": func(_ *fake.Disk, out io.Writer) (int, error) {
+			_, _ = io.WriteString(out, "first\n"+strings.Repeat("x\n", 100<<10)+"last\n")
+			return 3, nil
+		},
+	}, func(c *fake.CLI) {
+		if text := sh(t, c, `{"command":"flood"}`, true, "printed over 64 MiB"); len(text) > 64<<10 {
+			t.Error(len(text))
+		}
+		if text := sh(t, c, `{"command":"long"}`, true, "first", "last", "bytes left out", "exit code 3"); len(text) > 64<<10 {
+			t.Error(len(text))
+		}
+		sh(t, c, `{"command":"hangs","timeout":1}`, true, "stopped after 1 s")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.rt.Set(func(rt *fake.Runtime) {
+		kills := 0
+		for _, x := range rt.Outputs {
+			if strings.Contains(x.Argv[len(x.Argv)-1], "kill -9 -1") {
+				kills++
+			}
+		}
+		if kills < 3 {
+			t.Error("commands that ran are not ended", kills)
+		}
+	})
+}
+
+func TestAShellThatDiesIsReplaced(t *testing.T) {
+	r := shelled(t, true, nil)
+	if err := r.run(t, commands{
+		"bomb": func(d *fake.Disk, _ io.Writer) (int, error) {
+			_ = d.Write("shared/lost.ts", "x")
+			return 0, errors.New("the container has ended")
+		},
+		"next": func(d *fake.Disk, _ io.Writer) (int, error) {
+			if slices.Contains(d.Files(), "shared/lost.ts") {
+				t.Error("the shell is not a new one")
+			}
+			return 0, nil
+		},
+	}, func(c *fake.CLI) {
+		sh(t, c, `{"command":"bomb"}`, true, "The shell has stopped")
+		sh(t, c, `{"command":"next"}`, false)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r.d.get("shared/a.ts") != "a" || r.d.get("shared/lost.ts") != "" {
+		t.Fatal(r.d.files)
+	}
+	r.rt.Set(func(rt *fake.Runtime) {
+		if len(rt.Shells) != 2 {
+			t.Error(len(rt.Shells))
+		}
+	})
+}
+
+func TestAShellThatCannotStart(t *testing.T) {
+	r := shelled(t, true, nil)
+	r.rt.Set(func(rt *fake.Runtime) { rt.ShellDown = errors.New("no image") })
+	if err := r.run(t, nil, func(c *fake.CLI) { sh(t, c, `{"command":"true"}`, true, "could not be started") }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestShellFilesThatCannotBeRead(t *testing.T) {
+	r := shelled(t, true, nil)
+	if err := r.run(t, commands{
+		"huge": func(d *fake.Disk, _ io.Writer) (int, error) {
+			for i := range 300 {
+				_ = d.Write(fmt.Sprintf("shared/big%d.bin", i), strings.Repeat("x", 1<<20))
+			}
+			return 0, nil
+		},
+		"clean": func(d *fake.Disk, _ io.Writer) (int, error) {
+			for i := range 300 {
+				d.Delete(fmt.Sprintf("shared/big%d.bin", i))
+			}
+			_ = d.Write("shared/ok.ts", "ok")
+			return 0, nil
+		},
+	}, func(c *fake.CLI) {
+		sh(t, c, `{"command":"huge"}`, false, "not in the draft: too big")
+		sh(t, c, `{"command":"clean"}`, false, "exit code 0")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r.d.get("shared/ok.ts") != "ok" {
+		t.Fatal(r.d.files)
+	}
+	r.rt.Set(func(rt *fake.Runtime) {
+		if len(rt.Shells) != 1 {
+			t.Error("the shell was thrown away for a folder that is too big")
+		}
+	})
+}
+
+func TestTheBudgetStopsCommands(t *testing.T) {
+	r := shelled(t, true, nil)
+	r.allow = func(context.Context) error { return errors.New("the budget is used up") }
+	if err := r.run(t, nil, func(c *fake.CLI) { sh(t, c, `{"command":"true"}`, true, "the budget is used up") }); err != nil {
+		t.Fatal(err)
+	}
+	r.rt.Set(func(rt *fake.Runtime) {
+		if len(rt.Shells) != 0 {
+			t.Error("it started a shell")
+		}
+	})
+}
+
+func TestTheEndOfARunEndsItsCommand(t *testing.T) {
+	r := shelled(t, true, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	started := make(chan struct{})
+	r.rt.Set(func(rt *fake.Runtime) {
+		rt.Script = func(c *fake.CLI) { c.Use(host.ShellTool, `{"command":"hangs","timeout":600}`) }
+		rt.Shell = func(ctx context.Context, _ agentcli.Exec, d *fake.Disk, _ io.Writer) (int, error) {
+			_ = d.Write("shared/half.ts", "half")
+			close(started)
+			<-ctx.Done()
+			return 0, nil
+		}
+	})
+	go func() { <-started; cancel() }()
+	began := time.Now()
+	err := r.h.Run(ctx, fake.ID, host.Turn{Prompt: "hi", Files: r.d, Shell: &host.Shell{Files: r.d.copy()}}, &draftTools{d: r.d}, collect(new([]agentcli.Event)))
+	if !errors.Is(err, context.Canceled) || time.Since(began) > 20*time.Second {
+		t.Fatal(err, time.Since(began))
+	}
+	r.rt.Set(func(rt *fake.Runtime) {
+		if rt.Kept[rt.Shells[0].Name].Name != "" {
+			t.Error("the shell stays after the run")
+		}
+	})
+}
+
+func TestACLIWithoutFileToolsHasTheDraftInItsShell(t *testing.T) {
+	r := shelled(t, false, nil)
+	if err := r.run(t, commands{"edit": func(d *fake.Disk, _ io.Writer) (int, error) {
+		_ = d.Write("node_modules/zod/index.d.ts", "types")
+		return 0, d.Write("shared/b.ts", "b")
+	}}, func(c *fake.CLI) {
+		if c.Turn.Workspace || c.Disk != nil || !strings.Contains(c.Turn.System, host.ShellTool) || strings.Contains(c.Turn.System, agentcli.PackagesDir) {
+			t.Error(c.Turn.System)
+		}
+		if text := sh(t, c, `{"command":"edit"}`, false); strings.Contains(text, agentcli.PackagesDir) {
+			t.Error("it is told of files it cannot read", text)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r.d.get("shared/b.ts") != "b" {
+		t.Fatal(r.d.files)
+	}
+}
+
+func TestARunWithoutAShell(t *testing.T) {
+	r := shelled(t, true, nil)
+	if _, _, err := r.files(t, r.d, func(c *fake.CLI) {
+		if slices.Contains(c.Tools(), host.ShellTool) || !strings.Contains(c.Turn.System, "You have no shell") {
+			t.Error(c.Tools(), c.Turn.System)
+		}
+		c.End("done", 0)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

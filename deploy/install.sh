@@ -4,6 +4,7 @@ set -eu
 IMAGE="${POPCAN_IMAGE:-ghcr.io/popcan-app/popcan:latest}"
 DEVICE_IMAGE="ghcr.io/popcan-app/device:16"
 AGENTS_IMAGE="ghcr.io/popcan-app/agents@sha256:1f5d3cf9ccf3ab57fd56a2cec8eb0860317b5479f4c30bcab6c143b81b323b9c"
+SHELL_IMAGE="ghcr.io/popcan-app/agents@sha256:85b7fa67d85d6b35f89234f3f4f65dfa2160fa6d164abb3d538473959706eca4"
 DATA="${POPCAN_DATA:-/var/lib/popcan}"
 LISTEN="${POPCAN_LISTEN:-:8080}"
 ENGINE="${POPCAN_ENGINE:-auto}"
@@ -1081,7 +1082,7 @@ uninstall() {
 		docker volume ls -q --filter label=app.popcan.device | xargs -r docker volume rm >/dev/null
 		docker volume ls -q --filter label=app.popcan.agent | xargs -r docker volume rm >/dev/null
 		docker network rm popcan-devices popcan-uplink popcan-agents >/dev/null 2>&1 || true
-		docker image rm "$IMAGE" "$DEVICE_IMAGE" "$AGENTS_IMAGE" >/dev/null 2>&1 || true
+		docker image rm "$IMAGE" "$DEVICE_IMAGE" "$AGENTS_IMAGE" "$SHELL_IMAGE" >/dev/null 2>&1 || true
 		[ -x /usr/local/sbin/popcan-memory ] && /usr/local/sbin/popcan-memory stop >/dev/null 2>&1 || true
 		if command -v systemctl >/dev/null 2>&1; then
 			systemctl disable --now popcan-memory.service popcan-logs.timer popcan-clean.timer >/dev/null 2>&1 || true

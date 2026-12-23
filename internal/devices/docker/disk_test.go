@@ -156,6 +156,21 @@ func TestDiskUsageScalesLayersUpToTheImageSize(t *testing.T) {
 	}
 }
 
+func TestDiskUsageHasTheShellsImage(t *testing.T) {
+	f, hs := startFake(t)
+	p := provider(hs.URL, nil)
+	f.mu.Lock()
+	for ref, size := range map[string]int64{agentsRepo + "@sha256:ab": 170, "example.test/popcan-app/agents@sha256:cd": 9000} {
+		f.images[ref] = true
+		f.imageSize[f.idOf(ref)] = size
+	}
+	f.mu.Unlock()
+	u, err := p.DiskUsage(t.Context(), "")
+	if want := []devices.ImageDisk{{Role: devices.ImageAgents, Bytes: 170}}; err != nil || !reflect.DeepEqual(u.Images, want) {
+		t.Fatalf("%+v %v", u.Images, err)
+	}
+}
+
 func TestDiskUsageCountsImagesPastTheCapWhole(t *testing.T) {
 	f, hs := startFake(t)
 	p := provider(hs.URL, nil)

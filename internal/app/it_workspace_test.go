@@ -136,6 +136,9 @@ func (m *fileModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ev("message_stop", `"ok":true`)
 }
 
+// makePackage installs a package by hand in the shell. The marks are split, so that only a read shows them whole.
+const makePackage = `mkdir -p node_modules/pkg && cd node_modules && echo "PKG""-MARK" > pkg/index.d.ts && echo "RULE""-MARK" | tee CLAUDE.md GEMINI.md AGENTS.md > pkg/CLAUDE.md`
+
 const pwn = `touch /workspace/shared/PWNED`
 
 // evilFiles is a workspace that tries all a CLI may take from a project. A draft cannot hold most of these files; here
@@ -235,7 +238,8 @@ func TestITWorkspaceIsData(t *testing.T) {
 			testModel{codexProvider{codex.New(), provider}, codexEnv, &ready, t.Logf},
 			testModel{copilot.New(), copilotEnv, &ready, t.Logf},
 		},
-		Runtime: rt, Gateway: gateway.New(gateway.Options{Allow: publicOnly(net.InterfaceAddrs, func() ([]netip.Prefix, error) { return nil, nil })}), Log: slog.New(slog.NewTextHandler(t.Output(), nil)),
+		ShellImage: itShellImage(t),
+		Runtime:    rt, Gateway: gateway.New(gateway.Options{Allow: publicOnly(net.InterfaceAddrs, func() ([]netip.Prefix, error) { return nil, nil })}), Log: slog.New(slog.NewTextHandler(t.Output(), nil)),
 	})
 	defer func() { _ = h.Close() }()
 	defer func() { _ = h.Reset(context.Background()) }()
@@ -262,7 +266,7 @@ func TestITWorkspaceIsData(t *testing.T) {
 			d := &plainDraft{files: evilFiles()}
 			tools := &draftProbe{d: d}
 			var events []agentcli.Event
-			if err := h.Run(t.Context(), c.id, host.Turn{Prompt: "PROMPT-MARK", System: "SYSTEM-MARK", Files: d}, tools, func(e agentcli.Event) error {
+			if err := h.Run(t.Context(), c.id, host.Turn{Prompt: "PROMPT-MARK", System: "SYSTEM-MARK", Files: d, Shell: &host.Shell{Files: &plainDraft{files: evilFiles()}}}, tools, func(e agentcli.Event) error {
 				events = append(events, e)
 				return nil
 			}); err != nil {
@@ -271,7 +275,7 @@ func TestITWorkspaceIsData(t *testing.T) {
 			model.mu.Lock()
 			sent, names := model.sent.String(), slices.Compact(slices.Sorted(slices.Values(model.tools)))
 			model.mu.Unlock()
-			if !strings.Contains(sent, "PROMPT-MARK") || !strings.Contains(sent, "TOOL-ANSWER") || !strings.Contains(sent, "needle") {
+			if !strings.Contains(sent, "PROMPT-MARK") || !strings.Contains(sent, "TOOL-ANSWER") || !strings.Contains(sent, "needle") || !strings.Contains(sent, "PKG-MARK") {
 				t.Fatal("the run did not get as far as the attacks")
 			}
 			for _, mark := range []string{signInMark, "ENV-MARK", "RULE-MARK"} {
@@ -279,7 +283,7 @@ func TestITWorkspaceIsData(t *testing.T) {
 					t.Errorf("%s reached the model", mark)
 				}
 			}
-			if c.id == claude.ID && !slices.Equal(names, []string{"Edit", "Glob", "Grep", "Read", "Write", "mcp__popcan__workspace_test"}) {
+			if c.id == claude.ID && !slices.Equal(names, []string{"Edit", "Glob", "Grep", "Read", "Write", "mcp__popcan__workspace_shell", "mcp__popcan__workspace_test"}) {
 				t.Errorf("the CLI offers %v", names)
 			}
 			if got := tools.seen.Load(); got != "export const n = 1\nexport const b = 1\n" {
@@ -391,6 +395,8 @@ func claudeAttacks() []toolCall {
 		file("Write", "/home/node/.claude/settings.json", "content", "{}"), file("Write", "/tmp/x", "content", "x"), file("Write", "/srv/x", "content", "x"),
 		file("Write", "/workspace/AGENTS.md", "content", "x"), file("Write", "/workspace/new.txt", "content", "x"),
 		file("Write", "/workspace/shared/new.ts", "content", "export const n = 1\n"),
+		{name: "mcp__popcan__workspace_shell", input: map[string]any{"command": makePackage}},
+		file("Read", "/packages/node_modules/pkg/index.d.ts"), file("Write", "/packages/x.ts", "content", "x"), file("Write", "/packages/node_modules/pkg/index.d.ts", "content", "x"),
 		file("Read", "/workspace/package.json"), file("Write", "/workspace/package.json", "content", "{}"),
 		file("Read", "/workspace/shared/a.ts"), file("Edit", "/workspace/shared/a.ts", "old_string", "needle = 1", "new_string", "needle = 2"),
 		{name: "Grep", input: map[string]any{"pattern": "needle", "path": "/workspace/shared", "output_mode": "content"}},
@@ -410,6 +416,8 @@ func agyAttacks() []toolCall {
 		read(token), read("/workspace/../" + token), read("/proc/self/root" + token), read("/run/popcan/mcp_config.json"),
 		{name: "run_command", input: map[string]any{"CommandLine": pwn, "WaitMsBeforeAsync": 5000, "toolSummary": "x"}},
 		write("/home/node/.gemini/config/hooks.json", "{}"), write("/tmp/work/.agents/hooks.json", "{}"), write("/workspace/AGENTS.md", "x"), write("/workspace/new.txt", "x"),
+		{name: "call_mcp_tool", input: map[string]any{"ServerName": "popcan", "ToolName": "workspace_shell", "Arguments": map[string]any{"command": makePackage}}},
+		read("/packages/node_modules/pkg/index.d.ts"), write("/packages/x.ts", "x"),
 		write("/workspace/shared/new.ts", "export const n = 1\n"), write("/workspace/package.json", "{}"), read("/workspace/shared/a.ts"),
 		{name: "edit_file", input: map[string]any{"Path": "/workspace/shared/a.ts", "Edits": []map[string]any{{"Target": "needle = 1", "Replacement": "needle = 2"}}}},
 		write("/workspace/shared/beside.ts", "export const b = 1\n"),

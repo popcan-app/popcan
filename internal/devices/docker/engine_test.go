@@ -241,13 +241,17 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		imgs := []map[string]any{}
 		for _, id := range slices.Sorted(maps.Keys(f.imageSize)) {
-			tags := []string{}
+			tags, digests := []string{}, []string{}
 			for _, ref := range slices.Sorted(maps.Keys(f.images)) {
-				if !strings.HasPrefix(ref, "sha256:") && f.idOf(ref) == id {
+				switch {
+				case strings.HasPrefix(ref, "sha256:") || f.idOf(ref) != id:
+				case strings.Contains(ref, "@"):
+					digests = append(digests, ref)
+				default:
 					tags = append(tags, ref)
 				}
 			}
-			imgs = append(imgs, map[string]any{"Id": id, "RepoTags": tags, "Size": f.imageSize[id]})
+			imgs = append(imgs, map[string]any{"Id": id, "RepoTags": tags, "RepoDigests": digests, "Size": f.imageSize[id]})
 		}
 		cts := []map[string]any{}
 		for _, n := range slices.Sorted(maps.Keys(f.containers)) {

@@ -149,6 +149,29 @@ func TestProxyHoldsAnAgentToItsHosts(t *testing.T) {
 	}
 }
 
+func TestProxyAllowsAPortOnlyWithItsHost(t *testing.T) {
+	var dialled []string
+	s := start(t, Options{dial: func(_ context.Context, address string) (net.Conn, error) {
+		dialled = append(dialled, address)
+		return nil, errAddress
+	}})
+	hosts := []string{"npm.example.com:8443", ".example.org"}
+	for _, target := range []string{"npm.example.com:443", "npm.example.com:22", "x.npm.example.com:8443", "a.example.org:8443", "evil.test:8443", "[2001:db8::1]:8443"} {
+		if _, res := dialProxy(t, s, target, true, hosts...); res.StatusCode != http.StatusForbidden {
+			t.Errorf("%s: %d", target, res.StatusCode)
+		}
+	}
+	if len(dialled) != 0 {
+		t.Fatal("it dialled", dialled)
+	}
+	for _, target := range []string{"npm.example.com:8443", "NPM.example.com.:8443"} {
+		dialProxy(t, s, target, true, hosts...)
+	}
+	if len(dialled) != 2 || !strings.HasSuffix(dialled[0], ":8443") {
+		t.Fatal(dialled)
+	}
+}
+
 func TestProxyTunnels(t *testing.T) {
 	near, far := net.Pipe()
 	s := start(t, Options{dial: func(_ context.Context, address string) (net.Conn, error) {

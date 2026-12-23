@@ -69,7 +69,7 @@ func TestExternalAgentsSayWhereTheyGo(t *testing.T) {
 func externalWith(t *testing.T, edit func(*agent.Deps)) extEnv {
 	t.Helper()
 	x := extEnv{rt: &fake.Runtime{SignedIn: true}, gw: gateway.New(gateway.Options{Port: -1})}
-	x.h = host.New(host.Options{Registry: agentcli.Registry{fake.New()}, Runtime: x.rt, Gateway: x.gw})
+	x.h = host.New(host.Options{Registry: agentcli.Registry{fake.New()}, Runtime: x.rt, Gateway: x.gw, ShellImage: "example.com/shell:1"})
 	t.Cleanup(func() { _ = x.h.Close() })
 	x.env = bareWith(t, false, func(d *agent.Deps) { d.External = x.h; edit(d) })
 	c, err := x.svc.ConnectExternal(t.Context(), fake.ID, "")

@@ -21,7 +21,6 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentcli"
 	"github.com/popcan-app/popcan/internal/agentcli/gateway"
-	"github.com/popcan-app/popcan/internal/agentcli/npm"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/workspace"
@@ -83,8 +82,10 @@ type Options struct {
 	Now      func() time.Time
 	Log      *slog.Logger
 	Silence  time.Duration
-	// Packages names the owner's npm registry, the one Bun uses in a run; npm.Registry when nil or empty.
+	// Packages names the owner's npm registry, the only host a run's shell reaches; npmget.DefaultRegistry when nil or empty.
 	Packages func(context.Context) string
+	// ShellImage is what ShellTool runs in, pulled for an agent's first command. Without it no run has a shell.
+	ShellImage string
 }
 
 type Host struct {
@@ -155,7 +156,7 @@ func (h *Host) sweep() {
 		}
 		ctx, cancel := context.WithTimeout(h.base, time.Minute)
 		defer cancel()
-		if err := h.o.Runtime.Sweep(ctx, agentcli.RoleRun, agentcli.RoleInstall, agentcli.RoleSignIn); err != nil {
+		if err := h.o.Runtime.Sweep(ctx, agentcli.RoleRun, agentcli.RoleInstall, agentcli.RoleSignIn, agentcli.RoleShell); err != nil {
 			h.o.Log.Debug("external agents: sweep failed", "err", err)
 		}
 	})
@@ -231,7 +232,7 @@ func (h *Host) container(g *agent, role agentcli.Role) agentcli.Container {
 	id, r := g.a.Info().ID, g.a.Recipe()
 	hosts := g.a.Info().Network.Run
 	if role == agentcli.RoleInstall {
-		hosts = withHost(g.a.Info().Network.Install, npm.Registry)
+		hosts = g.a.Info().Network.Install
 	}
 	proxy := h.o.Gateway.ProxyURL(hosts)
 	env := map[string]string{"HOME": r.Home, "HTTPS_PROXY": proxy, "https_proxy": proxy}
@@ -244,21 +245,21 @@ func (h *Host) container(g *agent, role agentcli.Role) agentcli.Container {
 		c.Name, c.ProgramPath, c.ProgramWritable = HomeName(id)+"-install", r.Home, true
 		return c
 	}
-	env["PATH"] = runPath(agentcli.ProgramDir, r)
+	env["PATH"] = path.Join(agentcli.ProgramDir, r.Path) + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 	c.Name, c.ProgramPath, c.Home, c.HomePath = HomeName(id), agentcli.ProgramDir, homeVolume(id), r.Home
 	return c
 }
 
 func recipeStamp(r agentcli.Recipe) string {
 	b, _ := json.Marshal(r)
-	sum := sha256.Sum256(append(append(b, Shim...), bunInstall(Bun)...))
+	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:8])
 }
 
 // verify fails the install unless the program has the publisher's checksum for this machine.
 func verify(r agentcli.Recipe) string {
 	var b strings.Builder
-	b.WriteString("set -e\n" + r.Install + "\n" + shimInstall() + bunInstall(Bun) + "case \"$(uname -m)\" in\n")
+	b.WriteString("set -e\n" + r.Install + "\ncase \"$(uname -m)\" in\n")
 	for _, m := range slices.Sorted(maps.Keys(r.Programs)) {
 		fmt.Fprintf(&b, "%s) sum=%s ;;\n", m, r.Programs[m])
 	}
@@ -303,33 +304,7 @@ func (h *Host) install(ctx context.Context, g *agent) error {
 			return fmt.Errorf("%w: installer exit code %d", ErrFailed, code)
 		}
 	}
-	if err := rt.Keep(ctx, home); err != nil {
-		return err
-	}
-	if code, err := rt.Exec(ctx, home.Name, bunfigCopy(r)); err != nil || code != 0 {
-		return fmt.Errorf("%w: the settings of Bun were not written", ErrFailed)
-	}
-	return nil
-}
-
-func (h *Host) registry(ctx context.Context) string {
-	if h.o.Packages != nil {
-		if v := h.o.Packages(ctx); v != "" {
-			return v
-		}
-	}
-	return "https://" + npm.Registry
-}
-
-// packages lets a run that edits modules reach the owner's registry, through Bun's settings and the way out.
-func (h *Host) packages(ctx context.Context, g *agent, c *agentcli.Container) {
-	reg := h.registry(ctx)
-	name := registryHost(reg)
-	if name == "" {
-		return
-	}
-	proxy := h.o.Gateway.ProxyURL(withHost(g.a.Info().Network.Run, name))
-	c.Env["HTTPS_PROXY"], c.Env["https_proxy"], c.Env["BUN_CONFIG_REGISTRY"] = proxy, proxy, reg
+	return rt.Keep(ctx, home)
 }
 
 type discard struct{}
@@ -483,6 +458,8 @@ type Turn struct {
 	Session string
 	// Files gives the agent its draft in agentcli.WorkspaceDir; nil runs it without files.
 	Files Files
+	// Shell gives the agent the tool ShellTool; nil runs it without one.
+	Shell *Shell
 }
 
 // Run sends one message and passes the agent's events to emit. The container is gone when Run returns, and
@@ -513,10 +490,15 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 			h.o.Log.Warn("external agent: it runs without files", "agent", id, "err", err)
 		} else {
 			tools = deskTools{tools, d}
-			t.System += filesPrompt
-			h.packages(ctx, g, &c)
 		}
 	}
+	var sh *shell
+	if t.Shell != nil && h.o.ShellImage != "" && (d != nil || !g.a.Info().Capabilities.Files) {
+		sh = h.shell(ctx, id, c.Name, d, *t.Shell)
+		defer sh.close()
+		tools = shellTools{tools, sh}
+	}
+	t.System += filesPrompt(d != nil, sh != nil)
 	token, end := h.o.Gateway.Open(tools, g.a.ToolMeta())
 	defer end()
 	caps := g.a.Info().Capabilities
@@ -583,10 +565,13 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 	}}
 	_, runErr := h.o.Runtime.Run(ctx, c, out)
 	end()
+	if sh != nil {
+		sh.close()
+	}
 	if d != nil {
 		d.wg.Wait()
 		d.mu.Lock()
-		refused := d.told()
+		refused := d.refusals()
 		d.mu.Unlock()
 		if len(refused) > 0 {
 			_ = emit(agentcli.NotKept{Files: refused})
@@ -646,12 +631,12 @@ func (h *Host) desk(ctx context.Context, c *agentcli.Container, files Files) (*d
 	if err != nil {
 		return nil, err
 	}
-	d := &desk{ctx: context.WithoutCancel(ctx), files: files, rt: h.o.Runtime, name: c.Name, log: h.o.Log, last: time.Now(), open: map[string]agentcli.ToolUse{}}
+	d := &desk{ctx: context.WithoutCancel(ctx), files: files, box: cliBox{h.o.Runtime, c.Name}, log: h.o.Log, synced: time.Now(), open: map[string]agentcli.ToolUse{}}
 	d.uid, d.gid = ownerOf(c.User)
 	if c.Workspace, err = workspace.Pack(all, workspace.Folders, d.uid, d.gid); err != nil {
 		return nil, err
 	}
-	c.After = d.after
+	c.After, c.Empty = d.last, []string{agentcli.PackagesDir}
 	return d, nil
 }
 

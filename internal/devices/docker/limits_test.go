@@ -33,6 +33,23 @@ func TestLimitsFollowTheHostsMemory(t *testing.T) {
 	}
 }
 
+func TestShellLimitsFollowTheHostsMemory(t *testing.T) {
+	for ram, want := range map[int64]struct {
+		memory int64
+		tmp    string
+	}{
+		0:        {1536 << 20, "size=192m"},
+		1 << 30:  {384 << 20, "size=64m"},
+		2 << 30:  {(2 << 30) / 5, "size=64m"},
+		4 << 30:  {(4 << 30) / 5, "size=102m"},
+		64 << 30: {1536 << 20, "size=192m"},
+	} {
+		if mem, tmp := shellLimits(ram); mem != want.memory || tmp != "rw,nosuid,nodev,mode=1777,"+want.tmp {
+			t.Errorf("%d: %d %q", ram, mem, tmp)
+		}
+	}
+}
+
 func TestAgentContainerSizedFromTheEngine(t *testing.T) {
 	f := &agentEngine{mem: 2 << 30}
 	a := agentsOn(t, f, "")

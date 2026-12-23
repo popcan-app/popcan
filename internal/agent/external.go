@@ -116,6 +116,18 @@ func (r *runTools) Call(ctx context.Context, name string, args json.RawMessage) 
 	return res, failed
 }
 
+// command is asked before the agent runs one in its shell.
+func (r *runTools) command(ctx context.Context) error {
+	if r.ctx.Err() != nil {
+		return errors.New("the run has ended")
+	}
+	if r.j.s.overBudget(ctx, r.j.st) {
+		return ErrBudget
+	}
+	r.j.s.step(r.j.l, host.ShellTool)
+	return nil
+}
+
 type noTools struct{}
 
 func (noTools) Tools() []toolbox.Tool { return nil }
@@ -155,6 +167,9 @@ func (j *job) external(ctx context.Context) error {
 	}
 	if s.d.Workspace != nil && j.caller.Can("skills.read") && j.caller.Can("skills.draft") {
 		turn.Files, tools.files = s.d.Workspace.Checkout(j.caller, j.l.name), true
+		if j.caller.Client == "" && !j.caller.Lite {
+			turn.Shell = &host.Shell{Files: s.d.Workspace.Checkout(j.caller, j.l.name), Allow: tools.command}
+		}
 	}
 	err = s.d.External.Run(ctx, j.p.External, turn, tools, rec.event)
 	if errors.Is(err, host.ErrSession) && session != "" && rec.events == 0 {

@@ -28,8 +28,10 @@ const (
 	labelAgentStamp = "app.popcan.agent.stamp"
 	labelAgentOwner = "app.popcan.agent.owner"
 
-	agentPids = 512
-	agentCPUs = 2_000_000_000
+	agentPids   = 512
+	agentCPUs   = 2_000_000_000
+	shellCPUs   = 1_000_000_000
+	shellOOMAdj = 500
 	// agentFile is the largest file a CLI with a workspace may write.
 	agentFile = 256 << 20
 )
@@ -105,6 +107,11 @@ func agentConfig(c agentcli.Container, owner, network string, hostRAM int64) con
 	hc.Memory = memory
 	hc.MemorySwap = hc.Memory
 	hc.NanoCpus = agentCPUs
+	if c.Role == agentcli.RoleShell {
+		memory, tmp = shellLimits(hostRAM)
+		hc.Tmpfs["/tmp"] = tmp
+		hc.Memory, hc.MemorySwap, hc.NanoCpus, hc.OomScoreAdj = memory, memory, shellCPUs, shellOOMAdj
+	}
 	hc.Init = true
 	hc.LogConfig = &logConfig{Type: "none"}
 	hc.RestartPolicy.Name = "no"
@@ -120,6 +127,9 @@ func agentConfig(c agentcli.Container, owner, network string, hostRAM int64) con
 	if c.Workspace != nil {
 		hc.Mounts = append(hc.Mounts, mount{Type: "volume", Target: agentcli.WorkspaceDir})
 		hc.Ulimits = []ulimit{{Name: "fsize", Soft: agentFile, Hard: agentFile}}
+	}
+	for _, dir := range c.Empty {
+		hc.Mounts = append(hc.Mounts, mount{Type: "volume", Target: dir})
 	}
 	return cc
 }
@@ -338,11 +348,27 @@ func demux(out io.Writer, in io.Reader) error {
 
 // Exec throws the command's output away inside the container, so nothing it prints reaches the server.
 func (a *Agents) Exec(ctx context.Context, name string, argv []string) (int, error) {
+	return a.exec(ctx, name, map[string]any{"AttachStdout": true, "Cmd": append([]string{"sh", "-c", `exec "$@" >/dev/null 2>&1 </dev/null`, "sh"}, argv...)}, io.Discard)
+}
+
+func (a *Agents) Output(ctx context.Context, name string, x agentcli.Exec, out io.Writer) (int, error) {
+	return a.exec(ctx, name, map[string]any{"AttachStdout": true, "User": x.User, "Cmd": x.Argv}, out)
+}
+
+func (a *Agents) Fill(ctx context.Context, name, dir string, files io.Reader) error {
+	_, e := a.p.config(ctx)
+	res, err := e.request(ctx, http.MethodPut, "/containers/"+url.PathEscape(name)+"/archive", url.Values{"path": {dir}}, files, "application/x-tar")
+	if err != nil {
+		return mapErr(err)
+	}
+	return res.Body.Close()
+}
+
+func (a *Agents) exec(ctx context.Context, name string, body map[string]any, out io.Writer) (int, error) {
 	_, e := a.p.config(ctx)
 	var x struct {
 		ID string `json:"Id"`
 	}
-	body := map[string]any{"AttachStdout": true, "Cmd": append([]string{"sh", "-c", `exec "$@" >/dev/null 2>&1 </dev/null`, "sh"}, argv...)}
 	if err := e.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(name)+"/exec", nil, body, &x); err != nil {
 		return 0, mapErr(err)
 	}
@@ -350,9 +376,12 @@ func (a *Agents) Exec(ctx context.Context, name string, argv []string) (int, err
 	if err != nil {
 		return 0, mapErr(err)
 	}
-	_, err = io.Copy(io.Discard, res.Body)
+	err = demux(out, res.Body)
 	_ = res.Body.Close()
 	if err != nil {
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
 		return 0, mapErr(err)
 	}
 	var st struct {

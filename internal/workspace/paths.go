@@ -42,6 +42,7 @@ const (
 	WidgetEntry = "index.tsx"
 	TaskFile    = "TASK.md"
 	Ignore      = ".gitignore"
+	NodeModules = "node_modules"
 
 	// SharedUp is how a module's own files reach shared/: every module folder is two levels deep.
 	SharedUp = "../../" + Shared + "/"
@@ -162,8 +163,10 @@ func segments(p string) ([]string, error) {
 			return nil, refuse(p, "has a name that starts with a dot")
 		case strings.HasSuffix(s, ".") || strings.TrimSpace(s) != s:
 			return nil, refuse(p, "has a name that ends with a dot or a space")
-		case strings.EqualFold(s, "node_modules"):
+		case strings.EqualFold(s, NodeModules):
 			return nil, refuse(p, "is in node_modules, which is never saved")
+		case strings.EqualFold(s, "bunfig.toml"):
+			return nil, refuse(p, "is not used: Popcan has its own settings for Bun")
 		}
 	}
 	return segs, nil

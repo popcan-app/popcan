@@ -156,10 +156,10 @@ func TestTurnWithFiles(t *testing.T) {
 		}
 	}
 	var set struct{ Permissions permissions }
-	if err := json.Unmarshal(c.Files[settingsFile], &set); err != nil || !slices.Equal(set.Permissions.Allow, []string{"mcp(popcan/*)", "read_file(/workspace)", "write_file(/workspace)"}) {
+	if err := json.Unmarshal(c.Files[settingsFile], &set); err != nil || !slices.Equal(set.Permissions.Allow, []string{"mcp(popcan/*)", "read_file(/workspace)", "write_file(/workspace)", "read_file(/packages)"}) {
 		t.Fatal(set, err)
 	}
-	for _, want := range []string{"command(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "write_file(/home)", "write_file(/tmp)", "write_file(/workspace/.popcan)", "read_file(/run)", "read_file(/proc)", "read_file(/tmp)"} {
+	for _, want := range []string{"command(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "write_file(/home)", "write_file(/tmp)", "write_file(/packages)", "write_file(/workspace/.popcan)", "read_file(/run)", "read_file(/proc)", "read_file(/tmp)"} {
 		if !slices.Contains(set.Permissions.Deny, want) {
 			t.Errorf("%s is not denied", want)
 		}

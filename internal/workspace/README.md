@@ -15,6 +15,7 @@ The rules of the one git repository that holds everything agents write (DECISION
 | `AGENTS.local.md`, `package.json`                         | the owner's notes; the manifest                           |
 | `AGENTS.md`, `tsconfig.json`, `.popcan/`                  | written by Popcan when read, never committed              |
 | `runs/`, `node_modules/`, `.popcan/`                      | ignored through the committed `.gitignore`                |
+| `bunfig.toml` in any folder, `.npmrc`                     | refused: Popcan has its own settings for Bun              |
 
 A widget module is `Module{Kind: Widget}`; `EntryFile` is `index.tsx` for it and `index.ts` for the rest, and `Tree.Modules` finds a module by its entry. A file loose in `widgets/` is refused: a widget is a folder (`internal/skills` moves loose ones once, `repo_widgets.go`).
 

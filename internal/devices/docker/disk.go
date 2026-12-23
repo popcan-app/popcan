@@ -10,13 +10,18 @@ import (
 	"github.com/popcan-app/popcan/internal/devices"
 )
 
-const maxDiskImages = 16
+const (
+	maxDiskImages = 16
+	// agentsRepo has the images skills and external agents' commands run in. No container uses the second between runs.
+	agentsRepo = "ghcr.io/popcan-app/agents"
+)
 
 type dfReport struct {
 	Images []struct {
-		ID       string   `json:"Id"`
-		RepoTags []string `json:"RepoTags"`
-		Size     int64    `json:"Size"`
+		ID          string   `json:"Id"`
+		RepoTags    []string `json:"RepoTags"`
+		RepoDigests []string `json:"RepoDigests"`
+		Size        int64    `json:"Size"`
 	} `json:"Images"`
 	Containers []struct {
 		ID      string            `json:"Id"`
@@ -160,6 +165,9 @@ func (p *Provider) DiskUsage(ctx context.Context, keep string) (devices.DiskUsag
 		}
 		if slices.Contains(img.RepoTags, c.SidecarImage) && c.SidecarImage != "" {
 			claim(img.ID, devices.ImageServer)
+		}
+		if slices.ContainsFunc(img.RepoDigests, func(d string) bool { return strings.HasPrefix(d, agentsRepo+"@") }) {
+			claim(img.ID, devices.ImageAgents)
 		}
 		if _, ok := roles[imageKey(img.ID)]; ok && img.Size > 0 {
 			if _, dup := sizes[imageKey(img.ID)]; !dup {

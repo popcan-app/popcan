@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/routing"
+	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
@@ -44,7 +45,7 @@ func (a *App) externalAgents() (*host.Host, error) {
 		})
 	}
 	packages := func(ctx context.Context) string { return a.Settings.Get(ctx, npmget.Registry) }
-	return host.New(host.Options{Registry: externalRegistry(), Runtime: rt, Gateway: gw, Log: a.Log, Packages: packages}), nil
+	return host.New(host.Options{Registry: externalRegistry(), Runtime: rt, Gateway: gw, Log: a.Log, Packages: packages, ShellImage: settings.ShellImage}), nil
 }
 
 func (a *App) customLAN() ([]netip.Prefix, error) {

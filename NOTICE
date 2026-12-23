@@ -44,6 +44,11 @@ tests. One of them contains acorn and @sveltejs/acorn-typescript (MIT); their
 licences and notices are in internal/scripthost/runner/bundle/THIRD-PARTY.txt.
 Neither program is part of the popcan binary or its image.
 
+Commands of external agents run in a separate image, ghcr.io/popcan-app/agents
+with the tags shell-*, which a server downloads only when an agent runs its
+first command. It holds Bun, Python, bash, ripgrep, GNU tar and TypeScript with
+their licences and notices inside; popcan-app/agents describes it.
+
 The icon outlines in web/vendor/label/ui/src/components/widgets/face/icons.ts
 are taken from Phosphor Icons (https://phosphoricons.com, fill style), licensed
 under the MIT License:

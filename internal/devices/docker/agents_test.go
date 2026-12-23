@@ -430,6 +430,61 @@ func TestAgentExecKeepsTheOutputOut(t *testing.T) {
 	}
 }
 
+func TestShellContainer(t *testing.T) {
+	f := &agentEngine{mem: 2 << 30}
+	a := agentsOn(t, f, "")
+	if err := a.Keep(t.Context(), agentcli.Container{
+		Agent: "x", Role: agentcli.RoleShell, Name: "popcan-agent-x-run-shell", Image: agentImage, User: "65534:65534", Cmd: []string{"watch"}, Dir: "/",
+		Workspace: []byte("a tar"), Empty: []string{"/home/bun"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var cc containerConfig
+	if err := json.Unmarshal([]byte(f.find(http.MethodPost, "/containers/create")[0].body), &cc); err != nil {
+		t.Fatal(err)
+	}
+	hc := cc.HostConfig
+	if hc.NetworkMode != AgentsNetwork || !hc.ReadonlyRootfs || !hc.Init || !slices.Equal(hc.CapDrop, []string{"ALL"}) || len(hc.CapAdd) != 0 || !slices.Equal(hc.SecurityOpt, []string{"no-new-privileges"}) ||
+		hc.PidsLimit != agentPids || hc.NanoCpus != shellCPUs || hc.OomScoreAdj != shellOOMAdj || hc.Memory != (2<<30)/5 || hc.MemorySwap != hc.Memory || len(hc.Ulimits) != 1 || len(hc.Devices) != 0 {
+		t.Fatalf("%+v", hc)
+	}
+	if !slices.Equal(hc.Mounts, []mount{{Type: "volume", Target: "/workspace"}, {Type: "volume", Target: "/home/bun"}}) {
+		t.Fatalf("it mounts something of the host or of another container: %+v", hc.Mounts)
+	}
+	if cc.Labels[labelAgentRole] != string(agentcli.RoleShell) || cc.Labels[labelAgentOwner] != "one" {
+		t.Fatal(cc.Labels)
+	}
+	if err := a.Remove(t.Context(), "popcan-agent-x-run-shell"); err != nil {
+		t.Fatal(err)
+	}
+	if gone := f.find(http.MethodDelete, "/containers/popcan-agent-x-run-shell"); len(gone) == 0 || !strings.Contains(gone[len(gone)-1].query, "v=1") {
+		t.Fatal("the volumes stay", gone)
+	}
+}
+
+func TestAgentOutputAndFill(t *testing.T) {
+	f := &agentEngine{}
+	a := agentsOn(t, f, "")
+	var out strings.Builder
+	code, err := a.Output(t.Context(), "kept", agentcli.Exec{User: "1000:1000", Argv: []string{"bash", "-c", "x"}}, &out)
+	if err != nil || code != 1 || out.String() != "someone@example.com" {
+		t.Fatal(code, err, out.String())
+	}
+	if b := f.find(http.MethodPost, "/containers/kept/exec")[0].body; !strings.Contains(b, `"User":"1000:1000"`) || !strings.Contains(b, `"Cmd":["bash","-c","x"]`) || strings.Contains(b, "Privileged") || strings.Contains(b, "AttachStdin") {
+		t.Fatal(b)
+	}
+	full := errors.New("full")
+	if _, err := a.Output(t.Context(), "kept", agentcli.Exec{Argv: []string{"x"}}, writerFunc(func([]byte) (int, error) { return 0, full })); err == nil {
+		t.Fatal("output that nobody takes is no error")
+	}
+	if err := a.Fill(t.Context(), "kept", "/packages", strings.NewReader("a tar")); err != nil {
+		t.Fatal(err)
+	}
+	if put := f.find(http.MethodPut, "/containers/kept/archive"); len(put) != 1 || put[0].query != "path=%2Fpackages" || put[0].body != "a tar" {
+		t.Fatal(put)
+	}
+}
+
 func TestAgentSweep(t *testing.T) {
 	f := &agentEngine{}
 	a := agentsOn(t, f, "server")

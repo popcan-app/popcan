@@ -17,6 +17,9 @@ const (
 	// WorkspaceDir has the files of the actor's draft in a run that gets them. They are data written by others: a CLI
 	// never starts there and never reads its own settings, hooks, plugins or MCP servers from there.
 	WorkspaceDir = "/workspace"
+	// PackagesDir has a copy of what a run's shell installed, the files of its node_modules a CLI may read. It holds plain
+	// files the server wrote and never a link, at the same paths as below WorkspaceDir.
+	PackagesDir = "/packages"
 	// ServerName is the MCP server name every agent gets.
 	ServerName = "popcan"
 )
@@ -35,6 +38,7 @@ type Info struct {
 }
 
 // Network names the public hosts the CLI needs, for HTTPS. A name that starts with a dot means every host below it.
+// A name with a port other than 443, as host:port, means that port only.
 // An empty list allows any public host, for a vendor that does not say which ones.
 type Network struct{ Install, Run Hosts }
 

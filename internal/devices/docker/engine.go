@@ -295,6 +295,7 @@ type hostConfig struct {
 	Mounts            []mount           `json:"Mounts,omitempty"`
 	NanoCpus          int64             `json:"NanoCpus,omitempty"`
 	Memory            int64             `json:"Memory,omitempty"`
+	OomScoreAdj       int               `json:"OomScoreAdj,omitempty"`
 	MemorySwap        int64             `json:"MemorySwap,omitempty"`
 	PidsLimit         int64             `json:"PidsLimit,omitempty"`
 	ReadonlyRootfs    bool              `json:"ReadonlyRootfs,omitempty"`

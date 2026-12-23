@@ -483,13 +483,30 @@ func TestTarballsComeFromTheRegistryOnly(t *testing.T) {
 }
 
 func TestTheRegistryMustBeHTTPS(t *testing.T) {
-	for _, s := range []string{"http://registry.example", "ftp://x", "https://u:p@registry.example", "https://registry.example?x=1", "registry.example"} {
+	for _, s := range []string{"http://registry.example", "ftp://x", "https://u:p@registry.example", "https://registry.example?x=1", "registry.example", "https://:8443", "https:///npm"} {
 		if npmget.CheckRegistry(s) == nil {
 			t.Errorf("%s passes", s)
+		}
+		if h, err := npmget.RegistryHost(s); err == nil || h != "" {
+			t.Errorf("%s has the host %q", s, h)
 		}
 	}
 	if err := npmget.CheckRegistry(npmget.DefaultRegistry); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTheHostOfARegistry(t *testing.T) {
+	for s, want := range map[string]string{
+		npmget.DefaultRegistry:                   "registry.npmjs.org",
+		"https://NPM.Example.com./a/b/":          "npm.example.com",
+		"https://npm.example.com:443":            "npm.example.com",
+		"https://npm.example.com:8443/artifacts": "npm.example.com:8443",
+		"https://[2001:db8::1]:8443/":            "[2001:db8::1]:8443",
+	} {
+		if got, err := npmget.RegistryHost(s); err != nil || got != want {
+			t.Errorf("%s: %q %v", s, got, err)
+		}
 	}
 }
 

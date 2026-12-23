@@ -20,7 +20,7 @@ var goodPaths = []string{
 var badPaths = []string{
 	"", "/etc/passwd", "../x", "apps/../x", "apps//x.ts", "apps/com.vinted/../../x", "./shared/x.ts", "shared/x.ts/", "shared/", ".git/config", "shared/.git/config", ".gitignore",
 	"apps/com.vinted", "apps/com.vinted/", "apps/vinted/index.ts", "apps/com.vinted/runs/1.json", "apps/com.vinted/RUNS/1.json", "apps/com.vinted/AGENTS.md", "apps/com.vinted/lib/AGENTS.md",
-	"apps/com.vinted/node_modules/x.js", "shared/Node_Modules/x.js", "apps/com.vinted/lib/.agents/rules/x.md", "apps/com.vinted/.agents/x.md", "apps/com.vinted/.agents/rules", ".agents/rules/.agents/x.md",
+	"apps/com.vinted/node_modules/x.js", "shared/Node_Modules/x.js", "bunfig.toml", "shared/bunfig.toml", "widgets/w/BunFig.toml", "widgets/w/.bunfig.toml", ".npmrc", "widgets/w/.npmrc", "apps/com.vinted/lib/.agents/rules/x.md", "apps/com.vinted/.agents/x.md", "apps/com.vinted/.agents/rules", ".agents/rules/.agents/x.md",
 	"browser/UPPER/index.ts", "workflows/types/index.ts", "tasks/Daily/TASK.md", "AGENTS.md", "tsconfig.json", "README.md", "other/x.ts", ".popcan/popcan.d.ts", ".agents", ".agents/x.md",
 	"shared/a\\b.ts", "shared/a:b.ts", "shared/a\x00.ts", "shared/\u202ea.ts", "shared/a.", "shared/a /b.ts", "shared/" + strings.Repeat("a", 200), "APPS/com.vinted/index.ts",
 	"widgets/spend.tsx", "widgets/Spend/index.tsx", "widgets/types/index.tsx", "widgets/spend/runs/x.json", "widgets/spend/AGENTS.md",

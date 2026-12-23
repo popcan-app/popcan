@@ -5,6 +5,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -238,8 +240,15 @@ type Runtime struct {
 	SignInPage, Code string
 	// Approve answers a sign-in that takes no code: true when the owner typed it on the page.
 	Approve chan bool
+	// Shell plays the commands of a run's shell on its own copy of the files. An error ends the shell's container.
+	Shell func(ctx context.Context, x agentcli.Exec, d *Disk, out io.Writer) (exit int, err error)
+	// Shells are the containers of shells that were started.
+	Shells  []agentcli.Container
 	running int
 	disks   map[string]*Disk
+	// ShellDown keeps shells from starting, and Outputs are all commands of Output.
+	ShellDown error
+	Outputs   []agentcli.Exec
 }
 
 func (r *Runtime) Set(f func(r *Runtime)) {
@@ -278,8 +287,88 @@ func (r *Runtime) Keep(_ context.Context, c agentcli.Container) error {
 		r.Kept = map[string]agentcli.Container{}
 	}
 	r.volumes(c)
+	if c.Role == agentcli.RoleShell {
+		r.Shells = append(r.Shells, c)
+		if r.ShellDown != nil {
+			return r.ShellDown
+		}
+		d := newDisk("1000:1000")
+		d.open = true
+		if err := d.extract(c.Workspace); err != nil {
+			return err
+		}
+		if r.disks == nil {
+			r.disks = map[string]*Disk{}
+		}
+		r.disks[c.Name] = d
+	}
 	r.Kept[c.Name] = c
 	return r.Down
+}
+
+// Output knows the scripts of the host by what they run. Everything else in a shell is a command.
+func (r *Runtime) Output(ctx context.Context, name string, x agentcli.Exec, out io.Writer) (int, error) {
+	r.mu.Lock()
+	d, shell, down := r.disks[name], r.Shell, r.Down
+	r.Outputs = append(r.Outputs, x)
+	r.mu.Unlock()
+	if d == nil || down != nil {
+		return 0, agentcli.ErrTurn
+	}
+	script := x.Argv[len(x.Argv)-1]
+	switch {
+	case x.Argv[0] == "rm":
+		for _, p := range x.Argv[3:] {
+			d.remove(p)
+		}
+		return 0, nil
+	case strings.Contains(script, "kill -9 -1"):
+		_, err := out.Write(d.pack(func(p string) bool { return !installed(p) }, path.Base(agentcli.WorkspaceDir)))
+		return 0, err
+	case strings.Contains(script, "sha256sum"):
+		sum := sha256.Sum256([]byte(strings.Join(slices.DeleteFunc(d.Files(), func(p string) bool { return !installed(p) }), "")))
+		_, err := io.WriteString(out, hex.EncodeToString(sum[:])+"  -\n")
+		return 0, err
+	case strings.Contains(script, "tar --null"):
+		_, err := out.Write(d.pack(installed, "."))
+		return 0, err
+	case strings.HasPrefix(script, "rm -rf -- "+agentcli.PackagesDir):
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.packages = nil
+		return 0, nil
+	}
+	if shell == nil {
+		return 0, nil
+	}
+	code, err := shell(ctx, x, d, out)
+	if err != nil {
+		_ = r.Remove(ctx, name)
+	}
+	return code, err
+}
+
+func installed(p string) bool { return slices.Contains(strings.Split(p, "/"), "node_modules") }
+
+func (r *Runtime) Fill(_ context.Context, name, dir string, files io.Reader) error {
+	b, err := io.ReadAll(files)
+	r.mu.Lock()
+	d := r.disks[name]
+	r.mu.Unlock()
+	if err != nil || d == nil {
+		return agentcli.ErrTurn
+	}
+	if dir != agentcli.PackagesDir {
+		return d.extract(b)
+	}
+	all := newDisk("0:0")
+	if err := all.extract(b); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.packages = all
+	return nil
 }
 
 func (r *Runtime) Stamp(_ context.Context, name string) (string, error) {
@@ -400,7 +489,7 @@ func (r *Runtime) Exec(_ context.Context, name string, argv []string) (int, erro
 		r.SignedIn = false
 		return 0, nil
 	}
-	if path.Base(argv[0]) == "rm" || argv[0] == "cp" || r.SignedIn {
+	if path.Base(argv[0]) == "rm" || r.SignedIn {
 		return 0, nil
 	}
 	return 1, nil
@@ -410,6 +499,7 @@ func (r *Runtime) Remove(_ context.Context, name string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.Kept, name)
+	delete(r.disks, name)
 	return r.Down
 }
 

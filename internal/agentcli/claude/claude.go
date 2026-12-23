@@ -38,6 +38,7 @@ func settings() map[string]any {
 	for _, dir := range []string{"home", "root", "proc", "sys", "dev", "run", "var", "etc", "opt", "tmp"} {
 		deny = append(deny, "Read(//"+dir+"/**)", "Edit(//"+dir+"/**)")
 	}
+	deny = append(deny, "Edit(/"+agentcli.PackagesDir+"/**)")
 	return map[string]any{
 		"disableAllHooks": true,
 		"permissions":     map[string]any{"blockReadsOutsideWorkingDirectories": true, "disableBypassPermissionsMode": "disable", "deny": deny},
@@ -117,8 +118,8 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 			return agentcli.Command{}, agentcli.ErrTurn
 		}
 		tools, dir = fileTools, neutral
-		allowed = append(allowed, "Read(/"+agentcli.WorkspaceDir+"/**)", "Edit(/"+agentcli.WorkspaceDir+"/**)")
-		argv = append(argv, "--restricted", "--add-dir", agentcli.WorkspaceDir, "--settings", path.Join(agentcli.InputDir, settingsFile))
+		allowed = append(allowed, "Read(/"+agentcli.WorkspaceDir+"/**)", "Edit(/"+agentcli.WorkspaceDir+"/**)", "Read(/"+agentcli.PackagesDir+"/**)")
+		argv = append(argv, "--restricted", "--add-dir", agentcli.WorkspaceDir, agentcli.PackagesDir, "--settings", path.Join(agentcli.InputDir, settingsFile))
 	}
 	argv = append(argv,
 		"--tools", tools, "--setting-sources", "", "--disable-slash-commands", "--no-chrome",

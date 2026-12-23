@@ -203,11 +203,12 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	host, port, err := net.SplitHostPort(r.Host)
-	if err != nil || host == "" || port != "443" {
+	named := err == nil && slices.Contains(hosts, net.JoinHostPort(strings.ToLower(strings.TrimSuffix(host, ".")), port))
+	if err != nil || host == "" || port != "443" && !named {
 		http.Error(w, "only HTTPS is allowed", http.StatusForbidden)
 		return
 	}
-	if !hosts.Allow(host) {
+	if !named && !hosts.Allow(host) {
 		http.Error(w, "this agent has no need for that host", http.StatusForbidden)
 		return
 	}

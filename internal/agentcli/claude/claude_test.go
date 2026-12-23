@@ -151,9 +151,9 @@ func TestTurnWithFiles(t *testing.T) {
 	}
 	args := strings.Join(c.Argv, " ")
 	for _, want := range []string{
-		"--restricted --add-dir /workspace --settings /run/popcan/settings.json --tools Read,Edit,Write,Glob,Grep --setting-sources  ",
+		"--restricted --add-dir /workspace /packages --settings /run/popcan/settings.json --tools Read,Edit,Write,Glob,Grep --setting-sources  ",
 		"--disable-slash-commands", "--strict-mcp-config --mcp-config /run/popcan/mcp.json",
-		"--allowedTools mcp__popcan Read(//workspace/**) Edit(//workspace/**) --permission-mode dontAsk",
+		"--allowedTools mcp__popcan Read(//workspace/**) Edit(//workspace/**) Read(//packages/**) --permission-mode dontAsk",
 	} {
 		if !strings.Contains(args, want) {
 			t.Errorf("no %q in %s", want, args)
@@ -180,7 +180,7 @@ func TestTurnWithFiles(t *testing.T) {
 	if err := json.Unmarshal(c.Files["settings.json"], &set); err != nil || !set.DisableAllHooks || !set.Permissions.Block || set.Permissions.Bypass != "disable" {
 		t.Fatal(set, err)
 	}
-	for _, want := range []string{"Bash", "WebFetch", "Skill", "Read(//home/**)", "Edit(//home/**)", "Read(//proc/**)", "Read(//run/**)"} {
+	for _, want := range []string{"Bash", "WebFetch", "Skill", "Read(//home/**)", "Edit(//home/**)", "Edit(//packages/**)", "Read(//proc/**)", "Read(//run/**)"} {
 		if !slices.Contains(set.Permissions.Deny, want) {
 			t.Errorf("%s is not denied", want)
 		}
