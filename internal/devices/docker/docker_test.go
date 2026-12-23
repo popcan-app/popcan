@@ -3,6 +3,8 @@ package docker
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -304,6 +306,66 @@ func TestDevicesTrustTheirCA(t *testing.T) {
 	}
 	if moved := f.containers["popcan-dold"]; moved.Image != ran || moved.Config.Image != ran {
 		t.Fatal("a moved tag changed the image of a device recreated for its CA", moved.Image, moved.Config.Image)
+	}
+}
+
+func TestStartFollowsTheBinderMajor(t *testing.T) {
+	f, hs := startFake(t)
+	ctx := t.Context()
+	before := provider(hs.URL, nil)
+	if _, err := before.Create(ctx, devices.Spec{ID: "dbind", Name: "Bind", Kind: devices.Phone, SidecarToken: testToken, Identity: map[string]string{"model": "M"}}); err != nil {
+		t.Fatal(err)
+	}
+	old := f.containers["popcan-dbind"]
+	f.retag(old.Config.Image, "sha256:moved")
+
+	gone := provider(hs.URL, func(c *Config) { c.ProcDevices = "testdata/missing" })
+	if err := gone.Start(ctx, "dbind"); !errors.Is(err, devices.ErrUnavailable) {
+		t.Fatal("started without binder", err)
+	}
+	if f.containers["popcan-dbind"] != old || f.containers["popcan-dbind-sidecar"] == nil {
+		t.Fatal("a host without binder lost the containers")
+	}
+
+	proc := filepath.Join(t.TempDir(), "devices")
+	if err := os.WriteFile(proc, []byte("Character devices:\n234 binder\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	after := provider(hs.URL, func(c *Config) { c.ProcDevices = proc })
+	if err := after.Start(ctx, "dbind"); err != nil {
+		t.Fatal(err)
+	}
+	now := f.containers["popcan-dbind"]
+	rules := now.Config.HostConfig.DeviceCgroupRules
+	if !slices.Contains(rules, "c 234:* rwm") || slices.Contains(rules, "c 511:* rwm") {
+		t.Fatal("the container keeps the binder major of an earlier boot", rules)
+	}
+	if now.Image != old.Image || !slices.Equal(now.Config.Env, old.Config.Env) || f.volumes["popcan-dbind-data"] == nil || f.volumes["popcan-dbind-run"] == nil {
+		t.Fatal("the recreated device lost its image, identity or volumes")
+	}
+	if d, _ := after.Get(ctx, "dbind"); d.State != devices.Running {
+		t.Fatalf("%+v", d)
+	}
+
+	if err := after.Stop(ctx, "dbind"); err != nil {
+		t.Fatal(err)
+	}
+	if err := after.Start(ctx, "dbind"); err != nil {
+		t.Fatal(err)
+	}
+	if f.containers["popcan-dbind"].ID != now.ID {
+		t.Fatal("recreated although the binder major is the same")
+	}
+
+	if err := after.Stop(ctx, "dbind"); err != nil {
+		t.Fatal(err)
+	}
+	delete(now.Config.Labels, "app.popcan.binder")
+	if err := after.Start(ctx, "dbind"); err != nil {
+		t.Fatal(err)
+	}
+	if c := f.containers["popcan-dbind"]; c.ID == now.ID || c.Config.Labels["app.popcan.binder"] != "234" {
+		t.Fatal("a device from before the label is not recreated once")
 	}
 }
 

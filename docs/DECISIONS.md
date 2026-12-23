@@ -2175,3 +2175,12 @@ The maintainer asked for Bun in the containers of the agent CLIs: the shims of 2
 - **Offline.** Sources with the need `net` pause while the server is offline, but for one probe every 2 minutes: when sources are the only traffic, a full pause would never end. The first answer of any host brings those that failed for a passing reason forward to now, once each, within the usual limits of a pass.
 - **Too much data is a failure.** A run of a source that answers more than 256 KiB fails now (it was `done` while the source kept an error), so that it can be repaired like any break.
 - **The panel.** `skills-sources` and `skills-source-run` (the owner's session only) feed a Sources group in the module's page in Skills: schedule, last success, next run, state and Run now. Why a try failed is one of seven reasons worked out in Go (`module_sources.reason`, migration 00323); the script's words stay in the run. There is a sixth state, `waiting`, for a source that never ran, which is neither fresh nor stale. Built from existing kit parts.
+
+## 224. A phone's container follows the kernel's binder major (2026-12-23)
+
+After a kernel update and reboot of an Ubuntu host a phone no longer booted: `vold` aborted, Android recorded `reboot,vold-failed`, and `servicemanager` restarted forever.
+
+- **Cause.** The binder driver has no fixed major; the kernel hands one out when it loads. The Android container's device cgroup rule names the major read from `/proc/devices` when the container was created, and an engine never changes the rules of an existing container. On that host the rule said 510 and binder was 234 after the update, so opening `/dev/binder` answered `EPERM`. `vold` is only the first service whose death reboots Android.
+- **Fix.** The container carries its major in the label `app.popcan.binder`. `Start` of a stopped device compares it with the kernel's and, when it differs or is missing, recreates the containers as for a new CA: the same image (by id when the tag has moved), identity and limits, volumes kept. The label, not the rule, is compared, so nothing depends on what an engine's inspect returns.
+- **No binder, no removal.** The major is read before anything is removed. A host without binder answers `ErrUnavailable` and keeps the containers; before, a recreation for a new CA would have removed them first and then failed.
+- **Not chosen.** A rule for every character device (`c *:* rwm`) would survive any major but give Android's root every character device of the host.

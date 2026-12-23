@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -165,6 +166,45 @@ func TestITBootAndDrive(t *testing.T) {
 	}
 	if err := p.Start(ctx, "itboot"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestITStartAfterTheBinderMajorMoved(t *testing.T) {
+	p := itProvider(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
+	defer cancel()
+	proc := filepath.Join(t.TempDir(), "devices")
+	if err := os.WriteFile(proc, []byte("Character devices:\n3999 binder\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	earlier := New(func(ctx context.Context) Config {
+		c := p.cfg(ctx)
+		c.ProcDevices = proc
+		return c
+	}, nil)
+	tok := strings.Repeat("b", 43)
+	if _, err := earlier.Create(ctx, devices.Spec{ID: "itbinder", Name: "IT binder", Kind: devices.Phone, SidecarToken: tok}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Delete(context.Background(), "itbinder") })
+	if err := p.Start(ctx, "itbinder"); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if d, err := p.Get(ctx, "itbinder"); err == nil && d.Endpoint != "" {
+			c, err := sidecar.NewClient(d.Endpoint, tok, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if h, err := c.Health(ctx); err == nil && h.Device {
+				return
+			}
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("device never answered on @popcan.device")
+		case <-time.After(2 * time.Second):
+		}
 	}
 }
 

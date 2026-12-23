@@ -36,6 +36,7 @@ const (
 	labelDMAHeap  = "app.popcan.dmaheap"
 	labelImage    = "app.popcan.image"
 	labelCA       = "app.popcan.ca"
+	labelBinder   = "app.popcan.binder"
 
 	envCA = "POPCAN_CA_CERTS"
 
@@ -252,6 +253,7 @@ func (p *Provider) androidConfig(c Config, m meta, binder int) containerConfig {
 	if m.DMAHeap {
 		hc.Devices = append(hc.Devices, deviceMapping{PathOnHost: "/dev/dma_heap/system", PathInContainer: "/dev/dma_heap/system", CgroupPermissions: "rwm"})
 	}
+	cc.Labels[labelBinder] = strconv.Itoa(binder)
 	hc.DeviceCgroupRules = []string{"b 7:* rwm", "c " + strconv.Itoa(binder) + ":* rwm"}
 	hc.CgroupnsMode = "private"
 	hc.Mounts = []mount{{Type: "volume", Source: dataVolume(m.ID), Target: "/data"}}
@@ -740,7 +742,7 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 		}
 	}
 	if !a.State.Running {
-		if a, err = p.trustCA(ctx, c, e, a); err != nil {
+		if a, err = p.refresh(ctx, c, e, a); err != nil {
 			return err
 		}
 		a.Name = androidName(id)
@@ -780,16 +782,24 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 	return mapErr(p.startContainer(ctx, e, sidecarName(id)))
 }
 
-// trustCA recreates a stopped device whose container lacks its current CA, on the image
-// it runs (by digest when its tag has moved since), so the device boots trusting it as a
-// system CA. Volumes are kept.
-func (p *Provider) trustCA(ctx context.Context, c Config, e *engine, a containerInfo) (containerInfo, error) {
+// refresh recreates a stopped device whose container lacks its current CA or allows
+// another binder major than the kernel has now, on the image it runs (by digest when its
+// tag has moved since). Volumes are kept.
+func (p *Provider) refresh(ctx context.Context, c Config, e *engine, a containerInfo) (containerInfo, error) {
+	binder, err := p.binder(c)
+	if err != nil {
+		return a, err
+	}
 	m := metaFrom(a)
 	want := c.ca(ctx, m.ID)
-	if len(want) == 0 || a.Config.Labels[labelCA] == caSum(want) {
+	newCA := len(want) > 0 && a.Config.Labels[labelCA] != caSum(want)
+	newBinder := a.Config.Labels[labelBinder] != strconv.Itoa(binder)
+	if !newCA && !newBinder {
 		return a, nil
 	}
-	m.CA = want
+	if newCA {
+		m.CA = want
+	}
 	c.Image = a.Config.Image
 	if id, err := p.imageID(ctx, e, a.Config.Image); err != nil || !sameImage(id, a.ImageID) {
 		c.Image = a.ImageID
@@ -797,7 +807,7 @@ func (p *Provider) trustCA(ctx context.Context, c Config, e *engine, a container
 	if err := p.recreate(ctx, c, e, m, a); err != nil {
 		return a, err
 	}
-	c.Log.Info("device trusts its CA from the next boot", "device", m.ID)
+	c.Log.Info("device containers recreated for this boot", "device", m.ID, "ca", newCA, "binder", newBinder)
 	return p.inspect(ctx, e, androidName(m.ID))
 }
 
