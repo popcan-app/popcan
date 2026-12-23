@@ -9,11 +9,13 @@ import (
 	"net/netip"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/blocklist"
 	"github.com/popcan-app/popcan/internal/config"
+	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/upkeep"
 )
@@ -125,5 +127,45 @@ func TestServiceTimeCountsTheListsItRefreshed(t *testing.T) {
 	mu.Unlock()
 	if out, err := a.upkeepBlocklists(ctx); err != nil || out.Status != upkeep.Nothing {
 		t.Fatalf("nothing enabled: %+v %v", out, err)
+	}
+}
+
+func TestTheOwnerSeesAListThatIsGone(t *testing.T) {
+	ctx := context.Background()
+	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	var back atomic.Bool
+	lists := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if !back.Load() {
+			w.WriteHeader(http.StatusGone)
+		}
+		_, _ = io.WriteString(w, "0.0.0.0 bad.example.com\n")
+	}))
+	defer lists.Close()
+	a.wireEgress(ctx, EgressDeps{
+		Tokens:  noTokens{},
+		OnList:  recordBlocklist(ctx, a.Network),
+		sources: []blocklist.Source{{ID: "malware", URL: lists.URL}},
+		enabled: func(context.Context) []string { return []string{"malware"} },
+		client:  lists.Client(),
+		port:    -1,
+	})
+	malware := func() network.Blocklist {
+		t.Helper()
+		all, err := a.Network.Blocklists(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all[slices.IndexFunc(all, func(l network.Blocklist) bool { return l.ID == "malware" })]
+	}
+	if _, err := a.refreshBlocklists(ctx); !errors.Is(err, errBlocklists) || malware().Error == "" {
+		t.Fatalf("%v %+v", err, malware())
+	}
+	back.Store(true)
+	if _, err := a.refreshBlocklists(ctx); err != nil || malware().Error != "" || malware().Domains != 1 {
+		t.Fatalf("%v %+v", err, malware())
 	}
 }

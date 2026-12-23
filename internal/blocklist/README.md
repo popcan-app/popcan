@@ -30,5 +30,5 @@ A SEC-2 package: list bodies are untrusted.
   directory 0700) and loads it back through `Decode`; `Fetched(id)` is the file's modification time and `Count(id)` its
   number of domains (zero for both when there is none).
 
-The server's sources are chosen in `internal/app/egress.go` (DECISIONS 57), and only the lists the owner turned on in
+The server's sources are chosen in `internal/app/egress.go` (DECISIONS 57, 226), and only the lists the owner turned on in
 the DNS settings are fetched.

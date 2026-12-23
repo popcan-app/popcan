@@ -33,7 +33,7 @@ var fakeEgressAddr = netip.MustParseAddr("192.0.2.1")
 
 var blocklistSources = []blocklist.Source{
 	{ID: "ads", URL: "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"},
-	{ID: "malware", URL: "https://urlhaus.abuse.ch/downloads/hostfile/"},
+	{ID: "malware", URL: "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts.txt"},
 	{ID: "adult", URL: "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts"},
 }
 

@@ -133,19 +133,24 @@ func watchLAN(lan func(context.Context) []netip.Prefix, kick func(), every time.
 	}
 }
 
+func recordBlocklist(ctx context.Context, n *network.Service) func(string, blocklist.List, error) {
+	ctx = context.WithoutCancel(ctx)
+	return func(id string, l blocklist.List, err error) {
+		if err != nil {
+			_ = n.BlocklistFailed(ctx, id, "fetch")
+			return
+		}
+		_ = n.RecordBlocklist(ctx, id, l.SHA256, int64(len(l.Domains)))
+	}
+}
+
 func (a *App) wireNetApply(ctx context.Context) {
 	if a.Network == nil || a.Fleet == nil {
 		return
 	}
 	n := a.Network
 	n.SetZone(a.Settings.Location)
-	eg := a.wireEgress(ctx, EgressDeps{Tokens: n, Meter: n, OnList: func(id string, l blocklist.List, err error) {
-		if err != nil {
-			_ = n.BlocklistFailed(context.WithoutCancel(ctx), id, "fetch")
-			return
-		}
-		_ = n.RecordBlocklist(context.WithoutCancel(ctx), id, l.SHA256, int64(len(l.Domains)))
-	}})
+	eg := a.wireEgress(ctx, EgressDeps{Tokens: n, Meter: n, OnList: recordBlocklist(ctx, n)})
 	opts := a.netApplyOptions(n, eg)
 	n.SetReplaySender(replaySender(a.Fleet.NetClient))
 	ap := netapply.New(opts)
