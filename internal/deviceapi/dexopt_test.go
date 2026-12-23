@@ -32,8 +32,8 @@ func TestDexoptAgainstFake(t *testing.T) {
 		if got, err := c.DexoptState(t.Context()); err != nil || !got.Running {
 			t.Fatalf("%+v %v", got, err)
 		}
-		if err := c.CancelDexopt(t.Context()); err != nil {
-			t.Fatal(err)
+		if got, err := c.CancelDexopt(t.Context()); err != nil || got.Running || got.Result != deviceapi.DexoptCancelled {
+			t.Fatalf("%+v %v", got, err)
 		}
 		if got, err := c.DexoptState(t.Context()); err != nil || got.Running || got.Result != deviceapi.DexoptCancelled {
 			t.Fatalf("%+v %v", got, err)

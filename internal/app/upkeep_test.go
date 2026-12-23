@@ -77,6 +77,86 @@ func TestServiceTimeDexopt(t *testing.T) {
 	}
 }
 
+func TestServiceTimeCancelsACompilationWithAnUnknownEnd(t *testing.T) {
+	lost := func(h deviceapitest.Handler) deviceapitest.Handler {
+		return func(c *deviceapitest.Call) (any, error) {
+			if _, err := h(c); err != nil {
+				return nil, err
+			}
+			return nil, &deviceapi.Error{Code: "timeout"}
+		}
+	}
+	for name, c := range map[string]struct {
+		fail func(dev *deviceapitest.Server)
+	}{
+		"the start's answer is lost": {fail: func(dev *deviceapitest.Server) {
+			dev.Handle("packages.dexopt", lost(dev.Handler("packages.dexopt")))
+		}},
+		"the state can't be read": {fail: func(dev *deviceapitest.Server) {
+			dev.Handle("packages.dexopt.state", lost(dev.Handler("packages.dexopt.state")))
+		}},
+		"the helper restarted": {fail: func(dev *deviceapitest.Server) {
+			dev.Handle("packages.dexopt.state", func(*deviceapitest.Call) (any, error) { return deviceapi.DexoptState{}, nil })
+		}},
+		"the first cancels fail": {fail: func(dev *deviceapitest.Server) {
+			dev.Handle("packages.dexopt", lost(dev.Handler("packages.dexopt")))
+			stop, n := dev.Handler("packages.dexopt.cancel"), 0
+			dev.Handle("packages.dexopt.cancel", func(c *deviceapitest.Call) (any, error) {
+				switch n++; n {
+				case 1:
+					return nil, &deviceapi.Error{Code: "timeout"}
+				case 2:
+					return deviceapi.DexoptState{Running: true}, nil
+				}
+				return stop(c)
+			})
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
+			e.dev.Update(func(s *deviceapitest.State) { s.Features = append(s.Features, deviceapi.FeatureDexopt) })
+			if err := e.a.Fleet.Stop(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.a.Fleet.StartReady(t.Context(), 0); err != nil {
+				t.Fatal(err)
+			}
+			dev := e.a.fakePhone.Device(fleet.PhoneID)
+			c.fail(dev)
+			if out, err := e.a.upkeepDexopt(t.Context()); err == nil {
+				t.Fatalf("an unknown end is no success: %+v", out)
+			}
+			if st := dev.State(); st.Dexopts != 1 || st.Dexopt.Running || st.Dexopt.Result != deviceapi.DexoptCancelled {
+				t.Fatalf("the compilation runs on: %d, %+v", st.Dexopts, st.Dexopt)
+			}
+		})
+	}
+}
+
+func TestCompilationLeavesRoomForThePhoneImage(t *testing.T) {
+	for _, c := range []struct {
+		left  time.Duration
+		image bool
+		want  time.Duration
+	}{
+		{2 * time.Hour, true, dexoptLimit},
+		{50 * time.Minute, true, 25 * time.Minute},
+		{50 * time.Minute, false, dexoptLimit},
+		{imageRoom, true, -dexoptSpare},
+		{10 * time.Minute, true, 10 * time.Minute},
+	} {
+		if got := dexoptWait(c.left, c.image); got != c.want {
+			t.Errorf("%v left, image %v: %v, want %v", c.left, c.image, got, c.want)
+		}
+	}
+	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
+	window, stop := upkeep.JobContext(t.Context(), imageRoom+time.Minute, false)
+	defer stop()
+	if out, err := e.a.upkeepDexopt(window); err != nil || out.Status != upkeep.Late {
+		t.Fatalf("no time for both: %+v %v", out, err)
+	}
+}
+
 func TestServiceTimePhoneImage(t *testing.T) {
 	e := newSignInEnv(t)
 	ctx := t.Context()

@@ -17,7 +17,10 @@ const (
 	upkeepPoll     = 15 * time.Second
 	imageRoom      = 20 * time.Minute
 	dexoptLimit    = 30 * time.Minute
+	dexoptSpare    = 5 * time.Minute
+	dexoptShortest = time.Minute
 	dexoptCancel   = 15 * time.Second
+	dexoptCancels  = 3
 	dexoptMisses   = 5
 	codeOff        = "off"
 	codePhoneOff   = "phone-off"
@@ -125,31 +128,51 @@ func (a *App) phoneInUse() bool {
 	return a.Agents.Agent != nil && len(a.Agents.Agent.Live()) > 0
 }
 
+// dexoptWait is how long the compilation may take with left of the window. It leaves imageRoom to the phone image.
+func dexoptWait(left time.Duration, image bool) time.Duration {
+	if !image || left < imageRoom {
+		return min(left, dexoptLimit)
+	}
+	return min(left-imageRoom-dexoptSpare, dexoptLimit)
+}
+
 func (a *App) upkeepDexopt(ctx context.Context) (upkeep.Outcome, error) {
 	if a.Fleet == nil || !a.Fleet.Running() {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codePhoneOff}, nil
 	}
-	supported := true
-	err := a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
+	limit := dexoptLimit
+	if end, ok := ctx.Deadline(); ok {
+		left := time.Until(end)
+		limit = dexoptWait(left, a.Settings.Bool(ctx, "upkeep.phoneImage"))
+		if left >= imageRoom && limit < dexoptShortest {
+			return upkeep.Outcome{Status: upkeep.Late}, nil
+		}
+	}
+	wait, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	supported, asked := true, false
+	err := a.Fleet.Do(wait, func(c *deviceapi.Client) error {
 		if !c.Hello().Has(deviceapi.FeatureDexopt) {
 			supported = false
 			return nil
 		}
-		return c.Dexopt(ctx)
+		asked = true
+		return c.Dexopt(wait)
 	})
 	if err != nil {
+		if asked && deviceapi.Code(err) != "unknown_method" {
+			a.cancelDexopt(ctx)
+		}
 		return upkeep.Outcome{}, err
 	}
 	if !supported {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
 	}
-	return a.awaitDexopt(ctx)
+	return a.awaitDexopt(ctx, wait)
 }
 
-// awaitDexopt waits for the compilation and stops it when dexoptLimit or the window ends, so it never runs outside service time.
-func (a *App) awaitDexopt(ctx context.Context) (upkeep.Outcome, error) {
-	wait, cancel := context.WithTimeout(ctx, dexoptLimit)
-	defer cancel()
+// awaitDexopt waits for the compilation and stops it unless the phone said how it ended, so it never runs outside service time.
+func (a *App) awaitDexopt(ctx, wait context.Context) (upkeep.Outcome, error) {
 	var st deviceapi.DexoptState
 	var err error
 	misses := 0
@@ -169,19 +192,48 @@ func (a *App) awaitDexopt(ctx context.Context) (upkeep.Outcome, error) {
 		return !st.Running
 	})
 	switch {
-	case !ended:
-		sctx, stop := context.WithTimeout(context.WithoutCancel(ctx), dexoptCancel)
-		defer stop()
-		_ = a.Fleet.Do(sctx, func(c *deviceapi.Client) error { return c.CancelDexopt(sctx) })
-		return upkeep.Outcome{}, wait.Err()
 	case !a.Fleet.Running():
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codePhoneOff}, nil
+	case !ended:
+		a.cancelDexopt(ctx)
+		return upkeep.Outcome{}, wait.Err()
 	case err != nil:
+		a.cancelDexopt(ctx)
 		return upkeep.Outcome{}, err
+	case st.Result == "":
+		a.cancelDexopt(ctx)
+		return upkeep.Outcome{}, errDexopt
 	case st.Result != deviceapi.DexoptDone:
 		return upkeep.Outcome{}, errDexopt
 	}
 	return upkeep.Outcome{}, nil
+}
+
+// cancelDexopt stops a compilation whose end is not known, also when the window of ctx is over.
+func (a *App) cancelDexopt(ctx context.Context) {
+	base := upkeep.Beyond(ctx)
+	try := func() (deviceapi.DexoptState, error) {
+		tctx, stop := context.WithTimeout(context.WithoutCancel(ctx), dexoptCancel)
+		defer stop()
+		var st deviceapi.DexoptState
+		err := a.Fleet.Do(tctx, func(c *deviceapi.Client) (err error) {
+			st, err = c.CancelDexopt(tctx)
+			return err
+		})
+		return st, err
+	}
+	st, err := try()
+	for n := 1; n < dexoptCancels && (err != nil || st.Running) && a.Fleet.Running(); n++ {
+		select {
+		case <-base.Done():
+			return
+		case <-time.After(a.upkeepPoll):
+		}
+		st, err = try()
+	}
+	if err != nil || st.Running {
+		a.Log.Warn("app compilation may still run after service time cancelled it", "running", st.Running, "err", err)
+	}
 }
 
 func (a *App) upkeepCleanup(ctx context.Context) (upkeep.Outcome, error) {

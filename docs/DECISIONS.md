@@ -2240,3 +2240,9 @@ A review of 223 found two ways around its rules.
 - **A draft that fails is no dead shell.** An error of the database or the repository after a command removed the healthy container with the command's work and blamed the command. The step is now tried three times; after that the shell stays, the agent is told, and the next command or the end of the run brings the files over.
 - **Steps.** A command in the shell counts as skill work, so an agent that edits through it has 120 steps and not 32.
 - **CI runs `TestITShell`** on amd64 and arm64 against the pinned digest. The runners' disks are ext4.
+
+## 230. Service time cancels a compilation whose end it does not know (2026-12-24, amends 227)
+
+- **Every unknown end is cancelled.** 227 cancelled the compilation of apps only when time ran out. When the answer to the start was lost, the state could not be read five times in a row, or the phone's helper had restarted and knew no job, the service time job ended as failed while Android compiled on, possibly after the window or into the restart by the phone image job. The job now cancels in each of these cases. The helper's restart also needs a device image with device DECISIONS 118; an older image ignores that cancel.
+- **The cancel is checked.** It is tried up to three times, `upkeepPoll` apart, until the phone says that nothing runs, also after the window. If that fails, a warning is logged and the pass goes on: a phone that does not answer must not block the rest of service time.
+- **Room for the phone image.** In a window of one hour the updates of apps and 30 minutes of compilation could leave less than the 20 minutes the phone image job needs, so it was `late` night after night. While phone image updates are on, the compilation leaves 25 minutes of the window, 5 of them for the jobs between; if less than a minute remains for it, it is `late` itself. When the image job has no room anyway, the compilation may use what is left.

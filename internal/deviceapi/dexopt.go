@@ -36,7 +36,9 @@ func (c *Client) DexoptState(ctx context.Context) (DexoptState, error) {
 	return out, err
 }
 
-// CancelDexopt stops the compilation; what is compiled already stays.
-func (c *Client) CancelDexopt(ctx context.Context) error {
-	return c.Call(ctx, "packages.dexopt.cancel", struct{}{}, nil)
+// CancelDexopt stops the compilation; what is compiled already stays. Running means that it did not stop in time.
+func (c *Client) CancelDexopt(ctx context.Context) (DexoptState, error) {
+	var out DexoptState
+	err := c.Call(ctx, "packages.dexopt.cancel", struct{}{}, &out)
+	return out, err
 }
