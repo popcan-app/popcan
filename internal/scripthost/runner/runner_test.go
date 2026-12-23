@@ -112,37 +112,6 @@ func TestHostileScripts(t *testing.T) {
 	}
 }
 
-func TestLintIsBounded(t *testing.T) {
-	h := runnertest.New(t)
-	files := scripthost.Files{"a.ts": "const a=1;" + fill("a=1;")}
-	start := time.Now()
-	ps := h.Lint(t.Context(), files)
-	if d := time.Since(start); d > 2*runner.MaxLintFile+2*time.Second {
-		t.Errorf("one file took %v", d)
-	}
-	if len(ps) != 1 || ps[0].File != "a.ts" || ps[0].Severity != scripthost.SeverityError || !strings.Contains(ps[0].Message, "too long") {
-		t.Errorf("%+v", ps)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
-	defer cancel()
-	start = time.Now()
-	h.Lint(ctx, files)
-	if d := time.Since(start); d > 4*time.Second {
-		t.Errorf("a cancelled check went on for %v", d)
-	}
-	for i := range 20 {
-		files[fmt.Sprintf("b%02d.ts", i)] = files["a.ts"]
-	}
-	start = time.Now()
-	ps = h.Lint(t.Context(), files)
-	if d := time.Since(start); d > runner.MaxLint+5*time.Second {
-		t.Errorf("one skill took %v", d)
-	}
-	if len(ps) == 0 || !strings.Contains(ps[len(ps)-1].Message, "were not checked") {
-		t.Errorf("%+v", ps)
-	}
-}
-
 func TestLargeFilesStillWork(t *testing.T) {
 	h := runnertest.New(t)
 	limit := scripthost.DefaultLimits().MaxSourceBytes

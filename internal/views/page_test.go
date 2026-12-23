@@ -3,6 +3,7 @@ package views_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -367,7 +368,15 @@ func (g *slowEngine) Call(ctx context.Context, files scripthost.Files, entry, na
 		}
 		return nil, scripthost.ErrTimeout
 	}
-	return g.Engine.Call(ctx, files, entry, name, params, mutates, e)
+	// On a busy machine the other views neither become slow ones nor wait half a minute for a runner that was gone.
+	e.Limits.Timeout = time.Minute
+	for {
+		v, err := g.Engine.Call(ctx, files, entry, name, params, mutates, e)
+		if !errors.Is(err, scripthost.ErrUnavailable) || ctx.Err() != nil {
+			return v, err
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 func TestASlowSkillDoesNotDelayAnother(t *testing.T) {
@@ -494,41 +503,46 @@ func TestASlowViewDoesNotHoldUpItsOwnSkill(t *testing.T) {
 	pages := func(slug, title string) scripthost.Files {
 		return files(scripthost.Files{"pages/slow.mdx": signalPage("Slow "+slug, `why: "x"`, "Slow"), "pages/good.mdx": signalPage(title, `why: "x"`, "Good")})
 	}
-	slow.hold <- struct{}{}
-	slow.hold <- struct{}{}
-	for _, slug := range []string{"shop", "other"} {
-		e.save(t, slug, pages(slug, "One"))
-		e.approve(t, slug)
+	ship := func(title string, slugs ...string) {
+		t.Helper()
+		for _, slug := range slugs {
+			e.save(t, slug, pages(slug, title))
+			e.approve(t, slug)
+		}
 	}
+	slow.hold <- struct{}{}
+	slow.hold <- struct{}{}
+	ship("One", "shop", "other")
 	e.views.Flush(t.Context())
 	for _, slug := range []string{"shop", "other"} {
 		if _, r := e.page(t, slug, "page_slow"); r.Error == "" {
 			t.Fatal("the slow view did not run out of time")
 		}
 	}
+	// A skill waits for its own slow view once that one is being drawn, so none may start before the new code is there.
+	release := sync.OnceFunc(e.views.HoldPasses())
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { e.views.Run(ctx); close(done) }()
 	defer func() { cancel(); <-done }()
+	defer func() { release() }()
 	wait := func(title string) {
 		t.Helper()
 		until := time.Now().Add(20 * time.Second)
 		for {
-			a, _ := e.page(t, "shop", "page_good")
-			b, _ := e.page(t, "other", "page_good")
+			a, ra := e.page(t, "shop", "page_good")
+			b, rb := e.page(t, "other", "page_good")
 			if a.Title == title && b.Title == title {
 				return
 			}
 			if time.Now().After(until) {
-				t.Fatalf("a slow view holds up the others: %q %q", a.Title, b.Title)
+				t.Fatalf("a slow view holds up the others: %q %q (%q %q), %d and %d slow ones run", a.Title, b.Title, ra.Error, rb.Error, slow.on("shop"), slow.on("other"))
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
-	for _, slug := range []string{"shop", "other"} {
-		e.save(t, slug, pages(slug, "Two"))
-		e.approve(t, slug)
-	}
+	ship("Two", "shop", "other")
+	release()
 	wait("Two")
 	for until := time.Now().Add(20 * time.Second); slow.on("shop")+slow.on("other") == 0; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(until) {
@@ -540,8 +554,9 @@ func TestASlowViewDoesNotHoldUpItsOwnSkill(t *testing.T) {
 		free = "shop"
 	}
 	time.Sleep(time.Second)
-	e.save(t, free, pages(free, "Three"))
-	e.approve(t, free)
+	release = sync.OnceFunc(e.views.HoldPasses())
+	ship("Three", free)
+	release()
 	until := time.Now().Add(20 * time.Second)
 	for {
 		if p, _ := e.page(t, free, "page_good"); p.Title == "Three" {

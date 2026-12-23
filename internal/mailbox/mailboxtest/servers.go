@@ -25,6 +25,18 @@ type literal struct {
 
 func (l literal) Size() int64 { return l.Reader.Size() }
 
+// accepting closes ready at the first Accept, when the server has registered the listener and may be closed.
+type accepting struct {
+	net.Listener
+	once  sync.Once
+	ready chan struct{}
+}
+
+func (l *accepting) Accept() (net.Conn, error) {
+	l.once.Do(func() { close(l.ready) })
+	return l.Listener.Accept()
+}
+
 func IMAPServer(t *testing.T, user, pass string) (mailbox.Server, func(raw []byte)) {
 	t.Helper()
 	s, add := IMAPServerFolders(t, user, pass)
@@ -60,8 +72,9 @@ func IMAPServerFolders(t *testing.T, user, pass string) (mailbox.Server, func(fo
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close() })
+	al := &accepting{Listener: ln, ready: make(chan struct{})}
+	go func() { _ = srv.Serve(al) }()
+	t.Cleanup(func() { <-al.ready; _ = srv.Close() })
 	s := mailbox.Server{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port, Security: mailbox.SecurityNone, Username: user, Password: pass}
 	return s, func(folder string, raw []byte) {
 		if _, err := u.Append(folder, literal{bytes.NewReader(raw)}, &goimap.AppendOptions{Time: time.Unix(1_800_000_000, 0)}); err != nil {
