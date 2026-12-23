@@ -55,9 +55,9 @@ type Shell struct {
 }
 
 // watch ends the container, and with it every process and both volumes' growth, when the disk under it runs full or the
-// longest run is over. It asks the file system itself, so a deleted file that is still open counts. Some, such as btrfs,
-// say late what was taken: what the container wrote since the last sync counts as taken, and a helper syncs when that
-// grows. The watch starts no process later on and hold runs commands at the lowest priority, so they cannot keep it from
+// longest run is over. It asks the file system itself, so a deleted file that is still open counts. ext4 and xfs
+// know at once what was taken. Others, such as btrfs, say it late: there what the container wrote since the last sync
+// counts as taken, and a helper syncs when that grows. The watch starts no process later on and hold runs commands at the lowest priority, so they cannot keep it from
 // its turn.
 const watch = `import ctypes, os, struct, sys, time
 floor, disk, nodes, left = map(int, sys.argv[1:])
@@ -66,7 +66,17 @@ syncfs = ctypes.CDLL(None).syncfs
 def room():
     s = os.fstatvfs(here)
     return s.f_bavail * s.f_frsize, s.f_ffree
+def prompt():
+    with open("/proc/self/mountinfo") as f:
+        for line in f:
+            mount, _, rest = line.partition(" - ")
+            if mount.split()[4] == "` + agentcli.WorkspaceDir + `":
+                return rest.split()[0] in ("ext2", "ext3", "ext4", "xfs")
+    return False
+exact = prompt()
 def written():
+    if exact:
+        return 0
     disks, waiting = [0], 0
     try:
         with open("/sys/fs/cgroup/io.stat") as f:
@@ -84,9 +94,13 @@ ask, asks = os.pipe()
 answers, answer = os.pipe()
 if os.fork() == 0:
     while os.read(ask, 1):
-        at = written()
-        if syncfs(here) == 0:
-            os.write(answer, struct.pack("qq", at, room()[0]))
+        for _ in range(4):
+            at = written()
+            if syncfs(here) != 0:
+                os._exit(1)
+            if written() - at < 32 << 20:
+                break
+        os.write(answer, struct.pack("qq", at, room()[0]))
     os._exit(0)
 os.set_blocking(answers, False)
 end = time.monotonic() + left

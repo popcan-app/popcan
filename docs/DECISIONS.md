@@ -2246,3 +2246,10 @@ A review of 223 found two ways around its rules.
 - **Every unknown end is cancelled.** 227 cancelled the compilation of apps only when time ran out. When the answer to the start was lost, the state could not be read five times in a row, or the phone's helper had restarted and knew no job, the service time job ended as failed while Android compiled on, possibly after the window or into the restart by the phone image job. The job now cancels in each of these cases. The helper's restart also needs a device image with device DECISIONS 118; an older image ignores that cancel.
 - **The cancel is checked.** It is tried up to three times, `upkeepPoll` apart, until the phone says that nothing runs, also after the window. If that fails, a warning is logged and the pass goes on: a phone that does not answer must not block the rest of service time.
 - **Room for the phone image.** In a window of one hour the updates of apps and 30 minutes of compilation could leave less than the 20 minutes the phone image job needs, so it was `late` night after night. While phone image updates are on, the compilation leaves 25 minutes of the window, 5 of them for the jobs between; if less than a minute remains for it, it is `late` itself. When the image job has no room anyway, the compilation may use what is left.
+
+## 231. The disk watch asks ext4 and xfs only (2026-12-24, amends 229)
+
+The first CI run of `TestITShell` on ext4 ended a shell during an ordinary `bun add` of 840 MiB. The watch of 229 adds what the container wrote since the last sync to what the file system had said by the end of that sync, and what was written while the sync ran counted twice: 1.4 GiB for those 840 MiB on a slow disk.
+
+- **ext4 and xfs know at once** what is taken, also before it is written, so there the watch believes them, writes are not counted and nothing is synced.
+- **Elsewhere** the helper syncs again, up to four times, until less than 32 MiB were written meanwhile. The same install then counts as 800 MiB on btrfs, and 1 to 64 parallel writers still end between 2.1 and 2.6 GiB for a limit of 2.
