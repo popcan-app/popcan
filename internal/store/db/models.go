@@ -293,11 +293,9 @@ type CalendarEvent struct {
 }
 
 type CallRoute struct {
-	LineID     string
-	Forwarding int64
-	ForwardTo  string
-	Voicemail  int64
-	UpdatedAt  int64
+	LineID    string
+	Voicemail int64
+	UpdatedAt int64
 }
 
 type CallTranscript struct {
@@ -333,12 +331,6 @@ type CallTrunk struct {
 	Domain    string
 	Username  string
 	AuthUser  string
-	CreatedAt int64
-}
-
-type CallUser struct {
-	Name      string
-	SecretID  string
 	CreatedAt int64
 }
 

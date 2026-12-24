@@ -163,10 +163,6 @@ func (s *Service) handleOffer(ctx context.Context, o voice.Offer) {
 			_ = o.Reject(context.WithoutCancel(ctx), voice.RejectUnavailable)
 		}
 	}()
-	if o.Account() == voice.EndpointAccount {
-		s.deskCall(ctx, o)
-		return
-	}
 	tr, err := s.st.Q.CallTrunkGet(ctx, o.Account())
 	if err != nil || !tr.LineID.Valid {
 		_ = o.Reject(ctx, voice.RejectUnavailable)
@@ -209,31 +205,12 @@ func (s *Service) handleOffer(ctx context.Context, o voice.Offer) {
 	ringCtx, cancelRing := context.WithTimeout(ctx, ring)
 	defer cancelRing()
 	route := s.route(ctx, line.ID)
-	picked := make(chan answered, 1)
-	var wg sync.WaitGroup
-	for _, t := range s.targets(ctx, route) {
-		wg.Go(func() {
-			defer s.recovered("ringing crashed", id)
-			s.ringTarget(ringCtx, tr.AccountID, line.Number, t, picked)
-		})
-	}
-	settle := func() {
-		cancelRing()
-		wg.Wait()
-		select {
-		case a := <-picked:
-			_ = a.leg.Hangup(context.WithoutCancel(ctx))
-		default:
-		}
-	}
-	defer settle()
 
-	var near voice.Leg
-	var by string
 	var ownerPanel *Panel
 	var joining voice.PanelLeg
+	joined := false
 	defer func() {
-		if joining != nil && near == nil {
+		if joining != nil && !joined {
 			_ = joining.Hangup(context.WithoutCancel(ctx))
 		}
 	}()
@@ -245,19 +222,11 @@ wait:
 			ready, lost, over = joining.Ready(), joining.Done(), ctx.Done()
 		}
 		select {
-		case a := <-picked:
-			near, by = a.leg, a.by
-			if joining != nil {
-				_ = joining.Hangup(ctx)
-				ownerPanel.send(PanelOut{Type: "error", Call: c.id, Code: "taken"})
-				ownerPanel = nil
-			}
-			break wait
 		case <-ready:
 			if isDone(lost) {
 				continue
 			}
-			near, by = joining, "panel"
+			joined = true
 			break wait
 		case <-lost:
 			ownerPanel.send(PanelOut{Type: "error", Call: c.id, Code: "media"})
@@ -282,16 +251,13 @@ wait:
 			cl.panel.sendAnswer(c.id, ans)
 			cl.reply <- nil
 		case <-c.hangup:
-			settle()
 			_ = o.Reject(ctx, voice.RejectBusy)
 			s.finish(ctx, c, "missed")
 			return
 		case <-o.Gone():
-			settle()
 			s.finish(ctx, c, "missed")
 			return
 		case <-over:
-			settle()
 			if ctx.Err() != nil {
 				_ = o.Reject(context.WithoutCancel(ctx), voice.RejectUnavailable)
 				s.finish(context.WithoutCancel(ctx), c, "missed")
@@ -306,9 +272,9 @@ wait:
 			return
 		}
 	}
+	near := joining
 	defer func() { _ = near.Hangup(context.WithoutCancel(ctx)) }()
 	cancelRing()
-	go settle()
 	far, err := o.Answer(ctx)
 	if err != nil {
 		_ = near.Hangup(ctx)
@@ -317,7 +283,7 @@ wait:
 	}
 	defer func() { _ = far.Hangup(context.WithoutCancel(ctx)) }()
 	s.update(c, func() {
-		c.status, c.by, c.answered, c.panel, c.joining = "active", by, s.now(), ownerPanel, nil
+		c.status, c.by, c.answered, c.panel, c.joining = "active", "panel", s.now(), ownerPanel, nil
 	})
 	s.bridge(ctx, c, far, near)
 }
@@ -334,65 +300,6 @@ func (s *Service) join(c *liveCall, p *Panel, leg voice.PanelLeg) bool {
 		s.broadcast()
 	}
 	return here
-}
-
-type answered struct {
-	leg voice.Leg
-	by  string
-}
-
-type target struct {
-	kind string
-	arg  string
-}
-
-func (s *Service) targets(ctx context.Context, r CallRoute) []target {
-	if r.Forwarding {
-		kind, arg, _ := strings.Cut(r.ForwardTo, ":")
-		switch kind {
-		case "user", "number":
-			return []target{{kind, arg}}
-		}
-		return nil
-	}
-	users, err := s.st.Q.CallUserList(ctx)
-	if err != nil {
-		return nil
-	}
-	online := s.contacts()
-	var out []target
-	for _, u := range users {
-		if len(online[u.Name]) > 0 {
-			out = append(out, target{"user", u.Name})
-		}
-	}
-	return out
-}
-
-func (s *Service) ringsPanel(ctx context.Context, line string) bool {
-	r := s.route(ctx, line)
-	return !r.Forwarding || r.ForwardTo == "panel"
-}
-
-func (s *Service) ringTarget(ctx context.Context, trunk, from string, t target, picked chan<- answered) {
-	var req voice.DialRequest
-	switch t.kind {
-	case "user":
-		req = voice.DialRequest{Account: voice.EndpointAccount, To: t.arg}
-	case "number":
-		req = voice.DialRequest{Account: trunk, To: t.arg, From: from}
-	default:
-		return
-	}
-	leg, err := s.phone.Dial(ctx, req)
-	if err != nil {
-		return
-	}
-	select {
-	case picked <- answered{leg: leg, by: t.kind}:
-	default:
-		_ = leg.Hangup(context.WithoutCancel(ctx))
-	}
 }
 
 func atoiDefault(s string, d int) int {
@@ -417,7 +324,7 @@ func (s *Service) Claim(ctx context.Context, p *Panel, id, sdp string) error {
 	s.mu.Lock()
 	status := c.status
 	s.mu.Unlock()
-	if status != "ringing" || !s.ringsPanel(ctx, c.line) {
+	if status != "ringing" {
 		return ErrBusy
 	}
 	reply := make(chan error, 1)
@@ -562,66 +469,6 @@ func dialStatus(err error) string {
 		return "missed"
 	}
 	return "failed"
-}
-
-func (s *Service) deskCall(ctx context.Context, o voice.Offer) {
-	peer := telephony.Normalize(o.To())
-	lineID := s.setting(ctx, KeyOutgoing)
-	if lineID == "" {
-		lineID = s.onlyVoiceLine(ctx)
-	}
-	line, tr, err := s.lineTrunk(ctx, lineID)
-	if err != nil || peer == "" || !strings.HasPrefix(peer, "+") && len(peer) < 3 {
-		_ = o.Reject(ctx, voice.RejectUnavailable)
-		return
-	}
-	c := &liveCall{id: ids.New("tc_"), line: line.ID, peer: peer, name: s.names(ctx)[peer], dir: "out", status: "connecting", started: s.now(), by: "user", hangup: make(chan struct{}), dtmf: make(chan rune, 8)}
-	s.logCall(ctx, c.id, line.ID, peer, "out", "ringing", "user", "")
-	s.add(c)
-	defer s.remove(c)
-	dctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	go func() {
-		select {
-		case <-o.Gone():
-		case <-c.hangup:
-		case <-dctx.Done():
-		}
-		cancel()
-	}()
-	_ = o.Ring(ctx)
-	far, err := s.phone.Dial(dctx, voice.DialRequest{Account: tr.AccountID, To: peer, From: line.Number})
-	if err != nil {
-		_ = o.Reject(ctx, voice.RejectBusy)
-		s.finish(ctx, c, dialStatus(err))
-		return
-	}
-	defer func() { _ = far.Hangup(context.WithoutCancel(ctx)) }()
-	near, err := o.Answer(ctx)
-	if err != nil {
-		_ = far.Hangup(ctx)
-		s.finish(ctx, c, "missed")
-		return
-	}
-	s.update(c, func() { c.status, c.answered = "active", s.now() })
-	s.bridge(ctx, c, far, near)
-}
-
-func (s *Service) onlyVoiceLine(ctx context.Context) string {
-	trunks, err := s.st.Q.CallTrunkList(ctx)
-	if err != nil {
-		return ""
-	}
-	var lines []string
-	for _, t := range trunks {
-		if t.LineID.Valid {
-			lines = append(lines, t.LineID.String)
-		}
-	}
-	if len(lines) == 1 {
-		return lines[0]
-	}
-	return ""
 }
 
 func (s *Service) bridge(ctx context.Context, c *liveCall, far, near voice.Leg) {

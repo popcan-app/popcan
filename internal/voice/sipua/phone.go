@@ -25,14 +25,13 @@ const (
 type Options struct {
 	Log *slog.Logger
 	// Sound is the port of all call sound; nil is a free port of its own.
-	Sound       *soundport.Holder
-	Now         func() time.Time
-	TLS         *tls.Config
-	Certificate *tls.Certificate
-	RingLimit   time.Duration
-	DialLimit   time.Duration
-	RetryMin    time.Duration
-	RetryMax    time.Duration
+	Sound     *soundport.Holder
+	Now       func() time.Time
+	TLS       *tls.Config
+	RingLimit time.Duration
+	DialLimit time.Duration
+	RetryMin  time.Duration
+	RetryMax  time.Duration
 }
 
 type Phone struct {
@@ -45,13 +44,11 @@ type Phone struct {
 	closed   bool
 	cfg      voice.Config
 	trunks   map[string]*trunk
-	ep       *endpoint
 	calls    int
 	dialogs  map[string]*dialog
 	offers   map[*offer]struct{}
 	seen     map[string]struct{}
 	seenRing []string
-	cert     *tls.Certificate
 }
 
 var _ voice.Phone = (*Phone)(nil)
@@ -97,32 +94,9 @@ func (p *Phone) Configure(_ context.Context, c voice.Config) error {
 		return voice.ErrInvalid
 	}
 	c.Trunks = slices.Clone(c.Trunks)
-	c.Endpoint.Users = slices.Clone(c.Endpoint.Users)
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
-		return voice.ErrClosed
-	}
-	old := p.ep
-	p.mu.Unlock()
-
-	var fresh *endpoint
-	if c.Endpoint.Listen != "" && (old == nil || !old.sameListener(c.Endpoint)) {
-		cert, err := p.certificate()
-		if err != nil {
-			return voice.ErrFailed
-		}
-		if fresh, err = startEndpoint(p, c.Endpoint, cert); err != nil {
-			return err
-		}
-	}
-
-	p.mu.Lock()
-	if p.closed {
-		p.mu.Unlock()
-		if fresh != nil {
-			fresh.close()
-		}
 		return voice.ErrClosed
 	}
 	var stop []*trunk
@@ -141,42 +115,13 @@ func (p *Phone) Configure(_ context.Context, c voice.Config) error {
 			p.trunks[a.ID] = startTrunk(p, a)
 		}
 	}
-	var stopEP *endpoint
-	switch {
-	case c.Endpoint.Listen == "":
-		stopEP, p.ep = p.ep, nil
-	case fresh != nil:
-		stopEP, p.ep = p.ep, fresh
-	}
-	if p.ep != nil {
-		p.ep.setUsers(c.Endpoint)
-	}
 	p.cfg = c
 	p.mu.Unlock()
 
 	for _, t := range stop {
 		go t.stop()
 	}
-	if stopEP != nil {
-		go stopEP.close()
-	}
 	return nil
-}
-
-func (p *Phone) certificate() (*tls.Certificate, error) {
-	if p.opts.Certificate != nil {
-		return p.opts.Certificate, nil
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.cert == nil {
-		c, err := selfSigned(p.now())
-		if err != nil {
-			return nil, err
-		}
-		p.cert = &c
-	}
-	return p.cert, nil
 }
 
 func (p *Phone) Registrations() []voice.Registration {
@@ -194,25 +139,6 @@ func (p *Phone) Registrations() []voice.Registration {
 	return out
 }
 
-func (p *Phone) Contacts() []voice.Contact {
-	p.mu.Lock()
-	ep := p.ep
-	p.mu.Unlock()
-	if ep == nil {
-		return []voice.Contact{}
-	}
-	return ep.contacts()
-}
-
-func (p *Phone) EndpointPort() int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.ep == nil {
-		return 0
-	}
-	return p.ep.port
-}
-
 func (p *Phone) Dial(ctx context.Context, r voice.DialRequest) (voice.Leg, error) {
 	if !voice.ValidToken(r.To, maxNumber) || (r.From != "" && !voice.ValidToken(r.From, maxNumber)) {
 		return nil, voice.ErrInvalid
@@ -222,30 +148,20 @@ func (p *Phone) Dial(ctx context.Context, r voice.DialRequest) (voice.Leg, error
 		p.mu.Unlock()
 		return nil, voice.ErrClosed
 	}
-	t, ep := p.trunks[r.Account], p.ep
+	t := p.trunks[r.Account]
 	p.mu.Unlock()
-	if r.Account == voice.EndpointAccount {
-		if ep == nil || !ep.hasUser(r.To) {
-			return nil, voice.ErrUnknown
-		}
-	} else if t == nil {
+	if t == nil {
 		return nil, voice.ErrUnknown
 	}
 	if err := p.acquire(); err != nil {
 		return nil, err
 	}
-	var l *leg
-	var err error
-	if r.Account == voice.EndpointAccount {
-		l, err = ep.dial(ctx, r.To)
-	} else {
-		l, err = t.dial(ctx, r)
-	}
+	l, err := t.dial(ctx, r)
 	if err != nil {
 		p.release()
 		return nil, err
 	}
-	p.log.Info("sipua: call connected", "leg", l.id, "direction", "out", "endpoint", r.Account == voice.EndpointAccount)
+	p.log.Info("sipua: call connected", "leg", l.id, "direction", "out")
 	return l, nil
 }
 
@@ -345,8 +261,6 @@ func (p *Phone) Close() error {
 		trunks = append(trunks, t)
 	}
 	p.trunks = map[string]*trunk{}
-	ep := p.ep
-	p.ep = nil
 	p.mu.Unlock()
 
 	for _, o := range offers {
@@ -363,9 +277,6 @@ func (p *Phone) Close() error {
 		wg.Go(t.stop)
 	}
 	wg.Wait()
-	if ep != nil {
-		ep.close()
-	}
 	p.log.Info("sipua: closed", "offers", len(offers), "legs", len(legs), "trunks", len(trunks))
 	return nil
 }

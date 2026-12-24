@@ -1,8 +1,8 @@
-import type { CallRecord, CallRoute, ModelRole, SipTrunk, SipTrunkInput, SipUser } from "../api/api.gen"
+import type { CallRecord, CallRoute, ModelRole, SipTrunk, SipTrunkInput } from "../api/api.gen"
 
 export type CallDirection = "incoming" | "outgoing" | "missed" | "blocked"
 export type CallFilter = "all" | "missed" | "agent" | "blocked"
-export type CallNote = "spam" | "blocked" | "voicemail" | "recording" | "agent" | "user" | "number"
+export type CallNote = "spam" | "blocked" | "voicemail" | "recording" | "agent"
 export type AnswerPolicy = "never" | "unknown" | "all"
 export type PlacePolicy = "never" | "ask" | "contacts"
 export type Transport = SipTrunkInput["transport"] & string
@@ -25,8 +25,6 @@ export function callNote(
   if (c.media?.kind === "voicemail" || c.status === "voicemail") return "voicemail"
   if (c.media?.kind === "recording") return "recording"
   if (c.handledBy === "agent") return "agent"
-  if (c.handledBy === "user") return "user"
-  if (c.handledBy === "number") return "number"
   return undefined
 }
 
@@ -56,52 +54,14 @@ export function answerFromSwitch(on: boolean): AnswerPolicy {
   return on ? "unknown" : "never"
 }
 
-export interface ForwardLabels {
-  panel: string
-  agent: string
-  number: (n: string) => string
-}
-
-export interface ForwardOption {
-  value: string
-  label: string
-}
-
-export function forwardOptions(
-  users: readonly Pick<SipUser, "name">[],
-  current: string,
-  labels: ForwardLabels,
-): ForwardOption[] {
-  const out: ForwardOption[] = [{ value: "panel", label: labels.panel }]
-  for (const u of users) out.push({ value: `user:${u.name}`, label: u.name })
-  out.push({ value: "agent", label: labels.agent })
-  if (current && !out.some((o) => o.value === current)) {
-    const [kind, arg] = splitTarget(current)
-    out.push({ value: current, label: kind === "number" ? labels.number(arg) : arg || current })
-  }
-  return out
-}
-
-function splitTarget(t: string): [string, string] {
-  const i = t.indexOf(":")
-  return i < 0 ? [t, ""] : [t.slice(0, i), t.slice(i + 1)]
-}
-
-export type RouteSummary =
-  | { kind: "none" }
-  | { kind: "noAccount" }
-  | { kind: "panel"; voicemail: boolean }
-  | { kind: "forward"; to: string; voicemail: boolean }
+export type RouteSummary = "none" | "noAccount" | "panel" | "voicemail"
 
 export function routeSummary(
-  route: Pick<CallRoute, "voice" | "forwarding" | "forwardTo" | "voicemail"> | undefined,
+  route: Pick<CallRoute, "voice" | "voicemail"> | undefined,
   hasVoiceCap: boolean,
-  options: readonly ForwardOption[],
 ): RouteSummary {
-  if (!route?.voice) return hasVoiceCap ? { kind: "noAccount" } : { kind: "none" }
-  if (!route.forwarding || route.forwardTo === "panel") return { kind: "panel", voicemail: route.voicemail }
-  const to = options.find((o) => o.value === route.forwardTo)?.label ?? route.forwardTo
-  return { kind: "forward", to, voicemail: route.voicemail }
+  if (!route?.voice) return hasVoiceCap ? "noAccount" : "none"
+  return route.voicemail ? "voicemail" : "panel"
 }
 
 export interface TrunkForm {
@@ -183,26 +143,6 @@ export function trunkInput(f: TrunkForm, editing: boolean): SipTrunkInput {
     else if (f.number.trim()) out.number = f.number.trim()
   }
   return out
-}
-
-export function userProblem(name: string, taken: readonly Pick<SipUser, "name">[]): "invalid" | "taken" | undefined {
-  const n = name.trim().toLowerCase()
-  if (!/^[a-z0-9._-]{1,32}$/.test(n)) return "invalid"
-  if (taken.some((u) => u.name === n)) return "taken"
-  return undefined
-}
-
-export function registered(users: readonly Pick<SipUser, "name" | "contacts">[]): string[] {
-  return users.filter((u) => u.contacts.length > 0).map((u) => u.name)
-}
-
-export function listenProblem(v: string): boolean {
-  const s = v.trim()
-  if (s === "") return false
-  const m = /^(.*):(\d{1,5})$/.exec(s)
-  if (!m) return true
-  const port = Number(m[2])
-  return port < 1 || port > 65535 || !(m[1] === "" || hostPattern.test(m[1] ?? ""))
 }
 
 export function portProblem(v: string): boolean {

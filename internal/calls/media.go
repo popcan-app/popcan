@@ -210,7 +210,7 @@ type CallRecord struct {
 	Duration      int        `json:"duration"`
 	At            int64      `json:"at"`
 	Source        string     `json:"source" enum:"provider,popcan"`
-	HandledBy     string     `json:"handledBy,omitempty" enum:"panel,user,number,voicemail,agent"`
+	HandledBy     string     `json:"handledBy,omitempty" enum:"panel,voicemail,agent"`
 	BlockedReason string     `json:"blockedReason,omitempty" enum:"blocked,spam"`
 	Blocked       bool       `json:"blocked"`
 	Media         *CallMedia `json:"media,omitempty"`

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -14,28 +13,15 @@ import (
 	"github.com/popcan-app/popcan/internal/voice/voicetest"
 )
 
-type Target struct {
-	Port      int
-	User      string
-	Transport string
-	AuthUser  string
-	Password  string
-}
-
 func (p *Provider) Call(ctx context.Context, c voicetest.Call) (voicetest.Outbound, error) {
 	b, err := p.binding(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return p.invite(ctx, b.uri, b.source, b.transport, c, "", "")
+	return p.invite(ctx, b.uri, b.source, b.transport, c)
 }
 
-func (p *Provider) Invite(ctx context.Context, to Target, c voicetest.Call) (voicetest.Outbound, error) {
-	dest := net.JoinHostPort("127.0.0.1", strconv.Itoa(to.Port))
-	return p.invite(ctx, sip.Uri{Scheme: "sip", User: to.User, Host: "127.0.0.1", Port: to.Port}, dest, to.Transport, c, to.AuthUser, to.Password)
-}
-
-func (p *Provider) invite(ctx context.Context, ruri sip.Uri, dest, transport string, c voicetest.Call, user, pass string) (*outbound, error) {
+func (p *Provider) invite(ctx context.Context, ruri sip.Uri, dest, transport string, c voicetest.Call) (*outbound, error) {
 	conn, err := listen()
 	if err != nil {
 		return nil, err
@@ -72,7 +58,7 @@ func (p *Provider) invite(ctx context.Context, ruri sip.Uri, dest, transport str
 	p.mu.Unlock()
 	wctx, cancel := context.WithCancel(context.Background())
 	out := &outbound{sess: sess, conn: conn, key: key, secure: secure, ringing: make(chan struct{}), result: make(chan result, 1), cancel: cancel}
-	go out.wait(wctx, user, pass)
+	go out.wait(wctx)
 	return out, nil
 }
 
@@ -105,9 +91,8 @@ type outbound struct {
 	got     *result
 }
 
-func (o *outbound) wait(ctx context.Context, user, pass string) {
+func (o *outbound) wait(ctx context.Context) {
 	err := o.sess.WaitAnswer(ctx, sipgo.AnswerOptions{
-		Username: user, Password: pass,
 		OnResponse: func(r *sip.Response) error {
 			if r.StatusCode == 180 {
 				o.ringed.Do(func() { close(o.ringing) })

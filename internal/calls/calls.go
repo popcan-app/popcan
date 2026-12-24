@@ -47,7 +47,6 @@ const (
 	KeyAgentsAns   = "calls.agentsAnswer"
 	KeyAgentsCall  = "calls.agentsCall"
 	KeyOutgoing    = "calls.outgoingLine"
-	KeySIPListen   = "calls.sipListen"
 	KeySoundPort   = "calls.soundPort"
 	KeyPublic      = "calls.publicAddress"
 	KeyKeepDays    = "calls.keepDays"
@@ -65,8 +64,6 @@ const (
 	keyOrigin  = "server.origin"
 	maxPanels  = 8
 )
-
-var Codecs = []string{string(voice.PCMU), string(voice.PCMA), "telephone-event"}
 
 type Settings interface {
 	Get(ctx context.Context, key string) string
@@ -401,118 +398,22 @@ func (s *Service) DeleteTrunk(ctx context.Context, id string) error {
 	return nil
 }
 
-type SipUser struct {
-	Name     string       `json:"name"`
-	Contacts []SipContact `json:"contacts"`
-	Created  int64        `json:"created"`
-}
-
-type SipContact struct {
-	Agent     string `json:"agent,omitempty"`
-	Transport string `json:"transport" enum:"udp,tcp,tls"`
-	Secure    bool   `json:"secure"`
-	Expires   int64  `json:"expires"`
-}
-
-type NewSipUser struct {
-	SipUser
-	Password string `json:"password"`
-}
-
-func (s *Service) contacts() map[string][]SipContact {
-	out := map[string][]SipContact{}
-	if s.phone == nil {
-		return out
-	}
-	for _, c := range s.phone.Contacts() {
-		out[c.User] = append(out[c.User], SipContact{Agent: textcap.Line(c.Agent, 80), Transport: string(c.Transport), Secure: c.Secure, Expires: c.Expires.Unix()})
-	}
-	return out
-}
-
-func (s *Service) Users(ctx context.Context) ([]SipUser, error) {
-	rows, err := s.st.Q.CallUserList(ctx)
-	if err != nil {
-		return nil, err
-	}
-	cs := s.contacts()
-	out := make([]SipUser, 0, len(rows))
-	for _, r := range rows {
-		c := cs[r.Name]
-		if c == nil {
-			c = []SipContact{}
-		}
-		out = append(out, SipUser{Name: r.Name, Contacts: c, Created: r.CreatedAt})
-	}
-	return out, nil
-}
-
-func (s *Service) CreateUser(ctx context.Context, name string) (NewSipUser, error) {
-	name = strings.ToLower(strings.TrimSpace(name))
-	if !voice.ValidToken(name, 32) || strings.ContainsAny(name, "%'()*!~+") {
-		return NewSipUser{}, ErrInvalid
-	}
-	if n, _ := s.st.Q.CallUserCount(ctx); n >= voice.MaxUsers {
-		return NewSipUser{}, ErrFull
-	}
-	if _, err := s.st.Q.CallUserGet(ctx, name); err == nil {
-		return NewSipUser{}, ErrInvalid
-	}
-	pw := randomToken(18)
-	secID, err := s.secrets.Put(ctx, "", secrets.Secret{Kind: secrets.KindPassword, Name: "SIP phone · " + name, Username: name, Value: pw, Note: "Signs a SIP phone in to Popcan's built-in endpoint"})
-	if err != nil {
-		return NewSipUser{}, err
-	}
-	now := s.now().Unix()
-	if err := s.st.Q.CallUserInsert(ctx, db.CallUserInsertParams{Name: name, SecretID: secID, CreatedAt: now}); err != nil {
-		_ = s.secrets.Delete(ctx, secID)
-		return NewSipUser{}, err
-	}
-	s.log.Info("sip phone user added")
-	s.Apply(ctx)
-	return NewSipUser{SipUser{Name: name, Contacts: []SipContact{}, Created: now}, pw}, nil
-}
-
-func (s *Service) DeleteUser(ctx context.Context, name string) error {
-	r, err := s.st.Q.CallUserGet(ctx, name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
-	if err != nil {
-		return err
-	}
-	if _, err := s.st.Q.CallUserDelete(ctx, name); err != nil {
-		return err
-	}
-	_ = s.secrets.Delete(ctx, r.SecretID)
-	s.Apply(ctx)
-	return nil
-}
-
 type CallRoute struct {
-	Line       string `json:"line"`
-	Forwarding bool   `json:"forwarding"`
-	ForwardTo  string `json:"forwardTo"`
-	Voicemail  bool   `json:"voicemail"`
-	Voice      bool   `json:"voice"`
+	Line      string `json:"line"`
+	Voicemail bool   `json:"voicemail"`
+	Voice     bool   `json:"voice"`
 }
 
 type CallRouteInput struct {
-	Forwarding bool   `json:"forwarding"`
-	ForwardTo  string `json:"forwardTo" maxLength:"80"`
-	Voicemail  bool   `json:"voicemail"`
-}
-
-func defaultRoute(line string) CallRoute {
-	return CallRoute{Line: line, ForwardTo: "panel", Voicemail: true}
+	Voicemail bool `json:"voicemail"`
 }
 
 func (s *Service) route(ctx context.Context, line string) CallRoute {
 	r, err := s.st.Q.CallRouteGet(ctx, line)
 	if err != nil {
-		return defaultRoute(line)
+		return CallRoute{Line: line, Voicemail: true}
 	}
-	return CallRoute{Line: line, Forwarding: r.Forwarding == 1, ForwardTo: r.ForwardTo, Voicemail: r.Voicemail == 1}
+	return CallRoute{Line: line, Voicemail: r.Voicemail == 1}
 }
 
 func (s *Service) Routes(ctx context.Context) ([]CallRoute, error) {
@@ -539,36 +440,13 @@ func (s *Service) Routes(ctx context.Context) ([]CallRoute, error) {
 	return out, nil
 }
 
-func (s *Service) validTarget(ctx context.Context, t string) (string, bool) {
-	kind, arg, _ := strings.Cut(strings.TrimSpace(t), ":")
-	switch kind {
-	case "panel", "agent":
-		return kind, arg == ""
-	case "user":
-		_, err := s.st.Q.CallUserGet(ctx, arg)
-		return "user:" + arg, err == nil
-	case "number":
-		n := telephony.Normalize(arg)
-		return "number:" + n, strings.HasPrefix(n, "+")
-	}
-	return "", false
-}
-
 func (s *Service) SetRoute(ctx context.Context, line string, in CallRouteInput) (CallRoute, error) {
 	if _, err := s.st.Q.TelLineGet(ctx, line); errors.Is(err, sql.ErrNoRows) {
 		return CallRoute{}, ErrNotFound
 	} else if err != nil {
 		return CallRoute{}, err
 	}
-	target := "panel"
-	if in.ForwardTo != "" {
-		t, ok := s.validTarget(ctx, in.ForwardTo)
-		if !ok {
-			return CallRoute{}, ErrInvalid
-		}
-		target = t
-	}
-	if err := s.st.Q.CallRouteUpsert(ctx, db.CallRouteUpsertParams{LineID: line, Forwarding: b2i(in.Forwarding), ForwardTo: target, Voicemail: b2i(in.Voicemail), UpdatedAt: s.now().Unix()}); err != nil {
+	if err := s.st.Q.CallRouteUpsert(ctx, db.CallRouteUpsertParams{LineID: line, Voicemail: b2i(in.Voicemail), UpdatedAt: s.now().Unix()}); err != nil {
 		return CallRoute{}, err
 	}
 	r := s.route(ctx, line)
@@ -614,22 +492,6 @@ func (s *Service) Config(ctx context.Context) (voice.Config, error) {
 			c.Trunks = append(c.Trunks, acc)
 		}
 	}
-	users, err := s.st.Q.CallUserList(ctx)
-	if err != nil {
-		return c, err
-	}
-	for _, u := range users {
-		sec, err := s.secrets.Value(ctx, u.SecretID, "calls")
-		if err != nil {
-			continue
-		}
-		c.Endpoint.Users = append(c.Endpoint.Users, voice.User{Name: u.Name, Password: sec})
-	}
-	if len(c.Endpoint.Users) > 0 {
-		c.Endpoint.Listen = s.setting(ctx, KeySIPListen)
-	}
-	c.Endpoint.Secure = secure
-	c.Endpoint.Realm = "popcan"
 	c.Media = s.media(ctx)
 	return c, c.Validate()
 }
@@ -714,25 +576,16 @@ func (s *Service) Apply(ctx context.Context) {
 		return
 	}
 	s.lastCfg = string(key)
-	s.log.Info("sip configured", "trunks", len(c.Trunks), "users", len(c.Endpoint.Users))
-}
-
-type SipEndpoint struct {
-	Listen    string   `json:"listen"`
-	Listening bool     `json:"listening"`
-	Secure    bool     `json:"secure"`
-	Codecs    []string `json:"codecs"`
+	s.log.Info("sip configured", "trunks", len(c.Trunks))
 }
 
 type CallsOverview struct {
-	Trunks      []SipTrunk  `json:"trunks"`
-	Users       []SipUser   `json:"users"`
-	Routes      []CallRoute `json:"routes"`
-	SipEndpoint SipEndpoint `json:"endpoint"`
-	Live        []LiveCall  `json:"live"`
-	Missed      int         `json:"missed"`
-	Unheard     int         `json:"unheard"`
-	ToText      bool        `json:"toText" doc:"Recordings are turned into text"`
+	Trunks  []SipTrunk  `json:"trunks"`
+	Routes  []CallRoute `json:"routes"`
+	Live    []LiveCall  `json:"live"`
+	Missed  int         `json:"missed"`
+	Unheard int         `json:"unheard"`
+	ToText  bool        `json:"toText" doc:"Recordings are turned into text"`
 }
 
 func (s *Service) CallsOverview(ctx context.Context) (CallsOverview, error) {
@@ -741,14 +594,9 @@ func (s *Service) CallsOverview(ctx context.Context) (CallsOverview, error) {
 	if out.Trunks, err = s.Trunks(ctx); err != nil {
 		return out, err
 	}
-	if out.Users, err = s.Users(ctx); err != nil {
-		return out, err
-	}
 	if out.Routes, err = s.Routes(ctx); err != nil {
 		return out, err
 	}
-	listen := s.setting(ctx, KeySIPListen)
-	out.SipEndpoint = SipEndpoint{Listen: listen, Listening: listen != "" && len(out.Users) > 0, Secure: s.on(ctx, KeyEncryption), Codecs: Codecs}
 	out.Live = s.Live(nil)
 	out.ToText = s.transcribing(ctx)
 	day := s.now().Add(-24 * time.Hour).Unix()

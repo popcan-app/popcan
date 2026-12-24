@@ -881,7 +881,7 @@ export type CallRecord = {
   blockedReason?: "blocked" | "spam"
   direction: "in" | "out"
   duration: number
-  handledBy?: "panel" | "user" | "number" | "voicemail" | "agent"
+  handledBy?: "panel" | "voicemail" | "agent"
   id: string
   line: string
   media?: CallMedia
@@ -893,16 +893,12 @@ export type CallRecord = {
 }
 
 export type CallRoute = {
-  forwardTo: string
-  forwarding: boolean
   line: string
   voice: boolean
   voicemail: boolean
 }
 
 export type CallRouteInput = {
-  forwardTo: string
-  forwarding: boolean
   voicemail: boolean
 }
 
@@ -915,12 +911,7 @@ export type CallTranscript = {
   updated: number
 }
 
-export type CallsUsersCreateRequest = {
-  name: string
-}
-
 export type CallsOverview = {
-  endpoint: SipEndpoint
   live: LiveCall[]
   missed: number
   routes: CallRoute[]
@@ -928,7 +919,6 @@ export type CallsOverview = {
   toText: boolean
   trunks: SipTrunk[]
   unheard: number
-  users: SipUser[]
 }
 
 export type Capture = {
@@ -3724,13 +3714,6 @@ export type NetRulesTestRequest = {
   time?: string
 }
 
-export type NewSipUser = {
-  contacts: SipContact[]
-  created: number
-  name: string
-  password: string
-}
-
 export type NumbersBlockRequest = {
   blocked: boolean
   number: string
@@ -4622,20 +4605,6 @@ export type SigninAnswerRequest = {
   values?: Record<string, string>
 }
 
-export type SipContact = {
-  agent?: string
-  expires: number
-  secure: boolean
-  transport: "udp" | "tcp" | "tls"
-}
-
-export type SipEndpoint = {
-  codecs: string[]
-  listen: string
-  listening: boolean
-  secure: boolean
-}
-
 export type SipTrunk = {
   authUser?: string
   created: number
@@ -4664,12 +4633,6 @@ export type SipTrunkInput = {
   port?: number
   transport?: "udp" | "tcp" | "tls"
   username: string
-}
-
-export type SipUser = {
-  contacts: SipContact[]
-  created: number
-  name: string
 }
 
 export type Skill = {
@@ -6652,12 +6615,12 @@ export function callsList(params: { cursor?: string; limit?: number; filter?: "a
   return request<CallPage>("GET", `/api/v1/calls`, { "cursor": params.cursor, "limit": params.limit, "filter": params.filter, "peer": params.peer, "q": params.q }, undefined, options)
 }
 
-/** SIP accounts, SIP phones, routing per line, calls in progress and counts */
+/** SIP accounts, voicemail per line, calls in progress and counts */
 export function callsOverview(options?: RequestOptions): Promise<CallsOverview> {
   return request<CallsOverview>("GET", `/api/v1/calls/overview`, undefined, undefined, options)
 }
 
-/** Set where calls to a line ring and whether voicemail answers */
+/** Set whether voicemail answers calls to a line */
 export function callsRoutesSet(params: { id: string }, body: CallRouteInput, options?: RequestOptions): Promise<CallRoute> {
   return request<CallRoute>("PUT", `/api/v1/calls/routes/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
@@ -6685,16 +6648,6 @@ export function callsTrunksDelete(params: { id: string }, options?: RequestOptio
 /** Change a SIP account; an empty password keeps the stored one */
 export function callsTrunksUpdate(params: { id: string }, body: SipTrunkInput, options?: RequestOptions): Promise<SipTrunk> {
   return request<SipTrunk>("PUT", `/api/v1/calls/trunks/${encodeURIComponent(String(params.id))}`, undefined, body, options)
-}
-
-/** Add a SIP phone login to the built-in endpoint; the password is shown once */
-export function callsUsersCreate(body: CallsUsersCreateRequest, options?: RequestOptions): Promise<NewSipUser> {
-  return request<NewSipUser>("POST", `/api/v1/calls/users`, undefined, body, options)
-}
-
-/** Remove a SIP phone login */
-export function callsUsersDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/calls/users/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
 /** What a clean-up would remove now under the retention settings */

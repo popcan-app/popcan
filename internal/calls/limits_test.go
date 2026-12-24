@@ -24,22 +24,17 @@ type panickingOffer struct{ *fakeOffer }
 
 func (panickingOffer) Answer(context.Context) (voice.Leg, error) { panic("broken answer") }
 
-func TestACrashOnAnsweringEndsTheForwardedCall(t *testing.T) {
+func TestACrashOnAnsweringEndsThePanelsLeg(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
 	e.svc.ringFor.Store(int64(5 * time.Second))
 	tr := e.trunk(t, SipTrunkInput{})
-	if _, err := e.svc.SetRoute(t.Context(), tr.Line, CallRouteInput{Forwarding: true, ForwardTo: "number:+15550199"}); err != nil {
+	p := e.attach(t)
+	e.phone.in <- panickingOffer{newOffer(tr.ID, caller("+15550142"), "x")}
+	if err := e.svc.Claim(t.Context(), p, e.only(t, "ringing").ID, "offer"); err != nil {
 		t.Fatal(err)
 	}
-	dialled := make(chan *pipeLeg, 1)
-	e.phone.onDial = func(context.Context, voice.DialRequest) (voice.Leg, error) {
-		ours, theirs := pair(voice.PCMU, voice.PCMU)
-		dialled <- theirs
-		return ours, nil
-	}
-	e.phone.in <- panickingOffer{newOffer(tr.ID, caller("+15550142"), "x")}
-	ended(t, "the forwarded leg", <-dialled)
+	ended(t, "the panel's leg", (<-e.soft.legs).peer)
 }
 
 func ended(t *testing.T, what string, l *pipeLeg) {
@@ -60,16 +55,14 @@ func TestACrashEndsAnAnsweredCall(t *testing.T) {
 			tr := e.trunk(t, SipTrunkInput{})
 			if voicemail == "false" {
 				e.svc.ringFor.Store(int64(5 * time.Second))
-				if _, err := e.svc.SetRoute(t.Context(), tr.Line, CallRouteInput{Forwarding: true, ForwardTo: "number:+15550199"}); err != nil {
-					t.Fatal(err)
-				}
-				e.phone.onDial = func(context.Context, voice.DialRequest) (voice.Leg, error) {
-					ours, _ := pair(voice.PCMU, voice.PCMU)
-					return ours, nil
-				}
 			}
 			ours, theirs := pair(voice.PCMA, voice.PCMA)
 			e.phone.in <- brokenOffer{newOffer(tr.ID, caller("+15550142"), "x"), brokenLeg{ours}}
+			if voicemail == "false" {
+				if err := e.svc.Claim(t.Context(), e.attach(t), e.only(t, "ringing").ID, "offer"); err != nil {
+					t.Fatal(err)
+				}
+			}
 			ended(t, "the caller's leg", theirs)
 			waitFor(t, "no live call", func() bool { return len(e.svc.Live(nil)) == 0 })
 			if rows, err := e.svc.List(t.Context(), ListInput{}); err != nil || len(rows.Items) != 1 || rows.Items[0].Status == "ringing" {

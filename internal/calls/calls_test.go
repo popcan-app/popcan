@@ -131,13 +131,13 @@ func TestTrunkLifecycle(t *testing.T) {
 		t.Fatalf("%+v %v", line, err)
 	}
 	cfg := e.phone.config()
-	if len(cfg.Trunks) != 1 || cfg.Trunks[0].Password != "pw" || cfg.Trunks[0].Secure || cfg.Endpoint.Listen != "" {
+	if len(cfg.Trunks) != 1 || cfg.Trunks[0].Password != "pw" || cfg.Trunks[0].Secure {
 		t.Fatalf("%+v", cfg)
 	}
 
 	e.set.set(KeyEncryption, "true")
 	e.svc.Apply(ctx)
-	if c := e.phone.config(); c.Trunks[0].Transport != voice.TLS || !c.Trunks[0].Secure || !c.Endpoint.Secure || c.Trunks[0].Port != 0 {
+	if c := e.phone.config(); c.Trunks[0].Transport != voice.TLS || !c.Trunks[0].Secure || c.Trunks[0].Port != 0 {
 		t.Fatalf("encryption not applied: %+v", c)
 	}
 	applied := e.phone.applied
@@ -227,46 +227,21 @@ func TestTrunkInputRefused(t *testing.T) {
 	}
 }
 
-func TestUsersAndRoutes(t *testing.T) {
+func TestVoicemailPerLine(t *testing.T) {
 	t.Parallel()
 	e := setup(t)
 	ctx := t.Context()
 	tr := e.trunk(t, SipTrunkInput{})
-	u, err := e.svc.CreateUser(ctx, "Desk")
-	if err != nil || u.Name != "desk" || len(u.Password) < 20 {
-		t.Fatalf("%+v %v", u, err)
-	}
-	if c := e.phone.config(); c.Endpoint.Listen != ":5060" || len(c.Endpoint.Users) != 1 || c.Endpoint.Users[0].Password != u.Password {
-		t.Fatalf("endpoint: %+v", c.Endpoint)
-	}
-	for _, bad := range []string{"", "a b", "x@y", "a%20b", strings.Repeat("a", 33)} {
-		if _, err := e.svc.CreateUser(ctx, bad); !errors.Is(err, ErrInvalid) {
-			t.Errorf("user %q: %v", bad, err)
+	for _, on := range []bool{false, true} {
+		if r, err := e.svc.SetRoute(ctx, tr.Line, CallRouteInput{Voicemail: on}); err != nil || r.Voicemail != on || !r.Voice {
+			t.Fatalf("%+v %v", r, err)
 		}
-	}
-	if _, err := e.svc.CreateUser(ctx, "desk"); !errors.Is(err, ErrInvalid) {
-		t.Error("duplicate user accepted")
-	}
-	r, err := e.svc.SetRoute(ctx, tr.Line, CallRouteInput{Forwarding: true, ForwardTo: "user:desk", Voicemail: false})
-	if err != nil || r.ForwardTo != "user:desk" || !r.Voice || r.Voicemail {
-		t.Fatalf("%+v %v", r, err)
-	}
-	if r, err = e.svc.SetRoute(ctx, tr.Line, CallRouteInput{Forwarding: true, ForwardTo: "number:+1 (555) 0199", Voicemail: true}); err != nil || r.ForwardTo != "number:+15550199" {
-		t.Fatalf("%+v %v", r, err)
-	}
-	for _, bad := range []string{"user:ghost", "number:abc", "shell:rm", "device:x", "panel:x"} {
-		if _, err := e.svc.SetRoute(ctx, tr.Line, CallRouteInput{ForwardTo: bad}); !errors.Is(err, ErrInvalid) {
-			t.Errorf("target %q: %v", bad, err)
+		if r, err := e.svc.Routes(ctx); err != nil || len(r) != 1 || r[0].Voicemail != on {
+			t.Fatalf("%+v %v", r, err)
 		}
 	}
 	if _, err := e.svc.SetRoute(ctx, "tl_none", CallRouteInput{}); !errors.Is(err, ErrNotFound) {
 		t.Error(err)
-	}
-	if err := e.svc.DeleteUser(ctx, "desk"); err != nil {
-		t.Fatal(err)
-	}
-	if c := e.phone.config(); c.Endpoint.Listen != "" {
-		t.Fatal("endpoint listens without users")
 	}
 }
 
@@ -624,98 +599,6 @@ func TestDialFromSMSOnlyLineRefused(t *testing.T) {
 	defer e.svc.Detach(p)
 	if _, err := e.svc.Dial(t.Context(), p, sms, "+15550142", "o"); !errors.Is(err, ErrNoVoice) {
 		t.Fatal(err)
-	}
-}
-
-func TestForwardToNumber(t *testing.T) {
-	t.Parallel()
-	e := setup(t)
-	e.svc.ringFor.Store(int64(5 * time.Second))
-	tr := e.trunk(t, SipTrunkInput{})
-	if _, err := e.svc.SetRoute(t.Context(), tr.Line, CallRouteInput{Forwarding: true, ForwardTo: "number:+15550199"}); err != nil {
-		t.Fatal(err)
-	}
-	fwd := make(chan *pipeLeg, 1)
-	e.phone.onDial = func(ctx context.Context, r voice.DialRequest) (voice.Leg, error) {
-		ours, theirs := pair(voice.PCMU, voice.PCMU)
-		fwd <- theirs
-		return ours, nil
-	}
-	p, _ := e.svc.Attach()
-	defer e.svc.Detach(p)
-	o := newOffer(tr.ID, caller("+15550142"), "x")
-	e.phone.in <- o
-	far := <-o.answered
-	fl := <-fwd
-	d := e.phone.dialed()
-	if len(d) != 1 || d[0].Account != tr.ID || d[0].To != "+15550199" || d[0].From != "+15550101" {
-		t.Fatalf("%+v", d)
-	}
-	waitFor(t, "active", func() bool { l := e.svc.Live(nil); return len(l) == 1 && l[0].Status == "active" })
-	if err := e.svc.Claim(t.Context(), p, e.svc.Live(nil)[0].ID, "o"); !errors.Is(err, ErrBusy) {
-		t.Fatalf("panel claimed a forwarded call: %v", err)
-	}
-	_ = fl.Hangup(t.Context())
-	<-far.Done()
-	c := e.waitStatus(t, "completed")
-	if c.HandledBy != "number" {
-		t.Fatal(c.HandledBy)
-	}
-}
-
-func TestRingsEndpointUsers(t *testing.T) {
-	t.Parallel()
-	e := setup(t)
-	e.svc.ringFor.Store(int64(5 * time.Second))
-	tr := e.trunk(t, SipTrunkInput{})
-	if _, err := e.svc.CreateUser(t.Context(), "desk"); err != nil {
-		t.Fatal(err)
-	}
-	e.phone.mu.Lock()
-	e.phone.contacts = []voice.Contact{{User: "desk", Transport: voice.UDP}}
-	e.phone.mu.Unlock()
-	desk := make(chan *pipeLeg, 1)
-	e.phone.onDial = func(ctx context.Context, r voice.DialRequest) (voice.Leg, error) {
-		if r.Account != voice.EndpointAccount || r.To != "desk" {
-			return nil, voice.ErrUnknown
-		}
-		ours, theirs := pair(voice.PCMU, voice.PCMU)
-		desk <- theirs
-		return ours, nil
-	}
-	o := newOffer(tr.ID, caller("+15550142"), "x")
-	e.phone.in <- o
-	<-o.answered
-	dl := <-desk
-	_ = dl.Hangup(t.Context())
-	c := e.waitStatus(t, "completed")
-	if c.HandledBy != "user" {
-		t.Fatal(c.HandledBy)
-	}
-}
-
-func TestDeskPhoneCallsOut(t *testing.T) {
-	t.Parallel()
-	e := setup(t)
-	tr := e.trunk(t, SipTrunkInput{})
-	far := make(chan *pipeLeg, 1)
-	e.phone.onDial = func(ctx context.Context, r voice.DialRequest) (voice.Leg, error) {
-		ours, theirs := pair(voice.PCMU, voice.PCMU)
-		far <- theirs
-		return ours, nil
-	}
-	o := newOffer(voice.EndpointAccount, caller("desk"), "+1 555 0142")
-	e.phone.in <- o
-	<-o.answered
-	fl := <-far
-	d := e.phone.dialed()
-	if d[0].Account != tr.ID || d[0].To != "+15550142" {
-		t.Fatalf("%+v", d)
-	}
-	_ = fl.Hangup(t.Context())
-	c := e.waitStatus(t, "completed")
-	if c.Direction != "out" || c.HandledBy != "user" {
-		t.Fatalf("%+v", c)
 	}
 }
 

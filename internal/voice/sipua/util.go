@@ -114,16 +114,6 @@ func transportName(t voice.Transport) string {
 	return strings.ToUpper(string(t))
 }
 
-func voiceTransport(s string) voice.Transport {
-	switch strings.ToUpper(s) {
-	case "TCP":
-		return voice.TCP
-	case "TLS":
-		return voice.TLS
-	}
-	return voice.UDP
-}
-
 func cleanNumber(s string) string {
 	if !voice.ValidToken(s, maxNumber) {
 		return ""

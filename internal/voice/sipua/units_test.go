@@ -7,7 +7,6 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/emiago/sipgo/sip"
 	"github.com/pion/rtp"
@@ -140,127 +139,6 @@ func TestOfferAnswer(t *testing.T) {
 	}
 }
 
-func TestParseCredentials(t *testing.T) {
-	cases := []struct {
-		in   string
-		ok   bool
-		user string
-	}{
-		{`Digest username="desk", realm="r", nonce="n", uri="sip:x", response="abc"`, true, "desk"},
-		{`digest username=desk,realm="r"`, true, "desk"},
-		{`Digest username="a\"b"`, true, `a"b`},
-		{`Digest username="unterminated`, false, ""},
-		{`Basic dXNlcg==`, false, ""},
-		{`Digest username="a", username="b"`, false, ""},
-		{`Digest =x`, false, ""},
-		{`Digest us er="x"`, false, ""},
-		{`Digest ` + strings.Repeat(`a="b", `, 20), false, ""},
-		{strings.Repeat("x", maxAuthHeader+1), false, ""},
-	}
-	for _, c := range cases {
-		got, err := parseCredentials(c.in)
-		if (err == nil) != c.ok || (c.ok && got["username"] != c.user) {
-			t.Errorf("%q: %v %v", c.in, got, err)
-		}
-	}
-}
-
-func authRequest(t *testing.T, s *digestServer, user, pass, nc string, tamper func(map[string]string)) *sip.Request {
-	t.Helper()
-	ch := s.challenge("WWW-Authenticate", false).Value()
-	nonce := between(ch, `nonce="`, `"`)
-	uri := "sip:popcan.test"
-	ha1 := md5hex(user + ":" + s.realm + ":" + pass)
-	ha2 := md5hex("REGISTER:" + uri)
-	f := map[string]string{"username": user, "realm": s.realm, "nonce": nonce, "uri": uri, "nc": nc, "cnonce": "c0ffee", "qop": "auth"}
-	f["response"] = md5hex(ha1 + ":" + nonce + ":" + nc + ":c0ffee:auth:" + ha2)
-	if tamper != nil {
-		tamper(f)
-	}
-	var b strings.Builder
-	b.WriteString("Digest ")
-	for _, k := range []string{"username", "realm", "nonce", "uri", "nc", "cnonce", "qop", "response"} {
-		if v, ok := f[k]; ok {
-			b.WriteString(k + `="` + v + `", `)
-		}
-	}
-	req := sip.NewRequest(sip.REGISTER, sip.Uri{Scheme: "sip", Host: "popcan.test"})
-	req.AppendHeader(sip.NewHeader("Authorization", strings.TrimSuffix(b.String(), ", ")))
-	return req
-}
-
-func between(s, a, b string) string {
-	_, rest, _ := strings.Cut(s, a)
-	v, _, _ := strings.Cut(rest, b)
-	return v
-}
-
-func TestDigestCheck(t *testing.T) {
-	now := time.Unix(1_800_000_000, 0)
-	clock := func() time.Time { return now }
-	users := func(u string) (string, bool) {
-		if u == "desk" {
-			return "pw", true
-		}
-		return "", false
-	}
-	cases := []struct {
-		name   string
-		user   string
-		pass   string
-		tamper func(map[string]string)
-		want   authResult
-	}{
-		{"good", "desk", "pw", nil, authOK},
-		{"wrong password", "desk", "nope", nil, authBad},
-		{"unknown user", "ghost", "pw", nil, authBad},
-		{"wrong realm", "desk", "pw", func(f map[string]string) { f["realm"] = "other" }, authBad},
-		{"unknown nonce", "desk", "pw", func(f map[string]string) { f["nonce"] = "forged" }, authStale},
-		{"bad nc", "desk", "pw", func(f map[string]string) { f["nc"] = "xyz" }, authBad},
-		{"zero nc", "desk", "pw", func(f map[string]string) { f["nc"] = "00000000" }, authBad},
-		{"other qop", "desk", "pw", func(f map[string]string) { f["qop"] = "auth-int" }, authBad},
-		{"short response", "desk", "pw", func(f map[string]string) { f["response"] = "00" }, authBad},
-	}
-	for _, c := range cases {
-		s := newDigestServer("popcan.test", clock)
-		if _, got := s.check(authRequest(t, s, c.user, c.pass, "00000001", c.tamper), "Authorization", users); got != c.want {
-			t.Errorf("%s: %v, want %v", c.name, got, c.want)
-		}
-	}
-
-	s := newDigestServer("popcan.test", clock)
-	req := authRequest(t, s, "desk", "pw", "00000001", nil)
-	if _, got := s.check(req, "Authorization", users); got != authOK {
-		t.Fatalf("first use %v", got)
-	}
-	if _, got := s.check(req, "Authorization", users); got != authStale {
-		t.Fatalf("replay %v", got)
-	}
-	if _, got := s.check(sip.NewRequest(sip.REGISTER, sip.Uri{}), "Authorization", users); got != authMissing {
-		t.Fatalf("missing %v", got)
-	}
-
-	s = newDigestServer("popcan.test", func() time.Time { return now })
-	req = authRequest(t, s, "desk", "pw", "00000001", nil)
-	now = now.Add(nonceTTL + time.Second)
-	if _, got := s.check(req, "Authorization", users); got != authStale {
-		t.Fatalf("expired nonce %v", got)
-	}
-	if safeRealm("a\"b") != defaultRealm || safeRealm("") != defaultRealm || safeRealm("home") != "home" {
-		t.Fatal("realm not made safe")
-	}
-}
-
-func TestDigestNonceCap(t *testing.T) {
-	s := newDigestServer("r", time.Now)
-	for range maxNonces * 3 {
-		s.challenge("WWW-Authenticate", false)
-	}
-	if len(s.nonces) != maxNonces || len(s.order) != maxNonces {
-		t.Fatalf("nonces %d order %d", len(s.nonces), len(s.order))
-	}
-}
-
 func parseReq(t *testing.T, raw string) *sip.Request {
 	t.Helper()
 	m, err := sip.ParseMessage([]byte(raw))
@@ -369,35 +247,6 @@ func TestStatusError(t *testing.T) {
 	for code, want := range cases {
 		if got := statusError(code); !errors.Is(got, want) {
 			t.Errorf("%d: %v, want %v", code, got, want)
-		}
-	}
-}
-
-func TestCleanContact(t *testing.T) {
-	cases := []struct {
-		raw string
-		ok  bool
-	}{
-		{"sip:dev@192.0.2.5:5070;transport=tcp;evil=1", true},
-		{"sips:dev@phone.example.com", true},
-		{"sip:192.0.2.5", true},
-		{"tel:+1555", false},
-		{"sip:dev@bad_host", false},
-	}
-	for _, c := range cases {
-		var u sip.Uri
-		if err := sip.ParseUri(c.raw, &u); err != nil {
-			if c.ok {
-				t.Errorf("%s: parse %v", c.raw, err)
-			}
-			continue
-		}
-		got, ok := cleanContact(u)
-		if ok != c.ok {
-			t.Errorf("%s: ok %v", c.raw, ok)
-		}
-		if ok && got.UriParams.Has("evil") {
-			t.Errorf("%s: params kept", c.raw)
 		}
 	}
 }

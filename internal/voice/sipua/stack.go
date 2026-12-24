@@ -10,8 +10,6 @@ import (
 	"github.com/emiago/sipgo/sip"
 )
 
-const maxConns = 64
-
 func init() {
 	sip.SetDefaultLogger(quiet)
 }
@@ -81,16 +79,6 @@ func (s *stack) serveUDP(c net.PacketConn) {
 	}
 }
 
-func (s *stack) serveTCP(l net.Listener, conf *tls.Config) {
-	l = &limitListener{Listener: l, slots: make(chan struct{}, maxConns)}
-	s.onClose(l.Close)
-	if conf != nil {
-		go func() { _ = s.srv.ServeTLS(tls.NewListener(l, conf)) }()
-		return
-	}
-	go func() { _ = s.srv.ServeTCP(l) }()
-}
-
 func (s *stack) onClose(f func() error) {
 	s.mu.Lock()
 	s.closers = append(s.closers, f)
@@ -106,35 +94,4 @@ func (s *stack) close() {
 		_ = f()
 	}
 	_ = s.ua.Close()
-}
-
-type limitListener struct {
-	net.Listener
-	slots chan struct{}
-}
-
-func (l *limitListener) Accept() (net.Conn, error) {
-	for {
-		c, err := l.Listener.Accept()
-		if err != nil {
-			return nil, err
-		}
-		select {
-		case l.slots <- struct{}{}:
-			return &limitConn{Conn: c, release: func() { <-l.slots }}, nil
-		default:
-			_ = c.Close()
-		}
-	}
-}
-
-type limitConn struct {
-	net.Conn
-	once    sync.Once
-	release func()
-}
-
-func (c *limitConn) Close() error {
-	c.once.Do(c.release)
-	return c.Conn.Close()
 }

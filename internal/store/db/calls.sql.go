@@ -302,43 +302,29 @@ func (q *Queries) CallLogUnheard(ctx context.Context) (int64, error) {
 }
 
 const callRouteGet = `-- name: CallRouteGet :one
-SELECT line_id, forwarding, forward_to, voicemail, updated_at FROM call_routes WHERE line_id = ?
+SELECT line_id, voicemail, updated_at FROM call_routes WHERE line_id = ?
 `
 
 func (q *Queries) CallRouteGet(ctx context.Context, lineID string) (CallRoute, error) {
 	row := q.db.QueryRowContext(ctx, callRouteGet, lineID)
 	var i CallRoute
-	err := row.Scan(
-		&i.LineID,
-		&i.Forwarding,
-		&i.ForwardTo,
-		&i.Voicemail,
-		&i.UpdatedAt,
-	)
+	err := row.Scan(&i.LineID, &i.Voicemail, &i.UpdatedAt)
 	return i, err
 }
 
 const callRouteUpsert = `-- name: CallRouteUpsert :exec
-INSERT INTO call_routes (line_id, forwarding, forward_to, voicemail, updated_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (line_id) DO UPDATE SET forwarding = excluded.forwarding, forward_to = excluded.forward_to, voicemail = excluded.voicemail, updated_at = excluded.updated_at
+INSERT INTO call_routes (line_id, voicemail, updated_at) VALUES (?, ?, ?)
+ON CONFLICT (line_id) DO UPDATE SET voicemail = excluded.voicemail, updated_at = excluded.updated_at
 `
 
 type CallRouteUpsertParams struct {
-	LineID     string
-	Forwarding int64
-	ForwardTo  string
-	Voicemail  int64
-	UpdatedAt  int64
+	LineID    string
+	Voicemail int64
+	UpdatedAt int64
 }
 
 func (q *Queries) CallRouteUpsert(ctx context.Context, arg CallRouteUpsertParams) error {
-	_, err := q.db.ExecContext(ctx, callRouteUpsert,
-		arg.LineID,
-		arg.Forwarding,
-		arg.ForwardTo,
-		arg.Voicemail,
-		arg.UpdatedAt,
-	)
+	_, err := q.db.ExecContext(ctx, callRouteUpsert, arg.LineID, arg.Voicemail, arg.UpdatedAt)
 	return err
 }
 
@@ -491,80 +477,4 @@ func (q *Queries) CallTrunkUpdate(ctx context.Context, arg CallTrunkUpdateParams
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const callUserCount = `-- name: CallUserCount :one
-SELECT COUNT(*) FROM call_users
-`
-
-func (q *Queries) CallUserCount(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, callUserCount)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const callUserDelete = `-- name: CallUserDelete :execrows
-DELETE FROM call_users WHERE name = ?
-`
-
-func (q *Queries) CallUserDelete(ctx context.Context, name string) (int64, error) {
-	result, err := q.db.ExecContext(ctx, callUserDelete, name)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const callUserGet = `-- name: CallUserGet :one
-SELECT name, secret_id, created_at FROM call_users WHERE name = ?
-`
-
-func (q *Queries) CallUserGet(ctx context.Context, name string) (CallUser, error) {
-	row := q.db.QueryRowContext(ctx, callUserGet, name)
-	var i CallUser
-	err := row.Scan(&i.Name, &i.SecretID, &i.CreatedAt)
-	return i, err
-}
-
-const callUserInsert = `-- name: CallUserInsert :exec
-INSERT INTO call_users (name, secret_id, created_at) VALUES (?, ?, ?)
-`
-
-type CallUserInsertParams struct {
-	Name      string
-	SecretID  string
-	CreatedAt int64
-}
-
-func (q *Queries) CallUserInsert(ctx context.Context, arg CallUserInsertParams) error {
-	_, err := q.db.ExecContext(ctx, callUserInsert, arg.Name, arg.SecretID, arg.CreatedAt)
-	return err
-}
-
-const callUserList = `-- name: CallUserList :many
-SELECT name, secret_id, created_at FROM call_users ORDER BY name LIMIT 32
-`
-
-func (q *Queries) CallUserList(ctx context.Context) ([]CallUser, error) {
-	rows, err := q.db.QueryContext(ctx, callUserList)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []CallUser{}
-	for rows.Next() {
-		var i CallUser
-		if err := rows.Scan(&i.Name, &i.SecretID, &i.CreatedAt); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

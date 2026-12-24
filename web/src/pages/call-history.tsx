@@ -154,10 +154,6 @@ export function noteText(n: CallNote | undefined): string | undefined {
       return t("callsp.note.recording")
     case "agent":
       return t("callsp.note.agent")
-    case "user":
-      return t("callsp.note.user")
-    case "number":
-      return t("callsp.note.number")
   }
   return undefined
 }

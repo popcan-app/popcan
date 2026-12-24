@@ -10,11 +10,8 @@ import {
   callNote,
   dialLine,
   emptyTrunk,
-  forwardOptions,
-  listenProblem,
   newLine,
   portProblem,
-  registered,
   routeSummary,
   textSwitch,
   timeMark,
@@ -22,7 +19,6 @@ import {
   trunkInput,
   trunkProblem,
   upsertItems,
-  userProblem,
   voiceLines,
 } from "./calls-model"
 
@@ -41,8 +37,6 @@ function call(p: Partial<CallRecord>): CallRecord {
   }
 }
 
-const labels = { panel: "This panel", agent: "Built-in agent", number: (n: string) => `Number ${n}` }
-
 describe("call rows", () => {
   test("directions", () => {
     expect(callDirection(call({ direction: "out", status: "failed" }))).toBe("outgoing")
@@ -59,8 +53,6 @@ describe("call rows", () => {
     expect(callNote(call({ status: "voicemail" }))).toBe("voicemail")
     expect(callNote(call({ media: { kind: "recording", seconds: 3, peaks: [], heard: false } }))).toBe("recording")
     expect(callNote(call({ handledBy: "agent" }))).toBe("agent")
-    expect(callNote(call({ handledBy: "user" }))).toBe("user")
-    expect(callNote(call({ handledBy: "number" }))).toBe("number")
     expect(callNote(call({ handledBy: "panel" }))).toBeUndefined()
   })
   test("audio path escapes the id", () => {
@@ -115,33 +107,11 @@ describe("agent policies", () => {
   })
 })
 
-describe("routing", () => {
-  const users = [{ name: "desk" }, { name: "kitchen" }]
-  test("forward options list the panel, phones and the agent", () => {
-    expect(forwardOptions(users, "panel", labels).map((o) => o.value)).toEqual([
-      "panel",
-      "user:desk",
-      "user:kitchen",
-      "agent",
-    ])
-    expect(forwardOptions([], "", labels)).toHaveLength(2)
-  })
-  test("an unknown current target stays selectable", () => {
-    const o = forwardOptions(users, "number:+15550100", labels)
-    expect(o.at(-1)).toEqual({ value: "number:+15550100", label: "Number +15550100" })
-    expect(forwardOptions([], "user:gone", labels).at(-1)).toEqual({ value: "user:gone", label: "gone" })
-  })
-  test("summary", () => {
-    const opts = forwardOptions(users, "user:desk", labels)
-    expect(routeSummary(undefined, false, opts)).toEqual({ kind: "none" })
-    const base = { voice: false, forwarding: false, forwardTo: "panel", voicemail: true }
-    expect(routeSummary(base, true, opts)).toEqual({ kind: "noAccount" })
-    expect(routeSummary({ ...base, voice: true }, true, opts)).toEqual({ kind: "panel", voicemail: true })
-    expect(routeSummary({ ...base, voice: true, forwarding: true, forwardTo: "panel" }, true, opts).kind).toBe("panel")
-    expect(
-      routeSummary({ ...base, voice: true, forwarding: true, forwardTo: "user:desk", voicemail: false }, true, opts),
-    ).toEqual({ kind: "forward", to: "desk", voicemail: false })
-  })
+test("what happens to a call on a line", () => {
+  expect(routeSummary(undefined, false)).toBe("none")
+  expect(routeSummary({ voice: false, voicemail: true }, true)).toBe("noAccount")
+  expect(routeSummary({ voice: true, voicemail: true }, true)).toBe("voicemail")
+  expect(routeSummary({ voice: true, voicemail: false }, true)).toBe("panel")
 })
 
 describe("sip account form", () => {
@@ -208,30 +178,7 @@ describe("sip account form", () => {
 })
 
 describe("sip server", () => {
-  test("phone logins", () => {
-    expect(userProblem("Desk", [])).toBeUndefined()
-    expect(userProblem("desk", [{ name: "desk" }])).toBe("taken")
-    expect(userProblem("", [])).toBe("invalid")
-    expect(userProblem("a b", [])).toBe("invalid")
-    expect(userProblem("x".repeat(33), [])).toBe("invalid")
-    expect(userProblem("<script>", [])).toBe("invalid")
-  })
-  test("registered phones", () => {
-    const contact = { expires: 1, secure: false, transport: "udp" as const }
-    expect(
-      registered([
-        { name: "desk", contacts: [contact] },
-        { name: "kitchen", contacts: [] },
-      ]),
-    ).toEqual(["desk"])
-  })
   test("network fields", () => {
-    expect(listenProblem("")).toBe(false)
-    expect(listenProblem(":5060")).toBe(false)
-    expect(listenProblem("0.0.0.0:5060")).toBe(false)
-    expect(listenProblem("[::]:5060")).toBe(false)
-    expect(listenProblem("5060")).toBe(true)
-    expect(listenProblem(":99999")).toBe(true)
     expect(portProblem("20000")).toBe(false)
     for (const bad of ["80", "65536", "20000-20099", "x", ""]) expect(portProblem(bad)).toBe(true)
     expect(addressProblem("")).toBe(false)

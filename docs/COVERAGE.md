@@ -698,8 +698,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | story: Conversation | /numbers | numbers-threads-get, numbers-send | done |
 | story: Phishing | /numbers | numbers-threads-get, numbers-block, settings-put | done |
 | story: Calls | /numbers | calls-list, calls-heard, calls-overview, settings-put | partial |
-| story: Lines | /numbers | numbers-overview, numbers-lines-update, numbers-accounts-create, numbers-lines-release, numbers-usage, calls-overview, calls-routes-set, calls-trunks-create, calls-users-create, settings-put | done |
-| control: Button.onClick | /numbers | numbers-accounts-create, calls-trunks-create, calls-users-create, calls-users-delete | done |
+| story: Lines | /numbers | numbers-overview, numbers-lines-update, numbers-accounts-create, numbers-lines-release, numbers-usage, calls-overview, calls-routes-set, calls-trunks-create, settings-put | done |
+| control: Button.onClick | /numbers | numbers-accounts-create, calls-trunks-create | done |
 | control: Button.onClick: Block number | /numbers | numbers-block | done |
 | control: CallList.onCallBack: Recent calls | /numbers | calls-overview | done |
 | control: CodeCard.onCopy | /numbers | client | done |

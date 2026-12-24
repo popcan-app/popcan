@@ -44,31 +44,6 @@ func FuzzParseCrypto(f *testing.F) {
 	})
 }
 
-func FuzzParseCredentials(f *testing.F) {
-	f.Add(`Digest username="desk", realm="r", nonce="n", uri="sip:x", response="0123456789abcdef0123456789abcdef", qop=auth, nc=00000001, cnonce="c"`)
-	f.Add(`Digest a="\`)
-	f.Add(`Digest a=,,,b="x\"y"`)
-	f.Fuzz(func(t *testing.T, s string) {
-		m, err := parseCredentials(s)
-		if err == nil && len(m) > maxAuthParams {
-			t.Fatalf("%d params", len(m))
-		}
-	})
-}
-
-func FuzzDigestCheck(f *testing.F) {
-	f.Add(`Digest username="desk", realm="popcan", nonce="n", uri="sip:x", response="0123456789abcdef0123456789abcdef", qop=auth, nc=00000001, cnonce="c"`)
-	f.Add(`Digest username="desk", realm="popcan", nonce="n", uri="sip:x", response="0123456789abcdef0123456789abcdef"`)
-	f.Fuzz(func(t *testing.T, s string) {
-		d := newDigestServer("popcan", nowFixed)
-		req := sip.NewRequest(sip.REGISTER, sip.Uri{Scheme: "sip", Host: "popcan.test"})
-		req.AppendHeader(sip.NewHeader("Authorization", s))
-		if _, res := d.check(req, "Authorization", func(string) (string, bool) { return "pw", true }); res == authOK {
-			t.Fatal("forged credentials accepted")
-		}
-	})
-}
-
 func FuzzParseInfoDigit(f *testing.F) {
 	f.Add("application/dtmf-relay", []byte("Signal=5\r\nDuration=160\r\n"))
 	f.Add("application/dtmf", []byte("#"))
@@ -103,11 +78,6 @@ func FuzzInvite(f *testing.F) {
 		}
 		if len(routeSet(req.GetHeaders("Record-Route"), true)) > maxRoutes {
 			t.Fatal("route set not capped")
-		}
-		if c := req.Contact(); c != nil {
-			if u, ok := cleanContact(c.Address); ok && len(u.UriParams) > 1 {
-				t.Fatal("contact params kept")
-			}
 		}
 		number, _ := splitUser(req.Recipient.User)
 		_ = cleanNumber(number)

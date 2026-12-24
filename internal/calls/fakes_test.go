@@ -140,13 +140,12 @@ func (o *fakeOffer) rejection() voice.Rejection {
 }
 
 type fakePhone struct {
-	mu       sync.Mutex
-	cfg      voice.Config
-	applied  int
-	in       chan voice.Offer
-	dials    []voice.DialRequest
-	onDial   func(ctx context.Context, r voice.DialRequest) (voice.Leg, error)
-	contacts []voice.Contact
+	mu      sync.Mutex
+	cfg     voice.Config
+	applied int
+	in      chan voice.Offer
+	dials   []voice.DialRequest
+	onDial  func(ctx context.Context, r voice.DialRequest) (voice.Leg, error)
 }
 
 func newPhone() *fakePhone { return &fakePhone{in: make(chan voice.Offer, 4)} }
@@ -176,12 +175,6 @@ func (p *fakePhone) Registrations() []voice.Registration {
 		out = append(out, voice.Registration{Account: t.ID, State: voice.RegRegistered, At: time.Unix(1_800_000_000, 0)})
 	}
 	return out
-}
-
-func (p *fakePhone) Contacts() []voice.Contact {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.contacts
 }
 
 func (p *fakePhone) Dial(ctx context.Context, r voice.DialRequest) (voice.Leg, error) {
@@ -254,8 +247,6 @@ func (s *settingsFake) Get(_ context.Context, k string) string {
 	switch k {
 	case KeyVoicemail, KeyBlockSpam:
 		return "true"
-	case KeySIPListen:
-		return ":5060"
 	}
 	return ""
 }

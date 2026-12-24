@@ -3237,8 +3237,6 @@
           "handledBy": {
             "enum": [
               "panel",
-              "user",
-              "number",
               "voicemail",
               "agent"
             ],
@@ -3299,12 +3297,6 @@
       "CallRoute": {
         "additionalProperties": false,
         "properties": {
-          "forwardTo": {
-            "type": "string"
-          },
-          "forwarding": {
-            "type": "boolean"
-          },
           "line": {
             "type": "string"
           },
@@ -3317,8 +3309,6 @@
         },
         "required": [
           "line",
-          "forwarding",
-          "forwardTo",
           "voicemail",
           "voice"
         ],
@@ -3327,20 +3317,11 @@
       "CallRouteInput": {
         "additionalProperties": false,
         "properties": {
-          "forwardTo": {
-            "maxLength": 80,
-            "type": "string"
-          },
-          "forwarding": {
-            "type": "boolean"
-          },
           "voicemail": {
             "type": "boolean"
           }
         },
         "required": [
-          "forwarding",
-          "forwardTo",
           "voicemail"
         ],
         "type": "object"
@@ -3397,25 +3378,9 @@
         ],
         "type": "object"
       },
-      "Calls-users-createRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "maxLength": 32,
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
       "CallsOverview": {
         "additionalProperties": false,
         "properties": {
-          "endpoint": {
-            "$ref": "#/components/schemas/SipEndpoint"
-          },
           "live": {
             "items": {
               "$ref": "#/components/schemas/LiveCall"
@@ -3445,19 +3410,11 @@
           "unheard": {
             "format": "int64",
             "type": "integer"
-          },
-          "users": {
-            "items": {
-              "$ref": "#/components/schemas/SipUser"
-            },
-            "type": "array"
           }
         },
         "required": [
           "trunks",
-          "users",
           "routes",
-          "endpoint",
           "live",
           "missed",
           "unheard",
@@ -14090,34 +14047,6 @@
         ],
         "type": "object"
       },
-      "NewSipUser": {
-        "additionalProperties": false,
-        "properties": {
-          "contacts": {
-            "items": {
-              "$ref": "#/components/schemas/SipContact"
-            },
-            "type": "array"
-          },
-          "created": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "password": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "password",
-          "name",
-          "contacts",
-          "created"
-        ],
-        "type": "object"
-      },
       "Numbers-blockRequest": {
         "additionalProperties": false,
         "properties": {
@@ -17368,62 +17297,6 @@
         ],
         "type": "object"
       },
-      "SipContact": {
-        "additionalProperties": false,
-        "properties": {
-          "agent": {
-            "type": "string"
-          },
-          "expires": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "secure": {
-            "type": "boolean"
-          },
-          "transport": {
-            "enum": [
-              "udp",
-              "tcp",
-              "tls"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "transport",
-          "secure",
-          "expires"
-        ],
-        "type": "object"
-      },
-      "SipEndpoint": {
-        "additionalProperties": false,
-        "properties": {
-          "codecs": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "listen": {
-            "type": "string"
-          },
-          "listening": {
-            "type": "boolean"
-          },
-          "secure": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "listen",
-          "listening",
-          "secure",
-          "codecs"
-        ],
-        "type": "object"
-      },
       "SipTrunk": {
         "additionalProperties": false,
         "properties": {
@@ -17556,30 +17429,6 @@
           "name",
           "host",
           "username"
-        ],
-        "type": "object"
-      },
-      "SipUser": {
-        "additionalProperties": false,
-        "properties": {
-          "contacts": {
-            "items": {
-              "$ref": "#/components/schemas/SipContact"
-            },
-            "type": "array"
-          },
-          "created": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "contacts",
-          "created"
         ],
         "type": "object"
       },
@@ -29234,7 +29083,7 @@
             ]
           }
         ],
-        "summary": "SIP accounts, SIP phones, routing per line, calls in progress and counts",
+        "summary": "SIP accounts, voicemail per line, calls in progress and counts",
         "tags": [
           "Calls"
         ]
@@ -29296,7 +29145,7 @@
             ]
           }
         ],
-        "summary": "Set where calls to a line ring and whether voicemail answers",
+        "summary": "Set whether voicemail answers calls to a line",
         "tags": [
           "Calls"
         ]
@@ -29453,102 +29302,6 @@
           }
         ],
         "summary": "Change a SIP account; an empty password keeps the stored one",
-        "tags": [
-          "Calls"
-        ]
-      }
-    },
-    "/api/v1/calls/users": {
-      "post": {
-        "operationId": "calls-users-create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Calls-users-createRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NewSipUser"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "numbers.write"
-            ]
-          }
-        ],
-        "summary": "Add a SIP phone login to the built-in endpoint; the password is shown once",
-        "tags": [
-          "Calls"
-        ]
-      }
-    },
-    "/api/v1/calls/users/{id}": {
-      "delete": {
-        "operationId": "calls-users-delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 64,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "numbers.write"
-            ]
-          }
-        ],
-        "summary": "Remove a SIP phone login",
         "tags": [
           "Calls"
         ]

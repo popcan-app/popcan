@@ -20,23 +20,8 @@ SELECT * FROM call_trunks WHERE line_id = ?;
 SELECT * FROM call_routes WHERE line_id = ?;
 
 -- name: CallRouteUpsert :exec
-INSERT INTO call_routes (line_id, forwarding, forward_to, voicemail, updated_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (line_id) DO UPDATE SET forwarding = excluded.forwarding, forward_to = excluded.forward_to, voicemail = excluded.voicemail, updated_at = excluded.updated_at;
-
--- name: CallUserInsert :exec
-INSERT INTO call_users (name, secret_id, created_at) VALUES (?, ?, ?);
-
--- name: CallUserGet :one
-SELECT * FROM call_users WHERE name = ?;
-
--- name: CallUserList :many
-SELECT * FROM call_users ORDER BY name LIMIT 32;
-
--- name: CallUserCount :one
-SELECT COUNT(*) FROM call_users;
-
--- name: CallUserDelete :execrows
-DELETE FROM call_users WHERE name = ?;
+INSERT INTO call_routes (line_id, voicemail, updated_at) VALUES (?, ?, ?)
+ON CONFLICT (line_id) DO UPDATE SET voicemail = excluded.voicemail, updated_at = excluded.updated_at;
 
 -- name: CallLogInsert :exec
 INSERT INTO tel_calls (id, line_id, peer, direction, status, duration, at, source, handled_by, blocked_reason)

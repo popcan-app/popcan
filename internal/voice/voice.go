@@ -11,7 +11,7 @@ import (
 
 var (
 	ErrInvalid     = errors.New("voice: invalid input")
-	ErrUnknown     = errors.New("voice: unknown account or user")
+	ErrUnknown     = errors.New("voice: unknown account")
 	ErrAuth        = errors.New("voice: credentials rejected")
 	ErrUnreachable = errors.New("voice: peer unreachable")
 	ErrBusy        = errors.New("voice: busy")
@@ -37,7 +37,6 @@ const (
 	FrameDuration = 20 * time.Millisecond
 	MaxCalls      = 8
 	MaxTrunks     = 32
-	MaxUsers      = 32
 	MaxOffers     = 16
 )
 
@@ -48,8 +47,6 @@ const (
 	TCP Transport = "tcp"
 	TLS Transport = "tls"
 )
-
-const EndpointAccount = "endpoint"
 
 type Account struct {
 	ID        string
@@ -64,25 +61,12 @@ type Account struct {
 	Expiry    time.Duration
 }
 
-type User struct {
-	Name     string
-	Password string
-}
-
-type Endpoint struct {
-	Listen string
-	Secure bool
-	Realm  string
-	Users  []User
-}
-
 type Media struct {
 	PublicIP netip.Addr
 }
 
 type Config struct {
 	Trunks   []Account
-	Endpoint Endpoint
 	Media    Media
 	MaxCalls int
 }
@@ -102,14 +86,6 @@ type Registration struct {
 	Error   string
 	At      time.Time
 	Expires time.Time
-}
-
-type Contact struct {
-	User      string
-	Agent     string
-	Transport Transport
-	Secure    bool
-	Expires   time.Time
 }
 
 type Verification string
@@ -172,7 +148,6 @@ type Offer interface {
 type Phone interface {
 	Configure(ctx context.Context, c Config) error
 	Registrations() []Registration
-	Contacts() []Contact
 	Dial(ctx context.Context, r DialRequest) (Leg, error)
 	Incoming() <-chan Offer
 	Close() error
@@ -220,7 +195,7 @@ func ValidHost(s string) bool {
 }
 
 func (c Config) Validate() error {
-	if len(c.Trunks) > MaxTrunks || len(c.Endpoint.Users) > MaxUsers || c.MaxCalls < 0 || c.MaxCalls > 256 {
+	if len(c.Trunks) > MaxTrunks || c.MaxCalls < 0 || c.MaxCalls > 256 {
 		return ErrInvalid
 	}
 	seen := map[string]bool{}
@@ -230,19 +205,12 @@ func (c Config) Validate() error {
 		}
 		seen[a.ID] = true
 	}
-	users := map[string]bool{}
-	for _, u := range c.Endpoint.Users {
-		if !ValidToken(u.Name, 64) || u.Password == "" || len(u.Password) > 256 || users[u.Name] {
-			return ErrInvalid
-		}
-		users[u.Name] = true
-	}
 	return nil
 }
 
 func (a Account) Validate() error {
 	switch {
-	case !ValidToken(a.ID, 64), a.ID == EndpointAccount:
+	case !ValidToken(a.ID, 64):
 	case !ValidHost(a.Host):
 	case a.Port < 0 || a.Port > 65535:
 	case !slices.Contains([]Transport{UDP, TCP, TLS}, a.Transport):

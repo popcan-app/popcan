@@ -53,7 +53,7 @@ type idIn struct {
 }
 
 func Register(s *api.Server, svc *Service) {
-	api.Register(s, op("calls-overview", http.MethodGet, "/api/v1/calls/overview", "SIP accounts, SIP phones, routing per line, calls in progress and counts", "numbers.read"),
+	api.Register(s, op("calls-overview", http.MethodGet, "/api/v1/calls/overview", "SIP accounts, voicemail per line, calls in progress and counts", "numbers.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body CallsOverview }, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
@@ -148,30 +148,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{}{}, apiErr(svc.DeleteTrunk(ctx, in.ID))
 		})
-	api.Register(s, op("calls-users-create", http.MethodPost, "/api/v1/calls/users", "Add a SIP phone login to the built-in endpoint; the password is shown once", "numbers.write"),
-		func(ctx context.Context, in *struct {
-			Body struct {
-				Name string `json:"name" maxLength:"32"`
-			}
-		},
-		) (*struct{ Body NewSipUser }, error) {
-			if err := ownerOnly(ctx); err != nil {
-				return nil, err
-			}
-			u, err := svc.CreateUser(ctx, in.Body.Name)
-			if err != nil {
-				return nil, apiErr(err)
-			}
-			return &struct{ Body NewSipUser }{Body: u}, nil
-		})
-	api.Register(s, op("calls-users-delete", http.MethodDelete, "/api/v1/calls/users/{id}", "Remove a SIP phone login", "numbers.write"),
-		func(ctx context.Context, in *idIn) (*struct{}, error) {
-			if err := ownerOnly(ctx); err != nil {
-				return nil, err
-			}
-			return &struct{}{}, apiErr(svc.DeleteUser(ctx, in.ID))
-		})
-	api.Register(s, op("calls-routes-set", http.MethodPut, "/api/v1/calls/routes/{id}", "Set where calls to a line ring and whether voicemail answers", "numbers.write"),
+	api.Register(s, op("calls-routes-set", http.MethodPut, "/api/v1/calls/routes/{id}", "Set whether voicemail answers calls to a line", "numbers.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"64"`
 			Body CallRouteInput

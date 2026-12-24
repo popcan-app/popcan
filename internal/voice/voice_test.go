@@ -20,7 +20,6 @@ func TestAccountValidate(t *testing.T) {
 		{"ip host", func(a *Account) { a.Host = "192.0.2.1" }, true},
 		{"secure tls", func(a *Account) { a.Secure, a.Transport = true, TLS }, true},
 		{"secure udp", func(a *Account) { a.Secure = true }, false},
-		{"endpoint id", func(a *Account) { a.ID = EndpointAccount }, false},
 		{"empty id", func(a *Account) { a.ID = "" }, false},
 		{"bad host", func(a *Account) { a.Host = "sip example" }, false},
 		{"host injection", func(a *Account) { a.Host = "a.example;transport=tcp" }, false},
@@ -42,7 +41,7 @@ func TestAccountValidate(t *testing.T) {
 }
 
 func TestConfigValidate(t *testing.T) {
-	c := Config{Trunks: []Account{good()}, Endpoint: Endpoint{Users: []User{{Name: "desk", Password: "pw"}}}}
+	c := Config{Trunks: []Account{good()}}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -50,16 +49,6 @@ func TestConfigValidate(t *testing.T) {
 	dup.Trunks = []Account{good(), good()}
 	if dup.Validate() == nil {
 		t.Error("duplicate trunk accepted")
-	}
-	users := c
-	users.Endpoint.Users = []User{{Name: "desk", Password: "a"}, {Name: "desk", Password: "b"}}
-	if users.Validate() == nil {
-		t.Error("duplicate user accepted")
-	}
-	nopw := c
-	nopw.Endpoint.Users = []User{{Name: "desk"}}
-	if nopw.Validate() == nil {
-		t.Error("user without password accepted")
 	}
 	many := Config{}
 	for range MaxTrunks + 1 {

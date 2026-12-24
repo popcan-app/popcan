@@ -21,8 +21,6 @@ type leg struct {
 	digits chan rune
 	done   chan struct{}
 
-	unslotted bool
-
 	mu        sync.Mutex
 	digitsOff bool
 	endOnce   sync.Once
@@ -112,9 +110,7 @@ func (l *leg) end(ctx context.Context, bye bool) {
 		close(l.digits)
 		l.mu.Unlock()
 		l.p.forget(l.dlg)
-		if !l.unslotted {
-			l.p.release()
-		}
+		l.p.release()
 		if bye {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), byeTimeout)
 			defer cancel()
