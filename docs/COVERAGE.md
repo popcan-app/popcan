@@ -420,6 +420,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Show a code kept behind a tap (not in the design, DECISIONS 140) | / | widgets-reveal | done |
 | panel: A widget button with fields asks for them in a form that names the skill, and runs the function with them (not in the design) | / | widgets-tap | done |
 | panel: A widget drawn by a view offers only its declared sizes, says why it is not up to date and opens its big table with search, filters and child rows (not in the design, DECISIONS 149) | / | home-widgets, views-table | done |
+| panel: The address of a widget's picture for a phone: made, shown once, replaced and stopped in the widget's menu; Settings lists all of them (not in the design, DECISIONS 241) | / | widgets-key, widgets-key-create, widgets-key-revoke, tokens-list, tokens-revoke | done |
 | panel: Credit for the weather under widgets that show it (not in the design, DECISIONS 154) | / | views-list | done |
 | panel: Pages that skills draw, as a list with their state (not in the design, DECISIONS 154) | /pages | pages-list | done |
 | panel: A page: text, tables with search, filters, sorting and picked rows, grids, widgets, tabs, pictures (not in the design, DECISIONS 154) | /pages/:skill/:name | pages-get, views-table | done |

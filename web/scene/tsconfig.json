@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["bun", "vite/client"],
+    "tsBuildInfoFile": "../../node_modules/.cache/tsc/scene.tsbuildinfo",
+    "outDir": "../../node_modules/.cache/tsc/scene",
+    "rootDir": ".."
+  },
+  "include": ["*.ts", "../vendor/label/ui/src/**/*.ts", "../vendor/label/ui/src/**/*.tsx"]
+}

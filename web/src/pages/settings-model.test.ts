@@ -68,7 +68,13 @@ test("only lite MCP tokens that may chat have chat rights to pick", () => {
 })
 
 test("tokens split into MCP clients and API tokens, revoked ones hidden", () => {
-  const { mcp, api } = splitTokens([tok("a", ["mcp.use"]), tok("b", ["devices.read"]), tok("c", ["mcp.use"], 5)])
+  const { mcp, api, pictures } = splitTokens([
+    tok("a", ["mcp.use"]),
+    tok("b", ["devices.read"]),
+    tok("c", ["mcp.use"], 5),
+    { ...tok("d", ["widgets.picture"]), widget: "tide" },
+  ])
+  expect(pictures.map((x) => x.id)).toEqual(["d"])
   expect(mcp.map((x) => x.id)).toEqual(["a"])
   expect(api.map((x) => x.id)).toEqual(["b"])
   expect(expiryDays(30)).toEqual([7, 30])

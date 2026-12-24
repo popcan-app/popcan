@@ -118,6 +118,7 @@ export type AdminToken = {
   name: string
   revoked?: number
   scopes: string[]
+  widget?: string
 }
 
 export type AgentChatCardRequest = {
@@ -5952,6 +5953,16 @@ export type WidgetDefinition = {
   version: number
 }
 
+export type WidgetKeyOut = {
+  created?: number
+  exists: boolean
+  /** Shown once */
+  key?: string
+  /** When the key ends if nobody uses it before then */
+  lapses?: number
+  lastUsed?: number
+}
+
 export type WidgetsRevealRequest = {
   /** The block's place in the shown widget */
   block: number
@@ -8513,6 +8524,21 @@ export function widgetsDelete(params: { id: string }, options?: RequestOptions):
   return request<void>("DELETE", `/api/v1/widgets/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
+/** Whether the widget's picture has an address of its own (owner session only) */
+export function widgetsKey(params: { id: string }, options?: RequestOptions): Promise<WidgetKeyOut> {
+  return request<WidgetKeyOut>("GET", `/api/v1/widgets/${encodeURIComponent(String(params.id))}/key`, undefined, undefined, options)
+}
+
+/** Make the key of a widget's picture and show it once; the key before it stops working (owner session only) */
+export function widgetsKeyCreate(params: { id: string }, options?: RequestOptions): Promise<WidgetKeyOut> {
+  return request<WidgetKeyOut>("POST", `/api/v1/widgets/${encodeURIComponent(String(params.id))}/key`, undefined, undefined, options)
+}
+
+/** Stop the address of a widget's picture (owner session only) */
+export function widgetsKeyRevoke(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/widgets/${encodeURIComponent(String(params.id))}/key`, undefined, undefined, options)
+}
+
 /** Change a widget's size, tone, position or visibility */
 export function widgetsLayout(params: { id: string }, body: Layout, options?: RequestOptions): Promise<Widget> {
   return request<Widget>("PUT", `/api/v1/widgets/${encodeURIComponent(String(params.id))}/layout`, undefined, body, options)
@@ -8523,9 +8549,14 @@ export function widgetsList(options?: RequestOptions): Promise<Widget[]> {
   return request<Widget[]>("GET", `/api/v1/widgets`, undefined, undefined, options)
 }
 
+/** A widget as a PNG for home-screen apps that show an address */
+export function widgetsPicture(params: { id: string; platform: "android" | "ios"; size: "s" | "m" | "l"; key?: string; scale?: number; theme?: "light" | "dark" }, options?: RequestOptions): Promise<string> {
+  return request<string>("GET", `/api/v1/widgets/${encodeURIComponent(String(params.id))}/render.png`, { "platform": params.platform, "size": params.size, "key": params.key, "scale": params.scale, "theme": params.theme }, undefined, options)
+}
+
 /** A widget drawn for a phone's home screen in one size, with the links its presses open */
-export function widgetsRender(params: { id: string; platform: "android" | "ios"; size: "s" | "m" | "l" }, options?: RequestOptions): Promise<PhoneSnapshot> {
-  return request<PhoneSnapshot>("GET", `/api/v1/widgets/${encodeURIComponent(String(params.id))}/render`, { "platform": params.platform, "size": params.size }, undefined, options)
+export function widgetsRender(params: { id: string; platform: "android" | "ios"; size: "s" | "m" | "l"; key?: string }, options?: RequestOptions): Promise<PhoneSnapshot> {
+  return request<PhoneSnapshot>("GET", `/api/v1/widgets/${encodeURIComponent(String(params.id))}/render`, { "platform": params.platform, "size": params.size, "key": params.key }, undefined, options)
 }
 
 /** Show the secret of a widget's reveal block (owner session only) */

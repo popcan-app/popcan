@@ -116,6 +116,7 @@ type ApiToken struct {
 	Cards      int64
 	Mode       string
 	ChatRights string
+	Widget     sql.NullString
 }
 
 type AppAccessChoice struct {

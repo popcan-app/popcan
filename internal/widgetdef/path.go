@@ -14,9 +14,10 @@ const (
 	maxPathNumber = 10_000
 )
 
-type pathCommand struct {
-	c byte
-	v []float64
+// PathCommand is one command of SVG path data: its letter, as written, and its numbers.
+type PathCommand struct {
+	C byte
+	V []float64
 }
 
 var pathArity = map[byte]int{'m': 2, 'l': 2, 'h': 1, 'v': 1, 'c': 6, 's': 4, 'q': 4, 't': 2, 'a': 7, 'z': 0}
@@ -42,11 +43,13 @@ func pathCommandLetter(d string, i int) bool {
 	return ok
 }
 
-func parsePath(d string, chars, commands int) []pathCommand {
+// ParsePath reads SVG path data the way the kit's face/path.ts does; nil for anything the kit would not draw or that is
+// over a limit. Numbers are within ±10000 and the first command is a move.
+func ParsePath(d string, chars, commands int) []PathCommand {
 	if len(d) > chars {
 		return nil
 	}
-	var out []pathCommand
+	var out []PathCommand
 	i := 0
 	skip := func() {
 		for i < len(d) && pathSpace(d[i]) {
@@ -130,7 +133,7 @@ func parsePath(d string, chars, commands int) []pathCommand {
 			if !first && low == 'm' {
 				c = letter - 'm' + 'l'
 			}
-			out = append(out, pathCommand{c, v})
+			out = append(out, PathCommand{c, v})
 			if len(out) > commands {
 				return nil
 			}
@@ -165,17 +168,17 @@ func fixedPath(v float64) string {
 	return s
 }
 
-func formatPath(cmds []pathCommand) string {
+func formatPath(cmds []PathCommand) string {
 	var out strings.Builder
 	var prev byte
 	last := ""
 	for _, cmd := range cmds {
-		again := cmd.c == prev && lower(cmd.c) != 'm' && len(cmd.v) > 0
+		again := cmd.C == prev && lower(cmd.C) != 'm' && len(cmd.V) > 0
 		if !again {
-			out.WriteByte(cmd.c)
+			out.WriteByte(cmd.C)
 			last = ""
 		}
-		for _, x := range cmd.v {
+		for _, x := range cmd.V {
 			s := fixedPath(x)
 			if last != "" && !strings.HasPrefix(s, "-") && (!strings.HasPrefix(s, ".") || !strings.Contains(last, ".")) {
 				out.WriteByte(' ')
@@ -183,7 +186,7 @@ func formatPath(cmds []pathCommand) string {
 			out.WriteString(s)
 			last = s
 		}
-		prev = cmd.c
+		prev = cmd.C
 	}
 	return out.String()
 }
@@ -191,7 +194,7 @@ func formatPath(cmds []pathCommand) string {
 // CleanPath reads SVG path data the way the kit's face/path.ts does and writes it again with two decimals; ok is
 // false for anything the kit would not draw.
 func CleanPath(d string) (string, bool) {
-	cmds := parsePath(d, MaxDrawChars, MaxDrawChars/2)
+	cmds := ParsePath(d, MaxDrawChars, MaxDrawChars/2)
 	if len(cmds) == 0 {
 		return "", false
 	}

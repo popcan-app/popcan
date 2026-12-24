@@ -80,26 +80,7 @@ func Register(s *api.Server, svc *Service) {
 				Body         widgetdef.Secret
 			}{"no-store", v}, nil
 		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "widgets-render", Method: http.MethodGet, Path: "/api/v1/widgets/{id}/render", Summary: "A widget drawn for a phone's home screen in one size, with the links its presses open", Tags: tags}, "widgets.read"),
-		func(ctx context.Context, in *struct {
-			ID       string `path:"id" maxLength:"48"`
-			Platform string `query:"platform" required:"true" enum:"android,ios"`
-			Size     string `query:"size" required:"true" enum:"s,m,l"`
-		},
-		) (*struct {
-			CacheControl string `header:"Cache-Control"`
-			Body         PhoneSnapshot
-		}, error,
-		) {
-			v, err := svc.Render(ctx, in.ID, in.Platform, in.Size)
-			if err != nil {
-				return nil, apiErr(err)
-			}
-			return &struct {
-				CacheControl string `header:"Cache-Control"`
-				Body         PhoneSnapshot
-			}{"no-store", v}, nil
-		})
+	registerPictures(s, svc)
 	s.Mux.Handle("GET /api/v1/widgets/events", s.Raw("widgets.read", svc.stream))
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "widgets-tap", Method: http.MethodPost, Path: "/api/v1/widgets/{id}/tap", Summary: "Do what the owner pressed on a widget, once for a key (owner session only)", Tags: tags, MaxBodyBytes: 64 << 10}, "widgets.write"),
 		func(ctx context.Context, in *struct {

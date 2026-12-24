@@ -46,6 +46,7 @@ import {
   ChevronRight,
   Eye,
   HardDrive,
+  Image,
   KeyRound,
   LayoutGrid,
   MessageCircle,
@@ -112,6 +113,7 @@ import {
   type TapNotice,
   type WidgetTarget,
 } from "./home-model"
+import { WidgetPictureDialog } from "./widget-picture"
 
 const zone: ZoneOffset = (ms) => -new Date(ms).getTimezoneOffset()
 
@@ -162,6 +164,7 @@ interface Handlers {
   onPress: (pressed: Pressed) => void
   onReveal: (w: HomeWidget, path: string) => void
   onTable: (table: ViewTableRef) => void
+  onPicture: (w: HomeWidget) => void
 }
 
 function askForWidget() {
@@ -290,6 +293,7 @@ function Widget({
   onPress,
   onReveal,
   onTable,
+  onPicture,
   now,
 }: {
   w: HomeWidget
@@ -354,6 +358,12 @@ function Widget({
         >
           <Table2 aria-hidden />
           {t("home.widget.openTable")}
+        </DropdownMenuItem>
+      )}
+      {!w.builtin && (
+        <DropdownMenuItem onSelect={() => onPicture(w)}>
+          <Image aria-hidden />
+          {t("home.picture.menu")}
         </DropdownMenuItem>
       )}
     </WidgetLookMenu>
@@ -687,6 +697,7 @@ export default function Page() {
   useHideInBackground(() => taps.hide())
   const [local, setLocal] = useState<{ base: HomeWidgets | undefined; value: HomeWidgets } | null>(null)
   const [arrange, setArrange] = useState(false)
+  const [picture, setPicture] = useState<HomeWidget>()
   const [saveFailed, setSaveFailed] = useState(false)
   const [notice, setNotice] = useState<TapNotice>()
   const [shot, setShot] = useState<ShotView>()
@@ -861,6 +872,7 @@ export default function Page() {
                     onPress={onPress}
                     onReveal={(...args) => void reveal(...args)}
                     onTable={setTable}
+                    onPicture={setPicture}
                   />
                 ))}
                 {arrange && <AddWidgetTile {...kitProps.addWidgetTile} onClick={askForWidget} />}
@@ -893,6 +905,7 @@ export default function Page() {
         </div>
       </div>
       <ShotDialog shot={shot} onClose={() => setShot(undefined)} />
+      <WidgetPictureDialog w={picture} now={now} onClose={() => setPicture(undefined)} />
       <ViewTableDialog of={table} onClose={() => setTable(undefined)} />
       <ActionDialog
         target={form?.target}

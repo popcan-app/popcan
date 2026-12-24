@@ -42,6 +42,7 @@ import (
 	"github.com/popcan-app/popcan/internal/weather"
 	"github.com/popcan-app/popcan/internal/webhooks"
 	"github.com/popcan-app/popcan/internal/widgetdef"
+	"github.com/popcan-app/popcan/internal/widgetimage"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
@@ -171,6 +172,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 		return widgets.MakerName(owner)
 	})
+	ag.Widgets.SetPictures(widgetimage.New(ag.Assets.Shown), a.Auth)
 	widgets.Register(a.API, ag.Widgets)
 	if a.Surfaces.Home != nil {
 		a.Surfaces.Home.Add(ag.Widgets.Home())

@@ -10,6 +10,8 @@ Images that agents and skills store for widgets and Wallet items, content-addres
 - HTTP: `GET /media/{sha256}` (and `HEAD`) needs `widgets.read` or the owner's session cookie (the panel's `<img>` sends it; same-origin, so the panel's `img-src 'self'` allows it). The answer has the stored `Content-Type`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `Cross-Origin-Resource-Policy: same-origin` and `Cache-Control: private, max-age=31536000, immutable` with `"<id>.1"` as `ETag` (the suffix keeps a browser that cached a crop under the plain id before migration 00309 from revalidating it, DECISIONS 181); anything that is not a stored id is a 404.
 - Backups do not hold `<data>/assets` yet (docs/QUESTIONS.md); after a restore the images are missing and the sweep drops their rows.
 
+`Shown(src)` answers the bytes behind `/media/<id>` and `/media/<id>/blur` to code that draws a widget itself (`internal/widgetimage`).
+
 `FuzzNormalize` is the fuzz target.
 
 `OwnerAssets` counts an owner's assets and `DeleteOwner` removes the ones no other owner uses, for Delete integration (DECISIONS 129).

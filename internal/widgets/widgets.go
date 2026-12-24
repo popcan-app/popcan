@@ -15,6 +15,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/widgetdef"
+	"github.com/popcan-app/popcan/internal/widgetimage"
 )
 
 var (
@@ -223,6 +224,10 @@ type Service struct {
 	seen   func(slug, id string)
 	paused func(ctx context.Context, slug string) bool
 	redraw func(slug string)
+
+	pictures *widgetimage.Renderer
+	keys     Keys
+	pace     pace
 
 	drawable func(ctx context.Context, slug, id string) error
 }

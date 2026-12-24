@@ -50,9 +50,15 @@ export function cleanable(items: readonly ApiCleanupItem[]): ApiCleanupItem[] {
   return items.filter((it) => it.count > 0)
 }
 
-export function splitTokens(tokens: readonly AdminToken[]): { mcp: AdminToken[]; api: AdminToken[] } {
-  const live = tokens.filter((x) => !x.revoked)
+export function splitTokens(tokens: readonly AdminToken[]): {
+  mcp: AdminToken[]
+  api: AdminToken[]
+  pictures: AdminToken[]
+} {
+  const all = tokens.filter((x) => !x.revoked)
+  const live = all.filter((x) => !x.widget)
   return {
+    pictures: all.filter((x) => x.widget),
     mcp: live.filter((x) => x.scopes.includes(MCP_SCOPE)),
     api: live.filter((x) => !x.scopes.includes(MCP_SCOPE)),
   }

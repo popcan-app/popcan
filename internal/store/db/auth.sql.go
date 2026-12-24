@@ -142,6 +142,33 @@ func (q *Queries) CreateSetupToken(ctx context.Context, arg CreateSetupTokenPara
 	return err
 }
 
+const createWidgetKey = `-- name: CreateWidgetKey :exec
+INSERT INTO api_tokens (id, name, token_hash, scopes, created_at, expires_at, mode, widget) VALUES (?, ?, ?, ?, ?, ?, 'lite', ?)
+`
+
+type CreateWidgetKeyParams struct {
+	ID        string
+	Name      string
+	TokenHash string
+	Scopes    string
+	CreatedAt int64
+	ExpiresAt sql.NullInt64
+	Widget    sql.NullString
+}
+
+func (q *Queries) CreateWidgetKey(ctx context.Context, arg CreateWidgetKeyParams) error {
+	_, err := q.db.ExecContext(ctx, createWidgetKey,
+		arg.ID,
+		arg.Name,
+		arg.TokenHash,
+		arg.Scopes,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+		arg.Widget,
+	)
+	return err
+}
+
 const deleteAllSessions = `-- name: DeleteAllSessions :exec
 DELETE FROM sessions
 `
@@ -187,6 +214,20 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash string) error {
 	return err
 }
 
+const deleteWidgetKeys = `-- name: DeleteWidgetKeys :exec
+DELETE FROM api_tokens WHERE widget = ? AND id != ?2
+`
+
+type DeleteWidgetKeysParams struct {
+	Widget sql.NullString
+	Keep   string
+}
+
+func (q *Queries) DeleteWidgetKeys(ctx context.Context, arg DeleteWidgetKeysParams) error {
+	_, err := q.db.ExecContext(ctx, deleteWidgetKeys, arg.Widget, arg.Keep)
+	return err
+}
+
 const extendSession = `-- name: ExtendSession :execrows
 UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at > ?
 `
@@ -206,7 +247,7 @@ func (q *Queries) ExtendSession(ctx context.Context, arg ExtendSessionParams) (i
 }
 
 const getAPIToken = `-- name: GetAPIToken :one
-SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards, mode, chat_rights FROM api_tokens WHERE id = ? AND revoked_at IS NULL
+SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards, mode, chat_rights, widget FROM api_tokens WHERE id = ? AND revoked_at IS NULL
 `
 
 func (q *Queries) GetAPIToken(ctx context.Context, id string) (ApiToken, error) {
@@ -225,12 +266,13 @@ func (q *Queries) GetAPIToken(ctx context.Context, id string) (ApiToken, error) 
 		&i.Cards,
 		&i.Mode,
 		&i.ChatRights,
+		&i.Widget,
 	)
 	return i, err
 }
 
 const getAPITokenByHash = `-- name: GetAPITokenByHash :one
-SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards, mode, chat_rights FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL
+SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards, mode, chat_rights, widget FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL
 `
 
 func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash string) (ApiToken, error) {
@@ -249,6 +291,7 @@ func (q *Queries) GetAPITokenByHash(ctx context.Context, tokenHash string) (ApiT
 		&i.Cards,
 		&i.Mode,
 		&i.ChatRights,
+		&i.Widget,
 	)
 	return i, err
 }
@@ -287,7 +330,7 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash string) (Session, er
 }
 
 const listAPITokens = `-- name: ListAPITokens :many
-SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards, mode, chat_rights FROM api_tokens ORDER BY created_at DESC, id
+SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards, mode, chat_rights, widget FROM api_tokens ORDER BY created_at DESC, id
 `
 
 func (q *Queries) ListAPITokens(ctx context.Context) ([]ApiToken, error) {
@@ -312,6 +355,7 @@ func (q *Queries) ListAPITokens(ctx context.Context) ([]ApiToken, error) {
 			&i.Cards,
 			&i.Mode,
 			&i.ChatRights,
+			&i.Widget,
 		); err != nil {
 			return nil, err
 		}
@@ -437,7 +481,7 @@ func (q *Queries) RevokeAPIToken(ctx context.Context, arg RevokeAPITokenParams) 
 }
 
 const setAPITokenAutonomous = `-- name: SetAPITokenAutonomous :execrows
-UPDATE api_tokens SET autonomous = ? WHERE id = ? AND revoked_at IS NULL
+UPDATE api_tokens SET autonomous = ? WHERE id = ? AND revoked_at IS NULL AND widget IS NULL
 `
 
 type SetAPITokenAutonomousParams struct {
@@ -454,7 +498,7 @@ func (q *Queries) SetAPITokenAutonomous(ctx context.Context, arg SetAPITokenAuto
 }
 
 const setAPITokenCards = `-- name: SetAPITokenCards :execrows
-UPDATE api_tokens SET cards = ? WHERE id = ? AND revoked_at IS NULL
+UPDATE api_tokens SET cards = ? WHERE id = ? AND revoked_at IS NULL AND widget IS NULL
 `
 
 type SetAPITokenCardsParams struct {
@@ -471,7 +515,7 @@ func (q *Queries) SetAPITokenCards(ctx context.Context, arg SetAPITokenCardsPara
 }
 
 const setAPITokenChatRights = `-- name: SetAPITokenChatRights :execrows
-UPDATE api_tokens SET chat_rights = ? WHERE id = ? AND revoked_at IS NULL
+UPDATE api_tokens SET chat_rights = ? WHERE id = ? AND revoked_at IS NULL AND widget IS NULL
 `
 
 type SetAPITokenChatRightsParams struct {
@@ -488,7 +532,7 @@ func (q *Queries) SetAPITokenChatRights(ctx context.Context, arg SetAPITokenChat
 }
 
 const setAPITokenMode = `-- name: SetAPITokenMode :execrows
-UPDATE api_tokens SET mode = ? WHERE id = ? AND revoked_at IS NULL
+UPDATE api_tokens SET mode = ? WHERE id = ? AND revoked_at IS NULL AND widget IS NULL
 `
 
 type SetAPITokenModeParams struct {
@@ -577,4 +621,44 @@ type UpdatePasskeyCredentialParams struct {
 func (q *Queries) UpdatePasskeyCredential(ctx context.Context, arg UpdatePasskeyCredentialParams) error {
 	_, err := q.db.ExecContext(ctx, updatePasskeyCredential, arg.Credential, arg.LastUsedAt, arg.ID)
 	return err
+}
+
+const useWidgetKey = `-- name: UseWidgetKey :exec
+UPDATE api_tokens SET last_used_at = ?, expires_at = ? WHERE id = ?
+`
+
+type UseWidgetKeyParams struct {
+	LastUsedAt sql.NullInt64
+	ExpiresAt  sql.NullInt64
+	ID         string
+}
+
+func (q *Queries) UseWidgetKey(ctx context.Context, arg UseWidgetKeyParams) error {
+	_, err := q.db.ExecContext(ctx, useWidgetKey, arg.LastUsedAt, arg.ExpiresAt, arg.ID)
+	return err
+}
+
+const widgetKey = `-- name: WidgetKey :one
+SELECT id, name, token_hash, scopes, created_at, last_used_at, revoked_at, expires_at, autonomous, cards, mode, chat_rights, widget FROM api_tokens WHERE widget = ? AND revoked_at IS NULL ORDER BY created_at DESC, id LIMIT 1
+`
+
+func (q *Queries) WidgetKey(ctx context.Context, widget sql.NullString) (ApiToken, error) {
+	row := q.db.QueryRowContext(ctx, widgetKey, widget)
+	var i ApiToken
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.TokenHash,
+		&i.Scopes,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+		&i.ExpiresAt,
+		&i.Autonomous,
+		&i.Cards,
+		&i.Mode,
+		&i.ChatRights,
+		&i.Widget,
+	)
+	return i, err
 }

@@ -471,3 +471,17 @@ func (s *Service) DeleteOwner(ctx context.Context, owner string) error {
 	}
 	return nil
 }
+
+// Shown is the bytes behind an address of this package: a photo, or its blurred copy.
+func (s *Service) Shown(ctx context.Context, src string) ([]byte, error) {
+	id, ok := strings.CutPrefix(src, Path)
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if id, ok := strings.CutSuffix(id, "/blur"); ok {
+		g, err := s.Glass(ctx, id)
+		return g.JPEG, err
+	}
+	_, b, err := s.Read(ctx, id)
+	return b, err
+}

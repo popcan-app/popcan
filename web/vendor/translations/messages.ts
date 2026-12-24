@@ -2331,6 +2331,28 @@ export type MessageKey =
   | "home.empty.action"
   | "home.hidden.title"
   | "home.needs.none"
+  | "home.picture.address"
+  | "home.picture.failed"
+  | "home.picture.hint"
+  | "home.picture.idle"
+  | "home.picture.lasting"
+  | "home.picture.make"
+  | "home.picture.menu"
+  | "home.picture.none"
+  | "home.picture.once"
+  | "home.picture.phone"
+  | "home.picture.replace"
+  | "home.picture.replaceNote"
+  | "home.picture.scale"
+  | "home.picture.size"
+  | "home.picture.stop"
+  | "home.picture.stopQuestion"
+  | "home.picture.theme.dark"
+  | "home.picture.theme.light"
+  | "home.picture.themeLabel"
+  | "home.picture.title"
+  | "home.picture.used"
+  | "home.picture.usedLasting"
   | "home.run.failed"
   | "home.run.started"
   | "home.saveFailed"
@@ -3481,6 +3503,8 @@ export type MessageKey =
   | "settings.access.mode.title"
   | "settings.access.origins.description"
   | "settings.access.origins.label"
+  | "settings.access.pictures.hint"
+  | "settings.access.pictures.title"
   | "settings.access.rpm.description"
   | "settings.access.rpm.label"
   | "settings.access.tokens.new"
@@ -3885,6 +3909,7 @@ export type MessageKey =
   | "settings.panel.scope.usage.read"
   | "settings.panel.scope.wallet.read"
   | "settings.panel.scope.wallet.write"
+  | "settings.panel.scope.widgets.picture"
   | "settings.panel.scope.widgets.read"
   | "settings.panel.scope.widgets.write"
   | "settings.panel.security.codes.once"
@@ -7447,6 +7472,10 @@ export interface MessageArgs {
   "home.builtin.backups.last.kept": { count: string | number }
   "home.builtin.inbox.needs.caption": { unread: string | number }
   "home.builtin.news.latest.caption": { unread: string | number }
+  "home.picture.idle": { time: string | number }
+  "home.picture.title": { title: string | number }
+  "home.picture.used": { time: string | number; until: string | number }
+  "home.picture.usedLasting": { time: string | number }
   "home.run.failed": { name: string | number }
   "home.run.started": { name: string | number }
   "home.server.uptimeHours": { hours: number }

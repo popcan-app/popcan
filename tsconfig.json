@@ -1,1 +1,1 @@
-{ "files": [], "references": [{ "path": "./web" }, { "path": "./scripts" }] }
+{ "files": [], "references": [{ "path": "./web" }, { "path": "./web/scene" }, { "path": "./scripts" }] }

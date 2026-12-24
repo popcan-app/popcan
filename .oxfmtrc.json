@@ -19,6 +19,7 @@
     "internal/scripthost/runner/bundle/**",
     "web/src/api/openapi.json",
     "internal/widgetdef/testdata/path-vectors.json",
+    "internal/widgetimage/testdata/**",
     "docs/COVERAGE.md"
   ]
 }

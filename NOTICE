@@ -92,6 +92,18 @@ from the maintainer's prompts, cut into shapes and traced to outlines.
 The character widths in web/vendor/label/ui/src/components/widgets/face/widths.ts are
 numbers measured from Geist, Inter and Roboto; no part of a font is included.
 
+The popcan binary holds four fonts from internal/widgetimage/fonts, unmodified, for
+the pictures of widgets. Under the SIL Open Font License 1.1, texts in
+LICENSES/OFL-1.1.txt: Geist (https://github.com/vercel/geist-font, Copyright 2024 The
+Geist Project Authors), Noto Emoji (https://github.com/googlefonts/noto-emoji,
+Copyright 2013 Google LLC) and NanumGothic (Copyright (c) 2010, NHN Corporation, with
+Reserved Font Name Nanum, Naver Nanum, NanumGothic, Naver NanumGothic, NanumMyeongjo,
+Naver NanumMyeongjo, NanumBrush, Naver NanumBrush, NanumPen, Naver NanumPen). Under the
+Apache License 2.0 (LICENSES/Apache-2.0.txt): Droid Sans Fallback
+(https://android.googlesource.com/platform/frameworks/base, Copyright The Android Open
+Source Project). internal/widgetimage/scene.gen.js is built from web/vendor/label, the
+icons and the colour conversion named above included.
+
 The image also ships the TypeScript 7 compiler (https://github.com/microsoft/TypeScript,
 Apache-2.0, Copyright Microsoft Corporation) as /usr/local/lib/popcan/typescript/tsc
 with its library declarations, a separate program Popcan runs to type check

@@ -321,13 +321,17 @@ function tokenRows(list: readonly AdminToken[]) {
 export function Access({ s, now, guarded }: { s: Settings; now: number; guarded: Guarded }) {
   const tokens = useQuery("settings-tokens", () => tokensList())
   const caps: CapabilityDef[] = useMemo(() => capabilityDefs(), [])
+  const pictureCaps: CapabilityDef[] = useMemo(
+    () => [{ id: "widgets.picture", label: t("settings.panel.scope.widgets.picture"), group: "widgets", risky: false }],
+    [],
+  )
   const [dialog, setDialog] = useState<null | "mcp" | "api">(null)
   const [mode, setMode] = useState(NEW_TOKEN_MODE)
   const [mcpPicked, setMcpPicked] = useState(false)
   const [created, setCreated] = useState<CreatedToken | null>(null)
   const [pending, setPending] = useState(false)
   const [copied, setCopied] = useState(false)
-  const { mcp, api } = splitTokens(tokens.data ?? [])
+  const { mcp, api, pictures } = splitTokens(tokens.data ?? [])
   const maxDays = Number(s.get("access.tokenMaxDays")) || 30
   const expiry = expiryDays(maxDays).map((d) => ({ value: String(d), label: t("settings.option.days", { count: d }) }))
   const close = () => {
@@ -341,12 +345,12 @@ export function Access({ s, now, guarded }: { s: Settings; now: number; guarded:
     setMcpPicked(kind === "mcp")
     setDialog(kind)
   }
-  const list = (rows: readonly AdminToken[], label?: string) => (
+  const list = (rows: readonly AdminToken[], label?: string, capabilities = caps) => (
     <TokenList
       {...kitProps.tokenList}
       label={label}
       tokens={tokenRows(rows)}
-      capabilities={caps}
+      capabilities={capabilities}
       now={now}
       loading={tokens.loading && !tokens.data}
       error={tokens.error ? t("app.error") : undefined}
@@ -409,6 +413,12 @@ export function Access({ s, now, guarded }: { s: Settings; now: number; guarded:
           </Button>
         </SettingsAction>
       </SettingsGroup>
+      {pictures.length > 0 && (
+        <SettingsGroup title={t("settings.access.pictures.title")}>
+          {list(pictures, t("settings.access.pictures.title"), pictureCaps)}
+          <SettingsNote>{t("settings.access.pictures.hint")}</SettingsNote>
+        </SettingsGroup>
+      )}
       <TokenModes tokens={[...mcp, ...api]} reload={tokens.reload} />
       <SettingsGroup title={t("settings.access.limits.title")}>
         <SettingsRow

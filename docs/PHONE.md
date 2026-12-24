@@ -12,9 +12,15 @@ every resolve answer with `phone.DecodeResolved`.
 The phone app uses the owner's session, as the panel does. A token with `widgets.read` may read snapshots too; it can
 never press anything (`widgets-tap` is the owner's session only). Lite tokens get no widgets.
 
+An app that can only ask for an address (KWGT, Scriptable) uses the key of one widget, `pcw_…`, which the owner makes in
+the widget's menu on the Overview (DECISIONS 241). It is sent as `Authorization: Bearer pcw_…` or as `key=` in the
+address, opens the snapshot and the picture of that widget and nothing else, and ends when nobody uses it for as long as
+a new token may live (Settings, Access). A key may ask 30 times at once and then every 2 seconds; more is `429` with
+`Retry-After`.
+
 ## Snapshot
 
-`GET /api/v1/widgets/{id}/render?platform=android|ios&size=s|m|l` (`widgets-render`, `widgets.read`, `no-store`):
+`GET /api/v1/widgets/{id}/render?platform=android|ios&size=s|m|l` (`widgets-render`, `widgets.read`, `private, no-store`):
 
 ```json
 {"v":1,"id":"scan-docs","rev":"4f0c2a9d1b7e3c55","version":1766212800,"ttl":1800,"platform":"android","size":"s",
@@ -39,6 +45,22 @@ never press anything (`widgets-tap` is the owner's session only). Lite tokens ge
 - `taps` names the action id of everything that can be pressed, by its place in the tree, as `home-widgets` does:
   a dotted path with list indexes as numbers (`face.buttons.0`, `blocks.3`) and `#<item id>` for an item. A widget
   with more than 256 presses (`phone.MaxTaps`), or whose answer the contract would refuse otherwise, is `422`.
+
+## Picture
+
+`GET /api/v1/widgets/{id}/render.png?platform=android|ios&size=s|m|l&scale=1..4&theme=light|dark`
+(`widgets-picture`, `widgets.read`) is the same snapshot as a PNG of `frame` times `scale` pixels (`scale` is 2 and `theme`
+is light when absent). An Android picture has round corners, an iPhone one is square. A picture has no presses.
+`Cache-Control` is `private, no-cache`. When too many pictures are being drawn the answer is `503` with `Retry-After`.
+
+## Learning of a change
+
+- **While the app is open**: `GET /api/v1/widgets/events` with the owner's session as a bearer token. `changed` has no
+  content and means that some widget changed; the app then asks for its snapshots again. The server ends a stream after
+  15 minutes, and the app connects again.
+- **Otherwise**: ask every `ttl` with `If-None-Match`. Both renders answer `304` without a body when nothing changed.
+  The tag of a snapshot covers all of it, so it also changes when only a link or `version` does; `rev` still names the
+  tree alone. The tag of a picture of a widget with a timer changes every minute.
 
 ## Presses
 
@@ -66,5 +88,4 @@ page or params the skill does not declare, is `422`; a skill or page that does n
 ## Not built
 
 - Push: a payload-free "rev changed" through the portal is an open question for the maintainer.
-- Fallback pictures (`render.png` for KWGT or Scriptable) would open the same links.
 - Presses that open a run (`run:`) are not in `links`; a phone opens them in the panel.

@@ -137,6 +137,14 @@ func New(a Authenticator) *Server {
 // Hide is applied to every JSON answer that does not go to the owner's own session.
 func (s *Server) Hide(f func([]byte) []byte) { s.hide = f }
 
+// Masked is what Hide leaves of data that goes to the caller in another form than JSON.
+func (s *Server) Masked(ctx context.Context, b []byte) []byte {
+	if p, _ := PrincipalFrom(ctx); s.hide == nil || p.Kind == "owner" {
+		return b
+	}
+	return s.hide(b)
+}
+
 func (s *Server) hideFrom(ctx huma.Context, _ string, v any) (any, error) {
 	if s.hide == nil || v == nil {
 		return v, nil
@@ -210,7 +218,7 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 			return
 		}
 	}
-	if public {
+	if public || op != nil && op.Metadata["keyed"] == true {
 		next(c)
 		return
 	}
@@ -261,6 +269,16 @@ func Scoped(op huma.Operation, scope string) huma.Operation {
 	}
 	op.Metadata["scope"] = scope
 	op.Security = []map[string][]string{{"session": {}}, {"bearer": {scope}}}
+	return op
+}
+
+// Keyed lets a request without a session or a token through to an operation that takes a key of its own. The operation
+// must refuse it when PrincipalFrom finds nobody and the key is not good; everyone else is checked as on any operation.
+func Keyed(op huma.Operation) huma.Operation {
+	if op.Metadata == nil {
+		op.Metadata = map[string]any{}
+	}
+	op.Metadata["keyed"] = true
 	return op
 }
 

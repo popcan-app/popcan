@@ -59,6 +59,8 @@ type AdminToken struct {
 	Mode string `json:"mode" enum:"lite,dev"`
 	// ChatRights is what the agent may do in a lite token's chats.
 	ChatRights string `json:"chatRights" enum:"token,agent"`
+	// Widget is the only widget the token opens, as a picture; such a token has no other rights.
+	Widget string `json:"widget,omitempty"`
 }
 
 type AdminAbout struct {
@@ -192,7 +194,7 @@ func (s *Service) Tokens(ctx context.Context) ([]AdminToken, error) {
 		if len(out) == maxTokens {
 			break
 		}
-		t := AdminToken{ID: r.ID, Name: textcap.Line(r.Name, 80), Created: r.CreatedAt, LastUsed: r.LastUsedAt.Int64, Expires: r.ExpiresAt.Int64, Revoked: r.RevokedAt.Int64, Autonomous: r.Autonomous == 1, Cards: r.Cards == 1, Mode: r.Mode, ChatRights: r.ChatRights, Scopes: []string{}}
+		t := AdminToken{ID: r.ID, Name: textcap.Line(r.Name, 80), Created: r.CreatedAt, LastUsed: r.LastUsedAt.Int64, Expires: r.ExpiresAt.Int64, Revoked: r.RevokedAt.Int64, Autonomous: r.Autonomous == 1, Cards: r.Cards == 1, Mode: r.Mode, ChatRights: r.ChatRights, Widget: r.Widget.String, Scopes: []string{}}
 		_ = json.Unmarshal([]byte(r.Scopes), &t.Scopes)
 		if t.Scopes == nil {
 			t.Scopes = []string{}

@@ -314,7 +314,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Principal, er
 		return Principal{Kind: "owner"}, nil
 	case strings.HasPrefix(token, APIPrefix):
 		t, err := s.q.GetAPITokenByHash(ctx, HashToken(token))
-		if err != nil || s.expired(t) {
+		if err != nil || t.Widget.Valid || s.expired(t) {
 			return Principal{}, ErrUnauthorized
 		}
 		_ = s.q.TouchAPIToken(ctx, db.TouchAPITokenParams{LastUsedAt: sql.NullInt64{Int64: s.now().Unix(), Valid: true}, ID: t.ID})
@@ -342,7 +342,7 @@ func tokenPrincipal(t db.ApiToken) Principal {
 
 func (s *Service) TokenPrincipal(ctx context.Context, id string) (Principal, error) {
 	t, err := s.q.GetAPIToken(ctx, id)
-	if err != nil || s.expired(t) {
+	if err != nil || t.Widget.Valid || s.expired(t) {
 		return Principal{}, ErrUnauthorized
 	}
 	return tokenPrincipal(t), nil

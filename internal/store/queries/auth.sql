@@ -65,13 +65,13 @@ SELECT * FROM api_tokens WHERE id = ? AND revoked_at IS NULL;
 SELECT * FROM api_tokens ORDER BY created_at DESC, id;
 
 -- name: SetAPITokenAutonomous :execrows
-UPDATE api_tokens SET autonomous = ? WHERE id = ? AND revoked_at IS NULL;
+UPDATE api_tokens SET autonomous = ? WHERE id = ? AND revoked_at IS NULL AND widget IS NULL;
 
 -- name: SetAPITokenMode :execrows
-UPDATE api_tokens SET mode = ? WHERE id = ? AND revoked_at IS NULL;
+UPDATE api_tokens SET mode = ? WHERE id = ? AND revoked_at IS NULL AND widget IS NULL;
 
 -- name: SetAPITokenChatRights :execrows
-UPDATE api_tokens SET chat_rights = ? WHERE id = ? AND revoked_at IS NULL;
+UPDATE api_tokens SET chat_rights = ? WHERE id = ? AND revoked_at IS NULL AND widget IS NULL;
 
 -- name: TouchAPIToken :exec
 UPDATE api_tokens SET last_used_at = ? WHERE id = ?;
@@ -92,7 +92,19 @@ SELECT COUNT(*) FROM recovery_codes;
 DELETE FROM recovery_codes WHERE code_hash = ? RETURNING code_hash;
 
 -- name: SetAPITokenCards :execrows
-UPDATE api_tokens SET cards = ? WHERE id = ? AND revoked_at IS NULL;
+UPDATE api_tokens SET cards = ? WHERE id = ? AND revoked_at IS NULL AND widget IS NULL;
 
 -- name: ExtendSession :execrows
 UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at > ?;
+
+-- name: CreateWidgetKey :exec
+INSERT INTO api_tokens (id, name, token_hash, scopes, created_at, expires_at, mode, widget) VALUES (?, ?, ?, ?, ?, ?, 'lite', ?);
+
+-- name: WidgetKey :one
+SELECT * FROM api_tokens WHERE widget = ? AND revoked_at IS NULL ORDER BY created_at DESC, id LIMIT 1;
+
+-- name: DeleteWidgetKeys :exec
+DELETE FROM api_tokens WHERE widget = ? AND id != sqlc.arg(keep);
+
+-- name: UseWidgetKey :exec
+UPDATE api_tokens SET last_used_at = ?, expires_at = ? WHERE id = ?;

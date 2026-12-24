@@ -44,3 +44,11 @@ A widget may have a `face` (`internal/widgetdef`, DECISIONS 140), stored as JSON
 ## On a phone
 
 `Render` (`GET /api/v1/widgets/{id}/render?platform=android|ios&size=s|m|l`, `widgets.read`) is a widget drawn for a phone's home screen, the contracts `phone.Snapshot` (docs/PHONE.md, DECISIONS 207): the view form without secrets, the size drawn (the nearest one a view drew when the asked one is not among them; a widget drawn only wide is `ErrInvalid`), the kit's frame for that platform, `rev` (a hash of the tree), `ttl` (`PhoneTTL`, or `PhoneTTLLive` with the clock or the weather), `taps` and `links`: the presses whose `open:` link is still declared, with the panel's path. It never runs the skill; a widget a view draws tells `SetSeen` that it was looked at, as the Overview does. A widget the Overview leaves out is not drawn and never told seen: a hidden one is `ErrNotFound`, one of a paused skill `ErrPaused` (409). The answer is checked with `phone.Decode` before it leaves: more than `phone.MaxTaps` presses, or anything else the contract refuses, is `ErrInvalid`.
+
+### As a picture
+
+`GET /api/v1/widgets/{id}/render.png?platform&size&scale&theme&key` (`widgets-picture`, `widgets.read`, DECISIONS 241) is the same snapshot drawn by `internal/widgetimage`, for apps that only show an address. `SetPictures` gives the service what draws and who keeps the keys. The tree goes through `api.Server.Masked` before it is drawn.
+
+- Both renders take the widget's key as a bearer token or as `key` in the address. A key asks 30 times at once and then every 2 seconds (`429` with `Retry-After`). `widgets-key`, `widgets-key-create` (answers the key once) and `widgets-key-revoke` belong to the owner's session.
+- Both answer an `ETag` and `304` to `If-None-Match`. The JSON is `no-store`, the picture `private, no-cache`; neither is ever for a shared cache, and both say `Referrer-Policy: no-referrer`.
+- A phone app that holds the owner's session listens to `widgets/events` while it is open and then asks with the last `ETag`.
