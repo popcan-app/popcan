@@ -104,7 +104,7 @@ const inChat = (name: string) =>
     <ChatThread
       {...kitProps.chatThread}
       agentLabel="Agent"
-      messages={toMessages([item(name)], String, { cut: "", images: String }, (id, card) => chatCard("c", id, card))}
+      messages={toMessages([item(name)], String, "", (id, card) => chatCard("c", id, card))}
     />,
   )
 

@@ -1093,7 +1093,7 @@ export type ChatToolCall = {
   card?: ChatCard
   /** The output was longer and was cut */
   cut?: boolean
-  /** How many images the tool returned; they are not part of the view */
+  /** How many images the tool returned; each is at /api/v1/agent/chats/{id}/items/{item}/images/{n}, from 0 */
   images?: number
   name: string
   /** The text the tool returned, cleaned and capped at 8 KiB; untrusted, show it as plain text */
@@ -1104,9 +1104,14 @@ export type ChatToolCall = {
 
 export type ChatView = {
   chat: Chat
-  /** The display the chat's latest tool call used, 0 by default */
-  display: number
+  /** The display the chat's latest tool call used, 0 by default; absent when no call since from named one */
+  display?: number
+  /** Where the items start; 0 is the whole chat, also when the caller asked from a place this chat does not have */
+  from: number
+  /** With from, only the items whose id starts at that number; they replace the ones the caller has from there on */
   items: ChatItem[]
+  /** Ask from here next time: everything before it stays as it is */
+  next: number
   /** Approvals and questions of this chat that wait for the owner, oldest first */
   pending: InboxItem[]
 }
@@ -6105,8 +6110,8 @@ export function agentChatDelete(params: { id: string }, options?: RequestOptions
 }
 
 /** One chat with its messages and tool calls */
-export function agentChatGet(params: { id: string }, options?: RequestOptions): Promise<ChatView> {
-  return request<ChatView>("GET", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+export function agentChatGet(params: { id: string; from?: number }, options?: RequestOptions): Promise<ChatView> {
+  return request<ChatView>("GET", `/api/v1/agent/chats/${encodeURIComponent(String(params.id))}`, { "from": params.from }, undefined, options)
 }
 
 /** Send a message; the agent answers in the background */

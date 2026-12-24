@@ -1,0 +1,126 @@
+import { ChatThread, Empty, IconButton, LoadError, ScrollArea, SourceList, SourceListItem, StatusDot } from "@popcan/ui"
+import { Bot, MessageSquare, Plus } from "lucide-react"
+import { memo, useMemo } from "react"
+import type { Chat, ChatItem, ChatToolCall } from "../api/api.gen"
+import { chatCard } from "../cards/chat-cards"
+import { t } from "../i18n"
+import { kitProps } from "../i18n/kit.gen"
+import { useCopied } from "../lib/clipboard"
+import { clock, when } from "../lib/format"
+import { navigate } from "../lib/router"
+import { useNow } from "../lib/use-now"
+import { chatPath, toMessages } from "./agent-model"
+
+export function chatImagePath(chat: string, item: string, n: number): string {
+  return `/api/v1/agent/chats/${encodeURIComponent(chat)}/items/${encodeURIComponent(item)}/images/${n}`
+}
+
+export function ToolImages({ chat, item, tool }: { chat: string; item: string; tool: ChatToolCall }) {
+  const count = tool.images ?? 0
+  return (
+    <div className="flex min-w-0 flex-wrap gap-2 border-t border-border p-2.5">
+      {Array.from({ length: count }, (_, n) => (
+        <img
+          key={n}
+          src={chatImagePath(chat, item, n)}
+          alt={t("agentp.tool.image", { number: n + 1, count, tool: tool.name })}
+          loading="lazy"
+          decoding="async"
+          className="max-h-80 min-h-10 max-w-full min-w-10 rounded-md object-contain"
+        />
+      ))}
+    </div>
+  )
+}
+
+/** The messages of a chat, apart from the box, so that typing does not draw them again. */
+export const ChatLog = memo(function ChatLog({
+  chat,
+  items,
+  running,
+  youLabel,
+  agentLabel,
+}: {
+  chat: string | undefined
+  items: readonly ChatItem[] | undefined
+  running: boolean
+  youLabel: string | undefined
+  agentLabel: string
+}) {
+  const code = useCopied()
+  const messages = useMemo(
+    () =>
+      chat && items
+        ? toMessages(
+            items,
+            clock,
+            t("agentp.tool.cut"),
+            (item, card) => chatCard(chat, item, card),
+            (item, tool) => <ToolImages chat={chat} item={item} tool={tool} />,
+          )
+        : [],
+    [chat, items],
+  )
+  return (
+    <ChatThread
+      {...kitProps.chatThread}
+      className="min-h-0 flex-1"
+      messages={messages}
+      {...(youLabel ? { youLabel } : {})}
+      typing={running}
+      {...(code.onCopy ? { onCopyCode: code.onCopy } : {})}
+      copiedCode={code.copied}
+      agentLabel={agentLabel}
+      empty={<Empty icon={<Bot />} title={t("agentp.chat.empty")} description={t("agentp.chat.emptyHint")} />}
+    />
+  )
+})
+
+export const ChatList = memo(function ChatList({
+  chats,
+  failed,
+  selected,
+  onRetry,
+}: {
+  chats: readonly Chat[] | undefined
+  failed: boolean
+  selected: string | undefined
+  onRetry: () => void
+}) {
+  const now = useNow(60_000)
+  return (
+    <div className="flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
+      <div className="flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
+        <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{t("agent.chats.title")}</h2>
+        <IconButton label={t("agent.chats.new")} size="sm" onClick={() => navigate(chatPath(""))}>
+          <Plus aria-hidden />
+        </IconButton>
+      </div>
+      <ScrollArea label={t("agent.chats.title")} className="min-h-0 flex-1">
+        <div className="p-1.5">
+          {failed && !chats ? (
+            <LoadError {...kitProps.loadError} onRetry={onRetry} />
+          ) : (
+            <SourceList label={t("agent.chats.title")}>
+              {(chats ?? []).map((c) => (
+                <SourceListItem
+                  key={c.id}
+                  size="lg"
+                  iconTone="agent"
+                  icon={<MessageSquare />}
+                  label={c.title || t("agent.chats.new")}
+                  description={c.client ? `${c.client} · ${when(c.updatedAt, now)}` : when(c.updatedAt, now)}
+                  selected={c.id === selected}
+                  badge={
+                    c.status === "running" ? <StatusDot status="busy" label={t("agent.chats.running")} /> : undefined
+                  }
+                  onClick={() => navigate(chatPath(c.id))}
+                />
+              ))}
+            </SourceList>
+          )}
+        </div>
+      </ScrollArea>
+    </div>
+  )
+})

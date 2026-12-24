@@ -36,7 +36,7 @@ import {
   withDraft,
 } from "./agent-model"
 
-const notes = { cut: "[cut]", images: (n: number) => `[${n} images]` }
+const cut = "[cut]"
 
 const base: AgentStatus = {
   enabled: true,
@@ -190,7 +190,7 @@ test("chat items become thread messages", () => {
       { id: "4.0", role: "client", text: "more", at: 4 },
     ],
     (at) => `t${at}`,
-    notes,
+    cut,
   )
   expect(m.map((x) => x.role)).toEqual(["you", "tool", "agent", "agent", "you"])
   expect(m[1]?.tool?.name).toBe("device_status")
@@ -201,24 +201,23 @@ test("chat items become thread messages", () => {
 
 const call = (tool: Partial<ChatToolCall>): ChatToolCall => ({ name: "x", status: "ok", ...tool })
 
-test("tool output goes to the result, or to the error of a failed call, with notes for cuts and images", () => {
+test("tool output goes to the result, or to the error of a failed call, with a note for a cut", () => {
   const cases: [ChatToolCall, ReturnType<typeof toolOutput>][] = [
     [call({}), {}],
     [call({ output: '{"a":1}' }), { result: '{"a":1}' }],
     [call({ output: "denied", status: "error" }), { error: "denied" }],
     [call({ output: "abc", cut: true }), { result: "[cut]\nabc" }],
-    [call({ images: 2 }), { result: "[2 images]" }],
-    [call({ output: "shot", images: 1, cut: true }), { result: "[cut]\n[1 images]\nshot" }],
+    [call({ images: 2 }), {}],
     [call({ output: "<b>x</b>" }), { result: "<b>x</b>" }],
   ]
-  for (const [tool, want] of cases) expect(toolOutput(tool, notes)).toEqual(want)
+  for (const [tool, want] of cases) expect(toolOutput(tool, cut)).toEqual(want)
 })
 
-test("the cut and images notes survive the kit's clipping of a full 8 KiB output", () => {
+test("the cut note survives the kit's clipping of a full 8 KiB output", () => {
   for (const output of ["a".repeat(8192), `{"a":"${"b".repeat(8184)}"}`]) {
-    const { result } = toolOutput(call({ output, cut: true, images: 3 }), notes)
+    const { result } = toolOutput(call({ output, cut: true, images: 3 }), cut)
     const shown = toolJson(result).text
-    expect(shown.startsWith("[cut]\n[3 images]\n")).toBe(true)
+    expect(shown.startsWith("[cut]\n")).toBe(true)
   }
 })
 

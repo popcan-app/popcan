@@ -6,6 +6,7 @@ import type {
   ChatCard,
   ChatItem,
   ChatToolCall,
+  ChatView,
   ExternalAgent,
   ModelConnection,
   ModelRole,
@@ -157,57 +158,45 @@ export function agentsToAdd(agents: readonly ExternalAgent[] | undefined): Exter
   return (agents ?? []).filter((a) => !a.connected)
 }
 
-export interface OutputNotes {
-  cut: string
-  images: (count: number) => string
-}
-
-export function toolOutput(tool: ChatToolCall, notes: OutputNotes): { result?: string; error?: string } {
-  const parts: string[] = []
-  if (tool.cut) parts.push(notes.cut)
-  if (tool.images) parts.push(notes.images(tool.images))
-  parts.push(tool.output ?? "")
-  const text = parts.filter(Boolean).join("\n")
+export function toolOutput(tool: ChatToolCall, cutNote: string): { result?: string; error?: string } {
+  const text = [tool.cut ? cutNote : "", tool.output ?? ""].filter(Boolean).join("\n")
   if (!text) return {}
   return tool.status === "error" ? { error: text } : { result: text }
 }
 
 export type CardOf = (item: string, card: ChatCard) => ReactNode
 
-// ChatThread hands the whole tool object to ToolCall, so the card goes in as its footer.
+export type ImagesOf = (item: string, tool: ChatToolCall) => ReactNode
+
+type ToolMessage = ChatMessage["tool"] & Pick<ToolCallProps, "footer">
+
+// ChatThread hands the whole tool object to ToolCall, so the card and the images go in as its footer.
 function cardCall(tool: ChatToolCall, card: ReactNode): ChatMessage["tool"] {
-  const call: ChatMessage["tool"] & Pick<ToolCallProps, "footer"> = {
-    name: tool.name,
-    status: tool.status,
-    defaultOpen: true,
-    footer: card,
-  }
+  const call: ToolMessage = { name: tool.name, status: tool.status, defaultOpen: true, footer: card }
   return call
 }
 
 export function toMessages(
   items: readonly ChatItem[],
   time: (at: number) => string,
-  notes: OutputNotes,
+  cutNote: string,
   cardOf?: CardOf,
+  imagesOf?: ImagesOf,
 ): ChatMessage[] {
   return items.map((it) => {
     if (it.role === "tool" && it.tool) {
       const card = it.tool.card && cardOf?.(it.id, it.tool.card)
       // Another key than the running call had, so the row opens when its card arrives.
       if (card) return { id: `${it.id}:card`, role: "tool", time: time(it.at), tool: cardCall(it.tool, card) }
-      return {
-        id: it.id,
-        role: "tool",
-        time: time(it.at),
-        tool: {
-          name: it.tool.name,
-          status: it.tool.status,
-          summary: it.tool.summary,
-          args: it.tool.args,
-          ...toolOutput(it.tool, notes),
-        },
+      const call: ToolMessage = {
+        name: it.tool.name,
+        status: it.tool.status,
+        summary: it.tool.summary,
+        args: it.tool.args,
+        ...toolOutput(it.tool, cutNote),
+        footer: it.tool.images ? imagesOf?.(it.id, it.tool) : undefined,
       }
+      return { id: it.id, role: "tool", time: time(it.at), tool: call }
     }
     return {
       id: it.id,
@@ -216,6 +205,49 @@ export function toMessages(
       time: time(it.at),
     }
   })
+}
+
+// The server sends the cards of the latest ten calls; with a part of a chat it cannot count those before it.
+const MAX_CARDS = 10
+
+function latestCards(items: ChatItem[]): ChatItem[] {
+  let left = items.filter((it) => it.tool?.card).length - MAX_CARDS
+  if (left <= 0) return items
+  return items.map((it) => {
+    if (!it.tool?.card || left-- <= 0) return it
+    const { card: _, ...tool } = it.tool
+    return { ...it, tool }
+  })
+}
+
+const messageOf = (it: ChatItem) => Number(it.id.split(".", 1)[0])
+
+/** The chat after an answer to a question from held.next. The list stays the same object when nothing in it changed. */
+export function mergeChat(held: ChatView | undefined, got: ChatView): ChatView {
+  if (!held || held.chat.id !== got.chat.id || got.from === 0) return got
+  const at = held.items.findIndex((it) => messageOf(it) >= got.from)
+  const kept = at < 0 ? held.items.length : at
+  const same = JSON.stringify(held.items.slice(kept)) === JSON.stringify(got.items)
+  return {
+    ...got,
+    from: 0,
+    items: same ? held.items : latestCards([...held.items.slice(0, kept), ...got.items]),
+    display: got.display ?? held.display,
+  }
+}
+
+export type ChatReader = (id: string) => Promise<ChatView>
+
+/** Reads chats and asks only for what may have changed since the last answer about the same one. */
+export function chatReader(get: (params: { id: string; from?: number }) => Promise<ChatView>): ChatReader {
+  let held: ChatView | undefined
+  return async (id) => {
+    // An answer is laid over the view it was asked for, never over one that came meanwhile.
+    const before = held?.chat.id === id ? held : undefined
+    const view = mergeChat(before, await get(before ? { id, from: before.next } : { id }))
+    held = view
+    return view
+  }
 }
 
 export function settingMap(list: readonly Setting[] | undefined): Map<string, Setting> {

@@ -1,7 +1,6 @@
 import {
   Button,
   ChatComposer,
-  ChatThread,
   Chip,
   CopyButton,
   DropdownMenu,
@@ -9,8 +8,6 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-  Empty,
-  IconButton,
   Input,
   InspectorGroup,
   KeyValueList,
@@ -26,14 +23,11 @@ import {
   SettingsGroup,
   SettingsRow,
   SettingsSelect,
-  SourceList,
-  SourceListItem,
-  StatusDot,
   Switch,
   Tag,
   TokenList,
 } from "@popcan/ui"
-import { Bot, ChevronDown, KeyRound, MessageSquare, Plus, Square } from "lucide-react"
+import { Bot, ChevronDown, KeyRound, Square } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
   agentChatCancel,
@@ -57,20 +51,19 @@ import {
   type ModelConnection,
   type Setting,
 } from "../api/api.gen"
-import { chatCard } from "../cards/chat-cards"
 import { type MessageKey, t, tIf, tOr } from "../i18n"
 import { attempt, copy, errorText } from "../lib/act"
 import { ConfirmDelete } from "../lib/confirm-delete"
 import { announce } from "../lib/announcer"
 import { useDeviceStream } from "../lib/device-stream"
 import { WATCH_FPS } from "../lib/devices-model"
-import { clock, when } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery, type Query } from "../lib/use-query"
 import { chatEventsPath, useServerEvents } from "../lib/widget-events"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
+import { ChatList, ChatLog } from "./chat-log"
 import { ChatRequests } from "./agent-approval"
 import { Connections } from "./agent-connections"
 import { McpServers } from "./agent-mcp-servers"
@@ -80,6 +73,7 @@ import {
   chatPath,
   chatPick,
   chatPollMs,
+  chatReader,
   chatSaid,
   type ChatSaid,
   chatRoute,
@@ -91,7 +85,6 @@ import {
   problemOf,
   settingMap,
   startedDraft,
-  toMessages,
   unsent,
   withDraft,
 } from "./agent-model"
@@ -104,7 +97,6 @@ import { NEW_TOKEN_MODE } from "./settings-model"
 import { ChatVoice, useSpeakReplies } from "./voice-bar"
 import { modeHint, modeOf, tokenModes } from "./settings-tokens"
 import { kitProps } from "../i18n/kit.gen"
-import { useCopied } from "../lib/clipboard"
 
 type AgentTab = "chats" | "conn" | "set"
 
@@ -218,8 +210,6 @@ function ChatInspector({
   )
 }
 
-const setSelected = (next: string) => navigate(chatPath(next))
-
 function useChats(
   route: string | undefined,
   prompt: string | undefined,
@@ -246,9 +236,10 @@ function useChats(
   const running = list.data?.find((c) => c.id === id)?.status === "running"
   const [waiting, setWaiting] = useState(false)
   const [live, setLive] = useState(false)
+  const [read] = useState(() => chatReader(agentChatGet))
   const view = useQuery(
     `agent-chat:${id ?? ""}`,
-    () => (id ? agentChatGet({ id }) : Promise.resolve(undefined)),
+    () => (id ? read(id) : Promise.resolve(undefined)),
     chatPollMs(running, waiting, live),
   )
   const streaming = useServerEvents(id ? chatEventsPath(id) : undefined, () => {
@@ -272,7 +263,7 @@ function useChats(
     p.then((c) => {
       if (location.pathname === at) {
         if (!id) setDrafts((d) => startedDraft(d, c.id))
-        setSelected(c.id)
+        navigate(chatPath(c.id))
       }
       reload()
     }).catch((err: unknown) => {
@@ -301,7 +292,6 @@ function useChats(
     list,
     view,
     id,
-    setSelected,
     send,
     act,
     remove,
@@ -364,11 +354,6 @@ function useChatSaid(id: string | undefined, said: ChatSaid | undefined, agent: 
   }, [id, said, agent])
 }
 
-const outputNotes = () => ({
-  cut: t("agentp.tool.cut"),
-  images: (count: number) => t("agentp.tool.images", { count }),
-})
-
 function Chats({
   chats,
   error,
@@ -378,7 +363,6 @@ function Chats({
   error: string | undefined
   connections: readonly ModelConnection[]
 }) {
-  const now = useNow(60_000)
   const { list, view, id } = chats
   const chat = view.data?.chat
   const live = chat?.status === "running"
@@ -391,61 +375,20 @@ function Chats({
     conn?.name ?? t("agentp.builtIn"),
   )
   useSpeakReplies(id, view.data?.items)
-  const code = useCopied()
   const canSend = chats.ready && chats.placed && !byClient
   return (
     <div className="grid h-full min-h-0 grid-cols-[minmax(0,16.25rem)_minmax(0,1fr)]">
-      <div className="flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
-        <div className="flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
-          <h2 className="min-w-0 flex-1 truncate text-xs font-semibold">{t("agent.chats.title")}</h2>
-          <IconButton label={t("agent.chats.new")} size="sm" onClick={() => chats.setSelected("")}>
-            <Plus aria-hidden />
-          </IconButton>
-        </div>
-        <ScrollArea label={t("agent.chats.title")} className="min-h-0 flex-1">
-          <div className="p-1.5">
-            {list.error && !list.data ? (
-              <LoadError {...kitProps.loadError} onRetry={list.reload} />
-            ) : (
-              <SourceList label={t("agent.chats.title")}>
-                {(list.data ?? []).map((c) => (
-                  <SourceListItem
-                    key={c.id}
-                    size="lg"
-                    iconTone="agent"
-                    icon={<MessageSquare />}
-                    label={c.title || t("agent.chats.new")}
-                    description={c.client ? `${c.client} · ${when(c.updatedAt, now)}` : when(c.updatedAt, now)}
-                    selected={c.id === id}
-                    badge={
-                      c.status === "running" ? <StatusDot status="busy" label={t("agent.chats.running")} /> : undefined
-                    }
-                    onClick={() => chats.setSelected(c.id)}
-                  />
-                ))}
-              </SourceList>
-            )}
-          </div>
-        </ScrollArea>
-      </div>
+      <ChatList chats={list.data} failed={list.error !== undefined} selected={id} onRetry={list.reload} />
       <div className="flex min-h-0 min-w-0 flex-col">
         {id && view.error && !view.data ? (
           <LoadError {...kitProps.loadError} onRetry={view.reload} />
         ) : (
-          <ChatThread
-            {...kitProps.chatThread}
-            className="min-h-0 flex-1"
-            messages={
-              view.data && id
-                ? toMessages(view.data.items, clock, outputNotes(), (item, card) => chatCard(id, item, card))
-                : []
-            }
-            {...(chat?.client ? { youLabel: chat.client } : {})}
-            typing={live}
-            {...(code.onCopy ? { onCopyCode: code.onCopy } : {})}
-            copiedCode={code.copied}
+          <ChatLog
+            chat={id}
+            items={view.data?.items}
+            running={live}
+            youLabel={chat?.client}
             agentLabel={conn?.name ?? t("agentp.builtIn")}
-            empty={<Empty icon={<Bot />} title={t("agentp.chat.empty")} description={t("agentp.chat.emptyHint")} />}
           />
         )}
         <div className="grid gap-1.5 px-4.5 pb-3.5">

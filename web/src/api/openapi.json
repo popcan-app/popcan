@@ -4042,7 +4042,7 @@
             "type": "boolean"
           },
           "images": {
-            "description": "How many images the tool returned; they are not part of the view",
+            "description": "How many images the tool returned; each is at /api/v1/agent/chats/{id}/items/{item}/images/{n}, from 0",
             "format": "int64",
             "type": "integer"
           },
@@ -4078,15 +4078,26 @@
             "$ref": "#/components/schemas/Chat"
           },
           "display": {
-            "description": "The display the chat's latest tool call used, 0 by default",
+            "description": "The display the chat's latest tool call used, 0 by default; absent when no call since from named one",
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "description": "Where the items start; 0 is the whole chat, also when the caller asked from a place this chat does not have",
             "format": "int64",
             "type": "integer"
           },
           "items": {
+            "description": "With from, only the items whose id starts at that number; they replace the ones the caller has from there on",
             "items": {
               "$ref": "#/components/schemas/ChatItem"
             },
             "type": "array"
+          },
+          "next": {
+            "description": "Ask from here next time: everything before it stays as it is",
+            "format": "int64",
+            "type": "integer"
           },
           "pending": {
             "description": "Approvals and questions of this chat that wait for the owner, oldest first",
@@ -4099,8 +4110,9 @@
         "required": [
           "chat",
           "items",
-          "pending",
-          "display"
+          "from",
+          "next",
+          "pending"
         ],
         "type": "object"
       },
@@ -23492,6 +23504,18 @@
             "schema": {
               "maxLength": 40,
               "type": "string"
+            }
+          },
+          {
+            "description": "next of the answer the caller has; only what may have changed since comes back",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "next of the answer the caller has; only what may have changed since comes back",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
             }
           }
         ],
