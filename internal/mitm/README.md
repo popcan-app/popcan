@@ -17,7 +17,8 @@ A connection the proxy cannot decrypt passes through untouched, and its flow say
 do not cover, no common version, or a client certificate it wants. Resets, timeouts, hang-ups and answers that are not TLS are not reported.
 Evidence is kept under `Conn.PinHost()`, the name or, without one, the destination address (DECISIONS 257).
 
-The head of every decrypted request and response (start line and headers) is at most 64 KiB; bodies are not limited. A
+The head of every decrypted request and response (start line and headers) is at most 64 KiB; bodies are not limited. An
+answer reaches the app in writes of up to 32 KiB, and what is there is sent before the proxy waits for more, so a stream is not held back. A
 larger request is answered 431 without reaching the server, a larger response ends the connection, and the flow has the
 error `header-size`.
 

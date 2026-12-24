@@ -398,7 +398,27 @@ func headers(h http.Header) map[string]string {
 	return out
 }
 
-const maxHeader = 64 << 10
+const (
+	maxHeader = 64 << 10
+	writeSize = 32 << 10
+)
+
+// eager sends what is buffered before a read that may wait, so a stream reaches the app as it comes. The writer must not
+// read from it by itself (bufio.Writer.ReadFrom), since a flush in the middle of that would lose bytes.
+type eager struct {
+	body io.Reader
+	in   *bufio.Reader
+	out  *bufio.Writer
+}
+
+func (e eager) Read(b []byte) (int, error) {
+	if e.in.Buffered() == 0 {
+		if err := e.out.Flush(); err != nil {
+			return 0, err
+		}
+	}
+	return e.body.Read(b)
+}
 
 var errHeader = errors.New("mitm: header too large")
 
@@ -478,12 +498,13 @@ func (p *Proxy) http(client, up net.Conn, c Conn, base traffic.Flow) {
 		}
 		uh.end()
 		var respBody capture
+		out := bufio.NewWriterSize(client, writeSize)
 		resp.Body = struct {
 			io.Reader
 			io.Closer
-		}{io.TeeReader(resp.Body, &respBody), resp.Body}
+		}{io.TeeReader(eager{resp.Body, ur, out}, &respBody), resp.Body}
 		f.Status, f.RespHead = resp.StatusCode, headers(resp.Header)
-		werr := resp.Write(client)
+		werr := errors.Join(resp.Write(struct{ io.Writer }{out}), out.Flush())
 		_ = resp.Body.Close()
 		f.ReqBody, f.ReqSize = reqBody.buf.Bytes(), reqBody.total
 		f.RespBody, f.RespSize = respBody.buf.Bytes(), respBody.total
