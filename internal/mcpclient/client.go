@@ -21,7 +21,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/dialguard"
 )
 
 var (
@@ -74,39 +74,25 @@ func (e Endpoint) hideIn(t Tool) Tool {
 	return t
 }
 
-var metadata = []netip.Addr{netip.MustParseAddr("169.254.169.254"), netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("100.100.100.200")}
-
-var nat64 = netip.MustParsePrefix("64:ff9b::/96")
-
-func target(a netip.Addr) netip.Addr {
-	if b := a.As16(); nat64.Contains(a) {
-		return netip.AddrFrom4([4]byte(b[12:]))
+func policy(private bool) dialguard.Policy {
+	if private {
+		return dialguard.Home
 	}
-	return a.Unmap()
+	return dialguard.Public
 }
 
 // Allowed says whether a connection may open to a. A private server may reach the home network and this machine;
 // cloud metadata, link-local, multicast and unspecified addresses are refused for every server.
-func Allowed(a netip.Addr, private bool) bool {
-	a = a.WithZone("")
-	t := target(a)
-	switch {
-	case !t.IsValid(), slices.Contains(metadata, t), t.IsLinkLocalUnicast(), t.IsLinkLocalMulticast(), t.IsMulticast(), t.IsUnspecified(), t.IsInterfaceLocalMulticast():
-		return false
-	case private:
-		return true
-	}
-	return !fetch.PrivateAddr(t) && !fetch.PrivateAddr(a)
-}
+func Allowed(a netip.Addr, private bool) bool { return policy(private).Allows(a) }
 
 func guard(private bool, refused *atomic.Bool) func(network, address string, _ syscall.RawConn) error {
-	return func(_, address string, _ syscall.RawConn) error {
-		ap, err := netip.ParseAddrPort(address)
-		if err != nil || !Allowed(ap.Addr(), private) {
+	control := policy(private).Control(ErrAddress)
+	return func(network, address string, c syscall.RawConn) error {
+		err := control(network, address, c)
+		if err != nil {
 			refused.Store(true)
-			return ErrAddress
 		}
-		return nil
+		return err
 	}
 }
 
