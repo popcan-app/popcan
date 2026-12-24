@@ -25,3 +25,8 @@ export function deviceFailure(kind: InboxItem["kind"], e: unknown): DeviceFailur
   if (e.status === 409) return "noAction"
   return undefined
 }
+
+/** What stays in the reply box once a reply went: nothing, unless more was typed meanwhile. */
+export function afterReply(typed: string, sent: string): string {
+  return typed.trim() === sent ? "" : typed
+}

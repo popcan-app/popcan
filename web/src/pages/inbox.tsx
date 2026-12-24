@@ -60,7 +60,7 @@ import { ApprovalDetails, FormAnswer, FormQuestion } from "./ask-panel"
 import { PatchView } from "./automation"
 import { optionLabel } from "./automation-model"
 import { appPath, senderApp } from "./apps-model"
-import { dayLabel, deviceFailure, metaOf, settingsPath } from "./inbox-model"
+import { afterReply, dayLabel, deviceFailure, metaOf, settingsPath } from "./inbox-model"
 import { MoreTime } from "./more-time"
 import { SignInPage } from "./sign-in"
 import { SignInPanel } from "./sign-in-panel"
@@ -151,6 +151,7 @@ function Detail({
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState<string>()
+  const [reply, setReply] = useState("")
   if (!item)
     return (
       <Empty icon={bellIcon} title={t("inbox.detail.empty.title")} description={t("inbox.detail.empty.description")} />
@@ -303,7 +304,11 @@ function Detail({
             placeholder={t("inbox.reply.placeholder", { app: item.sender })}
             note={item.deviceAsleep ? t("inbox.reply.asleepNote", { device }) : t("inbox.reply.note", { device })}
             sending={busy}
-            onSend={(text) => run(inboxReply({ id: item.id }, { text }))}
+            value={reply}
+            onValueChange={setReply}
+            onSend={(text) =>
+              run(inboxReply({ id: item.id }, { text }).then(() => setReply((typed) => afterReply(typed, text))))
+            }
           />
         )}
       </>

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { ApiError } from "../api/request"
-import { deviceFailure, metaOf, settingsPath, settingsTab } from "./inbox-model"
+import { deviceFailure, metaOf, settingsPath, settingsTab, afterReply } from "./inbox-model"
 
 test("the settings button opens a tab the settings page has", async () => {
   const page = await Bun.file(new URL("./settings.tsx", import.meta.url)).text()
@@ -43,4 +43,9 @@ test("deviceFailure tells a notification gone from the device from an action it 
     ["approval", new ApiError(409, "not pending"), undefined],
   ]
   for (const [kind, e, want] of cases) expect(deviceFailure(kind, e)).toBe(want)
+})
+
+test("a reply that went leaves the box, words typed meanwhile stay", () => {
+  expect(afterReply(" on my way ", "on my way")).toBe("")
+  expect(afterReply("on my way, wait", "on my way")).toBe("on my way, wait")
 })
