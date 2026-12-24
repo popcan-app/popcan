@@ -45,7 +45,13 @@ type reply struct {
 	err error
 }
 
+// Client is a connection to the phone, or with ForAgent the same connection for calls made for an agent or a skill.
 type Client struct {
+	*link
+	as string
+}
+
+type link struct {
 	rwc     io.ReadWriteCloser
 	opt     Options
 	hello   Hello
@@ -75,7 +81,7 @@ func New(ctx context.Context, rwc io.ReadWriteCloser, opt Options) (*Client, err
 	if opt.HelloTimeout <= 0 {
 		opt.HelloTimeout = 15 * time.Second
 	}
-	c := &Client{rwc: rwc, opt: opt, events: make(chan Event, opt.EventBuffer), pending: map[uint64]chan reply{}, done: make(chan struct{})}
+	c := &Client{link: &link{rwc: rwc, opt: opt, events: make(chan Event, opt.EventBuffer), pending: map[uint64]chan reply{}, done: make(chan struct{})}}
 	hello := make(chan error, 1)
 	go c.read(hello)
 	t := time.NewTimer(opt.HelloTimeout)
@@ -96,28 +102,28 @@ func New(ctx context.Context, rwc io.ReadWriteCloser, opt Options) (*Client, err
 	return c, nil
 }
 
-func (c *Client) Hello() Hello { return c.hello }
+func (c *link) Hello() Hello { return c.hello }
 
-func (c *Client) MaxLine() int { return c.opt.MaxLine }
+func (c *link) MaxLine() int { return c.opt.MaxLine }
 
-func (c *Client) Events() <-chan Event { return c.events }
+func (c *link) Events() <-chan Event { return c.events }
 
-func (c *Client) Dropped() uint64 { return c.dropped.Load() }
+func (c *link) Dropped() uint64 { return c.dropped.Load() }
 
-func (c *Client) Done() <-chan struct{} { return c.done }
+func (c *link) Done() <-chan struct{} { return c.done }
 
-func (c *Client) Err() error {
+func (c *link) Err() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.err
 }
 
-func (c *Client) Close() error {
+func (c *link) Close() error {
 	c.fail(ErrClosed)
 	return c.rwc.Close()
 }
 
-func (c *Client) fail(err error) {
+func (c *link) fail(err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.err != nil {
@@ -131,7 +137,7 @@ func (c *Client) fail(err error) {
 	close(c.done)
 }
 
-func (c *Client) read(hello chan<- error) {
+func (c *link) read(hello chan<- error) {
 	sawHello := false
 	defer func() {
 		if r := recover(); r != nil {
@@ -205,9 +211,12 @@ func classify(err error) error {
 	return ErrClosed
 }
 
+// ForAgent marks every call: the phone refuses the apps the owner keeps from agents and withholds what apps mark as sensitive.
+func (c *Client) ForAgent() *Client { return &Client{link: c.link, as: "agent"} }
+
 func (c *Client) Call(ctx context.Context, method string, params, out any) error {
 	id := c.next.Add(1)
-	line, err := encodeRequest(id, method, params)
+	line, err := encodeRequest(id, method, c.as, params)
 	if err != nil {
 		return err
 	}
@@ -245,13 +254,13 @@ func (c *Client) Call(ctx context.Context, method string, params, out any) error
 	}
 }
 
-func (c *Client) forget(id uint64) {
+func (c *link) forget(id uint64) {
 	c.mu.Lock()
 	delete(c.pending, id)
 	c.mu.Unlock()
 }
 
-func (c *Client) write(ctx context.Context, line []byte) error {
+func (c *link) write(ctx context.Context, line []byte) error {
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
 	if d, ok := c.rwc.(deadliner); ok {

@@ -108,7 +108,7 @@ func (p signInPhone) Type(ctx context.Context, t signin.Typing) (moved bool, err
 		} else {
 			p.dev.mask.Typed(pkg, node.ID)
 		}
-		if _, err := c.Act(ctx, deviceapi.ActRequest{Ref: node.Ref, Action: "setText", Value: v, TimeoutMS: int(fillTimeout / time.Millisecond)}); err != nil {
+		if _, err := c.Act(ctx, deviceapi.ActRequest{Display: &display, Ref: node.Ref, Action: "setText", Value: v, TimeoutMS: int(fillTimeout / time.Millisecond)}); err != nil {
 			if deviceapi.Code(err) == "not_found" {
 				return signin.Refuse(changedOther)
 			}

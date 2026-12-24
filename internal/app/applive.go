@@ -32,7 +32,7 @@ func (l liveData) Databases(ctx context.Context, pkg string, user int) ([]device
 		return nil, err
 	}
 	var out []deviceapi.AppDatabase
-	err := l.dev.m.Do(ctx, func(c *deviceapi.Client) error {
+	err := l.dev.phone().Do(ctx, func(c *deviceapi.Client) error {
 		var err error
 		out, err = c.AppDatabasesUser(ctx, pkg, user)
 		return err
@@ -45,7 +45,7 @@ func (l liveData) Query(ctx context.Context, q deviceapi.AppQuery) (deviceapi.Ap
 		return deviceapi.AppQueryResult{}, err
 	}
 	var out deviceapi.AppQueryResult
-	err := l.dev.m.Do(ctx, func(c *deviceapi.Client) error {
+	err := l.dev.phone().Do(ctx, func(c *deviceapi.Client) error {
 		var err error
 		out, err = c.AppQuery(ctx, q)
 		return err

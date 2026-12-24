@@ -71,7 +71,9 @@ type Node struct {
 	Scrollable    bool   `json:"scrollable,omitempty"`
 	Editable      bool   `json:"editable,omitempty"`
 	Password      bool   `json:"password,omitempty"`
-	Children      []Node `json:"children,omitempty"`
+	// Sensitive: the app keeps it from everything but accessibility tools; an agent's call gets no content.
+	Sensitive bool   `json:"sensitive,omitempty"`
+	Children  []Node `json:"children,omitempty"`
 }
 
 type Window struct {
@@ -90,6 +92,8 @@ type Window struct {
 type Tree struct {
 	Windows   []Window `json:"windows"`
 	Truncated bool     `json:"truncated"`
+	// Moving: something was scrolling, so places may be out of date.
+	Moving bool `json:"moving,omitempty"`
 }
 
 type Selector struct {

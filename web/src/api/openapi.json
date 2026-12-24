@@ -6408,6 +6408,9 @@
           "selected": {
             "type": "boolean"
           },
+          "sensitive": {
+            "type": "boolean"
+          },
           "text": {
             "type": "string"
           },
@@ -7138,6 +7141,9 @@
       "DeviceTree": {
         "additionalProperties": false,
         "properties": {
+          "moving": {
+            "type": "boolean"
+          },
           "truncated": {
             "type": "boolean"
           },

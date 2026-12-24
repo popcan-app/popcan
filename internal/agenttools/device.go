@@ -3,6 +3,7 @@ package agenttools
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 var (
@@ -15,6 +16,9 @@ var (
 	ErrLease       = errors.New("agenttools: no lease on the device")
 	ErrRejected    = errors.New("agenttools: refused on the device")
 )
+
+// ErrKept is ErrDenied for an app the owner keeps from agents.
+var ErrKept = fmt.Errorf("%w: the owner keeps the app on the screen, or the one you named, from agents (Settings › Accessibility)", ErrDenied)
 
 const MaxProfileUser = 999
 
@@ -77,6 +81,8 @@ type UINode struct {
 	Enabled   bool     `json:"enabled,omitempty"`
 	Focused   bool     `json:"focused,omitempty"`
 	Checked   bool     `json:"checked,omitempty"`
+	Sensitive bool     `json:"sensitive,omitempty"`
+	Moving    bool     `json:"moving,omitempty"`
 	Children  []UINode `json:"children,omitempty"`
 	Truncated bool     `json:"truncated,omitempty"`
 }

@@ -105,6 +105,8 @@ type App struct {
 	refreshBlocklists func(ctx context.Context) (int, error)
 	upkeepPoll        time.Duration
 
+	a11y *a11ySync
+
 	watchNotifications func(context.Context, fleet.Device)
 	hooks              *hooks.Hub
 	gate               hookGate

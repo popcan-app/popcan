@@ -34,6 +34,9 @@ func (a *App) wire(ctx context.Context) error {
 	dev.enter, dev.bundled = a.enterApp, bundledGuard{a.Services, a.GoogleAccounts, a.Fleet}
 	dev.used, dev.updating = a.usedApps, a.Installs.Installing
 	dev.mask = a.Surfaces.Secrets
+	if a.a11y != nil {
+		dev.kept = a.a11y.kept
+	}
 	dev.agentData = func(ctx context.Context) bool { return a.Settings.Bool(ctx, "privacy.agentData") }
 	if a.Signals != nil {
 		dev.typed = a.Signals.Typed
@@ -46,8 +49,8 @@ func (a *App) wire(ctx context.Context) error {
 	if a.Surfaces.Wallet != nil && a.Fleet != nil {
 		a.Surfaces.Wallet.SetLauncher(walletLauncher{m: a.Fleet})
 	}
-	a.Agents.WebContent = leasedWeb{inner: webcontent.New(a.Fleet), dev: dev}
-	a.Agents.Logs = leasedLogs{inner: agentLogs{m: a.Fleet}, dev: dev}
+	a.Agents.WebContent = leasedWeb{inner: webcontent.New(dev.phone()), dev: dev}
+	a.Agents.Logs = leasedLogs{inner: agentLogs{m: dev.phone()}, dev: dev}
 	live := applive.New(liveData{dev: dev}, applive.Options{})
 	a.Agents.AppData = newAppData(live, true, func(ctx context.Context) bool { return a.Settings.Bool(ctx, "privacy.agentData") })
 	a.Agents.SkillAppData = newAppData(live, false, nil)

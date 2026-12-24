@@ -2559,3 +2559,16 @@ Decided by the agent; the maintainer may revisit.
 - **A plan leaves out what only concerns decryption, and nothing else.** An odd or surplus pin or window costs that one entry. A rule or an exit that cannot be read still refuses the plan, because leaving it out could open a way the owner closed.
 - **The server's gate knows the declared exits.** It takes the exits the approved declarations come to at that moment, before the plan is sent, and drops them when the declaration, the exit or the owner's choice changes, also while no phone is connected.
 - **Not covered**: a server that ends an HTTP/1.1 connection without a TLS alert, and an app without an ALPN list that speaks something else than HTTP.
+
+## 258. Apps kept from agents, and sensitive content (2026-12-24, amends 160, 186)
+
+Uses the device's DECISIONS 124. Decided by the agent; the maintainer may revisit.
+
+- **`a11y.excludePackages` is one list with two effects.** The owner's text view stays off for these apps as before, and agents and skills can neither read nor use them. A second list would leave the question which of the two holds. It works whether or not the accessibility mode is on.
+- **The phone refuses, not the server.** The app in front can change between a check here and the call there, and a window of a listed app can lie beside another app. The server only says whose call it is.
+- **Calls are marked in one place**, `agentFleet`. Device tools, web pages, logs and live app data all go through it. The owner's panel, the live screen and the server's own upkeep keep the plain connection.
+- **The list is on the phone before an agent's call**, not only at the next round of the sync: a change of the setting, a restart of the phone or a new phone leaves no gap. It is sent only when something changed. If it cannot be sent, the call fails.
+- **A phone that cannot tell agents apart refuses them while the list has an app.** An older image would read the list and give the app to an agent all the same. With an empty list nothing changes.
+- **Notifications of listed apps** reach no hook, no waiting run and no `notifications_recent` of an agent or a token. They stay in the owner's Inbox.
+- **Sensitive content keeps its place.** An agent sees that an element is there, what kind it is and that it is `sensitive`, never its text, and gets pictures with the area black. The owner sees all of it. An agent can so tell the owner what to fill in, instead of guessing at a hole in the screen.
+- **A tree read while something scrolls says so**, since the places in it may be old by the time of a tap.

@@ -5,13 +5,12 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/deviceapi"
-	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 const maxAgentLogs = 1000
 
-type agentLogs struct{ m *fleet.Manager }
+type agentLogs struct{ m deviceDoer }
 
 func (l agentLogs) Read(ctx context.Context, q agenttools.LogQuery) (agenttools.LogResult, error) {
 	if q.Package != "" && !agenttools.ValidPackage(q.Package) {

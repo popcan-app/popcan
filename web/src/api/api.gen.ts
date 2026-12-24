@@ -1692,6 +1692,7 @@ export type DeviceNode = {
   role?: string
   scrollable?: boolean
   selected?: boolean
+  sensitive?: boolean
   text?: string
   visible?: boolean
 }
@@ -1880,6 +1881,7 @@ export type DeviceTheme = {
 }
 
 export type DeviceTree = {
+  moving?: boolean
   truncated: boolean
   windows: DeviceWindow[]
 }

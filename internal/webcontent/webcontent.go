@@ -345,7 +345,7 @@ func mapErr(err error) error {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	for _, own := range []error{agenttools.ErrNotFound, agenttools.ErrInvalid, agenttools.ErrUnsupported, agenttools.ErrTooLarge, agenttools.ErrUnavailable} {
+	for _, own := range []error{agenttools.ErrNotFound, agenttools.ErrInvalid, agenttools.ErrUnsupported, agenttools.ErrTooLarge, agenttools.ErrUnavailable, agenttools.ErrDenied} {
 		if errors.Is(err, own) {
 			return err
 		}
@@ -357,6 +357,8 @@ func mapErr(err error) error {
 		return agenttools.ErrInvalid
 	}
 	switch deviceapi.Code(err) {
+	case "excluded":
+		return agenttools.ErrKept
 	case "not_found":
 		return agenttools.ErrNotFound
 	case "bad_params", "invalid_params":

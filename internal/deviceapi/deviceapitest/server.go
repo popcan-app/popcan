@@ -98,6 +98,8 @@ func (p *PeerPipe) PeerUID() (uint32, bool) {
 
 type Call struct {
 	Method string
+	// As is "agent" for a call made with ForAgent.
+	As     string
 	Params json.RawMessage
 	after  []func()
 }
@@ -356,6 +358,7 @@ func (s *Server) Serve(rwc io.ReadWriteCloser) {
 		var req struct {
 			ID     json.RawMessage `json:"id"`
 			Method string          `json:"method"`
+			As     string          `json:"as"`
 			Params json.RawMessage `json:"params"`
 		}
 		if json.Unmarshal(line, &req) != nil {
@@ -365,7 +368,7 @@ func (s *Server) Serve(rwc io.ReadWriteCloser) {
 		if len(req.Params) == 0 {
 			req.Params = json.RawMessage("{}")
 		}
-		call := &Call{Method: req.Method, Params: req.Params}
+		call := &Call{Method: req.Method, As: req.As, Params: req.Params}
 		s.mu.Lock()
 		if len(s.calls) < 10000 {
 			s.calls = append(s.calls, req.Method)

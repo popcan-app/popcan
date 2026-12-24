@@ -11,6 +11,8 @@ import (
 const (
 	FeatureUIBridge = "uiBridge"
 	FeatureA11yMode = "a11yMode"
+	// FeatureAgentCalls: the phone tells the calls of agents (ForAgent) from the owner's.
+	FeatureAgentCalls = "agentCalls"
 
 	EventUISnapshot   = "ui.snapshot"
 	EventUIDelta      = "ui.delta"

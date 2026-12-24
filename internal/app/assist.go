@@ -71,7 +71,7 @@ func (a *App) repairOptions(o *devicesapi.Options) {
 		if !ok {
 			return devicesapi.ReaderPage{}, agenttools.ErrNotFound
 		}
-		if slices.Contains(packageList(a.Settings.Get(ctx, "a11y.excludePackages")), page.Package) {
+		if slices.Contains(a.keptApps(ctx), page.Package) {
 			return devicesapi.ReaderPage{}, devicesapi.ErrReaderExcluded
 		}
 		p, err := w.Page(ctx, display, agenttools.PageOptions{Page: page.ID, Format: "markdown", MaxBytes: 256 << 10})

@@ -334,6 +334,9 @@ func (a *App) readable(ctx context.Context, kind, id, app string) bool {
 	switch kind {
 	case hooks.Notification:
 		if app != "" {
+			if slices.Contains(a.keptApps(ctx), app) {
+				return false
+			}
 			if l, err := a.appRule(ctx, app, asks.Open); err != nil || l == asks.Never {
 				return false
 			}

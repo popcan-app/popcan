@@ -72,7 +72,29 @@ type agentDevices struct {
 	typed     func(ctx context.Context, text string)
 	wait      time.Duration
 	mask      *signin.Mask
+	// kept puts the owner's list of apps kept from agents on the phone before a call.
+	kept func(ctx context.Context, c *deviceapi.Client) error
 }
+
+// agentFleet is the phone as agents and skills reach it: every call is marked as theirs, and none is made before the
+// phone has the owner's list.
+type agentFleet struct {
+	m    deviceDoer
+	kept func(ctx context.Context, c *deviceapi.Client) error
+}
+
+func (f agentFleet) Do(ctx context.Context, fn func(*deviceapi.Client) error) error {
+	return f.m.Do(ctx, func(c *deviceapi.Client) error {
+		if f.kept != nil {
+			if err := f.kept(ctx, c); err != nil {
+				return err
+			}
+		}
+		return fn(c.ForAgent())
+	})
+}
+
+func (d agentDevices) phone() agentFleet { return agentFleet{m: d.m, kept: d.kept} }
 
 func (d agentDevices) noteTyped(ctx context.Context, text string, err error) error {
 	if err == nil && d.typed != nil {
@@ -282,6 +304,8 @@ func mapDeviceErr(err error) error {
 		return agenttools.ErrInvalid
 	case errors.Is(err, devices.ErrNotFound):
 		return agenttools.ErrNotFound
+	case deviceapi.Code(err) == "excluded":
+		return agenttools.ErrKept
 	case deviceapi.Code(err) == "not_found":
 		return agenttools.ErrNotFound
 	case deviceapi.Code(err) == "invalid_params":
@@ -311,7 +335,7 @@ func obscuredText(o *deviceapi.Obscured) string {
 }
 
 func (d agentDevices) do(ctx context.Context, f func(*deviceapi.Client) error) error {
-	return mapDeviceErr(d.m.Do(ctx, f))
+	return mapDeviceErr(d.phone().Do(ctx, f))
 }
 
 func (d agentDevices) Status(ctx context.Context) (agenttools.DeviceStatus, error) {
@@ -501,7 +525,7 @@ func (d agentDevices) Text(ctx context.Context, display int, text string) error 
 }
 
 func toUINode(n deviceapi.Node, depth int) agenttools.UINode {
-	u := agenttools.UINode{Class: n.Class, Text: n.Text, Desc: n.Desc, Resource: n.ID, Package: n.Package, Clickable: n.Clickable, Enabled: n.Enabled == nil || *n.Enabled, Checked: n.Checked != nil && *n.Checked}
+	u := agenttools.UINode{Class: n.Class, Text: n.Text, Desc: n.Desc, Resource: n.ID, Package: n.Package, Clickable: n.Clickable, Enabled: n.Enabled == nil || *n.Enabled, Checked: n.Checked != nil && *n.Checked, Sensitive: n.Sensitive}
 	if len(n.Bounds) == 4 {
 		copy(u.Bounds[:], n.Bounds)
 	}
@@ -538,7 +562,7 @@ func (d agentDevices) UITree(ctx context.Context, display int) (agenttools.UINod
 			}
 			root.Children = append(root.Children, win)
 		}
-		root.Truncated = t.Truncated
+		root.Truncated, root.Moving = t.Truncated, t.Moving
 		return nil
 	})
 	return root, err

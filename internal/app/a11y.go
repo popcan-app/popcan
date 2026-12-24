@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/api/devicesapi"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -30,7 +31,7 @@ func (a *App) a11yOptions(o *devicesapi.Options) {
 		}
 	}
 	o.A11yOn = func(ctx context.Context) bool { return a.Settings.Get(ctx, "a11y.mode") == "on" }
-	o.Excluded = func(ctx context.Context) []string { return packageList(a.Settings.Get(ctx, "a11y.excludePackages")) }
+	o.Excluded = a.keptApps
 }
 
 func packageList(v string) []string {
@@ -62,11 +63,17 @@ type a11ySync struct {
 	s    *settings.Store
 	kick chan struct{}
 	mu   sync.Mutex
+	on   *deviceapi.Client
 	last string
+}
+
+func (a *App) keptApps(ctx context.Context) []string {
+	return packageList(a.Settings.Get(ctx, "a11y.excludePackages"))
 }
 
 func (a *App) wireA11ySync(ctx context.Context, m *fleet.Manager) {
 	y := &a11ySync{m: m, s: a.Settings, kick: make(chan struct{}, 1)}
+	a.a11y = y
 	a.Settings.Subscribe(func(key, _ string) {
 		if key == "a11y.mode" || key == "a11y.excludePackages" {
 			select {
@@ -98,24 +105,34 @@ func (y *a11ySync) push(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cfg := a11yConfig(ctx, y.s)
-	_ = y.m.Do(ctx, func(c *deviceapi.Client) error {
-		if !c.Hello().Has(deviceapi.FeatureA11yMode) {
-			return nil
-		}
-		key := fmt.Sprintf("%p %s %v", c, cfg.Mode, *cfg.ExcludePackages)
-		y.mu.Lock()
-		same := key == y.last
-		y.mu.Unlock()
-		if same {
-			return nil
-		}
-		if _, err := c.A11ySet(ctx, cfg); err != nil {
-			return err
-		}
-		y.mu.Lock()
-		y.last = key
-		y.mu.Unlock()
+	_ = y.m.Do(ctx, func(c *deviceapi.Client) error { return y.set(ctx, c) })
+}
+
+// kept is asked before every call of an agent, so that a change of the list, a new phone or a restart leaves no gap.
+func (y *a11ySync) kept(ctx context.Context, c *deviceapi.Client) error {
+	if err := y.set(ctx, c); err != nil {
+		return err
+	}
+	if !c.Hello().Has(deviceapi.FeatureAgentCalls) && len(packageList(y.s.Get(ctx, "a11y.excludePackages"))) > 0 {
+		return fmt.Errorf("%w: this phone cannot keep the owner's apps from agents until it is updated", agenttools.ErrDenied)
+	}
+	return nil
+}
+
+func (y *a11ySync) set(ctx context.Context, c *deviceapi.Client) error {
+	if !c.Hello().Has(deviceapi.FeatureA11yMode) {
 		return nil
-	})
+	}
+	y.mu.Lock()
+	defer y.mu.Unlock()
+	cfg := a11yConfig(ctx, y.s)
+	key := fmt.Sprintf("%s %v", cfg.Mode, *cfg.ExcludePackages)
+	if c == y.on && key == y.last {
+		return nil
+	}
+	if _, err := c.A11ySet(ctx, cfg); err != nil {
+		return err
+	}
+	y.on, y.last = c, key
+	return nil
 }

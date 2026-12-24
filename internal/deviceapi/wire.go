@@ -216,15 +216,16 @@ func readLine(r *bufio.Reader, max int) ([]byte, error) {
 	}
 }
 
-func encodeRequest(id uint64, method string, params any) ([]byte, error) {
+func encodeRequest(id uint64, method, as string, params any) ([]byte, error) {
 	if !validName(method) {
 		return nil, ErrInvalid
 	}
 	req := struct {
 		ID     uint64 `json:"id"`
 		Method string `json:"method"`
+		As     string `json:"as,omitempty"`
 		Params any    `json:"params,omitempty"`
-	}{id, method, params}
+	}{id, method, as, params}
 	b, err := json.Marshal(req)
 	if err != nil {
 		return nil, ErrInvalid

@@ -3,6 +3,7 @@ package toolbox
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,6 +47,10 @@ func notificationTools(d Deps) []Tool {
 			})
 			if err != nil {
 				return Result{}, err
+			}
+			if c.Kind != "owner" && d.KeptApps != nil {
+				kept := d.KeptApps(ctx)
+				l = slices.DeleteFunc(l, func(n inbox.RecentNotification) bool { return slices.Contains(kept, n.App) })
 			}
 			if c.Kind != "owner" && (c.Lite || c.Client != "" || d.CodeAccess == nil || !d.CodeAccess(ctx, c).Notifications) {
 				for i := range l {
