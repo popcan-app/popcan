@@ -1,16 +1,20 @@
 package toolbox_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/cards"
 	"github.com/popcan-app/popcan/internal/pagedef"
 	"github.com/popcan-app/popcan/internal/pages"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -137,6 +141,45 @@ func TestAWidgetIsShownLiveAndOnlyTheOwnerPressesIt(t *testing.T) {
 		t.Errorf("a hidden widget: %v", err)
 	}
 }
+
+func TestAWidgetCardDoesNotGiveAwayAHiddenValue(t *testing.T) {
+	read := func(value string) (agent, owner toolbox.Result) {
+		t.Helper()
+		mask := signin.NewMask(time.Now)
+		mask.Add(value, time.Now().Add(time.Hour))
+		box, w, _ := maskedBox(t, mask)
+		var def widgets.Definition
+		if err := json.Unmarshal([]byte(`{"title":"Code `+value+`","size":"s","face":{"title":"Code `+value+`","buttons":[{"label":"Sort","action":"shop#sort"},{"label":"Inbox","action":"open:/inbox"}]},"blocks":[]}`), &def); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Define(t.Context(), "skill:shop", "code", def); err != nil {
+			t.Fatal(err)
+		}
+		show := func(c toolbox.Caller) toolbox.Result {
+			res, err := box.Call(t.Context(), c, toolbox.WidgetShow, json.RawMessage(`{"id":"code"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Card.Data = clocks.ReplaceAll(res.Card.Data, nil)
+			res.Text = clocks.ReplaceAllString(res.Text, "")
+			return res
+		}
+		return show(toolbox.Caller{Kind: "token", ID: "a", Can: scopes("widgets.read")}), show(toolbox.Caller{Kind: "owner", ID: "owner"})
+	}
+	a, ownA := read("48213977")
+	b, ownB := read("10293847")
+	if !strings.Contains(a.Text, signin.Hidden) || !strings.Contains(a.Text, "hidden") || a.Text != b.Text || !bytes.Equal(a.Card.Data, b.Card.Data) {
+		t.Errorf("two hidden values can be told apart:\n%s\n%s\n%s\n%s", a.Text, b.Text, a.Card.Data, b.Card.Data)
+	}
+	if ownA.Text != ownB.Text {
+		t.Errorf("the model of the owner's client can tell them apart:\n%s\n%s", ownA.Text, ownB.Text)
+	}
+	if strings.Contains(string(ownA.Card.Data), `"hidden1"`) {
+		t.Error("the owner cannot press in the card")
+	}
+}
+
+var clocks = regexp.MustCompile(`"(readAt|version)":[0-9]+`)
 
 func jsonNumber(n int64) string {
 	raw, _ := json.Marshal(n)

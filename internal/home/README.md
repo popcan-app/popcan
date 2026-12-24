@@ -15,5 +15,5 @@ The Overview widgets and the owner's layout.
 - Paused: `paused` lists the actions of a widget whose skill is paused because its app is not installed on the phone (DECISIONS 129); the panel shows them off.
 
 - Faces (DECISIONS 140): a definition with a face is checked in `View` form as any other, so a secret in it, an image outside `/media/` or a map over its caps drops the widget.
-- Taps (DECISIONS 141): `taps` names everything that can be pressed on a definition by its place, for `widgets-tap`; `rev` grows with every tap. `Shown` cleans one widget the same way for the answer to a tap.
+- Taps (DECISIONS 141): `taps` names everything that can be pressed on a definition by its place, for `widgets-tap`; `rev` grows with every tap. The ids are hashes of what the widget says, so everyone but the owner's session, which alone can press, gets numbered ones (`ForOthers`). `Shown` cleans one widget the same way for the answer to a tap.
 - A widget with `sizes` can have only those: `BySize` is its definition for each, and a size it does not have falls back to one it has. `table` names its big table and `viewError` says why it is older than its data (DECISIONS 149).

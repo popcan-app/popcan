@@ -156,7 +156,7 @@ func (s *Service) snapshot(ctx context.Context, masked func(context.Context, []b
 	if err != nil {
 		return nil, apiErr(err)
 	}
-	v, tag, err := v.seenBy(func(b []byte) []byte { return masked(ctx, b) })
+	v, tag, err := v.SeenBy(func(b []byte) []byte { return masked(ctx, b) })
 	if err != nil {
 		return nil, api.Err(err)
 	}

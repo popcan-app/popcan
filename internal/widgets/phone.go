@@ -6,9 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/popcan-app/contracts/phone"
@@ -118,27 +116,18 @@ func revOf(tree []byte) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// seenBy is the snapshot for a caller some values are hidden from, and its tag. A hash of a hidden value would let the
+// SeenBy is the snapshot for a caller some values are hidden from, and its tag. A hash of a hidden value would let the
 // caller guess it, so rev and the tag are made of what is left, and the ids of presses are only numbered: nobody but
 // the owner's session, which nothing is hidden from, can press them.
-func (p PhoneSnapshot) seenBy(hide func([]byte) []byte) (PhoneSnapshot, string, error) {
+func (p PhoneSnapshot) SeenBy(hide func([]byte) []byte) (PhoneSnapshot, string, error) {
 	tree, err := json.Marshal(p.Tree)
 	if err != nil {
 		return PhoneSnapshot{}, "", err
 	}
 	if left := hide(tree); !bytes.Equal(left, tree) {
 		p.Rev = revOf(left)
-		ids := map[string]string{}
-		id := func(old string) string {
-			if ids[old] == "" {
-				ids[old] = "hidden" + strconv.Itoa(len(ids)+1)
-			}
-			return ids[old]
-		}
-		taps := make(map[string]string, len(p.Taps))
-		for _, at := range slices.Sorted(maps.Keys(p.Taps)) {
-			taps[at] = id(p.Taps[at])
-		}
+		id := widgetdef.Numbered()
+		taps := widgetdef.NumberTaps(p.Taps, id)
 		links := slices.Clone(p.Links)
 		for i := range links {
 			links[i].ActionID = id(links[i].ActionID)

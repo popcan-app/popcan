@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/assets"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
@@ -38,6 +39,10 @@ func noise(t *testing.T, side int, alpha uint8) []byte {
 }
 
 func previewBox(t *testing.T) (*toolbox.Box, *widgets.Service, *assets.Service) {
+	return maskedBox(t, nil)
+}
+
+func maskedBox(t *testing.T, mask *signin.Mask) (*toolbox.Box, *widgets.Service, *assets.Service) {
 	t.Helper()
 	e := apitest.New(t)
 	clock := func() time.Time { return time.Unix(1000, 0) }
@@ -47,7 +52,7 @@ func previewBox(t *testing.T) (*toolbox.Box, *widgets.Service, *assets.Service) 
 	}
 	w := widgets.New(e.Store.Q, clock)
 	w.SetAssets(func(ctx context.Context, id string) bool { _, err := a.Get(ctx, id); return err == nil })
-	box, err := toolbox.Default(toolbox.Deps{Devices: fake.New(), Widgets: w, Assets: a})
+	box, err := toolbox.Default(toolbox.Deps{Devices: fake.New(), Widgets: w, Assets: a, Mask: mask})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,7 +10,7 @@ The huma server every operation registers on, its OpenAPI document (`/api/openap
 
 `Keyed(op)` lets a request without a session or a token through to an operation that checks a key of its own (a widget's picture, DECISIONS 241) and must answer 401 itself when it is not good. A caller that did sign in is checked as everywhere. Every answer of such an operation, a refusal too, starts out as `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`; the handler may set its own.
 
-`Server.Hide` is applied to every JSON answer that does not go to the owner's own session: it takes out secrets Popcan typed on the phone (DECISIONS 138). `Masked` does the same for data that leaves in another form, before it is drawn.
+`Server.Hide` is applied to every JSON answer that does not go to the owner's own session: it takes out secrets Popcan typed on the phone (DECISIONS 138). `Masked` does the same for data that leaves in another form, before it is drawn. An answer with parts that are plain hashes of its text implements `OwnersOwn`: everyone else gets `ForOthers()`, whose ids are numbers in order, because a mask cannot reach what a hash gives away (DECISIONS 249).
 
 A `lite` token reaches only the operations in `lite.go` (Wallet, Calendar, Contacts), with their scopes, and no raw route; everything else answers 403, so a new operation starts refused (DECISIONS 145).
 

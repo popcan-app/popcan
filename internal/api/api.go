@@ -145,14 +145,20 @@ func (s *Server) Masked(ctx context.Context, b []byte) []byte {
 	return s.hide(b)
 }
 
+// OwnersOwn is an answer with parts for the owner's session alone; everyone else gets what ForOthers leaves.
+type OwnersOwn interface{ ForOthers() any }
+
 func (s *Server) hideFrom(ctx huma.Context, _ string, v any) (any, error) {
-	if s.hide == nil || v == nil {
-		return v, nil
-	}
-	if _, raw := v.([]byte); raw {
+	if _, raw := v.([]byte); raw || v == nil {
 		return v, nil
 	}
 	if p, _ := PrincipalFrom(ctx.Context()); p.Kind == "owner" {
+		return v, nil
+	}
+	if o, ok := v.(OwnersOwn); ok {
+		v = o.ForOthers()
+	}
+	if s.hide == nil {
 		return v, nil
 	}
 	b, err := json.Marshal(v)

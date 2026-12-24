@@ -5,6 +5,8 @@ import (
 	"encoding/base32"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -275,6 +277,33 @@ func TapIDs(w WidgetDefinition) map[string]string {
 		if _, taken := out[t.At]; !taken {
 			out[t.At] = t.ID
 		}
+	}
+	return out
+}
+
+// Numbered gives ids made of a text other names, the same one for the same id. A hash of a text lets whoever may not read
+// it guess it, so everyone but the owner's session, which alone may press, gets these.
+func Numbered() func(id string) string {
+	names := map[string]string{}
+	return func(id string) string {
+		if id == "" {
+			return ""
+		}
+		if names[id] == "" {
+			names[id] = "hidden" + strconv.Itoa(len(names)+1)
+		}
+		return names[id]
+	}
+}
+
+// NumberTaps is taps with the ids of name, in the order of their places.
+func NumberTaps(taps map[string]string, name func(id string) string) map[string]string {
+	if taps == nil {
+		return nil
+	}
+	out := make(map[string]string, len(taps))
+	for _, at := range slices.Sorted(maps.Keys(taps)) {
+		out[at] = name(taps[at])
 	}
 	return out
 }

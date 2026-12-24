@@ -149,6 +149,14 @@ func (d Deps) liveWidget(ctx context.Context, c Caller, id, size string) (Result
 	if err != nil {
 		return Result{}, err
 	}
+	// The text is for a model, which may not guess a hidden value from the ids either; only the owner's card needs them.
+	seen, _, err := snap.SeenBy(d.Mask.Bytes)
+	if err != nil {
+		return Result{}, err
+	}
+	if c.Kind != "owner" {
+		snap = seen
+	}
 	v := widgetLive{PhoneSnapshot: snap, Title: w.Title, CanPress: c.Kind == "owner", Link: originOf(ctx) + "/", ReadAt: time.Now().Unix()}
 	next := "The owner sees it in the card and may press its buttons there."
 	if !v.CanPress {
@@ -162,7 +170,7 @@ func (d Deps) liveWidget(ctx context.Context, c Caller, id, size string) (Result
 		Tree    widgetdef.WidgetDefinition `json:"tree"`
 		Links   []widgets.PhoneLink        `json:"links,omitempty"`
 		Next    string                     `json:"next"`
-	}{snap.ID, w.Title, snap.Size, snap.Version, snap.Tree, snap.Links, next})
+	}{snap.ID, w.Title, snap.Size, snap.Version, snap.Tree, seen.Links, next})
 	if err != nil {
 		return Result{}, err
 	}
@@ -246,6 +254,10 @@ func (d Deps) livePage(ctx context.Context, c Caller, skill, name, params string
 	if p.Params != "" {
 		link += "?" + p.Params
 	}
+	seen := p.Numbered()
+	if c.Kind != "owner" {
+		p = seen
+	}
 	v := pageLive{Page: p, CanPress: c.Kind == "owner", Link: link, ReadAt: time.Now().Unix()}
 	next := "The owner sees it in the card and may press its buttons there."
 	if !v.CanPress {
@@ -255,7 +267,7 @@ func (d Deps) livePage(ctx context.Context, c Caller, skill, name, params string
 		pages.PageShown
 		Link string `json:"link"`
 		Next string `json:"next"`
-	}{p, link, next})
+	}{seen, link, next})
 	if err != nil {
 		return Result{}, err
 	}

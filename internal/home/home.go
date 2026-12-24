@@ -373,6 +373,20 @@ type HomeWidgets struct {
 	Hidden []HomeWidget `json:"hidden"`
 }
 
+// ForOthers is the answer for everyone but the owner's session. Ids of presses are made of what a widget says, some of
+// which may be hidden from the caller, and only the owner's session can press.
+func (w HomeWidgets) ForOthers() any {
+	number := func(in []HomeWidget) []HomeWidget {
+		out := slices.Clone(in)
+		for i := range out {
+			out[i].Taps = widgetdef.NumberTaps(out[i].Taps, widgetdef.Numbered())
+		}
+		return out
+	}
+	w.Items, w.Hidden = number(w.Items), number(w.Hidden)
+	return w
+}
+
 func (s *Service) Widgets(ctx context.Context) (HomeWidgets, error) {
 	rows, err := s.st.Q.HomeLayoutList(ctx)
 	if err != nil {

@@ -124,6 +124,30 @@ type PageShown struct {
 	Pressed map[string]PagePressed `json:"pressed,omitempty" doc:"What became of the buttons pressed in the last minutes, by tap"`
 }
 
+// ForOthers is the page for everyone but the owner's session: ids of presses are made of what the page says, some of
+// which may be hidden from the caller, and only the owner's session can press.
+func (p PageShown) ForOthers() any { return p.Numbered() }
+
+// Numbered is the page with other ids for its presses. A press of a button that is gone is left out.
+func (p PageShown) Numbered() PageShown {
+	name, ids := widgetdef.Numbered(), map[string]string{}
+	if p.Page != nil {
+		page := p.Page.Numbered(func(id string) string {
+			ids[id] = name(id)
+			return ids[id]
+		})
+		p.Page = &page
+	}
+	pressed := map[string]PagePressed{}
+	for old, id := range ids {
+		if is, ok := p.Pressed[old]; ok {
+			pressed[id] = is
+		}
+	}
+	p.Pressed = pressed
+	return p
+}
+
 func (s *Service) info(ctx context.Context, r db.RenderedView, known map[string]skills.Skill) (PageInfo, *pagedef.Page) {
 	sk, ok := known[r.Skill]
 	if !ok {

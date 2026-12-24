@@ -153,6 +153,33 @@ func (s *shower) blocks(bs []PageBlock, near []string) error {
 	return nil
 }
 
+// Numbered is a shown page with other ids for its presses, given by name; the page itself stays as it is.
+func (p Page) Numbered(name func(id string) string) Page {
+	p.Blocks = numbered(p.Blocks, name)
+	return p
+}
+
+func numbered(bs []PageBlock, name func(id string) string) []PageBlock {
+	out := slices.Clone(bs)
+	for i := range out {
+		b := &out[i]
+		b.Tap, b.Taps = name(b.Tap), widgetdef.NumberTaps(b.Taps, name)
+		b.Items = slices.Clone(b.Items)
+		for j := range b.Items {
+			if b.Items[j].Button != nil {
+				button := *b.Items[j].Button
+				button.Tap = name(button.Tap)
+				b.Items[j].Button = &button
+			}
+		}
+		b.Tabs = slices.Clone(b.Tabs)
+		for j := range b.Tabs {
+			b.Tabs[j].Blocks = numbered(b.Tabs[j].Blocks, name)
+		}
+	}
+	return out
+}
+
 func withID(params map[string]any, id string) map[string]any {
 	out := map[string]any{"id": id}
 	maps.Copy(out, params)
