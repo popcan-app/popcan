@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/msgscan"
 )
 
 const (
@@ -24,6 +25,8 @@ const (
 	weightSoon  = 0.2
 	// weightStarted is enough alone, and enough to win over another work that waits for something like it.
 	weightStarted = 0.8
+	// weightGiven is an address made for the work: nobody else was told it.
+	weightGiven = 0.9
 )
 
 var authPaths = []string{"/otp", "/verify", "/2fa", "/login", "/signin", "/sign-in", "/auth"}
@@ -64,6 +67,7 @@ type candidate struct {
 	typed   []typed
 	flows   []Flow
 	started string
+	given   []string
 }
 
 // keys are the server-level resources a signal was sent to, most specific first.
@@ -145,6 +149,10 @@ func score(r rec, c candidate) (float64, []string) {
 		s += weightStarted
 		why = append(why, "started by it")
 	}
+	if meant(r.addresses, c.given) {
+		s += weightGiven
+		why = append(why, "sent to an address made for it")
+	}
 	if h, ok := sharedHost(r.hosts, c.flows); ok {
 		s += weightHost
 		why = append(why, "sender ~ "+h+" in its flows")
@@ -168,10 +176,14 @@ func score(r rec, c candidate) (float64, []string) {
 	return math.Round(min(s, 1)*100) / 100, why
 }
 
+func signsIn(f Flow) bool {
+	return f.Method == http.MethodPost && slices.ContainsFunc(authPaths, func(p string) bool { return strings.Contains(strings.ToLower(f.Path), p) })
+}
+
 func soonAfter(at time.Time, c candidate) (string, bool) {
 	in := func(t time.Time) bool { return !t.After(at) && at.Sub(t) <= recentFor }
 	for _, f := range c.flows {
-		if f.Method == http.MethodPost && in(f.At) && slices.ContainsFunc(authPaths, func(p string) bool { return strings.Contains(strings.ToLower(f.Path), p) }) {
+		if signsIn(f) && in(f.At) {
 			return strconv.Itoa(int(at.Sub(f.At).Seconds())) + " s after POST " + f.Path, true
 		}
 	}
@@ -194,20 +206,14 @@ func sharedHost(hosts []string, flows []Flow) (string, bool) {
 	return "", false
 }
 
-func site(h string) string {
-	h = strings.TrimSuffix(strings.ToLower(h), ".")
-	parts := strings.Split(h, ".")
-	if len(parts) > 2 {
-		parts = parts[len(parts)-2:]
-	}
-	return strings.Join(parts, ".")
+func sameSite(a, b string) bool {
+	return a != "" && b != "" && msgscan.Site(a) == msgscan.Site(b)
 }
 
-func sameSite(a, b string) bool {
-	if a == "" || b == "" {
-		return false
-	}
-	return site(a) == site(b)
+func meant(to, given []string) bool {
+	return slices.ContainsFunc(to, func(a string) bool {
+		return slices.ContainsFunc(given, func(g string) bool { return strings.EqualFold(a, g) })
+	})
 }
 
 func digits(s string) string {

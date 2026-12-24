@@ -198,7 +198,9 @@ type MailFilter struct {
 	Q       string
 	Cursor  string
 	Limit   int
-	view    view
+	// Since leaves out what was stored earlier.
+	Since time.Time
+	view  view
 }
 
 type Config interface {
@@ -260,6 +262,8 @@ type Service struct {
 	dropMu    sync.Mutex
 	drops     map[string]struct{}
 	dropOrder []string
+	wakeMu    sync.Mutex
+	wake      chan struct{}
 	pushMu    sync.Mutex
 	pushers   map[string]pusher
 	onNew     func(ctx context.Context, m NewMail)
@@ -284,7 +288,7 @@ func New(o Options) *Service {
 	}
 	return &Service{
 		st: o.Store, secrets: o.Secrets, fetcher: o.Fetcher, sender: o.Sender, lister: o.Lister, watcher: o.Watcher,
-		images: o.Images, cfg: o.Config, approve: o.Approve, auto: o.Auto, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Open{}), rand: o.Rand, now: o.Now, log: o.Log, pushers: map[string]pusher{},
+		images: o.Images, cfg: o.Config, approve: o.Approve, auto: o.Auto, gate: cmp.Or[sendlimits.Gate](o.Gate, sendlimits.Open{}), rand: o.Rand, now: o.Now, log: o.Log, pushers: map[string]pusher{}, wake: make(chan struct{}),
 	}
 }
 
@@ -494,9 +498,10 @@ func clean(in MailAccountInput, prev *db.MailAccount) (cleaned, error) {
 	}
 	switch c.kind {
 	case KindIMAP:
-		if c.imap == nil || c.imap.Username == "" {
+		if c.imap == nil || c.imap.Username == "" || c.imap.Folder != "" && !strings.EqualFold(c.imap.Folder, inboxName) {
 			return c, ErrInvalid
 		}
+		c.imap.Folder = ""
 		c.provider = ""
 	case KindWebhook:
 		c.imap = nil
@@ -591,11 +596,9 @@ func (s *Service) Create(ctx context.Context, in MailAccountInput) (MailAccount,
 		return MailAccount{}, err
 	}
 	if c.kind == KindIMAP {
-		folder := c.imap.Folder
-		if folder == "" {
-			folder = "INBOX"
+		if err := s.st.Q.MailFolderInsert(ctx, db.MailFolderInsertParams{AccountID: id, Folder: inboxName, Target: FolderInbox}); err != nil {
+			return MailAccount{}, err
 		}
-		_ = s.st.Q.MailFolderInsert(ctx, db.MailFolderInsertParams{AccountID: id, Folder: folder, Target: FolderInbox})
 	}
 	s.log.Info("mail account added", "account", id, "kind", c.kind)
 	return s.Account(ctx, id)
@@ -756,6 +759,8 @@ func (s *Service) deliver(ctx context.Context, d delivery) (string, error) {
 	}
 	id := ids.New(messagePrefix)
 	code, lure := msgscan.Code(scan), msgscan.Lure(scan)
+	subject, shown, wide := p.Subject, head, code != "" || !Receipt(scan)
+	subject, shown = hideBoth(subject, shown, code, wide)
 	n, err := s.st.Q.MailMessageInsert(ctx, db.MailMessageInsertParams{
 		ID: id, AccountID: accountID, Folder: folder, MessageID: p.MessageID, InReplyTo: p.InReplyTo,
 		Refs: jsonOf(nonNil(p.References)), FromName: p.From.Name, FromAddr: p.From.Addr, ReplyTo: replyTo,
@@ -764,11 +769,13 @@ func (s *Service) deliver(ctx context.Context, d delivery) (string, error) {
 		Code: code, Lure: b2i(lure), Search: searchText(p.From.Name, p.From.Addr, p.Subject, head),
 		Unread: b2i(!d.seen), Source: d.source, Raw: keep, At: at.Unix(), CreatedAt: now.Unix(),
 		AliasID: r.alias, Leak: b2i(r.leak), Receipt: b2i(Receipt(scan)), Images: jsonOf(nonNil(p.Images)),
+		AgentSearch: searchText(p.From.Name, p.From.Addr, subject, shown),
 	})
 	if err != nil || n == 0 {
 		return "", err
 	}
 	r.apply(ctx)
+	s.arrived()
 	if d.source != "sent" && folder != FolderSent && s.onNew != nil {
 		s.onNew(ctx, NewMail{
 			ID: id, Account: accountID, From: p.From.Addr, FromName: p.From.Name, To: recipients(p, d.rcpts),
@@ -875,6 +882,7 @@ func (s *Service) syncAccount(ctx context.Context, r db.MailAccount) (int, error
 		return fail(errSecret)
 	}
 	srv := mailbox.Server{Host: cfg.Host, Port: cfg.Port, Security: mailbox.Security(cfg.Security), Username: cfg.Username, Password: pw}
+	s.findJunk(ctx, r, srv)
 	folders, err := s.st.Q.MailFolderList(ctx, r.ID)
 	if err != nil {
 		return 0, err
@@ -1003,10 +1011,14 @@ func (s *Service) Messages(ctx context.Context, f MailFilter) (MailMessageList, 
 			return MailMessageList{Items: []MailMessageSummary{}}, nil
 		}
 	}
+	since := int64(0)
+	if !f.Since.IsZero() {
+		since = max(1, f.Since.Unix())
+	}
 	lim := page.Limit(f.Limit)
 	rows, err := s.st.Q.MailMessageList(ctx, db.MailMessageListParams{
 		Account: f.Account, Allowed: f.view.allowedArg(), Folder: f.Folder, Alias: f.Alias, Codes: b2i(f.Codes),
-		Limited: b2i(f.view.agent && f.view.read != ReadAll), Q: strings.ToLower(textcap.Line(f.Q, 100)),
+		Limited: b2i(f.view.agent && f.view.read != ReadAll), Q: strings.ToLower(textcap.Line(f.Q, 100)), Agent: b2i(f.view.agent), Since: since,
 		BeforeAt: cur.At, BeforeID: cur.ID, Lim: int64(lim) + 1,
 	})
 	if err != nil {
@@ -1018,11 +1030,15 @@ func (s *Service) Messages(ctx context.Context, f MailFilter) (MailMessageList, 
 		out.Next = page.Cursor{At: rows[lim-1].At, ID: rows[lim-1].ID}.String()
 	}
 	for _, r := range rows {
-		out.Items = append(out.Items, MailMessageSummary{
+		m := MailMessageSummary{
 			ID: r.ID, Account: r.AccountID, Folder: r.Folder, From: MailAddress{Name: r.FromName, Address: r.FromAddr},
 			Subject: r.Subject, Preview: r.Preview, Code: r.Code, Lure: r.Lure == 1, Unread: r.Unread == 1,
 			Attachments: int(r.Attachments), At: r.At, Alias: r.AliasID, Leak: r.Leak == 1, Receipt: r.Receipt == 1,
-		})
+		}
+		if f.view.agent {
+			m.hide()
+		}
+		out.Items = append(out.Items, m)
 	}
 	return out, nil
 }
@@ -1039,6 +1055,9 @@ func (s *Service) MessageFor(ctx context.Context, id string, v view) (MailMessag
 	}
 	if !v.mayRead(m.MailMessageSummary) {
 		return MailMessage{}, ErrNotFound
+	}
+	if v.agent {
+		m.hideAll()
 	}
 	return m, nil
 }
@@ -1109,7 +1128,7 @@ func (s *Service) PatchFor(ctx context.Context, id string, p MailMessagePatch, v
 			return MailMessage{}, ErrNotFound
 		}
 	}
-	return s.Message(ctx, id)
+	return s.MessageFor(ctx, id, v)
 }
 
 func (s *Service) Remove(ctx context.Context, id string) (bool, error) {
@@ -1134,7 +1153,7 @@ func (s *Service) Original(ctx context.Context, id string) ([]byte, error) {
 }
 
 func (s *Service) OriginalFor(ctx context.Context, id string, v view) ([]byte, error) {
-	if v.agent && v.read != ReadAll {
+	if v.agent {
 		return nil, ErrForbidden
 	}
 	if _, err := s.MessageFor(ctx, id, v); err != nil {

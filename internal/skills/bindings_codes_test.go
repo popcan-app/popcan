@@ -29,6 +29,11 @@ func (f *fakeCodes) Wait(_ context.Context, c CommCaller, _ CodeQuery, timeout t
 	return f.result, f.err
 }
 
+func (f *fakeCodes) Open(_ context.Context, c CommCaller, _ string) (OpenedLink, error) {
+	f.callers = append(f.callers, c)
+	return OpenedLink{Site: "shop.example", Page: "p1"}, f.err
+}
+
 func (f *fakeCodes) TOTP(_ context.Context, c CommCaller, _ string) (TOTPCode, error) {
 	f.callers = append(f.callers, c)
 	return TOTPCode{Code: "081804", IssuedAt: 1, Period: 30}, f.err
@@ -36,7 +41,7 @@ func (f *fakeCodes) TOTP(_ context.Context, c CommCaller, _ string) (TOTPCode, e
 
 func TestCodesModule(t *testing.T) {
 	t.Parallel()
-	sig := CodeSignal{ID: "sg_1", Kind: "otp", Channel: "sms", From: "Greenleaf", Code: "482913", Excerpt: "Your code is <code 6>"}
+	sig := CodeSignal{ID: "sg_1", Kind: "otp", Channel: "sms", From: "Greenleaf", Code: "482913", Excerpt: "Your code is <code 6>", Link: &CodeLink{Site: "shop.example", Kind: "confirm"}}
 	cases := []struct {
 		name    string
 		granted []string
@@ -66,6 +71,18 @@ func TestCodesModule(t *testing.T) {
 		{name: "wait timeout is a script error", fn: "wait", fail: ErrCodeTimeout, err: scripthost.ErrScript},
 		{name: "wait denied", fn: "wait", fail: ErrCodeDenied, err: scripthost.ErrCapability},
 		{name: "wait over the cap", fn: "wait", args: []any{nil, map[string]any{"timeoutMs": 999999.0}}, err: scripthost.ErrScript},
+		{name: "wait gives a link by its site", fn: "wait", args: nil, check: func(t *testing.T, out any, _ *fakeCodes) {
+			if l := out.(CodeSignal).Link; l == nil || *l != (CodeLink{Site: "shop.example", Kind: "confirm"}) {
+				t.Fatal(out)
+			}
+		}},
+		{name: "open", granted: []string{"codes", "devices.control"}, fn: "open", args: []any{"sg_1"}, check: func(t *testing.T, out any, _ *fakeCodes) {
+			if out.(OpenedLink) != (OpenedLink{Site: "shop.example", Page: "p1"}) {
+				t.Fatal(out)
+			}
+		}},
+		{name: "open without the phone", granted: []string{"codes"}, fn: "open", args: []any{"sg_1"}, err: scripthost.ErrCapability},
+		{name: "open without an id", granted: []string{"*"}, fn: "open", err: scripthost.ErrScript},
 		{name: "totp granted", granted: []string{"codes", "stash.otp:greenleaf-2fa"}, fn: "totp", args: []any{"greenleaf-2fa"}, check: func(t *testing.T, out any, _ *fakeCodes) {
 			if out.(TOTPCode).Code != "081804" {
 				t.Fatal(out)
@@ -101,7 +118,7 @@ func TestCodesNeeds(t *testing.T) {
 		}
 	}
 	m := codesModule(nil, "demo", nil)
-	if m["expect"].Need != "codes" || m["wait"].Need != "codes" || m["totp"].Need != "" || m["wait"].Mutates {
+	if m["expect"].Need != "codes" || m["wait"].Need != "codes" || m["open"].Need != "codes" || m["totp"].Need != "" || m["wait"].Mutates {
 		t.Fatal("needs")
 	}
 	if _, err := m["wait"].Call(t.Context(), nil); !errors.Is(err, scripthost.ErrScript) {

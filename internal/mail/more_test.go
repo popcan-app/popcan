@@ -670,32 +670,34 @@ func TestFoldersIdentityAndSendAs(t *testing.T) {
 		t.Fatalf("folders %v", acc.Folders)
 	}
 	l, err := e.svc.ServerFolders(ctx, acc.ID)
-	if err != nil || len(l.Items) != 4 || !l.Items[0].Selected || l.Items[0].Name != "INBOX" {
+	if err != nil || len(l.Items) != 2 || !l.Items[0].Selected || l.Items[0].Name != "INBOX" || l.Items[1].Name != "Spam" {
 		t.Fatalf("server folders %+v %v", l, err)
 	}
-	for _, bad := range [][]string{nil, {"Nope"}, make([]string, 21)} {
+	for _, bad := range [][]string{nil, {"Nope"}, {"INBOX", "Work"}, {"INBOX", "Sent"}, {"Spam"}, make([]string, 3)} {
 		if _, err := e.svc.SetFolders(ctx, acc.ID, bad); !errors.Is(err, ErrInvalid) {
 			t.Errorf("folders %v: %v", bad, err)
 		}
 	}
-	acc, err = e.svc.SetFolders(ctx, acc.ID, []string{"INBOX", "Sent", "Work"})
-	if err != nil || len(acc.Folders) != 3 {
+	acc, err = e.svc.SetFolders(ctx, acc.ID, []string{"INBOX", "Spam"})
+	if err != nil || len(acc.Folders) != 2 {
 		t.Fatalf("set folders %+v %v", acc, err)
 	}
-	if n, _ := e.svc.SyncNow(ctx, acc.ID); n != 3 {
+	add("Spam", mailboxtest.Message(4))
+	if n, _ := e.svc.SyncNow(ctx, acc.ID); n != 2 {
 		t.Fatalf("synced %d", n)
 	}
-	sent, _ := e.svc.Messages(ctx, MailFilter{Folder: FolderSent})
-	if len(sent.Items) != 1 || sent.Items[0].Unread {
-		t.Fatalf("sent folder %+v", sent.Items)
+	junk, _ := e.svc.Messages(ctx, MailFilter{Folder: FolderTrash})
+	if len(junk.Items) != 1 {
+		t.Fatalf("junk %+v", junk.Items)
 	}
-	add("Work", mailboxtest.Message(4))
+	add("Spam", mailboxtest.Message(5))
 	if n, _ := e.svc.SyncNow(ctx, acc.ID); n != 1 {
 		t.Fatalf("incremental per folder %d", n)
 	}
-	acc, _ = e.svc.SetFolders(ctx, acc.ID, []string{"Work"})
-	if strings.Join(acc.Folders, ",") != "Work" {
-		t.Fatalf("after removing %v", acc.Folders)
+	acc, _ = e.svc.SetFolders(ctx, acc.ID, []string{"INBOX"})
+	add("Spam", mailboxtest.Message(6))
+	if n, _ := e.svc.SyncNow(ctx, acc.ID); n != 0 || strings.Join(acc.Folders, ",") != "INBOX" {
+		t.Fatalf("after removing %v %d", acc.Folders, n)
 	}
 	if _, err := e.svc.SetIdentity(ctx, acc.ID, MailIdentityInput{DisplayName: "Alex", Signature: "A", SendAs: []string{"Hello@Example.com", "alex@example.com", "hello@example.com"}}); err != nil {
 		t.Fatal(err)

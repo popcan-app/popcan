@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/msgscan"
@@ -84,9 +85,9 @@ type Flow struct {
 	At     time.Time
 }
 
+// Link says where a link leads. Its address stays here: OpenLink gives it to who opens it.
 type Link struct {
-	URL  string `json:"url"`
-	Host string `json:"host"`
+	Site string `json:"site"`
 	Kind string `json:"kind" enum:"confirm,magic,reset,other"`
 }
 
@@ -96,8 +97,7 @@ type Match struct {
 	Why   []string `json:"why"`
 }
 
-// Signal is what an agent or a script sees. Code and the full link are set only for the
-// work that claimed it.
+// Signal is what an agent or a script sees. Code is set only for the work that claimed it.
 type Signal struct {
 	ID         string `json:"id"`
 	Kind       string `json:"kind" enum:"otp,link"`
@@ -138,6 +138,8 @@ type interest struct {
 	typed     []typed
 	// started is the signal that started the work, as channel:ref.
 	started string
+	// given are the addresses made for this work alone.
+	given   []string
 	touched time.Time
 }
 
@@ -148,6 +150,7 @@ type Service struct {
 	mu        sync.Mutex
 	wake      chan struct{}
 	interests map[string]*interest
+	known     map[string]*known
 }
 
 // Attach sets the works and the trace recorder once they exist; signals that arrive before
@@ -181,7 +184,7 @@ func New(o Options) *Service {
 	if o.PollEvery <= 0 {
 		o.PollEvery = PollEvery
 	}
-	return &Service{o: o, q: o.Store.Q, wake: make(chan struct{}), interests: map[string]*interest{}}
+	return &Service{o: o, q: o.Store.Q, wake: make(chan struct{}), interests: map[string]*interest{}, known: map[string]*known{}}
 }
 
 type Mail struct {
@@ -278,6 +281,7 @@ func (s *Service) add(ctx context.Context, in incoming, text string, anchors []m
 	p.Code = textcap.Line(p.Code, 32)
 	if l, ok := msgscan.BestLink(text, anchors); ok {
 		p.LinkUrl, p.LinkHost, p.LinkKind = l.URL, l.Host, l.Kind
+		p.LinkRisk = msgscan.Risk(text, l)
 		in.r.hosts = append(in.r.hosts, l.Host)
 	}
 	if p.Code == "" && p.LinkUrl == "" {
@@ -364,7 +368,7 @@ func (s *Service) candidates() (map[string]string, []candidate) {
 		if !ok || !i.hasAccess {
 			continue
 		}
-		c := candidate{work: v.ID, access: i.access, expects: i.expects, typed: i.typed, started: i.started}
+		c := candidate{work: v.ID, access: i.access, expects: i.expects, typed: i.typed, started: i.started, given: i.given}
 		for _, l := range v.Leases {
 			c.apps = append(c.apps, l.Apps...)
 		}
@@ -492,6 +496,7 @@ func (s *Service) Wait(ctx context.Context, wk string, acc Access, q Query, time
 	}
 	timeout = min(max(timeout, 0), MaxWait)
 	s.register(wk, acc, &q, timeout)
+	s.adopt(ctx, wk)
 	deadline, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	if acc.Mail && (q.Channel == "" || q.Channel == ChannelMail) && s.o.Poll != nil && timeout > 0 {
@@ -568,7 +573,7 @@ func (s *Service) claim(ctx context.Context, wk string, acc Access, q Query) (Si
 		if r.Work != wk || r.ConsumedBy != "" || !q.matches(rc) || !eligible(c, rc) {
 			continue
 		}
-		n, err := s.q.SignalClaim(ctx, db.SignalClaimParams{Work: wk, At: now.Unix(), ID: r.ID})
+		n, err := s.q.SignalClaim(ctx, db.SignalClaimParams{Work: wk, Chat: chatref.Chat(ctx), At: now.Unix(), ID: r.ID})
 		if err != nil || n == 0 {
 			continue
 		}
@@ -580,8 +585,7 @@ func (s *Service) claim(ctx context.Context, wk string, acc Access, q Query) (Si
 	return Signal{}, false
 }
 
-// List shows the visible signals routed to the work, newest first; only those it claimed
-// carry the code and the full link.
+// List shows the visible signals routed to the work, newest first; only those it claimed carry the code.
 func (s *Service) List(ctx context.Context, wk string, acc Access) ([]Signal, error) {
 	if !validWork(wk) {
 		return nil, ErrInvalid
@@ -590,6 +594,7 @@ func (s *Service) List(ctx context.Context, wk string, acc Access) ([]Signal, er
 		return nil, ErrDenied
 	}
 	s.register(wk, acc, nil, 0)
+	s.adopt(ctx, wk)
 	s.rescore(ctx)
 	now := s.o.Now()
 	rows, err := s.q.SignalsSince(ctx, db.SignalsSinceParams{Since: now.Add(-Visible).Unix(), Lim: maxScan})
@@ -619,6 +624,11 @@ func (s *Service) Sweep(ctx context.Context) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for k, v := range s.known {
+		if now.Sub(v.touched) > Keep {
+			delete(s.known, k)
+		}
+	}
 	for k, v := range s.interests {
 		if !live[k] && now.Sub(v.touched) > Visible {
 			delete(s.interests, k)
@@ -663,11 +673,7 @@ func view(r db.Signal, now time.Time) Signal {
 		}
 	}
 	if r.LinkUrl != "" {
-		u := r.LinkUrl
-		if !claimed {
-			u = msgscan.MaskURL(u)
-		}
-		v.Link = &Link{URL: u, Host: r.LinkHost, Kind: r.LinkKind}
+		v.Link = &Link{Site: msgscan.Site(r.LinkHost), Kind: r.LinkKind}
 	}
 	if r.Work != "" {
 		m := &Match{Work: r.Work, Score: r.Score, Why: []string{}}
@@ -688,7 +694,7 @@ func excerpt(text, code string) string {
 	}
 	fields := strings.Fields(text)
 	for i, f := range fields {
-		if strings.Contains(f, "http://") || strings.Contains(f, "https://") {
+		if msgscan.HideLinks(f) != f {
 			fields[i] = "<link>"
 		}
 	}

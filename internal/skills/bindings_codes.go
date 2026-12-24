@@ -31,9 +31,14 @@ type CodeQuery struct {
 }
 
 type CodeLink struct {
-	URL  string `json:"url"`
-	Host string `json:"host"`
+	Site string `json:"site"`
 	Kind string `json:"kind"`
+}
+
+// OpenedLink is the page a link was opened in.
+type OpenedLink struct {
+	Site string `json:"site"`
+	Page string `json:"page"`
 }
 
 type CodeSignal struct {
@@ -60,6 +65,8 @@ type TOTPCode struct {
 type Codes interface {
 	Expect(ctx context.Context, c CommCaller, q CodeQuery, within time.Duration) error
 	Wait(ctx context.Context, c CommCaller, q CodeQuery, timeout time.Duration) (CodeSignal, error)
+	// Open opens the link of a signal this run claimed, by the rules of links; its address stays with the server.
+	Open(ctx context.Context, c CommCaller, id string) (OpenedLink, error)
 	TOTP(ctx context.Context, c CommCaller, slug string) (TOTPCode, error)
 }
 
@@ -100,7 +107,7 @@ func capSignal(s CodeSignal) CodeSignal {
 		To: textcap.Line(s.To, 320), App: textcap.Line(s.App, 255), Code: textcap.Line(s.Code, 32), Excerpt: textcap.Line(s.Excerpt, 160), Lure: s.Lure,
 	}
 	if s.Link != nil {
-		out.Link = &CodeLink{URL: textcap.Line(s.Link.URL, 2048), Host: textcap.Line(s.Link.Host, 253), Kind: textcap.Line(s.Link.Kind, 16)}
+		out.Link = &CodeLink{Site: textcap.Line(s.Link.Site, 253), Kind: textcap.Line(s.Link.Kind, 16)}
 	}
 	return out
 }
@@ -156,6 +163,23 @@ func codesModule(c Codes, slug string, granted []string) scripthost.Module {
 			}
 			return capSignal(s), nil
 		}},
+		"open": {Need: "codes", Call: func(ctx context.Context, a []any) (any, error) {
+			id, err := str(a, 0)
+			if err != nil || id == "" || len(id) > 40 {
+				return nil, errArgs
+			}
+			if !slices.Contains(granted, "*") && !slices.Contains(granted, "devices.control") {
+				return nil, fmt.Errorf("%w: codes.open needs devices.control", scripthost.ErrCapability)
+			}
+			if c == nil {
+				return nil, commErr(ErrCommUnavailable)
+			}
+			o, err := c.Open(ctx, commCaller(ctx, slug), id)
+			if err != nil {
+				return nil, codeErr(err)
+			}
+			return OpenedLink{Site: textcap.Line(o.Site, 253), Page: textcap.Line(o.Page, 256)}, nil
+		}},
 		"totp": {Call: func(ctx context.Context, a []any) (any, error) {
 			entry, err := str(a, 0)
 			if err != nil || !stashSlug.MatchString(entry) {
@@ -193,6 +217,10 @@ func (m *memCodes) Wait(_ context.Context, _ CommCaller, q CodeQuery, _ time.Dur
 		}
 	}
 	return CodeSignal{}, ErrCodeTimeout
+}
+
+func (m *memCodes) Open(context.Context, CommCaller, string) (OpenedLink, error) {
+	return OpenedLink{Site: "shop.example", Page: "p1"}, nil
 }
 
 func (m *memCodes) TOTP(context.Context, CommCaller, string) (TOTPCode, error) {

@@ -1,6 +1,6 @@
 -- name: SignalInsert :execrows
-INSERT INTO signals (id, kind, channel, ref, at, sender, recipient, mailbox, line, app, device, code, link_url, link_host, link_kind, excerpt, lure, addresses, hosts)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO signals (id, kind, channel, ref, at, sender, recipient, mailbox, line, app, device, code, link_url, link_host, link_kind, excerpt, lure, addresses, hosts, link_risk)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (channel, ref) DO NOTHING;
 
 -- name: SignalGet :one
@@ -16,10 +16,19 @@ SELECT * FROM signals WHERE at >= sqlc.arg(since) AND work = '' AND consumed_by 
 UPDATE signals SET work = sqlc.arg(work), score = sqlc.arg(score), why = sqlc.arg(why) WHERE id = sqlc.arg(id) AND work = '';
 
 -- name: SignalClaim :execrows
-UPDATE signals SET consumed_by = sqlc.arg(work), consumed_at = sqlc.arg(at) WHERE id = sqlc.arg(id) AND work = sqlc.arg(work) AND consumed_by = '';
+UPDATE signals SET consumed_by = sqlc.arg(work), consumed_at = sqlc.arg(at), chat = sqlc.arg(chat) WHERE id = sqlc.arg(id) AND work = sqlc.arg(work) AND consumed_by = '';
 
 -- name: SignalsPrune :exec
 DELETE FROM signals WHERE at < ?;
 
 -- name: SignalCount :one
 SELECT COUNT(*) FROM signals;
+
+-- name: SignalLinkAsk :execrows
+UPDATE signals SET ask = sqlc.arg(ask) WHERE id = sqlc.arg(id) AND ask = sqlc.arg(was) AND opened_at = sqlc.arg(opened_at);
+
+-- name: SignalLinkOpen :execrows
+UPDATE signals SET opened_at = sqlc.arg(at), strayed = '', ask = '' WHERE id = sqlc.arg(id) AND ask = sqlc.arg(was) AND opened_at = sqlc.arg(opened_at);
+
+-- name: SignalLinkStrayed :exec
+UPDATE signals SET strayed = sqlc.arg(strayed) WHERE id = sqlc.arg(id);

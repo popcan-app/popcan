@@ -200,7 +200,7 @@ func TestWaitIsWokenByAnArrival(t *testing.T) {
 		Anchors: []msgscan.Anchor{{URL: "https://shop.example/verify?t=secret", Text: "Confirm email"}},
 	})
 	s := <-got
-	if s.Kind != KindLink || s.Link == nil || s.Link.URL != "https://shop.example/verify?t=secret" || s.Link.Kind != msgscan.LinkConfirm {
+	if s.Kind != KindLink || s.Link == nil || *s.Link != (Link{Site: "shop.example", Kind: msgscan.LinkConfirm}) {
 		t.Fatalf("%+v", s)
 	}
 }
@@ -263,11 +263,11 @@ func TestALureIsAWarningOnly(t *testing.T) {
 	}
 	e.svc.FromMail(ctx, Mail{ID: "mm_1", Mailbox: "ma_1", From: "no-reply@greenleaf.example", Subject: "Welcome", Text: text, Lure: true})
 	l, err := e.svc.List(ctx, "wk_a", all)
-	if err != nil || len(l) != 1 || l[0].Link == nil || strings.Contains(l[0].Link.URL, "abc") || strings.Contains(l[0].Excerpt, "https://") {
+	if err != nil || len(l) != 1 || l[0].Link == nil || l[0].Link.Site != "greenleaf.example" || strings.Contains(l[0].Excerpt, "https://") {
 		t.Fatalf("listed %+v %v", l, err)
 	}
 	s, err := e.svc.Wait(ctx, "wk_a", all, Query{Kind: KindLink}, 0)
-	if err != nil || s.Link == nil || s.Link.URL != "https://app.greenleaf.example/verify#token=abc" || !s.Lure {
+	if err != nil || s.Link == nil || s.Link.Site != "greenleaf.example" || !s.Lure {
 		t.Fatalf("claimed %+v %v", s, err)
 	}
 }

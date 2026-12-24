@@ -51,7 +51,7 @@ func (q *Queries) MailAccountAddresses(ctx context.Context) ([]MailAccountAddres
 }
 
 const mailAccountByHook = `-- name: MailAccountByHook :one
-SELECT id, name, address, kind, accent, imap, smtp, secret_id, smtp_secret_id, hook_provider, hook_id, hook_secret_id, display_name, signature, enabled, error, synced_at, uid_validity, last_uid, created_at, updated_at, send_as FROM mail_accounts WHERE hook_id = ? AND hook_id != ''
+SELECT id, name, address, kind, accent, imap, smtp, secret_id, smtp_secret_id, hook_provider, hook_id, hook_secret_id, display_name, signature, enabled, error, synced_at, uid_validity, last_uid, created_at, updated_at, send_as, junk_at FROM mail_accounts WHERE hook_id = ? AND hook_id != ''
 `
 
 func (q *Queries) MailAccountByHook(ctx context.Context, hookID string) (MailAccount, error) {
@@ -80,6 +80,7 @@ func (q *Queries) MailAccountByHook(ctx context.Context, hookID string) (MailAcc
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SendAs,
+		&i.JunkAt,
 	)
 	return i, err
 }
@@ -108,7 +109,7 @@ func (q *Queries) MailAccountDelete(ctx context.Context, id string) (int64, erro
 }
 
 const mailAccountGet = `-- name: MailAccountGet :one
-SELECT id, name, address, kind, accent, imap, smtp, secret_id, smtp_secret_id, hook_provider, hook_id, hook_secret_id, display_name, signature, enabled, error, synced_at, uid_validity, last_uid, created_at, updated_at, send_as FROM mail_accounts WHERE id = ?
+SELECT id, name, address, kind, accent, imap, smtp, secret_id, smtp_secret_id, hook_provider, hook_id, hook_secret_id, display_name, signature, enabled, error, synced_at, uid_validity, last_uid, created_at, updated_at, send_as, junk_at FROM mail_accounts WHERE id = ?
 `
 
 func (q *Queries) MailAccountGet(ctx context.Context, id string) (MailAccount, error) {
@@ -137,6 +138,7 @@ func (q *Queries) MailAccountGet(ctx context.Context, id string) (MailAccount, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SendAs,
+		&i.JunkAt,
 	)
 	return i, err
 }
@@ -190,7 +192,7 @@ func (q *Queries) MailAccountInsert(ctx context.Context, arg MailAccountInsertPa
 }
 
 const mailAccountList = `-- name: MailAccountList :many
-SELECT id, name, address, kind, accent, imap, smtp, secret_id, smtp_secret_id, hook_provider, hook_id, hook_secret_id, display_name, signature, enabled, error, synced_at, uid_validity, last_uid, created_at, updated_at, send_as FROM mail_accounts ORDER BY created_at, id LIMIT 100
+SELECT id, name, address, kind, accent, imap, smtp, secret_id, smtp_secret_id, hook_provider, hook_id, hook_secret_id, display_name, signature, enabled, error, synced_at, uid_validity, last_uid, created_at, updated_at, send_as, junk_at FROM mail_accounts ORDER BY created_at, id LIMIT 100
 `
 
 func (q *Queries) MailAccountList(ctx context.Context) ([]MailAccount, error) {
@@ -225,6 +227,7 @@ func (q *Queries) MailAccountList(ctx context.Context) ([]MailAccount, error) {
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SendAs,
+			&i.JunkAt,
 		); err != nil {
 			return nil, err
 		}
@@ -240,7 +243,7 @@ func (q *Queries) MailAccountList(ctx context.Context) ([]MailAccount, error) {
 }
 
 const mailAccountResetSync = `-- name: MailAccountResetSync :exec
-UPDATE mail_accounts SET uid_validity = 0, last_uid = 0, error = '' WHERE id = ?
+UPDATE mail_accounts SET uid_validity = 0, last_uid = 0, error = '', junk_at = 0 WHERE id = ?
 `
 
 func (q *Queries) MailAccountResetSync(ctx context.Context, id string) error {
@@ -260,6 +263,20 @@ type MailAccountSetErrorParams struct {
 
 func (q *Queries) MailAccountSetError(ctx context.Context, arg MailAccountSetErrorParams) error {
 	_, err := q.db.ExecContext(ctx, mailAccountSetError, arg.Error, arg.SyncedAt, arg.ID)
+	return err
+}
+
+const mailAccountSetJunk = `-- name: MailAccountSetJunk :exec
+UPDATE mail_accounts SET junk_at = ? WHERE id = ?
+`
+
+type MailAccountSetJunkParams struct {
+	JunkAt int64
+	ID     string
+}
+
+func (q *Queries) MailAccountSetJunk(ctx context.Context, arg MailAccountSetJunkParams) error {
+	_, err := q.db.ExecContext(ctx, mailAccountSetJunk, arg.JunkAt, arg.ID)
 	return err
 }
 
@@ -1011,8 +1028,8 @@ func (q *Queries) MailMessageGet(ctx context.Context, id string) (MailMessageGet
 }
 
 const mailMessageInsert = `-- name: MailMessageInsert :execrows
-INSERT INTO mail_messages (id, account_id, folder, message_id, in_reply_to, refs, from_name, from_addr, reply_to, to_addrs, cc_addrs, subject, preview, body, html, attachments, code, lure, search, unread, source, raw, at, created_at, alias_id, leak, receipt, images)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO mail_messages (id, account_id, folder, message_id, in_reply_to, refs, from_name, from_addr, reply_to, to_addrs, cc_addrs, subject, preview, body, html, attachments, code, lure, search, unread, source, raw, at, created_at, alias_id, leak, receipt, images, agent_search)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING
 `
 
@@ -1045,6 +1062,7 @@ type MailMessageInsertParams struct {
 	Leak        int64
 	Receipt     int64
 	Images      string
+	AgentSearch string
 }
 
 func (q *Queries) MailMessageInsert(ctx context.Context, arg MailMessageInsertParams) (int64, error) {
@@ -1077,6 +1095,7 @@ func (q *Queries) MailMessageInsert(ctx context.Context, arg MailMessageInsertPa
 		arg.Leak,
 		arg.Receipt,
 		arg.Images,
+		arg.AgentSearch,
 	)
 	if err != nil {
 		return 0, err
@@ -1093,10 +1112,11 @@ WHERE (CAST(?1 AS TEXT) = '' OR account_id = ?1)
   AND (CAST(?4 AS TEXT) = '' OR alias_id = ?4)
   AND (CAST(?5 AS INTEGER) = 0 OR code != '')
   AND (CAST(?6 AS INTEGER) = 0 OR code != '' OR receipt = 1)
-  AND (CAST(?7 AS TEXT) = '' OR instr(search, ?7) > 0)
-  AND (at < ?8 OR (at = ?8 AND id < ?9))
+  AND (CAST(?7 AS TEXT) = '' OR instr(CASE WHEN CAST(?8 AS INTEGER) = 1 THEN agent_search ELSE search END, ?7) > 0)
+  AND (CAST(?9 AS INTEGER) = 0 OR created_at >= ?9)
+  AND (at < ?10 OR (at = ?10 AND id < ?11))
 ORDER BY at DESC, id DESC
-LIMIT ?10
+LIMIT ?12
 `
 
 type MailMessageListParams struct {
@@ -1107,6 +1127,8 @@ type MailMessageListParams struct {
 	Codes    int64
 	Limited  int64
 	Q        string
+	Agent    int64
+	Since    int64
 	BeforeAt int64
 	BeforeID string
 	Lim      int64
@@ -1139,6 +1161,8 @@ func (q *Queries) MailMessageList(ctx context.Context, arg MailMessageListParams
 		arg.Codes,
 		arg.Limited,
 		arg.Q,
+		arg.Agent,
+		arg.Since,
 		arg.BeforeAt,
 		arg.BeforeID,
 		arg.Lim,

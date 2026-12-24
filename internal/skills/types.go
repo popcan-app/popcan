@@ -433,10 +433,16 @@ const Declarations = `declare module "popcan" {
     transcript(id: string, opts?: { from?: number }): { call: string; state: "waiting" | "writing" | "done" | "silent" | "failed"; parts: { side: "them" | "you" | "both"; from: number; to: number; text: string; missing?: boolean }[]; next?: number }
   }
   export interface CodeQuery { kind?: "otp" | "link"; channel?: "mail" | "sms" | "notification"; from?: string; app?: string }
-  export interface CodeSignal { id: string; kind: "otp" | "link"; channel: "mail" | "sms" | "notification"; at: number; from: string; to: string; app?: string; code?: string; link?: { url: string; host: string; kind: "confirm" | "magic" | "reset" | "other" }; excerpt: string; lure: boolean }
+  export interface CodeSignal { id: string; kind: "otp" | "link"; channel: "mail" | "sms" | "notification"; at: number; from: string; to: string; app?: string; code?: string; link?: { site: string; kind: "confirm" | "magic" | "reset" | "other" }; excerpt: string; lure: boolean }
   export const codes: {
     expect(q?: CodeQuery & { withinMs?: number }): CodeQuery
     wait(q?: CodeQuery, opts?: { timeoutMs?: number }): CodeSignal
+    /**
+     * Opens the link of a signal this run claimed with wait in Chromium on the run's display, once (needs "devices.control"
+     * too). Only a site the run opened or whose app it signed in to before the message came, and never a password reset, a
+     * payment, a new device or a change of email: those the owner opens with an agent. The address is never shown.
+     */
+    open(id: string): { site: string; page: string }
     totp(entry: string): { code: string; issuedAt: number; period: number }
   }
   /**

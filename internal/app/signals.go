@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/linkopen"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/msgscan"
 	"github.com/popcan-app/popcan/internal/numbers"
@@ -145,9 +146,27 @@ func (s skillCodes) Wait(ctx context.Context, c skills.CommCaller, q skills.Code
 	}
 	out := skills.CodeSignal{ID: g.ID, Kind: g.Kind, Channel: g.Channel, At: g.At, From: g.From, To: g.To, App: g.App, Code: g.Code, Excerpt: g.Excerpt, Lure: g.Lure}
 	if g.Link != nil {
-		out.Link = &skills.CodeLink{URL: g.Link.URL, Host: g.Link.Host, Kind: g.Link.Kind}
+		out.Link = &skills.CodeLink{Site: g.Link.Site, Kind: g.Link.Kind}
 	}
 	return out, nil
+}
+
+func (s skillCodes) Open(ctx context.Context, c skills.CommCaller, id string) (skills.OpenedLink, error) {
+	w, ok := work.From(ctx)
+	if !ok || s.a.Agents.WebContent == nil {
+		return skills.OpenedLink{}, skills.ErrCommUnavailable
+	}
+	n, _ := s.a.Works.DisplayOf(w)
+	got, err := s.a.linkOpener(s.a.Agents.WebContent).Open(ctx, linkopen.Request{Work: w.ID, Access: s.access(ctx, c), ID: id, Display: n})
+	switch {
+	case errors.Is(err, signals.ErrNoLink), errors.Is(err, signals.ErrOpened):
+		return skills.OpenedLink{}, scriptErr(err.Error())
+	case err != nil:
+		return skills.OpenedLink{}, codesErr(err)
+	case got.Status != linkopen.StatusOpened:
+		return skills.OpenedLink{}, scriptErr("the link was not opened: " + got.Next)
+	}
+	return skills.OpenedLink{Site: got.Site, Page: got.Page}, nil
 }
 
 func (s skillCodes) TOTP(ctx context.Context, c skills.CommCaller, slug string) (skills.TOTPCode, error) {

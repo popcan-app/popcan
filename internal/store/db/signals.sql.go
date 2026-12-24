@@ -34,17 +34,23 @@ func (q *Queries) SignalAssign(ctx context.Context, arg SignalAssignParams) (int
 }
 
 const signalClaim = `-- name: SignalClaim :execrows
-UPDATE signals SET consumed_by = ?1, consumed_at = ?2 WHERE id = ?3 AND work = ?1 AND consumed_by = ''
+UPDATE signals SET consumed_by = ?1, consumed_at = ?2, chat = ?3 WHERE id = ?4 AND work = ?1 AND consumed_by = ''
 `
 
 type SignalClaimParams struct {
 	Work string
 	At   int64
+	Chat string
 	ID   string
 }
 
 func (q *Queries) SignalClaim(ctx context.Context, arg SignalClaimParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, signalClaim, arg.Work, arg.At, arg.ID)
+	result, err := q.db.ExecContext(ctx, signalClaim,
+		arg.Work,
+		arg.At,
+		arg.Chat,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -63,7 +69,7 @@ func (q *Queries) SignalCount(ctx context.Context) (int64, error) {
 }
 
 const signalGet = `-- name: SignalGet :one
-SELECT id, kind, channel, ref, at, sender, recipient, mailbox, line, app, device, code, link_url, link_host, link_kind, excerpt, lure, addresses, hosts, work, score, why, consumed_by, consumed_at FROM signals WHERE id = ?
+SELECT id, kind, channel, ref, at, sender, recipient, mailbox, line, app, device, code, link_url, link_host, link_kind, excerpt, lure, addresses, hosts, work, score, why, consumed_by, consumed_at, chat, link_risk, opened_at, strayed, ask FROM signals WHERE id = ?
 `
 
 func (q *Queries) SignalGet(ctx context.Context, id string) (Signal, error) {
@@ -94,13 +100,18 @@ func (q *Queries) SignalGet(ctx context.Context, id string) (Signal, error) {
 		&i.Why,
 		&i.ConsumedBy,
 		&i.ConsumedAt,
+		&i.Chat,
+		&i.LinkRisk,
+		&i.OpenedAt,
+		&i.Strayed,
+		&i.Ask,
 	)
 	return i, err
 }
 
 const signalInsert = `-- name: SignalInsert :execrows
-INSERT INTO signals (id, kind, channel, ref, at, sender, recipient, mailbox, line, app, device, code, link_url, link_host, link_kind, excerpt, lure, addresses, hosts)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO signals (id, kind, channel, ref, at, sender, recipient, mailbox, line, app, device, code, link_url, link_host, link_kind, excerpt, lure, addresses, hosts, link_risk)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (channel, ref) DO NOTHING
 `
 
@@ -124,6 +135,7 @@ type SignalInsertParams struct {
 	Lure      int64
 	Addresses string
 	Hosts     string
+	LinkRisk  string
 }
 
 func (q *Queries) SignalInsert(ctx context.Context, arg SignalInsertParams) (int64, error) {
@@ -147,11 +159,74 @@ func (q *Queries) SignalInsert(ctx context.Context, arg SignalInsertParams) (int
 		arg.Lure,
 		arg.Addresses,
 		arg.Hosts,
+		arg.LinkRisk,
 	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const signalLinkAsk = `-- name: SignalLinkAsk :execrows
+UPDATE signals SET ask = ?1 WHERE id = ?2 AND ask = ?3 AND opened_at = ?4
+`
+
+type SignalLinkAskParams struct {
+	Ask      string
+	ID       string
+	Was      string
+	OpenedAt int64
+}
+
+func (q *Queries) SignalLinkAsk(ctx context.Context, arg SignalLinkAskParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, signalLinkAsk,
+		arg.Ask,
+		arg.ID,
+		arg.Was,
+		arg.OpenedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const signalLinkOpen = `-- name: SignalLinkOpen :execrows
+UPDATE signals SET opened_at = ?1, strayed = '', ask = '' WHERE id = ?2 AND ask = ?3 AND opened_at = ?4
+`
+
+type SignalLinkOpenParams struct {
+	At       int64
+	ID       string
+	Was      string
+	OpenedAt int64
+}
+
+func (q *Queries) SignalLinkOpen(ctx context.Context, arg SignalLinkOpenParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, signalLinkOpen,
+		arg.At,
+		arg.ID,
+		arg.Was,
+		arg.OpenedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const signalLinkStrayed = `-- name: SignalLinkStrayed :exec
+UPDATE signals SET strayed = ?1 WHERE id = ?2
+`
+
+type SignalLinkStrayedParams struct {
+	Strayed string
+	ID      string
+}
+
+func (q *Queries) SignalLinkStrayed(ctx context.Context, arg SignalLinkStrayedParams) error {
+	_, err := q.db.ExecContext(ctx, signalLinkStrayed, arg.Strayed, arg.ID)
+	return err
 }
 
 const signalsPrune = `-- name: SignalsPrune :exec
@@ -164,7 +239,7 @@ func (q *Queries) SignalsPrune(ctx context.Context, at int64) error {
 }
 
 const signalsSince = `-- name: SignalsSince :many
-SELECT id, kind, channel, ref, at, sender, recipient, mailbox, line, app, device, code, link_url, link_host, link_kind, excerpt, lure, addresses, hosts, work, score, why, consumed_by, consumed_at FROM signals WHERE at >= ?1 ORDER BY at DESC, id DESC LIMIT ?2
+SELECT id, kind, channel, ref, at, sender, recipient, mailbox, line, app, device, code, link_url, link_host, link_kind, excerpt, lure, addresses, hosts, work, score, why, consumed_by, consumed_at, chat, link_risk, opened_at, strayed, ask FROM signals WHERE at >= ?1 ORDER BY at DESC, id DESC LIMIT ?2
 `
 
 type SignalsSinceParams struct {
@@ -206,6 +281,11 @@ func (q *Queries) SignalsSince(ctx context.Context, arg SignalsSinceParams) ([]S
 			&i.Why,
 			&i.ConsumedBy,
 			&i.ConsumedAt,
+			&i.Chat,
+			&i.LinkRisk,
+			&i.OpenedAt,
+			&i.Strayed,
+			&i.Ask,
 		); err != nil {
 			return nil, err
 		}
@@ -221,7 +301,7 @@ func (q *Queries) SignalsSince(ctx context.Context, arg SignalsSinceParams) ([]S
 }
 
 const signalsUnassigned = `-- name: SignalsUnassigned :many
-SELECT id, kind, channel, ref, at, sender, recipient, mailbox, line, app, device, code, link_url, link_host, link_kind, excerpt, lure, addresses, hosts, work, score, why, consumed_by, consumed_at FROM signals WHERE at >= ?1 AND work = '' AND consumed_by = '' ORDER BY at, id LIMIT ?2
+SELECT id, kind, channel, ref, at, sender, recipient, mailbox, line, app, device, code, link_url, link_host, link_kind, excerpt, lure, addresses, hosts, work, score, why, consumed_by, consumed_at, chat, link_risk, opened_at, strayed, ask FROM signals WHERE at >= ?1 AND work = '' AND consumed_by = '' ORDER BY at, id LIMIT ?2
 `
 
 type SignalsUnassignedParams struct {
@@ -263,6 +343,11 @@ func (q *Queries) SignalsUnassigned(ctx context.Context, arg SignalsUnassignedPa
 			&i.Why,
 			&i.ConsumedBy,
 			&i.ConsumedAt,
+			&i.Chat,
+			&i.LinkRisk,
+			&i.OpenedAt,
+			&i.Strayed,
+			&i.Ask,
 		); err != nil {
 			return nil, err
 		}

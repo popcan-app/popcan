@@ -655,6 +655,7 @@ type MailAccount struct {
 	CreatedAt    int64
 	UpdatedAt    int64
 	SendAs       string
+	JunkAt       int64
 }
 
 type MailAlias struct {
@@ -727,6 +728,7 @@ type MailMessage struct {
 	Leak        int64
 	Receipt     int64
 	Images      string
+	AgentSearch string
 }
 
 type MailOutbox struct {
@@ -1063,6 +1065,11 @@ type Signal struct {
 	Why        string
 	ConsumedBy string
 	ConsumedAt int64
+	Chat       string
+	LinkRisk   string
+	OpenedAt   int64
+	Strayed    string
+	Ask        string
 }
 
 type SigninPin struct {

@@ -7,10 +7,13 @@ UPDATE mail_accounts SET name = ?, address = ?, accent = ?, imap = ?, smtp = ?, 
 WHERE id = ?;
 
 -- name: MailAccountResetSync :exec
-UPDATE mail_accounts SET uid_validity = 0, last_uid = 0, error = '' WHERE id = ?;
+UPDATE mail_accounts SET uid_validity = 0, last_uid = 0, error = '', junk_at = 0 WHERE id = ?;
 
 -- name: MailAccountSyncState :exec
 UPDATE mail_accounts SET error = ?, synced_at = ?, uid_validity = ?, last_uid = ? WHERE id = ?;
+
+-- name: MailAccountSetJunk :exec
+UPDATE mail_accounts SET junk_at = ? WHERE id = ?;
 
 -- name: MailAccountSetError :exec
 UPDATE mail_accounts SET error = ?, synced_at = ? WHERE id = ?;
@@ -31,8 +34,8 @@ SELECT COUNT(*) FROM mail_accounts;
 DELETE FROM mail_accounts WHERE id = ?;
 
 -- name: MailMessageInsert :execrows
-INSERT INTO mail_messages (id, account_id, folder, message_id, in_reply_to, refs, from_name, from_addr, reply_to, to_addrs, cc_addrs, subject, preview, body, html, attachments, code, lure, search, unread, source, raw, at, created_at, alias_id, leak, receipt, images)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO mail_messages (id, account_id, folder, message_id, in_reply_to, refs, from_name, from_addr, reply_to, to_addrs, cc_addrs, subject, preview, body, html, attachments, code, lure, search, unread, source, raw, at, created_at, alias_id, leak, receipt, images, agent_search)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT DO NOTHING;
 
 -- name: MailMessageList :many
@@ -44,7 +47,8 @@ WHERE (CAST(sqlc.arg(account) AS TEXT) = '' OR account_id = sqlc.arg(account))
   AND (CAST(sqlc.arg(alias) AS TEXT) = '' OR alias_id = sqlc.arg(alias))
   AND (CAST(sqlc.arg(codes) AS INTEGER) = 0 OR code != '')
   AND (CAST(sqlc.arg(limited) AS INTEGER) = 0 OR code != '' OR receipt = 1)
-  AND (CAST(sqlc.arg(q) AS TEXT) = '' OR instr(search, sqlc.arg(q)) > 0)
+  AND (CAST(sqlc.arg(q) AS TEXT) = '' OR instr(CASE WHEN CAST(sqlc.arg(agent) AS INTEGER) = 1 THEN agent_search ELSE search END, sqlc.arg(q)) > 0)
+  AND (CAST(sqlc.arg(since) AS INTEGER) = 0 OR created_at >= sqlc.arg(since))
   AND (at < sqlc.arg(before_at) OR (at = sqlc.arg(before_at) AND id < sqlc.arg(before_id)))
 ORDER BY at DESC, id DESC
 LIMIT sqlc.arg(lim);
