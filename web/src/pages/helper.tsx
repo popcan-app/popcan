@@ -4,7 +4,17 @@ import { helpClaim, helpVisit, type HelpVisit } from "../api/api.gen"
 import { ApiError, wsUrl } from "../api/request"
 import { t } from "../i18n"
 import { clock } from "../lib/format"
-import { gesture, KEY_BACK, KEY_HOME, parseNotice, toDevice, type Size, type StreamInput } from "../lib/device-stream"
+import {
+  gesture,
+  HIDDEN_MS,
+  KEY_BACK,
+  KEY_HOME,
+  parseNotice,
+  toDevice,
+  type Size,
+  type StreamInput,
+} from "../lib/device-stream"
+import { useShown } from "../lib/page-visible"
 
 export const HELP_SCREEN_PATH = "/api/v1/help/screen"
 const RETRY_MS = 2000
@@ -33,7 +43,11 @@ export default function HelperPage({ token }: { token: string }) {
   const [text, setText] = useState("")
   const ws = useRef<WebSocket | null>(null)
   const down = useRef<{ x: number; y: number; at: number } | null>(null)
+  const shown = useShown(HIDDEN_MS)
+  const over = state === "gone" || state === "ended"
+  const watching = shown && !over
   useEffect(() => {
+    if (!watching) return () => undefined
     let stopped = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let url: string | undefined
@@ -60,10 +74,11 @@ export default function HelperPage({ token }: { token: string }) {
         if (stopped) return
         helpVisit()
           .then(() => {
+            if (stopped) return
             setState(live ? "connecting" : "private")
             timer = setTimeout(open, RETRY_MS)
           })
-          .catch(() => setState(live ? "ended" : "gone"))
+          .catch(() => !stopped && setState(live ? "ended" : "gone"))
       })
     }
     visit(token)
@@ -71,6 +86,7 @@ export default function HelperPage({ token }: { token: string }) {
         if (stopped) return
         if (!got) return setState("gone")
         setV(got)
+        setState("connecting")
         open()
       })
       .catch(() => !stopped && setState("gone"))
@@ -80,7 +96,7 @@ export default function HelperPage({ token }: { token: string }) {
       ws.current?.close()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [token])
+  }, [token, watching])
   const control = v?.mode === "control" && state === "live"
   const send = (input: StreamInput) => {
     const s = ws.current

@@ -142,7 +142,7 @@ function drawFrame(canvas: HTMLCanvasElement | null, frame: VideoFrame) {
 }
 
 /** How long the picture goes on in a tab nobody looks at. */
-const HIDDEN_MS = 10_000
+export const HIDDEN_MS = 10_000
 
 export function useDeviceStream(
   display: number,
