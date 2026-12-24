@@ -2666,3 +2666,13 @@ Decided by the agent; the maintainer may revisit.
 - **A download carries an ETag made of the time of the last change and the size**, and an upload with `If-Match` replaces only that version, else 412. A hash was the other choice: browsers offer none over plain HTTP, and the server would read the whole file again. A change that keeps both the time and the size is not seen.
 - **The check and the write are two calls to the phone.** The body is read in full first, so only the moment between them is open. Closing it needs a condition in the phone's own write.
 - **Copying works over plain HTTP** through a selection, which browsers still allow there after a click.
+
+## 268. What the server keeps and repeats has a bound (2026-12-24)
+
+Decided by the agent; the maintainer may revisit.
+
+- **Captured traffic takes at most 64 MiB**, and still at most 2000 flows. The oldest flows go first, whole: a flow without its body would look like one that had none. An app that loads much pushes older flows out sooner, so an agent that wants a certain request reads it soon after the act.
+- **A decrypted answer is sent when the proxy would wait for more, or when 32 KiB are there.** A timer would delay streams and wake up for nothing.
+- **Unread counters have partial indexes.** The panel asks for them every 5 seconds. Keeping the counts in memory was the other way and needs every writer to remember them.
+- **The end of an external agent's run closes its MCP sessions**, without waiting for calls that are still running.
+- **Podman's integration tests run as two jobs per architecture**, the shell and the workspace, to end within 8 minutes each (TEST-12). The workspace test alone starts four CLIs, each more than a dozen times. No check moved to the night.
