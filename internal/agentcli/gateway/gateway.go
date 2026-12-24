@@ -21,10 +21,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agentcli"
+	"github.com/popcan-app/popcan/internal/dialguard"
 	"github.com/popcan-app/popcan/internal/mcp"
 )
 
@@ -86,13 +86,7 @@ func New(o Options) *Server {
 	}
 	s := &Server{o: o, key: []byte(random()), doors: map[string]*door{}, slots: make(chan struct{}, MaxTunnels), runs: map[[sha256.Size]byte]run{}}
 	if s.o.dial == nil {
-		d := &net.Dialer{Timeout: dialTimeout, Control: func(_, address string, _ syscall.RawConn) error {
-			ap, err := netip.ParseAddrPort(address)
-			if err != nil || o.Allow == nil || !o.Allow(ap.Addr().Unmap()) {
-				return errAddress
-			}
-			return nil
-		}}
+		d := &net.Dialer{Timeout: dialTimeout, Control: dialguard.Control(o.Allow, errAddress)}
 		s.o.dial = func(ctx context.Context, address string) (net.Conn, error) { return d.DialContext(ctx, "tcp", address) }
 	}
 	return s

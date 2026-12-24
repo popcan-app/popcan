@@ -14,8 +14,8 @@ import (
 	"github.com/popcan-app/popcan/internal/agentcli/copilot"
 	"github.com/popcan-app/popcan/internal/agentcli/gateway"
 	"github.com/popcan-app/popcan/internal/agentcli/host"
-	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/devices/docker"
+	"github.com/popcan-app/popcan/internal/dialguard"
 	"github.com/popcan-app/popcan/internal/npmget"
 	"github.com/popcan-app/popcan/internal/routing"
 	"github.com/popcan-app/popcan/internal/settings"
@@ -64,7 +64,7 @@ func (a *App) customLAN() ([]netip.Prefix, error) {
 func publicOnly(addrs func() ([]net.Addr, error), lan func() ([]netip.Prefix, error)) func(netip.Addr) bool {
 	return func(a netip.Addr) bool {
 		a = a.Unmap()
-		if !a.IsValid() || fetch.PrivateAddr(a) {
+		if !dialguard.Public.Allows(a) {
 			return false
 		}
 		list, err := addrs()

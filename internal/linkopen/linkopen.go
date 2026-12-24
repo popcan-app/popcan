@@ -14,8 +14,8 @@ import (
 	"unicode"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
-	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/asks"
+	"github.com/popcan-app/popcan/internal/dialguard"
 	"github.com/popcan-app/popcan/internal/msgscan"
 	"github.com/popcan-app/popcan/internal/signals"
 )
@@ -273,7 +273,7 @@ var localSuffixes = []string{".localhost", ".local", ".internal", ".lan", ".home
 func (o Opener) public(ctx context.Context, host string) bool {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	if a, err := netip.ParseAddr(host); err == nil {
-		return !fetch.PrivateAddr(a)
+		return dialguard.Public.Allows(a)
 	}
 	last := host[strings.LastIndexByte(host, '.')+1:]
 	if !strings.Contains(host, ".") || last == "" || unicode.IsDigit(rune(last[0])) || slices.ContainsFunc(localSuffixes, func(s string) bool { return strings.HasSuffix(host, s) }) {
@@ -288,7 +288,7 @@ func (o Opener) public(ctx context.Context, host string) bool {
 	ctx, cancel := context.WithTimeout(ctx, lookupTime)
 	defer cancel()
 	as, err := look(ctx, host)
-	return err == nil && len(as) > 0 && !slices.ContainsFunc(as, fetch.PrivateAddr)
+	return err == nil && len(as) > 0 && !slices.ContainsFunc(as, func(a netip.Addr) bool { return !dialguard.Public.Allows(a) })
 }
 
 const (
