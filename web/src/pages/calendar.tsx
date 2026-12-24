@@ -42,6 +42,7 @@ import {
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
+import { ConfirmDelete } from "../lib/confirm-delete"
 import { shiftAnchor, windowOf, type CalendarMode } from "../lib/calendar-window"
 import { download } from "../lib/download"
 import { pickText } from "../lib/files"
@@ -415,18 +416,17 @@ export default function Page() {
                 </p>
               ) : null}
               <div className="mt-2 flex justify-end gap-2">
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() =>
+                <ConfirmDelete
+                  key={selected.eventId}
+                  label={selected.rrule ? t("calendar.deleteSeries") : undefined}
+                  question={t(selected.rrule ? "calendar.deleteSeriesQuestion" : "calendar.deleteQuestion")}
+                  onConfirm={() =>
                     void calendarDelete({ id: selected.eventId }).then(() => {
                       setSelected(null)
                       reload()
                     })
                   }
-                >
-                  {selected.rrule ? t("calendar.deleteSeries") : t("common.action.delete")}
-                </Button>
+                />
                 <Button size="sm" onClick={() => setSelected(null)}>
                   {t("common.action.close")}
                 </Button>

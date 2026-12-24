@@ -38,7 +38,7 @@ import {
   type ScheduleEvent,
   type TaskKind,
 } from "@popcan/ui"
-import { Bot, ListChecks, Play, Plus, RefreshCw, Smartphone, Square, Trash2 } from "lucide-react"
+import { Bot, ListChecks, Play, Plus, RefreshCw, Smartphone, Square } from "lucide-react"
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 import {
   agentChatCancel,
@@ -65,6 +65,7 @@ import {
   type Task,
 } from "../api/api.gen"
 import { t } from "../i18n"
+import { ConfirmDelete } from "../lib/confirm-delete"
 import { formText } from "../lib/form"
 import { when } from "../lib/format"
 import { navigate } from "../lib/router"
@@ -992,16 +993,14 @@ export default function TasksPage({ match }: RouteProps) {
                     </Button>
                   )}
                   {!fromSkill && (
-                    <Button
-                      variant="danger-ghost"
-                      onClick={() => {
+                    <ConfirmDelete
+                      key={task.id}
+                      question={t("tasks.detail.deleteQuestion")}
+                      onConfirm={() => {
                         act(tasksDelete({ id: task.id }))
                         setSelectedId(undefined)
                       }}
-                    >
-                      <Trash2 aria-hidden />
-                      <span className="truncate">{t("common.action.delete")}</span>
-                    </Button>
+                    />
                   )}
                 </>
               }

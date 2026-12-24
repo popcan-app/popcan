@@ -19,6 +19,7 @@ import {
 } from "../api/api.gen"
 import { t, type MessageKey } from "../i18n"
 import { attempt, ErrorLine, errorText } from "../lib/act"
+import { ConfirmDelete } from "../lib/confirm-delete"
 import { announce } from "../lib/announcer"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
@@ -119,9 +120,11 @@ function Fixes() {
               <Button size="sm" variant="flat" onClick={() => run(a11yFixesExport({ package: pkg }).then(download))}>
                 {t("settings.accessibility.fixes.export", { app: pkg })}
               </Button>
-              <Button size="sm" variant="flat" onClick={() => run(a11yFixesDelete({ package: pkg }))}>
-                {t("settings.accessibility.fixes.deleteApp", { app: pkg })}
-              </Button>
+              <ConfirmDelete
+                label={t("settings.accessibility.fixes.deleteApp", { app: pkg })}
+                question={t("settings.accessibility.fixes.deleteAppQuestion", { app: pkg })}
+                onConfirm={() => run(a11yFixesDelete({ package: pkg }))}
+              />
             </span>
           </div>
           <ul className="grid gap-1">

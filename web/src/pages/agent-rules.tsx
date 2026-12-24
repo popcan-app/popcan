@@ -3,6 +3,7 @@ import { Lock, SlidersHorizontal } from "lucide-react"
 import { useState } from "react"
 import { settingsPut, settingsReset, type AgentStatus, type Setting } from "../api/api.gen"
 import { t } from "../i18n"
+import { ConfirmDelete } from "../lib/confirm-delete"
 import { ruleCount } from "./agent-model"
 
 const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
@@ -51,17 +52,15 @@ export function PromptRules({
             <span className="truncate text-sm font-semibold">{t("agent.rules.yours.title")}</span>
             <span className="truncate text-2xs text-muted-foreground">{t("agent.rules.yours.subtitle")}</span>
           </div>
-          <Button
-            size="sm"
-            variant="ghost"
+          <ConfirmDelete
+            label={t("agent.data.actions.reset")}
+            question={t("agent.rules.yours.resetQuestion")}
             disabled={!setting || (!rules && !saved)}
-            onClick={() => {
+            onConfirm={() => {
               setDraft(null)
               run(settingsReset({ key: "agent.rules" }))
             }}
-          >
-            {t("agent.data.actions.reset")}
-          </Button>
+          />
           <Button
             size="sm"
             disabled={!setting || draft === null || draft === saved}

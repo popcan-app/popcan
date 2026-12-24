@@ -33,7 +33,7 @@ import {
   Tag,
   TokenList,
 } from "@popcan/ui"
-import { Bot, ChevronDown, KeyRound, MessageSquare, Plus, Square, Trash2 } from "lucide-react"
+import { Bot, ChevronDown, KeyRound, MessageSquare, Plus, Square } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
   agentChatCancel,
@@ -60,6 +60,7 @@ import {
 import { chatCard } from "../cards/chat-cards"
 import { type MessageKey, t, tIf, tOr } from "../i18n"
 import { attempt, copy, errorText } from "../lib/act"
+import { ConfirmDelete } from "../lib/confirm-delete"
 import { announce } from "../lib/announcer"
 import { useDeviceStream } from "../lib/device-stream"
 import { streamFps } from "../lib/devices-model"
@@ -827,9 +828,12 @@ export default function AgentPage({ match }: RouteProps) {
       }
       actions={
         tab === "chats" && chat ? (
-          <IconButton label={t("common.action.delete")} onClick={() => chats.remove(chat.id)}>
-            <Trash2 aria-hidden />
-          </IconButton>
+          <ConfirmDelete
+            key={chat.id}
+            icon
+            question={t("agent.chats.deleteQuestion")}
+            onConfirm={() => chats.remove(chat.id)}
+          />
         ) : undefined
       }
     >

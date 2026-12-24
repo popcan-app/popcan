@@ -55,6 +55,7 @@ import {
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { ConfirmDelete } from "../lib/confirm-delete"
 import { download } from "../lib/download"
 import { pickText, splitLines } from "../lib/files"
 import { dateTime } from "../lib/format"
@@ -377,18 +378,16 @@ function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; focus?: s
               )}
             </section>
             <div className="mt-4 flex justify-end px-5.5">
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
+              <ConfirmDelete
+                key={person.id}
+                question={t("contacts.deleteQuestion", { name: person.name })}
+                onConfirm={() =>
                   void contactsDelete({ id: person.id }).then(() => {
                     setSelected(undefined)
                     reload()
                   })
                 }
-              >
-                {t("common.action.delete")}
-              </Button>
+              />
             </div>
           </div>
         ) : (
