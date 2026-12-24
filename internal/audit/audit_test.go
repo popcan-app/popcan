@@ -28,7 +28,7 @@ func env(t *testing.T) (*apitest.Env, *audit.Log, *time.Time, keySigner) {
 	k := keySigner{ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))}
 	l := audit.New(e.Store.Q, func() time.Time { return now }, k)
 	audit.Register(e.API, l)
-	api.Register(e.API, huma.Operation{OperationID: "things-delete", Method: http.MethodDelete, Path: "/api/v1/things/{id}"},
+	api.Register(e.API, api.Scoped(huma.Operation{OperationID: "things-delete", Method: http.MethodDelete, Path: "/api/v1/things/{id}"}, "settings.write"),
 		func(_ context.Context, in *struct {
 			ID string `path:"id"`
 		},
@@ -38,7 +38,7 @@ func env(t *testing.T) (*apitest.Env, *audit.Log, *time.Time, keySigner) {
 			}
 			return &struct{}{}, nil
 		})
-	api.Register(e.API, huma.Operation{OperationID: "things-get", Method: http.MethodGet, Path: "/api/v1/things/{id}"},
+	api.Register(e.API, api.Scoped(huma.Operation{OperationID: "things-get", Method: http.MethodGet, Path: "/api/v1/things/{id}"}, "settings.write"),
 		func(_ context.Context, _ *struct {
 			ID string `path:"id"`
 		},
