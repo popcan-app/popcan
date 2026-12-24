@@ -195,11 +195,11 @@ func fullNumber(n, country string) string {
 		return "+7" + n[1:]
 	case country == "36" && strings.HasPrefix(n, "06"):
 		return "+36" + n[2:]
-	case country == "39" && n[0] == '0':
+	case country == "39" && (n[0] == '0' || len(n) <= 10):
 		return "+39" + n
 	case country != "" && country != "1" && n[0] == '0':
 		return "+" + country + n[1:]
-	case slices.Contains(noTrunk, country) && (!strings.HasPrefix(n, country) || len(n) <= 9):
+	case slices.Contains(noTrunk, country) && len(n) <= 10 && (!strings.HasPrefix(n, country) || len(n) <= 9):
 		return "+" + country + n
 	}
 	return "+" + n
