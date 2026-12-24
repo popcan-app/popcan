@@ -246,7 +246,7 @@ func hide(text, code string) (string, bool) {
 	for range maxCodes {
 		given := code != ""
 		if !given {
-			code = msgscan.Code(text)
+			code = msgscan.Suspect(text)
 		}
 		n := len(strings.NewReplacer(" ", "", "-", "").Replace(code))
 		if n == 0 {

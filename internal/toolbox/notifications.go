@@ -77,5 +77,5 @@ func withhold(n inbox.RecentNotification) inbox.RecentNotification {
 
 // secretive text carries a code, or a link that may sign someone in.
 func secretive(text string) bool {
-	return msgscan.Code(text) != "" || len(msgscan.Links(text, nil)) > 0
+	return msgscan.Suspect(text) != "" || len(msgscan.Links(text, nil)) > 0
 }
