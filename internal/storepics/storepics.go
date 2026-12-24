@@ -22,13 +22,12 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"golang.org/x/sync/singleflight"
 
-	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/agenttools/images"
+	"github.com/popcan-app/popcan/internal/dialguard"
 )
 
 const (
@@ -91,12 +90,12 @@ func New(dir string, now func() time.Time) (*Service, error) {
 	}
 	s := &Service{
 		dir: dir, now: now, key: make([]byte, 32), slots: make(chan struct{}, 3), refs: map[string]string{}, files: map[string]*file{}, failed: map[string]time.Time{},
-		allow: func(a netip.Addr) bool { return !fetch.PrivateAddr(a) },
+		allow: dialguard.Public.Allows,
 	}
 	if _, err := rand.Read(s.key); err != nil {
 		return nil, err
 	}
-	d := &net.Dialer{Timeout: 10 * time.Second, Control: s.guard}
+	d := &net.Dialer{Timeout: 10 * time.Second, Control: dialguard.Control(func(a netip.Addr) bool { return s.allow(a) }, ErrRefused)}
 	s.client = &http.Client{
 		Timeout: fetchWait,
 		Transport: &http.Transport{
@@ -125,14 +124,6 @@ func New(dir string, now func() time.Time) (*Service, error) {
 	s.trim()
 	s.mu.Unlock()
 	return s, nil
-}
-
-func (s *Service) guard(network, addr string, _ syscall.RawConn) error {
-	ap, err := netip.ParseAddrPort(addr)
-	if err != nil || network != "tcp4" && network != "tcp6" || !s.allow(ap.Addr()) {
-		return ErrRefused
-	}
-	return nil
 }
 
 func address(u *url.URL) bool {

@@ -10,14 +10,12 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
-	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/dialguard"
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
@@ -75,13 +73,7 @@ var errPrivate = errors.New("the registry resolves to a private, loopback, link-
 // publicClient reaches public addresses only, like agents' fetch: a registry the owner sets cannot point the server
 // at its own network.
 func publicClient() *http.Client {
-	d := &net.Dialer{Timeout: 10 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
-		ap, err := netip.ParseAddrPort(address)
-		if err != nil || network != "tcp4" && network != "tcp6" || fetch.PrivateAddr(ap.Addr()) {
-			return errPrivate
-		}
-		return nil
-	}}
+	d := &net.Dialer{Timeout: 10 * time.Second, Control: dialguard.Public.Control(errPrivate)}
 	return &http.Client{Timeout: requestTimeout, Transport: &http.Transport{
 		DialContext: d.DialContext, Proxy: nil, TLSHandshakeTimeout: 10 * time.Second,
 		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, MaxResponseHeaderBytes: 64 << 10, ForceAttemptHTTP2: true,
