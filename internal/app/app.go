@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -190,23 +189,6 @@ func (a *App) EnsureSetupLink(ctx context.Context, out io.Writer) error {
 		return err
 	}
 	return a.PrintLink(ctx, out, auth.PurposeSetup)
-}
-
-func (a *App) PrintLink(ctx context.Context, out io.Writer, purpose string) error {
-	tok, err := a.Auth.NewSetupToken(ctx, purpose, 24*time.Hour)
-	if err != nil {
-		return err
-	}
-	base := a.Settings.Get(ctx, "server.origin")
-	if base == "" {
-		host := a.Config.Listen
-		if strings.HasPrefix(host, ":") {
-			host = "localhost" + host
-		}
-		base = "http://" + host
-	}
-	_, err = fmt.Fprintf(out, "Open this link within 24 hours to %s:\n  %s/%s#%s\n", map[string]string{auth.PurposeSetup: "create the owner", auth.PurposeRecover: "set a new password"}[purpose], strings.TrimRight(base, "/"), purpose, tok)
-	return err
 }
 
 func (a *App) Serve(ctx context.Context) error {

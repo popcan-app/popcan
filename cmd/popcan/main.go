@@ -109,35 +109,30 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if err := app.EnsureDataDir(cfg); err != nil {
 		return err
 	}
+	switch cmd {
+	case "setup-link":
+		return app.PrintLink(ctx, cfg, stdout, auth.PurposeSetup)
+	case "recover-link":
+		return app.PrintLink(ctx, cfg, stdout, auth.PurposeRecover)
+	}
 	var opts []app.Option
-	if cmd == "server" {
-		if id, err := backup.ApplyPending(cfg.DataDir); err != nil {
-			return err
-		} else if id != "" {
-			log.Info("restored a backup", "backup", id)
-			opts = append(opts, app.WithRestored())
-		}
+	if id, err := backup.ApplyPending(cfg.DataDir); err != nil {
+		return err
+	} else if id != "" {
+		log.Info("restored a backup", "backup", id)
+		opts = append(opts, app.WithRestored())
 	}
-	if cmd == "server" {
-		opts = append(opts, app.WithScriptContainer(os.Getenv("TZ")))
-		limitServerMemory(log)
-	}
+	opts = append(opts, app.WithScriptContainer(os.Getenv("TZ")))
+	limitServerMemory(log)
 	a, err := app.Build(ctx, cfg, cfg.DatabasePath(), log, opts...)
 	if err != nil {
 		return err
 	}
 	defer a.Close()
-	switch cmd {
-	case "server":
-		if err := a.EnsureSetupLink(ctx, stdout); err != nil {
-			return err
-		}
-		return a.Serve(ctx)
-	case "setup-link":
-		return a.PrintLink(ctx, stdout, auth.PurposeSetup)
-	default:
-		return a.PrintLink(ctx, stdout, auth.PurposeRecover)
+	if err := a.EnsureSetupLink(ctx, stdout); err != nil {
+		return err
 	}
+	return a.Serve(ctx)
 }
 
 func runSidecar(ctx context.Context, args []string, stdout, stderr io.Writer, log *slog.Logger) error {
