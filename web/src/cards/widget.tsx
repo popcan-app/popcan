@@ -13,6 +13,7 @@ import type { CardProps } from "./card-props"
 import {
   cardPress,
   pressThrough,
+  readAfterPress,
   readLiveWidget,
   readTapAnswer,
   watchLive,
@@ -78,8 +79,7 @@ export function LiveWidgetView({ first, read, tap, follow, open, panel }: LiveWi
     setSending(false)
     setNotice(tapNotice(out, target.label, false))
     if (out.kind === "answer" && out.answer.outcome === "open" && out.answer.open) follow?.(out.answer.open)
-    const fresh = await read?.().catch(() => undefined)
-    if (fresh) setW(fresh)
+    await readAfterPress(read, out, setW, later)
   }
 
   const View = hasTimer(w.widget) ? Ticking : WidgetView

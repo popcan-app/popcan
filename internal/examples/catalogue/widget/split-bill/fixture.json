@@ -1,0 +1,8 @@
+{
+  "state": {
+    "bill": 85,
+    "people": 3,
+    "tip": "15",
+    "whole": true
+  }
+}

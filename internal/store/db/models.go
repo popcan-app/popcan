@@ -941,6 +941,7 @@ type RenderedView struct {
 	ErrorAt     int64
 	Tried       string
 	SeenAt      int64
+	State       string
 }
 
 type Repair struct {

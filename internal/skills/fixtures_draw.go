@@ -35,6 +35,7 @@ type Fixture struct {
 	Sources map[string]json.RawMessage   `json:"sources,omitempty"`
 	Clock   *Clock                       `json:"clock,omitempty"`
 	Weather json.RawMessage              `json:"weather,omitempty"`
+	State   widgetdef.States             `json:"state,omitempty" doc:"What the owner's taps made of the values read with useState, by key"`
 	SQL     []string                     `json:"sql,omitempty" doc:"Statements run in order on a scratch copy of the module's first database"`
 	Params  map[string]map[string]string `json:"params,omitempty" doc:"What each page is opened with, by the page's name"`
 }
@@ -197,7 +198,8 @@ func (s *Service) callFixture(ctx context.Context, slug string, files scripthost
 		Weather json.RawMessage            `json:"weather,omitempty"`
 		Params  map[string]string          `json:"params,omitempty"`
 		Sources map[string]json.RawMessage `json:"sources,omitempty"`
-	}{Config: fx.Config, Sources: fx.Sources}
+		State   widgetdef.States           `json:"state,omitempty"`
+	}{State: fx.State, Config: fx.Config, Sources: fx.Sources}
 	if f.View.Kind == scripthost.ViewPage {
 		params.Params = fx.Params[f.Name]
 	}
@@ -250,6 +252,7 @@ func drawnWidget(f scripthost.FnSpec, raw json.RawMessage) (DrawnWidget, error) 
 	var list []struct {
 		Size       string          `json:"size"`
 		Definition json.RawMessage `json:"definition"`
+		State      json.RawMessage `json:"state"`
 	}
 	if err := json.Unmarshal(raw, &list); err != nil {
 		return DrawnWidget{}, fmt.Errorf("%w: the widget answered no sizes", ErrInvalid)
@@ -261,6 +264,13 @@ func drawnWidget(f scripthost.FnSpec, raw json.RawMessage) (DrawnWidget, error) 
 		}
 		var def widgets.Definition
 		if err := widgetdef.Decode(d.Definition, &def); err != nil {
+			return DrawnWidget{}, fmt.Errorf("size %s: %w", d.Size, err)
+		}
+		states, err := widgetdef.ParseStates(d.State)
+		if err == nil {
+			err = states.CheckStates(widgetdef.Actions(def.Face, def.Blocks))
+		}
+		if err != nil {
 			return DrawnWidget{}, fmt.Errorf("size %s: %w", d.Size, err)
 		}
 		v, err := def.View()

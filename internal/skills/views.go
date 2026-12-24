@@ -171,8 +171,9 @@ func (s *Service) codeMoved(slug string) {
 const CallerView = "view"
 
 // Render calls an approved view of main with nothing but reading the database and answers what it returned. A page
-// gets the params it is drawn with, which must be ones it declares.
-func (s *Service) Render(ctx context.Context, slug, name string, params map[string]string) (json.RawMessage, error) {
+// gets the params it is drawn with, which must be ones it declares. state is what the owner's taps made of the values the
+// view reads with useState.
+func (s *Service) Render(ctx context.Context, slug, name string, params map[string]string, state widgetdef.States) (json.RawMessage, error) {
 	g, err := s.Authorize(ctx, Caller{Kind: CallerView}, slug, name)
 	if err != nil {
 		return nil, err
@@ -202,14 +203,14 @@ func (s *Service) Render(ctx context.Context, slug, name string, params map[stri
 			return nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 		}
 	}
-	return s.drawWith(ctx, slug, g, files, nil, params)
+	return s.drawWith(ctx, slug, g, files, nil, params, state)
 }
 
 func (s *Service) draw(ctx context.Context, slug string, g Grant, files scripthost.Files, data scripthost.Module) (json.RawMessage, error) {
-	return s.drawWith(ctx, slug, g, files, data, nil)
+	return s.drawWith(ctx, slug, g, files, data, nil, nil)
 }
 
-func (s *Service) drawWith(ctx context.Context, slug string, g Grant, files scripthost.Files, data scripthost.Module, page map[string]string) (json.RawMessage, error) {
+func (s *Service) drawWith(ctx context.Context, slug string, g Grant, files scripthost.Files, data scripthost.Module, page map[string]string, state widgetdef.States) (json.RawMessage, error) {
 	if s.deps.Data == nil {
 		return nil, scripthost.ErrUnavailable
 	}
@@ -223,7 +224,8 @@ func (s *Service) drawWith(ctx context.Context, slug string, g Grant, files scri
 		Weather any               `json:"weather,omitempty"`
 		Params  map[string]string `json:"params,omitempty"`
 		Sources map[string]any    `json:"sources,omitempty"`
-	}{Params: page, Sources: s.sourceFrame(ctx, slug, g.Skill)}
+		State   widgetdef.States  `json:"state,omitempty"`
+	}{Params: page, State: state, Sources: s.sourceFrame(ctx, slug, g.Skill)}
 	if v := g.Function.View; v != nil {
 		if v.Clock > 0 {
 			params.Clock = ClockAt(s.now().In(s.location(ctx)))

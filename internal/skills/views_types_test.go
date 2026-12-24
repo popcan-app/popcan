@@ -115,7 +115,7 @@ func TestTheSDKTypesKnowWidgetModules(t *testing.T) {
 		t.Skip("no TypeScript compiler in node_modules")
 	}
 	tc := typecheck.Checker{Bin: bin, Decls: Declarations}
-	good := scripthost.Files{"index.tsx": `import { defineDatabase, defineWidget, definePage, source, action, useSource, useRows, useAction, openPage, Face, Figure, Draw, Picture, Button, Row, Heading, Capture } from "popcan/widgets"
+	good := scripthost.Files{"index.tsx": `import { defineDatabase, defineWidget, definePage, source, action, useSource, useRows, useState, useAction, openPage, Face, Figure, Draw, Picture, Button, Row, Heading, Capture } from "popcan/widgets"
 
 export const meta = { name: "Weather and documents", hosts: ["api.open-meteo.com"] }
 
@@ -149,6 +149,10 @@ export default defineWidget({
   config: { lat: 52.52 },
   render({ size }) {
     const { data, stale } = useSource(forecast)
+    const [open, setOpen] = useState("open", false)
+    const [cups, setCups] = useState("cups", 0)
+    const [tab, setTab] = useState<"day" | "week">("tab", "day")
+    const [picked, pick] = useState("picked", "")
     const [{ n }] = useRows<{ n: number }>(db, "select count(*) n from docs")
     return (
       <Face layout="scene" big={data ? ` + "`${data.temp}°`" + ` : String(n)} note={stale ? "earlier" : undefined}
@@ -158,6 +162,11 @@ export default defineWidget({
         <Button label="Scan" action={openPage("scan", { mode: "document" })} />
         <Button label="Save" action={useAction(save)} />
         <Row title="Saved" action={save} />
+        {open && <Row title={picked} value={String(cups + 1)} action={setCups.step(1, { max: 8 })} />}
+        <Row title="More" action={setOpen(!open)} />
+        <Row title="Less" action={setOpen.toggle()} />
+        <Row title={tab} action={setTab(tab === "day" ? "week" : "day")} />
+        <Row title="Pick" action={pick("a-1")} />
       </Face>
     )
   },
@@ -176,6 +185,21 @@ export default defineWidget({ sizes: ["s"], render: () => <Face onTap="x#y" /> }
 `,
 		"a draw with paths": `import { Face, Draw, defineWidget } from "popcan/widgets"
 export default defineWidget({ sizes: ["s"], render: () => <Face><Draw paths={["M0 0"]} /></Face> })
+`,
+		"a value of another type": `import { Face, Button, defineWidget, useState } from "popcan/widgets"
+export default defineWidget({ sizes: ["s"], render: () => { const [, set] = useState("n", 1); return <Face><Button label="A" action={set(true)} /></Face> } })
+`,
+		"a step of a flag": `import { Face, Button, defineWidget, useState } from "popcan/widgets"
+export default defineWidget({ sizes: ["s"], render: () => { const [, set] = useState("n", false); return <Face><Button label="A" action={set.step(1)} /></Face> } })
+`,
+		"a word not in the union": `import { Face, Button, defineWidget, useState } from "popcan/widgets"
+export default defineWidget({ sizes: ["s"], render: () => { const [, set] = useState<"a" | "b">("n", "a"); return <Face><Button label="A" action={set("c")} /></Face> } })
+`,
+		"a setter not called": `import { Face, Button, defineWidget, useState } from "popcan/widgets"
+export default defineWidget({ sizes: ["s"], render: () => { const [, set] = useState("n", 1); return <Face><Button label="A" action={set} /></Face> } })
+`,
+		"an object kept": `import { defineWidget, Face, useState } from "popcan/widgets"
+export default defineWidget({ sizes: ["s"], render: () => { useState("n", { a: 1 }); return <Face /> } })
 `,
 		"a source every 5m": `import { source } from "popcan/widgets"
 export const s = source({ every: "5m" }, () => 1)

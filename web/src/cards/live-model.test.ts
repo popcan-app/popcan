@@ -5,6 +5,7 @@ import {
   LIVE_FOR_MS,
   LIVE_MS,
   pressThrough,
+  readAfterPress,
   readLivePage,
   readLiveWidget,
   readPageAnswer,
@@ -294,4 +295,26 @@ test("a widget button that takes fields is only usable in Popcan, and says so", 
   })
   expect(cardPress(kit, tree, {}, { path: "blocks.1", action: "card#claim" })).toBeUndefined()
   expect(cardPress(kit, { ...tree, blocks: [] }, taps, { path: "blocks.1", action: "card#claim" })).toBeUndefined()
+})
+
+test("a press that only changed a kept value is read once more, when it is drawn", async () => {
+  const seen: number[] = []
+  const timers: [number, () => void][] = []
+  let n = 0
+  const go = (answer: { outcome: string; run?: string }) =>
+    readAfterPress(
+      async () => ++n,
+      { kind: "answer", answer },
+      (v) => seen.push(v),
+      (ms, f) => timers.push([ms, f]),
+    )
+  await go({ outcome: "done" })
+  expect([seen, timers.length]).toEqual([[1], 1])
+  timers[0]?.[1]()
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(seen).toEqual([1, 2])
+  await go({ outcome: "done", run: "run_x" })
+  await go({ outcome: "started" })
+  expect(timers.length).toBe(1)
 })

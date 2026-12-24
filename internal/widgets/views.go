@@ -2,6 +2,7 @@ package widgets
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,8 +22,18 @@ type Drawn struct {
 
 var errView = fmt.Errorf("%w: this widget is drawn by a view of the skill; change the view or its data", ErrInvalid)
 
-// Publish stores what a view drew, every size of it, as one. save writes the trees, by size, in the same transaction.
-func (s *Service) Publish(ctx context.Context, owner, id string, drawn []Drawn, save func(q *db.Queries, trees map[string]string) error) error {
+// States are the values a view of an owner reads with useState, as the owner's taps left them.
+func (s *Service) States(ctx context.Context, owner, id string) (widgetdef.States, error) {
+	w, err := s.q.GetWidget(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && w.Owner != owner {
+		return nil, nil
+	}
+	return readState(w.State).Kept.Values, err
+}
+
+// Publish stores what a view drew, every size of it, as one, and keeps the values named in states and no others. save
+// writes the trees, by size, in the same transaction.
+func (s *Service) Publish(ctx context.Context, owner, id string, drawn []Drawn, states widgetdef.States, save func(q *db.Queries, trees map[string]string) error) error {
 	if len(drawn) == 0 {
 		return ErrInvalid
 	}
@@ -39,7 +50,7 @@ func (s *Service) Publish(ctx context.Context, owner, id string, drawn []Drawn, 
 			return invalid("sizes", "enum")
 		}
 		d.Def.Size = d.Size
-		p, err := s.prepare(ctx, owner, id, d.Def)
+		p, err := s.prepare(ctx, owner, id, d.Def, states)
 		if err != nil {
 			return fmt.Errorf("size %s: %w", d.Size, err)
 		}
@@ -57,7 +68,9 @@ func (s *Service) Publish(ctx context.Context, owner, id string, drawn []Drawn, 
 	defer s.forget(id)
 	return s.tx(ctx, func(q *db.Queries) error {
 		if cur := shown.cur; cur != nil {
-			kept := readState(cur.State).afterSizes(all, now)
+			was := readState(cur.State)
+			kept := was.afterSizes(all, now)
+			kept.Kept = was.Kept.Declare(states)
 			if err := q.UpdateWidgetDefinition(ctx, db.UpdateWidgetDefinitionParams{Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Face: shown.face, Blocks: shown.blocks, State: kept.encode(), UpdatedAt: after(*cur, now), ID: id, Owner: owner}); err != nil {
 				return err
 			}
@@ -70,6 +83,11 @@ func (s *Service) Publish(ctx context.Context, owner, id string, drawn []Drawn, 
 			at := max(now, s.gone[id]+1)
 			if err := q.InsertWidget(ctx, db.InsertWidgetParams{ID: id, Owner: owner, Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Face: shown.face, Blocks: shown.blocks, Size: def.Size, Tone: def.Tone, Position: shown.position, CreatedAt: at, UpdatedAt: at}); err != nil {
 				return err
+			}
+			if fresh := (state{Kept: widgetdef.Kept{Initial: states}}).encode(); fresh != "" {
+				if err := q.UpdateWidgetState(ctx, db.UpdateWidgetStateParams{State: fresh, ID: id}); err != nil {
+					return err
+				}
 			}
 		}
 		if err := q.SetWidgetView(ctx, db.SetWidgetViewParams{Sizes: strings.Join(sizes, ","), ID: id, Owner: owner}); err != nil {

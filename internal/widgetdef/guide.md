@@ -13,6 +13,7 @@ A widget is one card that answers one question at a glance.
 - action "answer" on a choice or a prompt is for you: read answers in widgets_list. Nobody wakes you, so look when you are next asked.
 - action "open:/wallet" on a row, a button or a scroll item opens a page of the panel: achievements, backups, calendar, contacts, inbox, settings, stash, support or wallet. Never a web address.
 - action "open:page:docs/scan" opens a page a skill declares, by its name or its function's. Params such as "open:page:docs/scan?mode=qr" go only to a page that declares them with definePage({ params }), which needs a runner that speaks protocol 2; until then a link with params is refused when saved. At most 8 params, sorted by key, values of letters, digits, dots, dashes and underscores. A skill's widget opens only its own pages. When a function needs words, a choice or a picture first, open a page for it instead of running it from the widget; the answer's advice names such taps.
+- action "state:..." is not for you: only widgets of modules, drawn by a render that calls useState, have such taps.
 - fallback on a block is the text shown where the block cannot be drawn.
 - Secrets: a card number, a ticket or a pickup code goes into reveal; it stays on the server until the owner taps. Never ask for a password, a PIN or a one-time code, it is refused. A prompt always says who gets the text.
 - Pictures are asset:<sha256> from assets_save. Times are milliseconds since 1970.

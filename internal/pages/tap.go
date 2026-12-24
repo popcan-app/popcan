@@ -18,6 +18,8 @@ import (
 	"github.com/popcan-app/popcan/internal/pagedef"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/views"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
 
@@ -161,6 +163,9 @@ func (s *Service) Press(ctx context.Context, slug, name string, in PagePress) (P
 	if err != nil || early != nil {
 		return valueOf(early), err
 	}
+	if widgetdef.IsState(t.Action) {
+		return s.change(ctx, t, db.InsertPageTapParams{Skill: slug, Page: name, Key: in.Key, Sum: sum, Query: query}, in)
+	}
 	if t.Open != "" {
 		return PageAnswer{Outcome: widgets.OutcomeOpen, Open: t.Open}, nil
 	}
@@ -178,6 +183,28 @@ func (s *Service) Press(ctx context.Context, slug, name string, in PagePress) (P
 		params[pagedef.PickedParam] = in.Rows
 	}
 	return s.start(ctx, info, t, db.InsertPageTapParams{Skill: slug, Page: name, Key: in.Key, Sum: sum, Query: query}, params)
+}
+
+// change does a press on a value the page keeps: no function runs, only the page is drawn again.
+func (s *Service) change(ctx context.Context, t pagedef.Tap, row db.InsertPageTapParams, in PagePress) (PageAnswer, error) {
+	if len(in.Fields) > 0 {
+		return refused(widgets.ReasonInput), nil
+	}
+	st, err := widgetdef.ParseState(t.Action)
+	if err != nil {
+		return PageAnswer{}, err
+	}
+	row.ID, row.Action, row.Status, row.At = ids.New("ptap_"), t.ID, tapDone, s.Now().Unix()
+	_, err = s.Views.ChangePage(ctx, row.Skill, row.Page, row.Query, st, func(q *db.Queries) error { return record(ctx, q, row) })
+	switch {
+	case errors.Is(err, views.ErrNotFound):
+		return refused(widgets.ReasonChanged), nil
+	case errors.Is(err, widgetdef.ErrStateLimit):
+		return refused(widgets.ReasonLimit), nil
+	case err != nil:
+		return PageAnswer{}, err
+	}
+	return PageAnswer{Outcome: widgets.OutcomeDone}, nil
 }
 
 // start runs the function of a tap with params, or asks the owner first when it pays. row names the press.
@@ -223,14 +250,18 @@ func valueOf(a *PageAnswer) PageAnswer {
 }
 
 func (s *Service) record(ctx context.Context, row db.InsertPageTapParams) error {
-	n, err := s.Q.InsertPageTap(ctx, row)
+	return record(ctx, s.Q, row)
+}
+
+func record(ctx context.Context, q *db.Queries, row db.InsertPageTapParams) error {
+	n, err := q.InsertPageTap(ctx, row)
 	if err != nil {
 		return err
 	}
 	if n != 1 {
 		return ErrKeyUsed
 	}
-	return s.Q.PrunePageTaps(ctx, db.PrunePageTapsParams{Before: row.At - int64(tapsFor/time.Second), Keep: tapsKept})
+	return q.PrunePageTaps(ctx, db.PrunePageTapsParams{Before: row.At - int64(tapsFor/time.Second), Keep: tapsKept})
 }
 
 func (s *Service) askToPay(ctx context.Context, info PageInfo, t pagedef.Tap, row db.InsertPageTapParams, fn widgets.Function, params json.RawMessage) (PageAnswer, error) {

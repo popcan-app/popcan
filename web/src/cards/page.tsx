@@ -15,6 +15,7 @@ import {
   PAGE_PRESS,
   PAGE_READ,
   pressThrough,
+  readAfterPress,
   readLivePage,
   readPageAnswer,
   watchLive,
@@ -279,8 +280,7 @@ export function LivePageView({ first, read, press, follow, open, panel }: LivePa
         setSending(undefined)
         setNotice(pageNotice(out, label))
         if (out.kind === "answer" && out.answer.outcome === "open" && out.answer.open) follow?.(out.answer.open)
-        const fresh = await read?.().catch(() => undefined)
-        if (fresh) setPage(fresh)
+        await readAfterPress(read, out, setPage, later)
       }
     : undefined
   const scope: Scope = {

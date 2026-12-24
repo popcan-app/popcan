@@ -9,5 +9,5 @@ Every module and example is written the same way, so that an agent reads any of 
 - A source returns only what the render draws, already shaped; the render formats it.
 - Words on a widget are short: a label of one or two words, a number in `big`. testWidget fails on words that do not fit in any frame.
 - Every module has `test.ts` with at least `test("fits", () => testWidget(widget, fixture))`, and a test per page with testPage.
-- Data for tests and variants lives in `fixture.json`: `{ "config": {}, "sources": { "<source>": { "data": ... } }, "sql": ["insert ..."], "clock": {...} }`.
+- Data for tests and variants lives in `fixture.json`: `{ "config": {}, "sources": { "<source>": { "data": ... } }, "state": { "<key>": ... }, "sql": ["insert ..."], "clock": {...} }`.
 - Pictures are part of the card: a figure, a scene, an icon or a drawing from the face, never a small loose icon. One palette, no raw colours.

@@ -95,6 +95,8 @@ test("the owner hears what a press did", () => {
   expect(said({ outcome: "refused", reason: "agent" })?.ok).toBe(false)
   expect(said({ outcome: "refused", reason: "not_approved" })?.text).toContain("approval")
   expect(said({ outcome: "asked", chat: "c" })).toBeUndefined()
+  expect(said({ outcome: "done", run: "run_x" })?.ok).toBe(true)
+  expect(said({ outcome: "done" })).toBeUndefined()
   expect(pageNotice({ kind: "lost" }, "Order")?.ok).toBe(false)
 })
 

@@ -103,9 +103,9 @@ export const pagePath = (p: Pick<PageInfo, "skill" | "name">): string =>
 /** What the owner is told about a press or a question on a page. */
 export function pageNotice(out: Delivered<PageAnswer>, name: string): TapNotice | undefined {
   if (out.kind !== "answer") return tapNotice(out, name, false)
-  const { outcome, reason, inbox } = out.answer
+  const { outcome, reason, inbox, run } = out.answer
   if (outcome === "stale" || reason === "changed") return { ok: false, text: t("pages.press.stale", { name }) }
-  if (outcome === "asked") return undefined
+  if (outcome === "asked" || (outcome === "done" && !run)) return undefined
   if (reason === "agent") return { ok: false, text: t("pages.press.agent") }
   if (reason === "picture") return { ok: false, text: t("pages.capture.picture") }
   if (reason === "no_code") return { ok: false, text: t("pages.capture.noCode") }

@@ -272,7 +272,7 @@ export const board = defineWidget({ sizes: ["s"], needs: [` + needs + `], render
 		t.Fatal(err)
 	}
 	approveAll(t, svc, "board")
-	if out, err := svc.Render(t.Context(), "board", "board", nil); !errors.Is(err, scripthost.ErrScript) {
+	if out, err := svc.Render(t.Context(), "board", "board", nil, nil); !errors.Is(err, scripthost.ErrScript) {
 		t.Fatalf("a view called an MCP server: %s %v", out, err)
 	}
 	if len(m.called()) != 0 {

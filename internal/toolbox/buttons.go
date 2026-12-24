@@ -17,7 +17,7 @@ func (d Deps) buttons(ctx context.Context, c Caller, refs []string) error {
 		return nil
 	}
 	for _, ref := range refs {
-		if ref == "" || ref == widgetdef.ActionAnswer || widgetdef.IsOpen(ref) || widgetdef.ValidRun(ref) {
+		if ref == "" || ref == widgetdef.ActionAnswer || widgetdef.IsOpen(ref) || widgetdef.IsState(ref) || widgetdef.ValidRun(ref) {
 			continue
 		}
 		slug, fn, err := skills.ParseRef(ref)

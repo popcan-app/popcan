@@ -214,7 +214,7 @@ func TestDrawingAViewTakesTheBundleFromTheCacheOnly(t *testing.T) {
 		t.Fatalf("no view in %+v", sk.Functions)
 	}
 	gets, _ := pk.counts()
-	out, err := svc.Render(t.Context(), "shouty", view, nil)
+	out, err := svc.Render(t.Context(), "shouty", view, nil, nil)
 	if err != nil || !strings.Contains(string(out), "HI!") {
 		t.Fatalf("drawn %s: %v", out, err)
 	}
@@ -224,7 +224,7 @@ func TestDrawingAViewTakesTheBundleFromTheCacheOnly(t *testing.T) {
 	pk.mu.Lock()
 	pk.cold = true
 	pk.mu.Unlock()
-	if _, err := svc.Render(t.Context(), "shouty", view, nil); !errors.Is(err, scripthost.ErrUnavailable) {
+	if _, err := svc.Render(t.Context(), "shouty", view, nil, nil); !errors.Is(err, scripthost.ErrUnavailable) {
 		t.Fatalf("a cold cache: %v", err)
 	}
 	if after, _ := pk.counts(); after != gets {

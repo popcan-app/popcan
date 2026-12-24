@@ -8638,7 +8638,17 @@ function hostOf(address) {
 }
 
 // src/lint.ts
-var MAX_PROBLEMS = 100, MAX_NODES = 2000000, VIEWS = /* @__PURE__ */ new Set(["defineWidget", "definePage", "defineWallet"]), PURE = /* @__PURE__ */ new Set(["render", "load"]), WRITES = /* @__PURE__ */ new Set(["exec", "batch", "run"]), ASCII = /^[\x20-\x7e]*$/, MIN_COMMENTS = 3, LINES_PER_COMMENT = 20, INDEX = /^index\.tsx?$/, order = (a, b) => a < b ? -1 : a > b ? 1 : 0, rank = (p) => p.severity === "error" ? 0 : 1;
+var MAX_PROBLEMS = 100, MAX_NODES = 2000000, VIEWS = /* @__PURE__ */ new Set(["defineWidget", "definePage", "defineWallet"]), PURE = /* @__PURE__ */ new Set(["render", "load"]), WRITES = /* @__PURE__ */ new Set(["exec", "batch", "run"]), BRANCHES = {
+  IfStatement: ["consequent", "alternate"],
+  ConditionalExpression: ["consequent", "alternate"],
+  LogicalExpression: ["right"],
+  SwitchStatement: ["cases"],
+  ForStatement: ["body"],
+  ForOfStatement: ["body"],
+  ForInStatement: ["body"],
+  WhileStatement: ["body"],
+  DoWhileStatement: ["body"]
+}, ASCII = /^[\x20-\x7e]*$/, MIN_COMMENTS = 3, LINES_PER_COMMENT = 20, INDEX = /^index\.tsx?$/, order = (a, b) => a < b ? -1 : a > b ? 1 : 0, rank = (p) => p.severity === "error" ? 0 : 1;
 function sortProblems(problems) {
   return problems.toSorted((a, b) => rank(a) - rank(b) || order(a.file, b.file) || a.line - b.line || a.column - b.column || order(a.message, b.message)).slice(0, MAX_PROBLEMS);
 }
@@ -8679,12 +8689,51 @@ function bindings(program, budget) {
 var writer = (object) => {
   let own = nameOf(object) ?? member(object)?.property;
   return own !== void 0 && DB.test(own);
+}, isState = (v) => {
+  let n = unwrap(v);
+  return n?.type === "CallExpression" && nameOf(calleeOf(n)) === "useState";
 };
+function stateProblems(file, body, budget) {
+  let out = [], setters = /* @__PURE__ */ new Set, maybe = /* @__PURE__ */ new Set;
+  walk(body, budget, (n) => {
+    let names = unwrap(n.id);
+    if (n.type === "VariableDeclarator" && names?.type === "ArrayPattern" && isState(n.init)) {
+      let setter = nameOf(names.elements[1]);
+      if (setter !== void 0)
+        setters.add(setter);
+    }
+    for (let branch of BRANCHES[n.type] ?? [])
+      walk(n[branch], budget, (x) => {
+        if (isState(x))
+          maybe.add(x);
+        return !0;
+      });
+    return !0;
+  }), walk(body, budget, (n) => {
+    let call = n.type === "ExpressionStatement" ? unwrap(n.expression) : void 0, callee = call?.type === "CallExpression" ? calleeOf(call) : void 0, name = nameOf(callee) ?? nameOf(member(callee)?.object);
+    if (name !== void 0 && setters.has(name))
+      out.push({
+        file,
+        ...position(n),
+        severity: "warning",
+        message: `${name} changes nothing here: it makes a tap, so give what it answers to an action`
+      });
+    return !0;
+  });
+  for (let n of maybe)
+    out.push({
+      file,
+      ...position(n),
+      severity: "warning",
+      message: "call useState at the top of render: a value a drawing leaves out is forgotten"
+    });
+  return out;
+}
 function impure(file, program, budget) {
   let out = [], { functions, names } = bindings(program, budget), checked = /* @__PURE__ */ new Set, check = (body) => {
     if (checked.has(body))
       return;
-    checked.add(body), walk(body, budget, (n) => {
+    checked.add(body), out.push(...stateProblems(file, body, budget)), walk(body, budget, (n) => {
       let callee = calleeOf(n);
       if (n.type !== "CallExpression" || !callee)
         return !0;
@@ -9497,7 +9546,7 @@ function invoke(exports, name, params) {
 }
 
 // src/hooks.ts
-var KEY = /^[A-Za-z0-9._-]{1,64}$/, PARAM = /^[a-z][A-Za-z0-9_]{0,31}$/, SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/, PAGE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/, MAX_PARAMS = 8, MAX_CHOICES = 32, MAX_STATE = 1024, isBag = (v) => typeof v === "object" && v !== null && !Array.isArray(v), frame, work = 0, viewed = !1, place = {};
+var KEY = /^[A-Za-z0-9._-]{1,64}$/, PARAM = /^[a-z][A-Za-z0-9_]{0,31}$/, SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/, PAGE = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/, MAX_PARAMS = 8, MAX_CHOICES = 32, STATE_KEY = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/, STATE_TEXT = /^[A-Za-z0-9._-]{0,64}$/, MAX_STATES = 16, MAX_NUMBER = 1000000000000000, isBag = (v) => typeof v === "object" && v !== null && !Array.isArray(v), frame, work = 0, viewed = !1, place = {};
 function locate(slug, pages) {
   if (slug !== void 0 && !SLUG.test(slug))
     throw TypeError("the module's slug is not lowercase words");
@@ -9525,7 +9574,7 @@ async function working(run) {
     work--;
   }
 }
-function frameOf(params, db, config) {
+function frameOf(params, db, config, declared) {
   let p = isBag(params) ? params : {};
   return {
     db,
@@ -9533,7 +9582,8 @@ function frameOf(params, db, config) {
     ...p.clock === void 0 ? {} : { clock: p.clock },
     ...p.weather === void 0 ? {} : { weather: p.weather },
     sources: isBag(p.sources) ? p.sources : {},
-    state: isBag(p.state) ? p.state : {}
+    state: isBag(p.state) ? p.state : {},
+    ...declared === void 0 ? {} : { declared }
   };
 }
 function current(hook) {
@@ -9587,17 +9637,49 @@ function useWeather() {
     throw TypeError("useWeather needs dependsOn: { weather: true } in the view");
   return f.weather;
 }
+var SETTER = Symbol("popcan.setter");
+function stateValue(v, what) {
+  if (!(typeof v === "boolean" || typeof v === "number" && Math.abs(v) <= MAX_NUMBER || typeof v === "string" && STATE_TEXT.test(v)))
+    throw TypeError(`${what} is true or false, a number up to 1e15, or up to 64 letters, digits, dots, dashes and underscores`);
+  return v;
+}
+function stepOf(key, by, bounds) {
+  if (bounds !== void 0 && !isBag(bounds))
+    throw TypeError("useState: step takes the step and { min, max }");
+  let { min, max, ...rest } = bounds ?? {}, odd = Object.keys(rest)[0];
+  if (odd !== void 0)
+    throw TypeError(`useState: step takes min and max, not ${odd}`);
+  let given = Object.entries({ step: by, min, max }).filter(([k, v]) => k === "step" || v !== void 0);
+  for (let [k, v] of given)
+    if (typeof v !== "number" || !(Math.abs(v) <= MAX_NUMBER))
+      throw TypeError(`useState: ${k} of a step is a number up to 1e15`);
+  if (by === 0)
+    throw TypeError("useState: a step of 0 changes nothing");
+  if (min !== void 0 && max !== void 0 && Number(min) >= Number(max))
+    throw TypeError("useState: min of a step is under its max");
+  return `state:${key}?${given.map(([k, v]) => `${k}=${JSON.stringify(v)}`).join("&")}`;
+}
 function useState(key, initial) {
   let f = current("useState");
-  if (typeof key !== "string" || !KEY.test(key))
-    throw TypeError("useState needs a key of letters, digits, dots, dashes and underscores");
-  return [Object.hasOwn(f.state, key) ? f.state[key] : initial, (next) => {
-    let text = JSON.stringify(next ?? null);
-    if (Buffer.byteLength(text) > MAX_STATE)
-      throw TypeError(`useState: a value is at most ${MAX_STATE} bytes`);
-    return `state:${key}=${text}`;
-  }];
+  if (f.declared === void 0)
+    throw TypeError("useState works in a widget or a page, not in the Wallet");
+  if (typeof key !== "string" || !STATE_KEY.test(key))
+    throw TypeError("useState needs a key: a letter, then up to 31 letters, digits, dashes and underscores; the server keeps the value under it");
+  let first = stateValue(initial, `useState: the initial value of ${key}`);
+  if (f.declared.has(key) && f.declared.get(key) !== first)
+    throw TypeError(`useState: ${key} is used twice with different initial values`);
+  if (f.declared.set(key, first), f.declared.size > MAX_STATES)
+    throw TypeError(`useState: a widget or a page keeps at most ${MAX_STATES} values`);
+  let kept = Object.hasOwn(f.state, key) ? f.state[key] : void 0;
+  return [typeof kept === typeof first ? kept : first, Object.assign((next) => {
+    if (typeof next === "function")
+      throw TypeError(`useState: ${key} is set to a value; to count from the value on the server use step or toggle`);
+    if (typeof stateValue(next, `useState: ${key}`) !== typeof first)
+      throw TypeError(`useState: ${key} is a ${typeof first}, as its initial value is`);
+    return `state:${key}=${JSON.stringify(next)}`;
+  }, typeof first === "boolean" ? { toggle: () => `state:${key}?toggle` } : typeof first === "number" ? { step: (by = 1, bounds) => stepOf(key, by, bounds) } : {}, { [SETTER]: !0 })];
 }
+var statesOf = (declared) => declared.size === 0 ? {} : { state: Object.fromEntries(declared) };
 function refOf(v, what) {
   if (place.slug === void 0)
     throw TypeError(`${what} needs the slug of the module; the server sent none`);
@@ -9613,6 +9695,8 @@ var useAction = (v) => refOf(v, "useAction");
 function tapOf(v, what) {
   if (typeof v === "string")
     return v;
+  if (typeof v === "function" && specOf(v) === void 0)
+    throw TypeError(SETTER in v ? `${what}: call the setter with the next value, as in action={setOpen(!open)}` : `${what}: a tap is data, not a function; give it an action, openPage(\u2026) or a setter of useState already called`);
   return refOf(v, what);
 }
 function actionOf(v, what) {
@@ -9918,14 +10002,14 @@ function views(db, primary) {
     if (sizes.length === 0 || sizes.some((s) => !SIZES.includes(s)) || new Set(sizes).size !== sizes.length)
       throw TypeError(`defineWidget needs sizes, some of ${SIZES.join(", ")}`);
     return fn(declared(spec, "widget", sizes), async (params) => {
-      let config = configOf(spec, params.config), frame = frameOf(params, spec.db ?? primary() ?? db(), config), out = [];
+      let config = configOf(spec, params.config), states = /* @__PURE__ */ new Map, frame = frameOf(params, spec.db ?? primary() ?? db(), config, states), out = [];
       for (let size of sizes) {
         let shown = await rendering(frame, () => render({ db: spec.db ?? db(), size, config, ...signals(params) })), made = widgetOf(shown), def = made.definition;
         if (def.title === void 0 && typeof spec.title === "string")
           def.title = spec.title;
         out.push({ size, ...made });
       }
-      return out;
+      return out.map((o) => Object.assign(o, statesOf(states)));
     });
   }, defineWallet: (input) => {
     let { spec, render } = viewOf("defineWallet", input);
@@ -9963,7 +10047,7 @@ function propsOf(kind, props) {
       if (props.action !== void 0 || TAPS.some((t) => t !== k && props[t] !== void 0))
         throw TypeError(`<${kind}> takes one of action, onTap and onResult`);
       out.action = tapOf(v, `<${kind} ${k}>`);
-    } else if (typeof v === "function" && specOf(v) !== void 0)
+    } else if (typeof v === "function" && (k === "action" || specOf(v) !== void 0))
       out[k] = tapOf(v, `<${kind} ${k}>`);
     else
       out[k] = v;
@@ -10302,10 +10386,10 @@ function pages(db, primary) {
     if (declaredParams !== void 0)
       shape.params = declaredParams;
     return fn(described, async (params) => {
-      let config = configOf(spec, params.config), given = pageParams(declaredParams, params.params, String(spec.name ?? spec.title)), input = { db: spec.db ?? db(), config, ...signals(params), params: given };
-      return rendering(frameOf(params, spec.db ?? primary() ?? db(), config), async () => {
-        let data = load === void 0 ? void 0 : await load(input);
-        return pageOf(spec, await render({ ...input, data }));
+      let config = configOf(spec, params.config), given = pageParams(declaredParams, params.params, String(spec.name ?? spec.title)), input = { db: spec.db ?? db(), config, ...signals(params), params: given }, states = /* @__PURE__ */ new Map;
+      return rendering(frameOf(params, spec.db ?? primary() ?? db(), config, states), async () => {
+        let data = load === void 0 ? void 0 : await load(input), page = pageOf(spec, await render({ ...input, data }));
+        return Object.assign(page, statesOf(states));
       });
     });
   };

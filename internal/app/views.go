@@ -27,7 +27,7 @@ func (a *App) wireViews(ctx context.Context) {
 	})
 	a.wireSources(ctx)
 	ag.Views = views.New(views.Deps{
-		Q: a.Store.Q, Skills: ag.Skills, Data: ag.Data, Widgets: ag.Widgets, Wallet: w, Now: time.Now, Log: a.Log, Hide: a.hide,
+		Q: a.Store.Q, Tx: a.Store.Tx, Skills: ag.Skills, Data: ag.Data, Widgets: ag.Widgets, Wallet: w, Now: time.Now, Log: a.Log, Hide: a.hide,
 		Zone: a.Settings.Location, Weather: ag.Weather.Version, Changed: ag.Widgets.Ring, Lanes: a.Capacity.Views(), Sources: ag.Sources.Version,
 		Assets: func(ctx context.Context, id string) bool {
 			_, err := ag.Assets.Get(ctx, id)
@@ -43,6 +43,7 @@ func (a *App) wireViews(ctx context.Context) {
 		return nil
 	})
 	ag.Widgets.SetSeen(ag.Views.SeenWidget)
+	ag.Widgets.SetRedraw(ag.Views.Touch)
 	if w != nil {
 		w.SetTables(func(ctx context.Context) func(owner, key string) *wallet.WalletTable {
 			ag.Views.SeenWallet()

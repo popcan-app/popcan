@@ -113,6 +113,9 @@ func (c *checker) faceButtons(path string, buttons []FaceButton) {
 		if b.Fields != nil && IsOpen(b.Action) {
 			c.refuse(at(p, "fields"), "unknown_field", "a button that opens a page sends nothing; leave the fields out")
 		}
+		if b.Fields != nil && IsState(b.Action) {
+			c.refuse(at(p, "fields"), "unknown_field", "a button that changes a kept value sends nothing; leave the fields out")
+		}
 		c.fields(at(p, "fields"), b.Fields)
 	}
 }

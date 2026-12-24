@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/views"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 )
 
 // declaring gives the page of the tests params, as a skill of protocol 2 declares them, and draws it with its params
@@ -48,8 +49,8 @@ func (d *declaring) List(ctx context.Context) ([]skills.Skill, error) {
 	return list, err
 }
 
-func (d *declaring) Render(ctx context.Context, slug, name string, params map[string]string) (json.RawMessage, error) {
-	raw, err := d.Service.Render(ctx, slug, name, nil)
+func (d *declaring) Render(ctx context.Context, slug, name string, params map[string]string, state widgetdef.States) (json.RawMessage, error) {
+	raw, err := d.Service.Render(ctx, slug, name, nil, state)
 	if err != nil || len(params) == 0 {
 		return raw, err
 	}

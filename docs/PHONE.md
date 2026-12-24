@@ -45,6 +45,10 @@ never press anything (`widgets-tap` is the owner's session only). Lite tokens ge
 - **Without a page**: `POST /api/v1/widgets/{id}/tap` with `{action, version, key, size}` and the owner's session
   (DECISIONS 141): `action` from `taps`, `version` and `size` from the snapshot. The answer carries the widget as it
   is now; the phone asks for a new snapshot when it says something changed.
+- **On a kept value** (`state:` in the tree, `useState` in a module): pressed the same way, in `taps` like any other and
+  never in `links`. The answer is `done` without a run and still carries the older drawing; the view is drawn again
+  about a second later, so the phone asks for a new snapshot then and sees a new `rev`. A snapshot is the widget as
+  drawn: it carries no kept values, and a phone never works out the next one by itself.
 - **With a page**: every press whose action is an `open:` link is in `links` with the panel's path. The phone opens
   `https://<the server it is paired with><path>` as an Android App Link or an iOS Universal Link, never another host.
   A link to a page its skill no longer declares is left out, as a tap on it would be refused. At most 64 links.

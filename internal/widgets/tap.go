@@ -156,6 +156,7 @@ type plan struct {
 	base   string
 	undo   bool
 	answer *WidgetAnswer
+	kept   *widgetdef.Kept
 	params map[string]any
 	// already is a tap for what the widget shows, such as a tick made on another screen a moment before. It still counts
 	// as an answer: the maker may have chosen that option beforehand.
@@ -213,6 +214,9 @@ func (s *Service) press(ctx context.Context, id string, in TapRequest) (TapAnswe
 	if reason != "" {
 		return s.reply(ctx, id, TapAnswer{Outcome: OutcomeRefused, Reason: reason})
 	}
+	if widgetdef.IsState(t.Action) {
+		return s.change(ctx, w, t, db.WidgetTap{ID: ids.New("tap_"), WidgetID: id, Key: in.Key, Sum: sum, Status: tapDone, At: s.now().Unix()})
+	}
 	if page, ok := widgetdef.OpenPage(t.Action); ok {
 		return s.reply(ctx, id, TapAnswer{Outcome: OutcomeOpen, Open: page})
 	}
@@ -236,6 +240,32 @@ func (s *Service) press(ctx context.Context, id string, in TapRequest) (TapAnswe
 		return s.reply(ctx, id, TapAnswer{Outcome: row.Status})
 	}
 	return s.runTap(ctx, w, t, row, p)
+}
+
+// change does a tap on a value a view keeps: no function runs, only the view is drawn again.
+func (s *Service) change(ctx context.Context, w Widget, t widgetdef.Tap, row db.WidgetTap) (TapAnswer, error) {
+	st, err := widgetdef.ParseState(t.Action)
+	if err != nil {
+		return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeRefused, Reason: ReasonInput})
+	}
+	kept, changed, err := w.state.Kept.Apply(st)
+	switch {
+	case errors.Is(err, widgetdef.ErrStateLimit):
+		return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeRefused, Reason: ReasonLimit})
+	case err != nil:
+		return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeStale, Reason: ReasonChanged})
+	}
+	p := plan{}
+	if changed {
+		p.kept = &kept
+	}
+	if err := s.record(ctx, w, row, p); err != nil {
+		return TapAnswer{}, err
+	}
+	if slug, ok := strings.CutPrefix(w.Owner, "skill:"); ok && changed && s.redraw != nil {
+		s.redraw(slug)
+	}
+	return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeDone})
 }
 
 // tapped finds what was pressed, and the size of the widget it is on when a view draws each on its own.
@@ -490,6 +520,9 @@ func (s *Service) record(ctx context.Context, w Widget, row db.WidgetTap, p plan
 	if p.answer != nil {
 		st.answer(*p.answer)
 	}
+	if p.kept != nil {
+		st.Kept = *p.kept
+	}
 	return s.tx(ctx, func(q *db.Queries) error {
 		n, err := q.InsertWidgetTap(ctx, db.InsertWidgetTapParams{
 			ID: row.ID, WidgetID: row.WidgetID, Key: row.Key, Sum: row.Sum, Status: row.Status, Ref: row.Ref, Params: row.Params, Tree: row.Tree, Change: row.Change, At: row.At,
@@ -503,7 +536,7 @@ func (s *Service) record(ctx context.Context, w Widget, row db.WidgetTap, p plan
 		if err := q.PruneWidgetTaps(ctx, db.PruneWidgetTapsParams{Before: row.At - int64(tapsFor/time.Second), Keep: tapsKept}); err != nil {
 			return err
 		}
-		if p.change == nil && p.answer == nil {
+		if p.change == nil && p.answer == nil && p.kept == nil {
 			return nil
 		}
 		return q.UpdateWidgetState(ctx, db.UpdateWidgetStateParams{State: st.encode(), ID: w.ID})

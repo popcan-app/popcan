@@ -248,6 +248,7 @@ func FuzzDecode(f *testing.F) {
 	f.Add(block(`{"type":"capture","mode":"qr","action":"shop#a","label":"Scan"}`))
 	f.Add(block(`{"type":"tabs","tabs":[{"label":"a","blocks":[{"type":"ask","label":"b"}]}]}`))
 	f.Add(`{"title":"a","blocks":null}`)
+	f.Add(`{"title":"a","state":{"n":1,"open":true},"blocks":[{"type":"button","label":"b","action":"state:n?step=-1&min=0"},{"type":"button","label":"c","action":"state:open=false"}]}`)
 	f.Fuzz(func(t *testing.T, raw string) {
 		p, tables, err := Decode(json.RawMessage(raw), "shop")
 		if err != nil {
@@ -275,6 +276,12 @@ func FuzzDecode(f *testing.F) {
 			t.Fatalf("a checked page cannot be shown: %v", err)
 		}
 		for _, tap := range taps {
+			if widgetdef.IsState(tap.Action) {
+				if err := p.States.CheckStates([]string{tap.Action}); err != nil {
+					t.Fatalf("a tap on a value the page does not keep: %v", err)
+				}
+				continue
+			}
 			if tap.Action != "" && !strings.HasPrefix(tap.Action, "shop#") {
 				t.Fatalf("a button of another: %+v", tap)
 			}
@@ -290,4 +297,61 @@ func FuzzDecode(f *testing.F) {
 			}
 		})
 	})
+}
+
+func TestAButtonChangesAKeptValue(t *testing.T) {
+	keeps := func(state, blocks string) string {
+		return `{"title":"T","state":` + state + `,"blocks":[` + blocks + `]}`
+	}
+	const state = `{"tab":"day","n":1,"open":false}`
+	const button = `{"type":"button","label":"Week","action":"state:tab=\"week\""}`
+	const item = `{"type":"grid","items":[{"id":"a","title":"A","value":"1","button":{"label":"More","action":"state:n?step=1&max=9"}}]}`
+	const card = `{"type":"widget","widget":{"title":"W","face":{"big":"1","buttons":[{"label":"Turn","action":"state:open?toggle"}]}}}`
+	p, _, err := Decode(json.RawMessage(keeps(state, button+","+item+","+card)), "shop")
+	if err != nil || len(p.States) != 3 {
+		t.Fatal(p.States, err)
+	}
+	raw, err := json.Marshal(p)
+	if err != nil || strings.Contains(string(raw), `"state"`) {
+		t.Fatal("a stored page carries its values", err, string(raw))
+	}
+	stored, err := Parse(string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, taps, err := stored.Show("", nil)
+	if err != nil || len(taps) != 3 {
+		t.Fatal(taps, err)
+	}
+	for i, want := range []string{`state:tab="week"`, "state:n?step=1&max=9", "state:open?toggle"} {
+		if taps[i].Action != want {
+			t.Error(taps[i])
+		}
+	}
+	other := `{"type":"heading","text":"New"},` + button + "," + strings.Replace(item, `"value":"1"`, `"value":"2"`, 1) + "," + strings.Replace(card, `"big":"1"`, `"big":"2"`, 1)
+	for i, tap := range taps {
+		if got := tapOf(t, keeps(state, other), i); got != tap.ID {
+			t.Errorf("%s: words around a press changed it", tap.Action)
+		}
+	}
+	for name, page := range map[string]string{
+		"no such value":      keeps(`{}`, button),
+		"no state":           block(button),
+		"another type":       keeps(`{"tab":1}`, button),
+		"with fields":        keeps(state, strings.Replace(button, `"label"`, `"fields":[{"kind":"text","name":"a","label":"A"}],"label"`, 1)),
+		"with params":        keeps(state, strings.Replace(button, `"label"`, `"params":{"a":1},"label"`, 1)),
+		"with rows":          keeps(state, item+`,`+strings.Replace(button, `"label"`, `"from":"g","label"`, 1)),
+		"a capture":          keeps(state, `{"type":"capture","mode":"qr","action":"state:open?toggle","label":"A"}`),
+		"a counter":          keeps(state, `{"type":"widget","widget":{"title":"W","blocks":[{"type":"counter","label":"A","value":1,"action":"state:n?step=1"}]}}`),
+		"a value of no kind": keeps(`{"tab":[1]}`, button),
+		"too long a text":    keeps(`{"tab":"`+strings.Repeat("a", 65)+`"}`, button),
+		"code":               keeps(state, strings.Replace(button, `=\"week\"`, `=() => 1`, 1)),
+	} {
+		if _, _, err := Decode(json.RawMessage(page), "shop"); err == nil {
+			t.Errorf("%s was taken", name)
+		}
+	}
+	if _, err := Parse(keeps(state, button)); err == nil {
+		t.Error("a stored page brought values")
+	}
 }

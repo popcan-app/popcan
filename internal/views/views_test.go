@@ -127,7 +127,7 @@ func newEnvWith(t *testing.T, now func() time.Time, lanes *capacity.Sem) *env {
 	t.Cleanup(func() { _ = e.data.Close() })
 	e.widgets.SetTx(st.Tx)
 	e.svc = skills.New(skills.MemoryRepo(now), st.Q, e.host, skills.Deps{Data: e.data, Widgets: e.widgets, Wallet: e.wallet}, now)
-	e.views = views.New(views.Deps{Q: st.Q, Skills: e.svc, Data: e.data, Widgets: e.widgets, Wallet: e.wallet, Now: now, Hide: func(b []byte) []byte {
+	e.views = views.New(views.Deps{Q: st.Q, Skills: e.svc, Data: e.data, Widgets: e.widgets, Wallet: e.wallet, Tx: st.Tx, Now: now, Hide: func(b []byte) []byte {
 		return []byte(strings.ReplaceAll(string(b), "s3cret", "***"))
 	}, Lanes: lanes})
 	e.data.OnChange(e.views.DataChanged)

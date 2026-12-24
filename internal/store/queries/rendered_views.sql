@@ -47,3 +47,6 @@ SELECT DISTINCT skill FROM rendered_views;
 
 -- name: SeePageVariant :exec
 UPDATE rendered_views SET seen_at = sqlc.arg(seen_at) WHERE kind = 'page' AND skill = sqlc.arg(skill) AND name = sqlc.arg(name) AND size = sqlc.arg(size) AND size != '' AND seen_at < sqlc.arg(before);
+
+-- name: SetPageState :exec
+UPDATE rendered_views SET state = sqlc.arg(state) WHERE kind = 'page' AND skill = sqlc.arg(skill) AND name = sqlc.arg(name) AND size = sqlc.arg(size);

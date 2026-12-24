@@ -1,0 +1,5 @@
+{
+  "title": "Split the bill",
+  "summary": "A small calculator whose buttons and rows change values kept with useState: a count with limits, a choice that goes round and a flag, without a database or an action.",
+  "tags": ["useState", "state", "calculator", "toggle", "step", "bill", "tip", "button", "rows"]
+}

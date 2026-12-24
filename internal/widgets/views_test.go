@@ -21,13 +21,18 @@ const (
 
 func (b *bench) publish(defs map[string]string) error {
 	b.Helper()
+	return b.keep(nil, defs)
+}
+
+func (b *bench) keep(states widgetdef.States, defs map[string]string) error {
+	b.Helper()
 	var drawn []widgets.Drawn
 	for _, size := range []string{"s", "m", "l", "w"} {
 		if js := defs[size]; js != "" {
 			drawn = append(drawn, widgets.Drawn{Size: size, Def: def(b.T, js)})
 		}
 	}
-	return b.svc.Publish(b.Context(), "skill:shop", "glasses", drawn, func(q *db.Queries, trees map[string]string) error {
+	return b.svc.Publish(b.Context(), "skill:shop", "glasses", drawn, states, func(q *db.Queries, trees map[string]string) error {
 		for size, tree := range trees {
 			if err := q.PutRenderedView(b.Context(), db.PutRenderedViewParams{Skill: "shop", Name: "glasses", Size: size, Kind: "widget", Item: "glasses", Tree: tree}); err != nil {
 				return err
@@ -125,7 +130,7 @@ func TestPublishIsAllOrNothing(t *testing.T) {
 	if w, _ := b.svc.Get(t.Context(), "glasses"); w.Face.Title != "Small" || len(w.Blocks) != 1 {
 		t.Fatalf("%+v", w)
 	}
-	if err := b.svc.Publish(t.Context(), "skill:other", "glasses", []widgets.Drawn{{Size: "s", Def: def(t, smallDef)}}, nil); err == nil {
+	if err := b.svc.Publish(t.Context(), "skill:other", "glasses", []widgets.Drawn{{Size: "s", Def: def(t, smallDef)}}, nil, nil); err == nil {
 		t.Fatal("a skill drew over the widget of another")
 	}
 }

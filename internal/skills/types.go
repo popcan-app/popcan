@@ -669,9 +669,9 @@ declare module "popcan/test" {
   /** What useSource reads for a source of a widget module, by the name it is exported as. */
   type Loaded = { data?: unknown; updatedAt?: number; stale?: boolean; error?: string }
   /** Measures every declared size of a widget in the look of the web, iPhone and Android and fails on words that do not fit. */
-  export function testWidget(widget: import("popcan").View, options?: { config?: object; clock?: import("popcan").Clock; weather?: import("popcan").Weather | null; sources?: Record<string, Loaded> }): Promise<void>
+  export function testWidget(widget: import("popcan").View, options?: { config?: object; clock?: import("popcan").Clock; weather?: import("popcan").Weather | null; sources?: Record<string, Loaded>; state?: Record<string, boolean | number | string> }): Promise<void>
   /** Draws a page, fails on what a page may not hold and returns what the panel would show. */
-  export function testPage(page: import("popcan").View, options?: { config?: object; clock?: import("popcan").Clock; weather?: import("popcan").Weather | null; sources?: Record<string, Loaded>; params?: Record<string, string> }): Promise<{ title: string; blocks: { type: string; [k: string]: unknown }[] }>
+  export function testPage(page: import("popcan").View, options?: { config?: object; clock?: import("popcan").Clock; weather?: import("popcan").Weather | null; sources?: Record<string, Loaded>; state?: Record<string, boolean | number | string>; params?: Record<string, string> }): Promise<{ title: string; blocks: { type: string; [k: string]: unknown }[] }>
 }
 declare module "*.mdx" {
   export const page: import("popcan").View
@@ -736,6 +736,18 @@ declare module "popcan/widgets" {
   export function useConfig<C = Config>(): C
   export function useClock(): Clock
   export function useWeather(): Weather | null
+  /**
+   * A small value the server keeps for this widget, or for this page and its params: a tab, an open part, a count. initial
+   * gives its type: true or false, a number, or up to 64 letters, digits, dots, dashes and underscores (an id, not text).
+   * The setter changes nothing by itself: its answer is a tap, action={setOpen(!open)}, action={setOpen.toggle()} or
+   * action={setCups.step(1, { max: 8 })}. A tap runs no function; the server changes the value and draws again. step and
+   * toggle count from the value on the server, so quick taps all count. At most 16 keys, always called at the top of
+   * render: a key a drawing leaves out is forgotten. Sources and actions do not see it; what they need goes to the database.
+   */
+  export function useState(key: string, initial: boolean): [boolean, Setter<boolean> & { toggle(): WidgetOpen }]
+  export function useState(key: string, initial: number): [number, Setter<number> & { step(by?: number, bounds?: { min?: number; max?: number }): WidgetOpen }]
+  export function useState<T extends string = string>(key: string, initial: NoInfer<T>): [T, Setter<T>]
+  export interface Setter<T> { (next: T): WidgetOpen }
   export function useAction(a: Action<any>): string
   /** A link to a page of this module with params it declares: open:page:<module>/<name>?k=v. A tap that needs words, a choice or a picture opens a page. */
   export function openPage(name: string, params?: Record<string, string>): WidgetOpen

@@ -43,7 +43,7 @@ func (s *Service) publishPage(ctx context.Context, v view, raw json.RawMessage) 
 	if err != nil {
 		return err
 	}
-	if err := s.Q.PutRenderedView(ctx, s.row(v, v.variant, string(tree), stored)); err != nil {
+	if err := s.putPage(ctx, s.row(v, v.variant, string(tree), stored), page.States); err != nil {
 		return err
 	}
 	s.Changed()

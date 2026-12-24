@@ -45,6 +45,8 @@ type cell struct {
 type state struct {
 	Cells   map[string]cell `json:"cells,omitempty"`
 	Answers []WidgetAnswer  `json:"answers,omitempty"`
+	// Kept is what a view reads with useState.
+	Kept widgetdef.Kept `json:"kept,omitzero"`
 }
 
 func readState(raw string) state {
@@ -56,7 +58,7 @@ func readState(raw string) state {
 }
 
 func (st state) encode() string {
-	if len(st.Cells) == 0 && len(st.Answers) == 0 {
+	if len(st.Cells) == 0 && len(st.Answers) == 0 && st.Kept.IsZero() {
 		return ""
 	}
 	b, _ := json.Marshal(st)

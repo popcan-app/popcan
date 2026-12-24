@@ -11,7 +11,7 @@ The label kit's widget schema version 1 (`web/vendor/label/ui/src/components/wid
 - `Actions` and `Assets` list the actions and asset ids blocks refer to, nested rows included.
 - `Schema()` is the JSON Schema of the stored form (`schema.json`, the kit's schema with codes, images and actions as above), which `widgets_schema` returns to agents. Tests check its enums, block types and properties against the vendored kit schema, that it and `Parse` agree on valid and invalid samples, and that rendered samples validate against the kit's schema.
 
-`FuzzParse`, `FuzzParseBlocks` and `FuzzParseLink` are the fuzz targets.
+`FuzzParse`, `FuzzParseBlocks`, `FuzzParseLink` and `FuzzParseState` are the fuzz targets.
 
 ## Face
 
@@ -34,6 +34,10 @@ The label kit's widget schema version 1 (`web/vendor/label/ui/src/components/wid
 `taps.go` (DECISIONS 141) says what can be pressed on a widget in `View` form. `Taps` lists it, each with its place, its id, its function and what input it takes; `TapIDs` is the same by place for the panel. The id is a hash of what the thing does and says, so it changes when the owner would read something else. `StateKeys` names the blocks whose value the server keeps.
 
 An `action` is a skill function; on rows, buttons and scroll items also a link (`open.go`); on a choice or a prompt also `answer`; on a check, a counter or a choice it may be left out. `Tap.Gives` names the params a tap hands its function (`id`, `done`, `delta`, `chosen`, `text` or the names of its fields).
+
+## Kept values
+
+`state.go` (DECISIONS 234) is the one reader of `state:` actions, the taps the setter of `useState` writes: `state:<key>=<json>` sets, `state:<key>?toggle` turns a flag over, `state:<key>?step=<n>&min=<n>&max=<n>` counts. A closed list, never code, and one spelling each (`StateTap.String` gives it back), 128 characters at most. A key is a letter and up to 31 letters, digits, `-` and `_`; a value is a bool, a number up to 1e15 or up to 64 letters, digits, dots, dashes and underscores. `States` are the initial values a drawing names, at most 16; `CheckStates` refuses taps on others or of another type, so a widget no view draws has none. `Kept` is what the server stores: `Declare` drops what a new drawing no longer reads, `Apply` does a tap on the value as it is now. Such taps stand on rows, buttons and scroll items, and their id leaves out the words around them, so a press of an older drawing still counts.
 
 ## Links
 

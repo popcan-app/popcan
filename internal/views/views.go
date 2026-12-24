@@ -55,11 +55,13 @@ const (
 type Skills interface {
 	Get(ctx context.Context, slug string) (skills.Skill, error)
 	List(ctx context.Context) ([]skills.Skill, error)
-	Render(ctx context.Context, slug, name string, params map[string]string) (json.RawMessage, error)
+	Render(ctx context.Context, slug, name string, params map[string]string, state widgetdef.States) (json.RawMessage, error)
 }
 
 type Deps struct {
-	Q       *db.Queries
+	Q *db.Queries
+	// Tx runs statements as one; without it they run one by one.
+	Tx      widgets.Tx
 	Skills  Skills
 	Data    *agentdata.Store
 	Widgets *widgets.Service
@@ -121,6 +123,9 @@ func New(d Deps) *Service {
 	}
 	if d.Changed == nil {
 		d.Changed = func() {}
+	}
+	if d.Tx == nil {
+		d.Tx = func(_ context.Context, fn func(*db.Queries) error) error { return fn(d.Q) }
 	}
 	if d.Lanes == nil {
 		d.Lanes = capacity.NewSem(func() int { return atOnce })
@@ -488,6 +493,8 @@ type view struct {
 	signals string
 	// variant is the params of a page as a query, the size its row is kept under; empty for none.
 	variant string
+	// state is what the owner's taps made of the values it reads with useState.
+	state widgetdef.States
 }
 
 func (v view) key() string { return v.code + ":" + v.data }
@@ -709,6 +716,14 @@ func (s *Service) migrate(ctx context.Context, sk skills.Skill) string {
 
 // draw answers errTaken when another view holds a key of this one, unless it is the last try.
 func (s *Service) draw(ctx context.Context, v view, all []view, moved, last bool, turn *turn) error {
+	state, err := s.state(ctx, v)
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return err
+	}
+	v.state = state
 	data, err := s.dataVersion(ctx, v)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -728,7 +743,7 @@ func (s *Service) draw(ctx context.Context, v view, all []view, moved, last bool
 		}
 		return errParked
 	}
-	raw, err := s.Skills.Render(ctx, v.slug, v.Name, v.params())
+	raw, err := s.Skills.Render(ctx, v.slug, v.Name, v.params(), v.state)
 	if err == nil {
 		// What was read may be newer than the version taken before it, and then the next pass draws it once more.
 		err = s.publish(ctx, v, raw, all)
@@ -769,7 +784,7 @@ func (s *Service) sameSizes(v view) bool {
 	return slices.Equal(have, want)
 }
 
-// dataVersion names the state of every database the view may read.
+// dataVersion names the state of every database the view may read, of its module's sources and of the values it keeps.
 func (s *Service) dataVersion(ctx context.Context, v view) (string, error) {
 	read := []string{v.slug}
 	for _, n := range v.Needs {
@@ -779,6 +794,13 @@ func (s *Service) dataVersion(ctx context.Context, v view) (string, error) {
 	}
 	slices.Sort(read)
 	h := sha256.New()
+	if len(v.state) > 0 {
+		raw, err := json.Marshal(v.state)
+		if err != nil {
+			return "", err
+		}
+		_, _ = fmt.Fprintf(h, "state=%s\n", raw)
+	}
 	if s.Sources != nil {
 		ver, err := s.Sources(ctx, v.slug)
 		if err != nil {
@@ -807,7 +829,7 @@ func (s *Service) publish(ctx context.Context, v view, raw json.RawMessage, all 
 	if v.View.Kind == scripthost.ViewPage {
 		return s.publishPage(ctx, v, raw)
 	}
-	drawn, tables, err := decodeWidget(raw, v)
+	drawn, tables, states, err := decodeWidget(raw, v)
 	if err != nil {
 		return err
 	}
@@ -816,7 +838,7 @@ func (s *Service) publish(ctx context.Context, v view, raw json.RawMessage, all 
 			return fmt.Errorf("table: %w", err)
 		}
 	}
-	if err := s.Widgets.Publish(ctx, owner(v.slug), v.id, drawn, func(q *db.Queries, trees map[string]string) error {
+	if err := s.Widgets.Publish(ctx, owner(v.slug), v.id, drawn, states, func(q *db.Queries, trees map[string]string) error {
 		for _, r := range v.rows {
 			if _, still := trees[r.Size]; !still {
 				if err := q.DropRenderedSize(ctx, db.DropRenderedSizeParams{Skill: v.slug, Name: v.Name, Size: r.Size}); err != nil {
@@ -931,39 +953,51 @@ type drawnWidget struct {
 	Size       string          `json:"size"`
 	Definition json.RawMessage `json:"definition"`
 	Table      json.RawMessage `json:"table"`
+	State      json.RawMessage `json:"state"`
 }
 
-// decodeWidget reads what a view answered: every declared size once, each as any widget would be checked.
-func decodeWidget(raw json.RawMessage, v view) ([]widgets.Drawn, map[string]*Table, error) {
+// decodeWidget reads what a view answered: every declared size once, each as any widget would be checked, and the values
+// it keeps, which all sizes share.
+func decodeWidget(raw json.RawMessage, v view) ([]widgets.Drawn, map[string]*Table, widgetdef.States, error) {
 	var list []drawnWidget
 	if err := strict(raw, &list); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if len(list) != len(v.View.Sizes) {
-		return nil, nil, fmt.Errorf("%w: the view answered %d sizes and declares %d", ErrInvalid, len(list), len(v.View.Sizes))
+		return nil, nil, nil, fmt.Errorf("%w: the view answered %d sizes and declares %d", ErrInvalid, len(list), len(v.View.Sizes))
 	}
 	out, tables := make([]widgets.Drawn, 0, len(list)), map[string]*Table{}
+	var states widgetdef.States
 	for i, d := range list {
 		if d.Size != v.View.Sizes[i] {
-			return nil, nil, fmt.Errorf("%w: the view answered size %s in place of %s", ErrInvalid, clip(d.Size), v.View.Sizes[i])
+			return nil, nil, nil, fmt.Errorf("%w: the view answered size %s in place of %s", ErrInvalid, clip(d.Size), v.View.Sizes[i])
+		}
+		own, err := widgetdef.ParseStates(d.State)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("size %s: %w", d.Size, err)
+		}
+		if i == 0 {
+			states = own
+		} else if !maps.Equal(states, own) {
+			return nil, nil, nil, fmt.Errorf("%w: its sizes keep different values", ErrInvalid)
 		}
 		var def widgets.Definition
 		if err := widgetdef.Decode(d.Definition, &def); err != nil {
-			return nil, nil, fmt.Errorf("size %s: %w", d.Size, err)
+			return nil, nil, nil, fmt.Errorf("size %s: %w", d.Size, err)
 		}
 		if err := def.Validate(); err != nil {
-			return nil, nil, fmt.Errorf("size %s: %w", d.Size, err)
+			return nil, nil, nil, fmt.Errorf("size %s: %w", d.Size, err)
 		}
 		t, err := decodeTable(d.Table, v.slug, v.Needs)
 		if err != nil {
-			return nil, nil, fmt.Errorf("size %s: %w", d.Size, err)
+			return nil, nil, nil, fmt.Errorf("size %s: %w", d.Size, err)
 		}
 		if t != nil {
 			tables[d.Size] = t
 		}
 		out = append(out, widgets.Drawn{Size: d.Size, Def: def})
 	}
-	return out, tables, nil
+	return out, tables, states, nil
 }
 
 // decodeWallet reads the items of a view. tree is them as they are stored, tables are the big tables by the key of the

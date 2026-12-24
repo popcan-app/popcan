@@ -68,7 +68,20 @@ type shower struct {
 	sources map[string]string
 }
 
+// named adds what stands around a press to its id. A press that changes a kept value means the same under any words.
+func named(action, id string, near []string) string {
+	if widgetdef.IsState(action) {
+		return short(id)
+	}
+	return short(id, near)
+}
+
 func (s *shower) add(t Tap, parts ...any) string {
+	if widgetdef.IsState(t.Action) {
+		t.ID = short(t.Action, t.Label)
+		s.taps = append(s.taps, t)
+		return t.ID
+	}
 	head := []any{t.Ask, t.Action, t.Label, t.Params, t.Fields, t.From, t.Text}
 	if t.Capture != "" {
 		head = append(head, "capture", t.Capture)
@@ -107,11 +120,10 @@ func (s *shower) blocks(bs []PageBlock, near []string) error {
 				return fmt.Errorf("%w: %w", ErrInvalid, err)
 			}
 			b.Widget, b.Taps = &w, widgetdef.TapIDs(w)
-			for at, id := range b.Taps {
-				b.Taps[at] = short(id, near)
-			}
+			ids := map[string]string{}
 			for _, t := range widgetdef.Taps(w) {
-				tap := Tap{ID: short(t.ID, near), Action: t.Action, Label: t.Label, Fields: t.Fields}
+				ids[t.ID] = named(t.Action, t.ID, near)
+				tap := Tap{ID: ids[t.ID], Action: t.Action, Label: t.Label, Fields: t.Fields}
 				if t.Kind == widgetdef.TapItem {
 					tap.Params = map[string]any{"id": t.Item}
 				}
@@ -119,6 +131,9 @@ func (s *shower) blocks(bs []PageBlock, near []string) error {
 					tap.Open, tap.Action = page, ""
 				}
 				s.taps = append(s.taps, tap)
+			}
+			for at, id := range b.Taps {
+				b.Taps[at] = ids[id]
 			}
 			near = append(slices.Clone(near), drawn)
 		case TypeTabs:

@@ -92,6 +92,8 @@ type Page struct {
 	Icon        string      `json:"icon,omitempty"`
 	Description string      `json:"description,omitempty"`
 	Blocks      []PageBlock `json:"blocks"`
+	// States are the initial values its render read with useState. They are kept beside a page, not in it.
+	States widgetdef.States `json:"-"`
 }
 
 // PageBlock is one part of a page; type says which of the other members it has.
@@ -174,7 +176,7 @@ func Decode(raw json.RawMessage, slug string) (Page, map[string]json.RawMessage,
 	if err != nil {
 		return Page{}, nil, err
 	}
-	c := &checker{slug: slug, sources: map[string]bool{}, tables: map[string]json.RawMessage{}}
+	c := &checker{slug: slug, states: p.States, sources: map[string]bool{}, tables: map[string]json.RawMessage{}}
 	if err := c.page(&p); err != nil {
 		return Page{}, nil, err
 	}
@@ -196,12 +198,20 @@ func read(raw []byte, most int, kept bool) (Page, error) {
 		Icon        string            `json:"icon"`
 		Description string            `json:"description"`
 		Blocks      []json.RawMessage `json:"blocks"`
+		State       json.RawMessage   `json:"state"`
 	}
 	if err := strict(raw, &in); err != nil {
 		return Page{}, bad("", "%s", words(err))
 	}
+	if kept && len(in.State) > 0 {
+		return Page{}, bad("", "a stored page holds no values")
+	}
+	states, err := widgetdef.ParseStates(in.State)
+	if err != nil {
+		return Page{}, fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
 	blocks, err := (&reader{kept: kept}).blocks("blocks", in.Blocks, 0)
-	return Page{Title: in.Title, Icon: in.Icon, Description: in.Description, Blocks: blocks}, err
+	return Page{Title: in.Title, Icon: in.Icon, Description: in.Description, Blocks: blocks, States: states}, err
 }
 
 type reader struct {
@@ -315,6 +325,7 @@ func (r *reader) tabs(path string, raw json.RawMessage, depth int) ([]PageTab, e
 
 type checker struct {
 	slug    string
+	states  widgetdef.States
 	words   int
 	cards   int
 	shots   int
@@ -501,6 +512,12 @@ func (c *checker) widget(path string, w *widgetdef.WidgetDefinition) error {
 			}
 			continue
 		}
+		if widgetdef.IsState(a) {
+			if err := c.state(path, a); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := c.own(path, a); err != nil {
 			return err
 		}
@@ -522,6 +539,13 @@ func (c *checker) capture(path string, b *PageBlock) error {
 	return c.own(path+".action", b.Action)
 }
 
+func (c *checker) state(path, action string) error {
+	if err := c.states.CheckStates([]string{action}); err != nil {
+		return fmt.Errorf("%w: %s: %w", ErrInvalid, path, err)
+	}
+	return nil
+}
+
 func (c *checker) own(path, action string) error {
 	if !widgetdef.ValidRef(action) {
 		return bad(path, "an action is a skill function as slug#function, never a web address")
@@ -533,6 +557,9 @@ func (c *checker) own(path, action string) error {
 }
 
 func (c *checker) button(path string, b *PageBlock) error {
+	if widgetdef.IsState(b.Action) && b.From != "" {
+		return bad(path+".from", "a button that changes a kept value takes no rows")
+	}
 	if err := c.from(path, b.From); err != nil {
 		return err
 	}
@@ -552,7 +579,15 @@ func (c *checker) press(path, label, action, variant string, params map[string]a
 	if err := c.line(path+".label", label, maxLabel, true); err != nil {
 		return err
 	}
-	if err := c.own(path+".action", action); err != nil {
+	if widgetdef.IsState(action) {
+		if err := c.state(path+".action", action); err != nil {
+			return err
+		}
+		if len(params) > 0 || len(fields) > 0 {
+			return bad(path, "a button that changes a kept value sends nothing; leave params and fields out")
+		}
+		action = "page#state"
+	} else if err := c.own(path+".action", action); err != nil {
 		return err
 	}
 	w := widgetdef.WidgetDefinition{Version: widgetdef.Version, ID: "page", Title: "Page", Blocks: widgetdef.Blocks{&widgetdef.Button{Label: label, Action: action, Variant: variant, Fields: fields}}}

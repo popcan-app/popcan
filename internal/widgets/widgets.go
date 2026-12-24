@@ -162,7 +162,7 @@ func ownRefs(owner string, face *widgetdef.Face, blocks widgetdef.Blocks) error 
 			}
 			continue
 		}
-		if a == widgetdef.ActionAnswer || widgetdef.ValidRun(a) {
+		if a == widgetdef.ActionAnswer || widgetdef.ValidRun(a) || widgetdef.IsState(a) {
 			continue
 		}
 		if !strings.HasPrefix(a, slug+"#") {
@@ -191,6 +191,9 @@ func (s *Service) Look(ctx context.Context) widgetdef.Look { return s.look(ctx) 
 // SetSeen is told which widgets drawn by a view someone has before them.
 func (s *Service) SetSeen(f func(slug, id string)) { s.seen = f }
 
+// SetRedraw is told which skill's views have to be drawn again because the owner changed a value one of them keeps.
+func (s *Service) SetRedraw(f func(slug string)) { s.redraw = f }
+
 func (w Widget) withoutSecrets() Widget {
 	w.Blocks = widgetdef.WithoutSecrets(w.Blocks)
 	return w
@@ -215,6 +218,7 @@ type Service struct {
 	makers Makers
 	seen   func(slug, id string)
 	paused func(ctx context.Context, slug string) bool
+	redraw func(slug string)
 }
 
 // Makers names the maker of a widget from its owner key (agent:builtin, token:<id>, skill:<slug>) for the panel.
@@ -305,7 +309,10 @@ func encodeFace(face *widgetdef.Face) (string, error) {
 	return string(b), nil
 }
 
-func (s *Service) checkParts(ctx context.Context, owner string, face *widgetdef.Face, blocks widgetdef.Blocks) error {
+func (s *Service) checkParts(ctx context.Context, owner string, face *widgetdef.Face, blocks widgetdef.Blocks, states widgetdef.States) error {
+	if err := states.CheckStates(widgetdef.Actions(face, blocks)); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
 	if err := widgetdef.CheckCodes(face, blocks); err != nil {
 		return err
 	}
@@ -343,7 +350,8 @@ type prepared struct {
 }
 
 // prepare is everything Define does before it writes, so a preview refuses exactly what a save would.
-func (s *Service) prepare(ctx context.Context, owner, id string, def Definition) (prepared, error) {
+// states are the values a view keeps, nil for a widget no view draws.
+func (s *Service) prepare(ctx context.Context, owner, id string, def Definition, states widgetdef.States) (prepared, error) {
 	if !ValidID(id) {
 		return prepared{}, invalid("id", "invalid")
 	}
@@ -357,7 +365,7 @@ func (s *Service) prepare(ctx context.Context, owner, id string, def Definition)
 	if err := widgetdef.Check(&w, widgetdef.Stored); err != nil {
 		return prepared{}, err
 	}
-	if err := s.checkParts(ctx, owner, def.Face, def.Blocks); err != nil {
+	if err := s.checkParts(ctx, owner, def.Face, def.Blocks, states); err != nil {
 		return prepared{}, err
 	}
 	def.Accent = cmp.Or(def.Accent, "primary")
@@ -405,7 +413,7 @@ type Preview struct {
 
 // Preview checks and draws a draft like Define and stores nothing.
 func (s *Service) Preview(ctx context.Context, owner, id string, def Definition) (Preview, error) {
-	p, err := s.prepare(ctx, owner, id, def)
+	p, err := s.prepare(ctx, owner, id, def, nil)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -426,7 +434,7 @@ func (s *Service) Preview(ctx context.Context, owner, id string, def Definition)
 func (s *Service) Define(ctx context.Context, owner, id string, def Definition) (Widget, error) {
 	s.writes.Lock()
 	defer s.writes.Unlock()
-	p, err := s.prepare(ctx, owner, id, def)
+	p, err := s.prepare(ctx, owner, id, def, nil)
 	if err != nil {
 		return Widget{}, err
 	}
@@ -481,7 +489,7 @@ func (s *Service) Update(ctx context.Context, owner, id string, face *widgetdef.
 	if err := widgetdef.Check(&w, widgetdef.Stored); err != nil {
 		return Widget{}, err
 	}
-	if err := s.checkParts(ctx, owner, face, blocks); err != nil {
+	if err := s.checkParts(ctx, owner, face, blocks, nil); err != nil {
 		return Widget{}, err
 	}
 	enc, err := encode(blocks)

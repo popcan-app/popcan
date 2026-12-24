@@ -280,7 +280,7 @@ type drawn struct {
 
 func render(t *testing.T, e env, slug, name string, params map[string]string) []drawn {
 	t.Helper()
-	out, err := e.svc.Render(t.Context(), slug, name, params)
+	out, err := e.svc.Render(t.Context(), slug, name, params, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +399,7 @@ func TestARenderNeverFetches(t *testing.T) {
 	_, err := e.svc.Save(t.Context(), "weather-now", scripthost.Files{"index.tsx": bad}, "x", "Agent")
 	if err == nil {
 		saveAndApprove(t, e, "weather-now", scripthost.Files{"index.tsx": bad})
-		_, err = e.svc.Render(t.Context(), "weather-now", "widget", nil)
+		_, err = e.svc.Render(t.Context(), "weather-now", "widget", nil, nil)
 	}
 	if len(*e.fetched) != 0 {
 		t.Fatalf("fetched %v", *e.fetched)

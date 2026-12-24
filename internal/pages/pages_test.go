@@ -121,7 +121,7 @@ func newEnv(t *testing.T) *env {
 	w := widgets.New(st.Q, now)
 	w.SetTx(st.Tx)
 	e.sk = skills.New(skills.MemoryRepo(now), st.Q, runnertest.New(t), skills.Deps{Data: e.data, Widgets: w}, now)
-	e.views = views.New(views.Deps{Q: st.Q, Skills: e.sk, Data: e.data, Widgets: w, Now: now})
+	e.views = views.New(views.Deps{Q: st.Q, Tx: st.Tx, Skills: e.sk, Data: e.data, Widgets: w, Now: now})
 	e.data.OnChange(e.views.DataChanged)
 	e.sk.OnCode(e.views.Touch)
 	e.Service = pages.New(pages.Deps{Q: st.Q, Views: e.views, Skills: e.sk, Chats: chats{e.f}, Now: now, Hide: func(b []byte) []byte {

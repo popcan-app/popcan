@@ -35,6 +35,13 @@ func (c *checker) faceAction(path, a string, m may) {
 	if a == "" && m.none || a == ActionAnswer && m.answer || ValidRef(a) {
 		return
 	}
+	if m.open && IsState(a) {
+		_, err := ParseState(a)
+		if se, ok := errors.AsType[*StateError](err); ok {
+			c.refuse(path, "invalid", se.Hint)
+		}
+		return
+	}
 	if m.open && IsOpen(a) {
 		_, err := ParseLink(a)
 		var le *LinkError
@@ -138,6 +145,10 @@ type Tap struct {
 func Taps(w WidgetDefinition) []Tap {
 	var out []Tap
 	add := func(t Tap, parts ...string) {
+		if IsState(t.Action) {
+			// It counts from the value on the server, so it means the same under other words, and quick presses all count.
+			parts = nil
+		}
 		t.ID = short(append([]string{t.Kind, t.Action, t.State, t.Item, t.Label}, parts...)...)
 		out = append(out, t)
 	}

@@ -307,7 +307,24 @@ export interface LiveWatch<V> {
 export const LIVE_MS = 15_000
 export const LIVE_FOR_MS = 30 * 60_000
 const TRIES = 3
+const REDRAW_MS = 1500
 const HIDDEN_MS = 1000
+
+/** Reads again after a press, and once more when it only changed a kept value: the server draws that a moment later. */
+export async function readAfterPress<V>(
+  read: (() => Promise<V | undefined>) | undefined,
+  out: Delivered<{ outcome: string; run?: string }>,
+  onView: (v: V) => void,
+  after: (ms: number, f: () => void) => unknown,
+): Promise<void> {
+  if (!read) return
+  const look = async () => {
+    const fresh = await read().catch(() => undefined)
+    if (fresh) onView(fresh)
+  }
+  await look()
+  if (out.kind === "answer" && out.answer.outcome === "done" && !out.answer.run) after(REDRAW_MS, () => void look())
+}
 
 /** Reads a live card again every 15 s while it can be seen, for half an hour, until three reads in a row fail. */
 export function watchLive<V>(w: LiveWatch<V>): () => void {
