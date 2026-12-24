@@ -218,25 +218,53 @@ func layout(req Request) (scene, error) {
 	return s, nil
 }
 
-func layoutJSON(req Request) (string, error) {
+type engine struct {
+	vm      *goja.Runtime
+	sceneOf goja.Callable
+}
+
+// engines keeps those whose last layout went well: loading the kit takes most of the time. A Renderer needs one.
+var engines = make(chan *engine, 8)
+
+func load() (*engine, error) {
+	select {
+	case e := <-engines:
+		return e, nil
+	default:
+	}
 	p, err := program()
 	if err != nil {
-		return "", errors.New("widgetimage: the kit's layout does not load")
+		return nil, errors.New("widgetimage: the kit's layout does not load")
 	}
 	vm := goja.New()
 	vm.SetMaxCallStackSize(maxStack)
-	stop := time.AfterFunc(maxLayout, func() { vm.Interrupt("time") })
-	defer stop.Stop()
 	if _, err := vm.RunProgram(p); err != nil {
-		return "", errors.New("widgetimage: the kit's layout does not run")
+		return nil, errors.New("widgetimage: the kit's layout does not run")
 	}
 	made, ok := goja.AssertFunction(vm.Get("sceneOf"))
 	if !ok {
-		return "", errors.New("widgetimage: the kit's layout has no sceneOf")
+		return nil, errors.New("widgetimage: the kit's layout has no sceneOf")
 	}
-	v, err := made(goja.Undefined(), vm.ToValue(string(req.Widget)), vm.ToValue(req.Platform), vm.ToValue(req.Size), vm.ToValue(req.Theme), vm.ToValue(req.now()))
+	return &engine{vm, made}, nil
+}
+
+func layoutJSON(req Request) (string, error) {
+	e, err := load()
+	if err != nil {
+		return "", err
+	}
+	stop := time.AfterFunc(maxLayout, func() { e.vm.Interrupt("time") })
+	defer stop.Stop()
+	v, err := e.sceneOf(goja.Undefined(), e.vm.ToValue(string(req.Widget)), e.vm.ToValue(req.Platform), e.vm.ToValue(req.Size), e.vm.ToValue(req.Theme), e.vm.ToValue(req.now()))
 	if err != nil {
 		return "", ErrInvalid
 	}
-	return v.String(), nil
+	out := v.String()
+	if stop.Stop() {
+		select {
+		case engines <- e:
+		default:
+		}
+	}
+	return out, nil
 }

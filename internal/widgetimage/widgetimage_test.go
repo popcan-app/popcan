@@ -84,7 +84,6 @@ func drawn(t testing.TB) map[string]json.RawMessage {
 }
 
 func TestTheServerLaysOutAsTheKitDoes(t *testing.T) {
-	t.Parallel()
 	all := drawn(t)
 	names := slices.Sorted(maps.Keys(all))
 	var file bytes.Buffer
@@ -114,13 +113,36 @@ func TestTheServerLaysOutAsTheKitDoes(t *testing.T) {
 	if err := json.Unmarshal(raw, &vectors); err != nil || len(vectors) != len(all)*12 {
 		t.Fatalf("%d vectors for %d widgets: %v", len(vectors), len(all), err)
 	}
+	frames := map[string][][5]string{}
 	for _, v := range vectors {
-		got, err := layoutJSON(Request{Widget: all[v[0]], Platform: v[1], Size: v[2], Theme: v[3], Scale: 1, Now: at})
-		if err != nil {
-			t.Fatalf("%v: %v", v, err)
-		}
-		if sum := sha256.Sum256([]byte(got)); enc.EncodeToString(sum[:8]) != v[4] {
-			t.Errorf("%v: the server's engine lays it out in another way than the kit", v[:4])
+		frames[v[1]+" "+v[2]] = append(frames[v[1]+" "+v[2]], v)
+	}
+	for frame, vectors := range frames {
+		t.Run(frame, func(t *testing.T) {
+			for _, v := range vectors {
+				got, err := layoutJSON(Request{Widget: all[v[0]], Platform: v[1], Size: v[2], Theme: v[3], Scale: 1, Now: at})
+				if err != nil {
+					t.Fatalf("%v: %v", v, err)
+				}
+				if sum := sha256.Sum256([]byte(got)); enc.EncodeToString(sum[:8]) != v[4] {
+					t.Errorf("%v: the server's engine lays it out in another way than the kit", v[:4])
+				}
+			}
+		})
+	}
+}
+
+func TestAFailedLayoutLeavesNothingToTheNext(t *testing.T) {
+	all := drawn(t)
+	word := Request{Widget: all["word"], Platform: "ios", Size: "l", Theme: "light", Scale: 1, Now: at}
+	want, err := layoutJSON(word)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{`{"__proto__":{"title":"x"},"constructor":{"prototype":{"w":1}}}`, `{"blocks":1}`, string(all["washer"])} {
+		_, _ = layoutJSON(Request{Widget: []byte(w), Platform: "ios", Size: "l", Theme: "light", Scale: 1, Now: at})
+		if got, err := layoutJSON(word); err != nil || got != want {
+			t.Fatalf("after %.40s it is laid out in another way: %v", w, err)
 		}
 	}
 }
@@ -160,20 +182,23 @@ func rgb(img image.Image, x, y int) string {
 }
 
 func TestEverySampleIsDrawnInItsOwnFrame(t *testing.T) {
-	t.Parallel()
-	r := New(picturesOf(t, color.White))
+	all := drawn(t)
 	frames := map[string]image.Point{"android s": {172, 234}, "android m": {360, 234}, "android l": {360, 359}, "ios s": {158, 158}, "ios m": {338, 158}, "ios l": {338, 354}}
-	for name, w := range drawn(t) {
-		for frame, want := range frames {
+	for frame, want := range frames {
+		t.Run(frame, func(t *testing.T) {
+			t.Parallel()
+			r := New(picturesOf(t, color.White))
 			platform, size, _ := strings.Cut(frame, " ")
-			data, err := r.PNG(t.Context(), Request{Widget: w, Platform: platform, Size: size, Theme: "light", Scale: 1, Now: at})
-			if err != nil && !errors.Is(err, ErrPartial) {
-				t.Fatalf("%s %s: %v", name, frame, err)
+			for name, w := range all {
+				data, err := r.PNG(t.Context(), Request{Widget: w, Platform: platform, Size: size, Theme: "light", Scale: 1, Now: at})
+				if err != nil && !errors.Is(err, ErrPartial) {
+					t.Fatalf("%s: %v", name, err)
+				}
+				if got := decode(t, data).Bounds().Size(); got != want {
+					t.Errorf("%s: %v", name, got)
+				}
 			}
-			if got := decode(t, data).Bounds().Size(); got != want {
-				t.Errorf("%s %s: %v", name, frame, got)
-			}
-		}
+		})
 	}
 }
 
@@ -212,7 +237,7 @@ func TestColoursAndCorners(t *testing.T) {
 func TestALargePhotoTakesLittleMoreThanItself(t *testing.T) {
 	const side, most = 4096, 80 << 20
 	var photo bytes.Buffer
-	if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&photo, image.NewNRGBA(image.Rect(0, 0, side, side))); err != nil {
+	if err := (&png.Encoder{CompressionLevel: png.NoCompression}).Encode(&photo, image.NewNRGBA(image.Rect(0, 0, side, side))); err != nil {
 		t.Fatal(err)
 	}
 	data := photo.Bytes()
