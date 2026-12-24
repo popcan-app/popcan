@@ -71,7 +71,10 @@ func TestAHookSendsWithinTheLimits(t *testing.T) {
 	come("m1", "+15550142")
 	e.until("the first answer is sent", func() bool { x, _ := e.a.Agents.Tasks.Get(ctx, task.ID); return x.LastStatus == runs.StatusDone })
 	come("m2", "+15550142")
-	e.until("the second one waits", func() bool { return len(e.waiting()) == 1 })
+	e.until("the second one waits", func() bool {
+		x, _ := e.a.Agents.Tasks.Get(ctx, task.ID)
+		return x.LastStatus == tasks.StatusWaiting && len(e.waiting()) == 1
+	})
 	if it := e.waiting()[0]; it.TaskID != task.ID || it.Limit == nil || len(e.sms.all()) != 1 {
 		t.Fatalf("%+v %v", it, e.sms.all())
 	}

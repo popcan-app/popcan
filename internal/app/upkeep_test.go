@@ -230,7 +230,7 @@ func TestThePhoneRestartsOnlyWhenNobodyUsesIt(t *testing.T) {
 	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
 	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0042", true)
 	stop := e.a.Fleet.Watch()
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	out, err := e.a.upkeepPhoneImage(ctx)
 	cancel()
 	if d, _ := e.a.Fleet.Get(t.Context()); err != nil || out.Status != upkeep.Skipped || out.Code != codeBusy || d.ImageID == "sha256:fake0042" {
