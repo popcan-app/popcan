@@ -23,6 +23,8 @@ func apiErr(err error) error {
 		return huma.Error403Forbidden("only the owner can set references, change where another entry is used and who reads it, or delete it")
 	case errors.Is(err, ErrSlugTaken):
 		return huma.Error409Conflict("this slug is taken")
+	case errors.Is(err, ErrStale):
+		return huma.Error412PreconditionFailed("the entry was changed in the meantime; get it again and repeat the change")
 	case errors.Is(err, ErrFull):
 		return huma.Error422UnprocessableEntity("too many entries")
 	case errors.Is(err, ErrUnresolved):
@@ -87,10 +89,12 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 	api.Register(s, op("stash-update", http.MethodPut, "/api/v1/stash/{id}", "Change an entry; the value changes only when sent", "stash.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
-			Body StashInput
+			Body StashEdit
 		},
 		) (*struct{ Body StashEntry }, error) {
-			e, err := svc.Update(ctx, in.ID, in.Body, actorOf(ctx))
+			change := in.Body.StashInput
+			change.Version = in.Body.Version
+			e, err := svc.Update(ctx, in.ID, change, actorOf(ctx))
 			if err != nil {
 				return nil, apiErr(err)
 			}

@@ -1,11 +1,14 @@
 import { expect, test } from "bun:test"
-import type { StashPersona } from "../api/api.gen"
+import type { StashEdit, StashEntry, StashPersona } from "../api/api.gen"
+import { ApiError } from "../api/request"
 import {
   addItem,
   formatBirthday,
   fromPersona,
+  isStale,
   maskedNumber,
   nextItemId,
+  saver,
   storedKind,
   toPersona,
   withPreferred,
@@ -60,4 +63,51 @@ test("kinds, birthdays and masked numbers", () => {
   expect(formatBirthday("not-a-date", "en")).toBe("not-a-date")
   expect(maskedNumber("4444")).toBe("0000000000004444")
   expect(maskedNumber("<b>")).toBe("0000000000000000")
+})
+
+const entry: StashEntry = {
+  id: "stash_1",
+  version: 4,
+  kind: "password",
+  name: "Example",
+  slug: "example",
+  isRef: false,
+  by: { kind: "you" },
+  updatedAt: 0,
+  createdAt: 0,
+  note: "",
+  meta: { readers: { skills: "bound", agents: "ask", mcp: "never" } },
+  sites: ["one.example"],
+  apps: [],
+  history: [],
+  changes: 0,
+  snippet: "",
+  hasValue: true,
+}
+
+function server(start: StashEntry) {
+  let now = start
+  const put = (b: StashEdit): Promise<StashEntry> => {
+    if (b.version !== now.version) return Promise.reject(new ApiError(412, "changed"))
+    now = { ...now, note: b.note ?? "", sites: b.sites ?? [], version: now.version + 1 }
+    return Promise.resolve(now)
+  }
+  return { put, now: () => now }
+}
+
+test("two quick saves keep both changes", async () => {
+  const s = server(entry)
+  const save = saver(entry, s.put)
+  await Promise.all([save(() => ({ note: "hello" })), save((e) => ({ sites: [...e.sites, "two.example"] }))])
+  expect(s.now()).toMatchObject({ note: "hello", sites: ["one.example", "two.example"], version: 6 })
+})
+
+test("a save from another tab is never undone", async () => {
+  const s = server(entry)
+  const here = saver(entry, s.put)
+  const there = saver(entry, s.put)
+  await there(() => ({ note: "theirs" }))
+  const e = await here((x) => ({ sites: [...x.sites, "two.example"] })).catch((x: unknown) => x)
+  expect(isStale(e)).toBe(true)
+  expect(s.now()).toMatchObject({ note: "theirs", sites: ["one.example"] })
 })

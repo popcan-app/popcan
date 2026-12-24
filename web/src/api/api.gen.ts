@@ -4833,6 +4833,23 @@ export type StashChange = {
   summary: string
 }
 
+export type StashEdit = {
+  apps?: string[]
+  cvc?: string
+  fields?: StashField[]
+  kind: "password" | "otp" | "passkey" | "key" | "variable" | "persona" | "card"
+  meta?: StashMeta
+  name: string
+  note?: string
+  persona?: StashPersona
+  sites?: string[]
+  slug?: string
+  username?: string
+  value?: string
+  /** The version of the entry this change was made to; 412 when it is no longer the stored one */
+  version: number
+}
+
 export type StashEntry = {
   apps: string[]
   by: StashActor
@@ -4854,6 +4871,8 @@ export type StashEntry = {
   snippet: string
   updatedAt: number
   username?: string
+  /** Goes up with every change; a change names the version it was made to */
+  version: number
 }
 
 export type StashField = {
@@ -4892,13 +4911,7 @@ export type StashListResult = {
 export type StashMeta = {
   card?: StashCard
   fields?: StashField[]
-  readers: StashMetaReadersStruct
-}
-
-export type StashMetaReadersStruct = {
-  agents: "ask" | "always" | "never"
-  mcp: "ask" | "always" | "never"
-  skills: "bound" | "always" | "never"
+  readers: StashReaders
 }
 
 export type StashOTP = {
@@ -4937,6 +4950,12 @@ export type StashPersonaItem = {
   label?: string
   sensitive?: boolean
   value: string
+}
+
+export type StashReaders = {
+  agents: "ask" | "always" | "never"
+  mcp: "ask" | "always" | "never"
+  skills: "bound" | "always" | "never"
 }
 
 export type StashSecret = {
@@ -8099,7 +8118,7 @@ export function stashSlots(options?: RequestOptions): Promise<StashSlotsResponse
 }
 
 /** Change an entry; the value changes only when sent */
-export function stashUpdate(params: { id: string }, body: StashInput, options?: RequestOptions): Promise<StashEntry> {
+export function stashUpdate(params: { id: string }, body: StashEdit, options?: RequestOptions): Promise<StashEntry> {
   return request<StashEntry>("PUT", `/api/v1/stash/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 

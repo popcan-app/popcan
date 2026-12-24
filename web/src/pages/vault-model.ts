@@ -1,5 +1,14 @@
 import type { Persona, PersonaAddress, PersonaItem, PersonaList, VaultKind } from "@popcan/ui"
-import type { StashField, StashPersona, StashPersonaAddress, StashPersonaItem } from "../api/api.gen"
+import type {
+  StashEdit,
+  StashEntry,
+  StashField,
+  StashInput,
+  StashPersona,
+  StashPersonaAddress,
+  StashPersonaItem,
+} from "../api/api.gen"
+import { ApiError } from "../api/request"
 
 export type StoredKind = Exclude<VaultKind, "note">
 
@@ -96,4 +105,37 @@ export function formatBirthday(iso: string, locale: string): string {
 
 export function maskedNumber(last: string): string {
   return `000000000000${/^\d{4}$/.test(last) ? last : "0000"}`
+}
+
+export type EntryChange = (entry: StashEntry) => Partial<StashInput>
+
+/** A change of an entry in full, made to the version it was read at */
+export function editOf(e: StashEntry, change: EntryChange): StashEdit {
+  return {
+    kind: e.kind,
+    name: e.name,
+    slug: e.slug,
+    username: e.username,
+    note: e.note,
+    meta: e.meta,
+    sites: e.sites,
+    apps: e.apps,
+    ...change(e),
+    version: e.version,
+  }
+}
+
+/** Saves one after another, each on top of what the one before it stored */
+export function saver(entry: StashEntry, put: (body: StashEdit) => Promise<StashEntry>) {
+  let latest = entry
+  let last: Promise<unknown> = Promise.resolve()
+  return (change: EntryChange): Promise<StashEntry> => {
+    const next = last.then(async () => (latest = await put(editOf(latest, change))))
+    last = next.catch(() => undefined)
+    return next
+  }
+}
+
+export function isStale(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 412
 }

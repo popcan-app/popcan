@@ -12,6 +12,10 @@ A persona is structured: name, emails, phones, addresses, birthday, extra fields
 
 A card number must be 12 to 19 digits (spaces and dashes allowed) that pass the Luhn check; it is stored as digits, and the last four digits and, when not given, the brand are taken from it on the server.
 
+## Versions
+
+Every entry has a `version` that goes up with each change of its content; reading, revealing or using it is no change. `stash-update` replaces an entry in full, so it must name the version the change was made to, and an earlier one is refused with 412 (`ErrStale`). The panel saves one change after another on top of the last answer, and shows the entry as it is now when somebody else changed it.
+
 ## References
 
 A value may be a reference instead: `env:NAME` (an environment variable of the server process) or `file:/absolute/path` (at most 64 KiB, trailing newline trimmed). References are resolved only when a value is used or revealed; the reference itself is shown in the panel. Only the owner's session sets, changes or replaces one (`ErrOwner`). At every read the file is refused when it lies, after links are followed, in the folder of `stash.key`. Values that other parts of Popcan store through `internal/secrets/stash`, and those of an import, are kept as they are typed (`Literal`), never as references.

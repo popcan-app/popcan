@@ -24,7 +24,7 @@ SELECT kind, COUNT(*) AS n FROM stash_entries GROUP BY kind ORDER BY kind;
 SELECT COUNT(*) FROM stash_entries;
 
 -- name: StashUpdate :exec
-UPDATE stash_entries SET name = ?, slug = ?, username = ?, note = ?, sealed = ?, ref = ?, meta = ?, sites = ?, apps = ?, devices = ?, by_kind = ?, by_name = ?, updated_at = ?
+UPDATE stash_entries SET name = ?, slug = ?, username = ?, note = ?, sealed = ?, ref = ?, meta = ?, sites = ?, apps = ?, devices = ?, by_kind = ?, by_name = ?, updated_at = ?, version = version + 1
 WHERE id = ?;
 
 -- name: StashReseal :exec

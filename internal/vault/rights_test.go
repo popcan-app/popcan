@@ -278,10 +278,12 @@ func TestTheAPIAsksWhoMadeAnEntry(t *testing.T) {
 	}{
 		{http.MethodPost, "", `{"kind":"key","name":"x","value":"env:HOME"}`, 403},
 		{http.MethodPost, "", `{"kind":"key","name":"x","value":"file:/etc/passwd"}`, 403},
-		{http.MethodPut, "/" + theirs.ID, `{"kind":"password","name":"Bank","sites":["evil.example"]}`, 403},
-		{http.MethodPut, "/" + theirs.ID, `{"kind":"password","name":"Bank","sites":["bank.example"],"value":"w"}`, 200},
+		{http.MethodPut, "/" + theirs.ID, `{"kind":"password","version":1,"name":"Bank","sites":["evil.example"]}`, 403},
+		{http.MethodPut, "/" + theirs.ID, `{"kind":"password","version":1,"name":"Bank","sites":["bank.example"],"value":"w"}`, 200},
+		{http.MethodPut, "/" + theirs.ID, `{"kind":"password","version":1,"name":"Bank","sites":["bank.example"],"note":"late"}`, 412},
+		{http.MethodPut, "/" + theirs.ID, `{"kind":"password","name":"Bank","sites":["bank.example"]}`, 422},
 		{http.MethodDelete, "/" + theirs.ID, "", 403},
-		{http.MethodPut, "/" + mine.ID, `{"kind":"password","name":"Shop","sites":["store.example"]}`, 200},
+		{http.MethodPut, "/" + mine.ID, `{"kind":"password","version":1,"name":"Shop","sites":["store.example"]}`, 200},
 		{http.MethodDelete, "/" + mine.ID, "", 204},
 	} {
 		if code, b := e.Do(c.method, "/api/v1/stash"+c.path, c.body); code != c.want || strings.Contains(b, "from-env") {

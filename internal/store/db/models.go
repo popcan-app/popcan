@@ -1215,6 +1215,7 @@ type StashEntry struct {
 	ByName    string
 	CreatedAt int64
 	UpdatedAt int64
+	Version   int64
 }
 
 type StashHistory struct {

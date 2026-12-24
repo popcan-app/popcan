@@ -52,7 +52,6 @@ import {
   stashReveal,
   stashUpdate,
   type StashEntry,
-  type StashInput,
   type StashOTP,
   type StashSecret,
 } from "../api/api.gen"
@@ -66,7 +65,7 @@ import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { kitProps } from "../i18n/kit.gen"
-import { fromPersona, type StoredKind } from "./vault-model"
+import { type EntryChange, fromPersona, isStale, saver, type StoredKind } from "./vault-model"
 import { SlotsButton } from "./vault-slots"
 import { CardGroups, Group, NewEntry, PersonaGroups } from "./vault-parts"
 
@@ -186,28 +185,17 @@ function ValueGroup({ entry, s }: { entry: StashEntry; s: ReturnType<typeof useS
   )
 }
 
-function inputOf(e: StashEntry): StashInput {
-  return {
-    kind: e.kind,
-    name: e.name,
-    slug: e.slug,
-    username: e.username,
-    note: e.note,
-    meta: e.meta,
-    sites: e.sites,
-    apps: e.apps,
-  }
-}
-
 function Detail({
   entry,
   onChanged,
+  onFailed,
   onDeleted,
   onDuplicated,
   onShowUsage,
 }: {
   entry: StashEntry
   onChanged: () => void
+  onFailed: (e: unknown) => void
   onDeleted: () => void
   onDuplicated: (id: string) => void
   onShowUsage: () => void
@@ -225,14 +213,14 @@ function Detail({
   }
   const finishPersona = () => {
     const source = s.secret?.persona ?? entry.persona
-    if (draft) save({ persona: fromPersona(draft, source) })
+    if (draft) save(() => ({ persona: fromPersona(draft, source) }))
     setDraft(null)
     setPersonaEdit(false)
   }
   const [note, setNote] = useState(entry.note)
   const [site, setSite] = useState("")
-  const save = (p: Partial<StashInput>) =>
-    void stashUpdate({ id: entry.id }, { ...inputOf(entry), ...p }).then(onChanged)
+  const [put] = useState(() => saver(entry, (body) => stashUpdate({ id: entry.id }, body)))
+  const save = (change: EntryChange) => void put(change).then(onChanged, onFailed)
   const bindings: BindingItem[] = [
     ...entry.sites.map((x): BindingItem => ({ id: `site-${x}`, kind: "site", label: x, removable: true })),
     ...entry.apps.map((x): BindingItem => ({ id: `app-${x}`, kind: "app", label: x, removable: true })),
@@ -330,17 +318,17 @@ function Detail({
             items={bindings}
             empty={t("stash.bound.empty")}
             onRemove={(id: string) =>
-              save({
-                sites: entry.sites.filter((x) => `site-${x}` !== id),
-                apps: entry.apps.filter((x) => `app-${x}` !== id),
-              })
+              save((e) => ({
+                sites: e.sites.filter((x) => `site-${x}` !== id),
+                apps: e.apps.filter((x) => `app-${x}` !== id),
+              }))
             }
           />
           <form
             className="flex min-w-0 gap-2"
             onSubmit={(e) => {
               e.preventDefault()
-              if (site.trim()) save({ sites: [...entry.sites, site.trim()] })
+              if (site.trim()) save((x) => ({ sites: [...x.sites, site.trim()] }))
               setSite("")
             }}
           >
@@ -365,10 +353,17 @@ function Detail({
           value={note}
           maxLength={2000}
           onChange={(e) => setNote(e.target.value)}
-          onBlur={() => note !== entry.note && save({ note })}
+          onBlur={() => note !== entry.note && save(() => ({ note }))}
         />
       </Group>
-      <EntryDialog open={editing} onOpenChange={setEditing} entry={entry} onSaved={onChanged} />
+      <EntryDialog
+        open={editing}
+        onOpenChange={setEditing}
+        entry={entry}
+        put={put}
+        onSaved={onChanged}
+        onStale={onFailed}
+      />
       <Dialog open={deleting} onOpenChange={setDeleting}>
         <DialogContent
           {...kitProps.dialogContent}
@@ -431,12 +426,16 @@ function EntryDialog({
   open,
   onOpenChange,
   entry,
+  put,
   onSaved,
+  onStale,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
   entry: StashEntry
-  onSaved: (id: string) => void
+  put: ReturnType<typeof saver>
+  onSaved: () => void
+  onStale: (e: unknown) => void
 }) {
   const [error, setError] = useState<string>()
   return (
@@ -448,18 +447,20 @@ function EntryDialog({
             e.preventDefault()
             const f = new FormData(e.currentTarget)
             const value = formText(f, "value")
-            const body: StashInput = {
-              ...inputOf(entry),
+            put(() => ({
               name: formText(f, "name"),
               username: formText(f, "username"),
               ...(value ? { value } : {}),
-            }
-            stashUpdate({ id: entry.id }, body)
-              .then((r) => {
+            }))
+              .then(() => {
                 onOpenChange(false)
-                onSaved(r.id)
+                onSaved()
               })
-              .catch((err: unknown) => setError(err instanceof Error ? err.message : t("app.error")))
+              .catch((err: unknown) => {
+                if (!isStale(err)) return setError(err instanceof Error ? err.message : t("app.error"))
+                onOpenChange(false)
+                onStale(err)
+              })
           }}
         >
           <Field label={t("stash.new.name")}>
@@ -545,6 +546,7 @@ export default function VaultPage({ match }: RouteProps) {
   const entry = useQuery(`stash-entry:${currentId ?? ""}`, () =>
     currentId ? stashGet({ id: currentId }) : Promise.resolve(undefined),
   )
+  const [failed, setFailed] = useState<{ id: string; text: string }>()
   const reload = () => {
     list.reload()
     entry.reload()
@@ -648,11 +650,24 @@ export default function VaultPage({ match }: RouteProps) {
               <p className="text-muted-foreground">{t("stash.risk.encrypted.body")}</p>
             </div>
           </div>
+          {current && failed?.id === current.id ? (
+            <p role="alert" className="mx-4.5 mt-3.5 text-sm text-danger">
+              {failed.text}
+            </p>
+          ) : null}
           {current ? (
             <Detail
-              key={`${current.id}:${current.updatedAt}`}
+              key={`${current.id}:${current.version}`}
               entry={current}
-              onChanged={reload}
+              onChanged={() => {
+                setFailed(undefined)
+                reload()
+              }}
+              onFailed={(e) => {
+                const text = isStale(e) ? t("stash.edit.stale") : e instanceof Error ? e.message : t("app.error")
+                setFailed({ id: current.id, text })
+                reload()
+              }}
               onDeleted={() => {
                 setSelected(undefined)
                 reload()

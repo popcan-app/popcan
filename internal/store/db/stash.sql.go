@@ -35,7 +35,7 @@ func (q *Queries) StashAddHistory(ctx context.Context, arg StashAddHistoryParams
 }
 
 const stashBySlug = `-- name: StashBySlug :one
-SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at FROM stash_entries WHERE slug = ?
+SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version FROM stash_entries WHERE slug = ?
 `
 
 func (q *Queries) StashBySlug(ctx context.Context, slug string) (StashEntry, error) {
@@ -58,6 +58,7 @@ func (q *Queries) StashBySlug(ctx context.Context, slug string) (StashEntry, err
 		&i.ByName,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Version,
 	)
 	return i, err
 }
@@ -86,7 +87,7 @@ func (q *Queries) StashDelete(ctx context.Context, id string) (int64, error) {
 }
 
 const stashGet = `-- name: StashGet :one
-SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at FROM stash_entries WHERE id = ?
+SELECT id, kind, name, slug, username, note, sealed, ref, meta, sites, apps, devices, by_kind, by_name, created_at, updated_at, version FROM stash_entries WHERE id = ?
 `
 
 func (q *Queries) StashGet(ctx context.Context, id string) (StashEntry, error) {
@@ -109,6 +110,7 @@ func (q *Queries) StashGet(ctx context.Context, id string) (StashEntry, error) {
 		&i.ByName,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Version,
 	)
 	return i, err
 }
@@ -344,7 +346,7 @@ func (q *Queries) StashReseal(ctx context.Context, arg StashResealParams) error 
 }
 
 const stashUpdate = `-- name: StashUpdate :exec
-UPDATE stash_entries SET name = ?, slug = ?, username = ?, note = ?, sealed = ?, ref = ?, meta = ?, sites = ?, apps = ?, devices = ?, by_kind = ?, by_name = ?, updated_at = ?
+UPDATE stash_entries SET name = ?, slug = ?, username = ?, note = ?, sealed = ?, ref = ?, meta = ?, sites = ?, apps = ?, devices = ?, by_kind = ?, by_name = ?, updated_at = ?, version = version + 1
 WHERE id = ?
 `
 

@@ -22,7 +22,7 @@ import {
   type VaultKind,
 } from "@popcan/ui"
 import { useState, type ReactNode } from "react"
-import { stashCreate, type StashEntry, type StashInput, type StashSecret } from "../api/api.gen"
+import { stashCreate, type StashCard, type StashEntry, type StashInput, type StashSecret } from "../api/api.gen"
 import { locale, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { formText } from "../lib/form"
@@ -37,6 +37,7 @@ import {
   storedKind,
   toPersona,
   withPreferred,
+  type EntryChange,
   type NewKind,
 } from "./vault-model"
 
@@ -71,7 +72,7 @@ export function PersonaGroups({
   draft: Persona | null
   onDraft: (p: Persona) => void
   onReveal: () => void
-  onSave: (p: Partial<StashInput>) => void
+  onSave: (change: EntryChange) => void
 }) {
   const [copied, setCopied] = useState<string | null>(null)
   const source = secret?.persona ?? entry.persona
@@ -109,7 +110,7 @@ export function PersonaGroups({
             <RadioGroup
               variant="row"
               value={source.preferred ?? ""}
-              onValueChange={(id) => onSave({ persona: withPreferred(fromPersona(shown, source), id) })}
+              onValueChange={(id) => onSave(() => ({ persona: withPreferred(fromPersona(shown, source), id) }))}
               aria-label={t("stash.pickup.label")}
               disabled={!secret && pickups.some((p) => p.sensitive)}
             >
@@ -136,6 +137,10 @@ export function PersonaGroups({
   )
 }
 
+function cardRule(rule: Partial<StashCard>): EntryChange {
+  return ({ meta }) => ({ meta: meta.card ? { ...meta, card: { ...meta.card, ...rule } } : meta })
+}
+
 export function CardGroups({
   entry,
   secret,
@@ -149,12 +154,11 @@ export function CardGroups({
   now: number
   onReveal: () => void
   onHide: () => void
-  onSave: (p: Partial<StashInput>) => void
+  onSave: (change: EntryChange) => void
 }) {
   const [copied, setCopied] = useState<CardField | null>(null)
   const card = entry.meta.card
   if (!card) return null
-  const meta = entry.meta
   return (
     <>
       <Group title={t("stash.card.title")}>
@@ -188,7 +192,7 @@ export function CardGroups({
               <Switch
                 aria-label={t("stash.card.pay.askFirst")}
                 checked={card.askFirst}
-                onCheckedChange={(v) => onSave({ meta: { ...meta, card: { ...card, askFirst: v } } })}
+                onCheckedChange={(v) => onSave(cardRule({ askFirst: v }))}
               />
             }
           />
@@ -199,7 +203,7 @@ export function CardGroups({
               <Switch
                 aria-label={t("stash.card.pay.boundOnly")}
                 checked={card.boundOnly}
-                onCheckedChange={(v) => onSave({ meta: { ...meta, card: { ...card, boundOnly: v } } })}
+                onCheckedChange={(v) => onSave(cardRule({ boundOnly: v }))}
               />
             }
           />

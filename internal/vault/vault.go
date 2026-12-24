@@ -32,6 +32,8 @@ var (
 	ErrUnresolved = errors.New("stash: reference cannot be resolved")
 	// ErrOwner refuses anyone else what only the owner may do to an entry.
 	ErrOwner = errors.New("stash: only the owner can do this")
+	// ErrStale refuses a change that was made to an earlier version of the entry.
+	ErrStale = errors.New("stash: the entry was changed in the meantime")
 )
 
 type Kind string
@@ -82,11 +84,13 @@ type StashCard struct {
 type StashMeta struct {
 	Card    *StashCard   `json:"card,omitempty"`
 	Fields  []StashField `json:"fields,omitempty"`
-	Readers struct {
-		Skills string `json:"skills" enum:"bound,always,never"`
-		Agents string `json:"agents" enum:"ask,always,never"`
-		MCP    string `json:"mcp" enum:"ask,always,never"`
-	} `json:"readers"`
+	Readers StashReaders `json:"readers"`
+}
+
+type StashReaders struct {
+	Skills string `json:"skills" enum:"bound,always,never"`
+	Agents string `json:"agents" enum:"ask,always,never"`
+	MCP    string `json:"mcp" enum:"ask,always,never"`
 }
 
 type secret struct {
@@ -123,6 +127,7 @@ type StashChange struct {
 
 type StashEntry struct {
 	StashSummary
+	Version  int64         `json:"version" doc:"Goes up with every change; a change names the version it was made to"`
 	Note     string        `json:"note"`
 	Ref      string        `json:"ref,omitempty"`
 	Meta     StashMeta     `json:"meta"`
@@ -161,6 +166,13 @@ type StashInput struct {
 
 	// Literal keeps a value that looks like a reference as it is.
 	Literal bool `json:"-"`
+	// Version is the one a change was made to; 0 is whichever is stored.
+	Version int64 `json:"-"`
+}
+
+type StashEdit struct {
+	StashInput
+	Version int64 `json:"version" minimum:"1" doc:"The version of the entry this change was made to; 412 when it is no longer the stored one"`
 }
 
 func (in StashInput) isRef() bool { return in.Value != nil && !in.Literal && IsRef(*in.Value) }
@@ -623,6 +635,7 @@ func (s *Service) Get(ctx context.Context, id string) (StashEntry, error) {
 	}
 	e := StashEntry{
 		StashSummary: summaryOf(db.StashListRow{ID: r.ID, Kind: r.Kind, Name: r.Name, Slug: r.Slug, Username: r.Username, Ref: r.Ref, ByKind: r.ByKind, ByName: r.ByName, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}),
+		Version:      r.Version,
 		Note:         r.Note, Ref: r.Ref, Sites: []string{}, Apps: []string{}, Created: r.CreatedAt,
 		Snippet: snippet(Kind(r.Kind), r.Slug), History: []StashChange{},
 	}
@@ -662,6 +675,9 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 		}
 		if err != nil {
 			return err
+		}
+		if in.Version != 0 && in.Version != r.Version {
+			return ErrStale
 		}
 		name := textcap.Line(in.Name, 200)
 		if name == "" {
