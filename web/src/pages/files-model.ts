@@ -97,8 +97,48 @@ export function filesHref(path: string): string {
   return `/files?${new URLSearchParams({ path })}`
 }
 
-export function decodeText(buf: ArrayBuffer): string {
-  return new TextDecoder("utf-8", { fatal: false }).decode(buf)
+export interface FileText {
+  text: string
+  /** Whether saving the text back would keep the file: all of it was read and it is plain UTF-8. */
+  editable: boolean
+}
+
+export function decodeText(buf: ArrayBuffer): FileText {
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buf)
+    return { text, editable: buf.byteLength < TEXT_PREVIEW_BYTES && !text.includes("\0") }
+  } catch {
+    return { text: new TextDecoder("utf-8").decode(buf), editable: false }
+  }
+}
+
+/** The text to write: a text field turns every line end into \n, so a file of \r\n gets its own back. */
+export function textToSave(before: string, draft: string): string {
+  const lf = draft.replaceAll("\r\n", "\n")
+  return before.includes("\r\n") && !/(^|[^\r])\n/.test(before) ? lf.replaceAll("\n", "\r\n") : lf
+}
+
+export interface FileDraft {
+  before: string
+  text: string
+}
+
+/** Edits that are not saved yet, by the path of their file. */
+export type FileDrafts = Readonly<Record<string, FileDraft>>
+
+export function withFileDraft(drafts: FileDrafts, path: string, draft: FileDraft | undefined): FileDrafts {
+  const { [path]: _, ...others } = drafts
+  return draft ? { ...others, [path]: draft } : others
+}
+
+/** The drafts after a file or its folder got another path, or none when it was deleted. */
+export function movedDrafts(drafts: FileDrafts, from: string, to: string | undefined): FileDrafts {
+  const out: Record<string, FileDraft> = {}
+  for (const [path, draft] of Object.entries(drafts)) {
+    if (path !== from && !path.startsWith(`${from}/`)) out[path] = draft
+    else if (to !== undefined) out[to + path.slice(from.length)] = draft
+  }
+  return out
 }
 
 export const THUMB_MAX_BYTES = 32 * 1024 * 1024

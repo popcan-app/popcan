@@ -12,14 +12,18 @@ import {
   installOf,
   joinPath,
   mergeFolders,
+  movedDrafts,
   nameOf,
   parentOf,
   previewKind,
   segments,
+  TEXT_PREVIEW_BYTES,
+  textToSave,
   thumbnailUrl,
   toEntry,
   topFolder,
   where,
+  withFileDraft,
   withThumbnails,
 } from "./files-model"
 
@@ -88,7 +92,7 @@ test("URLs carry hostile paths as query values", () => {
 
 test("conflicts and text decoding", () => {
   expect(conflicts(["a", "b", "c"], ["b", "c", "d"])).toBe(2)
-  expect(decodeText(new Uint8Array([0x3c, 0x62, 0x3e, 0xff]).buffer)).toBe("<b>\ufffd")
+  expect(decodeText(new Uint8Array([0x3c, 0x62, 0x3e, 0xff]).buffer)).toEqual({ text: "<b>\ufffd", editable: false })
 })
 
 test("thumbnail and archive URLs keep hostile paths in the query", () => {
@@ -148,4 +152,35 @@ test("an install is followed until it ends", () => {
   expect(installOf(jobs, "b")).toEqual({ text: "Installed com.example.tool", ended: true })
   expect(installOf(jobs, "c")).toEqual({ text: "It is older than the one on the phone", ended: true })
   expect(installOf(jobs, "d")).toBeUndefined()
+})
+
+const bytesOf = (text: string) => new TextEncoder().encode(text).buffer
+
+test("only whole UTF-8 text is edited", () => {
+  expect(decodeText(bytesOf("héllo\n"))).toEqual({ text: "héllo\n", editable: true })
+  expect(decodeText(new Uint8Array([0x63, 0x61, 0x66, 0xe9]).buffer).editable).toBe(false)
+  expect(decodeText(new Uint8Array([0xff, 0xfe, 0x68, 0x00]).buffer).editable).toBe(false)
+  expect(decodeText(new Uint8Array([0x68, 0x00, 0x69, 0x00]).buffer).editable).toBe(false)
+  expect(decodeText(bytesOf("x".repeat(TEXT_PREVIEW_BYTES))).editable).toBe(false)
+})
+
+test("saving an unchanged file writes the same bytes", () => {
+  for (const text of ["\ufeffa\nb\n", "a\r\nb\r\n", "a\nb", ""]) {
+    const read = decodeText(bytesOf(text))
+    expect(read.editable).toBe(true)
+    expect(textToSave(read.text, read.text.replaceAll("\r\n", "\n"))).toBe(text)
+  }
+  expect(textToSave("a\r\nb", "a\nc\nb")).toBe("a\r\nc\r\nb")
+  expect(textToSave("a\r\nb\nc", "a\nb\nc")).toBe("a\nb\nc")
+})
+
+test("a draft stays with its file until it is saved, moved with it or deleted", () => {
+  const a = { before: "1", text: "2" }
+  const b = { before: "x", text: "y" }
+  const both = withFileDraft(withFileDraft({}, "/d/a.txt", a), "/e.txt", b)
+  expect(both).toEqual({ "/d/a.txt": a, "/e.txt": b })
+  expect(withFileDraft(both, "/d/a.txt", undefined)).toEqual({ "/e.txt": b })
+  expect(movedDrafts(both, "/d", "/new")).toEqual({ "/new/a.txt": a, "/e.txt": b })
+  expect(movedDrafts(both, "/e", undefined)).toEqual(both)
+  expect(movedDrafts(both, "/d", undefined)).toEqual({ "/e.txt": b })
 })

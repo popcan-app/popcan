@@ -66,15 +66,21 @@ import {
   MAX_UPLOAD_BYTES,
   MAX_UPLOAD_FILES,
   mergeFolders,
+  movedDrafts,
   nameOf,
   previewKind,
   segments,
   selectionPath,
   TEXT_PREVIEW_BYTES,
+  textToSave,
   toEntry,
   topFolder,
   where,
+  withFileDraft,
   withThumbnails,
+  type FileDraft,
+  type FileDrafts,
+  type FileText,
 } from "./files-model"
 import { failText, jobText } from "./apps-model"
 
@@ -117,8 +123,26 @@ function isLive(d: Device | undefined): boolean {
   return d !== undefined && d.state === "running" && d.connected
 }
 
+let heldDrafts: FileDrafts = {}
+
+function useDrafts() {
+  const [drafts, setDrafts] = useState(heldDrafts)
+  const change = (next: (drafts: FileDrafts) => FileDrafts) => {
+    heldDrafts = next(heldDrafts)
+    setDrafts(heldDrafts)
+  }
+  const unsaved = Object.values(drafts).some((d) => d.text !== d.before)
+  useEffect(() => {
+    if (!unsaved) return () => {}
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [unsaved])
+  return { drafts, change }
+}
+
 interface Preview {
-  text?: string
+  text?: FileText
   imageSrc?: string
   loading: boolean
 }
@@ -127,7 +151,7 @@ function usePreview(entry: FileEntry | null, version: number): Preview {
   const kind = entry ? previewKind(entry) : "none"
   const path = entry && kind !== "none" ? entry.id : ""
   const key = path ? `${path}\u0000${version}` : ""
-  const [state, setState] = useState<{ key: string; text?: string; imageSrc?: string }>({ key: "" })
+  const [state, setState] = useState<{ key: string; text?: FileText; imageSrc?: string }>({ key: "" })
   useEffect(() => {
     if (!key) return () => {}
     const ctrl = new AbortController()
@@ -164,7 +188,10 @@ function Inspector({
   onInstall,
   onOpen,
   onAction,
+  draft,
+  onDraft,
   onSaved,
+  onFailed,
 }: {
   entry: FileEntry | null
   location: string
@@ -174,22 +201,25 @@ function Inspector({
   onInstall: (entry: FileEntry) => void
   onOpen: (entry: FileEntry) => void
   onAction: (action: FileAction, id: string) => void
-  onSaved: (message?: string) => void
+  draft: FileDraft | undefined
+  onDraft: (path: string, draft: FileDraft | undefined) => void
+  onSaved: () => void
+  onFailed: (message: string) => void
 }) {
   const preview = usePreview(alive ? entry : null, version)
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState("")
   const [saving, setSaving] = useState(false)
-  const editable = entry?.kind === "text" && (entry.size ?? 0) <= TEXT_PREVIEW_BYTES && preview.text !== undefined
+  const read = preview.text
+  const editable = alive && entry?.kind === "text" && (draft !== undefined || read?.editable === true)
   const save = () => {
-    if (!entry) return
+    if (!entry || !draft) return
+    const text = textToSave(draft.before, draft.text)
     setSaving(true)
-    uploadFile(entry.id, new Blob([draft], { type: "text/plain" }), true, () => {})
+    uploadFile(entry.id, new Blob([text], { type: "text/plain" }), true, () => {})
       .done.then(() => {
-        setEditing(false)
+        onDraft(entry.id, undefined)
         onSaved()
       })
-      .catch((err: unknown) => onSaved(errorText(err)))
+      .catch((err: unknown) => onFailed(errorText(err)))
       .finally(() => setSaving(false))
   }
   return (
@@ -197,7 +227,7 @@ function Inspector({
       {...kitProps.filePreview}
       entry={entry}
       now={now}
-      loading={preview.loading}
+      loading={preview.loading && !(editable && draft)}
       location={location}
       empty={
         <Empty
@@ -206,22 +236,19 @@ function Inspector({
           description={t("files.preview.empty.description")}
         />
       }
-      text={preview.text}
+      text={read?.text}
       imageSrc={preview.imageSrc}
       imageLabel={entry?.name}
       textEditing={
         editable
           ? {
-              editing,
-              draft,
+              editing: draft !== undefined,
+              draft: draft?.text ?? "",
               saving,
-              onDraftChange: setDraft,
-              onEdit: () => {
-                setDraft(preview.text ?? "")
-                setEditing(true)
-              },
+              onDraftChange: (text) => draft && onDraft(entry.id, { ...draft, text }),
+              onEdit: () => read && onDraft(entry.id, { before: read.text, text: read.text }),
               onSave: save,
-              onCancel: () => setEditing(false),
+              onCancel: () => onDraft(entry.id, undefined),
             }
           : undefined
       }
@@ -431,7 +458,6 @@ export default function FilesPage({ match }: RouteProps) {
   const [folderOpen, setFolderOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Scoped<string | undefined>>({ key: "", value: undefined })
-  const reload = () => setVersion((v) => v + 1)
   const say = (message?: string) => setNotice({ key: loc, value: message })
   const [job, setJob] = useState<string>()
   useQuery(
@@ -445,8 +471,8 @@ export default function FilesPage({ match }: RouteProps) {
     job ? JOB_MS : 0,
   )
 
-  const listing = useQuery(`files:${loc}:${alive}:${version}`, () => filesList({ path, limit: LIST_LIMIT }))
-  const rootInfo = useQuery(`files-root:${alive}:${version}`, async () => {
+  const listing = useQuery(`files:${loc}:${alive}`, () => filesList({ path, limit: LIST_LIMIT }))
+  const rootInfo = useQuery(`files-root:${alive}`, async () => {
     const [folders, usage] = await Promise.all([
       filesList({ path: "/", limit: LIST_LIMIT }).then(
         (l) => l.entries.filter((e) => e.type === "dir").map((e) => e.name),
@@ -456,6 +482,13 @@ export default function FilesPage({ match }: RouteProps) {
     ])
     return { folders, usage: usage?.known && usage.total > 0 ? usage : undefined }
   })
+
+  const reload = () => {
+    setVersion((v) => v + 1)
+    listing.reload()
+    rootInfo.reload()
+  }
+  const { drafts, change: changeDrafts } = useDrafts()
 
   const plain = (listing.data?.entries ?? []).map((e) => toEntry(e, path))
   const entries = alive ? withThumbnails(plain) : plain
@@ -596,7 +629,10 @@ export default function FilesPage({ match }: RouteProps) {
           onInstall={install}
           onOpen={open}
           onAction={onAction}
-          onSaved={afterChange}
+          draft={current ? drafts[current.id] : undefined}
+          onDraft={(p, d) => changeDrafts((all) => withFileDraft(all, p, d))}
+          onSaved={() => afterChange()}
+          onFailed={say}
         />
       }
       inspectorLabel={t("files.preview.label")}
@@ -712,6 +748,7 @@ export default function FilesPage({ match }: RouteProps) {
             filesRename({ path: renamed.id, name })
               .then((r) => {
                 setRenaming(null)
+                changeDrafts((all) => movedDrafts(all, renamed.id, r.to))
                 setSelected({ key: loc, value: r.to })
                 afterChange()
               })
@@ -733,6 +770,7 @@ export default function FilesPage({ match }: RouteProps) {
             setBusy(true)
             void deleteAll(deleting)
               .then((failed) => {
+                if (!failed) changeDrafts((all) => deleting.reduce((left, id) => movedDrafts(left, id, undefined), all))
                 setDeleting(null)
                 setChecked({ key: loc, value: checkedIds.filter((id) => !deleting.includes(id)) })
                 afterChange(failed ? errorText(failed) : undefined)
