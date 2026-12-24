@@ -398,3 +398,54 @@ func TestAnOlderFailureNeverLandsOnANewerList(t *testing.T) {
 		t.Fatal("the last thing recorded is not the last thing fetched", got)
 	}
 }
+
+func TestRunAndRefreshTakeTurns(t *testing.T) {
+	for name, status := range map[string]int{"a list that was fetched meanwhile": http.StatusOK, "a failure meanwhile": http.StatusGone} {
+		t.Run(name, func(t *testing.T) {
+			var calls atomic.Int32
+			asked, answer := make(chan struct{}), make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if calls.Add(1) == 1 {
+					close(asked)
+					<-answer
+				}
+				w.WriteHeader(status)
+				_, _ = io.WriteString(w, "0.0.0.0 bad.example.com\n")
+			}))
+			defer srv.Close()
+			f := &Fetcher{Client: srv.Client(), Sources: []Source{{ID: "malware", URL: srv.URL}}}
+			var fetched atomic.Int64
+			sink := func(_ string, _ List, err error) {
+				if err == nil {
+					fetched.Store(time.Now().UnixNano())
+				}
+			}
+			sc := f.schedule(Schedule{Enabled: func(context.Context) []string { return []string{"malware"} }, Fetched: func(string) time.Time {
+				if n := fetched.Load(); n > 0 {
+					return time.Unix(0, n)
+				}
+				return time.Time{}
+			}})
+			var wg sync.WaitGroup
+			wg.Go(func() { f.Refresh(t.Context(), []string{"malware"}, sink) })
+			<-asked
+
+			late, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+			defer cancel()
+			gaveUp := make(chan struct{})
+			go func() { f.Refresh(late, []string{"malware"}, sink); close(gaveUp) }()
+			select {
+			case <-gaveUp:
+			case <-time.After(5 * time.Second):
+				t.Error("a cancelled refresh waits for the fetch of another")
+			}
+
+			time.AfterFunc(100*time.Millisecond, func() { close(answer) })
+			sc.poll(t.Context(), sink)
+			wg.Wait()
+			if n := calls.Load(); n != 1 {
+				t.Fatalf("%d fetches of one list", n)
+			}
+		})
+	}
+}

@@ -35,8 +35,8 @@ type Fetcher struct {
 
 	mu     sync.Mutex
 	failed map[string]bool
-	// turn keeps a fetch and what is recorded of it together, so that an older answer never lands on a newer one.
-	turn sync.Mutex
+	// turn holds one value while a fetch and the recording of its answer run, so that an older answer never lands on a newer one.
+	turn chan struct{}
 }
 
 type Schedule struct {
@@ -92,15 +92,37 @@ func (f *Fetcher) Fetch(ctx context.Context, src Source) (List, error) {
 	return l, nil
 }
 
-func (f *Fetcher) deliver(ctx context.Context, src Source, sink func(id string, l List, err error)) (failed, stopped bool) {
-	f.turn.Lock()
-	defer f.turn.Unlock()
+func (f *Fetcher) takeTurn(ctx context.Context) (done func(), ok bool) {
+	f.mu.Lock()
+	if f.turn == nil {
+		f.turn = make(chan struct{}, 1)
+	}
+	turn := f.turn
+	f.mu.Unlock()
+	select {
+	case turn <- struct{}{}:
+		return func() { <-turn }, true
+	case <-ctx.Done():
+		return nil, false
+	}
+}
+
+// deliver fetches src in its turn unless due says no by then; after gets what came of it in the same turn.
+func (f *Fetcher) deliver(ctx context.Context, src Source, due func() bool, sink func(id string, l List, err error), after func(failed bool)) {
+	done, ok := f.takeTurn(ctx)
+	if !ok {
+		return
+	}
+	defer done()
+	if !due() {
+		return
+	}
 	l, err := f.Fetch(ctx, src)
 	if ctx.Err() != nil {
-		return false, true
+		return
 	}
 	sink(src.ID, l, err)
-	return err != nil, false
+	after(err != nil)
 }
 
 func (f *Fetcher) FetchAll(ctx context.Context, sink func(id string, l List, err error)) {
@@ -183,11 +205,7 @@ func (f *Fetcher) Refresh(ctx context.Context, enabled []string, sink func(id st
 		if !slices.Contains(enabled, src.ID) {
 			continue
 		}
-		failed, stopped := f.deliver(ctx, src, sink)
-		if stopped {
-			return
-		}
-		f.mark(src.ID, failed)
+		f.deliver(ctx, src, func() bool { return true }, sink, func(failed bool) { f.mark(src.ID, failed) })
 	}
 }
 
@@ -202,27 +220,29 @@ func (sc *scheduler) poll(ctx context.Context, sink func(id string, l List, err 
 		if ctx.Err() != nil {
 			return
 		}
-		if sc.s.Fetched != nil {
-			if at := sc.s.Fetched(src.ID); at.After(sc.seen[src.ID]) {
-				sc.next[src.ID], sc.seen[src.ID] = at.Add(sc.s.Every), at
-			}
-		}
-		if sc.f.takeFailed(src.ID) {
-			sc.next[src.ID] = sc.s.Now().Add(sc.s.Retry)
-		}
-		if !on[src.ID] || sc.s.Now().Before(sc.next[src.ID]) {
+		if !sc.due(src.ID) || !on[src.ID] {
 			continue
 		}
-		failed, stopped := sc.f.deliver(ctx, src, sink)
-		if stopped {
-			return
-		}
-		if failed {
-			sc.next[src.ID] = sc.s.Now().Add(sc.s.Retry)
-		} else {
-			sc.next[src.ID] = sc.s.Now().Add(sc.s.Every)
+		sc.f.deliver(ctx, src, func() bool { return sc.due(src.ID) }, sink, func(failed bool) {
+			if failed {
+				sc.next[src.ID] = sc.s.Now().Add(sc.s.Retry)
+			} else {
+				sc.next[src.ID] = sc.s.Now().Add(sc.s.Every)
+			}
+		})
+	}
+}
+
+func (sc *scheduler) due(id string) bool {
+	if sc.s.Fetched != nil {
+		if at := sc.s.Fetched(id); at.After(sc.seen[id]) {
+			sc.next[id], sc.seen[id] = at.Add(sc.s.Every), at
 		}
 	}
+	if sc.f.takeFailed(id) {
+		sc.next[id] = sc.s.Now().Add(sc.s.Retry)
+	}
+	return !sc.s.Now().Before(sc.next[id])
 }
 
 func positive(v, def time.Duration) time.Duration {

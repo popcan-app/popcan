@@ -24,6 +24,7 @@ A SEC-2 package: list bodies are untrusted.
   context ends. `Fetched` is asked at every poll, so a newer copy saved by a restart or by `Refresh` moves the next fetch
   out; a source `Refresh` failed on is fetched by `Run` `Retry` after the next poll, also when its saved copy is recent.
 - `Run` and `Refresh` take turns: a fetch and the recording of its answer are one step, so an older failure never overwrites a newer list.
+  Whoever waits for its turn stops when its context ends, and `Run` looks again when its turn comes, so it does not repeat what `Refresh` just did.
 - `Refresh(ctx, enabled, sink)` fetches the named sources now, in order; the server calls it in service time
   (`internal/upkeep`) and runs `Run` with `Every` a week, so a new list is fetched at once and a failed one is retried,
   but a refresh waits for the window.
