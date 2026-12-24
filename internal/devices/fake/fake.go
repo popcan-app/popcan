@@ -180,6 +180,16 @@ func (p *Provider) List(context.Context) ([]devices.Device, error) {
 	return out, nil
 }
 
+func (p *Provider) WriteToken(_ context.Context, id, token string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	d, err := p.get(id)
+	if err == nil && d.d.State != devices.Running {
+		d.token = token
+	}
+	return err
+}
+
 func (p *Provider) Start(ctx context.Context, id string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()

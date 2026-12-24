@@ -50,8 +50,6 @@ func TestABackupTellsWhyThePhoneIsNotInIt(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID, Name: "Phone", State: c.state}, fail: c.fail}
-			release := f.Hold()
-			defer release()
 			got, skipped, err := snapshots{m: sizedFleet{f, 42, c.err}, log: store.NopLogger()}.Snapshot(t.Context(), "bk_1")
 			if err != nil || skipped != c.skipped || strings.Join(f.calls, ",") != c.calls {
 				t.Fatalf("%q %v %v", skipped, err, f.calls)

@@ -450,6 +450,7 @@ type Device struct {
 	CreatedAt    int64
 	UpdatedAt    int64
 	PeerUid      sql.NullInt64
+	Maintenance  string
 }
 
 type DeviceCa struct {

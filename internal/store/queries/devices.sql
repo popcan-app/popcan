@@ -14,6 +14,12 @@ UPDATE devices SET cpu_millis = ?, memory_mib = ?, updated_at = ? WHERE id = ?;
 -- name: SetDeviceState :exec
 UPDATE devices SET state = ?, updated_at = ? WHERE id = ?;
 
+-- name: SetDeviceMaintenance :exec
+UPDATE devices SET maintenance = ? WHERE id = ?;
+
+-- name: SetDeviceContainer :exec
+UPDATE devices SET cpu_millis = ?, memory_mib = ?, identity = ?, sidecar_token = ?, peer_uid = ? WHERE id = ?;
+
 -- name: SetDevicePeerUID :exec
 UPDATE devices SET peer_uid = ? WHERE id = ? AND peer_uid IS NULL;
 

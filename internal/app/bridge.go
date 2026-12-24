@@ -380,13 +380,11 @@ func (n notifyActions) Open(ctx context.Context, ref, pkg string) error {
 
 type snapshotFleet interface {
 	Get(ctx context.Context) (fleet.Device, error)
-	Stop(ctx context.Context) error
-	Start(ctx context.Context) error
+	Paused(ctx context.Context, f func() error) error
 	CreateSnapshot(ctx context.Context, name string) (devices.Snapshot, error)
 	RestoreSnapshot(ctx context.Context, snap string) error
 	DeleteSnapshot(ctx context.Context, snap string) error
 	Snapshots(ctx context.Context) ([]devices.Snapshot, error)
-	Hold() func()
 }
 
 type snapshots struct {
@@ -436,26 +434,13 @@ func (s snapshots) Snapshot(ctx context.Context, backupID string) ([]backup.Back
 }
 
 func (s snapshots) stopped(ctx context.Context, f func() error) error {
-	defer s.m.Hold()()
-	d, err := s.m.Get(ctx)
-	if err != nil {
+	if err := s.m.Paused(ctx, f); err != nil {
 		return err
 	}
-	wasRunning := d.State == devices.Running || d.State == devices.Starting || d.Desired == "running"
-	if wasRunning {
-		if err := s.m.Stop(ctx); err != nil {
-			return err
-		}
+	if d, err := s.m.Get(ctx); err != nil || d.Desired != "running" {
+		return err
 	}
-	err = f()
-	if wasRunning {
-		bg := context.WithoutCancel(ctx)
-		if serr := s.m.Start(bg); serr != nil {
-			return errors.Join(err, serr)
-		}
-		err = errors.Join(err, s.connected(ctx))
-	}
-	return err
+	return s.connected(ctx)
 }
 
 func (s snapshots) connected(ctx context.Context) error {

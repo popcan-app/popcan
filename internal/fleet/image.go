@@ -31,72 +31,56 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 	if !ok {
 		return ImageUpdate{}, ErrUnsupported
 	}
-	if _, busy := m.updating.LoadOrStore(PhoneID, struct{}{}); busy {
-		return ImageUpdate{}, devices.ErrState
-	}
-	defer m.updating.Delete(PhoneID)
-	defer m.Hold()()
-	d, err := m.Get(ctx)
+	release, err := m.claim()
 	if err != nil {
 		return ImageUpdate{}, err
 	}
-	wasRunning := d.State == devices.Running || d.State == devices.Starting || d.Desired == desiredRunning
-	if err := m.Stop(ctx); err != nil {
-		return ImageUpdate{}, err
-	}
-	resume := func() {
-		if wasRunning {
-			_ = m.Start(context.WithoutCancel(ctx))
-		}
-	}
+	defer release()
+	defer m.Hold()()
 	r, err := m.row(ctx)
 	if err != nil {
 		return ImageUpdate{}, err
 	}
-	if err := m.ensureContainer(ctx, r); err != nil {
-		resume()
+	if err := m.halt(ctx); err != nil {
 		return ImageUpdate{}, err
 	}
-	snap, err := m.p.CreateSnapshot(ctx, PhoneID, updateSnapshotName)
+	bg := context.WithoutCancel(ctx)
+	if err := m.ensureContainer(ctx, r); err != nil {
+		return ImageUpdate{}, errors.Join(err, m.powerWanted(bg))
+	}
+	snap, err := m.copyData(ctx, updateSnapshotName)
 	if err != nil {
-		resume()
+		_ = m.powerWanted(bg)
 		return ImageUpdate{}, err
+	}
+	m.job.Lock()
+	defer m.job.Unlock()
+	giveUp := func(err error) error {
+		_ = m.p.DeleteSnapshot(bg, PhoneID, snap.ID)
+		m.forget(bg)
+		_ = m.powerWanted(bg)
+		return err
+	}
+	d, err := m.p.Get(ctx, PhoneID)
+	if err != nil {
+		return ImageUpdate{}, giveUp(err)
+	}
+	c := chore{Kind: choreUpdate, Snapshot: snap.ID, Image: d.ImageID}
+	if err := m.note(ctx, c); err != nil {
+		return ImageUpdate{}, giveUp(err)
 	}
 	ch, err := u.UpdateImage(ctx, PhoneID, "")
 	if err != nil {
-		_ = m.p.DeleteSnapshot(context.WithoutCancel(ctx), PhoneID, snap.ID)
-		resume()
-		return ImageUpdate{}, err
+		return ImageUpdate{}, giveUp(err)
 	}
 	out := ImageUpdate{From: ch.From, To: ch.To, Changed: ch.Changed, Snapshot: snap.ID}
 	if !ch.Changed {
-		_ = m.p.DeleteSnapshot(context.WithoutCancel(ctx), PhoneID, snap.ID)
 		out.Snapshot = ""
-		resume()
-		return out, nil
+		return out, giveUp(nil)
 	}
-	if m.healthy(ctx, health) {
-		m.log.Info("device image updated", "device", PhoneID)
-		m.tidyAfterUpdate(context.WithoutCancel(ctx), ch.From, snap.ID)
-		if !wasRunning {
-			return out, m.Stop(ctx)
-		}
-		return out, nil
-	}
-	bg := context.WithoutCancel(ctx)
-	_ = m.Stop(bg)
-	if err := m.p.RestoreSnapshot(bg, PhoneID, snap.ID); err != nil {
-		m.log.Error("image rollback could not restore data", "device", PhoneID)
-		return out, err
-	}
-	if _, err := u.UpdateImage(bg, PhoneID, ch.From); err != nil {
-		m.log.Error("image rollback could not restore the image", "device", PhoneID)
-		return out, err
-	}
-	resume()
-	m.log.Warn("device image update rolled back", "device", PhoneID)
-	out.RolledBack = true
-	return out, ErrUpdateFailed
+	err = m.settle(ctx, u, c, health)
+	out.RolledBack = errors.Is(err, ErrUpdateFailed)
+	return out, err
 }
 
 func (m *Manager) tidyAfterUpdate(ctx context.Context, oldImage, keep string) {
@@ -140,16 +124,20 @@ func (m *Manager) ImagePending(ctx context.Context) (bool, error) {
 }
 
 func (m *Manager) healthy(ctx context.Context, wait time.Duration) bool {
-	return m.StartReady(ctx, wait) == nil
+	return m.startReady(ctx, wait, m.power) == nil
 }
 
 func (m *Manager) StartReady(ctx context.Context, wait time.Duration) error {
+	return m.startReady(ctx, wait, m.Start)
+}
+
+func (m *Manager) startReady(ctx context.Context, wait time.Duration, start func(context.Context) error) error {
 	if wait <= 0 {
 		wait = 3 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	if err := m.Start(ctx); err != nil {
+	if err := start(ctx); err != nil {
 		return err
 	}
 	t := time.NewTicker(healthPoll)

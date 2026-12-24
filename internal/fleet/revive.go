@@ -27,11 +27,11 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 	now := m.now()
 	m.mu.Lock()
 	r, tried := m.revived[id]
-	if tried && d.State != devices.Starting && now.Sub(r.last) >= reviveSettle {
+	if tried && d.State == devices.Running && now.Sub(r.last) >= reviveSettle {
 		delete(m.revived, id)
 	}
 	m.mu.Unlock()
-	if d.State != devices.Starting || !r.due(now) || !m.halfUp(ctx, id) {
+	if d.State == devices.Running || !r.due(now) || !m.down(ctx, id) {
 		return
 	}
 	mu := m.op(id)
@@ -45,23 +45,31 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 		defer mu.Unlock()
 		ctx, cancel := context.WithTimeout(ctx, reviveWait)
 		defer cancel()
-		if !m.halfUp(ctx, id) {
+		if !m.down(ctx, id) {
 			return
 		}
-		if err := m.p.Start(ctx, id); err != nil {
-			m.log.Warn("half-started device did not come up", "device", id)
+		row, err := m.row(ctx)
+		if err == nil {
+			err = m.turnOn(ctx, row)
+		}
+		if err != nil {
+			m.log.Warn("device that went down did not come up", "device", id)
 			return
 		}
-		m.log.Warn("half-started device started again", "device", id)
+		m.log.Warn("device that went down started again", "device", id)
 		m.refresh(ctx, id)
 	})
 }
 
-func (m *Manager) halfUp(ctx context.Context, id string) bool {
+// down says that a phone the owner wants on is off or half up, and that nobody is at work on it.
+func (m *Manager) down(ctx context.Context, id string) bool {
 	row, err := m.row(ctx)
-	if err != nil || row.State != desiredRunning {
+	if err != nil || row.State != desiredRunning || !m.idle(row) {
 		return false
 	}
 	d, err := m.p.Get(ctx, id)
-	return err == nil && d.State == devices.Starting
+	if err != nil {
+		return false
+	}
+	return d.State == devices.Starting || m.resumed.Load() && (d.State == devices.Stopped || d.State == devices.Failed)
 }

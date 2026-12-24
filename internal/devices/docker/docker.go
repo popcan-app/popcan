@@ -562,6 +562,12 @@ func (p *Provider) createVolume(ctx context.Context, e *engine, name string, lab
 	return mapErr(e.do(ctx, http.MethodPost, "/volumes/create", nil, map[string]any{"Name": name, "Labels": labels}, nil))
 }
 
+// hasVolume says yes when the engine gives no clear answer.
+func (p *Provider) hasVolume(ctx context.Context, e *engine, name string) bool {
+	err := e.do(ctx, http.MethodGet, "/volumes/"+url.PathEscape(name), nil, nil, nil)
+	return !errors.Is(err, errMissing)
+}
+
 func (p *Provider) createContainerRaw(ctx context.Context, e *engine, name string, cc containerConfig) error {
 	return e.do(ctx, http.MethodPost, "/containers/create", url.Values{"name": {name}}, cc, nil)
 }
@@ -640,6 +646,7 @@ func (p *Provider) Create(ctx context.Context, spec devices.Spec) (devices.Devic
 	if m.Identity == nil {
 		m.Identity = map[string]string{}
 	}
+	left := p.hasVolume(ctx, e, dataVolume(m.ID))
 	err = p.createVolume(ctx, e, dataVolume(m.ID), m.labels(roleData))
 	if err == nil {
 		err = p.createVolume(ctx, e, runVolume(m.ID), m.labels(roleRun))
@@ -648,17 +655,39 @@ func (p *Provider) Create(ctx context.Context, spec devices.Spec) (devices.Devic
 		err = p.createContainers(ctx, c, e, m, image)
 	}
 	if err == nil {
-		err = mapErr(e.doRaw(ctx, http.MethodPut, "/containers/"+url.PathEscape(sidecarName(m.ID))+"/archive", url.Values{"path": {"/run/popcan"}}, tokenArchive(spec.SidecarToken), "application/x-tar"))
+		err = p.putToken(ctx, e, m.ID, spec.SidecarToken)
 	}
 	if errors.Is(err, devices.ErrExists) {
 		return devices.Device{}, devices.ErrExists
 	}
 	if err != nil {
-		p.purge(context.WithoutCancel(ctx), e, m.ID)
+		p.purge(context.WithoutCancel(ctx), e, m.ID, left)
 		return devices.Device{}, err
 	}
 	c.Log.Info("device created", "device", m.ID)
 	return p.Get(ctx, m.ID)
+}
+
+func (p *Provider) putToken(ctx context.Context, e *engine, id, token string) error {
+	return mapErr(e.doRaw(ctx, http.MethodPut, "/containers/"+url.PathEscape(sidecarName(id))+"/archive", url.Values{"path": {"/run/popcan"}}, tokenArchive(token), "application/x-tar"))
+}
+
+// WriteToken leaves a running sidecar alone, which has read its token already. One that is missing is made by Start on
+// the volume that keeps the token.
+func (p *Provider) WriteToken(ctx context.Context, id, token string) error {
+	if !devices.ValidID(id) {
+		return devices.ErrNotFound
+	}
+	defer p.lock(id)()
+	_, e := p.config(ctx)
+	s, err := p.inspect(ctx, e, sidecarName(id))
+	if errors.Is(err, devices.ErrNotFound) || err == nil && s.State.Running {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return p.putToken(ctx, e, id, token)
 }
 
 func (e *engine) doRaw(ctx context.Context, method, path string, q url.Values, body []byte, ct string) error {
@@ -669,11 +698,14 @@ func (e *engine) doRaw(ctx context.Context, method, path string, q url.Values, b
 	return res.Body.Close()
 }
 
-func (p *Provider) purge(ctx context.Context, e *engine, id string) {
+// purge takes back a device that could not be made. Data that was there before stays.
+func (p *Provider) purge(ctx context.Context, e *engine, id string, keepData bool) {
 	_ = p.removeContainer(ctx, e, sidecarName(id))
 	_ = p.removeContainer(ctx, e, androidName(id))
 	_ = p.removeContainer(ctx, e, helperName(id))
-	_ = p.removeVolume(ctx, e, dataVolume(id))
+	if !keepData {
+		_ = p.removeVolume(ctx, e, dataVolume(id))
+	}
 	_ = p.removeVolume(ctx, e, runVolume(id))
 }
 
@@ -1211,6 +1243,8 @@ func (p *Provider) DeleteSnapshot(ctx context.Context, id, snap string) error {
 	if err := p.findSnapshot(ctx, e, id, snap); err != nil {
 		return err
 	}
+	// A copy a server that ended left running still holds the volume.
+	_ = p.removeContainer(ctx, e, helperName(id))
 	return p.removeVolume(ctx, e, snapVolume(id, snap))
 }
 

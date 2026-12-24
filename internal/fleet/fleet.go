@@ -83,10 +83,12 @@ type Manager struct {
 	act      sync.Mutex
 	activity map[string]activity
 	updating sync.Map
+	job      sync.Mutex
 	sidecars sync.Map
 	ops      sync.Map
 	revived  map[string]revival
 	checked  map[string]revival
+	finished revival
 	reviving sync.WaitGroup
 	wake     *wakeState
 	ensureMu sync.Mutex
@@ -188,7 +190,7 @@ func (m *Manager) ensureContainer(ctx context.Context, r db.Device) error {
 
 func (m *Manager) view(r db.Device, d *devices.Device) Device {
 	state := devices.Stopped
-	if r.State == desiredRunning {
+	if r.State == desiredRunning && m.idle(r) {
 		state = devices.Missing
 	}
 	out := Device{
@@ -199,7 +201,7 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 	_ = json.Unmarshal([]byte(r.Identity), &out.Identity)
 	if d != nil {
 		out.State, out.Image, out.ImageID = d.State, d.Image, d.ImageID
-		if d.State == devices.Stopped && r.State == desiredRunning && m.resumed.Load() {
+		if d.State == devices.Stopped && r.State == desiredRunning && m.resumed.Load() && m.idle(r) {
 			out.State = devices.Failed
 		}
 		if d.Resources != (devices.Resources{}) || out.Resources == (devices.Resources{}) {
@@ -294,15 +296,18 @@ func (m *Manager) lock(id string) func() {
 }
 
 func (m *Manager) Start(ctx context.Context) error {
+	defer m.lock(PhoneID)()
 	r, err := m.row(ctx)
 	if err != nil {
 		return err
 	}
-	defer m.lock(PhoneID)()
+	if !m.idle(r) {
+		return m.setDesired(ctx, desiredRunning)
+	}
 	if err := m.ensureContainer(ctx, r); err != nil {
 		return err
 	}
-	if err := m.p.Start(ctx, PhoneID); err != nil {
+	if err := m.turnOn(ctx, r); err != nil {
 		return err
 	}
 	if err := m.setDesired(ctx, desiredRunning); err != nil {
@@ -336,10 +341,21 @@ func (m *Manager) Stop(ctx context.Context) error {
 }
 
 func (m *Manager) Restart(ctx context.Context) error {
-	if err := m.Stop(ctx); err != nil {
+	if _, err := m.row(ctx); err != nil {
 		return err
 	}
-	return m.Start(ctx)
+	release, err := m.claim()
+	if err != nil {
+		return err
+	}
+	defer release()
+	if err := m.setDesired(ctx, desiredRunning); err != nil {
+		return err
+	}
+	if err := m.halt(ctx); err != nil {
+		return err
+	}
+	return m.powerWanted(context.WithoutCancel(ctx))
 }
 
 func (m *Manager) Snapshots(ctx context.Context) ([]devices.Snapshot, error) {
@@ -365,14 +381,14 @@ func (m *Manager) CreateSnapshot(ctx context.Context, name string) (devices.Snap
 	if err := m.ensureContainer(ctx, r); err != nil {
 		return devices.Snapshot{}, err
 	}
-	return m.p.CreateSnapshot(ctx, PhoneID, name)
+	return m.copyData(ctx, name)
 }
 
 func (m *Manager) RestoreSnapshot(ctx context.Context, snap string) error {
 	if _, err := m.row(ctx); err != nil {
 		return err
 	}
-	return m.p.RestoreSnapshot(ctx, PhoneID, snap)
+	return m.putBack(ctx, snap)
 }
 
 func (m *Manager) DeleteSnapshot(ctx context.Context, snap string) error {
@@ -580,12 +596,20 @@ func (m *Manager) Run(ctx context.Context) {
 				m.refresh(ctx, PhoneID)
 			}
 		case <-t.C:
-			if !m.resumed.Load() {
-				m.resumed.Store(m.resume(ctx))
-			}
+			m.takeUp(ctx)
 			m.reconcile(ctx)
 		}
 	}
+}
+
+// takeUp resumes the phone until that worked, and again when work is left whose end could not be stored.
+func (m *Manager) takeUp(ctx context.Context) {
+	if m.resumed.Load() {
+		if r, err := m.row(ctx); err != nil || r.Maintenance == "" {
+			return
+		}
+	}
+	m.resumed.Store(m.resume(ctx))
 }
 
 func (m *Manager) resume(ctx context.Context) bool {
@@ -596,6 +620,10 @@ func (m *Manager) resume(ctx context.Context) bool {
 	defer mu.Unlock()
 	r, err := m.EnsurePhone(ctx)
 	if err != nil {
+		return false
+	}
+	if !m.idle(r) {
+		m.finishLater(ctx, r)
 		return false
 	}
 	if r.State != desiredRunning {
@@ -613,7 +641,7 @@ func (m *Manager) resume(ctx context.Context) bool {
 		return false
 	}
 	stale := false
-	if d.State != devices.Stopped {
+	if d.State != devices.Stopped && d.State != devices.Failed {
 		if stale, err = m.stale(ctx); err != nil {
 			if !m.unchecked {
 				m.log.Warn("could not check whether the phone was made for this boot of the host; asking again", "device", PhoneID)
@@ -631,8 +659,8 @@ func (m *Manager) resume(ctx context.Context) bool {
 		}
 		d.State = devices.Stopped
 	}
-	if d.State == devices.Stopped {
-		if err := m.p.Start(ctx, PhoneID); err != nil {
+	if d.State == devices.Stopped || d.State == devices.Failed {
+		if err := m.turnOn(ctx, r); err != nil {
 			m.log.Warn("device did not resume", "device", PhoneID)
 		}
 	}

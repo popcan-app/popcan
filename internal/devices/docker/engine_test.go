@@ -390,6 +390,13 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		writeJSON(w, 200, map[string]any{"Volumes": out})
+	case strings.HasPrefix(path, "/volumes/") && r.Method == http.MethodGet:
+		n := strings.TrimPrefix(path, "/volumes/")
+		if _, ok := f.volumes[n]; !ok {
+			fail(w, 404, "no such volume")
+			return
+		}
+		writeJSON(w, 200, volumeInfo{Name: n, Labels: f.volumes[n]})
 	case strings.HasPrefix(path, "/volumes/") && r.Method == http.MethodDelete:
 		n := strings.TrimPrefix(path, "/volumes/")
 		if _, ok := f.volumes[n]; !ok {

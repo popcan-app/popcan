@@ -2609,3 +2609,17 @@ Decided by the agent; the maintainer may revisit.
 - **SQL errors are told by SQLite's code.** A function the authorizer refuses has no code of its own and is known by the start of SQLite's message, which no name in a statement can change.
 - **A change an agent applied by itself says what the owner should check**: its card and the report of the repair name each check that got weaker and each right that was added. It still needs no answer. The report covers every change the repair made, not only the last.
 - **A ringing call gets through though it is ongoing.** It must have the category `call` and either open a screen of its own or have high importance; an answered call, music and downloads stay out, because they change every second. An answered call closes its item in the Inbox, and the same caller ringing again is another call. An app that gives its call no category is not covered.
+
+## 262. Popcan's own work on the phone is recorded apart from the owner's wish (2026-12-24, amends 7, 194, 256)
+
+Decided by the agent; the maintainer may revisit.
+
+- **Only the owner, sleep and wake change whether the phone is wanted on.** A restart, a copy, a restore of a copy and an image update stop the container and leave the wish alone, so a server that ends in the middle turns the phone on when it comes back.
+- **Work on data or the image stands in the phone's row** (`devices.maintenance`) while it runs. After a restart of the server a half made copy is deleted, a restore runs again from its copy, and an update is checked: the phone comes up on the new image, or the old image and data come back. The phone starts only after that. Three tries, then the work is given up and the phone starts as it is, since a phone that never starts again is worse.
+- **A restore that fails while the server runs is reported and not repeated.** Repeating it later would replace data after the owner read that it failed.
+- **The owner's word meanwhile counts at the end.** Turning the phone on or off during such work is stored and followed once the work is over. A second restart or update is refused.
+- **A phone that went down starts again** within 10 seconds, then with a delay that doubles up to 5 minutes, and from the start again after 10 minutes up. Between the tries it reads `failed`.
+- **After a restore the row describes the container of this server**: token, pinned uid, limits, identity and CA stay when this server has talked to its phone, whichever server the backup is from. If it never has, the backup's stay, since the container may be the one the backup is of. Every start also writes the row's token into the stopped sidecar, so either case ends with a phone the server can reach.
+- **Creating a phone never deletes data that was there before.** A failed creation takes back only what it made.
+- **Wrong passwords are also counted per IPv6 /56, 60 in 10 minutes.** One connection often gets a /56 and so 256 visitors of 20 tries, enough to use up the 200 of everybody. A /48 was the other choice and would put neighbours of some providers together.
+- **Wrong current passwords in a password change have a count of their own** with the same limits. In one count with the sign-in, strangers could keep the owner from changing the password.

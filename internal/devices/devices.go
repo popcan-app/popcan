@@ -114,6 +114,11 @@ type SidecarUpdater interface {
 	UpdateSidecar(ctx context.Context, id string) (bool, error)
 }
 
+// TokenWriter puts the token the server knows into a stopped device's sidecar, which reads it when it starts.
+type TokenWriter interface {
+	WriteToken(ctx context.Context, id, token string) error
+}
+
 // StaleReader tells whether a running device was made for another boot of the host and cannot work until it is started again.
 type StaleReader interface {
 	Stale(ctx context.Context, id string) (bool, error)

@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -683,5 +684,47 @@ func TestBootArgsKeepTheCompositorAtThirtyFrames(t *testing.T) {
 		if !slices.Contains(bootArgs(k), "androidboot.redroid_fps=30") {
 			t.Errorf("%v: %v", k, bootArgs(k))
 		}
+	}
+}
+
+func TestAFailedCreateKeepsDataThatWasThere(t *testing.T) {
+	f, hs := startFake(t)
+	ctx := t.Context()
+	spec := devices.Spec{ID: "dback", Name: "x", Kind: devices.Phone, SidecarToken: testToken}
+	if _, err := provider(hs.URL, nil).Create(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	f.locked(func() {
+		clear(f.containers)
+		f.content["popcan-dback-data"] = map[string]string{"app": "data"}
+	})
+	noBinder := provider(hs.URL, func(c *Config) { c.ProcDevices = "testdata/missing" })
+	if _, err := noBinder.Create(ctx, spec); !errors.Is(err, devices.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if f.content["popcan-dback-data"]["app"] != "data" || f.volumes["popcan-dback-data"] == nil {
+		t.Fatal("the phone's data is gone", f.volumes)
+	}
+}
+
+func TestTheTokenIsWrittenOnlyToAStoppedSidecar(t *testing.T) {
+	f, p := outdated(t, true, nil)
+	ctx := t.Context()
+	other := strings.Repeat("o", len(testToken))
+	written := func() bool {
+		return bytes.Contains(f.containers["popcan-dold-sidecar"].Archive["/run/popcan"], []byte(other))
+	}
+	if err := p.WriteToken(ctx, "dold", other); err != nil || written() {
+		t.Fatal("written under a running sidecar", err)
+	}
+	if err := p.Stop(ctx, "dold"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.WriteToken(ctx, "dold", other); err != nil || !written() {
+		t.Fatal("not written", err)
+	}
+	f.locked(func() { delete(f.containers, "popcan-dold-sidecar") })
+	if err := p.WriteToken(ctx, "dold", other); err != nil {
+		t.Fatal("a missing sidecar", err)
 	}
 }

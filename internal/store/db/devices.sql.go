@@ -45,7 +45,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) erro
 }
 
 const getDevice = `-- name: GetDevice :one
-SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid FROM devices WHERE id = ?
+SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid, maintenance FROM devices WHERE id = ?
 `
 
 func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
@@ -63,6 +63,7 @@ func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.PeerUid,
+		&i.Maintenance,
 	)
 	return i, err
 }
@@ -101,6 +102,45 @@ type RenameDeviceParams struct {
 
 func (q *Queries) RenameDevice(ctx context.Context, arg RenameDeviceParams) error {
 	_, err := q.db.ExecContext(ctx, renameDevice, arg.Name, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const setDeviceContainer = `-- name: SetDeviceContainer :exec
+UPDATE devices SET cpu_millis = ?, memory_mib = ?, identity = ?, sidecar_token = ?, peer_uid = ? WHERE id = ?
+`
+
+type SetDeviceContainerParams struct {
+	CpuMillis    int64
+	MemoryMib    int64
+	Identity     string
+	SidecarToken string
+	PeerUid      sql.NullInt64
+	ID           string
+}
+
+func (q *Queries) SetDeviceContainer(ctx context.Context, arg SetDeviceContainerParams) error {
+	_, err := q.db.ExecContext(ctx, setDeviceContainer,
+		arg.CpuMillis,
+		arg.MemoryMib,
+		arg.Identity,
+		arg.SidecarToken,
+		arg.PeerUid,
+		arg.ID,
+	)
+	return err
+}
+
+const setDeviceMaintenance = `-- name: SetDeviceMaintenance :exec
+UPDATE devices SET maintenance = ? WHERE id = ?
+`
+
+type SetDeviceMaintenanceParams struct {
+	Maintenance string
+	ID          string
+}
+
+func (q *Queries) SetDeviceMaintenance(ctx context.Context, arg SetDeviceMaintenanceParams) error {
+	_, err := q.db.ExecContext(ctx, setDeviceMaintenance, arg.Maintenance, arg.ID)
 	return err
 }
 

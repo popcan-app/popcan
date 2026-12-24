@@ -40,8 +40,10 @@ func TestAPhoneThatEndsByItselfHasFailed(t *testing.T) {
 	}
 	want("resumed", devices.Running, desiredRunning)
 
+	p.set(false, true)
 	end()
 	want("ended by itself", devices.Failed, desiredRunning)
+	p.set(false, false)
 	if err := m.Start(ctx); err != nil {
 		t.Fatal(err)
 	}

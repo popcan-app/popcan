@@ -20,12 +20,6 @@ type snapFleet struct {
 	dev   *fleet.Device
 	calls []string
 	fail  string
-	held  int
-}
-
-func (f *snapFleet) Hold() func() {
-	f.held++
-	return func() { f.held-- }
 }
 
 func (f *snapFleet) Get(context.Context) (fleet.Device, error) {
@@ -36,25 +30,30 @@ func (f *snapFleet) Get(context.Context) (fleet.Device, error) {
 }
 
 func (f *snapFleet) call(op string) error {
-	name := op
-	if op != "delete" && f.held == 0 {
-		name += " unheld"
-	}
-	f.calls = append(f.calls, name)
+	f.calls = append(f.calls, op)
 	if f.fail == op {
 		return errors.New(op + " failed")
 	}
 	return nil
 }
 
-func (f *snapFleet) Stop(context.Context) error {
-	f.dev.State, f.dev.Desired = devices.Stopped, "stopped"
-	return f.call("stop")
-}
-
-func (f *snapFleet) Start(context.Context) error {
-	f.dev.State, f.dev.Desired, f.dev.Connected, f.dev.Ready = devices.Running, "running", f.fail != "connect", f.fail != "connect"
-	return f.call("start")
+func (f *snapFleet) Paused(_ context.Context, do func() error) error {
+	if f.dev == nil {
+		return devices.ErrNotFound
+	}
+	wanted := f.dev.Desired == "running"
+	if wanted {
+		f.dev.State = devices.Stopped
+		if err := f.call("stop"); err != nil {
+			return err
+		}
+	}
+	err := do()
+	if wanted {
+		f.dev.State, f.dev.Connected, f.dev.Ready = devices.Running, f.fail != "connect", f.fail != "connect"
+		err = errors.Join(err, f.call("start"))
+	}
+	return err
 }
 
 func (f *snapFleet) CreateSnapshot(_ context.Context, name string) (devices.Snapshot, error) {
