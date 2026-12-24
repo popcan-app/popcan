@@ -242,8 +242,6 @@ func TestControl(t *testing.T) {
 	e.json(http.MethodPost, base+"/notifications/"+key+"/action", `{"index":1,"inputs":{"text":"ok"}}`, http.StatusNoContent, nil)
 	e.json(http.MethodDelete, base+"/notifications/"+key, "", http.StatusNoContent, nil)
 	e.json(http.MethodDelete, base+"/displays/"+d, "", http.StatusNoContent, nil)
-	var h Health
-	e.json(http.MethodGet, base+"/health", "", http.StatusOK, &h)
 
 	calls := dev.Calls()
 	for _, m := range []string{"device.rotation", "display.create", "input.tap", "input.swipe", "input.key", "ime.commit", "ui.find", "notifications.action", "notifications.dismiss", "display.remove"} {

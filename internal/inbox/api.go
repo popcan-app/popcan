@@ -178,29 +178,6 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{}{}, apiErr(svc.Open(ctx, in.ID))
 		})
-	api.Register(s, op("inbox-phone-mute-get", http.MethodGet, "/api/v1/inbox/mute", "Whether phone notifications are muted", "inbox.read"),
-		func(ctx context.Context, _ *struct{}) (*struct {
-			Body struct {
-				Muted bool `json:"muted"`
-			}
-		}, error,
-		) {
-			o := &struct {
-				Body struct {
-					Muted bool `json:"muted"`
-				}
-			}{}
-			o.Body.Muted = !svc.Forwarding(ctx)
-			return o, nil
-		})
-	api.Register(s, op("inbox-phone-mute", http.MethodPut, "/api/v1/inbox/mute", "Mute notifications from the phone", "inbox.write"),
-		func(ctx context.Context, _ *struct{}) (*struct{}, error) {
-			return &struct{}{}, apiErr(svc.SetForwarding(ctx, false))
-		})
-	api.Register(s, op("inbox-phone-unmute", http.MethodDelete, "/api/v1/inbox/mute", "Unmute notifications from the phone", "inbox.write"),
-		func(ctx context.Context, _ *struct{}) (*struct{}, error) {
-			return &struct{}{}, apiErr(svc.SetForwarding(ctx, true))
-		})
 	api.Register(s, op("inbox-mute", http.MethodPost, "/api/v1/inbox/{id}/mute", "Mute the sender of an item", "inbox.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
 			return &struct{}{}, apiErr(svc.Mute(ctx, in.ID))

@@ -33,12 +33,6 @@ type NotificationPath struct {
 	Key string `path:"key" minLength:"1" maxLength:"512"`
 }
 
-type Health struct {
-	Connected bool     `json:"connected"`
-	Features  []string `json:"features"`
-	Ready     bool     `json:"ready" doc:"The device finished booting: apps, packages, contacts, calendar and display launches answer at once"`
-}
-
 func unsupportedMain(display int, err error) error {
 	if display == 0 && (deviceapi.Code(err) == "not_found" || deviceapi.Code(err) == "unsupported") {
 		return huma.Error501NotImplemented("the main screen cannot be captured; create a Popcan display")
@@ -133,15 +127,6 @@ func (h *Handler) registerControl(s *api.Server) {
 				return nil
 			})
 		})
-	api.Register(s, op("devices-health", http.MethodGet, "/api/v1/device/health", "Whether the server holds a live connection to the device", scopeRead),
-		func(ctx context.Context, _ *Empty) (*struct{ Body Health }, error) {
-			d, err := h.m.Get(ctx)
-			if err != nil {
-				return nil, Err(err)
-			}
-			return &struct{ Body Health }{Body: Health{Connected: d.Connected, Ready: d.Ready, Features: d.Features}}, nil
-		})
-
 	registerList(s, h, "devices-displays-list", "/api/v1/device/displays", "List displays", func(ctx context.Context, c *deviceapi.Client) ([]deviceapi.Display, error) {
 		return c.Displays(ctx)
 	})

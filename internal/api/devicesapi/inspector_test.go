@@ -56,8 +56,8 @@ func (e *env) connected() {
 	e.T.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		var h Health
-		e.json(http.MethodGet, "/api/v1/device/health", "", http.StatusOK, &h)
+		var h struct{ Connected bool }
+		e.json(http.MethodGet, "/api/v1/device", "", http.StatusOK, &h)
 		if h.Connected {
 			return
 		}

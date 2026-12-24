@@ -872,29 +872,6 @@ func TestAPINotificationOnDevice(t *testing.T) {
 	}
 }
 
-func TestAPIPhoneMute(t *testing.T) {
-	e := apitest.New(t)
-	s := New(e.Store.Q, time.Now, store.NopLogger())
-	Register(e.API, s)
-	e.Start()
-	e.Owner()
-	if c, body := e.Do(http.MethodGet, "/api/v1/inbox/mute", ""); c != 200 || !strings.Contains(body, `"muted":false`) {
-		t.Fatalf("get mute: %d %s", c, body)
-	}
-	if c, body := e.Do(http.MethodPut, "/api/v1/inbox/mute", ""); c != 204 {
-		t.Fatalf("put mute: %d %s", c, body)
-	}
-	if c, body := e.Do(http.MethodGet, "/api/v1/inbox/mute", ""); c != 200 || !strings.Contains(body, `"muted":true`) {
-		t.Fatalf("get mute after put: %d %s", c, body)
-	}
-	if c, body := e.Do(http.MethodDelete, "/api/v1/inbox/mute", ""); c != 204 {
-		t.Fatalf("delete mute: %d %s", c, body)
-	}
-	if c, body := e.Do(http.MethodGet, "/api/v1/inbox/mute", ""); c != 200 || !strings.Contains(body, `"muted":false`) {
-		t.Fatalf("get mute after delete: %d %s", c, body)
-	}
-}
-
 func TestASignInIsNotAnsweredInTheInbox(t *testing.T) {
 	ctx := context.Background()
 	s, c := newSvc(t)

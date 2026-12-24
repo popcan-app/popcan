@@ -1699,13 +1699,6 @@ export type DeviceDisplay = {
   width: number
 }
 
-export type DeviceHealth = {
-  connected: boolean
-  features: string[]
-  /** The device finished booting: apps, packages, contacts, calendar and display launches answer at once */
-  ready: boolean
-}
-
 export type DeviceLocation = {
   accuracy?: number
   altitude?: number
@@ -2814,10 +2807,6 @@ export type InboxDecideRequest = {
 export type InboxExtendResponse = {
   /** Unix time the request now waits until */
   expiresAt: number
-}
-
-export type InboxPhoneMuteGetResponse = {
-  muted: boolean
 }
 
 export type InboxReplyRequest = {
@@ -6840,11 +6829,6 @@ export function devicesDisplaysRemove(params: { display: number }, options?: Req
   return request<void>("DELETE", `/api/v1/device/displays/${encodeURIComponent(String(params.display))}`, undefined, undefined, options)
 }
 
-/** Whether the server holds a live connection to the device */
-export function devicesHealth(options?: RequestOptions): Promise<DeviceHealth> {
-  return request<DeviceHealth>("GET", `/api/v1/device/health`, undefined, undefined, options)
-}
-
 /** Snapshot the phone, pull the configured image, recreate it on the same data and roll back if it does not come up (owner session only) */
 export function devicesImageUpdate(options?: RequestOptions): Promise<ImageUpdate> {
   return request<ImageUpdate>("POST", `/api/v1/device/image/update`, undefined, undefined, options)
@@ -7213,21 +7197,6 @@ export function inboxMutesList(options?: RequestOptions): Promise<InboxMute[]> {
 /** Open the notification, or its app when it is gone, on the phone (owner session only) */
 export function inboxOpen(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/inbox/${encodeURIComponent(String(params.id))}/open`, undefined, undefined, options)
-}
-
-/** Mute notifications from the phone */
-export function inboxPhoneMute(options?: RequestOptions): Promise<void> {
-  return request<void>("PUT", `/api/v1/inbox/mute`, undefined, undefined, options)
-}
-
-/** Whether phone notifications are muted */
-export function inboxPhoneMuteGet(options?: RequestOptions): Promise<InboxPhoneMuteGetResponse> {
-  return request<InboxPhoneMuteGetResponse>("GET", `/api/v1/inbox/mute`, undefined, undefined, options)
-}
-
-/** Unmute notifications from the phone */
-export function inboxPhoneUnmute(options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/inbox/mute`, undefined, undefined, options)
 }
 
 /** Mark an item as read */

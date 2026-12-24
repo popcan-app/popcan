@@ -6,7 +6,7 @@ HTTP operations for the single phone, under `/api/v1/device`. Reads need the sco
 
 - Device: `GET /api/v1/device`, `PATCH /api/v1/device` (name, resources), `POST /api/v1/device/start`, `stop`, `restart`.
 - Snapshots: list, create, restore, delete under `/api/v1/device/snapshots`; creating and restoring start work of the server and answer the device at once; `work` and `lastWork` of the device tell the rest, and the phone comes back on by itself. 409 while other such work runs, 507 without space for a copy.
-- State and settings: `GET state`, `PATCH settings` (rotation, locales, timezone, 24-hour clock, theme, airplane, Wi-Fi, battery, location, resets), `GET health` (events connection and hello features).
+- State and settings: `GET state`, `PATCH settings` (rotation, locales, timezone, 24-hour clock, theme, airplane, Wi-Fi, battery, location, resets). Whether the server holds a live connection and the features of the phone are in `device-get`.
 - Displays: list, create a Popcan display, remove (display 0 cannot be removed), screenshot as PNG or JPEG (`format`, `maxSize`, `quality`). When the device cannot capture the main screen the screenshot answers 501. Anyone but the owner's own session gets the screen with typed secrets blacked out or hidden (`Options.Secrets`, DECISIONS 138), in `/ui` and `/ui/find` too; 409 when a picture cannot be made safe.
 - Input: tap, swipe, key per display; text into the focused field.
 - UI: tree, find, act. Selectors are validated (depth, one positional relation) before they reach the device.

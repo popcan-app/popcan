@@ -6388,30 +6388,6 @@
         ],
         "type": "object"
       },
-      "DeviceHealth": {
-        "additionalProperties": false,
-        "properties": {
-          "connected": {
-            "type": "boolean"
-          },
-          "features": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "ready": {
-            "description": "The device finished booting: apps, packages, contacts, calendar and display launches answer at once",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "connected",
-          "features",
-          "ready"
-        ],
-        "type": "object"
-      },
       "DeviceLocation": {
         "additionalProperties": false,
         "properties": {
@@ -10604,18 +10580,6 @@
         },
         "required": [
           "expiresAt"
-        ],
-        "type": "object"
-      },
-      "Inbox-phone-mute-getResponse": {
-        "additionalProperties": false,
-        "properties": {
-          "muted": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "muted"
         ],
         "type": "object"
       },
@@ -32098,47 +32062,6 @@
         ]
       }
     },
-    "/api/v1/device/health": {
-      "get": {
-        "operationId": "devices-health",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeviceHealth"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "devices.read"
-            ]
-          }
-        ],
-        "summary": "Whether the server holds a live connection to the device",
-        "tags": [
-          "Devices"
-        ]
-      }
-    },
     "/api/v1/device/image/update": {
       "post": {
         "operationId": "devices-image-update",
@@ -35345,111 +35268,6 @@
           }
         ],
         "summary": "Unmute a sender",
-        "tags": [
-          "Inbox"
-        ]
-      }
-    },
-    "/api/v1/inbox/mute": {
-      "delete": {
-        "operationId": "inbox-phone-unmute",
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "inbox.write"
-            ]
-          }
-        ],
-        "summary": "Unmute notifications from the phone",
-        "tags": [
-          "Inbox"
-        ]
-      },
-      "get": {
-        "operationId": "inbox-phone-mute-get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Inbox-phone-mute-getResponse"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "inbox.read"
-            ]
-          }
-        ],
-        "summary": "Whether phone notifications are muted",
-        "tags": [
-          "Inbox"
-        ]
-      },
-      "put": {
-        "operationId": "inbox-phone-mute",
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "inbox.write"
-            ]
-          }
-        ],
-        "summary": "Mute notifications from the phone",
         "tags": [
           "Inbox"
         ]
