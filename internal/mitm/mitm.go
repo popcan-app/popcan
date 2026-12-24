@@ -266,6 +266,9 @@ func clientAlert(err error) (uint8, bool) {
 
 // refusedUpstream tells a TLS refusal from a broken connection: resets, timeouts and hang-ups happen for many reasons.
 func refusedUpstream(err error) bool {
+	if _, ok := errors.AsType[tls.RecordHeaderError](err); ok {
+		return false
+	}
 	s := err.Error()
 	return strings.HasPrefix(s, "tls: ") || strings.HasPrefix(s, "remote error: tls: ")
 }

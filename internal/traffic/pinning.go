@@ -93,10 +93,11 @@ func (p *Pinning) strike(k pinKey, reason string) bool {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	now := p.now()
 	if _, ok := p.pinned[k]; ok {
+		p.pinned[k] = pinWhy{since: now, reason: reason}
 		return true
 	}
-	now := p.now()
 	var keep []time.Time
 	for _, t := range p.strikes[k] {
 		if now.Sub(t) < pinWindow {

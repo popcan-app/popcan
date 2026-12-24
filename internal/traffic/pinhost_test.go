@@ -80,3 +80,19 @@ func TestAFullListDropsTheOldestPin(t *testing.T) {
 		t.Fatal(len(p.List()))
 	}
 }
+
+func TestAPinStruckAgainIsTheNewest(t *testing.T) {
+	t.Parallel()
+	c := newClock()
+	p := NewPinning(c.now)
+	for range 2 {
+		p.Closed("app.a", "a.example")
+	}
+	c.add(time.Hour)
+	if !p.Upstream("app.a", "a.example") {
+		t.Fatal("no longer pinned")
+	}
+	if l := p.List(); len(l) != 1 || !l[0].Since.Equal(c.now()) || l[0].Reason != ReasonUpstream {
+		t.Fatalf("%+v", l)
+	}
+}

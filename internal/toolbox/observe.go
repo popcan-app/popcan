@@ -31,7 +31,7 @@ type Capture interface {
 }
 
 // AppCapture mirrors network.Capture: State is on, window, owner-off, default-off,
-// no-consent or restart; Pinned lists hosts the app refused our certificate for.
+// no-consent or restart; Pinned lists hosts the app or the server refuses us for.
 type AppCapture struct {
 	State  string
 	Pinned []string

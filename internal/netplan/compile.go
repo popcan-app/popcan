@@ -401,22 +401,6 @@ func compilePins(in []traffic.Pin) []Pin {
 	return out
 }
 
-// newestWindows are the windows of at most MaxWindows apps, those that end last.
-func newestWindows(in []traffic.Window) []traffic.Window {
-	in = slices.Clone(in)
-	slices.SortFunc(in, func(a, b traffic.Window) int {
-		return cmp.Or(b.Until.Compare(a.Until), cmp.Compare(a.Package, b.Package))
-	})
-	apps := map[string]bool{}
-	return slices.DeleteFunc(in, func(w traffic.Window) bool {
-		if !validAppTarget(w.Package) || !apps[w.Package] && len(apps) == MaxWindows {
-			return true
-		}
-		apps[w.Package] = true
-		return false
-	})
-}
-
 func compileMitm(in Input) (Mitm, []MitmWindow, map[string]bool) {
 	m := Mitm{Apps: []Decrypt{}, Windows: []Window{}, Pins: []Pin{}}
 	modes := map[string]traffic.Mode{}
@@ -452,7 +436,14 @@ func compileMitm(in Input) (Mitm, []MitmWindow, map[string]bool) {
 	until := map[string]time.Time{}
 	bareUntil := map[string]time.Time{}
 	limit := in.Now.Add(MaxWindow)
-	for _, w := range newestWindows(in.Windows) {
+	ends := slices.Clone(in.Windows)
+	slices.SortFunc(ends, func(a, b traffic.Window) int {
+		return cmp.Or(b.Until.Compare(a.Until), cmp.Compare(a.Package, b.Package))
+	})
+	for _, w := range ends {
+		if _, again := until[w.Package]; !validAppTarget(w.Package) || !again && len(until) == MaxWindows {
+			continue
+		}
 		_, own := modes[w.Package]
 		if !own && !off[w.Package] {
 			if base, user, ok := deviceapi.ParseAppTarget(w.Package); ok && user > 0 {

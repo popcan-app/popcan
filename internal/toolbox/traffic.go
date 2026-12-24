@@ -164,7 +164,7 @@ func (d Deps) captureNotes(ctx context.Context, flows []traffic.Flow) string {
 				fmt.Fprintf(&b, "%s: the owner keeps this app's traffic private. Read the screen instead; do not ask to change it.\n", pkg)
 			}
 			if len(c.Pinned) > 0 {
-				fmt.Fprintf(&b, "%s pins its certificates for %s: those requests stay encrypted; read their data from the screen.\n", pkg, strings.Join(c.Pinned, ", "))
+				fmt.Fprintf(&b, "%s pins its certificates for %s, or those servers refuse a decrypted connection: those requests stay encrypted; read their data from the screen.\n", pkg, strings.Join(c.Pinned, ", "))
 			}
 		}
 	}

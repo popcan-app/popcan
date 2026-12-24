@@ -8295,7 +8295,7 @@ export function trafficPinForget(params: { package: string; host: string }, opti
   return request<void>("DELETE", `/api/v1/traffic/pins`, { "package": params.package, "host": params.host }, undefined, options)
 }
 
-/** Hosts passed through because the app pins certificates */
+/** Hosts passed through because the app or the server refuses decryption */
 export function trafficPins(options?: RequestOptions): Promise<Pin[]> {
   return request<Pin[]>("GET", `/api/v1/traffic/pins`, undefined, undefined, options)
 }

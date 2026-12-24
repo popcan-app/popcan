@@ -78,3 +78,22 @@ func TestOddWindowsNeverSpoilThePlan(t *testing.T) {
 		t.Fatalf("%d %+v", len(w), w)
 	}
 }
+
+func TestWindowsThatChangeNothingTakeNoPlace(t *testing.T) {
+	t.Parallel()
+	const pkg = "com.example.own"
+	in := input()
+	in.Capture = false
+	in.Policies = []traffic.AppPolicy{{Package: pkg, Mode: traffic.Task, Consent: true}}
+	in.Windows = []traffic.Window{{Package: pkg, Until: noon.Add(time.Minute)}}
+	for i := range MaxWindows {
+		in.Windows = append(in.Windows, traffic.Window{Package: fmt.Sprintf("com.example.w%d", i), Until: noon.Add(time.Hour)})
+	}
+	p, err := Compile(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := p.Sidecar.Mitm.Windows; len(w) != 1 || w[0].Package != pkg {
+		t.Fatalf("%+v", w)
+	}
+}

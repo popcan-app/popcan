@@ -159,7 +159,7 @@ func Register(s *api.Server, n *network.Service) {
 			n.ClearFlows()
 			return &struct{}{}, nil
 		})
-	api.Register(s, op("traffic-pins", http.MethodGet, "/pins", "Hosts passed through because the app pins certificates", "traffic.read"),
+	api.Register(s, op("traffic-pins", http.MethodGet, "/pins", "Hosts passed through because the app or the server refuses decryption", "traffic.read"),
 		func(_ context.Context, _ *struct{}) (*struct{ Body []traffic.Pin }, error) {
 			out := n.Pins.List()
 			if out == nil {

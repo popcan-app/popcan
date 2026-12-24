@@ -121,6 +121,13 @@ func TestAServerThatRefusesUsPassesThrough(t *testing.T) {
 }
 
 func TestAnUnreachableServerIsNoReasonToPassThrough(t *testing.T) {
+	for name, answer := range map[string]string{"hang-up": "", "not TLS": "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"} {
+		t.Run(name, func(t *testing.T) { unreachable(t, answer) })
+	}
+}
+
+func unreachable(t *testing.T, answer string) {
+	t.Helper()
 	hangUp, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -131,6 +138,10 @@ func TestAnUnreachableServerIsNoReasonToPassThrough(t *testing.T) {
 			c, err := hangUp.Accept()
 			if err != nil {
 				return
+			}
+			if answer != "" {
+				_, _ = c.Read(make([]byte, 4096))
+				_, _ = io.WriteString(c, answer)
 			}
 			_ = c.Close()
 		}
@@ -146,7 +157,7 @@ func TestAnUnreachableServerIsNoReasonToPassThrough(t *testing.T) {
 		}
 	}
 	if len(r.pins.List()) != 0 {
-		t.Fatal("a server that hung up is taken for one that refuses us")
+		t.Fatal("a broken connection is taken for one that refuses us")
 	}
 }
 
