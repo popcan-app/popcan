@@ -24,7 +24,7 @@ Only Ubuntu and its derivatives have `linux-modules-extra-<kernel>`; the install
 
 ## Logs: at most about 8 MiB, emptied after 3 quiet days
 
-Every log Popcan's host writes is capped where it is written, and an hourly job (`popcan-logs`: a systemd timer on systemd hosts, else `/etc/periodic/hourly` or `/etc/cron.hourly`) holds the rest of `/var/log` to a budget (DECISIONS 168, 170). A daily job (`popcan-clean`) prunes old images and temporary files.
+Every log Popcan's host writes is capped where it is written, and an hourly job (`popcan-logs`: a systemd timer on systemd hosts, else `/etc/periodic/hourly` or `/etc/cron.hourly`) holds the rest of `/var/log` to a budget (DECISIONS 168, 170, 245). A daily job (`popcan-clean`) prunes old images and temporary files.
 
 | Log                                        | Cap                                                                                                                                      | Size      |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | --------- |
