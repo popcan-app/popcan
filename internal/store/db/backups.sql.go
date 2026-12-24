@@ -55,7 +55,7 @@ func (q *Queries) BackupDeviceKeys(ctx context.Context) ([]string, error) {
 }
 
 const backupDone = `-- name: BackupDone :many
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups WHERE status = 'done' AND pinned = 0 AND device = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents, phone_skipped FROM backups WHERE status = 'done' AND pinned = 0 AND device = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2
 `
 
 type BackupDoneParams struct {
@@ -87,6 +87,7 @@ func (q *Queries) BackupDone(ctx context.Context, arg BackupDoneParams) ([]Backu
 			&i.Label,
 			&i.KeyID,
 			&i.Contents,
+			&i.PhoneSkipped,
 		); err != nil {
 			return nil, err
 		}
@@ -144,16 +145,17 @@ func (q *Queries) BackupFailedBefore(ctx context.Context, createdAt int64) ([]st
 }
 
 const backupFinish = `-- name: BackupFinish :exec
-UPDATE backups SET status = 'done', finished_at = ?, size = ?, parts = ?, devices = ?, contents = ? WHERE id = ?
+UPDATE backups SET status = 'done', finished_at = ?, size = ?, parts = ?, devices = ?, contents = ?, phone_skipped = ? WHERE id = ?
 `
 
 type BackupFinishParams struct {
-	FinishedAt int64
-	Size       int64
-	Parts      string
-	Devices    string
-	Contents   string
-	ID         string
+	FinishedAt   int64
+	Size         int64
+	Parts        string
+	Devices      string
+	Contents     string
+	PhoneSkipped string
+	ID           string
 }
 
 func (q *Queries) BackupFinish(ctx context.Context, arg BackupFinishParams) error {
@@ -163,13 +165,14 @@ func (q *Queries) BackupFinish(ctx context.Context, arg BackupFinishParams) erro
 		arg.Parts,
 		arg.Devices,
 		arg.Contents,
+		arg.PhoneSkipped,
 		arg.ID,
 	)
 	return err
 }
 
 const backupGet = `-- name: BackupGet :one
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups WHERE id = ?
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents, phone_skipped FROM backups WHERE id = ?
 `
 
 func (q *Queries) BackupGet(ctx context.Context, id string) (Backup, error) {
@@ -190,6 +193,7 @@ func (q *Queries) BackupGet(ctx context.Context, id string) (Backup, error) {
 		&i.Label,
 		&i.KeyID,
 		&i.Contents,
+		&i.PhoneSkipped,
 	)
 	return i, err
 }
@@ -270,7 +274,7 @@ func (q *Queries) BackupKeyPut(ctx context.Context, arg BackupKeyPutParams) erro
 }
 
 const backupLast = `-- name: BackupLast :many
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups ORDER BY created_at DESC, id DESC LIMIT 1
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents, phone_skipped FROM backups ORDER BY created_at DESC, id DESC LIMIT 1
 `
 
 func (q *Queries) BackupLast(ctx context.Context) ([]Backup, error) {
@@ -297,6 +301,7 @@ func (q *Queries) BackupLast(ctx context.Context) ([]Backup, error) {
 			&i.Label,
 			&i.KeyID,
 			&i.Contents,
+			&i.PhoneSkipped,
 		); err != nil {
 			return nil, err
 		}
@@ -323,7 +328,7 @@ func (q *Queries) BackupLastScheduled(ctx context.Context) (int64, error) {
 }
 
 const backupList = `-- name: BackupList :many
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents, phone_skipped FROM backups
 WHERE created_at < ?1 OR (created_at = ?1 AND id < ?2)
 ORDER BY created_at DESC, id DESC
 LIMIT ?3
@@ -359,6 +364,7 @@ func (q *Queries) BackupList(ctx context.Context, arg BackupListParams) ([]Backu
 			&i.Label,
 			&i.KeyID,
 			&i.Contents,
+			&i.PhoneSkipped,
 		); err != nil {
 			return nil, err
 		}
@@ -374,25 +380,26 @@ func (q *Queries) BackupList(ctx context.Context, arg BackupListParams) ([]Backu
 }
 
 const backupPut = `-- name: BackupPut :exec
-INSERT OR REPLACE INTO backups (id, trigger, status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT OR REPLACE INTO backups (id, trigger, status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents, phone_skipped)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type BackupPutParams struct {
-	ID         string
-	Trigger    string
-	Status     string
-	CreatedAt  int64
-	FinishedAt int64
-	Size       int64
-	Parts      string
-	Devices    string
-	Error      string
-	Pinned     int64
-	Device     string
-	Label      string
-	KeyID      string
-	Contents   string
+	ID           string
+	Trigger      string
+	Status       string
+	CreatedAt    int64
+	FinishedAt   int64
+	Size         int64
+	Parts        string
+	Devices      string
+	Error        string
+	Pinned       int64
+	Device       string
+	Label        string
+	KeyID        string
+	Contents     string
+	PhoneSkipped string
 }
 
 func (q *Queries) BackupPut(ctx context.Context, arg BackupPutParams) error {
@@ -411,12 +418,13 @@ func (q *Queries) BackupPut(ctx context.Context, arg BackupPutParams) error {
 		arg.Label,
 		arg.KeyID,
 		arg.Contents,
+		arg.PhoneSkipped,
 	)
 	return err
 }
 
 const backupRows = `-- name: BackupRows :many
-SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups ORDER BY created_at DESC, id DESC LIMIT ?
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents, phone_skipped FROM backups ORDER BY created_at DESC, id DESC LIMIT ?
 `
 
 func (q *Queries) BackupRows(ctx context.Context, limit int64) ([]Backup, error) {
@@ -443,6 +451,7 @@ func (q *Queries) BackupRows(ctx context.Context, limit int64) ([]Backup, error)
 			&i.Label,
 			&i.KeyID,
 			&i.Contents,
+			&i.PhoneSkipped,
 		); err != nil {
 			return nil, err
 		}

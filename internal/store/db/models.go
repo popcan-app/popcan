@@ -249,20 +249,21 @@ type Audit struct {
 }
 
 type Backup struct {
-	ID         string
-	Trigger    string
-	Status     string
-	CreatedAt  int64
-	FinishedAt int64
-	Size       int64
-	Parts      string
-	Devices    string
-	Error      string
-	Pinned     int64
-	Device     string
-	Label      string
-	KeyID      string
-	Contents   string
+	ID           string
+	Trigger      string
+	Status       string
+	CreatedAt    int64
+	FinishedAt   int64
+	Size         int64
+	Parts        string
+	Devices      string
+	Error        string
+	Pinned       int64
+	Device       string
+	Label        string
+	KeyID        string
+	Contents     string
+	PhoneSkipped string
 }
 
 type BackupKey struct {

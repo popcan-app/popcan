@@ -35,6 +35,8 @@ type Manifest struct {
 	Contents []BackupContent        `json:"contents,omitempty"`
 	Apps     []BackupApp            `json:"apps,omitempty"`
 	Trigger  string                 `json:"trigger,omitempty"`
+	// PhoneSkipped says why the phone is not among the devices.
+	PhoneSkipped string `json:"phoneSkipped,omitempty"`
 }
 
 type Limits struct {

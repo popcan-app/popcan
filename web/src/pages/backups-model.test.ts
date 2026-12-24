@@ -12,8 +12,10 @@ import {
   kindOf,
   labelOf,
   newestContents,
+  newestServer,
   restoringFor,
   rowsOf,
+  sizeOf,
 } from "./backups-model"
 
 const at = Date.UTC(2026, 11, 4, 12) / 1000
@@ -48,6 +50,24 @@ test("a backup that is not done says why when its file is at fault", () => {
   expect(
     ["damaged", "newer", "interrupted", undefined].map((error) => failureOf(b({ status: "failed", error }))),
   ).toEqual(["damaged", "newer", "failed", "failed"])
+})
+
+test("a phone's snapshot has its own size, and none when it is not known", () => {
+  const full = b({ size: 9, devices: [{ device: "phone", ref: "s1", size: 70 }] })
+  expect(sizeOf(full, SERVER)).toBe(9)
+  expect(sizeOf(full, PHONE)).toBe(70)
+  expect(sizeOf(b({ size: 0, phoneOnly: true, devices: [{ device: "phone", ref: "s1" }] }), PHONE)).toBeNaN()
+})
+
+test("the newest backup of the server is the one that says whether the phone is in it", () => {
+  const list = [
+    b({ id: "bk_old", created: 1 }),
+    b({ id: "bk_new", created: 2, phoneSkipped: "running" }),
+    b({ id: "bk_phone", created: 3, phoneOnly: true }),
+    b({ id: "bk_bad", created: 4, status: "failed" }),
+  ]
+  expect(newestServer(list)?.id).toBe("bk_new")
+  expect(newestServer([])).toBeUndefined()
 })
 
 describe("backups model", () => {

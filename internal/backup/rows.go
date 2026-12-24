@@ -15,8 +15,10 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -32,6 +34,8 @@ type kept struct {
 	// Known is false when the database before the restore could not be read.
 	Known bool        `json:"known"`
 	Rows  []db.Backup `json:"rows"`
+	// Phone is nil when what the owner wanted of the phone could not be read; then the backup's word stands.
+	Phone *db.CreateDeviceParams `json:"phone,omitempty"`
 }
 
 // saveRows keeps the list of backups of the database a restore replaces. A restore that goes on after it was cut off
@@ -59,11 +63,53 @@ func rowsOf(ctx context.Context, database string) kept {
 		return kept{}
 	}
 	defer func() { _ = conn.Close() }()
-	rows, err := db.New(conn).BackupRows(ctx, maxRows)
-	if err != nil {
-		return kept{}
+	var k kept
+	if p, err := phoneOf(ctx, conn); err == nil {
+		k.Phone = &p
 	}
-	return kept{Known: true, Rows: rows}
+	k.Rows, err = db.New(conn).BackupRows(ctx, maxRows)
+	k.Known = err == nil
+	return k
+}
+
+// phoneOf is the phone's row. A server that has none yet never turned a phone on, which counts as off.
+func phoneOf(ctx context.Context, conn *sql.DB) (db.CreateDeviceParams, error) {
+	p := db.CreateDeviceParams{ID: fleet.PhoneID, State: string(devices.Stopped)}
+	err := conn.QueryRowContext(ctx, "SELECT name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at FROM devices WHERE id = ?", p.ID).
+		Scan(&p.Name, &p.Kind, &p.State, &p.CpuMillis, &p.MemoryMib, &p.Identity, &p.SidecarToken, &p.CreatedAt, &p.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return p, err
+}
+
+// KeepPhone puts what the owner wanted of the phone before a restore, on or off, over the word of the restored database.
+// It has to run before anything reads the phone's row; Recover forgets the file.
+func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
+	b, err := os.ReadFile(filepath.Join(dataDir, keptRows))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var k kept
+	_ = json.Unmarshal(b, &k)
+	if k.Phone == nil {
+		return nil
+	}
+	return st.Tx(ctx, func(q *db.Queries) error {
+		r, err := q.GetDevice(ctx, fleet.PhoneID)
+		switch {
+		case errors.Is(err, sql.ErrNoRows) && k.Phone.SidecarToken == "":
+			return nil
+		case errors.Is(err, sql.ErrNoRows):
+			return q.CreateDevice(ctx, *k.Phone)
+		case err != nil:
+			return err
+		}
+		return q.SetDeviceState(ctx, db.SetDeviceStateParams{State: k.Phone.State, UpdatedAt: max(r.UpdatedAt, k.Phone.UpdatedAt), ID: fleet.PhoneID})
+	})
 }
 
 // Recover ends what the last run left unfinished. After a restore it puts the list of backups of the replaced database
@@ -212,7 +258,7 @@ func (s *Service) row(ctx context.Context, id string, file io.Reader, size int64
 		r.Trigger = m.Trigger
 	}
 	p := finish(m, r.Size, at)
-	r.Parts, r.Devices, r.Contents = p.Parts, p.Devices, p.Contents
+	r.Parts, r.Devices, r.Contents, r.PhoneSkipped = p.Parts, p.Devices, p.Contents, p.PhoneSkipped
 	return r, nil
 }
 
@@ -292,7 +338,9 @@ func (m Manifest) clean(refs []string) Manifest {
 		}
 	}
 	m.Parts = parts
-	m.Devices = ownSnapshot(m.Devices, refs)
+	if m.Devices = ownSnapshot(m.Devices, refs); len(m.Devices) > 0 || m.PhoneSkipped != SkippedRunning && m.PhoneSkipped != SkippedFailed {
+		m.PhoneSkipped = ""
+	}
 	contents := []BackupContent{}
 	for _, c := range m.Contents {
 		if len(contents) == maxContents {

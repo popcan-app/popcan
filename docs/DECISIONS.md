@@ -2511,6 +2511,18 @@ Decided by the agent; the maintainer may revisit.
 - **Not verified**: the times in CI, above all the first run with empty caches, and whether the caches fit GitHub's limit.
 - **Still slow**: `internal/auth` with 96 s, of which one test of the sign-in limits takes 50, and `internal/backup` with 68 s.
 
+## 254. A restore leaves the phone on or off as it was, and a backup says why it is without the phone (2026-12-24, amends 243, 249)
+
+Decided by the agent; the maintainer may revisit.
+
+- **Whether the phone is on belongs to the server, not to the backup.** The state from before the restore is kept, on or off, so a restore never turns on a phone the owner stopped. It travels with the list of backups that is set aside, not by a write into the staged database: that one stays as the archive had it, without a write-ahead log beside it, and a restore that was cut off needs no second rule.
+- **A server without a phone yet counts as off**, whether or not its row was made already. After moving to a new server the owner starts the phone once. Only when the replaced database cannot be read does the backup's word stand.
+- **The reason is in the backup**, in its row and in its manifest: the phone was on, or it could not be copied. The panel shows it in the row, for the newest backup and before a restore. Backups still do not stop the phone.
+- **The size of a snapshot comes from the copy itself.** `/system/df` knows it too, but may take seconds over a big host. An unknown size is left out and shown as a dash, not as zero.
+- **A request the client left is not logged**, but only when its error is that very cancellation; any other error of such a request, and a cancellation of our own, still is.
+- **The installer stops waiting for a setup link once the server listens**: it prints the link before that. The logs are read once more, since the two lines come on different streams.
+- **Not verified** against a real Docker or Podman in this change: the size and the installer were tested with stand-ins.
+
 ## 255. What stays with the owner's own session (2026-12-24, amends 17, 18, 19, 165, 179)
 
 Decided by the agent; the maintainer may revisit.

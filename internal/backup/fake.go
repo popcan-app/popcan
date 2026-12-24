@@ -15,24 +15,25 @@ type FakeDevices struct {
 	Dropped  [][]BackupDeviceSnapshot
 	Single   []string
 	Err      error
+	Skipped  string
 	// TakenErr is a phone that cannot be asked, Gone one whose snapshots were deleted.
 	TakenErr error
 	Gone     bool
 	Hold     chan struct{}
 }
 
-func (f *FakeDevices) Snapshot(_ context.Context, backupID string) ([]BackupDeviceSnapshot, error) {
+func (f *FakeDevices) Snapshot(_ context.Context, backupID string) ([]BackupDeviceSnapshot, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.Err != nil {
-		return nil, f.Err
+	if f.Err != nil || f.Skipped != "" {
+		return nil, f.Skipped, f.Err
 	}
 	out := make([]BackupDeviceSnapshot, len(f.Snaps))
 	for i, s := range f.Snaps {
 		s.Ref = backupID + "/" + s.Device
 		out[i] = s
 	}
-	return out, nil
+	return out, "", nil
 }
 
 func (f *FakeDevices) SnapshotPhone(_ context.Context, backupID string) (BackupDeviceSnapshot, error) {

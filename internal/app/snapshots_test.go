@@ -115,13 +115,13 @@ func TestSnapshotsStopAndStartRunningDevices(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID, Name: "Phone", State: devices.Stopped, Desired: "stopped"}}
-	s := snapshots{m: f, ready: time.Second}
-	full, err := s.Snapshot(ctx, "bk_1")
+	s := snapshots{m: f, ready: time.Second, log: store.NopLogger()}
+	full, _, err := s.Snapshot(ctx, "bk_1")
 	if err != nil || len(full) != 1 || full[0].Device != fleet.PhoneID || full[0].Name != "Phone" {
 		t.Fatalf("stopped phone snapshot: %+v %v", full, err)
 	}
 	f.dev = &fleet.Device{ID: fleet.PhoneID, Name: "Phone", State: devices.Running, Desired: "running"}
-	full, err = s.Snapshot(ctx, "bk_run")
+	full, _, err = s.Snapshot(ctx, "bk_run")
 	if err != nil || len(full) != 0 {
 		t.Fatalf("scheduled backups leave running phone alone: %+v %v", full, err)
 	}

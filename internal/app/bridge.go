@@ -41,7 +41,7 @@ type bridge struct {
 func (a *App) wireBridge(ctx context.Context) {
 	b := &bridge{a: a, now: time.Now}
 	a.Surfaces.Inbox.SetDevices(notifyActions{m: a.Fleet, hide: a.hideText, start: replyStart, keyWait: replyKeyWait, poll: replyKeyPoll})
-	a.Surfaces.Backups.SetDevices(snapshots{m: a.Fleet, ready: snapshotReadyWait})
+	a.Surfaces.Backups.SetDevices(snapshots{m: a.Fleet, ready: snapshotReadyWait, log: a.Log})
 	a.watchNotifications = b.ensure
 	a.background(ctx, func(ctx context.Context) {
 		adoptBackups(ctx, a.Surfaces.Backups.Adopt, adoptAgain, a.Log)
@@ -366,6 +366,7 @@ type snapshotFleet interface {
 type snapshots struct {
 	m     snapshotFleet
 	ready time.Duration
+	log   *slog.Logger
 }
 
 const snapshotReadyWait = 3 * time.Minute
@@ -386,16 +387,26 @@ func (s snapshots) Taken(ctx context.Context, backupID string) ([]string, error)
 	return refs, nil
 }
 
-func (s snapshots) Snapshot(ctx context.Context, backupID string) ([]backup.BackupDeviceSnapshot, error) {
+func (s snapshots) Snapshot(ctx context.Context, backupID string) ([]backup.BackupDeviceSnapshot, string, error) {
 	d, err := s.m.Get(ctx)
-	if err != nil || (d.State != devices.Stopped && d.State != devices.Failed) {
-		return nil, err
+	if err != nil {
+		return nil, "", err
+	}
+	if d.State == devices.Running || d.State == devices.Starting {
+		return nil, backup.SkippedRunning, nil
+	}
+	if d.State == devices.Missing {
+		return nil, backup.SkippedFailed, nil
 	}
 	snap, err := s.m.CreateSnapshot(ctx, snapshotOf(backupID))
-	if err != nil {
-		return nil, nil //nolint:nilerr // best-effort phone snapshot during backup
+	switch {
+	case err == nil:
+		return []backup.BackupDeviceSnapshot{{Device: d.ID, Name: d.Name, Ref: snap.ID, Size: snap.Size}}, "", nil
+	case errors.Is(err, devices.ErrState):
+		return nil, backup.SkippedRunning, nil
 	}
-	return []backup.BackupDeviceSnapshot{{Device: d.ID, Name: d.Name, Ref: snap.ID}}, nil
+	s.log.WarnContext(ctx, "a backup is made without the phone, whose snapshot failed", "backup", backupID, "err", err)
+	return nil, backup.SkippedFailed, nil
 }
 
 func (s snapshots) stopped(ctx context.Context, f func() error) error {
@@ -449,7 +460,7 @@ func (s snapshots) SnapshotPhone(ctx context.Context, backupID string) (backup.B
 		if err != nil {
 			return err
 		}
-		out = backup.BackupDeviceSnapshot{Device: d.ID, Name: d.Name, Ref: snap.ID}
+		out = backup.BackupDeviceSnapshot{Device: d.ID, Name: d.Name, Ref: snap.ID, Size: snap.Size}
 		return nil
 	})
 	if err != nil && out.Ref != "" {

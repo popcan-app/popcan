@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/apppolicy"
+	"github.com/popcan-app/popcan/internal/backup"
 
 	"github.com/popcan-app/popcan/internal/agreements"
 	"github.com/popcan-app/popcan/internal/api"
@@ -131,6 +132,10 @@ type App struct {
 func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logger, opts ...Option) (*App, error) {
 	st, err := store.Open(ctx, dbPath)
 	if err != nil {
+		return nil, err
+	}
+	if err := backup.KeepPhone(ctx, st, cfg.DataDir); err != nil {
+		_ = st.Close()
 		return nil, err
 	}
 	now := time.Now

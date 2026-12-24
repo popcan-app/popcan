@@ -1550,6 +1550,10 @@ export type MessageKey =
   | "backups.part.skills"
   | "backups.part.stashKey"
   | "backups.part.storage"
+  | "backups.phoneSkipped.newest.failed"
+  | "backups.phoneSkipped.newest.running"
+  | "backups.phoneSkipped.row.failed"
+  | "backups.phoneSkipped.row.running"
   | "backups.restore.appsWaiting"
   | "backups.restore.cancel"
   | "backups.restore.confirm"
@@ -7356,6 +7360,8 @@ export interface MessageArgs {
   "backups.label.app": { app: string | number }
   "backups.page.status": { size: string | number }
   "backups.page.statusBytes": { size: string | number }
+  "backups.phoneSkipped.newest.failed": { time: string | number }
+  "backups.phoneSkipped.newest.running": { time: string | number }
   "backups.restore.appsWaiting": { count: number }
   "backups.restore.deviceDone": { device: string | number }
   "backups.restore.pending": { id: string | number }

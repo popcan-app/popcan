@@ -54,6 +54,16 @@ export function labelOf(b: BackupItem, row: string): LabelText {
   return row === SERVER ? { key: "server" } : { key: "full" }
 }
 
+export function sizeOf(b: BackupItem, row: string): number {
+  if (row === SERVER) return b.size
+  const size = b.devices.reduce((n, d) => n + (d.size ?? 0), 0)
+  return size > 0 ? size : Number.NaN
+}
+
+export function newestServer(items: readonly BackupItem[]): BackupItem | undefined {
+  return items.filter((b) => b.status === "done" && !b.phoneOnly).toSorted((a, b) => b.created - a.created)[0]
+}
+
 export function restoringFor(r: ApiRestoreState | undefined, key: string): BackupRestoreState | null {
   if (!r) return null
   const mine = key === SERVER ? !r.phoneOnly : Boolean(r.phoneOnly)
@@ -61,11 +71,8 @@ export function restoringFor(r: ApiRestoreState | undefined, key: string): Backu
 }
 
 export function newestContents(items: readonly BackupItem[]): BackupItem | undefined {
-  return items
-    .filter((b) => b.status === "done" && !b.phoneOnly)
-    .toSorted((a, b) => b.created - a.created)
-    .slice(0, 1)
-    .find((b) => b.contents.length > 0)
+  const newest = newestServer(items)
+  return newest && newest.contents.length > 0 ? newest : undefined
 }
 
 export function contentId(c: BackupContent): string {

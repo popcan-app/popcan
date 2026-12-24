@@ -56,8 +56,10 @@ import {
   kindOf,
   labelOf,
   newestContents,
+  newestServer,
   restoringFor,
   rowsOf,
+  sizeOf,
   type LabelText,
 } from "./backups-model"
 
@@ -105,10 +107,12 @@ function entry(b: BackupItem, row: string): BackupEntry {
   return {
     id: b.id,
     device: b.status === "failed" ? t(`backups.row.${failureOf(b)}`) : labelText(labelOf(b, row)),
-    name: b.parts.map(partName).join(" · "),
+    name: [...(b.phoneSkipped ? [t(`backups.phoneSkipped.row.${b.phoneSkipped}`)] : []), ...b.parts.map(partName)].join(
+      " · ",
+    ),
     kind: kindOf(b),
     takenAt: b.created * 1000,
-    size: b.size,
+    size: sizeOf(b, row),
     pinned: b.pinned,
   }
 }
@@ -135,6 +139,7 @@ export default function Page() {
   const shown = (row?.items ?? []).filter((b) => b.status !== "running")
   const last = st?.lastRestore
   const declared = newestContents(items)
+  const newest = newestServer(items)
   if (watch !== null && last && last.id === watch.id && (last.finished ?? 0) !== watch.before) setWatch(null)
   const reload = () => {
     status.reload()
@@ -300,6 +305,11 @@ export default function Page() {
         <p className="px-3 pb-3 text-xs text-muted-foreground">
           {st?.devicesReady ? t("backups.contents.withDevices") : t("backups.contents.noDevices")}
         </p>
+        {newest?.phoneSkipped ? (
+          <p className="px-3 pb-3 text-xs text-warn">
+            {t(`backups.phoneSkipped.newest.${newest.phoneSkipped}`, { time: when(newest.created, now) })}
+          </p>
+        ) : null}
         {declared ? (
           <div className="grid min-w-0 gap-1.5 px-3 pb-3">
             <p className="text-xs font-semibold">
@@ -489,6 +499,9 @@ export default function Page() {
             }}
           >
             <p className="text-sm text-muted-foreground">{t("backups.restore.warning")}</p>
+            {confirm?.phoneSkipped ? (
+              <p className="text-sm text-warn">{t(`backups.phoneSkipped.row.${confirm.phoneSkipped}`)}</p>
+            ) : null}
             {confirm && confirm.contents.length > 0 ? <Contents backup={confirm} /> : null}
             {confirm?.encrypted ? (
               <Field label={t("backups.restore.keyLabel")} description={t("backups.restore.keyHint")}>

@@ -661,7 +661,8 @@ export type BackupDeviceSnapshot = {
   device: string
   name?: string
   ref: string
-  size: number
+  /** Bytes of the snapshot's files; absent when not known */
+  size?: number
 }
 
 export type BackupItem = {
@@ -680,6 +681,8 @@ export type BackupItem = {
   parts: string[]
   /** Set for a backup of the phone only; its snapshot is the only part */
   phoneOnly?: boolean
+  /** Why the phone is not in a backup of the server: it was running, or its snapshot failed */
+  phoneSkipped?: "running" | "failed"
   pinned: boolean
   size: number
   status: "running" | "done" | "failed"

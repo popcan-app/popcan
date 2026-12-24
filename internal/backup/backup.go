@@ -30,17 +30,23 @@ var (
 	ErrNoArchive = errors.New("backup: the backup has no archive")
 )
 
-const idPrefix = "bk_"
+const (
+	idPrefix = "bk_"
+
+	SkippedRunning = "running"
+	SkippedFailed  = "failed"
+)
 
 type BackupDeviceSnapshot struct {
 	Device string `json:"device"`
 	Name   string `json:"name,omitempty"`
 	Ref    string `json:"ref"`
-	Size   int64  `json:"size"`
+	Size   int64  `json:"size,omitempty" doc:"Bytes of the snapshot's files; absent when not known"`
 }
 
 type Devices interface {
-	Snapshot(ctx context.Context, backupID string) ([]BackupDeviceSnapshot, error)
+	// Snapshot takes the phone into a backup of the server, or answers why it is not in it.
+	Snapshot(ctx context.Context, backupID string) (snaps []BackupDeviceSnapshot, skipped string, err error)
 	SnapshotPhone(ctx context.Context, backupID string) (BackupDeviceSnapshot, error)
 	Restore(ctx context.Context, snaps []BackupDeviceSnapshot) error
 	Drop(ctx context.Context, snaps []BackupDeviceSnapshot) error
@@ -64,6 +70,8 @@ type BackupItem struct {
 	Encrypted bool                   `json:"encrypted"`
 	KeyID     string                 `json:"keyId,omitempty"`
 	Contents  []BackupContent        `json:"contents" doc:"What the skills declared for backups, with sizes, and what could not be taken"`
+	// PhoneSkipped is empty in backups from before the reason was kept.
+	PhoneSkipped string `json:"phoneSkipped,omitempty" enum:"running,failed" doc:"Why the phone is not in a backup of the server: it was running, or its snapshot failed"`
 }
 
 type BackupListResult struct {
@@ -319,12 +327,12 @@ func (s *Service) write(ctx context.Context, id, trigger string, at time.Time, d
 	}
 	m.Parts, m.Contents, m.Apps = append(m.Parts, more.parts()...), more.contents, more.apps
 	if devs != nil {
-		snaps, err := devs.Snapshot(ctx, id)
+		snaps, skipped, err := devs.Snapshot(ctx, id)
 		if err != nil {
 			return Manifest{}, 0, err
 		}
 		slices.SortFunc(snaps, func(a, b BackupDeviceSnapshot) int { return compare(a.Device, b.Device) })
-		m.Devices = snaps
+		m.Devices, m.PhoneSkipped = snaps, skipped
 		if len(snaps) > 0 {
 			m.Parts = append(m.Parts, "devices")
 		}
@@ -367,7 +375,7 @@ func compare(a, b string) int {
 }
 
 func toItem(r db.Backup) BackupItem {
-	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []BackupDeviceSnapshot{}, PhoneOnly: r.Device != "", Label: r.Label, Pinned: r.Pinned == 1, Encrypted: r.KeyID != "", KeyID: r.KeyID}
+	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []BackupDeviceSnapshot{}, PhoneOnly: r.Device != "", Label: r.Label, Pinned: r.Pinned == 1, Encrypted: r.KeyID != "", KeyID: r.KeyID, PhoneSkipped: r.PhoneSkipped}
 	_ = json.Unmarshal([]byte(r.Parts), &it.Parts)
 	_ = json.Unmarshal([]byte(r.Devices), &it.Devices)
 	it.Contents = decodeContents(r.Contents)

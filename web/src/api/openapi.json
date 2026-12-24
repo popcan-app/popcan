@@ -2446,14 +2446,14 @@
             "type": "string"
           },
           "size": {
+            "description": "Bytes of the snapshot's files; absent when not known",
             "format": "int64",
             "type": "integer"
           }
         },
         "required": [
           "device",
-          "ref",
-          "size"
+          "ref"
         ],
         "type": "object"
       },
@@ -2507,6 +2507,14 @@
           "phoneOnly": {
             "description": "Set for a backup of the phone only; its snapshot is the only part",
             "type": "boolean"
+          },
+          "phoneSkipped": {
+            "description": "Why the phone is not in a backup of the server: it was running, or its snapshot failed",
+            "enum": [
+              "running",
+              "failed"
+            ],
+            "type": "string"
           },
           "pinned": {
             "type": "boolean"
