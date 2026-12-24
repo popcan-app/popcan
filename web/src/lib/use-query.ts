@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
+import { alwaysShown, pollWhileShown, thisPage } from "./page-visible"
 
 export interface Query<T> {
   data: T | undefined
@@ -32,7 +33,8 @@ export function landed<T>(
     : { key, data: answer.data, loading: false, at: n, updated: answer.updated }
 }
 
-export function useQuery<T>(key: string, fetcher: () => Promise<T>, intervalMs = 0): Query<T> {
+/** Asks again every intervalMs while the page is shown, or in the background too when hidden is set. */
+export function useQuery<T>(key: string, fetcher: () => Promise<T>, intervalMs = 0, hidden = false): Query<T> {
   const [state, setState] = useState<QueryState<T>>({ key, loading: true, at: 0 })
   const [tick, setTick] = useState(0)
   const asked = useRef(0)
@@ -50,11 +52,9 @@ export function useQuery<T>(key: string, fetcher: () => Promise<T>, intervalMs =
         )
     }
     void go()
-    const timer = intervalMs > 0 ? setInterval(() => void go(), intervalMs) : undefined
-    return () => {
-      if (timer) clearInterval(timer)
-    }
-  }, [run, intervalMs])
+    if (intervalMs <= 0) return undefined
+    return pollWhileShown(() => void go(), intervalMs, hidden ? alwaysShown : thisPage)
+  }, [run, intervalMs, hidden])
   const reload = useCallback(() => setTick((n) => n + 1), [])
   return { data: state.data, error: state.error, loading: state.loading, updated: state.updated, reload }
 }

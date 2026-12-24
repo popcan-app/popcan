@@ -25,6 +25,7 @@ import {
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { bytes } from "../../lib/format"
+import { pollWhileShown } from "../../lib/page-visible"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { allRows, appPath, errorText, jobShare, LIST_PATH, phoneTrouble } from "../apps-model"
@@ -114,8 +115,7 @@ function Results({
   })
   useEffect(() => {
     if (reason !== "loading") return undefined
-    const id = setInterval(again, READING_MS)
-    return () => clearInterval(id)
+    return pollWhileShown(() => again(), READING_MS)
   }, [reason])
   if (found || (first.loading && !data))
     return (

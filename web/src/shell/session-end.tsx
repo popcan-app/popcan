@@ -5,6 +5,7 @@ import { sessionExtend } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { clock } from "../lib/format"
+import { pollWhileShown } from "../lib/page-visible"
 import { useNow } from "../lib/use-now"
 
 export const SESSION_WARN_S = 15 * 60
@@ -31,8 +32,7 @@ export function SessionEndWarning({ expires, onChanged }: { expires: number | un
       onChanged()
       return undefined
     }
-    const id = setInterval(onChanged, 60_000)
-    return () => clearInterval(id)
+    return pollWhileShown(onChanged, 60_000)
   }, [end, onChanged])
   if (end !== "near" || !expires) return null
   const extend = () => {

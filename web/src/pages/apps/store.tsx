@@ -37,6 +37,7 @@ import {
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { shortDate } from "../../lib/format"
+import { pollWhileShown } from "../../lib/page-visible"
 import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
@@ -345,8 +346,7 @@ export function StorePage({
   const again = useEffectEvent(() => page.reload())
   useEffect(() => {
     if (reason !== "loading") return undefined
-    const timer = setInterval(again, READING_MS)
-    return () => clearInterval(timer)
+    return pollWhileShown(() => again(), READING_MS)
   }, [reason])
   useEffect(() => {
     if (app)

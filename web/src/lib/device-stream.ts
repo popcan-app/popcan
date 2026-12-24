@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { wsUrl } from "../api/request"
+import { useShown } from "./page-visible"
 import { VideoPlayer, webCodecsAvailable, webCodecsDecoder } from "./video-player"
 
 export const KEY_BACK = 4
@@ -104,7 +105,8 @@ export interface DeviceStream {
   status: StreamStatus
   mode: StreamMode
   canvas: (el: HTMLCanvasElement | null) => void
-  send: (input: StreamInput) => void
+  /** Answers whether there was an open stream to send it over. */
+  send: (input: StreamInput) => boolean
 }
 
 export type StreamUse = "viewer" | "agent"
@@ -139,6 +141,9 @@ function drawFrame(canvas: HTMLCanvasElement | null, frame: VideoFrame) {
   frame.close()
 }
 
+/** How long the picture goes on in a tab nobody looks at. */
+const HIDDEN_MS = 10_000
+
 export function useDeviceStream(
   display: number,
   enabled: boolean,
@@ -154,7 +159,8 @@ export function useDeviceStream(
   const ws = useRef<WebSocket | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const mode = pickMode(screenFeature, webCodecsAvailable(), fellBack === display)
-  const url = enabled ? streamPath(display, mode, fps, use, full) : ""
+  const shownPage = useShown(HIDDEN_MS)
+  const url = enabled && shownPage ? streamPath(display, mode, fps, use, full) : ""
   const [shown, setShown] = useState(url)
   if (shown !== url) {
     setShown(url)
@@ -237,7 +243,9 @@ export function useDeviceStream(
   }, [url, mode, display])
   const send = (input: StreamInput) => {
     const s = ws.current
-    if (s && s.readyState === WebSocket.OPEN) s.send(JSON.stringify(input))
+    if (s?.readyState !== WebSocket.OPEN) return false
+    s.send(JSON.stringify(input))
+    return true
   }
   const canvas = (el: HTMLCanvasElement | null) => {
     canvasRef.current = el
@@ -245,7 +253,7 @@ export function useDeviceStream(
   return {
     frame: url && mode === "jpeg" ? frame : undefined,
     size,
-    status: url ? status : "closed",
+    status: url ? status : enabled ? "connecting" : "closed",
     mode,
     canvas,
     send,

@@ -314,7 +314,7 @@ const ASSIST_MS = 2000
 
 /** An assist run: what the agent says is read out, what it needs the owner for waits here, and stop ends it. */
 export function AssistPanel({ chat, goal, onClose }: { chat: string; goal: string; onClose: () => void }) {
-  const q = useQuery(`assist:${chat}`, () => readAssist(chat), ASSIST_MS)
+  const q = useQuery(`assist:${chat}`, () => readAssist(chat), ASSIST_MS, true)
   const said = useRef(new Set<string>())
   const asked = useRef(new Set<string>())
   const status = q.data?.chat.status

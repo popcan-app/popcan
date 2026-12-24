@@ -20,6 +20,7 @@ import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { attempt, copy } from "../lib/act"
 import { when } from "../lib/format"
+import { pollWhileShown } from "../lib/page-visible"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { needsReauth } from "../shell/reauth"
@@ -113,10 +114,7 @@ export function GitAccess({ s, now }: { s: Settings; now: number }) {
   const st = q.data
   const { reload } = q
   const settling = st !== undefined && gitSettling(st)
-  useEffect(() => {
-    const timer = settling ? setInterval(reload, 1500) : undefined
-    return () => clearInterval(timer)
-  }, [settling, reload])
+  useEffect(() => (settling ? pollWhileShown(reload, 1500) : undefined), [settling, reload])
   if (!st) return null
   const clone = cloneCommand(st, window.location.hostname)
   return (
