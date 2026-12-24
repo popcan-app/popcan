@@ -31,6 +31,7 @@ import {
   toolOutput,
   withProvider,
   type Role,
+  startedDraft,
   unsent,
   withDraft,
 } from "./agent-model"
@@ -352,4 +353,9 @@ test("every chat keeps its own draft", () => {
   expect(withDraft(drafts, "a", "")).toEqual({ "": "for a new one" })
   expect(unsent({}, "a", "lost")).toEqual({ a: "lost" })
   expect(unsent({ a: "next" }, "a", "lost")).toEqual({ a: "lost\nnext" })
+})
+
+test("words typed while a new chat starts go on in that chat", () => {
+  expect(startedDraft({ "": "and more", a: "x" }, "b")).toEqual({ a: "x", b: "and more" })
+  expect(startedDraft({ a: "x" }, "b")).toEqual({ a: "x" })
 })

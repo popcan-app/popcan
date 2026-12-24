@@ -88,6 +88,7 @@ import {
   parseBudget,
   problemOf,
   settingMap,
+  startedDraft,
   toMessages,
   unsent,
   withDraft,
@@ -269,7 +270,10 @@ function useChats(
     const at = location.pathname
     const p = id ? agentChatSend({ id }, { text }) : agentChatCreate({ text, ...fresh })
     p.then((c) => {
-      if (location.pathname === at) setSelected(c.id)
+      if (location.pathname === at) {
+        if (!id) setDrafts((d) => startedDraft(d, c.id))
+        setSelected(c.id)
+      }
       reload()
     }).catch((err: unknown) => {
       setDrafts((d) => unsent(d, id ?? "", text))

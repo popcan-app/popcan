@@ -305,6 +305,12 @@ export function unsent(drafts: ChatDrafts, chat: string, text: string): ChatDraf
   return withDraft(drafts, chat, since.trim() ? `${text}\n${since}` : text)
 }
 
+/** What was typed for a new chat while its first message was on the way goes on in that chat. */
+export function startedDraft(drafts: ChatDrafts, chat: string): ChatDrafts {
+  const since = drafts[""] ?? ""
+  return since ? withDraft(withDraft(drafts, "", ""), chat, since) : drafts
+}
+
 export type ChatSaid = "working" | "waits" | "failed" | "replied"
 
 /** What a screen reader hears about a chat: whether the agent works, waits for the owner, failed or is done. */
