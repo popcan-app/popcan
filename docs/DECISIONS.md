@@ -2718,9 +2718,9 @@ Decided by the maintainer: outside agents work with JavaScript and TypeScript th
 The maintainer decided that backups are always encrypted, that the key can be shown any number of times and can be removed for good. The details are the agent's.
 
 - **No switch.** A key is made when the server starts for the first time. A backup whose key cannot be read fails with a message; it is never written readable.
-- **The key stays on the server** until the owner removes it, so it can be shown, copied, downloaded and checked again, and a restore here needs no typing. 61 showed it once and dropped it: one key press lost it while encryption went on. Showing it, checking it, a new key and removing it need the owner's recent sign-in; tokens and agents never get it.
+- **The key stays on the server** until the owner removes it, so it can be shown, copied, downloaded and checked again, and a restore here needs no typing. This replaces the key of 61, which was shown once. Showing it, checking it, a new key and removing it need the owner's recent sign-in; tokens and agents never get it.
 - **To remove it the owner pastes the whole key.** That finds an incomplete copy, which the last characters would not. New backups need only the public half.
-- **Both halves are files in `backup-keys`**, not rows. A restore used to bring back the key of the time of the backup, which 249 left open. They are in no backup and no export, and erasing the server's data leaves them, like the backups themselves.
+- **Both halves are files in `backup-keys`**, not rows. So a restore leaves the key of the server as it is, which closes the open point of 249. They are in no backup and no export, and erasing the server's data leaves them, like the backups themselves.
 - **A missing key is not replaced silently** on a server that has backups. The owner would keep believing in the saved one. A server that had encryption off, or whose key was in the database, asks for a new key or makes one as a new server does.
 - **An old key stays** when there is a new one, since a downloaded backup may need it. Each backup names its key. 50 keys are the limit.
 - **Only encrypted archives of the current format are read.** Migration 00337 drops the rows of others; their files are listed as damaged until they are deleted.
