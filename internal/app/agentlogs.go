@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/deviceerr"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -24,7 +25,7 @@ func (l agentLogs) Read(ctx context.Context, q agenttools.LogQuery) (agenttools.
 		return agenttools.LogResult{}, agenttools.ErrInvalid
 	}
 	out := agenttools.LogResult{Entries: []agenttools.LogEntry{}}
-	err := mapDeviceErr(l.m.Do(ctx, func(c *deviceapi.Client) error {
+	err := deviceerr.Map(l.m.Do(ctx, func(c *deviceapi.Client) error {
 		if !c.Hello().Has(deviceapi.FeatureLogs) {
 			return agenttools.ErrUnsupported
 		}

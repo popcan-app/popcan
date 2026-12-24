@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/deviceerr"
 	"github.com/popcan-app/popcan/internal/applive"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/signin"
@@ -92,7 +93,7 @@ func liveErr(err error) error {
 	case errors.Is(err, applive.ErrTimeout):
 		return errors.Join(agenttools.ErrTooLarge, err)
 	}
-	return mapDeviceErr(err)
+	return deviceerr.Map(err)
 }
 
 func (a *appData) firstTouch(ctx context.Context, pkg string, profile int) bool {

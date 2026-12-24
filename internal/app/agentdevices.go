@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/deviceerr"
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/deviceapi"
-	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/signin"
@@ -293,55 +293,14 @@ func (d agentDevices) guarded(ctx context.Context, display int, op string, mutat
 	return d.do(ctx, f)
 }
 
-func mapDeviceErr(err error) error {
-	switch {
-	case err == nil:
-		return nil
-	case errors.Is(err, agenttools.ErrUnsupported), errors.Is(err, agenttools.ErrInvalid), errors.Is(err, agenttools.ErrDenied), errors.Is(err, agenttools.ErrLease),
-		errors.Is(err, agenttools.ErrRejected), errors.Is(err, agenttools.ErrNotFound):
-		return err
-	case errors.Is(err, deviceapi.ErrInvalid):
-		return agenttools.ErrInvalid
-	case errors.Is(err, devices.ErrNotFound):
-		return agenttools.ErrNotFound
-	case deviceapi.Code(err) == "excluded":
-		return agenttools.ErrKept
-	case deviceapi.Code(err) == "not_found":
-		return agenttools.ErrNotFound
-	case deviceapi.Code(err) == "invalid_params":
-		return agenttools.ErrInvalid
-	case deviceapi.Code(err) == "rejected":
-		if e, ok := errors.AsType[*deviceapi.Error](err); ok && e.Obscured != nil {
-			return fmt.Errorf("%w: %s", agenttools.ErrRejected, obscuredText(e.Obscured))
-		}
-		return fmt.Errorf("%w: nothing on the display took the action", agenttools.ErrRejected)
-	}
-	return errors.Join(agenttools.ErrUnavailable, err)
-}
-
-func obscuredText(o *deviceapi.Obscured) string {
-	if o.UID%100000 >= 10000 {
-		by := fmt.Sprintf("a window of uid %d", o.UID)
-		if o.Package != "" {
-			by = fmt.Sprintf("a window of %s (uid %d)", o.Package, o.UID)
-		}
-		return "Android dropped the touch because " + by + " covers that point: read the screen before acting again"
-	}
-	by := fmt.Sprintf("a system window (uid %d)", o.UID)
-	if o.Window != "" {
-		by = fmt.Sprintf("the system window %q (uid %d)", o.Window, o.UID)
-	}
-	return "Android dropped the touch because " + by + " covers that point: read the screen before acting again"
-}
-
 func (d agentDevices) do(ctx context.Context, f func(*deviceapi.Client) error) error {
-	return mapDeviceErr(d.phone().Do(ctx, f))
+	return deviceerr.Map(d.phone().Do(ctx, f))
 }
 
 func (d agentDevices) Status(ctx context.Context) (agenttools.DeviceStatus, error) {
 	x, err := d.m.Get(ctx)
 	if err != nil {
-		return agenttools.DeviceStatus{}, mapDeviceErr(err)
+		return agenttools.DeviceStatus{}, deviceerr.Map(err)
 	}
 	st := agenttools.DeviceStatus{State: string(x.State), Asleep: d.m.Asleep(ctx), Displays: []agenttools.Display{}, Features: []string{}, Profiles: []agenttools.Profile{}}
 	if x.Connected {
@@ -607,9 +566,9 @@ func (d agentDevices) Act(ctx context.Context, display int, sel agenttools.Selec
 			return scrollBySwipe(ctx, c, req, cmp.Or(act.Direction, "down"))
 		}
 		if deviceapi.Code(err) == "rejected" {
-			return refusedErr(err, act.Kind)
+			return deviceerr.Refused(err, "the element refused "+act.Kind)
 		}
-		return err
+		return deviceerr.Element(err)
 	})
 	if act.Kind != "setText" {
 		return err
@@ -631,18 +590,11 @@ func scrollBySwipe(ctx context.Context, c *deviceapi.Client, req deviceapi.ActRe
 	}
 	if err := c.Swipe(ctx, sw); err != nil {
 		if deviceapi.Code(err) == "rejected" {
-			return refusedErr(err, "scroll")
+			return deviceerr.Refused(err, "the element refused scroll")
 		}
 		return err
 	}
 	return nil
-}
-
-func refusedErr(err error, kind string) error {
-	if e, ok := errors.AsType[*deviceapi.Error](err); ok && e.Obscured != nil {
-		return fmt.Errorf("%w: %s", agenttools.ErrRejected, obscuredText(e.Obscured))
-	}
-	return fmt.Errorf("%w: the element refused %s", agenttools.ErrRejected, kind)
 }
 
 func scrollSwipe(display int, b [4]int, direction string) (deviceapi.Swipe, bool) {

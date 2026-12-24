@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/agenttools/deviceerr"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -52,7 +53,7 @@ func (s *Service) do(ctx context.Context, f func(*deviceapi.Client) error) error
 	if errors.Is(err, devices.ErrNotFound) || errors.Is(err, fleet.ErrNotRunning) {
 		return fmt.Errorf("%w: the phone is not running; device_status shows its state", agenttools.ErrNotFound)
 	}
-	return mapErr(err)
+	return deviceerr.Map(err)
 }
 
 func noPage(display int) error {
@@ -60,7 +61,7 @@ func noPage(display int) error {
 }
 
 func pageGone(page string, err error) error {
-	if err = mapErr(err); errors.Is(err, agenttools.ErrNotFound) && err.Error() == agenttools.ErrNotFound.Error() {
+	if err = deviceerr.Map(err); errors.Is(err, agenttools.ErrNotFound) && err.Error() == agenttools.ErrNotFound.Error() {
 		return fmt.Errorf("%w: page %q is no longer open; web_pages lists the open pages", agenttools.ErrNotFound, page)
 	}
 	return err
@@ -239,7 +240,7 @@ func (s *Service) OpenBrowser(ctx context.Context, display int, slot ...string) 
 
 func (s *Service) open(ctx context.Context, c *deviceapi.Client, display int, wantSlot string) (string, error) {
 	if _, err := c.OpenBrowser(ctx, display, "about:blank", wantSlot != "", wantSlot); err != nil {
-		if errors.Is(mapErr(err), agenttools.ErrNotFound) {
+		if errors.Is(deviceerr.Map(err), agenttools.ErrNotFound) {
 			return "", fmt.Errorf("%w: display %d is not there, so Chromium could not be opened on it", agenttools.ErrNotFound, display)
 		}
 		return "", err
@@ -339,34 +340,4 @@ func toForms(in []deviceapi.WebForm) []agenttools.Form {
 		out = append(out, form)
 	}
 	return out
-}
-
-func mapErr(err error) error {
-	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return err
-	}
-	for _, own := range []error{agenttools.ErrNotFound, agenttools.ErrInvalid, agenttools.ErrUnsupported, agenttools.ErrTooLarge, agenttools.ErrUnavailable, agenttools.ErrDenied} {
-		if errors.Is(err, own) {
-			return err
-		}
-	}
-	if errors.Is(err, devices.ErrNotFound) {
-		return agenttools.ErrNotFound
-	}
-	if errors.Is(err, deviceapi.ErrInvalid) {
-		return agenttools.ErrInvalid
-	}
-	switch deviceapi.Code(err) {
-	case "excluded":
-		return agenttools.ErrKept
-	case "not_found":
-		return agenttools.ErrNotFound
-	case "bad_params", "invalid_params":
-		return agenttools.ErrInvalid
-	case "too_large":
-		return agenttools.ErrTooLarge
-	case "unsupported", "unknown_method", "disabled":
-		return agenttools.ErrUnsupported
-	}
-	return agenttools.ErrUnavailable
 }

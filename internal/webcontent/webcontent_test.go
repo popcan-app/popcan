@@ -187,7 +187,7 @@ func TestFeatureAndErrors(t *testing.T) {
 	} {
 		srv.Handle("web.snapshot", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: code} })
 		_, err := s.Page(t.Context(), 0, agenttools.PageOptions{})
-		if !errors.Is(err, want) || (code != "not_found" && err.Error() != want.Error()) {
+		if !errors.Is(err, want) || (code != "not_found" && !strings.HasPrefix(err.Error(), want.Error())) {
 			t.Errorf("%s: %v", code, err)
 		}
 		if code == "not_found" && !strings.Contains(err.Error(), "web_pages lists the open pages") {
