@@ -466,16 +466,17 @@ func (q *Queries) ListAgentMessages(ctx context.Context, chatID string) ([]Agent
 }
 
 const listAgentMessagesFrom = `-- name: ListAgentMessagesFrom :many
-SELECT seq, chat_id, role, content, created_at FROM agent_messages WHERE chat_id = ? AND seq >= ? ORDER BY seq LIMIT 1000
+SELECT seq, chat_id, role, content, created_at FROM agent_messages WHERE chat_id = ? AND seq >= ? ORDER BY seq LIMIT ?
 `
 
 type ListAgentMessagesFromParams struct {
 	ChatID string
 	Seq    int64
+	Limit  int64
 }
 
 func (q *Queries) ListAgentMessagesFrom(ctx context.Context, arg ListAgentMessagesFromParams) ([]AgentMessage, error) {
-	rows, err := q.db.QueryContext(ctx, listAgentMessagesFrom, arg.ChatID, arg.Seq)
+	rows, err := q.db.QueryContext(ctx, listAgentMessagesFrom, arg.ChatID, arg.Seq, arg.Limit)
 	if err != nil {
 		return nil, err
 	}

@@ -220,3 +220,46 @@ func TestImagesOfAChatComeByLink(t *testing.T) {
 		}
 	}
 }
+
+func TestCallsWithTheSameIDKeepTheirOwnResults(t *testing.T) {
+	e := setup(t)
+	chat := newChat(t, e)
+	can := func(string) bool { return true }
+	one, two, late := png(1), png(2), png(3)
+	put(t, e, chat, "assistant", use("call_0", `{}`), use("call_0", `{}`))
+	put(t, e, chat, "user", result("call_0", "one", one), result("call_0", "two", two))
+	put(t, e, chat, "assistant", use("call_0", `{}`), use("call_0", `{}`))
+	put(t, e, chat, "user", words("Stop"))
+	put(t, e, chat, "assistant", use("call_0", `{}`))
+	put(t, e, chat, "user", result("call_0", "late", late))
+	v := from(t, e, chat, 0)
+	var got []string
+	for _, it := range v.Items {
+		if it.Tool != nil {
+			got = append(got, it.Tool.Status+" "+it.Tool.Output)
+		}
+	}
+	if want := []string{"ok one", "ok two", "error ", "error ", "ok late"}; !slices.Equal(got, want) {
+		t.Fatalf("%q", got)
+	}
+	for i, want := range [][]byte{one, two, nil, nil, nil, late} {
+		b, _, err := e.svc.Image(t.Context(), can, chat, v.Items[i].ID, 0)
+		if !bytes.Equal(b, want) || (want == nil) != (err != nil) {
+			t.Errorf("item %d: %d bytes, %v", i, len(b), err)
+		}
+	}
+}
+
+func TestAResultIsFoundFarBehindItsCall(t *testing.T) {
+	e := setup(t)
+	chat := newChat(t, e)
+	put(t, e, chat, "assistant", use("a", `{}`))
+	for range 9 {
+		put(t, e, chat, "assistant", words("Meanwhile."))
+	}
+	put(t, e, chat, "user", result("a", "", png(4)))
+	b, _, err := e.svc.Image(t.Context(), func(string) bool { return true }, chat, from(t, e, chat, 0).Items[0].ID, 0)
+	if err != nil || !bytes.Equal(b, png(4)) {
+		t.Fatal(len(b), err)
+	}
+}

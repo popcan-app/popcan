@@ -48,6 +48,9 @@ type ChatView struct {
 	Display *int              `json:"display,omitempty" doc:"The display the chat's latest tool call used, 0 by default; absent when no call since from named one"`
 }
 
+// viewMessages is the most one answer reads; a longer chat goes on from its Next.
+const viewMessages = 1000
+
 type openCall struct {
 	at  int
 	seq int64
@@ -141,12 +144,12 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 			from = 0
 		}
 	}
-	rows, err := s.d.Q.ListAgentMessagesFrom(ctx, db.ListAgentMessagesFromParams{ChatID: id, Seq: from})
+	rows, err := s.d.Q.ListAgentMessagesFrom(ctx, db.ListAgentMessagesFromParams{ChatID: id, Seq: from, Limit: viewMessages})
 	if err != nil {
 		return ChatView{}, ErrStorage
 	}
 	items := []ChatItem{}
-	open := map[string]openCall{}
+	open := map[string][]openCall{}
 	next := from
 	var display *int
 	if from == 0 {
@@ -166,8 +169,10 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 				if r.Role == "user" {
 					role = "you"
 					// A new message comes only after the run before it ended, so its open calls get no result any more.
-					for _, c := range open {
-						items[c.at].Tool.Status = "error"
+					for _, calls := range open {
+						for _, c := range calls {
+							items[c.at].Tool.Status = "error"
+						}
 					}
 					clear(open)
 				}
@@ -176,15 +181,15 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 				}
 				items = append(items, ChatItem{ID: itemID, Role: role, Text: textcap.Clean(b.Text, maxItemText), At: r.CreatedAt})
 			case b.Type == BlockToolUse:
-				open[b.ID] = openCall{at: len(items), seq: r.Seq}
+				open[b.ID] = append(open[b.ID], openCall{at: len(items), seq: r.Seq})
 				if disp, ok := callTarget(b.Input); ok {
 					display = &disp
 				}
 				items = append(items, ChatItem{ID: itemID, Role: "tool", At: r.CreatedAt, Tool: &ChatToolCall{Name: b.Name, Status: "running", Args: capArgs(b.Input)}})
 			case b.Type == BlockToolResult:
-				if c, ok := open[b.ToolUseID]; ok {
-					delete(open, b.ToolUseID)
-					t := items[c.at].Tool
+				if calls := open[b.ToolUseID]; len(calls) > 0 {
+					open[b.ToolUseID] = calls[1:]
+					t := items[calls[0].at].Tool
 					t.Status, t.Summary = "ok", summarize(b)
 					t.Output, t.Cut, t.Images = toolOutput(b)
 					if b.IsError {
@@ -196,10 +201,12 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 			}
 		}
 	}
-	for _, c := range open {
-		next = min(next, c.seq)
-		if chat.Status != StatusRunning {
-			items[c.at].Tool.Status = "error"
+	for _, calls := range open {
+		for _, c := range calls {
+			next = min(next, c.seq)
+			if chat.Status != StatusRunning {
+				items[c.at].Tool.Status = "error"
+			}
 		}
 	}
 	keepLatestCards(items)

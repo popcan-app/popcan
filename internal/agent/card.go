@@ -140,9 +140,9 @@ func (s *Service) callOf(ctx context.Context, chat, item string) (use, result Bl
 	if err != nil {
 		return use, result, ErrNotFound
 	}
-	rows, err := s.d.Q.ListAgentMessagesFrom(ctx, db.ListAgentMessagesFromParams{ChatID: chat, Seq: seq})
+	rows, err := s.messagesFrom(ctx, chat, seq)
 	if err != nil {
-		return use, result, ErrStorage
+		return use, result, err
 	}
 	if len(rows) == 0 || rows[0].Seq != seq {
 		return use, result, ErrNotFound
@@ -152,12 +152,42 @@ func (s *Service) callOf(ctx context.Context, chat, item string) (use, result Bl
 		return use, result, ErrNotFound
 	}
 	use = blocks[index]
-	for _, r := range rows[1:] {
-		for _, b := range decodeBlocks(r.Content) {
-			if b.Type == BlockToolResult && b.ToolUseID == use.ID {
-				return use, b, nil
-			}
+	// Some models give calls of one message the same id; their results come in the order of the calls.
+	before := 0
+	for _, b := range blocks[:index] {
+		if b.Type == BlockToolUse && b.ID == use.ID {
+			before++
 		}
 	}
-	return use, result, ErrNotFound
+	for rows = rows[1:]; ; {
+		for _, r := range rows {
+			seq = r.Seq
+			for _, b := range decodeBlocks(r.Content) {
+				switch {
+				case r.Role == "user" && b.Type == BlockText && strings.TrimSpace(b.Text) != "":
+					return use, result, ErrNotFound
+				case b.Type != BlockToolResult || b.ToolUseID != use.ID:
+				case before > 0:
+					before--
+				default:
+					return use, b, nil
+				}
+			}
+		}
+		if rows, err = s.messagesFrom(ctx, chat, seq+1); err != nil {
+			return use, result, err
+		}
+		if len(rows) == 0 {
+			return use, result, ErrNotFound
+		}
+	}
+}
+
+// messagesFrom reads a few messages: a result comes soon after its call, and those behind it may hold large images.
+func (s *Service) messagesFrom(ctx context.Context, chat string, seq int64) ([]db.AgentMessage, error) {
+	rows, err := s.d.Q.ListAgentMessagesFrom(ctx, db.ListAgentMessagesFromParams{ChatID: chat, Seq: seq, Limit: 4})
+	if err != nil {
+		return nil, ErrStorage
+	}
+	return rows, nil
 }
