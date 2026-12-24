@@ -27,6 +27,7 @@ func (f *diskPhoneFake) Storage(context.Context) (deviceapi.Storage, error) {
 }
 
 func TestPhoneDisk(t *testing.T) {
+	t.Parallel()
 	on := fleet.Device{Connected: true, Features: []string{deviceapi.FeatureStorage}}
 	for _, tc := range []struct {
 		name  string
@@ -63,6 +64,7 @@ func (f *diskDataFake) Usage(context.Context) (housekeeping.StorageUsage, error)
 }
 
 func TestDataDirIsReadOnceAndSummed(t *testing.T) {
+	t.Parallel()
 	f := &diskDataFake{u: housekeeping.StorageUsage{DiskTotal: 1000, DiskFree: 300, Parts: []housekeeping.StoragePart{{ID: "db", Bytes: 7}, {ID: "logs", Bytes: 3}, {ID: "odd", Bytes: -5}}}}
 	d, err := dataDir(f)(t.Context())
 	if err != nil || d != (diskuse.DataDir{Total: 1000, Free: 300, Bytes: 10}) || f.calls != 1 {

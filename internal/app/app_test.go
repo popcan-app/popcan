@@ -17,6 +17,7 @@ import (
 )
 
 func TestSetupFlowOverHTTP(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
@@ -81,6 +82,7 @@ func TestSetupFlowOverHTTP(t *testing.T) {
 }
 
 func TestDDNSIsOffByDefault(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	a, err := Build(t.Context(), config.Config{DataDir: dir, Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {

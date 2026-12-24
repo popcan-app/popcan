@@ -112,6 +112,7 @@ func (e *signInEnv) send(token, method, path, body string) (int, string) {
 }
 
 func TestGitAccess(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	_, token, err := e.a.Auth.CreateAPIToken(ctx, "Dev", []string{"*"})

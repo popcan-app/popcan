@@ -18,6 +18,7 @@ const (
 )
 
 func TestSkillMailFollowsAgentPolicies(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
@@ -90,6 +91,7 @@ func TestSkillMailFollowsAgentPolicies(t *testing.T) {
 }
 
 func TestSkillSMSFollowsAgentPolicies(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
@@ -114,6 +116,7 @@ func TestSkillSMSFollowsAgentPolicies(t *testing.T) {
 }
 
 func TestPickLine(t *testing.T) {
+	t.Parallel()
 	ov := numbers.NumbersOverview{Lines: []numbers.NumbersLine{
 		{ID: "l1", Number: "+15550100", Enabled: true, SMS: false},
 		{ID: "l2", Number: "+15550101", Enabled: true, SMS: true},

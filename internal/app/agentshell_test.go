@@ -16,6 +16,7 @@ import (
 )
 
 func TestTerminalRunsWhatTheCatalogLists(t *testing.T) {
+	t.Parallel()
 	m, _ := fleetDevice(t, deviceapi.FeatureLogs)
 	sm := slots.NewManager(nil, time.Now)
 	ws := work.New(work.Options{Slots: sm})
@@ -58,6 +59,7 @@ func TestTerminalRunsWhatTheCatalogLists(t *testing.T) {
 }
 
 func TestLsFollowsAgentData(t *testing.T) {
+	t.Parallel()
 	m, _ := fleetDevice(t)
 	sm := slots.NewManager(nil, time.Now)
 	ws := work.New(work.Options{Slots: sm})

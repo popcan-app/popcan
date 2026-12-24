@@ -149,6 +149,7 @@ func (x *tapApp) decide(id string, d inbox.Decision) {
 }
 
 func TestAWidgetPaysOnlyAfterTheOwnersWord(t *testing.T) {
+	t.Parallel()
 	x := newTapApp(t)
 	ctx := t.Context()
 	a := x.tap("face.buttons.0", widgets.OutcomeConfirm)
@@ -192,6 +193,7 @@ func TestAWidgetPaysOnlyAfterTheOwnersWord(t *testing.T) {
 }
 
 func TestThePaymentRequestShowsEveryValue(t *testing.T) {
+	t.Parallel()
 	x := newTapApp(t)
 	p, n := widgetPayments{on: onWidget, asks: x.a.Surfaces.Asks, in: x.a.Surfaces.Inbox}, 0
 	for params, shown := range map[string]bool{
@@ -215,6 +217,7 @@ func TestThePaymentRequestShowsEveryValue(t *testing.T) {
 }
 
 func TestNoWidgetRunPaysAroundTheRequest(t *testing.T) {
+	t.Parallel()
 	x := newTapApp(t)
 	ctx := t.Context()
 	for i, confirmed := range []string{"", "another", x.tree, "", "another", x.tree} {
@@ -246,6 +249,7 @@ func TestNoWidgetRunPaysAroundTheRequest(t *testing.T) {
 }
 
 func TestAWidgetTapFollowsItsRun(t *testing.T) {
+	t.Parallel()
 	x := newTapApp(t)
 	x.tap("blocks.0", widgets.OutcomeStarted)
 	a := x.tap("blocks.1", widgets.OutcomeStarted)
@@ -287,6 +291,7 @@ func (x *tapApp) orders() string {
 }
 
 func TestATapGoesOnWithTheRunThatWaited(t *testing.T) {
+	t.Parallel()
 	for name, yes := range map[string]bool{"allowed": true, "refused": false} {
 		t.Run(name, func(t *testing.T) {
 			x := newTapApp(t)
@@ -316,6 +321,7 @@ func TestATapGoesOnWithTheRunThatWaited(t *testing.T) {
 }
 
 func TestAutomaticPaymentsStartFromATap(t *testing.T) {
+	t.Parallel()
 	x := newTapApp(t)
 	x.pays = true
 	a := x.tap("blocks.2", widgets.OutcomeStarted)

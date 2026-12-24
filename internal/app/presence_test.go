@@ -13,6 +13,7 @@ import (
 )
 
 func TestMicroGSignerChange(t *testing.T) {
+	t.Parallel()
 	const (
 		spoofed = "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83"
 		real    = "4871ef537b081d9d6eae6aec353d7eac91df3a75c8485b3a3b6ffa49ce06c334"

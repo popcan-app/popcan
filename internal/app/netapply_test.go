@@ -20,6 +20,7 @@ import (
 )
 
 func TestLocalGuardCoversTheEgressNetwork(t *testing.T) {
+	t.Parallel()
 	addrs := func() ([]net.Addr, error) {
 		return []net.Addr{
 			&net.IPNet{IP: net.ParseIP("127.0.0.1"), Mask: net.CIDRMask(8, 32)},
@@ -44,6 +45,7 @@ func TestLocalGuardCoversTheEgressNetwork(t *testing.T) {
 }
 
 func TestNetApplyWiringSetsTheGuard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
@@ -57,6 +59,7 @@ func TestNetApplyWiringSetsTheGuard(t *testing.T) {
 }
 
 func TestSavedListsCheckTheHash(t *testing.T) {
+	t.Parallel()
 	dir := blocklist.Dir{Path: t.TempDir()}
 	l, err := blocklist.Parse(strings.NewReader("0.0.0.0 ads.example.com\n"))
 	if err != nil {
@@ -83,6 +86,7 @@ func TestSavedListsCheckTheHash(t *testing.T) {
 }
 
 func TestBuiltServerAppliesThePlan(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	cfg := config.Config{DataDir: t.TempDir(), Listen: ":0"}
 	db := storetest.In(t, cfg.DataDir)
@@ -119,6 +123,7 @@ func TestBuiltServerAppliesThePlan(t *testing.T) {
 }
 
 func TestAppliedPlanStaysQuiet(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	cfg := config.Config{DataDir: t.TempDir(), Listen: ":0"}
 	db := storetest.In(t, cfg.DataDir)
@@ -161,6 +166,7 @@ func TestAppliedPlanStaysQuiet(t *testing.T) {
 }
 
 func TestBuiltServerCapturesEveryAppByDefault(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	cfg := config.Config{DataDir: t.TempDir(), Listen: ":0"}
 	db := storetest.In(t, cfg.DataDir)

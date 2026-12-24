@@ -7,6 +7,7 @@ import (
 )
 
 func TestForgetAgentsDeletesSkillArtifacts(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	a := buildWithSkills(t)
 	arts := skills.SQLArtifacts(a.Store.Q)

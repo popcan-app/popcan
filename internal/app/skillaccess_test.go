@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/runs"
@@ -57,14 +57,7 @@ func newAccessEnv(t *testing.T) *accessEnv {
 	if _, err := a.Agents.Skills.Save(ctx, "parcel", scripthost.Files{"index.ts": parcelSkill}, "x", "Agent"); err != nil {
 		t.Fatal(err)
 	}
-	setup, err := a.Auth.NewSetupToken(ctx, auth.PurposeSetup, time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	owner, err := a.Auth.Setup(ctx, setup, "Owner", "correct horse battery", "")
-	if err != nil {
-		t.Fatal(err)
-	}
+	owner := apitest.SetUp(t, a.Store)
 	e := &accessEnv{t: t, a: a, srv: httptest.NewServer(a.Handler()), owner: owner, seen: map[string]bool{}}
 	t.Cleanup(e.srv.Close)
 	return e
@@ -157,6 +150,7 @@ func (e *accessEnv) runCount() int {
 }
 
 func TestWalletActionRunsOnlyApprovedCodeAsAnAgent(t *testing.T) {
+	t.Parallel()
 	e := newAccessEnv(t)
 	_ = e.a.Settings.Set(t.Context(), mail.KeyAgentRead, mail.ReadNothing)
 	_, writer := e.token("skills.write", "wallet.write")
@@ -178,6 +172,7 @@ func TestWalletActionRunsOnlyApprovedCodeAsAnAgent(t *testing.T) {
 }
 
 func TestWidgetActionRunsOnlyApprovedCodeAsAnAgent(t *testing.T) {
+	t.Parallel()
 	e := newAccessEnv(t)
 	_ = e.a.Settings.Set(t.Context(), mail.KeyAgentRead, mail.ReadNothing)
 	const path, body = "/api/v1/skills/parcel/functions/track/run", `{"source":"widget","waitMs":10000}`
@@ -203,6 +198,7 @@ func taskBody(ref, event string) string {
 }
 
 func TestTasksNeverWidenAToken(t *testing.T) {
+	t.Parallel()
 	e := newAccessEnv(t)
 	e.approve()
 	ctx := t.Context()
@@ -246,6 +242,7 @@ func TestTasksNeverWidenAToken(t *testing.T) {
 }
 
 func TestTokenTasksFollowTheTokensCurrentScopes(t *testing.T) {
+	t.Parallel()
 	e := newAccessEnv(t)
 	e.approve()
 	ctx := t.Context()
@@ -293,6 +290,7 @@ func TestTokenTasksFollowTheTokensCurrentScopes(t *testing.T) {
 }
 
 func TestRunsOfOthersStayPrivate(t *testing.T) {
+	t.Parallel()
 	e := newAccessEnv(t)
 	e.approve()
 	_ = e.a.Settings.Set(t.Context(), mail.KeyAgentRead, mail.ReadNothing)
@@ -358,6 +356,7 @@ func TestRunsOfOthersStayPrivate(t *testing.T) {
 }
 
 func TestSkillMailSendsOnlyFromMailboxesAgentsMayUse(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
@@ -409,6 +408,7 @@ func TestSkillMailSendsOnlyFromMailboxesAgentsMayUse(t *testing.T) {
 }
 
 func TestRefusedTokenTaskTellsTheOwner(t *testing.T) {
+	t.Parallel()
 	e := newAccessEnv(t)
 	e.approve()
 	ctx := t.Context()

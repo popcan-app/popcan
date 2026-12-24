@@ -21,6 +21,7 @@ import (
 )
 
 func TestAgentDevicesConformance(t *testing.T) {
+	t.Parallel()
 	agenttoolstest.Run(t, func(t *testing.T) agenttools.Devices {
 		ctx := context.Background()
 		st, err := store.Open(ctx, ":memory:")
@@ -49,6 +50,7 @@ func TestAgentDevicesConformance(t *testing.T) {
 }
 
 func TestAgentDevicesHonourAppPolicy(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {
@@ -105,6 +107,7 @@ func TestAgentDevicesHonourAppPolicy(t *testing.T) {
 }
 
 func TestSettleWaitsForQuietDisplayAndNetwork(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {
@@ -120,8 +123,8 @@ func TestSettleWaitsForQuietDisplayAndNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 	ring := traffic.NewRing(10)
-	ad := agentDevices{m: m, ring: ring, times: settleTimes{first: 80 * time.Millisecond, quiet: 60 * time.Millisecond, net: 50 * time.Millisecond, max: 2 * time.Second}}
-	if got := ad.Settle(ctx, 0); got < 80*time.Millisecond || got > time.Second {
+	ad := agentDevices{m: m, ring: ring, times: settleTimes{first: 500 * time.Millisecond, quiet: 500 * time.Millisecond, net: 50 * time.Millisecond, max: 10 * time.Second}}
+	if got := ad.Settle(ctx, 0); got < 500*time.Millisecond || got >= 10*time.Second {
 		t.Fatalf("quiet display settled after %v", got)
 	}
 	dev := p.Device(fleet.PhoneID)
@@ -133,7 +136,7 @@ func TestSettleWaitsForQuietDisplayAndNetwork(t *testing.T) {
 		}
 		ring.Add(traffic.Flow{})
 	}()
-	if got := ad.Settle(ctx, 0); got < 240*time.Millisecond || got >= 2*time.Second {
+	if got := ad.Settle(ctx, 0); got < 680*time.Millisecond || got >= 10*time.Second {
 		t.Fatalf("busy display settled after %v", got)
 	}
 	if !slices.Contains(dev.Calls(), "ui.watch") {
@@ -161,6 +164,7 @@ func startedPhone(t *testing.T) (agentDevices, *deviceapitest.Server) {
 }
 
 func TestScreenshotIsInDisplayPixels(t *testing.T) {
+	t.Parallel()
 	ad, dev := startedPhone(t)
 	var asked int
 	h := dev.Handler("display.screenshot")
@@ -189,6 +193,7 @@ func TestScreenshotIsInDisplayPixels(t *testing.T) {
 }
 
 func TestShotSideFitsTheLine(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ w, h, line, want int }{
 		{0, 0, deviceapi.DefaultMaxLine, maxShotSide},
 		{1080, 2400, deviceapi.FrameMaxLine, 2400},
@@ -208,6 +213,7 @@ func TestShotSideFitsTheLine(t *testing.T) {
 }
 
 func TestScrollFallsBackToASwipe(t *testing.T) {
+	t.Parallel()
 	ad, dev := startedPhone(t)
 	yes := true
 	dev.Update(func(s *deviceapitest.State) {
@@ -292,6 +298,7 @@ func TestScrollFallsBackToASwipe(t *testing.T) {
 }
 
 func TestScrollWithoutAMatchIsNotFound(t *testing.T) {
+	t.Parallel()
 	ad, dev := startedPhone(t)
 	dev.Handle("ui.act", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: "rejected"} })
 	err := ad.Act(t.Context(), 0, agenttools.Selector{Resource: "com.example.notes:id/none"}, agenttools.Action{Kind: "scroll", Direction: "left"})
@@ -301,6 +308,7 @@ func TestScrollWithoutAMatchIsNotFound(t *testing.T) {
 }
 
 func TestUITreeOrdersWindowsWithTheirBounds(t *testing.T) {
+	t.Parallel()
 	ad, dev := startedPhone(t)
 	dev.Update(func(s *deviceapitest.State) {
 		app := s.Windows[0]

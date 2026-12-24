@@ -31,6 +31,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/ai"
+	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/config"
@@ -137,13 +138,7 @@ func newSignInEnv(t *testing.T, opts ...Option) *signInEnv {
 		t.Fatal(err)
 	}
 	e.dev = e.a.fakePhone.Device(fleet.PhoneID)
-	link, err := e.a.Auth.NewSetupToken(ctx, auth.PurposeSetup, time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if e.owner, err = e.a.Auth.Setup(ctx, link, "Owner", "correct horse battery", ""); err != nil {
-		t.Fatal(err)
-	}
+	e.owner = apitest.SetUp(t, e.a.Store)
 	e.srv = httptest.NewServer(e.a.Handler())
 	t.Cleanup(e.srv.Close)
 	return e
@@ -289,6 +284,7 @@ It said {data.map((r) => r.said)}.
 `
 
 func TestTheValueIsNowhere(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	_ = e.a.Settings.Set(ctx, "privacy.agentData", "true")
@@ -740,6 +736,7 @@ func (e *signInEnv) blackAt(token, path string, at image.Point) bool {
 
 // An app may show a password on request. An agent that then changes a letter would read the rest of it.
 func TestAnEditedSecretStaysHidden(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	c := signin.Caller{Key: "agent:builtin", Reader: "agents"}
@@ -875,6 +872,7 @@ func (e *signInEnv) answer(id string, a signin.Answer) {
 }
 
 func TestAScheduledRunWaitsWithoutThePhone(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.waitingSkill()
@@ -934,6 +932,7 @@ func TestAScheduledRunWaitsWithoutThePhone(t *testing.T) {
 }
 
 func TestARunThatPaidOutsideAStepIsNotRepeated(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.waitingSkill()
@@ -961,6 +960,7 @@ func TestARunThatPaidOutsideAStepIsNotRepeated(t *testing.T) {
 }
 
 func TestAnAutonomousClientDoesNotWait(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	id, token, err := e.a.Auth.CreateAPIToken(ctx, "Cron", []string{"mcp.use", "devices.*"})
@@ -1019,6 +1019,7 @@ func (f *fakeChats) Send(_ context.Context, _, text string) (agent.Chat, error) 
 }
 
 func TestAScheduledChatGoesOnOnce(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	c := signin.Caller{Key: "agent:builtin", Reader: "agents", Chat: "chat_1", Unattended: true}
@@ -1047,6 +1048,7 @@ func TestAScheduledChatGoesOnOnce(t *testing.T) {
 }
 
 func TestTheOwnerAnswersInThePanel(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	tk, err := e.a.Surfaces.SignIn.Request(ctx, signin.Caller{Key: "agent:builtin", Reader: "agents"}, signin.Request{App: shopApp, Fields: []string{"password"}, Reason: "To read"})

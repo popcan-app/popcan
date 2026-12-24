@@ -20,6 +20,7 @@ import (
 )
 
 func TestMediaServedAndSwept(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
@@ -80,6 +81,7 @@ func TestMediaServedAndSwept(t *testing.T) {
 }
 
 func TestWidgetMakersHaveNames(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
@@ -114,6 +116,7 @@ func TestWidgetMakersHaveNames(t *testing.T) {
 }
 
 func TestAPictureASkillsDatabaseNamesIsInUse(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {

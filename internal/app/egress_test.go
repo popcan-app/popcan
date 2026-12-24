@@ -26,6 +26,7 @@ func (noTokens) Device(string) (string, bool) { return "", false }
 func (noTokens) Allowed(string, string) bool  { return false }
 
 func TestWireEgress(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
@@ -85,6 +86,7 @@ func TestWireEgress(t *testing.T) {
 }
 
 func TestServiceTimeCountsTheListsItRefreshed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
@@ -131,6 +133,7 @@ func TestServiceTimeCountsTheListsItRefreshed(t *testing.T) {
 }
 
 func TestTheOwnerSeesAListThatIsGone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
@@ -145,14 +148,6 @@ func TestTheOwnerSeesAListThatIsGone(t *testing.T) {
 		_, _ = io.WriteString(w, "0.0.0.0 bad.example.com\n")
 	}))
 	defer lists.Close()
-	a.wireEgress(ctx, EgressDeps{
-		Tokens:  noTokens{},
-		OnList:  recordBlocklist(ctx, a.Network),
-		sources: []blocklist.Source{{ID: "malware", URL: lists.URL}},
-		enabled: func(context.Context) []string { return []string{"malware"} },
-		client:  lists.Client(),
-		port:    -1,
-	})
 	malware := func() network.Blocklist {
 		t.Helper()
 		all, err := a.Network.Blocklists(ctx)
@@ -161,6 +156,20 @@ func TestTheOwnerSeesAListThatIsGone(t *testing.T) {
 		}
 		return all[slices.IndexFunc(all, func(l network.Blocklist) bool { return l.ID == "malware" })]
 	}
+	// The server's own fetcher is refused by loopbackOnly; it has to be done with the list before this one starts.
+	for end := time.Now().Add(20 * time.Second); malware().Error == ""; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the server did not try the list")
+		}
+	}
+	a.wireEgress(ctx, EgressDeps{
+		Tokens:  noTokens{},
+		OnList:  recordBlocklist(ctx, a.Network),
+		sources: []blocklist.Source{{ID: "malware", URL: lists.URL}},
+		enabled: func(context.Context) []string { return []string{"malware"} },
+		client:  lists.Client(),
+		port:    -1,
+	})
 	if _, err := a.refreshBlocklists(ctx); !errors.Is(err, errBlocklists) || malware().Error == "" {
 		t.Fatalf("%v %+v", err, malware())
 	}

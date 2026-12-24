@@ -50,6 +50,7 @@ func recordedCall(t *testing.T, a *App, id string) {
 
 // The whole way: a recording, the router, a model at home, the text, the webhook and who may read it.
 func TestCallsBecomeText(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	var mu sync.Mutex
 	var sent [][]byte
@@ -174,6 +175,7 @@ func TestCallsBecomeText(t *testing.T) {
 }
 
 func TestDeletingALineRemovesItsAudio(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	a, err := Build(context.Background(), config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {

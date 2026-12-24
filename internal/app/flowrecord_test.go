@@ -8,6 +8,7 @@ import (
 )
 
 func TestFlowRecordSketchesDecryptedBodies(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		f        traffic.Flow

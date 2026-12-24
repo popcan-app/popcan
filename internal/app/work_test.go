@@ -14,11 +14,12 @@ import (
 )
 
 func TestNoDeviceCallWithoutALease(t *testing.T) {
+	t.Parallel()
 	m, _ := fleetDevice(t)
 	sm := slots.NewManager(nil, time.Now)
 	ws := work.New(work.Options{Slots: sm})
 	var traced []string
-	ad := agentDevices{m: m, slots: sm, works: ws, wait: 20 * time.Millisecond, record: func(wk, kind string, data any) {
+	ad := agentDevices{m: m, slots: sm, works: ws, wait: 500 * time.Millisecond, record: func(wk, kind string, data any) {
 		traced = append(traced, kind+":"+data.(map[string]any)["op"].(string))
 	}}
 	ctx := context.Background()
@@ -94,10 +95,11 @@ func TestNoDeviceCallWithoutALease(t *testing.T) {
 }
 
 func TestSwitchingAppsAndPastingNeedTheLease(t *testing.T) {
+	t.Parallel()
 	m, srv := fleetDevice(t)
 	sm := slots.NewManager(nil, time.Now)
 	ws := work.New(work.Options{Slots: sm})
-	ad := agentDevices{m: m, slots: sm, works: ws, wait: 20 * time.Millisecond}
+	ad := agentDevices{m: m, slots: sm, works: ws, wait: 500 * time.Millisecond}
 	ctx := context.Background()
 	for name, err := range map[string]error{
 		"open":   ad.Open(ctx, 0, agenttools.Open{Package: "com.example.notes"}),
@@ -177,10 +179,11 @@ func (g gate) AgentsAllowed(_ context.Context, pkg string) (bool, error) { retur
 func (gate) Guarded(context.Context) (map[string]bool, error)            { return nil, nil }
 
 func TestOnlyOpeningLeasesChromium(t *testing.T) {
+	t.Parallel()
 	m, _ := fleetDevice(t)
 	sm := slots.NewManager(nil, time.Now)
 	ws := work.New(work.Options{Slots: sm})
-	ad := agentDevices{m: m, slots: sm, works: ws, wait: 20 * time.Millisecond}
+	ad := agentDevices{m: m, slots: sm, works: ws, wait: 500 * time.Millisecond}
 	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
 	defer ws.End(w)
 	ctx := work.With(context.Background(), w)

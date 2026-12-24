@@ -35,6 +35,7 @@ func (e *signInEnv) overview(token string) (apps.AppOverview, apps.AppRow) {
 }
 
 func TestTheAppsSectionFollowsTheWork(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	e.payingSkill()
 	e.dev.Update(func(s *deviceapitest.State) {
@@ -79,6 +80,7 @@ func TestTheAppsSectionFollowsTheWork(t *testing.T) {
 }
 
 func TestAHeldAppIsSeenAndWaits(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	if err := e.a.Workspaces.Refresh(t.Context()); err != nil {
 		t.Fatal(err)
@@ -110,6 +112,7 @@ func TestAHeldAppIsSeenAndWaits(t *testing.T) {
 }
 
 func TestAnInstallThatBeganDuringTheWaitKeepsAgentsOut(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	w, err := e.a.Works.Begin(work.KindMCP, "token:x", "Desk client", 0)
 	if err != nil {
@@ -124,6 +127,7 @@ func TestAnInstallThatBeganDuringTheWaitKeepsAgentsOut(t *testing.T) {
 }
 
 func TestAnAppTurnedOffIsShownAtOnce(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	e.dev.Update(func(s *deviceapitest.State) {
 		for i := range s.Packages {
@@ -142,6 +146,7 @@ func TestAnAppTurnedOffIsShownAtOnce(t *testing.T) {
 }
 
 func TestAStepThatWaitsKeepsTheAppItWasIn(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	if err := e.a.Workspaces.Refresh(t.Context()); err != nil {
 		t.Fatal(err)
@@ -166,6 +171,7 @@ func TestAStepThatWaitsKeepsTheAppItWasIn(t *testing.T) {
 }
 
 func TestTheOwnerCanKeepAgentsOutBeforeAnInstall(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	if code, body := e.send(e.owner, http.MethodPut, "/api/v1/apps/workspaces/com.example.later/rules", `{"act":"open","level":"never"}`); code != http.StatusOK {
 		t.Fatal(code, body)
@@ -176,6 +182,7 @@ func TestTheOwnerCanKeepAgentsOutBeforeAnInstall(t *testing.T) {
 }
 
 func TestOnlyTheOwnerChangesAnAppsRules(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	path := "/api/v1/apps/workspaces/" + ruledApp
 	_, all, _ := e.a.Auth.CreateAPIToken(t.Context(), "Dev", []string{"*"})
@@ -233,6 +240,7 @@ var appsOperations = [][2]string{
 }
 
 func TestWeakTokensStayOutOfTheAppsSection(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	_, lite := e.lite("Phone app", "*")
 	_, other, _ := e.a.Auth.CreateAPIToken(t.Context(), "Mail", []string{"inbox.read", "wallet.read"})
@@ -254,6 +262,7 @@ func TestWeakTokensStayOutOfTheAppsSection(t *testing.T) {
 }
 
 func TestAnUploadedFileGoesThroughTheServer(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	code, body := e.send(e.owner, http.MethodPost, "/api/v1/apps/files?name=a.apk&package=com.example.other", "any bytes")
 	if code != http.StatusOK || !strings.Contains(body, `"verdict":"other-app"`) {
@@ -279,6 +288,7 @@ func TestAnUploadedFileGoesThroughTheServer(t *testing.T) {
 }
 
 func TestCopiesAreRemembered(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	if err := e.a.Workspaces.Refresh(t.Context()); err != nil {
 		t.Fatal(err)

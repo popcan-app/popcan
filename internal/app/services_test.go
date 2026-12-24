@@ -67,6 +67,7 @@ func (e *signInEnv) agree(choices string) {
 }
 
 func TestNobodyButTheOwnerTurnsTheServicesOn(t *testing.T) {
+	t.Parallel()
 	e := servicesEnv(t)
 	ctx := t.Context()
 	for _, tool := range e.a.Agents.Box.List(toolbox.Caller{Kind: "agent", Can: func(string) bool { return true }}) {
@@ -152,6 +153,7 @@ func (p pagesOf) Navigate(context.Context, int, string, string) (agenttools.Navi
 }
 
 func TestTheOwnersGoogleSignInIsTheirsAlone(t *testing.T) {
+	t.Parallel()
 	e := servicesEnv(t)
 	ctx := t.Context()
 	e.agree(`{"service":"microg","on":true,"version":1},{"service":"store","on":false}`)
@@ -239,6 +241,7 @@ func TestTheOwnersGoogleSignInIsTheirsAlone(t *testing.T) {
 }
 
 func TestTheServicesComeBackWhenThePhoneLosesThem(t *testing.T) {
+	t.Parallel()
 	e := servicesEnv(t)
 	e.a.syncSlots(t.Context())
 	e.agree(`{"service":"microg","on":true,"version":1},{"service":"store","on":false}`)
@@ -250,6 +253,7 @@ func TestTheServicesComeBackWhenThePhoneLosesThem(t *testing.T) {
 }
 
 func TestOnlyTheOwnerTypesIntoGooglesSignIn(t *testing.T) {
+	t.Parallel()
 	e := servicesEnv(t)
 	ctx := t.Context()
 	e.agree(`{"service":"microg","on":true,"version":1},{"service":"store","on":false}`)
@@ -299,6 +303,7 @@ func TestOnlyTheOwnerTypesIntoGooglesSignIn(t *testing.T) {
 }
 
 func TestAnOpenStreamDoesNotTypeIntoTheOwnersSignIn(t *testing.T) {
+	t.Parallel()
 	e := servicesEnv(t)
 	ctx := t.Context()
 	e.agree(`{"service":"microg","on":true,"version":1},{"service":"store","on":false}`)

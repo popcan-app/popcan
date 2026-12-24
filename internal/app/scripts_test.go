@@ -62,6 +62,7 @@ func (e *awayEngine) Describe(ctx context.Context, f scripthost.Files, entry str
 }
 
 func TestStartDoesNotWaitForScripts(t *testing.T) {
+	t.Parallel()
 	for _, hang := range []bool{false, true} {
 		e := &awayEngine{Engine: runnertest.New(t), hang: hang, asked: make(chan struct{})}
 		a, err := Build(t.Context(), config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger(), WithScripts(e))
@@ -90,6 +91,7 @@ func TestStartDoesNotWaitForScripts(t *testing.T) {
 }
 
 func TestOnlyTheServerStartsAScriptContainer(t *testing.T) {
+	t.Parallel()
 	sock, err := os.MkdirTemp("", "pc")
 	if err != nil {
 		t.Fatal(err)

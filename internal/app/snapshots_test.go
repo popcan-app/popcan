@@ -80,6 +80,7 @@ func (f *snapFleet) Snapshots(context.Context) ([]devices.Snapshot, error) {
 }
 
 func TestOnlySnapshotsOfABackupCountAsItsOwn(t *testing.T) {
+	t.Parallel()
 	f := &snapFleet{list: []devices.Snapshot{{ID: "s-1", Name: "backup-bk_1"}, {ID: "s-2", Name: "backup-bk_12"}, {ID: "s-3", Name: "Before the trip"}}}
 	refs, err := snapshots{m: f}.Taken(t.Context(), "bk_1")
 	if err != nil || !slices.Equal(refs, []string{"s-1"}) {
@@ -92,6 +93,7 @@ func TestOnlySnapshotsOfABackupCountAsItsOwn(t *testing.T) {
 }
 
 func TestArchivesOfBackupsAreLookedAtAgainAfterAnError(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ fails, calls int }{{0, 1}, {1, 2}, {9, 3}} {
 		calls := 0
 		adoptBackups(t.Context(), func(context.Context) error {
@@ -110,6 +112,7 @@ func TestArchivesOfBackupsAreLookedAtAgainAfterAnError(t *testing.T) {
 }
 
 func TestSnapshotsStopAndStartRunningDevices(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID, Name: "Phone", State: devices.Stopped, Desired: "stopped"}}
 	s := snapshots{m: f, ready: time.Second}
@@ -151,6 +154,7 @@ func TestSnapshotsStopAndStartRunningDevices(t *testing.T) {
 }
 
 func TestBackupBeforeUpdateFollowsTheSetting(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {

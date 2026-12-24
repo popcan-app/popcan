@@ -88,6 +88,7 @@ func askCode(meta map[string]any) string {
 }
 
 func TestAPaymentIsConfirmedOnACard(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.payingSkill()
@@ -152,6 +153,7 @@ func TestAPaymentIsConfirmedOnACard(t *testing.T) {
 }
 
 func TestWhoGetsTheCodeOfAPayment(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.payingSkill()
@@ -192,6 +194,7 @@ func TestWhoGetsTheCodeOfAPayment(t *testing.T) {
 }
 
 func TestAutomaticPaymentsKeepToTheLimits(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.payingSkill()
@@ -242,6 +245,7 @@ func TestAutomaticPaymentsKeepToTheLimits(t *testing.T) {
 }
 
 func TestDeletesFollowTheSwitch(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.payingSkill()
@@ -289,6 +293,7 @@ func TestDeletesFollowTheSwitch(t *testing.T) {
 }
 
 func TestMissingParametersAreAskedOnACard(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	e.payingSkill()
 	_, token, _ := e.a.Auth.CreateAPIToken(t.Context(), "Claude", []string{"*"})
@@ -315,6 +320,7 @@ func TestMissingParametersAreAskedOnACard(t *testing.T) {
 }
 
 func TestOnlyTheOwnerChangesApprovals(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	_, token, _ := e.a.Auth.CreateAPIToken(t.Context(), "x", []string{"*"})
 	put := func(who, key, value string) int {
@@ -350,6 +356,7 @@ func TestOnlyTheOwnerChangesApprovals(t *testing.T) {
 }
 
 func TestAStepOfAScheduledChatWaitsForTheOwner(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	x := agentApprovals{in: e.a.Surfaces.Inbox, asks: e.a.Surfaces.Asks, works: e.a.Works}
 	w, err := e.a.Works.Begin(work.KindChat, "agent:builtin", "chat", 0)
@@ -380,6 +387,7 @@ func TestAStepOfAScheduledChatWaitsForTheOwner(t *testing.T) {
 }
 
 func TestMailNobodyAgreedToWaits(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	if _, err := e.a.Surfaces.Mail.Create(ctx, mail.MailAccountInput{
@@ -412,6 +420,7 @@ func waitsFor(out map[string]any) string {
 }
 
 func TestAWaitingRunNamesItsRequest(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.payingSkill()
@@ -452,6 +461,7 @@ func TestAWaitingRunNamesItsRequest(t *testing.T) {
 }
 
 func TestAWaitingRunNamesItsSignIn(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.waitingSkill()

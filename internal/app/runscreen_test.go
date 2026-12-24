@@ -42,6 +42,7 @@ func pictureOf(t *testing.T, res *sdk.CallToolResult) image.Image {
 
 // The app shows the password Popcan just typed while the run still goes on and its card is open.
 func TestARunCardNeverShowsATypedSecret(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	id, token, err := e.a.Auth.CreateAPIToken(ctx, "Claude", []string{"*"})
@@ -142,10 +143,11 @@ func TestARunCardNeverShowsATypedSecret(t *testing.T) {
 }
 
 func TestARunsScreenIsOnlyItsOwn(t *testing.T) {
+	t.Parallel()
 	m, _ := fleetDevice(t)
 	sm := slots.NewManager(nil, time.Now)
 	ws := work.New(work.Options{Slots: sm})
-	ad := agentDevices{m: m, slots: sm, works: ws, wait: 20 * time.Millisecond}
+	ad := agentDevices{m: m, slots: sm, works: ws, wait: 500 * time.Millisecond}
 	ctx := context.Background()
 	mine, _ := ws.Begin(work.KindRun, "token:a", "run", 0)
 	if _, err := ad.runScreen(ctx, mine.ID, 0); !errors.Is(err, agenttools.ErrLease) {

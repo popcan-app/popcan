@@ -53,6 +53,7 @@ func (e *signInEnv) allow(run string) {
 }
 
 func TestAnAppsRulesHoldForSkillRuns(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	e.payingSkill()
 	e.set("approvals.pays", "true")
@@ -83,6 +84,7 @@ func TestAnAppsRulesHoldForSkillRuns(t *testing.T) {
 }
 
 func TestAskingBeforeAnAppIsUsed(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	e.payingSkill()
 	e.rule(asks.Open, asks.AskMe)
@@ -97,6 +99,7 @@ func TestAskingBeforeAnAppIsUsed(t *testing.T) {
 }
 
 func TestATokenCannotChangeWhatAgentsMayDo(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	_, token, _ := e.a.Auth.CreateAPIToken(t.Context(), "x", []string{"*"})
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, e.srv.URL+"/api/v1/device/apps/"+ruledApp+"/policy", strings.NewReader(`{"agents":false}`))

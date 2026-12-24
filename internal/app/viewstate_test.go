@@ -10,6 +10,7 @@ import (
 )
 
 func TestATapOnAKeptValueIsDrawnWithoutARun(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx, ag := t.Context(), &e.a.Agents
 	ex, err := examples.Get("split-bill")

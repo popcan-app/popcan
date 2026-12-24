@@ -19,6 +19,7 @@ import (
 )
 
 func TestAClientsSmallDraftGoesToTheOwnerToo(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.payingSkill()
@@ -42,6 +43,7 @@ func TestAClientsSmallDraftGoesToTheOwnerToo(t *testing.T) {
 }
 
 func TestALiteTokenPlantsNoFunctionInTheWallet(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	e.payingSkill()
 	_, token := e.lite("Wallet app", "mcp.use", "wallet.read", "wallet.write")
@@ -91,6 +93,7 @@ func TestALiteTokenPlantsNoFunctionInTheWallet(t *testing.T) {
 }
 
 func TestAClientsChatPlantsNoPayment(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.payingSkill()
@@ -129,6 +132,7 @@ func TestAClientsChatPlantsNoPayment(t *testing.T) {
 }
 
 func TestCodesOfNotificationsStayOutOfAClientsChat(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	if _, err := e.a.Surfaces.Inbox.Notify(t.Context(), inbox.Notification{App: "com.bank.example", AppLabel: "Bank", Key: "k1", Title: "Your code is 482913", Body: "Never share it"}); err != nil {
 		t.Fatal(err)
@@ -145,6 +149,7 @@ func TestCodesOfNotificationsStayOutOfAClientsChat(t *testing.T) {
 }
 
 func TestOpenStreamsDoNotHoldTheServer(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	_, token := e.lite("Phone app", "*")
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")

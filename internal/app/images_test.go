@@ -25,6 +25,7 @@ func (k *keptImages) KeepImages(_ context.Context, refs []string) error {
 }
 
 func TestTheServerKeepsTheImagesItRuns(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	if err := e.a.keepImages(ctx); err != nil {

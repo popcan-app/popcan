@@ -30,6 +30,7 @@ func (f *fakeWalletRuns) Submit(_ context.Context, r runs.Request) (runs.SkillRu
 }
 
 func TestWalletRunner(t *testing.T) {
+	t.Parallel()
 	sk, rs := &fakeWalletSkills{}, &fakeWalletRuns{}
 	w := walletRunner{sk: sk, runs: rs}
 	if err := w.Run(t.Context(), wallet.ActRequest{Ref: "parkly#stop", Item: "wal_1", Action: "stop"}); err != nil {
@@ -58,6 +59,7 @@ type fakeDoer struct{ err error }
 func (f fakeDoer) Do(context.Context, func(*deviceapi.Client) error) error { return f.err }
 
 func TestWalletLauncherPassesDeviceErrors(t *testing.T) {
+	t.Parallel()
 	boom := errors.New("gone")
 	if err := (walletLauncher{m: fakeDoer{err: boom}}).LaunchApp(t.Context(), "com.example.app", 0); !errors.Is(err, boom) {
 		t.Fatal(err)

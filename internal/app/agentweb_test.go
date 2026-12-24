@@ -41,6 +41,7 @@ func fleetDevice(t *testing.T, features ...string) (*fleet.Manager, *deviceapite
 }
 
 func TestAgentWebOverFleet(t *testing.T) {
+	t.Parallel()
 	m, srv := fleetDevice(t, "web", "logs")
 	srv.Handle("web.pages", func(*deviceapitest.Call) (any, error) {
 		return map[string]any{"pages": []map[string]any{{"page": "chrome_devtools_remote/A1", "kind": "chromium", "title": "Shop\u202e", "url": "https://shop.example.com/", "display": 0, "visible": true}}}, nil
@@ -79,6 +80,7 @@ func TestAgentWebOverFleet(t *testing.T) {
 }
 
 func TestAgentWebNeedsFeatures(t *testing.T) {
+	t.Parallel()
 	m, _ := fleetDevice(t)
 	if _, err := webcontent.New(m).Pages(t.Context(), nil); !errors.Is(err, agenttools.ErrUnsupported) {
 		t.Fatal(err)
@@ -89,6 +91,7 @@ func TestAgentWebNeedsFeatures(t *testing.T) {
 }
 
 func TestAgentWebWiredInServer(t *testing.T) {
+	t.Parallel()
 	a, err := Build(context.Background(), config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
 		t.Fatal(err)

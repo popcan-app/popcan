@@ -22,6 +22,7 @@ import (
 )
 
 func TestAppDataLiveForAgentsAndSkills(t *testing.T) {
+	t.Parallel()
 	m, srv := fleetDevice(t)
 	db, err := deviceapitest.SQLite(
 		"CREATE TABLE session (user_id TEXT, token TEXT)",
@@ -81,6 +82,7 @@ func TestAppDataLiveForAgentsAndSkills(t *testing.T) {
 }
 
 func TestRunLeasesTakeAppDataApps(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {

@@ -15,6 +15,7 @@ import (
 )
 
 func TestChatWorkTakesTheChatsReportLevel(t *testing.T) {
+	t.Parallel()
 	a := &App{Works: work.New(work.Options{Slots: slots.NewManager(nil, time.Now)})}
 	for _, c := range []struct {
 		observe string
@@ -30,6 +31,7 @@ func TestChatWorkTakesTheChatsReportLevel(t *testing.T) {
 }
 
 func TestChatWorkLastsTheWholeTurn(t *testing.T) {
+	t.Parallel()
 	a := &App{Works: work.New(work.Options{Slots: slots.NewManager(nil, time.Now), Now: func() time.Time { return time.Unix(1, 0) }})}
 	ctx, done := a.chatWork(context.Background(), agent.Chat{Title: "c"})
 	w, _ := work.From(ctx)
@@ -48,12 +50,14 @@ func TestChatWorkLastsTheWholeTurn(t *testing.T) {
 }
 
 func TestAgentTrafficVisibleWithoutSettings(t *testing.T) {
+	t.Parallel()
 	if !(agentTraffic{Ring: traffic.NewRing(1)}).Visible(t.Context()) {
 		t.Fatal("hidden by default")
 	}
 }
 
 func TestARunBorrowedFromATurnOutlivesIt(t *testing.T) {
+	t.Parallel()
 	m := slots.NewManager(nil, time.Now)
 	m.DisplaysPresent([]int{0})
 	a := &App{Works: work.New(work.Options{Slots: m})}
@@ -77,6 +81,7 @@ func TestARunBorrowedFromATurnOutlivesIt(t *testing.T) {
 }
 
 func TestARunThatGoesOnKeepsTheWorkOfTheOneBeforeIt(t *testing.T) {
+	t.Parallel()
 	sm := slots.NewManager(nil, time.Now)
 	sm.DisplaysPresent([]int{0})
 	l := runLeases{works: work.New(work.Options{Slots: sm})}

@@ -11,6 +11,7 @@ import (
 )
 
 func TestAgentsReachThePublicInternetOnly(t *testing.T) {
+	t.Parallel()
 	ifaces := func() ([]net.Addr, error) {
 		return []net.Addr{&net.IPNet{IP: net.ParseIP("203.0.113.7"), Mask: net.CIDRMask(28, 32)}}, nil
 	}
@@ -34,6 +35,7 @@ func TestAgentsReachThePublicInternetOnly(t *testing.T) {
 }
 
 func TestExternalAgentsAreOffByDefault(t *testing.T) {
+	t.Parallel()
 	a, err := Build(t.Context(), config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
 		t.Fatal(err)

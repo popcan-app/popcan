@@ -36,6 +36,7 @@ import (
 )
 
 func TestAnAppForTheOwnerOnlyStartsNoHook(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	task := e.hookedSkill()["New order"]
@@ -95,6 +96,7 @@ func (e *signInEnv) payPage() (press func(key string) pages.PageAnswer) {
 }
 
 func TestAButtonOfAPageFollowsTheRulesOfTheApp(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	press := e.payPage()
 	e.rule(asks.Pay, asks.Never)
@@ -127,6 +129,7 @@ func TestAButtonOfAPageFollowsTheRulesOfTheApp(t *testing.T) {
 }
 
 func TestTheHistorySaysWhatBeganARun(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	e.set("approvals.pays", "true")
 	press := e.payPage()
@@ -166,6 +169,7 @@ func TestTheHistorySaysWhatBeganARun(t *testing.T) {
 }
 
 func TestARunIsNamedBeforeItActs(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	e.payingSkill()
 	if err := e.a.Workspaces.Refresh(t.Context()); err != nil {
@@ -184,6 +188,7 @@ func TestARunIsNamedBeforeItActs(t *testing.T) {
 }
 
 func TestARunWaitsForTheInstallOfItsApp(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	dev, _ := e.a.Agents.Devices.(agentDevices)
 	w, err := e.a.Works.Begin(work.KindRun, "task:t", "run", 0)
@@ -212,6 +217,7 @@ func TestARunWaitsForTheInstallOfItsApp(t *testing.T) {
 }
 
 func TestAnInstalledUpdateRunsItsHookOnTheApp(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	newer := deviceapi.Package{Package: shopApp, VersionName: "2.0", VersionCode: 2, Signers: []string{shopCert}, Enabled: true}
@@ -253,6 +259,7 @@ export const updated = fn({ why: "Look after an update", mutates: true, needs: N
 }
 
 func TestARuleChangedDuringTheWaitForThePhoneHolds(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	dev, _ := e.a.Agents.Devices.(agentDevices)
 	for name, act := range map[string]func(ctx context.Context) error{
@@ -288,6 +295,7 @@ func TestARuleChangedDuringTheWaitForThePhoneHolds(t *testing.T) {
 }
 
 func TestAMessageAboveItsLimitShowsAtTheApp(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	e.limit(sendlimits.SMS, "0")
 	files := scripthost.Files{"index.ts": `import { fn, sms } from "popcan"
@@ -315,6 +323,7 @@ export const tell = fn({ why: "Tell Ann", mutates: true, risk: ["sends"], needs:
 }
 
 func TestTwoLooksAtThePhoneMakeNoUpdateBackwards(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	task := e.hookedSkill()["Shop updated"]
@@ -355,6 +364,7 @@ func TestTwoLooksAtThePhoneMakeNoUpdateBackwards(t *testing.T) {
 }
 
 func TestRestoredFilesWaitForAnInstall(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
@@ -371,6 +381,7 @@ func TestRestoredFilesWaitForAnInstall(t *testing.T) {
 }
 
 func TestARestoredDatabaseInstallsNothing(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)

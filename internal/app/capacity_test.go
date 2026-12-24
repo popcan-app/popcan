@@ -9,6 +9,7 @@ import (
 )
 
 func TestParallelJobsFollowTheOwnersSettingAndThePhone(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	c := e.a.Capacity

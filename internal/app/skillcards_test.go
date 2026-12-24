@@ -19,6 +19,7 @@ import (
 )
 
 func TestSkillCards(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {

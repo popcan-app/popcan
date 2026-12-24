@@ -20,6 +20,7 @@ import (
 )
 
 func TestAgentPlatformWired(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := buildWithSkills(t)
 	srv := httptest.NewServer(a.Handler())
@@ -66,6 +67,7 @@ func TestAgentPlatformWired(t *testing.T) {
 }
 
 func TestAgentScheduleTellsTheOwner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {

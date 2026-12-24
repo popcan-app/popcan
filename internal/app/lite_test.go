@@ -56,6 +56,7 @@ var liteTools = []string{
 }
 
 func TestALiteTokenGetsEverydayToolsOnly(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.payingSkill()
@@ -132,6 +133,7 @@ func TestALiteTokenGetsEverydayToolsOnly(t *testing.T) {
 }
 
 func TestLiteToolsFollowTheScopes(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	e.payingSkill()
 	_, token := e.lite("Reader", "mcp.use", "wallet.read", "skills.run", "calendar.read")
@@ -147,6 +149,7 @@ func TestLiteToolsFollowTheScopes(t *testing.T) {
 }
 
 func TestALiteTokenCallsAnApprovedFunction(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	e.payingSkill()
 	e.set("approvals.auto", "false")
@@ -194,6 +197,7 @@ func TestALiteTokenCallsAnApprovedFunction(t *testing.T) {
 }
 
 func TestLiteCalendarContactsAndInbox(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	_, token := e.lite("Phone app", "*")
@@ -344,6 +348,7 @@ func (e *signInEnv) model() *fakeModel {
 }
 
 func TestAgentChatKeepsToItsToken(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	m := e.model()
@@ -407,6 +412,7 @@ func TestAgentChatKeepsToItsToken(t *testing.T) {
 }
 
 func TestAgentChatNeverRaisesRights(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.payingSkill()
@@ -452,6 +458,7 @@ func TestAgentChatNeverRaisesRights(t *testing.T) {
 }
 
 func TestAClientsRiskyStepWaitsForTheOwner(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.set("approvals.auto", "true")
@@ -481,6 +488,7 @@ func TestAClientsRiskyStepWaitsForTheOwner(t *testing.T) {
 }
 
 func TestAClientsDraftAlwaysGoesToTheOwner(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.set("approvals.auto", "true")
@@ -507,6 +515,7 @@ export const peek = fn({ why: "Look", needs: N }, () => { devices.tap({ x: 1, y:
 }
 
 func TestARevokedTokenStopsItsChat(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	m := e.model()
@@ -540,6 +549,7 @@ func TestARevokedTokenStopsItsChat(t *testing.T) {
 }
 
 func TestAClientsAgentKeepsItsOwnMemory(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	box := e.a.Agents.Box
 	can := func(string) bool { return true }
@@ -555,6 +565,7 @@ func TestAClientsAgentKeepsItsOwnMemory(t *testing.T) {
 }
 
 func TestALiteTokenReachesOnlyTheListedOperations(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	_, token := e.lite("Phone app", "*")
 	_, dev, _ := e.a.Auth.CreateAPIToken(t.Context(), "Dev", []string{"*"})

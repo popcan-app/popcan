@@ -81,6 +81,7 @@ func shopNotice(key, title, text string) deviceapi.Notification {
 }
 
 func TestANotificationStartsAHook(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	task := e.hookedSkill()["New order"]
@@ -123,6 +124,7 @@ func TestANotificationStartsAHook(t *testing.T) {
 }
 
 func TestTheOwnersOwnMessageStartsNoHook(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	task := e.hookedSkill()["New order"]
@@ -142,6 +144,7 @@ func TestTheOwnersOwnMessageStartsNoHook(t *testing.T) {
 }
 
 func TestAnUpdateStartsAHook(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	task := e.hookedSkill()["Shop updated"]
 	ps := func(name string, code int64) []deviceapi.Package {
@@ -162,6 +165,7 @@ func TestAnUpdateStartsAHook(t *testing.T) {
 }
 
 func TestARunWaitsWithoutThePhone(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.hookedSkill()
@@ -198,6 +202,7 @@ func TestARunWaitsWithoutThePhone(t *testing.T) {
 }
 
 func TestAtALimitOfOneAWaitingRunHoldsUpNoOtherRun(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.hookedSkill()
@@ -228,6 +233,7 @@ func TestAtALimitOfOneAWaitingRunHoldsUpNoOtherRun(t *testing.T) {
 }
 
 func TestAtALimitOfOneTheRunBackFromAWaitTakesItsUnitAfterThePhone(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.hookedSkill()
@@ -257,6 +263,7 @@ func TestAtALimitOfOneTheRunBackFromAWaitTakesItsUnitAfterThePhone(t *testing.T)
 }
 
 func TestOnlyAFewRunsWait(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		setting string
 		waits   int
@@ -291,6 +298,7 @@ func TestOnlyAFewRunsWait(t *testing.T) {
 }
 
 func TestThePromptFileIsTheTask(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	in := tasks.Input{Name: "Digest", Kind: tasks.KindAgent, Enabled: true, Cron: "0 9 * * *", Prompt: "Summarise"}
@@ -339,6 +347,7 @@ func TestThePromptFileIsTheTask(t *testing.T) {
 }
 
 func TestEarlyEventsWaitForTheTasks(t *testing.T) {
+	t.Parallel()
 	var g hookGate
 	n := 0
 	for range maxEarly + 10 {
@@ -406,6 +415,7 @@ func (e *signInEnv) letter(id, from, subject, text string) {
 }
 
 func TestAMailHookKeepsToWhatSkillsMayRead(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	task := e.mailHook(hooks.Filter{From: []string{"@example.org"}})
@@ -433,6 +443,7 @@ func TestAMailHookKeepsToWhatSkillsMayRead(t *testing.T) {
 }
 
 func TestAMailFromAnAddressOfTheOwnerStartsNothing(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	task := e.mailHook(hooks.Filter{From: []string{"@example.com"}})
@@ -454,6 +465,7 @@ func TestAMailFromAnAddressOfTheOwnerStartsNothing(t *testing.T) {
 }
 
 func TestTheSameWordsLaterAreAnotherNotification(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	f := &hooks.Filter{On: hooks.Notification, App: shopApp}
@@ -474,6 +486,7 @@ func TestTheSameWordsLaterAreAnotherNotification(t *testing.T) {
 }
 
 func TestAFloodFillsNoLog(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	say := e.a.hookNotice(t.Context(), &told{})
 	for range 50 {
@@ -485,6 +498,7 @@ func TestAFloodFillsNoLog(t *testing.T) {
 }
 
 func TestAMessageDecidesNoPaymentAndNoCode(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.payingSkill()
@@ -527,6 +541,7 @@ func TestAMessageDecidesNoPaymentAndNoCode(t *testing.T) {
 }
 
 func TestAWaitKnowsThatItHoldsThePhone(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	x := arrivals{a: e.a}

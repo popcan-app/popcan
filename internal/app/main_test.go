@@ -38,6 +38,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestTestsStayOnLoopback(t *testing.T) {
+	t.Parallel()
 	for _, s := range blocklistSources {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, s.URL, http.NoBody)
 		if err != nil {

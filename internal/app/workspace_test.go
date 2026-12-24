@@ -21,6 +21,7 @@ import (
 )
 
 func TestLayoutSkills(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {
@@ -66,6 +67,7 @@ func TestLayoutSkills(t *testing.T) {
 }
 
 func TestCardsNameWhatChanged(t *testing.T) {
+	t.Parallel()
 	for want, a := range map[string]skills.SkillApply{
 		"the skill shop":      {Slug: "shop", Modules: []string{"shop"}},
 		"the skill one":       {Modules: []string{"one"}},
@@ -81,6 +83,7 @@ func TestCardsNameWhatChanged(t *testing.T) {
 
 // TestBackgroundChatsGiveWay: repairs and scheduled chats edit in the background, a chat with the owner does not.
 func TestBackgroundChatsGiveWay(t *testing.T) {
+	t.Parallel()
 	a := &App{}
 	sk := skills.New(skills.MemoryRepo(time.Now), nil, noScripts{}, skills.Deps{}, time.Now)
 	for source, background := range map[string]bool{agent.SourceRepair: true, agent.SourceTask: true, agent.SourceChat: false} {
@@ -98,6 +101,7 @@ func TestBackgroundChatsGiveWay(t *testing.T) {
 
 // TestInstructionCards: instructions are in force once the owner answers, so the card says so and shows them first.
 func TestInstructionCards(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 )
 
 func TestAssistTargetIsTheSmallestElementUnderTheTap(t *testing.T) {
+	t.Parallel()
 	tree := deviceapi.Tree{Windows: []deviceapi.Window{
 		{WindowID: 1, Display: 0, Type: "application", Layer: 1, Package: "com.whatsapp", Nodes: []deviceapi.Node{
 			{Ref: "w1:0", Text: "Chat with Mom", Bounds: []int{0, 0, 1080, 2400}, Children: []deviceapi.Node{
@@ -29,6 +30,7 @@ func TestAssistTargetIsTheSmallestElementUnderTheTap(t *testing.T) {
 }
 
 func TestTheReaderReadsTheVisiblePage(t *testing.T) {
+	t.Parallel()
 	if _, ok := ReaderPick(nil); ok {
 		t.Fatal("picked a page from none")
 	}

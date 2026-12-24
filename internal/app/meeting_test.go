@@ -60,6 +60,7 @@ func (e *sendEnv) answering() map[string]tasks.Task {
 }
 
 func TestAHookSendsWithinTheLimits(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	ctx := t.Context()
 	task := e.answering()["Answer SMS"]
@@ -100,6 +101,7 @@ func TestAHookSendsWithinTheLimits(t *testing.T) {
 }
 
 func TestAMailHookSendsWithinTheLimits(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	ctx := t.Context()
 	task := e.answering()["Answer mail"]
@@ -145,6 +147,7 @@ export const harm = fn({ why: "Change them", mutates: true, needs: ["db:read:com
 `
 
 func TestAHookWritesAndTheViewsFollow(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	canary := canaryFiles(canarySkill)

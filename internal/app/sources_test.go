@@ -43,6 +43,7 @@ func waitUntil(t *testing.T, what string, f func() bool) {
 }
 
 func TestABrokenSourceIsRepairedOnlyWhileTheOverviewShowsIt(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	m := e.model()

@@ -182,6 +182,7 @@ func (e *sendEnv) do(who, method, path, body string) (int, string) {
 }
 
 func TestARunAboveTheLimitWaitsAndGoesOnOnce(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	e.limit(sendlimits.SMS, "2")
 	ctx := t.Context()
@@ -210,6 +211,7 @@ func TestARunAboveTheLimitWaitsAndGoesOnOnce(t *testing.T) {
 }
 
 func TestOneYesSendsOneOfTwoEqualMessages(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	e.limit(sendlimits.SMS, "0")
 	r := e.run(t.Context(), "text", map[string]any{"texts": []string{"hi", "hi", "hi"}}, "")
@@ -226,6 +228,7 @@ func TestOneYesSendsOneOfTwoEqualMessages(t *testing.T) {
 }
 
 func TestCatchingTheWaitingSendsNothing(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	e.limit(sendlimits.SMS, "0")
 	r := e.run(t.Context(), "stubborn", map[string]any{"texts": []string{"a", "b", "c"}}, "")
@@ -235,6 +238,7 @@ func TestCatchingTheWaitingSendsNothing(t *testing.T) {
 }
 
 func TestANoEndsTheRun(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	e.limit(sendlimits.SMS, "1")
 	r := e.run(t.Context(), "text", map[string]any{"texts": []string{"a", "b", "c"}}, "")
@@ -255,6 +259,7 @@ func (e *sendEnv) settledAfter(id string) runs.SkillRun {
 }
 
 func TestAStepThatAlreadySentKeepsTheRestForTheOwner(t *testing.T) {
+	t.Parallel()
 	for _, fn := range []string{"burst", "bare"} {
 		t.Run(fn, func(t *testing.T) {
 			e := newSendEnv(t)
@@ -281,6 +286,7 @@ func TestAStepThatAlreadySentKeepsTheRestForTheOwner(t *testing.T) {
 }
 
 func TestAYesToTheRunLiftsNoLimit(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	e.set("approvals.auto", "false")
 	e.limit(sendlimits.SMS, "1")
@@ -298,6 +304,7 @@ func TestAYesToTheRunLiftsNoLimit(t *testing.T) {
 }
 
 func TestADirectSendGoesOutWithinTheLimits(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	id, token, err := e.a.Auth.CreateAPIToken(t.Context(), "Claude", []string{"*"})
 	if err != nil {
@@ -351,6 +358,7 @@ func TestADirectSendGoesOutWithinTheLimits(t *testing.T) {
 }
 
 func TestMailCountsItsRecipients(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	ctx := t.Context()
 	srv, box := mailboxtest.SMTPServer(t, "alex", "secret")
@@ -377,6 +385,7 @@ func TestMailCountsItsRecipients(t *testing.T) {
 }
 
 func TestATaskHasItsOwnLimits(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	ctx := t.Context()
 	owner := auth.Principal{Kind: "owner"}
@@ -427,6 +436,7 @@ func TestATaskHasItsOwnLimits(t *testing.T) {
 }
 
 func TestOnlyTheOwnerSetsSendingLimits(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	ctx := t.Context()
 	_, token, _ := e.a.Auth.CreateAPIToken(ctx, "x", []string{"*"})
@@ -475,6 +485,7 @@ func TestOnlyTheOwnerSetsSendingLimits(t *testing.T) {
 }
 
 func TestAClientIsToldWhyTheRunWaits(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	e.limit(sendlimits.SMS, "0")
 	_, token, _ := e.a.Auth.CreateAPIToken(t.Context(), "Claude", []string{"*"})
@@ -500,6 +511,7 @@ func TestAClientIsToldWhyTheRunWaits(t *testing.T) {
 }
 
 func TestNobodyButTheOwnerMakesATaskWithLimits(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	ctx := t.Context()
 	args := func(extra string) string {

@@ -17,6 +17,7 @@ import (
 )
 
 func TestMailImagesRefusePrivateAndOddURLs(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/redirect":
@@ -54,6 +55,7 @@ func TestMailImagesRefusePrivateAndOddURLs(t *testing.T) {
 }
 
 func TestBridgeCollectsCodes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
@@ -70,6 +72,7 @@ func TestBridgeCollectsCodes(t *testing.T) {
 }
 
 func TestMailApprovalsReachInbox(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {

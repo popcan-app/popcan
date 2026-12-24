@@ -52,6 +52,7 @@ func (e *signInEnv) declare(files scripthost.Files) {
 }
 
 func TestAnApprovedDeclarationTakesEffect(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.declare(declaredFiles)
@@ -105,6 +106,7 @@ func TestAnApprovedDeclarationTakesEffect(t *testing.T) {
 }
 
 func TestDeclaredBackup(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.declare(declaredFiles)
@@ -174,6 +176,7 @@ func TestDeclaredBackup(t *testing.T) {
 }
 
 func TestWhyANetworkBlocks(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		state string
 		says  string
@@ -204,6 +207,7 @@ func (e *signInEnv) contents() map[string]backup.BackupContent {
 }
 
 func TestADatabaseOfAnAppIsCopiedWhole(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	e.declare(declaredFiles)
 	e.approve(declaredShop)
@@ -225,6 +229,7 @@ func TestADatabaseOfAnAppIsCopiedWhole(t *testing.T) {
 }
 
 func TestAFileOfAnUnsignedAppStaysHere(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	e.declare(declaredFiles)
 	e.approve(declaredShop)
@@ -250,6 +255,7 @@ func TestAFileOfAnUnsignedAppStaysHere(t *testing.T) {
 }
 
 func TestDeclaredLimitsHoldFromTheStart(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	e.declare(declaredFiles)
 	e.approve(declaredShop)
@@ -261,6 +267,7 @@ func TestDeclaredLimitsHoldFromTheStart(t *testing.T) {
 }
 
 func TestRestoringAppFilesBacksOff(t *testing.T) {
+	t.Parallel()
 	d := appRestoreEvery
 	for range 20 {
 		d = nextRestoreTry(d, errOtherSigner)

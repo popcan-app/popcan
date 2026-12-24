@@ -16,6 +16,7 @@ import (
 )
 
 func TestServiceTimeDexopt(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
 	ctx := t.Context()
 	out, err := e.a.upkeepDexopt(ctx)
@@ -78,6 +79,7 @@ func TestServiceTimeDexopt(t *testing.T) {
 }
 
 func TestServiceTimeCancelsACompilationWithAnUnknownEnd(t *testing.T) {
+	t.Parallel()
 	lost := func(h deviceapitest.Handler) deviceapitest.Handler {
 		return func(c *deviceapitest.Call) (any, error) {
 			if _, err := h(c); err != nil {
@@ -134,6 +136,7 @@ func TestServiceTimeCancelsACompilationWithAnUnknownEnd(t *testing.T) {
 }
 
 func TestCompilationLeavesRoomForThePhoneImage(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		left  time.Duration
 		image bool
@@ -158,6 +161,7 @@ func TestCompilationLeavesRoomForThePhoneImage(t *testing.T) {
 }
 
 func TestServiceTimePhoneImage(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	out, err := e.a.upkeepPhoneImage(ctx)
@@ -186,6 +190,7 @@ func TestServiceTimePhoneImage(t *testing.T) {
 }
 
 func TestServiceTimeWindowFollowsSettings(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	for k, v := range map[string]string{"upkeep.every": "weekly", "upkeep.day": "wed", "upkeep.start": "22:30", "upkeep.hours": "4", "server.timeZone": "Asia/Tokyo"} {
@@ -203,6 +208,7 @@ func TestServiceTimeWindowFollowsSettings(t *testing.T) {
 }
 
 func TestTheEndOfTheWindowDoesNotRollBackAGoodUpdate(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx, cancel := upkeep.JobContext(t.Context(), time.Hour, false)
 	defer cancel()
@@ -220,6 +226,7 @@ func TestTheEndOfTheWindowDoesNotRollBackAGoodUpdate(t *testing.T) {
 func withUpkeepPoll(d time.Duration) Option { return func(a *App) { a.upkeepPoll = d } }
 
 func TestThePhoneRestartsOnlyWhenNobodyUsesIt(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
 	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0042", true)
 	stop := e.a.Fleet.Watch()
@@ -242,6 +249,7 @@ func TestThePhoneRestartsOnlyWhenNobodyUsesIt(t *testing.T) {
 }
 
 func TestAScheduledPassWaitsForAPhoneThatIsStarting(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	e.until("the phone is ready", e.a.Fleet.Ready)
@@ -264,6 +272,7 @@ func TestAScheduledPassWaitsForAPhoneThatIsStarting(t *testing.T) {
 }
 
 func TestAutomaticInstallsFollowServiceTime(t *testing.T) {
+	t.Parallel()
 	e := storeEnv(t, withUpkeepPoll(time.Millisecond))
 	ctx := t.Context()
 	s := e.mcp(e.fullToken("*"))
@@ -307,6 +316,7 @@ func TestAutomaticInstallsFollowServiceTime(t *testing.T) {
 }
 
 func TestTheAppsJobIsSkippedWhileThePhoneIsOff(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
 	ctx := t.Context()
 	if err := e.a.Fleet.Stop(ctx); err != nil {
@@ -318,6 +328,7 @@ func TestTheAppsJobIsSkippedWhileThePhoneIsOff(t *testing.T) {
 }
 
 func TestAppUpdatesAreReadOnceThePhoneIsUp(t *testing.T) {
+	t.Parallel()
 	var ready bool
 	checks, waits := 0, 0
 	tick := make(chan time.Time)
@@ -345,6 +356,7 @@ func TestAppUpdatesAreReadOnceThePhoneIsUp(t *testing.T) {
 }
 
 func TestServiceTimeCleansUp(t *testing.T) {
+	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
 	p := filepath.Join(e.dir, "logs", "old.log")

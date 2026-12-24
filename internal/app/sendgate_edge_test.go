@@ -38,6 +38,7 @@ func (e *sendEnv) mailbox() (string, *mailboxtest.SMTP) {
 }
 
 func TestANoHoldsForTheWholeRun(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	ctx := t.Context()
 	e.limit(sendlimits.SMS, "0")
@@ -61,6 +62,7 @@ func TestANoHoldsForTheWholeRun(t *testing.T) {
 }
 
 func TestNothingIsLostWhenManyRunsWait(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	e.limit(sendlimits.SMS, "0")
 	for i := range 23 {
@@ -75,6 +77,7 @@ func TestNothingIsLostWhenManyRunsWait(t *testing.T) {
 }
 
 func TestATaskLimitHoldsWhenTheChatCannotBeRead(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	ctx := t.Context()
 	if err := e.a.Surfaces.SendLimits.SetTask(ctx, "task_x", sendlimits.SendLimitSet{SMS: sendlimits.SendLimits{Day: new(0)}}); err != nil {
@@ -95,6 +98,7 @@ func TestATaskLimitHoldsWhenTheChatCannotBeRead(t *testing.T) {
 }
 
 func TestARecordNamesTheTokenWhenTheClientLeft(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	id, _, err := e.a.Auth.CreateAPIToken(t.Context(), "Claude", []string{"*"})
 	if err != nil {
@@ -109,6 +113,7 @@ func TestARecordNamesTheTokenWhenTheClientLeft(t *testing.T) {
 }
 
 func TestARecipientNamedTwiceCountsOnce(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	acc, box := e.mailbox()
 	_, token, _ := e.a.Auth.CreateAPIToken(t.Context(), "x", []string{"*"})
@@ -124,6 +129,7 @@ func TestARecipientNamedTwiceCountsOnce(t *testing.T) {
 }
 
 func TestAnUnknownOutcomeIsNotCalledUnsent(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	_, token, _ := e.a.Auth.CreateAPIToken(t.Context(), "x", []string{"*"})
 	for _, cause := range []error{telephony.ErrUnsure, telephony.ErrPartial} {
@@ -144,6 +150,7 @@ func TestAnUnknownOutcomeIsNotCalledUnsent(t *testing.T) {
 }
 
 func TestManyDirectSendsAtOnce(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	acc, box := e.mailbox()
 	_, token, _ := e.a.Auth.CreateAPIToken(t.Context(), "x", []string{"*"})
@@ -169,6 +176,7 @@ func TestManyDirectSendsAtOnce(t *testing.T) {
 }
 
 func TestChosenPoliciesStillDecide(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	_, token, _ := e.a.Auth.CreateAPIToken(t.Context(), "x", []string{"*"})
 	send := func() (int, string) {
@@ -186,6 +194,7 @@ func TestChosenPoliciesStillDecide(t *testing.T) {
 }
 
 func TestAWidgetButtonKeepsToTheLimits(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	e.limit(sendlimits.SMS, "0")
 	c, b := e.do(e.owner, http.MethodPost, "/api/v1/skills/texts/functions/text/run", `{"params":{"texts":["a"]},"source":"widget"}`)
@@ -199,6 +208,7 @@ func TestAWidgetButtonKeepsToTheLimits(t *testing.T) {
 }
 
 func TestAChatOnSomebodyElsesWordNeverSendsAlone(t *testing.T) {
+	t.Parallel()
 	e := newSendEnv(t)
 	ctx := t.Context()
 	client := chatref.With(ctx, chatref.Ref{Chat: "chat_1", Client: "tok_phone"})

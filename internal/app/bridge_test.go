@@ -39,6 +39,7 @@ func notifications(t *testing.T, a *App) []inbox.InboxItem {
 }
 
 func TestBridgePostsNotificationsOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := bridgeApp(t)
 	b := &bridge{a: a, now: time.Now}
@@ -67,6 +68,7 @@ func TestBridgePostsNotificationsOnce(t *testing.T) {
 }
 
 func TestBridgeDedupSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := bridgeApp(t)
 	n := deviceapi.Notification{Key: "k1", Package: "com.example.bank", AppLabel: "Bank", Title: "Payment", Text: "12.00 paid"}
@@ -91,6 +93,7 @@ func TestBridgeDedupSurvivesRestart(t *testing.T) {
 }
 
 func TestBridgeRetriesAFailedPost(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := bridgeApp(t)
 	b := &bridge{a: a, now: time.Now}
@@ -120,6 +123,7 @@ func TestBridgeRetriesAFailedPost(t *testing.T) {
 }
 
 func TestBridgeKeepsDoneWithoutSeenRecords(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := bridgeApp(t)
 	b := &bridge{a: a, now: time.Now}
@@ -142,6 +146,7 @@ func TestBridgeKeepsDoneWithoutSeenRecords(t *testing.T) {
 }
 
 func TestBridgeFreshness(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1_800_000_000, 0)
 	b := &bridge{now: func() time.Time { return now }}
 	for _, tc := range []struct {
@@ -163,6 +168,7 @@ func TestBridgeFreshness(t *testing.T) {
 }
 
 func TestBridgeResyncSkipsOldCodes(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	a := bridgeApp(t)
 	f := withFakeFleet(t, a, func() deviceapitest.State {
@@ -188,6 +194,7 @@ func TestBridgeResyncSkipsOldCodes(t *testing.T) {
 }
 
 func TestBridgeLongAndSpacedKeys(t *testing.T) {
+	t.Parallel()
 	long := "0|com.example.chat|7|" + strings.Repeat("tag", 100) + "|10071"
 	for _, key := range []string{long, "0|com.example.chat|7|a  tag\twith spaces|10071"} {
 		t.Run(key[:30], func(t *testing.T) {
@@ -232,6 +239,7 @@ func TestBridgeLongAndSpacedKeys(t *testing.T) {
 }
 
 func TestActionGoneKeepsTheItem(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	a := bridgeApp(t)
 	f := withFakeFleet(t, a, nil)
@@ -285,6 +293,7 @@ func note(key, title string) deviceapi.Notification {
 }
 
 func TestBridgeResyncAfterLostEvents(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	a := bridgeApp(t)
 	f := withFakeFleet(t, a, noNotifications)
@@ -344,6 +353,7 @@ func TestBridgeResyncAfterLostEvents(t *testing.T) {
 }
 
 func TestReplyStartsTheDevice(t *testing.T) {
+	t.Parallel()
 	const key = "0|com.example.notes|1|null|10071"
 	for _, tc := range []struct {
 		name    string
@@ -393,6 +403,7 @@ func TestReplyStartsTheDevice(t *testing.T) {
 }
 
 func TestOpenGoneNotificationLaunchesTheApp(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := bridgeApp(t)
 	f := withFakeFleet(t, a, noNotifications)

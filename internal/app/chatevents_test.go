@@ -15,6 +15,7 @@ import (
 )
 
 func TestAnInboxRequestRingsItsChat(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {

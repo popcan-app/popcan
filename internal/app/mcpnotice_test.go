@@ -10,6 +10,7 @@ import (
 )
 
 func TestTheInboxSaysWhichMCPServerWantsASignIn(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {

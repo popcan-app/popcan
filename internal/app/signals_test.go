@@ -17,6 +17,7 @@ import (
 )
 
 func TestMailCodeReachesTheWaitingWorkWithoutPush(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
@@ -55,6 +56,7 @@ func TestMailCodeReachesTheWaitingWorkWithoutPush(t *testing.T) {
 }
 
 func TestNotificationCodesBecomeSignals(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {
@@ -75,6 +77,7 @@ func TestNotificationCodesBecomeSignals(t *testing.T) {
 }
 
 func TestCodeAccessFollowsTheOwnersSettings(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, err := Build(ctx, config.Config{DataDir: t.TempDir(), Listen: ":0"}, ":memory:", store.NopLogger())
 	if err != nil {

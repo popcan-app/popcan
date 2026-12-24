@@ -68,6 +68,7 @@ func (e *signInEnv) fullToken(scopes ...string) string {
 func (e *signInEnv) asked() []deviceapitest.StoreInstall { return e.dev.State().Store.Installs }
 
 func TestAnAgentInstallsFromTheStoreInSightOfTheOwner(t *testing.T) {
+	t.Parallel()
 	e := storeEnv(t)
 	ctx := t.Context()
 	s := e.mcp(e.fullToken("*"))
@@ -117,6 +118,7 @@ func TestAnAgentInstallsFromTheStoreInSightOfTheOwner(t *testing.T) {
 }
 
 func TestWhatNoAgentInstalls(t *testing.T) {
+	t.Parallel()
 	e := storeEnv(t)
 	ctx := t.Context()
 	full := e.mcp(e.fullToken("*"))
@@ -191,6 +193,7 @@ func TestWhatNoAgentInstalls(t *testing.T) {
 }
 
 func TestNobodyButTheOwnerChoosesHowTheStoreAsksGoogle(t *testing.T) {
+	t.Parallel()
 	e := storeEnv(t)
 	tok := e.fullToken("*")
 	for _, c := range [][3]string{
@@ -209,6 +212,7 @@ func TestNobodyButTheOwnerChoosesHowTheStoreAsksGoogle(t *testing.T) {
 }
 
 func TestNobodyButTheOwnerTouchesTheStoresWindow(t *testing.T) {
+	t.Parallel()
 	e := storeEnv(t)
 	ctx := t.Context()
 	e.a.syncSlots(ctx)
@@ -237,6 +241,7 @@ func TestNobodyButTheOwnerTouchesTheStoresWindow(t *testing.T) {
 }
 
 func TestTheSignInOfTheStoreIsPrivate(t *testing.T) {
+	t.Parallel()
 	e := storeEnv(t)
 	e.dev.Update(func(s *deviceapitest.State) { s.Store.Action = deviceapi.StoreSignIn })
 	code, b := e.ask(e.owner, http.MethodPost, "/api/v1/device/store-access", `{"mode":"manual"}`)
@@ -265,6 +270,7 @@ func TestTheSignInOfTheStoreIsPrivate(t *testing.T) {
 }
 
 func TestAnAppHasUpdatesFromOneOriginOnly(t *testing.T) {
+	t.Parallel()
 	e := storeEnv(t)
 	s := e.mcp(e.fullToken("*"))
 	if res, j := e.call(s, "store_install", map[string]any{"source": "play", "id": newsApp}); res.IsError {
@@ -292,6 +298,7 @@ func TestAnAppHasUpdatesFromOneOriginOnly(t *testing.T) {
 }
 
 func TestATokenInstallsByTheSameRulesAsATool(t *testing.T) {
+	t.Parallel()
 	e := storeEnv(t)
 	if code, b := e.ask(e.fullToken("*"), http.MethodPost, "/api/v1/apps/store/play/install", `{"id":"`+newsApp+`"}`); code != http.StatusOK {
 		t.Fatal(code, b)
@@ -303,6 +310,7 @@ func TestATokenInstallsByTheSameRulesAsATool(t *testing.T) {
 }
 
 func TestThePhoneStaysOnForADownload(t *testing.T) {
+	t.Parallel()
 	e := storeEnv(t)
 	e.dev.Update(func(s *deviceapitest.State) { s.Store.Hold = deviceapi.StageDownloading })
 	e.until("nothing holds the phone", func() bool { return e.a.phoneUses() == 0 })

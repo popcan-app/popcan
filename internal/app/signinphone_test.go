@@ -53,6 +53,7 @@ func shopPhone(st *deviceapitest.State) {
 }
 
 func TestFillOnlyWhereItBelongs(t *testing.T) {
+	t.Parallel()
 	page := func(c fillCase, url string, fields ...deviceapi.WebField) {
 		c.t.Place = signin.Place{Site: "shop.example"}
 		c.st.Tasks = []deviceapi.Task{{Package: agenttools.Browser}}
@@ -196,6 +197,7 @@ func TestFillOnlyWhereItBelongs(t *testing.T) {
 }
 
 func TestFillRace(t *testing.T) {
+	t.Parallel()
 	ad, dev := startedPhone(t)
 	dev.Update(shopPhone)
 	dev.Handle("ui.act", func(c *deviceapitest.Call) (any, error) {
@@ -224,6 +226,7 @@ func TestFillRace(t *testing.T) {
 }
 
 func TestSignInPhoneApp(t *testing.T) {
+	t.Parallel()
 	ad, dev := startedPhone(t)
 	dev.Update(shopPhone)
 	p := signInPhone{ad}

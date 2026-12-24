@@ -15,6 +15,7 @@ import (
 )
 
 func TestHostLANLeavesTheEgressNetworkOut(t *testing.T) {
+	t.Parallel()
 	ifaces := func() ([]routing.Iface, error) {
 		return []routing.Iface{
 			{Name: "eth0", Up: true, Prefixes: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24"), netip.MustParsePrefix("172.30.0.0/16")}},
@@ -33,6 +34,7 @@ func TestHostLANLeavesTheEgressNetworkOut(t *testing.T) {
 }
 
 func TestIPNets(t *testing.T) {
+	t.Parallel()
 	got := ipNets([]net.Addr{
 		&net.IPNet{IP: net.ParseIP("192.168.1.20"), Mask: net.CIDRMask(120, 128)},
 		&net.IPNet{IP: net.ParseIP("fd00::7"), Mask: net.CIDRMask(64, 128)},
@@ -48,6 +50,7 @@ func TestIPNets(t *testing.T) {
 }
 
 func TestInContainer(t *testing.T) {
+	t.Parallel()
 	seen := func(want string) func(string) (os.FileInfo, error) {
 		return func(name string) (os.FileInfo, error) {
 			if name == want {
@@ -62,6 +65,7 @@ func TestInContainer(t *testing.T) {
 }
 
 func TestWatchLANKicksOnChange(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	current := []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}
 	lan := func(context.Context) []netip.Prefix {
