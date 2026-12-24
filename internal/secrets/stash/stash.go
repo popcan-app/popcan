@@ -9,10 +9,14 @@ import (
 )
 
 type Store struct {
-	v *vault.Service
+	v    *vault.Service
+	each bool
 }
 
 func New(v *vault.Service) *Store { return &Store{v: v} }
+
+// NewShown is New for values that are shown to a person: the history notes every read.
+func NewShown(v *vault.Service) *Store { return &Store{v: v, each: true} }
 
 func actor(a secrets.Actor) vault.StashActor {
 	if a.Kind == "" {
@@ -75,11 +79,23 @@ func (s *Store) Put(ctx context.Context, id string, sec secrets.Secret) (string,
 }
 
 func (s *Store) Value(ctx context.Context, id, reader string) (string, error) {
-	v, err := s.v.ReadFor(ctx, id, reader)
+	read := s.v.ReadFor
+	if s.each {
+		read = s.readEach
+	}
+	v, err := read(ctx, id, reader)
 	if err != nil {
 		return "", mapErr(err)
 	}
 	return v, nil
+}
+
+func (s *Store) readEach(ctx context.Context, id, reader string) (string, error) {
+	e, err := s.v.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return s.v.Resolve(ctx, e.Slug, vault.StashActor{Kind: "task", Name: reader})
 }
 
 func (s *Store) Delete(ctx context.Context, id string) error {

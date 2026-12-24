@@ -2770,7 +2770,7 @@ Decided by the agent while making the server do less in the background.
 
 - **One package names what outgoing connections may reach** (`internal/dialguard`): `Public`, `Network`, `Home` and `Near`. A client picks one of them instead of writing its own rule. No policy reaches cloud metadata, link-local, multicast or broadcast addresses, also not through NAT64.
 - **App update sources are public addresses only**, as the npm registry is, also after a redirect. A repository on the owner's own network is therefore refused; it can come back as a mark on the source, as `private` does for MCP servers.
-- **A feature's own reads are noted once a day.** Mail, numbers, calls and VPN exits sign in with a Stash entry every few minutes, which filled the 100 places of its history. The first read of a day by each feature stays; every read by a skill, an agent, a client or the owner is still noted.
+- **A feature's own reads are noted once a day.** Mail, numbers, calls and VPN exits sign in with a Stash entry every few minutes, which filled the 100 places of its history. The first read of a day by each feature stays; every read by a skill, an agent, a client or the owner is still noted, also the codes Wallet shows.
 - **Loops look at the last reading of the phone** (`fleet.Seen`), which one pass renews every 10 s and every event of the engine at once. The API still asks the engine.
 - **Counters are stored in one transaction, all or none**, and a sync of the phone's calendar writes only what changed; its `updated` counts changes, not events seen.
 

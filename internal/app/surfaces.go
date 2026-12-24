@@ -86,7 +86,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		a.Network.SetSecrets(stash.New(a.Surfaces.Stash))
 	}
 	a.Surfaces.Wallet = wallet.New(a.Store, now)
-	a.Surfaces.Wallet.SetSecrets(stash.New(a.Surfaces.Stash))
+	a.Surfaces.Wallet.SetSecrets(stash.NewShown(a.Surfaces.Stash))
 	wallet.Register(a.API, a.Surfaces.Wallet, wallet.Auth{SignIns: a.Auth, Now: now, Window: func(ctx context.Context) time.Duration {
 		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
 	}})
