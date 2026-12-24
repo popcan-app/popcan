@@ -588,6 +588,10 @@ export type MessageKey =
   | "agentp.mcpServers.oauth.client.set"
   | "agentp.mcpServers.oauth.client.title"
   | "agentp.mcpServers.oauth.client.withSecret"
+  | "agentp.mcpServers.oauth.confirm.action"
+  | "agentp.mcpServers.oauth.confirm.text"
+  | "agentp.mcpServers.oauth.confirm.title"
+  | "agentp.mcpServers.oauth.confirm.withSecret"
   | "agentp.mcpServers.oauth.failed"
   | "agentp.mcpServers.oauth.finishing"
   | "agentp.mcpServers.oauth.leftAt"
@@ -7186,6 +7190,8 @@ export interface MessageArgs {
   "agentp.mcpServers.error": { error: string | number }
   "agentp.mcpServers.oauth.client.intro": { address: string | number }
   "agentp.mcpServers.oauth.client.withSecret": { id: string | number }
+  "agentp.mcpServers.oauth.confirm.text": { provider: string | number; server: string | number }
+  "agentp.mcpServers.oauth.confirm.withSecret": { provider: string | number; server: string | number }
   "agentp.mcpServers.oauth.leftAt": { provider: string | number }
   "agentp.mcpServers.oauth.refusedAddress": { address: string | number }
   "agentp.mcpServers.oauth.state.again": { provider: string | number }

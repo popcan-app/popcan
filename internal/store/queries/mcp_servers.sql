@@ -51,8 +51,8 @@ SELECT * FROM mcp_server_oauth WHERE server_id = ?;
 SELECT * FROM mcp_server_oauth;
 
 -- name: PutMCPServerOAuth :exec
-INSERT INTO mcp_server_oauth (server_id, state, client_kind, client_id, client_method, client_issuer, client_redirect, client_expires, issuer, token_url, revoke_url, resource, scope, wanted, expires_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO mcp_server_oauth (server_id, state, client_kind, client_id, client_method, client_issuer, client_redirect, client_expires, issuer, token_url, revoke_url, resource, scope, wanted, expires_at, left_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (server_id) DO UPDATE SET
   state = excluded.state,
   client_kind = excluded.client_kind,
@@ -67,4 +67,5 @@ ON CONFLICT (server_id) DO UPDATE SET
   resource = excluded.resource,
   scope = excluded.scope,
   wanted = excluded.wanted,
-  expires_at = excluded.expires_at;
+  expires_at = excluded.expires_at,
+  left_at = excluded.left_at;

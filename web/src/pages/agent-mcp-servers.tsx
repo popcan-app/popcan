@@ -1,4 +1,6 @@
 import {
+  AlertDialog,
+  AlertDialogContent,
   Button,
   Dialog,
   DialogContent,
@@ -51,7 +53,7 @@ import {
   type ServerDraft,
   type ServerReach,
 } from "./agent-mcp-servers-model"
-import { mayOpen, MCP_SIGN_IN_PATH, problemKey, returnsHere, signInStateKey } from "./mcp-sign-in-model"
+import { confirmKey, mayOpen, MCP_SIGN_IN_PATH, problemKey, returnsHere, signInStateKey } from "./mcp-sign-in-model"
 
 const errText = (err: unknown) => {
   const key = problemKey(err)
@@ -325,8 +327,13 @@ function SignInRows({
   const [editing, setEditing] = useState(false)
   const here = returnsHere(window.location)
   const address = returnAddress()
-  const open = async () => {
-    const { url } = await mcpServerSignIn({ id: server.id })
+  const [provider, setProvider] = useState<string>()
+  const open = async (agreed?: string) => {
+    const { url, provider: named } = await mcpServerSignIn({ id: server.id }, { provider: agreed })
+    if (!url) {
+      setProvider(named)
+      return
+    }
     if (!mayOpen(url)) throw new Error(t("agentp.mcpServers.failure.url"))
     window.location.assign(url)
   }
@@ -388,6 +395,18 @@ function SignInRows({
           />
         </DialogContent>
       </Dialog>
+      <AlertDialog open={provider !== undefined} onOpenChange={(on) => !on && setProvider(undefined)}>
+        {provider !== undefined && (
+          <AlertDialogContent
+            {...kitProps.alertDialogContent}
+            tone="primary"
+            title={t("agentp.mcpServers.oauth.confirm.title")}
+            description={t(confirmKey(signIn), { server: server.name, provider })}
+            confirmLabel={t("agentp.mcpServers.oauth.confirm.action")}
+            onConfirm={() => act(open(provider))}
+          />
+        )}
+      </AlertDialog>
     </>
   )
 }

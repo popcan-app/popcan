@@ -65,11 +65,7 @@ type removedOut struct {
 	}
 }
 
-type signInOut struct {
-	Body struct {
-		URL string `json:"url"`
-	}
-}
+type signInOut struct{ Body SignInStart }
 
 func Register(s *api.Server, svc *Service) {
 	tags := []string{"MCP servers"}
@@ -140,22 +136,23 @@ func Register(s *api.Server, svc *Service) {
 			out.Body.SignInLeftAt = left
 			return out, nil
 		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-server-sign-in", Method: http.MethodPost, Path: "/api/v1/agent/mcp-servers/{id}/sign-in", Summary: "Start an OAuth sign-in: answers the provider's address to open in this browser (the owner's panel session only)", Tags: tags}, "settings.write"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-server-sign-in", Method: http.MethodPost, Path: "/api/v1/agent/mcp-servers/{id}/sign-in", Summary: "Start an OAuth sign-in: answers the provider the MCP server names and, once the owner agreed to it, the address to open in this browser (the owner's panel session only)", Tags: tags}, "settings.write"),
 		func(ctx context.Context, in *struct {
-			ID string `path:"id" maxLength:"40"`
+			ID   string `path:"id" maxLength:"40"`
+			Body struct {
+				Provider string `json:"provider,omitempty" maxLength:"2048" doc:"The provider the owner agreed to, as the first answer named it; not needed for one the owner has signed in at"`
+			}
 		},
 		) (*signInOut, error) {
 			r, err := panelSession(ctx)
 			if err != nil {
 				return nil, err
 			}
-			to, err := svc.BeginSignIn(ctx, in.ID, r.Session, r.Origin())
+			start, err := svc.BeginSignIn(ctx, in.ID, r.Session, r.Origin(), in.Body.Provider)
 			if err != nil {
 				return nil, signInErr(err)
 			}
-			out := &signInOut{}
-			out.Body.URL = to
-			return out, nil
+			return &signInOut{Body: start}, nil
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-server-sign-in-finish", Method: http.MethodPost, Path: "/api/v1/agent/mcp-servers/sign-in/finish", Summary: "Finish an OAuth sign-in with what the provider sent the browser back with (the panel session that started it only)", Tags: tags}, "settings.write"),
 		func(ctx context.Context, in *struct {

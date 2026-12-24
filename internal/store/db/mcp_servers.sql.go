@@ -68,7 +68,7 @@ func (q *Queries) GetMCPServer(ctx context.Context, id string) (McpServer, error
 }
 
 const getMCPServerOAuth = `-- name: GetMCPServerOAuth :one
-SELECT server_id, state, client_kind, client_id, client_method, client_issuer, client_redirect, client_expires, issuer, token_url, revoke_url, resource, scope, wanted, expires_at FROM mcp_server_oauth WHERE server_id = ?
+SELECT server_id, state, client_kind, client_id, client_method, client_issuer, client_redirect, client_expires, issuer, token_url, revoke_url, resource, scope, wanted, expires_at, left_at FROM mcp_server_oauth WHERE server_id = ?
 `
 
 func (q *Queries) GetMCPServerOAuth(ctx context.Context, serverID string) (McpServerOauth, error) {
@@ -90,6 +90,7 @@ func (q *Queries) GetMCPServerOAuth(ctx context.Context, serverID string) (McpSe
 		&i.Scope,
 		&i.Wanted,
 		&i.ExpiresAt,
+		&i.LeftAt,
 	)
 	return i, err
 }
@@ -167,7 +168,7 @@ func (q *Queries) ListAllMCPServerTools(ctx context.Context) ([]McpServerTool, e
 }
 
 const listMCPServerOAuth = `-- name: ListMCPServerOAuth :many
-SELECT server_id, state, client_kind, client_id, client_method, client_issuer, client_redirect, client_expires, issuer, token_url, revoke_url, resource, scope, wanted, expires_at FROM mcp_server_oauth
+SELECT server_id, state, client_kind, client_id, client_method, client_issuer, client_redirect, client_expires, issuer, token_url, revoke_url, resource, scope, wanted, expires_at, left_at FROM mcp_server_oauth
 `
 
 func (q *Queries) ListMCPServerOAuth(ctx context.Context) ([]McpServerOauth, error) {
@@ -195,6 +196,7 @@ func (q *Queries) ListMCPServerOAuth(ctx context.Context) ([]McpServerOauth, err
 			&i.Scope,
 			&i.Wanted,
 			&i.ExpiresAt,
+			&i.LeftAt,
 		); err != nil {
 			return nil, err
 		}
@@ -288,8 +290,8 @@ func (q *Queries) ListMCPServers(ctx context.Context) ([]McpServer, error) {
 }
 
 const putMCPServerOAuth = `-- name: PutMCPServerOAuth :exec
-INSERT INTO mcp_server_oauth (server_id, state, client_kind, client_id, client_method, client_issuer, client_redirect, client_expires, issuer, token_url, revoke_url, resource, scope, wanted, expires_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO mcp_server_oauth (server_id, state, client_kind, client_id, client_method, client_issuer, client_redirect, client_expires, issuer, token_url, revoke_url, resource, scope, wanted, expires_at, left_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (server_id) DO UPDATE SET
   state = excluded.state,
   client_kind = excluded.client_kind,
@@ -304,7 +306,8 @@ ON CONFLICT (server_id) DO UPDATE SET
   resource = excluded.resource,
   scope = excluded.scope,
   wanted = excluded.wanted,
-  expires_at = excluded.expires_at
+  expires_at = excluded.expires_at,
+  left_at = excluded.left_at
 `
 
 type PutMCPServerOAuthParams struct {
@@ -323,6 +326,7 @@ type PutMCPServerOAuthParams struct {
 	Scope          string
 	Wanted         string
 	ExpiresAt      int64
+	LeftAt         string
 }
 
 func (q *Queries) PutMCPServerOAuth(ctx context.Context, arg PutMCPServerOAuthParams) error {
@@ -342,6 +346,7 @@ func (q *Queries) PutMCPServerOAuth(ctx context.Context, arg PutMCPServerOAuthPa
 		arg.Scope,
 		arg.Wanted,
 		arg.ExpiresAt,
+		arg.LeftAt,
 	)
 	return err
 }

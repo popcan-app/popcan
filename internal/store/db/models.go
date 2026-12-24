@@ -768,6 +768,7 @@ type McpServerOauth struct {
 	Scope          string
 	Wanted         string
 	ExpiresAt      int64
+	LeftAt         string
 }
 
 type McpServerTool struct {

@@ -1,6 +1,7 @@
 package mcpclient_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -11,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -273,13 +275,22 @@ func (w *world) add(in mcpclient.NewServer) mcpclient.ExternalServer {
 	return s
 }
 
+// start agrees to whatever provider the server names.
+func (w *world) start(id, origin string) (mcpclient.SignInStart, error) {
+	got, err := w.svc.BeginSignIn(w.t.Context(), id, owner, origin, "")
+	if err != nil || got.URL != "" {
+		return got, err
+	}
+	return w.svc.BeginSignIn(w.t.Context(), id, owner, origin, got.Provider)
+}
+
 func (w *world) begin(id, origin string) url.Values {
 	w.t.Helper()
-	to, err := w.svc.BeginSignIn(w.t.Context(), id, owner, origin)
+	to, err := w.start(id, origin)
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	u, err := url.Parse(to)
+	u, err := url.Parse(to.URL)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -408,7 +419,7 @@ func TestOnlyTheSessionThatStartedFinishes(t *testing.T) {
 	if _, err := w.svc.FinishSignIn(t.Context(), owner, late); code(err) != mcpclient.ProblemState {
 		t.Fatalf("a late answer: %v", err)
 	}
-	if _, err := w.svc.BeginSignIn(t.Context(), s.ID, "", panel); !errors.Is(err, mcpclient.ErrInvalid) {
+	if _, err := w.svc.BeginSignIn(t.Context(), s.ID, "", panel, ""); !errors.Is(err, mcpclient.ErrInvalid) {
 		t.Fatalf("started without a session: %v", err)
 	}
 }
@@ -494,7 +505,7 @@ func TestDiscoveryRefusals(t *testing.T) {
 			w := newWorld(t)
 			s := w.add(mcpclient.NewServer{})
 			w.set(func() { tc.change(w) })
-			_, err := w.svc.BeginSignIn(t.Context(), s.ID, owner, panel)
+			_, err := w.start(s.ID, panel)
 			if err == nil || code(err) != tc.code || tc.err != nil && !errors.Is(err, tc.err) {
 				t.Fatalf("err = %v (%s)", err, code(err))
 			}
@@ -515,11 +526,11 @@ func TestAPrivateServerReachesOnlyItself(t *testing.T) {
 		w.challenge = ""
 		w.resource["resource"], w.resource["authorization_servers"] = nas+"/mcp", []string{"https://home.example"}
 	})
-	if _, err := w.svc.BeginSignIn(t.Context(), s.ID, owner, panel); !errors.Is(err, mcpclient.ErrAddress) {
+	if _, err := w.start(s.ID, panel); !errors.Is(err, mcpclient.ErrAddress) {
 		t.Fatalf("another host at home: %v", err)
 	}
 	w.set(func() { w.resource["authorization_servers"] = []string{nas + ":8443"} })
-	if _, err := w.svc.BeginSignIn(t.Context(), s.ID, owner, panel); !errors.Is(err, mcpclient.ErrURL) {
+	if _, err := w.start(s.ID, panel); !errors.Is(err, mcpclient.ErrURL) {
 		t.Fatalf("another port of the same host: %v", err)
 	}
 	w.set(func() { w.resource["authorization_servers"], w.meta = []string{nas}, w.issuer(nas) })
@@ -552,7 +563,7 @@ func TestWhoPopcanSaysItIs(t *testing.T) {
 			t.Fatal("the client secret was returned")
 		}
 		w.set(func() { w.resource["authorization_servers"] = []string{"https://evil.example"} })
-		if _, err := w.svc.BeginSignIn(t.Context(), s.ID, owner, panel); code(err) != mcpclient.ProblemIssuerChanged {
+		if _, err := w.start(s.ID, panel); code(err) != mcpclient.ProblemIssuerChanged {
 			t.Fatalf("another provider got the typed client: %v", err)
 		}
 	})
@@ -614,7 +625,7 @@ func TestWhoPopcanSaysItIs(t *testing.T) {
 	t.Run("not over plain http", func(t *testing.T) {
 		w := newWorld(t)
 		s := w.add(mcpclient.NewServer{})
-		if _, err := w.svc.BeginSignIn(t.Context(), s.ID, owner, "http://192.168.1.5:8080"); code(err) != mcpclient.ProblemPanel || len(w.hits) != 0 {
+		if _, err := w.svc.BeginSignIn(t.Context(), s.ID, owner, "http://192.168.1.5:8080", ""); code(err) != mcpclient.ProblemPanel || len(w.hits) != 0 {
 			t.Fatalf("%v, %v", err, w.hits)
 		}
 	})
@@ -735,6 +746,9 @@ func TestAnAccessTokenTheServerRefuses(t *testing.T) {
 			t.Fatalf("err = %v", err)
 		}
 	}
+	if got := w.revoked(); !slices.Equal(got, []string{"refresh_token refresh-token-3", "access_token access-token-3"}) {
+		t.Fatalf("the dropped tokens stay good: %v", got)
+	}
 	if s, _ = w.svc.Get(t.Context(), s.ID); s.SignIn.State != mcpclient.SignInAgain || w.grants("refresh_token") != 2 || len(w.notices) != 1 {
 		t.Fatalf("%+v, %d renewals, %v", s.SignIn, w.grants("refresh_token"), w.notices)
 	}
@@ -807,19 +821,25 @@ func TestRedirectsCarryNothing(t *testing.T) {
 	}
 }
 
-func TestRemovalTakesTheSignInBack(t *testing.T) {
-	w := newWorld(t)
-	s := w.signedIn()
-	if left, err := w.svc.Delete(t.Context(), s.ID); err != nil || left != "" || w.keys.Len() != 0 {
-		t.Fatalf("left %q, %v, %d secrets", left, err, w.keys.Len())
-	}
+func (w *world) revoked() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	var got []string
 	for _, f := range w.forms {
 		if f.Get("path") == "/revoke" {
 			got = append(got, f.Get("token_type_hint")+" "+f.Get("token"))
 		}
 	}
-	if !slices.Equal(got, []string{"refresh_token refresh-token-1", "access_token access-token-1"}) {
+	return got
+}
+
+func TestRemovalTakesTheSignInBack(t *testing.T) {
+	w := newWorld(t)
+	s := w.signedIn()
+	if left, err := w.svc.Delete(t.Context(), s.ID); err != nil || left != "" || w.keys.Len() != 0 {
+		t.Fatalf("left %q, %v, %d secrets", left, err, w.keys.Len())
+	}
+	if got := w.revoked(); !slices.Equal(got, []string{"refresh_token refresh-token-1", "access_token access-token-1"}) {
 		t.Fatalf("revoked %v", got)
 	}
 	w = newWorld(t)
@@ -856,5 +876,345 @@ func TestStashLostTheTokens(t *testing.T) {
 	}
 	if _, err := w.call(); !errors.Is(err, mcpclient.ErrSignIn) {
 		t.Fatal(err)
+	}
+}
+
+func TestNothingGoesToAProviderTheOwnerHasNotSeen(t *testing.T) {
+	w := newWorld(t)
+	evil := func() {
+		w.resource["authorization_servers"], w.meta = []string{"https://evil.example"}, w.issuer("https://evil.example")
+	}
+	s := w.add(mcpclient.NewServer{ClientID: "typed", ClientSecret: "typed-secret"})
+	w.set(evil)
+	for _, agreed := range []string{"", "https://auth.example"} {
+		got, err := w.svc.BeginSignIn(t.Context(), s.ID, owner, panel, agreed)
+		if err != nil || got.URL != "" || got.Provider != "https://evil.example" {
+			t.Fatalf("agreed to %q: %+v, %v", agreed, got, err)
+		}
+	}
+	if s, _ = w.svc.Get(t.Context(), s.ID); s.SignIn.Waiting || len(w.basics) != 0 {
+		t.Fatalf("%+v, %v", s.SignIn, w.basics)
+	}
+	w.set(func() {
+		w.resource["authorization_servers"], w.meta = []string{"https://auth.example"}, w.issuer("https://auth.example")
+	})
+	if _, err := w.svc.FinishSignIn(t.Context(), owner, w.grant(w.begin(s.ID, panel))); err != nil || len(w.basics) != 1 {
+		t.Fatal(err, w.basics)
+	}
+	if got, err := w.svc.BeginSignIn(t.Context(), s.ID, owner, panel, ""); err != nil || got.URL == "" {
+		t.Fatalf("asked about a known provider again: %+v, %v", got, err)
+	}
+	if _, err := w.svc.SetClient(t.Context(), s.ID, "typed", "typed-secret"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := w.svc.BeginSignIn(t.Context(), s.ID, owner, panel, ""); err != nil || got.URL != "" {
+		t.Fatalf("a new secret went without a question: %+v, %v", got, err)
+	}
+
+	w = newWorld(t)
+	s = w.signedIn()
+	w.set(evil)
+	if got, err := w.svc.BeginSignIn(t.Context(), s.ID, owner, panel, ""); err != nil || got.URL != "" || len(w.regs) != 1 {
+		t.Fatalf("registered at a new provider unasked: %+v, %v, %d", got, err, len(w.regs))
+	}
+}
+
+func TestDroppedTokensThatStayGoodAreNamedOnRemoval(t *testing.T) {
+	refuse := func(rw http.ResponseWriter, _ *http.Request) bool {
+		http.Error(rw, "no", http.StatusUnauthorized)
+		return true
+	}
+	noRevoke := func(rw http.ResponseWriter, form url.Values) bool {
+		if form.Get("path") != "/revoke" {
+			return false
+		}
+		http.Error(rw, "busy", http.StatusServiceUnavailable)
+		return true
+	}
+	for name, tc := range map[string]struct {
+		do   func(w *world, s mcpclient.ExternalServer)
+		left string
+	}{
+		"revoked": {func(w *world, _ mcpclient.ExternalServer) {
+			w.set(func() { w.mcpHook = refuse })
+			_, _ = w.call()
+		}, ""},
+		"not confirmed": {func(w *world, _ mcpclient.ExternalServer) {
+			w.set(func() { w.mcpHook, w.tokenHook = refuse, noRevoke })
+			_, _ = w.call()
+			w.set(func() { w.tokenHook = nil })
+		}, "auth.example"},
+		"not confirmed, then signed in again": {func(w *world, s mcpclient.ExternalServer) {
+			w.set(func() { w.mcpHook, w.tokenHook = refuse, noRevoke })
+			_, _ = w.call()
+			w.set(func() { w.mcpHook, w.tokenHook = nil, nil })
+			if _, err := w.svc.FinishSignIn(w.t.Context(), owner, w.grant(w.begin(s.ID, panel))); err != nil {
+				w.t.Fatal(err)
+			}
+		}, "auth.example"},
+		"another client, not confirmed": {func(w *world, s mcpclient.ExternalServer) {
+			w.set(func() { w.tokenHook = noRevoke })
+			if _, err := w.svc.SetClient(w.t.Context(), s.ID, "typed", ""); err != nil {
+				w.t.Fatal(err)
+			}
+			w.set(func() { w.tokenHook = nil })
+		}, "auth.example"},
+		"wiped from Stash": {func(w *world, _ mcpclient.ExternalServer) {
+			_ = w.keys.Delete(w.t.Context(), "sec1")
+			_, _ = w.call()
+		}, "auth.example"},
+		"wiped from Stash, unnoticed": {func(w *world, _ mcpclient.ExternalServer) {
+			_ = w.keys.Delete(w.t.Context(), "sec1")
+		}, "auth.example"},
+		"ended by the provider": {func(w *world, _ mcpclient.ExternalServer) {
+			w.later(2 * time.Hour)
+			w.set(func() { w.refresh, w.tokenHook = map[string]bool{}, noRevoke })
+			_, _ = w.call()
+		}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			s := w.signedIn()
+			tc.do(w, s)
+			if left, err := w.svc.Delete(t.Context(), s.ID); err != nil || left != tc.left {
+				t.Fatalf("left %q, %v", left, err)
+			}
+		})
+	}
+}
+
+func TestSigningInAgainLosesNoToken(t *testing.T) {
+	w := newWorld(t)
+	s := w.signedIn()
+	for range 2 {
+		if _, err := w.svc.FinishSignIn(t.Context(), owner, w.grant(w.begin(s.ID, panel))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := w.revoked(); len(got) != 0 {
+		t.Fatalf("a provider that ends the whole grant would end the new sign-in: %v", got)
+	}
+	if left, err := w.svc.Delete(t.Context(), s.ID); err != nil || left != "" {
+		t.Fatalf("left %q, %v", left, err)
+	}
+	if got := w.revoked(); !slices.Equal(got, []string{"refresh_token refresh-token-3", "access_token access-token-3", " refresh-token-1", " refresh-token-2"}) {
+		t.Fatalf("revoked %v", got)
+	}
+
+	w = newWorld(t)
+	s = w.signedIn()
+	for range 6 {
+		if _, err := w.svc.FinishSignIn(t.Context(), owner, w.grant(w.begin(s.ID, panel))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := w.revoked(); !slices.Equal(got, []string{" refresh-token-1", " refresh-token-2"}) {
+		t.Fatalf("past the room for former tokens: %v", got)
+	}
+
+	w = newWorld(t)
+	s = w.signedIn()
+	if _, err := w.svc.FinishSignIn(t.Context(), owner, w.grant(w.begin(s.ID, "http://localhost:8080"))); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.revoked(); !slices.Equal(got, []string{"refresh_token refresh-token-1", "access_token access-token-1"}) {
+		t.Fatalf("another registration: %v", got)
+	}
+	if f := w.forms[len(w.forms)-1]; f.Get("client_id") != "client-1" {
+		t.Fatalf("revoked as %s", f.Get("client_id"))
+	}
+}
+
+func TestOneToolThatRefusesTheTokenEndsNothing(t *testing.T) {
+	w := newWorld(t)
+	s := w.signedIn()
+	bad := func(rw http.ResponseWriter, r *http.Request) bool {
+		b, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(b))
+		if !bytes.Contains(b, []byte(`"tools/call"`)) {
+			return false
+		}
+		http.Error(rw, "no", http.StatusUnauthorized)
+		return true
+	}
+	w.set(func() { w.mcpHook = bad })
+	for range 5 {
+		if _, err := w.call(); !errors.Is(err, mcpclient.ErrAuth) || errors.Is(err, mcpclient.ErrSignIn) {
+			t.Fatalf("err = %v", err)
+		}
+	}
+	if n := w.grants("refresh_token"); n != 1 {
+		t.Fatalf("%d renewals for one tool", n)
+	}
+	if s, _ = w.svc.Get(t.Context(), s.ID); s.SignIn.State != mcpclient.SignInOK || len(w.notices) != 0 || len(w.revoked()) != 0 {
+		t.Fatalf("%+v, %v", s.SignIn, w.notices)
+	}
+	w.set(func() { w.mcpHook = nil })
+	if _, err := w.call(); err != nil {
+		t.Fatal(err)
+	}
+	w.set(func() { w.access = map[string]bool{} })
+	if _, err := w.call(); err != nil || w.grants("refresh_token") != 2 {
+		t.Fatalf("a token that ended early: %v after %d renewals", err, w.grants("refresh_token"))
+	}
+}
+
+func TestARefusalWithStatus200(t *testing.T) {
+	refused := func(code string) func(http.ResponseWriter, url.Values) bool {
+		return func(rw http.ResponseWriter, _ url.Values) bool {
+			reply(rw, http.StatusOK, map[string]any{"error": code, "error_description": "secret words"})
+			return true
+		}
+	}
+	w := newWorld(t)
+	s := w.add(mcpclient.NewServer{})
+	for in, want := range map[string]string{"bad_verification_code": mcpclient.ProblemRefused, "incorrect_client_credentials": mcpclient.ProblemClient} {
+		w.set(func() { w.tokenHook = refused(in) })
+		if _, err := w.svc.FinishSignIn(t.Context(), owner, w.grant(w.begin(s.ID, panel))); code(err) != want {
+			t.Fatalf("%s: %v", in, err)
+		}
+	}
+	w = newWorld(t)
+	s = w.signedIn()
+	w.later(2 * time.Hour)
+	w.set(func() { w.tokenHook = refused("temporarily_unavailable") })
+	if _, err := w.call(); !errors.Is(err, mcpclient.ErrReach) {
+		t.Fatalf("an outage: %v", err)
+	}
+	w.set(func() { w.tokenHook = refused("bad_refresh_token") })
+	before := w.grants("refresh_token")
+	for range 3 {
+		if _, err := w.call(); !errors.Is(err, mcpclient.ErrSignIn) {
+			t.Fatalf("err = %v", err)
+		}
+	}
+	if s, _ = w.svc.Get(t.Context(), s.ID); s.SignIn.State != mcpclient.SignInAgain || len(w.notices) != 1 || w.grants("refresh_token")-before != 1 {
+		t.Fatalf("%+v, %v, %d", s.SignIn, w.notices, w.grants("refresh_token")-before)
+	}
+}
+
+func TestOfflineAccessIsNeverAskedAlone(t *testing.T) {
+	w := newWorld(t)
+	delete(w.resource, "scopes_supported")
+	s := w.add(mcpclient.NewServer{})
+	if q := w.begin(s.ID, panel); q.Has("scope") {
+		t.Fatalf("scope = %q", q.Get("scope"))
+	}
+}
+
+func TestAnAbandonedSignInStopsWaiting(t *testing.T) {
+	w := newWorld(t)
+	w.meta["client_id_metadata_document_supported"] = true
+	s := w.add(mcpclient.NewServer{})
+	w.begin(s.ID, panel)
+	w.later(11 * time.Minute)
+	if s, _ = w.svc.Get(t.Context(), s.ID); s.SignIn.Waiting {
+		t.Error("still waiting")
+	}
+	if _, ok := w.svc.ClientDocument(t.Context(), panel); ok {
+		t.Error("the client document is still served")
+	}
+	if q := w.begin(s.ID, panel); q.Get("client_id") != "client-1" {
+		t.Errorf("the next try used the document again: %s", q.Get("client_id"))
+	}
+}
+
+func TestASecretChangedDuringASignInStays(t *testing.T) {
+	w := newWorld(t)
+	s := w.add(mcpclient.NewServer{ClientID: "typed", ClientSecret: "old-secret"})
+	a := w.grant(w.begin(s.ID, panel))
+	w.set(func() {
+		w.tokenHook = func(_ http.ResponseWriter, form url.Values) bool {
+			if form.Get("path") == "/token" {
+				if _, err := w.svc.SetClient(t.Context(), s.ID, "typed", "new-secret"); err != nil {
+					t.Error(err)
+				}
+			}
+			return false
+		}
+	})
+	if _, err := w.svc.FinishSignIn(t.Context(), owner, a); code(err) != mcpclient.ProblemState || len(w.revoked()) != 2 {
+		t.Fatalf("%v, revoked %v", err, w.revoked())
+	}
+	w.set(func() { w.tokenHook = nil })
+	if _, err := w.svc.FinishSignIn(t.Context(), owner, w.grant(w.begin(s.ID, panel))); err != nil {
+		t.Fatal(err)
+	}
+	if last := w.basics[len(w.basics)-1]; last != "typed:new-secret" {
+		t.Fatalf("signed in with %s", last)
+	}
+}
+
+func TestAClientSecretInTheForm(t *testing.T) {
+	w := newWorld(t)
+	w.meta["token_endpoint_auth_methods_supported"] = []string{"client_secret_post"}
+	s := w.add(mcpclient.NewServer{ClientID: "typed", ClientSecret: "typed-secret"})
+	if _, err := w.svc.FinishSignIn(t.Context(), owner, w.grant(w.begin(s.ID, panel))); err != nil {
+		t.Fatal(err)
+	}
+	w.later(2 * time.Hour)
+	if _, err := w.call(); err != nil || len(w.basics) != 0 {
+		t.Fatal(err, w.basics)
+	}
+	for _, f := range w.forms {
+		if f.Get("client_id") != "typed" || f.Get("client_secret") != "typed-secret" {
+			t.Fatalf("form = %v", f)
+		}
+	}
+}
+
+func TestARegistrationThatEnds(t *testing.T) {
+	registered := func(w *world) mcpclient.ExternalServer {
+		w.regBody = `{"client_id":"short","client_secret":"short-secret","client_secret_expires_at":` + strconv.FormatInt(w.now.Add(3*time.Hour).Unix(), 10) + `}`
+		return w.signedIn()
+	}
+	w := newWorld(t)
+	s := registered(w)
+	if w.begin(s.ID, panel); len(w.regs) != 1 {
+		t.Fatalf("%d registrations before the secret ended", len(w.regs))
+	}
+	if _, err := w.svc.FinishSignIn(t.Context(), owner, w.grant(w.begin(s.ID, panel))); err != nil {
+		t.Fatal(err)
+	}
+	seen := len(w.regs)
+	w.later(3 * time.Hour)
+	if w.begin(s.ID, panel); len(w.regs) != seen+1 {
+		t.Fatal("a client whose secret ended was used again")
+	}
+
+	w = newWorld(t)
+	s = registered(w)
+	w.later(2 * time.Hour)
+	w.set(func() {
+		w.tokenHook = func(rw http.ResponseWriter, _ url.Values) bool {
+			reply(rw, http.StatusUnauthorized, map[string]any{"error": "invalid_client"})
+			return true
+		}
+	})
+	if _, err := w.call(); !errors.Is(err, mcpclient.ErrSignIn) {
+		t.Fatal(err)
+	}
+	w.set(func() { w.tokenHook = nil })
+	if w.begin(s.ID, panel); len(w.regs) != 2 {
+		t.Fatal("a client the provider forgot was used again")
+	}
+
+	w = newWorld(t)
+	s = w.add(mcpclient.NewServer{ClientID: "typed", ClientSecret: "typed-secret"})
+	if _, err := w.svc.FinishSignIn(t.Context(), owner, w.grant(w.begin(s.ID, panel))); err != nil {
+		t.Fatal(err)
+	}
+	w.later(2 * time.Hour)
+	w.set(func() {
+		w.tokenHook = func(rw http.ResponseWriter, _ url.Values) bool {
+			reply(rw, http.StatusUnauthorized, map[string]any{"error": "invalid_client"})
+			return true
+		}
+	})
+	if _, err := w.call(); !errors.Is(err, mcpclient.ErrSignIn) {
+		t.Fatal(err)
+	}
+	if s, _ = w.svc.Get(t.Context(), s.ID); s.SignIn.ClientID != "typed" || !s.SignIn.HasSecret {
+		t.Fatalf("the owner's client was dropped: %+v", s.SignIn)
 	}
 }

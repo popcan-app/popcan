@@ -332,11 +332,16 @@ func (c *Client) tokens(ctx context.Context, to string, cl oauthClient, form url
 	if err != nil {
 		return tokens{}, err
 	}
-	switch code := decodeRefusal(a.body); {
-	case a.status == http.StatusOK:
-		return decodeTokens(a.body)
-	case (a.status == http.StatusBadRequest || a.status == http.StatusUnauthorized) && code != "" &&
-		!slices.Contains([]string{"temporarily_unavailable", "server_error", "slow_down"}, code):
+	code := decodeRefusal(a.body)
+	if a.status == http.StatusOK {
+		t, err := decodeTokens(a.body)
+		if err == nil || code == "" {
+			return t, err
+		}
+	}
+	// Some providers answer a refusal with 200.
+	if slices.Contains([]int{http.StatusOK, http.StatusBadRequest, http.StatusUnauthorized}, a.status) && code != "" &&
+		!slices.Contains([]string{"temporarily_unavailable", "server_error", "slow_down"}, code) {
 		return tokens{}, &denied{code: code}
 	}
 	return tokens{}, ErrReach
@@ -347,11 +352,19 @@ func (c *Client) revoke(ctx context.Context, to string, cl oauthClient, e envelo
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revokeTimeout)
 	defer cancel()
 	ok := to != ""
-	for _, t := range [][2]string{{e.Refresh, "refresh_token"}, {e.Access, "access_token"}} {
+	all := [][2]string{{e.Refresh, "refresh_token"}, {e.Access, "access_token"}}
+	for _, t := range e.Former {
+		all = append(all, [2]string{t, ""})
+	}
+	for _, t := range all {
 		if to == "" || t[0] == "" {
 			continue
 		}
-		a, err := c.form(ctx, to, cl, url.Values{"token": {t[0]}, "token_type_hint": {t[1]}}, server, private)
+		form := url.Values{"token": {t[0]}}
+		if t[1] != "" {
+			form.Set("token_type_hint", t[1])
+		}
+		a, err := c.form(ctx, to, cl, form, server, private)
 		ok = ok && err == nil && a.status == http.StatusOK
 	}
 	return ok

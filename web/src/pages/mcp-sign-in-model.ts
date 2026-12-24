@@ -43,8 +43,9 @@ export function answerOf(search: string): McpServerSignInFinishRequest | undefin
   const state = one("state", 128)
   const code = one("code", 4096)
   const error = one("error", 128)
-  if (!state || (!code && !error) || q.getAll("iss").length > 1) return undefined
-  return { state, code, error, iss: one("iss", 2048) }
+  const iss = one("iss", 2048)
+  if (!state || (!code && !error) || (q.has("iss") && !iss)) return undefined
+  return { state, code, error, iss }
 }
 
 /** Whether providers send anybody back to this address: https, or http on the computer the browser runs on. */
@@ -65,4 +66,11 @@ export function signInStateKey(
   s: Pick<ServerSignIn, "state">,
 ): `agentp.mcpServers.oauth.state.${ServerSignIn["state"]}` {
   return `agentp.mcpServers.oauth.state.${s.state}`
+}
+
+/** The question about the provider an MCP server names, before anything goes there. */
+export function confirmKey(
+  s: Pick<ServerSignIn, "hasSecret">,
+): `agentp.mcpServers.oauth.confirm.${"text" | "withSecret"}` {
+  return s.hasSecret ? "agentp.mcpServers.oauth.confirm.withSecret" : "agentp.mcpServers.oauth.confirm.text"
 }

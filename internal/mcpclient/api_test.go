@@ -44,7 +44,7 @@ func TestSignInOverTheAPI(t *testing.T) {
 	if code != http.StatusOK || json.Unmarshal([]byte(body), &s) != nil || s.SignIn == nil || s.SignIn.State != "new" || strings.Contains(body, "typed-secret") {
 		t.Fatalf("add: %d %s", code, body)
 	}
-	if code, body = e.Do(http.MethodPost, path+"/"+s.ID+"/sign-in", ""); code != http.StatusBadGateway || !strings.Contains(body, `"code":"reach"`) {
+	if code, body = e.Do(http.MethodPost, path+"/"+s.ID+"/sign-in", "{}"); code != http.StatusBadGateway || !strings.Contains(body, `"code":"reach"`) {
 		t.Fatalf("sign-in at a server that is down: %d %s", code, body)
 	}
 	if code, body = e.Do(http.MethodPost, path+"/sign-in/finish", `{"state":"guess","code":"x"}`); code != http.StatusConflict || !strings.Contains(body, `"code":"state"`) {
@@ -60,7 +60,7 @@ func TestSignInOverTheAPI(t *testing.T) {
 	session := e.Token
 	e.Token = tok
 	for _, r := range [][3]string{
-		{http.MethodPost, path + "/" + s.ID + "/sign-in", ""},
+		{http.MethodPost, path + "/" + s.ID + "/sign-in", "{}"},
 		{http.MethodPost, path + "/sign-in/finish", `{"state":"guess","code":"x"}`},
 		{http.MethodPut, path + "/" + s.ID + "/client", `{"clientId":"mine"}`},
 	} {

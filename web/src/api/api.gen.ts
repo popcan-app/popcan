@@ -3419,6 +3419,11 @@ export type McpServerSignInFinishRequest = {
   state: string
 }
 
+export type McpServerSignInRequest = {
+  /** The provider the owner agreed to, as the first answer named it; not needed for one the owner has signed in at */
+  provider?: string
+}
+
 export type McpServerToolRequest = {
   /** Take the tool in the version hash names */
   allow?: boolean
@@ -4439,8 +4444,11 @@ export type SignInField = {
   name: string
 }
 
-export type SignInOutBody = {
-  url: string
+export type SignInStart = {
+  /** The sign-in service the MCP server names, for the owner to read */
+  provider: string
+  /** Where to send this browser; missing until the owner agreed to the provider */
+  url?: string
 }
 
 export type SignInView = {
@@ -7400,9 +7408,9 @@ export function mcpServerDelete(params: { id: string }, options?: RequestOptions
   return request<RemovedOutBody>("DELETE", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Start an OAuth sign-in: answers the provider's address to open in this browser (the owner's panel session only) */
-export function mcpServerSignIn(params: { id: string }, options?: RequestOptions): Promise<SignInOutBody> {
-  return request<SignInOutBody>("POST", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}/sign-in`, undefined, undefined, options)
+/** Start an OAuth sign-in: answers the provider the MCP server names and, once the owner agreed to it, the address to open in this browser (the owner's panel session only) */
+export function mcpServerSignIn(params: { id: string }, body: McpServerSignInRequest, options?: RequestOptions): Promise<SignInStart> {
+  return request<SignInStart>("POST", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}/sign-in`, undefined, body, options)
 }
 
 /** Finish an OAuth sign-in with what the provider sent the browser back with (the panel session that started it only) */

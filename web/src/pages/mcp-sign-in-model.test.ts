@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { ApiError } from "../api/request"
-import { answerOf, mayOpen, problemKey, returnsHere } from "./mcp-sign-in-model"
+import { answerOf, confirmKey, mayOpen, problemKey, returnsHere } from "./mcp-sign-in-model"
 
 const at = (raw: string) => returnsHere(new URL(raw))
 const err = (code: unknown) => new ApiError(409, "words", [], { code })
@@ -18,7 +18,15 @@ test("reads what the provider sent back, without its own words", () => {
     error: "access_denied",
     iss: undefined,
   })
-  for (const bad of ["", "?code=c", "?state=s", "?state=a&state=b&code=c", "?state=s&code=c&iss=a&iss=b"])
+  for (const bad of [
+    "",
+    "?code=c",
+    "?state=s",
+    "?state=a&state=b&code=c",
+    "?state=s&code=c&iss=a&iss=b",
+    "?state=s&code=c&iss=",
+    `?state=s&code=c&iss=${"a".repeat(2049)}`,
+  ])
     expect(answerOf(bad)).toBeUndefined()
 })
 
@@ -40,4 +48,9 @@ test("names a problem by its code only", () => {
   expect(problemKey(err("reach"))).toBe("agentp.mcpServers.failure.reach")
   for (const other of ["toString", "new", 7, undefined]) expect(problemKey(err(other))).toBeUndefined()
   expect(problemKey(new Error("x"))).toBeUndefined()
+})
+
+test("says when a client secret goes to the provider too", () => {
+  expect(confirmKey({ hasSecret: true })).toBe("agentp.mcpServers.oauth.confirm.withSecret")
+  expect(confirmKey({})).toBe("agentp.mcpServers.oauth.confirm.text")
 })

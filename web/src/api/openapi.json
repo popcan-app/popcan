@@ -13098,6 +13098,17 @@
         ],
         "type": "object"
       },
+      "Mcp-server-sign-inRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "description": "The provider the owner agreed to, as the first answer named it; not needed for one the owner has signed in at",
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Mcp-server-toolRequest": {
         "additionalProperties": false,
         "properties": {
@@ -16768,15 +16779,20 @@
         ],
         "type": "object"
       },
-      "SignInOutBody": {
+      "SignInStart": {
         "additionalProperties": false,
         "properties": {
+          "provider": {
+            "description": "The sign-in service the MCP server names, for the owner to read",
+            "type": "string"
+          },
           "url": {
+            "description": "Where to send this browser; missing until the owner agreed to the provider",
             "type": "string"
           }
         },
         "required": [
-          "url"
+          "provider"
         ],
         "type": "object"
       },
@@ -24595,12 +24611,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mcp-server-sign-inRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SignInOutBody"
+                  "$ref": "#/components/schemas/SignInStart"
                 }
               }
             },
@@ -24627,7 +24653,7 @@
             ]
           }
         ],
-        "summary": "Start an OAuth sign-in: answers the provider's address to open in this browser (the owner's panel session only)",
+        "summary": "Start an OAuth sign-in: answers the provider the MCP server names and, once the owner agreed to it, the address to open in this browser (the owner's panel session only)",
         "tags": [
           "MCP servers"
         ]

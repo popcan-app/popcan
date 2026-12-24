@@ -139,6 +139,7 @@ type Service struct {
 	offers   []Offer
 	pending  map[string]pending
 	gates    map[string]chan struct{}
+	vain     map[toolOf]time.Time
 	checking sync.Mutex
 }
 
@@ -146,7 +147,7 @@ func New(q *db.Queries, s secrets.Store, version string, now func() time.Time) *
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{q: q, secrets: s, client: &Client{Version: version}, now: now, pending: map[string]pending{}, gates: map[string]chan struct{}{}}
+	return &Service{q: q, secrets: s, client: &Client{Version: version}, now: now, pending: map[string]pending{}, gates: map[string]chan struct{}{}, vain: map[toolOf]time.Time{}}
 }
 
 func b2i(b bool) int64 {
@@ -427,7 +428,7 @@ func (s *Service) check(ctx context.Context, id string, adding bool) error {
 		return ErrStorage
 	}
 	var tools []Tool
-	err = s.with(ctx, r, func(e Endpoint) (err error) {
+	err = s.with(ctx, r, "", func(e Endpoint) (err error) {
 		tools, err = s.client.List(ctx, e)
 		return err
 	})
@@ -545,7 +546,7 @@ func (s *Service) Call(ctx context.Context, server, tool string, args json.RawMe
 }
 
 func (s *Service) call(ctx context.Context, r db.McpServer, tool string, args json.RawMessage) (text string, err error) {
-	err = s.with(ctx, r, func(e Endpoint) (err error) {
+	err = s.with(ctx, r, tool, func(e Endpoint) (err error) {
 		text, err = s.client.Call(ctx, e, tool, args)
 		return err
 	})
