@@ -57,3 +57,16 @@ func (f *FakeDevices) Drop(_ context.Context, snaps []BackupDeviceSnapshot) erro
 	f.Dropped = append(f.Dropped, snaps)
 	return nil
 }
+
+func (f *FakeDevices) Taken(_ context.Context, backupID string) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.Err != nil {
+		return nil, f.Err
+	}
+	out := make([]string, 0, len(f.Snaps))
+	for _, s := range f.Snaps {
+		out = append(out, backupID+"/"+s.Device)
+	}
+	return out, nil
+}

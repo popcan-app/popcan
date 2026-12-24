@@ -16,6 +16,7 @@ import (
 )
 
 type snapFleet struct {
+	list  []devices.Snapshot
 	dev   *fleet.Device
 	calls []string
 	fail  string
@@ -72,6 +73,22 @@ func (f *snapFleet) RestoreSnapshot(context.Context, string) error {
 
 func (f *snapFleet) DeleteSnapshot(context.Context, string) error {
 	return f.call("delete")
+}
+
+func (f *snapFleet) Snapshots(context.Context) ([]devices.Snapshot, error) {
+	return f.list, f.call("list")
+}
+
+func TestOnlySnapshotsOfABackupCountAsItsOwn(t *testing.T) {
+	f := &snapFleet{list: []devices.Snapshot{{ID: "s-1", Name: "backup-bk_1"}, {ID: "s-2", Name: "backup-bk_12"}, {ID: "s-3", Name: "Before the trip"}}}
+	refs, err := snapshots{m: f}.Taken(t.Context(), "bk_1")
+	if err != nil || !slices.Equal(refs, []string{"s-1"}) {
+		t.Fatal(refs, err)
+	}
+	f.fail = "list"
+	if refs, err := (snapshots{m: f}).Taken(t.Context(), "bk_1"); err == nil || refs != nil {
+		t.Fatal(refs, err)
+	}
 }
 
 func TestSnapshotsStopAndStartRunningDevices(t *testing.T) {

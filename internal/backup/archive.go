@@ -34,6 +34,7 @@ type Manifest struct {
 	Devices  []BackupDeviceSnapshot `json:"devices"`
 	Contents []BackupContent        `json:"contents,omitempty"`
 	Apps     []BackupApp            `json:"apps,omitempty"`
+	Trigger  string                 `json:"trigger,omitempty"`
 }
 
 type Limits struct {
@@ -158,6 +159,32 @@ func cleanName(name string) (string, bool) {
 }
 
 func Extract(r io.Reader, dir string, lim Limits) (Manifest, error) {
+	m, err := entries(r, lim, func(name string, r io.Reader, size int64) error {
+		return writeEntry(filepath.Join(dir, filepath.FromSlash(name)), r, size)
+	})
+	if err != nil {
+		return Manifest{}, err
+	}
+	if err := checkDB(filepath.Join(dir, nameDB)); err != nil {
+		return Manifest{}, err
+	}
+	return m, nil
+}
+
+// ReadManifest reads a whole archive as Extract does and keeps nothing of it but the manifest.
+func ReadManifest(r io.Reader, lim Limits) (Manifest, error) {
+	return entries(r, lim, func(name string, r io.Reader, size int64) error {
+		if name == nameDB && !isDB(r) {
+			return ErrArchive
+		}
+		if _, err := io.Copy(io.Discard, r); err != nil {
+			return ErrArchive
+		}
+		return nil
+	})
+}
+
+func entries(r io.Reader, lim Limits, take func(name string, r io.Reader, size int64) error) (Manifest, error) {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return Manifest{}, ErrArchive
@@ -166,7 +193,7 @@ func Extract(r io.Reader, dir string, lim Limits) (Manifest, error) {
 	tr := tar.NewReader(gz)
 	var m Manifest
 	seen := map[string]bool{}
-	var entries int
+	var count int
 	var total int64
 	declared := false
 	for {
@@ -189,9 +216,9 @@ func Extract(r io.Reader, dir string, lim Limits) (Manifest, error) {
 		}
 		seen[name] = true
 		declared = declared || declaredName(name)
-		entries++
+		count++
 		total += h.Size
-		if entries > lim.Entries || total > lim.Bytes {
+		if count > lim.Entries || total > lim.Bytes {
 			return Manifest{}, ErrTooLarge
 		}
 		if name == nameManifest {
@@ -204,15 +231,12 @@ func Extract(r io.Reader, dir string, lim Limits) (Manifest, error) {
 			}
 			continue
 		}
-		if err := writeEntry(filepath.Join(dir, filepath.FromSlash(name)), tr, h.Size); err != nil {
+		if err := take(name, tr, h.Size); err != nil {
 			return Manifest{}, err
 		}
 	}
 	if m.Format < oldestFormat || m.Format > Format || m.ID == "" || !seen[nameDB] || declared && m.Format < 2 {
 		return Manifest{}, ErrArchive
-	}
-	if err := checkDB(filepath.Join(dir, nameDB)); err != nil {
-		return Manifest{}, err
 	}
 	return m, nil
 }
@@ -241,9 +265,14 @@ func checkDB(p string) error {
 		return ErrArchive
 	}
 	defer f.Close()
-	head := make([]byte, 16)
-	if _, err := io.ReadFull(f, head); err != nil || !bytes.Equal(head, []byte("SQLite format 3\x00")) {
+	if !isDB(f) {
 		return ErrArchive
 	}
 	return nil
+}
+
+func isDB(r io.Reader) bool {
+	head := make([]byte, 16)
+	_, err := io.ReadFull(r, head)
+	return err == nil && bytes.Equal(head, []byte("SQLite format 3\x00"))
 }

@@ -42,7 +42,11 @@ func (a *App) wireBridge(ctx context.Context) {
 	a.Surfaces.Inbox.SetDevices(notifyActions{m: a.Fleet, hide: a.hideText, start: replyStart, keyWait: replyKeyWait, poll: replyKeyPoll})
 	a.Surfaces.Backups.SetDevices(snapshots{m: a.Fleet, ready: snapshotReadyWait})
 	a.watchNotifications = b.ensure
-	_ = ctx
+	a.background(ctx, func(ctx context.Context) {
+		if err := a.Surfaces.Backups.Adopt(ctx); err != nil && ctx.Err() == nil {
+			a.Log.Warn("archives of backups could not all be listed", "err", err)
+		}
+	})
 }
 
 func (b *bridge) ensure(ctx context.Context, _ fleet.Device) {
@@ -335,6 +339,7 @@ type snapshotFleet interface {
 	CreateSnapshot(ctx context.Context, name string) (devices.Snapshot, error)
 	RestoreSnapshot(ctx context.Context, snap string) error
 	DeleteSnapshot(ctx context.Context, snap string) error
+	Snapshots(ctx context.Context) ([]devices.Snapshot, error)
 	Hold() func()
 }
 
@@ -345,12 +350,28 @@ type snapshots struct {
 
 const snapshotReadyWait = 3 * time.Minute
 
+func snapshotOf(backupID string) string { return "backup-" + backupID }
+
+func (s snapshots) Taken(ctx context.Context, backupID string) ([]string, error) {
+	list, err := s.m.Snapshots(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var refs []string
+	for _, x := range list {
+		if x.Name == snapshotOf(backupID) {
+			refs = append(refs, x.ID)
+		}
+	}
+	return refs, nil
+}
+
 func (s snapshots) Snapshot(ctx context.Context, backupID string) ([]backup.BackupDeviceSnapshot, error) {
 	d, err := s.m.Get(ctx)
 	if err != nil || (d.State != devices.Stopped && d.State != devices.Failed) {
 		return nil, err
 	}
-	snap, err := s.m.CreateSnapshot(ctx, "backup-"+backupID)
+	snap, err := s.m.CreateSnapshot(ctx, snapshotOf(backupID))
 	if err != nil {
 		return nil, nil //nolint:nilerr // best-effort phone snapshot during backup
 	}
@@ -404,7 +425,7 @@ func (s snapshots) SnapshotPhone(ctx context.Context, backupID string) (backup.B
 		if err != nil {
 			return err
 		}
-		snap, err := s.m.CreateSnapshot(ctx, "backup-"+backupID)
+		snap, err := s.m.CreateSnapshot(ctx, snapshotOf(backupID))
 		if err != nil {
 			return err
 		}

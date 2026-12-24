@@ -9,6 +9,15 @@ import (
 	"context"
 )
 
+const backupClear = `-- name: BackupClear :exec
+DELETE FROM backups
+`
+
+func (q *Queries) BackupClear(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, backupClear)
+	return err
+}
+
 const backupDelete = `-- name: BackupDelete :exec
 DELETE FROM backups WHERE id = ?
 `
@@ -328,6 +337,90 @@ type BackupListParams struct {
 
 func (q *Queries) BackupList(ctx context.Context, arg BackupListParams) ([]Backup, error) {
 	rows, err := q.db.QueryContext(ctx, backupList, arg.BeforeAt, arg.BeforeID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Backup{}
+	for rows.Next() {
+		var i Backup
+		if err := rows.Scan(
+			&i.ID,
+			&i.Trigger,
+			&i.Status,
+			&i.CreatedAt,
+			&i.FinishedAt,
+			&i.Size,
+			&i.Parts,
+			&i.Devices,
+			&i.Error,
+			&i.Pinned,
+			&i.Device,
+			&i.Label,
+			&i.KeyID,
+			&i.Contents,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const backupPut = `-- name: BackupPut :exec
+INSERT OR REPLACE INTO backups (id, trigger, status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type BackupPutParams struct {
+	ID         string
+	Trigger    string
+	Status     string
+	CreatedAt  int64
+	FinishedAt int64
+	Size       int64
+	Parts      string
+	Devices    string
+	Error      string
+	Pinned     int64
+	Device     string
+	Label      string
+	KeyID      string
+	Contents   string
+}
+
+func (q *Queries) BackupPut(ctx context.Context, arg BackupPutParams) error {
+	_, err := q.db.ExecContext(ctx, backupPut,
+		arg.ID,
+		arg.Trigger,
+		arg.Status,
+		arg.CreatedAt,
+		arg.FinishedAt,
+		arg.Size,
+		arg.Parts,
+		arg.Devices,
+		arg.Error,
+		arg.Pinned,
+		arg.Device,
+		arg.Label,
+		arg.KeyID,
+		arg.Contents,
+	)
+	return err
+}
+
+const backupRows = `-- name: BackupRows :many
+SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups ORDER BY created_at DESC, id DESC LIMIT ?
+`
+
+func (q *Queries) BackupRows(ctx context.Context, limit int64) ([]Backup, error) {
+	rows, err := q.db.QueryContext(ctx, backupRows, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -10,6 +10,16 @@ UPDATE backups SET status = 'failed', finished_at = ?, error = ? WHERE id = ?;
 -- name: BackupInterrupted :exec
 UPDATE backups SET status = 'failed', finished_at = ?, error = 'interrupted' WHERE status = 'running';
 
+-- name: BackupRows :many
+SELECT * FROM backups ORDER BY created_at DESC, id DESC LIMIT ?;
+
+-- name: BackupClear :exec
+DELETE FROM backups;
+
+-- name: BackupPut :exec
+INSERT OR REPLACE INTO backups (id, trigger, status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
 -- name: BackupGet :one
 SELECT * FROM backups WHERE id = ?;
 

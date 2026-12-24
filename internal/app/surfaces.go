@@ -93,7 +93,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["wallet"] = a.Surfaces.Wallet.NeedsCount(ctx) }))
 
 	a.Surfaces.Backups = backup.New(a.Store.DB, a.Store.Q, a.Config.DataDir, Version, now)
-	if err := a.Surfaces.Backups.Interrupted(ctx); err != nil {
+	if err := a.Surfaces.Backups.Recover(ctx); err != nil {
 		return err
 	}
 	a.Surfaces.Backups.OnFailure(func(ctx context.Context, id, code string) {

@@ -254,7 +254,7 @@ func applyPending(dataDir string, rename func(from, to string) error) (string, e
 		return "", ErrArchive
 	}
 	if held == nil {
-		if err := errors.Join(os.RemoveAll(prev), os.RemoveAll(filepath.Join(dataDir, waitingApps)), os.RemoveAll(filepath.Join(dataDir, KeptAnswers))); err != nil {
+		if err := errors.Join(os.RemoveAll(prev), os.RemoveAll(filepath.Join(dataDir, waitingApps)), os.RemoveAll(filepath.Join(dataDir, KeptAnswers)), os.RemoveAll(filepath.Join(dataDir, keptRows))); err != nil {
 			return "", err
 		}
 		if held, err = start(staging); err != nil {
@@ -265,6 +265,9 @@ func applyPending(dataDir string, rename func(from, to string) error) (string, e
 		return "", err
 	}
 	if err := agreements.SaveAnswers(context.Background(), filepath.Join(dataDir, nameDB), filepath.Join(dataDir, KeptAnswers)); err != nil {
+		return "", err
+	}
+	if err := saveRows(context.Background(), filepath.Join(dataDir, nameDB), filepath.Join(dataDir, keptRows)); err != nil {
 		return "", err
 	}
 	if err := moveAudio(filepath.Join(staging, nameDB), filepath.Join(dataDir, dirCalls), filepath.Join(prev, dirCalls)); err != nil {

@@ -44,6 +44,8 @@ type Devices interface {
 	SnapshotPhone(ctx context.Context, backupID string) (BackupDeviceSnapshot, error)
 	Restore(ctx context.Context, snaps []BackupDeviceSnapshot) error
 	Drop(ctx context.Context, snaps []BackupDeviceSnapshot) error
+	// Taken answers the refs of the snapshots that were taken for a backup and still exist.
+	Taken(ctx context.Context, backupID string) ([]string, error)
 }
 
 type BackupItem struct {
@@ -162,10 +164,6 @@ func (s *Service) end() {
 	s.mu.Unlock()
 }
 
-func (s *Service) Interrupted(ctx context.Context) error {
-	return s.q.BackupInterrupted(ctx, s.now().UnixMilli())
-}
-
 func (s *Service) Create(ctx context.Context, trigger string) (BackupItem, error) {
 	if trigger != "manual" && trigger != "schedule" {
 		return BackupItem{}, ErrInvalid
@@ -189,7 +187,7 @@ func (s *Service) Create(ctx context.Context, trigger string) (BackupItem, error
 	if err := s.q.BackupInsert(ctx, db.BackupInsertParams{ID: id, Trigger: trigger, CreatedAt: at.UnixMilli(), KeyID: keyID}); err != nil {
 		return BackupItem{}, err
 	}
-	m, size, err := s.write(ctx, id, at, devs, pub)
+	m, size, err := s.write(ctx, id, trigger, at, devs, pub)
 	if err != nil {
 		code := "failed"
 		if errors.Is(err, ErrTooLarge) {
@@ -268,7 +266,7 @@ func (s *Service) CreatePhone(ctx context.Context, label string) (BackupItem, er
 	return s.Get(ctx, id)
 }
 
-func (s *Service) write(ctx context.Context, id string, at time.Time, devs Devices, pub *PublicKey) (Manifest, int64, error) {
+func (s *Service) write(ctx context.Context, id, trigger string, at time.Time, devs Devices, pub *PublicKey) (Manifest, int64, error) {
 	if err := os.MkdirAll(s.dir(), 0o700); err != nil {
 		return Manifest{}, 0, err
 	}
@@ -277,7 +275,7 @@ func (s *Service) write(ctx context.Context, id string, at time.Time, devs Devic
 	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", snap); err != nil {
 		return Manifest{}, 0, err
 	}
-	m := Manifest{Format: Format, ID: id, Created: at.UnixMilli(), Version: s.version, Parts: []string{"database"}, Devices: []BackupDeviceSnapshot{}}
+	m := Manifest{Format: Format, ID: id, Trigger: trigger, Created: at.UnixMilli(), Version: s.version, Parts: []string{"database"}, Devices: []BackupDeviceSnapshot{}}
 	part := s.file(id) + ".part"
 	f, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
