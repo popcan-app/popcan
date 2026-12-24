@@ -473,6 +473,17 @@ func TestITShellHoldsItsLimits(t *testing.T) {
 	b := itShell(t, nil)
 	b.want("(sleep 300; touch /workspace/shared/late.ts) & disown; setsid nohup sleep 301 >/dev/null 2>&1 & echo started", "started")
 	b.want("ps -o pid,user,args | grep -c '[s]leep 30[01]'", "0\n[exit code 1")
+	b.want(`cat > /tmp/fork.py <<'P'
+import os
+while True:
+    with open("/tmp/ticks", "a") as f:
+        f.write("x")
+    if os.fork():
+        os._exit(0)
+P
+nohup python3 /tmp/fork.py >/dev/null 2>&1 &
+sleep 1; test -s /tmp/ticks && echo forking`, "forking\n[exit code 0")
+	b.want(`size() { stat -c %s /tmp/ticks 2>/dev/null; }; was=$(size); sleep 1; [ "$(size)" = "$was" ] && echo quiet`, "quiet\n[exit code 0")
 
 	began := time.Now()
 	if got := b.sh("echo before; echo x > shared/kept.ts; sleep 100", "timeout", 2); !strings.Contains(got, "stopped after 2 s") || !strings.Contains(got, "before") || time.Since(began) > 30*time.Second {

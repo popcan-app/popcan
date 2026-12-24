@@ -129,19 +129,29 @@ const (
 	runCommand = `cd -- "$1" || exit 1
 exec bash -c "$2" </dev/null 2>&1`
 	// gather ends every process of the agent first: nothing changes a file while it is copied, or later. Not every host
-	// lets a container's process signal the others, so it looks who is left. A byte before the files says it: "1" when
-	// the shell must not run anything again.
+	// lets a container's process signal the others, so it looks who is left. One that forks all the time is gone from
+	// /proc before it is read, but the kernel's count has it. Without a count, a host that refuses to end a child of its
+	// own fails. A byte before the files says it: "1" when the shell must not run anything again.
 	gather = `left() {
+	known=0
 	for s in /proc/[0-9]*/status; do
-		[ "$s" = "/proc/$$/status" ] && continue
 		state= uid= threads=0
 		while read -r key value _; do
 			case $key in State:) state=$value ;; Uid:) uid=$value ;; Threads:) threads=$value ;; esac
 		done 2>/dev/null <"$s"
-		[ "$uid" = "$EUID" ] || continue
+		if [ "$uid" != "$EUID" ] || [ "$s" = "/proc/$$/status" ]; then
+			known=$((known + threads))
+			continue
+		fi
 		case $state in X) ;; Z) [ "$threads" -gt 1 ] && return 0 ;; *) return 0 ;; esac
 	done 2>/dev/null
-	return 1
+	if read -r now 2>/dev/null </sys/fs/cgroup/pids.current; then
+		[ "$now" -ne "$known" ]
+		return
+	fi
+	sleep 9 >/dev/null 2>&1 &
+	disown
+	! kill -9 $! 2>/dev/null
 }
 kill -9 -1 2>/dev/null
 end=$((SECONDS + 5)) stay=0

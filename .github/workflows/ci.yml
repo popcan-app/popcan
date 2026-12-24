@@ -180,6 +180,12 @@ jobs:
           sudo POPCAN_ENGINE=podman sh -c '. "$1"; setup_container_engine' sh "$RUNNER_TEMP/install-lib.sh"
       - name: attacks on the shell and the workspace of external agents
         run: mise exec go -- make it-podman
+      - name: the shell's limits where no process can end another
+        run: |
+          sudo apt-get install -y -qq crun
+          sudo sed -i 's/^runtime = .*/runtime = "crun"/' /etc/containers/containers.conf.d/popcan-engine.conf
+          sudo systemctl restart podman.service
+          mise exec go -- bash scripts/it-podman.sh '^TestITShellHoldsItsLimits$'
 
   network:
     name: real services

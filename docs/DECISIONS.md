@@ -2367,3 +2367,13 @@ The server's part of home-screen widgets that needs neither a phone app nor the 
 - **What Popcan typed on the phone stays hidden.** The tree passes the mask of 138 before it is drawn for anyone but the owner's session: a picture cannot be searched for a secret later.
 - **Changes without the portal.** `GET /api/v1/widgets/events` already takes the owner's session as a bearer token, so an open phone app follows it. For the rest both renders have an `ETag` and answer `304`. A long poll was not built: it would hold a connection for each widget to say what the stream says once for all. Push through the portal stays open.
 - **Not verified**: KWGT and Scriptable themselves, a server with 2 GiB, and the picture beside a browser's pixel by pixel.
+
+## 242. The kernel counts what a command left, and a rerun mends Podman without breaking an update (2026-12-24, amends 240)
+
+From the review of 240. Decided by the agent; the maintainer may revisit.
+
+- **A process that forks all the time was not seen.** 240 looked for leftovers in `/proc` only. A process that forks and exits in a loop is gone before its file is read, and its child was not in the list, so on a host that refuses signals the shell was used again with that process in it. Now the threads that are not the agent's are added up and compared with `pids.current` of the container's cgroup, where a parent and its child are never both missing. A container without that file (cgroup v1, the host's cgroup namespace) is asked to end a child of its own instead: where that is refused, the shell is replaced after every command.
+- **CI runs the shell's limits on `crun` under AppArmor too**, where no process can end another, with such a process among the leftovers.
+- **Alpine may have AppArmor.** 240 said it has none. Its kernel has it, off by default; with `lsm=...,apparmor` the installer chose `runc` and installed `crun`, and Podman did not start. It now installs the runtime it chooses.
+- **A rerun calls apt only for what is missing.** With one broken package source every rerun on Debian stopped before the server was updated, although Podman worked. A source that fails is now named and the others are used; when a package still cannot be had, the working Podman stays as it is and the update goes on. Podman itself is no longer upgraded on the way.
+- **A Podman of the owner's own** gets a missing `catatonit` on hosts with apt, and nothing else. Its runtime is the owner's: the installer and the doctor name `crun` under AppArmor and say how to change it.

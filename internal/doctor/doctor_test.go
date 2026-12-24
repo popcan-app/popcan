@@ -18,9 +18,13 @@ type fake struct {
 	dial  map[string]error
 	// bare is the socket of a Podman without its init program.
 	bare string
+	// stuck is the socket of a Podman with crun under AppArmor.
+	stuck string
 }
 
 func (f fake) LacksInit(p string) bool { return p == f.bare }
+
+func (f fake) KeepsProcesses(p string) bool { return p == f.stuck }
 
 func (f fake) Dial(p string) error { return f.dial[p] }
 
@@ -148,6 +152,9 @@ func TestASocketTheServerCannotOpenIsNoEngine(t *testing.T) {
 
 func TestPodmanWithoutItsInit(t *testing.T) {
 	const socket = "/run/podman/podman.sock"
+	if r := one(t, fake{paths: map[string]bool{socket: true}, stuck: socket}, "docker"); r.Status != Warn || !strings.Contains(r.Detail, "runc") {
+		t.Errorf("a Podman with crun under AppArmor: %+v", r)
+	}
 	if r := one(t, fake{paths: map[string]bool{socket: true}, bare: socket}, "docker"); r.Status != Fail || !strings.Contains(r.Detail, "catatonit") {
 		t.Errorf("%+v", r)
 	}

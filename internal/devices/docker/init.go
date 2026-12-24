@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -33,4 +34,18 @@ func LacksInit(ctx context.Context, socket, self string) bool {
 	}
 	var ee *engineError
 	return errors.As(err, &ee) && strings.Contains(ee.message, "lookup init binary")
+}
+
+// KeepsProcesses says that the engine is a Podman that runs crun on a host with AppArmor. Debian's and Ubuntu's profile of
+// crun keeps the processes of a container from ending each other (DECISIONS 240).
+func KeepsProcesses(ctx context.Context, socket string) bool {
+	e := newEngine(socket)
+	if _, err := e.base(ctx); err != nil || e.libpod == "" {
+		return false
+	}
+	var info struct {
+		DefaultRuntime  string
+		SecurityOptions []string
+	}
+	return e.do(ctx, http.MethodGet, "/info", nil, nil, &info) == nil && info.DefaultRuntime == "crun" && slices.Contains(info.SecurityOptions, "name=apparmor")
 }

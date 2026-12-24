@@ -27,6 +27,7 @@ func (p probe) Exists(path string) bool         { _, ok := p[path]; return ok }
 func (p probe) Dial(string) error               { return nil }
 func (p probe) ReadData(string) ([]byte, error) { return nil, os.ErrNotExist }
 func (p probe) LacksInit(string) bool           { return false }
+func (p probe) KeepsProcesses(string) bool      { return false }
 
 func (p probe) ReadFile(path string) ([]byte, error) {
 	if v, ok := p[path]; ok {

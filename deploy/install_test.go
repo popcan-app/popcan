@@ -888,24 +888,68 @@ func TestPodmanPackages(t *testing.T) {
 			t.Error("Podman on Alpine comes without its init")
 		}
 	}
-	bin := t.TempDir()
-	for _, name := range []string{"apt-get", "systemctl"} {
-		write(t, filepath.Join(bin, name), "#!/bin/sh\necho \""+name+" $*\" >>\"$CALLS\"\n")
-		if err := os.Chmod(filepath.Join(bin, name), 0o755); err != nil {
-			t.Fatal(err)
-		}
+	if !regexp.MustCompile(`apk add [^\n]*\bpodman\b[^\n]* "\$\(podman_runtime\)"`).MatchString(read(t, "install.sh")) {
+		t.Error("Podman on Alpine may come without the runtime it is set to")
 	}
-	const stubs = `configure_podman_common() { echo configure >>"$CALLS"; }
+}
+
+func TestPodmanOnDebian(t *testing.T) {
+	const all = "podman podman-docker catatonit runc"
+	const fresh, rerun = "setup_podman_debian", "setup_container_engine"
+	for name, c := range map[string]struct {
+		fn, installed, fails string
+		foreign              bool
+		runtime              string
+		code                 int
+		want                 []string
+		says                 string
+	}{
+		"a new host":                              {fn: fresh, want: []string{"apt-get update -qq", "apt-get install -y -qq " + all, "configure", "restart"}},
+		"a new host with a broken source":         {fn: fresh, fails: "update", want: []string{"apt-get update -qq", "apt-get install -y -qq " + all, "configure", "restart"}, says: "package sources"},
+		"a new host without the packages":         {fn: fresh, fails: "install", code: 1, want: []string{"apt-get update -qq", "apt-get install -y -qq " + all}, says: "installing podman failed"},
+		"nothing is missing":                      {fn: rerun, installed: all, fails: "update install", want: []string{"configure", "restart"}},
+		"the runtime is missing":                  {fn: rerun, installed: "podman podman-docker catatonit", fails: "update", want: []string{"apt-get update -qq", "apt-get install -y -qq runc", "configure", "restart"}, says: "package sources"},
+		"the runtime cannot be had":               {fn: rerun, installed: "podman podman-docker catatonit", fails: "update install", want: []string{"apt-get update -qq", "apt-get install -y -qq runc"}, says: "stays as it is"},
+		"another's Podman without an init":        {fn: rerun, foreign: true, installed: "podman podman-docker runc", runtime: "runc", want: []string{"apt-get update -qq", "apt-get install -y -qq catatonit"}},
+		"another's Podman, its init not in reach": {fn: rerun, foreign: true, installed: "podman podman-docker", runtime: "runc", fails: "update install", want: []string{"apt-get update -qq", "apt-get install -y -qq catatonit"}, says: "catatonit"},
+		"another's Podman with crun":              {fn: rerun, foreign: true, installed: all, runtime: "crun", says: "runtime = \"runc\""},
+		"another's Podman as it should be":        {fn: rerun, foreign: true, installed: all, runtime: "runc"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			calls, conf := filepath.Join(dir, "calls"), filepath.Join(dir, "popcan-engine.conf")
+			write(t, calls, "")
+			if !c.foreign {
+				write(t, conf, "")
+			}
+			for tool, script := range map[string]string{
+				"apt-get":    `echo "apt-get $*" >>"$CALLS"; case " $FAILS " in *" $1 "*) exit 100 ;; esac`,
+				"dpkg-query": `for p; do :; done; case " $INSTALLED " in *" $p "*) printf installed ;; *) exit 1 ;; esac`,
+				"systemctl":  `[ "$1" != try-restart ] || echo restart >>"$CALLS"`,
+				"podman":     `echo "$RUNTIME"`,
+			} {
+				write(t, filepath.Join(dir, tool), "#!/bin/sh\n"+script+"\n")
+				if err := os.Chmod(filepath.Join(dir, tool), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const stubs = `configure_podman_common() { echo configure >>"$CALLS"; }
 podman_runtime() { echo runc; }
 wait_socket() { :; }
+engine_answers() { :; }
+engine_is_podman() { :; }
+has_podman_sock_service() { false; }
+podman_engine_conf="$CONF"
 `
-	calls := filepath.Join(t.TempDir(), "calls")
-	if code, out := runWith(t, append(os.Environ(), "CALLS="+calls, "PATH="+bin+":"+os.Getenv("PATH")), stubs, "setup_podman_debian"); code != 0 {
-		t.Fatal(out)
-	}
-	got := read(t, calls)
-	if !strings.Contains(got, "apt-get install -y -qq podman podman-docker catatonit runc\n") || !strings.Contains(got, "configure\n") || !strings.HasSuffix(got, "systemctl try-restart podman.service\n") {
-		t.Fatal(got)
+			env := append(os.Environ(), "CALLS="+calls, "CONF="+conf, "INSTALLED="+c.installed, "FAILS="+c.fails, "RUNTIME="+c.runtime, "PATH="+dir+":"+os.Getenv("PATH"))
+			code, out := runWith(t, env, stubs, c.fn)
+			if got := strings.Split(strings.TrimSpace(read(t, calls)), "\n"); code != c.code || strings.Join(got, "\n") != strings.Join(c.want, "\n") {
+				t.Errorf("exit %d, calls %q\n%s", code, got, out)
+			}
+			if c.says == "" && out != "" || !strings.Contains(out, c.says) {
+				t.Errorf("it says %q", out)
+			}
+		})
 	}
 }
 

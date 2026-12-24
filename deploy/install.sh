@@ -323,7 +323,7 @@ setup_podman_alpine() {
 			printf '\nrc_cgroup_mode="unified"\n' >> /etc/rc.conf
 		fi
 	fi
-	apk add --no-cache podman podman-openrc podman-docker crun catatonit netavark aardvark-dns iproute2 nftables e2fsprogs-extra util-linux-misc >/dev/null 2>&1 || die "installing podman failed"
+	apk add --no-cache podman podman-openrc podman-docker catatonit netavark aardvark-dns iproute2 nftables e2fsprogs-extra util-linux-misc "$(podman_runtime)" >/dev/null 2>&1 || die "installing podman failed"
 	rm -rf /var/cache/apk/*
 	addgroup -S docker >/dev/null 2>&1 || true
 	mkdir -p /etc/conf.d
@@ -432,11 +432,27 @@ setup_docker_alpine() {
 	wait_socket || die "docker daemon did not start"
 }
 
+podman_engine_conf=/etc/containers/containers.conf.d/popcan-engine.conf
+
+# apt_add installs what is missing of the named packages, also when a package source is broken.
+apt_add() {
+	for p in "$@"; do
+		shift
+		[ "$(dpkg-query -W -f='${db:Status-Status}' "$p" 2>/dev/null)" = installed ] || set -- "$@" "$p"
+	done
+	[ $# -gt 0 ] || return 0
+	export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+	apt-get update -qq >/dev/null 2>&1 || say "some package sources did not answer; trying with the others"
+	apt-get install -y -qq "$@" >/dev/null 2>&1
+}
+
 # setup_podman_debian names catatonit, because tini, which comes with Docker, satisfies Podman's dependency and Podman does not run it.
 setup_podman_debian() {
-	export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
-	apt-get update -qq >/dev/null
-	apt-get install -y -qq podman podman-docker catatonit "$(podman_runtime)" >/dev/null 2>&1 || die "installing podman failed"
+	apt_add podman podman-docker catatonit "$(podman_runtime)" || die "installing podman failed"
+	start_podman_debian
+}
+
+start_podman_debian() {
 	configure_podman_common
 	if command -v systemctl >/dev/null 2>&1; then
 		systemctl enable --now podman.socket >/dev/null 2>&1 || true
@@ -446,13 +462,33 @@ setup_podman_debian() {
 	wait_socket || die "podman api did not start"
 }
 
+# mend_podman_debian corrects a Podman that answers. What it cannot do must not keep Popcan from being updated.
+mend_podman_debian() {
+	if [ -f "$podman_engine_conf" ]; then
+		if apt_add podman podman-docker catatonit "$(podman_runtime)"; then
+			start_podman_debian
+		else
+			say "Podman lacks catatonit or $(podman_runtime), which could not be installed; it stays as it is"
+		fi
+		return
+	fi
+	apt_add catatonit || say "catatonit could not be installed; without it no container of an agent or a skill starts on Podman"
+	if [ "$(podman_runtime)" = runc ] && [ "$(podman info --format '{{.Host.OCIRuntime.Name}}' 2>/dev/null)" = crun ]; then
+		say "this Podman runs crun while AppArmor is on, which can keep the processes of a container from being ended; install runc and set runtime = \"runc\" under [engine] in /etc/containers/containers.conf"
+	fi
+}
+
+engine_answers() {
+	[ -S /var/run/docker.sock ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1
+}
+
 setup_container_engine() {
-	if [ -S /var/run/docker.sock ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+	if engine_answers; then
 		if has_podman_sock_service; then
 			install_podman_sock
 			rc-service podman-sock restart >/dev/null 2>&1 || true
-		elif command -v apt-get >/dev/null 2>&1 && engine_is_podman && [ -f /etc/containers/containers.conf.d/popcan-engine.conf ]; then
-			setup_podman_debian
+		elif command -v apt-get >/dev/null 2>&1 && engine_is_podman; then
+			mend_podman_debian
 		fi
 		return
 	fi

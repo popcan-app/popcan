@@ -33,6 +33,8 @@ type Probe interface {
 	Dial(path string) error
 	// LacksInit says that the engine behind a socket is a Podman without its init program.
 	LacksInit(path string) bool
+	// KeepsProcesses says that the engine behind a socket is a Podman that runs crun under AppArmor.
+	KeepsProcesses(path string) bool
 }
 
 type Check struct {
@@ -71,6 +73,9 @@ func Checks() []Check {
 				}
 				if p.LacksInit(s) {
 					return Result{Status: Fail, Detail: "Podman has no catatonit, so no container of an agent or a skill can start; install the package catatonit on the host or run install.sh again"}
+				}
+				if p.KeepsProcesses(s) {
+					return Result{Status: Warn, Detail: "Podman runs crun while AppArmor is on, which can keep the processes of a container from being ended: agents then lose installed packages and every stop takes 10 s; run install.sh again, or, if it did not set Podman up, install runc and set runtime = \"runc\" under [engine] in /etc/containers/containers.conf"}
 				}
 				return Result{Status: OK, Detail: s + " answers"}
 			}
