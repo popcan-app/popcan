@@ -436,6 +436,19 @@ func TestTheValueIsNowhere(t *testing.T) {
 	forget(5)
 	e.call(s, "lease_release", map[string]any{"work": held["id"]})
 	chat := e.chat(ref)
+	view, err := e.a.Agents.Agent.View(ctx, chat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := slices.IndexFunc(view.Items, func(it agent.ChatItem) bool { return it.Tool != nil && it.Tool.Images > 0 })
+	if shown < 0 {
+		t.Fatalf("the chat has no picture of the screen: %+v", view.Items)
+	}
+	for _, at := range []image.Point{{X: 540, Y: 460}, {X: 540, Y: 950}} {
+		if !e.blackAt(e.owner, "/api/v1/agent/chats/"+chat+"/items/"+view.Items[shown].ID+"/images/0", at) {
+			t.Errorf("the picture in the chat shows what is at %v", at)
+		}
+	}
 	if err := e.a.Workspaces.Refresh(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -595,6 +608,7 @@ func (e *signInEnv) chat(ref string) string {
 		{"credentials_request", map[string]any{"app": shopApp, "fields": []string{"password"}, "reason": "To read"}},
 		{"device_fill_secret", map[string]any{"reference": ref, "field": "password"}},
 		{"device_ui_tree", map[string]any{}},
+		{"device_screenshot", map[string]any{"maxSide": 1600}},
 	}
 	var mu sync.Mutex
 	turn, last := 0, ""
