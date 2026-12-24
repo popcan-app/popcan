@@ -26,7 +26,7 @@ import {
   shortLabel,
   validPeer,
   limitChanges,
-  newestShown,
+  shownMessages,
   readsNow,
 } from "./sip-model"
 
@@ -274,6 +274,6 @@ test("a conversation is read once per message it shows, so that it can be marked
   expect(readsNow(thread(0, "a"), undefined)).toBe(false)
   expect(readsNow(thread(1, "a"), "a")).toBe(false)
   expect(readsNow(thread(1, "a", "b"), "a")).toBe(true)
-  expect(newestShown(thread(0, "a", "b"))).toBe("b")
-  expect(newestShown(thread(0))).toBe("")
+  expect(readsNow(thread(1, "late", "a"), shownMessages(thread(0, "a")))).toBe(true)
+  expect(readsNow(thread(1, "a", "b"), shownMessages(thread(0, "a", "b")))).toBe(false)
 })

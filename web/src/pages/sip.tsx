@@ -129,12 +129,12 @@ import {
   policyValue,
   preview,
   limitChanges,
-  newestShown,
   priceUnknownNames,
   providers,
   readsNow,
   releaseMatches,
   shortLabel,
+  shownMessages,
   validPeer,
   type ConnectForm,
   type Provider,
@@ -231,7 +231,7 @@ function ThreadView({
     if (!shownThread || document.visibilityState !== "visible") return
     const before = seen.current
     const read = readsNow(shownThread, before)
-    seen.current = newestShown(shownThread)
+    seen.current = shownMessages(shownThread)
     if (!read) return
     numbersThreadsUpdate({ id }, { unread: false })
       .then(() => changed())

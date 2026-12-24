@@ -204,12 +204,12 @@ export function limitChanges(
   return out
 }
 
-/** The newest message a conversation shows. */
-export function newestShown(thread: Pick<SmsThreadDetail, "messages">): string {
-  return thread.messages.at(-1)?.id ?? ""
+/** Which messages a conversation shows; one that comes late may stand above the newest. */
+export function shownMessages(thread: Pick<SmsThreadDetail, "messages">): string {
+  return thread.messages.map((m) => m.id).join(" ")
 }
 
 /** Whether the conversation on screen is to be marked read: it is unread and shows a message that was not there before. */
 export function readsNow(thread: Pick<SmsThreadDetail, "messages" | "unread">, before: string | undefined): boolean {
-  return thread.unread > 0 && newestShown(thread) !== before
+  return thread.unread > 0 && shownMessages(thread) !== before
 }
