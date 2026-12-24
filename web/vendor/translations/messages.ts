@@ -695,7 +695,6 @@ export type MessageKey =
   | "agentp.setting.agent.httpFetch"
   | "agentp.setting.mcp.enabled"
   | "agentp.setting.npm.registry"
-  | "agentp.setting.sandbox.enabled"
   | "agentp.settingHint.agent.consent"
   | "agentp.settingHint.agent.dailyTokenBudget"
   | "agentp.settingHint.agent.deviceControl"
@@ -705,14 +704,13 @@ export type MessageKey =
   | "agentp.settingHint.agent.httpFetch"
   | "agentp.settingHint.mcp.enabled"
   | "agentp.settingHint.npm.registry"
-  | "agentp.settingHint.sandbox.enabled"
   | "agentp.settings"
   | "agentp.status"
   | "agentp.subtitle"
   | "agentp.title"
   | "agentp.tokensToday"
   | "agentp.tool.cut"
-  | "agentp.tool.images"
+  | "agentp.tool.image"
   | "agentp.view"
   | "agreements.again.text"
   | "agreements.again.title"
@@ -1689,12 +1687,7 @@ export type MessageKey =
   | "callsp.dock.say.label"
   | "callsp.dock.say.send"
   | "callsp.error"
-  | "callsp.forward.agent"
-  | "callsp.forward.number"
-  | "callsp.forward.panel"
   | "callsp.history.recording"
-  | "callsp.line.forward"
-  | "callsp.line.forwardVoicemail"
   | "callsp.line.noAccount"
   | "callsp.line.noVoice"
   | "callsp.line.panel"
@@ -1702,10 +1695,8 @@ export type MessageKey =
   | "callsp.noVoice"
   | "callsp.note.agent"
   | "callsp.note.blocked"
-  | "callsp.note.number"
   | "callsp.note.recording"
   | "callsp.note.spam"
-  | "callsp.note.user"
   | "callsp.note.voicemail"
   | "callsp.outgoing.auto"
   | "callsp.outgoing.description"
@@ -1724,14 +1715,8 @@ export type MessageKey =
   | "callsp.sip.network.address"
   | "callsp.sip.network.addressHint"
   | "callsp.sip.network.invalid"
-  | "callsp.sip.network.listen"
-  | "callsp.sip.network.listenHint"
   | "callsp.sip.network.sound"
   | "callsp.sip.network.soundHint"
-  | "callsp.sip.noListen"
-  | "callsp.sip.noUsers"
-  | "callsp.sip.nobody"
-  | "callsp.sip.off"
   | "callsp.text.away"
   | "callsp.text.confirm"
   | "callsp.text.hint"
@@ -1797,21 +1782,6 @@ export type MessageKey =
   | "callsp.trunk.state.registered"
   | "callsp.trunk.state.registering"
   | "callsp.trunk.title"
-  | "callsp.users.add"
-  | "callsp.users.addAction"
-  | "callsp.users.addHint"
-  | "callsp.users.created"
-  | "callsp.users.name"
-  | "callsp.users.offline"
-  | "callsp.users.once"
-  | "callsp.users.online"
-  | "callsp.users.password"
-  | "callsp.users.placeholder"
-  | "callsp.users.problem.invalid"
-  | "callsp.users.problem.taken"
-  | "callsp.users.remove"
-  | "callsp.users.removeConfirm"
-  | "callsp.users.title"
   | "callsp.voicemail.description"
   | "cards.asOf"
   | "cards.ask.allow"
@@ -2562,14 +2532,9 @@ export type MessageKey =
   | "inbox.calls.settings.title"
   | "inbox.calls.settings.voicemail.description"
   | "inbox.calls.settings.voicemail.label"
-  | "inbox.calls.sip.codecs"
   | "inbox.calls.sip.encryption.aria"
   | "inbox.calls.sip.encryption.description"
   | "inbox.calls.sip.encryption.label"
-  | "inbox.calls.sip.endpoint.description"
-  | "inbox.calls.sip.endpoint.label"
-  | "inbox.calls.sip.registered"
-  | "inbox.calls.sip.running"
   | "inbox.calls.sip.title"
   | "inbox.calls.spending.limit.description"
   | "inbox.calls.spending.limit.label"
@@ -3975,7 +3940,6 @@ export type MessageKey =
   | "settings.panel.scope.net.fetch"
   | "settings.panel.scope.network.read"
   | "settings.panel.scope.network.write"
-  | "settings.panel.scope.sandbox.exec"
   | "settings.panel.scope.settings.read"
   | "settings.panel.scope.settings.write"
   | "settings.panel.scope.shell.read"
@@ -4449,7 +4413,6 @@ export type MessageKey =
   | "skillsp.need.net"
   | "skillsp.need.notifications"
   | "skillsp.need.notify"
-  | "skillsp.need.sandbox"
   | "skillsp.need.sms"
   | "skillsp.need.smsSend"
   | "skillsp.need.stashOtp"
@@ -5579,31 +5542,6 @@ export type MessageKey =
   | "ui.deviceCode.instruction"
   | "ui.deviceCode.restartLabel"
   | "ui.deviceCode.waitingLabel"
-  | "ui.deviceInspector.agent"
-  | "ui.deviceInspector.alwaysOn"
-  | "ui.deviceInspector.control"
-  | "ui.deviceInspector.controlGroup"
-  | "ui.deviceInspector.deviceGroup"
-  | "ui.deviceInspector.eco"
-  | "ui.deviceInspector.economy"
-  | "ui.deviceInspector.economyDescription"
-  | "ui.deviceInspector.idle"
-  | "ui.deviceInspector.idleAlwaysOn"
-  | "ui.deviceInspector.idleHours"
-  | "ui.deviceInspector.idleMinutes"
-  | "ui.deviceInspector.idleNever"
-  | "ui.deviceInspector.keyboard"
-  | "ui.deviceInspector.keyboardModes.device"
-  | "ui.deviceInspector.keyboardModes.passthrough"
-  | "ui.deviceInspector.mode"
-  | "ui.deviceInspector.onDemand"
-  | "ui.deviceInspector.retryGroup"
-  | "ui.deviceInspector.retryNow"
-  | "ui.deviceInspector.retryWithReason"
-  | "ui.deviceInspector.retryWithoutReason"
-  | "ui.deviceInspector.screenOff"
-  | "ui.deviceInspector.screenOffDescription"
-  | "ui.deviceInspector.you"
   | "ui.devicePicker.empty"
   | "ui.devicePicker.moreLabel"
   | "ui.deviceScopePicker.all"
@@ -5958,20 +5896,6 @@ export type MessageKey =
   | "ui.networkModeCard.offline.label"
   | "ui.networkModeCard.vpn.description"
   | "ui.networkModeCard.vpn.label"
-  | "ui.newDeviceForm.alwaysOn"
-  | "ui.newDeviceForm.alwaysOnDescription"
-  | "ui.newDeviceForm.cancel"
-  | "ui.newDeviceForm.eco"
-  | "ui.newDeviceForm.ecoDescription"
-  | "ui.newDeviceForm.economy"
-  | "ui.newDeviceForm.economyDescription"
-  | "ui.newDeviceForm.mode"
-  | "ui.newDeviceForm.name"
-  | "ui.newDeviceForm.namePlaceholder"
-  | "ui.newDeviceForm.onDemand"
-  | "ui.newDeviceForm.onDemandDescription"
-  | "ui.newDeviceForm.submit"
-  | "ui.newDeviceForm.version"
   | "ui.newFolderDialog.cancel"
   | "ui.newFolderDialog.create"
   | "ui.newFolderDialog.empty"
@@ -7324,7 +7248,7 @@ export interface MessageArgs {
   "agentp.role.using": { connection: string | number; model: string | number }
   "agentp.screen.open": { name: string | number }
   "agentp.status": { model: string | number; ready: "yes" | (string & {}); running: number }
-  "agentp.tool.images": { count: number }
+  "agentp.tool.image": { count: string | number; number: string | number; tool: string | number }
   "agreements.dialog.title": { name: string | number; version: string | number }
   "agreements.state.onVersion": { version: string | number }
   "approvals.expire.value": { minutes: string | number }
@@ -7458,10 +7382,7 @@ export interface MessageArgs {
   "calendar.open.failed": { device: string | number }
   "calendar.open.noApp": { device: string | number }
   "calendar.status": { calendars: number; events: number }
-  "callsp.forward.number": { number: string | number }
   "callsp.history.recording": { name: string | number }
-  "callsp.line.forward": { to: string | number }
-  "callsp.line.forwardVoicemail": { to: string | number }
   "callsp.sip.check.media": { port: string | number }
   "callsp.text.away": { address: string | number }
   "callsp.text.confirm": { address: string | number }
@@ -7469,9 +7390,6 @@ export interface MessageArgs {
   "callsp.text.stopped": { address: string | number }
   "callsp.trunk.removeConfirm": { name: string | number }
   "callsp.trunk.since": { when: string | number }
-  "callsp.users.created": { name: string | number }
-  "callsp.users.online": { count: number }
-  "callsp.users.removeConfirm": { name: string | number }
   "cards.asOf": { time: string | number }
   "cards.ask.asks": { who: string | number }
   "cards.ask.confirms": { who: string | number }
@@ -8055,10 +7973,6 @@ export interface MessageArgs {
   "ui.deviceA11yMirror.window": { app: string | number; title: string | number }
   "ui.deviceChip.installLabel": { name: string | number }
   "ui.deviceCode.expiresLabel": { remaining: string | number }
-  "ui.deviceInspector.idleHours": { hours: number }
-  "ui.deviceInspector.idleMinutes": { minutes: string | number }
-  "ui.deviceInspector.retryWithReason": { attempts: number; reason: string | number; time: string | number }
-  "ui.deviceInspector.retryWithoutReason": { attempts: number; time: string | number }
   "ui.devicePicker.moreLabel": { hidden: string | number }
   "ui.deviceScopePicker.more": { count: number }
   "ui.diffView.moreLines": { count: number }

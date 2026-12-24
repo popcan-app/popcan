@@ -550,8 +550,8 @@
       "NewsList.onRetry: News",
       "SegmentedControl.onValueChange: News filter",
       "Switch.onCheckedChange: Achievements",
-      "Switch.onCheckedChange: News from popcan.app",
-      "Switch.onCheckedChange: Relay with DDNS"
+      "Switch.onCheckedChange: Address under cans.page",
+      "Switch.onCheckedChange: News from popcan.app"
     ]
   },
   {

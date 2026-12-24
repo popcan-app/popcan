@@ -99,7 +99,6 @@ const kit = {} as {
   deleteFilesDialog: typeof K.deleteFilesDialogLabels
   deviceA11yMirror: typeof K.deviceA11yMirrorLabels
   deviceCode: typeof K.deviceCodeLabels
-  deviceInspector: typeof K.deviceInspectorLabels
   devicePicker: typeof K.devicePickerLabels
   deviceScopePicker: typeof K.deviceScopePickerLabels
   dialogContent: typeof K.dialogContentLabels
@@ -151,7 +150,6 @@ const kit = {} as {
   messageView: typeof K.messageViewLabels
   monthGrid: typeof K.monthGridLabels
   networkModeCard: typeof K.networkModeCardLabels
-  newDeviceForm: typeof K.newDeviceFormLabels
   newFolderDialog: typeof K.newFolderDialogLabels
   newsArticle: typeof K.newsArticleLabels
   newsCard: typeof K.newsCardLabels
@@ -1123,35 +1121,6 @@ Object.assign(kit, {
     cancelLabel: t("ui.deviceCode.cancelLabel"),
     restartLabel: t("ui.deviceCode.restartLabel"),
   } satisfies typeof K.deviceCodeLabels,
-  deviceInspector: {
-    deviceGroup: t("ui.deviceInspector.deviceGroup"),
-    mode: t("ui.deviceInspector.mode"),
-    eco: t("ui.deviceInspector.eco"),
-    alwaysOn: t("ui.deviceInspector.alwaysOn"),
-    onDemand: t("ui.deviceInspector.onDemand"),
-    idle: t("ui.deviceInspector.idle"),
-    idleAlwaysOn: t("ui.deviceInspector.idleAlwaysOn"),
-    screenOff: t("ui.deviceInspector.screenOff"),
-    screenOffDescription: t("ui.deviceInspector.screenOffDescription"),
-    economy: t("ui.deviceInspector.economy"),
-    economyDescription: t("ui.deviceInspector.economyDescription"),
-    controlGroup: t("ui.deviceInspector.controlGroup"),
-    control: t("ui.deviceInspector.control"),
-    you: t("ui.deviceInspector.you"),
-    agent: t("ui.deviceInspector.agent"),
-    keyboard: t("ui.deviceInspector.keyboard"),
-    keyboardModes: {
-      device: t("ui.deviceInspector.keyboardModes.device"),
-      passthrough: t("ui.deviceInspector.keyboardModes.passthrough"),
-    },
-    retryGroup: t("ui.deviceInspector.retryGroup"),
-    retryNow: t("ui.deviceInspector.retryNow"),
-    idleNever: t("ui.deviceInspector.idleNever"),
-    idleHours: (hours) => t("ui.deviceInspector.idleHours", { hours: hours }),
-    idleMinutes: (minutes) => t("ui.deviceInspector.idleMinutes", { minutes: minutes }),
-    retryWithReason: (attempts, reason, time) => t("ui.deviceInspector.retryWithReason", { attempts: attempts, reason: reason, time: time }),
-    retryWithoutReason: (attempts, time) => t("ui.deviceInspector.retryWithoutReason", { attempts: attempts, time: time }),
-  } satisfies typeof K.deviceInspectorLabels,
   devicePicker: {
     moreLabel: (hidden) => t("ui.devicePicker.moreLabel", { hidden: hidden }),
     empty: t("ui.devicePicker.empty"),
@@ -1624,22 +1593,6 @@ Object.assign(kit, {
       description: t("ui.networkModeCard.offline.description"),
     },
   } satisfies typeof K.networkModeCardLabels,
-  newDeviceForm: {
-    name: t("ui.newDeviceForm.name"),
-    namePlaceholder: t("ui.newDeviceForm.namePlaceholder"),
-    mode: t("ui.newDeviceForm.mode"),
-    eco: t("ui.newDeviceForm.eco"),
-    ecoDescription: t("ui.newDeviceForm.ecoDescription"),
-    alwaysOn: t("ui.newDeviceForm.alwaysOn"),
-    alwaysOnDescription: t("ui.newDeviceForm.alwaysOnDescription"),
-    onDemand: t("ui.newDeviceForm.onDemand"),
-    onDemandDescription: t("ui.newDeviceForm.onDemandDescription"),
-    version: t("ui.newDeviceForm.version"),
-    economy: t("ui.newDeviceForm.economy"),
-    economyDescription: t("ui.newDeviceForm.economyDescription"),
-    submit: t("ui.newDeviceForm.submit"),
-    cancel: t("ui.newDeviceForm.cancel"),
-  } satisfies typeof K.newDeviceFormLabels,
   newFolderDialog: {
     title: t("ui.newFolderDialog.title"),
     name: t("ui.newFolderDialog.name"),
@@ -2770,7 +2723,6 @@ export const kitProps = {
   deleteFilesDialog: { labels: kit.deleteFilesDialog } satisfies Partial<ComponentProps<typeof K.DeleteFilesDialog>>,
   deviceA11yMirror: { labels: kit.deviceA11yMirror } satisfies Partial<ComponentProps<typeof K.DeviceA11yMirror>>,
   deviceCode: { cancelLabel: kit.deviceCode.cancelLabel, codeLabel: kit.deviceCode.codeLabel, copiedLabel: kit.deviceCode.copiedLabel, copyLabel: kit.deviceCode.copyLabel, expiredLabel: kit.deviceCode.expiredLabel, expiresLabel: kit.deviceCode.expiresLabel, instruction: kit.deviceCode.instruction, restartLabel: kit.deviceCode.restartLabel, waitingLabel: kit.deviceCode.waitingLabel } satisfies Partial<ComponentProps<typeof K.DeviceCode>>,
-  deviceInspector: { text: kit.deviceInspector } satisfies Partial<ComponentProps<typeof K.DeviceInspector>>,
   devicePicker: { empty: kit.devicePicker.empty, moreLabel: kit.devicePicker.moreLabel } satisfies Partial<ComponentProps<typeof K.DevicePicker>>,
   deviceScopePicker: { text: kit.deviceScopePicker } satisfies Partial<ComponentProps<typeof K.DeviceScopePicker>>,
   dialogContent: { closeLabel: kit.dialogContent.closeLabel } satisfies Partial<ComponentProps<typeof K.DialogContent>>,
@@ -2820,7 +2772,6 @@ export const kitProps = {
   messageThread: { clippedLabel: kit.messageThread.clippedLabel, inLabel: kit.messageThread.inLabel, loadEarlierLabel: kit.messageThread.loadEarlierLabel, outLabel: kit.messageThread.outLabel } satisfies Partial<ComponentProps<typeof K.MessageThread>>,
   messageView: { attachmentsLabel: kit.messageView.attachmentsLabel, ccLabel: kit.messageView.ccLabel, emptyBodyLabel: kit.messageView.emptyBodyLabel, loadingLabel: kit.messageView.loadingLabel, moreLabel: kit.messageView.moreLabel, noSubjectLabel: kit.messageView.noSubjectLabel, openAttachmentLabel: kit.messageView.openAttachmentLabel, toLabel: kit.messageView.toLabel, truncatedLabel: kit.messageView.truncatedLabel } satisfies Partial<ComponentProps<typeof K.MessageView>>,
   monthGrid: { moreLabel: kit.monthGrid.moreLabel } satisfies Partial<ComponentProps<typeof K.MonthGrid>>,
-  newDeviceForm: { text: kit.newDeviceForm } satisfies Partial<ComponentProps<typeof K.NewDeviceForm>>,
   newFolderDialog: { labels: kit.newFolderDialog } satisfies Partial<ComponentProps<typeof K.NewFolderDialog>>,
   newsArticle: { backLabel: kit.newsArticle.backLabel } satisfies Partial<ComponentProps<typeof K.NewsArticle>>,
   newsCard: { labels: kit.newsCard } satisfies Partial<ComponentProps<typeof K.NewsCard>>,

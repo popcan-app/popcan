@@ -581,8 +581,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: NewsList.onRetry: News | /news | link-refresh | done |
 | control: SegmentedControl.onValueChange: News filter | /news | link-news | done |
 | control: Switch.onCheckedChange: Achievements | /news | settings-put, link-status | done |
+| control: Switch.onCheckedChange: Address under cans.page | /news | settings-put, link-ddns-status | done |
 | control: Switch.onCheckedChange: News from popcan.app | /news | settings-put, link-status | done |
-| control: Switch.onCheckedChange: Relay with DDNS | /news | settings-put, link-ddns-status | done |
 
 ## Pages/Settings
 
