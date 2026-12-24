@@ -232,20 +232,22 @@ jobs:
           mise exec go -- go test -tags it -count=1 -v -timeout 20m -run '^TestIT(Shell|WorkspaceIsData)' ./internal/app
 
   podman:
-    name: agents on Podman ${{ matrix.arch }}
+    name: agents on Podman ${{ matrix.arch }} (${{ matrix.part }})
     if: github.event_name != 'schedule' || github.event.schedule == '23 2 * * *'
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     permissions:
       contents: read
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
+        arch: [amd64, arm64]
+        part: [shell, workspace]
         include:
-          - arch: amd64
-            runner: ubuntu-26.04
-          - arch: arm64
-            runner: ubuntu-26.04-arm
+          - part: shell
+            tests: ^TestITShell
+          - part: workspace
+            tests: ^TestITWorkspaceIsData$
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -263,9 +265,12 @@ jobs:
           sudo rm -f /var/run/docker.sock
           sed '$d' deploy/install.sh > "$RUNNER_TEMP/install-lib.sh"
           sudo POPCAN_ENGINE=podman sh -c '. "$1"; setup_container_engine' sh "$RUNNER_TEMP/install-lib.sh"
-      - name: attacks on the shell and the workspace of external agents
-        run: mise exec go -- make it-podman
+      - name: attacks on the ${{ matrix.part }} of external agents
+        env:
+          TESTS: ${{ matrix.tests }}
+        run: mise exec go -- bash scripts/it-podman.sh "$TESTS"
       - name: the shell's limits where no process can end another
+        if: matrix.part == 'shell'
         run: |
           sudo apt-get install -y -qq crun
           sudo sed -i 's/^runtime = .*/runtime = "crun"/' /etc/containers/containers.conf.d/popcan-engine.conf

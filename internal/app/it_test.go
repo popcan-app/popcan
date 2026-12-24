@@ -85,10 +85,11 @@ func (s *itServer) ok(t *testing.T, method, path, body string, out any) {
 
 func eventually(t *testing.T, what string, limit time.Duration, f func() bool) {
 	t.Helper()
-	for end := time.Now().Add(limit); time.Now().Before(end); time.Sleep(2 * time.Second) {
+	for wait, end := 100*time.Millisecond, time.Now().Add(limit); time.Now().Before(end); wait = min(2*wait, 2*time.Second) {
 		if f() {
 			return
 		}
+		time.Sleep(wait)
 	}
 	t.Fatalf("timed out: %s", what)
 }
