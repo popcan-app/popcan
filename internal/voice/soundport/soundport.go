@@ -2,6 +2,7 @@ package soundport
 
 import (
 	"context"
+	"encoding/binary"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -32,7 +33,7 @@ type Port struct {
 
 	mu     sync.Mutex
 	routes []*Route
-	late   map[netip.AddrPort]time.Time
+	late   map[netip.AddrPort]ended
 }
 
 func Listen(addr string) (*Port, error) {
@@ -44,7 +45,7 @@ func Listen(addr string) (*Port, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &Port{conn: conn, now: time.Now, late: map[netip.AddrPort]time.Time{}}
+	p := &Port{conn: conn, now: time.Now, late: map[netip.AddrPort]ended{}}
 	p.mux = ice.NewUDPMuxDefault(ice.UDPMuxParams{UDPConn: conn, OnUnhandledPacket: p.packet, Logger: quiet()})
 	return p, nil
 }
@@ -74,6 +75,11 @@ func (p *Port) Close() error {
 	return p.mux.Close()
 }
 
+type ended struct {
+	at   time.Time
+	ssrc uint32
+}
+
 type datagram struct {
 	b   []byte
 	src netip.AddrPort
@@ -90,6 +96,7 @@ type Route struct {
 	allowed []netip.Addr
 	latched bool
 	ready   bool
+	ssrc    uint32
 }
 
 func (p *Port) Open() (*Route, error) {
@@ -124,8 +131,12 @@ func (r *Route) Latch(src netip.AddrPort) {
 
 func (p *Port) packet(b []byte, src netip.AddrPort) {
 	src = plain(src)
+	ssrc := ssrcOf(b)
 	p.mu.Lock()
-	r := p.find(src)
+	r := p.find(src, ssrc)
+	if r != nil {
+		r.ssrc = ssrc
+	}
 	p.mu.Unlock()
 	if r == nil {
 		return
@@ -136,17 +147,28 @@ func (p *Port) packet(b []byte, src netip.AddrPort) {
 	}
 }
 
+func ssrcOf(b []byte) uint32 {
+	if len(b) < 12 {
+		return 0
+	}
+	return binary.BigEndian.Uint32(b[8:])
+}
+
 // find never guesses: sound that could belong to two calls belongs to none.
-func (p *Port) find(src netip.AddrPort) *Route {
-	var exact, host *Route
-	exacts, hosts := 0, 0
+func (p *Port) find(src netip.AddrPort, ssrc uint32) *Route {
+	var known, exact, host *Route
+	knowns, exacts, hosts := 0, 0, 0
 	for _, r := range p.routes {
 		switch {
 		case !r.ready:
 		case r.latched:
-			if r.remote == src {
+			if r.remote != src {
+				continue
+			}
+			if r.ssrc == ssrc {
 				return r
 			}
+			known, knowns = r, knowns+1
 		case r.remote == src:
 			exact, exacts = r, exacts+1
 		case slices.Contains(r.allowed, src.Addr()):
@@ -159,7 +181,13 @@ func (p *Port) find(src netip.AddrPort) *Route {
 		}
 		return nil
 	}
-	if t, ok := p.late[src]; ok && p.now().Sub(t) < lateFor {
+	if knowns > 0 {
+		if knowns == 1 {
+			return known
+		}
+		return nil
+	}
+	if l, ok := p.late[src]; ok && l.ssrc == ssrc && p.now().Sub(l.at) < lateFor {
 		return nil
 	}
 	if hosts == 1 {
@@ -204,13 +232,13 @@ func (r *Route) Close() error {
 			return
 		}
 		now := p.now()
-		for a, t := range p.late {
-			if now.Sub(t) >= lateFor {
+		for a, l := range p.late {
+			if now.Sub(l.at) >= lateFor {
 				delete(p.late, a)
 			}
 		}
 		if len(p.late) < maxLate {
-			p.late[r.remote] = now
+			p.late[r.remote] = ended{now, r.ssrc}
 		}
 	})
 	return nil

@@ -45,7 +45,7 @@ func TestSoundFindsItsCall(t *testing.T) {
 	p := open(t)
 	now := time.Unix(1_800_000_000, 0)
 	p.now = func() time.Time { return now }
-	at := func(s string) *Route { return p.find(netip.MustParseAddrPort(s)) }
+	at := func(s string) *Route { return p.find(netip.MustParseAddrPort(s), 0) }
 
 	a := route(t, p, host+":4000", host)
 	b := route(t, p, host+":4002", host)
@@ -81,6 +81,54 @@ func TestSoundFindsItsCall(t *testing.T) {
 	}
 	if r := at(host + ":4004"); r != c || r == quiet {
 		t.Fatal("a call that is not answered took sound")
+	}
+}
+
+func TestCallsFromOneSourceAreToldApartByTheirStream(t *testing.T) {
+	t.Parallel()
+	const host = "192.0.2.9"
+	src := netip.MustParseAddrPort(host + ":4000")
+	p := open(t)
+	send := func(ssrc byte) { p.packet([]byte{0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ssrc}, src) }
+	got := func(r *Route) int {
+		n := len(r.in)
+		for range n {
+			<-r.in
+		}
+		return n
+	}
+
+	a := route(t, p, src.String(), host)
+	send(1)
+	a.Latch(src)
+	b := route(t, p, src.String(), host)
+	send(1)
+	send(2)
+	if got(a) != 2 || got(b) != 1 {
+		t.Fatal("a second call from the same source was mixed with the first")
+	}
+	b.Latch(src)
+	send(1)
+	send(2)
+	send(3)
+	if got(a) != 1 || got(b) != 1 {
+		t.Fatal("two calls from the same source are mixed up")
+	}
+	_ = b.Close()
+	send(3)
+	if got(a) != 1 {
+		t.Fatal("a call lost its sound when its stream changed")
+	}
+	_ = a.Close()
+
+	next := route(t, p, "10.0.0.5:4000", host)
+	send(3)
+	if got(next) != 0 {
+		t.Fatal("late sound of an ended call reached the next one")
+	}
+	send(4)
+	if got(next) != 1 {
+		t.Fatal("a phone that calls again from the same port is not heard")
 	}
 }
 

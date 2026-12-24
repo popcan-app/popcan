@@ -22,7 +22,6 @@ const (
 	maxPacket   = 1500
 	frameQueue  = 50
 	maxPending  = 6 * voice.FrameSamples
-	portTries   = 64
 	dtmfVolume  = 10
 	dtmfSteps   = 4
 	dtmfEnds    = 3
