@@ -6231,32 +6231,6 @@
         ],
         "type": "object"
       },
-      "DeviceInstallResult": {
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "description": "Failure code from the device when not installed",
-            "type": "string"
-          },
-          "installed": {
-            "type": "boolean"
-          },
-          "package": {
-            "type": "string"
-          },
-          "versionCode": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "versionName": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "installed"
-        ],
-        "type": "object"
-      },
       "DeviceLocation": {
         "additionalProperties": false,
         "properties": {
@@ -7625,33 +7599,6 @@
         ],
         "type": "object"
       },
-      "Devices-packages-installRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "downgrade": {
-            "type": "boolean"
-          },
-          "splits": {
-            "enum": [
-              "device",
-              "all"
-            ],
-            "type": "string"
-          },
-          "uploads": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 64,
-            "minItems": 1,
-            "type": "array"
-          }
-        },
-        "required": [
-          "uploads"
-        ],
-        "type": "object"
-      },
       "Devices-profiles-createRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8892,24 +8839,6 @@
         },
         "required": [
           "path"
-        ],
-        "type": "object"
-      },
-      "FilesInstallUpload": {
-        "additionalProperties": false,
-        "properties": {
-          "size": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "upload": {
-            "description": "Upload id to pass to devices-packages-install",
-            "type": "string"
-          }
-        },
-        "required": [
-          "upload",
-          "size"
         ],
         "type": "object"
       },
@@ -31774,7 +31703,7 @@
             ]
           }
         ],
-        "summary": "Snapshot the phone, pull the configured image, recreate it on the same data and roll back if it does not come up",
+        "summary": "Snapshot the phone, pull the configured image, recreate it on the same data and roll back if it does not come up (owner session only)",
         "tags": [
           "Devices"
         ]
@@ -32238,55 +32167,6 @@
           }
         ],
         "summary": "List installed packages",
-        "tags": [
-          "Devices"
-        ]
-      },
-      "post": {
-        "operationId": "devices-packages-install",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Devices-packages-installRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DeviceInstallResult"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "devices.write"
-            ]
-          }
-        ],
-        "summary": "Install uploaded files and wait for the outcome",
         "tags": [
           "Devices"
         ]
@@ -32863,7 +32743,7 @@
             ]
           }
         ],
-        "summary": "Delete a snapshot",
+        "summary": "Delete a snapshot (owner session only)",
         "tags": [
           "Devices"
         ]
@@ -32908,7 +32788,7 @@
             ]
           }
         ],
-        "summary": "Restore the stopped phone from a snapshot",
+        "summary": "Restore the stopped phone from a snapshot (owner session only)",
         "tags": [
           "Devices"
         ]
@@ -33031,7 +32911,7 @@
             ]
           }
         ],
-        "summary": "Stop the phone",
+        "summary": "Stop the phone (owner session only)",
         "tags": [
           "Devices"
         ]
@@ -33858,7 +33738,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FilesInstallUpload"
+                  "$ref": "#/components/schemas/AppFile"
                 }
               }
             },
@@ -33885,7 +33765,7 @@
             ]
           }
         ],
-        "summary": "Stage an APK from storage into an upload for devices-packages-install",
+        "summary": "Let the phone read an app file from its storage; apps-files-install installs it",
         "tags": [
           "Files"
         ]
@@ -46909,7 +46789,7 @@
             ]
           }
         ],
-        "summary": "Start service time now, for as long as the window lasts",
+        "summary": "Start service time now, for as long as the window lasts (owner session only)",
         "tags": [
           "Service time"
         ]

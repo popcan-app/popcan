@@ -3,7 +3,6 @@ package devicesapi
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -11,18 +10,8 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
-const installWait = 5 * time.Minute
-
 type PackagePath struct {
 	Package string `path:"package" maxLength:"256" pattern:"^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$"`
-}
-
-type InstallResult struct {
-	Installed   bool   `json:"installed"`
-	Package     string `json:"package,omitempty"`
-	VersionCode int64  `json:"versionCode,omitempty"`
-	VersionName string `json:"versionName,omitempty"`
-	Code        string `json:"code,omitempty" doc:"Failure code from the device when not installed"`
 }
 
 func (h *Handler) registerApps(s *api.Server) {
@@ -185,27 +174,6 @@ func (h *Handler) registerApps(s *api.Server) {
 			return &struct{ Body []deviceapi.Package }{Body: out}, nil
 		})
 
-	api.Register(s, op("devices-packages-install", http.MethodPost, "/api/v1/device/packages", "Install uploaded files and wait for the outcome", scopeWrite),
-		func(ctx context.Context, in *struct {
-			Body struct {
-				Uploads   []string `json:"uploads" minItems:"1" maxItems:"64"`
-				Splits    string   `json:"splits,omitempty" enum:"device,all"`
-				Downgrade bool     `json:"downgrade,omitempty"`
-			}
-		},
-		) (*struct{ Body InstallResult }, error) {
-			for _, u := range in.Body.Uploads {
-				if !deviceapi.ValidUploadID(u) || deviceapi.IsOwnUpload(u) {
-					return nil, huma.Error422UnprocessableEntity("invalid upload id")
-				}
-			}
-			r, err := h.install(ctx, deviceapi.InstallRequest{Uploads: in.Body.Uploads, Splits: in.Body.Splits, Downgrade: in.Body.Downgrade})
-			if err != nil {
-				return nil, err
-			}
-			return &struct{ Body InstallResult }{Body: r}, nil
-		})
-
 	api.Register(s, op("devices-packages-uninstall", http.MethodDelete, "/api/v1/device/packages/{package}", "Uninstall a package", scopeWrite),
 		func(ctx context.Context, in *struct {
 			PackagePath
@@ -226,50 +194,4 @@ func (h *Handler) registerApps(s *api.Server) {
 			}
 			return &Empty{}, err
 		})
-}
-
-func (h *Handler) install(ctx context.Context, req deviceapi.InstallRequest) (InstallResult, error) {
-	events, cancel, err := h.m.Subscribe(ctx)
-	if err != nil {
-		return InstallResult{}, Err(err)
-	}
-	defer cancel()
-	var job string
-	if err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-		var err error
-		job, err = c.Install(ctx, req)
-		return err
-	}); err != nil {
-		return InstallResult{}, err
-	}
-	if job == "" {
-		job = req.Uploads[0]
-	}
-	t := time.NewTimer(installWait)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return InstallResult{}, Err(ctx.Err())
-		case <-t.C:
-			return InstallResult{}, huma.Error504GatewayTimeout("install did not finish in time")
-		case ev, ok := <-events:
-			if !ok {
-				return InstallResult{}, huma.Error502BadGateway("device connection lost during install")
-			}
-			if ev.Name != "packages.installed" && ev.Name != "packages.failed" {
-				continue
-			}
-			o, err := deviceapi.DecodePackageOutcome(ev.Data)
-			if err != nil || o.ID != job {
-				continue
-			}
-			done := ev.Name == "packages.installed"
-			r := InstallResult{Installed: done || o.Installed, Package: o.Package, VersionCode: o.VersionCode, VersionName: o.VersionName}
-			if !done {
-				r.Code = o.Code
-			}
-			return r, nil
-		}
-	}
 }

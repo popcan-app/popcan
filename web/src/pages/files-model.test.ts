@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import type { AppJob } from "../api/api.gen"
 import {
   archiveUrl,
   bulkDownload,
@@ -8,6 +9,7 @@ import {
   folderChain,
   gigabytes,
   imageType,
+  installOf,
   joinPath,
   mergeFolders,
   nameOf,
@@ -132,4 +134,17 @@ test("deeper destinations join the top folders once, sorted", () => {
     "Download",
   ])
   expect(mergeFolders([], [])).toEqual([])
+})
+
+test("an install is followed until it ends", () => {
+  const job = (id: string, status: AppJob["status"], reason?: string) =>
+    ({ id, status, reason, app: "com.example.tool" }) as AppJob
+  const jobs = {
+    active: [job("a", "queued")],
+    last: [job("b", "done"), job("c", "failed", "older")],
+  }
+  expect(installOf(jobs, "a")).toEqual({ text: "Starts soon", ended: false })
+  expect(installOf(jobs, "b")).toEqual({ text: "Installed com.example.tool", ended: true })
+  expect(installOf(jobs, "c")).toEqual({ text: "It is older than the one on the phone", ended: true })
+  expect(installOf(jobs, "d")).toBeUndefined()
 })

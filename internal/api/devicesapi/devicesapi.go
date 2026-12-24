@@ -47,7 +47,6 @@ type Handler struct {
 	health      time.Duration
 	log         *slog.Logger
 	streams     *limiter
-	uploads     *limiter
 	policy      Policy
 	forwarding  AppForwarding
 	browsers    Browsers
@@ -76,7 +75,6 @@ type Options struct {
 	Forwarding    Forwarding
 	UpdateHealth  time.Duration
 	MaxStreams    int
-	MaxUploads    int
 	Log           *slog.Logger
 	Policy        Policy
 	AppForwarding AppForwarding
@@ -127,15 +125,12 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	if o.MaxStreams <= 0 {
 		o.MaxStreams = 4
 	}
-	if o.MaxUploads <= 0 {
-		o.MaxUploads = 2
-	}
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), uploads: newLimiter(o.MaxUploads), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, holder: o.Holder, present: o.Present, excluded: o.Excluded, a11yOn: o.A11yOn, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, a11ySubs: map[int]int{}, rates: o.FrameRates}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, holder: o.Holder, present: o.Present, excluded: o.Excluded, a11yOn: o.A11yOn, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, a11ySubs: map[int]int{}, rates: o.FrameRates}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)
@@ -155,7 +150,6 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	s.Mux.Handle("GET /api/v1/device/camera/feed", s.Raw(scopeWrite, h.cameraFeed))
 	s.Mux.Handle("GET /api/v1/device/audio", s.Raw(scopeWrite, h.audio))
 	s.Mux.Handle("GET /api/v1/device/microphone", s.Raw(scopeWrite, h.microphone))
-	s.Mux.Handle("PUT /api/v1/device/packages/uploads/{upload}", s.Raw(scopeWrite, h.upload))
 	return h
 }
 

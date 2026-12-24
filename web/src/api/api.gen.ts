@@ -1644,15 +1644,6 @@ export type DeviceHealth = {
   ready: boolean
 }
 
-export type DeviceInstallResult = {
-  /** Failure code from the device when not installed */
-  code?: string
-  installed: boolean
-  package?: string
-  versionCode?: number
-  versionName?: string
-}
-
 export type DeviceLocation = {
   accuracy?: number
   altitude?: number
@@ -2014,12 +2005,6 @@ export type DevicesNotificationsActionRequest = {
   inputs?: Record<string, string>
 }
 
-export type DevicesPackagesInstallRequest = {
-  downgrade?: boolean
-  splits?: "device" | "all"
-  uploads: string[]
-}
-
 export type DevicesProfilesCreateRequest = {
   name?: string
 }
@@ -2335,12 +2320,6 @@ export type FilesInfo = {
 
 export type FilesInstallRequest = {
   path: string
-}
-
-export type FilesInstallUpload = {
-  size: number
-  /** Upload id to pass to devices-packages-install */
-  upload: string
 }
 
 export type FilesListing = {
@@ -6631,7 +6610,7 @@ export function deviceStart(options?: RequestOptions): Promise<Device> {
   return request<Device>("POST", `/api/v1/device/start`, undefined, undefined, options)
 }
 
-/** Stop the phone */
+/** Stop the phone (owner session only) */
 export function deviceStop(options?: RequestOptions): Promise<Device> {
   return request<Device>("POST", `/api/v1/device/stop`, undefined, undefined, options)
 }
@@ -6771,7 +6750,7 @@ export function devicesHealth(options?: RequestOptions): Promise<DeviceHealth> {
   return request<DeviceHealth>("GET", `/api/v1/device/health`, undefined, undefined, options)
 }
 
-/** Snapshot the phone, pull the configured image, recreate it on the same data and roll back if it does not come up */
+/** Snapshot the phone, pull the configured image, recreate it on the same data and roll back if it does not come up (owner session only) */
 export function devicesImageUpdate(options?: RequestOptions): Promise<ImageUpdate> {
   return request<ImageUpdate>("POST", `/api/v1/device/image/update`, undefined, undefined, options)
 }
@@ -6841,11 +6820,6 @@ export function devicesNotificationsOpen(params: { key: string }, options?: Requ
   return request<void>("POST", `/api/v1/device/notifications/${encodeURIComponent(String(params.key))}/open`, undefined, undefined, options)
 }
 
-/** Install uploaded files and wait for the outcome */
-export function devicesPackagesInstall(body: DevicesPackagesInstallRequest, options?: RequestOptions): Promise<DeviceInstallResult> {
-  return request<DeviceInstallResult>("POST", `/api/v1/device/packages`, undefined, body, options)
-}
-
 /** List installed packages */
 export function devicesPackagesList(params: { thirdParty?: boolean } = {}, options?: RequestOptions): Promise<DevicePackage[]> {
   return request<DevicePackage[]>("GET", `/api/v1/device/packages`, { "thirdParty": params.thirdParty }, undefined, options)
@@ -6901,7 +6875,7 @@ export function devicesSnapshotsCreate(body: DevicesSnapshotsCreateRequest, opti
   return request<DeviceSnapshot>("POST", `/api/v1/device/snapshots`, undefined, body, options)
 }
 
-/** Delete a snapshot */
+/** Delete a snapshot (owner session only) */
 export function devicesSnapshotsDelete(params: { snapshot: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/device/snapshots/${encodeURIComponent(String(params.snapshot))}`, undefined, undefined, options)
 }
@@ -6911,7 +6885,7 @@ export function devicesSnapshotsList(options?: RequestOptions): Promise<DeviceSn
   return request<DeviceSnapshot[]>("GET", `/api/v1/device/snapshots`, undefined, undefined, options)
 }
 
-/** Restore the stopped phone from a snapshot */
+/** Restore the stopped phone from a snapshot (owner session only) */
 export function devicesSnapshotsRestore(params: { snapshot: string }, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/device/snapshots/${encodeURIComponent(String(params.snapshot))}/restore`, undefined, undefined, options)
 }
@@ -6956,9 +6930,9 @@ export function filesDownload(params: { path: string; size?: number }, options?:
   return request<void>("GET", `/api/v1/files/content`, { "path": params.path, "size": params.size }, undefined, options)
 }
 
-/** Stage an APK from storage into an upload for devices-packages-install */
-export function filesInstall(body: FilesInstallRequest, options?: RequestOptions): Promise<FilesInstallUpload> {
-  return request<FilesInstallUpload>("POST", `/api/v1/files/install`, undefined, body, options)
+/** Let the phone read an app file from its storage; apps-files-install installs it */
+export function filesInstall(body: FilesInstallRequest, options?: RequestOptions): Promise<AppFile> {
+  return request<AppFile>("POST", `/api/v1/files/install`, undefined, body, options)
 }
 
 /** List a folder of the phone's storage */
@@ -8346,7 +8320,7 @@ export function trafficWindows(options?: RequestOptions): Promise<Window[]> {
   return request<Window[]>("GET", `/api/v1/traffic/windows`, undefined, undefined, options)
 }
 
-/** Start service time now, for as long as the window lasts */
+/** Start service time now, for as long as the window lasts (owner session only) */
 export function upkeepRun(options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/upkeep/run`, undefined, undefined, options)
 }

@@ -336,7 +336,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 |---|---|---|---|
 | story: Default | /files | device-get, files-list, files-usage, files-download | done |
 | story: GridOfPhotos | /files | files-list, files-thumbnail | done |
-| story: DeviceDownloads | /files | files-list, files-download, files-install, devices-packages-install | done |
+| story: DeviceDownloads | /files | files-list, files-download, files-install, apps-files-install, apps-jobs | done |
 | story: AsleepDevice | /files | device-get, files-list | done |
 | story: EmptyFolder | /files | files-list | done |
 | story: Loading | /files | files-list | done |

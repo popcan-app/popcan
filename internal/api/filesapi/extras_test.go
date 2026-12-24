@@ -3,6 +3,7 @@ package filesapi
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/binary"
 	"hash/crc32"
 	"image"
@@ -16,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/popcan-app/popcan/internal/api/devicesapi"
+	"github.com/popcan-app/popcan/internal/appinstall"
 	"github.com/popcan-app/popcan/internal/fleet"
 )
 
@@ -147,19 +148,30 @@ func TestArchive(t *testing.T) {
 }
 
 func TestInstallFromFiles(t *testing.T) {
-	e := newEnv(t, Options{})
+	var got []byte
+	var name string
+	failing := false
+	e := newEnv(t, Options{Inspect: func(_ context.Context, n string, size int64, body io.Reader) (appinstall.AppFile, error) {
+		if failing {
+			return appinstall.AppFile{}, appinstall.ErrBusy
+		}
+		b, err := io.ReadAll(body)
+		if err != nil || int64(len(b)) != size {
+			t.Errorf("%d of %d bytes: %v", len(b), size, err)
+		}
+		got, name = b, n
+		return appinstall.AppFile{ID: "file_a", Name: n, Size: size, Verdict: appinstall.Fresh, Installable: true}, nil
+	}})
 	_, dev := e.device()
-	dev.PutFile("/Download/Tool.apk", bytes.Repeat([]byte{1}, 2048))
-	var up InstallUpload
-	e.json(http.MethodPost, "/api/v1/files/install", `{"path":"/Download/Tool.apk"}`, http.StatusOK, &up)
-	if up.Size != 2048 || !strings.HasPrefix(up.Upload, "files-") {
-		t.Fatalf("%+v", up)
-	}
-	var r devicesapi.InstallResult
-	e.json(http.MethodPost, "/api/v1/device/packages", `{"uploads":["`+up.Upload+`"]}`, http.StatusOK, &r)
-	if !r.Installed || r.Package == "" {
-		t.Fatalf("%+v", r)
+	apk := bytes.Repeat([]byte{1}, 2048)
+	dev.PutFile("/Download/Tool.apk", apk)
+	var f appinstall.AppFile
+	e.json(http.MethodPost, "/api/v1/files/install", `{"path":"/Download/Tool.apk"}`, http.StatusOK, &f)
+	if f.ID != "file_a" || name != "Tool.apk" || !bytes.Equal(got, apk) {
+		t.Fatalf("%+v %q %d", f, name, len(got))
 	}
 	e.json(http.MethodPost, "/api/v1/files/install", `{"path":"/Download"}`, http.StatusUnprocessableEntity, nil)
 	e.json(http.MethodPost, "/api/v1/files/install", `{"path":"/../Tool.apk"}`, http.StatusUnprocessableEntity, nil)
+	failing = true
+	e.json(http.MethodPost, "/api/v1/files/install", `{"path":"/Download/Tool.apk"}`, http.StatusServiceUnavailable, nil)
 }

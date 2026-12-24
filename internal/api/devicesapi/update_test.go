@@ -36,14 +36,16 @@ func TestBackupBeforeUpdates(t *testing.T) {
 	e.json(http.MethodPost, "/api/v1/device/image/update", "", http.StatusConflict, nil)
 }
 
-func TestPopcansOwnFilesAreOutOfReach(t *testing.T) {
+func TestAppsInstallOnlyThroughTheirJobs(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.running()
-	if code, body := e.Do(http.MethodPut, "/api/v1/device/packages/uploads/popcan-apk-file_a?name=a.apk", "abc"); code != http.StatusBadRequest {
-		t.Fatal(code, body)
-	}
-	if code, body := e.Do(http.MethodPost, "/api/v1/device/packages", `{"uploads":["popcan-apk-file_a"]}`); code != http.StatusUnprocessableEntity {
-		t.Fatal(code, body)
+	for _, id := range []string{"popcan-apk-file_a", "a"} {
+		if code, body := e.Do(http.MethodPut, "/api/v1/device/packages/uploads/"+id+"?name=a.apk", "abc"); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
+			t.Fatal(code, body)
+		}
+		if code, body := e.Do(http.MethodPost, "/api/v1/device/packages", `{"uploads":["`+id+`"]}`); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
+			t.Fatal(code, body)
+		}
 	}
 }

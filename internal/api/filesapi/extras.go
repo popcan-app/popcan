@@ -3,8 +3,6 @@ package filesapi
 import (
 	"archive/zip"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"image"
 	"io"
@@ -15,6 +13,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agenttools/images"
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/appinstall"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
@@ -34,11 +33,6 @@ type InstallRequest struct {
 	Path string `json:"path" minLength:"2" maxLength:"4096"`
 }
 
-type InstallUpload struct {
-	Upload string `json:"upload" doc:"Upload id to pass to devices-packages-install"`
-	Size   int64  `json:"size"`
-}
-
 var errNotImage = errors.New("filesapi: not an image")
 
 func decodeThumb(b []byte, side int) (out []byte, err error) {
@@ -56,14 +50,6 @@ func decodeThumb(b []byte, side int) (out []byte, err error) {
 		return nil, errNotImage
 	}
 	return images.Encode(t, "jpeg", thumbQuality)
-}
-
-func uploadID() (string, error) {
-	b := make([]byte, 9)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return "files-" + hex.EncodeToString(b), nil
 }
 
 func (h *Handler) waitThumb(ctx context.Context) bool {
@@ -167,11 +153,14 @@ func (h *Handler) registerExtras(s *api.Server) {
 		}}, nil
 	})
 
-	api.Register(s, op("files-install", http.MethodPost, "/api/v1/files/install", "Stage an APK from storage into an upload for devices-packages-install", ScopeWrite),
+	api.Register(s, op("files-install", http.MethodPost, "/api/v1/files/install", "Let the phone read an app file from its storage; apps-files-install installs it", ScopeWrite),
 		func(ctx context.Context, in *struct {
 			Body InstallRequest
 		},
-		) (*struct{ Body InstallUpload }, error) {
+		) (*struct{ Body appinstall.AppFile }, error) {
+			if h.o.Inspect == nil {
+				return nil, huma.Error501NotImplemented("installs are not wired")
+			}
 			p, err := cleanItem(in.Body.Path)
 			if err != nil {
 				return nil, Err(err)
@@ -183,10 +172,6 @@ func (h *Handler) registerExtras(s *api.Server) {
 			if fi.Type != deviceapi.FileTypeFile || fi.Size < 1 || fi.Size > deviceapi.MaxUploadSize {
 				return nil, huma.Error422UnprocessableEntity("not an installable file")
 			}
-			id, err := uploadID()
-			if err != nil {
-				return nil, Err(err)
-			}
 			_, name := deviceapi.SplitPath(p)
 			if !h.acquire() {
 				return nil, huma.Error503ServiceUnavailable("too many transfers")
@@ -197,10 +182,11 @@ func (h *Handler) registerExtras(s *api.Server) {
 				return nil, Err(err)
 			}
 			defer body.Close()
-			if _, err := h.f.Upload(ctx, deviceapi.UploadHeader{ID: id, Name: name, Size: info.Size}, body); err != nil {
-				return nil, Err(err)
+			f, err := h.o.Inspect(ctx, name, info.Size, body)
+			if err != nil {
+				return nil, appinstall.Err(err)
 			}
-			return &struct{ Body InstallUpload }{Body: InstallUpload{Upload: id, Size: info.Size}}, nil
+			return &struct{ Body appinstall.AppFile }{Body: f}, nil
 		})
 }
 

@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/appdataapi"
-	"github.com/popcan-app/popcan/internal/api/devicesapi"
 	"github.com/popcan-app/popcan/internal/api/filesapi"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
@@ -203,13 +202,7 @@ func TestITDeviceScreens(t *testing.T) {
 		if code, b := s.do(t, http.MethodPut, "/api/v1/files/content?path=%2Fprobe.apk", apk, nil); code != http.StatusOK {
 			t.Fatalf("upload: %d %s", code, b)
 		}
-		var up filesapi.InstallUpload
-		s.ok(t, http.MethodPost, "/api/v1/files/install", `{"path":"/probe.apk"}`, &up)
-		var r devicesapi.InstallResult
-		s.ok(t, http.MethodPost, dev+"/packages", `{"uploads":["`+up.Upload+`"]}`, &r)
-		if !r.Installed || r.Package != probe {
-			t.Fatalf("%+v", r)
-		}
+		s.installFrom(t, "/probe.apk", probe)
 	})
 
 	app := dev + "/apps/" + probe

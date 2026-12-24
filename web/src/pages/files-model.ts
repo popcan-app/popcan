@@ -6,7 +6,9 @@ import {
   type StorageFolder,
   type StorageSelection,
 } from "@popcan/ui"
-import type { FilesEntry } from "../api/api.gen"
+import type { AppJobs, FilesEntry } from "../api/api.gen"
+import { t } from "../i18n"
+import { jobText } from "./apps-model"
 
 export const TEXT_PREVIEW_BYTES = 256 * 1024
 export const IMAGE_PREVIEW_BYTES = 16 * 1024 * 1024
@@ -151,4 +153,13 @@ export function folderChain(path: string): string[] {
 export function gigabytes(bytes: number): string {
   const gb = bytes / 1024 ** 3
   return gb >= 10 ? String(Math.round(gb)) : String(Math.round(gb * 10) / 10)
+}
+
+/** What to say about an install that began here, and whether it is over. */
+export function installOf(jobs: AppJobs, id: string): { text: string; ended: boolean } | undefined {
+  const going = jobs.active.find((j) => j.id === id)
+  if (going) return { text: jobText(going), ended: false }
+  const over = jobs.last.find((j) => j.id === id)
+  if (!over) return undefined
+  return { text: over.status === "done" ? t("apps.install.done", { package: over.app }) : jobText(over), ended: true }
 }

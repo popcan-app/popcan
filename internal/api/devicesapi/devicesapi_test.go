@@ -151,7 +151,6 @@ func TestHostileInput(t *testing.T) {
 		{http.MethodPost, "/api/v1/device/displays/0/tap", `{"x":-1,"y":5}`, http.StatusUnprocessableEntity},
 		{http.MethodPost, "/api/v1/device/displays/0/key", `{"code":0}`, http.StatusUnprocessableEntity},
 		{http.MethodGet, "/api/v1/device/apps/..%2Fetc/icon", "", http.StatusUnprocessableEntity},
-		{http.MethodPost, "/api/v1/device/packages", `{"uploads":["../x"]}`, http.StatusUnprocessableEntity},
 		{http.MethodPost, "/api/v1/device/ui/find", `{"selector":{"has":{"has":{"has":{"has":{"text":"x"}}}}}}`, http.StatusUnprocessableEntity},
 		{http.MethodDelete, "/api/v1/device/displays/0", "", http.StatusConflict},
 		{http.MethodGet, "/api/v1/device/displays/77/screenshot", "", http.StatusNotFound},
@@ -279,32 +278,13 @@ func TestAppsAndPackages(t *testing.T) {
 	}
 	e.json(http.MethodPost, base+"/apps/com.example.gone/stop", "", http.StatusNotFound, nil)
 
-	apk := bytes.Repeat([]byte{1}, 4096)
-	code, _, b := e.raw(http.MethodPut, base+"/packages/uploads/tool?name=Tool.apk", apk)
-	if code != http.StatusOK {
-		t.Fatalf("upload %d %s", code, b)
-	}
-	var r InstallResult
-	e.json(http.MethodPost, base+"/packages", `{"uploads":["tool"]}`, http.StatusOK, &r)
-	if !r.Installed || r.Package != "com.example.tool" {
-		t.Fatalf("%+v", r)
-	}
 	var pkgs []deviceapi.Package
 	e.json(http.MethodGet, base+"/packages", "", http.StatusOK, &pkgs)
-	if !slices.ContainsFunc(pkgs, func(p deviceapi.Package) bool { return p.Package == "com.example.tool" }) {
+	if !slices.ContainsFunc(pkgs, func(p deviceapi.Package) bool { return p.Package == "com.example.notes" }) {
 		t.Fatalf("%+v", pkgs)
 	}
-	e.json(http.MethodDelete, base+"/packages/com.example.tool", "", http.StatusNoContent, nil)
 
-	if code, _, _ := e.raw(http.MethodPut, base+"/packages/uploads/bad%20id?name=x", apk); code != http.StatusBadRequest {
-		t.Fatalf("bad id: %d", code)
-	}
-	if code, _, _ := e.raw(http.MethodPut, base+"/packages/uploads/x?name=a%2Fb", apk); code != http.StatusBadRequest {
-		t.Fatalf("slash name: %d", code)
-	}
-	if code, _, _ := e.raw(http.MethodPut, base+"/packages/uploads/x?name=x", nil); code != http.StatusBadRequest {
-		t.Fatalf("empty: %d", code)
-	}
+	e.json(http.MethodDelete, base+"/packages/com.example.notes", "", http.StatusNoContent, nil)
 	e.json(http.MethodPost, base+"/apps/com.example.notes/freeze", `{"frozen":true}`, http.StatusNotImplemented, nil)
 	e.json(http.MethodGet, base+"/profiles", "", http.StatusNotImplemented, nil)
 }
@@ -350,9 +330,6 @@ func TestScopes(t *testing.T) {
 	}
 	if code, _ := e.Do(http.MethodPost, "/api/v1/device/stop", ""); code != http.StatusForbidden {
 		t.Fatalf("write: %d", code)
-	}
-	if code, _, _ := e.raw(http.MethodPut, "/api/v1/device/packages/uploads/x?name=x", []byte{1}); code != http.StatusForbidden {
-		t.Fatalf("raw write: %d", code)
 	}
 	_, _, err = websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(e.Server.URL, "http")+"/api/v1/device/displays/0/stream", &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + tok}}})
 	if err == nil {

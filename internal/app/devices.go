@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
+	"io"
 	"os"
 	"strconv"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/devicesapi"
 	"github.com/popcan-app/popcan/internal/api/filesapi"
+	"github.com/popcan-app/popcan/internal/appinstall"
 	"github.com/popcan-app/popcan/internal/apppolicy"
 	"github.com/popcan-app/popcan/internal/appupdates"
 	"github.com/popcan-app/popcan/internal/browsers"
@@ -108,7 +110,9 @@ func (a *App) wireDevices(ctx context.Context) error {
 	a.wireDiskUse(m)
 	a.appUpdates = updates
 	a.background(ctx, func(ctx context.Context) { checkWhenUp(ctx, m.Ready, updates.Check, time.After) })
-	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log})
+	filesapi.Register(a.API, m, filesapi.Options{Log: a.Log, Inspect: func(ctx context.Context, name string, size int64, body io.Reader) (appinstall.AppFile, error) {
+		return a.Installs.Inspect(ctx, name, size, "", body)
+	}})
 	a.Shell.Add(shell.SourceFunc(func(_ context.Context, s *shell.Status) {
 		s.Running = m.Running()
 	}))

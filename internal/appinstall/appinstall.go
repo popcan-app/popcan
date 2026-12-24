@@ -226,7 +226,7 @@ func (s *Service) add(ctx context.Context, r db.AppJobAddParams, by By, how How)
 			return AppJob{}, ErrInvalid
 		}
 	}
-	if perms == nil {
+	if perms == nil || how.Held {
 		perms = map[string]string{}
 	}
 	p, err := json.Marshal(perms)
@@ -349,7 +349,7 @@ func (s *Service) InstallFile(ctx context.Context, id string, by By, perms map[s
 	}
 	j, err := s.add(ctx, db.AppJobAddParams{
 		App: f.Package, Kind: File, Name: cmp.Or(f.Label, f.Name), Upload: f.upload, VersionCode: f.VersionCode, VersionName: f.VersionName, Sha256: f.SHA256, Size: f.Size, Signers: string(signers),
-	}, by, How{Permissions: perms})
+	}, by, How{Permissions: perms, Held: by.Kind != apphistory.KindOwner, New: f.Installed == nil})
 	if err != nil {
 		return AppJob{}, err
 	}

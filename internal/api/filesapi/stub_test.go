@@ -3,7 +3,6 @@ package filesapi
 import (
 	"bufio"
 	"context"
-	"io"
 	"net"
 	"net/http"
 	"slices"
@@ -32,10 +31,6 @@ func (s stubFleet) Socket(context.Context, string) (net.Conn, error) {
 		return nil, net.ErrClosed
 	}
 	return c, nil
-}
-
-func (stubFleet) Upload(context.Context, deviceapi.UploadHeader, io.Reader) (deviceapi.UploadResult, error) {
-	return deviceapi.UploadResult{}, net.ErrClosed
 }
 
 func stubEnv(t *testing.T, st deviceapitest.State, o Options) (*env, *deviceapitest.Server, *Handler) {

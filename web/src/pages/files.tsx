@@ -29,8 +29,9 @@ import {
 import { FileQuestion, Folder, FolderPlus, Power, Search, SearchX, Smartphone, Tablet, Upload } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import {
+  appsFilesInstall,
+  appsJobs,
   deviceGet,
-  devicesPackagesInstall,
   filesDelete,
   filesInstall,
   filesList,
@@ -58,6 +59,7 @@ import {
   folderChain,
   gigabytes,
   IMAGE_PREVIEW_BYTES,
+  installOf,
   imageType,
   joinPath,
   LIST_LIMIT,
@@ -74,6 +76,7 @@ import {
   where,
   withThumbnails,
 } from "./files-model"
+import { failText, jobText } from "./apps-model"
 
 const PHONE_ROOT = "phone"
 const inspectorActions: readonly FileAction[] = ["rename", "copy", "move", "delete"]
@@ -403,6 +406,8 @@ function Uploader({
   )
 }
 
+const JOB_MS = 3_000
+
 interface Scoped<T> {
   key: string
   value: T
@@ -428,6 +433,17 @@ export default function FilesPage({ match }: RouteProps) {
   const [notice, setNotice] = useState<Scoped<string | undefined>>({ key: "", value: undefined })
   const reload = () => setVersion((v) => v + 1)
   const say = (message?: string) => setNotice({ key: loc, value: message })
+  const [job, setJob] = useState<string>()
+  useQuery(
+    `files-job:${job ?? ""}`,
+    async () => {
+      if (!job) return
+      const now = installOf(await appsJobs(), job)
+      if (now) say(now.text)
+      if (!now || now.ended) setJob(undefined)
+    },
+    job ? JOB_MS : 0,
+  )
 
   const listing = useQuery(`files:${loc}:${alive}:${version}`, () => filesList({ path, limit: LIST_LIMIT }))
   const rootInfo = useQuery(`files-root:${alive}:${version}`, async () => {
@@ -487,14 +503,12 @@ export default function FilesPage({ match }: RouteProps) {
   const install = (entry: FileEntry) => {
     say(t("apps.install.uploading", { name: entry.name }))
     filesInstall({ path: entry.id })
-      .then((up) => devicesPackagesInstall({ uploads: [up.upload] }))
-      .then((r) =>
-        say(
-          r.installed
-            ? t("apps.install.done", { package: r.package ?? "" })
-            : t("apps.install.failed", { code: r.code ?? "" }),
-        ),
-      )
+      .then(async (file) => {
+        if (!file.installable) return say(failText(file.verdict))
+        const started = await appsFilesInstall({ file: file.id }, {})
+        say(jobText(started))
+        setJob(started.id)
+      })
       .catch((err: unknown) => say(errorText(err)))
   }
   const download = () => {

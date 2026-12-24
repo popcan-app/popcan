@@ -14,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/devicesapi"
+	"github.com/popcan-app/popcan/internal/appinstall"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
 
@@ -28,7 +29,6 @@ const (
 type Fleet interface {
 	Do(ctx context.Context, f func(*deviceapi.Client) error) error
 	Socket(ctx context.Context, name string) (net.Conn, error)
-	Upload(ctx context.Context, h deviceapi.UploadHeader, body io.Reader) (deviceapi.UploadResult, error)
 }
 
 type Options struct {
@@ -40,8 +40,10 @@ type Options struct {
 	MaxBatchPaths int
 	MaxCached     int
 	MaxThumbs     int
-	Now           func() time.Time
-	Log           *slog.Logger
+	// Inspect takes an app file to where installs read it.
+	Inspect func(ctx context.Context, name string, size int64, body io.Reader) (appinstall.AppFile, error)
+	Now     func() time.Time
+	Log     *slog.Logger
 }
 
 type Handler struct {

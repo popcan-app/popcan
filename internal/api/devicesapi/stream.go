@@ -327,28 +327,6 @@ func writeErr(w http.ResponseWriter, err error) {
 	http.Error(w, http.StatusText(status), status)
 }
 
-func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
-	upload := r.PathValue("upload")
-	hdr := deviceapi.UploadHeader{ID: upload, Name: r.URL.Query().Get("name"), Size: r.ContentLength}
-	if hdr.Size <= 0 || hdr.Validate() != nil || deviceapi.IsOwnUpload(hdr.ID) {
-		http.Error(w, "invalid upload: id, name and Content-Length are required", http.StatusBadRequest)
-		return
-	}
-	if !h.uploads.try() {
-		http.Error(w, "too many uploads", http.StatusServiceUnavailable)
-		return
-	}
-	defer h.uploads.done()
-	body := http.MaxBytesReader(w, r.Body, hdr.Size)
-	res, err := h.m.Upload(r.Context(), hdr, body)
-	if err != nil {
-		writeErr(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(res)
-}
-
 // Helper shows a display to someone the owner sent a help link, as pictures at a few frames a second with sign-in
 // secrets hidden as for anyone but the owner. With control it takes their taps, swipes, keys and text through the same
 // checks as the owner's stream, and tells acted of each. The stream ends with ctx.
