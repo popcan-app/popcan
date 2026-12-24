@@ -30,7 +30,7 @@ const (
 	approvalRefBase = "apr_"
 )
 
-var riskyScopes = []string{"net.fetch", "sandbox.exec"}
+var riskyScopes = []string{"net.fetch"}
 
 type Approval struct {
 	Ref      string

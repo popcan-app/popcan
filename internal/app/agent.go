@@ -15,7 +15,6 @@ import (
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
-	"github.com/popcan-app/popcan/internal/agenttools/sandbox"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/capacity"
@@ -53,7 +52,6 @@ type Agents struct {
 	Logs           agenttools.Logs
 	AppData        agenttools.AppData
 	SkillAppData   agenttools.AppData
-	SandboxBackend sandbox.Backend
 
 	Skills *skills.Service
 	Runs   *runs.Service
@@ -99,9 +97,6 @@ func (a *App) agentSettings(ctx context.Context) agent.Settings {
 	}
 	if s.Bool(ctx, "agent.httpFetch") {
 		scopes = append(scopes, "net.fetch")
-	}
-	if s.Bool(ctx, "sandbox.enabled") {
-		scopes = append(scopes, "sandbox.exec")
 	}
 	if s.Get(ctx, mail.KeyAgentCodes) == "true" {
 		scopes = append(scopes, "codes.read")
@@ -325,10 +320,6 @@ func (a *App) wireAgent(ctx context.Context) error {
 	agentFetch := fetch.New(func(ctx context.Context) fetch.Policy {
 		return fetch.Policy{Allow: splitList(a.Settings.Get(ctx, "agent.httpAllow")), Deny: splitList(a.Settings.Get(ctx, "agent.httpDeny")), Lists: "Agent settings"}
 	})
-	var sb agenttools.Sandbox
-	if ag.SandboxBackend != nil {
-		sb = sandbox.New(ag.SandboxBackend, func(ctx context.Context) bool { return a.Settings.Bool(ctx, "sandbox.enabled") }, now)
-	}
 	var agentNet toolbox.Traffic
 	if a.Network != nil {
 		agentNet = agentTraffic{Ring: a.Network.Ring, settings: a.Settings, net: a.Network}
@@ -341,7 +332,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	box := toolbox.Deps{
 		Owner:   asker,
 		Traffic: agentNet, Settle: settle,
-		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Wallet: a.Surfaces.Wallet, Assets: ag.Assets, Data: ag.Data, Sandbox: sb, Works: a.Works, AppData: ag.AppData,
+		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Wallet: a.Surfaces.Wallet, Assets: ag.Assets, Data: ag.Data, Works: a.Works, AppData: ag.AppData,
 		SignIn: a.Surfaces.SignIn, Mask: a.Surfaces.Secrets,
 		Signals: a.Signals, CodeAccess: a.toolCodeAccess,
 		KeptApps:   a.keptApps,

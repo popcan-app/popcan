@@ -52,7 +52,7 @@ func TestTokensWriteOnlyListedSettings(t *testing.T) {
 }
 
 func TestWhatTheHostRunsNeedsARecentSignIn(t *testing.T) {
-	want := []string{"docker.socket", "devices.image", "devices.sidecarImage", "sandbox.image", "agents.image", "voice.image"}
+	want := []string{"docker.socket", "devices.image", "devices.sidecarImage", "agents.image", "voice.image"}
 	for _, d := range Builtin {
 		if slices.Contains(want, d.Key) && (!d.Owner || d.Fresh == nil || !d.Fresh(d.Default) || !d.Fresh("example/other:1")) {
 			t.Errorf("%s changes without a recent sign-in", d.Key)

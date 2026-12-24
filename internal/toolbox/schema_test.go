@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/agentdata"
-	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/signals"
@@ -23,7 +22,6 @@ import (
 
 type (
 	stubRunner        struct{ Runner }
-	stubSandbox       struct{ agenttools.Sandbox }
 	stubTraffic       struct{ Traffic }
 	stubAsker         struct{ Asker }
 	stubNotifications struct{ Notifications }
@@ -34,7 +32,7 @@ func everyTool(t *testing.T) []Tool {
 	t.Helper()
 	b, err := Default(Deps{
 		Skills: &skills.Service{}, Runs: stubRunner{}, Fetch: &fetch.Client{}, Widgets: &widgets.Service{}, Wallet: &wallet.Service{},
-		Assets: &assets.Service{}, Data: &agentdata.Store{}, Sandbox: stubSandbox{}, Works: &work.Service{}, Signals: &signals.Service{},
+		Assets: &assets.Service{}, Data: &agentdata.Store{}, Works: &work.Service{}, Signals: &signals.Service{},
 		Traffic: stubTraffic{}, Owner: stubAsker{}, Tasks: &tasks.Service{}, Notifications: stubNotifications{}, Mail: stubMail{},
 		Notify: func(context.Context, Caller, string, string) error { return nil },
 	})

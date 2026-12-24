@@ -13,7 +13,6 @@ var (
 	errNoDevices = fmt.Errorf("%w: no devices are wired to the agent tools", ErrUnavailable)
 	errNoWeb     = fmt.Errorf("%w: no web content is wired to the agent tools", ErrUnavailable)
 	errNoLogs    = fmt.Errorf("%w: no device logs are wired to the agent tools", ErrUnavailable)
-	errNoSandbox = fmt.Errorf("%w: no sandbox backend is set up", ErrUnavailable)
 	errNoAppData = fmt.Errorf("%w: app data is not wired to the agent tools", ErrUnavailable)
 )
 
@@ -36,13 +35,6 @@ func LogsOr(l Logs) Logs {
 		return unavailable{errNoLogs}
 	}
 	return l
-}
-
-func SandboxOr(s Sandbox) Sandbox {
-	if s == nil {
-		return unavailable{errNoSandbox}
-	}
-	return s
 }
 
 func (u unavailable) Status(context.Context) (DeviceStatus, error) { return DeviceStatus{}, u.err }
@@ -97,10 +89,6 @@ func (u unavailable) OpenBrowser(context.Context, int, ...string) (string, error
 
 func (u unavailable) Read(context.Context, LogQuery) (LogResult, error) {
 	return LogResult{}, u.err
-}
-
-func (u unavailable) Exec(context.Context, ExecRequest) (ExecResult, error) {
-	return ExecResult{}, u.err
 }
 
 func ValidPackage(pkg string) bool {

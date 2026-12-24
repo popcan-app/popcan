@@ -136,7 +136,7 @@ func TestToolsFollowScopes(t *testing.T) {
 	for _, tl := range list.Tools {
 		names = append(names, tl.Name)
 	}
-	if !slices.Contains(names, "device_status") || slices.Contains(names, "device_tap") || slices.Contains(names, "sandbox_exec") {
+	if !slices.Contains(names, "device_status") || slices.Contains(names, "device_tap") {
 		t.Fatal(names)
 	}
 	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "device_status", Arguments: map[string]any{}})

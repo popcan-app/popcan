@@ -235,28 +235,3 @@ type LogResult struct {
 type Logs interface {
 	Read(ctx context.Context, q LogQuery) (LogResult, error)
 }
-
-type File struct {
-	Name string `json:"name"`
-	Data []byte `json:"data"`
-}
-
-type ExecRequest struct {
-	Argv      []string `json:"argv"`
-	Files     []File   `json:"files,omitempty"`
-	TimeoutMs int      `json:"timeoutMs,omitempty"`
-	Hosts     []string `json:"hosts,omitempty"`
-}
-
-type ExecResult struct {
-	ExitCode  int    `json:"exitCode"`
-	Stdout    string `json:"stdout"`
-	Stderr    string `json:"stderr"`
-	Files     []File `json:"files,omitempty"`
-	Truncated bool   `json:"truncated"`
-	Millis    int64  `json:"millis"`
-}
-
-type Sandbox interface {
-	Exec(ctx context.Context, req ExecRequest) (ExecResult, error)
-}

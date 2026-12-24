@@ -126,29 +126,6 @@ func TestDevicesUnavailable(t *testing.T) {
 	if !errors.Is(err, agenttools.ErrUnavailable) || toolbox.Message(err) != err.Error() {
 		t.Fatal(err)
 	}
-	if _, err := e.box.Call(t.Context(), owner, "sandbox_exec", json.RawMessage(`{"argv":["ls"]}`)); !errors.Is(err, toolbox.ErrUnknownTool) {
-		t.Fatal(err)
-	}
-}
-
-type echoSandbox struct{}
-
-func (echoSandbox) Exec(_ context.Context, r agenttools.ExecRequest) (agenttools.ExecResult, error) {
-	return agenttools.ExecResult{Stdout: strings.Join(r.Argv, " ")}, nil
-}
-
-func TestSandboxListedOnlyWhenWired(t *testing.T) {
-	box, err := toolbox.Default(toolbox.Deps{Sandbox: echoSandbox{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := box.Call(t.Context(), owner, "sandbox_exec", json.RawMessage(`{"argv":["echo","hi"]}`))
-	if err != nil || !strings.Contains(res.Text, "echo hi") {
-		t.Fatal(err, res.Text)
-	}
-	if _, ok := setup(t, true).box.Find("sandbox_exec"); ok {
-		t.Fatal("sandbox_exec listed without a backend")
-	}
 }
 
 func TestDeviceTools(t *testing.T) {

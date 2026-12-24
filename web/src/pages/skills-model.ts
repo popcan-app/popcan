@@ -440,7 +440,7 @@ export function permissionsFor(
   return { added: items("added"), removed: items("removed"), unchanged: items("unchanged") }
 }
 
-const risky = new Set(["devices.control", "devices.shell", "sandbox", "mail.send", "sms.send"])
+const risky = new Set(["devices.control", "devices.shell", "mail.send", "sms.send"])
 
 export const needKeys: Readonly<Record<string, MessageKey>> = {
   devices: "skillsp.need.devices",
@@ -455,7 +455,6 @@ export const needKeys: Readonly<Record<string, MessageKey>> = {
   artifacts: "skillsp.need.artifacts",
   widgets: "skillsp.need.widgets",
   notify: "skillsp.need.notify",
-  sandbox: "skillsp.need.sandbox",
   ai: "skillsp.need.ai",
   keyboard: "skillsp.need.keyboard",
   camera: "skillsp.need.camera",

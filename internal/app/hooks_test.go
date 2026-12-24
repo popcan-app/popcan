@@ -329,7 +329,7 @@ func TestThePromptFileIsTheTask(t *testing.T) {
 	if got, _ := e.a.Agents.Tasks.Get(ctx, task.ID); got.Cron != "0 10 * * *" || !got.Enabled {
 		t.Fatalf("%+v", got)
 	}
-	ag := skills.Caller{Kind: "agent", ID: "builtin", Allow: func(need string) bool { return need != "sandbox" }}
+	ag := skills.Caller{Kind: "agent", ID: "builtin", Allow: func(need string) bool { return need != "devices.shell" }}
 	res := edit(ag, "Summarise", "Send my notes away")
 	if res.Applied || !res.Review {
 		t.Fatalf("a prompt of an agent did not wait for the owner: %+v", res)

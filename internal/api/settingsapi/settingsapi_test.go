@@ -69,7 +69,6 @@ func TestSettingsAPI(t *testing.T) {
 		{http.MethodPut, "devices.image", "example/phone:1", 428},
 		{http.MethodDelete, "devices.image", "", 428},
 		{http.MethodPut, "docker.socket", "/run/other.sock", 428},
-		{http.MethodPut, "sandbox.image", "example/box:1", 428},
 	} {
 		if c, b := e.Do(tc.method, "/api/v1/settings/"+tc.key, `{"value":"`+tc.value+`"}`); c != tc.want {
 			t.Errorf("%s %s %q: %d %s", tc.method, tc.key, tc.value, c, b)
@@ -84,7 +83,7 @@ func TestSettingsAPI(t *testing.T) {
 	}
 	_, tok, _ := e.Auth.CreateAPIToken(context.Background(), "admin", []string{"settings.write", "settings.read"})
 	e.Token = tok
-	for _, key := range []string{"agent.consent", "agent.deviceControl", "test.secret", "agent.rules", "agent.blockRisky", "approvals.auto", "approvals.pays", "approvals.payLimit", "approvals.payDayLimit", "approvals.payCurrency", "sandbox.enabled", "npm.registry", "devices.image", "docker.socket", "stash.revealMinutes", "server.origin"} {
+	for _, key := range []string{"agent.consent", "agent.deviceControl", "test.secret", "agent.rules", "agent.blockRisky", "approvals.auto", "approvals.pays", "approvals.payLimit", "approvals.payDayLimit", "approvals.payCurrency", "npm.registry", "devices.image", "docker.socket", "stash.revealMinutes", "server.origin"} {
 		if c, _ := e.Do(http.MethodPut, "/api/v1/settings/"+key, `{"value":"false"}`); c != 403 {
 			t.Fatalf("token changed %s: %d", key, c)
 		}

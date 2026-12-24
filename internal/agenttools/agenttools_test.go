@@ -22,12 +22,11 @@ func TestUnwired(t *testing.T) {
 }
 
 func TestUnwiredSaysWhatIsMissing(t *testing.T) {
-	_, sandbox := agenttools.SandboxOr(nil).Exec(t.Context(), agenttools.ExecRequest{})
 	_, logs := agenttools.LogsOr(nil).Read(t.Context(), agenttools.LogQuery{})
 	_, data := agenttools.AppDataOr(nil).Summary(t.Context(), "b", 0)
 	_, web := agenttools.WebContentOr(nil).Pages(t.Context(), nil)
 	_, devices := agenttools.DevicesOr(nil).Status(t.Context())
-	for want, err := range map[string]error{"sandbox": sandbox, "logs": logs, "app data": data, "web content": web, "devices": devices} {
+	for want, err := range map[string]error{"logs": logs, "app data": data, "web content": web, "devices": devices} {
 		if !errors.Is(err, agenttools.ErrUnavailable) || !strings.Contains(err.Error(), want) {
 			t.Fatalf("%s: %v", want, err)
 		}

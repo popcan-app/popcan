@@ -95,7 +95,6 @@ export const SCOPES = [
   "devices.shell",
   "net.fetch",
   "models.use",
-  "sandbox.exec",
 ] as const
 
 const RISKY = new Set([
@@ -108,7 +107,6 @@ const RISKY = new Set([
   "devices.control",
   "devices.shell",
   "net.fetch",
-  "sandbox.exec",
 ])
 
 export function capabilityDefs(): CapabilityDef[] {

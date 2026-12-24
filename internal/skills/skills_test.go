@@ -73,7 +73,7 @@ var (
 	owner = skills.Caller{Kind: "owner"}
 	agent = skills.Caller{Kind: "mcp", ID: "tok_1"}
 	// builtin holds every scope but the device shell, like the built-in agent the owner let control devices.
-	builtin = skills.Caller{Kind: "agent", ID: "builtin", Allow: func(need string) bool { return need != "devices.shell" && need != "sandbox" }}
+	builtin = skills.Caller{Kind: "agent", ID: "builtin", Allow: func(need string) bool { return need != "devices.shell" }}
 )
 
 func TestSeedAndTests(t *testing.T) {
