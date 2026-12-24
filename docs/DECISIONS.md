@@ -2690,6 +2690,20 @@ Decided by the agent; the maintainer may revisit.
 - **Cookies are called `__Host-popcan_session` and `__Host-popcan_help` over https**, and only these are read there, so no other name of the domain can set them. The helper's cookie has the path `/` for that. Over http browsers refuse the prefix, so the plain names stay. Setting an `https://` public address for a proxy Popcan did not believe before asks for one more sign-in.
 - **Unknown addresses under `/.well-known/` are 404**, not the panel: clients that look for a sign-in service there took the page for an answer. `/oauth/mcp-client.json` reaches its handler now; the panel used to answer it.
 
+## 270. Agents work with mail without seeing codes or addresses of links (2026-12-25, amends 85, 259)
+
+Decided by the agent; the maintainer may revisit.
+
+- **Only `INBOX` and Junk are read.** Codes and confirmations arrive there. Other folders held copies and old mail nobody asked for. Junk is found by its role on the server and can be turned off.
+- **An agent never gets the address of a link**, only its site. This holds in `codes_wait`, mail, search and skills. Search for agents runs over a copy without codes and addresses, since the number of hits would tell them otherwise.
+- **The phone opens the link, not the server**: once, over https, never at a private address, for the task that claimed it. A chat's later turns count as the same task, because every turn is a new work.
+- **A link opens on a site the task worked with before the message came.** Another site needs a message to an address made for this very task. The time matters: otherwise a message could name a site and have the agent visit it first.
+- **Password resets, payments, new devices and changes of email always ask the owner**, and no standing yes answers. They are known by words in many languages. An ordinary link may be asked about for nothing, which is the cheaper mistake.
+- **A page that ends on another site is closed and the owner asked.** After a yes the link opens once more; some sites have used it up by then.
+- **The address for a site** is that of a saved login there, else an alias of the site, else a new alias, which is saved as a login without a password at once. With several logins the owner picks. When no alias can be made the tool says so and never offers the owner's own address.
+- **A skill cannot wait for the owner about a link.** A run that goes on after an answer is another work and does not hold the link, so `codes.open` throws where a chat would ask.
+- **Not covered**: the To header of pulled mail is the sender's word; redirects between the first and the last page, and those later than 1.5 seconds after loading, are not seen; which sites a task visited is forgotten at a restart.
+
 ## 271. The agents' shell has no Python, and its image watches the disk (2026-12-25, amends 225, 229, 231)
 
 Decided by the maintainer: outside agents work with JavaScript and TypeScript through Bun, as skills do.
