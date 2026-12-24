@@ -2436,3 +2436,15 @@ Since DECISIONS 120 of the device repository Android shuts down cleanly and alwa
 - **`failed` comes from what the owner wanted.** The provider judged by the exit code alone, so a phone that crashed or could not boot now read as `stopped`. A phone found stopped while it should run is `failed`, whatever its code, also when somebody stopped its container by hand. `Stop` therefore stores the wish first. Until the server has taken the phone up once after its own start it still says `stopped`, since a reboot of the host is no failure; that start tries a crashed phone once more.
 - **The container carries its stop timeout**, 30 s. A plain `docker stop`, a restart of Docker or a reboot of the host used Docker's 10 s, too short for a busy phone. Docker's own shutdown waits for the longest timeout among its containers. Existing containers get it when they are next made anew, for example with a new image.
 - **A tap or swipe without `wait` answers 202 when its outcome is not known**, because an earlier gesture still runs. 204 means something took it, 409 that nothing did. The device says so with `pending` since its DECISIONS 121. The live screen shows no notice for it: the person sees the screen.
+
+## 248. The locked-down server on crun, and what an installer run remembers (2026-12-24, amends 242, 245)
+
+From the review of 245. Decided by the agent; the maintainer may revisit.
+
+- **The server does without `no-new-privileges` where it would keep it from ending its own processes.** 242 found this for agents' containers and 245 forgot it for the server's. Seen on Debian 13 with Podman 5.4, `crun` and AppArmor: `kill` of an own child is refused with the option and works without it, and works with `runc` either way. In practice this is a Podman the installer did not set up. Refusing to install would stop an update for the sake of one option; the others stay.
+- **Port 443 is kept by a later run**, read from the ports of the old container, so installs from before this are covered. 245 told every owner to run the installer again, and without `POPCAN_TLS=1` that closed the relay's port without a word. `POPCAN_LISTEN` and `POPCAN_DATA` are still not remembered; INSTALL.md says so.
+- **Databases of tests and fixtures live in `<data>/tmp`**, not in the `/tmp` of 64 MiB in memory: one test may use 64 MiB of rows and 16 MiB of files. Housekeeping already removes what a crash leaves there after an hour.
+- **A check of the phone's boot that fails is repeated** every 10 s until it is answered, and logged once. It ran once, so an engine that was busy at that moment left the phone broken.
+- **Taking the phone up waits for whoever is at it.** With more repeats it could have met an owner's stop halfway and started the phone again.
+- **`install.sh modules` mends foreign files as well**, for servers started with Compose, unless a running container has the folder. Files with two names inside the data folder no longer stop the installer.
+- **`make it-phone` wants a pass of every test it lists**, and `go test ./deploy` compares the list with the tests that boot a phone.
