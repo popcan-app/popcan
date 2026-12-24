@@ -329,6 +329,9 @@ func (m *Manager) Stop(ctx context.Context) error {
 	if err := m.setDesired(ctx, desiredStopped); err != nil {
 		return err
 	}
+	if c, ok := leftover(r); ok && (c.Kind == choreUpdate || c.Kind == choreRollback) {
+		return nil
+	}
 	m.drop(PhoneID)
 	if err := m.p.Stop(ctx, PhoneID); err != nil && !errors.Is(err, devices.ErrNotFound) {
 		if rerr := m.setDesired(context.WithoutCancel(ctx), r.State); rerr != nil {

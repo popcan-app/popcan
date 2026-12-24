@@ -365,3 +365,43 @@ func TestAStartGivesTheContainerTheTokenOfTheRow(t *testing.T) {
 		t.Fatal("the phone cannot be reached", err)
 	}
 }
+
+type watchedProvider struct {
+	*fake.Provider
+	started func()
+}
+
+func (p *watchedProvider) Start(ctx context.Context, id string) error {
+	if p.started != nil {
+		p.started()
+	}
+	return p.Provider.Start(ctx, id)
+}
+
+func TestTurningThePhoneOffWhileItsNewImageIsCheckedKeepsTheImage(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	p := &watchedProvider{Provider: fake.New(time.Now)}
+	t.Cleanup(func() { _ = p.Close() })
+	m := New(Options{Provider: p, Queries: memory(t).Q})
+	t.Cleanup(func() { _ = m.Close() })
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	p.PublishImage(fake.DefaultImage, "sha256:fake0002", true)
+	off := make(chan error, 1)
+	p.started = func() {
+		p.started = nil
+		go func() { off <- m.Stop(ctx) }()
+	}
+	u, err := m.UpdateImage(ctx, 2*time.Second)
+	if serr := <-off; serr != nil {
+		t.Fatal(serr)
+	}
+	if err != nil || u.RolledBack {
+		t.Fatalf("the good image is rolled back: %+v %v", u, err)
+	}
+	if d, err := m.Get(ctx); err != nil || d.State != devices.Stopped || d.Desired != desiredStopped || d.ImageID != "sha256:fake0002" {
+		t.Fatalf("%+v %v", d, err)
+	}
+}
