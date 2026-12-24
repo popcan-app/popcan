@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/png"
 	"io"
 	"maps"
@@ -1185,15 +1186,20 @@ func scale(w, h, maxSize int) (int, int) {
 	return max(1, w*maxSize/m), max(1, h*maxSize/m)
 }
 
+type frame struct{ w, h, seed int }
+
+var frames sync.Map
+
+// Frame is a picture of one colour. Each is made once: with the race detector a whole screen takes a second.
 func Frame(w, h, seed int) []byte {
-	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	c := color.NRGBA{R: uint8(seed * 40), G: uint8(120 + seed*7), B: 200, A: 255}
-	for y := range h {
-		for x := range w {
-			img.SetNRGBA(x, y, c)
-		}
+	key := frame{w, h, seed}
+	if b, ok := frames.Load(key); ok {
+		return slices.Clone(b.([]byte))
 	}
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(img, img.Rect, image.NewUniform(color.NRGBA{R: uint8(seed * 40), G: uint8(120 + seed*7), B: 200, A: 255}), image.Point{}, draw.Src)
 	var buf bytes.Buffer
 	_ = png.Encode(&buf, img)
-	return buf.Bytes()
+	frames.Store(key, buf.Bytes())
+	return slices.Clone(buf.Bytes())
 }

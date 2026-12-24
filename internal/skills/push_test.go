@@ -155,6 +155,7 @@ func mainHead(t *testing.T, e env) string {
 }
 
 func TestCloneAndPush(t *testing.T) {
+	t.Parallel()
 	e, n := squad(t)
 	c := gitServer(t, e)
 	for _, p := range []string{"AGENTS.md", "tsconfig.json", ".popcan/popcan.d.ts", ".popcan/skills-guide.md", "workflows/alone/index.ts", "shared/money.ts", ".gitignore"} {
@@ -225,6 +226,7 @@ func TestCloneAndPush(t *testing.T) {
 }
 
 func TestPushRefusals(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	c := gitServer(t, e)
 	before := mainHead(t, e)
@@ -312,6 +314,7 @@ func TestPushRefusals(t *testing.T) {
 }
 
 func TestPushWaitsForWhatIsNew(t *testing.T) {
+	t.Parallel()
 	e, n := squad(t)
 	c := gitServer(t, e)
 	c.write("workflows/alone/index.ts", c.read("workflows/alone/index.ts")+"\nexport const more = fn({ why: \"More\", needs: [\"kv\"] }, () => kv.get(\"a\"))\n")
@@ -334,6 +337,7 @@ func TestPushWaitsForWhatIsNew(t *testing.T) {
 }
 
 func TestAPushKeepsAndWidensWhatASkillDeclares(t *testing.T) {
+	t.Parallel()
 	e := newDeclareEnv(t)
 	ctx := t.Context()
 	files := maps.Clone(declaring)
@@ -383,6 +387,7 @@ func TestAPushKeepsAndWidensWhatASkillDeclares(t *testing.T) {
 }
 
 func TestAPushOfAWiderDeclarationWaits(t *testing.T) {
+	t.Parallel()
 	files := maps.Clone(declaring)
 	files["index.ts"] = strings.Replace(declareCode, "export const noNeed = fn({ why: \"No need\" }, () => storage.list())\n", "", 1)
 	files["index.ts"] = strings.ReplaceAll(files["index.ts"], `"devices.control"`, `"devices", "devices.control"`)
@@ -430,6 +435,7 @@ func TestAPushOfAWiderDeclarationWaits(t *testing.T) {
 }
 
 func TestTheTypesOfACloneCoverEveryModule(t *testing.T) {
+	t.Parallel()
 	e := newDeclareEnv(t)
 	c, _ := gitServerOf(t, e.svc.Clone())
 	src := "import { agent, db, fn, hooks, media, network, page, s, signin, sms, stash, storage, task, widget } from \"popcan\"\nexport const meta = { name: \"All\", needs: [\"storage\", \"db\", \"mail\"] }\n" +
@@ -458,6 +464,7 @@ func approved(t *testing.T, svc *skills.Service, slug string) bool {
 }
 
 func TestPushRespectsLocks(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	c := gitServer(t, e)
 	if err := e.svc.Hold(t.Context(), agent, "Robin", "alone"); err != nil {
@@ -477,6 +484,7 @@ func TestPushRespectsLocks(t *testing.T) {
 }
 
 func TestPushAfterMainMoved(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	c := gitServer(t, e)
 	if _, err := e.svc.Save(t.Context(), "alone", scripthost.Files{"index.ts": aloneSrc + "// theirs\n"}, "Theirs", "Owner"); err != nil {
@@ -498,6 +506,7 @@ func TestPushAfterMainMoved(t *testing.T) {
 }
 
 func TestTwoClientsPushAtOnce(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	c := gitServer(t, e)
 	c.must("clone", "-q", c.url, "../second")
@@ -522,6 +531,7 @@ func TestTwoClientsPushAtOnce(t *testing.T) {
 }
 
 func TestCloneOfAnEmptyWorkspace(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	c := gitServer(t, e)
 	if c.read("tsconfig.json") == "" {

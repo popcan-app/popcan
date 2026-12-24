@@ -37,6 +37,7 @@ func lintSpec() scripthost.LintSpec {
 }
 
 func TestAnalyze(t *testing.T) {
+	t.Parallel()
 	head := `import { fn, http, devices, codes, log, step, widgets } from "popcan"
 export const meta = { name: "L" }
 `
@@ -114,6 +115,7 @@ import { warn } from "popcan"`, want: []string{"error 3: a sign-in code, passwor
 }
 
 func TestAnalyzeImports(t *testing.T) {
+	t.Parallel()
 	spec := lintSpec()
 	spec.Modules["wallet"] = map[string]scripthost.LintHost{"upsert": {Need: "wallet", Mutates: true}}
 	spec.Functions = append(spec.Functions, scripthost.LintFn{Name: "refresh", Needs: []string{"devices"}, Mutates: true})
@@ -233,6 +235,7 @@ export const refresh = fn({}, () => { codes.wait(); wallet.upsert({}) })`,
 }
 
 func TestAnalyzeStarExportsStayCheap(t *testing.T) {
+	t.Parallel()
 	spec := lintSpec()
 	spec.Functions = append(spec.Functions, scripthost.LintFn{Name: "refresh"})
 	files := scripthost.Files{"index.ts": `import { fn } from "popcan"

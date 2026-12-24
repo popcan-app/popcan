@@ -13,6 +13,7 @@ import (
 )
 
 func TestPackKeepsNoContentInMemory(t *testing.T) {
+	t.Parallel()
 	repo := MemoryRepo(func() time.Time { return time.Unix(1_800_000_000, 0) })
 	for _, v := range []string{"a", "b", "c"} {
 		if _, err := repo.Save("demo", map[string]string{"index.ts": "//" + strings.Repeat(v, 200_000)}, v, "Owner"); err != nil {

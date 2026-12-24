@@ -129,6 +129,7 @@ func notesTools() *fakeMCP {
 }
 
 func TestASkillCallsAToolOfItsServer(t *testing.T) {
+	t.Parallel()
 	m := notesTools()
 	svc := mcpService(t, m, &owns{})
 	ctx := t.Context()
@@ -149,6 +150,7 @@ func TestASkillCallsAToolOfItsServer(t *testing.T) {
 }
 
 func TestAToolThatChangesThingsNeedsAMutatingFunction(t *testing.T) {
+	t.Parallel()
 	m := notesTools()
 	svc := mcpService(t, m, &owns{})
 	ctx := t.Context()
@@ -170,6 +172,7 @@ func TestAToolThatChangesThingsNeedsAMutatingFunction(t *testing.T) {
 }
 
 func TestAToolSetToAskWaitsForTheOwnerOnEveryCall(t *testing.T) {
+	t.Parallel()
 	m := notesTools()
 	o := &owns{answers: map[string]error{skills.AskConfirm: skills.ErrWaiting}}
 	svc := mcpService(t, m, o)
@@ -194,6 +197,7 @@ func TestAToolSetToAskWaitsForTheOwnerOnEveryCall(t *testing.T) {
 }
 
 func TestAnOutageOfTheServerIsAPassingFailure(t *testing.T) {
+	t.Parallel()
 	m := notesTools()
 	m.err = mcpclient.ErrReach
 	svc := mcpService(t, m, &owns{})
@@ -210,6 +214,7 @@ func TestAnOutageOfTheServerIsAPassingFailure(t *testing.T) {
 }
 
 func TestCallingAServerNeedsItsNeed(t *testing.T) {
+	t.Parallel()
 	svc := askService(t, &owns{})
 	svc.SetMCP(notesTools())
 	src := `import { fn, mcp } from "popcan"
@@ -231,6 +236,7 @@ export const find = fn({ why: "Find" }, () => mcp.call("notes", "search", { q: "
 }
 
 func TestOnlyTheOwnerLetsASkillCallAServer(t *testing.T) {
+	t.Parallel()
 	svc := askService(t, &owns{})
 	svc.SetMCP(notesTools())
 	ctx := t.Context()
@@ -252,6 +258,7 @@ func TestOnlyTheOwnerLetsASkillCallAServer(t *testing.T) {
 }
 
 func TestAViewCannotCallAServer(t *testing.T) {
+	t.Parallel()
 	svc := askService(t, &owns{})
 	m := notesTools()
 	svc.SetMCP(m)
@@ -281,6 +288,7 @@ export const board = defineWidget({ sizes: ["s"], needs: [` + needs + `], render
 }
 
 func TestARiskyFunctionCallsAToolThatAsks(t *testing.T) {
+	t.Parallel()
 	m := notesTools()
 	o := &owns{answers: map[string]error{skills.AskConfirm: skills.ErrWaiting}}
 	svc := mcpService(t, m, o)
@@ -309,6 +317,7 @@ func TestARiskyFunctionCallsAToolThatAsks(t *testing.T) {
 }
 
 func TestAToolSwitchedToAskJustBeforeTheCallDoesNotRun(t *testing.T) {
+	t.Parallel()
 	m := notesTools()
 	m.turn = func(t *mcpclient.RuntimeTool) { t.Ask = true }
 	o := &owns{}
@@ -320,6 +329,7 @@ func TestAToolSwitchedToAskJustBeforeTheCallDoesNotRun(t *testing.T) {
 }
 
 func TestAToolTheServerChangesDuringARunStopsIt(t *testing.T) {
+	t.Parallel()
 	m := notesTools()
 	m.later = func(f *fakeMCP) { f.off = map[string]bool{"notes.search": true} }
 	svc := mcpService(t, m, &owns{})
@@ -330,6 +340,7 @@ func TestAToolTheServerChangesDuringARunStopsIt(t *testing.T) {
 }
 
 func TestServerFailuresGoWhereTheyCanBeFixed(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		err   error
 		class string
@@ -381,6 +392,7 @@ export default defineWidget({
 `
 
 func TestAModuleSourceCannotCallAToolThatAsks(t *testing.T) {
+	t.Parallel()
 	m := notesTools()
 	o := &owns{}
 	svc := askService(t, o)
@@ -400,6 +412,7 @@ func TestAModuleSourceCannotCallAToolThatAsks(t *testing.T) {
 }
 
 func TestSkillTestsAnswerMCPCallsFromFixtures(t *testing.T) {
+	t.Parallel()
 	svc := askService(t, &owns{})
 	files := scripthost.Files{
 		"index.ts":          mcpSkill,
@@ -428,6 +441,7 @@ test("adds", async () => { expect((await add({})).text).toBe("added") })
 }
 
 func TestTheWorkspaceTypesEachServerSkillsMayCall(t *testing.T) {
+	t.Parallel()
 	svc := askService(t, &owns{})
 	svc.SetMCP(notesTools())
 	text, err := svc.WorkspaceRead(t.Context(), owner, ".popcan/mcp/notes.d.ts", true)

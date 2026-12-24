@@ -15,6 +15,7 @@ import (
 )
 
 func TestEncodeAudio(t *testing.T) {
+	t.Parallel()
 	b := EncodeAudio(deviceapi.AudioPacket{PTS: 20 * time.Millisecond, Data: []byte{7}})
 	if len(b) != AudioHeaderSize+1 || binary.BigEndian.Uint64(b) != 20_000 || b[AudioHeaderSize] != 7 {
 		t.Fatal(b)
@@ -25,6 +26,7 @@ func TestEncodeAudio(t *testing.T) {
 }
 
 func TestAudio(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	withFeatures(e, deviceapi.FeatureAudioOut)
 	e.running()
@@ -56,6 +58,7 @@ func TestAudio(t *testing.T) {
 }
 
 func TestAudioRefusals(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	e.connected()

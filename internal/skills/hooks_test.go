@@ -86,6 +86,7 @@ func newHooksEnv(t *testing.T, a skills.Arrivals) *skills.Service {
 }
 
 func TestHooksAreInForceOnlyAfterTheOwner(t *testing.T) {
+	t.Parallel()
 	svc := newHooksEnv(t, nil)
 	ctx := t.Context()
 	rv, err := svc.Review(ctx, shopSlug)
@@ -119,6 +120,7 @@ func TestHooksAreInForceOnlyAfterTheOwner(t *testing.T) {
 }
 
 func TestARunWaits(t *testing.T) {
+	t.Parallel()
 	f := &fakeArrivals{mail: []hooks.Event{{Kind: hooks.Mail, ID: "m1", From: "a@shop.example", Text: "One"}, {Kind: hooks.Mail, ID: "m2", From: "b@shop.example", Text: "Two"}}}
 	svc := newHooksEnv(t, f)
 	approveAll(t, svc, shopSlug)
@@ -153,6 +155,7 @@ func TestARunWaits(t *testing.T) {
 }
 
 func TestSnapshotsAreKeptPerTask(t *testing.T) {
+	t.Parallel()
 	svc := newHooksEnv(t, nil)
 	approveAll(t, svc, shopSlug)
 	ctx := t.Context()
@@ -185,6 +188,7 @@ func TestSnapshotsAreKeptPerTask(t *testing.T) {
 }
 
 func TestAHandoffEndsTheRun(t *testing.T) {
+	t.Parallel()
 	svc := newHooksEnv(t, nil)
 	approveAll(t, svc, shopSlug)
 	var b *skills.Failure
@@ -201,6 +205,7 @@ func TestAHandoffEndsTheRun(t *testing.T) {
 }
 
 func TestHooksInTests(t *testing.T) {
+	t.Parallel()
 	svc := newHooksEnv(t, nil)
 	files := scripthost.Files{
 		"index.ts": hooksCode, "tasks.ts": hooksTasks,
@@ -239,6 +244,7 @@ func landedFiles(t *testing.T, e env) *[]skills.Landed {
 }
 
 func TestPromptTaskFilesOfAnAgent(t *testing.T) {
+	t.Parallel()
 	e, n := squad(t)
 	ctx := t.Context()
 	got := landedFiles(t, e)
@@ -276,6 +282,7 @@ func TestPromptTaskFilesOfAnAgent(t *testing.T) {
 }
 
 func TestPutTaskFile(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	const text = "---\ntitle: Daily\ncron: 0 9 * * *\nenabled: true\n---\n\nLook\n"
 	if err := e.svc.PutTaskFile("daily", "", text, "Owner"); err != nil {
@@ -302,6 +309,7 @@ func TestPutTaskFile(t *testing.T) {
 }
 
 func TestAQueuedRunNeedsTheRightToItsEvent(t *testing.T) {
+	t.Parallel()
 	svc := newHooksEnv(t, nil)
 	approveAll(t, svc, shopSlug)
 	ctx := t.Context()

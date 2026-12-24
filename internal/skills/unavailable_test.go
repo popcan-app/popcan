@@ -73,6 +73,7 @@ export const ping = fn({ why: "Ping" }, () => 1)
 `
 
 func TestSyncKeepsASkillWhileScriptsAreAway(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	svc, repo, _, o := outageOn(t)
 	before, err := svc.Save(ctx, "demo", scripthost.Files{"index.ts": pingSrc}, "first", "Owner")
@@ -122,6 +123,7 @@ func TestSyncKeepsASkillWhileScriptsAreAway(t *testing.T) {
 }
 
 func TestSyncStoresASkillThatIsBroken(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	svc, repo, _, _ := outageOn(t)
 	if _, err := repo.Save("demo", scripthost.Files{"index.ts": "export const = 1"}, "broken", "Owner"); err != nil {
@@ -136,6 +138,7 @@ func TestSyncStoresASkillThatIsBroken(t *testing.T) {
 }
 
 func TestUnchangedSkillsNeedNoScripts(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	svc, _, _, o := outageOn(t)
 	if err := svc.Seed(ctx); err != nil {
@@ -152,6 +155,7 @@ func TestUnchangedSkillsNeedNoScripts(t *testing.T) {
 }
 
 func TestSyncKeepsTheDeviceResourcesOfASkill(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	svc, repo, _, o := outageOn(t)
 	src := `import { fn, devices } from "popcan"
@@ -172,6 +176,7 @@ export const paste = fn({ why: "Paste", needs: ["devices.control"], mutates: tru
 }
 
 func TestAHalfFinishedSeedCompletes(t *testing.T) {
+	t.Parallel()
 	names := func(svc *skills.Service) string {
 		list, err := svc.List(t.Context())
 		if err != nil {
@@ -234,6 +239,7 @@ func TestAHalfFinishedSeedCompletes(t *testing.T) {
 }
 
 func TestNothingIsRecordedWhileScriptsAreAway(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	svc, repo, _, o := outageOn(t)
 	files := scripthost.Files{"index.ts": pingSrc, "index.test.ts": `import { test, expect } from "popcan/test"
@@ -270,6 +276,7 @@ test("pings", () => { expect(ping({})).toBe(1) })`}
 }
 
 func TestRenamesWaitForScripts(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	svc, repo, st, o := outageOn(t)
 	if _, err := repo.Save("iki", scripthost.Files{"index.ts": ikiSrc}, "first", "Owner"); err != nil {

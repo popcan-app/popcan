@@ -26,6 +26,7 @@ func (d *startingPhone) Tap(ctx context.Context, display, x, y int) error {
 }
 
 func TestAFailureCarriesTheClassOfItsCalls(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	t.Cleanup(func() { _ = st.Close() })
 	dev := &startingPhone{Devices: fake.New()}

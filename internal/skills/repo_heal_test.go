@@ -97,6 +97,7 @@ func renamedOnDisk(t *testing.T) (string, *skills.Service) {
 }
 
 func TestDeleteAfterRename(t *testing.T) {
+	t.Parallel()
 	dir, svc := renamedOnDisk(t)
 	if err := svc.Delete(t.Context(), "lt-iki-app", "Owner"); err != nil {
 		t.Fatal(err)
@@ -106,6 +107,7 @@ func TestDeleteAfterRename(t *testing.T) {
 }
 
 func TestDeleteWithIndexWrittenByAnotherUser(t *testing.T) {
+	t.Parallel()
 	dir, svc := renamedOnDisk(t)
 	index := filepath.Join(dir, ".git", "index")
 	if err := os.Chmod(index, 0o444); err != nil {
@@ -123,6 +125,7 @@ func TestDeleteWithIndexWrittenByAnotherUser(t *testing.T) {
 }
 
 func TestDeleteFailureRestoresHead(t *testing.T) {
+	t.Parallel()
 	dir, svc := renamedOnDisk(t)
 	stuck := filepath.Join(dir, "apps", "lt.iki.app", "zz")
 	if err := os.MkdirAll(stuck, 0o700); err != nil {
@@ -158,6 +161,7 @@ func TestDeleteFailureRestoresHead(t *testing.T) {
 }
 
 func TestHealRestoresDrift(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "skills")
 	repo := openRepo(t, dir)
 	if _, err := repo.Save("lt-iki-app", ikiFiles, "first", "Owner"); err != nil {
@@ -199,6 +203,7 @@ func TestHealRestoresDrift(t *testing.T) {
 }
 
 func TestSaveDropsEmptyFolders(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "skills")
 	repo := openRepo(t, dir)
 	if _, err := repo.Save("lt-iki-app", ikiFiles, "first", "Owner"); err != nil {

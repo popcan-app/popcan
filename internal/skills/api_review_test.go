@@ -23,6 +23,7 @@ func saveBody(files map[string]string) string {
 }
 
 func TestAPIProblemsArtifactsReview(t *testing.T) {
+	t.Parallel()
 	e := apitest.New(t)
 	svc := skills.New(skills.MemoryRepo(clock), e.Store.Q, runnertest.New(t), skills.Deps{Devices: fake.New()}, clock)
 	skills.Register(e.API, svc)

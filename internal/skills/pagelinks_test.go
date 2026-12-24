@@ -17,6 +17,7 @@ func pageFn(name, route string, params scripthost.PageParams) scripthost.FnSpec 
 var modes = scripthost.PageParams{"mode": {Values: []string{"document", "qr"}}, "id": {Any: true}}
 
 func TestAPageDeclaresItsNameAndParams(t *testing.T) {
+	t.Parallel()
 	if err := skills.CheckViews([]scripthost.FnSpec{pageFn("page_all", "", nil), pageFn("scanPage", "scan", modes)}); err != nil {
 		t.Fatal(err)
 	}
@@ -39,6 +40,7 @@ func TestAPageDeclaresItsNameAndParams(t *testing.T) {
 }
 
 func TestALinkOpensOnlyADeclaredPage(t *testing.T) {
+	t.Parallel()
 	sk := skills.Skill{Slug: "docs"}
 	for _, f := range []scripthost.FnSpec{pageFn("page_all", "", nil), pageFn("scanPage", "scan", modes), {Name: "save"}} {
 		sk.Functions = append(sk.Functions, skills.Function{FnSpec: f})

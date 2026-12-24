@@ -19,6 +19,7 @@ import (
 
 // TestOlderCommitsAreLookedAt hides what a push may not hold behind a clean last commit, in a line and in a merged branch.
 func TestOlderCommitsAreLookedAt(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	c := gitServer(t, e)
 	before := mainHead(t, e)
@@ -73,6 +74,7 @@ func TestOlderCommitsAreLookedAt(t *testing.T) {
 
 // TestOldSecretsCoverNoNewOnes: what main held already passes, whatever its number, and nothing beside it does.
 func TestOldSecretsCoverNoNewOnes(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	var old strings.Builder
 	for i := range 25 {
@@ -97,6 +99,7 @@ func TestOldSecretsCoverNoNewOnes(t *testing.T) {
 }
 
 func TestATypedValueOverLinesIsFound(t *testing.T) {
+	t.Parallel()
 	mask := signin.NewMask(clock)
 	mask.Add("ab\nsecond half of it", clock().AddDate(1, 0, 0))
 	svc := askService(t, nil, func(d *skills.Deps) { d.Hide = mask.Bytes })
@@ -107,6 +110,7 @@ func TestATypedValueOverLinesIsFound(t *testing.T) {
 }
 
 func TestOneFolderPerSkill(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	c := gitServer(t, e)
 	if err := e.svc.Hold(t.Context(), agent, "Robin", "alone"); err != nil {
@@ -133,6 +137,7 @@ func TestOneFolderPerSkill(t *testing.T) {
 }
 
 func TestPushTakesOverFromARepair(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	c := gitServer(t, e)
 	yielded := ""
@@ -149,6 +154,7 @@ func TestPushTakesOverFromARepair(t *testing.T) {
 }
 
 func TestPushChangesAPayment(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string][2]string{
 		"the mark is gone": {`why: "Buy it", mutates: true, risk: ["pays"]`, `why: "Buy it", mutates: true`},
 		"more is harmless": {`put("bought");`, `ask.harmless(() => put("bought"));`},
@@ -182,6 +188,7 @@ func TestPushChangesAPayment(t *testing.T) {
 
 // TestAHarmlessPushNeverWaits: the setting makes drafts wait that widen a skill, and a push is judged as a draft is.
 func TestAHarmlessPushNeverWaits(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	e.review.Store(true)
 	c := gitServer(t, e)
@@ -193,6 +200,7 @@ func TestAHarmlessPushNeverWaits(t *testing.T) {
 }
 
 func TestCloneAfterAPowerCut(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	c := gitServer(t, e)
 	skills.BreakClone(t, e.svc.Repo())
@@ -223,6 +231,7 @@ func (s *stopping) Take(ctx context.Context, by string, old, new plumbing.Hash, 
 }
 
 func TestServerStopsDuringAPush(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	repo := &stopping{Clone: e.svc.Clone()}
 	c, srv := gitServerOf(t, repo)

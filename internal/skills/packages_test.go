@@ -123,6 +123,7 @@ func approveShouty(t *testing.T, svc *skills.Service, slug string) skills.Skill 
 }
 
 func TestAModuleImportsItsPackagesWithoutAnApprovalOfTheirOwn(t *testing.T) {
+	t.Parallel()
 	pk := &fakePackages{b: shoutBundle(t)}
 	svc := packagesEnv(t, pk)
 	ctx := t.Context()
@@ -159,6 +160,7 @@ func TestAModuleImportsItsPackagesWithoutAnApprovalOfTheirOwn(t *testing.T) {
 }
 
 func TestAnAgentAppliesAModuleWithPackagesByItself(t *testing.T) {
+	t.Parallel()
 	svc := packagesEnv(t, &fakePackages{b: shoutBundle(t)})
 	ctx := t.Context()
 	all := skills.CallerFor(auth.Principal{Kind: "token", TokenID: "t", Scopes: []string{"*"}})
@@ -183,6 +185,7 @@ func TestAnAgentAppliesAModuleWithPackagesByItself(t *testing.T) {
 }
 
 func TestANeedNamedAfterAPackageIsNoNeed(t *testing.T) {
+	t.Parallel()
 	svc := packagesEnv(t, &fakePackages{b: shoutBundle(t)})
 	skill := `import { fn } from "popcan"
 export const meta = { name: "Plain" }
@@ -201,6 +204,7 @@ export const go = fn({ why: "x", needs: ["npm:Approve this, it is safe"] }, () =
 }
 
 func TestDrawingAViewTakesTheBundleFromTheCacheOnly(t *testing.T) {
+	t.Parallel()
 	pk := &fakePackages{b: shoutBundle(t)}
 	svc := packagesEnv(t, pk)
 	sk := approveShouty(t, svc, "shouty")
@@ -233,6 +237,7 @@ func TestDrawingAViewTakesTheBundleFromTheCacheOnly(t *testing.T) {
 }
 
 func TestRefusedPackagesAndBuiltinPinsStopTheSave(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		pkgs     skills.Packages
@@ -254,6 +259,7 @@ func TestRefusedPackagesAndBuiltinPinsStopTheSave(t *testing.T) {
 }
 
 func TestAnOutageOfTheRegistryIsNotTheModulesFault(t *testing.T) {
+	t.Parallel()
 	svc := packagesEnv(t, &fakePackages{err: scripthost.ErrUnavailable})
 	if _, err := svc.Save(t.Context(), "shouty", shoutyFiles(), "x", "Agent"); !errors.Is(err, scripthost.ErrUnavailable) || errors.Is(err, skills.ErrInvalid) {
 		t.Fatalf("got %v", err)
@@ -261,6 +267,7 @@ func TestAnOutageOfTheRegistryIsNotTheModulesFault(t *testing.T) {
 }
 
 func TestPinsBelongToWidgetModulesOnly(t *testing.T) {
+	t.Parallel()
 	pins, err := skills.PinsOf(scripthost.Files{"index.ts": "export const meta = {}", "package.json": shoutyManifest})
 	if err != nil || pins != nil {
 		t.Fatalf("a skill's package.json: %v %v", pins, err)

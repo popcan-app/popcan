@@ -56,6 +56,7 @@ func navEnv(t *testing.T, target string) (cpEnv, scripthost.Files) {
 }
 
 func TestTapesRecordAndReplay(t *testing.T) {
+	t.Parallel()
 	e, files := navEnv(t, "Promos")
 	ctx := t.Context()
 	w, out, err := e.run(t, "com-greenleaf-example#open", "run_nav", skills.Hooks{})
@@ -136,6 +137,7 @@ func TestTapesRecordAndReplay(t *testing.T) {
 }
 
 func TestDryRunStopsBeforeTheRiskyStep(t *testing.T) {
+	t.Parallel()
 	e := newCPEnv(t)
 	ctx := t.Context()
 	w, out, err := e.run(t, "com-greenleaf-example#pay", "run_dry", skills.Hooks{DryRun: true})
@@ -160,6 +162,7 @@ func TestDryRunStopsBeforeTheRiskyStep(t *testing.T) {
 }
 
 func TestDraftRunsWithTheApprovedNeedsOnly(t *testing.T) {
+	t.Parallel()
 	e, files := navEnv(t, "Promos")
 	ctx := t.Context()
 	save := func(src string) {
@@ -188,6 +191,7 @@ func TestDraftRunsWithTheApprovedNeedsOnly(t *testing.T) {
 }
 
 func TestRegressionOnTheRunThatBroke(t *testing.T) {
+	t.Parallel()
 	e, files := navEnv(t, "Promoz")
 	n := &notices{}
 	e.svc.SetNotices(n)
@@ -232,6 +236,7 @@ func TestRegressionOnTheRunThatBroke(t *testing.T) {
 }
 
 func TestLintsAndTypesGateTheApply(t *testing.T) {
+	t.Parallel()
 	e, n := shop(t)
 	ctx := t.Context()
 	edit(t, e, agent, "return COUNT", `log(codes.wait().code); return COUNT`)
@@ -257,6 +262,7 @@ func TestLintsAndTypesGateTheApply(t *testing.T) {
 }
 
 func TestSeedsPassTheTypeCheckAndLints(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	wd, _ := os.Getwd()
 	if tsc := typecheck.Find("", wd); tsc != "" {
@@ -278,6 +284,7 @@ func TestSeedsPassTheTypeCheckAndLints(t *testing.T) {
 }
 
 func TestApprovalNeedsGreenGates(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	files := scripthost.Files{"index.ts": shopIndex, "index.test.ts": strings.Replace(shopTest, "toBe(1)", "toBe(2)", 1)}
@@ -298,6 +305,7 @@ func TestApprovalNeedsGreenGates(t *testing.T) {
 }
 
 func TestDraftRunsWithTheAgentsOwnRights(t *testing.T) {
+	t.Parallel()
 	e, files := navEnv(t, "Promos")
 	ctx := t.Context()
 	w, err := e.works.Begin(work.KindRun, "agent:builtin", "run", 0)
@@ -327,6 +335,7 @@ func TestDraftRunsWithTheAgentsOwnRights(t *testing.T) {
 }
 
 func TestRunTapeSaysWhenTheTraceIsFull(t *testing.T) {
+	t.Parallel()
 	e, _ := navEnv(t, "Promos")
 	ctx := t.Context()
 	w, err := e.works.Begin(work.KindRun, "owner:", "run", 0)
@@ -349,6 +358,7 @@ func TestRunTapeSaysWhenTheTraceIsFull(t *testing.T) {
 }
 
 func TestRegressionForgetsAFailureALaterRunGotPast(t *testing.T) {
+	t.Parallel()
 	e, files := navEnv(t, "Promoz")
 	ctx := t.Context()
 	w, _, err := e.run(t, "com-greenleaf-example#open", "run_broke", skills.Hooks{})

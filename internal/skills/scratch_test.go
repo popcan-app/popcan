@@ -10,6 +10,7 @@ import (
 )
 
 func TestTestDataStaysInTheScratchFolder(t *testing.T) {
+	t.Parallel()
 	for name, use := range map[string]func(t *testing.T, e env){
 		"tests": func(t *testing.T, e env) {
 			files := viewSkill(scripthost.Files{"db.test.ts": `import { db, storage } from "popcan"

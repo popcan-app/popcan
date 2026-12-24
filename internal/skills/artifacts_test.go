@@ -43,6 +43,7 @@ func tinyPNG(t *testing.T) []byte {
 }
 
 func TestArtifactStores(t *testing.T) {
+	t.Parallel()
 	for name, mk := range stores(t) {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
@@ -100,6 +101,7 @@ func TestArtifactStores(t *testing.T) {
 }
 
 func TestArtifactAttacks(t *testing.T) {
+	t.Parallel()
 	for name, mk := range stores(t) {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
@@ -146,6 +148,7 @@ func TestArtifactAttacks(t *testing.T) {
 }
 
 func TestArtifactEviction(t *testing.T) {
+	t.Parallel()
 	for name, mk := range stores(t) {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
@@ -211,6 +214,7 @@ export const undeclared = fn({ why: "Undeclared" }, () => artifacts.save("x", 1)
 `
 
 func TestArtifactBindings(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	if _, err := e.svc.Save(ctx, "demo", scripthost.Files{"index.ts": artifactSkill}, "x", "Owner"); err != nil {
@@ -261,6 +265,7 @@ func TestArtifactBindings(t *testing.T) {
 }
 
 func TestArtifactsInTestsStayInMemory(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	files := scripthost.Files{

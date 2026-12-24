@@ -97,6 +97,7 @@ func line(needle string) int {
 }
 
 func TestCheckpoints(t *testing.T) {
+	t.Parallel()
 	e := newCPEnv(t)
 	cases := []struct {
 		fn    string
@@ -156,6 +157,7 @@ func TestCheckpoints(t *testing.T) {
 }
 
 func TestResumeSkipsDoneSteps(t *testing.T) {
+	t.Parallel()
 	e := newCPEnv(t)
 	_, f, wk, err := e.call(t, "pay", nil)
 	if err == nil || f == nil || f.Step != 3 || f.StepName != "confirm" || f.Checkpoint != "paid" {
@@ -197,6 +199,7 @@ func (cutEngine) Call(ctx context.Context, _ scripthost.Files, _, _ string, _ js
 }
 
 func TestAStepCutShortAfterItPaidIsNotRunAgain(t *testing.T) {
+	t.Parallel()
 	e := newCPEnvOn(t, cutEngine{runnertest.New(t)})
 	_, f, wk, err := e.call(t, "pay", nil)
 	if !errors.Is(err, scripthost.ErrUnavailable) || f != nil || len(e.devices.Log()) != 1 {
@@ -215,6 +218,7 @@ func TestAStepCutShortAfterItPaidIsNotRunAgain(t *testing.T) {
 }
 
 func TestResumeFrom(t *testing.T) {
+	t.Parallel()
 	ok := func(i int, effect bool) skills.RecordedStep {
 		return skills.RecordedStep{Step: i, Name: "s", OK: true, Kept: true, Effect: effect}
 	}
@@ -247,6 +251,7 @@ func TestResumeFrom(t *testing.T) {
 }
 
 func TestCheckpointsInSkillTests(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ui, _ := json.Marshal(agenttools.UINode{Children: []agenttools.UINode{{Text: "Promos"}}})
 	files := scripthost.Files{

@@ -98,6 +98,7 @@ func module(fns map[string]string) string {
 }
 
 func TestReviewShowsAFunctionApprovedEarlierThanTheOthers(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	before := module(map[string]string{"a": "kv:1", "b": "kv:1"})
 	t1 := b.save(scripthost.Files{"index.ts": before})
@@ -122,6 +123,7 @@ func TestReviewShowsAFunctionApprovedEarlierThanTheOthers(t *testing.T) {
 }
 
 func TestReviewCountsPrivilegesPerFunction(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	b.approve(b.save(scripthost.Files{"index.ts": module(map[string]string{"a": "kv:1", "b": "sms.send:1"})}), "a", "b")
 	b.save(scripthost.Files{"index.ts": module(map[string]string{"a": "sms.send:1"})})
@@ -144,6 +146,7 @@ func TestReviewCountsPrivilegesPerFunction(t *testing.T) {
 }
 
 func TestReviewShowsChangesPastAnyOffset(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	pad := strings.Repeat("// padding\n", 480<<10/11)
 	one, two := module(map[string]string{"a": ":1"})+pad, module(map[string]string{"a": ":1"})+pad
@@ -157,6 +160,7 @@ func TestReviewShowsChangesPastAnyOffset(t *testing.T) {
 }
 
 func TestEveryPendingFunctionHasItsOwnDiff(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	helper := func(n int) string { return fmt.Sprintf("export const h = %d\n", n) }
 	index := `import { h } from "./lib/h"` + "\n" + module(map[string]string{"a": ":h", "b": ":h", "c": ":h"})
@@ -201,6 +205,7 @@ func TestEveryPendingFunctionHasItsOwnDiff(t *testing.T) {
 }
 
 func TestReviewBaselinesAreCapped(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	var src strings.Builder
 	src.WriteString(`import { fn } from "popcan"` + "\n")
@@ -222,6 +227,7 @@ func TestReviewBaselinesAreCapped(t *testing.T) {
 }
 
 func TestRunOfADeletedSkillSavesNothing(t *testing.T) {
+	t.Parallel()
 	for name, recreate := range map[string]bool{"deleted": false, "a new skill took its name": true} {
 		t.Run(name, func(t *testing.T) {
 			b := newBench(t)
@@ -256,6 +262,7 @@ export const run = fn({ needs: ["artifacts"] }, () => { step("go"); artifacts.te
 }
 
 func TestDeleteAndSyncFinishWhatAFailureLeft(t *testing.T) {
+	t.Parallel()
 	b := newBench(t)
 	ctx := t.Context()
 	src := scripthost.Files{"index.ts": module(map[string]string{"a": "kv:1"})}

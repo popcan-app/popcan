@@ -43,6 +43,7 @@ func gzipped(s string) []byte {
 }
 
 func TestTrafficModule(t *testing.T) {
+	t.Parallel()
 	ws := work.New(work.Options{Slots: slots.NewManager(nil, time.Now)})
 	w, _ := ws.Begin(work.KindRun, "owner:", "run", 0)
 	defer ws.End(w)
@@ -98,6 +99,7 @@ func TestTrafficModule(t *testing.T) {
 }
 
 func TestTrafficFixturesInSkillTests(t *testing.T) {
+	t.Parallel()
 	recs, _ := json.Marshal([]map[string]any{{"method": "GET", "url": "https://api.greenleaf.example/v2/promos", "status": 200, "body": map[string]any{"items": []any{map[string]any{"id": "x"}}, "total": 1}}})
 	files := scripthost.Files{"index.ts": trafficSkill, "fixtures/traffic.json": string(recs)}
 	out, err := runnertest.New(t).Call(t.Context(), files, "index.ts", "parse", nil, false, scripthost.Env{Modules: testModules(files), Granted: []string{"*"}})
@@ -116,6 +118,7 @@ export const method = fn({ why: "Method", needs: ["traffic", "apps:lt.iki.app"] 
 `
 
 func TestTrafficReplay(t *testing.T) {
+	t.Parallel()
 	ws := work.New(work.Options{Slots: slots.NewManager(nil, time.Now)})
 	w, _ := ws.Begin(work.KindRun, "owner:", "run", 0)
 	defer ws.End(w)
@@ -191,6 +194,7 @@ func TestTrafficReplay(t *testing.T) {
 }
 
 func TestTrafficReplayFixtures(t *testing.T) {
+	t.Parallel()
 	recs, _ := json.Marshal([]map[string]any{
 		{"method": "GET", "url": "https://iki.lt/wp-json/iki-app/v1/orders", "status": 200, "body": []any{map[string]any{"id": 7}}},
 		{"method": "GET", "url": "https://iki.lt/wp-json/iki-app/v1/orders/7", "status": 200, "body": map[string]any{"id": 7, "total": 3.5}},
@@ -206,6 +210,7 @@ func TestTrafficReplayFixtures(t *testing.T) {
 }
 
 func TestFlowFilterBody(t *testing.T) {
+	t.Parallel()
 	sale := traffic.Flow{Method: "POST", URL: "https://iki.lt/v2/offers", Host: "iki.lt", ReqBody: []byte("sale=true&page=1"), ReqSize: 16}
 	all := traffic.Flow{Method: "POST", URL: "https://iki.lt/v2/offers", Host: "iki.lt"}
 	for _, tc := range []struct {

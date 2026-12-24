@@ -125,6 +125,7 @@ test("each test file starts with an empty database", () => { expect(orders.count
 `
 
 func TestDBTableInSkillTests(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	files := scripthost.Files{"index.ts": tableSkill, "types.ts": tableTypes, "index.test.ts": tableTest, "other.test.ts": otherFileTest}
 	run := e.svc.TestFiles(t.Context(), "shop", files)

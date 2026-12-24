@@ -43,6 +43,7 @@ func codePNG(t *testing.T, format barcode.Format, text string) string {
 }
 
 func TestImageCodes(t *testing.T) {
+	t.Parallel()
 	data := codePNG(t, barcode.EAN13, "4006381333931")
 	codes := imageModule()["codes"]
 	if codes.Need != "image" {
@@ -66,6 +67,7 @@ func TestImageCodes(t *testing.T) {
 }
 
 func TestAssetsModule(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +122,7 @@ func (d *imageDoer) Do(_ context.Context, req fetch.Request) (fetch.Response, er
 }
 
 func TestAssetsSaveTakesAnImageURL(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)

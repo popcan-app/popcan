@@ -19,6 +19,7 @@ import (
 )
 
 func TestSuite(t *testing.T) {
+	t.Parallel()
 	scripthosttest.Run(t, func(t *testing.T) scripthost.Engine { return runnertest.New(t) })
 }
 
@@ -57,6 +58,7 @@ func hostileSources() map[string]string {
 }
 
 func TestHostileSources(t *testing.T) {
+	t.Parallel()
 	h := runnertest.New(t)
 	for name, src := range hostileSources() {
 		t.Run(name, func(t *testing.T) {
@@ -78,6 +80,7 @@ func TestHostileSources(t *testing.T) {
 }
 
 func TestHostileScripts(t *testing.T) {
+	t.Parallel()
 	const deep = `let a: any = []; for (let i = 0; i < 3e6; i++) a = [a];`
 	cases := map[string]struct {
 		body string
@@ -113,6 +116,7 @@ func TestHostileScripts(t *testing.T) {
 }
 
 func TestLargeFilesStillWork(t *testing.T) {
+	t.Parallel()
 	h := runnertest.New(t)
 	limit := scripthost.DefaultLimits().MaxSourceBytes
 	build := func(head, line, tail string) string {
@@ -145,6 +149,7 @@ export const size = fn({}, () => [rows.length > 1000, text.length > 1000, data.l
 }
 
 func TestSlowHostCallEndsWithTheSession(t *testing.T) {
+	t.Parallel()
 	mods := map[string]scripthost.Module{"x": {"wait": {Call: func(ctx context.Context, _ []any) (any, error) {
 		<-ctx.Done()
 		return nil, ctx.Err()
@@ -157,6 +162,7 @@ func TestSlowHostCallEndsWithTheSession(t *testing.T) {
 }
 
 func TestAnalyzeHostileNesting(t *testing.T) {
+	t.Parallel()
 	h := runnertest.New(t)
 	for _, src := range []string{fill("("), "export const a = " + fill("[")} {
 		if _, err := h.Analyze(t.Context(), scripthost.Files{"index.ts": src}, scripthost.LintSpec{}); !errors.Is(err, scripthost.ErrTooLarge) && !errors.Is(err, scripthost.ErrCompile) && !errors.Is(err, scripthost.ErrScript) {
@@ -170,6 +176,7 @@ func TestAnalyzeHostileNesting(t *testing.T) {
 }
 
 func TestRunnerFailures(t *testing.T) {
+	t.Parallel()
 	src := scripthost.Files{"index.ts": "export const a = 1"}
 	good := runnertest.Command(t)
 	for name, cmd := range map[string][]string{

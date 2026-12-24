@@ -79,6 +79,7 @@ func read(t *testing.T, e env, c skills.Caller, p string) string {
 const oneIndex = "workflows/one/index.ts"
 
 func TestCheckoutRoundTrip(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	e.review.Store(true)
 	a := chat("chat_a")
@@ -148,6 +149,7 @@ func TestCheckoutRoundTrip(t *testing.T) {
 }
 
 func TestCheckoutUndoLeavesNoDraft(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	a := chat("chat_a")
 	f := open(t, e, a)
@@ -166,6 +168,7 @@ func TestCheckoutUndoLeavesNoDraft(t *testing.T) {
 }
 
 func TestCheckoutAttacks(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	a := chat("chat_a")
 	f := open(t, e, a)
@@ -228,6 +231,7 @@ func TestCheckoutAttacks(t *testing.T) {
 }
 
 func TestCheckoutReasonsNameTheFile(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	f := open(t, e, chat("chat_a"))
 	f.files[oneIndex] = "// \u200b\n" + usesShared
@@ -246,6 +250,7 @@ func TestCheckoutReasonsNameTheFile(t *testing.T) {
 
 // An archive without the guide, which no agent can delete, is not the checkout: nothing may be taken for deleted.
 func TestCheckoutOfNothingDeletesNothing(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	a := chat("chat_a")
 	f := open(t, e, a)
@@ -258,6 +263,7 @@ func TestCheckoutOfNothingDeletesNothing(t *testing.T) {
 }
 
 func TestCheckoutToolAndFileAtOnce(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	a := chat("chat_a")
 	f := open(t, e, a)
@@ -281,6 +287,7 @@ func TestCheckoutToolAndFileAtOnce(t *testing.T) {
 }
 
 func TestCheckoutWhenMainMoves(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	a := chat("chat_a")
 	f := open(t, e, a)
@@ -299,6 +306,7 @@ func TestCheckoutWhenMainMoves(t *testing.T) {
 }
 
 func TestCheckoutsOfTwoChats(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	a, b := chat("chat_a"), chat("chat_b")
 	fa, fb := open(t, e, a), open(t, e, b)
@@ -328,6 +336,7 @@ func TestCheckoutsOfTwoChats(t *testing.T) {
 }
 
 func TestCheckoutSkipsWhatIsBeingWritten(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	a := chat("chat_a")
 	f := open(t, e, a)
@@ -351,6 +360,7 @@ func TestCheckoutSkipsWhatIsBeingWritten(t *testing.T) {
 }
 
 func TestCheckoutPushThatFailed(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	a := chat("chat_a")
 	f := open(t, e, a)
@@ -371,6 +381,7 @@ func TestCheckoutPushThatFailed(t *testing.T) {
 }
 
 func TestCheckoutNewSkill(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	e.review.Store(true)
 	a := chat("chat_a")
@@ -396,6 +407,7 @@ func TestCheckoutNewSkill(t *testing.T) {
 }
 
 func TestCheckoutLimits(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	a := chat("chat_a")
 	f := open(t, e, a)
@@ -421,6 +433,7 @@ func TestCheckoutLimits(t *testing.T) {
 }
 
 func TestDraftOfAChatThatIsGone(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	e.review.Store(true)
 	a := chat("chat_a")
@@ -456,6 +469,7 @@ func TestDraftOfAChatThatIsGone(t *testing.T) {
 
 // The version that was refused was never the draft's, so it may not become what the next edit is compared with.
 func TestCheckoutRefusedThenMendedWithoutAPush(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	a := chat("chat_a")
 	f := open(t, e, a)
@@ -475,6 +489,7 @@ func TestCheckoutRefusedThenMendedWithoutAPush(t *testing.T) {
 
 // With the draft changed before, the mended file is the agent's and not a tool's.
 func TestCheckoutRefusedThenMendedOverADraft(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	a := chat("chat_a")
 	f := open(t, e, a)

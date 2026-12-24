@@ -78,6 +78,7 @@ func signInService(t *testing.T, s skills.SignIns) *skills.Service {
 }
 
 func TestSkillSignsInOnlyWhereItWorks(t *testing.T) {
+	t.Parallel()
 	s := &askedSignIns{}
 	svc := signInService(t, s)
 	for _, tc := range []struct {
@@ -109,6 +110,7 @@ func TestSkillSignsInOnlyWhereItWorks(t *testing.T) {
 }
 
 func TestAWaitingRunDoesNothingMore(t *testing.T) {
+	t.Parallel()
 	s := &askedSignIns{wait: true}
 	svc := signInService(t, s)
 	out, err := svc.Call(t.Context(), owner, "com-example-shop#keeps", nil, skills.Hooks{RunID: "run_1", ResumeOf: "run_0"})

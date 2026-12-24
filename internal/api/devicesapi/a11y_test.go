@@ -97,6 +97,7 @@ func a11yEnv(t *testing.T, o Options, features ...string) (*env, string) {
 }
 
 func TestA11yMirrorsTheTreeAndChecksEveryAct(t *testing.T) {
+	t.Parallel()
 	e, id := a11yEnv(t, Options{})
 	c := dialA11y(t, e)
 	if st := c.until("state"); st.Source != "tree" || st.ReadOnly {
@@ -136,6 +137,7 @@ func TestA11yMirrorsTheTreeAndChecksEveryAct(t *testing.T) {
 }
 
 func TestA11yOnlyReadsWhileAnAgentHoldsTheDisplay(t *testing.T) {
+	t.Parallel()
 	var held atomic.Bool
 	held.Store(true)
 	var present atomic.Int32
@@ -163,6 +165,7 @@ func TestA11yOnlyReadsWhileAnAgentHoldsTheDisplay(t *testing.T) {
 }
 
 func TestA11yShowsNothingOfExcludedAppsAndNeedsTheMode(t *testing.T) {
+	t.Parallel()
 	e, _ := a11yEnv(t, Options{Excluded: func(context.Context) []string { return []string{"app.popcan.device"} }, Repair: fakeRepair{}})
 	c := dialA11y(t, e)
 	if s := c.until("screen"); s.Paused != "excluded" || s.App != "app.popcan.device" || len(s.Windows) != 0 {
@@ -184,6 +187,7 @@ func TestA11yShowsNothingOfExcludedAppsAndNeedsTheMode(t *testing.T) {
 }
 
 func TestA11yUsesTheBridgeWhenThePhoneHasIt(t *testing.T) {
+	t.Parallel()
 	e, id := a11yEnv(t, Options{}, deviceapi.FeatureUIBridge)
 	dev := e.p.Device(id)
 	var acted atomic.Value
@@ -240,6 +244,7 @@ func TestA11yUsesTheBridgeWhenThePhoneHasIt(t *testing.T) {
 }
 
 func TestA11yFocusMovesTheAccessibilityFocusAndShowsTheElement(t *testing.T) {
+	t.Parallel()
 	e, id := a11yEnv(t, Options{}, deviceapi.FeatureUIBridge)
 	dev := e.p.Device(id)
 	dev.Handle("ui.subscribe", func(call *deviceapitest.Call) (any, error) {
@@ -283,6 +288,7 @@ func TestA11yFocusMovesTheAccessibilityFocusAndShowsTheElement(t *testing.T) {
 }
 
 func TestA11yRenewsTheLeaseAndPassesNotificationChanges(t *testing.T) {
+	t.Parallel()
 	if renewEvery(0) != 0 || renewEvery(30*time.Second) != 10*time.Second || renewEvery(time.Hour) != a11yRenewMax || renewEvery(time.Millisecond) != a11yRenewMin {
 		t.Fatal("renew interval")
 	}
@@ -315,6 +321,7 @@ func TestA11yRenewsTheLeaseAndPassesNotificationChanges(t *testing.T) {
 }
 
 func TestA11yInputIsChecked(t *testing.T) {
+	t.Parallel()
 	v := 1.0
 	for _, bad := range []string{
 		`{"type":"eval"}`, `{"type":"global","action":"powerDialog"}`, `{"type":"act","id":"","action":"click"}`,
@@ -346,6 +353,7 @@ func (fakeRepair) Guessing(context.Context) bool    { return true }
 func (fakeRepair) Recognizing(context.Context) bool { return true }
 
 func TestA11yRepairsScreensTheOwnerFixed(t *testing.T) {
+	t.Parallel()
 	r := fakeRepair{fixes: []fixes.Fix{
 		{ID: "fix_1", Kind: fixes.Rename, Target: "t:button:Notes", Name: "My notes"},
 		{ID: "fix_2", Kind: fixes.Command, Phrase: "next", Gesture: &fixes.Gesture{Kind: "swipe", X: 0.9, Y: 0.5, X2: 0.1, Y2: 0.5}},

@@ -9,6 +9,7 @@ import (
 )
 
 func TestATouchOfUnknownOutcomeIsNotReportedAsDone(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	dev := e.p.Device(e.running())
 	for _, m := range []struct{ method, path, body string }{

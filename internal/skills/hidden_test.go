@@ -17,6 +17,7 @@ import (
 )
 
 func TestHiddenCharactersAreRefused(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	hidden := []rune{
 		0x2028, 0x2029,
@@ -45,6 +46,7 @@ func TestHiddenCharactersAreRefused(t *testing.T) {
 }
 
 func TestEveryIgnorableCharacterIsHidden(t *testing.T) {
+	t.Parallel()
 	for _, table := range []*unicode.RangeTable{unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector, unicode.Bidi_Control, unicode.Join_Control} {
 		for r := range unicode.MaxRune + 1 {
 			if !unicode.Is(table, r) {
@@ -58,6 +60,7 @@ func TestEveryIgnorableCharacterIsHidden(t *testing.T) {
 }
 
 func TestHiddenCharactersInEveryFileThatCanRun(t *testing.T) {
+	t.Parallel()
 	for name, refused := range map[string]bool{"lib/a.ts": true, "lib/a.js": true, "lib/a.mjs": true, "a.test.ts": true, "notes.md": true, "code": true, "fixtures/a.JSON": true, "fixtures/ui.json": false} {
 		err := skills.CheckFiles(scripthost.Files{"index.ts": "export {}", name: "\"\u2028\u3164\""})
 		if (err != nil) != refused {
@@ -67,6 +70,7 @@ func TestHiddenCharactersInEveryFileThatCanRun(t *testing.T) {
 }
 
 func TestHiddenCharacterPositions(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	src := "a\r\nb\rc\u2028d\u2028\n\u202e"
 	_, _, ps, err := e.svc.CheckProblems(t.Context(), scripthost.Files{"index.ts": src, "b.ts": strings.Repeat("\u3164", 500)})
@@ -84,6 +88,7 @@ func TestHiddenCharacterPositions(t *testing.T) {
 }
 
 func TestOrdinaryTextIsNotHidden(t *testing.T) {
+	t.Parallel()
 	for _, s := range []string{
 		"👩\u200d⚕\ufe0f 👨\u200d👩\u200d👧\u200d👦 🏳\ufe0f\u200d🌈 ❤\ufe0f\u200d🔥 👩🏽\u200d💻 👁\ufe0f\u200d🗨\ufe0f 🇫🇷 👍🏽",
 		"☀\ufe0f ✔\ufe0e ™\ufe0f ©\ufe0f ℹ\ufe0f ‼\ufe0f ⁉\ufe0f ↔\ufe0f ⤴\ufe0f ◾\ufe0f 〰\ufe0f 〽\ufe0f ㊙\ufe0f 1\ufe0f\u20e3 #\ufe0f\u20e3 *\ufe0f\u20e3",
@@ -128,6 +133,7 @@ func FuzzHiddenCharacters(f *testing.F) {
 }
 
 func TestAPIHiddenCodeInTheRepositoryCannotComeIntoUse(t *testing.T) {
+	t.Parallel()
 	e := apitest.New(t)
 	repo := skills.MemoryRepo(clock)
 	svc := skills.New(repo, e.Store.Q, runnertest.New(t), skills.Deps{}, clock)

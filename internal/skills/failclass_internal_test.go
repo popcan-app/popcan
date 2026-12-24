@@ -12,6 +12,7 @@ import (
 )
 
 func TestHostErrorsKeepTheirClassAndText(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		err   error
 		class string
@@ -56,6 +57,7 @@ func TestHostErrorsKeepTheirClassAndText(t *testing.T) {
 }
 
 func TestTransientStatus(t *testing.T) {
+	t.Parallel()
 	for code, want := range map[int]bool{200: false, 302: false, 400: false, 401: false, 404: false, 408: true, 429: true, 500: true, 502: true, 503: true, 599: true, 600: false} {
 		if TransientStatus(code) != want {
 			t.Errorf("%d: %v", code, !want)
@@ -64,6 +66,7 @@ func TestTransientStatus(t *testing.T) {
 }
 
 func TestARunIsClassedByItsLastCalls(t *testing.T) {
+	t.Parallel()
 	fetchArgs := func(u string) []any { return []any{u} }
 	down := fmt.Errorf("%w: refused", agenttools.ErrUnavailable)
 	type call struct {
@@ -131,6 +134,7 @@ func TestARunIsClassedByItsLastCalls(t *testing.T) {
 }
 
 func TestReachHearsHostsOnly(t *testing.T) {
+	t.Parallel()
 	var heard []string
 	s := &Service{}
 	s.OnReach(func(host string, ok bool) { heard = append(heard, fmt.Sprint(host, " ", ok)) })
@@ -147,6 +151,7 @@ func TestReachHearsHostsOnly(t *testing.T) {
 }
 
 func TestASourceIsClassedByEveryCallThatStillFails(t *testing.T) {
+	t.Parallel()
 	down := toolErr(fmt.Errorf("%w: refused", agenttools.ErrUnavailable))
 	ok, busy := fetch.Response{Status: 200}, fetch.Response{Status: 503}
 	type call struct {

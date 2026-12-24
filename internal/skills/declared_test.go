@@ -85,6 +85,7 @@ func (e *declareEnv) save(t *testing.T, files scripthost.Files) {
 }
 
 func TestDeclarationsWaitForTheOwner(t *testing.T) {
+	t.Parallel()
 	e := newDeclareEnv(t)
 	ctx := t.Context()
 	changed := 0
@@ -121,6 +122,7 @@ func TestDeclarationsWaitForTheOwner(t *testing.T) {
 }
 
 func TestOnlyAWideningWaits(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, file, from, to string
 		applied              bool
@@ -157,6 +159,7 @@ func TestOnlyAWideningWaits(t *testing.T) {
 }
 
 func TestASharedSlotIsNamed(t *testing.T) {
+	t.Parallel()
 	e := newDeclareEnv(t)
 	e.save(t, declaring)
 	approveAll(t, e.svc, shopSlug)
@@ -176,6 +179,7 @@ func TestASharedSlotIsNamed(t *testing.T) {
 }
 
 func TestBadDeclarationsAreRefused(t *testing.T) {
+	t.Parallel()
 	for name, src := range map[string]string{
 		"another app": strings.Replace(networkTS, `{ exit`, `{ app: "com.example.bank", exit`, 1),
 		"a parent":    strings.Replace(backupTS, "invoices/**", "../keys", 1),
@@ -194,6 +198,7 @@ func TestBadDeclarationsAreRefused(t *testing.T) {
 }
 
 func TestSignInThroughASlot(t *testing.T) {
+	t.Parallel()
 	e := newDeclareEnv(t)
 	e.save(t, declaring)
 	approveAll(t, e.svc, shopSlug)
@@ -228,6 +233,7 @@ func TestSignInThroughASlot(t *testing.T) {
 }
 
 func TestStorageOfASkill(t *testing.T) {
+	t.Parallel()
 	e := newDeclareEnv(t)
 	e.save(t, declaring)
 	approveAll(t, e.svc, shopSlug)
@@ -247,6 +253,7 @@ func TestStorageOfASkill(t *testing.T) {
 }
 
 func TestARunWaitsForItsNetwork(t *testing.T) {
+	t.Parallel()
 	e := newDeclareEnv(t)
 	e.save(t, declaring)
 	approveAll(t, e.svc, shopSlug)
@@ -268,6 +275,7 @@ func otherSkill(files scripthost.Files) scripthost.Files {
 }
 
 func TestAFilledSlotIsNamedInTheReview(t *testing.T) {
+	t.Parallel()
 	e := newDeclareEnv(t)
 	e.filled = []string{"shop"}
 	e.save(t, declaring)
@@ -284,6 +292,7 @@ func TestAFilledSlotIsNamedInTheReview(t *testing.T) {
 }
 
 func TestASlotOfAnotherKindIsNamedInTheReview(t *testing.T) {
+	t.Parallel()
 	e := newDeclareEnv(t)
 	e.save(t, declaring)
 	approveAll(t, e.svc, shopSlug)
@@ -299,6 +308,7 @@ func TestASlotOfAnotherKindIsNamedInTheReview(t *testing.T) {
 }
 
 func TestSkillsThatDisagreeAboutAnApp(t *testing.T) {
+	t.Parallel()
 	e := newDeclareEnv(t)
 	files := maps.Clone(declaring)
 	files["media.ts"] = strings.Replace(mediaTS, `camera: "disabled"`, `camera: "onDemand"`, 1)
@@ -332,6 +342,7 @@ func TestSkillsThatDisagreeAboutAnApp(t *testing.T) {
 }
 
 func TestARunKeepsNoFilesForADeletedSkill(t *testing.T) {
+	t.Parallel()
 	e := newDeclareEnv(t)
 	files := maps.Clone(declaring)
 	files["index.ts"] = strings.Replace(declareCode, `export const noNeed`, `export const late = fn({ why: "Keep", mutates: true, needs }, () => { signin.request({ slot: "shop", reason: "To read" }); storage.write("late.txt", "x") })
@@ -350,6 +361,7 @@ export const noNeed`, 1)
 }
 
 func TestASharedDeclarationWaitsToo(t *testing.T) {
+	t.Parallel()
 	de := newDeclareEnv(t)
 	e := env{svc: de.svc}
 	const accounts = "shared/accounts.ts"

@@ -79,6 +79,7 @@ func readText(ctx context.Context, t *testing.T, ws *websocket.Conn) map[string]
 }
 
 func TestVideo(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.p.SetInitial(withScreen)
 	id := e.running()
@@ -132,6 +133,7 @@ func TestVideo(t *testing.T) {
 }
 
 func TestVideoRefusals(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	auth := http.Header{"Authorization": {"Bearer " + e.Token}}
@@ -158,6 +160,7 @@ func TestVideoRefusals(t *testing.T) {
 }
 
 func TestVideoDeviceErrors(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.p.SetInitial(withScreen)
 	id := e.running()
@@ -177,6 +180,7 @@ func TestVideoDeviceErrors(t *testing.T) {
 }
 
 func TestVideoSlowClient(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	a, b := net.Pipe()
@@ -237,6 +241,7 @@ func TestVideoSlowClient(t *testing.T) {
 }
 
 func TestVideoAsksAgainWhenTheKeyframeItAskedForIsDropped(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	a, b := net.Pipe()
@@ -279,6 +284,7 @@ func TestVideoAsksAgainWhenTheKeyframeItAskedForIsDropped(t *testing.T) {
 }
 
 func TestVideoRequestsAreSpacedAndDropWhatAKeyframeAnswered(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	a, b := net.Pipe()
@@ -328,6 +334,7 @@ func TestVideoRequestsAreSpacedAndDropWhatAKeyframeAnswered(t *testing.T) {
 }
 
 func TestParseVideoParams(t *testing.T) {
+	t.Parallel()
 	p, err := ParseVideoParams(url.Values{})
 	if err != nil || p.MaxSize != 1280 || p.MaxFPS != 0 || p.BitRate != 4_000_000 || p.Use != UseViewer {
 		t.Fatal(p, err)
@@ -341,6 +348,7 @@ func TestParseVideoParams(t *testing.T) {
 }
 
 func TestVideoFrameCaps(t *testing.T) {
+	t.Parallel()
 	rates := FrameRates{Viewer: 24, Agent: 10}
 	for _, c := range []struct {
 		q    string
@@ -369,6 +377,7 @@ func TestVideoFrameCaps(t *testing.T) {
 }
 
 func TestVideoAsksTheDeviceForTheCappedRate(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ q, want string }{{"?maxFps=30", `"maxFps":15`}, {"?use=agent", `"maxFps":5`}} {
 		t.Run(c.q, func(t *testing.T) {
 			e := newEnvWith(t, Options{MaxStreams: 1, FrameRates: func(context.Context) FrameRates { return FrameRates{Viewer: 15, Agent: 5} }})
@@ -399,6 +408,7 @@ func TestVideoAsksTheDeviceForTheCappedRate(t *testing.T) {
 }
 
 func TestEncodeFrame(t *testing.T) {
+	t.Parallel()
 	b := EncodeFrame(true, 1500*time.Microsecond, []byte{9})
 	if !bytes.Equal(b, []byte{1, 0, 0, 0, 0, 0, 0, 0x05, 0xdc, 9}) {
 		t.Fatalf("%x", b)

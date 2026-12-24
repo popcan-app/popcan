@@ -12,6 +12,7 @@ import (
 )
 
 func TestAuthoringErrorsSayWhatToDo(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		files scripthost.Files
 		want  []string
@@ -52,6 +53,7 @@ export const a = fn({ why: "A" }, () => b)`}, []string{`module "./lib/b" importe
 }
 
 func TestDatabaseNameErrorReachesTheScript(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	src := `import { fn, db } from "popcan"
@@ -83,6 +85,7 @@ export const broken = fn({ why: "Broken", needs: ["db"] }, () => db.query("iki",
 }
 
 func TestMissingFunctionListsTheExports(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	files := scripthost.Files{
@@ -131,6 +134,7 @@ export const probe = fn({ why: "Probe" }, () => 2)`,
 }
 
 func TestMissingImportIsUnprocessable(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	_, err := e.svc.Save(t.Context(), "probe", scripthost.Files{"index.ts": `import { fn } from "@popcan/skill"
 export const a = fn({ why: "A" }, () => 1)`}, "first", "Owner")

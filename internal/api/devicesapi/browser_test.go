@@ -19,6 +19,7 @@ func (unwiredBrowsers) OpenWindow(context.Context, int, string, bool, ...string)
 func (unwiredBrowsers) CloseWindow(context.Context, int) error { return nil }
 
 func TestBrowserWindows(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	withFeatures(e, deviceapi.FeatureBrowserClosed)
 	id := e.running()
@@ -68,6 +69,7 @@ func TestBrowserWindows(t *testing.T) {
 }
 
 func TestBrowserWindowsUnwired(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, Options{MaxStreams: 1, Browsers: unwiredBrowsers{}})
 	e.running()
 	path := "/api/v1/device/displays/0/browser"
@@ -76,6 +78,7 @@ func TestBrowserWindowsUnwired(t *testing.T) {
 }
 
 func TestBrowserWindowsNeedWriteScope(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	_, tok, err := e.Auth.CreateAPIToken(t.Context(), "reader", []string{"devices.read"})

@@ -8,6 +8,7 @@ import (
 )
 
 func TestHintImports(t *testing.T) {
+	t.Parallel()
 	ps := hintImports([]scripthost.Problem{
 		{Message: "TS2307: Cannot find module '@popcan/skill' or its corresponding type declarations."},
 		{Message: "TS2307: Cannot find module './lib/b' or its corresponding type declarations."},
@@ -24,6 +25,7 @@ func TestHintImports(t *testing.T) {
 }
 
 func TestHintMissingMembers(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"SkillMeta": "the type of meta is Meta",
 		"clock":     "Date.now()",
@@ -38,6 +40,7 @@ func TestHintMissingMembers(t *testing.T) {
 }
 
 func TestTypesIndexAndSelection(t *testing.T) {
+	t.Parallel()
 	idx := TypesIndex()
 	for _, want := range []string{"const db: { table, exec, query, batch, from }", `"popcan/widgets" exports:`, "function defineWidget<", "interface Meta { name, description, version, app, hosts, needs, repair, apps }", `"popcan/test" exports:`, "function test(name: string"} {
 		if !strings.Contains(idx, want) {

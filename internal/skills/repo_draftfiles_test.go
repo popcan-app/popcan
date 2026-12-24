@@ -27,6 +27,7 @@ func countObjects(t *testing.T, dir string) int {
 }
 
 func TestDraftFilesWritesNothingToTheRepository(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	repo := openRepo(t, dir)
 	edit := func(src string) func(string, string, bool) (string, bool, error) {

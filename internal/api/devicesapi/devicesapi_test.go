@@ -109,6 +109,7 @@ func (e *env) raw(method, path string, body []byte) (int, http.Header, []byte) {
 }
 
 func TestDeviceLifecycle(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	var d fleet.Device
 	e.json(http.MethodGet, "/api/v1/device", "", http.StatusOK, &d)
@@ -139,6 +140,7 @@ func TestDeviceLifecycle(t *testing.T) {
 }
 
 func TestHostileInput(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	for _, c := range []struct {
@@ -165,6 +167,7 @@ func TestHostileInput(t *testing.T) {
 }
 
 func TestControl(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	id := e.running()
 	dev := e.p.Device(id)
@@ -234,6 +237,7 @@ func TestControl(t *testing.T) {
 }
 
 func TestMainScreenUnsupported(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	id := e.running()
 	e.p.Device(id).Handle("display.screenshot", func(*deviceapitest.Call) (any, error) {
@@ -245,6 +249,7 @@ func TestMainScreenUnsupported(t *testing.T) {
 }
 
 func TestAppsAndPackages(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	base := "/api/v1/device"
@@ -305,6 +310,7 @@ func TestAppsAndPackages(t *testing.T) {
 }
 
 func TestProfilesAndFreeze(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	withFeatures(e, deviceapi.FeatureProfiles, deviceapi.FeatureAppFreeze)
 	e.running()
@@ -331,6 +337,7 @@ func TestProfilesAndFreeze(t *testing.T) {
 }
 
 func TestScopes(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	_, tok, err := e.Auth.CreateAPIToken(context.Background(), "reader", []string{"devices.read"})
@@ -360,6 +367,7 @@ func dialStream(t *testing.T, e *env, path string, hdr http.Header) (*websocket.
 }
 
 func TestStream(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	id := e.running()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -407,6 +415,7 @@ func TestStream(t *testing.T) {
 }
 
 func TestStreamAuth(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	path := "/api/v1/device/displays/0/stream"
@@ -428,6 +437,7 @@ func TestStreamAuth(t *testing.T) {
 }
 
 func TestStreamUnsupportedMain(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	id := e.running()
 	e.p.Device(id).Handle("display.screenshot", func(*deviceapitest.Call) (any, error) {
@@ -445,6 +455,7 @@ func TestStreamUnsupportedMain(t *testing.T) {
 }
 
 func TestErrMapping(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		err  error
 		want int
@@ -476,6 +487,7 @@ func TestErrMapping(t *testing.T) {
 }
 
 func TestParseStreamParams(t *testing.T) {
+	t.Parallel()
 	p, err := ParseStreamParams(url.Values{})
 	if err != nil || p.FPS != 5 || p.Use != UseViewer {
 		t.Fatal(p, err)
@@ -532,6 +544,7 @@ func must(b []byte, err error) []byte {
 }
 
 func TestAStartThatTheHostRefusesSaysWhy(t *testing.T) {
+	t.Parallel()
 	for err, want := range map[error]struct {
 		status int
 		says   string
@@ -563,6 +576,7 @@ func readSize(t *testing.T, ws *websocket.Conn) (w, h int) {
 }
 
 func TestStreamTellsDisplayPixels(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, Options{MaxStreams: 2})
 	id := e.running()
 	dev := e.p.Device(id)

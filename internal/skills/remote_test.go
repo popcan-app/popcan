@@ -139,6 +139,7 @@ func serveReceivePack(dir string, in io.Reader, out io.Writer, advertised func()
 }
 
 func TestParseRemoteURL(t *testing.T) {
+	t.Parallel()
 	good := map[string]string{
 		"git@git.example.com:team/skills.git":            "git@git.example.com:team/skills.git",
 		"deploy@nas.test:repos/skills.git":               "deploy@nas.test:repos/skills.git",
@@ -236,6 +237,7 @@ func FuzzParseRemoteURL(f *testing.F) {
 }
 
 func TestValidBranch(t *testing.T) {
+	t.Parallel()
 	for _, b := range []string{"main", "mirror/skills", "release-1.2", "a_b"} {
 		if !skills.ValidBranch(b) {
 			t.Errorf("%q refused", b)
@@ -249,6 +251,7 @@ func TestValidBranch(t *testing.T) {
 }
 
 func TestCheckHostKey(t *testing.T) {
+	t.Parallel()
 	a, b := hostKey(t, 1), hostKey(t, 2)
 	fp, err := skills.CheckHostKey("", a)
 	if err != nil || fp != ssh.FingerprintSHA256(a) || !strings.HasPrefix(fp, "SHA256:") {
@@ -266,6 +269,7 @@ func TestCheckHostKey(t *testing.T) {
 }
 
 func TestGenerateDeployKey(t *testing.T) {
+	t.Parallel()
 	priv, line, err := skills.GenerateDeployKey(seeded(9))
 	if err != nil {
 		t.Fatal(err)
@@ -356,6 +360,7 @@ func (e remoteEnv) remoteHead(t *testing.T, branch string) string {
 }
 
 func TestRemotePush(t *testing.T) {
+	t.Parallel()
 	e := newRemoteEnv(t)
 	ctx := t.Context()
 	if _, err := e.rm.Push(ctx); !errors.Is(err, skills.ErrRemoteNotConfigured) {
@@ -511,6 +516,7 @@ func assertPushed(t *testing.T, e remoteEnv, hist []skills.Commit, want map[stri
 }
 
 func TestRemoteKeyRotationAndDelete(t *testing.T) {
+	t.Parallel()
 	e := newRemoteEnv(t)
 	ctx := t.Context()
 	st, err := e.rm.Configure(ctx, "git@git.example.com:team/skills.git", "main")
@@ -568,6 +574,7 @@ func assertNoPrivate(t *testing.T, priv string, v any) {
 }
 
 func TestRemoteAheadCap(t *testing.T) {
+	t.Parallel()
 	e := newRemoteEnv(t)
 	for i := range skills.MaxAhead + 5 {
 		e.save(t, i)
@@ -579,6 +586,7 @@ func TestRemoteAheadCap(t *testing.T) {
 }
 
 func TestRemoteAPI(t *testing.T) {
+	t.Parallel()
 	ae := apitest.New(t)
 	e := newRemoteEnvWith(t, ae.Store.Q)
 	skills.Register(ae.API, e.svc)

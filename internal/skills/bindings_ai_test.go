@@ -89,6 +89,7 @@ func aiAssets(t *testing.T) *assets.Service {
 }
 
 func TestAIModule(t *testing.T) {
+	t.Parallel()
 	spy := &spyAI{image: bigPNG(t, 64)}
 	store := aiAssets(t)
 	m := aiModule(spy, store, "greenleaf", "skill:greenleaf")
@@ -173,6 +174,7 @@ func TestAIModule(t *testing.T) {
 }
 
 func TestAICapsPerRun(t *testing.T) {
+	t.Parallel()
 	text := []any{map[string]any{"prompt": "x"}}
 	spy := &spyAI{image: bigPNG(t, 8)}
 	store := aiAssets(t)
@@ -205,6 +207,7 @@ func TestAICapsPerRun(t *testing.T) {
 }
 
 func TestATapeKeepsNoPrompt(t *testing.T) {
+	t.Parallel()
 	arg := map[string]any{"prompt": "kim@example.com owes 12", "input": "letter", "image": "QUJD", "role": "fast", "maxTokens": 5}
 	for _, fn := range []string{"text", "extract", "vision", "image", "transcribe", "speak"} {
 		got := string(maskArgs("ai."+fn, []any{arg}, nil))

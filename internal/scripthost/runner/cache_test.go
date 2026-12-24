@@ -9,6 +9,7 @@ import (
 )
 
 func TestAnswersAreBounded(t *testing.T) {
+	t.Parallel()
 	a := newAnswers(4000)
 	big := func(n int) message { return message{Meta: json.RawMessage(`"` + strings.Repeat("x", n) + `"`)} }
 	key := func(i int) answerKey {

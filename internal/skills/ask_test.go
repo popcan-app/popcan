@@ -94,6 +94,7 @@ func askService(t *testing.T, o skills.Asks, opts ...func(*skills.Deps)) *skills
 }
 
 func TestNothingPaysSendsOrDeletesBeforeTheOwnerAgrees(t *testing.T) {
+	t.Parallel()
 	no, wait := skills.ErrRefused, skills.ErrWaiting
 	for name, tc := range map[string]struct {
 		fn      string
@@ -150,6 +151,7 @@ func TestNothingPaysSendsOrDeletesBeforeTheOwnerAgrees(t *testing.T) {
 }
 
 func TestWhatTheOwnerIsAsked(t *testing.T) {
+	t.Parallel()
 	o := &owns{}
 	svc := askService(t, o)
 	for _, c := range []struct{ fn, params string }{{"pay", ""}, {"buy", `{"id":"7"}`}, {"buy", `{"id":"8"}`}, {"drop", ""}} {
@@ -170,6 +172,7 @@ func TestWhatTheOwnerIsAsked(t *testing.T) {
 }
 
 func TestAYesToTheWholeRunGoesOnWithIt(t *testing.T) {
+	t.Parallel()
 	o := &owns{}
 	svc := askService(t, o)
 	if _, err := svc.Call(t.Context(), owner, "shop#dropAndAsk", nil, skills.Hooks{RunID: "run_1"}); err != nil {
@@ -185,6 +188,7 @@ func TestAYesToTheWholeRunGoesOnWithIt(t *testing.T) {
 }
 
 func TestPaymentAmounts(t *testing.T) {
+	t.Parallel()
 	o := &owns{}
 	svc := askService(t, o)
 	for _, p := range []string{
@@ -204,6 +208,7 @@ func TestPaymentAmounts(t *testing.T) {
 }
 
 func TestDryRunsStopAtTheOwner(t *testing.T) {
+	t.Parallel()
 	for fn, want := range map[string]string{"pay": "ask.payment in step 1 pay", "confirmed": "ask.confirm", "buy": "devices.tap"} {
 		o := &owns{}
 		out, err := askService(t, o).Call(t.Context(), owner, "shop#"+fn, nil, skills.Hooks{DryRun: true})
@@ -214,6 +219,7 @@ func TestDryRunsStopAtTheOwner(t *testing.T) {
 }
 
 func TestTakingTheMarkOffAPaymentNeedsTheOwner(t *testing.T) {
+	t.Parallel()
 	agent := skills.Caller{Kind: "agent", ID: "builtin", Allow: func(string) bool { return true }}
 	for name, tc := range map[string]struct {
 		from, to string
@@ -249,6 +255,7 @@ func TestTakingTheMarkOffAPaymentNeedsTheOwner(t *testing.T) {
 }
 
 func TestAskInTests(t *testing.T) {
+	t.Parallel()
 	svc := askService(t, nil)
 	run := svc.TestFiles(t.Context(), "shop", scripthost.Files{
 		"index.ts": askingSkill, "fixtures/answers.json": `{"size":"L"}`,
@@ -263,6 +270,7 @@ test("pays", async () => { expect(await payThenMore({})).toEqual(undefined) })`,
 }
 
 func TestAPaymentAllowedOnAWidgetIsNotAskedTwice(t *testing.T) {
+	t.Parallel()
 	widget := skills.Caller{Kind: skills.CallerWidget, ID: skills.CallerWidget}
 	for name, tc := range map[string]struct {
 		fn    string

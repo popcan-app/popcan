@@ -30,6 +30,7 @@ func sampleLogs() []deviceapi.LogEntry {
 }
 
 func TestLogs(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	withLogs(e, sampleLogs(), deviceapi.FeatureLogs)
 	e.running()
@@ -74,6 +75,7 @@ func TestLogs(t *testing.T) {
 }
 
 func TestLogsWithoutFeature(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	withLogs(e, sampleLogs())
 	e.running()
@@ -82,6 +84,7 @@ func TestLogsWithoutFeature(t *testing.T) {
 }
 
 func TestLogsStopped(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	e.json(http.MethodPost, "/api/v1/device/stop", "", http.StatusOK, nil)

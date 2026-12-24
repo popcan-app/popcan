@@ -28,6 +28,7 @@ func (f *ownersCalls) Transcript(_ context.Context, c CommCaller, id string, _ i
 }
 
 func TestCallsModule(t *testing.T) {
+	t.Parallel()
 	if !ValidNeed("calls") || NeedScope("calls") != "numbers.read" {
 		t.Fatal("the need calls opens more or less than the call list did")
 	}
@@ -61,6 +62,7 @@ func TestCallsModule(t *testing.T) {
 }
 
 func TestCallsInTests(t *testing.T) {
+	t.Parallel()
 	m := testCallsModule(scripthost.Files{"fixtures/calls.json": `[{"id":"tc_1","peer":"+15550142","name":"Mira","parts":[{"side":"them","from":0,"to":2,"text":"The plumber comes"},{"side":"you","from":3,"to":4,"text":"Good"}]},{"id":"tc_2","peer":"+15550777"}]`})
 	if got, err := m["list"].Call(t.Context(), []any{map[string]any{"query": "PLUMBER"}}); err != nil || len(got.([]PhoneCall)) != 1 {
 		t.Fatal(got, err)

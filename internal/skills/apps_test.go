@@ -60,6 +60,7 @@ func authenticatorEnv(t *testing.T) (*skills.Service, *fake.Devices) {
 }
 
 func TestCodeFromTheAuthenticatorIntoTheApp(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		fn   string
 		out  string
@@ -103,6 +104,7 @@ func TestCodeFromTheAuthenticatorIntoTheApp(t *testing.T) {
 }
 
 func TestAppsOutsideMetaApps(t *testing.T) {
+	t.Parallel()
 	svc, d := authenticatorEnv(t)
 	ctx := t.Context()
 	for _, tc := range []struct {
@@ -144,6 +146,7 @@ func TestAppsOutsideMetaApps(t *testing.T) {
 }
 
 func TestNewAppsNeedTheOwner(t *testing.T) {
+	t.Parallel()
 	e, _ := shop(t)
 	edit(t, e, agent, `needs: ["net", "devices"] }`, `needs: ["net", "devices"], apps: ["com.bank.example"] }`)
 	res, err := e.svc.ApplyDraft(t.Context(), agent, "MCP client", "shop", "")

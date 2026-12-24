@@ -15,6 +15,7 @@ import (
 )
 
 func TestAppSlug(t *testing.T) {
+	t.Parallel()
 	long := "com." + strings.Repeat("verylongcompanyname.", 4) + "app"
 	for pkg, want := range map[string]string{
 		"lt.iki.app":            "lt-iki-app",
@@ -35,6 +36,7 @@ func TestAppSlug(t *testing.T) {
 }
 
 func TestSlugFor(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ slug, app, want, err string }{
 		{"", "lt.iki.app", "lt-iki-app", ""},
 		{"lt-iki-app", "lt.iki.app", "lt-iki-app", ""},
@@ -63,6 +65,7 @@ export const open = fn({ why: "Open", needs: ["devices.control", "apps:com.shop.
 }
 
 func TestOneSkillPerApp(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	for _, c := range []struct {
@@ -144,6 +147,7 @@ func (p *presenceEnv) state(t *testing.T) string {
 }
 
 func TestSkillFollowsItsApp(t *testing.T) {
+	t.Parallel()
 	p := newPresenceEnv(t)
 	ctx := t.Context()
 	if s := p.state(t); s != skills.StateActive {
@@ -210,6 +214,7 @@ func TestSkillFollowsItsApp(t *testing.T) {
 }
 
 func TestDeleteIntegration(t *testing.T) {
+	t.Parallel()
 	p := newPresenceEnv(t)
 	ctx := t.Context()
 	var deleted []string
@@ -241,6 +246,7 @@ func TestDeleteIntegration(t *testing.T) {
 }
 
 func TestAppUninstalledDuringRun(t *testing.T) {
+	t.Parallel()
 	p := newPresenceEnv(t)
 	ctx := t.Context()
 	p.list(t, `["aa"]`, "com.shop.example")

@@ -24,6 +24,7 @@ export const open = fn({ why: "Open", needs: ["devices", "devices.control", "art
 `
 
 func TestSkillsThatPassADeviceIDStillRun(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	if _, err := e.svc.Save(ctx, "com-greenleaf-example", scripthost.Files{"index.ts": strings.Replace(oldDeviceSkill, `"artifacts", "apps`, `"artifacts", "web", "apps`, 2)}, "Old", "Owner"); err != nil {
@@ -50,6 +51,7 @@ func TestSkillsThatPassADeviceIDStillRun(t *testing.T) {
 }
 
 func TestLaunchOfAnUndeclaredAppIsRefusedOnSave(t *testing.T) {
+	t.Parallel()
 	for name, call := range map[string]string{
 		"without a device id": `devices.launch(0, "com.bank.example")`,
 		"with a profile":      `devices.launch(0, "com.bank.example", { profile: 10 })`,

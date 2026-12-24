@@ -130,6 +130,7 @@ func echo(t *testing.T, c Conn, s string) {
 }
 
 func TestSessionsInterleave(t *testing.T) {
+	t.Parallel()
 	l := &fakeLink{}
 	p := poolOn(t, l, Options{})
 	var wg sync.WaitGroup
@@ -149,6 +150,7 @@ func TestSessionsInterleave(t *testing.T) {
 }
 
 func TestLargeWritesAreCut(t *testing.T) {
+	t.Parallel()
 	p := poolOn(t, &fakeLink{}, Options{})
 	c := start(t, p)
 	defer c.Close()
@@ -156,6 +158,7 @@ func TestLargeWritesAreCut(t *testing.T) {
 }
 
 func TestOverflowEndsOnlyItsSession(t *testing.T) {
+	t.Parallel()
 	flood := make(chan struct{})
 	l := &fakeLink{handle: func(peer net.Conn, f muxFrame) bool {
 		if f.kind != typeData || string(f.data) != "flood" {
@@ -185,6 +188,7 @@ func TestOverflowEndsOnlyItsSession(t *testing.T) {
 }
 
 func TestLostLinkEndsEverySessionAndIsDialledAgain(t *testing.T) {
+	t.Parallel()
 	l := &fakeLink{}
 	p := poolOn(t, l, Options{})
 	a, b := start(t, p), start(t, p)
@@ -208,6 +212,7 @@ func TestLostLinkEndsEverySessionAndIsDialledAgain(t *testing.T) {
 }
 
 func TestIdleSupervisorIsLetGo(t *testing.T) {
+	t.Parallel()
 	l := &fakeLink{}
 	p := poolOn(t, l, Options{Idle: 20 * time.Millisecond})
 	c := start(t, p)
@@ -233,6 +238,7 @@ func TestIdleSupervisorIsLetGo(t *testing.T) {
 }
 
 func TestCancelledOpen(t *testing.T) {
+	t.Parallel()
 	l := &fakeLink{hold: make(chan struct{})}
 	p := poolOn(t, l, Options{})
 	ctx, cancel := context.WithCancel(t.Context())
@@ -249,6 +255,7 @@ func TestCancelledOpen(t *testing.T) {
 }
 
 func TestASlowStartSaysSo(t *testing.T) {
+	t.Parallel()
 	l := &fakeLink{hold: make(chan struct{})}
 	p := poolOn(t, l, Options{Wait: 20 * time.Millisecond})
 	h := New(p)
@@ -275,6 +282,7 @@ func TestASlowStartSaysSo(t *testing.T) {
 }
 
 func TestAFailedStartIsTriedAgain(t *testing.T) {
+	t.Parallel()
 	l := &fakeLink{err: errors.New("no engine")}
 	p := poolOn(t, l, Options{})
 	if _, err := p.Start(t.Context()); !errors.Is(err, scripthost.ErrUnavailable) || !strings.Contains(err.Error(), "no engine") {
@@ -287,6 +295,7 @@ func TestAFailedStartIsTriedAgain(t *testing.T) {
 }
 
 func TestStreamIDsWrapAndSkipOpenOnes(t *testing.T) {
+	t.Parallel()
 	p := poolOn(t, &fakeLink{}, Options{})
 	first := start(t, p).(*stream)
 	defer first.Close()
@@ -308,6 +317,7 @@ func TestStreamIDsWrapAndSkipOpenOnes(t *testing.T) {
 }
 
 func TestAStuckSupervisorIsReplaced(t *testing.T) {
+	t.Parallel()
 	for name, stuck := range map[string]func(net.Conn, muxFrame) bool{
 		"ignores the end of a session": func(_ net.Conn, f muxFrame) bool { return f.kind == typeClose && f.id > 1 },
 		"stops reading": func(_ net.Conn, f muxFrame) bool {
@@ -342,6 +352,7 @@ func TestAStuckSupervisorIsReplaced(t *testing.T) {
 }
 
 func TestAnEndFromBothSidesNeedsNoSecondAnswer(t *testing.T) {
+	t.Parallel()
 	here, peer := net.Pipe()
 	defer peer.Close()
 	m := newMux(here, time.Minute)
@@ -381,6 +392,7 @@ func TestAnEndFromBothSidesNeedsNoSecondAnswer(t *testing.T) {
 }
 
 func TestGreeting(t *testing.T) {
+	t.Parallel()
 	answer := func(v any) func(net.Conn, muxFrame) bool {
 		return func(peer net.Conn, f muxFrame) bool {
 			if f.kind != typeData {
@@ -418,6 +430,7 @@ func TestGreeting(t *testing.T) {
 }
 
 func TestCloseEndsThePool(t *testing.T) {
+	t.Parallel()
 	l := &fakeLink{}
 	p := NewPool(l, Options{})
 	c := start(t, p)
@@ -436,6 +449,7 @@ func TestCloseEndsThePool(t *testing.T) {
 }
 
 func TestExitReasons(t *testing.T) {
+	t.Parallel()
 	for reason, want := range map[string]error{"memory": scripthost.ErrTooLarge, "busy": scripthost.ErrUnavailable, "failed": scripthost.ErrUnavailable, "crash": scripthost.ErrScript, "done": scripthost.ErrScript, "other": scripthost.ErrPanic} {
 		t.Run(reason, func(t *testing.T) {
 			l := &fakeLink{handle: func(peer net.Conn, f muxFrame) bool {
@@ -454,6 +468,7 @@ func TestExitReasons(t *testing.T) {
 
 // The runner is not trusted: a script that took it over talks to the server directly.
 func TestAForgedRunnerGetsNothingMore(t *testing.T) {
+	t.Parallel()
 	raw := func(s string) []json.RawMessage { return []json.RawMessage{json.RawMessage(s)} }
 	pay := message{Kind: kindHost, Module: "x", Fn: "pay"}
 	for name, c := range map[string]struct {
@@ -518,6 +533,7 @@ func TestAForgedRunnerGetsNothingMore(t *testing.T) {
 }
 
 func TestDescribeHasNoHost(t *testing.T) {
+	t.Parallel()
 	var last reply
 	l := &fakeLink{handle: func(peer net.Conn, f muxFrame) bool {
 		if f.id == 1 || f.kind != typeData {

@@ -13,6 +13,7 @@ import (
 )
 
 func TestAPI(t *testing.T) {
+	t.Parallel()
 	e := apitest.New(t)
 	svc := skills.New(skills.MemoryRepo(clock), e.Store.Q, runnertest.New(t), skills.Deps{Devices: fake.New()}, clock)
 	skills.Register(e.API, svc)
@@ -80,6 +81,7 @@ func TestAPI(t *testing.T) {
 }
 
 func TestNeedScope(t *testing.T) {
+	t.Parallel()
 	for need, scope := range map[string]string{"devices": "devices.read", "apps:com.a.b": "devices.control", "net": "net.fetch", "kv": "data.write", "image": "", "wallet": "wallet.write", "wallet.read": "wallet.read", "made-up": "never"} {
 		if skills.NeedScope(need) != scope {
 			t.Errorf("%s", need)
@@ -88,6 +90,7 @@ func TestNeedScope(t *testing.T) {
 }
 
 func TestAPIEditing(t *testing.T) {
+	t.Parallel()
 	e := apitest.New(t)
 	svc := skills.New(skills.MemoryRepo(clock), e.Store.Q, runnertest.New(t), skills.Deps{Devices: fake.New()}, clock)
 	skills.Register(e.API, svc)
@@ -132,6 +135,7 @@ func TestAPIEditing(t *testing.T) {
 }
 
 func TestChoosingAVariantNamesTheOneShown(t *testing.T) {
+	t.Parallel()
 	e := apitest.New(t)
 	svc := skills.New(skills.MemoryRepo(clock), e.Store.Q, runnertest.New(t), skills.Deps{Devices: fake.New()}, clock)
 	skills.Register(e.API, svc)

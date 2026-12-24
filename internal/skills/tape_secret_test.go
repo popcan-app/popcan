@@ -6,6 +6,7 @@ import (
 )
 
 func TestTapeKeepsNoRevealSecret(t *testing.T) {
+	t.Parallel()
 	blocks := func(text string) []any {
 		return []any{
 			map[string]any{"type": "reveal", "label": "Door", "button": "Show", "secret": map[string]any{"text": text}},

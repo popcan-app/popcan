@@ -35,6 +35,7 @@ func (f *fakeCodes) TOTP(_ context.Context, c CommCaller, _ string) (TOTPCode, e
 }
 
 func TestCodesModule(t *testing.T) {
+	t.Parallel()
 	sig := CodeSignal{ID: "sg_1", Kind: "otp", Channel: "sms", From: "Greenleaf", Code: "482913", Excerpt: "Your code is <code 6>"}
 	cases := []struct {
 		name    string
@@ -88,6 +89,7 @@ func TestCodesModule(t *testing.T) {
 }
 
 func TestCodesNeeds(t *testing.T) {
+	t.Parallel()
 	for need, scope := range map[string]string{"codes": "codes.read", "stash.otp:greenleaf-2fa": "stash.read"} {
 		if !ValidNeed(need) || NeedScope(need) != scope {
 			t.Errorf("%s", need)

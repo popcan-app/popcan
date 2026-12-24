@@ -69,6 +69,7 @@ func (e *env) connected() {
 }
 
 func TestPrefs(t *testing.T) {
+	t.Parallel()
 	f := &fwd{}
 	e := newEnvWith(t, Options{MaxStreams: 2, Forwarding: f})
 	withFeatures(e, deviceapi.FeatureSuppress)
@@ -117,6 +118,7 @@ func TestPrefs(t *testing.T) {
 }
 
 func TestPrefsWithoutSuppressFeature(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	id := e.running()
 	e.json(http.MethodPatch, "/api/v1/device/prefs", `{"keyboardMode":"passthrough"}`, http.StatusOK, nil)
@@ -127,6 +129,7 @@ func TestPrefsWithoutSuppressFeature(t *testing.T) {
 }
 
 func TestCamera(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	path := "/api/v1/device/camera"
@@ -165,6 +168,7 @@ func TestCamera(t *testing.T) {
 }
 
 func TestStorage(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	var st Storage
 	e.json(http.MethodGet, "/api/v1/device/storage", "", http.StatusOK, &st)
@@ -187,6 +191,7 @@ func TestStorage(t *testing.T) {
 }
 
 func TestImageUpdate(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, Options{MaxStreams: 1, UpdateHealth: 5 * time.Second})
 	e.running()
 	path := "/api/v1/device/image/update"
@@ -210,6 +215,7 @@ func TestImageUpdate(t *testing.T) {
 }
 
 func TestCameraFeed(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	id := e.running()
 	hdr := http.Header{"Authorization": {"Bearer " + e.Token}}
@@ -249,6 +255,7 @@ func TestCameraFeed(t *testing.T) {
 }
 
 func TestInspectorScopes(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	_, tok, err := e.Auth.CreateAPIToken(context.Background(), "reader", []string{"devices.read"})

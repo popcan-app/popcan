@@ -12,6 +12,7 @@ import (
 )
 
 func TestAppSettings(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	withFeatures(e, deviceapi.FeatureAppPermissions, deviceapi.FeatureAppEnabled, deviceapi.FeatureAppSizes, deviceapi.FeatureAppAccess)
 	e.running()
@@ -50,6 +51,7 @@ func TestAppSettings(t *testing.T) {
 }
 
 func TestAppSettingsWithoutFeatures(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	e.connected()
@@ -57,6 +59,7 @@ func TestAppSettingsWithoutFeatures(t *testing.T) {
 }
 
 func TestAppSettingsScopes(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	_, tok, err := e.Auth.CreateAPIToken(t.Context(), "reader", []string{"devices.read"})
@@ -122,6 +125,7 @@ func (f *fakePermissions) Kick() {
 }
 
 func TestPermissionChoices(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		policy  bool
@@ -164,6 +168,7 @@ func TestPermissionChoices(t *testing.T) {
 }
 
 func TestAccessChoices(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		body    string
@@ -189,6 +194,7 @@ func TestAccessChoices(t *testing.T) {
 }
 
 func TestGrantPermissionsPref(t *testing.T) {
+	t.Parallel()
 	perms := &fakePermissions{}
 	e := newEnvWith(t, Options{MaxStreams: 1, Permissions: perms})
 	e.running()

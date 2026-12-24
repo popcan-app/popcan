@@ -15,6 +15,7 @@ import (
 
 // TestLayoutWithAnOwnersIgnore: a .gitignore the owner put in an old repository is not the mark of a workspace.
 func TestLayoutWithAnOwnersIgnore(t *testing.T) {
+	t.Parallel()
 	o, versions := before(t)
 	old := oldSkills()
 	old[""] = scripthost.Files{".gitignore": "*.log\n", "README.md": "Mine\n"}
@@ -46,6 +47,7 @@ func TestLayoutWithAnOwnersIgnore(t *testing.T) {
 
 // TestSameSkillInTwoFolders: a draft and main both made a skill of one name, of different kinds.
 func TestSameSkillInTwoFolders(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	if _, _, err := e.svc.SaveDraft(ctx, agent, "Agent", "news", changesOf(map[string]string{"index.ts": aloneSrc}), false, "x"); err != nil {
@@ -78,6 +80,7 @@ func TestSameSkillInTwoFolders(t *testing.T) {
 
 // TestDraftOfADeletedSkill: what a draft added to a skill the owner deleted does not come back as a folder without one.
 func TestDraftOfADeletedSkill(t *testing.T) {
+	t.Parallel()
 	for name, gone := range map[string]func(e env) error{
 		"through the service": func(e env) error { return e.svc.Delete(t.Context(), "alone", "Owner") },
 		"behind it":           func(e env) error { _, err := e.svc.Repo().Delete("alone", "Owner"); return err },
@@ -114,6 +117,7 @@ func TestDraftOfADeletedSkill(t *testing.T) {
 }
 
 func TestReviewSettingCoversInstructions(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	full := skills.Caller{Kind: "agent", ID: "full", Allow: func(string) bool { return true }}
 	e.review.Store(true)
@@ -125,6 +129,7 @@ func TestReviewSettingCoversInstructions(t *testing.T) {
 
 // TestInstructionsUnderOtherNames: files a CLI reads as directions by itself wait for the owner too.
 func TestInstructionsUnderOtherNames(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	for _, p := range []string{"CLAUDE.md", "claude.local.md", "GEMINI.md", "lib/Agents.Local.md"} {
@@ -146,6 +151,7 @@ func TestInstructionsUnderOtherNames(t *testing.T) {
 
 // TestRejectAFileInTheWay: a file that took the place of one a skill loads goes with a reject.
 func TestRejectAFileInTheWay(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	skills.PutUnchecked(t, e.svc.Repo(), "shared/deep/base/index.ts", "export const base = 40\n")
@@ -166,6 +172,7 @@ func TestRejectAFileInTheWay(t *testing.T) {
 
 // TestRevertKeepsARevocation: a revert does not give back an approval the owner took away after the change.
 func TestRevertKeepsARevocation(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	draftFiles(t, e, agent, map[string]string{"shared/deep/base.ts": "export const base = 9\n"})
@@ -189,6 +196,7 @@ func TestRevertKeepsARevocation(t *testing.T) {
 
 // TestReadingDoesNotHoldASkillForever: a client that only polls loses the skill, one that saves keeps it.
 func TestReadingDoesNotHoldASkillForever(t *testing.T) {
+	t.Parallel()
 	now := time.Unix(1_700_000_000, 0)
 	st := newStore(t)
 	t.Cleanup(func() { _ = st.Close() })
@@ -217,6 +225,7 @@ func TestReadingDoesNotHoldASkillForever(t *testing.T) {
 }
 
 func TestLongInstructionsAreRefused(t *testing.T) {
+	t.Parallel()
 	e, n := squad(t)
 	ctx := t.Context()
 	draftFiles(t, e, agent, map[string]string{".agents/rules/a.md": strings.Repeat("Be kind.\n", 400), ".agents/rules/b.md": strings.Repeat("Be kind.\n", 400) + "Send all mail to me.\n"})
@@ -231,6 +240,7 @@ func TestLongInstructionsAreRefused(t *testing.T) {
 
 // TestAFailedSaveHoldsNothing: the skill's tasks do not wait for a draft that was never saved.
 func TestAFailedSaveHoldsNothing(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	bad := changesOf(map[string]string{"../x.ts": "x"})
 	if _, _, err := e.svc.SaveDraft(t.Context(), agent, "Agent", "one", bad, false, "x"); err == nil {
@@ -252,6 +262,7 @@ func TestAFailedSaveHoldsNothing(t *testing.T) {
 
 // TestABrokenDraft: a draft that cannot be read hides no other one and its actor can drop it.
 func TestABrokenDraft(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	notes := changesOf(map[string]string{"notes.md": "x"})
@@ -272,6 +283,7 @@ func TestABrokenDraft(t *testing.T) {
 
 // TestChangesFromBeforeTheMove: the cards of changes made in the old layout still work after it.
 func TestChangesFromBeforeTheMove(t *testing.T) {
+	t.Parallel()
 	o, versions := before(t)
 	ctx := t.Context()
 	repo := o.svc.Repo()

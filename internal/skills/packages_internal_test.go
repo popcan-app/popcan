@@ -8,6 +8,7 @@ import (
 )
 
 func TestPinsAModuleWasSavedWithoutStopNoRun(t *testing.T) {
+	t.Parallel()
 	files := scripthost.Files{"index.tsx": "export default 1", "package.json": `{"dependencies":{"left-pad":"^1.3.0"}}`}
 	e := engine{}
 	env, err := e.packages(t.Context(), files, scripthost.Env{}, forRun)

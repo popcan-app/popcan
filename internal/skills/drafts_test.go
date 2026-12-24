@@ -66,6 +66,7 @@ func edit(t *testing.T, e env, c skills.Caller, from, to string) skills.DraftRef
 }
 
 func TestDraftsLeaveMainAlone(t *testing.T) {
+	t.Parallel()
 	e, _ := shop(t)
 	ctx := t.Context()
 	before, _ := e.svc.Get(ctx, "shop")
@@ -113,6 +114,7 @@ func TestDraftsLeaveMainAlone(t *testing.T) {
 }
 
 func TestApplyDraft(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, from, to string
 		applied        bool
@@ -192,6 +194,7 @@ func TestApplyDraft(t *testing.T) {
 }
 
 func TestApplyNeedsTheOwner(t *testing.T) {
+	t.Parallel()
 	e, n := shop(t)
 	ctx := t.Context()
 	files := scripthost.Files{"index.ts": "import { fn } from \"popcan\"\nexport const meta = { name: \"New\" }\nexport const go = fn({ why: \"Go\" }, () => 1)\n"}
@@ -237,6 +240,7 @@ func TestApplyNeedsTheOwner(t *testing.T) {
 }
 
 func TestApplyStaleDraft(t *testing.T) {
+	t.Parallel()
 	e, n := shop(t)
 	ctx := t.Context()
 	edit(t, e, agent, "return COUNT", "return COUNT * 1")
@@ -272,6 +276,7 @@ func TestApplyStaleDraft(t *testing.T) {
 }
 
 func TestAgentAppliesWithinItsOwnRights(t *testing.T) {
+	t.Parallel()
 	e, n := shop(t)
 	ctx := t.Context()
 	src := "import { fn } from \"popcan\"\nexport const meta = { name: \"Card\", hosts: [\"api.example.com\"], needs: [\"net\", \"widgets\"] }\nexport const go = fn({ why: \"Go\", needs: [\"net\", \"widgets\"] }, () => 1)\n"
@@ -308,6 +313,7 @@ export const promos = fn({ why: "Promos", needs: ["net", "devices.shell"]`)
 }
 
 func TestSaveDraftEdits(t *testing.T) {
+	t.Parallel()
 	e, _ := shop(t)
 	ctx := t.Context()
 	save := func(ch skills.FileChange) error {

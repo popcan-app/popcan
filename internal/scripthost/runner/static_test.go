@@ -27,6 +27,7 @@ func (c *countingStarter) Start(ctx context.Context) (runner.Conn, error) {
 }
 
 func TestUnchangedFilesAreCheckedOnce(t *testing.T) {
+	t.Parallel()
 	pool := runner.NewPool(runner.Local{Command: runnertest.Command(t)}, runner.Options{})
 	t.Cleanup(func() { _ = pool.Close() })
 	s := &countingStarter{Starter: pool}
@@ -89,6 +90,7 @@ func TestUnchangedFilesAreCheckedOnce(t *testing.T) {
 }
 
 func TestFailuresAreNotKept(t *testing.T) {
+	t.Parallel()
 	pool := runner.NewPool(runner.Local{Command: runnertest.Command(t)}, runner.Options{})
 	t.Cleanup(func() { _ = pool.Close() })
 	s := &countingStarter{Starter: pool}

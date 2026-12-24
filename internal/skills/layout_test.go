@@ -139,6 +139,7 @@ func (o *oldServer) check(t *testing.T, versions map[string]string) {
 }
 
 func TestLayoutKeepsEverything(t *testing.T) {
+	t.Parallel()
 	o, versions := before(t)
 	o.start(t)
 	o.check(t, versions)
@@ -155,6 +156,7 @@ func TestLayoutKeepsEverything(t *testing.T) {
 
 // TestLayoutCutShort stops the migration at each point where the process can go and starts again.
 func TestLayoutCutShort(t *testing.T) {
+	t.Parallel()
 	for name, stop := range map[string]func(t *testing.T, o *oldServer){
 		"before anything": func(*testing.T, *oldServer) {},
 		"main moved, the worktree did not": func(t *testing.T, o *oldServer) {
@@ -197,6 +199,7 @@ func TestLayoutCutShort(t *testing.T) {
 
 // TestLayoutOfARestoredBackup brings an old repository back under a server that already moved on.
 func TestLayoutOfARestoredBackup(t *testing.T) {
+	t.Parallel()
 	o, versions := before(t)
 	saved := filepath.Join(t.TempDir(), "backup")
 	if err := os.CopyFS(saved, os.DirFS(o.dir)); err != nil {
@@ -214,6 +217,7 @@ func TestLayoutOfARestoredBackup(t *testing.T) {
 }
 
 func TestLayoutOfAnEmptyRepository(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "skills")
 	repo := openRepo(t, dir)
 	if err := repo.Layout(nil); err != nil {

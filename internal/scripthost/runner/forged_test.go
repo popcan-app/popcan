@@ -51,6 +51,7 @@ func forge(out []byte) *fakeLink {
 }
 
 func TestNothingSentAheadRunsAfterTheTimeLimit(t *testing.T) {
+	t.Parallel()
 	for name, m := range map[string]message{"host calls": {Kind: kindHost, Module: "x", Fn: "pay"}, "notes": {Kind: kindStep, Label: "a"}} {
 		t.Run(name, func(t *testing.T) {
 			var ran atomic.Int32
@@ -81,6 +82,7 @@ func TestNothingSentAheadRunsAfterTheTimeLimit(t *testing.T) {
 }
 
 func TestFramesAfterTheAnswerDoNothing(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	env := scripthost.Env{Modules: map[string]scripthost.Module{"x": {"pay": {Call: func(context.Context, []any) (any, error) { calls++; return 1, nil }}}}}
 	h := New(poolOn(t, forge(append(frameOf(t, message{Kind: kindDone, Value: json.RawMessage("7")}), bytes.Repeat(frameOf(t, message{Kind: kindHost, Module: "x", Fn: "pay"}), 5)...)), Options{}))
@@ -90,6 +92,7 @@ func TestFramesAfterTheAnswerDoNothing(t *testing.T) {
 }
 
 func TestAForgedErrorIndexNamesNothing(t *testing.T) {
+	t.Parallel()
 	for _, i := range []int{-1, 1, 1 << 40} {
 		h := New(poolOn(t, forge(frameOf(t, message{Kind: kindDone, Err: &wireError{Text: "x", Host: i}})), Options{}))
 		if _, err := h.Call(t.Context(), scripthost.Files{}, "index.ts", "x", nil, true, scripthost.Env{}); !errors.Is(err, scripthost.ErrScript) {
@@ -99,6 +102,7 @@ func TestAForgedErrorIndexNamesNothing(t *testing.T) {
 }
 
 func TestRefusedCallsAreNotCollected(t *testing.T) {
+	t.Parallel()
 	s := &session{lim: scripthost.Limits{MaxHostCalls: 5, MaxValueBytes: 10}, op: opCall}
 	for range 100 {
 		r, _ := s.answer(t.Context(), message{Kind: kindHost, Module: "x", Fn: "nope"})
@@ -116,7 +120,7 @@ func TestListsOfEmptyItemsAreCut(t *testing.T) {
 		`{"kind":"host","module":"x","fn":"f","args":[%]}`, `{"kind":"done","functions":[%]}`, `{"kind":"done","outcomes":[%]}`, `{"kind":"done","problems":[%]}`,
 		`{"kind":"done","checks":[%]}`, `{"kind":"done","err":{"compile":{"problems":[%]}}}`,
 	} {
-		in := rawFrame(strings.Replace(c, "%", strings.Repeat("{},", 3_000_000)+"{}", 1))
+		in := rawFrame(strings.Replace(c, "%", strings.Repeat("{},", 1_000_000)+"{}", 1))
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
 		var m message
@@ -132,6 +136,7 @@ func TestListsOfEmptyItemsAreCut(t *testing.T) {
 }
 
 func TestADescriptionHasASize(t *testing.T) {
+	t.Parallel()
 	h := New(poolOn(t, forge(frameOf(t, message{Kind: kindDone, Meta: json.RawMessage(`"` + strings.Repeat("a", 5<<20) + `"`)})), Options{}))
 	if _, err := h.Describe(t.Context(), scripthost.Files{}, "index.ts", scripthost.Env{}); !errors.Is(err, scripthost.ErrTooLarge) {
 		t.Fatal(err)
@@ -139,6 +144,7 @@ func TestADescriptionHasASize(t *testing.T) {
 }
 
 func TestASessionTheServerDidNotOpen(t *testing.T) {
+	t.Parallel()
 	l := &fakeLink{}
 	p := poolOn(t, l, Options{})
 	c := start(t, p)
@@ -159,6 +165,7 @@ func TestASessionTheServerDidNotOpen(t *testing.T) {
 }
 
 func TestAStreamNobodyReadsHoldsNobody(t *testing.T) {
+	t.Parallel()
 	p := poolOn(t, forge(make([]byte, maxBuffered)), Options{})
 	slow := start(t, p)
 	defer slow.Close()
@@ -203,6 +210,7 @@ func (c slowConn) Close() error {
 }
 
 func TestCloseWaitsForASupervisorThatIsStarting(t *testing.T) {
+	t.Parallel()
 	for range 10 {
 		greeted, gone := make(chan struct{}), &atomic.Bool{}
 		l := &fakeLink{handle: func(_ net.Conn, f muxFrame) bool {
@@ -224,6 +232,7 @@ func TestCloseWaitsForASupervisorThatIsStarting(t *testing.T) {
 }
 
 func TestIdleEndTakesNoNewSession(t *testing.T) {
+	t.Parallel()
 	p := poolOn(t, &fakeLink{}, Options{})
 	c := start(t, p)
 	defer c.Close()

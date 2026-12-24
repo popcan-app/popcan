@@ -27,6 +27,7 @@ var goodPackage = map[string][]byte{
 }
 
 func TestABundleIsImportedByTheModuleThatLocksIt(t *testing.T) {
+	t.Parallel()
 	h := bundler(t)
 	code, err := h.Bundle(t.Context(), []string{"good"}, goodPackage)
 	if err != nil {
@@ -52,6 +53,7 @@ export const run = fn({}, async () => [hi(1), big])
 }
 
 func TestABundleThatUsesAClosedModuleIsRefusedWithItsReason(t *testing.T) {
+	t.Parallel()
 	h := bundler(t)
 	files := map[string][]byte{
 		"node_modules/good/package.json": []byte(`{"main":"i.js"}`),
@@ -69,6 +71,7 @@ func TestABundleThatUsesAClosedModuleIsRefusedWithItsReason(t *testing.T) {
 }
 
 func TestAnEngineWithoutABundlerIsUnavailable(t *testing.T) {
+	t.Parallel()
 	pool := runner.NewPool(runner.Local{Command: runnertest.Command(t)}, runner.Options{})
 	t.Cleanup(func() { _ = pool.Close() })
 	h := runner.New(&countingStarter{Starter: pool})
@@ -78,6 +81,7 @@ func TestAnEngineWithoutABundlerIsUnavailable(t *testing.T) {
 }
 
 func TestAPinNamedLikeAModuleOfBunIsRefusedAtBothEnds(t *testing.T) {
+	t.Parallel()
 	h := bundler(t)
 	for _, name := range []string{"bun", "events", "buffer"} {
 		files := map[string][]byte{

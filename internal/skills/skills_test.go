@@ -77,6 +77,7 @@ var (
 )
 
 func TestSeedAndTests(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	if err := e.svc.Seed(ctx); err != nil {
@@ -129,6 +130,7 @@ export const badWidget = fn({ why: "Bad widget", needs: ["widgets"] }, () => wid
 `
 
 func TestWidgetArgs(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	src := `import { fn, widgets } from "popcan"
@@ -149,6 +151,7 @@ export const deep = fn({ why: "Deep", needs: ["widgets"] }, () => { let b: any =
 }
 
 func TestReviewAndCalls(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	sk, err := e.svc.Save(ctx, "demo", scripthost.Files{"index.ts": v1}, "first", "Owner")
@@ -241,6 +244,7 @@ func TestReviewAndCalls(t *testing.T) {
 }
 
 func TestSaveRejects(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	cases := []struct {
@@ -271,6 +275,7 @@ func TestSaveRejects(t *testing.T) {
 }
 
 func TestHTTPHostList(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
 	defer srv.Close()
 	e := newEnv(t)
@@ -290,6 +295,7 @@ function s_any() { return {} }
 }
 
 func TestSync(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	if _, err := e.svc.Save(ctx, "demo", scripthost.Files{"index.ts": v1}, "first", "Owner"); err != nil {

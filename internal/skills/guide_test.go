@@ -24,6 +24,7 @@ func styleOf(t *testing.T, ps []skills.CodeProblem) []string {
 }
 
 func TestStyleWarnings(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	const head = `import { fn, traffic, db } from "popcan"` + "\n"
 	const meta = `export const meta = { name: "S", needs: ["db"] }` + "\n"
@@ -93,6 +94,7 @@ func TestStyleWarnings(t *testing.T) {
 }
 
 func TestSeedsFollowTheGuide(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	if err := e.svc.Seed(t.Context()); err != nil {
 		t.Fatal(err)
@@ -113,6 +115,7 @@ func TestSeedsFollowTheGuide(t *testing.T) {
 }
 
 func TestGuideStaysShort(t *testing.T) {
+	t.Parallel()
 	if n := len(strings.Fields(skills.Guide)); n > 450 {
 		t.Fatalf("the guide has %d words", n)
 	}

@@ -32,6 +32,7 @@ func (s *silent) Start(context.Context) (Conn, error) {
 }
 
 func TestLintIsBounded(t *testing.T) {
+	t.Parallel()
 	lint := func(ctx context.Context, h *Host, n int) ([]scripthost.Problem, time.Duration) {
 		files := scripthost.Files{}
 		for i := range n {
@@ -75,6 +76,7 @@ func TestLintIsBounded(t *testing.T) {
 }
 
 func TestLintSaysWhyNothingWasChecked(t *testing.T) {
+	t.Parallel()
 	h := New(starterFunc(func() (Conn, error) { return nil, errStarting }))
 	ps := h.Lint(t.Context(), scripthost.Files{"a.ts": "", "b.ts": ""})
 	if len(ps) != 1 || ps[0].File != "a.ts" || !strings.Contains(ps[0].Message, "still starting") || !errors.Is(errStarting, scripthost.ErrUnavailable) {

@@ -75,6 +75,7 @@ func saveAndApprove(t *testing.T, e env, slug string, files scripthost.Files) sk
 }
 
 func TestAViewIsRenderedFromItsDatabase(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	sk := saveAndApprove(t, e, "shop", viewSkill(nil))
@@ -119,6 +120,7 @@ func TestAViewIsRenderedFromItsDatabase(t *testing.T) {
 }
 
 func TestAViewCannotWriteOrReach(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]string{
 		"exec":       `db.exec("main", "DELETE FROM orders")`,
 		"returning":  `db.query("main", "INSERT INTO orders VALUES ('9','x',1) RETURNING id")`,
@@ -149,6 +151,7 @@ func TestAViewCannotWriteOrReach(t *testing.T) {
 }
 
 func TestAViewWaitsForTheOwner(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	if _, err := e.svc.Save(t.Context(), "shop", viewSkill(nil), "x", "Agent"); err != nil {
 		t.Fatal(err)
@@ -167,6 +170,7 @@ export const sum = defineWidget({ sizes: ["s"], reads: ["shop"], render: () => {
 `
 
 func TestReadingAnotherSkillNeedsTheOwner(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	saveAndApprove(t, e, "shop", viewSkill(nil))
@@ -196,6 +200,7 @@ export const write = fn({ why: "x", needs: ["db:read:shop"] }, () => db.from("sh
 }
 
 func TestOnlyTheOwnerOpensAnotherSkillsData(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	saveAndApprove(t, e, "shop", viewSkill(nil))
@@ -226,6 +231,7 @@ export const total = fn({ why: "x", needs: ["db"] }, () => db.query("main", "SEL
 }
 
 func TestADraftMigratesACopy(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	saveAndApprove(t, e, "shop", viewSkill(nil))
@@ -249,6 +255,7 @@ func TestADraftMigratesACopy(t *testing.T) {
 }
 
 func TestTestWidget(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	files := viewSkill(scripthost.Files{"widgets.test.ts": `import { test, testWidget } from "popcan/test"
 import { orders } from "./widgets"
@@ -271,6 +278,7 @@ test("cut", async () => { await testWidget(orders, { config: { title: "Orders of
 }
 
 func TestBadViewsAndDatabasesAreRefused(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	for name, files := range map[string]scripthost.Files{
 		"attach":    {"db.ts": `import { defineDatabase } from "popcan"; export const data = defineDatabase({ migrations: ["ATTACH 'a' AS b; VACUUM"] })`},

@@ -27,6 +27,7 @@ func putSet(t *testing.T, r *skills.Repo, actor, slug string) []skills.StoredVar
 }
 
 func TestVariantsOlderThanAWeekAreGone(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
 	r := skills.MemoryRepo(func() time.Time { return now })
 	kept := putSet(t, r, "tok-1", "cups")
@@ -47,6 +48,7 @@ func TestVariantsOlderThanAWeekAreGone(t *testing.T) {
 }
 
 func TestAtMostAHundredSetsWait(t *testing.T) {
+	t.Parallel()
 	r := skills.MemoryRepo(func() time.Time { return time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC) })
 	for i := range 100 {
 		putSet(t, r, "tok-1", fmt.Sprintf("m%d", i))

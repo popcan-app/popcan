@@ -7,6 +7,7 @@ import (
 )
 
 func TestAppContacts(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	base := "/api/v1/device/apps/com.example.notes/contacts"

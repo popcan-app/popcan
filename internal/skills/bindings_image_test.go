@@ -31,6 +31,7 @@ func noise(t *testing.T, w, h int) []byte {
 }
 
 func TestLargeScreenshotsReachScriptsAsJPEG(t *testing.T) {
+	t.Parallel()
 	limit := scripthost.DefaultLimits().MaxValueBytes - 1<<10
 	big, err := encodeImage(agenttools.Image{Format: "png", Data: noise(t, 1080, 1200), Width: 1080, Height: 1200})
 	if err != nil || big["format"] != "jpeg" || big["width"] != 1080 || len(big["data"].(string)) > limit {
@@ -47,6 +48,7 @@ func TestLargeScreenshotsReachScriptsAsJPEG(t *testing.T) {
 }
 
 func TestMaxScreenshotBytesFitsAHostValue(t *testing.T) {
+	t.Parallel()
 	if n := (maxScreenshotBytes+2)/3*4 + 1<<10; n > scripthost.DefaultLimits().MaxValueBytes {
 		t.Fatalf("%d encoded bytes", n)
 	}

@@ -53,6 +53,7 @@ func newAIEnv(t *testing.T) (*skills.Service, *liveAI) {
 }
 
 func TestSkillTestsAnswerFromFixtures(t *testing.T) {
+	t.Parallel()
 	svc, _ := newAIEnv(t)
 	files := scripthost.Files{"index.ts": aiSkill, "read.test.ts": aiSkillTest}
 	cases := []struct{ name, fixture, fails string }{
@@ -84,6 +85,7 @@ func TestSkillTestsAnswerFromFixtures(t *testing.T) {
 }
 
 func TestASkillCallsTheModel(t *testing.T) {
+	t.Parallel()
 	svc, live := newAIEnv(t)
 	live.allowed = true
 	ctx := t.Context()

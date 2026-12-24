@@ -58,6 +58,7 @@ func spoken() []byte {
 }
 
 func TestCaptionsWriteDownWhatThePhonePlays(t *testing.T) {
+	t.Parallel()
 	v := &fakeVoice{}
 	e := newEnvWith(t, Options{MaxStreams: 4, Voice: v})
 	e.p.SetInitial(func() deviceapitest.State {
@@ -121,6 +122,7 @@ func TestCaptionsWriteDownWhatThePhonePlays(t *testing.T) {
 }
 
 func TestTypedTextIsSaidIntoTheMicrophone(t *testing.T) {
+	t.Parallel()
 	v := &fakeVoice{}
 	e := newEnvWith(t, Options{MaxStreams: 4, Voice: v})
 	withFeatures(e, deviceapi.FeatureMicrophone)
@@ -172,6 +174,7 @@ func TestTypedTextIsSaidIntoTheMicrophone(t *testing.T) {
 }
 
 func TestSayingIsMixedIntoThePanelsSound(t *testing.T) {
+	t.Parallel()
 	var s saying
 	s.open(true)
 	s.queue = []int16{100, 32000}

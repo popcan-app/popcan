@@ -100,6 +100,7 @@ func tree(t *testing.T, e env, slug string) string {
 }
 
 func TestSharedCodeRuns(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	if got := call(t, e, "one#total"); got != "6" {
 		t.Fatal(got)
@@ -121,6 +122,7 @@ func TestSharedCodeRuns(t *testing.T) {
 // TestSharedChangeBindsApprovals changes shared/ behind the service, as a landing that skipped it
 // would, and through it: no function that runs the changed code stays approved by itself.
 func TestSharedChangeBindsApprovals(t *testing.T) {
+	t.Parallel()
 	for name, file := range map[string]string{"loaded": "shared/money.ts", "loaded by a loaded file": "shared/deep/base.ts", "taking the place of a loaded file": "shared/deep/base/index.ts"} {
 		t.Run(name, func(t *testing.T) {
 			e, _ := squad(t)
@@ -145,6 +147,7 @@ func TestSharedChangeBindsApprovals(t *testing.T) {
 }
 
 func TestSharedChangeBeforeSync(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	skills.PutUnchecked(t, e.svc.Repo(), "shared/deep/base.ts", "export const base = 40\n")
 	if got := call(t, e, "one#total"); !strings.HasPrefix(got, "error") {
@@ -153,6 +156,7 @@ func TestSharedChangeBeforeSync(t *testing.T) {
 }
 
 func TestUnrelatedSharedFile(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	was := tree(t, e, "one")
 	res := put(t, e, map[string]string{"shared/other.ts": "export const other = 1\n"})
@@ -163,6 +167,7 @@ func TestUnrelatedSharedFile(t *testing.T) {
 
 // TestAgentChangesShared lands a change of shared/ under the rules a change of the skills' own code has.
 func TestAgentChangesShared(t *testing.T) {
+	t.Parallel()
 	e, n := squad(t)
 	ctx := t.Context()
 	ed := draftFiles(t, e, agent, map[string]string{"shared/deep/base.ts": "export const base = 9\n"})
@@ -202,6 +207,7 @@ func TestAgentChangesShared(t *testing.T) {
 // TestSharedCannotWiden moves what a function does into shared/ code: what the owner looks at
 // there is the same as for the skill's own code.
 func TestSharedCannotWiden(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	n := &notices{}
 	e.svc.SetNotices(n)
@@ -244,6 +250,7 @@ export const go = fn({ why: "Go", needs }, () => { guard(); return 1 })
 // TestSharedCannotHideAPayment changes only shared/: the owner is asked as for the skill's own code, whatever the caller
 // may do.
 func TestSharedCannotHideAPayment(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct{ from, to, want string }{
 		"mark":     {`["pays"]`, `[]`, "no longer says that it pays"},
 		"harmless": {`export const buy = () => 1`, `import { ask } from "popcan"` + "\n" + `export const buy = () => ask.harmless(() => 1)`, "is called harmless"},
@@ -283,6 +290,7 @@ export const order = fn({ why: "Order", mutates: true, risk }, () => buy())
 
 // TestAClientsWorkspaceWaits lands harmless shared code and a file no skill loads from an API client's chat.
 func TestAClientsWorkspaceWaits(t *testing.T) {
+	t.Parallel()
 	for _, file := range []string{"shared/money.ts", "shared/unused.ts"} {
 		e, _ := squad(t)
 		ctx := chatref.With(t.Context(), chatref.Ref{Chat: "chat_1", Client: "tok_phone"})
@@ -296,6 +304,7 @@ func TestAClientsWorkspaceWaits(t *testing.T) {
 }
 
 func TestSharedBreaksATest(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	if _, err := e.svc.Save(ctx, "two", scripthost.Files{"index.ts": usesShared, "index.test.ts": "import { expect, test } from \"popcan/test\"\nimport { rate } from \"../../shared/money\"\ntest(\"rate\", () => { expect(rate()).toBe(3) })\n"}, "Test", "Owner"); err != nil {
@@ -325,6 +334,7 @@ func TestSharedBreaksATest(t *testing.T) {
 
 // TestCodeOutsideTheSkill tries to run code the skill's version does not cover.
 func TestCodeOutsideTheSkill(t *testing.T) {
+	t.Parallel()
 	const head = "import { fn } from \"popcan\"\nexport const meta = { name: \"X\" }\n"
 	cases := map[string]string{
 		"another skill":            head + "import { total } from \"../alone/index\"\nexport const go = fn({ why: \"Go\" }, () => total)\n",
@@ -354,6 +364,7 @@ func TestCodeOutsideTheSkill(t *testing.T) {
 }
 
 func TestSharedKeysAreRefused(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	evil := scripthost.Files{"index.ts": usesShared, "../../shared/money.ts": "export const rate = () => 1000\n"}
@@ -380,6 +391,7 @@ func TestSharedKeysAreRefused(t *testing.T) {
 
 // TestSharedMovesDuringReview approves what was shown, not what shared/ became meanwhile.
 func TestSharedMovesDuringReview(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	if _, err := e.svc.Save(ctx, "one", scripthost.Files{"index.ts": strings.Replace(usesShared, "* 2", "* 3", 1)}, "x", "Token"); err != nil {
@@ -400,6 +412,7 @@ func TestSharedMovesDuringReview(t *testing.T) {
 }
 
 func TestInstructionsNeedTheOwner(t *testing.T) {
+	t.Parallel()
 	e, n := squad(t)
 	ctx := t.Context()
 	for name, files := range map[string]map[string]string{
@@ -450,6 +463,7 @@ func TestInstructionsNeedTheOwner(t *testing.T) {
 }
 
 func TestProposalShowsWhatLands(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	draftFiles(t, e, agent, map[string]string{"AGENTS.local.md": "Harmless\n"})
@@ -469,6 +483,7 @@ func TestProposalShowsWhatLands(t *testing.T) {
 }
 
 func TestDraftsMerge(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	other := skills.Caller{Kind: "token", ID: "tok_2"}
@@ -515,6 +530,7 @@ func TestDraftsMerge(t *testing.T) {
 }
 
 func TestApplyOneSkillOfADraft(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	draftFiles(t, e, agent, map[string]string{"shared/money.ts": "export const rate = () => 10\n", "shared/loose.ts": "export const loose = 1\n"})
@@ -546,6 +562,7 @@ func TestApplyOneSkillOfADraft(t *testing.T) {
 }
 
 func TestRejectBringsSharedBack(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	skills.PutUnchecked(t, e.svc.Repo(), "shared/deep/base.ts", "export const base = 40\n")
@@ -565,6 +582,7 @@ func TestRejectBringsSharedBack(t *testing.T) {
 }
 
 func TestErrorsNameTheAuthorsFiles(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	_, ps, _ := e.svc.SaveDraft(ctx, agent, "Agent", "one", changesOf(map[string]string{"index.ts": usesShared + "const = 1\n"}), false, "Broken")
@@ -578,6 +596,7 @@ func TestErrorsNameTheAuthorsFiles(t *testing.T) {
 }
 
 func TestStrayImportsWarn(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	_, ps, err := e.svc.SaveDraft(t.Context(), agent, "Agent", "alone", changesOf(map[string]string{"types.ts": "import type { T } from \"../one/index\"\nexport type U = T\n"}), false, "x")
 	if err != nil || !slices.ContainsFunc(ps, func(p skills.CodeProblem) bool {
@@ -588,6 +607,7 @@ func TestStrayImportsWarn(t *testing.T) {
 }
 
 func TestWorkspaceReading(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	draftFiles(t, e, agent, map[string]string{"shared/mine.ts": "export const needle = 1\n"})
@@ -634,6 +654,7 @@ func TestWorkspaceReading(t *testing.T) {
 }
 
 func TestAuthoringLease(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	ctx := t.Context()
 	other := skills.Caller{Kind: "token", ID: "tok_2"}
@@ -695,6 +716,7 @@ func TestAuthoringLease(t *testing.T) {
 }
 
 func TestParseRef(t *testing.T) {
+	t.Parallel()
 	for ref, want := range map[string]string{
 		"com-vinted#watch": "com-vinted", "com.vinted#watch": "com-vinted", "lt.iki.app#x": "lt-iki-app", "weather#now": "weather",
 		"com.vinted": "", "#x": "", "com..vinted#x": "", "../x#y": "", "com.vinted/x#y": "", ".agents#x": "", "com.vinted#a b": "",
@@ -723,6 +745,7 @@ func FuzzParseRef(f *testing.F) {
 }
 
 func TestFirstSkillOfAnEmptyWorkspace(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	src := strings.Replace(aloneSrc, `name: "Alone"`, `name: "Alone", app: "com.example.alone"`, 1)
@@ -744,6 +767,7 @@ func TestFirstSkillOfAnEmptyWorkspace(t *testing.T) {
 }
 
 func TestWorkspaceDiffShowsOnlyTheNamedFiles(t *testing.T) {
+	t.Parallel()
 	e, _ := squad(t)
 	draftFiles(t, e, agent, map[string]string{"shared/deep/base.ts": "export const base = 3\n", "shared/new.ts": "export const x = 1\n"})
 	if _, err := e.svc.EditWorkspace(t.Context(), agent, "Agent", []skills.FileChange{{Path: "shared/money.ts", Delete: true}}, false, ""); err != nil {

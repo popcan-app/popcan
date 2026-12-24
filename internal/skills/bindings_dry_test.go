@@ -9,6 +9,7 @@ import (
 )
 
 func TestDryRunKeepsWidgetsAsTheyAre(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	if _, err := e.svc.Save(ctx, "demo", scripthost.Files{"index.ts": v1}, "first", "Owner"); err != nil {

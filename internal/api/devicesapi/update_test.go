@@ -11,6 +11,7 @@ import (
 )
 
 func TestBackupBeforeUpdates(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var calls []string
 	fail := false
@@ -36,6 +37,7 @@ func TestBackupBeforeUpdates(t *testing.T) {
 }
 
 func TestPopcansOwnFilesAreOutOfReach(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	if code, body := e.Do(http.MethodPut, "/api/v1/device/packages/uploads/popcan-apk-file_a?name=a.apk", "abc"); code != http.StatusBadRequest {

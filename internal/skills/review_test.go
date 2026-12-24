@@ -13,6 +13,7 @@ import (
 )
 
 func TestReview(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	if _, err := e.svc.Save(ctx, "demo", scripthost.Files{"index.ts": v1, "lib/a.ts": "export const a = 1\n"}, "first", "Owner"); err != nil {
@@ -92,6 +93,7 @@ func TestReview(t *testing.T) {
 }
 
 func TestProblems(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	cases := []struct {
@@ -128,6 +130,7 @@ func TestProblems(t *testing.T) {
 }
 
 func TestReviewBindsToTheShownTree(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	save := func(src, author string) skills.Shown {
@@ -175,6 +178,7 @@ func TestReviewBindsToTheShownTree(t *testing.T) {
 }
 
 func TestApproveRacesSaves(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	safe := scripthost.Files{"index.ts": `import { fn } from "popcan"; export const a = fn({ why: "safe" }, () => 1)`}

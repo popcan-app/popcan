@@ -19,6 +19,7 @@ export const ping = fn({ why: "Ping" }, () => 2)
 `
 
 func TestFinishRenames(t *testing.T) {
+	t.Parallel()
 	for _, from := range []string{"planned", "crashed", "moved"} {
 		t.Run(from, func(t *testing.T) {
 			ctx := t.Context()
@@ -130,6 +131,7 @@ func TestFinishRenames(t *testing.T) {
 }
 
 func TestRenamingGatesWrites(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {
@@ -172,6 +174,7 @@ func TestRenamingGatesWrites(t *testing.T) {
 }
 
 func TestRevertAcrossRename(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {

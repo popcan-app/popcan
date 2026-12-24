@@ -40,6 +40,7 @@ func within[T any](t *testing.T, what string, f func() (T, error)) (T, error) {
 }
 
 func TestPushToSilentServerKeepsTheRepositoryUsable(t *testing.T) {
+	t.Parallel()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +121,7 @@ func (c *hookedSecrets) Delete(ctx context.Context, id string) error {
 }
 
 func TestDeployKeyPairStaysTogether(t *testing.T) {
+	t.Parallel()
 	setup := func(t *testing.T) (*skills.Remote, *failingDB, *hookedSecrets, func() string) {
 		t.Helper()
 		st, err := store.Open(t.Context(), ":memory:")

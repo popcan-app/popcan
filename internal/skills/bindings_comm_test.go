@@ -107,6 +107,7 @@ func (f fakeSMS) Send(_ context.Context, c CommCaller, _, _, text string) (SendR
 }
 
 func TestCommBindings(t *testing.T) {
+	t.Parallel()
 	agentRun := withRun(t.Context(), Caller{Kind: "mcp", ID: "tok_1"}, []string{"sends"}, "")
 	ownerRun := withRun(t.Context(), Caller{Kind: "owner"}, []string{"sends"}, "")
 	noRisk := withRun(t.Context(), Caller{Kind: "mcp", ID: "tok_1"}, nil, "")
@@ -214,6 +215,7 @@ func TestCommBindings(t *testing.T) {
 }
 
 func TestCommNeeds(t *testing.T) {
+	t.Parallel()
 	for need, scope := range map[string]string{"mail": "mail.read", "mail.send": "mail.write", "sms": "numbers.read", "sms.send": "numbers.write"} {
 		if !ValidNeed(need) || NeedScope(need) != scope {
 			t.Errorf("%s", need)
@@ -251,6 +253,7 @@ test("sends and lists", async () => {
 `
 
 func TestCommEndToEnd(t *testing.T) {
+	t.Parallel()
 	st, err := store.Open(t.Context(), ":memory:")
 	if err != nil {
 		t.Fatal(err)

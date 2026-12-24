@@ -112,8 +112,9 @@ func (s *Server) schemaName(t reflect.Type, hint string) string {
 	return name
 }
 
+func init() { huma.DefaultArrayNullable = false }
+
 func New(a Authenticator) *Server {
-	huma.DefaultArrayNullable = false
 	mux := http.NewServeMux()
 	cfg := huma.DefaultConfig("Popcan API", Version)
 	cfg.Info.Description = "The API of a Popcan server. The web panel, the CLI and scripts use it."

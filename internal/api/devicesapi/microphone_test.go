@@ -13,6 +13,7 @@ import (
 )
 
 func TestMicrophone(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	withFeatures(e, deviceapi.FeatureMicrophone)
 	id := e.running()
@@ -55,6 +56,7 @@ func TestMicrophone(t *testing.T) {
 }
 
 func TestMicrophoneRefusals(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.running()
 	e.connected()
@@ -78,6 +80,7 @@ func TestMicrophoneRefusals(t *testing.T) {
 }
 
 func TestDictation(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	id := e.running()
 	e.connected()
@@ -106,6 +109,7 @@ func TestDictation(t *testing.T) {
 }
 
 func TestSpacedAndWordBefore(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ before, text, want string }{
 		{"", "hi", "hi"},
 		{"a", "b", " b"},

@@ -14,6 +14,7 @@ import (
 )
 
 func TestWalletModule(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {
@@ -72,6 +73,7 @@ func TestWalletModule(t *testing.T) {
 }
 
 func TestTestWalletModule(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	m := testWalletModule()
 	if _, err := m["upsert"].Call(ctx, []any{map[string]any{"key": "c", "kind": "card", "title": "Shop"}}); err != nil {
@@ -90,6 +92,7 @@ func TestTestWalletModule(t *testing.T) {
 }
 
 func TestDryWalletTakesTheIDOfANewCard(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {
@@ -123,6 +126,7 @@ func TestDryWalletTakesTheIDOfANewCard(t *testing.T) {
 }
 
 func TestSkillTakesOverTheCardItsCallerFilledByHand(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {

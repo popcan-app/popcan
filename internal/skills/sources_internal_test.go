@@ -11,6 +11,7 @@ import (
 )
 
 func TestTheServerChecksSourcesAndActionsAgain(t *testing.T) {
+	t.Parallel()
 	meta := Meta{Hosts: []string{"api.example.com"}}
 	good := scripthost.SourceSpec{Every: "30m", Minutes: 30, Retry: "transient", Hosts: []string{"api.example.com"}}
 	src := func(f func(s *scripthost.SourceSpec)) []scripthost.FnSpec {
@@ -49,6 +50,7 @@ func TestTheServerChecksSourcesAndActionsAgain(t *testing.T) {
 }
 
 func TestAFunctionReachesOnlyItsOwnHosts(t *testing.T) {
+	t.Parallel()
 	granted := []string{"a.example.com", "b.example.com"}
 	if got := workHosts(scripthost.FnSpec{}, granted); strings.Join(got, ",") != "a.example.com,b.example.com" {
 		t.Fatal(got)
@@ -62,6 +64,7 @@ func TestAFunctionReachesOnlyItsOwnHosts(t *testing.T) {
 }
 
 func TestLooseWidgetsBecomeModulesInOneCommit(t *testing.T) {
+	t.Parallel()
 	r := MemoryRepo(func() time.Time { return time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC) })
 	seed := map[string]string{
 		workspace.Ignore:           workspace.IgnoreText,
@@ -130,6 +133,7 @@ func TestLooseWidgetsBecomeModulesInOneCommit(t *testing.T) {
 }
 
 func TestLooseWidgetsMoveInDraftsToo(t *testing.T) {
+	t.Parallel()
 	r := MemoryRepo(func() time.Time { return time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC) })
 	put := func(tr workspace.Tree, files map[string]string) {
 		for p, src := range files {
@@ -187,6 +191,7 @@ func TestLooseWidgetsMoveInDraftsToo(t *testing.T) {
 }
 
 func TestSourceHostsMayBeUnderAPatternOfMeta(t *testing.T) {
+	t.Parallel()
 	meta := Meta{Hosts: []string{"*.example.com", "api.other.com"}}
 	for h, ok := range map[string]bool{"api.example.com": true, "*.a.example.com": true, "*.example.com": true, "api.other.com": true, "example.com": false, "*.other.com": false, "evil.com": false} {
 		fns := []scripthost.FnSpec{{Name: "load", Needs: []string{"db", "net"}, Source: &scripthost.SourceSpec{Every: "30m", Minutes: 30, Retry: "transient", Hosts: []string{h}}}}

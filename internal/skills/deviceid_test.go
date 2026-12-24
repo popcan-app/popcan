@@ -11,6 +11,7 @@ import (
 )
 
 func TestDeviceIDIsDropped(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, in, want string }{
 		{"devices.tap", `["pixel-1",0,5,6]`, `[0,5,6]`},
 		{"devices.tap", `[0,5,6]`, `[0,5,6]`},
@@ -50,6 +51,7 @@ func TestDeviceIDIsDropped(t *testing.T) {
 }
 
 func TestDeviceIDGrantsNothing(t *testing.T) {
+	t.Parallel()
 	d := fake.New()
 	m := deviceModule(d, fake.WebContent{}, []string{"devices.control", "apps:com.mine.app"}, 0)
 	data := appDataModule(&liveRows{}, []string{"appdata:com.mine.app"}, 0)
@@ -75,6 +77,7 @@ func TestDeviceIDGrantsNothing(t *testing.T) {
 }
 
 func TestTapesDropDeviceID(t *testing.T) {
+	t.Parallel()
 	old, _ := json.Marshal([]any{"pixel-1", 0, hashText("a secret note")})
 	tape := Tape{Calls: []TapeCall{{Kind: tapeCall, Name: "devices.text", Args: old}, {Kind: tapeCheck, Name: "home"}, {Kind: tapeCall, Name: "devices.text", Args: json.RawMessage(`broken`)}}}
 	tapeWithoutDeviceIDs(&tape)
@@ -91,6 +94,7 @@ func TestTapesDropDeviceID(t *testing.T) {
 }
 
 func TestDroppingTheDeviceOfACheckpointIsNotWeaker(t *testing.T) {
+	t.Parallel()
 	check := func(args map[string]string) []scripthost.Check {
 		return []scripthost.Check{{Kind: scripthost.CheckHard, Name: "home", Args: args}}
 	}

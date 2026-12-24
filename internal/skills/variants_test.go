@@ -43,6 +43,7 @@ func variant(note, picture string) skills.VariantInput {
 var cupsFixture = json.RawMessage(`{"sql":["insert into cups (id) values (1)","insert into cups (id) values (2)","insert into cups (id) values (3)"]}`)
 
 func TestVariantsAreDrawnFromTheFixtureAloneAndKeptApart(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	set, err := e.svc.ProposeVariants(ctx, agent, "cups", []skills.VariantInput{
@@ -89,6 +90,7 @@ func TestVariantsAreDrawnFromTheFixtureAloneAndKeptApart(t *testing.T) {
 }
 
 func TestOnlyTheOwnerChoosesAndTheChoiceBecomesTheDraft(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	set := proposeCups(t, e,
 		variant("Ring", `<Figure kind="ring" label="Cups" value={n} max={8} />`),
@@ -116,6 +118,7 @@ func TestOnlyTheOwnerChoosesAndTheChoiceBecomesTheDraft(t *testing.T) {
 }
 
 func TestABrokenVariantSaysWhyAndTheOthersAreDrawn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	set, err := e.svc.ProposeVariants(t.Context(), agent, "cups", []skills.VariantInput{
 		variant("Ring", `<Figure kind="ring" label="Cups" value={n} max={8} />`),
@@ -130,6 +133,7 @@ func TestABrokenVariantSaysWhyAndTheOthersAreDrawn(t *testing.T) {
 }
 
 func TestVariantsAreRefusedWhenTheyCannotBeAChoice(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ring := variant("Ring", `<Figure kind="ring" label="Cups" value={n} max={8} />`)
 	plain := "export const x = 1\n"
@@ -150,6 +154,7 @@ func TestVariantsAreRefusedWhenTheyCannotBeAChoice(t *testing.T) {
 }
 
 func TestProposingAgainReplacesTheVariants(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ring := variant("Ring", `<Figure kind="ring" label="Cups" value={n} max={8} />`)
 	bars := variant("Bars", `<Figure kind="bars" label="Cups" values={[1, n]} />`)
@@ -183,6 +188,7 @@ func proposeCups(t *testing.T, e env, ins ...skills.VariantInput) skills.Variant
 }
 
 func TestAChoiceIsBoundToTheVariantTheOwnerSaw(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ring := variant("Ring", `<Figure kind="ring" label="Cups" value={n} max={8} />`)
 	bars := variant("Bars", `<Figure kind="bars" label="Cups" values={[1, n]} />`)
@@ -211,6 +217,7 @@ func TestAChoiceIsBoundToTheVariantTheOwnerSaw(t *testing.T) {
 }
 
 func TestAChoiceNeverDropsDraftWorkMadeAfterTheProposal(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ctx := t.Context()
 	set := proposeCups(t, e,
@@ -240,6 +247,7 @@ func TestAChoiceNeverDropsDraftWorkMadeAfterTheProposal(t *testing.T) {
 }
 
 func TestProposingAgainKeepsTheRecordOfTheLastChoice(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	ring := variant("Ring", `<Figure kind="ring" label="Cups" value={n} max={8} />`)
 	bars := variant("Bars", `<Figure kind="bars" label="Cups" values={[1, n]} />`)
@@ -277,6 +285,7 @@ export const all = definePage({
 `
 
 func TestVariantsOfPagesAreDrawn(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	page := func(note, heading string) skills.VariantInput {
 		src := strings.Replace(pageVariant, "HEADING", heading, 1)
@@ -307,6 +316,7 @@ func TestVariantsOfPagesAreDrawn(t *testing.T) {
 }
 
 func TestAFixtureStaysInItsScratchDatabase(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	dir := t.TempDir()
 	files := scripthost.Files{"index.tsx": strings.Replace(variantDB, "PICTURE", "", 1)}
@@ -346,6 +356,7 @@ func TestAFixtureThatRunsAwayIsCut(t *testing.T) {
 }
 
 func TestAVariantThatReachesOutGetsNothing(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	var hits atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -378,6 +389,7 @@ func TestAVariantThatReachesOutGetsNothing(t *testing.T) {
 }
 
 func TestTheFixtureClockFollowsTheOwnersZone(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	tokyo := time.FixedZone("Tokyo", 9*3600)
 	e.svc.SetLocation(func(context.Context) *time.Location { return tokyo })
@@ -402,6 +414,7 @@ export default defineWidget({
 }
 
 func TestAFixtureDrawingHidesSecrets(t *testing.T) {
+	t.Parallel()
 	e := newEnvWith(t, func(d *skills.Deps) {
 		d.Hide = func(b []byte) []byte { return bytes.ReplaceAll(b, []byte("hunter2"), []byte("[hidden]")) }
 	})

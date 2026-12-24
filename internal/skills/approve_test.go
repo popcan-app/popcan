@@ -55,6 +55,7 @@ func (b skillBench) wantPending(when string, want ...string) {
 }
 
 func TestAPIApproveNamesWhatItApproves(t *testing.T) {
+	t.Parallel()
 	e := apitest.New(t)
 	svc := skills.New(skills.MemoryRepo(clock), e.Store.Q, runnertest.New(t), skills.Deps{}, clock)
 	skills.Register(e.API, svc)
@@ -93,6 +94,7 @@ func TestAPIApproveNamesWhatItApproves(t *testing.T) {
 }
 
 func TestApproveCoversOnlyTheReview(t *testing.T) {
+	t.Parallel()
 	files := scripthost.Files{"index.ts": module(map[string]string{"a": ":1", "b": ":1", "c": ":1"})}
 	approve := func(b skillBench, rv skills.SkillReview, names ...string) error {
 		_, err := b.svc.Approve(b.t.Context(), "demo", names, rv.Shown)

@@ -12,6 +12,7 @@ import (
 )
 
 func TestTheSDKTypesKnowViews(t *testing.T) {
+	t.Parallel()
 	wd, _ := os.Getwd()
 	bin := typecheck.Find("", wd)
 	if bin == "" {
@@ -109,6 +110,7 @@ export const a = defineWidget({ sizes: ["s"], render: () => ` + c[0] + ` })
 }
 
 func TestTheSDKTypesKnowWidgetModules(t *testing.T) {
+	t.Parallel()
 	wd, _ := os.Getwd()
 	bin := typecheck.Find("", wd)
 	if bin == "" {
@@ -216,6 +218,7 @@ export const p = definePage({ name: "p", render: () => <Capture mode="qr" onResu
 }
 
 func TestMCPCallTypesTheArgumentsOfKnownTools(t *testing.T) {
+	t.Parallel()
 	wd, _ := os.Getwd()
 	bin := typecheck.Find("", wd)
 	if bin == "" {

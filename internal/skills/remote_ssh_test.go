@@ -258,6 +258,7 @@ func saveNoise(t *testing.T, r *skills.Repo) {
 var stallPhases = []string{"banner", "key exchange", "auth", "channel", "exec", "refs", "half a ref line", "pack", "report"}
 
 func TestPushTimesOutInEveryPhase(t *testing.T) {
+	t.Parallel()
 	q := openQueries(t)
 	for _, phase := range stallPhases {
 		t.Run(phase, func(t *testing.T) {
@@ -275,6 +276,7 @@ func TestPushTimesOutInEveryPhase(t *testing.T) {
 }
 
 func TestPushStalledInEveryPhaseBlocksNothingAndCancels(t *testing.T) {
+	t.Parallel()
 	q := openQueries(t)
 	for _, phase := range stallPhases {
 		t.Run(phase, func(t *testing.T) {
@@ -303,6 +305,7 @@ func TestPushStalledInEveryPhaseBlocksNothingAndCancels(t *testing.T) {
 }
 
 func TestPushOverSSHRecordsTheCommitItPushed(t *testing.T) {
+	t.Parallel()
 	e := newSSHEnv(t, openQueries(t), time.Minute, func(s *sshServer) { s.gate = make(chan struct{}) })
 	st, err := e.rm.Get(t.Context())
 	if err != nil {
@@ -365,6 +368,7 @@ func TestPushOverSSHRecordsTheCommitItPushed(t *testing.T) {
 }
 
 func TestPushOverSSHFailures(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		setup func(*sshServer)
 		want  error
@@ -402,6 +406,7 @@ func remoteChanges(rm *skills.Remote) map[string]func(context.Context) error {
 }
 
 func TestChangesDuringAPushWinOverIt(t *testing.T) {
+	t.Parallel()
 	q := openQueries(t)
 	for _, name := range []string{"configure", "rotate", "reset", "delete"} {
 		t.Run(name+" while stalled", func(t *testing.T) {
@@ -505,6 +510,7 @@ func scriptedPush(t *testing.T, q *db.Queries, reply []byte) error {
 }
 
 func TestPushNeedsAReportForItsBranch(t *testing.T) {
+	t.Parallel()
 	head := strings.Repeat("1", 40)
 	cases := map[string]struct {
 		reply string

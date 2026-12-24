@@ -34,6 +34,7 @@ func (l *liveRows) Diff(context.Context, string, int, string) (agenttools.AppDif
 }
 
 func TestAppDataNeedsAndModule(t *testing.T) {
+	t.Parallel()
 	for need, valid := range map[string]bool{"appdata:com.example.notes": true, "appdata:*": false, "appdata:../x": false, "appdata:": false} {
 		if ValidNeed(need) != valid {
 			t.Errorf("%s: want %v", need, valid)
