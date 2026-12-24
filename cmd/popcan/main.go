@@ -94,6 +94,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runSidecar(ctx, args[1:], stdout, stderr, log)
 	case "decrypt-backup":
 		return decryptBackup(args[1:], os.Stdin, stdout)
+	case "server", "doctor", "setup-link", "recover-link":
+	default:
+		_, _ = fmt.Fprint(stderr, usage)
+		return fmt.Errorf("unknown command %q", cmd)
 	}
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
@@ -131,11 +135,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return a.Serve(ctx)
 	case "setup-link":
 		return a.PrintLink(ctx, stdout, auth.PurposeSetup)
-	case "recover-link":
+	default:
 		return a.PrintLink(ctx, stdout, auth.PurposeRecover)
 	}
-	_, _ = fmt.Fprint(stderr, usage)
-	return fmt.Errorf("unknown command %q", cmd)
 }
 
 func runSidecar(ctx context.Context, args []string, stdout, stderr io.Writer, log *slog.Logger) error {

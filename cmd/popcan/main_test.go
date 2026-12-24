@@ -4,8 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/popcan-app/popcan/internal/config"
 )
 
 func TestOpenAPIAndVersion(t *testing.T) {
@@ -21,8 +26,17 @@ func TestOpenAPIAndVersion(t *testing.T) {
 	if err := run(context.Background(), []string{"version"}, &out, &errb); err != nil || out.String() != "dev\n" {
 		t.Fatal(out.String(), err)
 	}
-	if err := run(context.Background(), []string{"bogus"}, &out, &errb); err == nil {
-		t.Fatal("bogus command accepted")
+}
+
+func TestAnUnknownCommandTouchesNoData(t *testing.T) {
+	data := filepath.Join(t.TempDir(), "data")
+	t.Setenv(config.EnvData, data)
+	var out, errb bytes.Buffer
+	if err := run(context.Background(), []string{"bogus"}, &out, &errb); err == nil || !strings.Contains(errb.String(), "Usage:") {
+		t.Fatal("bogus command accepted", errb.String())
+	}
+	if _, err := os.Stat(data); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("an unknown command made the data folder and its database", err)
 	}
 }
 
