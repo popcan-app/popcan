@@ -3124,7 +3124,8 @@ export type LinkStatus = {
   hosting: boolean
   id?: string
   identity: boolean
-  lastError?: "busy" | "rollback" | "document" | "merged" | "deleted" | "unreachable" | "failed"
+  /** no-service: the site answers, but nothing behind it serves the link yet */
+  lastError?: "busy" | "rollback" | "document" | "merged" | "deleted" | "no-service" | "unreachable" | "failed"
   lastTry?: number
   news: boolean
   pinned: boolean

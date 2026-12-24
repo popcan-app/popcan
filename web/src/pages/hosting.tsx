@@ -14,13 +14,20 @@ import {
 import { Info, RefreshCw, Server } from "lucide-react"
 import { useMemo, useState } from "react"
 import { linkHosting, linkRefresh, linkStatus } from "../api/api.gen"
-import { locale, t, tOr } from "../i18n"
+import { locale, t, tOr, type MessageKey } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { isHostingSort, planCount, providerView, type HostingSort, type HostingText } from "./hosting-model"
-import { emptyReason, humanize, viewStatus } from "./link-model"
+import { emptyReason, humanize, viewStatus, type Why } from "./link-model"
+
+const EMPTY = {
+  unpinned: "hostingp.empty.unpinned",
+  "no-service": "hostingp.empty.noService",
+  portal: "news.list.error",
+  waiting: "hostingp.empty.description",
+} as const satisfies Record<Why, MessageKey>
 
 const infoIcon = <Info />
 
@@ -109,13 +116,7 @@ export default function Page() {
               <Empty
                 icon={<Server />}
                 title={t("hostingp.empty.title")}
-                description={
-                  why === "unpinned"
-                    ? t("hostingp.empty.unpinned")
-                    : why === "portal"
-                      ? t("news.list.error")
-                      : t("hostingp.empty.description")
-                }
+                description={t(EMPTY[why])}
                 action={
                   status.data?.pinned ? (
                     <Button size="sm" variant="flat" disabled={busy} onClick={() => void refresh()}>

@@ -11848,12 +11848,14 @@
             "type": "boolean"
           },
           "lastError": {
+            "description": "no-service: the site answers, but nothing behind it serves the link yet",
             "enum": [
               "busy",
               "rollback",
               "document",
               "merged",
               "deleted",
+              "no-service",
               "unreachable",
               "failed"
             ],

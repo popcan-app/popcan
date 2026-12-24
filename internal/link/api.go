@@ -91,7 +91,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 		})
 	api.Register(s, op("link-refresh", http.MethodPost, "/api/v1/link/refresh", "Fetch news, achievements and offers from popcan.app now", "link.write"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body LinkStatus }, error) {
-			if err := svc.Refresh(ctx); err != nil {
+			if err := svc.Refresh(ctx); err != nil && !errors.Is(err, ErrNoService) {
 				return nil, apiErr(err)
 			}
 			return &struct{ Body LinkStatus }{Body: svc.Status(ctx)}, nil

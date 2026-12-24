@@ -14,7 +14,7 @@ const (
 func NextDelay(every time.Duration, err error, fails int) time.Duration {
 	var busy *Busy
 	switch {
-	case err == nil, errors.Is(err, ErrOff), errors.Is(err, ErrUnpinned):
+	case err == nil, errors.Is(err, ErrOff), errors.Is(err, ErrUnpinned), errors.Is(err, ErrNoService):
 		return every
 	case errors.As(err, &busy):
 		return min(max(busy.After, backoff(fails)), maxDelay)
@@ -35,7 +35,7 @@ func (s *Service) Run(ctx context.Context, every time.Duration) {
 	for {
 		s.prune(ctx)
 		err := s.Refresh(ctx)
-		if err == nil || errors.Is(err, ErrOff) || errors.Is(err, ErrUnpinned) {
+		if err == nil || errors.Is(err, ErrOff) || errors.Is(err, ErrUnpinned) || errors.Is(err, ErrNoService) {
 			fails = 0
 		} else {
 			fails++

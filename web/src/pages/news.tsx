@@ -13,7 +13,7 @@ import {
 import { Globe, Newspaper, RefreshCw, Trophy } from "lucide-react"
 import { useMemo, useState } from "react"
 import { linkDdnsStatus, linkNews, linkNewsRead, linkRefresh, linkStatus, settingsPut } from "../api/api.gen"
-import { locale, t } from "../i18n"
+import { locale, t, type MessageKey } from "../i18n"
 import { kit, kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
@@ -21,7 +21,7 @@ import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { ddnsSummary, panelAddress } from "./ddns-model"
-import { ago, emptyReason } from "./link-model"
+import { ago, emptyReason, type Why } from "./link-model"
 import {
   isNewsFilter,
   NEWS_FILTER_LABELS,
@@ -32,6 +32,13 @@ import {
   type NewsFilter,
   type NewsLabels,
 } from "./news-model"
+
+const EMPTY = {
+  unpinned: "newsp.empty.unpinned",
+  "no-service": "newsp.empty.noService",
+  portal: "newsp.empty.description",
+  waiting: "newsp.empty.description",
+} as const satisfies Record<Why, MessageKey>
 
 const newsIcon = <Newspaper />
 const trophyIcon = <Trophy />
@@ -131,7 +138,7 @@ export default function Page() {
     emptyDescription = t("news.list.off.description")
   } else if (filter === "all") {
     emptyTitle = t("newsp.empty.title")
-    emptyDescription = why === "unpinned" ? t("newsp.empty.unpinned") : t("newsp.empty.description")
+    emptyDescription = t(EMPTY[why])
   }
 
   const statusText = linkOn

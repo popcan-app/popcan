@@ -12,10 +12,11 @@ export function viewStatus(opts: { error: unknown; hasData: boolean; empty: bool
   return opts.empty ? "empty" : "ready"
 }
 
-export type Why = "unpinned" | "portal" | "waiting"
+export type Why = "unpinned" | "no-service" | "portal" | "waiting"
 
 export function emptyReason(status: LinkStatus | undefined): Why {
   if (status && !status.pinned) return "unpinned"
+  if (status?.lastError === "no-service") return "no-service"
   if (status?.lastError) return "portal"
   return "waiting"
 }

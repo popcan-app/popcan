@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -126,8 +127,13 @@ func (c *Client) get(ctx context.Context, portal, target string, signer sign.Sig
 	case http.StatusOK:
 	case http.StatusNotModified, http.StatusNotFound:
 		return nil, res.StatusCode, nil
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		return nil, res.StatusCode, link.ErrNoService
 	default:
 		return nil, res.StatusCode, refusal(res)
+	}
+	if t, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type")); t == "text/html" {
+		return nil, res.StatusCode, link.ErrNoService
 	}
 	raw, err := readCapped(res.Body, bundle.MaxEnvelope)
 	return raw, res.StatusCode, err
@@ -143,7 +149,7 @@ func (c *Client) Bundle(ctx context.Context, portal string, since int64) ([]byte
 	case err != nil:
 		return nil, err
 	case status == http.StatusNotFound:
-		return nil, ErrStatus
+		return nil, link.ErrNoService
 	}
 	return raw, nil
 }

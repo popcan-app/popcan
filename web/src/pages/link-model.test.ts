@@ -46,6 +46,7 @@ test("emptyReason", () => {
   expect(emptyReason(undefined)).toBe("waiting")
   expect(emptyReason(st({ pinned: false, lastError: "failed" }))).toBe("unpinned")
   expect(emptyReason(st({ lastError: "unreachable" }))).toBe("portal")
+  expect(emptyReason(st({ lastError: "no-service" }))).toBe("no-service")
   expect(emptyReason(st({}))).toBe("waiting")
 })
 

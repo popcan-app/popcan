@@ -48,7 +48,7 @@ func TestAgainstEdge(t *testing.T) {
 	c := New(contractstest.Epoch)
 	ctx := t.Context()
 
-	if _, err := c.Bundle(ctx, srv.URL, 0); !errors.Is(err, ErrStatus) {
+	if _, err := c.Bundle(ctx, srv.URL, 0); !errors.Is(err, link.ErrNoService) {
 		t.Fatalf("empty edge: %v", err)
 	}
 	raw, err := contractstest.Seal(contractstest.Bundle(4))
@@ -113,7 +113,7 @@ func TestRefusalMapping(t *testing.T) {
 		{"409", 409, "", "", func(err error) bool { return errors.Is(err, link.ErrMerged) }},
 		{"410", 410, "", "", func(err error) bool { return errors.Is(err, link.ErrDeleted) }},
 		{"500", 500, "", "", func(err error) bool { return errors.Is(err, ErrStatus) }},
-		{"redirect not followed", 302, "", "", func(err error) bool { return errors.Is(err, ErrStatus) }},
+		{"redirect not followed", 302, "", "", func(err error) bool { return errors.Is(err, link.ErrNoService) }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

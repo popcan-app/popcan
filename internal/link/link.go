@@ -26,6 +26,7 @@ var (
 	ErrNoIdentity = errors.New("link: no popcan.app identity")
 	ErrNotFound   = errors.New("link: not found")
 	ErrFetch      = errors.New("link: portal unreachable")
+	ErrNoService  = errors.New("link: the portal's site has no link service")
 	ErrDocument   = errors.New("link: document refused")
 	ErrMerged     = errors.New("link: this ID was merged into another")
 	ErrDeleted    = errors.New("link: this ID was deleted")
@@ -240,7 +241,7 @@ func (s *Service) Refresh(ctx context.Context) error {
 	s.lastTry = s.opt.Now()
 	s.lastError = code(err)
 	s.mu.Unlock()
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrNoService) {
 		s.opt.Log.Info("popcan.app refresh failed", "code", code(err))
 	}
 	return err
@@ -261,6 +262,8 @@ func code(err error) string {
 		return "merged"
 	case errors.Is(err, ErrDeleted):
 		return "deleted"
+	case errors.Is(err, ErrNoService):
+		return "no-service"
 	case errors.Is(err, ErrFetch):
 		return "unreachable"
 	}
@@ -275,6 +278,9 @@ func (s *Service) refreshBundle(ctx context.Context, portal string) error {
 	}
 	s.mu.Unlock()
 	raw, err := s.opt.Fetch.Bundle(ctx, portal, since)
+	if errors.Is(err, ErrNoService) && since == 0 {
+		return ErrNoService
+	}
 	if err != nil {
 		return s.remote(err)
 	}
@@ -347,7 +353,7 @@ type LinkStatus struct {
 	BundleVersion     int64  `json:"bundleVersion"`
 	FetchedAt         int64  `json:"fetchedAt,omitempty"`
 	LastTry           int64  `json:"lastTry,omitempty"`
-	LastError         string `json:"lastError,omitempty" enum:"busy,rollback,document,merged,deleted,unreachable,failed"`
+	LastError         string `json:"lastError,omitempty" enum:"busy,rollback,document,merged,deleted,no-service,unreachable,failed" doc:"no-service: the site answers, but nothing behind it serves the link yet"`
 	RetryAt           int64  `json:"retryAt,omitempty"`
 	ExportRequestedAt int64  `json:"exportRequestedAt,omitempty"`
 }

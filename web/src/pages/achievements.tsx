@@ -13,14 +13,21 @@ import {
 import { RefreshCw, Trophy } from "lucide-react"
 import { useMemo, useState } from "react"
 import { linkAchievements, linkRefresh, linkStatus, type LinkAchievement } from "../api/api.gen"
-import { has, locale, t, tOr } from "../i18n"
+import { has, locale, t, tOr, type MessageKey } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { ALL, categoryTabs, freshOnes, inTab, levelOf, unlockedMs } from "./achievements-model"
-import { assetSrc, emptyReason, humanize, viewStatus } from "./link-model"
+import { assetSrc, emptyReason, humanize, viewStatus, type Why } from "./link-model"
+
+const EMPTY = {
+  unpinned: "achievements.empty.unpinned",
+  "no-service": "achievements.empty.noService",
+  portal: "achievements.refreshFailed",
+  waiting: "achievements.empty.description",
+} as const satisfies Record<Why, MessageKey>
 
 function categoryLabel(c: string) {
   if (c === ALL) return t("achievements.category.all")
@@ -133,13 +140,7 @@ export default function Page() {
           <Empty
             icon={<Trophy />}
             title={t("achievements.empty.title")}
-            description={
-              why === "unpinned"
-                ? t("achievements.empty.unpinned")
-                : why === "portal"
-                  ? t("achievements.refreshFailed")
-                  : t("achievements.empty.description")
-            }
+            description={t(EMPTY[why])}
             action={refreshButton}
           />
         }
