@@ -164,13 +164,15 @@ func calendarTools(d Deps) []Tool {
 			Name: "calendar_list", Scope: "calendar.read",
 			Description: "List the owner's Calendar events between two moments, repeating ones expanded. onPhone events belong to an app on the phone and cannot be changed here." + untrustedNote,
 			Schema: obj(map[string]prop{
-				"from": str("First day or moment; today by default", 40),
-				"days": integer("How many days from then; default 14", 1, maxDays),
+				"from":     str("First day or moment; today by default", 40),
+				"days":     integer("How many days from then; default 14", 1, maxDays),
+				"calendar": str("Only events of the calendar with this name", 100),
 			}),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
-					From string `json:"from"`
-					Days int    `json:"days"`
+					From     string `json:"from"`
+					Days     int    `json:"days"`
+					Calendar string `json:"calendar"`
 				}](args)
 				if err != nil {
 					return Result{}, err
@@ -191,6 +193,9 @@ func calendarTools(d Deps) []Tool {
 				}
 				out := make([]eventView, 0, len(r.Events))
 				for _, e := range r.Events {
+					if in.Calendar != "" && e.Calendar != in.Calendar {
+						continue
+					}
 					out = append(out, d.eventView(e))
 				}
 				return jsonText(map[string]any{"events": out, "truncated": r.Truncated, "timeZone": d.zone().String()})
@@ -206,10 +211,19 @@ func calendarTools(d Deps) []Tool {
 				"location": str("Place", 500), "note": str("Note", 4000),
 				"repeats": str("iCalendar rule, e.g. FREQ=WEEKLY;BYDAY=MO; empty for once", 300), "calendar": str("Which calendar; the owner's own by default", 100),
 			}),
-			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[eventArgs](args)
 				if err != nil {
 					return Result{}, err
+				}
+				if _, only := c.Fixed["calendar"]; only && in.ID != "" {
+					old, err := d.Calendar.Get(ctx, in.ID)
+					if err != nil {
+						return Result{}, err
+					}
+					if in.Calendar == nil || old.Calendar != *in.Calendar {
+						return Result{}, calendar.ErrNotFound
+					}
 				}
 				it, err := d.saveEvent(ctx, in)
 				if err != nil {

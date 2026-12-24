@@ -310,6 +310,7 @@ var scrubs = []string{
 	"DELETE FROM sessions",
 	"DELETE FROM setup_tokens",
 	"DELETE FROM api_tokens",
+	"DELETE FROM mcp_service_keys",
 	"DELETE FROM passkeys",
 	"DELETE FROM recovery_codes",
 	"DELETE FROM help_links",

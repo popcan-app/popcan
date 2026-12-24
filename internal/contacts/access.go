@@ -20,6 +20,8 @@ const (
 	KindToken = "token"
 	KindAgent = "agent"
 	KindTask  = "task"
+	// KindService is a program with the key of one service: it sees the contacts API clients see.
+	KindService = "service"
 
 	SettingConflict = "contacts.conflictRule"
 	SettingLabels   = "contacts.access.labels"
@@ -30,7 +32,8 @@ const (
 var Levels = []string{LevelNone, LevelSome, LevelAll}
 
 var accessKeys = map[string]string{
-	KindToken: "contacts.access.token",
+	KindToken:   "contacts.access.token",
+	KindService: "contacts.access.token",
 }
 
 type Scope struct {
@@ -100,7 +103,7 @@ func (s *Service) GetIn(ctx context.Context, sc Scope, id string) (ContactItem, 
 type ContactAuditEntry struct {
 	ID     int64  `json:"id"`
 	At     int64  `json:"at"`
-	Kind   string `json:"kind" enum:"owner,token,agent,task"`
+	Kind   string `json:"kind" enum:"owner,token,agent,task,service"`
 	Actor  string `json:"actor,omitempty"`
 	Action string `json:"action"`
 	Target string `json:"target,omitempty"`

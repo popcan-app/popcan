@@ -622,6 +622,12 @@ type LinkNewsRead struct {
 	ReadAt int64
 }
 
+type ListCall struct {
+	List  string
+	Day   int64
+	Calls int64
+}
+
 type MailAccount struct {
 	ID           string
 	Name         string
@@ -778,6 +784,30 @@ type McpServerTool struct {
 	Mutates      int64
 	Ask          int64
 	Title        string
+}
+
+type McpService struct {
+	ID          string
+	Name        string
+	Title       string
+	Description string
+	Enabled     int64
+	Tools       string
+	PerMinute   int64
+	PerDay      int64
+	SendsPerDay int64
+	CreatedAt   int64
+	UpdatedAt   int64
+}
+
+type McpServiceKey struct {
+	ID         string
+	Service    string
+	Name       string
+	KeyHash    string
+	CreatedAt  int64
+	ExpiresAt  int64
+	LastUsedAt int64
 }
 
 type ModelRole struct {

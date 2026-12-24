@@ -101,3 +101,7 @@ The tools exist when `Deps.Tasks` is set and need `tasks.write` (DECISIONS 101).
 ## Tools of a task
 
 `task_snapshots`, `task_snapshot_save` and `task_sql` (`OfTask`, DECISIONS 151) exist only in the chat of a prompt task (`Caller.Task`): no token, no owner's chat, no lite caller and no client's chat has them. The database belongs to `TaskOwner(id)` in `internal/agentdata` and goes with the task.
+
+## Ready tools
+
+`Ready` lists the few tools of Popcan that a caller with a closed list may have (`ready.go`, DECISIONS 277), with the arguments the owner can fix. `ReadyInput` is a tool's input without the fixed and hidden ones, `CallReady` runs one and refuses every other name. `Caller.Fixed` reaches the tool, for what a schema cannot hold: `calendar_save` with a fixed calendar does not touch events of another.

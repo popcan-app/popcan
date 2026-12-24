@@ -67,6 +67,8 @@ type Caller struct {
 	Task string
 	// Client is the API token whose words an agent acts on here.
 	Client string
+	// Fixed are arguments the owner set for this caller; a tool keeps to them also where an id could lead elsewhere.
+	Fixed map[string]json.RawMessage
 }
 
 func (c Caller) holds(scope string) bool {
