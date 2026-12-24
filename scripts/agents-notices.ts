@@ -22,8 +22,8 @@ for (const dir of queue) {
 }
 
 const parts = [
-  "runner.js and supervisor.js are built from popcan-app/agents, which is under the Apache License 2.0\n" +
-    "(LICENSES/Apache-2.0.txt). runner.js contains the packages below under their own licences.\n",
+  "runner.js, supervisor.js and bundler.js are built from popcan-app/agents, which is under the Apache License 2.0\n" +
+    "(LICENSES/Apache-2.0.txt). runner.js and bundler.js contain the packages below under their own licences.\n",
 ]
 for (const [name, dir] of [...found].toSorted(([a], [b]) => (a < b ? -1 : 1))) {
   const m = await manifest(dir)

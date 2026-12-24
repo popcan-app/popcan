@@ -1,5 +1,5 @@
-runner.js and supervisor.js are built from popcan-app/agents, which is under the Apache License 2.0
-(LICENSES/Apache-2.0.txt). runner.js contains the packages below under their own licences.
+runner.js, supervisor.js and bundler.js are built from popcan-app/agents, which is under the Apache License 2.0
+(LICENSES/Apache-2.0.txt). runner.js and bundler.js contain the packages below under their own licences.
 
 --------------------------------------------------------------------------------
 @sveltejs/acorn-typescript 1.0.13 (MIT)

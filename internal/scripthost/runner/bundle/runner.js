@@ -10450,6 +10450,24 @@ var OPTIONAL = Symbol("optional"), typed = (type) => (o) => ({ type, ...o }), s 
   literal: (value) => ({ const: value })
 };
 
+// src/public.ts
+function publicParts(calendar) {
+  let ask = (name, args) => {
+    let f = calendar()?.[name];
+    if (typeof f !== "function")
+      throw failure("capability", `calendar.${name}`);
+    return f(...args);
+  };
+  return {
+    s,
+    server: ({ input, output, ...spec }, impl) => fn({ ...spec, params: input, returns: output }, impl),
+    bookings: (options) => ({
+      free: () => ask("free", [options]),
+      book: (input) => ask("book", [options, input])
+    })
+  };
+}
+
 // src/work.ts
 var isBag3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v), EVERY = {
   "10m": 10,
@@ -10599,7 +10617,7 @@ function fetchShim(http) {
 }
 
 // src/session.ts
-var PAGES = "popcan/pages", WIDGETS = "popcan/widgets", SDK = /* @__PURE__ */ new Set(["popcan", "popcan/test", WIDGETS, PAGES, "popcan/jsx-runtime", "popcan/jsx-dev-runtime"]), FIT = "fit", DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js", NPM_FILE = ".popcan/npm.js", MAX_NPM = 4194304, NPM_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/, INDEX2 = ["index.tsx", "index.ts"], BUILTIN = /* @__PURE__ */ new Set(["bun", ...builtinModules.map((m) => m.replace(/^node:/, ""))]), WRITES2 = /* @__PURE__ */ new Set(["db.exec", "db.batch"]);
+var PAGES = "popcan/pages", WIDGETS = "popcan/widgets", PUBLIC = "popcan/public", SDK = /* @__PURE__ */ new Set(["popcan", PUBLIC, "popcan/test", WIDGETS, PAGES, "popcan/jsx-runtime", "popcan/jsx-dev-runtime"]), FIT = "fit", DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js", NPM_FILE = ".popcan/npm.js", MAX_NPM = 4194304, NPM_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/, INDEX2 = ["index.tsx", "index.ts"], BUILTIN = /* @__PURE__ */ new Set(["bun", ...builtinModules.map((m) => m.replace(/^node:/, ""))]), WRITES2 = /* @__PURE__ */ new Set(["db.exec", "db.batch"]);
 
 class Session {
   #wire;
@@ -10753,11 +10771,13 @@ class Session {
     for (let name of Object.values(this.#req.files).flatMap(sdkNames))
       if (/^[\w$]+$/.test(name))
         sdk[name] ??= void 0;
-    Object.assign(sdk, modules, globals), Object.assign(globalThis, globals), Bun.plugin({
+    Object.assign(sdk, modules, globals), Object.assign(globalThis, globals);
+    let pageServer = { ...publicParts(() => modules.calendar), defineDatabase: this.#databases.define };
+    Bun.plugin({
       name: "popcan",
       setup(build) {
         for (let name of SDK) {
-          let all = name === PAGES ? { ...sdk, ...pageParts(components) } : name === WIDGETS ? { ...sdk, ...pageComponents } : sdk, exports = name.startsWith("popcan/jsx-") ? jsxRuntime : { ...all, default: all };
+          let all = name === PAGES ? { ...sdk, ...pageParts(components) } : name === WIDGETS ? { ...sdk, ...pageComponents } : name === PUBLIC ? pageServer : sdk, exports = name.startsWith("popcan/jsx-") ? jsxRuntime : { ...all, default: all };
           build.module(name, () => ({ loader: "object", exports }));
         }
       }

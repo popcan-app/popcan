@@ -1,166 +1,7 @@
 // @bun
 // src/main.ts
 import { tmpdir } from "os";
-import { dirname as dirname2, join as join3 } from "path";
-
-// src/bundle.ts
-import { mkdirSync, writeFileSync } from "fs";
-import { builtinModules } from "module";
-import { dirname, join, posix } from "path";
-var BUNDLE_VERSION = 1, MAX_FILES = 20000, MAX_INPUT = 25165824, MAX_OUTPUT = 4194304, MAX_IMPORTS = 40, MAX_WASM = 2097152, MAX_FRAME = 33554432, MAX_PATH = 400, MAX_TEXT = 2000, MAX_LOGS = 5, ROOT = "pkg", ENTRY = "entry.js", MODULES = "node_modules/", NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/, SKIPPED = /* @__PURE__ */ new Set(["bunfig.toml", "tsconfig.json", "jsconfig.json", ".npmrc"]), CLOSED = /* @__PURE__ */ new Set([
-  "fs",
-  "child_process",
-  "net",
-  "tls",
-  "dgram",
-  "worker_threads",
-  "vm",
-  "cluster",
-  "module",
-  "v8",
-  "wasi"
-]), BUILTIN = new Set(builtinModules.map((m) => m.replace(/^node:/, "")));
-
-class Refusal extends Error {
-}
-var refuse = (text) => {
-  throw new Refusal(text.length > MAX_TEXT ? text.slice(0, MAX_TEXT) : text);
-};
-function validName(name) {
-  return name.length <= 214 && NAME.test(name) && !name.startsWith("popcan");
-}
-function builtin(name) {
-  return name === "bun" || name.startsWith("bun:") || BUILTIN.has(name.replace(/^node:/, ""));
-}
-function packageOf(path) {
-  if (!path.startsWith(MODULES) || path.length > MAX_PATH || /[\\\0:]/.test(path) || path.split("/").some((s) => s === "" || s === "." || s === ".."))
-    return;
-  let parts = path.slice(MODULES.length).split("/"), name = parts[0]?.startsWith("@") ? `${parts[0]}/${parts[1] ?? ""}` : parts[0] ?? "", rest = parts.slice(name.split("/").length);
-  if (!validName(name) || rest.length === 0 || rest.includes("node_modules"))
-    return;
-  return name;
-}
-function closed(spec) {
-  let top = spec.replace(/^node:/, "").split("/")[0] ?? "";
-  return spec === "bun" || spec.startsWith("bun:") || CLOSED.has(top);
-}
-function checkRequest(req) {
-  if (req.version !== BUNDLE_VERSION || req.op !== "bundle")
-    refuse("bundle: protocol version");
-  let imports = Array.isArray(req.imports) ? req.imports : [];
-  if (imports.length === 0 || imports.length > MAX_IMPORTS)
-    refuse("bundle: between 1 and 40 imports");
-  if (new Set(imports).size !== imports.length)
-    refuse("bundle: an import is named twice");
-  for (let name of imports) {
-    if (typeof name !== "string" || !validName(name))
-      refuse(`bundle: ${JSON.stringify(name)} is not a package name`);
-    if (builtin(name))
-      refuse(`bundle: ${name} is a module of Node or Bun, not a package to pin`);
-  }
-  let files = Object.entries(req.files ?? {});
-  if (files.length > MAX_FILES)
-    refuse("bundle: too many files");
-  for (let [path, data] of files) {
-    if (packageOf(path) === void 0)
-      refuse(`bundle: ${JSON.stringify(path.slice(0, 200))} is not a file of a package`);
-    if (typeof data !== "string")
-      refuse("bundle: a file is not text");
-  }
-}
-async function bundle(req, dir) {
-  checkRequest(req);
-  let root = join(dir, ROOT), total = 0;
-  for (let [path, data] of Object.entries(req.files)) {
-    if (SKIPPED.has(posix.basename(path)))
-      continue;
-    let bytes = Buffer.from(data, "base64");
-    if (total += bytes.length, total > MAX_INPUT)
-      refuse("bundle: the packages are larger than 24 MiB");
-    let to = join(root, path);
-    mkdirSync(dirname(to), { recursive: !0 }), writeFileSync(to, bytes);
-  }
-  for (let name of req.imports)
-    if (!Object.keys(req.files).some((p) => p.startsWith(`${MODULES}${name}/`)))
-      refuse(`bundle: ${name} has no files`);
-  let lines = req.imports.map((name, i) => `import * as m${i} from ${JSON.stringify(name)}`), map = req.imports.map((name, i) => `${JSON.stringify(name)}: m${i}`).join(", ");
-  writeFileSync(join(root, ENTRY), `${lines.join(`
-`)}
-export default { ${map} }
-`);
-  let out = await Bun.build({
-    entrypoints: [join(root, ENTRY)],
-    root,
-    target: "bun",
-    format: "esm",
-    throw: !1,
-    metafile: !0,
-    packages: "bundle",
-    minify: { whitespace: !0, syntax: !0 },
-    define: { "process.env.NODE_ENV": '"production"' },
-    plugins: [vet]
-  });
-  if (!out.success)
-    refuse(`bundle: ${out.logs.slice(0, MAX_LOGS).map((l) => shown(l, dir)).join("; ")}`);
-  for (let [file, input] of Object.entries(out.metafile?.inputs ?? {}))
-    for (let i of input.imports) {
-      if (!i.external)
-        continue;
-      let by = packageOf(file.replace(/^pkg\//, "")) ?? file;
-      if (closed(i.path) || closed(i.original ?? ""))
-        refuse(`bundle: ${by} imports ${i.original ?? i.path}, which a package may not use`);
-      if (!BUILTIN.has(i.path.replace(/^node:/, "")))
-        refuse(`bundle: ${by} imports ${i.original ?? i.path}, which is not in the lock`);
-    }
-  if (out.outputs.length !== 1 || out.outputs[0]?.kind !== "entry-point")
-    refuse("bundle: the packages need files beside their code");
-  let code = await out.outputs[0]?.text() ?? "";
-  if (Buffer.byteLength(code) > MAX_OUTPUT)
-    refuse("bundle: the bundle is larger than 4 MiB");
-  return code;
-}
-var vet = {
-  name: "popcan-vet",
-  setup(build) {
-    build.onLoad({ filter: /\.node$/ }, (a) => {
-      throw Error(`${a.path.replace(/^.*\/node_modules\//, "")} is a native addon`);
-    }), build.onLoad({ filter: /\.wasm$/ }, async (a) => {
-      let bytes = await Bun.file(a.path).bytes();
-      if (bytes.length > MAX_WASM)
-        throw Error("a WebAssembly file is larger than 2 MiB");
-      return { loader: "js", contents: `export default Uint8Array.from(atob(${JSON.stringify(Buffer.from(bytes).toString("base64"))}), (c) => c.charCodeAt(0))
-` };
-    });
-  }
-};
-function shown(log, dir) {
-  return String(log).replaceAll(`${dir}/`, "").replaceAll(dir, "").slice(0, 400);
-}
-async function readFrame(input) {
-  let chunks = [], total = 0, size = -1;
-  for await (let chunk of input) {
-    if (chunks.push(chunk), total += chunk.length, size < 0 && total >= 4) {
-      if (size = Buffer.concat(chunks, 4).readUInt32BE(0), size > MAX_FRAME)
-        refuse("bundle: frame too large");
-    }
-    if (size >= 0 && total >= 4 + size)
-      return JSON.parse((/* @__PURE__ */ new TextDecoder()).decode(Buffer.concat(chunks, total).subarray(4, 4 + size)));
-  }
-  return refuse("bundle: no request");
-}
-function frame(v) {
-  let body = (/* @__PURE__ */ new TextEncoder()).encode(JSON.stringify(v)), out = new Uint8Array(4 + body.length);
-  return new DataView(out.buffer).setUint32(0, body.length), out.set(body, 4), out;
-}
-async function serve(dir) {
-  let done;
-  try {
-    done = { kind: "done", value: { code: await bundle(await readFrame(Bun.stdin.stream()), dir) } };
-  } catch (e) {
-    done = { kind: "done", err: { text: e instanceof Refusal ? e.message : `bundle: ${String(e?.message ?? e).slice(0, MAX_TEXT)}`, kinds: [e instanceof Refusal ? "invalid" : "panic"] } };
-  }
-  await Bun.write(Bun.stdout, frame(done)), process.exit(0);
-}
+import { dirname, join as join2 } from "path";
 
 // src/frames.ts
 var OPEN = 0, DATA = 1, CLOSE = 2, BUNDLE = 3;
@@ -390,7 +231,7 @@ function closeCalls() {
 
 // src/supervisor.ts
 import { chmodSync, mkdtempSync, readdirSync as readdirSync2, realpathSync, rmSync } from "fs";
-import { join as join2 } from "path";
+import { join } from "path";
 var MAX_UNREAD = 34603008, FRAME_COST = 1024, QUIET_LOOKS = 20, ENV = { BUN_JSC_useTailCalls: "0", DO_NOT_TRACK: "1", PATH: "" };
 
 class Supervisor {
@@ -452,7 +293,7 @@ class Supervisor {
     this.#sessions.set(id, s), this.#quiet = 0, this.#timer ??= setInterval(() => this.#weigh(), this.#o.everyMs), this.#relay(id, s);
   }
   #spawn(timeZone, command) {
-    let dir = realpathSync(mkdtempSync(join2(this.#o.dir, "run-"))), tz = /^[A-Za-z0-9_+/-]{0,64}$/.test(timeZone) ? timeZone : "";
+    let dir = realpathSync(mkdtempSync(join(this.#o.dir, "run-"))), tz = /^[A-Za-z0-9_+/-]{0,64}$/.test(timeZone) ? timeZone : "";
     try {
       return { child: Bun.spawn(command, {
         cwd: dir,
@@ -523,34 +364,34 @@ function unlock(dir) {
   chmodSync(dir, 448);
   for (let entry of readdirSync2(dir, { withFileTypes: !0 }))
     if (entry.isDirectory())
-      unlock(join2(dir, entry.name));
+      unlock(join(dir, entry.name));
 }
 
 // src/main.ts
-var MAX_SESSIONS = 32, MAX_BYTES = 536870912, CHECK_EVERY_MS = 50, RUNNER_FLAGS = ["--smol", "--no-macros", "--no-install", "--no-addons"], START = "--start", START_BUNDLE = "--start-bundle", BUNDLE2 = "--bundle", CONTAINER = "--container";
+var MAX_SESSIONS = 32, MAX_BYTES = 536870912, CHECK_EVERY_MS = 50, RUNNER_FLAGS = ["--smol", "--no-macros", "--no-install", "--no-addons"], START = "--start", CONTAINER = "--container";
 function start(program) {
   if (limitStack(), landlockAbi() > 0)
     confine({
       [process.cwd()]: "own",
       [process.execPath]: "run",
-      [dirname2(program[0] ?? "")]: "read",
+      [dirname(program)]: "read",
       "/lib": "run",
       "/lib64": "run",
       "/usr/lib": "run",
       "/proc/self": "read"
     });
-  throw closeCalls(), process.execve?.(process.execPath, [process.execPath, ...RUNNER_FLAGS, ...program], process.env), Error("the session did not start");
+  throw closeCalls(), process.execve?.(process.execPath, [process.execPath, ...RUNNER_FLAGS, program], process.env), Error("the session did not start");
 }
-function command(program, first) {
+function command(program) {
   if (process.platform === "linux")
-    return [process.execPath, "--smol", import.meta.path, first, ...program];
+    return [process.execPath, "--smol", import.meta.path, START, program];
   return [
     "/bin/sh",
     "-c",
     'ulimit -Ss 8176; exec /usr/bin/env -u PWD -u OLDPWD -u SHLVL -u _ "$0" "$@"',
     process.execPath,
     ...RUNNER_FLAGS,
-    ...program
+    program
   ];
 }
 function warn() {
@@ -562,8 +403,8 @@ function warn() {
 async function supervise(runner, container) {
   warn();
   let out = Bun.stdout.writer(), last = Promise.resolve(), supervisor = new Supervisor({
-    command: command([runner], START),
-    bundle: command([import.meta.path, BUNDLE2], START_BUNDLE),
+    command: command(runner),
+    bundle: command(join2(dirname(import.meta.path), "bundler.js")),
     dir: tmpdir(),
     maxSessions: MAX_SESSIONS,
     maxBytes: MAX_BYTES,
@@ -584,10 +425,6 @@ async function supervise(runner, container) {
 }
 var args2 = process.argv.slice(2);
 if (args2[0] === START)
-  start([args2[1] ?? ""]);
-if (args2[0] === START_BUNDLE)
-  start(args2.slice(1));
-if (args2[0] === BUNDLE2)
-  await serve(process.cwd());
-var container = args2[0] === CONTAINER, runner = args2[container ? 1 : 0] ?? join3(dirname2(import.meta.path), "runner.js");
+  start(args2[1] ?? "");
+var container = args2[0] === CONTAINER, runner = args2[container ? 1 : 0] ?? join2(dirname(import.meta.path), "runner.js");
 await supervise(runner, container);

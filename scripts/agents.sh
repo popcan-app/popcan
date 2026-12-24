@@ -24,7 +24,7 @@ vendor)
   (cd "$tmp" && bun install --frozen-lockfile --ignore-scripts && bun run build) >&2
   rm -rf "$dest"
   mkdir -p "$dest"
-  cp "$tmp/packages/runner/dist/runner.js" "$tmp/packages/supervisor/dist/supervisor.js" "$dest/"
+  cp "$tmp/packages/runner/dist/runner.js" "$tmp/packages/supervisor/dist/supervisor.js" "$tmp/packages/supervisor/dist/bundler.js" "$dest/"
   bun scripts/agents-notices.ts "$tmp" > "$dest/THIRD-PARTY.txt"
   printf 'commit %s\ntree %s\n' "$commit" "$(tree_hash)" > "$dest/AGENTS_VERSION"
   echo "vendored agents $commit"
