@@ -643,7 +643,9 @@ func (s *Service) media(ctx context.Context) voice.Media {
 	last := s.public
 	s.cfgMu.Unlock()
 	if at := s.resolve(ctx, host); len(at) > 0 {
-		last = publicIP{host, at[0]}
+		if last.host != host || !slices.Contains(at, last.ip) {
+			last = publicIP{host, at[0]}
+		}
 		s.cfgMu.Lock()
 		s.public = last
 		s.cfgMu.Unlock()

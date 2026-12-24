@@ -63,6 +63,10 @@ func TestProvidersKeepTheLastKnownAddress(t *testing.T) {
 	if got := e.svc.media(t.Context()); got != want {
 		t.Fatal(got)
 	}
+	e.names(map[string][]netip.Addr{"voip.example.com": addrs("192.0.2.3", "192.0.2.6")})
+	if got := e.svc.media(t.Context()); got != want {
+		t.Fatal("another order of the same addresses changed the configuration")
+	}
 	e.names(nil)
 	if got := e.svc.media(t.Context()); got != want {
 		t.Fatal("a failed lookup lost the address")
