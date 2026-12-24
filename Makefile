@@ -5,18 +5,28 @@ LABEL_DIR ?= ../label
 TRANSLATIONS_DIR ?= ../translations
 AGENTS_DIR ?= ../agents
 
+# modernc.org's translation of SQLite and its C runtime run without the race detector, about ten times faster.
+# The driver around them stays instrumented; race-proof shows that races in our code are still found.
+RACE_FLAGS = -gcflags=modernc.org/sqlite/lib=-race=false -gcflags=modernc.org/libc/...=-race=false -gcflags=modernc.org/memory=-race=false
+SHARD ?= 1
+SHARDS ?= 4
+
 .PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula it-podman it-phone \
 	install fmt-check ts-lint typecheck ts-test vendor-check label translations agents gen gen-check web it network \
-	go-licences web-licences licence-check e2e load
+	go-licences web-licences licence-check e2e load test-shard test-full race-proof files-check
 
-check: clean-web gen-check go-check ts-check licence-check vendor-check formula
+# The panel's build fills folders that Go embeds, so only what comes after it runs side by side.
+check: clean-web gen-check licence-check vendor-check formula
+	$(MAKE) -j4 test lint vet cross build ts-check
+
+files-check: clean-web gen-check ts-check licence-check vendor-check formula
 
 go-check: lint vet test cross build
 
 ts-check: fmt-check ts-lint typecheck ts-test
 
 check-fast:
-	bash scripts/check-fast.sh
+	GOFLAGS="$(GOFLAGS) $(RACE_FLAGS)" bash scripts/check-fast.sh
 
 lint:
 	golangci-lint run ./...
@@ -27,8 +37,18 @@ vet:
 	$(GO) vet ./...
 	$(GO) vet -tags it,network,load ./...
 
-test:
-	$(GO) test -race -timeout 30m ./...
+test: race-proof
+	$(GO) test -race $(RACE_FLAGS) -timeout 10m ./...
+
+test-shard:
+	packages="$$($(BUN) scripts/test-shards.ts $(SHARD) $(SHARDS))" && $(GO) test -race $(RACE_FLAGS) -timeout 10m $$packages
+
+test-full:
+	GO="$(GO)" bash scripts/race-proof.sh
+	$(GO) test -race -count=1 -timeout 45m ./...
+
+race-proof:
+	GO="$(GO)" bash scripts/race-proof.sh $(RACE_FLAGS)
 
 cross:
 	GOOS=linux GOARCH=amd64 $(GO) vet ./...
