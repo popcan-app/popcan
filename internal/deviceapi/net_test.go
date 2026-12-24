@@ -9,7 +9,6 @@ import (
 	"encoding/pem"
 	"errors"
 	"math/big"
-	"net/netip"
 	"slices"
 	"testing"
 	"time"
@@ -20,7 +19,6 @@ import (
 
 func TestNetAgainstFake(t *testing.T) {
 	st := deviceapitest.Default()
-	st.Owner = &deviceapi.NetOwner{UID: 10123, Packages: []string{"com.example.shop"}, Mitm: true, Decrypting: true}
 	srv := deviceapitest.New(st)
 	c, err := deviceapi.New(t.Context(), srv.Pipe(), deviceapi.Options{})
 	if err != nil {
@@ -39,10 +37,6 @@ func TestNetAgainstFake(t *testing.T) {
 	}
 	if err := c.NetMitmWindow(ctx, []string{"com.example.notes"}, 60_000); err != nil {
 		t.Fatal(err)
-	}
-	o, err := c.NetOwner(ctx, netip.MustParseAddrPort("10.0.0.2:40000"), netip.MustParseAddrPort("203.0.113.7:443"))
-	if err != nil || o.UID != 10123 || !o.Decrypting {
-		t.Fatal(o, err)
 	}
 	ns, err = c.NetDNSSet(ctx, 7402, true)
 	if err != nil || ns.DNS == nil || ns.DNS.Port != 7402 || !ns.DNS.All {
@@ -143,7 +137,6 @@ func TestNetValidation(t *testing.T) {
 		}(),
 		"window":   c.NetMitmWindow(ctx, []string{"com.a.b"}, 31*60*1000),
 		"empty":    c.NetMitmWindow(ctx, nil, 1000),
-		"owner":    func() error { _, e := c.NetOwner(ctx, netip.AddrPort{}, netip.AddrPort{}); return e }(),
 		"ca":       func() error { _, e := c.CAAdd(ctx, nil); return e }(),
 		"dns port": func() error { _, e := c.NetDNSSet(ctx, 70000, true); return e }(),
 		"vis mode": func() error {

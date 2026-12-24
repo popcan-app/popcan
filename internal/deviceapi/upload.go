@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"strings"
 	"time"
 	"unicode"
 )
@@ -19,9 +18,6 @@ const (
 const ownUpload = "popcan-apk-"
 
 func OwnUpload(id string) string { return ownUpload + id }
-
-// IsOwnUpload keeps clients from replacing or installing such a file by its id.
-func IsOwnUpload(id string) bool { return strings.HasPrefix(id, ownUpload) }
 
 type UploadHeader struct {
 	ID   string `json:"id"`

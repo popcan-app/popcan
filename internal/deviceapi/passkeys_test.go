@@ -39,11 +39,6 @@ func TestPasskeyMethods(t *testing.T) {
 		t.Fatalf("synced %+v", synced)
 	}
 
-	list, err := c.PasskeysList(t.Context())
-	if err != nil || len(list) != 1 || list[0].ID != "a" {
-		t.Fatalf("list %+v err=%v", list, err)
-	}
-
 	if err := c.PasskeyRespond(t.Context(), deviceapi.PasskeyResponse{RequestID: "r1", Signature: "sig"}); err != nil {
 		t.Fatal(err)
 	}

@@ -46,9 +46,6 @@ func TestContactsAgainstFake(t *testing.T) {
 	if _, err := c.ContactsPush(ctx, []deviceapi.Contact{{ID: "ct_a", Deleted: true}}); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := c.ContactsReset(ctx); err != nil || n != 1 {
-		t.Fatal(n, err)
-	}
 }
 
 func TestContactsRefuseBadRequests(t *testing.T) {

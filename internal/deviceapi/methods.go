@@ -160,10 +160,6 @@ func (c *Client) ImeAction(ctx context.Context) error {
 	return c.Call(ctx, "ime.action", map[string]any{}, nil)
 }
 
-func (c *Client) RecentsShow(ctx context.Context) error {
-	return c.Call(ctx, "recents.show", nil, nil)
-}
-
 func (c *Client) Tree(ctx context.Context, display *int, compact bool) (Tree, error) {
 	p := map[string]any{"compact": compact}
 	if display != nil {
@@ -425,10 +421,6 @@ func (c *Client) Sensors(ctx context.Context) ([]Sensor, error) {
 	}
 	err := c.Call(ctx, "sensors.list", nil, &out)
 	return capSlice(out.Sensors, 64), err
-}
-
-func (c *Client) SetSensor(ctx context.Context, sensor string, values []float64) error {
-	return c.Call(ctx, "sensors.set", map[string]any{"sensor": sensor, "values": values}, nil)
 }
 
 func (c *Client) Cameras(ctx context.Context) ([]Camera, error) {

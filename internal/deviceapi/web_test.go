@@ -62,26 +62,6 @@ func TestWebMethods(t *testing.T) {
 		t.Fatal(last)
 	}
 
-	srv.Handle("web.links", func(call *deviceapitest.Call) (any, error) {
-		got = append(got, params(call))
-		return map[string]any{"page": "p/1", "format": "links", "links": []map[string]any{{"url": "https://a.example.com/", "text": "A", "visible": true}}}, nil
-	})
-	l, err := c.WebLinks(ctx, "p/1", 10)
-	if err != nil || len(l.Links) != 1 || l.Links[0].URL != "https://a.example.com/" {
-		t.Fatal(err, l)
-	}
-	if last := got[len(got)-1]; last["format"] != nil || last["max"] != float64(10) {
-		t.Fatal(last)
-	}
-
-	srv.Handle("web.images", func(*deviceapitest.Call) (any, error) {
-		return map[string]any{"format": "images", "images": []map[string]any{{"url": "https://cdn.example.com/a.png", "alt": "A", "visible": true}}}, nil
-	})
-	im, err := c.WebImages(ctx, "p/1", 0)
-	if err != nil || len(im.Images) != 1 || im.Images[0].Alt != "A" {
-		t.Fatal(err, im)
-	}
-
 	srv.Handle("web.forms", func(*deviceapitest.Call) (any, error) {
 		return map[string]any{"forms": []map[string]any{{"action": "https://shop.example.com/login", "method": "post", "fields": []map[string]any{
 			{"tag": "input", "type": "password", "name": "pw", "value": "hunter2", "valueOmitted": true, "visible": true},
@@ -118,7 +98,7 @@ func TestWebRejectsBadRequests(t *testing.T) {
 			_, err := c.WebSnapshot(ctx, deviceapi.WebSnapshotRequest{Page: "p 1", Format: "markdown"})
 			return err
 		},
-		func() error { _, err := c.WebLinks(ctx, "", 0); return err },
+		func() error { _, err := c.WebForms(ctx, "", 0); return err },
 		func() error { _, err := c.WebForms(ctx, strings.Repeat("a", 300), 0); return err },
 		func() error { _, err := c.WebNavigate(ctx, "p/1", "", true); return err },
 		func() error {

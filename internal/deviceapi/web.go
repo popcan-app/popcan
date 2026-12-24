@@ -175,14 +175,6 @@ func (c *Client) WebSnapshot(ctx context.Context, req WebSnapshotRequest) (WebSn
 	return c.webContent(ctx, "web.snapshot", req)
 }
 
-func (c *Client) WebLinks(ctx context.Context, page string, max int) (WebSnapshot, error) {
-	return c.webList(ctx, "web.links", "links", page, max)
-}
-
-func (c *Client) WebImages(ctx context.Context, page string, max int) (WebSnapshot, error) {
-	return c.webList(ctx, "web.images", "images", page, max)
-}
-
 func (c *Client) webList(ctx context.Context, method, format, page string, max int) (WebSnapshot, error) {
 	if !ValidPageID(page) {
 		return WebSnapshot{}, ErrInvalid

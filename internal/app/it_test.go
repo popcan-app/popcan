@@ -269,7 +269,7 @@ func TestITDeviceScreens(t *testing.T) {
 			var dbs []deviceapi.AppDatabase
 			_ = a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 				var err error
-				dbs, err = c.AppDatabases(ctx, probe)
+				dbs, err = c.AppDatabasesUser(ctx, probe, 0)
 				return err
 			})
 			return len(dbs) > 0

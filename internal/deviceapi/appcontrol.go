@@ -124,15 +124,3 @@ func (c *Client) Running(ctx context.Context, pkg string) ([]Process, error) {
 	}
 	return ps, err
 }
-
-func RunningPackages(ps []Process) map[string]bool {
-	out := map[string]bool{}
-	for _, p := range ps {
-		for _, pkg := range p.Packages {
-			if ValidPackage(pkg) {
-				out[pkg] = true
-			}
-		}
-	}
-	return out
-}

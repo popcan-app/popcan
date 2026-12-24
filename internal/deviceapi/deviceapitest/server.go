@@ -54,7 +54,6 @@ type State struct {
 	NetSubnets    []string
 	CAs           []deviceapi.CACert
 	MitmWindows   map[string]int64
-	Owner         *deviceapi.NetOwner
 	Visibility    map[string]deviceapi.ContactsVisibility
 	Running       map[string]bool
 	Frozen        map[string]bool
@@ -476,7 +475,7 @@ func (s *Server) builtin() {
 		s.Update(func(st *State) { st.EditorActions++ })
 		return nil, nil
 	}
-	for _, m := range []string{"recents.show", "device.batteryReset", "location.clear", "camera.clear"} {
+	for _, m := range []string{"device.batteryReset", "location.clear", "camera.clear"} {
 		s.handlers[m] = ok
 	}
 	for _, m := range []string{"input.tap", "input.swipe", "input.touch", "input.key"} {
@@ -926,14 +925,6 @@ func (s *Server) builtin() {
 		}
 		return map[string]any{"apps": apps, "ready": true}, nil
 	}
-	s.handlers["net.owner"] = func(*Call) (any, error) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.st.Owner == nil {
-			return nil, notFound()
-		}
-		return *s.st.Owner, nil
-	}
 	s.handlers["ca.list"] = func(*Call) (any, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -1094,16 +1085,6 @@ func (s *Server) builtin() {
 	}
 	s.handlers["sensors.list"] = func(*Call) (any, error) {
 		return map[string]any{"sensors": []deviceapi.Sensor{{Sensor: "accelerometer", Values: []float64{0, 9.81, 0}}, {Sensor: "light", Values: []float64{300}}}}, nil
-	}
-	s.handlers["sensors.set"] = func(c *Call) (any, error) {
-		var p struct {
-			Sensor string    `json:"sensor"`
-			Values []float64 `json:"values"`
-		}
-		if err := decode(c, &p); err != nil || p.Sensor == "" {
-			return nil, bad()
-		}
-		return deviceapi.Sensor{Sensor: p.Sensor, Values: p.Values}, nil
 	}
 	s.handlers["camera.status"] = func(*Call) (any, error) {
 		return map[string]any{"cameras": []deviceapi.Camera{{Camera: "back", Source: "none"}, {Camera: "front", Source: "none"}}}, nil

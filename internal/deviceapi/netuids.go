@@ -131,11 +131,6 @@ type IsolationState struct {
 	Extra   []netip.Prefix
 }
 
-func DecodeIsolationSubnets(b []byte) ([]netip.Prefix, error) {
-	st, err := DecodeIsolation(b)
-	return st.Subnets, err
-}
-
 func DecodeIsolation(b []byte) (IsolationState, error) {
 	var w struct {
 		Subnets      []string `json:"subnets"`
@@ -176,11 +171,6 @@ func DecodeNetHelper(b []byte) (bool, error) {
 		return false, ErrProtocol
 	}
 	return w.Connected, nil
-}
-
-func (c *Client) NetIsolationSubnets(ctx context.Context) ([]netip.Prefix, error) {
-	st, err := c.NetIsolation(ctx)
-	return st.Subnets, err
 }
 
 func (c *Client) NetIsolation(ctx context.Context) (IsolationState, error) {

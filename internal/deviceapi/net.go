@@ -2,7 +2,6 @@ package deviceapi
 
 import (
 	"context"
-	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
@@ -65,14 +64,6 @@ type NetAppChoice struct {
 	Decrypt *string `json:"decrypt,omitempty"`
 	DNS     *bool   `json:"dns,omitempty"`
 	Remove  bool    `json:"-"`
-}
-
-type NetOwner struct {
-	UID        int      `json:"uid"`
-	Packages   []string `json:"packages"`
-	Mitm       bool     `json:"mitm"`
-	Decrypting bool     `json:"decrypting"`
-	DNS        bool     `json:"dns"`
 }
 
 type CACert struct {
@@ -200,18 +191,6 @@ func (c *Client) NetMitmWindow(ctx context.Context, packages []string, durationM
 		}
 	}
 	return c.Call(ctx, "net.mitm.window", map[string]any{"packages": packages, "durationMs": durationMs}, nil)
-}
-
-func (c *Client) NetOwner(ctx context.Context, src, dst netip.AddrPort) (NetOwner, error) {
-	if !src.IsValid() || !dst.IsValid() {
-		return NetOwner{}, ErrInvalid
-	}
-	var out NetOwner
-	err := c.Call(ctx, "net.owner", map[string]any{"proto": "tcp", "src": src.Addr().String(), "srcPort": src.Port(), "dst": dst.Addr().String(), "dstPort": dst.Port()}, &out)
-	if len(out.Packages) > 64 {
-		out.Packages = out.Packages[:64]
-	}
-	return out, err
 }
 
 func (c *Client) CAList(ctx context.Context) ([]CACert, error) {

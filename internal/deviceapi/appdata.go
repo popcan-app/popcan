@@ -57,10 +57,6 @@ func ValidAppDataPath(p string) bool {
 	return true
 }
 
-func (c *Client) AppDatabases(ctx context.Context, pkg string) ([]AppDatabase, error) {
-	return c.AppDatabasesUser(ctx, pkg, 0)
-}
-
 func (c *Client) AppDatabasesUser(ctx context.Context, pkg string, user int) ([]AppDatabase, error) {
 	if !ValidPackage(pkg) || !ValidProfileUser(user) {
 		return nil, ErrInvalid

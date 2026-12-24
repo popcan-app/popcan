@@ -2,6 +2,7 @@ package deviceapi_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -20,7 +21,7 @@ func TestAppControlAgainstFake(t *testing.T) {
 		t.Fatal(err)
 	}
 	ps, err := c.Running(ctx, "")
-	if err != nil || !deviceapi.RunningPackages(ps)["com.example.notes"] {
+	if err != nil || len(ps) != 1 || !slices.Contains(ps[0].Packages, "com.example.notes") {
 		t.Fatal(ps, err)
 	}
 	apps, err := c.Apps(ctx, false)
@@ -73,12 +74,5 @@ func TestAppControlAgainstFake(t *testing.T) {
 	}
 	if err := c.RemoveProfile(ctx, prof.User); err != nil {
 		t.Fatalf("remove profile: %v", err)
-	}
-}
-
-func TestRunningPackagesDropsHostileNames(t *testing.T) {
-	got := deviceapi.RunningPackages([]deviceapi.Process{{Packages: []string{"com.example.ok", "bad name", "../x"}}})
-	if len(got) != 1 || !got["com.example.ok"] {
-		t.Fatal(got)
 	}
 }

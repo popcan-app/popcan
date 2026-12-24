@@ -317,7 +317,7 @@ func TestWipedDeviceGetsTheBookBack(t *testing.T) {
 	if _, err := e.SyncNow(ctx); err != nil || len(d.srv.DeviceContacts()) != 3 {
 		t.Fatal(len(d.srv.DeviceContacts()), err)
 	}
-	if _, err := d.cl.ContactsReset(ctx); err != nil {
+	if err := d.cl.Call(ctx, "contacts.reset", nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.SyncNow(ctx); err != nil {

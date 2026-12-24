@@ -38,14 +38,14 @@ func TestValidAppDataPath(t *testing.T) {
 func TestAppDatabases(t *testing.T) {
 	srv := deviceapitest.New(deviceapitest.Default())
 	c := client(t, srv)
-	dbs, err := c.AppDatabases(t.Context(), "com.example.notes")
+	dbs, err := c.AppDatabasesUser(t.Context(), "com.example.notes", 0)
 	if err != nil || len(dbs) != 1 || dbs[0].Path != "data/databases/notes.db" || dbs[0].Size == 0 {
 		t.Fatalf("%+v %v", dbs, err)
 	}
-	if _, err := c.AppDatabases(t.Context(), "com.example.missing"); deviceapi.Code(err) != "not_found" {
+	if _, err := c.AppDatabasesUser(t.Context(), "com.example.missing", 0); deviceapi.Code(err) != "not_found" {
 		t.Fatal(err)
 	}
-	if _, err := c.AppDatabases(t.Context(), "../etc"); !errors.Is(err, deviceapi.ErrInvalid) {
+	if _, err := c.AppDatabasesUser(t.Context(), "../etc", 0); !errors.Is(err, deviceapi.ErrInvalid) {
 		t.Fatal(err)
 	}
 	srv.Handle("appdata.databases", func(*deviceapitest.Call) (any, error) {
@@ -56,7 +56,7 @@ func TestAppDatabases(t *testing.T) {
 		many = append(many, map[string]any{"path": "/etc/passwd"}, map[string]any{"path": "data/../x"})
 		return map[string]any{"package": "com.example.notes", "databases": many}, nil
 	})
-	dbs, err = c.AppDatabases(t.Context(), "com.example.notes")
+	dbs, err = c.AppDatabasesUser(t.Context(), "com.example.notes", 0)
 	if err != nil || len(dbs) == 0 || len(dbs) > deviceapi.MaxAppDatabases {
 		t.Fatal(len(dbs), err)
 	}
@@ -68,7 +68,7 @@ func TestAppDatabases(t *testing.T) {
 	srv.Handle("appdata.databases", func(*deviceapitest.Call) (any, error) {
 		return map[string]any{"package": "com.example.other", "databases": []any{}}, nil
 	})
-	if _, err := c.AppDatabases(t.Context(), "com.example.notes"); !errors.Is(err, deviceapi.ErrProtocol) {
+	if _, err := c.AppDatabasesUser(t.Context(), "com.example.notes", 0); !errors.Is(err, deviceapi.ErrProtocol) {
 		t.Fatal("reply for another package accepted", err)
 	}
 }

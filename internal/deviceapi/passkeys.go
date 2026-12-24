@@ -117,12 +117,6 @@ func (c *Client) PasskeysSync(ctx context.Context, p Passkeys) (int, error) {
 	return out.Count, err
 }
 
-func (c *Client) PasskeysList(ctx context.Context) ([]Passkey, error) {
-	var out Passkeys
-	err := c.Call(ctx, "passkeys.list", nil, &out)
-	return capSlice(out.Passkeys, maxPasskeys), err
-}
-
 func (c *Client) PasskeyRespond(ctx context.Context, p PasskeyResponse) error {
 	var out struct {
 		Answered bool `json:"answered"`

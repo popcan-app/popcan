@@ -262,16 +262,6 @@ func (c *Client) ContactsList(ctx context.Context, offset, limit int) (ContactsL
 	return DecodeContactsList(raw, limit)
 }
 
-func (c *Client) ContactsReset(ctx context.Context) (int, error) {
-	var out struct {
-		Deleted int `json:"deleted"`
-	}
-	if err := c.Call(ctx, "contacts.reset", nil, &out); err != nil {
-		return 0, err
-	}
-	return max(out.Deleted, 0), nil
-}
-
 func capString(s string) string { return truncate(s, MaxContactString) }
 
 func sanitizeContact(c *Contact) *Contact {

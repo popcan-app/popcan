@@ -42,9 +42,9 @@ func TestNetUIDsAgainstFake(t *testing.T) {
 		t.Fatal(err)
 	}
 	n.SetSubnets("172.30.0.0/16", "169.254.0.0/16")
-	subnets, err := c.NetIsolationSubnets(t.Context())
-	if err != nil || len(subnets) != 2 || subnets[1] != netip.MustParsePrefix("172.30.0.0/16") {
-		t.Fatal(subnets, err)
+	iso, err := c.NetIsolation(t.Context())
+	if err != nil || len(iso.Subnets) != 2 || iso.Subnets[1] != netip.MustParsePrefix("172.30.0.0/16") {
+		t.Fatal(iso, err)
 	}
 	n.Install(deviceapi.NetUID{UID: 10200, Packages: []string{"com.example.tv"}})
 	deadline := time.After(5 * time.Second)
@@ -143,14 +143,15 @@ func FuzzDecodeNetAvailable(f *testing.F) {
 	f.Fuzz(func(t *testing.T, b []byte) { _, _ = deviceapi.DecodeNetAvailable(b) })
 }
 
-func TestDecodeIsolationSubnetsHostile(t *testing.T) {
+func TestDecodeIsolationHostile(t *testing.T) {
 	var b strings.Builder
 	b.WriteString(`{"subnets":["10.1.2.3/8","nonsense","` + strings.Repeat("1", 100) + `","fd00::1/64"`)
 	for i := range 200 {
 		b.WriteString(`,"10.` + strconv.Itoa(i) + `.0.0/16"`)
 	}
 	b.WriteString(`]}`)
-	got, err := deviceapi.DecodeIsolationSubnets([]byte(b.String()))
+	st, err := deviceapi.DecodeIsolation([]byte(b.String()))
+	got := st.Subnets
 	if err != nil || len(got) > deviceapi.MaxSubnets || len(got) == 0 {
 		t.Fatal(len(got), err)
 	}
@@ -162,28 +163,9 @@ func TestDecodeIsolationSubnetsHostile(t *testing.T) {
 	if !slices.Contains(got, netip.MustParsePrefix("10.0.0.0/8")) {
 		t.Fatal(got)
 	}
-	if _, err := deviceapi.DecodeIsolationSubnets([]byte(`{"subnets":7}`)); err == nil {
+	if _, err := deviceapi.DecodeIsolation([]byte(`{"subnets":7}`)); err == nil {
 		t.Fatal("bad shape accepted")
 	}
-}
-
-func FuzzDecodeIsolationSubnets(f *testing.F) {
-	f.Add([]byte(`{"applied":true,"ports":[5555],"subnets":["172.30.0.0/16","169.254.0.0/16","fd00::/64"]}`))
-	f.Add([]byte(`{"subnets":["1.2.3.4/33",""]}`))
-	f.Fuzz(func(t *testing.T, b []byte) {
-		got, err := deviceapi.DecodeIsolationSubnets(b)
-		if err != nil {
-			return
-		}
-		if len(got) > deviceapi.MaxSubnets {
-			t.Fatal("too many")
-		}
-		for _, p := range got {
-			if !p.IsValid() || p != p.Masked() {
-				t.Fatal(p)
-			}
-		}
-	})
 }
 
 func TestDecodeIsolationExtra(t *testing.T) {
@@ -204,6 +186,7 @@ func TestDecodeIsolationExtra(t *testing.T) {
 func FuzzDecodeIsolation(f *testing.F) {
 	f.Add([]byte(`{"subnets":["172.30.0.0/16"],"extraSubnets":["192.168.1.0/24","fd00::/64"]}`))
 	f.Add([]byte(`{"extraSubnets":null}`))
+	f.Add([]byte(`{"subnets":["1.2.3.4/33",""]}`))
 	f.Fuzz(func(t *testing.T, b []byte) {
 		st, err := deviceapi.DecodeIsolation(b)
 		if err != nil {
