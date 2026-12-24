@@ -7,6 +7,8 @@ import (
 	"io"
 	"slices"
 	"strings"
+
+	"github.com/popcan-app/popcan/internal/binder"
 )
 
 type Status string
@@ -37,18 +39,23 @@ type Check struct {
 func Checks() []Check {
 	return []Check{
 		{ID: "binder", Run: func(p Probe) Result {
-			if p.Exists("/dev/binderfs") || p.Exists("/dev/binder") ||
-				moduleLoaded(p, "binder_linux") || moduleLoaded(p, "binder") ||
-				procHas(p, "/proc/devices", "binder") || procHas(p, "/proc/filesystems", "binder") {
-				return Result{Status: OK, Detail: "binder is available"}
+			d, err := binder.Detect(p.ReadFile)
+			switch {
+			case errors.Is(err, binder.ErrPartial):
+				return Result{Status: Fail, Detail: "binder_linux is loaded without hwbinder and vndbinder; run install.sh, then reboot the host"}
+			case err != nil:
+				return Result{Status: Fail, Detail: "this kernel has no binder and no phone can start; run install.sh, which says what this host needs"}
+			case d.Shared():
+				return Result{Status: OK, Detail: "binder is available, one for the whole host: one phone at a time"}
 			}
-			return Result{Status: Fail, Detail: "no binder: load binder_linux (devices=binder,hwbinder,vndbinder) or mount binderfs"}
+			return Result{Status: OK, Detail: "binder is available"}
 		}},
 		{ID: "dma-heap", Run: func(p Probe) Result {
-			if p.Exists("/dev/dma_heap/system") {
-				return Result{Status: OK, Detail: "/dev/dma_heap/system exists"}
+			// The server's container has no such device; /sys shows the host's.
+			if p.Exists("/sys/class/dma_heap/system") || p.Exists("/dev/dma_heap/system") {
+				return Result{Status: OK, Detail: "the host has /dev/dma_heap/system"}
 			}
-			return Result{Status: Warn, Detail: "/dev/dma_heap/system is missing; graphics fall back to slower paths"}
+			return Result{Status: Warn, Detail: "the host has no /dev/dma_heap/system; graphics fall back to slower paths"}
 		}},
 		{ID: "docker", Run: func(p Probe) Result {
 			for _, s := range []string{"/var/run/docker.sock", "/run/podman/podman.sock"} {
@@ -89,20 +96,6 @@ func moduleLoaded(p Probe, name string) bool {
 		}
 	}
 	return p.Exists("/sys/module/" + name)
-}
-
-func procHas(p Probe, path, name string) bool {
-	b, err := p.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	for line := range strings.SplitSeq(string(b), "\n") {
-		f := strings.Fields(line)
-		if len(f) > 0 && f[len(f)-1] == name {
-			return true
-		}
-	}
-	return false
 }
 
 func overcommitAlways(p Probe) bool {

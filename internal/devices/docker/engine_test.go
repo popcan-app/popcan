@@ -356,7 +356,7 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out := []map[string]any{}
 		for _, n := range slices.Sorted(maps.Keys(f.containers)) {
 			c := f.containers[n]
-			if f.labelMatch(c.Config.Labels, q) {
+			if f.labelMatch(c.Config.Labels, q) && (q.Get("all") == "1" || c.Status == "running") {
 				out = append(out, map[string]any{"Id": c.ID, "Labels": c.Config.Labels})
 			}
 		}

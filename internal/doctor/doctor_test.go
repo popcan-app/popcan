@@ -28,8 +28,8 @@ func (f fake) ReadFile(p string) ([]byte, error) {
 
 func TestEvaluate(t *testing.T) {
 	good := fake{
-		paths: map[string]bool{"/dev/binderfs": true, "/dev/dma_heap/system": true, "/var/run/docker.sock": true, "/sys/fs/cgroup/cgroup.controllers": true},
-		files: map[string]string{"/proc/modules": "nft_tproxy 1 0 - Live\n", "/proc/meminfo": "MemTotal: 8388608 kB\nMemAvailable: 8388608 kB\n"},
+		paths: map[string]bool{"/sys/class/dma_heap/system": true, "/var/run/docker.sock": true, "/sys/fs/cgroup/cgroup.controllers": true},
+		files: map[string]string{"/proc/devices": "Character devices:\n511 binder\n", "/proc/modules": "nft_tproxy 1 0 - Live\n", "/proc/meminfo": "MemTotal: 8388608 kB\nMemAvailable: 8388608 kB\n"},
 	}
 	var buf bytes.Buffer
 	if err := Run(context.Background(), good, &buf); err != nil {
@@ -58,6 +58,46 @@ func TestEvaluateBuiltinBinder(t *testing.T) {
 	var buf bytes.Buffer
 	if err := Run(context.Background(), p, &buf); err != nil {
 		t.Fatalf("%v\n%s", err, buf.String())
+	}
+}
+
+func one(t *testing.T, p Probe, id string) Result {
+	t.Helper()
+	for _, r := range Evaluate(p) {
+		if r.ID == id {
+			return r
+		}
+	}
+	t.Fatalf("no check %s", id)
+	return Result{}
+}
+
+func TestBinderIsWhatAPhoneCanStartWith(t *testing.T) {
+	const misc = "261 binder\n262 hwbinder\n263 vndbinder\n"
+	cases := map[string]struct {
+		p    fake
+		want Status
+		says string
+	}{
+		"binderfs":                      {fake{files: map[string]string{"/proc/devices": "Character devices:\n234 binder\n"}}, OK, "available"},
+		"misc devices":                  {fake{files: map[string]string{"/proc/devices": "Character devices:\n 10 misc\n", "/proc/misc": misc}}, OK, "whole host"},
+		"only one misc device":          {fake{files: map[string]string{"/proc/misc": "261 binder\n"}}, Fail, "reboot"},
+		"a module without devices":      {fake{files: map[string]string{"/proc/modules": "binder_linux 200704 0 - Live 0x0\n"}, paths: map[string]bool{"/sys/module/binder_linux": true}}, Fail, "install.sh"},
+		"a file system without devices": {fake{files: map[string]string{"/proc/filesystems": "nodev\tbinder\n"}, paths: map[string]bool{"/dev/binderfs": true, "/dev/binder": true}}, Fail, "install.sh"},
+	}
+	for name, c := range cases {
+		if r := one(t, c.p, "binder"); r.Status != c.want || !strings.Contains(r.Detail, c.says) {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+}
+
+func TestTheDMAHeapIsTheHosts(t *testing.T) {
+	if r := one(t, fake{paths: map[string]bool{"/sys/class/dma_heap/system": true}}, "dma-heap"); r.Status != OK {
+		t.Errorf("a heap the container cannot see in /dev: %+v", r)
+	}
+	if r := one(t, fake{}, "dma-heap"); r.Status != Warn {
+		t.Errorf("no heap: %+v", r)
 	}
 }
 

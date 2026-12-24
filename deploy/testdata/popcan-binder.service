@@ -1,0 +1,12 @@
+[Unit]
+Description=Binder devices for Popcan's phone, for root only
+After=systemd-modules-load.service
+Before=docker.service podman.service podman.socket
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/popcan-binder
+
+[Install]
+WantedBy=multi-user.target

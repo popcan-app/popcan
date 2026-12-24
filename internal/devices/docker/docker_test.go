@@ -17,7 +17,7 @@ const testToken = "pcs_docker_test_token_abcdefghijklmnopqrstuv"
 
 func provider(hs string, mod func(*Config)) *Provider {
 	return New(func(context.Context) Config {
-		c := Config{Socket: hs, Image: "ghcr.io/popcan-app/device:16", SidecarImage: "ghcr.io/popcan-app/popcan:test", ProcDevices: "testdata/proc-devices"}
+		c := Config{Socket: hs, Image: "ghcr.io/popcan-app/device:16", SidecarImage: "ghcr.io/popcan-app/popcan:test", ProcDevices: "testdata/proc-devices", ProcMisc: "testdata/missing"}
 		if mod != nil {
 			mod(&c)
 		}
@@ -498,19 +498,109 @@ func TestImageUpdateAndUsage(t *testing.T) {
 	}
 }
 
-func TestBinderMajor(t *testing.T) {
-	tests := map[string]int{
-		"Character devices:\n511 binder\n":                          511,
-		"Character devices:\n 10 misc\nBlock devices:\n 9 binder\n": 0,
-		"Block devices:\n511 binder\n":                              0,
-		"Character devices:\nx binder\n":                            0,
-		"Character devices:\n99999 binder\n":                        0,
-		"":                                                          0,
+func onMisc(devicesFile, misc string) func(*Config) {
+	return func(c *Config) { c.ProcDevices, c.ProcMisc = devicesFile, misc }
+}
+
+func TestAPhoneGetsTheHostsMiscBinder(t *testing.T) {
+	f, hs := startFake(t)
+	ctx := t.Context()
+	p := provider(hs.URL, onMisc("testdata/proc-devices-debian13", "testdata/proc-misc-debian13"))
+	if _, err := p.Create(ctx, devices.Spec{ID: "dmisc", Name: "Misc", Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+		t.Fatal(err)
 	}
-	for in, want := range tests {
-		got, ok := binderMajor(strings.NewReader(in))
-		if got != want || ok != (want != 0) {
-			t.Fatalf("%q: %d %v", in, got, ok)
+	if err := p.Start(ctx, "dmisc"); err != nil {
+		t.Fatal(err)
+	}
+	old := f.containers["popcan-dmisc"]
+	for _, name := range []string{"binder", "hwbinder", "vndbinder"} {
+		if want := (deviceMapping{PathOnHost: "/dev/popcan-binder/" + name, PathInContainer: "/dev/" + name, CgroupPermissions: "rwm"}); !slices.Contains(old.Config.HostConfig.Devices, want) {
+			t.Fatalf("no %s in %+v", name, old.Config.HostConfig.Devices)
+		}
+	}
+	if rules := old.Config.HostConfig.DeviceCgroupRules; !slices.Equal(rules, []string{"b 7:* rwm", "c 10:261 rwm", "c 10:262 rwm", "c 10:263 rwm"}) {
+		t.Fatal(rules)
+	}
+	for _, d := range f.containers["popcan-dmisc-sidecar"].Config.HostConfig.Devices {
+		t.Fatal("the sidecar got a device", d)
+	}
+	if err := p.Stop(ctx, "dmisc"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.CreateSnapshot(ctx, "dmisc", "one"); err != nil {
+		t.Fatal(err)
+	}
+	if helper := f.created[len(f.created)-1]; helper.Labels[labelRole] != roleHelper || len(helper.HostConfig.Devices)+len(helper.HostConfig.DeviceCgroupRules) != 0 {
+		t.Fatalf("the snapshot helper reaches a device: %+v", helper.HostConfig)
+	}
+	if err := p.Start(ctx, "dmisc"); err != nil {
+		t.Fatal(err)
+	}
+	if f.containers["popcan-dmisc"].ID != old.ID {
+		t.Fatal("recreated although the minors are the same")
+	}
+	if err := p.Stop(ctx, "dmisc"); err != nil {
+		t.Fatal(err)
+	}
+
+	misc := filepath.Join(t.TempDir(), "misc")
+	if err := os.WriteFile(misc, []byte("124 vndbinder\n125 hwbinder\n126 binder\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.requests = nil
+	if err := provider(hs.URL, onMisc("testdata/proc-devices-debian13", misc)).Start(ctx, "dmisc"); err != nil {
+		t.Fatal(err)
+	}
+	now := f.containers["popcan-dmisc"]
+	if now.ID == old.ID || !slices.Contains(now.Config.HostConfig.DeviceCgroupRules, "c 10:126 rwm") || slices.Contains(now.Config.HostConfig.DeviceCgroupRules, "c 10:261 rwm") {
+		t.Fatal("the container keeps the minors of an earlier boot", now.Config.HostConfig.DeviceCgroupRules)
+	}
+	index := func(prefix string) int {
+		return slices.IndexFunc(f.requests, func(r string) bool { return strings.HasPrefix(r, prefix) })
+	}
+	gone, made := index("DELETE /containers/popcan-dmisc"), index("POST /containers/create")
+	if gone < 0 || made < gone {
+		t.Fatal("the new container was made before the old one was gone", f.requests)
+	}
+	if f.volumes["popcan-dmisc-data"] == nil {
+		t.Fatal("the recreated device lost its data")
+	}
+}
+
+func TestTwoPhonesNeverShareOneBinder(t *testing.T) {
+	_, hs := startFake(t)
+	ctx := t.Context()
+	misc := provider(hs.URL, onMisc("testdata/proc-devices-debian13", "testdata/proc-misc-debian13"))
+	other := provider(hs.URL, onMisc("testdata/proc-devices-debian13", "testdata/proc-misc-debian13"))
+	for id, p := range map[string]*Provider{"dfirst": misc, "dother": other} {
+		if _, err := p.Create(ctx, devices.Spec{ID: id, Name: id, Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := misc.Start(ctx, "dfirst"); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Start(ctx, "dother"); !errors.Is(err, devices.ErrState) {
+		t.Fatal("two phones share the binder of the host", err)
+	}
+	if err := misc.Start(ctx, "dfirst"); err != nil {
+		t.Fatal("a running phone is refused for itself", err)
+	}
+	if err := misc.Stop(ctx, "dfirst"); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Start(ctx, "dother"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, hs = startFake(t)
+	binderfs := provider(hs.URL, nil)
+	for _, id := range []string{"done", "dtwo"} {
+		if _, err := binderfs.Create(ctx, devices.Spec{ID: id, Name: id, Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+			t.Fatal(err)
+		}
+		if err := binderfs.Start(ctx, id); err != nil {
+			t.Fatal("each binderfs is an instance of its own", err)
 		}
 	}
 }

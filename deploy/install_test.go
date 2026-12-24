@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/binder"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
@@ -562,6 +564,9 @@ func TestPurgeRemovesWhatTheInstallerWrote(t *testing.T) {
 		"/etc/cron.daily/popcan-clean",
 		"/usr/local/sbin/popcan-logs",
 		"/usr/local/sbin/popcan-clean",
+		"/usr/local/sbin/popcan-binder",
+		"/etc/systemd/system/popcan-binder.service",
+		"/dev/popcan-binder",
 		"/etc/systemd/system/popcan-logs.service",
 		"/etc/systemd/system/popcan-logs.timer",
 		"/etc/systemd/system/popcan-clean.service",
@@ -571,6 +576,169 @@ func TestPurgeRemovesWhatTheInstallerWrote(t *testing.T) {
 			t.Errorf("purge keeps %s", want)
 		}
 	}
+}
+
+const (
+	debianCloud  = "6.12.115+deb13.1-cloud-arm64"
+	debianDevs   = "../internal/devices/docker/testdata/proc-devices-debian13"
+	debianMisc   = "../internal/devices/docker/testdata/proc-misc-debian13"
+	binderfsDevs = "../internal/devices/docker/testdata/proc-devices"
+)
+
+func proc(t *testing.T, devices, misc string) string {
+	t.Helper()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "devices"), devices)
+	write(t, filepath.Join(dir, "misc"), misc)
+	return dir
+}
+
+func TestBinderDriver(t *testing.T) {
+	for want, dir := range map[string]string{
+		"binderfs": proc(t, read(t, binderfsDevs), "200 tun\n"),
+		"misc":     proc(t, read(t, debianDevs), read(t, debianMisc)),
+		"partial":  proc(t, read(t, debianDevs), "261 binder\n200 tun\n"),
+		"none":     proc(t, read(t, debianDevs)+"  9 binder\n", "200 tun\n"),
+	} {
+		if code, out := run(t, "binder_driver", dir); code != 0 || strings.TrimSpace(out) != want {
+			t.Errorf("%s: %d %q", want, code, out)
+		}
+		paths := map[string]string{binder.ProcDevices: "devices", binder.ProcMisc: "misc"}
+		d, err := binder.Detect(func(p string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, paths[p])) })
+		got := map[bool]string{true: "misc", false: "binderfs"}[d.Shared()]
+		switch {
+		case errors.Is(err, binder.ErrPartial):
+			got = "partial"
+		case err != nil:
+			got = "none"
+		}
+		if got != want {
+			t.Errorf("the server reads %s where the installer reads %s", got, want)
+		}
+	}
+	if code, out := run(t, "binder_driver", t.TempDir()); code != 0 || strings.TrimSpace(out) != "none" {
+		t.Errorf("no /proc: %d %q", code, out)
+	}
+}
+
+func TestLoadBinder(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(dir, "driver")
+	write(t, filepath.Join(dir, "bin", "apt-get"), `#!/bin/sh
+echo "APT $*" >&2
+[ "$1" = install ] || exit 0
+[ -z "$AFTER" ] || { echo "$AFTER" >"$STATE"; exit 0; }
+echo "E: Unable to locate package"
+exit 100
+`)
+	if err := os.Chmod(filepath.Join(dir, "bin", "apt-get"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const stubs = `binder_driver() { cat "$STATE"; }
+command() { case "$2" in apt-get) return 0 ;; apk) return 1 ;; esac; }
+dpkg() { echo arm64; }
+uname() { echo "$KERNEL"; }
+is_ubuntu() { [ "$OS" = ubuntu ]; }
+install_binder_nodes() { echo NODES; }
+mountpoint() { return 0; }
+mkdir() { :; }
+modprobe() { [ -n "$LOADS" ] && echo "$LOADS" >"$STATE"; [ -n "$LOADS" ] || { echo "modprobe: FATAL: Module binder_linux not found" >&2; return 1; }; }
+`
+	cases := []struct {
+		name, before, os, kernel, loads, after string
+		code                                   int
+		says, never                            []string
+	}{
+		{"debian loads the module", "none", "debian", "6.12.122+deb13-arm64", "misc", "", 0, []string{"NODES"}, []string{"modules-extra", "APT"}},
+		{"debian's cloud kernel", "none", "debian", debianCloud, "", "", 1, []string{"apt-get install linux-image-arm64", "purge 'linux-image-cloud-*'", "reboot"}, []string{"modules-extra", "APT"}},
+		{"another debian kernel", "none", "debian", "6.12.0-custom", "", "", 1, []string{"6.12.0-custom", "Module binder_linux not found"}, []string{"modules-extra", "APT"}},
+		{"ubuntu gets the package", "none", "ubuntu", "7.0.0-1-generic", "", "binderfs", 0, []string{"linux-modules-extra-7.0.0-1-generic"}, []string{"NODES"}},
+		{"ubuntu says why it cannot", "none", "ubuntu", "7.0.0-1-generic", "", "", 1, []string{"Unable to locate package"}, []string{"NODES"}},
+		{"loaded with one device", "partial", "debian", "6.12.122+deb13-arm64", "", "", 1, []string{"reboot"}, []string{"NODES"}},
+		{"already there", "misc", "debian", "6.12.122+deb13-arm64", "", "", 0, []string{"NODES"}, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			write(t, state, c.before)
+			env := append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"), "STATE="+state, "OS="+c.os, "KERNEL="+c.kernel, "LOADS="+c.loads, "AFTER="+c.after)
+			code, out := runWith(t, env, stubs, "load_binder")
+			if code != c.code {
+				t.Fatalf("exit %d: %s", code, out)
+			}
+			for _, s := range c.says {
+				if !strings.Contains(out, s) {
+					t.Errorf("no %q in %s", s, out)
+				}
+			}
+			for _, s := range c.never {
+				if strings.Contains(out, s) {
+					t.Errorf("%q in %s", s, out)
+				}
+			}
+		})
+	}
+}
+
+func TestOnlyUbuntuHasModulesExtra(t *testing.T) {
+	for release, want := range map[string]int{
+		"ID=ubuntu\nID_LIKE=debian\n":                               0,
+		"ID=linuxmint\nID_LIKE=\"ubuntu debian\"\n":                 0,
+		"PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nID=debian\n": 1,
+		"ID=raspbian\nID_LIKE=debian\n":                             1,
+	} {
+		f := filepath.Join(t.TempDir(), "os-release")
+		write(t, f, release)
+		if code, out := run(t, "is_ubuntu", f); code != want {
+			t.Errorf("%q: %d %s", release, code, out)
+		}
+	}
+}
+
+func TestBinderNodesAreForRootOnly(t *testing.T) {
+	dir := t.TempDir()
+	script, nodes, log := filepath.Join(dir, "popcan-binder"), filepath.Join(dir, "nodes"), filepath.Join(dir, "log")
+	if code, out := run(t, "write_binder_script", script); code != 0 {
+		t.Fatal(out)
+	}
+	write(t, filepath.Join(dir, "bin", "mknod"), "#!/bin/sh\necho \"$@\" >>'"+log+"'\n")
+	if err := os.Chmod(filepath.Join(dir, "bin", "mknod"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	try := func(misc string) (string, error) {
+		_ = os.Remove(log)
+		f := filepath.Join(dir, "misc")
+		write(t, f, misc)
+		cmd := exec.Command(shell(t), script, f, nodes)
+		cmd.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"))
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	for range 2 {
+		if out, err := try(read(t, debianMisc)); err != nil {
+			t.Fatal(err, out)
+		}
+		want := fmt.Sprintf("-m 0666 %[1]s/binder c 10 261\n-m 0666 %[1]s/hwbinder c 10 262\n-m 0666 %[1]s/vndbinder c 10 263\n", nodes)
+		if got := read(t, log); got != want {
+			t.Fatalf("%s, want %s", got, want)
+		}
+		if st, err := os.Stat(nodes); err != nil || st.Mode().Perm() != 0o700 {
+			t.Fatal("the host's users reach the phone's binder", st, err)
+		}
+	}
+	if out, err := try("261 binder\n"); err == nil || !strings.Contains(out, "hwbinder") {
+		t.Fatal("a driver with one device passes", err, out)
+	}
+	if out, err := try("200 tun\n"); err != nil {
+		t.Fatal(err, out)
+	}
+	if _, err := os.Stat(nodes); err == nil {
+		t.Fatal("nodes of an earlier kernel stay")
+	}
+	unit := filepath.Join(dir, "popcan-binder.service")
+	if code, out := run(t, "write_binder_unit", unit); code != 0 {
+		t.Fatal(out)
+	}
+	golden(t, "popcan-binder.service", read(t, unit))
 }
 
 func TestJournaldDropIn(t *testing.T) {

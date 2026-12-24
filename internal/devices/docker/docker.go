@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/binder"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/sidecar"
 )
@@ -65,6 +66,7 @@ type Config struct {
 	Network      string
 	Uplink       string
 	ProcDevices  string
+	ProcMisc     string
 	Self         string
 	SidecarPort  int
 	Log          *slog.Logger
@@ -80,6 +82,7 @@ type Provider struct {
 	mu      sync.Mutex
 	engines map[string]*engine
 	locks   sync.Map
+	shared  sync.Mutex
 }
 
 func New(cfg func(context.Context) Config, now func() time.Time) *Provider {
@@ -101,7 +104,10 @@ func (p *Provider) config(ctx context.Context) (Config, *engine) {
 		c.Uplink = "popcan-uplink"
 	}
 	if c.ProcDevices == "" {
-		c.ProcDevices = "/proc/devices"
+		c.ProcDevices = binder.ProcDevices
+	}
+	if c.ProcMisc == "" {
+		c.ProcMisc = binder.ProcMisc
 	}
 	if c.SidecarPort == 0 {
 		c.SidecarPort = DefaultSidecarPort
@@ -223,20 +229,17 @@ func bootArgs(k devices.Kind) []string {
 	}
 }
 
-func (p *Provider) binder(c Config) (int, error) {
-	f, err := os.Open(c.ProcDevices)
+func (p *Provider) binder(c Config) (binder.Driver, error) {
+	paths := map[string]string{binder.ProcDevices: c.ProcDevices, binder.ProcMisc: c.ProcMisc}
+	d, err := binder.Detect(func(path string) ([]byte, error) { return os.ReadFile(paths[path]) })
 	if err != nil {
-		return 0, devices.ErrUnavailable
+		c.Log.Warn("a phone cannot run on this host", "err", err)
+		return d, devices.ErrUnavailable
 	}
-	defer f.Close()
-	n, ok := binderMajor(f)
-	if !ok {
-		return 0, devices.ErrUnavailable
-	}
-	return n, nil
+	return d, nil
 }
 
-func (p *Provider) androidConfig(c Config, m meta, binder int) containerConfig {
+func (p *Provider) androidConfig(c Config, m meta, driver binder.Driver) containerConfig {
 	cc := containerConfig{Image: c.Image, Cmd: bootArgs(m.Kind), Env: devices.IdentityEnv(m.Identity), Labels: m.labels(roleAndroid)}
 	if len(m.CA) > 0 {
 		cc.Env = append(cc.Env, envCA+"="+string(m.CA))
@@ -253,8 +256,11 @@ func (p *Provider) androidConfig(c Config, m meta, binder int) containerConfig {
 	if m.DMAHeap {
 		hc.Devices = append(hc.Devices, deviceMapping{PathOnHost: "/dev/dma_heap/system", PathInContainer: "/dev/dma_heap/system", CgroupPermissions: "rwm"})
 	}
-	cc.Labels[labelBinder] = strconv.Itoa(binder)
-	hc.DeviceCgroupRules = []string{"b 7:* rwm", "c " + strconv.Itoa(binder) + ":* rwm"}
+	for _, n := range driver.Nodes {
+		hc.Devices = append(hc.Devices, deviceMapping{PathOnHost: n.HostPath(), PathInContainer: n.ContainerPath(), CgroupPermissions: "rwm"})
+	}
+	cc.Labels[labelBinder] = driver.ID()
+	hc.DeviceCgroupRules = append([]string{"b 7:* rwm"}, driver.Rules()...)
 	hc.CgroupnsMode = "private"
 	hc.Mounts = []mount{{Type: "volume", Source: dataVolume(m.ID), Target: "/data"}}
 	hc.NanoCpus = int64(m.Res.CPUMillis) * 1e6
@@ -550,17 +556,18 @@ func tokenArchive(token string) []byte {
 }
 
 func (p *Provider) createContainers(ctx context.Context, c Config, e *engine, m meta, image sidecarImage) error {
-	binder, err := p.binder(c)
+	driver, err := p.binder(c)
 	if err != nil {
 		return err
 	}
-	err = p.createContainerRaw(ctx, e, androidName(m.ID), p.androidConfig(c, m, binder))
+	err = p.createContainerRaw(ctx, e, androidName(m.ID), p.androidConfig(c, m, driver))
 	var ee *engineError
 	if errors.As(err, &ee) && m.DMAHeap && strings.Contains(ee.message, "dma_heap") {
 		m.DMAHeap = false
-		err = p.createContainerRaw(ctx, e, androidName(m.ID), p.androidConfig(c, m, binder))
+		err = p.createContainerRaw(ctx, e, androidName(m.ID), p.androidConfig(c, m, driver))
 	}
 	if err != nil {
+		warnNodes(c, err)
 		return mapErr(err)
 	}
 	if err := p.connectUplink(ctx, c, e, containerInfo{Name: androidName(m.ID)}); err != nil {
@@ -753,18 +760,8 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 	if err := p.ensureSidecar(ctx, c, e, metaFrom(a)); err != nil {
 		return err
 	}
-	err = p.startContainer(ctx, e, androidName(id))
-	var ee *engineError
-	if errors.As(err, &ee) && strings.Contains(ee.message, "dma_heap") {
-		m := metaFrom(a)
-		m.DMAHeap = false
-		if err := p.recreate(ctx, c, e, m, a); err != nil {
-			return err
-		}
-		err = p.startContainer(ctx, e, androidName(id))
-	}
-	if err != nil {
-		return mapErr(err)
+	if err := p.startAndroid(ctx, c, e, a); err != nil {
+		return err
 	}
 	s, err := p.inspect(ctx, e, sidecarName(id))
 	if err != nil {
@@ -782,18 +779,65 @@ func (p *Provider) Start(ctx context.Context, id string) error {
 	return mapErr(p.startContainer(ctx, e, sidecarName(id)))
 }
 
+func (p *Provider) startAndroid(ctx context.Context, c Config, e *engine, a containerInfo) error {
+	m := metaFrom(a)
+	if driver, err := p.binder(c); err == nil && driver.Shared() {
+		p.shared.Lock()
+		defer p.shared.Unlock()
+		if err := p.aloneOnBinder(ctx, c, e, m.ID); err != nil {
+			return err
+		}
+	}
+	err := p.startContainer(ctx, e, androidName(m.ID))
+	var ee *engineError
+	if errors.As(err, &ee) && strings.Contains(ee.message, "dma_heap") {
+		m.DMAHeap = false
+		if err := p.recreate(ctx, c, e, m, a); err != nil {
+			return err
+		}
+		err = p.startContainer(ctx, e, androidName(m.ID))
+	}
+	warnNodes(c, err)
+	return mapErr(err)
+}
+
+// aloneOnBinder refuses to start a phone beside another one, of any server, when the kernel has one binder for the
+// whole host: they would talk to each other's services.
+func (p *Provider) aloneOnBinder(ctx context.Context, c Config, e *engine, id string) error {
+	var running []struct {
+		Labels map[string]string `json:"Labels"`
+	}
+	if err := e.do(ctx, http.MethodGet, "/containers/json", filters(map[string][]string{"label": {labelRole + "=" + roleAndroid}}), nil, &running); err != nil {
+		return mapErr(err)
+	}
+	for _, r := range running {
+		if other := r.Labels[labelDevice]; other != id {
+			c.Log.Warn("another phone runs on this host, whose kernel has one binder for all", "device", id, "other", other)
+			return devices.ErrState
+		}
+	}
+	return nil
+}
+
+func warnNodes(c Config, err error) {
+	var ee *engineError
+	if errors.As(err, &ee) && strings.Contains(ee.message, binder.NodesDir) {
+		c.Log.Warn("the host has no binder nodes in " + binder.NodesDir + "; run install.sh again")
+	}
+}
+
 // refresh recreates a stopped device whose container lacks its current CA or allows
-// another binder major than the kernel has now, on the image it runs (by digest when its
+// other binder devices than the kernel has now, on the image it runs (by digest when its
 // tag has moved since). Volumes are kept.
 func (p *Provider) refresh(ctx context.Context, c Config, e *engine, a containerInfo) (containerInfo, error) {
-	binder, err := p.binder(c)
+	driver, err := p.binder(c)
 	if err != nil {
 		return a, err
 	}
 	m := metaFrom(a)
 	want := c.ca(ctx, m.ID)
 	newCA := len(want) > 0 && a.Config.Labels[labelCA] != caSum(want)
-	newBinder := a.Config.Labels[labelBinder] != strconv.Itoa(binder)
+	newBinder := a.Config.Labels[labelBinder] != driver.ID()
 	if !newCA && !newBinder {
 		return a, nil
 	}

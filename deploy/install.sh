@@ -503,6 +503,136 @@ ensure_alpine_lts() {
 	die "installed linux-lts for binder support; reboot the host and re-run install.sh"
 }
 
+# binder_driver prints what internal/binder reads from the same two files: binderfs, misc (one binder for the whole host), partial or none.
+binder_driver() {
+	proc="${1:-/proc}"
+	if awk '/^Character devices:/ { c = 1; next } /^Block devices:/ { c = 0 } c && $2 == "binder" { f = 1 } END { exit !f }' "$proc/devices" 2>/dev/null; then
+		echo binderfs
+		return
+	fi
+	case "$(awk '$2 == "binder" || $2 == "hwbinder" || $2 == "vndbinder" { n++ } END { print n + 0 }' "$proc/misc" 2>/dev/null)" in
+	3) echo misc ;;
+	1 | 2) echo partial ;;
+	*) echo none ;;
+	esac
+}
+
+is_ubuntu() {
+	(
+		ID="" ID_LIKE=""
+		# shellcheck disable=SC1090
+		. "${1:-/etc/os-release}" 2>/dev/null || true
+		case " $ID $ID_LIKE " in
+		*" ubuntu "*) exit 0 ;;
+		esac
+		exit 1
+	)
+}
+
+is_debian_cloud_kernel() {
+	case "$1" in
+	*deb[0-9]*-cloud-*) return 0 ;;
+	*) return 1 ;;
+	esac
+}
+
+no_binder() {
+	kernel="$(uname -r)"
+	if is_debian_cloud_kernel "$kernel"; then
+		arch="$(dpkg --print-architecture)"
+		die "Debian builds its cloud kernel ($kernel) without binder, which Android needs. Install the standard kernel and remove the cloud one, which GRUB would start first:
+  apt-get install linux-image-$arch
+  apt-get purge 'linux-image-cloud-*' 'linux-image-*-cloud-*'
+then reboot the host and re-run install.sh"
+	fi
+	die "this kernel ($kernel) has no binder; Android needs it (CONFIG_ANDROID_BINDER_IPC or binder_linux)${1:+: $1}"
+}
+
+install_ubuntu_modules() {
+	pkg="linux-modules-extra-$(uname -r)"
+	say "installing $pkg for binder"
+	apt-get update -qq >/dev/null 2>&1 || true
+	out="$(DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y -qq "$pkg" 2>&1)" ||
+		say "apt-get could not install $pkg: $(printf '%s\n' "$out" | tail -n 3)"
+}
+
+load_binder() {
+	err=""
+	if [ "$(binder_driver)" = none ]; then
+		err="$(modprobe binder_linux 2>&1)" || true
+	fi
+	if [ "$(binder_driver)" = none ]; then
+		if command -v apk >/dev/null 2>&1; then
+			ensure_alpine_lts
+		elif command -v apt-get >/dev/null 2>&1 && is_ubuntu; then
+			install_ubuntu_modules
+			err="$(modprobe binder_linux 2>&1)" || true
+		fi
+	fi
+	case "$(binder_driver)" in
+	binderfs)
+		mkdir -p /dev/binderfs
+		mountpoint -q /dev/binderfs || mount -t binder binder /dev/binderfs || true
+		;;
+	misc) install_binder_nodes ;;
+	partial) die "binder_linux was loaded without hwbinder and vndbinder and cannot be unloaded; reboot the host and re-run install.sh" ;;
+	*) no_binder "$err" ;;
+	esac
+}
+
+install_binder_nodes() {
+	mkdir -p /usr/local/sbin
+	write_binder_script /usr/local/sbin/popcan-binder
+	if has_systemd; then
+		write_binder_unit /etc/systemd/system/popcan-binder.service
+		systemctl daemon-reload >/dev/null 2>&1 || true
+		systemctl enable popcan-binder.service >/dev/null 2>&1 || say "could not enable popcan-binder.service: the phone will not start after a reboot"
+	else
+		say "no systemd: run /usr/local/sbin/popcan-binder at every boot, before the container engine starts"
+	fi
+	/usr/local/sbin/popcan-binder || die "could not make the binder devices for the phone"
+}
+
+# A binder without binderfs is one for the whole host and trusts the caller's uid: with /dev/binder at 0666 the host's user 1000 would be Android's system. The phone needs 0666, so its nodes are in a folder only root enters.
+write_binder_script() {
+	cat >"$1" <<'BINDER'
+#!/bin/sh
+set -eu
+misc="${1:-/proc/misc}"
+dir="${2:-/dev/popcan-binder}"
+rm -rf "$dir"
+minor() { awk -v name="$1" '$2 == name { print $1; exit }' "$misc"; }
+[ -n "$(minor binder)" ] || exit 0
+mkdir -m 0700 "$dir"
+for name in binder hwbinder vndbinder; do
+	n="$(minor "$name")"
+	if [ -z "$n" ]; then
+		echo "popcan-binder: binder_linux has no $name" >&2
+		exit 1
+	fi
+	mknod -m 0666 "$dir/$name" c 10 "$n"
+done
+BINDER
+	chmod 0755 "$1"
+}
+
+write_binder_unit() {
+	cat >"$1" <<'UNIT'
+[Unit]
+Description=Binder devices for Popcan's phone, for root only
+After=systemd-modules-load.service
+Before=docker.service podman.service podman.socket
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/popcan-binder
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+}
+
 load_modules() {
 	mkdir -p /etc/modprobe.d /etc/modules-load.d
 	cat >/etc/modprobe.d/popcan.conf <<'CONF'
@@ -520,24 +650,7 @@ SH
 		chmod 0755 /etc/local.d/popcan-binderfs.start
 		rc-update add local default >/dev/null 2>&1 || true
 	fi
-	if ! grep -qw binder /proc/filesystems && ! grep -qw binder /proc/devices; then
-		modprobe binder_linux 2>/dev/null || true
-	fi
-	if ! grep -qw binder /proc/filesystems && ! grep -qw binder /proc/devices; then
-		if command -v apt-get >/dev/null 2>&1; then
-			say "installing linux-modules-extra-$(uname -r) for binder"
-			DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y -qq "linux-modules-extra-$(uname -r)" >/dev/null 2>&1 || true
-			modprobe binder_linux 2>/dev/null || true
-		elif command -v apk >/dev/null 2>&1; then
-			ensure_alpine_lts
-		fi
-	fi
-	if grep -qw binder /proc/filesystems; then
-		mkdir -p /dev/binderfs
-		mountpoint -q /dev/binderfs || mount -t binder binder /dev/binderfs || true
-	fi
-	grep -qw binder /proc/devices ||
-		die "this kernel has no binder; Android needs it (CONFIG_ANDROID_BINDER_IPC or binder_linux)"
+	load_binder
 	if [ ! -d /proc/pressure ] && command -v apk >/dev/null 2>&1; then
 		enable_alpine_psi
 		die "enabled psi=1 on the kernel command line for Android lmkd; reboot the host and re-run install.sh"
@@ -1062,6 +1175,7 @@ install() {
 purge_paths() {
 	printf '%s\n' /etc/modprobe.d/popcan.conf /etc/modules-load.d/popcan.conf \
 		/etc/local.d/popcan-binderfs.start /etc/local.d/popcan-memory.start \
+		/etc/systemd/system/popcan-binder.service /usr/local/sbin/popcan-binder /dev/popcan-binder \
 		/etc/systemd/system/popcan-memory.service /etc/popcan-memory.conf \
 		/etc/periodic/hourly/popcan-logs /etc/periodic/daily/popcan-clean \
 		/etc/cron.hourly/popcan-logs /etc/cron.daily/popcan-clean \
@@ -1085,7 +1199,7 @@ uninstall() {
 		docker image rm "$IMAGE" "$DEVICE_IMAGE" "$AGENTS_IMAGE" "$SHELL_IMAGE" >/dev/null 2>&1 || true
 		[ -x /usr/local/sbin/popcan-memory ] && /usr/local/sbin/popcan-memory stop >/dev/null 2>&1 || true
 		if command -v systemctl >/dev/null 2>&1; then
-			systemctl disable --now popcan-memory.service popcan-logs.timer popcan-clean.timer >/dev/null 2>&1 || true
+			systemctl disable --now popcan-memory.service popcan-binder.service popcan-logs.timer popcan-clean.timer >/dev/null 2>&1 || true
 		fi
 		purge_paths | xargs rm -rf
 		rm -rf "$DATA" "$SWAPFILE_PATH"

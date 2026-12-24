@@ -2288,3 +2288,24 @@ D-5 of the widgets rework plan, left out of it. The runner's half is agents DECI
 - **Phone (207).** A snapshot is the drawing: `state:` actions are in the tree and in `taps`, never in `links`, and no values are sent. The phone presses, gets `done` and asks for the snapshot again. Contracts do not change.
 - **Cards read once more.** An MCP card reads again 1.5 s after a press that was `done` without a run; before, the new drawing would have waited for the read every 15 s.
 - **Tests of modules** draw with the initial values; `testWidget`, `testPage` and `fixture.json` take `state`. The catalogue has `split-bill`.
+
+## 235. A phone on Debian's own kernel, with one binder for the whole host (2026-12-24, amends 224)
+
+Debian builds `binder_linux` without binderfs (`# CONFIG_ANDROID_BINDERFS is not set`, both in 13's 6.12 and in the 7.3 of backports). Its devices are misc devices: they are in `/proc/misc`, not in `/proc/devices`, so the installer stopped and the server answered `ErrUnavailable`, while the doctor saw the module and said `ok`.
+
+- **One test.** `internal/binder` reads both files; the provider starts phones by it and the doctor reports it. The installer has the same rule in shell, and a test compares the two on saved files.
+- **The nodes are for root only.** Android needs `binder`, `hwbinder` and `vndbinder` at 0666: with the kernel's 0600 the image exits with 129. A udev rule that opens `/dev/binder` would give the phone to every user of the host, because this binder is one for all and passes the caller's uid on: the host's user 1000 would be Android's `system`. An engine copies mode and numbers of the host's node, so the mode has to be on the host, but not at that path: `popcan-binder.service` makes the three at 0666 in `/dev/popcan-binder`, a folder of mode 0700, before the engine starts at boot. `/dev/binder` stays at 0600, and no udev rule is needed.
+- **Numbers as in 224.** The label holds `10:<minors>`, since minors are dynamic too; when they differ the old container is removed before the new one is made. For a binderfs the label is unchanged, so no container is recreated by this change.
+- **Never two phones.** On such a kernel `Start` refuses with `ErrState` while the Android container of another device runs on the engine, also one of another server. With binderfs every phone has an instance of its own and nothing changes. The sidecar and the copy helper get no device.
+- **Debian's cloud kernel has no binder at all**, and it is what Debian's cloud images start with. The installer names the packages to install and remove and stops; it does not swap the kernel of the owner's server by itself.
+- **`linux-modules-extra` is Ubuntu's.** It is asked for on Ubuntu and its derivatives only, and apt's error is shown.
+- **`/dev/dma_heap/system`** is looked up in `/sys/class/dma_heap`: the server's container has its own `/dev`, so the doctor warned on every host.
+- **Tried** in a VM with Debian 13 on arm64: Docker 26.1 with kernels 6.12 and 7.3, a phone's boot, a reboot, the load test, `uninstall --purge`. Not tried: amd64, and Podman on Debian.
+
+## 236. A healthy script supervisor is not taken for stuck, and a free lease is not answered as queued (2026-12-24)
+
+Three tests failed now and then in CI. Two had a race of the product behind them.
+
+- **The supervisor of scripts.** When a script's process and the server ended a session at the same moment, the reader of the link had taken the supervisor's `close` but not yet dropped the session, and the server's own close began to wait for another one. None came, and after 10 s the supervisor was taken for stuck and killed, with every script that ran in it ("the script runtime stopped while the script ran"). The session is now dropped in the same step that takes its `close`. Under CPU load the old code lost 7 supervisors in 2400 runs of `TestSkillsAreDrawnAsManyAtOnceAsTheLimitSays` and failed 3 of them, the new code none.
+- **Leases.** `work.Acquire` waits at least 1 ms, and a busy server may take longer to grant a lease nobody holds. The caller was then told to come back in 15 s, though nothing was in its way. It now answers `Queued` only when somebody holds what is asked for, or the phone still has to make a display or a clone.
+- **`TestARevokedTokenStopsItsChat`** revoked the token before the model was asked for the first time, where the chat ends without a request, as it should. The test waits for the request now.

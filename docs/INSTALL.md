@@ -5,11 +5,26 @@ Popcan runs as one container next to the phone it starts on the same Docker host
 ## What the host needs
 
 - Linux on amd64 or arm64 with Docker 24+ or Podman 5+ (on Alpine Linux, the installer sets up lightweight Podman with a Docker-compatible socket at `/var/run/docker.sock` by default; on Debian and Ubuntu, it installs `docker.io` unless `POPCAN_ENGINE=podman` is set).
-- binder in the kernel: built-in `CONFIG_ANDROID_BINDER_IPC=y` / `CONFIG_ANDROID_BINDERFS=y` (present in Alpine's `linux-lts`, which the installer switches to if running `linux-virt`) or the `binder_linux` module (on Ubuntu from `linux-modules-extra-$(uname -r)`, which the installer adds). Without binder Android cannot start; `popcan doctor` says so.
+- binder in the kernel: built-in `CONFIG_ANDROID_BINDER_IPC=y` / `CONFIG_ANDROID_BINDERFS=y` (present in Alpine's `linux-lts`, which the installer switches to if running `linux-virt`) or the `binder_linux` module (on Ubuntu from `linux-modules-extra-$(uname -r)`, which the installer adds; on Debian 13 in the standard kernel, but not in the cloud kernel, see [Debian 13](#debian-13)). Without binder Android cannot start; `popcan doctor` says so.
 - cgroup v2 unified hierarchy (`rc_cgroup_mode="unified"` on Alpine OpenRC), PSI (`/proc/pressure`; `psi=1` on Alpine `linux-lts`, enabled automatically by `install.sh` and `deploy/lima.yaml`), and `nft_tproxy` for UDP routes.
 - At least 2 GiB of RAM for one phone, 4 GiB recommended; at least 10 GB of disk on Alpine and 20 GB on Ubuntu, 20 GB recommended. Extra active displays need more memory, not measured yet. The measurements behind these numbers are in [REQUIREMENTS.md](REQUIREMENTS.md).
 
 Nothing else on the host changes: the phone runs unprivileged with only the capabilities Android needs.
+
+## Debian 13
+
+The phone needs Debian's standard kernel. `uname -r` with `cloud` in it is the cloud kernel, which has no binder; most cloud images start with it. Install the standard one, remove the cloud one (GRUB would go on starting it) and reboot before running the installer:
+
+```bash
+sudo apt-get update
+sudo apt-get install linux-image-$(dpkg --print-architecture)
+sudo apt-get purge 'linux-image-cloud-*' 'linux-image-*-cloud-*'
+sudo reboot
+```
+
+`apt-get` asks whether to remove the running kernel; that is safe once the standard one is installed. The newer kernel from `trixie-backports` works the same way.
+
+Debian's binder has no binderfs, so the whole host shares one: Popcan runs one phone there and refuses to start it while another phone container, of a second Popcan for example, runs on the same Docker. Other software that uses `/dev/binder` on the host, such as Waydroid, cannot run at the same time. If `binder_linux` was loaded before the first install without `hwbinder` and `vndbinder`, the installer asks for a reboot, since the module cannot be unloaded.
 
 ## One command
 
@@ -21,7 +36,7 @@ sudo sh install.sh
 Read the script first; it is short. It
 
 1. configures a container engine when `/var/run/docker.sock` is not already active (Podman on Alpine with OpenRC `cgroups` unified mode, `crun` and `netavark`, or Docker/Podman on Debian and Ubuntu),
-2. ensures binder is active (mounts `/dev/binderfs` or loads `binder_linux`) along with `loop`, `tun`, `fuse`, `nf_tables`, `nft_masq` and `nft_tproxy`, and configures kernel `psi=1` on Alpine `linux-lts`,
+2. ensures binder is active (loads `binder_linux`, mounts `/dev/binderfs` or, on a kernel without binderfs, makes the phone's devices in `/dev/popcan-binder` at every boot) along with `loop`, `tun`, `fuse`, `nf_tables`, `nft_masq` and `nft_tproxy`, and configures kernel `psi=1` on Alpine `linux-lts`,
 3. enables `zram` compressed swap (`POPCAN_ZRAM=auto`, skipped automatically if `zram` or `zswap` compression is already active) and optional SSD/NVMe swapfile (`POPCAN_SWAPFILE`, skipped automatically on rotational HDDs),
 4. caps every log on the host to under 10 MB in total (the container engine's defaults, journald or busybox `syslogd`, the server's and the phone's containers, and an hourly job, `popcan-logs`, that holds `/var/log` to 2 MiB and empties files untouched for 3 days; the arithmetic is in [deploy/README.md](../deploy/README.md)) and installs a daily job (`popcan-clean`) that prunes dangling images after upgrades/migrations and old temporary files,
 5. creates the data directory owned by the image's non-root user (uid 65532), starts the `popcan` server container, prints the setup link (using multi-provider route and interface fallbacks in `detect_host_ip`), runs `popcan doctor`, and pulls the device image and the image skills run in (`ghcr.io/popcan-app/agents`) in the background.

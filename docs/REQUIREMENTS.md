@@ -93,10 +93,11 @@ The device image pull came on top: 48-143 s, depending on the provider's network
 
 ## Kernel
 
-- **Binder (required).** Alpine's `linux-lts` has binderfs built in; the installer moves an Alpine host from `linux-virt` to `linux-lts`, which takes one reboot. Ubuntu's stock kernel has the `binder_linux` module in `linux-modules-extra`, which the installer adds. Without binder Android cannot start.
-- **PSI.** Android's low-memory killer inside the phone reads the host's pressure stall information. Ubuntu enables it by default; on Alpine the installer adds `psi=1` to the kernel command line.
+- **Binder (required).** Alpine's `linux-lts` has binderfs built in; the installer moves an Alpine host from `linux-virt` to `linux-lts`, which takes one reboot. Ubuntu's stock kernel has the `binder_linux` module in `linux-modules-extra`, which the installer adds. Debian 13's standard kernel (`linux-image-amd64` or `-arm64`, 6.12 and the one in backports) has the module too, without binderfs: the installer makes the three devices the phone needs, and such a host can run one phone at a time (DECISIONS 235). **Debian's cloud kernel (`linux-image-cloud-*`, the default of Debian's cloud images and of many VPS) is built without binder**; the installer stops there and names the packages to install and remove, which takes one reboot. Without binder Android cannot start.
+- **PSI.** Android's low-memory killer inside the phone reads the host's pressure stall information. Ubuntu and Debian enable it by default; on Alpine the installer adds `psi=1` to the kernel command line.
 - **cgroup v2.** Every measured host used the unified hierarchy (OpenRC's `rc_cgroup_mode="unified"` on Alpine, set by the installer). On cgroup v1 per-device memory and CPU limits are less precise; the doctor warns.
 - **Also loaded by the installer:** `zram`, `loop`, `tun`, `fuse`, `nf_tables`, `nft_masq`, and `nft_tproxy` (without it UDP routes are off).
+- **Debian 13 was tried, not measured.** Docker 26.1 from the distribution, kernel 6.12 on arm64 in a VM: the installer, a phone's boot, the end-to-end test and a reboot pass. Expect the memory and disk of Ubuntu with Docker. 6.12 has no `/dev/dma_heap/system`, so the doctor warns and the screen stream takes a slower path.
 
 ## zram and swap
 

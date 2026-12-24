@@ -39,7 +39,7 @@ func (s *signIns) SignedInAt(context.Context, string) (time.Time, error) { retur
 func env(t *testing.T) (*apitest.Env, *Service, *signIns, time.Time) {
 	e := apitest.New(t)
 	now := time.Now()
-	svc := New(Options{DB: e.Store.DB, Q: e.Store.Q, DataDir: t.TempDir(), Version: "test", Now: func() time.Time { return now }, Probe: probe{"/dev/binder": ""}, Secrets: []string{"agent.apiKey"}})
+	svc := New(Options{DB: e.Store.DB, Q: e.Store.Q, DataDir: t.TempDir(), Version: "test", Now: func() time.Time { return now }, Probe: probe{"/proc/devices": "Character devices:\n511 binder\n"}, Secrets: []string{"agent.apiKey"}})
 	si := &signIns{at: now}
 	Register(e.API, svc, si, func(context.Context) time.Duration { return 10 * time.Minute })
 	e.Start()
