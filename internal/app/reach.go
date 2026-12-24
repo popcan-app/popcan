@@ -27,12 +27,19 @@ func (a *App) wireReach() {
 		return a.origin(ctx)
 	}, time.Now)
 	reach.Register(a.API, a.reach)
-	a.Settings.Restrict(a.addressesApart)
+	a.Settings.Restrict(a.apart)
 }
 
-// addressesApart keeps published pages under a host of their own, also apart from the one the owner is using right now,
+// apart keeps git over SSH off the port for pages, and published pages under a host of their own, also apart from the one the owner is using right now,
 // where the panel would no longer answer.
-func (a *App) addressesApart(ctx context.Context, key, value string) error {
+func (a *App) apart(ctx context.Context, key, value string) error {
+	if key == "git.port" {
+		at, _ := a.Config.PagesListen()
+		if _, port, _ := net.SplitHostPort(at); port == value {
+			return settings.ErrInvalid
+		}
+		return nil
+	}
 	name := api.NameOf(value)
 	if value == "" || name == "" {
 		return nil

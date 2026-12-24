@@ -1327,6 +1327,7 @@ git_port() {
 	case "$1" in
 	"") docker inspect -f '{{with index .Config.Labels "app.popcan.git-port"}}{{.}}{{end}}' "$NAME" 2>/dev/null || true ;;
 	off) ;;
+	8080 | 8081) die "--git-port $1: the server itself uses this port inside its container; name another" ;;
 	*) valid_port --git-port "$1" ;;
 	esac
 }

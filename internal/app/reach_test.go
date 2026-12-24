@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/reach"
+	"github.com/popcan-app/popcan/internal/settings"
 )
 
 func (d *door) set(cookie *http.Cookie, address, key, value string) int {
@@ -197,13 +200,58 @@ func TestATakenPortForPagesLeavesThePanelUp(t *testing.T) {
 	<-done
 }
 
+type pagesAddr chan string
+
+func (pagesAddr) Enabled(context.Context, slog.Level) bool { return true }
+func (h pagesAddr) WithAttrs([]slog.Attr) slog.Handler     { return h }
+func (h pagesAddr) WithGroup(string) slog.Handler          { return h }
+
+func (h pagesAddr) Handle(_ context.Context, r slog.Record) error {
+	if r.Message == "published pages" {
+		r.Attrs(func(a slog.Attr) bool { h <- a.Value.String(); return false })
+	}
+	return nil
+}
+
 func TestThePortForPagesOpensBesideThePanel(t *testing.T) {
 	t.Parallel()
-	d := openDoor(t)
-	d.a.Config = config.Config{Listen: "127.0.0.1:0"}
+	opened := make(pagesAddr, 1)
+	a, err := Build(t.Context(), config.Config{DataDir: t.TempDir(), Listen: "127.0.0.1:0"}, ":memory:", slog.New(opened))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.Close() })
 	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 	done := make(chan struct{})
-	go func() { d.a.servePages(ctx); close(done) }()
+	go func() { a.servePages(ctx); close(done) }()
+	var addr string
+	select {
+	case addr = <-opened:
+	case <-done:
+		t.Fatal("the port did not open")
+	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/api/v1/session", nil)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusNotFound {
+		t.Error(res.StatusCode)
+	}
 	cancel()
 	<-done
+}
+
+func TestGitStaysOffThePortForPages(t *testing.T) {
+	t.Parallel()
+	d := openDoor(t)
+	d.a.Config = config.Config{Listen: ":8080"}
+	if err := d.a.Settings.Set(t.Context(), "git.port", "8081"); !errors.Is(err, settings.ErrInvalid) {
+		t.Error(err)
+	}
+	if err := d.a.Settings.Set(t.Context(), "git.port", "2223"); err != nil {
+		t.Error(err)
+	}
 }

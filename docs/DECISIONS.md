@@ -2718,6 +2718,7 @@ Decided by the maintainer: outside agents work with JavaScript and TypeScript th
 Decided by the agent; the maintainer may revisit.
 
 - **Published pages get a port of their own, one above the panel's** (8081 beside 8080). Its handler has no way to look at a session, a token or a route of the panel. Telling the two apart by host name on one port was the other way, and there one wrong line in a proxy would show the panel under the name of the pages. No new environment variable: the port follows `POPCAN_LISTEN`. When it is taken, the server warns and the panel runs without it.
+- **Git over SSH may not take the port for pages**, in the panel or with `--git-port`: both would listen inside one container.
 - **The installer publishes it on the panel's address**, also with the next upgrade, since nothing but 404 is there. `--pages-port` names another port or `off` and is remembered in a label. A port somebody else uses is left out and said, as with the port for calls.
 - **The pages address must be `https://` and have another host name than the panel**, not an IP address, because a browser sends one host the same cookies on every port. A name the owner is using at that moment is refused too, or saving it would lock them out. Under this name the panel's port answers 421 to everybody, signed in or not. Webhooks and the check are the exceptions.
 - **The public address must be a full address without a path.** Links and webhooks are built from it.
