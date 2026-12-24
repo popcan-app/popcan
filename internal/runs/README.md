@@ -16,7 +16,7 @@ A run is one call of a skill function by the owner, an API token, an MCP client,
 
 ## Waiting for a sign-in
 
-A run whose skill needs the owner to sign in ends as `waiting` without the phone (DECISIONS 138). `Settle` moves it once: to `continued` with `continuedAs`, the run that goes on, or to `failed`. Finish hooks do not run for `continued`, and `Health` ignores both. `Cancel` works on a waiting run. `Resuming` builds the request that goes on with a run; `runs_resume` uses it too, and it refuses when a step that paid, sent or deleted could run again. `Config.Hide` is applied to steps, logs, results and errors before they are kept.
+A run whose skill needs the owner to sign in ends as `waiting` without the phone (DECISIONS 138). `Settle` moves it once: to `continued` with `continuedAs`, the run that goes on, or to `failed`. Finish hooks hear of a settled run only after all of them heard that it waits, and do not run for `continued`, and `Health` ignores both. `Cancel` works on a waiting run, and on one that is about to wait once that is stored. `Resuming` builds the request that goes on with a run; `runs_resume` uses it too, and it refuses when a step that paid, sent or deleted could run again. `Config.Hide` is applied to steps, logs, results and errors before they are kept.
 
 ## Declared displays and networks
 

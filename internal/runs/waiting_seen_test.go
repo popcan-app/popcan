@@ -87,3 +87,26 @@ func TestARunAboutToWaitIsCancelled(t *testing.T) {
 		t.Fatalf("later: %s %v", got.Status, err)
 	}
 }
+
+func TestASettledRunIsToldAfterItsWaiting(t *testing.T) {
+	t.Parallel()
+	svc, id, free := aboutToWait(t)
+	telling, goOn, told := make(chan struct{}), make(chan struct{}), make(chan string, 2)
+	svc.OnFinish(func(r runs.SkillRun) {
+		if r.Status == runs.StatusWaiting {
+			close(telling)
+			<-goOn
+		}
+		told <- r.Status
+	})
+	free()
+	<-telling
+	_, err := svc.Settle(t.Context(), id, runs.StatusFailed, "no", "")
+	close(goOn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first, second := <-told, <-told; first != runs.StatusWaiting || second != runs.StatusFailed {
+		t.Fatalf("told %s, then %s", first, second)
+	}
+}

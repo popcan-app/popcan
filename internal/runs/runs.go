@@ -188,6 +188,7 @@ type live struct {
 	cancel  context.CancelFunc
 	release func()
 	done    chan struct{}
+	settled []SkillRun
 }
 
 // snapshot is the run as others see it: until it is stored as waiting, nobody can settle it and it still runs.
@@ -574,6 +575,15 @@ func (s *Service) finish(l *live) {
 		f(final)
 	}
 	s.mu.Lock()
+	for len(l.settled) > 0 {
+		r := l.settled[0]
+		l.settled = l.settled[1:]
+		s.mu.Unlock()
+		for _, f := range hooks {
+			f(r)
+		}
+		s.mu.Lock()
+	}
 	delete(s.finishing, final.ID)
 	s.mu.Unlock()
 }
@@ -862,8 +872,15 @@ func (s *Service) Settle(ctx context.Context, id, status, message, continuedAs s
 	r, err := s.Get(ctx, id)
 	if err == nil && status != StatusContinued {
 		s.mu.Lock()
+		l, telling := s.finishing[id]
+		if telling {
+			l.settled = append(l.settled, r)
+		}
 		hooks := slices.Clone(s.finished)
 		s.mu.Unlock()
+		if telling {
+			return r, nil
+		}
 		for _, f := range hooks {
 			f(r)
 		}
