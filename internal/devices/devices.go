@@ -69,6 +69,8 @@ type Snapshot struct {
 	DeviceID string
 	Name     string
 	Created  time.Time
+	// Size is known only right after the copy, and then only when the copier told it; 0 otherwise.
+	Size int64
 }
 
 type Event struct {

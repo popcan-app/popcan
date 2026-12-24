@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -24,6 +25,7 @@ import (
 	"github.com/popcan-app/popcan/internal/binder"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/sidecar"
+	"github.com/popcan-app/popcan/internal/volcopy"
 )
 
 const (
@@ -1048,10 +1050,10 @@ func (p *Provider) stoppedDevice(ctx context.Context, e *engine, id string) erro
 	return nil
 }
 
-func (p *Provider) copyVolume(ctx context.Context, c Config, e *engine, id, from, to string, clean bool) error {
+func (p *Provider) copyVolume(ctx context.Context, c Config, e *engine, id, from, to string, clean bool) (int64, error) {
 	image, err := p.availableSidecar(ctx, c, e, id)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	cmd := []string{"sidecar", "copy"}
 	if clean {
@@ -1071,23 +1073,54 @@ func (p *Provider) copyVolume(ctx context.Context, c Config, e *engine, id, from
 	name := helperName(id)
 	_ = p.removeContainer(ctx, e, name)
 	if err := p.createContainer(ctx, e, name, cc); err != nil {
-		return err
+		return 0, err
 	}
 	defer func() { _ = p.removeContainer(context.WithoutCancel(ctx), e, name) }()
+	path := "/containers/" + url.PathEscape(name)
+	said, attachErr := attach(ctx, e, path, nil)
+	if attachErr == nil {
+		defer said.Close()
+	}
 	if err := p.startContainer(ctx, e, name); err != nil {
-		return mapErr(err)
+		return 0, mapErr(err)
+	}
+	size := make(chan int64, 1)
+	if attachErr == nil {
+		go func() { size <- copied(said) }()
+	} else {
+		size <- 0
 	}
 	var w struct {
 		StatusCode int `json:"StatusCode"`
 	}
-	if err := e.do(ctx, http.MethodPost, "/containers/"+url.PathEscape(name)+"/wait", nil, nil, &w); err != nil {
-		return mapErr(err)
+	if err := e.do(ctx, http.MethodPost, path+"/wait", nil, nil, &w); err != nil {
+		return 0, mapErr(err)
 	}
 	if w.StatusCode != 0 {
 		c.Log.Warn("volume copy failed", "device", id, "status", w.StatusCode)
-		return devices.ErrUnavailable
+		return 0, devices.ErrUnavailable
 	}
-	return nil
+	select {
+	case n := <-size:
+		return n, nil
+	case <-time.After(sizeWait):
+		return 0, nil
+	}
+}
+
+// sizeWait is how long a finished copy waits for the engine to hand over what the copier said.
+const sizeWait = 2 * time.Second
+
+// copied reads what the copier says it did. Its size is only shown, so an answer that cannot be read counts as none.
+func copied(said io.Reader) int64 {
+	pr, pw := io.Pipe()
+	defer pr.Close()
+	go func() { _ = pw.CloseWithError(demux(pw, said)) }()
+	var st volcopy.Stats
+	if json.NewDecoder(io.LimitReader(pr, 4096)).Decode(&st) != nil {
+		return 0
+	}
+	return max(st.Bytes, 0)
 }
 
 func (p *Provider) CreateSnapshot(ctx context.Context, id, name string) (devices.Snapshot, error) {
@@ -1115,7 +1148,7 @@ func (p *Provider) CreateSnapshot(ctx context.Context, id, name string) (devices
 	if err := p.createVolume(ctx, e, vol, labels); err != nil {
 		return devices.Snapshot{}, err
 	}
-	if err := p.copyVolume(ctx, c, e, id, dataVolume(id), vol, false); err != nil {
+	if s.Size, err = p.copyVolume(ctx, c, e, id, dataVolume(id), vol, false); err != nil {
 		_ = p.removeVolume(context.WithoutCancel(ctx), e, vol)
 		return devices.Snapshot{}, err
 	}
@@ -1162,7 +1195,8 @@ func (p *Provider) RestoreSnapshot(ctx context.Context, id, snap string) error {
 	if err := p.stoppedDevice(ctx, e, id); err != nil {
 		return err
 	}
-	return p.copyVolume(ctx, c, e, id, snapVolume(id, snap), dataVolume(id), true)
+	_, err := p.copyVolume(ctx, c, e, id, snapVolume(id, snap), dataVolume(id), true)
+	return err
 }
 
 func (p *Provider) DeleteSnapshot(ctx context.Context, id, snap string) error {
