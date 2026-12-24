@@ -41,7 +41,7 @@ The typed client of the device control protocol, version 1 (`device/docs/PROTOCO
 - `ToJPEG` and `PNGSize` decode device PNGs with a pixel cap (8192²) for the screen stream.
 - `Selector.Validate` enforces the protocol's limits on nested selectors (3 deep, one positional key).
 
-`testdata/device-names.json` holds the methods, events and features of the phone; a test refuses a name here or in the fake that is not in it. With a checkout of `device` beside this repository another test compares it with the protocol package and the phone's Java. After a change there: `go test ./internal/deviceapi -run TestThePhone -update-names`.
+`testdata/device-names.json` holds the methods, events and features of the phone; a test refuses a name here or in the fake that is not in it. With a checkout of `device` beside this repository another test compares it with the protocol package and the phone's Java. Go caches that result and does not notice a change in `device`, so check with `-count=1`; the nightly phone job does. After a change there: `go test ./internal/deviceapi -run TestThePhone -update-names`.
 
 Every decoder has a fuzz target in `fuzz_test.go`. The fake device server for tests and the fake provider is `deviceapitest`.
 

@@ -309,6 +309,9 @@ jobs:
           grep -w binder /proc/devices /proc/misc
       - name: tests with a phone
         run: mise exec go bun -- make it-phone
+      - name: names of the phone
+        if: ${{ !cancelled() }}
+        run: mise exec go -- go test -count=1 ./internal/deviceapi -run '^TestThePhoneAndTheProtocolPackageUseTheSameNames$'
 
   network:
     name: real services
