@@ -248,7 +248,70 @@ cap_docker_logs() {
 	esac
 }
 
+write_kernel_log_script() {
+	cat >"$1" <<'KERNEL'
+#!/bin/sh
+set -eu
+umask 077
+dir="${1:-/var/log/popcan}"
+boot="$(tr -d '-' <"${2:-/proc/sys/kernel/random/boot_id}")"
+max=262144
+head=65536
+now="$dir/kernel.log"
+earlier="$dir/kernel.previous.log"
+mkdir -p "$dir"
+take() {
+	journalctl -q -k -b "$1" -o short-iso --cursor-file="$dir/cursor" >>"$2" 2>/dev/null || true
+	[ "$(wc -c <"$2")" -gt "$max" ] || return 0
+	{
+		head -c "$head" "$2"
+		printf '\n-- cut by popcan-kernel-log --\n'
+		tail -c $((max - head - 64)) "$2"
+	} >"$2.cut"
+	mv "$2.cut" "$2"
+}
+was="$(cat "$dir/boot" 2>/dev/null || true)"
+if [ "$was" != "$boot" ]; then
+	if [ -n "$was" ]; then
+		take "$was" "$now"
+		mv "$now" "$earlier"
+	else
+		take -1 "$earlier"
+	fi
+	rm -f "$dir/cursor"
+	echo "$boot" >"$dir/boot"
+fi
+take "$boot" "$now"
+KERNEL
+	chmod 0755 "$1"
+}
+
+write_kernel_log_unit() {
+	cat >"$1" <<'UNIT'
+[Unit]
+Description=Keep the kernel's log of this boot and the one before for Popcan
+After=systemd-journal-flush.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/popcan-kernel-log
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+}
+
+keep_kernel_log() {
+	mkdir -p /usr/local/sbin
+	write_kernel_log_script /usr/local/sbin/popcan-kernel-log
+	write_kernel_log_unit /etc/systemd/system/popcan-kernel-log.service
+	systemctl daemon-reload >/dev/null 2>&1 || true
+	systemctl enable popcan-kernel-log.service >/dev/null 2>&1 || true
+	/usr/local/sbin/popcan-kernel-log || say "could not keep the kernel's log"
+}
+
 cap_journald() {
+	keep_kernel_log
 	write_journald_caps /etc/systemd/journald.conf.d
 	systemctl restart systemd-journald >/dev/null 2>&1 || true
 	journalctl --vacuum-size=3M --vacuum-time=3d >/dev/null 2>&1 || true
@@ -944,8 +1007,8 @@ write_log_script() {
 logs="${1:-/var/log}"
 budget="${2:-2048}"
 command -v journalctl >/dev/null 2>&1 && journalctl --vacuum-size=3M --vacuum-time=3d >/dev/null 2>&1
-find "$logs" -xdev -type f ! -path "$logs/journal/*" \( -name '*.[0-9]' -o -name '*.[0-9].log' -o -name '*.gz' -o -name '*.xz' -o -name '*.old' \) -delete 2>/dev/null
-find "$logs" -xdev -type f ! -path "$logs/journal/*" ! -name lastlog ! -name faillog -mtime +2 -size +0 2>/dev/null | while IFS= read -r f; do
+find "$logs" -xdev -type f ! -path "$logs/journal/*" ! -path "$logs/popcan/*" \( -name '*.[0-9]' -o -name '*.[0-9].log' -o -name '*.gz' -o -name '*.xz' -o -name '*.old' \) -delete 2>/dev/null
+find "$logs" -xdev -type f ! -path "$logs/journal/*" ! -path "$logs/popcan/*" ! -name lastlog ! -name faillog -mtime +2 -size +0 2>/dev/null | while IFS= read -r f; do
 	: >"$f"
 done
 list="$(mktemp)" || exit 0
@@ -955,6 +1018,7 @@ for keep in 64 0; do
 	[ "$total" -le "$budget" ] && break
 	while IFS='	' read -r kb f; do
 		[ "$total" -le "$budget" ] && break
+		case "$f" in "$logs"/popcan/*) continue ;; esac
 		[ -f "$f" ] || continue
 		now="$(du -k "$f" | cut -f1)"
 		[ "$now" -gt "$keep" ] || continue
@@ -996,13 +1060,16 @@ write_timers() {
 		logs) what="Keep the host's logs within Popcan's caps" when=hourly ;;
 		*) what="Prune Popcan's old images and temporary files" when=daily ;;
 		esac
+		pre=
+		[ "$job" != logs ] || pre="ExecStartPre=-/usr/local/sbin/popcan-kernel-log
+"
 		cat >"$1/popcan-$job.service" <<UNIT
 [Unit]
 Description=$what
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/popcan-$job
+${pre}ExecStart=/usr/local/sbin/popcan-$job
 UNIT
 		cat >"$1/popcan-$job.timer" <<UNIT
 [Unit]
@@ -1186,8 +1253,12 @@ start_server() {
 	git="$2"
 	gid="$3"
 	set -- -d --name "$NAME" --restart unless-stopped -p "$publish" \
-		--log-driver json-file --log-opt "max-size=$LOG_MAX_SIZE" --log-opt "max-file=$LOG_MAX_FILE"
-	[ "${POPCAN_TLS:-0}" = 1 ] && set -- "$@" -p 443:443
+		--log-driver json-file --log-opt "max-size=$LOG_MAX_SIZE" --log-opt "max-file=$LOG_MAX_FILE" \
+		--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m
+	if [ "${POPCAN_TLS:-0}" = 1 ]; then
+		set -- "$@" -p 443:443
+		engine_is_podman && set -- "$@" --sysctl net.ipv4.ip_unprivileged_port_start=443
+	fi
 	[ -n "$git" ] && set -- "$@" -p "$git:$git" --label "app.popcan.git-port=$git"
 	if engine_is_podman && has_podman_sock_service; then
 		set -- "$@" -v /run/podman:/run/podman
@@ -1200,8 +1271,30 @@ start_server() {
 		"$IMAGE" >/dev/null
 }
 
+# foreign_data finds what the server's user does not own. The record of popcan-binder is root's on purpose.
+foreign_data() {
+	find "$DATA/" -xdev ! -user "$UID_NONROOT" ! -path "$DATA/" ! -path "$DATA/lost+found" ! -path "$DATA/binder-nodes" ! -path "$DATA/.binder-nodes.*" "$@"
+}
+
+check_data() {
+	[ -n "$(foreign_data | head -n 1)" ] || return 0
+	[ -f "$DATA/popcan.db" ] && [ ! -L "$DATA/popcan.db" ] ||
+		die "$DATA holds files the server (uid $UID_NONROOT) cannot write, such as $(foreign_data | head -n 1), and no popcan.db, so it may not be Popcan's: move them away or set POPCAN_DATA to another folder"
+	odd="$(foreign_data ! -type d -links +1 | head -n 1)"
+	[ -z "$odd" ] || die "$odd belongs to another user and has a second name elsewhere; the server (uid $UID_NONROOT) cannot write it: copy it or remove it, then run install.sh again"
+}
+
+# repair_data runs while no server does, which could swap a folder for a link to one of the host's.
+repair_data() {
+	n="$(foreign_data | wc -l | tr -d ' ')"
+	[ "$n" != 0 ] || return 0
+	foreign_data -exec chown -h "$UID_NONROOT:$UID_NONROOT" {} + || die "could not give $DATA to the server's user (uid $UID_NONROOT)"
+	say "gave $n files in $DATA to the server's user (uid $UID_NONROOT), which could not write them"
+}
+
 prepare_data() {
 	mkdir -p "$DATA"
+	check_data
 	chown "$UID_NONROOT:$UID_NONROOT" "$DATA"
 	chmod 0700 "$DATA"
 }
@@ -1228,6 +1321,7 @@ install() {
 		say "replacing the running server (data in $DATA stays)"
 		docker rm -f "$NAME" >/dev/null
 	fi
+	repair_data
 	start_server "$publish" "$git" "$gid"
 	docker image prune -f >/dev/null 2>&1 || true
 	setup_link
@@ -1252,12 +1346,14 @@ purge_paths() {
 		/etc/systemd/system/popcan-logs.service /etc/systemd/system/popcan-logs.timer \
 		/etc/systemd/system/popcan-clean.service /etc/systemd/system/popcan-clean.timer \
 		/etc/containers/containers.conf.d/popcan-logs.conf /etc/containers/containers.conf.d/popcan-engine.conf \
-		/etc/systemd/journald.conf.d/popcan.conf
+		/etc/systemd/journald.conf.d/popcan.conf \
+		/etc/systemd/system/popcan-kernel-log.service /usr/local/sbin/popcan-kernel-log /var/log/popcan
 }
 
 uninstall() {
 	purge="${1:-}"
 	docker rm -f "$NAME" >/dev/null 2>&1 || true
+	docker ps -aq --filter label=app.popcan.role=sidecar | xargs -r docker rm -f -v >/dev/null
 	docker ps -aq --filter label=app.popcan.device | xargs -r docker rm -f -v >/dev/null
 	docker ps -aq --filter label=app.popcan.agent | xargs -r docker rm -f -v >/dev/null
 	docker ps -aq --filter label=app.popcan.runner | xargs -r docker rm -f -v >/dev/null
@@ -1268,7 +1364,7 @@ uninstall() {
 		docker image rm "$IMAGE" "$DEVICE_IMAGE" "$AGENTS_IMAGE" "$SHELL_IMAGE" >/dev/null 2>&1 || true
 		[ -x /usr/local/sbin/popcan-memory ] && /usr/local/sbin/popcan-memory stop >/dev/null 2>&1 || true
 		if command -v systemctl >/dev/null 2>&1; then
-			for unit in popcan-memory.service popcan-binder.service popcan-logs.timer popcan-clean.timer; do
+			for unit in popcan-memory.service popcan-binder.service popcan-kernel-log.service popcan-logs.timer popcan-clean.timer; do
 				systemctl disable --now "$unit" >/dev/null 2>&1 || true
 			done
 		fi

@@ -397,8 +397,8 @@ provision:
       logs="${1:-/var/log}"
       budget="${2:-2048}"
       command -v journalctl >/dev/null 2>&1 && journalctl --vacuum-size=3M --vacuum-time=3d >/dev/null 2>&1
-      find "$logs" -xdev -type f ! -path "$logs/journal/*" \( -name '*.[0-9]' -o -name '*.[0-9].log' -o -name '*.gz' -o -name '*.xz' -o -name '*.old' \) -delete 2>/dev/null
-      find "$logs" -xdev -type f ! -path "$logs/journal/*" ! -name lastlog ! -name faillog -mtime +2 -size +0 2>/dev/null | while IFS= read -r f; do
+      find "$logs" -xdev -type f ! -path "$logs/journal/*" ! -path "$logs/popcan/*" \( -name '*.[0-9]' -o -name '*.[0-9].log' -o -name '*.gz' -o -name '*.xz' -o -name '*.old' \) -delete 2>/dev/null
+      find "$logs" -xdev -type f ! -path "$logs/journal/*" ! -path "$logs/popcan/*" ! -name lastlog ! -name faillog -mtime +2 -size +0 2>/dev/null | while IFS= read -r f; do
         : >"$f"
       done
       list="$(mktemp)" || exit 0
@@ -408,6 +408,7 @@ provision:
         [ "$total" -le "$budget" ] && break
         while IFS='	' read -r kb f; do
           [ "$total" -le "$budget" ] && break
+          case "$f" in "$logs"/popcan/*) continue ;; esac
           [ -f "$f" ] || continue
           now="$(du -k "$f" | cut -f1)"
           [ "$now" -gt "$keep" ] || continue

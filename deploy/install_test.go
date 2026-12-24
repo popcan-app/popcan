@@ -422,6 +422,135 @@ func TestServerLogCaps(t *testing.T) {
 	}
 }
 
+func TestServerIsLockedDown(t *testing.T) {
+	got := serverArgs(t, "engine_is_podman() { false; }")
+	for _, want := range []string{"\n--cap-drop\nALL\n", "\n--security-opt\nno-new-privileges\n", "\n--read-only\n", "\n--tmpfs\n/tmp:rw,noexec,nosuid,nodev,size=64m\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("docker run lacks %q:%s", want, got)
+		}
+	}
+	for _, not := range []string{"--privileged", "--cap-add", "--sysctl"} {
+		if strings.Contains(got, not) {
+			t.Errorf("docker run has %s:%s", not, got)
+		}
+	}
+	const port = "\n--sysctl\nnet.ipv4.ip_unprivileged_port_start=443\n"
+	if got := serverArgs(t, "engine_is_podman() { true; }\nPOPCAN_TLS=1"); !strings.Contains(got, port) || !strings.Contains(got, "\n443:443\n") {
+		t.Errorf("without NET_BIND_SERVICE the server cannot listen on 443 on Podman:%s", got)
+	}
+	if got := serverArgs(t, "engine_is_podman() { false; }\nPOPCAN_TLS=1"); strings.Contains(got, "--sysctl") {
+		t.Errorf("Docker sets the sysctl itself:%s", got)
+	}
+}
+
+func TestDockerfileKeepsSQLiteOffTheSmallTmp(t *testing.T) {
+	if !strings.Contains(read(t, "../images/popcan/Dockerfile"), "\nENV POPCAN_DATA=/data SQLITE_TMPDIR=/data\n") {
+		t.Fatal("SQLite sorts and vacuums in /tmp, which holds 64 MiB")
+	}
+	smoke := read(t, "../scripts/image-smoke.sh")
+	if !strings.Contains(smoke, "--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m ") {
+		t.Fatal("the smoke test starts another container than install.sh")
+	}
+}
+
+func dataFolder(t *testing.T, files ...string) ([]string, string) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "it's data")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		write(t, filepath.Join(dir, f), f)
+	}
+	return append(os.Environ(), "POPCAN_DATA="+dir), dir
+}
+
+const mine = `UID_NONROOT="$(id -u)"` + "\n"
+
+func TestDataOfAnotherUser(t *testing.T) {
+	bin := t.TempDir()
+	write(t, filepath.Join(bin, "chown"), "#!/bin/sh\necho \"CHOWN $*\"\n")
+	if err := os.Chmod(filepath.Join(bin, "chown"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	chown := "PATH='" + bin + "':\"$PATH\"\n"
+	t.Run("a new folder", func(t *testing.T) {
+		env := append(os.Environ(), "POPCAN_DATA="+filepath.Join(t.TempDir(), "new"))
+		if code, out := runWith(t, env, chown, "prepare_data"); code != 0 {
+			t.Fatal(code, out)
+		}
+	})
+	t.Run("the server's own", func(t *testing.T) {
+		env, dir := dataFolder(t, "popcan.db", "files/a")
+		if code, out := runWith(t, env, mine+chown, "prepare_data"); code != 0 {
+			t.Fatal(code, out)
+		}
+		if code, out := runWith(t, env, mine+chown, "repair_data"); code != 0 || out != "" {
+			t.Fatal("repaired what is right", code, out)
+		}
+		if st, err := os.Stat(dir); err != nil || st.Mode().Perm() != 0o700 {
+			t.Fatal(st, err)
+		}
+	})
+	t.Run("the record of the binder nodes", func(t *testing.T) {
+		env, _ := dataFolder(t, "binder-nodes")
+		if code, out := runWith(t, env, chown, "prepare_data"); code != 0 {
+			t.Fatal(code, out)
+		}
+		if code, out := runWith(t, env, chown, "repair_data"); code != 0 || out != "" {
+			t.Fatal(code, out)
+		}
+	})
+	t.Run("root's copy of Popcan's data", func(t *testing.T) {
+		env, dir := dataFolder(t, "popcan.db", "files/a", "binder-nodes")
+		if err := os.Symlink("/etc/hosts", filepath.Join(dir, "link")); err != nil {
+			t.Fatal(err)
+		}
+		if code, out := runWith(t, env, chown, "prepare_data"); code != 0 || strings.Contains(out, "popcan.db") {
+			t.Fatal("changed files while the server may run", code, out)
+		}
+		code, out := runWith(t, env, chown, "repair_data")
+		if code != 0 || !strings.Contains(out, "gave 4 files") || !strings.Contains(out, "CHOWN -h 65532:65532 ") {
+			t.Fatal(code, out)
+		}
+		for _, want := range []string{"/popcan.db", "/files", "/files/a", "/link"} {
+			if !strings.Contains(out, dir+want) {
+				t.Errorf("%s stays: %s", want, out)
+			}
+		}
+		if strings.Contains(out, "binder-nodes") || strings.Contains(out, "/etc/hosts") {
+			t.Error(out)
+		}
+	})
+	t.Run("a folder of something else", func(t *testing.T) {
+		env, _ := dataFolder(t, "photos/a.jpg")
+		if code, out := runWith(t, env, chown, "prepare_data"); code != 1 || !strings.Contains(out, "POPCAN_DATA") || strings.Contains(out, "CHOWN") {
+			t.Fatal(code, out)
+		}
+	})
+	t.Run("a second name of a host's file", func(t *testing.T) {
+		env, dir := dataFolder(t, "popcan.db")
+		outside := filepath.Join(t.TempDir(), "secret")
+		write(t, outside, "x")
+		if err := os.Link(outside, filepath.Join(dir, "twin")); err != nil {
+			t.Skip(err)
+		}
+		if code, out := runWith(t, env, chown, "prepare_data"); code != 1 || !strings.Contains(out, "twin") || strings.Contains(out, "CHOWN") {
+			t.Fatal(code, out)
+		}
+	})
+}
+
+func TestDataIsRepairedWhileNoServerRuns(t *testing.T) {
+	src := read(t, "install.sh")
+	_, body, _ := strings.Cut(src, "\ninstall() {\n")
+	body, _, _ = strings.Cut(body, "\n}\n")
+	rm, repair, start := strings.Index(body, `docker rm -f "$NAME"`), strings.Index(body, "repair_data"), strings.Index(body, "start_server ")
+	if rm < 0 || repair < rm || start < repair {
+		t.Fatal("repair_data must come after the old server is gone and before the new one starts", rm, repair, start)
+	}
+}
+
 func serverArgs(t *testing.T, prelude string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -572,10 +701,23 @@ func TestPurgeRemovesWhatTheInstallerWrote(t *testing.T) {
 		"/etc/systemd/system/popcan-logs.timer",
 		"/etc/systemd/system/popcan-clean.service",
 		"/etc/systemd/system/popcan-clean.timer",
+		"/etc/systemd/system/popcan-kernel-log.service",
+		"/usr/local/sbin/popcan-kernel-log",
+		"/var/log/popcan",
 	} {
 		if !slices.Contains(paths, want) {
 			t.Errorf("purge keeps %s", want)
 		}
+	}
+}
+
+func TestTheSidecarGoesBeforeThePhone(t *testing.T) {
+	code, out := runWith(t, nil, `docker() { [ "$1" != ps ] || echo "ASK $*" >&3; }
+xargs() { cat >/dev/null; }
+exec 3>&1`, "uninstall")
+	sidecar, all := strings.Index(out, "label=app.popcan.role=sidecar"), strings.Index(out, "label=app.popcan.device")
+	if code != 0 || sidecar < 0 || sidecar > all {
+		t.Fatal("Podman removes no container whose network another one uses", code, out)
 	}
 }
 
@@ -836,6 +978,92 @@ func TestTheBinderUnitMakesNoOrderingCycle(t *testing.T) {
 	}
 }
 
+func TestKernelLogOfThisBootAndTheOneBefore(t *testing.T) {
+	dir := t.TempDir()
+	script, logs, bootID := filepath.Join(dir, "popcan-kernel-log"), filepath.Join(dir, "logs"), filepath.Join(dir, "boot_id")
+	if code, out := run(t, "write_kernel_log_script", script); code != 0 {
+		t.Fatal(out)
+	}
+	journal := filepath.Join(dir, "journal")
+	write(t, filepath.Join(dir, "bin", "journalctl"), `#!/bin/sh
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-b) boot="$2"; shift ;;
+	--cursor-file=*) cursor="${1#*=}" ;;
+	esac
+	shift
+done
+f="`+journal+`/$boot"
+[ -f "$f" ] || exit 1
+from="$(cat "$cursor" 2>/dev/null || echo 0)"
+tail -c "+$((from + 1))" "$f"
+wc -c <"$f" | tr -d ' ' >"$cursor"
+`)
+	if err := os.Chmod(filepath.Join(dir, "bin", "journalctl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+	keep := func(boot string) {
+		t.Helper()
+		write(t, bootID, boot+"\n")
+		cmd := exec.Command(shell(t), script, logs, bootID)
+		cmd.Env = env
+		if out, err := cmd.CombinedOutput(); err != nil || len(out) != 0 {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	now, earlier := filepath.Join(logs, "kernel.log"), filepath.Join(logs, "kernel.previous.log")
+
+	write(t, filepath.Join(journal, "-1"), "zero dies\n")
+	write(t, filepath.Join(journal, "a1"), "one starts\n")
+	keep("a-1")
+	if read(t, earlier) != "zero dies\n" || read(t, now) != "one starts\n" {
+		t.Fatalf("first run: %q %q", read(t, earlier), read(t, now))
+	}
+	write(t, filepath.Join(journal, "a1"), "one starts\none works\n")
+	keep("a-1")
+	keep("a-1")
+	if got := read(t, now); got != "one starts\none works\n" {
+		t.Fatalf("same boot: %q", got)
+	}
+
+	write(t, filepath.Join(journal, "a1"), "one starts\none works\none panics\n")
+	write(t, filepath.Join(journal, "b2"), "two starts\n")
+	keep("b-2")
+	if read(t, earlier) != "one starts\none works\none panics\n" || read(t, now) != "two starts\n" {
+		t.Fatalf("after a reboot: %q %q", read(t, earlier), read(t, now))
+	}
+
+	if err := os.Remove(filepath.Join(journal, "b2")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(journal, "c3"), "three starts\n"+strings.Repeat("noise noise noise\n", 40<<10)+"three ends\n")
+	keep("c-3")
+	if got := read(t, earlier); got != "two starts\n" {
+		t.Fatalf("the journal lost the boot before, and so did the copy: %q", got)
+	}
+	got := read(t, now)
+	if len(got) > 256<<10 || !strings.HasPrefix(got, "three starts\n") || !strings.HasSuffix(got, "three ends\n") || !strings.Contains(got, "cut by popcan-kernel-log") {
+		t.Fatalf("%d bytes kept", len(got))
+	}
+	if st, err := os.Stat(now); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatal(st, err)
+	}
+}
+
+func TestKernelLogIsKeptBeforeTheJournalIsCut(t *testing.T) {
+	src := read(t, "install.sh")
+	_, body, _ := strings.Cut(src, "\ncap_journald() {\n")
+	if keep, caps := strings.Index(body, "keep_kernel_log"), strings.Index(body, "write_journald_caps"); keep < 0 || keep > caps {
+		t.Fatal("the first install loses the boot before")
+	}
+	unit := filepath.Join(t.TempDir(), "unit")
+	if code, out := run(t, "write_kernel_log_unit", unit); code != 0 {
+		t.Fatal(out)
+	}
+	golden(t, "popcan-kernel-log.service", read(t, unit))
+}
+
 func TestJournaldDropIn(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "journald.conf.d")
 	if code, out := run(t, "write_journald_caps", dir); code != 0 {
@@ -1060,6 +1288,9 @@ func checkLogs(t *testing.T, script string) {
 		fill(t, filepath.Join(logs, name), 10, time.Time{})
 	}
 	fill(t, filepath.Join(logs, "journal/x/system.journal"), 2<<20, old)
+	for _, name := range []string{"kernel.log", "kernel.previous.log"} {
+		fill(t, filepath.Join(logs, "popcan", name), 256<<10, old)
+	}
 	quiet, err := os.Stat(filepath.Join(logs, "docker.log"))
 	if err != nil {
 		t.Fatal(err)
@@ -1091,6 +1322,11 @@ func checkLogs(t *testing.T, script string) {
 	}
 	if b := read(t, filepath.Join(logs, "journal/x/system.journal")); len(b) != 2<<20 {
 		t.Error("the journal was cut by hand")
+	}
+	for _, name := range []string{"kernel.log", "kernel.previous.log"} {
+		if b := read(t, filepath.Join(logs, "popcan", name)); len(b) != 256<<10 {
+			t.Errorf("%s was cut to %d bytes", name, len(b))
+		}
 	}
 	if used := usedKiB(t, logs) - usedKiB(t, filepath.Join(logs, "journal")); used > 2048 {
 		t.Errorf("%d KiB of logs outside the journal, want at most 2048", used)

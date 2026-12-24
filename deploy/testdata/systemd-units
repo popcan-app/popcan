@@ -4,6 +4,7 @@ Description=Keep the host's logs within Popcan's caps
 
 [Service]
 Type=oneshot
+ExecStartPre=-/usr/local/sbin/popcan-kernel-log
 ExecStart=/usr/local/sbin/popcan-logs
 # popcan-logs.timer
 [Unit]

@@ -43,7 +43,8 @@ Read the script first; it is short. It
 2. ensures binder is active (loads `binder_linux`, mounts `/dev/binderfs` or, on a kernel without binderfs, makes the phone's devices in `/dev/popcan-binder` at every boot) along with `loop`, `tun`, `fuse`, `nf_tables`, `nft_masq` and `nft_tproxy`, and configures kernel `psi=1` on Alpine `linux-lts`,
 3. enables `zram` compressed swap (`POPCAN_ZRAM=auto`, skipped automatically if `zram` or `zswap` compression is already active) and optional SSD/NVMe swapfile (`POPCAN_SWAPFILE`, skipped automatically on rotational HDDs),
 4. caps every log on the host to under 10 MB in total (the container engine's defaults, journald or busybox `syslogd`, the server's and the phone's containers, and an hourly job, `popcan-logs`, that holds `/var/log` to 2 MiB and empties files untouched for 3 days; the arithmetic is in [deploy/README.md](../deploy/README.md)) and installs a daily job (`popcan-clean`) that prunes dangling images after upgrades/migrations and old temporary files,
-5. creates the data directory owned by the image's non-root user (uid 65532), starts the `popcan` server container, prints the setup link (using multi-provider route and interface fallbacks in `detect_host_ip`), runs `popcan doctor`, and pulls the device image and the image skills run in (`ghcr.io/popcan-app/agents`) in the background.
+5. keeps the kernel's log of this boot and the one before in `/var/log/popcan` (systemd hosts),
+6. creates the data directory owned by the image's non-root user (uid 65532), gives that user the files in it that another one owns, starts the `popcan` server container without capabilities on a read-only root, prints the setup link (using multi-provider route and interface fallbacks in `detect_host_ip`), runs `popcan doctor`, and pulls the device image and the image skills run in (`ghcr.io/popcan-app/agents`) in the background.
 
 Two variables change where it puts things; everything else is set in the panel:
 
@@ -67,7 +68,7 @@ The panel speaks plain HTTP. Across the internet, either listen on `127.0.0.1:80
 
 ## Upgrade
 
-Run the installer again. It pulls the image, replaces the container and keeps the data directory; the server replaces the phone's sidecar with the new image on its next start, without touching Android.
+Run the installer again. It pulls the image, replaces the container and keeps the data directory; the server replaces the phone's sidecar with the new image on its next start, without touching Android. Only a phone that was made for another boot of the host, whose binder numbers have moved since, is started again with its data.
 
 A server from before 2026-12-14 could run several devices. After the upgrade it runs one phone with the settings of the oldest device, but Android on it starts empty: the old containers (`popcan-<id>`) and their data volumes (`popcan-<id>-data`) stay on the host, running ones included, until you stop and remove them.
 
@@ -80,6 +81,10 @@ services:
     image: ghcr.io/popcan-app/popcan:latest
     restart: unless-stopped
     ports: ["8080:8080"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=64m"]
     group_add: ["${DOCKER_GID:?set DOCKER_GID to the group of /var/run/docker.sock}"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock

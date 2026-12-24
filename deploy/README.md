@@ -26,13 +26,13 @@ Only Ubuntu and its derivatives have `linux-modules-extra-<kernel>`; the install
 
 Every log Popcan's host writes is capped where it is written, and an hourly job (`popcan-logs`: a systemd timer on systemd hosts, else `/etc/periodic/hourly` or `/etc/cron.hourly`) holds the rest of `/var/log` to a budget (DECISIONS 168, 170). A daily job (`popcan-clean`) prunes old images and temporary files.
 
-| Log                                        | Cap                                                                                                                           | Size      |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- | --------- |
-| Popcan's server, the phone and its sidecar | set on each container: `json-file`, `max-size=512k`, `max-file=2` (on Podman one `k8s-file` of 512 KiB)                       | 3 × 1 MiB |
-| copy helper, agents, skill runners         | no log (`none`)                                                                                                               | 0         |
-| Podman events (`/run`, in memory)          | `events_logfile_max_size = "1m"`                                                                                              | 1 MiB     |
-| journald (systemd hosts)                   | `/etc/systemd/journald.conf.d/popcan.conf`: `SystemMaxUse=3M`, `RuntimeMaxUse=3M`, files of 1 MiB, `MaxRetentionSec=3day`     | 3 MiB     |
-| everything else in `/var/log`              | `popcan-logs`, hourly: a budget of 2 MiB for all files together, `syslog`, `kern.log`, `auth.log`, `wtmp` and `btmp` included | 2 MiB     |
+| Log                                        | Cap                                                                                                                                      | Size      |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Popcan's server, the phone and its sidecar | set on each container: `json-file`, `max-size=512k`, `max-file=2` (on Podman one `k8s-file` of 512 KiB)                                  | 3 × 1 MiB |
+| copy helper, agents, skill runners         | no log (`none`)                                                                                                                          | 0         |
+| Podman events (`/run`, in memory)          | `events_logfile_max_size = "1m"`                                                                                                         | 1 MiB     |
+| journald (systemd hosts)                   | `/etc/systemd/journald.conf.d/popcan.conf`: `SystemMaxUse=3M`, `RuntimeMaxUse=3M`, files of 1 MiB, `MaxRetentionSec=3day`                | 3 MiB     |
+| everything else in `/var/log`              | `popcan-logs`, hourly: a budget of 2 MiB for all files together, `syslog`, `kern.log`, `auth.log`, `wtmp`, `btmp` and `popcan/` included | 2 MiB     |
 
 `popcan-logs` deletes rotated files (`*.1`, `*.gz`, `*.old`, ...), empties in place every file untouched for 3 days, and then, largest first, cuts text logs to their newest 64 KiB and empties other files until the whole of `/var/log` outside the journal fits 2 MiB; if cutting is not enough, it empties text logs too. Files are emptied or cut in place, never deleted, so a daemon that holds one open keeps writing to it and its space comes back. `lastlog` and `faillog` (indexed by user, a few KiB) and the journal (capped by journald) are left alone. Busybox `syslogd` on Alpine rotates at 200 KiB with one older file (`-s 200 -b 1`, busybox's default size), inside the same budget.
 
@@ -55,6 +55,25 @@ Docker is restarted only when no container runs. When it does not come back, the
 
 The containers of a phone created before these caps keep their old log settings until they are made again (the sidecar on its next image update); running the installer again recreates the server.
 
+## The server's container is locked down
+
+`install.sh` starts the server with no capability (`--cap-drop ALL`), `no-new-privileges` and a read-only root. It can write to two places:
+
+- `/data`, the data directory. SQLite sorts and vacuums there too (`SQLITE_TMPDIR` in the image), since a large database does not fit in memory.
+- `/tmp`, a tmpfs of 64 MiB without `exec`: what a type check, a test of a skill or an OpenVPN tunnel needs for a moment.
+
+The engine's socket stays the one powerful thing it holds: whoever controls it controls the host. No option here changes that; it is what starting a phone needs.
+
+With `POPCAN_TLS=1` on Podman the container also gets `net.ipv4.ip_unprivileged_port_start=443`, because the server is no root and Podman, unlike Docker, does not let it listen on 443 otherwise. Running the installer again gives an existing server all of this. `scripts/image-smoke.sh` starts every built image the same way.
+
+## The data directory belongs to the server's user
+
+Before it changes anything, the installer looks for files in the data directory that the server's user (uid 65532) does not own, for example after a copy made as root. In a folder with a `popcan.db` it gives them to that user, after the old server is gone and before the new one starts, without following links. It stops, with the name of a file, when the folder has no `popcan.db`, which may mean a wrong `POPCAN_DATA`, or when such a file has a second name somewhere else on the disk. `binder-nodes` stays root's.
+
+## The kernel's log outlives the journal's cap
+
+3 MiB of journal can be gone within hours, with it the reason of a crash. On hosts with systemd `popcan-kernel-log` copies what the kernel said to `/var/log/popcan/kernel.log`, at boot and every hour before the journal is cut, and at the next boot finishes that file from the journal and keeps it as `kernel.previous.log`. Each holds up to 256 KiB, the first 64 KiB of the boot and the newest rest. They count in the 2 MiB of `/var/log`, but `popcan-logs` never cuts them, so the arithmetic above does not change. After a sudden power cut the file ends with the last line the journal had written to the disk. Alpine has no journal; there the kernel writes to `/var/log/messages`.
+
 ## The Lima VM is small
 
 - Alpine's cloud image with `linux-lts` and `linux-firmware-none` (a VM needs no firmware), Podman, `crun`, `netavark`, `nftables` and what `popcan-memory` uses. No containerd, no `git` or `curl`, no documentation: `-doc` packages are removed and `/usr/share/{man,doc,info}` emptied at each boot, with the apk caches. A VM provisioned before this swaps its firmware for `linux-firmware-none` and drops the `git` and `curl` Popcan used to install, once (`/etc/popcan-slim` marks it done).
@@ -64,4 +83,4 @@ The containers of a phone created before these caps keep their old log settings 
 
 ## Tests
 
-`go test ./deploy` sources a copy of `install.sh` without its last line (`main "$@"`), so it defines the functions and runs nothing, and checks them against files in a temporary directory with stubs for `docker`, `dockerd`, `podman`, `journalctl` and `fstrim`: which binder it finds in saved `/proc` files, always the same as the server, what it does without one and the nodes it makes, the `daemon.json` merge (cases, golden files and a property test over generated objects), when `cap_docker_logs` merges, validates, restarts, puts the file back or stops, which caps `cap_logs` picks per engine and init system, the log options and engine mounts of the server's `docker run`, what `uninstall --purge` removes and that it stops every unit on a host that lacks one of them, that `systemd-analyze` (where there is one) finds no ordering cycle with `popcan-binder.service`, the journald and Podman drop-ins, `podman-sock` with its loop, which it also runs against a socket that Podman replaces, and the systemd units (golden files in `testdata/`, rewritten with `-update`), the `syslogd` options, and the log budget and cleanup jobs. It checks `lima.yaml` too: no mounts, the provision script parses, the caps, the one-time slimming and the probes are there, and its own jobs behave like the installer's. Booting the VM and running the installer on a host are steps of [docs/RELEASE.md](../docs/RELEASE.md).
+`go test ./deploy` sources a copy of `install.sh` without its last line (`main "$@"`), so it defines the functions and runs nothing, and checks them against files in a temporary directory with stubs for `docker`, `dockerd`, `podman`, `journalctl` and `fstrim`: which binder it finds in saved `/proc` files, always the same as the server, what it does without one and the nodes it makes, the `daemon.json` merge (cases, golden files and a property test over generated objects), when `cap_docker_logs` merges, validates, restarts, puts the file back or stops, which caps `cap_logs` picks per engine and init system, the log options, the lockdown and the engine mounts of the server's `docker run`, whose files `prepare_data` and `repair_data` accept, repair or refuse, what `popcan-kernel-log` keeps over boots with a stubbed journal, what `uninstall --purge` removes and that it stops every unit on a host that lacks one of them, that `systemd-analyze` (where there is one) finds no ordering cycle with `popcan-binder.service`, the journald and Podman drop-ins, `podman-sock` with its loop, which it also runs against a socket that Podman replaces, and the systemd units (golden files in `testdata/`, rewritten with `-update`), the `syslogd` options, and the log budget and cleanup jobs. It checks `lima.yaml` too: no mounts, the provision script parses, the caps, the one-time slimming and the probes are there, and its own jobs behave like the installer's. Booting the VM and running the installer on a host are steps of [docs/RELEASE.md](../docs/RELEASE.md).
