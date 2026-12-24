@@ -40,6 +40,10 @@ func (s *Server) Raw(scope string, h http.HandlerFunc) http.Handler {
 			http.Error(w, liteRefusal, http.StatusForbidden)
 			return
 		}
+		if scope == "" && p.Kind != "owner" {
+			http.Error(w, "only the owner's own session can do this", http.StatusForbidden)
+			return
+		}
 		if scope != "" && !p.Can(scope) {
 			http.Error(w, "token lacks scope "+scope, http.StatusForbidden)
 			return
