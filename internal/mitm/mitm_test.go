@@ -48,16 +48,17 @@ func newRig(t *testing.T, decrypt bool, opts ...func(*Proxy)) *rig {
 		OrigDst: func(net.Conn) (string, error) { return target, nil },
 		Owner:   func(net.Conn) Owner { return Owner{UID: 10123, Package: "com.example.shop", Decrypting: true} },
 		Decide: func(c Conn) traffic.Decision {
-			if r.pins.Pinned(c.Package, c.Host) {
-				return traffic.Decision{Reason: "pinned"}
+			if why := r.pins.Reason(c.Package, c.PinHost()); why != "" {
+				return traffic.Decision{Reason: why}
 			}
 			return traffic.Decision{Decrypt: decrypt, Reason: "test"}
 		},
-		CA:     ca,
-		Roots:  upstreamRoots,
-		Record: func(f traffic.Flow) { r.flows <- f },
-		Alert:  func(c Conn, a uint8) { r.pins.Alert(c.Package, c.Host, a) },
-		Closed: func(c Conn) { r.pins.Closed(c.Package, c.Host) },
+		CA:       ca,
+		Roots:    upstreamRoots,
+		Record:   func(f traffic.Flow) { r.flows <- f },
+		Alert:    func(c Conn, a uint8) { r.pins.Alert(c.Package, c.PinHost(), a) },
+		Closed:   func(c Conn) { r.pins.Closed(c.Package, c.PinHost()) },
+		Upstream: func(c Conn) { r.pins.Upstream(c.Package, c.PinHost()) },
 	}
 	for _, o := range opts {
 		o(r.proxy)

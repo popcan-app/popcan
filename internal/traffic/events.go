@@ -22,6 +22,8 @@ type Alert struct {
 	Host    string `json:"host"`
 	Code    uint8  `json:"code"`
 	Closed  bool   `json:"closed,omitempty"`
+	// Upstream is set when the server, not the app, refused the decrypted connection.
+	Upstream bool `json:"upstream,omitempty"`
 }
 
 type DNSQuery struct {

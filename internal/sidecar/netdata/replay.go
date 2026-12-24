@@ -39,7 +39,7 @@ func (p *Plane) Replay(ctx context.Context, req traffic.ReplayRequest) (traffic.
 	if !slices.Contains(pkgs, req.Package) {
 		return traffic.Flow{}, traffic.ErrReplayRefused
 	}
-	if !p.decrypt(st, pkgs, req.Host).Decrypt {
+	if !p.decrypt(st, pkgs, traffic.PinHost(req.Host, req.Dst)).Decrypt {
 		return traffic.Flow{}, ErrReplayAgain
 	}
 	if !p.acquire(p.replays) {

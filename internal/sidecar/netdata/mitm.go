@@ -2,6 +2,7 @@ package netdata
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -37,8 +38,8 @@ func (p *Plane) decrypt(st *state, pkgs []string, host string) traffic.Decision 
 		if !ok {
 			return traffic.Decision{Reason: "policy"}
 		}
-		if st.pins[[2]string{pkg, host}] || p.pinning.Pinned(pkg, host) {
-			return traffic.Decision{Reason: "pinned"}
+		if why := cmp.Or(st.pins[[2]string{pkg, host}], p.pinning.Reason(pkg, host)); why != "" {
+			return traffic.Decision{Reason: why}
 		}
 		if mode == traffic.Always {
 			continue
@@ -105,13 +106,11 @@ func (p *Plane) handleMitm(hctx context.Context, c net.Conn) {
 				mc.host = mc2.Host
 				mc.mu.Unlock()
 			}
-			d := p.decrypt(st, pkgs, mc2.Host)
-			if d.Decrypt {
-				if decrypting = p.acquire(p.decrypts); !decrypting {
-					return traffic.Decision{Reason: netplan.ReasonBusy}
-				}
-			}
-			return d
+			return p.decrypt(st, pkgs, mc2.PinHost())
+		},
+		Slot: func() bool {
+			decrypting = p.acquire(p.decrypts)
+			return decrypting
 		},
 		CA:    st.ca,
 		Roots: p.o.Roots,
@@ -153,15 +152,21 @@ func (p *Plane) handleMitm(hctx context.Context, c net.Conn) {
 		},
 		Alert: func(mc2 mitm.Conn, alert uint8) {
 			for _, pkg := range pkgs {
-				p.pinning.Alert(pkg, mc2.Host, alert)
+				p.pinning.Alert(pkg, mc2.PinHost(), alert)
 			}
-			p.o.Emit(traffic.Event{Alert: &traffic.Alert{Package: first(pkgs), UID: uid, Host: mc2.Host, Code: alert}})
+			p.o.Emit(traffic.Event{Alert: &traffic.Alert{Package: first(pkgs), UID: uid, Host: mc2.PinHost(), Code: alert}})
 		},
 		Closed: func(mc2 mitm.Conn) {
 			for _, pkg := range pkgs {
-				p.pinning.Closed(pkg, mc2.Host)
+				p.pinning.Closed(pkg, mc2.PinHost())
 			}
-			p.o.Emit(traffic.Event{Alert: &traffic.Alert{Package: first(pkgs), UID: uid, Host: mc2.Host, Closed: true}})
+			p.o.Emit(traffic.Event{Alert: &traffic.Alert{Package: first(pkgs), UID: uid, Host: mc2.PinHost(), Closed: true}})
+		},
+		Upstream: func(mc2 mitm.Conn) {
+			for _, pkg := range pkgs {
+				p.pinning.Upstream(pkg, mc2.PinHost())
+			}
+			p.o.Emit(traffic.Event{Alert: &traffic.Alert{Package: first(pkgs), UID: uid, Host: mc2.PinHost(), Upstream: true}})
 		},
 		Timeout: 30 * time.Second,
 	}

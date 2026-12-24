@@ -786,7 +786,16 @@ func (a *Applier) Ingest(ev traffic.Event) {
 		n.RecordDNS(*ev.DNS)
 	case ev.Alert != nil:
 		al := ev.Alert
-		if al.Closed && n.Pins.Closed(al.Package, al.Host) || !al.Closed && n.Pins.Alert(al.Package, al.Host, al.Code) {
+		var pinned bool
+		switch {
+		case al.Upstream:
+			pinned = n.Pins.Upstream(al.Package, al.Host)
+		case al.Closed:
+			pinned = n.Pins.Closed(al.Package, al.Host)
+		default:
+			pinned = n.Pins.Alert(al.Package, al.Host, al.Code)
+		}
+		if pinned {
 			a.Kick()
 		}
 	case ev.Health != nil:

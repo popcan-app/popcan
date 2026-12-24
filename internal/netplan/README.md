@@ -52,6 +52,10 @@ Guarantees:
 
 - Deterministic: equal input gives byte-equal `Encode(plan.Sidecar)` and equal device calls, whatever the order of
   slices or maps in `Input`. Duplicate policies, windows (the latest end wins) and pins are merged.
+- One entry does not decide about the rest. Pins without a usable host or app are left out, and so are policies and
+  windows whose app is no package; of more than `MaxPins` pins the newest stay, of more than `MaxWindows` windows those
+  that end last. Leaving one out changes only what is decrypted, never where an app may go. Rules, exits and app exits
+  are not dropped this way: a plan with a bad one is refused.
 - Two DNS listeners. The route's `dns` port (7313) and the steering port (7311) always differ (`Validate` refuses equal
   listener ports): routed apps' lookups reach the first, direct apps' lookups the second, and a UDP query carries
   nothing else that tells the two apart.

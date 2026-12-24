@@ -2547,3 +2547,15 @@ Decided by the agent; the maintainer may revisit.
 - **A proxy elsewhere needs the public address, not a list of proxies.** When a request comes to the `https://` address the owner set, it is secure whatever the headers say. Its visitors count as one.
 - **Where the engine hides addresses** (a VM's port forwarding, IPv6 through Docker's userland proxy) strangers also arrive from the gateway. They can then name any address, so only the bound for everybody holds there, and whoever names none shares one count.
 - **`setup-link` and `recover-link` open the database and nothing else.** They used to build the whole server.
+
+## 257. A connection that cannot be decrypted passes through and says so (2026-12-24, amends 117, 124, 150)
+
+Decided by the agent; the maintainer may revisit.
+
+- **HTTP/2 is not intercepted.** An app whose ALPN list has no `http/1.1` is passed through at its first connection, reason `protocol`. Intercepting HTTP/2 would mean a second proxy with its own streams, limits and trailers for the few apps that never speak HTTP/1.1.
+- **A server that refuses Popcan counts like an app that does.** Two TLS refusals within ten minutes, an unknown authority and a wanted client certificate included, pass the host through for that app, reason `upstream`. The app then checks the server itself, as it would without Popcan. Resets, timeouts and hang-ups do not count, since a bad network would switch capture off for good.
+- **The record tells the reasons apart.** `pinned` is the app's refusal, `upstream` the server's, `protocol` and `name` are ours. The list of pins has the same `reason`, and the owner clears both kinds the same way.
+- **A pin has one spelling.** Lower case, no final dot, and the destination address when the app named no usable host. An address may serve several names; the pin still holds for one app only.
+- **A plan leaves out what only concerns decryption, and nothing else.** An odd or surplus pin or window costs that one entry. A rule or an exit that cannot be read still refuses the plan, because leaving it out could open a way the owner closed.
+- **The server's gate knows the declared exits.** It takes the exits the approved declarations come to at that moment, before the plan is sent, and drops them when the declaration, the exit or the owner's choice changes, also while no phone is connected.
+- **Not covered**: a server that ends an HTTP/1.1 connection without a TLS alert, and an app without an ALPN list that speaks something else than HTTP.

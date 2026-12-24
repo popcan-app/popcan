@@ -136,6 +136,7 @@ type Window struct {
 type Pin struct {
 	Package string `json:"package"`
 	Host    string `json:"host"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 type Decrypt struct {
@@ -431,7 +432,8 @@ func (m *Mitm) validate() error {
 	clear(seen)
 	for _, p := range m.Pins {
 		k := p.Package + " " + p.Host
-		if !validAppTarget(p.Package) || len(p.Host) > 253 || !hostRe.MatchString(p.Host) || seen[k] {
+		if !validAppTarget(p.Package) || p.Host == "" || traffic.PinHost(p.Host, "") != p.Host || seen[k] ||
+			(p.Reason != "" && p.Reason != traffic.ReasonUpstream) {
 			return ErrConfig
 		}
 		seen[k] = true

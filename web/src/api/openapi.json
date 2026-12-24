@@ -3335,7 +3335,7 @@
             "type": "string"
           },
           "pinned": {
-            "description": "Hosts the app refused our certificate for; their traffic passes through undecrypted",
+            "description": "Hosts whose traffic passes through undecrypted, because the app refused our certificate or the server refused our connection",
             "items": {
               "type": "string"
             },
@@ -15076,6 +15076,14 @@
           "package": {
             "type": "string"
           },
+          "reason": {
+            "description": "pinned: the app refused our certificate; upstream: the server refused Popcan's connection",
+            "enum": [
+              "pinned",
+              "upstream"
+            ],
+            "type": "string"
+          },
           "since": {
             "format": "date-time",
             "type": "string"
@@ -15084,7 +15092,8 @@
         "required": [
           "package",
           "host",
-          "since"
+          "since",
+          "reason"
         ],
         "type": "object"
       },

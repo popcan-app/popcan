@@ -227,8 +227,10 @@ func (p *Policies) Decide(pkg, host string) Decision {
 	if !ap.Consent {
 		return Decision{Reason: "consent"}
 	}
-	if p.pinned != nil && p.pinned.Pinned(pkg, host) {
-		return Decision{Reason: "pinned"}
+	if p.pinned != nil {
+		if why := p.pinned.Reason(pkg, host); why != "" {
+			return Decision{Reason: why}
+		}
 	}
 	if ap.Mode == Always {
 		return Decision{Decrypt: true, Reason: "always"}

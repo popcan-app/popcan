@@ -9,6 +9,14 @@ that check the chain after the handshake, like OkHttp's `CertificatePinner`, do 
 connection is recorded as a decrypted flow with the error `client-closed`. A client that sent anything, an HTTP/2
 preface included, or that kept the connection idle longer is not evidence. It keeps no state beyond one connection.
 
+A connection the proxy cannot decrypt passes through untouched, and its flow says so with `decrypted` false and a reason:
+`protocol` when the app's ALPN list has no `http/1.1` (an app that speaks only HTTP/2; HTTP/2 is never intercepted),
+`name` when no certificate can be made for the name the app asked for, `busy` when `Slot` gives no slot, and whatever
+`Decide` answers (`pinned`, `upstream`, `policy`, ...). `Slot` is asked last, so only decrypted connections hold one.
+`Upstream` reports a server that refused the connection opened in the app's place: a TLS alert, a certificate the roots
+do not cover, no common version, or a client certificate it wants. Resets, timeouts and hang-ups are not reported.
+Evidence is kept under `Conn.PinHost()`, the name or, without one, the destination address (DECISIONS 257).
+
 The head of every decrypted request and response (start line and headers) is at most 64 KiB; bodies are not limited. A
 larger request is answered 431 without reaching the server, a larger response ends the connection, and the flow has the
 error `header-size`.

@@ -1,6 +1,7 @@
 package netdata
 
 import (
+	"cmp"
 	"context"
 	"crypto/x509"
 	"errors"
@@ -80,7 +81,7 @@ type state struct {
 	never   map[string]bool
 	all     bool
 	windows map[string]time.Time
-	pins    map[[2]string]bool
+	pins    map[[2]string]string
 	exitDNS map[string][]netip.Addr
 	system  []netip.Addr
 	policy  string
@@ -201,10 +202,10 @@ const pinConfirm = time.Minute
 func (p *Plane) dropPins(prev, st *state) {
 	for _, pin := range p.pinning.List() {
 		k := [2]string{pin.Package, pin.Host}
-		if st.pins[k] {
+		if st.pins[k] != "" {
 			continue
 		}
-		dropped := prev != nil && prev.pins[k]
+		dropped := prev != nil && prev.pins[k] != ""
 		if dropped || p.now().Sub(pin.Since) >= pinConfirm {
 			p.pinning.Forget(pin.Package, pin.Host)
 		}
@@ -221,7 +222,7 @@ func missingErr(m []string) string {
 func (p *Plane) build(s *netplan.Sidecar) (*state, error) {
 	st := &state{
 		cfg: s, ix: netplan.NewIndex(s), allow: newSuffixSet(s.DNS.Allow),
-		decrypt: map[string]traffic.Mode{}, never: map[string]bool{}, windows: map[string]time.Time{}, pins: map[[2]string]bool{},
+		decrypt: map[string]traffic.Mode{}, never: map[string]bool{}, windows: map[string]time.Time{}, pins: map[[2]string]string{},
 		exitDNS: map[string][]netip.Addr{}, system: readResolvConf(p.o.ResolvConf),
 	}
 	st.egress, _ = netip.ParseAddrPort(s.Egress.Addr)
@@ -251,7 +252,7 @@ func (p *Plane) build(s *netplan.Sidecar) (*state, error) {
 		st.windows[w.Package] = w.Until
 	}
 	for _, pin := range s.Mitm.Pins {
-		st.pins[[2]string{pin.Package, pin.Host}] = true
+		st.pins[[2]string{pin.Package, pin.Host}] = cmp.Or(pin.Reason, traffic.ReasonPinned)
 	}
 	for _, e := range s.DNS.ExitDNS {
 		for _, sv := range e.Servers {

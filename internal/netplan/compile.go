@@ -377,12 +377,52 @@ func compileDNS(in Input) DNS {
 	return d
 }
 
+func compilePins(in []traffic.Pin) []Pin {
+	in = slices.Clone(in)
+	slices.SortFunc(in, func(a, b traffic.Pin) int {
+		return cmp.Or(b.Since.Compare(a.Since), cmp.Compare(a.Package, b.Package), cmp.Compare(a.Host, b.Host), cmp.Compare(a.Reason, b.Reason))
+	})
+	out := []Pin{}
+	seen := map[[2]string]bool{}
+	for _, p := range in {
+		host := traffic.PinHost(p.Host, "")
+		k := [2]string{p.Package, host}
+		if len(out) == MaxPins || host == "" || !validAppTarget(p.Package) || seen[k] {
+			continue
+		}
+		seen[k] = true
+		pin := Pin{Package: p.Package, Host: host}
+		if p.Reason == traffic.ReasonUpstream {
+			pin.Reason = p.Reason
+		}
+		out = append(out, pin)
+	}
+	slices.SortFunc(out, func(a, b Pin) int { return cmp.Or(cmp.Compare(a.Package, b.Package), cmp.Compare(a.Host, b.Host)) })
+	return out
+}
+
+// newestWindows are the windows of at most MaxWindows apps, those that end last.
+func newestWindows(in []traffic.Window) []traffic.Window {
+	in = slices.Clone(in)
+	slices.SortFunc(in, func(a, b traffic.Window) int {
+		return cmp.Or(b.Until.Compare(a.Until), cmp.Compare(a.Package, b.Package))
+	})
+	apps := map[string]bool{}
+	return slices.DeleteFunc(in, func(w traffic.Window) bool {
+		if !validAppTarget(w.Package) || !apps[w.Package] && len(apps) == MaxWindows {
+			return true
+		}
+		apps[w.Package] = true
+		return false
+	})
+}
+
 func compileMitm(in Input) (Mitm, []MitmWindow, map[string]bool) {
 	m := Mitm{Apps: []Decrypt{}, Windows: []Window{}, Pins: []Pin{}}
 	modes := map[string]traffic.Mode{}
 	off := map[string]bool{}
 	for _, ap := range in.Policies {
-		if ap.Default {
+		if ap.Default || !validAppTarget(ap.Package) {
 			continue
 		}
 		if ap.Consent && (ap.Mode == traffic.Always || ap.Mode == traffic.Task) {
@@ -412,7 +452,7 @@ func compileMitm(in Input) (Mitm, []MitmWindow, map[string]bool) {
 	until := map[string]time.Time{}
 	bareUntil := map[string]time.Time{}
 	limit := in.Now.Add(MaxWindow)
-	for _, w := range in.Windows {
+	for _, w := range newestWindows(in.Windows) {
 		_, own := modes[w.Package]
 		if !own && !off[w.Package] {
 			if base, user, ok := deviceapi.ParseAppTarget(w.Package); ok && user > 0 {
@@ -441,14 +481,7 @@ func compileMitm(in Input) (Mitm, []MitmWindow, map[string]bool) {
 		windows = append(windows, MitmWindow{Packages: []string{pkg}, DurationMs: u.Sub(in.Now).Milliseconds()})
 	}
 	slices.SortFunc(windows, func(a, b MitmWindow) int { return cmp.Compare(a.Packages[0], b.Packages[0]) })
-	pins := map[Pin]bool{}
-	for _, p := range in.Pins {
-		if !pins[Pin{Package: p.Package, Host: p.Host}] {
-			pins[Pin{Package: p.Package, Host: p.Host}] = true
-			m.Pins = append(m.Pins, Pin{Package: p.Package, Host: p.Host})
-		}
-	}
-	slices.SortFunc(m.Pins, func(a, b Pin) int { return cmp.Or(cmp.Compare(a.Package, b.Package), cmp.Compare(a.Host, b.Host)) })
+	m.Pins = compilePins(in.Pins)
 	if len(m.Apps) > 0 || len(m.Windows) > 0 || m.Default != "" {
 		m.CertPEM, m.KeyPEM = in.CertPEM, in.KeyPEM
 	}

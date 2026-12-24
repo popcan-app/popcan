@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,19 +34,26 @@ type Conn struct {
 	ALPN       []string
 }
 
+// PinHost is the name evidence against decrypting this connection is kept under.
+func (c Conn) PinHost() string { return traffic.PinHost(c.Host, c.Dst) }
+
 type Proxy struct {
 	OrigDst func(net.Conn) (string, error)
 	Owner   func(net.Conn) Owner
 	Decide  func(Conn) traffic.Decision
-	CA      *traffic.CA
-	Roots   *x509.CertPool
-	Dial    func(ctx context.Context, addr string) (net.Conn, error)
-	Record  func(traffic.Flow)
-	Alert   func(c Conn, alert uint8)
-	Closed  func(c Conn)
-	Self    func(dst string) bool
-	Log     *slog.Logger
-	Timeout time.Duration
+	// Slot is asked right before a connection is decrypted; one without a slot passes through.
+	Slot   func() bool
+	CA     *traffic.CA
+	Roots  *x509.CertPool
+	Dial   func(ctx context.Context, addr string) (net.Conn, error)
+	Record func(traffic.Flow)
+	Alert  func(c Conn, alert uint8)
+	Closed func(c Conn)
+	// Upstream hears of a server that refused the connection opened in the app's place.
+	Upstream func(c Conn)
+	Self     func(dst string) bool
+	Log      *slog.Logger
+	Timeout  time.Duration
 }
 
 func (p *Proxy) Serve(ln net.Listener) error {
@@ -125,13 +133,53 @@ func (p *Proxy) handle(raw net.Conn) {
 	if herr == nil {
 		d = p.Decide(c)
 	}
+	var leaf *tls.Certificate
+	if d.Decrypt = d.Decrypt && p.CA != nil; d.Decrypt {
+		if leaf, d.Reason, err = p.prepare(c, d.Reason); err != nil {
+			flow.Reason, flow.Decrypted, flow.Error = d.Reason, true, "leaf"
+			p.finish(&flow)
+			return
+		}
+	}
 	flow.Reason = d.Reason
-	if !d.Decrypt || p.CA == nil {
+	if leaf == nil {
 		p.splice(client, &flow)
 		return
 	}
 	flow.Decrypted = true
-	p.intercept(client, c, &flow)
+	p.intercept(client, c, leaf, &flow)
+}
+
+const (
+	ReasonProtocol = "protocol"
+	ReasonName     = "name"
+	ReasonBusy     = "busy"
+)
+
+// prepare returns the certificate for the app, or none and the reason why the connection has to pass through.
+func (p *Proxy) prepare(c Conn, reason string) (*tls.Certificate, string, error) {
+	if len(c.ALPN) > 0 && !slices.Contains(c.ALPN, "http/1.1") {
+		return nil, ReasonProtocol, nil
+	}
+	leaf, err := p.CA.Leaf(c.name())
+	if errors.Is(err, traffic.ErrCA) {
+		return nil, ReasonName, nil
+	}
+	if err != nil {
+		return nil, reason, err
+	}
+	if p.Slot != nil && !p.Slot() {
+		return nil, ReasonBusy, nil
+	}
+	return leaf, reason, nil
+}
+
+func (c Conn) name() string {
+	if c.Host != "" {
+		return c.Host
+	}
+	h, _, _ := net.SplitHostPort(c.Dst)
+	return h
 }
 
 func peekHello(br *bufio.Reader) (traffic.Hello, error) {
@@ -216,20 +264,22 @@ func clientAlert(err error) (uint8, bool) {
 	return a, ok
 }
 
-func (p *Proxy) intercept(client net.Conn, c Conn, f *traffic.Flow) {
-	name := c.Host
-	if name == "" {
-		name, _, _ = net.SplitHostPort(c.Dst)
+// refusedUpstream tells a TLS refusal from a broken connection: resets, timeouts and hang-ups happen for many reasons.
+func refusedUpstream(err error) bool {
+	s := err.Error()
+	return strings.HasPrefix(s, "tls: ") || strings.HasPrefix(s, "remote error: tls: ")
+}
+
+func (p *Proxy) refused(c Conn) {
+	if p.Upstream != nil {
+		p.Upstream(c)
 	}
-	leaf, err := p.CA.Leaf(name)
-	if err != nil {
-		f.Error = "leaf"
-		p.finish(f)
-		return
-	}
+}
+
+func (p *Proxy) intercept(client net.Conn, c Conn, leaf *tls.Certificate, f *traffic.Flow) {
 	ts := tls.Server(client, &tls.Config{Certificates: []tls.Certificate{*leaf}, NextProtos: []string{"http/1.1"}, MinVersion: tls.VersionTLS12})
 	hctx, cancel := context.WithTimeout(context.Background(), p.timeout())
-	err = ts.HandshakeContext(hctx)
+	err := ts.HandshakeContext(hctx)
 	cancel()
 	if err != nil {
 		if a, ok := clientAlert(err); ok && p.Alert != nil {
@@ -258,17 +308,20 @@ func (p *Proxy) intercept(client net.Conn, c Conn, f *traffic.Flow) {
 		p.finish(f)
 		return
 	}
-	us := tls.Client(raw, &tls.Config{ServerName: name, RootCAs: p.Roots, NextProtos: []string{"http/1.1"}, MinVersion: tls.VersionTLS12})
+	us := tls.Client(raw, &tls.Config{ServerName: c.name(), RootCAs: p.Roots, NextProtos: []string{"http/1.1"}, MinVersion: tls.VersionTLS12})
 	err = us.HandshakeContext(ctx)
 	cancel()
 	if err != nil {
 		_ = raw.Close()
+		if refusedUpstream(err) {
+			p.refused(c)
+		}
 		f.Error = "upstream-handshake"
 		p.finish(f)
 		return
 	}
 	defer func() { _ = us.Close() }()
-	p.http(first, us, *f)
+	p.http(first, us, c, *f)
 }
 
 const silentClose = 2 * time.Second
@@ -378,7 +431,7 @@ func (h *headReader) fail(code string) string {
 	return "header-size"
 }
 
-func (p *Proxy) http(client, up net.Conn, base traffic.Flow) {
+func (p *Proxy) http(client, up net.Conn, c Conn, base traffic.Flow) {
 	ch, uh := &headReader{r: client}, &headReader{r: up}
 	cr, ur := bufio.NewReader(ch), bufio.NewReader(uh)
 	for {
@@ -413,6 +466,9 @@ func (p *Proxy) http(client, up net.Conn, base traffic.Flow) {
 		uh.begin(ur.Buffered())
 		resp, err := http.ReadResponse(ur, req)
 		if err != nil {
+			if strings.HasSuffix(err.Error(), "tls: certificate required") {
+				p.refused(c)
+			}
 			f.Error = uh.fail("upstream-read")
 			p.finish(&f)
 			return
