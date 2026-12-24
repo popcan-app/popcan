@@ -117,7 +117,7 @@ func (q *Queries) BackupFail(ctx context.Context, arg BackupFailParams) error {
 }
 
 const backupFailedBefore = `-- name: BackupFailedBefore :many
-SELECT id FROM backups WHERE status = 'failed' AND created_at < ? ORDER BY created_at, id LIMIT 100
+SELECT id FROM backups WHERE status = 'failed' AND error NOT IN ('damaged', 'newer') AND created_at < ? ORDER BY created_at, id LIMIT 100
 `
 
 func (q *Queries) BackupFailedBefore(ctx context.Context, createdAt int64) ([]string, error) {
@@ -485,4 +485,31 @@ func (q *Queries) BackupTotals(ctx context.Context) (BackupTotalsRow, error) {
 	var i BackupTotalsRow
 	err := row.Scan(&i.N, &i.Bytes)
 	return i, err
+}
+
+const backupUnread = `-- name: BackupUnread :many
+SELECT id FROM backups WHERE status = 'failed' AND error IN ('damaged', 'newer') ORDER BY created_at, id LIMIT ?
+`
+
+func (q *Queries) BackupUnread(ctx context.Context, limit int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, backupUnread, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

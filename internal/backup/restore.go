@@ -138,7 +138,9 @@ func restoreCode(err error) string {
 	case errors.Is(err, ErrKey):
 		return "key"
 	case errors.Is(err, ErrArchive), errors.Is(err, ErrTooLarge):
-		return "damaged"
+		return codeDamaged
+	case errors.Is(err, ErrNewer):
+		return codeNewer
 	}
 	return "failed"
 }
@@ -193,9 +195,12 @@ func (s *Service) run(ctx context.Context, p plan, devs Devices, report func(n, 
 	}
 	res := BackupRestore{ID: p.it.ID, NeedsRestart: true}
 	if len(m.Devices) > 0 {
-		if devs == nil {
-			res.DevicesSkipped = true
-		} else if err := devs.Restore(ctx, m.Devices); err != nil {
+		refs, err := taken(ctx, devs, m)
+		own := ownSnapshot(m.Devices, refs)
+		if res.DevicesSkipped = err == nil && len(own) == 0; len(own) > 0 {
+			err = devs.Restore(ctx, own)
+		}
+		if err != nil {
 			_ = os.RemoveAll(s.staging())
 			return BackupRestore{}, err
 		}

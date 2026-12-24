@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -46,7 +47,7 @@ func TestCreateListRestore(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(data, "skills", "a.md"), []byte("skill"), 0o600)
 	_ = os.WriteFile(filepath.Join(data, "skills", ".git", "HEAD"), []byte("ref"), 0o600)
 	_ = os.Symlink("/etc/passwd", filepath.Join(data, "skills", "link"))
-	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: "pixel-b", Size: 2}, {Device: "pixel-a", Size: 1}}}
+	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: "pixel-b", Size: 2}, {Device: fleet.PhoneID, Size: 1}}}
 	svc.SetDevices(devs)
 	if _, err := st.DB.ExecContext(ctx, "INSERT INTO settings (key, value, updated_at) VALUES ('server.name', 'before', 1)"); err != nil {
 		t.Fatal(err)
@@ -64,7 +65,7 @@ func TestCreateListRestore(t *testing.T) {
 	if err != nil || it.Status != "done" || it.Size == 0 {
 		t.Fatalf("%+v %v", it, err)
 	}
-	if strings.Join(it.Parts, ",") != "database,stash-key,skills,devices" || it.Devices[0].Device != "pixel-a" {
+	if strings.Join(it.Parts, ",") != "database,stash-key,skills,devices" || it.Devices[0].Device != fleet.PhoneID {
 		t.Fatalf("parts %v devices %v", it.Parts, it.Devices)
 	}
 	if info, err := os.Stat(svc.file(it.ID)); err != nil || info.Mode().Perm() != 0o600 {
@@ -259,6 +260,7 @@ var sqliteHead = []byte("SQLite format 3\x00rest")
 
 func TestExtractRejects(t *testing.T) {
 	good, _ := json.Marshal(Manifest{Format: 1, ID: "bk_x"})
+	newer, _ := json.Marshal(Manifest{Format: Format + 1, ID: "bk_x"})
 	tests := []struct {
 		name  string
 		files map[string][]byte
@@ -271,6 +273,7 @@ func TestExtractRejects(t *testing.T) {
 		{"unknown", map[string][]byte{"other": {1}}, []string{"other"}, ErrArchive},
 		{"skills escape", map[string][]byte{"skills/../../x": {1}}, []string{"skills/../../x"}, ErrArchive},
 		{"duplicate", map[string][]byte{"popcan.db": sqliteHead}, []string{"popcan.db", "popcan.db"}, ErrArchive},
+		{"newer", map[string][]byte{"later/x": {1}, "manifest.json": newer}, []string{"later/x", "manifest.json"}, ErrNewer},
 		{"no manifest", map[string][]byte{"popcan.db": sqliteHead}, []string{"popcan.db"}, ErrArchive},
 		{"not sqlite", map[string][]byte{"manifest.json": good, "popcan.db": []byte("nope, not sqlite at all")}, []string{"manifest.json", "popcan.db"}, ErrArchive},
 		{"too many", map[string][]byte{"skills/a": {1}, "skills/b": {1}, "skills/c": {1}}, []string{"skills/a", "skills/b", "skills/c"}, ErrTooLarge},

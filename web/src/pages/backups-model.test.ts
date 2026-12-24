@@ -7,6 +7,7 @@ import {
   contentId,
   contentName,
   contentReason,
+  failureOf,
   holds,
   kindOf,
   labelOf,
@@ -42,6 +43,12 @@ const items = [
   }),
   b({ id: "bk_bad", trigger: "before-update", status: "failed", phoneOnly: true, label: "image" }),
 ]
+
+test("a backup that is not done says why when its file is at fault", () => {
+  expect(
+    ["damaged", "newer", "interrupted", undefined].map((error) => failureOf(b({ status: "failed", error }))),
+  ).toEqual(["damaged", "newer", "failed", "failed"])
+})
 
 describe("backups model", () => {
   test("rows are the server, then the phone when snapshots exist", () => {

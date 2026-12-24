@@ -2482,3 +2482,14 @@ From the review of 250. Decided by the agent; the maintainer may revisit.
 - **An image with a tag that is not Popcan's is never removed in a clean-up.** Without force Docker still removes an image by its id when it has one tag and digests of the same repository, and the tag goes too. That could be the owner's `node:22-bookworm-slim`, or the release he would go back to. So the image of an old release that was installed by its tag stays until the owner removes it.
 - **`popcan-server.service` skips only a missing container.** `podman container exists` answers 1 for that and 125 for an error, and systemd took both as a reason to stay down.
 - **Seen in a VM on arm64**, Debian 13 with Podman 5.4 and Docker 26.1: the old server came back after a port that was taken, and on Podman after a file that could not change its owner, a hang-up and a kill; the unit started the server once a failing Podman worked again.
+
+## 252. A restore takes only the phone's own snapshot, and an archive that cannot be read says why (2026-12-24, amends 243, 249)
+
+From the review of 249. Decided by the agent; the maintainer may revisit.
+
+- **A full restore checks the snapshot as the list does.** 249 did not believe the manifest for the row, but the restore still handed all its snapshots to the phone, so a file from elsewhere could replace the phone with a snapshot the owner made for something else. Only the one the phone has under this backup's name counts now.
+- **A snapshot that is gone does not stop the server part.** The result says that the phone was not restored. A phone that cannot be asked still fails the restore, since asking again may help. A manifest from before there was one phone that names several devices restores none of them; it used to put each onto the same phone in turn.
+- **A damaged archive stays listed for as long as its file does.** Its row was pruned after 30 days and the file stayed, so the next start read it in full again. Only the owner deletes the file: it may be the last copy he has. It is read again when its size or time changes.
+- **Only what was read counts as damaged.** An error of the disk, or an engine that does not tell the snapshots, leaves no row, and the folder is looked at again after a minute, ten minutes and an hour. An archive with a newer format says `newer`; it is read at every start, since nothing in its file changes when Popcan is updated.
+- **The owner's cards keep the ids of presses out of `structuredContent`.** Some clients show it to the model. It now has numbered ids and `canPress: false`; the card gets the real ones in `_meta`, as long skill diffs do (`Card.Brief`).
+- **Correction to 249**: a widget's snapshot, and `widget_show` for tokens and agents, number the ids only while a value in the widget is hidden from the caller, as 243 decided. With nothing hidden the hash tells nothing the caller cannot read. `home-widgets`, module pages and `page_show` always number them.

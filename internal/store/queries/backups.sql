@@ -36,7 +36,10 @@ SELECT * FROM backups WHERE status = 'done' AND pinned = 0 AND device = sqlc.arg
 SELECT DISTINCT device FROM backups WHERE status = 'done' AND pinned = 0 ORDER BY device LIMIT 1000;
 
 -- name: BackupFailedBefore :many
-SELECT id FROM backups WHERE status = 'failed' AND created_at < ? ORDER BY created_at, id LIMIT 100;
+SELECT id FROM backups WHERE status = 'failed' AND error NOT IN ('damaged', 'newer') AND created_at < ? ORDER BY created_at, id LIMIT 100;
+
+-- name: BackupUnread :many
+SELECT id FROM backups WHERE status = 'failed' AND error IN ('damaged', 'newer') ORDER BY created_at, id LIMIT ?;
 
 -- name: BackupLastScheduled :one
 SELECT CAST(COALESCE(MAX(created_at), 0) AS INTEGER) FROM backups WHERE trigger = 'schedule';

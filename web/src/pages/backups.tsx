@@ -52,6 +52,7 @@ import {
   contentId,
   contentName,
   contentReason,
+  failureOf,
   kindOf,
   labelOf,
   newestContents,
@@ -103,7 +104,7 @@ function Contents({ backup }: { backup: BackupItem }) {
 function entry(b: BackupItem, row: string): BackupEntry {
   return {
     id: b.id,
-    device: b.status === "failed" ? t("backups.row.failed") : labelText(labelOf(b, row)),
+    device: b.status === "failed" ? t(`backups.row.${failureOf(b)}`) : labelText(labelOf(b, row)),
     name: b.parts.map(partName).join(" · "),
     kind: kindOf(b),
     takenAt: b.created * 1000,

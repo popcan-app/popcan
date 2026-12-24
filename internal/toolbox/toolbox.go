@@ -134,7 +134,8 @@ type Image struct {
 type Card struct {
 	Name string
 	Data json.RawMessage
-	// Brief goes to a client in place of Data, which then travels where no model reads it. For data too long for a model.
+	// Brief goes to a client in place of Data, which then travels where no model reads it. For data too long for a model
+	// or not meant for one.
 	Brief json.RawMessage
 	// Private makes what only the card may see, never the model or the stored chat. It runs when a client shows the card.
 	Private func(ctx context.Context) map[string]any

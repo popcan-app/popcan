@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -14,6 +15,9 @@ type FakeDevices struct {
 	Dropped  [][]BackupDeviceSnapshot
 	Single   []string
 	Err      error
+	// TakenErr is a phone that cannot be asked, Gone one whose snapshots were deleted.
+	TakenErr error
+	Gone     bool
 	Hold     chan struct{}
 }
 
@@ -61,8 +65,8 @@ func (f *FakeDevices) Drop(_ context.Context, snaps []BackupDeviceSnapshot) erro
 func (f *FakeDevices) Taken(_ context.Context, backupID string) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.Err != nil {
-		return nil, f.Err
+	if err := errors.Join(f.Err, f.TakenErr); err != nil || f.Gone {
+		return nil, err
 	}
 	out := make([]string, 0, len(f.Snaps))
 	for _, s := range f.Snaps {

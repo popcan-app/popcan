@@ -160,7 +160,7 @@ func TestAWidgetCardDoesNotGiveAwayAHiddenValue(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			res.Card.Data = clocks.ReplaceAll(res.Card.Data, nil)
+			res.Card.Data, res.Card.Brief = clocks.ReplaceAll(res.Card.Data, nil), clocks.ReplaceAll(res.Card.Brief, nil)
 			res.Text = clocks.ReplaceAllString(res.Text, "")
 			return res
 		}
@@ -171,8 +171,11 @@ func TestAWidgetCardDoesNotGiveAwayAHiddenValue(t *testing.T) {
 	if !strings.Contains(a.Text, signin.Hidden) || !strings.Contains(a.Text, "hidden") || a.Text != b.Text || !bytes.Equal(a.Card.Data, b.Card.Data) {
 		t.Errorf("two hidden values can be told apart:\n%s\n%s\n%s\n%s", a.Text, b.Text, a.Card.Data, b.Card.Data)
 	}
-	if ownA.Text != ownB.Text {
-		t.Errorf("the model of the owner's client can tell them apart:\n%s\n%s", ownA.Text, ownB.Text)
+	if ownA.Text != ownB.Text || !bytes.Equal(ownA.Card.Brief, ownB.Card.Brief) || !strings.Contains(string(ownA.Card.Brief), `"canPress":false`) {
+		t.Errorf("the model of the owner's client can tell them apart:\n%s\n%s\n%s\n%s", ownA.Text, ownB.Text, ownA.Card.Brief, ownB.Card.Brief)
+	}
+	if a.Card.Brief != nil {
+		t.Error("a card nobody presses in needs no other data")
 	}
 	if strings.Contains(string(ownA.Card.Data), `"hidden1"`) {
 		t.Error("the owner cannot press in the card")
@@ -290,8 +293,11 @@ func TestAPageIsShownLiveAndOnlyTheOwnerPressesIt(t *testing.T) {
 	if err := json.Unmarshal(mine.Card.Data, &v); err != nil {
 		t.Fatal(err)
 	}
-	if !v.CanPress || len(fp.looked) != 1 {
+	if !v.CanPress || len(fp.looked) != 1 || !strings.Contains(string(mine.Card.Data), "abcdefghijklmnop") {
 		t.Fatalf("the owner: %+v %v", v, fp.looked)
+	}
+	if brief := string(mine.Card.Brief); !strings.Contains(brief, `"canPress":false`) || !strings.Contains(brief, "hidden1") || strings.Contains(brief+mine.Text, "abcdefghijklmnop") {
+		t.Fatalf("the model of the owner's client gets the ids of presses: %s\n%s", brief, mine.Text)
 	}
 	ownerClient := owner
 	ownerClient.Client = "cl_1"

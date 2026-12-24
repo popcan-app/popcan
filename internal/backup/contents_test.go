@@ -238,7 +238,7 @@ func TestDeclaredNamesAreChecked(t *testing.T) {
 	} {
 		files := map[string][]byte{"popcan.db": sqliteHead, tc.name: []byte("x"), "manifest.json": tc.manifest}
 		_, err := Extract(bytes.NewReader(archive(t, files, []string{"popcan.db", tc.name, "manifest.json"})), t.TempDir(), DefaultLimits)
-		if (err == nil) != tc.ok || err != nil && !errors.Is(err, ErrArchive) {
+		if (err == nil) != tc.ok || err != nil && !errors.Is(err, ErrArchive) && !errors.Is(err, ErrNewer) {
 			t.Errorf("%s: %v", tc.name, err)
 		}
 	}

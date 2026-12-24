@@ -42,6 +42,10 @@ export function kindOf(b: BackupItem): BackupKind {
   return b.trigger === "schedule" ? "scheduled" : "manual"
 }
 
+export function failureOf(b: BackupItem): "failed" | "damaged" | "newer" {
+  return b.error === "damaged" || b.error === "newer" ? b.error : "failed"
+}
+
 export type LabelText = { key: "image" } | { key: "app"; app: string } | { key: "full" } | { key: "server" }
 
 export function labelOf(b: BackupItem, row: string): LabelText {

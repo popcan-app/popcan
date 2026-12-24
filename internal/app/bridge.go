@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -43,10 +44,29 @@ func (a *App) wireBridge(ctx context.Context) {
 	a.Surfaces.Backups.SetDevices(snapshots{m: a.Fleet, ready: snapshotReadyWait})
 	a.watchNotifications = b.ensure
 	a.background(ctx, func(ctx context.Context) {
-		if err := a.Surfaces.Backups.Adopt(ctx); err != nil && ctx.Err() == nil {
-			a.Log.Warn("archives of backups could not all be listed", "err", err)
-		}
+		adoptBackups(ctx, a.Surfaces.Backups.Adopt, adoptAgain, a.Log)
 	})
+}
+
+// adoptAgain is when archives are looked at again that could not be read, or whose snapshots the engine did not tell.
+var adoptAgain = []time.Duration{time.Minute, 10 * time.Minute, time.Hour}
+
+func adoptBackups(ctx context.Context, adopt func(context.Context) error, again []time.Duration, log *slog.Logger) {
+	for i := 0; ; i++ {
+		err := adopt(ctx)
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		log.Warn("archives of backups could not all be listed", "err", err)
+		if i == len(again) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(again[i]):
+		}
+	}
 }
 
 func (b *bridge) ensure(ctx context.Context, _ fleet.Device) {

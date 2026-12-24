@@ -2481,6 +2481,7 @@
             "type": "boolean"
           },
           "error": {
+            "description": "A short code: failed, too-large, interrupted, or of an archive found in the folder damaged or newer",
             "type": "string"
           },
           "finished": {
@@ -2589,6 +2590,7 @@
             "enum": [
               "failed",
               "damaged",
+              "newer",
               "key"
             ],
             "type": "string"

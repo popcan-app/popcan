@@ -149,17 +149,14 @@ func (d Deps) liveWidget(ctx context.Context, c Caller, id, size string) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	// The text is for a model, which may not guess a hidden value from the ids either; only the owner's card needs them.
+	// A model gets the text and the brief, and may not guess a hidden value from the ids; only the owner's card needs them.
 	seen, _, err := snap.SeenBy(d.Mask.Bytes)
 	if err != nil {
 		return Result{}, err
 	}
-	if c.Kind != "owner" {
-		snap = seen
-	}
-	v := widgetLive{PhoneSnapshot: snap, Title: w.Title, CanPress: c.Kind == "owner", Link: originOf(ctx) + "/", ReadAt: time.Now().Unix()}
+	v := widgetLive{PhoneSnapshot: seen, Title: w.Title, Link: originOf(ctx) + "/", ReadAt: time.Now().Unix()}
 	next := "The owner sees it in the card and may press its buttons there."
-	if !v.CanPress {
+	if c.Kind != "owner" {
 		next = "Only the owner's own session presses its buttons, in the panel or a card of a client signed in as the owner."
 	}
 	res, err := jsonText(struct {
@@ -174,11 +171,17 @@ func (d Deps) liveWidget(ctx context.Context, c Caller, id, size string) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	data, err := json.Marshal(v)
-	if err != nil {
+	card := &Card{Name: cards.Widget, Private: d.mediaImages(snap.Tree)}
+	if card.Data, err = json.Marshal(v); err != nil {
 		return Result{}, err
 	}
-	res.Card = &Card{Name: cards.Widget, Data: data, Private: d.mediaImages(snap.Tree)}
+	if c.Kind == "owner" {
+		v.PhoneSnapshot, v.CanPress, card.Brief = snap, true, card.Data
+		if card.Data, err = json.Marshal(v); err != nil {
+			return Result{}, err
+		}
+	}
+	res.Card = card
 	return res, nil
 }
 
@@ -255,12 +258,9 @@ func (d Deps) livePage(ctx context.Context, c Caller, skill, name, params string
 		link += "?" + p.Params
 	}
 	seen := p.Numbered()
-	if c.Kind != "owner" {
-		p = seen
-	}
-	v := pageLive{Page: p, CanPress: c.Kind == "owner", Link: link, ReadAt: time.Now().Unix()}
+	v := pageLive{Page: seen, Link: link, ReadAt: time.Now().Unix()}
 	next := "The owner sees it in the card and may press its buttons there."
-	if !v.CanPress {
+	if c.Kind != "owner" {
 		next = "Only the owner's own session presses its buttons, in the panel or a card of a client signed in as the owner."
 	}
 	res, err := jsonText(struct {
@@ -271,11 +271,17 @@ func (d Deps) livePage(ctx context.Context, c Caller, skill, name, params string
 	if err != nil {
 		return Result{}, err
 	}
-	data, err := json.Marshal(v)
-	if err != nil {
+	card := &Card{Name: cards.Page, Private: d.mediaImages(p.Page)}
+	if card.Data, err = json.Marshal(v); err != nil {
 		return Result{}, err
 	}
-	res.Card = &Card{Name: cards.Page, Data: data, Private: d.mediaImages(p.Page)}
+	if c.Kind == "owner" {
+		v.Page, v.CanPress, card.Brief = p, true, card.Data
+		if card.Data, err = json.Marshal(v); err != nil {
+			return Result{}, err
+		}
+	}
+	res.Card = card
 	return res, nil
 }
 

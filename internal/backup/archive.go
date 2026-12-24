@@ -47,6 +47,7 @@ var DefaultLimits = Limits{Entries: 50000, Bytes: 64 << 30}
 var (
 	ErrArchive  = errors.New("backup: the archive is damaged or not a Popcan backup")
 	ErrTooLarge = errors.New("backup: the archive is over its limits")
+	ErrNewer    = errors.New("backup: the archive was made by a newer Popcan")
 )
 
 type writer struct {
@@ -195,7 +196,7 @@ func entries(r io.Reader, lim Limits, take func(name string, r io.Reader, size i
 	seen := map[string]bool{}
 	var count int
 	var total int64
-	declared := false
+	declared, foreign := false, false
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -211,11 +212,14 @@ func entries(r io.Reader, lim Limits, take func(name string, r io.Reader, size i
 			return Manifest{}, ErrArchive
 		}
 		name, ok := cleanName(h.Name)
-		if !ok || seen[name] || h.Size < 0 {
+		if h.Size < 0 || ok && seen[name] {
 			return Manifest{}, ErrArchive
 		}
-		seen[name] = true
+		if ok {
+			seen[name] = true
+		}
 		declared = declared || declaredName(name)
+		foreign = foreign || !ok
 		count++
 		total += h.Size
 		if count > lim.Entries || total > lim.Bytes {
@@ -231,11 +235,18 @@ func entries(r io.Reader, lim Limits, take func(name string, r io.Reader, size i
 			}
 			continue
 		}
+		// The manifest comes last, and only it tells a newer format from a damaged archive.
+		if foreign {
+			continue
+		}
 		if err := take(name, tr, h.Size); err != nil {
 			return Manifest{}, err
 		}
 	}
-	if m.Format < oldestFormat || m.Format > Format || m.ID == "" || !seen[nameDB] || declared && m.Format < 2 {
+	if m.Format > Format {
+		return Manifest{}, ErrNewer
+	}
+	if foreign || m.Format < oldestFormat || m.ID == "" || !seen[nameDB] || declared && m.Format < 2 {
 		return Manifest{}, ErrArchive
 	}
 	return m, nil

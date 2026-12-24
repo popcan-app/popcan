@@ -91,6 +91,24 @@ func TestOnlySnapshotsOfABackupCountAsItsOwn(t *testing.T) {
 	}
 }
 
+func TestArchivesOfBackupsAreLookedAtAgainAfterAnError(t *testing.T) {
+	for _, tc := range []struct{ fails, calls int }{{0, 1}, {1, 2}, {9, 3}} {
+		calls := 0
+		adoptBackups(t.Context(), func(context.Context) error {
+			calls++
+			if calls <= tc.fails {
+				return errors.New("the engine does not answer")
+			}
+			return nil
+		}, []time.Duration{0, 0}, store.NopLogger())
+		if calls != tc.calls {
+			t.Errorf("%d failures: looked %d times", tc.fails, calls)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	adoptBackups(ctx, func(context.Context) error { cancel(); return errors.New("late") }, []time.Duration{time.Hour}, store.NopLogger())
+}
+
 func TestSnapshotsStopAndStartRunningDevices(t *testing.T) {
 	ctx := t.Context()
 	f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID, Name: "Phone", State: devices.Stopped, Desired: "stopped"}}

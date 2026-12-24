@@ -57,7 +57,7 @@ type BackupItem struct {
 	Size      int64                  `json:"size"`
 	Parts     []string               `json:"parts"`
 	Devices   []BackupDeviceSnapshot `json:"devices"`
-	Error     string                 `json:"error,omitempty"`
+	Error     string                 `json:"error,omitempty" doc:"A short code: failed, too-large, interrupted, or of an archive found in the folder damaged or newer"`
 	PhoneOnly bool                   `json:"phoneOnly,omitempty" doc:"Set for a backup of the phone only; its snapshot is the only part"`
 	Label     string                 `json:"label,omitempty" doc:"What the backup was taken for: image, or app:<package>"`
 	Pinned    bool                   `json:"pinned"`
@@ -99,7 +99,7 @@ type BackupRestore struct {
 	PhoneOnly      bool   `json:"phoneOnly,omitempty"`
 	NeedsRestart   bool   `json:"needsRestart"`
 	DevicesSkipped bool   `json:"devicesSkipped"`
-	Error          string `json:"error,omitempty" enum:"failed,damaged,key"`
+	Error          string `json:"error,omitempty" enum:"failed,damaged,newer,key"`
 	Finished       int64  `json:"finished,omitempty"`
 }
 
@@ -515,6 +515,20 @@ func (s *Service) Prune(ctx context.Context, keep int) (int, error) {
 		return n, err
 	}
 	for _, id := range old {
+		if err := s.q.BackupDelete(ctx, id); err != nil {
+			return n, err
+		}
+		n++
+	}
+	// An archive that cannot be read stays listed for as long as it takes up space.
+	unread, err := s.q.BackupUnread(ctx, maxRows)
+	if err != nil {
+		return n, err
+	}
+	for _, id := range unread {
+		if _, err := os.Lstat(s.file(id)); !errors.Is(err, os.ErrNotExist) {
+			continue
+		}
 		if err := s.q.BackupDelete(ctx, id); err != nil {
 			return n, err
 		}

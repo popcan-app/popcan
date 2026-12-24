@@ -670,6 +670,7 @@ export type BackupItem = {
   created: number
   devices: BackupDeviceSnapshot[]
   encrypted: boolean
+  /** A short code: failed, too-large, interrupted, or of an archive found in the folder damaged or newer */
   error?: string
   finished?: number
   id: string
@@ -697,7 +698,7 @@ export type BackupListResult = {
 
 export type BackupRestore = {
   devicesSkipped: boolean
-  error?: "failed" | "damaged" | "key"
+  error?: "failed" | "damaged" | "newer" | "key"
   finished?: number
   id: string
   needsRestart: boolean

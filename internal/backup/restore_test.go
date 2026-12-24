@@ -218,7 +218,7 @@ func TestRestoreLegacyMultiDeviceManifest(t *testing.T) {
 		t.Fatalf("multi-device without phone snapshot: %v", err)
 	}
 	r, err := svc.Restore(ctx, it.ID, RestoreRequest{})
-	if err != nil || !r.NeedsRestart || len(devs.Restored) != 1 || len(devs.Restored[0]) != 2 {
+	if err != nil || !r.NeedsRestart || !r.DevicesSkipped || len(devs.Restored) != 0 {
 		t.Fatalf("full restore of multi-device manifest: %+v %v %+v", r, err, devs.Restored)
 	}
 }
