@@ -7,8 +7,10 @@ Guarantees:
 - Sessions (`pcs_…`) and API tokens (`pc_…`) are random 256-bit values stored only as SHA-256 hashes; sessions last `security.sessionDays` (30 by default). In its last 15 minutes `ExtendSession` (`session-extend`) gives a session another hour, up to a day past its length (DECISIONS 192).
 - API tokens carry scopes (`devices.read`, `devices.*`, `*`); the owner session can do everything. `TokenPrincipal(id)` gives a token's current scopes to code that acts for it later, and fails once the token is revoked or expired.
 - A widget's key (`pcw_…`, a row of `api_tokens` with `widget`, DECISIONS 241) opens the snapshot and the picture of that widget through `OpenWidget` and is nobody to `Authenticate` and `TokenPrincipal`. A widget has one; a new one replaces it, and it goes with the widget. It ends when unused for as long as a new token may live (`access.tokenMaxDays`).
-- At most 20 failed sign-ins per 10 minutes, then every sign-in fails with `ErrRateLimited` until the window passes.
-- Pending WebAuthn ceremonies are kept in memory, at most 64, for 5 minutes, each usable once.
+- At most 20 wrong passwords per visitor and 200 from everybody in 10 minutes, then `Login` fails with `ErrRateLimited`. An attempt counts before its password is checked, so parallel ones do not pass the limit; a good password takes its attempt back. The caller names the visitor (`api.Request.Visitor`).
+- Passkeys and recovery codes are never limited by passwords, so a stranger cannot lock them. A recovery code has 59 random bits and costs one lookup; no attempts are counted (DECISIONS 256).
+- At most two password hashes (64 MiB each) are made at once; the others wait. `Setup` and `Recover` check their token before they hash anything.
+- Pending WebAuthn ceremonies are kept in memory, at most 1024, for 5 minutes, each usable once. When they are full, the oldest of the visitor with the most makes room.
 - The last way in cannot be removed: a passkey cannot be deleted when it is the only one and there is no password.
 - Errors carry no content (SEC-3).
 

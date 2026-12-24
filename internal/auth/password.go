@@ -20,6 +20,10 @@ const (
 )
 
 func HashPassword(pw string) (string, error) {
+	return hashWith(pw, argonTime, argonMemory, argonThreads)
+}
+
+func hashWith(pw string, time, memory uint32, threads uint8) (string, error) {
 	if len(pw) < minPassword || len(pw) > maxPassword {
 		return "", ErrWeakPassword
 	}
@@ -27,9 +31,9 @@ func HashPassword(pw string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	key := argon2.IDKey([]byte(pw), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	key := argon2.IDKey([]byte(pw), salt, time, memory, threads, argonKeyLen)
 	b := base64.RawStdEncoding
-	return fmt.Sprintf("$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s", argonMemory, argonTime, argonThreads, b.EncodeToString(salt), b.EncodeToString(key)), nil
+	return fmt.Sprintf("$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s", memory, time, threads, b.EncodeToString(salt), b.EncodeToString(key)), nil
 }
 
 func CheckPassword(encoded, pw string) bool {

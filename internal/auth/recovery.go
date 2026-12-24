@@ -91,17 +91,14 @@ func (s *Service) RecoveryCodesLeft(ctx context.Context) (int, error) {
 	return int(n), err
 }
 
+// RedeemRecoveryCode counts no attempts: a code has 59 random bits and costs one lookup, and a limit would let a
+// stranger lock the owner out.
 func (s *Service) RedeemRecoveryCode(ctx context.Context, code string) (string, error) {
-	if s.limited() {
-		return "", ErrRateLimited
-	}
 	norm, ok := NormalizeRecoveryCode(code)
 	if !ok {
-		s.fail()
 		return "", ErrBadCredentials
 	}
 	if _, err := s.q.TakeRecoveryCode(ctx, HashToken(norm)); err != nil {
-		s.fail()
 		return "", ErrBadCredentials
 	}
 	return s.NewSetupToken(ctx, PurposeRecover, recoveryLinkTTL)

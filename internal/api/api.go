@@ -28,6 +28,7 @@ type ctxKey int
 const (
 	principalKey ctxKey = iota
 	requestKey
+	forwardedKey
 )
 
 type Request struct {
@@ -35,6 +36,8 @@ type Request struct {
 	Secure    bool
 	UserAgent string
 	Session   string
+	// Visitor is who asks, for counting only: an IPv4 address or an IPv6 /64.
+	Visitor string
 }
 
 func (r Request) Origin() string {
@@ -173,14 +176,14 @@ func (s *Server) hideFrom(ctx huma.Context, _ string, v any) (any, error) {
 }
 
 func secure(r *http.Request) bool {
-	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+	return r.TLS != nil || forwardedOf(r).https
 }
 
 func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 	r, _ := humago.Unwrap(ctx)
 	req := Request{Host: ctx.Host(), UserAgent: ctx.Header("User-Agent")}
 	if r != nil {
-		req.Secure = secure(r)
+		req.Secure, req.Visitor = secure(r), visitorOf(r)
 	}
 	token := ""
 	cookieAuth := false

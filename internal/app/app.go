@@ -174,13 +174,13 @@ func (a *App) Close() error {
 
 func (a *App) Handler() http.Handler {
 	ui := webui.Handler()
-	return a.DDNS.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return api.Forwarded(hostProxy(os.ReadFile, os.Stat), func(ctx context.Context) string { return a.Settings.Get(ctx, "server.origin") }, a.DDNS.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, assets.Path) || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
 			a.API.Mux.ServeHTTP(w, r)
 			return
 		}
 		ui.ServeHTTP(w, r)
-	}))
+	})))
 }
 
 func (a *App) EnsureSetupLink(ctx context.Context, out io.Writer) error {

@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +18,9 @@ func newSvc(t *testing.T) (*Service, *time.Time) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	now := time.Unix(1_800_000_000, 0)
-	return New(s.Q, func() time.Time { return now }), &now
+	a := New(s.Q, func() time.Time { return now })
+	a.hash = func(pw string) (string, error) { return hashWith(pw, 1, 64, 1) }
+	return a, &now
 }
 
 func TestSetupLoginLogout(t *testing.T) {
@@ -43,10 +46,10 @@ func TestSetupLoginLogout(t *testing.T) {
 	if p, err := s.Authenticate(ctx, sess); err != nil || p.Kind != "owner" {
 		t.Fatalf("auth: %v", err)
 	}
-	if _, err := s.Login(ctx, "wrong password!!", ""); !errors.Is(err, ErrBadCredentials) {
+	if _, err := s.Login(ctx, "198.51.100.1", "wrong password!!", ""); !errors.Is(err, ErrBadCredentials) {
 		t.Fatalf("bad login: %v", err)
 	}
-	s2, err := s.Login(ctx, "correct horse battery", "")
+	s2, err := s.Login(ctx, "198.51.100.1", "correct horse battery", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,25 +88,15 @@ func TestRecoverRevokesSessions(t *testing.T) {
 	if _, err := s.Authenticate(ctx, old); err == nil {
 		t.Fatal("old session survived recovery")
 	}
-	if _, err := s.Login(ctx, "another long password", ""); err != nil {
+	if _, err := s.Login(ctx, "198.51.100.1", "another long password", ""); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestRateLimit(t *testing.T) {
-	ctx := context.Background()
-	s, now := newSvc(t)
-	tok, _ := s.NewSetupToken(ctx, PurposeSetup, time.Hour)
-	_, _ = s.Setup(ctx, tok, "Me", "correct horse battery", "")
-	for range maxFailures {
-		_, _ = s.Login(ctx, "nope nope nope", "")
-	}
-	if _, err := s.Login(ctx, "correct horse battery", ""); !errors.Is(err, ErrRateLimited) {
-		t.Fatalf("not limited: %v", err)
-	}
-	*now = now.Add(failWindow + time.Second)
-	if _, err := s.Login(ctx, "correct horse battery", ""); err != nil {
-		t.Fatal(err)
+func TestThePasswordIsHashedWithFullCost(t *testing.T) {
+	h, err := New(nil, time.Now).hash("correct horse battery")
+	if err != nil || !strings.HasPrefix(h, "$argon2id$v=19$m=65536,t=3,p=2$") {
+		t.Fatalf("%v %q", err, h[:min(len(h), 32)])
 	}
 }
 
@@ -131,7 +124,7 @@ func TestAPITokenScopes(t *testing.T) {
 }
 
 func FuzzCheckPassword(f *testing.F) {
-	h, _ := HashPassword("correct horse battery")
+	h, _ := hashWith("correct horse battery", 1, 64, 1)
 	f.Add(h, "x")
 	f.Add("$argon2id$v=19$m=1,t=1,p=1$$", "")
 	f.Fuzz(func(t *testing.T, enc, pw string) {

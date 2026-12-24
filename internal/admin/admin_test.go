@@ -54,7 +54,7 @@ func TestSessions(t *testing.T) {
 	e, _, _, _ := env(t)
 	ctx := context.Background()
 	owner := e.Owner()
-	other, err := e.Auth.Login(ctx, "correct horse battery", "Browser on a laptop")
+	other, err := e.Auth.Login(ctx, "", "correct horse battery", "Browser on a laptop")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,8 +79,8 @@ func TestSessions(t *testing.T) {
 	if _, err := e.Auth.Authenticate(ctx, other); err == nil {
 		t.Fatal("revoked session still works")
 	}
-	_, _ = e.Auth.Login(ctx, "correct horse battery", "a")
-	_, _ = e.Auth.Login(ctx, "correct horse battery", "b")
+	_, _ = e.Auth.Login(ctx, "", "correct horse battery", "a")
+	_, _ = e.Auth.Login(ctx, "", "correct horse battery", "b")
 	if c, b := e.Do(http.MethodDelete, "/api/v1/sessions", ""); c != 200 || !strings.Contains(b, `"revoked":2`) {
 		t.Fatalf("others: %d %s", c, b)
 	}

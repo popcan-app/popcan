@@ -45,9 +45,7 @@ const (
 	extendStep   = time.Hour
 	extendCap    = 24 * time.Hour
 	ceremonyTTL  = 5 * time.Minute
-	maxCeremony  = 64
-	failWindow   = 10 * time.Minute
-	maxFailures  = 20
+	maxCeremony  = 1024
 	maxTokenName = 80
 
 	// ModeLite tokens get no tool that writes code or reaches the phone, its traffic or app data. New tokens start with it.
@@ -116,19 +114,24 @@ type Service struct {
 	now    func() time.Time
 	policy Policy
 
+	passwords attempts
+	hashing   chan struct{}
+	hash      func(password string) (string, error)
+	check     func(encoded, password string) bool
+
 	mu       sync.Mutex
 	ceremony map[string]ceremony
-	failures []time.Time
 }
 
 type ceremony struct {
 	data    webauthn.SessionData
 	expires time.Time
 	name    string
+	visitor string
 }
 
 func New(q *db.Queries, now func() time.Time) *Service {
-	return &Service{q: q, now: now, ceremony: map[string]ceremony{}}
+	return &Service{q: q, now: now, ceremony: map[string]ceremony{}, hashing: make(chan struct{}, maxHashing), hash: HashPassword, check: CheckPassword}
 }
 
 func (s *Service) SetPolicy(p Policy) { s.policy = p }
@@ -196,11 +199,14 @@ func (s *Service) Setup(ctx context.Context, token, name, password, ua string) (
 	if st.HasOwner {
 		return "", ErrOwnerExists
 	}
+	if err := s.CheckSetupToken(ctx, PurposeSetup, token); err != nil {
+		return "", err
+	}
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 80 {
 		name = "Owner"
 	}
-	hash, err := HashPassword(password)
+	hash, err := s.hashPassword(ctx, password)
 	if err != nil {
 		return "", err
 	}
@@ -218,7 +224,10 @@ func (s *Service) Setup(ctx context.Context, token, name, password, ua string) (
 }
 
 func (s *Service) Recover(ctx context.Context, token, password, ua string) (string, error) {
-	hash, err := HashPassword(password)
+	if err := s.CheckSetupToken(ctx, PurposeRecover, token); err != nil {
+		return "", err
+	}
+	hash, err := s.hashPassword(ctx, password)
 	if err != nil {
 		return "", err
 	}
@@ -239,50 +248,45 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 	if err != nil {
 		return ErrNoOwner
 	}
-	if o.PasswordHash.Valid && o.PasswordHash.String != "" && !CheckPassword(o.PasswordHash.String, current) {
-		return ErrBadCredentials
+	if o.PasswordHash.Valid && o.PasswordHash.String != "" {
+		ok, err := s.checkPassword(ctx, o.PasswordHash.String, current)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrBadCredentials
+		}
 	}
-	hash, err := HashPassword(next)
+	hash, err := s.hashPassword(ctx, next)
 	if err != nil {
 		return err
 	}
 	return s.q.SetOwnerPassword(ctx, sql.NullString{String: hash, Valid: true})
 }
 
-func (s *Service) limited() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	cut := s.now().Add(-failWindow)
-	kept := s.failures[:0]
-	for _, f := range s.failures {
-		if f.After(cut) {
-			kept = append(kept, f)
-		}
-	}
-	s.failures = kept
-	return len(s.failures) >= maxFailures
-}
-
-func (s *Service) fail() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.failures) < maxFailures*2 {
-		s.failures = append(s.failures, s.now())
-	}
-}
-
-func (s *Service) Login(ctx context.Context, password, ua string) (string, error) {
-	if s.limited() {
+// Login counts the attempt before it checks the password. The visitor is whoever the caller says is asking, for counting.
+func (s *Service) Login(ctx context.Context, visitor, password, ua string) (string, error) {
+	forget, ok := s.passwords.add(visitor, s.now())
+	if !ok {
 		return "", ErrRateLimited
 	}
 	o, err := s.q.GetOwner(ctx)
 	if err != nil {
+		forget()
 		return "", ErrNoOwner
 	}
-	if !o.PasswordHash.Valid || !CheckPassword(o.PasswordHash.String, password) {
-		s.fail()
+	if !o.PasswordHash.Valid {
 		return "", ErrBadCredentials
 	}
+	ok, err = s.checkPassword(ctx, o.PasswordHash.String, password)
+	if err != nil {
+		forget()
+		return "", err
+	}
+	if !ok {
+		return "", ErrBadCredentials
+	}
+	forget()
 	return s.newSession(ctx, ua)
 }
 
@@ -477,7 +481,7 @@ func wa(rp RP) (*webauthn.WebAuthn, error) {
 	return webauthn.New(&webauthn.Config{RPID: rp.ID, RPDisplayName: "Popcan", RPOrigins: []string{rp.Origin}})
 }
 
-func (s *Service) putCeremony(data webauthn.SessionData, name string) (string, error) {
+func (s *Service) putCeremony(data webauthn.SessionData, name, visitor string) (string, error) {
 	id, err := NewToken("")
 	if err != nil {
 		return "", err
@@ -491,10 +495,26 @@ func (s *Service) putCeremony(data webauthn.SessionData, name string) (string, e
 		}
 	}
 	if len(s.ceremony) >= maxCeremony {
-		return "", ErrRateLimited
+		s.dropCeremony()
 	}
-	s.ceremony[id] = ceremony{data: data, expires: now.Add(ceremonyTTL), name: name}
+	s.ceremony[id] = ceremony{data: data, expires: now.Add(ceremonyTTL), name: name, visitor: visitor}
 	return id, nil
+}
+
+// dropCeremony makes room by ending the oldest ceremony of whoever has the most open.
+func (s *Service) dropCeremony() {
+	open := map[string]int{}
+	for _, c := range s.ceremony {
+		open[c.visitor]++
+	}
+	oldest := ""
+	for id, c := range s.ceremony {
+		o, found := s.ceremony[oldest]
+		if n, most := open[c.visitor], open[o.visitor]; !found || n > most || n == most && c.expires.Before(o.expires) {
+			oldest = id
+		}
+	}
+	delete(s.ceremony, oldest)
 }
 
 func (s *Service) takeCeremony(id string) (ceremony, bool) {
@@ -525,7 +545,7 @@ func (s *Service) BeginPasskeyRegistration(ctx context.Context, rp RP, name stri
 	if err != nil {
 		return nil, "", ErrPasskey
 	}
-	id, err := s.putCeremony(*data, name)
+	id, err := s.putCeremony(*data, name, "owner")
 	if err != nil {
 		return nil, "", err
 	}
@@ -562,7 +582,8 @@ func (s *Service) FinishPasskeyRegistration(ctx context.Context, rp RP, ceremony
 	return s.q.CreatePasskey(ctx, db.CreatePasskeyParams{ID: base64.RawURLEncoding.EncodeToString(cred.ID), Name: name, Credential: string(b), CreatedAt: s.now().Unix()})
 }
 
-func (s *Service) BeginPasskeyLogin(ctx context.Context, rp RP) (json.RawMessage, string, error) {
+// BeginPasskeyLogin starts a passkey sign-in for a visitor, as Login has them.
+func (s *Service) BeginPasskeyLogin(ctx context.Context, rp RP, visitor string) (json.RawMessage, string, error) {
 	u, _, err := s.loadOwner(ctx)
 	if err != nil {
 		return nil, "", err
@@ -578,7 +599,7 @@ func (s *Service) BeginPasskeyLogin(ctx context.Context, rp RP) (json.RawMessage
 	if err != nil {
 		return nil, "", ErrPasskey
 	}
-	id, err := s.putCeremony(*data, "")
+	id, err := s.putCeremony(*data, "", visitor)
 	if err != nil {
 		return nil, "", err
 	}
@@ -587,9 +608,6 @@ func (s *Service) BeginPasskeyLogin(ctx context.Context, rp RP) (json.RawMessage
 }
 
 func (s *Service) FinishPasskeyLogin(ctx context.Context, rp RP, ceremonyID string, response []byte, ua string) (string, error) {
-	if s.limited() {
-		return "", ErrRateLimited
-	}
 	c, ok := s.takeCeremony(ceremonyID)
 	if !ok {
 		return "", ErrBadToken
@@ -604,12 +622,10 @@ func (s *Service) FinishPasskeyLogin(ctx context.Context, rp RP, ceremonyID stri
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(response)
 	if err != nil {
-		s.fail()
 		return "", ErrPasskey
 	}
 	cred, err := w.ValidateLogin(u, c.data, parsed)
 	if err != nil {
-		s.fail()
 		return "", ErrBadCredentials
 	}
 	b, _ := json.Marshal(cred)

@@ -65,22 +65,20 @@ func TestRecoveryCodes(t *testing.T) {
 
 func TestRecoveryCodeAttacks(t *testing.T) {
 	ctx := context.Background()
-	s, now := ownerSvc(t)
+	s, _ := ownerSvc(t)
 	codes, _ := s.NewRecoveryCodes(ctx)
 	for _, bad := range []string{"", "aaaa-aaaa-aaa", "aaaa-aaaa-aaaaa", "aaaa\x00aaaa-aaaa", "ааaa-aaaa-aaaa", strings.Repeat("a", 100), "iiii-oooo-0000"} {
 		if _, err := s.RedeemRecoveryCode(ctx, bad); !errors.Is(err, ErrBadCredentials) {
 			t.Fatalf("%q: %v", bad, err)
 		}
 	}
-	for range maxFailures {
-		_, _ = s.RedeemRecoveryCode(ctx, "aaaa-aaaa-aaaa")
+	for range 10 * maxAttempts {
+		if _, err := s.RedeemRecoveryCode(ctx, "aaaa-aaaa-aaaa"); !errors.Is(err, ErrBadCredentials) {
+			t.Fatal(err)
+		}
 	}
-	if _, err := s.RedeemRecoveryCode(ctx, codes[0]); !errors.Is(err, ErrRateLimited) {
-		t.Fatalf("not limited: %v", err)
-	}
-	*now = now.Add(failWindow + time.Second)
 	if _, err := s.RedeemRecoveryCode(ctx, codes[0]); err != nil {
-		t.Fatal(err)
+		t.Fatalf("wrong codes locked out a good one: %v", err)
 	}
 }
 
@@ -88,7 +86,7 @@ func TestPolicy(t *testing.T) {
 	ctx := context.Background()
 	s, now := ownerSvc(t)
 	s.SetPolicy(fixedPolicy{session: 24 * time.Hour, token: 7 * 24 * time.Hour})
-	sess, err := s.Login(ctx, "correct horse battery", "")
+	sess, err := s.Login(ctx, "198.51.100.1", "correct horse battery", "")
 	if err != nil {
 		t.Fatal(err)
 	}

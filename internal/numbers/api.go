@@ -288,11 +288,7 @@ func Register(s *api.Server, svc *Service, origin Origin) {
 func PublicURL(r *http.Request, origin string) string {
 	base := strings.TrimRight(origin, "/")
 	if base == "" {
-		scheme := "http"
-		if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
-			scheme = "https"
-		}
-		base = scheme + "://" + r.Host
+		base = api.OriginOf(r)
 	}
 	return base + r.URL.RequestURI()
 }

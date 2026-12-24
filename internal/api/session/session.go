@@ -177,7 +177,7 @@ func Register(s *api.Server, a *auth.Service) {
 		},
 		) (*cookieOut, error) {
 			r := api.RequestFrom(ctx)
-			t, err := a.Login(ctx, in.Body.Password, r.UserAgent)
+			t, err := a.Login(ctx, r.Visitor, in.Body.Password, r.UserAgent)
 			if err != nil {
 				return nil, api.Err(err)
 			}
@@ -186,7 +186,8 @@ func Register(s *api.Server, a *auth.Service) {
 
 	api.Register(s, api.Public(huma.Operation{OperationID: "passkey-sign-in-begin", Method: http.MethodPost, Path: "/api/v1/session/passkey/begin", Summary: "Start a passkey sign-in", Tags: []string{tag}}),
 		func(ctx context.Context, _ *struct{}) (*ceremonyOut, error) {
-			opts, id, err := a.BeginPasskeyLogin(ctx, api.RequestFrom(ctx).RP())
+			r := api.RequestFrom(ctx)
+			opts, id, err := a.BeginPasskeyLogin(ctx, r.RP(), r.Visitor)
 			if err != nil {
 				return nil, api.Err(err)
 			}

@@ -66,6 +66,8 @@ Open the printed link within 24 hours, choose your name and password, then start
 
 The panel speaks plain HTTP. Across the internet, either listen on `127.0.0.1:8080` and use an SSH tunnel (`ssh -L 8080:127.0.0.1:8080 <host>`), put your own TLS reverse proxy in front, or switch on "Relay with DDNS" in Settings → popcan.app link for a name under `cans.page` with its own certificate (install with `POPCAN_TLS=1` and forward port 443 to this host). Passkeys need HTTPS.
 
+Behind a reverse proxy, set Settings → Network and domain → Public address to its `https://` address and let the proxy pass the `Host` header on. Popcan believes `X-Forwarded-Proto` and `X-Forwarded-For` only from a proxy on the same host. A proxy on another machine or in a container of its own works through the public address, but everybody behind it counts as one visitor when wrong passwords are limited.
+
 ## Upgrade
 
 Run the installer again. It takes the panel's address, the data directory and the image from the server that is here and says what it kept; `POPCAN_LISTEN`, `POPCAN_DATA` and `POPCAN_IMAGE` still win. It stops before it changes anything when it cannot read them, for example when the panel is published on two addresses. After `uninstall` nothing remembers them: name them again if you had set them. It pulls the image, replaces the container and keeps the data directory; when the new container does not start, the old one runs again; the server replaces the phone's sidecar with the new image on its next start, without touching Android. Only a phone that was made for another boot of the host, whose binder numbers have moved since, is started again with its data.
