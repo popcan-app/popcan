@@ -9,6 +9,18 @@ on:
     - cron: "23 2 * * *"
   workflow_dispatch:
     inputs:
+      phone:
+        description: Run the tests with a phone
+        type: boolean
+        default: true
+      race:
+        description: Run the Go tests with everything instrumented
+        type: boolean
+        default: false
+      fuzz:
+        description: Fuzz every target
+        type: boolean
+        default: false
       minutes:
         description: Fuzzing minutes per shard
         default: "75"
@@ -31,13 +43,71 @@ defaults:
     working-directory: "popcan"
 
 jobs:
-  check:
-    name: make check
+  lint:
+    name: lint
     if: github.event_name != 'schedule' || github.event.schedule == '23 2 * * *'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    timeout-minutes: 45
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: "popcan"
+          persist-credentials: false
+      - uses: ./popcan/.github/actions/setup
+        with:
+          name: lint
+          tools: go golangci-lint
+      - run: mise exec go golangci-lint -- make lint
+
+  build:
+    name: vet and build
+    if: github.event_name != 'schedule' || github.event.schedule == '23 2 * * *'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: "popcan"
+          persist-credentials: false
+      - uses: ./popcan/.github/actions/setup
+        with:
+          name: build
+          tools: go
+      - run: mise exec go -- make vet cross build race-proof
+
+  go:
+    name: Go tests ${{ matrix.shard }}/4
+    if: github.event_name != 'schedule' || github.event.schedule == '23 2 * * *'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: "popcan"
+          persist-credentials: false
+      - uses: ./popcan/.github/actions/setup
+        with:
+          name: go-${{ matrix.shard }}
+          tools: go bun
+      - run: mise exec go bun -- make test-shard SHARD=${{ matrix.shard }} SHARDS=4
+
+  files:
+    name: TypeScript, generated files and formula
+    if: github.event_name != 'schedule' || github.event.schedule == '23 2 * * *'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,19 +124,51 @@ jobs:
           path: formula
           ssh-key: ${{ secrets.FORMULA_DEPLOY_KEY }}
           persist-credentials: false
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: ./popcan/.github/actions/setup
         with:
-          working_directory: "popcan"
+          name: files
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-            ~/.bun/install/cache
-          key: check-${{ runner.os }}-${{ hashFiles('popcan/go.sum', 'popcan/bun.lock', 'formula/go.sum') }}
-          restore-keys: check-${{ runner.os }}-
-      - name: make check
-        run: mise exec -- make check
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('popcan/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: mise exec -- make files-check
+
+  check:
+    name: make check
+    if: always() && (github.event_name != 'schedule' || github.event.schedule == '23 2 * * *')
+    needs: [lint, build, go, files]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: every part passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+
+  race:
+    name: Go tests with everything instrumented
+    if: github.event_name == 'workflow_dispatch' && inputs.race || github.event.schedule == '23 2 * * *'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: "popcan"
+          persist-credentials: false
+      - uses: ./popcan/.github/actions/setup
+        with:
+          name: race
+          tools: go bun
+      - run: mise exec go bun -- make test-full
 
   cla:
     name: Contributor agreement
@@ -123,16 +225,10 @@ jobs:
         with:
           path: "popcan"
           persist-credentials: false
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: ./popcan/.github/actions/setup
         with:
-          working_directory: "popcan"
-          install_args: "go"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('popcan/go.sum') }}
+          name: shell
+          tools: go
       - name: attacks on the shell and the workspace of external agents
         env:
           POPCAN_IT_AGENTS: "1"
@@ -160,16 +256,10 @@ jobs:
         with:
           path: "popcan"
           persist-credentials: false
-      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+      - uses: ./popcan/.github/actions/setup
         with:
-          working_directory: "popcan"
-          install_args: "go"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/go-build
-            ~/go/pkg/mod
-          key: podman-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('popcan/go.sum') }}
+          name: podman
+          tools: go
       - name: Podman as install.sh sets it up
         run: |
           sudo systemctl disable --now docker.service docker.socket
@@ -189,7 +279,7 @@ jobs:
 
   phone:
     name: phone
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '23 2 * * *'
+    if: github.event_name == 'workflow_dispatch' && inputs.phone || github.event.schedule == '23 2 * * *'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -240,7 +330,7 @@ jobs:
 
   fuzz:
     name: fuzz ${{ matrix.shard }}/6
-    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '41 2 * * *'
+    if: github.event_name == 'workflow_dispatch' && inputs.fuzz || github.event.schedule == '41 2 * * *'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
