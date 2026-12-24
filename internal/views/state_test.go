@@ -62,6 +62,7 @@ func newKeptEnv(t *testing.T, now func() time.Time) *keptEnv {
 	t.Helper()
 	e := &keptEnv{env: newEnvAt(t, now), T: t}
 	e.widgets.SetRedraw(e.views.Touch)
+	e.widgets.SetDrawable(e.views.Drawable)
 	e.put(keptModule)
 	return e
 }
@@ -136,15 +137,15 @@ func TestATapOnStateDrawsTheWidgetAgain(t *testing.T) {
 	}
 	e.press("s", "face.buttons.0", "done")
 	e.flush(t)
-	if got := e.says("s"); got != "3 week open" {
-		t.Fatal("a failed drawing replaced the widget", got)
+	if got := e.says("s"); got != "1 day shut" {
+		t.Fatal("values no render can take stayed", got)
 	}
-	e.press("s", "face.buttons.0", "done")
+	e.press("m", "face.rows.0", "done")
+	e.press("s", "face.buttons.1", "done")
 	e.flush(t)
-	if got := e.says("s"); got != "5 week open" {
+	if got := e.says("s"); got != "1 week open" {
 		t.Fatal(got)
 	}
-	e.press("s", "face.buttons.0", "refused")
 	calls = e.host.calls
 	e.views.TouchAll()
 	e.flush(t)
@@ -214,8 +215,9 @@ func TestAPageKeepsValuesForEachSetOfParams(t *testing.T) {
 	for _, c := range []struct {
 		page, query string
 		tap         widgetdef.StateTap
-	}{{"page_none", "", more}, {"list", "id=b", more}, {"list", "id=a", gone}} {
-		if _, err := e.views.ChangePage(t.Context(), "cups", c.page, c.query, c.tap, nothing); !errors.Is(err, views.ErrNotFound) {
+		want        error
+	}{{"page_none", "", more, widgets.ErrNoFunction}, {"list", "id=b", more, views.ErrNotFound}, {"list", "id=a", gone, views.ErrNotFound}} {
+		if _, err := e.views.ChangePage(t.Context(), "cups", c.page, c.query, c.tap, nothing); !errors.Is(err, c.want) {
 			t.Errorf("%+v: %v", c, err)
 		}
 	}
@@ -228,5 +230,82 @@ func TestAPageKeepsValuesForEachSetOfParams(t *testing.T) {
 	e.flush(t)
 	if a := e.pageText("id=a"); a != "a has 0" {
 		t.Fatal("values outlived their params", a)
+	}
+}
+
+func (e *keptEnv) more(query string) error {
+	more, err := widgetdef.ParseState("state:n?step=1&max=30")
+	if err != nil {
+		e.Fatal(err)
+	}
+	_, err = e.views.ChangePage(e.Context(), "cups", "list", query, more, nothing)
+	return err
+}
+
+func TestNothingIsKeptWhileTheNewCodeWaits(t *testing.T) {
+	e := newKeptEnv(t, fixed)
+	next := strings.ReplaceAll(strings.Replace(keptModule, `title={tab}`, `title={"new " + tab}`, 1), " has ", " holds ")
+	e.save(t, "cups", scripthost.Files{"index.tsx": next})
+	e.flush(t)
+	e.press("s", "face.buttons.0", "refused")
+	if err := e.more(""); !errors.Is(err, widgets.ErrNotApproved) {
+		t.Fatal(err)
+	}
+	e.approve(t, "cups")
+	e.flush(t)
+	if got, page := e.says("s"), e.pageText(""); got != "1 new day shut" || page != "all holds 0" {
+		t.Fatal(got, page)
+	}
+	e.press("s", "face.buttons.0", "done")
+	if err := e.more(""); err != nil {
+		t.Fatal(err)
+	}
+	for slug, id := range map[string]string{"cups": "other", "none": "cups"} {
+		if err := e.views.Drawable(t.Context(), slug, id); !errors.Is(err, widgets.ErrNoFunction) {
+			t.Errorf("%s of %s: %v", id, slug, err)
+		}
+	}
+}
+
+func TestValuesThatBreakADrawingAreForgotten(t *testing.T) {
+	e := newKeptEnv(t, fixed)
+	for range 5 {
+		if err := e.more(""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.press("m", "face.rows.0", "done")
+	e.flush(t)
+	if got, page := e.says("s"), e.pageText(""); got != "1 week shut" || page != "all has 5" {
+		t.Fatal(got, page)
+	}
+	next := strings.Replace(keptModule, "if (n === 4)", `if (tab === "week")`, 1)
+	next = strings.Replace(next, `return (
+      <>`, `if (n === 5) throw new Error("five")
+    return (
+      <>`, 1)
+	e.put(next)
+	list, err := e.widgets.List(t.Context(), "skill:cups")
+	if err != nil || list[0].ViewError != "" {
+		t.Fatal(list, err)
+	}
+	if got, page := e.says("s"), e.pageText(""); got != "1 day shut" || page != "all has 0" {
+		t.Fatal(got, page)
+	}
+	calls := e.host.calls
+	e.views.TouchAll()
+	e.flush(t)
+	if e.host.calls != calls {
+		t.Fatal("drawn again with nothing new")
+	}
+	e.press("s", "face.buttons.0", "done")
+	e.flush(t)
+	if got := e.says("s"); got != "2 day shut" {
+		t.Fatal(got)
+	}
+	e.put(strings.Replace(keptModule, "if (n === 4)", "if (n > 0)", 1))
+	e.put(keptModule)
+	if got := e.says("s"); got != "2 day shut" {
+		t.Fatal("code that never draws took the values along", got)
 	}
 }

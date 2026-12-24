@@ -15,6 +15,8 @@ const (
 	statePrefix = "state:"
 	// MaxStates is how many values one widget, or one page with its params, keeps.
 	MaxStates = 16
+	// minStep is the smallest step: values are rounded to as many digits.
+	minStep = 1e-6
 
 	StateSet    = "set"
 	StateToggle = "toggle"
@@ -102,8 +104,8 @@ func (t StateTap) step(change string) (StateTap, error) {
 			t.Max = &n
 		}
 	}
-	if t.By == 0 || t.Min != nil && t.Max != nil && *t.Min >= *t.Max {
-		return StateTap{}, stateErr("a step is not 0, and its min is under its max")
+	if math.Abs(t.By) < minStep || t.Min != nil && t.Max != nil && *t.Min >= *t.Max {
+		return StateTap{}, stateErr("a step is at least 0.000001 up or down, and its min is under its max")
 	}
 	return t, nil
 }
@@ -266,8 +268,16 @@ func (k Kept) Declare(initial States) Kept {
 	return out
 }
 
+// Without is what stays once a drawing failed with these values and another one with the initial values did not. A value
+// that was changed since stays.
+func (k Kept) Without(broke States) Kept {
+	out := Kept{Initial: k.Initial, Values: maps.Clone(k.Values)}
+	maps.DeleteFunc(out.Values, func(key string, v any) bool { return broke[key] == v })
+	return out
+}
+
 // Apply is what is kept after a tap, and whether that is anything else than before. It counts from the value as it is
-// now, not as the viewer saw it. A step that cannot go further answers ErrStateLimit, a value the last drawing does not
+// now, not as the viewer saw it. A step that cannot go further its way answers ErrStateLimit, a value the last drawing does not
 // have a StateError.
 func (k Kept) Apply(t StateTap) (Kept, bool, error) {
 	if err := k.Initial.Check(t); err != nil {
@@ -291,7 +301,7 @@ func (k Kept) Apply(t StateTap) (Kept, bool, error) {
 		if t.Max != nil {
 			to = min(to, *t.Max)
 		}
-		if to == n || math.Abs(to) > MaxNumber {
+		if to == n || to > n != (t.By > 0) || math.Abs(to) > MaxNumber {
 			return k, false, ErrStateLimit
 		}
 		next = to

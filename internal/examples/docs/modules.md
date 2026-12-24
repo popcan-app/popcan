@@ -19,8 +19,9 @@ Three kinds of code live in one file:
 Kept values: `const [open, setOpen] = useState("open", false)` keeps a small value on the server for this widget, or for a page and its params, on every screen. The setter does nothing by itself; what it answers is a tap: `action={setOpen(!open)}`, `action={setOpen.toggle()}`, `action={setCups.step(1, { min: 0, max: 8 })}`. The tap runs no function: the server changes the value and draws again.
 
 - A value is true or false, a number, or up to 64 letters, digits, dots, dashes and underscores (an id, never free text); the initial value gives its type. At most 16 keys.
-- One tap changes one key. `step` and `toggle` count from the value on the server, so quick taps all count.
+- One tap changes one key. `step` and `toggle` count from the value on the server, so quick taps all count; `set` writes the value that was drawn, so it does not add up: never count with it. A step is at least 0.000001.
 - Call `useState` at the top of render, outside conditions. A key a drawing leaves out is forgotten, and so is a value whose type a new version changed.
+- Render every value a tap can set, and an unknown word like the initial one: after a new version a kept word may no longer be among your choices. When a render fails with kept values and works with the initial ones, all kept values of that widget, or of the page with its params, are forgotten. Test the values with `testWidget(widget, { state: { tab: "week" } })`.
 - Sources and actions do not see these values. What they need, lists and texts go to the database through an action.
 - Buttons, rows and scroll items of a widget and buttons of a page take such taps; a button with fields does not.
 

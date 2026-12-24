@@ -44,6 +44,7 @@ func (a *App) wireViews(ctx context.Context) {
 	})
 	ag.Widgets.SetSeen(ag.Views.SeenWidget)
 	ag.Widgets.SetRedraw(ag.Views.Touch)
+	ag.Widgets.SetDrawable(ag.Views.Drawable)
 	if w != nil {
 		w.SetTables(func(ctx context.Context) func(owner, key string) *wallet.WalletTable {
 			ag.Views.SeenWallet()

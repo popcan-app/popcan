@@ -11,7 +11,7 @@ import (
 )
 
 var goodStates = []string{
-	"state:open=true", "state:open=false", "state:open?toggle", "state:n=0", "state:n=-3.5", "state:n=1e-7", "state:n=1000000000000000",
+	"state:open=true", "state:open=false", "state:open?toggle", "state:n=0", "state:n=-3.5", "state:n=1e-7", "state:n=1000000000000000", "state:n?step=0.000001",
 	`state:tab="week"`, `state:tab=""`, "state:n?step=1", "state:n?step=-0.5&min=0", "state:n?step=5&max=10", "state:n?step=1&min=-2&max=8",
 	`state:` + strings.Repeat("k", 32) + `="` + strings.Repeat("v", 64) + `"`,
 }
@@ -20,7 +20,7 @@ var badStates = []string{
 	"", "state:", "state:open", "state:=1", "state:1a=1", "state:a.b=1", "state:__proto__=1", "state:" + strings.Repeat("k", 33) + "=1",
 	"state:a=", "state:a=null", "state:a={}", "state:a=[1]", "state:a= 1", "state:a=1 ", "state:a=01", "state:a=1.0", "state:a=1e3", "state:a=-0", "state:a=1e16", "state:a=NaN",
 	`state:a="two words"`, `state:a="a\u0062"`, `state:a="<b>"`, `state:a="`, `state:a="` + strings.Repeat("v", 65) + `"`, `state:a="x"y"`,
-	"state:a?", "state:a?Toggle", "state:a?toggle=1", "state:a?toggle&toggle", "state:a?step", "state:a?step=0", "state:a?step=1&step=2", "state:a?min=1", "state:a?min=0&step=1",
+	"state:a?", "state:a?Toggle", "state:a?toggle=1", "state:a?toggle&toggle", "state:a?step", "state:a?step=0", "state:a?step=1e-7", "state:a?step=-9e-7", "state:a?step=1&step=2", "state:a?min=1", "state:a?min=0&step=1",
 	"state:a?step=1&max=3&min=1", "state:a?step=1&min=3&max=3", "state:a?step=1&min=", "state:a?step=1&", "state:a?step=1&by=2", "state:a?set=1", "open:/wallet", "State:a=1",
 }
 
@@ -98,7 +98,7 @@ func TestTapsChangeTheValueAsItIsNow(t *testing.T) {
 	if k.Values != nil {
 		t.Fatal("a tap changed what it was given")
 	}
-	for s, want := range map[string]error{"state:n?step=1&max=1": widgetdef.ErrStateLimit, "state:n?step=-1&min=1": widgetdef.ErrStateLimit, "state:gone=1": widgetdef.ErrState, "state:n=true": widgetdef.ErrState, "state:n?toggle": widgetdef.ErrState, "state:open?step=1": widgetdef.ErrState} {
+	for s, want := range map[string]error{"state:n?step=1&max=1": widgetdef.ErrStateLimit, "state:n?step=-1&min=1": widgetdef.ErrStateLimit, "state:n?step=1&max=0": widgetdef.ErrStateLimit, "state:n?step=-1&min=20": widgetdef.ErrStateLimit, "state:gone=1": widgetdef.ErrState, "state:n=true": widgetdef.ErrState, "state:n?toggle": widgetdef.ErrState, "state:open?step=1": widgetdef.ErrState} {
 		tap, _ := widgetdef.ParseState(s)
 		if _, changed, err := k.Apply(tap); changed || !errors.Is(err, want) {
 			t.Errorf("%s: %v %v", s, changed, err)
@@ -198,4 +198,15 @@ func FuzzParseState(f *testing.F) {
 			t.Fatalf("%q made %v", in, n)
 		}
 	})
+}
+
+func TestOnlyTheValuesThatBrokeADrawingGo(t *testing.T) {
+	k := widgetdef.Kept{Initial: widgetdef.States{"n": 0.0, "tab": "day", "open": false}, Values: widgetdef.States{"n": 4.0, "tab": "week", "open": true}}
+	got := k.Without(widgetdef.States{"n": 3.0, "tab": "week"})
+	if !maps.Equal(got.Values, widgetdef.States{"n": 4.0, "open": true}) || !maps.Equal(got.Initial, k.Initial) || len(k.Values) != 3 {
+		t.Fatalf("%+v of %+v", got, k)
+	}
+	if same := k.Without(nil); !maps.Equal(same.Values, k.Values) {
+		t.Fatal(same)
+	}
 }

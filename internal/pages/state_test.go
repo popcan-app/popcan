@@ -1,12 +1,17 @@
 package pages_test
 
 import (
+	"encoding/json"
+	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/pagedef"
 	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
 const cups = `import { definePage, useState, Text, Button } from "popcan/widgets"
@@ -111,5 +116,85 @@ func TestAPressChangesAKeptValueAndRunsNothing(t *testing.T) {
 	press(pages.PagePress{Action: taps["More"]}, "stale", "changed")
 	if len(e.f.runs) != 0 || len(e.f.asked) != 0 || len(e.f.chats) != 0 {
 		t.Fatal(e.f)
+	}
+}
+
+func TestAValueWaitsForTheApprovalOfTheNewCode(t *testing.T) {
+	e := newEnv(t)
+	e.cups(t, cups)
+	_, taps, _ := e.cupsPage(t, "")
+	next := strings.Replace(cups, `" a "`, `" the "`, 1)
+	if _, err := e.sk.Save(t.Context(), "cups", scripthost.Files{"index.tsx": next}, "x", "Agent"); err != nil {
+		t.Fatal(err)
+	}
+	in := pages.PagePress{Action: taps["More"], Key: e.key()}
+	if a, err := e.Press(t.Context(), "cups", "list", in); err != nil || a.Outcome != "refused" || a.Reason != "not_approved" {
+		t.Fatalf("%+v %v", a, err)
+	}
+	e.cups(t, next)
+	if text, _, _ := e.cupsPage(t, ""); text != "0 the day" {
+		t.Fatal(text)
+	}
+	if a, err := e.Press(t.Context(), "cups", "list", in); err != nil || a.Outcome != "done" || a.Repeated {
+		t.Fatalf("a refused press was kept: %+v %v", a, err)
+	}
+}
+
+func TestChangedValuesDoNotHideARunningAction(t *testing.T) {
+	e := newEnv(t)
+	src := strings.Replace(cups, `import { definePage`, `import { action } from "popcan"
+import { definePage`, 1)
+	src = strings.Replace(src, "export const list", `export const send = action({ why: "Send", mutates: false }, () => 1)
+export const list`, 1)
+	src = strings.Replace(src, `setN.step(1, { max: 2 })`, `setN.step(1)`, 1)
+	src = strings.Replace(src, `<Button label="Week"`, `<Button label="Send" action={send} />
+        <Button label="Week"`, 1)
+	e.cups(t, src)
+	_, taps, _ := e.cupsPage(t, "")
+	press := func(label string) {
+		t.Helper()
+		in := pages.PagePress{Action: taps[label], Key: "press-" + strings.Repeat("0", 10) + strconv.Itoa(e.n)}
+		e.n++
+		if a, err := e.Press(t.Context(), "cups", "list", in); err != nil || a.Outcome == "refused" || a.Outcome == "stale" {
+			t.Fatalf("%s: %+v %v", label, a, err)
+		}
+	}
+	press("Send")
+	for range 201 {
+		press("More")
+	}
+	if _, _, p := e.cupsPage(t, ""); len(p.Pressed) != 1 || p.Pressed[taps["Send"]].Status != "started" {
+		t.Fatalf("%+v", p.Pressed)
+	}
+}
+
+func TestOnlyTheOwnersCardChangesAValue(t *testing.T) {
+	e := newEnv(t)
+	e.cups(t, cups)
+	_, taps, _ := e.cupsPage(t, "")
+	box, err := toolbox.Default(toolbox.Deps{Devices: fake.New(), Pages: e.Service})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := toolbox.Caller{Kind: "token", ID: "a", Can: func(string) bool { return true }}
+	lite, client := token, token
+	lite.Lite, client.Client = true, "cl_1"
+	args, _ := json.Marshal(map[string]string{"skill": "cups", "page": "list", "action": taps["More"], "key": e.key()})
+	for _, c := range []struct {
+		by  toolbox.Caller
+		err error
+	}{{token, toolbox.ErrOwnerPresses}, {lite, toolbox.ErrUnknownTool}, {client, toolbox.ErrUnknownTool}} {
+		if _, err := box.Call(t.Context(), c.by, "page_press", args); !errors.Is(err, c.err) {
+			t.Errorf("%+v: %v", c.by, err)
+		}
+	}
+	if text, _, _ := e.cupsPage(t, ""); text != "0 a day" {
+		t.Fatal(text)
+	}
+	if _, err := box.Call(t.Context(), toolbox.Caller{Kind: "owner", ID: "owner"}, "page_press", args); err != nil {
+		t.Fatal(err)
+	}
+	if text, _, _ := e.cupsPage(t, ""); text != "1 a day" {
+		t.Fatal(text)
 	}
 }

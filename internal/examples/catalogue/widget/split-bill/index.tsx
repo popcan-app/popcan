@@ -27,7 +27,12 @@ export default defineWidget({
         <Button label={`+${config.step}`} action={setBill.step(config.step, { max: 9999 })} />
         {size === "m" && (
           <>
-            <Row title="People" value={String(people)} action={setPeople(people === 8 ? 1 : people + 1)} />
+            <Row
+              title="One more"
+              value={people === 1 ? "1 person" : `${people} people`}
+              action={setPeople.step(1, { max: 8 })}
+            />
+            <Row title="One less" action={setPeople.step(-1, { min: 1 })} />
             <Row title="Tip" value={tip === "none" ? "None" : `${tip}%`} action={setTip(nextTip)} />
             <Row title="Round up" value={whole ? "On" : "Off"} action={setWhole.toggle()} />
           </>

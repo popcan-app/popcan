@@ -248,6 +248,12 @@ func (s *Service) change(ctx context.Context, w Widget, t widgetdef.Tap, row db.
 	if err != nil {
 		return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeRefused, Reason: ReasonInput})
 	}
+	slug, bySkill := strings.CutPrefix(w.Owner, "skill:")
+	if bySkill && s.drawable != nil {
+		if err := s.drawable(ctx, slug, w.ID); err != nil {
+			return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeRefused, Reason: ReasonOf(err)})
+		}
+	}
 	kept, changed, err := w.state.Kept.Apply(st)
 	switch {
 	case errors.Is(err, widgetdef.ErrStateLimit):
@@ -262,7 +268,7 @@ func (s *Service) change(ctx context.Context, w Widget, t widgetdef.Tap, row db.
 	if err := s.record(ctx, w, row, p); err != nil {
 		return TapAnswer{}, err
 	}
-	if slug, ok := strings.CutPrefix(w.Owner, "skill:"); ok && changed && s.redraw != nil {
+	if bySkill && changed && s.redraw != nil {
 		s.redraw(slug)
 	}
 	return s.reply(ctx, w.ID, TapAnswer{Outcome: OutcomeDone})

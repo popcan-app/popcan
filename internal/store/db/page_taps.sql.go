@@ -198,7 +198,7 @@ func (q *Queries) PrunePageTaps(ctx context.Context, arg PrunePageTapsParams) er
 }
 
 const recentPageTaps = `-- name: RecentPageTaps :many
-SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at, "query" FROM page_taps WHERE skill = ? AND page = ? AND query = ? AND at >= ? AND status != 'asked' ORDER BY at DESC, id DESC LIMIT 200
+SELECT id, skill, page, "key", "action", sum, status, ref, run_id, item, chat, params, tree, at, "query" FROM page_taps WHERE skill = ? AND page = ? AND query = ? AND at >= ? AND status != 'asked' AND ref != '' ORDER BY at DESC, id DESC LIMIT 200
 `
 
 type RecentPageTapsParams struct {

@@ -31,9 +31,9 @@ func (s *Service) States(ctx context.Context, owner, id string) (widgetdef.State
 	return readState(w.State).Kept.Values, err
 }
 
-// Publish stores what a view drew, every size of it, as one, and keeps the values named in states and no others. save
-// writes the trees, by size, in the same transaction.
-func (s *Service) Publish(ctx context.Context, owner, id string, drawn []Drawn, states widgetdef.States, save func(q *db.Queries, trees map[string]string) error) error {
+// Publish stores what a view drew, every size of it, as one, and keeps the values named in states and no others, also
+// not those in broke, with which it could not be drawn. save writes the trees, by size, in the same transaction.
+func (s *Service) Publish(ctx context.Context, owner, id string, drawn []Drawn, states, broke widgetdef.States, save func(q *db.Queries, trees map[string]string) error) error {
 	if len(drawn) == 0 {
 		return ErrInvalid
 	}
@@ -70,7 +70,7 @@ func (s *Service) Publish(ctx context.Context, owner, id string, drawn []Drawn, 
 		if cur := shown.cur; cur != nil {
 			was := readState(cur.State)
 			kept := was.afterSizes(all, now)
-			kept.Kept = was.Kept.Declare(states)
+			kept.Kept = was.Kept.Without(broke).Declare(states)
 			if err := q.UpdateWidgetDefinition(ctx, db.UpdateWidgetDefinitionParams{Title: def.Title, Icon: def.Icon, Accent: def.Accent, HideHeader: flag(def.HideHeader), Flush: flag(def.Flush), Mono: flag(def.Mono), Face: shown.face, Blocks: shown.blocks, State: kept.encode(), UpdatedAt: after(*cur, now), ID: id, Owner: owner}); err != nil {
 				return err
 			}

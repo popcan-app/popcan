@@ -495,6 +495,8 @@ type view struct {
 	variant string
 	// state is what the owner's taps made of the values it reads with useState.
 	state widgetdef.States
+	// broke are kept values it could not be drawn with, to be forgotten with the drawing that did without.
+	broke widgetdef.States
 }
 
 func (v view) key() string { return v.code + ":" + v.data }
@@ -748,6 +750,9 @@ func (s *Service) draw(ctx context.Context, v view, all []view, moved, last bool
 		// What was read may be newer than the version taken before it, and then the next pass draws it once more.
 		err = s.publish(ctx, v, raw, all)
 	}
+	if err != nil && ctx.Err() == nil && s.drawAnew(ctx, v, all, err) {
+		err = nil
+	}
 	switch {
 	case err == nil:
 		s.use.failed(v, time.Time{}, false)
@@ -838,7 +843,7 @@ func (s *Service) publish(ctx context.Context, v view, raw json.RawMessage, all 
 			return fmt.Errorf("table: %w", err)
 		}
 	}
-	if err := s.Widgets.Publish(ctx, owner(v.slug), v.id, drawn, states, func(q *db.Queries, trees map[string]string) error {
+	if err := s.Widgets.Publish(ctx, owner(v.slug), v.id, drawn, states, v.broke, func(q *db.Queries, trees map[string]string) error {
 		for _, r := range v.rows {
 			if _, still := trees[r.Size]; !still {
 				if err := q.DropRenderedSize(ctx, db.DropRenderedSizeParams{Skill: v.slug, Name: v.Name, Size: r.Size}); err != nil {

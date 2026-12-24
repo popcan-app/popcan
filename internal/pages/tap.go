@@ -201,6 +201,8 @@ func (s *Service) change(ctx context.Context, t pagedef.Tap, row db.InsertPageTa
 		return refused(widgets.ReasonChanged), nil
 	case errors.Is(err, widgetdef.ErrStateLimit):
 		return refused(widgets.ReasonLimit), nil
+	case errors.Is(err, widgets.ErrNotApproved), errors.Is(err, widgets.ErrNoFunction):
+		return refused(widgets.ReasonOf(err)), nil
 	case err != nil:
 		return PageAnswer{}, err
 	}

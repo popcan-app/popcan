@@ -194,6 +194,10 @@ func (s *Service) SetSeen(f func(slug, id string)) { s.seen = f }
 // SetRedraw is told which skill's views have to be drawn again because the owner changed a value one of them keeps.
 func (s *Service) SetRedraw(f func(slug string)) { s.redraw = f }
 
+// SetDrawable tells whether the view that draws a widget can be drawn as its code is now, ErrNotApproved or ErrNoFunction
+// when not. Without it no change of a kept value is refused for that.
+func (s *Service) SetDrawable(f func(ctx context.Context, slug, id string) error) { s.drawable = f }
+
 func (w Widget) withoutSecrets() Widget {
 	w.Blocks = widgetdef.WithoutSecrets(w.Blocks)
 	return w
@@ -219,6 +223,8 @@ type Service struct {
 	seen   func(slug, id string)
 	paused func(ctx context.Context, slug string) bool
 	redraw func(slug string)
+
+	drawable func(ctx context.Context, slug, id string) error
 }
 
 // Makers names the maker of a widget from its owner key (agent:builtin, token:<id>, skill:<slug>) for the panel.

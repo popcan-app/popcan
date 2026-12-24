@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -159,6 +160,56 @@ func TestAPausedSkillsValuesStay(t *testing.T) {
 	a, err := b.svc.Tap(t.Context(), "glasses", widgets.TapRequest{Action: shown.Taps["face.buttons.0"], Version: shown.UpdatedAt, Key: "key-while-paused"})
 	if err != nil || a.Outcome != "refused" || a.Reason != "paused" || len(b.kept()) != 0 {
 		t.Fatalf("%+v %v", a, err)
+	}
+}
+
+func TestAValueMayOnlyChangeWhileItsViewCanBeDrawn(t *testing.T) {
+	b := newBench(t)
+	if err := b.keep(keptFirst, map[string]string{"s": keptDef}); err != nil {
+		t.Fatal(err)
+	}
+	var why error
+	b.svc.SetDrawable(func(_ context.Context, slug, id string) error {
+		if slug != "shop" || id != "glasses" {
+			t.Error(slug, id)
+		}
+		return why
+	})
+	for reason, err := range map[string]error{"not_approved": widgets.ErrNotApproved, "gone": widgets.ErrNoFunction} {
+		why = err
+		if a := b.press("face.buttons.0"); a.Outcome != "refused" || a.Reason != reason || len(b.kept()) != 0 {
+			t.Fatalf("%+v %v", a, b.kept())
+		}
+	}
+	why = nil
+	if a := b.press("face.buttons.0"); a.Outcome != "done" || b.kept()["n"] != 1.0 {
+		t.Fatalf("%+v %v", a, b.kept())
+	}
+}
+
+func TestOnlyTheOwnersSessionChangesAValue(t *testing.T) {
+	b := newBench(t)
+	if err := b.keep(keptFirst, map[string]string{"s": keptDef}); err != nil {
+		t.Fatal(err)
+	}
+	shown, e := b.glasses(), b.env
+	widgets.Register(e.API, b.svc)
+	e.Start()
+	e.Owner()
+	raw, _ := json.Marshal(widgets.TapRequest{Action: shown.Taps["face.buttons.0"], Version: shown.UpdatedAt, Key: "key-of-one-press"})
+	tap := func() int {
+		c, _ := e.Do(http.MethodPost, "/api/v1/widgets/glasses/tap", string(raw))
+		return c
+	}
+	_, tok, err := e.Auth.CreateAPIToken(t.Context(), "agent", []string{"widgets.read", "widgets.write"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.Token = tok; tap() != http.StatusForbidden || len(b.kept()) != 0 {
+		t.Fatal("a token changed a value", b.kept())
+	}
+	if e.Token = ""; tap() != http.StatusUnauthorized || len(b.kept()) != 0 {
+		t.Fatal("a stranger changed a value", b.kept())
 	}
 }
 

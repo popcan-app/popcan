@@ -212,10 +212,6 @@ func (s *Service) get(ctx context.Context, slug, name, query string, ask bool) (
 		return PageShown{}, err
 	}
 	for _, r := range rows {
-		if r.Ref == "" {
-			// A changed value shows on the page itself.
-			continue
-		}
 		open := r.Status == tapStarted || r.Status == tapWaiting && now.Unix()-r.At < int64(widgets.PaymentTTL/time.Second)
 		if _, newer := out.Pressed[r.Action]; newer || !open && now.Unix()-r.At > int64(stateFor/time.Second) {
 			continue
