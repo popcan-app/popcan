@@ -43,7 +43,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 		if inContainer(os.Stat) {
 			self, _ = os.Hostname()
 		}
-		p = docker.New(func(ctx context.Context) docker.Config {
+		dp := docker.New(func(ctx context.Context) docker.Config {
 			return docker.Config{
 				Socket:       a.Settings.Get(ctx, "docker.socket"),
 				Image:        a.Settings.Get(ctx, "devices.image"),
@@ -55,6 +55,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 				CA:           a.deviceCA,
 			}
 		}, now)
+		p, a.images = dp, dp
 	}
 	if c, ok := p.(closer); ok {
 		a.closers = append(a.closers, c.Close)

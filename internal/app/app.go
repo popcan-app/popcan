@@ -92,6 +92,7 @@ type App struct {
 
 	Audit        *audit.Log
 	fakePhone    *fake.Provider
+	images       imageKeeper
 	Notify       *notify.Router
 	Housekeeping *housekeeping.Service
 	// Upkeep is service time: the owner's window for heavy work.

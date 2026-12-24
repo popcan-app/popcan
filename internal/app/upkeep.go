@@ -70,6 +70,7 @@ func (a *App) startUpkeep(ctx context.Context) {
 	u.Add(upkeep.Job{Name: "phoneImage", Room: imageRoom, Run: a.upkeepPhoneImage})
 	if scheduledUpkeep {
 		a.background(ctx, u.Run)
+		a.background(ctx, a.keepImagesOnceUp)
 	}
 }
 
@@ -246,6 +247,7 @@ func (a *App) upkeepCleanup(ctx context.Context) (upkeep.Outcome, error) {
 			err = errors.Join(err, serr)
 		}
 	}
+	err = errors.Join(err, a.keepImages(ctx))
 	if err != nil {
 		return upkeep.Outcome{Count: freed}, err
 	}

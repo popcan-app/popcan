@@ -85,6 +85,47 @@ func (f *fakeEngine) idOf(ref string) string {
 	return "sha256:" + fmt.Sprintf("%x", len(ref)) + strings.ReplaceAll(ref, "/", "-")
 }
 
+func (f *fakeEngine) names(id string) (tags, digests []string) {
+	tags, digests = []string{}, []string{}
+	for _, ref := range slices.Sorted(maps.Keys(f.images)) {
+		switch {
+		case strings.HasPrefix(ref, "sha256:") || f.idOf(ref) != id:
+		case strings.Contains(ref, "@"):
+			digests = append(digests, ref)
+		default:
+			tags = append(tags, ref)
+		}
+	}
+	return tags, digests
+}
+
+func (f *fakeEngine) usesImage(id string) bool {
+	for _, c := range f.containers {
+		if c.Image == id || f.idOf(c.Image) == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *fakeEngine) removeImage(id string) {
+	for ref := range f.images {
+		if ref == id || f.idOf(ref) == id {
+			delete(f.images, ref)
+		}
+	}
+}
+
+// prune is what "docker image prune" does: an image pulled by digest alone has no tag and goes.
+func (f *fakeEngine) prune() {
+	for ref := range maps.Clone(f.images) {
+		id := f.idOf(ref)
+		if tags, _ := f.names(id); len(tags) == 0 && !f.usesImage(id) {
+			f.removeImage(id)
+		}
+	}
+}
+
 func (f *fakeEngine) emit(c *fakeContainer, action string) {
 	attrs := maps.Clone(c.Config.Labels)
 	attrs["name"] = c.Name
@@ -187,25 +228,49 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 404, "no such image")
 			return
 		}
-		for _, c := range f.containers {
-			if c.Image == id || f.idOf(c.Image) == id {
-				fail(w, 409, "image is being used by a container")
-				return
-			}
+		if f.usesImage(id) {
+			fail(w, 409, "image is being used by a container")
+			return
 		}
-		for ref := range f.images {
-			if ref == id || f.idOf(ref) == id {
-				delete(f.images, ref)
-			}
+		name := strings.TrimPrefix(path, "/images/")
+		tags, digests := f.names(id)
+		if slices.Contains(tags, name) && len(tags)+len(digests) > 1 {
+			delete(f.images, name)
+			writeJSON(w, 200, []map[string]string{{"Untagged": name}})
+			return
 		}
+		if !slices.Contains(tags, name) && len(tags)+len(digests) > 1 {
+			fail(w, 409, "image is referenced in multiple repositories")
+			return
+		}
+		f.removeImage(id)
 		writeJSON(w, 200, []map[string]string{{"Deleted": id}})
+	case strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/tag"):
+		id, ok := f.image(strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/tag"))
+		if !ok {
+			fail(w, 404, "no such image")
+			return
+		}
+		ref := q.Get("repo") + ":" + q.Get("tag")
+		f.images[ref], f.imageIDs[ref] = true, id
+		w.WriteHeader(http.StatusCreated)
+	case path == "/images/json":
+		out := []map[string]any{}
+		for _, id := range slices.Sorted(maps.Keys(f.images)) {
+			if strings.HasPrefix(id, "sha256:") {
+				tags, digests := f.names(id)
+				out = append(out, map[string]any{"Id": id, "RepoTags": tags, "RepoDigests": digests})
+			}
+		}
+		writeJSON(w, 200, out)
 	case strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/json"):
 		id, ok := f.image(strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/json"))
 		if !ok {
 			fail(w, 404, "no such image")
 			return
 		}
-		writeJSON(w, 200, map[string]any{"Id": id, "RootFS": map[string]any{"Layers": f.imageLayers[id]}})
+		tags, digests := f.names(id)
+		writeJSON(w, 200, map[string]any{"Id": id, "RepoTags": tags, "RepoDigests": digests, "RootFS": map[string]any{"Layers": f.imageLayers[id]}})
 	case strings.HasPrefix(path, "/images/") && strings.HasSuffix(path, "/history"):
 		id, ok := f.image(strings.TrimSuffix(strings.TrimPrefix(path, "/images/"), "/history"))
 		if !ok {
@@ -230,8 +295,6 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			f.images[id] = true
 		}
 		_, _ = io.WriteString(w, `{"status":"done"}`+"\n")
-	case path == "/images/prune" && r.Method == http.MethodPost:
-		writeJSON(w, 200, map[string]any{})
 	case path == "/system/df":
 		vols := []map[string]any{}
 		if !f.dfMissing {
@@ -241,16 +304,7 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		imgs := []map[string]any{}
 		for _, id := range slices.Sorted(maps.Keys(f.imageSize)) {
-			tags, digests := []string{}, []string{}
-			for _, ref := range slices.Sorted(maps.Keys(f.images)) {
-				switch {
-				case strings.HasPrefix(ref, "sha256:") || f.idOf(ref) != id:
-				case strings.Contains(ref, "@"):
-					digests = append(digests, ref)
-				default:
-					tags = append(tags, ref)
-				}
-			}
+			tags, digests := f.names(id)
 			imgs = append(imgs, map[string]any{"Id": id, "RepoTags": tags, "RepoDigests": digests, "Size": f.imageSize[id]})
 		}
 		cts := []map[string]any{}

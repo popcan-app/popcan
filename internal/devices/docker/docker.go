@@ -303,7 +303,9 @@ func (p *Provider) ensureImage(ctx context.Context, e *engine, ref string) error
 	if ref == "" {
 		return devices.ErrUnavailable
 	}
-	if err := e.do(ctx, http.MethodGet, "/images/"+ref+"/json", nil, nil, nil); err == nil {
+	var img imageInfo
+	if err := e.do(ctx, http.MethodGet, "/images/"+ref+"/json", nil, nil, &img); err == nil {
+		p.pin(ctx, e, ref, img.RepoTags)
 		return nil
 	} else if !errors.Is(err, errMissing) {
 		return mapErr(err)
@@ -329,6 +331,7 @@ func (p *Provider) pull(ctx context.Context, e *engine, ref string) error {
 	if err != nil || failed {
 		return devices.ErrUnavailable
 	}
+	p.pin(ctx, e, ref, nil)
 	return nil
 }
 
@@ -406,7 +409,17 @@ func (p *Provider) RemoveImage(ctx context.Context, ref string) error {
 	return dropImage(ctx, e, ref)
 }
 
+// dropImage takes Popcan's own names off first: an image with several is not removed without force.
 func dropImage(ctx context.Context, e *engine, ref string) error {
+	var img imageInfo
+	if err := e.do(ctx, http.MethodGet, "/images/"+ref+"/json", nil, nil, &img); errors.Is(err, errMissing) {
+		return nil
+	}
+	for _, tag := range img.RepoTags {
+		if pinned(tag) {
+			_ = e.do(ctx, http.MethodDelete, "/images/"+url.PathEscape(tag), nil, nil, nil)
+		}
+	}
 	err := e.do(ctx, http.MethodDelete, "/images/"+url.PathEscape(ref), nil, nil, nil)
 	switch {
 	case errors.Is(err, errMissing):

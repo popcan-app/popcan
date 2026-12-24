@@ -3,7 +3,6 @@ package docker
 import (
 	"context"
 	"errors"
-	"net/http"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -83,7 +82,13 @@ func (p *Provider) ensureSidecar(ctx context.Context, c Config, e *engine, m met
 	case !missing && image.runs(s):
 		return nil
 	}
-	return p.replaceSidecar(ctx, c, e, m, image)
+	if err := p.replaceSidecar(ctx, c, e, m, image); err != nil {
+		return err
+	}
+	if !missing && s.ImageID != "" && !sameImage(s.ImageID, image.id) {
+		_ = dropImage(ctx, e, s.ImageID)
+	}
+	return nil
 }
 
 func (p *Provider) replaceSidecar(ctx context.Context, c Config, e *engine, m meta, image sidecarImage) error {
@@ -98,7 +103,6 @@ func (p *Provider) replaceSidecar(ctx context.Context, c Config, e *engine, m me
 	if err := p.createContainer(ctx, e, sidecarName(m.ID), p.sidecarConfig(c, image, m)); err != nil {
 		return err
 	}
-	_ = e.do(ctx, http.MethodPost, "/images/prune", filters(map[string][]string{"dangling": {"true"}}), nil, nil)
 	c.Log.Info("sidecar replaced", "device", m.ID)
 	return nil
 }
