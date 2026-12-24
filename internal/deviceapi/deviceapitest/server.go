@@ -131,12 +131,16 @@ type conn struct {
 }
 
 func (c *conn) send(v any) error {
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	return c.put(v)
+}
+
+func (c *conn) put(v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	c.wmu.Lock()
-	defer c.wmu.Unlock()
 	_, err = c.rwc.Write(append(b, '\n'))
 	return err
 }
@@ -317,6 +321,8 @@ func (s *Server) UploadPipe() net.Conn {
 func (s *Server) Serve(rwc io.ReadWriteCloser) {
 	c := &conn{rwc: rwc}
 	defer rwc.Close()
+	// No event may come before the hello.
+	c.wmu.Lock()
 	s.mu.Lock()
 	features := slices.Clone(s.st.Features)
 	uid := s.st.UID
@@ -335,7 +341,9 @@ func (s *Server) Serve(rwc io.ReadWriteCloser) {
 	if ready != nil {
 		hello["ready"] = *ready
 	}
-	if c.send(map[string]any{"event": "hello", "data": hello}) != nil {
+	err := c.put(map[string]any{"event": "hello", "data": hello})
+	c.wmu.Unlock()
+	if err != nil {
 		return
 	}
 	br := bufio.NewReaderSize(rwc, 1<<20)

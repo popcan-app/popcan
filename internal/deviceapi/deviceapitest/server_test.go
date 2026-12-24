@@ -30,6 +30,32 @@ func TestServerRepliesInOrderAndRejectsGarbage(t *testing.T) {
 	}
 }
 
+func TestTheHelloComesBeforeAnyEvent(t *testing.T) {
+	srv := deviceapitest.New(deviceapitest.Default())
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				srv.Emit("notification.posted", map[string]any{})
+			}
+		}
+	}()
+	for range 500 {
+		conn := srv.Pipe()
+		l, err := bufio.NewReader(conn).ReadString('\n')
+		if err != nil || !strings.Contains(l, `"hello"`) {
+			t.Errorf("first came %q %v", l, err)
+		}
+		_ = conn.Close()
+	}
+	close(stop)
+	<-done
+}
+
 func TestHandlerOverrideAndState(t *testing.T) {
 	srv := deviceapitest.New(deviceapitest.Default())
 	srv.Handle("display.screenshot", func(*deviceapitest.Call) (any, error) { return nil, &deviceapi.Error{Code: "unsupported"} })
