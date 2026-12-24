@@ -406,18 +406,15 @@ const (
 // eager sends what is buffered before a read that may wait, so a stream reaches the app as it comes. The writer must not
 // read from it by itself (bufio.Writer.ReadFrom), since a flush in the middle of that would lose bytes.
 type eager struct {
-	body io.Reader
-	in   *bufio.Reader
-	out  *bufio.Writer
+	r   io.Reader
+	out *bufio.Writer
 }
 
 func (e eager) Read(b []byte) (int, error) {
-	if e.in.Buffered() == 0 {
-		if err := e.out.Flush(); err != nil {
-			return 0, err
-		}
+	if err := e.out.Flush(); err != nil {
+		return 0, err
 	}
-	return e.body.Read(b)
+	return e.r.Read(b)
 }
 
 var errHeader = errors.New("mitm: header too large")
@@ -455,7 +452,8 @@ func (h *headReader) fail(code string) string {
 }
 
 func (p *Proxy) http(client, up net.Conn, c Conn, base traffic.Flow) {
-	ch, uh := &headReader{r: client}, &headReader{r: up}
+	out := bufio.NewWriterSize(client, writeSize)
+	ch, uh := &headReader{r: client}, &headReader{r: eager{up, out}}
 	cr, ur := bufio.NewReader(ch), bufio.NewReader(uh)
 	for {
 		f := base
@@ -498,11 +496,10 @@ func (p *Proxy) http(client, up net.Conn, c Conn, base traffic.Flow) {
 		}
 		uh.end()
 		var respBody capture
-		out := bufio.NewWriterSize(client, writeSize)
 		resp.Body = struct {
 			io.Reader
 			io.Closer
-		}{io.TeeReader(eager{resp.Body, ur, out}, &respBody), resp.Body}
+		}{io.TeeReader(resp.Body, &respBody), resp.Body}
 		f.Status, f.RespHead = resp.StatusCode, headers(resp.Header)
 		werr := errors.Join(resp.Write(struct{ io.Writer }{out}), out.Flush())
 		_ = resp.Body.Close()

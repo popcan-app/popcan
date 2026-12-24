@@ -113,3 +113,25 @@ func TestAStreamIsNotHeldBack(t *testing.T) {
 		})
 	}
 }
+
+func TestAPieceOfTheNextChunkHoldsNothingBack(t *testing.T) {
+	seen := make(chan struct{})
+	answer(t, func(w io.Writer) {
+		_, _ = io.WriteString(w, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nfirst\r\n6")
+		select {
+		case <-seen:
+		case <-time.After(5 * time.Second):
+			t.Error("the first chunk waits for the second")
+		}
+		_, _ = io.WriteString(w, "\r\nsecond\r\n0\r\n\r\n")
+	}, func(r *http.Response) {
+		b := make([]byte, 5)
+		if _, err := io.ReadFull(r.Body, b); err != nil || string(b) != "first" {
+			t.Errorf("%q, %v", b, err)
+		}
+		close(seen)
+		if rest, err := io.ReadAll(r.Body); err != nil || string(rest) != "second" {
+			t.Errorf("%q, %v", rest, err)
+		}
+	})
+}
