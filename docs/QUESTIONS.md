@@ -2,21 +2,9 @@
 
 What only the maintainer can decide, each with a recommended answer. An answered question moves to docs/DECISIONS.md.
 
-## 1. Strings the panel needs that translations lacks
-
-Answered: DECISIONS 72.
-
 ## 2. The sidecar listens on every interface of the device's network namespace
 
 The sidecar shares the Android container's network namespace, so its port (7300) is reachable from apps on the device too; only the bearer token keeps them out. Recommended: when the device repository adds a way to pin the listener (D-10), bind it to the `popcan-devices` interface only, and keep the token check regardless.
-
-## 3. Reaching sidecars on the internal network
-
-`popcan-devices` is created `Internal`; the server joins it when it runs in a container (it finds itself by hostname when `/.dockerenv` exists). A server running directly on the host has no route into an internal bridge on every host. Recommended: support only the containerised server in production and keep `OpenNetwork` for the `it` tests.
-
-## 4. Screen transport
-
-The display stream polls `display.screenshot` and transcodes PNG to JPEG on the server, which costs CPU at 15 fps. The device repository is adding an `@popcan.screen` H.264 socket and JPEG screenshots with `quality`/`maxSize` (D-11). Recommended: switch the stream to H.264 over WebCodecs when the feature flag appears in hello and keep the screenshot path as the fallback.
 
 ## 5. Choosing the provider
 
@@ -28,17 +16,10 @@ The Support page opens the bundle's `siteUrl` with `amount`, `currency` and `per
 
 ## 9. Agent platform
 
-- **Type checking skills on save.** Skills are checked by describing them, not by the TypeScript compiler. Recommended: run `tsgo --noEmit` against `skills-types` in a background job after each save and show its errors as problems, without blocking the save.
 - **Anthropic's terms for Claude Code in a product.** Anthropic's legal page asks products that run Claude Code to accept its Commercial Terms, to leave the binary and its sign-in methods unmodified, and not to put its name into a feature's name. The same page forbids third parties to offer claude.ai login in their applications or to intermediate its credentials. Popcan installs the published CLI on the owner's server; the panel shows the page the CLI prints and hands the owner's one-time code to it (DECISIONS 92 and 93), which may or may not count as that. Recommended: the maintainer reads the page before the feature stops being experimental and asks Anthropic if in doubt; the name appears only as the name of the CLI.
 - **Two widget layouts.** Agent widgets keep their own size, tone and order (`widgets-layout`), while the Overview orders them with the home layout. Recommended: drop `widgets-layout` once the Overview page edits agent widgets through `home-layout-put`.
 - **Flat widget blocks from agents.** Skills may still send the earlier flat blocks (`kind`), which the server converts; agent tools take only the kit's blocks (`type`), since their parameter schema names the block types (DECISIONS 98). Recommended: drop the flat format from skill calls once no installed skill uses it, and keep converting stored rows.
-- **Migration order on existing databases.** The agent tables are migrations 00020–00026, below main's 00040+; goose's provider refuses to apply lower versions to a database that already has higher ones. Recommended: before the first real install, either renumber into one sequence or open the provider with `goose.WithAllowOutofOrder(true)`.
-
 - **Device logs and web content scopes.** `device_logs`, `web_pages` and `web_page` need only `devices.read`, like screenshots; Android logs and form values can hold what apps leak (tokens in URLs, user names). Recommended: keep `devices.read` for now, and add a separate `devices.logs` scope if the owner hands `devices.read` to clients they trust less than the agent.
-
-## 10. Device API client
-
-- **The device repository's Go client.** `popcan-app/device` now ships `proto` and `proto/prototest`, which overlap `internal/deviceapi` and `deviceapitest` (MOD-10). The device repository is public, so CI fetches the module without a token or `GOPRIVATE`. Recommended: replace `internal/deviceapi` with it in one change; until then Popcan keeps its own client, checked against the real image by `make it`.
 
 ## 15. Support page figures and achievement levels
 

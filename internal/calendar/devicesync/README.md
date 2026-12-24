@@ -1,6 +1,6 @@
 # devicesync
 
-`calendar.Sync` and `calendar.Opener` over the single-phone `fleet.Manager` (`Get`, `Do`) and the device API (`calendar.calendars`, `calendar.list`, `display.launch`; device `docs/PROTOCOL.md`, "Contacts and calendar sync"). A read-only mirror: nothing is pushed to the phone. It never decodes device output itself: `internal/deviceapi` caps and validates it, `internal/calendar` cleans what it stores.
+`calendar.Sync` and `calendar.Opener` over the single-phone `fleet.Manager` (`Get`, `Do`) and the device API (`calendar.calendars`, `calendar.list`, `display.launch`; `device/docs/PROTOCOL.md`, "Contacts and calendar sync"). A read-only mirror: nothing is pushed to the phone. It never decodes device output itself: `internal/deviceapi` caps and validates it, `internal/calendar` cleans what it stores.
 
 - The phone takes part when it is running, connected and reports feature `calendar`. When it is stopped or fails, `Pull` returns empty without removing existing mirrored events.
 - `Pull` reads the phone's calendars, then `calendar.list` in pages of 500 until `total` is reached, a page is empty, or `50000 / 500 + 2` rounds have run. Events are grouped by calendar name (unknown or unnamed calendars become "Phone"), sorted by name; a phone without calendars still reports one empty calendar, so events it deleted are removed.

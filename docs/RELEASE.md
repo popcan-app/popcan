@@ -36,7 +36,7 @@ Copy this list into the tracking issue or the tag message and tick it off for th
    Lima forwards the VM's port 8080 to the Mac. Open the panel in a browser once, sign in and look at the phone's screen.
 6. **Load.** The load test passes its bounds (under 1 % errors, API p99 under 1 s, every stream gets frames); note the rates it logs in the tag message so the next release can compare.
 7. **Licences.** `make check` passed the licence lists; the image smoke test found every listed licence in the image; `NOTICE` names anything new. For a new device image, its source image exists for the tag.
-8. **Docs.** `README.md`, `docs/INSTALL.md` and the status line in `AGENTS.md` describe what ships; `docs/PLAN.md` marks what moved.
+8. **Docs.** `README.md`, `docs/INSTALL.md` and the status line in `AGENTS.md` describe what ships; `docs/PLAN.md` lists only what is still open.
 
 ## Cutting the tag
 

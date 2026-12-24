@@ -10,7 +10,7 @@ Popcan is written fresh in `popcan-app/popcan` (public since 2026-12-05, decisio
 
 The system app serves its protocol on abstract unix sockets (`@popcan.device`, `@popcan.packages`, …), which are scoped to the network namespace and admit uid 0. A sidecar container started with `NetworkMode: container:<android>` runs `popcan sidecar` as root (all capabilities dropped) and connects to them directly; the server talks to the sidecar over the internal Docker network with a per-device bearer token. No adb, no Frida, no scrcpy. Screen frames come from `display.screenshot` until the device image offers a stream (requested from the device session).
 
-## 3. Popcan owns its device protocol client for now (2026-12-05)
+## 3. Popcan owns its device protocol client for now (2026-12-05, confirmed by 281)
 
 The device repository has no importable Go package yet, and private Go modules between repositories need a decision of their own (RULES REL-3). `internal/deviceapi` implements the client against `device/docs/PROTOCOL.md`. When the device repository publishes a `proto` package, Popcan switches to it and deletes its own (MOD-10).
 
@@ -38,7 +38,7 @@ The first start without an owner prints a one-time setup link (24 h) to stdout. 
 
 `internal/traffic` holds the per-device CA (ECDSA P-256, ten years, leaves for 90 days from a bounded LRU), the ClientHello reader, decrypt policies and the flow ring, with no I/O. The transparent listener runs inside each device's sidecar (it shares the Android network namespace and reads `SO_ORIGINAL_DST`) and asks the server for a decision per connection. Decryption needs both a policy (`always`, or `task` with an open window tied to a slot lease, at most 30 minutes) and the owner's consent for that app. Pinning is inferred only from client TLS alerts (two within ten minutes), never from resets; a pinned host passes through. Flow headers that carry credentials are redacted before they are stored, bodies are capped at 256 KiB, and the ring keeps 2000 flows in memory only.
 
-## 10. Server joins over direct TLS 1.3 until the relay lands (2026-12-05)
+## 10. Server joins over direct TLS 1.3 until the relay lands (2026-12-05, superseded by 135 and 275)
 
 `contracts/join` assumes a transport that authenticates both Ed25519 endpoint keys. Until the relay exists, `internal/peers` uses a plain TLS 1.3 connection: each server presents a self-signed certificate for its endpoint key (kept in the database), the main server requires a client certificate, and the joiner pins the token's main key. The listener (`link.joinListen`, default `:7443`) is open only while a sync token or a pending join is live. Address hints come from `link.joinAddress`; the joiner may also type an address. The maintainer chose iroh for the relay (hole punching, hosted iroh-relay with tickets from an edge), so the same frames later move to an iroh connection on ALPN `popcan/join/1`; the TLS path stays for servers on one network.
 
@@ -58,7 +58,7 @@ A snapshot is a copy of the stopped device's data volume into `popcan-<id>-snap-
 
 Replies on one device connection come in request order, so a slow call would block every later one; the fleet therefore opens up to 8 request connections per device (4 kept idle) and a separate connection only for events, which reconnects with backoff. Event subscribers get bounded buffers and lose events when full instead of slowing the device reader.
 
-## 15. The display stream polls screenshots until the H.264 socket lands (2026-12-05)
+## 15. The display stream polls screenshots until the H.264 socket lands (2026-12-05, superseded by 35)
 
 `GET /api/v1/devices/{id}/displays/{n}/stream` sends JPEG frames from `display.screenshot` at up to 15 fps and takes input on the same socket. A display the device cannot capture ends the stream with `unsupported`; the panel then offers to create a Popcan display, which the device captures itself. Schemas of the device protocol are prefixed `Device` in the OpenAPI document (`api.Server.PrefixSchemas`) so their names cannot clash with other areas.
 
@@ -98,11 +98,11 @@ The address book and calendars live in Popcan's database; vCard 3/4 and iCalenda
 
 The first end-to-end run showed Android inside `device:16` configures only `eth0`; a second interface on the internal `popcan-devices` network never comes up, so the sidecar was unreachable there. Devices now attach only to `popcan-devices`, a plain bridge with a route out. The sidecar still requires its per-device bearer token, so a neighbour device on the same bridge reaches the port but not the API. The device image's D-10 firewall rejects app uids on loopback, the container's local subnets and a configurable port list (the sidecar's 7300 goes there), so apps on the device cannot reach the sidecar or the server either. A second internal interface for the sidecar is on the device repo's list.
 
-## 25. Scripts run in goja, transpiled by esbuild's Go API (2026-12-05)
+## 25. Scripts run in goja, transpiled by esbuild's Go API (2026-12-05, superseded by 136)
 
 Skills and their tests are TypeScript run inside the server. `github.com/dop251/goja` (pure Go, ES2017+ with async functions, interruptible, no cgo) runs them; `github.com/evanw/esbuild` (`pkg/api.Transform`, pure Go, no binary download) strips types file by file to CommonJS. A fresh runtime per call keeps runs isolated. goja has no heap limit, so `scripthost.HeapGuard` interrupts every running script when the process heap passes a cap; values crossing the host boundary are JSON with byte caps. Type checking on save (`tsgo`) is not done yet: TypeScript 7 ships no in-process API, and running a binary per save is left for later (QUESTIONS).
 
-## 26. Agent tools sit on consumer-side contracts; the sandbox is a container behind an interface (2026-12-05)
+## 26. Agent tools sit on consumer-side contracts; the sandbox is a container behind an interface (2026-12-05, the sandbox superseded by 281)
 
 The agent platform is built while the device fleet is built elsewhere, so `internal/agenttools` holds the contracts it consumes: `Devices`, `WebContent` and `Sandbox`, with nil-safe fallbacks that answer `ErrUnavailable` and a conformance suite in `agenttoolstest`. The coordinator wires the fleet, the web content API and the sandbox backend to them.
 
@@ -156,7 +156,7 @@ The maintainer's rule is structured APIs instead of custom JavaScript in pages. 
 
 Scopes follow the device tools: `web_pages`, `web_page` and `device_logs` need `devices.read` (as screenshots and the UI tree do), `web_navigate` needs `devices.control` and counts as a mutating call. Navigation accepts only `http`/`https` URLs with a host and without user info, or `about:blank`, in printable ASCII up to 2048 characters (`agenttools.ValidNavigateURL`), checked in the tool and again in `webcontent` before the device is reached; the device enforces its own scheme list as well. Without a page id the visible page of the display is used, because agents work per display. Text formats come back as a JSON header line followed by the content rather than as one JSON string, so Markdown is not escaped and fits the toolbox's 96 KiB text cap (64 KiB of content at most per call). Device log following over `@popcan.logs` is not exposed to agents: a tool call is bounded, and `logs.read` with `since` covers polling.
 
-## 38. Public under Apache-2.0 (2026-12-05)
+## 38. Public under Apache-2.0 (2026-12-05, the licence superseded by 68)
 
 The maintainer made every popcan-app repository except portal public (formula DECISIONS.md 28). Popcan carries the official Apache-2.0 `LICENSE`; its own and the vendored `package.json` files say `"license": "Apache-2.0"` and stay `"private": true`, since nothing is published (RULES LIC-3). `NOTICE` credits shadcn/ui (MIT), whose generated primitives the vendored kit components started from, and names the bundled fonts' licence. The vendored label copy is re-vendored at label's licensed commit, so its manifests come from upstream unchanged.
 
@@ -184,7 +184,7 @@ Hosting offers get their own switch `link.hosting` (default on, under the master
 
 The four pages follow label's `Pages/*` stories with the kit's portal components (`NewsList`, `NewsArticle`, `IntegrationOffNotice`, `ProviderCard`, `PlanTable`, `LevelCard`, `AchievementCard`) and shape data in `*-model.ts` files with bun tests. Images are shown only when the path is exactly `/api/v1/link/assets/<sha256>`, so nothing the bundle names can make the browser fetch another host; news bodies are plain text split into paragraphs, headings and lists, never Markdown or HTML. Where the bundle lacks a field the design shows, the panel derives it rather than invents data: provider and plan names are humanized slugs and ids (QUESTIONS 13), and the news filter is `all`, `unread` and severity. Achievement levels have no source yet, so the panel splits the catalog's maximum points into eight levels at 0, 5, 15, 30, 50, 70, 90 and 100 % with pending names, and "Just unlocked" means unlocked in the last three days (QUESTIONS 15). The Support button asks for a pay link first and opens `siteUrl?amount&currency&period#t=<token>`; without a popcan.app ID (or any other refusal except a needed re-sign-in) it opens the plain `siteUrl` with the same three parameters, so giving never depends on an ID. The pay window is opened before the request and pointed at the link afterwards, so pop-up blockers do not eat it. The Relay with DDNS switch on the News page stays disabled until the portal relay exists; the News and Achievements switches write `link.news` and `link.achievements`.
 
-## 45. Apps data reads copies, not the app's live files (2026-12-05, superseded for agents and skills by 84)
+## 45. Apps data reads copies, not the app's live files (2026-12-05, superseded by 84; the page reads live too)
 
 The device offers both `appdata.query` (sqlite3 run as the app on the live file) and the `@popcan.appdata` tar export. The Apps data page reads copies taken from the export: browsing then never locks or races the app's own writes, asleep devices keep serving their last copy as the design shows, downloads are the same bytes that were browsed, and every query runs in Popcan's own read-only SQLite (`internal/sqlview`, the authorizer Agent data already used) instead of trusting sqlite3's safe mode on the device. The cost is that the data is as old as the last "Refresh copy" and that the export force-stops the app. The query and schema code moved from `internal/agentdata` to `internal/sqlview` so both pages share one implementation (MOD-10).
 
@@ -285,7 +285,7 @@ other lists.
 
 A review of Wallet v2 found that actions ran on one click, that the skill ref behind an action was invisible to the owner who ran it as themselves, that any `wallet.write` token could replace or remove a sealed code with Stash recording the owner, and that `wallet-update` wiped what a client did not resend. Changes: (1) the panel asks before every action that may spend money (`checkout`, `extend`, `redeem`, `topUp`) or cannot be undone (`cancel`, `cancelTrial`, `return`, `stop`), naming the item and the skill function, and ignores a second click while one is in flight; the server requires a recent sign-in for the money actions (428, the same window as reveals) and answers 409 to the same item and action within a minute, so a double click or a replayed request runs once. `activate`, `refresh` and `track` stay one click: they move no money and can be repeated. (2) Refs are returned (`actionRefs`, `actionRef`), replacing "refs stay server-side" in 56: hiding them protected nothing (they name reviewed skill functions, not secrets) and kept the owner from seeing what an agent pointed an action at; the confirmation shows the ref, and the skill review check still decides whether it may run at all. (3) Replacing or removing a sealed code and deleting an item that holds one (or a card whose offers do) are owner-session only; an agent can still seal a code when it creates an item. The `secrets` contract gains `By`, so Stash records the agent or token that sealed a code instead of the owner. (4) A code is sealed in a new Stash entry before the item changes, the row and its secret id change in one transaction, and the old entry is deleted only after the commit (SEC-6); a failure removes the entry just sealed. Replacing a code therefore starts a new Stash entry with its own history. (5) Update keeps `actionRef`, `actions`, `package` and `sourceRef` when they are missing and clears them when sent empty, and a kept trial stays kept. (6) A revealed code carries `Cache-Control: no-store` and the panel hides it again after 30 seconds. In Settings, a 503 from a build with no pinned root key now says so instead of "try again later", a 410 during a merge says one of the two IDs is gone (popcan.app's answer does not say which), and a deleted ID drops the panel's own "export requested" note.
 
-## 59. popcan-link, a Rust helper, is the iroh client (2026-12-05)
+## 59. popcan-link, a Rust helper, is the iroh client (2026-12-05, superseded by 275)
 
 The maintainer chose (answer to the former QUESTIONS 11) a small Rust helper `popcan-link` for the relay, DDNS reachability and joins over the relay, because iroh is Rust and a pure Go iroh with QUIC address discovery does not exist yet. It is built from a crate in this repository and shipped in `ghcr.io/popcan-app/popcan` next to the `popcan` binary. The server starts it and drives it over a unix socket whose command line and requests are frozen in `contracts/docs/LINK.md`, so the portal's relay interop test runs the same binary. The endpoint key and the relay ticket reach the helper only as files with mode `0600`, and neither it nor the server logs them. The relay server version it is tested against is written in the same document. When a Go client meets the criteria in the portal's MESH.md §4, the helper is replaced behind the same socket requests.
 
@@ -301,7 +301,7 @@ Android reposts a notification under the same key when a chat gets a new message
 
 "Back up before updates" (`backups.beforeUpdates`, owner-only, off by default) hooks `devices-image-update` and `devices-apps-update` through `devicesapi.Options.BeforeUpdate`, wired in `internal/app` so `backup` never imports `fleet`. The hook takes a device backup: a snapshot of that one device, labelled `image` or `app:<package>`, kept and pruned per device with the same count as server backups. A failed backup answers 409 and the update does not run. Snapshots need a stopped device, so a running device is stopped for the copy, started again and waited for until it reconnects (at most 3 minutes, otherwise the backup and the update fail); that costs an Android restart per app update, which is why the setting is off until the owner turns it on (`appdata` export could copy one app without a restart, but Popcan has no import for it yet). Image updates still take their own rollback snapshot as before. Scheduled server backups keep snapshotting only stopped devices so a nightly run never interrupts a session. Restoring a device snapshot, from a device backup or from a server backup, now stops a running device and starts it again instead of failing. Restores run in the background with their state and result in `backups-status`. Pinned backups are never pruned or deleted.
 
-## 63. The shared folder lives on the server and is not mirrored onto devices (2026-12-09)
+## 63. The shared folder lives on the server and is not mirrored onto devices (2026-12-09, superseded: one phone, no shared folder, 135)
 
 The Files design shows a "Shared folder" that is "synced to all devices". Mirroring would copy every file onto every device's storage, need conflict rules between them and show a private document to any app with storage access on any device. The folder is therefore a volume on the server (`$POPCAN_DATA/shared`, volume id `shared` in `filesapi`): the owner copies and moves files between it and a device, and installs APKs from it. The panel says "On this server, for every device" instead of the design's subtitle. Server backups leave it out, because its size has no bound that suits a daily archive.
 
@@ -325,7 +325,7 @@ A webhook address often contains the token that authorises it, so the address an
 - Certificates come through `golang.org/x/crypto/acme` (already a dependency), DNS-01 only, as the zone's CAA demands. The wait between the record and the challenge is a fixed 45 seconds: every edge gets the record within seconds, and asking public resolvers would tell third parties about the name. Switching on accepts the authority's terms, which the panel says. Keys are files under `$POPCAN_DATA/ddns` with mode `0600` and are left out of backups, because a new certificate costs one order.
 - A read that failed is no longer kept by `internal/settings`: a cancelled request could store a default, and with it switch the link back on until a restart.
 
-## 67. How the server runs popcan-link (2026-12-09)
+## 67. How the server runs popcan-link (2026-12-09, superseded by 135 and 275)
 
 Taken without the maintainer while building the helper of 59. (1) iroh is pinned to 1.6.0, the same version as the portal's iroh-relay; `contracts/docs/LINK.md` v2 names both. (2) Each stream is its own unix connection with one header line; the reasons are in contracts DECISIONS 17. (3) The binary is found only beside `popcan`: a setting with a path would let whoever can change settings choose what the server executes. (4) The key file is written for the start and removed once the helper answered; the database stays its only home. (5) The relay ticket goes only to relays in the signed bundle, so `Dial` refuses a relay URL from a sync token that is not in it. (6) `link.relay` alone keeps the bundle refreshed, because the relay map lives there. (7) The relay is the first healthy one in bundle order; iroh's own latency choice would need every relay of the fleet in every helper. (8) The helper is linked statically with musl and the image stays on distroless static. (9) Crate licences are checked against an allowlist of permissive licences in the gate, and their texts are copied into the image. (10) The helper binds IPv4 only, since the contract has one `--bind`; an IPv6-only host reaches others through the relay.
 
@@ -341,7 +341,7 @@ Supersedes the licence of 38; the repository stays public. The maintainer, sole 
 
 (7) Scripts are described, linted, tested and run in a process of their own (`popcan scripts`, `internal/scripthost/worker`), because esbuild, goja and regular expression compilation recurse without limit on hostile input, Go cannot recover from a stack overflow, and some of that work cannot be interrupted. A source scanner was rejected: member chains, labels and assignments overflow without any bracket, and scripts can build the same nesting at run time. A worker has a 128 MiB stack, a 512 MiB live heap, an empty environment and a hard kill one second after the script's timeout; it starts in about 20 ms, so nothing is pooled. (8) The mirror speaks `git-receive-pack` over its own SSH connection with go-git's packet, revision-list and pack packages, because go-git's push takes no deadline in the handshake. One 30 s limit covers the whole push, the network is never used under the repository lock, a second push is refused, and changing the mirror cancels a running push, which then records nothing. Packs carry no deltas, since go-git's delta search cannot be interrupted. Rotating seals the new key as a new secret and deletes the old one only after the new pair is saved. (9) A function named by a Wallet item or a widget never runs with the owner's rights, even when the owner clicks it: agents write items and widgets. Only a run started from the Skills page or the API by the owner, or by a task the owner saved, has them. (10) A task belongs to whoever last saved it. A token may schedule only what it could run itself, its task is held to the token's current scopes at each run and stops when the token is revoked; tasks from before this rule count as the owner's, because who made them was not recorded. (11) The owner sees every run and artifact, a token only its own: steps, errors and summaries can hold message content too, so others are hidden whole. (12) A run belongs to the skill it started in and can save no artifact after a delete, even when a new skill has the name; "Forget agents" deletes artifacts too.
 
-## 70. Joins over the relay and devices of joined servers (2026-12-09)
+## 70. Joins over the relay and devices of joined servers (2026-12-09, superseded by 135 and 275)
 
 Extends 10 and 67; taken without the maintainer.
 
@@ -354,7 +354,7 @@ Extends 10 and 67; taken without the maintainer.
 - **Remote ids are `<device>.<server>`.** The device part never has a dot, so the own API never sees them and the two sets cannot collide. The panel never replaces a missing remote device by an own one.
 - **Both servers write the audit log**; the joined one names the main server as the actor.
 
-## 71. Joins are the owner's, one main server, and the helper takes the mesh only from it (2026-12-09)
+## 71. Joins are the owner's, one main server, and the helper takes the mesh only from it (2026-12-09, superseded by 135 and 275)
 
 Taken without the maintainer after a review of 70.
 
@@ -387,7 +387,7 @@ Answers the second part of the former question 10. Since device DECISIONS 34 app
 - **Never briefly open.** `net.isolation.set` replaces the extra subnets and omitting them clears them, so the fleet's per-connection isolation sends back the subnets the device already holds; a subnet dropped by the owner leaves the sidecar's guard only after the device confirmed the smaller list (the next apply reads `net.isolation.state` again). A host interface change is noticed within a minute.
 - **Not a rule condition.** Like the device's own subnets this is a guard, not a routing rule: no exit and no rule can send an app there.
 
-## 75. Every device route reaches joined servers, also over TLS (2026-12-09)
+## 75. Every device route reaches joined servers, also over TLS (2026-12-09, superseded by 135)
 
 Extends 70 and 71; taken without the maintainer.
 
@@ -397,7 +397,7 @@ Extends 70 and 71; taken without the maintainer.
 - **Downloads** pass `Content-Disposition` only as `attachment`, rebuilt from the file name with path separators replaced; `image/webp` and `application/zip` join the allowed content types.
 - **Servers joined over TLS show their devices without the relay.** The main server cannot dial a joined server (the stored address is the joiner's source port, and the joiner may be behind NAT), so the joined server dials in: it keeps two idle TLS connections to the main server's address from the join, ALPN `popcan/mesh/1`, both keys pinned as in the join. The main server keeps its TLS listener open while it has members and hands such a connection to the mesh only when the key is a member's. When it needs a connection it writes one byte; only then does the joined server start serving HTTP on it, so idle connections never meet the HTTP server's header timeout. At most 4 idle connections per server and 64 in all; a closed idle connection leaves the pool at once; the joined server redials after 1 second, doubling to a minute. With a connection from the joined server present, the main server uses it before the relay, so the relay switch no longer hides devices of a server on the same network. The direction of control is unchanged: requests still go only from the main server to the joined one.
 
-## 76. Rotating the signing key (2026-12-09)
+## 76. Rotating the signing key (2026-12-09, joins and the mesh superseded by 135)
 
 Taken without the maintainer.
 
@@ -745,7 +745,7 @@ Cards the agent added were all drawn in the brand tone with a first letter unles
 - **Exact colours, contrasting ink.** Mapping the colour to the nearest of the seventeen palette names would lose the brand. The kit's faces and offer art take a `paint` (`#rrggbb`, ignored otherwise, label's decision of 2026-12-12) and pick light or dark ink by contrast, biased to light as apps draw on their brand colours.
 - **The agent still decides.** `color` (a palette name or `#rrggbb`) and `data.logo` override the look; offers with an `image` or a `tone` keep them, and an offer without its own `color` follows its card's (a palette name leaves it in the default tone, a `#rrggbb` paints it). Nothing in `WalletInput` sets `look`.
 
-## 107. Saved screen crops become the app's original picture (2026-12-12, matching superseded by 111)
+## 107. Saved screen crops become the app's original picture (2026-12-12, superseded by 176)
 
 Offer pictures the agent saved were crops of the screen: as sharp as the display, with the app's badges and rounded corners, and blurry when the app showed them small. The owner asked that the server find the same picture in original quality without the agent's help.
 
@@ -769,7 +769,7 @@ The built-in agent held a chat work on a device's display 0 for `lt.iki.app` and
 - **A timeout that says what to do.** `queued-timeout` used to say only "waited too long for a lease". `runs.QueueTimeout` now names the display, the holder's kind, label and work id and how long it has held it, and says that the holder's own caller should run inside that work (same chat, or `work`) or release it with `lease_release`, and that anyone else calls again later.
 - Rejected: handing the lease from the work to the run and back in the scheduler. It needs a transfer in `slots`, a way back when the run fails or is cancelled, and a rule for the chat's own calls while the run holds the lease, all to get what running inside the work already gives.
 
-## 111. Crop matching sees past price badges and off-centre pictures, and older misses are looked at again (2026-12-12)
+## 111. Crop matching sees past price badges and off-centre pictures, and older misses are looked at again (2026-12-12, superseded by 176)
 
 Live, every offer picture an agent saved from a shop app stayed `kept` (107), though the app's cache held each original (2560×1440 PNG, three quarters transparent, the product in the middle). The app draws the picture on a white card fitted to the card's width at the top, not centred, about 3% smaller than the crop's width, and a large red scalloped price badge with white text covers 11–14% of the crop and much of the product. Hash ranking found the originals (distance 9–16), but the plain correlation of 107 scored them 0.55–0.62 against 0.9, and other products on the same white card scored as high.
 
@@ -802,7 +802,7 @@ The plan for notifications on the server (`research/plan-permissions-notificatio
 - **`notifications_recent`** (owner's answer 6a): a read-only toolbox tool behind `inbox.read` lists the newest app notifications in the Inbox (done ones too) with package, device, title, text and thread, by app, device and time, at most 50. It reads only what the Inbox already shows the same scope over the REST API; the text is described as untrusted. Codes in notifications are otherwise for agents only when `mail.agentCodes` is on (DECISIONS 85), so for an agent or token without that access an item with a code or a link comes back `withheld`, with only its app, device and time. Limiting it to leased devices, as `codes_wait` is, was rejected: `inbox.read` already lists every device's notifications over the REST API. The built-in agent does not hold `inbox.read` by default.
 - Rejected: a queue of replies to send at the next boot (a reply the owner cannot see delivered, to a notification that may never come back), and marking every item of a device stale when it stops (the notification may come back after the boot, and a reply would then refuse to try).
 
-## 114. Stopped devices wake on a schedule to receive notifications (2026-12-12)
+## 114. Stopped devices wake on a schedule to receive notifications (2026-12-12, superseded by 274)
 
 Without Google Play services a device gets FCM pushes only through microG, and only while it runs; FCM keeps messages for an offline device for up to 28 days (at most 100 non-collapsible ones). For eco and on-demand devices, the plan's phase N1 turns a sleeping device's missed notifications from lost into late.
 
@@ -813,7 +813,7 @@ Without Google Play services a device gets FCM pushes only through microG, and o
 - Schedules and windows are kept in memory: a restart loses at most one window, and the device then sleeps by `SleepIdle`.
 - Rejected: an owner-written cron schedule per device (the fixed intervals cover the plan's cases with no parser in the panel), and waking always-on devices (they are already up).
 
-## 115. microG and Aurora Store are owner-installed extras from pinned repositories (2026-12-12)
+## 115. microG and Aurora Store are owner-installed extras from pinned repositories (2026-12-12, superseded by 162)
 
 Superseded by 162: the image carries these services, and Popcan no longer installs them.
 
@@ -924,7 +924,7 @@ An MCP agent asked to find a server rack in Vilnius gave up on Popcan's tools. `
 - **The terminal lists only what runs.** The device API has no shell, so `terminal_run` ran nothing. The server now runs the commands the device API can answer (`pm.list`, `resolve-activity`, `am.force-stop`, `pm.clear`, `wm.size`, `wm.density`, `logcat` on devices with the `logs` feature, and `ls` of shared storage on devices with the `files` feature while `privacy.agentData` is on, since file names of photos and documents are the owner's data like app data and traffic) under the caller's lease, and `terminal_catalog` lists only the commands the device runs (`agenttools.ShellLister`); `getprop`, `dumpsys` and `settings.*` stay in the catalog contract but are not listed. Rejected: listing everything and failing at run time.
 - **Agents told once.** `PopcanRules` gets one line: `web_search` finds pages in Chromium, `http_fetch` reads one as text, `web_navigate` opens Chromium; other lines got shorter so the rules stay under 3900 bytes.
 
-## 127. Extras get the access they need, unless the owner chose otherwise (2026-12-13)
+## 127. Extras get the access they need, unless the owner chose otherwise (2026-12-13, superseded by 162)
 
 Superseded by 162: the image carries these services, and Popcan no longer installs them.
 
@@ -958,7 +958,7 @@ The owner saw agents name skill folders as they liked (`iki`, `greenleaf`), so t
 - **Delete integration removes all of it.** `DELETE /api/v1/skills/{slug}` deletes the folder, drafts, approvals, functions and binding, then (through hooks) its tasks, Wallet items with their sealed codes, widgets, assets no other owner uses and data; runs and traces stay. `?dryRun=true` answers the same footprint without deleting, for the confirmation dialog, and a slug that only has leftovers of a deleted skill is accepted.
 - Rejected: hiding a paused skill's data (the owner may still want the card or the history; nothing about the data changed, only the app), deleting it when the app goes (an uninstall for a reinstall would lose everything), trusting the package name alone on reinstall (a sideloaded app can take any name), and letting agents pick a name and declaring the app beside it (the duplicates this fixes).
 
-## 130. Extras pin the certificate digest Android reports, apart from the index's signer (2026-12-13)
+## 130. Extras pin the certificate digest Android reports, apart from the index's signer (2026-12-13, superseded by 162)
 
 Superseded by 162: the image carries these services, and Popcan no longer installs them.
 
@@ -970,7 +970,7 @@ Supersedes the microG pin of 115. Installing microG failed on every device with 
 - The catalog API gains `indexSigner`; `signer` is documented as the Android digest.
 - Rejected: pinning only the index's value and trusting it on the device (Android never reports it), and recomputing fdroidserver's re-encoding on the server (it would parse untrusted APK certificates outside the device API).
 
-## 131. Installed microG may report the certificate it spoofs; the status accepts it while the override is on (2026-12-13)
+## 131. Installed microG may report the certificate it spoofs; the status accepts it while the override is on (2026-12-13, superseded by 162)
 
 Superseded by 162: the image carries these services, and Popcan no longer installs them.
 
@@ -2084,7 +2084,7 @@ Decided by the agent; the maintainer may revisit.
 - **Tests.** `fixtures/mcp.json` answers `mcp.call` in skill tests, keyed `"server.tool"`: `{text, failed?, mutates?}`. A call without a fixture fails and says what to add. In tests a function is not held to `mutates`, so a fixture marked `mutates` only exercises the mutating path.
 - **Deviations from the plan.** The plan named `skills/authoring.go` and `bindings.go`. The binding is its own file, `bindings_mcp.go`, and `.popcan/mcp/` is written by `authoring.go`'s generated files. No migration was needed: `reach` was stored since 195. The plan's reserved number 185 was long taken, so this is 215.
 
-## 216. Widget modules use vetted npm packages, off by default (2026-12-20)
+## 216. Widget modules use vetted npm packages, off by default (2026-12-20, off by default superseded by 219)
 
 Track T15 of the widgets and pages plan (its D-20). The supervisor's side is in popcan-app/agents, its DECISIONS 14.
 
@@ -2194,7 +2194,7 @@ The maintainer asked for a real shell for the agent CLIs, with a light Python, a
 - **No shared volume.** The plan was one `/workspace` volume in both containers. A command could then swap a file for a link to the sign-in between the CLI's check of a path and its read, and engines offer no mount of a volume that follows no links. So each container has its own copy and the draft is between them: the CLI's edits go through the draft into the shell before a command, and back after it, as bytes of plain files (`workspace.Unpack`, `Pack`). Measured cost: about 1 s per command. What a command changed is held to the rules of every draft.
 - **Processes end with their command.** All processes of the user are killed before the files are read, so none can change a file while it is copied or stay behind.
 - **Packages.** `bun install` works in the root or a module's folder. `node_modules` and lock files never leave the shell for the draft and are not in the archive that is synced. Text files of the packages are copied, filtered and capped (no links, 1 MiB each, 96 MiB, 20,000 files), to `/packages` in the CLI's container: owned by root, readable by its `Read`, `Glob` and `Grep`, outside `/workspace` so that syncs stay as quick as before.
-- **The disk.** Volumes have no quota on most engines. A watch in the container ends it when less than 1 GiB is free, 2 GiB went or 400,000 files were made since it started; a file may have 256 MiB. A shell that dies changes nothing in the draft, and the next command gets a new one.
+- **The disk.** Volumes have no quota on most engines. A watch in the container ends it when less than 1 GiB is free (2 GiB since 229), 2 GiB went or 400,000 files were made since it started; a file may have 256 MiB. A shell that dies changes nothing in the draft, and the next command gets a new one.
 - **The image.** `ghcr.io/popcan-app/agents` with the tags `shell-*` (agents DECISIONS 16): bash, Bun 1.4.3, Python 3 without pip, ripgrep, GNU tar and the pinned `tsc`; 67 MB to download, 170 MB on disk. The runner's image gains nothing. `settings.ShellImage` pins it by digest, no setting changes it, and it is pulled at the first command of an agent only, so a server without external agents never has it. Same package, because a new one starts private.
 - **222 is undone in the CLI containers.** No Bun download, no shims, no bunfig copy and no registry host there: only the shell needs them, and they are in its image. An old `.bunfig.toml` in an agent's home stays and does nothing. Bun remains the only package manager. `bunfig.toml` is no file of a draft in any folder (`.npmrc` never was).
 - **`tsc -p /workspace`, not `bunx tsc`.** The guide's advice of 222 fetched an unrelated package called `tsc`. The image has the compiler, and `TestITShellWorks` proves that this command finds a type error with the generated `tsconfig.json`.
@@ -2763,4 +2763,14 @@ Decided by the maintainer: there is no hosted relay and servers do not join each
 - **Two ways in.** The owner's own address, or an address under `cans.page`. The switch `link.ddns` is called "Address under cans.page" in Settings and on News; it was "Relay with DDNS", which promised a relay that never ran. What it does is unchanged (66).
 - **contracts** no longer has the packages `join` and `relay` or the relay map of the bundle. A bundle that still carries a map is refused like any unknown field.
 - **News, achievements, hosting and support** are unchanged.
-- The design's News story still says "Relay with DDNS", so `docs/COVERAGE.md` keeps that name for its control until label changes.
+
+## 281. No sandbox switch, names tied to the phone, and shorter documents (2026-12-25, amends 26, 104 and 139, confirms 3)
+
+Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
+
+- **"Run code in a sandbox" is gone**: the settings `sandbox.enabled` and `sandbox.image`, the scope `sandbox.exec`, the need `sandbox` and the tool `sandbox_exec`. No server ever had a backend behind them, so the switch promised something that did not exist. If the built-in agent needs a shell, it gets the container of 225.
+- **Popcan keeps its own client of the device protocol.** The device repository's Go client has no caps on what a device sends and does not clean it, which is what `internal/deviceapi` is for (SEC-2). What the two could disagree on is the names: a list of the phone's methods, events and features lies in `internal/deviceapi/testdata`, and tests compare it with what Popcan sends and, with a checkout of `device` beside this one, with the protocol package and the phone's Java. CI has no such checkout in its test jobs, so there only the first half runs.
+- **One operation per job.** The three `inbox-phone-mute*` operations did what `devices-prefs-get` and `devices-prefs-update` do; `devices-health` answered a part of `device-get`. Queries and client functions nothing called are deleted.
+- **Names in documents are tested.** Every README, AGENTS.md, ARCHITECTURE.md and UNTRUSTED.md may name only paths, make targets and commands that exist.
+- **The list of parsers of untrusted content is a table** in `docs/UNTRUSTED.md`, not one line of AGENTS.md that every session loads. AGENTS.md links it.
+- **`docs/PLAN.md` holds open work only.** What is done is in the READMEs and here.

@@ -1,6 +1,6 @@
 # sqlview
 
-The one implementation of browsing an SQLite file for the panel, shared by `internal/agentdata` (agents' own databases) and `internal/appdata` (copies of apps' databases). It works on a `*sql.Conn` the caller opened with the modernc driver and never opens files itself.
+The one implementation of browsing an SQLite file for the panel, shared by `internal/agentdata` (agents' own databases) and `internal/api/appdataapi` (apps' live databases). It works on a `*sql.Conn` the caller opened with the modernc driver and never opens files itself.
 
 - `Configure` installs the authorizer and the connection limits: attached databases 0, strings and blobs at most 1 MiB, statements at most 100 kB. The authorizer checks every statement when it is compiled. `ModeRead` allows only reading, `ModeData` also insert, update and delete, `ModeWrite` also create, alter and drop. In every mode `ATTACH`, `DETACH`, transactions, `load_extension`, `fts3_tokenizer`, virtual table changes and every pragma except the schema readers (`table_info`, `table_xinfo`, `index_list`, `index_info`, `table_list`, `foreign_key_list`) are refused with `ErrDenied`. The mode is read through a function on every check, so one connection can change mode between statements.
 - `CheckSQL` refuses empty, oversized (100 kB) or invalid UTF-8 statements, more than 100 arguments, arguments other than null, bool, numbers and strings up to 1 MiB (`ErrInvalid`, `ErrTooLarge`) and any statement containing `VACUUM` (`ErrDenied`).
