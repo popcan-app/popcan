@@ -13,6 +13,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api/netapi"
 	"github.com/popcan-app/popcan/internal/blocklist"
+	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/netplan"
 	"github.com/popcan-app/popcan/internal/network"
@@ -177,7 +178,7 @@ func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 		WorkOf:    workOf,
 		Declared:  a.declaredNetworks,
 		Network:   n,
-		Fleet:     a.Fleet,
+		Fleet:     fleet.Watched{Manager: a.Fleet},
 		Sidecar:   a.Fleet.NetClient,
 		Log:       a.Log,
 		Now:       time.Now,

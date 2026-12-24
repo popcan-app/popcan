@@ -79,7 +79,7 @@ func (a *App) wireSlots(ctx context.Context) error {
 }
 
 func (a *App) syncSlots(ctx context.Context) {
-	d, err := a.Fleet.Get(ctx)
+	d, err := a.Fleet.Seen(ctx)
 	if err == nil && d.State == devices.Running && d.Connected {
 		if a.watchNotifications != nil {
 			a.watchNotifications(ctx, d)

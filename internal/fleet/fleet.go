@@ -87,6 +87,8 @@ type Manager struct {
 	mu    sync.Mutex
 	conns map[string]*conn
 	cache map[string]devices.Device
+	// read is when cache was last filled from the provider.
+	read time.Time
 
 	act      sync.Mutex
 	activity map[string]activity
@@ -249,6 +251,32 @@ func (m *Manager) Get(ctx context.Context) (Device, error) {
 	}
 	return Device{}, err
 }
+
+// Seen is Get for whoever looks at the phone again and again: it takes what Run or the last start or stop read from
+// the provider, and asks the provider only when that is older than two passes of Run.
+func (m *Manager) Seen(ctx context.Context) (Device, error) {
+	m.mu.Lock()
+	d, ok := m.cache[PhoneID]
+	age := m.now().Sub(m.read)
+	known := !m.read.IsZero() && age >= 0 && age < 2*m.tick
+	m.mu.Unlock()
+	if !known {
+		return m.Get(ctx)
+	}
+	r, err := m.row(ctx)
+	if err != nil {
+		return Device{}, err
+	}
+	if !ok {
+		return m.view(r, nil), nil
+	}
+	return m.view(r, &d), nil
+}
+
+// Watched is the manager with Seen as its Get.
+type Watched struct{ *Manager }
+
+func (w Watched) Get(ctx context.Context) (Device, error) { return w.Seen(ctx) }
 
 // MemoryMiB is the phone's memory limit as stored, 0 when it has none; it never asks the container engine.
 func (m *Manager) MemoryMiB(ctx context.Context) int {
@@ -427,9 +455,10 @@ func (m *Manager) refresh(ctx context.Context, id string) {
 	m.mu.Lock()
 	switch {
 	case err == nil:
-		m.cache[id] = d
+		m.cache[id], m.read = d, m.now()
 	case errors.Is(err, devices.ErrNotFound):
 		delete(m.cache, id)
+		m.read = m.now()
 	}
 	m.mu.Unlock()
 	if err == nil {
@@ -708,6 +737,7 @@ func (m *Manager) reconcile(ctx context.Context) {
 	if errors.Is(err, devices.ErrNotFound) {
 		m.mu.Lock()
 		delete(m.cache, PhoneID)
+		m.read = m.now()
 		m.mu.Unlock()
 		m.drop(PhoneID)
 		return
@@ -716,7 +746,7 @@ func (m *Manager) reconcile(ctx context.Context) {
 		return
 	}
 	m.mu.Lock()
-	m.cache = map[string]devices.Device{PhoneID: d}
+	m.cache, m.read = map[string]devices.Device{PhoneID: d}, m.now()
 	m.mu.Unlock()
 	m.ensure(ctx, PhoneID, d)
 	m.revive(ctx, PhoneID, d)
