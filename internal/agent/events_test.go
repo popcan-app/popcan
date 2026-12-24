@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/bell"
 )
 
 type stream struct {
@@ -184,7 +185,7 @@ func TestChatStreamsAreFewAndShort(t *testing.T) {
 	st.ends()
 
 	agent.SetChatStreamLife(t, time.Hour)
-	for range agent.MaxChatListeners {
+	for range bell.MaxListeners {
 		if res, st := listen(t, e, c.ID, tok); res.StatusCode != http.StatusOK {
 			t.Fatal(res.StatusCode)
 		} else {

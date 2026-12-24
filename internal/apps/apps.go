@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/apppolicy"
 	"github.com/popcan-app/popcan/internal/appupdates"
 	"github.com/popcan-app/popcan/internal/asks"
+	"github.com/popcan-app/popcan/internal/bell"
 	"github.com/popcan-app/popcan/internal/catalogue"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -63,7 +64,7 @@ type Service struct {
 	o Options
 	// reading lets one look at the phone's apps run at a time.
 	reading sync.Mutex
-	bell    bell
+	bell    bell.Bell
 
 	mu        sync.Mutex
 	storage   *deviceapi.Storage

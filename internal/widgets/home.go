@@ -109,7 +109,7 @@ func (s *Service) forget(id string) {
 	}
 	s.gen++
 	s.mu.Unlock()
-	s.bell.ring()
+	s.Ring()
 }
 
 func (s *Service) Home() home.WidgetSource {

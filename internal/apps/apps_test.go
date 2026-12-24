@@ -417,7 +417,7 @@ func TestPanelsHearOfChangesOnly(t *testing.T) {
 	if _, err := io.ReadAll(res.Body); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok := e.s.bell.listen(); ok {
+	if _, _, ok := e.s.bell.Listen(""); ok {
 		t.Fatal("a stream opened on a server that stops")
 	}
 }

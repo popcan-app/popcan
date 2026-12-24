@@ -16,6 +16,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/bell"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/ids"
@@ -187,7 +188,7 @@ type Service struct {
 	live        map[string]*live
 	waits       map[string]chan bool
 	finished    []func(Chat)
-	bells       bells
+	bells       bell.Bell
 	base        context.Context
 	stop        context.CancelFunc
 	wg          sync.WaitGroup

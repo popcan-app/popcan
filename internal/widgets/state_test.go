@@ -74,36 +74,6 @@ func TestStateIsBounded(t *testing.T) {
 	}
 }
 
-func TestOnlySoManyPanelsListen(t *testing.T) {
-	var b bell
-	var leave func()
-	for range maxListeners {
-		_, l, ok := b.listen()
-		if !ok {
-			t.Fatal("refused too early")
-		}
-		leave = l
-	}
-	if _, _, ok := b.listen(); ok {
-		t.Fatal("no end of listeners")
-	}
-	leave()
-	leave()
-	c, _, ok := b.listen()
-	if !ok {
-		t.Fatal("a place is not given back")
-	}
-	for range 3 {
-		b.ring()
-	}
-	<-c
-	select {
-	case <-c:
-		t.Fatal("changes pile up")
-	default:
-	}
-}
-
 func FuzzState(f *testing.F) {
 	st := state{}
 	press(&st, 2, 2, 3, "t1", 10)

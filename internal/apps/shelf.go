@@ -124,7 +124,7 @@ func (s *Service) refresh(ctx context.Context) error {
 	s.storage, s.refreshed = storage, s.o.Now()
 	s.mu.Unlock()
 	s.colours(ctx)
-	s.bell.ring()
+	s.bell.Ring("")
 	return nil
 }
 
@@ -206,14 +206,14 @@ func (s *Service) Copied(ctx context.Context, pkg string, user int) {
 	}
 	n, err := s.o.Queries.AppFaceCopy(ctx, db.AppFaceCopyParams{App: deviceapi.FormatAppTarget(pkg, user), Package: pkg, User: int64(user), InstalledAt: s.o.Now().UnixMilli()})
 	if err == nil && n > 0 {
-		s.bell.ring()
+		s.bell.Ring("")
 	}
 }
 
 // Removed forgets an app and its copies at once.
 func (s *Service) Removed(ctx context.Context, pkg string) {
 	if err := s.o.Queries.AppFaceDropPackage(ctx, pkg); err == nil {
-		s.bell.ring()
+		s.bell.Ring("")
 	}
 }
 

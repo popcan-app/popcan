@@ -18,6 +18,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/npmget`: packages that widget modules pin, always on and approved with the code, not one by one: resolved, vetted, fetched from one public registry and bundled by Bun without a network in the agents image, locks in `npm_locks`, bundles under `$POPCAN_DATA/npm`; views take bundles from the cache only (DECISIONS 216, 219)
 - `internal/examples`: the embedded catalogue of example modules and the docs agents read, each example checked, tested and drawn in `make check` (DECISIONS 217)
 - `internal/pagedef`, `internal/pages`: the form of a page a skill draws, and the Pages section with its buttons and questions (DECISIONS 154)
+- `internal/bell`: the one stream of events that tells open panels to read a list or a chat again
 - `internal/binder`: which binder the host's kernel has, for the provider and the doctor alike
 - `internal/weather`: the weather for views, from one source, only for a place the owner chose (DECISIONS 154)
 - `internal/workspace`: layout, imports, merge and editing rules of the git repository agents write in; `internal/skills` stores it (DECISIONS 142)

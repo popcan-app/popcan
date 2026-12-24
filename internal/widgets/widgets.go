@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/bell"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgetimage"
@@ -208,7 +209,7 @@ type Service struct {
 	links  Links
 	writes sync.Mutex // one change of widgets and taps at a time
 	gone   map[string]int64
-	bell   bell
+	bell   bell.Bell
 	tx     Tx
 	runner Runner
 	pay    Payments
