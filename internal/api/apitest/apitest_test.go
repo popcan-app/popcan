@@ -36,7 +36,7 @@ func TestEveryOwnerHasHisOwnServer(t *testing.T) {
 	if err := a.Auth.ChangePassword(t.Context(), Password, "another long password"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.Auth.Login(t.Context(), "another long password", ""); err == nil {
+	if _, err := b.Auth.Login(t.Context(), "visitor", "another long password", ""); err == nil {
 		t.Fatal("one owner's password opens another server")
 	}
 }
