@@ -22,7 +22,7 @@ func TestSecretsAreHiddenFromEveryoneButTheOwner(t *testing.T) {
 			N    int64  `json:"n"`
 		}
 	}
-	api.Register(e.API, huma.Operation{OperationID: "echo", Method: http.MethodGet, Path: "/api/v1/echo", Metadata: map[string]any{}}, func(context.Context, *struct{}) (*out, error) {
+	api.Register(e.API, api.Scoped(huma.Operation{OperationID: "echo", Method: http.MethodGet, Path: "/api/v1/echo"}, "devices.read"), func(context.Context, *struct{}) (*out, error) {
 		o := &out{}
 		o.Body.Text, o.Body.N = "it is s3cret", 1<<62
 		return o, nil

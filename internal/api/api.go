@@ -215,7 +215,12 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 				_ = huma.WriteErr(s.API, c, http.StatusForbidden, liteRefusal)
 				return
 			}
-			if scope, _ := op.Metadata["scope"].(string); scope != "" && !p.Can(scope) {
+			scope, _ := op.Metadata["scope"].(string)
+			if scope == "" && !public && p.Kind != "owner" {
+				_ = huma.WriteErr(s.API, c, http.StatusForbidden, "only the owner's own session can do this")
+				return
+			}
+			if scope != "" && !p.Can(scope) {
 				_ = huma.WriteErr(s.API, c, http.StatusForbidden, "token lacks scope "+scope)
 				return
 			}
