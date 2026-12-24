@@ -863,7 +863,9 @@ func TestRefusedConnectionsAreReset(t *testing.T) {
 				if c.decrypt && name == "mitm" {
 					conn = tls.Client(conn, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // the certificate is not what is tested
 				}
-				if _, err := conn.Write([]byte("probe\n")); err != nil && !errors.Is(err, syscall.ECONNRESET) {
+				if _, err := conn.Write([]byte("probe\n")); errors.Is(err, syscall.ECONNRESET) {
+					continue // Linux tells of a reset once, and the read after it is a plain EOF
+				} else if err != nil {
 					t.Fatal(err)
 				}
 				if n, err := conn.Read(make([]byte, 16)); n != 0 || !errors.Is(err, syscall.ECONNRESET) {

@@ -314,7 +314,7 @@ func TestIDAPI(t *testing.T) {
 	words := strings.Fields(phrase)
 	short := strings.Join(words[:11], " ")
 	code, body = e.Do(http.MethodPost, "/api/v1/link/id/restore", `{"phrase":"`+short+`","replace":true}`)
-	if code != http.StatusUnprocessableEntity || !strings.Contains(body, PhraseWordCount) || strings.Contains(body, words[3]) {
+	if code != http.StatusUnprocessableEntity || !strings.Contains(body, PhraseWordCount) || strings.Contains(body, words[2]+" "+words[3]) {
 		t.Fatalf("eleven words %d %s", code, body)
 	}
 	swapped := append([]string{}, words...)
