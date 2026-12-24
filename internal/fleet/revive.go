@@ -78,7 +78,7 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 	})
 }
 
-// fresh forgets how often the phone stopped by itself, for a start that somebody asked for.
+// fresh forgets how often the phone stopped by itself, for a start or a stop that somebody asked for.
 func (m *Manager) fresh() {
 	m.mu.Lock()
 	m.downs, m.gaveUp = nil, false

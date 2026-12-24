@@ -19,6 +19,9 @@ WHERE id = sqlc.arg(id);
 -- name: SetDeviceOff :exec
 UPDATE devices SET off_at = ?, off_reminded_at = ? WHERE id = ?;
 
+-- name: SetDeviceReminded :exec
+UPDATE devices SET off_reminded_at = ? WHERE id = ? AND state != 'running';
+
 -- name: SetDeviceMaintenance :exec
 UPDATE devices SET maintenance = ? WHERE id = ?;
 

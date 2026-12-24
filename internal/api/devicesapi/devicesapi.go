@@ -119,7 +119,9 @@ func (h *Handler) beforeUpdate(ctx context.Context, what string) error {
 	if h.before == nil {
 		return nil
 	}
-	if err := h.before(ctx, what); err != nil {
+	if err := h.before(ctx, what); errors.Is(err, fleet.ErrNoSpace) {
+		return Err(err)
+	} else if err != nil {
 		return huma.Error409Conflict("the backup before the update failed")
 	}
 	return nil

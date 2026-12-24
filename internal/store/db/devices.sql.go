@@ -171,6 +171,20 @@ func (q *Queries) SetDevicePeerUID(ctx context.Context, arg SetDevicePeerUIDPara
 	return err
 }
 
+const setDeviceReminded = `-- name: SetDeviceReminded :exec
+UPDATE devices SET off_reminded_at = ? WHERE id = ? AND state != 'running'
+`
+
+type SetDeviceRemindedParams struct {
+	OffRemindedAt int64
+	ID            string
+}
+
+func (q *Queries) SetDeviceReminded(ctx context.Context, arg SetDeviceRemindedParams) error {
+	_, err := q.db.ExecContext(ctx, setDeviceReminded, arg.OffRemindedAt, arg.ID)
+	return err
+}
+
 const setDeviceResources = `-- name: SetDeviceResources :exec
 UPDATE devices SET cpu_millis = ?, memory_mib = ?, updated_at = ? WHERE id = ?
 `

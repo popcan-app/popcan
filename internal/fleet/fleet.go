@@ -348,6 +348,7 @@ func (m *Manager) Stop(ctx context.Context) error {
 	if err := m.setDesired(ctx, desiredStopped); err != nil {
 		return err
 	}
+	m.fresh()
 	if c, ok := leftover(r); ok && (c.Kind == choreUpdate || c.Kind == choreRollback) {
 		return nil
 	}
@@ -490,7 +491,8 @@ func (m *Manager) drop(id string) {
 }
 
 func (m *Manager) conn(ctx context.Context) (*conn, error) {
-	if _, err := m.row(ctx); err != nil {
+	r, err := m.row(ctx)
+	if err != nil {
 		return nil, err
 	}
 	m.mu.Lock()
@@ -503,6 +505,9 @@ func (m *Manager) conn(ctx context.Context) (*conn, error) {
 	m.mu.Lock()
 	c, ok = m.conns[PhoneID]
 	m.mu.Unlock()
+	if !ok && r.State != desiredRunning {
+		return nil, ErrOff
+	}
 	if !ok {
 		return nil, ErrNotRunning
 	}

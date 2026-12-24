@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/home/host"
@@ -107,6 +108,8 @@ func (a *App) upkeepPhoneCopy(ctx context.Context) (upkeep.Outcome, error) {
 		return upkeep.Outcome{Code: codeSlow}, nil
 	case errors.Is(err, fleet.ErrNoSpace):
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSpace}, nil
+	case errors.Is(err, backup.ErrBusy):
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
 	}
 	return upkeep.Outcome{}, err
 }

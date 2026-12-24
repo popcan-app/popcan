@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -101,6 +102,19 @@ func TestABackupOfTheServerNeverCopiesThePhone(t *testing.T) {
 	if list, err := e.a.Fleet.Snapshots(ctx); err != nil || len(list) != 0 {
 		t.Fatal(list, err)
 	}
+}
+
+func TestTheWeeklyCopyWaitsForAnotherBackup(t *testing.T) {
+	t.Parallel()
+	e, run := copyEnv(t)
+	var once sync.Once
+	e.a.Surfaces.Backups.OnFinished(func(context.Context, string) {
+		once.Do(func() { run(upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, 1) })
+	})
+	if _, err := e.a.Surfaces.Backups.Create(t.Context(), "manual"); err != nil {
+		t.Fatal(err)
+	}
+	run(upkeep.Outcome{}, 2)
 }
 
 func TestTheInboxTellsAboutAPhoneThatIsLeftOff(t *testing.T) {

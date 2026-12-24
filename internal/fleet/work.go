@@ -50,23 +50,18 @@ func (m *Manager) claim(kind WorkKind) (func(), error) {
 	}, nil
 }
 
-// Room answers ErrNoSpace unless the disk can hold another copy of the phone.
+// Room answers ErrNoSpace when the disk cannot hold another copy of the phone. What cannot be measured refuses nothing.
 func (m *Manager) Room(ctx context.Context) error {
 	if m.free == nil {
 		return nil
 	}
 	size, err := m.DataUsage(ctx)
-	if errors.Is(err, ErrUnsupported) || errors.Is(err, devices.ErrNotFound) {
-		return nil
-	}
 	if err != nil {
-		return err
+		return ctx.Err()
 	}
-	free, err := m.free()
-	if err != nil {
-		return err
-	}
-	if free < size+size/10+copySpare {
+	if free, err := m.free(); err != nil {
+		m.log.Warn("the free space for a copy of the phone is not known", "device", PhoneID)
+	} else if free < size+size/10+copySpare {
 		return ErrNoSpace
 	}
 	return nil
@@ -115,10 +110,17 @@ func (m *Manager) begin(ctx context.Context, kind WorkKind, f func(context.Conte
 	}
 	m.jobs.Go(func() {
 		defer release()
-		err := m.pause(m.life, func() error { return f(m.life) })
+		finished := false
+		err := m.pause(m.life, func() error {
+			err := f(m.life)
+			finished = err == nil
+			return err
+		})
 		end := PhoneWorkEnd{Kind: kind, Ended: m.now().UTC()}
-		if err != nil {
+		if !finished {
 			end.Error = "failed"
+		}
+		if err != nil {
 			m.log.Warn("work on the phone failed", "device", PhoneID, "kind", kind, "err", err)
 		}
 		m.mu.Lock()

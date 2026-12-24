@@ -39,7 +39,7 @@ func (m *Manager) RemindOff(ctx context.Context, tell func(since time.Time) erro
 	if err := tell(time.Unix(r.OffAt, 0)); err != nil {
 		return err
 	}
-	return m.q.SetDeviceOff(ctx, db.SetDeviceOffParams{OffAt: r.OffAt, OffRemindedAt: now.Unix(), ID: PhoneID})
+	return m.q.SetDeviceReminded(ctx, db.SetDeviceRemindedParams{OffRemindedAt: now.Unix(), ID: PhoneID})
 }
 
 // Ready says that the phone answers its device API.

@@ -61,6 +61,12 @@ func TestAPhoneThatKeepsStoppingIsLeftOffAfterFiveTriesInAnHour(t *testing.T) {
 			if told.Load() != 1 || d.State != devices.Failed {
 				t.Fatal("told", told.Load(), d.State)
 			}
+			if err := m.Stop(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if d, _ := m.Get(ctx); d.GaveUp || d.OffSince == 0 {
+				t.Fatalf("the owner turned it off, nothing else did: %+v", d)
+			}
 			if err := m.Start(ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -103,6 +109,9 @@ func TestOnlyTheOwnerTurnsThePhoneOnAgain(t *testing.T) {
 	}
 	if err := m.WaitReady(ctx, time.Minute); !errors.Is(err, ErrOff) {
 		t.Fatal(err)
+	}
+	if _, _, err := m.Acquire(ctx); !errors.Is(err, ErrOff) {
+		t.Fatal("agents are not told that the owner turned it off:", err)
 	}
 	m.resumed.Store(m.resume(ctx))
 	c.add(time.Hour)
@@ -235,6 +244,60 @@ func (fullProvider) CreateSnapshot(context.Context, string, string) (devices.Sna
 	return devices.Snapshot{}, devices.ErrUnavailable
 }
 
+type blindProvider struct{ *fake.Provider }
+
+func (blindProvider) DataUsage(context.Context, string) (int64, error) {
+	return 0, devices.ErrUnavailable
+}
+
+type deadAfterCopy struct {
+	*fake.Provider
+	stuck atomic.Bool
+}
+
+func (p *deadAfterCopy) CreateSnapshot(ctx context.Context, id, name string) (devices.Snapshot, error) {
+	p.stuck.Store(true)
+	return p.Provider.CreateSnapshot(ctx, id, name)
+}
+
+func (p *deadAfterCopy) Start(ctx context.Context, id string) error {
+	if p.stuck.Load() {
+		return devices.ErrUnavailable
+	}
+	return p.Provider.Start(ctx, id)
+}
+
+func TestACopyIsNotCalledFailedWhenOnlyThePhoneDoesNotStart(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, p, _ := clocked(t)
+	m.p = &deadAfterCopy{Provider: p}
+	if err := errors.Join(m.Start(ctx), m.StartCopy(ctx, "Mine")); err != nil {
+		t.Fatal(err)
+	}
+	m.jobs.Wait()
+	list, err := m.Snapshots(ctx)
+	if d, derr := m.Get(ctx); err != nil || derr != nil || len(list) != 1 || d.State == devices.Running || d.LastWork == nil || d.LastWork.Error != "" {
+		t.Fatalf("%v %v %+v %v", list, err, d, derr)
+	}
+}
+
+func TestAReminderDoesNotTouchAPhoneTurnedOnMeanwhile(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, _, c := clocked(t)
+	if err := errors.Join(m.Start(ctx), m.Stop(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	c.add(2 * remindFirst)
+	if err := m.RemindOff(ctx, func(time.Time) error { return m.Start(ctx) }); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := m.Get(ctx); err != nil || d.OffSince != 0 {
+		t.Fatalf("%+v %v", d, err)
+	}
+}
+
 func TestAFailedCopyBringsThePhoneBackAndSaysSo(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -275,8 +338,13 @@ func TestTheSpaceForACopyIsCheckedBeforeThePhoneStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.free = func() (int64, error) { return 0, errors.New("no disk") }
-	if err := m.Room(ctx); err == nil || errors.Is(err, ErrNoSpace) {
-		t.Fatal(err)
+	if err := m.Room(ctx); err != nil {
+		t.Fatal("a free space nobody can read refuses a copy:", err)
+	}
+	m.free = func() (int64, error) { return 0, nil }
+	m.p = blindProvider{p}
+	if err := m.Room(ctx); err != nil {
+		t.Fatal("a size nobody can read refuses a copy:", err)
 	}
 }
 

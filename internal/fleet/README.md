@@ -26,7 +26,7 @@ The phone manager of `popcan server`. It keeps the single-phone row (`PhoneID = 
 
 ## Copies as work of the server
 
-- `StartCopy` and `StartRestore` answer at once and go on without the caller: stop, copy, start. `Device.work` names what runs and `Device.lastWork` how the last one ended. `Close` waits for them; what a server that ended left is finished from `devices.maintenance`.
+- `StartCopy` and `StartRestore` answer at once and go on without the caller: stop, copy, start. `Device.work` names what runs and `Device.lastWork` how the last one ended. `Close` waits a few seconds for them; what a server that ended left is finished from `devices.maintenance`.
 - `Room` refuses a copy with `ErrNoSpace` before the phone stops, unless the size of the phone's data, a tenth more and 1 GiB are free. Without `Options.Free` or a known size it refuses nothing.
 
 ## Connections
