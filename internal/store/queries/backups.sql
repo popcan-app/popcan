@@ -62,12 +62,8 @@ DELETE FROM backups WHERE id = ?;
 -- name: BackupSetPinned :exec
 UPDATE backups SET pinned = ? WHERE id = ?;
 
--- name: BackupKeyGet :one
-SELECT * FROM backup_key WHERE id = 1;
+-- name: BackupsWithKey :one
+SELECT COUNT(*) FROM backups WHERE key_id = ? AND status = 'done';
 
--- name: BackupKeyPut :exec
-INSERT INTO backup_key (id, key_id, public_key, created_at) VALUES (1, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET key_id = excluded.key_id, public_key = excluded.public_key, created_at = excluded.created_at;
-
--- name: BackupKeyDelete :exec
-DELETE FROM backup_key WHERE id = 1;
+-- name: BackupsSealed :one
+SELECT COUNT(*) FROM backups WHERE key_id != '' AND status = 'done';

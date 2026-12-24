@@ -17,7 +17,6 @@ import (
 
 const (
 	Format       = 2
-	oldestFormat = 1
 	nameManifest = "manifest.json"
 	nameDB       = "popcan.db"
 	nameKey      = "stash.key"
@@ -197,7 +196,7 @@ func entries(r io.Reader, lim Limits, take func(name string, r io.Reader, size i
 	seen := map[string]bool{}
 	var count int
 	var total int64
-	declared, foreign := false, false
+	foreign := false
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -219,7 +218,6 @@ func entries(r io.Reader, lim Limits, take func(name string, r io.Reader, size i
 		if ok {
 			seen[name] = true
 		}
-		declared = declared || declaredName(name)
 		foreign = foreign || !ok
 		count++
 		total += h.Size
@@ -247,7 +245,7 @@ func entries(r io.Reader, lim Limits, take func(name string, r io.Reader, size i
 	if m.Format > Format {
 		return Manifest{}, ErrNewer
 	}
-	if foreign || m.Format < oldestFormat || m.ID == "" || !seen[nameDB] || declared && m.Format < 2 {
+	if foreign || m.Format != Format || m.ID == "" || !seen[nameDB] {
 		return Manifest{}, ErrArchive
 	}
 	return m, nil

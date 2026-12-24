@@ -690,11 +690,13 @@ export type BackupItem = {
   contents: BackupContent[]
   created: number
   devices: BackupDeviceSnapshot[]
-  encrypted: boolean
-  /** A short code: failed, too-large, interrupted, or of an archive found in the folder damaged or newer */
+  /** A short code: failed, too-large, key, interrupted, or of an archive found in the folder damaged or newer */
   error?: string
   finished?: number
   id: string
+  /** The key is on this server, so a restore needs no typing */
+  keyHere: boolean
+  /** The key the archive is encrypted to; absent for a backup of the phone only */
   keyId?: string
   /** What the backup was taken for: image, or app:<package> */
   label?: string
@@ -707,7 +709,25 @@ export type BackupItem = {
   trigger: "manual" | "schedule" | "before-update" | "weekly"
 }
 
-export type BackupKeyCreated = {
+export type BackupKey = {
+  created: number
+  /** New backups are encrypted to this key */
+  current: boolean
+  id: string
+  /** The private half is here, so it can be shown and a restore needs no typing */
+  onServer: boolean
+}
+
+export type BackupKeyCheck = {
+  /** Listed backups this key opens */
+  backups: number
+  current: boolean
+  keyId?: string
+  /** The text is a complete backup key */
+  valid: boolean
+}
+
+export type BackupKeyShown = {
   keyId: string
   recoveryKey: string
 }
@@ -739,8 +759,11 @@ export type BackupStatus = {
   bytes: number
   count: number
   devicesReady: boolean
-  encryptKeyId?: string
   keep: number
+  /** The current key cannot be read; backups fail until there is a new one */
+  keyBroken: boolean
+  /** The current key first, then older ones that are still on this server */
+  keys: BackupKey[]
   last?: BackupItem
   lastRestore?: BackupRestore
   next?: number
@@ -751,6 +774,14 @@ export type BackupStatus = {
   running: boolean
   schedule: string
   scheduleValid: boolean
+}
+
+export type BackupsKeyCheckRequest = {
+  recoveryKey: string
+}
+
+export type BackupsKeyHideRequest = {
+  recoveryKey: string
 }
 
 export type BackupsPinRequest = {
@@ -4160,7 +4191,7 @@ export type Resources = {
 export type RestoreRequest = {
   /** Restore only the phone snapshot from the backup */
   phoneOnly?: boolean
-  /** Needed to restore an encrypted backup */
+  /** The saved key of the backup; needed when it is not on this server */
   recoveryKey?: string
 }
 
@@ -6394,7 +6425,7 @@ export function backupsDelete(params: { id: string }, options?: RequestOptions):
   return request<void>("DELETE", `/api/v1/backups/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Download a backup archive (owner session signed in recently; it holds the Stash key) */
+/** Download an encrypted backup archive (owner session signed in recently) */
 export function backupsDownload(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/backups/${encodeURIComponent(String(params.id))}/archive`, undefined, undefined, options)
 }
@@ -6404,14 +6435,24 @@ export function backupsGet(params: { id: string }, options?: RequestOptions): Pr
   return request<BackupItem>("GET", `/api/v1/backups/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Encrypt new backup archives to a new key; the recovery key is shown once and never stored (owner session signed in recently) */
-export function backupsKeyCreate(options?: RequestOptions): Promise<BackupKeyCreated> {
-  return request<BackupKeyCreated>("POST", `/api/v1/backups-key`, undefined, undefined, options)
+/** Say whether a saved backup key is complete and which backups it opens (owner session signed in recently) */
+export function backupsKeyCheck(body: BackupsKeyCheckRequest, options?: RequestOptions): Promise<BackupKeyCheck> {
+  return request<BackupKeyCheck>("POST", `/api/v1/backups-key-check`, undefined, body, options)
 }
 
-/** Stop encrypting new backup archives; archives already encrypted still need their recovery key (owner session signed in recently) */
-export function backupsKeyDelete(options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/backups-key`, undefined, undefined, options)
+/** Make a new backup key for new backups; older keys stay (owner session signed in recently) */
+export function backupsKeyCreate(options?: RequestOptions): Promise<BackupKeyShown> {
+  return request<BackupKeyShown>("POST", `/api/v1/backups-key`, undefined, undefined, options)
+}
+
+/** Remove a backup key from this server for good, after the owner entered the whole saved key; new backups stay encrypted (owner session signed in recently) */
+export function backupsKeyHide(params: { key: string }, body: BackupsKeyHideRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/backups-key/${encodeURIComponent(String(params.key))}/hide`, undefined, body, options)
+}
+
+/** Show a backup key that is on this server (owner session signed in recently) */
+export function backupsKeyShow(params: { key: string }, options?: RequestOptions): Promise<BackupKeyShown> {
+  return request<BackupKeyShown>("POST", `/api/v1/backups-key/${encodeURIComponent(String(params.key))}/show`, undefined, undefined, options)
 }
 
 /** List backups, newest first */

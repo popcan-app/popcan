@@ -215,6 +215,10 @@ func (s *Service) Adopt(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// Archives of another server may lie here before the first start. Listed, they would look like this server's own.
+	if err := s.EnsureKey(ctx); err != nil {
+		return err
+	}
 	var errs []error
 	for _, f := range files {
 		id, ok := strings.CutSuffix(f.Name(), ".tar.gz")
@@ -273,11 +277,18 @@ func (s *Service) row(ctx context.Context, id string, file io.Reader, size int64
 	src := &source{ctx: ctx, r: file}
 	br := bufio.NewReaderSize(src, sealedChunk+1)
 	key, sealed := ReadKeyID(br)
+	r.KeyID = key
+	m, err := Manifest{}, ErrArchive
 	if sealed {
-		r.KeyID = key
-		return r, nil
+		priv, kerr := s.opening(key, "")
+		if kerr != nil {
+			return r, nil //nolint:nilerr // without its key an archive tells no more than its header
+		}
+		var o *opener
+		if o, err = newOpener(br, priv); err == nil {
+			m, err = ReadManifest(o, s.lim)
+		}
 	}
-	m, err := ReadManifest(br, s.lim)
 	if src.err != nil {
 		return db.Backup{}, src.err
 	}

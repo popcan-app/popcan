@@ -258,7 +258,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: Button.onClick | /backups | backups-create | done |
 | control: Switch.onCheckedChange: Automatic backups | /backups | settings-put | done |
 | control: Switch.onCheckedChange: Back up before updates | /backups | settings-put, devices-image-update, apps-update | done |
-| control: Switch.onCheckedChange: Encrypt copies | /backups | backups-key-create, backups-key-delete | done |
+| control: Switch.onCheckedChange: Encrypt copies | - | - | dropped |
+| panel: The backup key: show, copy, download, check, remove from the server, new key (not in the design, DECISIONS 272) | /backups | backups-key-show, backups-key-check, backups-key-hide, backups-key-create, backups-status | done |
 | panel: What skills asked to back up, with sizes or why it is missing, and restored app files that wait (not in the design, DECISIONS 150) | /backups | backups-list, backups-status | done |
 
 ## Pages/Calendar

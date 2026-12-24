@@ -215,6 +215,9 @@ func (a *App) Serve(ctx context.Context) error {
 		return err
 	}
 	a.Log.Info("listening", "addr", ln.Addr().String())
+	if err := a.Surfaces.Backups.EnsureKey(ctx); err != nil {
+		a.Log.Error("the backup key could not be made", "err", err)
+	}
 	a.background(ctx, a.servePages)
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
 	a.background(ctx, func(ctx context.Context) { a.DDNS.Run(ctx, srv.Handler) })

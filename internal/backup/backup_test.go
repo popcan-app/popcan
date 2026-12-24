@@ -16,6 +16,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 )
 
 type clock struct{ t time.Time }
@@ -25,7 +26,7 @@ func (c *clock) now() time.Time { return c.t }
 func setup(t *testing.T) (*Service, *store.Store, string, *clock) {
 	t.Helper()
 	data := t.TempDir()
-	st, err := store.Open(t.Context(), filepath.Join(data, nameDB))
+	st, err := store.Open(t.Context(), storetest.In(t, data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,6 +36,7 @@ func setup(t *testing.T) (*Service, *store.Store, string, *clock) {
 }
 
 func TestCreateListRestore(t *testing.T) {
+	t.Parallel()
 	svc, st, data, c := setup(t)
 	ctx := t.Context()
 	if err := os.WriteFile(filepath.Join(data, nameKey), []byte("k"), 0o600); err != nil {
@@ -143,6 +145,7 @@ func TestCreateListRestore(t *testing.T) {
 }
 
 func TestRestoreWithoutDevicesAndCancel(t *testing.T) {
+	t.Parallel()
 	svc, _, data, _ := setup(t)
 	it, _ := svc.Create(t.Context(), "manual")
 	r, err := svc.Restore(t.Context(), it.ID, RestoreRequest{})
@@ -158,6 +161,7 @@ func TestRestoreWithoutDevicesAndCancel(t *testing.T) {
 }
 
 func TestFinishedHook(t *testing.T) {
+	t.Parallel()
 	svc, _, _, _ := setup(t)
 	var done, failed []string
 	svc.OnFinished(func(_ context.Context, id string) { done = append(done, id) })
@@ -173,6 +177,7 @@ func TestFinishedHook(t *testing.T) {
 }
 
 func TestAFailedBackup(t *testing.T) {
+	t.Parallel()
 	svc, _, _, _ := setup(t)
 	svc.lim = Limits{Entries: 10, Bytes: 10}
 	var got []string
@@ -193,6 +198,7 @@ func TestAFailedBackup(t *testing.T) {
 }
 
 func TestTooLarge(t *testing.T) {
+	t.Parallel()
 	svc, _, _, _ := setup(t)
 	svc.lim = Limits{Entries: 10, Bytes: 10}
 	it, _ := svc.Create(t.Context(), "manual")
@@ -202,6 +208,7 @@ func TestTooLarge(t *testing.T) {
 }
 
 func TestScheduleAndPrune(t *testing.T) {
+	t.Parallel()
 	svc, _, _, c := setup(t)
 	ctx := t.Context()
 	tests := []struct {
@@ -253,7 +260,9 @@ func archive(t testing.TB, entries map[string][]byte, order []string) []byte {
 var sqliteHead = []byte("SQLite format 3\x00rest")
 
 func TestExtractRejects(t *testing.T) {
-	good, _ := json.Marshal(Manifest{Format: 1, ID: "bk_x"})
+	t.Parallel()
+	good, _ := json.Marshal(Manifest{Format: Format, ID: "bk_x"})
+	older, _ := json.Marshal(Manifest{Format: Format - 1, ID: "bk_x"})
 	newer, _ := json.Marshal(Manifest{Format: Format + 1, ID: "bk_x"})
 	tests := []struct {
 		name  string
@@ -267,6 +276,8 @@ func TestExtractRejects(t *testing.T) {
 		{"unknown", map[string][]byte{"other": {1}}, []string{"other"}, ErrArchive},
 		{"skills escape", map[string][]byte{"skills/../../x": {1}}, []string{"skills/../../x"}, ErrArchive},
 		{"duplicate", map[string][]byte{"popcan.db": sqliteHead}, []string{"popcan.db", "popcan.db"}, ErrArchive},
+		{"older", map[string][]byte{"manifest.json": older, "popcan.db": sqliteHead}, []string{"popcan.db", "manifest.json"}, ErrArchive},
+		{"backup key", map[string][]byte{"backup-keys/current": {1}, "manifest.json": good}, []string{"backup-keys/current", "manifest.json"}, ErrArchive},
 		{"newer", map[string][]byte{"later/x": {1}, "manifest.json": newer}, []string{"later/x", "manifest.json"}, ErrNewer},
 		{"no manifest", map[string][]byte{"popcan.db": sqliteHead}, []string{"popcan.db"}, ErrArchive},
 		{"not sqlite", map[string][]byte{"manifest.json": good, "popcan.db": []byte("nope, not sqlite at all")}, []string{"manifest.json", "popcan.db"}, ErrArchive},
@@ -295,7 +306,7 @@ func TestExtractRejects(t *testing.T) {
 }
 
 func FuzzExtract(f *testing.F) {
-	good, _ := json.Marshal(Manifest{Format: 1, ID: "bk_x"})
+	good, _ := json.Marshal(Manifest{Format: Format, ID: "bk_x"})
 	f.Add(archive(f, map[string][]byte{"manifest.json": good, "popcan.db": sqliteHead}, []string{"manifest.json", "popcan.db"}))
 	f.Add([]byte("garbage"))
 	f.Fuzz(func(t *testing.T, b []byte) {
@@ -315,6 +326,7 @@ type signIns struct{ at time.Time }
 func (s signIns) SignedInAt(context.Context, string) (time.Time, error) { return s.at, nil }
 
 func TestAPI(t *testing.T) {
+	t.Parallel()
 	e := apitest.New(t)
 	data := t.TempDir()
 	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
@@ -336,7 +348,7 @@ func TestAPI(t *testing.T) {
 	if c, b := e.Do(http.MethodGet, "/api/v1/backups-status", ""); c != 200 || !strings.Contains(b, `"count":1`) {
 		t.Fatalf("status %d %s", c, b)
 	}
-	if c, b := e.Do(http.MethodGet, "/api/v1/backups/"+it.ID+"/archive", ""); c != 200 || !strings.HasPrefix(b, "\x1f\x8b") {
+	if c, b := e.Do(http.MethodGet, "/api/v1/backups/"+it.ID+"/archive", ""); c != 200 || !strings.HasPrefix(b, cryptMagic) {
 		t.Fatalf("download %d", c)
 	}
 	si.at = now.Add(-time.Hour)

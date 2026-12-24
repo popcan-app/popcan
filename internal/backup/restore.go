@@ -29,7 +29,7 @@ const (
 
 type RestoreRequest struct {
 	PhoneOnly   bool   `json:"phoneOnly,omitempty" doc:"Restore only the phone snapshot from the backup"`
-	RecoveryKey string `json:"recoveryKey,omitempty" maxLength:"256" doc:"Needed to restore an encrypted backup"`
+	RecoveryKey string `json:"recoveryKey,omitempty" maxLength:"256" doc:"The saved key of the backup; needed when it is not on this server"`
 }
 
 type plan struct {
@@ -66,14 +66,8 @@ func (s *Service) plan(ctx context.Context, id string, req RestoreRequest) (plan
 		}
 		return p, nil
 	}
-	if it.Encrypted {
-		priv, pub, err := ParseRecoveryKey(req.RecoveryKey)
-		if err != nil || pub.ID() != it.KeyID {
-			return plan{}, ErrKey
-		}
-		p.priv = priv
-	}
-	return p, nil
+	p.priv, err = s.opening(it.KeyID, req.RecoveryKey)
+	return p, err
 }
 
 func (s *Service) Restore(ctx context.Context, id string, req RestoreRequest) (BackupRestore, error) {
@@ -136,7 +130,7 @@ func (s *Service) StartRestore(ctx context.Context, id string, req RestoreReques
 func restoreCode(err error) string {
 	switch {
 	case errors.Is(err, ErrKey):
-		return "key"
+		return CodeKey
 	case errors.Is(err, ErrArchive), errors.Is(err, ErrTooLarge):
 		return codeDamaged
 	case errors.Is(err, ErrNewer):
@@ -166,10 +160,8 @@ func (s *Service) run(ctx context.Context, p plan, devs Devices, report func(n, 
 			r = &counting{r: f, total: st.Size(), report: report}
 		}
 	}
-	if p.priv != nil {
-		if r, err = newOpener(r, p.priv); err != nil {
-			return BackupRestore{}, err
-		}
+	if r, err = newOpener(r, p.priv); err != nil {
+		return BackupRestore{}, err
 	}
 	if err := os.RemoveAll(s.staging()); err != nil {
 		return BackupRestore{}, err
@@ -193,7 +185,7 @@ func (s *Service) run(ctx context.Context, p plan, devs Devices, report func(n, 
 			return BackupRestore{}, err
 		}
 	}
-	res := BackupRestore{ID: p.it.ID, NeedsRestart: true}
+	res := BackupRestore{ID: p.it.ID, NeedsRestart: true, DevicesSkipped: !p.it.KeyHere}
 	if len(m.Devices) > 0 {
 		refs, err := taken(ctx, devs, m)
 		own := ownSnapshot(m.Devices, refs)

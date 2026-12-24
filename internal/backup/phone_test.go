@@ -190,6 +190,7 @@ func TestAPhoneTheBackupDoesNotKnowComesBackWhole(t *testing.T) {
 }
 
 func TestTheOwnersNextWordAboutThePhoneCounts(t *testing.T) {
+	t.Parallel()
 	svc, st, data, _ := setup(t)
 	wantPhone(t, st, "stopped")
 	it, _ := svc.Create(t.Context(), "manual")
@@ -218,6 +219,7 @@ func TestTheOwnersNextWordAboutThePhoneCounts(t *testing.T) {
 }
 
 func TestADatabaseThatCannotBeReadLeavesTheBackupsWord(t *testing.T) {
+	t.Parallel()
 	svc, st, data, _ := setup(t)
 	wantPhone(t, st, "running")
 	if err := st.Q.SetDeviceMaintenance(t.Context(), db.SetDeviceMaintenanceParams{Maintenance: `{"kind":"copy"}`, ID: fleet.PhoneID}); err != nil {

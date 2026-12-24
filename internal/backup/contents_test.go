@@ -104,14 +104,15 @@ func text(p string) string {
 }
 
 func TestDeclaredContentsComeBack(t *testing.T) {
-	for _, encrypted := range []bool{false, true} {
+	t.Parallel()
+	for _, hidden := range []bool{false, true} {
 		svc, st, data, _ := setup(t)
 		ctx := t.Context()
 		svc.SetSource(packed{t: t})
 		req := RestoreRequest{}
-		if encrypted {
-			k, err := svc.CreateKey(ctx)
-			if err != nil {
+		if hidden {
+			k, err := svc.CreateKey()
+			if err := errors.Join(err, svc.HideKey(k.KeyID, k.RecoveryKey)); err != nil {
 				t.Fatal(err)
 			}
 			req.RecoveryKey = k.RecoveryKey
@@ -173,6 +174,7 @@ func TestDeclaredContentsComeBack(t *testing.T) {
 }
 
 func TestAFailingSourceFailsTheBackup(t *testing.T) {
+	t.Parallel()
 	svc, _, data, _ := setup(t)
 	svc.SetSource(packed{t: t, fail: errors.New("disk")})
 	it, err := svc.Create(t.Context(), "manual")
@@ -184,32 +186,8 @@ func TestAFailingSourceFailsTheBackup(t *testing.T) {
 	}
 }
 
-func TestAFormatOneBackupStillRestores(t *testing.T) {
-	svc, st, data, _ := setup(t)
-	ctx := t.Context()
-	it, err := svc.Create(ctx, "manual")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m, _ := json.Marshal(map[string]any{"format": 1, "id": it.ID, "created": 1, "version": "old", "parts": []string{"database", "skills"}, "devices": []any{}})
-	old := map[string][]byte{"popcan.db": sqliteHead, "skills/apps/a/index.ts": []byte("old code"), "manifest.json": m}
-	if err := os.WriteFile(svc.file(it.ID), archive(t, old, []string{"popcan.db", "skills/apps/a/index.ts", "manifest.json"}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	put(t, filepath.Join(data, "storage/shop/a.txt"), "stays")
-	if _, err := svc.Restore(ctx, it.ID, RestoreRequest{}); err != nil {
-		t.Fatal(err)
-	}
-	_ = st.Close()
-	if id, err := ApplyPending(data); err != nil || id != it.ID {
-		t.Fatal(id, err)
-	}
-	if text(filepath.Join(data, "skills/apps/a/index.ts")) != "old code" || text(filepath.Join(data, "storage/shop/a.txt")) != "stays" {
-		t.Fatal("the old backup was not put back as it was")
-	}
-}
-
 func TestDeclaredNamesAreChecked(t *testing.T) {
+	t.Parallel()
 	one, _ := json.Marshal(Manifest{Format: 1, ID: "bk_x"})
 	two, _ := json.Marshal(Manifest{Format: 2, ID: "bk_x"})
 	three, _ := json.Marshal(Manifest{Format: 3, ID: "bk_x"})
@@ -272,6 +250,7 @@ func (c clashing) Collect(_ context.Context, k Pack) error {
 }
 
 func TestNamesThatClashDoNotSpoilABackup(t *testing.T) {
+	t.Parallel()
 	svc, st, data, _ := setup(t)
 	ctx := t.Context()
 	svc.SetSource(clashing{packed{t: t}})
@@ -299,6 +278,7 @@ func TestNamesThatClashDoNotSpoilABackup(t *testing.T) {
 }
 
 func TestARestoreThatFailsCanBeTriedAgain(t *testing.T) {
+	t.Parallel()
 	svc, st, data, _ := setup(t)
 	ctx := t.Context()
 	svc.SetSource(packed{t: t})
@@ -331,6 +311,7 @@ func TestARestoreThatFailsCanBeTriedAgain(t *testing.T) {
 }
 
 func TestARestoreThatStopsAnywhereGoesOn(t *testing.T) {
+	t.Parallel()
 	stop := errors.New("the power went")
 	for at := 0; ; at++ {
 		svc, st, data, _ := setup(t)

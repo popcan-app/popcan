@@ -49,7 +49,7 @@ func TestMigrationsOfTwoBranchesComeInAnyOrder(t *testing.T) {
 		for _, q := range []string{
 			`INSERT INTO rendered_views (skill, name, size, kind, item, tree, rendered_at) VALUES ('shop', 'orders', 's', 'widget', 'shop-orders', '{"title":"O"}', 5)`,
 			`INSERT INTO skill_approvals (slug, name, tree_hash, approved_at) VALUES ('shop', 'sync', 'abc', 7)`,
-			`INSERT INTO backups (id, trigger, status, created_at) VALUES ('bak_1', 'manual', 'done', 3)`,
+			`INSERT INTO backups (id, trigger, status, created_at, device) VALUES ('bak_1', 'before-update', 'done', 3, 'phone')`,
 			`INSERT INTO tasks (id, name, kind, created_at, updated_at) VALUES ('task_1', 'Digest', 'agent', 3, 3)`,
 		} {
 			if _, err := raw.ExecContext(ctx, q); err != nil {

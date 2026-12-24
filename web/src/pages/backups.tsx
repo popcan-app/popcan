@@ -5,7 +5,6 @@ import {
   Dialog,
   DialogContent,
   Empty,
-  Field,
   InspectorGroup,
   Input,
   KeyValueList,
@@ -26,8 +25,6 @@ import { useState } from "react"
 import {
   backupsCreate,
   backupsDelete,
-  backupsKeyCreate,
-  backupsKeyDelete,
   backupsList,
   backupsPin,
   backupsRestore,
@@ -45,6 +42,7 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { kitProps } from "../i18n/kit.gen"
+import { BackupKeys, KeyField } from "./backups-key"
 import {
   PHONE,
   SERVER,
@@ -58,6 +56,7 @@ import {
   newestContents,
   restoringFor,
   rowsOf,
+  shortKey,
   sizeOf,
   type LabelText,
 } from "./backups-model"
@@ -106,7 +105,12 @@ function entry(b: BackupItem, row: string): BackupEntry {
   return {
     id: b.id,
     device: b.status === "failed" ? t(`backups.row.${failureOf(b)}`) : labelText(labelOf(b, row)),
-    name: b.parts.map(partName).join(" · "),
+    name: [
+      ...b.parts.map(partName),
+      ...(row === SERVER && b.keyId && b.status === "done"
+        ? [t(b.keyHere ? "backups.key.usedHere" : "backups.key.usedSaved", { key: shortKey(b.keyId) })]
+        : []),
+    ].join(" · "),
     kind: kindOf(b),
     takenAt: b.created * 1000,
     size: sizeOf(b, row),
@@ -123,7 +127,6 @@ export default function Page() {
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<BackupItem | null>(null)
   const [recovery, setRecovery] = useState("")
-  const [newKey, setNewKey] = useState<string | null>(null)
   const [seen, setSeen] = useState(0)
   const [selected, setSelected] = useState(SERVER)
   const st = status.data
@@ -267,33 +270,7 @@ export default function Page() {
           />
         </KeyValueList>
       </InspectorGroup>
-      <InspectorGroup title={t("backups.settings.encryption.title")}>
-        <KeyValueList>
-          <KeyValueRow
-            label={t("backups.settings.encryption.encrypt")}
-            value={
-              <Switch
-                aria-label={t("backups.settings.encryption.encrypt")}
-                checked={Boolean(st?.encryptKeyId)}
-                disabled={!st}
-                onCheckedChange={(on) =>
-                  void attempt(async () => {
-                    if (on) setNewKey((await backupsKeyCreate()).recoveryKey)
-                    else await backupsKeyDelete()
-                    reload()
-                  })
-                }
-              />
-            }
-          />
-          <KeyValueRow
-            label={t("backups.settings.encryption.key")}
-            value={st?.encryptKeyId ?? t("common.state.off")}
-            mono={Boolean(st?.encryptKeyId)}
-          />
-        </KeyValueList>
-        <p className="px-3 pb-3 text-xs text-muted-foreground">{t("backups.encryption.hint")}</p>
-      </InspectorGroup>
+      {st ? <BackupKeys keys={st.keys} broken={st.keyBroken} now={now} onChanged={reload} /> : null}
       <InspectorGroup title={t("backups.contents.title")}>
         <p className="px-3 pb-3 text-xs text-muted-foreground">
           {st?.devicesReady ? t("backups.contents.withDevices") : t("backups.contents.noDevices")}
@@ -453,10 +430,7 @@ export default function Page() {
                 rowKey === SERVER
                   ? (b) =>
                       void attempt(() =>
-                        download(
-                          `/api/v1/backups/${encodeURIComponent(b.id)}/archive`,
-                          shown.find((x) => x.id === b.id)?.encrypted ? `${b.id}.tar.gz.pcbk` : `${b.id}.tar.gz`,
-                        ),
+                        download(`/api/v1/backups/${encodeURIComponent(b.id)}/archive`, `${b.id}.tar.gz.pcbk`),
                       )
                   : undefined
               }
@@ -488,18 +462,13 @@ export default function Page() {
           >
             <p className="text-sm text-muted-foreground">{t("backups.restore.warning")}</p>
             {confirm && confirm.contents.length > 0 ? <Contents backup={confirm} /> : null}
-            {confirm?.encrypted ? (
-              <Field label={t("backups.restore.keyLabel")} description={t("backups.restore.keyHint")}>
-                <Input
-                  value={recovery}
-                  onChange={(e) => setRecovery(e.currentTarget.value)}
-                  required
-                  maxLength={256}
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="font-mono"
-                />
-              </Field>
+            {confirm && !confirm.keyHere ? (
+              <KeyField
+                label={t("backups.restore.keyLabel")}
+                description={t("backups.restore.keyHint")}
+                value={recovery}
+                onChange={setRecovery}
+              />
             ) : null}
             <div className="flex justify-end gap-2">
               <Button type="button" onClick={() => setConfirm(null)}>
@@ -510,19 +479,6 @@ export default function Page() {
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
-      <Dialog open={newKey !== null} onOpenChange={(o) => !o && setNewKey(null)}>
-        <DialogContent {...kitProps.dialogContent} title={t("backups.encryption.keyTitle")}>
-          <p className="text-sm text-muted-foreground">{t("backups.encryption.keyWarning")}</p>
-          <code className="block rounded-lg bg-surface px-3 py-2 font-mono text-sm break-all select-all inset-ring inset-ring-border">
-            {newKey}
-          </code>
-          <div className="flex justify-end">
-            <Button variant="primary" onClick={() => setNewKey(null)}>
-              {t("backups.encryption.keySaved")}
-            </Button>
-          </div>
         </DialogContent>
       </Dialog>
     </PageShell>

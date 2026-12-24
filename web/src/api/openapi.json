@@ -2544,11 +2544,8 @@
             },
             "type": "array"
           },
-          "encrypted": {
-            "type": "boolean"
-          },
           "error": {
-            "description": "A short code: failed, too-large, interrupted, or of an archive found in the folder damaged or newer",
+            "description": "A short code: failed, too-large, key, interrupted, or of an archive found in the folder damaged or newer",
             "type": "string"
           },
           "finished": {
@@ -2558,7 +2555,12 @@
           "id": {
             "type": "string"
           },
+          "keyHere": {
+            "description": "The key is on this server, so a restore needs no typing",
+            "type": "boolean"
+          },
           "keyId": {
+            "description": "The key the archive is encrypted to; absent for a backup of the phone only",
             "type": "string"
           },
           "label": {
@@ -2609,12 +2611,65 @@
           "parts",
           "devices",
           "pinned",
-          "encrypted",
+          "keyHere",
           "contents"
         ],
         "type": "object"
       },
-      "BackupKeyCreated": {
+      "BackupKey": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "current": {
+            "description": "New backups are encrypted to this key",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "onServer": {
+            "description": "The private half is here, so it can be shown and a restore needs no typing",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "current",
+          "onServer"
+        ],
+        "type": "object"
+      },
+      "BackupKeyCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "backups": {
+            "description": "Listed backups this key opens",
+            "format": "int64",
+            "type": "integer"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "keyId": {
+            "type": "string"
+          },
+          "valid": {
+            "description": "The text is a complete backup key",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "current",
+          "backups"
+        ],
+        "type": "object"
+      },
+      "BackupKeyShown": {
         "additionalProperties": false,
         "properties": {
           "keyId": {
@@ -2723,12 +2778,20 @@
           "devicesReady": {
             "type": "boolean"
           },
-          "encryptKeyId": {
-            "type": "string"
-          },
           "keep": {
             "format": "int64",
             "type": "integer"
+          },
+          "keyBroken": {
+            "description": "The current key cannot be read; backups fail until there is a new one",
+            "type": "boolean"
+          },
+          "keys": {
+            "description": "The current key first, then older ones that are still on this server",
+            "items": {
+              "$ref": "#/components/schemas/BackupKey"
+            },
+            "type": "array"
           },
           "last": {
             "$ref": "#/components/schemas/BackupItem"
@@ -2768,7 +2831,35 @@
           "count",
           "bytes",
           "running",
-          "devicesReady"
+          "devicesReady",
+          "keys",
+          "keyBroken"
+        ],
+        "type": "object"
+      },
+      "Backups-key-checkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "recoveryKey": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "recoveryKey"
+        ],
+        "type": "object"
+      },
+      "Backups-key-hideRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "recoveryKey": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "recoveryKey"
         ],
         "type": "object"
       },
@@ -15705,7 +15796,7 @@
             "type": "boolean"
           },
           "recoveryKey": {
-            "description": "Needed to restore an encrypted backup",
+            "description": "The saved key of the backup; needed when it is not on this server",
             "maxLength": 256,
             "type": "string"
           }
@@ -27589,11 +27680,25 @@
       }
     },
     "/api/v1/backups-key": {
-      "delete": {
-        "operationId": "backups-key-delete",
+      "post": {
+        "operationId": "backups-key-create",
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupKeyShown"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -27616,19 +27721,31 @@
             ]
           }
         ],
-        "summary": "Stop encrypting new backup archives; archives already encrypted still need their recovery key (owner session signed in recently)",
+        "summary": "Make a new backup key for new backups; older keys stay (owner session signed in recently)",
         "tags": [
           "Backups"
         ]
-      },
+      }
+    },
+    "/api/v1/backups-key-check": {
       "post": {
-        "operationId": "backups-key-create",
+        "operationId": "backups-key-check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backups-key-checkRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BackupKeyCreated"
+                  "$ref": "#/components/schemas/BackupKeyCheck"
                 }
               }
             },
@@ -27655,7 +27772,121 @@
             ]
           }
         ],
-        "summary": "Encrypt new backup archives to a new key; the recovery key is shown once and never stored (owner session signed in recently)",
+        "summary": "Say whether a saved backup key is complete and which backups it opens (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-key/{key}/hide": {
+      "post": {
+        "operationId": "backups-key-hide",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Backups-key-hideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Remove a backup key from this server for good, after the owner entered the whole saved key; new backups stay encrypted (owner session signed in recently)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/backups-key/{key}/show": {
+      "post": {
+        "operationId": "backups-key-show",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupKeyShown"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "backups.write"
+            ]
+          }
+        ],
+        "summary": "Show a backup key that is on this server (owner session signed in recently)",
         "tags": [
           "Backups"
         ]
@@ -27870,7 +28101,7 @@
             ]
           }
         ],
-        "summary": "Download a backup archive (owner session signed in recently; it holds the Stash key)",
+        "summary": "Download an encrypted backup archive (owner session signed in recently)",
         "tags": [
           "Backups"
         ]

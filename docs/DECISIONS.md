@@ -2713,6 +2713,20 @@ Decided by the maintainer: outside agents work with JavaScript and TypeScript th
 - **Popcan and the image go together.** This server needs an image with `hold --watch`, so `settings.ShellImage` and `SHELL_IMAGE` move in the same push.
 - **A command that uses up the container's processes may cost its shell.** `hold` needs a few threads to start, so what ends the command's processes may not start. The agent is told that the shell has stopped, and the next command gets a new one.
 
+## 272. Server backups are always encrypted, and their key stays until you remove it (2026-12-25, amends 61, 249)
+
+The maintainer decided that backups are always encrypted, that the key can be shown any number of times and can be removed for good. The details are the agent's.
+
+- **No switch.** A key is made when the server starts for the first time. A backup whose key cannot be read fails with a message; it is never written readable.
+- **The key stays on the server** until the owner removes it, so it can be shown, copied, downloaded and checked again, and a restore here needs no typing. 61 showed it once and dropped it: one key press lost it while encryption went on. Showing it, checking it, a new key and removing it need the owner's recent sign-in; tokens and agents never get it.
+- **To remove it the owner pastes the whole key.** That finds an incomplete copy, which the last characters would not. New backups need only the public half.
+- **Both halves are files in `backup-keys`**, not rows. A restore used to bring back the key of the time of the backup, which 249 left open. They are in no backup and no export, and erasing the server's data leaves them, like the backups themselves.
+- **A missing key is not replaced silently** on a server that has backups. The owner would keep believing in the saved one. A server that had encryption off, or whose key was in the database, asks for a new key or makes one as a new server does.
+- **An old key stays** when there is a new one, since a downloaded backup may need it. Each backup names its key. 50 keys are the limit.
+- **Only encrypted archives of the current format are read.** Migration 00337 drops the rows of others; their files are listed as damaged until they are deleted.
+- **A restore on a new server skips the phone and says so**, also when the backup was made without it. There is no upload; the package's README says where the file goes.
+- **`internal/backup` tests** start from a migrated database and run side by side: 38 s before, 11 s after, on the maintainer's machine under load.
+
 ## 273. A port for published pages, a trusted proxy and a check of the addresses (2026-12-25, amends 256, 269)
 
 Decided by the agent; the maintainer may revisit.

@@ -51,6 +51,7 @@ func listed(t *testing.T, svc *Service) map[string]BackupItem {
 }
 
 func TestTheSameBackupRestoresTwiceAndNewerOnesStay(t *testing.T) {
+	t.Parallel()
 	svc, st, data, c := setup(t)
 	ctx := t.Context()
 	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: fleet.PhoneID, Size: 7}}}
@@ -96,6 +97,7 @@ func TestTheSameBackupRestoresTwiceAndNewerOnesStay(t *testing.T) {
 }
 
 func TestARestoreThatWasCutOffKeepsTheList(t *testing.T) {
+	t.Parallel()
 	svc, st, data, _ := setup(t)
 	it, _ := svc.Create(t.Context(), "manual")
 	if _, err := svc.Restore(t.Context(), it.ID, RestoreRequest{}); err != nil {
@@ -118,12 +120,16 @@ func TestARestoreThatWasCutOffKeepsTheList(t *testing.T) {
 }
 
 func TestArchivesAreListedWithoutTheOldDatabase(t *testing.T) {
+	t.Parallel()
 	svc, st, data, c := setup(t)
 	ctx := t.Context()
 	first, _ := svc.Create(ctx, "schedule")
 	c.t = c.t.Add(time.Minute)
 	newer, _ := svc.Create(ctx, "schedule")
-	key, _ := svc.CreateKey(ctx)
+	key, _ := svc.CreateKey()
+	if err := svc.HideKey(key.KeyID, key.RecoveryKey); err != nil {
+		t.Fatal(err)
+	}
 	c.t = c.t.Add(time.Minute)
 	sealed, _ := svc.Create(ctx, "manual")
 	if _, err := svc.Restore(ctx, first.ID, RestoreRequest{}); err != nil {
@@ -145,7 +151,7 @@ func TestArchivesAreListedWithoutTheOldDatabase(t *testing.T) {
 			t.Fatalf("%+v\n%+v", g, w)
 		}
 	}
-	if g := got[sealed.ID]; g.Status != "done" || !g.Encrypted || g.KeyID != key.KeyID {
+	if g := got[sealed.ID]; g.Status != "done" || g.KeyHere || g.KeyID != key.KeyID || len(g.Parts) != 0 {
 		t.Fatalf("%+v", g)
 	}
 	if _, err := svc.Restore(ctx, sealed.ID, RestoreRequest{RecoveryKey: key.RecoveryKey}); err != nil {
@@ -157,6 +163,7 @@ func TestArchivesAreListedWithoutTheOldDatabase(t *testing.T) {
 }
 
 func TestAnArchiveIsNotBelieved(t *testing.T) {
+	t.Parallel()
 	svc, _, data, c := setup(t)
 	ctx := t.Context()
 	c.t = time.Now().Add(time.Hour)
@@ -228,12 +235,20 @@ func dropArchive(t *testing.T, svc *Service, name string, m Manifest) {
 	if err := os.MkdirAll(svc.dir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(svc.dir(), name+".tar.gz"), raw, 0o600); err != nil {
+	if err := svc.EnsureKey(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	pub, err := svc.keys.sealing()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(svc.dir(), name+".tar.gz"), seal(t, pub, raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestOnlyTheOwnSnapshotOfAnArchiveIsRestored(t *testing.T) {
+	t.Parallel()
 	id := ids.New(idPrefix)
 	own, foreign := BackupDeviceSnapshot{Device: fleet.PhoneID, Ref: id + "/phone"}, BackupDeviceSnapshot{Device: fleet.PhoneID, Ref: "owners-own-snapshot"}
 	broken := errors.New("the engine does not answer")
@@ -283,6 +298,7 @@ func TestOnlyTheOwnSnapshotOfAnArchiveIsRestored(t *testing.T) {
 }
 
 func TestADamagedArchiveStaysListedAndIsReadOnce(t *testing.T) {
+	t.Parallel()
 	svc, st, _, c := setup(t)
 	ctx := t.Context()
 	id, gone := ids.New(idPrefix), ids.New(idPrefix)
@@ -325,6 +341,7 @@ func TestADamagedArchiveStaysListedAndIsReadOnce(t *testing.T) {
 }
 
 func TestAnArchiveThatCouldNotBeReadIsNotCalledDamaged(t *testing.T) {
+	t.Parallel()
 	svc, _, _, c := setup(t)
 	ctx := t.Context()
 	c.t = time.Now().Add(time.Hour)
@@ -356,6 +373,7 @@ func TestAnArchiveThatCouldNotBeReadIsNotCalledDamaged(t *testing.T) {
 }
 
 func TestAPhoneThatCouldNotBeAskedIsAskedAgain(t *testing.T) {
+	t.Parallel()
 	svc, _, _, c := setup(t)
 	ctx := t.Context()
 	c.t = time.Now().Add(time.Hour)

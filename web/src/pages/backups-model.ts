@@ -1,5 +1,5 @@
 import { dayIndexOf, type BackupAttempt, type BackupKind, type BackupRestoreState } from "@popcan/ui"
-import type { BackupContent, BackupItem, BackupRestoreState as ApiRestoreState } from "../api/api.gen"
+import type { BackupContent, BackupItem, BackupKeyCheck, BackupRestoreState as ApiRestoreState } from "../api/api.gen"
 
 export const SERVER = "server"
 export const PHONE = "phone"
@@ -42,8 +42,22 @@ export function kindOf(b: BackupItem): BackupKind {
   return b.trigger === "schedule" || b.trigger === "weekly" ? "scheduled" : "manual"
 }
 
-export function failureOf(b: BackupItem): "failed" | "damaged" | "newer" {
-  return b.error === "damaged" || b.error === "newer" ? b.error : "failed"
+export function failureOf(b: BackupItem): "failed" | "damaged" | "newer" | "key" {
+  return b.error === "damaged" || b.error === "newer" || b.error === "key" ? b.error : "failed"
+}
+
+export function shortKey(id: string): string {
+  return id.slice(0, 8)
+}
+
+export function keyFile(id: string): string {
+  return `popcan-backup-key-${shortKey(id)}.txt`
+}
+
+export function checkedKey(c: BackupKeyCheck): "incomplete" | "current" | "older" | "none" {
+  if (!c.valid) return "incomplete"
+  if (c.current) return "current"
+  return c.backups > 0 ? "older" : "none"
 }
 
 export type LabelText =

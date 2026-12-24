@@ -13,7 +13,15 @@ export async function download(path: string, fallbackName: string): Promise<void
     throw new ApiError(res.status, detail)
   }
   const name = filenameOf(res.headers.get("Content-Disposition")) ?? fallbackName
-  const url = URL.createObjectURL(await res.blob())
+  save(name, await res.blob())
+}
+
+export function saveText(name: string, text: string): void {
+  save(name, new Blob([text], { type: "text/plain" }))
+}
+
+function save(name: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob)
   const a = document.createElement("a")
   a.href = url
   a.download = name

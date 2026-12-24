@@ -11,6 +11,7 @@ import (
 )
 
 func TestARestoreDoesNotBringAnOlderAnswerBack(t *testing.T) {
+	t.Parallel()
 	for name, fail := range map[string]bool{"at once": false, "cut off half way": true} {
 		t.Run(name, func(t *testing.T) {
 			svc, st, data, _ := setup(t)

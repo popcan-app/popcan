@@ -97,7 +97,11 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		return err
 	}
 	a.Surfaces.Backups.OnFailure(func(ctx context.Context, id, code string) {
-		_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Backups", Title: "A backup failed", Body: "Backup " + id + " failed (" + code + "). Open Backups to try again."})
+		body := "Backup " + id + " failed (" + code + "). Open Backups to try again."
+		if code == backup.CodeKey {
+			body = "Popcan cannot read its backup key. Open Backups and make a new key, then back up again."
+		}
+		_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Backups", Title: "A backup failed", Body: body})
 		a.emit(ctx, webhooks.EventBackupFailed, map[string]string{"backup": id, "code": code})
 	})
 	a.Surfaces.Backups.OnFinished(func(ctx context.Context, id string) {

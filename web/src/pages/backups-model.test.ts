@@ -4,6 +4,7 @@ import {
   PHONE,
   SERVER,
   attemptsOf,
+  checkedKey,
   contentId,
   contentName,
   contentReason,
@@ -30,7 +31,7 @@ const b = (over: Partial<BackupItem>): BackupItem => ({
   contents: [],
   devices: [],
   pinned: false,
-  encrypted: false,
+  keyHere: true,
   ...over,
 })
 
@@ -48,8 +49,8 @@ const items = [
 
 test("a backup that is not done says why when its file is at fault", () => {
   expect(
-    ["damaged", "newer", "interrupted", undefined].map((error) => failureOf(b({ status: "failed", error }))),
-  ).toEqual(["damaged", "newer", "failed", "failed"])
+    ["damaged", "newer", "key", "interrupted", undefined].map((error) => failureOf(b({ status: "failed", error }))),
+  ).toEqual(["damaged", "newer", "key", "failed", "failed"])
 })
 
 test("a phone's snapshot has its own size, and none when it is not known", () => {
@@ -125,4 +126,12 @@ test("the newest finished server backup says what skills asked for", () => {
   expect(contentName(c)).toBe("shop · com.shop · files/a.db")
   expect(contentId(c)).not.toBe(contentId({ ...c, owner: "task:shop" }))
   expect(contentReason("phone-off")).toBe("phoneOff")
+})
+
+test("a checked key says what it opens", () => {
+  const key = { valid: true, keyId: "0123456789abcdef", current: false, backups: 0 }
+  expect(checkedKey({ valid: false, current: false, backups: 0 })).toBe("incomplete")
+  expect(checkedKey(key)).toBe("none")
+  expect(checkedKey({ ...key, backups: 2 })).toBe("older")
+  expect(checkedKey({ ...key, current: true })).toBe("current")
 })

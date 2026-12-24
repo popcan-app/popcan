@@ -29,8 +29,6 @@ var kept = map[string]string{
 	"agent_chats.output_tokens":      "a count",
 	"agent_chats.token_id":           "the id of a token, never its value",
 	"agent_connections.secret_id":    "ids of entries in Stash, whose values stay sealed",
-	"backup_key.key_id":              "the id of a key",
-	"backup_key.public_key":          "a public key",
 	"backups.key_id":                 "the id of a key",
 	"call_users.secret_id":           "ids of entries in Stash, whose values stay sealed",
 	"contacts.sort_key":              "a name to look a row up by",

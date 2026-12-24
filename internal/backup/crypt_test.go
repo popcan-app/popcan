@@ -35,6 +35,7 @@ func open(sealed, priv []byte) ([]byte, error) {
 }
 
 func TestSealRoundTrip(t *testing.T) {
+	t.Parallel()
 	rec, pub, err := GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -61,6 +62,7 @@ func TestSealRoundTrip(t *testing.T) {
 }
 
 func TestSealAttacks(t *testing.T) {
+	t.Parallel()
 	rec, _, _ := GenerateKey(rand.Reader)
 	other, _, _ := ParseRecoveryKey(rec)
 	recOwn, pubOwn, _ := GenerateKey(rand.Reader)
@@ -99,6 +101,7 @@ func TestSealAttacks(t *testing.T) {
 }
 
 func TestRecoveryKeyParsing(t *testing.T) {
+	t.Parallel()
 	rec, pub, _ := GenerateKey(rand.Reader)
 	if !strings.HasPrefix(rec, "PCBK1-") {
 		t.Fatal(rec)
@@ -150,6 +153,7 @@ func FuzzParseRecoveryKey(f *testing.F) {
 }
 
 func TestDecrypt(t *testing.T) {
+	t.Parallel()
 	rec, pub, _ := GenerateKey(rand.Reader)
 	plain := bytes.Repeat([]byte("x"), chunkSize+5)
 	var out bytes.Buffer

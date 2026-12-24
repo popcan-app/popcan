@@ -228,47 +228,6 @@ func (q *Queries) BackupInterrupted(ctx context.Context, finishedAt int64) error
 	return err
 }
 
-const backupKeyDelete = `-- name: BackupKeyDelete :exec
-DELETE FROM backup_key WHERE id = 1
-`
-
-func (q *Queries) BackupKeyDelete(ctx context.Context) error {
-	_, err := q.db.ExecContext(ctx, backupKeyDelete)
-	return err
-}
-
-const backupKeyGet = `-- name: BackupKeyGet :one
-SELECT id, key_id, public_key, created_at FROM backup_key WHERE id = 1
-`
-
-func (q *Queries) BackupKeyGet(ctx context.Context) (BackupKey, error) {
-	row := q.db.QueryRowContext(ctx, backupKeyGet)
-	var i BackupKey
-	err := row.Scan(
-		&i.ID,
-		&i.KeyID,
-		&i.PublicKey,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const backupKeyPut = `-- name: BackupKeyPut :exec
-INSERT INTO backup_key (id, key_id, public_key, created_at) VALUES (1, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET key_id = excluded.key_id, public_key = excluded.public_key, created_at = excluded.created_at
-`
-
-type BackupKeyPutParams struct {
-	KeyID     string
-	PublicKey []byte
-	CreatedAt int64
-}
-
-func (q *Queries) BackupKeyPut(ctx context.Context, arg BackupKeyPutParams) error {
-	_, err := q.db.ExecContext(ctx, backupKeyPut, arg.KeyID, arg.PublicKey, arg.CreatedAt)
-	return err
-}
-
 const backupLast = `-- name: BackupLast :many
 SELECT id, "trigger", status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents FROM backups ORDER BY created_at DESC, id DESC LIMIT 1
 `
@@ -565,4 +524,26 @@ func (q *Queries) BackupWeekly(ctx context.Context) ([]Backup, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const backupsSealed = `-- name: BackupsSealed :one
+SELECT COUNT(*) FROM backups WHERE key_id != '' AND status = 'done'
+`
+
+func (q *Queries) BackupsSealed(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, backupsSealed)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const backupsWithKey = `-- name: BackupsWithKey :one
+SELECT COUNT(*) FROM backups WHERE key_id = ? AND status = 'done'
+`
+
+func (q *Queries) BackupsWithKey(ctx context.Context, keyID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, backupsWithKey, keyID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }

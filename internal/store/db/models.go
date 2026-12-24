@@ -265,13 +265,6 @@ type Backup struct {
 	Contents   string
 }
 
-type BackupKey struct {
-	ID        int64
-	KeyID     string
-	PublicKey []byte
-	CreatedAt int64
-}
-
 type Blocklist struct {
 	ID        string
 	Sha256    string

@@ -27,6 +27,12 @@ func apiErr(err error) error {
 		return huma.Error409Conflict("the backup is pinned")
 	case errors.Is(err, ErrNoArchive):
 		return huma.Error409Conflict("the phone backup has no archive")
+	case errors.Is(err, ErrKeyHidden):
+		return huma.Error404NotFound("the backup key is not on this server")
+	case errors.Is(err, ErrKeyFile):
+		return huma.Error409Conflict("the backup key on this server cannot be read")
+	case errors.Is(err, ErrKeyLimit):
+		return huma.Error409Conflict("too many backup keys on this server; remove an old one first")
 	case errors.Is(err, ErrKey):
 		return huma.Error422UnprocessableEntity("the recovery key is missing or does not match")
 	case errors.Is(err, ErrInvalid):
@@ -100,7 +106,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, cfg Settings) {
 			}
 			return &struct{}{}, apiErr(svc.Delete(ctx, in.ID))
 		})
-	api.Register(s, op("backups-download", http.MethodGet, "/api/v1/backups/{id}/archive", "Download a backup archive (owner session signed in recently; it holds the Stash key)", "backups.read"),
+	api.Register(s, op("backups-download", http.MethodGet, "/api/v1/backups/{id}/archive", "Download an encrypted backup archive (owner session signed in recently)", "backups.read"),
 		func(ctx context.Context, in *idIn) (*huma.StreamResponse, error) {
 			if err := api.RecentOwner(ctx, signIns, cfg.Window(ctx), svc.now()); err != nil {
 				return nil, err
@@ -109,15 +115,11 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, cfg Settings) {
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			name := ".tar.gz"
-			if it, _ := svc.Get(ctx, in.ID); it.Encrypted {
-				name = ".tar.gz.pcbk"
-			}
 			return &huma.StreamResponse{Body: func(hc huma.Context) {
 				defer f.Close()
-				hc.SetHeader("Content-Type", "application/gzip")
+				hc.SetHeader("Content-Type", "application/octet-stream")
 				hc.SetHeader("Content-Length", strconv.FormatInt(size, 10))
-				hc.SetHeader("Content-Disposition", `attachment; filename="popcan-`+in.ID+name+`"`)
+				hc.SetHeader("Content-Disposition", `attachment; filename="popcan-`+in.ID+`.tar.gz.pcbk"`)
 				hc.SetHeader("Cache-Control", "no-store")
 				_, _ = io.Copy(hc.BodyWriter(), f)
 			}}, nil
@@ -158,23 +160,62 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, cfg Settings) {
 			}
 			return &struct{ Body BackupItem }{Body: it}, nil
 		})
-	api.Register(s, op("backups-key-create", http.MethodPost, "/api/v1/backups-key", "Encrypt new backup archives to a new key; the recovery key is shown once and never stored (owner session signed in recently)", "backups.write"),
-		func(ctx context.Context, _ *struct{}) (*struct{ Body BackupKeyCreated }, error) {
-			if err := api.RecentOwner(ctx, signIns, cfg.Window(ctx), svc.now()); err != nil {
+	recent := func(ctx context.Context) error { return api.RecentOwner(ctx, signIns, cfg.Window(ctx), svc.now()) }
+	type shown struct {
+		CacheControl string `header:"Cache-Control"`
+		Body         BackupKeyShown
+	}
+	show := func(k BackupKeyShown, err error) (*shown, error) {
+		if err != nil {
+			return nil, apiErr(err)
+		}
+		return &shown{CacheControl: "no-store", Body: k}, nil
+	}
+	api.Register(s, op("backups-key-create", http.MethodPost, "/api/v1/backups-key", "Make a new backup key for new backups; older keys stay (owner session signed in recently)", "backups.write"),
+		func(ctx context.Context, _ *struct{}) (*shown, error) {
+			if err := recent(ctx); err != nil {
 				return nil, err
 			}
-			k, err := svc.CreateKey(ctx)
+			return show(svc.CreateKey())
+		})
+	api.Register(s, op("backups-key-show", http.MethodPost, "/api/v1/backups-key/{key}/show", "Show a backup key that is on this server (owner session signed in recently)", "backups.write"),
+		func(ctx context.Context, in *struct {
+			Key string `path:"key" maxLength:"40"`
+		},
+		) (*shown, error) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			return show(svc.ShowKey(in.Key))
+		})
+	api.Register(s, op("backups-key-check", http.MethodPost, "/api/v1/backups-key-check", "Say whether a saved backup key is complete and which backups it opens (owner session signed in recently)", "backups.write"),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				RecoveryKey string `json:"recoveryKey" maxLength:"256"`
+			}
+		},
+		) (*struct{ Body BackupKeyCheck }, error) {
+			if err := recent(ctx); err != nil {
+				return nil, err
+			}
+			c, err := svc.CheckKey(ctx, in.Body.RecoveryKey)
 			if err != nil {
 				return nil, apiErr(err)
 			}
-			return &struct{ Body BackupKeyCreated }{Body: k}, nil
+			return &struct{ Body BackupKeyCheck }{Body: c}, nil
 		})
-	api.Register(s, op("backups-key-delete", http.MethodDelete, "/api/v1/backups-key", "Stop encrypting new backup archives; archives already encrypted still need their recovery key (owner session signed in recently)", "backups.write"),
-		func(ctx context.Context, _ *struct{}) (*struct{}, error) {
-			if err := api.RecentOwner(ctx, signIns, cfg.Window(ctx), svc.now()); err != nil {
+	api.Register(s, op("backups-key-hide", http.MethodPost, "/api/v1/backups-key/{key}/hide", "Remove a backup key from this server for good, after the owner entered the whole saved key; new backups stay encrypted (owner session signed in recently)", "backups.write"),
+		func(ctx context.Context, in *struct {
+			Key  string `path:"key" maxLength:"40"`
+			Body struct {
+				RecoveryKey string `json:"recoveryKey" maxLength:"256"`
+			}
+		},
+		) (*struct{}, error) {
+			if err := recent(ctx); err != nil {
 				return nil, err
 			}
-			return &struct{}{}, apiErr(svc.DeleteKey(ctx))
+			return &struct{}{}, apiErr(svc.HideKey(in.Key, in.Body.RecoveryKey))
 		})
 	api.Register(s, op("backups-restore-cancel", http.MethodDelete, "/api/v1/backups-restore", "Cancel a staged restore", "backups.write"),
 		func(ctx context.Context, _ *struct{}) (*struct{}, error) {

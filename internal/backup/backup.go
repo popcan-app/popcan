@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +32,8 @@ var (
 
 const (
 	idPrefix = "bk_"
+
+	CodeKey = "key"
 
 	triggerUpdate = "before-update"
 	triggerWeekly = "weekly"
@@ -63,12 +66,12 @@ type BackupItem struct {
 	Size      int64                  `json:"size"`
 	Parts     []string               `json:"parts"`
 	Devices   []BackupDeviceSnapshot `json:"devices"`
-	Error     string                 `json:"error,omitempty" doc:"A short code: failed, too-large, interrupted, or of an archive found in the folder damaged or newer"`
+	Error     string                 `json:"error,omitempty" doc:"A short code: failed, too-large, key, interrupted, or of an archive found in the folder damaged or newer"`
 	PhoneOnly bool                   `json:"phoneOnly,omitempty" doc:"Set for a backup of the phone only; its snapshot is the only part"`
 	Label     string                 `json:"label,omitempty" doc:"What the backup was taken for: image, or app:<package>"`
 	Pinned    bool                   `json:"pinned"`
-	Encrypted bool                   `json:"encrypted"`
-	KeyID     string                 `json:"keyId,omitempty"`
+	KeyID     string                 `json:"keyId,omitempty" doc:"The key the archive is encrypted to; absent for a backup of the phone only"`
+	KeyHere   bool                   `json:"keyHere" doc:"The key is on this server, so a restore needs no typing"`
 	Contents  []BackupContent        `json:"contents" doc:"What the skills declared for backups, with sizes, and what could not be taken"`
 }
 
@@ -91,7 +94,8 @@ type BackupStatus struct {
 	PhoneCopy     int64               `json:"phoneCopy,omitempty" doc:"When the newest whole copy of the phone was made; absent when there is none"`
 	Restoring     *BackupRestoreState `json:"restoring,omitempty"`
 	LastRestore   *BackupRestore      `json:"lastRestore,omitempty"`
-	EncryptKeyID  string              `json:"encryptKeyId,omitempty"`
+	Keys          []BackupKey         `json:"keys" doc:"The current key first, then older ones that are still on this server"`
+	KeyBroken     bool                `json:"keyBroken" doc:"The current key cannot be read; backups fail until there is a new one"`
 	AppFiles      int                 `json:"appFiles,omitempty" doc:"Apps whose restored files wait for the phone"`
 }
 
@@ -110,11 +114,6 @@ type BackupRestore struct {
 	Finished       int64  `json:"finished,omitempty"`
 }
 
-type BackupKeyCreated struct {
-	KeyID       string `json:"keyId"`
-	RecoveryKey string `json:"recoveryKey"`
-}
-
 type Service struct {
 	db       *sql.DB
 	q        *db.Queries
@@ -129,6 +128,7 @@ type Service struct {
 	started  time.Time
 	failures func(ctx context.Context, id, code string)
 	rand     io.Reader
+	keys     *keyring
 	progress *BackupRestoreState
 	last     *BackupRestore
 	bg       sync.WaitGroup
@@ -136,7 +136,10 @@ type Service struct {
 }
 
 func New(sqldb *sql.DB, q *db.Queries, dataDir, version string, now func() time.Time) *Service {
-	return &Service{db: sqldb, q: q, data: dataDir, version: version, now: now, lim: DefaultLimits, started: now(), rand: rand.Reader}
+	return &Service{
+		db: sqldb, q: q, data: dataDir, version: version, now: now, lim: DefaultLimits, started: now(), rand: rand.Reader,
+		keys: &keyring{dir: filepath.Join(dataDir, dirKeys), rand: rand.Reader, now: now},
+	}
 }
 
 func (s *Service) Wait() { s.bg.Wait() }
@@ -182,17 +185,16 @@ func (s *Service) Create(ctx context.Context, trigger string) (BackupItem, error
 	defer s.end()
 	id := ids.New(idPrefix)
 	at := s.now()
-	var pub *PublicKey
+	pub, kerr := s.sealing(ctx)
 	keyID := ""
-	k, ok, err := s.key(ctx)
-	if err != nil {
-		return BackupItem{}, err
-	}
-	if ok {
-		pub, keyID = &k, k.ID()
+	if kerr == nil {
+		keyID = pub.ID()
 	}
 	if err := s.q.BackupInsert(ctx, db.BackupInsertParams{ID: id, Trigger: trigger, CreatedAt: at.UnixMilli(), KeyID: keyID}); err != nil {
 		return BackupItem{}, err
+	}
+	if kerr != nil {
+		return s.fail(ctx, id, CodeKey)
 	}
 	m, size, err := s.write(ctx, id, trigger, at, pub)
 	if err != nil {
@@ -307,7 +309,7 @@ func (s *Service) copyPhone(ctx context.Context, trigger, label string) (BackupI
 	return it, errors.Join(late, err)
 }
 
-func (s *Service) write(ctx context.Context, id, trigger string, at time.Time, pub *PublicKey) (Manifest, int64, error) {
+func (s *Service) write(ctx context.Context, id, trigger string, at time.Time, pub PublicKey) (Manifest, int64, error) {
 	if err := os.MkdirAll(s.dir(), 0o700); err != nil {
 		return Manifest{}, 0, err
 	}
@@ -329,15 +331,11 @@ func (s *Service) write(ctx context.Context, id, trigger string, at time.Time, p
 			_ = os.Remove(part)
 		}
 	}()
-	var out io.Writer = f
-	var seal *sealer
-	if pub != nil {
-		if seal, err = newSealer(f, *pub, s.rand); err != nil {
-			return Manifest{}, 0, err
-		}
-		out = seal
+	seal, err := newSealer(f, pub, s.rand)
+	if err != nil {
+		return Manifest{}, 0, err
 	}
-	w := newWriter(out, s.lim, at)
+	w := newWriter(seal, s.lim, at)
 	if err := w.addFile(nameDB, snap); err != nil {
 		return Manifest{}, 0, err
 	}
@@ -366,10 +364,8 @@ func (s *Service) write(ctx context.Context, id, trigger string, at time.Time, p
 	if err := w.close(); err != nil {
 		return Manifest{}, 0, err
 	}
-	if seal != nil {
-		if err := seal.Close(); err != nil {
-			return Manifest{}, 0, err
-		}
+	if err := seal.Close(); err != nil {
+		return Manifest{}, 0, err
 	}
 	st, err := f.Stat()
 	if err != nil {
@@ -387,7 +383,7 @@ func (s *Service) write(ctx context.Context, id, trigger string, at time.Time, p
 }
 
 func toItem(r db.Backup) BackupItem {
-	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []BackupDeviceSnapshot{}, PhoneOnly: r.Device != "", Label: r.Label, Pinned: r.Pinned == 1, Encrypted: r.KeyID != "", KeyID: r.KeyID}
+	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []BackupDeviceSnapshot{}, PhoneOnly: r.Device != "", Label: r.Label, Pinned: r.Pinned == 1, KeyID: r.KeyID}
 	_ = json.Unmarshal([]byte(r.Parts), &it.Parts)
 	_ = json.Unmarshal([]byte(r.Devices), &it.Devices)
 	it.Contents = decodeContents(r.Contents)
@@ -411,7 +407,18 @@ func (s *Service) Get(ctx context.Context, id string) (BackupItem, error) {
 	if err != nil {
 		return BackupItem{}, err
 	}
-	return toItem(r), nil
+	return s.items(r)[0], nil
+}
+
+func (s *Service) items(rows ...db.Backup) []BackupItem {
+	keys, _ := s.keys.list()
+	out := make([]BackupItem, 0, len(rows))
+	for _, r := range rows {
+		it := toItem(r)
+		it.KeyHere = slices.ContainsFunc(keys, func(k BackupKey) bool { return k.OnServer && k.ID == it.KeyID })
+		out = append(out, it)
+	}
+	return out
 }
 
 func (s *Service) List(ctx context.Context, cursor string, limit int) (BackupListResult, error) {
@@ -427,14 +434,12 @@ func (s *Service) List(ctx context.Context, cursor string, limit int) (BackupLis
 	if err != nil {
 		return BackupListResult{}, err
 	}
-	res := BackupListResult{Items: make([]BackupItem, 0, len(rows))}
+	res := BackupListResult{}
 	if len(rows) > lim {
 		rows = rows[:lim]
 		res.Next = page.Cursor{At: rows[lim-1].CreatedAt, ID: rows[lim-1].ID}.String()
 	}
-	for _, r := range rows {
-		res.Items = append(res.Items, toItem(r))
-	}
+	res.Items = s.items(rows...)
 	return res, nil
 }
 
@@ -580,12 +585,10 @@ func (s *Service) Status(ctx context.Context, spec string, keep int) BackupStatu
 		st.PhoneCopy = at / 1000
 	}
 	if last, err := s.q.BackupLast(ctx); err == nil && len(last) == 1 {
-		it := toItem(last[0])
-		st.Last = &it
+		st.Last = &s.items(last...)[0]
 	}
-	if k, ok, _ := s.key(ctx); ok {
-		st.EncryptKeyID = k.ID()
-	}
+	keys, err := s.keys.list()
+	st.Keys, st.KeyBroken = keys, err != nil
 	st.AppFiles = len(s.waitingApps())
 	s.mu.Lock()
 	st.Running, st.DevicesReady = s.running, s.devices != nil
@@ -642,29 +645,9 @@ func (s *Service) Run(ctx context.Context, every time.Duration, spec func(contex
 	}
 }
 
-func (s *Service) key(ctx context.Context) (PublicKey, bool, error) {
-	k, err := s.q.BackupKeyGet(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
-		return PublicKey{}, false, nil
+func (s *Service) sealing(ctx context.Context) (PublicKey, error) {
+	if err := s.EnsureKey(ctx); err != nil {
+		return PublicKey{}, err
 	}
-	if err != nil {
-		return PublicKey{}, false, err
-	}
-	if len(k.PublicKey) != 32 {
-		return PublicKey{}, false, ErrKey
-	}
-	return PublicKey(k.PublicKey), true, nil
+	return s.keys.sealing()
 }
-
-func (s *Service) CreateKey(ctx context.Context) (BackupKeyCreated, error) {
-	recovery, pub, err := GenerateKey(s.rand)
-	if err != nil {
-		return BackupKeyCreated{}, err
-	}
-	if err := s.q.BackupKeyPut(ctx, db.BackupKeyPutParams{KeyID: pub.ID(), PublicKey: pub[:], CreatedAt: s.now().UnixMilli()}); err != nil {
-		return BackupKeyCreated{}, err
-	}
-	return BackupKeyCreated{KeyID: pub.ID(), RecoveryKey: recovery}, nil
-}
-
-func (s *Service) DeleteKey(ctx context.Context) error { return s.q.BackupKeyDelete(ctx) }

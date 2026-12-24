@@ -1,12 +1,10 @@
 package backup
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -14,60 +12,8 @@ import (
 	"github.com/popcan-app/popcan/internal/api/apitest"
 )
 
-func TestEncryptedBackups(t *testing.T) {
-	svc, _, _, c := setup(t)
-	ctx := t.Context()
-	k, err := svc.CreateKey(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	it, err := svc.Create(ctx, "manual")
-	if err != nil || !it.Encrypted || it.KeyID != k.KeyID {
-		t.Fatalf("%+v %v", it, err)
-	}
-	b, _ := os.ReadFile(svc.file(it.ID))
-	if !bytes.HasPrefix(b, []byte(cryptMagic)) || bytes.Contains(b, []byte("SQLite format 3")) {
-		t.Fatal("archive is not encrypted")
-	}
-	if st := svc.Status(ctx, "off", 3); st.EncryptKeyID != k.KeyID {
-		t.Fatalf("%+v", st)
-	}
-	other, _ := svc.CreateKey(ctx)
-	for _, key := range []string{"", "nonsense", other.RecoveryKey} {
-		if _, err := svc.Restore(ctx, it.ID, RestoreRequest{RecoveryKey: key}); !errors.Is(err, ErrKey) {
-			t.Fatalf("%q: %v", key, err)
-		}
-	}
-	if svc.Pending() != "" {
-		t.Fatal("staged without the key")
-	}
-	r, err := svc.Restore(ctx, it.ID, RestoreRequest{RecoveryKey: strings.ToLower(k.RecoveryKey)})
-	if err != nil || !r.NeedsRestart || svc.Pending() != it.ID {
-		t.Fatalf("%+v %v", r, err)
-	}
-	if err := svc.CancelRestore(); err != nil {
-		t.Fatal(err)
-	}
-	f, _ := os.OpenFile(svc.file(it.ID), os.O_WRONLY, 0)
-	_, _ = f.WriteAt([]byte{0xff}, int64(headerLen+10))
-	_ = f.Close()
-	if _, err := svc.Restore(ctx, it.ID, RestoreRequest{RecoveryKey: k.RecoveryKey}); !errors.Is(err, ErrArchive) {
-		t.Fatalf("tampered archive %v", err)
-	}
-	if err := svc.DeleteKey(ctx); err != nil {
-		t.Fatal(err)
-	}
-	c.t = c.t.Add(time.Minute)
-	plain, _ := svc.Create(ctx, "manual")
-	if plain.Encrypted {
-		t.Fatal("still encrypting")
-	}
-	if _, err := svc.Restore(ctx, plain.ID, RestoreRequest{}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestPinnedBackups(t *testing.T) {
+	t.Parallel()
 	svc, _, _, c := setup(t)
 	ctx := t.Context()
 	first, _ := svc.Create(ctx, "manual")
@@ -105,6 +51,7 @@ func TestPinnedBackups(t *testing.T) {
 }
 
 func TestPhoneBackups(t *testing.T) {
+	t.Parallel()
 	svc, _, _, c := setup(t)
 	ctx := t.Context()
 	if _, err := svc.CreatePhone(ctx, "image"); !errors.Is(err, ErrInvalid) {
@@ -164,6 +111,7 @@ func TestPhoneBackups(t *testing.T) {
 }
 
 func TestStartRestoreProgress(t *testing.T) {
+	t.Parallel()
 	svc, _, _, _ := setup(t)
 	ctx := t.Context()
 	devs := &FakeDevices{}
@@ -200,7 +148,8 @@ func TestStartRestoreProgress(t *testing.T) {
 	}
 }
 
-func TestAPIPinKeyAndDevices(t *testing.T) {
+func TestAPIPin(t *testing.T) {
+	t.Parallel()
 	e := apitest.New(t)
 	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	svc := New(e.Store.DB, e.Store.Q, t.TempDir(), "test", func() time.Time { return now })
@@ -212,22 +161,10 @@ func TestAPIPinKeyAndDevices(t *testing.T) {
 	})
 	e.Start()
 	e.Owner()
-	var k BackupKeyCreated
-	c, body := e.Do(http.MethodPost, "/api/v1/backups-key", "")
-	if c != 200 || json.Unmarshal([]byte(body), &k) != nil || !strings.HasPrefix(k.RecoveryKey, "PCBK1-") {
-		t.Fatalf("%d %s", c, body)
-	}
-	_, body = e.Do(http.MethodPost, "/api/v1/backups", "")
+	c, body := e.Do(http.MethodPost, "/api/v1/backups", "")
 	var it BackupItem
-	_ = json.Unmarshal([]byte(body), &it)
-	if !it.Encrypted {
-		t.Fatalf("%s", body)
-	}
-	if c, b := e.Do(http.MethodPost, "/api/v1/backups/"+it.ID+"/restore", `{}`); c != 422 {
-		t.Fatalf("restore without key %d %s", c, b)
-	}
-	if c, b := e.Do(http.MethodPost, "/api/v1/backups/"+it.ID+"/restore", `{"recoveryKey":"`+strings.Repeat("A", 300)+`"}`); c != 422 {
-		t.Fatalf("oversized key %d %s", c, b)
+	if json.Unmarshal([]byte(body), &it) != nil || c != 200 {
+		t.Fatalf("%d %s", c, body)
 	}
 	if c, _ := e.Do(http.MethodPut, "/api/v1/backups/"+it.ID+"/pin", `{"pinned":true}`); c != 200 {
 		t.Fatalf("pin %d", c)
@@ -235,31 +172,9 @@ func TestAPIPinKeyAndDevices(t *testing.T) {
 	if c, _ := e.Do(http.MethodDelete, "/api/v1/backups/"+it.ID, ""); c != 409 {
 		t.Fatalf("delete pinned %d", c)
 	}
-	si.at = now.Add(-time.Hour)
-	if c, _ := e.Do(http.MethodPost, "/api/v1/backups-key", ""); c != http.StatusPreconditionRequired {
-		t.Fatalf("stale key %d", c)
-	}
-	if c, _ := e.Do(http.MethodDelete, "/api/v1/backups-key", ""); c != http.StatusPreconditionRequired {
-		t.Fatalf("stale key delete %d", c)
-	}
-	si.at = now
 	_, tok, _ := e.Auth.CreateAPIToken(t.Context(), "agent", []string{"backups.*"})
-	owner := e.Token
 	e.Token = tok
-	for _, r := range [][3]string{{http.MethodPost, "/api/v1/backups-key", ""}, {http.MethodDelete, "/api/v1/backups-key", ""}, {http.MethodPut, "/api/v1/backups/" + it.ID + "/pin", `{"pinned":false}`}} {
-		if c, _ := e.Do(r[0], r[1], r[2]); c != 403 {
-			t.Fatalf("token %s %s: %d", r[0], r[1], c)
-		}
-	}
-	e.Token = owner
-	if c, b := e.Do(http.MethodPost, "/api/v1/backups/"+it.ID+"/restore", `{"recoveryKey":"`+k.RecoveryKey+`"}`); c != 200 {
-		t.Fatalf("restore %d %s", c, b)
-	}
-	svc.Wait()
-	if c, b := e.Do(http.MethodGet, "/api/v1/backups-status", ""); !strings.Contains(b, `"encryptKeyId":"`+k.KeyID) || !strings.Contains(b, `"pendingRestore"`) {
-		t.Fatalf("%d %s", c, b)
-	}
-	if c, _ := e.Do(http.MethodDelete, "/api/v1/backups-key", ""); c != 204 && c != 200 {
-		t.Fatalf("key delete %d", c)
+	if c, _ := e.Do(http.MethodPut, "/api/v1/backups/"+it.ID+"/pin", `{"pinned":false}`); c != 403 {
+		t.Fatalf("a token unpins: %d", c)
 	}
 }
