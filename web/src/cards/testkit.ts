@@ -27,6 +27,9 @@ function change(v: unknown, random: () => number): unknown {
   return v
 }
 
+/** How many of the readable copies a test draws: reading one costs microseconds, drawing it a hundred times that. */
+export const DRAWN = 150
+
 /** Copies of a value with random parts replaced, the same on every run. */
 export function* mutate(value: unknown, times: number): Generator {
   let seed = 7

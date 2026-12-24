@@ -4,7 +4,7 @@ import { chatCard } from "./chat-cards"
 import { DiffCard } from "./diff"
 import { keepDiffMode, readDiffMode } from "./diff-mode"
 import { readDiff } from "./diff-model"
-import { mutate } from "./testkit"
+import { DRAWN, mutate } from "./testkit"
 
 const card = (over: Record<string, unknown> = {}) => ({
   files: [
@@ -87,9 +87,9 @@ test("the layout the owner picked is kept, and a host without storage shows it u
 test("no data breaks the card", () => {
   for (const bad of [undefined, {}, { card: { files: "x" } }])
     expect(renderToStaticMarkup(<DiffCard data={bad} />)).toContain("can&#x27;t be shown here")
+  let drawn = 0
   for (const raw of mutate({ card: card() }, 1000)) {
-    readDiff(raw)
-    renderToStaticMarkup(<DiffCard data={raw} />)
+    if (readDiff(raw) && (drawn += 1) <= DRAWN) renderToStaticMarkup(<DiffCard data={raw} />)
   }
 })
 

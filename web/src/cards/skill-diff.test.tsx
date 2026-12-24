@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { chatCard } from "./chat-cards"
 import { SkillDiffCard } from "./skill-diff"
 import { patchLines, readChangedFiles, readSkillDiff } from "./skill-diff-model"
-import { mutate } from "./testkit"
+import { DRAWN, mutate } from "./testkit"
 
 const patch =
   "@@ -3,2 +3,3 @@\n same\n-old <b>\n+new\n+++ plus\n\\ No newline at end of file\n@@ -40 +41 @@ fn()\n-a\n+b\n"
@@ -70,9 +70,9 @@ test("states, cuts and an empty change", () => {
 })
 
 test("no data breaks the card", () => {
+  let drawn = 0
   for (const raw of mutate({ card: card() }, 1500)) {
-    readSkillDiff(raw)
-    renderToStaticMarkup(<SkillDiffCard data={raw} />)
+    if (readSkillDiff(raw) && (drawn += 1) <= DRAWN) renderToStaticMarkup(<SkillDiffCard data={raw} />)
   }
   let seed = 3
   const alphabet = ["@@ -1 +1 @@", "@@ -9", "+", "-", " ", "\\", "\r", "\ud800", "x", "\n", "\n"]

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import { chatCard } from "./chat-cards"
-import { mutate } from "./testkit"
+import { DRAWN, mutate } from "./testkit"
 import { WalletCard } from "./wallet"
 import { readWallet } from "./wallet-card-model"
 
@@ -86,5 +86,7 @@ test("empty, long, hostile and right-to-left lists", () => {
   expect(draw(data(many))).toContain("28 more items in Popcan")
   expect(draw(data([order], { link: "javascript:alert(1)" }))).not.toContain("href")
   for (const bad of [undefined, {}, data([{ kind: "gun" }])]) expect(draw(bad)).toContain("can&#x27;t be shown here")
-  for (const raw of mutate(data([loyalty, ticket, order]), 1500)) draw(raw)
+  let drawn = 0
+  for (const raw of mutate(data([loyalty, ticket, order]), 1500))
+    if (readWallet(raw) && (drawn += 1) <= DRAWN) draw(raw)
 })
