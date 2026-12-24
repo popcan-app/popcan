@@ -153,7 +153,7 @@ func newEnv(t *testing.T) *env {
 
 func (e *env) start() {
 	e.Helper()
-	if err := e.m.StartReady(e.Context(), 20*time.Second); err != nil {
+	if err := errors.Join(e.m.Start(e.Context()), e.m.WaitReady(e.Context(), 20*time.Second)); err != nil {
 		e.Fatal(err)
 	}
 }

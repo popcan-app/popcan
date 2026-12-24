@@ -166,7 +166,7 @@ func newAutoBench(t *testing.T) *autoBench {
 	s.ok(t, http.MethodPost, "/api/v1/agent/connections", `{"name":"Fake","provider":"anthropic","model":"fake-model","baseUrl":"`+ms.URL+`","apiKey":"not-a-real-key"}`, nil)
 	var d fleet.Device
 	leaveNoPhone(t, a)
-	s.ok(t, http.MethodPost, "/api/v1/device/start", "", &d)
+	s.start(t, &d)
 	s.awake(t)
 	return &autoBench{s: s, dev: d.ID, model: model}
 }

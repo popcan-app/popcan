@@ -205,6 +205,10 @@ func Err(err error) error {
 		return huma.Error409Conflict("not possible in the device's current state")
 	case errors.Is(err, devices.ErrLimit):
 		return huma.Error409Conflict("limit reached")
+	case errors.Is(err, fleet.ErrOff):
+		return huma.Error409Conflict("the owner turned the phone off")
+	case errors.Is(err, fleet.ErrNoSpace):
+		return huma.NewError(http.StatusInsufficientStorage, "the disk has no space for a copy of the phone")
 	case errors.Is(err, fleet.ErrNotRunning):
 		return huma.Error409Conflict("device is not running")
 	case errors.Is(err, fleet.ErrUnsupported):

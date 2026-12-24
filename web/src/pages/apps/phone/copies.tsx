@@ -6,11 +6,10 @@ import {
   devicesSnapshotsDelete,
   devicesSnapshotsList,
   devicesSnapshotsRestore,
-  deviceStart,
-  deviceStop,
   type DeviceSnapshot,
+  type PhoneWorkEnd,
 } from "../../../api/api.gen"
-import { t } from "../../../i18n"
+import { t, type MessageKey } from "../../../i18n"
 import { kitProps } from "../../../i18n/kit.gen"
 import { dateTime } from "../../../lib/format"
 import { useQuery } from "../../../lib/use-query"
@@ -20,40 +19,34 @@ import { Confirm, PhoneHead, type PhoneProps } from "./parts"
 
 const saveIcon = <Save />
 
+const COPY_FAILED: Partial<Record<PhoneWorkEnd["kind"], MessageKey>> = {
+  copy: "apps.phone.copies.failed",
+  restore: "apps.phone.copies.restoreFailed",
+}
+
 type Asked = { kind: "save" } | { kind: "restore" | "delete"; copy: DeviceSnapshot }
 
 export function copyTime(c: DeviceSnapshot): string {
   return dateTime(Date.parse(c.created) / 1000)
 }
 
-/** Does something that needs the phone to be off and starts it again when it was on. */
-async function whileOff(device: PhoneProps["device"], run: () => Promise<unknown>): Promise<void> {
-  const on = device.state === "running" || device.state === "starting"
-  if (on) await deviceStop()
-  try {
-    await run()
-  } finally {
-    if (on) await deviceStart()
-  }
-}
-
 export function CopiesPage({ device, reload }: PhoneProps) {
   const copies = useQuery("device-snapshots", () => devicesSnapshotsList())
-  useReloadOn(device.state, copies.reload)
+  useReloadOn(`${device.state}:${device.work?.kind ?? ""}`, copies.reload)
   const [asked, setAsked] = useState<Asked>()
   const { busy, error, act } = useAct(() => {
     copies.reload()
     reload()
   })
+  const working = busy !== undefined || device.work !== undefined
+  const failed = !working && device.lastWork?.error ? COPY_FAILED[device.lastWork.kind] : undefined
   const on = device.state === "running" || device.state === "starting"
   const list = (copies.data ?? []).toSorted((a, b) => Date.parse(b.created) - Date.parse(a.created))
   const confirm = () => {
     if (!asked) return
     setAsked(undefined)
-    if (asked.kind === "save")
-      act("save", () => whileOff(device, () => devicesSnapshotsCreate({ name: t("devices.snapshot.default") })))
-    else if (asked.kind === "restore")
-      act(asked.copy.id, () => whileOff(device, () => devicesSnapshotsRestore({ snapshot: asked.copy.id })))
+    if (asked.kind === "save") act("save", () => devicesSnapshotsCreate({ name: t("devices.snapshot.default") }))
+    else if (asked.kind === "restore") act(asked.copy.id, () => devicesSnapshotsRestore({ snapshot: asked.copy.id }))
     else act(asked.copy.id, () => devicesSnapshotsDelete({ snapshot: asked.copy.id }))
   }
   return (
@@ -63,8 +56,8 @@ export function CopiesPage({ device, reload }: PhoneProps) {
         actions={
           <Button
             variant="primary"
-            loading={busy === "save"}
-            disabled={busy !== undefined || device.state === "missing"}
+            loading={busy === "save" || device.work?.kind === "copy"}
+            disabled={working || device.state === "missing"}
             onClick={() =>
               on
                 ? setAsked({ kind: "save" })
@@ -77,7 +70,12 @@ export function CopiesPage({ device, reload }: PhoneProps) {
       />
       <Page>
         <p className="text-sm text-muted-foreground">{t("apps.phone.copies.text")}</p>
-        {busy === undefined ? null : <Callout tone="neutral" role="status" title={t("apps.phone.copies.busy")} />}
+        {device.work ? (
+          <Callout tone="neutral" role="status" title={t("apps.phone.copies.busy")}>
+            {t("apps.phone.copies.busyText")}
+          </Callout>
+        ) : null}
+        {failed ? <Callout tone="danger" role="alert" title={t(failed)} /> : null}
         <ErrorLine text={error} />
         {copies.data ? (
           list.length === 0 ? (
@@ -89,7 +87,7 @@ export function CopiesPage({ device, reload }: PhoneProps) {
                   <Button
                     size="sm"
                     loading={busy === c.id}
-                    disabled={busy !== undefined}
+                    disabled={working}
                     onClick={() => setAsked({ kind: "restore", copy: c })}
                   >
                     {t("apps.phone.copies.restore")}
@@ -97,7 +95,7 @@ export function CopiesPage({ device, reload }: PhoneProps) {
                   <Button
                     size="sm"
                     variant="danger-ghost"
-                    disabled={busy !== undefined}
+                    disabled={working}
                     onClick={() => setAsked({ kind: "delete", copy: c })}
                   >
                     {t("common.action.delete")}

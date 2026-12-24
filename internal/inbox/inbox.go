@@ -33,6 +33,7 @@ var (
 	ErrUnavailable = errors.New("inbox: phone actions are not connected")
 	ErrGone        = errors.New("inbox: the notification is no longer on the phone")
 	ErrNoAction    = errors.New("inbox: the notification no longer offers this action")
+	ErrOff         = errors.New("inbox: the owner turned the phone off")
 	ErrNoMoreTime  = errors.New("inbox: the request cannot wait any longer")
 )
 
@@ -131,7 +132,7 @@ type InboxItem struct {
 	Payment *askform.AskPayment `json:"payment,omitempty" doc:"What an approval would pay"`
 	Limit   *askform.AskLimit   `json:"limit,omitempty" doc:"The sending limit that stopped the message this approval is about"`
 
-	Asleep bool `json:"deviceAsleep,omitempty" doc:"The phone is stopped; a reply or action starts it first"`
+	PhoneOff bool `json:"deviceOff,omitempty" doc:"The owner turned the phone off; replies and actions need it on"`
 
 	CanExtend bool `json:"canExtend,omitempty" doc:"The owner may give this pending request more time"`
 
@@ -163,7 +164,7 @@ type Devices interface {
 	Reply(ctx context.Context, ref, text string) error
 	Act(ctx context.Context, ref, action string) error
 	Open(ctx context.Context, ref, pkg string) error
-	Asleep(ctx context.Context) bool
+	Off(ctx context.Context) bool
 }
 
 type ApprovalRequest struct {
@@ -721,7 +722,7 @@ func (s *Service) List(ctx context.Context, f Filter, cursor string, limit int) 
 	for _, r := range rows {
 		out = append(out, s.item(r))
 	}
-	s.asleep(ctx, out)
+	s.phoneOff(ctx, out)
 	return out, next, nil
 }
 
@@ -778,7 +779,7 @@ func (s *Service) Extend(ctx context.Context, id string) (int64, error) {
 	return until, nil
 }
 
-func (s *Service) asleep(ctx context.Context, items []InboxItem) {
+func (s *Service) phoneOff(ctx context.Context, items []InboxItem) {
 	d := s.devicesOrNil()
 	if d == nil {
 		return
@@ -789,10 +790,10 @@ func (s *Service) asleep(ctx context.Context, items []InboxItem) {
 			continue
 		}
 		if !checked {
-			v = d.Asleep(ctx)
+			v = d.Off(ctx)
 			checked = true
 		}
-		items[i].Asleep = v
+		items[i].PhoneOff = v
 	}
 }
 
@@ -805,7 +806,7 @@ func (s *Service) Get(ctx context.Context, id string) (InboxItem, error) {
 		return InboxItem{}, err
 	}
 	out := []InboxItem{s.item(r)}
-	s.asleep(ctx, out)
+	s.phoneOff(ctx, out)
 	return out[0], nil
 }
 
@@ -1063,7 +1064,9 @@ func (s *Service) Open(ctx context.Context, id string) error {
 	if r.StaleAt != 0 {
 		key = ""
 	}
-	if err := d.Open(ctx, key, pkg); err != nil {
+	if err := d.Open(ctx, key, pkg); errors.Is(err, ErrOff) {
+		return ErrOff
+	} else if err != nil {
 		return ErrUnavailable
 	}
 	return s.q.InboxMarkRead(ctx, db.InboxMarkReadParams{ReadAt: s.now().Unix(), ID: id})
@@ -1078,6 +1081,8 @@ func (s *Service) deviceErr(ctx context.Context, id string, err error) error {
 		return ErrGone
 	case errors.Is(err, ErrNoAction):
 		return ErrNoAction
+	case errors.Is(err, ErrOff):
+		return ErrOff
 	}
 	return ErrUnavailable
 }

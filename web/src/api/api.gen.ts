@@ -440,8 +440,9 @@ export type AppOverview = {
 
 export type AppPhone = {
   allBytes?: number
-  asleep: boolean
   connected: boolean
+  /** The owner turned it off, and only the owner turns it on */
+  off: boolean
   state: "stopped" | "starting" | "running" | "failed" | "missing"
   usedBytes?: number
 }
@@ -700,12 +701,10 @@ export type BackupItem = {
   parts: string[]
   /** Set for a backup of the phone only; its snapshot is the only part */
   phoneOnly?: boolean
-  /** Why the phone is not in a backup of the server: it was running, or its snapshot failed */
-  phoneSkipped?: "running" | "failed"
   pinned: boolean
   size: number
   status: "running" | "done" | "failed"
-  trigger: "manual" | "schedule" | "before-update"
+  trigger: "manual" | "schedule" | "before-update" | "weekly"
 }
 
 export type BackupKeyCreated = {
@@ -746,6 +745,8 @@ export type BackupStatus = {
   lastRestore?: BackupRestore
   next?: number
   pendingRestore?: string
+  /** When the newest whole copy of the phone was made; absent when there is none */
+  phoneCopy?: number
   restoring?: BackupRestoreState
   running: boolean
   schedule: string
@@ -1445,16 +1446,24 @@ export type Device = {
   created: string
   desired: "running" | "stopped"
   features: string[]
+  /** The phone kept stopping by itself, and Popcan no longer starts it */
+  gaveUp?: boolean
   id: string
   identity: Record<string, string>
   image?: string
   /** Content digest of the image the device runs */
   imageId?: string
   kind: "phone" | "tablet"
+  /** How the last copy or restore ended that was started here */
+  lastWork?: PhoneWorkEnd
   name: string
+  /** Unix time the owner turned the phone off; absent while it is wanted on */
+  offSince?: number
   ready: boolean
   resources: Resources
   state: "stopped" | "starting" | "running" | "failed" | "missing"
+  /** What Popcan does with the phone now; it goes on without the page */
+  work?: PhoneWork
 }
 
 export type DeviceUpdateRequest = {
@@ -1794,14 +1803,7 @@ export type DevicePrefs = {
   forwardNotifications: boolean
   /** Whether Popcan grants this device's apps the permissions they ask for: as the server's apps.grantAll, always or never */
   grantPermissions: "default" | "all" | "off"
-  idleMinutes: number
   keyboardMode: "device" | "passthrough"
-  mode: "eco" | "always-on" | "on-demand"
-  wake: DeviceWakeStatus
-  /** How often a stopped eco or on-demand device starts for a while so its apps receive what arrived while it slept */
-  wakeForPush: "off" | "every15" | "every30" | "every60"
-  /** Minutes a device woken for notifications stays up after it is ready */
-  wakeMinutes: number
 }
 
 export type DevicePrefsPatch = {
@@ -1810,11 +1812,7 @@ export type DevicePrefsPatch = {
   forwardNotifications?: boolean
   /** Owner only: API tokens can't change it */
   grantPermissions?: "default" | "all" | "off"
-  idleMinutes?: number
   keyboardMode?: "device" | "passthrough"
-  mode?: "eco" | "always-on" | "on-demand"
-  wakeForPush?: "off" | "every15" | "every30" | "every60"
-  wakeMinutes?: number
 }
 
 export type DeviceReaderField = {
@@ -1903,17 +1901,6 @@ export type DeviceTree = {
   moving?: boolean
   truncated: boolean
   windows: DeviceWindow[]
-}
-
-export type DeviceWakeStatus = {
-  /** A wake window is open now */
-  active: boolean
-  /** Unix time the last wake window ended */
-  lastAt?: number
-  /** Notifications that arrived in the last wake window */
-  lastNotes: number
-  /** Unix time the device starts next for notifications */
-  nextAt?: number
 }
 
 export type DeviceWindow = {
@@ -2831,8 +2818,8 @@ export type InboxItem = {
   color?: string
   createdAt: number
   details?: string
-  /** The phone is stopped; a reply or action starts it first */
-  deviceAsleep?: boolean
+  /** The owner turned the phone off; replies and actions need it on */
+  deviceOff?: boolean
   expiresAt?: number
   /** A question that takes several values: its answer is a JSON object by field name */
   fields?: AskField[]
@@ -3994,6 +3981,17 @@ export type PhoneSnapshot = {
   v: number
   /** The widget's updatedAt: a press sends it back as its version, with this size */
   version: number
+}
+
+export type PhoneWork = {
+  kind: "copy" | "restore" | "update" | "restart"
+  started: string
+}
+
+export type PhoneWorkEnd = {
+  ended: string
+  error?: "failed"
+  kind: "copy" | "restore" | "update" | "restart"
 }
 
 export type PhrasesOutBody = {
@@ -6656,12 +6654,12 @@ export function deviceGet(options?: RequestOptions): Promise<Device> {
   return request<Device>("GET", `/api/v1/device`, undefined, undefined, options)
 }
 
-/** Restart the phone */
+/** Restart the phone; refused while the owner has it turned off */
 export function deviceRestart(options?: RequestOptions): Promise<Device> {
   return request<Device>("POST", `/api/v1/device/restart`, undefined, undefined, options)
 }
 
-/** Start the phone */
+/** Turn on the phone (owner session only) */
 export function deviceStart(options?: RequestOptions): Promise<Device> {
   return request<Device>("POST", `/api/v1/device/start`, undefined, undefined, options)
 }
@@ -6891,7 +6889,7 @@ export function devicesPrefsGet(options?: RequestOptions): Promise<DevicePrefs> 
   return request<DevicePrefs>("GET", `/api/v1/device/prefs`, undefined, undefined, options)
 }
 
-/** Change the mode, idle timeout, wake for notifications, keyboard, camera, notification and permission settings of the phone */
+/** Change the keyboard, camera, notification and permission settings of the phone */
 export function devicesPrefsUpdate(body: DevicePrefsPatch, options?: RequestOptions): Promise<DevicePrefs> {
   return request<DevicePrefs>("PATCH", `/api/v1/device/prefs`, undefined, body, options)
 }
@@ -6926,9 +6924,9 @@ export function devicesSettings(body: DeviceSettings, options?: RequestOptions):
   return request<void>("PATCH", `/api/v1/device/settings`, undefined, body, options)
 }
 
-/** Snapshot the stopped phone */
-export function devicesSnapshotsCreate(body: DevicesSnapshotsCreateRequest, options?: RequestOptions): Promise<DeviceSnapshot> {
-  return request<DeviceSnapshot>("POST", `/api/v1/device/snapshots`, undefined, body, options)
+/** Start a copy of the phone in the background; the phone stops for it and comes back, and work and lastWork of the phone say how it goes (owner session only) */
+export function devicesSnapshotsCreate(body: DevicesSnapshotsCreateRequest, options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/device/snapshots`, undefined, body, options)
 }
 
 /** Delete a snapshot (owner session only) */
@@ -6941,9 +6939,9 @@ export function devicesSnapshotsList(options?: RequestOptions): Promise<DeviceSn
   return request<DeviceSnapshot[]>("GET", `/api/v1/device/snapshots`, undefined, undefined, options)
 }
 
-/** Restore the stopped phone from a snapshot (owner session only) */
-export function devicesSnapshotsRestore(params: { snapshot: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/device/snapshots/${encodeURIComponent(String(params.snapshot))}/restore`, undefined, undefined, options)
+/** Start putting a snapshot back in the background, as with a copy (owner session only) */
+export function devicesSnapshotsRestore(params: { snapshot: string }, options?: RequestOptions): Promise<Device> {
+  return request<Device>("POST", `/api/v1/device/snapshots/${encodeURIComponent(String(params.snapshot))}/restore`, undefined, undefined, options)
 }
 
 /** Read the device state */

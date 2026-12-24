@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
-	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/store"
 )
 
@@ -47,7 +46,7 @@ func TestCreateListRestore(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(data, "skills", "a.md"), []byte("skill"), 0o600)
 	_ = os.WriteFile(filepath.Join(data, "skills", ".git", "HEAD"), []byte("ref"), 0o600)
 	_ = os.Symlink("/etc/passwd", filepath.Join(data, "skills", "link"))
-	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: "pixel-b", Size: 2}, {Device: fleet.PhoneID, Size: 1}}}
+	devs := &FakeDevices{}
 	svc.SetDevices(devs)
 	if _, err := st.DB.ExecContext(ctx, "INSERT INTO settings (key, value, updated_at) VALUES ('server.name', 'before', 1)"); err != nil {
 		t.Fatal(err)
@@ -65,7 +64,7 @@ func TestCreateListRestore(t *testing.T) {
 	if err != nil || it.Status != "done" || it.Size == 0 {
 		t.Fatalf("%+v %v", it, err)
 	}
-	if strings.Join(it.Parts, ",") != "database,stash-key,skills,devices" || it.Devices[0].Device != fleet.PhoneID {
+	if strings.Join(it.Parts, ",") != "database,stash-key,skills" || len(it.Devices)+len(devs.Single) != 0 {
 		t.Fatalf("parts %v devices %v", it.Parts, it.Devices)
 	}
 	if info, err := os.Stat(svc.file(it.ID)); err != nil || info.Mode().Perm() != 0o600 {
@@ -86,7 +85,7 @@ func TestCreateListRestore(t *testing.T) {
 	}
 
 	r, err := svc.Restore(ctx, it.ID, RestoreRequest{})
-	if err != nil || !r.NeedsRestart || r.DevicesSkipped || len(devs.Restored) != 1 {
+	if err != nil || !r.NeedsRestart || r.DevicesSkipped || len(devs.Restored) != 0 {
 		t.Fatalf("%+v %v", r, err)
 	}
 	if svc.Pending() != it.ID {
@@ -145,12 +144,9 @@ func TestCreateListRestore(t *testing.T) {
 
 func TestRestoreWithoutDevicesAndCancel(t *testing.T) {
 	svc, _, data, _ := setup(t)
-	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: "a"}}}
-	svc.SetDevices(devs)
 	it, _ := svc.Create(t.Context(), "manual")
-	svc.SetDevices(nil)
 	r, err := svc.Restore(t.Context(), it.ID, RestoreRequest{})
-	if err != nil || !r.DevicesSkipped {
+	if err != nil || r.DevicesSkipped {
 		t.Fatalf("%+v %v", r, err)
 	}
 	if err := svc.CancelRestore(); err != nil || svc.Pending() != "" {
@@ -170,19 +166,19 @@ func TestFinishedHook(t *testing.T) {
 	if err != nil || len(done) != 1 || done[0] != it.ID || len(failed) != 0 {
 		t.Fatal(err, done, failed)
 	}
-	svc.SetDevices(&FakeDevices{Err: errors.New("boom")})
+	svc.lim = Limits{Entries: 10, Bytes: 10}
 	if _, err := svc.Create(t.Context(), "manual"); err != nil || len(done) != 1 || len(failed) != 1 {
 		t.Fatal(err, done, failed)
 	}
 }
 
-func TestFailureAndDeviceError(t *testing.T) {
+func TestAFailedBackup(t *testing.T) {
 	svc, _, _, _ := setup(t)
-	svc.SetDevices(&FakeDevices{Err: errors.New("boom")})
+	svc.lim = Limits{Entries: 10, Bytes: 10}
 	var got []string
 	svc.OnFailure(func(_ context.Context, id, code string) { got = append(got, code) })
 	it, err := svc.Create(t.Context(), "manual")
-	if err != nil || it.Status != "failed" || it.Error != "failed" || len(got) != 1 {
+	if err != nil || it.Status != "failed" || it.Error != "too-large" || len(got) != 1 {
 		t.Fatalf("%+v %v %v", it, err, got)
 	}
 	if _, _, err := svc.Open(t.Context(), it.ID); !errors.Is(err, ErrNotDone) {
@@ -208,8 +204,6 @@ func TestTooLarge(t *testing.T) {
 func TestScheduleAndPrune(t *testing.T) {
 	svc, _, _, c := setup(t)
 	ctx := t.Context()
-	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: "a"}}}
-	svc.SetDevices(devs)
 	tests := []struct {
 		at   time.Time
 		want bool
@@ -230,8 +224,8 @@ func TestScheduleAndPrune(t *testing.T) {
 		}
 	}
 	l, _ := svc.List(ctx, "", 50)
-	if len(l.Items) != 2 || len(devs.Dropped) != 2 {
-		t.Fatalf("kept %d dropped %d", len(l.Items), len(devs.Dropped))
+	if len(l.Items) != 2 {
+		t.Fatalf("kept %d", len(l.Items))
 	}
 	if ran, _ := svc.Tick(ctx, "not a schedule", 2); ran {
 		t.Fatal("invalid schedule ran")

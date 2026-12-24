@@ -69,7 +69,7 @@ const Declarations = `declare module "popcan" {
   export interface Selector { text?: string; resource?: string; desc?: string; class?: string; index?: number }
   export interface Action { kind: "click" | "longClick" | "setText" | "scroll" | "focus"; text?: string; direction?: "up" | "down" | "left" | "right" }
   export const devices: {
-    status(): { state: string; asleep?: boolean; displays: { id: number; width: number; height: number; holder?: string }[]; features?: string[]; profiles?: { user: number; type: string; name?: string; running: boolean; created: boolean }[] }
+    status(): { state: string; off?: boolean; displays: { id: number; width: number; height: number; holder?: string }[]; features?: string[]; profiles?: { user: number; type: string; name?: string; running: boolean; created: boolean }[] }
     screenshot(display?: number): Image
     tree(display?: number): unknown
     apps(profile?: number): { package: string; label: string; system: boolean; frozen?: boolean }[]

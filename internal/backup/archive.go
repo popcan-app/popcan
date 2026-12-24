@@ -26,17 +26,16 @@ const (
 )
 
 type Manifest struct {
-	Format   int                    `json:"format"`
-	ID       string                 `json:"id"`
-	Created  int64                  `json:"created"`
-	Version  string                 `json:"version"`
-	Parts    []string               `json:"parts"`
-	Devices  []BackupDeviceSnapshot `json:"devices"`
+	Format  int      `json:"format"`
+	ID      string   `json:"id"`
+	Created int64    `json:"created"`
+	Version string   `json:"version"`
+	Parts   []string `json:"parts"`
+	// Devices are named only by archives of an older Popcan, which copied a stopped phone too.
+	Devices  []BackupDeviceSnapshot `json:"devices,omitempty"`
 	Contents []BackupContent        `json:"contents,omitempty"`
 	Apps     []BackupApp            `json:"apps,omitempty"`
 	Trigger  string                 `json:"trigger,omitempty"`
-	// PhoneSkipped says why the phone is not among the devices.
-	PhoneSkipped string `json:"phoneSkipped,omitempty"`
 }
 
 type Limits struct {

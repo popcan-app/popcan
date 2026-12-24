@@ -50,9 +50,9 @@ func (h *Handler) registerDevices(s *api.Server) {
 		f                 func(context.Context) error
 		owner             bool
 	}{
-		{"device-start", "start", "Start the phone", h.m.Start, false},
+		{"device-start", "start", "Turn on the phone (owner session only)", h.m.Start, true},
 		{"device-stop", "stop", "Stop the phone (owner session only)", h.m.Stop, true},
-		{"device-restart", "restart", "Restart the phone", h.m.Restart, false},
+		{"device-restart", "restart", "Restart the phone; refused while the owner has it turned off", h.m.Restart, false},
 	} {
 		api.Register(s, op(a.id, http.MethodPost, "/api/v1/device/"+a.path, a.summary, scopeWrite),
 			func(ctx context.Context, _ *Empty) (*DeviceBody, error) {
@@ -84,25 +84,24 @@ func (h *Handler) registerDevices(s *api.Server) {
 			}
 			return &struct{ Body []Snapshot }{Body: out}, nil
 		})
-	api.Register(s, op("devices-snapshots-create", http.MethodPost, "/api/v1/device/snapshots", "Snapshot the stopped phone", scopeWrite),
+	api.Register(s, op("devices-snapshots-create", http.MethodPost, "/api/v1/device/snapshots", "Start a copy of the phone in the background; the phone stops for it and comes back, and work and lastWork of the phone say how it goes (owner session only)", scopeWrite),
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Name string `json:"name" minLength:"1" maxLength:"64" doc:"Any name but Before image update, which only the server's own update snapshots carry"`
 			}
 		},
-		) (*struct{ Body Snapshot }, error) {
-			s, err := h.m.CreateSnapshot(ctx, in.Body.Name)
-			if err != nil {
-				return nil, Err(err)
-			}
-			return &struct{ Body Snapshot }{Body: snapshot(s)}, nil
-		})
-	api.Register(s, op("devices-snapshots-restore", http.MethodPost, "/api/v1/device/snapshots/{snapshot}/restore", "Restore the stopped phone from a snapshot (owner session only)", scopeWrite),
-		func(ctx context.Context, in *SnapshotPath) (*Empty, error) {
+		) (*DeviceBody, error) {
 			if err := api.OwnerOnly(ctx); err != nil {
 				return nil, err
 			}
-			return &Empty{}, Err(h.m.RestoreSnapshot(ctx, in.Snapshot))
+			return h.started(ctx, h.m.StartCopy(ctx, in.Body.Name))
+		})
+	api.Register(s, op("devices-snapshots-restore", http.MethodPost, "/api/v1/device/snapshots/{snapshot}/restore", "Start putting a snapshot back in the background, as with a copy (owner session only)", scopeWrite),
+		func(ctx context.Context, in *SnapshotPath) (*DeviceBody, error) {
+			if err := api.OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			return h.started(ctx, h.m.StartRestore(ctx, in.Snapshot))
 		})
 	api.Register(s, op("devices-snapshots-delete", http.MethodDelete, "/api/v1/device/snapshots/{snapshot}", "Delete a snapshot (owner session only)", scopeWrite),
 		func(ctx context.Context, in *SnapshotPath) (*Empty, error) {
@@ -111,6 +110,17 @@ func (h *Handler) registerDevices(s *api.Server) {
 			}
 			return &Empty{}, Err(h.m.DeleteSnapshot(ctx, in.Snapshot))
 		})
+}
+
+func (h *Handler) started(ctx context.Context, err error) (*DeviceBody, error) {
+	if err != nil {
+		return nil, Err(err)
+	}
+	d, err := h.m.Get(ctx)
+	if err != nil {
+		return nil, Err(err)
+	}
+	return &DeviceBody{Body: d}, nil
 }
 
 func snapshot(s devices.Snapshot) Snapshot {

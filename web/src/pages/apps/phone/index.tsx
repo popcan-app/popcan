@@ -55,10 +55,10 @@ import { ProfilesPage } from "./profiles"
 import { ScreenPage } from "./screen"
 import { ServicesPage } from "./services"
 import { LiveScreenPanel } from "./live"
-import { SleepPanel } from "./sleep"
 import { SpacePage } from "./space"
 
 const SAFETY_MS = 30_000
+const WORK_MS = 3_000
 
 const powerIcon = <Power />
 const restartIcon = <RotateCw />
@@ -87,14 +87,14 @@ function Main({ device, overview, live, prefs, prefsError, setPrefs, reload }: P
   const [note, setNote] = useState<string>()
   const { busy, error, act } = useAct(reload)
   const copies = useQuery("device-snapshots", () => devicesSnapshotsList())
-  useReloadOn(busy, copies.reload)
+  useReloadOn(`${busy ?? ""}:${device.work?.kind ?? ""}`, copies.reload)
   const state = useQuery(`device-state:${live}`, () => (live ? devicesState() : Promise.resolve(undefined)))
   const trouble = phoneTrouble(overview.phone)
   const on = device.state === "running" || device.state === "starting"
   const last = copies.data?.toSorted((a, b) => Date.parse(b.created) - Date.parse(a.created))[0]
   const place = state.data?.location
   const { cpuMillis, memoryMiB } = device.resources
-  const working = busy !== undefined
+  const working = busy !== undefined || device.work !== undefined
   const start = () => act("start", () => (device.state === "failed" ? deviceRestart() : deviceStart()))
   const run = (ask: Ask) => {
     setAsked(undefined)
@@ -127,13 +127,13 @@ function Main({ device, overview, live, prefs, prefsError, setPrefs, reload }: P
         back={{ onClick: () => navigate(LIST_PATH) }}
       />
       <Page>
-        {trouble && busy !== "update" ? (
+        {trouble && busy !== "update" && !device.work ? (
           <Callout
             tone={trouble === "failed" ? "danger" : "neutral"}
             role={trouble === "failed" ? "alert" : "status"}
-            title={troubleText(trouble).title}
+            title={device.gaveUp ? t("apps.phone.gaveUp") : troubleText(trouble).title}
           >
-            {troubleText(trouble).text}{" "}
+            {device.gaveUp ? t("apps.phone.gaveUpText") : troubleText(trouble).text}{" "}
             {needsStart(trouble) ? (
               <Button size="sm" variant="primary" loading={busy === "start"} disabled={working} onClick={start}>
                 {t("apps.phone.start")}
@@ -147,7 +147,12 @@ function Main({ device, overview, live, prefs, prefsError, setPrefs, reload }: P
           </Callout>
         ) : null}
         {note ? <Callout tone="neutral" role="status" title={note} /> : null}
-        <ErrorLine text={error} />
+        {device.work && busy !== "update" ? (
+          <Callout tone="neutral" role="status" title={t("apps.phone.copies.busy")}>
+            {t("apps.phone.copies.busyText")}
+          </Callout>
+        ) : null}
+        <ErrorLine text={error ?? prefsError} />
         <Columns>
           <section className="grid min-w-0 gap-2">
             <Title>{t("apps.phone.all")}</Title>
@@ -232,7 +237,6 @@ function Main({ device, overview, live, prefs, prefsError, setPrefs, reload }: P
               />
             </LinkRowList>
           </section>
-          <SleepPanel prefs={prefs} setPrefs={setPrefs} prefsError={prefsError} />
           <LiveScreenPanel />
           <section className="grid min-w-0 gap-2">
             <Title>{t("apps.phone.rest")}</Title>
@@ -334,7 +338,10 @@ export function PhonePages({
   error: boolean
   reload: () => void
 }) {
-  const device = useQuery("device", () => deviceGet(), SAFETY_MS)
+  const [works, setWorks] = useState(false)
+  const device = useQuery("device", () => deviceGet(), works ? WORK_MS : SAFETY_MS)
+  const atWork = device.data?.work !== undefined
+  if (atWork !== works) setWorks(atWork)
   useReloadOn(overview, device.reload)
   const prefs = useQuery("device-prefs:apps", () => devicesPrefsGet(), SAFETY_MS)
   const [prefsError, setPrefsError] = useState<string>()

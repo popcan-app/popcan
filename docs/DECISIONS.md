@@ -2726,6 +2726,22 @@ Decided by the agent; the maintainer may revisit.
 - **The check counts what arrived, not what was answered.** The owner's session gets a ticket for one minute, the browser opens a WebSocket at the address with it, and the server remembers port, host name, proxy and whether the browser's message came through. Another server cannot fake a good result, and a caller without a ticket gets the same 404 as anywhere. A plain request with a ticket counts as arrived but not live, which is how a proxy without WebSocket support shows. The browser needs no new right in the panel's content policy for it.
 - **"Connect claude.ai" makes an everyday key for approved skills and tasks to the agent**, no more. It lives as long as `access.tokenMaxDays` allows, and the page says when it ends. A key that lives as long as it is used would save adding the connector again; that is a change of token lifetimes and stays open.
 
+## 274. The phone stays on, and its copies are work of the server (2026-12-25, amends 7, 113, 114, 179, 254, 255, 262)
+
+That there are no modes and no sleep, the limit of five and the weekly copy were decided by the maintainer; the rest by the agent, and the maintainer may revisit.
+
+- **No modes, no sleep, no waking for notifications.** The phone is on until the owner turns it off. Then it stays off, also after a reboot, and nobody else starts it: agents, tasks and replies from Inbox get an answer that says so. Home shows a line, and Inbox reminds after a day and then every week.
+- **Starting, stopping and copying need the owner's session.** A token may only restart a phone that is wanted on.
+- **Five starts within an hour, then Popcan stops trying** and tells the owner once. The count is in memory: a restart of the server may have removed the cause, so it tries again.
+- **Copies and restores run in the server.** The request answers at once and the page may be closed. The phone comes back also when the copy fails or the server ends in the middle (262).
+- **Space is checked before the phone stops**: the size of its data, a tenth more, and 1 GiB. A size or a free space that cannot be read refuses nothing.
+- **Nightly backups hold no phone.** Archives from before that hold a copy still restore it.
+- **The weekly copy is the last job of service time**, because it needs the phone to itself. It runs when the last one is at least six days old, so a window that moves by an hour skips no week. It is skipped when the phone is off, in use, or an app on it shows a call. The last good copy stays until the next one is finished.
+- **One weekly copy is kept, apart from the copies before updates**, so that a week with many updates does not push it out. A pinned one stays. Copies the owner or an update made do not count as weekly.
+- **A call in an app is known by its notification** of the category `call`. An app that shows none is not noticed; the phone counts as in use only when somebody watches it or works on it.
+- **A finished copy is kept when the phone is slow to start again.** The result of service time says both.
+- **Copies lie on the same disk and are not encrypted.** They help against a broken phone, not against a lost server.
+
 ## 275. No relay (2026-12-24, amends 66, replaces 59, 67, 70 and 71)
 
 Decided by the maintainer: there is no hosted relay and servers do not join each other (135 removed joining here).

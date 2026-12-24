@@ -30,7 +30,7 @@ func TestServiceTimeDexopt(t *testing.T) {
 	if out, err := e.a.upkeepDexopt(ctx); err != nil || out.Code != codePhoneOff {
 		t.Fatalf("phone off: %+v %v", out, err)
 	}
-	if err := e.a.Fleet.StartReady(ctx, 0); err != nil {
+	if err := errors.Join(e.a.Fleet.Start(ctx), e.a.Fleet.WaitReady(ctx, 0)); err != nil {
 		t.Fatal(err)
 	}
 	dev := e.a.fakePhone.Device(fleet.PhoneID)
@@ -120,7 +120,7 @@ func TestServiceTimeCancelsACompilationWithAnUnknownEnd(t *testing.T) {
 			if err := e.a.Fleet.Stop(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			if err := e.a.Fleet.StartReady(t.Context(), 0); err != nil {
+			if err := errors.Join(e.a.Fleet.Start(t.Context()), e.a.Fleet.WaitReady(t.Context(), 0)); err != nil {
 				t.Fatal(err)
 			}
 			dev := e.a.fakePhone.Device(fleet.PhoneID)

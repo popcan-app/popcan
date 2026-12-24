@@ -45,7 +45,7 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) erro
 }
 
 const getDevice = `-- name: GetDevice :one
-SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid, maintenance FROM devices WHERE id = ?
+SELECT id, name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at, peer_uid, maintenance, off_at, off_reminded_at FROM devices WHERE id = ?
 `
 
 func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
@@ -64,12 +64,14 @@ func (q *Queries) GetDevice(ctx context.Context, id string) (Device, error) {
 		&i.UpdatedAt,
 		&i.PeerUid,
 		&i.Maintenance,
+		&i.OffAt,
+		&i.OffRemindedAt,
 	)
 	return i, err
 }
 
 const getDevicePrefs = `-- name: GetDevicePrefs :one
-SELECT device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, updated_at, grant_permissions, wake_for_push, wake_minutes FROM device_prefs WHERE device_id = ?
+SELECT device_id, keyboard_mode, camera, camera_mode, updated_at, grant_permissions FROM device_prefs WHERE device_id = ?
 `
 
 func (q *Queries) GetDevicePrefs(ctx context.Context, deviceID string) (DevicePref, error) {
@@ -77,15 +79,11 @@ func (q *Queries) GetDevicePrefs(ctx context.Context, deviceID string) (DevicePr
 	var i DevicePref
 	err := row.Scan(
 		&i.DeviceID,
-		&i.Mode,
-		&i.IdleMinutes,
 		&i.KeyboardMode,
 		&i.Camera,
 		&i.CameraMode,
 		&i.UpdatedAt,
 		&i.GrantPermissions,
-		&i.WakeForPush,
-		&i.WakeMinutes,
 	)
 	return i, err
 }
@@ -144,6 +142,21 @@ func (q *Queries) SetDeviceMaintenance(ctx context.Context, arg SetDeviceMainten
 	return err
 }
 
+const setDeviceOff = `-- name: SetDeviceOff :exec
+UPDATE devices SET off_at = ?, off_reminded_at = ? WHERE id = ?
+`
+
+type SetDeviceOffParams struct {
+	OffAt         int64
+	OffRemindedAt int64
+	ID            string
+}
+
+func (q *Queries) SetDeviceOff(ctx context.Context, arg SetDeviceOffParams) error {
+	_, err := q.db.ExecContext(ctx, setDeviceOff, arg.OffAt, arg.OffRemindedAt, arg.ID)
+	return err
+}
+
 const setDevicePeerUID = `-- name: SetDevicePeerUID :exec
 UPDATE devices SET peer_uid = ? WHERE id = ? AND peer_uid IS NULL
 `
@@ -180,7 +193,9 @@ func (q *Queries) SetDeviceResources(ctx context.Context, arg SetDeviceResources
 }
 
 const setDeviceState = `-- name: SetDeviceState :exec
-UPDATE devices SET state = ?, updated_at = ? WHERE id = ?
+UPDATE devices SET state = ?1, updated_at = ?2, off_reminded_at = CASE WHEN state = ?1 THEN off_reminded_at ELSE 0 END,
+  off_at = CASE WHEN ?1 = 'running' THEN 0 WHEN state = 'running' OR off_at = 0 THEN ?2 ELSE off_at END
+WHERE id = ?3
 `
 
 type SetDeviceStateParams struct {
@@ -195,44 +210,32 @@ func (q *Queries) SetDeviceState(ctx context.Context, arg SetDeviceStateParams) 
 }
 
 const upsertDevicePrefs = `-- name: UpsertDevicePrefs :exec
-INSERT INTO device_prefs (device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, grant_permissions, wake_for_push, wake_minutes, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO device_prefs (device_id, keyboard_mode, camera, camera_mode, grant_permissions, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT (device_id) DO UPDATE SET
-  mode = excluded.mode,
-  idle_minutes = excluded.idle_minutes,
   keyboard_mode = excluded.keyboard_mode,
   camera = excluded.camera,
   camera_mode = excluded.camera_mode,
   grant_permissions = excluded.grant_permissions,
-  wake_for_push = excluded.wake_for_push,
-  wake_minutes = excluded.wake_minutes,
   updated_at = excluded.updated_at
 `
 
 type UpsertDevicePrefsParams struct {
 	DeviceID         string
-	Mode             string
-	IdleMinutes      int64
 	KeyboardMode     string
 	Camera           string
 	CameraMode       string
 	GrantPermissions string
-	WakeForPush      string
-	WakeMinutes      int64
 	UpdatedAt        int64
 }
 
 func (q *Queries) UpsertDevicePrefs(ctx context.Context, arg UpsertDevicePrefsParams) error {
 	_, err := q.db.ExecContext(ctx, upsertDevicePrefs,
 		arg.DeviceID,
-		arg.Mode,
-		arg.IdleMinutes,
 		arg.KeyboardMode,
 		arg.Camera,
 		arg.CameraMode,
 		arg.GrantPermissions,
-		arg.WakeForPush,
-		arg.WakeMinutes,
 		arg.UpdatedAt,
 	)
 	return err

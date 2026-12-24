@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -93,7 +94,7 @@ func reach(t *testing.T, st *store.Store, c *clock, container string, runs bool)
 	}
 	m := fleet.New(fleet.Options{Provider: p, Queries: st.Q, Now: c.now})
 	defer m.Close()
-	if err := m.StartReady(ctx, 0); err != nil {
+	if err := errors.Join(m.Start(ctx), m.WaitReady(ctx, 0)); err != nil {
 		t.Fatal("the server cannot reach the phone", err)
 	}
 }

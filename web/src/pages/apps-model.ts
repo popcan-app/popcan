@@ -407,15 +407,15 @@ export function lineOf(row: AppRow, nowMs: number): string | undefined {
   return undefined
 }
 
-export type PhoneTrouble = "asleep" | "stopped" | "starting" | "failed" | "missing" | "silent"
+export type PhoneTrouble = "off" | "stopped" | "starting" | "failed" | "missing" | "silent"
 
 export function phoneTrouble(p: AppPhone): PhoneTrouble | undefined {
-  if (p.state !== "running") return p.state === "stopped" && p.asleep ? "asleep" : p.state
+  if (p.state !== "running") return p.state === "stopped" && p.off ? "off" : p.state
   return p.connected ? undefined : "silent"
 }
 
 const TROUBLES: Record<PhoneTrouble, { title: MessageKey; text: MessageKey }> = {
-  asleep: { title: "apps.phone.asleep", text: "apps.phone.asleepText" },
+  off: { title: "apps.phone.stopped", text: "apps.phone.off.text" },
   stopped: { title: "apps.phone.stopped", text: "apps.phone.stoppedText" },
   starting: { title: "apps.phone.starting", text: "apps.phone.startingText" },
   failed: { title: "apps.phone.failed", text: "apps.phone.failedText" },
@@ -428,7 +428,7 @@ export function troubleText(p: PhoneTrouble): { title: string; text: string } {
 }
 
 export function needsStart(p: PhoneTrouble | undefined): boolean {
-  return p === "asleep" || p === "stopped" || p === "failed" || p === "missing"
+  return p === "off" || p === "stopped" || p === "failed" || p === "missing"
 }
 
 export function phoneLine(p: AppPhone): string {

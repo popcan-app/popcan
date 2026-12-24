@@ -1,0 +1,155 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/upkeep"
+)
+
+func copyEnv(t *testing.T) (*signInEnv, func(want upkeep.Outcome, copies int)) {
+	t.Helper()
+	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
+	e.until("the phone is ready", e.a.Fleet.Ready)
+	return e, func(want upkeep.Outcome, copies int) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		out, err := e.a.upkeepPhoneCopy(ctx)
+		if err != nil || out != want {
+			t.Fatalf("%+v %v, want %+v", out, err, want)
+		}
+		l, err := e.a.Surfaces.Backups.List(t.Context(), "", 50)
+		if err != nil || len(l.Items) != copies {
+			t.Fatalf("%+v %v", l.Items, err)
+		}
+		if e.a.Upkeep.Holding() {
+			t.Fatal("automations are still held")
+		}
+	}
+}
+
+func TestTheWeeklyCopyStopsThePhoneAndBringsItBack(t *testing.T) {
+	t.Parallel()
+	e, run := copyEnv(t)
+	run(upkeep.Outcome{}, 1)
+	d, err := e.a.Fleet.Get(t.Context())
+	if err != nil || d.State != devices.Running || d.Desired != "running" {
+		t.Fatalf("%+v %v", d, err)
+	}
+	st := e.a.Surfaces.Backups.Status(t.Context(), "off", 3)
+	if st.Last == nil || st.Last.Trigger != "weekly" || st.Last.Status != "done" || st.PhoneCopy == 0 {
+		t.Fatalf("%+v", st.Last)
+	}
+	run(upkeep.Outcome{Status: upkeep.Nothing}, 1)
+}
+
+func TestTheWeeklyCopyLeavesAPhoneInUseAlone(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		set  func(e *signInEnv)
+		want upkeep.Outcome
+	}{
+		"watched":           {func(e *signInEnv) { e.a.Fleet.Watch() }, upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}},
+		"used a moment ago": {func(e *signInEnv) { e.a.Fleet.Touch() }, upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}},
+		"an app is in a call": {func(e *signInEnv) {
+			e.dev.Update(func(s *deviceapitest.State) {
+				s.Notifications = append(s.Notifications, deviceapi.Notification{Key: "call", Package: "com.example.chat", Category: "call", Ongoing: true})
+			})
+		}, upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}},
+		"turned off": {func(e *signInEnv) {
+			if err := e.a.Fleet.Stop(context.Background()); err != nil {
+				t.Error(err)
+			}
+		}, upkeep.Outcome{Status: upkeep.Skipped, Code: codePhoneOff}},
+		"no space": {func(e *signInEnv) { e.a.fakePhone.SetDataUsage(fleet.PhoneID, 1<<60) }, upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSpace}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e, run := copyEnv(t)
+			c.set(e)
+			before, _ := e.a.Fleet.Get(t.Context())
+			run(c.want, 0)
+			if d, _ := e.a.Fleet.Get(t.Context()); d.State != before.State || d.LastWork != nil {
+				t.Fatalf("%+v", d)
+			}
+		})
+	}
+}
+
+func TestABackupOfTheServerNeverCopiesThePhone(t *testing.T) {
+	t.Parallel()
+	e, _ := copyEnv(t)
+	ctx := t.Context()
+	if err := e.a.Fleet.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, trigger := range []string{"schedule", "manual"} {
+		it, err := e.a.Surfaces.Backups.Create(ctx, trigger)
+		if err != nil || it.Status != "done" || len(it.Devices) != 0 {
+			t.Fatalf("%+v %v", it, err)
+		}
+	}
+	if list, err := e.a.Fleet.Snapshots(ctx); err != nil || len(list) != 0 {
+		t.Fatal(list, err)
+	}
+}
+
+func TestTheInboxTellsAboutAPhoneThatIsLeftOff(t *testing.T) {
+	t.Parallel()
+	e, _ := copyEnv(t)
+	ctx := t.Context()
+	titles := func() string {
+		t.Helper()
+		items, _, err := e.a.Surfaces.Inbox.List(ctx, inbox.FilterAll, "", 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, it := range items {
+			if it.Sender == "Phone" {
+				out = append(out, it.Title)
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	if err := e.a.Fleet.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.a.remindOff(ctx)
+	if got := titles(); got != "" {
+		t.Fatal("at once:", got)
+	}
+	if _, err := e.a.Store.DB.ExecContext(ctx, "UPDATE devices SET off_at = off_at - 90000"); err != nil {
+		t.Fatal(err)
+	}
+	e.a.remindOff(ctx)
+	e.a.remindOff(ctx)
+	if got := titles(); got != "The phone is still off" {
+		t.Fatal(got)
+	}
+	e.a.phoneGaveUp()
+	if got := titles(); !strings.Contains(got, "The phone keeps stopping") {
+		t.Fatal(got)
+	}
+}
+
+func TestAnUpdateWithoutSpaceForItsCopyStopsNothing(t *testing.T) {
+	t.Parallel()
+	e, _ := copyEnv(t)
+	e.a.fakePhone.SetDataUsage(fleet.PhoneID, 1<<60)
+	if _, err := e.a.Surfaces.Backups.CreatePhone(t.Context(), "image"); !errors.Is(err, fleet.ErrNoSpace) {
+		t.Fatal(err)
+	}
+	if d, _ := e.a.Fleet.Get(t.Context()); d.State != devices.Running {
+		t.Fatal(d.State)
+	}
+}

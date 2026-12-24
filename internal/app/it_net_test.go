@@ -276,7 +276,7 @@ func TestITRoutedApp(t *testing.T) {
 	}
 	var d fleet.Device
 	leaveNoPhone(t, a)
-	s.ok(t, http.MethodPost, "/api/v1/device/start", "", &d)
+	s.start(t, &d)
 	s.awake(t)
 
 	dev, nw := "/api/v1/device", "/api/v1/network"

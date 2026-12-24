@@ -609,7 +609,7 @@ func TestStaleNotifications(t *testing.T) {
 		return id
 	}
 	a, b := post("k1", "Ann"), post("k2", "Bob")
-	if it, _ := s.Get(ctx, a); it.Stale || !it.Asleep {
+	if it, _ := s.Get(ctx, a); it.Stale || !it.PhoneOff {
 		t.Fatalf("fresh item on a stopped device %+v", it)
 	}
 	c.add(time.Second)
@@ -632,7 +632,7 @@ func TestStaleNotifications(t *testing.T) {
 	if len(fd.Replies)+len(fd.Actions) != 0 || len(fd.Opens) != 1 || fd.Opens[0] != "/net.example.chat" {
 		t.Fatalf("a stale item reached the device: %+v", fd)
 	}
-	if it, _ := s.Get(ctx, a); !it.Stale || it.Asleep {
+	if it, _ := s.Get(ctx, a); !it.Stale || it.PhoneOff {
 		t.Fatalf("removed item %+v", it)
 	}
 	s.Present(ctx, "k1")

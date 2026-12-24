@@ -21,7 +21,7 @@ func (f *FakeDevices) Open(_ context.Context, key, pkg string) error {
 	return f.Err
 }
 
-func (f *FakeDevices) Asleep(context.Context) bool {
+func (f *FakeDevices) Off(context.Context) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.Stopped

@@ -2,7 +2,7 @@
 INSERT INTO backups (id, trigger, status, created_at, device, label, key_id) VALUES (?, ?, 'running', ?, ?, ?, ?);
 
 -- name: BackupFinish :exec
-UPDATE backups SET status = 'done', finished_at = ?, size = ?, parts = ?, devices = ?, contents = ?, phone_skipped = ? WHERE id = ?;
+UPDATE backups SET status = 'done', finished_at = ?, size = ?, parts = ?, devices = ?, contents = ? WHERE id = ?;
 
 -- name: BackupFail :exec
 UPDATE backups SET status = 'failed', finished_at = ?, error = ? WHERE id = ?;
@@ -17,8 +17,8 @@ SELECT * FROM backups ORDER BY created_at DESC, id DESC LIMIT ?;
 DELETE FROM backups;
 
 -- name: BackupPut :exec
-INSERT OR REPLACE INTO backups (id, trigger, status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents, phone_skipped)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO backups (id, trigger, status, created_at, finished_at, size, parts, devices, error, pinned, device, label, key_id, contents)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: BackupGet :one
 SELECT * FROM backups WHERE id = ?;
@@ -30,7 +30,7 @@ ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(lim);
 
 -- name: BackupDone :many
-SELECT * FROM backups WHERE status = 'done' AND pinned = 0 AND device = sqlc.arg(device) ORDER BY created_at DESC, id DESC LIMIT sqlc.arg(lim);
+SELECT * FROM backups WHERE status = 'done' AND pinned = 0 AND trigger != 'weekly' AND device = sqlc.arg(device) ORDER BY created_at DESC, id DESC LIMIT sqlc.arg(lim);
 
 -- name: BackupDeviceKeys :many
 SELECT DISTINCT device FROM backups WHERE status = 'done' AND pinned = 0 ORDER BY device LIMIT 1000;
@@ -46,6 +46,12 @@ SELECT CAST(COALESCE(MAX(created_at), 0) AS INTEGER) FROM backups WHERE trigger 
 
 -- name: BackupLast :many
 SELECT * FROM backups ORDER BY created_at DESC, id DESC LIMIT 1;
+
+-- name: BackupWeekly :many
+SELECT * FROM backups WHERE status = 'done' AND trigger = 'weekly' ORDER BY created_at DESC, id DESC LIMIT 100;
+
+-- name: BackupLastPhone :one
+SELECT CAST(COALESCE(MAX(finished_at), 0) AS INTEGER) FROM backups WHERE status = 'done' AND device != '';
 
 -- name: BackupTotals :one
 SELECT COUNT(*) AS n, CAST(COALESCE(SUM(size), 0) AS INTEGER) AS bytes FROM backups WHERE status = 'done';

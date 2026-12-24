@@ -270,11 +270,11 @@ test("an update goes through its states", () => {
 })
 
 test("the phone can be off in many ways", () => {
-  const phone = { asleep: false, connected: true, state: "running" as const }
+  const phone = { off: false, connected: true, state: "running" as const }
   expect(phoneTrouble(phone)).toBeUndefined()
   expect(phoneTrouble({ ...phone, connected: false })).toBe("silent")
-  expect(phoneTrouble({ ...phone, state: "stopped", asleep: true })).toBe("asleep")
-  expect(["asleep", "stopped", "failed", "missing"].every((p) => needsStart(p as "asleep"))).toBe(true)
+  expect(phoneTrouble({ ...phone, state: "stopped", off: true })).toBe("off")
+  expect(["off", "stopped", "failed", "missing"].every((p) => needsStart(p as "off"))).toBe(true)
   expect(needsStart("starting") || needsStart("silent") || needsStart(undefined)).toBe(false)
   expect(phoneLine({ ...phone, usedBytes: 2 ** 30, allBytes: 2 ** 31 })).toBe("On, 1.0 GB of 2.0 GB used")
   expect(phoneLine({ ...phone, state: "starting" })).toBe("The phone is starting")

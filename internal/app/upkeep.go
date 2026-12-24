@@ -68,6 +68,7 @@ func (a *App) startUpkeep(ctx context.Context) {
 	u.Add(upkeep.Job{Name: "cleanup", Run: a.upkeepCleanup})
 	u.Add(upkeep.Job{Name: "blocklists", Run: a.upkeepBlocklists})
 	u.Add(upkeep.Job{Name: "phoneImage", Room: imageRoom, Run: a.upkeepPhoneImage})
+	u.Add(upkeep.Job{Name: "phoneCopy", Room: copyRoom, Run: a.upkeepPhoneCopy})
 	if scheduledUpkeep {
 		a.background(ctx, u.Run)
 		a.background(ctx, a.keepImagesOnceUp)
@@ -290,21 +291,20 @@ func (a *App) upkeepPhoneImage(ctx context.Context) (upkeep.Outcome, error) {
 	if !pending {
 		return upkeep.Outcome{Status: upkeep.Nothing}, nil
 	}
-	release := a.Upkeep.Hold()
-	defer func() {
-		release()
-		if a.Installs != nil {
-			a.Installs.Wake()
-		}
-	}()
+	defer a.holdForPhone()()
 	if !a.until(ctx, func() bool { return !a.phoneInUse() }) {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
 	}
 	restart := upkeep.Beyond(ctx)
-	if err := a.backupBeforeUpdate(restart, "image"); err != nil {
+	if err := a.backupBeforeUpdate(restart, "image"); errors.Is(err, fleet.ErrNoSpace) {
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSpace}, nil
+	} else if err != nil {
 		return upkeep.Outcome{}, err
 	}
 	if _, err := a.Fleet.UpdateImage(restart, 0); err != nil {
+		if errors.Is(err, fleet.ErrNoSpace) {
+			return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSpace}, nil
+		}
 		if errors.Is(err, fleet.ErrUpdateFailed) {
 			return upkeep.Outcome{Code: codeRolledBack}, err
 		}

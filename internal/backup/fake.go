@@ -15,25 +15,12 @@ type FakeDevices struct {
 	Dropped  [][]BackupDeviceSnapshot
 	Single   []string
 	Err      error
-	Skipped  string
+	// Late is the error of a phone that is not back after its copy.
+	Late error
 	// TakenErr is a phone that cannot be asked, Gone one whose snapshots were deleted.
 	TakenErr error
 	Gone     bool
 	Hold     chan struct{}
-}
-
-func (f *FakeDevices) Snapshot(_ context.Context, backupID string) ([]BackupDeviceSnapshot, string, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.Err != nil || f.Skipped != "" {
-		return nil, f.Skipped, f.Err
-	}
-	out := make([]BackupDeviceSnapshot, len(f.Snaps))
-	for i, s := range f.Snaps {
-		s.Ref = backupID + "/" + s.Device
-		out[i] = s
-	}
-	return out, "", nil
 }
 
 func (f *FakeDevices) SnapshotPhone(_ context.Context, backupID string) (BackupDeviceSnapshot, error) {
@@ -43,7 +30,7 @@ func (f *FakeDevices) SnapshotPhone(_ context.Context, backupID string) (BackupD
 		return BackupDeviceSnapshot{}, f.Err
 	}
 	f.Single = append(f.Single, fleet.PhoneID)
-	return BackupDeviceSnapshot{Device: fleet.PhoneID, Name: "Phone", Ref: backupID + "/" + fleet.PhoneID}, nil
+	return BackupDeviceSnapshot{Device: fleet.PhoneID, Name: "Phone", Ref: backupID + "/" + fleet.PhoneID}, f.Late
 }
 
 func (f *FakeDevices) Restore(_ context.Context, snaps []BackupDeviceSnapshot) error {

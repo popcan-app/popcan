@@ -12,7 +12,6 @@ import {
   logPackage,
   readPlace,
   storagePercent,
-  streamFps,
 } from "./devices-model"
 
 function lease(over: Partial<Lease>): Lease {
@@ -61,9 +60,7 @@ test("a place is two numbers on Earth", () => {
   for (const bad of ["", "52.5", "91, 0", "0, 181", "Berlin", "1,2,3"]) expect(readPlace(bad)).toBeUndefined()
 })
 
-test("eco lowers the frame rate and only passthrough forwards keys", () => {
-  expect(streamFps("eco")).toBeLessThan(streamFps("always-on"))
-  expect(streamFps(undefined)).toBe(streamFps("on-demand"))
+test("only passthrough forwards keys", () => {
   expect(forwardsKeys("passthrough")).toBe(true)
   expect(forwardsKeys("device")).toBe(false)
   expect(forwardsKeys(undefined)).toBe(false)

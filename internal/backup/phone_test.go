@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/fleet"
-	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -241,64 +240,5 @@ func TestADatabaseThatCannotBeReadLeavesTheBackupsWord(t *testing.T) {
 	}
 	if r, err := st.Q.GetDevice(t.Context(), fleet.PhoneID); err != nil || r.Maintenance != "" {
 		t.Fatalf("work of the time of the backup is taken up: %q %v", r.Maintenance, err)
-	}
-}
-
-func TestABackupSaysWhyItIsWithoutThePhone(t *testing.T) {
-	svc, st, data, c := setup(t)
-	ctx := t.Context()
-	devs := &FakeDevices{Skipped: SkippedRunning}
-	svc.SetDevices(devs)
-	on, err := svc.Create(ctx, "schedule")
-	if err != nil || on.Status != "done" || on.PhoneSkipped != SkippedRunning || len(on.Devices) != 0 {
-		t.Fatalf("%+v %v", on, err)
-	}
-	c.t = c.t.Add(time.Minute)
-	devs.Skipped = SkippedFailed
-	bad, _ := svc.Create(ctx, "manual")
-	c.t = c.t.Add(time.Minute)
-	devs.Skipped, devs.Snaps = "", []BackupDeviceSnapshot{{Device: fleet.PhoneID, Size: 7}}
-	with, _ := svc.Create(ctx, "manual")
-	want := map[string]string{on.ID: SkippedRunning, bad.ID: SkippedFailed, with.ID: ""}
-	check := func(when string) {
-		t.Helper()
-		got := listed(t, svc)
-		for id, reason := range want {
-			if got[id].PhoneSkipped != reason || got[id].Status != "done" {
-				t.Fatalf("%s: %+v, want %q", when, got[id], reason)
-			}
-		}
-	}
-	check("listed")
-	if _, err := svc.Restore(ctx, on.ID, RestoreRequest{}); err != nil {
-		t.Fatal(err)
-	}
-	svc, st = restart(t, st, data, c.now)
-	check("after a restore")
-	if _, err := st.DB.ExecContext(ctx, "DELETE FROM backups"); err != nil {
-		t.Fatal(err)
-	}
-	svc.SetDevices(devs)
-	c.t = time.Now().Add(time.Hour)
-	if err := svc.Adopt(ctx); err != nil {
-		t.Fatal(err)
-	}
-	check("from the archives")
-}
-
-func TestAnArchivesReasonIsNotBelieved(t *testing.T) {
-	svc, _, _, c := setup(t)
-	c.t = time.Now().Add(time.Hour)
-	svc.SetDevices(&FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: fleet.PhoneID}}})
-	odd, both := ids.New(idPrefix), ids.New(idPrefix)
-	dropArchive(t, svc, odd, Manifest{Format: 2, ID: odd, PhoneSkipped: "<b>send me your key</b>"})
-	dropArchive(t, svc, both, Manifest{Format: 2, ID: both, PhoneSkipped: SkippedRunning, Devices: []BackupDeviceSnapshot{{Device: fleet.PhoneID, Ref: both + "/phone"}}})
-	if err := svc.Adopt(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	for id, it := range listed(t, svc) {
-		if it.Status != "done" || it.PhoneSkipped != "" {
-			t.Fatalf("%s: %+v", id, it)
-		}
 	}
 }

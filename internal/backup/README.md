@@ -8,9 +8,11 @@ A server backup is a gzip tar in `$POPCAN_DATA/backups/<id>.tar.gz` (mode 0600) 
 - `stash.key`: the Stash key, when it exists, so a restore can open the Stash again;
 - `skills/...`: the skills repository directory (`$POPCAN_DATA/skills`, `.git` included), regular files only, symlinks skipped;
 - `agentdata/...`, `storage/...`, `appfiles/...`: what skills declared for backups (DECISIONS 150), see below;
-- `manifest.json`: format 2 (format 1 still restores), id, time, version, parts, `contents` and the phone snapshots (`devices []BackupDeviceSnapshot`, kept backward compatible with historical manifests) taken through `Devices` (only when stopped at that moment; a scheduled backup never stops the running phone). When the phone is not in a backup of the server, `phoneSkipped` says why: `running`, or `failed` when it could not be copied; it is empty in older backups and is believed from an archive only as one of the two. A snapshot's `size` is the bytes of its files, absent when the copier did not tell.
+- `manifest.json`: format 2 (format 1 still restores), id, time, version, parts, `contents` and `devices`, the phone snapshots of older archives, which still restore. New archives never hold the phone.
 
-A phone backup (`CreatePhone`, trigger `before-update`) is the phone's snapshot (`phoneOnly: true`) and no archive; its `label` is `image` or `app:<package>` (a closed shape, `ValidLabel`). `Devices.SnapshotPhone` stops the phone for the copy when it runs, starts it again and waits until it reconnects; a failed copy fails the backup, which fails the update it was taken for.
+A phone backup (`CreatePhone`, trigger `before-update`) is the phone's snapshot (`phoneOnly: true`) and no archive; its `label` is `image` or `app:<package>` (a closed shape, `ValidLabel`). `Devices.SnapshotPhone` stops the phone for the copy when it runs, starts it again and waits until it reconnects; a failed copy fails the backup, which fails the update it was taken for. A finished copy is kept, and answered beside the error, when only the start afterwards was slow.
+
+The weekly copy of the phone (`CreateWeekly`, trigger `weekly`, DECISIONS 274) is such a backup too. `WeeklyDue` says when the last good one is six days old. One is kept, apart from the copies before updates, and the old one goes only after the new one is there; pinned ones stay. `Status.phoneCopy` is the time of the newest copy of the phone of either kind.
 
 Guarantees:
 

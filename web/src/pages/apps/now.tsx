@@ -50,7 +50,7 @@ import { kitProps } from "../../i18n/kit.gen"
 import { rotateScreen } from "../../lib/device-rotate"
 import type { GlobalAction } from "../../lib/a11y-mirror"
 import { KEY_HOME, useDeviceStream } from "../../lib/device-stream"
-import { forwardsKeys, streamFps } from "../../lib/devices-model"
+import { forwardsKeys, STREAM_FPS } from "../../lib/devices-model"
 import { phoneInput } from "../../lib/phone-input"
 import { accessibilityOn, fullResolution } from "../../lib/prefs"
 import { navigate } from "../../lib/router"
@@ -133,7 +133,7 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
     display ?? 0,
     live && display !== undefined && device.data !== undefined && view !== "text",
     device.data?.features.includes("screen") ?? false,
-    streamFps(prefs.data?.mode),
+    STREAM_FPS,
     "viewer",
     fullResolution(panel),
   )

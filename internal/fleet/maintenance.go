@@ -35,13 +35,6 @@ func (m *Manager) idle(r db.Device) bool {
 	return !busy && r.Maintenance == ""
 }
 
-func (m *Manager) claim() (func(), error) {
-	if _, busy := m.updating.LoadOrStore(PhoneID, struct{}{}); busy {
-		return nil, devices.ErrState
-	}
-	return func() { m.updating.Delete(PhoneID) }, nil
-}
-
 func (m *Manager) write(ctx context.Context, c chore) error {
 	b, err := json.Marshal(c)
 	if err != nil {
@@ -69,20 +62,16 @@ func (m *Manager) forget(ctx context.Context) {
 }
 
 // Paused runs f while the phone is off, and turns it on again if the owner still wants it on then.
-func (m *Manager) Paused(ctx context.Context, f func() error) error {
+func (m *Manager) Paused(ctx context.Context, kind WorkKind, f func() error) error {
 	if _, err := m.row(ctx); err != nil {
 		return err
 	}
-	release, err := m.claim()
+	release, err := m.claim(kind)
 	if err != nil {
 		return err
 	}
 	defer release()
-	defer m.Hold()()
-	if err := m.halt(ctx); err != nil {
-		return err
-	}
-	return errors.Join(f(), m.powerWanted(context.WithoutCancel(ctx)))
+	return m.pause(ctx, f)
 }
 
 func (m *Manager) halt(ctx context.Context) error {
@@ -104,6 +93,7 @@ func (m *Manager) power(ctx context.Context) error {
 	if err := m.ensureContainer(ctx, r); err != nil {
 		return err
 	}
+	m.fresh()
 	if err := m.turnOn(ctx, r); err != nil {
 		return err
 	}
@@ -218,7 +208,11 @@ func (m *Manager) finishLater(ctx context.Context, r db.Device) {
 	if r.Maintenance == "" || !due {
 		return
 	}
-	release, err := m.claim()
+	kind := WorkUpdate
+	if c, ok := leftover(r); ok && (c.Kind == choreCopy || c.Kind == choreRestore) {
+		kind = WorkKind(c.Kind)
+	}
+	release, err := m.claim(kind)
 	if err != nil {
 		return
 	}

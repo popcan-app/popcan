@@ -303,7 +303,7 @@ function Detail({
             {...kitProps.replyComposer}
             label={t("inbox.reply.label")}
             placeholder={t("inbox.reply.placeholder", { app: item.sender })}
-            note={item.deviceAsleep ? t("inbox.reply.asleepNote", { device }) : t("inbox.reply.note", { device })}
+            note={item.deviceOff ? t("inbox.reply.offNote", { device }) : t("inbox.reply.note", { device })}
             sending={busy}
             value={reply}
             onValueChange={setReply}
@@ -390,11 +390,6 @@ function Detail({
             </Button>
           ))}
         </div>
-      ) : null}
-      {busy && item.deviceAsleep ? (
-        <p role="status" dir="auto" className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-          {t("inbox.starting", { device })}
-        </p>
       ) : null}
       {sent && !error ? (
         <p role="status" dir="auto" className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">

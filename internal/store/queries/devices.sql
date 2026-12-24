@@ -12,7 +12,12 @@ UPDATE devices SET name = ?, updated_at = ? WHERE id = ?;
 UPDATE devices SET cpu_millis = ?, memory_mib = ?, updated_at = ? WHERE id = ?;
 
 -- name: SetDeviceState :exec
-UPDATE devices SET state = ?, updated_at = ? WHERE id = ?;
+UPDATE devices SET state = sqlc.arg(state), updated_at = sqlc.arg(updated_at), off_reminded_at = CASE WHEN state = sqlc.arg(state) THEN off_reminded_at ELSE 0 END,
+  off_at = CASE WHEN sqlc.arg(state) = 'running' THEN 0 WHEN state = 'running' OR off_at = 0 THEN sqlc.arg(updated_at) ELSE off_at END
+WHERE id = sqlc.arg(id);
+
+-- name: SetDeviceOff :exec
+UPDATE devices SET off_at = ?, off_reminded_at = ? WHERE id = ?;
 
 -- name: SetDeviceMaintenance :exec
 UPDATE devices SET maintenance = ? WHERE id = ?;
@@ -27,15 +32,11 @@ UPDATE devices SET peer_uid = ? WHERE id = ? AND peer_uid IS NULL;
 SELECT * FROM device_prefs WHERE device_id = ?;
 
 -- name: UpsertDevicePrefs :exec
-INSERT INTO device_prefs (device_id, mode, idle_minutes, keyboard_mode, camera, camera_mode, grant_permissions, wake_for_push, wake_minutes, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO device_prefs (device_id, keyboard_mode, camera, camera_mode, grant_permissions, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT (device_id) DO UPDATE SET
-  mode = excluded.mode,
-  idle_minutes = excluded.idle_minutes,
   keyboard_mode = excluded.keyboard_mode,
   camera = excluded.camera,
   camera_mode = excluded.camera_mode,
   grant_permissions = excluded.grant_permissions,
-  wake_for_push = excluded.wake_for_push,
-  wake_minutes = excluded.wake_minutes,
   updated_at = excluded.updated_at;

@@ -218,7 +218,7 @@ func TestGrantPermissionsPref(t *testing.T) {
 		code int
 	}{
 		{`{"grantPermissions":"all"}`, http.StatusForbidden},
-		{`{"idleMinutes":20}`, http.StatusOK},
+		{`{"camera":"front"}`, http.StatusOK},
 	} {
 		e.json(http.MethodPatch, "/api/v1/device/prefs", c.body, c.code, nil)
 	}

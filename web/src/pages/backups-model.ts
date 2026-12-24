@@ -39,19 +39,27 @@ export function attemptsOf(items: readonly BackupItem[]): BackupAttempt[] {
 
 export function kindOf(b: BackupItem): BackupKind {
   if (b.trigger === "before-update") return "before-update"
-  return b.trigger === "schedule" ? "scheduled" : "manual"
+  return b.trigger === "schedule" || b.trigger === "weekly" ? "scheduled" : "manual"
 }
 
 export function failureOf(b: BackupItem): "failed" | "damaged" | "newer" {
   return b.error === "damaged" || b.error === "newer" ? b.error : "failed"
 }
 
-export type LabelText = { key: "image" } | { key: "app"; app: string } | { key: "full" } | { key: "server" }
+export type LabelText =
+  | { key: "image" }
+  | { key: "app"; app: string }
+  | { key: "full" }
+  | { key: "weekly" }
+  | { key: "phone" }
+  | { key: "server" }
 
 export function labelOf(b: BackupItem, row: string): LabelText {
   if (b.label === "image") return { key: "image" }
   if (b.label?.startsWith("app:")) return { key: "app", app: b.label.slice(4) }
-  return row === SERVER ? { key: "server" } : { key: "full" }
+  if (row === SERVER) return { key: "server" }
+  if (b.trigger === "weekly") return { key: "weekly" }
+  return { key: b.phoneOnly ? "phone" : "full" }
 }
 
 export function sizeOf(b: BackupItem, row: string): number {

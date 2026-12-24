@@ -309,7 +309,7 @@ func (d agentDevices) Status(ctx context.Context) (agenttools.DeviceStatus, erro
 	if err != nil {
 		return agenttools.DeviceStatus{}, deviceerr.Map(err)
 	}
-	st := agenttools.DeviceStatus{State: string(x.State), Asleep: d.m.Asleep(ctx), Displays: []agenttools.Display{}, Features: []string{}, Profiles: []agenttools.Profile{}}
+	st := agenttools.DeviceStatus{State: string(x.State), Off: d.m.Off(ctx), Displays: []agenttools.Display{}, Features: []string{}, Profiles: []agenttools.Profile{}}
 	if x.Connected {
 		holders := map[int]string{}
 		if d.slots != nil {

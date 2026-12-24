@@ -93,6 +93,21 @@ func (e *env) running() string {
 	return d.ID
 }
 
+func (e *env) worked(kind fleet.WorkKind) {
+	e.T.Helper()
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		var d fleet.Device
+		e.json(http.MethodGet, "/api/v1/device", "", http.StatusOK, &d)
+		if d.Work == nil && d.LastWork != nil && d.LastWork.Kind == kind {
+			if d.LastWork.Error != "" || d.Desired == "running" && d.State != devices.Running {
+				e.T.Fatalf("%+v %+v", d, d.LastWork)
+			}
+			return
+		}
+	}
+	e.T.Fatal("never done:", kind)
+}
+
 func (e *env) raw(method, path string, body []byte) (int, http.Header, []byte) {
 	e.T.Helper()
 	req, _ := http.NewRequestWithContext(e.T.Context(), method, e.Server.URL+path, bytes.NewReader(body))
@@ -125,16 +140,19 @@ func TestDeviceLifecycle(t *testing.T) {
 	if d.Name != "Renamed" {
 		t.Fatal(d.Name)
 	}
-	e.json(http.MethodPost, "/api/v1/device/snapshots", `{"name":"clean"}`, http.StatusConflict, nil)
-	e.json(http.MethodPost, "/api/v1/device/stop", "", http.StatusOK, nil)
-	var s Snapshot
-	e.json(http.MethodPost, "/api/v1/device/snapshots", `{"name":"clean"}`, http.StatusOK, &s)
 	var snaps []Snapshot
+	e.json(http.MethodPost, "/api/v1/device/snapshots", `{"name":"clean"}`, http.StatusOK, nil)
+	e.worked(fleet.WorkCopy)
 	e.json(http.MethodGet, "/api/v1/device/snapshots", "", http.StatusOK, &snaps)
-	if len(snaps) != 1 || snaps[0].ID != s.ID {
+	if len(snaps) != 1 || snaps[0].Name != "clean" {
 		t.Fatalf("%+v", snaps)
 	}
-	e.json(http.MethodPost, "/api/v1/device/snapshots/"+s.ID+"/restore", "", http.StatusNoContent, nil)
+	s := snaps[0]
+	e.json(http.MethodPost, "/api/v1/device/snapshots/"+s.ID+"/restore", "", http.StatusOK, nil)
+	e.worked(fleet.WorkRestore)
+	e.json(http.MethodPost, "/api/v1/device/snapshots/gone/restore", "", http.StatusNotFound, nil)
+	e.json(http.MethodPost, "/api/v1/device/stop", "", http.StatusOK, nil)
+	e.json(http.MethodPost, "/api/v1/device/restart", "", http.StatusConflict, nil)
 	e.json(http.MethodDelete, "/api/v1/device/snapshots/"+s.ID, "", http.StatusNoContent, nil)
 	e.json(http.MethodGet, "/api/v1/device/displays", "", http.StatusConflict, nil)
 }

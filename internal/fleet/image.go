@@ -31,12 +31,14 @@ func (m *Manager) UpdateImage(ctx context.Context, health time.Duration) (ImageU
 	if !ok {
 		return ImageUpdate{}, ErrUnsupported
 	}
-	release, err := m.claim()
+	if err := m.Room(ctx); err != nil {
+		return ImageUpdate{}, err
+	}
+	release, err := m.claim(WorkUpdate)
 	if err != nil {
 		return ImageUpdate{}, err
 	}
 	defer release()
-	defer m.Hold()()
 	r, err := m.row(ctx)
 	if err != nil {
 		return ImageUpdate{}, err
@@ -124,22 +126,30 @@ func (m *Manager) ImagePending(ctx context.Context) (bool, error) {
 }
 
 func (m *Manager) healthy(ctx context.Context, wait time.Duration) bool {
-	return m.startReady(ctx, wait, m.power) == nil
-}
-
-func (m *Manager) StartReady(ctx context.Context, wait time.Duration) error {
-	return m.startReady(ctx, wait, m.Start)
-}
-
-func (m *Manager) startReady(ctx context.Context, wait time.Duration, start func(context.Context) error) error {
-	if wait <= 0 {
-		wait = 3 * time.Minute
-	}
-	ctx, cancel := context.WithTimeout(ctx, wait)
+	ctx, cancel := context.WithTimeout(ctx, readyWait(wait))
 	defer cancel()
-	if err := start(ctx); err != nil {
-		return err
+	return m.power(ctx) == nil && m.awaitReady(ctx) == nil
+}
+
+func readyWait(wait time.Duration) time.Duration {
+	if wait <= 0 {
+		return 3 * time.Minute
 	}
+	return wait
+}
+
+// WaitReady waits until the phone answers. It starts nothing: a phone that is wanted on comes back by itself, and one
+// the owner turned off is ErrOff.
+func (m *Manager) WaitReady(ctx context.Context, wait time.Duration) error {
+	if m.Off(ctx) {
+		return ErrOff
+	}
+	ctx, cancel := context.WithTimeout(ctx, readyWait(wait))
+	defer cancel()
+	return m.awaitReady(ctx)
+}
+
+func (m *Manager) awaitReady(ctx context.Context) error {
 	t := time.NewTicker(healthPoll)
 	defer t.Stop()
 	for {

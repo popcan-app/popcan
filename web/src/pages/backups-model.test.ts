@@ -59,10 +59,10 @@ test("a phone's snapshot has its own size, and none when it is not known", () =>
   expect(sizeOf(b({ size: 0, phoneOnly: true, devices: [{ device: "phone", ref: "s1" }] }), PHONE)).toBeNaN()
 })
 
-test("the newest backup of the server is the one that says whether the phone is in it", () => {
+test("the newest backup of the server is a finished one that holds the server", () => {
   const list = [
     b({ id: "bk_old", created: 1 }),
-    b({ id: "bk_new", created: 2, phoneSkipped: "running" }),
+    b({ id: "bk_new", created: 2 }),
     b({ id: "bk_phone", created: 3, phoneOnly: true }),
     b({ id: "bk_bad", created: 4, status: "failed" }),
   ]
@@ -95,6 +95,9 @@ describe("backups model", () => {
     expect(labelOf(items[2]!, PHONE)).toEqual({ key: "image" })
     expect(labelOf(items[0]!, PHONE)).toEqual({ key: "full" })
     expect(labelOf(items[0]!, SERVER)).toEqual({ key: "server" })
+    const weekly = b({ trigger: "weekly", phoneOnly: true })
+    expect(kindOf(weekly)).toBe("scheduled")
+    expect(labelOf(weekly, PHONE)).toEqual({ key: "weekly" })
   })
 
   test("a failed attempt never hides a good one on the same day", () => {

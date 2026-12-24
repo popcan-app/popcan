@@ -40,6 +40,8 @@ func apiErr(err error) error {
 		return huma.Error410Gone("the notification is no longer on the phone")
 	case errors.Is(err, ErrNoAction):
 		return huma.Error409Conflict("the notification no longer offers this action")
+	case errors.Is(err, ErrOff):
+		return huma.Error409Conflict("the phone is turned off")
 	case errors.Is(err, ErrNoMoreTime):
 		return huma.Error409Conflict("this request cannot wait any longer")
 	}

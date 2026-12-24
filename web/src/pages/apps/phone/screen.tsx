@@ -51,7 +51,7 @@ import { audioAvailable, startDeviceAudio } from "../../../lib/device-audio"
 import { rotateScreen } from "../../../lib/device-rotate"
 import { KEY_BACK, KEY_HOME, KEY_POWER, KEY_RECENTS, useDeviceStream } from "../../../lib/device-stream"
 import type { Gesture } from "../../../lib/gestures"
-import { canGiveBack, driverOf, forwardsKeys, streamFps } from "../../../lib/devices-model"
+import { canGiveBack, driverOf, forwardsKeys, STREAM_FPS } from "../../../lib/devices-model"
 import { phoneInput } from "../../../lib/phone-input"
 import { microphoneAvailable, startPhoneMicrophone, type MicrophoneEnd } from "../../../lib/phone-microphone"
 import { fullResolution, noiseSuppression, recognizesScreens, understandsRequests } from "../../../lib/prefs"
@@ -187,7 +187,7 @@ export function ScreenPage({
     display,
     live && known && view !== "text",
     features.includes("screen"),
-    streamFps(prefs?.mode),
+    STREAM_FPS,
     "viewer",
     fullResolution(panel),
   )

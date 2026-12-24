@@ -538,7 +538,7 @@ func deviceTools(d Deps) []Tool {
 	ok := Result{Text: `{"ok":true}`}
 	return []Tool{
 		{
-			Name: "device_status", Scope: "devices.read", Description: "Phone state, asleep flag, displays, features and Android profiles.", Schema: obj(nil),
+			Name: "device_status", Scope: "devices.read", Description: "Phone state, whether the owner turned it off, displays, features and Android profiles.", Schema: obj(nil),
 			Call: func(ctx context.Context, _ Caller, _ json.RawMessage) (Result, error) {
 				st, err := dev.Status(ctx)
 				if err != nil {

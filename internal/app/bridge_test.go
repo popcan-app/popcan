@@ -179,7 +179,7 @@ func TestBridgeResyncSkipsOldCodes(t *testing.T) {
 		}
 		return st
 	})
-	if err := f.m.StartReady(ctx, 10*time.Second); err != nil {
+	if err := errors.Join(f.m.Start(ctx), f.m.WaitReady(ctx, 10*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	b := &bridge{a: a, now: time.Now}
@@ -208,7 +208,7 @@ func TestBridgeLongAndSpacedKeys(t *testing.T) {
 				}}
 				return st
 			})
-			if err := f.m.StartReady(ctx, 10*time.Second); err != nil {
+			if err := errors.Join(f.m.Start(ctx), f.m.WaitReady(ctx, 10*time.Second)); err != nil {
 				t.Fatal(err)
 			}
 			a.Surfaces.Inbox.SetDevices(notifyActions{m: f.m, start: 10 * time.Second, keyWait: time.Second, poll: 20 * time.Millisecond})
@@ -243,7 +243,7 @@ func TestActionGoneKeepsTheItem(t *testing.T) {
 	ctx := t.Context()
 	a := bridgeApp(t)
 	f := withFakeFleet(t, a, nil)
-	if err := f.m.StartReady(ctx, 10*time.Second); err != nil {
+	if err := errors.Join(f.m.Start(ctx), f.m.WaitReady(ctx, 10*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	n := notifyActions{m: f.m, start: 10 * time.Second, keyWait: time.Minute, poll: 20 * time.Millisecond}
@@ -297,7 +297,7 @@ func TestBridgeResyncAfterLostEvents(t *testing.T) {
 	ctx := t.Context()
 	a := bridgeApp(t)
 	f := withFakeFleet(t, a, noNotifications)
-	if err := f.m.StartReady(ctx, 10*time.Second); err != nil {
+	if err := errors.Join(f.m.Start(ctx), f.m.WaitReady(ctx, 10*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	events := make(chan deviceapi.Event)
@@ -352,34 +352,40 @@ func TestBridgeResyncAfterLostEvents(t *testing.T) {
 	<-done
 }
 
-func TestReplyStartsTheDevice(t *testing.T) {
+func TestAReplyWaitsForThePhoneAndNeverTurnsItOn(t *testing.T) {
 	t.Parallel()
 	const key = "0|com.example.notes|1|null|10071"
 	for _, tc := range []struct {
-		name    string
-		state   func() deviceapitest.State
-		repost  bool
-		running bool
-		want    error
+		name   string
+		state  func() deviceapitest.State
+		repost bool
+		phone  string
+		want   error
 	}{
-		{"stopped device with the notification", nil, false, false, nil},
-		{"running device", nil, false, true, nil},
-		{"app posts it again after the boot", noNotifications, true, false, nil},
-		{"notification gone after the boot", noNotifications, false, false, inbox.ErrGone},
-		{"gone on a running device", noNotifications, false, true, inbox.ErrGone},
+		{"turned off", nil, false, "off", inbox.ErrOff},
+		{"coming up", nil, false, "starting", nil},
+		{"running device", nil, false, "ready", nil},
+		{"app posts it again after the boot", noNotifications, true, "starting", nil},
+		{"notification gone after the boot", noNotifications, false, "starting", inbox.ErrGone},
+		{"gone on a running device", noNotifications, false, "ready", inbox.ErrGone},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
 			a := bridgeApp(t)
 			f := withFakeFleet(t, a, tc.state)
-			if tc.running {
-				if err := f.m.StartReady(ctx, 10*time.Second); err != nil {
+			if tc.phone != "off" {
+				if err := f.m.Start(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.phone == "ready" {
+				if err := f.m.WaitReady(ctx, 10*time.Second); err != nil {
 					t.Fatal(err)
 				}
 			}
 			n := notifyActions{m: f.m, start: 10 * time.Second, keyWait: 2 * time.Second, poll: 20 * time.Millisecond}
-			if n.Asleep(ctx) == tc.running {
-				t.Fatalf("asleep must follow the device state")
+			if n.Off(ctx) != (tc.phone == "off") {
+				t.Fatal("off must follow the owner's word")
 			}
 			if tc.repost {
 				go func() {
@@ -395,7 +401,7 @@ func TestReplyStartsTheDevice(t *testing.T) {
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("got %v want %v", err, tc.want)
 			}
-			if d, _ := f.m.Get(ctx); d.State != devices.Running {
+			if d, _ := f.m.Get(ctx); (d.State == devices.Running) != (tc.phone != "off") {
 				t.Fatalf("device %s", d.State)
 			}
 		})
@@ -407,6 +413,9 @@ func TestOpenGoneNotificationLaunchesTheApp(t *testing.T) {
 	ctx := context.Background()
 	a := bridgeApp(t)
 	f := withFakeFleet(t, a, noNotifications)
+	if err := f.m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
 	n := notifyActions{m: f.m, start: 10 * time.Second, keyWait: time.Second, poll: 20 * time.Millisecond}
 	if err := n.Open(ctx, "0|com.example.notes|1|null|10071", "com.example.notes"); err != nil {
 		t.Fatal(err)

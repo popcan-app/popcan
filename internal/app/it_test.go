@@ -83,6 +83,16 @@ func (s *itServer) ok(t *testing.T, method, path, body string, out any) {
 	}
 }
 
+func (s *itServer) start(t *testing.T, out *fleet.Device) {
+	t.Helper()
+	if err := s.a.Fleet.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if out != nil {
+		s.ok(t, http.MethodGet, "/api/v1/device", "", out)
+	}
+}
+
 func eventually(t *testing.T, what string, limit time.Duration, f func() bool) {
 	t.Helper()
 	for wait, end := 100*time.Millisecond, time.Now().Add(limit); time.Now().Before(end); wait = min(2*wait, 2*time.Second) {
@@ -170,7 +180,7 @@ func TestITDeviceScreens(t *testing.T) {
 	}
 	var d fleet.Device
 	leaveNoPhone(t, a)
-	s.ok(t, http.MethodPost, "/api/v1/device/start", "", &d)
+	s.start(t, &d)
 	dev := "/api/v1/device"
 	s.awake(t)
 
@@ -301,25 +311,24 @@ func TestITDeviceScreens(t *testing.T) {
 			t.Fatalf("marker: %d %s", code, b)
 		}
 		s.ok(t, http.MethodGet, "/api/v1/files?path=%2FDownload", "", nil)
-		s.ok(t, http.MethodPost, dev+"/stop", "", nil)
+		b, err := s.a.Surfaces.Backups.CreateWeekly(t.Context())
+		if err != nil || b.Status != "done" || len(b.Devices) != 1 || b.Devices[0].Device != fleet.PhoneID {
+			t.Fatalf("copy %+v %v", b, err)
+		}
+		if err := s.a.Fleet.Stop(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 		var l filesapi.Listing
 		s.ok(t, http.MethodGet, "/api/v1/files?path=%2FDownload", "", &l)
 		if !l.Cached {
 			t.Errorf("a stopped device's listing is not marked cached: %+v", l)
 		}
-		var b backup.BackupItem
-		s.ok(t, http.MethodPost, "/api/v1/backups", "", &b)
-		eventually(t, "backup done", 10*time.Minute, func() bool {
-			s.ok(t, http.MethodGet, "/api/v1/backups/"+b.ID, "", &b)
-			return b.Status != "running"
-		})
-		if b.Status != "done" || len(b.Devices) != 1 || b.Devices[0].Device != fleet.PhoneID {
-			t.Fatalf("backup %+v", b)
-		}
-		s.ok(t, http.MethodPost, dev+"/start", "", nil)
+		s.start(t, nil)
 		s.awake(t)
 		s.ok(t, http.MethodDelete, "/api/v1/files?path=%2FDownload%2Fmarker.txt", "", nil)
-		s.ok(t, http.MethodPost, "/api/v1/backups/"+b.ID+"/restore", `{"phoneOnly":true}`, nil)
+		if _, err := s.a.Surfaces.Backups.StartRestore(t.Context(), b.ID, backup.RestoreRequest{PhoneOnly: true}); err != nil {
+			t.Fatal(err)
+		}
 		var st backup.BackupStatus
 		eventually(t, "restore finished", 10*time.Minute, func() bool {
 			st = backup.BackupStatus{}

@@ -27,9 +27,8 @@ export function readPlace(text: string): DeviceLocation | undefined {
   return m && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : undefined
 }
 
-export function streamFps(mode: DevicePrefs["mode"] | undefined): number {
-  return mode === "eco" ? 3 : 8
-}
+export const STREAM_FPS = 8
+export const WATCH_FPS = 3
 
 export const VIEWER_FPS = [15, 24, 30] as const
 export const AGENT_FPS = [5, 10, 15] as const

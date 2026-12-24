@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -12,6 +13,8 @@ const (
 	reviveMax    = 5 * time.Minute
 	reviveWait   = 2 * time.Minute
 	reviveSettle = 2 * reviveMax
+	reviveSpan   = time.Hour
+	reviveTries  = 5
 )
 
 type revival struct {
@@ -29,9 +32,11 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 	r, tried := m.revived[id]
 	if tried && d.State == devices.Running && now.Sub(r.last) >= reviveSettle {
 		delete(m.revived, id)
+		m.gaveUp = false
 	}
+	gaveUp := m.gaveUp
 	m.mu.Unlock()
-	if d.State == devices.Running || !r.due(now) || !m.down(ctx, id) {
+	if d.State == devices.Running || gaveUp || !r.due(now) || !m.down(ctx, id) {
 		return
 	}
 	mu := m.op(id)
@@ -39,6 +44,18 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 		return
 	}
 	m.mu.Lock()
+	m.downs = slices.DeleteFunc(m.downs, func(t time.Time) bool { return now.Sub(t) >= reviveSpan })
+	if len(m.downs) >= reviveTries {
+		m.gaveUp = true
+		m.mu.Unlock()
+		mu.Unlock()
+		m.log.Error("the phone keeps stopping by itself and is left off", "device", id)
+		if m.onGaveUp != nil {
+			m.reviving.Go(m.onGaveUp)
+		}
+		return
+	}
+	m.downs = append(m.downs, now)
 	m.revived[id] = revival{tries: r.tries + 1, last: now}
 	m.mu.Unlock()
 	m.reviving.Go(func() {
@@ -59,6 +76,14 @@ func (m *Manager) revive(ctx context.Context, id string, d devices.Device) {
 		m.log.Warn("device that went down started again", "device", id)
 		m.refresh(ctx, id)
 	})
+}
+
+// fresh forgets how often the phone stopped by itself, for a start that somebody asked for.
+func (m *Manager) fresh() {
+	m.mu.Lock()
+	m.downs, m.gaveUp = nil, false
+	delete(m.revived, PhoneID)
+	m.mu.Unlock()
 }
 
 // down says that a phone the owner wants on is off or half up, and that nobody is at work on it.

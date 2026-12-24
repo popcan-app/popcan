@@ -63,7 +63,7 @@ import { attempt, copy, errorText } from "../lib/act"
 import { ConfirmDelete } from "../lib/confirm-delete"
 import { announce } from "../lib/announcer"
 import { useDeviceStream } from "../lib/device-stream"
-import { streamFps } from "../lib/devices-model"
+import { WATCH_FPS } from "../lib/devices-model"
 import { clock, when } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
@@ -140,7 +140,7 @@ function ProblemNote({
 
 function ChatScreen({ device, display }: { device: Device; display: number }) {
   const live = device.state === "running" && device.connected
-  const stream = useDeviceStream(display, live, device.features.includes("screen"), streamFps("eco"), "agent")
+  const stream = useDeviceStream(display, live, device.features.includes("screen"), WATCH_FPS, "agent")
   const state = !live
     ? device.state === "running"
       ? t("devices.status.connecting")

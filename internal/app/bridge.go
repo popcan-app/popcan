@@ -45,6 +45,7 @@ func (a *App) wireBridge(ctx context.Context) {
 	a.Surfaces.Inbox.SetDevices(notifyActions{m: a.Fleet, hide: a.hideText, start: replyStart, keyWait: replyKeyWait, poll: replyKeyPoll})
 	a.Surfaces.Backups.SetDevices(snapshots{m: a.Fleet, ready: snapshotReadyWait, log: a.Log})
 	a.watchNotifications = b.ensure
+	a.background(ctx, a.watchOff)
 	a.background(ctx, func(ctx context.Context) {
 		adoptBackups(ctx, a.Surfaces.Backups.Adopt, adoptAgain, a.Log)
 	})
@@ -226,7 +227,6 @@ func (b *bridge) post(ctx context.Context, n deviceapi.Notification, fresh bool)
 		ib.Present(ctx, n.Key)
 		return
 	}
-	b.a.Fleet.Noted()
 	if !b.a.Notify.AppNotifications(ctx) {
 		ib.MarkSeen(ctx, n.Key, hash)
 		if fresh {
@@ -264,10 +264,10 @@ func (b *bridge) post(ctx context.Context, n deviceapi.Notification, fresh bool)
 
 type notifyFleet interface {
 	Get(ctx context.Context) (fleet.Device, error)
-	StartReady(ctx context.Context, wait time.Duration) error
+	WaitReady(ctx context.Context, wait time.Duration) error
 	Do(ctx context.Context, f func(*deviceapi.Client) error) error
 	Touch()
-	Asleep(ctx context.Context) bool
+	Off(ctx context.Context) bool
 }
 
 type notifyActions struct {
@@ -280,8 +280,8 @@ type notifyActions struct {
 
 func running(d fleet.Device) bool { return d.State == devices.Running && d.Connected && d.Ready }
 
-func (n notifyActions) Asleep(ctx context.Context) bool {
-	return n.m.Asleep(ctx)
+func (n notifyActions) Off(ctx context.Context) bool {
+	return n.m.Off(ctx)
 }
 
 func (n notifyActions) live(ctx context.Context, f func(*deviceapi.Client) error) error {
@@ -292,7 +292,10 @@ func (n notifyActions) live(ctx context.Context, f func(*deviceapi.Client) error
 	n.m.Touch()
 	started := false
 	if !running(d) {
-		if err := n.m.StartReady(ctx, n.start); err != nil {
+		if err := n.m.WaitReady(ctx, n.start); err != nil {
+			if errors.Is(err, fleet.ErrOff) {
+				return inbox.ErrOff
+			}
 			return err
 		}
 		started = true
@@ -380,7 +383,8 @@ func (n notifyActions) Open(ctx context.Context, ref, pkg string) error {
 
 type snapshotFleet interface {
 	Get(ctx context.Context) (fleet.Device, error)
-	Paused(ctx context.Context, f func() error) error
+	Room(ctx context.Context) error
+	Paused(ctx context.Context, kind fleet.WorkKind, f func() error) error
 	CreateSnapshot(ctx context.Context, name string) (devices.Snapshot, error)
 	RestoreSnapshot(ctx context.Context, snap string) error
 	DeleteSnapshot(ctx context.Context, snap string) error
@@ -411,30 +415,8 @@ func (s snapshots) Taken(ctx context.Context, backupID string) ([]string, error)
 	return refs, nil
 }
 
-func (s snapshots) Snapshot(ctx context.Context, backupID string) ([]backup.BackupDeviceSnapshot, string, error) {
-	d, err := s.m.Get(ctx)
-	if err != nil {
-		return nil, "", err
-	}
-	if d.State == devices.Running || d.State == devices.Starting {
-		return nil, backup.SkippedRunning, nil
-	}
-	if d.State == devices.Missing {
-		return nil, backup.SkippedFailed, nil
-	}
-	snap, err := s.m.CreateSnapshot(ctx, snapshotOf(backupID))
-	switch {
-	case err == nil:
-		return []backup.BackupDeviceSnapshot{{Device: d.ID, Name: d.Name, Ref: snap.ID, Size: snap.Size}}, "", nil
-	case errors.Is(err, devices.ErrState):
-		return nil, backup.SkippedRunning, nil
-	}
-	s.log.WarnContext(ctx, "a backup is made without the phone, whose snapshot failed", "backup", backupID, "err", err)
-	return nil, backup.SkippedFailed, nil
-}
-
-func (s snapshots) stopped(ctx context.Context, f func() error) error {
-	if err := s.m.Paused(ctx, f); err != nil {
+func (s snapshots) stopped(ctx context.Context, kind fleet.WorkKind, f func() error) error {
+	if err := s.m.Paused(ctx, kind, f); err != nil {
 		return err
 	}
 	if d, err := s.m.Get(ctx); err != nil || d.Desired != "running" {
@@ -462,7 +444,10 @@ func (s snapshots) connected(ctx context.Context) error {
 
 func (s snapshots) SnapshotPhone(ctx context.Context, backupID string) (backup.BackupDeviceSnapshot, error) {
 	var out backup.BackupDeviceSnapshot
-	err := s.stopped(ctx, func() error {
+	if err := s.m.Room(ctx); err != nil {
+		return out, err
+	}
+	err := s.stopped(ctx, fleet.WorkCopy, func() error {
 		d, err := s.m.Get(ctx)
 		if err != nil {
 			return err
@@ -475,8 +460,10 @@ func (s snapshots) SnapshotPhone(ctx context.Context, backupID string) (backup.B
 		return nil
 	})
 	if err != nil && out.Ref != "" {
-		_ = s.m.DeleteSnapshot(context.WithoutCancel(ctx), out.Ref)
-		return backup.BackupDeviceSnapshot{}, err
+		s.log.WarnContext(ctx, "the phone is copied but not back yet", "backup", backupID, "err", err)
+		if !errors.Is(err, fleet.ErrNotRunning) {
+			err = errors.Join(fleet.ErrNotRunning, err)
+		}
 	}
 	return out, err
 }
@@ -484,7 +471,7 @@ func (s snapshots) SnapshotPhone(ctx context.Context, backupID string) (backup.B
 func (s snapshots) Restore(ctx context.Context, snaps []backup.BackupDeviceSnapshot) error {
 	var errs []error
 	for _, x := range snaps {
-		errs = append(errs, s.stopped(ctx, func() error { return s.m.RestoreSnapshot(ctx, x.Ref) }))
+		errs = append(errs, s.stopped(ctx, fleet.WorkRestore, func() error { return s.m.RestoreSnapshot(ctx, x.Ref) }))
 	}
 	return errors.Join(errs...)
 }

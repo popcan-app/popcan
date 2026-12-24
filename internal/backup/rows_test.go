@@ -120,8 +120,6 @@ func TestARestoreThatWasCutOffKeepsTheList(t *testing.T) {
 func TestArchivesAreListedWithoutTheOldDatabase(t *testing.T) {
 	svc, st, data, c := setup(t)
 	ctx := t.Context()
-	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: fleet.PhoneID, Name: "Phone"}}}
-	svc.SetDevices(devs)
 	first, _ := svc.Create(ctx, "schedule")
 	c.t = c.t.Add(time.Minute)
 	newer, _ := svc.Create(ctx, "schedule")
@@ -137,14 +135,13 @@ func TestArchivesAreListedWithoutTheOldDatabase(t *testing.T) {
 	}
 	c.t = time.Now().Add(time.Hour)
 	svc, _ = restart(t, st, data, c.now)
-	svc.SetDevices(devs)
 	if err := svc.Adopt(ctx); err != nil {
 		t.Fatal(err)
 	}
 	got := listed(t, svc)
 	for _, w := range []BackupItem{first, newer} {
 		g := got[w.ID]
-		if g.Status != "done" || g.Size != w.Size || g.Created != w.Created || g.Trigger != "schedule" || g.Error != "" || strings.Join(g.Parts, ",") != strings.Join(w.Parts, ",") || len(g.Devices) != 1 || g.Devices[0] != w.Devices[0] {
+		if g.Status != "done" || g.Size != w.Size || g.Created != w.Created || g.Trigger != "schedule" || g.Error != "" || strings.Join(g.Parts, ",") != strings.Join(w.Parts, ",") || len(g.Devices) != 0 {
 			t.Fatalf("%+v\n%+v", g, w)
 		}
 	}

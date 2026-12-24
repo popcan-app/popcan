@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -86,7 +87,7 @@ func newEnv(t *testing.T) *env {
 	if _, err := e.m.EnsurePhone(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.m.StartReady(t.Context(), 20*time.Second); err != nil {
+	if err := errors.Join(e.m.Start(t.Context()), e.m.WaitReady(t.Context(), 20*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	e.jobs = appinstall.New(appinstall.Options{

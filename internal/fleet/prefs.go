@@ -10,46 +10,25 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-type Mode string
-
-const (
-	ModeEco      Mode = "eco"
-	ModeAlwaysOn Mode = "always-on"
-	ModeOnDemand Mode = "on-demand"
-)
-
 type Prefs struct {
-	Mode         Mode   `json:"mode" enum:"eco,always-on,on-demand"`
-	IdleMinutes  int    `json:"idleMinutes" minimum:"0" maximum:"1440" doc:"Minutes without viewers, leases or input before an eco or on-demand device is stopped; 0 never"`
 	KeyboardMode string `json:"keyboardMode" enum:"device,passthrough"`
 	Camera       string `json:"camera" enum:"back,front,both"`
 	CameraMode   string `json:"cameraMode" enum:"test-card,none,file,live"`
 	Grants       string `json:"grantPermissions" enum:"default,all,off" doc:"Whether Popcan grants this device's apps their permissions: as the server's setting, always or never"`
-	WakeForPush  Wake   `json:"wakeForPush" enum:"off,every15,every30,every60" doc:"How often a stopped eco or on-demand device starts for a while so its apps receive what arrived while it slept"`
-	WakeMinutes  int    `json:"wakeMinutes" minimum:"1" maximum:"30" doc:"Minutes a device woken for notifications stays up after it is ready"`
 }
 
 type PrefsPatch struct {
-	Mode         *Mode
-	IdleMinutes  *int
 	KeyboardMode *string
 	Camera       *string
 	CameraMode   *string
 	Grants       *string
-	WakeForPush  *Wake
-	WakeMinutes  *int
 }
 
 func DefaultPrefs() Prefs {
-	return Prefs{Mode: ModeAlwaysOn, IdleMinutes: 30, KeyboardMode: "device", Camera: "back", CameraMode: "test-card", WakeForPush: WakeEvery30, WakeMinutes: 3, Grants: "default"}
+	return Prefs{KeyboardMode: "device", Camera: "back", CameraMode: "test-card", Grants: "default"}
 }
 
 func (p Prefs) Valid() bool {
-	switch p.Mode {
-	case ModeEco, ModeAlwaysOn, ModeOnDemand:
-	default:
-		return false
-	}
 	switch p.Camera {
 	case "back", "front", "both":
 	default:
@@ -65,19 +44,10 @@ func (p Prefs) Valid() bool {
 	default:
 		return false
 	}
-	if _, ok := wakeEvery[p.WakeForPush]; !ok || p.WakeMinutes < 1 || p.WakeMinutes > 30 {
-		return false
-	}
-	return p.IdleMinutes >= 0 && p.IdleMinutes <= 1440 && (p.KeyboardMode == "device" || p.KeyboardMode == "passthrough")
+	return p.KeyboardMode == "device" || p.KeyboardMode == "passthrough"
 }
 
 func (p Prefs) apply(x PrefsPatch) Prefs {
-	if x.Mode != nil {
-		p.Mode = *x.Mode
-	}
-	if x.IdleMinutes != nil {
-		p.IdleMinutes = *x.IdleMinutes
-	}
 	if x.KeyboardMode != nil {
 		p.KeyboardMode = *x.KeyboardMode
 	}
@@ -90,17 +60,11 @@ func (p Prefs) apply(x PrefsPatch) Prefs {
 	if x.Grants != nil {
 		p.Grants = *x.Grants
 	}
-	if x.WakeForPush != nil {
-		p.WakeForPush = *x.WakeForPush
-	}
-	if x.WakeMinutes != nil {
-		p.WakeMinutes = *x.WakeMinutes
-	}
 	return p
 }
 
 func prefsOf(r db.DevicePref) Prefs {
-	return Prefs{Mode: Mode(r.Mode), IdleMinutes: int(r.IdleMinutes), KeyboardMode: r.KeyboardMode, Camera: r.Camera, CameraMode: r.CameraMode, WakeForPush: Wake(r.WakeForPush), WakeMinutes: int(r.WakeMinutes), Grants: r.GrantPermissions}
+	return Prefs{KeyboardMode: r.KeyboardMode, Camera: r.Camera, CameraMode: r.CameraMode, Grants: r.GrantPermissions}
 }
 
 func (m *Manager) Prefs(ctx context.Context) (Prefs, error) {
@@ -127,13 +91,12 @@ func (m *Manager) SetPrefs(ctx context.Context, x PrefsPatch) (Prefs, error) {
 		return Prefs{}, devices.ErrInvalid
 	}
 	err = m.q.UpsertDevicePrefs(ctx, db.UpsertDevicePrefsParams{
-		DeviceID: PhoneID, Mode: string(p.Mode), IdleMinutes: int64(p.IdleMinutes), KeyboardMode: p.KeyboardMode,
-		Camera: p.Camera, CameraMode: p.CameraMode, WakeForPush: string(p.WakeForPush), WakeMinutes: int64(p.WakeMinutes), GrantPermissions: p.Grants, UpdatedAt: m.now().Unix(),
+		DeviceID: PhoneID, KeyboardMode: p.KeyboardMode,
+		Camera: p.Camera, CameraMode: p.CameraMode, GrantPermissions: p.Grants, UpdatedAt: m.now().Unix(),
 	})
 	if err != nil {
 		return Prefs{}, err
 	}
-	m.Touch()
 	return p, nil
 }
 
@@ -179,46 +142,10 @@ func (m *Manager) Viewers() int {
 	return m.activity[PhoneID].viewers
 }
 
-func IdleExpired(p Prefs, last time.Time, viewers, leases int, now time.Time) bool {
-	if p.Mode == ModeAlwaysOn || p.IdleMinutes <= 0 || viewers > 0 || leases > 0 {
-		return false
-	}
-	return !last.IsZero() && now.Sub(last) >= time.Duration(p.IdleMinutes)*time.Minute
-}
-
-func (m *Manager) SleepIdle(ctx context.Context, leases func() int) bool {
-	p, err := m.Prefs(ctx)
-	if err != nil || p.Mode == ModeAlwaysOn {
-		return false
-	}
-	now := m.now()
-	m.mu.Lock()
-	d, ok := m.cache[PhoneID]
-	m.mu.Unlock()
-	if !ok || d.State != devices.Running || m.inWindow(PhoneID) {
-		return false
-	}
+// Used says that somebody watches the phone, or did something on it from outside within the last while.
+func (m *Manager) Used(within time.Duration) bool {
 	m.act.Lock()
-	a, seen := m.activity[PhoneID]
-	if !seen {
-		a.last = now
-		m.activity[PhoneID] = a
-	}
-	m.act.Unlock()
-	n := 0
-	if leases != nil {
-		n = leases()
-	}
-	if !IdleExpired(p, a.last, a.viewers, n, now) {
-		return false
-	}
-	if err := m.Stop(ctx); err != nil {
-		m.log.Warn("idle device did not stop", "device", PhoneID)
-		return false
-	}
-	m.act.Lock()
-	delete(m.activity, PhoneID)
-	m.act.Unlock()
-	m.log.Info("idle device stopped", "device", PhoneID)
-	return true
+	defer m.act.Unlock()
+	a := m.activity[PhoneID]
+	return a.viewers > 0 || !a.last.IsZero() && m.now().Sub(a.last) < within
 }

@@ -1,0 +1,123 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"math"
+	"slices"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/home/host"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/upkeep"
+)
+
+const (
+	offEvery  = 15 * time.Minute
+	copyRoom  = 15 * time.Minute
+	usedSince = 5 * time.Minute
+
+	codeNoSpace = "no-space"
+	codeSlow    = "slow-start"
+)
+
+func (a *App) diskFree() (int64, error) {
+	_, free, err := host.OS{}.Statfs(a.Config.DataDir)
+	return int64(min(free, math.MaxInt64)), err
+}
+
+func (a *App) phoneGaveUp() {
+	if a.Notify == nil {
+		return
+	}
+	if err := a.Notify.Failed(context.Background(), notify.Failure{Sender: "Phone", Title: "The phone keeps stopping", Body: "It stopped by itself again and again within an hour, so Popcan no longer starts it. Open the phone's page to start it or to bring back a copy."}); err != nil {
+		a.Log.Warn("the owner was not told that the phone is left off", "err", err)
+	}
+}
+
+func (a *App) remindOff(ctx context.Context) {
+	err := a.Fleet.RemindOff(ctx, func(since time.Time) error {
+		_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{
+			Kind: inbox.KindInfo, Source: "system", Sender: "Phone", SenderKey: "system:phone", Title: "The phone is still off",
+			Body: "You turned it off on " + since.In(a.Settings.Location(ctx)).Format("2 January 2006, 15:04") + ". Until you turn it on, there are no notifications, codes or calls from its apps, and agents and tasks that need it fail.",
+		})
+		return err
+	})
+	if err != nil && ctx.Err() == nil {
+		a.Log.Warn("no reminder that the phone is off", "err", err)
+	}
+}
+
+func (a *App) watchOff(ctx context.Context) {
+	t := time.NewTicker(offEvery)
+	defer t.Stop()
+	for {
+		a.remindOff(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// phoneCalling says that an app on the phone rings or is in a call. A phone that does not answer counts as in one.
+func (a *App) phoneCalling(ctx context.Context) bool {
+	ctx, cancel := context.WithTimeout(ctx, dexoptCancel)
+	defer cancel()
+	var list []deviceapi.Notification
+	err := a.Fleet.Do(ctx, func(c *deviceapi.Client) (err error) {
+		list, err = c.Notifications(ctx)
+		return err
+	})
+	return err != nil || slices.ContainsFunc(list, func(n deviceapi.Notification) bool { return n.Category == "call" })
+}
+
+// upkeepPhoneCopy makes the weekly copy of a phone that works. A phone that is off or does not come up is left out, so
+// that the last good copy stays.
+func (a *App) upkeepPhoneCopy(ctx context.Context) (upkeep.Outcome, error) {
+	if a.Fleet == nil || a.Surfaces.Backups == nil {
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
+	}
+	due, err := a.Surfaces.Backups.WeeklyDue(ctx)
+	if err != nil {
+		return upkeep.Outcome{}, err
+	}
+	if !due {
+		return upkeep.Outcome{Status: upkeep.Nothing}, nil
+	}
+	if a.Fleet.Off(ctx) || !a.Fleet.Ready() {
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codePhoneOff}, nil
+	}
+	if err := a.Fleet.Room(ctx); errors.Is(err, fleet.ErrNoSpace) {
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSpace}, nil
+	} else if err != nil {
+		return upkeep.Outcome{}, err
+	}
+	defer a.holdForPhone()()
+	if !a.until(ctx, func() bool { return !a.phoneInUse() && !a.Fleet.Used(usedSince) && !a.phoneCalling(ctx) }) {
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
+	}
+	it, err := a.Surfaces.Backups.CreateWeekly(upkeep.Beyond(ctx))
+	switch {
+	case it.Status == "done" && errors.Is(err, fleet.ErrNotRunning):
+		return upkeep.Outcome{Code: codeSlow}, nil
+	case errors.Is(err, fleet.ErrNoSpace):
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSpace}, nil
+	}
+	return upkeep.Outcome{}, err
+}
+
+// holdForPhone keeps automations and installs back until the returned function is called.
+func (a *App) holdForPhone() func() {
+	release := a.Upkeep.Hold()
+	return func() {
+		release()
+		if a.Installs != nil {
+			a.Installs.Wake()
+		}
+	}
+}

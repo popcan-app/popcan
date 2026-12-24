@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -33,8 +32,10 @@ var (
 const (
 	idPrefix = "bk_"
 
-	SkippedRunning = "running"
-	SkippedFailed  = "failed"
+	triggerUpdate = "before-update"
+	triggerWeekly = "weekly"
+
+	weeklyEvery = 6 * 24 * time.Hour
 )
 
 type BackupDeviceSnapshot struct {
@@ -45,8 +46,7 @@ type BackupDeviceSnapshot struct {
 }
 
 type Devices interface {
-	// Snapshot takes the phone into a backup of the server, or answers why it is not in it.
-	Snapshot(ctx context.Context, backupID string) (snaps []BackupDeviceSnapshot, skipped string, err error)
+	// SnapshotPhone stops the phone for the copy. A copy beside an error is whole: only the phone is not back yet.
 	SnapshotPhone(ctx context.Context, backupID string) (BackupDeviceSnapshot, error)
 	Restore(ctx context.Context, snaps []BackupDeviceSnapshot) error
 	Drop(ctx context.Context, snaps []BackupDeviceSnapshot) error
@@ -56,7 +56,7 @@ type Devices interface {
 
 type BackupItem struct {
 	ID        string                 `json:"id"`
-	Trigger   string                 `json:"trigger" enum:"manual,schedule,before-update"`
+	Trigger   string                 `json:"trigger" enum:"manual,schedule,before-update,weekly"`
 	Status    string                 `json:"status" enum:"running,done,failed"`
 	Created   int64                  `json:"created"`
 	Finished  int64                  `json:"finished,omitempty"`
@@ -70,8 +70,6 @@ type BackupItem struct {
 	Encrypted bool                   `json:"encrypted"`
 	KeyID     string                 `json:"keyId,omitempty"`
 	Contents  []BackupContent        `json:"contents" doc:"What the skills declared for backups, with sizes, and what could not be taken"`
-	// PhoneSkipped is empty in backups from before the reason was kept.
-	PhoneSkipped string `json:"phoneSkipped,omitempty" enum:"running,failed" doc:"Why the phone is not in a backup of the server: it was running, or its snapshot failed"`
 }
 
 type BackupListResult struct {
@@ -90,6 +88,7 @@ type BackupStatus struct {
 	Running       bool                `json:"running"`
 	Pending       string              `json:"pendingRestore,omitempty"`
 	DevicesReady  bool                `json:"devicesReady"`
+	PhoneCopy     int64               `json:"phoneCopy,omitempty" doc:"When the newest whole copy of the phone was made; absent when there is none"`
 	Restoring     *BackupRestoreState `json:"restoring,omitempty"`
 	LastRestore   *BackupRestore      `json:"lastRestore,omitempty"`
 	EncryptKeyID  string              `json:"encryptKeyId,omitempty"`
@@ -176,7 +175,7 @@ func (s *Service) Create(ctx context.Context, trigger string) (BackupItem, error
 	if trigger != "manual" && trigger != "schedule" {
 		return BackupItem{}, ErrInvalid
 	}
-	devs, err := s.begin()
+	_, err := s.begin()
 	if err != nil {
 		return BackupItem{}, err
 	}
@@ -195,7 +194,7 @@ func (s *Service) Create(ctx context.Context, trigger string) (BackupItem, error
 	if err := s.q.BackupInsert(ctx, db.BackupInsertParams{ID: id, Trigger: trigger, CreatedAt: at.UnixMilli(), KeyID: keyID}); err != nil {
 		return BackupItem{}, err
 	}
-	m, size, err := s.write(ctx, id, trigger, at, devs, pub)
+	m, size, err := s.write(ctx, id, trigger, at, pub)
 	if err != nil {
 		code := "failed"
 		if errors.Is(err, ErrTooLarge) {
@@ -242,6 +241,38 @@ func (s *Service) CreatePhone(ctx context.Context, label string) (BackupItem, er
 	if !ValidLabel(label) {
 		return BackupItem{}, ErrInvalid
 	}
+	return s.copyPhone(ctx, triggerUpdate, label)
+}
+
+// WeeklyDue says that the last weekly copy of the phone is six days old, or that there is none.
+func (s *Service) WeeklyDue(ctx context.Context) (bool, error) {
+	last, err := s.q.BackupWeekly(ctx)
+	if err != nil || len(last) == 0 {
+		return err == nil, err
+	}
+	return s.now().Sub(time.UnixMilli(last[0].CreatedAt)) >= weeklyEvery, nil
+}
+
+// CreateWeekly copies the phone and then drops the weekly copies before it, except pinned ones.
+func (s *Service) CreateWeekly(ctx context.Context) (BackupItem, error) {
+	it, err := s.copyPhone(ctx, triggerWeekly, "")
+	if it.Status != "done" {
+		return it, err
+	}
+	old, lerr := s.q.BackupWeekly(ctx)
+	if lerr != nil {
+		return it, errors.Join(err, lerr)
+	}
+	for _, r := range old {
+		if r.ID != it.ID && r.Pinned == 0 {
+			err = errors.Join(err, s.drop(ctx, toItem(r)))
+		}
+	}
+	return it, err
+}
+
+// copyPhone answers a finished copy also beside an error, when the phone did not come back in time.
+func (s *Service) copyPhone(ctx context.Context, trigger, label string) (BackupItem, error) {
 	devs, err := s.begin()
 	if err != nil {
 		return BackupItem{}, err
@@ -251,15 +282,16 @@ func (s *Service) CreatePhone(ctx context.Context, label string) (BackupItem, er
 		return BackupItem{}, ErrInvalid
 	}
 	id := ids.New(idPrefix)
-	if err := s.q.BackupInsert(ctx, db.BackupInsertParams{ID: id, Trigger: "before-update", CreatedAt: s.now().UnixMilli(), Device: fleet.PhoneID, Label: label}); err != nil {
+	if err := s.q.BackupInsert(ctx, db.BackupInsertParams{ID: id, Trigger: trigger, CreatedAt: s.now().UnixMilli(), Device: fleet.PhoneID, Label: label}); err != nil {
 		return BackupItem{}, err
 	}
-	snap, err := devs.SnapshotPhone(ctx, id)
-	if err != nil {
-		if _, ferr := s.fail(ctx, id, "failed"); ferr != nil {
-			return BackupItem{}, ferr
+	snap, late := devs.SnapshotPhone(ctx, id)
+	ctx = context.WithoutCancel(ctx)
+	if snap.Ref == "" {
+		if _, err := s.fail(ctx, id, "failed"); err != nil {
+			return BackupItem{}, err
 		}
-		return BackupItem{}, err
+		return BackupItem{}, late
 	}
 	if snap.Device == "" {
 		snap.Device = fleet.PhoneID
@@ -269,12 +301,13 @@ func (s *Service) CreatePhone(ctx context.Context, label string) (BackupItem, er
 		return BackupItem{}, err
 	}
 	if s.finished != nil {
-		s.finished(context.WithoutCancel(ctx), id)
+		s.finished(ctx, id)
 	}
-	return s.Get(ctx, id)
+	it, err := s.Get(ctx, id)
+	return it, errors.Join(late, err)
 }
 
-func (s *Service) write(ctx context.Context, id, trigger string, at time.Time, devs Devices, pub *PublicKey) (Manifest, int64, error) {
+func (s *Service) write(ctx context.Context, id, trigger string, at time.Time, pub *PublicKey) (Manifest, int64, error) {
 	if err := os.MkdirAll(s.dir(), 0o700); err != nil {
 		return Manifest{}, 0, err
 	}
@@ -326,17 +359,6 @@ func (s *Service) write(ctx context.Context, id, trigger string, at time.Time, d
 		return Manifest{}, 0, err
 	}
 	m.Parts, m.Contents, m.Apps = append(m.Parts, more.parts()...), more.contents, more.apps
-	if devs != nil {
-		snaps, skipped, err := devs.Snapshot(ctx, id)
-		if err != nil {
-			return Manifest{}, 0, err
-		}
-		slices.SortFunc(snaps, func(a, b BackupDeviceSnapshot) int { return compare(a.Device, b.Device) })
-		m.Devices, m.PhoneSkipped = snaps, skipped
-		if len(snaps) > 0 {
-			m.Parts = append(m.Parts, "devices")
-		}
-	}
 	mb, _ := json.Marshal(m)
 	if err := w.addBytes(nameManifest, mb); err != nil {
 		return Manifest{}, 0, err
@@ -364,18 +386,8 @@ func (s *Service) write(ctx context.Context, id, trigger string, at time.Time, d
 	return m, st.Size(), nil
 }
 
-func compare(a, b string) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
-}
-
 func toItem(r db.Backup) BackupItem {
-	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []BackupDeviceSnapshot{}, PhoneOnly: r.Device != "", Label: r.Label, Pinned: r.Pinned == 1, Encrypted: r.KeyID != "", KeyID: r.KeyID, PhoneSkipped: r.PhoneSkipped}
+	it := BackupItem{ID: r.ID, Trigger: r.Trigger, Status: r.Status, Created: r.CreatedAt / 1000, Finished: r.FinishedAt / 1000, Size: r.Size, Error: r.Error, Parts: []string{}, Devices: []BackupDeviceSnapshot{}, PhoneOnly: r.Device != "", Label: r.Label, Pinned: r.Pinned == 1, Encrypted: r.KeyID != "", KeyID: r.KeyID}
 	_ = json.Unmarshal([]byte(r.Parts), &it.Parts)
 	_ = json.Unmarshal([]byte(r.Devices), &it.Devices)
 	it.Contents = decodeContents(r.Contents)
@@ -563,6 +575,9 @@ func (s *Service) Status(ctx context.Context, spec string, keep int) BackupStatu
 	}
 	if t, err := s.q.BackupTotals(ctx); err == nil {
 		st.Count, st.Bytes = int(t.N), t.Bytes
+	}
+	if at, err := s.q.BackupLastPhone(ctx); err == nil {
+		st.PhoneCopy = at / 1000
 	}
 	if last, err := s.q.BackupLast(ctx); err == nil && len(last) == 1 {
 		it := toItem(last[0])

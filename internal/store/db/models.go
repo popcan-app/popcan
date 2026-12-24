@@ -249,21 +249,20 @@ type Audit struct {
 }
 
 type Backup struct {
-	ID           string
-	Trigger      string
-	Status       string
-	CreatedAt    int64
-	FinishedAt   int64
-	Size         int64
-	Parts        string
-	Devices      string
-	Error        string
-	Pinned       int64
-	Device       string
-	Label        string
-	KeyID        string
-	Contents     string
-	PhoneSkipped string
+	ID         string
+	Trigger    string
+	Status     string
+	CreatedAt  int64
+	FinishedAt int64
+	Size       int64
+	Parts      string
+	Devices    string
+	Error      string
+	Pinned     int64
+	Device     string
+	Label      string
+	KeyID      string
+	Contents   string
 }
 
 type BackupKey struct {
@@ -439,18 +438,20 @@ type DdnsName struct {
 }
 
 type Device struct {
-	ID           string
-	Name         string
-	Kind         string
-	State        string
-	CpuMillis    int64
-	MemoryMib    int64
-	Identity     string
-	SidecarToken string
-	CreatedAt    int64
-	UpdatedAt    int64
-	PeerUid      sql.NullInt64
-	Maintenance  string
+	ID            string
+	Name          string
+	Kind          string
+	State         string
+	CpuMillis     int64
+	MemoryMib     int64
+	Identity      string
+	SidecarToken  string
+	CreatedAt     int64
+	UpdatedAt     int64
+	PeerUid       sql.NullInt64
+	Maintenance   string
+	OffAt         int64
+	OffRemindedAt int64
 }
 
 type DeviceCa struct {
@@ -482,15 +483,11 @@ type DevicePackage struct {
 
 type DevicePref struct {
 	DeviceID         string
-	Mode             string
-	IdleMinutes      int64
 	KeyboardMode     string
 	Camera           string
 	CameraMode       string
 	UpdatedAt        int64
 	GrantPermissions string
-	WakeForPush      string
-	WakeMinutes      int64
 }
 
 type DnsDaily struct {

@@ -36,6 +36,16 @@ describe("service time", () => {
     expect(resultKey({ job: "phoneImage", status: "skipped", code: "busy" })?.key).toBe("settings.upkeep.result.busy")
   })
 
+  test("the weekly copy of the phone has its own words", () => {
+    expect(jobKey("phoneCopy")).toBe("settings.upkeep.job.phoneCopy")
+    const cases = [
+      { status: "done", code: undefined, want: "settings.upkeep.result.phoneCopy" },
+      { status: "done", code: "slow-start", want: "settings.upkeep.result.slowStart" },
+      { status: "skipped", code: "no-space", want: "settings.upkeep.result.noSpace" },
+    ] as const
+    for (const c of cases) expect(resultKey({ job: "phoneCopy", ...c })?.key).toBe(c.want)
+  })
+
   test("only the clean-up counts bytes", () => {
     expect(resultKey({ job: "cleanup", status: "done", count: 10 })).toEqual({
       key: "settings.upkeep.result.cleanup",

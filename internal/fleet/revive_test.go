@@ -113,7 +113,7 @@ func TestDeadSidecarIsStartedAgain(t *testing.T) {
 	}
 }
 
-func TestReviveBacksOff(t *testing.T) {
+func TestReviveBacksOffAndGivesUp(t *testing.T) {
 	m, p, c, _ := halfEnv(t)
 	ctx := context.Background()
 	p.set(true, true)
@@ -122,7 +122,7 @@ func TestReviveBacksOff(t *testing.T) {
 		m.reviving.Wait()
 		c.add(10 * time.Second)
 	}
-	if n := p.count() - 1; n < 10 || n > 18 {
+	if n := p.count() - 1; n != reviveTries {
 		t.Fatal("tries in an hour:", n)
 	}
 }

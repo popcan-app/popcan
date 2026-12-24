@@ -1615,10 +1615,11 @@
             "format": "int64",
             "type": "integer"
           },
-          "asleep": {
+          "connected": {
             "type": "boolean"
           },
-          "connected": {
+          "off": {
+            "description": "The owner turned it off, and only the owner turns it on",
             "type": "boolean"
           },
           "state": {
@@ -1639,7 +1640,7 @@
         "required": [
           "state",
           "connected",
-          "asleep"
+          "off"
         ],
         "type": "object"
       },
@@ -2574,14 +2575,6 @@
             "description": "Set for a backup of the phone only; its snapshot is the only part",
             "type": "boolean"
           },
-          "phoneSkipped": {
-            "description": "Why the phone is not in a backup of the server: it was running, or its snapshot failed",
-            "enum": [
-              "running",
-              "failed"
-            ],
-            "type": "string"
-          },
           "pinned": {
             "type": "boolean"
           },
@@ -2601,7 +2594,8 @@
             "enum": [
               "manual",
               "schedule",
-              "before-update"
+              "before-update",
+              "weekly"
             ],
             "type": "string"
           }
@@ -2748,6 +2742,11 @@
           },
           "pendingRestore": {
             "type": "string"
+          },
+          "phoneCopy": {
+            "description": "When the newest whole copy of the phone was made; absent when there is none",
+            "format": "int64",
+            "type": "integer"
           },
           "restoring": {
             "$ref": "#/components/schemas/BackupRestoreState"
@@ -5524,6 +5523,10 @@
             },
             "type": "array"
           },
+          "gaveUp": {
+            "description": "The phone kept stopping by itself, and Popcan no longer starts it",
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -5547,8 +5550,17 @@
             ],
             "type": "string"
           },
+          "lastWork": {
+            "$ref": "#/components/schemas/PhoneWorkEnd",
+            "description": "How the last copy or restore ended that was started here"
+          },
           "name": {
             "type": "string"
+          },
+          "offSince": {
+            "description": "Unix time the owner turned the phone off; absent while it is wanted on",
+            "format": "int64",
+            "type": "integer"
           },
           "ready": {
             "type": "boolean"
@@ -5565,6 +5577,10 @@
               "missing"
             ],
             "type": "string"
+          },
+          "work": {
+            "$ref": "#/components/schemas/PhoneWork",
+            "description": "What Popcan does with the phone now; it goes on without the page"
           }
         },
         "required": [
@@ -6787,55 +6803,20 @@
             ],
             "type": "string"
           },
-          "idleMinutes": {
-            "format": "int64",
-            "type": "integer"
-          },
           "keyboardMode": {
             "enum": [
               "device",
               "passthrough"
             ],
             "type": "string"
-          },
-          "mode": {
-            "enum": [
-              "eco",
-              "always-on",
-              "on-demand"
-            ],
-            "type": "string"
-          },
-          "wake": {
-            "$ref": "#/components/schemas/DeviceWakeStatus"
-          },
-          "wakeForPush": {
-            "description": "How often a stopped eco or on-demand device starts for a while so its apps receive what arrived while it slept",
-            "enum": [
-              "off",
-              "every15",
-              "every30",
-              "every60"
-            ],
-            "type": "string"
-          },
-          "wakeMinutes": {
-            "description": "Minutes a device woken for notifications stays up after it is ready",
-            "format": "int64",
-            "type": "integer"
           }
         },
         "required": [
-          "mode",
-          "idleMinutes",
           "keyboardMode",
           "camera",
           "cameraMode",
           "forwardNotifications",
-          "grantPermissions",
-          "wakeForPush",
-          "wakeMinutes",
-          "wake"
+          "grantPermissions"
         ],
         "type": "object"
       },
@@ -6871,41 +6852,12 @@
             ],
             "type": "string"
           },
-          "idleMinutes": {
-            "format": "int64",
-            "maximum": 1440,
-            "minimum": 0,
-            "type": "integer"
-          },
           "keyboardMode": {
             "enum": [
               "device",
               "passthrough"
             ],
             "type": "string"
-          },
-          "mode": {
-            "enum": [
-              "eco",
-              "always-on",
-              "on-demand"
-            ],
-            "type": "string"
-          },
-          "wakeForPush": {
-            "enum": [
-              "off",
-              "every15",
-              "every30",
-              "every60"
-            ],
-            "type": "string"
-          },
-          "wakeMinutes": {
-            "format": "int64",
-            "maximum": 30,
-            "minimum": 1,
-            "type": "integer"
           }
         },
         "type": "object"
@@ -7223,35 +7175,6 @@
         "required": [
           "windows",
           "truncated"
-        ],
-        "type": "object"
-      },
-      "DeviceWakeStatus": {
-        "additionalProperties": false,
-        "properties": {
-          "active": {
-            "description": "A wake window is open now",
-            "type": "boolean"
-          },
-          "lastAt": {
-            "description": "Unix time the last wake window ended",
-            "format": "int64",
-            "type": "integer"
-          },
-          "lastNotes": {
-            "description": "Notifications that arrived in the last wake window",
-            "format": "int64",
-            "type": "integer"
-          },
-          "nextAt": {
-            "description": "Unix time the device starts next for notifications",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "active",
-          "lastNotes"
         ],
         "type": "object"
       },
@@ -10700,8 +10623,8 @@
           "details": {
             "type": "string"
           },
-          "deviceAsleep": {
-            "description": "The phone is stopped; a reply or action starts it first",
+          "deviceOff": {
+            "description": "The owner turned the phone off; replies and actions need it on",
             "type": "boolean"
           },
           "expiresAt": {
@@ -15128,6 +15051,58 @@
           "frame",
           "tree",
           "links"
+        ],
+        "type": "object"
+      },
+      "PhoneWork": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "copy",
+              "restore",
+              "update",
+              "restart"
+            ],
+            "type": "string"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "started"
+        ],
+        "type": "object"
+      },
+      "PhoneWorkEnd": {
+        "additionalProperties": false,
+        "properties": {
+          "ended": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "enum": [
+              "failed"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "copy",
+              "restore",
+              "update",
+              "restart"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ended"
         ],
         "type": "object"
       },
@@ -32588,7 +32563,7 @@
             ]
           }
         ],
-        "summary": "Change the mode, idle timeout, wake for notifications, keyboard, camera, notification and permission settings of the phone",
+        "summary": "Change the keyboard, camera, notification and permission settings of the phone",
         "tags": [
           "Devices"
         ]
@@ -32826,7 +32801,7 @@
             ]
           }
         ],
-        "summary": "Restart the phone",
+        "summary": "Restart the phone; refused while the owner has it turned off",
         "tags": [
           "Devices"
         ]
@@ -32936,7 +32911,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeviceSnapshot"
+                  "$ref": "#/components/schemas/Device"
                 }
               }
             },
@@ -32963,7 +32938,7 @@
             ]
           }
         ],
-        "summary": "Snapshot the stopped phone",
+        "summary": "Start a copy of the phone in the background; the phone stops for it and comes back, and work and lastWork of the phone say how it goes (owner session only)",
         "tags": [
           "Devices"
         ]
@@ -33029,8 +33004,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            },
+            "description": "OK"
           },
           "default": {
             "content": {
@@ -33053,7 +33035,7 @@
             ]
           }
         ],
-        "summary": "Restore the stopped phone from a snapshot (owner session only)",
+        "summary": "Start putting a snapshot back in the background, as with a copy (owner session only)",
         "tags": [
           "Devices"
         ]
@@ -33094,7 +33076,7 @@
             ]
           }
         ],
-        "summary": "Start the phone",
+        "summary": "Turn on the phone (owner session only)",
         "tags": [
           "Devices"
         ]

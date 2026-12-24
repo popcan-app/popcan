@@ -48,6 +48,10 @@ type Device struct {
 	Connected bool              `json:"connected"`
 	Ready     bool              `json:"ready"`
 	Features  []string          `json:"features"`
+	OffSince  int64             `json:"offSince,omitempty" doc:"Unix time the owner turned the phone off; absent while it is wanted on"`
+	GaveUp    bool              `json:"gaveUp,omitempty" doc:"The phone kept stopping by itself, and Popcan no longer starts it"`
+	Work      *PhoneWork        `json:"work,omitempty" doc:"What Popcan does with the phone now; it goes on without the page"`
+	LastWork  *PhoneWorkEnd     `json:"lastWork,omitempty" doc:"How the last copy or restore ended that was started here"`
 }
 
 type Options struct {
@@ -58,6 +62,10 @@ type Options struct {
 	Log      *slog.Logger
 	Dial     func(endpoint, token string) (*sidecar.Client, error)
 	Pool     PoolLimits
+	// Free answers the free bytes of the disk the phone is on; nil skips the check before a copy.
+	Free func() (int64, error)
+	// GaveUp is told once when the phone stopped by itself too often to be started again.
+	GaveUp func()
 }
 
 type PoolLimits struct {
@@ -89,8 +97,16 @@ type Manager struct {
 	revived  map[string]revival
 	checked  map[string]revival
 	finished revival
+	downs    []time.Time
+	gaveUp   bool
+	onGaveUp func()
 	reviving sync.WaitGroup
-	wake     *wakeState
+	free     func() (int64, error)
+	work     *PhoneWork
+	lastWork *PhoneWorkEnd
+	life     context.Context //nolint:containedctx // it ends the work of the background when the manager closes
+	stopJobs context.CancelFunc
+	jobs     sync.WaitGroup
 	ensureMu sync.Mutex
 	resumed  atomic.Bool
 	// unchecked is true after a failed check of the boot, which resume reads and writes under the phone's lock.
@@ -119,7 +135,8 @@ func New(o Options) *Manager {
 	if o.Pool.EventsBuf <= 0 {
 		o.Pool.EventsBuf = 64
 	}
-	return &Manager{p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}, wake: newWakeState()}
+	life, stop := context.WithCancel(context.Background())
+	return &Manager{life: life, stopJobs: stop, free: o.Free, onGaveUp: o.GaveUp, p: o.Provider, q: o.Queries, now: o.Now, rnd: o.Rand, log: o.Log, dial: o.Dial, lim: o.Pool, tick: 10 * time.Second, conns: map[string]*conn{}, cache: map[string]devices.Device{}, activity: map[string]activity{}, revived: map[string]revival{}, checked: map[string]revival{}}
 }
 
 func (m *Manager) newToken() (string, error) {
@@ -196,7 +213,7 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 	out := Device{
 		ID: r.ID, Name: r.Name, Kind: devices.Phone, State: state, Desired: r.State,
 		Resources: devices.Resources{CPUMillis: int(r.CpuMillis), MemoryMiB: int(r.MemoryMib)},
-		Identity:  map[string]string{}, Created: time.Unix(r.CreatedAt, 0).UTC(), Features: []string{},
+		Identity:  map[string]string{}, Created: time.Unix(r.CreatedAt, 0).UTC(), Features: []string{}, OffSince: r.OffAt,
 	}
 	_ = json.Unmarshal([]byte(r.Identity), &out.Identity)
 	if d != nil {
@@ -213,6 +230,7 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 		out.Connected, out.Features = c.status()
 		out.Ready = c.isReady()
 	}
+	out.GaveUp, out.Work, out.LastWork = m.gaveUp, m.work, m.lastWork
 	m.mu.Unlock()
 	return out
 }
@@ -307,6 +325,7 @@ func (m *Manager) Start(ctx context.Context) error {
 	if err := m.ensureContainer(ctx, r); err != nil {
 		return err
 	}
+	m.fresh()
 	if err := m.turnOn(ctx, r); err != nil {
 		return err
 	}
@@ -344,16 +363,17 @@ func (m *Manager) Stop(ctx context.Context) error {
 }
 
 func (m *Manager) Restart(ctx context.Context) error {
-	if _, err := m.row(ctx); err != nil {
-		return err
-	}
-	release, err := m.claim()
+	release, err := m.claim(WorkRestart)
 	if err != nil {
 		return err
 	}
 	defer release()
-	if err := m.setDesired(ctx, desiredRunning); err != nil {
+	r, err := m.row(ctx)
+	if err != nil {
 		return err
+	}
+	if r.State != desiredRunning {
+		return ErrOff
 	}
 	if err := m.halt(ctx); err != nil {
 		return err
@@ -709,6 +729,7 @@ func (m *Manager) closeAll() {
 }
 
 func (m *Manager) Close() error {
+	m.endJobs()
 	m.closeAll()
 	return nil
 }

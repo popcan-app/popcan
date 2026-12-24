@@ -78,7 +78,7 @@ func TestPrefs(t *testing.T) {
 	base := "/api/v1/device/prefs"
 	var p Prefs
 	e.json(http.MethodGet, base, "", http.StatusOK, &p)
-	if p.Mode != fleet.ModeAlwaysOn || p.KeyboardMode != "device" || !p.ForwardNotifications || p.CameraMode != "test-card" || p.WakeForPush != fleet.WakeEvery30 || p.WakeMinutes != 3 || p.Wake.Active {
+	if p.KeyboardMode != "device" || !p.ForwardNotifications || p.CameraMode != "test-card" {
 		t.Fatalf("defaults %+v", p)
 	}
 	for _, tc := range []struct {
@@ -86,25 +86,18 @@ func TestPrefs(t *testing.T) {
 		body string
 		want int
 	}{
-		{"mode and idle", `{"mode":"on-demand","idleMinutes":15}`, http.StatusOK},
 		{"keyboard passthrough", `{"keyboardMode":"passthrough"}`, http.StatusOK},
 		{"notifications off", `{"forwardNotifications":false}`, http.StatusOK},
 		{"camera", `{"camera":"front","cameraMode":"none"}`, http.StatusOK},
-		{"wake every hour for five minutes", `{"wakeForPush":"every60","wakeMinutes":5}`, http.StatusOK},
-		{"unknown wake interval", `{"wakeForPush":"every5"}`, http.StatusUnprocessableEntity},
-		{"wake window too long", `{"wakeMinutes":45}`, http.StatusUnprocessableEntity},
-		{"unknown mode", `{"mode":"turbo"}`, http.StatusUnprocessableEntity},
-		{"idle too long", `{"idleMinutes":100000}`, http.StatusUnprocessableEntity},
-		{"negative idle", `{"idleMinutes":-5}`, http.StatusUnprocessableEntity},
 		{"bad keyboard", `{"keyboardMode":"raw"}`, http.StatusUnprocessableEntity},
-		{"malformed", `{"mode":`, http.StatusBadRequest},
+		{"malformed", `{"camera":`, http.StatusBadRequest},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e.json(http.MethodPatch, base, tc.body, tc.want, nil)
 		})
 	}
 	e.json(http.MethodGet, base, "", http.StatusOK, &p)
-	want := Prefs{Mode: fleet.ModeOnDemand, IdleMinutes: 15, KeyboardMode: "passthrough", Camera: "front", CameraMode: "none", WakeForPush: fleet.WakeEvery60, WakeMinutes: 5, GrantPermissions: "default"}
+	want := Prefs{KeyboardMode: "passthrough", Camera: "front", CameraMode: "none", GrantPermissions: "default"}
 	if p != want {
 		t.Fatalf("stored %+v", p)
 	}
@@ -264,7 +257,7 @@ func TestInspectorScopes(t *testing.T) {
 	}
 	e.Token = tok
 	for _, c := range []struct{ method, path, body string }{
-		{http.MethodPatch, "/prefs", `{"mode":"eco"}`},
+		{http.MethodPatch, "/prefs", `{"camera":"front"}`},
 		{http.MethodPost, "/camera", `{"camera":"back","source":"bars"}`},
 		{http.MethodPost, "/image/update", ""},
 	} {

@@ -1,6 +1,7 @@
 import {
   AddWidgetTile,
   Button,
+  Callout,
   CountBadge,
   Dialog,
   DialogContent,
@@ -60,6 +61,9 @@ import {
 import { useState, useSyncExternalStore } from "react"
 import {
   calendarRange,
+  deviceGet,
+  deviceRestart,
+  deviceStart,
   homeLayoutPut,
   homeLayoutReset,
   homeServer,
@@ -76,6 +80,7 @@ import {
 } from "../api/api.gen"
 import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { ErrorLine, useAct } from "../lib/act"
 import { ActionDialog } from "../lib/action-dialog"
 import { bytes, clock } from "../lib/format"
 import { layoutOf, moveWidget } from "../lib/home-layout"
@@ -594,6 +599,32 @@ function Server() {
   )
 }
 
+function PhoneOff() {
+  const q = useQuery("device", () => deviceGet(), 30_000)
+  const { busy, error, act } = useAct(q.reload)
+  const d = q.data
+  if (!d || d.work || !(d.offSince || d.gaveUp)) return null
+  return (
+    <Callout
+      role="status"
+      tone={d.gaveUp ? "danger" : "neutral"}
+      title={t(d.gaveUp ? "apps.phone.gaveUp" : "home.phone.off")}
+      actions={
+        <Button
+          size="sm"
+          loading={busy === "start"}
+          onClick={() => act("start", () => (d.state === "failed" ? deviceRestart() : deviceStart()))}
+        >
+          {t("apps.phone.start")}
+        </Button>
+      }
+    >
+      {t(d.gaveUp ? "apps.phone.gaveUpText" : "home.phone.offText")}
+      <ErrorLine text={error} />
+    </Callout>
+  )
+}
+
 export function Today({ now }: { now: number }) {
   const start = dayStart(dayOf(now, zone), zone)
   const from = Math.floor(start / 1000)
@@ -809,6 +840,7 @@ export default function Page() {
     >
       <div className="grid min-w-0 gap-4.5 px-4.5 py-4">
         <Summary />
+        <PhoneOff />
         <div className="grid min-w-0 items-start gap-4.5 xl:grid-cols-[minmax(0,1fr)_21.25rem]">
           <section aria-labelledby="home-widgets" className="grid min-w-0 gap-2">
             <SectionHeading

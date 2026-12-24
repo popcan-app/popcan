@@ -27,6 +27,7 @@ const jobLabel: Record<string, MessageKey> = {
   cleanup: "settings.upkeep.job.cleanup",
   blocklists: "settings.upkeep.job.blocklists",
   phoneImage: "settings.upkeep.job.phoneImage",
+  phoneCopy: "settings.upkeep.job.phoneCopy",
 }
 
 const doneLabel: Record<string, MessageKey> = {
@@ -35,6 +36,7 @@ const doneLabel: Record<string, MessageKey> = {
   cleanup: "settings.upkeep.result.cleanup",
   blocklists: "settings.upkeep.result.blocklists",
   phoneImage: "settings.upkeep.result.phoneImage",
+  phoneCopy: "settings.upkeep.result.phoneCopy",
 }
 
 const codeLabel: Record<string, MessageKey> = {
@@ -45,6 +47,8 @@ const codeLabel: Record<string, MessageKey> = {
   unsupported: "settings.upkeep.result.unsupported",
   "phone-off": "settings.upkeep.result.phoneOff",
   busy: "settings.upkeep.result.busy",
+  "no-space": "settings.upkeep.result.noSpace",
+  "slow-start": "settings.upkeep.result.slowStart",
 }
 
 export const statusLabel: Record<"done" | "nothing" | "skipped" | "failed" | "late", MessageKey> = {

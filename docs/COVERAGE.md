@@ -230,8 +230,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Browser: open an address in the display's Chromium window, reopened when it goes, and close it (not in the design) | /apps/phone/:part | devices-browser-open, devices-browser-close | done |
 | panel: The phone: start, turn off, what is wrong, software update with a saved copy, camera picture, place and details (not in the design) | /apps/phone | device-get, device-start, device-stop, devices-image-update, devices-camera-set, devices-settings | done |
 | panel: What new apps may do: permissions without asking, the exceptions and special access, owner only (was Settings, not in the design) | /apps/phone/:part | settings-list, settings-put, devices-prefs-update | done |
-| panel: Notifications while asleep: wake interval, window length, next and last check (not in the design) | /apps/phone | devices-prefs-get, devices-prefs-update | done |
-| panel: Power mode and when the phone falls asleep (not in the design) | /apps/phone | devices-prefs-get, devices-prefs-update | done |
+| panel: Line on Home while the phone is off or keeps stopping (not in the design) | / | device-get, device-start, device-restart | done |
+| panel: Weekly copy of the phone and the time of the last copy (not in the design) | /backups | backups-status, backups-list | done |
 | panel: Android home screen: take over and give back, screens, new and closed screen, sound, keyboard, uninstall (not in the design) | /apps/phone/:part | slots-get, slots-action, slots-presence, devices-displays-list, devices-displays-create, devices-displays-remove, devices-packages-uninstall | done |
 | panel: Notifications on the phone: open, dismiss, whether they go to Inbox (not in the design) | /apps/phone/:part | devices-notifications-list, devices-notifications-open, devices-notifications-dismiss, devices-prefs-update | done |
 | panel: Google and Popcan Store: switches, what the phone says, accepted version and date, the agreement to read again (not in the design) | /apps/phone/:part | agreements-get, agreements-decide | done |

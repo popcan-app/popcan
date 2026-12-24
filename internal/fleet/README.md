@@ -11,17 +11,26 @@ The phone manager of `popcan server`. It keeps the single-phone row (`PhoneID = 
 - A phone found stopped while its desired state is `running` ended by itself, whatever its exit code: `Get` reports `failed` (from the moment `Run` has taken the phone up once, so a reboot of the host is no failure). `Stop` stores the desired state before it stops, and puts it back when the provider fails.
 - `Restart`, `Paused`, `UpdateImage` and the copies never change the desired state (DECISIONS 262). One of the first three runs at a time, another gets `ErrState`. `Start` and `Stop` meanwhile only store what the owner wants, which is followed at the end. During an image update that includes the check of the new image, so turning the phone off then does not look like a bad image. Work on data or the image stands in `devices.maintenance` while it runs; `Run` finishes what a server that ended left there before it starts the phone, at most three tries with a growing delay.
 - Before each start the sidecar gets the token of the row through `devices.TokenWriter`.
-- When the provider reports `starting` (Android up, sidecar down), `stopped` or `failed` while desired state is `running` and no maintenance runs, `Run` starts it again in the background with exponential backoff (10 s to 5 min; resets after 10 min up).
+- When the provider reports `starting` (Android up, sidecar down), `stopped` or `failed` while desired state is `running` and no maintenance runs, `Run` starts it again in the background with exponential backoff (10 s to 5 min; resets after 10 min up). After five starts within an hour it gives up, says so once (`Options.GaveUp`, `Device.gaveUp`) and leaves the phone `failed` until the owner starts or restarts it. The count is in memory.
 - `UpdateImage` stops the phone, takes the snapshot "Before image update", recreates it on the new image and waits for it to be ready; when it is not, the data and the old image come back. Once the new image runs healthy, the old image is removed right away through `devices.ImageRemover` (left alone while any container uses it) and older "Before image update" snapshots go, so updates keep one full copy of the data, not one per update; snapshots the owner made stay, since `CreateSnapshot` refuses that name to the owner (`ErrInvalid`).
 - With a `devices.SidecarUpdater` provider, the running phone's sidecar is checked on first reconcile and every 10 min thereafter.
 - Connection pool: one dedicated events connection reconnecting with 0.5 s–30 s backoff, plus pooled request connections (`PoolLimits.Open` default 8, `Idle` default 4) and up to 32 event subscribers (`EventsBuf` default 64). Reconnects emit `fleet.reconnected`.
 - `peer_uid` is pinned on first connection when `hello.uid` matches the sidecar-observed uid; `isolation` / `isolationSubnets` rules are re-applied on connect.
 - `Socket(ctx, name)` opens a sidecar socket (`screen`, `files`, `logs`, `appdata`) bounded at 6 concurrent streams (`sidecar.ErrBusy`).
 
-## Sleep and wake
+## On and off
 
-- `Touch` and `Watch` track panel/lease activity (`Viewers` counts open watches, `Ready` says the device API answers); `SleepIdle` stops the phone in `eco` or `on-demand` mode after `IdleMinutes`.
-- `WakeForPush` wakes the phone on schedule (`WakeOff`, `WakeEvery15`, `WakeEvery30`, `WakeEvery60`) while asleep and stops it after quiet notification windows unless held (`Hold`) or leased. `Asleep` checks desired and cached state without a provider call.
+- The phone stays on (DECISIONS 274). Only `Start` and `Stop` change that, and `Stop` notes since when it is off (`devices.off_at`). `Restart` of a phone the owner turned off is `ErrOff`. `Off` tells it without a provider call, `WaitReady` waits for the device API and starts nothing.
+- `RemindOff` tells once after a day off, then every week.
+- `Used(within)` says whether somebody watched or touched the phone lately (`Touch`, `Watch`, `Viewers`).
+
+## Copies as work of the server
+
+- `StartCopy` and `StartRestore` answer at once and go on without the caller: stop, copy, start. `Device.work` names what runs and `Device.lastWork` how the last one ended. `Close` waits for them; what a server that ended left is finished from `devices.maintenance`.
+- `Room` refuses a copy with `ErrNoSpace` before the phone stops, unless the size of the phone's data, a tenth more and 1 GiB are free. Without `Options.Free` or a known size it refuses nothing.
+
+## Connections
+
 - `Apart` gives a connection of its own for calls that wait long, at most 4 at once, so that nothing waits behind them on the shared one.
 
 ## Tests

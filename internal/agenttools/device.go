@@ -36,7 +36,7 @@ type Profile struct {
 
 type DeviceStatus struct {
 	State    string    `json:"state"`
-	Asleep   bool      `json:"asleep,omitempty"`
+	Off      bool      `json:"off,omitempty"`
 	Displays []Display `json:"displays"`
 	Features []string  `json:"features,omitempty"`
 	Profiles []Profile `json:"profiles,omitempty"`

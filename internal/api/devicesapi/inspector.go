@@ -26,35 +26,19 @@ const (
 )
 
 type Prefs struct {
-	Mode                 fleet.Mode `json:"mode" enum:"eco,always-on,on-demand"`
-	IdleMinutes          int        `json:"idleMinutes"`
-	KeyboardMode         string     `json:"keyboardMode" enum:"device,passthrough"`
-	Camera               string     `json:"camera" enum:"back,front,both"`
-	CameraMode           string     `json:"cameraMode" enum:"test-card,none,file,live"`
-	ForwardNotifications bool       `json:"forwardNotifications" doc:"Whether this device's app notifications reach the Inbox"`
-	GrantPermissions     string     `json:"grantPermissions" enum:"default,all,off" doc:"Whether Popcan grants this device's apps the permissions they ask for: as the server's apps.grantAll, always or never"`
-	WakeForPush          fleet.Wake `json:"wakeForPush" enum:"off,every15,every30,every60" doc:"How often a stopped eco or on-demand device starts for a while so its apps receive what arrived while it slept"`
-	WakeMinutes          int        `json:"wakeMinutes" doc:"Minutes a device woken for notifications stays up after it is ready"`
-	Wake                 WakeStatus `json:"wake"`
-}
-
-type WakeStatus struct {
-	Active    bool  `json:"active" doc:"A wake window is open now"`
-	NextAt    int64 `json:"nextAt,omitempty" doc:"Unix time the device starts next for notifications"`
-	LastAt    int64 `json:"lastAt,omitempty" doc:"Unix time the last wake window ended"`
-	LastNotes int   `json:"lastNotes" doc:"Notifications that arrived in the last wake window"`
+	KeyboardMode         string `json:"keyboardMode" enum:"device,passthrough"`
+	Camera               string `json:"camera" enum:"back,front,both"`
+	CameraMode           string `json:"cameraMode" enum:"test-card,none,file,live"`
+	ForwardNotifications bool   `json:"forwardNotifications" doc:"Whether this device's app notifications reach the Inbox"`
+	GrantPermissions     string `json:"grantPermissions" enum:"default,all,off" doc:"Whether Popcan grants this device's apps the permissions they ask for: as the server's apps.grantAll, always or never"`
 }
 
 type PrefsPatch struct {
-	Mode                 *fleet.Mode `json:"mode,omitempty" enum:"eco,always-on,on-demand"`
-	IdleMinutes          *int        `json:"idleMinutes,omitempty" minimum:"0" maximum:"1440"`
-	KeyboardMode         *string     `json:"keyboardMode,omitempty" enum:"device,passthrough"`
-	Camera               *string     `json:"camera,omitempty" enum:"back,front,both"`
-	CameraMode           *string     `json:"cameraMode,omitempty" enum:"test-card,none,file,live"`
-	ForwardNotifications *bool       `json:"forwardNotifications,omitempty"`
-	GrantPermissions     *string     `json:"grantPermissions,omitempty" enum:"default,all,off" doc:"Owner only: API tokens can't change it"`
-	WakeForPush          *fleet.Wake `json:"wakeForPush,omitempty" enum:"off,every15,every30,every60"`
-	WakeMinutes          *int        `json:"wakeMinutes,omitempty" minimum:"1" maximum:"30"`
+	KeyboardMode         *string `json:"keyboardMode,omitempty" enum:"device,passthrough"`
+	Camera               *string `json:"camera,omitempty" enum:"back,front,both"`
+	CameraMode           *string `json:"cameraMode,omitempty" enum:"test-card,none,file,live"`
+	ForwardNotifications *bool   `json:"forwardNotifications,omitempty"`
+	GrantPermissions     *string `json:"grantPermissions,omitempty" enum:"default,all,off" doc:"Owner only: API tokens can't change it"`
 }
 
 type Storage struct {
@@ -74,18 +58,10 @@ func (h *Handler) prefs(ctx context.Context) (Prefs, error) {
 	if err != nil {
 		return Prefs{}, Err(err)
 	}
-	w := h.m.WakeStatus()
-	ws := WakeStatus{Active: w.Active, LastNotes: w.LastNotes}
-	if !w.Next.IsZero() {
-		ws.NextAt = w.Next.Unix()
-	}
-	if !w.Last.IsZero() {
-		ws.LastAt = w.Last.Unix()
-	}
 	return Prefs{
-		Mode: p.Mode, IdleMinutes: p.IdleMinutes, KeyboardMode: p.KeyboardMode, Camera: p.Camera, CameraMode: p.CameraMode,
-		ForwardNotifications: h.fwd == nil || h.fwd.DeviceForwarding(ctx), WakeForPush: p.WakeForPush, WakeMinutes: p.WakeMinutes, Wake: ws,
-		GrantPermissions: p.Grants,
+		KeyboardMode: p.KeyboardMode, Camera: p.Camera, CameraMode: p.CameraMode,
+		ForwardNotifications: h.fwd == nil || h.fwd.DeviceForwarding(ctx),
+		GrantPermissions:     p.Grants,
 	}, nil
 }
 
@@ -103,7 +79,7 @@ func (h *Handler) registerInspector(s *api.Server) {
 			}
 			return &struct{ Body Prefs }{Body: p}, nil
 		})
-	api.Register(s, op("devices-prefs-update", http.MethodPatch, "/api/v1/device/prefs", "Change the mode, idle timeout, wake for notifications, keyboard, camera, notification and permission settings of the phone", scopeWrite),
+	api.Register(s, op("devices-prefs-update", http.MethodPatch, "/api/v1/device/prefs", "Change the keyboard, camera, notification and permission settings of the phone", scopeWrite),
 		func(ctx context.Context, in *struct {
 			Body PrefsPatch
 		},
@@ -117,7 +93,7 @@ func (h *Handler) registerInspector(s *api.Server) {
 			if b.ForwardNotifications != nil && h.fwd == nil {
 				return nil, huma.Error501NotImplemented("notification forwarding is not wired")
 			}
-			if _, err := h.m.SetPrefs(ctx, fleet.PrefsPatch{Mode: b.Mode, IdleMinutes: b.IdleMinutes, KeyboardMode: b.KeyboardMode, Camera: b.Camera, CameraMode: b.CameraMode, WakeForPush: b.WakeForPush, WakeMinutes: b.WakeMinutes, Grants: b.GrantPermissions}); err != nil {
+			if _, err := h.m.SetPrefs(ctx, fleet.PrefsPatch{KeyboardMode: b.KeyboardMode, Camera: b.Camera, CameraMode: b.CameraMode, Grants: b.GrantPermissions}); err != nil {
 				return nil, Err(err)
 			}
 			if b.GrantPermissions != nil && h.perms != nil {

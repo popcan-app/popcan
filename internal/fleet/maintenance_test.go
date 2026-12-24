@@ -144,13 +144,13 @@ func TestAServerThatEndsDuringItsOwnWorkFinishesItAndTurnsThePhoneOn(t *testing.
 		return err
 	}
 	copied := func(m *Manager, _ string) error {
-		return m.Paused(context.Background(), func() error {
+		return m.Paused(context.Background(), WorkCopy, func() error {
 			_, err := m.CreateSnapshot(context.Background(), "backup")
 			return err
 		})
 	}
 	restored := func(m *Manager, snap string) error {
-		return m.Paused(context.Background(), func() error { return m.RestoreSnapshot(context.Background(), snap) })
+		return m.Paused(context.Background(), WorkRestore, func() error { return m.RestoreSnapshot(context.Background(), snap) })
 	}
 	for _, c := range []struct {
 		name, at  string
@@ -251,7 +251,7 @@ func TestTheOwnersWordDuringMaintenanceCounts(t *testing.T) {
 		}
 		return d.State
 	}
-	if err := m.Paused(ctx, func() error {
+	if err := m.Paused(ctx, WorkCopy, func() error {
 		m.resumed.Store(true)
 		m.reconcile(ctx)
 		m.reviving.Wait()
@@ -265,7 +265,7 @@ func TestTheOwnersWordDuringMaintenanceCounts(t *testing.T) {
 	}); err != nil || state() != devices.Stopped {
 		t.Fatal("the owner turned it off meanwhile", state(), err)
 	}
-	if err := m.Paused(ctx, func() error {
+	if err := m.Paused(ctx, WorkCopy, func() error {
 		if err := m.Start(ctx); err != nil || state() != devices.Stopped {
 			t.Fatal("started in the middle", err)
 		}
@@ -319,7 +319,7 @@ func TestWorkWhoseEndWasNotStoredDoesNotKeepThePhoneOff(t *testing.T) {
 	k.want(t, devices.Running, desiredRunning, fake.DefaultImageID)
 }
 
-func TestAPhoneThatWentDownStartsAgainWithAGrowingDelay(t *testing.T) {
+func TestAPhoneTheOwnerStoppedIsNotStartedAgain(t *testing.T) {
 	m, p, c, _ := halfEnv(t)
 	ctx := t.Context()
 	m.resumed.Store(true)
@@ -332,13 +332,13 @@ func TestAPhoneThatWentDownStartsAgainWithAGrowingDelay(t *testing.T) {
 		m.reviving.Wait()
 		c.add(10 * time.Second)
 	}
-	if n := p.count() - 1; n < 10 || n > 18 {
+	if n := p.count() - 1; n != reviveTries {
 		t.Fatal("tries in an hour:", n)
 	}
 	p.set(false, false)
-	c.add(reviveMax)
-	m.reconcile(ctx)
-	m.reviving.Wait()
+	if err := m.Restart(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if d, err := m.Get(ctx); err != nil || d.State != devices.Running {
 		t.Fatal(d.State, err)
 	}
@@ -361,7 +361,7 @@ func TestAStartGivesTheContainerTheTokenOfTheRow(t *testing.T) {
 	if _, err := p.Create(ctx, devices.Spec{ID: PhoneID, Name: "Phone", Kind: devices.Phone, SidecarToken: "pcs_0123456789012345678901234567890123456789"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.StartReady(ctx, 5*time.Second); err != nil {
+	if err := errors.Join(m.Start(ctx), m.WaitReady(ctx, 5*time.Second)); err != nil {
 		t.Fatal("the phone cannot be reached", err)
 	}
 }

@@ -94,7 +94,7 @@ func TestPinnedBackups(t *testing.T) {
 	if err := svc.Delete(ctx, first.ID); err != nil {
 		t.Fatal(err)
 	}
-	svc.SetDevices(&FakeDevices{Err: errors.New("boom")})
+	svc.lim = Limits{Entries: 10, Bytes: 10}
 	failed, _ := svc.Create(ctx, "manual")
 	if _, err := svc.Pin(ctx, failed.ID, true); !errors.Is(err, ErrNotDone) {
 		t.Fatal(err)
@@ -110,7 +110,7 @@ func TestPhoneBackups(t *testing.T) {
 	if _, err := svc.CreatePhone(ctx, "image"); !errors.Is(err, ErrInvalid) {
 		t.Fatal("no devices wired")
 	}
-	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: "phone"}}}
+	devs := &FakeDevices{}
 	svc.SetDevices(devs)
 	for _, bad := range []string{"", "app:", "app:../x", "app:com.example/x", "other", "app:" + strings.Repeat("a", 300), "app:com.example\u202e"} {
 		if _, err := svc.CreatePhone(ctx, bad); !errors.Is(err, ErrInvalid) {
@@ -132,15 +132,10 @@ func TestPhoneBackups(t *testing.T) {
 	if svc.Pending() != "" {
 		t.Fatal("a phone restore staged the server")
 	}
-	if r, err := svc.Restore(ctx, full.ID, RestoreRequest{PhoneOnly: true}); err != nil || !r.PhoneOnly || len(devs.Restored[1]) != 1 || devs.Restored[1][0].Device != "phone" {
-		t.Fatalf("%+v %v %+v", r, err, devs.Restored)
-	}
-	svc.SetDevices(&FakeDevices{})
-	empty, _ := svc.Create(ctx, "manual")
-	if _, err := svc.Restore(ctx, empty.ID, RestoreRequest{PhoneOnly: true}); !errors.Is(err, ErrNotFound) {
+	_, _ = svc.Create(ctx, "manual")
+	if _, err := svc.Restore(ctx, full.ID, RestoreRequest{PhoneOnly: true}); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
-	svc.SetDevices(devs)
 	for range 3 {
 		c.t = c.t.Add(time.Minute)
 		_, _ = svc.CreatePhone(ctx, "image")
@@ -171,9 +166,9 @@ func TestPhoneBackups(t *testing.T) {
 func TestStartRestoreProgress(t *testing.T) {
 	svc, _, _, _ := setup(t)
 	ctx := t.Context()
-	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: "phone"}}}
+	devs := &FakeDevices{}
 	svc.SetDevices(devs)
-	full, _ := svc.Create(ctx, "manual")
+	full, _ := svc.CreatePhone(ctx, "image")
 	devs.Hold = make(chan struct{})
 	st, err := svc.StartRestore(ctx, full.ID, RestoreRequest{PhoneOnly: true})
 	if err != nil || !st.PhoneOnly || st.Progress != nil {
@@ -202,24 +197,6 @@ func TestStartRestoreProgress(t *testing.T) {
 	svc.Wait()
 	if s := svc.Status(ctx, "off", 3); s.LastRestore == nil || s.LastRestore.Error != "failed" || s.LastRestore.NeedsRestart {
 		t.Fatalf("%+v", s.LastRestore)
-	}
-}
-
-func TestRestoreLegacyMultiDeviceManifest(t *testing.T) {
-	svc, _, _, _ := setup(t)
-	ctx := t.Context()
-	devs := &FakeDevices{Snaps: []BackupDeviceSnapshot{{Device: "pixel-b", Size: 2}, {Device: "pixel-a", Size: 1}}}
-	svc.SetDevices(devs)
-	it, err := svc.Create(ctx, "manual")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.Restore(ctx, it.ID, RestoreRequest{PhoneOnly: true}); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("multi-device without phone snapshot: %v", err)
-	}
-	r, err := svc.Restore(ctx, it.ID, RestoreRequest{})
-	if err != nil || !r.NeedsRestart || !r.DevicesSkipped || len(devs.Restored) != 0 {
-		t.Fatalf("full restore of multi-device manifest: %+v %v %+v", r, err, devs.Restored)
 	}
 }
 

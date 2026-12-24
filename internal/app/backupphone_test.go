@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -19,52 +18,18 @@ import (
 type sizedFleet struct {
 	*snapFleet
 	size int64
-	err  error
 }
 
 func (f sizedFleet) CreateSnapshot(ctx context.Context, name string) (devices.Snapshot, error) {
-	if f.err != nil {
-		return devices.Snapshot{}, f.err
-	}
 	s, err := f.snapFleet.CreateSnapshot(ctx, name)
 	s.Size = f.size
 	return s, err
 }
 
-func TestABackupTellsWhyThePhoneIsNotInIt(t *testing.T) {
-	t.Parallel()
-	for name, c := range map[string]struct {
-		state   devices.State
-		fail    string
-		err     error
-		skipped string
-		calls   string
-	}{
-		"off":                   {state: devices.Stopped, calls: "snapshot"},
-		"on":                    {state: devices.Running, skipped: backup.SkippedRunning},
-		"coming up":             {state: devices.Starting, skipped: backup.SkippedRunning},
-		"without a container":   {state: devices.Missing, skipped: backup.SkippedFailed},
-		"the copy fails":        {state: devices.Stopped, fail: "snapshot", skipped: backup.SkippedFailed, calls: "snapshot"},
-		"turned on just before": {state: devices.Stopped, err: devices.ErrState, skipped: backup.SkippedRunning},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID, Name: "Phone", State: c.state}, fail: c.fail}
-			got, skipped, err := snapshots{m: sizedFleet{f, 42, c.err}, log: store.NopLogger()}.Snapshot(t.Context(), "bk_1")
-			if err != nil || skipped != c.skipped || strings.Join(f.calls, ",") != c.calls {
-				t.Fatalf("%q %v %v", skipped, err, f.calls)
-			}
-			if in := len(got) == 1 && got[0].Size == 42; in != (c.skipped == "") {
-				t.Fatalf("%+v", got)
-			}
-		})
-	}
-}
-
 func TestAPhoneBackupKnowsItsSize(t *testing.T) {
 	t.Parallel()
 	f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID, Name: "Phone", State: devices.Stopped, Desired: "stopped"}}
-	if one, err := (snapshots{m: sizedFleet{f, 42, nil}, ready: time.Second, log: store.NopLogger()}).SnapshotPhone(t.Context(), "bk_1"); err != nil || one.Size != 42 {
+	if one, err := (snapshots{m: sizedFleet{f, 42}, ready: time.Second, log: store.NopLogger()}).SnapshotPhone(t.Context(), "bk_1"); err != nil || one.Size != 42 {
 		t.Fatalf("%+v %v", one, err)
 	}
 }

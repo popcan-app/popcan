@@ -104,6 +104,7 @@ func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 		return st.Q.SetDeviceMaintenance(ctx, db.SetDeviceMaintenanceParams{ID: fleet.PhoneID})
 	}
 	p := *k.Phone
+	off := db.SetDeviceOffParams{OffAt: p.OffAt, OffRemindedAt: p.OffRemindedAt, ID: fleet.PhoneID}
 	return st.Tx(ctx, func(q *db.Queries) error {
 		r, err := q.GetDevice(ctx, fleet.PhoneID)
 		switch {
@@ -119,7 +120,10 @@ func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 			if err := q.SetDeviceMaintenance(ctx, db.SetDeviceMaintenanceParams{Maintenance: p.Maintenance, ID: p.ID}); err != nil {
 				return err
 			}
-			return keepContainer(ctx, q, p, k.CA)
+			if err := keepContainer(ctx, q, p, k.CA); err != nil {
+				return err
+			}
+			return q.SetDeviceOff(ctx, off)
 		case err != nil:
 			return err
 		}
@@ -131,7 +135,10 @@ func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 				return err
 			}
 		}
-		return q.SetDeviceState(ctx, db.SetDeviceStateParams{State: p.State, UpdatedAt: max(r.UpdatedAt, p.UpdatedAt), ID: fleet.PhoneID})
+		if err := q.SetDeviceState(ctx, db.SetDeviceStateParams{State: p.State, UpdatedAt: max(r.UpdatedAt, p.UpdatedAt), ID: fleet.PhoneID}); err != nil {
+			return err
+		}
+		return q.SetDeviceOff(ctx, off)
 	})
 }
 
@@ -293,7 +300,7 @@ func (s *Service) row(ctx context.Context, id string, file io.Reader, size int64
 		r.Trigger = m.Trigger
 	}
 	p := finish(m, r.Size, at)
-	r.Parts, r.Devices, r.Contents, r.PhoneSkipped = p.Parts, p.Devices, p.Contents, p.PhoneSkipped
+	r.Parts, r.Devices, r.Contents = p.Parts, p.Devices, p.Contents
 	return r, nil
 }
 
@@ -373,9 +380,7 @@ func (m Manifest) clean(refs []string) Manifest {
 		}
 	}
 	m.Parts = parts
-	if m.Devices = ownSnapshot(m.Devices, refs); len(m.Devices) > 0 || m.PhoneSkipped != SkippedRunning && m.PhoneSkipped != SkippedFailed {
-		m.PhoneSkipped = ""
-	}
+	m.Devices = ownSnapshot(m.Devices, refs)
 	contents := []BackupContent{}
 	for _, c := range m.Contents {
 		if len(contents) == maxContents {

@@ -373,5 +373,5 @@ func finish(m Manifest, size, at int64) db.BackupFinishParams {
 	parts, _ := json.Marshal(m.Parts)
 	devs, _ := json.Marshal(m.Devices)
 	contents, _ := json.Marshal(m.Contents)
-	return db.BackupFinishParams{FinishedAt: at, Size: size, Parts: string(parts), Devices: string(devs), Contents: string(contents), PhoneSkipped: m.PhoneSkipped, ID: m.ID}
+	return db.BackupFinishParams{FinishedAt: at, Size: size, Parts: string(parts), Devices: string(devs), Contents: string(contents), ID: m.ID}
 }

@@ -31,7 +31,7 @@ var ErrNotFound = errors.New("apps: no such app")
 
 type Phone interface {
 	Running() bool
-	Asleep(ctx context.Context) bool
+	Off(ctx context.Context) bool
 	Get(ctx context.Context) (fleet.Device, error)
 	Do(ctx context.Context, f func(*deviceapi.Client) error) error
 }
@@ -156,7 +156,7 @@ type AppRow struct {
 type AppPhone struct {
 	State     string `json:"state" enum:"stopped,starting,running,failed,missing"`
 	Connected bool   `json:"connected"`
-	Asleep    bool   `json:"asleep"`
+	Off       bool   `json:"off" doc:"The owner turned it off, and only the owner turns it on"`
 	UsedBytes int64  `json:"usedBytes,omitempty"`
 	AllBytes  int64  `json:"allBytes,omitempty"`
 }
@@ -482,7 +482,7 @@ func (s *Service) Overview(ctx context.Context, inbox bool) (AppOverview, error)
 	if err != nil {
 		return AppOverview{}, err
 	}
-	out := AppOverview{Phone: AppPhone{State: string(d.State), Connected: d.Connected, Asleep: s.o.Phone.Asleep(ctx)}, Apps: make([]AppRow, 0, len(rows)), Incoming: []appinstall.AppJob{}, Auto: s.o.Auto(ctx), At: s.o.Now().Unix()}
+	out := AppOverview{Phone: AppPhone{State: string(d.State), Connected: d.Connected, Off: s.o.Phone.Off(ctx)}, Apps: make([]AppRow, 0, len(rows)), Incoming: []appinstall.AppJob{}, Auto: s.o.Auto(ctx), At: s.o.Now().Unix()}
 	if storage != nil {
 		out.Phone.UsedBytes, out.Phone.AllBytes = storage.DataBytes, storage.DataTotal
 	}

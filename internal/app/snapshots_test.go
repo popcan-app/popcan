@@ -20,6 +20,7 @@ type snapFleet struct {
 	dev   *fleet.Device
 	calls []string
 	fail  string
+	room  error
 }
 
 func (f *snapFleet) Get(context.Context) (fleet.Device, error) {
@@ -37,7 +38,9 @@ func (f *snapFleet) call(op string) error {
 	return nil
 }
 
-func (f *snapFleet) Paused(_ context.Context, do func() error) error {
+func (f *snapFleet) Room(context.Context) error { return f.room }
+
+func (f *snapFleet) Paused(_ context.Context, _ fleet.WorkKind, do func() error) error {
 	if f.dev == nil {
 		return devices.ErrNotFound
 	}
@@ -115,16 +118,7 @@ func TestSnapshotsStopAndStartRunningDevices(t *testing.T) {
 	ctx := t.Context()
 	f := &snapFleet{dev: &fleet.Device{ID: fleet.PhoneID, Name: "Phone", State: devices.Stopped, Desired: "stopped"}}
 	s := snapshots{m: f, ready: time.Second, log: store.NopLogger()}
-	full, _, err := s.Snapshot(ctx, "bk_1")
-	if err != nil || len(full) != 1 || full[0].Device != fleet.PhoneID || full[0].Name != "Phone" {
-		t.Fatalf("stopped phone snapshot: %+v %v", full, err)
-	}
 	f.dev = &fleet.Device{ID: fleet.PhoneID, Name: "Phone", State: devices.Running, Desired: "running"}
-	full, _, err = s.Snapshot(ctx, "bk_run")
-	if err != nil || len(full) != 0 {
-		t.Fatalf("scheduled backups leave running phone alone: %+v %v", full, err)
-	}
-	f.calls = nil
 	one, err := s.SnapshotPhone(ctx, "bk_2")
 	if err != nil || one.Name != "Phone" || strings.Join(f.calls, ",") != "stop,snapshot,start" {
 		t.Fatalf("%+v %v %v", one, err, f.calls)
@@ -138,14 +132,19 @@ func TestSnapshotsStopAndStartRunningDevices(t *testing.T) {
 		t.Fatalf("%v %v", err, f.calls)
 	}
 	f.fail, f.calls = "start", nil
-	if _, err := s.SnapshotPhone(ctx, "bk_4"); err == nil || !slices.Contains(f.calls, "delete") {
-		t.Fatalf("a snapshot whose phone did not come back is dropped: %v %v", err, f.calls)
+	if one, err := s.SnapshotPhone(ctx, "bk_4"); !errors.Is(err, fleet.ErrNotRunning) || one.Ref == "" || slices.Contains(f.calls, "delete") {
+		t.Fatalf("a whole copy is kept when the phone does not come back: %+v %v %v", one, err, f.calls)
 	}
 	f.fail, f.calls = "connect", nil
 	s.ready = 10 * time.Millisecond
-	if _, err := s.SnapshotPhone(ctx, "bk_6"); !errors.Is(err, fleet.ErrNotRunning) {
-		t.Fatalf("a phone that does not reconnect fails the backup: %v", err)
+	if one, err := s.SnapshotPhone(ctx, "bk_6"); !errors.Is(err, fleet.ErrNotRunning) || one.Ref == "" || slices.Contains(f.calls, "delete") {
+		t.Fatalf("a phone that is slow to reconnect: %+v %v %v", one, err, f.calls)
 	}
+	f.room, f.calls = fleet.ErrNoSpace, nil
+	if one, err := s.SnapshotPhone(ctx, "bk_7"); !errors.Is(err, fleet.ErrNoSpace) || one.Ref != "" || len(f.calls) != 0 {
+		t.Fatalf("the phone is stopped without space for the copy: %+v %v %v", one, err, f.calls)
+	}
+	f.room = nil
 	f.dev = nil
 	if _, err := s.SnapshotPhone(ctx, "bk_5"); !errors.Is(err, devices.ErrNotFound) {
 		t.Fatal(err)
