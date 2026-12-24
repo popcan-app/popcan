@@ -127,11 +127,6 @@ jobs:
       - uses: ./popcan/.github/actions/setup
         with:
           name: files
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('popcan/bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-
       - run: mise exec -- make files-check
 
   check:

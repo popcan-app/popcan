@@ -37,13 +37,13 @@ vet:
 	$(GO) vet ./...
 	$(GO) vet -tags it,network,load ./...
 
-test: race-proof
+test: node_modules race-proof
 	$(GO) test -race $(RACE_FLAGS) -timeout 10m ./...
 
-test-shard:
+test-shard: node_modules
 	packages="$$($(BUN) scripts/test-shards.ts $(SHARD) $(SHARDS))" && $(GO) test -race $(RACE_FLAGS) -timeout 10m $$packages
 
-test-full:
+test-full: node_modules
 	GO="$(GO)" bash scripts/race-proof.sh
 	$(GO) test -race -count=1 -timeout 45m ./...
 

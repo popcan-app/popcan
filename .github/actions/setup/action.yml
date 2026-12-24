@@ -1,5 +1,5 @@
 name: Tools and caches
-description: Installs tools of mise.toml and restores the Go modules and this job's build cache
+description: Installs tools of mise.toml and restores the Go modules, the packages of Bun and this job's build cache
 
 inputs:
   name:
@@ -21,6 +21,12 @@ runs:
         path: ~/go/pkg/mod
         key: modules-${{ runner.os }}-${{ hashFiles('popcan/go.sum') }}
         restore-keys: modules-${{ runner.os }}-
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: inputs.tools == '' || contains(inputs.tools, 'bun')
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ hashFiles('popcan/bun.lock') }}
+        restore-keys: bun-${{ runner.os }}-
     # A key is written once, so each commit gets its own and starts from the newest one before it.
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

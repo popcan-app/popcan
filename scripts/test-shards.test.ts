@@ -24,6 +24,14 @@ test("long packages are spread out", () => {
   expect(totals).toEqual([70, 70, 70])
 })
 
+test("the Go tests get the TypeScript compiler, without which some are skipped", () => {
+  const { MAKEFLAGS: _, ...env } = process.env
+  for (const target of ["test", "test-shard", "test-full"]) {
+    const plan = Bun.spawnSync(["make", "-n", "-W", "package.json", target], { cwd: `${import.meta.dir}/..`, env })
+    expect(plan.stdout.toString()).toContain("install --frozen-lockfile")
+  }
+})
+
 test("a broken line of the weights is refused", () => {
   for (const line of ["a", "0 a", "x a", "5"]) expect(() => parseWeights(line)).toThrow()
 })
