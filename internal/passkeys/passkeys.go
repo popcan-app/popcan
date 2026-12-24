@@ -25,6 +25,7 @@ const (
 	// requestWindow bounds one create or sign-in, under the device's 120 s before it cancels on its own.
 	requestWindow = 110 * time.Second
 	resyncEvery   = 5 * time.Minute
+	resubEvery    = 5 * time.Second
 
 	maxInflight = 16
 	maxRecent   = 256
@@ -65,6 +66,7 @@ type Options struct {
 	Log    *slog.Logger
 	Now    func() time.Time
 	Every  time.Duration
+	Resub  time.Duration
 	Window time.Duration
 }
 
@@ -75,6 +77,7 @@ type Engine struct {
 	log    *slog.Logger
 	now    func() time.Time
 	every  time.Duration
+	resub  time.Duration
 	window time.Duration
 	kick   chan struct{}
 
@@ -94,11 +97,14 @@ func New(o Options) *Engine {
 	if o.Every <= 0 {
 		o.Every = resyncEvery
 	}
+	if o.Resub <= 0 {
+		o.Resub = resubEvery
+	}
 	if o.Window <= 0 {
 		o.Window = requestWindow
 	}
 	return &Engine{
-		st: o.Stash, fl: o.Fleet, asks: o.Asks, log: o.Log, now: o.Now, every: o.Every, window: o.Window,
+		st: o.Stash, fl: o.Fleet, asks: o.Asks, log: o.Log, now: o.Now, every: o.Every, resub: o.Resub, window: o.Window,
 		kick: make(chan struct{}, 1), inflight: map[string]context.CancelFunc{},
 	}
 }
@@ -114,32 +120,43 @@ func (e *Engine) Kick() {
 func (e *Engine) Run(ctx context.Context) {
 	t := time.NewTicker(e.every)
 	defer t.Stop()
+	again := time.NewTicker(e.resub)
+	defer again.Stop()
+	e.watch(ctx)
+	e.sync(ctx)
 	for {
-		e.watch(ctx)
-		e.sync(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			e.watch(ctx)
+			e.sync(ctx)
 		case <-e.kick:
+			e.sync(ctx)
+		case <-again.C:
+			if e.watch(ctx) {
+				e.sync(ctx)
+			}
 		}
 	}
 }
 
-func (e *Engine) watch(ctx context.Context) {
+// watch listens to the phone unless it already does, and says whether it began just now.
+func (e *Engine) watch(ctx context.Context) bool {
 	e.mu.Lock()
 	if e.watched {
 		e.mu.Unlock()
-		return
+		return false
 	}
 	ch, stop, err := e.fl.Subscribe(ctx)
 	if err != nil {
 		e.mu.Unlock()
-		return
+		return false
 	}
 	e.watched = true
 	e.mu.Unlock()
 	go e.listen(ctx, ch, stop)
+	return true
 }
 
 func (e *Engine) unwatch() {

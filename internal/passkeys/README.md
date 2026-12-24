@@ -13,6 +13,9 @@ and `passkey.get` requests go unanswered and time out after 120 s.
 - Answers `passkey.get` by asking the owner, then having Stash sign the assertion and returning it.
 - Cancels an in-flight request on `passkey.cancel`.
 
+- Tries every 5 seconds to listen again while it does not, so requests after a start of the phone are answered within
+  the device's 120 s.
+
 ## Guarantees
 
 - **Owner approval, always.** Every create and sign-in is an owner-only `asks` confirmation (`Caller.OnlyOwner`), so no
