@@ -43,6 +43,12 @@ UPDATE agent_chats SET bytes = bytes + ? WHERE id = ?;
 -- name: ListAgentMessages :many
 SELECT * FROM agent_messages WHERE chat_id = ? ORDER BY seq LIMIT 1000;
 
+-- name: ListAgentMessagesFrom :many
+SELECT * FROM agent_messages WHERE chat_id = ? AND seq >= ? ORDER BY seq LIMIT 1000;
+
+-- name: LastAgentMessage :one
+SELECT CAST(COALESCE(MAX(seq), 0) AS INTEGER) FROM agent_messages WHERE chat_id = ?;
+
 -- name: CountAgentMessages :one
 SELECT COUNT(*) FROM agent_messages WHERE chat_id = ?;
 

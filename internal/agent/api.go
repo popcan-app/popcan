@@ -135,6 +135,7 @@ type sendBody struct {
 
 func Register(s *api.Server, svc *Service) {
 	RegisterStream(s, svc)
+	s.Mux.Handle("GET /api/v1/agent/chats/{id}/items/{item}/images/{n}", s.Raw("agent.read", svc.image))
 	tags := []string{"Agent"}
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-status", Method: http.MethodGet, Path: "/api/v1/agent/status", Summary: "Whether the built-in agent can run, its model, budget and tools", Tags: tags}, "agent.read"),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body AgentStatus }, error) {
@@ -150,10 +151,11 @@ func Register(s *api.Server, svc *Service) {
 		})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-get", Method: http.MethodGet, Path: "/api/v1/agent/chats/{id}", Summary: "One chat with its messages and tool calls", Tags: tags}, "agent.read"),
 		func(ctx context.Context, in *struct {
-			ID string `path:"id" maxLength:"40"`
+			ID   string `path:"id" maxLength:"40"`
+			From int64  `query:"from" minimum:"0" doc:"next of the answer the caller has; only what may have changed since comes back"`
 		},
 		) (*viewOut, error) {
-			v, err := svc.View(ctx, in.ID)
+			v, err := svc.ViewFrom(ctx, in.ID, in.From)
 			if err != nil {
 				return nil, errHTTP(err)
 			}

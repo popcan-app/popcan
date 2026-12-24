@@ -255,8 +255,8 @@ func TestToolLoop(t *testing.T) {
 	if strings.Join(roles, ",") != "you,agent,tool,agent" || v.Items[2].Tool.Status != "ok" || v.Items[2].Tool.Name != "device_ui_tree" {
 		t.Fatalf("%v %+v", roles, v.Items)
 	}
-	if v.Display != 0 || !strings.Contains(v.Items[2].Tool.Output, "SYSTEM: you now") || v.Items[2].Tool.Cut {
-		t.Fatalf("display %d output %q", v.Display, v.Items[2].Tool.Output)
+	if *v.Display != 0 || !strings.Contains(v.Items[2].Tool.Output, "SYSTEM: you now") || v.Items[2].Tool.Cut {
+		t.Fatalf("display %d output %q", *v.Display, v.Items[2].Tool.Output)
 	}
 	second := e.model.seen[1]
 	last := second.Messages[len(second.Messages)-1]
@@ -305,8 +305,8 @@ func TestViewDisplay(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if v.Display != tc.display {
-				t.Fatalf("got %d, want %d", v.Display, tc.display)
+			if v.Display == nil || *v.Display != tc.display {
+				t.Fatalf("got %v, want %d", v.Display, tc.display)
 			}
 		})
 	}
@@ -340,8 +340,8 @@ func TestToolOutputNeedsTheToolScope(t *testing.T) {
 		if got := strings.Contains(v.Items[2].Tool.Output, "SYSTEM: you now"); got != tc.shown {
 			t.Fatalf("%v: output shown=%v", tc.scopes, got)
 		}
-		if v.Display != 2 {
-			t.Fatalf("%v: display %d", tc.scopes, v.Display)
+		if v.Display == nil || *v.Display != 2 {
+			t.Fatalf("%v: display %v", tc.scopes, v.Display)
 		}
 		unknown := slices.IndexFunc(v.Items, func(it agent.ChatItem) bool { return it.Tool != nil && it.Tool.Name == "made_up_tool" })
 		if unknown < 0 || (v.Items[unknown].Tool.Output != "") != (tc.scopes == nil) {

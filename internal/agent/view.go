@@ -9,6 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/shell"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
@@ -26,7 +27,7 @@ type ChatToolCall struct {
 	Args    json.RawMessage `json:"args,omitempty"`
 	Output  string          `json:"output,omitempty" doc:"The text the tool returned, cleaned and capped at 8 KiB; untrusted, show it as plain text"`
 	Cut     bool            `json:"cut,omitempty" doc:"The output was longer and was cut"`
-	Images  int             `json:"images,omitempty" doc:"How many images the tool returned; they are not part of the view"`
+	Images  int             `json:"images,omitempty" doc:"How many images the tool returned; each is at /api/v1/agent/chats/{id}/items/{item}/images/{n}, from 0"`
 	Card    *ChatCard       `json:"card,omitempty" doc:"The card the panel draws for this call; only the latest ones carry it"`
 }
 
@@ -40,9 +41,16 @@ type ChatItem struct {
 
 type ChatView struct {
 	Chat    Chat              `json:"chat"`
-	Items   []ChatItem        `json:"items"`
+	Items   []ChatItem        `json:"items" doc:"With from, only the items whose id starts at that number; they replace the ones the caller has from there on"`
+	From    int64             `json:"from" doc:"Where the items start; 0 is the whole chat, also when the caller asked from a place this chat does not have"`
+	Next    int64             `json:"next" doc:"Ask from here next time: everything before it stays as it is"`
 	Pending []inbox.InboxItem `json:"pending" doc:"Approvals and questions of this chat that wait for the owner, oldest first"`
-	Display int               `json:"display" doc:"The display the chat's latest tool call used, 0 by default"`
+	Display *int              `json:"display,omitempty" doc:"The display the chat's latest tool call used, 0 by default; absent when no call since from named one"`
+}
+
+type openCall struct {
+	at  int
+	seq int64
 }
 
 func toolOutput(b Block) (string, bool, int) {
@@ -114,18 +122,38 @@ func capArgs(in json.RawMessage) json.RawMessage {
 }
 
 func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
+	return s.ViewFrom(ctx, id, 0)
+}
+
+// ViewFrom is the chat from the message with this number on. History is append-only, so a view changes only where a
+// tool call still waits for its result: Next is the first of those, or the end.
+func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView, error) {
 	chat, err := s.Get(ctx, id)
 	if err != nil {
 		return ChatView{}, err
 	}
-	rows, err := s.d.Q.ListAgentMessages(ctx, id)
+	if from > 0 {
+		last, err := s.d.Q.LastAgentMessage(ctx, id)
+		if err != nil {
+			return ChatView{}, ErrStorage
+		}
+		if from > last+1 {
+			from = 0
+		}
+	}
+	rows, err := s.d.Q.ListAgentMessagesFrom(ctx, db.ListAgentMessagesFromParams{ChatID: id, Seq: from})
 	if err != nil {
 		return ChatView{}, ErrStorage
 	}
 	items := []ChatItem{}
-	tools := map[string]int{}
-	display := 0
+	open := map[string]openCall{}
+	next := from
+	var display *int
+	if from == 0 {
+		display = new(int)
+	}
 	for _, r := range rows {
+		next = r.Seq + 1
 		var blocks []Block
 		if json.Unmarshal([]byte(r.Content), &blocks) != nil {
 			continue
@@ -137,20 +165,26 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 				role := "agent"
 				if r.Role == "user" {
 					role = "you"
+					// A new message comes only after the run before it ended, so its open calls get no result any more.
+					for _, c := range open {
+						items[c.at].Tool.Status = "error"
+					}
+					clear(open)
 				}
 				if b.From != "" {
 					role = "client"
 				}
 				items = append(items, ChatItem{ID: itemID, Role: role, Text: textcap.Clean(b.Text, maxItemText), At: r.CreatedAt})
 			case b.Type == BlockToolUse:
-				tools[b.ID] = len(items)
+				open[b.ID] = openCall{at: len(items), seq: r.Seq}
 				if disp, ok := callTarget(b.Input); ok {
-					display = disp
+					display = &disp
 				}
 				items = append(items, ChatItem{ID: itemID, Role: "tool", At: r.CreatedAt, Tool: &ChatToolCall{Name: b.Name, Status: "running", Args: capArgs(b.Input)}})
 			case b.Type == BlockToolResult:
-				if at, ok := tools[b.ToolUseID]; ok {
-					t := items[at].Tool
+				if c, ok := open[b.ToolUseID]; ok {
+					delete(open, b.ToolUseID)
+					t := items[c.at].Tool
 					t.Status, t.Summary = "ok", summarize(b)
 					t.Output, t.Cut, t.Images = toolOutput(b)
 					if b.IsError {
@@ -162,15 +196,14 @@ func (s *Service) View(ctx context.Context, id string) (ChatView, error) {
 			}
 		}
 	}
-	if chat.Status != StatusRunning {
-		for _, it := range items {
-			if it.Tool != nil && it.Tool.Status == "running" {
-				it.Tool.Status = "error"
-			}
+	for _, c := range open {
+		next = min(next, c.seq)
+		if chat.Status != StatusRunning {
+			items[c.at].Tool.Status = "error"
 		}
 	}
 	keepLatestCards(items)
-	v := ChatView{Chat: chat, Items: items, Pending: []inbox.InboxItem{}, Display: display}
+	v := ChatView{Chat: chat, Items: items, From: from, Next: next, Pending: []inbox.InboxItem{}, Display: display}
 	if s.d.Inbox != nil {
 		if p, err := s.d.Inbox.PendingForChat(ctx, id); err == nil {
 			v.Pending = p
@@ -184,11 +217,17 @@ func (s *Service) HideOutputs(v *ChatView, can func(scope string) bool) {
 		if it.Tool == nil || (it.Tool.Output == "" && it.Tool.Images == 0 && it.Tool.Card == nil) {
 			continue
 		}
-		if t, ok := s.d.Box.Find(it.Tool.Name); (ok && can(t.Scope)) || (!ok && can("*")) {
+		if s.outputShown(it.Tool.Name, can) {
 			continue
 		}
 		it.Tool.Output, it.Tool.Cut, it.Tool.Images, it.Tool.Card = "", false, 0, nil
 	}
+}
+
+// outputShown is whether somebody may see what a tool returned: with the tool's scope, or everything for a tool that is gone.
+func (s *Service) outputShown(tool string, can func(scope string) bool) bool {
+	t, ok := s.d.Box.Find(tool)
+	return ok && can(t.Scope) || !ok && can("*")
 }
 
 func (s *Service) Contribute(_ context.Context, st *shell.Status) {

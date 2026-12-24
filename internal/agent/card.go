@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/toolbox"
 )
 
@@ -115,44 +116,48 @@ func (s *Service) CardCall(ctx context.Context, can func(scope string) bool, cha
 	return s.d.Box.Call(chatref.With(ctx, chatref.Ref{Chat: c.ID, Agent: caller.Label, Client: caller.Client}), caller, tool, args)
 }
 
-// cardTool finds the card of the tool call with this item id ("seq.index", as in View).
+// cardTool finds the card of the tool call with this item id.
 func (s *Service) cardTool(ctx context.Context, chat, item string) (toolbox.CardSpec, error) {
+	use, res, err := s.callOf(ctx, chat, item)
+	if err != nil {
+		return toolbox.CardSpec{}, err
+	}
+	t, ok := s.d.Box.Find(use.Name)
+	if res.Card == nil || res.IsError || !ok || t.Card == nil {
+		return toolbox.CardSpec{}, ErrNotFound
+	}
+	return *t.Card, nil
+}
+
+// callOf finds a tool call by its item id ("seq.index", as in View) and what the tool returned.
+func (s *Service) callOf(ctx context.Context, chat, item string) (use, result Block, err error) {
 	seqText, at, _ := strings.Cut(item, ".")
 	seq, err := strconv.ParseInt(seqText, 10, 64)
 	if err != nil {
-		return toolbox.CardSpec{}, ErrNotFound
+		return use, result, ErrNotFound
 	}
 	index, err := strconv.Atoi(at)
 	if err != nil {
-		return toolbox.CardSpec{}, ErrNotFound
+		return use, result, ErrNotFound
 	}
-	rows, err := s.d.Q.ListAgentMessages(ctx, chat)
+	rows, err := s.d.Q.ListAgentMessagesFrom(ctx, db.ListAgentMessagesFromParams{ChatID: chat, Seq: seq})
 	if err != nil {
-		return toolbox.CardSpec{}, ErrStorage
+		return use, result, ErrStorage
 	}
-	var use Block
-	for _, r := range rows {
-		if r.Seq < seq {
-			continue
-		}
-		blocks := decodeBlocks(r.Content)
-		if r.Seq == seq {
-			if index < 0 || index >= len(blocks) || blocks[index].Type != BlockToolUse {
-				return toolbox.CardSpec{}, ErrNotFound
+	if len(rows) == 0 || rows[0].Seq != seq {
+		return use, result, ErrNotFound
+	}
+	blocks := decodeBlocks(rows[0].Content)
+	if index < 0 || index >= len(blocks) || blocks[index].Type != BlockToolUse || blocks[index].ID == "" {
+		return use, result, ErrNotFound
+	}
+	use = blocks[index]
+	for _, r := range rows[1:] {
+		for _, b := range decodeBlocks(r.Content) {
+			if b.Type == BlockToolResult && b.ToolUseID == use.ID {
+				return use, b, nil
 			}
-			use = blocks[index]
-			continue
-		}
-		for _, b := range blocks {
-			if b.Type != BlockToolResult || use.ID == "" || b.ToolUseID != use.ID {
-				continue
-			}
-			t, ok := s.d.Box.Find(use.Name)
-			if b.Card == nil || b.IsError || !ok || t.Card == nil {
-				return toolbox.CardSpec{}, ErrNotFound
-			}
-			return *t.Card, nil
 		}
 	}
-	return toolbox.CardSpec{}, ErrNotFound
+	return use, result, ErrNotFound
 }

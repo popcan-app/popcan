@@ -277,6 +277,17 @@ func (q *Queries) InsertAgentMessage(ctx context.Context, arg InsertAgentMessage
 	return err
 }
 
+const lastAgentMessage = `-- name: LastAgentMessage :one
+SELECT CAST(COALESCE(MAX(seq), 0) AS INTEGER) FROM agent_messages WHERE chat_id = ?
+`
+
+func (q *Queries) LastAgentMessage(ctx context.Context, chatID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, lastAgentMessage, chatID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listAgentChats = `-- name: ListAgentChats :many
 SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model FROM agent_chats ORDER BY updated_at DESC, id DESC LIMIT ?
 `
@@ -427,6 +438,44 @@ SELECT seq, chat_id, role, content, created_at FROM agent_messages WHERE chat_id
 
 func (q *Queries) ListAgentMessages(ctx context.Context, chatID string) ([]AgentMessage, error) {
 	rows, err := q.db.QueryContext(ctx, listAgentMessages, chatID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentMessage{}
+	for rows.Next() {
+		var i AgentMessage
+		if err := rows.Scan(
+			&i.Seq,
+			&i.ChatID,
+			&i.Role,
+			&i.Content,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAgentMessagesFrom = `-- name: ListAgentMessagesFrom :many
+SELECT seq, chat_id, role, content, created_at FROM agent_messages WHERE chat_id = ? AND seq >= ? ORDER BY seq LIMIT 1000
+`
+
+type ListAgentMessagesFromParams struct {
+	ChatID string
+	Seq    int64
+}
+
+func (q *Queries) ListAgentMessagesFrom(ctx context.Context, arg ListAgentMessagesFromParams) ([]AgentMessage, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentMessagesFrom, arg.ChatID, arg.Seq)
 	if err != nil {
 		return nil, err
 	}
