@@ -20,6 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/widgetdef"
 )
 
 var (
@@ -271,7 +272,7 @@ func (s *Service) Export(ctx context.Context, w io.Writer) error {
 		"created":  at.Unix(),
 		"version":  s.version,
 		"contains": []string{"database"},
-		"omits":    []string{"sessions", "api tokens", "setup links", "password hash", "passkeys", "secret settings", "Stash key (Stash values stay sealed)", "device data"},
+		"omits":    []string{"sessions", "api tokens", "setup links", "password hash", "passkeys", "recovery codes", "help links", "secret settings", "secrets hidden in widgets", "the phone's certificate and network keys", "VPN configurations", "webhook addresses", "the key that signs the audit log", "Stash key (Stash values stay sealed)", "device data"},
 	})
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
@@ -304,23 +305,40 @@ func addFile(tw *tar.Writer, name, path string, at time.Time) error {
 	return err
 }
 
+// scrubs take what gives access to anything out of an export. TestEveryKeyColumnIsKeptOrScrubbed names every column.
+var scrubs = []string{
+	"DELETE FROM sessions",
+	"DELETE FROM setup_tokens",
+	"DELETE FROM api_tokens",
+	"DELETE FROM passkeys",
+	"DELETE FROM recovery_codes",
+	"DELETE FROM help_links",
+	"DELETE FROM device_ca",
+	"DELETE FROM device_net",
+	"DELETE FROM endpoint",
+	"DELETE FROM link_exports",
+	"DELETE FROM rendered_views",
+	"UPDATE owner SET password_hash = ''",
+	"UPDATE devices SET sidecar_token = ''",
+	"UPDATE vpn_exits SET config = '{}'",
+	"UPDATE mail_accounts SET hook_id = ''",
+	"UPDATE tel_accounts SET hook_id = id",
+	"UPDATE signin_requests SET sealed_key = x'', nonce = ''",
+}
+
 func (s *Service) scrub(ctx context.Context, path string) error {
 	x, err := sql.Open("sqlite", "file:"+path)
 	if err != nil {
 		return err
 	}
 	defer x.Close()
-	stmts := []string{
-		"DELETE FROM sessions",
-		"DELETE FROM setup_tokens",
-		"DELETE FROM api_tokens",
-		"DELETE FROM passkeys",
-		"UPDATE owner SET password_hash = ''",
-	}
-	for _, st := range stmts {
+	for _, st := range scrubs {
 		if _, err := x.ExecContext(ctx, st); err != nil {
 			return err
 		}
+	}
+	if err := scrubWidgets(ctx, x); err != nil {
+		return err
 	}
 	for _, k := range s.secrets {
 		if _, err := x.ExecContext(ctx, "DELETE FROM settings WHERE key = ?", k); err != nil {
@@ -329,6 +347,37 @@ func (s *Service) scrub(ctx context.Context, path string) error {
 	}
 	_, err = x.ExecContext(ctx, "VACUUM")
 	return err
+}
+
+func scrubWidgets(ctx context.Context, x *sql.DB) error {
+	rows, err := x.QueryContext(ctx, "SELECT id, blocks FROM widgets WHERE instr(blocks, 'reveal') > 0")
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	clean := map[string]string{}
+	for rows.Next() {
+		var id, raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			return err
+		}
+		clean[id] = "[]"
+		var bs widgetdef.Blocks
+		if json.Unmarshal([]byte(raw), &bs) == nil {
+			if b, err := json.Marshal(widgetdef.WithoutSecrets(bs)); err == nil {
+				clean[id] = string(b)
+			}
+		}
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	for id, blocks := range clean {
+		if _, err := x.ExecContext(ctx, "UPDATE widgets SET blocks = ? WHERE id = ?", blocks, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) Reset(ctx context.Context, confirm string) error {
