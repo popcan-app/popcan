@@ -80,3 +80,7 @@ While a money limit is set, a newly connected service sends nothing until Popcan
 ## 22. Words of the agreements
 
 - **Legal wording.** The texts `microgV1` and `storeV1` were written by the developers of Popcan, not by a lawyer. Recommended: have them read before the first release that carries the services, and change them while nobody has accepted them; after that a change is a new version.
+
+## 23. Users of the phone and users of the host
+
+Android's processes run under the host's own uids, so a login on the host with uid and gid 1000 can reach into the phone (DECISIONS 239). Remapping the phone's users to a range of their own would close this, but Android then needs changes in the device image for its mounts, loop devices and binder, and existing data volumes would have to be handed to the new ids. Recommended: leave it, since the host has one owner, and look at it again if somebody runs Popcan on a host with other people's logins.

@@ -26,6 +26,10 @@ sudo reboot
 
 Debian's binder has no binderfs, so the whole host shares one: Popcan runs one phone there and refuses to start it while another phone container, of a second Popcan for example, runs on the same Docker. Other software that uses `/dev/binder` on the host, such as Waydroid, cannot run at the same time. If `binder_linux` was loaded before the first install without `hwbinder` and `vndbinder`, the installer asks for a reboot, since the module cannot be unloaded.
 
+## Users of the host
+
+Treat every login on the host as able to control the phone if its uid and gid are 1000, which the first user of Debian and Ubuntu usually has: Android's system processes run under the same numbers, and the kernel lets that user into them, with any binder. Users in the `docker` group are root on the host anyway. Do not give such an account to somebody who may not use the phone.
+
 ## One command
 
 ```bash
@@ -85,7 +89,7 @@ services:
       options: { max-size: 512k, max-file: "2" }
 ```
 
-Load the kernel modules as above, `sudo install -d -o 65532 -g 65532 -m 0700 /var/lib/popcan`, then `DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d` and `docker compose logs popcan` for the setup link.
+First run `sudo sh install.sh modules` with the installer from above: it loads the kernel modules now and at every boot, makes the phone's binder devices where the kernel has no binderfs (Debian), and creates `/var/lib/popcan` for the server's user; it installs no engine and starts nothing. Without systemd, on a kernel without binderfs, run `/usr/local/sbin/popcan-binder` at every boot before the engine starts. Then `DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d` and `docker compose logs popcan` for the setup link.
 
 On Alpine with Podman set up by the installer or by `deploy/lima.yaml`, mount `/run/podman:/run/podman` instead of `/var/run/docker.sock:/var/run/docker.sock` and take the group from `/run/podman/podman.sock`. The symlink lives in `/run` and is recreated only after Podman has started the containers at boot, so a server that mounts it does not come back after a reboot ([deploy/README.md](../deploy/README.md)).
 

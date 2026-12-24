@@ -3,6 +3,7 @@ package devices
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -30,6 +31,10 @@ var (
 	ErrState       = errors.New("devices: not allowed in this state")
 	ErrUnavailable = errors.New("devices: provider unavailable")
 	ErrLimit       = errors.New("devices: limit reached")
+	// ErrShared is an ErrState: another phone runs on a host that can run one.
+	ErrShared = fmt.Errorf("%w: another phone runs on this host", ErrState)
+	// ErrHost is an ErrUnavailable: the host lacks the binder devices a phone needs.
+	ErrHost = fmt.Errorf("%w: the host has no binder devices for a phone", ErrUnavailable)
 )
 
 type Resources struct {

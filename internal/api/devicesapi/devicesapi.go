@@ -197,6 +197,8 @@ func Err(err error) error {
 		return huma.Error422UnprocessableEntity("invalid request")
 	case errors.Is(err, devices.ErrExists):
 		return huma.Error409Conflict("already exists")
+	case errors.Is(err, devices.ErrShared):
+		return huma.Error409Conflict("another phone container runs on this host, whose kernel can run one phone at a time; stop it first")
 	case errors.Is(err, devices.ErrState):
 		return huma.Error409Conflict("not possible in the device's current state")
 	case errors.Is(err, devices.ErrLimit):
@@ -209,6 +211,8 @@ func Err(err error) error {
 		return huma.Error502BadGateway("the new image did not start; the device was rolled back")
 	case errors.Is(err, fleet.ErrBusy), errors.Is(err, sidecar.ErrBusy):
 		return huma.Error503ServiceUnavailable("device is busy")
+	case errors.Is(err, devices.ErrHost):
+		return huma.Error503ServiceUnavailable("the host has no binder devices for the phone; run popcan doctor, which says what to do")
 	case errors.Is(err, devices.ErrUnavailable), errors.Is(err, sidecar.ErrUnavailable):
 		return huma.Error503ServiceUnavailable("device is unavailable")
 	case errors.Is(err, context.DeadlineExceeded):

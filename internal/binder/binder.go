@@ -14,6 +14,9 @@ const (
 	ProcMisc    = "/proc/misc"
 	// NodesDir is where deploy/install.sh keeps the host's nodes of a driver without binderfs.
 	NodesDir = "/dev/popcan-binder"
+	// NodesFile, in the data directory, is where popcan-binder writes for which boot and driver it made them.
+	NodesFile = "binder-nodes"
+	BootID    = "/proc/sys/kernel/random/boot_id"
 
 	miscMajor = 10
 	majors    = 1 << 12
@@ -55,6 +58,11 @@ func (d Driver) ID() string {
 		out[i] = strconv.Itoa(n.Minor)
 	}
 	return strconv.Itoa(miscMajor) + ":" + strings.Join(out, ",")
+}
+
+// NodesMade tells whether the record in NodesFile is of this boot and this driver.
+func (d Driver) NodesMade(record, bootID []byte) bool {
+	return strings.TrimSpace(string(record)) == strings.TrimSpace(string(bootID))+" "+d.ID()
 }
 
 // Rules are the device cgroup rules a phone needs.

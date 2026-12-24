@@ -97,7 +97,7 @@ The device image pull came on top: 48-143 s, depending on the provider's network
 - **PSI.** Android's low-memory killer inside the phone reads the host's pressure stall information. Ubuntu and Debian enable it by default; on Alpine the installer adds `psi=1` to the kernel command line.
 - **cgroup v2.** Every measured host used the unified hierarchy (OpenRC's `rc_cgroup_mode="unified"` on Alpine, set by the installer). On cgroup v1 per-device memory and CPU limits are less precise; the doctor warns.
 - **Also loaded by the installer:** `zram`, `loop`, `tun`, `fuse`, `nf_tables`, `nft_masq`, and `nft_tproxy` (without it UDP routes are off).
-- **Debian 13 was tried, not measured.** Docker 26.1 from the distribution, kernel 6.12 on arm64 in a VM: the installer, a phone's boot, the end-to-end test and a reboot pass. Expect the memory and disk of Ubuntu with Docker. 6.12 has no `/dev/dma_heap/system`, so the doctor warns and the screen stream takes a slower path.
+- **Debian 13 was tried, not measured.** Docker 26.1 from the distribution, kernel 6.12 on arm64 in a VM: the installer, a phone's boot, the end-to-end and load tests and a reboot pass. Not tried: amd64. The provider's conformance run, snapshots included, passes too; `TestITBootAndDrive` stops after the boot, at a tap that Android rejects, and the cause is not known. Expect the memory and disk of Ubuntu with Docker. 6.12 has no `/dev/dma_heap/system`, so the doctor warns and the screen stream takes a slower path.
 
 ## zram and swap
 

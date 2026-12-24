@@ -1,7 +1,7 @@
 [Unit]
 Description=Binder devices for Popcan's phone, for root only
 After=systemd-modules-load.service
-Before=docker.service podman.service podman.socket
+Before=docker.service podman.service podman-restart.service
 
 [Service]
 Type=oneshot

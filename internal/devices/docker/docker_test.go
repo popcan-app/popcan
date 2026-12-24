@@ -3,6 +3,7 @@ package docker
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -320,7 +321,7 @@ func TestStartFollowsTheBinderMajor(t *testing.T) {
 	f.retag(old.Config.Image, "sha256:moved")
 
 	gone := provider(hs.URL, func(c *Config) { c.ProcDevices = "testdata/missing" })
-	if err := gone.Start(ctx, "dbind"); !errors.Is(err, devices.ErrUnavailable) {
+	if err := gone.Start(ctx, "dbind"); !errors.Is(err, devices.ErrHost) || !errors.Is(err, devices.ErrUnavailable) {
 		t.Fatal("started without binder", err)
 	}
 	if f.containers["popcan-dbind"] != old || f.containers["popcan-dbind-sidecar"] == nil {
@@ -567,6 +568,16 @@ func TestAPhoneGetsTheHostsMiscBinder(t *testing.T) {
 	}
 }
 
+func TestAHostWithoutBinderNodesIsNamed(t *testing.T) {
+	err := startErr(Config{Log: slog.New(slog.DiscardHandler)}, &engineError{status: 500, message: `error gathering device information while adding custom device "/dev/popcan-binder/binder": no such file or directory`})
+	if !errors.Is(err, devices.ErrHost) {
+		t.Fatal(err)
+	}
+	if err := startErr(Config{}, &engineError{status: 500, message: "no space left"}); errors.Is(err, devices.ErrHost) || !errors.Is(err, devices.ErrUnavailable) {
+		t.Fatal(err)
+	}
+}
+
 func TestTwoPhonesNeverShareOneBinder(t *testing.T) {
 	_, hs := startFake(t)
 	ctx := t.Context()
@@ -580,7 +591,7 @@ func TestTwoPhonesNeverShareOneBinder(t *testing.T) {
 	if err := misc.Start(ctx, "dfirst"); err != nil {
 		t.Fatal(err)
 	}
-	if err := other.Start(ctx, "dother"); !errors.Is(err, devices.ErrState) {
+	if err := other.Start(ctx, "dother"); !errors.Is(err, devices.ErrShared) || !errors.Is(err, devices.ErrState) {
 		t.Fatal("two phones share the binder of the host", err)
 	}
 	if err := misc.Start(ctx, "dfirst"); err != nil {

@@ -90,8 +90,6 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		}
 		_, err = stdout.Write(spec)
 		return err
-	case "doctor":
-		return doctor.Run(ctx, doctor.Host(), stdout)
 	case "sidecar":
 		return runSidecar(ctx, args[1:], stdout, stderr, log)
 	case "decrypt-backup":
@@ -100,6 +98,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	cfg, err := config.Load(os.Getenv)
 	if err != nil {
 		return err
+	}
+	if cmd == "doctor" {
+		return doctor.Run(ctx, doctor.Host(cfg.DataDir), stdout)
 	}
 	if err := app.EnsureDataDir(cfg); err != nil {
 		return err

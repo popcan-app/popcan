@@ -578,6 +578,33 @@ func TestPurgeRemovesWhatTheInstallerWrote(t *testing.T) {
 	}
 }
 
+func TestPurgeStopsEveryUnitTheHostHas(t *testing.T) {
+	dir := t.TempDir()
+	env := append(os.Environ(), "POPCAN_DATA="+filepath.Join(dir, "data"), "POPCAN_SWAPFILE_PATH="+filepath.Join(dir, "swap"))
+	code, out := runWith(t, env, `docker() { :; }
+command() { [ "$2" = systemctl ]; }
+purge_paths() { echo "`+filepath.Join(dir, "unit")+`"; }
+xargs() { cat >/dev/null; [ "$1" != rm ] || echo REMOVED; }
+rm() { :; }
+systemctl() {
+	case "$*" in *popcan-binder.service*) return 1 ;; esac
+	echo "CTL $*" >&3
+}
+exec 3>&1`, "uninstall", "--purge")
+	if code != 0 {
+		t.Fatal(code, out)
+	}
+	removed := strings.Index(out, "REMOVED")
+	for _, unit := range []string{"popcan-memory.service", "popcan-logs.timer", "popcan-clean.timer"} {
+		if at := strings.Index(out, "CTL disable --now "+unit+"\n"); at < 0 || at > removed {
+			t.Errorf("%s stays on a host without popcan-binder.service: %s", unit, out)
+		}
+	}
+	if strings.LastIndex(out, "CTL daemon-reload") < removed {
+		t.Errorf("systemd keeps the removed units: %s", out)
+	}
+}
+
 const (
 	debianCloud  = "6.12.115+deb13.1-cloud-arm64"
 	debianDevs   = "../internal/devices/docker/testdata/proc-devices-debian13"
@@ -697,18 +724,25 @@ func TestOnlyUbuntuHasModulesExtra(t *testing.T) {
 func TestBinderNodesAreForRootOnly(t *testing.T) {
 	dir := t.TempDir()
 	script, nodes, log := filepath.Join(dir, "popcan-binder"), filepath.Join(dir, "nodes"), filepath.Join(dir, "log")
-	if code, out := run(t, "write_binder_script", script); code != 0 {
+	if code, out := runWith(t, append(os.Environ(), "POPCAN_DATA="+filepath.Join(dir, "it's data")), "", "write_binder_script", script); code != 0 {
 		t.Fatal(out)
 	}
 	write(t, filepath.Join(dir, "bin", "mknod"), "#!/bin/sh\necho \"$@\" >>'"+log+"'\n")
 	if err := os.Chmod(filepath.Join(dir, "bin", "mknod"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	data := filepath.Join(dir, "it's data")
+	if err := os.Mkdir(data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	record := filepath.Join(data, binder.NodesFile)
+	boot := filepath.Join(dir, "boot_id")
+	write(t, boot, "5e1b8ee4-0000-4000-8000-000000000001\n")
 	try := func(misc string) (string, error) {
 		_ = os.Remove(log)
 		f := filepath.Join(dir, "misc")
 		write(t, f, misc)
-		cmd := exec.Command(shell(t), script, f, nodes)
+		cmd := exec.Command(shell(t), script, f, nodes, boot)
 		cmd.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"))
 		out, err := cmd.CombinedOutput()
 		return string(out), err
@@ -724,9 +758,19 @@ func TestBinderNodesAreForRootOnly(t *testing.T) {
 		if st, err := os.Stat(nodes); err != nil || st.Mode().Perm() != 0o700 {
 			t.Fatal("the host's users reach the phone's binder", st, err)
 		}
+		d, err := binder.Detect(func(p string) ([]byte, error) { return os.ReadFile(filepath.Join(dir, filepath.Base(p))) })
+		if err != nil || !d.NodesMade([]byte(read(t, record)), []byte(read(t, boot))) {
+			t.Fatal("the doctor does not read the record of the script", read(t, record), err)
+		}
+		if st, err := os.Stat(record); err != nil || st.Mode().Perm() != 0o644 {
+			t.Fatal("the server cannot read the record", st, err)
+		}
 	}
 	if out, err := try("261 binder\n"); err == nil || !strings.Contains(out, "hwbinder") {
 		t.Fatal("a driver with one device passes", err, out)
+	}
+	if _, err := os.Stat(record); err == nil {
+		t.Fatal("the record of devices that are gone stays")
 	}
 	if out, err := try("200 tun\n"); err != nil {
 		t.Fatal(err, out)
@@ -739,6 +783,56 @@ func TestBinderNodesAreForRootOnly(t *testing.T) {
 		t.Fatal(out)
 	}
 	golden(t, "popcan-binder.service", read(t, unit))
+	if err := os.RemoveAll(data); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := try(read(t, debianMisc)); err != nil {
+		t.Fatal("no nodes without the data directory", err, out)
+	}
+}
+
+func TestTheBinderUnitMakesNoOrderingCycle(t *testing.T) {
+	dir := t.TempDir()
+	unit := filepath.Join(dir, "popcan-binder.service")
+	if code, out := run(t, "write_binder_unit", unit); code != 0 {
+		t.Fatal(out)
+	}
+	for line := range strings.Lines(read(t, unit)) {
+		if strings.HasPrefix(line, "Before=") && strings.Contains(line, ".socket") {
+			t.Fatalf("a socket comes before basic.target, a service after it: %s", line)
+		}
+	}
+	analyze, err := exec.LookPath("systemd-analyze")
+	if err != nil {
+		t.Skip("no systemd-analyze")
+	}
+	for name, body := range map[string]string{
+		"docker.service":         "[Unit]\nRequires=docker.socket\nAfter=network-online.target docker.socket\n[Service]\nExecStart=/bin/true\n",
+		"docker.socket":          "[Socket]\nListenStream=/run/docker.sock\n",
+		"podman.service":         "[Unit]\nRequires=podman.socket\nAfter=podman.socket\n[Service]\nExecStart=/bin/true\n",
+		"podman.socket":          "[Socket]\nListenStream=/run/podman/podman.sock\n",
+		"podman-restart.service": "[Unit]\nWants=network-online.target\nAfter=network-online.target\n[Service]\nType=oneshot\nExecStart=/bin/true\n",
+	} {
+		write(t, filepath.Join(dir, name), body)
+	}
+	for target, units := range map[string][]string{
+		"multi-user.target": {"popcan-binder.service", "docker.service", "podman.service", "podman-restart.service"},
+		"sockets.target":    {"docker.socket", "podman.socket"},
+	} {
+		if err := os.Mkdir(filepath.Join(dir, target+".wants"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range units {
+			if err := os.Symlink(filepath.Join(dir, u), filepath.Join(dir, target+".wants", u)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	cmd := exec.Command(analyze, "verify", "multi-user.target")
+	cmd.Env = append(os.Environ(), "SYSTEMD_UNIT_PATH="+dir+":")
+	if out, _ := cmd.CombinedOutput(); strings.Contains(string(out), "cycle") {
+		t.Fatalf("%s", out)
+	}
 }
 
 func TestJournaldDropIn(t *testing.T) {

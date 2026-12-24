@@ -23,8 +23,10 @@ import (
 
 type probe map[string]string
 
-func (p probe) Exists(path string) bool { _, ok := p[path]; return ok }
-func (p probe) Dial(string) error       { return nil }
+func (p probe) Exists(path string) bool         { _, ok := p[path]; return ok }
+func (p probe) Dial(string) error               { return nil }
+func (p probe) ReadData(string) ([]byte, error) { return nil, os.ErrNotExist }
+
 func (p probe) ReadFile(path string) ([]byte, error) {
 	if v, ok := p[path]; ok {
 		return []byte(v), nil

@@ -234,7 +234,7 @@ func (p *Provider) binder(c Config) (binder.Driver, error) {
 	d, err := binder.Detect(func(path string) ([]byte, error) { return os.ReadFile(paths[path]) })
 	if err != nil {
 		c.Log.Warn("a phone cannot run on this host", "err", err)
-		return d, devices.ErrUnavailable
+		return d, devices.ErrHost
 	}
 	return d, nil
 }
@@ -567,8 +567,7 @@ func (p *Provider) createContainers(ctx context.Context, c Config, e *engine, m 
 		err = p.createContainerRaw(ctx, e, androidName(m.ID), p.androidConfig(c, m, driver))
 	}
 	if err != nil {
-		warnNodes(c, err)
-		return mapErr(err)
+		return startErr(c, err)
 	}
 	if err := p.connectUplink(ctx, c, e, containerInfo{Name: androidName(m.ID)}); err != nil {
 		return err
@@ -797,8 +796,7 @@ func (p *Provider) startAndroid(ctx context.Context, c Config, e *engine, a cont
 		}
 		err = p.startContainer(ctx, e, androidName(m.ID))
 	}
-	warnNodes(c, err)
-	return mapErr(err)
+	return startErr(c, err)
 }
 
 // aloneOnBinder refuses to start a phone beside another one, of any server, when the kernel has one binder for the
@@ -813,17 +811,19 @@ func (p *Provider) aloneOnBinder(ctx context.Context, c Config, e *engine, id st
 	for _, r := range running {
 		if other := r.Labels[labelDevice]; other != id {
 			c.Log.Warn("another phone runs on this host, whose kernel has one binder for all", "device", id, "other", other)
-			return devices.ErrState
+			return devices.ErrShared
 		}
 	}
 	return nil
 }
 
-func warnNodes(c Config, err error) {
+func startErr(c Config, err error) error {
 	var ee *engineError
 	if errors.As(err, &ee) && strings.Contains(ee.message, binder.NodesDir) {
 		c.Log.Warn("the host has no binder nodes in " + binder.NodesDir + "; run install.sh again")
+		return devices.ErrHost
 	}
+	return mapErr(err)
 }
 
 // refresh recreates a stopped device whose container lacks its current CA or allows

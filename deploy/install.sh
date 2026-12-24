@@ -14,7 +14,7 @@ SWAPFILE_SIZE="${POPCAN_SWAPFILE:-0}"
 SWAPFILE_PATH="${POPCAN_SWAPFILE_PATH:-/var/lib/popcan-swapfile}"
 SWAPFILE_FORCE="${POPCAN_SWAPFILE_FORCE:-0}"
 NAME=popcan
-USAGE="usage: install.sh [install [--git-port <port>|off]|uninstall [--purge]]"
+USAGE="usage: install.sh [install [--git-port <port>|off]|modules|uninstall [--purge]]"
 UID_NONROOT=65532
 
 LOG_MAX_SIZE=512k
@@ -593,14 +593,20 @@ install_binder_nodes() {
 	/usr/local/sbin/popcan-binder || die "could not make the binder devices for the phone"
 }
 
-# A binder without binderfs is one for the whole host and trusts the caller's uid: with /dev/binder at 0666 the host's user 1000 would be Android's system. The phone needs 0666, so its nodes are in a folder only root enters.
+# A binder without binderfs is one for the whole host and trusts the caller's uid. The phone needs its nodes at 0666, so they are in a folder only root enters, and /dev/binder stays closed.
 write_binder_script() {
-	cat >"$1" <<'BINDER'
+	cat >"$1" <<BINDER
 #!/bin/sh
 set -eu
+data='$(printf '%s' "$DATA" | sed "s/'/'\\\\''/g")'
+BINDER
+	cat >>"$1" <<'BINDER'
 misc="${1:-/proc/misc}"
 dir="${2:-/dev/popcan-binder}"
+boot="${3:-/proc/sys/kernel/random/boot_id}"
+record="$data/binder-nodes"
 rm -rf "$dir"
+rm -f "$record"
 minor() { awk -v name="$1" '$2 == name { print $1; exit }' "$misc"; }
 [ -n "$(minor binder)" ] || exit 0
 mkdir -m 0700 "$dir"
@@ -612,6 +618,11 @@ for name in binder hwbinder vndbinder; do
 	fi
 	mknod -m 0666 "$dir/$name" c 10 "$n"
 done
+[ -d "$data" ] || exit 0
+new="$(mktemp "$data/.binder-nodes.XXXXXX")" &&
+	echo "$(cat "$boot") 10:$(minor binder),$(minor hwbinder),$(minor vndbinder)" >"$new" &&
+	chmod 0644 "$new" && mv -f "$new" "$record" ||
+	echo "popcan-binder: cannot write $record, which popcan doctor reads" >&2
 BINDER
 	chmod 0755 "$1"
 }
@@ -621,7 +632,7 @@ write_binder_unit() {
 [Unit]
 Description=Binder devices for Popcan's phone, for root only
 After=systemd-modules-load.service
-Before=docker.service podman.service podman.socket
+Before=docker.service podman.service podman-restart.service
 
 [Service]
 Type=oneshot
@@ -1135,6 +1146,12 @@ start_server() {
 		"$IMAGE" >/dev/null
 }
 
+prepare_data() {
+	mkdir -p "$DATA"
+	chown "$UID_NONROOT:$UID_NONROOT" "$DATA"
+	chmod 0700 "$DATA"
+}
+
 install() {
 	case "$1" in
 	--git-port) [ -n "${2:-}" ] || die "--git-port needs a port" ;;
@@ -1143,6 +1160,7 @@ install() {
 	esac
 	git_port "${2:-}" >/dev/null
 	setup_container_engine
+	prepare_data
 	load_modules
 	install_popcan_memory
 	cap_logs
@@ -1150,9 +1168,6 @@ install() {
 	publish="$(publish_flag)"
 	git="$(git_port "${2:-}")"
 	gid="$(stat -Lc %g /var/run/docker.sock)"
-	mkdir -p "$DATA"
-	chown "$UID_NONROOT:$UID_NONROOT" "$DATA"
-	chmod 0700 "$DATA"
 	say "pulling $IMAGE"
 	docker pull -q "$IMAGE" >/dev/null 2>&1 || docker image inspect "$IMAGE" >/dev/null 2>&1 || die "cannot pull $IMAGE"
 	if docker container inspect "$NAME" >/dev/null 2>&1; then
@@ -1199,9 +1214,14 @@ uninstall() {
 		docker image rm "$IMAGE" "$DEVICE_IMAGE" "$AGENTS_IMAGE" "$SHELL_IMAGE" >/dev/null 2>&1 || true
 		[ -x /usr/local/sbin/popcan-memory ] && /usr/local/sbin/popcan-memory stop >/dev/null 2>&1 || true
 		if command -v systemctl >/dev/null 2>&1; then
-			systemctl disable --now popcan-memory.service popcan-binder.service popcan-logs.timer popcan-clean.timer >/dev/null 2>&1 || true
+			for unit in popcan-memory.service popcan-binder.service popcan-logs.timer popcan-clean.timer; do
+				systemctl disable --now "$unit" >/dev/null 2>&1 || true
+			done
 		fi
 		purge_paths | xargs rm -rf
+		if command -v systemctl >/dev/null 2>&1; then
+			systemctl daemon-reload >/dev/null 2>&1 || true
+		fi
 		rm -rf "$DATA" "$SWAPFILE_PATH"
 		[ -f /etc/local.d/lima-memory.start ] || rm -f /usr/local/sbin/popcan-memory
 		say "removed the server, the phone with its data, external agents with their sign-in, $DATA and the module settings"
@@ -1215,6 +1235,10 @@ main() {
 	case "${1:-install}" in
 	install) install "${2:-}" "${3:-}" ;;
 	--git-port) install "$1" "${2:-}" ;;
+	modules)
+		prepare_data
+		load_modules
+		;;
 	uninstall) uninstall "${2:-}" ;;
 	*) die "$USAGE" ;;
 	esac

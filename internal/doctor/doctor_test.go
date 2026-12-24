@@ -7,17 +7,27 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/popcan-app/popcan/internal/binder"
 )
 
 type fake struct {
 	paths map[string]bool
 	files map[string]string
+	data  map[string]string
 	dial  map[string]error
 }
 
 func (f fake) Dial(p string) error { return f.dial[p] }
 
 func (f fake) Exists(p string) bool { return f.paths[p] }
+
+func (f fake) ReadData(name string) ([]byte, error) {
+	if v, ok := f.data[name]; ok {
+		return []byte(v), nil
+	}
+	return nil, os.ErrNotExist
+}
 
 func (f fake) ReadFile(p string) ([]byte, error) {
 	if v, ok := f.files[p]; ok {
@@ -73,14 +83,19 @@ func one(t *testing.T, p Probe, id string) Result {
 }
 
 func TestBinderIsWhatAPhoneCanStartWith(t *testing.T) {
-	const misc = "261 binder\n262 hwbinder\n263 vndbinder\n"
+	const boot = "5e1b8ee4-0000-4000-8000-000000000001"
+	misc := map[string]string{"/proc/devices": "Character devices:\n 10 misc\n", "/proc/misc": "261 binder\n262 hwbinder\n263 vndbinder\n", binder.BootID: boot + "\n"}
+	made := func(record string) map[string]string { return map[string]string{binder.NodesFile: record + "\n"} }
 	cases := map[string]struct {
 		p    fake
 		want Status
 		says string
 	}{
 		"binderfs":                      {fake{files: map[string]string{"/proc/devices": "Character devices:\n234 binder\n"}}, OK, "available"},
-		"misc devices":                  {fake{files: map[string]string{"/proc/devices": "Character devices:\n 10 misc\n", "/proc/misc": misc}}, OK, "whole host"},
+		"misc devices":                  {fake{files: misc, data: made(boot + " 10:261,262,263")}, OK, "whole host"},
+		"nobody made the devices":       {fake{files: misc}, Warn, "install.sh"},
+		"devices of an earlier boot":    {fake{files: misc, data: made("5e1b8ee4-0000-4000-8000-000000000002 10:261,262,263")}, Fail, "popcan-binder"},
+		"devices of another load":       {fake{files: misc, data: made(boot + " 10:261,262,264")}, Fail, "popcan-binder"},
 		"only one misc device":          {fake{files: map[string]string{"/proc/misc": "261 binder\n"}}, Fail, "reboot"},
 		"a module without devices":      {fake{files: map[string]string{"/proc/modules": "binder_linux 200704 0 - Live 0x0\n"}, paths: map[string]bool{"/sys/module/binder_linux": true}}, Fail, "install.sh"},
 		"a file system without devices": {fake{files: map[string]string{"/proc/filesystems": "nodev\tbinder\n"}, paths: map[string]bool{"/dev/binderfs": true, "/dev/binder": true}}, Fail, "install.sh"},

@@ -28,6 +28,8 @@ type Result struct {
 type Probe interface {
 	Exists(path string) bool
 	ReadFile(path string) ([]byte, error)
+	// ReadData reads a file of the data directory.
+	ReadData(name string) ([]byte, error)
 	Dial(path string) error
 }
 
@@ -46,7 +48,7 @@ func Checks() []Check {
 			case err != nil:
 				return Result{Status: Fail, Detail: "this kernel has no binder and no phone can start; run install.sh, which says what this host needs"}
 			case d.Shared():
-				return Result{Status: OK, Detail: "binder is available, one for the whole host: one phone at a time"}
+				return sharedBinder(p, d)
 			}
 			return Result{Status: OK, Detail: "binder is available"}
 		}},
@@ -83,6 +85,19 @@ func Checks() []Check {
 		}},
 		{ID: "memory", Run: memory},
 	}
+}
+
+// sharedBinder asks the record of popcan-binder, because the server's container has its own /dev.
+func sharedBinder(p Probe, d binder.Driver) Result {
+	record, err := p.ReadData(binder.NodesFile)
+	if err != nil {
+		return Result{Status: Warn, Detail: "binder is one for the whole host, and nothing says that the phone's devices are in " + binder.NodesDir + "; run install.sh again, or install.sh modules if you start the server yourself"}
+	}
+	boot, err := p.ReadFile(binder.BootID)
+	if err != nil || !d.NodesMade(record, boot) {
+		return Result{Status: Fail, Detail: "the phone's devices in " + binder.NodesDir + " were not made since the host started, so no phone can start; run popcan-binder on the host and see that popcan-binder.service is enabled"}
+	}
+	return Result{Status: OK, Detail: "binder is available, one for the whole host: one phone at a time"}
 }
 
 func moduleLoaded(p Probe, name string) bool {
