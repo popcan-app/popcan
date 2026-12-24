@@ -60,7 +60,7 @@ any other, and returned with its bodies.
 - Per-app exits (`app_exits`): `default` clears the choice; `direct`, `block` or an existing exit id; supports `pkg` or `pkg@<user>`, at most 1024 entries.
 - Egress token (`device_net`, plain text so it can be pushed again after a sidecar restart): 32 random bytes,
   base64url. `Device(token)` implements `exits.Tokens` by comparing SHA-256 digests in constant time;
-  `Allowed(device, exit)` is true only for exits the phone's enabled rules, the rules' default or its app choices use; the answer is cached and a cache entry computed
+  `Allowed(device, exit)` is true only for exits the phone's enabled rules, the rules' default, its app choices or the approved declarations of apps (`AllowDeclared`, set by `internal/netapply` before each plan goes out) use; the answer is cached and a cache entry computed
   across a change is discarded, so a removed exit is never allowed from a stale cache. Tokens are never printed (`NetRecord.String`) or returned by
   `PeekRecord`.
 - `NetRecord`, `SetGeneration` and `SetApplyResult` hold the apply state for the phone.

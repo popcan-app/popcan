@@ -60,9 +60,21 @@ func (a *Applier) choices(list []network.Exit, owner map[string]string) map[stri
 	return out
 }
 
+func (a *Applier) allow(choices map[string]routing.Choice) {
+	ids := []string{}
+	for _, c := range choices {
+		if c.State == routing.ChosenExit {
+			ids = append(ids, c.Exit)
+		}
+	}
+	a.o.Network.AllowDeclared(ids)
+}
+
 // declare adds the declarations to the plan under the owner's choices.
 func (a *Applier) declare(in *netplan.Input, list []network.Exit) {
-	for pkg, c := range a.choices(list, in.AppExits) {
+	choices := a.choices(list, in.AppExits)
+	a.allow(choices)
+	for pkg, c := range choices {
 		if len(in.AppExits) >= netplan.MaxAppExits {
 			a.o.Log.Warn("too many apps have an exit of their own; a declared one is left out", "app", pkg)
 			continue
@@ -106,13 +118,15 @@ func (a *Applier) Choices(ctx context.Context) (map[string]routing.Choice, error
 	return a.choices(list, owner), nil
 }
 
-// WatchChoices applies the plan again when an exit coming up or going down moves a declared app.
+// WatchChoices applies the plan again when an exit coming up or going down moves a declared app, and keeps the gate to
+// the exits in step also while no phone is there to apply to.
 func (a *Applier) WatchChoices(ctx context.Context, every time.Duration) {
 	var last map[string]routing.Choice
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
 		if now, err := a.Choices(ctx); err == nil {
+			a.allow(now)
 			if last != nil && !maps.Equal(now, last) {
 				a.Kick()
 			}

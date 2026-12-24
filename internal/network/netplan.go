@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -147,6 +148,7 @@ type plane struct {
 	hasToken bool
 	loaded   bool
 	allowed  map[string]bool
+	declared map[string]bool
 	logs     []DNSLogEntry
 	seq      uint64
 	dns      map[dnsKey][2]int64
@@ -580,6 +582,23 @@ func (s *Service) Allowed(device, exit string) bool {
 	return set[exit]
 }
 
+// AllowDeclared opens the gate for the exits the approved declarations of apps come to now, and closes it for those of the last call.
+func (s *Service) AllowDeclared(ids []string) {
+	set := map[string]bool{}
+	for _, id := range ids {
+		if exits.ValidID(id) {
+			set[id] = true
+		}
+	}
+	s.np.mu.Lock()
+	same := maps.Equal(s.np.declared, set)
+	s.np.declared = set
+	s.np.mu.Unlock()
+	if !same {
+		s.changed()
+	}
+}
+
 func (s *Service) allowedSet(ctx context.Context) (map[string]bool, error) {
 	r, err := s.storedRules(ctx)
 	if err != nil {
@@ -598,6 +617,9 @@ func (s *Service) allowedSet(ctx context.Context) (map[string]bool, error) {
 	for _, e := range apps {
 		out[e] = true
 	}
+	s.np.mu.Lock()
+	defer s.np.mu.Unlock()
+	maps.Copy(out, s.np.declared)
 	return out, nil
 }
 
