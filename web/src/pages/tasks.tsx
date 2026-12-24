@@ -39,7 +39,7 @@ import {
   type TaskKind,
 } from "@popcan/ui"
 import { Bot, ListChecks, Play, Plus, RefreshCw, Smartphone, Square, Trash2 } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
 import {
   agentChatCancel,
   agentChats,
@@ -86,6 +86,7 @@ import {
   HOOK_KINDS,
   eventLabel,
   everyDraft,
+  editedTask,
   everyOf,
   everyPeriods,
   hookDraft,
@@ -315,8 +316,19 @@ function SkillHook({ task, slug, hook }: { task: Task; slug: string; hook?: Hook
   )
 }
 
-function TaskEditor({
+type TaskEditorProps = Omit<ComponentProps<typeof TaskFields>, "onDirty" | "shown">
+
+function TaskEditor(props: TaskEditorProps) {
+  const [shown, setShown] = useState(props.task)
+  const [dirty, setDirty] = useState(false)
+  const next = editedTask(shown, props.task, dirty)
+  if (next !== shown) setShown(next)
+  return <TaskFields key={shown.updatedAt} {...props} shown={shown} onDirty={setDirty} />
+}
+
+function TaskFields({
   task,
+  shown,
   refs,
   profiles,
   now,
@@ -325,8 +337,10 @@ function TaskEditor({
   risky,
   usage,
   onSaved,
+  onDirty,
 }: {
   task: Task
+  shown: Task
   refs: string[]
   profiles: readonly DeviceAndroidProfile[]
   now: number
@@ -335,17 +349,18 @@ function TaskEditor({
   risky?: RiskyMode
   usage: SendUsage | undefined
   onSaved: (t: Task) => void
+  onDirty: (dirty: boolean) => void
 }) {
-  const [ref, setRef] = useState(task.ref ?? "")
-  const [params, setParams] = useState(task.params === undefined ? "" : JSON.stringify(task.params, null, 2))
-  const [prompt, setPrompt] = useState(task.prompt ?? "")
-  const [profile, setProfile] = useState(String(task.profile ?? 0))
-  const [schedule, setSchedule] = useState<Schedule>(() => scheduleOf(task))
+  const [ref, setRef] = useState(shown.ref ?? "")
+  const [params, setParams] = useState(shown.params === undefined ? "" : JSON.stringify(shown.params, null, 2))
+  const [prompt, setPrompt] = useState(shown.prompt ?? "")
+  const [profile, setProfile] = useState(String(shown.profile ?? 0))
+  const [schedule, setSchedule] = useState<Schedule>(() => scheduleOf(shown))
   const events = scheduleEvents()
-  const [start, setStart] = useState<Start>(() => startOf(task))
-  const [every, setEvery] = useState<EveryDraft>(() => everyDraft(task.every))
-  const [hook, setHook] = useState(() => hookDraft(task.hook))
-  const [model, setModel] = useState(task.model === "fast" ? "fast" : "agent")
+  const [start, setStart] = useState<Start>(() => startOf(shown))
+  const [every, setEvery] = useState<EveryDraft>(() => everyDraft(shown.every))
+  const [hook, setHook] = useState(() => hookDraft(shown.hook))
+  const [model, setModel] = useState(shown.model === "fast" ? "fast" : "agent")
   const startOk =
     start === "schedule"
       ? validateSchedule(schedule, EVENTS).length === 0
@@ -353,7 +368,11 @@ function TaskEditor({
   const file = sourceOf(task)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
-  const [limits, setLimits] = useState(() => limitsDraft(task.sendLimits))
+  const [limits, setLimits] = useState(() => limitsDraft(shown.sendLimits))
+  const fields = JSON.stringify([ref, params, prompt, profile, schedule, start, every, hook, model, limits])
+  const [saved, setSaved] = useState(fields)
+  const dirty = fields !== saved
+  useEffect(() => onDirty(dirty), [onDirty, dirty])
   const [again, setAgain] = useState(false)
   const sendSet = limitsOf(limits)
   const parsed = parseParams(params)
@@ -383,7 +402,10 @@ function TaskEditor({
     setBusy(true)
     setError(undefined)
     tasksUpdate({ id: task.id }, body)
-      .then(onSaved)
+      .then((next) => {
+        setSaved(fields)
+        onSaved(next)
+      })
       .catch((err: unknown) => (needsReauth(err) ? setAgain(true) : setError(errText(err))))
       .finally(() => setBusy(false))
   }
@@ -994,7 +1016,7 @@ export default function TasksPage({ match }: RouteProps) {
                 <SkillHook task={task} slug={fromSkill} hook={task.hook} />
               ) : (
                 <TaskEditor
-                  key={`${task.id}:${task.updatedAt}`}
+                  key={task.id}
                   task={task}
                   refs={refs}
                   profiles={profileList}

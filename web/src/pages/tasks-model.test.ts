@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { toCron } from "@popcan/ui"
-import type { SkillRun, UsageRow } from "../api/api.gen"
+import type { SkillRun, Task, UsageRow } from "../api/api.gen"
 import {
   budgetOf,
   describeHook,
@@ -27,6 +27,7 @@ import {
   taskStatus,
   took,
   zoneLabel,
+  editedTask,
 } from "./tasks-model"
 
 test("fromCron recognises the shapes the editor writes", () => {
@@ -311,4 +312,13 @@ test("a repeating task starts and reads as every", () => {
   expect(describeStart({ every: "30m" })).toBe("Every 30 minutes")
   expect(describeStart({ every: "daily window service" })).toBe("Every day, in service time")
   expect(describeStart({ every: "weekly around mon 09:00" })).toMatch(/^Every week, .+ around 09:00$/)
+})
+
+const at = (updatedAt: number) => ({ id: "t", updatedAt }) as Task
+
+test("a task that changes elsewhere never replaces unsaved edits", () => {
+  const [old, fresh] = [at(1), at(2)]
+  expect(editedTask(old, fresh, true)).toBe(old)
+  expect(editedTask(old, fresh, false)).toBe(fresh)
+  expect(editedTask(old, at(1), false)).toBe(old)
 })

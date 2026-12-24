@@ -17,6 +17,11 @@ const num = (s: string, lo: number, hi: number): number | undefined => {
   return n >= lo && n <= hi ? n : undefined
 }
 
+/** The version of a task its editor shows: the newest, but never over changes that are not saved. */
+export function editedTask(shown: Task, task: Task, dirty: boolean): Task {
+  return dirty || shown.updatedAt === task.updatedAt ? shown : task
+}
+
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6] as const
 
 function weekdays(dow: string): number[] | undefined {
