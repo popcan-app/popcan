@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -167,8 +168,8 @@ func (a *Agents) create(ctx context.Context, c agentcli.Container) (*engine, err
 	if err := a.p.createContainer(ctx, e, c.Name, agentConfig(c, a.owner, conf.Network, e.hostMemory(ctx))); err != nil {
 		return nil, err
 	}
-	var err error
-	if len(c.Files) > 0 {
+	err := own(ctx, e, c)
+	if err == nil && len(c.Files) > 0 {
 		err = fill(ctx, e, c.Name, agentcli.InputDir, filesArchive(c.Files))
 	}
 	if err == nil && c.Workspace != nil {
@@ -179,6 +180,38 @@ func (a *Agents) create(ctx context.Context, c agentcli.Container) (*engine, err
 		return nil, mapErr(err)
 	}
 	return e, nil
+}
+
+// own gives the container's own volumes to their owner. Docker makes them root's or as the image has them and skips an
+// entry for the folder itself; Podman gives an empty one to the container's user.
+func own(ctx context.Context, e *engine, c agentcli.Container) error {
+	owners := map[string]string{}
+	if len(c.Files) > 0 {
+		owners[agentcli.InputDir] = ""
+	}
+	if c.Workspace != nil {
+		owners[agentcli.WorkspaceDir] = c.Owner
+	}
+	for _, dir := range c.Empty {
+		owners[dir] = c.Owner
+	}
+	for _, dir := range slices.Sorted(maps.Keys(owners)) {
+		if err := fill(ctx, e, c.Name, dir, folderOf(owners[dir])); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func folderOf(owner string) []byte {
+	u, g, _ := strings.Cut(owner, ":")
+	uid, _ := strconv.Atoi(u)
+	gid, _ := strconv.Atoi(g)
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	_ = tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: "./", Mode: 0o755, Uid: uid, Gid: gid, ModTime: time.Unix(0, 0)})
+	_ = tw.Close()
+	return buf.Bytes()
 }
 
 func fill(ctx context.Context, e *engine, name, dir string, files []byte) error {

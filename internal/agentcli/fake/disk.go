@@ -34,8 +34,10 @@ type Disk struct {
 	// Broken cuts the archives the server gets.
 	Broken bool
 	// open lets the user make files at the top, as in a shell.
-	open     bool
-	packages *Disk
+	open bool
+	// PackagesOpen says that /packages is not root's alone.
+	PackagesOpen bool
+	packages     *Disk
 }
 
 // Packages are the paths of /packages that are files, and Package reads one.
@@ -86,15 +88,23 @@ func (d *Disk) extract(b []byte) error {
 }
 
 func (d *Disk) archive() []byte {
-	return d.pack(func(string) bool { return true }, path.Base(agentcli.WorkspaceDir))
-}
-
-func (d *Disk) pack(with func(p string) bool, base string) []byte {
+	var buf bytes.Buffer
+	_ = d.pack(&buf, func(string) bool { return true }, path.Base(agentcli.WorkspaceDir))
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	var buf bytes.Buffer
-	tw := tar.NewWriter(&buf)
-	_ = tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: base + "/", Mode: 0o755})
+	if d.Broken {
+		return buf.Bytes()[:buf.Len()/2]
+	}
+	return buf.Bytes()
+}
+
+func (d *Disk) pack(out io.Writer, with func(p string) bool, base string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	tw := tar.NewWriter(out)
+	if err := tw.WriteHeader(&tar.Header{Typeflag: tar.TypeDir, Name: base + "/", Mode: 0o755}); err != nil {
+		return err
+	}
 	for _, p := range slices.Sorted(maps.Keys(d.m)) {
 		if !with(p) {
 			continue
@@ -104,14 +114,14 @@ func (d *Disk) pack(with func(p string) bool, base string) []byte {
 		if e.kind == tar.TypeDir {
 			h.Name, h.Mode = h.Name+"/", 0o755
 		}
-		_ = tw.WriteHeader(h)
-		_, _ = io.WriteString(tw, e.text)
+		if err := tw.WriteHeader(h); err != nil {
+			return err
+		}
+		if _, err := io.WriteString(tw, e.text); err != nil {
+			return err
+		}
 	}
-	_ = tw.Close()
-	if d.Broken {
-		return buf.Bytes()[:buf.Len()/2]
-	}
-	return buf.Bytes()
+	return tw.Close()
 }
 
 func (d *Disk) remove(abs string) {

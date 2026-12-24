@@ -352,18 +352,30 @@ func TestITShellIsClosed(t *testing.T) {
 		Mounts     []struct{ Type, Destination, Name string }
 		HostConfig struct {
 			ReadonlyRootfs, Privileged    bool
-			CapDrop, CapAdd               []string
-			SecurityOpt                   []string
+			CapAdd                        []string
 			Memory, MemorySwap, PidsLimit int64
-			NetworkMode                   string
 		}
+		NetworkSettings struct{ Networks map[string]any }
 	}
 	if err := json.Unmarshal([]byte(dockerOut(t, "inspect", b.container())), &spec); err != nil {
 		t.Fatal(err)
 	}
 	s := spec[0]
-	if hc := s.HostConfig; !hc.ReadonlyRootfs || hc.Privileged || len(hc.CapAdd) != 0 || fmt.Sprint(hc.CapDrop) != "[ALL]" || hc.Memory == 0 || hc.Memory != hc.MemorySwap || hc.PidsLimit == 0 || fmt.Sprint(hc.SecurityOpt) != "[no-new-privileges]" || hc.NetworkMode != docker.AgentsNetwork {
+	if hc := s.HostConfig; !hc.ReadonlyRootfs || hc.Privileged || len(hc.CapAdd) != 0 || hc.Memory == 0 || hc.Memory != hc.MemorySwap || hc.PidsLimit == 0 {
 		t.Errorf("%+v", hc)
+	}
+	if _, ok := s.NetworkSettings.Networks[docker.AgentsNetwork]; !ok || len(s.NetworkSettings.Networks) != 1 {
+		t.Errorf("%+v", s.NetworkSettings)
+	}
+	// Docker answers CapDrop as it was asked for, Podman with every capability by name. The kernel says what holds.
+	const closed = "CapInh:0 CapPrm:0 CapEff:0 CapBnd:0 CapAmb:0 NoNewPrivs:1 Seccomp:2"
+	for _, id := range []string{b.container(), b.cli} {
+		for _, pid := range []string{"1", "self"} {
+			got := dockerOut(t, "exec", "-u", "0:0", id, "sh", "-c", "sed -nE 's/^(Cap[A-Z][a-z]+|NoNewPrivs|Seccomp):[[:space:]]*0*([0-9a-f]+)$/\\1:\\2/p' /proc/"+pid+"/status")
+			if got = strings.Join(strings.Fields(got), " "); got != closed {
+				t.Errorf("process %s of %s may do more than it should: %s", pid, id, got)
+			}
+		}
 	}
 	for _, m := range s.Mounts {
 		if m.Type != "volume" || len(m.Name) != 64 || m.Destination != "/workspace" && m.Destination != "/home/bun" {

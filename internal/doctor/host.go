@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/devices/docker"
 )
 
 type hostProbe struct{ data string }
@@ -18,6 +20,13 @@ func (hostProbe) ReadFile(p string) ([]byte, error) { return os.ReadFile(p) }
 
 func (h hostProbe) ReadData(name string) ([]byte, error) {
 	return os.ReadFile(filepath.Join(h.data, name)) //nolint:gosec // the data directory and a fixed name
+}
+
+func (hostProbe) LacksInit(p string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	self, _ := os.Hostname()
+	return docker.LacksInit(ctx, p, self)
 }
 
 func (hostProbe) Dial(p string) error {

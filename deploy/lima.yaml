@@ -56,7 +56,7 @@ provision:
         fi
         rm -rf /boot/*-virt /boot/dtbs-virt
         apk update
-        apk add --no-cache linux-lts linux-firmware-none podman podman-openrc podman-docker crun netavark aardvark-dns bash iproute2 nftables iptables e2fsprogs-extra util-linux-misc
+        apk add --no-cache linux-lts linux-firmware-none podman podman-openrc podman-docker crun catatonit netavark aardvark-dns bash iproute2 nftables iptables e2fsprogs-extra util-linux-misc
         rm -rf /var/cache/apk/*
         [ -s /boot/vmlinuz-lts ] && [ -s /boot/initramfs-lts ] && gzip -t /boot/initramfs-lts
       fi

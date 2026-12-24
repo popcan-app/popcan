@@ -242,6 +242,8 @@ type Runtime struct {
 	Approve chan bool
 	// Shell plays the commands of a run's shell on its own copy of the files. An error ends the shell's container.
 	Shell func(ctx context.Context, x agentcli.Exec, d *Disk, out io.Writer) (exit int, err error)
+	// Left says that a process of a shell cannot be ended.
+	Left bool
 	// Shells are the containers of shells that were started.
 	Shells  []agentcli.Container
 	running int
@@ -309,7 +311,7 @@ func (r *Runtime) Keep(_ context.Context, c agentcli.Container) error {
 // Output knows the scripts of the host by what they run. Everything else in a shell is a command.
 func (r *Runtime) Output(ctx context.Context, name string, x agentcli.Exec, out io.Writer) (int, error) {
 	r.mu.Lock()
-	d, shell, down := r.disks[name], r.Shell, r.Down
+	d, shell, down, left := r.disks[name], r.Shell, r.Down, r.Left
 	r.Outputs = append(r.Outputs, x)
 	r.mu.Unlock()
 	if d == nil || down != nil {
@@ -326,18 +328,22 @@ func (r *Runtime) Output(ctx context.Context, name string, x agentcli.Exec, out 
 		}
 		return 0, nil
 	case strings.Contains(script, "kill -9 -1"):
-		_, err := out.Write(d.pack(func(p string) bool { return !installed(p) }, path.Base(agentcli.WorkspaceDir)))
-		return 0, err
+		if _, err := io.WriteString(out, map[bool]string{false: "0", true: "1"}[left]); err != nil {
+			return 0, err
+		}
+		return 0, d.pack(out, func(p string) bool { return !installed(p) }, path.Base(agentcli.WorkspaceDir))
 	case strings.Contains(script, "sha256sum"):
 		sum := sha256.Sum256([]byte(strings.Join(slices.DeleteFunc(d.Files(), func(p string) bool { return !installed(p) }), "")))
 		_, err := io.WriteString(out, hex.EncodeToString(sum[:])+"  -\n")
 		return 0, err
 	case strings.Contains(script, "tar --null"):
-		_, err := out.Write(d.pack(installed, "."))
-		return 0, err
-	case strings.HasPrefix(script, "find "+agentcli.PackagesDir+" "):
+		return 0, d.pack(out, installed, ".")
+	case strings.Contains(script, "find "+agentcli.PackagesDir+" "):
 		d.mu.Lock()
 		defer d.mu.Unlock()
+		if d.PackagesOpen {
+			return 1, nil
+		}
 		d.packages = nil
 		return 0, nil
 	}

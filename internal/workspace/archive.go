@@ -114,13 +114,28 @@ func (t *tail) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// Unpack reads the tar an engine makes of the folder root. The archive is untrusted: one that is cut short,
-// too big or names a path outside root fails as a whole, and an entry that is not a plain file is refused.
+// below is the path of an entry under top, "" for top itself.
+func below(name, top string) (string, bool) {
+	if name == top || name == strings.TrimSuffix(top, "/") && name != "" {
+		return "", true
+	}
+	p, inside := strings.CutPrefix(strings.TrimSuffix(name, "/"), top)
+	if !inside || p == "" || path.Clean(p) != p || path.IsAbs(p) || p == ".." || strings.HasPrefix(p, "../") || strings.ContainsRune(p, 0) {
+		return "", false
+	}
+	return p, true
+}
+
+// Unpack reads the tar an engine makes of the folder root. Podman names the entries of a container that is paused or
+// stopped from "/" instead of root/, so an archive whose first entry is the folder "/" has all its paths below it. The
+// archive is untrusted: one that is cut short, too big, names a path outside the folder or mixes the two forms fails as
+// a whole, and an entry that is not a plain file is refused.
 func Unpack(r io.Reader, root string) (Listing, error) {
 	out := Listing{Files: map[string]string{}, Refused: map[string]string{}}
 	end := &tail{r: r}
 	tr := tar.NewReader(end)
 	seen := map[string]bool{}
+	top := root + "/"
 	var total int64
 	for items := 0; ; items++ {
 		h, err := tr.Next()
@@ -133,21 +148,23 @@ func Unpack(r io.Reader, root string) (Listing, error) {
 		if items >= MaxArchiveItems {
 			return Listing{}, fmt.Errorf("%w: too many files", ErrArchive)
 		}
-		name := strings.TrimSuffix(h.Name, "/")
-		p, inside := strings.CutPrefix(name, root+"/")
-		if name != root && (!inside || p == "" || path.Clean(p) != p || path.IsAbs(p) || p == ".." || strings.HasPrefix(p, "../") || strings.ContainsRune(p, 0)) {
+		if items == 0 && h.Name == "/" && h.Typeflag == tar.TypeDir {
+			top = "/"
+		}
+		p, ok := below(h.Name, top)
+		if !ok {
 			return Listing{}, fmt.Errorf("%w: a path outside the workspace", ErrArchive)
 		}
-		if seen[name] {
+		if seen[p] {
 			return Listing{}, fmt.Errorf("%w: a file is in it twice", ErrArchive)
 		}
-		seen[name] = true
+		seen[p] = true
 		if total += max(h.Size, 0); h.Size < 0 || total > MaxArchiveBytes {
 			return Listing{}, fmt.Errorf("%w: too big", ErrArchive)
 		}
 		switch {
 		case h.Typeflag == tar.TypeDir:
-		case name == root:
+		case p == "":
 			return Listing{}, fmt.Errorf("%w: it is not a folder", ErrArchive)
 		case h.Typeflag != tar.TypeReg:
 			out.Refused[p] = "is not a plain file"

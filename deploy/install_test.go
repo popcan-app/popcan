@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -855,13 +856,56 @@ func TestPodmanEngineDropInIsWrittenBesideTheDistributionFile(t *testing.T) {
 	etc := t.TempDir()
 	distribution := "[network]\nnetwork_backend = \"netavark\"\n"
 	write(t, filepath.Join(etc, "containers.conf"), distribution)
-	if code, out := run(t, "configure_podman_common", etc); code != 0 {
+	if code, out := run(t, "configure_podman_common", etc, filepath.Join(etc, "no-apparmor")); code != 0 {
 		t.Fatal(out)
 	}
 	golden(t, "podman-engine.conf", read(t, filepath.Join(etc, "containers.conf.d", "popcan-engine.conf")))
 	golden(t, "podman-logs.conf", read(t, filepath.Join(etc, "containers.conf.d", "popcan-logs.conf")))
 	if got := read(t, filepath.Join(etc, "containers.conf")); got != distribution {
 		t.Fatalf("the distribution's containers.conf changed:\n%s", got)
+	}
+}
+
+// Debian's profile of crun and the one of the container keep the processes of a container from ending each other.
+func TestPodmanRunsRuncUnderAppArmor(t *testing.T) {
+	dir := t.TempDir()
+	on, off := filepath.Join(dir, "on"), filepath.Join(dir, "off")
+	write(t, on, "Y\n")
+	write(t, off, "N\n")
+	for file, want := range map[string]string{on: "runc", off: "crun", filepath.Join(dir, "none"): "crun"} {
+		if code, out := run(t, "configure_podman_common", dir, file); code != 0 {
+			t.Fatal(out)
+		}
+		if got := read(t, filepath.Join(dir, "containers.conf.d", "popcan-engine.conf")); !strings.Contains(got, "\nruntime = \""+want+"\"\n") {
+			t.Errorf("%s: %s", file, got)
+		}
+	}
+}
+
+func TestPodmanPackages(t *testing.T) {
+	for _, block := range []string{read(t, "install.sh"), limaScript(t)} {
+		if !regexp.MustCompile(`apk add [^\n]*\bpodman\b[^\n]*\bcatatonit\b`).MatchString(block) {
+			t.Error("Podman on Alpine comes without its init")
+		}
+	}
+	bin := t.TempDir()
+	for _, name := range []string{"apt-get", "systemctl"} {
+		write(t, filepath.Join(bin, name), "#!/bin/sh\necho \""+name+" $*\" >>\"$CALLS\"\n")
+		if err := os.Chmod(filepath.Join(bin, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const stubs = `configure_podman_common() { echo configure >>"$CALLS"; }
+podman_runtime() { echo runc; }
+wait_socket() { :; }
+`
+	calls := filepath.Join(t.TempDir(), "calls")
+	if code, out := runWith(t, append(os.Environ(), "CALLS="+calls, "PATH="+bin+":"+os.Getenv("PATH")), stubs, "setup_podman_debian"); code != 0 {
+		t.Fatal(out)
+	}
+	got := read(t, calls)
+	if !strings.Contains(got, "apt-get install -y -qq podman podman-docker catatonit runc\n") || !strings.Contains(got, "configure\n") || !strings.HasSuffix(got, "systemctl try-restart podman.service\n") {
+		t.Fatal(got)
 	}
 }
 

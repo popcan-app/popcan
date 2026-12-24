@@ -39,7 +39,7 @@ sudo sh install.sh
 
 Read the script first; it is short. It
 
-1. configures a container engine when `/var/run/docker.sock` is not already active (Podman on Alpine with OpenRC `cgroups` unified mode, `crun` and `netavark`, or Docker/Podman on Debian and Ubuntu),
+1. configures a container engine when `/var/run/docker.sock` is not already active (Podman on Alpine with OpenRC `cgroups` unified mode, `crun` and `netavark`, or Docker/Podman on Debian and Ubuntu, where Podman runs with `runc` because of AppArmor),
 2. ensures binder is active (loads `binder_linux`, mounts `/dev/binderfs` or, on a kernel without binderfs, makes the phone's devices in `/dev/popcan-binder` at every boot) along with `loop`, `tun`, `fuse`, `nf_tables`, `nft_masq` and `nft_tproxy`, and configures kernel `psi=1` on Alpine `linux-lts`,
 3. enables `zram` compressed swap (`POPCAN_ZRAM=auto`, skipped automatically if `zram` or `zswap` compression is already active) and optional SSD/NVMe swapfile (`POPCAN_SWAPFILE`, skipped automatically on rotational HDDs),
 4. caps every log on the host to under 10 MB in total (the container engine's defaults, journald or busybox `syslogd`, the server's and the phone's containers, and an hourly job, `popcan-logs`, that holds `/var/log` to 2 MiB and empties files untouched for 3 days; the arithmetic is in [deploy/README.md](../deploy/README.md)) and installs a daily job (`popcan-clean`) that prunes dangling images after upgrades/migrations and old temporary files,

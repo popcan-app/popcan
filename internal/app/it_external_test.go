@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -186,9 +187,16 @@ func dockerOut(t *testing.T, args ...string) string {
 	return string(b)
 }
 
+// subnetOf finds the subnet in what Docker's client says of a network, and in what Podman's does.
+var subnetOf = regexp.MustCompile(`(?i)"subnet": *"([^"]+)"`)
+
 func addressOn(t *testing.T, network string) string {
 	t.Helper()
-	subnet := netip.MustParsePrefix(strings.TrimSpace(dockerOut(t, "network", "inspect", "-f", "{{(index .IPAM.Config 0).Subnet}}", network)))
+	m := subnetOf.FindStringSubmatch(dockerOut(t, "network", "inspect", network))
+	if m == nil {
+		t.Fatal("no subnet of ", network)
+	}
+	subnet := netip.MustParsePrefix(m[1])
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
 		t.Fatal(err)

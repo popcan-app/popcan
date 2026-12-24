@@ -128,9 +128,30 @@ const hold = "/usr/local/bin/hold"
 const (
 	runCommand = `cd -- "$1" || exit 1
 exec bash -c "$2" </dev/null 2>&1`
-	// gather ends every process of the agent first: nothing changes a file while it is copied, or later.
-	gather = `kill -9 -1 2>/dev/null
+	// gather ends every process of the agent first: nothing changes a file while it is copied, or later. Not every host
+	// lets a container's process signal the others, so it looks who is left. A byte before the files says it: "1" when
+	// the shell must not run anything again.
+	gather = `left() {
+	for s in /proc/[0-9]*/status; do
+		[ "$s" = "/proc/$$/status" ] && continue
+		state= uid= threads=0
+		while read -r key value _; do
+			case $key in State:) state=$value ;; Uid:) uid=$value ;; Threads:) threads=$value ;; esac
+		done 2>/dev/null <"$s"
+		[ "$uid" = "$EUID" ] || continue
+		case $state in X) ;; Z) [ "$threads" -gt 1 ] && return 0 ;; *) return 0 ;; esac
+	done 2>/dev/null
+	return 1
+}
+kill -9 -1 2>/dev/null
+end=$((SECONDS + 5)) stay=0
+while left; do
+	[ $SECONDS -lt $end ] || { stay=1; break; }
+	sleep 0.05
+	kill -9 -1 2>/dev/null
+done
 cd / || exit 1
+printf $stay
 find workspace -name node_modules -prune -o -user 1000 \( -type d ! -perm -700 -o -type f ! -perm -400 \) -exec chmod u+rwX {} + 2>/dev/null
 exec tar --hard-dereference --exclude=node_modules -cf - workspace 2>/dev/null`
 	// installed changes when a package is added, changed or removed.
@@ -140,7 +161,8 @@ find . -name node_modules -prune -type d -print0 2>/dev/null | xargs -0 -r -I{} 
 find . -name node_modules -prune -type d -print0 2>/dev/null | tar --null -T - --hard-dereference -cf - 2>/dev/null`
 	// nothingInstalled is what installed prints without a node_modules.
 	nothingInstalled = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  -\n"
-	dropPackages     = `find ` + agentcli.PackagesDir + ` -mindepth 1 -delete`
+	// dropPackages fails when the folder is not root's alone: the agent could have written there.
+	dropPackages = `[ -n "$(find ` + agentcli.PackagesDir + ` -maxdepth 0 -user 0 -group 0 -perm 755)" ] && find ` + agentcli.PackagesDir + ` -mindepth 1 -delete`
 )
 
 var (
@@ -151,30 +173,36 @@ var (
 type shellBox struct {
 	rt   agentcli.Runtime
 	name string
+	// left says that a process of the agent outlived the last swap.
+	left bool
 }
 
-func (b shellBox) exec(ctx context.Context, out io.Writer, argv ...string) (int, error) {
+func (b *shellBox) exec(ctx context.Context, out io.Writer, argv ...string) (int, error) {
 	return b.rt.Output(ctx, b.name, agentcli.Exec{User: shellUser, Argv: append([]string{hold}, argv...)}, out)
 }
 
-func (b shellBox) script(ctx context.Context, script string, out io.Writer) (int, error) {
+func (b *shellBox) script(ctx context.Context, script string, out io.Writer) (int, error) {
 	return b.exec(ctx, out, "bash", "-c", script)
 }
 
-func (b shellBox) swap(ctx context.Context, change func(got workspace.Listing) ([]byte, error)) error {
+func (b *shellBox) swap(ctx context.Context, change func(got workspace.Listing) ([]byte, error)) error {
 	r, w := io.Pipe()
 	var got workspace.Listing
 	var bad error
+	var left [1]byte
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		got, bad = workspace.Unpack(r, path.Base(agentcli.WorkspaceDir))
+		if _, bad = io.ReadFull(r, left[:]); bad == nil {
+			got, bad = workspace.Unpack(r, path.Base(agentcli.WorkspaceDir))
+		}
 		_ = r.CloseWithError(workspace.ErrArchive)
 	}()
 	out := &noted{w: w}
 	code, err := b.script(ctx, gather, out)
 	_ = w.CloseWithError(err)
 	<-done
+	b.left = left[0] == '1'
 	switch {
 	case out.failed:
 		return bad
@@ -202,7 +230,7 @@ func (n *noted) Write(p []byte) (int, error) {
 	return k, err
 }
 
-func (b shellBox) remove(ctx context.Context, argv []string) (int, error) {
+func (b *shellBox) remove(ctx context.Context, argv []string) (int, error) {
 	_, err := b.exec(ctx, io.Discard, argv...)
 	return 0, err
 }
@@ -234,7 +262,7 @@ type shell struct {
 
 func (h *Host) shell(ctx context.Context, agent, run string, cli *desk, o Shell) *shell {
 	ctx, stop := context.WithCancel(ctx)
-	return &shell{h: h, agent: agent, box: shellBox{h.o.Runtime, run + "-shell"}, cli: cli, reads: run, o: o, ctx: ctx, stop: stop, lane: make(chan struct{}, 1), packages: nothingInstalled}
+	return &shell{h: h, agent: agent, box: shellBox{rt: h.o.Runtime, name: run + "-shell"}, cli: cli, reads: run, o: o, ctx: ctx, stop: stop, lane: make(chan struct{}, 1), packages: nothingInstalled}
 }
 
 // close ends a command that is running and removes the container with its volumes.
@@ -279,7 +307,7 @@ func (s *shell) start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	d := &desk{ctx: context.WithoutCancel(s.ctx), files: s.o.Files, box: s.box, log: s.h.o.Log, given: map[string]bool{}, told: map[string]bool{}}
+	d := &desk{ctx: context.WithoutCancel(s.ctx), files: s.o.Files, box: &s.box, log: s.h.o.Log, given: map[string]bool{}, told: map[string]bool{}}
 	d.uid, d.gid = ownerOf(shellUser)
 	for _, f := range files {
 		d.given[f.Path] = true
@@ -297,7 +325,7 @@ func (s *shell) start(ctx context.Context) error {
 		Env: map[string]string{
 			"HOME": shellHome, "HTTPS_PROXY": proxy, "https_proxy": proxy, "BUN_CONFIG_REGISTRY": registry, "NO_COLOR": "1", "TERM": "dumb",
 		},
-		Dir: "/", Workspace: tar, Empty: []string{shellHome},
+		Dir: "/", Workspace: tar, Empty: []string{shellHome}, Owner: shellUser,
 	}); err != nil {
 		s.drop()
 		return err
@@ -390,6 +418,8 @@ func (s *shell) call(ctx context.Context, args json.RawMessage) (string, bool) {
 			return "The draft could not be read or changed, so the command did not run. The shell is as it was: try again.", true
 		case err != nil && !errors.Is(err, workspace.ErrArchive):
 			s.drop()
+		case s.box.left:
+			s.drop()
 		}
 	}
 	if s.d == nil {
@@ -442,10 +472,10 @@ func (s *shell) run(ctx context.Context, in shellArgs) (string, bool) {
 	switch {
 	case errors.Is(serr, workspace.ErrArchive):
 		text += "\n\nWhat it changed is not in the draft: " + strings.TrimPrefix(serr.Error(), workspace.ErrArchive.Error()+": ") + ". Delete what does not belong in " + agentcli.WorkspaceDir + "; node_modules does not count."
-	case errors.Is(serr, errDraft):
+	case errors.Is(serr, errDraft) && !s.box.left:
 		s.h.o.Log.Warn("external agent: the draft did not take a shell's files", "agent", s.agent, "err", serr)
 		text += "\n\nPopcan could not bring the draft and the shell in line, so what the command changed may not be in the draft yet. The shell keeps it with its packages, and the next command brings it over."
-	case serr != nil:
+	case serr != nil && !s.box.left:
 		s.h.o.Log.Debug("external agent: a shell stopped", "agent", s.agent, "err", serr)
 		lost := "What the command changed is lost and installed packages are gone; the draft is as it was before."
 		if s.d.synced.After(began) {
@@ -456,8 +486,20 @@ func (s *shell) run(ctx context.Context, in shellArgs) (string, bool) {
 	case len(refused) > 0:
 		text += "\n\nThese files are not in the draft as they are here:\n" + strings.Join(refused, "\n")
 	}
+	if s.box.left {
+		s.h.o.Log.Warn("external agent: a process outlived its command: this host may keep the processes of a container from ending each other", "agent", s.agent, "err", serr)
+		kept := "What the command changed is in the draft"
+		if serr != nil {
+			kept = "What the command changed is lost"
+		}
+		s.drop()
+		text += "\n\nA process the command left running could not be ended, so Popcan removed the shell with it. " + kept + "; installed packages are gone. The next command gets a new shell."
+	}
 	if s.cli != nil && ctx.Err() == nil {
-		text += s.cli.after() + s.share(ctx)
+		text += s.cli.after()
+		if s.d != nil {
+			text += s.share(ctx)
+		}
 	}
 	return text, code != 0 || err != nil
 }
@@ -473,6 +515,7 @@ func (s *shell) share(ctx context.Context) string {
 	failed := "\n\n" + agentcli.PackagesDir + " could not be filled: read the packages with " + ShellTool + "."
 	s.packages = ""
 	if code, err := s.box.rt.Output(ctx, s.reads, agentcli.Exec{User: "0:0", Argv: []string{"sh", "-c", dropPackages}}, io.Discard); err != nil || code != 0 {
+		s.h.o.Log.Warn("external agent: the folder for packages could not be emptied, or is not root's alone", "agent", s.agent, "exit", code, "err", err)
 		return failed
 	}
 	fromR, fromW := io.Pipe()

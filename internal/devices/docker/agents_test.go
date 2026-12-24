@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -254,7 +255,10 @@ func TestAgentContainerIsHardened(t *testing.T) {
 		t.Fatalf("%+v", cc)
 	}
 	put := f.find(http.MethodPut, "/containers/popcan-agent-x-run/archive")
-	tr := tar.NewReader(strings.NewReader(put[0].body))
+	if len(put) != 2 || ownerIn(t, put[0]) != "path=%2Frun%2Fpopcan 0:0" {
+		t.Fatal(put)
+	}
+	tr := tar.NewReader(strings.NewReader(put[1].body))
 	h, err := tr.Next()
 	if err != nil || h.Name != "prompt" || h.Mode != 0o444 || h.Uid != 0 {
 		t.Fatal(h, err)
@@ -278,12 +282,26 @@ func (f *agentEngine) order(paths ...string) []string {
 	return out
 }
 
+// ownerIn is whom an archive gives the folder it goes into.
+func ownerIn(t *testing.T, c call) string {
+	t.Helper()
+	tr := tar.NewReader(strings.NewReader(c.body))
+	h, err := tr.Next()
+	if err != nil || h.Name != "./" || h.Typeflag != tar.TypeDir || h.Mode != 0o755 {
+		t.Fatal(h, err)
+	}
+	if _, err := tr.Next(); !errors.Is(err, io.EOF) {
+		t.Fatal("it has more than the folder", err)
+	}
+	return fmt.Sprintf("%s %d:%d", c.query, h.Uid, h.Gid)
+}
+
 func TestAgentWorkspace(t *testing.T) {
 	f := &agentEngine{files: []byte("the files")}
 	a := agentsOn(t, f, "")
 	c := runContainer()
 	var got string
-	c.Dir, c.Workspace = "/srv", []byte("a tar")
+	c.Dir, c.Workspace, c.Empty = "/srv", []byte("a tar"), []string{"/packages"}
 	c.After = func(r io.Reader) { b, _ := io.ReadAll(r); got = string(b) }
 	if _, err := a.Run(t.Context(), c, io.Discard); err != nil || got != "the files" {
 		t.Fatal(got, err)
@@ -292,14 +310,16 @@ func TestAgentWorkspace(t *testing.T) {
 	if err := json.Unmarshal([]byte(f.find(http.MethodPost, "/containers/create")[0].body), &cc); err != nil {
 		t.Fatal(err)
 	}
-	last := cc.HostConfig.Mounts[len(cc.HostConfig.Mounts)-1]
-	if cc.WorkingDir != "/srv" || last != (mount{Type: "volume", Target: "/workspace"}) || len(cc.HostConfig.Ulimits) != 1 {
+	last := cc.HostConfig.Mounts[len(cc.HostConfig.Mounts)-2:]
+	if cc.WorkingDir != "/srv" || !slices.Equal(last, []mount{{Type: "volume", Target: "/workspace"}, {Type: "volume", Target: "/packages"}}) || len(cc.HostConfig.Ulimits) != 1 {
 		t.Fatalf("%+v", cc)
 	}
-	if puts := f.find(http.MethodPut, "/containers/popcan-agent-x-run/archive"); len(puts) != 2 || puts[1].query != "path=%2Fworkspace" || puts[1].body != "a tar" {
+	if puts := f.find(http.MethodPut, "/containers/popcan-agent-x-run/archive"); len(puts) != 5 || puts[4].query != "path=%2Fworkspace" || puts[4].body != "a tar" {
 		t.Fatal(puts)
+	} else if got := []string{ownerIn(t, puts[0]), ownerIn(t, puts[1]), ownerIn(t, puts[2])}; !slices.Equal(got, []string{"path=%2Fpackages 0:0", "path=%2Frun%2Fpopcan 0:0", "path=%2Fworkspace 0:0"}) {
+		t.Fatal("a folder the agent must not change is not root's", got)
 	}
-	if got := f.order("/archive", "/start", "/kill"); !slices.Equal(got, []string{"PUT/archive", "PUT/archive", "POST/start", "POST/kill", "GET/archive"}) {
+	if got := f.order("/archive", "/start", "/kill"); !slices.Equal(got, []string{"PUT/archive", "PUT/archive", "PUT/archive", "PUT/archive", "PUT/archive", "POST/start", "POST/kill", "GET/archive"}) {
 		t.Fatal(got)
 	}
 
@@ -435,9 +455,12 @@ func TestShellContainer(t *testing.T) {
 	a := agentsOn(t, f, "")
 	if err := a.Keep(t.Context(), agentcli.Container{
 		Agent: "x", Role: agentcli.RoleShell, Name: "popcan-agent-x-run-shell", Image: agentImage, User: "65534:65534", Cmd: []string{"watch"}, Dir: "/",
-		Workspace: []byte("a tar"), Empty: []string{"/home/bun"},
+		Workspace: []byte("a tar"), Empty: []string{"/home/bun"}, Owner: "1000:1001",
 	}); err != nil {
 		t.Fatal(err)
+	}
+	if puts := f.find(http.MethodPut, "/containers/popcan-agent-x-run-shell/archive"); len(puts) != 3 || ownerIn(t, puts[0]) != "path=%2Fhome%2Fbun 1000:1001" || ownerIn(t, puts[1]) != "path=%2Fworkspace 1000:1001" {
+		t.Fatal(puts)
 	}
 	var cc containerConfig
 	if err := json.Unmarshal([]byte(f.find(http.MethodPost, "/containers/create")[0].body), &cc); err != nil {

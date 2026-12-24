@@ -137,8 +137,8 @@ func TestSharedChangeBindsApprovals(t *testing.T) {
 					t.Errorf("%s ran: %s", slug, got)
 				}
 			}
-			if tree(t, e, "alone") != alone || call(t, e, "alone#total") != "7" {
-				t.Error("a skill that loads nothing of shared/ is touched")
+			if now, got := tree(t, e, "alone"), call(t, e, "alone#total"); now != alone || got != "7" {
+				t.Errorf("a skill that loads nothing of shared/ is touched: its tree was %s and is %s, it answers %q", alone, now, got)
 			}
 		})
 	}

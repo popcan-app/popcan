@@ -212,8 +212,8 @@ func TestTheShellHasNothingOfTheSignIn(t *testing.T) {
 		if c.Role != agentcli.RoleShell || c.Home != "" || c.HomePath != "" || c.Program != "" || c.ProgramPath != "" || len(c.Files) != 0 || c.Input != nil || c.After != nil {
 			t.Errorf("%+v", c)
 		}
-		if c.User == "1000:1000" || !strings.Contains(c.Image, "@sha256:") || !slices.Equal(c.Empty, []string{"/home/bun"}) {
-			t.Errorf("%s %s %v", c.User, c.Image, c.Empty)
+		if c.User == "1000:1000" || !strings.Contains(c.Image, "@sha256:") || !slices.Equal(c.Empty, []string{"/home/bun"}) || c.Owner != "1000:1000" {
+			t.Errorf("%s %s %v %s", c.User, c.Image, c.Empty, c.Owner)
 		}
 		proxy := c.Env["HTTPS_PROXY"]
 		if proxy == "" || c.Env["https_proxy"] != proxy || c.Env["BUN_CONFIG_REGISTRY"] != "https://Mirror.example.org:8443/npm/" {
@@ -226,7 +226,7 @@ func TestTheShellHasNothingOfTheSignIn(t *testing.T) {
 			}
 		}
 		for _, x := range rt.Outputs {
-			if x.User != "0:0" && x.Argv[0] != "/usr/local/bin/hold" || x.User == "0:0" && !strings.HasPrefix(x.Argv[2], "find /packages ") || x.User != "0:0" && x.User != "1000:1000" {
+			if x.User != "0:0" && x.Argv[0] != "/usr/local/bin/hold" || x.User == "0:0" && !strings.Contains(x.Argv[2], "find /packages ") || x.User != "0:0" && x.User != "1000:1000" {
 				t.Errorf("%+v", x)
 			}
 		}
@@ -355,6 +355,85 @@ func TestAShellThatDiesIsReplaced(t *testing.T) {
 	})
 }
 
+func TestAShellWithALeftoverIsNotReused(t *testing.T) {
+	r := shelled(t, true, nil)
+	leaves := func(yes bool) { r.rt.Set(func(rt *fake.Runtime) { rt.Left = yes }) }
+	gone := func(n int) {
+		t.Helper()
+		r.rt.Set(func(rt *fake.Runtime) {
+			if len(rt.Shells) != n || rt.Kept[rt.Shells[n-1].Name].Name != "" {
+				t.Errorf("shell %d of %d still runs with the process a command left", n, len(rt.Shells))
+			}
+		})
+		leaves(false)
+	}
+	if err := r.run(t, commands{
+		"leave": func(d *fake.Disk, _ io.Writer) (int, error) {
+			leaves(true)
+			return 0, d.Write("shared/kept.ts", "kept")
+		},
+		"next": func(d *fake.Disk, _ io.Writer) (int, error) {
+			if got, _ := d.Read("shared/kept.ts"); got != "kept" {
+				t.Errorf("the new shell has %q", got)
+			}
+			return 0, d.Write("shared/next.ts", "next")
+		},
+		"too much": func(d *fake.Disk, _ io.Writer) (int, error) {
+			leaves(true)
+			for i := range 40_001 {
+				_ = d.Write(fmt.Sprintf("shared/%d.ts", i), "")
+			}
+			return 0, nil
+		},
+		"no draft": func(d *fake.Disk, _ io.Writer) (int, error) {
+			leaves(true)
+			r.d.mu.Lock()
+			r.d.fail = 3
+			r.d.mu.Unlock()
+			return 0, d.Write("shared/lost.ts", "lost")
+		},
+	}, func(c *fake.CLI) {
+		sh(t, c, `{"command":"leave"}`, false, "exit code 0", "could not be ended", "is in the draft", "new shell")
+		if got, _ := c.Disk.Read("shared/kept.ts"); got != "kept" {
+			t.Errorf("the CLI has %q", got)
+		}
+		gone(1)
+		sh(t, c, `{"command":"next"}`, false, "exit code 0")
+		sh(t, c, `{"command":"too much"}`, false, "too many files", "could not be ended", "is lost")
+		gone(2)
+		if text := sh(t, c, `{"command":"no draft"}`, false, "could not be ended", "is lost"); strings.Contains(text, "brings it over") {
+			t.Error(text)
+		}
+		gone(3)
+		sh(t, c, `{"command":"next"}`, false, "exit code 0")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r.d.get("shared/kept.ts") != "kept" || r.d.get("shared/next.ts") != "next" {
+		t.Fatal(r.d.files)
+	}
+	r.rt.Set(func(rt *fake.Runtime) {
+		if len(rt.Shells) != 4 {
+			t.Error(len(rt.Shells))
+		}
+	})
+}
+
+func TestPackagesNeedAFolderOfRoot(t *testing.T) {
+	r := shelled(t, true, nil)
+	if err := r.run(t, commands{"install": func(d *fake.Disk, _ io.Writer) (int, error) {
+		return 0, d.Write("node_modules/zod/index.d.ts", "types")
+	}}, func(c *fake.CLI) {
+		c.Disk.PackagesOpen = true
+		sh(t, c, `{"command":"install"}`, false, "could not be filled")
+		if got := c.Disk.Packages(); len(got) != 0 {
+			t.Error("packages in a folder the agent may write to", got)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestADraftThatFailsKeepsTheShell(t *testing.T) {
 	r := shelled(t, true, nil)
 	fail := func(n int) { r.d.mu.Lock(); r.d.fail = n; r.d.mu.Unlock() }
@@ -467,8 +546,9 @@ func TestShellFilesThatCannotBeRead(t *testing.T) {
 	r := shelled(t, true, nil)
 	if err := r.run(t, commands{
 		"huge": func(d *fake.Disk, _ io.Writer) (int, error) {
+			big := strings.Repeat("x", 1<<20)
 			for i := range 300 {
-				_ = d.Write(fmt.Sprintf("shared/big%d.bin", i), strings.Repeat("x", 1<<20))
+				_ = d.Write(fmt.Sprintf("shared/big%d.bin", i), big)
 			}
 			return 0, nil
 		},

@@ -31,6 +31,8 @@ type Probe interface {
 	// ReadData reads a file of the data directory.
 	ReadData(name string) ([]byte, error)
 	Dial(path string) error
+	// LacksInit says that the engine behind a socket is a Podman without its init program.
+	LacksInit(path string) bool
 }
 
 type Check struct {
@@ -66,6 +68,9 @@ func Checks() []Check {
 				}
 				if err := p.Dial(s); err != nil {
 					return Result{Status: Fail, Detail: fmt.Sprintf("%s cannot be opened (%v); give the server's group access to it", s, err)}
+				}
+				if p.LacksInit(s) {
+					return Result{Status: Fail, Detail: "Podman has no catatonit, so no container of an agent or a skill can start; install the package catatonit on the host or run install.sh again"}
 				}
 				return Result{Status: OK, Detail: s + " answers"}
 			}

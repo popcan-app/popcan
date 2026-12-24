@@ -16,7 +16,11 @@ type fake struct {
 	files map[string]string
 	data  map[string]string
 	dial  map[string]error
+	// bare is the socket of a Podman without its init program.
+	bare string
 }
+
+func (f fake) LacksInit(p string) bool { return p == f.bare }
 
 func (f fake) Dial(p string) error { return f.dial[p] }
 
@@ -139,6 +143,13 @@ func TestASocketTheServerCannotOpenIsNoEngine(t *testing.T) {
 		if r.ID == "docker" && !strings.Contains(r.Detail, "/run/podman/podman.sock") {
 			t.Errorf("the missing engine names only one socket: %+v", r)
 		}
+	}
+}
+
+func TestPodmanWithoutItsInit(t *testing.T) {
+	const socket = "/run/podman/podman.sock"
+	if r := one(t, fake{paths: map[string]bool{socket: true}, bare: socket}, "docker"); r.Status != Fail || !strings.Contains(r.Detail, "catatonit") {
+		t.Errorf("%+v", r)
 	}
 }
 

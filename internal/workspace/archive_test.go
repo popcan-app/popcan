@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -109,6 +110,80 @@ func TestPackAndUnpack(t *testing.T) {
 	}
 }
 
+// fromTop is what Podman makes of the same folder in a container that is paused or has stopped.
+func fromTop(t testing.TB, b []byte) []byte {
+	t.Helper()
+	items := []item{{Name: "/", Typeflag: tar.TypeDir, Mode: 0o755}}
+	tr := tar.NewReader(bytes.NewReader(b))
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return archive(t, items...)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(tr)
+		h.Name = "/" + h.Name
+		items = append(items, item{*h, string(body)})
+	}
+}
+
+func TestUnpackFromPodman(t *testing.T) {
+	b, err := Pack([]File{{Path: "AGENTS.md", Text: "guide"}, {Path: "shared/deep/a.ts", Text: "a"}, {Path: "workspace/b.ts", Text: "b"}}, Folders, 1000, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Unpack(bytes.NewReader(fromTop(t, b)), "workspace")
+	want := map[string]string{"AGENTS.md": "guide", "shared/deep/a.ts": "a", "workspace/b.ts": "b"}
+	if err != nil || !maps.Equal(got.Files, want) || len(got.Refused) != 0 {
+		t.Fatal(got, err)
+	}
+	stopped, err := os.ReadFile("testdata/podman-stopped.tar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = Unpack(bytes.NewReader(stopped), "workspace")
+	if err != nil || !maps.Equal(got.Files, map[string]string{"root.txt": "r\n", "shared/a": "a\n"}) || len(got.Refused) != 2 || got.Refused["l"] == "" || got.Refused["shared/hard"] == "" {
+		t.Fatal(got, err)
+	}
+}
+
+func TestUnpackAttacksFromTheTop(t *testing.T) {
+	top := item{Name: "/", Typeflag: tar.TypeDir}
+	ok := plainFile("/shared/a.ts", "a")
+	for name, items := range map[string][]item{
+		"up":                    {top, plainFile("/../etc/passwd", "x")},
+		"up inside":             {top, plainFile("/shared/../../x", "x")},
+		"only up":               {top, plainFile("/..", "x")},
+		"dot":                   {top, plainFile("/./shared/a.ts", "x")},
+		"double slash":          {top, plainFile("//shared/a.ts", "x")},
+		"no slash":              {top, plainFile("shared/a.ts", "x")},
+		"empty name":            {top, item{Name: "", Typeflag: tar.TypeReg}},
+		"twice":                 {top, ok, ok},
+		"twice, once a folder":  {top, ok, {Name: "/shared/a.ts/", Typeflag: tar.TypeDir}},
+		"the top twice":         {top, top},
+		"both forms of a file":  {top, ok, plainFile("workspace/shared/a.ts", "b")},
+		"both forms, reversed":  {{Name: "workspace/", Typeflag: tar.TypeDir}, plainFile("workspace/shared/a.ts", "b"), ok},
+		"the top comes later":   {{Name: "workspace/", Typeflag: tar.TypeDir}, top, ok},
+		"no top":                {ok},
+		"the top is a link":     {{Name: "/", Typeflag: tar.TypeSymlink, Linkname: "/etc"}, ok},
+		"the top comes after":   {ok, top},
+		"the root and the top":  {top, {Name: "workspace", Typeflag: tar.TypeDir}},
+		"a dot stands for root": {{Name: "./", Typeflag: tar.TypeDir}, plainFile("./shared/a.ts", "x")},
+	} {
+		if got, err := Unpack(bytes.NewReader(archive(t, items...)), "workspace"); !errors.Is(err, ErrArchive) || len(got.Files) != 0 {
+			t.Errorf("%s: %v %v", name, got, err)
+		}
+	}
+	for name, kind := range map[string]byte{"link": tar.TypeSymlink, "hard": tar.TypeLink, "char": tar.TypeChar, "block": tar.TypeBlock, "fifo": tar.TypeFifo} {
+		got, err := Unpack(bytes.NewReader(archive(t, top, ok, item{Name: "/shared/" + name, Typeflag: kind, Linkname: "/etc/passwd"})), "workspace")
+		if err != nil || len(got.Files) != 1 || got.Refused["shared/"+name] == "" {
+			t.Errorf("%s: %v %v", name, got, err)
+		}
+	}
+}
+
 func TestUnpackAttacks(t *testing.T) {
 	ok := plainFile("workspace/shared/a.ts", "a")
 	for name, items := range map[string][]item{
@@ -184,6 +259,10 @@ func TestClash(t *testing.T) {
 func FuzzUnpack(f *testing.F) {
 	f.Add(archive(f, plainFile("workspace/AGENTS.md", "guide"), plainFile("workspace/shared/a.ts", "a")))
 	f.Add(archive(f, item{Name: "workspace/l", Typeflag: tar.TypeSymlink, Linkname: "/"}, plainFile("workspace/../x", "a")))
+	top := item{Name: "/", Typeflag: tar.TypeDir}
+	f.Add(archive(f, top, plainFile("/AGENTS.md", "guide"), plainFile("/shared/a.ts", "a")))
+	f.Add(archive(f, top, plainFile("/shared/a.ts", "a"), plainFile("workspace/shared/a.ts", "b")))
+	f.Add(archive(f, top, item{Name: "/l", Typeflag: tar.TypeSymlink, Linkname: "/"}, plainFile("/../x", "a")))
 	f.Add([]byte{})
 	f.Fuzz(func(t *testing.T, b []byte) {
 		got, err := Unpack(bytes.NewReader(b), "workspace")
@@ -197,6 +276,23 @@ func FuzzUnpack(f *testing.F) {
 			if p == "" || path.Clean(p) != p || path.IsAbs(p) || p == ".." || strings.HasPrefix(p, "../") {
 				t.Fatalf("%q leaves the workspace", p)
 			}
+		}
+		names := map[string]bool{}
+		fromTop := false
+		for tr := tar.NewReader(bytes.NewReader(b)); ; {
+			h, err := tr.Next()
+			if err != nil {
+				break
+			}
+			fromTop = fromTop || len(names) == 0 && strings.HasPrefix(h.Name, "/")
+			if strings.HasPrefix(h.Name, "/") != fromTop {
+				t.Fatalf("%q is taken beside the other form", h.Name)
+			}
+			clean := path.Join("/", h.Name)
+			if names[clean] {
+				t.Fatalf("%q is taken twice", h.Name)
+			}
+			names[clean] = true
 		}
 		for p, text := range got.Files {
 			if len(text) > MaxArchiveFile || got.Refused[p] != "" {

@@ -39,6 +39,8 @@ type Container struct {
 	Workspace []byte
 	// Empty are folders with an empty volume each, which goes with the container.
 	Empty []string
+	// Owner is the uid:gid that owns WorkspaceDir itself and the folders of Empty before the start, root when left out.
+	Owner string
 	// After is called by Run with a tar of WorkspaceDir once the container has stopped, also when ctx ended it.
 	After func(files io.Reader)
 	// Input is the standard input of Run, when set.

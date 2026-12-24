@@ -41,19 +41,28 @@ configure_podman_common() {
 unqualified-search-registries = ["docker.io"]
 short-name-mode = "permissive"
 CONF
-	write_podman_engine "$etc/containers.conf.d"
+	write_podman_engine "$etc/containers.conf.d" "$(podman_runtime "${2:-}")"
 	write_podman_log_caps "$etc/containers.conf.d"
+}
+
+# podman_runtime is runc under AppArmor: with no-new-privileges Debian's and Ubuntu's profile of crun stacks on the one of the container, and no process may signal another.
+podman_runtime() {
+	if [ "$(cat "${1:-/sys/module/apparmor/parameters/enabled}" 2>/dev/null)" = Y ]; then
+		echo runc
+	else
+		echo crun
+	fi
 }
 
 write_podman_engine() {
 	mkdir -p "$1"
-	cat >"$1/popcan-engine.conf" <<'CONF'
+	cat >"$1/popcan-engine.conf" <<CONF
 [containers]
 log_driver = "k8s-file"
 netns = "bridge"
 
 [engine]
-runtime = "crun"
+runtime = "$2"
 events_logger = "file"
 num_locks = 2048
 
@@ -314,7 +323,7 @@ setup_podman_alpine() {
 			printf '\nrc_cgroup_mode="unified"\n' >> /etc/rc.conf
 		fi
 	fi
-	apk add --no-cache podman podman-openrc podman-docker crun netavark aardvark-dns iproute2 nftables e2fsprogs-extra util-linux-misc >/dev/null 2>&1 || die "installing podman failed"
+	apk add --no-cache podman podman-openrc podman-docker crun catatonit netavark aardvark-dns iproute2 nftables e2fsprogs-extra util-linux-misc >/dev/null 2>&1 || die "installing podman failed"
 	rm -rf /var/cache/apk/*
 	addgroup -S docker >/dev/null 2>&1 || true
 	mkdir -p /etc/conf.d
@@ -423,11 +432,27 @@ setup_docker_alpine() {
 	wait_socket || die "docker daemon did not start"
 }
 
+# setup_podman_debian names catatonit, because tini, which comes with Docker, satisfies Podman's dependency and Podman does not run it.
+setup_podman_debian() {
+	export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+	apt-get update -qq >/dev/null
+	apt-get install -y -qq podman podman-docker catatonit "$(podman_runtime)" >/dev/null 2>&1 || die "installing podman failed"
+	configure_podman_common
+	if command -v systemctl >/dev/null 2>&1; then
+		systemctl enable --now podman.socket >/dev/null 2>&1 || true
+		systemctl try-restart podman.service >/dev/null 2>&1 || true
+	fi
+	[ -S /run/podman/podman.sock ] && ln -sfn /run/podman/podman.sock /var/run/docker.sock
+	wait_socket || die "podman api did not start"
+}
+
 setup_container_engine() {
 	if [ -S /var/run/docker.sock ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 		if has_podman_sock_service; then
 			install_podman_sock
 			rc-service podman-sock restart >/dev/null 2>&1 || true
+		elif command -v apt-get >/dev/null 2>&1 && engine_is_podman && [ -f /etc/containers/containers.conf.d/popcan-engine.conf ]; then
+			setup_podman_debian
 		fi
 		return
 	fi
@@ -440,19 +465,12 @@ setup_container_engine() {
 		return
 	fi
 	command -v apt-get >/dev/null 2>&1 || die "container runtime is missing and this host uses neither apk nor apt-get; install Docker 24+ or Podman 5+ first"
-	export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 	if [ "$ENGINE" = podman ]; then
 		say "installing Podman from the distribution"
-		apt-get update -qq >/dev/null
-		apt-get install -y -qq podman podman-docker crun >/dev/null 2>&1 || die "installing podman failed"
-		configure_podman_common
-		if command -v systemctl >/dev/null 2>&1; then
-			systemctl enable --now podman.socket >/dev/null 2>&1 || true
-		fi
-		[ -S /run/podman/podman.sock ] && ln -sfn /run/podman/podman.sock /var/run/docker.sock
-		wait_socket || die "podman api did not start"
+		setup_podman_debian
 		return
 	fi
+	export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 	say "installing Docker from the distribution"
 	apt-get update -qq >/dev/null
 	apt-get install -y -qq docker.io >/dev/null 2>&1 || die "installing docker.io failed"
