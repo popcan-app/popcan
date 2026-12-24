@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
@@ -55,8 +56,9 @@ func (b *Box) ReadyInput(name string, fixed map[string]json.RawMessage) (json.Ra
 	if !ok {
 		return nil, ErrUnknownTool
 	}
-	for k := range fixed {
-		if !slices.Contains(readyTools[name].fixes, k) {
+	for k, v := range fixed {
+		var text string
+		if !slices.Contains(readyTools[name].fixes, k) || json.Unmarshal(v, &text) == nil && strings.TrimSpace(text) == "" {
 			return nil, ErrArgs
 		}
 	}

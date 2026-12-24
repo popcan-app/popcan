@@ -112,7 +112,7 @@ type McpServiceTool struct {
 	Input       json.RawMessage            `json:"input"`
 	Mutates     bool                       `json:"mutates"`
 	Rights      skills.FunctionRights      `json:"rights"`
-	State       string                     `json:"state" enum:"ready,waiting" doc:"waiting: the function is not approved now, or may do more than was accepted here"`
+	State       string                     `json:"state" enum:"ready,waiting" doc:"waiting: the function is not approved now, may do more than was accepted here, or no longer takes what is fixed"`
 	New         []string                   `json:"new" doc:"What the function may do now and was not accepted here"`
 }
 
@@ -232,7 +232,7 @@ func (s *Service) view(ctx context.Context, r db.McpService) (McpService, error)
 			if err == nil {
 				w.New = append(w.New, t.Rights.Beyond(g.Rights())...)
 			}
-			if err != nil || len(w.New) > 0 {
+			if err != nil || len(w.New) > 0 || !t.Fits(g) {
 				w.State = StateWaiting
 			}
 		}
@@ -288,8 +288,14 @@ func (s *Service) tool(ctx context.Context, in McpServiceToolInput, old []closed
 	if (in.Function == "") == (in.Ready == "") {
 		return bad("needs either function or ready")
 	}
-	if b, err := json.Marshal(in.Fixed); err != nil || len(b) > maxFixed {
+	b, err := json.Marshal(in.Fixed)
+	if err != nil || len(b) > maxFixed {
 		return bad("fixes too much")
+	}
+	// As they are stored, so that the same values compare equal below.
+	in.Fixed = nil
+	if json.Unmarshal(b, &in.Fixed) != nil {
+		return bad("cannot fix these arguments")
 	}
 	if len(in.Fixed) == 0 {
 		in.Fixed = nil

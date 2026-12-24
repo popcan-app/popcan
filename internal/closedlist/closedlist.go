@@ -85,6 +85,19 @@ func (c Caller) Skills() skills.Caller {
 	return skills.Caller{Kind: c.Kind, ID: c.ID, Unattended: true, List: list, Allow: func(need string) bool { return !skills.NeverOutside(need) }}
 }
 
+// Fits says whether the function still takes what the owner fixed: a renamed parameter would leave it open to the caller.
+func (t Tool) Fits(g skills.Grant) bool {
+	if len(t.Fixed) == 0 {
+		return true
+	}
+	input, wrapped := toolbox.FunctionInput(g.Function.Params)
+	if wrapped {
+		return false
+	}
+	_, err := toolbox.FixInput(input, t.Fixed, nil)
+	return err == nil
+}
+
 func (c Caller) tool(name string) (Tool, bool) {
 	i := slices.IndexFunc(c.Tools, func(t Tool) bool { return t.Name == name })
 	if i < 0 {
@@ -253,8 +266,12 @@ func (s *Service) function(ctx context.Context, c Caller, t Tool, args json.RawM
 	one := c
 	one.Tools = []Tool{t}
 	sc := one.Skills()
-	if _, err := s.d.Functions.Authorize(ctx, sc, slug, fn); err != nil {
+	g, err := s.d.Functions.Authorize(ctx, sc, slug, fn)
+	if err != nil {
 		return Answer{}, waits(err)
+	}
+	if !t.Fits(g) {
+		return Answer{}, ErrOwner
 	}
 	if err := s.count(ctx, c); err != nil {
 		return Answer{}, err

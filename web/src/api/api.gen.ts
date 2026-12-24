@@ -3554,7 +3554,7 @@ export type McpServiceTool = {
   new: string[]
   ready?: string
   rights: FunctionRights
-  /** waiting: the function is not approved now, or may do more than was accepted here */
+  /** waiting: the function is not approved now, may do more than was accepted here, or no longer takes what is fixed */
   state: "ready" | "waiting"
 }
 

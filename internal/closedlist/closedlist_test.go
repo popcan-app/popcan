@@ -21,13 +21,16 @@ type world struct {
 	ready     []string
 	fixed     map[string]json.RawMessage
 	full      bool
+	params    string
 }
 
 func (w *world) Authorize(_ context.Context, c skills.Caller, slug, name string) (skills.Grant, error) {
 	if _, ok := c.List[slug+"#"+name]; !ok || len(c.List) != 1 || c.Allow("codes") {
 		return skills.Grant{}, errors.New("the list did not come along")
 	}
-	return skills.Grant{}, w.authorize
+	g := skills.Grant{}
+	g.Function.Params = json.RawMessage(w.params)
+	return g, w.authorize
 }
 
 func (w *world) Submit(_ context.Context, r runs.Request) (runs.SkillRun, error) {
@@ -64,7 +67,7 @@ func open(t *testing.T) (*Service, *world, Caller) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	w := &world{now: time.Unix(1_800_000_000, 0), kept: map[string]runs.SkillRun{}}
+	w := &world{now: time.Unix(1_800_000_000, 0), kept: map[string]runs.SkillRun{}, params: `{"type":"object","properties":{"q":{"type":"string"},"branch":{"type":"string"}}}`}
 	s := New(Deps{Functions: w, Runs: w, Ready: w, Days: Counted{Q: st.Q}, Now: func() time.Time { return w.now }, Wait: time.Millisecond})
 	object := json.RawMessage(`{"type":"object","properties":{"q":{"type":"string"}},"required":["q"]}`)
 	return s, w, Caller{Kind: skills.CallerService, ID: "svk_a", Label: "Library (Claude)", List: "svc_1", Limits: Limits{PerMinute: 100, PerDay: 100}, Tools: []Tool{
@@ -145,6 +148,21 @@ func TestAChangedFunctionWaitsForTheOwner(t *testing.T) {
 	w.authorize = nil
 	if _, err := s.Call(t.Context(), c, "search", json.RawMessage(`{"q":"x"}`)); err != nil {
 		t.Fatal("refused calls counted against the day:", err)
+	}
+}
+
+func TestAFunctionThatLostItsFixedArgumentWaitsForTheOwner(t *testing.T) {
+	t.Parallel()
+	s, w, c := open(t)
+	args := json.RawMessage(`{"q":"x","location":"South"}`)
+	for _, params := range []string{`{"type":"object","properties":{"q":{"type":"string"},"location":{"type":"string"}}}`, `{"type":"object","properties":{"branch":{"type":"integer"}}}`, `{"type":"array"}`} {
+		w.params = params
+		if _, err := s.Call(t.Context(), c, "search", args); !errors.Is(err, ErrOwner) || len(w.submitted) != 0 {
+			t.Errorf("%s: %v", params, err)
+		}
+	}
+	if _, err := s.Call(t.Context(), c, "again", json.RawMessage(`{"q":"x"}`)); err != nil {
+		t.Fatal(err)
 	}
 }
 

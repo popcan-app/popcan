@@ -124,6 +124,26 @@ func TestOnlyNewRightsAreAskedFor(t *testing.T) {
 	}
 }
 
+func TestTheSameFixedValueNeedsNoNewRights(t *testing.T) {
+	t.Parallel()
+	s, w := open(t)
+	in := search("kv")
+	in.Fixed["branch"] = json.RawMessage(`"R&D <North>"`)
+	if _, err := s.Create(t.Context(), "library", library(in)); err != nil {
+		t.Fatal(err)
+	}
+	in.Rights = nil
+	if _, err := s.Update(t.Context(), "library", library(in)); err != nil {
+		t.Fatal(err)
+	}
+	g := grant("kv")
+	g.Function.Params = json.RawMessage(`{"type":"object","properties":{"place":{"type":"string"},"q":{"type":"string"}}}`)
+	w.grants["library#search"] = g
+	if v, err := s.Get(t.Context(), "library"); err != nil || v.Tools[0].State != StateWaiting {
+		t.Fatalf("%+v %v", v, err)
+	}
+}
+
 func TestAServiceIsRefused(t *testing.T) {
 	t.Parallel()
 	s, _ := open(t)

@@ -60,7 +60,7 @@ func TestAFixedCalendarIsTheOnlyOne(t *testing.T) {
 	if err != nil || strings.Contains(string(in), `"calendar"`) || !strings.Contains(string(in), `"title"`) {
 		t.Fatal(string(in), err)
 	}
-	for _, bad := range []map[string]json.RawMessage{fixed(`7`), fixed(`{`), {"title": json.RawMessage(`"x"`)}, {"nope": json.RawMessage(`1`)}} {
+	for _, bad := range []map[string]json.RawMessage{fixed(`7`), fixed(`""`), fixed(`" "`), fixed(`{`), {"title": json.RawMessage(`"x"`)}, {"nope": json.RawMessage(`1`)}} {
 		if _, err := box.ReadyInput("calendar_save", bad); err == nil {
 			t.Errorf("fixed %s", bad)
 		}
