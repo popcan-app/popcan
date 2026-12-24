@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/sqlview"
 
@@ -113,5 +114,37 @@ func TestResultsAndSchema(t *testing.T) {
 	}
 	if sqlview.Quote(`a"b`) != `"a""b"` {
 		t.Fatal("quote")
+	}
+}
+
+func TestErrorsAreToldByTheirCodeNotTheirText(t *testing.T) {
+	r := conn(t, sqlview.ModeRead)
+	w := conn(t, sqlview.ModeWrite)
+	if _, err := w.ExecContext(t.Context(), "PRAGMA max_page_count = 1"); err == nil {
+		t.Fatal("the authorizer let a pragma through")
+	}
+	for _, tc := range []struct {
+		name string
+		c    *sql.Conn
+		q    string
+		want error
+	}{
+		{"a column named full", r, "SELECT full_name FROM items", sqlview.ErrFailed},
+		{"a table named interrupt", r, "SELECT 1 FROM interrupts", sqlview.ErrFailed},
+		{"a table named not authorized", r, `SELECT 1 FROM "not authorized"`, sqlview.ErrFailed},
+		{"a column named too big", r, `SELECT items."too big" FROM items`, sqlview.ErrFailed},
+		{"a write while reading", r, "DELETE FROM items", sqlview.ErrDenied},
+		{"a pragma", w, "PRAGMA journal_mode = OFF", sqlview.ErrDenied},
+		{"a function", r, "SELECT load_extension('x')", sqlview.ErrDenied},
+		{"a blob over the limit", r, "SELECT zeroblob(1000000000)", sqlview.ErrTooLarge},
+	} {
+		if _, err := sqlview.Query(t.Context(), tc.c, tc.q, nil, sqlview.Options{}); !errors.Is(err, tc.want) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := sqlview.Query(ctx, r, "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n) SELECT count(*) FROM n", nil, sqlview.Options{}); !errors.Is(err, sqlview.ErrTooLarge) {
+		t.Errorf("a statement that never ends: %v", err)
 	}
 }

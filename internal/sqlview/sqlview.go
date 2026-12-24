@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 var (
@@ -146,15 +147,26 @@ func NormArgs(args []any) []any {
 	return out
 }
 
+const refusedFunction = "SQL logic error: not authorized"
+
 func MapErr(err error) error {
-	msg := strings.ToLower(err.Error())
-	switch {
-	case strings.Contains(msg, "not authorized"), strings.Contains(msg, "authorization denied"):
-		return ErrDenied
-	case strings.Contains(msg, "full") || strings.Contains(msg, "too big"):
-		return ErrTooLarge
-	case errors.Is(err, context.DeadlineExceeded) || strings.Contains(msg, "interrupt"):
+	if errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("%w: time limit", ErrTooLarge)
+	}
+	if e, ok := errors.AsType[*sqlite.Error](err); ok {
+		switch e.Code() & 0xff {
+		case sqlite3.SQLITE_AUTH:
+			return ErrDenied
+		case sqlite3.SQLITE_FULL, sqlite3.SQLITE_TOOBIG:
+			return ErrTooLarge
+		case sqlite3.SQLITE_INTERRUPT:
+			return fmt.Errorf("%w: time limit", ErrTooLarge)
+		case sqlite3.SQLITE_ERROR:
+			// SQLite has no code of its own for a function the authorizer refused.
+			if strings.HasPrefix(e.Error(), refusedFunction) {
+				return ErrDenied
+			}
+		}
 	}
 	return fmt.Errorf("%w: %s", ErrFailed, sqliteMessage(err.Error()))
 }
