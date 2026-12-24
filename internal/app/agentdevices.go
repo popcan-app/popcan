@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -70,6 +71,7 @@ type agentDevices struct {
 	agentData func(context.Context) bool
 	record    func(work, kind string, data any)
 	typed     func(ctx context.Context, text string)
+	visited   func(ctx context.Context, host string)
 	wait      time.Duration
 	mask      *signin.Mask
 	// drove hears of every display the work of ctx is about to use.
@@ -691,10 +693,14 @@ func (d agentDevices) Open(ctx context.Context, display int, o agenttools.Open) 
 	if user == 0 {
 		user = d.leaseUser(ctx, o.Package)
 	}
-	return d.opened(ctx, o.Package, user, d.do(ctx, func(c *deviceapi.Client) error {
+	err := d.opened(ctx, o.Package, user, d.do(ctx, func(c *deviceapi.Client) error {
 		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: o.Package, User: user, URI: o.URI, Action: o.Action, Type: o.Type})
 		return err
 	}))
+	if u, perr := url.Parse(o.URI); err == nil && perr == nil && u.Scheme == "https" && d.visited != nil {
+		d.visited(ctx, u.Hostname())
+	}
+	return err
 }
 
 const pasteKey = 279

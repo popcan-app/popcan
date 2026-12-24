@@ -6,6 +6,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/applive"
 	"github.com/popcan-app/popcan/internal/webcontent"
+	"github.com/popcan-app/popcan/internal/work"
 )
 
 func (a *App) wire(ctx context.Context) error {
@@ -40,6 +41,11 @@ func (a *App) wire(ctx context.Context) error {
 	dev.agentData = func(ctx context.Context) bool { return a.Settings.Bool(ctx, "privacy.agentData") }
 	if a.Signals != nil {
 		dev.typed = a.Signals.Typed
+		dev.visited = func(ctx context.Context, host string) {
+			if w, ok := work.From(ctx); ok {
+				a.Signals.Visits(ctx, w.ID, host)
+			}
+		}
 	}
 	if a.Network != nil {
 		dev.ring = a.Network.Ring
