@@ -190,7 +190,16 @@ type live struct {
 	done    chan struct{}
 }
 
+// snapshot is the run as others see it: until it is stored as waiting, nobody can settle it and it still runs.
 func (l *live) snapshot() SkillRun {
+	r := l.copy()
+	if r.Status == StatusWaiting {
+		r.Status, r.FinishedAt = StatusRunning, 0
+	}
+	return r
+}
+
+func (l *live) copy() SkillRun {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	r := l.run
@@ -552,7 +561,7 @@ func (s *Service) execute(l *live) {
 }
 
 func (s *Service) finish(l *live) {
-	final := l.snapshot()
+	final := l.copy()
 	s.persist(context.WithoutCancel(l.ctx), final)
 	s.mu.Lock()
 	delete(s.live, final.ID)
