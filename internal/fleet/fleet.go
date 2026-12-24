@@ -436,8 +436,8 @@ func (m *Manager) ensure(ctx context.Context, id string, d devices.Device) {
 		return
 	}
 	m.conns[id] = nc
-	m.mu.Unlock()
 	nc.start()
+	m.mu.Unlock()
 }
 
 func (m *Manager) drop(id string) {
