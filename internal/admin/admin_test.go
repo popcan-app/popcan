@@ -191,6 +191,27 @@ func TestExportHasNoSecrets(t *testing.T) {
 	}
 }
 
+func TestExportHoldsNoBackupKey(t *testing.T) {
+	_, svc, _, _ := env(t)
+	dir := filepath.Join(svc.data, "backup-keys")
+	if err := errors.Join(os.Mkdir(dir, 0o700), os.WriteFile(filepath.Join(dir, "0123456789abcdef.key"), []byte("PCBK1-EXAMPLE"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := svc.Export(t.Context(), &out); err != nil {
+		t.Fatal(err)
+	}
+	files := untar(t, out.Bytes())
+	if len(files) != 2 || files["popcan.db"] == nil || files["manifest.json"] == nil {
+		t.Fatalf("%d files", len(files))
+	}
+	for name, b := range files {
+		if bytes.Contains(b, []byte("PCBK1-")) {
+			t.Fatalf("%s holds the backup key", name)
+		}
+	}
+}
+
 func TestReset(t *testing.T) {
 	e, svc, _, _ := env(t)
 	ctx := context.Background()
