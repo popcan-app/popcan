@@ -65,9 +65,10 @@ func TestACrashEndsAnAnsweredCall(t *testing.T) {
 			}
 			ended(t, "the caller's leg", theirs)
 			waitFor(t, "no live call", func() bool { return len(e.svc.Live(nil)) == 0 })
-			if rows, err := e.svc.List(t.Context(), ListInput{}); err != nil || len(rows.Items) != 1 || rows.Items[0].Status == "ringing" {
-				t.Fatalf("%+v %v", rows, err)
-			}
+			waitFor(t, "the end in the history", func() bool {
+				rows, err := e.svc.List(t.Context(), ListInput{})
+				return err == nil && len(rows.Items) == 1 && rows.Items[0].Status != "ringing"
+			})
 		})
 	}
 }
