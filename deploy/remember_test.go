@@ -109,7 +109,7 @@ func fakeDocker(t *testing.T, server string) (string, []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(dir, "bin", "docker"), "#!/bin/sh\nFAKE='"+dir+"' exec '"+self+"' -test.run='^TestFakeDocker$' -- \"$@\"\n")
+	write(t, filepath.Join(dir, "bin", "docker"), "#!/bin/sh\nGORACE=atexit_sleep_ms=0 FAKE='"+dir+"' exec '"+self+"' -test.run='^TestFakeDocker$' -- \"$@\"\n")
 	if err := os.Chmod(filepath.Join(dir, "bin", "docker"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -127,6 +127,7 @@ const (
 )
 
 func TestAnUpgradeKeepsTheAddressAndTheData(t *testing.T) {
+	t.Parallel()
 	const show = `remembered() { keep_data; keep_listen; echo "DATA=$DATA LISTEN=$LISTEN PUBLISH=$(publish_flag)"; }`
 	for name, c := range map[string]struct {
 		server string
@@ -164,6 +165,7 @@ func TestAnUpgradeKeepsTheAddressAndTheData(t *testing.T) {
 }
 
 func TestTheServerIsReadBeforeAnythingChanges(t *testing.T) {
+	t.Parallel()
 	body := function(t, "install")
 	last := -1
 	for _, step := range []string{"setup_container_engine", "keep_data", "keep_listen", `publish="$(publish_flag)"`, "prepare_data", "pull_server", "set_server_aside", "repair_data", "start_server ", `docker rm -f "$BEFORE"`, "start_at_boot", "drop_old_image"} {
@@ -200,6 +202,7 @@ func here(dir, file string) bool {
 }
 
 func TestAnUpgradeThatStopsHalfwayForgetsNothing(t *testing.T) {
+	t.Parallel()
 	was := serverJSON(homePort, dockerMounts)
 	const asked = "POPCAN_LISTEN=127.0.0.1:9090 POPCAN_DATA='/srv/my popcan' POPCAN_IMAGE=ghcr.io/popcan-app/popcan:main POPCAN_TLS=1 sh install.sh install --git-port 2222"
 	for name, c := range map[string]struct {
@@ -227,6 +230,7 @@ func TestAnUpgradeThatStopsHalfwayForgetsNothing(t *testing.T) {
 }
 
 func TestAnUpgradeThatWorksLeavesOneServer(t *testing.T) {
+	t.Parallel()
 	dir, env := fakeDocker(t, serverJSON(homePort, dockerMounts))
 	if code, out := runWith(t, env, hostStubs, "install", ""); code != 0 || !here(dir, "server.json") || here(dir, "before.json") {
 		t.Fatal(code, out, read(t, filepath.Join(dir, "calls")))
@@ -234,6 +238,7 @@ func TestAnUpgradeThatWorksLeavesOneServer(t *testing.T) {
 }
 
 func TestTheNextRunFindsTheServerAnotherLeftAside(t *testing.T) {
+	t.Parallel()
 	was, other := serverJSON(homePort, dockerMounts), serverJSON(`{"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"7070"}]}`, dockerMounts)
 	for name, c := range map[string]struct{ now, want string }{
 		"the new one was not made":  {"", "LISTEN=127.0.0.1:9090"},
@@ -252,6 +257,7 @@ func TestTheNextRunFindsTheServerAnotherLeftAside(t *testing.T) {
 }
 
 func TestPurgeLeavesAnImageTheOwnerNamed(t *testing.T) {
+	t.Parallel()
 	const pin = "localhost/popcan/pinned:cccccccccccccccc"
 	for name, c := range map[string]struct {
 		tags string
@@ -273,6 +279,7 @@ func TestPurgeLeavesAnImageTheOwnerNamed(t *testing.T) {
 }
 
 func TestUninstallAsksTheServerForItsData(t *testing.T) {
+	t.Parallel()
 	const gone = `rm() { echo "RM $*"; }
 xargs() { cat >/dev/null; }
 has_systemd() { false; }
@@ -300,6 +307,7 @@ command() { [ "$2" = docker ]; }`
 }
 
 func TestWhichImage(t *testing.T) {
+	t.Parallel()
 	const repo = "ghcr.io/popcan-app/popcan"
 	const none = repo + ":latest Error response from daemon: manifest unknown\n"
 	for name, c := range map[string]struct {
@@ -336,6 +344,7 @@ func TestWhichImage(t *testing.T) {
 }
 
 func TestTheOldImageGoesWhenNobodyNamesIt(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		old, tags string
 		goes      bool
@@ -356,6 +365,7 @@ func TestTheOldImageGoesWhenNobodyNamesIt(t *testing.T) {
 
 // The server gives the same name: TestPruneSparesWhatPopcanPinned and pinTag in internal/devices/docker.
 func TestTheSkillsImageIsPinnedAsTheServerDoes(t *testing.T) {
+	t.Parallel()
 	dir, env := fakeDocker(t, "")
 	if code, out := runWith(t, env, `pinned() { pull_pinned "$AGENTS_IMAGE"; }`, "pinned"); code != 0 {
 		t.Fatal(out)
@@ -368,6 +378,7 @@ func TestTheSkillsImageIsPinnedAsTheServerDoes(t *testing.T) {
 }
 
 func TestAPodmanErrorAtBootIsNoMissingServer(t *testing.T) {
+	t.Parallel()
 	_, cond, ok := strings.Cut(read(t, "testdata/popcan-server.service"), "\nExecCondition=/bin/sh -c '")
 	cond, _, end := strings.Cut(cond, "'\n")
 	if !ok || !end {
@@ -382,6 +393,7 @@ func TestAPodmanErrorAtBootIsNoMissingServer(t *testing.T) {
 }
 
 func TestPodmanStartsTheServerAtBoot(t *testing.T) {
+	t.Parallel()
 	unit := filepath.Join(t.TempDir(), "popcan-server.service")
 	calls := filepath.Join(t.TempDir(), "calls")
 	run := func(podman, fn string) string {

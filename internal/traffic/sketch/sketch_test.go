@@ -21,6 +21,7 @@ import (
 var update = flag.Bool("update", false, "rewrite golden files")
 
 func TestGolden(t *testing.T) {
+	t.Parallel()
 	files, _ := filepath.Glob("testdata/*.json")
 	slices.Sort(files)
 	var b strings.Builder
@@ -51,6 +52,7 @@ func TestGolden(t *testing.T) {
 }
 
 func TestMasking(t *testing.T) {
+	t.Parallel()
 	raw, _ := os.ReadFile("testdata/login.json")
 	p := Part{Body: raw, ContentType: "application/json"}
 	c := Of(p, Options{Samples: true})
@@ -86,6 +88,7 @@ func TestMasking(t *testing.T) {
 }
 
 func TestSecretKey(t *testing.T) {
+	t.Parallel()
 	for k, want := range map[string]bool{
 		"password": true, "accessToken": true, "refresh_token": true, "X-Api-Key": true, "otp": true, "sessionId": true, "client_secret": true,
 		"author": false, "title": false, "pinned": false, "countryCode": false, "id": false, "displayName": false,
@@ -97,6 +100,7 @@ func TestSecretKey(t *testing.T) {
 }
 
 func TestEndpoint(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ method, host, url, want string }{
 		{"GET", "api.x", "https://api.x/v2/promos?page=2&q=coffee", "GET api.x/v2/promos?page&q"},
 		{"GET", "api.x", "/v2/promos/12345", "GET api.x/v2/promos/{id}"},
@@ -112,6 +116,7 @@ func TestEndpoint(t *testing.T) {
 }
 
 func TestOtherBodies(t *testing.T) {
+	t.Parallel()
 	var pb bytes.Buffer
 	_ = png.Encode(&pb, image.NewGray(image.Rect(0, 0, 640, 480)))
 	for _, c := range []struct {
@@ -135,6 +140,7 @@ func TestOtherBodies(t *testing.T) {
 }
 
 func TestShapeHashIgnoresValues(t *testing.T) {
+	t.Parallel()
 	a := Of(Part{Body: []byte(`{"id":1,"name":"a","state":"new"}`), ContentType: "application/json"}, Options{})
 	b := Of(Part{Body: []byte(`{"id":2,"name":"bbb","state":"paid"}`), ContentType: "application/json"}, Options{})
 	c := Of(Part{Body: []byte(`{"id":2,"name":"bbb","extra":1}`), ContentType: "application/json"}, Options{})
@@ -144,6 +150,7 @@ func TestShapeHashIgnoresValues(t *testing.T) {
 }
 
 func TestMergePresence(t *testing.T) {
+	t.Parallel()
 	parts := []Part{
 		{Body: []byte(`{"id":1,"image":"https://x.example/a.png"}`), ContentType: "application/json"},
 		{Body: []byte(`{"id":2}`), ContentType: "application/json"},
@@ -157,6 +164,7 @@ func TestMergePresence(t *testing.T) {
 }
 
 func TestGrepAndSelect(t *testing.T) {
+	t.Parallel()
 	raw, _ := os.ReadFile("testdata/promos.json")
 	p := Part{Body: raw, ContentType: "application/json"}
 	m := Grep(regexp.MustCompile("Tea week"), p, 20)
@@ -208,17 +216,27 @@ func randomValue(r *rand.Rand, depth int, budget *int) any {
 }
 
 func TestBudgets(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewPCG(1, 2))
-	for range 300 {
-		budget := 3000
-		raw, _ := json.Marshal(randomValue(r, 0, &budget))
-		p := Part{Body: raw, ContentType: "application/json"}
-		for _, o := range []Options{{Samples: true, Max: MaxContract}, {Depth: 2, Max: MaxLine}, {Presence: true, Max: MaxContract}} {
-			c := Of(p, o)
-			if len(c.Text) > o.Max || !utf8.ValidString(c.Text) {
-				t.Fatalf("over budget %d > %d", len(c.Text), o.Max)
-			}
+	for part := range 12 {
+		var bodies [][]byte
+		for range 25 {
+			budget := 3000
+			raw, _ := json.Marshal(randomValue(r, 0, &budget))
+			bodies = append(bodies, raw)
 		}
+		t.Run(strconv.Itoa(part), func(t *testing.T) {
+			t.Parallel()
+			for _, raw := range bodies {
+				p := Part{Body: raw, ContentType: "application/json"}
+				for _, o := range []Options{{Samples: true, Max: MaxContract}, {Depth: 2, Max: MaxLine}, {Presence: true, Max: MaxContract}} {
+					c := Of(p, o)
+					if len(c.Text) > o.Max || !utf8.ValidString(c.Text) {
+						t.Fatalf("over budget %d > %d", len(c.Text), o.Max)
+					}
+				}
+			}
+		})
 	}
 }
 

@@ -106,6 +106,7 @@ func golden(t *testing.T, name, got string) {
 }
 
 func TestSourcingRunsNothing(t *testing.T) {
+	t.Parallel()
 	if code, out := run(t, "true"); code != 0 || out != "" {
 		t.Fatalf("%d %q", code, out)
 	}
@@ -115,6 +116,7 @@ func TestSourcingRunsNothing(t *testing.T) {
 }
 
 func TestDaemonJSONMerge(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		before string
@@ -223,6 +225,7 @@ func randomObject(r *rand.Rand, depth int, top bool) map[string]any {
 }
 
 func TestDaemonJSONMergeKeepsEveryKey(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewPCG(168, 1))
 	dir := t.TempDir()
 	for i := range 60 {
@@ -274,6 +277,7 @@ type dockerCase struct {
 }
 
 func TestCapDockerLogs(t *testing.T) {
+	t.Parallel()
 	plain := "/usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock"
 	owner := "{\"data-root\": \"/srv/docker\"}\n"
 	cases := []dockerCase{
@@ -369,6 +373,7 @@ restart_docker() {
 }
 
 func TestCapLogsPicksTheEngine(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name                    string
 		podman, systemd, openrc bool
@@ -408,6 +413,7 @@ cap_openrc_syslog() { echo syslog >>"$CALLS"; }`, yes(c.podman), yes(c.systemd),
 }
 
 func TestServerLogCaps(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	args := filepath.Join(dir, "args")
 	write(t, filepath.Join(dir, "bin", "docker"), "#!/bin/sh\nprintf '%s\\n' \"$@\" >\""+args+"\"\n")
@@ -427,6 +433,7 @@ func TestServerLogCaps(t *testing.T) {
 }
 
 func TestServerIsLockedDown(t *testing.T) {
+	t.Parallel()
 	got := serverArgs(t, "engine_is_podman() { false; }")
 	for _, want := range []string{"\n--cap-drop\nALL\n", "\n--security-opt\nno-new-privileges\n", "\n--read-only\n", "\n--tmpfs\n/tmp:rw,noexec,nosuid,nodev,size=64m\n"} {
 		if !strings.Contains(got, want) {
@@ -448,6 +455,7 @@ func TestServerIsLockedDown(t *testing.T) {
 }
 
 func TestTheServerCanEndItsOwnProcesses(t *testing.T) {
+	t.Parallel()
 	const flag = "\n--security-opt\nno-new-privileges\n"
 	for name, c := range map[string]struct {
 		engine, wants, runs string
@@ -471,6 +479,7 @@ func TestTheServerCanEndItsOwnProcesses(t *testing.T) {
 }
 
 func TestAnUpgradeKeepsPort443(t *testing.T) {
+	t.Parallel()
 	bin := t.TempDir()
 	write(t, filepath.Join(bin, "docker"), "#!/bin/sh\n[ -n \"$PORTS\" ] || exit 1\nprintf '%s\\n' $PORTS\n")
 	if err := os.Chmod(filepath.Join(bin, "docker"), 0o755); err != nil {
@@ -506,6 +515,7 @@ func function(t *testing.T, name string) string {
 }
 
 func TestModulesMendsDataWhileNoServerRuns(t *testing.T) {
+	t.Parallel()
 	bin := t.TempDir()
 	for tool, script := range map[string]string{
 		"chown": `echo "CHOWN $*"`,
@@ -566,6 +576,7 @@ esac`,
 }
 
 func TestDockerfileKeepsSQLiteOffTheSmallTmp(t *testing.T) {
+	t.Parallel()
 	if !strings.Contains(read(t, "../images/popcan/Dockerfile"), "\nENV POPCAN_DATA=/data SQLITE_TMPDIR=/data\n") {
 		t.Fatal("SQLite sorts and vacuums in /tmp, which holds 64 MiB")
 	}
@@ -590,6 +601,7 @@ func dataFolder(t *testing.T, files ...string) ([]string, string) {
 const mine = `UID_NONROOT="$(id -u)"` + "\n"
 
 func TestDataOfAnotherUser(t *testing.T) {
+	t.Parallel()
 	bin := t.TempDir()
 	write(t, filepath.Join(bin, "chown"), "#!/bin/sh\necho \"CHOWN $*\"\n")
 	if err := os.Chmod(filepath.Join(bin, "chown"), 0o755); err != nil {
@@ -684,6 +696,7 @@ func TestDataOfAnotherUser(t *testing.T) {
 }
 
 func TestDataIsRepairedWhileNoServerRuns(t *testing.T) {
+	t.Parallel()
 	body := function(t, "install")
 	rm, repair, start := strings.Index(body, "set_server_aside"), strings.Index(body, "repair_data"), strings.Index(body, "start_server ")
 	if rm < 0 || repair < rm || start < repair {
@@ -714,6 +727,7 @@ func startedServer(t *testing.T, prelude, tls string) (args, said string) {
 }
 
 func TestPodmanServerMountsTheRuntimeDirectory(t *testing.T) {
+	t.Parallel()
 	got := serverArgs(t, "engine_is_podman() { true; }\nhas_podman_sock_service() { true; }")
 	if want := "\n-v\n/run/podman:/run/podman\n"; !strings.Contains(got, want) {
 		t.Errorf("docker run lacks %q:%s", want, got)
@@ -733,6 +747,7 @@ func TestPodmanServerMountsTheRuntimeDirectory(t *testing.T) {
 }
 
 func TestPodmanSockService(t *testing.T) {
+	t.Parallel()
 	p := filepath.Join(t.TempDir(), "podman-sock")
 	if code, out := run(t, "write_podman_sock", p); code != 0 {
 		t.Fatal(out)
@@ -767,6 +782,7 @@ func podmanSockWatch(t *testing.T) string {
 }
 
 func TestPodmanSockKeepsEveryNewSocketOpenToTheGroup(t *testing.T) {
+	t.Parallel()
 	src := podmanSockWatch(t)
 	golden(t, "popcan-podman-sock", src)
 	script := filepath.Join(t.TempDir(), "popcan-podman-sock")
@@ -826,6 +842,7 @@ func TestPodmanSockKeepsEveryNewSocketOpenToTheGroup(t *testing.T) {
 }
 
 func TestPurgeRemovesWhatTheInstallerWrote(t *testing.T) {
+	t.Parallel()
 	code, out := run(t, "purge_paths")
 	if code != 0 {
 		t.Fatal(out)
@@ -860,6 +877,7 @@ func TestPurgeRemovesWhatTheInstallerWrote(t *testing.T) {
 }
 
 func TestTheSidecarGoesBeforeThePhone(t *testing.T) {
+	t.Parallel()
 	code, out := runWith(t, nil, `docker() { [ "$1" != ps ] || echo "ASK $*" >&3; }
 xargs() { cat >/dev/null; }
 exec 3>&1`, "uninstall")
@@ -870,6 +888,7 @@ exec 3>&1`, "uninstall")
 }
 
 func TestPurgeStopsEveryUnitTheHostHas(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	env := append(os.Environ(), "POPCAN_DATA="+filepath.Join(dir, "data"), "POPCAN_SWAPFILE_PATH="+filepath.Join(dir, "swap"))
 	code, out := runWith(t, env, `docker() { :; }
@@ -912,6 +931,7 @@ func proc(t *testing.T, devices, misc string) string {
 }
 
 func TestBinderDriver(t *testing.T) {
+	t.Parallel()
 	for want, dir := range map[string]string{
 		"binderfs": proc(t, read(t, binderfsDevs), "200 tun\n"),
 		"misc":     proc(t, read(t, debianDevs), read(t, debianMisc)),
@@ -940,6 +960,7 @@ func TestBinderDriver(t *testing.T) {
 }
 
 func TestLoadBinder(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	state := filepath.Join(dir, "driver")
 	write(t, filepath.Join(dir, "bin", "apt-get"), `#!/bin/sh
@@ -998,6 +1019,7 @@ modprobe() { [ -n "$LOADS" ] && echo "$LOADS" >"$STATE"; [ -n "$LOADS" ] || { ec
 }
 
 func TestOnlyUbuntuHasModulesExtra(t *testing.T) {
+	t.Parallel()
 	for release, want := range map[string]int{
 		"ID=ubuntu\nID_LIKE=debian\n":                               0,
 		"ID=linuxmint\nID_LIKE=\"ubuntu debian\"\n":                 0,
@@ -1013,6 +1035,7 @@ func TestOnlyUbuntuHasModulesExtra(t *testing.T) {
 }
 
 func TestBinderNodesAreForRootOnly(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	script, nodes, log := filepath.Join(dir, "popcan-binder"), filepath.Join(dir, "nodes"), filepath.Join(dir, "log")
 	if code, out := runWith(t, append(os.Environ(), "POPCAN_DATA="+filepath.Join(dir, "it's data")), "", "write_binder_script", script); code != 0 {
@@ -1083,6 +1106,7 @@ func TestBinderNodesAreForRootOnly(t *testing.T) {
 }
 
 func TestTheBinderUnitMakesNoOrderingCycle(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	unit := filepath.Join(dir, "popcan-binder.service")
 	if code, out := run(t, "write_binder_unit", unit); code != 0 {
@@ -1130,6 +1154,7 @@ func TestTheBinderUnitMakesNoOrderingCycle(t *testing.T) {
 }
 
 func TestKernelLogOfThisBootAndTheOneBefore(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	script, logs, bootID := filepath.Join(dir, "popcan-kernel-log"), filepath.Join(dir, "logs"), filepath.Join(dir, "boot_id")
 	if code, out := run(t, "write_kernel_log_script", script); code != 0 {
@@ -1203,6 +1228,7 @@ wc -c <"$f" | tr -d ' ' >"$cursor"
 }
 
 func TestTheKernelLogWaitsForAnotherRun(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("flock"); err != nil {
 		t.Skip("no flock")
 	}
@@ -1238,6 +1264,7 @@ func TestTheKernelLogWaitsForAnotherRun(t *testing.T) {
 }
 
 func TestKernelLogIsKeptBeforeTheJournalIsCut(t *testing.T) {
+	t.Parallel()
 	src := read(t, "install.sh")
 	_, body, _ := strings.Cut(src, "\ncap_journald() {\n")
 	if keep, caps := strings.Index(body, "keep_kernel_log"), strings.Index(body, "write_journald_caps"); keep < 0 || keep > caps {
@@ -1251,6 +1278,7 @@ func TestKernelLogIsKeptBeforeTheJournalIsCut(t *testing.T) {
 }
 
 func TestJournaldDropIn(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "journald.conf.d")
 	if code, out := run(t, "write_journald_caps", dir); code != 0 {
 		t.Fatal(out)
@@ -1259,6 +1287,7 @@ func TestJournaldDropIn(t *testing.T) {
 }
 
 func TestPodmanDropIn(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "containers.conf.d")
 	if code, out := run(t, "write_podman_log_caps", dir); code != 0 {
 		t.Fatal(out)
@@ -1267,6 +1296,7 @@ func TestPodmanDropIn(t *testing.T) {
 }
 
 func TestPodmanEngineDropInIsWrittenBesideTheDistributionFile(t *testing.T) {
+	t.Parallel()
 	etc := t.TempDir()
 	distribution := "[network]\nnetwork_backend = \"netavark\"\n"
 	write(t, filepath.Join(etc, "containers.conf"), distribution)
@@ -1282,6 +1312,7 @@ func TestPodmanEngineDropInIsWrittenBesideTheDistributionFile(t *testing.T) {
 
 // Debian's profile of crun and the one of the container keep the processes of a container from ending each other.
 func TestPodmanRunsRuncUnderAppArmor(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	on, off := filepath.Join(dir, "on"), filepath.Join(dir, "off")
 	write(t, on, "Y\n")
@@ -1297,6 +1328,7 @@ func TestPodmanRunsRuncUnderAppArmor(t *testing.T) {
 }
 
 func TestPodmanPackages(t *testing.T) {
+	t.Parallel()
 	for _, block := range []string{read(t, "install.sh"), limaScript(t)} {
 		if !regexp.MustCompile(`apk add [^\n]*\bpodman\b[^\n]*\bcatatonit\b`).MatchString(block) {
 			t.Error("Podman on Alpine comes without its init")
@@ -1308,6 +1340,7 @@ func TestPodmanPackages(t *testing.T) {
 }
 
 func TestPodmanOnDebian(t *testing.T) {
+	t.Parallel()
 	const all = "podman podman-docker catatonit runc"
 	const fresh, rerun = "setup_podman_debian", "setup_container_engine"
 	for name, c := range map[string]struct {
@@ -1368,6 +1401,7 @@ podman_engine_conf="$CONF"
 }
 
 func TestSystemdTimers(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if code, out := run(t, "write_timers", dir); code != 0 {
 		t.Fatal(out)
@@ -1380,6 +1414,7 @@ func TestSystemdTimers(t *testing.T) {
 }
 
 func TestBusyboxSyslog(t *testing.T) {
+	t.Parallel()
 	const capped = `SYSLOGD_OPTS="-t -s 200 -b 1"` + "\n"
 	cases := []struct {
 		name, before, after string
@@ -1566,6 +1601,7 @@ func checkClean(t *testing.T, script string) {
 }
 
 func TestLogJob(t *testing.T) {
+	t.Parallel()
 	script := filepath.Join(t.TempDir(), "popcan-logs")
 	if code, out := run(t, "write_log_script", script); code != 0 {
 		t.Fatal(out)
@@ -1574,6 +1610,7 @@ func TestLogJob(t *testing.T) {
 }
 
 func TestCleanJob(t *testing.T) {
+	t.Parallel()
 	script := filepath.Join(t.TempDir(), "popcan-clean")
 	if code, out := run(t, "write_clean_script", script); code != 0 {
 		t.Fatal(out)
@@ -1616,6 +1653,7 @@ func heredoc(t *testing.T, script, open, end string) string {
 }
 
 func TestLimaVM(t *testing.T) {
+	t.Parallel()
 	y := read(t, "lima.yaml")
 	if !strings.Contains(y, "\nmounts: []\n") {
 		t.Error("the VM mounts something from the host")
@@ -1685,6 +1723,7 @@ func memoryScript(t *testing.T) string {
 }
 
 func TestLimaRunsTheInstallersMemoryScript(t *testing.T) {
+	t.Parallel()
 	lima := read(t, heredoc(t, limaScript(t), "cat >/usr/local/sbin/popcan-memory <<'MEM'", "MEM"))
 	if want := strings.ReplaceAll(memoryScript(t), "\t", "  "); lima != want {
 		t.Fatalf("the Lima VM's popcan-memory differs from the installer's:\n%s", lima)
@@ -1692,6 +1731,7 @@ func TestLimaRunsTheInstallersMemoryScript(t *testing.T) {
 }
 
 func TestMemoryTuning(t *testing.T) {
+	t.Parallel()
 	src := strings.TrimRight(memoryScript(t), "\n")
 	if last := src[strings.LastIndex(src, "\n")+1:]; last != mainLine {
 		t.Fatalf("the last line of popcan-memory is %q, want %q", last, mainLine)
@@ -1743,6 +1783,7 @@ func TestMemoryTuning(t *testing.T) {
 }
 
 func TestRerunKeepsTheOwnersMemoryTuning(t *testing.T) {
+	t.Parallel()
 	conf := filepath.Join(t.TempDir(), "popcan-memory.conf")
 	cases := []struct {
 		name, conf, key, fallback, want string
@@ -1769,6 +1810,7 @@ func TestRerunKeepsTheOwnersMemoryTuning(t *testing.T) {
 }
 
 func TestThePhoneListIsComplete(t *testing.T) {
+	t.Parallel()
 	calls, tests := map[string][]string{}, []string{}
 	for _, pattern := range []string{"../internal/app/it_*test.go", "../internal/devices/docker/it_*test.go"} {
 		files, err := filepath.Glob(pattern)
@@ -1828,6 +1870,7 @@ func TestThePhoneListIsComplete(t *testing.T) {
 }
 
 func TestPhoneRunNeedsEveryTestToPass(t *testing.T) {
+	t.Parallel()
 	log := filepath.Join(t.TempDir(), "log")
 	for _, c := range []struct {
 		name, log string

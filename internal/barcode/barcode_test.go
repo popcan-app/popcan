@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/draw"
 	"image/png"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -43,6 +44,7 @@ func raster(c Code, scale int) *image.Gray {
 }
 
 func TestRoundTrip(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		format Format
 		text   string
@@ -73,6 +75,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.format)+"/"+tc.text[:min(12, len(tc.text))], func(t *testing.T) {
+			t.Parallel()
 			code, err := Encode(tc.format, tc.text, tc.opts)
 			if err != nil {
 				t.Fatalf("encode: %v", err)
@@ -104,24 +107,29 @@ func TestRoundTrip(t *testing.T) {
 }
 
 func TestQRVersions(t *testing.T) {
+	t.Parallel()
 	for v := 1; v <= MaxQRVersion; v++ {
-		for _, ec := range ECLevels {
-			code, err := Encode(QR, "popcan", Options{ECLevel: ec, Version: v})
-			if err != nil {
-				t.Fatalf("v%d %s: %v", v, ec, err)
+		t.Run(strconv.Itoa(v), func(t *testing.T) {
+			t.Parallel()
+			for _, ec := range ECLevels {
+				code, err := Encode(QR, "popcan", Options{ECLevel: ec, Version: v})
+				if err != nil {
+					t.Fatalf("v%d %s: %v", v, ec, err)
+				}
+				if len(code.Modules) != 17+4*v || code.Version != v || code.ECLevel != ec {
+					t.Fatalf("v%d %s: %d modules, v%d %s", v, ec, len(code.Modules), code.Version, code.ECLevel)
+				}
+				found, err := Scan(raster(code, 2))
+				if err != nil || len(found) != 1 || found[0].Version != v || found[0].ECLevel != ec {
+					t.Fatalf("v%d %s scanned %+v %v", v, ec, found, err)
+				}
 			}
-			if len(code.Modules) != 17+4*v || code.Version != v || code.ECLevel != ec {
-				t.Fatalf("v%d %s: %d modules, v%d %s", v, ec, len(code.Modules), code.Version, code.ECLevel)
-			}
-			found, err := Scan(raster(code, 3))
-			if err != nil || len(found) != 1 || found[0].Version != v || found[0].ECLevel != ec {
-				t.Fatalf("v%d %s scanned %+v %v", v, ec, found, err)
-			}
-		}
+		})
 	}
 }
 
 func TestPDF417(t *testing.T) {
+	t.Parallel()
 	code, err := Encode(PDF417, "PDF 417", Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -142,6 +150,7 @@ func TestPDF417(t *testing.T) {
 }
 
 func TestShapes(t *testing.T) {
+	t.Parallel()
 	code, err := Encode(EAN13, "5901234123457", Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -165,6 +174,7 @@ func TestShapes(t *testing.T) {
 }
 
 func TestRefuse(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		format Format
 		text   string
@@ -209,6 +219,7 @@ func TestRefuse(t *testing.T) {
 }
 
 func TestErrorsCarryNoText(t *testing.T) {
+	t.Parallel()
 	_, err := Encode(EAN13, "secret-0042", Options{})
 	if err == nil || strings.Contains(err.Error(), "secret") {
 		t.Fatalf("error %v", err)
@@ -216,6 +227,7 @@ func TestErrorsCarryNoText(t *testing.T) {
 }
 
 func TestScanSeveral(t *testing.T) {
+	t.Parallel()
 	a, _ := Encode(QR, "first example", Options{})
 	b, _ := Encode(QR, "second example", Options{})
 	c, _ := Encode(EAN13, "4006381333931", Options{})
@@ -251,6 +263,7 @@ func TestScanSeveral(t *testing.T) {
 }
 
 func TestScanInverted(t *testing.T) {
+	t.Parallel()
 	code, _ := Encode(QR, "inverted", Options{})
 	img := raster(code, 4)
 	for i, v := range img.Pix {
@@ -263,6 +276,7 @@ func TestScanInverted(t *testing.T) {
 }
 
 func TestScanLimits(t *testing.T) {
+	t.Parallel()
 	if _, err := Scan(image.NewGray(image.Rect(0, 0, MaxScanSide+1, 1))); !errors.Is(err, ErrImage) {
 		t.Fatal(err)
 	}
