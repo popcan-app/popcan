@@ -42,6 +42,7 @@ import {
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
+import { attempt } from "../lib/act"
 import { ConfirmDelete } from "../lib/confirm-delete"
 import { shiftAnchor, windowOf, type CalendarMode } from "../lib/calendar-window"
 import { download } from "../lib/download"
@@ -421,10 +422,12 @@ export default function Page() {
                   label={selected.rrule ? t("calendar.deleteSeries") : undefined}
                   question={t(selected.rrule ? "calendar.deleteSeriesQuestion" : "calendar.deleteQuestion")}
                   onConfirm={() =>
-                    void calendarDelete({ id: selected.eventId }).then(() => {
-                      setSelected(null)
-                      reload()
-                    })
+                    void attempt(() =>
+                      calendarDelete({ id: selected.eventId }).then(() => {
+                        setSelected(null)
+                        reload()
+                      }),
+                    )
                   }
                 />
                 <Button size="sm" onClick={() => setSelected(null)}>

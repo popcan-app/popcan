@@ -49,6 +49,7 @@ import {
 import { PaymentRows } from "../cards/ask-form"
 import type { RouteProps } from "../routes"
 import { type MessageKey, t } from "../i18n"
+import { attempt } from "../lib/act"
 import { clock, dayOf, type Day } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
@@ -449,7 +450,7 @@ function InboxView({ match }: RouteProps) {
   )
   const actions = (
     <>
-      <IconButton label={t("inbox.markAllRead")} onClick={() => void inboxReadAll().then(reload)}>
+      <IconButton label={t("inbox.markAllRead")} onClick={() => void attempt(() => inboxReadAll().then(reload))}>
         <CheckCheck aria-hidden />
       </IconButton>
       <IconButton label={t("inbox.settings")} onClick={() => navigate(settingsPath)}>

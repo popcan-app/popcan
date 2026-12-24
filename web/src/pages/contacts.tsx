@@ -55,7 +55,7 @@ import {
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
-import { copy } from "../lib/act"
+import { attempt, copy } from "../lib/act"
 import { ConfirmDelete } from "../lib/confirm-delete"
 import { download } from "../lib/download"
 import { pickText, splitLines } from "../lib/files"
@@ -383,10 +383,12 @@ function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; focus?: s
                 key={person.id}
                 question={t("contacts.deleteQuestion", { name: person.name })}
                 onConfirm={() =>
-                  void contactsDelete({ id: person.id }).then(() => {
-                    setSelected(undefined)
-                    reload()
-                  })
+                  void attempt(() =>
+                    contactsDelete({ id: person.id }).then(() => {
+                      setSelected(undefined)
+                      reload()
+                    }),
+                  )
                 }
               />
             </div>
@@ -915,7 +917,7 @@ function AccessTab({ sync: status, reload }: { sync?: ContactSyncStatus; reload:
               aria-label={t("inbox.contacts.sync.toggle", { device: phoneLabel })}
               checked={status.supported && status.enabled}
               disabled={!status.supported}
-              onCheckedChange={(on) => void contactsSyncSet({ enabled: on }).then(reload)}
+              onCheckedChange={(on) => void attempt(() => contactsSyncSet({ enabled: on }).then(reload))}
             />
           </SettingsRow>
         )}
