@@ -22,6 +22,7 @@ import type { LookId } from "@popcan/tokens/looks"
 import {
   Accessibility as AccessibilityGlyph,
   Bell,
+  Bot,
   Box,
   Download,
   Eye,
@@ -58,6 +59,8 @@ import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
 import { useShellStatus } from "../shell/status"
 import { Access, Security } from "./settings-account"
+import { panelAddressOk } from "./settings-address-model"
+import { ConnectClaude } from "./settings-claude"
 import { Accessibility, Voice } from "./settings-accessibility"
 import { Integrations } from "./settings-integrations"
 import { ParallelJobs } from "./settings-parallel"
@@ -74,6 +77,7 @@ type CategoryId =
   | "voice"
   | "security"
   | "access"
+  | "claude"
   | "network"
   | "notify"
   | "storage"
@@ -145,6 +149,13 @@ function categories(): Category[] {
       icon: <Plug />,
       keywords: t("settings.nav.access.keywords"),
       intro: t("settings.nav.access.intro"),
+    },
+    {
+      id: "claude",
+      label: t("settings.nav.claude.label"),
+      icon: <Bot />,
+      keywords: t("settings.nav.claude.keywords"),
+      intro: t("settings.nav.claude.intro"),
     },
     {
       id: "network",
@@ -222,6 +233,9 @@ function General({ s }: { s: Settings }) {
             k="server.origin"
             label={t("settings.network.publicAddress.label")}
             placeholder="https://popcan.example.com"
+            problem={(v) =>
+              panelAddressOk(v, s.get("server.pagesOrigin")) ? undefined : t("settings.network.publicAddress.invalid")
+            }
           />
         </SettingsRow>
       </SettingsGroup>
@@ -584,6 +598,8 @@ function Body({ id, s, now }: { id: CategoryId; s: Settings; now: number }) {
       return <Security s={s} now={now} />
     case "access":
       return <Access s={s} now={now} />
+    case "claude":
+      return <ConnectClaude s={s} />
     case "network":
       return <Network s={s} />
     case "notify":

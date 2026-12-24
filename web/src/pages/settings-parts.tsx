@@ -1,6 +1,6 @@
 import { Input, SegmentedControl, SegmentedControlItem, SettingsSelect, Switch } from "@popcan/ui"
-import type { ReactNode } from "react"
-import { attempt } from "../lib/act"
+import { useState, type ReactNode } from "react"
+import { attempt, ErrorLine } from "../lib/act"
 import type { Settings } from "../lib/settings"
 
 export function Muted({ children }: { children: ReactNode }) {
@@ -16,14 +16,18 @@ export function TextSetting({
   k,
   label,
   placeholder,
+  problem,
 }: {
   s: Settings
   k: string
   label: string
   placeholder?: string
+  /** Says why a value cannot be saved. Such a value stays in the field. */
+  problem?: (value: string) => string | undefined
 }) {
   const value = s.get(k)
-  return (
+  const [refused, setRefused] = useState<string>()
+  const input = (
     <Input
       aria-label={label}
       key={value}
@@ -32,11 +36,21 @@ export function TextSetting({
       disabled={!s.ready}
       dir="auto"
       className="w-60 max-w-full"
+      aria-invalid={refused ? true : undefined}
       onBlur={(e) => {
         const next = e.currentTarget.value.trim()
-        if (next !== value) void attempt(() => s.put(k, next))
+        const why = next === value ? undefined : problem?.(next)
+        setRefused(why)
+        if (next !== value && !why) void attempt(() => s.put(k, next))
       }}
     />
+  )
+  if (!problem) return input
+  return (
+    <span className="grid w-60 max-w-full min-w-0 gap-1">
+      {input}
+      <ErrorLine text={refused} />
+    </span>
   )
 }
 

@@ -27,6 +27,8 @@ import { useQuery } from "../lib/use-query"
 import { Choice, Mono, Muted, TextSetting, Toggle } from "./settings-parts"
 import { InboxSettings } from "./inbox-settings"
 import { CaptureDevices } from "./internet/capture-devices"
+import { OtherAddresses } from "./settings-address"
+import { panelAddressOk } from "./settings-address-model"
 import { Ddns } from "./settings-ddns"
 import { LinkIdentity } from "./settings-link-id"
 import { actorOf, cleanable, cleanupKind, parseHosts, storageParts, usedPercent } from "./settings-model"
@@ -105,8 +107,12 @@ export function Network({ s }: { s: Settings }) {
             k="server.origin"
             label={t("settings.network.publicAddress.label")}
             placeholder="https://popcan.example.com"
+            problem={(v) =>
+              panelAddressOk(v, s.get("server.pagesOrigin")) ? undefined : t("settings.network.publicAddress.invalid")
+            }
           />
         </SettingsRow>
+        <OtherAddresses s={s} />
       </SettingsGroup>
       <SettingsGroup title={t("settings.network.traffic.title")}>
         <SettingsRow

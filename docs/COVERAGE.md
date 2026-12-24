@@ -662,6 +662,8 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: Service time: the window, whether it updates the phone's system, the next window, Run now and what it did last time (not in the design, DECISIONS 179) | /settings/:tab | settings-list, settings-put, upkeep-status, upkeep-run | done |
 | panel: What a token gets, everyday or developer tools, chosen when it is made or later, and what the agent may do in its chats (not in the design, DECISIONS 145) | /settings/:tab | tokens-list, tokens-create, tokens-mode, tokens-chat-rights | done |
 | panel: Git over SSH to the skills: switch, port, clone command, key of the server, the owner's public keys (not in the design, DECISIONS 155) | /settings/:tab | git-access, git-keys-add, git-keys-delete, settings-put | done |
+| panel: Pages address, trusted proxy and the check of the addresses (not in the design, DECISIONS 273) | /settings/:tab | settings-list, settings-put, address-check, address-check-result | done |
+| panel: Connect claude.ai: server URL, key and steps (not in the design, DECISIONS 273) | /settings/:tab | settings-list, link-ddns-status, tokens-create | done |
 | panel: Address under cans.page: switch, name, mode, addresses, certificate (not in the design) | /settings/:tab | link-ddns-status, link-ddns-refresh, settings-put | done |
 | panel: Address under cans.page: a chosen name with a voucher (not in the design) | /settings/:tab | link-ddns-name | done |
 | panel: popcan.app ID shown (not in the design) | /settings/:tab | link-status | done |
