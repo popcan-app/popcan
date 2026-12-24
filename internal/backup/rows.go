@@ -36,6 +36,8 @@ type kept struct {
 	Rows  []db.Backup `json:"rows"`
 	// Phone is nil when what the owner wanted of the phone could not be read; then the backup's word stands.
 	Phone *db.Device `json:"phone,omitempty"`
+	// CA is what the phone's container trusts.
+	CA *db.GetDeviceCARow `json:"ca,omitempty"`
 }
 
 // saveRows keeps the list of backups of the database a restore replaces. A restore that goes on after it was cut off
@@ -67,6 +69,9 @@ func rowsOf(ctx context.Context, database string) kept {
 	if p, err := phoneOf(ctx, conn); err == nil {
 		k.Phone = &p
 	}
+	if ca, err := db.New(conn).GetDeviceCA(ctx, fleet.PhoneID); err == nil {
+		k.CA = &ca
+	}
 	k.Rows, err = db.New(conn).BackupRows(ctx, maxRows)
 	k.Known = err == nil
 	return k
@@ -82,6 +87,8 @@ func phoneOf(ctx context.Context, conn *sql.DB) (db.Device, error) {
 }
 
 // KeepPhone puts what the owner wanted of the phone before a restore, on or off, over the word of the restored database.
+// When this server has talked to its phone, the container has the token, the CA and the limits of the old row, whichever
+// server the backup came from, so these stay too.
 // It has to run before anything reads the phone's row; Recover forgets the file.
 func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 	b, err := os.ReadFile(filepath.Join(dataDir, keptRows))
@@ -109,12 +116,35 @@ func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 			}); err != nil {
 				return err
 			}
-			return q.SetDevicePeerUID(ctx, db.SetDevicePeerUIDParams{PeerUid: p.PeerUid, ID: p.ID})
+			if err := q.SetDeviceMaintenance(ctx, db.SetDeviceMaintenanceParams{Maintenance: p.Maintenance, ID: p.ID}); err != nil {
+				return err
+			}
+			return keepContainer(ctx, q, p, k.CA)
 		case err != nil:
 			return err
 		}
+		if err := q.SetDeviceMaintenance(ctx, db.SetDeviceMaintenanceParams{Maintenance: p.Maintenance, ID: fleet.PhoneID}); err != nil {
+			return err
+		}
+		if p.PeerUid.Valid {
+			if err := keepContainer(ctx, q, p, k.CA); err != nil {
+				return err
+			}
+		}
 		return q.SetDeviceState(ctx, db.SetDeviceStateParams{State: p.State, UpdatedAt: max(r.UpdatedAt, p.UpdatedAt), ID: fleet.PhoneID})
 	})
+}
+
+func keepContainer(ctx context.Context, q *db.Queries, p db.Device, ca *db.GetDeviceCARow) error {
+	if err := q.SetDeviceContainer(ctx, db.SetDeviceContainerParams{
+		CpuMillis: p.CpuMillis, MemoryMib: p.MemoryMib, Identity: p.Identity, SidecarToken: p.SidecarToken, PeerUid: p.PeerUid, ID: fleet.PhoneID,
+	}); err != nil || ca == nil {
+		return err
+	}
+	if err := q.DeleteDeviceCA(ctx, fleet.PhoneID); err != nil {
+		return err
+	}
+	return q.PutDeviceCA(ctx, db.PutDeviceCAParams{Device: fleet.PhoneID, CertPem: ca.CertPem, KeyPem: ca.KeyPem, CreatedAt: p.UpdatedAt})
 }
 
 // Recover ends what the last run left unfinished. After a restore it puts the list of backups of the replaced database
