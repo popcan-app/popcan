@@ -33,8 +33,8 @@ SELECT COUNT(*) FROM calendar_events;
 -- name: EventCalendars :many
 SELECT calendar, source, device, CAST(MAX(device_name) AS TEXT) AS device_name, COUNT(*) AS n FROM calendar_events GROUP BY calendar, source, device ORDER BY calendar, source, device;
 
--- name: EventDeviceIDs :many
-SELECT id, uid FROM calendar_events WHERE source = 'device' AND device = ? ORDER BY id;
+-- name: EventsOfDevice :many
+SELECT * FROM calendar_events WHERE source = 'device' AND device = ? ORDER BY id;
 
 -- name: EventSetDeviceRef :exec
 UPDATE calendar_events SET device_name = ?, local_id = ? WHERE id = ?;

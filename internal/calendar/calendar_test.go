@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -103,7 +105,7 @@ func TestImportExportSync(t *testing.T) {
 	fake.Calendars = fake.Calendars[:1]
 	fake.Calendars[0].Events = fake.Calendars[0].Events[:1]
 	sr, _ = s.SyncNow(ctx)
-	if sr.Updated != 1 || sr.Removed != 2 {
+	if sr.Updated != 0 || sr.Removed != 2 {
 		t.Fatalf("mirror %+v", sr)
 	}
 	rg, _ := s.Range(ctx, at.Unix()-60, at.Unix()+7200)
@@ -205,3 +207,53 @@ func TestAPI(t *testing.T) {
 }
 
 func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
+
+func TestSyncWritesOnlyChanges(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	now := at
+	s := New(st, func() time.Time { return now }, nil)
+	events := make([]DeviceEvent, 300)
+	for i := range events {
+		n := strconv.Itoa(i)
+		events[i] = DeviceEvent{UID: "l:" + n, Title: "Event " + n, Start: at, End: at.Add(time.Hour), LocalID: n}
+	}
+	s.SetSync(&FakeSync{Calendars: []DeviceCalendar{{Name: "Work", Events: events}}})
+	written := func() int {
+		var n int
+		if err := st.DB.QueryRowContext(t.Context(), "SELECT total_changes()").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	sync := func(want CalendarSyncResult) int {
+		t.Helper()
+		before := written()
+		if got, err := s.SyncNow(t.Context()); err != nil || got != want {
+			t.Fatalf("got %+v %v, want %+v", got, err, want)
+		}
+		return written() - before
+	}
+	sync(CalendarSyncResult{Added: 300})
+	now = now.Add(5 * time.Minute)
+	if n := sync(CalendarSyncResult{}); n != 0 {
+		t.Fatalf("a sync without changes wrote %d rows", n)
+	}
+	events[7].Title = "Moved"
+	events[8].LocalID = "9008"
+	events[9].End = at.Add(2 * time.Hour)
+	if n := sync(CalendarSyncResult{Updated: 3}); n > 6 {
+		t.Fatalf("three changes wrote %d rows", n)
+	}
+	rg, err := s.Range(t.Context(), at.Unix(), at.Unix()+60)
+	if err != nil || len(rg.Events) != 300 || !slices.ContainsFunc(rg.Events, func(e CalendarEventItem) bool { return e.Title == "Moved" }) {
+		t.Fatal("the change did not arrive", len(rg.Events), err)
+	}
+	if n := sync(CalendarSyncResult{}); n != 0 {
+		t.Fatalf("the sync after the change wrote %d rows", n)
+	}
+}

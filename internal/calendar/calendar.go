@@ -322,6 +322,10 @@ func eventUID(e ical.Event) string {
 	return "t:" + strconv.FormatInt(e.Start.Unix(), 10) + ":" + textcap.Line(e.Title, 100)
 }
 
+func same(r db.CalendarEvent, in CalendarInput) bool {
+	return in == CalendarInput{Calendar: r.Calendar, Title: r.Title, Location: r.Location, Note: r.Note, Start: r.StartsAt, End: r.EndsAt, AllDay: r.AllDay == 1, RRule: r.Rrule}
+}
+
 func (s *Service) upsert(ctx context.Context, q *db.Queries, e ical.Event, calendar, source, device string) (string, bool, error) {
 	in, cerr := clean(fromEvent(e, calendar))
 	if cerr != nil {
@@ -399,41 +403,53 @@ func (s *Service) SyncNow(ctx context.Context) (CalendarSyncResult, error) {
 	})
 	var res CalendarSyncResult
 	err = s.st.Tx(ctx, func(q *db.Queries) error {
+		old, err := q.EventsOfDevice(ctx, fleet.PhoneID)
+		if err != nil {
+			return err
+		}
+		have := make(map[string]db.CalendarEvent, len(old))
+		for _, r := range old {
+			have[r.Uid] = r
+		}
 		seen := map[string]bool{}
 		for _, c := range cals {
 			name := textcap.Line(c.Name, 100)
 			if name == "" {
 				name = "Phone"
 			}
-			for i, e := range c.Events {
-				if i >= MaxEvents {
-					break
+			for _, e := range c.Events[:min(len(c.Events), MaxEvents)] {
+				in, cerr := clean(fromEvent(e.Event, name))
+				if cerr != nil {
+					continue
 				}
-				id, added, err := s.upsert(ctx, q, e.Event, name, "device", fleet.PhoneID)
+				uid, ref := eventUID(e.Event), localRef(e.LocalID)
+				if seen[uid] {
+					continue
+				}
+				seen[uid] = true
+				cur, known := have[uid]
+				if known && same(cur, in) && cur.LocalID == ref {
+					continue
+				}
+				id := cur.ID
+				if known {
+					err = s.update(ctx, q, id, in)
+					res.Updated++
+				} else {
+					id, err = s.insert(ctx, q, in, uid, "device", fleet.PhoneID)
+					res.Added++
+				}
 				if err != nil {
 					return err
 				}
-				if id == "" {
-					continue
-				}
-				if err := q.EventSetDeviceRef(ctx, db.EventSetDeviceRefParams{DeviceName: "", LocalID: localRef(e.LocalID), ID: id}); err != nil {
+				if err := q.EventSetDeviceRef(ctx, db.EventSetDeviceRefParams{DeviceName: "", LocalID: ref, ID: id}); err != nil {
 					return err
-				}
-				seen[id] = true
-				if added {
-					res.Added++
-				} else {
-					res.Updated++
 				}
 			}
 		}
-		old, err := q.EventDeviceIDs(ctx, fleet.PhoneID)
-		if err != nil {
-			return err
-		}
-		for _, o := range old {
-			if !seen[o.ID] {
-				if err := q.EventDelete(ctx, o.ID); err != nil {
+		for _, r := range old {
+			if !seen[r.Uid] {
+				if err := q.EventDelete(ctx, r.ID); err != nil {
 					return err
 				}
 				res.Removed++

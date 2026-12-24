@@ -148,38 +148,6 @@ func (q *Queries) EventDelete(ctx context.Context, id string) error {
 	return err
 }
 
-const eventDeviceIDs = `-- name: EventDeviceIDs :many
-SELECT id, uid FROM calendar_events WHERE source = 'device' AND device = ? ORDER BY id
-`
-
-type EventDeviceIDsRow struct {
-	ID  string
-	Uid string
-}
-
-func (q *Queries) EventDeviceIDs(ctx context.Context, device string) ([]EventDeviceIDsRow, error) {
-	rows, err := q.db.QueryContext(ctx, eventDeviceIDs, device)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []EventDeviceIDsRow{}
-	for rows.Next() {
-		var i EventDeviceIDsRow
-		if err := rows.Scan(&i.ID, &i.Uid); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const eventGet = `-- name: EventGet :one
 SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id FROM calendar_events WHERE id = ?
 `
@@ -399,4 +367,48 @@ func (q *Queries) EventUpdate(ctx context.Context, arg EventUpdateParams) error 
 		arg.ID,
 	)
 	return err
+}
+
+const eventsOfDevice = `-- name: EventsOfDevice :many
+SELECT id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, uid, source, device, created_at, updated_at, device_name, local_id FROM calendar_events WHERE source = 'device' AND device = ? ORDER BY id
+`
+
+func (q *Queries) EventsOfDevice(ctx context.Context, device string) ([]CalendarEvent, error) {
+	rows, err := q.db.QueryContext(ctx, eventsOfDevice, device)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CalendarEvent{}
+	for rows.Next() {
+		var i CalendarEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.Calendar,
+			&i.Title,
+			&i.Location,
+			&i.Note,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.AllDay,
+			&i.Rrule,
+			&i.Uid,
+			&i.Source,
+			&i.Device,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeviceName,
+			&i.LocalID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
