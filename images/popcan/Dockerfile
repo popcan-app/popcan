@@ -91,7 +91,9 @@ RUN install -D -m 0644 openvpn-${OPENVPN_VERSION}/COPYING /out/licenses/openvpn/
  && mkdir -p /out/sources && cp openvpn-${OPENVPN_VERSION}.tar.gz lzo-${LZO_VERSION}.tar.gz lz4-${LZ4_VERSION}.tar.gz libcap-ng-${CAPNG_VERSION}.tar.gz /out/sources/
 
 FROM ${RUNTIME_IMAGE}
+ARG REVISION=unknown
 LABEL org.opencontainers.image.source=https://github.com/popcan-app/popcan \
+      org.opencontainers.image.revision=$REVISION \
       org.opencontainers.image.licenses=LicenseRef-PolyForm-Shield-1.0.0 \
       org.opencontainers.image.title=Popcan
 COPY --from=go /out/popcan /usr/local/bin/popcan
@@ -107,7 +109,7 @@ COPY cmd/popcan/THIRD-PARTY /usr/share/doc/popcan/THIRD-PARTY-go
 COPY web/THIRD-PARTY /usr/share/doc/popcan/THIRD-PARTY-web
 COPY LICENSES /usr/share/doc/popcan/LICENSES
 COPY --from=go --chown=65532:65532 /out/data /data
-ENV POPCAN_DATA=/data
+ENV POPCAN_DATA=/data SQLITE_TMPDIR=/data
 VOLUME /data
 EXPOSE 8080 5060/udp 5060/tcp 40000-40199/udp
 USER nonroot:nonroot

@@ -56,14 +56,16 @@ jobs:
           context: .
           file: images/popcan/Dockerfile
           platforms: linux/${{ matrix.arch }}
-          build-args: VERSION=${{ steps.version.outputs.version }}
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+            REVISION=${{ github.sha }}
           load: true
           tags: popcan:smoke
           cache-from: type=registry,ref=${{ env.IMAGE }}:cache-${{ matrix.arch }}
       - name: smoke test
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: bash scripts/image-smoke.sh popcan:smoke "$VERSION"
+        run: bash scripts/image-smoke.sh popcan:smoke "$VERSION" "$GITHUB_SHA"
       - id: build
         if: github.event_name != 'pull_request'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -71,7 +73,9 @@ jobs:
           context: .
           file: images/popcan/Dockerfile
           platforms: linux/${{ matrix.arch }}
-          build-args: VERSION=${{ steps.version.outputs.version }}
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+            REVISION=${{ github.sha }}
           provenance: mode=max
           sbom: true
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true

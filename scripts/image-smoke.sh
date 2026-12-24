@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Runs the server image the way deploy/install.sh does and checks it serves the panel, keeps its data
-# across a restart and carries every licence the THIRD-PARTY lists name: image-smoke.sh <image> [version]
+# across a restart and carries every licence the THIRD-PARTY lists name: image-smoke.sh <image> [version] [revision]
 set -euo pipefail
 
 image="$1"
 version="${2:-}"
+revision="${3:-}"
 name="popcan-smoke-$$"
 volume="$name-data"
 port="${SMOKE_PORT:-18080}"
@@ -16,6 +17,7 @@ fail() { echo "image-smoke: $*" >&2; docker logs --tail 40 "$name" >&2 2>/dev/nu
 
 start() {
 	docker run -d --name "$name" -p "127.0.0.1:$port:8080" \
+		--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
 		--group-add "$(stat -c %g /var/run/docker.sock)" \
 		-v /var/run/docker.sock:/var/run/docker.sock -v "$volume:/data" "$image" >/dev/null
 	for _ in $(seq 1 60); do
@@ -28,6 +30,7 @@ start() {
 start
 [ "$(docker inspect -f '{{.Config.User}}' "$name")" = "nonroot:nonroot" ] || fail "the server does not run as nonroot"
 [ -z "$version" ] || [ "$(docker exec "$name" popcan version)" = "$version" ] || fail "popcan version is not $version"
+[ -z "$revision" ] || [ "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$name")" = "$revision" ] || fail "the revision label is not $revision"
 curl -fsS "$url/" | grep -q '<div id="root"' || fail "the panel is not served"
 jq -e '.hasOwner == false' "$work/session.json" >/dev/null || fail "a fresh server has an owner"
 link="$(docker logs "$name" 2>&1 | grep -Eo '/setup#[A-Za-z0-9_-]+' | tail -n1)"
