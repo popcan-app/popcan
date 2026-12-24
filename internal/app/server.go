@@ -81,6 +81,9 @@ func (a *App) wireServer(ctx context.Context) {
 }
 
 func (a *App) startHousekeeping(ctx context.Context) {
+	if !scheduledUpkeep {
+		return
+	}
 	a.background(ctx, func(ctx context.Context) {
 		a.Housekeeping.Run(ctx, relieveEvery, func(ctx context.Context) {
 			if freed, err := a.Housekeeping.Relieve(ctx); err != nil {
