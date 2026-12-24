@@ -438,9 +438,9 @@ export default function FilesPage({ match }: RouteProps) {
     `files-job:${job ?? ""}`,
     async () => {
       if (!job) return
-      const now = installOf(await appsJobs(), job)
-      if (now) say(now.text)
-      if (!now || now.ended) setJob(undefined)
+      const install = installOf(await appsJobs(), job)
+      if (install) say(install.text)
+      if (!install || install.ended) setJob(undefined)
     },
     job ? JOB_MS : 0,
   )

@@ -136,9 +136,10 @@ test("deeper destinations join the top folders once, sorted", () => {
   expect(mergeFolders([], [])).toEqual([])
 })
 
+const job = (id: string, status: AppJob["status"], reason?: string) =>
+  ({ id, status, reason, app: "com.example.tool" }) as AppJob
+
 test("an install is followed until it ends", () => {
-  const job = (id: string, status: AppJob["status"], reason?: string) =>
-    ({ id, status, reason, app: "com.example.tool" }) as AppJob
   const jobs = {
     active: [job("a", "queued")],
     last: [job("b", "done"), job("c", "failed", "older")],
