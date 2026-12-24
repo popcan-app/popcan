@@ -63,6 +63,20 @@ func TestSmallFlowsStayBesideBigOnes(t *testing.T) {
 	}
 }
 
+func TestManySmallHeadersAreWeighedWithTheirMap(t *testing.T) {
+	h := map[string]string{}
+	for i := range 10000 {
+		h[strconv.Itoa(i)] = ""
+	}
+	r := NewRing(RingSize)
+	for range RingSize {
+		r.Add(Flow{RespHead: h})
+	}
+	if n, most := len(r.buf), RingBytes/(len(h)*32); n > most {
+		t.Errorf("%d flows with %d headers each are kept, at most %d fit", n, len(h), most)
+	}
+}
+
 func BenchmarkRingAdd(b *testing.B) {
 	r := NewRing(RingSize)
 	f := Flow{Host: "a.example", RespBody: make([]byte, 4<<10)}

@@ -8,10 +8,11 @@ import (
 )
 
 const (
-	RingSize  = 2000
-	RingBytes = 64 << 20
-	BodyCap   = 256 * 1024
-	flowCost  = 1 << 10
+	RingSize   = 2000
+	RingBytes  = 64 << 20
+	BodyCap    = 256 * 1024
+	flowCost   = 1 << 10
+	headerCost = 64
 )
 
 type Flow struct {
@@ -116,7 +117,7 @@ func weigh(f Flow) int {
 	n := flowCost + len(f.URL) + len(f.Host) + cap(f.ReqBody) + cap(f.RespBody)
 	for _, h := range []map[string]string{f.ReqHead, f.RespHead} {
 		for k, v := range h {
-			n += len(k) + len(v)
+			n += headerCost + len(k) + len(v)
 		}
 	}
 	return n
