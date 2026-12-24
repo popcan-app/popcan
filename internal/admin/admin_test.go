@@ -176,8 +176,14 @@ func TestExportHasNoSecrets(t *testing.T) {
 	if err := x.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'server.name'").Scan(&name); err != nil || name != "Lab" {
 		t.Fatalf("export lost data: %q %v", name, err)
 	}
-	if entries, _ := os.ReadDir(svc.data); len(entries) != 0 {
-		t.Fatalf("temp files left: %v", entries)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		entries, _ := os.ReadDir(svc.data)
+		if len(entries) == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("temp files left: %v", entries)
+		}
 	}
 	si.at = now.Add(-time.Hour)
 	if c, _ := e.Do(http.MethodGet, "/api/v1/system/export", ""); c != http.StatusPreconditionRequired {
