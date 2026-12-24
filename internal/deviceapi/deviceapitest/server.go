@@ -472,8 +472,24 @@ func (s *Server) builtin() {
 		s.Update(func(st *State) { st.EditorActions++ })
 		return nil, nil
 	}
-	for _, m := range []string{"input.tap", "input.swipe", "input.touch", "input.key", "recents.show", "device.batteryReset", "location.clear", "camera.clear"} {
+	for _, m := range []string{"recents.show", "device.batteryReset", "location.clear", "camera.clear"} {
 		s.handlers[m] = ok
+	}
+	for _, m := range []string{"input.tap", "input.swipe", "input.touch", "input.key"} {
+		s.handlers[m] = func(c *Call) (any, error) {
+			var p struct {
+				Display int `json:"display"`
+			}
+			if err := decode(c, &p); err != nil {
+				return nil, err
+			}
+			if s.mu.Lock(); !slices.ContainsFunc(s.st.Displays, func(d deviceapi.Display) bool { return d.ID == p.Display }) {
+				s.mu.Unlock()
+				return nil, notFound()
+			}
+			s.mu.Unlock()
+			return nil, nil
+		}
 	}
 	s.handlers["ping"] = func(*Call) (any, error) { return map[string]int{"version": deviceapi.Version}, nil }
 	s.handlers["display.list"] = func(*Call) (any, error) {

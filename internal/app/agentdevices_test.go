@@ -36,6 +36,14 @@ func TestAgentDevicesConformance(t *testing.T) {
 		if err := m.Start(ctx); err != nil {
 			t.Fatal(err)
 		}
+		for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+			if x, err := m.Get(ctx); err == nil && x.Connected {
+				break
+			}
+			if time.Now().After(end) {
+				t.Fatal("the phone did not connect")
+			}
+		}
 		return agentDevices{m: m}
 	})
 }

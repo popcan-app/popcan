@@ -520,6 +520,11 @@ func (d agentDevices) UITree(ctx context.Context, display int) (agenttools.UINod
 		if err != nil {
 			return err
 		}
+		if len(t.Windows) == 0 && display != 0 {
+			if ds, err := c.Displays(ctx); err == nil && !slices.ContainsFunc(ds, func(x deviceapi.Display) bool { return x.ID == display }) {
+				return agenttools.ErrNotFound
+			}
+		}
 		t = d.mask.Tree(t)
 		wins := slices.Clone(t.Windows)
 		slices.SortStableFunc(wins, func(a, b deviceapi.Window) int { return windowRank(a) - windowRank(b) })
