@@ -329,3 +329,11 @@ func TestTheCodeOfWhatStartedAWorkIsItsOwn(t *testing.T) {
 		t.Fatalf("a code of another message came with it: %v", err)
 	}
 }
+
+func TestTheExcerptHidesACodeHoweverItIsGrouped(t *testing.T) {
+	for _, c := range []struct{ text, code string }{{"Your code is 739-204", "739 204"}, {"Log in for booking 739204 https://greenleaf.example/login", ""}} {
+		if got := excerpt(c.text, c.code); strings.Contains(got, "204") || !strings.Contains(got, "<code 6>") {
+			t.Errorf("%q", got)
+		}
+	}
+}

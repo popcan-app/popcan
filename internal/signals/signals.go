@@ -680,8 +680,11 @@ func view(r db.Signal, now time.Time) Signal {
 // excerpt is the start of the message with the code and links taken out.
 func excerpt(text, code string) string {
 	text = textcap.Line(text, 2000)
+	if code == "" {
+		code = msgscan.Suspect(text)
+	}
 	if code != "" {
-		text = strings.ReplaceAll(text, code, "<code "+strconv.Itoa(len(strings.ReplaceAll(code, " ", "")))+">")
+		text = msgscan.Cut(text, code, "<code "+strconv.Itoa(len(strings.ReplaceAll(code, " ", "")))+">")
 	}
 	fields := strings.Fields(text)
 	for i, f := range fields {

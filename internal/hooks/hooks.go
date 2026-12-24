@@ -227,16 +227,6 @@ var (
 	notes = regexp.MustCompile(`<code \d+>|<link>`)
 )
 
-func spaced(code string) *regexp.Regexp {
-	var parts []string
-	for _, r := range code {
-		if r != ' ' && r != '-' {
-			parts = append(parts, regexp.QuoteMeta(string(r)))
-		}
-	}
-	return regexp.MustCompile(strings.Join(parts, `[ \-]?`))
-}
-
 // maxCodes is more codes than a text of MaxText can hold.
 const maxCodes = MaxText / 4
 
@@ -252,7 +242,7 @@ func hide(text, code string) (string, bool) {
 		if n == 0 {
 			break
 		}
-		next := spaced(code).ReplaceAllString(text, "<code "+strconv.Itoa(n)+">")
+		next := msgscan.Cut(text, code, "<code "+strconv.Itoa(n)+">")
 		if next == text && !given {
 			break
 		}
@@ -279,7 +269,7 @@ func (e Event) Clean(code string) Event {
 	e.Title, e.Text, e.Code = title, text, e.Code || found
 	for _, v := range []*string{&e.From, &e.Name} {
 		if len(code) > 3 && !sameNumber(*v, code) {
-			*v = spaced(code).ReplaceAllString(*v, "<code>")
+			*v = msgscan.Cut(*v, code, "<code>")
 		}
 	}
 	for _, v := range []*string{&e.App, &e.From, &e.Name, &e.To, &e.Version, &e.PreviousVersion} {

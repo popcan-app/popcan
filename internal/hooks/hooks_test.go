@@ -95,6 +95,10 @@ func TestCleanTakesCodesAndSecretLinksOut(t *testing.T) {
 	if strings.Contains(e.Text, "48213") || !e.Code {
 		t.Fatalf("a doubtful number is shown: %+v", e)
 	}
+	e = Event{Kind: SMS, ID: "1", Text: "Your code: #739\u00a0204"}.Clean("")
+	if strings.Contains(e.Text, "204") || !e.Code {
+		t.Fatalf("a code beside a sign is shown: %+v", e)
+	}
 	e = Event{Kind: Mail, Title: "551-204 is your code", Text: "Use 551204 now"}.Clean("551204")
 	if strings.Contains(e.Title+e.Text, "551") || !e.Code {
 		t.Fatalf("%+v", e)
