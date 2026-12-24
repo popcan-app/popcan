@@ -331,6 +331,32 @@ func (q *Queries) StashPruneHistory(ctx context.Context, arg StashPruneHistoryPa
 	return err
 }
 
+const stashReadsSince = `-- name: StashReadsSince :one
+SELECT COUNT(*) FROM stash_history
+WHERE entry_id = ? AND actor_kind = ? AND actor = ? AND change = 'read' AND at > ?4 AND at <= ?5
+`
+
+type StashReadsSinceParams struct {
+	EntryID   string
+	ActorKind string
+	Actor     string
+	Since     int64
+	Until     int64
+}
+
+func (q *Queries) StashReadsSince(ctx context.Context, arg StashReadsSinceParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, stashReadsSince,
+		arg.EntryID,
+		arg.ActorKind,
+		arg.Actor,
+		arg.Since,
+		arg.Until,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const stashReseal = `-- name: StashReseal :exec
 UPDATE stash_entries SET sealed = ? WHERE id = ?
 `

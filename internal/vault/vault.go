@@ -898,6 +898,37 @@ func (s *Service) Resolve(ctx context.Context, slug string, by StashActor) (stri
 	if err != nil {
 		return "", err
 	}
+	v, err := s.valueOf(r)
+	if err != nil {
+		return "", err
+	}
+	_ = s.history(ctx, s.st.Q, r.ID, by, "read", "Read")
+	return v, nil
+}
+
+// sameReader is how long the server's own next reads of an entry for one feature stay out of its history.
+const sameReader = 24 * time.Hour
+
+// ReadFor opens an entry for a feature of this server that signs in with it again and again. The history keeps the
+// feature's first read of a day, so that its other changes and readers are not pushed out.
+func (s *Service) ReadFor(ctx context.Context, id, feature string) (string, error) {
+	r, err := s.get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	v, err := s.valueOf(r)
+	if err != nil {
+		return "", err
+	}
+	by, now := StashActor{Kind: "task", Name: feature}, s.now()
+	n, err := s.st.Q.StashReadsSince(ctx, db.StashReadsSinceParams{EntryID: id, ActorKind: by.Kind, Actor: by.Name, Since: now.Add(-sameReader).Unix(), Until: now.Unix()})
+	if err != nil || n == 0 {
+		_ = s.history(ctx, s.st.Q, id, by, "read", "Read")
+	}
+	return v, nil
+}
+
+func (s *Service) valueOf(r db.StashEntry) (string, error) {
 	sec, err := s.openSecret(r.ID, r.Sealed)
 	if err != nil {
 		return "", err
@@ -918,7 +949,6 @@ func (s *Service) Resolve(ctx context.Context, slug string, by StashActor) (stri
 		}
 		v, _ = totp.Code(b, s.now())
 	}
-	_ = s.history(ctx, s.st.Q, r.ID, by, "read", "Read")
 	return v, nil
 }
 

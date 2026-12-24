@@ -75,11 +75,7 @@ func (s *Store) Put(ctx context.Context, id string, sec secrets.Secret) (string,
 }
 
 func (s *Store) Value(ctx context.Context, id, reader string) (string, error) {
-	e, err := s.v.Get(ctx, id)
-	if err != nil {
-		return "", mapErr(err)
-	}
-	v, err := s.v.Resolve(ctx, e.Slug, vault.StashActor{Kind: "task", Name: reader})
+	v, err := s.v.ReadFor(ctx, id, reader)
 	if err != nil {
 		return "", mapErr(err)
 	}

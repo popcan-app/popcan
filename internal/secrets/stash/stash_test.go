@@ -26,6 +26,29 @@ func TestConformance(t *testing.T) {
 	})
 }
 
+func TestAFeatureSyncingAllDayLeavesOneRead(t *testing.T) {
+	st, err := store.Open(context.Background(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	v := vault.New(st, vault.NewKeyring(filepath.Join(t.TempDir(), "stash.key")), time.Now, func(string) string { return "" })
+	s := stash.New(v)
+	id, err := s.Put(t.Context(), "", secrets.Secret{Name: "n", Value: "v"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 120 {
+		if got, err := s.Value(t.Context(), id, "Mail"); err != nil || got != "v" {
+			t.Fatal("wrong value", err)
+		}
+	}
+	e, err := v.Get(t.Context(), id)
+	if err != nil || e.Changes != 2 || e.History[1].Change != "create" {
+		t.Fatalf("%d changes in the history: %v", e.Changes, err)
+	}
+}
+
 func TestPrivateEntryHasNoReaders(t *testing.T) {
 	st, err := store.Open(context.Background(), ":memory:")
 	if err != nil {

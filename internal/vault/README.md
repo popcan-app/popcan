@@ -1,6 +1,6 @@
 # vault
 
-Stash (section id `vault`): logins, one-time-code seeds, passkey notes, API keys, variables, personas and cards that agents and skills use. Stored in `stash_entries` with a change history in `stash_history` (the newest 100 changes per entry are kept).
+Stash (section id `vault`): logins, one-time-code seeds, passkey notes, API keys, variables, personas and cards that agents and skills use. Stored in `stash_entries` with a change history in `stash_history` (the newest 100 changes per entry are kept). A feature of the server that signs in with an entry again and again (`ReadFor`: mail, numbers, calls, VPN exits) is noted once a day; every read by a skill, an agent, a client or the owner is noted (`Resolve`, `Reveal`).
 
 ## Encryption at rest
 

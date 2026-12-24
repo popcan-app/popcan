@@ -42,5 +42,9 @@ SELECT * FROM stash_history WHERE entry_id = ? ORDER BY id DESC LIMIT ?;
 -- name: StashHistoryCount :one
 SELECT COUNT(*) FROM stash_history WHERE entry_id = ?;
 
+-- name: StashReadsSince :one
+SELECT COUNT(*) FROM stash_history
+WHERE entry_id = ? AND actor_kind = ? AND actor = ? AND change = 'read' AND at > sqlc.arg(since) AND at <= sqlc.arg(until);
+
 -- name: StashPruneHistory :exec
 DELETE FROM stash_history WHERE stash_history.entry_id = ? AND stash_history.id < ?;
