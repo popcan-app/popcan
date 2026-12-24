@@ -103,6 +103,9 @@ DELETE FROM mail_folders WHERE account_id = ? AND folder = ?;
 -- name: MailFolderCursor :exec
 UPDATE mail_folders SET uid_validity = ?, last_uid = ? WHERE account_id = ? AND folder = ?;
 
+-- name: MailFolderMissing :exec
+UPDATE mail_folders SET missing = sqlc.arg(missing) WHERE account_id = sqlc.arg(account_id) AND folder = sqlc.arg(folder) AND missing != sqlc.arg(missing);
+
 -- name: MailFolderReset :exec
 UPDATE mail_folders SET uid_validity = 0, last_uid = 0 WHERE account_id = ?;
 

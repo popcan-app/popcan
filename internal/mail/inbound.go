@@ -2,11 +2,13 @@ package mail
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/mailalias"
+	"github.com/popcan-app/popcan/internal/mailparse"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -71,20 +73,31 @@ func (s *Service) Deliver(ctx context.Context, from string, rcpts []string, raw 
 
 func (s *Service) receiveMany(ctx context.Context, r db.MailAccount, raws [][]byte) (int, error) {
 	stored := 0
-	var firstErr error
+	var firstErr, lost error
 	for _, raw := range raws {
 		id, err := s.ingest(ctx, r, raw, "hook", FolderInbox, false)
 		if err != nil && firstErr == nil {
 			firstErr = err
 		}
+		if err != nil && !unreadable(err) {
+			lost = err
+		}
 		if id != "" {
 			stored++
 		}
+	}
+	if lost != nil {
+		return stored, lost
 	}
 	if stored == 0 && firstErr != nil {
 		return 0, firstErr
 	}
 	return stored, nil
+}
+
+// unreadable mail stays so however often it comes. Any other error is worth another try.
+func unreadable(err error) bool {
+	return errors.Is(err, mailparse.ErrMalformed) || errors.Is(err, mailparse.ErrTooLarge)
 }
 
 func (s *Service) Sweep(ctx context.Context) {

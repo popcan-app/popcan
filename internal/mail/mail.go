@@ -69,7 +69,10 @@ const (
 	errServer      = "server"
 	errSecret      = "secret"
 	errInvalidConf = "invalid"
+	errStorage     = "storage"
 )
+
+var errNotStored = errors.New("mail: a message could not be stored")
 
 var (
 	accents   = []string{"primary", "ok", "warn", "danger", "agent", "brand"}
@@ -123,10 +126,12 @@ type MailAccount struct {
 	SendAs      []string          `json:"sendAs"`
 	Folders     []string          `json:"folders"`
 	Enabled     bool              `json:"enabled"`
-	Error       string            `json:"error,omitempty" enum:"auth,connect,server,secret,invalid"`
-	SyncedAt    int64             `json:"syncedAt"`
-	Unread      int               `json:"unread"`
-	Created     int64             `json:"created"`
+	Error       string            `json:"error,omitempty" enum:"auth,connect,server,secret,invalid,storage"`
+	// MissingFolders are chosen folders the server no longer has.
+	MissingFolders []string `json:"missingFolders,omitempty"`
+	SyncedAt       int64    `json:"syncedAt"`
+	Unread         int      `json:"unread"`
+	Created        int64    `json:"created"`
 }
 
 type MailAccountList struct {
@@ -405,6 +410,9 @@ func (s *Service) withFolders(ctx context.Context, a MailAccount) MailAccount {
 	rows, _ := s.st.Q.MailFolderList(ctx, a.ID)
 	for _, f := range rows {
 		a.Folders = append(a.Folders, f.Folder)
+		if f.Missing == 1 {
+			a.MissingFolders = append(a.MissingFolders, f.Folder)
+		}
 	}
 	return a
 }
@@ -825,6 +833,8 @@ func classify(err error) string {
 		return errInvalidConf
 	case errors.Is(err, secrets.ErrNotFound), errors.Is(err, secrets.ErrUnavailable):
 		return errSecret
+	case errors.Is(err, errNotStored):
+		return errStorage
 	}
 	return errServer
 }
@@ -869,22 +879,38 @@ func (s *Service) syncAccount(ctx context.Context, r db.MailAccount) (int, error
 	if err != nil {
 		return 0, err
 	}
-	added := 0
+	added, failed, missing := 0, "", 0
 	for _, f := range folders {
 		n, err := s.syncFolder(ctx, r, srv, f)
 		added += n
+		gone := errors.Is(err, mailbox.ErrNoFolder)
+		if err == nil || gone {
+			_ = s.st.Q.MailFolderMissing(ctx, db.MailFolderMissingParams{Missing: b2i(gone), AccountID: r.ID, Folder: f.Folder})
+		}
+		if gone {
+			missing++
+			continue
+		}
 		if err != nil {
-			return fail(classify(err))
+			failed = classify(err)
+			if !errors.Is(err, mailbox.ErrProtocol) && !errors.Is(err, errNotStored) {
+				break
+			}
 		}
 	}
-	_ = s.st.Q.MailAccountSetError(ctx, db.MailAccountSetErrorParams{Error: "", SyncedAt: s.now().Unix(), ID: r.ID})
 	if added > 0 {
 		s.prune(ctx)
 	}
-	s.log.Info("mail synced", "account", r.ID, "added", added, "folders", len(folders))
+	if failed != "" {
+		_, _ = fail(failed)
+		return added, nil
+	}
+	_ = s.st.Q.MailAccountSetError(ctx, db.MailAccountSetErrorParams{Error: "", SyncedAt: s.now().Unix(), ID: r.ID})
+	s.log.Info("mail synced", "account", r.ID, "added", added, "folders", len(folders), "missing", missing)
 	return added, nil
 }
 
+// syncFolder moves on only past messages that are stored or can never be read. At any other it stops and starts there again.
 func (s *Service) syncFolder(ctx context.Context, r db.MailAccount, srv mailbox.Server, f db.MailFolder) (int, error) {
 	cur := mailbox.Cursor{UIDValidity: uint32(f.UidValidity), LastUID: uint32(f.LastUid)}
 	added := 0
@@ -893,15 +919,24 @@ func (s *Service) syncFolder(ctx context.Context, r db.MailAccount, srv mailbox.
 		if err != nil {
 			return added, err
 		}
+		var lost error
 		for _, m := range msgs {
 			seen := m.Seen || f.Target == FolderSent
-			if id, err := s.ingest(ctx, r, m.Raw, "imap", f.Target, seen); err == nil && id != "" {
+			id, err := s.ingest(ctx, r, m.Raw, "imap", f.Target, seen)
+			if err != nil && !unreadable(err) {
+				next.LastUID, lost = m.UID-1, errNotStored
+				break
+			}
+			if id != "" {
 				added++
 			}
 		}
 		cur = next
 		if err := s.st.Q.MailFolderCursor(ctx, db.MailFolderCursorParams{UidValidity: int64(cur.UIDValidity), LastUid: int64(cur.LastUID), AccountID: r.ID, Folder: f.Folder}); err != nil {
-			return added, err
+			return added, errNotStored
+		}
+		if lost != nil {
+			return added, lost
 		}
 		if len(msgs) < fetchBatch {
 			break

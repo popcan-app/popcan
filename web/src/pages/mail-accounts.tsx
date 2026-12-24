@@ -649,6 +649,11 @@ export function AccountsTab({
                     {t("mailp.account.folders.synced", { folders: a.folders.join(", ") })}
                   </p>
                 )}
+                {a.missingFolders && a.missingFolders.length > 0 && (
+                  <p className="min-w-0 ps-1 text-xs break-words text-warn">
+                    {t("mailp.account.folders.missing", { folders: a.missingFolders.join(", ") })}
+                  </p>
+                )}
                 {a.hook && (
                   <CopyField
                     {...kitProps.copyField}

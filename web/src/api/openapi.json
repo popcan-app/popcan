@@ -12057,7 +12057,8 @@
               "connect",
               "server",
               "secret",
-              "invalid"
+              "invalid",
+              "storage"
             ],
             "type": "string"
           },
@@ -12085,6 +12086,12 @@
               "webhook"
             ],
             "type": "string"
+          },
+          "missingFolders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "name": {
             "type": "string"

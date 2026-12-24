@@ -694,6 +694,7 @@ type MailFolder struct {
 	Target      string
 	UidValidity int64
 	LastUid     int64
+	Missing     int64
 }
 
 type MailMessage struct {

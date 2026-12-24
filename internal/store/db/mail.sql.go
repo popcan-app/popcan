@@ -860,7 +860,7 @@ func (q *Queries) MailFolderInsert(ctx context.Context, arg MailFolderInsertPara
 }
 
 const mailFolderList = `-- name: MailFolderList :many
-SELECT account_id, folder, target, uid_validity, last_uid FROM mail_folders WHERE account_id = ? ORDER BY folder LIMIT 50
+SELECT account_id, folder, target, uid_validity, last_uid, missing FROM mail_folders WHERE account_id = ? ORDER BY folder LIMIT 50
 `
 
 func (q *Queries) MailFolderList(ctx context.Context, accountID string) ([]MailFolder, error) {
@@ -878,6 +878,7 @@ func (q *Queries) MailFolderList(ctx context.Context, accountID string) ([]MailF
 			&i.Target,
 			&i.UidValidity,
 			&i.LastUid,
+			&i.Missing,
 		); err != nil {
 			return nil, err
 		}
@@ -890,6 +891,21 @@ func (q *Queries) MailFolderList(ctx context.Context, accountID string) ([]MailF
 		return nil, err
 	}
 	return items, nil
+}
+
+const mailFolderMissing = `-- name: MailFolderMissing :exec
+UPDATE mail_folders SET missing = ?1 WHERE account_id = ?2 AND folder = ?3 AND missing != ?1
+`
+
+type MailFolderMissingParams struct {
+	Missing   int64
+	AccountID string
+	Folder    string
+}
+
+func (q *Queries) MailFolderMissing(ctx context.Context, arg MailFolderMissingParams) error {
+	_, err := q.db.ExecContext(ctx, mailFolderMissing, arg.Missing, arg.AccountID, arg.Folder)
+	return err
 }
 
 const mailFolderReset = `-- name: MailFolderReset :exec

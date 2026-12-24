@@ -37,7 +37,7 @@ func TestSkipsOversize(t *testing.T) {
 
 func TestMissingFolder(t *testing.T) {
 	s, _ := mailboxtest.IMAPServer(t, "alex", "secret")
-	if _, _, err := imap.New(imap.Options{}).Fetch(t.Context(), s, "Nope", mailbox.Cursor{}, 10); !errors.Is(err, mailbox.ErrProtocol) {
+	if _, _, err := imap.New(imap.Options{}).Fetch(t.Context(), s, "Nope", mailbox.Cursor{}, 10); !errors.Is(err, mailbox.ErrNoFolder) {
 		t.Fatalf("err = %v", err)
 	}
 }

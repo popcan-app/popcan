@@ -3,6 +3,7 @@ package imap
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"net"
 	"slices"
 	"strings"
@@ -281,7 +282,7 @@ func (f *Fetcher) Fetch(ctx context.Context, srv mailbox.Server, folder string, 
 	}
 	sel, err := c.Select(folder, &goimap.SelectOptions{ReadOnly: true}).Wait()
 	if err != nil {
-		return nil, cur, mailbox.ErrProtocol
+		return nil, cur, selectErr(ctx, err)
 	}
 	fresh := cur.UIDValidity == 0 || cur.UIDValidity != sel.UIDValidity
 	next := mailbox.Cursor{UIDValidity: sel.UIDValidity, LastUID: cur.LastUID}
@@ -342,6 +343,22 @@ func (f *Fetcher) Fetch(ctx context.Context, srv mailbox.Server, folder string, 
 	slices.SortFunc(out, func(a, b mailbox.Fetched) int { return int(int64(a.UID) - int64(b.UID)) })
 	next.LastUID = uids[len(uids)-1]
 	return out, next, logout(c)
+}
+
+// selectErr tells a folder that is not there from a server or a connection that fails.
+func selectErr(ctx context.Context, err error) error {
+	var no *goimap.Error
+	switch {
+	case ctx.Err() != nil:
+		return mailbox.ErrConnect
+	case !errors.As(err, &no) || no.Type != goimap.StatusResponseTypeNo:
+		return mailbox.ErrProtocol
+	}
+	switch no.Code {
+	case "", goimap.ResponseCodeNonExistent, goimap.ResponseCodeTryCreate, goimap.ResponseCodeCannot, goimap.ResponseCodeNoPerm:
+		return mailbox.ErrNoFolder
+	}
+	return mailbox.ErrProtocol
 }
 
 type meta struct {

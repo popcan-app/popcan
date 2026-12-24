@@ -3171,13 +3171,14 @@ export type MailAccount = {
   created: number
   displayName: string
   enabled: boolean
-  error?: "auth" | "connect" | "server" | "secret" | "invalid"
+  error?: "auth" | "connect" | "server" | "secret" | "invalid" | "storage"
   folders: string[]
   hasPassword: boolean
   hook?: MailHook
   id: string
   imap?: MailServerConfig
   kind: "imap" | "webhook"
+  missingFolders?: string[]
   name: string
   sendAs: string[]
   signature: string
