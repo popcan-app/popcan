@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/agenttools/websearch"
 	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/work"
 )
 
 const (
@@ -136,6 +137,11 @@ func webTools(d Deps) []Tool {
 				n, err := web.Navigate(ctx, display, page, in.URL)
 				if err != nil {
 					return Result{}, err
+				}
+				if w, ok := work.From(ctx); ok && d.Signals != nil {
+					if u, err := url.Parse(in.URL); err == nil {
+						d.Signals.Visits(ctx, w.ID, u.Hostname())
+					}
 				}
 				n.Opened = opened
 				return plainText(n)

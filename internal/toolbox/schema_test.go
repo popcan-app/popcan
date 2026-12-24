@@ -27,6 +27,7 @@ type (
 	stubTraffic       struct{ Traffic }
 	stubAsker         struct{ Asker }
 	stubNotifications struct{ Notifications }
+	stubMail          struct{ Mail }
 )
 
 func everyTool(t *testing.T) []Tool {
@@ -34,7 +35,7 @@ func everyTool(t *testing.T) []Tool {
 	b, err := Default(Deps{
 		Skills: &skills.Service{}, Runs: stubRunner{}, Fetch: &fetch.Client{}, Widgets: &widgets.Service{}, Wallet: &wallet.Service{},
 		Assets: &assets.Service{}, Data: &agentdata.Store{}, Sandbox: stubSandbox{}, Works: &work.Service{}, Signals: &signals.Service{},
-		Traffic: stubTraffic{}, Owner: stubAsker{}, Tasks: &tasks.Service{}, Notifications: stubNotifications{},
+		Traffic: stubTraffic{}, Owner: stubAsker{}, Tasks: &tasks.Service{}, Notifications: stubNotifications{}, Mail: stubMail{},
 		Notify: func(context.Context, Caller, string, string) error { return nil },
 	})
 	if err != nil {

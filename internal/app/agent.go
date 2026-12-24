@@ -106,6 +106,9 @@ func (a *App) agentSettings(ctx context.Context) agent.Settings {
 	if s.Get(ctx, mail.KeyAgentCodes) == "true" {
 		scopes = append(scopes, "codes.read")
 	}
+	if s.Get(ctx, mail.KeyAgentRead) != mail.ReadNothing {
+		scopes = append(scopes, "mail.read")
+	}
 	ask := agent.AskInbox
 	if s.Bool(ctx, "approvals.auto") {
 		ask = agent.AskNever
@@ -357,6 +360,9 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}
 	if dev, ok := ag.Devices.(agentDevices); ok {
 		box.RunScreen = dev.runScreen
+	}
+	if a.Surfaces.Mail != nil && a.Surfaces.Stash != nil && a.Signals != nil {
+		box.Mail = a.mailTools(ag.WebContent)
 	}
 	if a.Surfaces.Calls != nil {
 		box.Calls = a.Surfaces.Calls

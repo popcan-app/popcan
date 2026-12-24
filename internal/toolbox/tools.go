@@ -88,6 +88,8 @@ type Deps struct {
 	Chats Chats
 	// Calls backs calls_list and calls_transcript; the tools exist only when it is set.
 	Calls Calls
+	// Mail backs the mail_ tools and link_open; they exist only when it is set.
+	Mail Mail
 	// Store backs the store_ tools; they exist only when it is set.
 	Store AppStore
 	// Repairs backs repair_verdict; the tool exists only when it is set.
@@ -135,6 +137,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Signals != nil {
 		tools = append(tools, codeTools(d)...)
+	}
+	if d.Mail != nil && d.Signals != nil {
+		tools = append(tools, mailTools(d)...)
 	}
 	if d.Notifications != nil {
 		tools = append(tools, notificationTools(d)...)

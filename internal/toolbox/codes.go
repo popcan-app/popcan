@@ -33,7 +33,7 @@ func codeTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "codes_wait", Scope: codesScope, Leased: true,
-			Description: "Wait for a one-time code or sign-in link sent to what your work uses (a leased line or alias, an app you lease, an address you typed) and claim it: the value is yours alone and nobody else gets it. Ask right after the step that sends the code. Mail is checked every 10 seconds while you wait. Links are never opened for you; open one yourself on the device.",
+			Description: "Wait for a one-time code or sign-in link sent to what your work uses (a leased line or alias, an app you lease, an address you typed) and claim it: the value is yours alone and nobody else gets it. Ask right after the step that sends the code. Mail is checked every 10 seconds while you wait. A link comes with the name of its site only: open it with link_open.",
 			Schema: obj(map[string]prop{
 				"kind":      enum("otp for a code, link for a confirm or sign-in link", signals.KindOTP, signals.KindLink),
 				"channel":   enum("Where it comes from", signals.ChannelMail, signals.ChannelSMS, signals.ChannelNotification),
