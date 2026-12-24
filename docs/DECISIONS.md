@@ -2493,3 +2493,20 @@ From the review of 249. Decided by the agent; the maintainer may revisit.
 - **Only what was read counts as damaged.** An error of the disk, or an engine that does not tell the snapshots, leaves no row, and the folder is looked at again after a minute, ten minutes and an hour. An archive with a newer format says `newer`; it is read at every start, since nothing in its file changes when Popcan is updated.
 - **The owner's cards keep the ids of presses out of `structuredContent`.** Some clients show it to the model. It now has numbered ids and `canPress: false`; the card gets the real ones in `_meta`, as long skill diffs do (`Card.Brief`).
 - **Correction to 249**: a widget's snapshot, and `widget_show` for tokens and agents, number the ids only while a value in the widget is hidden from the caller, as 243 decided. With nothing hidden the hash tells nothing the caller cannot read. `home-widgets`, module pages and `page_show` always number them.
+
+## 253. The gate within three minutes, and what the race detector watches (2026-12-24)
+
+Decided by the agent; the maintainer may revisit.
+
+- **`make test` leaves the translated C of SQLite out of the race detector**: `modernc.org/sqlite/lib`, `modernc.org/libc` and `modernc.org/memory`. They took most of the time and are not our code. The driver around them stays instrumented, because it reads and writes the buffers our code hands over. `make race-proof` runs before the tests: two tests that race on purpose, one in our code and one in what the driver reads, have to fail. Leaving the driver out as well makes the second one pass unseen, so the proof notices when somebody widens the flags.
+- **`make test-full` instruments everything** and runs at night in CI, or by hand with the input `race`.
+- **`make check` runs its parts side by side.** The generated files, the build of the panel and the formula check come first, because the panel's build fills folders that Go embeds. The output of the other parts is mixed; the line `make: *** [name]` names the one that failed. Results of unchanged packages come from Go's cache, as before.
+- **CI has a job per part** and four shards of Go tests. `scripts/test-weights.txt` holds the seconds of each package; the longest goes first to the shard with the least to do. A wrong or missing weight only makes the shards uneven, never leaves a package out. The last job is still called `make check` and passes only when all of them did, skipped ones included.
+- **Each job has its own build cache with the commit in its key.** The old key changed only with the dependencies, and a cache is never written twice under one key, so CI kept building with what the first run had stored.
+- **A manual run fuzzes only when asked** (`fuzz`), and the phone stays on by default (`phone`).
+- **Tests run in parallel where they share nothing.** Tests that read the memory of the process or list its children stay alone, and so do most pictures of widgets, since `goja` under the detector gets slower side by side.
+- **A layout engine of widgets is used again.** Loading the bundle took most of a picture's time. An engine whose layout failed or was stopped is thrown away.
+- **Two faults came to light under load.** A run said it waited for the owner before that was stored, so a very fast answer was lost; it now says so only once it is stored. A connection to the phone could be dropped before it had started, which the detector reported.
+- **Measured** on the maintainer's machine with 12 cores, shared with other work: the Go tests took 290 s before and 152 s after without cached results; `internal/app` alone 272 s and 32 s; `make check` 161 s without cached test results and 48 s with them. One shard held to four processors took 88 s with a warm build cache. `make test-full` took 7 min 41 s and found nothing.
+- **Not verified**: the times in CI, above all the first run with empty caches, and whether the caches fit GitHub's limit.
+- **Still slow**: `internal/auth` with 96 s, of which one test of the sign-in limits takes 50, and `internal/backup` with 68 s.
