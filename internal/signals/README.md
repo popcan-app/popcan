@@ -5,7 +5,7 @@ One-time codes and sign-in links routed to the work (`internal/work`) that waits
 ## What becomes a signal
 
 - A message with a code (`msgscan.Code`, digits or a 6–8 character code of capitals and digits) is a signal of kind `otp`; one without a code but with a sign-in link scoring at least 0.6 (`msgscan.BestLink`: confirm, magic sign-in, reset; unsubscribe, privacy and image links never qualify) is a signal of kind `link`. Anything else is not stored.
-- A message that looks like phishing (`msgscan.Lure`) never carries a link; its code is kept with `lure: true`.
+- A message that looks like phishing (`msgscan.Lure`) keeps its code and its link and says `lure: true`: a warning for whoever claims it, since ordinary confirmation mail looks the same. A sign-in is never filled in with such a code by itself.
 - Stored in the `signals` table, once per source message (`channel` + message id, or notification key and a hash of its text). Kept 24 hours, at most 5000 (when full, those older than 10 minutes are pruned first and new ones are dropped while it stays full). Agents and scripts see a signal only for 10 minutes (`Visible`), with `expiresIn`.
 - The excerpt is the subject and text folded to one line of at most 160 characters with the code replaced by `<code N>` and every URL by `<link>`. It is untrusted text (SEC-2).
 

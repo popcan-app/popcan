@@ -67,6 +67,8 @@ func TestLinks(t *testing.T) {
 		{"confirm path", "Confirm your address: https://greenleaf.example/verify?t=abc123.", nil, "https://greenleaf.example/verify?t=abc123", LinkConfirm},
 		{"magic sign-in", "", []Anchor{{URL: "https://app.example.com/auth/magic?token=zz", Text: "Sign in"}}, "https://app.example.com/auth/magic?token=zz", LinkMagic},
 		{"button text on a tracked link", "", []Anchor{{URL: "https://click.example.net/ls/q1w2e3", Text: "Confirm email"}}, "https://click.example.net/ls/q1w2e3", LinkConfirm},
+		{"token after the hash", "Verify your email: https://app.example.com/#/verify?token=ab%2Fcd", nil, "https://app.example.com/#/verify?token=ab%2Fcd", LinkMagic},
+		{"key after the hash", "", []Anchor{{URL: "https://app.example.com/verify?t=1#key=zz", Text: "Verify"}}, "https://app.example.com/verify?t=1#key=zz", LinkConfirm},
 		{"reset", "Reset it here https://shop.example.org/password/reset/9f8e7d", nil, "https://shop.example.org/password/reset/9f8e7d", LinkReset},
 		{"unsubscribe is cut", "", []Anchor{{URL: "https://news.example.com/unsubscribe?code=1", Text: "Unsubscribe"}}, "", ""},
 		{"confirm unsubscribe is cut", "", []Anchor{{URL: "https://news.example.com/confirm?list=1", Text: "Confirm unsubscribe"}}, "", ""},
@@ -93,6 +95,7 @@ func TestMaskURL(t *testing.T) {
 		{"https://greenleaf.example/verify?t=abc123&u=7", "https://greenleaf.example/verify?t=…&u=…"},
 		{"https://greenleaf.example/reset/0123456789abcdef0123", "https://greenleaf.example/reset/…"},
 		{"https://greenleaf.example/a/b", "https://greenleaf.example/a/b"},
+		{"https://greenleaf.example/a#token=abc", "https://greenleaf.example/a#…"},
 		{"not a url", ""},
 	}
 	for _, c := range cases {

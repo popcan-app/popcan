@@ -253,18 +253,22 @@ func TestOneCodeNeverReachesTwo(t *testing.T) {
 	}
 }
 
-func TestLuresOfferNoLink(t *testing.T) {
+func TestALureIsAWarningOnly(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	e.works.set(holding("wk_a", []string{"account:ma_1"}))
-	e.svc.FromMail(ctx, Mail{
-		ID: "mm_1", Mailbox: "ma_1", From: "x@bank.example", Subject: "Account locked", Text: "Verify your account https://bank.example/verify?t=1", Lure: true,
-		Anchors: []msgscan.Anchor{{URL: "https://bank.example/verify?t=1", Text: "Verify"}},
-	})
-	e.svc.FromMail(ctx, Mail{ID: "mm_2", Mailbox: "ma_1", From: "x@bank.example", Subject: "Account locked", Text: "Your code is 4821. Verify your account at https://bank.example/x", Code: "4821", Lure: true})
-	l, _ := e.svc.List(ctx, "wk_a", all)
-	if len(l) != 1 || l[0].Link != nil || !l[0].Lure || l[0].Kind != KindOTP || strings.Contains(l[0].Excerpt, "https://") {
-		t.Fatalf("%+v", l)
+	text := "Verify your email to finish: https://app.greenleaf.example/verify#token=abc"
+	if !msgscan.Lure(text) {
+		t.Fatal("the text no longer looks like a lure")
+	}
+	e.svc.FromMail(ctx, Mail{ID: "mm_1", Mailbox: "ma_1", From: "no-reply@greenleaf.example", Subject: "Welcome", Text: text, Lure: true})
+	l, err := e.svc.List(ctx, "wk_a", all)
+	if err != nil || len(l) != 1 || l[0].Link == nil || strings.Contains(l[0].Link.URL, "abc") || strings.Contains(l[0].Excerpt, "https://") {
+		t.Fatalf("listed %+v %v", l, err)
+	}
+	s, err := e.svc.Wait(ctx, "wk_a", all, Query{Kind: KindLink}, 0)
+	if err != nil || s.Link == nil || s.Link.URL != "https://app.greenleaf.example/verify#token=abc" || !s.Lure {
+		t.Fatalf("claimed %+v %v", s, err)
 	}
 }
 

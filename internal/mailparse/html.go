@@ -163,8 +163,8 @@ func HTMLLinks(src string) []Link {
 				var k, v []byte
 				k, v, more = z.TagAttr()
 				if string(k) == "href" {
-					if u := ImageURL(string(v)); u != "" {
-						cur = &Link{URL: u}
+					if u := webURL(string(v)); u != nil {
+						cur = &Link{URL: u.String()}
 					}
 				}
 			}
@@ -183,16 +183,24 @@ func HTMLLinks(src string) []Link {
 }
 
 func ImageURL(raw string) string {
+	u := webURL(raw)
+	if u == nil {
+		return ""
+	}
+	u.Fragment, u.RawFragment = "", ""
+	return u.String()
+}
+
+func webURL(raw string) *url.URL {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || len(raw) > maxImageURL || !textcap.Valid(raw, maxImageURL) {
-		return ""
+		return nil
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
-		return ""
+		return nil
 	}
-	u.Fragment = ""
-	return u.String()
+	return u
 }
 
 func SniffImage(b []byte) string {

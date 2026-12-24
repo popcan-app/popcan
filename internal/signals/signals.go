@@ -276,11 +276,9 @@ func (s *Service) FromNotification(ctx context.Context, n Notification) {
 func (s *Service) add(ctx context.Context, in incoming, text string, anchors []msgscan.Anchor, lure bool) {
 	p := in.p
 	p.Code = textcap.Line(p.Code, 32)
-	if !lure {
-		if l, ok := msgscan.BestLink(text, anchors); ok {
-			p.LinkUrl, p.LinkHost, p.LinkKind = l.URL, l.Host, l.Kind
-			in.r.hosts = append(in.r.hosts, l.Host)
-		}
+	if l, ok := msgscan.BestLink(text, anchors); ok {
+		p.LinkUrl, p.LinkHost, p.LinkKind = l.URL, l.Host, l.Kind
+		in.r.hosts = append(in.r.hosts, l.Host)
 	}
 	if p.Code == "" && p.LinkUrl == "" {
 		return

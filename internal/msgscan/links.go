@@ -128,14 +128,13 @@ func cleanURL(raw string) (*url.URL, bool) {
 	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 		return nil, false
 	}
-	u.Fragment = ""
 	u.Host = strings.ToLower(u.Host)
 	return u, len(u.String()) <= maxURL
 }
 
 func score(u *url.URL, label string) Link {
 	l := Link{URL: u.String(), Host: u.Hostname(), Kind: LinkOther}
-	where := strings.ToLower(u.EscapedPath() + "?" + u.RawQuery)
+	where := strings.ToLower(u.EscapedPath() + "?" + u.RawQuery + "#" + u.EscapedFragment())
 	text := strings.ToLower(label)
 	s := 0.0
 	if u.Scheme == "https" {
@@ -174,7 +173,7 @@ func firstCue(s string, cues []cue) (cue, bool) {
 	return cue{}, false
 }
 
-// MaskURL hides the values of the query and the last path segment when it looks like a
+// MaskURL hides the values of the query, the part after # and the last path segment when it looks like a
 // token, for showing a link without handing it out.
 func MaskURL(raw string) string {
 	u, err := url.Parse(raw)
@@ -194,6 +193,9 @@ func MaskURL(raw string) string {
 		}
 		slices.Sort(keys)
 		out += "?" + strings.Join(keys, "&")
+	}
+	if u.Fragment != "" {
+		out += "#…"
 	}
 	return out
 }
