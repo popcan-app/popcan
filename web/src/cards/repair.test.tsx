@@ -46,6 +46,14 @@ test("a fix that broke again says so first", () => {
   expect(draw({ status: "flaky", verdict: undefined })).toContain("Passed when tried again")
 })
 
+test("a fix that loosened a check names it as text", () => {
+  const html = draw({ status: "fixed", check: ['assert "some" is removed or <i>weaker</i>', 4] })
+  expect(html).toContain("Check this fix")
+  expect(html).toContain("assert &quot;some&quot; is removed or &lt;i&gt;weaker&lt;/i&gt;")
+  expect(draw({ status: "fixed" })).not.toContain("Check this fix")
+  expect(readRepair({ card: card({ check: Array.from({ length: 50 }, (_, i) => `c${i}`) }) })?.check).toHaveLength(20)
+})
+
 test("it is read again only while the repair goes on", () => {
   expect(nextRead("running", 0)).toBe(15_000)
   expect(nextRead("asked", 60_000)).toBe(15_000)

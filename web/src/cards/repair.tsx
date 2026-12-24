@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import { t } from "../i18n"
 import { AsOf, CardLink } from "./card-link"
 import type { CardProps } from "./card-props"
+import { Lines } from "./diff-file"
 import { readRepair, repairTone, REPAIR_READ, watchRepair, type RepairView } from "./repair-model"
 import { Unreadable } from "./unreadable"
 
@@ -45,6 +46,12 @@ export function RepairCard({ data, call, open, panel }: CardProps) {
         <p role="status" className="text-sm text-danger">
           {t("cards.repair.regressed")}
         </p>
+      )}
+      {view.check.length > 0 && (
+        <div className="grid min-w-0 gap-1.5">
+          <p className="text-sm font-medium text-warn">{t("cards.repair.check")}</p>
+          <Lines items={view.check} />
+        </div>
       )}
       {v && (
         <div className="grid min-w-0 gap-1.5">

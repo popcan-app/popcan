@@ -32,6 +32,8 @@ type RepairState struct {
 	CreatedAt   int64          `json:"createdAt"`
 	FinishedAt  int64          `json:"finishedAt,omitempty"`
 	RegressedAt int64          `json:"regressedAt,omitempty"`
+	// Check is what the owner should look at in the fix: checks it loosened and rights it added.
+	Check []string `json:"check,omitempty"`
 }
 
 type Repairs interface {

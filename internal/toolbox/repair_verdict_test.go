@@ -21,7 +21,7 @@ func (h *heardVerdicts) State(_ context.Context, chat string) (toolbox.RepairSta
 	if chat != "chat_1" {
 		return toolbox.RepairState{}, toolbox.ErrNoRepair
 	}
-	st := toolbox.RepairState{ID: "rep_1", Skill: "promo", Ref: "promo#offers", Run: "run_1", Status: "running"}
+	st := toolbox.RepairState{ID: "rep_1", Skill: "promo", Ref: "promo#offers", Run: "run_1", Status: "running", Check: []string{"weaker"}}
 	if h.chat != "" {
 		st.Verdict = &h.got
 	}
@@ -71,12 +71,13 @@ func TestRepairVerdict(t *testing.T) {
 			Status  string                 `json:"status"`
 			Verdict *toolbox.RepairVerdict `json:"verdict"`
 			Link    string                 `json:"link"`
+			Check   []string               `json:"check"`
 		} `json:"card"`
 	}
 	if r.Card == nil || r.Card.Name != "repair" || json.Unmarshal(r.Card.Data, &card) != nil {
 		t.Fatalf("no repair card: %+v", r.Card)
 	}
-	if c := card.Card; c.ID != "rep_1" || c.Skill != "promo" || c.Status != "running" || c.Verdict == nil || c.Verdict.Verdict != "upstream" || c.Link != "/skills/promo" {
+	if c := card.Card; c.ID != "rep_1" || c.Skill != "promo" || c.Status != "running" || c.Verdict == nil || c.Verdict.Verdict != "upstream" || c.Link != "/skills/promo" || len(c.Check) != 1 {
 		t.Fatalf("%+v", c)
 	}
 }

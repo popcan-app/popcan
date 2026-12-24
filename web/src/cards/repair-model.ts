@@ -1,4 +1,4 @@
-import { clip, isRecord, whole } from "./card-props"
+import { clip, isRecord, texts, whole } from "./card-props"
 
 export const REPAIR_READ = "repair_card"
 
@@ -10,6 +10,7 @@ export type RepairVerdictKind = (typeof VERDICTS)[number]
 const MAX_REF = 200
 const MAX_CAUSE = 600
 const MAX_TEXT = 1200
+const MAX_CHECK = 20
 
 export interface RepairVerdictView {
   verdict: RepairVerdictKind
@@ -27,6 +28,8 @@ export interface RepairView {
   status: RepairStatus
   verdict?: RepairVerdictView
   regressedAt: number
+  /** What to look at in the fix: checks it loosened and rights it added */
+  check: readonly string[]
   link: string
   readAt: number
 }
@@ -60,6 +63,7 @@ export function readRepair(raw: unknown): RepairView | undefined {
     status,
     verdict: readVerdict(r.verdict),
     regressedAt: whole(r.regressedAt),
+    check: texts(r.check, MAX_CHECK, MAX_CAUSE),
     link: typeof r.link === "string" ? r.link : "",
     readAt: whole(r.readAt),
   }

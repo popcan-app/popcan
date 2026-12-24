@@ -128,10 +128,24 @@ func (s *Service) report(ctx context.Context, rep Repair, r runs.SkillRun) {
 	} else if out.Body == "" {
 		out.Body = "Run " + r.ID + " failed (" + failedAt(r.Failure) + "). The agent gave no verdict."
 	}
-	if rep.Status == StatusFixed {
-		if why := s.d.Skills.FixReasons(ctx, row.Skill, row.Tree, row.FixedTree); len(why) > 0 {
-			out.Body = "Check this fix: " + strings.Join(why, "; ") + ". Revert is on the card of the change.\n\n" + out.Body
-		}
+	if why := s.check(ctx, row); len(why) > 0 {
+		out.Body = "Check this fix: " + strings.Join(why, "; ") + ". Revert is on the card of the change.\n\n" + out.Body
 	}
 	s.d.Reports.Report(ctx, out)
+}
+
+// Check is what the owner should look at in the fix a repair made; nothing while the repair is not fixed.
+func (s *Service) Check(ctx context.Context, id string) []string {
+	row, err := s.d.Q.GetRepair(ctx, id)
+	if err != nil {
+		return nil
+	}
+	return s.check(ctx, row)
+}
+
+func (s *Service) check(ctx context.Context, row db.Repair) []string {
+	if row.Status != StatusFixed {
+		return nil
+	}
+	return s.d.Skills.FixReasons(ctx, row.Skill, row.Tree, row.FixedTree)
 }

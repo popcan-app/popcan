@@ -642,7 +642,7 @@ func (x repairVerdicts) State(ctx context.Context, chat string) (toolbox.RepairS
 	if err != nil {
 		return toolbox.RepairState{}, toolbox.ErrNoRepair
 	}
-	st := toolbox.RepairState{ID: it.ID, Skill: skill, Ref: it.Ref, Run: it.Run, Status: it.Status, CreatedAt: it.CreatedAt, FinishedAt: it.FinishedAt, RegressedAt: it.RegressedAt}
+	st := toolbox.RepairState{ID: it.ID, Skill: skill, Ref: it.Ref, Run: it.Run, Status: it.Status, CreatedAt: it.CreatedAt, FinishedAt: it.FinishedAt, RegressedAt: it.RegressedAt, Check: reps.Check(ctx, it.ID)}
 	if it.Verdict != nil {
 		v := toolbox.RepairVerdict(*it.Verdict)
 		st.Verdict = &v
