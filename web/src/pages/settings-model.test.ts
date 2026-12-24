@@ -34,7 +34,7 @@ const tok = (id: string, scopes: string[], revoked?: number): AdminToken => ({
 test("storage parts drop empty kinds and keep known tones", () => {
   const parts = storageParts([
     { id: "database", bytes: 10 },
-    { id: "logs", bytes: 0 },
+    { id: "traces", bytes: 0 },
     { id: "weird", bytes: 5 },
   ])
   expect(parts).toEqual([

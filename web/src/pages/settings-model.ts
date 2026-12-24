@@ -24,8 +24,8 @@ const PART_TONES: Record<string, Tone> = {
   backups: "ok",
   skills: "agent",
   agentdata: "agent",
-  recordings: "warn",
-  logs: "warn",
+  calls: "warn",
+  traces: "warn",
   other: "muted",
 }
 

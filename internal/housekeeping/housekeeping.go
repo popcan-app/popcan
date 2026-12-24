@@ -15,13 +15,14 @@ import (
 )
 
 const (
-	DirRecordings = "recordings"
-	DirLogs       = "logs"
-	DirTemp       = "tmp"
+	DirCalls  = "calls"
+	DirTraces = "traces"
+	DirTemp   = "tmp"
 
 	maxWalk     = 200_000
 	tempAge     = time.Hour
 	auditRowEst = 120
+	traceAge    = 24 * time.Hour
 )
 
 var (
@@ -46,6 +47,10 @@ type Options struct {
 	Audit   Pruner
 	Disk    Disk
 	Now     func() time.Time
+	// OldTraces deletes traces last written before a time, oldest first, until enough says so.
+	OldTraces func(ctx context.Context, before time.Time, enough func() bool) (int64, error)
+	// PastCalls deletes the call recordings past the owner's limits.
+	PastCalls func(ctx context.Context) (int64, error)
 }
 
 type Service struct {
@@ -152,8 +157,8 @@ func (s *Service) Usage(ctx context.Context) (StorageUsage, error) {
 		{"backups", "backups"},
 		{"skills", "skills"},
 		{"agentdata", "agentdata"},
-		{"recordings", DirRecordings},
-		{"logs", DirLogs},
+		{"calls", DirCalls},
+		{"traces", DirTraces},
 	} {
 		w := walk(s.path(d.dir), nil)
 		u.Incomplete = u.Incomplete || w.partial
@@ -229,13 +234,6 @@ func (s *Service) Plan(ctx context.Context) ([]CleanupItem, error) {
 		{ID: "runs", Kind: "other", Count: runs, Bytes: runBytes, Days: runDays},
 		{ID: "artifacts", Kind: "artifacts", Count: art.Runs, Bytes: art.Bytes, Keep: keep},
 	}
-	if d := s.days(ctx, "retention.recordingsDays"); d > 0 {
-		w := s.older(DirRecordings, now.AddDate(0, 0, -d))
-		items = append(items, CleanupItem{ID: "recordings", Kind: "recordings", Count: w.files, Bytes: w.bytes, Days: d})
-	}
-	d := s.days(ctx, "retention.logcatDays")
-	w := s.older(DirLogs, now.AddDate(0, 0, -d))
-	items = append(items, CleanupItem{ID: "logs", Kind: "logs", Count: w.files, Bytes: w.bytes, Days: d})
 	t := s.temp(now)
 	items = append(items, CleanupItem{ID: "temp", Kind: "caches", Count: t.files, Bytes: t.bytes})
 	items = append(items, CleanupItem{ID: "audit", Kind: "logs", Count: auditOld, Bytes: auditOld * auditRowEst, Days: 365})
@@ -262,7 +260,7 @@ func removeOlder(root string, cut time.Time) int64 {
 
 func (s *Service) CleanUp(ctx context.Context, ids []string) (int64, error) {
 	for _, id := range ids {
-		if !slices.Contains([]string{"runs", "artifacts", "recordings", "logs", "temp", "audit"}, id) {
+		if !slices.Contains([]string{"runs", "artifacts", "temp", "audit"}, id) {
 			return 0, ErrUnknownItem
 		}
 	}
@@ -292,12 +290,6 @@ func (s *Service) CleanUp(ctx context.Context, ids []string) (int64, error) {
 				return freed, err
 			}
 			freed += sizes[id]
-		case "recordings":
-			if d := s.days(ctx, "retention.recordingsDays"); d > 0 {
-				freed += removeOlder(s.path(DirRecordings), now.AddDate(0, 0, -d))
-			}
-		case "logs":
-			freed += removeOlder(s.path(DirLogs), now.AddDate(0, 0, -s.days(ctx, "retention.logcatDays")))
 		case "temp":
 			freed += removeOlder(s.path(DirTemp), now.Add(-tempAge))
 			entries, _ := os.ReadDir(s.o.DataDir)
@@ -329,7 +321,7 @@ func (s *Service) overThreshold(ctx context.Context) bool {
 }
 
 func (s *Service) Tick(ctx context.Context) (int64, error) {
-	freed, err := s.CleanUp(ctx, []string{"runs", "artifacts", "recordings", "logs", "temp", "audit"})
+	freed, err := s.CleanUp(ctx, []string{"runs", "artifacts", "temp", "audit"})
 	if err != nil {
 		return freed, err
 	}
@@ -339,27 +331,16 @@ func (s *Service) Tick(ctx context.Context) (int64, error) {
 	if !s.overThreshold(ctx) {
 		return freed, nil
 	}
-	type file struct {
-		path string
-		mod  time.Time
-		size int64
+	if s.o.OldTraces != nil {
+		n, err := s.o.OldTraces(ctx, s.o.Now().Add(-traceAge), func() bool { return !s.overThreshold(ctx) })
+		if freed += n; err != nil {
+			return freed, err
+		}
 	}
-	var files []file
-	walk(s.path(DirRecordings), func(p string, info fs.FileInfo) {
-		files = append(files, file{p, info.ModTime(), info.Size()})
-	})
-	slices.SortFunc(files, func(a, b file) int {
-		if c := a.mod.Compare(b.mod); c != 0 {
-			return c
-		}
-		return strings.Compare(a.path, b.path)
-	})
-	for _, f := range files {
-		if !s.overThreshold(ctx) {
-			break
-		}
-		if os.Remove(f.path) == nil {
-			freed += f.size
+	if s.o.PastCalls != nil && s.overThreshold(ctx) {
+		n, err := s.o.PastCalls(ctx)
+		if freed += n; err != nil {
+			return freed, err
 		}
 	}
 	return freed, nil

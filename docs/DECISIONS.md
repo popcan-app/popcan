@@ -2646,3 +2646,12 @@ Decided by the agent; the maintainer may revisit.
 - **Any refused sign-in asks for the state of the session again** instead of leading to the sign-in page at once, because a wrong password in a dialog is answered the same way.
 - **"Connected" means that the last question was answered.** The panel asks every 5 seconds and gives up on an answer after 10. A refused request still counts as an answer; an error of the server or of a proxy in front of it does not.
 - **A page that did not load offers to load the panel again**, not only the page: after an update of Popcan the files the open panel knows are gone.
+
+## 266. What a full disk removes (2026-12-24, amends 179)
+
+The order was decided by the maintainer; the rest by the agent, and the maintainer may revisit.
+
+- **Old traces first, then call recordings past their limit, never backups.** Traces go oldest first and only until the disk is under `retention.diskPercent`. Recordings go only by the owner's own limits, `calls.keepDays` and the space for them, so a full disk never takes one the owner chose to keep.
+- **A trace is old after a day.** A repair and the owner still read the trace of a run from today.
+- **Two settings are gone**: the days for session recordings and for logcat. Nothing in Popcan writes such files. The storage page shows call recordings and run traces in their place.
+- **The database file does not shrink.** Only the pictures and bodies of a trace are files; its records leave room inside the database, which later rows use.

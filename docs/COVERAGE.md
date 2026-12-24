@@ -630,11 +630,11 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | control: SettingsSelect.onValueChange: Failed tasks and backups | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Give the keyboard back |  |  | planned |
 | control: SettingsSelect.onValueChange: Language | /settings/:tab | settings-put | done |
-| control: SettingsSelect.onValueChange: Logcat | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Logcat | - | - | dropped |
 | control: SettingsSelect.onValueChange: New devices go to | - | - | dropped |
 | control: SettingsSelect.onValueChange: Open on start | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Passing messages stay |  |  | planned |
-| control: SettingsSelect.onValueChange: Session recordings | /settings/:tab | settings-put | done |
+| control: SettingsSelect.onValueChange: Session recordings | - | - | dropped |
 | control: SettingsSelect.onValueChange: Skill artifacts | /settings/:tab | settings-put | done |
 | control: SettingsSelect.onValueChange: Speech-to-text model | /settings/:tab | settings-put | partial |
 | control: SettingsSelect.onValueChange: Stay signed in for | /settings/:tab | settings-put | done |

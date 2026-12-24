@@ -38,7 +38,7 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	f := &fixture{e: apitest.New(t), dir: t.TempDir(), now: time.Unix(1_800_000_000, 0), pr: &pruner{}}
-	f.vals = values{"retention.runDays": 30, "retention.artifactRuns": 2, "retention.recordingsDays": 14, "retention.logcatDays": 7, "retention.diskPercent": 85}
+	f.vals = values{"retention.runDays": 30, "retention.artifactRuns": 2, "retention.diskPercent": 85}
 	f.disk.total, f.disk.free = 1000, 900
 	f.svc = housekeeping.New(housekeeping.Options{
 		Q: f.e.Store.Q, DataDir: f.dir, Values: f.vals, Audit: f.pr, Now: func() time.Time { return f.now },
@@ -81,9 +81,8 @@ func item(items []housekeeping.CleanupItem, id string) housekeeping.CleanupItem 
 func TestPlanAndCleanUp(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	oldRec := f.file(t, "recordings/a.mp4", 100, 20*day)
-	newRec := f.file(t, "recordings/b.mp4", 50, day)
-	f.file(t, "logs/x/old.log", 10, 8*day)
+	call := f.file(t, "calls/a.wav", 50, 400*day)
+	backup := f.file(t, "backups/a.tar.gz", 50, 400*day)
 	f.file(t, "tmp/stale", 5, 2*time.Hour)
 	fresh := f.file(t, "tmp/fresh", 5, time.Minute)
 	f.file(t, ".export-1.tar.gz", 7, 2*time.Hour)
@@ -96,12 +95,6 @@ func TestPlanAndCleanUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if it := item(plan, "recordings"); it.Count != 1 || it.Bytes != 100 {
-		t.Fatalf("recordings %+v", it)
-	}
-	if it := item(plan, "logs"); it.Count != 1 || it.Bytes != 10 {
-		t.Fatalf("logs %+v", it)
-	}
 	if it := item(plan, "temp"); it.Count != 2 || it.Bytes != 12 {
 		t.Fatalf("temp %+v", it)
 	}
@@ -111,14 +104,11 @@ func TestPlanAndCleanUp(t *testing.T) {
 	if it := item(plan, "artifacts"); it.Count != 2 || it.Keep != 2 {
 		t.Fatalf("artifacts %+v", it)
 	}
-	freed, err := f.svc.CleanUp(ctx, []string{"recordings", "logs", "temp", "runs", "artifacts", "audit"})
-	if err != nil || freed < 122 {
+	freed, err := f.svc.CleanUp(ctx, []string{"temp", "runs", "artifacts", "audit"})
+	if err != nil || freed < 12 {
 		t.Fatalf("freed %d %v", freed, err)
 	}
-	if _, err := os.Stat(oldRec); !os.IsNotExist(err) {
-		t.Fatal("old recording kept")
-	}
-	for _, p := range []string{newRec, fresh} {
+	for _, p := range []string{call, backup, fresh} {
 		if _, err := os.Stat(p); err != nil {
 			t.Fatalf("%s removed", p)
 		}
@@ -143,69 +133,34 @@ func TestPlanAndCleanUp(t *testing.T) {
 	}
 }
 
-func TestForeverAndSymlinks(t *testing.T) {
+func TestSymlinks(t *testing.T) {
 	f := newFixture(t)
-	f.vals["retention.recordingsDays"] = 0
 	outside := filepath.Join(t.TempDir(), "keep.txt")
 	if err := os.WriteFile(outside, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	old := f.now.Add(-100 * day)
 	_ = os.Chtimes(outside, old, old)
-	_ = os.MkdirAll(filepath.Join(f.dir, "logs"), 0o755)
-	if err := os.Symlink(filepath.Dir(outside), filepath.Join(f.dir, "logs", "escape")); err != nil {
+	stale := f.file(t, "tmp/stale", 1, 100*day)
+	if err := os.Symlink(filepath.Dir(outside), filepath.Join(f.dir, "tmp", "escape")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Dir(outside), filepath.Join(f.dir, "tmp")); err != nil {
+	if _, err := f.svc.CleanUp(t.Context(), []string{"temp"}); err != nil {
 		t.Fatal(err)
 	}
-	rec := f.file(t, "recordings/a.mp4", 1, 400*day)
-	if _, err := f.svc.CleanUp(t.Context(), []string{"recordings", "logs", "temp"}); err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(outside); err != nil {
+		t.Fatal("a file outside the data directory is gone", err)
 	}
-	for _, p := range []string{outside, rec} {
-		if _, err := os.Stat(p); err != nil {
-			t.Fatalf("%s removed", p)
-		}
-	}
-}
-
-func TestThresholdRemovesOldestRecordings(t *testing.T) {
-	f := newFixture(t)
-	f.vals["retention.recordingsDays"] = 0
-	a := f.file(t, "recordings/a", 10, 3*day)
-	b := f.file(t, "recordings/b", 10, 2*day)
-	c := f.file(t, "recordings/c", 10, day)
-	f.disk.free = 100
-	removed := 0
-	f.svc = housekeeping.New(housekeeping.Options{
-		Q: f.e.Store.Q, DataDir: f.dir, Values: f.vals, Audit: f.pr, Now: func() time.Time { return f.now },
-		Disk: func(string) (int64, int64, bool) {
-			free := f.disk.free
-			for _, p := range []string{a, b, c} {
-				if _, err := os.Stat(p); os.IsNotExist(err) {
-					free += 50
-				}
-			}
-			removed++
-			return 1000, free, true
-		},
-	})
-	if _, err := f.svc.Tick(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	for p, gone := range map[string]bool{a: true, b: true, c: false} {
-		_, err := os.Stat(p)
-		if os.IsNotExist(err) != gone {
-			t.Fatalf("%s gone=%v", p, !gone)
-		}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatal("the stale file is still there", err)
 	}
 }
 
 func TestUsageAndAPI(t *testing.T) {
 	f := newFixture(t)
 	f.file(t, "backups/b1.tar.gz", 300, 0)
-	f.file(t, "recordings/r", 20, 0)
+	f.file(t, "calls/r.wav", 20, 0)
+	f.file(t, "traces/wk_a/b", 30, 0)
 	f.file(t, "elsewhere/z", 9, 0)
 	u, err := f.svc.Usage(t.Context())
 	if err != nil {
@@ -215,7 +170,7 @@ func TestUsageAndAPI(t *testing.T) {
 	for _, p := range u.Parts {
 		got[p.ID] = p.Bytes
 	}
-	if got["backups"] != 300 || got["recordings"] != 20 || got["other"] != 9 || u.DiskTotal != 1000 || u.Threshold != 85 {
+	if got["backups"] != 300 || got["calls"] != 20 || got["traces"] != 30 || got["other"] != 9 || u.DiskTotal != 1000 || u.Threshold != 85 {
 		t.Fatalf("usage %+v", u)
 	}
 	housekeeping.Register(f.e.API, f.svc)
@@ -263,7 +218,7 @@ func TestUsageCountsSkillArtifacts(t *testing.T) {
 
 func TestRelieveOnlyWhenFull(t *testing.T) {
 	f := newFixture(t)
-	old := f.file(t, "logs/old", 10, 30*day)
+	old := f.file(t, "tmp/old", 10, 30*day)
 	if _, err := f.svc.Relieve(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +236,7 @@ func TestRelieveOnlyWhenFull(t *testing.T) {
 
 func TestRetentionDoesNotWaitAWeekForTheWindow(t *testing.T) {
 	f := newFixture(t)
-	old := f.file(t, "logs/old", 10, 8*day)
+	old := f.file(t, "tmp/old", 10, 8*day)
 	f.now = f.now.Add(23 * time.Hour)
 	if _, err := f.svc.Relieve(t.Context()); err != nil {
 		t.Fatal(err)
@@ -294,9 +249,9 @@ func TestRetentionDoesNotWaitAWeekForTheWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
-		t.Fatal("a day without a clean-up kept a log past its days", err)
+		t.Fatal("a day without a clean-up kept a file past its time", err)
 	}
-	again := f.file(t, "logs/again", 10, 8*day)
+	again := f.file(t, "tmp/again", 10, 8*day)
 	f.now = f.now.Add(time.Hour)
 	if _, err := f.svc.Relieve(t.Context()); err != nil {
 		t.Fatal(err)

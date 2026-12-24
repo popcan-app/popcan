@@ -349,6 +349,7 @@ export type MessageKey =
   | "agent.budget.title"
   | "agent.budget.whenReached"
   | "agent.chats.cost"
+  | "agent.chats.deleteQuestion"
   | "agent.chats.new"
   | "agent.chats.placeholder"
   | "agent.chats.running"
@@ -421,6 +422,7 @@ export type MessageKey =
   | "agent.rules.title"
   | "agent.rules.yours.count"
   | "agent.rules.yours.hint"
+  | "agent.rules.yours.resetQuestion"
   | "agent.rules.yours.subtitle"
   | "agent.rules.yours.title"
   | "agent.settings.label"
@@ -1606,7 +1608,9 @@ export type MessageKey =
   | "backups.table.label"
   | "backups.table.title"
   | "backups.table.warning"
+  | "calendar.deleteQuestion"
   | "calendar.deleteSeries"
+  | "calendar.deleteSeriesQuestion"
   | "calendar.empty.description"
   | "calendar.empty.title"
   | "calendar.export.button"
@@ -1863,6 +1867,7 @@ export type MessageKey =
   | "cards.live.widget"
   | "cards.open"
   | "cards.repair.cause"
+  | "cards.repair.check"
   | "cards.repair.decides"
   | "cards.repair.evidence"
   | "cards.repair.next"
@@ -2005,6 +2010,7 @@ export type MessageKey =
   | "contacts.audit.token"
   | "contacts.audit.visibility"
   | "contacts.count"
+  | "contacts.deleteQuestion"
   | "contacts.dup.failed"
   | "contacts.dup.merged"
   | "contacts.dup.notice"
@@ -3557,6 +3563,7 @@ export type MessageKey =
   | "settings.accessibility.fixes.command"
   | "settings.accessibility.fixes.delete"
   | "settings.accessibility.fixes.deleteApp"
+  | "settings.accessibility.fixes.deleteAppQuestion"
   | "settings.accessibility.fixes.description"
   | "settings.accessibility.fixes.empty"
   | "settings.accessibility.fixes.export"
@@ -3851,10 +3858,6 @@ export type MessageKey =
   | "settings.panel.cleanup.artifacts.label"
   | "settings.panel.cleanup.audit.description"
   | "settings.panel.cleanup.audit.label"
-  | "settings.panel.cleanup.logs.description"
-  | "settings.panel.cleanup.logs.label"
-  | "settings.panel.cleanup.recordings.description"
-  | "settings.panel.cleanup.recordings.label"
   | "settings.panel.cleanup.runs.description"
   | "settings.panel.cleanup.runs.label"
   | "settings.panel.cleanup.temp.description"
@@ -3955,11 +3958,11 @@ export type MessageKey =
   | "settings.panel.storage.part.agentdata"
   | "settings.panel.storage.part.artifacts"
   | "settings.panel.storage.part.backups"
+  | "settings.panel.storage.part.calls"
   | "settings.panel.storage.part.database"
-  | "settings.panel.storage.part.logs"
   | "settings.panel.storage.part.other"
-  | "settings.panel.storage.part.recordings"
   | "settings.panel.storage.part.skills"
+  | "settings.panel.storage.part.traces"
   | "settings.panel.webhooks.deleteQuestion"
   | "settings.panel.webhooks.edit"
   | "settings.panel.webhooks.enabled"
@@ -4037,12 +4040,10 @@ export type MessageKey =
   | "settings.storage.free.label"
   | "settings.storage.images"
   | "settings.storage.keep.title"
-  | "settings.storage.logcat.label"
   | "settings.storage.of"
   | "settings.storage.part"
   | "settings.storage.recordings"
   | "settings.storage.runHistory.label"
-  | "settings.storage.sessionRecordings.label"
   | "settings.storage.size"
   | "settings.storage.skillArtifacts.description"
   | "settings.storage.skillArtifacts.label"
@@ -4788,6 +4789,7 @@ export type MessageKey =
   | "tasks.budget.tokens"
   | "tasks.budget.value"
   | "tasks.detail.badFile"
+  | "tasks.detail.deleteQuestion"
   | "tasks.detail.empty.description"
   | "tasks.detail.empty.title"
   | "tasks.detail.enabled"
@@ -7456,6 +7458,7 @@ export interface MessageArgs {
   "contacts.audit.token": { id: string | number }
   "contacts.audit.visibility": { device: string | number; mode: string | number; pkg: string | number }
   "contacts.count": { count: number }
+  "contacts.deleteQuestion": { name: string | number }
   "contacts.dup.merged": { name: string | number }
   "contacts.dup.notice": { name: string | number }
   "contacts.files.imported": { added: string | number; updated: string | number }
@@ -7692,6 +7695,7 @@ export interface MessageArgs {
   "settings.accessibility.fixes.app": { app: string | number; count: number }
   "settings.accessibility.fixes.command": { phrase: string | number; target: string | number }
   "settings.accessibility.fixes.deleteApp": { app: string | number }
+  "settings.accessibility.fixes.deleteAppQuestion": { app: string | number }
   "settings.accessibility.fixes.export": { app: string | number }
   "settings.accessibility.fixes.gesture": { gesture: string | number; phrase: string | number }
   "settings.accessibility.fixes.group": { count: number; name: string | number }
@@ -7725,8 +7729,6 @@ export interface MessageArgs {
   "settings.panel.cleanup.about": { size: string | number }
   "settings.panel.cleanup.artifacts.description": { count: number; keep: string | number }
   "settings.panel.cleanup.audit.description": { count: number; days: number }
-  "settings.panel.cleanup.logs.description": { count: number; days: number }
-  "settings.panel.cleanup.recordings.description": { count: number; days: number }
   "settings.panel.cleanup.runs.description": { count: number; days: number }
   "settings.panel.cleanup.temp.description": { count: number }
   "settings.panel.egress.hosts": { count: number }

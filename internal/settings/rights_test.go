@@ -18,7 +18,7 @@ var tokenKeys = []string{
 	"mail.aliasNaming", "mail.aliasPerSignup", "mail.checkEvery", "mcp.enabled",
 	"network.speedTestDownload", "network.speedTestUpload", "notify.apps", "notify.failed",
 	"panel.language", "panel.openOn", "panel.shortcuts", "panel.timeFormat", "panel.weekStart",
-	"retention.artifactRuns", "retention.diskPercent", "retention.logcatDays", "retention.recordingsDays", "retention.runDays",
+	"retention.artifactRuns", "retention.diskPercent", "retention.runDays",
 	"screen.agentFps", "screen.viewerFps", "server.name", "server.ownerName", "server.timeZone",
 	"usage.cacheWarnBelow", "usage.monthlyBudgetUsd", "usage.prices",
 	"voice.endOfSpeechMs", "voice.intent", "voice.keys.stop", "voice.keys.talk", "voice.language", "voice.mode",

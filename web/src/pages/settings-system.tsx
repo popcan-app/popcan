@@ -266,22 +266,6 @@ export function Storage({ s }: { s: Settings }) {
     <>
       <StorageBar />
       <SettingsGroup title={t("settings.storage.keep.title")}>
-        <SettingsRow label={t("settings.storage.sessionRecordings.label")}>
-          <Choice
-            s={s}
-            k="retention.recordingsDays"
-            label={t("settings.storage.sessionRecordings.label")}
-            options={[...days([3, 14, 30]), ["0", t("settings.option.forever")]]}
-          />
-        </SettingsRow>
-        <SettingsRow label={t("settings.storage.logcat.label")}>
-          <Choice
-            s={s}
-            k="retention.logcatDays"
-            label={t("settings.storage.logcat.label")}
-            options={days([1, 7, 30])}
-          />
-        </SettingsRow>
         <SettingsRow
           label={t("settings.storage.skillArtifacts.label")}
           description={t("settings.storage.skillArtifacts.description")}

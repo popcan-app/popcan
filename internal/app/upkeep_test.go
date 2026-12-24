@@ -359,7 +359,7 @@ func TestServiceTimeCleansUp(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)
 	ctx := t.Context()
-	p := filepath.Join(e.dir, "logs", "old.log")
+	p := filepath.Join(e.dir, "tmp", "old.bin")
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -375,7 +375,7 @@ func TestServiceTimeCleansUp(t *testing.T) {
 		t.Fatalf("%+v %v", out, err)
 	}
 	if _, err := os.Stat(p); !os.IsNotExist(err) {
-		t.Fatal("the old log is still there", err)
+		t.Fatal("the old file is still there", err)
 	}
 	if out, err := e.a.upkeepCleanup(ctx); err != nil || out.Status != upkeep.Nothing {
 		t.Fatalf("again: %+v %v", out, err)

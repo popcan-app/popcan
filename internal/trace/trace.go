@@ -205,3 +205,26 @@ func (s *Store) Prune(ctx context.Context, l Limits) error {
 	}
 	return nil
 }
+
+// Shed deletes traces last written before a time, oldest first, until enough says so, and returns their size.
+func (s *Store) Shed(ctx context.Context, before time.Time, enough func() bool) (int64, error) {
+	old, err := s.q.StaleTraces(ctx, before.UnixMilli())
+	if err != nil {
+		return 0, ErrStorage
+	}
+	var freed int64
+	for _, w := range old {
+		if enough() {
+			break
+		}
+		size, err := s.q.TraceBytes(ctx, w)
+		if err != nil {
+			return freed, ErrStorage
+		}
+		if err := s.Delete(ctx, w); err != nil {
+			return freed, err
+		}
+		freed += size
+	}
+	return freed, nil
+}

@@ -62,5 +62,6 @@ func (a *App) wire(ctx context.Context) error {
 	}
 	a.startWorkspaces(ctx)
 	a.startServices(ctx)
+	a.startHousekeeping(ctx)
 	return a.wireServerLate(ctx)
 }
