@@ -593,12 +593,29 @@ func (m *Manager) resume(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
+	if d.State != devices.Stopped && m.stale(ctx) {
+		m.log.Info("the phone was made for another boot of the host and starts again", "device", PhoneID)
+		if err := m.p.Stop(ctx, PhoneID); err != nil {
+			m.log.Warn("device did not stop", "device", PhoneID)
+			return false
+		}
+		d.State = devices.Stopped
+	}
 	if d.State == devices.Stopped {
 		if err := m.p.Start(ctx, PhoneID); err != nil {
 			m.log.Warn("device did not resume", "device", PhoneID)
 		}
 	}
 	return true
+}
+
+func (m *Manager) stale(ctx context.Context) bool {
+	p, ok := m.p.(devices.StaleReader)
+	if !ok {
+		return false
+	}
+	stale, err := p.Stale(ctx, PhoneID)
+	return err == nil && stale
 }
 
 func (m *Manager) reconcile(ctx context.Context) {

@@ -354,6 +354,8 @@ type containerInfo struct {
 		NanoCpus  int64 `json:"NanoCpus"`
 		Memory    int64 `json:"Memory"`
 		PidsLimit int64 `json:"PidsLimit"`
+
+		DeviceCgroupRules []string `json:"DeviceCgroupRules"`
 	} `json:"HostConfig"`
 	NetworkSettings struct {
 		Networks map[string]struct {

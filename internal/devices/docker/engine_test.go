@@ -384,6 +384,7 @@ func (f *fakeEngine) container(w http.ResponseWriter, r *http.Request, c *fakeCo
 		ci.Config.Image, ci.Config.Env, ci.Config.Labels = c.Config.Image, c.Config.Env, c.Config.Labels
 		ci.HostConfig.NanoCpus, ci.HostConfig.Memory = c.Config.HostConfig.NanoCpus, c.Config.HostConfig.Memory
 		ci.HostConfig.PidsLimit = c.Config.HostConfig.PidsLimit
+		ci.HostConfig.DeviceCgroupRules = c.Config.HostConfig.DeviceCgroupRules
 		b, _ := json.Marshal(ci)
 		var m map[string]any
 		_ = json.Unmarshal(b, &m)

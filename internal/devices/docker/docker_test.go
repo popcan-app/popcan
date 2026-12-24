@@ -370,6 +370,54 @@ func TestStartFollowsTheBinderMajor(t *testing.T) {
 	}
 }
 
+func TestARunningPhoneOfAnotherBootIsStale(t *testing.T) {
+	f, hs := startFake(t)
+	ctx := t.Context()
+	p := provider(hs.URL, nil)
+	if _, err := p.Create(ctx, devices.Spec{ID: "dstale", Name: "Stale", Kind: devices.Phone, SidecarToken: testToken}); err != nil {
+		t.Fatal(err)
+	}
+	proc := filepath.Join(t.TempDir(), "devices")
+	if err := os.WriteFile(proc, []byte("Character devices:\n234 binder\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	moved := provider(hs.URL, func(c *Config) { c.ProcDevices = proc })
+	gone := provider(hs.URL, func(c *Config) { c.ProcDevices = "testdata/missing" })
+	check := func(name string, p *Provider, want bool) {
+		t.Helper()
+		if got, err := p.Stale(ctx, "dstale"); got != want || err != nil {
+			t.Fatalf("%s: stale %v %v, want %v", name, got, err, want)
+		}
+	}
+	check("stopped", moved, false)
+	if err := p.Start(ctx, "dstale"); err != nil {
+		t.Fatal(err)
+	}
+	check("same number", p, false)
+	check("another number", moved, true)
+	if stale, err := gone.Stale(ctx, "dstale"); stale || !errors.Is(err, devices.ErrHost) {
+		t.Fatal("a host without binder", stale, err)
+	}
+
+	c := f.containers["popcan-dstale"]
+	delete(c.Config.Labels, "app.popcan.binder")
+	check("an older server's phone with the right rule", p, false)
+	check("an older server's phone with a wrong rule", moved, true)
+	c.Config.HostConfig.DeviceCgroupRules = nil
+	check("an older server's phone on an engine that names no rules", p, true)
+
+	if err := moved.Stop(ctx, "dstale"); err != nil {
+		t.Fatal(err)
+	}
+	if err := moved.Start(ctx, "dstale"); err != nil {
+		t.Fatal(err)
+	}
+	check("started again", moved, false)
+	if _, err := p.Stale(ctx, "none"); !errors.Is(err, devices.ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
 func TestFailures(t *testing.T) {
 	f, hs := startFake(t)
 	ctx := t.Context()

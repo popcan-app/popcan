@@ -855,6 +855,26 @@ func (p *Provider) refresh(ctx context.Context, c Config, e *engine, a container
 	return p.inspect(ctx, e, androidName(m.ID))
 }
 
+func (p *Provider) Stale(ctx context.Context, id string) (bool, error) {
+	if !devices.ValidID(id) {
+		return false, devices.ErrNotFound
+	}
+	defer p.lock(id)()
+	c, e := p.config(ctx)
+	a, err := p.inspect(ctx, e, androidName(id))
+	if err != nil || !a.State.Running {
+		return false, err
+	}
+	driver, err := p.binder(c)
+	if err != nil {
+		return false, err
+	}
+	if label, ok := a.Config.Labels[labelBinder]; ok {
+		return label != driver.ID(), nil
+	}
+	return slices.ContainsFunc(driver.Rules(), func(rule string) bool { return !slices.Contains(a.HostConfig.DeviceCgroupRules, rule) }), nil
+}
+
 func (p *Provider) recreate(ctx context.Context, c Config, e *engine, m meta, a containerInfo) error {
 	image, err := p.availableSidecar(ctx, c, e, m.ID)
 	if err != nil {
