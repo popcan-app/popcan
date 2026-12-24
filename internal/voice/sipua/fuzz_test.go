@@ -3,7 +3,6 @@ package sipua
 import (
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 
 	"github.com/emiago/sipgo/sip"
@@ -128,5 +127,3 @@ func FuzzRTPPacket(f *testing.F) {
 		}
 	})
 }
-
-func nowFixed() time.Time { return time.Unix(1_800_000_000, 0) }
