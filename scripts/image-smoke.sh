@@ -9,6 +9,7 @@ revision="${3:-}"
 name="popcan-smoke-$$"
 volume="$name-data"
 port="${SMOKE_PORT:-18080}"
+pages_port="${SMOKE_PAGES_PORT:-18081}"
 url="http://127.0.0.1:$port"
 work="$(mktemp -d)"
 trap 'docker rm -f "$name" >/dev/null 2>&1; docker volume rm "$volume" >/dev/null 2>&1; rm -rf "$work"' EXIT
@@ -16,7 +17,7 @@ trap 'docker rm -f "$name" >/dev/null 2>&1; docker volume rm "$volume" >/dev/nul
 fail() { echo "image-smoke: $*" >&2; docker logs --tail 40 "$name" >&2 2>/dev/null || true; exit 1; }
 
 start() {
-	docker run -d --name "$name" -p "127.0.0.1:$port:8080" \
+	docker run -d --name "$name" -p "127.0.0.1:$port:8080" -p "127.0.0.1:$pages_port:8081" \
 		--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
 		--group-add "$(stat -c %g /var/run/docker.sock)" \
 		-v /var/run/docker.sock:/var/run/docker.sock -v "$volume:/data" "$image" >/dev/null
@@ -32,6 +33,7 @@ start
 [ -z "$version" ] || [ "$(docker exec "$name" popcan version)" = "$version" ] || fail "popcan version is not $version"
 [ -z "$revision" ] || [ "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$name")" = "$revision" ] || fail "the revision label is not $revision"
 curl -fsS "$url/" | grep -q '<div id="root"' || fail "the panel is not served"
+[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$pages_port/")" = 404 ] || fail "the port for pages does not answer 404"
 jq -e '.hasOwner == false' "$work/session.json" >/dev/null || fail "a fresh server has an owner"
 link="$(docker logs "$name" 2>&1 | grep -Eo '/setup#[A-Za-z0-9_-]+' | tail -n1)"
 [ -n "$link" ] || fail "no setup link in the log"

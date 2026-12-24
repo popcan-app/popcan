@@ -111,7 +111,7 @@ COPY LICENSES /usr/share/doc/popcan/LICENSES
 COPY --from=go --chown=65532:65532 /out/data /data
 ENV POPCAN_DATA=/data SQLITE_TMPDIR=/data
 VOLUME /data
-EXPOSE 8080 5060/udp 5060/tcp 20000/udp
+EXPOSE 8080 8081 5060/udp 5060/tcp 20000/udp
 USER nonroot:nonroot
 ENTRYPOINT ["/usr/local/bin/popcan"]
 CMD ["server"]

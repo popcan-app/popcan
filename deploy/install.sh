@@ -18,8 +18,9 @@ SWAPFILE_FORCE="${POPCAN_SWAPFILE_FORCE:-0}"
 NAME=popcan
 BEFORE=popcan-before
 CALL_PORT=20000
+PAGES_PORT=8081
 PROC_NET=/proc/net
-USAGE="usage: install.sh [install [--git-port <port>|off] [--call-port <port>|off]|modules|uninstall [--purge]]"
+USAGE="usage: install.sh [install [--git-port <port>|off] [--call-port <port>|off] [--pages-port <port>|off]|modules|uninstall [--purge]]"
 UID_NONROOT=65532
 
 LOG_MAX_SIZE=512k
@@ -1213,7 +1214,7 @@ return_server() {
 # rerun prints the command that asks for the same server again.
 rerun() {
 	printf "POPCAN_LISTEN=%s POPCAN_DATA='%s' POPCAN_IMAGE=%s%s sh install.sh install%s" \
-		"$LISTEN" "$DATA" "$IMAGE" "${2:+ POPCAN_TLS=1}" "${1:+ --git-port $1}${3:+ --call-port $3}"
+		"$LISTEN" "$DATA" "$IMAGE" "${2:+ POPCAN_TLS=1}" "${1:+ --git-port $1}${3:+ --call-port $3}${4:+ --pages-port $4}"
 }
 
 server_data() {
@@ -1342,8 +1343,24 @@ call_port() {
 	esac
 }
 
+# pages_port does the same for the TCP port of published pages.
+pages_port() {
+	case "$1" in
+	"")
+		was="$(docker inspect -f '{{with index .Config.Labels "app.popcan.pages-port"}}{{.}}{{end}}' "$NAME" 2>/dev/null || true)"
+		printf '%s' "${was:-$PAGES_PORT}"
+		;;
+	off) printf off ;;
+	*) valid_port --pages-port "$1" ;;
+	esac
+}
+
 udp_taken() {
 	cat "$PROC_NET/udp" "$PROC_NET/udp6" 2>/dev/null | awk -v p=":$(printf %04X "$1")" 'substr($2, length($2) - 4) == p { f = 1 } END { exit !f }'
+}
+
+tcp_taken() {
+	cat "$PROC_NET/tcp" "$PROC_NET/tcp6" 2>/dev/null | awk -v p=":$(printf %04X "$1")" '$4 == "0A" && substr($2, length($2) - 4) == p { f = 1 } END { exit !f }'
 }
 
 # tls_port prints 1 when port 443 is to be published: POPCAN_TLS says so, or it is not set and the running server has it.
@@ -1479,6 +1496,7 @@ start_server() {
 	gid="$3"
 	tls="$4"
 	call="${5:-off}"
+	pages="${6:-off}"
 	set -- -d --name "$NAME" --restart unless-stopped -p "$publish" \
 		--log-driver json-file --log-opt "max-size=$LOG_MAX_SIZE" --log-opt "max-file=$LOG_MAX_FILE" \
 		--cap-drop ALL --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m
@@ -1498,6 +1516,14 @@ start_server() {
 			say "UDP port $call is in use on this host, so calls in the browser get no sound; free it and run install.sh again, or name another with --call-port and in the panel"
 		else
 			set -- "$@" -p "$call:$call/udp"
+		fi
+	fi
+	set -- "$@" --label "app.popcan.pages-port=$pages"
+	if [ "$pages" != off ]; then
+		if [ "$pages" = "${LISTEN##*:}" ] || [ "$pages" = "$git" ] || tcp_taken "$pages"; then
+			say "TCP port $pages is in use on this host, so published pages have no port; free it and run install.sh again, or name another with --pages-port"
+		else
+			set -- "$@" -p "${publish%"${LISTEN##*:}:8080"}$pages:8081"
 		fi
 	fi
 	if engine_is_podman && has_podman_sock_service; then
@@ -1561,19 +1587,22 @@ prepare_data() {
 install() {
 	want_git=""
 	want_call=""
+	want_pages=""
 	while [ -n "${1:-}" ]; do
 		case "$1" in
-		--git-port | --call-port) [ -n "${2:-}" ] || die "$1 needs a port" ;;
+		--git-port | --call-port | --pages-port) [ -n "${2:-}" ] || die "$1 needs a port" ;;
 		*) die "$USAGE" ;;
 		esac
 		case "$1" in
 		--git-port) want_git="$2" ;;
-		*) want_call="$2" ;;
+		--call-port) want_call="$2" ;;
+		*) want_pages="$2" ;;
 		esac
 		shift 2
 	done
 	git_port "$want_git" >/dev/null
 	call_port "$want_call" >/dev/null
+	pages_port "$want_pages" >/dev/null
 	setup_container_engine
 	return_server
 	keep_data
@@ -1586,6 +1615,7 @@ install() {
 	install_jobs
 	git="$(git_port "$want_git")"
 	call="$(call_port "$want_call")"
+	pages="$(pages_port "$want_pages")"
 	gid="$(stat -Lc %g /var/run/docker.sock)"
 	tls="$(tls_port)"
 	pull_server
@@ -1596,7 +1626,7 @@ install() {
 		set_server_aside
 	fi
 	repair_data
-	start_server "$publish" "$git" "$gid" "$tls" "$call" || die "the server did not start; once that is mended run: $(rerun "$git" "$tls" "$want_call")"
+	start_server "$publish" "$git" "$gid" "$tls" "$call" "$pages" || die "the server did not start; once that is mended run: $(rerun "$git" "$tls" "$want_call" "$want_pages")"
 	trap - EXIT HUP INT TERM PIPE
 	if container_exists "$BEFORE"; then
 		docker rm -f "$BEFORE" >/dev/null || say "could not remove the container $BEFORE of the server before"
@@ -1680,7 +1710,7 @@ main() {
 		[ $# = 0 ] || shift
 		install "$@"
 		;;
-	--git-port | --call-port) install "$@" ;;
+	--git-port | --call-port | --pages-port) install "$@" ;;
 	modules)
 		return_server
 		keep_data
