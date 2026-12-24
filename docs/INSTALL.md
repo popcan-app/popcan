@@ -64,11 +64,9 @@ These go to `/etc/popcan-memory.conf`, which `popcan-memory` reads at every boot
 
 Open the printed link within 24 hours, choose your name and password, then start the phone in Apps › The phone. The first start takes a few minutes while the device image finishes downloading.
 
-The panel speaks plain HTTP. Across the internet, either listen on `127.0.0.1:8080` and use an SSH tunnel (`ssh -L 8080:127.0.0.1:8080 <host>`), put your own TLS reverse proxy in front, or switch on "Address under cans.page" in Settings → popcan.app link for a name under `cans.page` with its own certificate (install with `POPCAN_TLS=1` and forward port 443 to this host). Passkeys need HTTPS.
+The panel speaks plain HTTP. Across the internet, use an SSH tunnel (listen on `127.0.0.1:8080`, then `ssh -L 8080:127.0.0.1:8080 <host>`), a VPN, your own domain with TLS, or switch on "Address under cans.page" in Settings → popcan.app link for a name under `cans.page` with its own certificate (install with `POPCAN_TLS=1` and forward port 443 to this host). Passkeys need HTTPS. [ACCESS.md](ACCESS.md) has the setup for Caddy, nginx and a tunnel, the check of it, and how to connect claude.ai.
 
-Behind a reverse proxy, set Settings → Network and domain → Public address to its `https://` address and let the proxy pass the `Host` header on. Popcan believes `X-Forwarded-Proto` and `X-Forwarded-For` only from a proxy on the same host, and only the last value of each; let the proxy write both itself (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` and `proxy_set_header X-Forwarded-Proto $scheme;`), or it hands on what a visitor sent. A proxy on another machine or in a container of its own works through the public address, but everybody behind it counts as one visitor when wrong passwords are limited.
-
-Popcan answers under any IP address, `localhost`, names of the local network (a name without a dot, `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`), its name under `cans.page` and the public address, and refuses every other name with 421. If you open the setup link under your own domain, that domain becomes the public address. If you set a wrong one and are locked out, open the panel by the server's IP address, or through the SSH tunnel above, and correct it there. After changing the public address to `https://` you may have to sign in once more.
+The installer publishes a second port, 8081, on the same address as the panel. It is for published pages only: it never accepts a session, and until such pages exist it answers 404. `sudo sh install.sh install --pages-port 9001` publishes it as another port, `--pages-port off` closes it; later runs remember that. A server from before gets it with its next upgrade.
 
 ## Upgrade
 
@@ -84,7 +82,7 @@ services:
   popcan:
     image: ghcr.io/popcan-app/popcan:latest
     restart: unless-stopped
-    ports: ["8080:8080", "20000:20000/udp"]
+    ports: ["8080:8080", "8081:8081", "20000:20000/udp"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     read_only: true
@@ -110,7 +108,7 @@ On Podman with systemd (Debian, Ubuntu) nothing starts containers with `unless-s
 
 You can clone the skills to your computer, edit them in your own editor and push them back. It works over SSH on a port of its own and is off until you turn it on.
 
-1. Publish the port. With the installer: `sudo sh install.sh install --git-port 2222`. It remembers the port for later upgrades; `--git-port off` closes it again. With Docker Compose, add it to the ports: `ports: ["8080:8080", "20000:20000/udp", "2222:2222"]`. The number is the same on both sides, and the same as in the panel.
+1. Publish the port. With the installer: `sudo sh install.sh install --git-port 2222`. It remembers the port for later upgrades; `--git-port off` closes it again. With Docker Compose, add it to the ports: `ports: ["8080:8080", "8081:8081", "20000:20000/udp", "2222:2222"]`. The number is the same on both sides, and the same as in the panel.
 2. In the panel, turn on Settings → API and MCP access → Git over SSH, and add the public key of your computer (the line of `~/.ssh/id_ed25519.pub`; `ssh-keygen -t ed25519` makes one).
 3. Run the clone command the panel shows. At the first connection, compare the key of the server with the one in the panel.
 

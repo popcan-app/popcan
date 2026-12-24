@@ -1,0 +1,110 @@
+# Open Popcan from anywhere with your own domain
+
+You bring a name and TLS: a reverse proxy, or a tunnel. Popcan has two ports, and each gets a host name of its own.
+
+| Port | What is there                                                                | Example name        |
+| ---- | ---------------------------------------------------------------------------- | ------------------- |
+| 8080 | the panel, the API and `/mcp`                                                | `panel.example.com` |
+| 8081 | published pages only, never a session; it answers 404 until such pages exist | `pages.example.com` |
+
+You can leave out the second name until you want to publish pages.
+
+## Three settings
+
+In Settings → Network and domain:
+
+- **Public address:** the `https://` address of the panel. Popcan answers under any IP address, `localhost`, names of the local network (a name without a dot, `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`), its name under `cans.page` and this one, and refuses every other name with 421. If you open the setup link under your own domain, that domain becomes the public address. If you set a wrong one and are locked out, open the panel by the server's IP address and correct it there. After changing it to `https://` you may have to sign in once more.
+- **Pages address:** an `https://` address with another host name. The panel is never shown under it, even if a proxy sends it to port 8080 by mistake.
+- **Trusted proxy:** needed only for a proxy on another machine or in a container. It is one IP address, the one the proxy's requests come from; the check below names it. Popcan believes `X-Forwarded-For` and `X-Forwarded-Proto` from this address and from the server's own host, from nobody else, and only the last value of each. Without it everything works, but everybody behind the proxy counts as one visitor when wrong passwords are limited.
+
+What the proxy must do: pass the `Host` header on, let WebSocket upgrades through, and write `X-Forwarded-For` and `X-Forwarded-Proto` itself instead of handing on what a visitor sent.
+
+With the proxy on the same host, publish Popcan on the loopback address only: `sudo POPCAN_LISTEN=127.0.0.1:8080 sh install.sh`. Port 8081 follows. A proxy on another machine speaks plain HTTP to Popcan, so keep the way between them inside your own network or a VPN.
+
+## Caddy
+
+```
+panel.example.com {
+	reverse_proxy 127.0.0.1:8080
+}
+
+pages.example.com {
+	reverse_proxy 127.0.0.1:8081
+}
+```
+
+Caddy gets the certificates and sends all the headers by itself.
+
+## nginx
+
+```nginx
+map $http_upgrade $connection_upgrade {
+	default upgrade;
+	''      close;
+}
+
+server {
+	listen 443 ssl;
+	server_name panel.example.com;
+	ssl_certificate     /etc/ssl/panel.example.com/fullchain.pem;
+	ssl_certificate_key /etc/ssl/panel.example.com/privkey.pem;
+
+	client_max_body_size 0;
+
+	location / {
+		proxy_pass http://127.0.0.1:8080;
+		proxy_http_version 1.1;
+		proxy_set_header Host $http_host;
+		proxy_set_header Upgrade $http_upgrade;
+		proxy_set_header Connection $connection_upgrade;
+		proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+		proxy_set_header X-Forwarded-Proto $scheme;
+		proxy_buffering off;
+		proxy_request_buffering off;
+		proxy_read_timeout 1h;
+	}
+}
+```
+
+Add the same block for `pages.example.com` with its certificate and `proxy_pass http://127.0.0.1:8081;`.
+
+## A tunnel
+
+A tunnel needs no open port. With `cloudflared` on the server and a domain in your own Cloudflare account:
+
+```yaml
+tunnel: <tunnel id>
+credentials-file: /etc/cloudflared/<tunnel id>.json
+ingress:
+  - hostname: panel.example.com
+    service: http://127.0.0.1:8080
+  - hostname: pages.example.com
+    service: http://127.0.0.1:8081
+  - service: http_status:404
+```
+
+Do not set `httpHostHeader`: it changes the host name. TLS ends at the tunnel's operator, who can read everything that passes, passwords included, so protect that account with a second factor. An upload there may be limited in size (100 MB in Cloudflare's free plan). A login page of the operator in front of the panel also keeps claude.ai and other clients out.
+
+## The check
+
+Settings → Network and domain → Check opens both saved addresses from your browser and says what to mend. It finds out whether
+
+- the request arrives at this server at all, so DNS, the certificate and the forwarding are right,
+- each name leads to its own port,
+- the host name arrives unchanged,
+- a live connection (WebSocket) works,
+- the proxy says who visits, and Popcan believes it.
+
+The result comes from what arrived at your server, not from what the address answered. It speaks only for the network your browser is in: from home, a router may take a shorter way than visitors do, so repeat it over mobile data.
+
+## Connect claude.ai
+
+Claude's servers call Popcan, so the panel's address must be reachable from the internet over `https://` on port 443. Settings → Connect claude.ai shows the server URL, makes a key and lists the steps:
+
+1. In Claude, open the connectors, choose Add, then Add custom connector, and paste the URL that ends in `/mcp`.
+2. Choose API key, paste the key and send it as `Authorization: Bearer`. If Claude does not offer that, choose No sign-in and add a request header named `authorization` with the value `Bearer <key>`.
+3. Add the connector and turn it on in a new chat with the + button.
+
+The key is an everyday one: it runs the skills you approved and gives tasks to your agent, which asks you before payments and risky steps. It ends after the token lifetime in Settings → API and MCP access, 90 days at most. Claude cannot change a saved key, so remove the connector then and add it again with a new key. What Claude reads through Popcan goes to Anthropic.
+
+The names of the buttons are from Claude's [documentation](https://claude.com/docs/connectors/custom/add-unlisted.md) of December 2026.
