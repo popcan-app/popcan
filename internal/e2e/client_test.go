@@ -66,7 +66,7 @@ func connect(t *testing.T) *client {
 		Token string `json:"token"`
 	}
 	scopes := []string{"devices.read", "devices.write"}
-	if err := c.do(t.Context(), http.MethodPost, "/api/v1/tokens", map[string]any{"name": "e2e", "scopes": scopes, "days": 1}, &tok); err != nil {
+	if err := c.do(t.Context(), http.MethodPost, "/api/v1/tokens", map[string]any{"name": "e2e", "scopes": scopes, "days": 1, "mode": "dev"}, &tok); err != nil {
 		t.Fatalf("token: %v", err)
 	}
 	c.token = tok.Token
