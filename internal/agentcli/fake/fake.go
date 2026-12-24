@@ -238,6 +238,8 @@ type Runtime struct {
 	Swept       [][]agentcli.Role
 	// SignInPage is what a sign-in prints, and Code the code it takes.
 	SignInPage, Code string
+	// NoPages is how many sign-ins still end before they print anything.
+	NoPages int
 	// Approve answers a sign-in that takes no code: true when the owner typed it on the page.
 	Approve chan bool
 	// Shell plays the commands of a run's shell on its own copy of the files. An error ends the shell's container.
@@ -446,7 +448,12 @@ func (r *Runtime) Exchange(_ context.Context, name string, swap func(files io.Re
 func (r *Runtime) signIn(ctx context.Context, in io.Reader, out io.Writer) (int, error) {
 	var page, want string
 	var approve chan bool
-	r.Set(func(r *Runtime) { page, want, approve = r.SignInPage, r.Code, r.Approve })
+	r.Set(func(r *Runtime) {
+		if page, want, approve = r.SignInPage, r.Code, r.Approve; r.NoPages > 0 {
+			r.NoPages--
+			page = ""
+		}
+	})
 	if page == "" {
 		return 1, nil
 	}

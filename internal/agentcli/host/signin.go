@@ -2,6 +2,8 @@ package host
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"regexp"
@@ -51,7 +53,11 @@ func (s *signIn) end() {
 	}
 }
 
-// StartSignIn runs the CLI's own sign-in command and returns the page it prints. An earlier one ends.
+// errNoPage is a sign-in command that ended before it printed its page.
+var errNoPage = fmt.Errorf("%w before it had a page to sign in on", ErrFailed)
+
+// StartSignIn runs the CLI's own sign-in command and returns the page it prints. An earlier one ends. A command that ends
+// without its page has most often not reached the vendor, so it runs once more.
 func (h *Host) StartSignIn(ctx context.Context, id string) (SignInPage, error) {
 	g, err := h.find(id)
 	if err != nil {
@@ -59,6 +65,14 @@ func (h *Host) StartSignIn(ctx context.Context, id string) (SignInPage, error) {
 	}
 	g.signing.Lock()
 	defer g.signing.Unlock()
+	page, err := h.startSignIn(ctx, g)
+	if errors.Is(err, errNoPage) {
+		page, err = h.startSignIn(ctx, g)
+	}
+	return page, err
+}
+
+func (h *Host) startSignIn(ctx context.Context, g *agent) (SignInPage, error) {
 	h.mu.Lock()
 	old := g.signIn
 	h.mu.Unlock()
@@ -76,14 +90,31 @@ func (h *Host) StartSignIn(ctx context.Context, id string) (SignInPage, error) {
 	h.wg.Go(func() { h.runSignIn(run, g, s, in) })
 	h.mu.Unlock()
 
+	page, err := s.first(ctx)
+	if err != nil {
+		return SignInPage{}, err
+	}
+	page.Expires = h.o.Now().Add(signInTimeout)
+	return page, nil
+}
+
+// first waits for the page. A command that ended right after it printed one still has one.
+func (s *signIn) first(ctx context.Context) (SignInPage, error) {
 	wait := time.NewTimer(pageTimeout)
 	defer wait.Stop()
 	select {
 	case page := <-s.page:
-		page.Expires = h.o.Now().Add(signInTimeout)
 		return page, nil
 	case <-s.done:
-		return SignInPage{}, ErrFailed
+		select {
+		case page := <-s.page:
+			return page, nil
+		default:
+		}
+		if s.ended.Load() {
+			return SignInPage{}, ErrFailed
+		}
+		return SignInPage{}, errNoPage
 	case <-wait.C:
 		s.end()
 		return SignInPage{}, ErrFailed
@@ -109,6 +140,9 @@ func (h *Host) runSignIn(ctx context.Context, g *agent, s *signIn, in *io.PipeRe
 	}}
 	exit, err := h.o.Runtime.Run(ctx, c, out)
 	ok := err == nil && exit == 0 && h.probe(ctx, g)
+	if !ok && !s.ended.Load() {
+		h.o.Log.Debug("external agent: a sign-in ended", "agent", g.a.Info().ID, "exit", exit, "page", find.done, "err", err)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	s.ok = ok

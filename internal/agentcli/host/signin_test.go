@@ -182,6 +182,31 @@ func TestSignInWithACodeForThePage(t *testing.T) {
 	}
 }
 
+func TestASignInThatEndsWithoutItsPageRunsOnceMore(t *testing.T) {
+	ctx := t.Context()
+	b, approve := device(t)
+	b.rt.Set(func(r *fake.Runtime) { r.NoPages = 1 })
+	if p, err := b.h.StartSignIn(ctx, fake.ID); err != nil || p.Code != "ABCD-1234" {
+		t.Fatal(p, err)
+	}
+	if st := b.h.Status(ctx, fake.ID); st.SignInFailed {
+		t.Fatal("the first try still counts as failed")
+	}
+	approve <- true
+	b.until(t, host.StateReady)
+
+	b, _ = device(t)
+	b.rt.Set(func(r *fake.Runtime) { r.NoPages = 5 })
+	if _, err := b.h.StartSignIn(ctx, fake.ID); !errors.Is(err, host.ErrFailed) {
+		t.Fatal(err)
+	}
+	b.rt.Set(func(r *fake.Runtime) {
+		if r.NoPages != 3 {
+			t.Error("it ran more than twice:", r.NoPages)
+		}
+	})
+}
+
 func TestADeadSignInIsDropped(t *testing.T) {
 	b, approve := device(t)
 	if _, err := b.h.StartSignIn(t.Context(), fake.ID); err != nil {
