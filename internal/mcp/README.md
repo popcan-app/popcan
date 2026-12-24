@@ -43,3 +43,7 @@ A token in the mode `lite` (DECISIONS 145) gets `toolbox`'s lite tools and the f
 `tools/list_changed` goes to clients that hold a stream open (`live.go`): `subscriptions/listen` on protocol 2026-07-28, the GET stream on older ones. The list is compared every `Config.Poll` (5 s). A token has at most 4 streams, the server 32, and a stream ends once its token is revoked or `Config.Stop` is done. GET stays 405 for `dev` tokens.
 
 A voice assistant that speaks MCP (Home Assistant, smart speakers) uses a lite token; [ACCESSIBILITY-GUIDE.md](../../docs/ACCESSIBILITY-GUIDE.md) shows the owner how.
+
+## Services
+
+`ServiceHandler` serves `/mcp/{service}` (DECISIONS 277). `ServiceConfig.Open` turns a service's name and a key into an `Opened`, which lists the tools and runs them; every wrong key gets the same 401. It is stateless as well, takes bodies up to 256 KiB, has no cards, resources or prompts, and answers 404 while `mcp.enabled` is off.

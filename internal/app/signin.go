@@ -360,6 +360,13 @@ func (a *App) runCaller(ctx context.Context, r runs.SkillRun) (skills.Caller, er
 			return slices.Contains(scopes, sc)
 		}}, nil
 	}
+	if r.CallerKind == skills.CallerService && a.Agents.Services != nil {
+		c, err := a.Agents.Services.CallerOf(ctx, r.CallerID)
+		if err != nil {
+			return skills.Caller{}, errors.New("the key that started it was removed, or its service was turned off")
+		}
+		return c.Skills(), nil
+	}
 	return skills.Caller{Kind: r.CallerKind, ID: r.CallerID}, nil
 }
 

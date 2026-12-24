@@ -4497,7 +4497,8 @@
               "owner",
               "token",
               "agent",
-              "task"
+              "task",
+              "service"
             ],
             "type": "string"
           },
@@ -9659,6 +9660,42 @@
         ],
         "type": "object"
       },
+      "FunctionRights": {
+        "additionalProperties": false,
+        "properties": {
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          "mutates": {
+            "type": "boolean"
+          },
+          "needs": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          "risk": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          }
+        },
+        "required": [
+          "needs",
+          "hosts",
+          "risk",
+          "mutates"
+        ],
+        "type": "object"
+      },
       "Git-keys-addRequest": {
         "additionalProperties": false,
         "properties": {
@@ -13164,6 +13201,373 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Mcp-service-createRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/McpServiceLimits"
+          },
+          "name": {
+            "description": "The end of its address",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9-]{0,31}$",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/McpServiceToolInput"
+            },
+            "maxItems": 32,
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "tools"
+        ],
+        "type": "object"
+      },
+      "Mcp-service-key-createRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The program that gets it",
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "McpReadyTool": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "fixes": {
+            "description": "Arguments that can be set with fixed",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "input": {},
+          "mutates": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "input",
+          "mutates",
+          "fixes"
+        ],
+        "type": "object"
+      },
+      "McpService": {
+        "additionalProperties": false,
+        "properties": {
+          "callsToday": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "keys": {
+            "items": {
+              "$ref": "#/components/schemas/McpServiceKey"
+            },
+            "type": "array"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/McpServiceLimits"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "description": "Its address on this server",
+            "type": "string"
+          },
+          "readsAndSends": {
+            "description": "It reads text of others and can send: that text may contain orders for the program that calls it",
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/McpServiceTool"
+            },
+            "type": "array"
+          },
+          "updated": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "title",
+          "enabled",
+          "tools",
+          "limits",
+          "keys",
+          "callsToday",
+          "readsAndSends",
+          "updated"
+        ],
+        "type": "object"
+      },
+      "McpServiceInput": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/McpServiceLimits"
+          },
+          "title": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/McpServiceToolInput"
+            },
+            "maxItems": 32,
+            "type": "array"
+          }
+        },
+        "required": [
+          "title",
+          "tools"
+        ],
+        "type": "object"
+      },
+      "McpServiceKey": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lapses": {
+            "description": "When it ends if it is not used before",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastUsed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "created"
+        ],
+        "type": "object"
+      },
+      "McpServiceKeyCreated": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "description": "Shown once",
+            "type": "string"
+          },
+          "lapses": {
+            "description": "When it ends if it is not used before",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lastUsed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "id",
+          "name",
+          "created"
+        ],
+        "type": "object"
+      },
+      "McpServiceLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "perDay": {
+            "description": "Calls of all its keys in one day (UTC)",
+            "format": "int64",
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "perMinute": {
+            "description": "Calls of all its keys in one minute",
+            "format": "int64",
+            "maximum": 600,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sendsPerDay": {
+            "description": "SMS, and apart from them mail recipients, in 24 hours; above it the owner is asked",
+            "format": "int64",
+            "maximum": 1000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "perMinute",
+          "perDay",
+          "sendsPerDay"
+        ],
+        "type": "object"
+      },
+      "McpServiceTool": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "fixed": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "function": {
+            "type": "string"
+          },
+          "input": {},
+          "mutates": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "new": {
+            "description": "What the function may do now and was not accepted here",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ready": {
+            "type": "string"
+          },
+          "rights": {
+            "$ref": "#/components/schemas/FunctionRights"
+          },
+          "state": {
+            "description": "waiting: the function is not approved now, or may do more than was accepted here",
+            "enum": [
+              "ready",
+              "waiting"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "input",
+          "mutates",
+          "rights",
+          "state",
+          "new"
+        ],
+        "type": "object"
+      },
+      "McpServiceToolInput": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "description": "By default the function's or the ready tool's own",
+            "maxLength": 600,
+            "type": "string"
+          },
+          "fixed": {
+            "additionalProperties": {},
+            "description": "Arguments the owner sets; the program neither sees nor changes them",
+            "type": "object"
+          },
+          "function": {
+            "description": "An approved skill function, slug#function; either this or ready",
+            "maxLength": 130,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 48,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{0,47}$",
+            "type": "string"
+          },
+          "ready": {
+            "description": "One of mcp-service-ready",
+            "maxLength": 48,
+            "type": "string"
+          },
+          "rights": {
+            "$ref": "#/components/schemas/FunctionRights",
+            "description": "What the owner saw that the function may do, and accepts for this service"
+          }
+        },
+        "required": [
+          "name"
+        ],
         "type": "object"
       },
       "Meta": {
@@ -38039,6 +38443,294 @@
         "summary": "Send a message or a reply through the mailbox's outgoing server",
         "tags": [
           "Mail"
+        ]
+      }
+    },
+    "/api/v1/mcp-services": {
+      "get": {
+        "operationId": "mcp-services",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpService"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The owner's MCP services, each with an address, a closed list of tools, limits and its keys",
+        "tags": [
+          "MCP services"
+        ]
+      },
+      "post": {
+        "operationId": "mcp-service-create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mcp-service-createRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpService"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make an MCP service; a tool's rights are what the owner accepts for it",
+        "tags": [
+          "MCP services"
+        ]
+      }
+    },
+    "/api/v1/mcp-services/ready-tools": {
+      "get": {
+        "operationId": "mcp-service-ready",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/McpReadyTool"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Popcan's own tools a service can have without code, and what can be fixed in them",
+        "tags": [
+          "MCP services"
+        ]
+      }
+    },
+    "/api/v1/mcp-services/{name}": {
+      "delete": {
+        "operationId": "mcp-service-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove an MCP service and its keys",
+        "tags": [
+          "MCP services"
+        ]
+      },
+      "put": {
+        "operationId": "mcp-service-update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpServiceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpService"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Replace an MCP service; 409 with the code rights when a function may do more than was accepted",
+        "tags": [
+          "MCP services"
+        ]
+      }
+    },
+    "/api/v1/mcp-services/{name}/keys": {
+      "post": {
+        "operationId": "mcp-service-key-create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mcp-service-key-createRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpServiceKeyCreated"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Make a key for one program; it opens this service and nothing else",
+        "tags": [
+          "MCP services"
+        ]
+      }
+    },
+    "/api/v1/mcp-services/{name}/keys/{key}": {
+      "delete": {
+        "operationId": "mcp-service-key-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take a key back; it stops working at once",
+        "tags": [
+          "MCP services"
         ]
       }
     },

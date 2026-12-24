@@ -1209,7 +1209,7 @@ export type ContactAuditEntry = {
   at: number
   count: number
   id: number
-  kind: "owner" | "token" | "agent" | "task"
+  kind: "owner" | "token" | "agent" | "task" | "service"
   target?: string
 }
 
@@ -2560,6 +2560,13 @@ export type Function = {
   why: string
 }
 
+export type FunctionRights = {
+  hosts: string[]
+  mutates: boolean
+  needs: string[]
+  risk: string[]
+}
+
 export type GitKeysAddRequest = {
   /** The line of the .pub file */
   key: string
@@ -3457,6 +3464,112 @@ export type McpServerUpdateRequest = {
   enabled?: boolean
   private?: boolean
   reach?: "chat" | "runtime" | "both"
+}
+
+export type McpServiceCreateRequest = {
+  description?: string
+  enabled?: boolean
+  limits?: McpServiceLimits
+  /** The end of its address */
+  name: string
+  title: string
+  tools: McpServiceToolInput[]
+}
+
+export type McpServiceKeyCreateRequest = {
+  /** The program that gets it */
+  name: string
+}
+
+export type McpReadyTool = {
+  description: string
+  /** Arguments that can be set with fixed */
+  fixes: string[]
+  input: unknown
+  mutates: boolean
+  name: string
+}
+
+export type McpService = {
+  callsToday: number
+  description?: string
+  enabled: boolean
+  keys: McpServiceKey[]
+  limits: McpServiceLimits
+  name: string
+  /** Its address on this server */
+  path: string
+  /** It reads text of others and can send: that text may contain orders for the program that calls it */
+  readsAndSends: boolean
+  title: string
+  tools: McpServiceTool[]
+  updated: number
+}
+
+export type McpServiceInput = {
+  description?: string
+  enabled?: boolean
+  limits?: McpServiceLimits
+  title: string
+  tools: McpServiceToolInput[]
+}
+
+export type McpServiceKey = {
+  created: number
+  id: string
+  /** When it ends if it is not used before */
+  lapses?: number
+  lastUsed?: number
+  name: string
+}
+
+export type McpServiceKeyCreated = {
+  created: number
+  id: string
+  /** Shown once */
+  key: string
+  /** When it ends if it is not used before */
+  lapses?: number
+  lastUsed?: number
+  name: string
+}
+
+export type McpServiceLimits = {
+  /** Calls of all its keys in one day (UTC) */
+  perDay: number
+  /** Calls of all its keys in one minute */
+  perMinute: number
+  /** SMS, and apart from them mail recipients, in 24 hours; above it the owner is asked */
+  sendsPerDay: number
+}
+
+export type McpServiceTool = {
+  description: string
+  fixed?: Record<string, unknown>
+  function?: string
+  input: unknown
+  mutates: boolean
+  name: string
+  /** What the function may do now and was not accepted here */
+  new: string[]
+  ready?: string
+  rights: FunctionRights
+  /** waiting: the function is not approved now, or may do more than was accepted here */
+  state: "ready" | "waiting"
+}
+
+export type McpServiceToolInput = {
+  /** By default the function's or the ready tool's own */
+  description?: string
+  /** Arguments the owner sets; the program neither sees nor changes them */
+  fixed?: Record<string, unknown>
+  /** An approved skill function, slug#function; either this or ready */
+  function?: string
+  name: string
+  /** One of mcp-service-ready */
+  ready?: string
+  /** What the owner saw that the function may do, and accepts for this service */
+  rights?: FunctionRights
 }
 
 export type Meta = {
@@ -7487,6 +7600,41 @@ export function mcpServerUpdate(params: { id: string }, body: McpServerUpdateReq
 /** MCP servers the owner added for chats and skills, with their tools; tokens are never returned (owner only: addresses may hold secrets) */
 export function mcpServers(options?: RequestOptions): Promise<ExternalServer[]> {
   return request<ExternalServer[]>("GET", `/api/v1/agent/mcp-servers`, undefined, undefined, options)
+}
+
+/** Make an MCP service; a tool's rights are what the owner accepts for it */
+export function mcpServiceCreate(body: McpServiceCreateRequest, options?: RequestOptions): Promise<McpService> {
+  return request<McpService>("POST", `/api/v1/mcp-services`, undefined, body, options)
+}
+
+/** Remove an MCP service and its keys */
+export function mcpServiceDelete(params: { name: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/mcp-services/${encodeURIComponent(String(params.name))}`, undefined, undefined, options)
+}
+
+/** Make a key for one program; it opens this service and nothing else */
+export function mcpServiceKeyCreate(params: { name: string }, body: McpServiceKeyCreateRequest, options?: RequestOptions): Promise<McpServiceKeyCreated> {
+  return request<McpServiceKeyCreated>("POST", `/api/v1/mcp-services/${encodeURIComponent(String(params.name))}/keys`, undefined, body, options)
+}
+
+/** Take a key back; it stops working at once */
+export function mcpServiceKeyDelete(params: { name: string; key: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/mcp-services/${encodeURIComponent(String(params.name))}/keys/${encodeURIComponent(String(params.key))}`, undefined, undefined, options)
+}
+
+/** Popcan's own tools a service can have without code, and what can be fixed in them */
+export function mcpServiceReady(options?: RequestOptions): Promise<McpReadyTool[]> {
+  return request<McpReadyTool[]>("GET", `/api/v1/mcp-services/ready-tools`, undefined, undefined, options)
+}
+
+/** Replace an MCP service; 409 with the code rights when a function may do more than was accepted */
+export function mcpServiceUpdate(params: { name: string }, body: McpServiceInput, options?: RequestOptions): Promise<McpService> {
+  return request<McpService>("PUT", `/api/v1/mcp-services/${encodeURIComponent(String(params.name))}`, undefined, body, options)
+}
+
+/** The owner's MCP services, each with an address, a closed list of tools, limits and its keys */
+export function mcpServices(options?: RequestOptions): Promise<McpService[]> {
+  return request<McpService[]>("GET", `/api/v1/mcp-services`, undefined, undefined, options)
 }
 
 /** Take a kind of work back (owner only) */

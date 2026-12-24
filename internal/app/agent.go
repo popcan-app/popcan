@@ -25,6 +25,7 @@ import (
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/mcpclient"
+	"github.com/popcan-app/popcan/internal/mcpservices"
 	"github.com/popcan-app/popcan/internal/models"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/npmget"
@@ -75,6 +76,8 @@ type Agents struct {
 	Box     *toolbox.Box
 	// MCPServers are the MCP servers the owner added for chats.
 	MCPServers *mcpclient.Service
+	// Services are the closed lists of tools other programs reach with a key of their own.
+	Services *mcpservices.Service
 	// CloseStreams ends what MCP clients keep open, so a server that stops does not wait for them.
 	CloseStreams context.CancelFunc
 }
@@ -384,6 +387,8 @@ func (a *App) wireAgent(ctx context.Context) error {
 			_ = ag.Usage.RecordClient(ctx, c.ID, c.Label)
 		},
 	}))
+
+	a.wireMCPServices(now)
 
 	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, Limit: a.Capacity.Limit}
 	if a.Surfaces.Stash != nil {

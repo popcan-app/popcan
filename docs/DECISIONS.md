@@ -2764,6 +2764,33 @@ Decided by the maintainer: there is no hosted relay and servers do not join each
 - **contracts** no longer has the packages `join` and `relay` or the relay map of the bundle. A bundle that still carries a map is refused like any unknown field.
 - **News, achievements, hosting and support** are unchanged.
 
+## 277. MCP services with a closed list of tools (2026-12-25, amends 145, 155)
+
+Services with one key per program, rights that ask again only when they grow, and the owner's answer for every payment, removal and sign-in were decided by the maintainer; the rest by the agent, and the maintainer may revisit.
+
+- **A new kind of caller, not a narrower token.** A key of a service has a table and a prefix (`pck_`) of its own, which `auth` does not know. It opens `/mcp/<name>` and is nobody anywhere else, so no new route has to remember it. A scope on API tokens was the other way, and there each new route would have to refuse it.
+- **A caller from outside always carries its list** (`skills.Outside`). Without one it may do nothing. Programs are such callers now, visitors of shared pages will be; both go through `internal/closedlist`.
+- **A tool has the rights of its function, accepted once for each service.** When the function may do more, the tool stays listed and answers that it waits for the owner, because many programs read the list once.
+- **Never on a list:** one-time codes, notifications and the shell, whatever was approved for the function. Texts with a code are left out for callers from outside, letters show no code to anybody but the owner, and such a caller may not wait for a text or a letter.
+- **Paying, deleting and signing in ask the owner every time**, also with automatic approvals. A function that signs in has to say so (`risk: ["signsIn"]`) to be able to do it for such a caller.
+- **What a service sends is counted apart**, with the limits tasks already have.
+- **Ready tools are a short list**: Calendar (read, save), Contacts and Wallet (read), each with one argument that can be fixed. None of them deletes. A fixed calendar also holds for events that are named by their id.
+- **Limits belong to the service, not to a key**, so a second key gives nobody more: 60 calls a minute, 2000 a day, 20 sent messages a day, all to be changed by the owner.
+- **A key ends when it is not used** for as long as a token may live (`access.tokenMaxDays`), and lives on while it is used.
+- **A failed run of a service is not repaired by an agent**: a program could start that work as often as it likes.
+- **Only the API.** A page in the panel and services as files in the workspace come later.
+
+## 279. A chat sends what changed, and the panel's files are compressed when it is built (2026-12-25, amends 97, 100)
+
+Decided by the agent, the maintainer may revisit.
+
+- **The client says where it is.** `agent-chat-get` takes `from` and answers `next`. The server keeps nothing about its clients, so a panel that slept, lost its stream or missed events catches up with the same one question. The alternative was to send the messages in the event stream; then every event would need the rights of each listener and a store of events to replay.
+- **`next` stops at the first tool call without a result.** History is append-only, so only such a call can still change. A call that a new message cut off counts as failed: its result cannot come any more.
+- **Events still say only that something changed.** Widgets, the Apps list and chats share one stream, `internal/bell`.
+- **Images of tools have a link of their own and are shown in the chat.** They need the scope of the tool, like its output, and are the images the model got, so a sign-in value was already covered when the picture was taken. The type comes from the bytes, only PNG, JPEG, WebP and GIF go out, and the browser asks each time whether it may still show its copy.
+- **Pictures inside cards stay data URLs**, because the same cards run in frames of MCP clients that cannot load anything from this server.
+- **Text files of the panel are embedded only compressed**, as Brotli and gzip. A client that takes neither gets the gzip copy unpacked. Compressing on each request would cost the server time for the same files again and again; keeping the plain files too would add 4.4 MB to the binary.
+
 ## 280. Addresses, repeated reads and the engine's idle work (2026-12-25, amends 39, 65)
 
 Decided by the agent while making the server do less in the background.
@@ -2786,14 +2813,3 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **`docs/PLAN.md` holds open work only.** What is done is in the READMEs and here.
 
 - The design's News story still says "Relay with DDNS", so `docs/COVERAGE.md` keeps that name for its control until label changes.
-
-## 279. A chat sends what changed, and the panel's files are compressed when it is built (2026-12-25, amends 97, 100)
-
-Decided by the agent, the maintainer may revisit.
-
-- **The client says where it is.** `agent-chat-get` takes `from` and answers `next`. The server keeps nothing about its clients, so a panel that slept, lost its stream or missed events catches up with the same one question. The alternative was to send the messages in the event stream; then every event would need the rights of each listener and a store of events to replay.
-- **`next` stops at the first tool call without a result.** History is append-only, so only such a call can still change. A call that a new message cut off counts as failed: its result cannot come any more.
-- **Events still say only that something changed.** Widgets, the Apps list and chats share one stream, `internal/bell`.
-- **Images of tools have a link of their own and are shown in the chat.** They need the scope of the tool, like its output, and are the images the model got, so a sign-in value was already covered when the picture was taken. The type comes from the bytes, only PNG, JPEG, WebP and GIF go out, and the browser asks each time whether it may still show its copy.
-- **Pictures inside cards stay data URLs**, because the same cards run in frames of MCP clients that cannot load anything from this server.
-- **Text files of the panel are embedded only compressed**, as Brotli and gzip. A client that takes neither gets the gzip copy unpacked. Compressing on each request would cost the server time for the same files again and again; keeping the plain files too would add 4.4 MB to the binary.
