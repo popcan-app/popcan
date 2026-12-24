@@ -13,10 +13,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
-	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/dialguard"
 )
 
 var (
@@ -54,45 +53,20 @@ func near(a netip.Addr) bool {
 	return a.IsLoopback() || a.IsPrivate()
 }
 
-// metadata are the cloud metadata addresses that are not link-local.
-var metadata = []netip.Addr{netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("100.100.100.200")}
-
-var nat64 = netip.MustParsePrefix("64:ff9b::/96")
-
-// target is the IPv4 address a mapped or translated IPv6 one stands for.
-func target(a netip.Addr) netip.Addr {
-	if b := a.As16(); nat64.Contains(a) {
-		return netip.AddrFrom4([4]byte(b[12:]))
+func policy(base string) dialguard.Policy {
+	switch {
+	case base == "":
+		return dialguard.Public
+	case Local(base):
+		return dialguard.Near
 	}
-	return a.Unmap()
-}
-
-func guard(base string) func(network, address string, _ syscall.RawConn) error {
-	local := Local(base)
-	return func(_, address string, _ syscall.RawConn) error {
-		ap, err := netip.ParseAddrPort(address)
-		if err != nil {
-			return ErrAddress
-		}
-		a := target(ap.Addr().WithZone(""))
-		switch {
-		case slices.Contains(metadata, a):
-			return ErrAddress
-		case a.IsLinkLocalUnicast() || a.IsMulticast() || a.IsUnspecified():
-			return ErrAddress
-		case local && !near(a):
-			return ErrAddress
-		case base == "" && (fetch.PrivateAddr(a) || fetch.PrivateAddr(ap.Addr())):
-			return ErrAddress
-		}
-		return nil
-	}
+	return dialguard.Home
 }
 
 // New is a client for the owner's own address base, or for a provider's public address when base is "". It follows no
 // redirect, which would take the key along.
 func New(base string, timeout time.Duration) *http.Client {
-	d := &net.Dialer{Timeout: 10 * time.Second, Control: guard(base)}
+	d := &net.Dialer{Timeout: 10 * time.Second, Control: policy(base).Control(ErrAddress)}
 	return &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
