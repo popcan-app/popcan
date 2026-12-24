@@ -2573,3 +2573,15 @@ Uses the device's DECISIONS 124. Decided by the agent; the maintainer may revisi
 - **A token is an agent at the HTTP API too.** Its device and app data calls are marked like those of its tools. Live video cannot be withheld in part, so a token gets none while the list has an app; the picture stream stays.
 - **Sensitive content keeps its place.** An agent sees that an element is there, what kind it is and that it is `sensitive`, never its text, and gets pictures with the area black. The owner sees all of it. An agent can so tell the owner what to fill in, instead of guessing at a hole in the screen.
 - **A tree read while something scrolls says so**, since the places in it may be old by the time of a tap.
+
+## 259. What counts as a code, and mail that is not lost (2026-12-24, amends 85)
+
+Decided by the agent; the maintainer may revisit.
+
+- **A code needs its own word.** A number is taken for a one-time code only when a whole word for a code, or an instruction to use the number for signing in, belongs to it. An order, a card ending or an amount beside such a word is no code. When in doubt there is none: a task that gets a wrong code wastes an attempt, one that gets none asks the owner.
+- **Hiding is wider than finding.** Events and withheld notifications take out every number that may be a code, whatever its label.
+- **The words are a list in the code**, not a model: it answers the same every time, works offline and costs nothing for each message. A language that is not listed finds fewer codes.
+- **A phishing hint only warns.** The link stays with the signal, which says `lure`. The usual "verify your email" mail looks the same as a lure, and the sites in both are chosen by the sender. Popcan's own filling in of a code still skips such messages, and likely spam by SMS stays blocked by its setting.
+- **The part of a link after `#` stays**, and is masked like the query until the link is claimed.
+- **What could not be stored comes again.** IMAP stops at that message, a webhook answers `503`, a poll of SMS keeps its place. A message that never can be stored holds up its folder and says so on the mailbox, which is better than losing it unseen.
+- **An SMS nobody can tell the outcome of counts as sent** in the spending limits, at the highest known price.
