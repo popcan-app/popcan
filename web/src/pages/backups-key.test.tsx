@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
-import { BackupKeys, HideKey, ShownKey } from "./backups-key"
+import { ApiError } from "../api/request"
+import { BackupKeys, hideError, HideKey, ShownKey } from "./backups-key"
 
 const now = Date.UTC(2026, 11, 5)
 const current = { id: "0123456789abcdef", created: now / 1000 - 60, current: true, onServer: true }
@@ -35,4 +36,11 @@ test("the whole key is shown and has to be pasted before it goes", () => {
   const html = renderToStaticMarkup(<HideKey of={current} onClose={() => undefined} onHidden={() => undefined} />)
   expect(html).toContain("Paste the key from the place where you saved it")
   expect(html).toContain('required=""')
+})
+
+test("a wrong copy and any other refusal are told apart", () => {
+  expect(hideError(new ApiError(422, "x"))).toBe("This is not the whole key. Nothing was removed.")
+  expect(hideError(new ApiError(409, "the backup key on this server cannot be read"))).toBe(
+    "the backup key on this server cannot be read",
+  )
 })

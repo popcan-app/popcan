@@ -24,9 +24,10 @@ import {
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
-import { attempt, copy } from "../lib/act"
+import { attempt, copy, errorText } from "../lib/act"
 import { saveText } from "../lib/download"
 import { when } from "../lib/format"
+import { needsReauth } from "../shell/reauth"
 import { checkedKey, keyFile, shortKey } from "./backups-model"
 
 function checkText(c: BackupKeyCheck): string {
@@ -58,15 +59,19 @@ export function ShownKey({ shown }: { shown: BackupKeyShown }) {
   )
 }
 
+export function hideError(e: unknown): string {
+  return e instanceof ApiError && e.status === 422 ? t("backups.key.hide.wrong") : errorText(e)
+}
+
 export function HideKey({ of, onClose, onHidden }: { of: BackupKey; onClose: () => void; onHidden: () => void }) {
   const [typed, setTyped] = useState("")
-  const [wrong, setWrong] = useState(false)
+  const [error, setError] = useState<string>()
   const hide = async () => {
     try {
       await backupsKeyHide({ key: of.id }, { recoveryKey: typed.trim() })
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 422)) throw e
-      setWrong(true)
+      if (needsReauth(e)) throw e
+      setError(hideError(e))
       return
     }
     onHidden()
@@ -84,11 +89,11 @@ export function HideKey({ of, onClose, onHidden }: { of: BackupKey; onClose: () 
       </p>
       <KeyField
         label={t("backups.key.hide.field")}
-        error={wrong ? t("backups.key.hide.wrong") : undefined}
+        error={error}
         value={typed}
         onChange={(v) => {
           setTyped(v)
-          setWrong(false)
+          setError(undefined)
         }}
       />
       <div className="flex flex-wrap justify-end gap-2">
@@ -106,20 +111,31 @@ export function HideKey({ of, onClose, onHidden }: { of: BackupKey; onClose: () 
 function CheckKey() {
   const [typed, setTyped] = useState("")
   const [result, setResult] = useState<BackupKeyCheck>()
+  const [error, setError] = useState<string>()
+  const check = async () => {
+    try {
+      setResult(await backupsKeyCheck({ recoveryKey: typed.trim() }))
+    } catch (e) {
+      if (needsReauth(e)) throw e
+      setError(errorText(e))
+    }
+  }
   return (
     <form
       className="grid gap-3"
       onSubmit={(e) => {
         e.preventDefault()
-        void attempt(async () => setResult(await backupsKeyCheck({ recoveryKey: typed.trim() })))
+        void attempt(check)
       }}
     >
       <KeyField
         label={t("backups.key.check.field")}
+        error={error}
         value={typed}
         onChange={(v) => {
           setTyped(v)
           setResult(undefined)
+          setError(undefined)
         }}
       />
       {result ? (
