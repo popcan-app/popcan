@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/autofill"
+	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/slots"
@@ -72,7 +74,11 @@ func (d *drives) lately(now time.Time) []drive {
 // noteWork remembers the work behind a call to the phone.
 func (d *drives) noteWork(ctx context.Context, display int) {
 	if w, ok := work.From(ctx); ok {
-		d.note(driverOf(w.Holder()), display, time.Now())
+		by := driverOf(w.Holder())
+		if r, _ := chatref.From(ctx); r.Client != "" && by.Kind == "agent" {
+			by.Kind = "mcp"
+		}
+		d.note(by, display, time.Now())
 	}
 }
 
@@ -124,7 +130,8 @@ func (a *App) driving(ctx context.Context, pkg string, user int) []vault.StashAc
 	_ = a.Fleet.Do(ctx, func(c *deviceapi.Client) error {
 		tasks, err := c.Tasks(ctx, nil)
 		for _, t := range tasks {
-			if t.Package == pkg && t.User == user {
+			top, _, _ := strings.Cut(t.Top, "/")
+			if (t.Package == pkg || top == pkg) && t.User == user {
 				on = append(on, t.Display)
 			}
 		}

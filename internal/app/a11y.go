@@ -71,10 +71,13 @@ type a11ySync struct {
 
 // phoneAs marks the calls of anyone but the owner's own session as an agent's: a token is one, whichever door it uses.
 func (a *App) phoneAs(ctx context.Context, c *deviceapi.Client) (*deviceapi.Client, error) {
-	if p, _ := api.PrincipalFrom(ctx); p.Kind == "owner" {
+	p, _ := api.PrincipalFrom(ctx)
+	if p.Kind == "owner" {
 		return c, nil
 	}
-	a.drives.noteToken(ctx, anyDisplay)
+	if p.Kind != "token" || p.Can("devices.write") {
+		a.drives.noteToken(ctx, anyDisplay)
+	}
 	if a.a11y != nil {
 		if err := a.a11y.kept(ctx, c); err != nil {
 			return nil, err

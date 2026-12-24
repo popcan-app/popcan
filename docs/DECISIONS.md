@@ -2630,7 +2630,7 @@ Decided by the agent; the maintainer may revisit.
 
 - **Autofill follows the readers of an entry.** While an agent, a skill, a task or a client uses the display an app is on, it is offered only what is open to them, and an entry picked later is checked again. An app that is on no known display may be on any of them. A display the owner took over or paused is the owner's.
 - **"Ask me each time" is not offered.** A tap on the phone asks nobody. The agent uses `credentials_request`, which puts the question. Asking the owner from the autofill sheet was the other way; Android closes the sheet long before a person answers.
-- **An agent counts for 15 seconds after its last call**, so that letting go of the phone right after a tap changes nothing. A token at the HTTP API holds no display, so it counts for all of them.
+- **An agent counts for 15 seconds after its last call**, so that letting go of the phone right after a tap changes nothing. A token at the HTTP API holds no display, so it counts for all of them; one that may only read does not count.
 - **An agent's tap does not vouch for an app.** The certificate of an app is trusted from its first fill, so the first one is the owner's.
 - **Every value autofill puts on the phone is hidden from agents**, for 30 days as those typed for a sign-in, also when the owner filled it, and again after a restart. The history names who used the phone.
 - **Passkeys keep their sign counter at zero.** WebAuthn reads that as an authenticator that does not count, as synced passkeys do. A counter goes back with a restored copy, and a site may then refuse the passkey. A passkey that already counted at a site which checks this is made again there.

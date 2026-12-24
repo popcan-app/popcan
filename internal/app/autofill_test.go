@@ -7,6 +7,9 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/vault"
@@ -125,5 +128,58 @@ func TestAHeldPhoneIsDriven(t *testing.T) {
 	e.a.Works.End(w)
 	if got := e.a.driving(t.Context(), ruledApp, 0); !slices.Equal(got, want) {
 		t.Fatalf("a tap right before letting go counts as the owner's: %+v", got)
+	}
+}
+
+func TestAnAppInsideTheTaskOfAnotherIsFound(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	e.dev.Update(func(s *deviceapitest.State) {
+		s.Tasks = []deviceapi.Task{
+			{TaskID: 1, Display: 0, Package: "com.example.bank", Top: "com.example.bank/.Home"},
+			{TaskID: 2, Display: 3, Package: "com.example.opener", Top: "com.example.bank/.Login"},
+		}
+	})
+	helper := vault.StashActor{Kind: "agent", Name: "Helper"}
+	e.a.drives.note(helper, 3, time.Now())
+	if got := e.a.driving(t.Context(), "com.example.bank", 0); !slices.Equal(got, []vault.StashActor{helper}) {
+		t.Fatalf("the agent on the display of the sign-in is missing: %+v", got)
+	}
+	if got := e.a.driving(t.Context(), shopApp, 0); !slices.Equal(got, []vault.StashActor{helper}) {
+		t.Fatalf("an app on no known display: %+v", got)
+	}
+	e.dev.Update(func(s *deviceapitest.State) { s.Tasks = s.Tasks[:1] })
+	if got := e.a.driving(t.Context(), "com.example.bank", 0); len(got) != 0 {
+		t.Fatalf("the owner's own display: %+v", got)
+	}
+}
+
+func TestAChatOfAClientDrivesAsTheClient(t *testing.T) {
+	t.Parallel()
+	var d drives
+	ctx := work.With(t.Context(), &work.Work{ID: "w", Kind: work.KindChat, Label: "Helper"})
+	d.noteWork(chatref.With(ctx, chatref.Ref{Chat: "c", Client: "tok"}), 0)
+	if got := d.lately(time.Now()); !slices.Equal(got, []drive{{vault.StashActor{Kind: "mcp", Name: "Helper"}, 0}}) {
+		t.Fatalf("noted %+v", got)
+	}
+}
+
+func TestATokenThatOnlyReadsDoesNotDrive(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	for _, c := range []struct {
+		scope string
+		want  int
+	}{{"devices.read", 0}, {"devices.write", 1}} {
+		ctx := api.WithPrincipal(t.Context(), auth.Principal{Kind: "token", TokenID: c.scope, Scopes: []string{c.scope}})
+		if err := e.a.Fleet.Do(ctx, func(cl *deviceapi.Client) error {
+			_, err := e.a.phoneAs(ctx, cl)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.a.drives.lately(time.Now()); len(got) != c.want {
+			t.Errorf("%s: %+v", c.scope, got)
+		}
 	}
 }
