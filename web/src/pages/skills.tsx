@@ -86,6 +86,7 @@ import {
 import { ApiError } from "../api/request"
 import { t, tOr } from "../i18n"
 import { when } from "../lib/format"
+import { Loaded } from "../lib/loaded"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery, type Query } from "../lib/use-query"
@@ -1286,16 +1287,20 @@ export default function SkillsPage({ match }: RouteProps) {
               ) : undefined
             }
             runs={
-              <RunList
-                {...kitProps.runList}
-                label={t("tasks.runs.title")}
-                runs={(runs.data ?? []).map((r) => runSummary(r, (at) => when(at, now)))}
-                onOpen={(id) => {
-                  setRunId(id)
-                  setBottom("output")
-                }}
-                empty={t("tasks.runs.none")}
-              />
+              <Loaded q={runs}>
+                {(all) => (
+                  <RunList
+                    {...kitProps.runList}
+                    label={t("tasks.runs.title")}
+                    runs={all.map((r) => runSummary(r, (at) => when(at, now)))}
+                    onOpen={(id) => {
+                      setRunId(id)
+                      setBottom("output")
+                    }}
+                    empty={t("tasks.runs.none")}
+                  />
+                )}
+              </Loaded>
             }
             output={
               <OutputLog

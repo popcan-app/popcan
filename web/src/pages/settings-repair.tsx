@@ -21,6 +21,7 @@ import { t, type MessageKey } from "../i18n"
 import { attempt, ErrorLine, errorText } from "../lib/act"
 import { ConfirmDelete } from "../lib/confirm-delete"
 import { announce } from "../lib/announcer"
+import { Loaded } from "../lib/loaded"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { useVoice } from "../lib/use-voice"
@@ -107,9 +108,13 @@ function Fixes() {
   return (
     <SettingsGroup title={t("settings.accessibility.fixes.title")}>
       <SettingsNote icon={<Wrench />}>{t("settings.accessibility.fixes.description")}</SettingsNote>
-      {apps.length === 0 && !q.loading ? (
-        <p className="px-3 py-2 text-sm text-muted-foreground">{t("settings.accessibility.fixes.empty")}</p>
-      ) : null}
+      <Loaded q={q}>
+        {() =>
+          apps.length === 0 ? (
+            <p className="px-3 py-2 text-sm text-muted-foreground">{t("settings.accessibility.fixes.empty")}</p>
+          ) : null
+        }
+      </Loaded>
       {apps.map(([pkg, list]) => (
         <section key={pkg} className="grid min-w-0 gap-1 px-3 py-2" aria-label={pkg}>
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
