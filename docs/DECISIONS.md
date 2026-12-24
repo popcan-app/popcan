@@ -2510,3 +2510,16 @@ Decided by the agent; the maintainer may revisit.
 - **Measured** on the maintainer's machine with 12 cores, shared with other work: the Go tests took 290 s before and 152 s after without cached results; `internal/app` alone 272 s and 32 s; `make check` 161 s without cached test results and 48 s with them. One shard held to four processors took 88 s with a warm build cache. `make test-full` took 7 min 41 s and found nothing.
 - **Not verified**: the times in CI, above all the first run with empty caches, and whether the caches fit GitHub's limit.
 - **Still slow**: `internal/auth` with 96 s, of which one test of the sign-in limits takes 50, and `internal/backup` with 68 s.
+
+## 255. What stays with the owner's own session (2026-12-24, amends 17, 18, 19, 165, 179)
+
+Decided by the agent; the maintainer may revisit.
+
+- **An operation without a scope is the owner's.** The middleware refuses every token there, instead of each handler. What is open without a session is a list in `internal/app/rights_test.go`.
+- **Settings are the owner's unless they are on a list.** What the host runs, how it is reached and what decides over sign-ins (`docker.socket`, the images, the provider, both networks, `server.origin`, `link.portal`, `stash.revealMinutes`) changes only in the panel; images and the socket also need a recent sign-in. The list of what a token may write is a test.
+- **Service time starts at once only for the owner**, since it may replace the phone's image.
+- **Stopping the phone, restoring or deleting a copy and updating the image are the owner's.** A restart, a start and a new copy stay with `devices.write`: they take nothing away.
+- **A client owns the Stash entries it made**, until the owner edits one. In others it changes the value, name, username and note, which is what a changed password needs, and never where the entry is used, who reads it or its slug, by which skills find it. It deletes only its own, never a passkey. Letting clients change nothing they did not make was the other way; then a rotated password would need the owner every time.
+- **References (`env:`, `file:`) are set by the owner's session alone** and never read from the data folder, wherever a link leads. Whether they stay at all is open. A password typed for mail, calls or numbers, or found in an import, is kept literally, as sign-ins are.
+- **One way to install an app.** A file from the phone's storage is read and compared like an uploaded one (`files-install`) and installed by the same job (`apps-files-install`), with its history. A client's file is held as its store installs are: counted, without permissions, also when the client asks for some.
+- **An export leaves out every key**: sessions, tokens and the like as before, and recovery codes, help links, the phone's certificate and network tokens, VPN configurations, webhook addresses, the audit log's signing seed, the seeds of links and what `reveal` blocks hide. A test asks for a class for every column named like a key.
