@@ -432,7 +432,7 @@ func (q *Queries) AppJobState(ctx context.Context, arg AppJobStateParams) (int64
 }
 
 const appJobsAskedSince = `-- name: AppJobsAskedSince :one
-SELECT COUNT(*) FROM app_jobs WHERE kind = 'install' AND held = 1 AND created_at > ?
+SELECT COUNT(*) FROM app_jobs WHERE kind IN ('install', 'file') AND held = 1 AND begun != 'over' AND created_at > ?
 `
 
 func (q *Queries) AppJobsAskedSince(ctx context.Context, createdAt int64) (int64, error) {

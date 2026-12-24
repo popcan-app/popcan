@@ -61,3 +61,35 @@ func TestFilesCountTowardsTheDailyLimit(t *testing.T) {
 		t.Fatalf("the limit holds the owner: %v", err)
 	}
 }
+
+func TestTenFilesAreADay(t *testing.T) {
+	e := newEnv(t)
+	bot := By{Kind: apphistory.KindClient, Actor: "token:tok_a"}
+	put := func(i int, begun string) {
+		t.Helper()
+		id := "job_" + begun + string(rune('a'+i))
+		if _, err := e.s.add(t.Context(), db.AppJobAddParams{App: "com.example." + id, Kind: File}, bot, How{Held: true, New: begun != begunOver}); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := e.s.o.Queries.AppJobActive(t.Context())
+		if err != nil || len(rows) != 1 {
+			t.Fatal(len(rows), err)
+		}
+		if _, err := e.s.o.Queries.AppJobBegin(t.Context(), db.AppJobBeginParams{ID: rows[0].ID, Status: Installing, Begun: begun, Now: e.now.Unix()}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.s.o.Queries.AppJobFinish(t.Context(), db.AppJobFinishParams{ID: rows[0].ID, Status: Done, Now: e.now.Unix()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range NewADay {
+		put(i, begunOver)
+	}
+	for i := range NewADay {
+		put(i, begunNew)
+	}
+	f := e.look("maps 1", "")
+	if _, err := e.s.InstallFile(t.Context(), f.ID, bot, nil); !errors.Is(err, ErrDaily) {
+		t.Fatalf("one more file: %v", err)
+	}
+}

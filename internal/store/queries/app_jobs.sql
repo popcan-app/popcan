@@ -56,4 +56,4 @@ DELETE FROM app_held WHERE app = ?;
 SELECT COUNT(*) FROM app_held WHERE app = ?;
 
 -- name: AppJobsAskedSince :one
-SELECT COUNT(*) FROM app_jobs WHERE kind = 'install' AND held = 1 AND created_at > ?;
+SELECT COUNT(*) FROM app_jobs WHERE kind IN ('install', 'file') AND held = 1 AND begun != 'over' AND created_at > ?;
