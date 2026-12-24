@@ -127,7 +127,11 @@ func (s *Service) hooksModule(slug string, apps []string, since time.Time) scrip
 	var wait waitFunc
 	if s.deps.Arrivals != nil {
 		wait = func(ctx context.Context, a Await) (hooks.Event, error) {
-			return s.deps.Arrivals.Await(ctx, commCaller(ctx, slug), a)
+			c := commCaller(ctx, slug)
+			if c.Outside && a.Filter.On != hooks.Call {
+				return hooks.Event{}, ErrCommDenied
+			}
+			return s.deps.Arrivals.Await(ctx, c, a)
 		}
 	}
 	maps.Copy(m, waitModule(wait, appScope{apps: apps}, since))

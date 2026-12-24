@@ -208,3 +208,7 @@ The module `storage` (need `storage`, `bindings_storage.go`) reads and writes th
 - `db.from("<skill>")` reads the databases of another skill. It needs `db:read:<skill>`, which the owner approves; no wildcard and no other need covers it, and it never creates a file.
 - A page is `pages/<name>.mdx` or `.tsx`. A page over several skills belongs to a workflow (`workflows/<name>/pages/`) that declares the others in `reads`. `testPage(page)` draws one in a test and checks it like the server does.
 - `widget-fit.gen.js` is the kit's own measuring of a widget (`scripts/widget-fit.ts`, made by `make gen`). `testWidget(widget)` runs it in a test for every declared size and fails on text that does not fit.
+
+## Callers from outside
+
+`CallerService` and `CallerVisitor` (`outside.go`, DECISIONS 277) may call only what their `Caller.List` names; without a list they are refused, whatever `Allow` says. Each entry holds the rights the owner accepted, and a function that has more answers `ErrNewRights`. They never run drafts, never get codes, notifications or the shell (`NeverOutside`), and may wait for calls but not for texts or letters. A sign-in needs the risk `signsIn` and the owner's answer in every run, also inside `ask.harmless`. `Offer` gives an approved function as an entry for such a list.

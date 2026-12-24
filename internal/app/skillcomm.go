@@ -215,6 +215,9 @@ func (s skillSMS) List(ctx context.Context, c skills.CommCaller, number string, 
 			return nil, smsErr(err)
 		}
 		for _, m := range d.Messages {
+			if c.Outside && m.Code != "" {
+				continue
+			}
 			from, to := t.Peer, own
 			if m.Direction == "out" {
 				from, to = own, t.Peer

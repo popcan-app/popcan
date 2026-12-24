@@ -53,7 +53,12 @@ func (g sendGate) Pass(ctx context.Context, m sendlimits.Message) (sendlimits.Pa
 	kept := inRun && !run.Draft
 	waits := kept && skills.Untouched(ctx)
 	caller := asks.Caller{Key: "skill:" + run.Skill, Label: "Skill " + run.Skill, Run: run.ID, After: run.After, Chat: chatref.Chat(ctx), Unattended: true}
-	req := asks.Request{Kind: asks.KindConfirm, Action: "send " + m.Channel + "\n" + m.Key, Title: m.Title, Body: m.Body, Details: m.Details, Once: true, Task: p.Task}
+	task := p.Task
+	if inRun && skills.Outside(run.Caller) {
+		// A list counts like a task and is none the owner could open.
+		task, caller.Label = "", caller.Label+g.a.forWhom(ctx, run.ID)
+	}
+	req := asks.Request{Kind: asks.KindConfirm, Action: "send " + m.Channel + "\n" + m.Key, Title: m.Title, Body: m.Body, Details: m.Details, Once: true, Task: task}
 	if kept {
 		if t, ok := g.a.Surfaces.Asks.Answered(ctx, caller, req); ok {
 			return p, sendAnswer(t)

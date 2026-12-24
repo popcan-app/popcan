@@ -128,6 +128,9 @@ type Caller struct {
 	Allow func(need string) bool
 	// Unattended runs have no person at the other end.
 	Unattended bool
+	// List holds every function a caller from outside (Outside) may run, by ref, with the rights accepted for it. For
+	// such a caller a missing list is an empty one; the others have no list.
+	List map[string]FunctionRights
 }
 
 func (c Caller) owner() bool { return c.Kind == "owner" }
@@ -871,6 +874,9 @@ func (s *Service) authorize(ctx context.Context, c Caller, slug, name string) (G
 	if err := s.notRenaming(); err != nil {
 		return Grant{}, err
 	}
+	if !c.listed(slug, name) {
+		return Grant{}, ErrDenied
+	}
 	sk, err := s.Get(ctx, slug)
 	if errors.Is(err, ErrNotFound) {
 		if _, _, err := s.repo.Files(slug, ""); err == nil {
@@ -914,6 +920,9 @@ func (s *Service) authorize(ctx context.Context, c Caller, slug, name string) (G
 		}
 	}
 	g.Needs, g.Hosts = fn.Needs, decodeList(a.Hosts)
+	if err := c.accepts(slug, g); err != nil {
+		return Grant{}, err
+	}
 	return g, nil
 }
 
@@ -929,6 +938,9 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		g     Grant
 		files scripthost.Files
 	)
+	if Outside(c.Kind) && h.Draft {
+		return nil, ErrDenied
+	}
 	if h.Draft {
 		g, files, err = s.draftGrant(ctx, c, slug, name)
 	} else {
@@ -992,10 +1004,15 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 		s.dryWrites(mods, slug)
 	}
 	st := s.newRun(ctx, g, ref, h, params)
+	st.signsInAsked = Outside(c.Kind)
+	st.risky = st.risky || st.signsInAsked && st.has(riskSignsIn)
 	mods["signin"] = signInModule(s.deps.SignIns, SignInCaller{Skill: slug, Run: h.RunID, After: h.ResumeOf, Draft: h.Draft, Codes: has(g.Needs, "codes")}, signInScope{
 		apps: runApps(g.Skill.Meta, g.Needs), hosts: g.Hosts, profile: h.Profile, card: st.card,
 		slot: func(ctx context.Context, key string) (declare.DeclaredSlot, error) { return s.slotFor(ctx, slug, key) },
 	}, h.Display)
+	if Outside(c.Kind) && !st.has(riskSignsIn) {
+		mods["signin"] = closeSignIn(mods["signin"])
+	}
 	mods["ask"] = st.askModule()
 	mods["hooks"] = s.hooksModule(slug, runApps(g.Skill.Meta, g.Needs), s.now())
 	mods["task"] = s.snapshotModule(slug, name, h)

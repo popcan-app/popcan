@@ -162,7 +162,7 @@ func (st *runState) gate(ctx context.Context) error {
 	if st.has(riskPays) {
 		r.Kind, r.Text = AskPay, "The skill does not say how much it pays. Your answer covers this whole run."
 	} else {
-		r.Text = "This run " + strings.Join(st.risk, " and ") + " something."
+		r.Text = runDoes(st.risk)
 	}
 	if r.Title == "" {
 		r.Title = "Run " + st.ref
@@ -178,6 +178,17 @@ func (st *runState) gate(ctx context.Context) error {
 	st.open = true
 	st.mu.Unlock()
 	return nil
+}
+
+func runDoes(risk []string) string {
+	var does []string
+	if some := slices.DeleteFunc(slices.Clone(risk), func(r string) bool { return r == riskSignsIn }); len(some) > 0 {
+		does = append(does, strings.Join(some, " and ")+" something")
+	}
+	if slices.Contains(risk, riskSignsIn) {
+		does = append(does, "signs in")
+	}
+	return "This run " + strings.Join(does, " and ") + "."
 }
 
 // enter asks for the apps of the run whose rule says to ask first, before anything of the run happened.

@@ -215,6 +215,8 @@ func runUser(wk string, r runs.Running) apphistory.Who {
 		by = apphistory.StartedHook
 	case by == "token":
 		by = apphistory.StartedClient
+	case skills.Outside(by):
+		by, r.Task = apphistory.StartedClient, ""
 	}
 	return apphistory.Who{Kind: apphistory.KindSkill, Actor: r.Skill, Label: r.Skill, Work: wk, Task: r.Task, Run: r.ID, StartedBy: by}
 }

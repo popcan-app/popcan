@@ -94,6 +94,11 @@ func (s skillAsks) Enter(ctx context.Context, c skills.AskCaller, app string) er
 func (s skillAsks) Request(ctx context.Context, c skills.AskCaller, r skills.AskRequest) (json.RawMessage, error) {
 	caller := s.caller(ctx, c)
 	caller.OnlyOwner = caller.OnlyOwner || r.OnlyOwner
+	if who := s.a.forWhom(ctx, c.Run); who != "" {
+		// Only what does nothing but send may follow the owner's switches: its daily limit holds it.
+		caller.Label += who
+		caller.OnlyOwner = caller.OnlyOwner || r.Kind != skills.AskConfirm || len(r.Risk) != 1 || r.Risk[0] != "sends"
+	}
 	req := asks.Request{Kind: r.Kind, Action: r.Action, Step: r.Step, Title: r.Title, Body: r.Text, Details: r.Details, Fields: r.Fields, To: r.Payment.To, Apps: r.Apps, Acts: asks.ActsOf(r.Risk)}
 	if r.Payment.Amount != "" {
 		n, ok := askform.Amount(r.Payment.Amount)
@@ -133,6 +138,18 @@ func (a *App) steered(ctx context.Context, run string) bool {
 	}
 	r, err := a.Agents.Runs.Get(ctx, run)
 	return err != nil || agent.ForClient(r.CallerKind, r.CallerID) || r.CallerKind == "agent" && r.Event != ""
+}
+
+// forWhom names the caller from outside that a run works for, or nothing.
+func (a *App) forWhom(ctx context.Context, run string) string {
+	if run == "" || a.Agents.Runs == nil {
+		return ""
+	}
+	r, err := a.Agents.Runs.Get(ctx, run)
+	if err != nil || !skills.Outside(r.CallerKind) {
+		return ""
+	}
+	return " for " + cmp.Or(r.Caller, r.CallerKind)
 }
 
 type ownerAsk struct {

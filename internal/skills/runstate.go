@@ -179,6 +179,8 @@ type runState struct {
 	// source marks the run of a source; failing are the addresses, servers and modules it asked whose latest answer was an outage.
 	source  bool
 	failing map[string]string
+	// signsInAsked makes every sign-in a step the owner agrees to, as for callers from outside.
+	signsInAsked bool
 }
 
 func (s *Service) newRun(ctx context.Context, g Grant, ref string, h Hooks, params json.RawMessage) *runState {
@@ -229,6 +231,7 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 			module, fn := mod, name
 			// What these send is never harmless, whatever the skill says.
 			sends := mod == "mail" || mod == "sms"
+			harmful := sends || mod == "signin" && st.signsInAsked
 			f.Call = func(ctx context.Context, a []any) (any, error) {
 				if sends && mutates {
 					st.sendMu.Lock()
@@ -244,7 +247,7 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 					return nil, ErrWaiting
 				}
 				alone, mine := false, 0
-				if mutates && st.risky && (st.harmless == 0 || sends) {
+				if mutates && st.risky && (st.harmless == 0 || harmful) {
 					if st.dry {
 						st.stopped = st.where(full)
 						st.mu.Unlock()

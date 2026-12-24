@@ -45,6 +45,8 @@ type CommCaller struct {
 	ID    string
 	// Event names the message a hook started the run on, as kind:id.
 	Event string
+	// Outside callers never read a message with a one-time code.
+	Outside bool
 }
 
 type MailQuery struct {
@@ -144,7 +146,7 @@ func commCaller(ctx context.Context, slug string) CommCaller {
 	if id == "" {
 		id = "skill:" + slug
 	}
-	return CommCaller{ID: textcap.Line(id, 64), Event: ri.event}
+	return CommCaller{ID: textcap.Line(id, 64), Event: ri.event, Outside: Outside(ri.caller.Kind)}
 }
 
 func commErr(err error) error {
