@@ -358,6 +358,11 @@ func (c *liveCall) recorder() *recorder {
 
 func (s *Service) startRecording(ctx context.Context, c *liveCall) {
 	apart := s.transcribing(ctx)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c.isOver() {
+		return
+	}
 	c.legMu.Lock()
 	if c.rec == nil {
 		c.rec = s.newRecorder(c.id, "recording", MaxRecording, apart)

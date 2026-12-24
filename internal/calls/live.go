@@ -479,6 +479,9 @@ wait:
 	s.update(c, func() {
 		c.status, c.by, c.answered, c.joining = "active", "panel", s.now(), nil
 	})
+	if isDone(c.declined) {
+		c.end()
+	}
 	s.bridge(ctx, c, far, near)
 }
 

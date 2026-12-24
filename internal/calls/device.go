@@ -457,7 +457,7 @@ func (s *Service) sayFrom(ctx context.Context, k *deviceConn, m wire.Say) {
 	code := s.may(k.key, s.live[m.Call], wire.DoSay)
 	s.mu.Unlock()
 	if code == "" {
-		switch err := s.Say(ctx, m.Call, m.Text); {
+		switch err := s.say(ctx, m.Call, m.Text, k.key); {
 		case err == nil:
 			k.ok(m.Req)
 			return
@@ -467,6 +467,8 @@ func (s *Service) sayFrom(ctx context.Context, k *deviceConn, m wire.Say) {
 			code = wire.CodeConsent
 		case errors.Is(err, ErrNotFound):
 			code = wire.CodeGone
+		case errors.Is(err, ErrBusy):
+			code = wire.CodeTaken
 		default:
 			code = wire.CodeFailed
 		}
@@ -613,7 +615,7 @@ func (s *Service) connect(ctx context.Context, k *deviceConn, req int64, c *live
 		select {
 		case <-leg.Ready():
 			if !isDone(leg.Done()) && !isDone(sg.cancel) {
-				code = s.connected(ctx, k, req, c, leg, act)
+				code = s.connected(ctx, k, req, c, leg, act, sg)
 			}
 		case <-leg.Done():
 		case <-sg.late:
@@ -629,11 +631,19 @@ func (s *Service) connect(ctx context.Context, k *deviceConn, req int64, c *live
 	}()
 }
 
-func (s *Service) connected(ctx context.Context, k *deviceConn, req int64, c *liveCall, leg voice.PanelLeg, act wire.Action) wire.ErrorCode {
+func (s *Service) connected(ctx context.Context, k *deviceConn, req int64, c *liveCall, leg voice.PanelLeg, act wire.Action, sg *sounding) wire.ErrorCode {
 	s.mu.Lock()
+	if s.sounds[k.key] != sg {
+		s.mu.Unlock()
+		return wire.CodeSound
+	}
 	if code := s.mayConnect(k.key, c, act); code != "" {
 		s.mu.Unlock()
 		return code
+	}
+	if s.occupied(k.key, c.id) {
+		s.mu.Unlock()
+		return wire.CodeBusy
 	}
 	k.ok(req)
 	if act == wire.DoListen {

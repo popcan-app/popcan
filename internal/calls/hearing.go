@@ -75,7 +75,10 @@ func (q *said) take(n int) []int16 {
 }
 
 // Say reads text aloud into a live call, on the owner's side: the other side hears it as if the owner spoke.
-func (s *Service) Say(ctx context.Context, id, text string) error {
+func (s *Service) Say(ctx context.Context, id, text string) error { return s.say(ctx, id, text, "") }
+
+// say is Say for one device, which must still have the call when its text is ready.
+func (s *Service) say(ctx context.Context, id, text, device string) error {
 	if text == "" || utf8.RuneCountInString(text) > MaxSay {
 		return ErrInvalid
 	}
@@ -95,6 +98,14 @@ func (s *Service) Say(ctx context.Context, id, text string) error {
 	pcm, err := sp.SpeakPCM(ctx, text, audio.SampleRate)
 	if err != nil {
 		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case c.isOver():
+		return ErrNotFound
+	case device != "" && c.holder.device != device:
+		return ErrBusy
 	}
 	c.said.add(pcm)
 	return nil
@@ -119,6 +130,9 @@ func (s *Service) caption(c *liveCall, text, code string) {
 	m := wire.Caption{Call: c.id, Text: textcap.Line(text, wire.MaxCaption), Code: wire.CaptionCode(code)}
 	if code != "" && !slices.Contains(wire.CaptionCodes(), m.Code) {
 		m.Code = wire.CaptionFailed
+	}
+	if m.Text == "" && m.Code == "" {
+		return
 	}
 	s.mu.Lock()
 	ps := make([]*Panel, 0, len(s.panels))
