@@ -12,6 +12,7 @@ import {
   toCell,
   toRows,
   uploadUrl,
+  toApprove,
 } from "./agentdata-model"
 
 test("cells decode blobs and never pass objects through", () => {
@@ -117,4 +118,10 @@ test("upload responses are parsed defensively", () => {
   expect(parseUploaded('{"name":1,"size":4}')).toBeUndefined()
   expect(needsApproval(403)).toBe(true)
   expect(needsApproval(422)).toBe(false)
+})
+
+test("only the statement in the editor can be approved", () => {
+  expect(toApprove("DELETE FROM a", "DELETE FROM a")).toBe("DELETE FROM a")
+  expect(toApprove("DELETE FROM a", "SELECT 1")).toBeUndefined()
+  expect(toApprove(undefined, "")).toBeUndefined()
 })

@@ -55,6 +55,7 @@ import {
   ownerKey,
   ownerName,
   resultColumns,
+  toApprove,
   toRows,
   type Group,
 } from "./agentdata-model"
@@ -275,13 +276,18 @@ function SqlView({ owner, file, onChanged }: { owner: OwnerInfo; file: string; o
     truncated: boolean
   }>()
   const [history, setHistory] = useState<string[]>([])
-  const [pending, setPending] = useState<string>()
+  const [refused, setRefused] = useState<string>()
+  const pending = toApprove(refused, query)
   const [changed, setChanged] = useState<number>()
+  const edit = (sql: string) => {
+    setQuery(sql)
+    setRefused(undefined)
+  }
   const remember = (sql: string) => setHistory((h) => [sql, ...h.filter((x) => x !== sql)].slice(0, 20))
   const run = (sql: string) => {
     setRunning(true)
     setError(undefined)
-    setPending(undefined)
+    setRefused(undefined)
     setChanged(undefined)
     const started = performance.now()
     agentdataQuery({ ...owner.owner, file }, { sql })
@@ -291,16 +297,16 @@ function SqlView({ owner, file, onChanged }: { owner: OwnerInfo; file: string; o
       })
       .catch((err: unknown) => {
         setResult(undefined)
-        if (needsApproval(err instanceof ApiError ? err.status : undefined)) setPending(sql)
+        if (needsApproval(err instanceof ApiError ? err.status : undefined)) setRefused(sql)
         else setError(errText(err))
       })
       .finally(() => setRunning(false))
   }
   const approve = () => {
-    if (!pending) return
+    if (!pending || running) return
     const sql = pending
     setRunning(true)
-    setPending(undefined)
+    setRefused(undefined)
     agentdataExec({ ...owner.owner, file }, { sql })
       .then((r) => {
         setChanged(r.rowsAffected)
@@ -315,13 +321,13 @@ function SqlView({ owner, file, onChanged }: { owner: OwnerInfo; file: string; o
       <SqlConsole
         {...kitProps.sqlConsole}
         query={query}
-        onQueryChange={setQuery}
+        onQueryChange={edit}
         onRun={run}
         running={running}
         error={error}
         note={t("agent.data.sql.note")}
         history={history}
-        onHistorySelect={setQuery}
+        onHistorySelect={edit}
         maxQueryLength={100_000}
         result={
           result ? { rowCount: result.rows.length, durationMs: result.ms, truncated: result.truncated } : undefined
@@ -333,6 +339,12 @@ function SqlView({ owner, file, onChanged }: { owner: OwnerInfo; file: string; o
           className="squircle flex min-w-0 flex-wrap items-center gap-2.5 rounded-lg bg-warn-soft px-3 py-2 text-sm"
         >
           <span className="min-w-0 flex-1">{t("agentdata.approve.text")}</span>
+          <pre
+            dir="ltr"
+            className="order-last max-h-60 w-full min-w-0 overflow-auto font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]"
+          >
+            {pending}
+          </pre>
           <Button variant="primary" onClick={approve}>
             {t("agentdata.approve.run")}
           </Button>

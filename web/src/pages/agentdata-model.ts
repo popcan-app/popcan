@@ -94,6 +94,11 @@ export function needsApproval(status: number | undefined): boolean {
   return status === 403
 }
 
+/** The refused statement the owner may approve: only while it is the one in the editor. */
+export function toApprove(refused: string | undefined, shown: string): string | undefined {
+  return refused === shown ? refused : undefined
+}
+
 export function ownerName(o: OwnerInfo, tasks: readonly Task[] | undefined, uploads = "upload"): string {
   if (o.owner.kind === "upload") return uploads
   if (o.owner.kind === "task") return tasks?.find((t) => t.id === o.owner.id)?.name ?? o.owner.id
