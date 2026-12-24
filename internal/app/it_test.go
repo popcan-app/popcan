@@ -224,10 +224,10 @@ func TestITDeviceScreens(t *testing.T) {
 		var p deviceapi.AppPermissions
 		for _, want := range []string{"deny", "use"} {
 			s.ok(t, http.MethodPut, app+"/permissions/camera", `{"level":"`+want+`"}`, nil)
-			s.ok(t, http.MethodGet, app+"/permissions", "", &p)
-			if got := level(p, "camera"); got != want {
-				t.Errorf("camera is %s, want %s", got, want)
-			}
+			eventually(t, "camera is "+want+", also after the phone applied the policy", 30*time.Second, func() bool {
+				s.ok(t, http.MethodGet, app+"/permissions", "", &p)
+				return level(p, "camera") == want
+			})
 		}
 		var size deviceapi.AppSize
 		s.ok(t, http.MethodGet, app+"/size", "", &size)
