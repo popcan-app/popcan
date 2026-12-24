@@ -5,6 +5,7 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { App } from "./app"
 import { Announcements } from "./shell/announcer"
+import { PageBoundary } from "./shell/failures"
 import { applyInitialLook } from "./lib/look"
 
 registerCorners()
@@ -16,7 +17,9 @@ if (root) {
     <StrictMode>
       <MotionProvider>
         <Announcements>
-          <App />
+          <PageBoundary>
+            <App />
+          </PageBoundary>
         </Announcements>
       </MotionProvider>
     </StrictMode>,

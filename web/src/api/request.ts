@@ -26,6 +26,16 @@ function fieldProblems(raw: unknown): FieldProblem[] {
   })
 }
 
+const refused = new Set<() => void>()
+
+/** Hears of every answer that says the sign-in is over or was refused. */
+export function onRefused(listener: () => void): () => void {
+  refused.add(listener)
+  return () => {
+    refused.delete(listener)
+  }
+}
+
 export interface RequestOptions {
   signal?: AbortSignal
 }
@@ -69,6 +79,7 @@ export async function request<T>(
     } catch {
       // the body was not JSON
     }
+    if (res.status === 401) for (const l of refused) l()
     throw new ApiError(res.status, detail, errors, problem)
   }
   if (res.status === 204) return undefined as T

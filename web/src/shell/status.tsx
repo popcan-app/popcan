@@ -1,15 +1,27 @@
 import { MotionProvider } from "@popcan/ui/motion"
 import { createContext, use, useEffect, type ReactNode } from "react"
 import { shellStatus, type Status } from "../api/api.gen"
+import { ApiError } from "../api/request"
 import { syncLook } from "../lib/look"
 import { applyPrefs, kitReducedMotion, readLastPage, rememberPage, startPath, type Prefs } from "../lib/prefs"
 import { navigate, useLocation } from "../lib/router"
 import { useQuery, type Query } from "../lib/use-query"
 
+const POLL_MS = 5_000
+const POLL_TIMEOUT_MS = 10_000
+
+export type Connection = "connecting" | "connected" | "lost"
+
+/** Whether the server still answers: one that refuses a request is there, one that breaks or stays silent is not. */
+export function connectionOf(q: Pick<Query<unknown>, "data" | "error">): Connection {
+  if (q.error && !(q.error instanceof ApiError && q.error.status < 500)) return "lost"
+  return q.data === undefined ? "connecting" : "connected"
+}
+
 const StatusContext = createContext<Query<Status> | null>(null)
 
 export function StatusProvider({ children }: { children: ReactNode }) {
-  const q = useQuery("shell", () => shellStatus(), 5000)
+  const q = useQuery("shell", () => shellStatus({ signal: AbortSignal.timeout(POLL_TIMEOUT_MS) }), POLL_MS)
   return (
     <StatusContext value={q}>
       <LookSync look={q.data?.look} />

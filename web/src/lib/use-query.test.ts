@@ -28,3 +28,9 @@ test("an error keeps what was there and goes with the next answer", () => {
   expect(failed.error?.message).toBe("down")
   expect(landed(failed, "a", 3, ok("two")).error).toBeUndefined()
 })
+
+test("a failure keeps the time of the answer that still shows", () => {
+  const had = landed(start, "a", 1, { data: "one", updated: 1000 })
+  expect(landed(had, "a", 2, bad("down")).updated).toBe(1000)
+  expect(landed(had, "a", 3, { data: "two", updated: 2000 }).updated).toBe(2000)
+})

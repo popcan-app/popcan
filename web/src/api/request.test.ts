@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { ApiError, request } from "./request"
+import { ApiError, onRefused, request } from "./request"
 
 const realFetch = globalThis.fetch
 afterEach(() => {
@@ -41,4 +41,17 @@ test("a failed request keeps the problem body", async () => {
   const body = { detail: "does not compile", problems: [{ id: "p1" }] }
   expect((await failure(JSON.stringify(body))).body).toEqual(body)
   expect((await failure("null", 502)).status).toBe(502)
+})
+
+test("only an answer that refuses the sign-in is heard, and not after listening stopped", async () => {
+  let heard = 0
+  const stop = onRefused(() => heard++)
+  expect((await failure("{}", 401)).status).toBe(401)
+  expect(heard).toBe(1)
+  await failure("{}", 403)
+  await failure("{}", 500)
+  expect(heard).toBe(1)
+  stop()
+  await failure("{}", 401)
+  expect(heard).toBe(1)
 })

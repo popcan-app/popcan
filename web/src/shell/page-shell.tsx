@@ -23,15 +23,16 @@ import {
 } from "@popcan/ui"
 import { Cylinder, Search } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { settingsPut, type Run } from "../api/api.gen"
+import { settingsPut, type Run, type Status } from "../api/api.gen"
 import { t } from "../i18n"
 import { useDocumentTitle } from "../lib/document-title"
+import { clock } from "../lib/format"
 import { sidebarWidth as prefSidebarWidth } from "../lib/prefs"
 import { navigate } from "../lib/router"
 import { useDebounced } from "../lib/use-debounced"
 import { openCommandPalette } from "./commands"
 import { SECTION_GROUPS, sectionOf, type Section, type SectionId } from "./sections"
-import { useShellStatus } from "./status"
+import { connectionOf, useShellStatus, type Connection } from "./status"
 import { kitProps } from "../i18n/kit.gen"
 
 export interface PageShellProps {
@@ -78,6 +79,14 @@ function Navigation({ current, counts }: { current: SectionId; counts: Record<st
       ))}
     </SourceList>
   )
+}
+
+const CONNECTION_DOT = { connecting: "off", connected: "ok", lost: "error" } as const
+
+export function connectionText(connection: Connection, st: Status | undefined, updated: number | undefined): string {
+  if (connection === "connecting") return t("shell.status.connecting")
+  if (connection === "connected") return t("shell.status.connected", { host: st?.serverName || st?.host || "…" })
+  return updated ? t("shell.status.lostAt", { time: clock(updated / 1000) }) : t("shell.status.lost")
 }
 
 function runIcon(run: Run) {
@@ -164,7 +173,9 @@ export function PageShell({
   activity = true,
   children,
 }: PageShellProps) {
-  const st = useShellStatus().data
+  const shell = useShellStatus()
+  const st = shell.data
+  const connection = connectionOf(shell)
   const [dragged, setDragged] = useState<number | null>(null)
   const sidebarWidth = dragged ?? prefSidebarWidth(st?.prefs)
   const [inspectorWidth, setInspectorWidth] = useState(300)
@@ -211,8 +222,8 @@ export function PageShell({
   )
   const statusBar = (
     <StatusBar {...kitProps.statusBar}>
-      <StatusBarItem icon={<StatusDot status={st ? "ok" : "off"} label={null} />}>
-        {t("shell.status.connected", { host: st?.serverName || st?.host || "…" })}
+      <StatusBarItem role="status" icon={<StatusDot status={CONNECTION_DOT[connection]} label={null} />}>
+        {connectionText(connection, st, shell.updated)}
       </StatusBarItem>
       <StatusBarItem className="tabular-nums">
         {t("shell.status.devices", { running: st?.running ? 1 : 0 })}

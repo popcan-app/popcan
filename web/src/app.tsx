@@ -1,6 +1,7 @@
 import { Empty } from "@popcan/ui"
-import { lazy, Suspense, useEffect } from "react"
+import { lazy, Suspense, useEffect, type ReactNode } from "react"
 import { agreementsGet, sessionState } from "./api/api.gen"
+import { onRefused } from "./api/request"
 import { AgreementsGate } from "./auth/agreements"
 import { SetupOrRecover, SignIn } from "./auth/screens"
 import { t } from "./i18n"
@@ -14,6 +15,7 @@ import { ROUTES } from "./routes"
 import { SessionEndWarning } from "./shell/session-end"
 import { AlertsLayer } from "./shell/alerts"
 import { Commands } from "./shell/commands"
+import { PageBoundary, Unreachable } from "./shell/failures"
 import { PhoneProvider } from "./shell/phone"
 import { StatusProvider } from "./shell/status"
 
@@ -25,6 +27,14 @@ function Loading() {
     <main aria-busy className="grid h-dvh place-items-center text-sm text-muted-foreground">
       {t("app.loading")}
     </main>
+  )
+}
+
+function LazyPage({ children }: { children: ReactNode }) {
+  return (
+    <PageBoundary>
+      <Suspense fallback={<Loading />}>{children}</Suspense>
+    </PageBoundary>
   )
 }
 
@@ -40,9 +50,9 @@ function Router() {
     if (m) {
       const Page = r.page
       return (
-        <Suspense fallback={<Loading />}>
+        <LazyPage key={r.section}>
           <Page match={m} />
-        </Suspense>
+        </LazyPage>
       )
     }
   }
@@ -56,6 +66,8 @@ function Router() {
 export function App() {
   const location = useLocation()
   const s = useQuery("session", () => sessionState())
+  const { reload } = s
+  useEffect(() => onRefused(reload), [reload])
   const signedIn = s.data?.signedIn === true
   const agreements = useQuery(`agreements:gate:${signedIn}`, () =>
     signedIn ? agreementsGet() : Promise.resolve(undefined),
@@ -75,11 +87,11 @@ export function App() {
   )
   if (helpToken)
     return (
-      <Suspense fallback={<Loading />}>
+      <LazyPage>
         <HelperPage token={helpToken} />
-      </Suspense>
+      </LazyPage>
     )
-  if (!s.data) return <Loading />
+  if (!s.data) return s.error ? <Unreachable onRetry={s.reload} /> : <Loading />
   if (path === "/setup" || path === "/recover") {
     return (
       <main>
@@ -102,9 +114,9 @@ export function App() {
     )
   if (path === MCP_SIGN_IN_PATH)
     return (
-      <Suspense fallback={<Loading />}>
+      <LazyPage>
         <McpSignInPage />
-      </Suspense>
+      </LazyPage>
     )
   return (
     <StatusProvider>

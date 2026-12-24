@@ -742,6 +742,7 @@ export type MessageKey =
   | "agreements.storeV1.does"
   | "agreements.storeV1.note"
   | "agreements.storeV1.sends"
+  | "app.copyFailed"
   | "app.error"
   | "app.external.mail.description"
   | "app.external.mail.subtitle"
@@ -752,6 +753,9 @@ export type MessageKey =
   | "app.loadMore"
   | "app.loading"
   | "app.notFound"
+  | "app.pageFailed.reload"
+  | "app.pageFailed.text"
+  | "app.pageFailed.title"
   | "app.planned"
   | "app.reauth.confirm"
   | "app.reauth.description"
@@ -760,6 +764,8 @@ export type MessageKey =
   | "app.reauth.title"
   | "app.todoExternal"
   | "app.unavailable"
+  | "app.unreachable.text"
+  | "app.unreachable.title"
   | "approvals.auto.description"
   | "approvals.auto.label"
   | "approvals.auto.warning"
@@ -4255,8 +4261,11 @@ export type MessageKey =
   | "shell.sidebar.tagline"
   | "shell.status.agents"
   | "shell.status.connected"
+  | "shell.status.connecting"
   | "shell.status.devices"
   | "shell.status.free"
+  | "shell.status.lost"
+  | "shell.status.lostAt"
   | "shell.update.portal.title"
   | "signin.below"
   | "signin.gone.description"
@@ -7774,6 +7783,7 @@ export interface MessageArgs {
   "shell.status.connected": { host: string | number }
   "shell.status.devices": { running: "0" | (string & {}) }
   "shell.status.free": { size: number }
+  "shell.status.lostAt": { time: string | number }
   "shell.update.portal.title": { version: string | number }
   "skills.bottom.typeCheck": { time: string | number }
   "skills.editor.source": { file: string | number }
