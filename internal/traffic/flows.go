@@ -8,8 +8,10 @@ import (
 )
 
 const (
-	RingSize = 2000
-	BodyCap  = 256 * 1024
+	RingSize  = 2000
+	RingBytes = 64 << 20
+	BodyCap   = 256 * 1024
+	flowCost  = 1 << 10
 )
 
 type Flow struct {
@@ -49,11 +51,12 @@ type FlowFilter struct {
 	Limit   int
 }
 
+// Ring keeps the newest flows, at most size of them and RingBytes of what they hold.
 type Ring struct {
 	mu   sync.Mutex
+	size int
+	held int
 	buf  []Flow
-	next int
-	full bool
 	seq  uint64
 	subs map[int]chan Flow
 	sid  int
@@ -83,7 +86,7 @@ func NewRing(size int) *Ring {
 	if size <= 0 {
 		size = RingSize
 	}
-	return &Ring{buf: make([]Flow, size), subs: map[int]chan Flow{}}
+	return &Ring{size: size, subs: map[int]chan Flow{}}
 }
 
 var redact = map[string]bool{"authorization": true, "cookie": true, "set-cookie": true, "proxy-authorization": true, "x-api-key": true}
@@ -104,9 +107,19 @@ func clean(h map[string]string) map[string]string {
 
 func capBody(b []byte) ([]byte, bool) {
 	if len(b) <= BodyCap {
-		return b, false
+		return slices.Clone(b), false
 	}
-	return b[:BodyCap], true
+	return slices.Clone(b[:BodyCap]), true
+}
+
+func weigh(f Flow) int {
+	n := flowCost + len(f.URL) + len(f.Host) + cap(f.ReqBody) + cap(f.RespBody)
+	for _, h := range []map[string]string{f.ReqHead, f.RespHead} {
+		for k, v := range h {
+			n += len(k) + len(v)
+		}
+	}
+	return n
 }
 
 func (r *Ring) Add(f Flow) uint64 {
@@ -119,10 +132,12 @@ func (r *Ring) Add(f Flow) uint64 {
 	defer r.mu.Unlock()
 	r.seq++
 	f.ID = r.seq
-	r.buf[r.next] = f
-	r.next = (r.next + 1) % len(r.buf)
-	if r.next == 0 {
-		r.full = true
+	r.buf = append(r.buf, f)
+	r.held += weigh(f)
+	for len(r.buf) > r.size || r.held > RingBytes && len(r.buf) > 1 {
+		r.held -= weigh(r.buf[0])
+		r.buf[0] = Flow{}
+		r.buf = r.buf[1:]
 	}
 	for _, ch := range r.subs {
 		select {
@@ -133,22 +148,13 @@ func (r *Ring) Add(f Flow) uint64 {
 	return f.ID
 }
 
-func (r *Ring) all() []Flow {
-	if !r.full {
-		return r.buf[:r.next]
-	}
-	out := make([]Flow, 0, len(r.buf))
-	out = append(out, r.buf[r.next:]...)
-	return append(out, r.buf[:r.next]...)
-}
-
 func (r *Ring) List(f FlowFilter) []Flow {
 	if f.Limit <= 0 || f.Limit > 500 {
 		f.Limit = 200
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	src := r.all()
+	src := r.buf
 	out := []Flow{}
 	for i := len(src) - 1; i >= 0 && len(out) < f.Limit; i-- {
 		x := src[i]
@@ -185,7 +191,7 @@ func (r *Ring) OfWork(work string, after uint64, limit int) []Flow {
 func (r *Ring) ofWork(work string, after uint64, limit int) ([]Flow, func(Flow) Flow) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	src := r.all()
+	src := r.buf
 	var out []Flow
 	for i := len(src) - 1; i >= 0 && src[i].ID > after; i-- {
 		if src[i].Work == work {
@@ -212,7 +218,7 @@ func (f FlowFilter) exitMatches(x Flow) bool {
 func (r *Ring) Get(id uint64) (Flow, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, x := range r.all() {
+	for _, x := range r.buf {
 		if x.ID == id {
 			return x, true
 		}
@@ -229,9 +235,7 @@ func (r *Ring) Clear() {
 		r.buf[i].URL = ""
 		r.buf[i].ID = 0
 	}
-	r.buf = make([]Flow, len(r.buf))
-	r.next = 0
-	r.full = false
+	r.buf, r.held = nil, 0
 }
 
 func (r *Ring) Subscribe() (<-chan Flow, func()) {
