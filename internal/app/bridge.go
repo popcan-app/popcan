@@ -37,6 +37,7 @@ type bridge struct {
 	now     func() time.Time
 	mu      sync.Mutex
 	watched bool
+	calls   map[string]bool
 }
 
 func (a *App) wireBridge(ctx context.Context) {
@@ -130,9 +131,15 @@ func (b *bridge) event(ctx context.Context, ev deviceapi.Event) {
 		}
 		if stays(n) {
 			if n.Category == "call" {
-				b.a.Surfaces.Inbox.Removed(ctx, n.Key)
+				b.ended(ctx, n.Key)
 			}
 			return
+		}
+		if n.Category == "call" {
+			if b.calls == nil {
+				b.calls = map[string]bool{}
+			}
+			b.calls[n.Key] = true
 		}
 		b.post(ctx, n, true)
 	case removedReason:
@@ -140,10 +147,19 @@ func (b *bridge) event(ctx context.Context, ev deviceapi.Event) {
 			if b.a.alerts != nil {
 				b.a.alerts.removed(key)
 			}
-			b.a.Surfaces.Inbox.Removed(ctx, key)
+			b.ended(ctx, key)
 		}
 	case fleet.EventReconnected, deviceapi.EventDeviceReady, deviceapi.EventNotificationReady:
 		b.resync(ctx)
+	}
+}
+
+// ended closes the item of a notification. A call that rings again with the same words is another call.
+func (b *bridge) ended(ctx context.Context, key string) {
+	b.a.Surfaces.Inbox.Removed(ctx, key)
+	if b.calls[key] {
+		delete(b.calls, key)
+		b.a.Surfaces.Inbox.MarkSeen(ctx, key, []byte{})
 	}
 }
 

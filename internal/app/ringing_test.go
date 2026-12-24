@@ -6,7 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/hooks"
+	"github.com/popcan-app/popcan/internal/tasks"
 )
 
 func TestAnIncomingCallReachesTheInboxThoughItIsOngoing(t *testing.T) {
@@ -50,5 +53,47 @@ func TestAnIncomingCallReachesTheInboxThoughItIsOngoing(t *testing.T) {
 		if it.Body != "Incoming call" || !it.Stale {
 			t.Fatalf("an answered call still waits: %+v", it)
 		}
+	}
+}
+
+func TestTheSameCallerAgainIsAnotherCall(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	ctx := t.Context()
+	f := &hooks.Filter{On: hooks.Notification, App: shopApp}
+	task, err := e.a.Agents.Tasks.Create(ctx, auth.Principal{Kind: "owner"}, tasks.Input{Name: "Calls", Kind: tasks.KindAgent, Enabled: true, Prompt: "Note it", Hook: f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &bridge{a: e.a, now: time.Now}
+	at := time.Now().Add(-time.Minute).UnixMilli()
+	send := func(name string, v any) {
+		data, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.event(ctx, deviceapi.Event{Name: name, Data: data})
+	}
+	ring := func(after int64) {
+		n := shopNotice("call", "Ann", "Incoming call")
+		n.Category, n.Ongoing, n.FullScreen, n.PostTime = "call", true, true, at+after
+		send("notification.posted", n)
+	}
+	ring(0)
+	ring(1000)
+	if got := e.taken(task.ID); len(got) != 1 {
+		t.Fatalf("%d events for one call", len(got))
+	}
+	talking := shopNotice("call", "Ann", "Ongoing call")
+	talking.Category, talking.Ongoing = "call", true
+	send("notification.posted", talking)
+	ring(2000)
+	if got := e.taken(task.ID); len(got) != 2 {
+		t.Fatalf("%d events after a call that was answered", len(got))
+	}
+	send(removedReason, map[string]string{"key": "call"})
+	ring(3000)
+	if got := e.taken(task.ID); len(got) != 3 {
+		t.Fatalf("%d events after a call that was missed", len(got))
 	}
 }
