@@ -54,75 +54,9 @@ type Shell struct {
 	Allow func(ctx context.Context) error
 }
 
-// watch ends the container, and with it every process and both volumes' growth, when the disk under it runs full or the
-// longest run is over. It asks the file system itself, so a deleted file that is still open counts. ext4 and xfs
-// know at once what was taken. Others, such as btrfs, say it late: there what the container wrote since the last sync
-// counts as taken, and a helper syncs when that grows. The watch starts no process later on and hold runs commands at the lowest priority, so they cannot keep it from
-// its turn.
-const watch = `import ctypes, os, struct, sys, time
-floor, disk, nodes, left = map(int, sys.argv[1:])
-here = os.open("` + agentcli.WorkspaceDir + `", os.O_RDONLY)
-syncfs = ctypes.CDLL(None).syncfs
-def room():
-    s = os.fstatvfs(here)
-    return s.f_bavail * s.f_frsize, s.f_ffree
-def prompt():
-    with open("/proc/self/mountinfo") as f:
-        for line in f:
-            mount, _, rest = line.partition(" - ")
-            if mount.split()[4] == "` + agentcli.WorkspaceDir + `":
-                return rest.split()[0] in ("ext2", "ext3", "ext4", "xfs")
-    return False
-exact = prompt()
-def written():
-    if exact:
-        return 0
-    disks, waiting = [0], 0
-    try:
-        with open("/sys/fs/cgroup/io.stat") as f:
-            disks += [int(x[7:]) for x in f.read().split() if x.startswith("wbytes=")]
-        with open("/sys/fs/cgroup/memory.stat") as f:
-            for line in f:
-                if line.startswith(("file_dirty ", "file_writeback ")):
-                    waiting += int(line.split()[1])
-    except OSError:
-        pass
-    return max(disks) + waiting
-free0, nodes0 = room()
-base, mark, asked = free0, written(), False
-ask, asks = os.pipe()
-answers, answer = os.pipe()
-if os.fork() == 0:
-    while os.read(ask, 1):
-        for _ in range(4):
-            at = written()
-            if syncfs(here) != 0:
-                os._exit(1)
-            if written() - at < 32 << 20:
-                break
-        os.write(answer, struct.pack("qq", at, room()[0]))
-    os._exit(0)
-os.set_blocking(answers, False)
-end = time.monotonic() + left
-while time.monotonic() < end:
-    try:
-        mark, base = struct.unpack("qq", os.read(answers, 16))
-        asked = False
-    except BlockingIOError:
-        pass
-    late = max(0, written() - mark)
-    free, inodes = room()
-    free = min(free, base - late)
-    if free < floor or free0 - free > disk or nodes0 - inodes > nodes:
-        os._exit(3)
-    if late > 256 << 20 and not asked:
-        os.write(asks, b"x")
-        asked = True
-    time.sleep(0.02)
-os._exit(4)`
-
 // hold is in the image: it keeps what it starts from taking disk space without writing it (agents DECISIONS 18). Whatever
-// runs as shellUser starts with it, or a process a command left could use one that is not held.
+// runs as shellUser starts with it, or a process a command left could use one that is not held. With --watch it is the
+// container's main process and ends when the disk runs full or the longest run is over (agents DECISIONS 20).
 const hold = "/usr/local/bin/hold"
 
 const (
@@ -331,7 +265,7 @@ func (s *shell) start(ctx context.Context) error {
 	s.d, s.shut, s.owed = d, shut, false
 	if err := s.box.rt.Keep(ctx, agentcli.Container{
 		Agent: s.agent, Role: agentcli.RoleShell, Name: s.box.name, Image: s.h.o.ShellImage, User: watchUser,
-		Cmd: []string{"python3", "-IS", "-c", watch, num(diskFloor), num(shellDisk), num(shellNodes), num(int64((runTimeout + shellStartTime).Seconds()))},
+		Cmd: []string{hold, "--watch", agentcli.WorkspaceDir, num(diskFloor), num(shellDisk), num(shellNodes), num(int64((runTimeout + shellStartTime).Seconds()))},
 		Env: map[string]string{
 			"HOME": shellHome, "HTTPS_PROXY": proxy, "https_proxy": proxy, "BUN_CONFIG_REGISTRY": registry, "NO_COLOR": "1", "TERM": "dumb",
 		},
@@ -364,7 +298,7 @@ func (s *shell) tool() toolbox.Tool {
 	})
 	return toolbox.Tool{
 		Name: ShellTool, Scope: "skills.draft", Group: toolbox.GroupSkill,
-		Description: "Run a command with bash in a sandbox with Bun, Python 3 (no pip), ripgrep and tsc. " + where + " It answers the exit code and the output, both streams together, cut in the middle when long. It reaches the package registry and nothing else: no internet, no phone, no secrets. Nothing keeps running after the answer. Bun is the only package manager; node_modules and lock files never enter the draft.",
+		Description: "Run a command with bash in a sandbox with Bun, ripgrep and tsc. " + noPython + " " + where + " It answers the exit code and the output, both streams together, cut in the middle when long. It reaches the package registry and nothing else: no internet, no phone, no secrets. Nothing keeps running after the answer. Bun is the only package manager; node_modules and lock files never enter the draft.",
 		Schema:      schema,
 	}
 }

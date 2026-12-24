@@ -3,6 +3,8 @@ package host
 import "github.com/popcan-app/popcan/internal/agentcli"
 
 const (
+	noPython = "There is no Python here. Use JavaScript or TypeScript: `bun script.ts` or `bun -e`."
+
 	draftPrompt = `
 
 Your draft of the workspace is in ` + agentcli.WorkspaceDir + `. Read ` + agentcli.WorkspaceDir + `/AGENTS.md first, then AGENTS.local.md and .agents/rules/ there and in the folder you work in.`
@@ -17,7 +19,7 @@ Your draft of the workspace is in ` + agentcli.WorkspaceDir + `. Read ` + agentc
 
 	shellPrompt = `
 
-` + ShellTool + ` runs commands with bash in a sandbox apart from you, with Bun, Python 3 without pip, ripgrep and tsc. It reaches the package registry and nothing else. Nothing keeps running after a command, and the sandbox goes with your turn: only files of the draft stay. tsc -p ` + agentcli.WorkspaceDir + ` checks the types and bun test runs plain logic. Bun is the only package manager: bun install or bun add in a module's folder puts packages into node_modules there, to see what is in them and how to use them; a module may use exactly the versions its package.json pins. These are quick checks only: skills_check, skills_test, workspace_test and skills_dryrun run in the real runner and decide.`
+` + ShellTool + ` runs commands with bash in a sandbox apart from you, with Bun, ripgrep and tsc. ` + noPython + ` It reaches the package registry and nothing else. Nothing keeps running after a command, and the sandbox goes with your turn: only files of the draft stay. tsc -p ` + agentcli.WorkspaceDir + ` checks the types and bun test runs plain logic. Bun is the only package manager: bun install or bun add in a module's folder puts packages into node_modules there, to see what is in them and how to use them; a module may use exactly the versions its package.json pins. These are quick checks only: skills_check, skills_test, workspace_test and skills_dryrun run in the real runner and decide.`
 
 	packagesPrompt = ` After an install your own file tools read the packages' files in ` + agentcli.PackagesDir + `, at the same paths as in ` + agentcli.WorkspaceDir + `.`
 )

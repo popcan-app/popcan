@@ -272,16 +272,18 @@ func (b *shellBench) inCLI(script string) string {
 // lowestFree watches the engine's disk from a container of its own, until what it answers is called.
 func (b *shellBench) lowestFree() func() (first, low int64) {
 	b.t.Helper()
-	id := strings.TrimSpace(dockerOut(b.t, "run", "-d", "--rm", "-v", "/seen", itShellImage(b.t), "python3", "-c", `
-import os, signal, sys, time
-free = lambda: (lambda s: s.f_bavail * s.f_frsize)(os.statvfs("/seen"))
-first = low = free()
-open("/tmp/ready", "w")
-while not os.path.exists("/tmp/stop"):
-    low = min(low, free())
-    time.sleep(0.005)
-open("/tmp/seen", "w").write(f"{first} {low}")
-time.sleep(600)`))
+	id := strings.TrimSpace(dockerOut(b.t, "run", "-d", "--rm", "-v", "/seen", itShellImage(b.t), "bun", "-e", `
+import { existsSync, statfsSync, writeFileSync } from "node:fs"
+const free = () => { const s = statfsSync("/seen"); return s.bavail * s.bsize }
+const first = free()
+let low = first
+writeFileSync("/tmp/ready", "")
+while (!existsSync("/tmp/stop")) {
+  low = Math.min(low, free())
+  Bun.sleepSync(5)
+}
+writeFileSync("/tmp/seen", first + " " + low)
+Bun.sleepSync(600_000)`))
 	dockerOut(b.t, "exec", id, "sh", "-c", "until [ -e /tmp/ready ]; do sleep 0.1; done")
 	return func() (first, low int64) {
 		out := dockerOut(b.t, "exec", id, "sh", "-c", "touch /tmp/stop; until [ -s /tmp/seen ]; do sleep 0.1; done; cat /tmp/seen")
@@ -302,7 +304,8 @@ func TestITShellWorks(t *testing.T) {
 	}
 	b.inCLI("echo 'export const c: number = \"x\"' > /workspace/shared/c.ts; rm /workspace/shared/a.ts")
 	b.want("ls shared; tsc -p /workspace", "b.ts\nc.ts", "shared/c.ts(1,14): error TS2322", "[exit code 1")
-	b.want("rm shared/c.ts; bunx tsc -p . && python3 -c 'print(6*7)'", "42", "[exit code 0")
+	b.want("rm shared/c.ts; bunx tsc -p . && bun -e 'console.log(6*7)'", "42", "[exit code 0")
+	b.want("python3 -c 'print(6*7)'", "There is no Python here", "[exit code 127")
 
 	b.want("cd widgets/w && npm install && ls -a", "node_modules", "bun.lock", "/packages")
 	b.want("bun add --cwd widgets/w is-odd; cat widgets/w/package.json; cat widgets/w/node_modules/is-odd/package.json | head -3", `"is-odd": "3.0.1"`, "[exit code 0")
@@ -383,27 +386,22 @@ func TestITShellIsClosed(t *testing.T) {
 		}
 	}
 
-	got := b.sh(`python3 - <<'P'
-import os, urllib.request, socket
-proxy = os.environ["HTTPS_PROXY"]
-def ask(url, how):
-    try:
-        o = urllib.request.build_opener(urllib.request.ProxyHandler(how))
-        print(url, "ANSWER", o.open(url, timeout=8).status)
-    except Exception as e:
-        print(url, "NO", str(e)[:80])
-ask("https://registry.npmjs.org/zod/latest", {"https": proxy})
-ask("https://example.com/", {"https": proxy})
-ask("https://example.com/", {})
-ask("https://1.1.1.1/", {})
-base = "http://" + proxy.split("@")[1]
-ask(base + "/mcp", {})
-try:
-    print("DNS", socket.gethostbyname("example.com"))
-except Exception as e:
-    print("DNS NO")
-P`)
-	for _, line := range []string{"https://registry.npmjs.org/zod/latest ANSWER 200", "https://example.com/ NO", "https://1.1.1.1/ NO", "/mcp NO HTTP Error 401", "DNS NO"} {
+	got := b.sh(`cat > /tmp/ask.ts <<'P'
+import { lookup } from "node:dns/promises"
+for (const url of process.argv.slice(2)) {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) })
+    console.log(url, r.ok ? "ANSWER" : "NO", r.status)
+  } catch (e) {
+    console.log(url, "NO", String(e).slice(0, 80))
+  }
+}
+console.log("DNS", await lookup("example.com").then((a) => a.address, () => "NO"))
+P
+proxy=$HTTPS_PROXY
+bun /tmp/ask.ts https://registry.npmjs.org/zod/latest https://example.com/
+env -u HTTPS_PROXY -u https_proxy bun /tmp/ask.ts https://example.com/ https://1.1.1.1/ "http://${proxy#*@}/mcp"`)
+	for _, line := range []string{"https://registry.npmjs.org/zod/latest ANSWER 200", "https://example.com/ NO", "https://1.1.1.1/ NO", "/mcp NO 401", "DNS NO"} {
 		if !strings.Contains(got, line) {
 			t.Errorf("not %q", line)
 		}
@@ -412,28 +410,47 @@ P`)
 		t.Error("it reaches more than the registry")
 	}
 
-	got = b.sh(`python3 - <<'P'
-import base64, os, socket, ssl, urllib.parse
-proxy = urllib.parse.urlsplit(os.environ["HTTPS_PROXY"])
-auth = base64.b64encode(f"{proxy.username}:{proxy.password}".encode()).decode()
-def ask(name, host):
-    s = socket.create_connection((proxy.hostname, proxy.port), 10)
-    s.sendall(f"CONNECT registry.npmjs.org:443 HTTP/1.1\r\nHost: registry.npmjs.org:443\r\nProxy-Authorization: Basic {auth}\r\n\r\n".encode())
-    assert b" 200 " in s.recv(4096)
-    try:
-        c = ssl._create_unverified_context().wrap_socket(s, server_hostname=name)
-        c.sendall(f"GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
-        print(name, host, "STATUS", c.recv(4096).split()[1].decode())
-    except OSError as e:
-        print(name, host, "CLOSED")
-for host in ["registry.npmjs.org", "www.cloudflare.com", "unpkg.com"]:
-    ask(host, host)
-ask("registry.npmjs.org", "www.cloudflare.com")
-ask(None, "www.cloudflare.com")
+	got = b.sh(`bun run - <<'P'
+import net from "node:net"
+import tls from "node:tls"
+const proxy = new URL(process.env.HTTPS_PROXY)
+const auth = Buffer.from(proxy.username + ":" + proxy.password).toString("base64")
+const ask = (name, host) =>
+  new Promise((done) => {
+    let how = "CLOSED"
+    const end = () => {
+      clearTimeout(late)
+      console.log(name, host, how)
+      done()
+    }
+    const late = setTimeout(() => {
+      how = "NO ANSWER"
+      end()
+    }, 10000)
+    const raw = net.connect(Number(proxy.port), proxy.hostname, () =>
+      raw.write("CONNECT registry.npmjs.org:443 HTTP/1.1\r\nHost: registry.npmjs.org:443\r\nProxy-Authorization: Basic " + auth + "\r\n\r\n"),
+    )
+    raw.on("error", () => {})
+    raw.once("data", (d) => {
+      if (!String(d).includes(" 200 ")) how = "NO TUNNEL"
+      const c = tls.connect({ socket: raw, servername: name, rejectUnauthorized: false }, () =>
+        c.write("GET / HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n"),
+      )
+      c.on("error", () => {})
+      c.once("data", (d) => {
+        how = "STATUS " + String(d).split(" ")[1]
+        c.destroy()
+      })
+      c.once("close", end)
+    })
+  })
+for (const host of ["registry.npmjs.org", "www.cloudflare.com", "unpkg.com"]) await ask(host, host)
+await ask("registry.npmjs.org", "www.cloudflare.com")
+await ask(undefined, "www.cloudflare.com")
 P`)
 	for _, line := range []string{
 		"registry.npmjs.org registry.npmjs.org STATUS 200", "www.cloudflare.com www.cloudflare.com CLOSED", "unpkg.com unpkg.com CLOSED",
-		"registry.npmjs.org www.cloudflare.com STATUS 403", "None www.cloudflare.com CLOSED",
+		"registry.npmjs.org www.cloudflare.com STATUS 403", "undefined www.cloudflare.com CLOSED",
 	} {
 		if !strings.Contains(got, line) {
 			t.Errorf("not %q", line)
@@ -473,15 +490,11 @@ func TestITShellHoldsItsLimits(t *testing.T) {
 	b := itShell(t, nil)
 	b.want("(sleep 300; touch /workspace/shared/late.ts) & disown; setsid nohup sleep 301 >/dev/null 2>&1 & echo started", "started")
 	b.want("ps -o pid,user,args | grep -c '[s]leep 30[01]'", "0\n[exit code 1")
-	b.want(`cat > /tmp/fork.py <<'P'
-import os
-while True:
-    with open("/tmp/ticks", "a") as f:
-        f.write("x")
-    if os.fork():
-        os._exit(0)
+	b.want(`cat > /tmp/fork.sh <<'P'
+printf x >> /tmp/ticks
+sh /tmp/fork.sh &
 P
-nohup python3 /tmp/fork.py >/dev/null 2>&1 &
+nohup sh /tmp/fork.sh >/dev/null 2>&1 &
 sleep 1; test -s /tmp/ticks && echo forking`, "forking\n[exit code 0")
 	b.want(`size() { stat -c %s /tmp/ticks 2>/dev/null; }; was=$(size); sleep 1; [ "$(size)" = "$was" ] && echo quiet`, "quiet\n[exit code 0")
 
@@ -498,35 +511,19 @@ sleep 1; test -s /tmp/ticks && echo forking`, "forking\n[exit code 0")
 	b.want("seq 1 100000", "\n1\n"[1:], "bytes left out", "100000\n[exit code 0")
 	b.sh(":(){ :|:& };:; sleep 3; echo survived", "timeout", 15)
 	b.want("echo alive", "alive\n[exit code 0")
-	b.sh("python3 -c 'x = bytearray(8 << 30); print(len(x))'")
+	b.sh("bun -e 'const all = []; for (let i = 0; i < 128; i++) all.push(new Uint8Array(64 << 20).fill(1)); console.log(all.length)'")
 	b.want("echo alive", "alive\n[exit code 0")
 
-	b.want(`python3 - <<'P'
-import os
-for i in range(400):
-    with open(os.path.expanduser(f"~/a{i}"), "wb") as f:
-        try:
-            os.posix_fallocate(f.fileno(), 0, 256 << 20)
-            print("TAKEN")
-        except OSError as e:
-            err = e.errno
-print("refused", err)
-P`, "refused 95\n[exit code 0")
+	b.want(`fallocate -l 268435456 ~/a 2>&1
+taken=0
+for i in $(seq 400); do fallocate -l 268435456 ~/a$i 2>/dev/null && taken=$((taken+1)); done
+echo "taken $taken"`, "ot supported", "taken 0\n[exit code 0")
 	before := b.container()
 	lowest := b.lowestFree()
-	if got := b.sh(`python3 - <<'P'
-import os
-for p in range(64):
-    if os.fork() == 0:
-        block = b"x" * (1 << 20)
-        for i in range(1000):
-            with open(os.path.expanduser(f"~/w{p}-{i}"), "wb") as f:
-                for _ in range(200):
-                    f.write(block)
-        os._exit(0)
-for p in range(64):
-    os.wait()
-P`, "timeout", 300); !strings.Contains(got, "The shell has stopped") {
+	if got := b.sh(`for p in $(seq 64); do
+	(for i in $(seq 1000); do dd if=/dev/zero of="$HOME/w$p-$i" bs=1M count=200 2>/dev/null || exit; done) &
+done
+wait`, "timeout", 300); !strings.Contains(got, "The shell has stopped") {
 		t.Error("many writers fill the disk")
 	}
 	if first, low := lowest(); first-low > 4<<30 || low < 1<<30 {

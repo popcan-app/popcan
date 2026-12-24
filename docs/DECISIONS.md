@@ -2690,6 +2690,15 @@ Decided by the agent; the maintainer may revisit.
 - **Cookies are called `__Host-popcan_session` and `__Host-popcan_help` over https**, and only these are read there, so no other name of the domain can set them. The helper's cookie has the path `/` for that. Over http browsers refuse the prefix, so the plain names stay. Setting an `https://` public address for a proxy Popcan did not believe before asks for one more sign-in.
 - **Unknown addresses under `/.well-known/` are 404**, not the panel: clients that look for a sign-in service there took the page for an answer. `/oauth/mcp-client.json` reaches its handler now; the panel used to answer it.
 
+## 271. The agents' shell has no Python, and its image watches the disk (2026-12-25, amends 225, 229, 231)
+
+Decided by the maintainer: outside agents work with JavaScript and TypeScript through Bun, as skills do.
+
+- **`python` and `python3` say what to use instead**, in one line, and the same sentence is in the description of `workspace_shell` and in the instructions of a run. Agents try Python out of habit.
+- **The watch over the disk is `hold --watch` of the shell image** (agents DECISIONS 20), with the same limits, instead of a Python text Popcan handed to the container. Popcan still says the limits; how free space is asked is tested where the program is.
+- **Popcan and the image go together.** This server needs an image with `hold --watch`, so `settings.ShellImage` and `SHELL_IMAGE` move in the same push.
+- **A command that uses up the container's processes may cost its shell.** `hold` needs a few threads to start, so what ends the command's processes may not start. The agent is told that the shell has stopped, and the next command gets a new one.
+
 ## 275. No relay (2026-12-24, amends 66, replaces 59, 67, 70 and 71)
 
 Decided by the maintainer: there is no hosted relay and servers do not join each other (135 removed joining here).

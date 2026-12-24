@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -214,6 +215,11 @@ func TestTheShellHasNothingOfTheSignIn(t *testing.T) {
 		}
 		if c.User == "1000:1000" || !strings.Contains(c.Image, "@sha256:") || !slices.Equal(c.Empty, []string{"/home/bun"}) || c.Owner != "1000:1000" {
 			t.Errorf("%s %s %v %s", c.User, c.Image, c.Empty, c.Owner)
+		}
+		if want := []string{"/usr/local/bin/hold", "--watch", "/workspace", "2147483648", "2147483648", "400000"}; len(c.Cmd) != 7 || !slices.Equal(c.Cmd[:6], want) {
+			t.Errorf("the container does not watch its disk: %v", c.Cmd)
+		} else if seconds, err := strconv.Atoi(c.Cmd[6]); err != nil || seconds < 600 {
+			t.Errorf("the watch ends after %s", c.Cmd[6])
 		}
 		proxy := c.Env["HTTPS_PROXY"]
 		if proxy == "" || c.Env["https_proxy"] != proxy || c.Env["BUN_CONFIG_REGISTRY"] != "https://Mirror.example.org:8443/npm/" {
@@ -641,6 +647,35 @@ func TestARunWithoutAShell(t *testing.T) {
 			t.Error(c.Tools(), c.Turn.System)
 		}
 		c.End("done", 0)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAgentsHearWhatRunsInsteadOfPython(t *testing.T) {
+	const answer = "There is no Python here. Use JavaScript or TypeScript: `bun script.ts` or `bun -e`."
+	r := shelled(t, true, nil)
+	if err := r.run(t, nil, func(c *fake.CLI) {
+		session, err := fake.Connect(c.Context(), c.Turn.MCP)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer session.Close()
+		tools, err := session.ListTools(c.Context(), nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		var told string
+		for _, tool := range tools.Tools {
+			if tool.Name == host.ShellTool {
+				told = tool.Description
+			}
+		}
+		if !strings.Contains(told, answer) || !strings.Contains(c.Turn.System, answer) {
+			t.Error("they are not told", told)
+		}
 	}); err != nil {
 		t.Fatal(err)
 	}
