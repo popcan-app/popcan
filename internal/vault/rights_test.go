@@ -293,3 +293,26 @@ func TestTheAPIAsksWhoMadeAnEntry(t *testing.T) {
 		t.Fatal(code, b)
 	}
 }
+
+func TestWhatTheOwnerTypesStaysOutOfAClientsEntry(t *testing.T) {
+	ctx := t.Context()
+	s, _, _ := newSvc(t)
+	in := StashInput{Kind: KindPassword, Name: "Shop", Username: "kim", Value: new("old"), Sites: []string{"shop.example", "elsewhere.example"}, Meta: &StashMeta{}}
+	in.Meta.Readers.MCP = "always"
+	theirs, err := s.Create(ctx, in, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	typed := SignIn{Name: "Shop", Username: "kim", Password: "typed", Site: "shop.example"}
+	_, id, err := s.signInForTest(ctx, typed)
+	if err != nil || id == theirs.ID {
+		t.Fatalf("%s: %v", id, err)
+	}
+	if v, err := s.Part(ctx, theirs.ID, PartPassword); err != nil || v != "old" {
+		t.Fatalf("the client's entry holds %q: %v", v, err)
+	}
+	typed.Password = "typed again"
+	if _, again, err := s.signInForTest(ctx, typed); err != nil || again != id {
+		t.Fatalf("the owner's own entry was not renewed: %v", err)
+	}
+}

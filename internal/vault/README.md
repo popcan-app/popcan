@@ -51,7 +51,7 @@ history; it never returns anything but the value to fill. The matching itself li
 
 ## Sign-ins
 
-`signin.go` serves `internal/signin` (DECISIONS 138). `Bound` lists the entries bound to exactly one app or site without values, `SaveSignIn` stores an answered request in the transaction that closes it, and `Part` opens one value for the server to type: only `internal/signin` may call it. Answers that came through a client never change an entry with another password. A typed value beginning with `env:` or `file:` is stored as it is, never as a reference. `Typed` notes the use in the history. `SealFor` and `OpenFor` seal bytes kept outside Stash under its key, bound to an id.
+`signin.go` serves `internal/signin` (DECISIONS 138). `Bound` lists the entries bound to exactly one app or site without values, `SaveSignIn` stores an answered request in the transaction that closes it, and `Part` opens one value for the server to type: only `internal/signin` may call it. Answers that came through a client never change an entry with another password, and what the owner typed never goes into an entry a client made: it gets an entry of its own. A typed value beginning with `env:` or `file:` is stored as it is, never as a reference. `Typed` notes the use in the history. `SealFor` and `OpenFor` seal bytes kept outside Stash under its key, bound to an id.
 
 ## Slots (DECISIONS 150)
 

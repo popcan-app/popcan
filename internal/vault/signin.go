@@ -179,7 +179,7 @@ func (s *Service) saveSignIn(ctx context.Context, q *db.Queries, in SignIn, by S
 			return "", "", err
 		}
 		for _, r := range rows {
-			if r.Kind == string(KindPassword) && r.Ref == "" && strings.EqualFold(r.Username, username) && (!in.Client || s.same(r, in)) {
+			if r.Kind == string(KindPassword) && r.Ref == "" && strings.EqualFold(r.Username, username) && s.takes(r, in) {
 				return r.ID, r.Slug, s.updateSignIn(ctx, q, r, in, by)
 			}
 		}
@@ -210,6 +210,15 @@ func (s *Service) saveSignIn(ctx context.Context, q *db.Queries, in SignIn, by S
 		return id, r.Slug, s.updateSignIn(ctx, q, r, in, by)
 	}
 	return id, r.Slug, nil
+}
+
+// takes says whether an entry may get what was typed. A client chose where its own entry is used, so the owner's word does
+// not go there.
+func (s *Service) takes(r db.StashEntry, in SignIn) bool {
+	if in.Client {
+		return s.same(r, in)
+	}
+	return r.ByKind != byClient
 }
 
 func (s *Service) same(r db.StashEntry, in SignIn) bool {
