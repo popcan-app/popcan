@@ -16,6 +16,7 @@ SWAPFILE_SIZE="${POPCAN_SWAPFILE:-0}"
 SWAPFILE_PATH="${POPCAN_SWAPFILE_PATH:-/var/lib/popcan-swapfile}"
 SWAPFILE_FORCE="${POPCAN_SWAPFILE_FORCE:-0}"
 NAME=popcan
+BEFORE=popcan-before
 USAGE="usage: install.sh [install [--git-port <port>|off]|modules|uninstall [--purge]]"
 UID_NONROOT=65532
 
@@ -355,7 +356,7 @@ StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecCondition=/usr/bin/podman container exists popcan
+ExecCondition=/bin/sh -c '/usr/bin/podman container exists popcan || [ $$? -ne 1 ]'
 ExecStart=/usr/bin/podman start popcan
 ExecStop=-/usr/bin/podman stop popcan
 Restart=on-failure
@@ -1163,8 +1164,54 @@ install_jobs() {
 	fi
 }
 
+container_exists() {
+	command -v docker >/dev/null 2>&1 && docker container inspect "$1" >/dev/null 2>&1
+}
+
 server_exists() {
-	command -v docker >/dev/null 2>&1 && docker container inspect "$NAME" >/dev/null 2>&1
+	container_exists "$NAME"
+}
+
+# set_server_aside keeps the container, the only record of its settings, until the new server has started.
+set_server_aside() {
+	trap back_out EXIT
+	trap 'exit 1' HUP INT TERM PIPE
+	docker rename "$NAME" "$BEFORE" && docker stop "$BEFORE" >/dev/null
+}
+
+back_out() {
+	code=$?
+	trap - EXIT
+	trap '' HUP INT TERM PIPE
+	return_server
+	exit "$code"
+}
+
+# return_server gives the server set aside its name back, unless the one after it has started.
+return_server() {
+	container_exists "$BEFORE" || return 0
+	case "$(docker inspect -f '{{.State.StartedAt}}' "$NAME" 2>/dev/null)" in
+	"" | 0001-*) ;;
+	*)
+		docker rm -f "$BEFORE" >/dev/null || true
+		return 0
+		;;
+	esac
+	if server_exists; then
+		docker rm -f "$NAME" >/dev/null || true
+	fi
+	docker rename "$BEFORE" "$NAME" || die "the server that was here is the container $BEFORE; name it $NAME again before you run install.sh"
+	if docker start "$NAME" >/dev/null; then
+		say "an update stopped halfway; the server that was here is back"
+	else
+		say "an update stopped halfway; the server that was here has its name back, but could not start"
+	fi
+}
+
+# rerun prints the command that asks for the same server again.
+rerun() {
+	printf "POPCAN_LISTEN=%s POPCAN_DATA='%s' POPCAN_IMAGE=%s%s sh install.sh install%s" \
+		"$LISTEN" "$DATA" "$IMAGE" "${2:+ POPCAN_TLS=1}" "${1:+ --git-port $1}"
 }
 
 server_data() {
@@ -1243,10 +1290,15 @@ pull_pinned() {
 	docker pull -q "$1" && docker tag "$1" "$PINNED:$(printf %.16s "$digest")"
 }
 
+# owner_named tells whether an image has a tag. Podman lists digests among the tags.
+owner_named() {
+	docker image inspect -f '{{range .RepoTags}}{{println .}}{{end}}' "$1" 2>/dev/null | grep -v -e '^<none>' -e '@' | grep -q .
+}
+
 drop_pinned() {
 	docker image ls --filter "reference=$PINNED" --format '{{.ID}} {{.Repository}}:{{.Tag}}' 2>/dev/null | while read -r id tag; do
 		case "$tag" in
-		"$PINNED":*) docker image rm "$tag" && docker image rm "$id" ;;
+		"$PINNED":*) docker image rm "$tag" && ! owner_named "$id" && docker image rm "$id" ;;
 		esac
 	done >/dev/null 2>&1
 }
@@ -1479,6 +1531,7 @@ install() {
 	esac
 	git_port "${2:-}" >/dev/null
 	setup_container_engine
+	return_server
 	keep_data
 	keep_listen
 	publish="$(publish_flag)"
@@ -1495,11 +1548,14 @@ install() {
 	if server_exists; then
 		old="$(docker inspect -f '{{.Image}}' "$NAME" 2>/dev/null || true)"
 		say "replacing the running server (data in $DATA stays)"
-		docker rm -f "$NAME" >/dev/null
+		set_server_aside
 	fi
 	repair_data
-	start_server "$publish" "$git" "$gid" "$tls" ||
-		die "the server did not start; once that is mended run install.sh again with POPCAN_LISTEN=$LISTEN POPCAN_DATA='$DATA' POPCAN_IMAGE=$IMAGE"
+	start_server "$publish" "$git" "$gid" "$tls" || die "the server did not start; once that is mended run: $(rerun "$git" "$tls")"
+	trap - EXIT HUP INT TERM PIPE
+	if container_exists "$BEFORE"; then
+		docker rm -f "$BEFORE" >/dev/null || say "could not remove the container $BEFORE of the server before"
+	fi
 	start_at_boot
 	drop_old_image "$old"
 	setup_link
@@ -1531,6 +1587,7 @@ purge_paths() {
 
 uninstall() {
 	purge="${1:-}"
+	return_server
 	if [ "$purge" = --purge ] || (keep_data) >/dev/null 2>&1; then
 		keep_data
 	fi
@@ -1577,6 +1634,7 @@ main() {
 	install) install "${2:-}" "${3:-}" ;;
 	--git-port) install "$1" "${2:-}" ;;
 	modules)
+		return_server
 		keep_data
 		prepare_data
 		mend_data

@@ -2473,3 +2473,12 @@ From the live check of 245 to 248. Decided by the agent; the maintainer may revi
 - **Popcan no longer prunes in passing.** The installer and the replacement of a sidecar removed every image without a tag, the owner's too. They remove the one image they replaced. The daily `popcan-clean` still prunes images without a tag that are a day old.
 - **Seen in a VM on arm64** with the phone on `device:16`: Debian 13 with Podman 5.4 came back after five reboots and kept a setting changed right before two of them; Ubuntu 24.04 with Podman 4.9 and Alpine 3.24 came back after two each. On Debian with Docker 26.1 the image of skills survived a prune, and a server started without the registry found it there; no skill was run in that check.
 - **Not verified**: Docker with the containerd image store, whose words for a missing tag the test only assumes; two servers on one engine; amd64.
+
+## 251. An update that stops halfway brings the old server back, and a named image is the owner's (2026-12-24, amends 250)
+
+From the review of 250. Decided by the agent; the maintainer may revisit.
+
+- **The old container stays until the new one has started**, stopped and renamed to `popcan-before`. It is the only record of the address, the data directory, port 443 and the port for git, and 250 removed it first: a file that could not be given to the server's user, or a lost SSH session, left nothing, and the next run opened the panel on every address over an empty folder. The installer puts it back on any failure; after a kill its next run does. A file of settings was the alternative; it would be a second record that can disagree with the container.
+- **An image with a tag that is not Popcan's is never removed in a clean-up.** Without force Docker still removes an image by its id when it has one tag and digests of the same repository, and the tag goes too. That could be the owner's `node:22-bookworm-slim`, or the release he would go back to. So the image of an old release that was installed by its tag stays until the owner removes it.
+- **`popcan-server.service` skips only a missing container.** `podman container exists` answers 1 for that and 125 for an error, and systemd took both as a reason to stay down.
+- **Seen in a VM on arm64**, Debian 13 with Podman 5.4 and Docker 26.1: the old server came back after a port that was taken, and on Podman after a file that could not change its owner, a hang-up and a kill; the unit started the server once a failing Podman worked again.

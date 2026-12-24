@@ -86,7 +86,7 @@ func (p *Provider) ensureSidecar(ctx context.Context, c Config, e *engine, m met
 		return err
 	}
 	if !missing && s.ImageID != "" && !sameImage(s.ImageID, image.id) {
-		_ = dropImage(ctx, e, s.ImageID)
+		_ = dropUnnamed(ctx, e, s.ImageID)
 	}
 	return nil
 }
@@ -151,7 +151,7 @@ func (p *Provider) UpdateSidecar(ctx context.Context, id string) (bool, error) {
 		return true, err
 	}
 	if s.ImageID != "" && !sameImage(s.ImageID, image.id) {
-		_ = dropImage(start, e, s.ImageID)
+		_ = dropUnnamed(start, e, s.ImageID)
 	}
 	return true, nil
 }

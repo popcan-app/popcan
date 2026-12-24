@@ -409,17 +409,41 @@ func (p *Provider) RemoveImage(ctx context.Context, ref string) error {
 	return dropImage(ctx, e, ref)
 }
 
-// dropImage takes Popcan's own names off first: an image with several is not removed without force.
+// dropUnnamed leaves an image somebody else gave a tag: Docker would remove that tag with it, also without force.
+func dropUnnamed(ctx context.Context, e *engine, id string) error {
+	img, err := unpin(ctx, e, id)
+	if err != nil || len(img.names()) > 0 {
+		return err
+	}
+	return deleteImage(ctx, e, id)
+}
+
 func dropImage(ctx context.Context, e *engine, ref string) error {
+	if _, err := unpin(ctx, e, ref); err != nil {
+		return err
+	}
+	return deleteImage(ctx, e, ref)
+}
+
+// unpin takes Popcan's own names off: an image with several is not removed without force.
+func unpin(ctx context.Context, e *engine, ref string) (imageInfo, error) {
 	var img imageInfo
-	if err := e.do(ctx, http.MethodGet, "/images/"+ref+"/json", nil, nil, &img); errors.Is(err, errMissing) {
-		return nil
+	err := e.do(ctx, http.MethodGet, "/images/"+ref+"/json", nil, nil, &img)
+	if errors.Is(err, errMissing) {
+		return img, nil
+	}
+	if err != nil {
+		return img, mapErr(err)
 	}
 	for _, tag := range img.RepoTags {
 		if pinned(tag) {
 			_ = e.do(ctx, http.MethodDelete, "/images/"+url.PathEscape(tag), nil, nil, nil)
 		}
 	}
+	return img, nil
+}
+
+func deleteImage(ctx context.Context, e *engine, ref string) error {
 	err := e.do(ctx, http.MethodDelete, "/images/"+url.PathEscape(ref), nil, nil, nil)
 	switch {
 	case errors.Is(err, errMissing):

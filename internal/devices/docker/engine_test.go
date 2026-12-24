@@ -99,6 +99,37 @@ func (f *fakeEngine) names(id string) (tags, digests []string) {
 	return tags, digests
 }
 
+func repoOf(ref string) string {
+	repo, _, _ := strings.Cut(ref, "@")
+	if i := strings.LastIndex(repo, ":"); i > strings.LastIndex(repo, "/") {
+		repo = repo[:i]
+	}
+	return repo
+}
+
+// oneRepo tells what Docker removes by its id without force: at most one tag, with digests of the same repository.
+func (f *fakeEngine) oneRepo(id string) bool {
+	tags, digests := f.names(id)
+	all := slices.Concat(tags, digests)
+	return len(tags) <= 1 && !slices.ContainsFunc(all, func(ref string) bool { return repoOf(ref) != repoOf(all[0]) })
+}
+
+// untag takes a tag off, with the digests of its repository when that has no other tag, and tells whether the image has a name left.
+func (f *fakeEngine) untag(id, tag string) bool {
+	delete(f.images, tag)
+	same := func(ref string) bool { return repoOf(ref) == repoOf(tag) }
+	tags, digests := f.names(id)
+	if !slices.ContainsFunc(tags, same) {
+		for _, d := range digests {
+			if same(d) {
+				delete(f.images, d)
+			}
+		}
+	}
+	tags, digests = f.names(id)
+	return len(tags)+len(digests) > 0
+}
+
 func (f *fakeEngine) usesImage(id string) bool {
 	for _, c := range f.containers {
 		if c.Image == id || f.idOf(c.Image) == id {
@@ -233,13 +264,12 @@ func (f *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		name := strings.TrimPrefix(path, "/images/")
-		tags, digests := f.names(id)
-		if slices.Contains(tags, name) && len(tags)+len(digests) > 1 {
-			delete(f.images, name)
-			writeJSON(w, 200, []map[string]string{{"Untagged": name}})
-			return
-		}
-		if !slices.Contains(tags, name) && len(tags)+len(digests) > 1 {
+		if tags, _ := f.names(id); slices.Contains(tags, name) {
+			if f.untag(id, name) {
+				writeJSON(w, 200, []map[string]string{{"Untagged": name}})
+				return
+			}
+		} else if !f.oneRepo(id) {
 			fail(w, 409, "image is referenced in multiple repositories")
 			return
 		}

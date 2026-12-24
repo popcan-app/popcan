@@ -490,7 +490,7 @@ func TestAnUpgradeKeepsPort443(t *testing.T) {
 		}
 	}
 	body := function(t, "install")
-	if ask, rm := strings.Index(body, `"$(tls_port)"`), strings.Index(body, `docker rm -f "$NAME"`); ask < 0 || ask > rm {
+	if ask, rm := strings.Index(body, `"$(tls_port)"`), strings.Index(body, "set_server_aside"); ask < 0 || ask > rm {
 		t.Fatal("the old server must be asked before it is removed", ask, rm)
 	}
 }
@@ -685,9 +685,9 @@ func TestDataOfAnotherUser(t *testing.T) {
 
 func TestDataIsRepairedWhileNoServerRuns(t *testing.T) {
 	body := function(t, "install")
-	rm, repair, start := strings.Index(body, `docker rm -f "$NAME"`), strings.Index(body, "repair_data"), strings.Index(body, "start_server ")
+	rm, repair, start := strings.Index(body, "set_server_aside"), strings.Index(body, "repair_data"), strings.Index(body, "start_server ")
 	if rm < 0 || repair < rm || start < repair {
-		t.Fatal("repair_data must come after the old server is gone and before the new one starts", rm, repair, start)
+		t.Fatal("repair_data must come after the old server stopped and before the new one starts", rm, repair, start)
 	}
 }
 

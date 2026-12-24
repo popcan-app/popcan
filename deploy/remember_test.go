@@ -27,14 +27,43 @@ func TestFakeDocker(t *testing.T) {
 	}
 	_, _ = io.WriteString(f, line+"\n")
 	_ = f.Close()
-	server := filepath.Join(dir, "server.json")
-	switch {
-	case line == "container inspect popcan":
-		if _, err := os.Stat(server); err != nil {
+	file := func(name string) string {
+		return filepath.Join(dir, map[string]string{"popcan": "server.json", "popcan-before": "before.json"}[name])
+	}
+	try := func(err error) {
+		if err != nil {
 			os.Exit(1)
 		}
+	}
+	last := args[len(args)-1]
+	fails, _ := os.ReadFile(filepath.Join(dir, "fails"))
+	if slices.Contains(strings.Split(string(fails), "\n"), args[0]) {
+		if args[0] == "run" {
+			try(os.WriteFile(file("popcan"), []byte(neverStarted), 0o600))
+		}
+		os.Exit(1)
+	}
+	switch {
+	case strings.HasPrefix(line, "container inspect "):
+		_, err := os.Stat(file(last))
+		try(err)
+	case args[0] == "rename":
+		if _, err := os.Stat(file(last)); err == nil {
+			os.Exit(1)
+		}
+		try(os.Rename(file(args[1]), file(last)))
+	case args[0] == "start" || args[0] == "stop":
+		_, err := os.Stat(file(last))
+		try(err)
+	case args[0] == "rm":
+		try(os.Remove(file(last)))
+	case args[0] == "run":
+		if _, err := os.Stat(file("popcan")); err == nil {
+			os.Exit(1)
+		}
+		try(os.WriteFile(file("popcan"), []byte(serverJSON(homePort, dockerMounts)), 0o600))
 	case args[0] == "inspect":
-		b, err := os.ReadFile(server)
+		b, err := os.ReadFile(file(last))
 		var v any
 		if err != nil || json.Unmarshal(b, &v) != nil {
 			os.Exit(1)
@@ -57,6 +86,9 @@ func TestFakeDocker(t *testing.T) {
 		}
 	case strings.HasPrefix(line, "image inspect -f"):
 		b, _ := os.ReadFile(filepath.Join(dir, "tags"))
+		_, _ = os.Stdout.Write(b)
+	case strings.HasPrefix(line, "image ls"):
+		b, _ := os.ReadFile(filepath.Join(dir, "pins"))
 		_, _ = os.Stdout.Write(b)
 	case strings.HasPrefix(line, "image inspect"):
 		b, _ := os.ReadFile(filepath.Join(dir, "local"))
@@ -85,10 +117,11 @@ func fakeDocker(t *testing.T, server string) (string, []string) {
 }
 
 func serverJSON(ports, mounts string) string {
-	return `{"Image":"sha256:old","Config":{"Image":"ghcr.io/popcan-app/popcan:main"},"HostConfig":{"PortBindings":` + ports + `},"Mounts":` + mounts + `}`
+	return `{"Image":"sha256:old","State":{"StartedAt":"2026-12-24T10:00:00Z"},"Config":{"Image":"ghcr.io/popcan-app/popcan:main"},"HostConfig":{"PortBindings":` + ports + `},"Mounts":` + mounts + `}`
 }
 
 const (
+	neverStarted = `{"Image":"sha256:new","State":{"StartedAt":"0001-01-01T00:00:00Z"},"HostConfig":{"PortBindings":{}},"Mounts":[]}`
 	dockerMounts = `[{"Type":"bind","Source":"/var/run/docker.sock","Destination":"/var/run/docker.sock"},{"Type":"bind","Source":"/srv/my popcan","Destination":"/data"}]`
 	homePort     = `{"443/tcp":[{"HostIp":"","HostPort":"443"}],"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"9090"}]}`
 )
@@ -133,18 +166,109 @@ func TestAnUpgradeKeepsTheAddressAndTheData(t *testing.T) {
 func TestTheServerIsReadBeforeAnythingChanges(t *testing.T) {
 	body := function(t, "install")
 	last := -1
-	for _, step := range []string{"setup_container_engine", "keep_data", "keep_listen", `publish="$(publish_flag)"`, "prepare_data", "pull_server", `docker rm -f "$NAME"`, "start_server ", "start_at_boot", "drop_old_image"} {
+	for _, step := range []string{"setup_container_engine", "keep_data", "keep_listen", `publish="$(publish_flag)"`, "prepare_data", "pull_server", "set_server_aside", "repair_data", "start_server ", `docker rm -f "$BEFORE"`, "start_at_boot", "drop_old_image"} {
 		at := strings.Index(body, step)
 		if at <= last {
 			t.Fatalf("%q is out of order", step)
 		}
 		last = at
 	}
-	if !strings.Contains(read(t, "install.sh"), "\tmodules)\n\t\tkeep_data\n\t\tprepare_data\n") {
+	if !strings.Contains(read(t, "install.sh"), "\tmodules)\n\t\treturn_server\n\t\tkeep_data\n\t\tprepare_data\n") {
 		t.Error("modules does not ask the server for its data directory first")
 	}
 	if strings.Contains(body, "image prune") {
 		t.Error("the installer prunes images that are not its own")
+	}
+}
+
+const hostStubs = `setup_container_engine() { :; }
+prepare_data() { :; }
+load_modules() { :; }
+install_popcan_memory() { :; }
+cap_logs() { :; }
+install_jobs() { :; }
+foreign_data() { :; }
+start_at_boot() { :; }
+setup_link() { :; }
+crun_under_apparmor() { false; }
+stat() { echo 999; }
+`
+
+func here(dir, file string) bool {
+	_, err := os.Stat(filepath.Join(dir, file))
+	return err == nil
+}
+
+func TestAnUpgradeThatStopsHalfwayForgetsNothing(t *testing.T) {
+	was := serverJSON(homePort, dockerMounts)
+	const asked = "POPCAN_LISTEN=127.0.0.1:9090 POPCAN_DATA='/srv/my popcan' POPCAN_IMAGE=ghcr.io/popcan-app/popcan:main POPCAN_TLS=1 sh install.sh install --git-port 2222"
+	for name, c := range map[string]struct {
+		fails, stubs string
+		says         string
+	}{
+		"the data cannot be mended":     {stubs: `repair_data() { die "cannot chown"; }`, says: "the server that was here is back"},
+		"the new one does not start":    {fails: "run", says: asked},
+		"the terminal goes away":        {stubs: `repair_data() { kill -HUP $$; sleep 1; }`, says: "the server that was here is back"},
+		"the old one cannot be stopped": {fails: "stop", says: "the server that was here is back"},
+		"the old one does not run":      {fails: "run\nstart", says: "could not start"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, env := fakeDocker(t, was)
+			write(t, filepath.Join(dir, "fails"), c.fails)
+			code, out := runWith(t, env, hostStubs+c.stubs, "install", "--git-port", "2222")
+			if code == 0 || !strings.Contains(out, c.says) {
+				t.Fatal(code, out)
+			}
+			if got := read(t, filepath.Join(dir, "server.json")); got != was || here(dir, "before.json") {
+				t.Fatalf("the settings are gone: %s\n%s", got, read(t, filepath.Join(dir, "calls")))
+			}
+		})
+	}
+}
+
+func TestAnUpgradeThatWorksLeavesOneServer(t *testing.T) {
+	dir, env := fakeDocker(t, serverJSON(homePort, dockerMounts))
+	if code, out := runWith(t, env, hostStubs, "install", ""); code != 0 || !here(dir, "server.json") || here(dir, "before.json") {
+		t.Fatal(code, out, read(t, filepath.Join(dir, "calls")))
+	}
+}
+
+func TestTheNextRunFindsTheServerAnotherLeftAside(t *testing.T) {
+	was, other := serverJSON(homePort, dockerMounts), serverJSON(`{"8080/tcp":[{"HostIp":"127.0.0.1","HostPort":"7070"}]}`, dockerMounts)
+	for name, c := range map[string]struct{ now, want string }{
+		"the new one was not made":  {"", "LISTEN=127.0.0.1:9090"},
+		"the new one never started": {neverStarted, "LISTEN=127.0.0.1:9090"},
+		"the new one took over":     {other, "LISTEN=127.0.0.1:7070"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, env := fakeDocker(t, c.now)
+			write(t, filepath.Join(dir, "before.json"), was)
+			code, out := runWith(t, env, `kept() { return_server; keep_listen; echo "LISTEN=$LISTEN"; }`, "kept")
+			if code != 0 || !strings.HasSuffix(out, c.want+"\n") || here(dir, "before.json") {
+				t.Fatal(code, out)
+			}
+		})
+	}
+}
+
+func TestPurgeLeavesAnImageTheOwnerNamed(t *testing.T) {
+	const pin = "localhost/popcan/pinned:cccccccccccccccc"
+	for name, c := range map[string]struct {
+		tags string
+		goes bool
+	}{
+		"no other name":   {"\n", true},
+		"Podman's digest": {"node@sha256:cccc\n", true},
+		"the owner's tag": {"node:22\nnode@sha256:cccc\n", false},
+	} {
+		dir, env := fakeDocker(t, "")
+		write(t, filepath.Join(dir, "pins"), "sha256:node "+pin+"\n")
+		write(t, filepath.Join(dir, "tags"), c.tags)
+		_, out := runWith(t, env, "", "drop_pinned")
+		calls := read(t, filepath.Join(dir, "calls"))
+		if !strings.Contains(calls, "image rm "+pin) || strings.Contains(calls, "image rm sha256:node") != c.goes {
+			t.Errorf("%s: %s\n%s", name, out, calls)
+		}
 	}
 }
 
@@ -240,6 +364,20 @@ func TestTheSkillsImageIsPinnedAsTheServerDoes(t *testing.T) {
 	want := "pull -q " + settings.AgentsImage + "\ntag " + settings.AgentsImage + " localhost/popcan/pinned:" + digest[:16] + "\n"
 	if got := read(t, filepath.Join(dir, "calls")); got != want {
 		t.Fatalf("%s\nwant\n%s", got, want)
+	}
+}
+
+func TestAPodmanErrorAtBootIsNoMissingServer(t *testing.T) {
+	_, cond, ok := strings.Cut(read(t, "testdata/popcan-server.service"), "\nExecCondition=/bin/sh -c '")
+	cond, _, end := strings.Cut(cond, "'\n")
+	if !ok || !end {
+		t.Fatal("no condition")
+	}
+	cond = strings.ReplaceAll(strings.ReplaceAll(cond, "$$", "$"), "/usr/bin/podman", "podman")
+	for answer, want := range map[string]int{"0": 0, "1": 1, "125": 0} {
+		if code, out := run(t, "eval", "podman() { return "+answer+"; }\n("+cond+")"); code != want {
+			t.Errorf("podman answers %s: %d %s, want %d", answer, code, out, want)
+		}
 	}
 }
 

@@ -7,7 +7,7 @@ StartLimitIntervalSec=0
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecCondition=/usr/bin/podman container exists popcan
+ExecCondition=/bin/sh -c '/usr/bin/podman container exists popcan || [ $$? -ne 1 ]'
 ExecStart=/usr/bin/podman start popcan
 ExecStop=-/usr/bin/podman stop popcan
 Restart=on-failure

@@ -2,6 +2,8 @@ package docker
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -98,6 +100,60 @@ func TestKeepImages(t *testing.T) {
 		if f.has(ref) != want {
 			t.Errorf("%s here: %v, want %v", ref, !want, want)
 		}
+	}
+}
+
+func TestAnImageTheOwnerNamedStays(t *testing.T) {
+	f, hs := startFake(t)
+	p := provider(hs.URL, nil)
+	ref := "node@sha256:" + strings.Repeat("c", 64)
+	pull(t, p, ref)
+	id, _ := f.image(ref)
+	f.have("node:22", id)
+	if err := p.KeepImages(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	f.locked(func() {
+		if tags, _ := f.names(id); !slices.Equal(tags, []string{"node:22"}) {
+			t.Fatal(tags, f.requests)
+		}
+	})
+}
+
+func TestAnImageThatArrivesDuringTheCleanUpStays(t *testing.T) {
+	f, hs := startFake(t)
+	runner := digestRef(agentsRepo, "a")
+	next := hs.Config.Handler
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/images/json") {
+			f.have(runner, "sha256:runner")
+		}
+		next.ServeHTTP(w, r)
+	}))
+	defer slow.Close()
+	if err := provider(slow.URL, nil).KeepImages(t.Context(), []string{runner}); err != nil || !f.has(runner) {
+		t.Fatal("the image went as soon as it was here", err, f.requests)
+	}
+}
+
+func TestAReplacedSidecarLeavesANamedImage(t *testing.T) {
+	for name, running := range map[string]bool{"at a start": false, "while the phone runs": true} {
+		t.Run(name, func(t *testing.T) {
+			f, p := outdated(t, running, nil)
+			was := f.containers["popcan-dold-sidecar"].Image
+			f.retag(sidecarTag, newSidecar)
+			f.have("ghcr.io/popcan-app/popcan:0.1.0", was)
+			if running {
+				if changed, err := p.UpdateSidecar(t.Context(), "dold"); !changed || err != nil {
+					t.Fatal(changed, err)
+				}
+			} else if err := p.Start(t.Context(), "dold"); err != nil {
+				t.Fatal(err)
+			}
+			if f.containers["popcan-dold-sidecar"].Image != newSidecar || !f.has("ghcr.io/popcan-app/popcan:0.1.0") {
+				t.Fatal(f.requests)
+			}
+		})
 	}
 }
 
