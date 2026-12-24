@@ -42,9 +42,9 @@ Read the script first; it is short. It
 1. configures a container engine when `/var/run/docker.sock` is not already active (Podman on Alpine with OpenRC `cgroups` unified mode and `netavark`, or Docker/Podman on Debian and Ubuntu; Podman runs with `runc` where AppArmor is on, as on Debian and Ubuntu, and with `crun` elsewhere),
 2. ensures binder is active (loads `binder_linux`, mounts `/dev/binderfs` or, on a kernel without binderfs, makes the phone's devices in `/dev/popcan-binder` at every boot) along with `loop`, `tun`, `fuse`, `nf_tables`, `nft_masq` and `nft_tproxy`, and configures kernel `psi=1` on Alpine `linux-lts`,
 3. enables `zram` compressed swap (`POPCAN_ZRAM=auto`, skipped automatically if `zram` or `zswap` compression is already active) and optional SSD/NVMe swapfile (`POPCAN_SWAPFILE`, skipped automatically on rotational HDDs),
-4. caps every log on the host to under 10 MB in total (the container engine's defaults, journald or busybox `syslogd`, the server's and the phone's containers, and an hourly job, `popcan-logs`, that holds `/var/log` to 2 MiB and empties files untouched for 3 days; the arithmetic is in [deploy/README.md](../deploy/README.md)) and installs a daily job (`popcan-clean`) that prunes dangling images after upgrades/migrations and old temporary files,
+4. caps every log on the host to under 10 MB in total (the container engine's defaults, journald or busybox `syslogd`, the server's and the phone's containers, and an hourly job, `popcan-logs`, that holds `/var/log` to 2 MiB and empties files untouched for 3 days; the arithmetic is in [deploy/README.md](../deploy/README.md)) and installs a daily job (`popcan-clean`) that prunes images without a name and old temporary files; the images Popcan runs have one and stay,
 5. keeps the kernel's log of this boot and the one before in `/var/log/popcan` (systemd hosts),
-6. creates the data directory owned by the image's non-root user (uid 65532), gives that user the files in it that another one owns, starts the `popcan` server container without capabilities on a read-only root, prints the setup link (using multi-provider route and interface fallbacks in `detect_host_ip`), runs `popcan doctor`, and pulls the device image and the image skills run in (`ghcr.io/popcan-app/agents`) in the background.
+6. creates the data directory owned by the image's non-root user (uid 65532), gives that user the files in it that another one owns, starts the `popcan` server container without capabilities on a read-only root, prints the setup link (using multi-provider route and interface fallbacks in `detect_host_ip`), runs `popcan doctor`, and pulls the device image and the image skills run in (`ghcr.io/popcan-app/agents`) in the background. On Podman with systemd it adds `popcan-server.service`, which starts the server at boot; `systemctl disable popcan-server` keeps it off.
 
 Two variables change where it puts things; everything else is set in the panel:
 
@@ -60,7 +60,7 @@ Two variables change where it puts things; everything else is set in the panel:
 
 These go to `/etc/popcan-memory.conf`, which `popcan-memory` reads at every boot; edit it and run `popcan-memory start` again (or reboot) to change them later. The same file holds `POPCAN_SWAPPINESS` (`auto`: 180 while zram is the only swap, 100 when a disk swap is on as well, the kernel's own value without zram; or a number) and `POPCAN_PAGE_CLUSTER` (`0`, read one page at a time from zram). Running the installer again writes the file anew from its own settings, but keeps the `POPCAN_SWAPPINESS` and `POPCAN_PAGE_CLUSTER` already there; a swappiness that is neither `auto` nor a number is reported by `popcan-memory` and taken as `auto`.
 
-`POPCAN_TLS=1` also publishes port 443 for the relay with DDNS. A later run without `POPCAN_TLS` keeps it, `POPCAN_TLS=0` closes it. `POPCAN_IMAGE` picks another image (a version tag such as `ghcr.io/popcan-app/popcan:0.1.0`, or a local build); the default is `ghcr.io/popcan-app/popcan:latest`.
+`POPCAN_TLS=1` also publishes port 443 for the relay with DDNS. A later run without `POPCAN_TLS` keeps it, `POPCAN_TLS=0` closes it. `POPCAN_IMAGE` picks another image (a version tag such as `ghcr.io/popcan-app/popcan:0.1.0`, or a local build). Without it a new install takes `ghcr.io/popcan-app/popcan:latest` or, until the first release exists, `ghcr.io/popcan-app/popcan:main`, the newest state of development, and says so; an install that is there keeps the image it runs. One that started on `main` stays on it until you name another.
 
 Open the printed link within 24 hours, choose your name and password, then start the phone in Apps › The phone. The first start takes a few minutes while the device image finishes downloading.
 
@@ -68,7 +68,7 @@ The panel speaks plain HTTP. Across the internet, either listen on `127.0.0.1:80
 
 ## Upgrade
 
-Run the installer again, with the same `POPCAN_LISTEN` and `POPCAN_DATA` as the first time if you set them: it does not remember those. It pulls the image, replaces the container and keeps the data directory; the server replaces the phone's sidecar with the new image on its next start, without touching Android. Only a phone that was made for another boot of the host, whose binder numbers have moved since, is started again with its data.
+Run the installer again. It takes the panel's address, the data directory and the image from the server that is here and says what it kept; `POPCAN_LISTEN`, `POPCAN_DATA` and `POPCAN_IMAGE` still win. It stops before it changes anything when it cannot read them, for example when the panel is published on two addresses. After `uninstall` nothing remembers them: name them again if you had set them. It pulls the image, replaces the container and keeps the data directory; the server replaces the phone's sidecar with the new image on its next start, without touching Android. Only a phone that was made for another boot of the host, whose binder numbers have moved since, is started again with its data.
 
 A server from before 2026-12-14 could run several devices. After the upgrade it runs one phone with the settings of the oldest device, but Android on it starts empty: the old containers (`popcan-<id>`) and their data volumes (`popcan-<id>-data`) stay on the host, running ones included, until you stop and remove them.
 
@@ -97,6 +97,10 @@ services:
 First run `sudo sh install.sh modules` with the installer from above: it loads the kernel modules now and at every boot, makes the phone's binder devices where the kernel has no binderfs (Debian), creates `/var/lib/popcan` for the server's user and, while no server runs, gives it files there that another user owns; it installs no engine and starts nothing. Without systemd, on a kernel without binderfs, run `/usr/local/sbin/popcan-binder` at every boot before the engine starts. Then `DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d` and `docker compose logs popcan` for the setup link.
 
 On Alpine with Podman set up by the installer or by `deploy/lima.yaml`, mount `/run/podman:/run/podman` instead of `/var/run/docker.sock:/var/run/docker.sock` and take the group from `/run/podman/podman.sock`. The symlink lives in `/run` and is recreated only after Podman has started the containers at boot, so a server that mounts it does not come back after a reboot ([deploy/README.md](../deploy/README.md)).
+
+The image `latest` exists from the first release on; until then write `ghcr.io/popcan-app/popcan:main`.
+
+On Podman with systemd (Debian, Ubuntu) nothing starts containers with `unless-stopped` at boot: write `restart: always` and run `sudo systemctl enable podman-restart.service`.
 
 ## Git access to your skills
 
@@ -134,5 +138,7 @@ Start the server in the VM with the Compose file above and its `/run/podman:/run
 sudo bash install.sh uninstall           # the server, device and agent containers; data stays
 sudo bash install.sh uninstall --purge   # also the phone's data, external agents with their sign-in, the data directory, the images and the module settings
 ```
+
+The data directory is the one of the server that is here, or `POPCAN_DATA`. If the server is gone already, set `POPCAN_DATA` when it was not the default.
 
 The modules stay loaded until the next reboot.

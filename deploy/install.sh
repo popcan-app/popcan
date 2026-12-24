@@ -1,10 +1,12 @@
 #!/usr/bin/env sh
 set -eu
 
-IMAGE="${POPCAN_IMAGE:-ghcr.io/popcan-app/popcan:latest}"
+REPO=ghcr.io/popcan-app/popcan
+IMAGE="${POPCAN_IMAGE:-}"
 DEVICE_IMAGE="ghcr.io/popcan-app/device:16"
 AGENTS_IMAGE="ghcr.io/popcan-app/agents@sha256:59880f7032d0bd079827b84387185efb947efbf8c56fb7cb026c6f11b91a40fd"
 SHELL_IMAGE="ghcr.io/popcan-app/agents@sha256:ba4608c6ba3389532f8cd94b2d4dcca3d312acc9214c5a331b599b63341c83cd"
+PINNED=localhost/popcan/pinned
 DATA="${POPCAN_DATA:-/var/lib/popcan}"
 LISTEN="${POPCAN_LISTEN:-:8080}"
 ENGINE="${POPCAN_ENGINE:-auto}"
@@ -339,6 +341,49 @@ cap_logs() {
 	if has_openrc_syslog; then
 		cap_openrc_syslog
 	fi
+}
+
+# write_server_unit starts the server at boot on Podman with systemd: podman-restart.service is off on Debian and Ubuntu and knows only the policy "always".
+write_server_unit() {
+	cat >"$1" <<'UNIT'
+[Unit]
+Description=Start Popcan's server on Podman
+Wants=network-online.target podman.socket
+After=network-online.target podman.socket podman-restart.service popcan-binder.service popcan-memory.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecCondition=/usr/bin/podman container exists popcan
+ExecStart=/usr/bin/podman start popcan
+ExecStop=-/usr/bin/podman stop popcan
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+}
+
+server_unit=/etc/systemd/system/popcan-server.service
+
+start_at_boot() {
+	has_systemd || return 0
+	if ! engine_is_podman; then
+		drop_server_unit
+		return 0
+	fi
+	write_server_unit "$server_unit"
+	systemctl daemon-reload >/dev/null 2>&1 || true
+	systemctl enable popcan-server.service >/dev/null 2>&1 || say "could not enable popcan-server.service: Popcan will not start after a reboot"
+}
+
+drop_server_unit() {
+	[ -f "$server_unit" ] || return 0
+	systemctl disable popcan-server.service >/dev/null 2>&1 || true
+	rm -f "$server_unit"
+	systemctl daemon-reload >/dev/null 2>&1 || true
 }
 
 has_podman_sock_service() {
@@ -1118,6 +1163,94 @@ install_jobs() {
 	fi
 }
 
+server_exists() {
+	command -v docker >/dev/null 2>&1 && docker container inspect "$NAME" >/dev/null 2>&1
+}
+
+server_data() {
+	docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Type}} {{.Source}}{{end}}{{end}}' "$NAME"
+}
+
+# server_listen reads JSON, since the engines name the fields differently in their templates. Two addresses, or none, print nothing.
+server_listen() {
+	docker inspect -f '{{json .HostConfig.PortBindings}}' "$NAME" |
+		sed -n 's|.*"8080/tcp":\[{"HostIp":"\([^"]*\)","HostPort":"\([1-9][0-9]*\)"}\].*|\1 \2|p' |
+		awk '{ ip = NF == 2 ? $1 : ""; print (ip ~ /:/ ? "[" ip "]" : ip) ":" $NF }'
+}
+
+# keep_data takes the data directory from the server that is here, unless POPCAN_DATA names one.
+keep_data() {
+	[ -z "${POPCAN_DATA:-}" ] && server_exists || return 0
+	was="$(server_data)" || die "cannot read the settings of the server that is here; set POPCAN_DATA"
+	case "$was" in
+	"bind /"*) DATA="${was#bind }" ;;
+	*) die "the server that is here keeps its data in no directory of the host (${was:-no mount at /data}); set POPCAN_DATA" ;;
+	esac
+	say "keeping the data directory of the server that is here: POPCAN_DATA=$DATA"
+}
+
+# keep_listen does the same for the address of the panel, which must never open to more networks by itself.
+keep_listen() {
+	[ -z "${POPCAN_LISTEN:-}" ] && server_exists || return 0
+	LISTEN="$(server_listen)" && [ -n "$LISTEN" ] || die "the server that is here does not publish its panel on one address; set POPCAN_LISTEN, for example 127.0.0.1:8080"
+	say "keeping the address of the server that is here: POPCAN_LISTEN=$LISTEN"
+}
+
+server_image() {
+	server_exists || return 0
+	docker inspect -f '{{.Config.Image}}' "$NAME"
+}
+
+no_manifest() {
+	case "$1" in
+	*"manifest unknown"* | *"manifest for "*" not found"* | *"/popcan:latest: not found"*) return 0 ;;
+	*) return 1 ;;
+	esac
+}
+
+have_image() {
+	docker image inspect "$1" >/dev/null 2>&1
+}
+
+pull_server() {
+	if [ -z "$IMAGE" ]; then
+		IMAGE="$(server_image)" || die "cannot read the image of the server that is here; set POPCAN_IMAGE"
+		[ -z "$IMAGE" ] || say "keeping the image of the server that is here: POPCAN_IMAGE=$IMAGE"
+	fi
+	if [ -z "$IMAGE" ]; then
+		IMAGE="$REPO:latest"
+		say "pulling $IMAGE"
+		out="$(docker pull -q "$IMAGE" 2>&1)" && return 0
+		have_image "$IMAGE" && return 0
+		no_manifest "$out" || die "cannot pull $IMAGE: $(printf '%s\n' "$out" | tail -n 1)"
+		IMAGE="$REPO:main"
+		say "Popcan has no release yet, so this installs $IMAGE, the newest state of development; later runs keep it until POPCAN_IMAGE names another"
+	fi
+	say "pulling $IMAGE"
+	out="$(docker pull -q "$IMAGE" 2>&1)" || have_image "$IMAGE" || die "cannot pull $IMAGE: $(printf '%s\n' "$out" | tail -n 1)"
+}
+
+# drop_old_image removes what the server before ran, once its tag has moved on. A sidecar that still runs it keeps it; the server removes it with that sidecar.
+drop_old_image() {
+	[ -n "$1" ] && [ "$1" != "$(docker inspect -f '{{.Image}}' "$NAME" 2>/dev/null)" ] || return 0
+	[ "$(docker image inspect -f '{{len .RepoTags}}' "$1" 2>/dev/null)" = 0 ] || return 0
+	docker image rm "$1" >/dev/null 2>&1 || true
+}
+
+# pull_pinned gives an image pulled by digest the local tag the server gives it too: image prune takes images without one.
+pull_pinned() {
+	digest="${1##*@sha256:}"
+	docker pull -q "$1" && docker tag "$1" "$PINNED:$(printf %.16s "$digest")"
+}
+
+drop_pinned() {
+	docker image ls --filter "reference=$PINNED" --format '{{.ID}} {{.Repository}}:{{.Tag}}' 2>/dev/null | while read -r id tag; do
+		case "$tag" in
+		"$PINNED":*) docker image rm "$tag" && docker image rm "$id" ;;
+		esac
+	done >/dev/null 2>&1
+}
+
 publish_flag() {
 	case "$LISTEN" in
 	:*) printf '%s:8080' "${LISTEN#:}" ;;
@@ -1346,24 +1479,29 @@ install() {
 	esac
 	git_port "${2:-}" >/dev/null
 	setup_container_engine
+	keep_data
+	keep_listen
+	publish="$(publish_flag)"
 	prepare_data
 	load_modules
 	install_popcan_memory
 	cap_logs
 	install_jobs
-	publish="$(publish_flag)"
 	git="$(git_port "${2:-}")"
 	gid="$(stat -Lc %g /var/run/docker.sock)"
 	tls="$(tls_port)"
-	say "pulling $IMAGE"
-	docker pull -q "$IMAGE" >/dev/null 2>&1 || docker image inspect "$IMAGE" >/dev/null 2>&1 || die "cannot pull $IMAGE"
-	if docker container inspect "$NAME" >/dev/null 2>&1; then
+	pull_server
+	old=""
+	if server_exists; then
+		old="$(docker inspect -f '{{.Image}}' "$NAME" 2>/dev/null || true)"
 		say "replacing the running server (data in $DATA stays)"
 		docker rm -f "$NAME" >/dev/null
 	fi
 	repair_data
-	start_server "$publish" "$git" "$gid" "$tls"
-	docker image prune -f >/dev/null 2>&1 || true
+	start_server "$publish" "$git" "$gid" "$tls" ||
+		die "the server did not start; once that is mended run install.sh again with POPCAN_LISTEN=$LISTEN POPCAN_DATA='$DATA' POPCAN_IMAGE=$IMAGE"
+	start_at_boot
+	drop_old_image "$old"
 	setup_link
 	docker exec "$NAME" popcan doctor || true
 	if ! docker image inspect "$DEVICE_IMAGE" >/dev/null 2>&1; then
@@ -1371,7 +1509,7 @@ install() {
 		nohup docker pull -q "$DEVICE_IMAGE" >/dev/null 2>&1 &
 	fi
 	if ! docker image inspect "$AGENTS_IMAGE" >/dev/null 2>&1; then
-		nohup docker pull -q "$AGENTS_IMAGE" >/dev/null 2>&1 &
+		(trap '' HUP; pull_pinned "$AGENTS_IMAGE") >/dev/null 2>&1 &
 	fi
 }
 
@@ -1379,6 +1517,7 @@ purge_paths() {
 	printf '%s\n' /etc/modprobe.d/popcan.conf /etc/modules-load.d/popcan.conf \
 		/etc/local.d/popcan-binderfs.start /etc/local.d/popcan-memory.start \
 		/etc/systemd/system/popcan-binder.service /usr/local/sbin/popcan-binder /dev/popcan-binder \
+		"$server_unit" \
 		/etc/systemd/system/popcan-memory.service /etc/popcan-memory.conf \
 		/etc/periodic/hourly/popcan-logs /etc/periodic/daily/popcan-clean \
 		/etc/cron.hourly/popcan-logs /etc/cron.daily/popcan-clean \
@@ -1392,6 +1531,12 @@ purge_paths() {
 
 uninstall() {
 	purge="${1:-}"
+	if [ "$purge" = --purge ] || (keep_data) >/dev/null 2>&1; then
+		keep_data
+	fi
+	[ -n "$IMAGE" ] || IMAGE="$(server_image)" || true
+	listen="$(server_exists && server_listen || true)"
+	drop_server_unit
 	docker rm -f "$NAME" >/dev/null 2>&1 || true
 	docker ps -aq --filter label=app.popcan.role=sidecar | xargs -r docker rm -f -v >/dev/null
 	docker ps -aq --filter label=app.popcan.device | xargs -r docker rm -f -v >/dev/null
@@ -1401,7 +1546,10 @@ uninstall() {
 		docker volume ls -q --filter label=app.popcan.device | xargs -r docker volume rm >/dev/null
 		docker volume ls -q --filter label=app.popcan.agent | xargs -r docker volume rm >/dev/null
 		docker network rm popcan-devices popcan-uplink popcan-agents >/dev/null 2>&1 || true
-		docker image rm "$IMAGE" "$DEVICE_IMAGE" "$AGENTS_IMAGE" "$SHELL_IMAGE" >/dev/null 2>&1 || true
+		drop_pinned || true
+		for image in "${IMAGE:-$REPO:latest}" "$REPO:main" "$DEVICE_IMAGE" "$AGENTS_IMAGE" "$SHELL_IMAGE"; do
+			docker image rm "$image" >/dev/null 2>&1 || true
+		done
 		[ -x /usr/local/sbin/popcan-memory ] && /usr/local/sbin/popcan-memory stop >/dev/null 2>&1 || true
 		if command -v systemctl >/dev/null 2>&1; then
 			for unit in popcan-memory.service popcan-binder.service popcan-kernel-log.service popcan-logs.timer popcan-clean.timer; do
@@ -1417,6 +1565,9 @@ uninstall() {
 		say "removed the server, the phone with its data, external agents with their sign-in, $DATA and the module settings"
 	else
 		say "removed the server and the phone and agent containers; $DATA, the phone's data volume and the agents' sign-in stay (uninstall --purge removes them)"
+		if [ "$DATA" != /var/lib/popcan ] || [ "${listen:-:8080}" != :8080 ]; then
+			say "to install or purge it later, run install.sh with POPCAN_DATA='$DATA'${listen:+ POPCAN_LISTEN=$listen}: without the server nothing remembers them"
+		fi
 	fi
 }
 
@@ -1426,6 +1577,7 @@ main() {
 	install) install "${2:-}" "${3:-}" ;;
 	--git-port) install "$1" "${2:-}" ;;
 	modules)
+		keep_data
 		prepare_data
 		mend_data
 		load_modules

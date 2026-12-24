@@ -843,6 +843,7 @@ func TestPurgeRemovesWhatTheInstallerWrote(t *testing.T) {
 		"/usr/local/sbin/popcan-clean",
 		"/usr/local/sbin/popcan-binder",
 		"/etc/systemd/system/popcan-binder.service",
+		"/etc/systemd/system/popcan-server.service",
 		"/dev/popcan-binder",
 		"/etc/systemd/system/popcan-logs.service",
 		"/etc/systemd/system/popcan-logs.timer",
@@ -1087,6 +1088,9 @@ func TestTheBinderUnitMakesNoOrderingCycle(t *testing.T) {
 	if code, out := run(t, "write_binder_unit", unit); code != 0 {
 		t.Fatal(out)
 	}
+	if code, out := run(t, "write_server_unit", filepath.Join(dir, "popcan-server.service")); code != 0 {
+		t.Fatal(out)
+	}
 	for line := range strings.Lines(read(t, unit)) {
 		if strings.HasPrefix(line, "Before=") && strings.Contains(line, ".socket") {
 			t.Fatalf("a socket comes before basic.target, a service after it: %s", line)
@@ -1106,7 +1110,7 @@ func TestTheBinderUnitMakesNoOrderingCycle(t *testing.T) {
 		write(t, filepath.Join(dir, name), body)
 	}
 	for target, units := range map[string][]string{
-		"multi-user.target": {"popcan-binder.service", "docker.service", "podman.service", "podman-restart.service"},
+		"multi-user.target": {"popcan-binder.service", "popcan-server.service", "docker.service", "podman.service", "podman-restart.service"},
 		"sockets.target":    {"docker.socket", "podman.socket"},
 	} {
 		if err := os.Mkdir(filepath.Join(dir, target+".wants"), 0o755); err != nil {
