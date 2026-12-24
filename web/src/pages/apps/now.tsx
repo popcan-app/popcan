@@ -30,6 +30,7 @@ import {
   deviceGet,
   devicesAppsEnabledSet,
   devicesAppsLaunch,
+  devicesInputKey,
   devicesPrefsGet,
   devicesPrefsUpdate,
   inboxGet,
@@ -48,8 +49,9 @@ import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { rotateScreen } from "../../lib/device-rotate"
 import type { GlobalAction } from "../../lib/a11y-mirror"
-import { KEY_BACK, KEY_HOME, KEY_NOTIFICATIONS, KEY_RECENTS, useDeviceStream } from "../../lib/device-stream"
+import { KEY_HOME, useDeviceStream } from "../../lib/device-stream"
 import { forwardsKeys, streamFps } from "../../lib/devices-model"
+import { phoneInput } from "../../lib/phone-input"
 import { accessibilityOn, fullResolution } from "../../lib/prefs"
 import { navigate } from "../../lib/router"
 import { useA11yMirror } from "../../lib/use-a11y-mirror"
@@ -83,7 +85,15 @@ import {
   type MainHolder,
 } from "../apps-model"
 import { DeviceScreen } from "../device-screen"
-import { MirrorNotes, PhoneButtons, PhoneMirror, ScreenViewBar, usePhoneShortcuts, useScreenView } from "../phone-text"
+import {
+  MirrorNotes,
+  PhoneButtons,
+  PhoneMirror,
+  ScreenViewBar,
+  sayFailed,
+  usePhoneShortcuts,
+  useScreenView,
+} from "../phone-text"
 import { ScreenFrame } from "../screen-frame"
 import { ScreenGestures } from "../screen-gestures"
 import { stageSaid, type StageSaid } from "../stage-said"
@@ -159,7 +169,7 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
     }
   }
   const close = async () => {
-    stream.send({ type: "key", code: KEY_HOME })
+    await devicesInputKey({ display: display ?? 0 }, { code: KEY_HOME })
     // An agent that waits for the owner in another app goes on only when the owner gives that app back.
     if (main !== "paused") await slotsAction({ display: display ?? 0, action: "release" })
   }
@@ -179,13 +189,9 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
         break
     }
   }
+  const input = phoneInput({ display: display ?? 0, view, stream, mirror, failed: sayFailed })
   const pressGlobal = (a: GlobalAction) => {
-    if (view !== "video" && mirror.status === "live") mirror.global(a)
-    else
-      stream.send({
-        type: "key",
-        code: { back: KEY_BACK, home: KEY_HOME, recents: KEY_RECENTS, notifications: KEY_NOTIFICATIONS }[a],
-      })
+    input.global(a)
     present()
   }
   usePhoneShortcuts(a11yOn && live && yours, (a) =>
@@ -248,10 +254,7 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
   const controls = yours ? (
     <StageControls
       {...kitProps.stageControls}
-      onBack={() => {
-        stream.send({ type: "key", code: KEY_BACK })
-        present()
-      }}
+      onBack={() => pressGlobal("back")}
       onRotate={() => act("rotate", rotateScreen)}
       onScreenshot={() => window.open(`/api/v1/device/displays/${display}/screenshot`, "_blank", "noopener,noreferrer")}
       keyboardMode={prefs.data?.keyboardMode ?? "device"}
@@ -311,7 +314,15 @@ function Screen({ row, phone, main, reload }: Omit<TabProps, "stamp">) {
           </Panel>
         </div>
       ) : null}
-      {yours && live && !text && accessibilityOn(panel) ? <ScreenGestures stream={stream} onInput={present} /> : null}
+      {yours && live && !text && accessibilityOn(panel) ? (
+        <ScreenGestures
+          ready={stream.status === "live"}
+          onGesture={(g) => {
+            input.gesture(g)
+            present()
+          }}
+        />
+      ) : null}
       <ErrorLine text={error} />
     </div>
   )

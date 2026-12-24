@@ -49,15 +49,10 @@ import { kitProps } from "../../../i18n/kit.gen"
 import type { GlobalAction } from "../../../lib/a11y-mirror"
 import { audioAvailable, startDeviceAudio } from "../../../lib/device-audio"
 import { rotateScreen } from "../../../lib/device-rotate"
-import {
-  KEY_BACK,
-  KEY_HOME,
-  KEY_NOTIFICATIONS,
-  KEY_POWER,
-  KEY_RECENTS,
-  useDeviceStream,
-} from "../../../lib/device-stream"
+import { KEY_BACK, KEY_HOME, KEY_POWER, KEY_RECENTS, useDeviceStream } from "../../../lib/device-stream"
+import type { Gesture } from "../../../lib/gestures"
 import { canGiveBack, driverOf, forwardsKeys, streamFps } from "../../../lib/devices-model"
+import { phoneInput } from "../../../lib/phone-input"
 import { microphoneAvailable, startPhoneMicrophone, type MicrophoneEnd } from "../../../lib/phone-microphone"
 import { fullResolution, noiseSuppression, recognizesScreens, understandsRequests } from "../../../lib/prefs"
 import { navigate } from "../../../lib/router"
@@ -74,6 +69,7 @@ import {
   PhoneMirror,
   ScreenViewBar,
   ShortcutList,
+  sayFailed,
   usePhoneShortcuts,
   useScreenView,
 } from "../../phone-text"
@@ -90,12 +86,6 @@ import { DeviceBrowser } from "./browser"
 import { Confirm, PhoneHead, type PhoneProps } from "./parts"
 
 const PRESENCE_MS = 30_000
-const GLOBAL_KEYS: Record<GlobalAction, number> = {
-  back: KEY_BACK,
-  home: KEY_HOME,
-  recents: KEY_RECENTS,
-  notifications: KEY_NOTIFICATIONS,
-}
 const SAFETY_MS = 15_000
 
 function displayName(d: DeviceDisplay): string {
@@ -212,13 +202,17 @@ export function ScreenPage({
       told.current = 0
     })
   }
-  const press = (code: number) => () => {
-    stream.send({ type: "key", code })
+  const input = phoneInput({ display, view, stream, mirror, failed: sayFailed })
+  const press = (code: number) => {
+    input.key(code)
     present()
   }
   const pressGlobal = (a: GlobalAction) => {
-    if (view !== "video" && mirror.status === "live") mirror.global(a)
-    else stream.send({ type: "key", code: GLOBAL_KEYS[a] })
+    input.global(a)
+    present()
+  }
+  const move = (g: Gesture) => {
+    input.gesture(g)
     present()
   }
   usePhoneShortcuts(a11yOn && live, (a) =>
@@ -310,6 +304,7 @@ export function ScreenPage({
     canAct: live && canAct,
     send: stream.send,
     onGlobal: pressGlobal,
+    onGesture: move,
     onInput: present,
     display,
     intent: understandsRequests(panel),
@@ -501,10 +496,10 @@ export function ScreenPage({
             controls={
               <StageControls
                 {...kitProps.stageControls}
-                onBack={press(KEY_BACK)}
-                onHome={press(KEY_HOME)}
-                onRecents={press(KEY_RECENTS)}
-                onPower={press(KEY_POWER)}
+                onBack={() => press(KEY_BACK)}
+                onHome={() => press(KEY_HOME)}
+                onRecents={() => press(KEY_RECENTS)}
+                onPower={() => press(KEY_POWER)}
                 onRotate={rotate}
                 onScreenshot={screenshot}
                 sound={sound.on}
@@ -541,7 +536,10 @@ export function ScreenPage({
           <>
             {voiceBar}
             {view === "text" ? null : assistPanel}
-            <ScreenGestures stream={stream} disabled={!yours} onInput={present} />
+            <ScreenGestures
+              ready={yours && (view === "text" ? canAct && mirror.status === "live" : stream.status === "live")}
+              onGesture={move}
+            />
             {list.length > 1 ? (
               <SegmentedControl
                 aria-label={t("devices.display.label")}

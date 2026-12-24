@@ -15,7 +15,7 @@ import { kitProps } from "../i18n/kit.gen"
 import type { AppCommand, GlobalAction } from "../lib/a11y-mirror"
 import { announce } from "../lib/announcer"
 import type { Size, StreamInput } from "../lib/device-stream"
-import { gestureInput } from "../lib/gestures"
+import type { Gesture } from "../lib/gestures"
 import { GRID_DEPTH, gridPoint, hasCell, resized, voiceTargets, type Grid } from "../lib/phone-voice"
 import type { A11yMirror } from "../lib/use-a11y-mirror"
 import { useVoice, type Voice } from "../lib/use-voice"
@@ -35,6 +35,7 @@ export interface PhoneVoiceOptions {
   canAct: boolean
   send: (input: StreamInput) => void
   onGlobal: (a: GlobalAction) => void
+  onGesture: (g: Gesture) => void
   onInput: () => void
   display: number
   /** voice.intent: a phrase no command fits goes to the model of the fast role. */
@@ -120,12 +121,7 @@ export function usePhoneVoice(o: PhoneVoiceOptions): PhoneVoice {
         const dir = i.direction ?? "down"
         const kind =
           dir === "up" ? "scrollUp" : dir === "down" ? "scrollDown" : dir === "left" ? "scrollLeft" : "scrollRight"
-        const input = o.size ? gestureInput(kind, o.size) : null
-        if (input) {
-          o.send(input)
-          o.onInput()
-        }
-        return
+        return o.onGesture(kind)
       }
       case "choose": {
         const list = (i.choices ?? []).slice(0, 5)
@@ -181,14 +177,8 @@ export function usePhoneVoice(o: PhoneVoiceOptions): PhoneVoice {
         setAsleep(false)
         return announce(t("a11y.voice.awake"))
       case "scrollUp":
-      case "scrollDown": {
-        const input = o.size ? gestureInput(c.kind, o.size) : null
-        if (input) {
-          o.send(input)
-          o.onInput()
-        }
-        return
-      }
+      case "scrollDown":
+        return o.onGesture(c.kind)
       case "showNumbers":
         if (!o.mirrored) return announce(t("a11y.voice.needsMirror"))
         setGrid(undefined)

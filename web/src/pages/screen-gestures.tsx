@@ -15,8 +15,7 @@ import {
 import { useId, type ReactNode } from "react"
 import { settingsPut } from "../api/api.gen"
 import { t } from "../i18n"
-import type { DeviceStream } from "../lib/device-stream"
-import { gestureInput, type Gesture } from "../lib/gestures"
+import type { Gesture } from "../lib/gestures"
 import { fullResolution } from "../lib/prefs"
 import { useShellStatus } from "../shell/status"
 
@@ -34,26 +33,11 @@ const swipes: readonly (readonly [Gesture, ReactNode])[] = [
   ["swipeRight", <ArrowRight key="r" aria-hidden />],
 ]
 
-export function ScreenGestures({
-  stream,
-  disabled,
-  onInput,
-}: {
-  stream: DeviceStream
-  disabled?: boolean
-  onInput?: () => void
-}) {
+export function ScreenGestures({ ready, onGesture }: { ready: boolean; onGesture: (g: Gesture) => void }) {
   const shell = useShellStatus()
   const full = fullResolution(shell.data?.prefs)
   const whereId = useId()
-  const size = stream.size
-  const off = disabled || !size || stream.status !== "live"
-  const send = (g: Gesture) => {
-    const input = size ? gestureInput(g, size) : null
-    if (!input) return
-    stream.send(input)
-    onInput?.()
-  }
+  const off = !ready
   return (
     <div
       role="group"
@@ -61,12 +45,12 @@ export function ScreenGestures({
       className="flex max-w-full min-w-0 flex-wrap items-center justify-center gap-1"
     >
       {scrolls.map(([g, icon]) => (
-        <Button key={g} size="sm" variant="flat" disabled={off} aria-describedby={whereId} onClick={() => send(g)}>
+        <Button key={g} size="sm" variant="flat" disabled={off} aria-describedby={whereId} onClick={() => onGesture(g)}>
           {icon}
           {t(`a11y.gestures.${g}`)}
         </Button>
       ))}
-      <Button size="sm" variant="flat" disabled={off} aria-describedby={whereId} onClick={() => send("longPress")}>
+      <Button size="sm" variant="flat" disabled={off} aria-describedby={whereId} onClick={() => onGesture("longPress")}>
         <Hand aria-hidden />
         {t("a11y.gestures.longPress")}
       </Button>
@@ -79,7 +63,7 @@ export function ScreenGestures({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="center">
           {swipes.map(([g, icon]) => (
-            <DropdownMenuItem key={g} onSelect={() => send(g)}>
+            <DropdownMenuItem key={g} onSelect={() => onGesture(g)}>
               {icon}
               {t(`a11y.gestures.${g}`)}
             </DropdownMenuItem>

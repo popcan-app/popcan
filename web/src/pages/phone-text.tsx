@@ -206,6 +206,9 @@ export function PhoneButtons({ onPress, disabled }: { onPress: (a: GlobalAction)
   )
 }
 
+/** Says that the phone did not take what was pressed. */
+export const sayFailed = () => announce(t("a11y.mirror.error.failed"), "assertive")
+
 /** Runs the remappable phone shortcuts while a phone screen is shown. */
 export function usePhoneShortcuts(on: boolean, run: (a: ShortcutAction) => void) {
   const prefs = useShellStatus().data?.prefs

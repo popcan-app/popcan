@@ -25,8 +25,9 @@ export interface A11yMirror extends MirrorState {
   failure?: FailureCode
   recognizing: boolean
   act: (node: MirrorNode, action: MirrorAction, args?: MirrorActArgs) => void
-  global: (action: GlobalAction) => void
-  gesture: (g: AppGesture) => void
+  /** Both answer whether the socket was open to take it. */
+  global: (action: GlobalAction) => boolean
+  gesture: (g: AppGesture) => boolean
   /** Asks the server's vision model what is on a screen with no elements. */
   recognize: () => void
 }
@@ -163,8 +164,8 @@ export function useA11yMirror(display: number, enabled: boolean): A11yMirror {
     },
     [send],
   )
-  const global = useCallback((action: GlobalAction) => void send({ type: "global", action }), [send])
-  const gesture = useCallback((g: AppGesture) => void send({ type: "gesture", gesture: g }), [send])
+  const global = useCallback((action: GlobalAction) => send({ type: "global", action }) !== undefined, [send])
+  const gesture = useCallback((g: AppGesture) => send({ type: "gesture", gesture: g }) !== undefined, [send])
   const recognize = useCallback(() => {
     const n = send({ type: "recognize" })
     if (n === undefined) return
