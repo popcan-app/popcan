@@ -16,7 +16,7 @@ Docker starts its `unless-stopped` containers itself. Podman has no daemon, and 
 
 ## Port for calls
 
-The sound of calls uses one UDP port, 20000, which the installer publishes on every address of the host, also when the panel listens on one address only: a browser sends the sound straight to the host. Popcan listens on it only once a call or a check needs it, and answers nobody it has no call with. `--call-port 21000` publishes another, which must then be set in the panel too (Calls → SIP server), and `--call-port off` none; later runs keep either. When something else on the host has the port, the installer says so and goes on without it. A firewall in front of a rented server is the owner's to open: UDP 20000. The panel has a check (Calls → SIP server) that sends sound both ways. The port for SIP itself (5060) is needed only for SIP phones and is not published (DECISIONS 260).
+The sound of calls uses one UDP port, 20000, which the installer publishes on every address of the host, also when the panel listens on one address only: a browser sends the sound straight to the host. Popcan listens on it only once a call or a check needs it, and answers nobody it has no call with. `--call-port 21000` publishes another, which must then be set in the panel too (Numbers → Lines → Call connection), and `--call-port off` none; later runs keep either. When something else on the host has the port, the installer says so and goes on without it. A firewall in front of a rented server is the owner's to open: UDP 20000. The panel has a check (Numbers → Lines → Call connection) that sends sound both ways. Popcan does not listen for SIP phones, so no port for SIP itself is needed (DECISIONS 276).
 
 ## Port for published pages
 
