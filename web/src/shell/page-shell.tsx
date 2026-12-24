@@ -25,6 +25,7 @@ import { Cylinder, Search } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { settingsPut, type Run, type Status } from "../api/api.gen"
 import { t } from "../i18n"
+import { attempt } from "../lib/act"
 import { useDocumentTitle } from "../lib/document-title"
 import { clock } from "../lib/format"
 import { sidebarWidth as prefSidebarWidth } from "../lib/prefs"
@@ -180,7 +181,7 @@ export function PageShell({
   const sidebarWidth = dragged ?? prefSidebarWidth(st?.prefs)
   const [inspectorWidth, setInspectorWidth] = useState(300)
   const saveWidth = useDebounced(
-    (w: number) => void settingsPut({ key: "appearance.sidebarWidth" }, { value: String(w) }),
+    (w: number) => void attempt(() => settingsPut({ key: "appearance.sidebarWidth" }, { value: String(w) })),
     600,
   )
   const setSidebarWidth = (w: number) => {

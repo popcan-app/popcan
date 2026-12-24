@@ -4,6 +4,7 @@ import { useState } from "react"
 import { linkDdnsName, linkDdnsRefresh, linkDdnsStatus, type DDNSStatus } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { attempt } from "../lib/act"
 import { dateTime } from "../lib/format"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
@@ -18,7 +19,7 @@ import {
   panelAddress,
   PROBE_PATH,
 } from "./ddns-model"
-import { Choice, Mono, Muted, TextSetting, Toggle, type Guarded } from "./settings-parts"
+import { Choice, Mono, Muted, TextSetting, Toggle } from "./settings-parts"
 
 function Summary({ status }: { status: DDNSStatus | undefined }) {
   if (!status?.on) return t("ddns.row.description")
@@ -32,7 +33,7 @@ function Summary({ status }: { status: DDNSStatus | undefined }) {
   )
 }
 
-export function Ddns({ s, guarded, linkOn }: { s: Settings; guarded: Guarded; linkOn: boolean }) {
+export function Ddns({ s, linkOn }: { s: Settings; linkOn: boolean }) {
   const on = linkOn && s.get("link.ddns") === "true"
   const q = useQuery(`link-ddns-${on}`, () => linkDdnsStatus(), on ? 5_000 : 0)
   const st = q.data
@@ -69,14 +70,14 @@ export function Ddns({ s, guarded, linkOn }: { s: Settings; guarded: Guarded; li
                   <SettingsSelect
                     label={t("ddns.name.label")}
                     value={st.name}
-                    onValueChange={(v) => void s.put("link.ddnsName", v).then(q.reload)}
+                    onValueChange={(v) => void attempt(() => s.put("link.ddnsName", v).then(q.reload))}
                     options={st.names.map((n) => ({ value: n, label: n }))}
                   />
                 ) : null}
                 <Button size="sm" onClick={() => setChoosing(true)}>
                   {t("ddns.choose.open")}
                 </Button>
-                <Button size="sm" onClick={() => void guarded(() => linkDdnsRefresh().then(q.reload))}>
+                <Button size="sm" onClick={() => void attempt(() => linkDdnsRefresh().then(q.reload))}>
                   {t("ddns.refresh")}
                 </Button>
               </div>
@@ -143,7 +144,6 @@ export function Ddns({ s, guarded, linkOn }: { s: Settings; guarded: Guarded; li
       <Dialog open={choosing} onOpenChange={setChoosing}>
         {choosing ? (
           <ChooseName
-            guarded={guarded}
             close={() => {
               setChoosing(false)
               s.reload()
@@ -156,13 +156,13 @@ export function Ddns({ s, guarded, linkOn }: { s: Settings; guarded: Guarded; li
   )
 }
 
-function ChooseName({ guarded, close }: { guarded: Guarded; close: () => void }) {
+function ChooseName({ close }: { close: () => void }) {
   const [name, setName] = useState("")
   const [voucher, setVoucher] = useState("")
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<ReturnType<typeof claimProblem>>()
   const submit = () =>
-    void guarded(async () => {
+    void attempt(async () => {
       setBusy(true)
       setProblem(undefined)
       try {

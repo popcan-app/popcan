@@ -24,10 +24,9 @@ import {
 } from "../api/api.gen"
 import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { copy, errorText } from "../lib/act"
 import { useQuery } from "../lib/use-query"
 import { hookProblem, toggleEvent, WEBHOOK_EVENTS, webhookTone, type WebhookEvent } from "./settings-model"
-
-const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
 
 const eventName = (e: string) => tOr(`settings.panel.webhooks.event.${e}`, e)
 
@@ -54,7 +53,7 @@ function WebhookForm({
   const run = (p: Promise<unknown>) => {
     setBusy(true)
     setNote(undefined)
-    p.catch((err: unknown) => setNote({ text: errText(err), bad: true })).finally(() => setBusy(false))
+    p.catch((err: unknown) => setNote({ text: errorText(err), bad: true })).finally(() => setBusy(false))
   }
   return (
     <form
@@ -150,7 +149,7 @@ function KeyOnce({ value, onDone }: { value: string; onDone: () => void }) {
         {value}
       </code>
       <div className="flex justify-end gap-2">
-        <Button onClick={() => void navigator.clipboard.writeText(value).then(() => setCopied(true))}>
+        <Button onClick={() => copy(value, () => setCopied(true))}>
           <Copy aria-hidden />
           {copied ? t("settings.panel.copied") : t("common.action.copy")}
         </Button>

@@ -43,6 +43,7 @@ import {
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
+import { errorText } from "../lib/act"
 import { bytes, dateTime } from "../lib/format"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
@@ -94,7 +95,6 @@ function OwnerIcon({ kind }: { kind: Group }) {
   )
 }
 
-const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
 const uploadsName = () => t("agentdata.group.uploads")
 
 function uploadError(name: string, err: unknown): string {
@@ -114,7 +114,7 @@ function PolicyBox({ owner }: { owner: OwnerInfo }) {
     setError(undefined)
     agentdataPolicySet(owner.owner, { ...q.data, ...patch })
       .then(q.reload)
-      .catch((err: unknown) => setError(errText(err)))
+      .catch((err: unknown) => setError(errorText(err)))
   }
   const p = q.data
   return (
@@ -225,7 +225,7 @@ function Inspector({
                     setNote(t("agentdata.snapshot.done", { name: f.name }))
                     onSnapshot(f)
                   })
-                  .catch((err: unknown) => setError(errText(err)))
+                  .catch((err: unknown) => setError(errorText(err)))
                   .finally(() => setBusy(false))
               }}
             >
@@ -247,7 +247,7 @@ function Inspector({
               }
               agentdataReset(owner.owner)
                 .then(onReset)
-                .catch((err: unknown) => setError(errText(err)))
+                .catch((err: unknown) => setError(errorText(err)))
             }}
           >
             <Trash2 aria-hidden />
@@ -298,7 +298,7 @@ function SqlView({ owner, file, onChanged }: { owner: OwnerInfo; file: string; o
       .catch((err: unknown) => {
         setResult(undefined)
         if (needsApproval(err instanceof ApiError ? err.status : undefined)) setRefused(sql)
-        else setError(errText(err))
+        else setError(errorText(err))
       })
       .finally(() => setRunning(false))
   }
@@ -313,7 +313,7 @@ function SqlView({ owner, file, onChanged }: { owner: OwnerInfo; file: string; o
         remember(sql)
         onChanged()
       })
-      .catch((err: unknown) => setError(errText(err)))
+      .catch((err: unknown) => setError(errorText(err)))
       .finally(() => setRunning(false))
   }
   return (

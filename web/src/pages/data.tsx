@@ -40,6 +40,7 @@ import {
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { copy, errorText } from "../lib/act"
 import { download } from "../lib/download"
 import { bytes } from "../lib/format"
 import { useLocation } from "../lib/router"
@@ -67,8 +68,6 @@ const PAGE = 100
 const firstCell: GridCell = { row: 0, col: 0 }
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const formatTime = makeTimeFormatter(timeZone)
-
-const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
 
 function iconOf(stack: Stack, online: boolean, size: "sm" | "md" = "sm") {
   const src = online ? `/api/v1/device/apps/${encodeURIComponent(stack.app.package)}/icon` : undefined
@@ -127,7 +126,7 @@ function Inspector({ stack, online, db, table, columns, rows, offset, cell, view
     if (!db) return
     setError(undefined)
     download(downloadUrl(stack.app.package, db.path, stack.user > 0 ? stack.user : undefined), baseName(db.path)).catch(
-      (err: unknown) => setError(errText(err)),
+      (err: unknown) => setError(errorText(err)),
     )
   }
   return (
@@ -231,7 +230,7 @@ function SqlView({ stack, db }: { stack: Stack; db: AppsDataDatabase }) {
       })
       .catch((err: unknown) => {
         setResult(undefined)
-        setError(errText(err))
+        setError(errorText(err))
       })
       .finally(() => setRunning(false))
   }
@@ -313,8 +312,8 @@ function Workspace({ sidebar, tabs, status, online, stack, db, view, onView, onF
   const rows = rowsQuery.data ? toRows(rowsQuery.data.rows) : []
   const columns = table ? refineColumns(columnsOf(table.columns), rows) : []
   const cellKey = `${base}/${table?.name ?? ""}/${cell.row}/${cell.col}`
-  const copy = (text: string) => {
-    void navigator.clipboard.writeText(text).then(() => setCopiedKey(cellKey))
+  const copyCell = (text: string) => {
+    copy(text, () => setCopiedKey(cellKey))
   }
   const widthKey = `${base}/${table?.name ?? ""}`
 
@@ -384,7 +383,7 @@ function Workspace({ sidebar, tabs, status, online, stack, db, view, onView, onF
             columnWidths={widths[widthKey]}
             onColumnWidthsChange={(next) => setWidths((w) => ({ ...w, [widthKey]: next }))}
             resizeLabel={(c) => t("data.column.resize", { column: c.name })}
-            onCopyCell={copy}
+            onCopyCell={copyCell}
             copied={copiedKey === cellKey}
             copyLabel={t("data.cell.copyCell")}
             copiedLabel={t("data.cell.copied")}
@@ -419,7 +418,7 @@ function Workspace({ sidebar, tabs, status, online, stack, db, view, onView, onF
             cell={cell}
             view={view}
             copied={copiedKey === cellKey}
-            onCopy={copy}
+            onCopy={copyCell}
           />
         ) : undefined
       }

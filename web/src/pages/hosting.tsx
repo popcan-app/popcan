@@ -16,6 +16,7 @@ import { useMemo, useState } from "react"
 import { linkHosting, linkRefresh, linkStatus } from "../api/api.gen"
 import { locale, t, tOr, type MessageKey } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { attempt } from "../lib/act"
 import { navigate } from "../lib/router"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
@@ -53,15 +54,8 @@ export default function Page() {
 
   const refresh = async () => {
     setBusy(true)
-    try {
-      await linkRefresh()
-    } catch {
-      setBusy(false)
-      status.reload()
-      return
-    }
+    await attempt(() => linkRefresh().then(q.reload))
     setBusy(false)
-    q.reload()
     status.reload()
   }
 

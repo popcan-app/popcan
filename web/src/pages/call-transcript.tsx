@@ -2,10 +2,9 @@ import { Button, SettingsRow, Switch } from "@popcan/ui"
 import { useState } from "react"
 import { callsTranscribe, callsTranscript, modelRoles, type TranscriptBrief, type TranscriptPart } from "../api/api.gen"
 import { t } from "../i18n"
+import { errorText } from "../lib/act"
 import { useQuery } from "../lib/use-query"
 import { textSwitch, timeMark } from "./calls-model"
-
-const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : t("callsp.error"))
 
 function speaker(side: TranscriptPart["side"], name: string): string {
   if (side === "you") return t("callsp.transcript.you")
@@ -14,7 +13,7 @@ function speaker(side: TranscriptPart["side"], name: string): string {
 
 function WholeText({ call, name, state }: { call: string; name: string; state: string }) {
   const q = useQuery(`calls:transcript:${call}:${state}`, () => callsTranscript({ id: call }))
-  if (q.error && !q.data) return <p className="text-danger">{errText(q.error)}</p>
+  if (q.error && !q.data) return <p className="text-danger">{errorText(q.error)}</p>
   return (
     <div className="grid min-w-0 gap-1.5">
       <p className="text-muted-foreground">{t("callsp.transcript.byModel")}</p>
@@ -61,7 +60,7 @@ export function CallTranscriptView({
     setError(undefined)
     callsTranscribe({ id: call })
       .then(onChanged)
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false))
   }
   const askLabel =

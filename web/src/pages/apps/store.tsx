@@ -62,7 +62,8 @@ import {
   updateUsers,
 } from "../store-model"
 import { BeforeItStarts, chosenLevels, saveAgents, useStartChoices } from "./before"
-import { ErrorLine, Page, StoreTrouble, Title, useAct, useReloadOn } from "./parts"
+import { ErrorLine, useAct } from "../../lib/act"
+import { Page, StoreTrouble, Title, useReloadOn } from "./parts"
 import { Target, useTargets } from "./target"
 
 const READING_MS = 4_000

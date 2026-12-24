@@ -37,13 +37,13 @@ import {
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
+import { attempt } from "../lib/act"
 import { download } from "../lib/download"
 import { bytes, clock, when } from "../lib/format"
 import { dailyAt, dailySpec, useSettings } from "../lib/settings"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
-import { needsReauth, Reauth } from "../shell/reauth"
 import { kitProps } from "../i18n/kit.gen"
 import {
   PHONE,
@@ -124,13 +124,11 @@ export default function Page() {
   const list = useQuery("backups-list", () => backupsList({ limit: 200 }), 15_000)
   const settings = useSettings()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
   const [confirm, setConfirm] = useState<BackupItem | null>(null)
   const [recovery, setRecovery] = useState("")
   const [newKey, setNewKey] = useState<string | null>(null)
   const [seen, setSeen] = useState(0)
   const [selected, setSelected] = useState(SERVER)
-  const [reauth, setReauth] = useState<null | (() => void)>(null)
   const st = status.data
   const items = list.data?.items ?? []
   const rows = rowsOf(items, t("backups.row.server"), t("backups.devices.title"))
@@ -145,31 +143,26 @@ export default function Page() {
     status.reload()
     list.reload()
   }
-  const guarded = async (fn: () => Promise<void>) => {
-    setError(undefined)
-    try {
-      await fn()
-    } catch (e) {
-      if (needsReauth(e)) setReauth(() => () => void guarded(fn))
-      else if (e instanceof ApiError && e.status === 422) setError(t("backups.restore.keyWrong"))
-      else setError(t("app.error"))
-    }
-  }
   const backUp = async () => {
     setBusy(true)
-    await guarded(async () => {
+    await attempt(async () => {
       const b = await backupsCreate()
-      if (b.status === "failed") setError(t("backups.failed"))
+      if (b.status === "failed") throw new Error(t("backups.failed"))
     })
     setBusy(false)
     reload()
   }
   const restore = (b: BackupItem, phoneOnly?: boolean, recoveryKey?: string) =>
-    void guarded(async () => {
+    void attempt(async () => {
       const before = last?.finished ?? 0
-      await backupsRestore({ id: b.id }, { phoneOnly: phoneOnly || undefined, recoveryKey: recoveryKey || undefined })
+      try {
+        await backupsRestore({ id: b.id }, { phoneOnly: phoneOnly || undefined, recoveryKey: recoveryKey || undefined })
+      } catch (e) {
+        throw e instanceof ApiError && e.status === 422 ? new Error(t("backups.restore.keyWrong"), { cause: e }) : e
+      }
       setWatch({ id: b.id, before })
-    }).then(reload)
+      reload()
+    })
   const schedule = settings.get("backups.schedule")
   const time = dailyAt(schedule)
   const keep = settings.get("backups.keep")
@@ -188,7 +181,9 @@ export default function Page() {
                 aria-label={t("backups.settings.schedule.automatic")}
                 checked={st?.scheduleValid ?? false}
                 disabled={!settings.ready}
-                onCheckedChange={(on) => void settings.put("backups.schedule", on ? "0 18 * * *" : "off").then(reload)}
+                onCheckedChange={(on) =>
+                  void attempt(() => settings.put("backups.schedule", on ? "0 18 * * *" : "off").then(reload))
+                }
               />
             }
           />
@@ -205,7 +200,8 @@ export default function Page() {
                     className="w-28"
                     onBlur={(e) => {
                       const spec = dailySpec(e.currentTarget.value)
-                      if (spec && spec !== schedule) void settings.put("backups.schedule", spec).then(reload)
+                      if (spec && spec !== schedule)
+                        void attempt(() => settings.put("backups.schedule", spec).then(reload))
                     }}
                   />
                 ) : (
@@ -222,7 +218,7 @@ export default function Page() {
                 checked={beforeUpdates}
                 disabled={!settings.ready || !st?.devicesReady}
                 onCheckedChange={(on) =>
-                  void guarded(() => settings.put("backups.beforeUpdates", on ? "true" : "false"))
+                  void attempt(() => settings.put("backups.beforeUpdates", on ? "true" : "false"))
                 }
               />
             }
@@ -242,7 +238,7 @@ export default function Page() {
               <Select
                 value={keep}
                 disabled={!settings.ready}
-                onValueChange={(v) => void settings.put("backups.keep", v).then(reload)}
+                onValueChange={(v) => void attempt(() => settings.put("backups.keep", v).then(reload))}
               >
                 <SelectTrigger aria-label={t("backups.keep.label")} className="w-24" />
                 <SelectContent>
@@ -285,10 +281,11 @@ export default function Page() {
                 checked={Boolean(st?.encryptKeyId)}
                 disabled={!st}
                 onCheckedChange={(on) =>
-                  void guarded(async () => {
+                  void attempt(async () => {
                     if (on) setNewKey((await backupsKeyCreate()).recoveryKey)
                     else await backupsKeyDelete()
-                  }).then(reload)
+                    reload()
+                  })
                 }
               />
             }
@@ -358,7 +355,7 @@ export default function Page() {
             className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg bg-warn-soft px-3.5 py-3 text-sm"
           >
             <span className="min-w-0 flex-1">{t("backups.restore.pending", { id: st.pendingRestore })}</span>
-            <Button size="sm" onClick={() => void guarded(() => backupsRestoreCancel()).then(reload)}>
+            <Button size="sm" onClick={() => void attempt(() => backupsRestoreCancel().then(reload))}>
               {t("backups.restore.cancel")}
             </Button>
           </div>
@@ -378,11 +375,6 @@ export default function Page() {
               {t("common.action.done")}
             </Button>
           </div>
-        ) : null}
-        {error ? (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
         ) : null}
         <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(9.375rem,1fr))] gap-2.5">
           <KpiTile
@@ -462,7 +454,7 @@ export default function Page() {
               onDownload={
                 rowKey === SERVER
                   ? (b) =>
-                      void guarded(() =>
+                      void attempt(() =>
                         download(
                           `/api/v1/backups/${encodeURIComponent(b.id)}/archive`,
                           shown.find((x) => x.id === b.id)?.encrypted ? `${b.id}.tar.gz.pcbk` : `${b.id}.tar.gz`,
@@ -470,10 +462,8 @@ export default function Page() {
                       )
                   : undefined
               }
-              onPin={(b) =>
-                void guarded(() => backupsPin({ id: b.id }, { pinned: !b.pinned }).then(() => {})).then(reload)
-              }
-              onDelete={(b) => void guarded(() => backupsDelete({ id: b.id })).then(reload)}
+              onPin={(b) => void attempt(() => backupsPin({ id: b.id }, { pinned: !b.pinned }).then(reload))}
+              onDelete={(b) => void attempt(() => backupsDelete({ id: b.id }).then(reload))}
               empty={
                 <Empty
                   icon={<HardDriveDownload />}
@@ -540,15 +530,6 @@ export default function Page() {
           </div>
         </DialogContent>
       </Dialog>
-      <Reauth
-        open={reauth !== null}
-        onOpenChange={(o) => !o && setReauth(null)}
-        onDone={() => {
-          const r = reauth
-          setReauth(null)
-          r?.()
-        }}
-      />
     </PageShell>
   )
 }

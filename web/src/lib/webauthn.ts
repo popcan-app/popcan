@@ -70,3 +70,8 @@ export async function getPasskey(options: unknown): Promise<Json> {
 }
 
 export const testing = { b64urlToBuf, bufToB64url }
+
+/** Whether the owner closed the browser's own dialog, which is no failure to report. */
+export function dismissed(e: unknown): boolean {
+  return e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "AbortError")
+}

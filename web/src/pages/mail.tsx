@@ -46,6 +46,7 @@ import {
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { copy, errorText } from "../lib/act"
 import { download } from "../lib/download"
 import { when } from "../lib/format"
 import { useSettings } from "../lib/settings"
@@ -69,7 +70,7 @@ import {
   senderName,
   splitAddresses,
 } from "./mail-model"
-import { accountError, copy, errText, mailIcon, searchIcon, warnIcon } from "./mail-shared"
+import { accountError, mailIcon, searchIcon, warnIcon } from "./mail-shared"
 import { WalletParcelCard } from "./wallet-parcel"
 
 type Tab = "mail" | "aliases" | "accounts"
@@ -287,7 +288,7 @@ function Reader({
   const m = q.data
   const run = (p: Promise<unknown>, after: () => void) => {
     setError(undefined)
-    p.then(after).catch((e: unknown) => setError(errText(e)))
+    p.then(after).catch((e: unknown) => setError(errorText(e)))
   }
   const live = m ? codeFor(codes, m.id) : undefined
   const showImages = m !== undefined && m.images > 0 && (images || m.imagesAllowed)
@@ -594,7 +595,7 @@ function MailTab({
   const select = (id: string) => {
     setSelected(id)
     const m = items.find((x) => x.id === id)
-    if (m?.unread) void mailMessagesUpdate({ id }, { unread: false }).then(refresh)
+    if (m?.unread) void mailMessagesUpdate({ id }, { unread: false }).then(refresh, () => undefined)
   }
   return (
     <div className="grid h-full min-h-0 grid-cols-[15rem_minmax(17rem,1fr)_minmax(0,1.25fr)]">
@@ -641,7 +642,7 @@ function MailTab({
             selectedId={selected}
             onSelect={select}
             state={list.loading && !list.data ? "loading" : list.error && !list.data ? "error" : undefined}
-            error={list.error ? errText(list.error) : undefined}
+            error={list.error ? errorText(list.error) : undefined}
             onRetry={list.reload}
             emptyTitle={t("inbox.mail.list.empty.title")}
             emptyDescription={t("inbox.mail.list.empty.description")}

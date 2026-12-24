@@ -9,7 +9,8 @@ import { useQuery } from "../../lib/use-query"
 import { chatPath } from "../agent-model"
 import { errorText, eventText, isRight, mergeEvents } from "../apps-model"
 import type { TabProps } from "./now"
-import { ErrorLine, Page, Title, useReloadOn } from "./parts"
+import { ErrorLine } from "../../lib/act"
+import { Page, Title, useReloadOn } from "./parts"
 import { taskPath } from "../tasks-model"
 
 interface Older {

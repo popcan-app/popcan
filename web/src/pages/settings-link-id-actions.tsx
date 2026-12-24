@@ -3,6 +3,7 @@ import { CloudOff, Download, GitMerge } from "lucide-react"
 import { useState } from "react"
 import { linkIdDelete, linkIdExportRequest, linkIdMerge, type LinkStatus } from "../api/api.gen"
 import { locale, t } from "../i18n"
+import { attempt } from "../lib/act"
 import { kitProps } from "../i18n/kit.gen"
 import { download } from "../lib/download"
 import { useNow } from "../lib/use-now"
@@ -23,7 +24,7 @@ import {
   type ActionProblem,
   type LocalExport,
 } from "./link-id-model"
-import { Muted, type Guarded } from "./settings-parts"
+import { Muted } from "./settings-parts"
 
 export type IdAction =
   | { kind: "merge"; text: string; problem?: ActionProblem }
@@ -56,9 +57,9 @@ function Problem({ problem }: { problem?: ActionProblem }) {
   ) : null
 }
 
-function useAttempt(guarded: Guarded, pinned: boolean) {
+function useStep(pinned: boolean) {
   return (op: () => Promise<void>, onProblem: (p: ActionProblem) => void, kind: ActionContext["op"]) =>
-    void guarded(async () => {
+    void attempt(async () => {
       try {
         await op()
       } catch (e) {
@@ -70,24 +71,22 @@ function useAttempt(guarded: Guarded, pinned: boolean) {
 
 export function LinkIdRows({
   status,
-  guarded,
   setAction,
   reload,
   deletions,
 }: {
   status: LinkStatus
-  guarded: Guarded
   setAction: (a: IdAction) => void
   reload: () => void
   deletions: number
 }) {
   const now = useNow(60_000)
-  const attempt = useAttempt(guarded, status.pinned)
+  const step = useStep(status.pinned)
   const [requested, setRequested] = useState<LocalExport>()
   const [problem, setProblem] = useState<ActionProblem>()
   const exp = exportState(knownExport(requested, deletions, status.exportRequestedAt), now)
   const requestExport = () =>
-    attempt(
+    step(
       async () => {
         const out = await linkIdExportRequest()
         setRequested({ at: out.requestedAt, epoch: deletions })
@@ -98,7 +97,7 @@ export function LinkIdRows({
       "export",
     )
   const downloadExport = () =>
-    attempt(
+    step(
       async () => {
         await download(EXPORT_PATH, EXPORT_FILE)
         setProblem(undefined)
@@ -166,19 +165,17 @@ export function LinkIdRows({
 export function LinkIdActionDialog({
   action,
   status,
-  guarded,
   setAction,
   close,
   onDeleted,
 }: {
   action: IdAction
   status: LinkStatus
-  guarded: Guarded
   setAction: (update: (a: IdAction | null) => IdAction | null) => void
   close: () => void
   onDeleted: () => void
 }) {
-  const attempt = useAttempt(guarded, status.pinned)
+  const step = useStep(status.pinned)
   const fail = (kind: IdAction["kind"]) => (problem: ActionProblem) =>
     setAction((a) => (a?.kind === kind ? { ...a, problem } : a))
 
@@ -186,7 +183,7 @@ export function LinkIdActionDialog({
     const merge = () => {
       const phrase = phraseWords(action.text).join(" ")
       setAction((a) => (a?.kind === "merge" ? { kind: "merge", text: "" } : a))
-      attempt(
+      step(
         async () => {
           await linkIdMerge({ phrase })
           close()
@@ -234,7 +231,7 @@ export function LinkIdActionDialog({
   }
 
   const remove = () =>
-    attempt(
+    step(
       async () => {
         await linkIdDelete()
         onDeleted()

@@ -33,12 +33,13 @@ import {
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { copy, errorText } from "../lib/act"
 import { when } from "../lib/format"
 import type { Settings } from "../lib/settings"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { aliasPurpose, filterAliases, normalizeDomains, senderBlockValue } from "./mail-model"
-import { copy, errText, searchIcon, shieldIcon, warnIcon } from "./mail-shared"
+import { searchIcon, shieldIcon, warnIcon } from "./mail-shared"
 
 function creatorName(a: MailAlias): string {
   return a.creatorKind === "owner" ? t("inbox.mail.alias.creatorYou") : a.creator
@@ -67,7 +68,7 @@ export function NewAliasDialog({
         onMade(a)
         onOpenChange(false)
       })
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false))
   }
   return (
@@ -121,7 +122,7 @@ function NoteDialog({ alias, onClose, onSaved }: { alias: MailAlias; onClose: ()
                 onSaved()
                 onClose()
               })
-              .catch((err: unknown) => setError(errText(err)))
+              .catch((err: unknown) => setError(errorText(err)))
           }}
         >
           <Field label={t("mailp.alias.new.note")} error={error}>
@@ -166,7 +167,7 @@ export function BlockDialog({
         onBlocked()
         onClose()
       })
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -236,7 +237,7 @@ function ManageDialog({ settings, onClose }: { settings: Settings; onClose: () =
       settings.put("mail.smtpListen", listen.trim()),
     ])
       .then(onClose)
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -312,7 +313,7 @@ function AliasRow({
 }) {
   const purpose = aliasPurpose(a)
   const run = (p: Promise<unknown>) => {
-    p.then(onChanged).catch((e: unknown) => onError(errText(e)))
+    p.then(onChanged).catch((e: unknown) => onError(errorText(e)))
   }
   return (
     <AliasCard
@@ -380,7 +381,7 @@ export function AliasesTab({
     settings
       .put(key, value)
       .then(onChanged)
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
   const naming = [
     { value: "site", label: t("inbox.mail.aliases.agents.naming.siteRandom") },
     { value: "words", label: t("inbox.mail.aliases.agents.naming.randomWords") },
@@ -553,7 +554,7 @@ export function AliasesTab({
                 onClick={() =>
                   mailBlockedDelete({ sender: b.sender })
                     .then(refresh)
-                    .catch((e: unknown) => setError(errText(e)))
+                    .catch((e: unknown) => setError(errorText(e)))
                 }
               >
                 {t("mailp.blocked.unblock")}

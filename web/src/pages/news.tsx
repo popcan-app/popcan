@@ -14,12 +14,12 @@ import { Globe, Newspaper, RefreshCw, Trophy } from "lucide-react"
 import { useMemo, useState } from "react"
 import { linkDdnsStatus, linkNews, linkNewsRead, linkRefresh, linkStatus, settingsPut } from "../api/api.gen"
 import { locale, t, type MessageKey } from "../i18n"
+import { attempt } from "../lib/act"
 import { kit, kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
-import { needsReauth, Reauth } from "../shell/reauth"
 import { ddnsSummary, panelAddress } from "./ddns-model"
 import { ago, emptyReason, type Why } from "./link-model"
 import {
@@ -59,7 +59,6 @@ export default function Page() {
   const [selected, setSelected] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [reauth, setReauth] = useState<null | (() => void)>(null)
   const data = q.data
   const st = status.data
   const linkOn = st ? st.enabled : !data?.off
@@ -77,12 +76,7 @@ export default function Page() {
 
   const refresh = async () => {
     setBusy(true)
-    setFailed(false)
-    try {
-      await linkRefresh()
-    } catch {
-      setFailed(true)
-    }
+    setFailed(!(await attempt(() => linkRefresh())))
     setBusy(false)
     reload()
   }
@@ -92,15 +86,8 @@ export default function Page() {
     if (items.some((n) => n.id === id && n.unread)) void linkNewsRead({ id }).then(reload, () => undefined)
   }
 
-  const toggle = async (key: string, on: boolean) => {
-    try {
-      await settingsPut({ key }, { value: on ? "true" : "false" })
-    } catch (e) {
-      if (needsReauth(e)) setReauth(() => () => void toggle(key, on))
-      return
-    }
-    reload()
-  }
+  const toggle = (key: string, on: boolean) =>
+    attempt(() => settingsPut({ key }, { value: on ? "true" : "false" }).then(reload))
 
   const why = emptyReason(st)
   let state: NewsListState = "ready"
@@ -263,15 +250,6 @@ export default function Page() {
           </div>
         </div>
       </div>
-      <Reauth
-        open={reauth !== null}
-        onOpenChange={(o) => !o && setReauth(null)}
-        onDone={() => {
-          const r = reauth
-          setReauth(null)
-          r?.()
-        }}
-      />
     </PageShell>
   )
 }

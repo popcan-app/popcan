@@ -1,9 +1,10 @@
 import { Button, Callout } from "@popcan/ui"
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, type ReactNode } from "react"
 import { deviceRestart, deviceStart, type AppPhone } from "../../api/api.gen"
 import { t } from "../../i18n"
+import { ErrorLine, useAct } from "../../lib/act"
 import { navigate } from "../../lib/router"
-import { errorText, needsStart, phoneTrouble, troubleText } from "../apps-model"
+import { needsStart, phoneTrouble, troubleText } from "../apps-model"
 import { canRetry, unavailableText, wayOut } from "../store-model"
 
 export function Page({ children }: { children: ReactNode }) {
@@ -24,44 +25,6 @@ export function Columns({ children }: { children: ReactNode }) {
       {children}
     </div>
   )
-}
-
-export function ErrorLine({ text }: { text: string | undefined }) {
-  return text ? (
-    <p role="alert" className="min-w-0 text-sm text-danger [overflow-wrap:anywhere]" dir="auto">
-      {text}
-    </p>
-  ) : null
-}
-
-export interface Act {
-  busy: string | undefined
-  error: string | undefined
-  act: (id: string, run: () => Promise<unknown>) => void
-}
-
-/** Runs one thing the owner asked for at a time and keeps what went wrong until the next one. */
-export function useAct(after: () => void): Act {
-  const [busy, setBusy] = useState<string>()
-  const [error, setError] = useState<string>()
-  const running = useRef(false)
-  const act = useCallback(
-    (id: string, run: () => Promise<unknown>) => {
-      if (running.current) return
-      running.current = true
-      setBusy(id)
-      setError(undefined)
-      run()
-        .catch((e: unknown) => setError(errorText(e)))
-        .finally(() => {
-          running.current = false
-          setBusy(undefined)
-          after()
-        })
-    },
-    [after],
-  )
-  return { busy, error, act }
 }
 
 /** Goes somewhere after something slow, unless the owner left the page meanwhile. */

@@ -42,7 +42,8 @@ import {
   troubleText,
   type PhonePart,
 } from "../../apps-model"
-import { Columns, ErrorLine, Page, Title, useAct, useReloadOn } from "../parts"
+import { ErrorLine, useAct } from "../../../lib/act"
+import { Columns, Page, Title, useReloadOn } from "../parts"
 import { CameraInput } from "./camera"
 import { CopiesPage, copyTime } from "./copies"
 import { LogsPage } from "./logs"

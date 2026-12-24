@@ -18,15 +18,15 @@ import { useEffect, useState } from "react"
 import { gitAccess, gitKeysAdd, gitKeysDelete, type GitState } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { attempt, copy } from "../lib/act"
 import { when } from "../lib/format"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { needsReauth } from "../shell/reauth"
-import { copy } from "./mail-shared"
 import { cloneCommand, gitKeyProblem, gitPort, gitSettling, type GitKeyProblem } from "./settings-git-model"
-import { Mono, type Guarded } from "./settings-parts"
+import { Mono } from "./settings-parts"
 
-function AddKey({ guarded, onDone }: { guarded: Guarded; onDone: () => void }) {
+function AddKey({ onDone }: { onDone: () => void }) {
   const [key, setKey] = useState("")
   const [name, setName] = useState("")
   const [busy, setBusy] = useState(false)
@@ -39,7 +39,7 @@ function AddKey({ guarded, onDone }: { guarded: Guarded; onDone: () => void }) {
         if (busy || key.trim() === "") return
         setBusy(true)
         setProblem(undefined)
-        void guarded(async () => {
+        void attempt(async () => {
           try {
             await gitKeysAdd({ key: key.trim(), name: name.trim() || undefined })
             onDone()
@@ -99,14 +99,15 @@ function Port({ s, state, onSaved }: { s: Settings; state: GitState; onSaved: ()
         onBlur={(e) => {
           const port = gitPort(e.currentTarget.value)
           setBad(port === undefined)
-          if (port !== undefined && port !== state.port) void s.put("git.port", String(port)).then(onSaved, onSaved)
+          if (port !== undefined && port !== state.port)
+            void attempt(() => s.put("git.port", String(port)).then(onSaved))
         }}
       />
     </SettingsRow>
   )
 }
 
-export function GitAccess({ s, now, guarded }: { s: Settings; now: number; guarded: Guarded }) {
+export function GitAccess({ s, now }: { s: Settings; now: number }) {
   const q = useQuery("git-access", () => gitAccess())
   const [adding, setAdding] = useState(false)
   const st = q.data
@@ -126,7 +127,7 @@ export function GitAccess({ s, now, guarded }: { s: Settings; now: number; guard
             aria-label={t("settings.git.enable.label")}
             checked={st.enabled}
             disabled={!s.ready}
-            onCheckedChange={(on) => void guarded(() => s.put("git.ssh", on ? "true" : "false")).then(reload)}
+            onCheckedChange={(on) => void attempt(() => s.put("git.ssh", on ? "true" : "false").then(reload))}
           />
         </SettingsRow>
         {st.enabled && (
@@ -166,7 +167,7 @@ export function GitAccess({ s, now, guarded }: { s: Settings; now: number; guard
                   label={t("common.action.remove")}
                   question={t("settings.git.key.question", { name: k.name })}
                   confirmLabel={t("common.action.remove")}
-                  onConfirm={() => void guarded(() => gitKeysDelete({ id: k.id })).then(reload)}
+                  onConfirm={() => void attempt(() => gitKeysDelete({ id: k.id }).then(reload))}
                 />
               </SettingsRow>
             ))}
@@ -188,7 +189,6 @@ export function GitAccess({ s, now, guarded }: { s: Settings; now: number; guard
           description={t("settings.git.add.description")}
         >
           <AddKey
-            guarded={guarded}
             onDone={() => {
               setAdding(false)
               reload()

@@ -4,7 +4,8 @@ import { devicesPrefsUpdate } from "../../../api/api.gen"
 import { t } from "../../../i18n"
 import { GROUPS, listOf, SPECIALS, toggled } from "../../../lib/app-settings"
 import { useSettings } from "../../../lib/settings"
-import { ErrorLine, Page, useAct } from "../parts"
+import { ErrorLine, useAct } from "../../../lib/act"
+import { Page } from "../parts"
 import { PhoneHead, type PhoneProps } from "./parts"
 
 export function NewAppsPage({ prefs, reload }: PhoneProps) {

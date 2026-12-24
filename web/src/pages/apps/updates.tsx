@@ -41,7 +41,8 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { appPath, canCancel, errorText, iconUrl, isRight, LIST_PATH, phoneTrouble, updateStatus } from "../apps-model"
 import { sourceError } from "../store-model"
-import { ErrorLine, Page, PhoneNotice, StoreTrouble, Title, useAct, useReloadOn } from "./parts"
+import { ErrorLine, useAct } from "../../lib/act"
+import { Page, PhoneNotice, StoreTrouble, Title, useReloadOn } from "./parts"
 
 const upIcon = <ArrowUp />
 const sourceIcon = <Globe />

@@ -18,12 +18,13 @@ import { useState } from "react"
 import { auditList, cleanupPlan, cleanupRun, storageUsage, tokensList, type AuditEntry } from "../api/api.gen"
 import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { attempt } from "../lib/act"
 import { download } from "../lib/download"
 import { bytes, dateTime } from "../lib/format"
 import { navigate } from "../lib/router"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
-import { Choice, Mono, Muted, TextSetting, Toggle, type Guarded } from "./settings-parts"
+import { Choice, Mono, Muted, TextSetting, Toggle } from "./settings-parts"
 import { InboxSettings } from "./inbox-settings"
 import { CaptureDevices } from "./internet/capture-devices"
 import { Ddns } from "./settings-ddns"
@@ -74,10 +75,11 @@ function EgressDialog({ s, open, onOpenChange }: { s: Settings; open: boolean; o
             variant="primary"
             disabled={invalid.length > 0}
             onClick={() =>
-              void Promise.all([
-                s.put("agent.httpAllow", a.hosts.join(",")),
-                s.put("agent.httpDeny", d.hosts.join(",")),
-              ]).then(() => onOpenChange(false))
+              void attempt(async () => {
+                await s.put("agent.httpAllow", a.hosts.join(","))
+                await s.put("agent.httpDeny", d.hosts.join(","))
+                onOpenChange(false)
+              })
             }
           >
             {t("common.action.save")}
@@ -373,7 +375,7 @@ function AuditDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
   )
 }
 
-export function Privacy({ s, guarded }: { s: Settings; guarded: Guarded }) {
+export function Privacy({ s }: { s: Settings }) {
   const summary = useQuery("settings-audit-summary", () => auditList({ limit: 1 }))
   const [open, setOpen] = useState(false)
   return (
@@ -400,7 +402,7 @@ export function Privacy({ s, guarded }: { s: Settings; guarded: Guarded }) {
           </Button>
         </SettingsRow>
         <SettingsRow label={t("settings.privacy.export.label")} description={t("settings.privacy.export.description")}>
-          <Button size="sm" onClick={() => void guarded(() => download("/api/v1/audit/export", "popcan-audit.jsonl"))}>
+          <Button size="sm" onClick={() => void attempt(() => download("/api/v1/audit/export", "popcan-audit.jsonl"))}>
             <Download aria-hidden />
             {t("settings.privacy.export.button")}
           </Button>
@@ -449,7 +451,7 @@ export function Privacy({ s, guarded }: { s: Settings; guarded: Guarded }) {
   )
 }
 
-export function PopcanLink({ s, guarded }: { s: Settings; guarded: Guarded }) {
+export function PopcanLink({ s }: { s: Settings }) {
   const on = s.get("link.enabled") === "true"
   return (
     <>
@@ -475,8 +477,8 @@ export function PopcanLink({ s, guarded }: { s: Settings; guarded: Guarded }) {
           <Toggle s={s} k="link.achievements" label={t("settings.panel.link.achievements.label")} disabled={!on} />
         </SettingsRow>
       </SettingsGroup>
-      <Ddns s={s} guarded={guarded} linkOn={on} />
-      <LinkIdentity guarded={guarded} />
+      <Ddns s={s} linkOn={on} />
+      <LinkIdentity />
     </>
   )
 }

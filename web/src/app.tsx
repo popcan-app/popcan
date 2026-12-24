@@ -15,7 +15,7 @@ import { ROUTES } from "./routes"
 import { SessionEndWarning } from "./shell/session-end"
 import { AlertsLayer } from "./shell/alerts"
 import { Commands } from "./shell/commands"
-import { PageBoundary, Unreachable } from "./shell/failures"
+import { FailureLine, PageBoundary, Unreachable } from "./shell/failures"
 import { PhoneProvider } from "./shell/phone"
 import { StatusProvider } from "./shell/status"
 
@@ -124,6 +124,7 @@ export function App() {
         <Router />
         <Commands />
         <AlertsLayer />
+        <FailureLine key={location} />
         <SessionEndWarning expires={s.data.expires} onChanged={s.reload} />
       </PhoneProvider>
     </StatusProvider>

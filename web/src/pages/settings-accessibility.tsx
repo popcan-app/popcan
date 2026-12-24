@@ -11,6 +11,7 @@ import {
 } from "../api/api.gen"
 import { t, type MessageKey } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { attempt } from "../lib/act"
 import { parseShortcut, SHORTCUT_ACTIONS } from "../lib/a11y-keys"
 import { PROFILES, profileSettings, type Profile } from "../lib/a11y-profiles"
 import { announce } from "../lib/announcer"
@@ -18,7 +19,7 @@ import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { captureBlock, capturePage } from "../lib/secure-context"
 import { useShellStatus } from "../shell/status"
-import { Choice, Seg, Toggle, type Guarded } from "./settings-parts"
+import { Choice, Seg, Toggle } from "./settings-parts"
 import { Phrases, Repair } from "./settings-repair"
 
 const RELEASE_KEYS = ["ctrlBracket", "ctrlBackquote", "ctrlPeriod"] as const
@@ -27,14 +28,12 @@ function Text({
   s,
   k,
   label,
-  guarded,
   placeholder,
   wide,
 }: {
   s: Settings
   k: string
   label: string
-  guarded: Guarded
   placeholder?: string
   wide?: boolean
 }) {
@@ -52,7 +51,7 @@ function Text({
       className={wide ? "w-80 max-w-full" : "w-60 max-w-full"}
       onBlur={(e) => {
         const next = e.currentTarget.value.trim()
-        if (next !== value) void guarded(() => s.put(k, next))
+        if (next !== value) void attempt(() => s.put(k, next))
       }}
     />
   )
@@ -65,10 +64,10 @@ const PROFILE_ICONS: Record<Profile, ReactNode> = {
   largeText: <Type aria-hidden />,
 }
 
-function Profiles({ s, guarded, done }: { s: Settings; guarded: Guarded; done: () => void }) {
+function Profiles({ s, done }: { s: Settings; done: () => void }) {
   const id = useId()
   const use = (p: Profile) =>
-    void guarded(async () => {
+    void attempt(async () => {
       for (const [k, v] of Object.entries(profileSettings(p))) await s.put(k, v)
       done()
       announce(t("settings.accessibility.profile.applied", { profile: t(`settings.accessibility.profile.${p}.label`) }))
@@ -93,7 +92,7 @@ function Profiles({ s, guarded, done }: { s: Settings; guarded: Guarded; done: (
   )
 }
 
-function ShortcutField({ s, k, label, guarded }: { s: Settings; k: string; label: string; guarded: Guarded }) {
+function ShortcutField({ s, k, label }: { s: Settings; k: string; label: string }) {
   const value = s.get(k)
   const [bad, setBad] = useState(false)
   const errorId = useId()
@@ -114,7 +113,7 @@ function ShortcutField({ s, k, label, guarded }: { s: Settings; k: string; label
           const next = e.currentTarget.value.trim()
           const ok = next === "" || parseShortcut(next) !== undefined
           setBad(!ok)
-          if (ok && next !== value) void guarded(() => s.put(k, next))
+          if (ok && next !== value) void attempt(() => s.put(k, next))
         }}
       />
       {bad ? (
@@ -143,12 +142,12 @@ function Statement() {
   )
 }
 
-export function Accessibility({ s, guarded }: { s: Settings; guarded: Guarded }) {
+export function Accessibility({ s }: { s: Settings }) {
   const shell = useShellStatus()
-  const panel = (k: string) => (v: string) => void guarded(() => s.put(k, v).then(shell.reload))
+  const panel = (k: string) => (v: string) => void attempt(() => s.put(k, v).then(shell.reload))
   return (
     <>
-      <Profiles s={s} guarded={guarded} done={shell.reload} />
+      <Profiles s={s} done={shell.reload} />
       <SettingsGroup title={t("settings.accessibility.mode.title")}>
         <SettingsRow
           label={t("settings.accessibility.mode.label")}
@@ -290,7 +289,7 @@ export function Accessibility({ s, guarded }: { s: Settings; guarded: Guarded })
         <SettingsNote icon={<Keyboard />}>{t("settings.accessibility.keys.description")}</SettingsNote>
         {SHORTCUT_ACTIONS.map((a) => (
           <SettingsRow key={a} label={t(`a11y.shortcut.${a}`)}>
-            <ShortcutField s={s} k={`a11y.keys.${a}`} label={t(`a11y.shortcut.${a}`)} guarded={guarded} />
+            <ShortcutField s={s} k={`a11y.keys.${a}`} label={t(`a11y.shortcut.${a}`)} />
           </SettingsRow>
         ))}
       </SettingsGroup>
@@ -303,13 +302,12 @@ export function Accessibility({ s, guarded }: { s: Settings; guarded: Guarded })
             s={s}
             k="a11y.excludePackages"
             label={t("settings.accessibility.excludePackages.label")}
-            guarded={guarded}
             placeholder="com.example.bank"
             wide
           />
         </SettingsRow>
       </SettingsGroup>
-      <Repair s={s} guarded={guarded} />
+      <Repair s={s} />
       <Statement />
     </>
   )
@@ -317,7 +315,7 @@ export function Accessibility({ s, guarded }: { s: Settings; guarded: Guarded })
 
 const ms = (value: number) => t("settings.voice.endOfSpeech.value", { ms: value })
 
-function EndOfSpeech({ s, guarded }: { s: Settings; guarded: Guarded }) {
+function EndOfSpeech({ s }: { s: Settings }) {
   const stored = Number(s.get("voice.endOfSpeechMs"))
   const [moving, setMoving] = useState<number | null>(null)
   const shown = moving ?? (Number.isInteger(stored) && stored > 0 ? stored : 700)
@@ -337,7 +335,7 @@ function EndOfSpeech({ s, guarded }: { s: Settings; guarded: Guarded }) {
         disabled={!s.ready}
         onValueChange={([next]) => setMoving(next ?? shown)}
         onValueCommit={([next]) =>
-          void guarded(() => s.put("voice.endOfSpeechMs", String(next ?? shown))).then(() => setMoving(null))
+          void attempt(() => s.put("voice.endOfSpeechMs", String(next ?? shown))).then(() => setMoving(null))
         }
         valueText={ms}
       />
@@ -433,7 +431,7 @@ function LocalVoice({ status, onChanged }: { status: VoiceStatus | undefined; on
   )
 }
 
-export function Voice({ s, guarded }: { s: Settings; guarded: Guarded }) {
+export function Voice({ s }: { s: Settings }) {
   const q = useQuery("voice-settings-status", () => voiceStatus(), 3000)
   const status = q.data
   const insecure = captureBlock(capturePage()) === "insecure"
@@ -462,7 +460,7 @@ export function Voice({ s, guarded }: { s: Settings; guarded: Guarded }) {
             s={s}
             k="voice.cloud"
             label={t("settings.voice.cloud.label")}
-            onChange={(v) => void guarded(() => s.put("voice.cloud", v)).then(q.reload)}
+            onChange={(v) => void attempt(() => s.put("voice.cloud", v).then(q.reload))}
           />
         </SettingsRow>
         <SettingsRow label={t("settings.voice.language.label")} description={t("settings.voice.language.description")}>
@@ -477,7 +475,7 @@ export function Voice({ s, guarded }: { s: Settings; guarded: Guarded }) {
           />
         </SettingsRow>
         <SettingsRow label={t("settings.voice.ttsVoice.label")} description={t("settings.voice.ttsVoice.description")}>
-          <Text s={s} k="voice.ttsVoice" label={t("settings.voice.ttsVoice.label")} guarded={guarded} />
+          <Text s={s} k="voice.ttsVoice" label={t("settings.voice.ttsVoice.label")} />
         </SettingsRow>
       </SettingsGroup>
       <SettingsGroup title={t("settings.voice.listening.title")}>
@@ -492,7 +490,7 @@ export function Voice({ s, guarded }: { s: Settings; guarded: Guarded }) {
             ]}
           />
         </SettingsRow>
-        <EndOfSpeech s={s} guarded={guarded} />
+        <EndOfSpeech s={s} />
         <SettingsRow
           label={t("settings.voice.noiseSuppression.label")}
           description={t("settings.voice.noiseSuppression.description")}
@@ -506,10 +504,10 @@ export function Voice({ s, guarded }: { s: Settings; guarded: Guarded }) {
           <Toggle s={s} k="voice.speakReplies" label={t("settings.voice.speakReplies.label")} />
         </SettingsRow>
         <SettingsRow label={t("settings.voice.keys.talk")} description={t("settings.voice.keys.description")}>
-          <ShortcutField s={s} k="voice.keys.talk" label={t("settings.voice.keys.talk")} guarded={guarded} />
+          <ShortcutField s={s} k="voice.keys.talk" label={t("settings.voice.keys.talk")} />
         </SettingsRow>
         <SettingsRow label={t("settings.voice.keys.stop")}>
-          <ShortcutField s={s} k="voice.keys.stop" label={t("settings.voice.keys.stop")} guarded={guarded} />
+          <ShortcutField s={s} k="voice.keys.stop" label={t("settings.voice.keys.stop")} />
         </SettingsRow>
       </SettingsGroup>
       <Phrases s={s} />

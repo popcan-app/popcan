@@ -56,6 +56,7 @@ import {
   type StashSecret,
 } from "../api/api.gen"
 import { type MessageKey, t } from "../i18n"
+import { attempt, copy, errorText } from "../lib/act"
 import { formText } from "../lib/form"
 import { dateTime } from "../lib/format"
 import { useNow } from "../lib/use-now"
@@ -63,7 +64,6 @@ import { useQuery } from "../lib/use-query"
 import { navigate } from "../lib/router"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
-import { needsReauth, Reauth } from "../shell/reauth"
 import { kitProps } from "../i18n/kit.gen"
 import { type EntryChange, fromPersona, isStale, saver, type StoredKind } from "./vault-model"
 import { SlotsButton } from "./vault-slots"
@@ -96,32 +96,12 @@ function actorKind(k: string): ActorKind {
   return (["you", "agent", "mcp", "skill", "task"] as const).find((a) => a === k) ?? "agent"
 }
 
-function copy(text: string) {
-  void navigator.clipboard.writeText(text)
-}
-
 function useSecret(id: string) {
   const [secret, setSecret] = useState<StashSecret>()
   const [otp, setOtp] = useState<StashOTP>()
-  const [reauth, setReauth] = useState<null | (() => void)>(null)
-  const guard = (fn: () => Promise<void>) => {
-    fn().catch((e: unknown) => {
-      if (needsReauth(e)) setReauth(() => () => void fn())
-    })
-  }
-  const reveal = () => guard(async () => setSecret(await stashReveal({ id })))
-  const code = () => guard(async () => setOtp(await stashOtp({ id })))
-  const dialog = (
-    <Reauth
-      open={reauth !== null}
-      onOpenChange={(o) => !o && setReauth(null)}
-      onDone={() => {
-        reauth?.()
-        setReauth(null)
-      }}
-    />
-  )
-  return { secret, otp, reveal, code, hide: () => setSecret(undefined), dialog }
+  const reveal = () => void attempt(async () => setSecret(await stashReveal({ id })))
+  const code = () => void attempt(async () => setOtp(await stashOtp({ id })))
+  return { secret, otp, reveal, code, hide: () => setSecret(undefined) }
 }
 
 function ValueGroup({ entry, s }: { entry: StashEntry; s: ReturnType<typeof useSecret> }) {
@@ -227,7 +207,6 @@ function Detail({
   ]
   return (
     <div className="grid min-w-0 gap-3.5 px-4.5 py-4">
-      {s.dialog}
       <div className="flex min-w-0 items-center gap-3">
         <VaultKindIcon kind={entry.kind} size="lg" />
         <div className="grid min-w-0 flex-1 gap-0.5">
@@ -251,7 +230,9 @@ function Detail({
             <Settings2 aria-hidden />
             {t("common.action.edit")}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void stashDuplicate({ id: entry.id }).then((r) => onDuplicated(r.id))}>
+          <DropdownMenuItem
+            onSelect={() => void attempt(() => stashDuplicate({ id: entry.id }).then((r) => onDuplicated(r.id)))}
+          >
             <Copy aria-hidden />
             {t("stash.menu.duplicate")}
           </DropdownMenuItem>
@@ -372,7 +353,10 @@ function Detail({
           footer={
             <>
               <Button onClick={() => setDeleting(false)}>{t("common.action.cancel")}</Button>
-              <Button variant="danger" onClick={() => void stashDelete({ id: entry.id }).then(onDeleted)}>
+              <Button
+                variant="danger"
+                onClick={() => void attempt(() => stashDelete({ id: entry.id }).then(onDeleted))}
+              >
                 {t("common.action.delete")}
               </Button>
             </>
@@ -457,7 +441,7 @@ function EntryDialog({
                 onSaved()
               })
               .catch((err: unknown) => {
-                if (!isStale(err)) return setError(err instanceof Error ? err.message : t("app.error"))
+                if (!isStale(err)) return setError(errorText(err))
                 onOpenChange(false)
                 onStale(err)
               })
@@ -513,7 +497,7 @@ function ImportDialog({
                 setResult(t("stash.import.result", { imported: r.imported, skipped: r.skipped }))
                 onDone()
               })
-              .catch((err: unknown) => setResult(err instanceof Error ? err.message : t("app.error")))
+              .catch((err: unknown) => setResult(errorText(err)))
               .finally(() => setBusy(false))
           }}
         >

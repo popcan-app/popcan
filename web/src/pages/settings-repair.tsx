@@ -18,12 +18,13 @@ import {
   type A11ySide,
 } from "../api/api.gen"
 import { t, type MessageKey } from "../i18n"
+import { attempt, ErrorLine, errorText } from "../lib/act"
 import { announce } from "../lib/announcer"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { useVoice } from "../lib/use-voice"
 import { byApp, FIX_ROLES, roleKey, targetName } from "./repair-model"
-import { Toggle, type Guarded } from "./settings-parts"
+import { Toggle } from "./settings-parts"
 import { useVoiceReady, VoiceBar } from "./voice-bar"
 
 const PROBLEM_KEYS = {
@@ -86,7 +87,7 @@ function Fixes() {
   const [error, setError] = useState<string>()
   const run = (p: Promise<unknown>) => {
     setError(undefined)
-    p.then(q.reload, () => setError(t("settings.accessibility.fixes.importFailed")))
+    p.then(q.reload, (e: unknown) => setError(errorText(e)))
   }
   const importFile = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.currentTarget.files?.[0]
@@ -142,17 +143,17 @@ function Fixes() {
             {t("settings.accessibility.fixes.import")}
           </Button>
         </span>
-        {error ? <p className="text-xs text-destructive">{error}</p> : null}
+        <ErrorLine text={error} />
       </div>
     </SettingsGroup>
   )
 }
 
 /** Fixing apps: the models that guess names and read screens, whether screen contents may leave, and the owner's fixes. */
-export function Repair({ s, guarded }: { s: Settings; guarded: Guarded }) {
+export function Repair({ s }: { s: Settings }) {
   const q = useQuery("a11y-status", () => a11yStatus())
   const status = q.data
-  const put = (k: string) => (v: string) => void guarded(() => s.put(k, v)).then(q.reload)
+  const put = (k: string) => (v: string) => void attempt(() => s.put(k, v).then(q.reload))
   return (
     <>
       <SettingsGroup title={t("settings.accessibility.repair.title")}>
@@ -196,8 +197,8 @@ export function Repair({ s, guarded }: { s: Settings; guarded: Guarded }) {
             size="sm"
             variant="flat"
             onClick={() =>
-              void guarded(() => a11yGuessesForget()).then(() =>
-                announce(t("settings.accessibility.guesses.forgotten")),
+              void attempt(() =>
+                a11yGuessesForget().then(() => announce(t("settings.accessibility.guesses.forgotten"))),
               )
             }
           >

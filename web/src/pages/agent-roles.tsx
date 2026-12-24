@@ -25,10 +25,9 @@ import {
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { errorText } from "../lib/act"
 import { useQuery } from "../lib/use-query"
 import { connectionsFor, emptyPick, modelNameOk, settingMap } from "./agent-model"
-
-const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
 
 const CONSENT = "models.consent"
 const EMPTY = "none"
@@ -71,7 +70,7 @@ function RoleDialog({
                 ? modelRoleSet({ role: r.role }, { connection, model: model.trim() })
                 : modelRoleClear({ role: r.role })
             p.then(onDone).catch((err: unknown) => {
-              setError(errText(err))
+              setError(errorText(err))
               setBusy(false)
             })
           }}
@@ -187,14 +186,14 @@ export function ModelRoles({
               setError(undefined)
               settingsPut({ key: CONSENT }, { value: String(v) })
                 .then(reload)
-                .catch((err: unknown) => setError(errText(err)))
+                .catch((err: unknown) => setError(errorText(err)))
             }}
           />
         </SettingsRow>
       ) : null}
       {(error ?? (roles.error && !roles.data)) ? (
         <p role="alert" className="px-3 py-2 text-sm text-danger">
-          {error ?? errText(roles.error)}
+          {error ?? errorText(roles.error)}
         </p>
       ) : null}
       {(roles.data ?? []).map((r) => (

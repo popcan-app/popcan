@@ -90,7 +90,8 @@ import { stageSaid, type StageSaid } from "../stage-said"
 import { skillPath } from "../skills-model"
 import { ChatVoice } from "../voice-bar"
 import { lookOf } from "./look"
-import { ErrorLine, startPhone, Title, useAct, useGoOn, useReloadOn, type Act } from "./parts"
+import { ErrorLine, useAct, type Act } from "../../lib/act"
+import { startPhone, Title, useGoOn, useReloadOn } from "./parts"
 
 const PRESENCE_MS = 30_000
 const STAY_MS = 60_000

@@ -25,6 +25,7 @@ import { useState, type ReactNode } from "react"
 import { stashCreate, type StashCard, type StashEntry, type StashInput, type StashSecret } from "../api/api.gen"
 import { locale, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { copy, errorText } from "../lib/act"
 import { formText } from "../lib/form"
 import {
   addItem,
@@ -51,10 +52,6 @@ export function Group({ title, action, children }: { title: string; action?: Rea
       {children}
     </section>
   )
-}
-
-function copy(text: string) {
-  void navigator.clipboard.writeText(text)
 }
 
 export function PersonaGroups({
@@ -342,7 +339,7 @@ export function NewEntry({
                   close()
                   onSaved(r.id)
                 })
-                .catch((err: unknown) => setError(err instanceof Error ? err.message : t("app.error")))
+                .catch((err: unknown) => setError(errorText(err)))
                 .finally(() => setBusy(false))
             }}
           >

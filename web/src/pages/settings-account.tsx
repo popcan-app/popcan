@@ -39,11 +39,12 @@ import {
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { attempt, copy } from "../lib/act"
 import { when } from "../lib/format"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
-import { createPasskey, passkeysAvailable } from "../lib/webauthn"
-import { Choice, Mono, type Guarded } from "./settings-parts"
+import { createPasskey, dismissed, passkeysAvailable } from "../lib/webauthn"
+import { Choice, Mono } from "./settings-parts"
 import { GitAccess } from "./settings-git"
 import { expiryDays, MCP_SCOPE, NEW_TOKEN_MODE, newTokenRequest, splitTokens } from "./settings-model"
 import { NewTokenMode, TokenModes } from "./settings-tokens"
@@ -119,12 +120,12 @@ export function capabilityDefs(): CapabilityDef[] {
   }))
 }
 
-function Recovery({ guarded }: { guarded: Guarded }) {
+function Recovery() {
   const state = useQuery("settings-recovery", () => recoveryCodes())
   const [codes, setCodes] = useState<string[] | null>(null)
   const [copied, setCopied] = useState(false)
   const renew = () =>
-    guarded(async () => {
+    attempt(async () => {
       const r = await recoveryCodesNew()
       setCopied(false)
       setCodes(r.codes ?? [])
@@ -153,9 +154,7 @@ function Recovery({ guarded }: { guarded: Guarded }) {
             ))}
           </ol>
           <div className="flex justify-end gap-2">
-            <Button
-              onClick={() => void navigator.clipboard.writeText((codes ?? []).join("\n")).then(() => setCopied(true))}
-            >
+            <Button onClick={() => copy((codes ?? []).join("\n"), () => setCopied(true))}>
               <Copy aria-hidden />
               {copied ? t("settings.panel.copied") : t("common.action.copy")}
             </Button>
@@ -169,7 +168,7 @@ function Recovery({ guarded }: { guarded: Guarded }) {
   )
 }
 
-export function Security({ s, now, guarded }: { s: Settings; now: number; guarded: Guarded }) {
+export function Security({ s, now }: { s: Settings; now: number }) {
   const passkeys = useQuery("settings-passkeys", () => passkeysList())
   const sessions = useQuery("settings-sessions", () => sessionsList())
   const [adding, setAdding] = useState(false)
@@ -182,8 +181,8 @@ export function Security({ s, now, guarded }: { s: Settings; now: number; guarde
       const begin = await passkeyAddBegin({ name: t("settings.panel.security.passkeyName") })
       const response = await createPasskey(begin.options)
       await passkeyAddFinish({ ceremony: begin.ceremony, response })
-    } catch {
-      // the browser dialog was dismissed or the ceremony failed; the list stays as it was
+    } catch (e) {
+      if (!dismissed(e)) await attempt(() => Promise.reject(e))
     }
     setAdding(false)
     passkeys.reload()
@@ -205,7 +204,7 @@ export function Security({ s, now, guarded }: { s: Settings; now: number; guarde
           onRetry={passkeys.reload}
           onAdd={passkeysAvailable() ? () => void add() : undefined}
           adding={adding}
-          onRemove={(id) => void passkeyDelete({ id }).then(passkeys.reload)}
+          onRemove={(id) => void attempt(() => passkeyDelete({ id }).then(passkeys.reload))}
           text={{
             ...kitProps.passkeyList.text,
             remove: t("settings.revoke.label"),
@@ -240,12 +239,16 @@ export function Security({ s, now, guarded }: { s: Settings; now: number; guarde
           }}
         />
       </SettingsGroup>
-      <Recovery guarded={guarded} />
+      <Recovery />
       <SettingsGroup
         title={t("settings.security.signedIn.title")}
         action={
           (sessions.data?.length ?? 0) > 1 ? (
-            <Button size="sm" variant="ghost" onClick={() => void sessionsRevokeOthers().then(sessions.reload)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void attempt(() => sessionsRevokeOthers().then(sessions.reload))}
+            >
               {t("settings.security.signedIn.signOutOthers")}
             </Button>
           ) : undefined
@@ -275,7 +278,7 @@ export function Security({ s, now, guarded }: { s: Settings; now: number; guarde
                 label={t("settings.revoke.label")}
                 question={t("settings.revoke.question", { name: ss.userAgent || ss.id })}
                 confirmLabel={t("settings.revoke.label")}
-                onConfirm={() => void sessionRevoke({ id: ss.id }).then(sessions.reload)}
+                onConfirm={() => void attempt(() => sessionRevoke({ id: ss.id }).then(sessions.reload))}
               />
             )}
           </SettingsRow>
@@ -318,7 +321,7 @@ function tokenRows(list: readonly AdminToken[]) {
   }))
 }
 
-export function Access({ s, now, guarded }: { s: Settings; now: number; guarded: Guarded }) {
+export function Access({ s, now }: { s: Settings; now: number }) {
   const tokens = useQuery("settings-tokens", () => tokensList())
   const caps: CapabilityDef[] = useMemo(() => capabilityDefs(), [])
   const pictureCaps: CapabilityDef[] = useMemo(
@@ -355,7 +358,7 @@ export function Access({ s, now, guarded }: { s: Settings; now: number; guarded:
       loading={tokens.loading && !tokens.data}
       error={tokens.error ? t("app.error") : undefined}
       onRetry={tokens.reload}
-      onRevoke={(id) => void tokensRevoke({ id }).then(tokens.reload)}
+      onRevoke={(id) => void attempt(() => tokensRevoke({ id }).then(tokens.reload))}
       className="rounded-none border-0"
     />
   )
@@ -382,7 +385,7 @@ export function Access({ s, now, guarded }: { s: Settings; now: number; guarded:
                 aria-label={t("settings.access.autonomous.switchLabel", { name: x.name })}
                 checked={x.autonomous}
                 onCheckedChange={(autonomous) =>
-                  void tokensAutonomous({ id: x.id }, { autonomous }).then(tokens.reload, tokens.reload)
+                  void attempt(() => tokensAutonomous({ id: x.id }, { autonomous }).then(tokens.reload))
                 }
               />
             </SettingsRow>
@@ -397,7 +400,7 @@ export function Access({ s, now, guarded }: { s: Settings; now: number; guarded:
                 aria-label={t("settings.access.cards.switchLabel", { name: x.name })}
                 checked={x.cards}
                 onCheckedChange={(cards) =>
-                  void tokensCards({ id: x.id }, { cards }).then(tokens.reload, tokens.reload)
+                  void attempt(() => tokensCards({ id: x.id }, { cards }).then(tokens.reload))
                 }
               />
             </SettingsRow>
@@ -437,7 +440,7 @@ export function Access({ s, now, guarded }: { s: Settings; now: number; guarded:
         </SettingsRow>
       </SettingsGroup>
       <SettingsNote icon={<Shield />}>{t("settings.panel.access.mcpNote")}</SettingsNote>
-      <GitAccess s={s} now={now} guarded={guarded} />
+      <GitAccess s={s} now={now} />
       <Dialog open={dialog !== null} onOpenChange={(o) => !o && close()}>
         <DialogContent
           {...kitProps.dialogContent}
@@ -462,15 +465,15 @@ export function Access({ s, now, guarded }: { s: Settings; now: number; guarded:
               pending={pending}
               created={created}
               secretCopied={copied}
-              onCopySecret={(secret) => void navigator.clipboard.writeText(secret).then(() => setCopied(true))}
+              onCopySecret={(secret) => copy(secret, () => setCopied(true))}
               onCancel={close}
               onDone={close}
               onSubmit={(v) => {
                 setPending(true)
-                tokensCreate(newTokenRequest(v, mode, maxDays))
-                  .then((r) => setCreated({ name: v.name, secret: r.token }))
-                  .catch(() => undefined)
-                  .finally(() => setPending(false))
+                void attempt(async () => {
+                  const r = await tokensCreate(newTokenRequest(v, mode, maxDays))
+                  setCreated({ name: v.name, secret: r.token })
+                }).then(() => setPending(false))
               }}
             />
           </div>

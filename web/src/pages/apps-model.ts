@@ -617,11 +617,7 @@ export function uploadError(err: unknown): string {
   }
 }
 
-export function errorText(err: unknown): string {
-  if (err instanceof ApiError && err.status === 403) return t("apps.error.right")
-  if (err instanceof ApiError && err.status > 0 && err.message) return err.message
-  return t("apps.error.other")
-}
+export { errorText } from "../lib/act"
 
 export const isRight = (err: unknown): boolean => err instanceof ApiError && err.status === 403
 export const isGone = (err: unknown): boolean => err instanceof ApiError && (err.status === 404 || err.status === 422)

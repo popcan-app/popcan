@@ -10,6 +10,7 @@ import {
 } from "@popcan/ui"
 import { tokensChatRights, tokensMode, type AdminToken } from "../api/api.gen"
 import { t } from "../i18n"
+import { attempt } from "../lib/act"
 import { chatsWithAgent, servesMcp, type TokenMode } from "./settings-model"
 
 export const tokenModes = () => [
@@ -64,7 +65,7 @@ export function TokenModes({ tokens, reload }: { tokens: readonly AdminToken[]; 
                 label={t("settings.access.mode.selectLabel", { name: x.name })}
                 value={x.mode}
                 options={tokenModes()}
-                onValueChange={(v) => void tokensMode({ id: x.id }, { mode: modeOf(v) }).then(reload, reload)}
+                onValueChange={(v) => void attempt(() => tokensMode({ id: x.id }, { mode: modeOf(v) }).then(reload))}
               />
             </SettingsRow>
           ))}
@@ -86,9 +87,8 @@ export function TokenModes({ tokens, reload }: { tokens: readonly AdminToken[]; 
                   { value: "agent", label: t("settings.access.chatRights.agent") },
                 ]}
                 onValueChange={(v) =>
-                  void tokensChatRights({ id: x.id }, { rights: v === "agent" ? "agent" : "token" }).then(
-                    reload,
-                    reload,
+                  void attempt(() =>
+                    tokensChatRights({ id: x.id }, { rights: v === "agent" ? "agent" : "token" }).then(reload),
                   )
                 }
               />

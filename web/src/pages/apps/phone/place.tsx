@@ -5,7 +5,7 @@ import { t } from "../../../i18n"
 import { kitProps } from "../../../i18n/kit.gen"
 import { readPlace } from "../../../lib/devices-model"
 import { errorText } from "../../apps-model"
-import { ErrorLine } from "../parts"
+import { ErrorLine } from "../../../lib/act"
 
 export function PlaceDialog({
   current,

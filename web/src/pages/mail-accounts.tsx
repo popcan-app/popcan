@@ -41,6 +41,7 @@ import {
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { copy, errorText } from "../lib/act"
 import { when } from "../lib/format"
 import type { Settings } from "../lib/settings"
 import { useNow } from "../lib/use-now"
@@ -56,7 +57,7 @@ import {
   toggleId,
   type AccountForm,
 } from "./mail-model"
-import { accountError, copy, errText, kindLabel, mailIcon, warnIcon } from "./mail-shared"
+import { accountError, kindLabel, mailIcon, warnIcon } from "./mail-shared"
 import { LimitsLink } from "./send-limits"
 
 function SecuritySelect({
@@ -113,7 +114,7 @@ function AccountEditor({
         onSaved()
         onClose()
       })
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false))
   }
   return (
@@ -297,7 +298,7 @@ function FoldersDialog({
         onSaved()
         onClose()
       })
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -365,7 +366,7 @@ function Identity({ account, onSaved }: { account: MailAccount; onSaved: () => v
       { displayName: value.displayName.trim(), signature: value.signature, sendAs: [...value.aliases] },
     )
       .then(onSaved)
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false))
   }
   return (
@@ -463,7 +464,7 @@ function PolicyGroups({
 }) {
   const [choosing, setChoosing] = useState(false)
   const set = (key: string, value: string) => {
-    settings.put(key, value).catch((e: unknown) => onError(errText(e)))
+    settings.put(key, value).catch((e: unknown) => onError(errorText(e)))
   }
   if (!settings.ready) return <Skeleton className="h-40" />
   const read = [
@@ -581,7 +582,7 @@ export function AccountsTab({
   const [error, setError] = useState<string>()
   const run = (p: Promise<unknown>) => {
     setError(undefined)
-    p.then(onChanged).catch((e: unknown) => setError(errText(e)))
+    p.then(onChanged).catch((e: unknown) => setError(errorText(e)))
   }
   const senders = accounts.filter((a) => a.canSend)
   return (

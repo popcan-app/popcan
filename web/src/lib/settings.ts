@@ -4,6 +4,7 @@ import { useQuery } from "./use-query"
 
 export interface Settings {
   ready: boolean
+  error: Error | undefined
   get: (key: string) => string
   def: (key: string) => Setting | undefined
   put: (key: string, value: string) => Promise<void>
@@ -31,6 +32,7 @@ export function useSettings(): Settings {
   )
   return {
     ready: q.data !== undefined,
+    error: q.error,
     get: (key) => byKey.get(key)?.value ?? "",
     def: (key) => byKey.get(key),
     put,

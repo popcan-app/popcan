@@ -46,7 +46,8 @@ import { storePath } from "../store-model"
 import { AppFileInstall } from "./file"
 import { lookOf } from "./look"
 import type { TabProps } from "./now"
-import { Columns, ErrorLine, Page, PhoneNotice, Title, useAct, useGoOn, useReloadOn } from "./parts"
+import { ErrorLine, useAct } from "../../lib/act"
+import { Columns, Page, PhoneNotice, Title, useGoOn, useReloadOn } from "./parts"
 
 const versionIcon = <ArrowUp />
 const fileIcon = <Upload />

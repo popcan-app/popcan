@@ -1,7 +1,9 @@
-import { Button, Empty } from "@popcan/ui"
-import { CloudOff, RotateCw, TriangleAlert } from "lucide-react"
+import { Button, Callout, Empty, IconButton } from "@popcan/ui"
+import { CloudOff, RotateCw, TriangleAlert, X } from "lucide-react"
 import { Component, useEffect, type ReactNode } from "react"
 import { t } from "../i18n"
+import { clearFailure, useFailure } from "../lib/act"
+import { Reauth } from "./reauth"
 
 const RETRY_MS = 5_000
 
@@ -60,4 +62,39 @@ export class PageBoundary extends Component<{ children: ReactNode }, { failed: b
   override render() {
     return this.state.failed ? <PageFailed /> : this.props.children
   }
+}
+
+/** The one place where a control on any page says what went wrong, above whatever is open. */
+export function FailureLine() {
+  const failure = useFailure()
+  useEffect(() => clearFailure, [])
+  return (
+    <>
+      <div
+        aria-live="assertive"
+        className="pointer-events-none fixed inset-x-0 bottom-9 z-[60] mx-auto w-[min(36rem,calc(100vw-2rem))]"
+      >
+        {failure?.text ? (
+          <Callout
+            tone="danger"
+            className="pointer-events-auto"
+            onPointerDown={(e) => e.nativeEvent.stopPropagation()}
+            onMouseDown={(e) => e.preventDefault()}
+            icon={<TriangleAlert aria-hidden />}
+            title={<span dir="auto">{failure.text}</span>}
+            actions={
+              <IconButton label={t("common.action.close")} onClick={clearFailure}>
+                <X aria-hidden />
+              </IconButton>
+            }
+          />
+        ) : null}
+      </div>
+      <Reauth
+        open={failure?.again !== undefined}
+        onOpenChange={(open) => !open && clearFailure()}
+        onDone={() => failure?.again?.()}
+      />
+    </>
+  )
 }

@@ -27,7 +27,8 @@ import {
 import { t } from "../../../i18n"
 import { kitProps } from "../../../i18n/kit.gen"
 import { useQuery } from "../../../lib/use-query"
-import { ErrorLine, Page, useAct, useReloadOn } from "../parts"
+import { ErrorLine, useAct } from "../../../lib/act"
+import { Page, useReloadOn } from "../parts"
 import { Confirm, NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
 const profileIcon = <Users />

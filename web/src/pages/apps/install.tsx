@@ -30,7 +30,8 @@ import { useQuery } from "../../lib/use-query"
 import { allRows, appPath, errorText, jobShare, LIST_PATH, phoneTrouble } from "../apps-model"
 import { FILE_SOURCE, firstSource, installPath, pictureUrl, recents, storePath } from "../store-model"
 import { AppFileInstall } from "./file"
-import { ErrorLine, Page, PhoneNotice, StoreTrouble, Title, useGoOn, useReloadOn } from "./parts"
+import { ErrorLine } from "../../lib/act"
+import { Page, PhoneNotice, StoreTrouble, Title, useGoOn, useReloadOn } from "./parts"
 
 const TYPING_MS = 400
 const READING_MS = 4_000

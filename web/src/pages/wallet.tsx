@@ -58,6 +58,7 @@ import {
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { attempt, copy } from "../lib/act"
 import { ViewTableDialog } from "../lib/view-table-dialog"
 import { formText } from "../lib/form"
 import { useLocation } from "../lib/router"
@@ -194,7 +195,8 @@ function errorText(e: unknown, unavailable: string): string {
 }
 
 function StatusRow({ it, onChanged }: { it: WalletItem; onChanged: () => void }) {
-  const set = (status: WalletItem["status"]) => void walletStatus({ id: it.id }, { status }).then(onChanged)
+  const set = (status: WalletItem["status"]) =>
+    void attempt(() => walletStatus({ id: it.id }, { status }).then(onChanged))
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 px-5 pb-5">
       {it.status === "active" ? (
@@ -321,7 +323,7 @@ function Detail({
     },
     reveal,
     revealed,
-    copy: (text) => void navigator.clipboard.writeText(text),
+    copy: (text) => copy(text),
   }
   const activate = (ids: string[]) => {
     setRunning((r) => new Set([...r, ...ids]))

@@ -7,6 +7,7 @@ import {
   IconTile,
   InlineConfirm,
   Input,
+  LoadError,
   Panel,
   SegmentedControl,
   SegmentedControlItem,
@@ -44,6 +45,7 @@ import { useMemo, useState } from "react"
 import { agentForget, systemAbout, systemDoctor, systemLicences, systemReset } from "../api/api.gen"
 import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { attempt } from "../lib/act"
 import { download } from "../lib/download"
 import { dateTime } from "../lib/format"
 import { resolveLook, syncLook } from "../lib/look"
@@ -54,13 +56,12 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
-import { needsReauth, Reauth } from "../shell/reauth"
 import { useShellStatus } from "../shell/status"
 import { Access, Security } from "./settings-account"
 import { Accessibility, Voice } from "./settings-accessibility"
 import { Integrations } from "./settings-integrations"
 import { ParallelJobs } from "./settings-parallel"
-import { Choice, Mono, Muted, Seg, TextSetting, Toggle, type Guarded } from "./settings-parts"
+import { Choice, Mono, Muted, Seg, TextSetting, Toggle } from "./settings-parts"
 import { supportedZones, timeZones } from "./settings-model"
 import { Weather } from "./settings-weather"
 import { Network, Notify, PopcanLink, Privacy, Storage } from "./settings-system"
@@ -202,7 +203,7 @@ function General({ s }: { s: Settings }) {
   const zones = useMemo(() => supportedZones(), [])
   const zone = s.get("server.timeZone")
   const shell = useShellStatus()
-  const panel = (k: string) => (v: string) => void s.put(k, v).then(shell.reload)
+  const panel = (k: string) => (v: string) => void attempt(() => s.put(k, v).then(shell.reload))
   return (
     <>
       <SettingsGroup title={t("settings.general.server.title")}>
@@ -327,10 +328,10 @@ function Appearance({ s }: { s: Settings }) {
   const stored = Number(s.get("appearance.blur"))
   const [blur, setBlur] = useState<number | null>(null)
   const shown = blur ?? (Number.isFinite(stored) && s.get("appearance.blur") !== "" ? stored : DEFAULT_BLUR)
-  const save = (k: string, v: string) => s.put(k, v).then(shell.reload)
-  const set = (v: string) => {
+  const save = (k: string, v: string) => attempt(() => s.put(k, v).then(shell.reload))
+  const set = async (v: string) => {
     syncLook(v)
-    void save("appearance.look", v)
+    if (!(await save("appearance.look", v))) syncLook(setting)
   }
   const glass = s.get("appearance.glass") !== "false"
   return (
@@ -340,9 +341,9 @@ function Appearance({ s }: { s: Settings }) {
           {...kitProps.appearancePanel}
           className="p-3"
           look={resolveLook(setting, dark)}
-          onLookChange={(next: LookId) => set(next)}
+          onLookChange={(next: LookId) => void set(next)}
           followSystem={setting === "system"}
-          onFollowSystemChange={(on) => set(on ? "system" : resolveLook("system", dark))}
+          onFollowSystemChange={(on) => void set(on ? "system" : resolveLook("system", dark))}
           followSystemLabel={t("settings.appearance.followSystem.label")}
           followSystemDescription={t("settings.appearance.followSystem.description")}
           lookLabel={null}
@@ -405,10 +406,13 @@ function Appearance({ s }: { s: Settings }) {
         <Button
           size="sm"
           disabled={!s.ready}
-          onClick={() => {
-            syncLook("system")
-            void Promise.all(APPEARANCE_KEYS.map((k) => s.reset(k))).then(shell.reload)
-          }}
+          onClick={() =>
+            void attempt(async () => {
+              await Promise.all(APPEARANCE_KEYS.map((k) => s.reset(k)))
+              syncLook("system")
+              shell.reload()
+            })
+          }
         >
           {t("settings.appearance.reset")}
         </Button>
@@ -417,7 +421,7 @@ function Appearance({ s }: { s: Settings }) {
   )
 }
 
-function Danger({ guarded }: { guarded: Guarded }) {
+function Danger() {
   const [open, setOpen] = useState(false)
   const [word, setWord] = useState("")
   return (
@@ -429,7 +433,7 @@ function Danger({ guarded }: { guarded: Guarded }) {
         >
           <Button
             size="sm"
-            onClick={() => void guarded(() => download("/api/v1/system/export", "popcan-export.tar.gz"))}
+            onClick={() => void attempt(() => download("/api/v1/system/export", "popcan-export.tar.gz"))}
           >
             <Download aria-hidden />
             {t("settings.danger.export.button")}
@@ -443,7 +447,7 @@ function Danger({ guarded }: { guarded: Guarded }) {
             label={t("settings.danger.memory.button")}
             question={t("settings.danger.memory.question")}
             confirmLabel={t("settings.danger.memory.button")}
-            onConfirm={() => void guarded(() => agentForget().then(() => undefined))}
+            onConfirm={() => void attempt(() => agentForget().then(() => undefined))}
           />
         </SettingsRow>
         <SettingsRow
@@ -467,7 +471,7 @@ function Danger({ guarded }: { guarded: Guarded }) {
               variant="danger"
               disabled={word !== "reset"}
               onClick={() =>
-                void guarded(async () => {
+                void attempt(async () => {
                   await systemReset({ confirm: word })
                   window.location.assign("/")
                 })
@@ -566,36 +570,36 @@ function LicenceList() {
   )
 }
 
-function Body({ id, s, now, guarded }: { id: CategoryId; s: Settings; now: number; guarded: Guarded }) {
+function Body({ id, s, now }: { id: CategoryId; s: Settings; now: number }) {
   switch (id) {
     case "general":
       return <General s={s} />
     case "appearance":
       return <Appearance s={s} />
     case "accessibility":
-      return <Accessibility s={s} guarded={guarded} />
+      return <Accessibility s={s} />
     case "voice":
-      return <Voice s={s} guarded={guarded} />
+      return <Voice s={s} />
     case "security":
-      return <Security s={s} now={now} guarded={guarded} />
+      return <Security s={s} now={now} />
     case "access":
-      return <Access s={s} now={now} guarded={guarded} />
+      return <Access s={s} now={now} />
     case "network":
       return <Network s={s} />
     case "notify":
       return <Notify s={s} />
     case "link":
-      return <PopcanLink s={s} guarded={guarded} />
+      return <PopcanLink s={s} />
     case "storage":
       return <Storage s={s} />
     case "upkeep":
       return <Upkeep s={s} />
     case "privacy":
-      return <Privacy s={s} guarded={guarded} />
+      return <Privacy s={s} />
     case "integrations":
       return <Integrations />
     case "danger":
-      return <Danger guarded={guarded} />
+      return <Danger />
     default:
       return <About />
   }
@@ -610,21 +614,10 @@ export default function Page({ match }: RouteProps) {
   const now = useNow(60_000)
   const s = useSettings()
   const [query, setQuery] = useState("")
-  const [reauth, setReauth] = useState<null | (() => void)>(null)
-  const [error, setError] = useState<string>()
   const all = useMemo(() => categories(), [])
   const visible = all.filter((c) => matches(c, query))
   const tab = match.params.tab ?? "general"
   const current = visible.find((c) => c.id === tab) ?? visible[0]
-  const guarded = async (fn: () => Promise<void>) => {
-    setError(undefined)
-    try {
-      await fn()
-    } catch (e) {
-      if (needsReauth(e)) setReauth(() => () => void guarded(fn))
-      else setError(t("app.error"))
-    }
-  }
   const links = [
     { id: "backups", label: t("settings.links.backups"), icon: <HardDriveDownload /> },
     { id: "apps/phone/new-apps", label: t("apps.phone.newApps.title"), icon: <Smartphone /> },
@@ -659,26 +652,13 @@ export default function Page({ match }: RouteProps) {
         linksLabel={t("settings.links.label")}
         onLinkClick={(id) => navigate(`/${id}`)}
       >
-        {error ? (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        ) : null}
+        {s.error && !s.ready ? <LoadError {...kitProps.loadError} onRetry={s.reload} /> : null}
         {current ? (
-          <Body id={current.id} s={s} now={now} guarded={guarded} />
+          <Body id={current.id} s={s} now={now} />
         ) : (
           <p className="text-sm text-muted-foreground">{t("settings.nav.emptyBody", { query })}</p>
         )}
       </SettingsLayout>
-      <Reauth
-        open={reauth !== null}
-        onOpenChange={(o) => !o && setReauth(null)}
-        onDone={() => {
-          const r = reauth
-          setReauth(null)
-          r?.()
-        }}
-      />
     </PageShell>
   )
 }

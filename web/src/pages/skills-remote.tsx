@@ -21,7 +21,7 @@ import {
 import { t, tOr } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { useQuery } from "../lib/use-query"
-import { copy } from "./mail-shared"
+import { copy } from "../lib/act"
 import { remoteError } from "./skills-model"
 
 type Ask = "rotate" | "reset" | "remove"

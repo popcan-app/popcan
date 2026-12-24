@@ -7,7 +7,8 @@ import { when } from "../../../lib/format"
 import { useNow } from "../../../lib/use-now"
 import { useQuery } from "../../../lib/use-query"
 import { appPath, phonePath } from "../../apps-model"
-import { ErrorLine, Page, useAct, useGoOn, useReloadOn } from "../parts"
+import { ErrorLine, useAct } from "../../../lib/act"
+import { Page, useGoOn, useReloadOn } from "../parts"
 import { NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
 const SAFETY_MS = 15_000

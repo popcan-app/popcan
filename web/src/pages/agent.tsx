@@ -59,6 +59,7 @@ import {
 } from "../api/api.gen"
 import { chatCard } from "../cards/chat-cards"
 import { type MessageKey, t, tIf, tOr } from "../i18n"
+import { attempt, copy, errorText } from "../lib/act"
 import { announce } from "../lib/announcer"
 import { useDeviceStream } from "../lib/device-stream"
 import { streamFps } from "../lib/devices-model"
@@ -105,8 +106,6 @@ import { kitProps } from "../i18n/kit.gen"
 import { useCopied } from "../lib/clipboard"
 
 type AgentTab = "chats" | "conn" | "set"
-
-const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
 
 function ProblemNote({
   status,
@@ -277,12 +276,12 @@ function useChats(
       reload()
     }).catch((err: unknown) => {
       setDrafts((d) => unsent(d, id ?? "", text))
-      onError(errText(err))
+      onError(errorText(err))
     })
   }
   const act = (p: Promise<unknown>) => {
     onError(undefined)
-    p.then(reload).catch((err: unknown) => onError(errText(err)))
+    p.then(reload).catch((err: unknown) => onError(errorText(err)))
   }
   const remove = (chat: string) => {
     const at = location.pathname
@@ -391,7 +390,7 @@ function Chats({
     conn?.name ?? t("agentp.builtIn"),
   )
   useSpeakReplies(id, view.data?.items)
-  const copy = useCopied()
+  const code = useCopied()
   const canSend = chats.ready && chats.placed && !byClient
   return (
     <div className="grid h-full min-h-0 grid-cols-[minmax(0,16.25rem)_minmax(0,1fr)]">
@@ -442,8 +441,8 @@ function Chats({
             }
             {...(chat?.client ? { youLabel: chat.client } : {})}
             typing={live}
-            {...(copy.onCopy ? { onCopyCode: copy.onCopy } : {})}
-            copiedCode={copy.copied}
+            {...(code.onCopy ? { onCopyCode: code.onCopy } : {})}
+            copiedCode={code.copied}
             agentLabel={conn?.name ?? t("agentp.builtIn")}
             empty={<Empty icon={<Bot />} title={t("agentp.chat.empty")} description={t("agentp.chat.emptyHint")} />}
           />
@@ -506,7 +505,7 @@ function Copy({ value }: { value: string }) {
       copied={copied}
       copyLabel={t("common.action.copy")}
       onClick={() => {
-        void navigator.clipboard.writeText(value).then(() => setCopied(true))
+        copy(value, () => setCopied(true))
       }}
     />
   )
@@ -541,7 +540,7 @@ function McpClients() {
         loading={tokens.loading && !tokens.data}
         error={tokens.error ? t("app.error") : undefined}
         onRetry={tokens.reload}
-        onRevoke={(id) => void tokensRevoke({ id }).then(tokens.reload)}
+        onRevoke={(id) => void attempt(() => tokensRevoke({ id }).then(tokens.reload))}
         className="rounded-none border-0"
       />
       <SettingsRow label={t("agentp.mcp.endpoint")} description={t("agentp.mcp.endpointHint")}>
@@ -593,7 +592,7 @@ function McpClients() {
                 setName("")
                 tokens.reload()
               })
-              .catch((err: unknown) => setError(errText(err)))
+              .catch((err: unknown) => setError(errorText(err)))
           }}
         >
           <Input
@@ -660,7 +659,7 @@ function SettingControl({ s, onSaved }: { s: Setting; onSaved: () => void }) {
     setError(undefined)
     settingsPut({ key: s.key }, { value })
       .then(onSaved)
-      .catch((err: unknown) => setError(errText(err)))
+      .catch((err: unknown) => setError(errorText(err)))
   }
   const label = tOr(`agentp.setting.${s.key}`, s.key)
   let control

@@ -40,6 +40,7 @@ import {
 import { ApiError } from "../api/request"
 import { locale, t, tIf } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { copy, errorText } from "../lib/act"
 import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery, type Query } from "../lib/use-query"
@@ -56,8 +57,6 @@ import {
   type ConnectionDraft,
   type Provider,
 } from "./agent-model"
-
-const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
 
 function viaOf(c: ModelConnection): string {
   if (c.baseUrl) return c.keySet ? t("agentp.conn.viaServer", { url: c.baseUrl }) : c.baseUrl
@@ -100,7 +99,7 @@ function ConnectDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
             })
               .then(onDone)
               .catch((err: unknown) => {
-                setError(errText(err))
+                setError(errorText(err))
                 setBusy(false)
               })
           }}
@@ -252,7 +251,7 @@ function ExternalDialog({
               ? agentConnectionUpdate({ id: connection.id }, body)
               : agentExternalAdd({ id: agent.id }, body)
             p.then(onDone).catch((err: unknown) => {
-              setError(errText(err))
+              setError(errorText(err))
               setBusy(false)
             })
           }}
@@ -320,7 +319,7 @@ function TerminalSignIn({ command }: { command: string }) {
           maxHeight="sm"
           copied={copied}
           copyLabel={t("common.action.copy")}
-          onCopy={(code) => void navigator.clipboard.writeText(code).then(() => setCopied(true))}
+          onCopy={(code) => copy(code, () => setCopied(true))}
         />
       </div>
     </details>
@@ -349,7 +348,7 @@ function SignInSteps({
       setError(
         page && err instanceof ApiError && (err.status === 422 || err.status === 409)
           ? t("agentp.ext.signIn.refused")
-          : errText(err),
+          : errorText(err),
       )
       setPage(undefined)
     }).finally(() => {
@@ -379,7 +378,7 @@ function SignInSteps({
           now={now}
           instruction={t("agentp.ext.signIn.deviceHint", { vendor })}
           copied={copied}
-          onCopy={(text) => void navigator.clipboard.writeText(text).then(() => setCopied(true))}
+          onCopy={(text) => copy(text, () => setCopied(true))}
           onCancel={cancel}
           onRestart={start}
         />
@@ -571,7 +570,7 @@ export function Connections({
   const act = (id: string, p: Promise<unknown>) => {
     setBusy(id)
     setError(undefined)
-    p.catch((err: unknown) => setError(errText(err))).finally(() => {
+    p.catch((err: unknown) => setError(errorText(err))).finally(() => {
       setBusy(undefined)
       changed()
     })

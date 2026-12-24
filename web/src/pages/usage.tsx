@@ -33,6 +33,7 @@ import { useState, type ReactNode } from "react"
 import { usageGet, type Price, type UsageReport, type UsageRow } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { attempt } from "../lib/act"
 import { useSettings, type Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
@@ -335,7 +336,8 @@ function BudgetInput({ settings }: { settings: Settings }) {
     if (draft === undefined) return
     const n = draft.trim() === "" ? 0 : Math.round(Number(draft))
     setDraft(undefined)
-    if (Number.isFinite(n) && n >= 0 && String(n) !== stored) void settings.put("usage.monthlyBudgetUsd", String(n))
+    if (Number.isFinite(n) && n >= 0 && String(n) !== stored)
+      void attempt(() => settings.put("usage.monthlyBudgetUsd", String(n)))
   }
   return (
     <Input
@@ -683,7 +685,7 @@ export default function UsagePage() {
                   value={ttl}
                   disabled={!settings.ready}
                   onValueChange={(v) => {
-                    if (v === "5m" || v === "1h") void settings.put("agent.cacheTtl", v)
+                    if (v === "5m" || v === "1h") void attempt(() => settings.put("agent.cacheTtl", v))
                   }}
                 >
                   <SegmentedControlItem value="5m">{t("usage.cache.keep.short")}</SegmentedControlItem>
@@ -694,7 +696,7 @@ export default function UsagePage() {
                 <Select
                   value={warn}
                   disabled={!settings.ready}
-                  onValueChange={(v) => void settings.put("usage.cacheWarnBelow", v)}
+                  onValueChange={(v) => void attempt(() => settings.put("usage.cacheWarnBelow", v))}
                 >
                   <SelectTrigger aria-label={t("usage.cache.warn.aria")} className="w-28" />
                   <SelectContent>

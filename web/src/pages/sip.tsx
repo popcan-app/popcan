@@ -76,6 +76,7 @@ import {
 } from "../api/api.gen"
 import { locale, type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { copy, errorText } from "../lib/act"
 import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
@@ -176,10 +177,6 @@ function useSettings() {
   return { value, put, reload: q.reload }
 }
 
-function errText(e: unknown): string {
-  return e instanceof Error && e.message ? e.message : t("numbersp.error")
-}
-
 function lineTag(l: NumbersLine | undefined): ReactNode {
   return l ? <LineTag accent={l.accent} label={shortLabel(l)} /> : undefined
 }
@@ -256,7 +253,7 @@ function ThreadView({
             {...kitProps.codeCard}
             code={m.code}
             source={t("inbox.calls.thread.codeSource", { name: th ? displayName(th) : "" })}
-            onCopy={() => void navigator.clipboard.writeText(m.code ?? "")}
+            onCopy={() => copy(m.code ?? "")}
           />
         ) : undefined,
         note: m.blocked ? (
@@ -286,7 +283,7 @@ function ThreadView({
     p.then(() => {
       q.reload()
       onChanged()
-    }).catch((e: unknown) => setError(errText(e)))
+    }).catch((e: unknown) => setError(errorText(e)))
   }
   const send = (text: string) => {
     if (!line || !text.trim()) return
@@ -308,7 +305,7 @@ function ThreadView({
     setError(undefined)
     numbersDraft({ id })
       .then((d) => setDraft(d.text))
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setDrafting(false))
   }
   return (
@@ -536,7 +533,7 @@ function MessagesTab({
             selectedId={selected}
             onSelect={setSelected}
             state={list.loading && !list.data ? "loading" : list.error && !list.data ? "error" : undefined}
-            error={list.error ? errText(list.error) : undefined}
+            error={list.error ? errorText(list.error) : undefined}
             onRetry={list.reload}
             emptyTitle={t("inbox.calls.messages.empty.title")}
             emptyDescription={t("inbox.calls.messages.empty.description")}
@@ -592,7 +589,7 @@ function CallsTab({
   const voice = voiceLines(calls.routes)
   const put = (key: string, v: string) => {
     setError(undefined)
-    settings.put(key, v).catch((e: unknown) => setError(errText(e)))
+    settings.put(key, v).catch((e: unknown) => setError(errorText(e)))
   }
   const on = (key: string) => settings.value(key) === "true"
   return (
@@ -710,7 +707,7 @@ function AccountEditor({
         onSaved()
         onClose()
       })
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false))
   }
   const serviceName = t(`numbersp.provider.${f.provider}`)
@@ -833,7 +830,7 @@ function ReleaseDialog({
         onReleased()
         onClose()
       })
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false))
   }
   return (
@@ -987,7 +984,7 @@ function LineSettingsPanel({
         setLabel(undefined)
         onChanged()
       })
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
   }
   const saveRoute = (next: RouteDraft) => {
     setError(undefined)
@@ -999,7 +996,7 @@ function LineSettingsPanel({
       .then(onChanged)
       .catch((e: unknown) => {
         setRoute(undefined)
-        setError(errText(e))
+        setError(errorText(e))
       })
   }
   const onChange = (v: LineSettingsValue) => {
@@ -1063,7 +1060,7 @@ function AgentsGroup({ overview }: { overview: NumbersOverview }) {
   const [error, setError] = useState<string>()
   const put = (key: string, v: string) => {
     setError(undefined)
-    settings.put(key, v).catch((e: unknown) => setError(errText(e)))
+    settings.put(key, v).catch((e: unknown) => setError(errorText(e)))
   }
   const read = policyValue<ReadPolicy>(
     settings.value("numbers.agentsReadSms"),
@@ -1182,7 +1179,7 @@ function SpendingGroup({
         setMsgs(undefined)
         onChanged()
       })
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
   }
   const spend = usage ? monthSpend(usage, locale) : undefined
   const unpriced = priceUnknownNames(usage, accounts)
@@ -1284,7 +1281,7 @@ function TrunkEditor({
         onSaved()
         onClose()
       })
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false))
   }
   return (
@@ -1475,7 +1472,7 @@ function SipServerGroup({
   const [net, setNet] = useState<{ listen: string; port: string; address: string }>()
   const put = (key: string, v: string) => {
     setError(undefined)
-    return settings.put(key, v).catch((e: unknown) => setError(errText(e)))
+    return settings.put(key, v).catch((e: unknown) => setError(errorText(e)))
   }
   const ep = calls.endpoint
   const phones = registered(calls.users)
@@ -1505,7 +1502,7 @@ function SipServerGroup({
         setNet(undefined)
         onChanged()
       })
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
   }
   const edit = (k: "listen" | "port" | "address") => (e: { target: { value: string } }) =>
     setNet({ ...draft, [k]: e.target.value })
@@ -1657,7 +1654,7 @@ function PhoneLogins({ calls, onChanged }: { calls: CallsOverview; onChanged: ()
         setName("")
         onChanged()
       })
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
       .finally(() => setBusy(false))
   }
   const remove = (user: string) => {
@@ -1668,7 +1665,7 @@ function PhoneLogins({ calls, onChanged }: { calls: CallsOverview; onChanged: ()
         if (created?.name === user) setCreated(undefined)
         onChanged()
       })
-      .catch((e: unknown) => setError(errText(e)))
+      .catch((e: unknown) => setError(errorText(e)))
   }
   return (
     <SettingsGroup title={t("callsp.users.title")}>
@@ -1690,7 +1687,7 @@ function PhoneLogins({ calls, onChanged }: { calls: CallsOverview; onChanged: ()
               label={t("callsp.users.password")}
               value={created.password}
               masked
-              onCopy={(v) => void navigator.clipboard.writeText(v)}
+              onCopy={(v) => copy(v)}
             />
           </div>
         </Callout>
@@ -1767,7 +1764,7 @@ function LinesTab({
   const voice = voiceLines(calls.routes)
   const run = (p: Promise<unknown>) => {
     setError(undefined)
-    p.then(onChanged).catch((e: unknown) => setError(errText(e)))
+    p.then(onChanged).catch((e: unknown) => setError(errorText(e)))
   }
   const accountOf = (id: string) => overview.accounts.find((a) => a.id === id)
   const smsState = (l: NumbersLine) => {
@@ -1898,7 +1895,7 @@ function LinesTab({
                   {...kitProps.copyField}
                   label={t("numbersp.account.hook.label")}
                   value={hookURL(base, a.hookPath)}
-                  onCopy={(v) => void navigator.clipboard.writeText(v)}
+                  onCopy={(v) => copy(v)}
                 />
                 <p className="text-xs text-muted-foreground">
                   {t("numbersp.account.hook.description")}

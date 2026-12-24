@@ -5,7 +5,8 @@ import { t } from "../../../i18n"
 import { kitProps } from "../../../i18n/kit.gen"
 import { navigate } from "../../../lib/router"
 import { phonePath, phoneTrouble } from "../../apps-model"
-import { ErrorLine, PhoneNotice } from "../parts"
+import { ErrorLine } from "../../../lib/act"
+import { PhoneNotice } from "../parts"
 
 export interface PhoneProps {
   device: Device

@@ -2636,3 +2636,13 @@ Decided by the agent; the maintainer may revisit.
 - **Passkeys keep their sign counter at zero.** WebAuthn reads that as an authenticator that does not count, as synced passkeys do. A counter goes back with a restored copy, and a site may then refuse the passkey. A passkey that already counted at a site which checks this is made again there.
 - **A change of an entry names the version it was made to**, and is refused with 412 when that is not the stored one. Sending only changed fields would still let two edits of the same field undo each other, and would need a way to say "empty" for each of them. The time of the last change has only seconds. Using a passkey is not a change.
 - **Not covered**: the phone does not say which display an autofill request comes from, nor whether a person or an agent tapped the entry.
+
+## 265. The panel says what failed and when it lost the server (2026-12-24)
+
+Decided by the agent; the maintainer may revisit.
+
+- **One error line for the whole panel**, at the bottom above whatever is open, for every control that has no place of its own for an error. A line inside each page can be scrolled out of sight or lie under a dialog. It stays until the owner closes it, tries something else or leaves the page. Dialogs and forms with their own line keep it.
+- **An error of the server is shown in its words**, except an internal one; what the browser says about a failed connection is never shown.
+- **Any refused sign-in asks for the state of the session again** instead of leading to the sign-in page at once, because a wrong password in a dialog is answered the same way.
+- **"Connected" means that the last question was answered.** The panel asks every 5 seconds and gives up on an answer after 10. A refused request still counts as an answer; an error of the server or of a proxy in front of it does not.
+- **A page that did not load offers to load the panel again**, not only the page: after an update of Popcan the files the open panel knows are gone.

@@ -16,6 +16,7 @@ import { useState } from "react"
 import { linkIdCreate, linkIdForget, linkIdRestore, linkStatus } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { attempt, copy } from "../lib/act"
 import { useQuery } from "../lib/use-query"
 import { needsReauth } from "../shell/reauth"
 import {
@@ -28,7 +29,7 @@ import {
   type PhraseProblem,
 } from "./link-id-model"
 import { LinkIdActionDialog, LinkIdRows, type IdAction } from "./settings-link-id-actions"
-import { Muted, type Guarded } from "./settings-parts"
+import { Muted } from "./settings-parts"
 
 type Flow =
   | {
@@ -74,7 +75,17 @@ function startCreate(replace: boolean): Flow {
   }
 }
 
-export function LinkIdentity({ guarded }: { guarded: Guarded }) {
+const step = (op: () => Promise<void>, onProblem: (p: PhraseProblem) => void) =>
+  void attempt(async () => {
+    try {
+      await op()
+    } catch (e) {
+      if (needsReauth(e)) throw e
+      onProblem(phraseProblem(e))
+    }
+  })
+
+export function LinkIdentity() {
   const q = useQuery("link-status", () => linkStatus(), 0)
   const status = q.data
   const [flow, setFlow] = useState<Flow | null>(null)
@@ -89,18 +100,8 @@ export function LinkIdentity({ guarded }: { guarded: Guarded }) {
     setAction(null)
     q.reload()
   }
-  const attempt = (op: () => Promise<void>, onProblem: (p: PhraseProblem) => void) =>
-    void guarded(async () => {
-      try {
-        await op()
-      } catch (e) {
-        if (needsReauth(e)) throw e
-        onProblem(phraseProblem(e))
-      }
-    })
-
   const create = (f: Extract<Flow, { kind: "create" }>) =>
-    attempt(
+    step(
       async () => {
         const out = await linkIdCreate({ replace: f.replace })
         setFlow({ ...f, step: "show", words: phraseWords(out.phrase), problem: undefined })
@@ -110,7 +111,7 @@ export function LinkIdentity({ guarded }: { guarded: Guarded }) {
     )
 
   const restore = (f: Extract<Flow, { kind: "restore" }>) =>
-    attempt(
+    step(
       async () => {
         await linkIdRestore({ phrase: phraseWords(f.text).join(" "), replace: f.replace })
         close()
@@ -132,7 +133,7 @@ export function LinkIdentity({ guarded }: { guarded: Guarded }) {
                 {...kitProps.publicId}
                 id={status.id ?? ""}
                 label={t("linkid.row.id.label")}
-                onCopy={(v) => void navigator.clipboard.writeText(v)}
+                onCopy={(v) => copy(v)}
               />
             </SettingsRow>
             <SettingsRow
@@ -160,16 +161,10 @@ export function LinkIdentity({ guarded }: { guarded: Guarded }) {
                 label={t("linkid.row.forget.label")}
                 question={t("linkid.forget.question")}
                 confirmLabel={t("linkid.forget.confirm")}
-                onConfirm={() => void guarded(() => linkIdForget().then(q.reload))}
+                onConfirm={() => void attempt(() => linkIdForget().then(q.reload))}
               />
             </SettingsRow>
-            <LinkIdRows
-              status={status}
-              guarded={guarded}
-              setAction={setAction}
-              reload={q.reload}
-              deletions={deletions}
-            />
+            <LinkIdRows status={status} setAction={setAction} reload={q.reload} deletions={deletions} />
           </>
         ) : (
           <SettingsRow
@@ -236,7 +231,6 @@ export function LinkIdentity({ guarded }: { guarded: Guarded }) {
           <LinkIdActionDialog
             action={action}
             status={status}
-            guarded={guarded}
             setAction={setAction}
             close={closeAction}
             onDeleted={() => setDeletions((n) => n + 1)}
@@ -298,9 +292,7 @@ function CreateDialog({
           {...kitProps.recoveryPhraseGrid}
           words={flow.words}
           copied={flow.copied}
-          onCopy={() =>
-            void navigator.clipboard.writeText(flow.words.join(" ")).then(() => setFlow({ ...flow, copied: true }))
-          }
+          onCopy={() => copy(flow.words.join(" "), () => setFlow({ ...flow, copied: true }))}
           saved={flow.saved}
           onSavedChange={(saved) => setFlow({ ...flow, saved })}
         />

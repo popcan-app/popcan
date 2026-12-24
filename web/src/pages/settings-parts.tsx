@@ -1,8 +1,7 @@
 import { Input, SegmentedControl, SegmentedControlItem, SettingsSelect, Switch } from "@popcan/ui"
 import type { ReactNode } from "react"
+import { attempt } from "../lib/act"
 import type { Settings } from "../lib/settings"
-
-export type Guarded = (fn: () => Promise<void>) => Promise<void>
 
 export function Muted({ children }: { children: ReactNode }) {
   return <span className="min-w-0 text-sm text-muted-foreground">{children}</span>
@@ -35,7 +34,7 @@ export function TextSetting({
       className="w-60 max-w-full"
       onBlur={(e) => {
         const next = e.currentTarget.value.trim()
-        if (next !== value) void s.put(k, next)
+        if (next !== value) void attempt(() => s.put(k, next))
       }}
     />
   )
@@ -59,7 +58,9 @@ export function Toggle({
       aria-label={label}
       checked={s.get(k) === "true"}
       disabled={!s.ready || disabled}
-      onCheckedChange={(on) => (onChange ? onChange(on ? "true" : "false") : void s.put(k, on ? "true" : "false"))}
+      onCheckedChange={(on) =>
+        onChange ? onChange(on ? "true" : "false") : void attempt(() => s.put(k, on ? "true" : "false"))
+      }
     />
   )
 }
@@ -84,7 +85,7 @@ export function Choice({
       label={label}
       value={value}
       disabled={!s.ready}
-      onValueChange={(v) => (onChange ? onChange(v) : void s.put(k, v))}
+      onValueChange={(v) => (onChange ? onChange(v) : void attempt(() => s.put(k, v)))}
       options={all.map(([v, text]) => ({ value: v, label: text }))}
     />
   )
@@ -102,7 +103,7 @@ export function Seg({
   options: readonly (readonly [string, string])[]
 }) {
   return (
-    <SegmentedControl aria-label={label} value={s.get(k)} onValueChange={(v) => v && void s.put(k, v)}>
+    <SegmentedControl aria-label={label} value={s.get(k)} onValueChange={(v) => v && void attempt(() => s.put(k, v))}>
       {options.map(([id, text]) => (
         <SegmentedControlItem key={id} value={id} disabled={!s.ready}>
           {text}

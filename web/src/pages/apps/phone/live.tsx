@@ -3,7 +3,8 @@ import { t } from "../../../i18n"
 import { kitProps } from "../../../i18n/kit.gen"
 import { AGENT_FPS, VIEWER_FPS } from "../../../lib/devices-model"
 import { useSettings } from "../../../lib/settings"
-import { ErrorLine, Title, useAct } from "../parts"
+import { ErrorLine, useAct } from "../../../lib/act"
+import { Title } from "../parts"
 
 const ROWS = [
   { key: "screen.viewerFps", list: VIEWER_FPS, label: "apps.phone.live.viewer", text: "apps.phone.live.viewerText" },

@@ -11,6 +11,7 @@ import {
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { attempt } from "../lib/act"
 import { when } from "../lib/format"
 import { useDebounced } from "../lib/use-debounced"
 import { useNow } from "../lib/use-now"
@@ -72,17 +73,22 @@ class CallPlayer {
     return el
   }
 
-  play(id: string): Promise<void> {
+  /** Answers whether it plays: a pause that comes first is no failure. */
+  play(id: string): Promise<boolean> {
     const el = this.audio()
     if (!el) return Promise.reject(new Error("no audio"))
     if (this.state.id !== id) {
       el.src = audioPath(id)
       this.set({ id, playing: false, loading: true, position: 0 })
     } else this.set({ loading: true })
-    return el.play().catch((e: unknown) => {
-      this.set({ playing: false, loading: false })
-      throw e
-    })
+    return el.play().then(
+      () => true,
+      (e: unknown) => {
+        this.set({ playing: false, loading: false })
+        if (e instanceof DOMException && e.name === "AbortError") return false
+        throw e
+      },
+    )
   }
 
   pause() {
@@ -105,12 +111,9 @@ function useCallAudio(onHeard: () => void) {
       player.pause()
       return
     }
-    player
-      .play(c.id)
-      .then(() => {
-        if (c.media && !c.media.heard) callsHeard({ id: c.id }).then(onHeard, () => {})
-      })
-      .catch(() => {})
+    void attempt(async () => {
+      if ((await player.play(c.id)) && c.media && !c.media.heard) callsHeard({ id: c.id }).then(onHeard, () => {})
+    })
   }
   return { state, toggle }
 }
@@ -127,10 +130,10 @@ function useCallPages(filter: ListFilter, peer: string | undefined, query: strin
   const loadMore = () => {
     if (!next) return
     setLoadingMore(true)
-    callsList({ cursor: next, limit: 50, filter, peer, q: search })
-      .then((r) => setMore({ key, items: [...(extra?.items ?? []), ...r.items], next: r.next }))
-      .catch(() => {})
-      .finally(() => setLoadingMore(false))
+    void attempt(async () => {
+      const r = await callsList({ cursor: next, limit: 50, filter, peer, q: search })
+      setMore({ key, items: [...(extra?.items ?? []), ...r.items], next: r.next })
+    }).then(() => setLoadingMore(false))
   }
   const reload = () => {
     setMore({ key: "", items: [] })

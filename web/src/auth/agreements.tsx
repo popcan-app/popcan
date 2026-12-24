@@ -6,7 +6,7 @@ import { kitProps } from "../i18n/kit.gen"
 import { useQuery } from "../lib/use-query"
 import { asked, choices, decideError, isAgain, isStale, nameOfService, textOf } from "../pages/agreements-model"
 import { AgreementWords } from "../pages/agreement-text"
-import { ErrorLine, useAct } from "../pages/apps/parts"
+import { ErrorLine, useAct } from "../lib/act"
 import { deleteSession } from "../shell/session"
 import { brand } from "./brand"
 

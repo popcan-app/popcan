@@ -2,7 +2,8 @@ import { AppAccessRow, Panel, SettingsSelect } from "@popcan/ui"
 import { t } from "../../../i18n"
 import { kitProps } from "../../../i18n/kit.gen"
 import { isWakeInterval, wakeIntervals, wakeMinuteOptions, wakeSummary } from "../../device-wake-model"
-import { ErrorLine, Title } from "../parts"
+import { ErrorLine } from "../../../lib/act"
+import { Title } from "../parts"
 import type { PhoneProps } from "./parts"
 
 const MODES = ["on-demand", "eco", "always-on"] as const

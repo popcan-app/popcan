@@ -17,7 +17,8 @@ import { storagePercent } from "../../../lib/devices-model"
 import { bytes } from "../../../lib/format"
 import { useQuery, type Query } from "../../../lib/use-query"
 import { appPath, errorText, iconless, nameOf, readAll } from "../../apps-model"
-import { ErrorLine, Page, Title, useReloadOn } from "../parts"
+import { ErrorLine } from "../../../lib/act"
+import { Page, Title, useReloadOn } from "../parts"
 import { NeedsPhone, PhoneHead, type PhoneProps } from "./parts"
 
 const AT_ONCE = 4

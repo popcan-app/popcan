@@ -5,6 +5,7 @@ import { walletAct, walletList, walletOpen } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { copy } from "../lib/act"
 import { useQuery } from "../lib/use-query"
 import { useWalletChanges } from "./wallet-changes"
 import { canOpen, listAll, offersByCard } from "./wallet-model"
@@ -112,7 +113,7 @@ export function AllOffers({ onChanged }: { onChanged: () => void }) {
         onClose={() => setOpenId(null)}
         onActivate={activate}
         onOpenInApp={openItem && canOpen(openItem) ? openInApp : undefined}
-        onCopy={(code) => void navigator.clipboard.writeText(code)}
+        onCopy={(code) => copy(code)}
       />
     </div>
   )
