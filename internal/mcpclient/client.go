@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
@@ -34,6 +35,7 @@ var (
 	ErrTooLarge  = errors.New("mcpclient: the MCP server answered too much")
 	ErrAnswer    = errors.New("mcpclient: the MCP server answered something that is not MCP")
 	ErrTimeout   = errors.New("mcpclient: the MCP server took too long")
+	ErrCall      = errors.New("mcpclient: the MCP server refused the call: it has no such tool or takes other arguments")
 	ErrToolError = errors.New("mcpclient: the tool failed")
 )
 
@@ -282,6 +284,12 @@ func failure(ctx context.Context, err error) error {
 	return ErrReach
 }
 
+// refusedCall is an answer of the protocol that the call itself was wrong, so that the same call never works.
+func refusedCall(err error) bool {
+	e, ok := errors.AsType[*jsonrpc.Error](err)
+	return ok && (e.Code == jsonrpc.CodeInvalidRequest || e.Code == jsonrpc.CodeMethodNotFound || e.Code == jsonrpc.CodeInvalidParams)
+}
+
 func (c *Client) List(ctx context.Context, e Endpoint) ([]Tool, error) {
 	ctx, cancel := context.WithTimeout(ctx, ListTimeout)
 	defer cancel()
@@ -325,7 +333,11 @@ func (c *Client) Call(ctx context.Context, e Endpoint, tool string, args []byte)
 	}
 	res, err := s.CallTool(ctx, &sdk.CallToolParams{Name: tool, Arguments: in})
 	if err != nil {
-		return "", s.failure(ctx, err)
+		failed := s.failure(ctx, err)
+		if errors.Is(failed, ErrReach) && refusedCall(err) {
+			return "", ErrCall
+		}
+		return "", failed
 	}
 	text, failed := CleanResult(res)
 	text = e.hide(text)

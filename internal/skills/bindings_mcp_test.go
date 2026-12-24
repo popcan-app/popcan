@@ -355,6 +355,7 @@ func TestServerFailuresGoWhereTheyCanBeFixed(t *testing.T) {
 		{mcpclient.ErrSignIn, skills.ClassLocal},
 		{mcpclient.ErrScope, skills.ClassLocal},
 		{mcpclient.ErrTooLarge, ""},
+		{mcpclient.ErrCall, ""},
 	} {
 		m := notesTools()
 		m.err = tc.err

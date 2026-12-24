@@ -182,7 +182,7 @@ func mcpErr(err error, server, tool string) error {
 	if errors.Is(err, mcpclient.ErrNoTool) {
 		return fmt.Errorf("%w: mcp.call: the server %s has no tool %s; see .popcan/mcp/%s.d.ts", scripthost.ErrScript, server, tool, server)
 	}
-	for _, k := range []error{mcpclient.ErrOff, mcpclient.ErrGone, mcpclient.ErrAddress, mcpclient.ErrURL, mcpclient.ErrReach, mcpclient.ErrAuth, mcpclient.ErrSignIn, mcpclient.ErrSignInNew, mcpclient.ErrScope, mcpclient.ErrTooLarge, mcpclient.ErrAnswer, mcpclient.ErrTimeout, mcpclient.ErrStorage} {
+	for _, k := range []error{mcpclient.ErrOff, mcpclient.ErrGone, mcpclient.ErrAddress, mcpclient.ErrURL, mcpclient.ErrReach, mcpclient.ErrAuth, mcpclient.ErrSignIn, mcpclient.ErrSignInNew, mcpclient.ErrScope, mcpclient.ErrTooLarge, mcpclient.ErrAnswer, mcpclient.ErrCall, mcpclient.ErrTimeout, mcpclient.ErrStorage} {
 		if errors.Is(err, k) {
 			return withCause(fmt.Errorf("%w: %s", scripthost.ErrScript, strings.TrimPrefix(k.Error(), "mcpclient: ")), err)
 		}
