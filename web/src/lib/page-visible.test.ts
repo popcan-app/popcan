@@ -60,6 +60,21 @@ test("a short look at another tab asks nothing before its time", () => {
   stop()
 })
 
+test("a run that ends the asking is the last one", () => {
+  const p = fakePage()
+  let runs = 0
+  const stop = pollWhileShown(
+    () => {
+      runs++
+      stop()
+    },
+    1000,
+    p.page,
+  )
+  jest.advanceTimersByTime(5000)
+  expect(runs).toBe(1)
+})
+
 test("a page that opens hidden starts to ask when it is shown", () => {
   const p = fakePage()
   p.set(true)

@@ -27,8 +27,8 @@ export function pollWhileShown(run: () => void, ms: number, page: Page = thisPag
     timer = setTimeout(
       () => {
         due = Date.now() + ms
-        run()
         plan()
+        run()
       },
       Math.min(ms, Math.max(0, due - Date.now())),
     )
