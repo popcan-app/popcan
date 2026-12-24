@@ -139,6 +139,9 @@ type Applier struct {
 
 	d device
 
+	// gate keeps an older reading of the choices from replacing a newer one in the network's gate.
+	gate sync.Mutex
+
 	mu          sync.Mutex
 	watched     bool
 	watchCancel context.CancelFunc
@@ -254,6 +257,8 @@ func (a *Applier) policy(ctx context.Context) (netplan.Input, error) {
 		return in, err
 	}
 	in.Rules = rv.Rules
+	a.gate.Lock()
+	defer a.gate.Unlock()
 	list, err := n.Exits(ctx)
 	if err != nil {
 		return in, err

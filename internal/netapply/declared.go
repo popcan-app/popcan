@@ -118,6 +118,16 @@ func (a *Applier) Choices(ctx context.Context) (map[string]routing.Choice, error
 	return a.choices(list, owner), nil
 }
 
+func (a *Applier) openChoices(ctx context.Context) (map[string]routing.Choice, error) {
+	a.gate.Lock()
+	defer a.gate.Unlock()
+	now, err := a.Choices(ctx)
+	if err == nil {
+		a.allow(now)
+	}
+	return now, err
+}
+
 // WatchChoices applies the plan again when an exit coming up or going down moves a declared app, and keeps the gate to
 // the exits in step also while no phone is there to apply to.
 func (a *Applier) WatchChoices(ctx context.Context, every time.Duration) {
@@ -125,8 +135,7 @@ func (a *Applier) WatchChoices(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		if now, err := a.Choices(ctx); err == nil {
-			a.allow(now)
+		if now, err := a.openChoices(ctx); err == nil {
 			if last != nil && !maps.Equal(now, last) {
 				a.Kick()
 			}

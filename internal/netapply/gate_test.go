@@ -97,3 +97,40 @@ func TestTheGateFollowsDeclarationsWithoutAPhone(t *testing.T) {
 	wishes.Store(&map[string]netapply.Wish{})
 	wait(false)
 }
+
+func TestTheGateKeepsTheNewestChoice(t *testing.T) {
+	const shop = "com.example.shop"
+	e := newEnv(t, allFeatures, []deviceapi.NetUID{{UID: 10100, Packages: []string{shop}}}, deviceapi.NetAvailable{Redirect: true, DNS: true})
+	id := e.exit(t)
+	if _, err := e.n.ChangeExit(t.Context(), id, network.ExitChange{Country: new("DE")}); err != nil {
+		t.Fatal(err)
+	}
+	var a *netapply.Applier
+	var first atomic.Bool
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	applied := make(chan error, 1)
+	finished := make(chan struct{})
+	e.o.Declared = func() map[string]netapply.Wish {
+		if first.CompareAndSwap(false, true) {
+			stop()
+			if err := e.n.SetAppExit(t.Context(), shop, routing.ExitDirect); err != nil {
+				t.Error(err)
+			}
+			go func() { applied <- a.Apply(t.Context()); close(finished) }()
+			select {
+			case <-finished:
+			case <-time.After(200 * time.Millisecond):
+			}
+		}
+		return map[string]netapply.Wish{shop: {Wish: routing.Wish{Country: "DE"}}}
+	}
+	a = netapply.New(e.o)
+	a.WatchChoices(ctx, time.Hour)
+	if err := <-applied; err != nil {
+		t.Fatal(err)
+	}
+	if e.n.Allowed(fleet.PhoneID, id) {
+		t.Fatal("an older choice opened the exit again")
+	}
+}
