@@ -94,6 +94,34 @@ func TestSameAppQueuesAndKeepsPlace(t *testing.T) {
 	}
 }
 
+func TestAFreeLeaseIsNeverAnsweredAsQueued(t *testing.T) {
+	slow := func() time.Time { time.Sleep(20 * time.Millisecond); return time.Now() }
+	m := slots.NewManager(noDisplays{}, slow)
+	m.SetBudget(slots.DefaultProfile(0, 0))
+	m.DisplaysPresent([]int{0, 1})
+	s := New(Options{Slots: m, Named: slots.NewNamed(slow)})
+	a, b := begin(t, s, KindMCP), begin(t, s, KindMCP)
+	need := func(display int, key string) Need {
+		return Need{Keys: []string{key}, Display: display, DisplaySet: true}
+	}
+	if err := s.Acquire(t.Context(), a, need(0, "line:k"), 0); err != nil {
+		t.Fatal("a free lease that took a moment", err)
+	}
+	var q *Queued
+	if err := s.Acquire(t.Context(), b, need(1, "line:k"), 0); !errors.As(err, &q) || !slices.Contains(q.WaitingFor, "line:k") || q.HeldBy == nil || q.HeldBy.ID != a.ID {
+		t.Fatalf("a held key: %v %+v", err, q)
+	}
+	s.Release(b)
+	if err := s.Acquire(t.Context(), b, need(0, "line:other"), 0); !errors.As(err, &q) || q.HeldBy == nil || q.HeldBy.ID != a.ID {
+		t.Fatalf("a held display: %v %+v", err, q)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := s.Acquire(ctx, begin(t, s, KindMCP), need(1, "line:third"), time.Minute); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
 func TestAddingReleasesEverythingAndRequeues(t *testing.T) {
 	s, r, _ := setup(t)
 	ctx := context.Background()

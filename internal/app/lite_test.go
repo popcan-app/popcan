@@ -521,6 +521,7 @@ func TestARevokedTokenStopsItsChat(t *testing.T) {
 	if res, out := e.call(s, "agent_chat", map[string]any{"message": "Another", "waitSeconds": 0}); !res.IsError {
 		t.Fatalf("two chats of one token ran at once: %v", out)
 	}
+	e.until("the model is asked", func() bool { return m.last() != "" })
 	if err := e.a.Auth.RevokeAPIToken(ctx, id); err != nil {
 		t.Fatal(err)
 	}

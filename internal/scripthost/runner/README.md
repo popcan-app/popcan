@@ -20,7 +20,7 @@ Skills are written by agents, so a runner is **never trusted**: it may be taken 
 - A start belongs to the pool, not to the session that asked: an image download goes on (30 min at most) while sessions wait `Options.Wait` (10 s) and then get `ErrUnavailable` with "still starting". A failed start is tried again by the next session.
 - Every new supervisor first runs an empty session. An image of another protocol version, or one that does not work, is found here with an error that names the setting, before any script is blamed.
 - A lost link ends its sessions with `ErrUnavailable`; the next session dials again.
-- A supervisor that does not confirm the end of a session, or takes no input, for 10 s is taken for stuck and replaced. Scripts run as the same user as their supervisor, so one could stop it.
+- A supervisor that does not confirm the end of a session, or takes no input, for 10 s is taken for stuck and replaced. A session both sides end at the same moment needs no confirmation. Scripts run as the same user as their supervisor, so one could stop it.
 - A session that sends more than 34 MiB the server has not asked for is ended alone.
 
 ## Wire format

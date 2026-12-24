@@ -45,7 +45,10 @@ func TestCodesWaitClaimsForTheLeasedLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	wa := got["id"].(string)
-	got, _ = call(t, box, b, "lease_request", `{"resources":["line:+15550199"]}`)
+	got, err = call(t, box, b, "lease_request", `{"resources":["line:+15550199"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
 	wb := got["id"].(string)
 	sig.FromSMS(context.Background(), signals.SMS{ID: "ts_1", Line: "tl_1", Number: "+15550100", From: "Greenleaf", Text: "code 482913", Code: "482913"})
 	if got, err := call(t, box, b, "codes_wait", `{"work":"`+wb+`","timeoutMs":0}`); err != nil || got["timeout"] != true {

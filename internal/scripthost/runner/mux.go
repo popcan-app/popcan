@@ -153,16 +153,18 @@ func (m *mux) read() {
 		}
 		m.mu.Lock()
 		s := m.streams[id]
-		if t, ok := m.closing[id]; ok && kind == typeClose {
-			t.Stop()
-			delete(m.closing, id)
+		if kind == typeClose {
+			if t, ok := m.closing[id]; ok {
+				t.Stop()
+				delete(m.closing, id)
+			}
+			m.drop(id)
 		}
 		m.mu.Unlock()
 		switch {
 		case s == nil:
 		case kind == typeClose:
 			s.end(&exitError{clip(string(data), maxReason)})
-			m.forget(id, false)
 		case kind == typeData && !s.push(data):
 			s.end(errOverflow)
 			go s.abort()
@@ -170,17 +172,23 @@ func (m *mux) read() {
 	}
 }
 
-// forget drops a stream. One this side ends must be confirmed by the supervisor within the grace time, or the supervisor is taken for stuck.
-func (m *mux) forget(id uint32, confirm bool) bool {
+// forget drops a stream this side ends. The supervisor must confirm that within the grace time, or it is taken for stuck.
+func (m *mux) forget(id uint32) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !m.drop(id) {
+		return false
+	}
+	m.closing[id] = time.AfterFunc(m.grace, func() { m.fail(errLink) })
+	return true
+}
+
+// drop needs m.mu.
+func (m *mux) drop(id uint32) bool {
 	if _, ok := m.streams[id]; !ok {
 		return false
 	}
 	delete(m.streams, id)
-	if confirm {
-		m.closing[id] = time.AfterFunc(m.grace, func() { m.fail(errLink) })
-	}
 	if len(m.streams) == 0 && m.err == nil {
 		m.idle.Reset(m.after)
 	}
@@ -251,7 +259,7 @@ func (s *stream) Write(p []byte) (int, error) {
 
 func (s *stream) abort() {
 	s.end(io.ErrClosedPipe)
-	if s.m.forget(s.id, true) {
+	if s.m.forget(s.id) {
 		_ = s.m.send(s.id, typeClose, nil)
 	}
 }

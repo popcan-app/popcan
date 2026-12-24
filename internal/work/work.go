@@ -242,6 +242,7 @@ type pending struct {
 	mu      sync.Mutex
 	ticket  *slots.Ticket
 	nticket *slots.NamedTicket
+	moved   chan struct{}
 }
 
 type ctxKey struct{}
@@ -472,7 +473,7 @@ func (s *Service) start(w *Work, need Need) (*pending, error) {
 		return nil, ErrInvalid
 	}
 	ctx, cancel := context.WithCancel(w.ctx)
-	p := &pending{work: w, need: need, since: s.o.Now(), cancel: cancel, done: make(chan struct{})}
+	p := &pending{work: w, need: need, since: s.o.Now(), cancel: cancel, done: make(chan struct{}), moved: make(chan struct{})}
 	s.mu.Lock()
 	s.waits[w.ID] = p
 	s.mu.Unlock()
@@ -554,7 +555,16 @@ func (s *Service) take(ctx context.Context, p *pending) error {
 func (p *pending) stage(t *slots.Ticket, nt *slots.NamedTicket) {
 	p.mu.Lock()
 	p.ticket, p.nticket = t, nt
+	close(p.moved)
+	p.moved = make(chan struct{})
 	p.mu.Unlock()
+}
+
+// waits says whether the lease is held up by others or by the phone, and not only on its way here.
+func (p *pending) waits() (held bool, moved <-chan struct{}) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.ticket != nil && !p.ticket.Ready() || p.nticket != nil && !p.nticket.Granted(), p.moved
 }
 
 func (s *Service) await(ctx context.Context, w *Work, p *pending, wait time.Duration) error {
@@ -566,10 +576,26 @@ func (s *Service) await(ctx context.Context, w *Work, p *pending, wait time.Dura
 	select {
 	case <-p.done:
 		return p.err
-	case <-t.C:
-		return s.queued(w, p)
 	case <-ctx.Done():
 		return ctx.Err()
+	case <-t.C:
+	}
+	for {
+		held, moved := p.waits()
+		select {
+		case <-p.done:
+			return p.err
+		default:
+		}
+		if held {
+			return s.queued(w, p)
+		}
+		select {
+		case <-p.done:
+		case <-moved:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 }
 

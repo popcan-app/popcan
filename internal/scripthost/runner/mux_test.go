@@ -341,6 +341,45 @@ func TestAStuckSupervisorIsReplaced(t *testing.T) {
 	}
 }
 
+func TestAnEndFromBothSidesNeedsNoSecondAnswer(t *testing.T) {
+	here, peer := net.Pipe()
+	defer peer.Close()
+	m := newMux(here, time.Minute)
+	defer m.fail(errLink)
+	go func() { _, _ = io.Copy(io.Discard, peer) }()
+	c, err := m.open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := c.(*stream)
+	// The reader stops where it tells the session of its end; the session's owner closes it in that moment.
+	s.mu.Lock()
+	if err := put(peer, s.id, typeClose, []byte("done")); err != nil {
+		t.Fatal(err)
+	}
+	known := func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return m.streams[s.id] != nil
+	}
+	for end := time.Now().Add(2 * time.Second); known() && time.Now().Before(end); {
+		time.Sleep(time.Millisecond)
+	}
+	waits := m.forget(s.id)
+	s.mu.Unlock()
+	if waits {
+		t.Fatal("the mux waits for a second end of the session and would take the supervisor for stuck, with every script in it")
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.closing) != 0 || m.err != nil {
+		t.Fatal(len(m.closing), m.err)
+	}
+}
+
 func TestGreeting(t *testing.T) {
 	answer := func(v any) func(net.Conn, muxFrame) bool {
 		return func(peer net.Conn, f muxFrame) bool {
