@@ -162,6 +162,33 @@ func TestAnInterruptedRestoreKeepsWhetherThePhoneIsOn(t *testing.T) {
 	}
 }
 
+func TestAPhoneTheBackupDoesNotKnowComesBackWhole(t *testing.T) {
+	t.Parallel()
+	svc, st, data, _ := setup(t)
+	it, err := svc.Create(t.Context(), "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantPhone(t, st, "running")
+	if _, err := st.DB.ExecContext(t.Context(), `UPDATE devices SET name = 'Mine', cpu_millis = 2000, memory_mib = 4096, identity = '{"model":"Test"}', updated_at = 9, peer_uid = 10026`); err != nil {
+		t.Fatal(err)
+	}
+	before, err := st.Q.GetDevice(t.Context(), fleet.PhoneID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Restore(t.Context(), it.ID, RestoreRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	_ = st.Close()
+	if _, err := ApplyPending(data); err != nil {
+		t.Fatal(err)
+	}
+	if after, err := reopen(t, data).Q.GetDevice(t.Context(), fleet.PhoneID); err != nil || after != before {
+		t.Fatalf("%+v, want %+v: %v", after, before, err)
+	}
+}
+
 func TestTheOwnersNextWordAboutThePhoneCounts(t *testing.T) {
 	svc, st, data, _ := setup(t)
 	wantPhone(t, st, "stopped")

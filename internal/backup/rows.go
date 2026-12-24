@@ -35,7 +35,7 @@ type kept struct {
 	Known bool        `json:"known"`
 	Rows  []db.Backup `json:"rows"`
 	// Phone is nil when what the owner wanted of the phone could not be read; then the backup's word stands.
-	Phone *db.CreateDeviceParams `json:"phone,omitempty"`
+	Phone *db.Device `json:"phone,omitempty"`
 }
 
 // saveRows keeps the list of backups of the database a restore replaces. A restore that goes on after it was cut off
@@ -73,12 +73,10 @@ func rowsOf(ctx context.Context, database string) kept {
 }
 
 // phoneOf is the phone's row. A server that has none yet never turned a phone on, which counts as off.
-func phoneOf(ctx context.Context, conn *sql.DB) (db.CreateDeviceParams, error) {
-	p := db.CreateDeviceParams{ID: fleet.PhoneID, State: string(devices.Stopped)}
-	err := conn.QueryRowContext(ctx, "SELECT name, kind, state, cpu_millis, memory_mib, identity, sidecar_token, created_at, updated_at FROM devices WHERE id = ?", p.ID).
-		Scan(&p.Name, &p.Kind, &p.State, &p.CpuMillis, &p.MemoryMib, &p.Identity, &p.SidecarToken, &p.CreatedAt, &p.UpdatedAt)
+func phoneOf(ctx context.Context, conn *sql.DB) (db.Device, error) {
+	p, err := db.New(conn).GetDevice(ctx, fleet.PhoneID)
 	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
+		return db.Device{State: string(devices.Stopped)}, nil
 	}
 	return p, err
 }
@@ -98,17 +96,24 @@ func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 	if k.Phone == nil {
 		return nil
 	}
+	p := *k.Phone
 	return st.Tx(ctx, func(q *db.Queries) error {
 		r, err := q.GetDevice(ctx, fleet.PhoneID)
 		switch {
-		case errors.Is(err, sql.ErrNoRows) && k.Phone.SidecarToken == "":
+		case errors.Is(err, sql.ErrNoRows) && p.SidecarToken == "":
 			return nil
 		case errors.Is(err, sql.ErrNoRows):
-			return q.CreateDevice(ctx, *k.Phone)
+			if err := q.CreateDevice(ctx, db.CreateDeviceParams{
+				ID: p.ID, Name: p.Name, Kind: p.Kind, State: p.State, CpuMillis: p.CpuMillis, MemoryMib: p.MemoryMib,
+				Identity: p.Identity, SidecarToken: p.SidecarToken, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+			}); err != nil {
+				return err
+			}
+			return q.SetDevicePeerUID(ctx, db.SetDevicePeerUIDParams{PeerUid: p.PeerUid, ID: p.ID})
 		case err != nil:
 			return err
 		}
-		return q.SetDeviceState(ctx, db.SetDeviceStateParams{State: k.Phone.State, UpdatedAt: max(r.UpdatedAt, k.Phone.UpdatedAt), ID: fleet.PhoneID})
+		return q.SetDeviceState(ctx, db.SetDeviceStateParams{State: p.State, UpdatedAt: max(r.UpdatedAt, p.UpdatedAt), ID: fleet.PhoneID})
 	})
 }
 
