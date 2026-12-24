@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import type { SmsThreadDetail } from "../api/api.gen"
 import {
   canSms,
   centsFromInput,
@@ -24,6 +25,9 @@ import {
   releaseMatches,
   shortLabel,
   validPeer,
+  limitChanges,
+  newestShown,
+  readsNow,
 } from "./sip-model"
 
 function acc(account: string, priceUnknown: boolean) {
@@ -240,4 +244,36 @@ describe("sip accounts", () => {
     expect(isProviderAccount({ ...base, provider: "sip" })).toBe(false)
     expect(isProviderAccount({ ...base, provider: "twilio" })).toBe(true)
   })
+})
+
+test("a limit is stored only when it is known and changed", () => {
+  const stored = { stopAtCents: 1500, stopAtMessages: 100 }
+  expect(limitChanges(undefined, undefined, "50")).toBeUndefined()
+  expect(limitChanges(undefined, "", "")).toBeUndefined()
+  expect(limitChanges(stored, undefined, "50")).toEqual([["numbers.stopAtMessages", "50"]])
+  expect(limitChanges(stored, "", undefined)).toEqual([["numbers.stopAtCents", "0"]])
+  expect(limitChanges(stored, "15.00", "100")).toEqual([])
+  expect(limitChanges(stored, "x", undefined)).toBeUndefined()
+})
+
+const thread = (unread: number, ...ids: string[]) => ({
+  unread,
+  messages: ids.map((id): SmsThreadDetail["messages"][number] => ({
+    id,
+    at: 1,
+    direction: "in",
+    text: "",
+    lure: false,
+    blocked: false,
+    source: "poll",
+  })),
+})
+
+test("a conversation is read once per message it shows, so that it can be marked unread again", () => {
+  expect(readsNow(thread(1, "a"), undefined)).toBe(true)
+  expect(readsNow(thread(0, "a"), undefined)).toBe(false)
+  expect(readsNow(thread(1, "a"), "a")).toBe(false)
+  expect(readsNow(thread(1, "a", "b"), "a")).toBe(true)
+  expect(newestShown(thread(0, "a", "b"))).toBe("b")
+  expect(newestShown(thread(0))).toBe("")
 })

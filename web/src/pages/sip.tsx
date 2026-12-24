@@ -38,7 +38,7 @@ import {
   type ThreadMessage,
 } from "@popcan/ui"
 import { Ban, Cloud, KeyRound, MessageSquare, Phone, Plug, Plus, TriangleExclamationPoint } from "lucide-react"
-import { useMemo, useState, type ReactNode } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react"
 import {
   callsRoutesSet,
   callsTrunksCreate,
@@ -128,8 +128,11 @@ import {
   normalizePeer,
   policyValue,
   preview,
+  limitChanges,
+  newestShown,
   priceUnknownNames,
   providers,
+  readsNow,
   releaseMatches,
   shortLabel,
   validPeer,
@@ -200,6 +203,8 @@ function badgeOf(th: SmsThread): ReactNode {
   )
 }
 
+const THREAD_MS = 10_000
+
 function ThreadView({
   id,
   lines,
@@ -218,7 +223,22 @@ function ThreadView({
   onChanged: () => void
 }) {
   const { dial } = usePhone()
-  const q = useQuery(`sms:${id}`, () => numbersThreadsGet({ id }))
+  const q = useQuery(`sms:${id}`, () => numbersThreadsGet({ id }), THREAD_MS)
+  const shownThread = q.data
+  const seen = useRef<string>(undefined)
+  const changed = useEffectEvent(onChanged)
+  useEffect(() => {
+    if (!shownThread || document.visibilityState !== "visible") return
+    const before = seen.current
+    const read = readsNow(shownThread, before)
+    seen.current = newestShown(shownThread)
+    if (!read) return
+    numbersThreadsUpdate({ id }, { unread: false })
+      .then(() => changed())
+      .catch(() => {
+        seen.current = before
+      })
+  }, [id, shownThread])
   const [draft, setDraft] = useState("")
   const [sending, setSending] = useState(false)
   const [drafting, setDrafting] = useState(false)
@@ -483,11 +503,6 @@ function MessagesTab({
     line: lineTag(overview.lines.find((l) => l.id === th.line)),
     badge: badgeOf(th),
   }))
-  const select = (id: string) => {
-    setSelected(id)
-    const th = items.find((x) => x.id === id)
-    if (th && th.unread > 0) void numbersThreadsUpdate({ id }, { unread: false }).then(refresh)
-  }
   const current = items.find((x) => x.id === selected)
   return (
     <div className="grid h-full min-h-0 grid-cols-[20rem_minmax(0,1fr)]">
@@ -519,7 +534,7 @@ function MessagesTab({
             label={t("inbox.calls.messages.list.label")}
             threads={summaries}
             selectedId={selected}
-            onSelect={select}
+            onSelect={setSelected}
             state={list.loading && !list.data ? "loading" : list.error && !list.data ? "error" : undefined}
             error={list.error ? errText(list.error) : undefined}
             onRetry={list.reload}
@@ -1154,17 +1169,14 @@ function SpendingGroup({
   const msgsDraft = msgs ?? (storedMsgs > 0 ? String(storedMsgs) : "")
   const parsedCents = centsFromInput(centsDraft)
   const parsedMsgs = messagesFromInput(msgsDraft)
-  const dirty = (cents !== undefined && parsedCents !== stored) || (msgs !== undefined && parsedMsgs !== storedMsgs)
+  const changes = limitChanges(usage, cents, msgs)
   const save = () => {
-    if (parsedCents === undefined || parsedMsgs === undefined) {
+    if (!changes) {
       setError(t("numbersp.spending.limit.invalid"))
       return
     }
     setError(undefined)
-    Promise.all([
-      settings.put("numbers.stopAtCents", String(parsedCents)),
-      settings.put("numbers.stopAtMessages", String(parsedMsgs)),
-    ])
+    Promise.all(changes.map(([key, value]) => settings.put(key, value)))
       .then(() => {
         setCents(undefined)
         setMsgs(undefined)
@@ -1208,6 +1220,7 @@ function SpendingGroup({
           className="w-28 tabular-nums"
           maxLength={10}
           placeholder={t("numbersp.spending.limit.none")}
+          disabled={!usage}
           value={centsDraft}
           onChange={(e) => setCents(e.target.value)}
         />
@@ -1224,10 +1237,11 @@ function SpendingGroup({
           className="w-28 tabular-nums"
           maxLength={7}
           placeholder={t("numbersp.spending.limit.none")}
+          disabled={!usage}
           value={msgsDraft}
           onChange={(e) => setMsgs(e.target.value)}
         />
-        <Button size="sm" variant="primary" disabled={!dirty} onClick={save}>
+        <Button size="sm" variant="primary" disabled={!usage || changes?.length === 0} onClick={save}>
           {t("numbersp.spending.limit.save")}
         </Button>
       </SettingsRow>

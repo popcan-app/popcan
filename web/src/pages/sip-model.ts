@@ -5,6 +5,7 @@ import type {
   NumbersMoney,
   NumbersUsage,
   SmsThread,
+  SmsThreadDetail,
 } from "../api/api.gen"
 
 export type Provider = Exclude<NumbersAccount["provider"], "sip">
@@ -185,4 +186,30 @@ export function messagesFromInput(s: string): number | undefined {
   const v = s.trim()
   if (v === "") return 0
   return /^\d{1,7}$/.test(v) ? Number(v) : undefined
+}
+
+/** The limits to store: only those that were changed. undefined while the stored ones are not known or a field is wrong. */
+export function limitChanges(
+  stored: Pick<NumbersUsage, "stopAtCents" | "stopAtMessages"> | undefined,
+  cents: string | undefined,
+  messages: string | undefined,
+): (readonly [string, string])[] | undefined {
+  if (!stored) return undefined
+  const c = cents === undefined ? stored.stopAtCents : centsFromInput(cents)
+  const m = messages === undefined ? stored.stopAtMessages : messagesFromInput(messages)
+  if (c === undefined || m === undefined) return undefined
+  const out: (readonly [string, string])[] = []
+  if (c !== stored.stopAtCents) out.push(["numbers.stopAtCents", String(c)])
+  if (m !== stored.stopAtMessages) out.push(["numbers.stopAtMessages", String(m)])
+  return out
+}
+
+/** The newest message a conversation shows. */
+export function newestShown(thread: Pick<SmsThreadDetail, "messages">): string {
+  return thread.messages.at(-1)?.id ?? ""
+}
+
+/** Whether the conversation on screen is to be marked read: it is unread and shows a message that was not there before. */
+export function readsNow(thread: Pick<SmsThreadDetail, "messages" | "unread">, before: string | undefined): boolean {
+  return thread.unread > 0 && newestShown(thread) !== before
 }
