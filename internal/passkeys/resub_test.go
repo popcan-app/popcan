@@ -54,7 +54,7 @@ func TestAPhoneThatStartsLaterIsAnswered(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cl.Close() })
-	fl := &lateFleet{fakeFleet: fakeFleet{c: cl}}
+	fl := &lateFleet{c: cl}
 	e := passkeys.New(passkeys.Options{
 		Stash: newStash(t), Fleet: fl, Asks: &fakeAsks{status: asks.StatusDenied},
 		Window: 2 * time.Second, Every: time.Hour, Resub: 10 * time.Millisecond,
