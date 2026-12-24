@@ -476,6 +476,14 @@ export function Access({ s, now }: { s: Settings; now: number }) {
                 }).then(() => setPending(false))
               }}
             />
+            {created ? (
+              <code
+                aria-hidden
+                className="rounded-lg bg-hover px-3 py-2 font-mono text-xs [overflow-wrap:anywhere] select-text"
+              >
+                {created.secret}
+              </code>
+            ) : null}
           </div>
         </DialogContent>
       </Dialog>

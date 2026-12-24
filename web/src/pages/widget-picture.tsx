@@ -3,6 +3,7 @@ import { useState } from "react"
 import { widgetsKey, widgetsKeyCreate, widgetsKeyRevoke, type HomeWidget, type WidgetKeyOut } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { copy } from "../lib/act"
 import { shortDate, when } from "../lib/format"
 import { useQuery } from "../lib/use-query"
 import { sizeLabels } from "../lib/widget-labels"
@@ -106,7 +107,7 @@ export function WidgetPicture({ w, now }: { w: HomeWidget; now: number }) {
             value={pictureAddress(location.origin, id, look, key)}
             mono
             copied={copied}
-            onCopy={(v) => void navigator.clipboard.writeText(v).then(() => setCopied(true))}
+            onCopy={(v) => copy(v, () => setCopied(true))}
           />
           <p className="text-xs text-muted-foreground">{t("home.picture.once")}</p>
         </>

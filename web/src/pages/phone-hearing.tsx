@@ -21,6 +21,7 @@ import { devicesMicrophoneSay, helpCreate, helpList, helpRevoke, voiceStatus, ty
 import { t, type MessageKey } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { announce } from "../lib/announcer"
+import { copy } from "../lib/act"
 import { clock, preciseClock } from "../lib/format"
 import { sayProblem, usePhoneCaptions, type CaptionsProblem, type SayProblem } from "../lib/phone-captions"
 import { useQuery } from "../lib/use-query"
@@ -216,7 +217,7 @@ export function HelpDialog({ display, onClose }: { display: number; onClose: () 
                   <Button
                     size="sm"
                     onClick={() =>
-                      void navigator.clipboard.writeText(url).then(() => {
+                      copy(url, () => {
                         setCopied(true)
                         announce(t("a11y.help.copied"))
                       })

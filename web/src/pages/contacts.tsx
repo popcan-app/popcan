@@ -55,6 +55,7 @@ import {
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { copy } from "../lib/act"
 import { ConfirmDelete } from "../lib/confirm-delete"
 import { download } from "../lib/download"
 import { pickText, splitLines } from "../lib/files"
@@ -340,7 +341,7 @@ function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; focus?: s
               onCall={callLine ? (phone) => void dial(callLine, phone) : undefined}
               onEmail={(email) => window.open(`mailto:${encodeURIComponent(email)}`)}
               onEdit={() => setEditing(person)}
-              onCopyValue={(v) => void navigator.clipboard.writeText(v)}
+              onCopyValue={(v) => copy(v)}
               onAddToDevice={() => addToDevice(person.id)}
             />
             {peer && !callLine ? (

@@ -613,7 +613,7 @@ function McpClients() {
       {token && (
         <SettingsRow label={t("agentp.mcp.tokenOnce")}>
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate font-mono text-sm">{token}</span>
+            <span className="min-w-0 font-mono text-sm [overflow-wrap:anywhere] select-text">{token}</span>
             <Copy value={token} />
           </span>
         </SettingsRow>
