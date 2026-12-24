@@ -40,6 +40,7 @@ import (
 	"github.com/popcan-app/popcan/internal/googleaccounts"
 	"github.com/popcan-app/popcan/internal/hooks"
 	"github.com/popcan-app/popcan/internal/housekeeping"
+	"github.com/popcan-app/popcan/internal/mcpclient"
 	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
@@ -151,7 +152,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.Settings = settings.New(st.Q, now, settings.Builtin)
 	a.API = api.New(a.Auth)
 	a.API.SetLogger(log)
-	session.Register(a.API, a.Auth)
+	session.Register(a.API, a.Auth, a.setUpAt)
 	settingsapi.Register(a.API, a.Settings, a.recentOwner)
 	a.Shell = shell.New(cfg.DataDir, Version, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.name") })
 	shell.Register(a.API, a.Shell)
@@ -182,13 +183,13 @@ func (a *App) Close() error {
 
 func (a *App) Handler() http.Handler {
 	ui := webui.Handler()
-	return api.Forwarded(hostProxy(os.ReadFile, os.Stat), func(ctx context.Context) string { return a.Settings.Get(ctx, "server.origin") }, a.DDNS.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, assets.Path) || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
+	return api.Forwarded(hostProxy(os.ReadFile, os.Stat), a.origin, a.DDNS.Wrap(a.API.Guard(api.Guard{Own: a.ownName, Machine: machinePath}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, assets.Path) || r.URL.Path == mcpclient.DocumentPath || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
 			a.API.Mux.ServeHTTP(w, r)
 			return
 		}
 		ui.ServeHTTP(w, r)
-	})))
+	}))))
 }
 
 func (a *App) EnsureSetupLink(ctx context.Context, out io.Writer) error {

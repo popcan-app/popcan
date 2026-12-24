@@ -34492,6 +34492,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "cookie",
+            "name": "__Host-popcan_help",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

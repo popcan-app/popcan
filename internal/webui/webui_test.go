@@ -15,9 +15,11 @@ func TestFallbackAndHeaders(t *testing.T) {
 			t.Fatalf("%s: %d", p, rec.Code)
 		}
 	}
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/missing.js", nil))
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("missing asset: %d", rec.Code)
+	for _, p := range []string{"/assets/missing.js", "/.well-known", "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp", "/x/../.well-known/openid-configuration"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s: %d", p, rec.Code)
+		}
 	}
 }

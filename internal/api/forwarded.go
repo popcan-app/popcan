@@ -22,7 +22,7 @@ func forwardedOf(r *http.Request) forwarded {
 // only on a TLS connection or under the address the owner gave the server; origin answers that address or nothing.
 func Forwarded(trusted func(netip.Addr) bool, origin func(context.Context) string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		f := forwarded{https: r.TLS == nil && httpsAt(origin(r.Context()), r.Host)}
+		f := forwarded{https: r.TLS == nil && HTTPSAt(origin(r.Context()), r.Host)}
 		proto, client := last(r.Header.Values("X-Forwarded-Proto")), last(r.Header.Values("X-Forwarded-For"))
 		if proto != "" || client != "" {
 			if peer := peerOf(r); peer.IsValid() && trusted(peer) {
@@ -34,7 +34,8 @@ func Forwarded(trusted func(netip.Addr) bool, origin func(context.Context) strin
 	})
 }
 
-func httpsAt(origin, host string) bool {
+// HTTPSAt says whether host is the one of an https origin.
+func HTTPSAt(origin, host string) bool {
 	u, err := url.Parse(origin)
 	return err == nil && u.Scheme == "https" && u.Host != "" && strings.EqualFold(strings.TrimSuffix(u.Host, ":443"), strings.TrimSuffix(host, ":443"))
 }

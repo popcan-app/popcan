@@ -70,11 +70,11 @@ func TestForgedHeadersNeitherEvadeTheLimitNorMakeAnAddressSecure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := a.Handler()
+	h, base := a.Handler(), "http://192.0.2.10:8080"
 	send := func(peer, client, path string, body map[string]string) *http.Response {
 		t.Helper()
 		b, _ := json.Marshal(body)
-		r := httptest.NewRequestWithContext(context.WithoutCancel(ctx), http.MethodPost, "http://panel.example"+path, strings.NewReader(string(b)))
+		r := httptest.NewRequestWithContext(context.WithoutCancel(ctx), http.MethodPost, base+path, strings.NewReader(string(b)))
 		r.RemoteAddr = peer
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("X-Forwarded-For", client)
@@ -111,6 +111,7 @@ func TestForgedHeadersNeitherEvadeTheLimitNorMakeAnAddressSecure(t *testing.T) {
 	if err := a.Settings.Set(ctx, "server.origin", "https://panel.example"); err != nil {
 		t.Fatal(err)
 	}
+	base = "http://panel.example"
 	if !cookie(sign("192.0.2.7:1", "", password)).Secure {
 		t.Error("the owner's own https address is not secure")
 	}

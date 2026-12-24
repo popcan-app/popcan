@@ -36,6 +36,8 @@ type Request struct {
 	Secure    bool
 	UserAgent string
 	Session   string
+	// Page is the address of the page that asks, as its browser gives it, or nothing.
+	Page string
 	// Visitor is who asks, for counting only: an IPv4 address or an IPv6 /64.
 	Visitor string
 }
@@ -181,7 +183,7 @@ func secure(r *http.Request) bool {
 
 func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 	r, _ := humago.Unwrap(ctx)
-	req := Request{Host: ctx.Host(), UserAgent: ctx.Header("User-Agent")}
+	req := Request{Host: ctx.Host(), UserAgent: ctx.Header("User-Agent"), Page: ctx.Header("Origin")}
 	if r != nil {
 		req.Secure, req.Visitor = secure(r), visitorOf(r)
 	}
@@ -193,10 +195,8 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 			req.Session = token
 		}
 	} else if r != nil {
-		if c, err := r.Cookie(SessionCookie); err == nil {
-			token = c.Value
-			cookieAuth = true
-			req.Session = token
+		if v := sessionOf(r, req.Secure); v != "" {
+			token, cookieAuth, req.Session = v, true, v
 		}
 	}
 	c := huma.WithValue(ctx, requestKey, req)
@@ -388,7 +388,7 @@ func Err(err error) error {
 }
 
 func SessionCookieFor(r Request, token string, maxAge int) http.Cookie {
-	return http.Cookie{Name: SessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: r.Secure, SameSite: http.SameSiteStrictMode, MaxAge: maxAge}
+	return CookieFor(r, SessionCookie, token, maxAge)
 }
 
 // CodedError is an HTTP error with a machine-readable code beside its text.

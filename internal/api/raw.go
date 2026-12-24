@@ -14,8 +14,8 @@ func (s *Server) Raw(scope string, h http.HandlerFunc) http.Handler {
 		cookieAuth := false
 		if v := r.Header.Get("Authorization"); strings.HasPrefix(v, "Bearer ") {
 			token = strings.TrimSpace(strings.TrimPrefix(v, "Bearer "))
-		} else if c, err := r.Cookie(SessionCookie); err == nil {
-			token, cookieAuth, req.Session = c.Value, true, c.Value
+		} else if v := sessionOf(r, req.Secure); v != "" {
+			token, cookieAuth, req.Session = v, true, v
 		}
 		if token == "" {
 			http.Error(w, "sign in first", http.StatusUnauthorized)

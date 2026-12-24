@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
@@ -246,5 +247,43 @@ func TestALinkOutlivesARestartAndKeepsOnlyHashes(t *testing.T) {
 		if len(r.TokenHash) != 0 || len(r.HelperHash) != 0 {
 			t.Fatalf("an ended link kept its hashes: %+v", r)
 		}
+	}
+}
+
+func TestOverHTTPSTheHelpersKeyCannotBePlanted(t *testing.T) {
+	t.Parallel()
+	e := apitest.New(t)
+	h := help.New(help.Deps{Screen: &screen{}, Audit: &audit{}, Now: time.Now, Q: e.Store.Q})
+	help.Register(e.API, h)
+	_, tok, err := h.Create(help.ModeView, 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(method, address, body string, c *http.Cookie) *http.Response {
+		r := httptest.NewRequest(method, address, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		if c != nil {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		e.API.Mux.ServeHTTP(w, r)
+		return w.Result()
+	}
+	res := ask(http.MethodPost, "https://panel.example/api/v1/help/claim", `{"token":"`+tok+`"}`, nil)
+	if len(res.Cookies()) != 1 {
+		t.Fatal(res.StatusCode)
+	}
+	c := res.Cookies()[0]
+	if c.Name != "__Host-popcan_help" || c.Path != "/" || !c.Secure || !c.HttpOnly {
+		t.Fatalf("%s %s", c.Name, c.Path)
+	}
+	planted := &http.Cookie{Name: help.Cookie, Value: c.Value}
+	for _, path := range []string{"/api/v1/help/visit", "/api/v1/help/screen"} {
+		if code := ask(http.MethodGet, "https://panel.example"+path, "", planted).StatusCode; code != http.StatusGone {
+			t.Errorf("%s takes a cookie any neighbour can set: %d", path, code)
+		}
+	}
+	if code := ask(http.MethodGet, "https://panel.example/api/v1/help/visit", "", c).StatusCode; code != http.StatusOK {
+		t.Errorf("the helper's own cookie: %d", code)
 	}
 }

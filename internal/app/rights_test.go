@@ -38,7 +38,7 @@ func TestTokensReachOnlyOperationsWithAScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	ask := func(method, path string) (int, string) {
-		r := httptest.NewRequest(method, pathParam.ReplaceAllString(path, "1"), nil)
+		r := httptest.NewRequest(method, "http://localhost"+pathParam.ReplaceAllString(path, "1"), nil)
 		r.Header.Set("Authorization", "Bearer "+tok)
 		w := httptest.NewRecorder()
 		a.Handler().ServeHTTP(w, r)

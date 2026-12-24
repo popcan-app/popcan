@@ -15,9 +15,8 @@ import (
 )
 
 const (
-	Cookie     = "popcan_help"
-	cookiePath = "/api/v1/help"
-	scope      = "devices.write"
+	Cookie = "popcan_help"
+	scope  = "devices.write"
 )
 
 type Links struct {
@@ -119,14 +118,19 @@ func Register(s *api.Server, h *Service) {
 			return &struct {
 				SetCookie http.Cookie `header:"Set-Cookie"`
 				Body      Visit
-			}{SetCookie: http.Cookie{Name: Cookie, Value: key, Path: cookiePath, HttpOnly: true, Secure: r.Secure, SameSite: http.SameSiteStrictMode, MaxAge: max(age, 1)}, Body: visit(l)}, nil
+			}{SetCookie: api.CookieFor(r, Cookie, key, max(age, 1)), Body: visit(l)}, nil
 		})
 	api.Register(s, api.Public(huma.Operation{OperationID: "help-visit", Method: http.MethodGet, Path: "/api/v1/help/visit", Summary: "What the helper's key opens, while its link works", Tags: tags}),
-		func(_ context.Context, in *struct {
-			Key string `cookie:"popcan_help"`
+		func(ctx context.Context, in *struct {
+			Key       string `cookie:"popcan_help"`
+			SecureKey string `cookie:"__Host-popcan_help"`
 		},
 		) (*struct{ Body Visit }, error) {
-			l, ok := h.Helper(in.Key)
+			key := in.Key
+			if api.RequestFrom(ctx).Secure {
+				key = in.SecureKey
+			}
+			l, ok := h.Helper(key)
 			if !ok {
 				return nil, huma.Error410Gone(ErrGone.Error())
 			}
@@ -137,12 +141,12 @@ func Register(s *api.Server, h *Service) {
 			http.Error(w, "cross-origin request", http.StatusForbidden)
 			return
 		}
-		c, err := r.Cookie(Cookie)
-		if err != nil {
+		key := api.CookieOf(r, Cookie)
+		if key == "" {
 			http.Error(w, ErrGone.Error(), http.StatusGone)
 			return
 		}
-		switch err := h.Watch(w, r, c.Value); {
+		switch err := h.Watch(w, r, key); {
 		case errors.Is(err, ErrPrivate):
 			http.Error(w, err.Error(), http.StatusConflict)
 		case err != nil:

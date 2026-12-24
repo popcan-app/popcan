@@ -2676,3 +2676,16 @@ Decided by the agent; the maintainer may revisit.
 - **Unread counters have partial indexes.** The panel asks for them every 5 seconds. Keeping the counts in memory was the other way and needs every writer to remember them.
 - **The end of an external agent's run closes its MCP sessions**, without waiting for calls that are still running.
 - **Podman's integration tests run as two jobs per architecture**, the shell and the workspace, to end within 8 minutes each (TEST-12). The workspace test alone starts four CLIs, each more than a dozen times. No check moved to the night.
+
+## 269. The names the server answers under, and changes only from its own pages (2026-12-24, amends 7, 191, 256)
+
+Decided by the agent; the maintainer may revisit.
+
+- **The server answers under its own names only**: every IP address, `localhost`, names nobody can register (without a dot, `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`), its DDNS name and the host of `server.origin`, on any port. Others get 421 with a sentence on what to do. All IP addresses count, public ones too: a page elsewhere can point its own name here, but it cannot make a browser send an address as the name.
+- **Before there is an owner every name is taken**, since only the setup link's token opens anything then. The name the link was opened under becomes `server.origin` when that is empty and the name is not local, with the scheme the browser gave. So an install behind a proxy with its own domain works without a visit by IP address. A setting for the first start was the other way, and there is no place for one before the panel opens.
+- **A good session or token is taken under any name.** A page that points its name here has neither. The owner stays signed in while correcting a mistyped address, and MCP and API clients keep an address of their own.
+- **Webhooks of mail and numbers are taken under any name and from any page.** Providers call the address the owner once gave them, and the secret path and signature decide.
+- **No list of further names.** A second public name for the panel needs a setting; until somebody asks, it is refused.
+- **Every change a page of another address asks for is refused**, sign-in, setup and helper links included, before the route is looked up. `http.CrossOriginProtection` decides: `Sec-Fetch-Site`, else `Origin` against `Host`. Programs that send neither pass. A request with a bearer token passes too, because a browser asks before it sends one to another address and Popcan never agrees.
+- **Cookies are called `__Host-popcan_session` and `__Host-popcan_help` over https**, and only these are read there, so no other name of the domain can set them. The helper's cookie has the path `/` for that. Over http browsers refuse the prefix, so the plain names stay. Setting an `https://` public address for a proxy Popcan did not believe before asks for one more sign-in.
+- **Unknown addresses under `/.well-known/` are 404**, not the panel: clients that look for a sign-in service there took the page for an answer. `/oauth/mcp-client.json` reaches its handler now; the panel used to answer it.

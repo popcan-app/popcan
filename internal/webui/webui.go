@@ -28,7 +28,7 @@ func Handler() http.Handler {
 				files.ServeHTTP(w, r)
 				return
 			}
-			if strings.HasPrefix(p, "assets/") || strings.HasPrefix(p, "api/") {
+			if strings.HasPrefix(p, "assets/") || strings.HasPrefix(p, "api/") || p == ".well-known" || strings.HasPrefix(p, ".well-known/") {
 				http.NotFound(w, r)
 				return
 			}

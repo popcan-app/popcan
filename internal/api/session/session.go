@@ -77,7 +77,7 @@ type ceremonyOut struct {
 	}
 }
 
-func Register(s *api.Server, a *auth.Service) {
+func Register(s *api.Server, a *auth.Service, at api.SetUpAt) {
 	api.Register(s, api.Public(huma.Operation{OperationID: "session-state", Method: http.MethodGet, Path: "/api/v1/session", Summary: "Sign-in state", Tags: []string{tag}}),
 		func(ctx context.Context, _ *struct{}) (*StateOut, error) {
 			st, err := a.State(ctx)
@@ -149,6 +149,9 @@ func Register(s *api.Server, a *auth.Service) {
 			t, err := a.Setup(ctx, in.Body.Token, in.Body.Name, in.Body.Password, r.UserAgent)
 			if err != nil {
 				return nil, api.Err(err)
+			}
+			if at != nil {
+				r = at(ctx, r)
 			}
 			return signedIn(r, t, a.SessionTTL(ctx)), nil
 		})
