@@ -1423,15 +1423,19 @@ detect_host_ip() {
 
 setup_link() {
 	link=""
+	up=""
 	i=0
 	while [ "$i" -lt 60 ]; do
-		link="$(docker logs "$NAME" 2>&1 | grep -Eo 'https?://[^ ]+/setup#[A-Za-z0-9_-]+' | tail -n1 || true)"
-		[ -n "$link" ] && break
+		logs="$(docker logs "$NAME" 2>&1 || true)"
+		link="$(printf '%s\n' "$logs" | grep -Eo 'https?://[^ ]+/setup#[A-Za-z0-9_-]+' | tail -n1 || true)"
+		[ -z "$link" ] && [ -z "$up" ] || break
+		# The server prints the link before it listens, but on another stream, so the logs are read once more.
+		printf '%s\n' "$logs" | grep -q 'msg=listening ' && up=1
 		i=$((i + 1))
 		sleep 1
 	done
 	if [ -z "$link" ]; then
-		if docker logs "$NAME" 2>&1 | grep -q listening; then
+		if [ -n "$up" ]; then
 			say "the owner exists already; sign in, or run: docker exec $NAME popcan recover-link"
 			return
 		fi
