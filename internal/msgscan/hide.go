@@ -9,14 +9,19 @@ import (
 // maxHidden is more numbers than one part of a text can hold.
 const maxHidden = maxScan / 4
 
-var address = regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]{0,30}://|www\.)[^\s<>"']+|(?:[a-z0-9-]{1,63}\.)+[a-z]{2,24}/[^\s<>"']+`)
+var address = regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]{0,30}://|www\.)[^\s<>"']+|(?:[a-z0-9-]{1,63}\.)+[a-z]{2,24}(?::\d{1,5})?[/?][^\s<>"']+`)
 
 // Hide takes one-time codes and the addresses of links out of a text for somebody who may read it but not use them. code is
 // what was found in it already. wide hides every number that may be a code, and not only code. It says whether a code went.
 func Hide(text, code string, wide bool) (string, bool) {
 	found := false
 	if code != "" {
-		text, found = hideCode(text, code)
+		_, found = hideCode(text, code)
+	}
+	// Links go first: a note put inside an address would cut it in two and leave its end to be read.
+	text = HideLinks(text)
+	if code != "" {
+		text, _ = hideCode(text, code)
 	}
 	if wide {
 		var b strings.Builder
@@ -34,7 +39,7 @@ func Hide(text, code string, wide bool) (string, bool) {
 		}
 		text = b.String()
 	}
-	return HideLinks(text), found
+	return text, found
 }
 
 func hideCode(text, code string) (string, bool) {

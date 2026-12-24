@@ -16,6 +16,8 @@ func TestHide(t *testing.T) {
 		{"any scheme", "Open shopapp://verify?token=secret", "", true, "Open shopapp://verify/…"},
 		{"upper case and markup", `<a href="HTTPS://Shop.example/verify/secret">go</a>`, "", true, `<a href="https://Shop.example/…">go</a>`},
 		{"without a scheme", "Go to shop.example/verify/secret or www.shop.example/x or www.shop.example?t=secret", "", true, "Go to shop.example/… or www.shop.example/… or www.shop.example/…"},
+		{"a code inside a link", "Your code is 482913, or open https://shop.example/verify?code=482913&token=secret now", "482913", true, "Your code is <code 6>, or open https://shop.example/… now"},
+		{"a port or no path", "Go to shop.example:8443/verify/secret or shop.example?t=secret", "", true, "Go to shop.example:8443/… or shop.example/…"},
 		{"credentials", "https://me:secret@shop.example/", "", true, "https://shop.example"},
 		{"broken address", "see https://%zz/secret", "", true, "see <link>"},
 		{"a receipt keeps its numbers", "Order 48291, 1299 EUR. Log in to see it.", "", false, "Order 48291, 1299 EUR. Log in to see it."},

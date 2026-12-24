@@ -281,7 +281,11 @@ func (s *Service) add(ctx context.Context, in incoming, text string, anchors []m
 	p.Code = textcap.Line(p.Code, 32)
 	if l, ok := msgscan.BestLink(text, anchors); ok {
 		p.LinkUrl, p.LinkHost, p.LinkKind = l.URL, l.Host, l.Kind
-		p.LinkRisk = msgscan.Risk(text, l)
+		words := []string{text}
+		for _, a := range anchors {
+			words = append(words, textcap.Line(a.Text, 200))
+		}
+		p.LinkRisk = msgscan.Risk(strings.Join(words, "\n"), l)
 		in.r.hosts = append(in.r.hosts, l.Host)
 	}
 	if p.Code == "" && p.LinkUrl == "" {
@@ -689,16 +693,17 @@ func excerpt(text, code string) string {
 	if code == "" {
 		code = msgscan.Suspect(text)
 	}
-	if code != "" {
-		text = msgscan.Cut(text, code, "<code "+strconv.Itoa(len(strings.ReplaceAll(code, " ", "")))+">")
-	}
 	fields := strings.Fields(text)
 	for i, f := range fields {
 		if msgscan.HideLinks(f) != f {
 			fields[i] = "<link>"
 		}
 	}
-	return textcap.Line(strings.Join(fields, " "), maxExcerpt)
+	text = strings.Join(fields, " ")
+	if code != "" {
+		text = msgscan.Cut(text, code, "<code "+strconv.Itoa(len(strings.ReplaceAll(code, " ", "")))+">")
+	}
+	return textcap.Line(text, maxExcerpt)
 }
 
 func jsonOf(v any) string {

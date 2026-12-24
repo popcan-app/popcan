@@ -149,6 +149,25 @@ func TestAnAddressMadeForATaskIsItsOwn(t *testing.T) {
 	}
 }
 
+func TestTheWordsOfALinkTellItsRisk(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.works.set(holding("wk_a", []string{"account:ma_1"}))
+	m := confirmMail("mm_1", "me@example.com", "https://shop.example/confirm/1")
+	m.Anchors[0].Text = "Confirm payment"
+	sig := claimed(t, e, ctx, "wk_a", m)
+	if l, err := e.svc.Link(ctx, "wk_a", all, sig.ID); err != nil || l.Risk != msgscan.RiskPayment {
+		t.Fatalf("%+v %v", l, err)
+	}
+}
+
+func TestTheExcerptHidesALinkThatHoldsTheCode(t *testing.T) {
+	got := excerpt("Your code is 482913 or https://shop.example/v?code=482913&token=topsecret now", "482913")
+	if got != "Your code is <code 6> or <link> now" {
+		t.Fatal(got)
+	}
+}
+
 func TestTheRiskOfALinkStaysWithIt(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
