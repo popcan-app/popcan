@@ -2764,6 +2764,16 @@ Decided by the maintainer: there is no hosted relay and servers do not join each
 - **contracts** no longer has the packages `join` and `relay` or the relay map of the bundle. A bundle that still carries a map is refused like any unknown field.
 - **News, achievements, hosting and support** are unchanged.
 
+## 280. Addresses, repeated reads and the engine's idle work (2026-12-25, amends 39, 65)
+
+Decided by the agent while making the server do less in the background.
+
+- **One package names what outgoing connections may reach** (`internal/dialguard`): `Public`, `Network`, `Home` and `Near`. A client picks one of them instead of writing its own rule. No policy reaches cloud metadata, link-local, multicast or broadcast addresses, also not through NAT64.
+- **App update sources are public addresses only**, as the npm registry is, also after a redirect. A repository on the owner's own network is therefore refused; it can come back as a mark on the source, as `private` does for MCP servers.
+- **A feature's own reads are noted once a day.** Mail, numbers, calls and VPN exits sign in with a Stash entry every few minutes, which filled the 100 places of its history. The first read of a day by each feature stays; every read by a skill, an agent, a client or the owner is still noted.
+- **Loops look at the last reading of the phone** (`fleet.Seen`), which one pass renews every 10 s and every event of the engine at once. The API still asks the engine.
+- **Counters are stored in one transaction, all or none**, and a sync of the phone's calendar writes only what changed; its `updated` counts changes, not events seen.
+
 ## 281. No sandbox switch, names tied to the phone, and shorter documents (2026-12-25, amends 26, 104 and 139, confirms 3)
 
 Decided by the agent on the maintainer's approved plan; the maintainer may revisit.
@@ -2774,3 +2784,5 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Names in documents are tested.** Every README, AGENTS.md, ARCHITECTURE.md and UNTRUSTED.md may name only paths, make targets and commands that exist.
 - **The list of parsers of untrusted content is a table** in `docs/UNTRUSTED.md`, not one line of AGENTS.md that every session loads. AGENTS.md links it.
 - **`docs/PLAN.md` holds open work only.** What is done is in the READMEs and here.
+
+- The design's News story still says "Relay with DDNS", so `docs/COVERAGE.md` keeps that name for its control until label changes.
