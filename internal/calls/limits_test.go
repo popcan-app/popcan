@@ -20,6 +20,28 @@ type brokenOffer struct {
 
 func (o brokenOffer) Answer(context.Context) (voice.Leg, error) { return o.broken, nil }
 
+type panickingOffer struct{ *fakeOffer }
+
+func (panickingOffer) Answer(context.Context) (voice.Leg, error) { panic("broken answer") }
+
+func TestACrashOnAnsweringEndsTheForwardedCall(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	e.svc.ringFor.Store(int64(5 * time.Second))
+	tr := e.trunk(t, SipTrunkInput{})
+	if _, err := e.svc.SetRoute(t.Context(), tr.Line, CallRouteInput{Forwarding: true, ForwardTo: "number:+15550199"}); err != nil {
+		t.Fatal(err)
+	}
+	dialled := make(chan *pipeLeg, 1)
+	e.phone.onDial = func(context.Context, voice.DialRequest) (voice.Leg, error) {
+		ours, theirs := pair(voice.PCMU, voice.PCMU)
+		dialled <- theirs
+		return ours, nil
+	}
+	e.phone.in <- panickingOffer{newOffer(tr.ID, caller("+15550142"), "x")}
+	ended(t, "the forwarded leg", <-dialled)
+}
+
 func ended(t *testing.T, what string, l *pipeLeg) {
 	t.Helper()
 	select {

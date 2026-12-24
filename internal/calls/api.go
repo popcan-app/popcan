@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/coder/websocket"
@@ -227,7 +228,7 @@ func (s *Service) serveLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.Detach(p)
-	p.host = r.Host
+	p.host = strings.Trim(r.Host, "[]")
 	if host, _, err := net.SplitHostPort(r.Host); err == nil {
 		p.host = host
 	}

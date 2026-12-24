@@ -296,6 +296,7 @@ wait:
 			return
 		}
 	}
+	defer func() { _ = near.Hangup(context.WithoutCancel(ctx)) }()
 	cancelRing()
 	go func() {
 		wg.Wait()
