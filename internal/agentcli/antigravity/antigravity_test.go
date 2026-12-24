@@ -3,6 +3,8 @@ package antigravity
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -104,7 +106,7 @@ func TestTurnKeepsTheCLIToPopcansTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := strings.Join(c.Argv, " ")
-	for _, want := range []string{"--disable-slash-commands", "--settings /run/popcan/settings.json", "--conversation abc"} {
+	for _, want := range []string{"--disable-slash-commands", `--settings "$settings"`, "/run/popcan/settings.json", "--conversation abc"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("no %q in %s", want, args)
 		}
@@ -163,6 +165,47 @@ func TestTurnWithFiles(t *testing.T) {
 		if !slices.Contains(set.Permissions.Deny, want) {
 			t.Errorf("%s is not denied", want)
 		}
+	}
+}
+
+func TestEverythingAroundTheOpenFoldersIsDenied(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		node = "bun"
+	}
+	root := t.TempDir()
+	for _, p := range []string{"home/node/.gemini/antigravity-cli/mcp/popcan", "home/node/.gemini/antigravity-cli/log", "home/node/.config", "home/node/a (b)", "home/other", "workspace/shared", "packages", "etc"} {
+		if err := os.MkdirAll(filepath.Join(root, p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range []string{"home/node/.gemini/oauth_creds.json", "home/node/.gemini/antigravity-cli/token"} {
+		if err := os.WriteFile(filepath.Join(root, p), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := filepath.Join(t.TempDir(), "settings.json")
+	b, _ := json.Marshal(map[string]any{"kept": true, "permissions": permissions{Allow: []string{"mcp(popcan/*)", "read_file(" + root + "/workspace)", "read_file(" + root + "/packages)"}, Deny: []string{"command(*)"}}})
+	if err := os.WriteFile(set, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.CommandContext(t.Context(), node, "-e", strings.Replace(closed, `around("/")`, `around("`+root+`")`, 1), set, root+"/home/node/.gemini/antigravity-cli/mcp").CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	var got struct {
+		Kept        bool
+		Permissions permissions
+	}
+	if err := json.Unmarshal(out, &got); err != nil || !got.Kept || len(got.Permissions.Allow) != 3 {
+		t.Fatalf("%v %s", err, out)
+	}
+	want := []string{"command(*)"}
+	for _, p := range []string{"etc", "home/node/.config", "home/node/.gemini/antigravity-cli/log", "home/node/.gemini/antigravity-cli/token", "home/node/.gemini/oauth_creds.json", "home/other"} {
+		want = append(want, "read_file("+root+"/"+p+")", "write_file("+root+"/"+p+")")
+	}
+	if deny := slices.Sorted(slices.Values(got.Permissions.Deny)); !slices.Equal(deny, slices.Sorted(slices.Values(want))) {
+		t.Fatalf("%q", deny)
 	}
 }
 

@@ -44,8 +44,27 @@ mkdir -p "$HOME/bin"
 tar -xzf /tmp/agy.tar.gz -C "$HOME/bin" antigravity
 mv "$HOME/bin/antigravity" "$HOME/bin/agy"`
 
+// closed adds what lies around the open folders to the deny rules, by name. What no rule names the CLI refuses by ending
+// the turn, and then it may report any call that was under way as done.
+const closed = `const fs = require("fs"), path = require("path")
+const settings = JSON.parse(fs.readFileSync(process.argv[1], "utf8"))
+const open = [process.argv[2]]
+for (const rule of settings.permissions.allow) if (rule.startsWith("read_file(")) open.push(rule.slice(10, -1))
+const around = (dir) => {
+  for (const name of fs.readdirSync(dir)) {
+    const p = path.join(dir, name)
+    if (open.includes(p)) continue
+    if (open.some((o) => o.startsWith(p + "/"))) around(p)
+    else if (/^[\w.@+-]+$/.test(name)) settings.permissions.deny.push("read_file(" + p + ")", "write_file(" + p + ")")
+  }
+}
+around("/")
+console.log(JSON.stringify(settings))`
+
 // The CLI reads MCP servers from its workspace only, so the run gets one in memory.
-const start = `mkdir -p /tmp/work/.agents && cp "` + agentcli.InputDir + `/` + mcpFile + `" /tmp/work/.agents/ && cd /tmp/work && exec agy "$@"`
+const start = `mkdir -p "$HOME/` + data + `/mcp" /tmp/work/.agents && cp "` + agentcli.InputDir + `/` + mcpFile + `" /tmp/work/.agents/ && cd /tmp/work || exit 1
+settings="$(node -e '` + closed + `' "` + agentcli.InputDir + `/` + settingsFile + `" "` + home + `/` + data + `/mcp")" || exit 1
+exec agy --settings "$settings" "$@"`
 
 type Adapter struct{}
 
@@ -135,7 +154,7 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	}
 	argv := []string{
 		"sh", "-c", start, "agy", "-p", "", "--input-format", "stream-json", "--output-format", "stream-json",
-		"--disable-slash-commands", "--settings", path.Join(agentcli.InputDir, settingsFile),
+		"--disable-slash-commands",
 	}
 	if t.Model != "" {
 		argv = append(argv, "--model", t.Model)

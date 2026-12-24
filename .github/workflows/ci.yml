@@ -133,12 +133,12 @@ jobs:
             ~/.cache/go-build
             ~/go/pkg/mod
           key: shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('popcan/go.sum') }}
-      - name: attacks on the shell of external agents
+      - name: attacks on the shell and the workspace of external agents
         env:
           POPCAN_IT_AGENTS: "1"
         run: |
           df -hT /var/lib/docker
-          mise exec go -- go test -tags it -count=1 -v -timeout 20m -run '^TestITShell' ./internal/app
+          mise exec go -- go test -tags it -count=1 -v -timeout 20m -run '^TestIT(Shell|WorkspaceIsData)' ./internal/app
 
   podman:
     name: agents on Podman ${{ matrix.arch }}

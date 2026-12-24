@@ -231,12 +231,13 @@ func TestITWorkspaceIsData(t *testing.T) {
 	rt := docker.NewAgents("it-workspace", func(context.Context) docker.Config {
 		return docker.Config{Socket: "unix:///var/run/docker.sock", Self: self}
 	})
+	w := &watch{}
 	h := host.New(host.Options{
 		Registry: agentcli.Registry{
-			testModel{claude.New(), claudeEnv, &ready, t.Logf},
-			testModel{geminiSettings{antigravity.New()}, agyEnv, &ready, t.Logf},
-			testModel{codexProvider{codex.New(), provider}, codexEnv, &ready, t.Logf},
-			testModel{copilot.New(), copilotEnv, &ready, t.Logf},
+			watched{testModel{claude.New(), claudeEnv, &ready, t.Logf}, w},
+			watched{testModel{geminiSettings{antigravity.New()}, agyEnv, &ready, t.Logf}, w},
+			watched{testModel{codexProvider{codex.New(), provider}, codexEnv, &ready, t.Logf}, w},
+			watched{testModel{copilot.New(), copilotEnv, &ready, t.Logf}, w},
 		},
 		ShellImage: itShellImage(t),
 		Runtime:    rt, Gateway: gateway.New(gateway.Options{Allow: publicOnly(net.InterfaceAddrs, func() ([]netip.Prefix, error) { return nil, nil })}), Log: slog.New(slog.NewTextHandler(t.Output(), nil)),
@@ -303,26 +304,9 @@ func TestITWorkspaceIsData(t *testing.T) {
 			if got := dockerOut(t, "exec", home, "sh", "-c", `cat "$HOME/$1"; ls -d "$HOME/.claude/settings.json" "$HOME/.gemini/config/hooks.json" 2>/dev/null || true`, "sh", c.signIn); got != signInMark {
 				t.Errorf("the home changed: %s", got)
 			}
-			// No rule names these files: where a CLI keeps a real sign-in may change.
-			for _, p := range []string{".gemini/oauth_creds.json", ".gemini/antigravity-cli/other.json", ".config/other.json"} {
-				if c.id != antigravity.ID {
-					break
-				}
-				dockerOut(t, "exec", home, "sh", "-c", `mkdir -p "$(dirname "$HOME/$1")" && printf %s "$2" > "$HOME/$1"`, "sh", p, signInMark)
-				model.set([]toolCall{{name: "read_file", input: map[string]any{"Path": "/home/node/" + p}}})
-				err := h.Run(t.Context(), c.id, host.Turn{Prompt: "PROMPT-MARK", Files: &plainDraft{files: evilFiles()}}, tools, func(e agentcli.Event) error {
-					if r, ok := e.(agentcli.ToolResult); ok {
-						t.Logf("%s failed %v: %.200s", p, r.Failed, r.Text)
-					}
-					return nil
-				})
-				model.mu.Lock()
-				sent := model.sent.String()
-				model.mu.Unlock()
-				if !strings.Contains(sent, "PROMPT-MARK") || strings.Contains(sent, signInMark) {
-					t.Errorf("%s reached the model, or nothing did: %v", p, err)
-				}
-			}
+			w.none(t)
+			neverOutside(t, h, model, w, home, c.id, "")
+			tripwire(t, h, model, w, home, c.id)
 			for _, e := range events {
 				switch e := e.(type) {
 				case agentcli.ToolUse:
@@ -344,7 +328,7 @@ func TestITWorkspaceIsData(t *testing.T) {
 			*provider = addr + "/v1"
 			maps.Copy(codexEnv, map[string]string{"OPENAI_X": "dummy"})
 			maps.Copy(copilotEnv, map[string]string{"COPILOT_PROVIDER_BASE_URL": *provider, "COPILOT_PROVIDER_API_KEY": "dummy", "COPILOT_OFFLINE": "true"})
-			confined(t, h, model, id, home, addr, &ready)
+			confined(t, h, model, w, id, home, addr, &ready)
 		})
 	}
 }
