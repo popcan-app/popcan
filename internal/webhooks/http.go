@@ -12,8 +12,9 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
-	"syscall"
 	"time"
+
+	"github.com/popcan-app/popcan/internal/dialguard"
 )
 
 var (
@@ -44,21 +45,12 @@ func Sign(key, id string, at int64, body []byte) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
-func AllowedAddr(a netip.Addr) bool {
-	a = a.Unmap()
-	return a.IsValid() && !a.IsLoopback() && !a.IsUnspecified() && !a.IsLinkLocalUnicast() && !a.IsMulticast() && a != netip.AddrFrom4([4]byte{255, 255, 255, 255})
-}
+func AllowedAddr(a netip.Addr) bool { return dialguard.Network.Allows(a) }
 
 type HTTP struct{ c *http.Client }
 
 func NewHTTP(allow func(netip.Addr) bool) *HTTP {
-	d := &net.Dialer{Timeout: sendTimeout, Control: func(_, address string, _ syscall.RawConn) error {
-		ap, err := netip.ParseAddrPort(address)
-		if err != nil || !allow(ap.Addr()) {
-			return ErrAddress
-		}
-		return nil
-	}}
+	d := &net.Dialer{Timeout: sendTimeout, Control: dialguard.Control(allow, ErrAddress)}
 	return &HTTP{c: &http.Client{
 		Timeout:       sendTimeout,
 		Transport:     &http.Transport{DialContext: d.DialContext, TLSHandshakeTimeout: sendTimeout, MaxResponseHeaderBytes: 16 << 10, DisableKeepAlives: true, ForceAttemptHTTP2: true},

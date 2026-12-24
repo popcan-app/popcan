@@ -233,6 +233,7 @@ func TestAllowedAddr(t *testing.T) {
 	for a, want := range map[string]bool{
 		"192.168.1.5": true, "10.0.0.1": true, "203.0.113.7": true, "127.0.0.1": false, "::1": false, "::ffff:127.0.0.1": false,
 		"169.254.169.254": false, "fe80::1": false, "0.0.0.0": false, "224.0.0.1": false, "255.255.255.255": false,
+		"fd00:ec2::254": false, "100.100.100.200": false, "64:ff9b::a9fe:a9fe": false, "64:ff9b::7f00:1": false, "64:ff9b::c0a8:105": true,
 	} {
 		if webhooks.AllowedAddr(netip.MustParseAddr(a)) != want {
 			t.Error(a)
