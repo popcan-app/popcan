@@ -17,6 +17,7 @@ import type {
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
+import { errorText as told } from "../lib/act"
 import type { Group } from "../lib/app-settings"
 import { bytes, clock, when } from "../lib/format"
 import { match } from "../lib/router"
@@ -617,7 +618,7 @@ export function uploadError(err: unknown): string {
   }
 }
 
-export { errorText } from "../lib/act"
+export const errorText = (err: unknown): string => (isRight(err) ? t("apps.error.right") : told(err))
 
 export const isRight = (err: unknown): boolean => err instanceof ApiError && err.status === 403
 export const isGone = (err: unknown): boolean => err instanceof ApiError && (err.status === 404 || err.status === 422)

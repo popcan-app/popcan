@@ -4,11 +4,12 @@ import { attempts, copyText, errorText } from "./act"
 
 test("an error is told in the server's words when it has some, never in the browser's", () => {
   expect(errorText(new ApiError(409, "the phone is off"))).toBe("the phone is off")
-  expect(errorText(new ApiError(403, "no"))).toContain("Only the owner")
+  expect(errorText(new ApiError(403, "statement not allowed"))).toBe("statement not allowed")
   for (const e of [
     new ApiError(500, "internal error"),
     new ApiError(0, "network error"),
     new TypeError("Failed to fetch"),
+    new SyntaxError("Unexpected token <"),
     new DOMException("signal timed out", "TimeoutError"),
     "text",
   ])

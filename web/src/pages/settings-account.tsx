@@ -43,7 +43,7 @@ import { attempt, copy } from "../lib/act"
 import { when } from "../lib/format"
 import type { Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
-import { createPasskey, dismissed, passkeysAvailable } from "../lib/webauthn"
+import { createPasskey, passkeysAvailable, unlessDismissed } from "../lib/webauthn"
 import { Choice, Mono } from "./settings-parts"
 import { GitAccess } from "./settings-git"
 import { expiryDays, MCP_SCOPE, NEW_TOKEN_MODE, newTokenRequest, splitTokens } from "./settings-model"
@@ -177,15 +177,15 @@ export function Security({ s, now }: { s: Settings; now: number }) {
   const [pwPending, setPwPending] = useState(false)
   const add = async () => {
     setAdding(true)
-    try {
-      const begin = await passkeyAddBegin({ name: t("settings.panel.security.passkeyName") })
-      const response = await createPasskey(begin.options)
-      await passkeyAddFinish({ ceremony: begin.ceremony, response })
-    } catch (e) {
-      if (!dismissed(e)) await attempt(() => Promise.reject(e))
-    }
+    await attempt(() =>
+      unlessDismissed(async () => {
+        const begin = await passkeyAddBegin({ name: t("settings.panel.security.passkeyName") })
+        const response = await createPasskey(begin.options)
+        await passkeyAddFinish({ ceremony: begin.ceremony, response })
+        passkeys.reload()
+      }),
+    )
     setAdding(false)
-    passkeys.reload()
   }
   return (
     <>

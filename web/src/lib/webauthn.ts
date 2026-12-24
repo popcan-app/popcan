@@ -75,3 +75,11 @@ export const testing = { b64urlToBuf, bufToB64url }
 export function dismissed(e: unknown): boolean {
   return e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "AbortError")
 }
+
+export async function unlessDismissed(run: () => Promise<unknown>): Promise<void> {
+  try {
+    await run()
+  } catch (e) {
+    if (!dismissed(e)) throw e
+  }
+}

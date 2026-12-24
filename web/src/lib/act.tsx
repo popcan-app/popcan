@@ -5,9 +5,8 @@ import { needsReauth } from "../shell/reauth"
 import { copier, type ClipboardPlace } from "./clipboard"
 
 export function errorText(err: unknown): string {
-  if (err instanceof ApiError && err.status === 403) return t("apps.error.right")
   if (err instanceof ApiError) return err.status > 0 && err.status !== 500 && err.message ? err.message : t("app.error")
-  if (err instanceof TypeError || err instanceof DOMException) return t("app.error")
+  if (err instanceof TypeError || err instanceof SyntaxError || err instanceof DOMException) return t("app.error")
   return err instanceof Error && err.message ? err.message : t("app.error")
 }
 
