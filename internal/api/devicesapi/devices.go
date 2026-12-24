@@ -48,13 +48,19 @@ func (h *Handler) registerDevices(s *api.Server) {
 	for _, a := range []struct {
 		id, path, summary string
 		f                 func(context.Context) error
+		owner             bool
 	}{
-		{"device-start", "start", "Start the phone", h.m.Start},
-		{"device-stop", "stop", "Stop the phone", h.m.Stop},
-		{"device-restart", "restart", "Restart the phone", h.m.Restart},
+		{"device-start", "start", "Start the phone", h.m.Start, false},
+		{"device-stop", "stop", "Stop the phone (owner session only)", h.m.Stop, true},
+		{"device-restart", "restart", "Restart the phone", h.m.Restart, false},
 	} {
 		api.Register(s, op(a.id, http.MethodPost, "/api/v1/device/"+a.path, a.summary, scopeWrite),
 			func(ctx context.Context, _ *Empty) (*DeviceBody, error) {
+				if a.owner {
+					if err := api.OwnerOnly(ctx); err != nil {
+						return nil, err
+					}
+				}
 				if err := a.f(ctx); err != nil {
 					return nil, Err(err)
 				}
@@ -91,12 +97,18 @@ func (h *Handler) registerDevices(s *api.Server) {
 			}
 			return &struct{ Body Snapshot }{Body: snapshot(s)}, nil
 		})
-	api.Register(s, op("devices-snapshots-restore", http.MethodPost, "/api/v1/device/snapshots/{snapshot}/restore", "Restore the stopped phone from a snapshot", scopeWrite),
+	api.Register(s, op("devices-snapshots-restore", http.MethodPost, "/api/v1/device/snapshots/{snapshot}/restore", "Restore the stopped phone from a snapshot (owner session only)", scopeWrite),
 		func(ctx context.Context, in *SnapshotPath) (*Empty, error) {
+			if err := api.OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
 			return &Empty{}, Err(h.m.RestoreSnapshot(ctx, in.Snapshot))
 		})
-	api.Register(s, op("devices-snapshots-delete", http.MethodDelete, "/api/v1/device/snapshots/{snapshot}", "Delete a snapshot", scopeWrite),
+	api.Register(s, op("devices-snapshots-delete", http.MethodDelete, "/api/v1/device/snapshots/{snapshot}", "Delete a snapshot (owner session only)", scopeWrite),
 		func(ctx context.Context, in *SnapshotPath) (*Empty, error) {
+			if err := api.OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
 			return &Empty{}, Err(h.m.DeleteSnapshot(ctx, in.Snapshot))
 		})
 }

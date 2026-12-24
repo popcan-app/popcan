@@ -200,8 +200,11 @@ func (h *Handler) registerInspector(s *api.Server) {
 			return &struct{ Body Storage }{Body: Storage{Source: "none"}}, nil
 		})
 
-	api.Register(s, op("devices-image-update", http.MethodPost, "/api/v1/device/image/update", "Snapshot the phone, pull the configured image, recreate it on the same data and roll back if it does not come up", scopeWrite),
+	api.Register(s, op("devices-image-update", http.MethodPost, "/api/v1/device/image/update", "Snapshot the phone, pull the configured image, recreate it on the same data and roll back if it does not come up (owner session only)", scopeWrite),
 		func(ctx context.Context, _ *Empty) (*struct{ Body fleet.ImageUpdate }, error) {
+			if err := api.OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
 			uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), updateWait)
 			defer cancel()
 			if _, err := h.m.Get(uctx); err != nil {

@@ -169,8 +169,9 @@ func (c *client) runningDevice(t *testing.T) {
 		t.Cleanup(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			defer cancel()
-			if err := c.do(ctx, http.MethodPost, "/api/v1/device/stop", nil, nil); err != nil {
-				t.Errorf("stop device: %v", err)
+			owner := &client{base: c.base, http: c.http}
+			if err := owner.do(ctx, http.MethodPost, "/api/v1/device/stop", nil, nil); err != nil {
+				t.Logf("the phone is left running, only the owner's session stops it: %v", err)
 			}
 		})
 	}

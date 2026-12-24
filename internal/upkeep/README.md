@@ -11,7 +11,7 @@ Service time: the owner's window for heavy work (DECISIONS 179). `Window` is a s
 - `Open` is true inside the window and while any pass runs; what installs updates by itself asks it. `Hold` pauses automations until its release is called (each release counts once); `Holding` says whether any hold is on. A job holds only for the part that restarts something.
 - The clock is injected (`Clock`: `Now` and `After`); `internal/app` passes the wall clock, tests a fake one.
 
-API: `upkeep-status` (scope `settings.read`), `upkeep-run` (`settings.write`).
+API: `upkeep-status` (scope `settings.read`), `upkeep-run` (the owner's session only).
 
 ## Where the jobs come from
 

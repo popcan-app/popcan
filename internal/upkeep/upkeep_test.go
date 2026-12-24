@@ -359,6 +359,10 @@ func TestAPI(t *testing.T) {
 	if code, _ := e.Do(http.MethodPost, "/api/v1/upkeep/run", ""); code != http.StatusForbidden {
 		t.Fatalf("read-only token %d", code)
 	}
+	_, e.Token, _ = e.Auth.CreateAPIToken(t.Context(), "all", []string{"*"})
+	if code, _ := e.Do(http.MethodPost, "/api/v1/upkeep/run", ""); code != http.StatusForbidden {
+		t.Fatalf("a token with every scope %d", code)
+	}
 }
 
 func TestAScheduledPassWaitsForThePhone(t *testing.T) {

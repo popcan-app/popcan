@@ -16,8 +16,11 @@ func Register(s *api.Server, svc *Service) {
 		func(ctx context.Context, _ *struct{}) (*struct{ Body ServiceTime }, error) {
 			return &struct{ Body ServiceTime }{Body: svc.Status(ctx)}, nil
 		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "upkeep-run", Method: http.MethodPost, Path: "/api/v1/upkeep/run", Summary: "Start service time now, for as long as the window lasts", Tags: tags}, "settings.write"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "upkeep-run", Method: http.MethodPost, Path: "/api/v1/upkeep/run", Summary: "Start service time now, for as long as the window lasts (owner session only)", Tags: tags}, "settings.write"),
 		func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+			if err := api.OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
 			err := svc.RunNow(ctx)
 			if errors.Is(err, ErrBusy) {
 				return nil, huma.Error409Conflict("service time is running")
