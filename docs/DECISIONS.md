@@ -2813,3 +2813,29 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **`docs/PLAN.md` holds open work only.** What is done is in the READMEs and here.
 
 - The design's News story still says "Relay with DDNS", so `docs/COVERAGE.md` keeps that name for its control until label changes.
+
+## 278. Trial: one React file with server functions, cut in two (2026-12-25)
+
+Decided by the agent; the maintainer may revisit. A page for visitors is one file: a React component and the functions it calls on the server, marked with `server()` from `popcan/public`. The trial splits, builds and runs the booking example (`internal/publicpage`). Nothing can be saved, published or called by a visitor yet.
+
+- **The split works and stays.** The bundler of `popcan-app/agents` reads the file without running it. It writes the browser half from what the component leads to, instead of removing what must stay out (agents DECISIONS 21). Tests there put a mark into 17 places only the server has, against four components each, and find none in the page. 40 more files that reach for the server or cannot be split safely are refused, with the line where there is one.
+- **What no tool can know:** a private value the component uses itself is sent. `Page.Shared` names the values both halves hold; the owner has to see that list, and the sentence "Every visitor can read this code", before publishing.
+- **The server half is a skill's module to the runner.** Describe, needs, limits and host calls are the ones skills have, with no second runtime and no web framework. The form of input and output is described; checking it for visitors belongs to the entrance that will call it.
+- **`runner.Host.BuildPage`** sends the source and React's files and checks what comes back: names, sizes, no empty half. React comes as npm packages do, so no image grows. It needs an agents image with `bundler.js`; an older one refuses the request.
+- **Types** of `popcan/public` say what a visitor sends and gets, so a wrong call in the component is a type error.
+
+Measured with React 19.3.1 and Bun 1.4.3 on a 12-core Apple M3 Pro whose load average was between 24 and 78, so the times are upper bounds; the processor time says more:
+
+| What                          | Result                                                                                                                        |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Browser half                  | 213 KB, 67 KB with gzip, 57 KB with brotli; a page with nothing on it is 212, 67 and 57 KB, so the example itself adds 1.2 KB |
+| Server half                   | 0.9 KB of source                                                                                                              |
+| Split alone                   | 2 ms                                                                                                                          |
+| Whole build session           | 110 ms at load 24, 172 ms at load 63; about 80 to 90 ms of processor time, 102 MiB of memory                                  |
+| Request for a build           | 11 MB, nearly all of it React's files                                                                                         |
+| One call of a server function | 42 ms at load 24; 62 ms at load 78, where a plain skill took 62 ms too; 31 to 46 ms of processor time, 29 MiB of memory       |
+| Eight calls at once           | 67 ms each at load 24                                                                                                         |
+
+- **A call is a new process,** and nearly all of its time is starting Bun. That is fine for booking a time and too slow for a page that calls on every key press.
+- **Not measured:** a small server, and Linux with its walls around a session. Both come before the entrance is built.
+- **Left out:** the file kind in the workspace. A saved page would be approved, listed and called like a skill today, and its visitors need a caller with a closed list of rights first.

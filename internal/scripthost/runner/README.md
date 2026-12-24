@@ -31,8 +31,12 @@ Supervisor stream, both ways: session id (uint32, big-endian), type (0 open, 1 d
 
 `Host.Bundle` opens a session of type 3 (`StartBundle`): the supervisor starts itself inside the same walls as a runner and runs `Bun.build` over the files of vetted packages it is sent (`node_modules/<name>/...`, base64), with no network and no install, macro or addon; nothing of the packages runs. It answers one ES module of at most `MaxBundleCode` (4 MiB) that exports each requested name, or a refusal (`ErrBundle`, also `ErrInvalid`) when a package imports a closed built-in (`fs`, `child_process`, `net` and the like, `bun:*`) or a native file. A lost or slow session (`MaxBundle`, 2 minutes) is `ErrUnavailable`. `Env.Packages` sends the imports and the code in the request (`npm`); the runner lets the module import those names only, and loads the code lazily, after its lockdown. The supervisor's side is in `popcan-app/agents` (its DECISIONS 14).
 
+## Pages (DECISIONS 278)
+
+`Host.BuildPage` sends one React file with server functions and React's files to the same kind of session. The bundler cuts the file in two without running it and answers a `Page`: `Browser`, the finished script that every visitor may read, and `Server`, source that runs here as `index.ts` and is never sent to a visitor. A page that cannot be split safely is `ErrPage` with the line and column. What comes back is checked by `pageOf`: names are identifiers, sizes have limits, neither half is empty. Nothing calls it outside tests yet.
+
 ## The bundle
 
-`bundle/` holds `runner.js` and `supervisor.js` built from a commit of `popcan-app/agents` (`make agents`; `AGENTS_VERSION` names the commit and the hash `make check` verifies; `THIRD-PARTY.txt` has the licences of the packages inside). It is for tests and development only: nothing embeds it in the binary, and production uses the image.
+`bundle/` holds `runner.js`, `supervisor.js` and `bundler.js` built from a commit of `popcan-app/agents` (`make agents`; `AGENTS_VERSION` names the commit and the hash `make check` verifies; `THIRD-PARTY.txt` has the licences of the packages inside). It is for tests and development only: nothing embeds it in the binary, and production uses the image.
 
 `Local` starts the supervisor with an empty environment and no containment at all. Never point it at agent-written source on a server.
