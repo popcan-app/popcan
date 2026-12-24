@@ -7,10 +7,16 @@ export function fileContentUrl(path: string, opts: { size?: number; overwrite?: 
   return `/api/v1/files/content?${q}`
 }
 
-export async function readFileStart(path: string, size: number, signal?: AbortSignal): Promise<ArrayBuffer> {
+export interface FileStart {
+  bytes: ArrayBuffer
+  /** Names this version of the file, for a save that must not replace another one. */
+  version: string
+}
+
+export async function readFileStart(path: string, size: number, signal?: AbortSignal): Promise<FileStart> {
   const res = await fetch(fileContentUrl(path, { size }), { credentials: "same-origin", signal })
   if (!res.ok) throw new ApiError(res.status, res.statusText)
-  return res.arrayBuffer()
+  return { bytes: await res.arrayBuffer(), version: res.headers.get("ETag") ?? "" }
 }
 
 export function downloadUrl(url: string): void {
@@ -29,17 +35,20 @@ export interface FileUpload {
   abort: () => void
 }
 
+/** With a version the file is replaced only while it is still that one; the server answers 412 when it is not. */
 export function uploadFile(
   path: string,
   file: Blob,
   overwrite: boolean,
   onProgress: (fraction: number) => void,
+  version?: string,
 ): FileUpload {
   const xhr = new XMLHttpRequest()
   const done = new Promise<void>((resolve, reject) => {
     xhr.open("PUT", fileContentUrl(path, { overwrite }))
     xhr.setRequestHeader("X-Popcan", "1")
     xhr.setRequestHeader("Content-Type", "application/octet-stream")
+    if (version) xhr.setRequestHeader("If-Match", version)
     xhr.upload.addEventListener("progress", (e) => {
       if (e.lengthComputable && e.total > 0) onProgress(e.loaded / e.total)
     })

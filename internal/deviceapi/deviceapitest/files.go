@@ -111,6 +111,15 @@ func (s *Server) PutFile(p string, data []byte) {
 	s.files.put(p, slices.Clone(data))
 }
 
+// TouchFile gives a file another time of change.
+func (s *Server) TouchFile(p string, mtime int64) {
+	s.files.mu.Lock()
+	defer s.files.mu.Unlock()
+	if n, ok := s.files.nodes[p]; ok {
+		n.mtime = mtime
+	}
+}
+
 func (s *Server) FileData(p string) ([]byte, bool) {
 	s.files.mu.Lock()
 	defer s.files.mu.Unlock()

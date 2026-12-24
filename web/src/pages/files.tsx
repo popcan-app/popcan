@@ -4,6 +4,8 @@ import {
   Button,
   CopyMoveDialog,
   DeleteFilesDialog,
+  Dialog,
+  DialogContent,
   Empty,
   FileActionsMenu,
   FileBrowser,
@@ -141,6 +143,8 @@ function useDrafts() {
 
 interface Preview {
   text?: FileText
+  /** The version of the file the text was read from */
+  version?: string
   imageSrc?: string
   loading: boolean
 }
@@ -149,19 +153,19 @@ function usePreview(entry: FileEntry | null, version: number): Preview {
   const kind = entry ? previewKind(entry) : "none"
   const path = entry && kind !== "none" ? entry.id : ""
   const key = path ? `${path}\u0000${version}` : ""
-  const [state, setState] = useState<{ key: string; text?: FileText; imageSrc?: string }>({ key: "" })
+  const [state, setState] = useState<{ key: string; text?: FileText; version?: string; imageSrc?: string }>({ key: "" })
   useEffect(() => {
     if (!key) return () => {}
     const ctrl = new AbortController()
     let url: string | undefined
     const size = kind === "image" ? IMAGE_PREVIEW_BYTES : TEXT_PREVIEW_BYTES
     readFileStart(path, size, ctrl.signal)
-      .then((buf) => {
+      .then(({ bytes, version: read }) => {
         if (kind === "image") {
-          url = URL.createObjectURL(new Blob([buf], { type: imageType(nameOf(path)) ?? "application/octet-stream" }))
+          url = URL.createObjectURL(new Blob([bytes], { type: imageType(nameOf(path)) ?? "application/octet-stream" }))
           setState({ key, imageSrc: url })
         } else {
-          setState({ key, text: decodeText(buf) })
+          setState({ key, text: decodeText(bytes), version: read })
         }
       })
       .catch(() => {
@@ -174,7 +178,7 @@ function usePreview(entry: FileEntry | null, version: number): Preview {
   }, [key, path, kind])
   if (!key) return { loading: false }
   if (state.key !== key) return { loading: true }
-  return { text: state.text, imageSrc: state.imageSrc, loading: false }
+  return { text: state.text, version: state.version, imageSrc: state.imageSrc, loading: false }
 }
 
 function Inspector({
@@ -189,6 +193,7 @@ function Inspector({
   draft,
   onDraft,
   onSaved,
+  onDropped,
   onFailed,
 }: {
   entry: FileEntry | null
@@ -202,78 +207,109 @@ function Inspector({
   draft: FileDraft | undefined
   onDraft: (path: string, draft: FileDraft | undefined) => void
   onSaved: () => void
+  /** The edit was dropped: the file may not be the one that was read any more */
+  onDropped: () => void
   onFailed: (message: string) => void
 }) {
   const preview = usePreview(alive ? entry : null, version)
   const [saving, setSaving] = useState(false)
+  const [changed, setChanged] = useState(false)
   const read = preview.text
-  const editable = alive && entry?.kind === "text" && (draft !== undefined || read?.editable === true)
-  const save = () => {
+  const editable =
+    alive && entry?.kind === "text" && (draft !== undefined || (read?.editable === true && !!preview.version))
+  const save = (over: boolean) => {
     if (!entry || !draft) return
+    setChanged(false)
     const text = textToSave(draft.before, draft.text)
     setSaving(true)
-    uploadFile(entry.id, new Blob([text], { type: "text/plain" }), true, () => {})
+    uploadFile(entry.id, new Blob([text], { type: "text/plain" }), over, () => {}, over ? undefined : draft.version)
       .done.then(() => {
         onDraft(entry.id, undefined)
         onSaved()
       })
-      .catch((err: unknown) => onFailed(errorText(err)))
+      .catch((err: unknown) => {
+        if (!(err instanceof ApiError && err.status === 412)) return onFailed(errorText(err))
+        setChanged(true)
+      })
       .finally(() => setSaving(false))
   }
   return (
-    <FilePreview
-      {...kitProps.filePreview}
-      entry={entry}
-      now={now}
-      loading={preview.loading && !(editable && draft)}
-      location={location}
-      empty={
-        <Empty
-          icon={<FileQuestion />}
-          title={t("files.preview.empty.title")}
-          description={t("files.preview.empty.description")}
-        />
-      }
-      text={read?.text}
-      imageSrc={preview.imageSrc}
-      imageLabel={entry?.name}
-      textEditing={
-        editable
-          ? {
-              editing: draft !== undefined,
-              draft: draft?.text ?? "",
-              saving,
-              onDraftChange: (text) => draft && onDraft(entry.id, { ...draft, text }),
-              onEdit: () => read && onDraft(entry.id, { before: read.text, text: read.text }),
-              onSave: save,
-              onCancel: () => onDraft(entry.id, undefined),
-            }
-          : undefined
-      }
-      apk={
-        entry?.kind === "apk"
-          ? {
-              appName: entry.name,
-              packageName: alive ? t("apps.install.device") : t("apps.install.noDevice"),
-              onInstall: alive ? () => onInstall(entry) : undefined,
-            }
-          : undefined
-      }
-      onOpen={entry?.kind === "folder" ? () => onOpen(entry) : undefined}
-      onDownload={alive && entry && entry.kind !== "folder" ? () => downloadFile(entry.id) : undefined}
-      onCopyTo={alive && entry ? () => onAction("copy", entry.id) : undefined}
-      actions={
-        alive && entry ? (
-          <FileActionsMenu
-            {...kitProps.fileActionsMenu}
-            entryId={entry.id}
-            name={entry.name}
-            actions={inspectorActions}
-            onAction={onAction}
+    <>
+      <FilePreview
+        {...kitProps.filePreview}
+        entry={entry}
+        now={now}
+        loading={preview.loading && !(editable && draft)}
+        location={location}
+        empty={
+          <Empty
+            icon={<FileQuestion />}
+            title={t("files.preview.empty.title")}
+            description={t("files.preview.empty.description")}
           />
-        ) : undefined
-      }
-    />
+        }
+        text={read?.text}
+        imageSrc={preview.imageSrc}
+        imageLabel={entry?.name}
+        textEditing={
+          editable
+            ? {
+                editing: draft !== undefined,
+                draft: draft?.text ?? "",
+                saving,
+                onDraftChange: (text) => draft && onDraft(entry.id, { ...draft, text }),
+                onEdit: () =>
+                  read && onDraft(entry.id, { before: read.text, text: read.text, version: preview.version ?? "" }),
+                onSave: () => save(false),
+                onCancel: () => {
+                  onDraft(entry.id, undefined)
+                  onDropped()
+                },
+              }
+            : undefined
+        }
+        apk={
+          entry?.kind === "apk"
+            ? {
+                appName: entry.name,
+                packageName: alive ? t("apps.install.device") : t("apps.install.noDevice"),
+                onInstall: alive ? () => onInstall(entry) : undefined,
+              }
+            : undefined
+        }
+        onOpen={entry?.kind === "folder" ? () => onOpen(entry) : undefined}
+        onDownload={alive && entry && entry.kind !== "folder" ? () => downloadFile(entry.id) : undefined}
+        onCopyTo={alive && entry ? () => onAction("copy", entry.id) : undefined}
+        actions={
+          alive && entry ? (
+            <FileActionsMenu
+              {...kitProps.fileActionsMenu}
+              entryId={entry.id}
+              name={entry.name}
+              actions={inspectorActions}
+              onAction={onAction}
+            />
+          ) : undefined
+        }
+      />
+      {changed ? (
+        <Dialog open onOpenChange={(open) => !open && setChanged(false)}>
+          <DialogContent
+            {...kitProps.dialogContent}
+            title={t("files.changed.title")}
+            description={t("files.changed.text")}
+            footer={
+              <>
+                <Button onClick={() => setChanged(false)}>{t("files.changed.keep")}</Button>
+                <Button variant="danger" onClick={() => save(true)}>
+                  {t("files.changed.replace")}
+                </Button>
+              </>
+            }
+          />
+        </Dialog>
+      ) : null}
+    </>
   )
 }
 
@@ -633,6 +669,7 @@ export default function FilesPage({ match }: RouteProps) {
           draft={current ? drafts[current.id] : undefined}
           onDraft={(p, d) => changeDrafts((all) => withFileDraft(all, p, d))}
           onSaved={() => afterChange()}
+          onDropped={reload}
           onFailed={say}
         />
       }

@@ -176,8 +176,8 @@ test("saving an unchanged file writes the same bytes", () => {
 })
 
 test("a draft stays with its file until it is saved, moved with it or deleted", () => {
-  const a = { before: "1", text: "2" }
-  const b = { before: "x", text: "y" }
+  const a = { before: "1", text: "2", version: "v1" }
+  const b = { before: "x", text: "y", version: "v2" }
   const both = withFileDraft(withFileDraft({}, "/d/a.txt", a), "/e.txt", b)
   expect(both).toEqual({ "/d/a.txt": a, "/e.txt": b })
   expect(withFileDraft(both, "/d/a.txt", undefined)).toEqual({ "/e.txt": b })

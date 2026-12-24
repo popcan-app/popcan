@@ -2655,3 +2655,14 @@ The order was decided by the maintainer; the rest by the agent, and the maintain
 - **A trace is old after a day.** A repair and the owner still read the trace of a run from today.
 - **Two settings are gone**: the days for session recordings and for logcat. Nothing in Popcan writes such files. The storage page shows call recordings and run traces in their place.
 - **The database file does not shrink.** Only the pictures and bodies of a trace are files; its records leave room inside the database, which later rows use.
+
+## 267. A hidden tab rests, input does not need the video, and a save names the version it read (2026-12-24, amends 186)
+
+Decided by the agent; the maintainer may revisit.
+
+- **A hidden tab asks the server nothing on a timer** and asks once when it is shown again, if an answer was due. The progress of an assist run is the exception, because it is read aloud.
+- **The phone's picture stops after a tab has been hidden for 10 seconds**, so that a short look at another tab does not restart it. The accessibility socket stays: it is light, says itself whether anybody looks, and voice commands need it.
+- **Keys and scrolling take the video's socket while it is open.** Without it, in the text view, Back, Home, Recents and scrolling go over the accessibility socket, and keys over the API when that is not connected either. Closing an app presses Home over the API and gives the phone back only after the phone took it.
+- **A download carries an ETag made of the time of the last change and the size**, and an upload with `If-Match` replaces only that version, else 412. A hash was the other choice: browsers offer none over plain HTTP, and the server would read the whole file again. A change that keeps both the time and the size is not seen.
+- **The check and the write are two calls to the phone.** The body is read in full first, so only the moment between them is open. Closing it needs a condition in the phone's own write.
+- **Copying works over plain HTTP** through a selection, which browsers still allow there after a click.

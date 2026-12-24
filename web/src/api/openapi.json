@@ -33703,7 +33703,15 @@
             "content": {
               "application/octet-stream": {}
             },
-            "description": "File bytes, always application/octet-stream"
+            "description": "File bytes, always application/octet-stream",
+            "headers": {
+              "ETag": {
+                "description": "The version of the file",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -33748,6 +33756,15 @@
             "name": "overwrite",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "description": "The ETag of the file when it was read: it is replaced only while it is still that version, else 412. Such a body has at most 4 MiB",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
             }
           }
         ],

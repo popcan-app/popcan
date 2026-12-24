@@ -121,6 +121,8 @@ export function textToSave(before: string, draft: string): string {
 export interface FileDraft {
   before: string
   text: string
+  /** The version of the file the edit began from */
+  version: string
 }
 
 /** Edits that are not saved yet, by the path of their file. */
