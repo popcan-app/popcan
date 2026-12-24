@@ -56,7 +56,11 @@ const (
 
 	MaxVoicemail = 3 * time.Minute
 	MaxRecording = 2 * time.Hour
-	maxPanels    = 8
+	// MaxCall is how long one call may last.
+	MaxCall = 4 * time.Hour
+	// MaxIdle is how long one side of a call may send no sound at all; a quiet or muted side still sends silence.
+	MaxIdle   = 5 * time.Minute
+	maxPanels = 8
 )
 
 var Codecs = []string{string(voice.PCMU), string(voice.PCMA), "telephone-event"}
@@ -104,7 +108,8 @@ type Service struct {
 	now      func() time.Time
 	log      *slog.Logger
 
-	ringFor atomic.Int64
+	ringFor           atomic.Int64
+	maxCall, idleCall time.Duration
 
 	cfgMu   sync.Mutex
 	lastCfg string
@@ -144,6 +149,7 @@ func New(o Options) *Service {
 	return &Service{
 		written: o.Written, agentsMay: o.AgentsMay, kick: make(chan struct{}, 1),
 		st: o.Store, secrets: o.Secrets, phone: o.Phone, soft: o.Softphone, settings: o.Settings, names: o.Names, notify: o.Notify,
+		maxCall: MaxCall, idleCall: MaxIdle,
 		dir: o.Dir, now: o.Now, log: o.Log, live: map[string]*liveCall{}, panels: map[*Panel]struct{}{},
 	}
 }

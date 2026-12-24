@@ -149,6 +149,12 @@ func (s *Service) isBlocked(ctx context.Context, peer string) bool {
 	return err == nil && n > 0
 }
 
+func (s *Service) recovered(what, call string) {
+	if r := recover(); r != nil {
+		s.log.Error(what, "call", call)
+	}
+}
+
 func (s *Service) handleOffer(ctx context.Context, o voice.Offer) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -272,6 +278,7 @@ wait:
 		s.finish(ctx, c, "missed")
 		return
 	}
+	defer func() { _ = far.Hangup(context.WithoutCancel(ctx)) }()
 	s.update(c, func() { c.status, c.by, c.answered, c.panel = "active", by, s.now(), ownerPanel })
 	s.bridge(ctx, c, far, near)
 }
@@ -478,6 +485,7 @@ func (s *Service) outbound(ctx context.Context, c *liveCall, near voice.Leg, req
 		s.finish(ctx, c, dialStatus(err))
 		return
 	}
+	defer func() { _ = far.Hangup(ctx) }()
 	s.update(c, func() { c.status, c.answered = "active", s.now() })
 	s.bridge(ctx, c, far, near)
 }
@@ -524,6 +532,7 @@ func (s *Service) deskCall(ctx context.Context, o voice.Offer) {
 		s.finish(ctx, c, dialStatus(err))
 		return
 	}
+	defer func() { _ = far.Hangup(context.WithoutCancel(ctx)) }()
 	near, err := o.Answer(ctx)
 	if err != nil {
 		_ = far.Hangup(ctx)
@@ -552,6 +561,11 @@ func (s *Service) onlyVoiceLine(ctx context.Context) string {
 }
 
 func (s *Service) bridge(ctx context.Context, c *liveCall, far, near voice.Leg) {
+	end := context.WithoutCancel(ctx)
+	defer func() {
+		_ = far.Hangup(end)
+		_ = near.Hangup(end)
+	}()
 	var rec *recorder
 	if s.on(ctx, KeyRecord) {
 		rec = s.newRecorder(c.id, "recording", MaxRecording, s.transcribing(ctx))
@@ -564,8 +578,11 @@ func (s *Service) bridge(ctx context.Context, c *liveCall, far, near voice.Leg) 
 		heard = make(chan []int16, heardLag)
 		go s.captions(ctx, c, heard, done)
 	}
+	var heardAt [2]atomic.Int64
+	begun := time.Now()
 	pump := func(from, to voice.Leg, side int) {
 		defer stop()
+		defer s.recovered("call sound crashed", c.id)
 		fromC, toC := audio.Codec(from.Codec()), audio.Codec(to.Codec())
 		silence := audio.Silence(toC, voice.FrameSamples)
 		for {
@@ -573,12 +590,12 @@ func (s *Service) bridge(ctx context.Context, c *liveCall, far, near voice.Leg) 
 			if err != nil {
 				return
 			}
+			heardAt[side].Store(int64(time.Since(begun)))
+			held := c.held.Load()
+			out := silence
 			var pcm []int16
-			if rec != nil || (side == 0 && heard != nil) {
+			if (rec != nil && !held) || (side == 0 && heard != nil) {
 				pcm = audio.Decode(fromC, f, nil)
-			}
-			if rec != nil {
-				rec.add(side, pcm)
 			}
 			if side == 0 && heard != nil {
 				select {
@@ -586,14 +603,17 @@ func (s *Service) bridge(ctx context.Context, c *liveCall, far, near voice.Leg) 
 				default:
 				}
 			}
-			out := audio.Convert(fromC, toC, f)
-			if side == 1 {
-				if typed := c.said.take(len(f)); typed != nil {
-					out = audio.Encode(toC, audio.Mix(audio.Decode(fromC, f, nil), typed), nil)
+			if !held {
+				out = audio.Convert(fromC, toC, f)
+				if side == 1 {
+					if typed := c.said.take(len(f)); typed != nil {
+						pcm = audio.Mix(audio.Decode(fromC, f, nil), typed)
+						out = audio.Encode(toC, pcm, nil)
+					}
 				}
-			}
-			if c.held.Load() {
-				out = silence
+				if rec != nil {
+					rec.add(side, pcm)
+				}
 			}
 			_ = to.WriteFrame(out)
 		}
@@ -615,15 +635,28 @@ func (s *Service) bridge(ctx context.Context, c *liveCall, far, near voice.Leg) 
 			}
 		}
 	}()
-	select {
-	case <-done:
-	case <-far.Done():
-	case <-near.Done():
-	case <-c.hangup:
-	case <-ctx.Done():
+	longest := time.NewTimer(s.maxCall)
+	defer longest.Stop()
+	look := time.NewTicker(s.idleCall / 10)
+	defer look.Stop()
+	for open := true; open; {
+		open = false
+		select {
+		case <-done:
+		case <-far.Done():
+		case <-near.Done():
+		case <-c.hangup:
+		case <-ctx.Done():
+		case <-longest.C:
+			s.log.Info("call ended", "call", c.id, "reason", "length")
+		case <-look.C:
+			last := time.Duration(min(heardAt[0].Load(), heardAt[1].Load()))
+			if open = time.Since(begun)-last < s.idleCall; !open {
+				s.log.Info("call ended", "call", c.id, "reason", "no sound")
+			}
+		}
 	}
 	stop()
-	end := context.WithoutCancel(ctx)
 	_ = far.Hangup(end)
 	_ = near.Hangup(end)
 	s.finish(end, c, "completed")
@@ -638,6 +671,7 @@ func (s *Service) voicemail(ctx context.Context, c *liveCall, o voice.Offer) {
 		s.finish(ctx, c, "missed")
 		return
 	}
+	defer func() { _ = far.Hangup(context.WithoutCancel(ctx)) }()
 	s.update(c, func() { c.status, c.by, c.answered = "active", "voicemail", s.now() })
 	codec := audio.Codec(far.Codec())
 	rec := s.newRecorder(c.id, "voicemail", MaxVoicemail, false)
@@ -647,6 +681,7 @@ func (s *Service) voicemail(ctx context.Context, c *liveCall, o voice.Offer) {
 	read := make(chan struct{})
 	go func() {
 		defer close(read)
+		defer s.recovered("voicemail crashed", c.id)
 		for {
 			f, err := far.ReadFrame(rctx)
 			if err != nil {
