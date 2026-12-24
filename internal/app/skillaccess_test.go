@@ -256,8 +256,11 @@ func TestTokenTasksFollowTheTokensCurrentScopes(t *testing.T) {
 		t.Fatal("a token's own task did not run")
 	}
 	var seen string
-	if c := e.do(strong, http.MethodGet, "/api/v1/runs?task="+task.ID, "", &seen); c != http.StatusOK || !strings.Contains(seen, secretCode) {
-		t.Fatalf("a token cannot see the run of its task: %d", c)
+	if c := e.do(strong, http.MethodGet, "/api/v1/runs?task="+task.ID, "", &seen); c != http.StatusOK || !strings.Contains(seen, task.ID) || !strings.Contains(seen, "code 6") {
+		t.Fatalf("a token cannot see the run of its task: %d %s", c, seen)
+	}
+	if strings.Contains(seen, secretCode) {
+		t.Fatal("a skill run for a token read the code of a mail")
 	}
 	setScopes := func(s string) {
 		if _, err := e.a.Store.DB.ExecContext(ctx, "UPDATE api_tokens SET scopes = ? WHERE id = ?", s, id); err != nil {
