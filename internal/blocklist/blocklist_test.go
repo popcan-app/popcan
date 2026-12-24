@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -362,4 +364,37 @@ func FuzzDecode(f *testing.F) {
 			t.Fatal("decode must accept only the normalized form")
 		}
 	})
+}
+
+func TestAnOlderFailureNeverLandsOnANewerList(t *testing.T) {
+	var calls atomic.Int32
+	asked, answer := make(chan struct{}), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			close(asked)
+			<-answer
+			w.WriteHeader(http.StatusGone)
+			return
+		}
+		_, _ = io.WriteString(w, "0.0.0.0 bad.example.com\n")
+	}))
+	defer srv.Close()
+	f := &Fetcher{Client: srv.Client(), Sources: []Source{{ID: "malware", URL: srv.URL}}}
+	enabled := []string{"malware"}
+	var mu sync.Mutex
+	var got []bool
+	sink := func(_ string, _ List, err error) { mu.Lock(); got = append(got, err == nil); mu.Unlock() }
+	ctx, cancel := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		f.Run(ctx, Schedule{Poll: time.Hour, Enabled: func(context.Context) []string { return enabled }}, sink)
+	})
+	<-asked
+	time.AfterFunc(100*time.Millisecond, func() { close(answer) })
+	f.Refresh(ctx, enabled, sink)
+	cancel()
+	wg.Wait()
+	if !slices.Equal(got, []bool{false, true}) {
+		t.Fatal("the last thing recorded is not the last thing fetched", got)
+	}
 }

@@ -35,6 +35,8 @@ type Fetcher struct {
 
 	mu     sync.Mutex
 	failed map[string]bool
+	// turn keeps a fetch and what is recorded of it together, so that an older answer never lands on a newer one.
+	turn sync.Mutex
 }
 
 type Schedule struct {
@@ -88,6 +90,17 @@ func (f *Fetcher) Fetch(ctx context.Context, src Source) (List, error) {
 		return List{}, ErrShrunk
 	}
 	return l, nil
+}
+
+func (f *Fetcher) deliver(ctx context.Context, src Source, sink func(id string, l List, err error)) (failed, stopped bool) {
+	f.turn.Lock()
+	defer f.turn.Unlock()
+	l, err := f.Fetch(ctx, src)
+	if ctx.Err() != nil {
+		return false, true
+	}
+	sink(src.ID, l, err)
+	return err != nil, false
 }
 
 func (f *Fetcher) FetchAll(ctx context.Context, sink func(id string, l List, err error)) {
@@ -170,12 +183,11 @@ func (f *Fetcher) Refresh(ctx context.Context, enabled []string, sink func(id st
 		if !slices.Contains(enabled, src.ID) {
 			continue
 		}
-		l, err := f.Fetch(ctx, src)
-		if ctx.Err() != nil {
+		failed, stopped := f.deliver(ctx, src, sink)
+		if stopped {
 			return
 		}
-		f.mark(src.ID, err != nil)
-		sink(src.ID, l, err)
+		f.mark(src.ID, failed)
 	}
 }
 
@@ -201,16 +213,15 @@ func (sc *scheduler) poll(ctx context.Context, sink func(id string, l List, err 
 		if !on[src.ID] || sc.s.Now().Before(sc.next[src.ID]) {
 			continue
 		}
-		l, err := sc.f.Fetch(ctx, src)
-		if ctx.Err() != nil {
+		failed, stopped := sc.f.deliver(ctx, src, sink)
+		if stopped {
 			return
 		}
-		if err == nil {
-			sc.next[src.ID] = sc.s.Now().Add(sc.s.Every)
-		} else {
+		if failed {
 			sc.next[src.ID] = sc.s.Now().Add(sc.s.Retry)
+		} else {
+			sc.next[src.ID] = sc.s.Now().Add(sc.s.Every)
 		}
-		sink(src.ID, l, err)
 	}
 }
 
