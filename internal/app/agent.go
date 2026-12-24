@@ -47,11 +47,11 @@ import (
 )
 
 type Agents struct {
-	Devices        agenttools.Devices
-	WebContent     agenttools.WebContent
-	Logs           agenttools.Logs
-	AppData        agenttools.AppData
-	SkillAppData   agenttools.AppData
+	Devices      agenttools.Devices
+	WebContent   agenttools.WebContent
+	Logs         agenttools.Logs
+	AppData      agenttools.AppData
+	SkillAppData agenttools.AppData
 
 	Skills *skills.Service
 	Runs   *runs.Service

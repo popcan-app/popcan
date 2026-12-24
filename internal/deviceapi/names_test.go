@@ -114,14 +114,14 @@ func TestThePhoneAndTheProtocolPackageUseTheSameNames(t *testing.T) {
 	}
 	want := protoNames(t)
 	java := sources(t, "apps/device/src/app/popcan/device/*.java")
-	features := strings.Join(javaFeatures.FindAllString(java, -1), "\n")
+	features := javaFeatures.FindAllString(java, -1)
 	for l := range strings.Lines(java) {
 		if strings.Contains(l, `"features"`) {
-			features += l
+			features = append(features, l)
 		}
 	}
 	same(t, "methods in Java", found(javaMethod, java), want.Methods)
-	same(t, "features in Java", found(javaPut, features), want.Features)
+	same(t, "features in Java", found(javaPut, strings.Join(features, "\n")), want.Features)
 	if n := missing(want.Events, found(javaEmit, java)); len(n) > 0 {
 		t.Errorf("Java sends events the protocol package does not know: %v", n)
 	}

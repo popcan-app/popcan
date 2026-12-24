@@ -172,25 +172,10 @@ func (c *Client) WebSnapshot(ctx context.Context, req WebSnapshotRequest) (WebSn
 	if !ValidPageID(req.Page) || !webFormats[req.Format] {
 		return WebSnapshot{}, ErrInvalid
 	}
-	return c.webContent(ctx, "web.snapshot", req)
-}
-
-func (c *Client) webList(ctx context.Context, method, format, page string, max int) (WebSnapshot, error) {
-	if !ValidPageID(page) {
-		return WebSnapshot{}, ErrInvalid
-	}
-	return c.webContent(ctx, method, WebSnapshotRequest{Page: page, Format: format, Max: max})
-}
-
-func (c *Client) webContent(ctx context.Context, method string, req WebSnapshotRequest) (WebSnapshot, error) {
 	req.MaxBytes = clampBytes(req.MaxBytes)
 	req.Max = min(max(req.Max, 0), maxWebItems)
-	params := req
-	if method != "web.snapshot" {
-		params.Format = ""
-	}
 	var raw json.RawMessage
-	if err := c.Call(ctx, method, webParams(params), &raw); err != nil {
+	if err := c.Call(ctx, "web.snapshot", webParams(req), &raw); err != nil {
 		return WebSnapshot{}, err
 	}
 	return DecodeWebSnapshot(raw, req.MaxBytes)
