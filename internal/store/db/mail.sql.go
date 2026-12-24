@@ -303,29 +303,6 @@ func (q *Queries) MailAccountSetSendAs(ctx context.Context, arg MailAccountSetSe
 	return err
 }
 
-const mailAccountSyncState = `-- name: MailAccountSyncState :exec
-UPDATE mail_accounts SET error = ?, synced_at = ?, uid_validity = ?, last_uid = ? WHERE id = ?
-`
-
-type MailAccountSyncStateParams struct {
-	Error       string
-	SyncedAt    int64
-	UidValidity int64
-	LastUid     int64
-	ID          string
-}
-
-func (q *Queries) MailAccountSyncState(ctx context.Context, arg MailAccountSyncStateParams) error {
-	_, err := q.db.ExecContext(ctx, mailAccountSyncState,
-		arg.Error,
-		arg.SyncedAt,
-		arg.UidValidity,
-		arg.LastUid,
-		arg.ID,
-	)
-	return err
-}
-
 const mailAccountUpdate = `-- name: MailAccountUpdate :exec
 UPDATE mail_accounts SET name = ?, address = ?, accent = ?, imap = ?, smtp = ?, secret_id = ?, smtp_secret_id = ?, hook_provider = ?, hook_secret_id = ?, display_name = ?, signature = ?, enabled = ?, updated_at = ?
 WHERE id = ?
@@ -815,17 +792,6 @@ func (q *Queries) MailDropsSince(ctx context.Context, day int64) (int64, error) 
 	return column_1, err
 }
 
-const mailFolderCount = `-- name: MailFolderCount :one
-SELECT COUNT(*) FROM mail_folders WHERE account_id = ?
-`
-
-func (q *Queries) MailFolderCount(ctx context.Context, accountID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, mailFolderCount, accountID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const mailFolderCursor = `-- name: MailFolderCursor :exec
 UPDATE mail_folders SET uid_validity = ?, last_uid = ? WHERE account_id = ? AND folder = ?
 `
@@ -1224,20 +1190,6 @@ func (q *Queries) MailMessageRaw(ctx context.Context, id string) ([]byte, error)
 	var raw []byte
 	err := row.Scan(&raw)
 	return raw, err
-}
-
-const mailMessageSetAccount = `-- name: MailMessageSetAccount :exec
-UPDATE mail_messages SET account_id = ? WHERE id = ?
-`
-
-type MailMessageSetAccountParams struct {
-	AccountID string
-	ID        string
-}
-
-func (q *Queries) MailMessageSetAccount(ctx context.Context, arg MailMessageSetAccountParams) error {
-	_, err := q.db.ExecContext(ctx, mailMessageSetAccount, arg.AccountID, arg.ID)
-	return err
 }
 
 const mailMessageSetFolder = `-- name: MailMessageSetFolder :execrows

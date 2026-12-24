@@ -178,33 +178,6 @@ func (q *Queries) InsertSkillFunction(ctx context.Context, arg InsertSkillFuncti
 	return err
 }
 
-const listAllSkillFunctions = `-- name: ListAllSkillFunctions :many
-SELECT slug, name, spec FROM skill_functions ORDER BY slug, name
-`
-
-func (q *Queries) ListAllSkillFunctions(ctx context.Context) ([]SkillFunction, error) {
-	rows, err := q.db.QueryContext(ctx, listAllSkillFunctions)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SkillFunction{}
-	for rows.Next() {
-		var i SkillFunction
-		if err := rows.Scan(&i.Slug, &i.Name, &i.Spec); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listDeclared = `-- name: ListDeclared :many
 SELECT slug, declared, approved_at FROM skill_approvals WHERE (CAST(?1 AS TEXT) = '' OR slug = ?1) ORDER BY slug, approved_at DESC, name
 `

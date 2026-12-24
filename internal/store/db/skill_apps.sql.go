@@ -42,15 +42,6 @@ func (q *Queries) DeleteDevicePackage(ctx context.Context, arg DeleteDevicePacka
 	return err
 }
 
-const deleteDevicePackages = `-- name: DeleteDevicePackages :exec
-DELETE FROM device_packages WHERE device = ?
-`
-
-func (q *Queries) DeleteDevicePackages(ctx context.Context, device string) error {
-	_, err := q.db.ExecContext(ctx, deleteDevicePackages, device)
-	return err
-}
-
 const deleteSkillApp = `-- name: DeleteSkillApp :exec
 DELETE FROM skill_apps WHERE slug = ?
 `

@@ -124,7 +124,7 @@ func newPresenceEnv(t *testing.T) *presenceEnv {
 func (p *presenceEnv) list(t *testing.T, signers string, pkgs ...string) {
 	t.Helper()
 	ctx := t.Context()
-	if err := p.st.Q.DeleteDevicePackages(ctx, fleet.PhoneID); err != nil {
+	if err := p.st.Q.PruneDevicePackages(ctx, db.PruneDevicePackagesParams{Device: fleet.PhoneID, SeenAt: 2}); err != nil {
 		t.Fatal(err)
 	}
 	for _, pkg := range append([]string{"com.android.settings"}, pkgs...) {

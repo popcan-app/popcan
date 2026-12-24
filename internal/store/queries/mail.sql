@@ -9,9 +9,6 @@ WHERE id = ?;
 -- name: MailAccountResetSync :exec
 UPDATE mail_accounts SET uid_validity = 0, last_uid = 0, error = '', junk_at = MIN(junk_at, 0) WHERE id = ?;
 
--- name: MailAccountSyncState :exec
-UPDATE mail_accounts SET error = ?, synced_at = ?, uid_validity = ?, last_uid = ? WHERE id = ?;
-
 -- name: MailAccountSetJunk :exec
 UPDATE mail_accounts SET junk_at = ? WHERE id = ?;
 
@@ -86,9 +83,6 @@ SELECT COUNT(*) FROM mail_messages WHERE folder = 'inbox' AND code != '';
 -- name: MailMessagesBefore :execrows
 DELETE FROM mail_messages WHERE at < ?;
 
--- name: MailMessageSetAccount :exec
-UPDATE mail_messages SET account_id = ? WHERE id = ?;
-
 -- name: MailAccountSetSendAs :exec
 UPDATE mail_accounts SET display_name = ?, signature = ?, send_as = ?, updated_at = ? WHERE id = ?;
 
@@ -112,9 +106,6 @@ UPDATE mail_folders SET missing = sqlc.arg(missing) WHERE account_id = sqlc.arg(
 
 -- name: MailFolderReset :exec
 UPDATE mail_folders SET uid_validity = 0, last_uid = 0 WHERE account_id = ?;
-
--- name: MailFolderCount :one
-SELECT COUNT(*) FROM mail_folders WHERE account_id = ?;
 
 -- name: MailAliasInsert :exec
 INSERT INTO mail_aliases (id, address, site, site_domain, note, creator, creator_kind, enabled, created_at)

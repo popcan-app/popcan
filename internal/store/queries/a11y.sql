@@ -44,9 +44,6 @@ INSERT INTO voice_phrases (id, said, means, created_at) VALUES (?, ?, ?, ?);
 -- name: VoicePhrases :many
 SELECT * FROM voice_phrases ORDER BY created_at, id;
 
--- name: VoicePhraseCount :one
-SELECT COUNT(*) FROM voice_phrases;
-
 -- name: VoicePhraseDelete :execrows
 DELETE FROM voice_phrases WHERE id = ?;
 

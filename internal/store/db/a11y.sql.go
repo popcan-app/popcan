@@ -253,17 +253,6 @@ func (q *Queries) A11yGuessesOf(ctx context.Context, arg A11yGuessesOfParams) ([
 	return items, nil
 }
 
-const voicePhraseCount = `-- name: VoicePhraseCount :one
-SELECT COUNT(*) FROM voice_phrases
-`
-
-func (q *Queries) VoicePhraseCount(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, voicePhraseCount)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const voicePhraseDelete = `-- name: VoicePhraseDelete :execrows
 DELETE FROM voice_phrases WHERE id = ?
 `

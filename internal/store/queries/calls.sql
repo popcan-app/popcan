@@ -19,9 +19,6 @@ SELECT * FROM call_trunks WHERE line_id = ?;
 -- name: CallRouteGet :one
 SELECT * FROM call_routes WHERE line_id = ?;
 
--- name: CallRouteList :many
-SELECT * FROM call_routes ORDER BY line_id LIMIT 200;
-
 -- name: CallRouteUpsert :exec
 INSERT INTO call_routes (line_id, forwarding, forward_to, voicemail, updated_at) VALUES (?, ?, ?, ?, ?)
 ON CONFLICT (line_id) DO UPDATE SET forwarding = excluded.forwarding, forward_to = excluded.forward_to, voicemail = excluded.voicemail, updated_at = excluded.updated_at;

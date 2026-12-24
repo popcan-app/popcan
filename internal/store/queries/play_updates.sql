@@ -11,9 +11,6 @@ ON CONFLICT (package) DO UPDATE SET installed_code = excluded.installed_code, ve
 -- name: PlayUpdateDrop :exec
 DELETE FROM play_updates WHERE package = ?;
 
--- name: PlayUpdateClear :exec
-DELETE FROM play_updates;
-
 -- name: PlayUpdateTell :exec
 UPDATE play_updates SET whats_new = sqlc.arg(whats_new), told = 1 WHERE package = sqlc.arg(package) AND version_code = sqlc.arg(version_code);
 

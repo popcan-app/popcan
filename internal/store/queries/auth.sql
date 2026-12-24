@@ -7,9 +7,6 @@ INSERT INTO owner (id, name, password_hash, webauthn_id, created_at) VALUES (1, 
 -- name: SetOwnerPassword :exec
 UPDATE owner SET password_hash = ? WHERE id = 1;
 
--- name: SetOwnerName :exec
-UPDATE owner SET name = ? WHERE id = 1;
-
 -- name: ListPasskeys :many
 SELECT * FROM passkeys ORDER BY created_at, id;
 
@@ -18,9 +15,6 @@ INSERT INTO passkeys (id, name, credential, created_at) VALUES (?, ?, ?, ?);
 
 -- name: UpdatePasskeyCredential :exec
 UPDATE passkeys SET credential = ?, last_used_at = ? WHERE id = ?;
-
--- name: RenamePasskey :exec
-UPDATE passkeys SET name = ? WHERE id = ?;
 
 -- name: DeletePasskey :exec
 DELETE FROM passkeys WHERE id = ?;

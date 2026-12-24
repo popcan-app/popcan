@@ -318,39 +318,6 @@ func (q *Queries) CallRouteGet(ctx context.Context, lineID string) (CallRoute, e
 	return i, err
 }
 
-const callRouteList = `-- name: CallRouteList :many
-SELECT line_id, forwarding, forward_to, voicemail, updated_at FROM call_routes ORDER BY line_id LIMIT 200
-`
-
-func (q *Queries) CallRouteList(ctx context.Context) ([]CallRoute, error) {
-	rows, err := q.db.QueryContext(ctx, callRouteList)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []CallRoute{}
-	for rows.Next() {
-		var i CallRoute
-		if err := rows.Scan(
-			&i.LineID,
-			&i.Forwarding,
-			&i.ForwardTo,
-			&i.Voicemail,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const callRouteUpsert = `-- name: CallRouteUpsert :exec
 INSERT INTO call_routes (line_id, forwarding, forward_to, voicemail, updated_at) VALUES (?, ?, ?, ?, ?)
 ON CONFLICT (line_id) DO UPDATE SET forwarding = excluded.forwarding, forward_to = excluded.forward_to, voicemail = excluded.voicemail, updated_at = excluded.updated_at

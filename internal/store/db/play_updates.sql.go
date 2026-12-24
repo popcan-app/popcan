@@ -50,15 +50,6 @@ func (q *Queries) PlayCheckPut(ctx context.Context, arg PlayCheckPutParams) erro
 	return err
 }
 
-const playUpdateClear = `-- name: PlayUpdateClear :exec
-DELETE FROM play_updates
-`
-
-func (q *Queries) PlayUpdateClear(ctx context.Context) error {
-	_, err := q.db.ExecContext(ctx, playUpdateClear)
-	return err
-}
-
 const playUpdateDrop = `-- name: PlayUpdateDrop :exec
 DELETE FROM play_updates WHERE package = ?
 `

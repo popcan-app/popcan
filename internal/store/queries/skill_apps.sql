@@ -30,9 +30,6 @@ SELECT version_code, version_name FROM device_packages WHERE device = ? AND pack
 -- name: PruneDevicePackages :exec
 DELETE FROM device_packages WHERE device = ? AND seen_at < ?;
 
--- name: DeleteDevicePackages :exec
-DELETE FROM device_packages WHERE device = ?;
-
 -- name: DeleteDevicePackage :exec
 DELETE FROM device_packages WHERE device = ? AND package = ?;
 

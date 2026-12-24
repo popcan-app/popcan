@@ -43,7 +43,7 @@ func TestMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if _, err := s.Q.ListSettings(context.Background()); err != nil {
+	if _, err := s.Q.GetSetting(context.Background(), "a"); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 }
@@ -116,13 +116,21 @@ func TestChoicesAboutAskingSurviveAutoApprove(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer s.Close()
-			rows, err := s.Q.ListSettings(ctx)
+			rows, err := s.DB.QueryContext(ctx, "SELECT key, value FROM settings")
 			if err != nil {
 				t.Fatal(err)
 			}
+			defer rows.Close()
 			got := map[string]string{}
-			for _, r := range rows {
-				got[r.Key] = r.Value
+			for rows.Next() {
+				var k, v string
+				if err := rows.Scan(&k, &v); err != nil {
+					t.Fatal(err)
+				}
+				got[k] = v
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatal(err)
 			}
 			if !maps.Equal(got, tc.after) {
 				t.Fatal(got)

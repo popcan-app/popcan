@@ -14,9 +14,6 @@ DELETE FROM skills WHERE slug = ?;
 -- name: ListSkillFunctions :many
 SELECT * FROM skill_functions WHERE slug = ? ORDER BY name;
 
--- name: ListAllSkillFunctions :many
-SELECT * FROM skill_functions ORDER BY slug, name;
-
 -- name: GetSkillFunction :one
 SELECT * FROM skill_functions WHERE slug = ? AND name = ?;
 

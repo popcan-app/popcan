@@ -452,20 +452,6 @@ func (q *Queries) PeekSetupToken(ctx context.Context, arg PeekSetupTokenParams) 
 	return i, err
 }
 
-const renamePasskey = `-- name: RenamePasskey :exec
-UPDATE passkeys SET name = ? WHERE id = ?
-`
-
-type RenamePasskeyParams struct {
-	Name string
-	ID   string
-}
-
-func (q *Queries) RenamePasskey(ctx context.Context, arg RenamePasskeyParams) error {
-	_, err := q.db.ExecContext(ctx, renamePasskey, arg.Name, arg.ID)
-	return err
-}
-
 const revokeAPIToken = `-- name: RevokeAPIToken :exec
 UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL
 `
@@ -546,15 +532,6 @@ func (q *Queries) SetAPITokenMode(ctx context.Context, arg SetAPITokenModeParams
 		return 0, err
 	}
 	return result.RowsAffected()
-}
-
-const setOwnerName = `-- name: SetOwnerName :exec
-UPDATE owner SET name = ? WHERE id = 1
-`
-
-func (q *Queries) SetOwnerName(ctx context.Context, name string) error {
-	_, err := q.db.ExecContext(ctx, setOwnerName, name)
-	return err
 }
 
 const setOwnerPassword = `-- name: SetOwnerPassword :exec
