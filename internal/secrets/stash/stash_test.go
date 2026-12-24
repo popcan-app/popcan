@@ -90,3 +90,29 @@ func TestActorAndInPlaceUpdate(t *testing.T) {
 		}
 	}
 }
+
+func TestAValueIsNeverTakenForAReference(t *testing.T) {
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	s := stash.New(vault.New(st, vault.NewKeyring(filepath.Join(t.TempDir(), "stash.key")), time.Now, func(string) string { return "from the environment" }))
+	for _, by := range []secrets.Actor{{}, {Kind: "mcp", Name: "tok_1"}} {
+		for _, v := range []string{"env:HOME", "file:/etc/hostname"} {
+			id, err := s.Put(t.Context(), "", secrets.Secret{Name: "n", Value: v, By: by})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, err := s.Value(t.Context(), id, "mail"); err != nil || got != v {
+				t.Errorf("%q became %q: %v", v, got, err)
+			}
+			if _, err := s.Put(t.Context(), id, secrets.Secret{Name: "n", Value: v + "x", By: by}); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := s.Value(t.Context(), id, "mail"); err != nil || got != v+"x" {
+				t.Errorf("%q became %q: %v", v, got, err)
+			}
+		}
+	}
+}
