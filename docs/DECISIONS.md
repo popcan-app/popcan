@@ -2598,3 +2598,14 @@ Decided by the agent; the maintainer may revisit.
 - **The browser is told the address its panel is opened at**, besides `server.origin`; a server in a container cannot see its own. Behind a tunnel both are the tunnel's, so the owner sets the public address. Asking a service on the internet for the address was rejected: it would tell a stranger about every server.
 - **The check in the panel makes a real connection** without a call or the microphone, since only that shows that every firewall on the way is open.
 - **Not covered**: the port for SIP phones (5060) is still published by hand, and there is no TURN, so a browser in a network that blocks UDP has no sound.
+
+## 261. What failed runs say, and what a fix loosened (2026-12-24, amends 149, 195)
+
+Decided by the agent; the maintainer may revisit.
+
+- **One table maps the phone's errors**, `internal/agenttools/deviceerr`, for the screen and for web pages. A code it does not know is an outage, as before.
+- **An element that does not come is not found.** The device waits for the element of a selector and then answers `timeout`. Only for such an action does that mean the screen changed; the same code from any other call stays an outage. A phone too slow to draw the element in time looks the same and may cost a repair.
+- **A call an MCP server refuses as wrong is the code's fault**: an invalid request, an unknown method and invalid params. An internal error and the codes a server makes up stay an outage, since the same call may work later. The server's message is left out, as it is a stranger's text.
+- **SQL errors are told by SQLite's code.** A function the authorizer refuses has no code of its own and is known by the start of SQLite's message, which no name in a statement can change.
+- **A change an agent applied by itself says what the owner should check**: its card and the report of the repair name each check that got weaker and each right that was added. It still needs no answer. The report covers every change the repair made, not only the last.
+- **A ringing call gets through though it is ongoing.** It must have the category `call` and either open a screen of its own or have high importance; an answered call, music and downloads stay out, because they change every second. An answered call closes its item in the Inbox. An app that gives its call no category is not covered.
