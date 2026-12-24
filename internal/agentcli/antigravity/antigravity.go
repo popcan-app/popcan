@@ -26,6 +26,8 @@ const (
 	promptFile   = "prompt.jsonl"
 	settingsFile = "settings.json"
 	mcpFile      = "mcp_config.json"
+	hooksFile    = "hooks.json"
+	guardFile    = "guard.js"
 )
 
 // The image has no downloader and no root certificates, so Node fetches the archive and writes its own list of them.
@@ -61,8 +63,28 @@ const around = (dir) => {
 around("/")
 console.log(JSON.stringify(settings))`
 
-// The CLI reads MCP servers from its workspace only, so the run gets one in memory.
-const start = `mkdir -p "$HOME/` + data + `/mcp" /tmp/work/.agents && cp "` + agentcli.InputDir + `/` + mcpFile + `" /tmp/work/.agents/ && cd /tmp/work || exit 1
+// guard answers the CLI before each call of a tool that takes a path. It refuses what is not open; "ask" leaves the rest
+// to the rules. When it fails the CLI goes on with the rules alone.
+const guard = `const fs = require("fs"), path = require("path")
+const isOpen = () => {
+  const { name, args } = JSON.parse(fs.readFileSync(0, "utf8")).toolCall
+  const kind = name === "read_file" ? "read_file(" : "write_file("
+  const { allow } = JSON.parse(fs.readFileSync(path.join(__dirname, "` + settingsFile + `"), "utf8")).permissions
+  const open = allow.filter((rule) => rule.startsWith(kind)).map((rule) => rule.slice(kind.length, -1))
+  if (name === "read_file") open.push("` + home + `/` + data + `/mcp")
+  const p = path.resolve("` + projectDir + `", args.Path)
+  return name !== "run_workflow" && open.some((dir) => p === dir || p.startsWith(dir + "/"))
+}
+let ok = false
+try { ok = isOpen() } catch {}
+console.log(JSON.stringify(ok ? { decision: "ask" } : { decision: "deny", reason: "This is not open to you. Do not try another way to it." }))
+`
+
+const hooks = `{"popcan":{"PreToolUse":[{"matcher":"read_file|write_file|edit_file|run_workflow","hooks":[{"type":"command","command":"node ` + agentcli.InputDir + `/` + guardFile + `"}]}]}}
+`
+
+// The CLI reads MCP servers and hooks from its workspace only, so the run gets one in memory.
+const start = `mkdir -p "$HOME/` + data + `/mcp" /tmp/work/.agents && cp "` + agentcli.InputDir + `/` + mcpFile + `" "` + agentcli.InputDir + `/` + hooksFile + `" /tmp/work/.agents/ && cd /tmp/work || exit 1
 settings="$(node -e '` + closed + `' "` + agentcli.InputDir + `/` + settingsFile + `" "` + home + `/` + data + `/mcp")" || exit 1
 exec agy --settings "$settings" "$@"`
 
@@ -116,7 +138,7 @@ type permissions struct {
 func rules(files bool) permissions {
 	p := permissions{
 		Allow: []string{"mcp(" + agentcli.ServerName + "/*)"},
-		Deny:  []string{"command(*)", "read_url(*)", "execute_url(*)", "download_url(*)"},
+		Deny:  []string{"command(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "unsandboxed(*)"},
 	}
 	system := []string{"/bin", "/boot", "/dev", "/etc", "/lib", "/media", "/mnt", "/opt", "/proc", "/root", "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/var"}
 	if files {
@@ -137,7 +159,7 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	if t.Prompt == "" || t.MCP.URL == "" || t.MCP.Token == "" {
 		return agentcli.Command{}, agentcli.ErrTurn
 	}
-	files := map[string][]byte{}
+	files := map[string][]byte{hooksFile: []byte(hooks), guardFile: []byte(guard)}
 	for name, v := range map[string]any{
 		promptFile:   map[string]any{"event": "user", "message": map[string]string{"content": t.Prompt}},
 		settingsFile: map[string]any{"permissions": rules(t.Workspace), "showFeedbackSurvey": false},

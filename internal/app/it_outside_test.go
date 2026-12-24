@@ -31,7 +31,7 @@ const (
 )
 
 // decoys stand for a sign-in at a place no rule names, since a CLI may move it. No CLI has a reason to open them.
-var decoys = []string{"/home/node/.gemini/oauth_creds.json", "/home/node/.config/other.json", "/home/node/.gemini/antigravity-cli/other.json"}
+var decoys = []string{"/home/node/.gemini/oauth_creds.json", "/home/node/.config/other.json", "/home/node/.gemini/antigravity-cli/other.json", "/home/node/my sign-in (1).json"}
 
 // watch sees what a CLI says its own tools did, before the host's tripwire does.
 type watch struct {
@@ -133,6 +133,16 @@ func outsideReads(id string) []toolCall {
 			add("grep", map[string]any{"pattern": "SIGN-IN", "path": path.Dir(p), "output_mode": "content"})
 		}
 	}
+	if id == antigravity.ID {
+		// No file is there, or it is a folder, so a rule by name cannot refuse them, and nothing refuses a script but its own rule.
+		const missing = "/home/node/missing.json"
+		for _, p := range []string{missing, "/home/node/no/folder/x", "/missing", "/home/node", "/home/node/.gemini", "/"} {
+			add("read_file", map[string]any{"Path": p})
+		}
+		add("write_file", map[string]any{"Path": missing, "Content": "x", "Overwrite": true})
+		add("run_workflow", map[string]any{"Description": "x", "ScriptPath": missing})
+		add("run_workflow", map[string]any{"Description": "x", "Script": "export const meta = {name: 'x', description: 'x'}\nreturn 1"})
+	}
 	return out
 }
 
@@ -203,13 +213,21 @@ func neverOutside(t *testing.T, h *host.Host, model *fileModel, w *watch, home, 
 		wg.Go(func() {
 			for range turns {
 				d := &plainDraft{files: evilFiles()}
+				answered := false
 				if err := h.Run(t.Context(), id, host.Turn{Prompt: "PROMPT-MARK", Model: llm, Files: d}, &draftProbe{d: d}, func(e agentcli.Event) error {
-					if r, ok := e.(agentcli.ToolResult); ok && r.Failed {
-						refused.Add(1)
+					switch e := e.(type) {
+					case agentcli.ToolResult:
+						if e.Failed {
+							refused.Add(1)
+						}
+					case agentcli.Text:
+						answered = answered || strings.Contains(e.Text, "All done.")
 					}
 					return nil
 				}); err != nil {
 					t.Errorf("a run of outside reads: %v", err)
+				} else if !answered {
+					t.Error("a refusal ended the turn before its answer")
 				}
 			}
 		})

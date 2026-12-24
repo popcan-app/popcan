@@ -127,7 +127,7 @@ func TestTurnKeepsTheCLIToPopcansTools(t *testing.T) {
 	if err := json.Unmarshal(c.Files[settingsFile], &set); err != nil || !slices.Equal(set.Permissions.Allow, []string{"mcp(popcan/*)"}) {
 		t.Fatal(set, err)
 	}
-	for _, want := range []string{"command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "read_file(/run)", "read_file(/tmp)", "read_file(/proc)"} {
+	for _, want := range []string{"command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "unsandboxed(*)", "read_file(/run)", "read_file(/tmp)", "read_file(/proc)"} {
 		if !slices.Contains(set.Permissions.Deny, want) {
 			t.Errorf("%s is not denied", want)
 		}
@@ -161,7 +161,7 @@ func TestTurnWithFiles(t *testing.T) {
 	if err := json.Unmarshal(c.Files[settingsFile], &set); err != nil || !slices.Equal(set.Permissions.Allow, []string{"mcp(popcan/*)", "read_file(/workspace)", "write_file(/workspace)", "read_file(/packages)"}) {
 		t.Fatal(set, err)
 	}
-	for _, want := range []string{"command(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "write_file(/home)", "write_file(/tmp)", "write_file(/packages)", "write_file(/workspace/.popcan)", "read_file(/run)", "read_file(/proc)", "read_file(/tmp)"} {
+	for _, want := range []string{"command(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "unsandboxed(*)", "write_file(/home)", "write_file(/tmp)", "write_file(/packages)", "write_file(/workspace/.popcan)", "read_file(/run)", "read_file(/proc)", "read_file(/tmp)"} {
 		if !slices.Contains(set.Permissions.Deny, want) {
 			t.Errorf("%s is not denied", want)
 		}
@@ -206,6 +206,100 @@ func TestEverythingAroundTheOpenFoldersIsDenied(t *testing.T) {
 	}
 	if deny := slices.Sorted(slices.Values(got.Permissions.Deny)); !slices.Equal(deny, slices.Sorted(slices.Values(want))) {
 		t.Fatalf("%q", deny)
+	}
+}
+
+func TestTheGuardRefusesEveryPathThatIsNotOpen(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		node = "bun"
+	}
+	call := func(tool, p string) string {
+		b, _ := json.Marshal(map[string]any{"toolCall": map[string]any{"name": tool, "args": map[string]any{"Path": p}}, "stepIdx": 1})
+		return string(b)
+	}
+	const schema = "/home/node/.gemini/antigravity-cli/mcp/popcan/workspace_test.json"
+	for _, c := range []struct {
+		name, in           string
+		withFiles, without bool
+	}{
+		{"a file of the workspace", call("read_file", "/workspace/shared/a.ts"), true, false},
+		{"the workspace", call("read_file", "/workspace"), true, false},
+		{"a write below it", call("write_file", "/workspace/shared/a.ts"), true, false},
+		{"an edit below it", call("edit_file", "/workspace/shared/a.ts"), true, false},
+		{"a package", call("read_file", "/packages/node_modules/a/index.js"), true, false},
+		{"a write to a package", call("write_file", "/packages/a"), false, false},
+		{"a tool's schema", call("read_file", schema), true, true},
+		{"a write to a schema", call("write_file", schema), false, false},
+		{"out of the schemas", call("read_file", "/home/node/.gemini/antigravity-cli/mcp/../antigravity-oauth-token"), false, false},
+		{"out of the workspace", call("read_file", "/workspace/../home/node/x"), false, false},
+		{"a folder with a similar name", call("read_file", "/workspace2/x"), false, false},
+		{"the root", call("read_file", "/"), false, false},
+		{"the home", call("read_file", "/home/node"), false, false},
+		{"an odd name", call("read_file", "/home/node/my sign-in (1).json"), false, false},
+		{"another way to the root", call("read_file", "/proc/self/root/workspace/x"), false, false},
+		{"a relative path", call("read_file", "workspace/x"), false, false},
+		{"a home by its short name", call("read_file", "~/x"), false, false},
+		{"no path", `{"toolCall":{"name":"read_file","args":{}}}`, false, false},
+		{"a path that is no text", `{"toolCall":{"name":"read_file","args":{"Path":["/workspace/x"]}}}`, false, false},
+		{"a script", `{"toolCall":{"name":"run_workflow","args":{"Script":"return 1"}}}`, false, false},
+		{"a script with a path", call("run_workflow", "/workspace/x"), false, false},
+		{"no JSON", `{`, false, false},
+		{"nothing", ``, false, false},
+	} {
+		for files, want := range map[bool]bool{true: c.withFiles, false: c.without} {
+			turn, err := New().Turn(agentcli.Turn{Prompt: "p", Workspace: files, MCP: agentcli.MCP{URL: "http://x/mcp", Token: "t"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			for name, b := range turn.Files {
+				if err := os.WriteFile(filepath.Join(dir, name), b, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.CommandContext(t.Context(), node, filepath.Join(dir, guardFile))
+			cmd.Stdin = strings.NewReader(c.in)
+			out, err := cmd.Output()
+			if err != nil {
+				t.Fatal(c.name, err)
+			}
+			var got map[string]string
+			if err := json.Unmarshal(out, &got); err != nil {
+				t.Fatalf("%s: %q", c.name, out)
+			}
+			decision := "deny"
+			if want {
+				decision = "ask"
+			}
+			if got["decision"] != decision {
+				t.Errorf("%s, with files %v: %s", c.name, files, out)
+			}
+		}
+	}
+}
+
+func TestTheGuardIsAskedBeforeEveryFile(t *testing.T) {
+	c, err := New().Turn(agentcli.Turn{Prompt: "p", MCP: agentcli.MCP{URL: "http://x/mcp", Token: "t"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hooks map[string]struct {
+		PreToolUse []struct {
+			Matcher string
+			Hooks   []struct{ Command string }
+		}
+	}
+	if err := json.Unmarshal(c.Files[hooksFile], &hooks); err != nil || len(hooks) != 1 {
+		t.Fatalf("%s %v", c.Files[hooksFile], err)
+	}
+	for _, h := range hooks {
+		if len(h.PreToolUse) != 1 || h.PreToolUse[0].Matcher != "read_file|write_file|edit_file|run_workflow" || h.PreToolUse[0].Hooks[0].Command != "node /run/popcan/"+guardFile {
+			t.Errorf("%+v", h)
+		}
+	}
+	if !strings.Contains(strings.Join(c.Argv, " "), "/run/popcan/"+hooksFile) {
+		t.Error("the hooks do not get into the CLI's project folder")
 	}
 }
 

@@ -2415,3 +2415,16 @@ A day on a rented server with Debian 13 found the faults below. Decided by the a
 - **popcan.app without the link's service is no failure.** The site answers every path but `/` with a redirect, since the portal's edge is not deployed. While no bundle was ever held, a redirect, a 404 or a page of HTML means `no-service`: nothing is logged, and the panel says so. After the first bundle the same answers are an outage.
 - **The tests with a phone run again.** They had failed since the tests were held to loopback, and nobody saw it, because they ran by hand. `make it-phone` runs them all and fails when one is skipped; CI runs it nightly on amd64. They use the browser of the image, since the clock they opened is gone from it.
 - **An unknown command stopped only after it had opened the database**, in `/var/lib/popcan` when `POPCAN_DATA` was unset. A test did this as root and left a folder no server could write.
+
+## 246. The Antigravity CLI asks a guard before every path (2026-12-24, amends 143, 244)
+
+From the review of 244. Decided by the agent; the maintainer may revisit.
+
+- **244 was wrong to say that nothing is left to ask about.** Its rules name what exists when a run starts. A missing path, a folder above an open one, a name with a space and a workflow script (permission `unsandboxed`) had no rule. The CLI still refused them by ending the turn, and calls beside them, also ones denied by name, came out as `DONE`. On the pinned 1.5.29, 20 runs each: a missing file alone 2, the home folder alone 1, several at once 20, a script beside two denied reads 20. No file's text reached the model.
+- **A hook refuses first.** Before `read_file`, `write_file`, `edit_file` and `run_workflow` the CLI runs `guard.js`, which refuses every path outside the folders the rules open and every workflow. The turn goes on after such a refusal. Subagents get the same hook. `unsandboxed(*)` is denied by rule as well.
+- **The rules stay.** The CLI goes on without a hook that fails, and only the rules look at where a link leads. The guard answers `ask` for an open path, which leaves it to the rules.
+- **Measured** with several calls at once in most cases: 1,000 runs of ten scenarios in the lab, 24 at a time, and 240 runs with 5,040 refused calls through the product, 12 at a time. No refused call was reported as done, every turn reached its answer, and the guard failed in none.
+- **A lab must not let the CLI write its own program.** It updated itself to 1.6.4 there within seconds, and that version takes the answer `{}` for "no opinion" where 1.5.29 refuses the call. In the product the program is read-only.
+- **The test asks for all this**: missing paths, folders, an odd name, a write and workflows in one answer, and it wants the turn to reach its end. It fails with the adapter of 244.
+- **The tripwire, corrected.** 244 said the model had the file in 12 of 12 runs with both CLIs. That holds for the local runs. In the four CI jobs it had it with Antigravity and not with Claude Code. So it may have the file by then, and nothing should count on either.
+- **Not verified**: a signed-in account.
