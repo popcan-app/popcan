@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -28,6 +29,16 @@ func (a *App) PrintLink(ctx context.Context, out io.Writer, purpose string) erro
 }
 
 func printLink(ctx context.Context, au *auth.Service, set *settings.Store, listen string, out io.Writer, purpose string) error {
+	st, err := au.State(ctx)
+	if err != nil {
+		return err
+	}
+	if purpose == auth.PurposeSetup && st.HasOwner {
+		return errors.New("the owner exists already; to set a new password run: popcan recover-link")
+	}
+	if purpose == auth.PurposeRecover && !st.HasOwner {
+		return errors.New("there is no owner yet; to create one run: popcan setup-link")
+	}
 	tok, err := au.NewSetupToken(ctx, purpose, 24*time.Hour)
 	if err != nil {
 		return err

@@ -62,6 +62,41 @@ func contents(t *testing.T, sqldb *sql.DB) map[string]string {
 	return out
 }
 
+func owner(t *testing.T, a *auth.Service) {
+	t.Helper()
+	tok, err := a.NewSetupToken(t.Context(), auth.PurposeSetup, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Setup(t.Context(), tok, "Owner", "correct horse battery", ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestALinkThatCouldNotWorkIsRefused(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv(config.EnvData, data)
+	st, err := store.Open(t.Context(), filepath.Join(data, "popcan.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	refused := func(purpose, other string) {
+		t.Helper()
+		before := contents(t, st.DB)
+		var out, errb bytes.Buffer
+		if err := run(t.Context(), []string{purpose + "-link"}, &out, &errb); err == nil || !strings.Contains(err.Error(), "popcan "+other+"-link") {
+			t.Errorf("%s-link answered %v", purpose, err)
+		}
+		if out.Len() != 0 || !maps.Equal(before, contents(t, st.DB)) {
+			t.Errorf("%s-link made a link", purpose)
+		}
+	}
+	refused(auth.PurposeRecover, auth.PurposeSetup)
+	owner(t, auth.New(st.Q, time.Now))
+	refused(auth.PurposeSetup, auth.PurposeRecover)
+}
+
 func TestLinkCommandsLeaveARunningServerAlone(t *testing.T) {
 	data := t.TempDir()
 	t.Setenv(config.EnvData, data)
@@ -79,6 +114,9 @@ func TestLinkCommandsLeaveARunningServerAlone(t *testing.T) {
 	}
 	a := auth.New(st.Q, time.Now)
 	for _, purpose := range []string{auth.PurposeSetup, auth.PurposeRecover} {
+		if purpose == auth.PurposeRecover {
+			owner(t, a)
+		}
 		before := contents(t, st.DB)
 		var out, errb bytes.Buffer
 		if err := run(ctx, []string{purpose + "-link"}, &out, &errb); err != nil {
