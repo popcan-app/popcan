@@ -337,6 +337,9 @@ func logInternal(ctx context.Context, log *slog.Logger, op string, err error) {
 	if ie, ok := errors.AsType[*Internal](err); ok && ie.cause != nil {
 		cause = ie.cause
 	}
+	if errors.Is(cause, context.Canceled) && ctx.Err() != nil {
+		return
+	}
 	msg := cause.Error()
 	if len(msg) > 300 {
 		msg = strings.ToValidUTF8(msg[:300], "")
