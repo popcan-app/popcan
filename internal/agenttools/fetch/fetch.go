@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/dialguard"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
@@ -115,30 +116,8 @@ func MatchHost(pat, host string) bool {
 	return pat == host
 }
 
-func PrivateAddr(a netip.Addr) bool {
-	a = a.Unmap()
-	if !a.IsValid() || a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() ||
-		a.IsMulticast() || a.IsUnspecified() || a.IsInterfaceLocalMulticast() {
-		return true
-	}
-	for _, p := range blocked {
-		if p.Contains(a) {
-			return true
-		}
-	}
-	return false
-}
-
-var blocked = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"),
-	netip.MustParsePrefix("100.64.0.0/10"),
-	netip.MustParsePrefix("192.0.0.0/24"),
-	netip.MustParsePrefix("198.18.0.0/15"),
-	netip.MustParsePrefix("240.0.0.0/4"),
-	netip.MustParsePrefix("64:ff9b::/96"),
-	netip.MustParsePrefix("2001:db8::/32"),
-	netip.MustParsePrefix("fc00::/7"),
-}
+// PrivateAddr says whether a is anything but a public address.
+func PrivateAddr(a netip.Addr) bool { return !dialguard.Public.Allows(a) }
 
 type Client struct {
 	policy func(ctx context.Context) Policy
@@ -150,20 +129,13 @@ func New(policy func(ctx context.Context) Policy) *Client {
 	return &Client{policy: policy, dialer: &net.Dialer{Timeout: 10 * time.Second}}
 }
 
+var errPrivate = fmt.Errorf("%w: the host resolves to a private, loopback, link-local or reserved address, which is never fetched", agenttools.ErrDenied)
+
 func guard(allowPrivate bool) func(network, address string, _ syscall.RawConn) error {
-	return func(network, address string, _ syscall.RawConn) error {
-		if network != "tcp4" && network != "tcp6" {
-			return agenttools.ErrDenied
-		}
-		ap, err := netip.ParseAddrPort(address)
-		if err != nil {
-			return agenttools.ErrDenied
-		}
-		if !allowPrivate && PrivateAddr(ap.Addr()) {
-			return fmt.Errorf("%w: the host resolves to a private, loopback, link-local or reserved address, which is never fetched", agenttools.ErrDenied)
-		}
-		return nil
+	if allowPrivate {
+		return dialguard.Home.Control(errPrivate)
 	}
+	return dialguard.Public.Control(errPrivate)
 }
 
 func (c *Client) check(p Policy, u *url.URL) error {
