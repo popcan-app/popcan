@@ -47,7 +47,7 @@ export function SessionEndWarning({ expires, onChanged }: { expires: number | un
       .finally(() => setBusy(false))
   }
   return (
-    <div className="fixed inset-x-0 bottom-3 z-[61] mx-auto w-[min(36rem,calc(100vw-2rem))]">
+    <div className="pointer-events-auto">
       <Callout
         role="alert"
         tone="warn"

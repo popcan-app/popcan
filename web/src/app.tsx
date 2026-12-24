@@ -22,6 +22,8 @@ import { StatusProvider } from "./shell/status"
 const HelperPage = lazy(() => import("./pages/helper"))
 const McpSignInPage = lazy(() => import("./pages/mcp-sign-in"))
 
+const SESSION_TIMEOUT_MS = 10_000
+
 function Loading() {
   return (
     <main aria-busy className="grid h-dvh place-items-center text-sm text-muted-foreground">
@@ -65,7 +67,7 @@ function Router() {
 
 export function App() {
   const location = useLocation()
-  const s = useQuery("session", () => sessionState())
+  const s = useQuery("session", () => sessionState({ signal: AbortSignal.timeout(SESSION_TIMEOUT_MS) }))
   const { reload } = s
   useEffect(() => onRefused(reload), [reload])
   const signedIn = s.data?.signedIn === true
@@ -124,8 +126,10 @@ export function App() {
         <Router />
         <Commands />
         <AlertsLayer />
-        <FailureLine key={location} />
-        <SessionEndWarning expires={s.data.expires} onChanged={s.reload} />
+        <div className="pointer-events-none fixed inset-x-0 bottom-9 z-[61] mx-auto grid w-[min(36rem,calc(100vw-2rem))] gap-2">
+          <FailureLine key={location} />
+          <SessionEndWarning expires={s.data.expires} onChanged={s.reload} />
+        </div>
       </PhoneProvider>
     </StatusProvider>
   )

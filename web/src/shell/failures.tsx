@@ -70,10 +70,7 @@ export function FailureLine() {
   useEffect(() => clearFailure, [])
   return (
     <>
-      <div
-        aria-live="assertive"
-        className="pointer-events-none fixed inset-x-0 bottom-9 z-[60] mx-auto w-[min(36rem,calc(100vw-2rem))]"
-      >
+      <div aria-live="assertive">
         {failure?.text ? (
           <Callout
             tone="danger"
