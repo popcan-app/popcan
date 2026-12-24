@@ -8369,7 +8369,8 @@
           "auth": {
             "enum": [
               "none",
-              "bearer"
+              "bearer",
+              "oauth"
             ],
             "type": "string"
           },
@@ -8387,6 +8388,8 @@
               "url",
               "reach",
               "auth",
+              "sign-in",
+              "scope",
               "too-large",
               "answer",
               "timeout",
@@ -8412,6 +8415,10 @@
               "both"
             ],
             "type": "string"
+          },
+          "signIn": {
+            "$ref": "#/components/schemas/ServerSignIn",
+            "description": "Where the owner's sign-in stands; only for auth oauth. Tokens are never returned"
           },
           "tools": {
             "items": {
@@ -12997,8 +13004,18 @@
           "auth": {
             "enum": [
               "none",
-              "bearer"
+              "bearer",
+              "oauth"
             ],
+            "type": "string"
+          },
+          "clientId": {
+            "description": "For oauth: a client ID the owner got from the provider; without one Popcan introduces itself",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "clientSecret": {
+            "maxLength": 2048,
             "type": "string"
           },
           "name": {
@@ -13035,6 +13052,49 @@
           "url",
           "auth",
           "reach"
+        ],
+        "type": "object"
+      },
+      "Mcp-server-clientRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "clientId": {
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "clientSecret": {
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "clientId"
+        ],
+        "type": "object"
+      },
+      "Mcp-server-sign-in-finishRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "error": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "iss": {
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
         ],
         "type": "object"
       },
@@ -15324,6 +15384,16 @@
         ],
         "type": "object"
       },
+      "RemovedOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "signInLeftAt": {
+            "description": "Host of a provider that did not confirm the end of the sign-in; the owner ends it there",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RenderedView": {
         "additionalProperties": false,
         "properties": {
@@ -16289,6 +16359,41 @@
         ],
         "type": "object"
       },
+      "ServerSignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "clientId": {
+            "description": "The client ID the owner typed in",
+            "type": "string"
+          },
+          "hasSecret": {
+            "description": "The owner typed in a client secret too; it is never returned",
+            "type": "boolean"
+          },
+          "provider": {
+            "description": "Host of the service the owner signed in at",
+            "type": "string"
+          },
+          "state": {
+            "description": "new: not signed in yet; again: the sign-in was refused and tools fail until the owner signs in; scope: signed in, but a tool wants more rights",
+            "enum": [
+              "new",
+              "ok",
+              "again",
+              "scope"
+            ],
+            "type": "string"
+          },
+          "waiting": {
+            "description": "The owner was sent to the provider and has not come back yet",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
       "ServerStats": {
         "additionalProperties": false,
         "properties": {
@@ -16660,6 +16765,18 @@
         "required": [
           "name",
           "kind"
+        ],
+        "type": "object"
+      },
+      "SignInOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
         ],
         "type": "object"
       },
@@ -24181,29 +24298,35 @@
             ]
           }
         ],
-        "summary": "Add an MCP server over streamable HTTP; its token goes to Stash (owner only)",
+        "summary": "Add an MCP server over streamable HTTP; its token goes to Stash; with auth oauth the owner signs in next, through mcp-server-sign-in (owner only)",
         "tags": [
           "MCP servers"
         ]
       }
     },
-    "/api/v1/agent/mcp-servers/{id}": {
-      "delete": {
-        "operationId": "mcp-server-delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
+    "/api/v1/agent/mcp-servers/sign-in/finish": {
+      "post": {
+        "operationId": "mcp-server-sign-in-finish",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mcp-server-sign-in-finishRequest"
+              }
             }
-          }
-        ],
+          },
+          "required": true
+        },
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalServer"
+                }
+              }
+            },
+            "description": "OK"
           },
           "default": {
             "content": {
@@ -24226,7 +24349,59 @@
             ]
           }
         ],
-        "summary": "Remove an MCP server and its token from Stash (owner only)",
+        "summary": "Finish an OAuth sign-in with what the provider sent the browser back with (the panel session that started it only)",
+        "tags": [
+          "MCP servers"
+        ]
+      }
+    },
+    "/api/v1/agent/mcp-servers/{id}": {
+      "delete": {
+        "operationId": "mcp-server-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Remove an MCP server and its token from Stash, and take an OAuth sign-in back at the provider (owner only)",
         "tags": [
           "MCP servers"
         ]
@@ -24339,6 +24514,120 @@
           }
         ],
         "summary": "List an MCP server's tools again; changed tools stay off until allowed (owner only)",
+        "tags": [
+          "MCP servers"
+        ]
+      }
+    },
+    "/api/v1/agent/mcp-servers/{id}/client": {
+      "put": {
+        "operationId": "mcp-server-client",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mcp-server-clientRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalServer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Set the OAuth client ID the owner got from the provider, or none; ends the present sign-in (owner only)",
+        "tags": [
+          "MCP servers"
+        ]
+      }
+    },
+    "/api/v1/agent/mcp-servers/{id}/sign-in": {
+      "post": {
+        "operationId": "mcp-server-sign-in",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Start an OAuth sign-in: answers the provider's address to open in this browser (the owner's panel session only)",
         "tags": [
           "MCP servers"
         ]

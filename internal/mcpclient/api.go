@@ -11,6 +11,9 @@ import (
 )
 
 func errHTTP(err error) error {
+	if e, ok := errors.AsType[*SignInError](err); ok {
+		return api.Coded(http.StatusConflict, e.Code, e.Error())
+	}
 	switch {
 	case err == nil:
 		return nil
@@ -20,7 +23,7 @@ func errHTTP(err error) error {
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, ErrTooMany), errors.Is(err, ErrTaken), errors.Is(err, ErrChanged):
 		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, ErrReach), errors.Is(err, ErrAuth), errors.Is(err, ErrTooLarge), errors.Is(err, ErrAnswer), errors.Is(err, ErrTimeout):
+	case errors.Is(err, ErrReach), errors.Is(err, ErrAuth), errors.Is(err, ErrSignIn), errors.Is(err, ErrScope), errors.Is(err, ErrTooLarge), errors.Is(err, ErrAnswer), errors.Is(err, ErrTimeout):
 		return huma.Error502BadGateway(err.Error())
 	}
 	return api.Fail(err, "MCP servers failed")
@@ -33,7 +36,40 @@ func ownerOnly(ctx context.Context) error {
 	return nil
 }
 
+// signInErr gives failures on the way to a sign-in the code the panel has words for.
+func signInErr(err error) error {
+	for e, code := range errCodes {
+		if errors.Is(err, e) {
+			return api.Coded(http.StatusBadGateway, code, e.Error())
+		}
+	}
+	return errHTTP(err)
+}
+
+func panelSession(ctx context.Context) (api.Request, error) {
+	if err := ownerOnly(ctx); err != nil {
+		return api.Request{}, err
+	}
+	r := api.RequestFrom(ctx)
+	if r.Session == "" {
+		return r, huma.Error403Forbidden("the panel's session only")
+	}
+	return r, nil
+}
+
 type serverOut struct{ Body ExternalServer }
+
+type removedOut struct {
+	Body struct {
+		SignInLeftAt string `json:"signInLeftAt,omitempty" doc:"Host of a provider that did not confirm the end of the sign-in; the owner ends it there"`
+	}
+}
+
+type signInOut struct {
+	Body struct {
+		URL string `json:"url"`
+	}
+}
 
 func Register(s *api.Server, svc *Service) {
 	tags := []string{"MCP servers"}
@@ -45,15 +81,17 @@ func Register(s *api.Server, svc *Service) {
 			l, err := svc.List(ctx)
 			return &struct{ Body []ExternalServer }{Body: l}, errHTTP(err)
 		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-server-add", Method: http.MethodPost, Path: "/api/v1/agent/mcp-servers", Summary: "Add an MCP server over streamable HTTP; its token goes to Stash (owner only)", Tags: tags}, "settings.write"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-server-add", Method: http.MethodPost, Path: "/api/v1/agent/mcp-servers", Summary: "Add an MCP server over streamable HTTP; its token goes to Stash; with auth oauth the owner signs in next, through mcp-server-sign-in (owner only)", Tags: tags}, "settings.write"),
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Name    string `json:"name" minLength:"1" maxLength:"12" pattern:"^[a-z][a-z0-9-]{0,11}$"`
-				URL     string `json:"url" minLength:"1" maxLength:"512"`
-				Auth    string `json:"auth" enum:"none,bearer"`
-				Token   string `json:"token,omitempty" maxLength:"4096"`
-				Private bool   `json:"private,omitempty" doc:"Let the server's own address be on the home network"`
-				Reach   string `json:"reach" enum:"chat,runtime,both" doc:"chat: the owner's chats; runtime: skills that hold the need mcp:<name>; both"`
+				Name         string `json:"name" minLength:"1" maxLength:"12" pattern:"^[a-z][a-z0-9-]{0,11}$"`
+				URL          string `json:"url" minLength:"1" maxLength:"512"`
+				Auth         string `json:"auth" enum:"none,bearer,oauth"`
+				Token        string `json:"token,omitempty" maxLength:"4096"`
+				ClientID     string `json:"clientId,omitempty" maxLength:"1024" doc:"For oauth: a client ID the owner got from the provider; without one Popcan introduces itself"`
+				ClientSecret string `json:"clientSecret,omitempty" maxLength:"2048"`
+				Private      bool   `json:"private,omitempty" doc:"Let the server's own address be on the home network"`
+				Reach        string `json:"reach" enum:"chat,runtime,both" doc:"chat: the owner's chats; runtime: skills that hold the need mcp:<name>; both"`
 			}
 		},
 		) (*serverOut, error) {
@@ -61,7 +99,7 @@ func Register(s *api.Server, svc *Service) {
 				return nil, err
 			}
 			b := in.Body
-			out, err := svc.Add(ctx, NewServer{Name: b.Name, URL: b.URL, Auth: b.Auth, Token: b.Token, Private: b.Private, Reach: b.Reach})
+			out, err := svc.Add(ctx, NewServer{Name: b.Name, URL: b.URL, Auth: b.Auth, Token: b.Token, ClientID: b.ClientID, ClientSecret: b.ClientSecret, Private: b.Private, Reach: b.Reach})
 			if err != nil {
 				return nil, errHTTP(err)
 			}
@@ -86,16 +124,89 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &serverOut{Body: out}, nil
 		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-server-delete", Method: http.MethodDelete, Path: "/api/v1/agent/mcp-servers/{id}", Summary: "Remove an MCP server and its token from Stash (owner only)", Tags: tags}, "settings.write"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-server-delete", Method: http.MethodDelete, Path: "/api/v1/agent/mcp-servers/{id}", Summary: "Remove an MCP server and its token from Stash, and take an OAuth sign-in back at the provider (owner only)", Tags: tags}, "settings.write"),
 		func(ctx context.Context, in *struct {
 			ID string `path:"id" maxLength:"40"`
 		},
-		) (*struct{}, error) {
+		) (*removedOut, error) {
 			if err := ownerOnly(ctx); err != nil {
 				return nil, err
 			}
-			return &struct{}{}, errHTTP(svc.Delete(ctx, in.ID))
+			left, err := svc.Delete(ctx, in.ID)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			out := &removedOut{}
+			out.Body.SignInLeftAt = left
+			return out, nil
 		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-server-sign-in", Method: http.MethodPost, Path: "/api/v1/agent/mcp-servers/{id}/sign-in", Summary: "Start an OAuth sign-in: answers the provider's address to open in this browser (the owner's panel session only)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *struct {
+			ID string `path:"id" maxLength:"40"`
+		},
+		) (*signInOut, error) {
+			r, err := panelSession(ctx)
+			if err != nil {
+				return nil, err
+			}
+			to, err := svc.BeginSignIn(ctx, in.ID, r.Session, r.Origin())
+			if err != nil {
+				return nil, signInErr(err)
+			}
+			out := &signInOut{}
+			out.Body.URL = to
+			return out, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-server-sign-in-finish", Method: http.MethodPost, Path: "/api/v1/agent/mcp-servers/sign-in/finish", Summary: "Finish an OAuth sign-in with what the provider sent the browser back with (the panel session that started it only)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *struct {
+			Body struct {
+				State string `json:"state" minLength:"1" maxLength:"128"`
+				Code  string `json:"code,omitempty" maxLength:"4096"`
+				Iss   string `json:"iss,omitempty" maxLength:"2048"`
+				Error string `json:"error,omitempty" maxLength:"128"`
+			}
+		},
+		) (*serverOut, error) {
+			r, err := panelSession(ctx)
+			if err != nil {
+				return nil, err
+			}
+			b := in.Body
+			out, err := svc.FinishSignIn(ctx, r.Session, SignInAnswer{State: b.State, Code: b.Code, Issuer: b.Iss, Error: b.Error})
+			if err != nil {
+				return nil, signInErr(err)
+			}
+			return &serverOut{Body: out}, nil
+		})
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-server-client", Method: http.MethodPut, Path: "/api/v1/agent/mcp-servers/{id}/client", Summary: "Set the OAuth client ID the owner got from the provider, or none; ends the present sign-in (owner only)", Tags: tags}, "settings.write"),
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id" maxLength:"40"`
+			Body struct {
+				ClientID     string `json:"clientId" maxLength:"1024"`
+				ClientSecret string `json:"clientSecret,omitempty" maxLength:"2048"`
+			}
+		},
+		) (*serverOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			out, err := svc.SetClient(ctx, in.ID, in.Body.ClientID, in.Body.ClientSecret)
+			if err != nil {
+				return nil, errHTTP(err)
+			}
+			return &serverOut{Body: out}, nil
+		})
+	s.Mux.HandleFunc("GET "+DocumentPath, func(w http.ResponseWriter, r *http.Request) {
+		b, ok := svc.ClientDocument(r.Context(), api.OriginOf(r))
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(b)
+	})
 	api.Register(s, api.Scoped(huma.Operation{OperationID: "mcp-server-check", Method: http.MethodPost, Path: "/api/v1/agent/mcp-servers/{id}/check", Summary: "List an MCP server's tools again; changed tools stay off until allowed (owner only)", Tags: tags}, "settings.write"),
 		func(ctx context.Context, in *struct {
 			ID string `path:"id" maxLength:"40"`

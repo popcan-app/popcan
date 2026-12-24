@@ -115,7 +115,7 @@ func externalTool(x External, o mcpclient.Offer) Tool {
 }
 
 func externalMessage(err error) string {
-	for _, known := range []error{mcpclient.ErrOff, mcpclient.ErrAddress, mcpclient.ErrURL, mcpclient.ErrReach, mcpclient.ErrAuth, mcpclient.ErrTooLarge, mcpclient.ErrAnswer, mcpclient.ErrTimeout} {
+	for _, known := range []error{mcpclient.ErrOff, mcpclient.ErrAddress, mcpclient.ErrURL, mcpclient.ErrReach, mcpclient.ErrAuth, mcpclient.ErrSignIn, mcpclient.ErrScope, mcpclient.ErrTooLarge, mcpclient.ErrAnswer, mcpclient.ErrTimeout} {
 		if errors.Is(err, known) {
 			return strings.TrimPrefix(known.Error(), "mcpclient: ")
 		}

@@ -54,6 +54,7 @@ Every story and control of label's `Pages/*` stories, mapped to the panel route 
 | panel: External agents: set up, sign in, version, hosts and notes, model, remove (not in the design, DECISIONS 152) | /agent | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
 | panel: Models by role: connection, model, where the data goes, consent for skills (not in the design) | /agent | model-roles, model-role-set, model-role-clear, settings-put | done |
 | panel: MCP servers of the owner for chats: add with a token in Stash, switch, who may use it, check now, remove, and per tool use, ask before each call, changes things and allow a new or changed tool (not in the design, DECISIONS 195) | /agent | mcp-servers, mcp-server-add, mcp-server-update, mcp-server-delete, mcp-server-check, mcp-server-tool | done |
+| panel: OAuth sign-in to an MCP server: sign in at the provider and come back, sign in again when it was refused or a tool wants more rights, a client ID of the owner (not in the design, DECISIONS 233) | /agent | mcp-server-sign-in, mcp-server-sign-in-finish, mcp-server-client | done |
 
 ## Pages/Agent data
 

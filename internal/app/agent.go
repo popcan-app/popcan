@@ -364,6 +364,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	}
 	if a.Surfaces.Stash != nil {
 		ag.MCPServers = mcpclient.New(q, stash.New(a.Surfaces.Stash), Version, now)
+		ag.MCPServers.SetNotify(a.mcpSignInNotice)
 		mcpclient.Register(a.API, ag.MCPServers)
 		ag.Box.SetExternal(ag.MCPServers)
 		ag.Skills.SetMCP(ag.MCPServers)
@@ -549,6 +550,20 @@ func (a *App) taskNotice(ctx context.Context, c toolbox.Caller, t tasks.Task, ch
 		m.TaskID = t.ID
 	}
 	_, _ = a.Surfaces.Inbox.Post(ctx, m)
+}
+
+func (a *App) mcpSignInNotice(ctx context.Context, server string, more bool) {
+	if a.Surfaces.Inbox == nil {
+		return
+	}
+	title, body := "Sign in to "+server+" again", "This MCP server no longer takes your sign-in, so its tools fail."
+	if more {
+		title, body = "Sign in to "+server+" to give it more rights", "A tool of this MCP server needs rights your sign-in did not give."
+	}
+	_, _ = a.Surfaces.Inbox.Post(ctx, inbox.Message{
+		Kind: inbox.KindInfo, Source: "system", Sender: "MCP servers", SenderKey: "system:mcp-servers",
+		Title: title, Body: body + " Open Agent, Connections, MCP servers and sign in there.",
+	})
 }
 
 const repairYes = "Repair"

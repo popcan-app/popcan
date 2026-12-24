@@ -19,13 +19,16 @@ import { useState } from "react"
 import {
   mcpServerAdd,
   mcpServerCheck,
+  mcpServerClient,
   mcpServerDelete,
   mcpServers,
+  mcpServerSignIn,
   mcpServerTool,
   mcpServerUpdate,
   type ExternalServer,
   type ExternalTool,
   type McpServerToolRequest,
+  type ServerSignIn,
 } from "../api/api.gen"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
@@ -48,8 +51,15 @@ import {
   type ServerDraft,
   type ServerReach,
 } from "./agent-mcp-servers-model"
+import { mayOpen, MCP_SIGN_IN_PATH, problemKey, returnsHere, signInStateKey } from "./mcp-sign-in-model"
 
-const errText = (err: unknown) => (err instanceof Error && err.message ? err.message : t("app.error"))
+const errText = (err: unknown) => {
+  const key = problemKey(err)
+  if (key) return t(key)
+  return err instanceof Error && err.message ? err.message : t("app.error")
+}
+
+const returnAddress = () => window.location.origin + MCP_SIGN_IN_PATH
 
 const reachOptions = () =>
   SERVER_REACHES.map((value) => ({
@@ -143,6 +153,9 @@ function AddServer({ onDone }: { onDone: () => void }) {
             onChange={(e) => set({ token: e.target.value })}
           />
         </Field>
+      )}
+      {d.auth === "oauth" && (
+        <p className="text-xs leading-normal text-muted-foreground">{t("agentp.mcpServers.oauth.addHint")}</p>
       )}
       <SettingsRow label={t("agentp.mcpServers.who")} description={t("agentp.mcpServers.whoHint")} className="px-0">
         <SettingsSelect
@@ -243,7 +256,153 @@ function ToolRow({
   )
 }
 
-function ServerCard({ server, now, onChanged }: { server: ExternalServer; now: number; onChanged: () => void }) {
+function ClientForm({ id, signIn, onDone }: { id: string; signIn: ServerSignIn; onDone: () => void }) {
+  const [clientId, setClientId] = useState(signIn.clientId ?? "")
+  const [clientSecret, setClientSecret] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const ready = clientId.trim() !== "" || clientSecret.trim() === ""
+  return (
+    <form
+      className="grid min-w-0 gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (busy || !ready) return
+        setBusy(true)
+        setError(undefined)
+        mcpServerClient({ id }, { clientId: clientId.trim(), clientSecret: clientSecret.trim() || undefined })
+          .then(onDone)
+          .catch((err: unknown) => setError(errText(err)))
+          .finally(() => setBusy(false))
+      }}
+    >
+      <Field label={t("agentp.mcpServers.oauth.client.title")}>
+        <Input
+          value={clientId}
+          maxLength={1024}
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => setClientId(e.target.value)}
+        />
+      </Field>
+      <Field
+        label={t("agentp.mcpServers.oauth.client.secret")}
+        description={t("agentp.mcpServers.oauth.client.secretHint")}
+      >
+        <Input
+          type="password"
+          value={clientSecret}
+          maxLength={2048}
+          autoComplete="off"
+          onChange={(e) => setClientSecret(e.target.value)}
+        />
+      </Field>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <Button type="submit" variant="primary" className="justify-self-end" loading={busy} disabled={busy || !ready}>
+        {t("agentp.mcpServers.oauth.client.save")}
+      </Button>
+    </form>
+  )
+}
+
+function SignInRows({
+  server,
+  signIn,
+  busy,
+  act,
+  onChanged,
+}: {
+  server: ExternalServer
+  signIn: ServerSignIn
+  busy: boolean
+  act: (p: Promise<unknown>) => void
+  onChanged: () => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const here = returnsHere(window.location)
+  const address = returnAddress()
+  const open = async () => {
+    const { url } = await mcpServerSignIn({ id: server.id })
+    if (!mayOpen(url)) throw new Error(t("agentp.mcpServers.failure.url"))
+    window.location.assign(url)
+  }
+  return (
+    <>
+      <SettingsRow
+        label={t("agentp.mcpServers.signIn")}
+        description={
+          <>
+            <span className={signIn.state === "again" || signIn.state === "scope" ? "block text-warn" : "block"}>
+              {t(signInStateKey(signIn), { address, provider: signIn.provider || server.name })}
+            </span>
+            {!here && <span className="block text-warn">{t("agentp.mcpServers.oauth.problem.panelAddress")}</span>}
+            {here && signIn.waiting && (
+              <span className="block text-warn">{t("agentp.mcpServers.oauth.refusedAddress", { address })}</span>
+            )}
+          </>
+        }
+      >
+        <Button
+          size="sm"
+          variant={signIn.state === "ok" ? "ghost" : "primary"}
+          disabled={busy || !here}
+          onClick={() => act(open())}
+        >
+          {signIn.state === "new" ? t("agentp.mcpServers.oauth.start") : t("agentp.mcpServers.oauth.again")}
+        </Button>
+      </SettingsRow>
+      <SettingsRow
+        label={t("agentp.mcpServers.oauth.client.title")}
+        description={
+          <span className="[overflow-wrap:anywhere]">
+            {!signIn.clientId
+              ? t("agentp.mcpServers.oauth.client.none")
+              : signIn.hasSecret
+                ? t("agentp.mcpServers.oauth.client.withSecret", { id: signIn.clientId })
+                : signIn.clientId}
+          </span>
+        }
+      >
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(true)}>
+          {t("agentp.mcpServers.oauth.client.set")}
+        </Button>
+      </SettingsRow>
+      <Dialog open={editing} onOpenChange={setEditing}>
+        <DialogContent
+          {...kitProps.dialogContent}
+          showClose
+          title={t("agentp.mcpServers.oauth.client.title")}
+          description={t("agentp.mcpServers.oauth.client.intro", { address })}
+        >
+          <ClientForm
+            id={server.id}
+            signIn={signIn}
+            onDone={() => {
+              setEditing(false)
+              onChanged()
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+function ServerCard({
+  server,
+  now,
+  onChanged,
+  onLeft,
+}: {
+  server: ExternalServer
+  now: number
+  onChanged: () => void
+  onLeft: (provider: string | undefined) => void
+}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const act = (p: Promise<unknown>) => {
@@ -287,10 +446,13 @@ function ServerCard({ server, now, onChanged }: { server: ExternalServer; now: n
             label={t("agentp.mcpServers.delete")}
             question={t("agentp.mcpServers.delete")}
             confirmLabel={t("common.action.remove")}
-            onConfirm={() => act(mcpServerDelete({ id: server.id }))}
+            onConfirm={() => act(mcpServerDelete({ id: server.id }).then((r) => onLeft(r.signInLeftAt)))}
           />
         </span>
       </SettingsRow>
+      {server.signIn && (
+        <SignInRows server={server} signIn={server.signIn} busy={busy} act={act} onChanged={onChanged} />
+      )}
       <SettingsRow label={t("agentp.mcpServers.enabled")}>
         <Switch
           aria-label={t("agentp.mcpServers.enabled")}
@@ -329,6 +491,7 @@ function ServerCard({ server, now, onChanged }: { server: ExternalServer; now: n
 export function McpServers() {
   const q = useQuery("mcp-servers", () => mcpServers())
   const [adding, setAdding] = useState(false)
+  const [left, setLeft] = useState<string>()
   const now = useNow(60_000)
   return (
     <section aria-labelledby="mcp-servers" className="grid min-w-0 gap-2.5">
@@ -341,8 +504,13 @@ export function McpServers() {
       ) : (
         <>
           {(q.data ?? []).map((s) => (
-            <ServerCard key={s.id} server={s} now={now} onChanged={q.reload} />
+            <ServerCard key={s.id} server={s} now={now} onChanged={q.reload} onLeft={setLeft} />
           ))}
+          {left && (
+            <p role="status" className="mx-1 text-sm text-warn">
+              {t("agentp.mcpServers.oauth.leftAt", { provider: left })}
+            </p>
+          )}
           <SettingsAction hint={q.data?.length === 0 ? t("agentp.mcpServers.empty") : undefined}>
             <Button size="sm" onClick={() => setAdding(true)}>
               <Plus aria-hidden />

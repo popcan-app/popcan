@@ -60,12 +60,13 @@ type ExternalServer struct {
 	ID        string         `json:"id"`
 	Name      string         `json:"name" doc:"Short name agents see in tool names"`
 	URL       string         `json:"url"`
-	Auth      string         `json:"auth" enum:"none,bearer"`
+	Auth      string         `json:"auth" enum:"none,bearer,oauth"`
 	Private   bool           `json:"private" doc:"The server's own address may be on the home network or this machine"`
 	Reach     string         `json:"reach" enum:"chat,runtime,both"`
 	Enabled   bool           `json:"enabled"`
 	CheckedAt int64          `json:"checkedAt" doc:"Unix seconds of the last listing that worked; 0 before the first"`
-	Error     string         `json:"error,omitempty" enum:"address,url,reach,auth,too-large,answer,timeout,failed"`
+	Error     string         `json:"error,omitempty" enum:"address,url,reach,auth,sign-in,scope,too-large,answer,timeout,failed"`
+	SignIn    *ServerSignIn  `json:"signIn,omitempty" doc:"Where the owner's sign-in stands; only for auth oauth. Tokens are never returned"`
 	Tools     []ExternalTool `json:"tools"`
 }
 
@@ -102,12 +103,14 @@ type RuntimeTool struct {
 }
 
 type NewServer struct {
-	Name    string
-	URL     string
-	Auth    string
-	Token   string
-	Private bool
-	Reach   string
+	Name         string
+	URL          string
+	Auth         string
+	Token        string
+	ClientID     string
+	ClientSecret string
+	Private      bool
+	Reach        string
 }
 
 type ServerPatch struct {
@@ -130,8 +133,12 @@ type Service struct {
 	client  *Client
 	now     func() time.Time
 
+	notify func(ctx context.Context, server string, more bool)
+
 	mu       sync.RWMutex
 	offers   []Offer
+	pending  map[string]pending
+	gates    map[string]chan struct{}
 	checking sync.Mutex
 }
 
@@ -139,7 +146,7 @@ func New(q *db.Queries, s secrets.Store, version string, now func() time.Time) *
 	if now == nil {
 		now = time.Now
 	}
-	return &Service{q: q, secrets: s, client: &Client{Version: version}, now: now}
+	return &Service{q: q, secrets: s, client: &Client{Version: version}, now: now, pending: map[string]pending{}, gates: map[string]chan struct{}{}}
 }
 
 func b2i(b bool) int64 {
@@ -159,7 +166,7 @@ func state(t db.McpServerTool) string {
 	return StateChanged
 }
 
-var errCodes = map[error]string{ErrAddress: "address", ErrURL: "url", ErrReach: "reach", ErrAuth: "auth", ErrTooLarge: "too-large", ErrAnswer: "answer", ErrTimeout: "timeout"}
+var errCodes = map[error]string{ErrAddress: "address", ErrURL: "url", ErrReach: "reach", ErrAuth: "auth", ErrSignIn: "sign-in", ErrScope: "scope", ErrTooLarge: "too-large", ErrAnswer: "answer", ErrTimeout: "timeout"}
 
 func errCode(err error) string {
 	for e, code := range errCodes {
@@ -176,19 +183,23 @@ func (s *Service) offered(server, tool string) bool {
 	return slices.ContainsFunc(s.offers, func(o Offer) bool { return o.Server == server && o.Tool == tool })
 }
 
-func (s *Service) toServer(r db.McpServer, tools []db.McpServerTool) ExternalServer {
+func (s *Service) toServer(ctx context.Context, r db.McpServer, tools []db.McpServerTool) (ExternalServer, error) {
+	in, err := s.signInOf(ctx, r)
+	if err != nil {
+		return ExternalServer{}, err
+	}
 	code := r.Error
 	if code != "" && !slices.Contains(slices.Collect(maps.Values(errCodes)), code) {
 		code = "failed"
 	}
-	out := ExternalServer{ID: r.ID, Name: r.Name, URL: r.Url, Auth: r.Auth, Private: r.Private != 0, Reach: r.Reach, Enabled: r.Enabled != 0, CheckedAt: r.CheckedAt, Error: code, Tools: []ExternalTool{}}
+	out := ExternalServer{ID: r.ID, Name: r.Name, URL: r.Url, Auth: r.Auth, Private: r.Private != 0, Reach: r.Reach, Enabled: r.Enabled != 0, CheckedAt: r.CheckedAt, Error: code, SignIn: in, Tools: []ExternalTool{}}
 	for _, t := range tools {
 		out.Tools = append(out.Tools, ExternalTool{
 			Name: t.Name, Title: t.Title, Description: t.Description, Schema: json.RawMessage(t.Schema), Hash: t.Hash, Enabled: t.Enabled != 0,
 			Mutates: t.Mutates != 0, Ask: t.Ask != 0, State: state(t), Offered: s.offered(r.Name, t.Name),
 		})
 	}
-	return out
+	return out, nil
 }
 
 func (s *Service) List(ctx context.Context) ([]ExternalServer, error) {
@@ -202,7 +213,11 @@ func (s *Service) List(ctx context.Context) ([]ExternalServer, error) {
 		if err != nil {
 			return nil, ErrStorage
 		}
-		out = append(out, s.toServer(r, tools))
+		one, err := s.toServer(ctx, r, tools)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, one)
 	}
 	return out, nil
 }
@@ -219,7 +234,7 @@ func (s *Service) Get(ctx context.Context, id string) (ExternalServer, error) {
 	if err != nil {
 		return ExternalServer{}, ErrStorage
 	}
-	return s.toServer(r, tools), nil
+	return s.toServer(ctx, r, tools)
 }
 
 func validReach(r string) bool {
@@ -239,6 +254,11 @@ func (s *Service) Add(ctx context.Context, in NewServer) (ExternalServer, error)
 		in.Token = ""
 	case AuthBearer:
 		if in.Token == "" || len(in.Token) > MaxToken {
+			return ExternalServer{}, ErrInvalid
+		}
+	case AuthOAuth:
+		in.Token, in.ClientID, in.ClientSecret = "", strings.TrimSpace(in.ClientID), strings.TrimSpace(in.ClientSecret)
+		if !validClient(in.ClientID, in.ClientSecret) {
 			return ExternalServer{}, ErrInvalid
 		}
 	default:
@@ -267,6 +287,13 @@ func (s *Service) Add(ctx context.Context, in NewServer) (ExternalServer, error)
 			_ = s.secrets.Delete(ctx, secret)
 		}
 		return ExternalServer{}, ErrStorage
+	}
+	if in.Auth == AuthOAuth {
+		if err := s.setClient(ctx, id, in.ClientID, in.ClientSecret); err != nil {
+			_ = s.q.DeleteMCPServer(ctx, id)
+			return ExternalServer{}, err
+		}
+		return s.Get(ctx, id)
 	}
 	_ = s.check(ctx, id, true)
 	return s.Get(ctx, id)
@@ -302,22 +329,36 @@ func (s *Service) Update(ctx context.Context, id string, p ServerPatch) (Externa
 	return s.Get(ctx, id)
 }
 
-func (s *Service) Delete(ctx context.Context, id string) error {
+// Delete removes a server and what Stash holds for it. left names the provider when an OAuth sign-in may still be
+// good there: it offers no revocation, or did not confirm it.
+func (s *Service) Delete(ctx context.Context, id string) (left string, err error) {
+	release, err := s.hold(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	r, err := s.q.GetMCPServer(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
+		return "", ErrNotFound
 	}
 	if err != nil {
-		return ErrStorage
+		return "", ErrStorage
+	}
+	end := func() string { return "" }
+	if r.Auth == AuthOAuth {
+		if end, err = s.ending(ctx, r); err != nil {
+			return "", err
+		}
 	}
 	if err := s.q.DeleteMCPServer(ctx, id); err != nil {
-		return ErrStorage
+		return "", ErrStorage
 	}
 	if r.SecretID != "" {
 		_ = s.secrets.Delete(ctx, r.SecretID)
 	}
+	s.forget(id)
 	s.reload(ctx)
-	return nil
+	return end(), nil
 }
 
 func (s *Service) SetTool(ctx context.Context, id, name string, p ToolPatch) (ExternalServer, error) {
@@ -354,7 +395,13 @@ func (s *Service) SetTool(ctx context.Context, id, name string, p ToolPatch) (Ex
 
 func (s *Service) endpoint(ctx context.Context, r db.McpServer) (Endpoint, error) {
 	e := Endpoint{URL: r.Url, Private: r.Private != 0}
-	if r.SecretID != "" {
+	if r.Auth == AuthOAuth {
+		token, err := s.access(ctx, r, "")
+		if err != nil {
+			return Endpoint{}, err
+		}
+		e.Token = token
+	} else if r.SecretID != "" {
 		v, err := s.secrets.Value(ctx, r.SecretID, "mcp server "+r.Name)
 		if err != nil {
 			return Endpoint{}, ErrAuth
@@ -379,11 +426,11 @@ func (s *Service) check(ctx context.Context, id string, adding bool) error {
 	if err != nil {
 		return ErrStorage
 	}
-	e, err := s.endpoint(ctx, r)
 	var tools []Tool
-	if err == nil {
+	err = s.with(ctx, r, func(e Endpoint) (err error) {
 		tools, err = s.client.List(ctx, e)
-	}
+		return err
+	})
 	if err != nil {
 		_ = s.q.SetMCPServerCheck(ctx, db.SetMCPServerCheckParams{CheckedAt: r.CheckedAt, Error: errCode(err), ID: id})
 		return err
@@ -494,11 +541,15 @@ func (s *Service) Call(ctx context.Context, server, tool string, args json.RawMe
 	if i < 0 || rows[i].Enabled == 0 {
 		return "", ErrOff
 	}
-	e, err := s.endpoint(ctx, rows[i])
-	if err != nil {
-		return "", err
-	}
-	return s.client.Call(ctx, e, tool, args)
+	return s.call(ctx, rows[i], tool, args)
+}
+
+func (s *Service) call(ctx context.Context, r db.McpServer, tool string, args json.RawMessage) (text string, err error) {
+	err = s.with(ctx, r, func(e Endpoint) (err error) {
+		text, err = s.client.Call(ctx, e, tool, args)
+		return err
+	})
+	return text, err
 }
 
 func runtimeReach(r db.McpServer) bool {
@@ -579,9 +630,5 @@ func (s *Service) CallRuntime(ctx context.Context, server, tool string, args jso
 	if t.Ask && !c.Asked {
 		return "", ErrAsks
 	}
-	e, err := s.endpoint(ctx, r)
-	if err != nil {
-		return "", err
-	}
-	return s.client.Call(ctx, e, tool, args)
+	return s.call(ctx, r, tool, args)
 }

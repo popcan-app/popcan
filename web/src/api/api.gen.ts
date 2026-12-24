@@ -2192,17 +2192,19 @@ export type ExternalAgent = {
 }
 
 export type ExternalServer = {
-  auth: "none" | "bearer"
+  auth: "none" | "bearer" | "oauth"
   /** Unix seconds of the last listing that worked; 0 before the first */
   checkedAt: number
   enabled: boolean
-  error?: "address" | "url" | "reach" | "auth" | "too-large" | "answer" | "timeout" | "failed"
+  error?: "address" | "url" | "reach" | "auth" | "sign-in" | "scope" | "too-large" | "answer" | "timeout" | "failed"
   id: string
   /** Short name agents see in tool names */
   name: string
   /** The server's own address may be on the home network or this machine */
   private: boolean
   reach: "chat" | "runtime" | "both"
+  /** Where the owner's sign-in stands; only for auth oauth. Tokens are never returned */
+  signIn?: ServerSignIn
   tools: ExternalTool[]
   url: string
 }
@@ -3392,7 +3394,10 @@ export type MailServerFolderList = {
 }
 
 export type McpServerAddRequest = {
-  auth: "none" | "bearer"
+  auth: "none" | "bearer" | "oauth"
+  /** For oauth: a client ID the owner got from the provider; without one Popcan introduces itself */
+  clientId?: string
+  clientSecret?: string
   name: string
   /** Let the server's own address be on the home network */
   private?: boolean
@@ -3400,6 +3405,18 @@ export type McpServerAddRequest = {
   reach: "chat" | "runtime" | "both"
   token?: string
   url: string
+}
+
+export type McpServerClientRequest = {
+  clientId: string
+  clientSecret?: string
+}
+
+export type McpServerSignInFinishRequest = {
+  code?: string
+  error?: string
+  iss?: string
+  state: string
 }
 
 export type McpServerToolRequest = {
@@ -4048,6 +4065,11 @@ export type RemoteStatus = {
   lastPushedAt: number
 }
 
+export type RemovedOutBody = {
+  /** Host of a provider that did not confirm the end of the sign-in; the owner ends it there */
+  signInLeftAt?: string
+}
+
 export type RenderedView = {
   /** Taps of what it drew whose function needs words, a picture or a choice first, which a tap cannot give */
   advice?: ViewAdvice[]
@@ -4303,6 +4325,19 @@ export type SendWaiting = {
   limit: AskLimit
 }
 
+export type ServerSignIn = {
+  /** The client ID the owner typed in */
+  clientId?: string
+  /** The owner typed in a client secret too; it is never returned */
+  hasSecret?: boolean
+  /** Host of the service the owner signed in at */
+  provider?: string
+  /** new: not signed in yet; again: the sign-in was refused and tools fail until the owner signs in; scope: signed in, but a tool wants more rights */
+  state: "new" | "ok" | "again" | "scope"
+  /** The owner was sent to the provider and has not come back yet */
+  waiting?: boolean
+}
+
 export type ServerStats = {
   available: boolean
   cpu: number[]
@@ -4402,6 +4437,10 @@ export type SignIn = {
 export type SignInField = {
   kind: "login" | "password" | "code" | "secret"
   name: string
+}
+
+export type SignInOutBody = {
+  url: string
 }
 
 export type SignInView = {
@@ -7341,7 +7380,7 @@ export function mailSend(body: MailSendInput, options?: RequestOptions): Promise
   return request<MailMessage>("POST", `/api/v1/mail/send`, undefined, body, options)
 }
 
-/** Add an MCP server over streamable HTTP; its token goes to Stash (owner only) */
+/** Add an MCP server over streamable HTTP; its token goes to Stash; with auth oauth the owner signs in next, through mcp-server-sign-in (owner only) */
 export function mcpServerAdd(body: McpServerAddRequest, options?: RequestOptions): Promise<ExternalServer> {
   return request<ExternalServer>("POST", `/api/v1/agent/mcp-servers`, undefined, body, options)
 }
@@ -7351,9 +7390,24 @@ export function mcpServerCheck(params: { id: string }, options?: RequestOptions)
   return request<ExternalServer>("POST", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}/check`, undefined, undefined, options)
 }
 
-/** Remove an MCP server and its token from Stash (owner only) */
-export function mcpServerDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+/** Set the OAuth client ID the owner got from the provider, or none; ends the present sign-in (owner only) */
+export function mcpServerClient(params: { id: string }, body: McpServerClientRequest, options?: RequestOptions): Promise<ExternalServer> {
+  return request<ExternalServer>("PUT", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}/client`, undefined, body, options)
+}
+
+/** Remove an MCP server and its token from Stash, and take an OAuth sign-in back at the provider (owner only) */
+export function mcpServerDelete(params: { id: string }, options?: RequestOptions): Promise<RemovedOutBody> {
+  return request<RemovedOutBody>("DELETE", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Start an OAuth sign-in: answers the provider's address to open in this browser (the owner's panel session only) */
+export function mcpServerSignIn(params: { id: string }, options?: RequestOptions): Promise<SignInOutBody> {
+  return request<SignInOutBody>("POST", `/api/v1/agent/mcp-servers/${encodeURIComponent(String(params.id))}/sign-in`, undefined, undefined, options)
+}
+
+/** Finish an OAuth sign-in with what the provider sent the browser back with (the panel session that started it only) */
+export function mcpServerSignInFinish(body: McpServerSignInFinishRequest, options?: RequestOptions): Promise<ExternalServer> {
+  return request<ExternalServer>("POST", `/api/v1/agent/mcp-servers/sign-in/finish`, undefined, body, options)
 }
 
 /** Allow a tool as it is now, switch it, mark it as changing things, or ask before each call (owner only) */

@@ -40,3 +40,31 @@ DELETE FROM mcp_server_tools WHERE server_id = ? AND name = ?;
 
 -- name: SetMCPServerTool :exec
 UPDATE mcp_server_tools SET enabled = ?, mutates = ?, ask = ?, approved_hash = ? WHERE server_id = ? AND name = ?;
+
+-- name: SetMCPServerSecret :execrows
+UPDATE mcp_servers SET secret_id = ? WHERE id = ?;
+
+-- name: GetMCPServerOAuth :one
+SELECT * FROM mcp_server_oauth WHERE server_id = ?;
+
+-- name: ListMCPServerOAuth :many
+SELECT * FROM mcp_server_oauth;
+
+-- name: PutMCPServerOAuth :exec
+INSERT INTO mcp_server_oauth (server_id, state, client_kind, client_id, client_method, client_issuer, client_redirect, client_expires, issuer, token_url, revoke_url, resource, scope, wanted, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (server_id) DO UPDATE SET
+  state = excluded.state,
+  client_kind = excluded.client_kind,
+  client_id = excluded.client_id,
+  client_method = excluded.client_method,
+  client_issuer = excluded.client_issuer,
+  client_redirect = excluded.client_redirect,
+  client_expires = excluded.client_expires,
+  issuer = excluded.issuer,
+  token_url = excluded.token_url,
+  revoke_url = excluded.revoke_url,
+  resource = excluded.resource,
+  scope = excluded.scope,
+  wanted = excluded.wanted,
+  expires_at = excluded.expires_at;

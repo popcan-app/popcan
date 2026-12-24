@@ -210,7 +210,7 @@ func TestReachAndSwitch(t *testing.T) {
 	if _, err := svc.Update(ctx, s.ID, mcpclient.ServerPatch{Enabled: new(false)}); err != nil || len(svc.Offers()) != 0 {
 		t.Fatal("a switched-off server is offered", err)
 	}
-	if err := svc.Delete(ctx, s.ID); err != nil {
+	if _, err := svc.Delete(ctx, s.ID); err != nil {
 		t.Fatal(err)
 	}
 	if l, _ := svc.List(ctx); len(l) != 0 {
@@ -303,7 +303,7 @@ func TestLimits(t *testing.T) {
 		{Name: "far-too-long-name", URL: "https://example.com", Auth: mcpclient.AuthNone, Reach: mcpclient.ReachChat},
 		{Name: "x_y", URL: "https://example.com", Auth: mcpclient.AuthNone, Reach: mcpclient.ReachChat},
 		{Name: "ok", URL: "https://example.com", Auth: mcpclient.AuthBearer, Reach: mcpclient.ReachChat},
-		{Name: "ok", URL: "https://example.com", Auth: "oauth", Reach: mcpclient.ReachChat},
+		{Name: "ok", URL: "https://example.com", Auth: "magic", Reach: mcpclient.ReachChat},
 		{Name: "ok", URL: "https://example.com", Auth: mcpclient.AuthNone, Reach: "everywhere"},
 	} {
 		if _, err := svc.Add(ctx, bad); !errors.Is(err, mcpclient.ErrInvalid) {

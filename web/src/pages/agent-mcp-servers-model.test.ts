@@ -56,6 +56,7 @@ describe("MCP servers", () => {
     expect(draftOk(d)).toBe(true)
     expect(draftOk({ ...d, auth: "bearer" })).toBe(false)
     expect(draftOk({ ...d, auth: "bearer", token: "t" })).toBe(true)
+    expect(draftOk({ ...d, auth: "oauth" })).toBe(true)
   })
 
   test("says what a server needs", () => {
@@ -68,6 +69,7 @@ describe("MCP servers", () => {
 
   test("names every failure with a string of its own", () => {
     expect(failureKey("auth")).toBe("agentp.mcpServers.failure.auth")
+    expect(failureKey("sign-in")).toBe("agentp.mcpServers.failure.signIn")
     expect(failureKey("too-large")).toBe("agentp.mcpServers.failure.tooLarge")
     expect(failureKey(undefined)).toBe("agentp.mcpServers.failure.failed")
   })

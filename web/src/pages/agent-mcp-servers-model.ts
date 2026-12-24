@@ -3,7 +3,7 @@ import type { ExternalServer, ExternalTool } from "../api/api.gen"
 export type ServerAuth = ExternalServer["auth"]
 export type ServerReach = ExternalServer["reach"]
 
-export const SERVER_AUTHS: readonly ServerAuth[] = ["none", "bearer"]
+export const SERVER_AUTHS: readonly ServerAuth[] = ["none", "bearer", "oauth"]
 export const SERVER_REACHES: readonly ServerReach[] = ["chat", "runtime", "both"]
 
 export interface ServerDraft {
@@ -42,7 +42,7 @@ export function serverUrlOk(raw: string, home: boolean): boolean {
 }
 
 export function draftOk(d: ServerDraft): boolean {
-  return serverNameOk(d.name) && serverUrlOk(d.url, d.private) && (d.auth === "none" || d.token.length > 0)
+  return serverNameOk(d.name) && serverUrlOk(d.url, d.private) && (d.auth !== "bearer" || d.token.length > 0)
 }
 
 export type ServerStatus = "off" | "never" | "error" | "waiting" | "ok"
@@ -67,6 +67,8 @@ const FAILURES = {
   url: "url",
   reach: "reach",
   auth: "auth",
+  "sign-in": "signIn",
+  scope: "scope",
   "too-large": "tooLarge",
   answer: "answer",
   timeout: "timeout",
@@ -75,7 +77,11 @@ const FAILURES = {
 
 type Failure = (typeof FAILURES)[keyof typeof FAILURES]
 
-export function failureKey(code: ExternalServer["error"]): `agentp.mcpServers.failure.${Failure}` {
+export type FailureKey = `agentp.mcpServers.failure.${Failure}`
+
+export const isFailure = (code: string): code is keyof typeof FAILURES => Object.hasOwn(FAILURES, code)
+
+export function failureKey(code: ExternalServer["error"]): FailureKey {
   return `agentp.mcpServers.failure.${code ? FAILURES[code] : "failed"}`
 }
 

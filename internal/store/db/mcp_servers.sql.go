@@ -67,6 +67,33 @@ func (q *Queries) GetMCPServer(ctx context.Context, id string) (McpServer, error
 	return i, err
 }
 
+const getMCPServerOAuth = `-- name: GetMCPServerOAuth :one
+SELECT server_id, state, client_kind, client_id, client_method, client_issuer, client_redirect, client_expires, issuer, token_url, revoke_url, resource, scope, wanted, expires_at FROM mcp_server_oauth WHERE server_id = ?
+`
+
+func (q *Queries) GetMCPServerOAuth(ctx context.Context, serverID string) (McpServerOauth, error) {
+	row := q.db.QueryRowContext(ctx, getMCPServerOAuth, serverID)
+	var i McpServerOauth
+	err := row.Scan(
+		&i.ServerID,
+		&i.State,
+		&i.ClientKind,
+		&i.ClientID,
+		&i.ClientMethod,
+		&i.ClientIssuer,
+		&i.ClientRedirect,
+		&i.ClientExpires,
+		&i.Issuer,
+		&i.TokenUrl,
+		&i.RevokeUrl,
+		&i.Resource,
+		&i.Scope,
+		&i.Wanted,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const insertMCPServer = `-- name: InsertMCPServer :exec
 INSERT INTO mcp_servers (id, name, url, auth, secret_id, private, reach, enabled, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -125,6 +152,49 @@ func (q *Queries) ListAllMCPServerTools(ctx context.Context) ([]McpServerTool, e
 			&i.Mutates,
 			&i.Ask,
 			&i.Title,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMCPServerOAuth = `-- name: ListMCPServerOAuth :many
+SELECT server_id, state, client_kind, client_id, client_method, client_issuer, client_redirect, client_expires, issuer, token_url, revoke_url, resource, scope, wanted, expires_at FROM mcp_server_oauth
+`
+
+func (q *Queries) ListMCPServerOAuth(ctx context.Context) ([]McpServerOauth, error) {
+	rows, err := q.db.QueryContext(ctx, listMCPServerOAuth)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []McpServerOauth{}
+	for rows.Next() {
+		var i McpServerOauth
+		if err := rows.Scan(
+			&i.ServerID,
+			&i.State,
+			&i.ClientKind,
+			&i.ClientID,
+			&i.ClientMethod,
+			&i.ClientIssuer,
+			&i.ClientRedirect,
+			&i.ClientExpires,
+			&i.Issuer,
+			&i.TokenUrl,
+			&i.RevokeUrl,
+			&i.Resource,
+			&i.Scope,
+			&i.Wanted,
+			&i.ExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -217,6 +287,65 @@ func (q *Queries) ListMCPServers(ctx context.Context) ([]McpServer, error) {
 	return items, nil
 }
 
+const putMCPServerOAuth = `-- name: PutMCPServerOAuth :exec
+INSERT INTO mcp_server_oauth (server_id, state, client_kind, client_id, client_method, client_issuer, client_redirect, client_expires, issuer, token_url, revoke_url, resource, scope, wanted, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (server_id) DO UPDATE SET
+  state = excluded.state,
+  client_kind = excluded.client_kind,
+  client_id = excluded.client_id,
+  client_method = excluded.client_method,
+  client_issuer = excluded.client_issuer,
+  client_redirect = excluded.client_redirect,
+  client_expires = excluded.client_expires,
+  issuer = excluded.issuer,
+  token_url = excluded.token_url,
+  revoke_url = excluded.revoke_url,
+  resource = excluded.resource,
+  scope = excluded.scope,
+  wanted = excluded.wanted,
+  expires_at = excluded.expires_at
+`
+
+type PutMCPServerOAuthParams struct {
+	ServerID       string
+	State          string
+	ClientKind     string
+	ClientID       string
+	ClientMethod   string
+	ClientIssuer   string
+	ClientRedirect string
+	ClientExpires  int64
+	Issuer         string
+	TokenUrl       string
+	RevokeUrl      string
+	Resource       string
+	Scope          string
+	Wanted         string
+	ExpiresAt      int64
+}
+
+func (q *Queries) PutMCPServerOAuth(ctx context.Context, arg PutMCPServerOAuthParams) error {
+	_, err := q.db.ExecContext(ctx, putMCPServerOAuth,
+		arg.ServerID,
+		arg.State,
+		arg.ClientKind,
+		arg.ClientID,
+		arg.ClientMethod,
+		arg.ClientIssuer,
+		arg.ClientRedirect,
+		arg.ClientExpires,
+		arg.Issuer,
+		arg.TokenUrl,
+		arg.RevokeUrl,
+		arg.Resource,
+		arg.Scope,
+		arg.Wanted,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const setMCPServerCheck = `-- name: SetMCPServerCheck :exec
 UPDATE mcp_servers SET checked_at = ?, error = ? WHERE id = ?
 `
@@ -230,6 +359,23 @@ type SetMCPServerCheckParams struct {
 func (q *Queries) SetMCPServerCheck(ctx context.Context, arg SetMCPServerCheckParams) error {
 	_, err := q.db.ExecContext(ctx, setMCPServerCheck, arg.CheckedAt, arg.Error, arg.ID)
 	return err
+}
+
+const setMCPServerSecret = `-- name: SetMCPServerSecret :execrows
+UPDATE mcp_servers SET secret_id = ? WHERE id = ?
+`
+
+type SetMCPServerSecretParams struct {
+	SecretID string
+	ID       string
+}
+
+func (q *Queries) SetMCPServerSecret(ctx context.Context, arg SetMCPServerSecretParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setMCPServerSecret, arg.SecretID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setMCPServerTool = `-- name: SetMCPServerTool :exec

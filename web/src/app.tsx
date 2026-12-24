@@ -9,6 +9,7 @@ import { tokenOf } from "./lib/help-link"
 import { movedTo } from "./lib/moved"
 import { match, navigate, useLocation } from "./lib/router"
 import { useQuery } from "./lib/use-query"
+import { MCP_SIGN_IN_PATH } from "./pages/mcp-sign-in-model"
 import { ROUTES } from "./routes"
 import { SessionEndWarning } from "./shell/session-end"
 import { AlertsLayer } from "./shell/alerts"
@@ -17,6 +18,7 @@ import { PhoneProvider } from "./shell/phone"
 import { StatusProvider } from "./shell/status"
 
 const HelperPage = lazy(() => import("./pages/helper"))
+const McpSignInPage = lazy(() => import("./pages/mcp-sign-in"))
 
 function Loading() {
   return (
@@ -97,6 +99,12 @@ export function App() {
       <main>
         <AgreementsGate overview={agreements.data} onDone={agreements.reload} />
       </main>
+    )
+  if (path === MCP_SIGN_IN_PATH)
+    return (
+      <Suspense fallback={<Loading />}>
+        <McpSignInPage />
+      </Suspense>
     )
   return (
     <StatusProvider>

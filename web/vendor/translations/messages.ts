@@ -555,6 +555,7 @@ export type MessageKey =
   | "agentp.mcpServers.add"
   | "agentp.mcpServers.auth.bearer"
   | "agentp.mcpServers.auth.none"
+  | "agentp.mcpServers.auth.oauth"
   | "agentp.mcpServers.check"
   | "agentp.mcpServers.checked"
   | "agentp.mcpServers.delete"
@@ -566,6 +567,8 @@ export type MessageKey =
   | "agentp.mcpServers.failure.auth"
   | "agentp.mcpServers.failure.failed"
   | "agentp.mcpServers.failure.reach"
+  | "agentp.mcpServers.failure.scope"
+  | "agentp.mcpServers.failure.signIn"
   | "agentp.mcpServers.failure.timeout"
   | "agentp.mcpServers.failure.tooLarge"
   | "agentp.mcpServers.failure.url"
@@ -574,6 +577,38 @@ export type MessageKey =
   | "agentp.mcpServers.nameHint"
   | "agentp.mcpServers.neverChecked"
   | "agentp.mcpServers.noTools"
+  | "agentp.mcpServers.oauth.addHint"
+  | "agentp.mcpServers.oauth.again"
+  | "agentp.mcpServers.oauth.back"
+  | "agentp.mcpServers.oauth.client.intro"
+  | "agentp.mcpServers.oauth.client.none"
+  | "agentp.mcpServers.oauth.client.save"
+  | "agentp.mcpServers.oauth.client.secret"
+  | "agentp.mcpServers.oauth.client.secretHint"
+  | "agentp.mcpServers.oauth.client.set"
+  | "agentp.mcpServers.oauth.client.title"
+  | "agentp.mcpServers.oauth.client.withSecret"
+  | "agentp.mcpServers.oauth.failed"
+  | "agentp.mcpServers.oauth.finishing"
+  | "agentp.mcpServers.oauth.leftAt"
+  | "agentp.mcpServers.oauth.problem.client"
+  | "agentp.mcpServers.oauth.problem.denied"
+  | "agentp.mcpServers.oauth.problem.issuer"
+  | "agentp.mcpServers.oauth.problem.issuerChanged"
+  | "agentp.mcpServers.oauth.problem.metadata"
+  | "agentp.mcpServers.oauth.problem.mixUp"
+  | "agentp.mcpServers.oauth.problem.panelAddress"
+  | "agentp.mcpServers.oauth.problem.pkce"
+  | "agentp.mcpServers.oauth.problem.redirect"
+  | "agentp.mcpServers.oauth.problem.refused"
+  | "agentp.mcpServers.oauth.problem.register"
+  | "agentp.mcpServers.oauth.problem.state"
+  | "agentp.mcpServers.oauth.refusedAddress"
+  | "agentp.mcpServers.oauth.start"
+  | "agentp.mcpServers.oauth.state.again"
+  | "agentp.mcpServers.oauth.state.new"
+  | "agentp.mcpServers.oauth.state.ok"
+  | "agentp.mcpServers.oauth.state.scope"
   | "agentp.mcpServers.private"
   | "agentp.mcpServers.privateHint"
   | "agentp.mcpServers.reach.both"
@@ -7149,6 +7184,14 @@ export interface MessageArgs {
   "agentp.ext.via": { vendor: string | number }
   "agentp.mcpServers.checked": { time: string | number }
   "agentp.mcpServers.error": { error: string | number }
+  "agentp.mcpServers.oauth.client.intro": { address: string | number }
+  "agentp.mcpServers.oauth.client.withSecret": { id: string | number }
+  "agentp.mcpServers.oauth.leftAt": { provider: string | number }
+  "agentp.mcpServers.oauth.refusedAddress": { address: string | number }
+  "agentp.mcpServers.oauth.state.again": { provider: string | number }
+  "agentp.mcpServers.oauth.state.new": { address: string | number }
+  "agentp.mcpServers.oauth.state.ok": { provider: string | number }
+  "agentp.mcpServers.oauth.state.scope": { provider: string | number }
   "agentp.mcpServers.tools": { count: number }
   "agentp.problem.external": { name: string | number }
   "agentp.role.changeTitle": { role: string | number }

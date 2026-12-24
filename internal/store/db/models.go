@@ -752,6 +752,24 @@ type McpServer struct {
 	UpdatedAt int64
 }
 
+type McpServerOauth struct {
+	ServerID       string
+	State          string
+	ClientKind     string
+	ClientID       string
+	ClientMethod   string
+	ClientIssuer   string
+	ClientRedirect string
+	ClientExpires  int64
+	Issuer         string
+	TokenUrl       string
+	RevokeUrl      string
+	Resource       string
+	Scope          string
+	Wanted         string
+	ExpiresAt      int64
+}
+
 type McpServerTool struct {
 	ServerID     string
 	Name         string
