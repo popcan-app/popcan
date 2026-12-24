@@ -91,6 +91,8 @@ type Manager struct {
 	wake     *wakeState
 	ensureMu sync.Mutex
 	resumed  atomic.Bool
+	// unchecked is true after a failed check of the boot, which resume reads and writes under the phone's lock.
+	unchecked bool
 }
 
 func New(o Options) *Manager {
@@ -587,6 +589,11 @@ func (m *Manager) Run(ctx context.Context) {
 }
 
 func (m *Manager) resume(ctx context.Context) bool {
+	mu := m.op(PhoneID)
+	if !mu.TryLock() {
+		return false
+	}
+	defer mu.Unlock()
 	r, err := m.EnsurePhone(ctx)
 	if err != nil {
 		return false
@@ -605,7 +612,18 @@ func (m *Manager) resume(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	if d.State != devices.Stopped && m.stale(ctx) {
+	stale := false
+	if d.State != devices.Stopped {
+		if stale, err = m.stale(ctx); err != nil {
+			if !m.unchecked {
+				m.log.Warn("could not check whether the phone was made for this boot of the host; asking again", "device", PhoneID)
+			}
+			m.unchecked = true
+			return false
+		}
+	}
+	m.unchecked = false
+	if stale {
 		m.log.Info("the phone was made for another boot of the host and starts again", "device", PhoneID)
 		if err := m.p.Stop(ctx, PhoneID); err != nil {
 			m.log.Warn("device did not stop", "device", PhoneID)
@@ -621,13 +639,12 @@ func (m *Manager) resume(ctx context.Context) bool {
 	return true
 }
 
-func (m *Manager) stale(ctx context.Context) bool {
+func (m *Manager) stale(ctx context.Context) (bool, error) {
 	p, ok := m.p.(devices.StaleReader)
 	if !ok {
-		return false
+		return false, nil
 	}
-	stale, err := p.Stale(ctx, PhoneID)
-	return err == nil && stale
+	return p.Stale(ctx, PhoneID)
 }
 
 func (m *Manager) reconcile(ctx context.Context) {
