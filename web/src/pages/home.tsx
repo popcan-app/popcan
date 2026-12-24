@@ -82,6 +82,7 @@ import { layoutOf, moveWidget } from "../lib/home-layout"
 import { navigate } from "../lib/router"
 import { useHideInBackground } from "../lib/use-hiding"
 import { useNow } from "../lib/use-now"
+import { Loaded } from "../lib/loaded"
 import { useQuery } from "../lib/use-query"
 import { blockIndex, hasTimer, readSecret } from "../lib/widget-face"
 import { ViewsWeatherCredit } from "../lib/weather-credit"
@@ -485,9 +486,8 @@ function Summary() {
   )
 }
 
-function NeedsYou() {
+export function NeedsYou() {
   const q = useQuery("home-needs", () => inboxList({ filter: "needs", limit: 5 }), 15_000)
-  const items = q.data?.items ?? []
   const count = q.data?.counts.needs ?? 0
   return (
     <WidgetCard
@@ -514,28 +514,32 @@ function NeedsYou() {
       }
       className="gap-1.5"
     >
-      {items.length === 0 ? (
-        <p className="mt-1 text-sm text-muted-foreground">{t("home.needs.none")}</p>
-      ) : (
-        <ul className="-mx-1.5 mt-1 grid min-w-0 gap-1">
-          {items.map((i) => {
-            const look = needsLook(i)
-            const Icon = NEEDS_ICONS[look.icon]
-            return (
-              <li key={i.id} className="min-w-0">
-                <NeedsYouItem
-                  tone={look.tone}
-                  icon={<Icon />}
-                  title={i.title}
-                  from={<bdi>{i.sender}</bdi>}
-                  time={clock(i.createdAt)}
-                  onClick={() => navigate(`/inbox/${encodeURIComponent(i.id)}`)}
-                />
-              </li>
-            )
-          })}
-        </ul>
-      )}
+      <Loaded q={q}>
+        {({ items }) =>
+          items.length === 0 ? (
+            <p className="mt-1 text-sm text-muted-foreground">{t("home.needs.none")}</p>
+          ) : (
+            <ul className="-mx-1.5 mt-1 grid min-w-0 gap-1">
+              {items.map((i) => {
+                const look = needsLook(i)
+                const Icon = NEEDS_ICONS[look.icon]
+                return (
+                  <li key={i.id} className="min-w-0">
+                    <NeedsYouItem
+                      tone={look.tone}
+                      icon={<Icon />}
+                      title={i.title}
+                      from={<bdi>{i.sender}</bdi>}
+                      time={clock(i.createdAt)}
+                      onClick={() => navigate(`/inbox/${encodeURIComponent(i.id)}`)}
+                    />
+                  </li>
+                )
+              })}
+            </ul>
+          )
+        }
+      </Loaded>
     </WidgetCard>
   )
 }
@@ -590,7 +594,7 @@ function Server() {
   )
 }
 
-function Today({ now }: { now: number }) {
+export function Today({ now }: { now: number }) {
   const start = dayStart(dayOf(now, zone), zone)
   const from = Math.floor(start / 1000)
   const q = useQuery(`home-today-${from}`, () => calendarRange({ from, to: from + 86_400 }), 60_000)
@@ -617,15 +621,19 @@ function Today({ now }: { now: number }) {
         headingId="home-today"
         className="min-h-6 px-0"
       />
-      {events.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("home.today.none")}</p>
-      ) : (
-        events
-          .slice(0, 6)
-          .map((e) => (
-            <EventCard key={e.id} event={e} now={now} timeZone={zone} onSelect={() => navigate("/calendar")} />
-          ))
-      )}
+      <Loaded q={q}>
+        {() =>
+          events.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("home.today.none")}</p>
+          ) : (
+            events
+              .slice(0, 6)
+              .map((e) => (
+                <EventCard key={e.id} event={e} now={now} timeZone={zone} onSelect={() => navigate("/calendar")} />
+              ))
+          )
+        }
+      </Loaded>
     </section>
   )
 }

@@ -88,7 +88,7 @@ import { t, tOr } from "../i18n"
 import { when } from "../lib/format"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
-import { useQuery } from "../lib/use-query"
+import { useQuery, type Query } from "../lib/use-query"
 import { ViewSettingsDialog } from "../lib/view-settings-dialog"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
@@ -869,6 +869,14 @@ function SkillEditor({
   )
 }
 
+/** What stands in for an open file: loading and a failure come before the words for an empty place. */
+export function NoFile({ list, files }: { list: Query<unknown>; files: Query<unknown> }) {
+  const failed = [list, files].find((q) => q.error && !q.data)
+  if (failed) return <LoadError {...kitProps.loadError} onRetry={failed.reload} />
+  if (list.loading || files.loading) return <Empty title={t("app.loading")} />
+  return <Empty title={t("skillsp.empty.title")} description={t("skillsp.empty.description")} />
+}
+
 const setSlug = (next: string | undefined) => navigate(skillPath(next))
 
 export default function SkillsPage({ match }: RouteProps) {
@@ -1096,6 +1104,10 @@ export default function SkillsPage({ match }: RouteProps) {
           </div>
           {list.error && !list.data ? (
             <LoadError {...kitProps.loadError} onRetry={list.reload} />
+          ) : !list.data ? (
+            <p role="status" className="px-3 py-2 text-sm text-muted-foreground">
+              {t("app.loading")}
+            </p>
           ) : (
             <FileTree
               {...kitProps.fileTree}
@@ -1251,10 +1263,7 @@ export default function SkillsPage({ match }: RouteProps) {
             </>
           ) : (
             <div className="grid min-h-0 flex-1 place-items-center">
-              <Empty
-                title={list.loading || files.loading ? t("app.loading") : t("skillsp.empty.title")}
-                description={t("skillsp.empty.description")}
-              />
+              <NoFile list={list} files={files} />
             </div>
           )}
           <BottomPanel
