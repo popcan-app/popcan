@@ -48,7 +48,12 @@ const LOCAL = /(^|\.)(localhost|local|internal|home\.arpa|lan|home)$/
 
 /** Claude's servers call Popcan from the internet, over https on port 443 alone. */
 export function claudeAddress(origin: string, ddns: string | undefined): { url: string } | { problem: ClaudeProblem } {
-  const u = address(origin || ddns || "")
+  const own = reachable(origin || ddns || "")
+  return "problem" in own && ddns ? reachable(ddns) : own
+}
+
+function reachable(value: string): { url: string } | { problem: ClaudeProblem } {
+  const u = address(value)
   if (!u) return { problem: "none" }
   if (isIP(u.hostname) || !u.hostname.includes(".") || LOCAL.test(u.hostname)) return { problem: "local" }
   if (u.protocol !== "https:") return { problem: "http" }

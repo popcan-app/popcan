@@ -63,6 +63,7 @@ test("Claude gets an address only when its servers can reach it", () => {
   expect(claudeAddress("https://panel.example/", undefined)).toEqual({ url: "https://panel.example/mcp" })
   expect(claudeAddress("https://panel.example:443", undefined)).toEqual({ url: "https://panel.example/mcp" })
   expect(claudeAddress("", "https://abc.cans.page")).toEqual({ url: "https://abc.cans.page/mcp" })
+  expect(claudeAddress("http://192.0.2.10:8080", "https://abc.cans.page")).toEqual({ url: "https://abc.cans.page/mcp" })
   expect(claudeAddress("", undefined)).toEqual({ problem: "none" })
   expect(claudeAddress("http://panel.example", undefined)).toEqual({ problem: "http" })
   expect(claudeAddress("https://panel.example:8443", undefined)).toEqual({ problem: "port" })
