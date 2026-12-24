@@ -2,7 +2,6 @@ package models
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -68,23 +67,6 @@ func client(c *http.Client, base string) *http.Client {
 		return modelhttp.New(base, agent.ChatTimeout)
 	}
 	return c
-}
-
-func agentError(err error) error {
-	for _, m := range []struct{ from, to error }{
-		{modelhttp.ErrAuth, agent.ErrAuth},
-		{modelhttp.ErrRate, agent.ErrRateLimited},
-		{modelhttp.ErrRejected, agent.ErrRequest},
-		{modelhttp.ErrAnswer, agent.ErrResponse},
-		{modelhttp.ErrFailed, agent.ErrProvider},
-		{modelhttp.ErrReach, agent.ErrProvider},
-		{modelhttp.ErrAddress, agent.ErrProvider},
-	} {
-		if errors.Is(err, m.from) {
-			return m.to
-		}
-	}
-	return err
 }
 
 var audioTypes = map[string]string{"wav": "audio/wav", "mp3": "audio/mpeg", "ogg": "audio/ogg", "flac": "audio/flac", "webm": "audio/webm", "m4a": "audio/mp4"}

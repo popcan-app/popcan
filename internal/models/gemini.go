@@ -46,7 +46,7 @@ func (g *Gemini) post(ctx context.Context, model, method string, v any, most int
 	base := cmp.Or(strings.TrimRight(g.BaseURL, "/"), GeminiURL)
 	u := base + "/models/" + url.PathEscape(strings.TrimPrefix(model, "models/")) + ":" + method
 	b, _, err := modelhttp.Post(ctx, client(g.HTTP, g.BaseURL), modelhttp.Request{URL: u, Header: map[string]string{"x-goog-api-key": g.APIKey}, Type: "application/json", Body: body, Max: most, Retry: retry}, g.Backoff)
-	return b, agentError(err)
+	return b, agent.ProviderError(err)
 }
 
 type geminiData struct {

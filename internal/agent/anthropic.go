@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
-	"io"
+	"errors"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -29,7 +27,6 @@ type Anthropic struct {
 	BaseURL string
 	APIKey  string
 	HTTP    *http.Client
-	Retries int
 	Backoff func(attempt int) time.Duration
 }
 
@@ -181,10 +178,6 @@ func decodeResponse(raw []byte) (Response, error) {
 	return out, nil
 }
 
-func retryable(code int) bool {
-	return code == http.StatusTooManyRequests || code == 529 || code >= 500
-}
-
 func (a *Anthropic) Complete(ctx context.Context, req Request) (Response, error) {
 	if a.APIKey == "" {
 		return Response{}, ErrAuth
@@ -201,75 +194,16 @@ func (a *Anthropic) Complete(ctx context.Context, req Request) (Response, error)
 	if client == nil {
 		client = modelhttp.New(a.BaseURL, ChatTimeout)
 	}
-	retries := a.Retries
-	switch {
-	case retries == 0 || retries > 5:
-		retries = 2
-	case retries < 0:
-		retries = 0
+	h := map[string]string{"x-api-key": a.APIKey, "anthropic-version": AnthropicVersion}
+	if fallback {
+		h["anthropic-beta"] = fallbackBeta
 	}
-	for attempt := 0; ; attempt++ {
-		if err := modelhttp.Check(ctx); err != nil {
-			return Response{}, err
-		}
-		hr, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/v1/messages", bytes.NewReader(body))
-		if err != nil {
-			return Response{}, ErrRequest
-		}
-		hr.Header.Set("content-type", "application/json")
-		hr.Header.Set("x-api-key", a.APIKey)
-		hr.Header.Set("anthropic-version", AnthropicVersion)
-		if fallback {
-			hr.Header.Set("anthropic-beta", fallbackBeta)
-		}
-		resp, err := client.Do(hr)
-		if err != nil {
-			if ctx.Err() != nil {
-				return Response{}, ctx.Err()
-			}
-			if attempt < retries && a.wait(ctx, attempt, "") == nil {
-				continue
-			}
-			return Response{}, ErrProvider
-		}
-		raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
-		_ = resp.Body.Close()
-		if err != nil || len(raw) > maxResponseBytes {
-			return Response{}, ErrResponse
-		}
-		switch {
-		case resp.StatusCode == http.StatusOK:
-			return decodeResponse(raw)
-		case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-			return Response{}, ErrAuth
-		case retryable(resp.StatusCode):
-			if attempt < retries && a.wait(ctx, attempt, resp.Header.Get("retry-after")) == nil {
-				continue
-			}
-			if resp.StatusCode == http.StatusTooManyRequests {
-				return Response{}, ErrRateLimited
-			}
-			return Response{}, fmt.Errorf("%w: status %d", ErrProvider, resp.StatusCode)
-		default:
-			return Response{}, fmt.Errorf("%w: status %d", ErrRequest, resp.StatusCode)
-		}
+	raw, _, err := modelhttp.Post(ctx, client, modelhttp.Request{URL: base + "/v1/messages", Header: h, Type: "application/json", Body: body, Max: maxResponseBytes, Retry: true}, a.Backoff)
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		return Response{}, ErrProvider
 	}
-}
-
-func (a *Anthropic) wait(ctx context.Context, attempt int, retryAfter string) error {
-	d := time.Duration(1<<attempt) * time.Second
-	if a.Backoff != nil {
-		d = a.Backoff(attempt)
+	if err != nil {
+		return Response{}, ProviderError(err)
 	}
-	if s, err := strconv.Atoi(retryAfter); err == nil && s >= 0 && a.Backoff == nil {
-		d = time.Duration(min(s, 30)) * time.Second
-	}
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
+	return decodeResponse(raw)
 }

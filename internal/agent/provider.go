@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/popcan-app/popcan/internal/modelhttp"
 	"github.com/popcan-app/popcan/internal/usage"
 )
 
@@ -15,6 +16,24 @@ var (
 	ErrRequest     = errors.New("agent: the provider rejected the request")
 	ErrResponse    = errors.New("agent: the provider sent an invalid response")
 )
+
+// ProviderError turns an error of modelhttp into the agent's own; others pass unchanged.
+func ProviderError(err error) error {
+	for _, m := range []struct{ from, to error }{
+		{modelhttp.ErrAuth, ErrAuth},
+		{modelhttp.ErrRate, ErrRateLimited},
+		{modelhttp.ErrRejected, ErrRequest},
+		{modelhttp.ErrAnswer, ErrResponse},
+		{modelhttp.ErrFailed, ErrProvider},
+		{modelhttp.ErrReach, ErrProvider},
+		{modelhttp.ErrAddress, ErrProvider},
+	} {
+		if errors.Is(err, m.from) {
+			return m.to
+		}
+	}
+	return err
+}
 
 type Block struct {
 	Type      string          `json:"type"`

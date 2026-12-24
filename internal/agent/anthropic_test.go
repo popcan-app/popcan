@@ -154,6 +154,24 @@ func TestAnthropicErrors(t *testing.T) {
 	}
 }
 
+func TestAnthropicAsksARefusedAddressOnce(t *testing.T) {
+	again := 0
+	a := &Anthropic{BaseURL: "http://169.254.169.254", APIKey: fakeKey, Backoff: func(int) time.Duration { again++; return 0 }}
+	if _, err := a.Complete(t.Context(), Request{Model: "m"}); !errors.Is(err, ErrProvider) || again != 0 {
+		t.Fatalf("%v, repeated %d times", err, again)
+	}
+}
+
+func TestAnthropicTimeoutIsTheProvidersFailure(t *testing.T) {
+	release := make(chan struct{})
+	a := fakeAnthropic(t, func(http.ResponseWriter, map[string]any, *http.Request) { <-release })
+	t.Cleanup(func() { close(release) })
+	a.HTTP.Timeout = 50 * time.Millisecond
+	if _, err := a.Complete(t.Context(), Request{Model: "m"}); !errors.Is(err, ErrProvider) {
+		t.Fatal(err)
+	}
+}
+
 func FuzzDecodeResponse(f *testing.F) {
 	f.Add([]byte(`{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"a","name":"b","input":{}}]}`))
 	f.Add([]byte(`{"content":[{"type":"thinking","signature":"x"},{"type":"text","text":"hi"}],"usage":{"input_tokens":-1}}`))

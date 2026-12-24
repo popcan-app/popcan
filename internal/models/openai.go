@@ -53,7 +53,7 @@ func (o *OpenAI) post(ctx context.Context, path, kind string, body []byte, most 
 		h["Authorization"] = "Bearer " + o.APIKey
 	}
 	b, _, err := modelhttp.Post(ctx, client(o.HTTP, o.BaseURL), modelhttp.Request{URL: base + path, Header: h, Type: kind, Body: body, Max: most, Retry: retry}, o.Backoff)
-	return b, agentError(err)
+	return b, agent.ProviderError(err)
 }
 
 func (o *OpenAI) postJSON(ctx context.Context, path string, v any, most int64, retry bool) ([]byte, error) {
