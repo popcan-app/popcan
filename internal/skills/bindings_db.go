@@ -427,8 +427,8 @@ const tableJS = `function (file, name, spec) {
 }`
 
 // testData gives a test file a database of its own that starts empty.
-func testData() (scripthost.Module, func()) {
-	dir, err := os.MkdirTemp("", "popcan-skill-test-")
+func (s *Service) testData() (scripthost.Module, func()) {
+	dir, err := s.scratch("popcan-skill-test-")
 	if err != nil {
 		return nil, func() {}
 	}

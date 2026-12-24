@@ -21,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/gitssh"
+	"github.com/popcan-app/popcan/internal/housekeeping"
 	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mail"
 	"github.com/popcan-app/popcan/internal/mcp"
@@ -227,6 +228,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		},
 		AutoPays: func(ctx context.Context) bool { return a.Settings.Bool(ctx, "approvals.pays") },
 		Packages: packages,
+		Scratch:  filepath.Join(a.Config.DataDir, housekeeping.DirTemp),
 	}, now)
 	a.findTypeScript(ag.Skills)
 	ag.Skills.SetDrawLane(a.Capacity.Views())

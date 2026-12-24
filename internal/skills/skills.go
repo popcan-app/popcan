@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -199,6 +200,17 @@ type Deps struct {
 	AutoPays func(ctx context.Context) bool
 	// Packages gives widget modules the packages they pin; without it a module that pins any cannot be read.
 	Packages Packages
+	// Scratch is where tests and fixtures keep their databases and files while they run, the system's temporary folder when empty.
+	Scratch string
+}
+
+func (s *Service) scratch(pattern string) (string, error) {
+	if s.deps.Scratch != "" {
+		if err := os.MkdirAll(s.deps.Scratch, 0o700); err != nil {
+			return "", err
+		}
+	}
+	return os.MkdirTemp(s.deps.Scratch, pattern)
 }
 
 type Service struct {

@@ -163,8 +163,8 @@ func storageModule(st *skillfiles.Store, slug string, hide func([]byte) []byte) 
 }
 
 // testStorage gives a test file a storage of its own that starts empty.
-func testStorage() (scripthost.Module, func()) {
-	dir, err := os.MkdirTemp("", "popcan-skill-storage-")
+func (s *Service) testStorage() (scripthost.Module, func()) {
+	dir, err := s.scratch("popcan-skill-storage-")
 	if err != nil {
 		return storageModule(nil, "test", nil), func() {}
 	}

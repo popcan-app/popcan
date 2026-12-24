@@ -110,7 +110,7 @@ func (s *Service) drawFixtureIn(ctx context.Context, slug string, files scriptho
 	if err != nil {
 		return Drawing{}, err
 	}
-	dir, err := os.MkdirTemp("", "popcan-fixture-")
+	dir, err := s.scratch("popcan-fixture-")
 	if err != nil {
 		return Drawing{}, ErrStorage
 	}

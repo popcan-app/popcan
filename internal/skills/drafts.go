@@ -308,9 +308,9 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 		if strings.Contains(files[n], "testWidget") || strings.Contains(files[n], "testPage") {
 			mods["fit"] = fitModule()
 		}
-		data, done := testData()
+		data, done := s.testData()
 		mods["db"] = data
-		storage, cleared := testStorage()
+		storage, cleared := s.testStorage()
 		mods["storage"] = storage
 		maps.Copy(mods, declareModules())
 		mods["hooks"], mods["task"], mods["agent"] = testHooksModule(files), testTaskModule(files), testAgentModule()
