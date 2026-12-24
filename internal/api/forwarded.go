@@ -18,7 +18,7 @@ type forwarded struct {
 // Proxy is what the server makes of whoever handed it a request.
 type Proxy struct {
 	Peer netip.Addr
-	// Named says whether the request names a visitor in X-Forwarded-For, Trusted whether it is believed.
+	// Named says whether X-Forwarded-For holds a visitor's address, Trusted whether the peer is believed.
 	Named, Trusted bool
 }
 
@@ -26,9 +26,6 @@ func ProxyOf(r *http.Request) Proxy {
 	f := forwardedOf(r)
 	return Proxy{Peer: peerOf(r), Named: f.named, Trusted: f.trusted}
 }
-
-// SecureOf says whether r came over https, as far as the server can know.
-func SecureOf(r *http.Request) bool { return secure(r) }
 
 func forwardedOf(r *http.Request) forwarded {
 	f, _ := r.Context().Value(forwardedKey).(forwarded)
@@ -42,7 +39,7 @@ func Forwarded(trusted func(context.Context, netip.Addr) bool, origin func(conte
 		f := forwarded{https: r.TLS == nil && HTTPSAt(origin(r.Context()), r.Host)}
 		proto, client := last(r.Header.Values("X-Forwarded-Proto")), last(r.Header.Values("X-Forwarded-For"))
 		if proto != "" || client != "" {
-			f.named = client != ""
+			f.named = parseClient(client).IsValid()
 			if peer := peerOf(r); peer.IsValid() && trusted(r.Context(), peer) {
 				f.trusted = true
 				f.https = f.https || strings.EqualFold(proto, "https")

@@ -109,6 +109,8 @@ func TestACheckNamesWhatToMend(t *testing.T) {
 		"nothing said":          {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "panel.example", header: named, silent: true}, want: []string{NoLive}},
 		"an unknown proxy":      {kind: Panel, address: panel, visit: &visit{port: Panel, host: "panel.example", header: named}, want: []string{ProxyUnset}},
 		"a silent proxy":        {kind: Panel, address: panel, visit: &visit{port: Panel, host: "panel.example"}, want: []string{ProxySilent}},
+		"a trusted silent one":  {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "panel.example", header: map[string]string{"X-Forwarded-Proto": "https"}}, want: []string{ProxySilent}},
+		"a visitor unknown":     {kind: Panel, address: panel, trusted: true, visit: &visit{port: Panel, host: "panel.example", header: map[string]string{"X-Forwarded-For": "unknown"}}, want: []string{ProxySilent}},
 		"no TLS":                {kind: Panel, address: "http://panel.example:8080", visit: &visit{port: Panel, host: "panel.example:8080"}, want: []string{NoTLS}},
 	} {
 		t.Run(name, func(t *testing.T) {

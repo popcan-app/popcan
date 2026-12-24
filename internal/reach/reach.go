@@ -147,7 +147,7 @@ func (s *Service) Result(id string) (Result, error) {
 	}
 	add(!tls, NoTLS)
 	add(!t.live, NoLive)
-	if tls && !t.direct && !t.proxy.Trusted {
+	if tls && !t.direct && (!t.proxy.Trusted || !t.proxy.Named) {
 		add(t.proxy.Named, ProxyUnset)
 		add(!t.proxy.Named, ProxySilent)
 		if t.proxy.Peer.IsValid() {
