@@ -246,3 +246,41 @@ func TestDocumentsForOtherServicesAreNotThePanel(t *testing.T) {
 		t.Errorf("the panel's page for a sign-in: %d", code)
 	}
 }
+
+func TestAPathThatOnlyStartsLikeAWebhookIsGuarded(t *testing.T) {
+	t.Parallel()
+	d := openDoor(t)
+	d.setUp("http://192.0.2.10:8080", nil)
+	body := `{"password":"` + hostsPassword + `"}`
+	for _, hook := range []string{"/api/v1/hooks/mail/", "/api/v1/hooks/numbers/"} {
+		for _, rest := range []string{"../../session/password", "%2e%2e/%2e%2e/session/password", "..%2f..%2fsession%2fpassword"} {
+			res := d.ask(http.MethodPost, "http://rebound.example"+hook+rest, body, map[string]string{"Origin": "http://pages.example"})
+			if res.StatusCode == http.StatusOK || len(res.Cookies()) != 0 {
+				t.Errorf("%s%s reached the sign-in: %d", hook, rest, res.StatusCode)
+			}
+		}
+	}
+}
+
+func TestAMistypedPublicAddressCanBeCorrectedUnderTheOldName(t *testing.T) {
+	t.Parallel()
+	d := openDoor(t)
+	page := map[string]string{"Origin": "https://panel.example", "Sec-Fetch-Site": "same-origin"}
+	c := d.setUp("http://panel.example", page).Cookies()[0]
+	if err := d.a.Settings.Set(t.Context(), "server.origin", "https://panle.example"); err != nil {
+		t.Fatal(err)
+	}
+	if code := d.ask(http.MethodGet, "http://panel.example/", "", nil, c).StatusCode; code != http.StatusOK {
+		t.Fatalf("the panel under the old name: %d", code)
+	}
+	res := d.ask(http.MethodPost, "http://panel.example/api/v1/session/password", `{"password":"`+hostsPassword+`"}`, page, c)
+	if res.StatusCode != http.StatusOK || len(res.Cookies()) != 1 {
+		t.Fatalf("signing in again: %d", res.StatusCode)
+	}
+	if code := d.ask(http.MethodGet, "http://panel.example/api/v1/settings", "", nil, c, res.Cookies()[0]).StatusCode; code != http.StatusOK {
+		t.Errorf("the settings under the old name: %d", code)
+	}
+	if code := d.ask(http.MethodGet, "http://panel.example/", "", nil).StatusCode; code != http.StatusMisdirectedRequest {
+		t.Errorf("a stranger under the old name: %d", code)
+	}
+}

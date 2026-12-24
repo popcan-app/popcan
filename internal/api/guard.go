@@ -40,16 +40,17 @@ func (s *Server) Guard(g Guard, next http.Handler) http.Handler {
 	})
 }
 
+// knows takes the session cookie of either scheme: a change of the public address may change how a request counts.
 func (s *Server) knows(r *http.Request) bool {
-	token := bearerOf(r.Header.Get("Authorization"))
-	if token == "" {
-		token = sessionOf(r, secure(r))
+	for _, token := range []string{bearerOf(r.Header.Get("Authorization")), sessionOf(r, true), sessionOf(r, false)} {
+		if token == "" {
+			continue
+		}
+		if _, err := s.auth.Authenticate(r.Context(), token); err == nil {
+			return true
+		}
 	}
-	if token == "" {
-		return false
-	}
-	_, err := s.auth.Authenticate(r.Context(), token)
-	return err == nil
+	return false
 }
 
 func bearerOf(h string) string {
