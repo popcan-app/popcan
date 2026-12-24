@@ -31,6 +31,7 @@ type fakeStash struct {
 	secrets   map[string]vault.AutofillSecret
 	bound     []bindCall
 	revealErr error
+	by        []vault.StashActor
 }
 
 func (s *fakeStash) AutofillRecords(context.Context) ([]vault.AutofillRecord, error) {
@@ -39,12 +40,13 @@ func (s *fakeStash) AutofillRecords(context.Context) ([]vault.AutofillRecord, er
 	return s.recs, nil
 }
 
-func (s *fakeStash) AutofillReveal(_ context.Context, id string, _ vault.StashActor) (vault.AutofillSecret, error) {
+func (s *fakeStash) AutofillReveal(_ context.Context, id string, by []vault.StashActor) (vault.AutofillSecret, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.revealErr != nil {
 		return vault.AutofillSecret{}, s.revealErr
 	}
+	s.by = by
 	return s.secrets[id], nil
 }
 
@@ -89,6 +91,11 @@ type harness struct {
 
 func start(t *testing.T, stash *fakeStash) *harness {
 	t.Helper()
+	return startWith(t, stash, autofill.Options{})
+}
+
+func startWith(t *testing.T, stash *fakeStash, o autofill.Options) *harness {
+	t.Helper()
 	srv := deviceapitest.New(deviceapitest.State{Features: []string{"autofill"}})
 	h := &harness{
 		srv: srv, stash: stash, clk: &clock{t: time.Unix(1700000000, 0)}, logs: &bytes.Buffer{},
@@ -112,7 +119,8 @@ func start(t *testing.T, stash *fakeStash) *harness {
 	}
 	t.Cleanup(func() { _ = cl.Close() })
 	log := slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	e := autofill.New(autofill.Options{Stash: stash, Fleet: &fakeFleet{c: cl}, Log: log, Now: h.clk.now, Resub: time.Hour})
+	o.Stash, o.Fleet, o.Log, o.Now, o.Resub = stash, &fakeFleet{c: cl}, log, h.clk.now, time.Hour
+	e := autofill.New(o)
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	go e.Run(ctx)

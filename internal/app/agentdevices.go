@@ -72,6 +72,8 @@ type agentDevices struct {
 	typed     func(ctx context.Context, text string)
 	wait      time.Duration
 	mask      *signin.Mask
+	// drove hears of every display the work of ctx is about to use.
+	drove func(ctx context.Context, display int)
 	// kept puts the owner's list of apps kept from agents on the phone before a call.
 	kept func(ctx context.Context, c *deviceapi.Client) error
 }
@@ -242,6 +244,9 @@ func (d agentDevices) lease(ctx context.Context, display int, op string, apps []
 	}
 	if d.used != nil && len(apps) > 0 {
 		d.used(ctx, apps, op != "launch" && op != "open")
+	}
+	if d.drove != nil {
+		d.drove(ctx, display)
 	}
 	if w, ok := work.From(ctx); ok && d.record != nil {
 		d.record(w.ID, "action", map[string]any{"op": op, "display": display, "apps": apps})

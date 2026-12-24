@@ -50,8 +50,10 @@ binding stores only a package name (`"com.pkg"` or `"com.pkg@<user>"`), so the c
 confirmed fill. `AutofillBindCert` writes the certificate (base64url SHA-256) for a binding that has none, into
 `stash_app_certs` (keyed by entry and binding target) with `INSERT ... ON CONFLICT DO NOTHING`, so a certificate once
 bound is never silently rebound — a repackaged app with a different certificate can never take over an entry.
-`AutofillReveal` resolves the picked entry's value (an `otp` entry yields the current code) and records the fill in the
-history; it never returns anything but the value to fill. The matching itself lives in `internal/autofill`.
+`AutofillReveal` resolves the picked entry's value (an `otp` entry yields the current code) for everyone who uses the
+phone at that moment and records the fill in the history under each of them; an entry whose readers (`StashReaders.Open`)
+leave one of them out is `ErrClosed`. It never returns anything but the value to fill. `AutofillFilled` hands the
+passwords filled lately to the mask after a restart. The matching itself lives in `internal/autofill`.
 
 ## Sign-ins
 

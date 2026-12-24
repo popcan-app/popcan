@@ -33,6 +33,15 @@ steer a match.
   registrable domain (Public Suffix List, `golang.org/x/net/publicsuffix`).
 - A record with only a web binding is unbound for an app-only (no-`webDomain`) caller and is never offered.
 
+## While an agent uses the phone
+
+`Options.Driving` names everyone but the owner who may have a hand on the app: agents, skills, tasks and clients that hold
+a display it is on, or used one a moment ago. While there is one, only entries whose readers are open to all of them are
+offered, and the same is asked again when one is picked, for those of both moments. "Ask me each time" is not open: nobody
+is asked here, `credentials_request` does that. An app whose certificate is not known yet needs the owner's own tap. The
+fill is recorded under who used the phone, and `Options.Hide` gets every value before it goes out, so that screens,
+pictures and records of agents hide it, whoever filled it.
+
 ## Guarantees
 
 - **Identity is the device's.** `package`, `signers` and `webDomain` are read only from the decoded event; nothing an

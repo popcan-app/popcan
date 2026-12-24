@@ -74,6 +74,7 @@ func (a *App) phoneAs(ctx context.Context, c *deviceapi.Client) (*deviceapi.Clie
 	if p, _ := api.PrincipalFrom(ctx); p.Kind == "owner" {
 		return c, nil
 	}
+	a.drives.noteToken(ctx, anyDisplay)
 	if a.a11y != nil {
 		if err := a.a11y.kept(ctx, c); err != nil {
 			return nil, err

@@ -226,7 +226,7 @@ func TestReferencesNeverReachTheDataFolder(t *testing.T) {
 		if _, err := s.Resolve(ctx, e.Slug, you); !errors.Is(err, ErrUnresolved) {
 			t.Errorf("resolved %s: %v", p, err)
 		}
-		if _, err := s.AutofillReveal(ctx, e.ID, you); err == nil {
+		if _, err := s.AutofillReveal(ctx, e.ID, []StashActor{you}); err == nil {
 			t.Errorf("filled %s", p)
 		}
 		if _, err := s.Part(ctx, e.ID, PartCode); err == nil {

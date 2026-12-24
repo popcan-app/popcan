@@ -41,7 +41,7 @@ type Fleet interface {
 // no value, and AutofillReveal returns only the value to fill.
 type Stash interface {
 	AutofillRecords(ctx context.Context) ([]vault.AutofillRecord, error)
-	AutofillReveal(ctx context.Context, entryID string, by vault.StashActor) (vault.AutofillSecret, error)
+	AutofillReveal(ctx context.Context, entryID string, by []vault.StashActor) (vault.AutofillSecret, error)
 	AutofillBindCert(ctx context.Context, entryID, target, cert string) error
 }
 
@@ -52,6 +52,10 @@ type Options struct {
 	Now   func() time.Time
 	TTL   time.Duration
 	Resub time.Duration
+	// Driving is everyone but the owner who may have a hand on an app right now.
+	Driving func(ctx context.Context, pkg string, user int) []vault.StashActor
+	// Hide hears of a value right before it goes to the phone, so that it can be kept from agents.
+	Hide func(vault.AutofillSecret)
 }
 
 // pending holds the result of one query, keyed by requestId: the entries offered and, for each, the app binding to
@@ -59,6 +63,9 @@ type Options struct {
 type pending struct {
 	expires time.Time
 	entries map[string]candidate
+	pkg     string
+	user    int
+	by      []vault.StashActor
 }
 
 type Engine struct {
@@ -68,6 +75,8 @@ type Engine struct {
 	now   func() time.Time
 	ttl   time.Duration
 	resub time.Duration
+	who   func(ctx context.Context, pkg string, user int) []vault.StashActor
+	hide  func(vault.AutofillSecret)
 
 	mu      sync.Mutex
 	watched bool
@@ -88,7 +97,13 @@ func New(o Options) *Engine {
 	if o.Resub <= 0 {
 		o.Resub = resubEvery
 	}
-	return &Engine{st: o.Stash, fl: o.Fleet, log: o.Log, now: o.Now, ttl: o.TTL, resub: o.Resub, pend: map[string]*pending{}}
+	if o.Driving == nil {
+		o.Driving = func(context.Context, string, int) []vault.StashActor { return nil }
+	}
+	if o.Hide == nil {
+		o.Hide = func(vault.AutofillSecret) {}
+	}
+	return &Engine{who: o.Driving, hide: o.Hide, st: o.Stash, fl: o.Fleet, log: o.Log, now: o.Now, ttl: o.TTL, resub: o.Resub, pend: map[string]*pending{}}
 }
 
 func (e *Engine) Run(ctx context.Context) {
@@ -173,11 +188,15 @@ func (e *Engine) handleQuery(ctx context.Context, q deviceapi.AutofillQuery) {
 		return
 	}
 	cands := match(parseQuery(q.Package, q.User, q.Signers, q.WebDomain), recs)
-	p := &pending{expires: e.now().Add(e.ttl), entries: make(map[string]candidate, len(cands))}
+	by := e.who(ctx, q.Package, q.User)
+	p := &pending{expires: e.now().Add(e.ttl), entries: make(map[string]candidate, len(cands)), pkg: q.Package, user: q.User, by: by}
 	offer := deviceapi.AutofillOffer{RequestID: q.RequestID, Entries: []deviceapi.AutofillEntry{}}
 	for _, c := range cands {
 		if len(offer.Entries) == maxOffer {
 			break
+		}
+		if !open(c, by) {
+			continue
 		}
 		p.entries[c.rec.ID] = c
 		offer.Entries = append(offer.Entries, deviceapi.AutofillEntry{ID: c.rec.ID, Label: c.rec.Label, Username: c.rec.Username})
@@ -210,7 +229,20 @@ func (e *Engine) handleGet(ctx context.Context, g deviceapi.AutofillGet) {
 		e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Error: errNotAllowed})
 		return
 	}
-	sec, err := e.st.AutofillReveal(ctx, g.EntryID, vault.StashActor{Kind: "you"})
+	by := slices.Clone(p.by)
+	for _, a := range e.who(ctx, p.pkg, p.user) {
+		if !slices.Contains(by, a) {
+			by = append(by, a)
+		}
+	}
+	if !open(c, by) {
+		e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Error: errNotAllowed})
+		return
+	}
+	if len(by) == 0 {
+		by = []vault.StashActor{{Kind: "you"}}
+	}
+	sec, err := e.st.AutofillReveal(ctx, g.EntryID, by)
 	if err != nil {
 		e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Error: errNotAllowed})
 		return
@@ -220,7 +252,14 @@ func (e *Engine) handleGet(ctx context.Context, g deviceapi.AutofillGet) {
 			e.log.Debug("autofill bind cert failed")
 		}
 	}
+	e.hide(sec)
 	e.respond(ctx, deviceapi.AutofillResponse{RequestID: g.RequestID, Username: sec.Username, Password: sec.Password, OTP: sec.OTP})
+}
+
+// open says whether an entry may be offered and filled while these use the phone. An app seen for the first time needs the
+// owner's own tap: its certificate is trusted from then on.
+func open(c candidate, by []vault.StashActor) bool {
+	return len(by) == 0 || c.bindTarget == "" && c.rec.Readers.Open(by)
 }
 
 func (e *Engine) respond(ctx context.Context, r deviceapi.AutofillResponse) {

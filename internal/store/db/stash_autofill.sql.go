@@ -48,7 +48,7 @@ func (q *Queries) StashAppCerts(ctx context.Context, ids []string) ([]StashAppCe
 }
 
 const stashAutofillList = `-- name: StashAutofillList :many
-SELECT id, kind, name, username, sites, apps FROM stash_entries
+SELECT id, kind, name, username, sites, apps, meta FROM stash_entries
 WHERE kind IN ('password', 'otp')
 ORDER BY updated_at DESC, id
 LIMIT ?
@@ -61,6 +61,7 @@ type StashAutofillListRow struct {
 	Username string
 	Sites    string
 	Apps     string
+	Meta     string
 }
 
 func (q *Queries) StashAutofillList(ctx context.Context, limit int64) ([]StashAutofillListRow, error) {
@@ -79,6 +80,7 @@ func (q *Queries) StashAutofillList(ctx context.Context, limit int64) ([]StashAu
 			&i.Username,
 			&i.Sites,
 			&i.Apps,
+			&i.Meta,
 		); err != nil {
 			return nil, err
 		}
@@ -107,4 +109,43 @@ type StashBindAppCertParams struct {
 func (q *Queries) StashBindAppCert(ctx context.Context, arg StashBindAppCertParams) error {
 	_, err := q.db.ExecContext(ctx, stashBindAppCert, arg.EntryID, arg.Target, arg.Cert)
 	return err
+}
+
+const stashFilledSince = `-- name: StashFilledSince :many
+SELECT h.entry_id, CAST(MAX(h.at) AS INTEGER) AS at FROM stash_history h JOIN stash_entries e ON e.id = h.entry_id
+WHERE e.kind = 'password' AND h.summary = ?1 AND h.at >= ?2
+GROUP BY h.entry_id
+`
+
+type StashFilledSinceParams struct {
+	Summary string
+	Since   int64
+}
+
+type StashFilledSinceRow struct {
+	EntryID string
+	At      int64
+}
+
+func (q *Queries) StashFilledSince(ctx context.Context, arg StashFilledSinceParams) ([]StashFilledSinceRow, error) {
+	rows, err := q.db.QueryContext(ctx, stashFilledSince, arg.Summary, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StashFilledSinceRow{}
+	for rows.Next() {
+		var i StashFilledSinceRow
+		if err := rows.Scan(&i.EntryID, &i.At); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

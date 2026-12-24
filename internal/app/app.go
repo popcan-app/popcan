@@ -72,6 +72,7 @@ type App struct {
 	Agents   Agents
 	Fleet    *fleet.Manager
 	Slots    *slots.Manager
+	drives   drives
 	Works    *work.Service
 	Traces   *trace.Store
 	Signals  *signals.Service

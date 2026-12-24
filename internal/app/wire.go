@@ -20,12 +20,12 @@ func (a *App) wire(ctx context.Context) error {
 	a.wireContactsSync(ctx)
 	a.wireCalendarSync(ctx)
 	a.wirePasskeys(ctx)
-	a.wireAutofill(ctx)
 	a.wireAlerts()
 	a.wireBridge(ctx)
 	if err := a.wireSlots(ctx); err != nil {
 		return err
 	}
+	a.wireAutofill(ctx)
 	a.wireWork(ctx)
 	a.startSignals(ctx)
 	dev := agentDevices{m: a.Fleet, slots: a.Slots, works: a.Works, policy: a.Apps, record: func(wk, kind string, data any) {
@@ -33,7 +33,7 @@ func (a *App) wire(ctx context.Context) error {
 	}}
 	dev.enter, dev.bundled = a.enterApp, bundledGuard{a.Services, a.GoogleAccounts, a.Fleet}
 	dev.used, dev.updating = a.usedApps, a.Installs.Installing
-	dev.mask = a.Surfaces.Secrets
+	dev.mask, dev.drove = a.Surfaces.Secrets, a.drives.noteWork
 	if a.a11y != nil {
 		dev.kept = a.a11y.kept
 	}
