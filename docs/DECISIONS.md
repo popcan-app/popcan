@@ -2448,3 +2448,15 @@ From the review of 245. Decided by the agent; the maintainer may revisit.
 - **Taking the phone up waits for whoever is at it.** With more repeats it could have met an owner's stop halfway and started the phone again.
 - **`install.sh modules` mends foreign files as well**, for servers started with Compose, unless a running container has the folder. Files with two names inside the data folder no longer stop the installer.
 - **`make it-phone` wants a pass of every test it lists**, and `go test ./deploy` compares the list with the tests that boot a phone.
+
+## 249. What a full restore leaves behind, whose presses these are, and a refresh token that has to be asked for (2026-12-24, amends 138, 224, 243)
+
+What the live test of 245 left open. Decided by the agent; the maintainer may revisit.
+
+- **A restore keeps the list of backups it found.** The database in a backup was copied while its own row said `running`, and it knows no newer backup, so after a restore the backup looked interrupted with size 0 and newer ones were gone. The rows of the replaced database are now set aside before it moves and put back at the next start. The archives themselves are looked through as well: one without a finished row gets its row from its manifest.
+- **A manifest is not believed.** Whoever can write to the backup folder can write one, so names, times, sizes and devices are bounded and checked, a snapshot belongs to a backup only when a phone's own record says so, and an archive that cannot be read is listed as damaged and not read again. An encrypted archive shows only what its header tells.
+- **Still open**: the key that encrypts backups comes from the restored database. After a restore of a backup older than a change of that key, archives made with the newer key need it entered by hand.
+- **Only the owner's session gets the ids of presses.** 243 numbered them for a widget's snapshot. The same hashes were in `home-widgets`, in the pages of modules and in what `widget_show` and `page_show` give to agents. All of them now number the ids for everyone but the owner, whether or not a value is hidden at that moment, since nobody else can press them.
+- **Three causes, three messages of an MCP server.** One the owner never signed in to, one whose sign-in ended and one that was removed used to read the same.
+- **A closed table for refresh tokens.** Google, Zoho and Dropbox give one only when the authorization request has parameters of their own (`access_type=offline` with `prompt=consent`; `token_access_type=offline`), and no metadata announces that. They are kept by exact issuer in `mcpclient/offline.go`. Sending them to every issuer was the other way, but a server may refuse a parameter it does not know. The rules are from the vendors' documentation; no real account was used.
+- **A sign-in command that ends without its page runs once more.** One run of the CI saw Copilot's command end after seven seconds without a page, with its reason kept nowhere. The exit code is now in the debug log, and a page printed just before the end counts.
