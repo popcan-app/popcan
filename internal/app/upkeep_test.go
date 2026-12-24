@@ -306,6 +306,17 @@ func TestAutomaticInstallsFollowServiceTime(t *testing.T) {
 	}
 }
 
+func TestTheAppsJobIsSkippedWhileThePhoneIsOff(t *testing.T) {
+	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
+	ctx := t.Context()
+	if err := e.a.Fleet.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := e.a.upkeepApps(ctx); err != nil || out != (upkeep.Outcome{Status: upkeep.Skipped, Code: codePhoneOff}) {
+		t.Fatalf("phone off: %+v %v", out, err)
+	}
+}
+
 func TestAppUpdatesAreReadOnceThePhoneIsUp(t *testing.T) {
 	var ready bool
 	checks, waits := 0, 0

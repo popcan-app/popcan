@@ -87,6 +87,9 @@ func (a *App) upkeepApps(ctx context.Context) (upkeep.Outcome, error) {
 	if a.appUpdates == nil || a.PlayUpdates == nil || a.Installs == nil {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeNoSupport}, nil
 	}
+	if a.Fleet == nil || !a.Fleet.Running() {
+		return upkeep.Outcome{Status: upkeep.Skipped, Code: codePhoneOff}, nil
+	}
 	errRepos := a.appUpdates.Check(ctx)
 	errPlay := a.PlayUpdates.Check(ctx, upkeep.ByOwner(ctx))
 	n := len(allUpdates{a.appUpdates, a.PlayUpdates}.Updates())
