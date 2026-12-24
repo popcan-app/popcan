@@ -211,10 +211,14 @@ func (c *ctxConn) CloseWrite() error {
 }
 
 func reset(c net.Conn) {
+	resetOnClose(c)
+	_ = c.Close()
+}
+
+func resetOnClose(c net.Conn) {
 	if tc, ok := c.(*net.TCPConn); ok {
 		_ = tc.SetLinger(0)
 	}
-	_ = c.Close()
 }
 
 func addrPort(a net.Addr) netip.AddrPort {

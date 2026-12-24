@@ -60,7 +60,8 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
   policy exists. Nothing is cached: a client port can be reused by another uid as soon as a connection closes.
 - **Kill switch.** Egress refusals map through `Index.AfterRefusal`: only `exit-unknown`, `exit-down` and a missing exit
   go direct, and only with the kill switch off. An unreachable egress listener, `exit-denied` (this
-  device may not use the exit, as while a new config is on its way), `token`, `dial-failed`, `busy`, `bad-request` and unknown reasons block. Block is a TCP reset (linger 0).
+  device may not use the exit, as while a new config is on its way), `token`, `dial-failed`, `busy`, `bad-request` and unknown reasons block. Block is a TCP reset (linger 0), on the TCP and the MITM listener
+  alike, decrypted or not; so is a target that cannot be dialled.
 - **Policy changes reach open connections.** After every `Apply` each open TCP and MITM connection is decided again
   (same uid, address and name, the current time) and reset when its path no longer stands: another exit, `block`, a
   newly guarded address, or a direct fallback the kill switch now forbids. While an enabled rule has a `time` condition

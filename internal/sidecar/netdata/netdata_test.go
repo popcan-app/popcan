@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -825,5 +826,50 @@ func TestDiagWire(t *testing.T) {
 		if _, res := diagParse(msg[:n], 7, peer); res == diagFound {
 			t.Fatal("truncated message matched")
 		}
+	}
+}
+
+func TestRefusedConnectionsAreReset(t *testing.T) {
+	cert, key, err := traffic.NewCA("Popcan test CA", func() time.Time { return noon })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, exit string
+		decrypt    bool
+		reply      egressReply
+	}{
+		{"exit down", "wg-home", false, egressReply{http.StatusServiceUnavailable, netplan.ReasonDown}},
+		{"exit removed", "wg-gone", false, egressReply{http.StatusForbidden, netplan.ReasonExit}},
+		{"exit down, decrypted", "wg-home", true, egressReply{http.StatusServiceUnavailable, netplan.ReasonDown}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cfg := testConfig()
+			cfg.Rules.Rules[0].Exit = c.exit
+			if c.decrypt {
+				cfg.Mitm = netplan.Mitm{Default: traffic.Always, CertPEM: cert, KeyPEM: key, Apps: []netplan.Decrypt{}, Windows: []netplan.Window{}, Pins: []netplan.Pin{}}
+			}
+			w := newWorld(t, cfg)
+			w.reply = c.reply
+			w.as(uidBank, "198.51.100.7:443")
+			ports := w.p.cur.Load().cfg.Listeners
+			for name, port := range map[string]int{"tcp": ports.TCP, "mitm": ports.Mitm} {
+				conn, err := net.Dial("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer conn.Close()
+				_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+				if c.decrypt && name == "mitm" {
+					conn = tls.Client(conn, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // the certificate is not what is tested
+				}
+				if _, err := conn.Write([]byte("probe\n")); err != nil && !errors.Is(err, syscall.ECONNRESET) {
+					t.Fatal(err)
+				}
+				if n, err := conn.Read(make([]byte, 16)); n != 0 || !errors.Is(err, syscall.ECONNRESET) {
+					t.Errorf("%s: read %d bytes and %v, want a reset", name, n, err)
+				}
+			}
+		})
 	}
 }

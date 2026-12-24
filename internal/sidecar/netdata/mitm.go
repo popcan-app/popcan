@@ -131,6 +131,7 @@ func (p *Plane) handleMitm(hctx context.Context, c net.Conn) {
 			mc.r, mc.set = r, true
 			mc.mu.Unlock()
 			if up == nil {
+				resetOnClose(raw)
 				return nil, errBlocked
 			}
 			return closeOnDone(hctx, up), nil
