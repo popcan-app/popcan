@@ -15,7 +15,7 @@ Configuration is two environment variables, `POPCAN_DATA` (default `/var/lib/pop
 
 For phone calls, publish the UDP port of their sound too (`-p 20000:20000/udp`; the installer does it), and for SIP phones the SIP port (`-p 5060:5060/udp -p 5060:5060/tcp`). Set the public address in the SIP settings of the Numbers page when the panel is opened at another address than the one calls reach.
 
-To reach the panel from anywhere at a name under `cans.page` with its own certificate, publish port 443 too (`-p 443:443`), forward it to this host, create a popcan.app ID and switch on "Relay with DDNS" in Settings → popcan.app link.
+To reach the panel from anywhere at a name under `cans.page` with its own certificate, publish port 443 too (`-p 443:443`), forward it to this host, create a popcan.app ID and switch on "Address under cans.page" in Settings → popcan.app link.
 
 Development: `mise install`, `make check`, `make web && go run ./cmd/popcan` with `POPCAN_DATA=./data`.
 

@@ -38,7 +38,7 @@ export function Ddns({ s, linkOn }: { s: Settings; linkOn: boolean }) {
   const q = useQuery(`link-ddns-${on}`, () => linkDdnsStatus(), on ? 5_000 : 0)
   const st = q.data
   const [choosing, setChoosing] = useState(false)
-  const label = t("news.link.relay.label")
+  const label = t("news.link.ddns.label")
   const address = panelAddress(st)
   const certError = certErrorKey(st?.certError)
   return (

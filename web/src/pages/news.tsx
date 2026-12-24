@@ -42,7 +42,7 @@ const EMPTY = {
 
 const newsIcon = <Newspaper />
 const trophyIcon = <Trophy />
-const relayIcon = <Globe />
+const addressIcon = <Globe />
 
 const labels: NewsLabels = {
   severity: (s) => t(`newsp.severity.${s}`),
@@ -53,8 +53,8 @@ export default function Page() {
   const [filter, setFilter] = useState<NewsFilter>("all")
   const q = useQuery(`link-news-${filter}`, () => linkNews({ filter, locale }), 60_000)
   const status = useQuery("link-status", () => linkStatus(), 60_000)
-  const relay = useQuery("link-ddns", () => linkDdnsStatus(), 60_000)
-  const address = panelAddress(relay.data)
+  const ddns = useQuery("link-ddns", () => linkDdnsStatus(), 60_000)
+  const address = panelAddress(ddns.data)
   const now = useNow(60_000)
   const [selected, setSelected] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -71,7 +71,7 @@ export default function Page() {
   const reload = () => {
     q.reload()
     status.reload()
-    relay.reload()
+    ddns.reload()
   }
 
   const refresh = async () => {
@@ -204,19 +204,19 @@ export default function Page() {
               />
             </SettingsRow>
             <SettingsRow
-              icon={relayIcon}
+              icon={addressIcon}
               iconTone="ok"
-              label={t("news.link.relay.label")}
+              label={t("news.link.ddns.label")}
               description={
                 address
-                  ? t("news.link.relay.description", { address })
-                  : t(relay.data?.on ? ddnsSummary(relay.data).key : "ddns.row.description")
+                  ? t("news.link.ddns.description", { address })
+                  : t(ddns.data?.on ? ddnsSummary(ddns.data).key : "ddns.row.description")
               }
             >
               <Switch
-                aria-label={t("news.link.relay.label")}
-                checked={relay.data?.on ?? false}
-                disabled={!st?.enabled || !relay.data}
+                aria-label={t("news.link.ddns.label")}
+                checked={ddns.data?.on ?? false}
+                disabled={!st?.enabled || !ddns.data}
                 onCheckedChange={(v) => void toggle("link.ddns", v)}
               />
             </SettingsRow>

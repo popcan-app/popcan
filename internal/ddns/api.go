@@ -150,7 +150,7 @@ func apiErr(err error) error {
 		after := max(1, int(busy.After/time.Second))
 		return huma.ErrorWithHeaders(huma.Error503ServiceUnavailable("popcan.app asks to retry later"), http.Header{"Retry-After": {strconv.Itoa(after)}})
 	case errors.Is(err, ErrOff):
-		return huma.Error409Conflict("Relay with DDNS is switched off")
+		return huma.Error409Conflict("the address under cans.page is switched off")
 	case errors.Is(err, ErrNoIdentity):
 		return huma.Error409Conflict("this server has no popcan.app ID")
 	case errors.Is(err, ErrInput):

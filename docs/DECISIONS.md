@@ -2689,3 +2689,12 @@ Decided by the agent; the maintainer may revisit.
 - **Every change a page of another address asks for is refused**, sign-in, setup and helper links included, before the route is looked up. `http.CrossOriginProtection` decides: `Sec-Fetch-Site`, else `Origin` against `Host`. Programs that send neither pass. A request with a bearer token passes too, because a browser asks before it sends one to another address and Popcan never agrees.
 - **Cookies are called `__Host-popcan_session` and `__Host-popcan_help` over https**, and only these are read there, so no other name of the domain can set them. The helper's cookie has the path `/` for that. Over http browsers refuse the prefix, so the plain names stay. Setting an `https://` public address for a proxy Popcan did not believe before asks for one more sign-in.
 - **Unknown addresses under `/.well-known/` are 404**, not the panel: clients that look for a sign-in service there took the page for an answer. `/oauth/mcp-client.json` reaches its handler now; the panel used to answer it.
+
+## 275. No relay (2026-12-24, amends 66, replaces 59, 67, 70 and 71)
+
+Decided by the maintainer: there is no hosted relay and servers do not join each other (135 removed joining here).
+
+- **Two ways in.** The owner's own address, or an address under `cans.page`. The switch `link.ddns` is called "Address under cans.page" in Settings and on News; it was "Relay with DDNS", which promised a relay that never ran. What it does is unchanged (66).
+- **contracts** no longer has the packages `join` and `relay` or the relay map of the bundle. A bundle that still carries a map is refused like any unknown field.
+- **News, achievements, hosting and support** are unchanged.
+- The design's News story still says "Relay with DDNS", so `docs/COVERAGE.md` keeps that name for its control until label changes.

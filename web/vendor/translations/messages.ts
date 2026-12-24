@@ -3279,11 +3279,11 @@ export type MessageKey =
   | "news.filter.tips"
   | "news.link.achievements.description"
   | "news.link.achievements.label"
+  | "news.link.ddns.description"
+  | "news.link.ddns.label"
   | "news.link.news.aria"
   | "news.link.news.description"
   | "news.link.news.label"
-  | "news.link.relay.description"
-  | "news.link.relay.label"
   | "news.link.title"
   | "news.list.empty.description"
   | "news.list.empty.title"
@@ -7651,7 +7651,7 @@ export interface MessageArgs {
   "mailp.code.sms": { sender: string | number }
   "mailp.images.blocked": { count: number }
   "mailp.status": { aliases: number; synced: number; total: number; unread: number }
-  "news.link.relay.description": { address: string | number }
+  "news.link.ddns.description": { address: string | number }
   "news.list.summary": { count: number }
   "news.status.on": { ago: string | number; count: number }
   "numbersp.account.checked": { when: string | number }
