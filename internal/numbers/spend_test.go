@@ -256,7 +256,7 @@ func TestApprovedSendFailureIsReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.fake.mu.Lock()
-	e.fake.failStatus = http.StatusBadGateway
+	e.fake.failStatus = http.StatusBadRequest
 	e.fake.mu.Unlock()
 	it, _ := e.inbox.Get(ctx, r.Approval)
 	if err := e.inbox.Decide(ctx, r.Approval, it.Nonce, inbox.AllowOnce); err != nil {

@@ -613,7 +613,11 @@ func (s *Service) ingestAs(ctx context.Context, line db.TelLine, m telephony.Mes
 	}
 	text := textcap.Clean(m.Text, telephony.MaxText)
 	if m.Direction == telephony.In {
-		if n, _ := s.st.Q.TelIsBlocked(ctx, peer); n > 0 {
+		n, err := s.st.Q.TelIsBlocked(ctx, peer)
+		if err != nil {
+			return false, err
+		}
+		if n > 0 {
 			s.log.Info("sms from a blocked number dropped", "line", line.ID)
 			return false, nil
 		}
@@ -676,12 +680,12 @@ func (s *Service) prune(ctx context.Context) {
 	}
 }
 
-func (s *Service) lineFor(ctx context.Context, account, number string) (db.TelLine, bool) {
+func (s *Service) lineFor(ctx context.Context, account, number string) (db.TelLine, bool, error) {
 	rows, err := s.st.Q.TelLineByNumber(ctx, db.TelLineByNumberParams{AccountID: account, Number: number})
 	if err != nil || len(rows) == 0 {
-		return db.TelLine{}, false
+		return db.TelLine{}, false, err
 	}
-	return rows[0], true
+	return rows[0], true, nil
 }
 
 func (s *Service) Hook(ctx context.Context, hookID string, req telephony.Request) (telephony.Reply, error) {
@@ -712,6 +716,7 @@ func (s *Service) Hook(ctx context.Context, hookID string, req telephony.Request
 		return telephony.Reply{}, ErrHookBad
 	}
 	added := 0
+	var lost error
 	for i, ev := range evs {
 		if i == telephony.MaxEvents {
 			break
@@ -722,11 +727,19 @@ func (s *Service) Hook(ctx context.Context, hookID string, req telephony.Request
 			if ev.Message.Direction == telephony.Out {
 				own = ev.Message.From
 			}
-			line, ok := s.lineFor(ctx, r.ID, telephony.Normalize(own))
+			line, ok, err := s.lineFor(ctx, r.ID, telephony.Normalize(own))
+			if err != nil {
+				lost = err
+				continue
+			}
 			if !ok || line.Enabled != 1 || line.Sms != 1 {
 				continue
 			}
-			if ok, err := s.ingest(ctx, line, *ev.Message, "hook"); err == nil && ok {
+			ok, err = s.ingest(ctx, line, *ev.Message, "hook")
+			if err != nil && !errors.Is(err, ErrInvalid) {
+				lost = err
+			}
+			if ok {
 				added++
 			}
 		case ev.Call != nil:
@@ -736,6 +749,10 @@ func (s *Service) Hook(ctx context.Context, hookID string, req telephony.Request
 	if added > 0 {
 		s.prune(ctx)
 		s.log.Info("sms received", "account", r.ID, "added", added)
+	}
+	if lost != nil {
+		s.log.Warn("sms not stored, the provider is asked to send it again", "account", r.ID)
+		return telephony.Reply{}, lost
 	}
 	return reply, nil
 }
@@ -748,7 +765,7 @@ func (s *Service) recordCall(ctx context.Context, account string, c telephony.Ca
 	var line db.TelLine
 	var ok bool
 	if n := telephony.Normalize(own); strings.HasPrefix(n, "+") {
-		line, ok = s.lineFor(ctx, account, n)
+		line, ok, _ = s.lineFor(ctx, account, n)
 	} else {
 		line, ok = s.onlyVoiceLine(ctx, account)
 	}
@@ -824,16 +841,24 @@ func (s *Service) PollAll(ctx context.Context) {
 				failed = errCode(err)
 				continue
 			}
-			added := 0
+			added, stored := 0, true
 			for _, m := range msgs {
 				if m.Direction != telephony.In || telephony.Normalize(m.To) != l.Number {
 					continue
 				}
-				if ok, err := s.ingest(ctx, l, m, "poll"); err == nil && ok {
+				ok, err := s.ingest(ctx, l, m, "poll")
+				if err != nil && !errors.Is(err, ErrInvalid) {
+					stored = false
+				}
+				if ok {
 					added++
 				}
 			}
-			_ = s.st.Q.TelLineSetPolled(ctx, db.TelLineSetPolledParams{PolledAt: started.Unix(), ID: l.ID})
+			if stored {
+				_ = s.st.Q.TelLineSetPolled(ctx, db.TelLineSetPolledParams{PolledAt: started.Unix(), ID: l.ID})
+			} else {
+				s.log.Warn("sms not stored, polled again later", "line", l.ID)
+			}
 			if added > 0 {
 				s.log.Info("sms polled", "line", l.ID, "added", added)
 			}
@@ -1017,11 +1042,11 @@ func (s *Service) sendNow(ctx context.Context, l db.TelLine, to, text string) (t
 	m, err := s.providers[a.Provider].Send(ctx, cred, l.Number, to, text)
 	partial := errors.Is(err, telephony.ErrPartial)
 	if err != nil && !partial {
-		_ = s.st.Q.TelSpendCancel(ctx, spend)
 		s.log.Warn("sms send failed", "line", l.ID, "error", errCode(err))
 		if mayHaveLeft(err) {
 			return db.TelThread{}, true, ErrUnsure
 		}
+		_ = s.st.Q.TelSpendCancel(ctx, spend)
 		return db.TelThread{}, false, ErrSend
 	}
 	s.settle(ctx, spend, m)
