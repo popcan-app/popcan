@@ -1686,13 +1686,21 @@ export type MessageKey =
   | "callsp.search.empty"
   | "callsp.search.label"
   | "callsp.search.placeholder"
+  | "callsp.sip.check.action"
+  | "callsp.sip.check.failed"
+  | "callsp.sip.check.hint"
+  | "callsp.sip.check.label"
+  | "callsp.sip.check.media"
+  | "callsp.sip.check.offline"
+  | "callsp.sip.check.ok"
+  | "callsp.sip.check.running"
   | "callsp.sip.network.address"
   | "callsp.sip.network.addressHint"
   | "callsp.sip.network.invalid"
   | "callsp.sip.network.listen"
   | "callsp.sip.network.listenHint"
-  | "callsp.sip.network.rtp"
-  | "callsp.sip.network.rtpHint"
+  | "callsp.sip.network.sound"
+  | "callsp.sip.network.soundHint"
   | "callsp.sip.noListen"
   | "callsp.sip.noUsers"
   | "callsp.sip.nobody"
@@ -3135,6 +3143,7 @@ export type MessageKey =
   | "mailp.account.error.invalid"
   | "mailp.account.error.secret"
   | "mailp.account.error.server"
+  | "mailp.account.error.storage"
   | "mailp.account.field.address"
   | "mailp.account.field.displayName"
   | "mailp.account.field.folder.label"
@@ -3154,6 +3163,7 @@ export type MessageKey =
   | "mailp.account.field.username.label"
   | "mailp.account.field.username.placeholder"
   | "mailp.account.folders.description"
+  | "mailp.account.folders.missing"
   | "mailp.account.folders.none"
   | "mailp.account.folders.synced"
   | "mailp.account.folders.title"
@@ -4560,6 +4570,7 @@ export type MessageKey =
   | "stash.copy.value"
   | "stash.delete.question"
   | "stash.detail.edited"
+  | "stash.edit.stale"
   | "stash.edit.title"
   | "stash.edit.valueKeep"
   | "stash.empty.description"
@@ -7377,6 +7388,7 @@ export interface MessageArgs {
   "callsp.history.recording": { name: string | number }
   "callsp.line.forward": { to: string | number }
   "callsp.line.forwardVoicemail": { to: string | number }
+  "callsp.sip.check.media": { port: string | number }
   "callsp.text.away": { address: string | number }
   "callsp.text.confirm": { address: string | number }
   "callsp.text.local": { address: string | number }
@@ -7610,6 +7622,7 @@ export interface MessageArgs {
   "linkid.row.export.pending": { ago: string | number }
   "linkid.row.id.description": { short: string | number }
   "mailp.account.edit.title": { name: string | number }
+  "mailp.account.folders.missing": { folders: string | number }
   "mailp.account.folders.synced": { folders: string | number }
   "mailp.account.folders.title": { name: string | number }
   "mailp.account.remove.confirm": { name: string | number }
