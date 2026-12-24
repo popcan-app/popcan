@@ -118,7 +118,7 @@ func telephoneEvent() webrtc.RTPCodecCapability {
 	return webrtc.RTPCodecCapability{MimeType: "audio/telephone-event", ClockRate: voice.SampleRate, Channels: 1, SDPFmtpLine: "0-15"}
 }
 
-func (s *Softphone) Accept(ctx context.Context, offerSDP string, prefer voice.Codec) (answer string, leg voice.Leg, err error) {
+func (s *Softphone) Accept(ctx context.Context, offerSDP string, prefer voice.Codec) (answer string, leg voice.PanelLeg, err error) {
 	if s.err != nil {
 		return "", nil, s.err
 	}
@@ -138,6 +138,7 @@ func (s *Softphone) Accept(ctx context.Context, offerSDP string, prefer voice.Co
 		frames:  make(chan []byte, frameQueue),
 		dtmf:    make(chan rune, 16),
 		done:    make(chan struct{}),
+		ready:   make(chan struct{}),
 		release: func() { <-s.slots },
 	}
 	defer func() {
@@ -180,6 +181,7 @@ type softLeg struct {
 	frames  chan []byte
 	dtmf    chan rune
 	done    chan struct{}
+	ready   chan struct{}
 	release func()
 
 	connectTimer *time.Timer
@@ -275,7 +277,10 @@ func (l *softLeg) onState(st webrtc.PeerConnectionState) {
 	switch st {
 	case webrtc.PeerConnectionStateConnected:
 		l.mu.Lock()
-		l.connected = true
+		if !l.connected {
+			l.connected = true
+			close(l.ready)
+		}
 		l.mu.Unlock()
 		l.log.Info("softphone leg connected", "leg", l.id)
 	case webrtc.PeerConnectionStateFailed:
@@ -451,3 +456,5 @@ func (l *softLeg) Hangup(_ context.Context) error {
 }
 
 func (l *softLeg) Done() <-chan struct{} { return l.done }
+
+func (l *softLeg) Ready() <-chan struct{} { return l.ready }

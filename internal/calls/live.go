@@ -41,6 +41,7 @@ type liveCall struct {
 	by                        string
 	started, answered         time.Time
 	panel                     *Panel
+	joining                   voice.PanelLeg
 	claims                    chan claim
 	held                      atomic.Bool
 	hangup                    chan struct{}
@@ -217,22 +218,56 @@ func (s *Service) handleOffer(ctx context.Context, o voice.Offer) {
 	var near voice.Leg
 	var by string
 	var ownerPanel *Panel
+	var joining voice.PanelLeg
+	defer func() {
+		if joining != nil && near == nil {
+			_ = joining.Hangup(context.WithoutCancel(ctx))
+		}
+	}()
 wait:
 	for {
+		var ready, lost <-chan struct{}
+		over := ringCtx.Done()
+		if joining != nil {
+			ready, lost, over = joining.Ready(), joining.Done(), ctx.Done()
+		}
 		select {
 		case a := <-picked:
 			near, by = a.leg, a.by
+			if joining != nil {
+				_ = joining.Hangup(ctx)
+				ownerPanel.send(PanelOut{Type: "error", Call: c.id, Code: "taken"})
+				ownerPanel = nil
+			}
 			break wait
+		case <-ready:
+			if isDone(lost) {
+				continue
+			}
+			near, by = joining, "panel"
+			break wait
+		case <-lost:
+			ownerPanel.send(PanelOut{Type: "error", Call: c.id, Code: "media"})
+			joining, ownerPanel = nil, nil
+			s.update(c, func() { c.status, c.panel, c.joining = "ringing", nil, nil })
 		case cl := <-c.claims:
+			if joining != nil {
+				cl.reply <- ErrBusy
+				continue
+			}
 			ans, leg, err := s.soft.Accept(ctx, cl.sdp, voice.PCMU)
 			if err != nil {
 				cl.reply <- ErrDial
 				continue
 			}
+			if !s.join(c, cl.panel, leg) {
+				_ = leg.Hangup(ctx)
+				cl.reply <- ErrDial
+				continue
+			}
+			joining, ownerPanel = leg, cl.panel
 			cl.panel.sendAnswer(c.id, ans)
 			cl.reply <- nil
-			near, by, ownerPanel = leg, "panel", cl.panel
-			break wait
 		case <-c.hangup:
 			cancelRing()
 			wg.Wait()
@@ -244,7 +279,8 @@ wait:
 			wg.Wait()
 			s.finish(ctx, c, "missed")
 			return
-		case <-ringCtx.Done():
+		case <-over:
+			cancelRing()
 			wg.Wait()
 			if ctx.Err() != nil {
 				_ = o.Reject(context.WithoutCancel(ctx), voice.RejectUnavailable)
@@ -279,8 +315,24 @@ wait:
 		return
 	}
 	defer func() { _ = far.Hangup(context.WithoutCancel(ctx)) }()
-	s.update(c, func() { c.status, c.by, c.answered, c.panel = "active", by, s.now(), ownerPanel })
+	s.update(c, func() {
+		c.status, c.by, c.answered, c.panel, c.joining = "active", by, s.now(), ownerPanel, nil
+	})
 	s.bridge(ctx, c, far, near)
+}
+
+// join gives a ringing call to the panel whose sound is being set up, unless that panel is gone.
+func (s *Service) join(c *liveCall, p *Panel, leg voice.PanelLeg) bool {
+	s.mu.Lock()
+	_, here := s.panels[p]
+	if here {
+		c.status, c.panel, c.joining = "connecting", p, leg
+	}
+	s.mu.Unlock()
+	if here {
+		s.broadcast()
+	}
+	return here
 }
 
 type answered struct {
@@ -461,7 +513,7 @@ func (s *Service) Dial(ctx context.Context, p *Panel, lineID, to, sdp string) (s
 	return c.id, nil
 }
 
-func (s *Service) outbound(ctx context.Context, c *liveCall, near voice.Leg, req voice.DialRequest) {
+func (s *Service) outbound(ctx context.Context, c *liveCall, near voice.PanelLeg, req voice.DialRequest) {
 	defer s.remove(c)
 	defer func() {
 		if r := recover(); r != nil {
@@ -469,6 +521,17 @@ func (s *Service) outbound(ctx context.Context, c *liveCall, near voice.Leg, req
 			_ = near.Hangup(ctx)
 		}
 	}()
+	select {
+	case <-near.Ready():
+	case <-near.Done():
+		c.panel.send(PanelOut{Type: "error", Call: c.id, Code: "media"})
+		s.finish(ctx, c, "failed")
+		return
+	case <-c.hangup:
+		_ = near.Hangup(ctx)
+		s.finish(ctx, c, "missed")
+		return
+	}
 	dctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {

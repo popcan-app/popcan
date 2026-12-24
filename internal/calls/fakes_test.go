@@ -17,11 +17,13 @@ type pipeLeg struct {
 	sent  chan rune
 	done  chan struct{}
 	once  sync.Once
+	ready chan struct{}
 }
 
 func pair(a, b voice.Codec) (*pipeLeg, *pipeLeg) {
 	x := &pipeLeg{id: "x", codec: a, in: make(chan []byte, 512), dtmf: make(chan rune, 8), sent: make(chan rune, 8), done: make(chan struct{})}
 	y := &pipeLeg{id: "y", codec: b, in: make(chan []byte, 512), dtmf: make(chan rune, 8), sent: make(chan rune, 8), done: make(chan struct{})}
+	x.ready, y.ready = make(chan struct{}), make(chan struct{})
 	x.peer, y.peer = y, x
 	return x, y
 }
@@ -207,11 +209,19 @@ type fakeSoft struct {
 	legs chan *pipeLeg
 	fail error
 	sdps []string
+	slow bool
 }
+
+type fakePanelLeg struct {
+	*pipeLeg
+	ready chan struct{}
+}
+
+func (l fakePanelLeg) Ready() <-chan struct{} { return l.ready }
 
 func newSoft() *fakeSoft { return &fakeSoft{legs: make(chan *pipeLeg, 4)} }
 
-func (f *fakeSoft) Accept(_ context.Context, sdp string, prefer voice.Codec) (string, voice.Leg, error) {
+func (f *fakeSoft) Accept(_ context.Context, sdp string, prefer voice.Codec) (string, voice.PanelLeg, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail != nil {
@@ -219,8 +229,12 @@ func (f *fakeSoft) Accept(_ context.Context, sdp string, prefer voice.Codec) (st
 	}
 	f.sdps = append(f.sdps, sdp)
 	ours, browser := pair(prefer, prefer)
+	leg := fakePanelLeg{ours, browser.ready}
+	if !f.slow {
+		close(leg.ready)
+	}
 	f.legs <- browser
-	return "answer-for-" + sdp, ours, nil
+	return "answer-for-" + sdp, leg, nil
 }
 
 type settingsFake struct {

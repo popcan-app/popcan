@@ -22,7 +22,7 @@ type softphones struct {
 	a     *App
 }
 
-func (s *softphones) Accept(ctx context.Context, offer string, prefer voice.Codec) (string, voice.Leg, error) {
+func (s *softphones) Accept(ctx context.Context, offer string, prefer voice.Codec) (string, voice.PanelLeg, error) {
 	m := s.media(ctx)
 	s.mu.Lock()
 	if s.cur == nil || m != s.key {

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/popcan-app/popcan/internal/voice"
 )
 
 const (
@@ -56,12 +58,20 @@ func (s *Service) Detach(p *Panel) {
 	s.mu.Lock()
 	delete(s.panels, p)
 	var mine []*liveCall
+	var joining []voice.PanelLeg
 	for _, c := range s.live {
-		if c.panel == p {
+		switch {
+		case c.panel != p:
+		case c.joining != nil:
+			joining = append(joining, c.joining)
+		default:
 			mine = append(mine, c)
 		}
 	}
 	s.mu.Unlock()
+	for _, l := range joining {
+		_ = l.Hangup(context.Background())
+	}
 	for _, c := range mine {
 		c.end()
 	}

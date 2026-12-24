@@ -154,6 +154,12 @@ type Leg interface {
 	Done() <-chan struct{}
 }
 
+// PanelLeg is the browser's side of a call. Ready is closed once its sound goes both ways; a leg that never gets there ends.
+type PanelLeg interface {
+	Leg
+	Ready() <-chan struct{}
+}
+
 type Offer interface {
 	ID() string
 	Account() string

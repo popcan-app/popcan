@@ -70,7 +70,7 @@ type Settings interface {
 }
 
 type Softphone interface {
-	Accept(ctx context.Context, offerSDP string, prefer voice.Codec) (string, voice.Leg, error)
+	Accept(ctx context.Context, offerSDP string, prefer voice.Codec) (string, voice.PanelLeg, error)
 }
 
 type Notice struct {

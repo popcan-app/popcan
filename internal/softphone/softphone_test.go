@@ -173,7 +173,7 @@ func (b *browser) sendEvent(ts uint32, payload []byte) {
 	b.track.write(true, rtp.Header{SequenceNumber: b.seq, Timestamp: ts}, payload)
 }
 
-func connect(t *testing.T, s *Softphone, prefer voice.Codec, codecs ...voice.Codec) (*browser, voice.Leg) {
+func connect(t *testing.T, s *Softphone, prefer voice.Codec, codecs ...voice.Codec) (*browser, voice.PanelLeg) {
 	t.Helper()
 	b := newBrowser(t, codecs...)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -214,6 +214,11 @@ func TestAudioBothWays(t *testing.T) {
 	b, leg := connect(t, s, voice.PCMU, voice.PCMU, voice.PCMA)
 	if leg.Codec() != voice.PCMU || leg.ID() == "" {
 		t.Fatalf("codec %s id %q", leg.Codec(), leg.ID())
+	}
+	select {
+	case <-leg.Ready():
+	case <-time.After(10 * time.Second):
+		t.Fatal("connected and not ready")
 	}
 	if f := readFrame(t, b, leg, 0x55); !bytes.Equal(f, frame(0x55)) {
 		t.Fatal("frame mismatch")
@@ -406,6 +411,15 @@ func TestHangup(t *testing.T) {
 	connect(t, s, voice.PCMU, voice.PCMU)
 }
 
+func isReady(l voice.PanelLeg) bool {
+	select {
+	case <-l.Ready():
+		return true
+	default:
+		return false
+	}
+}
+
 func TestConnectTimeout(t *testing.T) {
 	t.Parallel()
 	s := newServer(t, Options{ConnectTimeout: 300 * time.Millisecond, MaxLegs: 1})
@@ -415,6 +429,9 @@ func TestConnectTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitDone(t, leg)
+	if isReady(leg) {
+		t.Fatal("ready without a connection")
+	}
 	b2 := newBrowser(t, voice.PCMU)
 	_, leg2, err := s.Accept(t.Context(), b2.offer(t), voice.PCMU)
 	if err != nil {
