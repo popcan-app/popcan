@@ -212,8 +212,21 @@ func (s *Service) handleOffer(ctx context.Context, o voice.Offer) {
 	picked := make(chan answered, 1)
 	var wg sync.WaitGroup
 	for _, t := range s.targets(ctx, route) {
-		wg.Go(func() { s.ringTarget(ringCtx, tr.AccountID, line.Number, t, picked) })
+		wg.Go(func() {
+			defer s.recovered("ringing crashed", id)
+			s.ringTarget(ringCtx, tr.AccountID, line.Number, t, picked)
+		})
 	}
+	settle := func() {
+		cancelRing()
+		wg.Wait()
+		select {
+		case a := <-picked:
+			_ = a.leg.Hangup(context.WithoutCancel(ctx))
+		default:
+		}
+	}
+	defer settle()
 
 	var near voice.Leg
 	var by string
@@ -269,19 +282,16 @@ wait:
 			cl.panel.sendAnswer(c.id, ans)
 			cl.reply <- nil
 		case <-c.hangup:
-			cancelRing()
-			wg.Wait()
+			settle()
 			_ = o.Reject(ctx, voice.RejectBusy)
 			s.finish(ctx, c, "missed")
 			return
 		case <-o.Gone():
-			cancelRing()
-			wg.Wait()
+			settle()
 			s.finish(ctx, c, "missed")
 			return
 		case <-over:
-			cancelRing()
-			wg.Wait()
+			settle()
 			if ctx.Err() != nil {
 				_ = o.Reject(context.WithoutCancel(ctx), voice.RejectUnavailable)
 				s.finish(context.WithoutCancel(ctx), c, "missed")
@@ -298,17 +308,7 @@ wait:
 	}
 	defer func() { _ = near.Hangup(context.WithoutCancel(ctx)) }()
 	cancelRing()
-	go func() {
-		wg.Wait()
-		for {
-			select {
-			case a := <-picked:
-				_ = a.leg.Hangup(context.WithoutCancel(ctx))
-			default:
-				return
-			}
-		}
-	}()
+	go settle()
 	far, err := o.Answer(ctx)
 	if err != nil {
 		_ = near.Hangup(ctx)
@@ -685,6 +685,7 @@ func (s *Service) bridge(ctx context.Context, c *liveCall, far, near voice.Leg) 
 	go pump(far, near, 0)
 	go pump(near, far, 1)
 	go func() {
+		defer s.recovered("call digits crashed", c.id)
 		for {
 			select {
 			case d, ok := <-near.DTMF():
