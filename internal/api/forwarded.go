@@ -9,9 +9,26 @@ import (
 )
 
 type forwarded struct {
-	https bool
-	addr  netip.Addr
+	https   bool
+	named   bool
+	trusted bool
+	addr    netip.Addr
 }
+
+// Proxy is what the server makes of whoever handed it a request.
+type Proxy struct {
+	Peer netip.Addr
+	// Named says whether the request names a visitor in X-Forwarded-For, Trusted whether it is believed.
+	Named, Trusted bool
+}
+
+func ProxyOf(r *http.Request) Proxy {
+	f := forwardedOf(r)
+	return Proxy{Peer: peerOf(r), Named: f.named, Trusted: f.trusted}
+}
+
+// SecureOf says whether r came over https, as far as the server can know.
+func SecureOf(r *http.Request) bool { return secure(r) }
 
 func forwardedOf(r *http.Request) forwarded {
 	f, _ := r.Context().Value(forwardedKey).(forwarded)
@@ -20,12 +37,14 @@ func forwardedOf(r *http.Request) forwarded {
 
 // Forwarded believes X-Forwarded-Proto and X-Forwarded-For only from a trusted peer. For anyone else the scheme is https
 // only on a TLS connection or under the address the owner gave the server; origin answers that address or nothing.
-func Forwarded(trusted func(netip.Addr) bool, origin func(context.Context) string, next http.Handler) http.Handler {
+func Forwarded(trusted func(context.Context, netip.Addr) bool, origin func(context.Context) string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f := forwarded{https: r.TLS == nil && HTTPSAt(origin(r.Context()), r.Host)}
 		proto, client := last(r.Header.Values("X-Forwarded-Proto")), last(r.Header.Values("X-Forwarded-For"))
 		if proto != "" || client != "" {
-			if peer := peerOf(r); peer.IsValid() && trusted(peer) {
+			f.named = client != ""
+			if peer := peerOf(r); peer.IsValid() && trusted(r.Context(), peer) {
+				f.trusted = true
 				f.https = f.https || strings.EqualFold(proto, "https")
 				f.addr = parseClient(client)
 			}

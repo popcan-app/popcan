@@ -27,7 +27,9 @@ const ShellImage = "ghcr.io/popcan-app/agents@sha256:781fa53ec18e63ea54235d5c7d6
 
 var Builtin = []Def{
 	{Key: "server.name", Kind: String, Default: "Popcan", Group: "server"},
-	{Key: "server.origin", Kind: String, Default: "", Group: "server", Owner: true},
+	{Key: "server.origin", Kind: String, Default: "", Group: "server", Owner: true, Check: panelAddress},
+	{Key: "server.pagesOrigin", Kind: String, Default: "", Group: "server", Owner: true, Check: pagesAddress},
+	{Key: "server.proxy", Kind: String, Default: "", Group: "server", Owner: true, Check: proxyAddress},
 	{Key: "server.ownerName", Kind: String, Default: "", Group: "server"},
 	{Key: "server.timeZone", Kind: Zone, Default: "", Group: "server"},
 	{Key: "weather.place", Kind: String, Default: "", Group: "server", Owner: true, Check: weather.CheckName},

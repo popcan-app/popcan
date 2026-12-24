@@ -35,3 +35,12 @@ func TestLoad(t *testing.T) {
 		})
 	}
 }
+
+func TestPagesAreOnePortUp(t *testing.T) {
+	for listen, want := range map[string]string{":8080": ":8081", "127.0.0.1:9000": "127.0.0.1:9001", "[::1]:80": "[::1]:81", ":0": ":0", ":65535": "", ":http": "", "nope": ""} {
+		got, err := Config{Listen: listen}.PagesListen()
+		if got != want || (err != nil) != (want == "") {
+			t.Errorf("%s: %q %v", listen, got, err)
+		}
+	}
+}

@@ -15,6 +15,8 @@ var localZones = []string{".localhost", ".local", ".internal", ".home.arpa", ".l
 type Guard struct {
 	// Own says whether the server answers under a name that is not of the local network.
 	Own func(r *http.Request, name string) bool
+	// Pages says whether a name belongs to published pages, where nobody gets the panel.
+	Pages func(r *http.Request, name string) bool
 	// Machine says whether a path is called by other services alone, which prove themselves in it.
 	Machine func(path string) bool
 }
@@ -28,7 +30,12 @@ func (s *Server) Guard(g Guard, next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if name := HostName(r.Host); !LocalName(name) && !g.Own(r, name) && !s.knows(r) {
+		name := HostName(r.Host)
+		if g.Pages(r, name) {
+			http.Error(w, "This is the address of published pages, and it leads to the panel's port. Point it at the port for pages.", http.StatusMisdirectedRequest)
+			return
+		}
+		if !LocalName(name) && !g.Own(r, name) && !s.knows(r) {
 			http.Error(w, "Popcan does not answer under this name. Open it by its IP address and set this name in Settings, Network and domain, Public address.", http.StatusMisdirectedRequest)
 			return
 		}

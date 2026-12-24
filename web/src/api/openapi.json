@@ -257,6 +257,72 @@
         ],
         "type": "object"
       },
+      "Address-checkRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "panel",
+              "pages"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "AddressCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "ticket": {
+            "type": "string"
+          },
+          "url": {
+            "description": "The WebSocket the browser opens; it sends one message there and waits for the answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket",
+          "url"
+        ],
+        "type": "object"
+      },
+      "AddressResult": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "description": "The host name that arrived, when it is another one than the address has",
+            "type": "string"
+          },
+          "problems": {
+            "description": "What to mend, the most important first; empty when all is well",
+            "items": {
+              "enum": [
+                "unreachable",
+                "otherPort",
+                "otherHost",
+                "noTls",
+                "noLive",
+                "proxyUnset",
+                "proxySilent"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "proxy": {
+            "description": "The address the request came from, when a proxy there does not name its visitors to Popcan",
+            "type": "string"
+          }
+        },
+        "required": [
+          "problems"
+        ],
+        "type": "object"
+      },
       "AdminAbout": {
         "additionalProperties": false,
         "properties": {
@@ -23150,6 +23216,89 @@
         "summary": "Whether the models for voice requests, guessed labels and recognised screens can be used, and where screen contents go",
         "tags": [
           "Accessibility"
+        ]
+      }
+    },
+    "/api/v1/address/checks": {
+      "post": {
+        "operationId": "address-check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Address-checkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Start a check of the panel's or the pages' address from the owner's browser (owner only)",
+        "tags": [
+          "Settings"
+        ]
+      }
+    },
+    "/api/v1/address/checks/{ticket}": {
+      "get": {
+        "operationId": "address-check-result",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What of a check arrived at this server (owner only)",
+        "tags": [
+          "Settings"
         ]
       }
     },

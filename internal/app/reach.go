@@ -1,0 +1,84 @@
+package app
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/reach"
+	"github.com/popcan-app/popcan/internal/settings"
+)
+
+const pagesHeaderBytes = 32 << 10
+
+func (a *App) pagesOrigin(ctx context.Context) string {
+	return a.Settings.Get(ctx, "server.pagesOrigin")
+}
+
+func (a *App) wireReach() {
+	a.reach = reach.New(func(ctx context.Context, kind string) string {
+		if kind == reach.Pages {
+			return a.pagesOrigin(ctx)
+		}
+		return a.origin(ctx)
+	}, time.Now)
+	reach.Register(a.API, a.reach)
+	a.Settings.Restrict(a.addressesApart)
+}
+
+// addressesApart keeps published pages under a host of their own, also apart from the one the owner is using right now,
+// where the panel would no longer answer.
+func (a *App) addressesApart(ctx context.Context, key, value string) error {
+	name := api.NameOf(value)
+	if value == "" || name == "" {
+		return nil
+	}
+	switch key {
+	case "server.origin":
+		if name == api.NameOf(a.pagesOrigin(ctx)) {
+			return settings.ErrInvalid
+		}
+	case "server.pagesOrigin":
+		if name == api.NameOf(a.origin(ctx)) || name == api.HostName(api.RequestFrom(ctx).Host) || name == a.DDNS.Status(ctx).Host {
+			return settings.ErrInvalid
+		}
+	}
+	return nil
+}
+
+// proxies may name visitors: one on this host, and the one the owner set.
+func (a *App) proxies() func(context.Context, netip.Addr) bool {
+	host := hostProxy(os.ReadFile, os.Stat)
+	return func(ctx context.Context, peer netip.Addr) bool {
+		set, err := netip.ParseAddr(a.Settings.Get(ctx, "server.proxy"))
+		return err == nil && set.Unmap() == peer || host(peer)
+	}
+}
+
+// PagesHandler serves the port for published pages, which knows no session and none of the panel's routes.
+func (a *App) PagesHandler() http.Handler {
+	return api.Forwarded(a.proxies(), a.pagesOrigin, a.reach.PagesHandler())
+}
+
+// servePages leaves the panel up when its port is taken: the check names that.
+func (a *App) servePages(ctx context.Context) {
+	at, err := a.Config.PagesListen()
+	if err != nil {
+		a.Log.Warn("no port for published pages beside the panel's")
+		return
+	}
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", at)
+	if err != nil {
+		a.Log.Warn("the port for published pages did not open", "addr", at, "error", err)
+		return
+	}
+	a.Log.Info("published pages", "addr", ln.Addr().String())
+	srv := &http.Server{Handler: a.PagesHandler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second, MaxHeaderBytes: pagesHeaderBytes}
+	stop := context.AfterFunc(ctx, func() { _ = srv.Close() })
+	defer stop()
+	_ = srv.Serve(ln)
+}

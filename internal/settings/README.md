@@ -7,3 +7,5 @@ Settings whose consumers live elsewhere: `security.sessionDays` (auth, read at s
 `Def.Owner` keeps a setting to the owner's panel session. What a token with `settings.write` may change is listed in `rights_test.go`; a new setting is `Owner` unless it joins that list (DECISIONS 255).
 
 `Def.Fresh` names the values that need a recent sign-in of the owner (`settingsapi` answers 428 otherwise): turning `approvals.pays` on, every payment limit (DECISIONS 139) and every sending limit (`approvals.smsDay` to `approvals.mailMonth`: a number as text, empty for no limit, DECISIONS 148), and what the host runs: `docker.socket`, `devices.image`, `devices.sidecarImage`, `agents.image`, `sandbox.image` and `voice.image`.
+
+`server.origin`, `server.pagesOrigin` and `server.proxy` are the panel's address, the address of published pages and the one proxy beside this host that may name visitors (DECISIONS 273). `Restrict` sets a rule that refuses a valid value because of other settings or of who asks; `internal/app` keeps the two addresses under different host names with it.

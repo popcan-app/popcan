@@ -13,7 +13,7 @@ const proxy = "192.0.2.1"
 
 func seen(t *testing.T, origin string, change func(*http.Request)) (scheme, visitor string) {
 	t.Helper()
-	trusted := func(a netip.Addr) bool { return a == netip.MustParseAddr(proxy) }
+	trusted := func(_ context.Context, a netip.Addr) bool { return a == netip.MustParseAddr(proxy) }
 	h := Forwarded(trusted, func(context.Context) string { return origin }, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		scheme, visitor = OriginOf(r), visitorOf(r)
 	}))

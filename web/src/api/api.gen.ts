@@ -71,6 +71,25 @@ export type Activity = {
   scheduled: Run[]
 }
 
+export type AddressCheckRequest = {
+  kind: "panel" | "pages"
+}
+
+export type AddressCheck = {
+  ticket: string
+  /** The WebSocket the browser opens; it sends one message there and waits for the answer */
+  url: string
+}
+
+export type AddressResult = {
+  /** The host name that arrived, when it is another one than the address has */
+  host?: string
+  /** What to mend, the most important first; empty when all is well */
+  problems: ("unreachable" | "otherPort" | "otherHost" | "noTls" | "noLive" | "proxyUnset" | "proxySilent")[]
+  /** The address the request came from, when a proxy there does not name its visitors to Popcan */
+  proxy?: string
+}
+
 export type AdminAbout = {
   arch: string
   dataDir: string
@@ -6030,6 +6049,16 @@ export function a11yGuessesForget(options?: RequestOptions): Promise<void> {
 /** Whether the models for voice requests, guessed labels and recognised screens can be used, and where screen contents go */
 export function a11yStatus(options?: RequestOptions): Promise<A11yStatus> {
   return request<A11yStatus>("GET", `/api/v1/a11y/status`, undefined, undefined, options)
+}
+
+/** Start a check of the panel's or the pages' address from the owner's browser (owner only) */
+export function addressCheck(body: AddressCheckRequest, options?: RequestOptions): Promise<AddressCheck> {
+  return request<AddressCheck>("POST", `/api/v1/address/checks`, undefined, body, options)
+}
+
+/** What of a check arrived at this server (owner only) */
+export function addressCheckResult(params: { ticket: string }, options?: RequestOptions): Promise<AddressResult> {
+  return request<AddressResult>("GET", `/api/v1/address/checks/${encodeURIComponent(String(params.ticket))}`, undefined, undefined, options)
 }
 
 /** Stop a running chat */

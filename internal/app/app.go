@@ -45,6 +45,7 @@ import (
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/permpolicy"
+	"github.com/popcan-app/popcan/internal/reach"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/settings"
 	"github.com/popcan-app/popcan/internal/shell"
@@ -121,6 +122,7 @@ type App struct {
 	perms              *permpolicy.Applier
 	closers            []func() error
 	fixes              *fixes.Service
+	reach              *reach.Service
 
 	// telephony are providers that take the place of the built-in ones of their kind.
 	telephony       []telephony.Provider
@@ -154,6 +156,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	a.API.SetLogger(log)
 	session.Register(a.API, a.Auth, a.setUpAt)
 	settingsapi.Register(a.API, a.Settings, a.recentOwner)
+	a.wireReach()
 	a.Shell = shell.New(cfg.DataDir, Version, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.name") })
 	shell.Register(a.API, a.Shell)
 	if err := a.wireNetwork(ctx); err != nil {
@@ -183,13 +186,14 @@ func (a *App) Close() error {
 
 func (a *App) Handler() http.Handler {
 	ui := webui.Handler()
-	return api.Forwarded(hostProxy(os.ReadFile, os.Stat), a.origin, a.DDNS.Wrap(a.API.Guard(api.Guard{Own: a.ownName, Machine: machinePath}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	guard := api.Guard{Own: a.ownName, Pages: a.pagesName, Machine: machinePath}
+	return api.Forwarded(a.proxies(), a.origin, a.DDNS.Wrap(a.reach.Door(reach.Panel, a.API.Guard(guard, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, assets.Path) || r.URL.Path == mcpclient.DocumentPath || r.URL.Path == "/mcp" || strings.HasPrefix(r.URL.Path, "/mcp/") {
 			a.API.Mux.ServeHTTP(w, r)
 			return
 		}
 		ui.ServeHTTP(w, r)
-	}))))
+	})))))
 }
 
 func (a *App) EnsureSetupLink(ctx context.Context, out io.Writer) error {
@@ -211,6 +215,7 @@ func (a *App) Serve(ctx context.Context) error {
 		return err
 	}
 	a.Log.Info("listening", "addr", ln.Addr().String())
+	a.background(ctx, a.servePages)
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Link.Run(ctx, 6*time.Hour) })
 	a.background(ctx, func(ctx context.Context) { a.DDNS.Run(ctx, srv.Handler) })
 	errc := make(chan error, 1)

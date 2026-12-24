@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -20,6 +21,22 @@ var ErrInvalid = errors.New("config: invalid")
 type Config struct {
 	DataDir string
 	Listen  string
+}
+
+// PagesListen is where published pages are served: the panel's address, one port up.
+func (c Config) PagesListen() (string, error) {
+	host, port, err := net.SplitHostPort(c.Listen)
+	if err != nil {
+		return "", ErrInvalid
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 0 || n >= 65535 {
+		return "", ErrInvalid
+	}
+	if n != 0 {
+		n++
+	}
+	return net.JoinHostPort(host, strconv.Itoa(n)), nil
 }
 
 func Load(getenv func(string) string) (Config, error) {

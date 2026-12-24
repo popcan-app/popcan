@@ -88,6 +88,7 @@ type Store struct {
 	mu    sync.RWMutex
 	cache map[string]string
 	subs  []func(key, value string)
+	rule  func(ctx context.Context, key, value string) error
 }
 
 func New(q *db.Queries, now func() time.Time, defs []Def) *Store {
@@ -153,6 +154,11 @@ func (s *Store) Set(ctx context.Context, key, value string) error {
 	if err := d.Validate(value); err != nil {
 		return err
 	}
+	if s.rule != nil {
+		if err := s.rule(ctx, key, value); err != nil {
+			return err
+		}
+	}
 	if err := s.q.PutSetting(ctx, db.PutSettingParams{Key: key, Value: value, UpdatedAt: s.now().Unix()}); err != nil {
 		return err
 	}
@@ -165,6 +171,9 @@ func (s *Store) Set(ctx context.Context, key, value string) error {
 	}
 	return nil
 }
+
+// Restrict sets what refuses a valid value because of the other settings or of who asks. It is called before the first Set.
+func (s *Store) Restrict(rule func(ctx context.Context, key, value string) error) { s.rule = rule }
 
 func (s *Store) Reset(ctx context.Context, key string) error {
 	d, ok := s.defs[key]

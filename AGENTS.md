@@ -32,6 +32,7 @@ Status: see the phase list in [docs/PLAN.md](docs/PLAN.md). Run `make check` bef
 - `internal/help`: Ask for help, a one-time link that shows a helper one phone's screen without an account, audited and revocable (DECISIONS 191)
 - `internal/assist`: voice requests through the `fast` role and the owner's own phrases; assist mode's risky steps are in `internal/agent/assist.go` (DECISIONS 188)
 - `internal/fixes`: fixing apps' screens in the mirror: the owner's fixes, guessed labels and recognised screens (DECISIONS 189)
+- `internal/reach`: the port for published pages and the check of the panel's and the pages' address from the owner's browser (DECISIONS 273); [docs/ACCESS.md](docs/ACCESS.md) is the guide for proxies, tunnels and claude.ai
 - `internal/*`: one package per job; each has a `README.md`
 - `web/`: the panel (React 19, Vite, Tailwind 4); `web/vendor/label` and `web/vendor/translations` are vendored by `scripts/label.sh` and `scripts/translations.sh`; `web/src/api/api.gen.ts` and `openapi.json` are generated
 - `images/popcan`: the Dockerfile of the server and sidecar image

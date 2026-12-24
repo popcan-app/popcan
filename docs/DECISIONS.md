@@ -2713,6 +2713,18 @@ Decided by the maintainer: outside agents work with JavaScript and TypeScript th
 - **Popcan and the image go together.** This server needs an image with `hold --watch`, so `settings.ShellImage` and `SHELL_IMAGE` move in the same push.
 - **A command that uses up the container's processes may cost its shell.** `hold` needs a few threads to start, so what ends the command's processes may not start. The agent is told that the shell has stopped, and the next command gets a new one.
 
+## 273. A port for published pages, a trusted proxy and a check of the addresses (2026-12-25, amends 256, 269)
+
+Decided by the agent; the maintainer may revisit.
+
+- **Published pages get a port of their own, one above the panel's** (8081 beside 8080). Its handler has no way to look at a session, a token or a route of the panel. Telling the two apart by host name on one port was the other way, and there one wrong line in a proxy would show the panel under the name of the pages. No new environment variable: the port follows `POPCAN_LISTEN`. When it is taken, the server warns and the panel runs without it.
+- **The installer publishes it on the panel's address**, also with the next upgrade, since nothing but 404 is there. `--pages-port` names another port or `off` and is remembered in a label. A port somebody else uses is left out and said, as with the port for calls.
+- **The pages address must be `https://` and have another host name than the panel**, not an IP address, because a browser sends one host the same cookies on every port. A name the owner is using at that moment is refused too, or saving it would lock them out. Under this name the panel's port answers 421 to everybody, signed in or not. Webhooks and the check are the exceptions.
+- **The public address must be a full address without a path.** Links and webhooks are built from it.
+- **One trusted proxy, one IP address** (`server.proxy`), beside this host. A network or a list was the other way and would let every neighbour in it name visitors.
+- **The check counts what arrived, not what was answered.** The owner's session gets a ticket for one minute, the browser opens a WebSocket at the address with it, and the server remembers port, host name, proxy and whether the browser's message came through. Another server cannot fake a good result, and a caller without a ticket gets the same 404 as anywhere. A plain request with a ticket counts as arrived but not live, which is how a proxy without WebSocket support shows. The browser needs no new right in the panel's content policy for it.
+- **"Connect claude.ai" makes an everyday key for approved skills and tasks to the agent**, no more. It lives as long as `access.tokenMaxDays` allows, and the page says when it ends. A key that lives as long as it is used would save adding the connector again; that is a change of token lifetimes and stays open.
+
 ## 275. No relay (2026-12-24, amends 66, replaces 59, 67, 70 and 71)
 
 Decided by the maintainer: there is no hosted relay and servers do not join each other (135 removed joining here).
