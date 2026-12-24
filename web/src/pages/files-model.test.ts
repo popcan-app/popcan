@@ -161,6 +161,7 @@ test("only whole UTF-8 text is edited", () => {
   expect(decodeText(new Uint8Array([0x63, 0x61, 0x66, 0xe9]).buffer).editable).toBe(false)
   expect(decodeText(new Uint8Array([0xff, 0xfe, 0x68, 0x00]).buffer).editable).toBe(false)
   expect(decodeText(new Uint8Array([0x68, 0x00, 0x69, 0x00]).buffer).editable).toBe(false)
+  expect(decodeText(bytesOf("a\rb")).editable).toBe(false)
   expect(decodeText(bytesOf("x".repeat(TEXT_PREVIEW_BYTES))).editable).toBe(false)
 })
 

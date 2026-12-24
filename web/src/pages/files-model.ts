@@ -106,7 +106,7 @@ export interface FileText {
 export function decodeText(buf: ArrayBuffer): FileText {
   try {
     const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buf)
-    return { text, editable: buf.byteLength < TEXT_PREVIEW_BYTES && !text.includes("\0") }
+    return { text, editable: buf.byteLength < TEXT_PREVIEW_BYTES && !/\0|\r(?!\n)/.test(text) }
   } catch {
     return { text: new TextDecoder("utf-8").decode(buf), editable: false }
   }

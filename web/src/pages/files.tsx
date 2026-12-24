@@ -40,6 +40,7 @@ import {
   filesTransfer,
   filesUsage,
   type Device,
+  type FilesMoved,
 } from "../api/api.gen"
 import { downloadFile, downloadUrl, readFileStart, uploadFile, type FileUpload } from "../api/files"
 import { ApiError } from "../api/request"
@@ -125,19 +126,16 @@ function isLive(d: Device | undefined): boolean {
 
 let heldDrafts: FileDrafts = {}
 
+const warnUnsaved = (e: BeforeUnloadEvent) => e.preventDefault()
+
 function useDrafts() {
   const [drafts, setDrafts] = useState(heldDrafts)
   const change = (next: (drafts: FileDrafts) => FileDrafts) => {
     heldDrafts = next(heldDrafts)
     setDrafts(heldDrafts)
+    if (Object.values(heldDrafts).some((d) => d.text !== d.before)) window.addEventListener("beforeunload", warnUnsaved)
+    else window.removeEventListener("beforeunload", warnUnsaved)
   }
-  const unsaved = Object.values(drafts).some((d) => d.text !== d.before)
-  useEffect(() => {
-    if (!unsaved) return () => {}
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener("beforeunload", warn)
-    return () => window.removeEventListener("beforeunload", warn)
-  }, [unsaved])
   return { drafts, change }
 }
 
@@ -289,12 +287,14 @@ function TransferDialog({
   path,
   root,
   onClose,
+  onMoved,
   onDone,
 }: {
   transfer: Transfer
   path: string
   root: StorageRoot
   onClose: () => void
+  onMoved: (files: readonly FilesMoved[]) => void
   onDone: (message?: string) => void
 }) {
   const [destination, setDestination] = useState<StorageSelection | null>(null)
@@ -319,6 +319,7 @@ function TransferDialog({
     setError(undefined)
     filesTransfer({ mode: transfer.mode, paths: transfer.ids, toFolder: selectionPath(dest), policy: p })
       .then((r) => {
+        if (transfer.mode === "move") onMoved(r.done)
         if (r.failed.length > 0) {
           setError(t("files.transfer.failed", { count: r.failed.length }))
           setWorking(false)
@@ -785,6 +786,9 @@ export default function FilesPage({ match }: RouteProps) {
           path={path}
           root={root}
           onClose={() => setTransfer(null)}
+          onMoved={(files) =>
+            changeDrafts((all) => files.reduce((left, file) => movedDrafts(left, file.from, file.to), all))
+          }
           onDone={(message) => {
             if (!message) setTransfer(null)
             setChecked({ key: loc, value: [] })
