@@ -329,6 +329,20 @@ func (q *Queries) StashPruneHistory(ctx context.Context, arg StashPruneHistoryPa
 	return err
 }
 
+const stashReseal = `-- name: StashReseal :exec
+UPDATE stash_entries SET sealed = ? WHERE id = ?
+`
+
+type StashResealParams struct {
+	Sealed []byte
+	ID     string
+}
+
+func (q *Queries) StashReseal(ctx context.Context, arg StashResealParams) error {
+	_, err := q.db.ExecContext(ctx, stashReseal, arg.Sealed, arg.ID)
+	return err
+}
+
 const stashUpdate = `-- name: StashUpdate :exec
 UPDATE stash_entries SET name = ?, slug = ?, username = ?, note = ?, sealed = ?, ref = ?, meta = ?, sites = ?, apps = ?, devices = ?, by_kind = ?, by_name = ?, updated_at = ?
 WHERE id = ?

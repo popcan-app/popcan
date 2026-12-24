@@ -71,8 +71,11 @@ func TestPasskeyCreateAndSign(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c1, c2 := signCount(t, a.AuthenticatorData), signCount(t, a2.AuthenticatorData); c2 <= c1 {
-		t.Fatalf("sign counter did not increase: %d then %d", c1, c2)
+	if c1, c2 := signCount(t, a.AuthenticatorData), signCount(t, a2.AuthenticatorData); c1 != 0 || c2 != 0 {
+		t.Fatalf("the sign counter must stay zero: %d then %d", c1, c2)
+	}
+	if list, err = s.Passkeys(ctx); err != nil || list[0].LastUsed != s.now().UnixMilli() {
+		t.Fatalf("last used %d, want milliseconds (err=%v)", list[0].LastUsed, err)
 	}
 }
 

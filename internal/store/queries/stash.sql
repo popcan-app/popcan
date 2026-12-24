@@ -27,6 +27,9 @@ SELECT COUNT(*) FROM stash_entries;
 UPDATE stash_entries SET name = ?, slug = ?, username = ?, note = ?, sealed = ?, ref = ?, meta = ?, sites = ?, apps = ?, devices = ?, by_kind = ?, by_name = ?, updated_at = ?
 WHERE id = ?;
 
+-- name: StashReseal :exec
+UPDATE stash_entries SET sealed = ? WHERE id = ?;
+
 -- name: StashDelete :execrows
 DELETE FROM stash_entries WHERE id = ?;
 

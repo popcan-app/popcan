@@ -45,7 +45,7 @@ type Fleet interface {
 	Subscribe(ctx context.Context) (<-chan deviceapi.Event, func(), error)
 }
 
-// Stash keeps the credential keys. It holds the private key and sign counter; the engine never sees them.
+// Stash keeps the credential keys. It holds the private key; the engine never sees it.
 type Stash interface {
 	Passkeys(ctx context.Context) ([]deviceapi.Passkey, error)
 	CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate, by vault.StashActor) (vault.PasskeyCreated, error)

@@ -41,7 +41,7 @@ var (
 	ErrUnsupported = errors.New("stash: no supported passkey algorithm")
 )
 
-// passkeyData is the sealed half of a passkey entry: the private key and sign counter never leave the server.
+// passkeyData is the sealed half of a passkey entry: the private key never leaves the server.
 type passkeyData struct {
 	CredentialID    string `json:"credentialId"`
 	RPID            string `json:"rpId"`
@@ -49,7 +49,6 @@ type passkeyData struct {
 	UserName        string `json:"userName"`
 	UserDisplayName string `json:"userDisplayName,omitempty"`
 	PrivateKey      []byte `json:"privateKey"`
-	SignCount       uint32 `json:"signCount"`
 	Alg             int    `json:"alg"`
 	LastUsed        int64  `json:"lastUsed,omitempty"`
 }
@@ -156,7 +155,7 @@ func (s *Service) CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate,
 	pk := &passkeyData{
 		CredentialID: credID, RPID: in.RP.ID, UserHandle: in.User.ID,
 		UserName: textcap.Line(in.User.Name, 300), UserDisplayName: textcap.Line(in.User.DisplayName, 300),
-		PrivateKey: pkcs8, SignCount: 0, Alg: algES256,
+		PrivateKey: pkcs8, Alg: algES256,
 	}
 	authData, err := registrationAuthData(pk, &priv.PublicKey, raw)
 	if err != nil {
@@ -190,14 +189,7 @@ func (s *Service) CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate,
 		if err != nil {
 			return err
 		}
-		if err := q.StashUpdate(ctx, db.StashUpdateParams{
-			Name: r.Name, Slug: r.Slug, Username: r.Username, Note: r.Note, Sealed: sealed, Ref: r.Ref,
-			Meta: r.Meta, Sites: r.Sites, Apps: r.Apps, Devices: r.Devices,
-			ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: id,
-		}); err != nil {
-			return err
-		}
-		return nil
+		return q.StashReseal(ctx, db.StashResealParams{Sealed: sealed, ID: id})
 	})
 	if err != nil {
 		return PasskeyCreated{}, err
@@ -207,8 +199,8 @@ func (s *Service) CreatePasskey(ctx context.Context, in deviceapi.PasskeyCreate,
 
 // SignPasskey answers a WebAuthn assertion. It matches the credential to the request's relying party, so a request for a
 // foreign origin or an unknown credential is refused; a discoverable request without a credential id is refused when more
-// than one resident credential exists for the relying party, rather than signed as an arbitrary account; it bumps the
-// sign counter inside the same transaction that signs.
+// than one resident credential exists for the relying party, rather than signed as an arbitrary account. The sign
+// counter stays zero, which WebAuthn reads as "not counted": a counter set back by a restored copy would lock the owner out.
 func (s *Service) SignPasskey(ctx context.Context, credentialID, rpID string, clientDataHash []byte, by StashActor) (PasskeyAssertion, error) {
 	if rpID == "" || len(clientDataHash) == 0 {
 		return PasskeyAssertion{}, ErrInvalid
@@ -254,9 +246,8 @@ func (s *Service) SignPasskey(ctx context.Context, credentialID, rpID string, cl
 		if err != nil || sec.Passkey == nil {
 			return ErrNotFound
 		}
-		sec.Passkey.SignCount++
-		sec.Passkey.LastUsed = s.now().Unix()
-		authData := assertionAuthData(rpID, sec.Passkey.SignCount)
+		sec.Passkey.LastUsed = s.now().UnixMilli()
+		authData := assertionAuthData(rpID)
 		digest := sha256.Sum256(append(slices.Clone(authData), clientDataHash...))
 		sig, err := ecdsa.SignASN1(rand.Reader, priv, digest[:])
 		if err != nil {
@@ -266,11 +257,7 @@ func (s *Service) SignPasskey(ctx context.Context, credentialID, rpID string, cl
 		if err != nil {
 			return err
 		}
-		if err := q.StashUpdate(ctx, db.StashUpdateParams{
-			Name: r.Name, Slug: r.Slug, Username: r.Username, Note: r.Note, Sealed: sealed, Ref: r.Ref,
-			Meta: r.Meta, Sites: r.Sites, Apps: r.Apps, Devices: r.Devices,
-			ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: r.ID,
-		}); err != nil {
+		if err := q.StashReseal(ctx, db.StashResealParams{Sealed: sealed, ID: r.ID}); err != nil {
 			return err
 		}
 		if err := s.history(ctx, q, r.ID, by, "read", "Signed in with a passkey"); err != nil {
@@ -321,7 +308,7 @@ func registrationAuthData(pk *passkeyData, pub *ecdsa.PublicKey, credIDRaw []byt
 	var b []byte
 	b = append(b, rpIDHash(pk.RPID)...)
 	b = append(b, flagUP|flagUV|flagBE|flagBS|flagAT)
-	b = binary.BigEndian.AppendUint32(b, pk.SignCount)
+	b = binary.BigEndian.AppendUint32(b, 0)
 	b = append(b, make([]byte, 16)...) // AAGUID: all zero
 	b = binary.BigEndian.AppendUint16(b, uint16(len(credIDRaw)))
 	b = append(b, credIDRaw...)
@@ -329,10 +316,10 @@ func registrationAuthData(pk *passkeyData, pub *ecdsa.PublicKey, credIDRaw []byt
 	return b, nil
 }
 
-func assertionAuthData(rpID string, signCount uint32) []byte {
+func assertionAuthData(rpID string) []byte {
 	var b []byte
 	b = append(b, rpIDHash(rpID)...)
 	b = append(b, flagUP|flagUV|flagBE|flagBS)
-	b = binary.BigEndian.AppendUint32(b, signCount)
+	b = binary.BigEndian.AppendUint32(b, 0)
 	return b
 }
