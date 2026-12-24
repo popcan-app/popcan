@@ -47,7 +47,7 @@ function Decision({ item, onDone }: { item: InboxItem; onDone: () => void }) {
           <ApprovalCard
             {...kitProps.approvalCard}
             title={item.title}
-            description={item.payment || item.limit ? item.body : undefined}
+            description={item.body}
             requester={item.sender}
             details={item.details || item.payment || item.limit ? <ApprovalDetails item={item} /> : undefined}
             now={now}
