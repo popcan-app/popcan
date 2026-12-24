@@ -66,7 +66,7 @@ export function refOf(ref: string | undefined): Ref | undefined {
 
 export function agentPath(prompt: string): string {
   const text = prompt.trim().slice(0, MAX_PROMPT)
-  return text ? `/agent?prompt=${encodeURIComponent(text)}` : "/agent"
+  return text ? `/agent/new?prompt=${encodeURIComponent(text)}` : "/agent"
 }
 
 export function promptOf(query: URLSearchParams): string | undefined {

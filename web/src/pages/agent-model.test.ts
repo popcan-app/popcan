@@ -5,9 +5,11 @@ import {
   chatPollMs,
   chatSaid,
   agentsToAdd,
+  addToDraft,
   chatPath,
   chatPick,
   chatRoute,
+  firstChat,
   connectionsFor,
   connStatus,
   currencyCode,
@@ -29,6 +31,8 @@ import {
   toolOutput,
   withProvider,
   type Role,
+  unsent,
+  withDraft,
 } from "./agent-model"
 
 const notes = { cut: "[cut]", images: (n: number) => `[${n} images]` }
@@ -331,4 +335,21 @@ test("a chat is read often only while no stream tells that it changed", () => {
   expect(chatPollMs(false, true, false)).toBe(5000)
   expect(chatPollMs(true, true, true)).toBe(15_000)
   expect(chatPollMs(true, false, true)).toBe(15_000)
+})
+
+test("an address without a chat opens the newest, and a deleted chat is not opened again", () => {
+  expect(firstChat([{ id: "b" }, { id: "a" }])).toBe("b")
+  expect(firstChat([{ id: "b" }, { id: "a" }], "b")).toBe("a")
+  expect(firstChat([{ id: "b" }], "b")).toBe("")
+  expect(chatPath(firstChat([]))).toBe("/agent/new")
+})
+
+test("every chat keeps its own draft", () => {
+  let drafts = withDraft(withDraft({}, "a", "for a"), "", "for a new one")
+  drafts = addToDraft(drafts, "a", "too")
+  expect(drafts).toEqual({ a: "for a too", "": "for a new one" })
+  expect(addToDraft({}, "b", "said")).toEqual({ b: "said" })
+  expect(withDraft(drafts, "a", "")).toEqual({ "": "for a new one" })
+  expect(unsent({}, "a", "lost")).toEqual({ a: "lost" })
+  expect(unsent({ a: "next" }, "a", "lost")).toEqual({ a: "lost\nnext" })
 })

@@ -73,12 +73,15 @@ import { ChatRequests } from "./agent-approval"
 import { Connections } from "./agent-connections"
 import { McpServers } from "./agent-mcp-servers"
 import {
+  addToDraft,
+  type ChatDrafts,
   chatPath,
   chatPick,
   chatPollMs,
   chatSaid,
   type ChatSaid,
   chatRoute,
+  firstChat,
   MCP_SCOPE,
   mcpScopes,
   mcpTokenScopes,
@@ -86,10 +89,13 @@ import {
   problemOf,
   settingMap,
   toMessages,
+  unsent,
+  withDraft,
 } from "./agent-model"
 import { Approvals } from "./agent-approvals"
 import { ModelRoles } from "./agent-roles"
 import { PromptRules } from "./agent-rules"
+import { promptOf } from "./home-model"
 import { ScreenFrame } from "./screen-frame"
 import { NEW_TOKEN_MODE } from "./settings-model"
 import { ChatVoice, useSpeakReplies } from "./voice-bar"
@@ -211,16 +217,31 @@ function ChatInspector({
   )
 }
 
-const setSelected = (next: string | undefined) => navigate(chatPath(next))
+const setSelected = (next: string) => navigate(chatPath(next))
 
 function useChats(
   route: string | undefined,
+  prompt: string | undefined,
+  shown: boolean,
   status: AgentStatus | undefined,
   onError: (e: string | undefined) => void,
 ) {
   const list = useQuery("agent-chats", () => agentChats({ limit: 100 }), 5000)
   const selected = chatRoute(route)
-  const id = selected ?? list.data?.[0]?.id
+  const id = selected || undefined
+  const first = list.data && firstChat(list.data)
+  useEffect(() => {
+    if (shown && selected === undefined && first !== undefined) navigate(chatPath(first), true)
+  }, [shown, selected, first])
+  const [drafts, setDrafts] = useState<ChatDrafts>({})
+  const [asked, setAsked] = useState<string>()
+  if (prompt !== asked) {
+    setAsked(prompt)
+    if (prompt) setDrafts((d) => withDraft(d, "", prompt))
+  }
+  useEffect(() => {
+    if (prompt) navigate(chatPath(""), true)
+  }, [prompt])
   const running = list.data?.find((c) => c.id === id)?.status === "running"
   const [waiting, setWaiting] = useState(false)
   const [live, setLive] = useState(false)
@@ -245,21 +266,49 @@ function useChats(
   const pick = open ? { connection: open.connection ?? "" } : fresh
   const send = (text: string) => {
     onError(undefined)
+    const at = location.pathname
     const p = id ? agentChatSend({ id }, { text }) : agentChatCreate({ text, ...fresh })
     p.then((c) => {
-      setSelected(c.id)
+      if (location.pathname === at) setSelected(c.id)
       reload()
-    }).catch((err: unknown) => onError(errText(err)))
+    }).catch((err: unknown) => {
+      setDrafts((d) => unsent(d, id ?? "", text))
+      onError(errText(err))
+    })
   }
   const act = (p: Promise<unknown>) => {
     onError(undefined)
     p.then(reload).catch((err: unknown) => onError(errText(err)))
   }
+  const remove = (chat: string) => {
+    const at = location.pathname
+    act(
+      agentChatDelete({ id: chat }).then(() => {
+        setDrafts((d) => withDraft(d, chat, ""))
+        if (location.pathname === at) navigate(chatPath(firstChat(list.data ?? [], chat)), true)
+      }),
+    )
+  }
   const setPick = (next: Partial<typeof fresh>) => {
     if (open) act(agentChatUpdate({ id: open.id }, { ...pick, ...next }))
     else if (!id) setFresh({ ...fresh, ...next })
   }
-  return { list, view, id, setSelected, send, act, pick, setPick, ready: status?.ready ?? false }
+  return {
+    list,
+    view,
+    id,
+    setSelected,
+    send,
+    act,
+    remove,
+    pick,
+    setPick,
+    draft: drafts[id ?? ""] ?? "",
+    setDraft: (text: string) => setDrafts((d) => withDraft(d, id ?? "", text)),
+    dictate: (text: string) => setDrafts((d) => addToDraft(d, id ?? "", text)),
+    ready: status?.ready ?? false,
+    placed: selected !== undefined,
+  }
 }
 
 function PickChip({
@@ -338,9 +387,8 @@ function Chats({
     conn?.name ?? t("agentp.builtIn"),
   )
   useSpeakReplies(id, view.data?.items)
-  const [draft, setDraft] = useState("")
   const copy = useCopied()
-  const canSend = chats.ready && !byClient
+  const canSend = chats.ready && chats.placed && !byClient
   return (
     <div className="grid h-full min-h-0 grid-cols-[minmax(0,16.25rem)_minmax(0,1fr)]">
       <div className="flex min-h-0 min-w-0 flex-col border-e border-border bg-background">
@@ -405,7 +453,7 @@ function Chats({
           )}
           {canSend ? (
             <ChatVoice
-              onDraft={(text) => setDraft((d) => (d.trim() ? `${d.trimEnd()} ${text}` : text))}
+              onDraft={chats.dictate}
               onSend={(text) => {
                 if (!live) chats.send(text)
               }}
@@ -414,8 +462,8 @@ function Chats({
           ) : null}
           <ChatComposer
             {...kitProps.chatComposer}
-            value={draft}
-            onValueChange={setDraft}
+            value={chats.draft}
+            onValueChange={chats.setDraft}
             placeholder={t("agent.chats.placeholder")}
             context={
               <PickChip
@@ -431,7 +479,7 @@ function Chats({
             onSend={chats.send}
             running={live}
             onStop={chat ? () => chats.act(agentChatCancel({ id: chat.id })) : undefined}
-            disabled={!chats.ready || byClient}
+            disabled={!canSend}
             busyReason={
               byClient
                 ? t("agentp.chat.clientOnly", { name: chat.client ?? "" })
@@ -725,7 +773,7 @@ export default function AgentPage({ match }: RouteProps) {
   const status = useQuery("agent-status", () => agentStatus(), 10_000)
   const connections = useQuery("agent-connections", () => agentConnections(), tab === "conn" ? 5000 : 30_000)
   const device = useQuery("agent-device", () => deviceGet(), 10_000)
-  const chats = useChats(match.params.id, status.data, setError)
+  const chats = useChats(match.params.id, promptOf(match.query), tab === "chats", status.data, setError)
   const chat = chats.view.data?.chat
   const toolCalls = chats.view.data?.items.filter((i) => i.role === "tool").length ?? 0
   const s = status.data
@@ -776,13 +824,7 @@ export default function AgentPage({ match }: RouteProps) {
       }
       actions={
         tab === "chats" && chat ? (
-          <IconButton
-            label={t("common.action.delete")}
-            onClick={() => {
-              chats.act(agentChatDelete({ id: chat.id }))
-              chats.setSelected(undefined)
-            }}
-          >
+          <IconButton label={t("common.action.delete")} onClick={() => chats.remove(chat.id)}>
             <Trash2 aria-hidden />
           </IconButton>
         ) : undefined

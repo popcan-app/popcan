@@ -55,7 +55,7 @@ test("refs follow the server's slug and function rules", () => {
 
 test("the agent prompt is capped, trimmed and encoded", () => {
   expect(agentPath("  ")).toBe("/agent")
-  expect(agentPath("Change “Steps” & co")).toBe(`/agent?prompt=${encodeURIComponent("Change “Steps” & co")}`)
+  expect(agentPath("Change “Steps” & co")).toBe(`/agent/new?prompt=${encodeURIComponent("Change “Steps” & co")}`)
   const long = agentPath("x".repeat(MAX_PROMPT + 50))
   expect(promptOf(new URLSearchParams(long.split("?")[1]))?.length).toBe(MAX_PROMPT)
   expect(promptOf(new URLSearchParams("prompt=%20%20"))).toBeUndefined()

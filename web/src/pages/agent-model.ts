@@ -281,6 +281,30 @@ export function chatPath(id: string | undefined): string {
   return `/agent/${id === "" ? NEW_CHAT : encodeURIComponent(id)}`
 }
 
+/** The chat to open when the address names none, and after the open one is deleted. */
+export function firstChat(chats: readonly Pick<Chat, "id">[], without?: string): string {
+  return chats.find((c) => c.id !== without)?.id ?? ""
+}
+
+/** What is typed in each chat and not sent, by its id; a new chat's is under "". */
+export type ChatDrafts = Readonly<Record<string, string>>
+
+export function withDraft(drafts: ChatDrafts, chat: string, text: string): ChatDrafts {
+  const { [chat]: _, ...others } = drafts
+  return text ? { ...others, [chat]: text } : others
+}
+
+export function addToDraft(drafts: ChatDrafts, chat: string, text: string): ChatDrafts {
+  const before = drafts[chat] ?? ""
+  return withDraft(drafts, chat, before.trim() ? `${before.trimEnd()} ${text}` : text)
+}
+
+/** A message that did not go returns to its chat, before what was typed since. */
+export function unsent(drafts: ChatDrafts, chat: string, text: string): ChatDrafts {
+  const since = drafts[chat] ?? ""
+  return withDraft(drafts, chat, since.trim() ? `${text}\n${since}` : text)
+}
+
 export type ChatSaid = "working" | "waits" | "failed" | "replied"
 
 /** What a screen reader hears about a chat: whether the agent works, waits for the owner, failed or is done. */
