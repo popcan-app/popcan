@@ -2529,9 +2529,9 @@ Decided by the agent; the maintainer may revisit.
 Decided by the agent; the maintainer may revisit.
 
 - **Wrong passwords are counted per visitor**, 20 in 10 minutes: an IPv4 address or an IPv6 /64. All visitors together get 200, a bound for guessing from many addresses. Many addresses can still close the password for ten minutes; passkeys and recovery codes stay open then. No bound was the other way, and would leave only the speed of the hash.
-- **An attempt counts before the hash**, and two hashes run at once. A token of a setup or recovery link is checked before its password is hashed.
+- **An attempt counts before the hash**, and two hashes run at once. A token of a setup or recovery link is checked before its password is hashed. A password that was replaced while it was being checked opens nothing.
 - **Recovery codes and passkeys have no limit of their own.** A code has 59 random bits and costs one lookup, a passkey answer needs a signature. Any limit on them is a way to lock the owner out. A flood of started passkey sign-ins pushes out its own first.
 - **Forwarded headers are believed from this host only**: loopback, or in a container the gateway of its network, which is how a proxy on the host arrives. All private addresses would have been simpler and would believe the whole home network. Only the last value counts, since a proxy appends.
 - **A proxy elsewhere needs the public address, not a list of proxies.** When a request comes to the `https://` address the owner set, it is secure whatever the headers say. Its visitors count as one.
-- **Where the engine hides addresses** (a VM's port forwarding, IPv6 through Docker's userland proxy) strangers also arrive from the gateway. They can then name any address, so only the bound for everybody holds there.
+- **Where the engine hides addresses** (a VM's port forwarding, IPv6 through Docker's userland proxy) strangers also arrive from the gateway. They can then name any address, so only the bound for everybody holds there, and whoever names none shares one count.
 - **`setup-link` and `recover-link` open the database and nothing else.** They used to build the whole server.

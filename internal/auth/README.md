@@ -10,6 +10,7 @@ Guarantees:
 - At most 20 wrong passwords per visitor and 200 from everybody in 10 minutes, then `Login` fails with `ErrRateLimited`. An attempt counts before its password is checked, so parallel ones do not pass the limit; a good password takes its attempt back. The caller names the visitor (`api.Request.Visitor`).
 - Passkeys and recovery codes are never limited by passwords, so a stranger cannot lock them. A recovery code has 59 random bits and costs one lookup; no attempts are counted (DECISIONS 256).
 - At most two password hashes (64 MiB each) are made at once; the others wait. `Setup` and `Recover` check their token before they hash anything.
+- A sign-in or a password change that checked the old password fails when another one was set meanwhile, so nothing outlives a recovery. Once a link's token is taken, `Setup` and `Recover` finish even if the visitor has left.
 - Pending WebAuthn ceremonies are kept in memory, at most 1024, for 5 minutes, each usable once. When they are full, the oldest of the visitor with the most makes room.
 - The last way in cannot be removed: a passkey cannot be deleted when it is the only one and there is no password.
 - Errors carry no content (SEC-3).

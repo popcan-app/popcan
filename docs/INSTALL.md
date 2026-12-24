@@ -66,7 +66,7 @@ Open the printed link within 24 hours, choose your name and password, then start
 
 The panel speaks plain HTTP. Across the internet, either listen on `127.0.0.1:8080` and use an SSH tunnel (`ssh -L 8080:127.0.0.1:8080 <host>`), put your own TLS reverse proxy in front, or switch on "Relay with DDNS" in Settings → popcan.app link for a name under `cans.page` with its own certificate (install with `POPCAN_TLS=1` and forward port 443 to this host). Passkeys need HTTPS.
 
-Behind a reverse proxy, set Settings → Network and domain → Public address to its `https://` address and let the proxy pass the `Host` header on. Popcan believes `X-Forwarded-Proto` and `X-Forwarded-For` only from a proxy on the same host. A proxy on another machine or in a container of its own works through the public address, but everybody behind it counts as one visitor when wrong passwords are limited.
+Behind a reverse proxy, set Settings → Network and domain → Public address to its `https://` address and let the proxy pass the `Host` header on. Popcan believes `X-Forwarded-Proto` and `X-Forwarded-For` only from a proxy on the same host, and only the last value of each; let the proxy write both itself (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` and `proxy_set_header X-Forwarded-Proto $scheme;`), or it hands on what a visitor sent. A proxy on another machine or in a container of its own works through the public address, but everybody behind it counts as one visitor when wrong passwords are limited.
 
 ## Upgrade
 

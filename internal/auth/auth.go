@@ -119,6 +119,9 @@ type Service struct {
 	hash      func(password string) (string, error)
 	check     func(encoded, password string) bool
 
+	// changing keeps a sign-in or a change that checked an old password from landing after a new one was set.
+	changing sync.Mutex
+
 	mu       sync.Mutex
 	ceremony map[string]ceremony
 }
@@ -210,6 +213,7 @@ func (s *Service) Setup(ctx context.Context, token, name, password, ua string) (
 	if err != nil {
 		return "", err
 	}
+	ctx = context.WithoutCancel(ctx)
 	if _, err := s.q.TakeSetupToken(ctx, db.TakeSetupTokenParams{TokenHash: HashToken(token), Purpose: PurposeSetup, ExpiresAt: s.now().Unix()}); err != nil {
 		return "", ErrBadToken
 	}
@@ -231,6 +235,9 @@ func (s *Service) Recover(ctx context.Context, token, password, ua string) (stri
 	if err != nil {
 		return "", err
 	}
+	ctx = context.WithoutCancel(ctx)
+	s.changing.Lock()
+	defer s.changing.Unlock()
 	if _, err := s.q.TakeSetupToken(ctx, db.TakeSetupTokenParams{TokenHash: HashToken(token), Purpose: PurposeRecover, ExpiresAt: s.now().Unix()}); err != nil {
 		return "", ErrBadToken
 	}
@@ -261,7 +268,17 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 	if err != nil {
 		return err
 	}
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	if !s.unchanged(ctx, o) {
+		return ErrBadCredentials
+	}
 	return s.q.SetOwnerPassword(ctx, sql.NullString{String: hash, Valid: true})
+}
+
+func (s *Service) unchanged(ctx context.Context, checked db.Owner) bool {
+	o, err := s.q.GetOwner(ctx)
+	return err == nil && o.PasswordHash == checked.PasswordHash
 }
 
 // Login counts the attempt before it checks the password. The visitor is whoever the caller says is asking, for counting.
@@ -287,6 +304,11 @@ func (s *Service) Login(ctx context.Context, visitor, password, ua string) (stri
 		return "", ErrBadCredentials
 	}
 	forget()
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	if !s.unchanged(ctx, o) {
+		return "", ErrBadCredentials
+	}
 	return s.newSession(ctx, ua)
 }
 
