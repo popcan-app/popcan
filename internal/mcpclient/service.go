@@ -583,6 +583,24 @@ func (s *Service) RuntimeTools(ctx context.Context) ([]RuntimeTool, error) {
 	return out, nil
 }
 
+// missing says why a server has no such tool: before its first listing, that is what keeps it from being listed.
+func missing(r db.McpServer) error {
+	switch {
+	case r.CheckedAt != 0:
+		return ErrNoTool
+	case r.Error == "" && r.Auth == AuthOAuth:
+		return ErrSignIn
+	case r.Error == "":
+		return ErrReach
+	}
+	for e, code := range errCodes {
+		if code == r.Error && e != ErrTooLarge { //nolint:errorlint // a key of the table, not an error that happened
+			return e
+		}
+	}
+	return ErrAnswer
+}
+
 func (s *Service) runtime(ctx context.Context, server, tool string) (db.McpServer, RuntimeTool, error) {
 	rows, err := s.q.ListMCPServers(ctx)
 	if err != nil {
@@ -598,7 +616,7 @@ func (s *Service) runtime(ctx context.Context, server, tool string) (db.McpServe
 	}
 	j := slices.IndexFunc(tools, func(t db.McpServerTool) bool { return t.Name == tool })
 	if j < 0 {
-		return db.McpServer{}, RuntimeTool{}, ErrNoTool
+		return db.McpServer{}, RuntimeTool{}, missing(rows[i])
 	}
 	if tools[j].Enabled == 0 || state(tools[j]) != StateOK {
 		return db.McpServer{}, RuntimeTool{}, ErrOff

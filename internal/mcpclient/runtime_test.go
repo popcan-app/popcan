@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/mcpclient"
+	"github.com/popcan-app/popcan/internal/skills"
 )
 
 var both = mcpclient.RuntimeCall{Mutating: true, Asked: true}
@@ -82,5 +83,39 @@ func TestASkillCallsOnlyWhatTheOwnerAllowedAndMarked(t *testing.T) {
 	}
 	if l, _ := svc.RuntimeTools(ctx); len(l) != 0 {
 		t.Fatalf("a changed tool is declared to skills: %+v", l)
+	}
+}
+
+func TestAServerThatWasNeverListedSaysWhyNotThatTheToolIsMissing(t *testing.T) {
+	ctx := t.Context()
+	svc := open(t)
+	f := &fake{description: "Echoes", token: "right"}
+	srv := f.start(t)
+	down := &fake{description: "Echoes", down: true}
+	gone := down.start(t)
+	for _, in := range []mcpclient.NewServer{
+		{Name: "signin", URL: "https://mcp.example.com/mcp", Auth: mcpclient.AuthOAuth, Reach: mcpclient.ReachRuntime},
+		{Name: "token", URL: srv.URL, Auth: mcpclient.AuthBearer, Token: "wrong", Private: true, Reach: mcpclient.ReachRuntime},
+		{Name: "gone", URL: gone.URL, Auth: mcpclient.AuthNone, Private: true, Reach: mcpclient.ReachRuntime},
+	} {
+		if _, err := svc.Add(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, want := range map[string]struct {
+		err   error
+		class string
+	}{
+		"signin": {mcpclient.ErrSignIn, skills.ClassLocal},
+		"token":  {mcpclient.ErrAuth, skills.ClassLocal},
+		"gone":   {mcpclient.ErrReach, skills.ClassTransient},
+	} {
+		_, err := svc.RuntimeTool(ctx, name, "echo")
+		if !errors.Is(err, want.err) || skills.ClassOf(err) != want.class {
+			t.Errorf("%s: %v, class %q", name, err, skills.ClassOf(err))
+		}
+		if _, err := svc.CallRuntime(ctx, name, "echo", nil, both); !errors.Is(err, want.err) {
+			t.Errorf("%s: call: %v", name, err)
+		}
 	}
 }
