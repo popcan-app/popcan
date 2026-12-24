@@ -128,7 +128,10 @@ func (b *bridge) event(ctx context.Context, ev deviceapi.Event) {
 		if b.a.alerts != nil && b.a.Settings.Bool(ctx, "a11y.visualAlerts") {
 			b.a.alerts.notice(n)
 		}
-		if n.Ongoing {
+		if stays(n) {
+			if n.Category == "call" {
+				b.a.Surfaces.Inbox.Removed(ctx, n.Key)
+			}
 			return
 		}
 		b.post(ctx, n, true)
@@ -156,13 +159,19 @@ func (b *bridge) resync(ctx context.Context) {
 	}
 	keys := make([]string, 0, len(list))
 	for _, n := range list {
-		if n.Key == "" || n.Ongoing {
+		if n.Key == "" || stays(n) {
 			continue
 		}
 		keys = append(keys, n.Key)
 		b.post(ctx, n, b.fresh(n))
 	}
 	b.a.Surfaces.Inbox.Resynced(ctx, keys)
+}
+
+// stays is an ongoing notification that asks nothing, as of music or a download. Apps mark a ringing call as ongoing
+// too; once it is answered it neither opens a screen nor pops up.
+func stays(n deviceapi.Notification) bool {
+	return n.Ongoing && (n.Category != "call" || !n.FullScreen && n.Importance < importantAt)
 }
 
 func (b *bridge) fresh(n deviceapi.Notification) bool {
