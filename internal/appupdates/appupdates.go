@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/dialguard"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -32,6 +34,8 @@ var (
 	ErrNotFound = errors.New("appupdates: not found")
 	ErrLimit    = errors.New("appupdates: too many sources")
 	ErrFetch    = errors.New("appupdates: source unavailable")
+
+	errPrivate = errors.New("appupdates: the source is not at a public address")
 )
 
 type Source struct {
@@ -69,7 +73,7 @@ type Service struct {
 
 func New(q *db.Queries, client *http.Client, now func() time.Time, installed Installed) *Service {
 	if client == nil {
-		client = &http.Client{Timeout: fetchWait}
+		client = publicClient()
 	}
 	c := *client
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
@@ -81,6 +85,15 @@ func New(q *db.Queries, client *http.Client, now func() time.Time, installed Ins
 	files := c
 	files.Timeout = 0
 	return &Service{q: q, client: &c, files: &files, now: now, installed: installed, updates: map[string]Update{}, bases: map[string]string{}}
+}
+
+// publicClient reaches public addresses only, also after a redirect: a source cannot point the server at its own network.
+func publicClient() *http.Client {
+	d := &net.Dialer{Timeout: 10 * time.Second, Control: dialguard.Public.Control(errPrivate)}
+	return &http.Client{Timeout: fetchWait, Transport: &http.Transport{
+		DialContext: d.DialContext, TLSHandshakeTimeout: 10 * time.Second, MaxResponseHeaderBytes: 64 << 10, ForceAttemptHTTP2: true,
+		IdleConnTimeout: 30 * time.Second, MaxIdleConns: 4,
+	}}
 }
 
 func CleanURL(raw string) (string, bool) {
