@@ -29,6 +29,7 @@ var (
 	ErrReach     = errors.New("mcpclient: the MCP server cannot be reached")
 	ErrAuth      = errors.New("mcpclient: the MCP server refused the token")
 	ErrSignIn    = errors.New("mcpclient: the owner has to sign in to the MCP server again")
+	ErrSignInNew = errors.New("mcpclient: the owner has not signed in to the MCP server yet")
 	ErrScope     = errors.New("mcpclient: the MCP server wants more rights than the owner's sign-in gave; the owner has to sign in again")
 	ErrTooLarge  = errors.New("mcpclient: the MCP server answered too much")
 	ErrAnswer    = errors.New("mcpclient: the MCP server answered something that is not MCP")

@@ -23,7 +23,7 @@ func errHTTP(err error) error {
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, ErrTooMany), errors.Is(err, ErrTaken), errors.Is(err, ErrChanged):
 		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, ErrReach), errors.Is(err, ErrAuth), errors.Is(err, ErrSignIn), errors.Is(err, ErrScope), errors.Is(err, ErrTooLarge), errors.Is(err, ErrAnswer), errors.Is(err, ErrTimeout):
+	case errors.Is(err, ErrReach), errors.Is(err, ErrAuth), errors.Is(err, ErrSignIn), errors.Is(err, ErrSignInNew), errors.Is(err, ErrScope), errors.Is(err, ErrTooLarge), errors.Is(err, ErrAnswer), errors.Is(err, ErrTimeout):
 		return huma.Error502BadGateway(err.Error())
 	}
 	return api.Fail(err, "MCP servers failed")

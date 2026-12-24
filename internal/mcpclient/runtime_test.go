@@ -106,9 +106,10 @@ func TestAServerThatWasNeverListedSaysWhyNotThatTheToolIsMissing(t *testing.T) {
 		err   error
 		class string
 	}{
-		"signin": {mcpclient.ErrSignIn, skills.ClassLocal},
+		"signin": {mcpclient.ErrSignInNew, skills.ClassLocal},
 		"token":  {mcpclient.ErrAuth, skills.ClassLocal},
 		"gone":   {mcpclient.ErrReach, skills.ClassTransient},
+		"never":  {mcpclient.ErrGone, skills.ClassLocal},
 	} {
 		_, err := svc.RuntimeTool(ctx, name, "echo")
 		if !errors.Is(err, want.err) || skills.ClassOf(err) != want.class {

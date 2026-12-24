@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -93,7 +94,7 @@ func certs(t *testing.T, names ...string) *tls.Config {
 	return &tls.Config{RootCAs: pool, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
 }
 
-func newWorld(t *testing.T) *world {
+func newWorld(t *testing.T, more ...string) *world {
 	t.Helper()
 	w := &world{
 		t: t, keys: memory.New(), now: time.Unix(1_800_000_000, 0), auths: map[string][]string{}, codes: map[string]url.Values{},
@@ -107,7 +108,10 @@ func newWorld(t *testing.T) *world {
 		challenge: `Bearer resource_metadata="https://mcp.example/.well-known/oauth-protected-resource/mcp"`,
 	}
 	w.meta = w.issuer("https://auth.example")
-	conf := certs(t, "mcp.example", "auth.example", "evil.example", "panel.example", "home.example", "nas.example", "rebound.example")
+	for _, h := range more {
+		w.addrs[h] = netip.MustParseAddr("1.0.0.1")
+	}
+	conf := certs(t, slices.Collect(maps.Keys(w.addrs))...)
 	srv := httptest.NewUnstartedServer(w)
 	srv.TLS = conf.Clone()
 	srv.StartTLS()
@@ -1216,5 +1220,57 @@ func TestARegistrationThatEnds(t *testing.T) {
 	}
 	if s, _ = w.svc.Get(t.Context(), s.ID); s.SignIn.ClientID != "typed" || !s.SignIn.HasSecret {
 		t.Fatalf("the owner's client was dropped: %+v", s.SignIn)
+	}
+}
+
+func TestAProviderThatWantsItIsAskedForARefreshToken(t *testing.T) {
+	for issuer, want := range map[string]url.Values{
+		"https://auth.example":                     {},
+		"https://accounts.google.com":              {"access_type": {"offline"}, "prompt": {"consent"}},
+		"https://accounts.zoho.eu":                 {"access_type": {"offline"}, "prompt": {"consent"}},
+		"https://www.dropbox.com":                  {"token_access_type": {"offline"}},
+		"https://accounts.google.com.evil.example": {},
+	} {
+		t.Run(issuer, func(t *testing.T) {
+			u, _ := url.Parse(issuer)
+			w := newWorld(t, u.Host)
+			w.set(func() {
+				w.resource["authorization_servers"] = []string{issuer}
+				w.meta = w.issuer(issuer)
+			})
+			s := w.add(mcpclient.NewServer{})
+			q := w.begin(s.ID, panel)
+			for _, k := range []string{"access_type", "prompt", "token_access_type"} {
+				if q.Get(k) != want.Get(k) {
+					t.Errorf("%s = %q", k, q.Get(k))
+				}
+			}
+			if q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || q.Get("tenant") != "1" {
+				t.Errorf("%v", q)
+			}
+		})
+	}
+}
+
+func TestAMessageSaysWhetherTheOwnerEverSignedInAndWhetherTheServerIsThere(t *testing.T) {
+	w := newWorld(t)
+	s := w.add(mcpclient.NewServer{})
+	if err := w.svc.Check(t.Context(), s.ID); !errors.Is(err, mcpclient.ErrSignInNew) || strings.Contains(err.Error(), "again") {
+		t.Fatal(err)
+	}
+	if s, err := w.svc.Get(t.Context(), s.ID); err != nil || s.Error != "sign-in" {
+		t.Fatalf("%+v %v", s, err)
+	}
+	if _, err := w.svc.FinishSignIn(t.Context(), owner, w.grant(w.begin(s.ID, panel))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.call(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.svc.Delete(t.Context(), s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.call(); !errors.Is(err, mcpclient.ErrGone) {
+		t.Fatal(err)
 	}
 }

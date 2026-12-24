@@ -24,6 +24,7 @@ var (
 	ErrTooMany  = errors.New("mcpclient: too many MCP servers")
 	ErrTaken    = errors.New("mcpclient: a server with this name exists")
 	ErrOff      = errors.New("mcpclient: this tool is off or changed since the owner allowed it")
+	ErrGone     = errors.New("mcpclient: there is no MCP server by this name; the owner may have removed it")
 	ErrStorage  = errors.New("mcpclient: storage failed")
 	ErrChanged  = errors.New("mcpclient: the tool changed since it was shown; read it again")
 	ErrMutates  = errors.New("mcpclient: the owner marked this tool as changing things")
@@ -174,6 +175,9 @@ func errCode(err error) string {
 		if errors.Is(err, e) {
 			return code
 		}
+	}
+	if errors.Is(err, ErrSignInNew) {
+		return errCodes[ErrSignIn]
 	}
 	return "failed"
 }
@@ -531,15 +535,15 @@ func (s *Service) Call(ctx context.Context, server, tool string, args json.RawMe
 	s.mu.RLock()
 	ok := slices.ContainsFunc(s.offers, func(o Offer) bool { return o.Server == server && o.Tool == tool })
 	s.mu.RUnlock()
-	if !ok {
-		return "", ErrOff
-	}
 	rows, err := s.q.ListMCPServers(ctx)
 	if err != nil {
 		return "", ErrStorage
 	}
 	i := slices.IndexFunc(rows, func(r db.McpServer) bool { return r.Name == server })
-	if i < 0 || rows[i].Enabled == 0 {
+	if i < 0 {
+		return "", ErrGone
+	}
+	if !ok || rows[i].Enabled == 0 {
 		return "", ErrOff
 	}
 	return s.call(ctx, rows[i], tool, args)
@@ -607,7 +611,10 @@ func (s *Service) runtime(ctx context.Context, server, tool string) (db.McpServe
 		return db.McpServer{}, RuntimeTool{}, ErrStorage
 	}
 	i := slices.IndexFunc(rows, func(r db.McpServer) bool { return r.Name == server })
-	if i < 0 || !runtimeReach(rows[i]) {
+	if i < 0 {
+		return db.McpServer{}, RuntimeTool{}, ErrGone
+	}
+	if !runtimeReach(rows[i]) {
 		return db.McpServer{}, RuntimeTool{}, ErrOff
 	}
 	tools, err := s.q.ListMCPServerTools(ctx, rows[i].ID)
@@ -616,7 +623,13 @@ func (s *Service) runtime(ctx context.Context, server, tool string) (db.McpServe
 	}
 	j := slices.IndexFunc(tools, func(t db.McpServerTool) bool { return t.Name == tool })
 	if j < 0 {
-		return db.McpServer{}, RuntimeTool{}, missing(rows[i])
+		err := missing(rows[i])
+		if errors.Is(err, ErrSignIn) {
+			if o, rerr := s.signInRow(ctx, rows[i].ID); rerr == nil {
+				err = signInError(o.State)
+			}
+		}
+		return db.McpServer{}, RuntimeTool{}, err
 	}
 	if tools[j].Enabled == 0 || state(tools[j]) != StateOK {
 		return db.McpServer{}, RuntimeTool{}, ErrOff

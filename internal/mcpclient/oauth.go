@@ -252,6 +252,13 @@ func (s *Service) lost(ctx context.Context, r db.McpServer, o db.McpServerOauth,
 	return ErrSignIn
 }
 
+func signInError(state string) error {
+	if state == SignInNew {
+		return ErrSignInNew
+	}
+	return ErrSignIn
+}
+
 // access is a token for r. refused is a token r just answered 401 to: it is renewed unless somebody already did.
 func (s *Service) access(ctx context.Context, r db.McpServer, refused string) (string, error) {
 	release, err := s.hold(ctx, r.ID)
@@ -261,7 +268,7 @@ func (s *Service) access(ctx context.Context, r db.McpServer, refused string) (s
 	defer release()
 	r, err = s.q.GetMCPServer(ctx, r.ID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrOff
+		return "", ErrGone
 	}
 	if err != nil {
 		return "", ErrStorage
@@ -271,7 +278,7 @@ func (s *Service) access(ctx context.Context, r db.McpServer, refused string) (s
 		return "", err
 	}
 	if o.State != SignInOK {
-		return "", ErrSignIn
+		return "", signInError(o.State)
 	}
 	e, err := s.openEnvelope(ctx, r)
 	if err != nil {
@@ -350,7 +357,7 @@ func (s *Service) refuse(ctx context.Context, r db.McpServer, token string) erro
 		return err
 	}
 	if o.State != SignInOK {
-		return ErrSignIn
+		return signInError(o.State)
 	}
 	if e.Access != token {
 		return ErrReach
@@ -518,6 +525,9 @@ func (s *Service) BeginSignIn(ctx context.Context, id, session, origin, provider
 		"code_challenge": base64.RawURLEncoding.EncodeToString(sum[:]), "code_challenge_method": "S256",
 	} {
 		q.Set(k, v)
+	}
+	for _, kv := range offlineParams[strings.TrimSuffix(f.meta.Issuer, "/")] {
+		q.Set(kv[0], kv[1])
 	}
 	q.Del("scope")
 	if len(scopes) > 0 {
