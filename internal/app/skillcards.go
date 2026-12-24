@@ -25,6 +25,7 @@ const (
 	answerReview = "Send to review"
 	answerAccept = "Accept"
 	answerDrop   = "Discard"
+	needsYou     = "Needs you: "
 )
 
 type skillNotices struct {
@@ -32,10 +33,10 @@ type skillNotices struct {
 	audit *audit.Log
 }
 
-func noteText(note string, reasons []string) string {
+func noteText(lead, note string, reasons []string) string {
 	var parts []string
 	if len(reasons) > 0 {
-		parts = append(parts, "Needs you: "+strings.Join(reasons, "; "))
+		parts = append(parts, lead+strings.Join(reasons, "; "))
 	}
 	if note != "" {
 		parts = append(parts, note)
@@ -90,17 +91,20 @@ func (n skillNotices) SelfApplied(ctx context.Context, a skills.SkillApply, diff
 		}
 		_ = n.audit.Record(ctx, by, "skills-self-apply", cmp.Or(a.Slug, strings.Join(a.Modules, ":"), "workspace"), http.StatusOK)
 	}
-	who := asking(ctx, a.Caller)
+	who, lead := asking(ctx, a.Caller), "Applied, but check this: "
+	if a.Actor == skills.ActorOf(skills.Caller{Kind: "owner"}) {
+		lead = needsYou
+	}
 	_, _ = n.in.Ask(ctx, inbox.QuestionRequest{
 		Asker: skillsAsker, Ref: a.ID, Sender: who, SenderKey: "agent:" + sender(a.Actor),
-		Title: who + " changed " + subject(a), Body: noteText(a.Note, a.Reasons), Details: patchText(diff),
+		Title: who + " changed " + subject(a), Body: noteText(lead, a.Note, a.Reasons), Details: patchText(diff),
 		Options: []string{answerKeep, answerRevert}, TTL: cardTTL, Skill: a.Slug,
 	})
 }
 
 func (n skillNotices) Proposed(ctx context.Context, a skills.SkillApply, diff []skills.FileDiff) {
 	who := asking(ctx, a.Caller)
-	body, take := noteText(a.Note, a.Reasons), answerReview
+	body, take := noteText(needsYou, a.Note, a.Reasons), answerReview
 	if slices.ContainsFunc(a.Paths, workspace.Steers) {
 		body, take = steersText+"\n\n"+body, answerAccept
 		diff = slices.Clone(diff)

@@ -73,6 +73,7 @@ type Skills interface {
 	TitleFixes(c skills.Caller, title string)
 	Untitle(c skills.Caller)
 	FixApplied(ctx context.Context, slug, tree string) (skills.SkillApply, []skills.FileDiff, bool)
+	FixReasons(ctx context.Context, slug, from, to string) []string
 }
 
 type Agent interface {

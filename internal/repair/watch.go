@@ -128,5 +128,10 @@ func (s *Service) report(ctx context.Context, rep Repair, r runs.SkillRun) {
 	} else if out.Body == "" {
 		out.Body = "Run " + r.ID + " failed (" + failedAt(r.Failure) + "). The agent gave no verdict."
 	}
+	if rep.Status == StatusFixed {
+		if why := s.d.Skills.FixReasons(ctx, row.Skill, row.Tree, row.FixedTree); len(why) > 0 {
+			out.Body = "Check this fix: " + strings.Join(why, "; ") + ". Revert is on the card of the change.\n\n" + out.Body
+		}
+	}
 	s.d.Reports.Report(ctx, out)
 }

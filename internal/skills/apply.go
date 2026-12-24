@@ -290,6 +290,9 @@ func (s *Service) tryApply(ctx context.Context, c Caller, label, slug, note stri
 		res.Review, res.Reasons = true, reasons
 		res.Apply, err = s.propose(ctx, a, l, slug, mods)
 	} else {
+		if !c.owner() && len(reasons) > 0 {
+			a.Reasons = reasons
+		}
 		res.Applied = true
 		res.Apply, err = s.selfApply(ctx, a, l, slug, mods)
 	}

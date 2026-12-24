@@ -2,6 +2,7 @@ package skills
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -41,17 +42,7 @@ func (s *Service) FixApplied(ctx context.Context, slug, tree string) (SkillApply
 		if r.Kind != ApplySelf || r.Status != ApplyApplied {
 			continue
 		}
-		from, to := r.FromTree, r.ToTree
-		if ch, ok, _ := changesIn(r); ok {
-			from, to = "", ""
-			for _, m := range ch.Modules {
-				if m.Slug == slug {
-					from, to = m.From, m.To
-				}
-			}
-		} else if r.Slug != slug {
-			continue
-		}
+		from, to := treesOf(r, slug)
 		if to == "" || to != tree {
 			continue
 		}
@@ -62,4 +53,46 @@ func (s *Service) FixApplied(ctx context.Context, slug, tree string) (SkillApply
 		return applyOf(r), diff, true
 	}
 	return SkillApply{}, nil, false
+}
+
+// treesOf are the versions of slug before and after a change, empty when it is not in it.
+func treesOf(r db.SkillApply, slug string) (from, to string) {
+	ch, ok, _ := changesIn(r)
+	if !ok {
+		if r.Slug != slug {
+			return "", ""
+		}
+		return r.FromTree, r.ToTree
+	}
+	for _, m := range ch.Modules {
+		if m.Slug == slug {
+			from, to = m.From, m.To
+		}
+	}
+	return from, to
+}
+
+// FixReasons is what an owner should look at in the changes agents applied that led slug from one version to another.
+func (s *Service) FixReasons(ctx context.Context, slug, from, to string) []string {
+	rows, err := s.q.ListSkillApplies(ctx, db.ListSkillAppliesParams{Slug: slug, Lim: 20})
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, r := range rows {
+		if to == from {
+			break
+		}
+		before, after := treesOf(r, slug)
+		if r.Kind != ApplySelf || r.Status != ApplyApplied || after == "" || after != to {
+			continue
+		}
+		for _, why := range decodeList(r.Reasons) {
+			if !slices.Contains(out, why) {
+				out = append(out, why)
+			}
+		}
+		to = before
+	}
+	return out
 }
