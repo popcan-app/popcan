@@ -77,8 +77,6 @@ type Endpoint struct {
 }
 
 type Media struct {
-	PortMin  int
-	PortMax  int
 	PublicIP netip.Addr
 }
 
@@ -238,12 +236,6 @@ func (c Config) Validate() error {
 			return ErrInvalid
 		}
 		users[u.Name] = true
-	}
-	m := c.Media
-	if m.PortMin != 0 || m.PortMax != 0 {
-		if m.PortMin < 1024 || m.PortMax > 65535 || m.PortMax-m.PortMin < 3 {
-			return ErrInvalid
-		}
 	}
 	return nil
 }

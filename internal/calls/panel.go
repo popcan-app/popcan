@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/voice"
@@ -19,6 +20,8 @@ const (
 type Panel struct {
 	out    chan []byte
 	closed chan struct{}
+	host   string
+	checks atomic.Bool
 }
 
 type PanelIn struct {
@@ -166,12 +169,49 @@ func (s *Service) Handle(ctx context.Context, p *Panel, raw []byte) {
 				p.send(PanelOut{Type: "error", Call: m.Call, Code: sayCode(err)})
 			}
 		}()
+	case "check":
+		if m.SDP == "" {
+			err = ErrInvalid
+			break
+		}
+		err = s.check(ctx, p, m.SDP)
 	default:
 		err = ErrInvalid
 	}
 	if err != nil {
 		p.send(PanelOut{Type: "error", Call: m.Call, Code: errorCode(err)})
 	}
+}
+
+const checkID = "check"
+
+// check sets up a panel's sound without a call and says whether it worked.
+func (s *Service) check(ctx context.Context, p *Panel, sdp string) error {
+	if !p.checks.CompareAndSwap(false, true) {
+		return ErrBusy
+	}
+	ans, leg, err := s.soft.Accept(ctx, sdp, voice.PCMU, s.reach(ctx, p))
+	if err != nil {
+		p.checks.Store(false)
+		p.send(PanelOut{Type: "checked", Code: "failed"})
+	} else {
+		p.sendAnswer(checkID, ans)
+		go s.checked(ctx, p, leg)
+	}
+	return nil
+}
+
+func (s *Service) checked(ctx context.Context, p *Panel, leg voice.PanelLeg) {
+	code := "media"
+	select {
+	case <-leg.Ready():
+		code = "ok"
+	case <-leg.Done():
+	case <-ctx.Done():
+	}
+	_ = leg.Hangup(context.WithoutCancel(ctx))
+	p.checks.Store(false)
+	p.send(PanelOut{Type: "checked", Code: code})
 }
 
 func sortLive(cs []LiveCall) {

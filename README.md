@@ -13,7 +13,7 @@ What a machine needs for one phone, measured: [docs/REQUIREMENTS.md](docs/REQUIR
 
 Configuration is two environment variables, `POPCAN_DATA` (default `/var/lib/popcan`; `/data` in the image) and `POPCAN_LISTEN` (default `:8080`); everything else is set in the panel. `popcan doctor` checks the host (binder, Docker, cgroups, memory). Lost the password? `popcan recover-link` on the server prints a one-time link.
 
-For phone calls over SIP accounts, publish the SIP port and the RTP range too (`-p 5060:5060/udp -p 5060:5060/tcp -p 40000-40199:40000-40199/udp`, or the values set in the SIP settings of the Numbers page) and set the public address there when the server is behind NAT.
+For phone calls, publish the UDP port of their sound too (`-p 20000:20000/udp`; the installer does it), and for SIP phones the SIP port (`-p 5060:5060/udp -p 5060:5060/tcp`). Set the public address in the SIP settings of the Numbers page when the panel is opened at another address than the one calls reach.
 
 To reach the panel from anywhere at a name under `cans.page` with its own certificate, publish port 443 too (`-p 443:443`), forward it to this host, create a popcan.app ID and switch on "Relay with DDNS" in Settings → popcan.app link.
 

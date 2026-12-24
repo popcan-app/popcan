@@ -17,7 +17,9 @@ SWAPFILE_PATH="${POPCAN_SWAPFILE_PATH:-/var/lib/popcan-swapfile}"
 SWAPFILE_FORCE="${POPCAN_SWAPFILE_FORCE:-0}"
 NAME=popcan
 BEFORE=popcan-before
-USAGE="usage: install.sh [install [--git-port <port>|off]|modules|uninstall [--purge]]"
+CALL_PORT=20000
+PROC_NET=/proc/net
+USAGE="usage: install.sh [install [--git-port <port>|off] [--call-port <port>|off]|modules|uninstall [--purge]]"
 UID_NONROOT=65532
 
 LOG_MAX_SIZE=512k
@@ -1211,7 +1213,7 @@ return_server() {
 # rerun prints the command that asks for the same server again.
 rerun() {
 	printf "POPCAN_LISTEN=%s POPCAN_DATA='%s' POPCAN_IMAGE=%s%s sh install.sh install%s" \
-		"$LISTEN" "$DATA" "$IMAGE" "${2:+ POPCAN_TLS=1}" "${1:+ --git-port $1}"
+		"$LISTEN" "$DATA" "$IMAGE" "${2:+ POPCAN_TLS=1}" "${1:+ --git-port $1}${3:+ --call-port $3}"
 }
 
 server_data() {
@@ -1311,17 +1313,37 @@ publish_flag() {
 	esac
 }
 
+valid_port() {
+	case "$2" in
+	*[!0-9]* | ? | ?? | ??? | ??????*) die "$1 takes a port from 1024 to 65535, or off" ;;
+	esac
+	[ "$2" -ge 1024 ] && [ "$2" -le 65535 ] || die "$1 takes a port from 1024 to 65535, or off"
+	printf '%s' "$2"
+}
+
 # git_port prints the port for git over SSH: the one asked for, else the one the running server was installed with.
 git_port() {
 	case "$1" in
 	"") docker inspect -f '{{with index .Config.Labels "app.popcan.git-port"}}{{.}}{{end}}' "$NAME" 2>/dev/null || true ;;
 	off) ;;
-	*[!0-9]*|?|??|???|??????*) die "--git-port takes a port from 1024 to 65535, or off" ;;
-	*)
-		[ "$1" -ge 1024 ] && [ "$1" -le 65535 ] || die "--git-port takes a port from 1024 to 65535, or off"
-		printf '%s' "$1"
-		;;
+	*) valid_port --git-port "$1" ;;
 	esac
+}
+
+# call_port prints the UDP port for the sound of calls, or off: the one asked for, the one of the running server, else the default.
+call_port() {
+	case "$1" in
+	"")
+		was="$(docker inspect -f '{{with index .Config.Labels "app.popcan.call-port"}}{{.}}{{end}}' "$NAME" 2>/dev/null || true)"
+		printf '%s' "${was:-$CALL_PORT}"
+		;;
+	off) printf off ;;
+	*) valid_port --call-port "$1" ;;
+	esac
+}
+
+udp_taken() {
+	cat "$PROC_NET/udp" "$PROC_NET/udp6" 2>/dev/null | awk -v p=":$(printf %04X "$1")" 'substr($2, length($2) - 4) == p { f = 1 } END { exit !f }'
 }
 
 # tls_port prints 1 when port 443 is to be published: POPCAN_TLS says so, or it is not set and the running server has it.
@@ -1456,6 +1478,7 @@ start_server() {
 	git="$2"
 	gid="$3"
 	tls="$4"
+	call="${5:-off}"
 	set -- -d --name "$NAME" --restart unless-stopped -p "$publish" \
 		--log-driver json-file --log-opt "max-size=$LOG_MAX_SIZE" --log-opt "max-file=$LOG_MAX_FILE" \
 		--cap-drop ALL --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m
@@ -1469,6 +1492,14 @@ start_server() {
 		engine_is_podman && set -- "$@" --sysctl net.ipv4.ip_unprivileged_port_start=443
 	fi
 	[ -n "$git" ] && set -- "$@" -p "$git:$git" --label "app.popcan.git-port=$git"
+	set -- "$@" --label "app.popcan.call-port=$call"
+	if [ "$call" != off ]; then
+		if udp_taken "$call"; then
+			say "UDP port $call is in use on this host, so calls in the browser get no sound; free it and run install.sh again, or name another with --call-port and in the panel"
+		else
+			set -- "$@" -p "$call:$call/udp"
+		fi
+	fi
 	if engine_is_podman && has_podman_sock_service; then
 		set -- "$@" -v /run/podman:/run/podman
 	else
@@ -1528,12 +1559,21 @@ prepare_data() {
 }
 
 install() {
-	case "$1" in
-	--git-port) [ -n "${2:-}" ] || die "--git-port needs a port" ;;
-	"") ;;
-	*) die "$USAGE" ;;
-	esac
-	git_port "${2:-}" >/dev/null
+	want_git=""
+	want_call=""
+	while [ -n "${1:-}" ]; do
+		case "$1" in
+		--git-port | --call-port) [ -n "${2:-}" ] || die "$1 needs a port" ;;
+		*) die "$USAGE" ;;
+		esac
+		case "$1" in
+		--git-port) want_git="$2" ;;
+		*) want_call="$2" ;;
+		esac
+		shift 2
+	done
+	git_port "$want_git" >/dev/null
+	call_port "$want_call" >/dev/null
 	setup_container_engine
 	return_server
 	keep_data
@@ -1544,7 +1584,8 @@ install() {
 	install_popcan_memory
 	cap_logs
 	install_jobs
-	git="$(git_port "${2:-}")"
+	git="$(git_port "$want_git")"
+	call="$(call_port "$want_call")"
 	gid="$(stat -Lc %g /var/run/docker.sock)"
 	tls="$(tls_port)"
 	pull_server
@@ -1555,7 +1596,7 @@ install() {
 		set_server_aside
 	fi
 	repair_data
-	start_server "$publish" "$git" "$gid" "$tls" || die "the server did not start; once that is mended run: $(rerun "$git" "$tls")"
+	start_server "$publish" "$git" "$gid" "$tls" "$call" || die "the server did not start; once that is mended run: $(rerun "$git" "$tls" "$want_call")"
 	trap - EXIT HUP INT TERM PIPE
 	if container_exists "$BEFORE"; then
 		docker rm -f "$BEFORE" >/dev/null || say "could not remove the container $BEFORE of the server before"
@@ -1635,8 +1676,11 @@ uninstall() {
 main() {
 	[ "$(id -u)" = 0 ] || die "run as root (sudo sh install.sh)"
 	case "${1:-install}" in
-	install) install "${2:-}" "${3:-}" ;;
-	--git-port) install "$1" "${2:-}" ;;
+	install)
+		[ $# = 0 ] || shift
+		install "$@"
+		;;
+	--git-port | --call-port) install "$@" ;;
 	modules)
 		return_server
 		keep_data

@@ -15,6 +15,7 @@ import (
 	"github.com/pion/srtp/v3"
 
 	"github.com/popcan-app/popcan/internal/voice"
+	"github.com/popcan-app/popcan/internal/voice/soundport"
 )
 
 const (
@@ -29,42 +30,8 @@ const (
 	dtmfEventTS = 160
 )
 
-func listenRTP(m voice.Media, v6 bool) (*net.UDPConn, error) {
-	network, ip := "udp4", netip.IPv4Unspecified()
-	if v6 {
-		network, ip = "udp6", netip.IPv6Unspecified()
-	}
-	if m.PortMin == 0 && m.PortMax == 0 {
-		return net.ListenUDP(network, net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, 0)))
-	}
-	pairs := (m.PortMax - m.PortMin + 1) / 2
-	if pairs < 1 {
-		return nil, voice.ErrInvalid
-	}
-	base := m.PortMin + m.PortMin%2
-	start := rand.IntN(pairs)
-	for i := range min(pairs, portTries) {
-		port := base + 2*((start+i)%pairs)
-		if port > m.PortMax {
-			continue
-		}
-		c, err := net.ListenUDP(network, net.UDPAddrFromAddrPort(netip.AddrPortFrom(ip, uint16(port))))
-		if err == nil {
-			return c, nil
-		}
-	}
-	return nil, voice.ErrFailed
-}
-
-func localPort(c *net.UDPConn) int {
-	if a, ok := c.LocalAddr().(*net.UDPAddr); ok {
-		return a.Port
-	}
-	return 0
-}
-
 type stream struct {
-	conn    *net.UDPConn
+	conn    *soundport.Route
 	log     *slog.Logger
 	sess    session
 	allowed []netip.Addr
@@ -86,7 +53,7 @@ type stream struct {
 	closeOnce  sync.Once
 }
 
-func newStream(conn *net.UDPConn, log *slog.Logger) *stream {
+func newStream(conn *soundport.Route, log *slog.Logger) *stream {
 	return &stream{
 		conn:       conn,
 		log:        log,
@@ -112,6 +79,7 @@ func (s *stream) start(sess session, allowed []netip.Addr, onDigit func(rune)) e
 	if sess.remote.IsValid() && !slices.Contains(s.allowed, sess.remote.Addr()) {
 		s.allowed = append(s.allowed, sess.remote.Addr())
 	}
+	s.conn.Expect(s.remote, s.allowed)
 	if sess.sendKey != nil {
 		enc, err := srtp.CreateContext(sess.sendKey[:16], sess.sendKey[16:], srtp.ProtectionProfileAes128CmHmacSha1_80)
 		if err != nil {
@@ -241,6 +209,7 @@ func (s *stream) latch(src netip.AddrPort) {
 	s.mu.Lock()
 	if !s.latched {
 		s.latched, s.remote = true, src
+		s.conn.Latch(src)
 	}
 	s.mu.Unlock()
 }
@@ -284,7 +253,6 @@ func (s *stream) sendLocked(p *rtp.Packet) {
 			return
 		}
 	}
-	_ = s.conn.SetWriteDeadline(time.Now().Add(voice.FrameDuration))
 	_, _ = s.conn.WriteToUDPAddrPort(raw, s.remote)
 }
 

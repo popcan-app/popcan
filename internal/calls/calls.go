@@ -8,9 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/netip"
+	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -47,7 +48,7 @@ const (
 	KeyAgentsCall  = "calls.agentsCall"
 	KeyOutgoing    = "calls.outgoingLine"
 	KeySIPListen   = "calls.sipListen"
-	KeyRTPPorts    = "calls.rtpPorts"
+	KeySoundPort   = "calls.soundPort"
 	KeyPublic      = "calls.publicAddress"
 	KeyKeepDays    = "calls.keepDays"
 	KeyStorageMiB  = "calls.storageMiB"
@@ -59,8 +60,10 @@ const (
 	// MaxCall is how long one call may last.
 	MaxCall = 4 * time.Hour
 	// MaxIdle is how long one side of a call may send no sound at all; a quiet or muted side still sends silence.
-	MaxIdle   = 5 * time.Minute
-	maxPanels = 8
+	MaxIdle    = 5 * time.Minute
+	lookupWait = 2 * time.Second
+	keyOrigin  = "server.origin"
+	maxPanels  = 8
 )
 
 var Codecs = []string{string(voice.PCMU), string(voice.PCMA), "telephone-event"}
@@ -70,7 +73,7 @@ type Settings interface {
 }
 
 type Softphone interface {
-	Accept(ctx context.Context, offerSDP string, prefer voice.Codec) (string, voice.PanelLeg, error)
+	Accept(ctx context.Context, offerSDP string, prefer voice.Codec, at []netip.Addr) (string, voice.PanelLeg, error)
 }
 
 type Notice struct {
@@ -113,6 +116,8 @@ type Service struct {
 
 	cfgMu   sync.Mutex
 	lastCfg string
+	public  publicIP
+	lookup  func(ctx context.Context, host string) ([]netip.Addr, error)
 
 	written   func(ctx context.Context, w Written)
 	agentsMay func(ctx context.Context) bool
@@ -125,6 +130,10 @@ type Service struct {
 
 	speakMu sync.Mutex
 	speaker Speaker
+}
+
+func lookupHost(ctx context.Context, host string) ([]netip.Addr, error) {
+	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 }
 
 func New(o Options) *Service {
@@ -149,7 +158,7 @@ func New(o Options) *Service {
 	return &Service{
 		written: o.Written, agentsMay: o.AgentsMay, kick: make(chan struct{}, 1),
 		st: o.Store, secrets: o.Secrets, phone: o.Phone, soft: o.Softphone, settings: o.Settings, names: o.Names, notify: o.Notify,
-		maxCall: MaxCall, idleCall: MaxIdle,
+		lookup: lookupHost, maxCall: MaxCall, idleCall: MaxIdle,
 		dir: o.Dir, now: o.Now, log: o.Log, live: map[string]*liveCall{}, panels: map[*Panel]struct{}{},
 	}
 }
@@ -575,16 +584,6 @@ func b2i(b bool) int64 {
 	return 0
 }
 
-func parsePorts(s string) (int, int, bool) {
-	a, b, ok := strings.Cut(strings.TrimSpace(s), "-")
-	lo, err1 := strconv.Atoi(strings.TrimSpace(a))
-	hi, err2 := strconv.Atoi(strings.TrimSpace(b))
-	if !ok || err1 != nil || err2 != nil || lo < 1024 || hi > 65535 || hi-lo < 3 {
-		return 0, 0, false
-	}
-	return lo, hi, true
-}
-
 func (s *Service) Config(ctx context.Context) (voice.Config, error) {
 	var c voice.Config
 	secure := s.on(ctx, KeyEncryption)
@@ -631,25 +630,66 @@ func (s *Service) Config(ctx context.Context) (voice.Config, error) {
 	}
 	c.Endpoint.Secure = secure
 	c.Endpoint.Realm = "popcan"
-	c.Media, _ = s.media(ctx)
+	c.Media = s.media(ctx)
 	return c, c.Validate()
 }
 
-func (s *Service) media(ctx context.Context) (sip, web voice.Media) {
-	if lo, hi, ok := parsePorts(s.setting(ctx, KeyRTPPorts)); ok && hi-lo >= 7 {
-		mid := lo + (hi-lo+1)/2
-		sip.PortMin, sip.PortMax = lo, mid-1
-		web.PortMin, web.PortMax = mid, hi
+func (s *Service) media(ctx context.Context) voice.Media {
+	host := strings.TrimSpace(s.setting(ctx, KeyPublic))
+	if host == "" {
+		return voice.Media{}
 	}
-	if ip, err := netip.ParseAddr(strings.TrimSpace(s.setting(ctx, KeyPublic))); err == nil {
-		sip.PublicIP, web.PublicIP = ip, ip
+	s.cfgMu.Lock()
+	last := s.public
+	s.cfgMu.Unlock()
+	if at := s.resolve(ctx, host); len(at) > 0 {
+		last = publicIP{host, at[0]}
+		s.cfgMu.Lock()
+		s.public = last
+		s.cfgMu.Unlock()
 	}
-	return sip, web
+	if last.host != host {
+		return voice.Media{}
+	}
+	return voice.Media{PublicIP: last.ip}
 }
 
-func (s *Service) WebRTCMedia(ctx context.Context) voice.Media {
-	_, web := s.media(ctx)
-	return web
+type publicIP struct {
+	host string
+	ip   netip.Addr
+}
+
+// resolve answers IPv4 first.
+func (s *Service) resolve(ctx context.Context, host string) []netip.Addr {
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return []netip.Addr{ip.Unmap()}
+	}
+	if !voice.ValidHost(host) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, lookupWait)
+	defer cancel()
+	at, err := s.lookup(ctx, host)
+	if err != nil {
+		return nil
+	}
+	for i := range at {
+		at[i] = at[i].Unmap()
+	}
+	slices.SortStableFunc(at, func(a, b netip.Addr) int { return a.BitLen() - b.BitLen() })
+	return at[:min(len(at), 4)]
+}
+
+// reach is where a browser may find the sound port: the address the owner set, else where the panel is opened.
+func (s *Service) reach(ctx context.Context, p *Panel) []netip.Addr {
+	if host := strings.TrimSpace(s.setting(ctx, KeyPublic)); host != "" {
+		return s.resolve(ctx, host)
+	}
+	at := s.resolve(ctx, p.host)
+	if u, err := url.Parse(s.setting(ctx, keyOrigin)); err == nil && u.Hostname() != "" && u.Hostname() != p.host {
+		at = append(at, s.resolve(ctx, u.Hostname())...)
+	}
+	return at
 }
 
 func (s *Service) Apply(ctx context.Context) {

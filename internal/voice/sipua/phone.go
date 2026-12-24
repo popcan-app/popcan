@@ -13,6 +13,7 @@ import (
 	"github.com/emiago/sipgo/sip"
 
 	"github.com/popcan-app/popcan/internal/voice"
+	"github.com/popcan-app/popcan/internal/voice/soundport"
 )
 
 const (
@@ -22,7 +23,9 @@ const (
 )
 
 type Options struct {
-	Log         *slog.Logger
+	Log *slog.Logger
+	// Sound is the port of all call sound; nil is a free port of its own.
+	Sound       *soundport.Holder
 	Now         func() time.Time
 	TLS         *tls.Config
 	Certificate *tls.Certificate
@@ -71,6 +74,9 @@ func New(o Options) *Phone {
 	}
 	if o.RetryMax < o.RetryMin {
 		o.RetryMax = max(5*time.Minute, o.RetryMin)
+	}
+	if o.Sound == nil {
+		o.Sound = soundport.NewHolder("", func(context.Context) int { return 0 }, o.Log)
 	}
 	return &Phone{
 		log:      o.Log,
@@ -280,6 +286,14 @@ func (p *Phone) firstSight(req *sip.Request) bool {
 	p.seen[key] = struct{}{}
 	p.seenRing = append(p.seenRing, key)
 	return true
+}
+
+func (p *Phone) route() (*soundport.Route, error) {
+	port, err := p.opts.Sound.Get(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	return port.Open()
 }
 
 func (p *Phone) media() voice.Media {

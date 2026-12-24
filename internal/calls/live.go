@@ -255,7 +255,7 @@ wait:
 				cl.reply <- ErrBusy
 				continue
 			}
-			ans, leg, err := s.soft.Accept(ctx, cl.sdp, voice.PCMU)
+			ans, leg, err := s.soft.Accept(ctx, cl.sdp, voice.PCMU, s.reach(ctx, cl.panel))
 			if err != nil {
 				cl.reply <- ErrDial
 				continue
@@ -501,7 +501,7 @@ func (s *Service) Dial(ctx context.Context, p *Panel, lineID, to, sdp string) (s
 	if err != nil {
 		return "", err
 	}
-	ans, near, err := s.soft.Accept(ctx, sdp, voice.PCMU)
+	ans, near, err := s.soft.Accept(ctx, sdp, voice.PCMU, s.reach(ctx, p))
 	if err != nil {
 		return "", ErrDial
 	}

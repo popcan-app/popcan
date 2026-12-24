@@ -257,6 +257,43 @@ describe("PhoneClient", () => {
     expect(e.c.snapshot().captions.map((c) => c.call)).toEqual(["tc_2"])
   })
 
+  test("checks the sound without a call or the microphone", async () => {
+    const e = setup(true)
+    const ws = e.sockets[0]!
+    for (const [code, want] of [
+      ["ok", "ok"],
+      ["media", "media"],
+      ["failed", "failed"],
+      ["surprise", "media"],
+    ] as const) {
+      const result = e.c.check()
+      await flush()
+      expect(await e.c.check()).toBe("offline")
+      expect(ws.sent.at(-1)).toEqual({ type: "check", sdp: "v=0 offer" })
+      const pc = e.peers.at(-1)!
+      ws.push({ type: "answer", call: "check", sdp: "v=0 answer" })
+      await flush()
+      expect(pc.remote).toBe("v=0 answer")
+      ws.push({ type: "checked", code })
+      expect(await result).toBe(want)
+      expect(pc.closed).toBe(true)
+    }
+    expect(e.c.snapshot().error).toBeUndefined()
+  })
+
+  test("a check ends with the connection or its time", async () => {
+    const e = setup()
+    const late = e.c.check()
+    await flush()
+    e.timers[0]!()
+    expect(await late).toBe("offline")
+    const cut = e.c.check()
+    await flush()
+    e.sockets[0]!.close()
+    expect(await cut).toBe("offline")
+    expect(await e.c.check()).toBe("offline")
+  })
+
   test("ignores garbage from the server", () => {
     const e = setup()
     e.sockets[0]!.h?.message("{oops")

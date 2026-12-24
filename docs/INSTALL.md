@@ -82,7 +82,7 @@ services:
   popcan:
     image: ghcr.io/popcan-app/popcan:latest
     restart: unless-stopped
-    ports: ["8080:8080"]
+    ports: ["8080:8080", "20000:20000/udp"]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     read_only: true
@@ -108,7 +108,7 @@ On Podman with systemd (Debian, Ubuntu) nothing starts containers with `unless-s
 
 You can clone the skills to your computer, edit them in your own editor and push them back. It works over SSH on a port of its own and is off until you turn it on.
 
-1. Publish the port. With the installer: `sudo sh install.sh install --git-port 2222`. It remembers the port for later upgrades; `--git-port off` closes it again. With Docker Compose, add it to the ports: `ports: ["8080:8080", "2222:2222"]`. The number is the same on both sides, and the same as in the panel.
+1. Publish the port. With the installer: `sudo sh install.sh install --git-port 2222`. It remembers the port for later upgrades; `--git-port off` closes it again. With Docker Compose, add it to the ports: `ports: ["8080:8080", "20000:20000/udp", "2222:2222"]`. The number is the same on both sides, and the same as in the panel.
 2. In the panel, turn on Settings → API and MCP access → Git over SSH, and add the public key of your computer (the line of `~/.ssh/id_ed25519.pub`; `ssh-keygen -t ed25519` makes one).
 3. Run the clone command the panel shows. At the first connection, compare the key of the server with the one in the panel.
 

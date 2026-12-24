@@ -172,7 +172,7 @@ var Builtin = []Def{
 	{Key: "calls.agentsCall", Kind: Enum, Default: "never", Options: []string{"never", "ask", "contacts"}, Group: "calls", Owner: true},
 	{Key: "calls.outgoingLine", Kind: String, Default: "", Group: "calls", Owner: true},
 	{Key: "calls.sipListen", Kind: String, Default: ":5060", Group: "calls", Owner: true},
-	{Key: "calls.rtpPorts", Kind: String, Default: "40000-40199", Group: "calls", Owner: true},
+	{Key: "calls.soundPort", Kind: Int, Default: "20000", Min: 1024, Max: 65535, Group: "calls", Owner: true},
 	{Key: "calls.publicAddress", Kind: String, Default: "", Group: "calls", Owner: true},
 	{Key: "calls.keepDays", Kind: Int, Default: "90", Min: 1, Max: 3650, Group: "calls", Owner: true},
 	{Key: "calls.storageMiB", Kind: Int, Default: "2048", Min: 64, Max: 1 << 20, Group: "calls", Owner: true},

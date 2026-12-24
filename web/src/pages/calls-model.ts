@@ -205,12 +205,9 @@ export function listenProblem(v: string): boolean {
   return port < 1 || port > 65535 || !(m[1] === "" || hostPattern.test(m[1] ?? ""))
 }
 
-export function portsProblem(v: string): boolean {
-  const m = /^(\d{1,5})-(\d{1,5})$/.exec(v.trim())
-  if (!m) return true
-  const a = Number(m[1])
-  const b = Number(m[2])
-  return a < 1024 || b > 65535 || a >= b
+export function portProblem(v: string): boolean {
+  const s = v.trim()
+  return !/^\d{4,5}$/.test(s) || Number(s) < 1024 || Number(s) > 65535
 }
 
 export function addressProblem(v: string): boolean {

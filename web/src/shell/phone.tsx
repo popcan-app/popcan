@@ -23,6 +23,7 @@ import {
   preferG711,
   ringingCall,
   type PhoneSnapshot,
+  type SoundCheck,
   type SocketLike,
 } from "../lib/phone"
 import { useNow } from "../lib/use-now"
@@ -31,6 +32,7 @@ import { useQuery } from "../lib/use-query"
 interface Phone {
   snapshot: PhoneSnapshot
   dial: (line: string, to: string) => Promise<boolean>
+  check: () => Promise<SoundCheck>
 }
 
 const PhoneContext = createContext<Phone | null>(null)
@@ -106,7 +108,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   }, [client])
   const snapshot = useSyncExternalStore(client.subscribe, client.snapshot)
   const value = useMemo(
-    () => ({ snapshot, dial: (line: string, to: string) => client.dial(line, to) }),
+    () => ({ snapshot, dial: (line: string, to: string) => client.dial(line, to), check: () => client.check() }),
     [client, snapshot],
   )
   return (

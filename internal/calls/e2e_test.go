@@ -63,7 +63,7 @@ func newE2E(t *testing.T, secure bool) *e2e {
 		RetryMin: 100 * time.Millisecond, RetryMax: time.Second,
 	})
 	t.Cleanup(func() { _ = phone.Close() })
-	e := &e2e{st: st, soft: newSoft(), set: &settingsFake{m: map[string]string{KeyRTPPorts: ""}}, prov: prov}
+	e := &e2e{st: st, soft: newSoft(), set: &settingsFake{m: map[string]string{}}, prov: prov}
 	if secure {
 		e.set.set(KeyEncryption, "true")
 	}

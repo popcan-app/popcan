@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -226,6 +227,10 @@ func (s *Service) serveLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.Detach(p)
+	p.host = r.Host
+	if host, _, err := net.SplitHostPort(r.Host); err == nil {
+		p.host = host
+	}
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		return

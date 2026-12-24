@@ -63,7 +63,8 @@ func (a *App) wireComms(ctx context.Context) {
 	numbers.Register(a.API, a.Surfaces.Numbers, func(ctx context.Context) string { return a.Settings.Get(ctx, "server.origin") })
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Numbers.Run(ctx, numbersPollEvery) })
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["sip"] = a.Surfaces.Numbers.Unread(ctx) }))
-	a.wireCalls(ctx, sipua.New(sipua.Options{Log: a.Log}))
+	sound := a.soundPort()
+	a.wireCalls(ctx, sound, sipua.New(sipua.Options{Log: a.Log, Sound: sound}))
 }
 
 const mailApprovalTTL = 24 * time.Hour

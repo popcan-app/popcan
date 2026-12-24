@@ -11,6 +11,7 @@ export type PhoneOut =
   | { type: "answer"; call: string; sdp: string }
   | { type: "error"; call?: string; code: string }
   | { type: "caption"; call: string; text?: string; code?: string }
+  | { type: "checked"; code: string }
 
 export type PhoneIn =
   | { type: "dial"; line: string; to: string; sdp: string }
@@ -19,6 +20,11 @@ export type PhoneIn =
   | { type: "hold"; call: string; held: boolean }
   | { type: "dtmf"; call: string; digit: string }
   | { type: "say"; call: string; text: string }
+  | { type: "check"; sdp: string }
+
+export type SoundCheck = "ok" | "media" | "failed" | "offline"
+const CHECK_CALL = "check"
+export const CHECK_TIMEOUT_MS = 40_000
 
 export const MAX_SAY = 1000
 const MAX_CAPTION = 2000
@@ -92,6 +98,9 @@ export function parsePhoneMessage(text: string): PhoneOut | undefined {
       if (said === undefined && code === undefined) return undefined
       return { type: "caption", call, text: said, code }
     }
+    case "checked":
+      if (!str(o["code"], 32)) return undefined
+      return { type: "checked", code: o["code"] }
     case "error": {
       if (!str(o["code"], 32)) return undefined
       const call = o["call"]
@@ -185,6 +194,7 @@ export class PhoneClient {
   private attempt = 0
   private timer: unknown
   private closed = false
+  private checking: { pc: PeerLike; done: (r: SoundCheck) => void } | undefined
 
   private url: string
   private deps: PhoneDeps
@@ -215,6 +225,7 @@ export class PhoneClient {
     this.closed = true
     this.deps.clearTimeout(this.timer)
     this.endMedia()
+    this.checking?.done("offline")
     this.ws?.close()
     this.ws = undefined
   }
@@ -234,6 +245,7 @@ export class PhoneClient {
         if (this.ws !== ws) return
         this.ws = undefined
         this.endMedia()
+        this.checking?.done("offline")
         this.set({ connected: false, calls: [], pending: undefined, captions: [], captionProblem: undefined })
         if (this.closed) return
         this.timer = this.deps.setTimeout(() => this.connect(), reconnectDelay(this.attempt++))
@@ -256,7 +268,16 @@ export class PhoneClient {
         if (!myCall(m.calls) && !this.snap.pending) this.endMedia()
         return
       }
+      case "checked":
+        this.checking?.done(m.code === "ok" || m.code === "failed" ? m.code : "media")
+        return
       case "answer":
+        if (m.call === CHECK_CALL) {
+          await this.checking?.pc
+            .setRemoteDescription({ type: "answer", sdp: m.sdp })
+            .catch(() => this.checking?.done("media"))
+          return
+        }
         if (!this.pc) return
         try {
           await this.pc.setRemoteDescription({ type: "answer", sdp: m.sdp })
@@ -305,6 +326,11 @@ export class PhoneClient {
     this.pc = pc
     pc.ontrack = (ev) => this.deps.play(ev.streams[0] ?? null)
     for (const t of mic.getAudioTracks()) pc.addTrack(t, mic)
+    const sdp = await this.gathered(pc)
+    return this.pc === pc ? sdp : undefined
+  }
+
+  private async gathered(pc: PeerLike): Promise<string | undefined> {
     const o = await pc.createOffer()
     await pc.setLocalDescription(o)
     await new Promise<void>((resolve) => {
@@ -317,8 +343,29 @@ export class PhoneClient {
         }
       }
     })
-    if (this.pc !== pc) return undefined
     return pc.localDescription?.sdp
+  }
+
+  /** Sets up sound with the server without a call or the microphone, and says whether it got through. */
+  async check(): Promise<SoundCheck> {
+    if (this.checking) return "offline"
+    const pc = this.deps.peer()
+    let timer: unknown
+    const result = new Promise<SoundCheck>((resolve) => {
+      this.checking = { pc, done: resolve }
+      timer = this.deps.setTimeout(() => resolve("offline"), CHECK_TIMEOUT_MS)
+    })
+    try {
+      const sdp = await this.gathered(pc)
+      if (!sdp || !this.send({ type: "check", sdp })) return "offline"
+      return await result
+    } catch {
+      return "offline"
+    } finally {
+      this.deps.clearTimeout(timer)
+      this.checking = undefined
+      pc.close()
+    }
   }
 
   async dial(line: string, to: string): Promise<boolean> {

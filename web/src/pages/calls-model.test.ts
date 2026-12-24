@@ -13,7 +13,7 @@ import {
   forwardOptions,
   listenProblem,
   newLine,
-  portsProblem,
+  portProblem,
   registered,
   routeSummary,
   textSwitch,
@@ -232,10 +232,8 @@ describe("sip server", () => {
     expect(listenProblem("[::]:5060")).toBe(false)
     expect(listenProblem("5060")).toBe(true)
     expect(listenProblem(":99999")).toBe(true)
-    expect(portsProblem("40000-40199")).toBe(false)
-    expect(portsProblem("40199-40000")).toBe(true)
-    expect(portsProblem("80-90")).toBe(true)
-    expect(portsProblem("x")).toBe(true)
+    expect(portProblem("20000")).toBe(false)
+    for (const bad of ["80", "65536", "20000-20099", "x", ""]) expect(portProblem(bad)).toBe(true)
     expect(addressProblem("")).toBe(false)
     expect(addressProblem("203.0.113.7")).toBe(false)
     expect(addressProblem("voip.example.com")).toBe(false)

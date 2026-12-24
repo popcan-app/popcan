@@ -26,7 +26,7 @@ type target struct {
 
 func (p *Phone) invite(ctx context.Context, t target) (*leg, int, error) {
 	media := p.media()
-	conn, err := listenRTP(media, t.peer.Is6())
+	conn, err := p.route()
 	if err != nil {
 		return nil, 0, voice.ErrFailed
 	}
@@ -39,7 +39,7 @@ func (p *Phone) invite(ctx context.Context, t target) (*leg, int, error) {
 	if t.secure {
 		key = newKey()
 	}
-	body := buildSDP(offerSpec(rand.Uint64N(1<<62), local, localPort(conn), key))
+	body := buildSDP(offerSpec(rand.Uint64N(1<<62), local, conn.Port(), key))
 	tag := newID()
 	callID := newID()
 

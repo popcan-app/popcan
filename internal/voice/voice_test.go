@@ -42,7 +42,7 @@ func TestAccountValidate(t *testing.T) {
 }
 
 func TestConfigValidate(t *testing.T) {
-	c := Config{Trunks: []Account{good()}, Endpoint: Endpoint{Users: []User{{Name: "desk", Password: "pw"}}}, Media: Media{PortMin: 20000, PortMax: 20100}}
+	c := Config{Trunks: []Account{good()}, Endpoint: Endpoint{Users: []User{{Name: "desk", Password: "pw"}}}}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -60,11 +60,6 @@ func TestConfigValidate(t *testing.T) {
 	nopw.Endpoint.Users = []User{{Name: "desk"}}
 	if nopw.Validate() == nil {
 		t.Error("user without password accepted")
-	}
-	ports := c
-	ports.Media = Media{PortMin: 80, PortMax: 90}
-	if ports.Validate() == nil {
-		t.Error("privileged ports accepted")
 	}
 	many := Config{}
 	for range MaxTrunks + 1 {

@@ -5,12 +5,11 @@ The owner's browser softphone as a `voice.Leg` (see `internal/voice`), over WebR
 ## API
 
 - `New(Options) *Softphone`. Options:
-  - `Media`: `PortMin`–`PortMax` is the UDP range ICE binds to (both zero means any ephemeral port); `PublicIP`, when set, replaces the host candidates' address in the answer (1:1 NAT).
+  - `Sound`: the port of all call sound (`internal/voice/soundport`), opened when the first offer comes. ICE listens on nothing else.
   - `Log`: ids, codecs, states and end reasons only.
-  - `Interfaces`, `IPs`: optional filters on the interfaces and addresses ICE gathers on. Setting `IPs` also allows loopback candidates, which is how the tests pin everything to `127.0.0.1`.
   - `ConnectTimeout`: how long ICE and DTLS may take after the answer (default 20 s).
   - `MaxLegs`: peer connections alive at once (default 4).
-- `(*Softphone) Accept(ctx, offerSDP, prefer) (answerSDP, leg, err)`: answers the offer with ICE gathering complete (no trickle), so the answer is final. `ctx` bounds only the gathering.
+- `(*Softphone) Accept(ctx, offerSDP, prefer, at) (answerSDP, leg, err)`: answers the offer with ICE gathering complete (no trickle), so the answer is final. `ctx` bounds only the gathering. `at` are addresses the browser may reach the port at (at most 8); they join the answer as host candidates, since a server in a container does not know them.
 
 ## Guarantees
 
@@ -27,6 +26,6 @@ The owner's browser softphone as a `voice.Leg` (see `internal/voice`), over WebR
 
 ## Quirks
 
-- The browser must reach the server by UDP on the port range, at the address in the answer. Behind NAT, forward the range and set `PublicIP`; no STUN or TURN server is used.
+- The browser must reach the server by UDP on the port, at one of the addresses in the answer. Behind NAT, forward the port under the same number; no STUN or TURN server is used.
 - Chromium hides the browser's own address behind an mDNS `.local` name until microphone permission is granted; the server resolves such names (pion's default query-only mDNS mode), which works only on the same link. Ask for the microphone before creating the offer.
 - The offer is parsed twice: a capped inspection of the audio section (`inspectOffer`, fuzzed) and then pion's own parser.

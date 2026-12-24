@@ -80,6 +80,7 @@ import { when } from "../lib/format"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
+import type { SoundCheck } from "../lib/phone"
 import { usePhone } from "../shell/phone"
 import { CallHistory } from "./call-history"
 import { CallsToText } from "./call-transcript"
@@ -92,7 +93,7 @@ import {
   forwardOptions,
   listenProblem,
   newLine,
-  portsProblem,
+  portProblem,
   registered,
   routeSummary,
   textSwitch,
@@ -1457,7 +1458,7 @@ function SipServerGroup({
 }) {
   const settings = useSettings()
   const [error, setError] = useState<string>()
-  const [net, setNet] = useState<{ listen: string; rtp: string; address: string }>()
+  const [net, setNet] = useState<{ listen: string; port: string; address: string }>()
   const put = (key: string, v: string) => {
     setError(undefined)
     return settings.put(key, v).catch((e: unknown) => setError(errText(e)))
@@ -1468,13 +1469,13 @@ function SipServerGroup({
   const outgoing = settings.value("calls.outgoingLine") ?? ""
   const stored = {
     listen: settings.value("calls.sipListen") ?? "",
-    rtp: settings.value("calls.rtpPorts") ?? "",
+    port: settings.value("calls.soundPort") ?? "",
     address: settings.value("calls.publicAddress") ?? "",
   }
   const draft = net ?? stored
-  const bad = listenProblem(draft.listen) || portsProblem(draft.rtp) || addressProblem(draft.address)
+  const bad = listenProblem(draft.listen) || portProblem(draft.port) || addressProblem(draft.address)
   const dirty =
-    net !== undefined && (net.listen !== stored.listen || net.rtp !== stored.rtp || net.address !== stored.address)
+    net !== undefined && (net.listen !== stored.listen || net.port !== stored.port || net.address !== stored.address)
   const saveNet = () => {
     if (bad) {
       setError(t("callsp.sip.network.invalid"))
@@ -1483,7 +1484,7 @@ function SipServerGroup({
     setError(undefined)
     Promise.all([
       settings.put("calls.sipListen", draft.listen.trim()),
-      settings.put("calls.rtpPorts", draft.rtp.trim()),
+      settings.put("calls.soundPort", draft.port.trim()),
       settings.put("calls.publicAddress", draft.address.trim()),
     ])
       .then(() => {
@@ -1492,7 +1493,7 @@ function SipServerGroup({
       })
       .catch((e: unknown) => setError(errText(e)))
   }
-  const edit = (k: "listen" | "rtp" | "address") => (e: { target: { value: string } }) =>
+  const edit = (k: "listen" | "port" | "address") => (e: { target: { value: string } }) =>
     setNet({ ...draft, [k]: e.target.value })
   return (
     <SettingsGroup title={t("inbox.calls.sip.title")}>
@@ -1564,15 +1565,16 @@ function SipServerGroup({
           onChange={edit("listen")}
         />
       </SettingsRow>
-      <SettingsRow label={t("callsp.sip.network.rtp")} description={t("callsp.sip.network.rtpHint")}>
+      <SettingsRow label={t("callsp.sip.network.sound")} description={t("callsp.sip.network.soundHint")}>
         <Input
-          aria-label={t("callsp.sip.network.rtp")}
-          aria-invalid={portsProblem(draft.rtp) || undefined}
+          aria-label={t("callsp.sip.network.sound")}
+          aria-invalid={portProblem(draft.port) || undefined}
           dir="ltr"
-          maxLength={11}
+          maxLength={5}
+          inputMode="numeric"
           className="w-40 font-mono tabular-nums"
-          value={draft.rtp}
-          onChange={edit("rtp")}
+          value={draft.port}
+          onChange={edit("port")}
         />
       </SettingsRow>
       <SettingsRow label={t("callsp.sip.network.address")} description={t("callsp.sip.network.addressHint")}>
@@ -1589,7 +1591,36 @@ function SipServerGroup({
           {t("common.action.save")}
         </Button>
       </SettingsRow>
+      <SoundCheckRow port={stored.port} disabled={dirty} />
     </SettingsGroup>
+  )
+}
+
+function SoundCheckRow({ port, disabled }: { port: string; disabled: boolean }) {
+  const phone = usePhone()
+  const [result, setResult] = useState<SoundCheck | "running">()
+  const run = () => {
+    setResult("running")
+    void phone.check().then(setResult)
+  }
+  return (
+    <SettingsRow
+      label={t("callsp.sip.check.label")}
+      description={
+        <span role="status">
+          {result === undefined
+            ? t("callsp.sip.check.hint")
+            : result === "media"
+              ? t("callsp.sip.check.media", { port })
+              : t(`callsp.sip.check.${result}`)}
+        </span>
+      }
+    >
+      {result === "ok" && <StatusDot status="ok" label={null} />}
+      <Button size="sm" disabled={disabled || result === "running" || !phone.snapshot.connected} onClick={run}>
+        {t("callsp.sip.check.action")}
+      </Button>
+    </SettingsRow>
   )
 }
 

@@ -58,7 +58,7 @@ func (p *Phone) inbound(req *sip.Request, tx sip.ServerTransaction, in inbound) 
 		return
 	}
 	media := p.media()
-	conn, err := listenRTP(media, in.peer.Is6())
+	conn, err := p.route()
 	if err != nil {
 		reply(tx, req, sip.StatusServiceUnavailable, "Service Unavailable")
 		return
@@ -71,7 +71,7 @@ func (p *Phone) inbound(req *sip.Request, tx sip.ServerTransaction, in inbound) 
 	if in.secure || desc.proto == protoSAVP {
 		key = newKey()
 	}
-	sess, sp, err := answerOffer(desc, in.secure, rand.Uint64N(1<<62), local, localPort(conn), key)
+	sess, sp, err := answerOffer(desc, in.secure, rand.Uint64N(1<<62), local, conn.Port(), key)
 	if err != nil {
 		_ = conn.Close()
 		reply(tx, req, sip.StatusNotAcceptableHere, "Not Acceptable Here")

@@ -17,6 +17,7 @@ import (
 	"github.com/pion/webrtc/v4"
 
 	"github.com/popcan-app/popcan/internal/voice"
+	"github.com/popcan-app/popcan/internal/voice/soundport"
 )
 
 const (
@@ -32,16 +33,16 @@ const (
 )
 
 type Options struct {
-	Media          voice.Media
+	// Sound is the port of all call sound.
+	Sound          *soundport.Holder
 	Log            *slog.Logger
-	Interfaces     func(name string) bool
-	IPs            func(addr netip.Addr) bool
 	ConnectTimeout time.Duration
 	MaxLegs        int
 }
 
 type Softphone struct {
-	api     *webrtc.API
+	sound   *soundport.Holder
+	media   *webrtc.MediaEngine
 	err     error
 	log     *slog.Logger
 	timeout time.Duration
@@ -49,7 +50,7 @@ type Softphone struct {
 }
 
 func New(o Options) *Softphone {
-	s := &Softphone{log: o.Log, timeout: o.ConnectTimeout}
+	s := &Softphone{sound: o.Sound, log: o.Log, timeout: o.ConnectTimeout}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -72,38 +73,17 @@ func New(o Options) *Softphone {
 			s.err = voice.ErrFailed
 		}
 	}
+	s.media = m
+	return s
+}
 
+func (s *Softphone) api(p *soundport.Port) *webrtc.API {
 	se := webrtc.SettingEngine{}
 	se.SetICETimeouts(iceDisconnected, iceFailed, iceKeepAlive)
 	se.SetNetworkTypes([]webrtc.NetworkType{webrtc.NetworkTypeUDP4, webrtc.NetworkTypeUDP6})
-	if o.Media.PortMin != 0 || o.Media.PortMax != 0 {
-		if o.Media.PortMin < 1 || o.Media.PortMax > 65535 || o.Media.PortMin > o.Media.PortMax {
-			s.err = voice.ErrInvalid
-		} else if err := se.SetEphemeralUDPPortRange(uint16(o.Media.PortMin), uint16(o.Media.PortMax)); err != nil {
-			s.err = voice.ErrInvalid
-		}
-	}
-	if o.Media.PublicIP.IsValid() {
-		if err := se.SetICEAddressRewriteRules(webrtc.ICEAddressRewriteRule{
-			External:        []string{o.Media.PublicIP.Unmap().String()},
-			AsCandidateType: webrtc.ICECandidateTypeHost,
-		}); err != nil {
-			s.err = voice.ErrInvalid
-		}
-	}
-	if o.Interfaces != nil {
-		se.SetInterfaceFilter(o.Interfaces)
-	}
-	if o.IPs != nil {
-		filter := o.IPs
-		se.SetIPFilter(func(ip net.IP) bool {
-			a, ok := netip.AddrFromSlice(ip)
-			return ok && filter(a.Unmap())
-		})
-		se.SetIncludeLoopbackCandidate(true)
-	}
-	s.api = webrtc.NewAPI(webrtc.WithMediaEngine(m), webrtc.WithSettingEngine(se))
-	return s
+	se.SetICEUDPMux(p.ICE())
+	se.SetIncludeLoopbackCandidate(p.Loopback())
+	return webrtc.NewAPI(webrtc.WithMediaEngine(s.media), webrtc.WithSettingEngine(se))
 }
 
 func capability(c voice.Codec) webrtc.RTPCodecCapability {
@@ -118,13 +98,17 @@ func telephoneEvent() webrtc.RTPCodecCapability {
 	return webrtc.RTPCodecCapability{MimeType: "audio/telephone-event", ClockRate: voice.SampleRate, Channels: 1, SDPFmtpLine: "0-15"}
 }
 
-func (s *Softphone) Accept(ctx context.Context, offerSDP string, prefer voice.Codec) (answer string, leg voice.PanelLeg, err error) {
+func (s *Softphone) Accept(ctx context.Context, offerSDP string, prefer voice.Codec, at []netip.Addr) (answer string, leg voice.PanelLeg, err error) {
 	if s.err != nil {
 		return "", nil, s.err
 	}
 	codec, err := inspectOffer(offerSDP, prefer)
 	if err != nil {
 		return "", nil, err
+	}
+	port, err := s.sound.Get(ctx)
+	if err != nil {
+		return "", nil, voice.ErrFailed
 	}
 	select {
 	case s.slots <- struct{}{}:
@@ -150,10 +134,11 @@ func (s *Softphone) Accept(ctx context.Context, offerSDP string, prefer voice.Co
 			answer, leg = "", nil
 		}
 	}()
-	answer, err = l.setup(ctx, s.api, offerSDP)
+	answer, err = l.setup(ctx, s.api(port), offerSDP)
 	if err != nil {
 		return "", nil, err
 	}
+	answer = reachable(answer, port.Number(), at)
 	timer := time.AfterFunc(s.timeout, func() {
 		if !l.isConnected() {
 			l.end("timeout")

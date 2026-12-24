@@ -2,6 +2,7 @@ package calls
 
 import (
 	"context"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -210,6 +211,7 @@ type fakeSoft struct {
 	fail error
 	sdps []string
 	slow bool
+	at   []netip.Addr
 }
 
 type fakePanelLeg struct {
@@ -221,13 +223,14 @@ func (l fakePanelLeg) Ready() <-chan struct{} { return l.ready }
 
 func newSoft() *fakeSoft { return &fakeSoft{legs: make(chan *pipeLeg, 4)} }
 
-func (f *fakeSoft) Accept(_ context.Context, sdp string, prefer voice.Codec) (string, voice.PanelLeg, error) {
+func (f *fakeSoft) Accept(_ context.Context, sdp string, prefer voice.Codec, at []netip.Addr) (string, voice.PanelLeg, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail != nil {
 		return "", nil, f.fail
 	}
 	f.sdps = append(f.sdps, sdp)
+	f.at = at
 	ours, browser := pair(prefer, prefer)
 	leg := fakePanelLeg{ours, browser.ready}
 	if !f.slow {
@@ -253,8 +256,6 @@ func (s *settingsFake) Get(_ context.Context, k string) string {
 		return "true"
 	case KeySIPListen:
 		return ":5060"
-	case KeyRTPPorts:
-		return "40000-40199"
 	}
 	return ""
 }

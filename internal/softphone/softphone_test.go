@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,13 +17,14 @@ import (
 	"github.com/pion/webrtc/v4"
 
 	"github.com/popcan-app/popcan/internal/voice"
+	"github.com/popcan-app/popcan/internal/voice/soundport"
 )
-
-func loopback(a netip.Addr) bool { return a.Is4() && a.IsLoopback() }
 
 func newServer(t *testing.T, o Options) *Softphone {
 	t.Helper()
-	o.IPs = loopback
+	h := soundport.NewHolder("127.0.0.1", func(context.Context) int { return 0 }, nil)
+	t.Cleanup(func() { _ = h.Close() })
+	o.Sound = h
 	return New(o)
 }
 
@@ -178,7 +181,7 @@ func connect(t *testing.T, s *Softphone, prefer voice.Codec, codecs ...voice.Cod
 	b := newBrowser(t, codecs...)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	ans, leg, err := s.Accept(ctx, b.offer(t), prefer)
+	ans, leg, err := s.Accept(ctx, b.offer(t), prefer, nil)
 	if err != nil {
 		t.Fatalf("accept: %v", err)
 	}
@@ -279,7 +282,7 @@ func TestCodecChoice(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			b := newBrowser(t, c.offer...)
-			ans, leg, err := s.Accept(t.Context(), b.offer(t), c.prefer)
+			ans, leg, err := s.Accept(t.Context(), b.offer(t), c.prefer, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -424,7 +427,7 @@ func TestConnectTimeout(t *testing.T) {
 	t.Parallel()
 	s := newServer(t, Options{ConnectTimeout: 300 * time.Millisecond, MaxLegs: 1})
 	b := newBrowser(t, voice.PCMU)
-	_, leg, err := s.Accept(t.Context(), b.offer(t), voice.PCMU)
+	_, leg, err := s.Accept(t.Context(), b.offer(t), voice.PCMU, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -433,7 +436,7 @@ func TestConnectTimeout(t *testing.T) {
 		t.Fatal("ready without a connection")
 	}
 	b2 := newBrowser(t, voice.PCMU)
-	_, leg2, err := s.Accept(t.Context(), b2.offer(t), voice.PCMU)
+	_, leg2, err := s.Accept(t.Context(), b2.offer(t), voice.PCMU, nil)
 	if err != nil {
 		t.Fatalf("slot not released: %v", err)
 	}
@@ -446,7 +449,7 @@ func TestMaxLegs(t *testing.T) {
 	var legs []voice.Leg
 	for range 2 {
 		b := newBrowser(t, voice.PCMU)
-		_, leg, err := s.Accept(t.Context(), b.offer(t), voice.PCMU)
+		_, leg, err := s.Accept(t.Context(), b.offer(t), voice.PCMU, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -454,11 +457,11 @@ func TestMaxLegs(t *testing.T) {
 	}
 	b := newBrowser(t, voice.PCMU)
 	offer := b.offer(t)
-	if _, _, err := s.Accept(t.Context(), offer, voice.PCMU); !errors.Is(err, voice.ErrTooMany) {
+	if _, _, err := s.Accept(t.Context(), offer, voice.PCMU, nil); !errors.Is(err, voice.ErrTooMany) {
 		t.Fatalf("third leg: %v", err)
 	}
 	_ = legs[0].Hangup(t.Context())
-	_, leg, err := s.Accept(t.Context(), offer, voice.PCMU)
+	_, leg, err := s.Accept(t.Context(), offer, voice.PCMU, nil)
 	if err != nil {
 		t.Fatalf("after hangup: %v", err)
 	}
@@ -499,7 +502,7 @@ func TestRefusedOffers(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if _, _, err := s.Accept(t.Context(), c.offer, voice.PCMU); !errors.Is(err, c.want) {
+			if _, _, err := s.Accept(t.Context(), c.offer, voice.PCMU, nil); !errors.Is(err, c.want) {
 				t.Fatalf("got %v, want %v", err, c.want)
 			}
 		})
@@ -519,7 +522,7 @@ func TestAudioWithVideoAndData(t *testing.T) {
 	if _, err := b.pc.CreateDataChannel("x", nil); err != nil {
 		t.Fatal(err)
 	}
-	ans, leg, err := s.Accept(t.Context(), b.offer(t), voice.PCMU)
+	ans, leg, err := s.Accept(t.Context(), b.offer(t), voice.PCMU, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -528,10 +531,42 @@ func TestAudioWithVideoAndData(t *testing.T) {
 	readFrame(t, b, leg, 3)
 }
 
-func TestInvalidOptions(t *testing.T) {
+func TestTheAnswerNamesWhereTheServerIsReached(t *testing.T) {
 	t.Parallel()
-	s := New(Options{Media: voice.Media{PortMin: 5000, PortMax: 4000}})
-	if _, _, err := s.Accept(t.Context(), "v=0", voice.PCMU); !errors.Is(err, voice.ErrInvalid) {
+	s := newServer(t, Options{})
+	b := newBrowser(t, voice.PCMU)
+	port, err := s.sound.Get(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ans, leg, err := s.Accept(t.Context(), b.offer(t), voice.PCMU, []netip.Addr{
+		netip.MustParseAddr("192.0.2.7"), netip.MustParseAddr("::ffff:192.0.2.7"), netip.MustParseAddr("2001:db8::7"),
+		netip.MustParseAddr("0.0.0.0"), netip.MustParseAddr("224.0.0.1"),
+		{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = leg.Hangup(context.Background()) }()
+	for _, a := range []string{"127.0.0.1", "192.0.2.7", "2001:db8::7"} {
+		if !strings.Contains(ans, fmt.Sprintf(" %s %d typ host", a, port.Number())) {
+			t.Errorf("%s is not in the answer", a)
+		}
+	}
+	for _, a := range []string{" 0.0.0.0 " + strconv.Itoa(port.Number()), "224.0.0.1"} {
+		if strings.Contains(ans, a) {
+			t.Errorf("%s is in the answer", a)
+		}
+	}
+	b.answer(t, ans)
+	readFrame(t, b, leg, 3)
+}
+
+func TestAPortThatCannotBeOpened(t *testing.T) {
+	t.Parallel()
+	h := soundport.NewHolder("192.0.2.1", func(context.Context) int { return 0 }, nil)
+	b := newBrowser(t, voice.PCMU)
+	if _, _, err := New(Options{Sound: h}).Accept(t.Context(), b.offer(t), voice.PCMU, nil); !errors.Is(err, voice.ErrFailed) {
 		t.Fatal(err)
 	}
 }
@@ -608,4 +643,41 @@ func FuzzParseDTMF(f *testing.F) {
 			t.Fatalf("digit %q", d)
 		}
 	})
+}
+
+func TestABrowserAndAProviderShareThePort(t *testing.T) {
+	t.Parallel()
+	s := newServer(t, Options{})
+	b, leg := connect(t, s, voice.PCMU, voice.PCMU)
+	readFrame(t, b, leg, 1)
+	port, err := s.sound.Get(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := port.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = provider.Close() }()
+	from := provider.LocalAddr().(*net.UDPAddr).AddrPort()
+	r.Expect(from, []netip.Addr{from.Addr()})
+	sip, err := (&rtp.Packet{Version: 2, SSRC: 7, Payload: frame(2)}).Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.WriteToUDPAddrPort(sip, netip.AddrPortFrom(from.Addr(), uint16(port.Number()))); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 1500)
+	n, src, err := r.ReadFromUDPAddrPort(buf)
+	if err != nil || src != from || !bytes.Equal(buf[:n], sip) {
+		t.Fatalf("%d bytes from %s: %v", n, src, err)
+	}
+	if f := readFrame(t, b, leg, 1); !bytes.Equal(f, frame(1)) {
+		t.Fatal("the browser's call got the provider's sound")
+	}
 }

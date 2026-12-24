@@ -2585,3 +2585,16 @@ Decided by the agent; the maintainer may revisit.
 - **The part of a link after `#` stays**, and is masked like the query until the link is claimed.
 - **What could not be stored comes again.** IMAP stops at that message, a webhook answers `503`, a poll of SMS keeps its place. A message that never can be stored holds up its folder and says so on the mailbox, which is better than losing it unseen.
 - **An SMS nobody can tell the outcome of counts as sent** in the spending limits, at the highest known price.
+
+## 260. Calls that end, sound before the answer, and one port for it (2026-12-24, amends 81)
+
+Decided by the agent; the maintainer may revisit.
+
+- **A call lasts at most 4 hours and ends after 5 minutes without a packet from one side.** A muted or quiet side still sends silence, so only a side that is gone counts. Both are constants: nobody needs to tune them, and a setting could be set to never. A SIP phone that sends nothing while it holds a call loses it after 5 minutes.
+- **A recording is what was sent.** It pauses on hold and holds typed speech. Typed text waits while the call is on hold.
+- **The caller is answered, and a number dialled, once the panel's sound goes both ways.** Until then the caller hears it ring and pays nothing. When it fails the call rings on for the rest of its time, for other panels and SIP phones too. A panel that is lost during a call still ends it.
+- **One UDP port, 20000, for browsers and SIP legs.** One port is easy to publish, to forward and to open in a provider's firewall; 200 were not. Browsers are told apart by ICE, SIP legs by their source, and what could belong to two calls is dropped. 20000 is below the range hosts take ports for their own connections from.
+- **The installer opens it by default**, on every address, since sound does not pass the panel's proxy or tunnel. Popcan listens on it only once a call or a check needs it. `--call-port` names another or closes it, as `--git-port` does; a port that is taken is left out and said, instead of keeping the server from starting.
+- **The browser is told the address its panel is opened at**, besides `server.origin`; a server in a container cannot see its own. Behind a tunnel both are the tunnel's, so the owner sets the public address. Asking a service on the internet for the address was rejected: it would tell a stranger about every server.
+- **The check in the panel makes a real connection** without a call or the microphone, since only that shows that every firewall on the way is open.
+- **Not covered**: the port for SIP phones (5060) is still published by hand, and there is no TURN, so a browser in a network that blocks UDP has no sound.

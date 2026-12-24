@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 	"path/filepath"
-	"sync"
+	"strconv"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/calls"
@@ -11,37 +11,25 @@ import (
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/softphone"
 	"github.com/popcan-app/popcan/internal/voice"
+	"github.com/popcan-app/popcan/internal/voice/soundport"
 	"github.com/popcan-app/popcan/internal/webhooks"
 )
-
-type softphones struct {
-	mu    sync.Mutex
-	media func(ctx context.Context) voice.Media
-	cur   *softphone.Softphone
-	key   voice.Media
-	a     *App
-}
-
-func (s *softphones) Accept(ctx context.Context, offer string, prefer voice.Codec) (string, voice.PanelLeg, error) {
-	m := s.media(ctx)
-	s.mu.Lock()
-	if s.cur == nil || m != s.key {
-		s.cur, s.key = softphone.New(softphone.Options{Media: m, Log: s.a.Log}), m
-	}
-	cur := s.cur
-	s.mu.Unlock()
-	return cur.Accept(ctx, offer, prefer)
-}
 
 var callNotices = map[string]struct{ title, body string }{
 	"missed":    {"Missed call", "A call to one of your lines was not answered."},
 	"voicemail": {"New voicemail", "A caller left you a voicemail."},
 }
 
-func (a *App) wireCalls(ctx context.Context, phone voice.Phone) {
-	soft := &softphones{a: a}
+func (a *App) soundPort() *soundport.Holder {
+	return soundport.NewHolder("", func(ctx context.Context) int {
+		n, _ := strconv.Atoi(a.Settings.Get(ctx, calls.KeySoundPort))
+		return n
+	}, a.Log)
+}
+
+func (a *App) wireCalls(ctx context.Context, sound *soundport.Holder, phone voice.Phone) {
 	svc := calls.New(calls.Options{
-		Store: a.Store, Secrets: stash.New(a.Surfaces.Stash), Phone: phone, Softphone: soft, Settings: a.Settings,
+		Store: a.Store, Secrets: stash.New(a.Surfaces.Stash), Phone: phone, Softphone: softphone.New(softphone.Options{Sound: sound, Log: a.Log}), Settings: a.Settings,
 		Names: a.Surfaces.Numbers.ContactNames, Dir: filepath.Join(a.Config.DataDir, "calls"), Now: time.Now, Log: a.Log,
 		Notify: func(ctx context.Context, n calls.Notice) {
 			t, ok := callNotices[n.Kind]
@@ -56,7 +44,6 @@ func (a *App) wireCalls(ctx context.Context, phone voice.Phone) {
 			a.hookCall(ctx, w)
 		},
 	})
-	soft.media = svc.WebRTCMedia
 	a.Settings.Subscribe(func(key, _ string) {
 		switch key {
 		case calls.KeyTranscribe, "agent.dailyTokenBudget":
@@ -71,5 +58,6 @@ func (a *App) wireCalls(ctx context.Context, phone voice.Phone) {
 		if phone != nil {
 			_ = phone.Close()
 		}
+		_ = sound.Close()
 	})
 }

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
-	"net"
 	"net/netip"
 	"strings"
 	"testing"
@@ -400,30 +399,6 @@ func TestCleanContact(t *testing.T) {
 		if ok && got.UriParams.Has("evil") {
 			t.Errorf("%s: params kept", c.raw)
 		}
-	}
-}
-
-func TestListenRTPRange(t *testing.T) {
-	probe, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	base := localPort(probe)
-	_ = probe.Close()
-	lo := 20000 + base%20000
-	m := voice.Media{PortMin: lo, PortMax: lo + 9}
-	for range 3 {
-		c, err := listenRTP(m, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer c.Close()
-		if p := localPort(c); p < lo || p > lo+9 || p%2 != 0 {
-			t.Fatalf("port %d outside %d-%d or odd", p, lo, lo+9)
-		}
-	}
-	if _, err := listenRTP(voice.Media{PortMin: 3000, PortMax: 2000}, false); err == nil {
-		t.Fatal("empty range accepted")
 	}
 }
 
