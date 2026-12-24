@@ -887,6 +887,8 @@ export type CallRecord = {
   media?: CallMedia
   name?: string
   peer: string
+  /** Why a call through Popcan ended */
+  reason?: "hangup" | "remote" | "declined" | "missed" | "voicemail" | "cancelled" | "busy" | "rejected" | "unanswered" | "lost" | "silent" | "limit" | "signedout" | "failed"
   source: "provider" | "popcan"
   status: "ringing" | "answered" | "completed" | "missed" | "busy" | "failed" | "blocked" | "voicemail"
   transcript?: TranscriptBrief

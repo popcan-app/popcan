@@ -292,6 +292,11 @@ type CalendarEvent struct {
 	LocalID    string
 }
 
+type CallDial struct {
+	Key string
+	At  int64
+}
+
 type CallRoute struct {
 	LineID    string
 	Voicemail int64
@@ -1357,6 +1362,7 @@ type TelCall struct {
 	MediaBytes    int64
 	Peaks         string
 	Heard         int64
+	Reason        string
 }
 
 type TelLine struct {

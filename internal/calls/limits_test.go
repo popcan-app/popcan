@@ -78,7 +78,8 @@ func (e *env) bridged(t *testing.T, set func(*Service)) (far, near *pipeLeg, c *
 	tr := e.trunk(t, SipTrunkInput{})
 	oursFar, far := pair(voice.PCMU, voice.PCMU)
 	oursNear, near := pair(voice.PCMU, voice.PCMU)
-	c = &liveCall{id: "tc_bridge", line: tr.Line, peer: "+15550142", dir: "out", status: "active", started: e.svc.now(), answered: e.svc.now(), hangup: make(chan struct{}), dtmf: make(chan rune, 8)}
+	c = e.svc.newCall(tr.Line, "+15550142", "out", "active")
+	c.id, c.answered = "tc_bridge", e.svc.now()
 	e.svc.logCall(t.Context(), c.id, c.line, c.peer, "out", "ringing", "panel", "")
 	e.svc.add(c)
 	t.Cleanup(c.end)

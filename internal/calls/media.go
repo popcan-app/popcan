@@ -212,6 +212,7 @@ type CallRecord struct {
 	Source        string     `json:"source" enum:"provider,popcan"`
 	HandledBy     string     `json:"handledBy,omitempty" enum:"panel,voicemail,agent"`
 	BlockedReason string     `json:"blockedReason,omitempty" enum:"blocked,spam"`
+	Reason        string     `json:"reason,omitempty" enum:"hangup,remote,declined,missed,voicemail,cancelled,busy,rejected,unanswered,lost,silent,limit,signedout,failed" doc:"Why a call through Popcan ended"`
 	Blocked       bool       `json:"blocked"`
 	Media         *CallMedia `json:"media,omitempty"`
 
@@ -235,7 +236,7 @@ type ListInput struct {
 func (s *Service) toCall(r db.TelCall, names map[string]string, blocked map[string]bool) CallRecord {
 	c := CallRecord{
 		ID: r.ID, Line: r.LineID, Peer: r.Peer, Name: names[r.Peer], Direction: r.Direction, Status: r.Status, Duration: int(r.Duration),
-		At: r.At, Source: r.Source, HandledBy: r.HandledBy, BlockedReason: r.BlockedReason, Blocked: blocked[r.Peer],
+		At: r.At, Source: r.Source, HandledBy: r.HandledBy, BlockedReason: r.BlockedReason, Reason: r.Reason, Blocked: blocked[r.Peer],
 	}
 	if r.Media != "" {
 		m := &CallMedia{Kind: r.Media, Seconds: int(r.MediaSeconds), Peaks: []float64{}, Heard: r.Heard == 1}

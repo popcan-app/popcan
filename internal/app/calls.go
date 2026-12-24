@@ -29,7 +29,7 @@ func (a *App) soundPort() *soundport.Holder {
 
 func (a *App) wireCalls(ctx context.Context, sound *soundport.Holder, phone voice.Phone) {
 	svc := calls.New(calls.Options{
-		Store: a.Store, Secrets: stash.New(a.Surfaces.Stash), Phone: phone, Softphone: softphone.New(softphone.Options{Sound: sound, Log: a.Log}), Settings: a.Settings,
+		Store: a.Store, Secrets: stash.New(a.Surfaces.Stash), Phone: phone, Softphone: softphone.New(softphone.Options{Sound: sound, Log: a.Log, MaxLegs: calls.MaxLegs}), Settings: a.Settings,
 		Names: a.Surfaces.Numbers.ContactNames, Dir: filepath.Join(a.Config.DataDir, "calls"), Now: time.Now, Log: a.Log,
 		Notify: func(ctx context.Context, n calls.Notice) {
 			t, ok := callNotices[n.Kind]

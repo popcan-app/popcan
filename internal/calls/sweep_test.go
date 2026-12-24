@@ -62,7 +62,8 @@ func TestALineDeletedDuringARecording(t *testing.T) {
 		w.set.set(KeyTranscribe, mode)
 		ctx := t.Context()
 		w.svc.logCall(ctx, "tc_a", w.line, "+15550142", "in", "ringing", "", "")
-		c := &liveCall{id: "tc_a", line: w.line, hangup: make(chan struct{})}
+		c := w.svc.newCall(w.line, "+15550142", "in", "ringing")
+		c.id = "tc_a"
 		w.svc.add(c)
 		r := w.svc.newRecorder(c.id, "voicemail", MaxVoicemail, false)
 		r.add(0, talk(second, 0.3))

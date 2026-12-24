@@ -3,19 +3,24 @@ package calls
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
+
+	wire "github.com/popcan-app/contracts/calls"
 
 	"github.com/popcan-app/popcan/internal/ai"
 	"github.com/popcan-app/popcan/internal/audio"
 	"github.com/popcan-app/popcan/internal/speech/hear"
+	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 const (
 	KeyCaptions = "calls.captions"
 	// MaxSay is the most text one say message reads into a call.
-	MaxSay   = 1000
+	MaxSay   = wire.MaxSay
 	sayWait  = 2 * time.Minute
 	heardLag = 50
 )
@@ -71,7 +76,7 @@ func (q *said) take(n int) []int16 {
 
 // Say reads text aloud into a live call, on the owner's side: the other side hears it as if the owner spoke.
 func (s *Service) Say(ctx context.Context, id, text string) error {
-	if text == "" || len(text) > MaxSay {
+	if text == "" || utf8.RuneCountInString(text) > MaxSay {
 		return ErrInvalid
 	}
 	s.mu.Lock()
@@ -109,16 +114,27 @@ func sayCode(err error) string {
 	return "speakFailed"
 }
 
-// tell sends one message to every panel.
-func (s *Service) tell(m PanelOut) {
+// caption tells every panel, and every device that has or hears the call, what was said or why nothing is written down.
+func (s *Service) caption(c *liveCall, text, code string) {
+	m := wire.Caption{Call: c.id, Text: textcap.Line(text, wire.MaxCaption), Code: wire.CaptionCode(code)}
+	if code != "" && !slices.Contains(wire.CaptionCodes(), m.Code) {
+		m.Code = wire.CaptionFailed
+	}
 	s.mu.Lock()
 	ps := make([]*Panel, 0, len(s.panels))
 	for p := range s.panels {
-		ps = append(ps, p)
+		if c.wait == "" {
+			ps = append(ps, p)
+		}
+	}
+	for key, k := range s.devices {
+		if c.holder.device == key || c.hears(key) {
+			k.send(m)
+		}
 	}
 	s.mu.Unlock()
 	for _, p := range ps {
-		p.send(m)
+		p.send(PanelOut{Type: "caption", Call: c.id, Text: text, Code: code})
 	}
 }
 
@@ -153,12 +169,12 @@ func (e callEars) Transcribe(ctx context.Context, pcm []int16) (string, error) {
 // captions listens to the other side of a call until it ends and tells the panels what was said. Nothing is kept.
 func (s *Service) captions(ctx context.Context, c *liveCall, heard <-chan []int16, done <-chan struct{}) {
 	if !s.transcribing(ctx) {
-		s.tell(PanelOut{Type: "caption", Call: c.id, Code: "consent"})
+		s.caption(c, "", "consent")
 		return
 	}
 	l := s.listener()
 	if l == nil {
-		s.tell(PanelOut{Type: "caption", Call: c.id, Code: "unset"})
+		s.caption(c, "", "unset")
 		return
 	}
 	ctx, cancel := context.WithCancel(ctx)
@@ -167,10 +183,10 @@ func (s *Service) captions(ctx context.Context, c *liveCall, heard <-chan []int1
 	sess := hear.NewCaptions(ctx, callEars{s, l}, func(o hear.Out) {
 		switch o.Type {
 		case "transcript":
-			s.tell(PanelOut{Type: "caption", Call: c.id, Text: o.Text})
+			s.caption(c, o.Text, "")
 		case "error":
 			if failed.CompareAndSwap(false, true) {
-				s.tell(PanelOut{Type: "caption", Call: c.id, Code: o.Code})
+				s.caption(c, "", o.Code)
 			}
 		}
 	})

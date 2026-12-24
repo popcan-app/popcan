@@ -104,6 +104,9 @@ func (s *Service) broadcast() {
 	for p := range s.panels {
 		ps = append(ps, p)
 	}
+	for _, k := range s.devices {
+		k.changed()
+	}
 	s.mu.Unlock()
 	for _, p := range ps {
 		p.send(PanelOut{Type: "state", Calls: s.Live(p)})

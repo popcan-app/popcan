@@ -3257,6 +3257,26 @@
           "peer": {
             "type": "string"
           },
+          "reason": {
+            "description": "Why a call through Popcan ended",
+            "enum": [
+              "hangup",
+              "remote",
+              "declined",
+              "missed",
+              "voicemail",
+              "cancelled",
+              "busy",
+              "rejected",
+              "unanswered",
+              "lost",
+              "silent",
+              "limit",
+              "signedout",
+              "failed"
+            ],
+            "type": "string"
+          },
           "source": {
             "enum": [
               "provider",

@@ -28,7 +28,7 @@ INSERT INTO tel_calls (id, line_id, peer, direction, status, duration, at, sourc
 VALUES (?, ?, ?, ?, ?, 0, ?, 'popcan', ?, ?);
 
 -- name: CallLogFinish :exec
-UPDATE tel_calls SET status = ?, duration = ?, handled_by = ? WHERE id = ?;
+UPDATE tel_calls SET status = ?, duration = ?, handled_by = ?, reason = ? WHERE id = ?;
 
 -- name: CallLogSetMedia :execrows
 UPDATE tel_calls SET media = ?, media_seconds = ?, media_bytes = ?, peaks = ? WHERE id = ?;
@@ -74,3 +74,15 @@ DELETE FROM tel_calls WHERE id = ?;
 
 -- name: CallLineHasTrunk :one
 SELECT COUNT(*) FROM call_trunks WHERE line_id = ?;
+
+-- name: CallDialRemember :execrows
+INSERT INTO call_dials (key, at) VALUES (?, ?) ON CONFLICT (key) DO NOTHING;
+
+-- name: CallDialKnown :one
+SELECT at FROM call_dials WHERE key = ?;
+
+-- name: CallDialForget :exec
+DELETE FROM call_dials WHERE key = ?;
+
+-- name: CallDialPrune :exec
+DELETE FROM call_dials WHERE at < ?;

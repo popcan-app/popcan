@@ -4,10 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	wire "github.com/popcan-app/contracts/calls"
 
 	"github.com/popcan-app/popcan/internal/audio"
 	"github.com/popcan-app/popcan/internal/ids"
@@ -29,39 +32,144 @@ type LiveCall struct {
 	By        string `json:"by,omitempty"`
 }
 
+// claim is a panel or a device that wants to answer a ringing call.
 type claim struct {
 	panel *Panel
+	conn  *deviceConn
+	req   int64
+	end   string
+	sound *sounding
 	sdp   string
 	reply chan error
 }
 
-type liveCall struct {
-	id, line, peer, name, dir string
-	status                    string
-	by                        string
-	started, answered         time.Time
-	panel                     *Panel
-	joining                   voice.PanelLeg
-	claims                    chan claim
-	held                      atomic.Bool
-	hangup                    chan struct{}
-	hangOnce                  sync.Once
-	dtmf                      chan rune
-	said                      said
+func (cl claim) host() string {
+	if cl.conn != nil {
+		return cl.conn.host
+	}
+	return cl.panel.host
 }
 
-func (c *liveCall) end() { c.hangOnce.Do(func() { close(c.hangup) }) }
+func (cl claim) failed(call string, code wire.ErrorCode) {
+	if cl.conn != nil {
+		cl.conn.fail(cl.req, code)
+		return
+	}
+	cl.panel.send(PanelOut{Type: "error", Call: call, Code: "media"})
+}
 
-func (s *Service) add(c *liveCall) {
+// holder is who has a call besides the older panel: the zero holder is nobody or a panel.
+type holder struct {
+	kind       wire.HolderKind
+	device     string
+	name       string
+	task, site string
+}
+
+type liveCall struct {
+	id, line, peer, name, dir string
+	wait                      string
+	key                       string
+
+	// Guarded by Service.mu.
+	status                          string
+	by                              string
+	reason                          wire.EndReason
+	holder                          holder
+	started, answered, until, ended time.Time
+	panel                           *Panel
+	joining                         voice.PanelLeg
+	soundings                       int
+	closing                         bool
+
+	claims      chan claim
+	declined    chan struct{}
+	declineOnce sync.Once
+	sounded     chan struct{}
+	soundedOnce sync.Once
+	over        chan struct{}
+	overOnce    sync.Once
+	turn        chan struct{}
+
+	held, muted, recording atomic.Bool
+	hangup                 chan struct{}
+	hangOnce               sync.Once
+	why                    wire.EndReason
+	dtmf                   chan rune
+	said                   said
+
+	legMu         sync.Mutex
+	near, far     voice.Leg
+	ears          map[string]voice.PanelLeg
+	rec           *recorder
+	farMu         sync.Mutex
+	nearAt, farAt atomic.Int64
+}
+
+func (s *Service) newCall(line, peer, dir, status string) *liveCall {
+	return &liveCall{
+		id: ids.New("tc_"), line: line, peer: peer, dir: dir, status: status, started: s.now(),
+		claims: make(chan claim), declined: make(chan struct{}), sounded: make(chan struct{}), over: make(chan struct{}),
+		turn: make(chan struct{}, 1), hangup: make(chan struct{}), dtmf: make(chan rune, 2*wire.MaxKeys), ears: map[string]voice.PanelLeg{},
+	}
+}
+
+func (c *liveCall) end() { c.endAs(wire.EndHangup) }
+
+func (c *liveCall) endAs(why wire.EndReason) {
+	c.hangOnce.Do(func() {
+		c.why = why
+		close(c.hangup)
+	})
+}
+
+func (c *liveCall) decline() { c.declineOnce.Do(func() { close(c.declined) }) }
+
+func (c *liveCall) isOver() bool { return c.closing || c.status == "ended" }
+
+// add lists a call unless the lines already carry as many as they may.
+func (s *Service) add(c *liveCall) bool {
 	s.mu.Lock()
-	s.live[c.id] = c
+	n := 0
+	for _, o := range s.live {
+		if !o.isOver() {
+			n++
+		}
+	}
+	ok := n < wire.MaxCalls
+	if ok {
+		s.live[c.id] = c
+	}
 	s.mu.Unlock()
+	if ok {
+		s.broadcast()
+	}
+	return ok
+}
+
+// remove takes a call off the list of live ones and shows it as ended for a while, unless it was dropped before.
+func (s *Service) remove(c *liveCall) {
+	s.mu.Lock()
+	if s.live[c.id] == c {
+		delete(s.live, c.id)
+		if c.ended.IsZero() {
+			c.ended, c.reason = s.now(), wire.EndFailed
+		}
+		c.status, c.closing = "ended", true
+		s.past = append(s.past, c)
+		if n := len(s.past) - wire.MaxListed; n > 0 {
+			s.past = slices.Delete(s.past, 0, n)
+		}
+		time.AfterFunc(s.endedKeep, func() { s.forget(c) })
+	}
+	s.mu.Unlock()
+	c.overOnce.Do(func() { close(c.over) })
 	s.broadcast()
 }
 
-func (s *Service) remove(c *liveCall) {
+func (s *Service) forget(c *liveCall) {
 	s.mu.Lock()
-	delete(s.live, c.id)
+	s.past = slices.DeleteFunc(s.past, func(o *liveCall) bool { return o == c })
 	s.mu.Unlock()
 	s.broadcast()
 }
@@ -78,8 +186,17 @@ func (s *Service) Live(p *Panel) []LiveCall {
 	defer s.mu.Unlock()
 	out := make([]LiveCall, 0, len(s.live))
 	for _, c := range s.live {
+		if c.isOver() {
+			continue
+		}
 		l := LiveCall{ID: c.id, Line: c.line, Peer: c.peer, Name: c.name, Direction: c.dir, Status: c.status, Started: c.started.Unix(), Mine: p != nil && c.panel == p, By: c.by}
-		if c.status == "active" && c.held.Load() {
+		if c.wait != "" {
+			l.Peer, l.Name = "", ""
+		}
+		if c.status == string(wire.Reconnecting) {
+			l.Status = "active"
+		}
+		if l.Status == "active" && c.held.Load() {
 			l.Status = "held"
 		}
 		if !c.answered.IsZero() {
@@ -105,7 +222,7 @@ func (s *Service) hangupAll() {
 	}
 	s.mu.Unlock()
 	for _, c := range cs {
-		c.end()
+		c.endAs(wire.EndFailed)
 	}
 }
 
@@ -129,17 +246,44 @@ func (s *Service) logCall(ctx context.Context, id, line, peer, dir, status, by, 
 	}
 }
 
-func (s *Service) finish(ctx context.Context, c *liveCall, status string) {
+func (s *Service) finish(ctx context.Context, c *liveCall, status string, why wire.EndReason) {
+	s.mu.Lock()
+	c.closing = true
+	answered, by := c.answered, c.by
+	s.mu.Unlock()
 	var dur int64
-	if !c.answered.IsZero() {
-		dur = int64(s.now().Sub(c.answered) / time.Second)
+	if !answered.IsZero() {
+		dur = int64(s.now().Sub(answered) / time.Second)
 	}
-	if err := s.st.Q.CallLogFinish(ctx, db.CallLogFinishParams{Status: status, Duration: max(dur, 0), HandledBy: c.by, ID: c.id}); err != nil {
+	why = fitReason(why, c.dir, !answered.IsZero())
+	if err := s.st.Q.CallLogFinish(ctx, db.CallLogFinishParams{Status: status, Duration: max(dur, 0), HandledBy: by, Reason: string(why), ID: c.id}); err != nil {
 		s.log.Warn("call log failed", "call", c.id)
 	}
+	s.update(c, func() { c.status, c.reason, c.ended = "ended", why, s.now() })
 	if c.dir == "in" && (status == "missed" || status == "voicemail") {
 		s.notify(ctx, Notice{Kind: status, Call: c.id, Line: c.line})
 	}
+}
+
+// fitReason keeps a reason that a call of this kind can end with and finds the nearest one otherwise.
+func fitReason(why wire.EndReason, dir string, answered bool) wire.EndReason {
+	switch why {
+	case wire.EndHangup, wire.EndRemote, wire.EndSilent:
+		if answered {
+			return why
+		}
+		if dir == "in" {
+			return wire.EndMissed
+		}
+		return wire.EndCancelled
+	case wire.EndCancelled, wire.EndBusy, wire.EndRejected, wire.EndUnanswered:
+		if answered {
+			return wire.EndHangup
+		}
+	case "":
+		return wire.EndFailed
+	}
+	return why
 }
 
 func (s *Service) isBlocked(ctx context.Context, peer string) bool {
@@ -192,13 +336,18 @@ func (s *Service) handleOffer(ctx context.Context, o voice.Offer) {
 		s.logCall(ctx, id, line.ID, peer, "in", "missed", "", "")
 		return
 	}
-	c := &liveCall{id: id, line: line.ID, peer: peer, name: s.names(ctx)[peer], dir: "in", status: "ringing", started: s.now(), claims: make(chan claim), hangup: make(chan struct{}), dtmf: make(chan rune, 8)}
+	c := s.newCall(line.ID, peer, "in", "ringing")
+	c.id, c.name = id, s.names(ctx)[peer]
+	if !s.add(c) {
+		_ = o.Reject(ctx, voice.RejectBusy)
+		s.logCall(ctx, id, line.ID, peer, "in", "missed", "", "")
+		return
+	}
 	s.logCall(ctx, id, line.ID, peer, "in", "ringing", "", "")
-	s.add(c)
 	defer s.remove(c)
 	_ = o.Ring(ctx)
 
-	ring := time.Duration(atoiDefault(s.setting(ctx, KeyRingSeconds), 25)) * time.Second
+	ring := wire.RingTime
 	if d := time.Duration(s.ringFor.Load()); d > 0 {
 		ring = d
 	}
@@ -206,71 +355,116 @@ func (s *Service) handleOffer(ctx context.Context, o voice.Offer) {
 	defer cancelRing()
 	route := s.route(ctx, line.ID)
 
-	var ownerPanel *Panel
+	var who claim
 	var joining voice.PanelLeg
 	joined := false
-	defer func() {
-		if joining != nil && !joined {
-			_ = joining.Hangup(context.WithoutCancel(ctx))
+	drop := func() {
+		if joining == nil || joined {
+			return
 		}
-	}()
+		_ = joining.Hangup(context.WithoutCancel(ctx))
+		if who.conn != nil {
+			who.conn.fail(who.req, wire.CodeGone)
+			s.soundDone(who.conn.key, who.sound)
+		}
+		joining = nil
+	}
+	defer drop()
 wait:
 	for {
-		var ready, lost <-chan struct{}
+		var ready, lost, superseded <-chan struct{}
+		var late <-chan time.Time
 		over := ringCtx.Done()
 		if joining != nil {
 			ready, lost, over = joining.Ready(), joining.Done(), ctx.Done()
+			if who.sound != nil {
+				superseded, late = who.sound.cancel, who.sound.late
+			}
+		}
+		again := func() {
+			_ = joining.Hangup(context.WithoutCancel(ctx))
+			who.failed(c.id, wire.CodeSound)
+			if who.conn != nil {
+				s.soundDone(who.conn.key, who.sound)
+			}
+			joining, who = nil, claim{}
+			s.update(c, func() { c.status, c.panel, c.joining, c.holder = "ringing", nil, nil, holder{} })
+			c.muted.Store(false)
 		}
 		select {
 		case <-ready:
-			if isDone(lost) {
+			if isDone(lost) || isDone(superseded) {
+				again()
 				continue
 			}
 			joined = true
 			break wait
 		case <-lost:
-			ownerPanel.send(PanelOut{Type: "error", Call: c.id, Code: "media"})
-			joining, ownerPanel = nil, nil
-			s.update(c, func() { c.status, c.panel, c.joining = "ringing", nil, nil })
+			again()
+		case <-superseded:
+			again()
+		case <-late:
+			again()
 		case cl := <-c.claims:
 			if joining != nil {
 				cl.reply <- ErrBusy
 				continue
 			}
-			ans, leg, err := s.soft.Accept(ctx, cl.sdp, voice.PCMU, s.reach(ctx, cl.panel))
+			ans, leg, err := s.soft.Accept(ctx, cl.sdp, voice.PCMU, s.reachFrom(ctx, cl.host()))
 			if err != nil {
 				cl.reply <- ErrDial
 				continue
 			}
-			if !s.join(c, cl.panel, leg) {
+			if !s.join(c, cl, leg) {
 				_ = leg.Hangup(ctx)
 				cl.reply <- ErrDial
 				continue
 			}
-			joining, ownerPanel = leg, cl.panel
-			cl.panel.sendAnswer(c.id, ans)
+			joining, who = leg, cl
+			if cl.conn != nil {
+				cl.conn.send(wire.Sound{Req: cl.req, Call: c.id, SDP: ans})
+			} else {
+				cl.panel.sendAnswer(c.id, ans)
+			}
+			s.broadcast()
 			cl.reply <- nil
+		case <-c.declined:
+			drop()
+			if route.Voicemail && s.on(ctx, KeyVoicemail) {
+				s.voicemail(ctx, c, o, wire.EndDeclined)
+				return
+			}
+			_ = o.Reject(ctx, voice.RejectBusy)
+			s.finish(ctx, c, "missed", wire.EndDeclined)
+			return
 		case <-c.hangup:
 			_ = o.Reject(ctx, voice.RejectBusy)
-			s.finish(ctx, c, "missed")
+			why := wire.EndMissed
+			if c.why == wire.EndHangup {
+				why = wire.EndDeclined
+			}
+			s.finish(ctx, c, "missed", why)
 			return
 		case <-o.Gone():
-			s.finish(ctx, c, "missed")
+			s.finish(ctx, c, "missed", wire.EndMissed)
 			return
 		case <-over:
 			if ctx.Err() != nil {
 				_ = o.Reject(context.WithoutCancel(ctx), voice.RejectUnavailable)
-				s.finish(context.WithoutCancel(ctx), c, "missed")
+				s.finish(context.WithoutCancel(ctx), c, "missed", wire.EndMissed)
 				return
 			}
 			if route.Voicemail && s.on(ctx, KeyVoicemail) {
-				s.voicemail(ctx, c, o)
+				s.voicemail(ctx, c, o, wire.EndMissed)
 				return
 			}
 			_ = o.Reject(ctx, voice.RejectUnavailable)
-			s.finish(ctx, c, "missed")
+			s.finish(ctx, c, "missed", wire.EndMissed)
 			return
 		}
+	}
+	if who.conn != nil {
+		s.answeredBy(c, who)
 	}
 	near := joining
 	defer func() { _ = near.Hangup(context.WithoutCancel(ctx)) }()
@@ -278,26 +472,27 @@ wait:
 	far, err := o.Answer(ctx)
 	if err != nil {
 		_ = near.Hangup(ctx)
-		s.finish(ctx, c, "missed")
+		s.finish(ctx, c, "missed", wire.EndMissed)
 		return
 	}
 	defer func() { _ = far.Hangup(context.WithoutCancel(ctx)) }()
 	s.update(c, func() {
-		c.status, c.by, c.answered, c.panel, c.joining = "active", "panel", s.now(), ownerPanel, nil
+		c.status, c.by, c.answered, c.joining = "active", "panel", s.now(), nil
 	})
 	s.bridge(ctx, c, far, near)
 }
 
-// join gives a ringing call to the panel whose sound is being set up, unless that panel is gone.
-func (s *Service) join(c *liveCall, p *Panel, leg voice.PanelLeg) bool {
+// join gives a ringing call to the one whose sound is being set up, unless it is gone.
+func (s *Service) join(c *liveCall, cl claim, leg voice.PanelLeg) bool {
 	s.mu.Lock()
-	_, here := s.panels[p]
-	if here {
-		c.status, c.panel, c.joining = "connecting", p, leg
+	defer s.mu.Unlock()
+	if cl.conn != nil {
+		c.status, c.holder, c.joining = "connecting", cl.conn.holder(), leg
+		return true
 	}
-	s.mu.Unlock()
+	_, here := s.panels[cl.panel]
 	if here {
-		s.broadcast()
+		c.status, c.panel, c.joining = "connecting", cl.panel, leg
 	}
 	return here
 }
@@ -321,6 +516,10 @@ func (s *Service) Claim(ctx context.Context, p *Panel, id, sdp string) error {
 	if c == nil || c.dir != "in" {
 		return ErrNotFound
 	}
+	return s.claim(ctx, c, claim{panel: p, sdp: sdp})
+}
+
+func (s *Service) claim(ctx context.Context, c *liveCall, cl claim) error {
 	s.mu.Lock()
 	status := c.status
 	s.mu.Unlock()
@@ -328,11 +527,14 @@ func (s *Service) Claim(ctx context.Context, p *Panel, id, sdp string) error {
 		return ErrBusy
 	}
 	reply := make(chan error, 1)
+	cl.reply = reply
 	select {
-	case c.claims <- claim{panel: p, sdp: sdp, reply: reply}:
+	case c.claims <- cl:
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-c.hangup:
+		return ErrNotFound
+	case <-c.over:
 		return ErrNotFound
 	case <-time.After(5 * time.Second):
 		return ErrBusy
@@ -401,22 +603,26 @@ func (s *Service) lineTrunk(ctx context.Context, lineID string) (db.TelLine, db.
 }
 
 func (s *Service) Dial(ctx context.Context, p *Panel, lineID, to, sdp string) (string, error) {
-	peer := telephony.Normalize(to)
-	if peer == "" || strings.ContainsAny(peer, " &.") {
-		return "", ErrInvalid
-	}
 	line, tr, err := s.lineTrunk(ctx, lineID)
 	if err != nil {
 		return "", err
+	}
+	peer := checkNumber(to, line.Number).to
+	if peer == "" {
+		return "", ErrInvalid
 	}
 	ans, near, err := s.soft.Accept(ctx, sdp, voice.PCMU, s.reach(ctx, p))
 	if err != nil {
 		return "", ErrDial
 	}
-	c := &liveCall{id: ids.New("tc_"), line: line.ID, peer: peer, name: s.names(ctx)[peer], dir: "out", status: "connecting", started: s.now(), panel: p, by: "panel", hangup: make(chan struct{}), dtmf: make(chan rune, 8)}
+	c := s.newCall(line.ID, peer, "out", "connecting")
+	c.name, c.panel, c.by = s.names(ctx)[peer], p, "panel"
+	if !s.add(c) {
+		_ = near.Hangup(ctx)
+		return "", ErrFull
+	}
 	p.sendAnswer(c.id, ans)
 	s.logCall(ctx, c.id, line.ID, peer, "out", "ringing", "panel", "")
-	s.add(c)
 	go s.outbound(context.WithoutCancel(ctx), c, near, voice.DialRequest{Account: tr.AccountID, To: peer, From: line.Number})
 	return c.id, nil
 }
@@ -433,11 +639,11 @@ func (s *Service) outbound(ctx context.Context, c *liveCall, near voice.PanelLeg
 	case <-near.Ready():
 	case <-near.Done():
 		c.panel.send(PanelOut{Type: "error", Call: c.id, Code: "media"})
-		s.finish(ctx, c, "failed")
+		s.finish(ctx, c, "failed", wire.EndFailed)
 		return
 	case <-c.hangup:
 		_ = near.Hangup(ctx)
-		s.finish(ctx, c, "missed")
+		s.finish(ctx, c, "missed", wire.EndCancelled)
 		return
 	}
 	dctx, cancel := context.WithCancel(ctx)
@@ -453,12 +659,26 @@ func (s *Service) outbound(ctx context.Context, c *liveCall, near voice.PanelLeg
 	far, err := s.phone.Dial(dctx, req)
 	if err != nil {
 		_ = near.Hangup(ctx)
-		s.finish(ctx, c, dialStatus(err))
+		s.finish(ctx, c, dialStatus(err), dialReason(err))
 		return
 	}
 	defer func() { _ = far.Hangup(ctx) }()
 	s.update(c, func() { c.status, c.answered = "active", s.now() })
 	s.bridge(ctx, c, far, near)
+}
+
+func dialReason(err error) wire.EndReason {
+	switch {
+	case errors.Is(err, voice.ErrBusy):
+		return wire.EndBusy
+	case errors.Is(err, voice.ErrDeclined):
+		return wire.EndRejected
+	case errors.Is(err, voice.ErrNoAnswer):
+		return wire.EndUnanswered
+	case errors.Is(err, context.Canceled):
+		return wire.EndCancelled
+	}
+	return wire.EndFailed
 }
 
 func dialStatus(err error) string {
@@ -471,120 +691,16 @@ func dialStatus(err error) string {
 	return "failed"
 }
 
-func (s *Service) bridge(ctx context.Context, c *liveCall, far, near voice.Leg) {
-	end := context.WithoutCancel(ctx)
-	defer func() {
-		_ = far.Hangup(end)
-		_ = near.Hangup(end)
-	}()
-	var rec *recorder
-	if s.on(ctx, KeyRecord) {
-		rec = s.newRecorder(c.id, "recording", MaxRecording, s.transcribing(ctx))
-	}
-	done := make(chan struct{})
-	var once sync.Once
-	stop := func() { once.Do(func() { close(done) }) }
-	var heard chan []int16
-	if s.on(ctx, KeyCaptions) {
-		heard = make(chan []int16, heardLag)
-		go s.captions(ctx, c, heard, done)
-	}
-	var heardAt [2]atomic.Int64
-	begun := time.Now()
-	pump := func(from, to voice.Leg, side int) {
-		defer stop()
-		defer s.recovered("call sound crashed", c.id)
-		fromC, toC := audio.Codec(from.Codec()), audio.Codec(to.Codec())
-		silence := audio.Silence(toC, voice.FrameSamples)
-		for {
-			f, err := from.ReadFrame(ctx)
-			if err != nil {
-				return
-			}
-			heardAt[side].Store(int64(time.Since(begun)))
-			held := c.held.Load()
-			out := silence
-			var pcm []int16
-			if (rec != nil && !held) || (side == 0 && heard != nil) {
-				pcm = audio.Decode(fromC, f, nil)
-			}
-			if side == 0 && heard != nil {
-				select {
-				case heard <- pcm:
-				default:
-				}
-			}
-			if !held {
-				out = audio.Convert(fromC, toC, f)
-				if side == 1 {
-					if typed := c.said.take(len(f)); typed != nil {
-						pcm = audio.Mix(audio.Decode(fromC, f, nil), typed)
-						out = audio.Encode(toC, pcm, nil)
-					}
-				}
-				if rec != nil {
-					rec.add(side, pcm)
-				}
-			}
-			_ = to.WriteFrame(out)
-		}
-	}
-	go pump(far, near, 0)
-	go pump(near, far, 1)
-	go func() {
-		defer s.recovered("call digits crashed", c.id)
-		for {
-			select {
-			case d, ok := <-near.DTMF():
-				if !ok {
-					return
-				}
-				_ = far.SendDTMF(ctx, d)
-			case d := <-c.dtmf:
-				_ = far.SendDTMF(ctx, d)
-			case <-done:
-				return
-			}
-		}
-	}()
-	longest := time.NewTimer(s.maxCall)
-	defer longest.Stop()
-	look := time.NewTicker(s.idleCall / 10)
-	defer look.Stop()
-	for open := true; open; {
-		open = false
-		select {
-		case <-done:
-		case <-far.Done():
-		case <-near.Done():
-		case <-c.hangup:
-		case <-ctx.Done():
-		case <-longest.C:
-			s.log.Info("call ended", "call", c.id, "reason", "length")
-		case <-look.C:
-			last := time.Duration(min(heardAt[0].Load(), heardAt[1].Load()))
-			if open = time.Since(begun)-last < s.idleCall; !open {
-				s.log.Info("call ended", "call", c.id, "reason", "no sound")
-			}
-		}
-	}
-	stop()
-	_ = far.Hangup(end)
-	_ = near.Hangup(end)
-	s.finish(end, c, "completed")
-	if rec != nil {
-		s.saveMedia(end, c.id, rec)
-	}
-}
-
-func (s *Service) voicemail(ctx context.Context, c *liveCall, o voice.Offer) {
+func (s *Service) voicemail(ctx context.Context, c *liveCall, o voice.Offer, unheard wire.EndReason) {
 	far, err := o.Answer(ctx)
 	if err != nil {
-		s.finish(ctx, c, "missed")
+		s.finish(ctx, c, "missed", unheard)
 		return
 	}
 	defer func() { _ = far.Hangup(context.WithoutCancel(ctx)) }()
-	s.update(c, func() { c.status, c.by, c.answered = "active", "voicemail", s.now() })
+	s.update(c, func() {
+		c.status, c.by, c.answered, c.holder = "active", "voicemail", s.now(), holder{kind: wire.ByVoicemail}
+	})
 	codec := audio.Codec(far.Codec())
 	rec := s.newRecorder(c.id, "voicemail", MaxVoicemail, false)
 	rctx, cancel := context.WithTimeout(ctx, MaxVoicemail+5*time.Second)
@@ -613,9 +729,10 @@ func (s *Service) voicemail(ctx context.Context, c *liveCall, o voice.Offer) {
 		case <-t.C:
 		case <-read:
 		case <-far.Done():
+		case <-c.hangup:
 		case <-rctx.Done():
 		}
-		if rctx.Err() != nil || isDone(read) || isDone(far.Done()) || rec.full() {
+		if rctx.Err() != nil || isDone(c.hangup) || isDone(read) || isDone(far.Done()) || rec.full() {
 			break
 		}
 		if i < len(frames) {
@@ -631,10 +748,13 @@ func (s *Service) voicemail(ctx context.Context, c *liveCall, o voice.Offer) {
 	<-read
 	if rec.samples() < voice.SampleRate {
 		rec.discard()
-		s.finish(end, c, "missed")
+		if isDone(c.hangup) {
+			unheard = c.why
+		}
+		s.finish(end, c, "missed", unheard)
 		return
 	}
-	s.finish(end, c, "voicemail")
+	s.finish(end, c, "voicemail", wire.EndVoicemail)
 	s.saveMedia(end, c.id, rec)
 }
 

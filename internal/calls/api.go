@@ -165,6 +165,7 @@ func Register(s *api.Server, svc *Service) {
 		})
 	s.Mux.Handle("GET /api/v1/calls/{id}/audio", s.Raw("numbers.read", svc.serveAudio))
 	s.Mux.Handle("GET /api/v1/calls/live", s.Raw("numbers.write", svc.serveLive))
+	s.Mux.Handle("GET /api/v1/calls/device", s.Raw("numbers.write", svc.serveDevice))
 }
 
 func ownerRequest(r *http.Request) bool {

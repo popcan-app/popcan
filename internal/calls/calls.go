@@ -17,6 +17,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	wire "github.com/popcan-app/contracts/calls"
+
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/store"
@@ -39,25 +41,24 @@ var (
 )
 
 const (
-	Provider       = "sip"
-	KeyVoicemail   = "calls.voicemail"
-	KeyRecord      = "calls.record"
-	KeyEncryption  = "calls.encryption"
-	KeyRingSeconds = "calls.ringSeconds"
-	KeyAgentsAns   = "calls.agentsAnswer"
-	KeyAgentsCall  = "calls.agentsCall"
-	KeyOutgoing    = "calls.outgoingLine"
-	KeySoundPort   = "calls.soundPort"
-	KeyPublic      = "calls.publicAddress"
-	KeyKeepDays    = "calls.keepDays"
-	KeyStorageMiB  = "calls.storageMiB"
-	KeyTranscribe  = "calls.transcribe"
-	KeyBlockSpam   = "numbers.blockSpam"
+	Provider      = "sip"
+	KeyVoicemail  = "calls.voicemail"
+	KeyRecord     = "calls.record"
+	KeyEncryption = "calls.encryption"
+	KeyAgentsAns  = "calls.agentsAnswer"
+	KeyAgentsCall = "calls.agentsCall"
+	KeyOutgoing   = "calls.outgoingLine"
+	KeySoundPort  = "calls.soundPort"
+	KeyPublic     = "calls.publicAddress"
+	KeyKeepDays   = "calls.keepDays"
+	KeyStorageMiB = "calls.storageMiB"
+	KeyTranscribe = "calls.transcribe"
+	KeyBlockSpam  = "numbers.blockSpam"
 
 	MaxVoicemail = 3 * time.Minute
 	MaxRecording = 2 * time.Hour
 	// MaxCall is how long one call may last.
-	MaxCall = 4 * time.Hour
+	MaxCall = wire.MaxCall
 	// MaxIdle is how long one side of a call may send no sound at all; a quiet or muted side still sends silence.
 	MaxIdle    = 5 * time.Minute
 	lookupWait = 2 * time.Second
@@ -124,6 +125,14 @@ type Service struct {
 	mu     sync.Mutex
 	live   map[string]*liveCall
 	panels map[*Panel]struct{}
+	// past are ended calls devices still see, waits the open waits for a code.
+	past    []*liveCall
+	waits   []wire.Wait
+	devices map[string]*deviceConn
+	sounds  map[string]*sounding
+
+	dialMu                           sync.Mutex
+	soundWait, returnWait, endedKeep time.Duration
 
 	speakMu sync.Mutex
 	speaker Speaker
@@ -156,7 +165,8 @@ func New(o Options) *Service {
 		written: o.Written, agentsMay: o.AgentsMay, kick: make(chan struct{}, 1),
 		st: o.Store, secrets: o.Secrets, phone: o.Phone, soft: o.Softphone, settings: o.Settings, names: o.Names, notify: o.Notify,
 		lookup: lookupHost, maxCall: MaxCall, idleCall: MaxIdle,
-		dir: o.Dir, now: o.Now, log: o.Log, live: map[string]*liveCall{}, panels: map[*Panel]struct{}{},
+		dir: o.Dir, now: o.Now, log: o.Log, live: map[string]*liveCall{}, panels: map[*Panel]struct{}{}, devices: map[string]*deviceConn{}, sounds: map[string]*sounding{},
+		soundWait: wire.SoundWait, returnWait: wire.ReturnWait, endedKeep: wire.EndedKeep,
 	}
 }
 
@@ -544,13 +554,15 @@ func (s *Service) resolve(ctx context.Context, host string) []netip.Addr {
 	return at[:min(len(at), 4)]
 }
 
-// reach is where a browser may find the sound port: the address the owner set, else where the panel is opened.
-func (s *Service) reach(ctx context.Context, p *Panel) []netip.Addr {
+func (s *Service) reach(ctx context.Context, p *Panel) []netip.Addr { return s.reachFrom(ctx, p.host) }
+
+// reachFrom is where a browser may find the sound port: the address the owner set, else where the panel is opened.
+func (s *Service) reachFrom(ctx context.Context, panel string) []netip.Addr {
 	if host := strings.TrimSpace(s.setting(ctx, KeyPublic)); host != "" {
 		return s.resolve(ctx, host)
 	}
-	at := s.resolve(ctx, p.host)
-	if u, err := url.Parse(s.setting(ctx, keyOrigin)); err == nil && u.Hostname() != "" && u.Hostname() != p.host {
+	at := s.resolve(ctx, panel)
+	if u, err := url.Parse(s.setting(ctx, keyOrigin)); err == nil && u.Hostname() != "" && u.Hostname() != panel {
 		at = append(at, s.resolve(ctx, u.Hostname())...)
 	}
 	return at
@@ -636,6 +648,7 @@ func (s *Service) Run(ctx context.Context, every time.Duration) {
 }
 
 func (s *Service) serve(ctx context.Context) {
+	go s.watchSignIns(ctx)
 	in := s.phone.Incoming()
 	for {
 		select {

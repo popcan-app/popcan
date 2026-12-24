@@ -3,6 +3,7 @@ package calls
 import (
 	"context"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -230,6 +231,9 @@ func (f *fakeSoft) Accept(_ context.Context, sdp string, prefer voice.Codec, at 
 		close(leg.ready)
 	}
 	f.legs <- browser
+	if sdp, ok := strings.CutPrefix(sdp, "v=0"); ok {
+		return "v=0" + sdp + "a=answer\r\n", leg, nil
+	}
 	return "answer-for-" + sdp, leg, nil
 }
 

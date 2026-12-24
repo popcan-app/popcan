@@ -10,6 +10,52 @@ import (
 	"database/sql"
 )
 
+const callDialForget = `-- name: CallDialForget :exec
+DELETE FROM call_dials WHERE key = ?
+`
+
+func (q *Queries) CallDialForget(ctx context.Context, key string) error {
+	_, err := q.db.ExecContext(ctx, callDialForget, key)
+	return err
+}
+
+const callDialKnown = `-- name: CallDialKnown :one
+SELECT at FROM call_dials WHERE key = ?
+`
+
+func (q *Queries) CallDialKnown(ctx context.Context, key string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, callDialKnown, key)
+	var at int64
+	err := row.Scan(&at)
+	return at, err
+}
+
+const callDialPrune = `-- name: CallDialPrune :exec
+DELETE FROM call_dials WHERE at < ?
+`
+
+func (q *Queries) CallDialPrune(ctx context.Context, at int64) error {
+	_, err := q.db.ExecContext(ctx, callDialPrune, at)
+	return err
+}
+
+const callDialRemember = `-- name: CallDialRemember :execrows
+INSERT INTO call_dials (key, at) VALUES (?, ?) ON CONFLICT (key) DO NOTHING
+`
+
+type CallDialRememberParams struct {
+	Key string
+	At  int64
+}
+
+func (q *Queries) CallDialRemember(ctx context.Context, arg CallDialRememberParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, callDialRemember, arg.Key, arg.At)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const callLineHasTrunk = `-- name: CallLineHasTrunk :one
 SELECT COUNT(*) FROM call_trunks WHERE line_id = ?
 `
@@ -43,13 +89,14 @@ func (q *Queries) CallLogDropMedia(ctx context.Context, id string) error {
 }
 
 const callLogFinish = `-- name: CallLogFinish :exec
-UPDATE tel_calls SET status = ?, duration = ?, handled_by = ? WHERE id = ?
+UPDATE tel_calls SET status = ?, duration = ?, handled_by = ?, reason = ? WHERE id = ?
 `
 
 type CallLogFinishParams struct {
 	Status    string
 	Duration  int64
 	HandledBy string
+	Reason    string
 	ID        string
 }
 
@@ -58,13 +105,14 @@ func (q *Queries) CallLogFinish(ctx context.Context, arg CallLogFinishParams) er
 		arg.Status,
 		arg.Duration,
 		arg.HandledBy,
+		arg.Reason,
 		arg.ID,
 	)
 	return err
 }
 
 const callLogGet = `-- name: CallLogGet :one
-SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard FROM tel_calls WHERE id = ?
+SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason FROM tel_calls WHERE id = ?
 `
 
 func (q *Queries) CallLogGet(ctx context.Context, id string) (TelCall, error) {
@@ -87,6 +135,7 @@ func (q *Queries) CallLogGet(ctx context.Context, id string) (TelCall, error) {
 		&i.MediaBytes,
 		&i.Peaks,
 		&i.Heard,
+		&i.Reason,
 	)
 	return i, err
 }
@@ -177,7 +226,7 @@ func (q *Queries) CallLogMissedSince(ctx context.Context, at int64) (int64, erro
 }
 
 const callLogPage = `-- name: CallLogPage :many
-SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard FROM tel_calls
+SELECT id, line_id, peer, direction, status, duration, remote_id, at, source, handled_by, blocked_reason, media, media_seconds, media_bytes, peaks, heard, reason FROM tel_calls
 WHERE (CAST(?1 AS INTEGER) = 0 OR at < ?1 OR (at = ?1 AND id < CAST(?2 AS TEXT)))
   AND (CAST(?3 AS TEXT) = '' OR peer = ?3)
   AND (CAST(?4 AS TEXT) = ''
@@ -238,6 +287,7 @@ func (q *Queries) CallLogPage(ctx context.Context, arg CallLogPageParams) ([]Tel
 			&i.MediaBytes,
 			&i.Peaks,
 			&i.Heard,
+			&i.Reason,
 		); err != nil {
 			return nil, err
 		}
