@@ -87,7 +87,7 @@ func (q *Queries) InsertSkillApply(ctx context.Context, arg InsertSkillApplyPara
 const listSkillApplies = `-- name: ListSkillApplies :many
 SELECT id, slug, actor, caller, kind, status, from_tree, to_tree, approvals, reasons, note, created_at, resolved_at, changes FROM skill_applies WHERE (CAST(?1 AS TEXT) = '' OR slug = ?1
     OR instr(changes, '"slug":"' || ?1 || '"') > 0)
-ORDER BY created_at DESC, id DESC LIMIT ?2
+ORDER BY created_at DESC, rowid DESC LIMIT ?2
 `
 
 type ListSkillAppliesParams struct {
@@ -166,7 +166,7 @@ func (q *Queries) PendingSkillProposal(ctx context.Context, arg PendingSkillProp
 }
 
 const pruneSkillApplies = `-- name: PruneSkillApplies :exec
-DELETE FROM skill_applies WHERE id IN (SELECT id FROM skill_applies ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET ?1)
+DELETE FROM skill_applies WHERE id IN (SELECT id FROM skill_applies ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?1)
 `
 
 func (q *Queries) PruneSkillApplies(ctx context.Context, keep int64) error {

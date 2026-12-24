@@ -8,7 +8,7 @@ SELECT * FROM skill_applies WHERE id = ?;
 -- name: ListSkillApplies :many
 SELECT * FROM skill_applies WHERE (CAST(sqlc.arg(slug) AS TEXT) = '' OR slug = sqlc.arg(slug)
     OR instr(changes, '"slug":"' || sqlc.arg(slug) || '"') > 0)
-ORDER BY created_at DESC, id DESC LIMIT sqlc.arg(lim);
+ORDER BY created_at DESC, rowid DESC LIMIT sqlc.arg(lim);
 
 -- name: PendingSkillProposal :one
 SELECT * FROM skill_applies WHERE slug = ? AND actor = ? AND to_tree = ? AND kind = 'proposal' AND status = 'pending' LIMIT 1;
@@ -20,4 +20,4 @@ UPDATE skill_applies SET status = sqlc.arg(status), resolved_at = sqlc.arg(resol
 DELETE FROM skill_applies WHERE slug = ?;
 
 -- name: PruneSkillApplies :exec
-DELETE FROM skill_applies WHERE id IN (SELECT id FROM skill_applies ORDER BY created_at DESC, id DESC LIMIT -1 OFFSET sqlc.arg(keep));
+DELETE FROM skill_applies WHERE id IN (SELECT id FROM skill_applies ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET sqlc.arg(keep));
