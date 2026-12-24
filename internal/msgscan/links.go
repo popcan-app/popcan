@@ -3,9 +3,12 @@ package msgscan
 import (
 	"cmp"
 	"math"
+	"net"
 	"net/url"
 	"slices"
 	"strings"
+
+	"golang.org/x/net/publicsuffix"
 )
 
 const (
@@ -173,29 +176,24 @@ func firstCue(s string, cues []cue) (cue, bool) {
 	return cue{}, false
 }
 
-// MaskURL hides the values of the query, the part after # and the last path segment when it looks like a
-// token, for showing a link without handing it out.
+// MaskURL leaves the scheme and the host of a link, for showing where it leads without handing it out.
 func MaskURL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" {
 		return ""
 	}
-	path := u.EscapedPath()
-	if i := strings.LastIndexByte(path, '/'); i >= 0 && len(path)-i > 16 {
-		path = path[:i+1] + "…"
-	}
-	out := u.Scheme + "://" + u.Host + path
-	if u.RawQuery != "" {
-		q := u.Query()
-		keys := make([]string, 0, len(q))
-		for k := range q {
-			keys = append(keys, url.QueryEscape(k)+"=…")
-		}
-		slices.Sort(keys)
-		out += "?" + strings.Join(keys, "&")
-	}
-	if u.Fragment != "" {
-		out += "#…"
+	out := u.Scheme + "://" + u.Host
+	if strings.Trim(u.EscapedPath(), "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		out += "/…"
 	}
 	return out
+}
+
+// Site is the registrable domain of a host, or the host itself where there is none, such as an address.
+func Site(host string) string {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if d, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil && net.ParseIP(host) == nil {
+		return d
+	}
+	return host
 }

@@ -92,10 +92,12 @@ func TestLinks(t *testing.T) {
 
 func TestMaskURL(t *testing.T) {
 	cases := []struct{ in, want string }{
-		{"https://greenleaf.example/verify?t=abc123&u=7", "https://greenleaf.example/verify?t=…&u=…"},
-		{"https://greenleaf.example/reset/0123456789abcdef0123", "https://greenleaf.example/reset/…"},
-		{"https://greenleaf.example/a/b", "https://greenleaf.example/a/b"},
-		{"https://greenleaf.example/a#token=abc", "https://greenleaf.example/a#…"},
+		{"https://greenleaf.example/verify?t=abc123&u=7", "https://greenleaf.example/…"},
+		{"https://greenleaf.example/reset/0123456789abcdef0123", "https://greenleaf.example/…"},
+		{"https://greenleaf.example/a/b", "https://greenleaf.example/…"},
+		{"https://greenleaf.example/", "https://greenleaf.example"},
+		{"https://user:pw@greenleaf.example/v/Ab12Cd", "https://greenleaf.example/…"},
+		{"https://greenleaf.example/a#token=abc", "https://greenleaf.example/…"},
 		{"not a url", ""},
 	}
 	for _, c := range cases {

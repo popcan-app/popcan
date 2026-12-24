@@ -221,47 +221,14 @@ type Event struct {
 	Senders []string `json:"-"`
 }
 
-var (
-	link = regexp.MustCompile(`(?i)https?://[^\s<>"']+`)
-	// notes are what hide puts in place of a secret. The sender never wrote them, so no word of a filter finds them.
-	notes = regexp.MustCompile(`<code \d+>|<link>`)
-)
-
-// maxCodes is more codes than a text of MaxText can hold.
-const maxCodes = MaxText / 4
-
-// hide takes one-time codes and the secret parts of links out of a text: who wants a code asks for it by the rules of codes.
-func hide(text, code string) (string, bool) {
-	found := false
-	for range maxCodes {
-		given := code != ""
-		if !given {
-			code = msgscan.Suspect(text)
-		}
-		n := len(strings.NewReplacer(" ", "", "-", "").Replace(code))
-		if n == 0 {
-			break
-		}
-		next := msgscan.Cut(text, code, "<code "+strconv.Itoa(n)+">")
-		if next == text && !given {
-			break
-		}
-		found = found || next != text
-		text, code = next, ""
-	}
-	return link.ReplaceAllStringFunc(text, func(u string) string {
-		if m := msgscan.MaskURL(u); m != "" {
-			return m
-		}
-		return "<link>"
-	}), found
-}
+// notes are what Clean puts in place of a secret. The sender never wrote them, so no word of a filter finds them.
+var notes = regexp.MustCompile(`<code \d+>|<link>`)
 
 // Clean caps what came from outside and takes codes and the secret parts of links out. code is what was found already.
 func (e Event) Clean(code string) Event {
 	const gap = "\n\x01\n"
 	e.Title, e.Text = textcap.Line(e.Title, MaxTitle), textcap.Clean(e.Text, MaxText)
-	both, found := hide(e.Title+gap+e.Text, code)
+	both, found := msgscan.Hide(e.Title+gap+e.Text, code, true)
 	title, text, ok := strings.Cut(both, gap)
 	if !ok {
 		title, text = "", both

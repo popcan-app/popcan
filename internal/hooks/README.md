@@ -9,4 +9,4 @@ What a task can wait for: a notification, a mail, an SMS, a call that was writte
 
 The package knows no database and no device. `internal/tasks` keeps the events of each hook, `internal/app` feeds both.
 
-A word of a filter never matches the notes `Clean` leaves (`<code 6>`, `<link>`): the sender did not write them.
+A word of a filter never matches the notes `Clean` leaves (`<code 6>` and the like): the sender did not write them.
