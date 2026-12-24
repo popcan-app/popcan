@@ -1331,7 +1331,7 @@ func (q *Queries) TelUnlinked(ctx context.Context, accountID string) ([]string, 
 }
 
 const telUnread = `-- name: TelUnread :one
-SELECT CAST(COALESCE(SUM(unread), 0) AS INTEGER) FROM tel_threads
+SELECT CAST(COALESCE(SUM(unread), 0) AS INTEGER) FROM tel_threads WHERE unread > 0
 `
 
 func (q *Queries) TelUnread(ctx context.Context) (int64, error) {

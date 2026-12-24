@@ -79,7 +79,7 @@ UPDATE tel_threads SET unread = ? WHERE id = ?;
 DELETE FROM tel_threads WHERE id = ?;
 
 -- name: TelUnread :one
-SELECT CAST(COALESCE(SUM(unread), 0) AS INTEGER) FROM tel_threads;
+SELECT CAST(COALESCE(SUM(unread), 0) AS INTEGER) FROM tel_threads WHERE unread > 0;
 
 -- name: TelThreadCount :one
 SELECT COUNT(*) FROM tel_threads;

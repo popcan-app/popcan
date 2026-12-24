@@ -41,9 +41,8 @@ UPDATE inbox_items SET status = 'expired', answered_at = ? WHERE id = ? AND stat
 
 -- name: InboxCounts :one
 SELECT
-  CAST(COALESCE(SUM(CASE WHEN read_at = 0 THEN 1 ELSE 0 END), 0) AS INTEGER) AS unread,
-  CAST(COALESCE(SUM(CASE WHEN status = 'pending' OR (reply = 1 AND answered_at = 0) THEN 1 ELSE 0 END), 0) AS INTEGER) AS needs
-FROM inbox_items WHERE done_at = 0;
+  (SELECT COUNT(*) FROM inbox_items WHERE read_at = 0 AND done_at = 0) AS unread,
+  (SELECT COUNT(*) FROM inbox_items WHERE done_at = 0 AND (status = 'pending' OR (reply = 1 AND answered_at = 0))) AS needs;
 
 -- name: InboxCount :one
 SELECT COUNT(*) FROM inbox_items;
