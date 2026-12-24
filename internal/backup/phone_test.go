@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 const oldToken = "pcs_before"
@@ -220,6 +221,9 @@ func TestTheOwnersNextWordAboutThePhoneCounts(t *testing.T) {
 func TestADatabaseThatCannotBeReadLeavesTheBackupsWord(t *testing.T) {
 	svc, st, data, _ := setup(t)
 	wantPhone(t, st, "running")
+	if err := st.Q.SetDeviceMaintenance(t.Context(), db.SetDeviceMaintenanceParams{Maintenance: `{"kind":"copy"}`, ID: fleet.PhoneID}); err != nil {
+		t.Fatal(err)
+	}
 	it, _ := svc.Create(t.Context(), "manual")
 	if _, err := svc.Restore(t.Context(), it.ID, RestoreRequest{}); err != nil {
 		t.Fatal(err)
@@ -231,8 +235,12 @@ func TestADatabaseThatCannotBeReadLeavesTheBackupsWord(t *testing.T) {
 	if _, err := ApplyPending(data); err != nil {
 		t.Fatal(err)
 	}
-	if got := wantedPhone(t, reopen(t, data)); got != "running" {
+	st = reopen(t, data)
+	if got := wantedPhone(t, st); got != "running" {
 		t.Fatalf("%q", got)
+	}
+	if r, err := st.Q.GetDevice(t.Context(), fleet.PhoneID); err != nil || r.Maintenance != "" {
+		t.Fatalf("work of the time of the backup is taken up: %q %v", r.Maintenance, err)
 	}
 }
 

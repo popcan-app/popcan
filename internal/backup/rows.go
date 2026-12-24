@@ -101,7 +101,7 @@ func KeepPhone(ctx context.Context, st *store.Store, dataDir string) error {
 	var k kept
 	_ = json.Unmarshal(b, &k)
 	if k.Phone == nil {
-		return nil
+		return st.Q.SetDeviceMaintenance(ctx, db.SetDeviceMaintenanceParams{ID: fleet.PhoneID})
 	}
 	p := *k.Phone
 	return st.Tx(ctx, func(q *db.Queries) error {
