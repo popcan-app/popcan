@@ -48,6 +48,7 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 - `make agents`: rebuild the skill runner's bundle for tests from a commit of the sibling `agents` checkout (skills run in `ghcr.io/popcan-app/agents`; `go test` needs the `bun` of `mise.toml`)
 - `make it`: integration tests against Docker and the device image (Lima VM)
 - `make it-podman`: the attacks on the shell and the workspace of external agents on this host's rootful Podman, as CI runs them on Podman beside Docker
+- `make it-phone`: every test that boots a phone, on a Linux host with binder and Docker and without a Popcan of its own (never the Mac: the tests reach the phone at its address on Docker's network). Needs a checkout of `popcan-app/device` beside this one for the probe app. CI runs it nightly; run it before a release and after a change to `internal/devices`, `internal/sidecar` or `internal/fleet`
 - `make network`: tests against real services (block lists, the F-Droid index), all named `TestTheReal...`; CI runs them nightly, never on a push
 
 ## Rules for this repository

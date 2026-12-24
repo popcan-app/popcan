@@ -187,8 +187,20 @@ func TestITStartAfterTheBinderMajorMoved(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = p.Delete(context.Background(), "itbinder") })
+	if err := earlier.Start(ctx, "itbinder"); err != nil {
+		t.Fatal(err)
+	}
+	if stale, err := p.Stale(ctx, "itbinder"); err != nil || !stale {
+		t.Fatal("a phone that runs with a wrong binder number", stale, err)
+	}
+	if err := p.Stop(ctx, "itbinder"); err != nil {
+		t.Fatal(err)
+	}
 	if err := p.Start(ctx, "itbinder"); err != nil {
 		t.Fatal(err)
+	}
+	if stale, err := p.Stale(ctx, "itbinder"); err != nil || stale {
+		t.Fatal("the phone was not made again", stale, err)
 	}
 	for {
 		if d, err := p.Get(ctx, "itbinder"); err == nil && d.Endpoint != "" {

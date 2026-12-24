@@ -3,7 +3,6 @@
 package app
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -17,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -31,7 +31,10 @@ import (
 	"github.com/popcan-app/popcan/internal/work"
 )
 
-const clockPkg = "com.android.deskclock"
+const (
+	browserPkg  = agenttools.Browser
+	browserSlug = "org-chromium-chrome"
+)
 
 type script func(first string, turn int, results []string) (name, input string, ok bool)
 
@@ -162,8 +165,8 @@ func newAutoBench(t *testing.T) *autoBench {
 	}
 	s.ok(t, http.MethodPost, "/api/v1/agent/connections", `{"name":"Fake","provider":"anthropic","model":"fake-model","baseUrl":"`+ms.URL+`","apiKey":"not-a-real-key"}`, nil)
 	var d fleet.Device
+	leaveNoPhone(t, a)
 	s.ok(t, http.MethodPost, "/api/v1/device/start", "", &d)
-	t.Cleanup(func() { _ = a.Fleet.Stop(context.Background()) })
 	s.awake(t)
 	return &autoBench{s: s, dev: d.ID, model: model}
 }
@@ -218,9 +221,9 @@ func (b *autoBench) trace(t *testing.T, wk string) []trace.TraceRecord {
 }
 
 const holdSkill = `import { devices, fn, step } from "popcan"
-export const meta = { name: "Hold", app: "` + clockPkg + `", needs: ["devices", "devices.control", "apps:` + clockPkg + `"] }
-export const hold = fn({ why: "Open the clock and look for a while", needs: ["devices", "devices.control", "apps:` + clockPkg + `"], mutates: true }, () => {
-  step("open", () => devices.launch(0, "` + clockPkg + `"))
+export const meta = { name: "Hold", app: "` + browserPkg + `", needs: ["devices", "devices.control", "apps:` + browserPkg + `"] }
+export const hold = fn({ why: "Open the browser and look for a while", needs: ["devices", "devices.control", "apps:` + browserPkg + `"], mutates: true }, () => {
+  step("open", () => devices.launch(0, "` + browserPkg + `"))
   step("look", () => checkpoint.soft("never", { ui: { text: "zz-never-on-screen-zz" }, timeoutMs: 6000 }))
   return true
 })
@@ -228,18 +231,18 @@ export const hold = fn({ why: "Open the clock and look for a while", needs: ["de
 
 func TestITRunsQueueOnOneApp(t *testing.T) {
 	b := newAutoBench(t)
-	b.approved(t, "hold", holdSkill)
-	first := b.start(t, "hold", "hold", "")
-	second := b.start(t, "hold", "hold", "")
+	b.approved(t, browserSlug, holdSkill)
+	first := b.start(t, browserSlug, "hold", "")
+	second := b.start(t, browserSlug, "hold", "")
 	var h work.Holdings
 	eventually(t, "the second run waits for the app", time.Minute, func() bool {
 		b.s.ok(t, http.MethodGet, "/api/v1/works", "", &h)
 		holding, waiting := 0, 0
 		for _, w := range h.Works {
-			if slices.ContainsFunc(w.Leases, func(l work.LeaseView) bool { return slices.Contains(l.Apps, clockPkg) }) {
+			if slices.ContainsFunc(w.Leases, func(l work.LeaseView) bool { return slices.Contains(l.Apps, browserPkg) }) {
 				holding++
 			}
-			if w.Waiting != nil && slices.ContainsFunc(w.Waiting.Need, func(l work.LeaseView) bool { return slices.Contains(l.Apps, clockPkg) }) {
+			if w.Waiting != nil && slices.ContainsFunc(w.Waiting.Need, func(l work.LeaseView) bool { return slices.Contains(l.Apps, browserPkg) }) {
 				waiting++
 			}
 		}
@@ -259,9 +262,9 @@ func TestITRunsQueueOnOneApp(t *testing.T) {
 }
 
 const promoSkill = `import { devices, fn, step } from "popcan"
-export const meta = { name: "Promo", app: "` + clockPkg + `", needs: ["devices", "devices.control", "apps:` + clockPkg + `"] }
-export const claim = fn({ why: "Open the clock and find the screen", needs: ["devices", "devices.control", "apps:` + clockPkg + `"], mutates: true }, () => {
-  const opened = step("open", () => { devices.launch(0, "` + clockPkg + `"); return "opened" })
+export const meta = { name: "Promo", app: "` + browserPkg + `", needs: ["devices", "devices.control", "apps:` + browserPkg + `"] }
+export const claim = fn({ why: "Open the browser and find the screen", needs: ["devices", "devices.control", "apps:` + browserPkg + `"], mutates: true }, () => {
+  const opened = step("open", () => { devices.launch(0, "` + browserPkg + `"); return "opened" })
   const seen = step("find", () => checkpoint("screen", { ui: { text: "zz-promoz-zz" }, timeoutMs: 4000 }).node.package)
   return opened + ":" + seen
 })
@@ -274,12 +277,12 @@ func repairScript(first string, turn int, _ []string) (string, string, bool) {
 	if g == nil {
 		return "", "", false
 	}
-	fixed := strings.Replace(promoSkill, `{ text: "zz-promoz-zz" }`, `{ package: "`+clockPkg+`" }`, 1)
+	fixed := strings.Replace(promoSkill, `{ text: "zz-promoz-zz" }`, `{ package: "`+browserPkg+`" }`, 1)
 	files, _ := json.Marshal([]map[string]string{{"path": "index.ts", "content": fixed}})
 	steps := [][2]string{
 		{"runs_get", `{"run":"` + g[1] + `","part":"bundle"}`},
-		{"skills_save", `{"slug":"promo","files":` + string(files) + `,"message":"Look for the clock screen itself"}`},
-		{"skills_apply", `{"slug":"promo","note":"The checkpoint looked for a label the screen does not have"}`},
+		{"skills_save", `{"slug":"` + browserSlug + `","files":` + string(files) + `,"message":"Look for the browser's screen itself"}`},
+		{"skills_apply", `{"slug":"` + browserSlug + `","note":"The checkpoint looked for a label the screen does not have"}`},
 	}
 	if turn >= len(steps) {
 		return "", "", false
@@ -290,14 +293,14 @@ func repairScript(first string, turn int, _ []string) (string, string, bool) {
 func TestITCheckpointRepairAndResume(t *testing.T) {
 	b := newAutoBench(t)
 	b.model.scripts = []script{repairScript}
-	before := b.approved(t, "promo", promoSkill)
-	failed := b.finished(t, b.start(t, "promo", "claim", "widget").ID)
+	before := b.approved(t, browserSlug, promoSkill)
+	failed := b.finished(t, b.start(t, browserSlug, "claim", "widget").ID)
 	if failed.Status != runs.StatusFailed || failed.Failure == nil || failed.Failure.Step != 2 || failed.Failure.Checkpoint != "screen" {
 		t.Fatalf("first run %+v failure %+v", failed, failed.Failure)
 	}
 	var reps []repair.RepairItem
 	for begin, end := time.Now(), time.Now().Add(5*time.Minute); ; time.Sleep(2 * time.Second) {
-		b.s.ok(t, http.MethodGet, "/api/v1/repairs?skill=promo", "", &reps)
+		b.s.ok(t, http.MethodGet, "/api/v1/repairs?skill="+browserSlug, "", &reps)
 		if len(reps) == 1 && reps[0].Status != repair.StatusRunning && reps[0].Status != repair.StatusAsked {
 			break
 		}
@@ -312,12 +315,12 @@ func TestITCheckpointRepairAndResume(t *testing.T) {
 	if reps[0].Status != repair.StatusFixed || reps[0].Resumed == "" {
 		t.Fatalf("repair %+v, agent saw %q", reps[0], b.model.results("Run "+failed.ID))
 	}
-	after, err := b.s.a.Agents.Skills.Get(t.Context(), "promo")
+	after, err := b.s.a.Agents.Skills.Get(t.Context(), browserSlug)
 	if err != nil || after.TreeHash == before.TreeHash || after.Functions[0].Status != skills.StatusApproved {
 		t.Fatalf("the fix was not applied on its own: %+v %v", after, err)
 	}
 	resumed := b.finished(t, reps[0].Resumed)
-	if resumed.Status != runs.StatusDone || resumed.ResumeOf != failed.ID || string(resumed.Result) != `"opened:`+clockPkg+`"` {
+	if resumed.Status != runs.StatusDone || resumed.ResumeOf != failed.ID || string(resumed.Result) != `"opened:`+browserPkg+`"` {
 		t.Fatalf("resumed %+v", resumed)
 	}
 	replayed := false

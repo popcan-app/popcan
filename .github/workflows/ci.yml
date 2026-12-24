@@ -187,6 +187,39 @@ jobs:
           sudo systemctl restart podman.service
           mise exec go -- bash scripts/it-podman.sh '^TestITShellHoldsItsLimits$'
 
+  phone:
+    name: phone
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '23 2 * * *'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: "popcan"
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: popcan-app/device
+          path: device
+          persist-credentials: false
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          working_directory: "popcan"
+          install_args: "go bun"
+      - name: free disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium
+          df -h /
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: binder
+        run: |
+          sudo POPCAN_DATA="$RUNNER_TEMP/popcan" sh deploy/install.sh modules
+          grep -w binder /proc/devices /proc/misc
+      - name: tests with a phone
+        run: mise exec go bun -- make it-phone
+
   network:
     name: real services
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '23 2 * * *'

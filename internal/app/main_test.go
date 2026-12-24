@@ -13,12 +13,16 @@ import (
 
 var errOutside = errors.New("tests stay on loopback")
 
+// withPhone lets the integration tests reach the sidecar of a phone, which has an address of Docker's.
+var withPhone = os.Getenv("POPCAN_IT_SIDECAR_IMAGE") != ""
+
 func loopbackOnly(ctx context.Context, network, addr string) (net.Conn, error) {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, err
 	}
-	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+	ip := net.ParseIP(host)
+	if near := host == "localhost" || ip.IsLoopback() || withPhone && ip.IsPrivate(); !near {
 		return nil, errOutside
 	}
 	return (&net.Dialer{}).DialContext(ctx, network, addr)

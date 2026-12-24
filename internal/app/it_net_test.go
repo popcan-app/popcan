@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -276,8 +277,8 @@ func TestITRoutedApp(t *testing.T) {
 		}
 	}
 	var d fleet.Device
+	leaveNoPhone(t, a)
 	s.ok(t, http.MethodPost, "/api/v1/device/start", "", &d)
-	t.Cleanup(func() { _ = a.Fleet.Stop(context.Background()) })
 	s.awake(t)
 
 	dev, nw := "/api/v1/device", "/api/v1/network"
@@ -346,13 +347,24 @@ func TestITRoutedApp(t *testing.T) {
 		}
 	}
 
-	install(t)
-	applied(t, "the first plan")
-	for target, res := range s.probeNet(t, d.ID, attack...) {
-		if !strings.HasPrefix(res, "ok:probe") {
-			t.Fatalf("a direct app must reach the outside, %s gave %s", target, res)
+	reaches := func(t *testing.T) {
+		t.Helper()
+		for target, res := range s.probeNet(t, d.ID, attack...) {
+			if quic := target == direct("udp", 443); strings.HasPrefix(res, "ok") == quic {
+				t.Errorf("a direct app reaches the outside but for QUIC, %s gave %s", target, res)
+			}
 		}
 	}
+
+	var safety map[string]any
+	s.ok(t, http.MethodGet, nw+"/safety", "", &safety)
+	safety["lan"] = "off"
+	open, _ := json.Marshal(safety)
+	s.ok(t, http.MethodPut, nw+"/safety", string(open), nil)
+
+	install(t)
+	applied(t, "the first plan")
+	reaches(t)
 
 	conf, peer := tunnel(t)
 	var e network.Exit
@@ -461,10 +473,6 @@ func TestITRoutedApp(t *testing.T) {
 	t.Run("direct again", func(t *testing.T) {
 		s.ok(t, http.MethodPut, exitPath, `{"exit":"direct"}`, nil)
 		applied(t, "the app is direct")
-		for target, res := range s.probeNet(t, d.ID, attack...) {
-			if !strings.HasPrefix(res, "ok:probe") {
-				t.Errorf("%s gave %s", target, res)
-			}
-		}
+		reaches(t)
 	})
 }

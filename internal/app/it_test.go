@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/png"
 	"io"
@@ -27,6 +28,8 @@ import (
 	"github.com/popcan-app/popcan/internal/calendar"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
+	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/store"
@@ -104,6 +107,28 @@ func (s *itServer) awake(t *testing.T) {
 		})
 		return ready
 	})
+	from := time.Now()
+	eventually(t, "the phone's shared storage", time.Minute, func() bool {
+		code, _ := s.do(t, http.MethodPut, "/api/v1/files/content?path=%2FDownload%2Fpopcan-it&overwrite=true", []byte("x"), nil)
+		return code == http.StatusOK
+	})
+	s.ok(t, http.MethodDelete, "/api/v1/files?path=%2FDownload%2Fpopcan-it", "", nil)
+	t.Log("shared storage answered after", time.Since(from).Round(time.Second))
+}
+
+// leaveNoPhone removes the phone after the test: the next server has another token for its sidecar.
+func leaveNoPhone(t *testing.T, a *App) {
+	t.Helper()
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_ = a.Fleet.Stop(ctx)
+		p := docker.New(func(context.Context) docker.Config {
+			return docker.Config{Socket: os.Getenv("POPCAN_IT_DOCKER_SOCKET")}
+		}, nil)
+		if err := p.Delete(ctx, fleet.PhoneID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+			t.Error("the phone stays for the next test", err)
+		}
+	})
 }
 
 func TestITDeviceScreens(t *testing.T) {
@@ -144,9 +169,9 @@ func TestITDeviceScreens(t *testing.T) {
 		}
 	}
 	var d fleet.Device
+	leaveNoPhone(t, a)
 	s.ok(t, http.MethodPost, "/api/v1/device/start", "", &d)
 	dev := "/api/v1/device"
-	t.Cleanup(func() { _ = a.Fleet.Stop(context.Background()) })
 	s.awake(t)
 
 	t.Run("files", func(t *testing.T) {
@@ -273,12 +298,7 @@ func TestITDeviceScreens(t *testing.T) {
 		if i < 0 || rg.Events[i].Start != start.Unix() || !rg.Events[i].OnDevice {
 			t.Fatalf("sync %+v range %+v", sync, rg)
 		}
-		open := "/api/v1/calendar/" + rg.Events[i].EventID + "/open"
-		if os.Getenv("POPCAN_IT_CALENDAR") != "" {
-			s.ok(t, http.MethodPost, open, "", nil)
-		} else if code, b := s.do(t, http.MethodPost, open, nil, nil); code != http.StatusNotImplemented {
-			t.Fatalf("open without a calendar app: %d %s", code, b)
-		}
+		s.ok(t, http.MethodPost, "/api/v1/calendar/"+rg.Events[i].EventID+"/open", "", nil)
 	})
 
 	t.Run("backup and restore", func(t *testing.T) {

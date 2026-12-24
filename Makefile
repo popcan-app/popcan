@@ -5,7 +5,7 @@ LABEL_DIR ?= ../label
 TRANSLATIONS_DIR ?= ../translations
 AGENTS_DIR ?= ../agents
 
-.PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula it-podman \
+.PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln work formula it-podman it-phone \
 	install fmt-check ts-lint typecheck ts-test vendor-check label translations agents gen gen-check web it network \
 	go-licences web-licences licence-check e2e load
 
@@ -73,6 +73,9 @@ it:
 
 it-podman:
 	GO="$(GO)" bash scripts/it-podman.sh
+
+it-phone:
+	GO="$(GO)" bash scripts/it-phone.sh
 
 network:
 	$(GO) test -tags network -run '^TestTheReal' -count=1 -timeout 15m ./...
