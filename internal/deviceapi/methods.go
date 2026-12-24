@@ -89,11 +89,30 @@ func (c *Client) Screenshot(ctx context.Context, id, maxSize int) (Frame, error)
 }
 
 func (c *Client) Tap(ctx context.Context, display, x, y int, wait bool) error {
-	return c.Call(ctx, "input.tap", map[string]any{"display": display, "x": x, "y": y, "wait": wait}, nil)
+	_, err := c.SendTap(ctx, display, x, y, wait)
+	return err
 }
 
 func (c *Client) Swipe(ctx context.Context, s Swipe) error {
-	return c.Call(ctx, "input.swipe", s, nil)
+	_, err := c.SendSwipe(ctx, s)
+	return err
+}
+
+// SendTap also says whether the outcome is pending: sent without waiting, and not known yet whether a window takes it.
+func (c *Client) SendTap(ctx context.Context, display, x, y int, wait bool) (pending bool, err error) {
+	return c.touch(ctx, "input.tap", map[string]any{"display": display, "x": x, "y": y, "wait": wait})
+}
+
+func (c *Client) SendSwipe(ctx context.Context, s Swipe) (pending bool, err error) {
+	return c.touch(ctx, "input.swipe", s)
+}
+
+func (c *Client) touch(ctx context.Context, method string, p any) (bool, error) {
+	var out struct {
+		Pending bool `json:"pending"`
+	}
+	err := c.Call(ctx, method, p, &out)
+	return out.Pending, err
 }
 
 func (c *Client) Touch(ctx context.Context, display int, events []TouchEvent, wait bool) error {

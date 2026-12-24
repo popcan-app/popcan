@@ -50,6 +50,9 @@ func TestContainerSpec(t *testing.T) {
 	if !slices.Contains(hc.DeviceCgroupRules, "c 511:* rwm") || !slices.Contains(hc.DeviceCgroupRules, "b 7:* rwm") || hc.CgroupnsMode != "private" {
 		t.Fatal(hc.DeviceCgroupRules)
 	}
+	if a.Config.StopTimeout != 30 || s.Config.StopTimeout != 0 {
+		t.Fatal("stop timeouts", a.Config.StopTimeout, s.Config.StopTimeout)
+	}
 	if hc.NanoCpus != 4e9 || hc.Memory != 4096<<20 || hc.MemorySwap != hc.Memory {
 		t.Fatal(hc.NanoCpus, hc.Memory)
 	}

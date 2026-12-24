@@ -333,7 +333,7 @@ func (s *Service) orphans(ctx context.Context) {
 func (s *Service) Check(ctx context.Context) {
 	s.work.Lock()
 	defer s.work.Unlock()
-	if d, err := s.o.Phone.Get(ctx); err == nil && (d.State == devices.Stopped || d.State == devices.Missing) {
+	if d, err := s.o.Phone.Get(ctx); err == nil && (d.State == devices.Stopped || d.State == devices.Failed || d.State == devices.Missing) {
 		s.forget()
 		return
 	}

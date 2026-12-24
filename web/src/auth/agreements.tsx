@@ -109,7 +109,7 @@ export function AgreementsGate({ overview, onDone }: { overview: AgreementOvervi
           onChange={turn(v.service)}
         />
       ))}
-      {state === "stopped" ? (
+      {state === "stopped" || state === "failed" ? (
         <p role="status" className="text-sm text-muted-foreground">
           {t("agreements.gate.phoneStopped")}
         </p>

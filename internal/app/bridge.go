@@ -347,7 +347,7 @@ const snapshotReadyWait = 3 * time.Minute
 
 func (s snapshots) Snapshot(ctx context.Context, backupID string) ([]backup.BackupDeviceSnapshot, error) {
 	d, err := s.m.Get(ctx)
-	if err != nil || d.State != devices.Stopped {
+	if err != nil || (d.State != devices.Stopped && d.State != devices.Failed) {
 		return nil, err
 	}
 	snap, err := s.m.CreateSnapshot(ctx, "backup-"+backupID)

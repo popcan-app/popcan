@@ -2428,3 +2428,11 @@ From the review of 244. Decided by the agent; the maintainer may revisit.
 - **The test asks for all this**: missing paths, folders, an odd name, a write and workflows in one answer, and it wants the turn to reach its end. It fails with the adapter of 244.
 - **The tripwire, corrected.** 244 said the model had the file in 12 of 12 runs with both CLIs. That holds for the local runs. In the four CI jobs it had it with Antigravity and not with Claude Code. So it may have the file by then, and nothing should count on either.
 - **Not verified**: a signed-in account.
+
+## 247. A phone that ends by itself has failed, and a touch may be sent without a known outcome (2026-12-24, amends 224, 245)
+
+Since DECISIONS 120 of the device repository Android shuts down cleanly and always leaves with code 0. A review found what that hid. Decided by the agent; the maintainer may revisit.
+
+- **`failed` comes from what the owner wanted.** The provider judged by the exit code alone, so a phone that crashed or could not boot now read as `stopped`. A phone found stopped while it should run is `failed`, whatever its code, also when somebody stopped its container by hand. `Stop` therefore stores the wish first. Until the server has taken the phone up once after its own start it still says `stopped`, since a reboot of the host is no failure; that start tries a crashed phone once more.
+- **The container carries its stop timeout**, 30 s. A plain `docker stop`, a restart of Docker or a reboot of the host used Docker's 10 s, too short for a busy phone. Docker's own shutdown waits for the longest timeout among its containers. Existing containers get it when they are next made anew, for example with a new image.
+- **A tap or swipe without `wait` answers 202 when its outcome is not known**, because an earlier gesture still runs. 204 means something took it, 409 that nothing did. The device says so with `pending` since its DECISIONS 121. The live screen shows no notice for it: the person sees the screen.

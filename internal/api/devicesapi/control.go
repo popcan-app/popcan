@@ -46,6 +46,30 @@ func unsupportedMain(display int, err error) error {
 	return err
 }
 
+type Touched struct {
+	Status int
+}
+
+func touchOp(id, path, summary string) huma.Operation {
+	o := op(id, http.MethodPost, path, summary, scopeWrite)
+	o.Responses = map[string]*huma.Response{
+		"202":     {Description: "Sent without `wait`, and not known yet whether anything takes it: it may still be refused, which is not reported"},
+		"default": {Description: "Error", Content: map[string]*huma.MediaType{"application/problem+json": {Schema: &huma.Schema{Ref: "#/components/schemas/ErrorModel"}}}},
+	}
+	return o
+}
+
+func (h *Handler) touched(ctx context.Context, f func(context.Context, *deviceapi.Client) (bool, error)) (*Touched, error) {
+	out := &Touched{Status: http.StatusNoContent}
+	return out, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
+		pending, err := f(ctx, c)
+		if pending {
+			out.Status = http.StatusAccepted
+		}
+		return err
+	})
+}
+
 func (h *Handler) registerControl(s *api.Server) {
 	api.Register(s, op("devices-state", http.MethodGet, "/api/v1/device/state", "Read the device state", scopeRead),
 		func(ctx context.Context, _ *Empty) (*struct{ Body deviceapi.DeviceState }, error) {
@@ -193,7 +217,7 @@ func (h *Handler) registerControl(s *api.Server) {
 		}{ContentType: ct, CacheControl: "no-store", Body: body}, nil
 	})
 
-	api.Register(s, op("devices-input-tap", http.MethodPost, "/api/v1/device/displays/{display}/tap", "Tap a point", scopeWrite),
+	api.Register(s, touchOp("devices-input-tap", "/api/v1/device/displays/{display}/tap", "Tap a point"),
 		func(ctx context.Context, in *struct {
 			DisplayPath
 			Body struct {
@@ -202,12 +226,12 @@ func (h *Handler) registerControl(s *api.Server) {
 				Wait bool `json:"wait,omitempty"`
 			}
 		},
-		) (*Empty, error) {
-			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-				return c.Tap(ctx, in.Display, in.Body.X, in.Body.Y, in.Body.Wait)
+		) (*Touched, error) {
+			return h.touched(ctx, func(ctx context.Context, c *deviceapi.Client) (bool, error) {
+				return c.SendTap(ctx, in.Display, in.Body.X, in.Body.Y, in.Body.Wait)
 			})
 		})
-	api.Register(s, op("devices-input-swipe", http.MethodPost, "/api/v1/device/displays/{display}/swipe", "Swipe between two points", scopeWrite),
+	api.Register(s, touchOp("devices-input-swipe", "/api/v1/device/displays/{display}/swipe", "Swipe between two points"),
 		func(ctx context.Context, in *struct {
 			DisplayPath
 			Body struct {
@@ -219,10 +243,10 @@ func (h *Handler) registerControl(s *api.Server) {
 				Wait bool `json:"wait,omitempty"`
 			}
 		},
-		) (*Empty, error) {
+		) (*Touched, error) {
 			b := in.Body
-			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
-				return c.Swipe(ctx, deviceapi.Swipe{Display: in.Display, X1: b.X1, Y1: b.Y1, X2: b.X2, Y2: b.Y2, MS: b.MS, Wait: b.Wait})
+			return h.touched(ctx, func(ctx context.Context, c *deviceapi.Client) (bool, error) {
+				return c.SendSwipe(ctx, deviceapi.Swipe{Display: in.Display, X1: b.X1, Y1: b.Y1, X2: b.X2, Y2: b.Y2, MS: b.MS, Wait: b.Wait})
 			})
 		})
 	api.Register(s, op("devices-input-key", http.MethodPost, "/api/v1/device/displays/{display}/key", "Press a key", scopeWrite),

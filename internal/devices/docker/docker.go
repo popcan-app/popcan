@@ -49,6 +49,7 @@ const (
 	roleHelper   = "helper"
 
 	DefaultSidecarPort = 7300
+	androidStop        = 30
 	maxSnapshots       = 32
 )
 
@@ -240,7 +241,7 @@ func (p *Provider) binder(c Config) (binder.Driver, error) {
 }
 
 func (p *Provider) androidConfig(c Config, m meta, driver binder.Driver) containerConfig {
-	cc := containerConfig{Image: c.Image, Cmd: bootArgs(m.Kind), Env: devices.IdentityEnv(m.Identity), Labels: m.labels(roleAndroid)}
+	cc := containerConfig{Image: c.Image, Cmd: bootArgs(m.Kind), Env: devices.IdentityEnv(m.Identity), Labels: m.labels(roleAndroid), StopTimeout: androidStop}
 	if len(m.CA) > 0 {
 		cc.Env = append(cc.Env, envCA+"="+string(m.CA))
 	}
@@ -915,7 +916,7 @@ func (p *Provider) Stop(ctx context.Context, id string) error {
 	if err := p.stopContainer(ctx, e, sidecarName(id), 2); err != nil {
 		return err
 	}
-	return p.stopContainer(ctx, e, androidName(id), 30)
+	return p.stopContainer(ctx, e, androidName(id), androidStop)
 }
 
 func (p *Provider) Delete(ctx context.Context, id string) error {

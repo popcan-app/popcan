@@ -31478,6 +31478,9 @@
           "required": true
         },
         "responses": {
+          "202": {
+            "description": "Sent without `wait`, and not known yet whether anything takes it: it may still be refused, which is not reported"
+          },
           "204": {
             "description": "No Content"
           },
@@ -31535,6 +31538,9 @@
           "required": true
         },
         "responses": {
+          "202": {
+            "description": "Sent without `wait`, and not known yet whether anything takes it: it may still be refused, which is not reported"
+          },
           "204": {
             "description": "No Content"
           },

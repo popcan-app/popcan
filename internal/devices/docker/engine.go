@@ -325,15 +325,16 @@ func cappedLog() *logConfig {
 }
 
 type containerConfig struct {
-	Image      string            `json:"Image"`
-	WorkingDir string            `json:"WorkingDir,omitempty"`
-	Cmd        []string          `json:"Cmd,omitempty"`
-	Env        []string          `json:"Env,omitempty"`
-	User       string            `json:"User,omitempty"`
-	Labels     map[string]string `json:"Labels"`
-	OpenStdin  bool              `json:"OpenStdin,omitempty"`
-	StdinOnce  bool              `json:"StdinOnce,omitempty"`
-	HostConfig hostConfig        `json:"HostConfig"`
+	Image       string            `json:"Image"`
+	WorkingDir  string            `json:"WorkingDir,omitempty"`
+	Cmd         []string          `json:"Cmd,omitempty"`
+	Env         []string          `json:"Env,omitempty"`
+	User        string            `json:"User,omitempty"`
+	Labels      map[string]string `json:"Labels"`
+	OpenStdin   bool              `json:"OpenStdin,omitempty"`
+	StdinOnce   bool              `json:"StdinOnce,omitempty"`
+	StopTimeout int               `json:"StopTimeout,omitempty"`
+	HostConfig  hostConfig        `json:"HostConfig"`
 }
 
 type containerInfo struct {

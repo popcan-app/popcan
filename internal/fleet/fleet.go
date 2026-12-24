@@ -13,6 +13,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -89,6 +90,7 @@ type Manager struct {
 	reviving sync.WaitGroup
 	wake     *wakeState
 	ensureMu sync.Mutex
+	resumed  atomic.Bool
 }
 
 func New(o Options) *Manager {
@@ -195,6 +197,9 @@ func (m *Manager) view(r db.Device, d *devices.Device) Device {
 	_ = json.Unmarshal([]byte(r.Identity), &out.Identity)
 	if d != nil {
 		out.State, out.Image, out.ImageID = d.State, d.Image, d.ImageID
+		if d.State == devices.Stopped && r.State == desiredRunning && m.resumed.Load() {
+			out.State = devices.Failed
+		}
 		if d.Resources != (devices.Resources{}) || out.Resources == (devices.Resources{}) {
 			out.Resources = d.Resources
 		}
@@ -310,11 +315,18 @@ func (m *Manager) Stop(ctx context.Context) error {
 		return err
 	}
 	defer m.lock(PhoneID)()
-	m.drop(PhoneID)
-	if err := m.p.Stop(ctx, PhoneID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+	r, err := m.row(ctx)
+	if err != nil {
 		return err
 	}
 	if err := m.setDesired(ctx, desiredStopped); err != nil {
+		return err
+	}
+	m.drop(PhoneID)
+	if err := m.p.Stop(ctx, PhoneID); err != nil && !errors.Is(err, devices.ErrNotFound) {
+		if rerr := m.setDesired(context.WithoutCancel(ctx), r.State); rerr != nil {
+			m.log.Warn("device state not stored", "device", PhoneID)
+		}
 		return err
 	}
 	m.refresh(ctx, PhoneID)
@@ -547,7 +559,7 @@ func (m *Manager) Run(ctx context.Context) {
 	if err != nil {
 		events = nil
 	}
-	resumed := m.resume(ctx)
+	m.resumed.Store(m.resume(ctx))
 	m.reconcile(ctx)
 	t := time.NewTicker(m.tick)
 	defer t.Stop()
@@ -566,8 +578,8 @@ func (m *Manager) Run(ctx context.Context) {
 				m.refresh(ctx, PhoneID)
 			}
 		case <-t.C:
-			if !resumed {
-				resumed = m.resume(ctx)
+			if !m.resumed.Load() {
+				m.resumed.Store(m.resume(ctx))
 			}
 			m.reconcile(ctx)
 		}
