@@ -144,7 +144,7 @@ func TestAnExportHoldsNoScrubbedColumn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	mark := func(name string) string { return "MARK<" + name + ">" }
+	mark := func(name string) string { return "MARK(" + name + ")" }
 	var tables []string
 	for _, name := range scrubbed {
 		table, _, _ := strings.Cut(name, ".")
@@ -172,8 +172,8 @@ func TestAnExportHoldsNoScrubbedColumn(t *testing.T) {
 			t.Fatalf("%s: %v", table, err)
 		}
 	}
-	block := `[{"type":"reveal","label":"Door","secret":{"text":"MARK<widget>"}},{"type":"text","text":"stays here"}]`
-	for i, b := range []string{block, `[{"type":"reveal","secret":"MARK<broken>"`} {
+	block := `[{"type":"reveal","label":"Door","secret":{"text":"MARK(widget)"}},{"type":"text","text":"stays here"}]`
+	for i, b := range []string{block, `[{"type":"reveal","secret":"MARK(broken)"`} {
 		if _, err := conn.ExecContext(ctx, "INSERT INTO widgets (id, owner, title, blocks, created_at, updated_at) VALUES (?, 'x', 'Door', ?, 1, 1)", fmt.Sprint("widget_", i), b); err != nil {
 			t.Fatal(err)
 		}
