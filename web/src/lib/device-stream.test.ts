@@ -69,3 +69,13 @@ test("parseNotice rejects junk", () => {
   expect(parseNotice("null")).toBeNull()
   expect(parseNotice('{"type":1}')).toBeNull()
 })
+
+test("a scaled picture is only for the eye: the size message decides where a tap lands", () => {
+  const n = parseNotice('{"type":"size","width":1080,"height":2400}')
+  const size = { width: n?.width ?? 0, height: n?.height ?? 0 }
+  const picture = { left: 0, top: 0, width: 576, height: 1280 }
+  expect(toDevice(518, 1240, picture, size)).toEqual({ x: 971, y: 2325 })
+  expect(toDevice(576, 1280, picture, size)).toEqual({ x: 1079, y: 2399 })
+  const turned = { left: 0, top: 0, width: 1280, height: 576 }
+  expect(toDevice(1240, 58, turned, { width: 2400, height: 1080 })).toEqual({ x: 2325, y: 109 })
+})

@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image/jpeg"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strconv"
@@ -541,5 +543,81 @@ func TestAStartThatTheHostRefusesSaysWhy(t *testing.T) {
 		if !ok || se.GetStatus() != want.status || !strings.Contains(se.Error(), want.says) {
 			t.Errorf("%v: %v", err, se)
 		}
+	}
+}
+
+func readSize(t *testing.T, ws *websocket.Conn) (w, h int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	for {
+		typ, b, err := ws.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n streamNotice
+		if typ == websocket.MessageText && json.Unmarshal(b, &n) == nil && n.Type == "size" {
+			return n.Width, n.Height
+		}
+	}
+}
+
+func TestStreamTellsDisplayPixels(t *testing.T) {
+	e := newEnvWith(t, Options{MaxStreams: 2})
+	id := e.running()
+	dev := e.p.Device(id)
+	taps := make(chan string, 1)
+	dev.Handle("input.tap", func(c *deviceapitest.Call) (any, error) {
+		taps <- string(c.Params)
+		return nil, nil
+	})
+	resize := func(w, h int) {
+		dev.Update(func(s *deviceapitest.State) { s.Displays[0].Width, s.Displays[0].Height = w, h })
+	}
+	resize(1080, 2400)
+	serve := map[string]func() *websocket.Conn{
+		"panel": func() *websocket.Conn {
+			ws, err := dialStream(t, e, "/api/v1/device/displays/0/stream?fps=15&maxSize=1280", http.Header{"Authorization": {"Bearer " + e.Token}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return ws
+		},
+		"help link": func() *websocket.Conn {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				e.h.Helper(r.Context(), w, r, 0, true, func() {})
+			}))
+			t.Cleanup(srv.Close)
+			ws, _, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return ws
+		},
+	}
+	for _, name := range []string{"panel", "help link"} {
+		t.Run(name, func(t *testing.T) {
+			resize(1080, 2400)
+			ws := serve[name]()
+			defer func() { _ = ws.Close(websocket.StatusNormalClosure, "") }()
+			w, h := readSize(t, ws)
+			if w != 1080 || h != 2400 {
+				t.Fatalf("size %dx%d, want the display's 1080x2400", w, h)
+			}
+			if err := ws.Write(t.Context(), websocket.MessageText, fmt.Appendf(nil, `{"type":"tap","x":%d,"y":%d}`, w-1, h-1)); err != nil {
+				t.Fatal(err)
+			}
+			if got := <-taps; !strings.Contains(got, `"x":1079`) || !strings.Contains(got, `"y":2399`) {
+				t.Fatalf("tap %s", got)
+			}
+			resize(2400, 1080)
+			if w, h := readSize(t, ws); w != 2400 || h != 1080 {
+				t.Fatalf("turned: %dx%d", w, h)
+			}
+			resize(1200, 540)
+			if w, h := readSize(t, ws); w != 1200 || h != 540 {
+				t.Fatalf("same shape, other pixels: %dx%d", w, h)
+			}
+		})
 	}
 }

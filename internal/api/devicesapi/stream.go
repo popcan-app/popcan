@@ -22,6 +22,7 @@ const (
 	maxInputMsg   = 70 << 10
 	frameWait     = 10 * time.Second
 	maxFrameFails = 5
+	sizeEvery     = time.Second
 )
 
 type StreamParams struct {
@@ -185,10 +186,18 @@ func (h *Handler) frames(ctx context.Context, ws *websocket.Conn, c *deviceapi.C
 	interval := time.Second / time.Duration(p.FPS)
 	t := time.NewTicker(interval)
 	defer t.Stop()
-	w, hgt, fails := 0, 0, 0
+	var shot, size [2]int
+	var measured time.Time
+	fails := 0
 	for {
 		fctx, cancel := context.WithTimeout(ctx, frameWait)
 		f, err := mask.Shot(fctx, c, display, p.MaxSize)
+		told := size
+		if now := time.Now(); err == nil && (shot != [2]int{f.Width, f.Height} || now.Sub(measured) >= sizeEvery) {
+			if told[0], told[1], err = displaySize(fctx, c, display); err == nil {
+				shot, measured = [2]int{f.Width, f.Height}, now
+			}
+		}
 		cancel()
 		switch {
 		case ctx.Err() != nil:
@@ -198,7 +207,7 @@ func (h *Handler) frames(ctx context.Context, ws *websocket.Conn, c *deviceapi.C
 			switch {
 			case code == "unsupported" || (display == 0 && code == "not_found"):
 				return "unsupported"
-			case code == "not_found":
+			case code == "not_found" || errors.Is(err, devices.ErrNotFound):
 				return "not_found"
 			case code == "not_ready" || code == "busy" || code == "timeout":
 			default:
@@ -212,9 +221,9 @@ func (h *Handler) frames(ctx context.Context, ws *websocket.Conn, c *deviceapi.C
 			}
 		default:
 			fails = 0
-			if f.Width != w || f.Height != hgt {
-				w, hgt = f.Width, f.Height
-				if writeJSON(ctx, ws, streamNotice{Type: "size", Width: w, Height: hgt}) != nil {
+			if told != size {
+				size = told
+				if writeJSON(ctx, ws, streamNotice{Type: "size", Width: size[0], Height: size[1]}) != nil {
 					return ""
 				}
 			}
