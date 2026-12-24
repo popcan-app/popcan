@@ -29,7 +29,9 @@ func (g *growing) Call(_ context.Context, name string, args json.RawMessage) (to
 }
 
 func TestRunHandler(t *testing.T) {
-	srv := httptest.NewServer(mcp.RunHandler(&growing{}, map[string]any{"vendor/x": 5}, ""))
+	h, end := mcp.RunHandler(&growing{}, map[string]any{"vendor/x": 5}, "")
+	defer end()
+	srv := httptest.NewServer(h)
 	defer srv.Close()
 	changed := make(chan struct{}, 4)
 	c := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, &sdk.ClientOptions{ToolListChangedHandler: func(context.Context, *sdk.ToolListChangedRequest) { changed <- struct{}{} }})

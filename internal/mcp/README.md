@@ -21,7 +21,7 @@ MCP Apps (extension `io.modelcontextprotocol/ui`, specification 2026-01-26; DECI
 - `ui://popcan/widget` and `ui://popcan/page` (DECISIONS 212) show a widget or a skill's page as it is now and read it again. A lite token is not offered their tools, so it is not served their pages either; a `dev` token sees them but its presses are refused, since only the owner's own session presses (DECISIONS 141). The diff and repair cards came with DECISIONS 209.
 - `visibility` (`["app"]` for `toolbox.GroupCard`) is a hint to the host. What a caller may do is decided by its scopes in `toolbox.Box.Call`, whoever pressed the button.
 
-`RunHandler` serves one run of an external agent instead: `internal/agentcli/gateway` matches the run's token, the caller's `RunTools` decides what is listed and enforces every check, and tools that appear during the run are announced (`tools/list_changed`).
+`RunHandler` serves one run of an external agent instead: `internal/agentcli/gateway` matches the run's token, the caller's `RunTools` decides what is listed and enforces every check, and tools that appear during the run are announced (`tools/list_changed`). Its second result closes the run's sessions.
 
 A token marked as autonomous makes its caller `Unattended` (it never waits for the owner), and `Config.Origin` gives tools the address the client used, for links such as `/sign-in/<id>` (DECISIONS 138).
 

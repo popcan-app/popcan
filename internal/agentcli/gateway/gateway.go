@@ -60,6 +60,11 @@ type door struct {
 	shut chan struct{}
 }
 
+type run struct {
+	http.Handler
+	end func()
+}
+
 type Server struct {
 	o     Options
 	key   []byte
@@ -67,7 +72,7 @@ type Server struct {
 
 	mu    sync.Mutex
 	doors map[string]*door
-	runs  map[[sha256.Size]byte]http.Handler
+	runs  map[[sha256.Size]byte]run
 	srv   *http.Server
 	addr  netip.AddrPort
 }
@@ -79,7 +84,7 @@ func New(o Options) *Server {
 	if o.Port == 0 {
 		o.Port = Port
 	}
-	s := &Server{o: o, key: []byte(random()), doors: map[string]*door{}, slots: make(chan struct{}, MaxTunnels), runs: map[[sha256.Size]byte]http.Handler{}}
+	s := &Server{o: o, key: []byte(random()), doors: map[string]*door{}, slots: make(chan struct{}, MaxTunnels), runs: map[[sha256.Size]byte]run{}}
 	if s.o.dial == nil {
 		d := &net.Dialer{Timeout: dialTimeout, Control: func(_, address string, _ syscall.RawConn) error {
 			ap, err := netip.ParseAddrPort(address)
@@ -127,6 +132,9 @@ func (s *Server) Listen(ctx context.Context, a netip.Addr) error {
 func (s *Server) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for _, r := range s.runs {
+		r.end()
+	}
 	clear(s.runs)
 	if s.srv == nil {
 		return nil
@@ -183,18 +191,19 @@ func (s *Server) ShellURL(host string) (proxy string, end func()) {
 	})
 }
 
-// Open mints the token of one run. Only its hash is kept, and end makes it worthless.
+// Open mints the token of one run. Only its hash is kept, and end makes it worthless and closes the run's MCP sessions.
 func (s *Server) Open(rt mcp.RunTools, meta map[string]any) (token string, end func()) {
 	token = random()
 	k := sha256.Sum256([]byte(token))
-	h := mcp.RunHandler(rt, meta, s.o.Version)
+	h, closeRun := mcp.RunHandler(rt, meta, s.o.Version)
 	s.mu.Lock()
-	s.runs[k] = h
+	s.runs[k] = run{h, closeRun}
 	s.mu.Unlock()
 	return token, func() {
 		s.mu.Lock()
 		delete(s.runs, k)
 		s.mu.Unlock()
+		closeRun()
 	}
 }
 
@@ -205,9 +214,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == mcp.Path:
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		s.mu.Lock()
-		h := s.runs[sha256.Sum256([]byte(strings.TrimSpace(token)))]
+		h, live := s.runs[sha256.Sum256([]byte(strings.TrimSpace(token)))]
 		s.mu.Unlock()
-		if !ok || h == nil {
+		if !ok || !live {
 			http.Error(w, "the run's token is not valid", http.StatusUnauthorized)
 			return
 		}

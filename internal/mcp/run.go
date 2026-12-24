@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"sync"
+	"sync/atomic"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -19,8 +20,8 @@ type RunTools interface {
 }
 
 // RunHandler serves the tools of one run, with no sign-in of its own: the caller has matched the run's token.
-// Tools that appear during the run are announced to the client.
-func RunHandler(rt RunTools, meta map[string]any, version string) http.Handler {
+// Tools that appear during the run are announced to the client. end closes the run's sessions without waiting for their calls.
+func RunHandler(rt RunTools, meta map[string]any, version string) (h http.Handler, end func()) {
 	if version == "" {
 		version = "dev"
 	}
@@ -49,8 +50,23 @@ func RunHandler(rt RunTools, meta map[string]any, version string) http.Handler {
 		}
 	}
 	announce()
-	return sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return s }, &sdk.StreamableHTTPOptions{
+	stream := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return s }, &sdk.StreamableHTTPOptions{
 		MaxRequestBodyBytes:        MaxBodyBytes,
 		DisableLocalhostProtection: true,
 	})
+	var ended atomic.Bool
+	closeAll := func() {
+		for ss := range s.Sessions() {
+			go func() { _ = ss.Close() }()
+		}
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			stream.ServeHTTP(w, r)
+			if ended.Load() {
+				closeAll()
+			}
+		}), func() {
+			ended.Store(true)
+			closeAll()
+		}
 }
