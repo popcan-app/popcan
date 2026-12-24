@@ -57,7 +57,7 @@ func TestPolicies(t *testing.T) {
 			t.Error("no address at all is allowed")
 		}
 	}
-	for _, in := range []string{"0.1.2.3", "192.0.0.8", "198.18.0.1", "240.0.0.1", "2001:db8::1", "64:ff9b::5db8:d822%eth0"} {
+	for _, in := range []string{"0.1.2.3", "192.0.0.8", "198.18.0.1", "240.0.0.1", "2001:db8::1", "64:ff9b::5db8:d822%eth0", "64:ff9b:1::a01:203"} {
 		if Public.Allows(netip.MustParseAddr(in)) {
 			t.Errorf("%s is reserved and counts as public", in)
 		}
