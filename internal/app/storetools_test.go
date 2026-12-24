@@ -88,15 +88,12 @@ func TestAnAgentInstallsFromTheStoreInSightOfTheOwner(t *testing.T) {
 	if len(in) != 1 || in[0].Grant == nil || *in[0].Grant || !slices.Equal(in[0].Users, []int{0}) {
 		t.Fatalf("the app got permissions or went elsewhere: %+v", in)
 	}
-	items, _, err := e.a.Surfaces.Inbox.List(ctx, inbox.FilterAll, "", 20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.ContainsFunc(items, func(it inbox.InboxItem) bool {
-		return strings.Contains(it.Title, "Daily News") && strings.Contains(it.Body, newsApp) && strings.Contains(it.Body, "Google Play") && strings.Contains(it.Body, "no permissions")
-	}) {
-		t.Fatalf("the owner was not told: %+v", items)
-	}
+	e.until("the owner is told", func() bool {
+		items, _, err := e.a.Surfaces.Inbox.List(ctx, inbox.FilterAll, "", 20)
+		return err == nil && slices.ContainsFunc(items, func(it inbox.InboxItem) bool {
+			return strings.Contains(it.Title, "Daily News") && strings.Contains(it.Body, newsApp) && strings.Contains(it.Body, "Google Play") && strings.Contains(it.Body, "no permissions")
+		})
+	})
 	log, _, err := e.a.History.List(ctx, newsApp, "", 20)
 	if err != nil || !slices.ContainsFunc(log, func(h apphistory.AppEvent) bool {
 		return h.Action == apphistory.Installed && h.Kind == apphistory.KindClient

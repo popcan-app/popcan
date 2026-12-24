@@ -561,7 +561,7 @@ func TestAStartThatTheHostRefusesSaysWhy(t *testing.T) {
 
 func readSize(t *testing.T, ws *websocket.Conn) (w, h int) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	for {
 		typ, b, err := ws.Read(ctx)

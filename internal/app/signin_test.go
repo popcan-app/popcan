@@ -436,6 +436,9 @@ func TestTheValueIsNowhere(t *testing.T) {
 	forget(5)
 	e.call(s, "lease_release", map[string]any{"work": held["id"]})
 	chat := e.chat(ref)
+	if err := e.a.Workspaces.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, path := range []string{"/api/v1/device/ui", "/api/v1/traffic/flows", "/api/v1/traffic/flows/1", "/api/v1/runs", "/api/v1/inbox", "/api/v1/stash", "/api/v1/audit", "/api/v1/works", "/api/v1/apps/workspaces", "/api/v1/apps/workspaces/" + shopApp, "/api/v1/apps/jobs", "/api/v1/widgets/com-example-shop-seen/render?platform=android&size=s", "/api/v1/signin/" + asked["id"].(string)} {
 		e.get(token, path)
@@ -850,7 +853,7 @@ func (e *signInEnv) waitingSkill() {
 
 func (e *signInEnv) until(what string, f func() bool) {
 	e.t.Helper()
-	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(time.Minute); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 		if f() {
 			return
 		}

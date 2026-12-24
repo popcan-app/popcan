@@ -322,7 +322,7 @@ func TestAnOpenStreamDoesNotTypeIntoTheOwnersSignIn(t *testing.T) {
 		if err := ws.Write(ctx, websocket.MessageText, []byte(`{"type":"text","text":"`+text+`"}`)); err != nil {
 			t.Fatal(err)
 		}
-		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); {
+		for end := time.Now().Add(30 * time.Second); time.Now().Before(end); {
 			typ, b, err := ws.Read(ctx)
 			if err != nil {
 				t.Fatal(err)

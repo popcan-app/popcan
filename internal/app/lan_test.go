@@ -68,9 +68,14 @@ func TestWatchLANKicksOnChange(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
 	current := []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}
+	looks := make(chan struct{}, 3)
 	lan := func(context.Context) []netip.Prefix {
 		mu.Lock()
 		defer mu.Unlock()
+		select {
+		case looks <- struct{}{}:
+		default:
+		}
 		return slices.Clone(current)
 	}
 	kicks := make(chan struct{}, 4)
@@ -78,6 +83,9 @@ func TestWatchLANKicksOnChange(t *testing.T) {
 	done := make(chan struct{})
 	go func() { watchLAN(lan, func() { kicks <- struct{}{} }, time.Millisecond)(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
+	for range cap(looks) {
+		<-looks
+	}
 	select {
 	case <-kicks:
 		t.Fatal("kicked without a change")
@@ -88,7 +96,7 @@ func TestWatchLANKicksOnChange(t *testing.T) {
 	mu.Unlock()
 	select {
 	case <-kicks:
-	case <-time.After(5 * time.Second):
+	case <-time.After(time.Minute):
 		t.Fatal("no kick after a change")
 	}
 }

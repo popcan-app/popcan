@@ -144,9 +144,8 @@ func TestSwitchingAppsAndPastingNeedTheLease(t *testing.T) {
 	if err := ad.Paste(wctx, 0, "482913"); err != nil {
 		t.Fatal(err)
 	}
-	calls := srv.Calls()
-	i := slices.Index(calls, "clipboard.set")
-	if i < 0 || !slices.Equal(calls[i:i+3], []string{"clipboard.set", "input.key", "clipboard.clear"}) || srv.State().Clipboard != "" {
+	calls := slices.DeleteFunc(srv.Calls(), func(c string) bool { return !strings.HasPrefix(c, "clipboard.") && !strings.HasPrefix(c, "input.") })
+	if !slices.Equal(calls, []string{"clipboard.set", "input.key", "clipboard.clear"}) || srv.State().Clipboard != "" {
 		t.Fatalf("paste did not clear the clipboard: %v %q", calls, srv.State().Clipboard)
 	}
 	v := ws.View(w)

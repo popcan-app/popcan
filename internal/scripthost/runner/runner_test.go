@@ -115,8 +115,8 @@ func TestHostileScripts(t *testing.T) {
 	}
 }
 
+// It runs alone: the check of files is limited by the clock.
 func TestLargeFilesStillWork(t *testing.T) {
-	t.Parallel()
 	h := runnertest.New(t)
 	limit := scripthost.DefaultLimits().MaxSourceBytes
 	build := func(head, line, tail string) string {
