@@ -43,7 +43,7 @@ var (
 	linkWords = set(`is are was ist lautet est es è é e это jest to är er on yra je η είναι هو 是 为 為 は です`)
 
 	numberLabels = set(`order orders invoice receipt tracking parcel package shipment delivery booking reservation ticket ref
-		reference case ending ends card visa mastercard amex account acct iban customer client member contract policy
+		reference case ending ends card visa mastercard amex account acct iban user customer client member contract policy
 		digits flight room gate apartment total amount sum paid balance call phone tel telephone text sms
 		confirmation article item sku model year postcode zip stop fax extension ext table seat train bus
 		заказ заказа заказу заказом заказе счёт счет счёта счета счету чек чека посылка посылки накладная накладной трек
@@ -63,6 +63,7 @@ var (
 	currencies  = set(`usd eur gbp rub uah kzt pln czk sek nok dkk chf try jpy cny krw inr brl mxn cad aud rs inr р руб рублей рубля рубль грн тенге тг zł zl kr kč tl lei ft euro euros dollars dollar pounds yen won`)
 	units       = set(`minutes minute min mins hours hour days day seconds sec points miles km kg pcs people users items words минут минуты мин часов часа дней баллов бонусов minuten stunden tage punkte minutos horas días puntos puntos minuti ore giorni punti jours heures points minut godzin dakika saat gün puan`)
 	moneyParts  = []string{"円", "元", "원", "块", "塊", "分", "秒", "天", "日", "年", "月", "분", "일", "년"}
+	targetWords = set(`to until till bis до`)
 	offerWords  = set(`off discount coupon promo promotion checkout sale voucher скидка скидку скидки скидкой rabatt gutschein remise réduction descuento desconto sconto zniżka indirim korting`)
 	shortenings = set(`no nr ref rs tel num ext art str acct тел руб ул д стр г n nº`)
 )

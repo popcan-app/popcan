@@ -60,6 +60,15 @@ func TestCodeInRealisticMessages(t *testing.T) {
 		{"stop line", "We sent the code by mail. Text STOP to 48213", ""},
 		{"customer number", "Log in with your customer number 48213", ""},
 
+		{"payment code at the end", "OTP for txn of INR 4500 on card ending 4242 is 739204", "739204"},
+		{"payment code after a price", "Your one-time PIN for payment of EUR 45.00 to Greenleaf with card *4242 is 7392", "7392"},
+		{"long sentence", "Here is the code you need to sign in to your Greenleaf account from a new device in Springfield: 739204", "739204"},
+		{"spaced stars", "Your code is ** 7392 **", "7392"},
+		{"ellipsis", "Your code is... 739204", "739204"},
+		{"where it was sent", "We sent a code to 5550142", ""},
+		{"until when", "Your code is valid until 1430", ""},
+		{"user number", "New password for user 48213912", ""},
+
 		{"ru order", "Заказ 48213 готов. Промокод 7777 на следующий заказ", ""},
 		{"ru card", "Вход в приложение. Карта *4242, баланс 4500 р", ""},
 		{"ru amount", "Покупка 4500 ₽, подтвердите в приложении", ""},
@@ -124,9 +133,26 @@ func TestSuspect(t *testing.T) {
 		{"The code is in the app, ticket Q7Z8X9Y1", "Q7Z8X9Y1"},
 		{"Your order 48213 is shipping today", ""},
 		{"Your code is in the app", ""},
+		{"Your code: #739204", "739204"},
+		{"Your booking code: 482139", "482139"},
+		{"The code went to a@b.example, or to a@b.co", ""},
+		{"Your code_739-204", "739 204"},
+		{"Your code expires on 2026-12-24", ""},
 	} {
 		if got := Suspect(c.in); got != c.want {
 			t.Errorf("Suspect(%q) = %q, want %q", c.in, got, c.want)
 		}
+	}
+}
+
+func TestCut(t *testing.T) {
+	t.Parallel()
+	for _, in := range []string{"a 739204 b", "a 739-204 b", "a 739 204 b", "a 739\u00a0204 b"} {
+		if got := Cut(in, "739 204", "<code 6>"); got != "a <code 6> b" {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+	if got := Cut("73920", "739204", "x"); got != "73920" {
+		t.Error(got)
 	}
 }

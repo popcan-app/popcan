@@ -6,9 +6,10 @@ import (
 )
 
 const (
-	nearTokens  = 10
-	aloneTokens = 60
-	labelTokens = 5
+	nearTokens    = 10
+	carriedTokens = 25
+	aloneTokens   = 60
+	labelTokens   = 5
 )
 
 type token struct {
@@ -41,24 +42,64 @@ func Code(text string) string {
 	return best
 }
 
-// Suspect finds what may be a code, for hiding it: Code, or else any number of its shape in a text that speaks of codes or
-// of signing in, whatever its label says.
+// Suspect finds what may be a code, for hiding it: Code, or else any number of its length in a text that speaks of codes or
+// of signing in, whatever stands around it.
 func Suspect(text string) string {
 	if code := Code(text); code != "" {
 		return code
 	}
-	_, ts := parse(text)
+	rs, ts := parse(text)
 	found, spoken := "", false
 	for _, t := range ts {
-		spoken = spoken || t.noun || t.act
-		if found == "" && !year(t.code) {
-			found = t.code
+		spoken = spoken || t.noun || t.act || otherCodes[t.low] || isCode(t.low, "", "")
+		code := t.code
+		if code == "" && t.number && digitsOnly(t.text) {
+			code = strings.NewReplacer("-", " ", "\u00a0", " ").Replace(string(rs[t.start:t.end]))
+			if d := strings.ReplaceAll(code, " ", ""); len(d) < 4 || len(d) > 8 || !digitsOnly(d) {
+				continue
+			}
+		}
+		if found == "" && !year(strings.SplitN(code, " ", 2)[0]) {
+			found = code
 		}
 	}
 	if !spoken {
 		return ""
 	}
 	return found
+}
+
+// Cut puts with in place of a code wherever it stands in the text, however its digits are grouped.
+func Cut(text, code, with string) string {
+	want := []rune(strings.NewReplacer(" ", "", "-", "").Replace(code))
+	if len(want) == 0 {
+		return text
+	}
+	rs := []rune(text)
+	var b strings.Builder
+	for i := 0; i < len(rs); {
+		if end := codeEnd(rs, i, want); end > i {
+			b.WriteString(with)
+			i = end
+			continue
+		}
+		b.WriteRune(rs[i])
+		i++
+	}
+	return b.String()
+}
+
+func codeEnd(rs []rune, i int, want []rune) int {
+	for n, w := range want {
+		if n > 0 && i < len(rs) && (rs[i] == ' ' || rs[i] == '-' || rs[i] == '\u00a0') {
+			i++
+		}
+		if i >= len(rs) || rs[i] != w {
+			return -1
+		}
+		i++
+	}
+	return i
 }
 
 func parse(text string) ([]rune, []token) {
@@ -78,14 +119,20 @@ func costOf(rs []rune, ts []token, i int) (int, bool) {
 	if !t.alnum && year(t.code) && !follows(rs, ts, i) {
 		return 0, false
 	}
+	if i > 0 && ts[i-1].line == t.line && targetWords[ts[i-1].low] && !colon(rs, ts, i) {
+		return 0, false
+	}
 	base := 0
 	if t.alnum {
 		base = 100
 	}
 	carried := i > 0 && !ts[i-1].number && ts[i-1].sentence == t.sentence && (carryWords[ts[i-1].low] || linkWords[ts[i-1].low]) || colon(rs, ts, i)
 	reach := nearTokens
-	if alone {
+	switch {
+	case alone:
 		reach = aloneTokens
+	case carried:
+		reach = carriedTokens
 	}
 	act := -1
 	for j := i - 1; j >= 0 && i-j <= reach; j-- {
@@ -285,6 +332,9 @@ func tokens(rs []rune) []token {
 				sentence++
 				clause++
 			case strings.ContainsRune(".!?", r) && (i+1 == len(rs) || isSpace(rs[i+1])):
+				if i > 0 && rs[i-1] == '.' {
+					break
+				}
 				if r != '.' || len(out) == 0 || out[len(out)-1].end != i || !shortenings[out[len(out)-1].low] {
 					sentence++
 					clause++
@@ -382,7 +432,7 @@ func free(rs []rune, start, end int) bool {
 	case r == '-':
 		return start == 1 || !isWord(rs[start-2]) || prefix(rs, start-1)
 	}
-	return !masked(rs, start, end)
+	return end-start > 4 || !masked(rs, start, end)
 }
 
 func prefix(rs []rune, dash int) bool {
@@ -401,10 +451,13 @@ func masked(rs []rune, start, end int) bool {
 	if i < 0 || !strings.ContainsRune("*•·●∙…", rs[i]) {
 		return false
 	}
-	near := i == start-1
-	if near && rs[i] == '*' && end < len(rs) && rs[end] == '*' {
+	for end < len(rs) && rs[end] == ' ' {
+		end++
+	}
+	if end < len(rs) && rs[end] == rs[i] {
 		return false
 	}
+	near := i == start-1
 	return near || i > 0 && rs[i-1] == rs[i]
 }
 
