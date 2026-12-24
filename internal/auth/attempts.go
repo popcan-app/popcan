@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"net/netip"
 	"sync"
 	"time"
 )
@@ -9,6 +10,8 @@ import (
 const (
 	failWindow  = 10 * time.Minute
 	maxFailures = 20
+	// maxWideFailures bounds an IPv6 /56, which one ordinary connection may hold.
+	maxWideFailures = 60
 	// maxAttempts bounds guessing from many addresses at once, and the memory it takes.
 	maxAttempts = 200
 	// maxHashing is how many password hashes, 64 MiB each, are made at once.
@@ -17,6 +20,7 @@ const (
 
 type attempt struct {
 	visitor string
+	wide    string
 	at      time.Time
 }
 
@@ -26,10 +30,19 @@ type attempts struct {
 	list []*attempt
 }
 
+// wider is the /56 around a visitor named by a longer IPv6 prefix, and empty for anybody else.
+func wider(visitor string) string {
+	p, err := netip.ParsePrefix(visitor)
+	if err != nil || !p.Addr().Is6() || p.Bits() < 56 {
+		return ""
+	}
+	return netip.PrefixFrom(p.Addr(), 56).Masked().String()
+}
+
 func (a *attempts) add(visitor string, now time.Time) (forget func(), ok bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	cut, own := now.Add(-failWindow), 0
+	cut, wide, own, near := now.Add(-failWindow), wider(visitor), 0, 0
 	kept := make([]*attempt, 0, len(a.list)+1)
 	for _, t := range a.list {
 		if t.at.After(cut) {
@@ -37,13 +50,16 @@ func (a *attempts) add(visitor string, now time.Time) (forget func(), ok bool) {
 			if t.visitor == visitor {
 				own++
 			}
+			if wide != "" && t.wide == wide {
+				near++
+			}
 		}
 	}
 	a.list = kept
-	if own >= maxFailures || len(kept) >= maxAttempts {
+	if own >= maxFailures || near >= maxWideFailures || len(kept) >= maxAttempts {
 		return nil, false
 	}
-	t := &attempt{visitor: visitor, at: now}
+	t := &attempt{visitor: visitor, wide: wide, at: now}
 	a.list = append(a.list, t)
 	return func() { a.drop(t) }, true
 }

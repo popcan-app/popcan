@@ -234,7 +234,7 @@ func Register(s *api.Server, a *auth.Service) {
 			if p, _ := api.PrincipalFrom(ctx); p.Kind != "owner" {
 				return nil, huma.Error403Forbidden("owner only")
 			}
-			return &struct{}{}, api.Err(a.ChangePassword(ctx, in.Body.Current, in.Body.Next))
+			return &struct{}{}, api.Err(a.ChangePassword(ctx, api.RequestFrom(ctx).Visitor, in.Body.Current, in.Body.Next))
 		})
 
 	api.Register(s, huma.Operation{OperationID: "passkeys-list", Method: http.MethodGet, Path: "/api/v1/session/passkeys", Summary: "List passkeys", Tags: []string{tag}},

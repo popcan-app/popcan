@@ -115,9 +115,11 @@ type Service struct {
 	policy Policy
 
 	passwords attempts
-	hashing   chan struct{}
-	hash      func(password string) (string, error)
-	check     func(encoded, password string) bool
+	// changes are counted apart, so that strangers at the sign-in cannot keep the owner from changing the password.
+	changes attempts
+	hashing chan struct{}
+	hash    func(password string) (string, error)
+	check   func(encoded, password string) bool
 
 	// changing keeps a sign-in or a change that checked an old password from landing after a new one was set.
 	changing sync.Mutex
@@ -250,19 +252,26 @@ func (s *Service) Recover(ctx context.Context, token, password, ua string) (stri
 	return s.newSession(ctx, ua)
 }
 
-func (s *Service) ChangePassword(ctx context.Context, current, next string) error {
+// ChangePassword counts wrong current passwords like Login does.
+func (s *Service) ChangePassword(ctx context.Context, visitor, current, next string) error {
 	o, err := s.q.GetOwner(ctx)
 	if err != nil {
 		return ErrNoOwner
 	}
 	if o.PasswordHash.Valid && o.PasswordHash.String != "" {
+		forget, free := s.changes.add(visitor, s.now())
+		if !free {
+			return ErrRateLimited
+		}
 		ok, err := s.checkPassword(ctx, o.PasswordHash.String, current)
 		if err != nil {
+			forget()
 			return err
 		}
 		if !ok {
 			return ErrBadCredentials
 		}
+		forget()
 	}
 	hash, err := s.hashPassword(ctx, next)
 	if err != nil {

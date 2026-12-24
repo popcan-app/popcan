@@ -14,7 +14,7 @@ func TestAPasswordReplacedWhileItIsCheckedOpensNothing(t *testing.T) {
 	ctx := t.Context()
 	for name, try := range map[string]func(*Service) error{
 		"sign-in": func(s *Service) error { _, err := s.Login(ctx, stranger, good, ""); return err },
-		"change":  func(s *Service) error { return s.ChangePassword(ctx, good, "a stranger's password") },
+		"change":  func(s *Service) error { return s.ChangePassword(ctx, home, good, "a stranger's password") },
 	} {
 		s, _ := ownerSvc(t)
 		link, err := s.NewSetupToken(ctx, PurposeRecover, time.Hour)
