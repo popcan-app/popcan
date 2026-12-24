@@ -54,6 +54,10 @@ podman_runtime() {
 	fi
 }
 
+crun_under_apparmor() {
+	engine_is_podman && [ "$(podman_runtime)" = runc ] && [ "$(podman info --format '{{.Host.OCIRuntime.Name}}' 2>/dev/null)" = crun ]
+}
+
 write_podman_engine() {
 	mkdir -p "$1"
 	cat >"$1/popcan-engine.conf" <<CONF
@@ -260,6 +264,8 @@ head=65536
 now="$dir/kernel.log"
 earlier="$dir/kernel.previous.log"
 mkdir -p "$dir"
+exec 9>"$dir/lock"
+flock 9 2>/dev/null || true
 take() {
 	journalctl -q -k -b "$1" -o short-iso --cursor-file="$dir/cursor" >>"$2" 2>/dev/null || true
 	[ "$(wc -c <"$2")" -gt "$max" ] || return 0
@@ -536,7 +542,7 @@ mend_podman_debian() {
 		return
 	fi
 	apt_add catatonit || say "catatonit could not be installed; without it no container of an agent or a skill starts on Podman"
-	if [ "$(podman_runtime)" = runc ] && [ "$(podman info --format '{{.Host.OCIRuntime.Name}}' 2>/dev/null)" = crun ]; then
+	if crun_under_apparmor; then
 		say "this Podman runs crun while AppArmor is on, which can keep the processes of a container from being ended; install runc and set runtime = \"runc\" under [engine] in /etc/containers/containers.conf"
 	fi
 }
@@ -1133,6 +1139,14 @@ git_port() {
 	esac
 }
 
+# tls_port prints 1 when port 443 is to be published: POPCAN_TLS says so, or it is not set and the running server has it.
+tls_port() {
+	case "${POPCAN_TLS:-}" in
+	1) printf 1 ;;
+	"") ! docker inspect -f '{{range $p, $b := .HostConfig.PortBindings}}{{println $p}}{{end}}' "$NAME" 2>/dev/null | grep -qx 443/tcp || printf 1 ;;
+	esac
+}
+
 valid_ipv4() {
 	case "$1" in
 	""|127.*|0.*|169.254.*) return 1 ;;
@@ -1252,10 +1266,16 @@ start_server() {
 	publish="$1"
 	git="$2"
 	gid="$3"
+	tls="$4"
 	set -- -d --name "$NAME" --restart unless-stopped -p "$publish" \
 		--log-driver json-file --log-opt "max-size=$LOG_MAX_SIZE" --log-opt "max-file=$LOG_MAX_FILE" \
-		--cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m
-	if [ "${POPCAN_TLS:-0}" = 1 ]; then
+		--cap-drop ALL --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m
+	if crun_under_apparmor; then
+		say "the server runs without no-new-privileges, which under crun and AppArmor would keep it from ending its own processes; with runc it gets that too"
+	else
+		set -- "$@" --security-opt no-new-privileges
+	fi
+	if [ "$tls" = 1 ]; then
 		set -- "$@" -p 443:443
 		engine_is_podman && set -- "$@" --sysctl net.ipv4.ip_unprivileged_port_start=443
 	fi
@@ -1280,8 +1300,8 @@ check_data() {
 	[ -n "$(foreign_data | head -n 1)" ] || return 0
 	[ -f "$DATA/popcan.db" ] && [ ! -L "$DATA/popcan.db" ] ||
 		die "$DATA holds files the server (uid $UID_NONROOT) cannot write, such as $(foreign_data | head -n 1), and no popcan.db, so it may not be Popcan's: move them away or set POPCAN_DATA to another folder"
-	odd="$(foreign_data ! -type d -links +1 | head -n 1)"
-	[ -z "$odd" ] || die "$odd belongs to another user and has a second name elsewhere; the server (uid $UID_NONROOT) cannot write it: copy it or remove it, then run install.sh again"
+	odd="$(foreign_data ! -type d -links +1 -exec stat -c '%i %h' {} + | sort | uniq -c | awk '$1 != $3 { print $2; exit }')"
+	[ -z "$odd" ] || die "$(foreign_data -inum "$odd" | head -n 1) belongs to another user and has a second name outside $DATA; the server (uid $UID_NONROOT) cannot write it: copy it or remove it, then run install.sh again"
 }
 
 # repair_data runs while no server does, which could swap a folder for a link to one of the host's.
@@ -1290,6 +1310,25 @@ repair_data() {
 	[ "$n" != 0 ] || return 0
 	foreign_data -exec chown -h "$UID_NONROOT:$UID_NONROOT" {} + || die "could not give $DATA to the server's user (uid $UID_NONROOT)"
 	say "gave $n files in $DATA to the server's user (uid $UID_NONROOT), which could not write them"
+}
+
+# data_in_use also answers yes when the engine does not say. Podman's filter for volumes knows no folders of the host.
+data_in_use() {
+	command -v docker >/dev/null 2>&1 || return 1
+	ids="$(docker ps -q 2>/dev/null)" || return 0
+	[ -n "$ids" ] || return 1
+	mounts="$(printf '%s\n' "$ids" | xargs docker inspect -f '{{range .Mounts}}{{println .Source}}{{end}}' 2>/dev/null)" || return 0
+	printf '%s\n' "$mounts" | grep -qxF -e "${DATA%/}" -e "$(cd "$DATA" && pwd -P)"
+}
+
+mend_data() {
+	first="$(foreign_data | head -n 1)"
+	[ -n "$first" ] || return 0
+	if data_in_use; then
+		say "the server (uid $UID_NONROOT) cannot write $first and maybe more in $DATA: stop the server and run install.sh modules again, which mends that"
+		return
+	fi
+	repair_data
 }
 
 prepare_data() {
@@ -1315,6 +1354,7 @@ install() {
 	publish="$(publish_flag)"
 	git="$(git_port "${2:-}")"
 	gid="$(stat -Lc %g /var/run/docker.sock)"
+	tls="$(tls_port)"
 	say "pulling $IMAGE"
 	docker pull -q "$IMAGE" >/dev/null 2>&1 || docker image inspect "$IMAGE" >/dev/null 2>&1 || die "cannot pull $IMAGE"
 	if docker container inspect "$NAME" >/dev/null 2>&1; then
@@ -1322,7 +1362,7 @@ install() {
 		docker rm -f "$NAME" >/dev/null
 	fi
 	repair_data
-	start_server "$publish" "$git" "$gid"
+	start_server "$publish" "$git" "$gid" "$tls"
 	docker image prune -f >/dev/null 2>&1 || true
 	setup_link
 	docker exec "$NAME" popcan doctor || true
@@ -1387,6 +1427,7 @@ main() {
 	--git-port) install "$1" "${2:-}" ;;
 	modules)
 		prepare_data
+		mend_data
 		load_modules
 		;;
 	uninstall) uninstall "${2:-}" ;;

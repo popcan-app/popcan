@@ -6,6 +6,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"math/rand/v2"
 	"net"
 	"os"
@@ -13,6 +16,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -411,7 +415,7 @@ func TestServerLogCaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
-	if code, out := runWith(t, env, "", "start_server", "8080:8080", "", "999"); code != 0 {
+	if code, out := runWith(t, env, "", "start_server", "8080:8080", "", "999", ""); code != 0 {
 		t.Fatal(out)
 	}
 	got := "\n" + read(t, args)
@@ -435,12 +439,130 @@ func TestServerIsLockedDown(t *testing.T) {
 		}
 	}
 	const port = "\n--sysctl\nnet.ipv4.ip_unprivileged_port_start=443\n"
-	if got := serverArgs(t, "engine_is_podman() { true; }\nPOPCAN_TLS=1"); !strings.Contains(got, port) || !strings.Contains(got, "\n443:443\n") {
+	if got, _ := startedServer(t, "engine_is_podman() { true; }", "1"); !strings.Contains(got, port) || !strings.Contains(got, "\n443:443\n") {
 		t.Errorf("without NET_BIND_SERVICE the server cannot listen on 443 on Podman:%s", got)
 	}
-	if got := serverArgs(t, "engine_is_podman() { false; }\nPOPCAN_TLS=1"); strings.Contains(got, "--sysctl") {
+	if got, _ := startedServer(t, "engine_is_podman() { false; }", "1"); strings.Contains(got, "--sysctl") {
 		t.Errorf("Docker sets the sysctl itself:%s", got)
 	}
+}
+
+func TestTheServerCanEndItsOwnProcesses(t *testing.T) {
+	const flag = "\n--security-opt\nno-new-privileges\n"
+	for name, c := range map[string]struct {
+		engine, wants, runs string
+		flag                bool
+	}{
+		"Docker":                      {engine: "false", wants: "runc", runs: "crun", flag: true},
+		"Podman without AppArmor":     {engine: "true", wants: "crun", runs: "crun", flag: true},
+		"Podman with runc":            {engine: "true", wants: "runc", runs: "runc", flag: true},
+		"Podman, crun under AppArmor": {engine: "true", wants: "runc", runs: "crun"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, said := startedServer(t, "engine_is_podman() { "+c.engine+"; }\npodman_runtime() { echo "+c.wants+"; }\npodman() { echo "+c.runs+"; }", "")
+			if strings.Contains(got, flag) != c.flag || !strings.Contains(got, "\n--cap-drop\nALL\n") {
+				t.Error(got)
+			}
+			if (said == "") != c.flag || !c.flag && !strings.Contains(said, "no-new-privileges") {
+				t.Errorf("it says %q", said)
+			}
+		})
+	}
+}
+
+func TestAnUpgradeKeepsPort443(t *testing.T) {
+	bin := t.TempDir()
+	write(t, filepath.Join(bin, "docker"), "#!/bin/sh\n[ -n \"$PORTS\" ] || exit 1\nprintf '%s\\n' $PORTS\n")
+	if err := os.Chmod(filepath.Join(bin, "docker"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ set, ports, want string }{
+		{"", "", ""},
+		{"", "8080/tcp", ""},
+		{"", "8080/tcp 1443/tcp", ""},
+		{"", "443/tcp 8080/tcp", "1"},
+		{"1", "", "1"},
+		{"0", "443/tcp 8080/tcp", ""},
+	} {
+		env := append(os.Environ(), "POPCAN_TLS="+c.set, "PORTS="+c.ports, "PATH="+bin+":"+os.Getenv("PATH"))
+		if code, out := runWith(t, env, "", "tls_port"); code != 0 || out != c.want {
+			t.Errorf("POPCAN_TLS=%q with %q: %d %q, want %q", c.set, c.ports, code, out, c.want)
+		}
+	}
+	body := function(t, "install")
+	if ask, rm := strings.Index(body, `"$(tls_port)"`), strings.Index(body, `docker rm -f "$NAME"`); ask < 0 || ask > rm {
+		t.Fatal("the old server must be asked before it is removed", ask, rm)
+	}
+}
+
+func function(t *testing.T, name string) string {
+	t.Helper()
+	_, body, ok := strings.Cut(read(t, "install.sh"), "\n"+name+"() {\n")
+	if !ok {
+		t.Fatal("no function " + name)
+	}
+	body, _, _ = strings.Cut(body, "\n}\n")
+	return body
+}
+
+func TestModulesMendsDataWhileNoServerRuns(t *testing.T) {
+	bin := t.TempDir()
+	for tool, script := range map[string]string{
+		"chown": `echo "CHOWN $*"`,
+		"docker": `case "$SERVER:$1" in
+down:*) exit 1 ;;
+:*) ;;
+*:ps) echo c0ffee ;;
+*:inspect) printf '/etc/hosts\n%s\n\n' "$SERVER" ;;
+esac`,
+	} {
+		write(t, filepath.Join(bin, tool), "#!/bin/sh\n"+script+"\n")
+		if err := os.Chmod(filepath.Join(bin, tool), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const root = "id() { echo 0; }\nload_modules() { :; }\n"
+	for _, c := range []struct {
+		name, server string
+		mends        bool
+	}{
+		{"no container", "", true},
+		{"a server on this folder", "data", false},
+		{"a server on the folder behind a link", "real", false},
+		{"a server on another folder", "/srv/other", true},
+		{"an engine that does not answer", "down", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			env, dir := dataFolder(t, "popcan.db")
+			server := c.server
+			switch server {
+			case "data":
+				server = dir
+			case "real":
+				real, err := filepath.EvalSymlinks(dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				link := filepath.Join(t.TempDir(), "link")
+				if err := os.Symlink(real, link); err != nil {
+					t.Fatal(err)
+				}
+				env, server = append(env, "POPCAN_DATA="+link), real
+			}
+			env = append(env, "SERVER="+server, "PATH="+bin+":"+os.Getenv("PATH"))
+			code, out := runWith(t, env, root, "main", "modules")
+			if code != 0 || strings.Contains(out, "CHOWN -h") != c.mends || strings.Contains(out, "stop the server") == c.mends {
+				t.Fatal(code, out)
+			}
+		})
+	}
+	t.Run("nothing to mend", func(t *testing.T) {
+		env, _ := dataFolder(t, "popcan.db")
+		env = append(env, "SERVER=down", "PATH="+bin+":"+os.Getenv("PATH"))
+		if code, out := runWith(t, env, mine+root, "main", "modules"); code != 0 || strings.Contains(out, "stop the server") {
+			t.Fatal(code, out)
+		}
+	})
 }
 
 func TestDockerfileKeepsSQLiteOffTheSmallTmp(t *testing.T) {
@@ -472,6 +594,12 @@ func TestDataOfAnotherUser(t *testing.T) {
 	write(t, filepath.Join(bin, "chown"), "#!/bin/sh\necho \"CHOWN $*\"\n")
 	if err := os.Chmod(filepath.Join(bin, "chown"), 0o755); err != nil {
 		t.Fatal(err)
+	}
+	if runtime.GOOS == "darwin" {
+		write(t, filepath.Join(bin, "stat"), "#!/bin/sh\nshift 2\nexec /usr/bin/stat -f '%i %l' \"$@\"\n")
+		if err := os.Chmod(filepath.Join(bin, "stat"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	chown := "PATH='" + bin + "':\"$PATH\"\n"
 	t.Run("a new folder", func(t *testing.T) {
@@ -535,16 +663,28 @@ func TestDataOfAnotherUser(t *testing.T) {
 		if err := os.Link(outside, filepath.Join(dir, "twin")); err != nil {
 			t.Skip(err)
 		}
-		if code, out := runWith(t, env, chown, "prepare_data"); code != 1 || !strings.Contains(out, "twin") || strings.Contains(out, "CHOWN") {
+		if err := os.Link(filepath.Join(dir, "twin"), filepath.Join(dir, "triplet")); err != nil {
+			t.Fatal(err)
+		}
+		if code, out := runWith(t, env, chown, "prepare_data"); code != 1 || !strings.Contains(out, "/t") || !strings.Contains(out, "outside") || strings.Contains(out, "CHOWN") {
+			t.Fatal(code, out)
+		}
+	})
+	t.Run("two names of one file, both in the folder", func(t *testing.T) {
+		env, dir := dataFolder(t, "popcan.db", "files/a", "files/b")
+		for old, name := range map[string]string{"files/a": "same\nname", "files/b": "files/c"} {
+			if err := os.Link(filepath.Join(dir, old), filepath.Join(dir, name)); err != nil {
+				t.Skip(err)
+			}
+		}
+		if code, out := runWith(t, env, chown, "prepare_data"); code != 0 {
 			t.Fatal(code, out)
 		}
 	})
 }
 
 func TestDataIsRepairedWhileNoServerRuns(t *testing.T) {
-	src := read(t, "install.sh")
-	_, body, _ := strings.Cut(src, "\ninstall() {\n")
-	body, _, _ = strings.Cut(body, "\n}\n")
+	body := function(t, "install")
 	rm, repair, start := strings.Index(body, `docker rm -f "$NAME"`), strings.Index(body, "repair_data"), strings.Index(body, "start_server ")
 	if rm < 0 || repair < rm || start < repair {
 		t.Fatal("repair_data must come after the old server is gone and before the new one starts", rm, repair, start)
@@ -553,17 +693,24 @@ func TestDataIsRepairedWhileNoServerRuns(t *testing.T) {
 
 func serverArgs(t *testing.T, prelude string) string {
 	t.Helper()
+	got, _ := startedServer(t, prelude, "")
+	return got
+}
+
+func startedServer(t *testing.T, prelude, tls string) (args, said string) {
+	t.Helper()
 	dir := t.TempDir()
-	args := filepath.Join(dir, "args")
-	write(t, filepath.Join(dir, "bin", "docker"), "#!/bin/sh\n[ \"$1\" = run ] && printf '%s\\n' \"$@\" >\""+args+"\"\nexit 0\n")
+	file := filepath.Join(dir, "args")
+	write(t, filepath.Join(dir, "bin", "docker"), "#!/bin/sh\n[ \"$1\" = run ] && printf '%s\\n' \"$@\" >\""+file+"\"\nexit 0\n")
 	if err := os.Chmod(filepath.Join(dir, "bin", "docker"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	env := append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
-	if code, out := runWith(t, env, prelude, "start_server", "8080:8080", "", "999"); code != 0 {
+	code, out := runWith(t, env, prelude, "start_server", "8080:8080", "", "999", tls)
+	if code != 0 {
 		t.Fatal(out)
 	}
-	return "\n" + read(t, args)
+	return "\n" + read(t, file), out
 }
 
 func TestPodmanServerMountsTheRuntimeDirectory(t *testing.T) {
@@ -1048,6 +1195,41 @@ wc -c <"$f" | tr -d ' ' >"$cursor"
 	}
 	if st, err := os.Stat(now); err != nil || st.Mode().Perm() != 0o600 {
 		t.Fatal(st, err)
+	}
+}
+
+func TestTheKernelLogWaitsForAnotherRun(t *testing.T) {
+	if _, err := exec.LookPath("flock"); err != nil {
+		t.Skip("no flock")
+	}
+	dir := t.TempDir()
+	script, logs, bootID := filepath.Join(dir, "popcan-kernel-log"), filepath.Join(dir, "logs"), filepath.Join(dir, "boot_id")
+	if code, out := run(t, "write_kernel_log_script", script); code != 0 {
+		t.Fatal(out)
+	}
+	write(t, filepath.Join(dir, "bin", "journalctl"), "#!/bin/sh\nsleep 0.1\necho \"boot $4\"\n")
+	if err := os.Chmod(filepath.Join(dir, "bin", "journalctl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, bootID, "b-2\n")
+	write(t, filepath.Join(logs, "boot"), "a1\n")
+	write(t, filepath.Join(logs, "kernel.log"), "one starts\n")
+	var both []*exec.Cmd
+	for range 2 {
+		cmd := exec.Command(shell(t), script, logs, bootID)
+		cmd.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"))
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		both = append(both, cmd)
+	}
+	for _, cmd := range both {
+		if err := cmd.Wait(); err != nil {
+			t.Error(err)
+		}
+	}
+	if got := read(t, filepath.Join(logs, "kernel.previous.log")); got != "one starts\nboot a1\n" {
+		t.Fatalf("the boot before: %q", got)
 	}
 }
 
@@ -1579,5 +1761,84 @@ func TestRerunKeepsTheOwnersMemoryTuning(t *testing.T) {
 				t.Fatalf("%d %q, want %q", code, out, c.want)
 			}
 		})
+	}
+}
+
+func TestThePhoneListIsComplete(t *testing.T) {
+	calls, tests := map[string][]string{}, []string{}
+	for _, pattern := range []string{"../internal/app/it_*test.go", "../internal/devices/docker/it_*test.go"} {
+		files, err := filepath.Glob(pattern)
+		if err != nil || len(files) == 0 {
+			t.Fatal(pattern, err)
+		}
+		for _, name := range files {
+			f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range f.Decls {
+				fn, ok := d.(*ast.FuncDecl)
+				if !ok || fn.Recv != nil {
+					continue
+				}
+				if strings.HasPrefix(fn.Name.Name, "TestIT") {
+					tests = append(tests, fn.Name.Name)
+				}
+				ast.Inspect(fn, func(n ast.Node) bool {
+					if c, ok := n.(*ast.CallExpr); ok {
+						if id, ok := c.Fun.(*ast.Ident); ok {
+							calls[fn.Name.Name] = append(calls[fn.Name.Name], id.Name)
+						}
+					}
+					return true
+				})
+			}
+		}
+	}
+	var boots func(name string, seen map[string]bool) bool
+	boots = func(name string, seen map[string]bool) bool {
+		if name == "leaveNoPhone" || name == "itProvider" {
+			return true
+		}
+		if seen[name] {
+			return false
+		}
+		seen[name] = true
+		return slices.ContainsFunc(calls[name], func(c string) bool { return boots(c, seen) })
+	}
+	m := regexp.MustCompile(`(?m)^names='([A-Za-z ]+)'$`).FindStringSubmatch(read(t, "../scripts/it-phone.sh"))
+	if m == nil {
+		t.Fatal("scripts/it-phone.sh names no tests")
+	}
+	listed := strings.Fields(m[1])
+	for _, name := range tests {
+		if short := strings.TrimPrefix(name, "TestIT"); boots(name, map[string]bool{}) != slices.Contains(listed, short) {
+			t.Errorf("%s boots a phone: %v, in scripts/it-phone.sh: %v", name, !slices.Contains(listed, short), slices.Contains(listed, short))
+		}
+	}
+	for _, short := range listed {
+		if !slices.Contains(tests, "TestIT"+short) {
+			t.Errorf("scripts/it-phone.sh names TestIT%s, which is gone", short)
+		}
+	}
+}
+
+func TestPhoneRunNeedsEveryTestToPass(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "log")
+	for _, c := range []struct {
+		name, log string
+		code      int
+	}{
+		{"both passed", "--- PASS: TestITOne (1.00s)\n--- PASS: TestITTwo (1.00s)\n", 0},
+		{"one is gone", "--- PASS: TestITOne (1.00s)\n", 1},
+		{"one is skipped", "--- PASS: TestITOne (1.00s)\n--- SKIP: TestITTwo (1.00s)\n", 1},
+		{"one like it passed", "--- PASS: TestITOne (1.00s)\n--- PASS: TestITTwoMore (1.00s)\n", 1},
+	} {
+		write(t, log, c.log)
+		cmd := exec.Command("bash", "../scripts/it-phone.sh", "--passed", log, "One", "Two")
+		out, _ := cmd.CombinedOutput()
+		if cmd.ProcessState.ExitCode() != c.code {
+			t.Errorf("%s: %d %s", c.name, cmd.ProcessState.ExitCode(), out)
+		}
 	}
 }

@@ -60,19 +60,23 @@ The containers of a phone created before these caps keep their old log settings 
 `install.sh` starts the server with no capability (`--cap-drop ALL`), `no-new-privileges` and a read-only root. It can write to two places:
 
 - `/data`, the data directory. SQLite sorts and vacuums there too (`SQLITE_TMPDIR` in the image), since a large database does not fit in memory.
-- `/tmp`, a tmpfs of 64 MiB without `exec`: what a type check, a test of a skill or an OpenVPN tunnel needs for a moment.
+- `/tmp`, a tmpfs of 64 MiB without `exec`: what a type check or an OpenVPN tunnel needs for a moment. Databases and files of skills' tests, up to 80 MiB for one, go to `/data/tmp`.
 
 The engine's socket stays the one powerful thing it holds: whoever controls it controls the host. No option here changes that; it is what starting a phone needs.
 
-With `POPCAN_TLS=1` on Podman the container also gets `net.ipv4.ip_unprivileged_port_start=443`, because the server is no root and Podman, unlike Docker, does not let it listen on 443 otherwise. Running the installer again gives an existing server all of this. `scripts/image-smoke.sh` starts every built image the same way.
+With `POPCAN_TLS=1` on Podman the container also gets `net.ipv4.ip_unprivileged_port_start=443`, because the server is no root and Podman, unlike Docker, does not let it listen on 443 otherwise. Running the installer again gives an existing server all of this and keeps port 443 when the old container publishes it and `POPCAN_TLS` is not set; `POPCAN_TLS=0` closes it.
+
+One host goes without `no-new-privileges`: a Podman the installer did not set up that runs `crun` while AppArmor is on. There that option keeps the server from ending its own children, such as OpenVPN of a removed exit or a type check that takes too long (DECISIONS 248). The installer says so; with `runc` the next run adds it.
+
+`scripts/image-smoke.sh` starts every built image the same way.
 
 ## The data directory belongs to the server's user
 
-Before it changes anything, the installer looks for files in the data directory that the server's user (uid 65532) does not own, for example after a copy made as root. In a folder with a `popcan.db` it gives them to that user, after the old server is gone and before the new one starts, without following links. It stops, with the name of a file, when the folder has no `popcan.db`, which may mean a wrong `POPCAN_DATA`, or when such a file has a second name somewhere else on the disk. `binder-nodes` stays root's.
+Before it changes anything, the installer looks for files in the data directory that the server's user (uid 65532) does not own, for example after a copy made as root. In a folder with a `popcan.db` it gives them to that user, after the old server is gone and before the new one starts, without following links. It stops, with the name of a file, when the folder has no `popcan.db`, which may mean a wrong `POPCAN_DATA`, or when such a file has a second name outside the folder. `install.sh modules` mends the files too, unless a running container has the folder mounted or the engine does not answer: then it asks for the server to be stopped first. `binder-nodes` stays root's.
 
 ## The kernel's log outlives the journal's cap
 
-3 MiB of journal can be gone within hours, with it the reason of a crash. On hosts with systemd `popcan-kernel-log` copies what the kernel said to `/var/log/popcan/kernel.log`, at boot and every hour before the journal is cut, and at the next boot finishes that file from the journal and keeps it as `kernel.previous.log`. Each holds up to 256 KiB, the first 64 KiB of the boot and the newest rest. They count in the 2 MiB of `/var/log`, but `popcan-logs` never cuts them, so the arithmetic above does not change. After a sudden power cut the file ends with the last line the journal had written to the disk. Alpine has no journal; there the kernel writes to `/var/log/messages`.
+3 MiB of journal can be gone within hours, with it the reason of a crash. On hosts with systemd `popcan-kernel-log` copies what the kernel said to `/var/log/popcan/kernel.log`, at boot and every hour before the journal is cut, and at the next boot finishes that file from the journal and keeps it as `kernel.previous.log`. Each holds up to 256 KiB, the first 64 KiB of the boot and the newest rest. They count in the 2 MiB of `/var/log`, but `popcan-logs` never cuts them, so the arithmetic above does not change. Only one copy of the script works at a time (`flock`). After a sudden power cut the file ends with the last line the journal had written to the disk. Alpine has no journal; there the kernel writes to `/var/log/messages`.
 
 ## The Lima VM is small
 

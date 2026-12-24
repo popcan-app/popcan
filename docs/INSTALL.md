@@ -60,7 +60,7 @@ Two variables change where it puts things; everything else is set in the panel:
 
 These go to `/etc/popcan-memory.conf`, which `popcan-memory` reads at every boot; edit it and run `popcan-memory start` again (or reboot) to change them later. The same file holds `POPCAN_SWAPPINESS` (`auto`: 180 while zram is the only swap, 100 when a disk swap is on as well, the kernel's own value without zram; or a number) and `POPCAN_PAGE_CLUSTER` (`0`, read one page at a time from zram). Running the installer again writes the file anew from its own settings, but keeps the `POPCAN_SWAPPINESS` and `POPCAN_PAGE_CLUSTER` already there; a swappiness that is neither `auto` nor a number is reported by `popcan-memory` and taken as `auto`.
 
-`POPCAN_TLS=1` also publishes port 443 for the relay with DDNS. `POPCAN_IMAGE` picks another image (a version tag such as `ghcr.io/popcan-app/popcan:0.1.0`, or a local build); the default is `ghcr.io/popcan-app/popcan:latest`.
+`POPCAN_TLS=1` also publishes port 443 for the relay with DDNS. A later run without `POPCAN_TLS` keeps it, `POPCAN_TLS=0` closes it. `POPCAN_IMAGE` picks another image (a version tag such as `ghcr.io/popcan-app/popcan:0.1.0`, or a local build); the default is `ghcr.io/popcan-app/popcan:latest`.
 
 Open the printed link within 24 hours, choose your name and password, then start the phone in Apps › The phone. The first start takes a few minutes while the device image finishes downloading.
 
@@ -68,7 +68,7 @@ The panel speaks plain HTTP. Across the internet, either listen on `127.0.0.1:80
 
 ## Upgrade
 
-Run the installer again. It pulls the image, replaces the container and keeps the data directory; the server replaces the phone's sidecar with the new image on its next start, without touching Android. Only a phone that was made for another boot of the host, whose binder numbers have moved since, is started again with its data.
+Run the installer again, with the same `POPCAN_LISTEN` and `POPCAN_DATA` as the first time if you set them: it does not remember those. It pulls the image, replaces the container and keeps the data directory; the server replaces the phone's sidecar with the new image on its next start, without touching Android. Only a phone that was made for another boot of the host, whose binder numbers have moved since, is started again with its data.
 
 A server from before 2026-12-14 could run several devices. After the upgrade it runs one phone with the settings of the oldest device, but Android on it starts empty: the old containers (`popcan-<id>`) and their data volumes (`popcan-<id>-data`) stay on the host, running ones included, until you stop and remove them.
 
@@ -94,7 +94,7 @@ services:
       options: { max-size: 512k, max-file: "2" }
 ```
 
-First run `sudo sh install.sh modules` with the installer from above: it loads the kernel modules now and at every boot, makes the phone's binder devices where the kernel has no binderfs (Debian), and creates `/var/lib/popcan` for the server's user; it installs no engine and starts nothing. Without systemd, on a kernel without binderfs, run `/usr/local/sbin/popcan-binder` at every boot before the engine starts. Then `DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d` and `docker compose logs popcan` for the setup link.
+First run `sudo sh install.sh modules` with the installer from above: it loads the kernel modules now and at every boot, makes the phone's binder devices where the kernel has no binderfs (Debian), creates `/var/lib/popcan` for the server's user and, while no server runs, gives it files there that another user owns; it installs no engine and starts nothing. Without systemd, on a kernel without binderfs, run `/usr/local/sbin/popcan-binder` at every boot before the engine starts. Then `DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d` and `docker compose logs popcan` for the setup link.
 
 On Alpine with Podman set up by the installer or by `deploy/lima.yaml`, mount `/run/podman:/run/podman` instead of `/var/run/docker.sock:/var/run/docker.sock` and take the group from `/run/podman/podman.sock`. The symlink lives in `/run` and is recreated only after Podman has started the containers at boot, so a server that mounts it does not come back after a reboot ([deploy/README.md](../deploy/README.md)).
 

@@ -4,7 +4,8 @@
 # POPCAN_IT_SIDECAR_IMAGE and POPCAN_IT_PROBE_APK name them; the probe app builds on amd64 or with its emulation (qemu-user). Usage: scripts/it-phone.sh [pattern of tests]
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-phone='TestIT(Conformance|BootAndDrive|StartAfterTheBinderMajorMoved|DeviceScreens|RoutedApp|RunsQueueOnOneApp|CheckpointRepairAndResume|AgentProfilesTraffic)'
+names='Conformance BootAndDrive StartAfterTheBinderMajorMoved DeviceScreens RoutedApp RunsQueueOnOneApp CheckpointRepairAndResume AgentProfilesTraffic'
+phone="TestIT(${names// /|})"
 tests="${1:-^$phone\$}"
 device="${DEVICE_DIR:-../device}"
 export POPCAN_IT_OUTSIDE_ADDR="${POPCAN_IT_OUTSIDE_ADDR:-198.51.100.77}"
@@ -14,6 +15,19 @@ port_start=""
 
 fail() { echo "it-phone: $*" >&2; exit 1; }
 as_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
+
+passed() {
+	local log="$1" name
+	shift
+	for name; do
+		grep -q -- "^--- PASS: TestIT$name " "$log" || fail "TestIT$name did not run or did not pass"
+	done
+}
+if [ "${1:-}" = --passed ]; then
+	shift
+	passed "$@"
+	exit
+fi
 
 [ "$(uname -s)" = Linux ] || fail "run it on a Linux host: the tests reach the phone at its address on Docker's network"
 grep -qw binder /proc/devices /proc/misc || fail "no binder here; run: sudo sh deploy/install.sh modules"
@@ -58,5 +72,9 @@ status=0
 "${GO:-go}" test -tags 'it network' -count=1 -p 1 -v -timeout 60m -run "$tests" ./internal/devices/docker ./internal/app 2>&1 | tee "$work/log" || status=$?
 if grep -E -- "^--- SKIP: $phone " "$work/log"; then
 	fail "a test of the phone was skipped"
+fi
+if [ "$status" = 0 ] && [ $# = 0 ]; then
+	# shellcheck disable=SC2086
+	passed "$work/log" $names
 fi
 exit $status
