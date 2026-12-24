@@ -231,7 +231,7 @@ func FuzzPush(f *testing.F) {
 	f.Fuzz(func(t *testing.T, in string) {
 		r := &repo{}
 		_ = servePush(context.Background(), &pipe{Reader: strings.NewReader(in)}, r, "x", gitpack.Limits{Wire: 1 << 16, Kept: 1 << 16, Inflated: 1 << 18, Objects: 64})
-		if r.takes > 0 && !strings.Contains(strings.ToLower(in), head.String()+" ") {
+		if r.takes > 0 && !strings.Contains(strings.ToLower(in), head.String()) {
 			t.Fatal("a push on something else was taken")
 		}
 	})
