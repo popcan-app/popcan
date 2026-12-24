@@ -243,7 +243,7 @@ func (q *Queries) MailAccountList(ctx context.Context) ([]MailAccount, error) {
 }
 
 const mailAccountResetSync = `-- name: MailAccountResetSync :exec
-UPDATE mail_accounts SET uid_validity = 0, last_uid = 0, error = '', junk_at = 0 WHERE id = ?
+UPDATE mail_accounts SET uid_validity = 0, last_uid = 0, error = '', junk_at = MIN(junk_at, 0) WHERE id = ?
 `
 
 func (q *Queries) MailAccountResetSync(ctx context.Context, id string) error {

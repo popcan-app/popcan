@@ -7,7 +7,7 @@ UPDATE mail_accounts SET name = ?, address = ?, accent = ?, imap = ?, smtp = ?, 
 WHERE id = ?;
 
 -- name: MailAccountResetSync :exec
-UPDATE mail_accounts SET uid_validity = 0, last_uid = 0, error = '', junk_at = 0 WHERE id = ?;
+UPDATE mail_accounts SET uid_validity = 0, last_uid = 0, error = '', junk_at = MIN(junk_at, 0) WHERE id = ?;
 
 -- name: MailAccountSyncState :exec
 UPDATE mail_accounts SET error = ?, synced_at = ?, uid_validity = ?, last_uid = ? WHERE id = ?;

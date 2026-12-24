@@ -10,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/mailbox"
 	"github.com/popcan-app/popcan/internal/mailbox/mailboxtest"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 type lister func() ([]mailbox.Folder, error)
@@ -158,5 +159,22 @@ func TestWaitForAMail(t *testing.T) {
 	e.cfg.set(KeyAgentRead, ReadNothing)
 	if _, err := e.svc.WaitAs(ctx, MailFilter{}, time.Minute); !errors.Is(err, ErrForbidden) {
 		t.Fatal(err)
+	}
+}
+
+func TestJunkStaysOffOnAnotherServer(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	acc := imapAccount(t, e, mailbox.Server{Host: "imap.example.com", Port: 993})
+	for was, want := range map[int64]int64{junkOff: junkOff, 1700000000: 0} {
+		if err := e.st.Q.MailAccountSetJunk(ctx, db.MailAccountSetJunkParams{JunkAt: was, ID: acc.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.st.Q.MailAccountResetSync(ctx, acc.ID); err != nil {
+			t.Fatal(err)
+		}
+		if r, err := e.st.Q.MailAccountGet(ctx, acc.ID); err != nil || r.JunkAt != want {
+			t.Fatalf("%d became %d %v", was, r.JunkAt, err)
+		}
 	}
 }
