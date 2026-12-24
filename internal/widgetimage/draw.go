@@ -1,12 +1,9 @@
 package widgetimage
 
 import (
-	"bytes"
 	"context"
 	"image"
 	"image/color"
-	_ "image/jpeg" // stored pictures are PNG or JPEG
-	_ "image/png"
 	"math"
 	"strconv"
 
@@ -14,16 +11,15 @@ import (
 )
 
 const (
-	cardRadius   = 28
-	borderWidth  = 3
-	glassEdge    = 0.25
-	glassBlur    = 12
-	maxDepth     = 4
-	maxPhoto     = 20 << 20
-	maxAllPhotos = 40 << 20
+	cardRadius  = 28
+	borderWidth = 3
+	glassEdge   = 0.25
+	glassBlur   = 12
+	maxDepth    = 4
 )
 
-// Pictures reads a stored picture by its address in the widget, such as /media/<id>.
+// Pictures reads a stored picture by its address in the widget, such as /media/<id>. After an error the widget is drawn
+// without it and the drawing is not kept.
 type Pictures func(ctx context.Context, src string) ([]byte, error)
 
 type canvas struct {
@@ -34,6 +30,8 @@ type canvas struct {
 	mask   mask
 	photos Pictures
 	spent  int
+
+	partial bool
 }
 
 func hex(s string) color.NRGBA {
@@ -193,28 +191,6 @@ func (c *canvas) text(n node, clip image.Rectangle) {
 	}
 }
 
-func (c *canvas) load(src string) image.Image {
-	if c.photos == nil || src == "" {
-		return nil
-	}
-	data, err := c.photos(c.ctx, src)
-	if err != nil {
-		return nil
-	}
-	head, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || head.Width < 1 || head.Height < 1 || head.Width > maxPhoto/head.Height {
-		return nil
-	}
-	if c.spent += head.Width * head.Height; c.spent > maxAllPhotos {
-		return nil
-	}
-	img, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil
-	}
-	return img
-}
-
 // photo fills p's box with a picture, cut as object-fit: cover does around its focus, and shows it inside shape.
 func (c *canvas) photo(p picture, shape []polygon, clip image.Rectangle, dim float64) {
 	img := c.load(p.Src)
@@ -231,20 +207,7 @@ func (c *canvas) photo(p picture, shape []polygon, clip image.Rectangle, dim flo
 		ox, oy := p.X*c.k+w*p.FX/100, p.Y*c.k+h*p.FY/100
 		x, y, s = ox+(x-ox)*p.Zoom, oy+(y-oy)*p.Zoom, s*p.Zoom
 	}
-	part := image.Rect(
-		b.Min.X+int(math.Floor((float64(box.Min.X)-x)/s)), b.Min.Y+int(math.Floor((float64(box.Min.Y)-y)/s)),
-		b.Min.X+int(math.Ceil((float64(box.Max.X)-x)/s)), b.Min.Y+int(math.Ceil((float64(box.Max.Y)-y)/s)),
-	).Intersect(b)
-	if part.Empty() {
-		return
-	}
-	at := func(v, o float64, from int) int { return int(math.Round((v-float64(from))*s + o)) }
-	dst := image.Rect(
-		at(float64(part.Min.X), x, b.Min.X), at(float64(part.Min.Y), y, b.Min.Y),
-		at(float64(part.Max.X), x, b.Min.X), at(float64(part.Max.Y), y, b.Min.Y),
-	)
-	small := image.NewRGBA(box)
-	draw.CatmullRom.Scale(small, dst, img, part, draw.Src, nil)
+	small := resample(c.ctx, img, box, x, y, s, s)
 	if dim <= 0 || dim > 1 {
 		dim = 1
 	}

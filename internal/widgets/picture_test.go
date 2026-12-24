@@ -2,12 +2,15 @@ package widgets_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/png"
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -145,6 +148,108 @@ func TestAPictureShowsNoValueTheCallerMayNotRead(t *testing.T) {
 		t.Fatalf("%d: the key got the owner's picture", masked.StatusCode)
 	}
 	sizeOf(t, b)
+}
+
+func TestASnapshotDoesNotGiveAwayAHiddenValue(t *testing.T) {
+	code := regexp.MustCompile(`\b[0-9]{8}\b`)
+	type seen struct {
+		body, tag string
+		phone.Snapshot
+	}
+	read := func(title string) (key, owner seen) {
+		t.Helper()
+		svc, e := pictureService(t)
+		e.API.Hide(func(b []byte) []byte { return code.ReplaceAll(b, []byte("[secret]")) })
+		e.Start()
+		e.Owner()
+		if _, err := svc.Update(t.Context(), "skill:docs", "docs", &widgetdef.Face{
+			Title: title, Rows: []widgetdef.FaceRow{{Title: "Wallet", Action: "open:/wallet"}},
+			Buttons: []widgetdef.FaceButton{{Label: "Sort", Action: "docs#sort"}, {Label: "Inbox", Action: "open:/inbox"}},
+		}, nil); err != nil {
+			t.Fatal(err)
+		}
+		one := func(token string) seen {
+			res, b := ask(t, e, http.MethodGet, "/api/v1/widgets/docs/render?platform=ios&size=s", bearer(token))
+			s, err := phone.Decode(b)
+			if err != nil || res.StatusCode != http.StatusOK || res.Header.Get("ETag") == "" {
+				t.Fatalf("%d %v %s", res.StatusCode, err, b)
+			}
+			return seen{string(b), res.Header.Get("ETag"), s}
+		}
+		return one(makeKey(t, e, "docs")), one(e.Token)
+	}
+	a, ownA := read("Code 48213977")
+	b, ownB := read("Code 10293847")
+	if !strings.Contains(a.body, "[secret]") || a.body != b.body || a.tag != b.tag {
+		t.Errorf("two hidden values can be told apart:\n%s %s\n%s %s", a.tag, a.body, b.tag, b.body)
+	}
+	if ownA.tag == ownB.tag || ownA.Rev == ownB.Rev || strings.Contains(ownA.body, "[secret]") {
+		t.Error("the owner does not see that the value changed")
+	}
+	if len(a.Taps) != 3 || len(a.Links) != 2 || a.Links[0].ActionID != a.Taps["face.rows.0"] || a.Links[1].ActionID != a.Taps["face.buttons.1"] {
+		t.Errorf("a link has lost its place: %+v %+v", a.Taps, a.Links)
+	}
+	if other, _ := read("Another 10293847"); other.tag == b.tag || other.Rev == b.Rev {
+		t.Error("a change that can be seen has the same tag or rev")
+	}
+	if plain, own := read("Plain"); plain.body != own.body || plain.tag != own.tag {
+		t.Errorf("with nothing hidden the key reads something else:\n%s\n%s", plain.body, own.body)
+	}
+}
+
+func TestEveryAnswerToAKeyIsPrivate(t *testing.T) {
+	_, e := pictureService(t)
+	e.Start()
+	e.Owner()
+	key := makeKey(t, e, "docs")
+	check := func(path string, want int) {
+		t.Helper()
+		res, _ := ask(t, e, http.MethodGet, path, nil)
+		if res.StatusCode != want || !strings.HasPrefix(res.Header.Get("Cache-Control"), "private, no-") || res.Header.Get("Referrer-Policy") != "no-referrer" {
+			t.Errorf("%d, Cache-Control %q, Referrer-Policy %q", res.StatusCode, res.Header.Get("Cache-Control"), res.Header.Get("Referrer-Policy"))
+		}
+	}
+	const render = "/api/v1/widgets/docs/render?platform=ios&size=s"
+	check(pictureOfDocs+"&key=x", http.StatusUnauthorized)
+	check(render+"&key=x", http.StatusUnauthorized)
+	check(pictureOfDocs+"&scale=9&key="+key, http.StatusUnprocessableEntity)
+	for range 30 {
+		check(render+"&key="+key, http.StatusOK)
+	}
+	check(render+"&key="+key, http.StatusTooManyRequests)
+	check(pictureOfDocs+"&key="+key, http.StatusTooManyRequests)
+}
+
+func TestAPictureWithoutItsPhotoIsNotKept(t *testing.T) {
+	svc, e := pictureService(t)
+	const id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	if _, err := svc.Define(t.Context(), "skill:docs", "trip", def(t, `{"title":"Trip","face":{"title":"Trip","picture":{"kind":"photo","src":"asset:`+id+`","alt":"A lake"}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	var photo bytes.Buffer
+	if err := png.Encode(&photo, image.NewGray(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	fails := true
+	svc.SetPictures(widgetimage.New(func(context.Context, string) ([]byte, error) {
+		if fails {
+			return nil, errors.New("the disk is busy")
+		}
+		return photo.Bytes(), nil
+	}), e.Auth)
+	e.Start()
+	owner := bearer(e.Owner())
+	const path = "/api/v1/widgets/trip/render.png?platform=ios&size=s"
+	res, without := ask(t, e, http.MethodGet, path, owner)
+	if res.StatusCode != http.StatusOK || res.Header.Get("ETag") != "" || res.Header.Get("Cache-Control") != "private, no-store" {
+		t.Errorf("%d, ETag %q, %q", res.StatusCode, res.Header.Get("ETag"), res.Header.Get("Cache-Control"))
+	}
+	sizeOf(t, without)
+	fails = false
+	res, with := ask(t, e, http.MethodGet, path, owner)
+	if res.StatusCode != http.StatusOK || res.Header.Get("ETag") == "" || bytes.Equal(with, without) {
+		t.Errorf("%d, ETag %q, the same picture: %t", res.StatusCode, res.Header.Get("ETag"), bytes.Equal(with, without))
+	}
 }
 
 func TestAWidgetKeyOpensOnlyItsOwnWidget(t *testing.T) {

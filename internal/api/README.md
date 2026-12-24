@@ -8,7 +8,7 @@ The huma server every operation registers on, its OpenAPI document (`/api/openap
 - `RequestFrom(ctx)` gives the host, scheme and user agent a handler needs (passkey relying party, cookies).
 - `Observe(f)` sees every authenticated request that is not GET or HEAD after it ran: the principal, the operation id, the first path parameter and the status. It never sees bodies. The audit log subscribes here.
 
-`Keyed(op)` lets a request without a session or a token through to an operation that checks a key of its own (a widget's picture, DECISIONS 241) and must answer 401 itself when it is not good. A caller that did sign in is checked as everywhere.
+`Keyed(op)` lets a request without a session or a token through to an operation that checks a key of its own (a widget's picture, DECISIONS 241) and must answer 401 itself when it is not good. A caller that did sign in is checked as everywhere. Every answer of such an operation, a refusal too, starts out as `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`; the handler may set its own.
 
 `Server.Hide` is applied to every JSON answer that does not go to the owner's own session: it takes out secrets Popcan typed on the phone (DECISIONS 138). `Masked` does the same for data that leaves in another form, before it is drawn.
 

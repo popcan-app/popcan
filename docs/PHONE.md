@@ -40,6 +40,10 @@ a new token may live (Settings, Access). A key may ask 30 times at once and then
   `s` for `m`); one drawn only wide (`w`) is `422`.
 - `frame` is the box of that size on that platform, from the kit's `facePlatforms`.
 - `rev` is the first 8 bytes of the SHA-256 of the tree in hex: it changes exactly when the tree does.
+- Where a value Popcan typed on the phone is hidden from the caller (anyone but the owner's session), `rev` and the
+  `ETag` are made of the tree with the value hidden, so they do not change with it, and the ids in `taps` and `links`
+  are only numbered (`hidden1`): they still say which place opens which link, and nobody but the owner's session
+  presses them.
 - `ttl` is 1800 seconds, or 900 for a widget a view draws with the clock or the weather (the shortest period Android
   runs background work at).
 - `taps` names the action id of everything that can be pressed, by its place in the tree, as `home-widgets` does:
@@ -52,6 +56,8 @@ a new token may live (Settings, Access). A key may ask 30 times at once and then
 (`widgets-picture`, `widgets.read`) is the same snapshot as a PNG of `frame` times `scale` pixels (`scale` is 2 and `theme`
 is light when absent). An Android picture has round corners, an iPhone one is square. A picture has no presses.
 `Cache-Control` is `private, no-cache`. When too many pictures are being drawn the answer is `503` with `Retry-After`.
+A picture that lacks a photo the server could not read is `private, no-store` without an `ETag`, so the next request
+draws it again.
 
 ## Learning of a change
 

@@ -13,12 +13,17 @@ import (
 	"image/color"
 	"image/png"
 	"maps"
+	"math"
+	"math/rand/v2"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/image/draw"
 
 	"github.com/popcan-app/popcan/internal/widgetdef"
 )
@@ -162,7 +167,7 @@ func TestEverySampleIsDrawnInItsOwnFrame(t *testing.T) {
 		for frame, want := range frames {
 			platform, size, _ := strings.Cut(frame, " ")
 			data, err := r.PNG(t.Context(), Request{Widget: w, Platform: platform, Size: size, Theme: "light", Scale: 1, Now: at})
-			if err != nil {
+			if err != nil && !errors.Is(err, ErrPartial) {
 				t.Fatalf("%s %s: %v", name, frame, err)
 			}
 			if got := decode(t, data).Bounds().Size(); got != want {
@@ -201,6 +206,77 @@ func TestColoursAndCorners(t *testing.T) {
 	photo, dark := rgb(get("photo", "ios", "light", 1), 170, 100), rgb(get("photo", "ios", "dark", 1), 170, 100)
 	if photo != "#c86432/255" || dark != "#a45229/255" {
 		t.Errorf("a photo is %s by day and %s at night", photo, dark)
+	}
+}
+
+func TestALargePhotoTakesLittleMoreThanItself(t *testing.T) {
+	const side, most = 4096, 80 << 20
+	var photo bytes.Buffer
+	if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&photo, image.NewNRGBA(image.Rect(0, 0, side, side))); err != nil {
+		t.Fatal(err)
+	}
+	data := photo.Bytes()
+	box := image.Rect(0, 0, 720, 720)
+	c := &canvas{ctx: t.Context(), img: image.NewRGBA(box), k: 2, photos: func(context.Context, string) ([]byte, error) { return data, nil }}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	c.photo(picture{Src: "a", FX: 50, FY: 50, W: 360, H: 360}, c.round(0, 0, 360, 360, 0), box, 0)
+	runtime.ReadMemStats(&after)
+	if got := after.TotalAlloc - before.TotalAlloc; got < 4*side*side || got > most {
+		t.Errorf("one photo allocates %d MiB", got>>20)
+	}
+	for _, c := range []struct {
+		image.Config
+		fits bool
+	}{
+		{image.Config{ColorModel: color.NRGBAModel, Width: side, Height: side}, true},
+		{image.Config{ColorModel: color.YCbCrModel, Width: side, Height: side}, true},
+		{image.Config{ColorModel: color.NRGBA64Model, Width: side, Height: side}, false},
+		{image.Config{ColorModel: color.RGBA64Model, Width: side, Height: side / 2}, true},
+		{image.Config{ColorModel: color.NRGBAModel, Width: side, Height: side + 1}, false},
+		{image.Config{ColorModel: color.GrayModel, Width: math.MaxInt, Height: math.MaxInt}, false},
+		{image.Config{ColorModel: color.GrayModel}, false},
+	} {
+		if fits := weight(c.Config) <= maxPhoto; fits != c.fits {
+			t.Errorf("%d by %d fits: %t", c.Width, c.Height, fits)
+		}
+	}
+}
+
+func TestAPhotoIsResampledAsTheLibraryDoes(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 211, 157))
+	rnd := rand.New(rand.NewPCG(1, 2))
+	for y := range 157 {
+		for x := range 211 {
+			src.SetNRGBA(x, y, color.NRGBA{R: uint8(x), G: uint8(y), B: uint8(rnd.IntN(256)), A: uint8(155 + rnd.IntN(101))})
+		}
+	}
+	for _, size := range []image.Point{{50, 40}, {211, 157}, {600, 450}, {7, 90}} {
+		whole := image.Rectangle{Max: size}
+		want := image.NewRGBA(whole)
+		draw.CatmullRom.Scale(want, whole, src, src.Rect, draw.Src, nil)
+		cut := image.Rect(size.X/4, size.Y/4, size.X, size.Y*3/4)
+		got := resample(t.Context(), src, cut, 0, 0, float64(size.X)/211, float64(size.Y)/157)
+		if got.Rect != cut {
+			t.Fatalf("%v", got.Rect)
+		}
+		for y := cut.Min.Y; y < cut.Max.Y; y++ {
+			for x := cut.Min.X; x < cut.Max.X; x++ {
+				a, b := got.RGBAAt(x, y), want.RGBAAt(x, y)
+				for _, d := range []int{int(a.R) - int(b.R), int(a.G) - int(b.G), int(a.B) - int(b.B), int(a.A) - int(b.A)} {
+					if d < -2 || d > 2 {
+						t.Fatalf("%v at %d,%d: %v, the library has %v", size, x, y, a, b)
+					}
+				}
+			}
+		}
+	}
+	if edge := resample(t.Context(), src, image.Rect(0, 0, 40, 40), 0.4, 0.4, 0.18, 0.18); edge.RGBAAt(0, 0).A == 0 || edge.RGBAAt(39, 0).A != 0 {
+		t.Error("the edge of a photo between two pixels is lost")
+	}
+	gap := resample(t.Context(), src, image.Rect(-10, 0, 300, 10), 0, 0, 1, 1)
+	if gap.RGBAAt(-5, 5).A != 0 || gap.RGBAAt(250, 5).A != 0 || gap.RGBAAt(100, 5).A == 0 {
+		t.Error("a photo is drawn outside itself")
 	}
 }
 
@@ -263,6 +339,28 @@ func TestPicturesAreKeptWithinBounds(t *testing.T) {
 	}
 	if r.bytes > maxKept || r.order.Len() > maxKeptCount || len(r.byTag) != r.order.Len() {
 		t.Fatalf("%d bytes in %d pictures", r.bytes, r.order.Len())
+	}
+}
+
+func TestAPictureWithoutAPhotoIsDrawnAgain(t *testing.T) {
+	good := picturesOf(t, color.White)
+	fails := true
+	r := New(func(ctx context.Context, src string) ([]byte, error) {
+		if fails {
+			return nil, errors.New("the disk is busy")
+		}
+		return good(ctx, src)
+	})
+	req := Request{Widget: drawn(t)["photo"], Platform: "ios", Size: "l", Theme: "light", Scale: 1, Now: at}
+	without, err := r.PNG(t.Context(), req)
+	if !errors.Is(err, ErrPartial) {
+		t.Fatal(err)
+	}
+	decode(t, without)
+	fails = false
+	with, err := r.PNG(t.Context(), req)
+	if err != nil || rgb(decode(t, with), 170, 100) != "#ffffff/255" {
+		t.Fatalf("the photo stays away: %v", err)
 	}
 }
 

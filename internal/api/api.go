@@ -192,6 +192,11 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 	c := huma.WithValue(ctx, requestKey, req)
 	op := ctx.Operation()
 	public := op != nil && op.Metadata["public"] == true
+	keyed := op != nil && op.Metadata["keyed"] == true
+	if keyed {
+		ctx.SetHeader("Cache-Control", "private, no-store")
+		ctx.SetHeader("Referrer-Policy", "no-referrer")
+	}
 	if token != "" {
 		if p, err := s.auth.Authenticate(c.Context(), token); err == nil {
 			if cookieAuth && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead && ctx.Header(CSRFHeader) != "1" {
@@ -218,7 +223,7 @@ func (s *Server) middleware(ctx huma.Context, next func(huma.Context)) {
 			return
 		}
 	}
-	if public || op != nil && op.Metadata["keyed"] == true {
+	if public || keyed {
 		next(c)
 		return
 	}
@@ -274,6 +279,7 @@ func Scoped(op huma.Operation, scope string) huma.Operation {
 
 // Keyed lets a request without a session or a token through to an operation that takes a key of its own. The operation
 // must refuse it when PrincipalFrom finds nobody and the key is not good; everyone else is checked as on any operation.
+// Every answer, a refusal too, is private and sends no referrer, since the key may be in the address.
 func Keyed(op huma.Operation) huma.Operation {
 	if op.Metadata == nil {
 		op.Metadata = map[string]any{}

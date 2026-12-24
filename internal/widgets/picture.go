@@ -2,8 +2,6 @@ package widgets
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -101,15 +99,6 @@ func tagged(header, tag string) bool {
 	})
 }
 
-func tagOf(v any) (string, error) {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(raw)
-	return `"` + hex.EncodeToString(sum[:12]) + `"`, nil
-}
-
 // SnapshotAsk is what a phone asks a snapshot or a picture with.
 type SnapshotAsk struct {
 	ID            string `path:"id" maxLength:"48"`
@@ -159,7 +148,7 @@ func keyOut(k auth.WidgetKey, key string) *keyAnswer {
 	return &keyAnswer{"no-store", WidgetKeyOut{Exists: true, Key: key, Created: k.Created, LastUsed: k.LastUsed, Lapses: k.Lapses}}
 }
 
-func (s *Service) snapshot(ctx context.Context, in *SnapshotAsk) (*snapshotAnswer, error) {
+func (s *Service) snapshot(ctx context.Context, masked func(context.Context, []byte) []byte, in *SnapshotAsk) (*snapshotAnswer, error) {
 	if err := s.opened(ctx, in.ID, in.Authorization, in.Key); err != nil {
 		return nil, err
 	}
@@ -167,7 +156,7 @@ func (s *Service) snapshot(ctx context.Context, in *SnapshotAsk) (*snapshotAnswe
 	if err != nil {
 		return nil, apiErr(err)
 	}
-	tag, err := tagOf(v)
+	v, tag, err := v.seenBy(func(b []byte) []byte { return masked(ctx, b) })
 	if err != nil {
 		return nil, api.Err(err)
 	}
@@ -204,6 +193,8 @@ func (s *Service) picture(ctx context.Context, masked func(context.Context, []by
 	}
 	out.Body, err = s.pictures.PNG(ctx, req)
 	switch {
+	case errors.Is(err, widgetimage.ErrPartial):
+		out.CacheControl, out.ETag = "private, no-store", ""
 	case errors.Is(err, widgetimage.ErrInvalid):
 		return nil, huma.Error422UnprocessableEntity("the widget cannot be drawn")
 	case errors.Is(err, widgetimage.ErrBusy), errors.Is(err, context.DeadlineExceeded):
@@ -224,7 +215,9 @@ func ownerOnly(ctx context.Context) error {
 func registerPictures(s *api.Server, svc *Service) {
 	tags := []string{"Widgets"}
 	api.Register(s, api.Keyed(api.Scoped(huma.Operation{OperationID: "widgets-render", Method: http.MethodGet, Path: "/api/v1/widgets/{id}/render", Summary: "A widget drawn for a phone's home screen in one size, with the links its presses open", Tags: tags}, "widgets.read")),
-		func(ctx context.Context, in *SnapshotAsk) (*snapshotAnswer, error) { return svc.snapshot(ctx, in) })
+		func(ctx context.Context, in *SnapshotAsk) (*snapshotAnswer, error) {
+			return svc.snapshot(ctx, s.Masked, in)
+		})
 	api.Register(s, api.Keyed(api.Scoped(huma.Operation{OperationID: "widgets-picture", Method: http.MethodGet, Path: "/api/v1/widgets/{id}/render.png", Summary: "A widget as a PNG for home-screen apps that show an address", Tags: tags}, "widgets.read")),
 		func(ctx context.Context, in *struct {
 			SnapshotAsk

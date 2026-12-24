@@ -1,11 +1,14 @@
 package widgets
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/popcan-app/contracts/phone"
@@ -91,10 +94,9 @@ func (s *Service) Render(ctx context.Context, id, platform, size string) (PhoneS
 	if len(raw) > phone.MaxTree {
 		return PhoneSnapshot{}, invalid("tree", "maxLength")
 	}
-	sum := sha256.Sum256(raw)
 	f, _ := phone.FrameOf(platform, v.Size)
 	out := PhoneSnapshot{
-		V: phone.Version, ID: w.ID, Rev: hex.EncodeToString(sum[:8]), Version: w.UpdatedAt, TTL: ttl, Platform: platform, Size: v.Size,
+		V: phone.Version, ID: w.ID, Rev: revOf(raw), Version: w.UpdatedAt, TTL: ttl, Platform: platform, Size: v.Size,
 		Frame: PhoneFrame(f), Tree: tree, Taps: widgetdef.TapIDs(tree), Links: s.phoneLinks(ctx, tree),
 	}
 	if len(out.Taps) > phone.MaxTaps {
@@ -109,6 +111,46 @@ func (s *Service) Render(ctx context.Context, id, platform, size string) (PhoneS
 		s.seen(slug, w.ID)
 	}
 	return out, nil
+}
+
+func revOf(tree []byte) string {
+	sum := sha256.Sum256(tree)
+	return hex.EncodeToString(sum[:8])
+}
+
+// seenBy is the snapshot for a caller some values are hidden from, and its tag. A hash of a hidden value would let the
+// caller guess it, so rev and the tag are made of what is left, and the ids of presses are only numbered: nobody but
+// the owner's session, which nothing is hidden from, can press them.
+func (p PhoneSnapshot) seenBy(hide func([]byte) []byte) (PhoneSnapshot, string, error) {
+	tree, err := json.Marshal(p.Tree)
+	if err != nil {
+		return PhoneSnapshot{}, "", err
+	}
+	if left := hide(tree); !bytes.Equal(left, tree) {
+		p.Rev = revOf(left)
+		ids := map[string]string{}
+		id := func(old string) string {
+			if ids[old] == "" {
+				ids[old] = "hidden" + strconv.Itoa(len(ids)+1)
+			}
+			return ids[old]
+		}
+		taps := make(map[string]string, len(p.Taps))
+		for _, at := range slices.Sorted(maps.Keys(p.Taps)) {
+			taps[at] = id(p.Taps[at])
+		}
+		links := slices.Clone(p.Links)
+		for i := range links {
+			links[i].ActionID = id(links[i].ActionID)
+		}
+		p.Taps, p.Links = taps, links
+	}
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return PhoneSnapshot{}, "", err
+	}
+	sum := sha256.Sum256(hide(raw))
+	return p, `"` + hex.EncodeToString(sum[:12]) + `"`, nil
 }
 
 // phoneSize is the widget in the size nearest the asked one, and how long a phone keeps it.

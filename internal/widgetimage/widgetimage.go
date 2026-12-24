@@ -34,6 +34,8 @@ const (
 var (
 	ErrInvalid = errors.New("widgetimage: the widget cannot be drawn")
 	ErrBusy    = errors.New("widgetimage: too many pictures are being drawn")
+	// ErrPartial comes with a picture that lacks a photo which could not be read: Tag does not name it.
+	ErrPartial = errors.New("widgetimage: a photo could not be read")
 )
 
 //go:embed scene.gen.js
@@ -147,7 +149,7 @@ func (r *Renderer) enter(ctx context.Context) error {
 	}
 }
 
-// PNG is the picture of a widget: from the kept ones, or drawn in its turn.
+// PNG is the picture of a widget: from the kept ones, or drawn in its turn. With ErrPartial there is a picture too.
 func (r *Renderer) PNG(ctx context.Context, req Request) ([]byte, error) {
 	if !req.valid() {
 		return nil, ErrInvalid
@@ -167,7 +169,7 @@ func (r *Renderer) PNG(ctx context.Context, req Request) ([]byte, error) {
 	}
 	data, err := r.draw(ctx, req)
 	if err != nil {
-		return nil, err
+		return data, err
 	}
 	r.keep(tag, data)
 	return data, nil
@@ -196,6 +198,9 @@ func (r *Renderer) draw(ctx context.Context, req Request) (data []byte, err erro
 	var out bytes.Buffer
 	if err := png.Encode(&out, c.img); err != nil {
 		return nil, err
+	}
+	if c.partial {
+		return out.Bytes(), ErrPartial
 	}
 	return out.Bytes(), nil
 }
