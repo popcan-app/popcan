@@ -16,7 +16,7 @@ func TestRulesThatNamedADeviceStayUsable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
-	s, err := New(ctx, st.Q, time.Now)
+	s, err := New(ctx, st, time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}

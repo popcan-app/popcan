@@ -109,21 +109,6 @@ func RuleErrors(r routing.Rules) []FieldError {
 	return out
 }
 
-type dnsKey struct{ day, domain string }
-
-type hourKey struct {
-	day  string
-	hour int
-}
-
-type hourAgg struct{ queries, blocked, ms int64 }
-
-type netKey struct{ day, exit string }
-
-type netAgg struct{ bytes, conns int64 }
-
-type ruleKey struct{ day, rule string }
-
 type DNSLogEntry struct {
 	ID      uint64    `json:"id"`
 	Package string    `json:"package"`
@@ -151,17 +136,12 @@ type plane struct {
 	declared map[string]bool
 	logs     []DNSLogEntry
 	seq      uint64
-	dns      map[dnsKey][2]int64
-	hours    map[hourKey]hourAgg
-	net      map[netKey]netAgg
-	rules    map[ruleKey]int64
 	pruned   string
+	counts
 }
 
 func newPlane() *plane {
-	return &plane{
-		dns: map[dnsKey][2]int64{}, hours: map[hourKey]hourAgg{}, net: map[netKey]netAgg{}, rules: map[ruleKey]int64{},
-	}
+	return &plane{counts: newCounts()}
 }
 
 func (p *plane) invalidate() {
@@ -725,85 +705,6 @@ func (s *Service) Add(device, exit string, n uint64) {
 		a.bytes += int64(min(n, 1<<53))
 		p.net[k] = a
 	}
-}
-
-func (s *Service) Flush(ctx context.Context) error {
-	p := s.np
-	p.flushMu.Lock()
-	defer p.flushMu.Unlock()
-	p.mu.Lock()
-	dns, hours, nets, rules := p.dns, p.hours, p.net, p.rules
-	p.dns, p.hours, p.net, p.rules = map[dnsKey][2]int64{}, map[hourKey]hourAgg{}, map[netKey]netAgg{}, map[ruleKey]int64{}
-	p.mu.Unlock()
-	var errs []error
-	keep := func(err error, back func()) {
-		if err == nil {
-			return
-		}
-		errs = append(errs, err)
-		p.mu.Lock()
-		back()
-		p.mu.Unlock()
-	}
-	keys := make([]dnsKey, 0, len(dns))
-	for k := range dns {
-		keys = append(keys, k)
-	}
-	slices.SortFunc(keys, func(a, b dnsKey) int {
-		return cmp.Or(cmp.Compare(a.day, b.day), cmp.Compare(a.domain, b.domain))
-	})
-	counts := map[string]int64{}
-	for _, k := range keys {
-		v := dns[k]
-		orig := k
-		requeue := func() {
-			w := p.dns[orig]
-			p.dns[orig] = [2]int64{w[0] + v[0], w[1] + v[1]}
-		}
-		if k.domain != OtherDomain {
-			has, err := s.q.HasDNSDomain(ctx, db.HasDNSDomainParams{Day: k.day, Device: fleet.PhoneID, Domain: k.domain})
-			if err == nil && has == 0 {
-				n, ok := counts[k.day]
-				if !ok {
-					n, err = s.q.CountDNSDomains(ctx, db.CountDNSDomainsParams{Day: k.day, Device: fleet.PhoneID})
-				}
-				if err == nil && n >= DNSDomainsPerDay-1 {
-					k.domain = OtherDomain
-				} else if err == nil {
-					counts[k.day] = n + 1
-				}
-			}
-			if err != nil {
-				keep(err, requeue)
-				continue
-			}
-		}
-		keep(s.q.AddDNSDaily(ctx, db.AddDNSDailyParams{Day: k.day, Device: fleet.PhoneID, Domain: k.domain, Queries: v[0], Blocked: v[1]}), requeue)
-	}
-	for k, v := range hours {
-		keep(s.q.AddDNSHourly(ctx, db.AddDNSHourlyParams{Day: k.day, Hour: int64(k.hour), Device: fleet.PhoneID, Queries: v.queries, Blocked: v.blocked, TotalMs: v.ms}), func() {
-			w := p.hours[k]
-			p.hours[k] = hourAgg{queries: w.queries + v.queries, blocked: w.blocked + v.blocked, ms: w.ms + v.ms}
-		})
-	}
-	for k, v := range nets {
-		keep(s.q.AddNetDaily(ctx, db.AddNetDailyParams{Day: k.day, Device: fleet.PhoneID, Exit: k.exit, Bytes: v.bytes, Connections: v.conns}), func() {
-			w := p.net[k]
-			p.net[k] = netAgg{bytes: w.bytes + v.bytes, conns: w.conns + v.conns}
-		})
-	}
-	for k, v := range rules {
-		keep(s.q.AddRuleHits(ctx, db.AddRuleHitsParams{Day: k.day, Rule: k.rule, Hits: v}), func() { p.rules[k] += v })
-	}
-	cut := s.now().In(s.loc(ctx)).AddDate(0, 0, -(StatsDays - 1)).Format(time.DateOnly)
-	p.mu.Lock()
-	prune := p.pruned != cut
-	p.pruned = cut
-	p.mu.Unlock()
-	if prune {
-		errs = append(errs, s.q.PruneDNSDaily(ctx, cut), s.q.PruneDNSHourly(ctx, cut), s.q.PruneNetDaily(ctx, cut), s.q.PruneRuleDaily(ctx, cut))
-	}
-	return errors.Join(errs...)
 }
 
 type DomainCount struct {

@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/secrets"
+	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/traffic"
 )
@@ -22,6 +23,7 @@ var (
 )
 
 type Service struct {
+	st   *store.Store
 	q    *db.Queries
 	now  func() time.Time
 	Pol  *traffic.Policies
@@ -48,11 +50,11 @@ type caTrust struct {
 	unsupported bool
 }
 
-func New(ctx context.Context, q *db.Queries, now func() time.Time) (*Service, error) {
+func New(ctx context.Context, st *store.Store, now func() time.Time) (*Service, error) {
 	pins := traffic.NewPinning(now)
-	s := &Service{q: q, now: now, Pins: pins, Pol: traffic.NewPolicies(now, pins), Ring: traffic.NewRing(traffic.RingSize), Replays: traffic.NewReplays(now), np: newPlane()}
+	s := &Service{st: st, q: st.Q, now: now, Pins: pins, Pol: traffic.NewPolicies(now, pins), Ring: traffic.NewRing(traffic.RingSize), Replays: traffic.NewReplays(now), np: newPlane()}
 	s.Pol.SetDefault(traffic.Always)
-	rows, err := q.ListTrafficPolicies(ctx)
+	rows, err := st.Q.ListTrafficPolicies(ctx)
 	if err != nil {
 		return nil, err
 	}

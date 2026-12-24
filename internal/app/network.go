@@ -10,7 +10,7 @@ import (
 )
 
 func (a *App) wireNetwork(ctx context.Context) error {
-	n, err := network.New(ctx, a.Store.Q, time.Now)
+	n, err := network.New(ctx, a.Store, time.Now)
 	if err != nil {
 		return err
 	}

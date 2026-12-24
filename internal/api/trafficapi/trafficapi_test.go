@@ -18,7 +18,7 @@ import (
 
 func TestTrafficAPI(t *testing.T) {
 	e := apitest.New(t)
-	n, err := network.New(context.Background(), e.Store.Q, time.Now)
+	n, err := network.New(context.Background(), e.Store, time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}

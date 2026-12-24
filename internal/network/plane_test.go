@@ -44,7 +44,7 @@ func newService(t *testing.T) (*Service, *clock) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	c := &clock{t: time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)}
-	s, err := New(ctx, st.Q, c.now)
+	s, err := New(ctx, st, c.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestEgressTokens(t *testing.T) {
 			t.Fatal("forged token accepted")
 		}
 	}
-	fresh, err := New(ctx, s.q, s.now)
+	fresh, err := New(ctx, s.st, s.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +385,7 @@ func TestFailedFlushKeepsCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(ctx, st.Q, func() time.Time { return time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC) })
+	s, err := New(ctx, st, func() time.Time { return time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC) })
 	if err != nil {
 		t.Fatal(err)
 	}

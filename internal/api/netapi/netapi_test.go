@@ -76,7 +76,7 @@ var thePool = map[*testing.T]*testPool{}
 func setup(t *testing.T, withPool bool) (*apitest.Env, *network.Service) {
 	t.Helper()
 	e := apitest.New(t)
-	n, err := network.New(context.Background(), e.Store.Q, time.Now)
+	n, err := network.New(context.Background(), e.Store, time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}

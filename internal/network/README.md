@@ -73,8 +73,8 @@ any other, and returned with its bodies.
 - `RecordFlow` counts connections per exit (`direct`, `block` or an exit id), bytes of direct flows, and rule hits
   (`rule_daily`); `Add` implements `exits.Meter` for bytes spliced through an exit (`net_daily`).
 - Counters are buffered in memory (at most 50000 keys of each kind; new keys beyond that are dropped, new domains go to
-  `(other)`) and written by `Flush`, which every read runs first. Flushes are serialized (the domain cap holds under
-  concurrent reads) and counts whose write failed go back into the buffer for the next flush. Days are in the zone
+  `(other)`) and written by `Flush` in one transaction, all or none, which every read runs first. Flushes are serialized (the domain cap holds under
+  concurrent reads) and counts of a failed flush go back into the buffer for the next flush. Days are in the zone
   `SetZone` gives (the server's), looked up once and again after `ZoneChanged`.
 - `SetRules` answers with today's hits; when reading them fails after the rules were saved it answers with empty hits
   rather than an error, so a client never retries a committed change with a stale version.

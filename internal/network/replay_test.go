@@ -24,7 +24,7 @@ func newReplayRig(t *testing.T) *replayRig {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	s, err := New(ctx, st.Q, time.Now)
+	s, err := New(ctx, st, time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}

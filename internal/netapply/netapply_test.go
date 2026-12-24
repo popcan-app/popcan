@@ -194,7 +194,7 @@ func newEnv(t *testing.T, features []string, uids []deviceapi.NetUID, av devicea
 	t.Cleanup(func() { _ = st.Close() })
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return now }
-	n, err := network.New(ctx, st.Q, clock)
+	n, err := network.New(ctx, st, clock)
 	if err != nil {
 		t.Fatal(err)
 	}

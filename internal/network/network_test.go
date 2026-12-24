@@ -20,7 +20,7 @@ func TestService(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
-	s, err := New(ctx, st.Q, time.Now)
+	s, err := New(ctx, st, time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,13 +70,13 @@ func TestService(t *testing.T) {
 	if s.Pol.Decide("com.example.shop", "h").Decrypt {
 		t.Fatal("lease end kept window")
 	}
-	s2, _ := New(ctx, st.Q, time.Now)
+	s2, _ := New(ctx, st, time.Now)
 	if s2.Pol.Get("com.example.shop").Mode != traffic.Task || s2.Pol.Get("com.example.shop@10").Mode != traffic.Never {
 		t.Fatal("policy not persisted")
 	}
 	_ = s.SetPolicy(ctx, traffic.AppPolicy{Package: "com.example.shop", Mode: traffic.Never})
 	_ = s.SetPolicy(ctx, traffic.AppPolicy{Package: "com.example.shop@10", Mode: traffic.Inherit})
-	s3, _ := New(ctx, st.Q, time.Now)
+	s3, _ := New(ctx, st, time.Now)
 	if l := slices.DeleteFunc(s3.Pol.List(), func(p traffic.AppPolicy) bool { return traffic.Private(p.Package) }); len(l) != 1 || l[0].Mode != traffic.Never || l[0].Consent {
 		t.Fatal("never not persisted", l)
 	}
@@ -86,7 +86,7 @@ func TestService(t *testing.T) {
 	if err := s.SetPolicy(ctx, traffic.AppPolicy{Package: "com.example.shop", Mode: traffic.Inherit}); err != nil {
 		t.Fatal(err)
 	}
-	s4, _ := New(ctx, st.Q, time.Now)
+	s4, _ := New(ctx, st, time.Now)
 	if got := s4.Pol.Get("com.example.shop"); !got.Default || got.Mode != traffic.Always || len(s4.Pol.List()) != len(deviceapi.BundledPackages) {
 		t.Fatalf("inherit: %+v", got)
 	}
@@ -102,7 +102,7 @@ func TestCaptureDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
-	s, err := New(ctx, st.Q, time.Now)
+	s, err := New(ctx, st, time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
