@@ -682,11 +682,20 @@ func (s *Service) Cancel(ctx context.Context, id string) (SkillRun, error) {
 		return r, nil
 	}
 	l.mu.Lock()
+	waiting := l.run.Status == StatusWaiting
 	if l.run.Status == StatusQueued || l.run.Status == StatusRunning {
 		l.run.Status = StatusCancelled
 		l.run.Error = "cancelled"
 	}
 	l.mu.Unlock()
+	if waiting {
+		select {
+		case <-l.done:
+			return s.Cancel(ctx, id)
+		case <-ctx.Done():
+			return SkillRun{}, ctx.Err()
+		}
+	}
 	l.cancel()
 	return l.snapshot(), nil
 }

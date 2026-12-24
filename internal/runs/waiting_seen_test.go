@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,8 +29,9 @@ func (b busyStorage) Call(ctx context.Context, _ skills.Caller, _ string, _ json
 	return nil, skills.ErrWaiting
 }
 
-func TestARunWaitsOnlyOnceItCanBeSettled(t *testing.T) {
-	t.Parallel()
+// aboutToWait is a run whose skill already waits for the owner while the only connection of the store is taken.
+func aboutToWait(t *testing.T) (*runs.Service, string, func()) {
+	t.Helper()
 	ctx := t.Context()
 	st, err := store.Open(ctx, ":memory:")
 	if err != nil {
@@ -47,20 +49,41 @@ func TestARunWaitsOnlyOnceItCanBeSettled(t *testing.T) {
 	before := st.DB.Stats().WaitCount
 	close(busy.on)
 	only := <-busy.held
+	free := sync.OnceFunc(func() { _ = only.Close() })
+	t.Cleanup(free)
 	for end := time.Now().Add(20 * time.Second); st.DB.Stats().WaitCount == before; time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("the run was not written")
 		}
 	}
-	got, err := svc.Get(ctx, r.ID)
-	_ = only.Close()
+	return svc, r.ID, free
+}
+
+func TestARunWaitsOnlyOnceItCanBeSettled(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	svc, id, free := aboutToWait(t)
+	got, err := svc.Get(ctx, id)
+	free()
 	if err != nil || got.Status != runs.StatusRunning || got.FinishedAt != 0 {
 		t.Fatalf("the run waits for an answer before it can take one: %s %v", got.Status, err)
 	}
-	if got, err := svc.Wait(ctx, r.ID, 20*time.Second); err != nil || got.Status != runs.StatusWaiting {
+	if got, err := svc.Wait(ctx, id, 20*time.Second); err != nil || got.Status != runs.StatusWaiting {
 		t.Fatal(got.Status, err)
 	}
-	if _, err := svc.Settle(ctx, r.ID, runs.StatusFailed, "no", ""); err != nil {
+	if _, err := svc.Settle(ctx, id, runs.StatusFailed, "no", ""); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestARunAboutToWaitIsCancelled(t *testing.T) {
+	t.Parallel()
+	svc, id, free := aboutToWait(t)
+	time.AfterFunc(50*time.Millisecond, free)
+	if got, err := svc.Cancel(t.Context(), id); err != nil || got.Status != runs.StatusCancelled {
+		t.Fatalf("cancelled: %s %v", got.Status, err)
+	}
+	if got, err := svc.Wait(t.Context(), id, 20*time.Second); err != nil || got.Status != runs.StatusCancelled {
+		t.Fatalf("later: %s %v", got.Status, err)
 	}
 }
