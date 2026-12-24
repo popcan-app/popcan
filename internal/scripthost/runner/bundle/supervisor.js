@@ -268,8 +268,8 @@ import { readdirSync, readFileSync } from "fs";
 var DEPTH = 64;
 function parseStatus(text) {
   let rows = new Map(text.split(`
-`).map((row) => [row.split(":", 1)[0], row])), field = (name) => Number(/^\w+:\s+(\d+)/.exec(rows.get(name) ?? "")?.[1] ?? 0);
-  return { parent: field("PPid"), bytes: field("VmRSS") * 1024 };
+`).map((row) => [row.split(":", 1)[0], row])), field = (name) => Number(/^\w+:\s+(\d+)/.exec(rows.get(name) ?? "")?.[1] ?? 0), zombie = /^State:\s+Z/.test(rows.get("State") ?? "");
+  return { parent: field("PPid"), bytes: field("VmRSS") * 1024, zombie };
 }
 function status(pid) {
   try {
@@ -280,15 +280,15 @@ function status(pid) {
 }
 function measureProcesses(pids) {
   if (process.platform === "linux")
-    return new Map(pids.map((pid) => [pid, status(pid)?.bytes ?? 0]));
+    return { bytes: new Map(pids.map((pid) => [pid, status(pid)?.bytes ?? 0])), strays: 0 };
   if (pids.length === 0)
-    return /* @__PURE__ */ new Map;
+    return { bytes: /* @__PURE__ */ new Map, strays: 0 };
   let rows = Bun.spawnSync(["/bin/ps", "-o", "pid=,rss=", "-p", pids.join(",")]).stdout.toString().trim().split(`
 `);
-  return new Map(rows.map((row) => {
+  return { bytes: new Map(rows.map((row) => {
     let [pid = 0, kib = 0] = row.trim().split(/\s+/).map(Number);
     return [pid, kib * 1024];
-  }));
+  })), strays: 0 };
 }
 function measureContainer(pids) {
   let all = /* @__PURE__ */ new Map;
@@ -297,18 +297,18 @@ function measureContainer(pids) {
     if (s)
       all.set(Number(name), s);
   }
-  let { out, orphans } = attribute(all, new Set(pids), /* @__PURE__ */ new Set([1, process.pid]));
+  let { out, orphans, strays } = attribute(all, new Set(pids), /* @__PURE__ */ new Set([1, process.pid]));
   for (let pid of orphans)
     try {
       process.kill(pid, "SIGKILL");
     } catch {
       continue;
     }
-  return out;
+  return { bytes: out, strays };
 }
 function attribute(all, sessions, roots) {
-  let out = new Map([...sessions].map((pid) => [pid, 0])), orphans = [];
-  for (let [pid, { bytes }] of all) {
+  let out = new Map([...sessions].map((pid) => [pid, 0])), orphans = [], strays = 0;
+  for (let [pid, { bytes, zombie }] of all) {
     if (roots.has(pid))
       continue;
     let at = pid;
@@ -316,10 +316,10 @@ function attribute(all, sessions, roots) {
       at = all.get(at)?.parent ?? 0;
     if (sessions.has(at))
       out.set(at, (out.get(at) ?? 0) + bytes);
-    else
-      orphans.push(pid);
+    else if (orphans.push(pid), !zombie)
+      strays++;
   }
-  return { out, orphans };
+  return { out, orphans, strays };
 }
 
 // src/seccomp.ts
@@ -391,20 +391,21 @@ function closeCalls() {
 // src/supervisor.ts
 import { chmodSync, mkdtempSync, readdirSync as readdirSync2, realpathSync, rmSync } from "fs";
 import { join as join2 } from "path";
-var MAX_UNREAD = 34603008, FRAME_COST = 1024, ENV = { BUN_JSC_useTailCalls: "0", DO_NOT_TRACK: "1", PATH: "" };
+var MAX_UNREAD = 34603008, FRAME_COST = 1024, QUIET_LOOKS = 20, ENV = { BUN_JSC_useTailCalls: "0", DO_NOT_TRACK: "1", PATH: "" };
 
 class Supervisor {
   #o;
   #sessions = /* @__PURE__ */ new Map;
   #timer;
+  #quiet = 0;
   constructor(o) {
-    this.#o = o, this.#timer = setInterval(() => this.#weigh(), o.everyMs);
+    this.#o = o;
   }
   get size() {
     return this.#sessions.size;
   }
   stop() {
-    clearInterval(this.#timer);
+    this.#rest();
     for (let s of this.#sessions.values())
       kill(s.child.pid), remove(s.dir);
   }
@@ -448,7 +449,7 @@ class Supervisor {
       await this.#end(id, "failed");
       return;
     }
-    this.#sessions.set(id, s), this.#relay(id, s);
+    this.#sessions.set(id, s), this.#quiet = 0, this.#timer ??= setInterval(() => this.#weigh(), this.#o.everyMs), this.#relay(id, s);
   }
   #spawn(timeZone, command) {
     let dir = realpathSync(mkdtempSync(join2(this.#o.dir, "run-"))), tz = /^[A-Za-z0-9_+/-]{0,64}$/.test(timeZone) ? timeZone : "";
@@ -486,8 +487,13 @@ class Supervisor {
     if (s)
       kill(s.child.pid);
   }
+  #rest() {
+    clearInterval(this.#timer), this.#timer = void 0;
+  }
   #weigh() {
-    let sessions = [...this.#sessions.values()], bytes = this.#o.measure(sessions.map((s) => s.child.pid));
+    let sessions = [...this.#sessions.values()], { bytes, strays } = this.#o.measure(sessions.map((s) => s.child.pid));
+    if (this.#quiet = sessions.length === 0 && strays === 0 ? this.#quiet + 1 : 0, this.#quiet >= QUIET_LOOKS)
+      this.#rest();
     for (let s of sessions) {
       if ((bytes.get(s.child.pid) ?? 0) <= this.#o.maxBytes)
         continue;
