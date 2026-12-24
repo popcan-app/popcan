@@ -3,7 +3,9 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -199,5 +201,63 @@ func TestAKeptAppStartsNoHook(t *testing.T) {
 	b.post(ctx, shopNotice("k2", "Order 8", "Words"), true)
 	if got := e.taken(task.ID); len(got) != 1 {
 		t.Fatalf("after the owner took it off the list: %v", got)
+	}
+}
+
+func TestACodeOfAKeptAppIsTheOwners(t *testing.T) {
+	e := newSignInEnv(t)
+	ctx := t.Context()
+	b := &bridge{a: e.a, now: time.Now}
+	if err := e.a.Settings.Set(ctx, "mail.agentCodes", "true"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.a.Settings.Set(ctx, "a11y.excludePackages", shopApp); err != nil {
+		t.Fatal(err)
+	}
+	b.post(ctx, shopNotice("k1", "Shop", "Your sign-in code is 381 204"), true)
+	if n, err := e.a.Store.Q.SignalCount(ctx); err != nil || n != 0 {
+		t.Fatalf("%d signals of a kept app, %v", n, err)
+	}
+	if s := e.get(e.fullToken("mail.read", "inbox.read"), "/api/v1/codes"); !strings.Contains(s, `"items"`) || strings.Contains(s, "204") {
+		t.Fatal("a token reads a code of a kept app, or no list at all")
+	}
+	if !strings.Contains(e.get(e.owner, "/api/v1/codes"), "204") {
+		t.Fatal("the owner lacks the code")
+	}
+}
+
+func TestATokenIsAnAgentAtTheAPIToo(t *testing.T) {
+	e := newSignInEnv(t)
+	token := e.fullToken("devices.read", "devices.write")
+	log := &callLog{}
+	tree := e.dev.Handler("ui.tree")
+	e.dev.Handle("ui.tree", func(c *deviceapitest.Call) (any, error) {
+		log.mu.Lock()
+		log.l = append(log.l, phoneCall{c.Method, c.As})
+		log.mu.Unlock()
+		return tree(c)
+	})
+	for _, tc := range []struct{ who, as string }{{token, "agent"}, {e.owner, ""}} {
+		log.take()
+		if code, _ := e.ask(tc.who, http.MethodGet, "/api/v1/device/ui", ""); code != http.StatusOK {
+			t.Fatalf("%d", code)
+		}
+		if l := log.take(); len(l) != 1 || l[0].as != tc.as {
+			t.Fatalf("got %v, want a call as %q", l, tc.as)
+		}
+	}
+	if err := e.a.Settings.Set(t.Context(), "a11y.excludePackages", shopApp); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"ui", "displays/0/screenshot", "displays/0/stream", "displays/0/video"} {
+		if code, _ := e.ask(token, http.MethodGet, "/api/v1/device/"+path, ""); code != http.StatusForbidden {
+			t.Errorf("%s for a token on a phone that cannot keep apps: %d", path, code)
+		}
+	}
+	if code, _ := e.ask(token, http.MethodGet, "/api/v1/apps-data/"+shopApp+"/download?db=data/databases/a.db", ""); code != http.StatusForbidden {
+		t.Errorf("a database of a kept app: %d", code)
+	}
+	if code, _ := e.ask(e.owner, http.MethodGet, "/api/v1/device/ui", ""); code != http.StatusOK {
+		t.Errorf("the owner: %d", code)
 	}
 }

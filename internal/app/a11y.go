@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/devicesapi"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -32,6 +33,7 @@ func (a *App) a11yOptions(o *devicesapi.Options) {
 	}
 	o.A11yOn = func(ctx context.Context) bool { return a.Settings.Get(ctx, "a11y.mode") == "on" }
 	o.Excluded = a.keptApps
+	o.As = a.phoneAs
 }
 
 func packageList(v string) []string {
@@ -65,6 +67,19 @@ type a11ySync struct {
 	mu   sync.Mutex
 	on   *deviceapi.Client
 	last string
+}
+
+// phoneAs marks the calls of anyone but the owner's own session as an agent's: a token is one, whichever door it uses.
+func (a *App) phoneAs(ctx context.Context, c *deviceapi.Client) (*deviceapi.Client, error) {
+	if p, _ := api.PrincipalFrom(ctx); p.Kind == "owner" {
+		return c, nil
+	}
+	if a.a11y != nil {
+		if err := a.a11y.kept(ctx, c); err != nil {
+			return nil, err
+		}
+	}
+	return c.ForAgent(), nil
 }
 
 func (a *App) keptApps(ctx context.Context) []string {

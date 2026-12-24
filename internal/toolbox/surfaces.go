@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -399,7 +400,7 @@ func inboxTools(d Deps) []Tool {
 				"cursor": str("next from the page before", 128),
 				"limit":  integer("At most this many; default 20", 1, maxListed),
 			}),
-			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
+			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					Filter string `json:"filter"`
 					Cursor string `json:"cursor"`
@@ -415,8 +416,15 @@ func inboxTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
+				var kept []string
+				if c.Kind != "owner" && d.KeptApps != nil {
+					kept = d.KeptApps(ctx)
+				}
 				out := make([]inboxView, 0, len(items))
 				for _, it := range items {
+					if slices.ContainsFunc(kept, func(p string) bool { return it.SenderKey == inbox.AppSenderKey(p) }) {
+						continue
+					}
 					out = append(out, inboxViewOf(it, d.zone()))
 				}
 				return jsonText(struct {

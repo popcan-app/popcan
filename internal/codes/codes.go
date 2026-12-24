@@ -59,6 +59,8 @@ type Access struct {
 	Mailboxes     []string
 	SMS           bool
 	Notifications bool
+	// Kept are the apps whose notifications an agent is not told of.
+	Kept []string
 }
 
 type Options struct {
@@ -164,6 +166,9 @@ func (s *Service) List(ctx context.Context, a Access) (CodeList, error) {
 		}
 	}
 	for _, c := range stored {
+		if a.Agent && slices.Contains(a.Kept, c.App) {
+			continue
+		}
 		out.Items = append(out.Items, s.finish(Code{ID: c.ID, Code: c.Code, Source: c.Source, Ref: c.Ref, Sender: c.Sender, App: c.App, At: c.At, ExpiresAt: c.ExpiresAt}, now.Unix()))
 	}
 	slices.SortStableFunc(out.Items, func(x, y Code) int {

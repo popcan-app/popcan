@@ -214,6 +214,9 @@ func classify(err error) error {
 // ForAgent marks every call: the phone refuses the apps the owner keeps from agents and withholds what apps mark as sensitive.
 func (c *Client) ForAgent() *Client { return &Client{link: c.link, as: "agent"} }
 
+// Agent says whether the calls are marked as an agent's.
+func (c *Client) Agent() bool { return c.as != "" }
+
 func (c *Client) Call(ctx context.Context, method string, params, out any) error {
 	id := c.next.Add(1)
 	line, err := encodeRequest(id, method, c.as, params)

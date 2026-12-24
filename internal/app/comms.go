@@ -46,7 +46,11 @@ func (a *App) wireComms(ctx context.Context) {
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) { s.Counts["mail"] = a.Surfaces.Mail.UnreadCount(ctx) }))
 	a.wireMailListener(ctx)
 
-	a.Surfaces.Codes = codes.New(codes.Options{Store: a.Store, Now: time.Now, Log: a.Log, Access: a.Surfaces.Mail.CodeAccess})
+	a.Surfaces.Codes = codes.New(codes.Options{Store: a.Store, Now: time.Now, Log: a.Log, Access: func(ctx context.Context) codes.Access {
+		acc := a.Surfaces.Mail.CodeAccess(ctx)
+		acc.Kept = a.keptApps(ctx)
+		return acc
+	}})
 	codes.Register(a.API, a.Surfaces.Codes)
 	a.background(ctx, func(ctx context.Context) { a.Surfaces.Codes.Run(ctx, time.Minute) })
 

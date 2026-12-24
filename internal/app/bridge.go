@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -230,7 +231,7 @@ func (b *bridge) post(ctx context.Context, n deviceapi.Notification, fresh bool)
 	if b.a.Surfaces.Codes != nil {
 		b.a.Surfaces.Codes.FromNotification(ctx, codes.Notification{App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body})
 	}
-	if b.a.Signals != nil {
+	if b.a.Signals != nil && !slices.Contains(b.a.keptApps(ctx), n.Package) {
 		b.a.Signals.FromNotification(ctx, signals.Notification{App: n.Package, AppLabel: n.AppLabel, Key: n.Key, Title: n.Title, Body: body})
 	}
 	b.a.hookNotification(ctx, n, body, true)

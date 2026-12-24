@@ -160,6 +160,10 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
+	if client, err = h.asked(r.Context(), client); err != nil {
+		writeErr(w, err)
+		return
+	}
 	defer h.m.Watch()()
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {

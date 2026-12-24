@@ -14,6 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/sidecar"
@@ -113,6 +114,13 @@ func (h *Handler) video(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
+	if client, err = h.asked(r.Context(), client); err == nil && client.Agent() && h.excluded != nil && len(h.excluded(r.Context())) > 0 {
+		err = agenttools.ErrDenied
+	}
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
 	defer h.m.Watch()()
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {

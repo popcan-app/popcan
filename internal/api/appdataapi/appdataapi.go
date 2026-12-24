@@ -50,6 +50,8 @@ type Options struct {
 	CacheFor    time.Duration
 	Parallel    int
 	MaxPackages int
+	// May refuses who asks an app the owner keeps from them.
+	May func(ctx context.Context, pkg string) error
 }
 
 type Handler struct {
@@ -227,6 +229,11 @@ func (h *Handler) register(s *api.Server) {
 		if err := h.checkDB(in.Package, in.User, in.DB); err != nil {
 			return nil, Err(err)
 		}
+		if h.o.May != nil {
+			if err := h.o.May(ctx, in.Package); err != nil {
+				return nil, Err(err)
+			}
+		}
 		conn, err := h.f.Socket(ctx, socketName)
 		if err != nil {
 			return nil, Err(err)
@@ -323,7 +330,7 @@ func (h *Handler) list(ctx context.Context, user int) (PhoneData, error) {
 		return out, nil
 	}
 	for pkg, dbs := range live {
-		if len(dbs) == 0 {
+		if len(dbs) == 0 || h.o.May != nil && h.o.May(ctx, pkg) != nil {
 			continue
 		}
 		app := App{Package: pkg, Label: labels[pkg], User: user, Databases: make([]Database, 0, len(dbs))}

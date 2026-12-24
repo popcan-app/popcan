@@ -12,6 +12,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -67,6 +68,7 @@ type Handler struct {
 	a11yMu      sync.Mutex
 	a11ySubs    map[int]int
 	voice       Voice
+	as          func(ctx context.Context, c *deviceapi.Client) (*deviceapi.Client, error)
 	said        saying
 	captioning  atomic.Bool
 }
@@ -107,6 +109,8 @@ type Options struct {
 	Reader func(ctx context.Context, display int) (ReaderPage, error)
 	// Code is the newest one-time code the owner got and where it came from, for "fill code".
 	Code func(ctx context.Context) (code, from string, ok bool)
+	// As is the phone as whoever asks may use it: marked as an agent's for anyone but the owner.
+	As func(ctx context.Context, c *deviceapi.Client) (*deviceapi.Client, error)
 	// Voice writes down what the phone plays as captions and says typed text into its microphone.
 	Voice Voice
 }
@@ -130,7 +134,7 @@ func Register(s *api.Server, m *fleet.Manager, o Options) *Handler {
 	}
 	s.PrefixSchemas(reflect.TypeFor[deviceapi.Display]().PkgPath(), "Device")
 	s.PrefixSchemas(reflect.TypeFor[Handler]().PkgPath(), "Device")
-	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, holder: o.Holder, present: o.Present, excluded: o.Excluded, a11yOn: o.A11yOn, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, a11ySubs: map[int]int{}, rates: o.FrameRates}
+	h := &Handler{m: m, fwd: o.Forwarding, health: o.UpdateHealth, log: o.Log, streams: newLimiter(o.MaxStreams), policy: o.Policy, forwarding: o.AppForwarding, before: o.BeforeUpdate, browsers: o.Browsers, perms: o.Permissions, uninstalled: o.Uninstalled, secrets: o.Secrets, copied: o.Copied, switched: o.Switched, touch: o.Touch, holder: o.Holder, present: o.Present, excluded: o.Excluded, a11yOn: o.A11yOn, repair: o.Repair, reader: o.Reader, code: o.Code, voice: o.Voice, as: o.As, a11ySubs: map[int]int{}, rates: o.FrameRates}
 	h.registerDevices(s)
 	h.registerControl(s)
 	h.registerApps(s)
@@ -173,6 +177,8 @@ func Err(err error) error {
 			return huma.Error404NotFound(msg)
 		case "bad_params", "bad_request", "unknown_method", "invalid":
 			return huma.Error400BadRequest(msg)
+		case "excluded":
+			return huma.Error403Forbidden("the owner keeps this app from agents")
 		case "unsupported":
 			return huma.Error501NotImplemented(msg)
 		case "busy", "conflict", "downgrade", "signature", "incompatible", "no_editor", "rejected", "nothing_pending":
@@ -185,6 +191,8 @@ func Err(err error) error {
 		return huma.Error502BadGateway(msg)
 	}
 	switch {
+	case errors.Is(err, agenttools.ErrDenied):
+		return huma.Error403Forbidden("the owner keeps apps from agents")
 	case errors.Is(err, devices.ErrNotFound):
 		return huma.Error404NotFound("device not found")
 	case errors.Is(err, devices.ErrInvalid), errors.Is(err, deviceapi.ErrInvalid):
@@ -222,7 +230,20 @@ func (h *Handler) do(ctx context.Context, f func(context.Context, *deviceapi.Cli
 	h.m.Touch()
 	ctx, cancel := context.WithTimeout(ctx, callWait)
 	defer cancel()
-	return Err(h.m.Do(ctx, func(c *deviceapi.Client) error { return f(ctx, c) }))
+	return Err(h.m.Do(ctx, func(c *deviceapi.Client) error {
+		c, err := h.asked(ctx, c)
+		if err != nil {
+			return err
+		}
+		return f(ctx, c)
+	}))
+}
+
+func (h *Handler) asked(ctx context.Context, c *deviceapi.Client) (*deviceapi.Client, error) {
+	if h.as == nil {
+		return c, nil
+	}
+	return h.as(ctx, c)
 }
 
 // hidden is the mask for who asks: none for the owner, who sees the phone as it is.

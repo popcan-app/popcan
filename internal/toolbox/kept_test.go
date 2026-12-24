@@ -26,7 +26,7 @@ func TestNotificationsOfKeptAppsAreTheOwners(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	box, err := toolbox.Default(toolbox.Deps{Notifications: in, KeptApps: func(context.Context) []string { return []string{"net.example.bank"} }})
+	box, err := toolbox.Default(toolbox.Deps{Inbox: in, Notifications: in, KeptApps: func(context.Context) []string { return []string{"net.example.bank"} }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,6 +48,15 @@ func TestNotificationsOfKeptAppsAreTheOwners(t *testing.T) {
 		if l, _ := got["notifications"].([]any); len(l) != tc.want {
 			t.Fatalf("%s: %v", tc.name, l)
 		}
+	}
+	lite := reader
+	lite.Lite = true
+	got, err := call(t, box, lite, "inbox_list", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := got["items"].([]any); len(l) != 1 || l[0].(map[string]any)["from"] != "net.example.chat" {
+		t.Fatalf("the Inbox: %v", l)
 	}
 }
 
