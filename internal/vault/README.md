@@ -14,13 +14,13 @@ A card number must be 12 to 19 digits (spaces and dashes allowed) that pass the 
 
 ## References
 
-A value may be a reference instead: `env:NAME` (an environment variable of the server process) or `file:/absolute/path` (at most 64 KiB, trailing newline trimmed). References are resolved only when a value is used or revealed; the reference itself is shown in the panel.
+A value may be a reference instead: `env:NAME` (an environment variable of the server process) or `file:/absolute/path` (at most 64 KiB, trailing newline trimmed). References are resolved only when a value is used or revealed; the reference itself is shown in the panel. Only the owner's session sets, changes or replaces one (`ErrOwner`). At every read the file is refused when it lies, after links are followed, in the folder of `stash.key`. Values that other parts of Popcan store through `internal/secrets/stash`, and those of an import, are kept as they are typed (`Literal`), never as references.
 
 ## Access
 
 - Lists and `stash-get` never carry values; secret persona fields are blanked.
 - `stash-reveal` and `stash-otp` need the owner's own session, signed in within `stash.revealMinutes` (default 10); otherwise 428 (sign in again) or 403 for API tokens. Each reveal is recorded in the history.
-- API tokens with `stash.write` may create and change entries (an agent saving a login after a sign-up); only the owner imports.
+- API tokens with `stash.write` may create entries (an agent saving a login after a sign-up) and change their own. In an entry somebody else made, or the owner edited since, they may change the name, username, note and value, never the slug, readers, card rules, sites, apps or reference, and it stays the other's. They delete only their own entries and never a passkey (DECISIONS 255). Only the owner imports.
 - `Resolve(ctx, slug, actor)` is the in-process way for skills and agents to read a value (OTP entries yield the current code); every read is recorded. Who may read (`meta.readers`) is stored for the agent platform to enforce. `OTPBySlug(ctx, slug, actor)` returns only the current code of an `otp` entry (any other kind is `ErrInvalid`), recorded as a read; skills reach it through `codes.totp` with the approved need `stash.otp:<slug>`.
 
 ## Duplicate

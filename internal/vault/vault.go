@@ -30,6 +30,8 @@ var (
 	ErrSlugTaken  = errors.New("stash: slug taken")
 	ErrFull       = errors.New("stash: too many entries")
 	ErrUnresolved = errors.New("stash: reference cannot be resolved")
+	// ErrOwner refuses anyone else what only the owner may do to an entry.
+	ErrOwner = errors.New("stash: only the owner can do this")
 )
 
 type Kind string
@@ -156,7 +158,16 @@ type StashInput struct {
 	Meta     *StashMeta    `json:"meta,omitempty"`
 	Sites    []string      `json:"sites,omitempty" maxItems:"32"`
 	Apps     []string      `json:"apps,omitempty" maxItems:"32"`
+
+	// Literal keeps a value that looks like a reference as it is.
+	Literal bool `json:"-"`
 }
+
+func (in StashInput) isRef() bool { return in.Value != nil && !in.Literal && IsRef(*in.Value) }
+
+const byOwner, byClient = "you", "mcp"
+
+func (a StashActor) made(r db.StashEntry) bool { return a.Kind == r.ByKind && a.Name == r.ByName }
 
 type Env func(string) string
 
@@ -233,7 +244,7 @@ func (s *Service) resolve(ref string) (string, error) {
 		return v, nil
 	}
 	if p, ok := strings.CutPrefix(ref, "file:"); ok {
-		f, err := os.Open(filepath.Clean(p))
+		f, err := s.openRef(filepath.Clean(p))
 		if err != nil {
 			return "", ErrUnresolved
 		}
@@ -246,6 +257,47 @@ func (s *Service) resolve(ref string) (string, error) {
 		return strings.TrimRight(string(b[:n]), "\r\n"), nil
 	}
 	return "", ErrUnresolved
+}
+
+// openRef opens a referenced file unless it is, after every link, inside the folder that holds the Stash key.
+func (s *Service) openRef(path string) (*os.File, error) {
+	data, err := os.Stat(filepath.Dir(s.keys.path))
+	if err != nil {
+		return nil, err
+	}
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(target)
+	if err != nil {
+		return nil, err
+	}
+	if !outside(f, target, data) {
+		_ = f.Close()
+		return nil, ErrUnresolved
+	}
+	return f, nil
+}
+
+func outside(f *os.File, path string, folder os.FileInfo) bool {
+	got, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	at, err := os.Lstat(path)
+	if err != nil || !os.SameFile(got, at) {
+		return false
+	}
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		at, err := os.Stat(dir)
+		if err != nil || os.SameFile(at, folder) {
+			return false
+		}
+		if dir == filepath.Dir(dir) {
+			return true
+		}
+	}
 }
 
 func cleanList(in []string, n int) []string {
@@ -362,7 +414,10 @@ func (s *Service) create(ctx context.Context, q *db.Queries, in StashInput, by S
 	}
 	ref := ""
 	if in.Value != nil {
-		if IsRef(*in.Value) {
+		if in.isRef() {
+			if by.Kind != byOwner {
+				return "", ErrOwner
+			}
 			if !validRef(*in.Value) {
 				return "", ErrInvalid
 			}
@@ -630,7 +685,10 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 		change, summary := "edit", "Edited"
 		if in.Value != nil {
 			change, summary = "value", "Value changed"
-			if IsRef(*in.Value) {
+			if in.isRef() {
+				if by.Kind != byOwner {
+					return ErrOwner
+				}
 				if !validRef(*in.Value) {
 					return ErrInvalid
 				}
@@ -673,19 +731,27 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 		if in.Meta != nil {
 			meta = jsonOf(normalizeMeta(in.Meta, Kind(r.Kind)))
 		}
+		apps, err := cleanApps(in.Apps)
+		if err != nil {
+			return err
+		}
+		sites, bound := jsonOf(cleanList(in.Sites, maxBindings)), jsonOf(apps)
+		if by.Kind != byOwner && !by.made(r) && (slug != r.Slug || ref != r.Ref || sites != r.Sites || bound != r.Apps || !sameRules(meta, r)) {
+			return ErrOwner
+		}
+		madeBy := StashActor{Kind: r.ByKind, Name: r.ByName}
+		if by.Kind != byClient {
+			madeBy = by
+		}
 		if r.Kind == string(KindCard) && in.Value != nil {
 			var m StashMeta
 			_ = json.Unmarshal([]byte(meta), &m)
 			meta = jsonOf(cardFromNumber(m, sec.Value))
 		}
-		apps, err := cleanApps(in.Apps)
-		if err != nil {
-			return err
-		}
 		if err := q.StashUpdate(ctx, db.StashUpdateParams{
 			Name: name, Slug: slug, Username: textcap.Line(in.Username, 300), Note: textcap.Clean(in.Note, 2000), Sealed: sealed, Ref: ref,
-			Meta: meta, Sites: jsonOf(cleanList(in.Sites, maxBindings)), Apps: jsonOf(apps),
-			Devices: "[]", ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: id,
+			Meta: meta, Sites: sites, Apps: bound,
+			Devices: "[]", ByKind: madeBy.Kind, ByName: madeBy.Name, UpdatedAt: s.now().Unix(), ID: id,
 		}); err != nil {
 			return err
 		}
@@ -695,6 +761,28 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 		return StashEntry{}, err
 	}
 	return s.Get(ctx, id)
+}
+
+func sameRules(meta string, r db.StashEntry) bool {
+	var was, next StashMeta
+	if json.Unmarshal([]byte(r.Meta), &was) != nil || json.Unmarshal([]byte(meta), &next) != nil {
+		return false
+	}
+	return jsonOf(normalizeMeta(&was, Kind(r.Kind))) == jsonOf(normalizeMeta(&next, Kind(r.Kind)))
+}
+
+// DeleteBy deletes an entry for whoever asks: a client only what it made itself, and never a passkey.
+func (s *Service) DeleteBy(ctx context.Context, id string, by StashActor) error {
+	if by.Kind != byOwner {
+		r, err := s.get(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !by.made(r) || r.Kind == string(KindPasskey) {
+			return ErrOwner
+		}
+	}
+	return s.Delete(ctx, id)
 }
 
 func (s *Service) Delete(ctx context.Context, id string) error {
@@ -832,7 +920,7 @@ func (s *Service) Import(ctx context.Context, data []byte, by StashActor) (Stash
 	err = s.st.Tx(ctx, func(q *db.Queries) error {
 		for _, l := range res.Logins {
 			pw := l.Password
-			in := StashInput{Kind: KindPassword, Name: l.Name, Username: l.Username, Value: &pw, Note: l.Note}
+			in := StashInput{Kind: KindPassword, Name: l.Name, Username: l.Username, Value: &pw, Note: l.Note, Literal: true}
 			if h := csvimport.Host(l.URL); h != "" {
 				in.Sites = []string{h}
 			}
@@ -846,7 +934,7 @@ func (s *Service) Import(ctx context.Context, data []byte, by StashActor) (Stash
 			out.Imported++
 			if l.TOTP != "" {
 				seed := l.TOTP
-				oin := StashInput{Kind: KindOTP, Name: l.Name + " 2FA", Username: l.Username, Value: &seed, Sites: in.Sites}
+				oin := StashInput{Kind: KindOTP, Name: l.Name + " 2FA", Username: l.Username, Value: &seed, Sites: in.Sites, Literal: true}
 				if _, err := s.create(ctx, q, oin, by); err == nil {
 					out.Imported++
 				}

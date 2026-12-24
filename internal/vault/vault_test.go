@@ -67,7 +67,7 @@ func TestEncryptedAtRest(t *testing.T) {
 
 func TestKindsRefsAndOTP(t *testing.T) {
 	ctx := context.Background()
-	s, _, dir := newSvc(t)
+	s, _, _ := newSvc(t)
 	cases := []struct {
 		name string
 		in   StashInput
@@ -98,7 +98,7 @@ func TestKindsRefsAndOTP(t *testing.T) {
 	if err != nil || v.Value != "from-env" || v.Ref != "env:POPCAN_TEST_TOKEN" || !v.Resolved {
 		t.Fatalf("env ref %+v %v", v, err)
 	}
-	f := filepath.Join(dir, "secret.txt")
+	f := filepath.Join(t.TempDir(), "secret.txt")
 	_ = os.WriteFile(f, []byte("from-file\n"), 0o600)
 	e, err := s.Update(ctx, got["env ref"].ID, StashInput{Name: "Weather API key", Value: new("file:" + f)}, you)
 	if err != nil {

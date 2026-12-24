@@ -19,6 +19,8 @@ func apiErr(err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrInvalid):
 		return huma.Error422UnprocessableEntity("invalid entry")
+	case errors.Is(err, ErrOwner):
+		return huma.Error403Forbidden("only the owner can set references, change where another entry is used and who reads it, or delete it")
 	case errors.Is(err, ErrSlugTaken):
 		return huma.Error409Conflict("this slug is taken")
 	case errors.Is(err, ErrFull):
@@ -36,9 +38,9 @@ func apiErr(err error) error {
 func actorOf(ctx context.Context) StashActor {
 	p, _ := api.PrincipalFrom(ctx)
 	if p.Kind == "owner" {
-		return StashActor{Kind: "you"}
+		return StashActor{Kind: byOwner}
 	}
-	return StashActor{Kind: "mcp", Name: p.TokenID}
+	return StashActor{Kind: byClient, Name: p.TokenID}
 }
 
 func op(id, method, path, summary, scope string) huma.Operation {
@@ -96,7 +98,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 		})
 	api.Register(s, op("stash-delete", http.MethodDelete, "/api/v1/stash/{id}", "Delete an entry", "stash.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
-			return &struct{}{}, apiErr(svc.Delete(ctx, in.ID))
+			return &struct{}{}, apiErr(svc.DeleteBy(ctx, in.ID, actorOf(ctx)))
 		})
 	api.Register(s, op("stash-reveal", http.MethodPost, "/api/v1/stash/{id}/reveal", "Reveal a value (owner session signed in recently)", "stash.write"),
 		func(ctx context.Context, in *idIn) (*struct{ Body StashSecret }, error) {
