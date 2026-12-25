@@ -6,13 +6,14 @@ import { click, mount, press, settle, until, type Mounted } from "../../testing/
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { ROUTES } = await import("../../routes")
-const { match, useLocation } = await import("../../lib/router")
+const { match, navigate, useLocation } = await import("../../lib/router")
 const { StatusProvider } = await import("../../shell/status")
 const { t } = await import("../../i18n")
 const { default: Inbox } = await import("./index")
 const { NeedsYou } = await import("./home-needs")
 const { ChatRequests } = await import("./chat-requests")
 const { Asks, useAsks } = await import("../apps/now")
+const { InboxBell } = await import("../../shell/inbox-bell")
 const { default: InboxList } = await import("../../shell/inbox-list")
 
 const soon = Math.floor(Date.now() / 1000) + 600
@@ -354,6 +355,64 @@ test("a chat keeps the outcome of what was answered in it until it is hidden", a
   await has("You said no")
   await click(await find("Hide"))
   await until(() => !text().includes("You said no"), "it hidden")
+})
+
+test("a chat says how a question ended that was answered in another place", async () => {
+  items = [sms]
+  function Chat() {
+    const [waiting, setWaiting] = useState([sms])
+    return (
+      <>
+        <button onClick={() => setWaiting([])}>Read again</button>
+        <ChatRequests items={waiting} onChanged={() => undefined} />
+      </>
+    )
+  }
+  show(<Chat />)
+  await find("Send")
+  settleAs({ status: "denied", answeredIn: "bell" })
+  await click(await find("Read again"))
+  await has("Answered in the bell")
+  expect(button("Send")).toBeUndefined()
+  await find("Hide")
+})
+
+test("what strangers wrote is said beside a message and a payment too", async () => {
+  items = [{ ...sms, fromVisitors: true }]
+  openPage("/inbox/inb_1")
+  await has("Visitors of a shared page wrote this")
+  app?.unmount()
+  items = [{ ...pay, fromVisitors: true }]
+  openPage("/inbox/inb_1")
+  await has("Visitors of a shared page wrote this")
+})
+
+test("a phone that came back shows how to open the notification again", async () => {
+  const note: InboxItem = {
+    ...base,
+    kind: "notification",
+    source: "app",
+    status: "open",
+    needsYou: false,
+    deviceOff: true,
+  }
+  items = [note]
+  openPage("/inbox/inb_1")
+  await click(await find("Turn on the phone"))
+  await until(() => !button("Turn on the phone"), "the phone starting")
+  items = [{ ...note, deviceOff: false }]
+  await click(await until(() => document.querySelector("button[aria-label='Mark all as read']"), "a reload"))
+  await until(() => !text().includes("The phone is starting"), "the phone on")
+  await find("Open on the phone")
+})
+
+test("the bell closes when an answer in it leads to another page", async () => {
+  history.replaceState(null, "", "/")
+  show(<InboxBell status={undefined} go={() => undefined} />)
+  await click(await until(() => document.querySelector("button"), "the bell"))
+  await has("Nothing waits for you")
+  navigate("/phone")
+  await until(() => !text().includes("Nothing waits for you"), "the bell closed")
 })
 
 test("beside the phone an ended question stays with its own screen until it is hidden", async () => {

@@ -84,6 +84,7 @@ test("one tap says yes only to what the row shows whole", () => {
     { calendar: "unread", warning: "calendar-unread" },
     { fromVisitors: true },
     { quote: { text: "Hi" } },
+    { to: "Marta" },
     { ...pay, body: long },
     { ...pay, details: "{}" },
     { ...pay, payment: { ...pay.payment, amount: "" } },

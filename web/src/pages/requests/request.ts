@@ -100,6 +100,7 @@ export function plainApproval(i: InboxItem): boolean {
     i.kind === "approval" &&
     !i.body.trim() &&
     !i.details &&
+    !i.to &&
     !i.payment &&
     !i.limit &&
     !i.fields?.length &&

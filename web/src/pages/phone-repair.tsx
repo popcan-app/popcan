@@ -360,7 +360,7 @@ export function AssistPanel({ chat, goal, onClose }: { chat: string; goal: strin
             </Button>
           )}
         </div>
-        <ChatRequests items={q.data?.pending ?? []} place="app" onChanged={q.reload} />
+        <ChatRequests key={chat} items={q.data?.pending ?? []} place="app" onChanged={q.reload} />
       </div>
     </Panel>
   )

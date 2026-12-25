@@ -29,10 +29,11 @@ export function NoteView({ item, now, onChanged }: { item: InboxItem; now: numbe
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [sent, setSent] = useState<string>()
-  const [starting, setStarting] = useState(false)
+  const [started, setStarting] = useState(false)
   const [reply, setReply] = useState("")
   const phone = item.kind === "notification"
   const off = item.deviceOff === true
+  const starting = started && off
   const run = (work: () => Promise<unknown>) => {
     setBusy(true)
     setError(undefined)
@@ -121,7 +122,7 @@ export function NoteView({ item, now, onChanged }: { item: InboxItem; now: numbe
               {t("requests.note.turnOn")}
             </Press>
           )}
-          {off && starting && (
+          {starting && (
             <p role="status" className="text-sm text-muted-foreground">
               {t("requests.note.starting")}
             </p>

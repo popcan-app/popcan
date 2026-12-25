@@ -96,7 +96,13 @@ export interface Request {
   reread: () => void
 }
 
-export function useRequest(given: InboxItem, place: RequestPlace, onChanged: () => void): Request {
+export function useRequest(
+  given: InboxItem,
+  place: RequestPlace,
+  onChanged: () => void,
+  /** It left the list of what waits, so how it ended is read here */
+  left = false,
+): Request {
   const now = useNow(TICK_MS)
   const [own, setOwn] = useState<InboxItem>()
   const [ended, setEnded] = useState<"mine" | "over">()
@@ -121,6 +127,16 @@ export function useRequest(given: InboxItem, place: RequestPlace, onChanged: () 
     const timer = setInterval(() => void reread(), RESULT_MS)
     return () => clearInterval(timer)
   }, [sending, reread])
+  const unknown = left && !settled
+  useEffect(() => {
+    if (!unknown) return undefined
+    const first = setTimeout(() => void reread())
+    const timer = setInterval(() => void reread(), RESULT_MS)
+    return () => {
+      clearTimeout(first)
+      clearInterval(timer)
+    }
+  }, [unknown, reread])
   const give = (run: () => Promise<unknown>) =>
     void send(run).then((sent) => {
       if (sent !== "waits") setEnded(sent === "taken" ? "mine" : "over")

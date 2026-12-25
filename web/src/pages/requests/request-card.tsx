@@ -33,6 +33,7 @@ export interface RequestProps {
   size: RequestSize
   place: RequestPlace
   onChanged: () => void
+  left?: boolean
 }
 
 interface KindProps {
@@ -107,6 +108,11 @@ function Details({ item }: { item: InboxItem }) {
   )
 }
 
+function About({ request: { item, settled } }: { request: Request }) {
+  const warning = warningOf(item)
+  return warning && !settled ? <Warning>{warning}</Warning> : null
+}
+
 /** Why Popcan stopped a message that would otherwise go out without a question. */
 function Limit({ item }: { item: InboxItem }) {
   const { limit } = item
@@ -177,6 +183,7 @@ function Pay({ request, size }: KindProps) {
       size={size}
       lead={
         <>
+          <About request={request} />
           <Amount item={item} size={size} />
           {!amountOf(item) && !request.settled && <Warning>{t("requests.pay.anyNote")}</Warning>}
           <Body item={item} size={size} />
@@ -227,6 +234,7 @@ function Send({ request, size, letter }: KindProps & { letter: LetterOf }) {
       size={size}
       lead={
         <>
+          <About request={request} />
           {!request.settled && <Limit item={item} />}
           <LetterView letter={letter} compact={size === "inline"} />
           {letter.channel === "mail" && <Body item={item} size={size} />}
@@ -243,14 +251,13 @@ function Send({ request, size, letter }: KindProps & { letter: LetterOf }) {
 function Plain({ request, size }: KindProps) {
   const { item, decide } = request
   const { decision, choice, said } = useAlways(request)
-  const warning = warningOf(item)
   return (
     <Base
       request={request}
       size={size}
       lead={
         <>
-          {warning && !request.settled && <Warning>{warning}</Warning>}
+          <About request={request} />
           {!request.settled && <Limit item={item} />}
           {item.to && <Facts rows={[[t("requests.letter.to"), item.to]]} />}
           <Body item={item} size={size} />
@@ -298,14 +305,13 @@ function Change({ request, size }: KindProps) {
   const [yes, no] = pairOf(item) ?? ["", ""]
   const added = rightItems(item.added)
   const kept = rightItems(item.kept)
-  const warning = warningOf(item)
   return (
     <Base
       request={request}
       size={size}
       lead={
         <>
-          {warning && !request.settled && <Warning>{warning}</Warning>}
+          <About request={request} />
           <Body item={item} size={size} />
           {item.effect && <p className="max-w-140 min-w-0 text-sm text-muted-foreground">{item.effect}</p>}
           <div className="grid min-w-0 gap-2">
@@ -345,14 +351,13 @@ function Choose({ request, size }: KindProps) {
   const options = item.options.map((o, i) => ({ value: `o${i}`, label: optionLabel(o), answer: o }))
   const chosen = options.find((o) => o.value === value)
   const given = value === OTHER ? own.trim() : chosen?.answer
-  const warning = warningOf(item)
   return (
     <Base
       request={request}
       size={size}
       lead={
         <>
-          {warning && !request.settled && <Warning>{warning}</Warning>}
+          <About request={request} />
           <Body item={item} size={size} />
           {item.details && <PatchView patch={item.details} />}
         </>
@@ -388,7 +393,12 @@ function Form({ request, size }: KindProps) {
     <Base
       request={request}
       size={size}
-      lead={<Body item={item} size={size} />}
+      lead={
+        <>
+          <About request={request} />
+          <Body item={item} size={size} />
+        </>
+      }
       effect={item.effect}
       yes={{
         onClick: () => {
@@ -402,8 +412,8 @@ function Form({ request, size }: KindProps) {
   )
 }
 
-function Decided({ item, size, place, onChanged }: RequestProps) {
-  const request = useRequest(item, place, onChanged)
+function Decided({ item, size, place, onChanged, left }: RequestProps) {
+  const request = useRequest(item, place, onChanged, left)
   const props = { request, size }
   const letter = letterOf(request.item)
   switch (kindOf(request.item)) {

@@ -56,7 +56,7 @@ export function ChatRequests({
     <section aria-label={t("agentp.chat.waiting")} className="grid max-h-[60vh] min-w-0 gap-3 overflow-y-auto">
       {shown.map(({ item, ended }) => (
         <div key={item.id} className="grid min-w-0 gap-1">
-          <RequestCard item={item} place={place} onChanged={onChanged} />
+          <RequestCard item={item} place={place} onChanged={onChanged} left={ended} />
           {ended && <Hide title={item.title} onHide={() => hide(item.id)} />}
         </div>
       ))}
