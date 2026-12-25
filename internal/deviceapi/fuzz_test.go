@@ -143,6 +143,9 @@ func FuzzDecodeScreenHeader(f *testing.F) {
 
 func FuzzScreenStream(f *testing.F) {
 	f.Add([]byte(`{"ok":true,"width":8,"height":8,"codec":"h264","format":"annexb","display":0}` + "\n" + string(annexb(true, nSPS, nPPS, nIDR, nP))))
+	framed := `{"ok":true,"width":8,"height":8,"codec":"h264","format":"annexb","framing":"length","display":0}` + "\n"
+	f.Add([]byte(framed + string(piece(annexb(true, nSPS, nPPS))) + string(piece(annexb(true, nIDR))) + string(piece(annexb(true, nP)))))
+	f.Add([]byte(framed + "\x00\x00\x00\x00\xff\xff\xff\xff\x00\x00\x01\x41"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		s, err := deviceapi.OpenScreen(t.Context(), rwc{bytes.NewReader(data)}, deviceapi.ScreenRequest{}, deviceapi.ScreenOptions{MaxAccessUnit: 1024})
 		if err != nil {

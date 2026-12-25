@@ -3,8 +3,10 @@ package deviceapi
 import (
 	"bufio"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"io"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -15,20 +17,27 @@ const (
 	screenChunkQueue  = 4
 	DefaultFlushAfter = 15 * time.Millisecond
 	maxScreenSide     = 16384
+	framingLength     = "length"
 )
 
 type ScreenRequest struct {
-	Display        int `json:"display"`
-	MaxSize        int `json:"maxSize,omitempty"`
-	BitRate        int `json:"bitRate,omitempty"`
-	MaxFPS         int `json:"maxFps,omitempty"`
-	IFrameInterval int `json:"iFrameInterval,omitempty"`
+	Display        int  `json:"display"`
+	MaxSize        int  `json:"maxSize,omitempty"`
+	BitRate        int  `json:"bitRate,omitempty"`
+	MaxFPS         int  `json:"maxFps,omitempty"`
+	IFrameInterval int  `json:"iFrameInterval,omitempty"`
+	Framed         bool `json:"-"`
 }
+
+const (
+	MinBitRate = 100_000
+	MaxBitRate = 100_000_000
+)
 
 func (r ScreenRequest) Validate() error {
 	ok := r.Display >= 0 && r.Display <= 1_000_000 &&
 		r.MaxSize >= 0 && r.MaxSize <= 4096 &&
-		(r.BitRate == 0 || r.BitRate >= 100_000 && r.BitRate <= 100_000_000) &&
+		(r.BitRate == 0 || r.BitRate >= MinBitRate && r.BitRate <= MaxBitRate) &&
 		r.MaxFPS >= 0 && r.MaxFPS <= 120 &&
 		r.IFrameInterval >= 0 && r.IFrameInterval <= 3600
 	if !ok {
@@ -42,6 +51,7 @@ type ScreenHeader struct {
 	Height  int    `json:"height"`
 	Codec   string `json:"codec"`
 	Display int    `json:"display"`
+	Framed  bool   `json:"-"`
 }
 
 type screenReply struct {
@@ -50,6 +60,7 @@ type screenReply struct {
 	Height  int    `json:"height"`
 	Codec   string `json:"codec"`
 	Format  string `json:"format"`
+	Framing string `json:"framing"`
 	Display int    `json:"display"`
 	Error   *struct {
 		Code    string `json:"code"`
@@ -72,11 +83,11 @@ func DecodeScreenHeader(line []byte) (ScreenHeader, error) {
 		}
 		return ScreenHeader{}, e
 	}
-	if r.Codec != "h264" || r.Format != "annexb" || r.Width < 1 || r.Width > maxScreenSide ||
+	if r.Codec != "h264" || r.Format != "annexb" || r.Framing != "" && r.Framing != framingLength || r.Width < 1 || r.Width > maxScreenSide ||
 		r.Height < 1 || r.Height > maxScreenSide || r.Display < 0 || r.Display > 1_000_000 {
 		return ScreenHeader{}, ErrProtocol
 	}
-	return ScreenHeader{Width: r.Width, Height: r.Height, Codec: r.Codec, Display: r.Display}, nil
+	return ScreenHeader{Width: r.Width, Height: r.Height, Codec: r.Codec, Display: r.Display, Framed: r.Framing != ""}, nil
 }
 
 type ScreenOptions struct {
@@ -84,12 +95,17 @@ type ScreenOptions struct {
 	FlushAfter    time.Duration
 }
 
+type screenBytes struct {
+	b   []byte
+	end bool
+}
+
 type Screen struct {
 	conn   io.ReadWriteCloser
 	header ScreenHeader
 	split  *Splitter
 	flush  time.Duration
-	chunks chan []byte
+	chunks chan screenBytes
 	ready  []AccessUnit
 	wmu    sync.Mutex
 	once   sync.Once
@@ -103,7 +119,14 @@ func OpenScreen(ctx context.Context, conn io.ReadWriteCloser, req ScreenRequest,
 	if o.FlushAfter <= 0 {
 		o.FlushAfter = DefaultFlushAfter
 	}
-	line, err := json.Marshal(req)
+	asked := struct {
+		ScreenRequest
+		Framing string `json:"framing,omitempty"`
+	}{ScreenRequest: req}
+	if req.Framed {
+		asked.Framing = framingLength
+	}
+	line, err := json.Marshal(asked)
 	if err != nil {
 		return nil, ErrInvalid
 	}
@@ -127,7 +150,7 @@ func OpenScreen(ctx context.Context, conn io.ReadWriteCloser, req ScreenRequest,
 	if err != nil {
 		return nil, err
 	}
-	s := &Screen{conn: conn, header: h, split: NewSplitter(o.MaxAccessUnit), flush: o.FlushAfter, chunks: make(chan []byte, screenChunkQueue)}
+	s := &Screen{conn: conn, header: h, split: NewSplitter(o.MaxAccessUnit), flush: o.FlushAfter, chunks: make(chan screenBytes, screenChunkQueue)}
 	go s.read(br)
 	return s, nil
 }
@@ -142,14 +165,36 @@ func ctxOr(ctx context.Context, err error) error {
 func (s *Screen) read(r io.Reader) {
 	defer close(s.chunks)
 	defer func() { _ = recover() }()
+	if s.header.Framed {
+		s.readFrames(r)
+		return
+	}
 	for {
 		buf := make([]byte, screenChunk)
 		n, err := r.Read(buf)
 		if n > 0 {
-			s.chunks <- buf[:n]
+			s.chunks <- screenBytes{b: buf[:n]}
 		}
 		if err != nil {
 			return
+		}
+	}
+}
+
+func (s *Screen) readFrames(r io.Reader) {
+	var head [4]byte
+	for {
+		if _, err := io.ReadFull(r, head[:]); err != nil {
+			return
+		}
+		for left := int64(binary.BigEndian.Uint32(head[:])); left > 0; {
+			buf := make([]byte, min(left, screenChunk))
+			n, err := io.ReadFull(r, buf)
+			left -= int64(n)
+			s.chunks <- screenBytes{b: buf[:n], end: left == 0}
+			if err != nil {
+				return
+			}
 		}
 	}
 }
@@ -169,7 +214,7 @@ func (s *Screen) Next(ctx context.Context) (AccessUnit, error) {
 			return AccessUnit{}, ErrClosed
 		}
 		var flush <-chan time.Time
-		if s.split.Pending() {
+		if !s.header.Framed && s.split.Pending() {
 			if timer == nil {
 				timer = time.NewTimer(s.flush)
 			}
@@ -178,13 +223,16 @@ func (s *Screen) Next(ctx context.Context) (AccessUnit, error) {
 		select {
 		case <-ctx.Done():
 			return AccessUnit{}, ctx.Err()
-		case b, ok := <-s.chunks:
+		case c, ok := <-s.chunks:
 			if !ok {
 				s.done = true
 				s.split.Flush(add)
 				continue
 			}
-			s.split.Write(b, add)
+			s.split.Write(c.b, add)
+			if c.end {
+				s.split.Flush(add)
+			}
 			if timer != nil {
 				timer.Stop()
 				timer = nil
@@ -202,10 +250,19 @@ func (s *Screen) Next(ctx context.Context) (AccessUnit, error) {
 
 var keyframeRequest = []byte("{\"keyframe\":true}\n")
 
-func (s *Screen) RequestKeyframe() error {
+func (s *Screen) RequestKeyframe() error { return s.ask(keyframeRequest) }
+
+func (s *Screen) SetBitRate(bits int) error {
+	if bits < MinBitRate || bits > MaxBitRate {
+		return ErrInvalid
+	}
+	return s.ask(append(strconv.AppendInt([]byte(`{"bitRate":`), int64(bits), 10), "}\n"...))
+}
+
+func (s *Screen) ask(line []byte) error {
 	s.wmu.Lock()
 	defer s.wmu.Unlock()
-	if _, err := s.conn.Write(keyframeRequest); err != nil {
+	if _, err := s.conn.Write(line); err != nil {
 		return ErrClosed
 	}
 	return nil
