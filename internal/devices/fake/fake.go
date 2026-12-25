@@ -159,7 +159,12 @@ func (p *Provider) Create(_ context.Context, spec devices.Spec) (devices.Device,
 	if spec.Kind == devices.Tablet {
 		d.data.Displays[0].Width, d.data.Displays[0].Height, d.data.Displays[0].DPI = 1600, 2560, 320
 	}
-	if was := p.lost[spec.ID]; was != nil {
+	was := p.lost[spec.ID]
+	if spec.DataID != "" && was != nil && was.id != "" && was.id != spec.DataID {
+		return devices.Device{}, devices.ErrExists
+	}
+	d.id = spec.DataID
+	if was != nil {
 		d.snaps = was.snaps
 		if was.id != "" {
 			d.data, d.id = was.data, was.id

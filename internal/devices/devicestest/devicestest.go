@@ -259,6 +259,20 @@ func RunWith(t *testing.T, factory func(t *testing.T) devices.Provider, o Option
 		if name() == first {
 			t.Fatal("new data has the old name")
 		}
+		if err := p.Delete(c, s.ID); err != nil {
+			t.Fatal(err)
+		}
+		s.DataID = "../" + first
+		if _, err := p.Create(c, s); !errors.Is(err, devices.ErrInvalid) {
+			t.Fatal(err)
+		}
+		s.DataID = first
+		if _, err := p.Create(c, s); err != nil {
+			t.Fatal(err)
+		}
+		if name() != first {
+			t.Fatal("data from elsewhere lost its name")
+		}
 	})
 
 	t.Run("update and delete", func(t *testing.T) {

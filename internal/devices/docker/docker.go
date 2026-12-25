@@ -751,8 +751,15 @@ func (p *Provider) Create(ctx context.Context, spec devices.Spec) (devices.Devic
 		m.Identity = map[string]string{}
 	}
 	left := p.hasVolume(ctx, e, dataVolume(m.ID))
+	if left && spec.DataID != "" {
+		if has, err := p.DataID(ctx, m.ID); err != nil {
+			return devices.Device{}, err
+		} else if has != spec.DataID {
+			return devices.Device{}, devices.ErrExists
+		}
+	}
 	data := m.labels(roleData)
-	data[labelData] = randomID("d")
+	data[labelData] = cmp.Or(spec.DataID, randomID("d"))
 	err = p.createVolume(ctx, e, dataVolume(m.ID), data)
 	if err == nil {
 		err = p.createVolume(ctx, e, runVolume(m.ID), m.labels(roleRun))

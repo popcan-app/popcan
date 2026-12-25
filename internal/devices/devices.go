@@ -52,6 +52,9 @@ type Spec struct {
 	Resources    Resources
 	Identity     map[string]string
 	SidecarToken string
+	// DataID is the name of data from elsewhere the device is made for: data here has to have it, and data yet to come
+	// gets it. Empty keeps what is here, whatever its name, and gives new data a new one.
+	DataID string
 }
 
 type Device struct {

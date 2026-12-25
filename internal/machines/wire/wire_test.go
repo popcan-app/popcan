@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/netip"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -206,9 +207,9 @@ func TestOrdersThatAreRefused(t *testing.T) {
 		"a short token":     order(PhoneToken, 1, Phone{ID: "phone", Token: "short"}),
 		"an address":        order(MachineAddresses, 0, Addresses{UDP: []string{"user@example.com:1"}}),
 		"too many":          order(MachineAddresses, 0, Addresses{UDP: strings.Split(strings.Repeat("192.0.2.1:1,", 9)+"192.0.2.1:1", ",")}),
-		"no arguments":      {Protocol: 1, ID: "o_aaaaaaaaaaaaaaaa", Term: Term{Number: 1}, Kind: MachineLeave},
+		"no arguments":      {Protocol: Protocol, ID: "o_aaaaaaaaaaaaaaaa", Term: Term{Number: 1}, Kind: MachineLeave},
 		"a direction mark":  order(MachineAddresses, 0, Addresses{Panel: "https://\u202eexample.com"}),
-		"two sets of words": {Protocol: 1, ID: "o_aaaaaaaaaaaaaaaa", Term: Term{Number: 1}, Kind: MachineLeave, Args: []byte(`{"data":true}{"data":true}`)},
+		"two sets of words": {Protocol: Protocol, ID: "o_aaaaaaaaaaaaaaaa", Term: Term{Number: 1}, Kind: MachineLeave, Args: []byte(`{"data":true}{"data":true}`)},
 	} {
 		if err := o.Check(); !errors.Is(err, ErrMessage) {
 			t.Errorf("%s: %v", name, err)
@@ -288,14 +289,14 @@ func TestResultsCrossTheLine(t *testing.T) {
 func TestAnotherVersionIsToldApart(t *testing.T) {
 	t.Parallel()
 	for name, text := range map[string]string{
-		"hello": `{"protocol":2,"main":"","new":true}`, "facts": `{"protocol":2,"new":{}}`, "join": `{"protocol":2,"key":[]}`,
-		"order":    `{"protocol":2,"id":"o_aaaaaaaaaaaaaaaa","term":{"number":1,"proof":""},"kind":"phone.new","placement":1,"args":{}}`,
-		"question": `{"protocol":2,"kind":"phone.new","phone":{}}`,
+		"hello": `{"protocol":999,"main":"","new":true}`, "facts": `{"protocol":999,"new":{}}`, "join": `{"protocol":999,"key":[]}`,
+		"order":    `{"protocol":999,"id":"o_aaaaaaaaaaaaaaaa","term":{"number":1,"proof":""},"kind":"phone.new","placement":1,"args":{}}`,
+		"question": `{"protocol":999,"kind":"phone.new","phone":{}}`,
 	} {
 		if err := Decode(strings.NewReader(text), MaxMessage, messages()[name]()); !errors.Is(err, ErrProtocol) {
 			t.Errorf("%s: %v", name, err)
 		}
-		if err := Decode(strings.NewReader(strings.Replace(text, "2", "1", 1)), MaxMessage, messages()[name]()); !errors.Is(err, ErrMessage) {
+		if err := Decode(strings.NewReader(strings.Replace(text, "999", strconv.Itoa(Protocol), 1)), MaxMessage, messages()[name]()); !errors.Is(err, ErrMessage) {
 			t.Errorf("%s of this version: %v", name, err)
 		}
 	}
@@ -375,13 +376,13 @@ func samples(t testing.TB) map[string]Message {
 	main := key(t, 1).Public()
 	o := order(PhoneCreate, 1, Phone{Spec: spec()})
 	facts := Facts{
-		Protocol: 1, Version: "1.0", Arch: "arm64", CPUs: 4, Memory: 8 << 30, MemoryFree: 4 << 30, Disk: 1 << 40, DiskFree: 1 << 39,
+		Protocol: Protocol, Version: "1.0", Arch: "arm64", CPUs: 4, Memory: 8 << 30, MemoryFree: 4 << 30, Disk: 1 << 40, DiskFree: 1 << 39,
 		Networks: Networks{Home: []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}}, Checks: []Found{{ID: "binder", Status: "ok", Detail: "here"}},
 	}
 	return map[string]Message{
-		"hello": Hello{Protocol: 1, Main: main, UDP: []string{"192.0.2.1:20001"}}, "join": Join{Protocol: 1, Key: main, Facts: facts}, "facts": facts,
+		"hello": Hello{Protocol: Protocol, Main: main, UDP: []string{"192.0.2.1:20001"}}, "join": Join{Protocol: Protocol, Key: main, Facts: facts}, "facts": facts,
 		"joined": Joined{Machine: "m_aaaaaaaaaaaaaaaa", Name: "Home", Address: Main.Next(), Main: main, Term: Term{Number: 1, Proof: "00"}, Panel: "https://panel.example.com"},
-		"order":  o, "question": Question{Protocol: 1, Kind: AskPhone, Phone: Phone{ID: "phone"}},
+		"order":  o, "question": Question{Protocol: Protocol, Kind: AskPhone, Phone: Phone{ID: "phone"}},
 		"report": Report{ID: o.ID, State: Running, Progress: &devices.Fetched{Bytes: 1, Total: 2}}, "answer": Say(true, nil),
 		"event": Event{Phone: &devices.Event{DeviceID: "phone", State: devices.Running}},
 	}

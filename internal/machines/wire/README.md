@@ -39,7 +39,7 @@ The packets of the tunnel go over UDP or over a WebSocket at `LinkPath` of the p
 | Call                        | Body       | Answer                                            |
 | --------------------------- | ---------- | ------------------------------------------------- |
 | `POST /v1/orders`           | `Order`    | 202 and `Report`; 409 and `Refusal`               |
-| `GET /v1/orders/{id}?wait=` | none       | `Report`; 404 and `Refusal` `order`. At most 30 s |
+| `GET /v1/orders/{id}?wait=` | none       | `Report`; 404 and `Refusal` `order`. At most `30s` |
 | `POST /v1/ask`              | `Question` | `Answer`                                          |
 | `GET /v1/facts`             | none       | `Facts`                                           |
 | `GET /v1/events`            | none       | lines of `Event`, hints only                      |

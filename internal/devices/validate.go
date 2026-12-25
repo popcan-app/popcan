@@ -120,7 +120,8 @@ func IdentityEnv(id map[string]string) []string {
 }
 
 func (s Spec) Validate() error {
-	if !ValidID(s.ID) || !ValidName(s.Name) || !ValidKind(s.Kind) || !s.Resources.Valid() || !ValidIdentity(s.Identity) || len(s.SidecarToken) < MinTokenLen {
+	if !ValidID(s.ID) || !ValidName(s.Name) || !ValidKind(s.Kind) || !s.Resources.Valid() || !ValidIdentity(s.Identity) || len(s.SidecarToken) < MinTokenLen ||
+		s.DataID != "" && !ValidID(s.DataID) {
 		return ErrInvalid
 	}
 	return nil
