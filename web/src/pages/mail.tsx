@@ -13,6 +13,7 @@ import {
   MessageList,
   MessageView,
   MoreMenu,
+  PhoneLayout,
   SegmentedControl,
   SegmentedControlItem,
   Select,
@@ -548,7 +549,7 @@ function Compose({
   )
 }
 
-function MailTab({
+export function MailTab({
   accounts,
   aliases,
   codes,
@@ -568,6 +569,7 @@ function MailTab({
   const now = useNow(60_000)
   const [q, setQ] = useState("")
   const [selected, setSelected] = useState<string>()
+  const [folders, setFolders] = useState(false)
   const [composing, setComposing] = useState(false)
   const parsed = parseBox(box)
   const params = listParams(parsed, q)
@@ -597,82 +599,109 @@ function MailTab({
     const m = items.find((x) => x.id === id)
     if (m?.unread) void mailMessagesUpdate({ id }, { unread: false }).then(refresh, () => undefined)
   }
+  const groups = folderGroups(accounts, unread, codes.length, alias)
   return (
-    <div className="grid h-full min-h-0 grid-cols-[15rem_minmax(17rem,1fr)_minmax(0,1.25fr)]">
-      <div className="min-h-0 overflow-y-auto border-e border-border bg-background p-1.5">
-        <MailFolderList
-          {...kitProps.mailFolderList}
-          label={t("inbox.mail.folders.label")}
-          groups={folderGroups(accounts, unread, codes.length, alias)}
-          selectedId={box}
-          onSelect={(id) => {
-            onBox(id)
-            setSelected(undefined)
-          }}
-        />
-      </div>
-      <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] border-e border-border">
-        <div className="flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
-          <Input
-            variant="search"
-            aria-label={t("inbox.mail.search.label")}
-            placeholder={t("inbox.mail.search.placeholder")}
-            start={searchIcon}
-            className="flex-1"
-            value={q}
-            maxLength={200}
-            onChange={(e) => setQ(e.target.value)}
+    <>
+      <PhoneLayout
+        {...kitProps.phoneLayout}
+        view={folders ? "list" : "detail"}
+        onBack={() => setFolders(true)}
+        backLabel={t("inbox.mail.folders.label")}
+        detailTitle={groups.flatMap((g) => g.folders).find((f) => f.id === box)?.name}
+        detailHeader={selected === undefined}
+        listWidth="15rem"
+        listLabel={t("inbox.mail.folders.label")}
+        detailLabel={t("inbox.mail.list.label")}
+        list={
+          <div className="p-1.5">
+            <MailFolderList
+              {...kitProps.mailFolderList}
+              label={t("inbox.mail.folders.label")}
+              groups={groups}
+              selectedId={box}
+              onSelect={(id) => {
+                onBox(id)
+                setSelected(undefined)
+                setFolders(false)
+              }}
+            />
+          </div>
+        }
+        detail={
+          <PhoneLayout
+            {...kitProps.phoneLayout}
+            view={selected === undefined ? "list" : "detail"}
+            onBack={() => setSelected(undefined)}
+            listWidth="44%"
+            listLabel={t("inbox.mail.list.label")}
+            detailLabel={t("mailp.reader.label")}
+            list={
+              <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)]">
+                <div className="flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
+                  <Input
+                    variant="search"
+                    aria-label={t("inbox.mail.search.label")}
+                    placeholder={t("inbox.mail.search.placeholder")}
+                    start={searchIcon}
+                    className="flex-1"
+                    value={q}
+                    maxLength={200}
+                    onChange={(e) => setQ(e.target.value)}
+                  />
+                  <IconButton label={t("inbox.mail.write")} onClick={() => setComposing(true)}>
+                    <Plus aria-hidden />
+                  </IconButton>
+                </div>
+                <div className="min-h-0 overflow-y-auto">
+                  {others.length > 0 && (
+                    <div className="grid min-w-0 gap-2 border-b border-border p-3">
+                      {others.map((c) => (
+                        <LiveCode key={c.id} code={c} />
+                      ))}
+                    </div>
+                  )}
+                  <MessageList
+                    {...kitProps.messageList}
+                    label={t("inbox.mail.list.label")}
+                    messages={summaries}
+                    selectedId={selected}
+                    onSelect={select}
+                    state={list.loading && !list.data ? "loading" : list.error && !list.data ? "error" : undefined}
+                    error={list.error ? errorText(list.error) : undefined}
+                    onRetry={list.reload}
+                    emptyTitle={t("inbox.mail.list.empty.title")}
+                    emptyDescription={t("inbox.mail.list.empty.description")}
+                  />
+                </div>
+              </div>
+            }
+            detail={
+              selected ? (
+                <Reader
+                  key={selected}
+                  id={selected}
+                  accounts={accounts}
+                  codes={codes}
+                  now={now}
+                  onChanged={refresh}
+                  onGone={() => {
+                    setSelected(undefined)
+                    refresh()
+                  }}
+                />
+              ) : (
+                <Empty
+                  icon={mailIcon}
+                  title={t("mailp.reader.empty.title")}
+                  description={t("mailp.reader.empty.description")}
+                />
+              )
+            }
           />
-          <IconButton label={t("inbox.mail.write")} onClick={() => setComposing(true)}>
-            <Plus aria-hidden />
-          </IconButton>
-        </div>
-        <div className="min-h-0 overflow-y-auto">
-          {others.length > 0 && (
-            <div className="grid min-w-0 gap-2 border-b border-border p-3">
-              {others.map((c) => (
-                <LiveCode key={c.id} code={c} />
-              ))}
-            </div>
-          )}
-          <MessageList
-            {...kitProps.messageList}
-            label={t("inbox.mail.list.label")}
-            messages={summaries}
-            selectedId={selected}
-            onSelect={select}
-            state={list.loading && !list.data ? "loading" : list.error && !list.data ? "error" : undefined}
-            error={list.error ? errorText(list.error) : undefined}
-            onRetry={list.reload}
-            emptyTitle={t("inbox.mail.list.empty.title")}
-            emptyDescription={t("inbox.mail.list.empty.description")}
-          />
-        </div>
-      </div>
-      <div className="min-h-0 overflow-y-auto">
-        {selected ? (
-          <Reader
-            key={selected}
-            id={selected}
-            accounts={accounts}
-            codes={codes}
-            now={now}
-            onChanged={refresh}
-            onGone={() => {
-              setSelected(undefined)
-              refresh()
-            }}
-          />
-        ) : (
-          <Empty
-            icon={mailIcon}
-            title={t("mailp.reader.empty.title")}
-            description={t("mailp.reader.empty.description")}
-          />
-        )}
-      </div>
+        }
+      />
       <Compose accounts={accounts} open={composing} onOpenChange={setComposing} onSent={refresh} />
-    </div>
+    </>
   )
 }
 

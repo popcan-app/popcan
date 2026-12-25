@@ -18,6 +18,7 @@ import {
   LoadError,
   MoreMenu,
   OtpCode,
+  PhoneLayout,
   SecretValue,
   Tag,
   Textarea,
@@ -567,104 +568,114 @@ export default function VaultPage({ match }: RouteProps) {
       inspector={inspector}
       inspectorLabel={t("stash.history.title")}
     >
-      <div className="flex h-full min-h-0 min-w-0">
-        <div className="flex w-75 min-w-0 shrink-0 flex-col border-e border-border bg-background">
-          <div className="grid min-w-0 gap-2 border-b border-border px-3 py-1.5">
-            <Input
-              variant="search"
-              aria-label={t("stash.search.label")}
-              placeholder={t("stash.search.placeholder")}
-              value={query}
-              maxLength={100}
-              onChange={(e) => setQuery(e.target.value)}
-              start={searchIcon}
-            />
-            <div role="group" aria-label={t("stash.filter.label")} className="flex min-w-0 flex-wrap gap-1.5 pt-1">
-              {FILTERS.map(([key, label]) => (
-                <Chip
-                  key={key}
-                  pressed={filter === key}
-                  count={key === "all" ? total : (counts[key] ?? 0)}
-                  onClick={() => setFilter(key)}
-                >
-                  {t(label)}
-                </Chip>
-              ))}
-              {app ? (
-                <Chip pressed onClick={() => navigate("/stash", true)}>
-                  <bdi className="min-w-0 truncate">{t("stash.filter.app", { app })}</bdi>
-                </Chip>
-              ) : null}
+      <PhoneLayout
+        {...kitProps.phoneLayout}
+        view={selected ? "detail" : "list"}
+        onBack={() => setSelected(undefined)}
+        listWidth="18.75rem"
+        listLabel={t("stash.list.label")}
+        detailLabel={t("stash.detail.label")}
+        list={
+          <div className="flex h-full min-h-0 min-w-0 flex-col">
+            <div className="grid min-w-0 gap-2 border-b border-border px-3 py-1.5">
+              <Input
+                variant="search"
+                aria-label={t("stash.search.label")}
+                placeholder={t("stash.search.placeholder")}
+                value={query}
+                maxLength={100}
+                onChange={(e) => setQuery(e.target.value)}
+                start={searchIcon}
+              />
+              <div role="group" aria-label={t("stash.filter.label")} className="flex min-w-0 flex-wrap gap-1.5 pt-1">
+                {FILTERS.map(([key, label]) => (
+                  <Chip
+                    key={key}
+                    pressed={filter === key}
+                    count={key === "all" ? total : (counts[key] ?? 0)}
+                    onClick={() => setFilter(key)}
+                  >
+                    {t(label)}
+                  </Chip>
+                ))}
+                {app ? (
+                  <Chip pressed onClick={() => navigate("/stash", true)}>
+                    <bdi className="min-w-0 truncate">{t("stash.filter.app", { app })}</bdi>
+                  </Chip>
+                ) : null}
+              </div>
+            </div>
+            <div
+              role="list"
+              aria-label={t("stash.list.label")}
+              className="grid min-h-0 min-w-0 flex-1 content-start gap-px overflow-y-auto p-1.5"
+            >
+              {list.error && !list.data ? (
+                <LoadError {...kitProps.loadError} onRetry={list.reload} />
+              ) : items.length ? (
+                items.map((e) => (
+                  <div role="listitem" key={e.id} className="min-w-0">
+                    <VaultRow
+                      kind={e.kind}
+                      name={e.name}
+                      detail={e.slug}
+                      selected={e.id === currentId}
+                      by={actorKind(e.by.kind)}
+                      byLabel={e.by.name || undefined}
+                      onClick={() => {
+                        setSelected(e.id)
+                        setUsage(false)
+                      }}
+                    />
+                  </div>
+                ))
+              ) : list.loading ? null : (
+                <Empty icon={<Search />} title={t("stash.empty.title")} description={t("stash.empty.description")} />
+              )}
             </div>
           </div>
-          <div
-            role="list"
-            aria-label={t("stash.list.label")}
-            className="grid min-h-0 min-w-0 flex-1 content-start gap-px overflow-y-auto p-1.5"
-          >
-            {list.error && !list.data ? (
-              <LoadError {...kitProps.loadError} onRetry={list.reload} />
-            ) : items.length ? (
-              items.map((e) => (
-                <div role="listitem" key={e.id} className="min-w-0">
-                  <VaultRow
-                    kind={e.kind}
-                    name={e.name}
-                    detail={e.slug}
-                    selected={e.id === currentId}
-                    by={actorKind(e.by.kind)}
-                    byLabel={e.by.name || undefined}
-                    onClick={() => {
-                      setSelected(e.id)
-                      setUsage(false)
-                    }}
-                  />
-                </div>
-              ))
-            ) : list.loading ? null : (
-              <Empty icon={<Search />} title={t("stash.empty.title")} description={t("stash.empty.description")} />
-            )}
-          </div>
-        </div>
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <div className="mx-4.5 mt-3.5 flex min-w-0 gap-3 rounded-lg border border-border bg-surface p-3 text-sm">
-            <ShieldCheck aria-hidden className="size-4 shrink-0 text-ok" />
-            <div className="grid min-w-0 gap-1">
-              <p className="font-semibold">{t("stash.risk.encrypted.title")}</p>
-              <p className="text-muted-foreground">{t("stash.risk.encrypted.body")}</p>
+        }
+        detail={
+          <>
+            <div className="mx-4.5 mt-3.5 flex min-w-0 gap-3 rounded-lg border border-border bg-surface p-3 text-sm">
+              <ShieldCheck aria-hidden className="size-4 shrink-0 text-ok" />
+              <div className="grid min-w-0 gap-1">
+                <p className="font-semibold">{t("stash.risk.encrypted.title")}</p>
+                <p className="text-muted-foreground">{t("stash.risk.encrypted.body")}</p>
+              </div>
             </div>
-          </div>
-          {current && failed?.id === current.id ? (
-            <p role="alert" className="mx-4.5 mt-3.5 text-sm text-danger">
-              {failed.text}
-            </p>
-          ) : null}
-          {current ? (
-            <Detail
-              key={`${current.id}:${current.version}`}
-              entry={current}
-              onChanged={() => {
-                setFailed(undefined)
-                reload()
-              }}
-              onFailed={(e) => {
-                const text = isStale(e) ? t("stash.edit.stale") : e instanceof Error ? e.message : t("app.error")
-                setFailed({ id: current.id, text })
-                reload()
-              }}
-              onDeleted={() => {
-                setSelected(undefined)
-                reload()
-              }}
-              onDuplicated={(id) => {
-                setSelected(id)
-                reload()
-              }}
-              onShowUsage={() => setUsage(true)}
-            />
-          ) : null}
-        </div>
-      </div>
+            {current && failed?.id === current.id ? (
+              <p role="alert" className="mx-4.5 mt-3.5 text-sm text-danger">
+                {failed.text}
+              </p>
+            ) : null}
+            {current ? (
+              <Detail
+                key={`${current.id}:${current.version}`}
+                entry={current}
+                onChanged={() => {
+                  setFailed(undefined)
+                  reload()
+                }}
+                onFailed={(e) => {
+                  const text = isStale(e) ? t("stash.edit.stale") : e instanceof Error ? e.message : t("app.error")
+                  setFailed({ id: current.id, text })
+                  reload()
+                }}
+                onDeleted={() => {
+                  setSelected(undefined)
+                  reload()
+                }}
+                onDuplicated={(id) => {
+                  setSelected(id)
+                  reload()
+                }}
+                onShowUsage={() => setUsage(true)}
+              />
+            ) : null}
+          </>
+        }
+      />
       <NewEntry
         open={creating}
         onOpenChange={setCreating}

@@ -125,7 +125,17 @@ function ShortcutField({ s, k, label }: { s: Settings; k: string; label: string 
   )
 }
 
-const LIMITS = ["tree", "olderImage", "visible", "voice", "captions", "gestures", "motion", "tested"] as const
+const LIMITS = [
+  "tree",
+  "olderImage",
+  "visible",
+  "voice",
+  "captions",
+  "gestures",
+  "motion",
+  "columns",
+  "tested",
+] as const
 
 function Statement() {
   return (

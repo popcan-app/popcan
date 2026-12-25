@@ -10,9 +10,9 @@ import {
   MessageThread,
   NotificationDetailHeader,
   NotificationRow,
+  PhoneLayout,
   OptionPrompt,
   ReplyComposer,
-  ScrollArea,
   SegmentedControl,
   SegmentedControlItem,
   type AppIconProps,
@@ -466,9 +466,15 @@ function InboxView({ match }: RouteProps) {
       actions={actions}
       status={status}
     >
-      <div className="grid h-full min-h-0 grid-cols-[minmax(0,22.5rem)_minmax(0,1fr)]">
-        <ScrollArea label={t("inbox.list.label")} className="min-h-0 border-e border-border bg-background">
-          {list.error && !list.data ? (
+      <PhoneLayout
+        {...kitProps.phoneLayout}
+        view={selected ? "detail" : "list"}
+        onBack={() => navigate("/inbox")}
+        listWidth="22.5rem"
+        listLabel={t("inbox.list.label")}
+        detailLabel={t("inbox.detail.label")}
+        list={
+          list.error && !list.data ? (
             <LoadError {...kitProps.loadError} onRetry={list.reload} />
           ) : items.length === 0 && !list.loading ? (
             <Empty
@@ -514,12 +520,10 @@ function InboxView({ match }: RouteProps) {
                 )
               })}
             </div>
-          )}
-        </ScrollArea>
-        <ScrollArea label={t("inbox.detail.label")} className="min-h-0">
-          <Detail key={current?.id} item={current} now={now} onChanged={reload} onDone={afterDone} />
-        </ScrollArea>
-      </div>
+          )
+        }
+        detail={<Detail key={current?.id} item={current} now={now} onChanged={reload} onDone={afterDone} />}
+      />
     </PageShell>
   )
 }

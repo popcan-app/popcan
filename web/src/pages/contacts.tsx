@@ -12,6 +12,7 @@ import {
   IconButton,
   IconTile,
   Input,
+  PhoneLayout,
   SegmentedControl,
   SegmentedControlItem,
   SettingsGroup,
@@ -214,11 +215,12 @@ interface CallLines {
   toText: boolean
 }
 
-function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; focus?: string; calls: CallLines }) {
+export function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; focus?: string; calls: CallLines }) {
   const phoneLabel = t("shell.section.devices")
   const { dial } = usePhone()
   const [query, setQuery] = useState("")
   const [selected, setSelected] = useState<string>()
+  const [open, setOpen] = useState(focus !== undefined)
   const [more, setMore] = useState<{ q: string; items: ContactItem[]; next?: string }>({ q: "", items: [] })
   const [editing, setEditing] = useState<ContactItem | null | undefined>(undefined)
   const [note, setNote] = useState<string>()
@@ -282,123 +284,139 @@ function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; focus?: s
   const callLine = dialLine(calls.voice, calls.outgoing)
   const peer = primaryPeer(phones)
   return (
-    <div className="grid h-full min-h-0 grid-cols-[19rem_minmax(0,1fr)]">
-      <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] border-e border-border bg-background">
-        <div className="flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
-          <Input
-            variant="search"
-            aria-label={t("inbox.contacts.people.search.label")}
-            placeholder={t("inbox.contacts.people.search.placeholder", { count: list.data?.total ?? 0 })}
-            start={searchIcon}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="flex-1"
-          />
-          <IconButton label={t("inbox.contacts.people.new")} onClick={() => setEditing(null)}>
-            <Plus aria-hidden />
-          </IconButton>
-        </div>
-        <div className="min-h-0 overflow-y-auto">
-          <ContactList
-            {...kitProps.contactList}
-            label={t("inbox.contacts.people.list.label")}
-            contacts={summaries}
-            selectedId={current}
-            onSelect={setSelected}
-            state={list.loading && !list.data ? "loading" : list.error && !list.data ? "error" : undefined}
-            onRetry={list.reload}
-            emptyTitle={query ? t("inbox.contacts.people.empty.title") : t("contacts.empty.title")}
-            emptyDescription={query ? t("inbox.contacts.people.empty.description") : t("contacts.empty.description")}
-            hasMore={Boolean(next)}
-            onLoadMore={loadMore}
-            loadMoreLabel={t("app.loadMore")}
-          />
-        </div>
-      </div>
-      <div className="min-h-0 overflow-y-auto">
-        {person ? (
-          <div className="mx-auto grid w-full max-w-140 min-w-0 content-start pb-8">
-            {note ? (
-              <p role="status" className="px-5.5 pt-3 text-sm text-muted-foreground">
-                {note}
-              </p>
-            ) : null}
-            <ContactCard
-              {...kitProps.contactCard}
-              className="pb-0"
-              name={person.name}
-              seed={person.id}
-              organization={[person.title, person.org].filter(Boolean).join(" · ") || undefined}
-              phones={phones}
-              emails={person.emails.map((e) => ({ value: e.value }))}
-              devices={cardDevices(sync, person, phoneLabel)}
-              note={person.note || undefined}
-              notice={
-                other.data && other.data.id === otherId ? (
-                  <DuplicateNotice other={other.data} onMerge={() => other.data && merge(person, other.data)} />
-                ) : undefined
-              }
-              onCall={callLine ? (phone) => void dial(callLine, phone) : undefined}
-              onEmail={(email) => window.open(`mailto:${encodeURIComponent(email)}`)}
-              onEdit={() => setEditing(person)}
-              onCopyValue={(v) => copy(v)}
-              onAddToDevice={() => addToDevice(person.id)}
-            />
-            {peer && !callLine ? (
-              <p className="px-5.5 pt-2 text-center text-xs text-muted-foreground">{t("callsp.noVoice")}</p>
-            ) : null}
-            {person.labels.length > 0 ? (
-              <div className="mt-3 flex min-w-0 flex-wrap gap-1.5 px-5.5">
-                {person.labels.map((l) => (
-                  <Tag key={l} size="sm">
-                    <bdi>{l}</bdi>
-                  </Tag>
-                ))}
-              </div>
-            ) : null}
-            <section className="mt-4.5 grid min-w-0 gap-1.5 px-5.5">
-              <h2 className="px-1 text-label font-semibold text-muted-foreground">
-                {t("inbox.contacts.people.recentCalls.title")}
-              </h2>
-              {peer ? (
-                <div className="overflow-hidden rounded-lg border border-border bg-surface">
-                  <CallHistory
-                    key={peer}
-                    label={t("inbox.contacts.people.recentCalls.label", { name: person.name })}
-                    peer={peer}
-                    lines={calls.lines}
-                    voice={calls.voice}
-                    outgoing={calls.outgoing}
-                    callBack
-                    toText={calls.toText}
-                    emptyTitle={t("inbox.contacts.people.recentCalls.empty")}
-                  />
-                </div>
-              ) : (
-                <p className="px-1 text-xs text-muted-foreground">{t("inbox.contacts.people.recentCalls.empty")}</p>
-              )}
-            </section>
-            <div className="mt-4 flex justify-end px-5.5">
-              <ConfirmDelete
-                key={person.id}
-                question={t("contacts.deleteQuestion", { name: person.name })}
-                onConfirm={() =>
-                  void attempt(() =>
-                    contactsDelete({ id: person.id }).then(() => {
-                      setSelected(undefined)
-                      reload()
-                    }),
-                  )
+    <>
+      <PhoneLayout
+        {...kitProps.phoneLayout}
+        view={open ? "detail" : "list"}
+        onBack={() => setOpen(false)}
+        listWidth="19rem"
+        listLabel={t("inbox.contacts.people.list.label")}
+        detailLabel={t("contacts.detail.label")}
+        list={
+          <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)]">
+            <div className="flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
+              <Input
+                variant="search"
+                aria-label={t("inbox.contacts.people.search.label")}
+                placeholder={t("inbox.contacts.people.search.placeholder", { count: list.data?.total ?? 0 })}
+                start={searchIcon}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="flex-1"
+              />
+              <IconButton label={t("inbox.contacts.people.new")} onClick={() => setEditing(null)}>
+                <Plus aria-hidden />
+              </IconButton>
+            </div>
+            <div className="min-h-0 overflow-y-auto">
+              <ContactList
+                {...kitProps.contactList}
+                label={t("inbox.contacts.people.list.label")}
+                contacts={summaries}
+                selectedId={current}
+                onSelect={(id) => {
+                  setSelected(id)
+                  setOpen(true)
+                }}
+                state={list.loading && !list.data ? "loading" : list.error && !list.data ? "error" : undefined}
+                onRetry={list.reload}
+                emptyTitle={query ? t("inbox.contacts.people.empty.title") : t("contacts.empty.title")}
+                emptyDescription={
+                  query ? t("inbox.contacts.people.empty.description") : t("contacts.empty.description")
                 }
+                hasMore={Boolean(next)}
+                onLoadMore={loadMore}
+                loadMoreLabel={t("app.loadMore")}
               />
             </div>
           </div>
-        ) : (
-          <div className="grid h-full place-items-center">
-            <Empty title={t("contacts.empty.title")} description={t("contacts.empty.description")} />
-          </div>
-        )}
-      </div>
+        }
+        detail={
+          person ? (
+            <div className="mx-auto grid w-full max-w-140 min-w-0 content-start pb-8">
+              {note ? (
+                <p role="status" className="px-5.5 pt-3 text-sm text-muted-foreground">
+                  {note}
+                </p>
+              ) : null}
+              <ContactCard
+                {...kitProps.contactCard}
+                className="pb-0"
+                name={person.name}
+                seed={person.id}
+                organization={[person.title, person.org].filter(Boolean).join(" · ") || undefined}
+                phones={phones}
+                emails={person.emails.map((e) => ({ value: e.value }))}
+                devices={cardDevices(sync, person, phoneLabel)}
+                note={person.note || undefined}
+                notice={
+                  other.data && other.data.id === otherId ? (
+                    <DuplicateNotice other={other.data} onMerge={() => other.data && merge(person, other.data)} />
+                  ) : undefined
+                }
+                onCall={callLine ? (phone) => void dial(callLine, phone) : undefined}
+                onEmail={(email) => window.open(`mailto:${encodeURIComponent(email)}`)}
+                onEdit={() => setEditing(person)}
+                onCopyValue={(v) => copy(v)}
+                onAddToDevice={() => addToDevice(person.id)}
+              />
+              {peer && !callLine ? (
+                <p className="px-5.5 pt-2 text-center text-xs text-muted-foreground">{t("callsp.noVoice")}</p>
+              ) : null}
+              {person.labels.length > 0 ? (
+                <div className="mt-3 flex min-w-0 flex-wrap gap-1.5 px-5.5">
+                  {person.labels.map((l) => (
+                    <Tag key={l} size="sm">
+                      <bdi>{l}</bdi>
+                    </Tag>
+                  ))}
+                </div>
+              ) : null}
+              <section className="mt-4.5 grid min-w-0 gap-1.5 px-5.5">
+                <h2 className="px-1 text-label font-semibold text-muted-foreground">
+                  {t("inbox.contacts.people.recentCalls.title")}
+                </h2>
+                {peer ? (
+                  <div className="overflow-hidden rounded-lg border border-border bg-surface">
+                    <CallHistory
+                      key={peer}
+                      label={t("inbox.contacts.people.recentCalls.label", { name: person.name })}
+                      peer={peer}
+                      lines={calls.lines}
+                      voice={calls.voice}
+                      outgoing={calls.outgoing}
+                      callBack
+                      toText={calls.toText}
+                      emptyTitle={t("inbox.contacts.people.recentCalls.empty")}
+                    />
+                  </div>
+                ) : (
+                  <p className="px-1 text-xs text-muted-foreground">{t("inbox.contacts.people.recentCalls.empty")}</p>
+                )}
+              </section>
+              <div className="mt-4 flex justify-end px-5.5">
+                <ConfirmDelete
+                  key={person.id}
+                  question={t("contacts.deleteQuestion", { name: person.name })}
+                  onConfirm={() =>
+                    void attempt(() =>
+                      contactsDelete({ id: person.id }).then(() => {
+                        setSelected(undefined)
+                        setOpen(false)
+                        reload()
+                      }),
+                    )
+                  }
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="grid h-full place-items-center">
+              <Empty title={t("contacts.empty.title")} description={t("contacts.empty.description")} />
+            </div>
+          )
+        }
+      />
       <Editor
         key={editing === undefined ? "closed" : (editing?.id ?? "new")}
         contact={editing ?? null}
@@ -406,10 +424,11 @@ function PeopleTab({ sync, focus, calls }: { sync?: ContactSyncStatus; focus?: s
         onOpenChange={(o) => !o && setEditing(undefined)}
         onSaved={(id) => {
           setSelected(id)
+          setOpen(true)
           reload()
         }}
       />
-    </div>
+    </>
   )
 }
 

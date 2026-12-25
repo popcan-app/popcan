@@ -3,6 +3,7 @@ import {
   IntegrationOffNotice,
   NewsArticle,
   NewsList,
+  PhoneLayout,
   SegmentedControl,
   SegmentedControlItem,
   SettingsGroup,
@@ -144,85 +145,93 @@ export default function Page() {
       status={statusText}
       actions={!off && items.length > 0 ? refreshButton : undefined}
     >
-      <div className="grid h-full min-h-0 grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)]">
-        <div className="grid min-h-0 content-start gap-3 overflow-y-auto border-e border-border bg-background p-3">
-          {!linkOn ? (
-            <IntegrationOffNotice
-              title={t("news.off.title")}
-              description={t("news.off.description")}
-              actionLabel={t("news.off.action")}
-              onOpenSettings={() => navigate("/settings/link")}
+      <PhoneLayout
+        {...kitProps.phoneLayout}
+        view={selected !== undefined && current?.id === selected && !off ? "detail" : "list"}
+        onBack={() => setSelected(undefined)}
+        listWidth="clamp(18rem,40%,26rem)"
+        listLabel={t("news.list.label")}
+        detailLabel={t("newsp.article.label")}
+        list={
+          <div className="grid min-w-0 content-start gap-3 p-3">
+            {!linkOn ? (
+              <IntegrationOffNotice
+                title={t("news.off.title")}
+                description={t("news.off.description")}
+                actionLabel={t("news.off.action")}
+                onOpenSettings={() => navigate("/settings/link")}
+              />
+            ) : off ? (
+              <IntegrationOffNotice
+                title={t("newsp.newsOff.title")}
+                description={t("newsp.newsOff.description")}
+                actionLabel={t("news.off.action")}
+                onOpenSettings={() => navigate("/settings/link")}
+              />
+            ) : null}
+            <NewsList
+              {...kitProps.newsList}
+              cardLabels={kit.newsCard}
+              label={t("news.list.label")}
+              items={off ? [] : items}
+              selectedId={current?.id}
+              onOpen={open}
+              state={off ? "ready" : state}
+              error={q.error && !data ? t("app.error") : t("news.list.error")}
+              onRetry={() => (q.error && !data ? reload() : void refresh())}
+              emptyTitle={emptyTitle}
+              emptyDescription={emptyDescription}
+              emptyAction={off ? undefined : refreshButton}
+              totalCount={off ? undefined : (data?.total ?? items.length)}
             />
-          ) : off ? (
-            <IntegrationOffNotice
-              title={t("newsp.newsOff.title")}
-              description={t("newsp.newsOff.description")}
-              actionLabel={t("news.off.action")}
-              onOpenSettings={() => navigate("/settings/link")}
-            />
-          ) : null}
-          <NewsList
-            {...kitProps.newsList}
-            cardLabels={kit.newsCard}
-            label={t("news.list.label")}
-            items={off ? [] : items}
-            selectedId={current?.id}
-            onOpen={open}
-            state={off ? "ready" : state}
-            error={q.error && !data ? t("app.error") : t("news.list.error")}
-            onRetry={() => (q.error && !data ? reload() : void refresh())}
-            emptyTitle={emptyTitle}
-            emptyDescription={emptyDescription}
-            emptyAction={off ? undefined : refreshButton}
-            totalCount={off ? undefined : (data?.total ?? items.length)}
-          />
-          <SettingsGroup title={t("news.link.title")}>
-            <SettingsRow
-              icon={newsIcon}
-              iconTone="primary"
-              label={t("news.link.news.label")}
-              description={t("news.link.news.description")}
-            >
-              <Switch
-                aria-label={t("news.link.news.aria")}
-                checked={st?.news ?? false}
-                disabled={!st?.enabled}
-                onCheckedChange={(v) => void toggle("link.news", v)}
-              />
-            </SettingsRow>
-            <SettingsRow
-              icon={trophyIcon}
-              iconTone="agent"
-              label={t("news.link.achievements.label")}
-              description={t("news.link.achievements.description")}
-            >
-              <Switch
-                aria-label={t("news.link.achievements.label")}
-                checked={st?.achievements ?? false}
-                disabled={!st?.enabled}
-                onCheckedChange={(v) => void toggle("link.achievements", v)}
-              />
-            </SettingsRow>
-            <SettingsRow
-              icon={addressIcon}
-              iconTone="ok"
-              label={t("news.link.ddns.label")}
-              description={
-                address
-                  ? t("news.link.ddns.description", { address })
-                  : t(ddns.data?.on ? ddnsSummary(ddns.data).key : "ddns.row.description")
-              }
-            >
-              <Switch
-                aria-label={t("news.link.ddns.label")}
-                checked={ddns.data?.on ?? false}
-                disabled={!st?.enabled || !ddns.data}
-                onCheckedChange={(v) => void toggle("link.ddns", v)}
-              />
-            </SettingsRow>
-          </SettingsGroup>
-        </div>
-        <div className="min-h-0 overflow-y-auto">
+            <SettingsGroup title={t("news.link.title")}>
+              <SettingsRow
+                icon={newsIcon}
+                iconTone="primary"
+                label={t("news.link.news.label")}
+                description={t("news.link.news.description")}
+              >
+                <Switch
+                  aria-label={t("news.link.news.aria")}
+                  checked={st?.news ?? false}
+                  disabled={!st?.enabled}
+                  onCheckedChange={(v) => void toggle("link.news", v)}
+                />
+              </SettingsRow>
+              <SettingsRow
+                icon={trophyIcon}
+                iconTone="agent"
+                label={t("news.link.achievements.label")}
+                description={t("news.link.achievements.description")}
+              >
+                <Switch
+                  aria-label={t("news.link.achievements.label")}
+                  checked={st?.achievements ?? false}
+                  disabled={!st?.enabled}
+                  onCheckedChange={(v) => void toggle("link.achievements", v)}
+                />
+              </SettingsRow>
+              <SettingsRow
+                icon={addressIcon}
+                iconTone="ok"
+                label={t("news.link.ddns.label")}
+                description={
+                  address
+                    ? t("news.link.ddns.description", { address })
+                    : t(ddns.data?.on ? ddnsSummary(ddns.data).key : "ddns.row.description")
+                }
+              >
+                <Switch
+                  aria-label={t("news.link.ddns.label")}
+                  checked={ddns.data?.on ?? false}
+                  disabled={!st?.enabled || !ddns.data}
+                  onCheckedChange={(v) => void toggle("link.ddns", v)}
+                />
+              </SettingsRow>
+            </SettingsGroup>
+          </div>
+        }
+        detail={
           <div className="grid max-w-180 min-w-0 gap-4 px-6 pt-5 pb-10">
             {current && !off ? (
               <>
@@ -248,8 +257,8 @@ export default function Page() {
               </>
             ) : null}
           </div>
-        </div>
-      </div>
+        }
+      />
     </PageShell>
   )
 }

@@ -17,6 +17,7 @@ import {
   LoadError,
   MessageThread,
   MoreMenu,
+  PhoneLayout,
   ReplyComposer,
   SegmentedControl,
   SegmentedControlItem,
@@ -455,7 +456,7 @@ function NewMessage({
   )
 }
 
-function MessagesTab({
+export function MessagesTab({
   overview,
   voice,
   onChanged,
@@ -489,64 +490,74 @@ function MessagesTab({
   }))
   const current = items.find((x) => x.id === selected)
   return (
-    <div className="grid h-full min-h-0 grid-cols-[20rem_minmax(0,1fr)]">
-      <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] border-e border-border bg-background">
-        <div className="flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
-          <SegmentedControl
-            aria-label={t("inbox.calls.messages.line.label")}
-            value={filter}
-            onValueChange={(v) => {
-              setFilter(v)
-              setSelected(undefined)
-            }}
-            className="min-w-0 flex-1"
-          >
-            <SegmentedControlItem value="all">{t("inbox.calls.messages.line.all")}</SegmentedControlItem>
-            {smsLines.slice(0, 3).map((l) => (
-              <SegmentedControlItem key={l.id} value={l.id}>
-                {shortLabel(l)}
-              </SegmentedControlItem>
-            ))}
-          </SegmentedControl>
-          <IconButton label={t("numbersp.new.write")} onClick={() => setWriting(true)}>
-            <Plus aria-hidden />
-          </IconButton>
-        </div>
-        <div className="min-h-0 overflow-y-auto">
-          <SmsThreadList
-            {...kitProps.smsThreadList}
-            label={t("inbox.calls.messages.list.label")}
-            threads={summaries}
-            selectedId={selected}
-            onSelect={setSelected}
-            state={list.loading && !list.data ? "loading" : list.error && !list.data ? "error" : undefined}
-            error={list.error ? errorText(list.error) : undefined}
-            onRetry={list.reload}
-            emptyTitle={t("inbox.calls.messages.empty.title")}
-            emptyDescription={t("inbox.calls.messages.empty.description")}
-          />
-        </div>
-      </div>
-      <div className="min-h-0">
-        {current ? (
-          <ThreadView
-            key={current.id}
-            id={current.id}
-            lines={overview.lines}
-            now={now}
-            blocked={current.blocked || overview.blocked.includes(current.peer)}
-            paused={overview.paused}
-            voice={voice}
-            onChanged={refresh}
-          />
-        ) : (
-          <Empty
-            icon={smsIcon}
-            title={t("numbersp.thread.empty.title")}
-            description={t("numbersp.thread.empty.description")}
-          />
-        )}
-      </div>
+    <>
+      <PhoneLayout
+        {...kitProps.phoneLayout}
+        view={current ? "detail" : "list"}
+        onBack={() => setSelected(undefined)}
+        listWidth="20rem"
+        listLabel={t("inbox.calls.messages.list.label")}
+        detailLabel={t("numbersp.thread.label")}
+        list={
+          <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)]">
+            <div className="flex min-h-9.5 min-w-0 items-center gap-2 border-b border-border px-3 py-1.5">
+              <SegmentedControl
+                aria-label={t("inbox.calls.messages.line.label")}
+                value={filter}
+                onValueChange={(v) => {
+                  setFilter(v)
+                  setSelected(undefined)
+                }}
+                className="min-w-0 flex-1"
+              >
+                <SegmentedControlItem value="all">{t("inbox.calls.messages.line.all")}</SegmentedControlItem>
+                {smsLines.slice(0, 3).map((l) => (
+                  <SegmentedControlItem key={l.id} value={l.id}>
+                    {shortLabel(l)}
+                  </SegmentedControlItem>
+                ))}
+              </SegmentedControl>
+              <IconButton label={t("numbersp.new.write")} onClick={() => setWriting(true)}>
+                <Plus aria-hidden />
+              </IconButton>
+            </div>
+            <div className="min-h-0 overflow-y-auto">
+              <SmsThreadList
+                {...kitProps.smsThreadList}
+                label={t("inbox.calls.messages.list.label")}
+                threads={summaries}
+                selectedId={selected}
+                onSelect={setSelected}
+                state={list.loading && !list.data ? "loading" : list.error && !list.data ? "error" : undefined}
+                error={list.error ? errorText(list.error) : undefined}
+                onRetry={list.reload}
+                emptyTitle={t("inbox.calls.messages.empty.title")}
+                emptyDescription={t("inbox.calls.messages.empty.description")}
+              />
+            </div>
+          </div>
+        }
+        detail={
+          current ? (
+            <ThreadView
+              key={current.id}
+              id={current.id}
+              lines={overview.lines}
+              now={now}
+              blocked={current.blocked || overview.blocked.includes(current.peer)}
+              paused={overview.paused}
+              voice={voice}
+              onChanged={refresh}
+            />
+          ) : (
+            <Empty
+              icon={smsIcon}
+              title={t("numbersp.thread.empty.title")}
+              description={t("numbersp.thread.empty.description")}
+            />
+          )
+        }
+      />
       {writing && (
         <NewMessage
           lines={overview.lines}
@@ -558,7 +569,7 @@ function MessagesTab({
           }}
         />
       )}
-    </div>
+    </>
   )
 }
 
@@ -1281,7 +1292,7 @@ function TrunkEditor({
           <Field label={t("numbersp.account.field.name")}>
             <Input maxLength={100} dir="auto" value={f.name} onChange={set("name")} />
           </Field>
-          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_6rem_7rem] gap-2">
+          <div className="grid min-w-0 grid-cols-2 gap-2 *:first:max-sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_6rem_7rem]">
             <Field label={t("callsp.trunk.field.host")}>
               <Input maxLength={253} dir="ltr" className="font-mono" value={f.host} onChange={set("host")} />
             </Field>

@@ -157,7 +157,7 @@ function AccountEditor({
           <h3 className="text-label font-semibold text-muted-foreground">{t("mailp.account.receive.title")}</h3>
           {f.kind === "imap" ? (
             <>
-              <div className="grid grid-cols-[1fr_6rem_9rem] gap-3">
+              <div className="grid min-w-0 grid-cols-2 gap-3 *:first:max-sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_6rem_9rem]">
                 <Field label={t("mailp.account.field.host")}>
                   <Input maxLength={253} placeholder="imap.example.com" {...text("imapHost")} />
                 </Field>
@@ -215,7 +215,7 @@ function AccountEditor({
           )}
           <h3 className="text-label font-semibold text-muted-foreground">{t("mailp.account.send.title")}</h3>
           <p className="text-xs text-muted-foreground">{t("mailp.account.send.description")}</p>
-          <div className="grid grid-cols-[1fr_6rem_9rem] gap-3">
+          <div className="grid min-w-0 grid-cols-2 gap-3 *:first:max-sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_6rem_9rem]">
             <Field label={t("mailp.account.field.host")}>
               <Input maxLength={253} placeholder="smtp.example.com" {...text("smtpHost")} />
             </Field>

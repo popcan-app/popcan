@@ -35,7 +35,7 @@ interface Phone {
   check: () => Promise<SoundCheck>
 }
 
-const PhoneContext = createContext<Phone | null>(null)
+export const PhoneContext = createContext<Phone | null>(null)
 
 function makeClient(): PhoneClient {
   const audio = new Audio()
