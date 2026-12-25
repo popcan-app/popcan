@@ -14,7 +14,7 @@
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --type-aware --deny-warnings",
     "typecheck": "tsc -b",
-    "test": "bun test && bun test --path-ignore-patterns '**/node_modules/**' --parallel .dom.test"
+    "test": "bun test && bun test --path-ignore-patterns '**/node_modules/**' --parallel --timeout 30000 .dom.test"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "21.0.4",

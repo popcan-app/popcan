@@ -98,7 +98,7 @@ test("the search opens the page of a row and gives the row the focus", async () 
   const row = await until(() => document.activeElement?.closest("[data-slot=settings-row]"), "the row")
   expect(row.textContent).toContain(t("settings.general.weekStart.label"))
   await type("violin")
-  expect(map().textContent).toContain(t("ui.settingsMap.nothing", { query: "violin" }))
+  await until(() => map().textContent?.includes(t("ui.settingsMap.nothing", { query: "violin" })), "nothing found")
 })
 
 test("a narrow screen shows the list first and then one page with a way back", async () => {
