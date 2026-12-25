@@ -40,6 +40,9 @@ func TestAServiceFromCodeAnswersPrograms(t *testing.T) {
 		t.Fatalf("a service nobody approved: %d", status)
 	}
 	e.approve("notes")
+	if !e.a.moduleShown(t.Context(), "notes") {
+		t.Fatal("the schedules of a service would never be repaired")
+	}
 	key := e.serviceKey("notes")
 	s := e.program("notes", key)
 	l, err := s.ListTools(t.Context(), nil)
