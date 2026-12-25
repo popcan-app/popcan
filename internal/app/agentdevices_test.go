@@ -338,3 +338,54 @@ func TestUITreeOrdersWindowsWithTheirBounds(t *testing.T) {
 		t.Fatalf("%+v", root)
 	}
 }
+
+func TestAWatchedScreenTellsOfItsOwnChanges(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := fake.New(time.Now)
+	m := fleet.New(fleet.Options{Provider: p, Queries: st.Q, Now: time.Now})
+	t.Cleanup(func() { _ = m.Close(); _ = p.Close(); _ = st.Close() })
+	if _, err := m.EnsurePhone(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	changed, stop, err := agentDevices{m: m}.WatchScreen(ctx, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev := p.Device(fleet.PhoneID)
+	if !slices.Contains(dev.Calls(), "ui.watch") {
+		t.Fatal("the phone was not asked to tell of changes")
+	}
+	dev.Emit(deviceapi.EventUIChanged, map[string]any{"display": 0, "windowId": 1, "kind": "content"})
+	select {
+	case <-changed:
+		t.Fatal("a change on another display was told")
+	case <-time.After(100 * time.Millisecond):
+	}
+	for range 3 {
+		dev.Emit(deviceapi.EventUIChanged, map[string]any{"display": 3, "windowId": 2, "kind": "window"})
+	}
+	select {
+	case <-changed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no word of a change")
+	}
+	stop()
+	for {
+		select {
+		case _, ok := <-changed:
+			if !ok {
+				return
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("a stopped watch goes on")
+		}
+	}
+}

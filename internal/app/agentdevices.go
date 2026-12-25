@@ -815,3 +815,58 @@ func (d agentDevices) Settle(ctx context.Context, display int) time.Duration {
 	}
 	return time.Since(start)
 }
+
+// watchAgain is well inside the lease of 30 s that the phone gives a watch.
+const watchAgain = 10 * time.Second
+
+func (d agentDevices) WatchScreen(ctx context.Context, display int) (<-chan struct{}, func(), error) {
+	if d.m == nil {
+		return nil, nil, agenttools.ErrUnavailable
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	events, stop, err := d.m.Subscribe(ctx)
+	if err != nil {
+		cancel()
+		return nil, nil, deviceerr.Map(err)
+	}
+	watch := func() error {
+		return d.m.Do(ctx, func(c *deviceapi.Client) error { return c.UIWatch(ctx) })
+	}
+	if err := watch(); err != nil {
+		stop()
+		cancel()
+		return nil, nil, deviceerr.Map(err)
+	}
+	changed := make(chan struct{}, 1)
+	go func() {
+		defer close(changed)
+		defer stop()
+		again := time.NewTicker(watchAgain)
+		defer again.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-again.C:
+				if watch() != nil {
+					return
+				}
+			case ev, ok := <-events:
+				if !ok {
+					return
+				}
+				if ev.Name != deviceapi.EventUIChanged {
+					continue
+				}
+				if u, err := deviceapi.DecodeUIChanged(ev.Data); err != nil || u.Display != display {
+					continue
+				}
+				select {
+				case changed <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}()
+	return changed, cancel, nil
+}

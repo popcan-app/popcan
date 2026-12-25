@@ -161,7 +161,7 @@ func (c *Client) ImeAction(ctx context.Context) error {
 }
 
 func (c *Client) Tree(ctx context.Context, display *int, compact bool) (Tree, error) {
-	p := map[string]any{"compact": compact}
+	p := map[string]any{"compact": compact, "brief": true}
 	if display != nil {
 		p["display"] = *display
 	}

@@ -21,6 +21,7 @@ const (
 	checkDefault = 5 * time.Second
 	checkMax     = 60 * time.Second
 	checkTick    = 250 * time.Millisecond
+	checkQuiet   = time.Second
 	maxTreeNodes = 5000
 	maxCheckData = 2048
 )
@@ -205,10 +206,35 @@ func (k *checker) evaluate(ctx context.Context, cp scripthost.Checkpoint, since 
 	}
 	start := time.Now()
 	deadline := start.Add(timeout)
+	onScreen, onRest := o.UI != nil || o.App != "", o.Page != nil || o.Flow != nil || o.SQL != nil
+	var (
+		node    *NodeView
+		screen  *checkFail
+		changed <-chan struct{}
+		watched bool
+		seen    time.Time
+	)
+	look := onScreen
 	for {
-		res, fail, err := k.once(ctx, o, since)
-		if err != nil {
-			return checkResult{}, nil, time.Since(start), err
+		var res checkResult
+		var err error
+		looked := look
+		if look {
+			seen = time.Now()
+			if node, screen, err = k.screen(ctx, o); err != nil {
+				return checkResult{}, nil, time.Since(start), err
+			}
+		}
+		fail := screen
+		if fail == nil {
+			if res, fail, err = k.rest(ctx, o, since); err != nil {
+				return checkResult{}, nil, time.Since(start), err
+			}
+			res.Node = node
+		}
+		if fail == nil && onScreen && !looked {
+			look = true
+			continue
 		}
 		if fail == nil {
 			if o.Code != nil {
@@ -228,47 +254,71 @@ func (k *checker) evaluate(ctx context.Context, cp scripthost.Checkpoint, since 
 		if fail.final || !time.Now().Before(deadline) {
 			return checkResult{}, fail, time.Since(start), nil
 		}
-		t := time.NewTimer(min(tick, time.Until(deadline)))
+		if onScreen && !watched {
+			watched = true
+			if w, ok := k.devices.(agenttools.ScreenWatcher); ok {
+				if ch, stop, err := w.WatchScreen(ctx, k.displayFor(o)); err == nil {
+					defer stop()
+					changed, look = ch, true
+					continue
+				}
+			}
+		}
+		wait := tick
+		if changed != nil && (screen != nil || !onRest) {
+			wait = checkQuiet
+		}
+		t := time.NewTimer(min(wait, time.Until(deadline)))
 		select {
 		case <-ctx.Done():
 			t.Stop()
 			return checkResult{}, nil, time.Since(start), ctx.Err()
+		case _, ok := <-changed:
+			t.Stop()
+			if !ok {
+				changed = nil
+			}
+			look = true
 		case <-t.C:
+			look = onScreen && (changed == nil || time.Since(seen) >= checkQuiet || !time.Now().Before(deadline))
 		}
 	}
 }
 
-func (k *checker) once(ctx context.Context, o checkOpts, since uint64) (checkResult, *checkFail, error) {
-	var res checkResult
-	disp := k.displayFor(o)
-	if o.UI != nil || o.App != "" {
-		if k.devices == nil {
-			return res, nil, fmt.Errorf("%w: checkpoint needs a phone", scripthost.ErrScript)
-		}
-		root, err := k.devices.UITree(ctx, disp)
-		if err != nil {
-			return res, nil, toolErr(err)
-		}
-		if o.App != "" {
-			if top := topPackage(root); top != o.App {
-				return res, &checkFail{kind: scripthost.FailApp, expected: o.App, observed: map[string]string{"package": top}, tree: &root}, nil
-			}
-		}
-		if o.UI != nil {
-			n, found := findNode(root, *o.UI)
-			if found == o.UI.Gone {
-				obs := any(map[string]string{"screen": topPackage(root)})
-				if found {
-					obs = view(n)
-				}
-				return res, &checkFail{kind: scripthost.FailUI, expected: o.UI, observed: obs, tree: &root}, nil
-			}
-			if found {
-				v := view(n)
-				res.Node = &v
-			}
+func (k *checker) screen(ctx context.Context, o checkOpts) (*NodeView, *checkFail, error) {
+	if k.devices == nil {
+		return nil, nil, fmt.Errorf("%w: checkpoint needs a phone", scripthost.ErrScript)
+	}
+	root, err := k.devices.UITree(ctx, k.displayFor(o))
+	if err != nil {
+		return nil, nil, toolErr(err)
+	}
+	if o.App != "" {
+		if top := topPackage(root); top != o.App {
+			return nil, &checkFail{kind: scripthost.FailApp, expected: o.App, observed: map[string]string{"package": top}, tree: &root}, nil
 		}
 	}
+	if o.UI == nil {
+		return nil, nil, nil
+	}
+	n, found := findNode(root, *o.UI)
+	if found == o.UI.Gone {
+		obs := any(map[string]string{"screen": topPackage(root)})
+		if found {
+			obs = view(n)
+		}
+		return nil, &checkFail{kind: scripthost.FailUI, expected: o.UI, observed: obs, tree: &root}, nil
+	}
+	if !found {
+		return nil, nil, nil
+	}
+	v := view(n)
+	return &v, nil, nil
+}
+
+func (k *checker) rest(ctx context.Context, o checkOpts, since uint64) (checkResult, *checkFail, error) {
+	var res checkResult
+	disp := k.displayFor(o)
 	if o.Page != nil {
 		if k.web == nil {
 			return res, nil, fmt.Errorf("%w: checkpoint needs a phone", scripthost.ErrScript)

@@ -112,6 +112,12 @@ type AppFreezer interface {
 	FreezeApp(ctx context.Context, pkg string, profile int, frozen bool) error
 }
 
+type ScreenWatcher interface {
+	// WatchScreen tells of changes on a display until stop. The phone says nothing of some, such as those of a page
+	// nobody looks at, so a caller still reads the screen now and then. changed is closed when no more will come.
+	WatchScreen(ctx context.Context, display int) (changed <-chan struct{}, stop func(), err error)
+}
+
 type CommandResult struct {
 	ExitCode  int    `json:"exitCode"`
 	Output    string `json:"output"`
