@@ -57,7 +57,11 @@ func bookingWords(r bookings.Request) (sender, body string) {
 
 func (d bookingDesk) Ask(ctx context.Context, r bookings.Request) (string, error) {
 	sender, body := bookingWords(r)
-	t, err := d.in.RequestApproval(ctx, inbox.ApprovalRequest{Asker: bookings.Asker, Ref: r.ID, Sender: sender, SenderKey: r.Owner, Title: "Confirm a booking: " + r.When, Body: body, TTL: r.TTL})
+	title := "Confirm a booking: " + r.When
+	if r.Unread {
+		title = "The phone's calendars cannot be read, so this time may be taken. Book it anyway? " + r.When
+	}
+	t, err := d.in.RequestApproval(ctx, inbox.ApprovalRequest{Asker: bookings.Asker, Ref: r.ID, Sender: sender, SenderKey: r.Owner, Title: title, Body: body, TTL: r.TTL})
 	return t.ID, err
 }
 

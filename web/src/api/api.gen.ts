@@ -847,6 +847,8 @@ export type CalendarEventItem = {
   calendar: string
   end: number
   eventId: string
+  /** The phone marks it as free, so it does not take its time */
+  free?: boolean
   id: string
   location?: string
   note?: string
@@ -4077,6 +4079,8 @@ export type PhoneCalendar = {
 
 export type PhoneCalendars = {
   calendars: PhoneCalendar[]
+  /** With the gap full: the pages (page:<name>) and skills (skill:<name>) whose days hold too many events; without it no one has times */
+  crowded?: string[]
   /** Why bookings offer no times */
   gap?: "update" | "unread" | "full" | "calendars"
   readAt?: number
@@ -4618,7 +4622,7 @@ export type SharedFunction = {
   mutates: boolean
   name: string
   needs: string[]
-  /** It counts as mutates only because it sends messages: it may not write anything the page keeps */
+  /** It counts as mutates only because it sends messages: it may not write anything the page keeps and reaches no site */
   sends: boolean
 }
 

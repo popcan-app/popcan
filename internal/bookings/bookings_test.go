@@ -295,7 +295,11 @@ func TestWithoutThePhoneTheOwnerDecides(t *testing.T) {
 	if r := e.book(o, e.free(o)[0]); r.Status != bookings.Requested || len(e.asked) != 1 {
 		t.Fatalf("%+v", r)
 	}
-	if err := e.svc.Answer(t.Context(), e.asked[0].ID, true); err != nil || len(e.titles()) != 1 || len(e.told) != 1 || !strings.Contains(e.told[0], "could not be read") {
+	id := e.asked[0].ID
+	if err := e.svc.Answer(t.Context(), id, true); err != nil || len(e.titles()) != 0 || len(e.asked) != 2 || !e.asked[1].Unread || e.asked[1].ID != id || e.asked[1].TTL <= 0 {
+		t.Fatalf("booked without a second yes: %v %v %+v", err, e.titles(), e.asked)
+	}
+	if err := e.svc.Answer(t.Context(), id, true); err != nil || len(e.titles()) != 1 || len(e.asked) != 2 || len(e.told) != 1 || !strings.Contains(e.told[0], "could not be read") {
 		t.Fatalf("%v %v", err, e.told)
 	}
 }
@@ -515,14 +519,19 @@ func TestAPhoneThatIsAwayForAMomentChangesNothing(t *testing.T) {
 	}
 }
 
-func TestTheOwnersYesStandsWhenACalendarCannotBeRead(t *testing.T) {
+func TestTheOwnersSecondYesStandsWhenACalendarCannotBeRead(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	o := open(true)
 	e.book(o, e.free(o)[0])
 	e.gap = calendar.GapUnread
-	if err := e.svc.Answer(t.Context(), e.asked[0].ID, true); err != nil || len(e.titles()) != 1 || len(e.told) != 1 || !strings.Contains(e.told[0], "could not be read in full") {
-		t.Fatalf("%v %v", err, e.told)
+	for range 2 {
+		if err := e.svc.Answer(t.Context(), e.asked[0].ID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(e.titles()) != 1 || len(e.asked) != 2 || len(e.told) != 1 || !strings.Contains(e.told[0], "could not be read in full") {
+		t.Fatalf("%+v %v", e.asked, e.told)
 	}
 }
 

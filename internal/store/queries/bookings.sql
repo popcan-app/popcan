@@ -21,6 +21,9 @@ WHERE b.owner = ? AND b.status = 'booked' AND e.starts_at >= sqlc.arg(since) AND
 -- name: SetBookingItem :exec
 UPDATE calendar_bookings SET item_id = ? WHERE id = ?;
 
+-- name: AskBookingAgain :execrows
+UPDATE calendar_bookings SET asked_again = 1 WHERE id = ? AND status = 'requested' AND asked_again = 0;
+
 -- name: SettleBooking :execrows
 UPDATE calendar_bookings SET status = sqlc.arg(status), event_id = sqlc.arg(event_id)
 WHERE id = sqlc.arg(id) AND status = sqlc.arg(was);

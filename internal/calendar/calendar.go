@@ -75,6 +75,7 @@ type CalendarEventItem struct {
 	RRule    string `json:"rrule,omitempty"`
 	Zone     string `json:"zone,omitempty"`
 	Source   string `json:"source" enum:"local,import,device"`
+	Free     bool   `json:"free,omitempty" doc:"The phone marks it as free, so it does not take its time"`
 	Booked   bool   `json:"booked,omitempty" doc:"Somebody booked this time; its texts may be a stranger's"`
 	OnDevice bool   `json:"onDevice"`
 }
@@ -120,6 +121,8 @@ type Service struct {
 	// phoneGap is why the last read failed for good, readAt when the last good one began.
 	phoneGap string
 	readAt   time.Time
+	// crowded holds how many seconds ahead whoever offers times wanted to look when that was more than one look can hold.
+	crowded map[string]int64
 
 	// reading holds one place, so that callers that come together share a read of the phone.
 	reading chan struct{}
@@ -127,7 +130,7 @@ type Service struct {
 }
 
 func New(st *store.Store, now func() time.Time, zones ical.Zones) *Service {
-	return &Service{st: st, now: now, zones: zones, reading: make(chan struct{}, 1)}
+	return &Service{st: st, now: now, zones: zones, reading: make(chan struct{}, 1), crowded: map[string]int64{}}
 }
 
 func (s *Service) SetOpener(o Opener) { s.opener = o }
@@ -176,7 +179,20 @@ func b2i(b bool) int64 {
 }
 
 func toItem(r db.CalendarEvent) CalendarEventItem {
-	return CalendarEventItem{ID: r.ID, EventID: r.ID, Calendar: r.Calendar, Tone: toneOf(r.Calendar), Title: r.Title, Location: r.Location, Note: r.Note, Start: r.StartsAt, End: r.EndsAt, AllDay: r.AllDay == 1, RRule: r.Rrule, Zone: r.Zone, Source: r.Source, Booked: r.Source == "local" && strings.HasPrefix(r.Uid, bookedUID), OnDevice: r.Source == "device" && r.LocalID != ""}
+	return CalendarEventItem{ID: r.ID, EventID: r.ID, Calendar: r.Calendar, Tone: toneOf(r.Calendar), Title: r.Title, Location: r.Location, Note: r.Note, Start: r.StartsAt, End: r.EndsAt, AllDay: r.AllDay == 1, RRule: r.Rrule, Zone: r.Zone, Source: r.Source, Free: r.Free == 1, Booked: r.Source == "local" && strings.HasPrefix(r.Uid, bookedUID), OnDevice: r.Source == "device" && r.LocalID != ""}
+}
+
+// overAt is a moment by which a series has ended, or 0 when that is not known.
+func (s *Service) overAt(in CalendarInput) int64 {
+	rule, err := ical.ParseRule(in.RRule)
+	if in.RRule == "" || err != nil {
+		return 0
+	}
+	end, ok := rule.Ends(time.Unix(in.Start, 0).In(s.location(in.Zone, in.AllDay)), time.Duration(in.End-in.Start)*time.Second)
+	if !ok {
+		return 0
+	}
+	return max(end.Unix(), 1)
 }
 
 func (s *Service) insert(ctx context.Context, q *db.Queries, in CalendarInput, uid, source, device string) (string, error) {
@@ -189,11 +205,11 @@ func (s *Service) insert(ctx context.Context, q *db.Queries, in CalendarInput, u
 	}
 	id := ids.New(idPrefix)
 	at := s.now().Unix()
-	return id, q.EventInsert(ctx, db.EventInsertParams{ID: id, Calendar: in.Calendar, Title: in.Title, Location: in.Location, Note: in.Note, StartsAt: in.Start, EndsAt: in.End, AllDay: b2i(in.AllDay), Rrule: in.RRule, Zone: in.Zone, Uid: uid, Source: source, Device: device, CreatedAt: at, UpdatedAt: at})
+	return id, q.EventInsert(ctx, db.EventInsertParams{ID: id, Calendar: in.Calendar, Title: in.Title, Location: in.Location, Note: in.Note, StartsAt: in.Start, EndsAt: in.End, AllDay: b2i(in.AllDay), Rrule: in.RRule, Zone: in.Zone, Uid: uid, Source: source, Device: device, CreatedAt: at, UpdatedAt: at, OverAt: s.overAt(in)})
 }
 
 func (s *Service) update(ctx context.Context, q *db.Queries, id string, in CalendarInput) error {
-	return q.EventUpdate(ctx, db.EventUpdateParams{Calendar: in.Calendar, Title: in.Title, Location: in.Location, Note: in.Note, StartsAt: in.Start, EndsAt: in.End, AllDay: b2i(in.AllDay), Rrule: in.RRule, Zone: in.Zone, UpdatedAt: s.now().Unix(), ID: id})
+	return q.EventUpdate(ctx, db.EventUpdateParams{Calendar: in.Calendar, Title: in.Title, Location: in.Location, Note: in.Note, StartsAt: in.Start, EndsAt: in.End, AllDay: b2i(in.AllDay), Rrule: in.RRule, Zone: in.Zone, UpdatedAt: s.now().Unix(), OverAt: s.overAt(in), ID: id})
 }
 
 func (s *Service) Create(ctx context.Context, in CalendarInput) (CalendarEventItem, error) {
@@ -263,7 +279,7 @@ func (s *Service) rangeOf(ctx context.Context, q *db.Queries, from, to int64) (C
 	for _, r := range rows {
 		res.Events = append(res.Events, toItem(r))
 	}
-	rec, err := q.EventRecurring(ctx, db.EventRecurringParams{Until: to, Lim: maxRecurring + 1})
+	rec, err := q.EventRecurring(ctx, db.EventRecurringParams{Until: to, Since: from, Lim: maxRecurring + 1})
 	if err != nil {
 		return CalendarRange{}, err
 	}
@@ -277,10 +293,13 @@ func (s *Service) rangeOf(ctx context.Context, q *db.Queries, from, to int64) (C
 			continue
 		}
 		base := toItem(r)
+		skips := skipsOf(r.Skips)
 		dur := time.Duration(r.EndsAt-r.StartsAt) * time.Second
 		for _, o := range rule.Occurrences(time.Unix(r.StartsAt, 0).In(s.location(r.Zone, r.AllDay == 1)), fromT, toT, dur, maxOccur) {
 			it := base
-			it.Start = o.Unix()
+			if it.Start = o.Unix(); skips[it.Start] {
+				continue
+			}
 			it.End = o.Add(dur).Unix()
 			it.ID = r.ID + "@" + strconv.FormatInt(it.Start, 10)
 			res.Events = append(res.Events, it)

@@ -1,4 +1,4 @@
-import type { SharedLink, SharedLinkInput, SharedPage } from "../api/api.gen"
+import type { PhoneCalendars, SharedLink, SharedLinkInput, SharedPage } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { permissionsOf } from "./skills-model"
@@ -6,6 +6,12 @@ import { permissionsOf } from "./skills-model"
 /** Whether visitors of a page can look for free times or book one. */
 export const books = (page: SharedPage): boolean =>
   page.functions.some((f) => f.needs.some((n) => n === "calendar.free" || n === "calendar.book"))
+
+/** Why visitors of a page see no free times. Days that are too full close only the pages that look at them. */
+export function noTimesFor(page: SharedPage, phone: PhoneCalendars | undefined): PhoneCalendars["gap"] {
+  if (!phone || !books(page)) return undefined
+  return phone.crowded?.length && !phone.crowded.includes(`page:${page.name}`) ? undefined : phone.gap
+}
 
 export type LinkKind = SharedLinkInput["kind"]
 

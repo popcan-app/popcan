@@ -69,6 +69,8 @@ type Result struct {
 type Request struct {
 	ID, Owner, Title, Name, Note, When string
 	TTL                                time.Duration
+	// Unread says that the phone's calendars could not be read after the owner's yes, which is asked for once more.
+	Unread bool
 }
 
 // Desk is where the owner answers and reads.
@@ -142,9 +144,14 @@ func (s *Service) look(ctx context.Context, q *db.Queries, owner string, p plan,
 	}
 	from, to := p.span(now)
 	busy, err := s.d.Calendar.BusyIn(ctx, q, from, to)
-	if err != nil {
+	switch {
+	case errors.Is(err, calendar.ErrFull):
+		s.d.Calendar.Crowded(owner, to-now.Unix())
+		return state{}, err
+	case err != nil:
 		return state{}, err
 	}
+	s.d.Calendar.Crowded(owner, 0)
 	waiting, err := q.BookingsWaiting(ctx, now.Unix())
 	if err != nil {
 		return state{}, err
@@ -330,7 +337,8 @@ func (s *Service) clashes(ctx context.Context, q *db.Queries, b db.CalendarBooki
 	return slices.ContainsFunc(p.local(busy), func(x calendar.Busy) bool { return overlaps(b.StartsAt, b.EndsAt, b.Gap, x) }), nil
 }
 
-// Answer is the owner's word about a waiting booking. The phone's calendar is read again before a yes counts.
+// Answer is the owner's word about a waiting booking. The phone's calendar is read again before a yes counts. When that fails the owner is
+// asked once more, and their second yes counts with what was known last.
 func (s *Service) Answer(ctx context.Context, id string, yes bool) error {
 	ctx = context.WithoutCancel(ctx)
 	if !yes {
@@ -339,7 +347,7 @@ func (s *Service) Answer(ctx context.Context, id string, yes bool) error {
 	}
 	stale := s.refresh(ctx, longRead) != nil
 	var b db.CalendarBooking
-	why := ""
+	why, again := "", false
 	err := s.d.Store.Tx(ctx, func(q *db.Queries) error {
 		var err error
 		b, err = q.GetBooking(ctx, id)
@@ -361,6 +369,14 @@ func (s *Service) Answer(ctx context.Context, id string, yes bool) error {
 		} else if clash {
 			why = "Not booked, your calendar has something else: "
 		}
+		if why == "" && stale && b.AskedAgain == 0 {
+			again = true
+			n, err := q.AskBookingAgain(ctx, id)
+			if err == nil && n == 0 {
+				return ErrNotFound
+			}
+			return err
+		}
 		if why == "" {
 			return s.enter(ctx, q, b, Requested)
 		}
@@ -377,12 +393,27 @@ func (s *Service) Answer(ctx context.Context, id string, yes bool) error {
 		return errors.Join(err, serr)
 	}
 	switch req := s.request(b); {
+	case again:
+		return s.askAgain(ctx, b, req)
 	case why != "":
 		s.d.Desk.Tell(ctx, req, why+req.When)
 	case stale:
 		s.d.Desk.Tell(ctx, req, "Booked, but the phone's calendars could not be read in full just now: "+req.When)
 	}
 	return nil
+}
+
+func (s *Service) askAgain(ctx context.Context, b db.CalendarBooking, req Request) error {
+	req.Unread, req.TTL = true, time.Unix(b.ExpiresAt, 0).Sub(s.d.Now())
+	if req.TTL > 0 {
+		item, err := s.d.Desk.Ask(ctx, req)
+		if err == nil {
+			return s.d.Q.SetBookingItem(ctx, db.SetBookingItemParams{ItemID: item, ID: b.ID})
+		}
+	}
+	_, err := s.d.Q.SettleBooking(ctx, db.SettleBookingParams{Status: declined, ID: b.ID, Was: Requested})
+	s.d.Desk.Tell(ctx, req, "Not booked, the phone's calendars could not be read: "+req.When)
+	return err
 }
 
 func (s *Service) request(b db.CalendarBooking) Request {

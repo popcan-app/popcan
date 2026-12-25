@@ -1,9 +1,9 @@
 -- name: EventInsert :exec
-INSERT INTO calendar_events (id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, zone, uid, source, device, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO calendar_events (id, calendar, title, location, note, starts_at, ends_at, all_day, rrule, zone, uid, source, device, created_at, updated_at, over_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: EventUpdate :exec
-UPDATE calendar_events SET calendar = ?, title = ?, location = ?, note = ?, starts_at = ?, ends_at = ?, all_day = ?, rrule = ?, zone = ?, updated_at = ?
+UPDATE calendar_events SET calendar = ?, title = ?, location = ?, note = ?, starts_at = ?, ends_at = ?, all_day = ?, rrule = ?, zone = ?, updated_at = ?, over_at = ?
 WHERE id = ?;
 
 -- name: EventGet :one
@@ -22,7 +22,9 @@ ORDER BY starts_at, id
 LIMIT sqlc.arg(lim);
 
 -- name: EventRecurring :many
-SELECT * FROM calendar_events WHERE rrule != '' AND starts_at < sqlc.arg(until) ORDER BY starts_at, id LIMIT sqlc.arg(lim);
+SELECT * FROM calendar_events
+WHERE rrule != '' AND starts_at < sqlc.arg(until) AND (over_at = 0 OR over_at > sqlc.arg(since))
+ORDER BY starts_at, id LIMIT sqlc.arg(lim);
 
 -- name: EventAll :many
 SELECT * FROM calendar_events ORDER BY starts_at, id LIMIT ?;
@@ -37,7 +39,7 @@ SELECT calendar, source, device, CAST(MAX(device_name) AS TEXT) AS device_name, 
 SELECT * FROM calendar_events WHERE source = 'device' AND device = ? ORDER BY id;
 
 -- name: EventSetDeviceRef :exec
-UPDATE calendar_events SET local_id = ?, phone_calendar = ? WHERE id = ?;
+UPDATE calendar_events SET local_id = ?, phone_calendar = ?, free = ?, skips = ? WHERE id = ?;
 
 -- name: EventsDropPhoneCalendar :exec
 DELETE FROM calendar_events WHERE source = 'device' AND phone_calendar = ?;

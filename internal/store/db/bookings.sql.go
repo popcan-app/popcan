@@ -51,6 +51,18 @@ func (q *Queries) AddBooking(ctx context.Context, arg AddBookingParams) error {
 	return err
 }
 
+const askBookingAgain = `-- name: AskBookingAgain :execrows
+UPDATE calendar_bookings SET asked_again = 1 WHERE id = ? AND status = 'requested' AND asked_again = 0
+`
+
+func (q *Queries) AskBookingAgain(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, askBookingAgain, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const bookedStarts = `-- name: BookedStarts :many
 SELECT e.starts_at FROM calendar_bookings b JOIN calendar_events e ON e.id = b.event_id
 WHERE b.owner = ? AND b.status = 'booked' AND e.starts_at >= ?2 AND e.starts_at < ?3 ORDER BY e.starts_at
@@ -86,7 +98,7 @@ func (q *Queries) BookedStarts(ctx context.Context, arg BookedStartsParams) ([]i
 }
 
 const bookingAtKey = `-- name: BookingAtKey :one
-SELECT id, owner, title, name, note, zone, starts_at, ends_at, gap, all_day_free, status, event_id, item_id, key_hash, created_at, expires_at FROM calendar_bookings WHERE key_hash = ?
+SELECT id, owner, title, name, note, zone, starts_at, ends_at, gap, all_day_free, status, event_id, item_id, key_hash, created_at, expires_at, asked_again FROM calendar_bookings WHERE key_hash = ?
 `
 
 func (q *Queries) BookingAtKey(ctx context.Context, keyHash string) (CalendarBooking, error) {
@@ -109,12 +121,13 @@ func (q *Queries) BookingAtKey(ctx context.Context, keyHash string) (CalendarBoo
 		&i.KeyHash,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.AskedAgain,
 	)
 	return i, err
 }
 
 const bookingsWaiting = `-- name: BookingsWaiting :many
-SELECT id, owner, title, name, note, zone, starts_at, ends_at, gap, all_day_free, status, event_id, item_id, key_hash, created_at, expires_at FROM calendar_bookings WHERE status = 'requested' AND expires_at > ?1 ORDER BY starts_at, id
+SELECT id, owner, title, name, note, zone, starts_at, ends_at, gap, all_day_free, status, event_id, item_id, key_hash, created_at, expires_at, asked_again FROM calendar_bookings WHERE status = 'requested' AND expires_at > ?1 ORDER BY starts_at, id
 `
 
 func (q *Queries) BookingsWaiting(ctx context.Context, now int64) ([]CalendarBooking, error) {
@@ -143,6 +156,7 @@ func (q *Queries) BookingsWaiting(ctx context.Context, now int64) ([]CalendarBoo
 			&i.KeyHash,
 			&i.CreatedAt,
 			&i.ExpiresAt,
+			&i.AskedAgain,
 		); err != nil {
 			return nil, err
 		}
@@ -183,7 +197,7 @@ func (q *Queries) DropOldBookings(ctx context.Context, before int64) error {
 }
 
 const getBooking = `-- name: GetBooking :one
-SELECT id, owner, title, name, note, zone, starts_at, ends_at, gap, all_day_free, status, event_id, item_id, key_hash, created_at, expires_at FROM calendar_bookings WHERE id = ?
+SELECT id, owner, title, name, note, zone, starts_at, ends_at, gap, all_day_free, status, event_id, item_id, key_hash, created_at, expires_at, asked_again FROM calendar_bookings WHERE id = ?
 `
 
 func (q *Queries) GetBooking(ctx context.Context, id string) (CalendarBooking, error) {
@@ -206,6 +220,7 @@ func (q *Queries) GetBooking(ctx context.Context, id string) (CalendarBooking, e
 		&i.KeyHash,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+		&i.AskedAgain,
 	)
 	return i, err
 }

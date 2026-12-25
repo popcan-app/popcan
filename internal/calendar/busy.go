@@ -2,6 +2,9 @@ package calendar
 
 import (
 	"context"
+	"errors"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -36,8 +39,41 @@ func (s *Service) BusyIn(ctx context.Context, q *db.Queries, from, to int64) ([]
 	}
 	out := make([]Busy, 0, len(r.Events))
 	for _, e := range r.Events {
-		if e.End > e.Start {
+		if e.End > e.Start && !e.Free {
 			out = append(out, Busy{Start: e.Start, End: e.End, AllDay: e.AllDay})
+		}
+	}
+	return out, nil
+}
+
+// Crowded remembers that who could not offer times because so many seconds ahead hold too much, or with 0 that they could.
+func (s *Service) Crowded(who string, ahead int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ahead <= 0 {
+		delete(s.crowded, who)
+		return
+	}
+	s.crowded[who] = ahead
+}
+
+// stillCrowded looks again for each of those and forgets the ones that would get times now.
+func (s *Service) stillCrowded(ctx context.Context) ([]string, error) {
+	s.mu.Lock()
+	all := maps.Clone(s.crowded)
+	s.mu.Unlock()
+	const edge = 2 * 24 * 3600
+	now := s.now().Unix()
+	out := []string{}
+	for _, who := range slices.Sorted(maps.Keys(all)) {
+		_, err := s.BusyIn(ctx, s.st.Q, now-edge, now+all[who])
+		switch {
+		case errors.Is(err, ErrFull):
+			out = append(out, who)
+		case err != nil:
+			return nil, err
+		default:
+			s.Crowded(who, 0)
 		}
 	}
 	return out, nil

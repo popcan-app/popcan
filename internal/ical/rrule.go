@@ -237,38 +237,57 @@ func (r Rule) over(t time.Time) bool {
 	return t.After(r.Until)
 }
 
-// Occurrences repeat at the same time of day in the location of start, across changes of its clocks.
-func (r Rule) Occurrences(start time.Time, from, to time.Time, dur time.Duration, limit int) []time.Time {
-	var out []time.Time
+// all goes through the occurrences in order, as they come in the periods that begin before until, the first of which are at most steps.
+// complete says that the rule itself ended.
+func (r Rule) all(start, until time.Time, steps int, yield func(time.Time) bool) (complete bool) {
+	const zonesAhead = 14 * time.Hour
 	emitted := 0
-	const (
-		maxSteps   = 200000
-		zonesAhead = 14 * time.Hour
-	)
-	for i := range maxSteps {
+	for i := range steps {
 		first := r.period(start, i)
-		if !first.Add(-zonesAhead).Before(to) {
-			return out
+		if !until.IsZero() && !first.Add(-zonesAhead).Before(until) {
+			return false
 		}
 		for _, n := range r.days(start, first) {
 			c := time.Date(first.Year(), first.Month(), first.Day()+n, start.Hour(), start.Minute(), start.Second(), 0, start.Location())
 			if c.Before(start) {
 				continue
 			}
-			if r.over(c) {
-				return out
+			if r.over(c) || r.Count > 0 && emitted == r.Count {
+				return true
 			}
 			emitted++
-			if r.Count > 0 && emitted > r.Count {
-				return out
-			}
-			if c.Add(dur).After(from) && c.Before(to) {
-				out = append(out, c)
-				if len(out) >= limit {
-					return out
-				}
+			if !yield(c) {
+				return false
 			}
 		}
 	}
+	return false
+}
+
+// Occurrences repeat at the same time of day in the location of start, across changes of its clocks.
+func (r Rule) Occurrences(start time.Time, from, to time.Time, dur time.Duration, limit int) []time.Time {
+	const maxSteps = 200000
+	var out []time.Time
+	r.all(start, to, maxSteps, func(c time.Time) bool {
+		if c.Add(dur).After(from) && c.Before(to) {
+			out = append(out, c)
+		}
+		return len(out) < limit
+	})
 	return out
+}
+
+// Ends says when the last occurrence is over or, of a rule with a last date, a moment soon after. ok is false for a rule that goes on, or
+// goes on for longer than it is worth to count.
+func (r Rule) Ends(start time.Time, dur time.Duration) (end time.Time, ok bool) {
+	const maxSteps = 5000
+	if !r.Until.IsZero() {
+		return r.Until.Add(48*time.Hour + dur), true
+	}
+	if r.Count == 0 {
+		return time.Time{}, false
+	}
+	var last time.Time
+	ok = r.all(start, time.Time{}, maxSteps, func(c time.Time) bool { last = c; return true })
+	return last.Add(dur), ok
 }

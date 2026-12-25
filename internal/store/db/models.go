@@ -305,6 +305,7 @@ type CalendarBooking struct {
 	KeyHash    string
 	CreatedAt  int64
 	ExpiresAt  int64
+	AskedAgain int64
 }
 
 type CalendarEvent struct {
@@ -326,6 +327,9 @@ type CalendarEvent struct {
 	LocalID       string
 	Zone          string
 	PhoneCalendar string
+	Free          int64
+	Skips         string
+	OverAt        int64
 }
 
 type CallDial struct {

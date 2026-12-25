@@ -1,9 +1,18 @@
 import { expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
-import type { SharedPage } from "../api/api.gen"
+import type { PhoneCalendars, SharedPage } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { LookFirst, PublishWarning, SharedPageCard } from "./shared-pages"
-import { failedAs, goodPath, linkInput, newLink, pageRights, shareState, withKind } from "./shared-pages-model"
+import {
+  failedAs,
+  goodPath,
+  linkInput,
+  newLink,
+  noTimesFor,
+  pageRights,
+  shareState,
+  withKind,
+} from "./shared-pages-model"
 
 const page: SharedPage = {
   name: "poll",
@@ -135,9 +144,15 @@ test("the server's codes are told apart", () => {
   expect(failedAs(new Error("taken"), "taken")).toBe(false)
 })
 
-const bookingCard = (p: SharedPage, noTimes: boolean) =>
+const bookingCard = (p: SharedPage, phone: PhoneCalendars) =>
   renderToStaticMarkup(
-    <SharedPageCard page={p} address noTimes={noTimes} onShare={() => undefined} onChanged={() => undefined} />,
+    <SharedPageCard
+      page={p}
+      address
+      noTimes={noTimesFor(p, phone)}
+      onShare={() => undefined}
+      onChanged={() => undefined}
+    />,
   )
 
 test("a page for bookings says when its visitors see no free times", () => {
@@ -145,7 +160,12 @@ test("a page for bookings says when its visitors see no free times", () => {
     ...page,
     functions: [{ name: "free", needs: ["calendar.free"], hosts: [], mutates: false, sends: false }],
   }
-  expect(bookingCard(booking, true)).toContain("Visitors see no free times")
-  expect(bookingCard(booking, false)).not.toContain("Visitors see no free times")
-  expect(bookingCard(page, true)).not.toContain("Visitors see no free times")
+  const none = "Visitors see no free times"
+  expect(bookingCard(booking, { gap: "unread", calendars: [] })).toContain(none)
+  expect(bookingCard(booking, { calendars: [] })).not.toContain(none)
+  expect(bookingCard(page, { gap: "unread", calendars: [] })).not.toContain(none)
+  const tooMany = "more calendars or events than Popcan can read"
+  expect(bookingCard(booking, { gap: "full", crowded: [`page:${page.name}`], calendars: [] })).toContain(tooMany)
+  expect(bookingCard(booking, { gap: "full", crowded: ["page:other"], calendars: [] })).not.toContain(tooMany)
+  expect(bookingCard(booking, { gap: "full", calendars: [] })).toContain(tooMany)
 })

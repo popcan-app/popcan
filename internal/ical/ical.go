@@ -212,6 +212,30 @@ func ParseDuration(v string) (time.Duration, bool) {
 	return d, !digits && d > 0
 }
 
+// ParseDates reads the dates left out of a series as Android stores them: lines of dates behind the zone they are in, UTC when none is
+// named. What it cannot read is not in the answer.
+func ParseDates(text string, zones Zones) []time.Time {
+	var out []time.Time
+	for line := range strings.SplitSeq(text, "\n") {
+		zone, dates, named := strings.Cut(line, ";")
+		if !named {
+			zone, dates = "", line
+		}
+		zone = strings.TrimPrefix(strings.TrimSpace(zone), "TZID=")
+		if zone != "" {
+			if _, err := zones(zone); err != nil {
+				continue
+			}
+		}
+		for d := range strings.SplitSeq(dates, ",") {
+			if t, _, ok := parseTime(contentline.Line{Params: map[string][]string{"TZID": {zone}}, Value: d}, zones); ok {
+				out = append(out, t)
+			}
+		}
+	}
+	return out
+}
+
 func zoneOf(e Event, zones Zones) (*time.Location, bool) {
 	if e.RRule == "" || e.Zone == "" || zones == nil {
 		return nil, false

@@ -110,6 +110,7 @@ func keyOf(a deviceapi.AccountCalendar) string {
 func events(ctx context.Context, c *deviceapi.Client, cal int64, room int) ([]calendar.DeviceEvent, error) {
 	var out []calendar.DeviceEvent
 	after, read := int64(0), 0
+	moved := map[int64][]time.Time{}
 	for {
 		page, err := c.CalendarEvents(ctx, cal, after, Batch)
 		if err != nil {
@@ -120,11 +121,18 @@ func events(ctx context.Context, c *deviceapi.Client, cal int64, room int) ([]ca
 		}
 		for _, l := range page.Events {
 			after = l.LocalID
+			if l.Event.OriginalID > 0 && l.Event.OriginalID != l.LocalID {
+				moved[l.Event.OriginalID] = append(moved[l.Event.OriginalID], time.UnixMilli(l.Event.OriginalStart))
+			}
 			if l.Event.Status != "cancelled" {
 				out = append(out, convert(l))
 			}
 		}
 		if !page.More {
+			for i := range out {
+				id, _ := strconv.ParseInt(out[i].LocalID, 10, 64)
+				out[i].Except = append(out[i].Except, moved[id]...)
+			}
 			return out, nil
 		}
 	}
@@ -141,7 +149,7 @@ func convert(l deviceapi.ListedCalendarEvent) calendar.DeviceEvent {
 	}
 	return calendar.DeviceEvent{
 		UID: "l:" + id, Title: e.Title, Location: e.Location, Note: e.Description, Start: start, End: end, AllDay: e.AllDay,
-		RRule: strings.ToUpper(e.RRule), Zone: e.Timezone, LocalID: id, Dates: e.RDate, NoEnd: !known,
+		RRule: strings.ToUpper(e.RRule), Zone: e.Timezone, LocalID: id, Dates: e.RDate, Except: ical.ParseDates(e.ExDate, time.LoadLocation), NoEnd: !known, Free: e.Free,
 	}
 }
 

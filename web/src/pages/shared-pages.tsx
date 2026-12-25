@@ -29,6 +29,7 @@ import {
   sharedPagePublish,
   sharedPages,
   sharedPageWithdraw,
+  type PhoneCalendars,
   type SharedLink,
   type SharedPage,
 } from "../api/api.gen"
@@ -44,6 +45,7 @@ import {
   linkInput,
   LIVES,
   newLink,
+  noTimesFor,
   pageRights,
   shareState,
   withKind,
@@ -332,13 +334,13 @@ const tones = { private: "neutral", public: "warn", noLink: "neutral" } as const
 export function SharedPageCard({
   page,
   address,
-  noTimes = false,
+  noTimes,
   onShare,
   onChanged,
 }: {
   page: SharedPage
   address: boolean
-  noTimes?: boolean
+  noTimes?: PhoneCalendars["gap"]
   onShare: (publish: boolean) => void
   onChanged: () => void
 }) {
@@ -359,7 +361,7 @@ export function SharedPageCard({
       {page.changed && page.published && (
         <p className="text-xs text-warn">{t("pages.shared.changed", { time: dateTime(page.published) })}</p>
       )}
-      {noTimes && books(page) && (
+      {noTimes && (
         <Callout
           tone="warn"
           actions={
@@ -368,7 +370,9 @@ export function SharedPageCard({
             </Button>
           }
         >
-          {t("pages.shared.noTimes")}
+          {noTimes === "full"
+            ? `${t("calendar.phone.noTimes.title")}. ${t("calendar.phone.noTimes.full")}`
+            : t("pages.shared.noTimes")}
         </Callout>
       )}
       {page.links.length > 0 && (
@@ -445,7 +449,7 @@ export function SharedPagesSection() {
             key={p.name}
             page={p}
             address={address}
-            noTimes={!!phone.data?.gap}
+            noTimes={noTimesFor(p, phone.data)}
             onShare={(publish) => setSharing({ page: p, publish })}
             onChanged={q.reload}
           />

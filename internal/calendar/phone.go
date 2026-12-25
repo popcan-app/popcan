@@ -5,6 +5,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,6 +33,7 @@ const (
 	retryEvery = 30 * time.Second
 	readWait   = 20 * time.Second
 	soon       = 400 * 24 * time.Hour
+	maxSkips   = 1000
 )
 
 type DeviceEvent struct {
@@ -39,7 +41,11 @@ type DeviceEvent struct {
 	LocalID string
 	// Dates are further days of the event as the phone writes them, which Popcan does not expand.
 	Dates string
-	NoEnd bool
+	// Except are the starts of a series at which it does not take place, because one was cancelled or moved.
+	Except []time.Time
+	NoEnd  bool
+	// Free does not take its time.
+	Free bool
 }
 
 type DeviceCalendar struct {
@@ -64,7 +70,9 @@ type PhoneCalendar struct {
 }
 
 type PhoneCalendars struct {
-	Gap       string          `json:"gap,omitempty" enum:"update,unread,full,calendars" doc:"Why bookings offer no times"`
+	Gap string `json:"gap,omitempty" enum:"update,unread,full,calendars" doc:"Why bookings offer no times"`
+	// Crowded is empty when the phone itself holds too much, which closes everybody's times.
+	Crowded   []string        `json:"crowded,omitempty" doc:"With the gap full: the pages (page:<name>) and skills (skill:<name>) whose days hold too many events; without it no one has times"`
 	ReadAt    int64           `json:"readAt,omitempty"`
 	Calendars []PhoneCalendar `json:"calendars"`
 }
@@ -128,7 +136,16 @@ func (s *Service) PhoneCalendars(ctx context.Context) (PhoneCalendars, error) {
 	if err != nil {
 		return PhoneCalendars{}, err
 	}
-	out := PhoneCalendars{Gap: gap, Calendars: make([]PhoneCalendar, 0, len(rows))}
+	var crowded []string
+	if gap == "" {
+		if crowded, err = s.stillCrowded(ctx); err != nil {
+			return PhoneCalendars{}, err
+		}
+		if len(crowded) > 0 {
+			gap = GapFull
+		}
+	}
+	out := PhoneCalendars{Gap: gap, Crowded: crowded, Calendars: make([]PhoneCalendar, 0, len(rows))}
 	s.mu.Lock()
 	if !s.readAt.IsZero() {
 		out.ReadAt = s.readAt.Unix()
@@ -347,7 +364,7 @@ func (s *Service) mirrorEvents(ctx context.Context, q *db.Queries, c DeviceCalen
 	for _, e := range c.Events {
 		raw := fromEvent(e.Event, name)
 		in, cerr := s.clean(keepable(raw))
-		if (cerr != nil || s.unsure(raw, e)) && s.matters(raw, e) {
+		if !e.Free && (cerr != nil || s.unsure(raw, e)) && s.matters(raw, e) {
 			odd = true
 		}
 		uid, ref := eventUID(e.Event), localRef(e.LocalID)
@@ -356,7 +373,11 @@ func (s *Service) mirrorEvents(ctx context.Context, q *db.Queries, c DeviceCalen
 		}
 		seen[uid] = true
 		cur, known := have[uid]
-		if known && same(cur, in) && cur.LocalID == ref && cur.PhoneCalendar == c.Key {
+		skips := ""
+		if in.RRule != "" {
+			skips = skipsText(e.Except)
+		}
+		if known && same(cur, in) && (cur.OverAt != 0 || s.overAt(in) == 0) && cur.LocalID == ref && cur.PhoneCalendar == c.Key && cur.Free == b2i(e.Free) && cur.Skips == skips {
 			continue
 		}
 		id := cur.ID
@@ -370,11 +391,39 @@ func (s *Service) mirrorEvents(ctx context.Context, q *db.Queries, c DeviceCalen
 		if err != nil {
 			return odd, err
 		}
-		if err := q.EventSetDeviceRef(ctx, db.EventSetDeviceRefParams{LocalID: ref, PhoneCalendar: c.Key, ID: id}); err != nil {
+		if err := q.EventSetDeviceRef(ctx, db.EventSetDeviceRefParams{LocalID: ref, PhoneCalendar: c.Key, Free: b2i(e.Free), Skips: skips, ID: id}); err != nil {
 			return odd, err
 		}
 	}
 	return odd, nil
+}
+
+// skipsText keeps the latest starts, since the others are the first that nobody asks for any more.
+func skipsText(at []time.Time) string {
+	all := make([]int64, 0, len(at))
+	for _, t := range at {
+		all = append(all, t.Unix())
+	}
+	slices.Sort(all)
+	all = slices.Compact(all)
+	var b strings.Builder
+	for i, t := range all[max(0, len(all)-maxSkips):] {
+		if i > 0 {
+			b.WriteByte(' ')
+		}
+		b.WriteString(strconv.FormatInt(t, 10))
+	}
+	return b.String()
+}
+
+func skipsOf(text string) map[int64]bool {
+	out := map[int64]bool{}
+	for f := range strings.FieldsSeq(text) {
+		if t, err := strconv.ParseInt(f, 10, 64); err == nil {
+			out[t] = true
+		}
+	}
+	return out
 }
 
 // unsure says that an event takes other times than Popcan can tell.

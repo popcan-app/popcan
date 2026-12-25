@@ -3075,6 +3075,10 @@
           "eventId": {
             "type": "string"
           },
+          "free": {
+            "description": "The phone marks it as free, so it does not take its time",
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -15198,6 +15202,13 @@
             },
             "type": "array"
           },
+          "crowded": {
+            "description": "With the gap full: the pages (page:\u003cname\u003e) and skills (skill:\u003cname\u003e) whose days hold too many events; without it no one has times",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "gap": {
             "description": "Why bookings offer no times",
             "enum": [
@@ -17169,7 +17180,7 @@
             "type": "array"
           },
           "sends": {
-            "description": "It counts as mutates only because it sends messages: it may not write anything the page keeps",
+            "description": "It counts as mutates only because it sends messages: it may not write anything the page keeps and reaches no site",
             "type": "boolean"
           }
         },

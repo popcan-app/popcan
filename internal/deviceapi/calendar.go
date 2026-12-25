@@ -15,6 +15,7 @@ const (
 	maxCalendarNote   = 16 << 10
 	maxCalendarRule   = 300
 	maxCalendarDates  = 4 << 10
+	maxCalendarSkips  = 16 << 10
 	calendarEventsURI = "content://com.android.calendar/events/"
 
 	// TooLong stands for a rule or dates of an event that are over their limit, since a part of them would mean other times.
@@ -47,7 +48,13 @@ type CalendarEvent struct {
 	RRule           string `json:"rrule,omitempty"`
 	RDate           string `json:"rdate,omitempty"`
 	Duration        string `json:"duration,omitempty"`
-	Status          string `json:"status,omitempty"`
+	// ExDate are starts at which the series does not take place. One over its limit is dropped, and its times stay taken.
+	ExDate string `json:"exdate,omitempty"`
+	Free   bool   `json:"free,omitempty"`
+	Status string `json:"status,omitempty"`
+	// OriginalID and OriginalStart name the occurrence of a series that this event stands for (feature calendarOccurrences).
+	OriginalID    int64 `json:"originalId,omitempty"`
+	OriginalStart int64 `json:"originalStart,omitempty"`
 }
 
 type ListedCalendarEvent struct {
@@ -146,6 +153,9 @@ func DecodeCalendarEvents(raw []byte, calendar, after int64, limit int) (Calenda
 		e.Duration = truncate(e.Duration, 40)
 		e.RRule = whole(e.RRule, maxCalendarRule)
 		e.RDate = whole(e.RDate, maxCalendarDates)
+		if len(e.ExDate) > maxCalendarSkips {
+			e.ExDate = ""
+		}
 		switch e.Status {
 		case "confirmed", "tentative", "cancelled":
 		default:
