@@ -820,18 +820,12 @@ export type BackupHost = {
 }
 
 export type BackupItem = {
-  /** What the skills declared for backups, with sizes, and what could not be taken */
-  contents: BackupContent[]
   created: number
   devices: BackupDeviceSnapshot[]
-  /** A short code: failed, no-space, too-large, key, interrupted, or of an archive found in the folder damaged or newer */
+  /** A short code: failed, no-space or interrupted */
   error?: string
   finished?: number
   id: string
-  /** The key is on this server, so a restore needs no typing */
-  keyHere: boolean
-  /** The key the archive is encrypted to; absent for a backup of the phone only */
-  keyId?: string
   /** What the backup was taken for: image, or app:<package> */
   label?: string
   parts: string[]
@@ -840,7 +834,7 @@ export type BackupItem = {
   pinned: boolean
   size: number
   status: "running" | "done" | "failed"
-  trigger: "manual" | "schedule" | "before-update" | "weekly" | "before-restore"
+  trigger: "manual" | "before-update" | "weekly"
 }
 
 export type BackupKeep = {
@@ -848,17 +842,6 @@ export type BackupKeep = {
   last: number
   monthly: number
   weekly: number
-}
-
-export type BackupKey = {
-  created: number
-  /** New backups are encrypted to this key */
-  current: boolean
-  id: string
-  /** The private half is here, so it can be shown and a restore needs no typing */
-  onServer: boolean
-  /** The owner showed that this key is saved, or said so */
-  saved: boolean
 }
 
 export type BackupKeyAnswer = {
@@ -869,15 +852,6 @@ export type BackupKeyAnswer = {
 export type BackupKeyChange = {
   places: BackupKeyPlace[]
   started: number
-}
-
-export type BackupKeyCheck = {
-  /** Listed backups this key opens */
-  backups: number
-  current: boolean
-  keyId?: string
-  /** The text is a complete backup key */
-  valid: boolean
 }
 
 export type BackupKeyFacts = {
@@ -897,11 +871,6 @@ export type BackupKeyPlace = {
   done: boolean
   error?: "away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "failed"
   place: string
-}
-
-export type BackupKeyShown = {
-  keyId: string
-  recoveryKey: string
 }
 
 export type BackupKeyText = {
@@ -1026,26 +995,16 @@ export type BackupPlanChange = {
 }
 
 export type BackupRestore = {
-  /** The backup of what was here before, made just before the restore */
-  copy?: string
-  /** Why there is no such backup */
-  copySkipped?: "no-space" | "failed" | "key"
-  devicesSkipped: boolean
-  /** interrupted: Popcan ended meanwhile, and the restore did not happen or, of a copy of the phone, could not be finished in several tries */
-  error?: "failed" | "no-space" | "damaged" | "newer" | "older" | "key" | "interrupted"
+  /** interrupted: Popcan ended meanwhile, and the restore could not be finished in several tries */
+  error?: "failed" | "no-space" | "interrupted"
   finished?: number
   id: string
-  needsRestart: boolean
   phoneOnly?: boolean
 }
 
 export type BackupRestoreState = {
   id: string
   phoneOnly?: boolean
-  /** Percent of the archive read; absent while a phone copy runs */
-  progress?: number
-  /** copy: Popcan backs up what is here now first */
-  step: "copy" | "restore"
 }
 
 export type BackupRules = {
@@ -1069,29 +1028,15 @@ export type BackupSpot = {
 }
 
 export type BackupStatus = {
-  /** Apps whose restored files wait for the phone */
-  appFiles?: number
-  bytes: number
-  count: number
   devicesReady: boolean
   /** Free bytes on the disk of the backups */
   free?: number
-  keep: number
-  /** The current key cannot be read; backups fail until there is a new one */
-  keyBroken: boolean
-  /** The current key first, then older ones that are still on this server */
-  keys: BackupKey[]
-  last?: BackupItem
   lastRestore?: BackupRestore
-  /** About how many free bytes the next backup of the server needs */
-  needed?: number
-  next?: number
-  pendingRestore?: string
-  /** Their size, also counted in bytes */
+  /** Their size */
   phoneBytes: number
   /** When the newest whole copy of the phone was made; absent when there is none */
   phoneCopy?: number
-  /** Copies of the phone, also counted in count */
+  /** Copies of the phone */
   phoneCount: number
   /** From when on the next weekly copy may be made; absent when there is no weekly copy yet */
   phoneDue?: number
@@ -1100,9 +1045,8 @@ export type BackupStatus = {
   /** About how many free bytes the next copy of the phone needs, by its last copy */
   phoneNeeded?: number
   restoring?: BackupRestoreState
+  /** Work on a backup goes on, Popcan's own included */
   running: boolean
-  schedule: string
-  scheduleValid: boolean
   /** How service time ended with the weekly copy last time */
   weekly?: BackupWeeklyTry
 }
@@ -1130,16 +1074,8 @@ export type BackupWork = {
 }
 
 export type BackupsCreateRequest = {
-  /** Copy the phone instead of the server */
+  /** Has to be true */
   phone?: boolean
-}
-
-export type BackupsKeyCheckRequest = {
-  recoveryKey: string
-}
-
-export type BackupsKeyHideRequest = {
-  recoveryKey: string
 }
 
 export type BackupsKeySavedRequest = {
@@ -5100,10 +5036,8 @@ export type Resources = {
 }
 
 export type RestoreRequest = {
-  /** Restore only the phone snapshot from the backup */
+  /** Every backup in this list is a copy of the phone alone */
   phoneOnly?: boolean
-  /** The saved key of the backup; needed when it is not on this server */
-  recoveryKey?: string
 }
 
 export type Result = {
@@ -7857,22 +7791,17 @@ export function auditList(params: { before?: number; limit?: number } = {}, opti
   return request<AuditPage>("GET", `/api/v1/audit`, { "before": params.before, "limit": params.limit }, undefined, options)
 }
 
-/** Start a backup of the server, or a copy of the phone, in the background; its row in the list says how it goes. The phone stops for its copy, which only the owner's session may ask for */
+/** Start a copy of the phone in the background; its row in the list says how it goes. The phone stops for it, so only the owner's session may ask */
 export function backupsCreate(body: BackupsCreateRequest, options?: RequestOptions): Promise<BackupItem> {
   return request<BackupItem>("POST", `/api/v1/backups`, undefined, body, options)
 }
 
-/** Delete a backup */
+/** Delete a copy of the phone */
 export function backupsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/backups/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
 
-/** Download an encrypted backup archive (owner session signed in recently) */
-export function backupsDownload(params: { id: string }, options?: RequestOptions): Promise<void> {
-  return request<void>("GET", `/api/v1/backups/${encodeURIComponent(String(params.id))}/archive`, undefined, undefined, options)
-}
-
-/** Get a backup */
+/** Get a copy of the phone */
 export function backupsGet(params: { id: string }, options?: RequestOptions): Promise<BackupItem> {
   return request<BackupItem>("GET", `/api/v1/backups/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
@@ -7882,29 +7811,14 @@ export function backupsKeyChange(options?: RequestOptions): Promise<BackupKeyFac
   return request<BackupKeyFacts>("POST", `/api/v1/backups-key/change`, undefined, undefined, options)
 }
 
-/** Say whether a saved backup key is complete and which backups it opens (owner session signed in recently) */
-export function backupsKeyCheck(body: BackupsKeyCheckRequest, options?: RequestOptions): Promise<BackupKeyCheck> {
-  return request<BackupKeyCheck>("POST", `/api/v1/backups-key-check`, undefined, body, options)
-}
-
 /** Say whether a saved key is whole and the present one, which then counts as saved (owner session signed in recently) */
 export function backupsKeyCompare(body: BackupKeyTyped, options?: RequestOptions): Promise<BackupKeyAnswer> {
   return request<BackupKeyAnswer>("POST", `/api/v1/backups-key/compare`, undefined, body, options)
 }
 
-/** Make a new backup key for new backups; older keys stay (owner session signed in recently) */
-export function backupsKeyCreate(options?: RequestOptions): Promise<BackupKeyShown> {
-  return request<BackupKeyShown>("POST", `/api/v1/backups-key`, undefined, undefined, options)
-}
-
 /** How the key of the backups stands, never the key itself (owner session) */
 export function backupsKeyGet(options?: RequestOptions): Promise<BackupKeyFacts> {
   return request<BackupKeyFacts>("GET", `/api/v1/backups-key`, undefined, undefined, options)
-}
-
-/** Remove a backup key from this server for good, after the owner entered the whole saved key; new backups stay encrypted (owner session signed in recently) */
-export function backupsKeyHide(params: { key: string }, body: BackupsKeyHideRequest, options?: RequestOptions): Promise<void> {
-  return request<void>("POST", `/api/v1/backups-key/${encodeURIComponent(String(params.key))}/hide`, undefined, body, options)
 }
 
 /** Put the saved key back when the one on this server is gone or broken (owner session signed in recently) */
@@ -7922,13 +7836,8 @@ export function backupsKeySaved(body: BackupsKeySavedRequest, options?: RequestO
   return request<void>("POST", `/api/v1/backups-key/saved`, undefined, body, options)
 }
 
-/** Show a backup key that is on this server (owner session signed in recently) */
-export function backupsKeyShow(params: { key: string }, options?: RequestOptions): Promise<BackupKeyShown> {
-  return request<BackupKeyShown>("POST", `/api/v1/backups-key/${encodeURIComponent(String(params.key))}/show`, undefined, undefined, options)
-}
-
-/** List backups, newest first */
-export function backupsList(params: { of?: "server" | "phone"; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<BackupListResult> {
+/** List the copies of the phone, newest first */
+export function backupsList(params: { of?: "phone"; cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<BackupListResult> {
   return request<BackupListResult>("GET", `/api/v1/backups`, { "of": params.of, "cursor": params.cursor, "limit": params.limit }, undefined, options)
 }
 
@@ -7972,7 +7881,7 @@ export function backupsOwnStatus(options?: RequestOptions): Promise<OwnBackupSta
   return request<OwnBackupStatus>("GET", `/api/v1/backups-own/status`, undefined, undefined, options)
 }
 
-/** Pin or unpin a backup; pinned backups are never pruned or deleted */
+/** Pin or unpin a copy of the phone; pinned ones are never pruned or deleted */
 export function backupsPin(params: { id: string }, body: BackupsPinRequest, options?: RequestOptions): Promise<BackupItem> {
   return request<BackupItem>("PUT", `/api/v1/backups/${encodeURIComponent(String(params.id))}/pin`, undefined, body, options)
 }
@@ -8027,14 +7936,9 @@ export function backupsPlanPut(body: BackupPlanChange, options?: RequestOptions)
   return request<BackupPlan>("PUT", `/api/v1/backups-plan`, undefined, body, options)
 }
 
-/** Start a restore in the background: the phone snapshot, or the whole server, staged until Popcan restarts (owner session signed in recently); progress and the result are in backups-status */
+/** Put a copy of the phone back in the background (owner session signed in recently); the result is in backups-status */
 export function backupsRestore(params: { id: string }, body: RestoreRequest, options?: RequestOptions): Promise<BackupRestoreState> {
   return request<BackupRestoreState>("POST", `/api/v1/backups/${encodeURIComponent(String(params.id))}/restore`, undefined, body, options)
-}
-
-/** Cancel a staged restore */
-export function backupsRestoreCancel(options?: RequestOptions): Promise<void> {
-  return request<void>("DELETE", `/api/v1/backups-restore`, undefined, undefined, options)
 }
 
 /** Make a new key and new backups and delete all earlier ones, in the background (owner session signed in recently) */
@@ -8042,7 +7946,7 @@ export function backupsStartOver(options?: RequestOptions): Promise<BackupKeyFac
   return request<BackupKeyFacts>("POST", `/api/v1/backups-start-over`, undefined, undefined, options)
 }
 
-/** Schedule, totals, the last backup and a pending restore */
+/** The copies of the phone together, the next weekly one, and the last one put back */
 export function backupsStatus(options?: RequestOptions): Promise<BackupStatus> {
   return request<BackupStatus>("GET", `/api/v1/backups-status`, undefined, undefined, options)
 }

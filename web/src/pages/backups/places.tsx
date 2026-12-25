@@ -100,6 +100,7 @@ const Testing = () => (
 export function PlaceDialog({
   place: p,
   fixed,
+  oldKey,
   now,
   onChange,
   onChanged,
@@ -108,6 +109,8 @@ export function PlaceDialog({
   place: BackupPlace
   /** The list cannot be read, so nothing of it can be changed. */
   fixed: boolean
+  /** It still opens with the key before. */
+  oldKey: boolean
   now: number
   onChange: () => void
   onChanged: () => void
@@ -118,12 +121,16 @@ export function PlaceDialog({
   const [removing, setRemoving] = useState(false)
   const name = placeName(p)
   const test = () => {
-    setTesting(true)
-    setResult(undefined)
     void ask(async () => {
-      setResult(await backupsPlacesTest({ id: p.id }))
-      onChanged()
-    }).then(() => setTesting(false))
+      setTesting(true)
+      setResult(undefined)
+      try {
+        setResult(await backupsPlacesTest({ id: p.id }))
+        onChanged()
+      } finally {
+        setTesting(false)
+      }
+    })
   }
   const own = p.kind !== "here" && !fixed
   return (
@@ -205,7 +212,7 @@ export function PlaceDialog({
           {...kitProps.alertDialogContent}
           className={alertClass}
           title={t("backups.places.removeTitle", { place: name })}
-          description={t("backups.places.removeText")}
+          description={t(oldKey ? "backups.places.removeOld" : "backups.places.removeText")}
           confirmLabel={t("backups.places.remove")}
           onConfirm={() =>
             void ask(async () => {
@@ -253,10 +260,18 @@ const OF: Record<Kind, readonly FieldId[]> = {
   s3: ["name", "address", "region", "bucket", "folder", "accessKey", "secret"],
 }
 
-function needed(kind: Kind, of: BackupPlace | undefined, byKey: boolean): readonly FieldId[] {
+function needed(kind: Kind, kept: boolean, byKey: boolean): readonly FieldId[] {
   if (kind === "disk") return ["name", "folder"]
-  if (kind === "s3") return ["name", "address", "bucket", "accessKey", ...(of ? [] : (["secret"] as const))]
-  return ["name", "host", "user", ...(byKey || (of && !of.byKey) ? [] : (["password"] as const))]
+  if (kind === "s3") return ["name", "address", "bucket", "accessKey", ...(kept ? [] : (["secret"] as const))]
+  return ["name", "host", "user", ...(byKey || kept ? [] : (["password"] as const))]
+}
+
+/** The server keeps a password only for the same address, user and host key. */
+function keepsSecret(of: BackupPlace | undefined, v: Values, hostKey: string | undefined): boolean {
+  if (!of) return false
+  const old = valuesOf(of)
+  const same = (["host", "port", "user", "address", "accessKey"] as const).every((id) => v[id].trim() === old[id])
+  return same && (of.kind === "s3" || (!of.byKey && hostKey === of.hostKey))
 }
 
 const valuesOf = (p: BackupPlace | undefined): Values => ({
@@ -307,6 +322,7 @@ export function PlaceForm({ of, onSaved, onClose }: { of?: BackupPlace; onSaved:
   const [byKey, setByKey] = useState(of?.byKey ?? false)
   const [hostKey, setHostKey] = useState(of?.error === "host-key" ? undefined : of?.hostKey)
   const [host, setHost] = useState<BackupHost>()
+  const [publicKey, setPublicKey] = useState(of?.publicKey)
   const [busy, setBusy] = useState<"look" | "test">()
   const [failed, setFailed] = useState<BackupPlaceTest>()
   const [wrong, setWrong] = useState<ReadonlySet<string>>(new Set())
@@ -332,27 +348,40 @@ export function PlaceForm({ of, onSaved, onClose }: { of?: BackupPlace; onSaved:
       setHost(undefined)
     }
   }
+  const marks = new Set<string>([
+    ...OF[kind].filter((id) => id !== "password" || !byKey),
+    ...(kind === "sftp" ? ["byKey", "hostKey"] : []),
+  ])
   const run = (what: "look" | "test", work: () => Promise<void>) => {
-    setBusy(what)
-    setFailed(undefined)
     void ask(async () => {
+      setBusy(what)
+      setFailed(undefined)
+      setWrong(new Set())
       try {
         await work()
       } catch (e) {
-        const fields = e instanceof ApiError && e.status === 422 ? e.errors.map((x) => x.location) : []
-        if (fields.length === 0) throw e
-        setWrong(new Set(fields.map((x) => x.replace(/^body\./, ""))))
+        const fields = e instanceof ApiError && e.status === 422 ? e.errors : []
+        const seen = fields.map((x) => x.location.replace(/^body\./, "")).filter((id) => marks.has(id))
+        if (seen.length === 0) throw e
+        setHost(undefined)
+        setWrong(new Set(seen))
+      } finally {
+        setBusy(undefined)
       }
-    }).then(() => setBusy(undefined))
+    })
   }
   const look = () =>
     run("look", async () => {
       const found = await backupsPlacesLook({ host: v.host.trim(), port: Number(v.port) || 22 })
       if (found.error || !found.hostKey) setFailed({ step: "reach", error: found.error ?? "failed" })
-      else setHost(found)
+      else {
+        setHost(found)
+        setPublicKey(found.publicKey)
+      }
     })
   const save = (accepted: string | undefined) =>
     run("test", async () => {
+      setHostKey(accepted)
       const input = inputOf(kind, v, byKey, accepted)
       const test = await (of ? backupsPlacesChange({ id: of.id }, input) : backupsPlacesAdd(input))
       if (test.place) {
@@ -361,15 +390,19 @@ export function PlaceForm({ of, onSaved, onClose }: { of?: BackupPlace; onSaved:
       }
       setFailed(test)
       setHost(undefined)
-      setHostKey(test.error === "host-key" ? undefined : accepted)
+      if (test.error === "host-key") setHostKey(undefined)
     })
-  const ready = needed(kind, of, byKey).every((id) => v[id].trim() !== "")
-  const looks = kind === "sftp" && !hostKey
+  const looks = kind === "sftp" && (!hostKey || (byKey && !publicKey))
+  const kept = keepsSecret(of, v, hostKey)
+  const ready = needed(kind, kept, byKey).every((id) => v[id].trim() !== "")
+  const leave = () => {
+    if (!busy) onClose()
+  }
 
   if (host)
     return (
       <Dlg
-        onClose={onClose}
+        onClose={leave}
         title={t("backups.places.hostKey")}
         description={t("backups.places.hostKeyText")}
         footer={
@@ -398,12 +431,12 @@ export function PlaceForm({ of, onSaved, onClose }: { of?: BackupPlace; onSaved:
     folder: t(kind === "disk" ? "backups.places.folderDiskHint" : "backups.places.folderHint"),
     address: v.address.trim().startsWith("http://") ? t("backups.places.addressHttp") : undefined,
     bucket: t("backups.places.bucketHint"),
-    password: of && !of.byKey ? t("backups.places.secretKept") : undefined,
-    secret: of ? t("backups.places.secretKept") : undefined,
+    password: kept ? t("backups.places.secretKept") : undefined,
+    secret: kept ? t("backups.places.secretKept") : undefined,
   }
   return (
     <Dlg
-      onClose={onClose}
+      onClose={leave}
       title={title}
       description={of ? undefined : t(PLACE_KIND[kind])}
       footer={
@@ -441,7 +474,7 @@ export function PlaceForm({ of, onSaved, onClose }: { of?: BackupPlace; onSaved:
               spellCheck={false}
               className="max-md:min-h-11"
               value={v[id]}
-              onChange={(e) => set(id, e.target.value)}
+              onChange={(e) => set(id, id === "port" ? e.target.value.replace(/\D/g, "") : e.target.value)}
             />
           </Field>
         ),
@@ -457,6 +490,7 @@ export function PlaceForm({ of, onSaved, onClose }: { of?: BackupPlace; onSaved:
           </RadioGroup>
         </Field>
       ) : null}
+      {byKey && publicKey ? <PublicKey line={publicKey} /> : null}
       {busy === "test" ? <Testing /> : null}
     </Dlg>
   )

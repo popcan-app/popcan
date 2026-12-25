@@ -120,14 +120,14 @@ export function PlanDialog({
   onClose: () => void
 }) {
   const [preset, setPreset] = useState(plan.preset)
-  const [rules, setRules] = useState(plan.rules)
+  const [rules, setRules] = useState(keepsNothing(plan.rules) ? plan.light : plan.rules)
   const [time, setTime] = useState(dailyAt(plan.schedule))
   const [to, setTo] = useState<readonly string[]>(plan.places)
   const [mine, setMine] = useState<Readonly<Record<string, string>>>({})
   const [busy, setBusy] = useState(false)
   const valueOf = (key: string) => mine[key] ?? s.get(key)
   const own = preset === "own"
-  const bad = to.length === 0 || (own && keepsNothing(rules)) || time === ""
+  const bad = to.length === 0 || (own && keepsNothing(rules)) || (preset !== "off" && time === "")
   const keepPhone = valueOf("backups.keepPhone")
   const save = () => {
     setBusy(true)

@@ -4174,7 +4174,7 @@ These details were decided by the agent and may be revisited.
 
 ## 369. Backups will be kept by restic, run as a program in a container (2026-12-25, will amend 61, 272, 274, 337)
 
-The maintainer decided on restic. The details are the agent's and may be revisited. Popcan's own backup moved over with 372.
+The maintainer decided on restic. The details are the agent's and may be revisited. Popcan's own backup moved over with 374.
 
 - **A finished format instead of our own.** Each backup of 61 is a whole archive, and only Popcan opens it. restic stores what changed, checks what lies at a place, speaks SFTP and S3, and opens the backups without Popcan.
 - **A program and not a library.** restic keeps its Go packages internal and promises nothing about them; its commands, exit codes and JSON are documented. So its memory, its faults and its access stay outside the server. The price is one container and about a second for each step, and about 39 MB in the image. The version is pinned by checksum in the image and in `mise.toml`, and changes only with a release of Popcan.
@@ -4261,7 +4261,7 @@ The maintainer decided on one common key and that the server may read its backup
 - **Against 346:** a backup of another server and a newer or older key are no states of the first sentence any more. New ones are a place that is away, damage, and a cause that stops all backups (`blocked`).
 - **One list of troubles** (`BackupTrouble`) for backups, places, restores and the key, so that each has one text. An error of the engine or of a place is brought to it in one function.
 - **A test of a place that failed is an answer and no error**: the step and the trouble. A field that cannot be used is 422 with its name.
-- **What a token sees**: that there are places and how many are well, and their ids, never a name, an address or how the key stands. It may start a backup, nothing else.
+- **What a token sees**: that there are places and how many are well, and their ids, never a name or an address. Of the key it sees only whether it is missing and whether the owner saved it. It may start a backup, nothing else.
 - **A preset is part of the plan**: `light` (7 days), `full` (7 days, 4 weeks, 6 months), `off` and `own`. The time and the places stay when the preset changes. There is no setting beside it.
 - **The tables are a copy of what lies in the places** and are read again from there, except pins, failed backups and the plan. A place can have several areas, of which one takes new backups, because starting over and damage begin a new one beside the old.
 - **A backup is saved here first and copied from here**, so one state of the data is in every place and the phone's and the server's work is done once. Without this server in the plan it is saved into each place by itself.
@@ -4271,4 +4271,5 @@ The maintainer decided on one common key and that the server may read its backup
 - **A staging that cannot be applied is put aside** and the server starts with what it had. Before, it refused to start.
 - **A place in one of the networks of Popcan's own containers is refused**, since nothing of the owner's is there.
 - **The panel has one page and a list of Popcan's backups below it** (`/backups/popcan`); places, the plan, checks and the key are dialogs. A place on the same disk alone is a warning, not a good state. Restic is named in one line beside the shown key and nowhere else.
-- **Not verified**: the panel in a browser, and the whole way with real Podman, another disk, SFTP and S3 together with the server.
+- **Work without a name in the status is waited for**, up to 20 seconds. Reading an area after a backup takes some, and an owner who added a place right then heard `busy` with nothing going on.
+- **Tried through HTTP with the real server and restic beside it**: a folder and an S3 server as places, changing the key, damage and a lost file mended, a restore with a restart, starting over, and a new server from a backup taken out with plain restic. **Not verified**: the panel in a browser, the container on real Podman with this service, SFTP with the server, and a disk of its own.

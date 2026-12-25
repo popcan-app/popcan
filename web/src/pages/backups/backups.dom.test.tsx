@@ -141,7 +141,8 @@ const heroes: [string, Partial<BackupState>, string, string?][] = [
   ["the key is not saved", { key: { id: "k1", saved: false, broken: false } }, "backups.hero.unsavedText"],
   ["the key is gone", { key: { saved: false, broken: true } }, "backups.blocked.key", "backups.own.key.putBack"],
   ["the engine does not start", { status: { blocked: "engine" } }, "backups.blocked.engine", "backups.hero.server"],
-  ["the list of places is damaged", { status: { blocked: "places" }, placesBroken: true }, "backups.places.broken"],
+  ["the list of places is damaged", { placesBroken: true }, "backups.blocked.places", "backups.page.backUpNow"],
+  ["no place is left", { status: { blocked: "places" }, placesBroken: true }, "backups.trouble.places"],
   [
     "no room",
     { items: [ownBackup({ status: "failed", error: "no-space" })] },
@@ -348,6 +349,62 @@ test("a NAS shows its key and Popcan's line before anything is saved", async () 
   await until(() => !document.querySelector("[role=dialog]"), "the page")
 })
 
+async function typeNas(byKey: boolean) {
+  await click(await named(t("backups.places.add")))
+  await row(t("backups.places.sftp"))
+  for (const [name, value] of Object.entries({ name: "Hallway", host: "nas.example", port: "22x", user: "popcan" }))
+    await type(`[role=dialog] input[name=${name}]`, value)
+  if (byKey) await click((await dialog()).querySelector("[role=radio][value=key]")!)
+  else await type("[role=dialog] input[name=password]", "secret")
+  await click(await inDialog(t("backups.places.look")))
+  await shows("SHA256:host")
+}
+
+test("Popcan's line stays in sight when the server does not know it yet", async () => {
+  const b = open({ fails: { step: "reach", error: "sign-in" } })
+  await typeNas(true)
+  await click(await inDialog(t("backups.places.accept")))
+  await shows(t("backups.trouble.signIn"))
+  await shows("ssh-ed25519 AAAApopcan popcan")
+  delete b.state.fails
+  await type("[role=dialog] input[name=name]", "Hall")
+  await click(await inDialog(t("common.action.add")))
+  await until(() => b.state.places.length === 2, "the place")
+})
+
+test("a field refused after the host key was accepted is marked in the form", async () => {
+  open({}, { "POST /backups-places": () => new Refusal(422, { errors: [{ location: "body.user", message: "no" }] }) })
+  await typeNas(false)
+  await click(await inDialog(t("backups.places.accept")))
+  await shows(t("backups.places.wrong"))
+  expect(document.querySelector("input[name=user]")?.getAttribute("aria-invalid")).toBe("true")
+})
+
+test("a password is kept only while the address stays the same", async () => {
+  open(twoPlaces())
+  await row("Hallway")
+  await click(await inDialog(t("backups.places.change")))
+  await shows(t("backups.places.secretKept"))
+  await type("[role=dialog] input[name=user]", "other")
+  await gone(t("backups.places.secretKept"))
+  expect(byText("[role=dialog] button", t("common.action.save"))?.hasAttribute("disabled")).toBe(true)
+})
+
+test("a backup no place has whole is not offered, and older pages of the list are read too", async () => {
+  const old = ownBackup({ id: "bk_0", created: NOW - 400_000, places: [{ place: "here", state: "damaged" }] })
+  let asked = 0
+  open(
+    {},
+    {
+      "GET /backups-own": () => (++asked % 2 === 0 ? { items: [old] } : { items: [ownBackup()], next: "more" }),
+    },
+    theList,
+  )
+  await shows(t("backups.spot.damaged"))
+  const restores = [...document.querySelectorAll(`[aria-label^="${t("backups.list.restoreOf", { when: "" }).trim()}"]`)]
+  expect(restores.map((r) => r.hasAttribute("disabled"))).toEqual([false, true])
+})
+
 test("a host that does not answer is told in the dialog", async () => {
   open({ host: { error: "away" } })
   await click(await named(t("backups.places.add")))
@@ -417,6 +474,7 @@ test("a place whose host has another key is looked at again before it is changed
   const b = open(twoPlaces({ error: "host-key" }))
   await click(await named(t("backups.hero.look")))
   await click(await inDialog(t("backups.places.change")))
+  await type("[role=dialog] input[name=password]", "secret")
   await click(await inDialog(t("backups.places.look")))
   await shows("SHA256:host")
   expect((await dialog()).textContent).toContain(t("backups.trouble.hostKey"))
@@ -444,7 +502,7 @@ test("backups that would not come back whole are told in their place", async () 
 test("the key is shown, with the one line about restic, and saved by a word of the owner", async () => {
   const b = open({ key: { id: "k1", created: NOW, saved: false, broken: false } })
   await click(await named(t("backups.key.show.label")))
-  await shows("AAAAA")
+  await shows("PCBK2-AAAAA-BBBBB-CCCCC-DDDDD-EEEEE-FFFFF")
   expect(text().match(/restic/g)).toHaveLength(1)
   await click(await inDialog(t("backups.key.show.saved")))
   await until(() => b.state.key.saved, "saved")
@@ -559,6 +617,7 @@ test("a trial that failed says why, and far places what they download", async ()
   open(twoPlaces({ trial: { at: NOW, backup: "bk_1", error: "damaged" }, bytes: 4 * 1024 ** 3 }))
   await row(t("backups.check.title"))
   await shows(t("backups.trouble.damaged"))
+  expect(byText("li button", new RegExp(`^${t("backups.check.title")}The trial`))).toBeTruthy()
   await shows(t("backups.check.download", { size: "1.0 GB", place: "Hallway" }))
 })
 

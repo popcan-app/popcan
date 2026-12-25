@@ -97,13 +97,13 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| panel: Where the backups stand in one sentence with its next step, and what is backed up (DECISIONS 346, 372) | /backups | backups-own-status, backups-own-list, backups-own-create, backups-status | done |
-| panel: The backups of Popcan: when, why, what was new, where each lies, keep for good, delete (DECISIONS 372) | /backups/:thing | backups-own-list, backups-own-pin, backups-own-delete, backups-own-create | done |
-| panel: A restore: what goes back, what stays and what is missing, from which place, its steps, the restart and what it did (DECISIONS 346, 372) | /backups/:thing | backups-own-restore, backups-own-restore-cancel, backups-own-status, system-restart, system-restart-state | done |
-| panel: Places: another disk, SFTP with its key, S3, the test with the step that failed, change, remove (DECISIONS 372) | /backups | backups-places-list, backups-places-look, backups-places-add, backups-places-change, backups-places-test, backups-places-remove | done |
-| panel: The backup key: show, copy, download, say it is saved, check, put back, change, start over (DECISIONS 372) | /backups | backups-key-get, backups-key-reveal, backups-key-saved, backups-key-compare, backups-key-put, backups-key-change, backups-start-over | done |
-| panel: How often and how many: Light, Full, Off or in detail, where to, and the copies of the phone before updates (DECISIONS 372) | /backups | backups-plan-get, backups-plan-put, settings-list, settings-put | done |
-| panel: Reading back a place, in parts or whole, and trying the newest backup (DECISIONS 372) | /backups | backups-places-check, backups-places-try, backups-places-list | done |
+| panel: Where the backups stand in one sentence with its next step, and what is backed up (DECISIONS 346, 374) | /backups | backups-own-status, backups-own-list, backups-own-create, backups-status | done |
+| panel: The backups of Popcan: when, why, what was new, where each lies, keep for good, delete (DECISIONS 374) | /backups/:thing | backups-own-list, backups-own-pin, backups-own-delete, backups-own-create | done |
+| panel: A restore: what goes back, what stays and what is missing, from which place, its steps, the restart and what it did (DECISIONS 346, 374) | /backups/:thing | backups-own-restore, backups-own-restore-cancel, backups-own-status, system-restart, system-restart-state | done |
+| panel: Places: another disk, SFTP with its key, S3, the test with the step that failed, change, remove (DECISIONS 374) | /backups | backups-places-list, backups-places-look, backups-places-add, backups-places-change, backups-places-test, backups-places-remove | done |
+| panel: The backup key: show, copy, download, say it is saved, check, put back, change, start over (DECISIONS 374) | /backups | backups-key-get, backups-key-reveal, backups-key-saved, backups-key-compare, backups-key-put, backups-key-change, backups-start-over | done |
+| panel: How often and how many: Light, Full, Off or in detail, where to, and the copies of the phone before updates (DECISIONS 374) | /backups | backups-plan-get, backups-plan-put, settings-list, settings-put | done |
+| panel: Reading back a place, in parts or whole, and trying the newest backup (DECISIONS 374) | /backups | backups-places-check, backups-places-try, backups-places-list | done |
 | panel: What skills asked to back up, with sizes or why it is missing, and restored app files that wait (not in the design, DECISIONS 150) | /backups | backups-own-list, backups-own-status | done |
 
 ## Calendar

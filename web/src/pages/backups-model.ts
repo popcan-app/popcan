@@ -129,6 +129,7 @@ export type HeroKind =
   | "running"
   | "restoreFailed"
   | "blocked"
+  | "placesBroken"
   | "failed"
   | "empty"
   | "unsaved"
@@ -143,6 +144,8 @@ export interface HeroInput {
   st: OwnBackupStatus
   items: readonly OwnBackup[]
   places: readonly BackupPlace[]
+  /** The list of places cannot be read. */
+  placesBroken?: boolean
   plan: Pick<BackupPlan, "preset"> | undefined
   phone: Pick<BackupStatus, "weekly" | "phoneCopy"> | undefined
   restored?: Restored
@@ -169,7 +172,7 @@ export function weeklyMiss(
 }
 
 /** The one thing the page speaks about first. */
-export function heroOf({ st, items, places, plan, phone, restored, started, read }: HeroInput): HeroKind {
+export function heroOf({ st, items, places, placesBroken, plan, phone, restored, started, read }: HeroInput): HeroKind {
   if (st.restoring) return "restoring"
   if (st.pendingRestore) return "ready"
   if (restored?.ready && started !== undefined && started !== restored.started) return "restored"
@@ -181,6 +184,7 @@ export function heroOf({ st, items, places, plan, phone, restored, started, read
   if (broken[0] && broken[0].created > (good?.created ?? 0)) return "failed"
   if (!good) return "empty"
   if (keyUnsaved(st)) return "unsaved"
+  if (placesBroken) return "placesBroken"
   if (badPlace(places)) return "place"
   if (plan?.preset === "off") return "off"
   if (good.unread) return "unread"

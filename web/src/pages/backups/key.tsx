@@ -31,10 +31,10 @@ function KeyText({ text }: { text: string }) {
       translate="no"
       className="grid grid-cols-4 gap-x-2 gap-y-2.5 rounded-2xl bg-hover px-4 py-5 text-center font-mono text-md tracking-wider select-all max-md:grid-cols-3"
     >
-      {text.split("-").map((part, i) => (
+      {text.split("-").map((part, i, all) => (
         // oxlint-disable-next-line react/no-array-index-key
         <span key={i} className="min-w-0 [overflow-wrap:anywhere]">
-          {part}
+          {i < all.length - 1 ? `${part}-` : part}
         </span>
       ))}
     </code>
@@ -231,12 +231,12 @@ function NewKey({
 
 export function KeyDialogs({
   ask: asked,
-  saved,
+  facts,
   onAsk,
   onChanged,
 }: {
   ask: KeyAsk | undefined
-  saved: boolean
+  facts: BackupKeyFacts | undefined
   onAsk: (ask: KeyAsk | undefined) => void
   onChanged: () => void
 }) {
@@ -246,7 +246,7 @@ export function KeyDialogs({
     return (
       <Shown
         shown={asked.shown}
-        saved={saved}
+        saved={facts?.saved === true && facts.id === asked.shown.id}
         onSaved={() => {
           close()
           onChanged()
@@ -263,7 +263,7 @@ function stateOf(k: BackupKeyFacts, places: readonly BackupPlace[]) {
   if (k.broken) return <span className="text-danger">{t("backups.key.broken")}</span>
   const saved = k.saved ? t("backups.key.saved") : <span className="text-warn">{t("backups.key.unsaved")}</span>
   if (!k.change) return saved
-  const away = k.change.places.filter((p) => p.error)
+  const away = k.change.places.filter((p) => p.error && !p.done)
   return (
     <>
       {saved}

@@ -30,11 +30,8 @@ const b = (over: Partial<BackupItem>): BackupItem => ({
   created: at,
   size: 1,
   parts: ["database"],
-  contents: [],
   devices: [],
   pinned: false,
-  keyHere: true,
-  keyId: "k1",
   ...over,
 })
 
@@ -140,6 +137,8 @@ test("the page speaks about the one thing that matters now", () => {
   expect(hero({ items: [own({ status: "failed" }), later({})] })).toBe("ok")
   expect(hero({ items: [] })).toBe("empty")
   expect(hero({ st: { keySaved: false } })).toBe("unsaved")
+  expect(hero({ placesBroken: true })).toBe("placesBroken")
+  expect(hero({ placesBroken: true, st: { blocked: "places" } })).toBe("blocked")
   expect(hero({ plan: { preset: "off" } })).toBe("off")
   expect(hero({ items: [own({ unread: 3 })] })).toBe("unread")
   expect(hero({ st: { oneDisk: true } })).toBe("oneDisk")

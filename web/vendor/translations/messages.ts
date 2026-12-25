@@ -1955,6 +1955,7 @@ export type MessageKey =
   | "backups.places.publicKeyHint"
   | "backups.places.region"
   | "backups.places.remove"
+  | "backups.places.removeOld"
   | "backups.places.removeText"
   | "backups.places.removeTitle"
   | "backups.places.s3"

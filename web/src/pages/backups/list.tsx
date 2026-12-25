@@ -52,6 +52,9 @@ export function BackupList({
               hint={
                 <>
                   {about(b)}
+                  {b.status === "done" && wholeIn(b).length === 0 ? (
+                    <span className="block text-warn">{t("backups.spot.damaged")}</span>
+                  ) : null}
                   {b.unread ? (
                     <span className="block text-warn">{t("backups.own.unread", { count: b.unread })}</span>
                   ) : null}
@@ -60,7 +63,11 @@ export function BackupList({
             >
               {b.status === "deleting" ? null : (
                 <>
-                  <Act disabled={busy} aria-label={t("backups.list.restoreOf", { when })} onClick={() => onRestore(b)}>
+                  <Act
+                    disabled={busy || wholeIn(b).length === 0}
+                    aria-label={t("backups.list.restoreOf", { when })}
+                    onClick={() => onRestore(b)}
+                  >
                     {t("backups.restore.confirm")}
                   </Act>
                   <MoreMenu

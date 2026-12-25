@@ -29,7 +29,7 @@ test("what stops all backups says what to do, and any other reason has its plain
   expect(["key", "engine", "places", "no-space"].map((w) => words.blockedText(w as words.Trouble))).toEqual([
     "backups.blocked.key",
     "backups.blocked.engine",
-    "backups.blocked.places",
+    "backups.trouble.places",
     "backups.trouble.noSpace",
   ])
 })

@@ -39,6 +39,7 @@ export interface HeroProps extends HeroActions {
   st: OwnBackupStatus
   items: readonly OwnBackup[]
   places: readonly BackupPlace[]
+  placesBroken: boolean
   plan: BackupPlan | undefined
   phone: BackupStatus | undefined
   restart: AdminRestart | undefined
@@ -98,8 +99,9 @@ export function WorkLine({ work, places }: { work: BackupWork; places: readonly 
 
 function awayText(p: BackupPlace, places: readonly BackupPlace[], now: number): string {
   if ((p.error === "away" || p.error === "slow") && p.since) {
-    const others = places.some((x) => x.used && !x.error)
-    return t(others ? "backups.places.away" : "backups.places.awayOnly", {
+    const here = places.some((x) => x.kind === "here" && x.used && !x.error)
+    if (!here && places.some((x) => x.used && !x.error)) return t(TROUBLE[p.error])
+    return t(here ? "backups.places.away" : "backups.places.awayOnly", {
       place: placeName(p),
       time: momentOf(p.since, now),
     })
@@ -232,7 +234,7 @@ export function BackupsHero(p: HeroProps) {
       const why = st.blocked ?? "failed"
       return (
         <Hero
-          title={t(why === "places" ? "backups.blocked.placesTitle" : "backups.blocked.title")}
+          title={t("backups.blocked.title")}
           status="error"
           below={strip}
           actions={
@@ -249,9 +251,7 @@ export function BackupsHero(p: HeroProps) {
               </Act>
             ) : why === "no-space" ? (
               makeRoom
-            ) : (
-              backUp()
-            )
+            ) : undefined
           }
         >
           <p>{t(blockedText(why))}</p>
@@ -259,6 +259,13 @@ export function BackupsHero(p: HeroProps) {
         </Hero>
       )
     }
+    case "placesBroken":
+      return (
+        <Hero title={t("backups.blocked.placesTitle")} status="error" below={strip} actions={backUp()}>
+          <p>{t("backups.blocked.places")}</p>
+          {lastGood}
+        </Hero>
+      )
     case "failed": {
       const error = broken[0]?.error ?? "failed"
       const room = error === "no-space"

@@ -24,36 +24,25 @@ const json = (body: unknown, status = 200) =>
 
 const item = (over: Partial<BackupItem>): BackupItem => ({
   id: "bk_1",
-  trigger: "schedule",
+  trigger: "manual",
   status: "done",
   created: nowS - 60,
   size: 1024,
   parts: [],
-  contents: [],
   devices: [],
   pinned: false,
-  keyHere: true,
-  keyId: "k1",
   ...over,
 })
-const key = { id: "k1", created: nowS - 9000, current: true, onServer: true, saved: true }
 
 beforeEach(() => {
   localStorage.clear()
   st = {
-    bytes: 1,
-    count: 1,
     devicesReady: true,
-    keep: 7,
-    keyBroken: false,
-    keys: [key],
     phoneBytes: 2048,
     phoneCount: 1,
     phoneKeep: 7,
     phoneCopy: nowS - 60,
     running: false,
-    schedule: "0 18 * * *",
-    scheduleValid: true,
     free: 10 * 1024 ** 3,
   }
   needed = 1
@@ -143,7 +132,7 @@ for (const narrow of [false, true])
     answers["POST backups/ph_1/restore"] = () => {
       st = {
         ...st,
-        lastRestore: { id: "ph_1", devicesSkipped: false, needsRestart: false, phoneOnly: true, finished: 9 },
+        lastRestore: { id: "ph_1", phoneOnly: true, finished: 9 },
       }
       return json({ id: "ph_1", step: "restore", phoneOnly: true })
     }
@@ -175,8 +164,6 @@ test("a copy that was not brought back is told also to who comes later, until it
     ...st,
     lastRestore: {
       id: "ph_1",
-      devicesSkipped: false,
-      needsRestart: false,
       phoneOnly: true,
       finished: 9,
       error: "failed",

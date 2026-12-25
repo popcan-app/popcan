@@ -43,7 +43,6 @@ export const TROUBLE: Record<Trouble, MessageKey> = {
 export function blockedText(why: NonNullable<OwnBackupStatus["blocked"]>): MessageKey {
   if (why === "key") return "backups.blocked.key"
   if (why === "engine") return "backups.blocked.engine"
-  if (why === "places") return "backups.blocked.places"
   return TROUBLE[why]
 }
 

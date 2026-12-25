@@ -48,6 +48,18 @@ const FAST = 2_000
 const PATH = "/backups"
 const LIST = "/backups/popcan"
 
+async function everyBackup(): Promise<{ items: OwnBackup[] }> {
+  const items: OwnBackup[] = []
+  let cursor: string | undefined
+  do {
+    // oxlint-disable-next-line no-await-in-loop
+    const page = await backupsOwnList(cursor ? { limit: 200, cursor } : { limit: 200 })
+    items.push(...page.items)
+    cursor = page.next
+  } while (cursor)
+  return { items }
+}
+
 type Asked =
   | { kind: "restore" | "delete"; of: OwnBackup }
   | { kind: "contents"; of?: OwnBackup; back?: boolean }
@@ -110,7 +122,7 @@ export default function Page({ match }: Partial<RouteProps>) {
   const [restarting, setRestarting] = useState<number>()
   const pace = quick || restarting !== undefined ? FAST : SLOW
   const status = useQuery("backups-own-status", () => backupsOwnStatus(), pace)
-  const list = useQuery("backups-own", () => backupsOwnList({ limit: 200 }), pace)
+  const list = useQuery("backups-own", everyBackup, pace)
   const places = useQuery("backups-places", () => backupsPlacesList(), pace)
   const key = useQuery("backups-key", () => backupsKeyGet(), pace)
   const plan = useQuery("backups-plan", () => backupsPlanGet())
@@ -152,6 +164,8 @@ export default function Page({ match }: Partial<RouteProps>) {
   const needs = [status, list, places, key, plan]
   const failed = needs.find((q) => q.error && !q.data)
   const readAt = all && readBack(all.items)
+  const tried = all?.items.find((p) => p.trial?.error)?.trial
+  const badTrial = tried && t("backups.check.trialBad", { time: momentOf(tried.at, now) })
   const low = phone.data?.free !== undefined && phone.data.free < Math.max(st?.needed ?? 0, phone.data.phoneNeeded ?? 0)
   const free = st?.free === undefined ? undefined : t("backups.phone.free", { size: bytes(st.free) })
 
@@ -162,6 +176,7 @@ export default function Page({ match }: Partial<RouteProps>) {
           st={st}
           items={items}
           places={all.items}
+          placesBroken={all.broken}
           plan={plan.data}
           phone={phone.data}
           restart={restart.data}
@@ -223,6 +238,7 @@ export default function Page({ match }: Partial<RouteProps>) {
                 {st.count > 0 ? (
                   <Open
                     label={t("backups.check.title")}
+                    hint={badTrial ? <span className="text-warn">{badTrial}</span> : undefined}
                     value={readAt ? t("backups.check.on", { date: shortDate(readAt) }) : t("backups.check.never")}
                     onOpen={() => setAsked({ kind: "checks" })}
                   />
@@ -292,7 +308,7 @@ export default function Page({ match }: Partial<RouteProps>) {
         {failed ? <LoadError {...kitProps.loadError} title={t("app.error")} onRetry={reload} /> : null}
         {(listed ? backups : main) ?? (failed ? null : <Skeleton className="h-40 w-full rounded-xl" />)}
       </Column>
-      <KeyDialogs ask={keyAsk} saved={key.data?.saved ?? false} onAsk={setKeyAsk} onChanged={reload} />
+      <KeyDialogs ask={keyAsk} facts={key.data} onAsk={setKeyAsk} onChanged={reload} />
       {asked?.kind === "restore" ? (
         <RestoreDialog
           of={asked.of}
@@ -337,6 +353,7 @@ export default function Page({ match }: Partial<RouteProps>) {
         <PlaceDialog
           place={placeOf}
           fixed={all?.broken ?? false}
+          oldKey={key.data?.change?.places.some((p) => p.place === placeOf.id && !p.done) ?? false}
           now={now}
           onChange={() => setAsked({ kind: "change", id: placeOf.id })}
           onChanged={reload}
