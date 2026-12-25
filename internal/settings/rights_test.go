@@ -14,6 +14,7 @@ var tokenKeys = []string{
 	"agent.cacheTtl", "agent.dailyTokenBudget", "agent.enabled",
 	"appearance.blur", "appearance.glass", "appearance.look", "appearance.sidebarWidth",
 	"backups.keep", "backups.schedule",
+	"develop.bottom", "develop.panelHeight", "develop.panelOpen", "develop.side", "develop.sideWidth",
 	"link.achievements", "link.enabled", "link.hosting", "link.news",
 	"mcp.enabled",
 	"network.speedTestDownload", "network.speedTestUpload", "notify.apps", "notify.failed",

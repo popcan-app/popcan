@@ -1,7 +1,9 @@
-import type { BottomPanelTab } from "@popcan/ui"
 import { useEffect } from "react"
-import { skillsFiles, skillsList, type File, type FilesOut, type Skill } from "../api/api.gen"
+import { settingsPut, skillsFiles, skillsList, type File, type FilesOut, type Skill } from "../api/api.gen"
+import { attempt } from "../lib/act"
 import { held, useHeld } from "../lib/held"
+import type { Arrangement } from "../lib/prefs"
+import { debounce } from "../lib/use-debounced"
 import { useQuery, type Query } from "../lib/use-query"
 import { dropSkill, splitId, type Edits } from "./skills-model"
 
@@ -20,23 +22,25 @@ export const heldExpanded = held<readonly string[]>([], never)
 /** Grows with every file somebody opens, so that opening the shown file again counts too. */
 export const heldOpened = held(0, never)
 
-export type Side = "phone" | "changes" | "skill"
+/** What the owner changed since the panel was loaded, over what the settings hold. */
+export const heldArrangement = held<Partial<Arrangement>>({}, never)
 
-export interface Arrangement {
-  side: Side
-  bottom: BottomPanelTab
-  panelOpen: boolean
-  panelHeight: number
-  sideWidth: number
+const SAVE_MS = 600
+let unsaved: Partial<Arrangement> = {}
+const save = debounce((put: typeof settingsPut) => {
+  const changed = Object.entries(unsaved)
+  unsaved = {}
+  for (const [key, value] of changed) void attempt(() => put({ key: `develop.${key}` }, { value: String(value) }))
+}, SAVE_MS)
+
+export function arrange(next: Partial<Arrangement>, put = settingsPut) {
+  const whole = { ...next }
+  if (whole.panelHeight !== undefined) whole.panelHeight = Math.round(whole.panelHeight)
+  if (whole.sideWidth !== undefined) whole.sideWidth = Math.round(whole.sideWidth)
+  heldArrangement.change((now) => ({ ...now, ...whole }))
+  unsaved = { ...unsaved, ...whole }
+  save(put)
 }
-
-export const PANEL_HEIGHT = 208
-export const SIDE_WIDTH = 304
-
-export const heldArrangement = held<Arrangement>(
-  { side: "phone", bottom: "runs", panelOpen: true, panelHeight: PANEL_HEIGHT, sideWidth: SIDE_WIDTH },
-  never,
-)
 
 export const heldSnaps = held<BySkill<FilesOut>>({}, never)
 const versions = new Map<string, number>()

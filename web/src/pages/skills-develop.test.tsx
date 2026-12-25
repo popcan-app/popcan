@@ -49,7 +49,7 @@ const page = () =>
     </StatusProvider>,
   )
 
-test("Develop shows the editor, the panel below and the side with the phone first", () => {
+test("Develop shows the editor, the panel below and the side with the changes, not a live picture", () => {
   const html = page()
   for (const slot of ["develop-frame-editor", "develop-frame-panel", "develop-frame-side"])
     expect(html).toContain(`data-slot="${slot}"`)
@@ -58,8 +58,8 @@ test("Develop shows the editor, the panel below and the side with the phone firs
     "Runs active",
     "Output inactive",
     "Problems inactive",
-    "Phone active",
-    "Changes inactive",
+    "Phone inactive",
+    "Changes active",
     "Skill inactive",
   ])
 })

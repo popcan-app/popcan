@@ -1,4 +1,5 @@
 import { applyAppearance, type ContrastMode } from "@popcan/tokens/looks"
+import type { BottomPanelTab } from "@popcan/ui"
 import type { ReducedMotion } from "@popcan/ui/motion"
 import { setHourCycle } from "./format"
 
@@ -27,6 +28,30 @@ export function glassBlur(prefs: Prefs | undefined): string {
 
 export function sidebarWidth(prefs: Prefs | undefined): number {
   return int(prefs?.["appearance.sidebarWidth"], DEFAULT_SIDEBAR, 220, 380)
+}
+
+export type Side = "phone" | "changes" | "skill"
+
+export interface Arrangement {
+  side: Side
+  bottom: BottomPanelTab
+  panelOpen: boolean
+  panelHeight: number
+  sideWidth: number
+}
+
+export const PANEL_HEIGHT = 208
+export const SIDE_WIDTH = 304
+
+/** How the owner arranged Develop. */
+export function arrangement(prefs: Prefs | undefined): Arrangement {
+  return {
+    side: pick(prefs?.["develop.side"], ["phone", "changes", "skill"], "changes"),
+    bottom: pick(prefs?.["develop.bottom"], ["runs", "output", "problems"], "runs"),
+    panelOpen: prefs?.["develop.panelOpen"] !== "false",
+    panelHeight: int(prefs?.["develop.panelHeight"], PANEL_HEIGHT, 120, 560),
+    sideWidth: int(prefs?.["develop.sideWidth"], SIDE_WIDTH, 240, 560),
+  }
 }
 
 export function shortcutsOn(prefs: Prefs | undefined): boolean {

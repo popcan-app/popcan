@@ -12,6 +12,7 @@ import {
   reduceMotion,
   releaseKey,
   shortcutsOn,
+  arrangement,
   sidebarWidth,
   startPath,
   startsAt,
@@ -33,6 +34,25 @@ test("sidebarWidth and shortcuts", () => {
   expect(sidebarWidth({ "appearance.sidebarWidth": "9000" })).toBe(380)
   expect(shortcutsOn({})).toBe(true)
   expect(shortcutsOn({ "panel.shortcuts": "false" })).toBe(false)
+})
+
+test("Develop opens on the changes until the phone is chosen, and is arranged as it was left", () => {
+  expect(arrangement(undefined)).toEqual({
+    side: "changes",
+    bottom: "runs",
+    panelOpen: true,
+    panelHeight: 208,
+    sideWidth: 304,
+  })
+  expect(
+    arrangement({
+      "develop.side": "phone",
+      "develop.bottom": "x",
+      "develop.panelOpen": "false",
+      "develop.panelHeight": "9000",
+      "develop.sideWidth": "350",
+    }),
+  ).toEqual({ side: "phone", bottom: "runs", panelOpen: false, panelHeight: 560, sideWidth: 350 })
 })
 
 test("only the bare address goes to the chosen page", () => {

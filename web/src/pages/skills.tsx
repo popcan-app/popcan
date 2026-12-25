@@ -36,11 +36,13 @@ import { kit, kitProps } from "../i18n/kit.gen"
 import { when } from "../lib/format"
 import { useHeld } from "../lib/held"
 import { Loaded } from "../lib/loaded"
+import { arrangement, PANEL_HEIGHT, SIDE_WIDTH } from "../lib/prefs"
 import { navigate } from "../lib/router"
 import { useNow } from "../lib/use-now"
 import { useQuery, type Query } from "../lib/use-query"
 import type { RouteProps } from "../routes"
 import { PageShell } from "../shell/page-shell"
+import { useShellStatus } from "../shell/status"
 import { WatchRun } from "../shell/watch-run"
 import { RepairButton, RunTraceSheet } from "./automation"
 import { asksForNew } from "./skills-address"
@@ -82,6 +84,7 @@ import { ReviewPane } from "./skills-review"
 import { RunButton } from "./skills-run"
 import { GitSide, SkillInfo, SkillNotices } from "./skills-side"
 import {
+  arrange,
   forgetSkill,
   heldActive,
   heldArrangement,
@@ -91,12 +94,9 @@ import {
   heldTabs,
   keepFiles,
   noFiles,
-  PANEL_HEIGHT,
-  SIDE_WIDTH,
   skillsChanged,
   useSkills,
   useSnap,
-  type Arrangement,
 } from "./skills-store"
 import { NewSkillDialog } from "./skills-new"
 
@@ -144,8 +144,6 @@ export function NoFile({ list, files }: { list: Query<unknown>; files: Query<unk
 
 const setEdits = heldEdits.change
 
-const arrange = (next: Partial<Arrangement>) => heldArrangement.change((now) => ({ ...now, ...next }))
-
 export default function SkillsPage({ match }: RouteProps) {
   const now = useNow(30_000)
   const list = useSkills()
@@ -172,7 +170,10 @@ export default function SkillsPage({ match }: RouteProps) {
   const messages = useHeld(heldMessages)
   const heldOpen = useHeld(heldTabs)
   const active = useHeld(heldActive)
-  const { side, bottom, panelOpen, panelHeight, sideWidth } = useHeld(heldArrangement)
+  const { side, bottom, panelOpen, panelHeight, sideWidth } = {
+    ...arrangement(useShellStatus().data?.prefs),
+    ...useHeld(heldArrangement),
+  }
   const wide = useWide()
   const [part, setPart] = useState<DevelopPart>("editor")
   const [checks, setChecks] = useState<Readonly<Record<string, Checked>>>({})
