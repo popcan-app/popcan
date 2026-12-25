@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
+	"slices"
 	"testing"
 
 	"github.com/pressly/goose/v3"
@@ -47,7 +48,7 @@ func TestMigrationsOfTwoBranchesComeInAnyOrder(t *testing.T) {
 			t.Errorf("%d of 4 rows are whole: %v", n, err)
 		}
 	}
-	for i, first := range [][]int64{nil, {293, 294, 295}, {297, 298, 299}, {298}, {295, 299}, {294, 297}} {
+	for _, first := range [][]int64{nil, {293, 294, 295}, {297, 298, 299}, {298}, {295, 299}, {294, 297}} {
 		t.Run(fmt.Sprint(first), func(t *testing.T) {
 			path, raw, p := migratedTo(t, 292, goose.WithAllowOutofOrder(true))
 			for _, q := range []string{
@@ -65,18 +66,19 @@ func TestMigrationsOfTwoBranchesComeInAnyOrder(t *testing.T) {
 					t.Fatalf("%v: %v", first, err)
 				}
 			}
-			if _, err := p.UpTo(ctx, 299); err != nil {
-				t.Fatalf("%v: %v", first, err)
-			}
-			if got := schemaOf(t, raw); len(got) < 50 || !maps.Equal(got, branches) {
-				t.Errorf("%v gives another schema", first)
-			}
-			whole(t, raw)
-			_ = raw.Close()
-			// From the same schema and rows the later migrations do the same, so one order goes through all of them.
-			if i != 1 {
+			// One order leaves its gap to Open. The others are compared where the branches meet: from the same schema and rows
+			// the later migrations do the same.
+			if !slices.Equal(first, []int64{297, 298, 299}) {
+				if _, err := p.UpTo(ctx, 299); err != nil {
+					t.Fatalf("%v: %v", first, err)
+				}
+				if got := schemaOf(t, raw); len(got) < 50 || !maps.Equal(got, branches) {
+					t.Errorf("%v gives another schema", first)
+				}
+				whole(t, raw)
 				return
 			}
+			_ = raw.Close()
 			for range 2 {
 				s, err := Open(ctx, path)
 				if err != nil {
