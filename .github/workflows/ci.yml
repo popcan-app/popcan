@@ -218,7 +218,7 @@ jobs:
           - part: workspace
             tests: ^TestITWorkspaceIsData$
           - part: backup
-            tests: ^TestITBackup
+            tests: ^TestIT(Backup|AHelper)
             tools: http:versitygw
             script: it-backup.sh
           - part: restic

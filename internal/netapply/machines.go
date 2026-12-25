@@ -70,6 +70,9 @@ func (a *Applier) glance(ctx context.Context) (fleet.Device, bool) {
 	if a.o.Machines == nil {
 		return a.fleetDevice(ctx)
 	}
+	if site, err := a.o.Machines.Site(ctx); err == nil && site.Machine == "" {
+		return a.fleetDevice(ctx)
+	}
 	ctx, stop := context.WithTimeout(ctx, glanceWait)
 	defer stop()
 	fd, ok := a.fleetDevice(ctx)

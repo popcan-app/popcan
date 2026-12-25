@@ -3,7 +3,7 @@
 # server: its user, its /data, its rights. Needs versitygw of mise.toml in PATH. Usage: scripts/it-backup.sh [pattern of tests]
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-tests="${1:-^TestIT(Backup|Restic)}"
+tests="${1:-^TestIT(Backup|Restic|AHelper)}"
 work="$(mktemp -d)"
 trap 'sudo rm -rf "$work"' EXIT
 

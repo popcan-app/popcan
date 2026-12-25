@@ -53,9 +53,9 @@ func (a *Applier) Run(ctx context.Context) {
 	defer scan.Stop()
 	defer poll.Stop()
 	defer a.stopWatch()
+	changed := a.changed()
 	_ = a.ApplyExits(ctx)
 	a.scan(ctx)
-	changed := a.changed()
 	for {
 		select {
 		case <-ctx.Done():
