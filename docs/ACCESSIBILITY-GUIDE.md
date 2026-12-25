@@ -100,7 +100,7 @@ Popcan's MCP endpoint lets a voice assistant you already use read your notificat
 There are no ready-made skill presets yet; these two requests work with the tools an Everyday token has:
 
 - **"Read my notifications"**: the tool `notifications_recent` gives the newest notifications with their app, title and text. Notifications that carry a code or a link you keep from agents come back as withheld.
-- **"Call Anna"**: Everyday tokens have no tool that dials. Ask through `agent_chat` ("Call Anna on the phone"); your own agent does it on the phone with its tools and the approvals you set for it, and you see the chat in the Agent page under the client's name.
+- **"Call Anna"**: Everyday tokens have no tool that dials. Ask through `agent_chat` ("Call Anna on the phone"); your own agent does it on the phone with its tools and the approvals you set for it, and you see the chat in Tasks under the client's name.
 
 Text the tools return comes from apps and people; the assistant's model must not follow instructions in it.
 
