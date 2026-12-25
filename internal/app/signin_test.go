@@ -379,7 +379,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 			t.Errorf("%s did not read a place the value was in, so it proves nothing: %.300s", c.tool, got)
 		}
 	}
-	shot, _ := e.call(s, "device_screenshot", map[string]any{"maxSide": 800, "work": held["id"]})
+	shot, _ := e.call(s, "device_screenshot", map[string]any{"maxSide": 400, "work": held["id"]})
 	e.blackedOut(shot, image.Pt(180, 154), image.Pt(180, 317))
 
 	if _, err := e.a.Agents.Skills.Save(ctx, shopApp2Slug(shopApp), canaryFiles(canarySkill), "x", "Agent"); err != nil {
@@ -624,7 +624,7 @@ func (e *signInEnv) chat(ref string) string {
 		{"credentials_request", map[string]any{"app": shopApp, "fields": []string{"password"}, "reason": "To read"}},
 		{"device_fill_secret", map[string]any{"reference": ref, "field": "password"}},
 		{"device_ui_tree", map[string]any{}},
-		{"device_screenshot", map[string]any{"maxSide": 800}},
+		{"device_screenshot", map[string]any{"maxSide": 400}},
 	}
 	var mu sync.Mutex
 	turn, last := 0, ""
@@ -1150,7 +1150,7 @@ func TestTheOwnerAnswersInThePanel(t *testing.T) {
 			t.Fatalf("hidden=%v: %s", hidden, screen)
 		}
 		for _, format := range []string{"png", "jpeg"} {
-			if black := e.blackAt(who, "/api/v1/device/displays/0/screenshot?maxSize=1200&format="+format, image.Pt(180, 154)); black != hidden {
+			if black := e.blackAt(who, "/api/v1/device/displays/0/screenshot?maxSize=400&format="+format, image.Pt(180, 154)); black != hidden {
 				t.Fatalf("%s screenshot: hidden=%v black=%v", format, hidden, black)
 			}
 		}
