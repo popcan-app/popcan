@@ -3288,7 +3288,7 @@ export type InboxItem = {
   voiceCode?: string
   /** What about it cannot be undone or needs a careful look */
   warning?: "pays" | "sends" | "deletes" | "offline" | "instructions" | "calendar-unread" | "signer-changed"
-  /** An app's notification with a code or a link, or a message about a call or an SMS, whose words the owner does not let this caller read */
+  /** An app's notification with a code or a link, or a message about a call, an SMS or a mail, whose words the owner does not let this caller read */
   withheld?: boolean
 }
 

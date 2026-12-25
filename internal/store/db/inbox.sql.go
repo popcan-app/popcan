@@ -200,7 +200,8 @@ func (q *Queries) InboxDrop(ctx context.Context, arg InboxDropParams) (int64, er
 const inboxEventsGone = `-- name: InboxEventsGone :exec
 DELETE FROM inbox_items WHERE asker = 'event'
   AND ((substr(ref, 1, 3) = 'tc_' AND NOT EXISTS (SELECT 1 FROM tel_calls c WHERE c.id = inbox_items.ref))
-    OR (substr(ref, 1, 3) = 'tt_' AND NOT EXISTS (SELECT 1 FROM tel_threads t WHERE t.id = inbox_items.ref)))
+    OR (substr(ref, 1, 3) = 'tt_' AND NOT EXISTS (SELECT 1 FROM tel_threads t WHERE t.id = inbox_items.ref))
+    OR (substr(ref, 1, 3) = 'mo_' AND NOT EXISTS (SELECT 1 FROM mail_outbox m WHERE m.id = inbox_items.ref)))
 `
 
 func (q *Queries) InboxEventsGone(ctx context.Context) error {
@@ -326,6 +327,46 @@ func (q *Queries) InboxExtend(ctx context.Context, arg InboxExtendParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const inboxForgetMail = `-- name: InboxForgetMail :exec
+UPDATE inbox_items SET details = substr(details, 1, instr(details, char(10) || 'Subject: ') - 1) || CAST(?1 AS TEXT)
+WHERE kind = 'approval' AND status != 'pending' AND asker IN ('mail', 'asks') AND substr(details, 1, length(CAST(?2 AS TEXT))) = CAST(?2 AS TEXT)
+  AND instr(details, char(10) || 'Subject: ') > 0
+`
+
+type InboxForgetMailParams struct {
+	Note   string
+	Sender string
+}
+
+func (q *Queries) InboxForgetMail(ctx context.Context, arg InboxForgetMailParams) error {
+	_, err := q.db.ExecContext(ctx, inboxForgetMail, arg.Note, arg.Sender)
+	return err
+}
+
+const inboxForgetSMS = `-- name: InboxForgetSMS :exec
+UPDATE inbox_items SET body = '', details = details || CAST(?1 AS TEXT)
+WHERE kind = 'approval' AND status != 'pending' AND asker IN ('numbers', 'asks') AND body != ''
+  AND (title = CAST(?2 AS TEXT) OR CAST(?3 AS INTEGER) = 1 AND substr(title, 1, length(CAST(?2 AS TEXT))) = CAST(?2 AS TEXT))
+  AND substr(details, 1, 5) = 'From ' AND substr(details, length(details) - length(CAST(?4 AS TEXT)) + 1) = CAST(?4 AS TEXT)
+`
+
+type InboxForgetSMSParams struct {
+	Note   string
+	Title  string
+	Anyone int64
+	Line   string
+}
+
+func (q *Queries) InboxForgetSMS(ctx context.Context, arg InboxForgetSMSParams) error {
+	_, err := q.db.ExecContext(ctx, inboxForgetSMS,
+		arg.Note,
+		arg.Title,
+		arg.Anyone,
+		arg.Line,
+	)
+	return err
 }
 
 const inboxGet = `-- name: InboxGet :one
@@ -506,6 +547,31 @@ func (q *Queries) InboxInsert(ctx context.Context, arg InboxInsertParams) error 
 	return err
 }
 
+const inboxLineGone = `-- name: InboxLineGone :exec
+UPDATE inbox_items SET status = 'expired', answered_in = ?1, answered_at = ?2, result = ?3
+WHERE kind = 'approval' AND status = 'pending' AND asker IN ('numbers', 'asks') AND substr(title, 1, length(CAST(?4 AS TEXT))) = CAST(?4 AS TEXT)
+  AND substr(details, 1, 5) = 'From ' AND substr(details, length(details) - length(CAST(?5 AS TEXT)) + 1) = CAST(?5 AS TEXT)
+`
+
+type InboxLineGoneParams struct {
+	AnsweredIn string
+	Now        int64
+	Result     string
+	Title      string
+	Line       string
+}
+
+func (q *Queries) InboxLineGone(ctx context.Context, arg InboxLineGoneParams) error {
+	_, err := q.db.ExecContext(ctx, inboxLineGone,
+		arg.AnsweredIn,
+		arg.Now,
+		arg.Result,
+		arg.Title,
+		arg.Line,
+	)
+	return err
+}
+
 const inboxList = `-- name: InboxList :many
 SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at, ask, answered_in, result FROM inbox_items
 WHERE done_at = 0
@@ -653,6 +719,28 @@ func (q *Queries) InboxLogOpen(ctx context.Context, ref string) (InboxItem, erro
 		&i.Result,
 	)
 	return i, err
+}
+
+const inboxMailboxGone = `-- name: InboxMailboxGone :exec
+UPDATE inbox_items SET status = 'expired', answered_in = ?1, answered_at = ?2, result = ?3
+WHERE kind = 'approval' AND status = 'pending' AND asker IN ('mail', 'asks') AND substr(details, 1, length(CAST(?4 AS TEXT))) = CAST(?4 AS TEXT)
+`
+
+type InboxMailboxGoneParams struct {
+	AnsweredIn string
+	Now        int64
+	Result     string
+	Sender     string
+}
+
+func (q *Queries) InboxMailboxGone(ctx context.Context, arg InboxMailboxGoneParams) error {
+	_, err := q.db.ExecContext(ctx, inboxMailboxGone,
+		arg.AnsweredIn,
+		arg.Now,
+		arg.Result,
+		arg.Sender,
+	)
+	return err
 }
 
 const inboxMarkAllRead = `-- name: InboxMarkAllRead :exec

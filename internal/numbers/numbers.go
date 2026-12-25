@@ -274,9 +274,14 @@ func (s *Service) OnLinesGone(f func(ctx context.Context)) { s.onGone = f }
 // OnDropSIP removes a SIP account when its provider is disconnected together with it.
 func (s *Service) OnDropSIP(f func(ctx context.Context, sip string) error) { s.onDrop = f }
 
-func (s *Service) linesGone(ctx context.Context) {
+func (s *Service) linesGone(ctx context.Context, numbers ...string) {
 	if err := s.forgetTraces(ctx, s.st.Q); err != nil {
 		s.log.Warn("codes of deleted messages not deleted")
+	}
+	for _, n := range numbers {
+		if err := inbox.ForgetLine(ctx, s.st.Q, n, s.now()); err != nil {
+			s.log.Warn("text of deleted messages stays in the requests to send them")
+		}
 	}
 	if s.onGone != nil {
 		s.onGone(context.WithoutCancel(ctx))
@@ -589,13 +594,23 @@ func (s *Service) Disconnect(ctx context.Context, id string, sip bool) error {
 			return err
 		}
 	}
+	lines, err := s.st.Q.TelLineList(ctx)
+	if err != nil {
+		return err
+	}
 	if _, err := s.st.Q.TelAccountDelete(ctx, id); err != nil {
 		return err
 	}
 	if r.SecretID != "" {
 		_ = s.secrets.Delete(ctx, r.SecretID)
 	}
-	s.linesGone(ctx)
+	var numbers []string
+	for _, l := range lines {
+		if l.AccountID == id {
+			numbers = append(numbers, l.Number)
+		}
+	}
+	s.linesGone(ctx, numbers...)
 	s.log.Info("numbers service removed", "account", id)
 	return nil
 }
@@ -1053,25 +1068,30 @@ func (s *Service) MarkThread(ctx context.Context, id string, unread bool) error 
 }
 
 func (s *Service) DeleteThread(ctx context.Context, id string) error {
-	var n int64
-	err := s.st.Tx(ctx, func(q *db.Queries) error {
+	return s.st.Tx(ctx, func(q *db.Queries) error {
 		now := s.now()
+		t, err := q.TelThreadGet(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		l, err := q.TelLineGet(ctx, t.LineID)
+		if err != nil {
+			return err
+		}
 		if err := q.TelGoneThread(ctx, db.TelGoneThreadParams{At: now.Unix(), Thread: id, Since: now.Add(-telephony.Relisted).Unix()}); err != nil {
 			return err
 		}
-		var err error
-		if n, err = q.TelThreadDelete(ctx, id); err != nil {
+		if _, err := q.TelThreadDelete(ctx, id); err != nil {
+			return err
+		}
+		if err := inbox.ForgetConversation(ctx, q, l.Number, t.Peer); err != nil {
 			return err
 		}
 		return s.forgetTraces(ctx, q)
 	})
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return ErrNotFound
-	}
-	return nil
 }
 
 func (s *Service) Block(ctx context.Context, number string, on bool) error {

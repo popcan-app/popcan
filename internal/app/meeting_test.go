@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/tasks"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
@@ -64,7 +65,13 @@ func TestAHookSendsWithinTheLimits(t *testing.T) {
 	ctx := t.Context()
 	task := e.answering()["Answer SMS"]
 	e.limit(sendlimits.SMS, "1")
+	if _, err := e.a.Store.Q.TelThreadUpsert(ctx, db.TelThreadUpsertParams{ID: "tt_1", LineID: e.line, Peer: "+15550142", LastDir: "in", LastAt: 1}); err != nil {
+		t.Fatal(err)
+	}
 	come := func(id, from string) {
+		if _, err := e.a.Store.Q.TelMessageInsert(ctx, db.TelMessageInsertParams{ID: id, ThreadID: "tt_1", Direction: "in", Text: "order " + id, Source: "poll", At: 1, CreatedAt: 1}); err != nil {
+			t.Fatal(err)
+		}
 		e.a.signalSMS(ctx, numbers.NewSMS{ID: id, Line: e.line, Number: "+15550100", From: from, Text: "order " + id, At: time.Now()})
 	}
 	come("m1", "+15550142")

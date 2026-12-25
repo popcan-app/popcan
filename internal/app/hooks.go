@@ -360,8 +360,18 @@ func (a *App) readable(ctx context.Context, kind, id, app string) bool {
 		}
 		return err == nil
 	case hooks.SMS:
+		if id != "" {
+			if _, err := a.Store.Q.TelMessageOnLine(ctx, id); err != nil {
+				return false
+			}
+		}
 		return s.Numbers != nil && s.Numbers.AgentsMayReadEverything(ctx)
 	case hooks.Call:
+		if id != "" {
+			if _, err := a.Store.Q.CallLogGet(ctx, id); err != nil {
+				return false
+			}
+		}
 		return s.Calls != nil && s.Calls.MayRead(ctx, false) == nil
 	case hooks.AppUpdated:
 		return true

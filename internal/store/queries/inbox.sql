@@ -189,7 +189,8 @@ SELECT * FROM inbox_items WHERE asker = ? AND ref = ? AND status = 'pending' LIM
 -- name: InboxEventsGone :exec
 DELETE FROM inbox_items WHERE asker = 'event'
   AND ((substr(ref, 1, 3) = 'tc_' AND NOT EXISTS (SELECT 1 FROM tel_calls c WHERE c.id = inbox_items.ref))
-    OR (substr(ref, 1, 3) = 'tt_' AND NOT EXISTS (SELECT 1 FROM tel_threads t WHERE t.id = inbox_items.ref)));
+    OR (substr(ref, 1, 3) = 'tt_' AND NOT EXISTS (SELECT 1 FROM tel_threads t WHERE t.id = inbox_items.ref))
+    OR (substr(ref, 1, 3) = 'mo_' AND NOT EXISTS (SELECT 1 FROM mail_outbox m WHERE m.id = inbox_items.ref)));
 
 -- name: InboxEventsSeen :exec
 UPDATE inbox_items SET done_at = sqlc.arg(now), read_at = CASE WHEN read_at = 0 THEN sqlc.arg(now) ELSE read_at END
@@ -200,3 +201,23 @@ WHERE asker = 'event' AND done_at = 0
 
 -- name: InboxPendingOf :many
 SELECT * FROM inbox_items WHERE asker = sqlc.arg(asker) AND (CAST(sqlc.arg(ref) AS TEXT) = '' OR ref = sqlc.arg(ref)) AND status = 'pending' LIMIT 500;
+
+-- name: InboxLineGone :exec
+UPDATE inbox_items SET status = 'expired', answered_in = sqlc.arg(answered_in), answered_at = sqlc.arg(now), result = sqlc.arg(result)
+WHERE kind = 'approval' AND status = 'pending' AND asker IN ('numbers', 'asks') AND substr(title, 1, length(CAST(sqlc.arg(title) AS TEXT))) = CAST(sqlc.arg(title) AS TEXT)
+  AND substr(details, 1, 5) = 'From ' AND substr(details, length(details) - length(CAST(sqlc.arg(line) AS TEXT)) + 1) = CAST(sqlc.arg(line) AS TEXT);
+
+-- name: InboxForgetSMS :exec
+UPDATE inbox_items SET body = '', details = details || CAST(sqlc.arg(note) AS TEXT)
+WHERE kind = 'approval' AND status != 'pending' AND asker IN ('numbers', 'asks') AND body != ''
+  AND (title = CAST(sqlc.arg(title) AS TEXT) OR CAST(sqlc.arg(anyone) AS INTEGER) = 1 AND substr(title, 1, length(CAST(sqlc.arg(title) AS TEXT))) = CAST(sqlc.arg(title) AS TEXT))
+  AND substr(details, 1, 5) = 'From ' AND substr(details, length(details) - length(CAST(sqlc.arg(line) AS TEXT)) + 1) = CAST(sqlc.arg(line) AS TEXT);
+
+-- name: InboxMailboxGone :exec
+UPDATE inbox_items SET status = 'expired', answered_in = sqlc.arg(answered_in), answered_at = sqlc.arg(now), result = sqlc.arg(result)
+WHERE kind = 'approval' AND status = 'pending' AND asker IN ('mail', 'asks') AND substr(details, 1, length(CAST(sqlc.arg(sender) AS TEXT))) = CAST(sqlc.arg(sender) AS TEXT);
+
+-- name: InboxForgetMail :exec
+UPDATE inbox_items SET details = substr(details, 1, instr(details, char(10) || 'Subject: ') - 1) || CAST(sqlc.arg(note) AS TEXT)
+WHERE kind = 'approval' AND status != 'pending' AND asker IN ('mail', 'asks') AND substr(details, 1, length(CAST(sqlc.arg(sender) AS TEXT))) = CAST(sqlc.arg(sender) AS TEXT)
+  AND instr(details, char(10) || 'Subject: ') > 0;

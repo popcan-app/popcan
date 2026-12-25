@@ -254,6 +254,22 @@ func (q *Queries) AskFollow(ctx context.Context, arg AskFollowParams) (int64, er
 	return result.RowsAffected()
 }
 
+const askForget = `-- name: AskForget :exec
+UPDATE owner_asks SET body = ''
+WHERE body != '' AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.id = owner_asks.item AND i.body != '')
+  AND (title = CAST(?1 AS TEXT) OR CAST(?2 AS INTEGER) = 1 AND substr(title, 1, length(CAST(?1 AS TEXT))) = CAST(?1 AS TEXT))
+`
+
+type AskForgetParams struct {
+	Title  string
+	Anyone int64
+}
+
+func (q *Queries) AskForget(ctx context.Context, arg AskForgetParams) error {
+	_, err := q.db.ExecContext(ctx, askForget, arg.Title, arg.Anyone)
+	return err
+}
+
 const askGet = `-- name: AskGet :one
 SELECT id, kind, caller, who, chat, run, step, bind, title, body, fields, amount, known, currency, recipient, status, auto, used, answer, unattended, item, told, created_at, expires_at, closed_at, send_limit, app, list, follows FROM owner_asks WHERE id = ?
 `

@@ -231,7 +231,8 @@ func (q *Queries) SignalLinkStrayed(ctx context.Context, arg SignalLinkStrayedPa
 
 const signalsForget = `-- name: SignalsForget :exec
 DELETE FROM signals WHERE
-  (channel = 'sms' AND NOT EXISTS (SELECT 1 FROM tel_messages m WHERE m.id = signals.ref))
+  (channel = 'mail' AND NOT EXISTS (SELECT 1 FROM mail_messages m WHERE m.id = signals.ref))
+  OR (channel = 'sms' AND NOT EXISTS (SELECT 1 FROM tel_messages m WHERE m.id = signals.ref))
   OR (channel = 'call' AND substr(ref, 1, 3) = 'tc_' AND NOT EXISTS (SELECT 1 FROM tel_calls c WHERE c.id = substr(signals.ref, 1, instr(signals.ref || ':', ':') - 1)))
 `
 

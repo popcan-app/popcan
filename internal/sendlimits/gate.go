@@ -25,6 +25,9 @@ type Message struct {
 	Failure string
 }
 
+// SMSTitle is the title of every request to send an SMS. Deleting a conversation finds its requests by it.
+func SMSTitle(to string) string { return "Send an SMS to " + to }
+
 // Effect is what letting it go does, for the owner's request.
 func (m Message) Effect() string {
 	to := "1 recipient"

@@ -136,6 +136,9 @@ type InboxItem struct {
 
 	Conversation string `json:"conversation,omitempty" doc:"The call or the SMS conversation a message is about; conversations-get takes it"`
 
+	// names says that it tells who called or was written to.
+	names bool
+
 	Asker      InboxAsker   `json:"asker"`
 	Effect     string       `json:"effect,omitempty" doc:"What a yes does, in one sentence"`
 	Warning    string       `json:"warning,omitempty" enum:"pays,sends,deletes,offline,instructions,calendar-unread,signer-changed" doc:"What about it cannot be undone or needs a careful look"`
@@ -156,7 +159,7 @@ type InboxItem struct {
 
 	PhoneOff bool `json:"deviceOff,omitempty" doc:"The owner turned the phone off; replies and actions need it on"`
 
-	Withheld bool `json:"withheld,omitempty" doc:"An app's notification with a code or a link, or a message about a call or an SMS, whose words the owner does not let this caller read"`
+	Withheld bool `json:"withheld,omitempty" doc:"An app's notification with a code or a link, or a message about a call, an SMS or a mail, whose words the owner does not let this caller read"`
 
 	CanExtend bool `json:"canExtend,omitempty" doc:"The owner may give this pending request more time"`
 
@@ -166,7 +169,7 @@ type InboxItem struct {
 // ForAgents is the item as the owner's answers let agents and tokens see it, or false. Held back is what apps wrote, and
 // who called or was written to.
 func (it InboxItem) ForAgents(p agentpolicy.Policy) (InboxItem, bool) {
-	if it.Conversation != "" {
+	if it.names || it.Conversation != "" {
 		if _, words := p.Notice(false); !words {
 			it.Body, it.Conversation, it.Withheld = "", "", true
 		}
@@ -324,7 +327,7 @@ type Message struct {
 	Body      string
 	Chat      string
 	TaskID    string
-	// Event is the call or the SMS conversation it tells about; CloseEvents closes it with that.
+	// Event is the call, the SMS conversation or the sent mail it tells about; CloseEvents closes it with that.
 	Event string
 }
 
@@ -774,7 +777,10 @@ func toItem(r db.InboxItem) InboxItem {
 		it.Effect, it.Warning, it.To, it.Quote, it.Added, it.Kept, it.Calendar = p.Effect, p.Warning, p.To, p.Quote, p.Added, p.Kept, p.Calendar
 	}
 	if r.Asker == eventAsker {
-		it.Conversation = r.Ref
+		it.names = true
+		if !strings.HasPrefix(r.Ref, mailEvent) {
+			it.Conversation = r.Ref
+		}
 	}
 	it.Asker, it.AnsweredAt, it.AnsweredIn, it.Result = askerOf(r), r.AnsweredAt, r.AnsweredIn, resultOf(r)
 	_ = json.Unmarshal([]byte(r.Options), &it.Options)

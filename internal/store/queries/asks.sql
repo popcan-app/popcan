@@ -78,3 +78,8 @@ SELECT id, item, kind, title, app, who, created_at FROM owner_asks WHERE app != 
 
 -- name: AskExtend :execrows
 UPDATE owner_asks SET expires_at = sqlc.arg(until) WHERE id = sqlc.arg(id) AND status = 'pending' AND expires_at < sqlc.arg(until);
+
+-- name: AskForget :exec
+UPDATE owner_asks SET body = ''
+WHERE body != '' AND NOT EXISTS (SELECT 1 FROM inbox_items i WHERE i.id = owner_asks.item AND i.body != '')
+  AND (title = CAST(sqlc.arg(title) AS TEXT) OR CAST(sqlc.arg(anyone) AS INTEGER) = 1 AND substr(title, 1, length(CAST(sqlc.arg(title) AS TEXT))) = CAST(sqlc.arg(title) AS TEXT));

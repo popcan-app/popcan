@@ -12079,7 +12079,7 @@
             "type": "string"
           },
           "withheld": {
-            "description": "An app's notification with a code or a link, or a message about a call or an SMS, whose words the owner does not let this caller read",
+            "description": "An app's notification with a code or a link, or a message about a call, an SMS or a mail, whose words the owner does not let this caller read",
             "type": "boolean"
           }
         },

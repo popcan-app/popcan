@@ -93,7 +93,7 @@ func (s *Service) AgentsMayReadEverything(ctx context.Context) bool {
 func message(l db.TelLine, to, text string) sendlimits.Message {
 	return sendlimits.Message{
 		Channel: sendlimits.SMS, Count: 1, Sender: "An API token", Key: l.ID + "\n" + to + "\n" + text,
-		Title: "Send an SMS to " + to, Body: text, Details: "From " + l.Label + " (" + l.Number + ")", To: []string{to},
+		Title: sendlimits.SMSTitle(to), Body: text, Details: "From " + l.Label + " (" + l.Number + ")", To: []string{to},
 	}
 }
 

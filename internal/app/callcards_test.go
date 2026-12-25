@@ -179,6 +179,10 @@ func TestADeletedConversationTakesItsCodes(t *testing.T) {
 		put("sc_"+id, signals.ChannelCall, "tc_"+id)
 		put("sh_"+id, signals.ChannelCall, "tc_"+id+":heard_1")
 	}
+	e.box = newPostBox(t, e.a, sendsNowhere())
+	if _, err := e.a.Store.DB.ExecContext(ctx, `INSERT INTO mail_messages (id, account_id, at, created_at) VALUES ('mm_1', ?, 1, 1)`, e.box.id); err != nil {
+		t.Fatal(err)
+	}
 	put("sm", signals.ChannelMail, "mm_1")
 	put("sn", signals.ChannelNotification, "n_1")
 	put("so", signals.ChannelCall, "heard_2")
@@ -204,6 +208,12 @@ func TestADeletedConversationTakesItsCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := e.count("signals"); n != 5 {
+		t.Fatal(n)
+	}
+	if err := e.a.Surfaces.Mail.Delete(ctx, e.box.id); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count("signals"); n != 4 {
 		t.Fatal(n)
 	}
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/ids"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/mailbox"
 	"github.com/popcan-app/popcan/internal/mailparse"
 	"github.com/popcan-app/popcan/internal/msgscan"
@@ -499,7 +500,18 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.st.Q.MailAccountDelete(ctx, id); err != nil {
+	if err := s.st.Tx(ctx, func(q *db.Queries) error {
+		if _, err := q.MailAccountDelete(ctx, id); err != nil {
+			return err
+		}
+		if err := inbox.ForgetMailbox(ctx, q, prev.Address, s.now()); err != nil {
+			return err
+		}
+		if err := q.SignalsForget(ctx); err != nil {
+			return err
+		}
+		return inbox.CloseEvents(ctx, q, "", s.now())
+	}); err != nil {
 		return err
 	}
 	for _, sec := range []string{prev.SecretID, prev.SmtpSecretID} {

@@ -50,7 +50,7 @@ func (a *App) wireComms(ctx context.Context) {
 		res := inbox.InboxResult{State: inbox.ResultDone, Mail: r.Ref}
 		if err != nil {
 			res.State, res.Reason = inbox.ResultFailed, mail.FailReason(err)
-			a.allowedMailFailed(ctx, r.ItemID, err)
+			a.allowedMailFailed(ctx, r, err)
 		}
 		a.Surfaces.Inbox.Report(ctx, r.ItemID, res)
 		return nil
@@ -78,12 +78,12 @@ func (a *App) wireComms(ctx context.Context) {
 	a.wireCalls(ctx, sound, sipua.New(sipua.Options{Log: a.Log, Sound: sound, Contacts: filepath.Join(a.Config.DataDir, "sip-contacts.json")}))
 }
 
-func (a *App) allowedMailFailed(ctx context.Context, item string, cause error) {
-	m := inbox.Message{Kind: inbox.KindMessage, Sender: "Mail", SenderKey: "mail:failed", Title: "A mail you allowed was not sent", Body: mail.FailReason(cause)}
+func (a *App) allowedMailFailed(ctx context.Context, r inbox.Resolution, cause error) {
+	m := inbox.Message{Kind: inbox.KindMessage, Sender: "Mail", SenderKey: "mail:failed", Title: "A mail you allowed was not sent", Body: mail.FailReason(cause), Event: r.Ref}
 	if errors.Is(cause, mail.ErrUnsure) {
 		m.Title = "A mail you allowed may have been sent"
 	}
-	if it, err := a.Surfaces.Inbox.Get(ctx, item); err == nil {
+	if it, err := a.Surfaces.Inbox.Get(ctx, r.ItemID); err == nil {
 		subject := ""
 		for l := range strings.Lines(it.Details) {
 			if v, ok := strings.CutPrefix(l, "Subject: "); ok {

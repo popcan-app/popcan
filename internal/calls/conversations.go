@@ -439,6 +439,13 @@ func (s *Service) DropConversation(ctx context.Context, id, what string) error {
 			if _, err := q.TelThreadDelete(ctx, h.Thread); err != nil {
 				return err
 			}
+			l, err := q.TelLineGet(ctx, t.line)
+			if err != nil {
+				return err
+			}
+			if err := inbox.ForgetConversation(ctx, q, l.Number, t.peer); err != nil {
+				return err
+			}
 		} else if what == DropMessages {
 			return ErrNotFound
 		}
