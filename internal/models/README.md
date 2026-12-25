@@ -34,9 +34,11 @@ Everything a skill sends goes through `Deps.Hide` (`signin.Mask`), the schema to
 
 Gemini is called through `generateContent`, which keeps nothing at Google between calls. Its signatures travel in `agent.Block.Sig`. Compatible servers get `max_tokens` and are asked for WAV, the format they all have.
 
+An `agent.Request` with `Said` asks for the answer in pieces (`stream.go`): `stream` with `include_usage` for OpenAI and compatible servers, `streamGenerateContent` for Gemini, the event stream for Anthropic. The pieces are put together to the same answer that a whole one is decoded from, so both take one path afterwards. A stream without its end is `agent.ErrResponse`. A compatible server that refuses a stream is asked once more without one. Skills get whole answers only.
+
 ## Tests
 
-`conformance_test.go` runs one suite over all providers against a fake server: the conversation, tools there and back, a history another provider wrote, refusals, cut answers, every status, broken and endless answers, redirects, cancelling, and where the key goes. A new provider is a new `dialect`. `router_test.go` covers roles, consent (also taken back between two tries), the budget, usage, secrets and cancelling over real connections. `FuzzOpenAIChat`, `FuzzOpenAIMedia`, `FuzzGemini`, `FuzzVectors` and `FuzzFit` cover the decoders. No test reaches a provider.
+`conformance_test.go` runs one suite over all providers against a fake server: the conversation, tools there and back, a history another provider wrote, refusals, cut answers, every status, broken and endless answers, redirects, cancelling, and where the key goes. A new provider is a new `dialect` and a new entry of `streams` in `stream_test.go`, which does the same for answers in pieces. `router_test.go` covers roles, consent (also taken back between two tries), the budget, usage, secrets and cancelling over real connections. `FuzzOpenAIChat`, `FuzzOpenAIStream`, `FuzzGeminiStream`, `FuzzOpenAIMedia`, `FuzzGemini`, `FuzzVectors` and `FuzzFit` cover the decoders. No test reaches a provider.
 
 ## API
 

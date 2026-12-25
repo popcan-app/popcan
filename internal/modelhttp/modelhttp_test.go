@@ -145,3 +145,71 @@ func TestRetries(t *testing.T) {
 		t.Fatal(hits, err)
 	}
 }
+
+func stream(t *testing.T, body string, most int64, each func([]byte) error) ([]byte, error) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+		_, _ = io.WriteString(w, body)
+	}))
+	defer srv.Close()
+	return modelhttp.Stream(t.Context(), modelhttp.New(srv.URL, 5*time.Second), modelhttp.Request{URL: srv.URL, Max: most, Retry: true}, nil, each)
+}
+
+func TestEvents(t *testing.T) {
+	var got []string
+	keep := func(b []byte) error { got = append(got, string(b)); return nil }
+	whole, err := stream(t, ": hi\n\nevent: a\r\ndata: one\r\n\r\ndata:two\ndata: lines\nid: 4\n\n\n\ndata\n\ndata: last", 1000, keep)
+	if err != nil || whole != nil || strings.Join(got, "|") != "one|two\nlines|last" {
+		t.Fatalf("%q %v", got, err)
+	}
+	own := errors.New("mine")
+	if _, err := stream(t, "data: a\n\ndata: b\n\n", 1000, func([]byte) error { return own }); !errors.Is(err, own) {
+		t.Fatal(err)
+	}
+	for _, body := range []string{strings.Repeat("data: a\n\n", 20), "data: " + strings.Repeat("a", 200)} {
+		if _, err := stream(t, body, 100, keep); !errors.Is(err, modelhttp.ErrAnswer) {
+			t.Error("a stream over its cap:", err)
+		}
+	}
+}
+
+func TestAStreamIsRepeatedOnlyBeforeItBegins(t *testing.T) {
+	hits, broken := 0, false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if hits++; hits == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		if broken {
+			w.Header().Set("Content-Length", "500")
+		}
+		_, _ = io.WriteString(w, "data: a\n\n")
+	}))
+	defer srv.Close()
+	call := func() (int, error) {
+		n := 0
+		_, err := modelhttp.Stream(t.Context(), modelhttp.New(srv.URL, time.Second), modelhttp.Request{URL: srv.URL, Max: 100, Retry: true}, func(int) time.Duration { return 0 }, func([]byte) error { n++; return nil })
+		return n, err
+	}
+	if n, err := call(); err != nil || n != 1 || hits != 2 {
+		t.Fatal(n, hits, err)
+	}
+	broken = true
+	if n, err := call(); !errors.Is(err, modelhttp.ErrAnswer) || n != 1 || hits != 3 {
+		t.Fatal("a stream that broke off:", n, hits, err)
+	}
+}
+
+func FuzzEvents(f *testing.F) {
+	f.Add("data: a\n\ndata: b\ndata: c\n\n")
+	f.Add("data\r\n\r\n:x\n")
+	f.Fuzz(func(t *testing.T, body string) {
+		n := 0
+		_ = modelhttp.Events(t.Context(), strings.NewReader(body), 64, func(b []byte) error { n += len(b); return nil })
+		if n > 64 {
+			t.Fatal("more came out than the cap")
+		}
+	})
+}

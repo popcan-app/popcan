@@ -2,10 +2,12 @@
 package modelhttp
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/netip"
@@ -134,27 +136,123 @@ func pause(ctx context.Context, attempt int, after string, backoff func(int) tim
 	}
 }
 
-// Post sends one request. Its errors never carry what the provider answered.
-func Post(ctx context.Context, c *http.Client, r Request, backoff func(int) time.Duration) ([]byte, http.Header, error) {
+func again(ctx context.Context, r Request, backoff func(int) time.Duration, try func() (after string, err error)) error {
 	for attempt := 0; ; attempt++ {
-		b, h, after, err := post(ctx, c, r)
-		again := errors.Is(err, ErrRate) || errors.Is(err, ErrFailed) || errors.Is(err, ErrReach)
-		if err == nil || !again || !r.Retry || attempt+1 >= maxAttempts {
-			return b, h, err
+		after, err := try()
+		repeat := errors.Is(err, ErrRate) || errors.Is(err, ErrFailed) || errors.Is(err, ErrReach)
+		if err == nil || !repeat || !r.Retry || attempt+1 >= maxAttempts {
+			return err
 		}
 		if err := pause(ctx, attempt, after, backoff); err != nil {
-			return nil, nil, err
+			return err
 		}
 	}
 }
 
-func post(ctx context.Context, c *http.Client, r Request) ([]byte, http.Header, string, error) {
+// Post sends one request. Its errors never carry what the provider answered.
+func Post(ctx context.Context, c *http.Client, r Request, backoff func(int) time.Duration) (body []byte, h http.Header, err error) {
+	err = again(ctx, r, backoff, func() (string, error) {
+		resp, after, err := open(ctx, c, r)
+		if err != nil {
+			return after, err
+		}
+		defer resp.Body.Close()
+		body, err = readAll(ctx, resp.Body, r.Max)
+		h = resp.Header
+		return "", err
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return body, h, nil
+}
+
+// Stream sends one request and hands each the data of every server-sent event as it comes; an error of each ends the
+// call and is returned. A server that answers with something else than events gets its whole answer returned instead.
+// Only a call that was not taken is repeated, never one that began to answer. Whether the events end as the provider
+// ends them is for the caller to check.
+func Stream(ctx context.Context, c *http.Client, r Request, backoff func(int) time.Duration, each func(data []byte) error) (whole []byte, err error) {
+	err = again(ctx, r, backoff, func() (string, error) {
+		resp, after, err := open(ctx, c, r)
+		if err != nil {
+			return after, err
+		}
+		defer resp.Body.Close()
+		if kind, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); kind != "text/event-stream" {
+			whole, err = readAll(ctx, resp.Body, r.Max)
+			return "", err
+		}
+		return "", events(ctx, resp.Body, r.Max, each)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return whole, nil
+}
+
+func readAll(ctx context.Context, body io.Reader, most int64) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(body, most+1))
+	switch {
+	case ctx.Err() != nil:
+		return nil, ctx.Err()
+	case err != nil || int64(len(b)) > most:
+		return nil, ErrAnswer
+	}
+	return b, nil
+}
+
+func events(ctx context.Context, body io.Reader, most int64, each func([]byte) error) error {
+	in := &io.LimitedReader{R: body, N: most + 1}
+	lines := bufio.NewScanner(in)
+	lines.Buffer(nil, int(most)+1)
+	var data []byte
+	held := false
+	flush := func() error {
+		if !held {
+			return nil
+		}
+		d := data
+		data, held = nil, false
+		return each(d)
+	}
+	for lines.Scan() {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if in.N <= 0 {
+			return ErrAnswer
+		}
+		line := lines.Bytes()
+		if len(line) == 0 {
+			if err := flush(); err != nil {
+				return err
+			}
+			continue
+		}
+		if v, ok := bytes.CutPrefix(line, []byte("data:")); ok {
+			if held {
+				data = append(data, '\n')
+			}
+			data, held = append(data, bytes.TrimPrefix(v, []byte(" "))...), true
+		}
+	}
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case lines.Err() != nil || in.N <= 0:
+		return ErrAnswer
+	}
+	return flush()
+}
+
+// open answers with a response whose status is OK, or with an error and what the provider said about when to come back.
+func open(ctx context.Context, c *http.Client, r Request) (*http.Response, string, error) {
 	if err := Check(ctx); err != nil {
-		return nil, nil, "", err
+		return nil, "", err
 	}
 	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, r.URL, bytes.NewReader(r.Body))
 	if err != nil {
-		return nil, nil, "", ErrRejected
+		return nil, "", ErrRejected
 	}
 	hr.Header.Set("Content-Type", r.Type)
 	for k, v := range r.Header {
@@ -164,24 +262,17 @@ func post(ctx context.Context, c *http.Client, r Request) ([]byte, http.Header, 
 	if err != nil {
 		switch {
 		case ctx.Err() != nil:
-			return nil, nil, "", ctx.Err()
+			return nil, "", ctx.Err()
 		case errors.Is(err, ErrAddress):
-			return nil, nil, "", ErrAddress
+			return nil, "", ErrAddress
 		case errors.Is(err, context.DeadlineExceeded):
-			return nil, nil, "", context.DeadlineExceeded
+			return nil, "", context.DeadlineExceeded
 		}
-		return nil, nil, "", ErrReach
+		return nil, "", ErrReach
 	}
-	defer resp.Body.Close()
 	if err := status(resp.StatusCode); err != nil {
-		return nil, nil, resp.Header.Get("Retry-After"), err
+		_ = resp.Body.Close()
+		return nil, resp.Header.Get("Retry-After"), err
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, r.Max+1))
-	switch {
-	case ctx.Err() != nil:
-		return nil, nil, "", ctx.Err()
-	case err != nil || int64(len(b)) > r.Max:
-		return nil, nil, "", ErrAnswer
-	}
-	return b, resp.Header, "", nil
+	return resp, "", nil
 }

@@ -60,8 +60,13 @@ func callID(id string) string {
 	}, id)
 }
 
+func isObject(in json.RawMessage) bool {
+	t := bytes.TrimSpace(in)
+	return len(t) > 0 && t[0] == '{'
+}
+
 func encodeBlock(b Block) any {
-	if len(b.Raw) > 0 {
+	if len(b.Raw) > 0 && (b.Type != BlockToolUse || isObject(b.Input)) {
 		return b.Raw
 	}
 	switch b.Type {
@@ -69,7 +74,7 @@ func encodeBlock(b Block) any {
 		return anthropicBlock{Type: "text", Text: b.Text}
 	case BlockToolUse:
 		in := b.Input
-		if t := bytes.TrimSpace(in); len(t) == 0 || t[0] != '{' {
+		if !isObject(in) {
 			in = json.RawMessage("{}")
 		}
 		return anthropicBlock{Type: "tool_use", ID: callID(b.ID), Name: b.Name, Input: in}
@@ -109,22 +114,25 @@ type anthropicRequest struct {
 	Tools        []anthropicTool    `json:"tools,omitempty"`
 	CacheControl *cacheControl      `json:"cache_control,omitempty"`
 	Fallbacks    string             `json:"fallbacks,omitempty"`
+	Stream       bool               `json:"stream,omitempty"`
+}
+
+type anthropicUsage struct {
+	Input      int64 `json:"input_tokens"`
+	Output     int64 `json:"output_tokens"`
+	CacheRead  int64 `json:"cache_read_input_tokens"`
+	CacheWrite int64 `json:"cache_creation_input_tokens"`
 }
 
 type anthropicResponse struct {
 	Model      string            `json:"model"`
 	StopReason string            `json:"stop_reason"`
 	Content    []json.RawMessage `json:"content"`
-	Usage      struct {
-		Input      int64 `json:"input_tokens"`
-		Output     int64 `json:"output_tokens"`
-		CacheRead  int64 `json:"cache_read_input_tokens"`
-		CacheWrite int64 `json:"cache_creation_input_tokens"`
-	} `json:"usage"`
+	Usage      anthropicUsage    `json:"usage"`
 }
 
 func (a *Anthropic) body(req Request) ([]byte, bool, error) {
-	ar := anthropicRequest{Model: req.Model, MaxTokens: req.MaxTokens, System: req.System, Messages: make([]anthropicMessage, 0, len(req.Messages))}
+	ar := anthropicRequest{Model: req.Model, MaxTokens: req.MaxTokens, System: req.System, Stream: req.Said != nil, Messages: make([]anthropicMessage, 0, len(req.Messages))}
 	if req.CacheTTL != NoCache {
 		ar.CacheControl = &cacheControl{Type: "ephemeral"}
 	}
@@ -157,6 +165,10 @@ func decodeResponse(raw []byte) (Response, error) {
 	if err := json.Unmarshal(raw, &ar); err != nil {
 		return Response{}, ErrResponse
 	}
+	return ar.response()
+}
+
+func (ar anthropicResponse) response() (Response, error) {
 	out := Response{StopReason: ar.StopReason, Model: ar.Model, Usage: Usage{Input: ar.Usage.Input, Output: ar.Usage.Output, CacheRead: ar.Usage.CacheRead, CacheWrite: ar.Usage.CacheWrite}}
 	for _, c := range ar.Content {
 		var ab anthropicBlock
@@ -198,12 +210,22 @@ func (a *Anthropic) Complete(ctx context.Context, req Request) (Response, error)
 	if fallback {
 		h["anthropic-beta"] = fallbackBeta
 	}
-	raw, _, err := modelhttp.Post(ctx, client, modelhttp.Request{URL: base + "/v1/messages", Header: h, Type: "application/json", Body: body, Max: maxResponseBytes, Retry: true}, a.Backoff)
+	hr := modelhttp.Request{URL: base + "/v1/messages", Header: h, Type: "application/json", Body: body, Max: maxResponseBytes, Retry: true}
+	var raw []byte
+	st := anthropicStream{said: req.Said}
+	if req.Said == nil {
+		raw, _, err = modelhttp.Post(ctx, client, hr, a.Backoff)
+	} else {
+		raw, err = modelhttp.Stream(ctx, client, hr, a.Backoff, st.event)
+	}
 	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 		return Response{}, ErrProvider
 	}
 	if err != nil {
 		return Response{}, ProviderError(err)
+	}
+	if req.Said != nil && raw == nil {
+		return st.response()
 	}
 	return decodeResponse(raw)
 }

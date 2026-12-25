@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -43,16 +44,24 @@ func (o *OpenAI) Name() string {
 	return agent.ProviderOpenAI
 }
 
-func (o *OpenAI) post(ctx context.Context, path, kind string, body []byte, most int64, retry bool) ([]byte, error) {
+func (o *OpenAI) request(path, kind string, body []byte, most int64, retry bool) (modelhttp.Request, error) {
 	if o.APIKey == "" && !o.Compatible {
-		return nil, agent.ErrAuth
+		return modelhttp.Request{}, agent.ErrAuth
 	}
 	base := cmp.Or(strings.TrimRight(o.BaseURL, "/"), OpenAIURL)
 	h := map[string]string{}
 	if o.APIKey != "" {
 		h["Authorization"] = "Bearer " + o.APIKey
 	}
-	b, _, err := modelhttp.Post(ctx, client(o.HTTP, o.BaseURL), modelhttp.Request{URL: base + path, Header: h, Type: kind, Body: body, Max: most, Retry: retry}, o.Backoff)
+	return modelhttp.Request{URL: base + path, Header: h, Type: kind, Body: body, Max: most, Retry: retry}, nil
+}
+
+func (o *OpenAI) post(ctx context.Context, path, kind string, body []byte, most int64, retry bool) ([]byte, error) {
+	r, err := o.request(path, kind, body, most, retry)
+	if err != nil {
+		return nil, err
+	}
+	b, _, err := modelhttp.Post(ctx, client(o.HTTP, o.BaseURL), r, o.Backoff)
 	return b, agent.ProviderError(err)
 }
 
@@ -202,22 +211,30 @@ func (u openAIUsage) usage() agent.Usage {
 	return agent.Usage{Input: max(u.Prompt, u.Input, 0) - cached, Output: max(u.Completion, u.Output, 0), CacheRead: cached}
 }
 
+type openAIAnswer struct {
+	Model   string         `json:"model"`
+	Choices []openAIChoice `json:"choices"`
+	Usage   openAIUsage    `json:"usage"`
+}
+
+type openAIChoice struct {
+	Finish  string `json:"finish_reason"`
+	Message struct {
+		Content   *string      `json:"content"`
+		Refusal   *string      `json:"refusal"`
+		ToolCalls []openAICall `json:"tool_calls"`
+	} `json:"message"`
+}
+
 func decodeOpenAIChat(raw []byte) (agent.Response, error) {
-	var r struct {
-		Model   string `json:"model"`
-		Choices []struct {
-			Finish  string `json:"finish_reason"`
-			Message struct {
-				Content   *string      `json:"content"`
-				Refusal   *string      `json:"refusal"`
-				ToolCalls []openAICall `json:"tool_calls"`
-			} `json:"message"`
-		} `json:"choices"`
-		Usage openAIUsage `json:"usage"`
-	}
+	var r openAIAnswer
 	if json.Unmarshal(raw, &r) != nil || len(r.Choices) == 0 {
 		return agent.Response{}, agent.ErrResponse
 	}
+	return r.response()
+}
+
+func (r openAIAnswer) response() (agent.Response, error) {
 	c := r.Choices[0]
 	out := agent.Response{Model: r.Model, Usage: r.Usage.usage(), StopReason: agent.StopEnd}
 	switch c.Finish {
@@ -258,6 +275,13 @@ func arguments(s string) json.RawMessage {
 }
 
 func (o *OpenAI) Complete(ctx context.Context, req agent.Request) (agent.Response, error) {
+	if req.Said != nil {
+		resp, err := o.stream(ctx, req)
+		if !o.Compatible || !errors.Is(err, agent.ErrRequest) {
+			return resp, err
+		}
+		// Some servers refuse a stream, or one with its usage.
+	}
 	raw, err := o.postJSON(ctx, "/chat/completions", o.chat(req), maxChatAnswer, true)
 	if err != nil {
 		return agent.Response{}, err

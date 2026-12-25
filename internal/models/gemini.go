@@ -35,17 +35,25 @@ type Gemini struct {
 
 func (g *Gemini) Name() string { return agent.ProviderGemini }
 
-func (g *Gemini) post(ctx context.Context, model, method string, v any, most int64, retry bool) ([]byte, error) {
+func (g *Gemini) request(model, method string, v any, most int64, retry bool) (modelhttp.Request, error) {
 	if g.APIKey == "" {
-		return nil, agent.ErrAuth
+		return modelhttp.Request{}, agent.ErrAuth
 	}
 	body, err := json.Marshal(v)
 	if err != nil {
-		return nil, agent.ErrRequest
+		return modelhttp.Request{}, agent.ErrRequest
 	}
 	base := cmp.Or(strings.TrimRight(g.BaseURL, "/"), GeminiURL)
 	u := base + "/models/" + url.PathEscape(strings.TrimPrefix(model, "models/")) + ":" + method
-	b, _, err := modelhttp.Post(ctx, client(g.HTTP, g.BaseURL), modelhttp.Request{URL: u, Header: map[string]string{"x-goog-api-key": g.APIKey}, Type: "application/json", Body: body, Max: most, Retry: retry}, g.Backoff)
+	return modelhttp.Request{URL: u, Header: map[string]string{"x-goog-api-key": g.APIKey}, Type: "application/json", Body: body, Max: most, Retry: retry}, nil
+}
+
+func (g *Gemini) post(ctx context.Context, model, method string, v any, most int64, retry bool) ([]byte, error) {
+	r, err := g.request(model, method, v, most, retry)
+	if err != nil {
+		return nil, err
+	}
+	b, _, err := modelhttp.Post(ctx, client(g.HTTP, g.BaseURL), r, g.Backoff)
 	return b, agent.ProviderError(err)
 }
 
@@ -140,13 +148,15 @@ func (u geminiUsage) usage() agent.Usage {
 	return agent.Usage{Input: max(u.Prompt, 0) - cached, Output: min(max(u.Candidates, 0), usage.MaxTokens) + min(max(u.Thoughts, 0), usage.MaxTokens), CacheRead: cached}
 }
 
+type geminiCandidate struct {
+	Content geminiContent `json:"content"`
+	Finish  string        `json:"finishReason"`
+}
+
 type geminiAnswer struct {
-	Model      string `json:"modelVersion"`
-	Candidates []struct {
-		Content geminiContent `json:"content"`
-		Finish  string        `json:"finishReason"`
-	} `json:"candidates"`
-	Feedback struct {
+	Model      string            `json:"modelVersion"`
+	Candidates []geminiCandidate `json:"candidates"`
+	Feedback   struct {
 		Block string `json:"blockReason"`
 	} `json:"promptFeedback"`
 	Usage geminiUsage `json:"usageMetadata"`
@@ -190,6 +200,10 @@ func decodeGemini(raw []byte) (agent.Response, error) {
 	if err != nil {
 		return agent.Response{}, err
 	}
+	return a.response()
+}
+
+func (a geminiAnswer) response() (agent.Response, error) {
 	out := agent.Response{Model: a.Model, Usage: a.Usage.usage(), StopReason: a.stop()}
 	if len(a.Candidates) == 0 {
 		return out, nil
@@ -227,6 +241,9 @@ func (g *Gemini) Complete(ctx context.Context, req agent.Request) (agent.Respons
 			fns = append(fns, map[string]any{"name": t.Name, "description": t.Description, "parametersJsonSchema": t.Schema})
 		}
 		body["tools"] = []any{map[string]any{"functionDeclarations": fns}}
+	}
+	if req.Said != nil {
+		return g.stream(ctx, req, body)
 	}
 	raw, err := g.post(ctx, req.Model, "generateContent", body, maxChatAnswer, true)
 	if err != nil {

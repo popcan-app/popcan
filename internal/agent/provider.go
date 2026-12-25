@@ -84,6 +84,9 @@ type Request struct {
 	// Schema asks for an answer that is JSON of this shape, where the provider has a mode for it. Nothing promises the
 	// answer fits, so the prompt still says which shape, and the caller checks.
 	Schema json.RawMessage
+	// Said asks the provider to answer in pieces and gets each piece of text as it comes, with the number of the text it
+	// belongs to. What Complete returns is the same with it; after an error the pieces are all there is.
+	Said func(block int, text string)
 }
 
 // NoCache is the CacheTTL of a call whose prompt will not come again.
