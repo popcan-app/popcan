@@ -180,3 +180,22 @@ func TestAnAppThatCameBackUnderAnotherUIDIsNotLeftDirect(t *testing.T) {
 		t.Fatal(st, err)
 	}
 }
+
+func TestASharedAppThatCameBackUnderAnotherUIDIsNotLeftDirect(t *testing.T) {
+	for _, base := range []int{0, 1000000} {
+		old := deviceapi.NetUID{UID: base + 10150, Packages: []string{"com.example.one", "com.example.two"}, SharedUserID: "com.example.shared"}
+		back := old
+		back.UID = base + 10210
+		e := newEnv(t, storedFeatures, []deviceapi.NetUID{notesApp, old}, kernel)
+		e.apply(t)
+		e.net().Remove(old.UID)
+		e.net().Install(back)
+		e.choose(t, deviceapi.FormatAppTarget("com.example.one", base/100000), e.exit(t))
+		if err := e.a.Apply(context.Background()); err == nil {
+			t.Fatal("no error")
+		}
+		if r := e.net().Routes(); r[back.UID] != netplan.RouteID || r[notesApp.UID] != deviceapitest.RouteDirect {
+			t.Fatal(r)
+		}
+	}
+}
