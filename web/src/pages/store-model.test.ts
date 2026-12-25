@@ -215,6 +215,7 @@ test("sources: the first that answers is shown, every reason has words", () => {
   expect(unavailableText("toString", "Shop")).toEqual(unavailableText("refused", "Shop"))
   expect(wayOut("off")?.href).toBe("/phone/services")
   expect(wayOut("signed-out")?.href).toBe("/phone/services")
+  expect(wayOut("unsupported")?.href).toBe("/phone/android")
   expect(wayOut("toString")).toBeUndefined()
   expect(canRetry("rate-limited")).toBe(true)
   expect(canRetry("unsupported")).toBe(false)

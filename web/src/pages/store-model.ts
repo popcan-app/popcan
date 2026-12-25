@@ -63,7 +63,7 @@ const WAYS: Readonly<Record<string, { label: MessageKey; href: string }>> = {
   off: { label: "apps.source.toSwitch", href: phonePath("services") },
   "signed-out": { label: "apps.source.toAccess", href: phonePath("services") },
   "phone-off": { label: "apps.phone.title", href: phonePath() },
-  unsupported: { label: "apps.source.toPhone", href: phonePath() },
+  unsupported: { label: "apps.source.toPhone", href: phonePath("android") },
 }
 
 /** Where the owner can do something about it. */
