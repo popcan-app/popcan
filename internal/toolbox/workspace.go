@@ -151,7 +151,7 @@ func workspaceTools(d Deps) []Tool {
 		{
 			Name: "workspace_edit", Scope: draftScope, Mutates: true, Group: GroupSkill,
 			Card:        &CardSpec{Name: cards.Diff},
-			Description: "Change files outside skills in your draft: shared/, AGENTS.local.md, .agents/, tasks/<slug>/TASK.md, package.json. A skill's own files go through skills_save into the same draft. Answers everything the draft changes, the skills whose code changes with it, and problems. Nothing runs differently until you apply.",
+			Description: "Change files outside skills in your draft: shared/, AGENTS.local.md, .agents/, tasks/<slug>/TASK.md, package.json, and pages for visitors, public/<name>/index.tsx. A skill's own files go through skills_save into the same draft. Answers everything the draft changes, the skills whose code changes with it, problems, and for each page in programs what visitors can read of it. Nothing runs differently until you apply.",
 			Schema: obj(map[string]prop{
 				"files": array("Files to write or delete", object("", map[string]prop{
 					"path":    str("Path from the root of the workspace", 200),

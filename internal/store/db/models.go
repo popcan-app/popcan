@@ -945,6 +945,19 @@ type PlayUpdate struct {
 	FoundAt       int64
 }
 
+type PublicPage struct {
+	Name        string
+	Version     string
+	Title       string
+	Description string
+	Functions   string
+	Bookings    string
+	Shared      string
+	Browser     string
+	Server      string
+	BuiltAt     int64
+}
+
 type RecoveryCode struct {
 	CodeHash  string
 	CreatedAt int64

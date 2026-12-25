@@ -31,6 +31,7 @@ const (
 	Tasks     = "tasks"
 	Widgets   = "widgets"
 	Pages     = "pages"
+	Public    = "public"
 	Agents    = ".agents"
 
 	Notes     = "AGENTS.local.md"
@@ -241,6 +242,11 @@ func CheckPath(p string) error {
 			return refuse(p, "is not in tasks/<slug>/")
 		}
 		return inner(p, segs[2:])
+	case Public:
+		if _, ok := ProgramAt(p); !ok {
+			return refuse(p, "is not a page for visitors: each is one file, public/<name>/index.tsx")
+		}
+		return nil
 	case Shared, Pages:
 		if slices.Contains(segs, Agents) || segs[len(segs)-1] == Guide {
 			return refuse(p, "is not a file this folder may have")

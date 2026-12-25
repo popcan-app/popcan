@@ -24,7 +24,7 @@ var ErrArchive = errors.New("workspace: the files that came back cannot be read"
 
 // Folders are the folders of a checkout an agent writes in.
 var Folders = []string{
-	Apps, Sites, Workflows, Shared, Tasks, Widgets, Pages,
+	Apps, Sites, Workflows, Shared, Tasks, Widgets, Pages, Public,
 	Agents + "/rules", Agents + "/skills", Agents + "/workflows",
 }
 

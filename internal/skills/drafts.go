@@ -88,17 +88,19 @@ type SkillApply struct {
 }
 
 type ApplyResult struct {
-	Applied    bool          `json:"applied"`
-	Review     bool          `json:"review"`
-	Apply      string        `json:"apply,omitempty"`
-	TreeHash   string        `json:"treeHash,omitempty" doc:"The skill's new version; empty when the change is not of one skill"`
-	Modules    []string      `json:"modules" doc:"The skills whose code changes, through shared/ too"`
-	Paths      []string      `json:"paths" doc:"Every file that changes, from the root of the workspace"`
-	Reasons    []string      `json:"reasons"`
-	Problems   []CodeProblem `json:"problems,omitempty"`
-	Failed     []string      `json:"failedTests,omitempty"`
-	TypeCheck  string        `json:"typeCheck" enum:"on,unavailable" doc:"Whether type errors were checked (the TypeScript compiler is part of the server image)"`
-	Regression string        `json:"regression,omitempty" doc:"The replay of the run that broke: passed, or how the new code left it"`
+	Applied   bool          `json:"applied"`
+	Review    bool          `json:"review"`
+	Apply     string        `json:"apply,omitempty"`
+	TreeHash  string        `json:"treeHash,omitempty" doc:"The skill's new version; empty when the change is not of one skill"`
+	Modules   []string      `json:"modules" doc:"The skills whose code changes, through shared/ too"`
+	Paths     []string      `json:"paths" doc:"Every file that changes, from the root of the workspace"`
+	Reasons   []string      `json:"reasons"`
+	Problems  []CodeProblem `json:"problems,omitempty"`
+	Failed    []string      `json:"failedTests,omitempty"`
+	TypeCheck string        `json:"typeCheck" enum:"on,unavailable" doc:"Whether type errors were checked (the TypeScript compiler is part of the server image)"`
+	// Programs are the pages the change brings that passed their check.
+	Programs   []ProgramReport `json:"programs,omitempty" doc:"Pages for visitors the change brings, with what visitors can read of them"`
+	Regression string          `json:"regression,omitempty" doc:"The replay of the run that broke: passed, or how the new code left it"`
 }
 
 // Notices tell the owner about a change an agent applied on its own and about a draft that waits for them.

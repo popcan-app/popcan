@@ -1,4 +1,5 @@
-// Package publicpage holds what an agent needs to write a page for visitors: the types of popcan/public and an example.
+// Package publicpage is the workspace's file kind for pages visitors open: one React file with server functions, which is
+// checked, cut in two, built and kept. Nothing here serves a page or calls its functions.
 package publicpage
 
 import _ "embed"
@@ -12,3 +13,8 @@ var Declarations string
 //
 //go:embed booking.tsx
 var Booking string
+
+// Poll is a page with a database of its own.
+//
+//go:embed poll.tsx
+var Poll string

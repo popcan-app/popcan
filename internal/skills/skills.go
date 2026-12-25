@@ -246,6 +246,11 @@ type Service struct {
 	sources  atomic.Pointer[Sources]
 	mcp      atomic.Pointer[MCP]
 	drawLane atomic.Pointer[DrawLane]
+	programs struct {
+		mu    sync.Mutex
+		sync  sync.Mutex
+		kinds map[workspace.ProgramKind]ProgramKind
+	}
 }
 
 func New(repo *Repo, q *db.Queries, host scripthost.Engine, deps Deps, now func() time.Time) *Service {

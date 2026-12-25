@@ -336,7 +336,13 @@ func (s *Service) gateLanding(ctx context.Context, l Landing, mods []landedModul
 	}
 	problems = append(problems, others...)
 	problems = append(problems, lints...)
-	if broken || len(others) > 0 || len(lints) > 0 {
+	pages, wrong, err := s.checkPrograms(ctx, l)
+	if err != nil {
+		return err
+	}
+	res.Programs = pages
+	problems = append(problems, wrong...)
+	if broken || len(others) > 0 || len(lints) > 0 || hasErrors(wrong) {
 		for i := range problems {
 			problems[i].ID = "p" + strconv.Itoa(i+1)
 		}
@@ -553,7 +559,7 @@ func (s *Service) selfApply(ctx context.Context, a SkillApply, l Landing, scope 
 		return "", err
 	}
 	_ = s.repo.LandedDraft(a.Actor, scope, l.Paths)
-	s.tasksLanded(ctx, a.by, a.by.Kind == "owner", l.Paths)
+	s.landed(ctx, a.by, a.by.Kind == "owner", l.Paths)
 	if s.notices != nil {
 		s.notices.SelfApplied(context.WithoutCancel(ctx), a, s.diffOf(a, l))
 	}
@@ -720,7 +726,7 @@ func (s *Service) Revert(ctx context.Context, id string) (Skill, error) {
 	if err != nil {
 		return Skill{}, err
 	}
-	s.tasksLanded(ctx, Maker{}, false, ch.Paths)
+	s.landed(ctx, Maker{}, false, ch.Paths)
 	return s.about(ctx, r)
 }
 
@@ -855,7 +861,7 @@ func (s *Service) TakeDraft(ctx context.Context, id string) (Skill, error) {
 		return Skill{}, err
 	}
 	ch, _, _ := changesIn(r)
-	s.tasksLanded(ctx, ch.By, true, paths)
+	s.landed(ctx, ch.By, true, paths)
 	return s.about(ctx, r)
 }
 

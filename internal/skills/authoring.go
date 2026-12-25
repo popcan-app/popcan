@@ -30,6 +30,8 @@ type WorkspaceEdit struct {
 	Conflicts []string      `json:"conflicts,omitempty" doc:"Files main changed too since the draft started"`
 	Modules   []string      `json:"modules" doc:"Skills whose code the draft changes, through shared/ too"`
 	Problems  []CodeProblem `json:"problems"`
+	// Programs are the pages of the draft that passed their check.
+	Programs []ProgramReport `json:"programs,omitempty" doc:"Pages for visitors the draft changes, with what visitors can read of them"`
 }
 
 type WorkspaceFile struct {
@@ -160,7 +162,11 @@ func (s *Service) draftState(ctx context.Context, c Caller) (WorkspaceEdit, erro
 	if err != nil {
 		return WorkspaceEdit{}, err
 	}
-	out.Problems = append(append(out.Problems, others...), lints...)
+	pages, wrong, err := s.draftPrograms(ctx, l)
+	if err != nil {
+		return WorkspaceEdit{}, err
+	}
+	out.Programs, out.Problems = pages, append(append(append(out.Problems, others...), lints...), wrong...)
 	return out, nil
 }
 
@@ -320,10 +326,11 @@ Everything agents write for this server is in one git repository. This file, AGE
 - shared/: code more than one skill uses. A skill loads it with import { x } from "../../shared/x"; it cannot load another skill's files. A change here changes every skill that loads it: their checks and tests run on it, and they are approved under the same rules as after a change of their own.
 - tasks/<slug>/TASK.md: a prompt that starts an agent in a new chat. A header between --- lines holds title, enabled, model (agent or fast), profile and at most one of every (15m, 30m, hourly, 2h, 6h, daily or weekly, spread out by the server; daily and weekly may add around: HH:MM or window: service, the owner's service time), cron (five fields, only when an exact minute matters), event (server-started, device-started, apk-installed) and hook; the prompt is below. hook is notification, mail, sms, call or app-updated, narrowed by app (a package), from and words (lists with commas). It is the same task as on the Tasks page. One you land yourself stays off until the owner turns it on, and one with a hook always waits for the owner. In its chat task_snapshots, task_snapshot_save and task_sql keep what one run leaves for the next.
 - widgets/<name>/: a widget module, one folder with index.tsx (meta, its database, sources, actions and the widget as default export) and pages/<page>.tsx; everything comes from "popcan/widgets". skills_save takes it like a skill, with index.tsx instead of index.ts. A source({ every }) loads data on the server's schedule (fetch works there, for hosts in meta.hosts) and render reads it with useSource; an action({ mutates }) runs on a tap; openPage(name, params) links a page; useState(key, initial) keeps a small value (a tab, a flag, a count) that a tap changes without running anything. A widget is a folder: widgets/<name>.tsx is refused, and loose files found there move into modules or shared/widgets/. Start from a tested module: examples_search and examples_get (also in .popcan/examples/widget/ and page/), docs_get for the guides; for a new widget or page let the owner pick one of 2-3 variants with variants_propose. module_history and module_diff show how a module changed.
+- public/<name>/index.tsx: a page for visitors, one React file with its server functions, written with workspace_edit. It is no skill: nobody calls or approves its functions, and nothing is shown to visitors until the owner publishes it. It imports react, react-dom and popcan/public (.popcan/public.d.ts; an example is .popcan/examples/public/poll/index.tsx) and nothing else. Popcan cuts it in two: what the component uses goes to every visitor, what server() uses stays on the server. A const the component reads is public, whatever it holds. The answers of workspace_edit, workspace_test and workspace_apply name in programs[].shared the values that both halves hold: check that a stranger may read each one, and move what is private into a const only server() uses.
 - pages/ at the top: reserved; kept but does nothing. A page or widget over several skills belongs to a workflow: workflows/<name>/pages/<page>.mdx, with reads naming the skills.
 - .agents/rules/, .agents/skills/, .agents/workflows/, .agents/decisions.md: what agents should know, here and in each skill's folder. The owner reviews every change to them, to AGENTS.local.md, to tasks/ and to package.json.
 
-Local checks: tsconfig.json and .popcan/ hold the same types the server checks with, so where you have workspace_shell, tsc -p /workspace checks the types and bun test runs plain logic quickly. It is the pinned compiler; do not install one. bun install in a module's folder puts the packages its package.json pins into node_modules, to read what is in them; node_modules, lock files and bunfig.toml are never saved. These are a convenience only: skills_check, skills_test, workspace_test and skills_dryrun run in the real runner and decide.
+Local checks: tsconfig.json and .popcan/ hold the same types the server checks with, so where you have workspace_shell, tsc -p /workspace checks the types (not those of public/, which workspace_edit answers) and bun test runs plain logic quickly. It is the pinned compiler; do not install one. bun install in a module's folder puts the packages its package.json pins into node_modules, to read what is in them; node_modules, lock files and bunfig.toml are never saved. These are a convenience only: skills_check, skills_test, workspace_test and skills_dryrun run in the real runner and decide.
 
 How to work: workspace_tree, workspace_read and workspace_grep read any file. workspace_edit changes files outside skills in your draft, skills_save those of a skill; both go to the same draft, nobody else sees it, and main keeps running until you apply. workspace_test checks and tests all it changes; skills_apply lands one skill with the files of shared/ it loads, workspace_apply everything. What others landed meanwhile is merged in; a file both changed is refused and named: save it again with fresh. While you edit a skill it is yours: others are told so, and its scheduled tasks are skipped until you apply, discard or stop for 15 minutes.
 `
@@ -373,6 +380,11 @@ func (s *Service) generated(ctx context.Context, mods []workspace.Module) map[st
 	}
 	for _, m := range mods {
 		out[m.Dir()+"/"+workspace.Guide] = func() string { return s.passport(ctx, m) }
+	}
+	for _, k := range s.programKinds() {
+		for p, src := range k.Files() {
+			out[workspace.Generated+"/"+p] = text(src)
+		}
 	}
 	maps.Copy(out, s.mcpDeclarations(ctx))
 	return out

@@ -1,49 +1,48 @@
-package publicpage
+package publicpage_test
 
 import (
+	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/publicpage"
 	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
 	"github.com/popcan-app/popcan/internal/skills"
 )
 
-const tsconfig = `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler",
-"lib":["es2022","dom","dom.iterable"],"types":[],"skipLibCheck":true,"jsx":"react-jsx","pretty":false},"include":["*.tsx","*.ts"]}`
-
-func check(t *testing.T, page string) string {
+func checker(t *testing.T) typecheck.Checker {
 	t.Helper()
 	wd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tsc := typecheck.Find("", wd)
-	modules := filepath.Join(wd, "..", "..", "node_modules")
-	if _, err := os.Stat(filepath.Join(modules, "@types", "react")); err != nil || tsc == "" {
+	c := typecheck.Checker{Bin: typecheck.Find("", wd), Decls: skills.Declarations, React: typecheck.FindReact("", wd)}
+	if c.Bin == "" || c.React == "" {
 		t.Skip("no TypeScript compiler or no types of React in node_modules")
 	}
-	dir := t.TempDir()
-	if err := os.Symlink(modules, filepath.Join(dir, "node_modules")); err != nil {
-		t.Fatal(err)
-	}
-	for name, text := range map[string]string{"tsconfig.json": tsconfig, "popcan.d.ts": skills.Declarations, "public.ts": Declarations, "index.tsx": page} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	cmd := exec.CommandContext(t.Context(), tsc, "-p", "tsconfig.json")
-	cmd.Dir = dir
-	out, _ := cmd.CombinedOutput()
-	return string(out)
+	return c
 }
 
-func TestTheExampleHasNoTypeErrors(t *testing.T) {
+func check(t *testing.T, page string) string {
+	t.Helper()
+	ps, err := checker(t).CheckPage(t.Context(), page, publicpage.Declarations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	for _, p := range ps {
+		_, _ = fmt.Fprintf(&b, "%s(%d,%d): %s\n", p.File, p.Line, p.Column, p.Message)
+	}
+	return b.String()
+}
+
+func TestTheExamplesHaveNoTypeErrors(t *testing.T) {
 	t.Parallel()
-	if out := check(t, Booking); out != "" {
-		t.Fatal(out)
+	for name, page := range map[string]string{"booking": publicpage.Booking, "poll": publicpage.Poll} {
+		if out := check(t, page); out != "" {
+			t.Errorf("%s: %s", name, out)
+		}
 	}
 }
 

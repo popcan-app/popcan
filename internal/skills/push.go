@@ -631,6 +631,11 @@ func (k *Clone) land(ctx context.Context, by string, l Landing, say func(line st
 		return err
 	}
 	say("Landed on main.")
+	for _, p := range res.Programs {
+		if len(p.Shared) > 0 {
+			say(p.Path + ": every visitor can read " + strings.Join(p.Shared, ", ") + ", which the server uses too.")
+		}
+	}
 	for _, reason := range a.Reasons {
 		say("Waits for your approval in the panel: " + reason)
 	}
@@ -669,7 +674,7 @@ func (s *Service) landPush(ctx context.Context, by string, l Landing, mods []lan
 	if err != nil {
 		return a, err
 	}
-	s.tasksLanded(ctx, a.by, true, l.Paths)
+	s.landed(ctx, a.by, true, l.Paths)
 	if s.notices != nil {
 		s.notices.SelfApplied(ctx, a, s.diffOf(a, l))
 	}

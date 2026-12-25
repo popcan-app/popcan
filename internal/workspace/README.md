@@ -11,6 +11,7 @@ The rules of the one git repository that holds everything agents write (DECISION
 | `tasks/<slug>/TASK.md`                                    | prompt tasks, in step with the Tasks page (DECISIONS 151) |
 | `widgets/<slug>/`                                         | widget modules, `index.tsx` as entry (DECISIONS 210)      |
 | `pages/`                                                  | reserved, kept but unused                                 |
+| `public/<name>/index.tsx`                                 | pages for visitors, one file each (DECISIONS 283)         |
 | `.agents/`                                                | `rules/`, `skills/`, `workflows/`, `decisions.md`         |
 | `AGENTS.local.md`, `package.json`                         | the owner's notes; the manifest                           |
 | `AGENTS.md`, `tsconfig.json`, `.popcan/`                  | written by Popcan when read, never committed              |
@@ -18,6 +19,8 @@ The rules of the one git repository that holds everything agents write (DECISION
 | `bunfig.toml` in any folder, `.npmrc`                     | refused: Popcan has its own settings for Bun              |
 
 A widget module is `Module{Kind: Widget}`; `EntryFile` is `index.tsx` for it and `index.ts` for the rest, and `Tree.Modules` finds a module by its entry. A file loose in `widgets/` is refused: a widget is a folder (`internal/skills` moves loose ones once, `repo_widgets.go`).
+
+A page for visitors is a `Program` (`program.go`), not a `Module`: whatever lists, approves or calls skills never sees it. Another kind of program is a row in `programFolders` and its folder in `CheckPath` and `Folders`.
 
 Outside git a module keeps its slug (`com-vinted`). `AppSlug` turns a package into one, so `com.vinted#watch` and `com-vinted#watch` are the same function. No path may hold a symlink, a `.git` entry or a dot segment; `.agents` at the root is the one exception.
 

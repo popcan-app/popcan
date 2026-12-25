@@ -2853,6 +2853,22 @@ Decided by the agent on the maintainer's approved plan; the maintainer may revis
 - **Fixed limits**: 4 calls at once, 2 hours a call instead of 4, 25 seconds of ringing instead of the setting `calls.ringSeconds`, which no page showed.
 - **A sign-in is looked at every second while a device is connected**, because sessions end in several places and also from the command line. Sending an event from each of them would miss the last.
 
+## 283. Pages for visitors are a file kind of their own (2026-12-25, amends 278)
+
+Decided by the agent; the maintainer may revisit. A page is `public/<name>/index.tsx` in the workspace. Nothing is served to visitors yet.
+
+- **A program, not a module.** Everything that lists, indexes, approves or calls skills works on modules, so a page is not one and none of those places has to remember an exception. It is saved with `workspace_edit`, a checkout or a push, versioned by git, checked before it lands and reverted with its change. The other way, a skill of the kind page, would have made each page callable until every place refused it.
+- **Services come next to it, not into it.** A kind is a row of `workspace.Program` and an implementation of `skills.ProgramKind` with three methods: check, keep what main holds, and files for agents. Services need more files than one, for their tests; that is theirs to add.
+- **Landing a page asks nobody**, also one that needs more than before: nobody can open it. The rights are stored with the build, and publishing is where the owner accepts them. Needs that no caller from outside may have (277) are refused at once.
+- **The server half is checked as a skill's code is**, so an unknown need, a bad schema or code that fails to load is an error of the page. The booking example therefore cannot be saved until there is a calendar; a poll is the example agents see.
+- **What both halves hold is said three times**: to the agent with every check, to a git client in the answer to its push, and in the table for the dialog that will publish the page. It is no error, because a list of days is often meant to be on both sides.
+- **React is one version for all pages**, that of the panel, through the vetted npm packages. Its types are in the image beside the compiler, 1.8 MB, because the compiler runs in the server and has no network. The local compiler of agents and of clones has no types of React, so it leaves `public/` out.
+- **Only the files a browser build needs are sent to the bundler**: 0.7 MB instead of 8 MB before encoding.
+- **The licences stand at the top of the script**, once for each different text. In a file beside it they could get lost on the way to the visitor.
+- **The script is never written into HTML.** Text of a page such as `</script>` would end the element there. The document only names the file, whose name has the version in it.
+- **A page main holds but that cannot be built keeps its last build**, and Popcan tries again every hour. This happens after a new version of React or of the build, not after an edit, which would not have landed.
+- **A page's build does not follow a new agents image by itself.** Raise `recipe` in `internal/publicpage` when the bundler changes what visitors get.
+
 ## 284. Answers appear while they are written (2026-12-25, amends 146, 279)
 
 Decided by the agent, the maintainer may revisit.

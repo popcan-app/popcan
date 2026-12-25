@@ -240,6 +240,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		return err
 	}
 	a.prepareSkills(ctx, ag.Skills)
+	a.wirePublicPages(ctx, engine, packages, now)
 	skills.Register(a.API, ag.Skills)
 	if a.Surfaces.Inbox != nil {
 		ag.Skills.SetNotices(skillNotices{in: a.Surfaces.Inbox, audit: a.Audit})

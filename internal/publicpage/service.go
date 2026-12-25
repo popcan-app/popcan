@@ -1,0 +1,357 @@
+package publicpage
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/popcan-app/popcan/internal/npmget"
+	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/scripthost/runner"
+	"github.com/popcan-app/popcan/internal/skills"
+	"github.com/popcan-app/popcan/internal/store/db"
+)
+
+const (
+	// React is the version of react and react-dom every page is built with.
+	React = "19.3.1"
+
+	// recipe is part of a page's version: raise it to have every kept page built again.
+	recipe = "1"
+
+	maxTitle       = 120
+	maxDescription = 300
+	maxBuilds      = 16
+)
+
+// Builder splits a page and builds its browser half (runner.Host).
+type Builder interface {
+	BuildPage(ctx context.Context, source string, files map[string][]byte) (runner.Page, error)
+}
+
+// Packages gives the files of React (npmget.Service).
+type Packages interface {
+	Tree(ctx context.Context, pins npmget.Pins) (npmget.Tree, error)
+}
+
+// Describer reads the functions of a server half as it reads those of a skill (skills.Service).
+type Describer interface {
+	Check(ctx context.Context, files scripthost.Files) (skills.Meta, []scripthost.FnSpec, error)
+}
+
+// Types checks the types of a page (typecheck.Checker).
+type Types interface {
+	CheckPage(ctx context.Context, source, decls string) ([]scripthost.Problem, error)
+}
+
+type Options struct {
+	Q *db.Queries
+	// Builder may be nil where no container builds anything.
+	Builder  Builder
+	Packages Packages
+	Skills   Describer
+	Types    Types
+	Now      func() time.Time
+}
+
+// Page is a page of main, built.
+type Page struct {
+	Name string
+	// Version changes with the source, with React and with the way pages are built.
+	Version     string
+	Title       string
+	Description string
+	Functions   []scripthost.FnSpec
+	Bookings    map[string]json.RawMessage
+	// Shared names the values both halves hold. The owner sees them before the page is published.
+	Shared []string
+	// Browser is the script visitors get, with the licences of what it holds. It is a file of its own, never part of HTML.
+	Browser string
+	// Server never leaves this server.
+	Server  string
+	BuiltAt time.Time
+}
+
+type built struct {
+	page     Page
+	problems []scripthost.Problem
+}
+
+type Service struct {
+	o     Options
+	mu    sync.Mutex
+	kept  map[string]built
+	order []string
+	react *react
+}
+
+type react struct {
+	files  map[string][]byte
+	notice string
+}
+
+func New(o Options) *Service {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	return &Service{o: o, kept: map[string]built{}}
+}
+
+func version(source string) string {
+	sum := sha256.Sum256([]byte(recipe + "\n" + React + "\n" + source))
+	return hex.EncodeToString(sum[:])[:40]
+}
+
+// Files are what agents read to write a page, by their paths in .popcan/.
+func (s *Service) Files() map[string]string {
+	return map[string]string{"public.d.ts": Declarations, "examples/public/poll/index.tsx": Poll}
+}
+
+func (s *Service) Check(ctx context.Context, name, source string) (skills.ProgramReport, []scripthost.Problem, error) {
+	b, err := s.build(ctx, source)
+	if err != nil {
+		return skills.ProgramReport{}, nil, err
+	}
+	report := skills.ProgramReport{Name: name, Title: b.page.Title, Functions: []string{}, Shared: append([]string{}, b.page.Shared...)}
+	for _, f := range b.page.Functions {
+		report.Functions = append(report.Functions, f.Name)
+	}
+	return report, b.problems, nil
+}
+
+// Keep builds the pages of main that are new or changed and forgets those that are gone. A page that cannot be built
+// keeps its last build, whose version then is not that of its source.
+func (s *Service) Keep(ctx context.Context, main map[string]string) error {
+	rows, err := s.o.Q.ListPublicPageVersions(ctx)
+	if err != nil {
+		return err
+	}
+	have := map[string]string{}
+	for _, r := range rows {
+		have[r.Name] = r.Version
+		if _, ok := main[r.Name]; !ok {
+			if err := s.o.Q.DeletePublicPage(ctx, r.Name); err != nil {
+				return err
+			}
+		}
+	}
+	var errs []error
+	for name, source := range main {
+		if have[name] == version(source) {
+			continue
+		}
+		b, err := s.build(ctx, source)
+		if err == nil && broken(b.problems) {
+			err = fmt.Errorf("publicpage: %s has errors", name)
+		}
+		if err == nil {
+			err = s.put(ctx, name, b.page)
+		}
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Service) put(ctx context.Context, name string, p Page) error {
+	functions, ferr := json.Marshal(p.Functions)
+	bookings, berr := json.Marshal(p.Bookings)
+	shared, serr := json.Marshal(p.Shared)
+	if err := errors.Join(ferr, berr, serr); err != nil {
+		return err
+	}
+	return s.o.Q.PutPublicPage(ctx, db.PutPublicPageParams{
+		Name: name, Version: p.Version, Title: p.Title, Description: p.Description, Functions: string(functions),
+		Bookings: string(bookings), Shared: string(shared), Browser: p.Browser, Server: p.Server, BuiltAt: s.o.Now().Unix(),
+	})
+}
+
+// Get is the page of main with that name as it was last built.
+func (s *Service) Get(ctx context.Context, name string) (Page, error) {
+	r, err := s.o.Q.GetPublicPage(ctx, name)
+	if err != nil {
+		return Page{}, err
+	}
+	p := Page{Name: r.Name, Version: r.Version, Title: r.Title, Description: r.Description, Browser: r.Browser, Server: r.Server, BuiltAt: time.Unix(r.BuiltAt, 0)}
+	return p, errors.Join(json.Unmarshal([]byte(r.Functions), &p.Functions), json.Unmarshal([]byte(r.Bookings), &p.Bookings), json.Unmarshal([]byte(r.Shared), &p.Shared))
+}
+
+func broken(ps []scripthost.Problem) bool {
+	return slices.ContainsFunc(ps, func(p scripthost.Problem) bool { return p.Severity == scripthost.SeverityError })
+}
+
+// build answers the same source from memory: a draft is checked at each edit, before it lands and when it is kept.
+func (s *Service) build(ctx context.Context, source string) (built, error) {
+	v := version(source)
+	s.mu.Lock()
+	b, ok := s.kept[v]
+	s.mu.Unlock()
+	if ok {
+		return b, nil
+	}
+	b, whole, err := s.make(ctx, source)
+	if err != nil {
+		return built{}, err
+	}
+	b.page.Version = v
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.kept[v]; !ok && whole {
+		s.kept[v], s.order = b, append(s.order, v)
+		if len(s.order) > maxBuilds {
+			delete(s.kept, s.order[0])
+			s.order = s.order[1:]
+		}
+	}
+	return b, nil
+}
+
+func problem(severity, text string) scripthost.Problem {
+	return scripthost.Problem{Line: 1, Column: 1, Severity: severity, Message: scripthost.ProblemMessage(text)}
+}
+
+// make builds a page. whole says that every check ran, so that the answer may be kept.
+func (s *Service) make(ctx context.Context, source string) (b built, whole bool, err error) {
+	if s.o.Builder == nil || s.o.Packages == nil {
+		return built{}, false, fmt.Errorf("%w: nothing here builds pages", scripthost.ErrUnavailable)
+	}
+	r, err := s.reactFiles(ctx)
+	if err != nil {
+		return built{}, false, err
+	}
+	halves, err := s.o.Builder.BuildPage(ctx, source, r.files)
+	switch {
+	case errors.Is(err, runner.ErrPage):
+		b.problems = []scripthost.Problem{refused(err)}
+		return b, true, nil
+	case errors.Is(err, scripthost.ErrTooLarge):
+		b.problems = []scripthost.Problem{problem(scripthost.SeverityError, strings.TrimPrefix(err.Error(), "scripthost: "))}
+		return b, true, nil
+	case err != nil:
+		return built{}, false, err
+	}
+	b.page = Page{Bookings: halves.Bookings, Shared: append([]string{}, halves.Shared...), Browser: r.notice + halves.Browser, Server: halves.Server}
+	var why string
+	if b.page.Title, b.page.Description, why = heading(halves.Meta); why != "" {
+		b.problems = append(b.problems, problem(scripthost.SeverityError, why))
+	}
+	_, fns, err := s.o.Skills.Check(ctx, scripthost.Files{"index.ts": halves.Server})
+	if errors.Is(err, scripthost.ErrUnavailable) || ctx.Err() != nil {
+		return built{}, false, errors.Join(err, ctx.Err())
+	}
+	b.page.Functions = fns
+	b.problems = append(b.problems, serverProblems(fns, err)...)
+	whole = true
+	if s.o.Types != nil {
+		types, err := s.o.Types.CheckPage(ctx, source, Declarations)
+		if err != nil {
+			whole = false
+			types = []scripthost.Problem{problem(scripthost.SeverityWarning, "The type check did not run: "+err.Error())}
+		}
+		b.problems = append(b.problems, types...)
+	}
+	return b, whole, nil
+}
+
+func serverProblems(fns []scripthost.FnSpec, err error) []scripthost.Problem {
+	if errors.Is(err, scripthost.ErrCompile) {
+		return scripthost.ProblemsOf(err)
+	}
+	if err != nil {
+		return []scripthost.Problem{problem(scripthost.SeverityError, "The server functions: "+strings.TrimPrefix(strings.TrimPrefix(err.Error(), "skills: "), "scripthost: "))}
+	}
+	var out []scripthost.Problem
+	for _, f := range fns {
+		for _, need := range f.Needs {
+			if skills.NeverOutside(need) {
+				out = append(out, problem(scripthost.SeverityError, f.Name+" needs "+need+", which no page for visitors may have"))
+			}
+		}
+	}
+	return out
+}
+
+var place = regexp.MustCompile(`^(\d{1,7}):(\d{1,7}): `)
+
+// refused is what the bundler said about a page, at its line.
+func refused(err error) scripthost.Problem {
+	text := strings.TrimPrefix(err.Error(), runner.ErrPage.Error()+": ")
+	p := problem(scripthost.SeverityError, place.ReplaceAllString(text, ""))
+	if m := place.FindStringSubmatch(text); m != nil {
+		p.Line, _ = strconv.Atoi(m[1])
+		p.Column, _ = strconv.Atoi(m[2])
+	}
+	return p
+}
+
+func heading(raw json.RawMessage) (title, description, why string) {
+	var meta struct {
+		Title       string `json:"title"`
+		Description string `json:"description"`
+	}
+	if json.Unmarshal(raw, &meta) != nil {
+		return "", "", "meta.title and meta.description are texts"
+	}
+	title, description = strings.TrimSpace(meta.Title), strings.TrimSpace(meta.Description)
+	switch {
+	case title == "" || utf8.RuneCountInString(title) > maxTitle:
+		return "", "", fmt.Sprintf("meta.title has 1 to %d characters", maxTitle)
+	case utf8.RuneCountInString(description) > maxDescription:
+		return "", "", fmt.Sprintf("meta.description has at most %d characters", maxDescription)
+	}
+	return title, description, ""
+}
+
+func (s *Service) reactFiles(ctx context.Context) (*react, error) {
+	s.mu.Lock()
+	r := s.react
+	s.mu.Unlock()
+	if r != nil {
+		return r, nil
+	}
+	t, err := s.o.Packages.Tree(ctx, npmget.Pins{"react": React, "react-dom": React})
+	if err != nil {
+		if errors.Is(err, scripthost.ErrUnavailable) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("%w: React: %w", scripthost.ErrUnavailable, err)
+	}
+	r = &react{files: map[string][]byte{}, notice: notice(t.Licences)}
+	for p, b := range t.Files {
+		if !unused.MatchString(p) {
+			r.files[p] = b
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.react = r
+	return r, nil
+}
+
+// unused are the parts of React no page is built from; without them a build is asked for with a tenth of the bytes.
+var unused = regexp.MustCompile(`\.development\.|server|static\.|profiling|test-utils|unstable_mock|\.native\.`)
+
+// notice is the comment a page's script starts with: the licences of the packages in it ask for their text in every copy.
+func notice(licences map[string]string) string {
+	by := map[string][]string{}
+	for name, text := range licences {
+		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "*/", "* /")
+		by[text] = append(by[text], name)
+	}
+	var parts []string
+	for text, names := range by {
+		slices.Sort(names)
+		parts = append(parts, strings.Join(names, ", ")+"\n\n"+text)
+	}
+	slices.Sort(parts)
+	return "/*!\n" + strings.Join(parts, "\n\n") + "\n*/\n"
+}

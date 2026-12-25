@@ -45,6 +45,14 @@ A widget module is a skill in `widgets/<slug>/` whose entry is `index.tsx` (`Ski
 - `Deps.Fetch`, when set, answers `http.fetch` in place of the network after the same check of scheme and hosts; tests give it fixtures.
 - **Packages** (`packages.go`, DECISIONS 216, 219): always on. A module may pin packages in `package.json` (`dependencies`, exact versions only, no module of Node or Bun, `PinsOf`; a skill's `package.json` pins nothing). Every describe, call and test asks `Deps.Packages` (`internal/npmget`) for the bundle of those pins and hands it to the runner (`scripthost.Env.Packages`); drawing a view (`drawWith`) asks for the cached bundle only (`Cached`), so opening a widget never reaches the registry or starts a bundle session, and a bundle not made yet is `scripthost.ErrUnavailable`. Packages are no need: the owner or a covered caller approves them with the code, and a need that starts with `npm:` is refused like any unknown need. Bad pins or a refused package fail a save or test as `ErrInvalid`; a call of a module saved before it had such pins runs without packages, as it did; an outage of the registry is `scripthost.ErrUnavailable`. Types: `.popcan/npm.d.ts` declares each name a module pins as a module of any type (`typecheck`).
 
+## Programs (DECISIONS 283)
+
+A program is a file of the workspace that Popcan checks and builds and that is no skill (`workspace.Program`): now pages for visitors, `public/<name>/index.tsx`. It is changed with `EditWorkspace`, by a checkout or by a push, like every file outside skills. `SetPrograms` gives a kind its `ProgramKind`:
+
+- `Check` runs on every program a draft or a landing changes. Errors stop the landing. What it reports (`ProgramReport`: title, functions, the names visitors can read) goes to the agent in `programs` and to a git client as lines of the push. While it cannot run, a draft is saved with a warning and nothing lands.
+- `Keep` gets all programs of main after a landing, a revert or an accepted proposal, and from the app at the start and every hour (`SyncPrograms`).
+- `Files` are the types and examples agents read in `.popcan/`.
+
 ## Artifacts
 
 Small files a skill keeps between runs so an agent can see what changed when the skill breaks (`ArtifactStore`; `SQLArtifacts` in the `skill_artifacts` table, `MemoryArtifacts` for tests). The host module `artifacts` (need `artifacts`, scope `data.write`) has `save(name, value)` (JSON), `json(name, fallback)` (the stored JSON, or `fallback` when missing or of another kind), `text(name, text)` to write and `text(name)` to read (`null` when missing), `screenshot(name, display?)` and `list()`.
