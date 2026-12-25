@@ -12,7 +12,7 @@ So keep nothing beside Popcan that you would not give to the phone's worst app: 
 
 ## Set up
 
-Take a fresh server or virtual machine with Alpine 3.25 and nothing else on it, best from Alpine's cloud image named `cloudinit-metal`. It needs amd64 or arm64, 2 GiB of memory (4 recommended) and 10 GB of disk (20 recommended); [REQUIREMENTS.md](REQUIREMENTS.md) has the measurements.
+Take a fresh server or virtual machine with Alpine 3.25 and nothing else on it, best from Alpine's cloud image named `cloudinit`; a computer without a virtual machine needs `cloudinit-metal`, which has the firmware for its hardware. It needs amd64 or arm64, 2 GiB of memory (4 recommended) and 10 GB of disk (20 recommended); [REQUIREMENTS.md](REQUIREMENTS.md) has the measurements.
 
 The processor decides which apps the phone takes. Many apps bring code for both kinds or none at all. On amd64 the phone refuses an app that ships native code for ARM only, because the image holds no translation from ARM; on arm64 it refuses one that ships only x86 code.
 
@@ -61,7 +61,7 @@ limactl start --yes --name=popcan https://raw.githubusercontent.com/popcan-app/p
 limactl shell popcan sudo cat /var/log/popcan-setup.log
 ```
 
-The first command downloads Alpine's image, about 820 MB, sets the machine up and restarts it once. Lines about a connection that was closed or refused belong to that restart. It ends with `READY`. The second one prints the setup link, which opens on this Mac. The phone's Android, about 800 MB more, is downloaded from then on.
+The first command downloads Alpine's image, about 220 MB, sets the machine up and restarts it once. Lines about a connection that was closed or refused belong to that restart. It ends with `READY`. The second one prints the setup link, which opens on this Mac. The phone's Android, about 800 MB more, is downloaded from then on.
 
 Only this Mac reaches the panel: the ports 8080, 8081 and 20000 (UDP) are forwarded to its `localhost`, and Podman's socket to `~/.lima/popcan/sock/docker.sock`. The virtual machine sees no folder of the Mac.
 

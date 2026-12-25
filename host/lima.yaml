@@ -5,9 +5,9 @@ memory: "6GiB"
 disk: "60GiB"
 
 images:
-  - location: "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.1-aarch64-cloudinit-metal-r0.qcow2"
+  - location: "https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.1-aarch64-cloudinit-r0.qcow2"
     arch: "aarch64"
-    digest: "sha512:c3756775d7c8e350343fb618515c015e6f90d77e95d2f5ab4591b5b601205f1ad688edf68b837793e4fdef516938e82318ac675a57202298cea5b00257c1bb23"
+    digest: "sha512:159a1f9902105e22e678798c7a5ab841c20373db275d5465ad7d9cef5b051673ade25f374c1a1c63ce7d75dd1f9e09b4b58158df9ad6a2a2582daa50ec48c8f1"
 
 containerd: { system: false, user: false }
 mounts: []

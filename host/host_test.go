@@ -156,11 +156,19 @@ func TestBootOptions(t *testing.T) {
 }
 
 const apk = `case "$1 $2" in
-"info -e") exit 0 ;;
+"info -e")
+	case "$3" in
+	linux-virt) [ -e "$APK_ROOT/boot/vmlinuz-virt" ] ;;
+	*) grep -q " $3" "$APK_ROOT/added" ;;
+	esac
+	;;
 "add "*)
 	read -r state <"$APK_ROOT/mirror"
 	[ "$state" != down ] || exit 1
 	case " $* " in *" -u linux-lts podman "*) ;; *) exit 2 ;; esac
+	[ ! -e "$APK_ROOT/boot/dtbs-lts" ] || echo full >"$APK_ROOT/boot-full"
+	echo "$*" >"$APK_ROOT/added"
+	mkdir -p "$APK_ROOT/boot/dtbs-lts"
 	[ "$state" = full ] || echo k | tee "$APK_ROOT/boot/vmlinuz-lts" >"$APK_ROOT/boot/initramfs-lts"
 	;;
 esac`
@@ -187,6 +195,39 @@ func TestThePackages(t *testing.T) {
 		}
 		if !want && !strings.Contains(out, "run setup.sh again") {
 			t.Errorf("%s: says %q", mirror, out)
+		}
+	}
+}
+
+func TestOnlyAVirtualMachineGoesWithoutFilesOfHardware(t *testing.T) {
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kernel, without := range map[string]bool{"virt": true, "lts": false} {
+		dir := t.TempDir()
+		t.Setenv("APK_ROOT", dir)
+		write(t, filepath.Join(dir, "mirror"), "up\n", 0o644)
+		write(t, filepath.Join(dir, "boot/vmlinuz-"+kernel), "k", 0o644)
+		write(t, filepath.Join(dir, "etc/apk/repositories"), "https://m/v3.25/main\n", 0o644)
+		write(t, filepath.Join(dir, "etc/mkinitfs/mkinitfs.conf"), "features=\"ata kms ext4\"\n", 0o644)
+		for run := range 2 {
+			if out, err := setup(t, "here='"+here+"' install_packages", dir); err != nil {
+				t.Fatalf("%s: %v %s", kernel, err, out)
+			}
+			if got := strings.Contains(read(t, filepath.Join(dir, "added")), " linux-firmware-none"); got != without {
+				t.Errorf("%s, run %d: linux-firmware-none %v", kernel, run, got)
+			}
+			trees := filepath.Join(dir, "boot/dtbs-lts")
+			if _, err := os.Stat(trees); (err != nil) != without {
+				t.Errorf("%s, run %d: device trees: %v", kernel, run, err)
+			}
+			if err := os.MkdirAll(trees, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(dir, "boot-full")); (err != nil) != without {
+			t.Errorf("%s: the old device trees during an update: %v", kernel, err)
 		}
 	}
 }
@@ -458,7 +499,7 @@ func TestTheMachineFiles(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"\nmounts: []\n", "/v3.25/", "cloudinit-metal", "sha512:",
+		"\nmounts: []\n", "/v3.25/", "aarch64-cloudinit-r0.qcow2", "sha512:",
 		"{ guestPort: 8080, hostPort: 8080 }", "{ guestPort: 8081, hostPort: 8081 }", "{ guestPort: 20000, hostPort: 20000, proto: udp }",
 	} {
 		if !strings.Contains(lima, want) {

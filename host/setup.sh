@@ -52,16 +52,22 @@ kernel_ready() {
 install_packages() {
 	sed -i.old -E '/\/edge\//!s|^#(https?://.*/community)|\1|' "$1/etc/apk/repositories"
 	rm -f "$1/etc/apk/repositories.old"
+	virtual=
 	if apk info -e linux-virt >/dev/null 2>&1; then
+		virtual=linux-firmware-none
 		sed -i.old 's/ kms / /; s/"kms /"/; s/ kms"/"/' "$1/etc/mkinitfs/mkinitfs.conf"
 		rm -f "$1/etc/mkinitfs/mkinitfs.conf.old"
 		apk del --no-cache linux-virt
 		rm -rf "$1"/boot/*-virt "$1/boot/dtbs-virt"
 	fi
-	xargs apk add --no-cache -u <"$here/packages" ||
+	! apk info -e linux-firmware-none >/dev/null 2>&1 || virtual=linux-firmware-none
+	# Device trees are for boards; in the small /boot of a virtual machine they leave no room for the next kernel.
+	[ -z "$virtual" ] || rm -rf "$1/boot/dtbs-lts"
+	{ cat "$here/packages"; echo "$virtual"; } | xargs apk add --no-cache -u ||
 		die "the packages could not be installed; do not restart this machine, run setup.sh again"
 	[ -s "$1/boot/vmlinuz-lts" ] && [ -s "$1/boot/initramfs-lts" ] ||
 		die "the kernel is not in /boot; make space there, then run setup.sh again before any restart"
+	[ -z "$virtual" ] || rm -rf "$1/boot/dtbs-lts"
 }
 
 # install_files brings Popcan's files up to date and keeps the owner's settings.
